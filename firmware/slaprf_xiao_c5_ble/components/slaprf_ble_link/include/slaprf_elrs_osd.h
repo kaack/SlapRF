@@ -15,6 +15,7 @@ extern "C" {
 #define SLAPRF_OSD_LAST_LAP     0x04U
 #define SLAPRF_OSD_FINISHED     0x05U
 #define SLAPRF_OSD_STOP         0x06U
+#define SLAPRF_OSD_CROSS        0x07U // zero-payload instant gate-pass indicator ("[ <drone> ]")
 #define SLAPRF_OSD_COUNTDOWN    0x10U // payload: u8 seconds
 #define SLAPRF_OSD_RANDOM_START 0x11U // payload: u8 max_seconds ("IN LESS THAN N")
 #define SLAPRF_OSD_HOLESHOT     0x12U // payload: u16 ms

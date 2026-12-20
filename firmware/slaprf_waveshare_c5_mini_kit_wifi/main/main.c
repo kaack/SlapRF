@@ -36,12 +36,14 @@
 #define TDMA_SLOT_US             400
 #define SWEEP_BUDGET_US          7000 // Sweep budget when wireless Spokes are active (7.3..9.7 ms TDMA slots)
 #define SWEEP_BUDGET_DED_S0_US   8000 // Solo Wi-Fi Hub (0 Spokes), Sweep 0: 8.6 ms RF + 1.4 ms beacon/JOIN/Wi-Fi RX
-#define SWEEP_BUDGET_DED_S1_US   8000 // Solo Wi-Fi Hub (0 Spokes), Sweep 1: 8.0 ms RF + 2.0 ms Wi-Fi UDP TX (83% duty!)
+#define SWEEP_BUDGET_DED_S1_US   8000 // Solo SoftAP Hub (0 Spokes), Sweep 1: 8.0 ms RF + 2.0 ms Wi-Fi UDP TX
+#define SWEEP_BUDGET_STA_S1_US   7200 // Solo STA Hub (0 Spokes), Sweep 1: 7.2 ms RF + 2.8 ms CSMA/CA Wi-Fi TX window
 #define IDENTIFY_GAP1_OFFSET_US  1600 // After the UDP burst at Gap 1 + 0.05 ms
 #define JOIN_REFRESH_OFFSET_US   2000 // Spoke periodic JOIN: Gap 1 + 2.0 ms + 80 us per slot (19.0..19.4 ms)
 #define JOIN_REFRESH_STEP_US     80
 #define WIFI_TX_WINDOW_US        1900 // With Spokes: net task stops before 18.9 ms so 19.0 ms Spoke JOINs stay clear
-#define WIFI_TX_WINDOW_DED_US    1600 // With 0 Spokes: net task uses 18.0..19.6 ms (400 us guard before next cycle)
+#define WIFI_TX_WINDOW_DED_US    1600 // With 0 Spokes (SoftAP): net task uses 18.0..19.6 ms (400 us guard)
+#define WIFI_TX_WINDOW_STA_US    2400 // With 0 Spokes (STA): net task uses 17.2..19.6 ms (2.4 ms for crowded AP CSMA/CA)
 #define SUPERFRAME_TASK_PRIO     22   // Below the Wi-Fi driver (23), above lwIP (18) and wifi_net (10)
 #define BEACON_WAIT_US           3000
 #define BEACON_GRACE_US          250
@@ -379,10 +381,12 @@ static void hub_run(void) {
     int64_t next_hello = t_sf + HELLO_REPEAT_US;
     for (;;) {
         const bool has_spokes = hub_has_active_spokes(slaprf_now_us());
+        const bool is_sta = slaprf_wifi_is_sta_mode();
         for (int k = 0; k < TX_EVERY_SWEEPS; k++) {
+            const uint32_t s1_ded_us = is_sta ? SWEEP_BUDGET_STA_S1_US : SWEEP_BUDGET_DED_S1_US;
             const uint32_t budget_us = has_spokes
                                            ? SWEEP_BUDGET_US
-                                           : ((k == 0) ? SWEEP_BUDGET_DED_S0_US : SWEEP_BUDGET_DED_S1_US);
+                                           : ((k == 0) ? SWEEP_BUDGET_DED_S0_US : s1_ded_us);
             const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
             const int64_t t_gap = t_sweep + (int64_t)budget_us;
             slaprf_sleep_until_us(t_sweep);
@@ -391,16 +395,23 @@ static void hub_run(void) {
             sweep_once_budget(budget_us);
             slaprf_sleep_until_us(t_gap);
             if (k == 0) {
-                // Gap 0: beacon, then Spoke slots (7.3..9.7 ms when active) or 1.4 ms JOIN/Wi-Fi RX window.
+                // Gap 0: beacon, then Spoke slots (7.3..9.7 ms when active) or 2.0 ms JOIN/Wi-Fi RX/ELRS OSD window.
                 slaprf_broadcast_hub_sync_beacon(beacon_seq++);
                 slaprf_forward_to_laptop(pkt, pack_window(pkt, HUB_SLOT));
+                if (!has_spokes && slaprf_elrs_osd_has_pending()) {
+                    const int64_t t_osd0 = t_gap + 450;
+                    hub_listen_until(t_osd0);
+                    slaprf_sleep_until_us(t_osd0);
+                    slaprf_elrs_osd_service_gap1();
+                }
             } else {
                 // Gap 1: Hub-only 2.4 GHz Wi-Fi UDP burst (+ IDENTIFY/JOIN when Spokes are active).
                 if (slaprf_now_us() >= next_hello || wifi_net_take_hello_request()) {
                     hub_repeat_hellos();
                     next_hello = slaprf_now_us() + HELLO_REPEAT_US;
                 }
-                const int64_t tx_win_us = has_spokes ? WIFI_TX_WINDOW_US : WIFI_TX_WINDOW_DED_US;
+                const int64_t ded_win_us = is_sta ? WIFI_TX_WINDOW_STA_US : WIFI_TX_WINDOW_DED_US;
+                const int64_t tx_win_us = has_spokes ? WIFI_TX_WINDOW_US : ded_win_us;
                 wifi_net_end_superframe(sf_seq++, t_gap + tx_win_us);
                 uint32_t id_fp;
                 bool id_on;
@@ -413,7 +424,7 @@ static void hub_run(void) {
                     f.crc8 = compute_crc8((const uint8_t *)&f, sizeof(f) - 1);
                     espnow_send(&f, sizeof(f));
                 } else if (slaprf_elrs_osd_has_pending()) {
-                    const int64_t t_osd = t_gap + 900;
+                    const int64_t t_osd = t_gap + (is_sta ? 1300 : 900);
                     hub_listen_until(t_osd);
                     slaprf_sleep_until_us(t_osd);
                     slaprf_elrs_osd_service_gap1();

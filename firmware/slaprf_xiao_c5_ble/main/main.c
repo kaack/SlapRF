@@ -35,6 +35,7 @@
 #define TX_EVERY_SWEEPS          1       // 50 Hub frames/s (one frame every 20 ms)
 #define SWEEP_BUDGET_US          6000    // With Spokes: ~5.4 ms Hub 5.8 GHz sweep before 7.0 ms Spoke beacon
 #define SWEEP_BUDGET_DED_US      9600    // With 0 Spokes: 9.6 ms 5.8 GHz sweep (48% duty) + 10.4 ms 2.4 GHz BLE/JOIN
+#define SWEEP_BUDGET_UNCONN_US   2500    // While unconnected (0 Spokes): 2.5 ms 1-pass sweep + 17.5 ms (87.5%) 2.4 GHz BLE adv/connect
 #define SPOKE_BEACON_OFFSET_US   7000    // Spokes compute t_sf = beacon - 7000 us (their sweep budget)
 #define BLE_EVENT_END_US         13500   // Center of the [10.0..18.5 ms] Spoke-silent 2.4 GHz window
 #define BLE_EVENT_END_DED_US     14800   // Center of the [9.6..20.0 ms] 0-Spoke 2.4 GHz window
@@ -551,7 +552,8 @@ static void hub_ble_run(void) {
     for (;;) {
         const bool radio_free = slaprf_ble_needs_radio_free();
         const bool has_spokes = hub_has_active_spokes(slaprf_now_us());
-        const uint32_t budget_us = has_spokes ? SWEEP_BUDGET_US : SWEEP_BUDGET_DED_US;
+        const uint32_t ded_budget_us = slaprf_ble_connected() ? SWEEP_BUDGET_DED_US : SWEEP_BUDGET_UNCONN_US;
+        const uint32_t budget_us = has_spokes ? SWEEP_BUDGET_US : ded_budget_us;
 
         slaprf_sleep_until_us(t_sf);
         hub_drain_rx();
@@ -565,6 +567,12 @@ static void hub_ble_run(void) {
         hub_listen_until(t_beacon);
         slaprf_sleep_until_us(t_beacon);
         slaprf_broadcast_hub_sync_beacon(beacon_seq++);
+        if (!has_spokes && !radio_free && slaprf_elrs_osd_has_pending()) {
+            const int64_t t_osd_early = t_beacon + 450;
+            hub_listen_until(t_osd_early);
+            slaprf_sleep_until_us(t_osd_early);
+            slaprf_elrs_osd_service_gap1();
+        }
 
         if (slaprf_ble_take_hello_due() || slaprf_now_us() >= next_hello) {
             hub_repeat_hellos();

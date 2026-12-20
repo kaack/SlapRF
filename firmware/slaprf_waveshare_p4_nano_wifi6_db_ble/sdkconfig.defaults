@@ -58,6 +58,7 @@ CONFIG_BT_NIMBLE_EXT_ADV=n
 CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=4096
 CONFIG_BT_NIMBLE_SVC_GAP_DEVICE_NAME="SlapRF Hub"
 CONFIG_BT_LE_SLEEP_ENABLE=n
+CONFIG_BT_LE_DFT_TX_POWER_LEVEL_P20=y
 
 # ---- Static RAM budget: everything static must end below the 0x40820000 IQ capture bank ----
 # Run most of the BLE controller from flash (the Hub never writes flash while connected).

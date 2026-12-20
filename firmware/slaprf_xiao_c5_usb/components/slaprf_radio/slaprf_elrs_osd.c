@@ -24,21 +24,60 @@ static const char *TAG = "slaprf_elrs_osd";
 #define ELRS_OSD_SUB_WRITE      0x03U
 #define ELRS_OSD_SUB_DRAW       0x04U
 
-#define ELRS_ESPNOW_CHANNEL     1U
-#define ELRS_TX_Q_CAP           32U
-#define ELRS_MAX_MSP_FRAME      64U
+#define ELRS_ESPNOW_CHANNEL         1U
+#define ELRS_TX_Q_CAP               48U
+#define ELRS_MAX_MSP_FRAME          64U
+
+// Firmware-level packet redundancy across spaced 2.4 GHz TX gaps:
+// ExpressLRS 2.4 GHz radios hop at 250-500 Hz right next to the goggles and raw 802.11 /
+// un-ACKed ESP-NOW frames have no MAC-layer retransmission. Repeating idempotent MSP OSD
+// writes across multiple sweep gaps eliminates missed callouts and stuck banners while
+// capping total attempts at ELRS_OSD_MAX_RETRIES before giving up.
+#define ELRS_OSD_MAX_RETRIES        4U      // 1 initial pass + 4 spaced retries = 5 passes max, then give up
+#define ELRS_OSD_RETRY_INTERVAL_US  50000LL // 50 ms between retry passes (~5 sweep cycles / 12-25 ELRS FHSS hops)
+#define ELRS_OSD_VTX_RETRIES        2U      // 1 initial + 2 retries = 3 frames per VTX channel push
+#define ELRS_CENTER_PAD_WIDTH       28U     // Centered banner width (cols 11..38) so WRITE overwrites stale chars
+#define ELRS_CROSS_MIN_HOLD_US      200000LL // Brief 200 ms min hold on "[ <drone> ]" before lap time replaces it
+#define ELRS_HW_TX_MAX_RETRIES      8U      // Re-try head item across up to 8 sweep gaps on Wi-Fi TX ring backpressure
+#define ELRS_SLOT_TAG_NONE          0xFFU   // Queue items not tied to a replaceable pilot OSD canvas
 
 // HDZero 50x18 OSD grid & verified BTFL_000.bmp glyphs
-#define HDZERO_COLS             50U
-#define HDZERO_ROWS             18U
-#define HDZERO_DEFAULT_ROW      0U
-#define HDZERO_GLYPH_PROP       '\x04'
+#define HDZERO_COLS                 50U
+#define HDZERO_ROWS                 18U
+#define HDZERO_DEFAULT_ROW          0U
+#define HDZERO_GLYPH_PROP           '\x04'
+#define HDZERO_GLYPH_DRONE          '\x9C'
 
 typedef struct {
     uint8_t uid[6];
     uint8_t len;
+    uint8_t osd_slot;
+    uint8_t hw_retries;
     uint8_t frame[ELRS_MAX_MSP_FRAME];
 } elrs_tx_item_t;
+
+typedef struct {
+    bool     valid;
+    uint8_t  row;
+    bool     need_clear;
+    uint8_t  len_write;
+    uint32_t auto_clear_ms;
+    uint8_t  f_write[ELRS_MAX_MSP_FRAME];
+} elrs_deferred_text_t;
+
+typedef enum {
+    ELRS_RETRY_NONE    = 0,
+    ELRS_RETRY_TEXT    = 1,
+    ELRS_RETRY_RELEASE = 2,
+} elrs_retry_mode_t;
+
+typedef struct {
+    uint8_t mode;
+    uint8_t retries_left;
+    uint8_t len_write;
+    uint8_t f_write[ELRS_MAX_MSP_FRAME];
+    int64_t next_retry_us;
+} elrs_pilot_retry_t;
 
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t s_pilot_uid[8][6];
@@ -46,15 +85,66 @@ static uint8_t s_pilot_tx_uid[8][6];
 static uint8_t s_uid_mask = 0;
 static uint8_t s_tx_uid_mask = 0;
 static uint8_t s_default_row = HDZERO_DEFAULT_ROW;
+static uint8_t s_drawn_row[8] = { 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU };
 static int64_t s_auto_clear_us[8];
+static int64_t s_cross_hold_until_us[8];
+static elrs_deferred_text_t *s_deferred = NULL;
+static elrs_pilot_retry_t *s_retry = NULL;
+static uint8_t s_retry_rr = 0;
 
-static elrs_tx_item_t s_q[ELRS_TX_Q_CAP];
+static elrs_tx_item_t *s_q = NULL;
 static uint8_t s_q_head = 0;
 static uint8_t s_q_tail = 0;
 static uint8_t s_q_count = 0;
 
 static uint32_t s_tx_ok = 0;
 static uint32_t s_tx_err = 0;
+static uint32_t s_retry_passes = 0;
+
+// Lazy-allocate OSD queue and per-pilot retry/deferred buffers in upper heap SRAM (above the
+// 0x40820000..0x4083FFFF 5.8 GHz IQ capture bank) so NimBLE *_ble builds keep >= 4.5 KiB of
+// static .bss headroom below 0x40820000 and timers without ELRS UIDs use zero extra RAM.
+static bool ensure_osd_buffers(void) {
+    if (s_q != NULL && s_deferred != NULL && s_retry != NULL) {
+        return true;
+    }
+    elrs_tx_item_t *nq = (s_q != NULL) ? NULL : (elrs_tx_item_t *)calloc(ELRS_TX_Q_CAP, sizeof(*nq));
+    elrs_deferred_text_t *nd = (s_deferred != NULL) ? NULL : (elrs_deferred_text_t *)calloc(8U, sizeof(*nd));
+    elrs_pilot_retry_t *nr = (s_retry != NULL) ? NULL : (elrs_pilot_retry_t *)calloc(8U, sizeof(*nr));
+
+    bool ok = true;
+    portENTER_CRITICAL(&s_mux);
+    if (s_q == NULL) {
+        if (nq != NULL) {
+            s_q = nq;
+            nq = NULL;
+        } else {
+            ok = false;
+        }
+    }
+    if (s_deferred == NULL) {
+        if (nd != NULL) {
+            s_deferred = nd;
+            nd = NULL;
+        } else {
+            ok = false;
+        }
+    }
+    if (s_retry == NULL) {
+        if (nr != NULL) {
+            s_retry = nr;
+            nr = NULL;
+        } else {
+            ok = false;
+        }
+    }
+    portEXIT_CRITICAL(&s_mux);
+
+    free(nq);
+    free(nd);
+    free(nr);
+    return ok;
+}
 
 static uint8_t crc8_dvb_s2(uint8_t crc, uint8_t a) {
     crc ^= a;
@@ -97,8 +187,8 @@ static uint8_t build_mspv2_cmd(uint8_t *out, uint8_t out_cap, uint16_t func, con
     return pos;
 }
 
-static bool q_push_locked(const uint8_t uid[6], const uint8_t *frame, uint8_t len) {
-    if (len == 0 || len > ELRS_MAX_MSP_FRAME) {
+static bool q_push_tagged_locked(const uint8_t uid[6], const uint8_t *frame, uint8_t len, uint8_t osd_slot) {
+    if (s_q == NULL || len == 0 || len > ELRS_MAX_MSP_FRAME) {
         return false;
     }
     if (s_q_count >= ELRS_TX_Q_CAP) {
@@ -108,14 +198,84 @@ static bool q_push_locked(const uint8_t uid[6], const uint8_t *frame, uint8_t le
     elrs_tx_item_t *slot = &s_q[s_q_tail];
     memcpy(slot->uid, uid, 6);
     slot->len = len;
+    slot->osd_slot = osd_slot;
+    slot->hw_retries = 0;
     memcpy(slot->frame, frame, len);
     s_q_tail = (uint8_t)((s_q_tail + 1U) % ELRS_TX_Q_CAP);
     s_q_count++;
     return true;
 }
 
+static bool q_requeue_head_locked(const elrs_tx_item_t *it) {
+    if (s_q == NULL || it->hw_retries >= ELRS_HW_TX_MAX_RETRIES || s_q_count >= ELRS_TX_Q_CAP) {
+        return false;
+    }
+    s_q_head = (uint8_t)((s_q_head + ELRS_TX_Q_CAP - 1U) % ELRS_TX_Q_CAP);
+    s_q[s_q_head] = *it;
+    s_q[s_q_head].hw_retries++;
+    s_q_count++;
+    return true;
+}
+
+static void q_purge_pilot_osd_locked(uint8_t slot_idx) {
+    if (s_q == NULL || s_q_count == 0) {
+        return;
+    }
+    const uint8_t orig_count = s_q_count;
+    uint8_t read_idx = s_q_head;
+    uint8_t write_idx = s_q_head;
+    uint8_t kept = 0;
+    for (uint8_t n = 0; n < orig_count; n++) {
+        if (s_q[read_idx].osd_slot != slot_idx) {
+            if (write_idx != read_idx) {
+                s_q[write_idx] = s_q[read_idx];
+            }
+            write_idx = (uint8_t)((write_idx + 1U) % ELRS_TX_Q_CAP);
+            kept++;
+        }
+        read_idx = (uint8_t)((read_idx + 1U) % ELRS_TX_Q_CAP);
+    }
+    s_q_tail = write_idx;
+    s_q_count = kept;
+}
+
+static int arm_pilot_release_locked(uint8_t slot_idx, int64_t now_us) {
+    if (s_q == NULL || s_deferred == NULL || s_retry == NULL) {
+        return 0;
+    }
+    uint8_t f_clear[ELRS_MAX_MSP_FRAME];
+    uint8_t f_draw[ELRS_MAX_MSP_FRAME];
+    uint8_t f_rel[ELRS_MAX_MSP_FRAME];
+    const uint8_t p_clear[1] = { ELRS_OSD_SUB_CLEAR };
+    const uint8_t p_draw[1] = { ELRS_OSD_SUB_DRAW };
+    const uint8_t p_rel[1] = { ELRS_OSD_SUB_RELEASE };
+    const uint8_t len_clear = build_mspv2_cmd(f_clear, sizeof(f_clear), MSP_ELRS_SET_OSD, p_clear, sizeof(p_clear));
+    const uint8_t len_draw = build_mspv2_cmd(f_draw, sizeof(f_draw), MSP_ELRS_SET_OSD, p_draw, sizeof(p_draw));
+    const uint8_t len_rel = build_mspv2_cmd(f_rel, sizeof(f_rel), MSP_ELRS_SET_OSD, p_rel, sizeof(p_rel));
+
+    q_purge_pilot_osd_locked(slot_idx);
+    s_auto_clear_us[slot_idx] = 0;
+    s_cross_hold_until_us[slot_idx] = 0;
+    s_deferred[slot_idx].valid = false;
+    s_drawn_row[slot_idx] = 0xFFU;
+
+    int queued = 0;
+    if (q_push_tagged_locked(s_pilot_uid[slot_idx], f_clear, len_clear, slot_idx)) queued++;
+    if (q_push_tagged_locked(s_pilot_uid[slot_idx], f_draw, len_draw, slot_idx)) queued++;
+    if (q_push_tagged_locked(s_pilot_uid[slot_idx], f_rel, len_rel, slot_idx)) queued++;
+
+    s_retry[slot_idx].mode = ELRS_RETRY_RELEASE;
+    s_retry[slot_idx].retries_left = ELRS_OSD_MAX_RETRIES;
+    s_retry[slot_idx].len_write = 0;
+    s_retry[slot_idx].next_retry_us = now_us + ELRS_OSD_RETRY_INTERVAL_US;
+    return queued;
+}
+
 bool slaprf_elrs_osd_set_uid(uint8_t slot_1based, const uint8_t uid[6], bool enabled) {
     if (slot_1based < 1U || slot_1based > 8U) {
+        return false;
+    }
+    if (enabled && uid != NULL && !ensure_osd_buffers()) {
         return false;
     }
     const uint8_t idx = (uint8_t)(slot_1based - 1U);
@@ -125,9 +285,19 @@ bool slaprf_elrs_osd_set_uid(uint8_t slot_1based, const uint8_t uid[6], bool ena
         s_pilot_uid[idx][0] &= (uint8_t)~0x01U; // Unicast MAC required by ExpressLRS Backpack
         s_uid_mask |= (uint8_t)(1U << idx);
     } else {
+        q_purge_pilot_osd_locked(idx);
         memset(s_pilot_uid[idx], 0, 6);
         s_uid_mask &= (uint8_t)~(1U << idx);
         s_auto_clear_us[idx] = 0;
+        s_cross_hold_until_us[idx] = 0;
+        if (s_deferred != NULL) {
+            s_deferred[idx].valid = false;
+        }
+        s_drawn_row[idx] = 0xFFU;
+        if (s_retry != NULL) {
+            s_retry[idx].mode = ELRS_RETRY_NONE;
+            s_retry[idx].retries_left = 0;
+        }
     }
     portEXIT_CRITICAL(&s_mux);
     return true;
@@ -135,6 +305,9 @@ bool slaprf_elrs_osd_set_uid(uint8_t slot_1based, const uint8_t uid[6], bool ena
 
 bool slaprf_elrs_osd_set_tx_uid(uint8_t slot_1based, const uint8_t uid[6], bool enabled) {
     if (slot_1based < 1U || slot_1based > 8U) {
+        return false;
+    }
+    if (enabled && uid != NULL && !ensure_osd_buffers()) {
         return false;
     }
     const uint8_t idx = (uint8_t)(slot_1based - 1U);
@@ -185,8 +358,11 @@ static void sanitize_hdzero_bytes(uint8_t *dst, const char *src, size_t len) {
     }
 }
 
-int slaprf_elrs_osd_enqueue_text(uint8_t slot_mask, uint8_t row, uint8_t col, bool clear_first,
-                                 const char *text, uint32_t auto_clear_ms) {
+static int enqueue_text_internal(uint8_t slot_mask, uint8_t row, uint8_t col, bool clear_first,
+                                 const char *text, uint32_t auto_clear_ms, bool is_cross) {
+    if (!ensure_osd_buffers()) {
+        return 0;
+    }
     if (row >= HDZERO_ROWS) row = slaprf_elrs_osd_get_row();
 
     uint8_t f_clear[ELRS_MAX_MSP_FRAME];
@@ -200,19 +376,39 @@ int slaprf_elrs_osd_enqueue_text(uint8_t slot_mask, uint8_t row, uint8_t col, bo
 
     uint8_t p_write[4 + 44];
     uint8_t len_write = 0;
+    bool padded_center = false;
     if (text && text[0] != '\0') {
+        const bool auto_center = (col == 0xFFU || col >= HDZERO_COLS);
         size_t tlen = strlen(text);
         if (tlen > 44U) tlen = 44U;
-        if (col == 0xFFU || col >= HDZERO_COLS) {
-            col = center_col_for_len(tlen);
+        if (auto_center && tlen < ELRS_CENTER_PAD_WIDTH) {
+            // Pad centered banners with spaces to a fixed 28-column field (cols 11..38) so a
+            // single idempotent WRITE+DRAW completely overwrites any leftover characters on the
+            // same row without sending an extra CLEAR packet (2 ESP-NOW frames instead of 3,
+            // zero blanking flicker when `[ drone ]` resolves into the lap time).
+            padded_center = true;
+            const size_t pad_width = ELRS_CENTER_PAD_WIDTH;
+            const size_t left_pad = (pad_width - tlen) / 2U;
+            col = center_col_for_len(pad_width);
+            p_write[0] = ELRS_OSD_SUB_WRITE;
+            p_write[1] = row;
+            p_write[2] = col;
+            p_write[3] = 0x00U; // font page 0
+            memset(&p_write[4], ' ', pad_width);
+            sanitize_hdzero_bytes(&p_write[4 + left_pad], text, tlen);
+            len_write = build_mspv2_cmd(f_write, sizeof(f_write), MSP_ELRS_SET_OSD, p_write, (uint8_t)(4U + pad_width));
+        } else {
+            if (auto_center) {
+                col = center_col_for_len(tlen);
+            }
+            if (col + tlen > HDZERO_COLS) tlen = HDZERO_COLS - col;
+            p_write[0] = ELRS_OSD_SUB_WRITE;
+            p_write[1] = row;
+            p_write[2] = col;
+            p_write[3] = 0x00U; // font page 0
+            sanitize_hdzero_bytes(&p_write[4], text, tlen);
+            len_write = build_mspv2_cmd(f_write, sizeof(f_write), MSP_ELRS_SET_OSD, p_write, (uint8_t)(4U + tlen));
         }
-        if (col + tlen > HDZERO_COLS) tlen = HDZERO_COLS - col;
-        p_write[0] = ELRS_OSD_SUB_WRITE;
-        p_write[1] = row;
-        p_write[2] = col;
-        p_write[3] = 0x00U; // font page 0
-        sanitize_hdzero_bytes(&p_write[4], text, tlen);
-        len_write = build_mspv2_cmd(f_write, sizeof(f_write), MSP_ELRS_SET_OSD, p_write, (uint8_t)(4U + tlen));
     }
 
     int queued = 0;
@@ -221,16 +417,57 @@ int slaprf_elrs_osd_enqueue_text(uint8_t slot_mask, uint8_t row, uint8_t col, bo
     const uint8_t active = (uint8_t)(slot_mask & s_uid_mask);
     for (uint8_t i = 0; i < 8U; i++) {
         if ((active & (1U << i)) == 0) continue;
-        if (clear_first && q_push_locked(s_pilot_uid[i], f_clear, len_clear)) queued++;
-        if (len_write > 0 && q_push_locked(s_pilot_uid[i], f_write, len_write)) queued++;
-        if (q_push_locked(s_pilot_uid[i], f_draw, len_draw)) queued++;
+        if (len_write == 0 && clear_first) {
+            queued += arm_pilot_release_locked(i, now_us);
+            continue;
+        }
+        const bool need_clear = clear_first && (!padded_center || (s_drawn_row[i] != 0xFFU && s_drawn_row[i] != row));
+        if (!is_cross && len_write > 0 && s_cross_hold_until_us[i] > now_us) {
+            // Keep `[ <drone> ]` visible for its full 360 ms minimum hold on fast passes, then
+            // automatically transition to this finalized lap/holeshot/result banner!
+            s_deferred[i].valid = true;
+            s_deferred[i].row = row;
+            s_deferred[i].need_clear = need_clear;
+            s_deferred[i].len_write = len_write;
+            s_deferred[i].auto_clear_ms = auto_clear_ms;
+            memcpy(s_deferred[i].f_write, f_write, len_write);
+            queued += 2;
+            continue;
+        }
+        s_deferred[i].valid = false;
+        s_cross_hold_until_us[i] = is_cross ? (now_us + ELRS_CROSS_MIN_HOLD_US) : 0;
+        q_purge_pilot_osd_locked(i);
+        if (need_clear && q_push_tagged_locked(s_pilot_uid[i], f_clear, len_clear, i)) queued++;
+        if (len_write > 0 && q_push_tagged_locked(s_pilot_uid[i], f_write, len_write, i)) queued++;
+        if (q_push_tagged_locked(s_pilot_uid[i], f_draw, len_draw, i)) queued++;
+        if (len_write > 0) {
+            s_drawn_row[i] = row;
+        }
+        if (len_write > 0 && ELRS_OSD_MAX_RETRIES > 0) {
+            s_retry[i].mode = ELRS_RETRY_TEXT;
+            s_retry[i].retries_left = is_cross ? 2U : ELRS_OSD_MAX_RETRIES;
+            s_retry[i].len_write = len_write;
+            memcpy(s_retry[i].f_write, f_write, len_write);
+            s_retry[i].next_retry_us = now_us + ELRS_OSD_RETRY_INTERVAL_US;
+        } else {
+            s_retry[i].mode = ELRS_RETRY_NONE;
+            s_retry[i].retries_left = 0;
+        }
         s_auto_clear_us[i] = auto_clear_ms > 0 ? (now_us + (int64_t)auto_clear_ms * 1000LL) : 0;
     }
     portEXIT_CRITICAL(&s_mux);
     return queued;
 }
 
+int slaprf_elrs_osd_enqueue_text(uint8_t slot_mask, uint8_t row, uint8_t col, bool clear_first,
+                                 const char *text, uint32_t auto_clear_ms) {
+    return enqueue_text_internal(slot_mask, row, col, clear_first, text, auto_clear_ms, false);
+}
+
 int slaprf_elrs_osd_enqueue_beep(uint8_t slot_mask, uint16_t duration_ms) {
+    if (!ensure_osd_buffers()) {
+        return 0;
+    }
     uint8_t f_beep[ELRS_MAX_MSP_FRAME];
     const uint8_t p[2] = { (uint8_t)(duration_ms & 0xFFU), (uint8_t)((duration_ms >> 8) & 0xFFU) };
     const uint8_t len = build_mspv2_cmd(f_beep, sizeof(f_beep), MSP_ELRS_SET_BUZZER, p, sizeof(p));
@@ -239,14 +476,14 @@ int slaprf_elrs_osd_enqueue_beep(uint8_t slot_mask, uint16_t duration_ms) {
     const uint8_t active = (uint8_t)(slot_mask & s_uid_mask);
     for (uint8_t i = 0; i < 8U; i++) {
         if ((active & (1U << i)) == 0) continue;
-        if (q_push_locked(s_pilot_uid[i], f_beep, len)) queued++;
+        if (q_push_tagged_locked(s_pilot_uid[i], f_beep, len, ELRS_SLOT_TAG_NONE)) queued++;
     }
     portEXIT_CRITICAL(&s_mux);
     return queued;
 }
 
 int slaprf_elrs_osd_enqueue_vtx(uint8_t slot_mask, uint8_t ch_idx, uint8_t power, uint8_t pitmode) {
-    if (ch_idx >= 48U) {
+    if (ch_idx >= 48U || !ensure_osd_buffers()) {
         return 0;
     }
     uint8_t f_vtx[ELRS_MAX_MSP_FRAME];
@@ -255,16 +492,18 @@ int slaprf_elrs_osd_enqueue_vtx(uint8_t slot_mask, uint8_t ch_idx, uint8_t power
 
     int queued = 0;
     portENTER_CRITICAL(&s_mux);
-    for (uint8_t i = 0; i < 8U; i++) {
-        const uint8_t bit = (uint8_t)(1U << i);
-        if ((slot_mask & bit) == 0) continue;
-        const bool has_vrx = (s_uid_mask & bit) != 0;
-        const bool has_tx = (s_tx_uid_mask & bit) != 0;
-        if (has_vrx) {
-            if (q_push_locked(s_pilot_uid[i], f_vtx, len)) queued++;
-        }
-        if (has_tx && (!has_vrx || memcmp(s_pilot_tx_uid[i], s_pilot_uid[i], 6) != 0)) {
-            if (q_push_locked(s_pilot_tx_uid[i], f_vtx, len)) queued++;
+    for (uint8_t pass = 0; pass <= ELRS_OSD_VTX_RETRIES; pass++) {
+        for (uint8_t i = 0; i < 8U; i++) {
+            const uint8_t bit = (uint8_t)(1U << i);
+            if ((slot_mask & bit) == 0) continue;
+            const bool has_vrx = (s_uid_mask & bit) != 0;
+            const bool has_tx = (s_tx_uid_mask & bit) != 0;
+            if (has_vrx) {
+                if (q_push_tagged_locked(s_pilot_uid[i], f_vtx, len, ELRS_SLOT_TAG_NONE)) queued++;
+            }
+            if (has_tx && (!has_vrx || memcmp(s_pilot_tx_uid[i], s_pilot_uid[i], 6) != 0)) {
+                if (q_push_tagged_locked(s_pilot_tx_uid[i], f_vtx, len, ELRS_SLOT_TAG_NONE)) queued++;
+            }
         }
     }
     portEXIT_CRITICAL(&s_mux);
@@ -294,16 +533,16 @@ int slaprf_elrs_osd_enqueue_event(uint8_t slot_mask, uint8_t msg_type, const uin
 
     switch (msg_type) {
     case SLAPRF_OSD_CLEAR: {
-        uint8_t f_rel[ELRS_MAX_MSP_FRAME];
-        const uint8_t p_rel[1] = { ELRS_OSD_SUB_RELEASE };
-        const uint8_t len = build_mspv2_cmd(f_rel, sizeof(f_rel), MSP_ELRS_SET_OSD, p_rel, sizeof(p_rel));
+        if (!ensure_osd_buffers()) {
+            return 0;
+        }
+        const int64_t now_us = esp_timer_get_time();
         int queued = 0;
         portENTER_CRITICAL(&s_mux);
         const uint8_t active = (uint8_t)(slot_mask & s_uid_mask);
         for (uint8_t i = 0; i < 8U; i++) {
             if ((active & (1U << i)) == 0) continue;
-            s_auto_clear_us[i] = 0;
-            if (q_push_locked(s_pilot_uid[i], f_rel, len)) queued++;
+            queued += arm_pilot_release_locked(i, now_us);
         }
         portEXIT_CRITICAL(&s_mux);
         return queued;
@@ -328,6 +567,11 @@ int slaprf_elrs_osd_enqueue_event(uint8_t slot_mask, uint8_t msg_type, const uin
         snprintf(msg, sizeof(msg), "STOP  LAND NOW");
         auto_clear_ms = 5000;
         break;
+    case SLAPRF_OSD_CROSS:
+        // Hold `[ <drone> ]` continuously across indoor gate exits (up to 2.2 s if no lap follows,
+        // e.g. Start Pass 0) so the finalized lap time overwrites it directly in-place with no CLEAR gap.
+        snprintf(msg, sizeof(msg), "[ %c ]", HDZERO_GLYPH_DRONE);
+        return enqueue_text_internal(slot_mask, row, 0xFFU, clear_first, msg, 2200U, true);
     case SLAPRF_OSD_COUNTDOWN: {
         uint8_t sec = (payload && payload_len >= 1) ? payload[0] : 3;
         snprintf(msg, sizeof(msg), "START IN %u", (unsigned)sec);
@@ -341,19 +585,27 @@ int slaprf_elrs_osd_enqueue_event(uint8_t slot_mask, uint8_t msg_type, const uin
         break;
     }
     case SLAPRF_OSD_HOLESHOT: {
-        uint16_t ms = (payload && payload_len >= 2) ? read_le16(payload) : 0;
-        snprintf(msg, sizeof(msg), "HS  %c %u.%02u", HDZERO_GLYPH_PROP,
-                 (unsigned)(ms / 1000U), (unsigned)((ms % 1000U) / 10U));
-        auto_clear_ms = 3000;
+        uint32_t ms = (payload && payload_len >= 2) ? (uint32_t)read_le16(payload) : 0U;
+        uint32_t cs = (ms + 5U) / 10U;
+        snprintf(msg, sizeof(msg), "HS  %c %lu.%02lu", HDZERO_GLYPH_PROP,
+                 (unsigned long)(cs / 100U), (unsigned long)(cs % 100U));
+        auto_clear_ms = 4500;
         break;
     }
     case SLAPRF_OSD_LAP: {
         if (!payload || payload_len < 5) return 0;
         uint8_t lap = payload[0];
         uint32_t ms = read_le32(&payload[1]);
+        uint32_t cs = (ms + 5U) / 10U;
         uint8_t flags = payload_len >= 7 ? payload[6] : 0;
-        int n = snprintf(msg, sizeof(msg), "L%u  %c %lu.%02lu", (unsigned)lap, HDZERO_GLYPH_PROP,
-                         (unsigned long)(ms / 1000U), (unsigned long)((ms % 1000U) / 10U));
+        int n;
+        if (lap > 0U) {
+            n = snprintf(msg, sizeof(msg), "L%u  %c %lu.%02lu", (unsigned)lap, HDZERO_GLYPH_PROP,
+                         (unsigned long)(cs / 100U), (unsigned long)(cs % 100U));
+        } else {
+            n = snprintf(msg, sizeof(msg), "%c %lu.%02lu", HDZERO_GLYPH_PROP,
+                         (unsigned long)(cs / 100U), (unsigned long)(cs % 100U));
+        }
         if ((flags & SLAPRF_OSD_LAP_FLAG_PB) && n > 0 && n < (int)sizeof(msg) - 5) {
             n += snprintf(msg + n, sizeof(msg) - (size_t)n, "  PB");
         } else if ((flags & SLAPRF_OSD_LAP_FLAG_BEST) && n > 0 && n < (int)sizeof(msg) - 6) {
@@ -362,15 +614,16 @@ int slaprf_elrs_osd_enqueue_event(uint8_t slot_mask, uint8_t msg_type, const uin
         if ((flags & SLAPRF_OSD_LAP_FLAG_FINAL) && n > 0 && n < (int)sizeof(msg) - 7) {
             snprintf(msg + n, sizeof(msg) - (size_t)n, "  LAST");
         }
-        auto_clear_ms = 4000;
+        auto_clear_ms = 6500;
         break;
     }
     case SLAPRF_OSD_SECTOR: {
         if (!payload || payload_len < 3) return 0;
         uint8_t gate = payload[0];
-        uint16_t ms = read_le16(&payload[1]);
-        snprintf(msg, sizeof(msg), "G%u  %c %u.%02u", (unsigned)gate, HDZERO_GLYPH_PROP,
-                 (unsigned)(ms / 1000U), (unsigned)((ms % 1000U) / 10U));
+        uint32_t ms = (uint32_t)read_le16(&payload[1]);
+        uint32_t cs = (ms + 5U) / 10U;
+        snprintf(msg, sizeof(msg), "G%u  %c %lu.%02lu", (unsigned)gate, HDZERO_GLYPH_PROP,
+                 (unsigned long)(cs / 100U), (unsigned long)(cs % 100U));
         auto_clear_ms = 2500;
         break;
     }
@@ -379,16 +632,17 @@ int slaprf_elrs_osd_enqueue_event(uint8_t slot_mask, uint8_t msg_type, const uin
         uint8_t pos = payload[0];
         uint8_t laps = payload[1];
         uint32_t ms = read_le32(&payload[2]);
+        uint32_t cs = (ms + 5U) / 10U;
         if (pos > 0) {
             snprintf(msg, sizeof(msg), "%u%s  %uL  %c %lu.%02lu",
                      (unsigned)pos, ordinal_suffix(pos), (unsigned)laps, HDZERO_GLYPH_PROP,
-                     (unsigned long)(ms / 1000U), (unsigned long)((ms % 1000U) / 10U));
+                     (unsigned long)(cs / 100U), (unsigned long)(cs % 100U));
         } else {
             snprintf(msg, sizeof(msg), "%uL  %c %lu.%02lu",
                      (unsigned)laps, HDZERO_GLYPH_PROP,
-                     (unsigned long)(ms / 1000U), (unsigned long)((ms % 1000U) / 10U));
+                     (unsigned long)(cs / 100U), (unsigned long)(cs % 100U));
         }
-        auto_clear_ms = 6000;
+        auto_clear_ms = 8000;
         break;
     }
     case SLAPRF_OSD_BEEP: {
@@ -427,21 +681,27 @@ int slaprf_elrs_osd_enqueue_event(uint8_t slot_mask, uint8_t msg_type, const uin
  * Wi-Fi STA interfaces where `esp_wifi_set_mac` cannot mutate the active interface MAC at runtime.
  */
 static esp_err_t send_raw_espnow_action(wifi_interface_t ifx, const uint8_t uid[6], const uint8_t *payload, uint8_t plen) {
+    static uint16_t s_raw_seq = 0;
     uint8_t pkt[24 + 15 + ELRS_MAX_MSP_FRAME];
     if (plen > ELRS_MAX_MSP_FRAME) {
         return ESP_ERR_INVALID_SIZE;
     }
+    const uint16_t seq_ctrl = (uint16_t)((s_raw_seq++ & 0x0FFFU) << 4);
     size_t pos = 0;
-    // IEEE 802.11 Action Management header (24 bytes)
+    // IEEE 802.11 Action Management header (24 bytes):
+    // Use broadcast Addr1 (FF:FF:FF:FF:FF:FF) with en_sys_seq=false so the Wi-Fi MAC sends each
+    // ESP-NOW v1 frame in a single shot with ZERO 802.11 ACK wait / hardware CSMA retry stall on
+    // associated WIFI_IF_STA (preventing UDP telemetry sendErr dropouts), while keeping Addr2 = uid
+    // so ExpressLRS VRX/TX Backpacks pass their OnDataRecv(mac_addr == uid) check.
     pkt[pos++] = 0xD0; // Subtype: Action
     pkt[pos++] = 0x00; // Flags
     pkt[pos++] = 0x00; // Duration lo
     pkt[pos++] = 0x00; // Duration hi
-    memcpy(&pkt[pos], uid, 6); pos += 6; // Addr1 (DA = pilot UID)
-    memcpy(&pkt[pos], uid, 6); pos += 6; // Addr2 (SA = pilot UID, checked by ELRS Backpack OnDataRecv)
+    memset(&pkt[pos], 0xFF, 6); pos += 6; // Addr1 (DA = broadcast -> no 802.11 ACK stall!)
+    memcpy(&pkt[pos], uid, 6); pos += 6;  // Addr2 (SA = pilot UID, checked by ELRS Backpack OnDataRecv)
     memset(&pkt[pos], 0xFF, 6); pos += 6; // Addr3 (BSSID = broadcast)
-    pkt[pos++] = 0x00; // Seq lo (filled by hardware when en_sys_seq=true)
-    pkt[pos++] = 0x00; // Seq hi
+    pkt[pos++] = (uint8_t)(seq_ctrl & 0xFFU);
+    pkt[pos++] = (uint8_t)((seq_ctrl >> 8) & 0xFFU);
 
     // Espressif Vendor-Specific Action body (ESP-NOW v1 unencrypted)
     pkt[pos++] = 0x7F; // Category: Vendor-specific
@@ -459,7 +719,7 @@ static esp_err_t send_raw_espnow_action(wifi_interface_t ifx, const uint8_t uid[
     memcpy(&pkt[pos], payload, plen);
     pos += plen;
 
-    return esp_wifi_80211_tx(ifx, pkt, (int)pos, true);
+    return esp_wifi_80211_tx(ifx, pkt, (int)pos, false);
 }
 
 bool slaprf_elrs_osd_service_gap1(void) {
@@ -467,20 +727,83 @@ bool slaprf_elrs_osd_service_gap1(void) {
     elrs_tx_item_t item;
     bool have_item = false;
 
+    uint8_t f_clear[ELRS_MAX_MSP_FRAME];
+    uint8_t f_draw[ELRS_MAX_MSP_FRAME];
+    uint8_t f_rel[ELRS_MAX_MSP_FRAME];
+    const uint8_t p_clear[1] = { ELRS_OSD_SUB_CLEAR };
+    const uint8_t p_draw[1] = { ELRS_OSD_SUB_DRAW };
+    const uint8_t p_rel[1] = { ELRS_OSD_SUB_RELEASE };
+    const uint8_t len_clear = build_mspv2_cmd(f_clear, sizeof(f_clear), MSP_ELRS_SET_OSD, p_clear, sizeof(p_clear));
+    const uint8_t len_draw = build_mspv2_cmd(f_draw, sizeof(f_draw), MSP_ELRS_SET_OSD, p_draw, sizeof(p_draw));
+    const uint8_t len_rel = build_mspv2_cmd(f_rel, sizeof(f_rel), MSP_ELRS_SET_OSD, p_rel, sizeof(p_rel));
+
     portENTER_CRITICAL(&s_mux);
-    if (s_q_count == 0 && s_uid_mask != 0) {
+    if (s_uid_mask != 0 && s_q != NULL && s_deferred != NULL && s_retry != NULL) {
+        // 0. Flush any deferred lap/holeshot/result banner whose 360 ms `[ <drone> ]` hold has completed.
         for (uint8_t i = 0; i < 8U; i++) {
-            if (s_auto_clear_us[i] > 0 && now_us >= s_auto_clear_us[i]) {
-                s_auto_clear_us[i] = 0;
-                uint8_t f_rel[ELRS_MAX_MSP_FRAME];
-                const uint8_t p_rel[1] = { ELRS_OSD_SUB_RELEASE };
-                const uint8_t len = build_mspv2_cmd(f_rel, sizeof(f_rel), MSP_ELRS_SET_OSD, p_rel, sizeof(p_rel));
-                q_push_locked(s_pilot_uid[i], f_rel, len);
+            if ((s_uid_mask & (1U << i)) == 0) continue;
+            if (s_deferred[i].valid && now_us >= s_cross_hold_until_us[i]) {
+                s_cross_hold_until_us[i] = 0;
+                s_deferred[i].valid = false;
+                q_purge_pilot_osd_locked(i);
+                if (s_deferred[i].need_clear) {
+                    (void)q_push_tagged_locked(s_pilot_uid[i], f_clear, len_clear, i);
+                }
+                (void)q_push_tagged_locked(s_pilot_uid[i], s_deferred[i].f_write, s_deferred[i].len_write, i);
+                (void)q_push_tagged_locked(s_pilot_uid[i], f_draw, len_draw, i);
+                s_drawn_row[i] = s_deferred[i].row;
+                s_retry[i].mode = ELRS_RETRY_TEXT;
+                s_retry[i].retries_left = ELRS_OSD_MAX_RETRIES;
+                s_retry[i].len_write = s_deferred[i].len_write;
+                memcpy(s_retry[i].f_write, s_deferred[i].f_write, s_deferred[i].len_write);
+                s_retry[i].next_retry_us = now_us + ELRS_OSD_RETRY_INTERVAL_US;
+                s_auto_clear_us[i] = s_deferred[i].auto_clear_ms > 0
+                                         ? (now_us + (int64_t)s_deferred[i].auto_clear_ms * 1000LL)
+                                         : 0;
+                break;
+            }
+        }
+        // 1. Arm redundant auto-clear / release for any expired hold timer.
+        for (uint8_t i = 0; i < 8U; i++) {
+            if ((s_uid_mask & (1U << i)) != 0 && s_auto_clear_us[i] > 0 && now_us >= s_auto_clear_us[i]) {
+                (void)arm_pilot_release_locked(i, now_us);
+                break;
+            }
+        }
+        // 2. Schedule next redundant retry pass once the active queue has room (bounded by ELRS_OSD_MAX_RETRIES).
+        if (s_q_count <= (ELRS_TX_Q_CAP - 4U)) {
+            for (uint8_t step = 0; step < 8U; step++) {
+                const uint8_t i = (uint8_t)((s_retry_rr + step) & 7U);
+                if ((s_uid_mask & (1U << i)) == 0) continue;
+                if (s_retry[i].mode == ELRS_RETRY_NONE || s_retry[i].retries_left == 0) continue;
+                if (now_us < s_retry[i].next_retry_us) continue;
+
+                if (s_retry[i].mode == ELRS_RETRY_TEXT) {
+                    if (s_retry[i].len_write > 0) {
+                        (void)q_push_tagged_locked(s_pilot_uid[i], s_retry[i].f_write, s_retry[i].len_write, i);
+                    }
+                    (void)q_push_tagged_locked(s_pilot_uid[i], f_draw, len_draw, i);
+                } else if (s_retry[i].mode == ELRS_RETRY_RELEASE) {
+                    if (s_retry[i].retries_left == ELRS_OSD_MAX_RETRIES) {
+                        (void)q_push_tagged_locked(s_pilot_uid[i], f_clear, len_clear, i);
+                        (void)q_push_tagged_locked(s_pilot_uid[i], f_draw, len_draw, i);
+                    }
+                    (void)q_push_tagged_locked(s_pilot_uid[i], f_rel, len_rel, i);
+                }
+
+                s_retry[i].retries_left--;
+                s_retry_passes++;
+                if (s_retry[i].retries_left == 0) {
+                    s_retry[i].mode = ELRS_RETRY_NONE;
+                } else {
+                    s_retry[i].next_retry_us = now_us + ELRS_OSD_RETRY_INTERVAL_US;
+                }
+                s_retry_rr = (uint8_t)((i + 1U) & 7U);
                 break;
             }
         }
     }
-    if (s_q_count > 0) {
+    if (s_q != NULL && s_q_count > 0) {
         item = s_q[s_q_head];
         s_q_head = (uint8_t)((s_q_head + 1U) % ELRS_TX_Q_CAP);
         s_q_count--;
@@ -515,14 +838,46 @@ bool slaprf_elrs_osd_service_gap1(void) {
         if (tx_err == ESP_OK) {
             s_tx_ok++;
         } else {
-            s_tx_err++;
-            ESP_LOGW(TAG, "ELRS AP 80211 tx failed (%d)", (int)tx_err);
+            bool requeued = false;
+            portENTER_CRITICAL(&s_mux);
+            requeued = q_requeue_head_locked(&item);
+            portEXIT_CRITICAL(&s_mux);
+            if (!requeued) {
+                s_tx_err++;
+                ESP_LOGW(TAG, "ELRS AP 80211 tx failed (%d)", (int)tx_err);
+            }
         }
         return true;
     }
 
-    // STA / APSTA mode: try proven esp_wifi_set_mac + esp_now_send first, fallback to raw 802.11 TX
-    // if STA is associated to an external Wi-Fi router (where esp_wifi_set_mac is locked).
+    // If WIFI_IF_STA is actively associated to an external Wi-Fi router, NEVER call esp_wifi_set_mac()
+    // or channel-hop away from the AP: on ESP32-C5 (ESP-IDF v5.5+), esp_wifi_set_mac() succeeds even
+    // while associated and tears down the live WPA2 router session (~5 s UDP disconnect). Instead,
+    // inject the raw 802.11 ESP-NOW Action frame directly with Addr2 = pilot UID when on Channel 1.
+    wifi_ap_record_t assoc_ap;
+    if (esp_wifi_sta_get_ap_info(&assoc_ap) == ESP_OK) {
+        if (orig_ch != ELRS_ESPNOW_CHANNEL) {
+            s_tx_err++;
+            return true;
+        }
+        esp_err_t tx_err = send_raw_espnow_action(WIFI_IF_STA, item.uid, item.frame, item.len);
+        ets_delay_us(300);
+        if (tx_err == ESP_OK) {
+            s_tx_ok++;
+        } else {
+            bool requeued = false;
+            portENTER_CRITICAL(&s_mux);
+            requeued = q_requeue_head_locked(&item);
+            portEXIT_CRITICAL(&s_mux);
+            if (!requeued) {
+                s_tx_err++;
+                ESP_LOGW(TAG, "ELRS associated-STA 80211 tx failed (%d)", (int)tx_err);
+            }
+        }
+        return true;
+    }
+
+    // Unassociated STA mode (USB / BLE Hubs): use esp_wifi_set_mac + 1 Mbps esp_now_send.
     uint8_t orig_mac[6] = {0};
     esp_wifi_get_mac(WIFI_IF_STA, orig_mac);
 
@@ -593,11 +948,20 @@ bool slaprf_elrs_osd_has_pending(void) {
     bool pending = false;
     const int64_t now_us = esp_timer_get_time();
     portENTER_CRITICAL(&s_mux);
-    if (s_q_count > 0) {
+    if (s_q != NULL && s_q_count > 0) {
         pending = true;
-    } else if (s_uid_mask != 0) {
+    } else if (s_uid_mask != 0 && s_deferred != NULL && s_retry != NULL) {
         for (uint8_t i = 0; i < 8U; i++) {
+            if ((s_uid_mask & (1U << i)) == 0) continue;
+            if (s_deferred[i].valid && now_us >= s_cross_hold_until_us[i]) {
+                pending = true;
+                break;
+            }
             if (s_auto_clear_us[i] > 0 && now_us >= s_auto_clear_us[i]) {
+                pending = true;
+                break;
+            }
+            if (s_retry[i].mode != ELRS_RETRY_NONE && s_retry[i].retries_left > 0 && now_us >= s_retry[i].next_retry_us) {
                 pending = true;
                 break;
             }
@@ -741,10 +1105,16 @@ bool slaprf_elrs_osd_handle_console(const char *line, char *reply, size_t reply_
     if (strcmp(line, "ELRSOSD?") == 0) {
         slaprf_elrs_osd_status_t st;
         slaprf_elrs_osd_get_status(&st);
+        uint32_t retries = 0;
+        portENTER_CRITICAL(&s_mux);
+        retries = s_retry_passes;
+        portEXIT_CRITICAL(&s_mux);
         snprintf(reply, reply_cap,
                  "@{\"t\":\"elrsosd\",\"txOk\":%lu,\"txErr\":%lu,\"qDepth\":%u,"
+                 "\"retryPasses\":%lu,\"maxRetries\":%u,"
                  "\"uidMask\":\"0x%02X\",\"txUidMask\":\"0x%02X\",\"row\":%u,\"ch\":%u,\"chOk\":%s}\n",
                  (unsigned long)st.tx_ok, (unsigned long)st.tx_err, (unsigned)st.q_depth,
+                 (unsigned long)retries, (unsigned)ELRS_OSD_MAX_RETRIES,
                  (unsigned)st.uid_mask, (unsigned)st.tx_uid_mask, (unsigned)st.default_row,
                  (unsigned)st.wifi_ch, st.ch_ok ? "true" : "false");
         return true;

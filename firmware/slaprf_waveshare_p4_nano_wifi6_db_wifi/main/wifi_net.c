@@ -17,7 +17,7 @@
 
 static const char *TAG = "wifi_net";
 
-#define REPLAY_DEPTH      3
+#define REPLAY_DEPTH      4
 #define SF_TELEM_BYTES    512   // Hub + 6 Spokes 6-sample window frames (7 x 64 B = 448 B) per superframe
 #define SF_FRESH_BYTES    320   // HELLO records (7 x 38 B = 266 B), sent once, never replayed
 #define DGRAM_MAX         1460  // Stay below one 1472 B UDP MTU: never IP-fragmented
@@ -27,7 +27,7 @@ static const char *TAG = "wifi_net";
 #define CMD_FRAG_MAX      1152  // HEADER_LEN + CMD_FRAG_MAX <= DGRAM_MAX
 #define RX_DGRAM_MAX      512
 #define LEASE_US          5000000LL
-#define NET_TASK_PRIO     10
+#define NET_TASK_PRIO     19    // Above lwIP tcpip_thread (18) so incoming RX never delays Gap 1 UDP TX past deadline
 #define NET_TASK_STACK    4096
 #define FRAME_MAGIC_HELLO 0x5A
 
@@ -188,7 +188,7 @@ void wifi_net_end_superframe(uint16_t sf_seq, int64_t tx_deadline_us) {
             n += s_cur_fresh_len;
         }
         d[0] = 'S'; d[1] = 'R'; d[2] = 'W'; d[3] = '1';
-        put_u32(d + 4, ++s_dgram_seq);
+        put_u32(d + 4, 0); // Sequence stamped at actual sendto() so lateSkip doesn't inflate lossPct
         put_u32(d + 8, (uint32_t)esp_timer_get_time());
         d[12] = (uint8_t)sf_seq;
         d[13] = (uint8_t)(sf_seq >> 8);
@@ -227,7 +227,7 @@ static void reply_text(const struct sockaddr_in *to, const char *msg) {
         s_stat_late_skip++;
         return;
     }
-    sendto(s_sock, msg, strlen(msg), 0, (const struct sockaddr *)to, sizeof(*to));
+    sendto(s_sock, msg, strlen(msg), MSG_DONTWAIT, (const struct sockaddr *)to, sizeof(*to));
 }
 
 static void reply_busy(const struct sockaddr_in *to) {
@@ -280,7 +280,7 @@ static void send_srwc_chunk(const struct sockaddr_in *to, uint32_t cmd_seq, uint
     if (plen > 0 && payload != NULL) {
         memcpy(s_srwc_pkt + HEADER_LEN, payload, plen);
     }
-    const int r = sendto(s_sock, s_srwc_pkt, (size_t)HEADER_LEN + plen, 0,
+    const int r = sendto(s_sock, s_srwc_pkt, (size_t)HEADER_LEN + plen, MSG_DONTWAIT,
                          (const struct sockaddr *)to, sizeof(*to));
     if (r < 0) {
         s_stat_send_err++;
@@ -405,11 +405,13 @@ static void net_task(void *arg) {
             if (esp_timer_get_time() > s_tx_deadline_us) {
                 s_stat_late_skip++;
             } else {
-                const int r = sendto(s_sock, s_dgram[idx], s_dgram_len[idx], 0,
+                put_u32(s_dgram[idx] + 4, s_dgram_seq + 1U);
+                const int r = sendto(s_sock, s_dgram[idx], s_dgram_len[idx], MSG_DONTWAIT,
                                      (const struct sockaddr *)&s_sub.addr, sizeof(s_sub.addr));
                 if (r < 0) {
                     s_stat_send_err++;
                 } else {
+                    s_dgram_seq++;
                     s_stat_dgrams++;
                 }
             }
@@ -531,6 +533,9 @@ void wifi_net_start(const char *ssid, uint8_t channel, uint8_t subnet_octet, uin
     }
     const int flags = fcntl(s_sock, F_GETFL, 0);
     fcntl(s_sock, F_SETFL, flags | O_NONBLOCK);
+    // DSCP CS5 / WMM Video (AC_VI) so crowded Wi-Fi APs prioritize SlapRF UDP over best-effort traffic.
+    const int tos = 0xA0;
+    setsockopt(s_sock, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
     slaprf_diag_set_net_console(wifi_net_async_tx, wifi_net_has_sub);
     xTaskCreate(net_task, "wifi_net", NET_TASK_STACK, NULL, NET_TASK_PRIO, &s_task);
 }

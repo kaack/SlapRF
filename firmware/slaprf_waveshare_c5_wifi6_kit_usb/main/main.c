@@ -426,6 +426,12 @@ static void hub_run(void) {
                 // Gap 0: beacon, then Spoke TDMA slots (when active) or 1.4 ms JOIN discovery window.
                 slaprf_broadcast_hub_sync_beacon(beacon_seq++); // Anchors any joining or active Spoke's schedule
                 slaprf_forward_to_laptop(pkt, pack_window(pkt, HUB_SLOT)); // Hub's own Slot 1 0.5 dB window frame
+                if (!has_spokes && slaprf_elrs_osd_has_pending()) {
+                    const int64_t t_osd0 = t_gap + 350;
+                    hub_listen_until(t_osd0);
+                    slaprf_sleep_until_us(t_osd0);
+                    slaprf_elrs_osd_service_gap1();
+                }
             } else {
                 // Gap 1: Hub-only 2.4 GHz window; IDENTIFY goes at 18.6 ms when wireless Spokes are active.
                 if (slaprf_now_us() >= next_hello) {

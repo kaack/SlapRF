@@ -514,6 +514,16 @@ void slaprf_init_2g4_radio_sta(uint8_t tx_power_qdbm, const char *ssid, const ch
     sta.sta.pmf_cfg.capable = true;
     sta.sta.pmf_cfg.required = false;
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
+    // Match SoftAP mode's 2.4 GHz radio tuning: 11g/n only (no 11ax HE/TWT overhead, no slow 1..11 Mbps
+    // 11b DSSS fallback that blows past the 2 ms inter-sweep TX gap in crowded Wi-Fi environments).
+    wifi_protocols_t protos = {
+        .ghz_2g = WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N,
+        .ghz_5g = WIFI_PROTOCOL_11A, // Never used: band mode is 2.4 GHz only
+    };
+    esp_err_t e = esp_wifi_set_protocols(WIFI_IF_STA, &protos);
+    if (e != ESP_OK) ESP_LOGW(TAG, "STA protocol 11b/g/n: %s", esp_err_to_name(e));
+    e = esp_wifi_config_11b_rate(WIFI_IF_STA, true);
+    if (e != ESP_OK) ESP_LOGW(TAG, "could not disable 11b rates on STA: %s", esp_err_to_name(e));
 
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
@@ -522,6 +532,8 @@ void slaprf_init_2g4_radio_sta(uint8_t tx_power_qdbm, const char *ssid, const ch
     // and keeps 2.4 GHz ESP-NOW Spokes compatible).
     ESP_ERROR_CHECK(esp_wifi_set_band_mode(WIFI_BAND_MODE_2G_ONLY));
 #endif
+    e = esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+    if (e != ESP_OK) ESP_LOGW(TAG, "STA bandwidth HT20: %s", esp_err_to_name(e));
     ESP_ERROR_CHECK(esp_wifi_set_max_tx_power((int8_t)tx_power_qdbm));
 
     // Give the initial 4-way WPA2 handshake + DHCP a clean window before 5.8 GHz sweeps begin.

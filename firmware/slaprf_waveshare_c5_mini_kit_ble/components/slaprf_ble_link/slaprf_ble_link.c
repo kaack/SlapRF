@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "esp_bt.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -335,8 +336,10 @@ static void advertise(void) {
     memset(&p, 0, sizeof(p));
     p.conn_mode = BLE_GAP_CONN_MODE_UND;
     p.disc_mode = BLE_GAP_DISC_MODE_GEN;
-    p.itvl_min = BLE_GAP_ADV_ITVL_MS(100);
-    p.itvl_max = BLE_GAP_ADV_ITVL_MS(150);
+    // Apple Accessory Design Guidelines Sec. 36.5 fast-connect interval (20..30 ms): gives weak or
+    // directional antennas ~5x more SCAN_REQ -> SCAN_RSP and CONNECT_IND opportunities per second.
+    p.itvl_min = BLE_GAP_ADV_ITVL_MS(20);
+    p.itvl_max = BLE_GAP_ADV_ITVL_MS(30);
     rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &p, gap_event, NULL);
     if (rc != 0 && rc != BLE_HS_EALREADY) {
         ESP_LOGW(TAG, "adv start rc=%d", rc);
@@ -349,7 +352,7 @@ static void request_interval(uint16_t conn, uint8_t idx) {
         .itvl_min = k_itvl_pref[idx].min_itvl,
         .itvl_max = k_itvl_pref[idx].max_itvl,
         .latency = 0,
-        .supervision_timeout = 400, // 4 s
+        .supervision_timeout = 600, // 6 s (rides out brief antenna/body nulls without dropping GATT)
         .min_ce_len = 0,
         .max_ce_len = 0,
     };
@@ -383,10 +386,11 @@ static int gap_event(struct ble_gap_event *event, void *arg) {
             s_phase_us = -1;
             reset_phase_window(1200000);
             refresh_conn_desc(s_conn);
+            esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_CONN_HDL0, ESP_PWR_LVL_P20);
+            esp_ble_tx_power_set_enhanced(ESP_BLE_ENHANCED_PWR_TYPE_CONN, s_conn, ESP_PWR_LVL_P20);
             ble_gap_set_data_len(s_conn, 251, 2120);
-#if CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT
-            ble_gap_set_prefered_le_phy(s_conn, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_CODED_ANY);
-#endif
+            // Keep 1M PHY during initial GATT discovery (+3.5 dB extra sensitivity on weak FPC/directional
+            // links); tx_task dynamically upgrades to 2M PHY once subscribed if RSSI >= -68 dBm.
             s_itvl_try = 0;
             s_itvl_req_us = 0;
         } else {
@@ -457,6 +461,9 @@ static void on_sync(void) {
         return;
     }
     s_synced = true;
+    esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_P20);
+    esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P20);
+    esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_SCAN, ESP_PWR_LVL_P20);
     advertise();
 }
 
@@ -685,6 +692,7 @@ static void tx_task(void *arg) {
     bool in_ctrl_msg = false;
     bool prefer_ctrl = true;
     int64_t next_maint_us = 0;
+    int64_t last_phy_req_us = 0;
 
     for (;;) {
         const int64_t now = esp_timer_get_time();
@@ -695,12 +703,32 @@ static void tx_task(void *arg) {
                 int8_t rssi = 0;
                 if (ble_gap_conn_rssi(conn, &rssi) == 0) s_rssi = rssi;
                 refresh_conn_desc(conn);
-                // Request 20 ms (Linux/Windows) or 15 ms (macOS/iOS) if central settled on > 25 ms.
+                // Request 20 ms (Linux/Windows) or 15 ms (macOS/iOS) if central settled on > 25 ms,
+                // and periodically re-request 15 ms every 10 s if signal is healthy and central drifted to 30 ms.
                 const uint32_t itvl = s_itvl_us;
-                if (s_subscribed && itvl > 25000U && now - s_itvl_req_us > 900000 &&
-                    s_itvl_try + 1 < (uint8_t)(sizeof(k_itvl_pref) / sizeof(k_itvl_pref[0]))) {
-                    request_interval(conn, (uint8_t)(s_itvl_try + 1));
+                const uint8_t pref_cnt = (uint8_t)(sizeof(k_itvl_pref) / sizeof(k_itvl_pref[0]));
+                if (s_subscribed && itvl > 25000U) {
+                    if (now - s_itvl_req_us > 900000LL && s_itvl_try + 1U < pref_cnt) {
+                        request_interval(conn, (uint8_t)(s_itvl_try + 1U));
+                    } else if (now - s_itvl_req_us > 10000000LL && (s_rssi == 0 || s_rssi >= -75)) {
+                        request_interval(conn, 1U); // Retry Apple 15 ms low-latency exception {12, 12}
+                    }
                 }
+#if CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT
+                // RSSI-adaptive PHY: 2M PHY on strong signal (>= -68 dBm) for shortest packet airtime,
+                // automatic 1M PHY step-down on weak/directional signal (<= -75 dBm) for +3.5 dB range margin.
+                if (s_subscribed && s_rssi != 0 && now - last_phy_req_us > 2000000LL) {
+                    if (s_rssi >= -68 && s_phy != 2) {
+                        last_phy_req_us = now;
+                        ble_gap_set_prefered_le_phy(conn, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK,
+                                                    BLE_GAP_LE_PHY_CODED_ANY);
+                    } else if (s_rssi <= -75 && s_phy == 2) {
+                        last_phy_req_us = now;
+                        ble_gap_set_prefered_le_phy(conn, BLE_GAP_LE_PHY_1M_MASK, BLE_GAP_LE_PHY_1M_MASK,
+                                                    BLE_GAP_LE_PHY_CODED_ANY);
+                    }
+                }
+#endif
             }
         }
 
