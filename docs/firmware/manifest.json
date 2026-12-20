@@ -3,102 +3,102 @@
     "slaprf-p4-poe-bridge.bin": {
       "filename": "slaprf-p4-poe-bridge.bin",
       "sizeBytes": 636960,
-      "sha256": "5d7b79a49d237a667a3dabf3ecbdd7372fe2134562aca0d8c1ad395aaba0c140"
+      "sha256": "b16f9612db61a1ce0aed5400e7f6b6bad95293a7956207dbeab66232a4322ec0"
     },
     "slaprf-s3-eth-poe-bridge.bin": {
       "filename": "slaprf-s3-eth-poe-bridge.bin",
       "sizeBytes": 513104,
-      "sha256": "49ddbe2ad1446a589f24355dc32c6341abf5b60214fe68e3f98389bea6f56891"
+      "sha256": "a54eece7bf843e7fc5df3b7b6fe0dec99d18d1c14a34d0a409199230497f5554"
     },
     "slaprf-waveshare-c5-mini-kit-ble.bin": {
       "filename": "slaprf-waveshare-c5-mini-kit-ble.bin",
       "sizeBytes": 1225712,
-      "sha256": "15d9518862499d2616626f7d58ee1d37da4ca70cb757fe51f0e65258e31fd373"
+      "sha256": "4dc04cb52a4801755b9c23567d000aa2875e52d9049268a9315f4a9724a77741"
     },
     "slaprf-waveshare-c5-mini-kit-usb.bin": {
       "filename": "slaprf-waveshare-c5-mini-kit-usb.bin",
       "sizeBytes": 1065744,
-      "sha256": "d8e29e718eaf02b88b3fc6708348c3629ef21df658ec3fdb8370b429a60e8bc3"
+      "sha256": "b81bb0779a881a4b71a82062ca244fa9bf3b9131cf83ba858874104637052c47"
     },
     "slaprf-waveshare-c5-mini-kit-wifi.bin": {
       "filename": "slaprf-waveshare-c5-mini-kit-wifi.bin",
       "sizeBytes": 1069600,
-      "sha256": "0a218f06ac9a5e4cec3fab597f9f05b7507892a70aa3739079618c8cd3e960d2"
+      "sha256": "a883c120194585c879071d8acd145f1dcff2773343f2532bcbca0eeeb6a13367"
     },
     "slaprf-waveshare-c5-pico-ble.bin": {
       "filename": "slaprf-waveshare-c5-pico-ble.bin",
       "sizeBytes": 1225696,
-      "sha256": "1c4d2ef7fc3497d0ab01e4dd1f4e481cfbc8726996bd0a652dd81a42c0f8159d"
+      "sha256": "69ad6406952b61bd2958b724e62b000057bf4802ef7fb6db995a3ebcd69d888d"
     },
     "slaprf-waveshare-c5-pico-usb.bin": {
       "filename": "slaprf-waveshare-c5-pico-usb.bin",
       "sizeBytes": 1065728,
-      "sha256": "f293c676c649f5f97a73e17d4236831c40fe5dc91e3d0e8c54dad67f4eca36be"
+      "sha256": "c1187c6e2bb71454ffa2526986160fc78435aaa5cc7407959c57bc97894f7fe4"
     },
     "slaprf-waveshare-c5-pico-wifi.bin": {
       "filename": "slaprf-waveshare-c5-pico-wifi.bin",
       "sizeBytes": 1069600,
-      "sha256": "92577b9734200ce3aea97a01ae69894422c7dc6aae97da8b833ec5cbac6d2dfc"
+      "sha256": "bb3f80c7ae2111596a828a3a0a0702b2148fda5a3216ba2ecb8ce083a1d7cf44"
     },
     "slaprf-waveshare-c5-wifi6-kit-ble.bin": {
       "filename": "slaprf-waveshare-c5-wifi6-kit-ble.bin",
       "sizeBytes": 1225712,
-      "sha256": "61d79f2b2c07d77f861ca452aa4c279eb13e284243e252cc1804bb15c069800d"
+      "sha256": "4d2abd6488cce004da088e238351e4aaff6f25cf25474975f375bcaa8b91407a"
     },
     "slaprf-waveshare-c5-wifi6-kit-usb.bin": {
       "filename": "slaprf-waveshare-c5-wifi6-kit-usb.bin",
       "sizeBytes": 1065744,
-      "sha256": "520541847c9f14a270509ef5efc8c0f41dd800af3fcc6b6f34b735b8b44842bf"
+      "sha256": "680c28a1f3d43cbecea0735827fc1c136439f53af7d048a78cb4c7ed31751297"
     },
     "slaprf-waveshare-c5-wifi6-kit-wifi.bin": {
       "filename": "slaprf-waveshare-c5-wifi6-kit-wifi.bin",
       "sizeBytes": 1069600,
-      "sha256": "337fd8649949948503bce41f8e53aaa5b2463220af153f9ebe421a9ca275ce28"
+      "sha256": "b2563b4e3bcc1f5e4711200f07f2b94ab4e789d4d5f76c8b88f81ab71aba4dfc"
     },
     "slaprf-waveshare-c5-zero-ble.bin": {
       "filename": "slaprf-waveshare-c5-zero-ble.bin",
       "sizeBytes": 1229760,
-      "sha256": "3e90fb918abe71ca919c839e59bd01b2ce71eeb896bbaacc6a9d5f9ae1c8cd74"
+      "sha256": "714bb5f54810b19b1bb2407bf4071daf3fc05ef2bafdb452088083960b7945f4"
     },
     "slaprf-waveshare-c5-zero-usb.bin": {
       "filename": "slaprf-waveshare-c5-zero-usb.bin",
       "sizeBytes": 1069664,
-      "sha256": "d8911efc6fe37d1bcb37f72da9823eaec78442b7b5c4a55ad3f76e937a292c80"
+      "sha256": "9d3e893e5aa5b4a15bef1481fdb8517367ce7eb61f86e743178475833fa9ce03"
     },
     "slaprf-waveshare-c5-zero-wifi.bin": {
       "filename": "slaprf-waveshare-c5-zero-wifi.bin",
       "sizeBytes": 1073536,
-      "sha256": "7e7466a1213b63ab95644dfe7dd3c7bd503c149eeaf7f974db63ca2bef738c2e"
+      "sha256": "7c8c2604f111249494cb2393eeead1ad610c79fe32148147ae436709d75dfedb"
     },
     "slaprf-waveshare-p4-nano-wifi6-db-ble.bin": {
       "filename": "slaprf-waveshare-p4-nano-wifi6-db-ble.bin",
       "sizeBytes": 5503856,
-      "sha256": "28de1339613d4e2f2b94ef069a9e2e11b7da66a65f770d5d032e65b7eda4e6c0"
+      "sha256": "dbfdab9927d550bd3915acca30268a473c8e4203eae172abec41b4bcdf3c8564"
     },
     "slaprf-waveshare-p4-nano-wifi6-db-usb.bin": {
       "filename": "slaprf-waveshare-p4-nano-wifi6-db-usb.bin",
       "sizeBytes": 5322736,
-      "sha256": "a4ee126096d1db247f8e3e83c2c94536fda4e0dbb4f585b6ed2033d436de3984"
+      "sha256": "2ff0070c56cac71687dd98b4b8fca3ed14f55cfbc6727a40232eda187f104b94"
     },
     "slaprf-waveshare-p4-nano-wifi6-db-wifi.bin": {
       "filename": "slaprf-waveshare-p4-nano-wifi6-db-wifi.bin",
       "sizeBytes": 5326512,
-      "sha256": "fbc060f852fa1244e2ab7772914b6dfb8ae63e1b4cd36a1fdde386df8c13c21b"
+      "sha256": "07833837ae8fd9da6053a72caefa4bf126e712f89bd1aa9e2706ffaddd9f7d10"
     },
     "slaprf-xiao-c5-ble.bin": {
       "filename": "slaprf-xiao-c5-ble.bin",
       "sizeBytes": 1214448,
-      "sha256": "75c262dbe895f5aa0c75e665cf9afe3b6fa3591c394cb9ead17bb49b726611c4"
+      "sha256": "8330f9c7f105d2dfb15b9d89b1dee4e4c8325c1a303814e76586b2cadc7124ca"
     },
     "slaprf-xiao-c5-wifi.bin": {
       "filename": "slaprf-xiao-c5-wifi.bin",
       "sizeBytes": 1059008,
-      "sha256": "955236a8698ce921a3556980f01d38c5b7e02ec6aa4f3bc5f1aed7a492eec640"
+      "sha256": "5c5face6e61464ad5bbc7542cb9bb68a34c418d9c883ddcaf09a0574ac481fd3"
     },
     "slaprf-xiao-c5.bin": {
       "filename": "slaprf-xiao-c5.bin",
       "sizeBytes": 1055136,
-      "sha256": "6433d1467c6d95dbab2292b5fd1ad4e758ce458241bc9262d00ebf3a9ca49cbd"
+      "sha256": "53ade1e0066d1837019c483cc7e3c26800a8a9863ac129aa0329a8ec7272a2f5"
     }
   }
 }
