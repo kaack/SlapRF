@@ -117,6 +117,10 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		if strings.Contains(s, "inList =") {
 			t.Errorf("%s uses wrong button field 'inList =' instead of 'inActiveList =' (breaks jog-wheel navigation inside active lists)", fname)
 		}
+		// Regression: ruleEdit ENTER commit must include scopeShift so per-timer overrides don't overwrite All Timers.
+		if strings.Contains(s, "sendCmd(K.CMD_RACE_TRACK_RULE, re.val, 1,") || strings.Contains(s, "sendCmd(K.CMD_PRAC_MIN_LAP, re.val,") {
+			t.Errorf("%s commits ruleEdit without scopeShift (overwrites track-wide rules instead of scoped timer)", fname)
+		}
 	}
 
 	// Regression: keepFocus=true on inline row child buttons so tapping toggle/queue/away doesn't move chevron.

@@ -5322,22 +5322,23 @@ local function handleEvents(event, touch)
       local re = ruleEdit
       ruleEdit = nil
       uiDirty = true
+      local scopeShift = bit32.lshift(bit32.band(st.trackRuleScope or 0, 0x07), 4)
       if re.key == "minLap" then
         st.minLapSec = re.val
-        sendCmd(K.CMD_RACE_TRACK_RULE, re.val, 1, "Min-Lap " .. re.val .. "s", false)
+        sendCmd(K.CMD_RACE_TRACK_RULE, re.val, scopeShift + 1, "Min-Lap " .. re.val .. "s", false)
       elseif re.key == "maxLap" then
         st.maxLapSec = re.val
-        sendCmd(K.CMD_RACE_TRACK_RULE, math.floor(re.val / 5), 3, re.val <= 0 and "Max-Lap OFF" or ("Max-Lap " .. re.val .. "s"), false)
+        sendCmd(K.CMD_RACE_TRACK_RULE, math.floor(re.val / 5), scopeShift + 3, re.val <= 0 and "Max-Lap OFF" or ("Max-Lap " .. re.val .. "s"), false)
       elseif re.key == "minCross" then
         st.minCrossCs = re.val
-        sendCmd(K.CMD_RACE_TRACK_RULE, re.val, 4, string.format("Min-Cross %.2fs", re.val / 100.0), false)
+        sendCmd(K.CMD_RACE_TRACK_RULE, re.val, scopeShift + 4, string.format("Min-Cross %.2fs", re.val / 100.0), false)
       elseif re.key == "beepMode" then
         local bmNames = { [0] = "OFF", [1] = "ENTER", [2] = "PEAK", [3] = "EXIT" }
         st.beepMode = re.val
-        sendCmd(K.CMD_RACE_TRACK_RULE, re.val, 5, "Beep " .. (bmNames[re.val] or "ENTER"), false)
+        sendCmd(K.CMD_RACE_TRACK_RULE, re.val, scopeShift + 5, "Beep " .. (bmNames[re.val] or "ENTER"), false)
       else
         st.rfSensPct = re.val
-        sendCmd(K.CMD_RACE_TRACK_RULE, re.val, 2, "RF Sens " .. re.val .. "%", false)
+        sendCmd(K.CMD_RACE_TRACK_RULE, re.val, scopeShift + 2, "RF Sens " .. re.val .. "%", false)
       end
       return false
     end
