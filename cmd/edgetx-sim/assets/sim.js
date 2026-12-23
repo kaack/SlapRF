@@ -2003,6 +2003,25 @@
           if (!item) return "";
           return `${item.cmd}|${item.data.join(",")}`;
         },
+        readSdFile: (path) => {
+          try {
+            const v = window.localStorage.getItem("slaprf_etx_sd:" + String(path || ""));
+            return v === null ? "" : v;
+          } catch (_) { return ""; }
+        },
+        hasSdFile: (path) => {
+          try {
+            return window.localStorage.getItem("slaprf_etx_sd:" + String(path || "")) !== null;
+          } catch (_) { return false; }
+        },
+        writeSdFile: (path, data, append) => {
+          try {
+            const key = "slaprf_etx_sd:" + String(path || "");
+            const prev = append ? (window.localStorage.getItem(key) || "") : "";
+            window.localStorage.setItem(key, prev + String(data || ""));
+            return true;
+          } catch (_) { return false; }
+        },
       };
     }
 
@@ -2085,6 +2104,36 @@
         end
         function playTone(freq, dur, pause, flags) H:playTone(freq or 1000, dur or 50) end
         function playHaptic(dur, pause, flags) H:playHaptic(dur or 80) end
+
+        io = {
+          open = function(path, mode)
+            local p = tostring(path or "")
+            local m = tostring(mode or "r")
+            if m == "r" then
+              if not H:hasSdFile(p) then return nil end
+              return { path = p, mode = "r", data = H:readSdFile(p) or "", pos = 1 }
+            elseif m == "w" then
+              H:writeSdFile(p, "", false)
+              return { path = p, mode = "w" }
+            elseif m == "a" then
+              return { path = p, mode = "a" }
+            end
+            return nil
+          end,
+          read = function(f, n)
+            if type(f) ~= "table" or f.mode ~= "r" then return "" end
+            local len = tonumber(n) or 256
+            if f.pos > #f.data then return "" end
+            local chunk = string.sub(f.data, f.pos, f.pos + len - 1)
+            f.pos = f.pos + #chunk
+            return chunk
+          end,
+          write = function(f, s)
+            if type(f) ~= "table" then return end
+            H:writeSdFile(f.path, tostring(s or ""), true)
+          end,
+          close = function(f) end,
+        }
 
         lcd = {
           clear = function(col) H:clear(col or 0) end,
