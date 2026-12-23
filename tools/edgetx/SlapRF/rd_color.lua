@@ -1901,13 +1901,16 @@ local function drawColorMarshalRssiCard(target, cardH)
 
   local tTxt, tCol = seatTimeAndCol(target)
   local lapStr = st.targetLaps > 0 and string.format("L%d/%d", target.laps, st.targetLaps) or ("L" .. tostring(target.laps))
+  local hTxt = clipStr(target.heatLbl or "", 8)
   if addLapMode then
     lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), "ADD MANUAL LAP  |  TAP OR NUDGE CURSOR", C_ACCENT + SMLSIZE)
   elseif selMk then
-    lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), string.format("EDIT %s  |  %s %s (%s)", selMk.lbl, target.ch, clipStr(target.name, 6), lapStr), C_ACCENT + SMLSIZE)
+    lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), string.format("EDIT %s  |  %s %s (%s)", selMk.lbl, hTxt, target.ch, lapStr), C_ACCENT + SMLSIZE)
   else
-    lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), string.format("%s %s  |  %s", target.ch, clipStr(target.name, 7), lapStr), C_TEXT + SMLSIZE)
-    lcd.drawText(cx + 168, vcenter(cy + 2, 19, FH_SML), tTxt, tCol + SMLSIZE)
+    local leftTxt = (hTxt ~= "" and (hTxt .. "  |  ") or "") .. target.ch .. "  |  " .. lapStr
+    lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), leftTxt, C_TEXT + SMLSIZE)
+    local tX = math.max(cx + 168, cx + 10 + _P.measureTextW(leftTxt, SMLSIZE, false) + 14)
+    lcd.drawText(tX, vcenter(cy + 2, 19, FH_SML), tTxt, tCol + SMLSIZE)
   end
 
   local thrDbm = (r.enterLvl or 36) - 98
@@ -3527,22 +3530,32 @@ local function drawColorUI(now)
         uiDirty = true
       end, true, "RSSI_BACK", true, 6, C_SURF)
       buttons[#buttons].touchOnly = true
-      lcd.drawText(50, vcenter(0, 36, FH_STD), (isConfirmed and "RSSI Viewer" or "RSSI Editor") .. "  (" .. clipStr(hLbl, 8) .. ")", C_TEXT + BOLD)
-      drawPill(380, 6, 92, 24, isConfirmed and "CONFIRMED" or "REVIEW",
-        isConfirmed and C_GOOD or C_SEM.INFO,
-        isConfirmed and C_GOOD_BG or C_SEM.INFO_BG,
-        isConfirmed and C_GOOD_BORD or C_SEM.INFO_BORD, C_SURF, true)
-
       local target = st.seats[marshalSeat]
       local sumSeat = st.reviewSummary and st.reviewSummary.seats and st.reviewSummary.seats[marshalSeat]
       local cacheSeat = hObj and hObj.seats and hObj.seats[marshalSeat]
+      local rawNm = (sumSeat and sumSeat.name and sumSeat.name ~= "---" and sumSeat.name) or (cacheSeat and cacheSeat.name) or target.name
+      local pName = fullSeatName(rawNm, reviewHeatIdx, marshalSeat)
       target = {
-        name = (sumSeat and sumSeat.name and sumSeat.name ~= "---" and sumSeat.name) or (cacheSeat and cacheSeat.name) or target.name,
+        name = pName,
         ch   = (sumSeat and sumSeat.ch and sumSeat.ch ~= "--" and sumSeat.ch) or (cacheSeat and cacheSeat.ch) or target.ch,
         laps = (target.laps and target.laps > 0) and target.laps or ((sumSeat and sumSeat.laps) or 0),
         fin  = target.fin or (sumSeat and sumSeat.fin) or false,
         code = (target.code and target.code ~= 0) and target.code or ((sumSeat and sumSeat.code) or 0),
+        heatLbl = hLbl,
       }
+
+      local modeLbl = isConfirmed and "RSSI Viewer" or "RSSI Editor"
+      lcd.drawText(50, vcenter(0, 36, FH_STD), modeLbl, C_TEXT2 + BOLD)
+      local dotX = 50 + _P.measureTextW(modeLbl, BOLD, true) + 14
+      if pName and pName ~= "---" and pName ~= "" then
+        _P.drawPilotDot(dotX, 18, _P.pilotColor(resolvePilotSlot(pName, marshalSeat)))
+        local nameX = dotX + 10
+        lcd.drawText(nameX, vcenter(0, 36, FH_STD), _P.clipToPx(pName, 374 - nameX, BOLD, true), C_TEXT + BOLD)
+      end
+      drawPill(380, 6, 92, 24, isConfirmed and "CONFIRMED" or "REVIEW",
+        isConfirmed and C_GOOD or C_SEM.INFO,
+        isConfirmed and C_GOOD_BG or C_SEM.INFO_BG,
+        isConfirmed and C_GOOD_BORD or C_SEM.INFO_BORD, C_SURF, true)
       if isConfirmed then
         selPeakOrd = -1
         addLapMode = false

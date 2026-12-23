@@ -1560,7 +1560,14 @@ local function drawPageHeader()
       local hLbl = (st.reviewSummary and st.reviewSummary.label and st.reviewSummary.label ~= "" and st.reviewSummary.label)
         or (hObj and hObj.lbl) or ("H" .. tostring(st.reviewHeatIdx + 1))
       local isConf = (st.rssi and st.rssi.confirmed == true)
-      drawHeaderBar((st.reviewRssiOpen and "RSSI " or "REV ") .. clipStr(hLbl, 7), isConf and "CONF" or "REV")
+      if st.reviewRssiOpen then
+        local rsSeat = st.reviewSummary and st.reviewSummary.seats and st.reviewSummary.seats[marshalSeat]
+        local pNm = (rsSeat and rsSeat.name and rsSeat.name ~= "---" and rsSeat.name ~= "") and rsSeat.name
+          or (st.seats[marshalSeat] and st.seats[marshalSeat].name) or hLbl
+        drawHeaderBar("RSSI " .. clipStr(pNm, 8), isConf and "CONF" or "REV")
+      else
+        drawHeaderBar("REV " .. clipStr(hLbl, 7), isConf and "CONF" or "REV")
+      end
     end
   elseif tab == 6 then
     local Q_B = { [0] = "ALL", [1] = "Q", [2] = "FLY", [3] = "AWY" }
@@ -2304,7 +2311,10 @@ local function drawMarshalTab()
   -- Level 3: Single-Pilot RSSI Viewer (Confirmed) / RSSI Editor (Review)
   local s = st.seats[marshalSeat]
   local rsSeat = st.reviewSummary and st.reviewSummary.seats and st.reviewSummary.seats[marshalSeat]
-  local pNm = (rsSeat and rsSeat.name and rsSeat.name ~= "---" and rsSeat.name ~= "") and rsSeat.name or (s and s.name or "---")
+  local pCh = (rsSeat and rsSeat.ch and rsSeat.ch ~= "--") and rsSeat.ch or (s and s.ch or "--")
+  local hObj3 = st.heatCache and st.heatCache[st.reviewHeatIdx]
+  local hLbl3 = (st.reviewSummary and st.reviewSummary.label and st.reviewSummary.label ~= "" and st.reviewSummary.label)
+    or (hObj3 and hObj3.lbl) or ("H" .. tostring((st.reviewHeatIdx or 0) + 1))
   local isConf = (st.rssi and st.rssi.confirmed == true)
   if isConf then selPeakOrd = -1; addLapMode = false end
   local selMk = findSelectedMarker()
@@ -2312,9 +2322,9 @@ local function drawMarshalTab()
   if addLapMode then
     lcd.drawText(2, 11, "ADD LAP: MOVE CURSOR", SML)
   elseif selMk then
-    lcd.drawText(2, 11, string.format("EDIT %s | %s", selMk.lbl, clipStr(pNm, 8)), SML)
+    lcd.drawText(2, 11, string.format("EDIT %s | %s %s", selMk.lbl, clipStr(hLbl3, 6), pCh), SML)
   else
-    lcd.drawText(2, 11, clipStr(pNm, 10), SML)
+    lcd.drawText(2, 11, clipStr(hLbl3, 7) .. " | " .. pCh, SML)
     local r = st.rssi
     local spanTxt = (r and (r.spanSec or 0) > 0) and (tostring(r.spanSec) .. "s") or ""
     lcd.drawText(LCD_W - 2, 11, spanTxt, SML + RIGHT)
