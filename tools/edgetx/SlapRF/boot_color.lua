@@ -811,7 +811,7 @@ local function drawColorUI(now)
       if state == "ok" then
         badgeBg, badgeFg, badgeBdr, sym = C_GOOD_BG, C_GOOD, C_GOOD_BORD, "OK"
       elseif state == "fail" then
-        badgeBg, badgeFg, badgeBdr, sym = C_DANGER_BG, C_DANGER, C_DANGER, "!!"
+        badgeBg, badgeFg, badgeBdr, sym = C_BAD_BG, C_BAD, C_BAD_BORD, "!!"
       elseif state == "busy" then
         badgeBg, badgeFg, badgeBdr, sym = C_SURF2, C_ACCENT, C_BORD_HI, ".."
       else
@@ -819,7 +819,7 @@ local function drawColorUI(now)
       end
       drawPill(cx + 12, ry + 6, 30, 20, sym, badgeFg, badgeBg, badgeBdr, C_SURF)
       lcd.drawText(cx + 50, ry + 7, title, C_TEXT + BOLD)
-      lcd.drawText(cx + cw - 14, ry + 9, statusTxt, (state == "ok" and C_GOOD or (state == "fail" and C_DANGER or (state == "busy" and C_TEXT2 or C_MUTED))) + RIGHT + SMLSIZE)
+      lcd.drawText(cx + cw - 14, ry + 9, statusTxt, (state == "ok" and C_GOOD or (state == "fail" and C_BAD or (state == "busy" and C_TEXT2 or C_MUTED))) + RIGHT + SMLSIZE)
     end
 
     local s1 = (ec == "wifi") and "fail" or ((p > 1) and "ok" or "busy")

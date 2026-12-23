@@ -123,6 +123,20 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		}
 	}
 
+	// Regression: color apps use C_BAD/C_BAD_BG (not undefined C_DANGER) and ui_prim uses drawMultiColorDot/drawPilotDot.
+	for _, fname := range []string{"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/ui_sig.lua"} {
+		b, err := os.ReadFile(fname)
+		if err != nil {
+			t.Fatalf("read %s: %v", fname, err)
+		}
+		s := string(b)
+		for _, bad := range []string{"C_DANGER", "drawMultiDot", "drawLedDot"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("%s references undefined symbol %q", fname, bad)
+			}
+		}
+	}
+
 	// Regression: keepFocus=true on inline row child buttons so tapping toggle/queue/away doesn't move chevron.
 	if !strings.Contains(rdColor, "keepFocus = true") {
 		t.Errorf("rd_color.lua missing keepFocus = true on row child touch buttons")
