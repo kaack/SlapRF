@@ -2831,7 +2831,7 @@ local function drawColorUI(now)
               elseif wantKind == "down" then
                 focusIdx = idxDn or idxRem or focusIdx
               elseif wantKind == "sf" then
-                focusIdx = idxSf or idxUp or idxRem or focusIdx
+                focusIdx = idxSf or idxRem or focusIdx
               else
                 focusIdx = idxRem or idxAdd or focusIdx
               end
@@ -2874,9 +2874,11 @@ local function drawColorUI(now)
           local listPos = tSc + vi
           local nRowBtns = tm.onTrack and ((not isStart and 1 or 0) + 3) or 1
           local rowFoc = (focusIdx >= (#buttons + 1)) and (focusIdx <= (#buttons + nRowBtns))
-          local rowBg = rowFoc and C_SURF2 or C_SURF
-          if rowFoc then
-            lcd.drawFilledRectangle(9, ry, LCD_W - 18, 30, C_SURF2)
+          local edgeFlash = (st.trackEdgeFlash ~= nil and st.trackEdgeFlash.tid == tid and now < st.trackEdgeFlash.untilTick)
+          if edgeFlash then uiDirty = true end
+          local rowBg = edgeFlash and C_ACC_BG or (rowFoc and C_SURF2 or C_SURF)
+          if edgeFlash or rowFoc then
+            lcd.drawFilledRectangle(9, ry, LCD_W - 18, 30, rowBg)
           end
           if vi > 1 and lcd.drawPoint then
             for lx = 14, LCD_W - 14, 2 do lcd.drawPoint(lx, ry, C_BORDER) end
@@ -2908,15 +2910,12 @@ local function drawColorUI(now)
             lcd.drawText(140, vcenter(ry, 31, FH_SML), tostring(tm.batt) .. "%", C_MUTED + SMLSIZE)
           end
 
-          local addTinyIconBtn = function(bx, by, bw, bh, glyph, disabled, hitKey, fn)
-            local bBg = disabled and C_DIS_BG or C_SURF2
-            local bBrd = disabled and C_DIS_BORD or C_BORD_HI
-            local gCol = disabled and C_DIS_TEXT or C_TEXT
+          local addTinyIconBtn = function(bx, by, bw, bh, glyph, hitKey, fn)
             local idx = #buttons + 1
-            buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, action = disabled and function() end or fn }
-            if focusIdx == idx then bBrd = C_ACCENT end
-            drawBox(bx, by, bw, bh, bBg, bBrd, 5, rowBg)
-            _P.drawTinyBtnGlyph(bx + math.floor(bw / 2) - 1, by + math.floor(bh / 2) - 1, glyph, gCol)
+            buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, action = fn }
+            local bBrd = (focusIdx == idx) and C_ACCENT or C_BORD_HI
+            drawBox(bx, by, bw, bh, C_SURF2, bBrd, 5, rowBg)
+            _P.drawTinyBtnGlyph(bx + math.floor(bw / 2) - 1, by + math.floor(bh / 2) - 1, glyph, C_TEXT)
           end
 
           local swapLocalTrackOrder = function(curIdx, dstIdx)
@@ -2926,24 +2925,36 @@ local function drawColorUI(now)
           end
 
           if tm.onTrack then
-            addTinyIconBtn(366, ry + 3, 28, 24, "up", not canUp, "TRK_UP_" .. tostring(tid), function()
+            addTinyIconBtn(366, ry + 3, 28, 24, "up", "TRK_UP_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "up" }
-              swapLocalTrackOrder(listPos, listPos - 1)
-              sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 3, "Moved " .. tLbl .. " up", false)
+              if canUp then
+                swapLocalTrackOrder(listPos, listPos - 1)
+                if listPos - 1 <= 1 then st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 } end
+                sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 3, "Moved " .. tLbl .. " up", false)
+              else
+                st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
+                uiDirty = true
+              end
             end)
-            addTinyIconBtn(399, ry + 3, 28, 24, "down", not canDn, "TRK_DN_" .. tostring(tid), function()
+            addTinyIconBtn(399, ry + 3, 28, 24, "down", "TRK_DN_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "down" }
-              swapLocalTrackOrder(listPos, listPos + 1)
-              sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 4, "Moved " .. tLbl .. " down", false)
+              if canDn then
+                swapLocalTrackOrder(listPos, listPos + 1)
+                if listPos + 1 >= #onTrack then st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 } end
+                sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 4, "Moved " .. tLbl .. " down", false)
+              else
+                st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
+                uiDirty = true
+              end
             end)
-            addTinyIconBtn(432, ry + 3, 30, 24, "minus", false, "TRK_REM_" .. tostring(tid), function()
+            addTinyIconBtn(432, ry + 3, 30, 24, "minus", "TRK_REM_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "toggle" }
               tm.onTrack = false
               reindexLocalTrack()
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 2, "Removed " .. tLbl, false)
             end)
           else
-            addTinyIconBtn(432, ry + 3, 30, 24, "plus", false, "TRK_ADD_" .. tostring(tid), function()
+            addTinyIconBtn(432, ry + 3, 30, 24, "plus", "TRK_ADD_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "toggle" }
               tm.onTrack = true
               reindexLocalTrack()
