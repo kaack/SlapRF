@@ -3131,7 +3131,40 @@ local function drawColorUI(now)
       lcd.drawText(LCD_W - 14, vcenter(sy, sh, FH_MID), clkStr, C_TEXT + RIGHT + MIDSIZE)
     end
 
+    local filledSeats = 0
+    for i = 1, 4 do
+      local s = st.seats[i]
+      if s and s.name and s.name ~= "---" and s.name ~= "" then filledSeats = filledSeats + 1 end
+    end
+    if filledSeats == 0 and listActive == "run_seats" then listActive = nil end
+    local inSeats = (listActive == "run_seats") and (filledSeats > 0)
+    local seatBoxIdx = 0
+    if not inSeats and filledSeats > 0 then
+      seatBoxIdx = #buttons + 1
+      buttons[seatBoxIdx] = {
+        x = 5, y = 79, w = LCD_W - 10, h = 99,
+        label = "PILOTS GRID", target = "RUN_SEATS_BOX", bypass = true, wheelOnly = true,
+        action = function()
+          listActive = "run_seats"
+          listEnterFocus = true
+          focusIdx = 0
+          uiDirty = true
+        end,
+      }
+      if listRefocus == "run_seats" then
+        focusIdx = seatBoxIdx
+        listRefocus = nil
+      end
+      if focusIdx == seatBoxIdx then
+        lcd.drawRectangle(5, 79, LCD_W - 10, 99, C_ACCENT)
+      end
+    end
+
     st.seat1BtnIdx = #buttons + 1
+    if inSeats and (listEnterFocus or focusIdx == 0) then
+      listEnterFocus = false
+      focusIdx = st.seat1BtnIdx
+    end
     for i = 1, 4 do
       local s = st.seats[i]
       local x = 8 + ((i - 1) % 2) * 234
@@ -3146,10 +3179,11 @@ local function drawColorUI(now)
           x=x, y=y, w=cw, h=ch,
           label=s.ch .. " " .. s.name,
           target="SEAT " .. tostring(seatIdx),
-          action=function() openRunPilotModal(seatIdx) end
+          inActiveList = inSeats, touchOnly = not inSeats,
+          action=function() listActive = "run_seats"; openRunPilotModal(seatIdx) end
         }
       end
-      drawBox(x, y, cw, ch, C_SURF, (idx > 0 and focusIdx == idx) and C_ACCENT or C_BORDER, 8)
+      drawBox(x, y, cw, ch, C_SURF, (inSeats and idx > 0 and focusIdx == idx) and C_ACCENT or C_BORDER, 8)
 
       local swCol = hasSeatPilot and _P.pilotColor(resolvePilotSlot(s.name, i)) or C_BORDER
       lcd.drawFilledRectangle(x + 6, y + 8, 3, 28, swCol)
@@ -3176,16 +3210,16 @@ local function drawColorUI(now)
     elseif st.phase == 2 then
       -- Countdown
       st.wasOngoing = true
-      if focusIdx == 0 then focusIdx = st.seat1BtnIdx end
+      if (not inSeats) and focusIdx == 0 then focusIdx = #buttons + 1 end
       addIconBtn(8,   y, 228, h, "Starting...", "play",  C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, false, "STARTING", true)
       addIconBtn(244, y, 228, h, "Cancel",      "close", C_TEXT2,    C_SURF,   C_TEXT2,    C_BORDER, function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Cancelled Countdown", false) end, false, "CANCEL", true)
     elseif st.phase == 3 then
       -- Running / Live
       if st.wasOngoing ~= true then
         st.wasOngoing = true
-        focusIdx = st.seat1BtnIdx
-      elseif focusIdx == 0 then
-        focusIdx = st.seat1BtnIdx
+        if not inSeats then focusIdx = #buttons + 1 end
+      elseif (not inSeats) and focusIdx == 0 then
+        focusIdx = #buttons + 1
       end
       addIconBtn(8,   y, 228, h, "Finish", "check", C_ACCENT, C_SURF2, C_TEXT,  C_BORD_HI, function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Finish Heat", false) end, false, "FINISH")
       addIconBtn(244, y, 228, h, "Pause",  "pause", C_TEXT2,  C_SURF,  C_TEXT2, C_BORDER,  function() sendCmd(K.CMD_RACE_PAUSE, 0, 0, "Pause Heat", false) end, false, "PAUSE")
@@ -5743,6 +5777,8 @@ local function handleEvents(event, touch)
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
+    elseif tab == 1 and listActive == "run_seats" and not wizMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     elseif tab == 7 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     else
@@ -5796,6 +5832,8 @@ local function handleEvents(event, touch)
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
+    elseif tab == 1 and listActive == "run_seats" and not wizMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     elseif tab == 7 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     else
