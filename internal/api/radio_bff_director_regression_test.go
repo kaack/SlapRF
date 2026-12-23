@@ -769,11 +769,24 @@ func TestRadioTrackGatesAddReorderRemoveAndScopedRules(t *testing.T) {
 		t.Fatalf("expected T2 as Gate #2, got tid=%d flags=0x%02x", pkt[20], pkt[20+1])
 	}
 
-	// 3. Move T2 up (verb=3) -> T2 becomes Start/Finish #1!
+	// 3. Move T2 up (verb=3) -> physical order becomes [T2, T1], while T1 KEEPS logical Start/Finish!
 	queueTestSend(t, mux, uid, "0x11", 3, 0x3A, t2, 3, "")
 	pkt = queueTestGet(t, mux, uid, "p=0x11&o=1")
+	if pkt[14] != t2 || (pkt[14+1]&0x04) != 0 || (pkt[14+1]>>4) != 1 {
+		t.Fatalf("expected T2 at physical #1 (sector), got tid=%d flags=0x%02x", pkt[14], pkt[14+1])
+	}
+	if pkt[20] != t1 || (pkt[20+1]&0x04) == 0 || (pkt[20+1]>>4) != 2 {
+		t.Fatalf("expected T1 at physical #2 keeping Start/Finish, got tid=%d flags=0x%02x", pkt[20], pkt[20+1])
+	}
+
+	// 3b. Toggle Checkered Flag on T2 (verb=6) -> T2 becomes Start/Finish WITHOUT changing physical order!
+	queueTestSend(t, mux, uid, "0x11", 6, 0x3A, t2, 6, "")
+	pkt = queueTestGet(t, mux, uid, "p=0x11&o=1")
 	if pkt[14] != t2 || (pkt[14+1]&0x04) == 0 || (pkt[14+1]>>4) != 1 {
-		t.Fatalf("expected T2 promoted to Start/Finish #1, got tid=%d flags=0x%02x", pkt[14], pkt[14+1])
+		t.Fatalf("expected T2 as Start/Finish at physical #1, got tid=%d flags=0x%02x", pkt[14], pkt[14+1])
+	}
+	if pkt[20] != t1 || (pkt[20+1]&0x04) != 0 || (pkt[20+1]>>4) != 2 {
+		t.Fatalf("expected T1 demoted to sector at physical #2, got tid=%d flags=0x%02x", pkt[20], pkt[20+1])
 	}
 
 	// 4. Set per-gate RF sensitivity override on T2 via CMD_RACE_TRACK_RULE (0x37, arg1 = (t2<<4)|2)

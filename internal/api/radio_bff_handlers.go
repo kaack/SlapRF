@@ -1289,54 +1289,38 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			if idx := findGateIdx(tid); idx >= 0 {
 				dispatch(http.MethodDelete, fmt.Sprintf("%s/gates/%d", basePath, gates[idx].GateID), nil)
 			}
-		case 3: // Move gate up (earlier on track; index 0 becomes Start/Finish)
+		case 3: // Move gate up (earlier in physical track order; preserves Start/Finish role)
 			if idx := findGateIdx(tid); idx > 0 {
 				g := gates[idx]
-				newOrder := idx - 1
-				role := g.Role
-				if newOrder == 0 {
-					role = domain.GateRoleStartFinish
-				}
 				dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, g.GateID), map[string]any{
 					"name":            g.Name,
-					"role":            role,
+					"role":            g.Role,
 					"assignedTimerId": g.AssignedTimerID,
-					"trackOrder":      newOrder,
+					"trackOrder":      idx - 1,
 				})
 			}
-		case 4: // Move gate down (later on track; if moving index 0 down, promote index 1 to Start/Finish)
+		case 4: // Move gate down (later in physical track order; preserves Start/Finish role)
 			if idx := findGateIdx(tid); idx >= 0 && idx < len(gates)-1 {
 				g := gates[idx]
-				newOrder := idx + 1
-				if idx == 0 {
-					nextG := gates[1]
-					dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, nextG.GateID), map[string]any{
-						"name":            nextG.Name,
-						"role":            domain.GateRoleStartFinish,
-						"assignedTimerId": nextG.AssignedTimerID,
-						"trackOrder":      0,
-					})
-				} else {
-					dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, g.GateID), map[string]any{
-						"name":            g.Name,
-						"role":            g.Role,
-						"assignedTimerId": g.AssignedTimerID,
-						"trackOrder":      newOrder,
-					})
-				}
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, g.GateID), map[string]any{
+					"name":            g.Name,
+					"role":            g.Role,
+					"assignedTimerId": g.AssignedTimerID,
+					"trackOrder":      idx + 1,
+				})
 			}
 		case 5: // Reset per-gate rule overrides
 			if idx := findGateIdx(tid); idx >= 0 {
 				dispatch(http.MethodPost, fmt.Sprintf("%s/gates/%d/rules:reset", basePath, gates[idx].GateID), map[string]any{})
 			}
-		case 6: // Promote gate to Start/Finish (index 0)
+		case 6: // Mark gate as Start/Finish (logical role only; preserves physical trackOrder)
 			if idx := findGateIdx(tid); idx >= 0 {
 				g := gates[idx]
 				dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, g.GateID), map[string]any{
 					"name":            g.Name,
 					"role":            domain.GateRoleStartFinish,
 					"assignedTimerId": g.AssignedTimerID,
-					"trackOrder":      0,
+					"trackOrder":      g.TrackOrder,
 				})
 			}
 		}
@@ -3515,7 +3499,7 @@ func radioPackTrackTimers(eng *tracker.Engine, gates []domain.TrackGate, timers 
 		if online {
 			fl |= 0x01
 		}
-		if g.Role == domain.GateRoleStartFinish || pos == 1 {
+		if g.Role == domain.GateRoleStartFinish {
 			fl |= 0x04
 		}
 		out = append(out, rec{tid: g.AssignedTimerID, flags: fl, battPct: batt, label: lbl})

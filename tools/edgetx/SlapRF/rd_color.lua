@@ -4651,7 +4651,7 @@ local function drawColorUI(now)
         for gi, tm in ipairs(onTrack) do
           local cx = startX + (gi - 1) * stepX
           local col = tm.online and _P.pilotColor(tm.tid) or C_MUTED
-          if gi == 1 and tm.online then
+          if tm.isSF and tm.online then
             _P.drawTrackCircle(cx, 65, 16, C_GOOD, nil, false)
           end
           _P.drawTrackCircle(cx, 65, 13, col, C_SURF2, false)
@@ -4683,7 +4683,7 @@ local function drawColorUI(now)
           local scanIdx = #buttons
           for vi = 1, math.min(maxVis, #tList - tSc) do
             local tm = tList[tSc + vi]
-            local isStart = tm.onTrack and (tm.isSF or tm.pos1 == 1)
+            local isStart = tm.onTrack and tm.isSF
             local idxSf, idxUp, idxDn, idxRem, idxAdd
             if tm.onTrack then
               if not isStart then scanIdx = scanIdx + 1; idxSf = scanIdx end
@@ -4715,10 +4715,14 @@ local function drawColorUI(now)
           end
           table.sort(offL, function(a, b) return a.tid < b.tid end)
           local out = {}
+          local hasAnySF = false
           for k, item in ipairs(onL) do
             item.pos1 = k
-            item.isSF = (k == 1)
+            if item.isSF then hasAnySF = true end
             out[#out + 1] = item
+          end
+          if not hasAnySF and #onL > 0 then
+            onL[1].isSF = true
           end
           for _, item in ipairs(offL) do
             item.pos1 = 0
@@ -4730,7 +4734,7 @@ local function drawColorUI(now)
         for vi = 1, math.min(maxVis, #tList - tSc) do
           local tm = tList[tSc + vi]
           local ry = 116 + (vi - 1) * 31
-          local isStart = tm.onTrack and (tm.isSF or tm.pos1 == 1)
+          local isStart = tm.onTrack and tm.isSF
           local canUp = tm.onTrack and (tm.pos1 > 1)
           local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
           local tid = tm.tid
@@ -4746,7 +4750,7 @@ local function drawColorUI(now)
             for lx = 14, LCD_W - 14, 2 do lcd.drawPoint(lx, ry, C_BORDER) end
           end
 
-          -- Checkered flag on EVERY timer row (green on Start/Finish Gate 1; interactive on other on-track gates to promote to Start/Finish)
+          -- Checkered flag on EVERY timer row (green on active Start/Finish; interactive on other on-track gates without changing physical order)
           local sfBrd = isStart and C_GOOD_BORD or C_BORDER
           if tm.onTrack and not isStart then
             local sfIdx = #buttons + 1
@@ -4754,8 +4758,7 @@ local function drawColorUI(now)
               x = 18, y = ry + 5, w = 22, h = 20, label = "SF_" .. tostring(tid), target = "TRK_SF_" .. tostring(tid),
               action = function()
                 st.trackFollowFocus = { tid = tid, kind = "sf" }
-                local moved = table.remove(tList, listPos)
-                if moved then table.insert(tList, 1, moved); reindexLocalTrack() end
+                for _, item in ipairs(tList) do item.isSF = (item.tid == tid) end
                 sendCmd(K.CMD_TRACK_GATE_ACT, tid, 6, tLbl .. " set as Start/Finish", false)
               end,
             }
@@ -4832,7 +4835,7 @@ local function drawColorUI(now)
       for gi, tm in ipairs(onTrack) do
         scopeItems[#scopeItems + 1] = {
           tid = tm.tid,
-          lbl = (gi == 1) and (tm.label .. " S/F") or tm.label,
+          lbl = tm.isSF and (tm.label .. " S/F") or tm.label,
           dot = tm.online and _P.pilotColor(tm.tid) or C_MUTED,
         }
       end

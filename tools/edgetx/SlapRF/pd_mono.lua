@@ -2016,7 +2016,7 @@ local function drawRulesTab()
       local startX = math.floor(LCD_W / 2) - math.floor(((#onTrack - 1) * stepX) / 2)
       for gi, tm in ipairs(onTrack) do
         local cx = startX + (gi - 1) * stepX
-        if gi == 1 then
+        if tm.isSF then
           lcd.drawFilledRectangle(cx - 7, 11, 15, 10, SOLID)
           lcd.drawText(cx, 12, clipStr(tm.label, 3), SMLSIZE + CENTER + INVERS)
         else
@@ -2037,7 +2037,7 @@ local function drawRulesTab()
       for i = 0, math.min(2, #tList - sc - 1) do
         local tm = tList[sc + i + 1]
         local tid, tLbl = tm.tid, tm.label
-        local isStart = tm.onTrack and (tm.isSF or tm.pos1 == 1)
+        local isStart = tm.onTrack and tm.isSF
         local canUp = tm.onTrack and (tm.pos1 > 1)
         local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
         local ry = 25 + i * 9
