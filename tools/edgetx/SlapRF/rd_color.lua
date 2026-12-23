@@ -122,6 +122,10 @@ local function navTo(nextTab)
       queueEditSub = 1
       listActive = "queue"
       listEnterFocus = true
+    elseif nextTab == 7 then
+      ruleEdit = nil
+      listActive = ((st.trackSubTab or 1) == 2) and "track_rules" or "track_gates"
+      listEnterFocus = true
     end
     if nextTab ~= 5 then
       rosterEditSlot = nil
@@ -4629,13 +4633,14 @@ local function drawColorUI(now)
     end
     lcd.drawText(50, vcenter(0, 36, FH_STD), titleStr, C_TEXT + BOLD)
     drawSegmentedTabs({ "Gates", "Rules" }, tSub, function(idx)
-      if st.trackSubTab ~= idx then
-        st.trackSubTab = idx
-        ruleEdit = nil
-        focusIdx = 0
-        lastPollTick = 0
-        uiDirty = true
-      end
+      st.trackSubTab = idx
+      ruleEdit = nil
+      listActive = (idx == 2) and "track_rules" or "track_gates"
+      listEnterFocus = true
+      st.trackReturnFocus = (idx == 1) and "Gates" or "Rules"
+      focusIdx = 0
+      lastPollTick = 0
+      uiDirty = true
     end, 296, 176)
 
     local onTrack = {}
@@ -4672,28 +4677,59 @@ local function drawColorUI(now)
         end
       end
 
-      -- Detected Timers & Track Order Card (y=94..242)
-      drawBox(8, 94, LCD_W - 16, 148, C_SURF, C_BORDER, 8)
+      -- Detected Timers & Track Order Card (y=94..242, enterable/exitable list)
+      if #tList == 0 and listActive == "track_gates" then listActive = nil end
+      local inGates = (listActive == "track_gates") and (#tList > 0)
+      local gBoxIdx = 0
+      if not inGates and #tList > 0 then
+        gBoxIdx = #buttons + 1
+        buttons[gBoxIdx] = {
+          x = 8, y = 94, w = LCD_W - 16, h = 148,
+          label = "TIMERS LIST", target = "TRACK_GATES_LIST", bypass = true, wheelOnly = true,
+          action = function()
+            listActive = "track_gates"
+            listEnterFocus = true
+            st.trackReturnFocus = "TRACK_GATES_LIST"
+            focusIdx = 0
+            uiDirty = true
+          end,
+        }
+        if listRefocus == "track_gates" then
+          local ret = st.trackReturnFocus
+          focusIdx = gBoxIdx
+          if ret then
+            for bi = 1, #buttons do
+              if buttons[bi].target == ret or buttons[bi].label == ret then focusIdx = bi; break end
+            end
+          end
+          listRefocus = nil
+        end
+      end
+      local gCardBrd = (inGates or (gBoxIdx > 0 and focusIdx == gBoxIdx)) and C_ACCENT or C_BORDER
+      drawBox(8, 94, LCD_W - 16, 148, C_SURF, gCardBrd, 8)
       lcd.drawFilledRectangle(9, 95, LCD_W - 18, 20, C_BG)
       lcd.drawText(18, vcenter(95, 20, FH_TIN), string.format("TIMERS (%d ON TRACK)", #onTrack), C_MUTED + (TINSIZE or SMLSIZE))
       lcd.drawText(LCD_W - 18, vcenter(95, 20, FH_TIN), "ORDER & TRACK", C_MUTED + RIGHT + (TINSIZE or SMLSIZE))
 
       if #tList == 0 then
+        if focusIdx == 0 then focusIdx = 2 end
         lcd.drawText(LCD_W / 2, 152, "No Timers Detected", C_TEXT + CENTER + BOLD)
         lcd.drawText(LCD_W / 2, 174, "Power on a timer or connect via USB / BLE / LAN", C_MUTED + CENTER + SMLSIZE)
       else
         local maxVis = 4
         local tSc = math.max(0, math.min(math.max(0, #tList - maxVis), st.trackScroll or 0))
         st.trackScroll = tSc
-        if focusIdx == 0 then focusIdx = #buttons + 1 end
+        if inGates and (listEnterFocus or focusIdx == 0) then
+          listEnterFocus = false
+          focusIdx = #buttons + 1
+        end
         -- Resolve pending focus follow (always stays on the timer & button acted on)
-        if st.trackFollowFocus then
+        if inGates and st.trackFollowFocus then
           local wantTid = st.trackFollowFocus.tid
           local wantKind = st.trackFollowFocus.kind
           local scanIdx = #buttons
           for vi = 1, math.min(maxVis, #tList - tSc) do
             local tm = tList[tSc + vi]
-            local isStart = tm.onTrack and tm.isSF
             local idxSf, idxUp, idxDn, idxRem, idxAdd
             if tm.onTrack then
               scanIdx = scanIdx + 1; idxSf = scanIdx
@@ -4751,7 +4787,7 @@ local function drawColorUI(now)
           local tLbl = tm.label
           local listPos = tSc + vi
           local nRowBtns = tm.onTrack and 4 or 1
-          local rowFoc = (focusIdx >= (#buttons + 1)) and (focusIdx <= (#buttons + nRowBtns))
+          local rowFoc = inGates and (focusIdx >= (#buttons + 1)) and (focusIdx <= (#buttons + nRowBtns))
           local edgeFlash = (st.trackEdgeFlash ~= nil and st.trackEdgeFlash.tid == tid and now < st.trackEdgeFlash.untilTick)
           if edgeFlash then uiDirty = true end
           local rowBg = edgeFlash and C_ACC_BG or (rowFoc and C_SURF2 or C_SURF)
@@ -4768,7 +4804,9 @@ local function drawColorUI(now)
             local sfIdx = #buttons + 1
             buttons[sfIdx] = {
               x = 18, y = ry + 5, w = 22, h = 20, label = "SF_" .. tostring(tid), target = "TRK_SF_" .. tostring(tid),
+              inList = inGates, touchOnly = not inGates,
               action = function()
+                listActive = "track_gates"
                 st.trackFollowFocus = { tid = tid, kind = "sf" }
                 if not isStart then
                   for _, item in ipairs(tList) do item.isSF = (item.tid == tid) end
@@ -4776,7 +4814,7 @@ local function drawColorUI(now)
                 end
               end,
             }
-            if focusIdx == sfIdx then sfBrd = C_ACCENT end
+            if inGates and focusIdx == sfIdx then sfBrd = C_ACCENT end
           end
           drawBox(18, ry + 5, 22, 20, isStart and C_GOOD_BG or C_BG, sfBrd, 4, rowBg)
           _P.drawCheckeredFlag(23, ry + 10, isStart and C_GOOD or C_MUTED)
@@ -4795,8 +4833,8 @@ local function drawColorUI(now)
           -- Right-aligned action controls: [▲] [▼] [−] when on-track (always enabled; edge flashes row), or identical [+] pinned on right
           local addTinyIconBtn = function(bx, by, bw, bh, glyph, hitKey, fn)
             local idx = #buttons + 1
-            buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, action = fn }
-            local bBrd = (focusIdx == idx) and C_ACCENT or C_BORD_HI
+            buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, inList = inGates, touchOnly = not inGates, action = function() listActive = "track_gates"; fn() end }
+            local bBrd = (inGates and focusIdx == idx) and C_ACCENT or C_BORD_HI
             drawBox(bx, by, bw, bh, C_SURF2, bBrd, 5, rowBg)
             _P.drawTinyBtnGlyph(bx + math.floor(bw / 2) - 1, by + math.floor(bh / 2) - 1, glyph, C_TEXT)
           end
@@ -4871,15 +4909,17 @@ local function drawColorUI(now)
           buttons[bIdx] = {
             x = sx, y = 47, w = pw, h = 26, label = sc.lbl, target = "TRK_SCOPE_" .. tostring(scId), bypass = true,
             action = function()
-              if (st.trackRuleScope or 0) ~= scId then
-                st.trackRuleScope = scId
-                ruleEdit = nil
-                lastPollTick = 0
-                uiDirty = true
-              end
+              st.trackRuleScope = scId
+              ruleEdit = nil
+              listActive = "track_rules"
+              listEnterFocus = true
+              st.trackReturnFocus = "TRK_SCOPE_" .. tostring(scId)
+              focusIdx = 0
+              lastPollTick = 0
+              uiDirty = true
             end,
           }
-          local bBrd = (focusIdx == bIdx) and C_ACCENT or (isAct and C_BORD_HI or C_SURF)
+          local bBrd = (listActive ~= "track_rules" and focusIdx == bIdx) and C_ACCENT or (isAct and C_BORD_HI or C_SURF)
           drawBox(sx, 47, pw, 26, isAct and C_SURF3 or C_SURF, bBrd, 5, C_SURF)
           if sc.dot then
             local cW = 9 + txtW
@@ -4894,8 +4934,38 @@ local function drawColorUI(now)
       end
 
       local showRfSens = (st.hasRfSens ~= false)
-      if focusIdx == 0 and ruleEdit == nil then focusIdx = #buttons + 1 end
-      drawBox(8, 84, LCD_W - 16, showRfSens and 156 or 126, C_SURF, C_BORDER, 8)
+      local inRules = (listActive == "track_rules")
+      local rBoxIdx = 0
+      if not inRules then
+        rBoxIdx = #buttons + 1
+        buttons[rBoxIdx] = {
+          x = 8, y = 84, w = LCD_W - 16, h = showRfSens and 156 or 126,
+          label = "RULES LIST", target = "TRACK_RULES_LIST", bypass = true, wheelOnly = true,
+          action = function()
+            listActive = "track_rules"
+            listEnterFocus = true
+            st.trackReturnFocus = "TRACK_RULES_LIST"
+            focusIdx = 0
+            uiDirty = true
+          end,
+        }
+        if listRefocus == "track_rules" then
+          local ret = st.trackReturnFocus
+          focusIdx = rBoxIdx
+          if ret then
+            for bi = 1, #buttons do
+              if buttons[bi].target == ret or buttons[bi].label == ret then focusIdx = bi; break end
+            end
+          end
+          listRefocus = nil
+        end
+      end
+      if inRules and (listEnterFocus or (focusIdx == 0 and ruleEdit == nil)) then
+        listEnterFocus = false
+        focusIdx = #buttons + 1
+      end
+      local rCardBrd = (inRules or (rBoxIdx > 0 and focusIdx == rBoxIdx)) and C_ACCENT or C_BORDER
+      drawBox(8, 84, LCD_W - 16, showRfSens and 156 or 126, C_SURF, rCardBrd, 8)
 
       local numRows = {
         {
@@ -4935,8 +5005,9 @@ local function drawColorUI(now)
         local rIdx = #buttons + 1
         buttons[rIdx] = {
           x = 12, y = ry, w = LCD_W - 24, h = 28,
-          label = r.lbl, target = r.target,
+          label = r.lbl, target = r.target, inList = inRules, touchOnly = not inRules,
           action = function()
+            listActive = "track_rules"
             if ruleEdit and ruleEdit.key == r.key then
               local v = ruleEdit.val
               ruleEdit = nil
@@ -4946,7 +5017,7 @@ local function drawColorUI(now)
             end
           end,
         }
-        local foc = (ruleEdit == nil) and (focusIdx == rIdx)
+        local foc = inRules and (ruleEdit == nil) and (focusIdx == rIdx)
         if foc then lcd.drawFilledRectangle(9, ry, LCD_W - 18, 28, C_SURF2) end
         if editing or foc then drawChevron(22, ry + 14, 1, 4, C_ACCENT) end
         lcd.drawText(34, vcenter(ry, 28, FH_STD), r.lbl, C_TEXT + BOLD)
@@ -4972,8 +5043,9 @@ local function drawColorUI(now)
       local bRowIdx = #buttons + 1
       buttons[bRowIdx] = {
         x = 12, y = beepY, w = segX - 16, h = 28,
-        label = "Beep on Cross", target = "RULE_BEEPMODE",
+        label = "Beep on Cross", target = "RULE_BEEPMODE", inList = inRules, touchOnly = not inRules,
         action = function()
+          listActive = "track_rules"
           if beepEditing then
             local v = ruleEdit.val
             ruleEdit = nil
@@ -4988,7 +5060,7 @@ local function drawColorUI(now)
           end
         end,
       }
-      local bFoc = (ruleEdit == nil) and (focusIdx == bRowIdx)
+      local bFoc = inRules and (ruleEdit == nil) and (focusIdx == bRowIdx)
       if bFoc then lcd.drawFilledRectangle(9, beepY, LCD_W - 18, 28, C_SURF2) end
       if beepEditing or bFoc then drawChevron(22, beepY + 14, 1, 4, C_ACCENT) end
       lcd.drawText(34, vcenter(beepY, 28, FH_STD), "Beep on Cross", C_TEXT + BOLD)
@@ -5033,9 +5105,10 @@ local function drawColorUI(now)
         end
         buttons[rfIdx] = {
           x = 12, y = rfY, w = LCD_W - 24, h = 28,
-          label = "RF Sensitivity", target = "RULE_RFSENS",
+          label = "RF Sensitivity", target = "RULE_RFSENS", inList = inRules, touchOnly = not inRules,
           isRfSlider = true, trackX = trackX, trackW = trackW,
           action = function(t)
+            listActive = "track_rules"
             local p = pctFromTouch(t)
             if p ~= nil and t and t.x and t.x >= (trackX - 8) and t.x <= (trackX + trackW + 8) then
               ruleEdit = nil
@@ -5051,7 +5124,7 @@ local function drawColorUI(now)
             end
           end,
         }
-        local rfFoc = (ruleEdit == nil) and (focusIdx == rfIdx)
+        local rfFoc = inRules and (ruleEdit == nil) and (focusIdx == rfIdx)
         local rfRowBg = rfFoc and C_SURF2 or C_SURF
         if rfFoc then lcd.drawFilledRectangle(9, rfY, LCD_W - 18, 28, C_SURF2) end
         if rfEdit or rfFoc then drawChevron(22, rfY + 14, 1, 4, C_ACCENT) end
@@ -5645,6 +5718,8 @@ local function handleEvents(event, touch)
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
+    elseif tab == 7 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
     end
@@ -5696,6 +5771,8 @@ local function handleEvents(event, touch)
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
+    elseif tab == 7 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
     end
