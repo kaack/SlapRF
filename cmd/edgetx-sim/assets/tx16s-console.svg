@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="496" viewBox="22 250 980 496">
+  <defs>
+    <linearGradient id="slapCase" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c1e22"/>
+      <stop offset="0.45" stop-color="#14161a"/>
+      <stop offset="1" stop-color="#0e1013"/>
+    </linearGradient>
+    <linearGradient id="slapOuterRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2e35"/>
+      <stop offset="0.5" stop-color="#181a1f"/>
+      <stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+    <linearGradient id="slapChin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#121418"/>
+      <stop offset="1" stop-color="#090a0c"/>
+    </linearGradient>
+    <linearGradient id="slapBezelOuter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0c0e11"/>
+      <stop offset="0.7" stop-color="#131519"/>
+      <stop offset="1" stop-color="#1d2026"/>
+    </linearGradient>
+    <linearGradient id="slapShoulderBtn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#24272e"/>
+      <stop offset="1" stop-color="#16181d"/>
+    </linearGradient>
+    <linearGradient id="slapKeyCap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#202329"/>
+      <stop offset="1" stop-color="#14161a"/>
+    </linearGradient>
+    <linearGradient id="slapRollerWell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a0b0e"/>
+      <stop offset="0.5" stop-color="#111317"/>
+      <stop offset="1" stop-color="#0a0b0e"/>
+    </linearGradient>
+    <linearGradient id="slapRollerBarrel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#14161a"/>
+      <stop offset="0.28" stop-color="#282b32"/>
+      <stop offset="0.52" stop-color="#333740"/>
+      <stop offset="0.78" stop-color="#21242a"/>
+      <stop offset="1" stop-color="#121418"/>
+    </linearGradient>
+    <pattern id="slapKnurl" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="none"/>
+      <line x1="0" y1="2" x2="6" y2="2" stroke="#0b0c0f" stroke-width="1.6"/>
+      <line x1="0" y1="3.4" x2="6" y2="3.4" stroke="#4c515c" stroke-opacity="0.42" stroke-width="0.9"/>
+    </pattern>
+    <g id="txKey">
+      <path d="M1 251H77Q84 251 84 259V263L72 285Q69 290 62 290H16Q9 290 6 285L-5 263V259Q-5 251 1 251Z" fill="#0b0c0f" stroke="#262930" stroke-width="1.2"/>
+      <rect x="0" y="253" width="78" height="10" rx="4.5" fill="url(#slapShoulderBtn)" stroke="#353942" stroke-width="1"/>
+      <line x1="4" y1="254.5" x2="74" y2="254.5" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
+      <path d="M4 266H74L68 282Q66 286 60 286H18Q12 286 10 282Z" fill="url(#slapKeyCap)" stroke="#2b2f37" stroke-width="1"/>
+    </g>
+  </defs>
+
+  <path d="M128 679Q512 699 898 679L882 717Q880 721 874 722 512 742 148 721 142 720 140 715Z" fill="url(#slapChin)" stroke="#262930" stroke-width="1.5"/>
+  <path d="M144 686Q512 703 880 686" fill="none" stroke="#07080a" stroke-width="3"/>
+
+  <path fill-rule="evenodd" d="M65 255H957C979 255 995 271 995 290L985 570C983 631 955 685 895 691L131 691C75 689 43 641 39 585L28 293C27 273 43 257 65 255Z M241 314H785V616H241Z" fill="url(#slapOuterRim)" stroke="#31353e" stroke-width="1.6"/>
+  <path fill-rule="evenodd" d="M67 259H955C974 259 989 274 989 291L979 569C977 627 950 679 893 685L133 685C79 683 49 637 45 583L34 294C33 276 47 261 67 259Z M241 314H785V616H241Z" fill="url(#slapCase)"/>
+  <path d="M67 260H955C973 260 987 273 988 289" fill="none" stroke="#ffffff" stroke-opacity="0.11" stroke-width="1.2"/>
+
+  <path d="M55 276H303Q315 276 331 284 339 288 351 288H675Q687 288 701 284 714 278 727 278H969" fill="none" stroke="#090a0d" stroke-width="2.5"/>
+  <path d="M55 277.5H303Q315 277.5 331 285.5 339 289.5 351 289.5H675Q687 289.5 701 285.5 714 279.5 727 279.5H969" fill="none" stroke="#ffffff" stroke-opacity="0.065" stroke-width="1"/>
+  <path d="M56 332V574Q58 638 102 666 118 676 134 678H890Q908 676 924 665 964 637 966 572V332" fill="none" stroke="#ffffff" stroke-opacity="0.04" stroke-width="1.2"/>
+
+  <path fill-rule="evenodd" d="M237 305H787Q813 305 813 330L808 621Q807 650 777 658 512 678 247 658 217 650 216 621L211 330Q211 305 237 305Z M241 314H785V616H241Z" fill="url(#slapBezelOuter)" stroke="#2b2f37" stroke-width="1.4"/>
+  <rect x="240" y="313" width="546" height="304" rx="2" fill="none" stroke="#060709" stroke-width="2.2"/>
+  <path d="M240 618H786" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
+  <path d="M222 626Q224 648 249 654 512 673 775 654 800 648 802 626" fill="none" stroke="#ffffff" stroke-opacity="0.065" stroke-width="1.2"/>
+
+  <g id="shoulder-buttons">
+    <path d="M55 277H193L182 323Q179 331 168 331H55Z" fill="url(#slapShoulderBtn)" stroke="#343841" stroke-width="1.4"/>
+    <path d="M57 278.5H190" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
+    <path d="M831 278H969V331H856Q845 331 842 323Z" fill="url(#slapShoulderBtn)" stroke="#343841" stroke-width="1.4"/>
+    <path d="M834 279.5H967" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
+    <g fill="#e2e5ea" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="21" font-weight="700" letter-spacing="1.4" text-anchor="middle">
+      <text x="120" y="312">SYS</text>
+      <text x="903" y="312">MDL</text>
+    </g>
+  </g>
+
+  <g id="left-function-keys">
+    <use href="#txKey" transform="translate(93 109)"/>
+    <use href="#txKey" transform="translate(93 174)"/>
+    <use href="#txKey" transform="translate(93 239)"/>
+    <use href="#txKey" transform="translate(93 304)"/>
+    <g fill="#a0a5b1" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.7" text-anchor="middle">
+      <text x="132" y="389">RTN</text>
+      <text x="132" y="454">PAGE&gt;</text>
+      <text x="132" y="519">PAGE&lt;</text>
+      <text x="132" y="584">TELE</text>
+    </g>
+  </g>
+
+  <g id="scroll-roller">
+    <path d="M869 384L887 366L905 384Z" fill="#0d0f12" stroke="#24272e" stroke-width="1"/>
+    <path d="M869 558L887 576L905 558Z" fill="#0d0f12" stroke="#24272e" stroke-width="1"/>
+    <rect x="854" y="384" width="66" height="174" rx="7" fill="url(#slapRollerWell)" stroke="#2b2f37" stroke-width="1.4"/>
+    <rect x="860" y="390" width="54" height="162" rx="4" fill="url(#slapRollerBarrel)" stroke="#08090b" stroke-width="1.4"/>
+    <rect x="861" y="392" width="52" height="158" rx="3" fill="url(#slapKnurl)"/>
+    <rect x="860" y="390" width="54" height="162" rx="4" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1"/>
+  </g>
+</svg>

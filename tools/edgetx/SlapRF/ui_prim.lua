@@ -1,0 +1,345 @@
+-- Shared SlapRF Color-LCD UI Primitives (/SCRIPTS/TOOLS/SlapRF/ui_prim.lua)
+-- Loaded on-demand via EdgeTX loadScript() so each compiled Lua chunk stays small & watchdog-safe.
+local M = {}
+
+local FH_STD = 17
+local FH_SML = 14
+local FH_TIN = 10
+
+function M.vcenter(y, h, fh)
+  return y + math.floor((h - fh) / 2)
+end
+
+function M.measureTextW(txt, szFl, smallFont)
+  if lcd.sizeText then
+    local w = lcd.sizeText(txt, szFl)
+    if type(w) == "number" and w > 0 then return w end
+  end
+  return math.floor(#txt * (smallFont and 7.5 or 9.0))
+end
+
+function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter)
+  if w <= 0 or h <= 0 then return end
+  local rad = r or 7
+  local bCol = bord or bg
+  if bCol ~= bg and w > 2 and h > 2 then
+    lcd.drawFilledRectangle(x, y, w, h, bCol)
+    lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, bg)
+  else
+    lcd.drawFilledRectangle(x, y, w, h, bg)
+  end
+  if not lcd.drawPoint or rad <= 1 or w < 8 or h < 8 then return end
+  local out = outerBg or defaultOuter or 0
+  local x1 = x + w - 1
+  local y1 = y + h - 1
+  if rad >= 6 then
+    lcd.drawPoint(x,     y,     out); lcd.drawPoint(x1,     y,     out)
+    lcd.drawPoint(x + 1, y,     out); lcd.drawPoint(x1 - 1, y,     out)
+    lcd.drawPoint(x + 2, y,     out); lcd.drawPoint(x1 - 2, y,     out)
+    lcd.drawPoint(x,     y + 1, out); lcd.drawPoint(x1,     y + 1, out)
+    lcd.drawPoint(x + 1, y + 1, out); lcd.drawPoint(x1 - 1, y + 1, out)
+    lcd.drawPoint(x,     y + 2, out); lcd.drawPoint(x1,     y + 2, out)
+
+    lcd.drawPoint(x,     y1,     out); lcd.drawPoint(x1,     y1,     out)
+    lcd.drawPoint(x + 1, y1,     out); lcd.drawPoint(x1 - 1, y1,     out)
+    lcd.drawPoint(x + 2, y1,     out); lcd.drawPoint(x1 - 2, y1,     out)
+    lcd.drawPoint(x,     y1 - 1, out); lcd.drawPoint(x1,     y1 - 1, out)
+    lcd.drawPoint(x + 1, y1 - 1, out); lcd.drawPoint(x1 - 1, y1 - 1, out)
+    lcd.drawPoint(x,     y1 - 2, out); lcd.drawPoint(x1,     y1 - 2, out)
+
+    lcd.drawPoint(x + 2, y + 1,  bCol); lcd.drawPoint(x1 - 2, y + 1,  bCol)
+    lcd.drawPoint(x + 1, y + 2,  bCol); lcd.drawPoint(x1 - 1, y + 2,  bCol)
+    lcd.drawPoint(x + 2, y1 - 1, bCol); lcd.drawPoint(x1 - 2, y1 - 1, bCol)
+    lcd.drawPoint(x + 1, y1 - 2, bCol); lcd.drawPoint(x1 - 1, y1 - 2, bCol)
+  else
+    lcd.drawPoint(x,     y,     out); lcd.drawPoint(x1,     y,     out)
+    lcd.drawPoint(x + 1, y,     out); lcd.drawPoint(x1 - 1, y,     out)
+    lcd.drawPoint(x,     y + 1, out); lcd.drawPoint(x1,     y + 1, out)
+
+    lcd.drawPoint(x,     y1,     out); lcd.drawPoint(x1,     y1,     out)
+    lcd.drawPoint(x + 1, y1,     out); lcd.drawPoint(x1 - 1, y1,     out)
+    lcd.drawPoint(x,     y1 - 1, out); lcd.drawPoint(x1,     y1 - 1, out)
+
+    lcd.drawPoint(x + 1, y + 1,  bCol); lcd.drawPoint(x1 - 1, y + 1,  bCol)
+    lcd.drawPoint(x + 1, y1 - 1, bCol); lcd.drawPoint(x1 - 1, y1 - 1, bCol)
+  end
+end
+
+function M.drawChevron(cx, cy, dir, halfH, col)
+  local h = math.floor(halfH or 4)
+  local tipX = cx + dir * 2
+  local armX = cx - dir * 2
+  lcd.drawLine(armX, cy - h, tipX, cy, SOLID, col)
+  lcd.drawLine(tipX, cy, armX, cy + h, SOLID, col)
+  lcd.drawLine(armX + 1, cy - h, tipX + 1, cy, SOLID, col)
+  lcd.drawLine(tipX + 1, cy, armX + 1, cy + h, SOLID, col)
+end
+
+function M.drawBtnIcon(cx, cy, kind, col)
+  if kind == "plus" then
+    lcd.drawFilledRectangle(cx - 4, cy - 1, 9, 2, col)
+    lcd.drawFilledRectangle(cx - 1, cy - 4, 2, 9, col)
+  elseif kind == "check" then
+    lcd.drawLine(cx - 4, cy, cx - 1, cy + 3, SOLID, col)
+    lcd.drawLine(cx - 1, cy + 3, cx + 4, cy - 3, SOLID, col)
+    lcd.drawLine(cx - 4, cy - 1, cx - 1, cy + 2, SOLID, col)
+    lcd.drawLine(cx - 1, cy + 2, cx + 4, cy - 4, SOLID, col)
+  elseif kind == "zap" then
+    -- Crisp lightning bolt icon (matches web icons.zap for Push VTX)
+    lcd.drawLine(cx + 1, cy - 5, cx - 3, cy,     SOLID, col)
+    lcd.drawLine(cx + 2, cy - 5, cx - 2, cy,     SOLID, col)
+    lcd.drawLine(cx - 3, cy,     cx + 2, cy,     SOLID, col)
+    lcd.drawLine(cx - 3, cy + 1, cx + 2, cy + 1, SOLID, col)
+    lcd.drawLine(cx + 2, cy,     cx - 2, cy + 5, SOLID, col)
+    lcd.drawLine(cx + 3, cy,     cx - 1, cy + 5, SOLID, col)
+  elseif kind == "pulse" then
+    if lcd.drawFilledCircle then
+      lcd.drawFilledCircle(cx - 2, cy, 2, col)
+    else
+      lcd.drawFilledRectangle(cx - 3, cy - 1, 3, 3, col)
+    end
+    lcd.drawLine(cx + 1, cy - 3, cx + 3, cy, SOLID, col)
+    lcd.drawLine(cx + 3, cy, cx + 1, cy + 3, SOLID, col)
+    lcd.drawLine(cx + 3, cy - 5, cx + 5, cy, SOLID, col)
+    lcd.drawLine(cx + 5, cy, cx + 3, cy + 5, SOLID, col)
+  elseif kind == "pause" then
+    lcd.drawFilledRectangle(cx - 3, cy - 4, 2, 8, col)
+    lcd.drawFilledRectangle(cx + 1, cy - 4, 2, 8, col)
+  elseif kind == "play" then
+    for dx = 0, 7 do
+      local hh = math.floor((7 - dx) * 0.65)
+      lcd.drawLine(cx - 3 + dx, cy - hh, cx - 3 + dx, cy + hh, SOLID, col)
+    end
+  elseif kind == "stop" then
+    lcd.drawFilledRectangle(cx - 4, cy - 4, 8, 8, col)
+  elseif kind == "close" then
+    lcd.drawLine(cx - 4, cy - 4, cx + 4, cy + 4, SOLID, col)
+    lcd.drawLine(cx - 3, cy - 4, cx + 4, cy + 3, SOLID, col)
+    lcd.drawLine(cx - 4, cy + 4, cx + 4, cy - 4, SOLID, col)
+    lcd.drawLine(cx - 3, cy + 4, cx + 4, cy - 3, SOLID, col)
+  elseif kind == "gear" then
+    -- Crisp 8-tooth vector gear icon (outer ring + cardinal/diagonal teeth + center hole)
+    lcd.drawFilledRectangle(cx - 1, cy - 6, 3, 2, col)
+    lcd.drawFilledRectangle(cx - 1, cy + 5, 3, 2, col)
+    lcd.drawFilledRectangle(cx - 6, cy - 1, 2, 3, col)
+    lcd.drawFilledRectangle(cx + 5, cy - 1, 2, 3, col)
+    lcd.drawFilledRectangle(cx - 5, cy - 5, 2, 2, col)
+    lcd.drawFilledRectangle(cx + 4, cy - 5, 2, 2, col)
+    lcd.drawFilledRectangle(cx - 5, cy + 4, 2, 2, col)
+    lcd.drawFilledRectangle(cx + 4, cy + 4, 2, 2, col)
+    lcd.drawLine(cx - 3, cy - 4, cx + 3, cy - 4, SOLID, col)
+    lcd.drawLine(cx - 3, cy + 4, cx + 3, cy + 4, SOLID, col)
+    lcd.drawLine(cx - 4, cy - 3, cx - 4, cy + 3, SOLID, col)
+    lcd.drawLine(cx + 4, cy - 3, cx + 4, cy + 3, SOLID, col)
+    lcd.drawLine(cx - 2, cy - 3, cx + 2, cy - 3, SOLID, col)
+    lcd.drawLine(cx - 2, cy + 3, cx + 2, cy + 3, SOLID, col)
+    lcd.drawLine(cx - 3, cy - 2, cx - 3, cy + 2, SOLID, col)
+    lcd.drawLine(cx + 3, cy - 2, cx + 3, cy + 2, SOLID, col)
+  end
+end
+
+function M.drawDotsText(cx, y, baseTxt, phase, fg, szFl, smallFont)
+  local fullW = M.measureTextW(baseTxt .. "...", szFl, smallFont)
+  local tx = cx - math.floor(fullW / 2)
+  lcd.drawText(tx, y, baseTxt .. string.rep(".", phase % 4), fg + szFl)
+end
+
+function M.drawBackspaceIcon(bx, by, col)
+  lcd.drawLine(bx - 13, by, bx - 6, by - 7, SOLID, col)
+  lcd.drawLine(bx - 13, by, bx - 6, by + 7, SOLID, col)
+  lcd.drawLine(bx - 6, by - 7, bx + 11, by - 7, SOLID, col)
+  lcd.drawLine(bx - 6, by + 7, bx + 11, by + 7, SOLID, col)
+  lcd.drawLine(bx + 11, by - 7, bx + 11, by + 7, SOLID, col)
+  lcd.drawLine(bx - 1, by - 3, bx + 6, by + 4, SOLID, col)
+  lcd.drawLine(bx - 1, by + 4, bx + 6, by - 3, SOLID, col)
+end
+
+function M.drawEyeIcon(cx, cy, col, revealed)
+  lcd.drawLine(cx - 10, cy, cx - 5, cy - 5, SOLID, col)
+  lcd.drawLine(cx - 5, cy - 5, cx + 5, cy - 5, SOLID, col)
+  lcd.drawLine(cx + 5, cy - 5, cx + 10, cy, SOLID, col)
+  lcd.drawLine(cx - 10, cy, cx - 5, cy + 5, SOLID, col)
+  lcd.drawLine(cx - 5, cy + 5, cx + 5, cy + 5, SOLID, col)
+  lcd.drawLine(cx + 5, cy + 5, cx + 10, cy, SOLID, col)
+  if lcd.drawFilledCircle then
+    lcd.drawFilledCircle(cx, cy, 3, col)
+  else
+    lcd.drawFilledRectangle(cx - 2, cy - 2, 5, 5, col)
+  end
+  if not revealed then
+    lcd.drawLine(cx - 8, cy + 6, cx + 8, cy - 6, SOLID, col)
+  end
+end
+
+function M.drawLockIcon(cx, cy, col)
+  -- Shackle (U-arch on top)
+  lcd.drawLine(cx - 3, cy - 1, cx - 3, cy - 5, SOLID, col)
+  lcd.drawLine(cx + 3, cy - 1, cx + 3, cy - 5, SOLID, col)
+  lcd.drawLine(cx - 2, cy - 6, cx + 2, cy - 6, SOLID, col)
+  -- Lock body
+  lcd.drawFilledRectangle(cx - 5, cy - 1, 11, 8, col)
+end
+
+function M.drawTrashIcon(cx, cy, col)
+  -- Lid handle + lid bar
+  lcd.drawLine(cx - 2, cy - 6, cx + 2, cy - 6, SOLID, col)
+  lcd.drawLine(cx - 5, cy - 4, cx + 5, cy - 4, SOLID, col)
+  -- Can body + vertical ribs
+  lcd.drawRectangle(cx - 4, cy - 3, 9, 10, col)
+  lcd.drawLine(cx - 1, cy - 1, cx - 1, cy + 4, SOLID, col)
+  lcd.drawLine(cx + 1, cy - 1, cx + 1, cy + 4, SOLID, col)
+end
+
+function M.drawSlapRfLogo(cx, cy, cAccent, cAccBord, cacheTbl)
+  if lcd.drawPoint then
+    if not cacheTbl.splashPts then
+      local pts = {}
+      local function addArc(r, a0, a1, ci)
+        for a = a0, a1, 5 do
+          local rad = a * 0.01745329
+          local cs, sn = math.cos(rad), math.sin(rad)
+          pts[#pts + 1] = math.floor(cx + r * cs + 0.5)
+          pts[#pts + 1] = math.floor(cy + r * sn + 0.5)
+          pts[#pts + 1] = ci
+        end
+      end
+      addArc(17, 20, 290, 1)
+      addArc(17, 310, 360, 1)
+      addArc(24, 308, 362, 2)
+      cacheTbl.splashPts = pts
+    end
+    local pts = cacheTbl.splashPts
+    for i = 1, #pts, 3 do
+      local px, py = pts[i], pts[i + 1]
+      local col = (pts[i + 2] == 1) and cAccent or cAccBord
+      lcd.drawPoint(px, py, col)
+      lcd.drawPoint(px + 1, py, col)
+      lcd.drawPoint(px, py + 1, col)
+    end
+  end
+  lcd.drawLine(cx, cy, cx + 10, cy - 8, SOLID, cAccent)
+  lcd.drawLine(cx, cy - 1, cx + 10, cy - 9, SOLID, cAccent)
+  if lcd.drawFilledCircle then
+    lcd.drawFilledCircle(cx, cy, 4, cAccent)
+  else
+    lcd.drawFilledRectangle(cx - 2, cy - 2, 5, 5, cAccent)
+  end
+end
+
+local LOG_PATH = "/LOGS/slaprf.log"
+
+local function writeLogLine(line)
+  if not io or not io.open then return end
+  pcall(function()
+    local f = io.open(LOG_PATH, "a")
+    if not f then return end
+    if type(f) == "userdata" and type(f.write) == "function" then
+      f:write(line)
+      f:close()
+    elseif io.write and io.close then
+      io.write(f, line)
+      io.close(f)
+    end
+  end)
+end
+
+function M.logInit(tag)
+  if not io or not io.open then return end
+  pcall(function()
+    if fstat then
+      local st = fstat(LOG_PATH)
+      if st and st.size and st.size > 65536 then
+        local f = io.open(LOG_PATH, "w")
+        if f then
+          if type(f) == "userdata" and type(f.close) == "function" then f:close()
+          elseif io.close then io.close(f) end
+        end
+      end
+    end
+  end)
+  local t = getTime and getTime() or 0
+  writeLogLine(string.format("[%d %s] --- BOOT ---\n", t, tostring(tag or "APP")))
+end
+
+function M.logEvent(tag, msg)
+  local t = getTime and getTime() or 0
+  writeLogLine(string.format("[%d %s] %s\n", t, tostring(tag or "APP"), tostring(msg or "")))
+end
+
+-- 0-LVGL-op crisp ECG waveform icon matching web icons.signal (`M3 12h4l3-8 4 16 3-8h4`)
+local function pixLine(x1, y1, x2, y2, col)
+  local dx, dy = math.abs(x2 - x1), math.abs(y2 - y1)
+  local sx = (x1 < x2) and 1 or -1
+  local sy = (y1 < y2) and 1 or -1
+  local err = dx - dy
+  while true do
+    lcd.drawPoint(x1, y1, col)
+    if x1 == x2 and y1 == y2 then break end
+    local e2 = err * 2
+    if e2 > -dy then err = err - dy; x1 = x1 + sx end
+    if e2 <  dx then err = err + dx; y1 = y1 + sy end
+  end
+end
+
+function M.drawSignalIcon(cx, cy, col)
+  if not lcd.drawPoint then return end
+  -- Horizontal lead-in & lead-out (2px tall, centered on cy / cy+1)
+  pixLine(cx - 10, cy,     cx - 5, cy,     col)
+  pixLine(cx - 10, cy + 1, cx - 5, cy + 1, col)
+  -- Symmetric rising peak (-6) -> deep valley (+7) -> return to baseline (2px wide)
+  pixLine(cx - 5, cy,     cx - 2, cy - 6, col)
+  pixLine(cx - 4, cy,     cx - 1, cy - 6, col)
+  pixLine(cx - 2, cy - 6, cx + 2, cy + 7, col)
+  pixLine(cx - 1, cy - 6, cx + 3, cy + 7, col)
+  pixLine(cx + 2, cy + 7, cx + 5, cy,     col)
+  pixLine(cx + 3, cy + 7, cx + 6, cy,     col)
+  pixLine(cx + 5, cy,     cx + 10, cy,     col)
+  pixLine(cx + 5, cy + 1, cx + 10, cy + 1, col)
+end
+
+-- 0-LVGL-op crisp 7x9 pixel flame icon for hotlap pills
+local FLAME_ROWS = {
+  "...o...",
+  "..oo...",
+  "..ooo..",
+  ".ooYoo.",
+  ".oYYYo.",
+  "ooYYYo.",
+  "oYYYYoo",
+  ".oYYYo.",
+  "..ooo..",
+}
+
+function M.drawFlameIcon(fx, fy, outerCol, coreCol)
+  if not lcd.drawPoint then return end
+  for r = 1, #FLAME_ROWS do
+    local row = FLAME_ROWS[r]
+    for c = 1, #row do
+      local ch = string.sub(row, c, c)
+      if ch == "o" then
+        lcd.drawPoint(fx + c - 1, fy + r - 1, outerCol)
+      elseif ch == "Y" then
+        lcd.drawPoint(fx + c - 1, fy + r - 1, coreCol)
+      end
+    end
+  end
+end
+
+function M.clipToPx(str, maxPx, flags, isBold)
+  if not str or str == "" then return "" end
+  if M.measureTextW(str, flags, isBold) <= maxPx then return str end
+  local ellW = M.measureTextW("..", flags, isBold)
+  local lim = math.max(8, maxPx - ellW)
+  for n = #str - 1, 1, -1 do
+    local sub = string.sub(str, 1, n)
+    if M.measureTextW(sub, flags, isBold) <= lim then
+      return sub .. ".."
+    end
+  end
+  return string.sub(str, 1, 1)
+end
+
+M.FH_STD = FH_STD
+M.FH_SML = FH_SML
+M.FH_TIN = FH_TIN
+return M
