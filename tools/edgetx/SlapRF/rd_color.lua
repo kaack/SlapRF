@@ -4895,7 +4895,7 @@ local function drawColorUI(now)
 
       local showRfSens = (st.hasRfSens ~= false)
       if focusIdx == 0 and ruleEdit == nil then focusIdx = #buttons + 1 end
-      drawBox(8, 75, LCD_W - 16, showRfSens and 168 or 124, C_SURF, C_BORDER, 8)
+      drawBox(8, 75, LCD_W - 16, showRfSens and 156 or 126, C_SURF, C_BORDER, 8)
 
       local numRows = {
         {
@@ -5019,10 +5019,11 @@ local function drawColorUI(now)
       end
 
       if showRfSens then
+        local rfY = 78 + 4 * 29
         local rfVal = (ruleEdit and ruleEdit.key == "rfSens") and ruleEdit.val or (st.rfSensPct or 50)
         local rfEdit = (ruleEdit ~= nil and ruleEdit.key == "rfSens")
         local isRfCust = (scopeTID > 0) and bit32.btest(ovMask, 0x10)
-        local trackX, trackW, trackY, trackH = 30, 420, 224, 7
+        local trackX, trackW, trackY, trackH = 282, 130, rfY + 11, 6
         local rfIdx = #buttons + 1
         local function pctFromTouch(t)
           if not t or not t.x then return nil end
@@ -5031,12 +5032,12 @@ local function drawColorUI(now)
           return math.floor((raw * 100 + 2.5) / 5) * 5
         end
         buttons[rfIdx] = {
-          x = 12, y = 195, w = LCD_W - 24, h = 44,
+          x = 12, y = rfY, w = LCD_W - 24, h = 28,
           label = "RF Sensitivity", target = "RULE_RFSENS",
           isRfSlider = true, trackX = trackX, trackW = trackW,
           action = function(t)
             local p = pctFromTouch(t)
-            if p ~= nil and t and t.y and t.y >= 214 then
+            if p ~= nil and t and t.x and t.x >= (trackX - 8) and t.x <= (trackX + trackW + 8) then
               ruleEdit = nil
               st.rfSensPct = p
               sendCmd(K.CMD_RACE_TRACK_RULE, p, scopeShift + 2, "RF Sens " .. p .. "%", false)
@@ -5051,21 +5052,22 @@ local function drawColorUI(now)
           end,
         }
         local rfFoc = (ruleEdit == nil) and (focusIdx == rfIdx)
-        if rfFoc then lcd.drawFilledRectangle(9, 195, LCD_W - 18, 44, C_SURF2) end
-        if rfEdit or rfFoc then drawChevron(22, 206, 1, 4, C_ACCENT) end
-        lcd.drawText(34, 197, "RF Sensitivity", C_TEXT + BOLD)
+        local rfRowBg = rfFoc and C_SURF2 or C_SURF
+        if rfFoc then lcd.drawFilledRectangle(9, rfY, LCD_W - 18, 28, C_SURF2) end
+        if rfEdit or rfFoc then drawChevron(22, rfY + 14, 1, 4, C_ACCENT) end
+        lcd.drawText(34, vcenter(rfY, 28, FH_STD), "RF Sensitivity", C_TEXT + BOLD)
         if isRfCust then
-          lcd.drawText(180, 201, "CUSTOM", C_SEM.INFO + (TINSIZE or SMLSIZE))
+          lcd.drawText(180, vcenter(rfY, 28, FH_TIN), "CUSTOM", C_SEM.INFO + (TINSIZE or SMLSIZE))
         end
-        lcd.drawText(458, 197, tostring(rfVal) .. "%", (rfEdit and C_ACCENT or (isRfCust and C_SEM.INFO or C_TEXT)) + RIGHT + BOLD)
-        drawBox(trackX, trackY, trackW, trackH, C_SURF2, C_BORDER, 3, C_SURF)
+        drawBox(trackX, trackY, trackW, trackH, C_BG, C_BORDER, 3, rfRowBg)
         local fillW = math.floor(trackW * math.max(0, math.min(100, rfVal)) / 100)
         if fillW >= 4 then
           lcd.drawFilledRectangle(trackX + 1, trackY + 1, math.max(2, fillW - 2), trackH - 2, isRfCust and C_SEM.INFO or C_BORD_HI)
         end
         local knobX = trackX + fillW
         local knobHot = rfEdit or rfFoc
-        drawBox(knobX - 6, trackY - 6, 12, 19, knobHot and C_ACCENT or C_TEXT2, knobHot and C_ACCENT or C_BORD_HI, 4, C_SURF)
+        drawBox(knobX - 5, trackY - 5, 10, 16, knobHot and C_ACCENT or C_TEXT2, knobHot and C_ACCENT or C_BORD_HI, 3, rfRowBg)
+        lcd.drawText(458, vcenter(rfY, 28, FH_SML), tostring(rfVal) .. "%", (rfEdit and C_ACCENT or (isRfCust and C_SEM.INFO or C_TEXT)) + RIGHT + SMLSIZE)
       end
     end
   end
