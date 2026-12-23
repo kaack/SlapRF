@@ -22,16 +22,30 @@ function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter)
   if w <= 0 or h <= 0 then return end
   local rad = r or 7
   local bCol = bord or bg
-  if bCol ~= bg and w > 2 and h > 2 then
-    lcd.drawFilledRectangle(x, y, w, h, bCol)
-    lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, bg)
-  else
-    lcd.drawFilledRectangle(x, y, w, h, bg)
+  -- Single LVGL fill op (cuts LVGL canvas calls in half across every color screen!)
+  lcd.drawFilledRectangle(x, y, w, h, bg)
+  if not lcd.drawPoint then
+    if bCol ~= bg and w > 2 and h > 2 then
+      lcd.drawRectangle(x, y, w, h, bCol)
+    end
+    return
   end
-  if not lcd.drawPoint or rad <= 1 or w < 8 or h < 8 then return end
-  local out = outerBg or defaultOuter or 0
   local x1 = x + w - 1
   local y1 = y + h - 1
+  local round = (rad > 1 and w >= 8 and h >= 8)
+  local inset = round and (rad >= 6 and 3 or 2) or 0
+  if bCol ~= bg and w > 2 and h > 2 then
+    for px = x + inset, x1 - inset do
+      lcd.drawPoint(px, y,  bCol)
+      lcd.drawPoint(px, y1, bCol)
+    end
+    for py = y + inset, y1 - inset do
+      lcd.drawPoint(x,  py, bCol)
+      lcd.drawPoint(x1, py, bCol)
+    end
+  end
+  if not round then return end
+  local out = outerBg or defaultOuter or 0
   if rad >= 6 then
     lcd.drawPoint(x,     y,     out); lcd.drawPoint(x1,     y,     out)
     lcd.drawPoint(x + 1, y,     out); lcd.drawPoint(x1 - 1, y,     out)
