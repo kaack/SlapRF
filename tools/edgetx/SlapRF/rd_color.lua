@@ -4843,17 +4843,18 @@ local function drawColorUI(now)
       drawBox(8, 42, LCD_W - 16, 28, C_SURF, C_BORDER, 7)
       lcd.drawText(16, vcenter(42, 28, FH_TIN), "SCOPE", C_MUTED + (TINSIZE or SMLSIZE))
       local scopeItems = { { tid = 0, lbl = "All Timers", dot = nil } }
-      for gi, tm in ipairs(onTrack) do
+      for _, tm in ipairs(onTrack) do
         scopeItems[#scopeItems + 1] = {
           tid = tm.tid,
-          lbl = tm.isSF and (tm.label .. " S/F") or tm.label,
+          lbl = tm.label,
           dot = tm.online and _P.pilotColor(tm.tid) or C_MUTED,
         }
       end
       local sx = 64
       for _, sc in ipairs(scopeItems) do
         local isAct = (scopeTID == sc.tid)
-        local pw = math.max(46, _P.measureTextW(sc.lbl, TINSIZE or SMLSIZE, false) + (sc.dot and 22 or 14))
+        local txtW = _P.measureTextW(sc.lbl, TINSIZE or SMLSIZE, false)
+        local pw = math.max(46, txtW + (sc.dot and 22 or 14))
         if sx + pw <= LCD_W - 14 then
           local scId = sc.tid
           local bIdx = #buttons + 1
@@ -4871,8 +4872,10 @@ local function drawColorUI(now)
           local bBrd = (focusIdx == bIdx) and C_ACCENT or (isAct and C_BORD_HI or C_SURF)
           drawBox(sx, 45, pw, 22, isAct and C_SURF3 or C_SURF, bBrd, 5, C_SURF)
           if sc.dot then
-            _P.drawSmallPilotDot(sx + 8, 56, sc.dot)
-            lcd.drawText(sx + 15, vcenter(45, 22, FH_TIN), sc.lbl, (isAct and C_TEXT or C_TEXT2) + (TINSIZE or SMLSIZE))
+            local cW = 9 + txtW
+            local cX = sx + math.floor((pw - cW) / 2)
+            _P.drawSmallPilotDot(cX + 2, 56, sc.dot)
+            lcd.drawText(cX + 9, vcenter(45, 22, FH_TIN), sc.lbl, (isAct and C_TEXT or C_TEXT2) + (TINSIZE or SMLSIZE))
           else
             lcd.drawText(sx + math.floor(pw / 2), vcenter(45, 22, FH_TIN), sc.lbl, (isAct and C_TEXT or C_TEXT2) + CENTER + (TINSIZE or SMLSIZE))
           end
