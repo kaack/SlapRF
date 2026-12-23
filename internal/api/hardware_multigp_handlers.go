@@ -283,6 +283,31 @@ func (s *Server) handleSimPackBurst(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
 }
 
+// handleSimSeedUx serves `POST /v1/sim:seedUx`: switches to Simulator mode (1x)
+// and hydrates the pre-generated UX verification dataset (races, Confirmed & Review heats
+// with full RSSI traces, and Practice session with `.rfbin` trace, directed by OneEye).
+func (s *Server) handleSimSeedUx(w http.ResponseWriter, r *http.Request) {
+	if err := decodeOptionalJSONBody(r, &struct{}{}); err != nil {
+		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if s.simulator != nil {
+		s.simulator.SetSpeedMultiplier(1)
+		s.simulator.Start()
+	}
+	s.simEngine.SeedUXSimDataset()
+	s.logSimAction("", "Hydrated pre-generated UX verification simulator dataset")
+	rs := s.simEngine.RaceSnapshot()
+	pm := s.simEngine.PracticeSnapshot()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"workspace":   "sim",
+		"activeRace":  rs.Config.EventName,
+		"raceCount":   len(s.simEngine.EventSnapshot().Races),
+		"practiceCnt": len(pm.Sessions),
+	})
+}
+
 // handleSimPilotCustomAction serves `POST /v1/sim/pilots/{slotIndex}:action`.
 func (s *Server) handleSimPilotCustomAction(w http.ResponseWriter, r *http.Request) {
 	rawSlot, customVerb, ok := cutCustomActionPathValue(w, r, "slotIndex", "")
