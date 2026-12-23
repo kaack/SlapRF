@@ -3152,28 +3152,36 @@ local function drawColorUI(now)
         local ry = 87 + (i - 1) * 29
         local editing = (ruleEdit ~= nil and ruleEdit.key == r.key)
         local isCust = (scopeTID > 0) and bit32.btest(ovMask, r.ovBit)
+        local rstX = 34 + _P.measureTextW(r.lbl, BOLD, true) + 10
         local rIdx = #buttons + 1
+        local rowAction = function()
+          listActive = "track_rules"
+          if ruleEdit and ruleEdit.key == r.key then
+            local v = ruleEdit.val
+            ruleEdit = nil
+            r.commit(v)
+          else
+            ruleEdit = { key = r.key, val = r.val, step = r.step, min = r.min, max = r.max }
+          end
+        end
         buttons[rIdx] = {
-          x = 12, y = ry, w = isCust and 326 or (LCD_W - 24), h = 28,
+          x = 12, y = ry, w = isCust and (rstX - 14) or (LCD_W - 24), h = 28,
           label = r.lbl, target = r.target, inActiveList = inRules, touchOnly = not inRules,
-          action = function()
-            listActive = "track_rules"
-            if ruleEdit and ruleEdit.key == r.key then
-              local v = ruleEdit.val
-              ruleEdit = nil
-              r.commit(v)
-            else
-              ruleEdit = { key = r.key, val = r.val, step = r.step, min = r.min, max = r.max }
-            end
-          end,
+          action = rowAction,
         }
+        if isCust then
+          buttons[#buttons + 1] = {
+            x = rstX + 26, y = ry, w = (LCD_W - 12) - (rstX + 26), h = 28,
+            label = r.lbl, target = r.target .. "_VAL", touchOnly = true, action = rowAction,
+          }
+        end
         local foc = inRules and (ruleEdit == nil) and (focusIdx == rIdx)
         local rBg = foc and C_SURF2 or C_SURF
         if foc then lcd.drawFilledRectangle(9, ry, LCD_W - 18, 28, C_SURF2) end
         if editing or foc then drawChevron(22, ry + 14, 1, 4, C_ACCENT) end
         lcd.drawText(34, vcenter(ry, 28, FH_STD), r.lbl, C_TEXT + BOLD)
         if isCust then
-          addRuleResetBtn(344, ry + 3, r.fieldNum, "RST_" .. r.key, rBg)
+          addRuleResetBtn(rstX, ry + 3, r.fieldNum, "RST_" .. r.key, rBg)
         end
         drawBox(372, ry + 2, 86, 23, editing and C_ACC_BG or C_SURF2, editing and C_ACCENT or (isCust and C_SEM.revBd or C_BORD_HI), 5, rBg)
         lcd.drawText(415, vcenter(ry + 2, 23, FH_SML), r.fmt(r.val), (editing and C_ACCENT or (isCust and C_SEM.revFg or C_TEXT)) + CENTER + SMLSIZE)
@@ -3190,9 +3198,10 @@ local function drawColorUI(now)
       local segW = isSimpleBeep and 104 or 176
       local cellW = math.floor(segW / #beepOpts)
       local segX = 458 - segW
+      local beepRstX = 34 + _P.measureTextW("Beep on Cross", BOLD, true) + 10
       local bRowIdx = #buttons + 1
       buttons[bRowIdx] = {
-        x = 12, y = beepY, w = (isBeepCust and (segX - 42) or (segX - 16)), h = 28,
+        x = 12, y = beepY, w = (isBeepCust and (beepRstX - 14) or (segX - 16)), h = 28,
         label = "Beep on Cross", target = "RULE_BEEPMODE", inActiveList = inRules, touchOnly = not inRules,
         action = function()
           listActive = "track_rules"
@@ -3215,7 +3224,7 @@ local function drawColorUI(now)
       if beepEditing or bFoc then drawChevron(22, beepY + 14, 1, 4, C_ACCENT) end
       lcd.drawText(34, vcenter(beepY, 28, FH_STD), "Beep on Cross", C_TEXT + BOLD)
       if isBeepCust then
-        addRuleResetBtn(segX - 28, beepY + 3, 5, "RST_beepMode", bFoc and C_SURF2 or C_SURF)
+        addRuleResetBtn(beepRstX, beepY + 3, 5, "RST_beepMode", bFoc and C_SURF2 or C_SURF)
       end
       drawBox(segX, beepY + 2, segW, 23, C_BG, beepEditing and C_ACCENT or C_BORDER, 5, bFoc and C_SURF2 or C_SURF)
       for oi, opt in ipairs(beepOpts) do
@@ -3253,34 +3262,43 @@ local function drawColorUI(now)
           if raw < 0 then raw = 0 elseif raw > 1 then raw = 1 end
           return math.floor((raw * 100 + 2.5) / 5) * 5
         end
+        local rfRstX = 34 + _P.measureTextW("RF Sensitivity", BOLD, true) + 10
+        local rfAction = function(t)
+          listActive = "track_rules"
+          local p = pctFromTouch(t)
+          if p ~= nil and t and t.x and t.x >= (trackX - 8) and t.x <= (trackX + trackW + 8) then
+            ruleEdit = nil
+            st.rfSensPct = p
+            sendCmd(K.CMD_PRAC_TRACK_RULE, p, scopeShift + 2, "RF Sens " .. p .. "%", false)
+          elseif ruleEdit and ruleEdit.key == "rfSens" then
+            local v = ruleEdit.val
+            ruleEdit = nil
+            st.rfSensPct = v
+            sendCmd(K.CMD_PRAC_TRACK_RULE, v, scopeShift + 2, "RF Sens " .. v .. "%", false)
+          else
+            ruleEdit = { key = "rfSens", val = st.rfSensPct, step = 5, min = 0, max = 100 }
+          end
+        end
         buttons[rfIdx] = {
-          x = 12, y = rfY, w = isRfCust and (trackX - 42) or (LCD_W - 24), h = 28,
+          x = 12, y = rfY, w = isRfCust and (rfRstX - 14) or (LCD_W - 24), h = 28,
           label = "RF Sensitivity", target = "RULE_RFSENS", inActiveList = inRules, touchOnly = not inRules,
           isRfSlider = true, trackX = trackX, trackW = trackW,
-          action = function(t)
-            listActive = "track_rules"
-            local p = pctFromTouch(t)
-            if p ~= nil and t and t.x and t.x >= (trackX - 8) and t.x <= (trackX + trackW + 8) then
-              ruleEdit = nil
-              st.rfSensPct = p
-              sendCmd(K.CMD_PRAC_TRACK_RULE, p, scopeShift + 2, "RF Sens " .. p .. "%", false)
-            elseif ruleEdit and ruleEdit.key == "rfSens" then
-              local v = ruleEdit.val
-              ruleEdit = nil
-              st.rfSensPct = v
-              sendCmd(K.CMD_PRAC_TRACK_RULE, v, scopeShift + 2, "RF Sens " .. v .. "%", false)
-            else
-              ruleEdit = { key = "rfSens", val = st.rfSensPct, step = 5, min = 0, max = 100 }
-            end
-          end,
+          action = rfAction,
         }
+        if isRfCust then
+          buttons[#buttons + 1] = {
+            x = rfRstX + 26, y = rfY, w = (LCD_W - 12) - (rfRstX + 26), h = 28,
+            label = "RF Sensitivity", target = "RULE_RFSENS_VAL", touchOnly = true,
+            isRfSlider = true, trackX = trackX, trackW = trackW, action = rfAction,
+          }
+        end
         local rfFoc = inRules and (ruleEdit == nil) and (focusIdx == rfIdx)
         local rfRowBg = rfFoc and C_SURF2 or C_SURF
         if rfFoc then lcd.drawFilledRectangle(9, rfY, LCD_W - 18, 28, C_SURF2) end
         if rfEdit or rfFoc then drawChevron(22, rfY + 14, 1, 4, C_ACCENT) end
         lcd.drawText(34, vcenter(rfY, 28, FH_STD), "RF Sensitivity", C_TEXT + BOLD)
         if isRfCust then
-          addRuleResetBtn(trackX - 28, rfY + 3, 2, "RST_rfSens", rfRowBg)
+          addRuleResetBtn(rfRstX, rfY + 3, 2, "RST_rfSens", rfRowBg)
         end
         drawBox(trackX, trackY, trackW, trackH, C_BG, C_BORDER, 3, rfRowBg)
         local fillW = math.floor(trackW * math.max(0, math.min(100, rfVal)) / 100)
