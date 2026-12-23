@@ -2748,8 +2748,19 @@ local function drawColorUI(now)
   elseif tab == 4 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
     buttons[#buttons].touchOnly = true
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "Track", C_TEXT + BOLD)
     local tSub = st.trackSubTab or 1
+    local tList = st.trackTimers or {}
+    local titleStr = "Track"
+    if tSub == 2 then
+      local scName = "All"
+      if (st.trackRuleScope or 0) > 0 then
+        for _, tm in ipairs(tList) do
+          if tm.tid == st.trackRuleScope then scName = tm.label; break end
+        end
+      end
+      titleStr = "Track (" .. scName .. ")"
+    end
+    lcd.drawText(50, vcenter(0, 36, FH_STD), titleStr, C_TEXT + BOLD)
     drawSegmentedTabs({ "Gates", "Rules" }, tSub, function(idx)
       if st.trackSubTab ~= idx then
         st.trackSubTab = idx
@@ -2760,7 +2771,6 @@ local function drawColorUI(now)
       end
     end, 296, 176)
 
-    local tList = st.trackTimers or {}
     local onTrack = {}
     for _, tm in ipairs(tList) do
       if tm.onTrack then onTrack[#onTrack + 1] = tm end
