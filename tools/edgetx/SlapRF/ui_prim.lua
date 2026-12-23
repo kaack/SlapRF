@@ -432,18 +432,28 @@ function M.drawCheckeredFlag(x, y, col)
   end
 end
 
--- 0-LVGL-op crisp circle (dashed or solid ring + optional fill) for Track strip nodes
+-- 0-LVGL-op crisp circle (angularly dashed or solid ring + optional fill) for Track strip nodes
 function M.drawTrackCircle(cx, cy, r, ringCol, fillCol, dashed)
   if not lcd.drawPoint then return end
   local r2 = r * r
-  local inR2 = (r - 2) * (r - 2)
+  local inR2 = (r - 1.6) * (r - 1.6)
+  local twoPi = math.pi * 2
   for dy = -r, r do
     for dx = -r, r do
       local d2 = dx * dx + dy * dy
-      if d2 <= r2 + 1 then
+      if d2 <= r2 then
         if d2 >= inR2 then
-          if not dashed or (((math.abs(dx) + math.abs(dy)) % 4) < 2) then
+          if not dashed then
             lcd.drawPoint(cx + dx, cy + dy, ringCol)
+          else
+            local ang = math.atan(dy, dx)
+            if ang < 0 then ang = ang + twoPi end
+            -- 12 even dashes around 360 degrees
+            if (math.floor(ang * 24 / twoPi) % 2) == 0 then
+              lcd.drawPoint(cx + dx, cy + dy, ringCol)
+            elseif fillCol then
+              lcd.drawPoint(cx + dx, cy + dy, fillCol)
+            end
           end
         elseif fillCol then
           lcd.drawPoint(cx + dx, cy + dy, fillCol)

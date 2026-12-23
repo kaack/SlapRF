@@ -4638,14 +4638,13 @@ local function drawColorUI(now)
       drawBox(8, 42, LCD_W - 16, 46, C_SURF, C_BORDER, 8)
       if lcd.drawPoint then
         for px = 22, LCD_W - 22 do
-          if (px % 9) < 5 then
+          if ((px - 22) % 9) < 5 then
             lcd.drawPoint(px, 65, C_BORD_HI)
-            lcd.drawPoint(px, 66, C_BORD_HI)
           end
         end
       end
       if #onTrack == 0 then
-        _P.drawTrackCircle(240, 65, 13, C_BORD_HI, C_BG, true)
+        _P.drawTrackCircle(math.floor(LCD_W / 2), 65, 13, C_BORD_HI, C_SURF, true)
       else
         local stepX = math.min(72, math.floor(380 / math.max(1, #onTrack)))
         local startX = 240 - math.floor(((#onTrack - 1) * stepX) / 2)
