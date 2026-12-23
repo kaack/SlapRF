@@ -10,7 +10,7 @@ description: >-
 
 # EdgeTX Radio Lua 5.2 Simulator & Binary BFF Architecture
 
-SlapRF ships four adaptive EdgeTX Tool scripts in [tools/edgetx/](../../tools/edgetx/) (`SlapRF_PracDir.lua`, `SlapRF_PracPilot.lua`, `SlapRF_RaceDir.lua`, and `SlapRF_RacePilot.lua`) paired with the standalone **EdgeTX Lua 5.2 Studio** in [cmd/edgetx-sim/main.go](../../cmd/edgetx-sim/main.go).
+SlapRF ships the unified **SlapRF Link** EdgeTX Tool ([tools/edgetx/SlapRF.lua](../../tools/edgetx/SlapRF.lua)) with hot-loaded adaptive Color (`480x272`) and Monochrome (`128x64`) modules in [tools/edgetx/SlapRF/](../../tools/edgetx/SlapRF/) (`boot_{color,mono}.lua`, `rd_{color,mono}.lua`, `pd_{color,mono}.lua`, `rp_{color,mono}.lua`, `pp_{color,mono}.lua`, plus shared `ui_prim.lua` and `ui_net.lua`), paired with the standalone **EdgeTX Lua 5.2 Studio** in [cmd/edgetx-sim/main.go](../../cmd/edgetx-sim/main.go).
 
 For physical radio SD card deployment (`./scripts/deploy-edgetx.sh`), `.luac` cache clearing, ExpressLRS VCP passthrough backup/flashing, and live `2.4 GHz` Wi-Fi + mDNS field link testing, see [edgetx-radio-hardware-deploy](../edgetx-radio-hardware-deploy/SKILL.md).
 
@@ -61,20 +61,29 @@ Simulator Path (cmd/edgetx-sim on :8095):
 
 ## 3. Launching & Developing EdgeTX Lua Apps
 
-1. **Start SlapRF and the Standalone EdgeTX Studio**:
+1. **Start SlapRF, Hydrate the UX Verification Dataset, and Launch EdgeTX Studio**:
    ```bash
    # Terminal 1: SlapRF dev server on :8090
    go run ./cmd/devserver -web ./web -addr 0.0.0.0:8090
 
    # Terminal 2: Standalone EdgeTX Lua 5.2 Studio on :8095
    go run ./cmd/edgetx-sim -addr 127.0.0.1:8095 -target http://127.0.0.1:8090 -scripts ./tools/edgetx
+
+   # Terminal 3 (optional): Seed deterministic UX verification simulator dataset
+   # (OneEye as Director across Active Open Qualifier, Mid-Tournament Double Elim, and Practice with full RSSI traces)
+   python3 ./scripts/seed-ux-sim.py
+   # (To regenerate embedded assets after editing internal/tracker/ux_sim_gen.go:)
+   go run -tags demo_gen ./cmd/gen-ux-sim-assets
    ```
 2. **Edit and Hot-Reload Scripts**:
-   - Edit any file in `tools/edgetx/`:
-     - `SlapRF_PracDir.lua` (`SlapRF: Practice - Director`)
-     - `SlapRF_PracPilot.lua` (`SlapRF: Practice - Pilot`)
-     - `SlapRF_RaceDir.lua` (`SlapRF: Race - Director`)
-     - `SlapRF_RacePilot.lua` (`SlapRF: Race - Pilot`)
+   - Edit the unified launcher or any sub-module in `tools/edgetx/`:
+     - `SlapRF.lua` (Unified launcher & `DIR <-> PILOT` hot-swapper)
+     - `SlapRF/boot_color.lua` / `SlapRF/boot_mono.lua` (Splash → Wi-Fi → Pilot Profile → Auto-Role Event Picker)
+     - `SlapRF/rd_color.lua` / `SlapRF/rd_mono.lua` (Race Director: Track, Pilots, Queue, Run, Schedule, 3-level Review/RSSI, Profile)
+     - `SlapRF/pd_color.lua` / `SlapRF/pd_mono.lua` (Practice Director)
+     - `SlapRF/rp_color.lua` / `SlapRF/rp_mono.lua` (Race Pilot)
+     - `SlapRF/pp_color.lua` / `SlapRF/pp_mono.lua` (Practice Pilot)
+     - `SlapRF/ui_prim.lua` & `SlapRF/ui_net.lua` (Shared 0-LVGL-op primitives, icons, pixel-width clipping, Wi-Fi/keyboard)
    - Click **Reload .lua** (`[data-testid="etx-reload-scripts"]`) in `http://127.0.0.1:8095` to reload directly from disk.
 3. **Mandatory Dual-Screen & Lua 5.2 Rules**:
    - **Adaptive Color + TBS-Agent Monochrome**: Every script must detect `local IS_COLOR = (lcd.RGB ~= nil and LCD_W >= 320)` and implement both `drawColorUI` (`480x272` TX16S / TX15 touch + roller) and `drawMonoUI` (`128x64` Boxer / Zorro / TX12 and `212x64` X9D; the RadioMaster Boxer is the smallest supported screen, tiny-screen radios like the Pocket are NOT targeted, and the simulator must always render the simulated radio's true width x height using `10 px` inverted `SOLID` title bars, inverted focus rows, `ERASE` modal overlays with `2 px` drop shadows, and bottom softkeys).
@@ -85,8 +94,14 @@ Simulator Path (cmd/edgetx-sim on :8095):
    - **Export Touch Hitboxes**: Keep `label` and `target` populated in `addBtn(...)` and export `return { init = init, run = run, hitboxes = function() return buttons end }`. Real EdgeTX hardware ignores extra keys on the returned tool table, while `cmd/edgetx-sim` projects them as transparent DOM `<button class="etx-touch-hitbox">` elements over `<canvas>`.
 4. **Run Automated Verification**:
    ```bash
-   go test ./internal/api -run TestRadio -count=1
-   go test ./cmd/edgetx-sim -count=1
+   # Fengari Lua syntax + 200-local limit + Director/Mono regression checks
+   go test -v -count=1 ./tools/edgetx/...
+
+   # Radio binary BFF + Director Queue/Track/Review/Lifecycle/RSSI pagination tests
+   go test -v -count=1 ./internal/api -run "TestRadio|TestComputeMarshalRssiWindowPaged"
+
+   # EdgeTX simulator HTTP/proxy tests
+   go test -v -count=1 ./cmd/edgetx-sim
    ```
 
 ---
