@@ -688,6 +688,7 @@ local function parseLapsPage(d)
           online = bit32.btest(tfl, 0x01),
           onTrack = bit32.btest(tfl, 0x02),
           isSF = bit32.btest(tfl, 0x04),
+          hasOv = bit32.btest(tfl, 0x08),
           pos1 = bit32.rshift(tfl, 4),
           batt = d[tb + 2] or 255,
           label = lbl,
@@ -3023,13 +3024,15 @@ local function drawColorUI(now)
           tid = tm.tid,
           lbl = tm.label,
           dot = tm.online and _P.pilotColor(tm.tid) or C_MUTED,
+          hasOv = tm.hasOv,
         }
       end
       local sx = 72
       for _, sc in ipairs(scopeItems) do
         local isAct = (scopeTID == sc.tid)
         local txtW = _P.measureTextW(sc.lbl, SMLSIZE, false)
-        local pw = math.max(52, txtW + 24)
+        local ovExtra = sc.hasOv and 11 or 0
+        local pw = math.max(52, txtW + 24 + ovExtra)
         if sx + pw <= LCD_W - 14 then
           local scId = sc.tid
           local bIdx = #buttons + 1
@@ -3048,7 +3051,7 @@ local function drawColorUI(now)
           }
           local bBrd = (listActive ~= "track_rules" and focusIdx == bIdx) and C_ACCENT or (isAct and C_BORD_HI or C_SURF)
           drawBox(sx, 47, pw, 26, isAct and C_SURF3 or C_SURF, bBrd, 5, C_SURF)
-          local cW = 11 + txtW
+          local cW = 11 + txtW + ovExtra
           local cX = sx + math.floor((pw - cW) / 2)
           if sc.multiDot then
             _P.drawMultiColorDot(cX + 3, 60)
@@ -3056,6 +3059,9 @@ local function drawColorUI(now)
             _P.drawPilotDot(cX + 3, 60, sc.dot)
           end
           lcd.drawText(cX + 11, vcenter(47, 26, FH_SML), sc.lbl, (isAct and C_TEXT or C_TEXT2) + SMLSIZE)
+          if sc.hasOv then
+            _P.drawTinyBtnGlyph(cX + 11 + txtW + 6, 60, "pencil", C_SEM.revFg)
+          end
           sx = sx + pw + 5
         end
       end
@@ -3094,16 +3100,33 @@ local function drawColorUI(now)
       local rCardBrd = ((not inRules) and rBoxIdx > 0 and focusIdx == rBoxIdx) and C_ACCENT or C_BORDER
       drawBox(8, 84, LCD_W - 16, showRfSens and 156 or 126, C_SURF, rCardBrd, 8)
 
+      local function addRuleResetBtn(rx, ry, fieldNum, hitKey, outerBg)
+        local rstIdx = #buttons + 1
+        buttons[rstIdx] = {
+          x = rx, y = ry, w = 22, h = 22, label = hitKey, target = hitKey,
+          inActiveList = inRules, touchOnly = not inRules,
+          action = function()
+            listActive = "track_rules"
+            ruleEdit = nil
+            sendCmd(K.CMD_PRAC_TRACK_RULE, 0xFF, scopeShift + fieldNum, "Reset override", false)
+            lastPollTick = 0
+          end,
+        }
+        local brd = (inRules and focusIdx == rstIdx) and C_ACCENT or C_SEM.revBd
+        drawBox(rx, ry, 22, 22, C_SEM.revBg, brd, 4, outerBg)
+        _P.drawTinyBtnGlyph(rx + 11, ry + 11, "reset", C_SEM.revFg)
+      end
+
       local numRows = {
         {
-          key = "minLap", lbl = "Min Lap Time", target = "RULE_MINLAP", ovBit = 0x01,
+          key = "minLap", lbl = "Min Lap Time", target = "RULE_MINLAP", ovBit = 0x01, fieldNum = 1,
           val = (ruleEdit and ruleEdit.key == "minLap") and ruleEdit.val or st.minLapSec,
           fmt = function(v) return tostring(v) .. "s" end,
           step = 1, min = 2, max = 120,
           commit = function(v) st.minLapSec = v; sendCmd(K.CMD_PRAC_TRACK_RULE, v, scopeShift + 1, "Min-Lap " .. v .. "s", false) end,
         },
         {
-          key = "maxLap", lbl = "Max Lap Time", target = "RULE_MAXLAP", ovBit = 0x02,
+          key = "maxLap", lbl = "Max Lap Time", target = "RULE_MAXLAP", ovBit = 0x02, fieldNum = 3,
           val = (ruleEdit and ruleEdit.key == "maxLap") and ruleEdit.val or (st.maxLapSec or 0),
           fmt = function(v) return (v <= 0) and "OFF" or (tostring(v) .. "s") end,
           step = 5, min = 0, max = 300,
@@ -3113,7 +3136,7 @@ local function drawColorUI(now)
           end,
         },
         {
-          key = "minCross", lbl = "Min Crossing", target = "RULE_MINCROSS", ovBit = 0x04,
+          key = "minCross", lbl = "Min Crossing", target = "RULE_MINCROSS", ovBit = 0x04, fieldNum = 4,
           val = (ruleEdit and ruleEdit.key == "minCross") and ruleEdit.val or (st.minCrossCs or 10),
           fmt = function(v) return string.format("%.2fs", v / 100.0) end,
           step = 5, min = 0, max = 200,
@@ -3131,7 +3154,7 @@ local function drawColorUI(now)
         local isCust = (scopeTID > 0) and bit32.btest(ovMask, r.ovBit)
         local rIdx = #buttons + 1
         buttons[rIdx] = {
-          x = 12, y = ry, w = LCD_W - 24, h = 28,
+          x = 12, y = ry, w = isCust and 326 or (LCD_W - 24), h = 28,
           label = r.lbl, target = r.target, inActiveList = inRules, touchOnly = not inRules,
           action = function()
             listActive = "track_rules"
@@ -3145,13 +3168,14 @@ local function drawColorUI(now)
           end,
         }
         local foc = inRules and (ruleEdit == nil) and (focusIdx == rIdx)
+        local rBg = foc and C_SURF2 or C_SURF
         if foc then lcd.drawFilledRectangle(9, ry, LCD_W - 18, 28, C_SURF2) end
         if editing or foc then drawChevron(22, ry + 14, 1, 4, C_ACCENT) end
         lcd.drawText(34, vcenter(ry, 28, FH_STD), r.lbl, C_TEXT + BOLD)
         if isCust then
-          lcd.drawText(180, vcenter(ry, 28, FH_TIN), "CUSTOM", C_SEM.revFg + (TINSIZE or SMLSIZE))
+          addRuleResetBtn(344, ry + 3, r.fieldNum, "RST_" .. r.key, rBg)
         end
-        drawBox(372, ry + 2, 86, 23, editing and C_ACC_BG or C_SURF2, editing and C_ACCENT or (isCust and C_SEM.revBd or C_BORD_HI), 5, C_SURF)
+        drawBox(372, ry + 2, 86, 23, editing and C_ACC_BG or C_SURF2, editing and C_ACCENT or (isCust and C_SEM.revBd or C_BORD_HI), 5, rBg)
         lcd.drawText(415, vcenter(ry + 2, 23, FH_SML), r.fmt(r.val), (editing and C_ACCENT or (isCust and C_SEM.revFg or C_TEXT)) + CENTER + SMLSIZE)
       end
 
@@ -3168,7 +3192,7 @@ local function drawColorUI(now)
       local segX = 458 - segW
       local bRowIdx = #buttons + 1
       buttons[bRowIdx] = {
-        x = 12, y = beepY, w = segX - 16, h = 28,
+        x = 12, y = beepY, w = (isBeepCust and (segX - 42) or (segX - 16)), h = 28,
         label = "Beep on Cross", target = "RULE_BEEPMODE", inActiveList = inRules, touchOnly = not inRules,
         action = function()
           listActive = "track_rules"
@@ -3191,7 +3215,7 @@ local function drawColorUI(now)
       if beepEditing or bFoc then drawChevron(22, beepY + 14, 1, 4, C_ACCENT) end
       lcd.drawText(34, vcenter(beepY, 28, FH_STD), "Beep on Cross", C_TEXT + BOLD)
       if isBeepCust then
-        lcd.drawText(180, vcenter(beepY, 28, FH_TIN), "CUSTOM", C_SEM.revFg + (TINSIZE or SMLSIZE))
+        addRuleResetBtn(segX - 28, beepY + 3, 5, "RST_beepMode", bFoc and C_SURF2 or C_SURF)
       end
       drawBox(segX, beepY + 2, segW, 23, C_BG, beepEditing and C_ACCENT or C_BORDER, 5, bFoc and C_SURF2 or C_SURF)
       for oi, opt in ipairs(beepOpts) do
@@ -3230,7 +3254,7 @@ local function drawColorUI(now)
           return math.floor((raw * 100 + 2.5) / 5) * 5
         end
         buttons[rfIdx] = {
-          x = 12, y = rfY, w = LCD_W - 24, h = 28,
+          x = 12, y = rfY, w = isRfCust and (trackX - 42) or (LCD_W - 24), h = 28,
           label = "RF Sensitivity", target = "RULE_RFSENS", inActiveList = inRules, touchOnly = not inRules,
           isRfSlider = true, trackX = trackX, trackW = trackW,
           action = function(t)
@@ -3256,7 +3280,7 @@ local function drawColorUI(now)
         if rfEdit or rfFoc then drawChevron(22, rfY + 14, 1, 4, C_ACCENT) end
         lcd.drawText(34, vcenter(rfY, 28, FH_STD), "RF Sensitivity", C_TEXT + BOLD)
         if isRfCust then
-          lcd.drawText(180, vcenter(rfY, 28, FH_TIN), "CUSTOM", C_SEM.revFg + (TINSIZE or SMLSIZE))
+          addRuleResetBtn(trackX - 28, rfY + 3, 2, "RST_rfSens", rfRowBg)
         end
         drawBox(trackX, trackY, trackW, trackH, C_BG, C_BORDER, 3, rfRowBg)
         local fillW = math.floor(trackW * math.max(0, math.min(100, rfVal)) / 100)

@@ -502,6 +502,26 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
       lcd.drawPoint(xL, yP, col); lcd.drawPoint(xL, yP + 1, col)
       lcd.drawPoint(xR, yP, col); lcd.drawPoint(xR, yP + 1, col)
     end
+  elseif kind == "pencil" then
+    -- Crisp 7x7 diagonal pencil (top-right to bottom-left tip)
+    local pts = {
+      {2,-3},{3,-2}, {1,-2},{2,-1}, {0,-1},{1,0}, {-1,0},{0,1}, {-2,1},{-1,2},
+      {-3,2},{-3,3},{-2,3},
+    }
+    for i = 1, #pts do
+      lcd.drawPoint(cx + pts[i][1], cy + pts[i][2], col)
+    end
+  elseif kind == "reset" then
+    -- Crisp 9x9 counter-clockwise reset arrow (↺)
+    local pts = {
+      -- Arc (top -> right -> bottom -> lower-left)
+      {-1,-4},{0,-4},{1,-4},{2,-3},{3,-2},{3,-1},{3,0},{3,1},{2,2},{1,3},{0,3},{-1,3},{-2,2},
+      -- Arrowhead pointing left-down at top-left
+      {-2,-3},{-3,-2},{-3,-4},{-2,-2},{-1,-2},
+    }
+    for i = 1, #pts do
+      lcd.drawPoint(cx + pts[i][1], cy + pts[i][2], col)
+    end
   end
 end
 

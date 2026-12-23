@@ -795,6 +795,16 @@ func TestRadioTrackGatesAddReorderRemoveAndScopedRules(t *testing.T) {
 	if pktScoped[10] != t2 || pktScoped[4] != 75 || (pktScoped[11]&0x10) == 0 {
 		t.Fatalf("expected scoped T2 RF=75 with override bit 0x10, got scope=%d rf=%d mask=0x%02x", pktScoped[10], pktScoped[4], pktScoped[11])
 	}
+	if (pktScoped[14+1] & 0x08) == 0 {
+		t.Fatalf("expected T2 timer record hasOverrides bit 0x08 set, got flags=0x%02x", pktScoped[14+1])
+	}
+
+	// 4b. Clear ONLY the RF sensitivity override on T2 via arg0=0xFF -> override bit clears!
+	queueTestSend(t, mux, uid, "0x11", 7, 0x37, 0xFF, (t2<<4)|2, "")
+	pktScoped = queueTestGet(t, mux, uid, fmt.Sprintf("p=0x11&o=%d", 0x10+int(t2)))
+	if (pktScoped[11] & 0x10) != 0 || (pktScoped[14+1] & 0x08) != 0 {
+		t.Fatalf("expected RF override cleared on T2, got mask=0x%02x flags=0x%02x", pktScoped[11], pktScoped[14+1])
+	}
 
 	// 5. Remove T1 from track (verb=2)
 	queueTestSend(t, mux, uid, "0x11", 5, 0x3A, t1, 2, "")

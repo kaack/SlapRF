@@ -3349,58 +3349,80 @@ func applyRadioTrackRule(rules *domain.TimingRules, field, arg0 uint8) {
 }
 
 func applyRadioTrackRuleOverride(ov *domain.GateRuleOverrides, field, arg0 uint8) {
+	clear := (arg0 == 0xFF)
 	switch field {
 	case 1:
-		v := math.Max(2, math.Min(120, float64(arg0)))
-		ov.MinLapSec = &v
+		if clear {
+			ov.MinLapSec = nil
+		} else {
+			v := math.Max(2, math.Min(120, float64(arg0)))
+			ov.MinLapSec = &v
+		}
 	case 2:
-		v := int(arg0)
-		if v < 0 {
-			v = 0
-		} else if v > 100 {
-			v = 100
-		}
-		ov.RfSensitivityPct = &v
-	case 3:
-		sec := int(arg0) * 5
-		var v float64
-		if sec > 0 {
-			if sec < 10 {
-				sec = 10
-			} else if sec > 600 {
-				sec = 600
+		if clear {
+			ov.RfSensitivityPct = nil
+		} else {
+			v := int(arg0)
+			if v < 0 {
+				v = 0
+			} else if v > 100 {
+				v = 100
 			}
-			v = float64(sec)
+			ov.RfSensitivityPct = &v
 		}
-		ov.MaxLapSec = &v
+	case 3:
+		if clear {
+			ov.MaxLapSec = nil
+		} else {
+			sec := int(arg0) * 5
+			var v float64
+			if sec > 0 {
+				if sec < 10 {
+					sec = 10
+				} else if sec > 600 {
+					sec = 600
+				}
+				v = float64(sec)
+			}
+			ov.MaxLapSec = &v
+		}
 	case 4:
-		cs := int(arg0)
-		if cs < 0 {
-			cs = 0
-		} else if cs > 200 {
-			cs = 200
+		if clear {
+			ov.MinCrossingSec = nil
+		} else {
+			cs := int(arg0)
+			if cs < 0 {
+				cs = 0
+			} else if cs > 200 {
+				cs = 200
+			}
+			v := float64(cs) / 100.0
+			ov.MinCrossingSec = &v
 		}
-		v := float64(cs) / 100.0
-		ov.MinCrossingSec = &v
 	case 5:
-		var bm domain.CrossingBeepMode
-		var bo bool
-		switch arg0 {
-		case 0:
-			bm = domain.BeepModeOff
-			bo = false
-		case 1:
-			bm = domain.BeepModeEnter
-			bo = true
-		case 2:
-			bm = domain.BeepModePeak
-			bo = true
-		case 3:
-			bm = domain.BeepModeExit
-			bo = true
+		if clear {
+			ov.BeepMode = nil
+			ov.BeepOnCross = nil
+		} else {
+			var bm domain.CrossingBeepMode
+			var bo bool
+			switch arg0 {
+			case 0:
+				bm = domain.BeepModeOff
+				bo = false
+			case 1:
+				bm = domain.BeepModeEnter
+				bo = true
+			case 2:
+				bm = domain.BeepModePeak
+				bo = true
+			case 3:
+				bm = domain.BeepModeExit
+				bo = true
+			}
+			ov.BeepMode = &bm
+			ov.BeepOnCross = &bo
 		}
-		ov.BeepMode = &bm
-		ov.BeepOnCross = &bo
 	}
 }
 
@@ -3501,6 +3523,10 @@ func radioPackTrackTimers(eng *tracker.Engine, gates []domain.TrackGate, timers 
 		}
 		if g.Role == domain.GateRoleStartFinish {
 			fl |= 0x04
+		}
+		ov := g.RuleOverrides
+		if ov.MinLapSec != nil || ov.MaxLapSec != nil || ov.MinCrossingSec != nil || ov.BeepMode != nil || ov.BeepOnCross != nil || ov.RfSensitivityPct != nil {
+			fl |= 0x08
 		}
 		out = append(out, rec{tid: g.AssignedTimerID, flags: fl, battPct: batt, label: lbl})
 	}
