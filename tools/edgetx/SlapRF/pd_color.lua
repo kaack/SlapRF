@@ -2818,7 +2818,7 @@ local function drawColorUI(now)
             local isStart = tm.onTrack and tm.isSF
             local idxSf, idxUp, idxDn, idxRem, idxAdd
             if tm.onTrack then
-              if not isStart then scanIdx = scanIdx + 1; idxSf = scanIdx end
+              scanIdx = scanIdx + 1; idxSf = scanIdx
               scanIdx = scanIdx + 1; idxUp = scanIdx
               scanIdx = scanIdx + 1; idxDn = scanIdx
               scanIdx = scanIdx + 1; idxRem = scanIdx
@@ -2872,7 +2872,7 @@ local function drawColorUI(now)
           local tid = tm.tid
           local tLbl = tm.label
           local listPos = tSc + vi
-          local nRowBtns = tm.onTrack and ((not isStart and 1 or 0) + 3) or 1
+          local nRowBtns = tm.onTrack and 4 or 1
           local rowFoc = (focusIdx >= (#buttons + 1)) and (focusIdx <= (#buttons + nRowBtns))
           local edgeFlash = (st.trackEdgeFlash ~= nil and st.trackEdgeFlash.tid == tid and now < st.trackEdgeFlash.untilTick)
           if edgeFlash then uiDirty = true end
@@ -2885,14 +2885,16 @@ local function drawColorUI(now)
           end
 
           local sfBrd = isStart and C_GOOD_BORD or C_BORDER
-          if tm.onTrack and not isStart then
+          if tm.onTrack then
             local sfIdx = #buttons + 1
             buttons[sfIdx] = {
               x = 18, y = ry + 5, w = 22, h = 20, label = "SF_" .. tostring(tid), target = "TRK_SF_" .. tostring(tid),
               action = function()
                 st.trackFollowFocus = { tid = tid, kind = "sf" }
-                for _, item in ipairs(tList) do item.isSF = (item.tid == tid) end
-                sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 6, tLbl .. " set as Start/Finish", false)
+                if not isStart then
+                  for _, item in ipairs(tList) do item.isSF = (item.tid == tid) end
+                  sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 6, tLbl .. " set as Start/Finish", false)
+                end
               end,
             }
             if focusIdx == sfIdx then sfBrd = C_ACCENT end
