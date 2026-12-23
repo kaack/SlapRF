@@ -512,26 +512,14 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
       lcd.drawPoint(cx + pts[i][1], cy + pts[i][2], col)
     end
   elseif kind == "reset" then
-    -- Bold 2px-thick 11x11 counter-clockwise circular refresh arrow (↺)
-    local r2Max = 25
-    local r2Min = 10
-    for dy = -5, 5 do
-      for dx = -5, 5 do
-        local d2 = dx * dx + dy * dy
-        if d2 <= r2Max and d2 >= r2Min then
-          -- Open gap in upper-left quadrant (dx < -1 and dy < 0, except arrowhead area)
-          if not (dx <= -2 and dy >= 1 and dy <= 3) then
-            lcd.drawPoint(cx + dx, cy + dy, col)
-          end
-        end
-      end
-    end
-    -- Bold top-left arrowhead pointing left-down
-    local head = {
-      {-5,-4},{-4,-4},{-5,-3},{-4,-3},{-5,-2},{-4,-2},{-3,-2},{-2,-2},{-5,-1},{-4,-1},{-3,-1},{-2,-1},
-    }
-    for i = 1, #head do
-      lcd.drawPoint(cx + head[i][1], cy + head[i][2], col)
+    -- Crisp symmetric 8x8 cross (×) with 2px stroke, centered inside button
+    for i = -3, 3 do
+      lcd.drawPoint(cx + i, cy + i, col)
+      lcd.drawPoint(cx + i + 1, cy + i, col)
+      lcd.drawPoint(cx + i, cy + 1 + i, col)
+      lcd.drawPoint(cx + 3 - i, cy + i, col)
+      lcd.drawPoint(cx + 4 - i, cy + i, col)
+      lcd.drawPoint(cx + 3 - i, cy + 1 + i, col)
     end
   end
 end
