@@ -1329,6 +1329,16 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			if idx := findGateIdx(tid); idx >= 0 {
 				dispatch(http.MethodPost, fmt.Sprintf("%s/gates/%d/rules:reset", basePath, gates[idx].GateID), map[string]any{})
 			}
+		case 6: // Promote gate to Start/Finish (index 0)
+			if idx := findGateIdx(tid); idx >= 0 {
+				g := gates[idx]
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, g.GateID), map[string]any{
+					"name":            g.Name,
+					"role":            domain.GateRoleStartFinish,
+					"assignedTimerId": g.AssignedTimerID,
+					"trackOrder":      0,
+				})
+			}
 		}
 
 	case 0x3B: // PRAC_TRACK_RULE (arg1 low nibble: 1=minLapSec, 2=rfSensPct, 3=maxLap5sSteps, 4=minCrossCs, 5=beepMode; high nibble: scopeTimerID 0=All, 1..7=per-gate)

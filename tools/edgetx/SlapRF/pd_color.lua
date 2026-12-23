@@ -2816,10 +2816,12 @@ local function drawColorUI(now)
           local scanIdx = #buttons
           for vi = 1, math.min(maxVis, #tList - tSc) do
             local tm = tList[tSc + vi]
+            local isStart = tm.onTrack and (tm.isSF or tm.pos1 == 1)
             local canUp = tm.onTrack and (tm.pos1 > 1)
             local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
-            local idxUp, idxDn, idxRem, idxAdd
+            local idxSf, idxUp, idxDn, idxRem, idxAdd
             if tm.onTrack then
+              if not isStart then scanIdx = scanIdx + 1; idxSf = scanIdx end
               if canUp then scanIdx = scanIdx + 1; idxUp = scanIdx end
               if canDn then scanIdx = scanIdx + 1; idxDn = scanIdx end
               scanIdx = scanIdx + 1; idxRem = scanIdx
@@ -2831,6 +2833,8 @@ local function drawColorUI(now)
                 focusIdx = idxUp or idxDn or idxRem or focusIdx
               elseif wantKind == "down" then
                 focusIdx = idxDn or idxUp or idxRem or focusIdx
+              elseif wantKind == "sf" then
+                focusIdx = idxSf or idxDn or idxRem or focusIdx
               else
                 focusIdx = idxRem or idxAdd or focusIdx
               end
@@ -2838,6 +2842,25 @@ local function drawColorUI(now)
               break
             end
           end
+        end
+        local function reindexLocalTrack()
+          local onL, offL = {}, {}
+          for _, item in ipairs(tList) do
+            if item.onTrack then onL[#onL + 1] = item else offL[#offL + 1] = item end
+          end
+          table.sort(offL, function(a, b) return a.tid < b.tid end)
+          local out = {}
+          for k, item in ipairs(onL) do
+            item.pos1 = k
+            item.isSF = (k == 1)
+            out[#out + 1] = item
+          end
+          for _, item in ipairs(offL) do
+            item.pos1 = 0
+            item.isSF = false
+            out[#out + 1] = item
+          end
+          st.trackTimers = out
         end
         for vi = 1, math.min(maxVis, #tList - tSc) do
           local tm = tList[tSc + vi]
@@ -2847,7 +2870,8 @@ local function drawColorUI(now)
           local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
           local tid = tm.tid
           local tLbl = tm.label
-          local nRowBtns = tm.onTrack and ((canUp and 1 or 0) + (canDn and 1 or 0) + 1) or 1
+          local listPos = tSc + vi
+          local nRowBtns = tm.onTrack and ((not isStart and 1 or 0) + (canUp and 1 or 0) + (canDn and 1 or 0) + 1) or 1
           local rowFoc = (focusIdx >= (#buttons + 1)) and (focusIdx <= (#buttons + nRowBtns))
           local rowBg = rowFoc and C_SURF2 or C_SURF
           if rowFoc then
@@ -2857,7 +2881,21 @@ local function drawColorUI(now)
             for lx = 14, LCD_W - 14, 2 do lcd.drawPoint(lx, ry, C_BORDER) end
           end
 
-          drawBox(18, ry + 5, 22, 20, isStart and C_GOOD_BG or C_BG, isStart and C_GOOD_BORD or C_BORDER, 4, rowBg)
+          local sfBrd = isStart and C_GOOD_BORD or C_BORDER
+          if tm.onTrack and not isStart then
+            local sfIdx = #buttons + 1
+            buttons[sfIdx] = {
+              x = 18, y = ry + 5, w = 22, h = 20, label = "SF_" .. tostring(tid), target = "TRK_SF_" .. tostring(tid),
+              action = function()
+                st.trackFollowFocus = { tid = tid, kind = "sf" }
+                local moved = table.remove(tList, listPos)
+                if moved then table.insert(tList, 1, moved); reindexLocalTrack() end
+                sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 6, tLbl .. " set as Start/Finish", false)
+              end,
+            }
+            if focusIdx == sfIdx then sfBrd = C_ACCENT end
+          end
+          drawBox(18, ry + 5, 22, 20, isStart and C_GOOD_BG or C_BG, sfBrd, 4, rowBg)
           _P.drawCheckeredFlag(23, ry + 10, isStart and C_GOOD or C_MUTED)
 
           _P.drawSmallPilotDot(51, ry + 15, tm.online and _P.pilotColor(tid) or C_MUTED)
@@ -2886,16 +2924,10 @@ local function drawColorUI(now)
           local swapLocalTrackOrder = function(curIdx, dstIdx)
             if curIdx < 1 or dstIdx < 1 or curIdx > #tList or dstIdx > #tList then return end
             tList[curIdx], tList[dstIdx] = tList[dstIdx], tList[curIdx]
-            for k = 1, #onTrack do
-              if tList[k] and tList[k].onTrack then
-                tList[k].pos1 = k
-                tList[k].isSF = (k == 1)
-              end
-            end
+            reindexLocalTrack()
           end
 
           if tm.onTrack then
-            local listPos = tSc + vi
             addTinyIconBtn(366, ry + 3, 28, 24, "up", not canUp, "TRK_UP_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "up" }
               swapLocalTrackOrder(listPos, listPos - 1)
@@ -2908,11 +2940,15 @@ local function drawColorUI(now)
             end)
             addTinyIconBtn(432, ry + 3, 30, 24, "minus", false, "TRK_REM_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "toggle" }
+              tm.onTrack = false
+              reindexLocalTrack()
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 2, "Removed " .. tLbl, false)
             end)
           else
             addTinyIconBtn(432, ry + 3, 30, 24, "plus", false, "TRK_ADD_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "toggle" }
+              tm.onTrack = true
+              reindexLocalTrack()
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 1, "Added " .. tLbl .. " to track", false)
             end)
           end

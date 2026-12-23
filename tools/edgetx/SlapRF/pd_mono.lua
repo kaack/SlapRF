@@ -2044,6 +2044,9 @@ local function drawRulesTab()
         local foc = addItem(function()
           if tm.onTrack then
             local items = {}
+            if not isStart then
+              items[#items + 1] = { lbl = "Set Start/Finish", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 6, tLbl .. " Start/Finish", false) end }
+            end
             if canUp then
               items[#items + 1] = { lbl = "Move Up", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 3, "Moved " .. tLbl .. " up", false) end }
             end
