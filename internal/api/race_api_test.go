@@ -56,9 +56,23 @@ func decodeCreatedState(t *testing.T, rec *httptest.ResponseRecorder) api.FullSt
 	return decodeStateStatus(t, rec, http.StatusCreated)
 }
 
+func attachAPIStartGateTimer(t *testing.T, e *tracker.Engine) uint8 {
+	t.Helper()
+	tid, err := e.ProvisionGate(tracker.ProvisionRequest{Role: "spoke", Label: "T1", Fingerprint: "AA11BB22"})
+	if err != nil {
+		t.Fatalf("ProvisionGate: %v", err)
+	}
+	e.SetDetectedTimerOnline(tid, true)
+	if _, err := e.AddGate("Start/Finish", tid); err != nil {
+		t.Fatalf("AddGate: %v", err)
+	}
+	return tid
+}
+
 func TestRaceModeIsolationAndLifecycle(t *testing.T) {
 	simEng := tracker.NewEngine()
 	realEng := tracker.NewRealEngine()
+	attachAPIStartGateTimer(t, realEng)
 	sim := ingest.NewTrackSimulator(simEng)
 	sim.SetRunning(false)
 	lrf := laprf.NewServer(simEng)
@@ -213,6 +227,7 @@ func TestRaceModeIsolationAndLifecycle(t *testing.T) {
 func TestRaceTagsLifecycleAttendanceAndBracketSurgery(t *testing.T) {
 	simEng := tracker.NewEngine()
 	realEng := tracker.NewRealEngine()
+	attachAPIStartGateTimer(t, realEng)
 	sim := ingest.NewTrackSimulator(simEng)
 	sim.SetRunning(false)
 	lrf := laprf.NewServer(simEng)
@@ -410,6 +425,7 @@ func TestRaceTagsLifecycleAttendanceAndBracketSurgery(t *testing.T) {
 func TestDeleteRacesOngoingGuard(t *testing.T) {
 	simEng := tracker.NewEngine()
 	realEng := tracker.NewRealEngine()
+	attachAPIStartGateTimer(t, realEng)
 	sim := ingest.NewTrackSimulator(simEng)
 	sim.SetRunning(false)
 	lrf := laprf.NewServer(simEng)
@@ -481,6 +497,7 @@ func TestDeleteRacesOngoingGuard(t *testing.T) {
 func TestCustomRoundBuilderLinkingAndRegenerateUpcoming(t *testing.T) {
 	simEng := tracker.NewEngine()
 	realEng := tracker.NewRealEngine()
+	attachAPIStartGateTimer(t, realEng)
 	sim := ingest.NewTrackSimulator(simEng)
 	sim.SetRunning(false)
 	lrf := laprf.NewServer(simEng)

@@ -1244,6 +1244,84 @@ func (e *Engine) RaceControlAction(action string, heatID string) (domain.RaceTou
 	return e.RaceControlActionWithOptions("", action, heatID, false)
 }
 
+func (e *Engine) isTimerActivelyOnlineLocked(timerID uint8) bool {
+	if timerID == 0 {
+		return false
+	}
+	d, ok := e.detected[timerID]
+	if !ok || !d.Online {
+		return false
+	}
+	if !e.isSimEngine && !d.IsHub && d.FirmwareVersion != "LapRF" && d.FirmwareVersion != "RotorHazard" && !d.LastSeenAt.IsZero() && time.Since(d.LastSeenAt) > 6*time.Second {
+		return false
+	}
+	return true
+}
+
+func (e *Engine) validateStartGateTimerLocked() error {
+	gates := e.gates
+	if e.raceState.TrackInitialized {
+		gates = e.raceState.TrackSnapshot
+	}
+	hasStartGate := false
+	hasMappedTimer := false
+	for _, g := range gates {
+		if g.Role != domain.GateRoleStartFinish {
+			continue
+		}
+		hasStartGate = true
+		if g.AssignedTimerID > 0 {
+			hasMappedTimer = true
+			if e.isTimerActivelyOnlineLocked(g.AssignedTimerID) {
+				return nil
+			}
+		}
+	}
+	if !hasStartGate || !hasMappedTimer {
+		return fmt.Errorf("cannot start heat: no active timer is mapped to the Start/Finish gate — connect a timer and assign it to the Start/Finish gate on the Track tab")
+	}
+	return fmt.Errorf("cannot start heat: the timer assigned to the Start/Finish gate is not connected — connect it before starting")
+}
+
+// ValidateStartGateTimer checks whether the target race (or current race when raceID is empty)
+// has an online timer connected and mapped to its Start/Finish gate.
+func (e *Engine) ValidateStartGateTimer(raceID string) error {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	gates := e.gates
+	targetID := strings.TrimSpace(raceID)
+	if targetID != "" && targetID != e.raceState.RaceID {
+		for i := range e.eventState.Races {
+			if e.eventState.Races[i].RaceID == targetID {
+				if e.eventState.Races[i].TrackInitialized {
+					gates = e.eventState.Races[i].TrackSnapshot
+				}
+				break
+			}
+		}
+	} else if e.raceState.TrackInitialized {
+		gates = e.raceState.TrackSnapshot
+	}
+	hasStartGate := false
+	hasMappedTimer := false
+	for _, g := range gates {
+		if g.Role != domain.GateRoleStartFinish {
+			continue
+		}
+		hasStartGate = true
+		if g.AssignedTimerID > 0 {
+			hasMappedTimer = true
+			if e.isTimerActivelyOnlineLocked(g.AssignedTimerID) {
+				return nil
+			}
+		}
+	}
+	if !hasStartGate || !hasMappedTimer {
+		return fmt.Errorf("cannot start heat: no active timer is mapped to the Start/Finish gate — connect a timer and assign it to the Start/Finish gate on the Track tab")
+	}
+	return fmt.Errorf("cannot start heat: the timer assigned to the Start/Finish gate is not connected — connect it before starting")
+}
+
 func (e *Engine) raceControlActionActive(action string, heatID string) (domain.RaceTournamentState, error) {
 	return e.raceControlActionActiveWithOptions(action, heatID, false)
 }
@@ -1390,6 +1468,10 @@ func (e *Engine) raceControlActionActiveWithOptions(action string, heatID string
 			e.mu.Unlock()
 			return cloneRaceState(e.raceState), fmt.Errorf("cannot start %s with no active non-scratched pilots", h.ShortLabel)
 		}
+		if err := e.validateStartGateTimerLocked(); err != nil {
+			e.mu.Unlock()
+			return cloneRaceState(e.raceState), err
+		}
 		if e.pauseActivePracticeSessionLocked() {
 			practiceChanged = true
 		}
@@ -1533,6 +1615,10 @@ func (e *Engine) raceControlActionActiveWithOptions(action string, heatID string
 		h := e.findHeatLocked(targetID)
 		if h != nil && (h.State == domain.HeatPaused || h.State == domain.HeatFinished) {
 			if err := e.validateStageCanRunHeatLocked(h); err != nil {
+				e.mu.Unlock()
+				return cloneRaceState(e.raceState), err
+			}
+			if err := e.validateStartGateTimerLocked(); err != nil {
 				e.mu.Unlock()
 				return cloneRaceState(e.raceState), err
 			}

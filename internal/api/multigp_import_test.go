@@ -18,18 +18,20 @@ import (
 func TestMultiGPImportAndLapRFSimE2E(t *testing.T) {
 	engine := tracker.NewEngine()
 	sim := ingest.NewTrackSimulator(engine)
+	sim.SetRunning(true)
 	sim.Start()
 	defer sim.Stop()
 	laprfSrv := laprf.NewServer(engine)
 	srv := NewServer(engine, sim, laprfSrv)
 	handler := srv.Handler()
 
-	// 1. Switch to LapRF mode in simulation via PUT /v1/hardware/mode
+	// 1. Switch to LapRF mode in simulation via PUT /v1/hardware/mode and connect simulated L1 timer
 	recMode := httptest.NewRecorder()
 	handler.ServeHTTP(recMode, httptest.NewRequest(http.MethodPut, "/v1/hardware/mode", bytes.NewBufferString(`{"mode":"laprf"}`)))
 	if recMode.Code != http.StatusOK {
 		t.Fatalf("PUT /v1/hardware/mode failed: %d %s", recMode.Code, recMode.Body.String())
 	}
+	engine.SetDetectedTimerOnline(2, true)
 
 	// 2. Fetch race #501 from simulated MultiGP WebService
 	recView := httptest.NewRecorder()

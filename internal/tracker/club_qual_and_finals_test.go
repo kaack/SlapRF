@@ -7,8 +7,80 @@ import (
 	"slaprf/internal/domain"
 )
 
+func attachOnlineStartGateTimer(t *testing.T, e *Engine) uint8 {
+	t.Helper()
+	tid, err := e.ProvisionGate(ProvisionRequest{Role: "spoke", Label: "T1", Fingerprint: "AA11BB22"})
+	if err != nil {
+		t.Fatalf("ProvisionGate: %v", err)
+	}
+	e.SetDetectedTimerOnline(tid, true)
+	if _, err := e.AddGate("Start/Finish", tid); err != nil {
+		t.Fatalf("AddGate: %v", err)
+	}
+	return tid
+}
+
+func TestStartHeatRequiresOnlineStartGateTimer(t *testing.T) {
+	e := NewRealEngine()
+	created, err := e.EventAction(EventActionPayload{Action: "create_race", Name: "Timer Guard Test"})
+	if err != nil {
+		t.Fatalf("create_race: %v", err)
+	}
+	rid := created.RaceID
+	if _, err := e.BracketEditAction(BracketEditPayload{
+		Action:     "apply_template",
+		RaceID:     rid,
+		TemplateID: "single_elimination",
+	}); err != nil {
+		t.Fatalf("apply_template: %v", err)
+	}
+	tr := true
+	for slot := 1; slot <= 4; slot++ {
+		if _, err := e.EventAction(EventActionPayload{
+			Action: "update_attendance", RaceID: rid, SlotIndex: slot, CheckedIn: &tr, Attendance: domain.AttendanceActive,
+		}); err != nil {
+			t.Fatalf("check in %d: %v", slot, err)
+		}
+	}
+	cfg := e.RaceSnapshot().Config
+	cfg.CountdownSec = 0
+	st := e.ConfigureAndGenerateRaceWithOptions(cfg, false, false)
+	hid := st.Heats[0].ID
+
+	// 1. No timers at all -> start MUST fail
+	if _, err := e.RaceControlAction("start", hid); err == nil || !strings.Contains(strings.ToLower(err.Error()), "no active timer is mapped to the start/finish gate") {
+		t.Fatalf("expected unmapped start gate error with 0 timers, got: %v", err)
+	}
+
+	// 2. Online timer connected, but NOT mapped to Start/Finish gate -> start MUST STILL fail
+	tid, err := e.ProvisionGate(ProvisionRequest{Role: "spoke", Label: "T1", Fingerprint: "CC33DD44"})
+	if err != nil {
+		t.Fatalf("ProvisionGate: %v", err)
+	}
+	e.SetDetectedTimerOnline(tid, true)
+	if _, err := e.RaceControlAction("start", hid); err == nil || !strings.Contains(strings.ToLower(err.Error()), "no active timer is mapped to the start/finish gate") {
+		t.Fatalf("expected unmapped start gate error when timer is unassigned, got: %v", err)
+	}
+
+	// 3. Timer mapped to Start/Finish gate on the race track, but OFFLINE -> start MUST fail
+	if _, err := e.AddRaceGate(rid, "Start/Finish", tid); err != nil {
+		t.Fatalf("AddRaceGate: %v", err)
+	}
+	e.SetDetectedTimerOnline(tid, false)
+	if _, err := e.RaceControlAction("start", hid); err == nil || !strings.Contains(strings.ToLower(err.Error()), "not connected") {
+		t.Fatalf("expected offline start gate timer error, got: %v", err)
+	}
+
+	// 4. Bring mapped Start/Finish gate timer ONLINE -> start MUST succeed!
+	e.SetDetectedTimerOnline(tid, true)
+	if _, err := e.RaceControlAction("start", hid); err != nil {
+		t.Fatalf("expected start to succeed with online Start/Finish timer, got: %v", err)
+	}
+}
+
 func TestClubQualifyingAddRoundFixedLineupsAwayReseedAndFinalsStructure(t *testing.T) {
 	e := NewRealEngine()
+	attachOnlineStartGateTimer(t, e)
 
 	created, err := e.EventAction(EventActionPayload{
 		Action: "create_race",
@@ -378,6 +450,7 @@ func TestAddQualifyingRoundShiftsDownstreamNodesWithoutOverlap(t *testing.T) {
 
 func TestStructuredQualifyingMaxHeatsPerPilotAndAddHeatRules(t *testing.T) {
 	e := NewRealEngine()
+	attachOnlineStartGateTimer(t, e)
 	created, err := e.EventAction(EventActionPayload{
 		Action: "create_race",
 		Name:   "Saturday Structured Qualifier",
@@ -632,6 +705,7 @@ func TestStructuredQualifyingMaxHeatsPerPilotAndAddHeatRules(t *testing.T) {
 
 func TestRemovePilotAllowsBelowTwoAndPreservesConfirmedHeats(t *testing.T) {
 	e := NewRealEngine()
+	attachOnlineStartGateTimer(t, e)
 	// Wipe down to 2 pilots (matching the user scenario of adding 2 pilots after wiping)
 	for slot := 3; slot <= 8; slot++ {
 		if err := e.RemovePilot(slot); err != nil {

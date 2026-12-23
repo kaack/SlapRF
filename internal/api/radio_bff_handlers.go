@@ -651,6 +651,10 @@ func formatRadioCmdError(cmd uint8, status int, raw string) (string, string) {
 	msg := strings.TrimSpace(raw)
 	low := strings.ToLower(msg)
 	switch {
+	case strings.Contains(low, "no active timer is mapped to the start/finish gate"):
+		return "NO TIMER", "No timer mapped to Start gate"
+	case strings.Contains(low, "start/finish gate is not connected") || strings.Contains(low, "start/finish gate is offline"):
+		return "NO TIMER", "Start gate timer not connected"
 	case strings.Contains(low, "cannot push vtx") || strings.Contains(low, "push vtx channels while"):
 		return "VTX BLOCKED", "Heat active - VTX push blocked"
 	case strings.Contains(low, "emergency stop") || strings.Contains(low, "emergency-stop"):
@@ -1356,6 +1360,11 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		s.radioMu.Unlock()
 
 	case 0x13: // RACE_RESTART
+		if err := eng.ValidateStartGateTimer(""); err != nil {
+			t, d := formatRadioCmdError(cmd, http.StatusConflict, err.Error())
+			cmdErr.set(http.StatusConflict, t, d)
+			break
+		}
 		rs := eng.RaceSnapshot()
 		if rs.EmergencyStopped {
 			dispatch(http.MethodPost, "/v1/race/sessions/current:resume", map[string]any{"preemptOngoing": true})

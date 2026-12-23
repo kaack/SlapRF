@@ -328,10 +328,13 @@ func (s *Server) handlePatchPracticeSession(w http.ResponseWriter, r *http.Reque
 	}
 
 	var body struct {
-		Name             *string   `json:"name,omitempty"`
-		Tags             *[]string `json:"tags,omitempty"`
-		Selected         *bool     `json:"selected,omitempty"`
-		TrainingVerified *bool     `json:"trainingVerified,omitempty"`
+		Name              *string   `json:"name,omitempty"`
+		Tags              *[]string `json:"tags,omitempty"`
+		Selected          *bool     `json:"selected,omitempty"`
+		TrainingVerified  *bool     `json:"trainingVerified,omitempty"`
+		DirectorSlotIndex *int      `json:"directorSlotIndex,omitempty"`
+		DirectorRadioUID  *string   `json:"directorRadioUid,omitempty"`
+		ClearDirector     bool      `json:"clearDirector,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
@@ -370,6 +373,50 @@ func (s *Server) handlePatchPracticeSession(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		s.logUserAction("Practice", "Updated trainingVerified=%v on session %q (id=%s)", *body.TrainingVerified, sess.Name, targetID)
+	}
+	if body.ClearDirector || body.DirectorSlotIndex != nil || body.DirectorRadioUID != nil {
+		dirUID, dirSlot, dirCallsign := "", 0, ""
+		if !body.ClearDirector {
+			if body.DirectorRadioUID != nil {
+				dirUID = strings.ToUpper(strings.TrimSpace(*body.DirectorRadioUID))
+			}
+			if body.DirectorSlotIndex != nil && *body.DirectorSlotIndex > 0 {
+				dirSlot = *body.DirectorSlotIndex
+				for _, p := range radioEnginePilots(eng) {
+					if p.SlotIndex == dirSlot {
+						dirCallsign = strings.TrimSpace(p.Callsign)
+						if dirUID == "" {
+							dirUID = strings.ToUpper(strings.TrimSpace(p.ELRSRadioUID))
+							if dirUID == "" {
+								dirUID = strings.ToUpper(strings.TrimSpace(p.ELRSGogglesUID))
+							}
+						}
+						break
+					}
+				}
+			}
+			if dirCallsign == "" && dirUID != "" {
+				dirCallsign = dirUID
+			}
+		}
+		if _, err := eng.PracticeAction(tracker.PracticeActionPayload{
+			Action:           "set_director",
+			SessionID:        targetID,
+			SlotIndex:        dirSlot,
+			Callsign:         dirCallsign,
+			DirectorRadioUID: dirUID,
+		}); err != nil {
+			writeEngineError(w, err)
+			return
+		}
+		if dirSlot == 0 && dirUID == "" {
+			s.logUserAction("Practice", "Cleared Practice Director lock on session %q (id=%s)", sess.Name, targetID)
+		} else {
+			s.logUserAction("Practice", "Set Practice Director on session %q (id=%s) -> %s (slot=%d uid=%s)", sess.Name, targetID, dirCallsign, dirSlot, dirUID)
+		}
+		if s.hooks.OnMutation != nil {
+			s.hooks.OnMutation()
+		}
 	}
 	if body.Selected != nil && *body.Selected {
 		if _, err := eng.PracticeAction(tracker.PracticeActionPayload{
@@ -475,24 +522,26 @@ func (s *Server) handleAddPracticeSessionPilot(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var body struct {
-		SlotIndex    int         `json:"slotIndex,omitempty"`
-		Callsign     string      `json:"callsign,omitempty"`
-		PhoneticName string      `json:"phoneticName,omitempty"`
-		Band         domain.Band `json:"band,omitempty"`
-		Channel      uint8       `json:"channel,omitempty"`
+		SlotIndex          int         `json:"slotIndex,omitempty"`
+		Callsign           string      `json:"callsign,omitempty"`
+		PhoneticName       string      `json:"phoneticName,omitempty"`
+		Band               domain.Band `json:"band,omitempty"`
+		Channel            uint8       `json:"channel,omitempty"`
+		AllowSharedChannel bool        `json:"allowSharedChannel,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	ps, err := eng.PracticeAction(tracker.PracticeActionPayload{
-		Action:       "add_session_pilot",
-		SessionID:    targetID,
-		SlotIndex:    body.SlotIndex,
-		Callsign:     body.Callsign,
-		PhoneticName: body.PhoneticName,
-		Band:         body.Band,
-		Channel:      body.Channel,
+		Action:             "add_session_pilot",
+		SessionID:          targetID,
+		SlotIndex:          body.SlotIndex,
+		Callsign:           body.Callsign,
+		PhoneticName:       body.PhoneticName,
+		Band:               body.Band,
+		Channel:            body.Channel,
+		AllowSharedChannel: body.AllowSharedChannel,
 	})
 	if err != nil {
 		writeEngineError(w, err)
@@ -530,19 +579,21 @@ func (s *Server) handleUpdatePracticeSessionPilot(w http.ResponseWriter, r *http
 		return
 	}
 	var body struct {
-		Band    domain.Band `json:"band,omitempty"`
-		Channel uint8       `json:"channel"`
+		Band               domain.Band `json:"band,omitempty"`
+		Channel            uint8       `json:"channel"`
+		AllowSharedChannel bool        `json:"allowSharedChannel,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if _, err := eng.PracticeAction(tracker.PracticeActionPayload{
-		Action:    "set_session_pilot_channel",
-		SessionID: targetID,
-		SlotIndex: slotIndex,
-		Band:      body.Band,
-		Channel:   body.Channel,
+		Action:             "set_session_pilot_channel",
+		SessionID:          targetID,
+		SlotIndex:          slotIndex,
+		Band:               body.Band,
+		Channel:            body.Channel,
+		AllowSharedChannel: body.AllowSharedChannel,
 	}); err != nil {
 		writeEngineError(w, err)
 		return
@@ -1164,7 +1215,13 @@ func findRaceSessionSnapshot(eng *tracker.Engine, rawID string) (*domain.RaceTou
 
 func resolveRaceTargetID(w http.ResponseWriter, eng *tracker.Engine, rawID string) (string, bool) {
 	id := strings.TrimSpace(rawID)
-	if id == "" || strings.EqualFold(id, "current") {
+	if id == "" {
+		return "", true
+	}
+	if strings.EqualFold(id, "current") {
+		if _, actualID := findRaceSessionSnapshot(eng, "current"); actualID != "" {
+			return actualID, true
+		}
 		return "", true
 	}
 	if found, _ := findRaceSessionSnapshot(eng, id); found == nil {
@@ -1239,9 +1296,12 @@ func (s *Server) handlePatchRaceSession(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var body struct {
-		Name     *string   `json:"name,omitempty"`
-		Tags     *[]string `json:"tags,omitempty"`
-		Selected *bool     `json:"selected,omitempty"`
+		Name              *string   `json:"name,omitempty"`
+		Tags              *[]string `json:"tags,omitempty"`
+		Selected          *bool     `json:"selected,omitempty"`
+		DirectorSlotIndex *int      `json:"directorSlotIndex,omitempty"`
+		DirectorRadioUID  *string   `json:"directorRadioUid,omitempty"`
+		ClearDirector     bool      `json:"clearDirector,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
@@ -1269,6 +1329,50 @@ func (s *Server) handlePatchRaceSession(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		s.logUserAction("Race", "Updated tags on race id=%s", targetRaceID)
+	}
+	if body.ClearDirector || body.DirectorSlotIndex != nil || body.DirectorRadioUID != nil {
+		dirUID, dirSlot, dirCallsign := "", 0, ""
+		if !body.ClearDirector {
+			if body.DirectorRadioUID != nil {
+				dirUID = strings.ToUpper(strings.TrimSpace(*body.DirectorRadioUID))
+			}
+			if body.DirectorSlotIndex != nil && *body.DirectorSlotIndex > 0 {
+				dirSlot = *body.DirectorSlotIndex
+				for _, p := range radioEnginePilots(eng) {
+					if p.SlotIndex == dirSlot {
+						dirCallsign = strings.TrimSpace(p.Callsign)
+						if dirUID == "" {
+							dirUID = strings.ToUpper(strings.TrimSpace(p.ELRSRadioUID))
+							if dirUID == "" {
+								dirUID = strings.ToUpper(strings.TrimSpace(p.ELRSGogglesUID))
+							}
+						}
+						break
+					}
+				}
+			}
+			if dirCallsign == "" && dirUID != "" {
+				dirCallsign = dirUID
+			}
+		}
+		if _, err := eng.EventAction(tracker.EventActionPayload{
+			Action:           "set_director",
+			RaceID:           targetRaceID,
+			SlotIndex:        dirSlot,
+			Callsign:         dirCallsign,
+			DirectorRadioUID: dirUID,
+		}); err != nil {
+			writeEngineError(w, err)
+			return
+		}
+		if dirSlot == 0 && dirUID == "" {
+			s.logUserAction("Race", "Cleared Race Director lock on race id=%s", targetRaceID)
+		} else {
+			s.logUserAction("Race", "Set Race Director on race id=%s -> %s (slot=%d uid=%s)", targetRaceID, dirCallsign, dirSlot, dirUID)
+		}
+		if s.hooks.OnMutation != nil {
+			s.hooks.OnMutation()
+		}
 	}
 	if body.Selected != nil && *body.Selected {
 		selID := targetRaceID
@@ -1790,7 +1894,25 @@ func (s *Server) handleRaceSessionHeatCustomAction(w http.ResponseWriter, r *htt
 	if strings.EqualFold(effectiveHeatID, "current") {
 		effectiveHeatID = strings.TrimSpace(body.HeatID)
 	}
-	if _, err := eng.RaceControlActionWithOptions(targetRaceID, body.Action, effectiveHeatID, body.PreemptOngoing); err != nil {
+	if body.Action == "restart" {
+		if err := eng.ValidateStartGateTimer(targetRaceID); err != nil {
+			writeEngineError(w, err)
+			return
+		}
+		if _, err := eng.RaceControlActionWithOptions(targetRaceID, "reset", effectiveHeatID, body.PreemptOngoing); err != nil {
+			writeEngineError(w, err)
+			return
+		}
+		if _, err := eng.RaceControlActionWithOptions(targetRaceID, "start", effectiveHeatID, body.PreemptOngoing); err != nil {
+			writeEngineError(w, err)
+			return
+		}
+	} else if body.Action == "open_qual_start_pack" {
+		if _, err := eng.RaceControlActionWithOptions(targetRaceID, "start", effectiveHeatID, body.PreemptOngoing); err != nil {
+			writeEngineError(w, err)
+			return
+		}
+	} else if _, err := eng.RaceControlActionWithOptions(targetRaceID, body.Action, effectiveHeatID, body.PreemptOngoing); err != nil {
 		writeEngineError(w, err)
 		return
 	}

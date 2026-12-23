@@ -877,6 +877,7 @@ func TestCheckInAfterCustomWireEditPopulatesRootQualifyingRound(t *testing.T) {
 func TestMidRaceBracketCheckInWithRoomAndEntryClosedLock(t *testing.T) {
 	for _, tpl := range []string{"single_elimination", "double_elimination"} {
 		e := NewRealEngine()
+		attachOnlineStartGateTimer(t, e)
 		created, err := e.EventAction(EventActionPayload{
 			Action: "create_race",
 			Name:   "Mid-Race CheckIn " + tpl,

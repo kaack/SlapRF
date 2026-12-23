@@ -449,6 +449,30 @@ describe("views/RacesView — Directory, Per-Canvas Lock State & Race Control Hi
       expect(stagedPill.textContent?.trim()).toBe("Staged");
       expect(stagedPill.classList.contains("is-staged")).toBe(true);
 
+      // Clicking "Start Heat" with no timer mapped to the Start/Finish gate opens a modal instead of starting the heat
+      const noTimerRace = {
+        ...stagedRace,
+        trackInitialized: true,
+        trackSnapshot: [{ ...store.nodes[0], role: "start_finish" as const, assignedTimerId: 0, online: false }],
+      };
+      store.hydrate({
+        ...storeSnapshotFrom(store),
+        raceState: noTimerRace,
+        eventState: { initialized: true, activeRaceId: noTimerRace.raceId!, races: [noTimerRace] },
+      });
+      const prevStartCalls = calls.filter((c) => c.method === "raceControl" && c.args[0] === "start").length;
+      const startNoTimerBtn = cockpit().querySelector<HTMLButtonElement>("[data-ctrl='start']")!;
+      expect(startNoTimerBtn).not.toBeNull();
+      expect(startNoTimerBtn.disabled).toBe(false);
+      startNoTimerBtn.click();
+      await flushMicrotasks();
+      const modal = document.querySelector<HTMLElement>(".slaprf-modal-backdrop");
+      expect(modal).not.toBeNull();
+      expect(modal!.textContent).toContain("No Start Gate Timer");
+      expect(calls.filter((c) => c.method === "raceControl" && c.args[0] === "start").length).toBe(prevStartCalls);
+      modal!.querySelector<HTMLButtonElement>("[data-modal-cancel]")?.click();
+      await flushMicrotasks();
+
       // Clicking the jump-to-editor arrow button focuses the heat in the Configure editor tab
       const jumpBtn = cockpit().querySelector<HTMLButtonElement>("[data-race-act='focus-heat-graph']")!;
       expect(jumpBtn).not.toBeNull();

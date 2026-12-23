@@ -667,3 +667,56 @@ func TestRadioBFFCountdownArmDelayHoldsClockRunning(t *testing.T) {
 		t.Fatalf("expected ClockSec=5 (ceil 4.3), got %d", dtoGo.ClockSec)
 	}
 }
+
+func TestRadioStartHeatBlockedWithoutStartGateTimer(t *testing.T) {
+	simEng := tracker.NewEngine()
+	realEng := tracker.NewRealEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	sim.SetRunning(false)
+	srv := NewServer(simEng, sim, laprf.NewServer(simEng), realEng)
+	mux := srv.Handler()
+
+	// Create, check in pilots, and generate a race on the real engine with NO timers connected/mapped
+	req := httptest.NewRequest(http.MethodPost, "/v1/race/sessions", strings.NewReader(`{"name":"No Timer Race"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code >= 400 {
+		t.Fatalf("create race failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current/pilots:checkInAll", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code >= 400 {
+		t.Fatalf("checkInAll failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPut, "/v1/race/sessions/current/config", strings.NewReader(`{"checkInAll":true,"generate":true,"config":{"mainFormat":"single_elimination","pilotsPerHeat":4}}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code >= 400 {
+		t.Fatalf("configure race failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	uid := "DD1122334455"
+	req = httptest.NewRequest(http.MethodPatch, "/v1/race/sessions/current", strings.NewReader(`{"directorRadioUid":"`+uid+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code >= 400 {
+		t.Fatalf("set director failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	resp := queueTestSend(t, mux, uid, "0x11", 1, 0x10, 0, 0, "")
+	if len(resp) < 2 || resp[1] != radioPageError {
+		t.Fatalf("expected radio Page 0x1E error modal when starting heat with no Start/Finish timer, got page=0x%02x", resp[1])
+	}
+	title := strings.TrimRight(string(resp[7:19]), "\x00 ")
+	detail := strings.TrimRight(string(resp[19:54]), "\x00 ")
+	if title != "NO TIMER" || !strings.Contains(detail, "Start gate") {
+		t.Fatalf("expected NO TIMER / Start gate modal detail, got title=%q detail=%q", title, detail)
+	}
+}

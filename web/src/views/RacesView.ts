@@ -649,11 +649,18 @@ const RACE_TEMPLATES: TemplateCardSpec[] = [
     desc: "Qualifying rounds seed the top contenders into a Chase the Ace Championship Finals round.",
   },
   {
+    id: "club_heats",
+    title: "Club Night (Continuous)",
+    tag: "Continuous",
+    stagesHint: "Fixed Groups · Auto-Counting Rounds",
+    desc: "Split pilots into fixed heats on their VTX channels and keep flying consecutive rounds automatically without editing the bracket.",
+  },
+  {
     id: "open_qualifier",
     title: "Open Qualifier",
     tag: "Flight Queue",
     stagesHint: "Open Flight-Line Queue",
-    desc: "ZippyQ / Global Qualifier style: queue heats on demand with sticky VTX channels & Best 3 Consecutive Laps.",
+    desc: "ZippyQ / Global Qualifier style: queue heats on demand (or enable Auto-Requeue) with sticky VTX channels & Best 3 Consecutive Laps.",
   },
   {
     id: "round_robin",
@@ -1199,6 +1206,15 @@ export class RacesView extends Component {
         pointerPressActiveUntil = performance.now() + 450;
       }
     };
+    // Defer store-driven re-renders while a wheel / trackpad zoom gesture is streaming over the
+    // canvas. Chrome latches every wheel event of a gesture to the element under the cursor when
+    // the gesture began; if a re-render replaces that node mid-gesture, the remaining events go to
+    // a detached element, never bubble to the canvas, and the zoom appears to "not respond".
+    const onCanvasWheelCapture = (ev: WheelEvent): void => {
+      const t = ev.target as Element | null;
+      if (!t?.closest("[data-rc-viewport]")) return;
+      pointerPressActiveUntil = Math.max(pointerPressActiveUntil, performance.now() + 450);
+    };
     const onWindowPointerRelease = (): void => {
       if (pointerPressActiveUntil <= 0) return;
       pointerPressActiveUntil = 0;
@@ -1221,12 +1237,14 @@ export class RacesView extends Component {
       }
     };
     el.addEventListener("pointerdown", onButtonPointerDown, true);
+    el.addEventListener("wheel", onCanvasWheelCapture, { capture: true, passive: true });
     el.addEventListener("slaprf:focus-graph-target", onFocusGraphTarget as EventListener);
     window.addEventListener("pointerup", onWindowPointerRelease, true);
     window.addEventListener("pointercancel", onWindowPointerRelease, true);
 
     this.onDispose(() => {
       el.removeEventListener("pointerdown", onButtonPointerDown, true);
+      el.removeEventListener("wheel", onCanvasWheelCapture, true);
       el.removeEventListener("slaprf:focus-graph-target", onFocusGraphTarget as EventListener);
       window.removeEventListener("pointerup", onWindowPointerRelease, true);
       window.removeEventListener("pointercancel", onWindowPointerRelease, true);
@@ -1301,13 +1319,19 @@ export class RacesView extends Component {
           this.updateLiveClockDom();
           if (deferredStoreRenderTimer === null) {
             const waitMs = Math.max(16, Math.ceil(pointerPressActiveUntil - performance.now()) + 12);
-            deferredStoreRenderTimer = window.setTimeout(() => {
+            const runDeferred = (): void => {
               deferredStoreRenderTimer = null;
-              if (!this.disposed && this.isViewActive) {
-                this.renderIfNeeded();
-                this.updateLiveClockDom();
+              if (this.disposed || !this.isViewActive) return;
+              const remaining = pointerPressActiveUntil - performance.now();
+              if (remaining > 0) {
+                // Gesture is still streaming: keep deferring until it goes quiet.
+                deferredStoreRenderTimer = window.setTimeout(runDeferred, Math.ceil(remaining) + 12);
+                return;
               }
-            }, waitMs);
+              this.renderIfNeeded();
+              this.updateLiveClockDom();
+            };
+            deferredStoreRenderTimer = window.setTimeout(runDeferred, waitMs);
           }
           return;
         }
@@ -4155,7 +4179,7 @@ export class RacesView extends Component {
     const stagesSig = (race.stages ?? [])
       .map(
         (s) =>
-          `${s.id}:${s.index}:${s.title}:${s.format}:${s.status}:${s.dangling ? 1 : 0}:${s.prerequisitesMet ? 1 : 0}:${s.completedEarly ? 1 : 0}:${s.pausedByUser ? 1 : 0}:${s.hasPos ? `${(s.posX ?? 0).toFixed(1)},${(s.posY ?? 0).toFixed(1)}` : "auto"}:${s.pilotsNodeHasPos ? `${(s.pilotsNodePosX ?? 0).toFixed(1)},${(s.pilotsNodePosY ?? 0).toFixed(1)}` : "pauto"}:${s.settings ? `${s.settings.pilotsPerHeat}.${(Array.isArray(s.settings.seatChannels) ? s.settings.seatChannels : []).join("-")}.${s.settings.targetLaps}.${s.settings.timeLimitSec}.${s.settings.qualifyingRounds ?? 0}.${s.settings.qualifyingLineupMode ?? ""}.${s.settings.qualifyingMetric}.${s.settings.maxPacksPerPilot ?? 0}.${s.settings.finalsFormat}` : ""}`
+          `${s.id}:${s.index}:${s.title}:${s.format}:${s.status}:${s.dangling ? 1 : 0}:${s.prerequisitesMet ? 1 : 0}:${s.completedEarly ? 1 : 0}:${s.pausedByUser ? 1 : 0}:${s.hasPos ? `${(s.posX ?? 0).toFixed(1)},${(s.posY ?? 0).toFixed(1)}` : "auto"}:${s.pilotsNodeHasPos ? `${(s.pilotsNodePosX ?? 0).toFixed(1)},${(s.pilotsNodePosY ?? 0).toFixed(1)}` : "pauto"}:${s.settings ? `${s.settings.pilotsPerHeat}.${(Array.isArray(s.settings.seatChannels) ? s.settings.seatChannels : []).join("-")}.${s.settings.targetLaps}.${s.settings.timeLimitSec}.${s.settings.qualifyingRounds ?? 0}.${s.settings.continuousRounds ? 1 : 0}.${s.settings.qualifyingLineupMode ?? ""}.${s.settings.qualifyingMetric}.${s.settings.maxPacksPerPilot ?? 0}.${s.settings.autoRequeue ? 1 : 0}.${s.settings.finalsFormat}` : ""}`
       )
       .join("|");
 
@@ -4254,6 +4278,7 @@ export class RacesView extends Component {
       race.canStartStage2 ? 1 : 0,
       race.isComplete ? 1 : 0,
       race.championCallsign ?? "",
+      `${race.directorSlotIndex ?? 0}:${race.directorRadioUid ?? ""}`,
       race.activeHeatId,
       race.nextReadyHeatId,
       this.store.nodes.length,
@@ -4571,6 +4596,54 @@ export class RacesView extends Component {
             this.render();
           })
           .catch(this.reportErr),
+    });
+  }
+
+  private getStartGateTimerIssue(
+    race: RaceTournamentState
+  ): { title: string; messageHtml: string; warningHtml: string } | null {
+    const gates = this.store.raceNodes(race).nodes;
+    const startGates = gates.filter((g) => g.role === "start_finish");
+    const hasMappedStartGate = startGates.some((g) => (g.assignedTimerId ?? 0) > 0);
+    const hasOnlineStartGate = startGates.some((g) => {
+      const tid = g.assignedTimerId ?? 0;
+      if (tid <= 0) return false;
+      const det = this.store.detectedTimers.find((t) => t.timerId === tid);
+      return det ? Boolean(det.online) : Boolean(g.online);
+    });
+    if (hasOnlineStartGate) return null;
+    if (!hasMappedStartGate) {
+      return {
+        title: "No Start Gate Timer",
+        messageHtml:
+          "<p>This heat cannot start because no timer is mapped to the <strong>Start/Finish</strong> gate.</p>",
+        warningHtml:
+          "Connect a timer and assign it to the <strong>Start/Finish</strong> gate on the <strong>Track</strong> tab before starting the heat.",
+      };
+    }
+    return {
+      title: "Start Gate Timer Offline",
+      messageHtml:
+        "<p>This heat cannot start because the timer assigned to the <strong>Start/Finish</strong> gate is not connected.</p>",
+      warningHtml:
+        "Reconnect the Start/Finish gate timer or map an online timer on the <strong>Track</strong> tab before starting.",
+    };
+  }
+
+  private openNoStartGateTimerModal(issue: {
+    title: string;
+    messageHtml: string;
+    warningHtml: string;
+  }): void {
+    openConfirmModal({
+      title: issue.title,
+      messageHtml: issue.messageHtml,
+      warningHtml: issue.warningHtml,
+      confirmLabel: "Open Track",
+      cancelLabel: "Close",
+      onConfirm: () => {
+        this.switchWorkspaceTab("track");
+      },
     });
   }
 
@@ -7828,10 +7901,14 @@ export class RacesView extends Component {
     if (elrsPilotBtn && !elrsPilotBtn.disabled) {
       const slotIndex = Number(elrsPilotBtn.dataset.openPilotElrs);
       if (slotIndex > 0) {
+        const race = this.currentRace;
         openPilotElrsModal({
           slotIndex,
           store: this.store,
           api: this.api,
+          directorContext: race
+            ? { kind: "race", id: race.raceId || "current", name: race.config?.eventName || "Race" }
+            : undefined,
         });
       }
       return;
@@ -7889,6 +7966,11 @@ export class RacesView extends Component {
       const race = this.currentRace;
       const targetHeat = heatId ? race.heats.find((h) => h.id === heatId) : undefined;
       if (action === "start" || action === "resume") {
+        const timerIssue = this.getStartGateTimerIssue(race);
+        if (timerIssue) {
+          this.openNoStartGateTimerModal(timerIssue);
+          return;
+        }
         const verb = action === "resume" ? `Resuming ${targetHeat?.shortLabel || "heat"}` : `Starting ${targetHeat?.shortLabel || "heat"}`;
         this.runWithPreemptCheck(race, verb, "OK", async (preemptOngoing) => {
           if (
@@ -7899,7 +7981,24 @@ export class RacesView extends Component {
           ) {
             await this.api.stageControl("activate_stage", targetHeat.stageIndex);
           }
-          await this.api.raceControl(action, heatId, race.raceId, preemptOngoing);
+          try {
+            await this.api.raceControl(action, heatId, race.raceId, preemptOngoing);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            const low = msg.toLowerCase();
+            if (low.includes("start/finish gate")) {
+              this.openNoStartGateTimerModal(
+                this.getStartGateTimerIssue(this.currentRace) ?? {
+                  title: "No Start Gate Timer",
+                  messageHtml: `<p>${esc(msg)}</p>`,
+                  warningHtml:
+                    "Connect a timer and assign it to the <strong>Start/Finish</strong> gate on the <strong>Track</strong> tab before starting.",
+                }
+              );
+              return;
+            }
+            throw err;
+          }
         });
         return;
       }
@@ -9536,19 +9635,27 @@ export class RacesView extends Component {
 
       const hasElrs = Boolean(gp?.elrsGogglesUid || gp?.elrsRadioUid);
       const hasDualElrs = Boolean(gp?.elrsGogglesUid && gp?.elrsRadioUid && gp.elrsRadioUid !== gp.elrsGogglesUid);
+      const dirUidHex = (race.directorRadioUid ?? "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+      const gpUidHex = (gp?.elrsRadioUid || gp?.elrsGogglesUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+      const isDirector = Boolean(
+        (race.directorSlotIndex && race.directorSlotIndex === pilot.slotIndex) ||
+          (dirUidHex && gpUidHex && dirUidHex === gpUidHex)
+      );
       const elrsBtnHtml = gp
         ? `<button
             type="button"
-            class="pilot-elrs-btn is-icon is-compact ${hasElrs ? "is-configured" : ""}"
+            class="pilot-elrs-btn is-icon is-compact ${hasElrs ? "is-configured" : ""} ${isDirector ? "is-director" : ""}"
             data-open-pilot-elrs="${pilot.slotIndex}"
             data-elrs-configured="${hasElrs ? "true" : "false"}"
             data-elrs-dual="${hasDualElrs ? "true" : "false"}"
             title="${esc(
-              hasElrs
-                ? `ELRS Backpack (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
-                : `Configure ELRS Backpack for ${pilot.callsign}`
+              `${isDirector ? "Director · " : ""}${
+                hasElrs
+                  ? `ELRS Backpack (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
+                  : `Configure ELRS Backpack for ${pilot.callsign}`
+              }`
             )}"
-            aria-label="Configure ELRS Backpack for ${esc(pilot.callsign)}"
+            aria-label="Configure ELRS Backpack for ${esc(pilot.callsign)}${isDirector ? " (Director)" : ""}"
           >${icons.elrs(19)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>`
         : "";
 
@@ -9582,7 +9689,7 @@ export class RacesView extends Component {
                 : this.pilotsFilter === "unassigned"
                   ? stageHasHeats
                     ? "All active pilots are seated in this stage."
-                    : "No active unassigned pilots."
+                    : "No active unseated pilots."
                   : this.pilotsFilter === "assigned"
                     ? stageHasHeats
                       ? "No pilots seated in this stage yet."
@@ -9678,7 +9785,7 @@ export class RacesView extends Component {
                 All (${roster.length})
               </button>
               <button type="button" class="${this.pilotsFilter === "unassigned" ? "is-active" : ""}" data-pilots-filter="unassigned">
-                Unassigned (${unassignedPilots.length})
+                Unseated (${unassignedPilots.length})
               </button>
               <button type="button" class="${this.pilotsFilter === "assigned" ? "is-active" : ""}" data-pilots-filter="assigned">
                 Seated (${assignedPilots.length})
@@ -12359,7 +12466,7 @@ export class RacesView extends Component {
               All (${roster.length})
             </button>
             <button type="button" class="${this.pilotsFilter === "unassigned" ? "is-active" : ""}" data-pilots-filter="unassigned">
-              Free (${unassignedPilots.length})
+              Unseated (${unassignedPilots.length})
             </button>
             <button type="button" class="${this.pilotsFilter === "assigned" ? "is-active" : ""}" data-pilots-filter="assigned">
               Seated (${assignedPilots.length})
@@ -12469,17 +12576,10 @@ export class RacesView extends Component {
         }</button>`
       );
     } else if (heat.state === "ready" || heat.state === "staged") {
-      const hasConnectedTimer =
-        this.store.simulatorRunning ||
-        this.store.detectedTimers.some((t) => t.online) ||
-        this.store.nodes.some((n) => n.online);
       const startDisabled =
-        anyOtherLive || !hasFilledPilot || !hasConnectedTimer || raceBlocked || stageClosed || stageDepBlocked || !!stagePaused;
-      const startTitle = !hasConnectedTimer
-        ? "Connect a timer or enable the simulator before starting a heat"
-        : "";
+        anyOtherLive || !hasFilledPilot || raceBlocked || stageClosed || stageDepBlocked || !!stagePaused;
       buttons.push(
-        `<button type="button" class="btn btn-armed race-btn-primary-slot" data-ctrl="start" data-heat-id="${hid}" ${startDisabled ? "disabled" : ""}${startTitle ? ` title="${esc(startTitle)}"` : ""}>
+        `<button type="button" class="btn btn-armed race-btn-primary-slot" data-ctrl="start" data-heat-id="${hid}" ${startDisabled ? "disabled" : ""}>
           ${icons.play(16)}<span>Start Heat</span>
         </button>`
       );
