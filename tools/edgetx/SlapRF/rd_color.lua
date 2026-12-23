@@ -4677,6 +4677,36 @@ local function drawColorUI(now)
         local tSc = math.max(0, math.min(math.max(0, #tList - maxVis), st.trackScroll or 0))
         st.trackScroll = tSc
         if focusIdx == 0 then focusIdx = #buttons + 1 end
+        -- Resolve pending focus follow (keeps focus on the timer & button just moved up/down)
+        if st.trackFollowFocus then
+          local wantTid = st.trackFollowFocus.tid
+          local wantKind = st.trackFollowFocus.kind
+          local scanIdx = #buttons
+          for vi = 1, math.min(maxVis, #tList - tSc) do
+            local tm = tList[tSc + vi]
+            local canUp = tm.onTrack and (tm.pos1 > 1)
+            local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
+            local idxUp, idxDn, idxRem, idxAdd
+            if tm.onTrack then
+              if canUp then scanIdx = scanIdx + 1; idxUp = scanIdx end
+              if canDn then scanIdx = scanIdx + 1; idxDn = scanIdx end
+              scanIdx = scanIdx + 1; idxRem = scanIdx
+            else
+              scanIdx = scanIdx + 1; idxAdd = scanIdx
+            end
+            if tm.tid == wantTid then
+              if wantKind == "up" then
+                focusIdx = idxUp or idxDn or idxRem or focusIdx
+              elseif wantKind == "down" then
+                focusIdx = idxDn or idxUp or idxRem or focusIdx
+              else
+                focusIdx = idxRem or idxAdd or focusIdx
+              end
+              st.trackFollowFocus = nil
+              break
+            end
+          end
+        end
         for vi = 1, math.min(maxVis, #tList - tSc) do
           local tm = tList[tSc + vi]
           local ry = 116 + (vi - 1) * 31
@@ -4685,12 +4715,18 @@ local function drawColorUI(now)
           local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
           local tid = tm.tid
           local tLbl = tm.label
+          local nRowBtns = tm.onTrack and ((canUp and 1 or 0) + (canDn and 1 or 0) + 1) or 1
+          local rowFoc = (focusIdx >= (#buttons + 1)) and (focusIdx <= (#buttons + nRowBtns))
+          local rowBg = rowFoc and C_SURF2 or C_SURF
+          if rowFoc then
+            lcd.drawFilledRectangle(9, ry, LCD_W - 18, 30, C_SURF2)
+          end
           if vi > 1 and lcd.drawPoint then
             for lx = 14, LCD_W - 14, 2 do lcd.drawPoint(lx, ry, C_BORDER) end
           end
 
           -- Checkered flag on EVERY timer row (green only on active Start/Finish Gate 1)
-          drawBox(18, ry + 5, 22, 20, isStart and C_GOOD_BG or C_BG, isStart and C_GOOD_BORD or C_BORDER, 4, C_SURF)
+          drawBox(18, ry + 5, 22, 20, isStart and C_GOOD_BG or C_BG, isStart and C_GOOD_BORD or C_BORDER, 4, rowBg)
           _P.drawCheckeredFlag(23, ry + 10, isStart and C_GOOD or C_MUTED)
 
           -- Timer color LED + label + ON/OFF badge + battery
@@ -4699,7 +4735,7 @@ local function drawColorUI(now)
           drawPill(96, ry + 6, 36, 18, tm.online and "ON" or "OFF",
             tm.online and C_GOOD or C_MUTED,
             tm.online and C_GOOD_BG or C_SURF2,
-            tm.online and C_GOOD_BORD or C_BORDER, C_SURF, true)
+            tm.online and C_GOOD_BORD or C_BORDER, rowBg, true)
           if tm.online and tm.batt <= 100 then
             lcd.drawText(140, vcenter(ry, 31, FH_SML), tostring(tm.batt) .. "%", C_MUTED + SMLSIZE)
           end
@@ -4714,22 +4750,40 @@ local function drawColorUI(now)
               buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, action = fn }
               if focusIdx == idx then bBrd = C_ACCENT end
             end
-            drawBox(bx, by, bw, bh, bBg, bBrd, 5, C_SURF)
+            drawBox(bx, by, bw, bh, bBg, bBrd, 5, rowBg)
             _P.drawTinyBtnGlyph(bx + math.floor(bw / 2), by + math.floor(bh / 2), glyph, gCol)
           end
 
+          local swapLocalTrackOrder = function(curIdx, dstIdx)
+            if curIdx < 1 or dstIdx < 1 or curIdx > #tList or dstIdx > #tList then return end
+            tList[curIdx], tList[dstIdx] = tList[dstIdx], tList[curIdx]
+            for k = 1, #onTrack do
+              if tList[k] and tList[k].onTrack then
+                tList[k].pos1 = k
+                tList[k].isSF = (k == 1)
+              end
+            end
+          end
+
           if tm.onTrack then
+            local listPos = tSc + vi
             addTinyIconBtn(366, ry + 3, 28, 24, "up", not canUp, "TRK_UP_" .. tostring(tid), function()
+              st.trackFollowFocus = { tid = tid, kind = "up" }
+              swapLocalTrackOrder(listPos, listPos - 1)
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 3, "Moved " .. tLbl .. " up", false)
             end)
             addTinyIconBtn(399, ry + 3, 28, 24, "down", not canDn, "TRK_DN_" .. tostring(tid), function()
+              st.trackFollowFocus = { tid = tid, kind = "down" }
+              swapLocalTrackOrder(listPos, listPos + 1)
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 4, "Moved " .. tLbl .. " down", false)
             end)
             addTinyIconBtn(432, ry + 3, 30, 24, "minus", false, "TRK_REM_" .. tostring(tid), function()
+              st.trackFollowFocus = { tid = tid, kind = "toggle" }
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 2, "Removed " .. tLbl, false)
             end)
           else
             addTinyIconBtn(432, ry + 3, 30, 24, "plus", false, "TRK_ADD_" .. tostring(tid), function()
+              st.trackFollowFocus = { tid = tid, kind = "toggle" }
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 1, "Added " .. tLbl .. " to track", false)
             end)
           end

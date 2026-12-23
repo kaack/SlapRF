@@ -468,7 +468,7 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
       end
     end
   elseif kind == "up" or kind == "down" then
-    local dir = (kind == "up") and -1 or 1
+    local dir = (kind == "up") and 1 or -1
     for i = 0, 3 do
       local xL, xR = cx - i, cx + i
       local yP = cy + dir * (i - 2)
