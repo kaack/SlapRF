@@ -4921,14 +4921,14 @@ local function drawColorUI(now)
           }
           local bBrd = (listActive ~= "track_rules" and focusIdx == bIdx) and C_ACCENT or (isAct and C_BORD_HI or C_SURF)
           drawBox(sx, 47, pw, 26, isAct and C_SURF3 or C_SURF, bBrd, 5, C_SURF)
-          local cW = 9 + txtW
+          local cW = 11 + txtW
           local cX = sx + math.floor((pw - cW) / 2)
           if sc.multiDot then
-            _P.drawMultiColorDot(cX + 2, 60)
+            _P.drawMultiColorDot(cX + 3, 60)
           else
-            _P.drawSmallPilotDot(cX + 2, 60, sc.dot)
+            _P.drawPilotDot(cX + 3, 60, sc.dot)
           end
-          lcd.drawText(cX + 9, vcenter(47, 26, FH_SML), sc.lbl, (isAct and C_TEXT or C_TEXT2) + SMLSIZE)
+          lcd.drawText(cX + 11, vcenter(47, 26, FH_SML), sc.lbl, (isAct and C_TEXT or C_TEXT2) + SMLSIZE)
           sx = sx + pw + 5
         end
       end
