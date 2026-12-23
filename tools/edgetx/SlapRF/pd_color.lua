@@ -14,6 +14,7 @@ local K = {
   PAGE_CLAIM_UID = 0x1A,
   PAGE_DIR_SESSIONS = 0x1C,
   PAGE_ERROR = 0x1E,
+  PAGE_LIVE_SIGNALS = 0x1F,
   CMD_POLL = 0x01,
   CMD_BP_WIFI_SCAN = 0x02,
   CMD_BP_WIFI_JOIN_IDX = 0x03,
@@ -418,6 +419,9 @@ local function activePollTarget()
   if tab == 3 and lapFilterSlot ~= nil then
     local fBit = (lapFilterSlot > 0) and 0x40 or 0
     return K.PAGE_PRAC_LAPS, 0x80 + fBit + bit32.band(st.lapScroll or 0, 0x1F)
+  end
+  if tab == 6 then
+    return K.PAGE_PRAC_LAPS, (st.sigMod and st.sig and st.sigMod.pollOffset(st.sig)) or 0x18
   end
   if tab == 5 then
     return 0x17, 2
@@ -1129,6 +1133,12 @@ local function pollTelemetry()
         hasEverConnected = true
         lastServerTick = now
       elseif d[4] == K.PAGE_ERROR then parseErrorPage(d)
+      elseif d[4] == K.PAGE_LIVE_SIGNALS then
+        if st.sigMod and st.sig then
+          st.sigMod.parseFrame(st.sig, d, handleAck)
+          hasEverConnected = true
+          lastServerTick = now
+        end
       elseif d[4] == K.PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif d[4] == 0x0E and #d >= 6 then
         handleBpAck(d[5] or 0)
@@ -1272,11 +1282,17 @@ local function pollTelemetry()
   end
 
   local fastScan = (not hasEverConnected) or offlineNow
-  local pollPeriod = kbMode and 90 or (fastScan and 55 or 40)
+  local isSigTab = (not wizMode) and (not wifiMgr.open) and (tab == 6)
+  local pollPeriod = kbMode and 90 or (isSigTab and 15 or (fastScan and 55 or 40))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, poff = activePollTarget()
-    pushCRSF(0, K.CMD_POLL, pid, composePollOffset(poff, now, fastScan))
+    local sendOff = composePollOffset(poff, now, fastScan)
+    if isSigTab then
+      st.sigHb = 1 - (st.sigHb or 0)
+      sendOff = bit32.band(poff, 0x1F) + (st.sigHb == 1 and HB_OFFSET_BIT or 0) + (isQuadArmed() and ARMED_OFFSET_BIT or 0)
+    end
+    pushCRSF(0, K.CMD_POLL, pid, sendOff)
   end
 end
 
@@ -1979,6 +1995,16 @@ local function drawColorUI(now)
     local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 10) or "DIR ONLY"
     local menuRows = {
       { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec, st.rfSensPct), function() ruleEdit = nil; navTo(4) end, "MENU_TRACK" },
+      { "Signals",  "LIVE RF", function()
+          if not st.sigMod then
+            local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+            if fn then st.sigMod = fn() end
+          end
+          if st.sigMod then
+            if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
+          end
+          navTo(6)
+        end, "MENU_SIGNALS" },
       { "Pilots",   tostring(st.pilotTotal or 0) .. " PILOTS",                        function() navTo(2) end, "MENU_PILOTS" },
       { "Run",      st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() navTo(1) end, "MENU_RUN" },
       { "Laps",     st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() lapReturnPilot = nil; lapFilterSlot = nil; lapMenuScroll = 0; navTo(3) end, "MENU_LAPS" },
@@ -1987,15 +2013,15 @@ local function drawColorUI(now)
     if focusIdx == 0 then focusIdx = #buttons + 1 end
     for i = 1, #menuRows do
       local mr = menuRows[i]
-      local ry = 42 + (i - 1) * 41
+      local ry = 40 + (i - 1) * 34
       local idx = #buttons + 1
       local actFn = mr[3]
-      buttons[idx] = { x = 8, y = ry, w = LCD_W - 16, h = 36, label = mr[1], target = mr[4], action = function() savedMenuFocus = idx; actFn() end, bypass = true }
+      buttons[idx] = { x = 8, y = ry, w = LCD_W - 16, h = 30, label = mr[1], target = mr[4], action = function() savedMenuFocus = idx; actFn() end, bypass = true }
       local foc = (focusIdx == idx)
-      drawBox(8, ry, LCD_W - 16, 36, C_SURF, foc and C_BORD_HI or C_BORDER, 7)
-      lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_BORDER)
-      lcd.drawText(24, vcenter(ry, 36, FH_STD), mr[1], C_TEXT + BOLD)
-      lcd.drawText(LCD_W - 20, vcenter(ry, 36, FH_SML), mr[2], C_TEXT2 + RIGHT + SMLSIZE)
+      drawBox(8, ry, LCD_W - 16, 30, C_SURF, foc and C_BORD_HI or C_BORDER, 6)
+      lcd.drawFilledRectangle(14, ry + 5, 3, 20, foc and C_ACCENT or C_BORDER)
+      lcd.drawText(24, vcenter(ry, 30, FH_STD), mr[1], C_TEXT + BOLD)
+      lcd.drawText(LCD_W - 20, vcenter(ry, 30, FH_SML), mr[2], C_TEXT2 + RIGHT + SMLSIZE)
     end
 
   elseif tab == 1 then
@@ -3340,13 +3366,52 @@ local function drawColorUI(now)
       focusIdx = 0
       uiDirty = true
     end, true, "PROFILE_UNPAIR", true, 8)
+  elseif tab == 6 then
+    if not st.sigMod then
+      local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+      if fn then st.sigMod = fn() end
+    end
+    if st.sigMod and not st.sig then st.sig = st.sigMod.newState() end
+    if st.sigMod and st.sig then
+      st.sigMod.drawColor(st.sig, {
+        _P = _P, LCD_W = LCD_W, BOLD = BOLD, SMLSIZE = SMLSIZE,
+        C = {
+          BG = C_BG, SURF = C_SURF, SURF2 = C_SURF2, BORDER = C_BORDER, BORD_HI = C_BORD_HI,
+          TEXT = C_TEXT, MUTED = C_MUTED, ACCENT = C_ACCENT,
+          GREEN = C_GOOD, GREEN_BG = C_GOOD_BG, RED = C_DANGER, RED_BG = C_DANGER_BG,
+          BLUE = C_SEM.revFg, AMBER = C_WARN,
+        },
+        drawBox = drawBox, drawPill = drawPill, addBtn = addBtn, addNavBtn = addNavBtn,
+        buttons = buttons,
+        getFocusIdx = function() return focusIdx end,
+        setFocusIdx = function(v) focusIdx = v end,
+        resolveName = function(slot)
+          if st.pilots then
+            for _, p in pairs(st.pilots) do
+              if p and p.slot == slot and p.name and p.name ~= "" then return p.name end
+            end
+          end
+          return nil
+        end,
+        onBack = function()
+          if st.sigMod and st.sig then st.sigMod.resetBuffers(st.sig) end
+          goBack()
+        end,
+        onScopeChange = function() lastPollTick = 0; uiDirty = true end,
+        onNudgeThresh = function(slotIdx, delta)
+          sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + ((delta > 0) and 8 or 7),
+            (delta > 0) and "Enter +1 dBm" or "Enter -1 dBm", false)
+        end,
+      })
+    end
   end
 
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-    or (ruleEdit and "Roll jog wheel to adjust  |  ENTER saves  |  RTN cancels"
+    or (tab == 6 and "Start Gate Live RF  |  Select All or a pilot to solo & tune Enter threshold"
+      or (ruleEdit and "Roll jog wheel to adjust  |  ENTER saves  |  RTN cancels"
       or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
         or (tab == 5 and "Director Profile  |  Back chevron or RTN returns to menu"
-          or "Practice Director  |  Back chevron or RTN returns to menu")))
+          or "Practice Director  |  Back chevron or RTN returns to menu"))) )
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
   lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
   lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or ruleEdit) and C_ACCENT or C_MUTED) + SMLSIZE)

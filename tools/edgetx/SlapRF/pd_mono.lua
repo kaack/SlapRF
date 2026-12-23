@@ -14,6 +14,7 @@ local K = {
   PAGE_CLAIM_UID = 0x1A,
   PAGE_DIR_SESSIONS = 0x1C,
   PAGE_ERROR = 0x1E,
+  PAGE_LIVE_SIGNALS = 0x1F,
   CMD_POLL = 0x01,
   CMD_BP_WIFI_SCAN = 0x02,
   CMD_BP_WIFI_JOIN_IDX = 0x03,
@@ -285,6 +286,11 @@ local function activePollTarget()
       return K.PAGE_CLAIM_UID, bit32.band(windowPollOffset(wiz.claimCache, wiz.claimScroll, 3, wiz.claimTotal, 5), 0x1F)
     end
     return K.PAGE_DIR_SESSIONS, 0x10 + bit32.band(windowPollOffset(wiz.rowCache, wiz.scroll, 5, wiz.total, 2), 0x0F)
+  end
+  if tab == 7 then
+    local sc = (st.sig and st.sig.scope) or 1
+    if sc < 1 or sc > 4 then sc = 1 end
+    return K.PAGE_PRAC_LAPS, 0x18 + sc
   end
   if tab == 6 then
     return 0x15, 2
@@ -1064,6 +1070,12 @@ local function pollTelemetry()
       elseif pg == K.PAGE_CLAIM_UID then parseClaimPage(d)
       elseif pg == 0x15 and (d[6] or 0) == 0xFE then parseProfilePage(d)
       elseif pg == K.PAGE_ERROR then parseErrorPage(d)
+      elseif pg == K.PAGE_LIVE_SIGNALS then
+        if st.sigMod and st.sig then
+          st.sigMod.parseFrame(st.sig, d, handleAck)
+          hasEverConnected = true
+          lastServerTick = now
+        end
       elseif pg == K.PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif pg == 0x0E and #d >= 6 then
         handleBpAck(d[5] or 0)
@@ -1187,10 +1199,17 @@ local function pollTelemetry()
   end
 
   local fastScan = (not hasEverConnected) or offlineNow
-  if (now - lastPollTick) >= (fastScan and 55 or 40) then
+  local isSigTab = (not wizMode) and (not wifiMgr.open) and (tab == 7)
+  local pollPeriod = isSigTab and 15 or (fastScan and 55 or 40)
+  if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, poff = activePollTarget()
-    pushCRSF(0, K.CMD_POLL, pid, composePollOffset(poff, now, fastScan))
+    local sendOff = composePollOffset(poff, now, fastScan)
+    if isSigTab then
+      st.sigHb = 1 - (st.sigHb or 0)
+      sendOff = bit32.band(poff, 0x1F) + (st.sigHb == 1 and HB_OFFSET_BIT or 0) + (isQuadArmed() and ARMED_OFFSET_BIT or 0)
+    end
+    pushCRSF(0, K.CMD_POLL, pid, sendOff)
   end
 end
 
@@ -1745,6 +1764,17 @@ local function drawLandingMenu(now)
   local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 7) or "DIR"
   local rows = {
     { "Track",     "MIN " .. st.minLapSec .. "s",   function() navTo(5) end },
+    { "Signals",   "LIVE RF", function()
+        if not st.sigMod then
+          local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+          if fn then st.sigMod = fn() end
+        end
+        if st.sigMod then
+          if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
+          st.sig.scope = 1
+        end
+        navTo(7)
+      end },
     { "Pilots",    st.pilotTotal .. " PIL",         function() navTo(3) end },
     { "Run",       st.totalLaps > 0 and (st.totalLaps .. " LAPS") or "--", function() navTo(1) end },
     { "Control",   st.running and "LIVE" or "PAUSED", function() navTo(2) end },
@@ -2166,6 +2196,25 @@ local function drawMonoUI(now)
       unpairConfirm = true
       focusIdx = 1
     end)
+  elseif tab == 7 then
+    if not st.sigMod then
+      local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+      if fn then st.sigMod = fn() end
+    end
+    if st.sigMod and not st.sig then st.sig = st.sigMod.newState(); st.sig.scope = 1 end
+    if st.sigMod and st.sig then
+      st.sigMod.drawMono(st.sig, {
+        LCD_W = LCD_W, LCD_H = LCD_H, SMLSIZE = SMLSIZE, INVERS = INVERS,
+        resolveName = function(slot)
+          if st.rosterCache then
+            for _, r in pairs(st.rosterCache) do
+              if r and r.slot == slot and r.name and r.name ~= "" then return r.name end
+            end
+          end
+          return nil
+        end,
+      })
+    end
   else
     drawPageHeader(now)
     if tab == 1 then drawOverviewTab()
@@ -2305,6 +2354,15 @@ local function handleEvents(event)
     if tab > 0 then listActive = nil; navTo(0); return false end
     openWizard(2, false)
     return false
+  end
+  if not wifiMgr.open and not kbMode and not wizMode and hasEverConnected and tab == 7 and st.sigMod and st.sig then
+    if st.sigMod.handleMonoEvent(st.sig, event, {
+      onBack = function() listActive = nil; navTo(0) end,
+      onScopeChange = function() lastPollTick = 0 end,
+      onNudgeThresh = function(slotIdx, delta)
+        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + ((delta > 0) and 8 or 7), (delta > 0) and "ENT +1" or "ENT -1", false)
+      end,
+    }) then return false end
   end
   if not wifiMgr.open and not kbMode and not wizMode and hasEverConnected then
     if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 6 or tab == 0) and 1 or (tab + 1)); return false end

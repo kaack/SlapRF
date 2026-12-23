@@ -25,7 +25,16 @@ const (
 	maxStoredFiltered  = 2000
 	// Detector-level debounce only; the user-facing gate cool-down is a TimingRule.
 	detectorDebounceUs = 300_000
+	// radioPilotPresenceTimeoutUs expires live EdgeTX radio heartbeat / arm presence after 6 seconds without a frame.
+	radioPilotPresenceTimeoutUs = 6_000_000
 )
+
+type radioPilotPresence struct {
+	armed         bool
+	lastSeenAtUs  uint64
+	lastArmedAtUs uint64
+	claimOrderSeq uint64
+}
 
 // EventSubscriber receives real-time callbacks for telemetry frames, gate crossings, and lap completions.
 type EventSubscriber interface {
@@ -126,6 +135,7 @@ type Engine struct {
 	savedFPVGateUSBGates       []domain.TrackGate
 	savedFPVGateUSBTimers      []domain.DetectedTimer
 	hasSavedFPVGateUSBState    bool
+	rhDebugStreamAll       bool
 	rhDebugStreamTimers    map[uint8]bool
 	rhDebugStreamMasks     map[uint8]uint8
 	traceStore             tracestore.Store
@@ -146,6 +156,9 @@ type Engine struct {
 	mlTeacher              *ml.TeacherManager
 	elrsBackpack           domain.ELRSBackpackConfig
 	elrsDispatcher         *elrsosd.Dispatcher
+	radioPresence          map[int]radioPilotPresence
+	radioClaimSeq          uint64
+	liveSigRings           map[uint8]*gateLiveSignalRing
 	subscribers            []EventSubscriber
 }
 
@@ -597,6 +610,40 @@ func (e *Engine) UpdatePilotSlot(updated domain.PilotSlot) error {
 			updated.ELRSRadioUID = normTxUID
 		} else {
 			updated.ELRSRadioUID = ""
+		}
+		if updated.ELRSRadioUID != "" || updated.ELRSGogglesUID != "" {
+			for i := range e.pilots {
+				if i == targetIdx {
+					continue
+				}
+				if updated.ELRSRadioUID != "" {
+					if strings.EqualFold(e.pilots[i].ELRSRadioUID, updated.ELRSRadioUID) {
+						e.pilots[i].ELRSRadioUID = ""
+					}
+					if strings.EqualFold(e.pilots[i].ELRSGogglesUID, updated.ELRSRadioUID) {
+						e.pilots[i].ELRSGogglesUID = ""
+					}
+				}
+				if updated.ELRSGogglesUID != "" && strings.EqualFold(e.pilots[i].ELRSGogglesUID, updated.ELRSGogglesUID) {
+					e.pilots[i].ELRSGogglesUID = ""
+				}
+			}
+			for i := range e.practiceSnap.Pilots {
+				if e.practiceSnap.Pilots[i].SlotIndex == updated.SlotIndex {
+					continue
+				}
+				if updated.ELRSRadioUID != "" {
+					if strings.EqualFold(e.practiceSnap.Pilots[i].ELRSRadioUID, updated.ELRSRadioUID) {
+						e.practiceSnap.Pilots[i].ELRSRadioUID = ""
+					}
+					if strings.EqualFold(e.practiceSnap.Pilots[i].ELRSGogglesUID, updated.ELRSRadioUID) {
+						e.practiceSnap.Pilots[i].ELRSGogglesUID = ""
+					}
+				}
+				if updated.ELRSGogglesUID != "" && strings.EqualFold(e.practiceSnap.Pilots[i].ELRSGogglesUID, updated.ELRSGogglesUID) {
+					e.practiceSnap.Pilots[i].ELRSGogglesUID = ""
+				}
+			}
 		}
 		updated.ELRSOverrides = updated.ELRSOverrides.Normalize()
 		if updated.Channel == 0 {
@@ -1086,6 +1133,8 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 			}
 		}
 	}
+	e.recordLiveSignalSampleLocked(gate.GateID, frame.TimestampUs, frame.RSSI)
+
 	var practiceChanged bool
 	var practiceSnap domain.PracticeManagerState
 	if !e.isLiveRaceHeatActiveLocked() && e.practiceState.ActiveSessionID != "" &&

@@ -1,0 +1,508 @@
+-- Shared SlapRF Live Start-Gate Signals Oscilloscope Module
+-- (/SCRIPTS/TOOLS/SlapRF/ui_sig.lua) — lazy-loaded by Race & Practice Director (Color & Mono)
+-- Renders peak-preserving 10 Hz live smoothed RSSI traces with 0 LVGL ops via lcd.drawPoint.
+
+local M = {}
+
+local RING_MAX = 104 -- 10.4 seconds of 10 Hz live oscilloscope history
+local BAND_CHARS = { [1]="R", [2]="F", [3]="E", [4]="A", [5]="I", [6]="B" }
+
+local function pixLine(x1, y1, x2, y2, col)
+  local dx, dy = math.abs(x2 - x1), math.abs(y2 - y1)
+  local sx = (x1 < x2) and 1 or -1
+  local sy = (y1 < y2) and 1 or -1
+  local err = dx - dy
+  while true do
+    lcd.drawPoint(x1, y1, col)
+    if x1 == x2 and y1 == y2 then break end
+    local e2 = err * 2
+    if e2 > -dy then err = err - dy; x1 = x1 + sx end
+    if e2 <  dx then err = err + dx; y1 = y1 + sy end
+  end
+end
+
+local function decodeBandChAbove(bc)
+  local above = bit32.btest(bc, 0x80)
+  local band = bit32.band(bit32.rshift(bc, 4), 0x07)
+  local ch = bit32.band(bc, 0x0F)
+  local txt = (BAND_CHARS[band] and ch > 0) and (BAND_CHARS[band] .. tostring(ch)) or "--"
+  return txt, above
+end
+
+local function levelToDbm(lvl)
+  return -98 + (lvl or 0)
+end
+
+local function newPilotTrace()
+  return { slot = 0, ch = "--", above = false, lastLvl = 5, ring = {}, head = 0, count = 0 }
+end
+
+function M.newState()
+  return {
+    scope = 0,        -- 0 = All (up to 4 pilots), 1..4 = Solo pilot 1..4
+    gateTimerId = 0,
+    gateOnline = false,
+    isRace = false,
+    isSolo = false,
+    soloIdx = 0,
+    seq = nil,
+    lastModeKey = -1,
+    enterLvl = 36,    -- -62 dBm
+    exitLvl = 26,     -- -72 dBm
+    pilotCount = 0,
+    pilots = { newPilotTrace(), newPilotTrace(), newPilotTrace(), newPilotTrace() },
+    monoEditThr = false,
+  }
+end
+
+function M.resetBuffers(sig)
+  if not sig then return end
+  sig.seq = nil
+  sig.lastModeKey = -1
+  for i = 1, 4 do
+    local p = sig.pilots[i]
+    p.ring = {}
+    p.head = 0
+    p.count = 0
+  end
+end
+
+function M.pollOffset(sig)
+  local sc = (sig and sig.scope) or 0
+  if sc < 0 or sc > 4 then sc = 0 end
+  return 0x18 + sc -- 0x18 = All, 0x19..0x1C = Solo 1..4
+end
+
+local function pushSample(p, lvl)
+  p.head = (p.head % RING_MAX) + 1
+  p.ring[p.head] = lvl
+  if p.count < RING_MAX then p.count = p.count + 1 end
+  p.lastLvl = lvl
+end
+
+local function getSample(p, idxFromOldest)
+  -- idxFromOldest: 1..p.count
+  local start = ((p.head - p.count) % RING_MAX) + 1
+  local pos = ((start + idxFromOldest - 2) % RING_MAX) + 1
+  return p.ring[pos] or 5
+end
+
+function M.parseFrame(sig, d, handleAck)
+  if not sig or not d or #d < 56 then return false end
+  if handleAck then handleAck(d[5] or 0) end
+
+  local fl = d[6] or 0
+  local pCount = bit32.band(fl, 0x07)
+  if pCount > 4 then pCount = 4 end
+  sig.pilotCount = pCount
+  sig.gateOnline = bit32.btest(fl, 0x08)
+  local isSolo = bit32.btest(fl, 0x10)
+  local soloIdx = bit32.band(bit32.rshift(fl, 5), 0x03)
+  sig.isSolo = isSolo
+  sig.soloIdx = soloIdx
+  sig.isRace = bit32.btest(fl, 0x80)
+  sig.gateTimerId = d[7] or 0
+
+  local seq = (d[8] or 0) + (d[9] or 0) * 256
+  sig.enterLvl = bit32.band(d[10] or 36, 0x3F)
+  sig.exitLvl  = bit32.band(d[11] or 26, 0x3F)
+  local nSmp   = d[12] or 0
+
+  local slotSig = 0
+  for i = 1, 4 do
+    local p = sig.pilots[i]
+    local sl = d[11 + i * 2] or 0
+    local bc = d[12 + i * 2] or 0
+    local chTxt, above = decodeBandChAbove(bc)
+    if sl ~= p.slot then
+      p.ring = {}
+      p.head = 0
+      p.count = 0
+    end
+    p.slot = sl
+    p.ch = chTxt
+    p.above = above
+    slotSig = slotSig * 37 + sl
+  end
+
+  -- Unpack 48 x 6-bit RSSI samples from d[21..56] (12 x 3-byte groups)
+  local raw = {}
+  for g = 0, 11 do
+    local s = 21 + g * 3
+    local v0, v1, v2 = d[s] or 0, d[s + 1] or 0, d[s + 2] or 0
+    raw[g * 4 + 1] = bit32.band(v0, 0x3F)
+    raw[g * 4 + 2] = bit32.bor(bit32.rshift(v0, 6), bit32.lshift(bit32.band(v1, 0x0F), 2))
+    raw[g * 4 + 3] = bit32.bor(bit32.rshift(v1, 4), bit32.lshift(bit32.band(v2, 0x03), 4))
+    raw[g * 4 + 4] = bit32.rshift(v2, 2)
+  end
+
+  local modeKey = (isSolo and (10 + soloIdx) or 0) + sig.gateTimerId * 100
+  local delta = 0
+  local resetAll = false
+  if sig.seq == nil or sig.lastModeKey ~= modeKey then
+    resetAll = true
+  else
+    delta = (seq - sig.seq) % 65536
+    if delta == 0 then
+      return true
+    elseif delta > nSmp then
+      resetAll = true
+    end
+  end
+  sig.seq = seq
+  sig.lastModeKey = modeKey
+
+  if nSmp <= 0 then return true end
+
+  if isSolo then
+    local pi = soloIdx + 1
+    if pi >= 1 and pi <= 4 then
+      local p = sig.pilots[pi]
+      local maxN = math.min(nSmp, 48)
+      if resetAll then
+        p.ring = {}
+        p.head = 0
+        p.count = 0
+        for k = 1, maxN do pushSample(p, raw[k] or 5) end
+      else
+        local startK = maxN - delta + 1
+        if startK < 1 then startK = 1 end
+        for k = startK, maxN do pushSample(p, raw[k] or 5) end
+      end
+    end
+  else
+    local maxN = math.min(nSmp, 12)
+    for i = 1, pCount do
+      local p = sig.pilots[i]
+      local base = (i - 1) * 12
+      if resetAll then
+        p.ring = {}
+        p.head = 0
+        p.count = 0
+        for k = 1, maxN do pushSample(p, raw[base + k] or 5) end
+      else
+        local startK = maxN - delta + 1
+        if startK < 1 then startK = 1 end
+        for k = startK, maxN do pushSample(p, raw[base + k] or 5) end
+      end
+    end
+  end
+  return true
+end
+
+function M.drawColor(sig, ctx)
+  local _P = ctx._P
+  local C = ctx.C
+  local drawBox = ctx.drawBox
+  local drawPill = ctx.drawPill
+  local addBtn = ctx.addBtn
+  local addNavBtn = ctx.addNavBtn
+  local buttons = ctx.buttons
+  local getFocusIdx = ctx.getFocusIdx
+  local setFocusIdx = ctx.setFocusIdx
+  local resolveName = ctx.resolveName
+
+  local LCD_W = ctx.LCD_W or 480
+  local BOLD = ctx.BOLD or 0
+  local SMLSIZE = ctx.SMLSIZE or 0
+
+  -- 1) Top Header Bar: < Back | Signals (T1) | Scope Pills (All | P1..P4)
+  addNavBtn(8, 5, 34, 26, "", -1, C.SURF, C.TEXT2, C.BORDER, ctx.onBack, true, "BACK", true, 6, C.SURF)
+  buttons[#buttons].touchOnly = true
+
+  local title = (sig.gateTimerId > 0) and ("Signals (T" .. tostring(sig.gateTimerId) .. ")") or "Signals (No S/F)"
+  lcd.drawText(50, 9, title, BOLD + C.TEXT)
+
+  -- Scope selector pills on right of header
+  local pCount = sig.pilotCount or 0
+  local pillSpecs = { { idx = 0, label = "All", slot = 0 } }
+  for i = 1, pCount do
+    local p = sig.pilots[i]
+    if p and p.slot > 0 then
+      local lbl = p.ch
+      if pCount <= 2 and resolveName then
+        local nm = resolveName(p.slot)
+        if nm and nm ~= "" and nm ~= "---" then
+          lbl = string.sub(nm, 1, 5)
+        end
+      end
+      pillSpecs[#pillSpecs + 1] = { idx = i, label = lbl, slot = p.slot }
+    end
+  end
+
+  local pillGap = 4
+  local totalW = 0
+  for i = 1, #pillSpecs do
+    local sp = pillSpecs[i]
+    local tw = _P.measureTextW(sp.label, SMLSIZE, false)
+    sp.w = math.max(38, tw + 22)
+    totalW = totalW + sp.w + (i > 1 and pillGap or 0)
+  end
+  local px = LCD_W - 10 - totalW
+  if px < 176 then px = 176 end
+  for i = 1, #pillSpecs do
+    local sp = pillSpecs[i]
+    local isSel = (sig.scope == sp.idx)
+    local tgt = "SIG_SCOPE_" .. tostring(sp.idx)
+    local bIdx = #buttons + 1
+    if getFocusIdx() == 0 and isSel then setFocusIdx(bIdx) end
+    buttons[bIdx] = {
+      x = px, y = 6, w = sp.w, h = 24,
+      target = tgt, label = sp.label, bypass = true,
+      action = function()
+        if sig.scope ~= sp.idx then
+          sig.scope = sp.idx
+          M.resetBuffers(sig)
+          if ctx.onScopeChange then ctx.onScopeChange(sp.idx) end
+        end
+      end,
+    }
+    local foc = (getFocusIdx() == bIdx)
+    local bg = isSel and C.SURF2 or C.SURF
+    local bdr = foc and C.ACCENT or (isSel and C.BORD_HI or C.BORDER)
+    drawBox(px, 6, sp.w, 24, bg, bdr, 5, C.SURF)
+    local dotX = px + 9
+    local dotY = 18
+    if sp.idx == 0 then
+      _P.drawMultiDot(dotX, dotY, C.ACCENT, C.GREEN, C.BLUE, C.AMBER)
+    else
+      _P.drawLedDot(dotX, dotY, _P.pilotColor(sp.slot))
+    end
+    lcd.drawText(px + 17, 11, sp.label, SMLSIZE + (isSel and C.TEXT or C.MUTED))
+    px = px + sp.w + pillGap
+  end
+
+  -- 2) Main Oscilloscope Card (y = 38..212, h = 174)
+  local cardX, cardY, cardW, cardH = 8, 38, LCD_W - 16, 174
+  drawBox(cardX, cardY, cardW, cardH, C.SURF, C.BORDER, 8)
+
+  -- Top legend row inside card: Gate ON/OFF badge + live pilot dBm readouts
+  local stTxt = (sig.gateTimerId == 0) and "NO GATE" or (sig.gateOnline and "ON" or "OFF")
+  local stCol = (sig.gateTimerId == 0) and C.MUTED or (sig.gateOnline and C.GREEN or C.RED)
+  local stBg  = (sig.gateTimerId == 0) and C.SURF2 or (sig.gateOnline and C.GREEN_BG or C.RED_BG)
+  local stW   = (sig.gateTimerId == 0) and 54 or 32
+  drawPill(cardX + 8, cardY + 6, stW, 17, stTxt, stCol, stBg, stCol, C.SURF)
+
+  local lx = cardX + stW + 16
+  local showSolo = (sig.scope >= 1 and sig.scope <= pCount)
+  for i = 1, pCount do
+    if (not showSolo) or (sig.scope == i) then
+      local p = sig.pilots[i]
+      if p and p.slot > 0 then
+        local col = _P.pilotColor(p.slot)
+        _P.drawLedDot(lx + 4, cardY + 14, col)
+        local nm = (resolveName and resolveName(p.slot)) or p.ch
+        if not nm or nm == "" or nm == "---" then nm = p.ch end
+        if not showSolo and #nm > 6 then nm = string.sub(nm, 1, 6) end
+        local dbmStr = tostring(levelToDbm(p.lastLvl)) .. "dB"
+        local txt = nm .. " " .. dbmStr
+        lcd.drawText(lx + 11, cardY + 7, txt, SMLSIZE + (p.above and C.GREEN or C.TEXT))
+        lx = lx + 16 + _P.measureTextW(txt, SMLSIZE, false) + (showSolo and 12 or 6)
+      end
+    end
+  end
+
+  -- Chart plotting area
+  local cx, cy, cw, ch = cardX + 36, cardY + 28, cardW - 46, cardH - 35
+  local function lvlToY(lvl)
+    local clamped = math.max(0, math.min(63, lvl or 0))
+    return cy + ch - 2 - math.floor((clamped / 63) * (ch - 4))
+  end
+
+  local gridLvls = { { 58, "-40" }, { 33, "-65" }, { 8, "-90" } }
+  for g = 1, #gridLvls do
+    local gy = lvlToY(gridLvls[g][1])
+    lcd.drawText(cardX + 6, gy - 6, gridLvls[g][2], SMLSIZE + C.MUTED)
+    if lcd.drawPoint then
+      for gx = cx, cx + cw, 4 do
+        lcd.drawPoint(gx, gy, C.SURF2)
+      end
+    end
+  end
+
+  -- Dotted Exit (dim) & Enter (green) threshold lines
+  local exitY  = lvlToY(sig.exitLvl)
+  local enterY = lvlToY(sig.enterLvl)
+  if lcd.drawPoint then
+    for gx = cx, cx + cw, 5 do
+      lcd.drawPoint(gx, exitY, C.BORD_HI)
+    end
+    for gx = cx, cx + cw, 3 do
+      lcd.drawPoint(gx, enterY, C.GREEN)
+      if gx + 1 <= cx + cw then lcd.drawPoint(gx + 1, enterY, C.GREEN) end
+    end
+  end
+
+  if sig.gateTimerId == 0 then
+    lcd.drawText(cx + 76, cy + math.floor(ch / 2) - 8, "No timer mapped to Start gate", BOLD + C.MUTED)
+  elseif not sig.gateOnline then
+    lcd.drawText(cx + 84, cy + math.floor(ch / 2) - 8, "Start gate timer is offline", BOLD + C.MUTED)
+  else
+    -- Plot live scrolling pilot traces (right-aligned so newest sample sits at cx + cw)
+    local stepX = cw / (RING_MAX - 1)
+    for i = 1, pCount do
+      if (not showSolo) or (sig.scope == i) then
+        local p = sig.pilots[i]
+        if p and p.slot > 0 and p.count >= 2 then
+          local col = _P.pilotColor(p.slot)
+          local baseOffset = RING_MAX - p.count
+          local prevX, prevY = nil, nil
+          for k = 1, p.count do
+            local lvl = getSample(p, k)
+            local x = cx + math.floor((baseOffset + k - 1) * stepX + 0.5)
+            local y = lvlToY(lvl)
+            if showSolo and lcd.drawPoint and (k % 2 == 0) then
+              local fillCol = (lvl >= sig.enterLvl) and C.GREEN_BG or C.SURF2
+              for fy = y + 2, cy + ch - 2, 3 do
+                lcd.drawPoint(x, fy, fillCol)
+              end
+            end
+            if prevX and lcd.drawPoint then
+              local segCol = (showSolo and lvl >= sig.enterLvl) and C.GREEN or col
+              pixLine(prevX, prevY, x, y, segCol)
+              if y > cy then pixLine(prevX, prevY - 1, x, y - 1, segCol) end
+            end
+            prevX, prevY = x, y
+          end
+          -- Live tip dot on right edge
+          if prevX and lcd.drawPoint then
+            local tipCol = p.above and C.GREEN or col
+            for dy = -2, 2 do
+              for dx = -2, 2 do
+                if dx * dx + dy * dy <= 4 then
+                  lcd.drawPoint(prevX + dx, prevY + dy, tipCol)
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  -- 3) Bottom Threshold Control Bar (y = 216..244, cleanly above footer at y = 248)
+  local entDbm = levelToDbm(sig.enterLvl)
+  local extDbm = levelToDbm(sig.exitLvl)
+  local scopeSlot = 0
+  if showSolo and sig.pilots[sig.scope] then
+    scopeSlot = sig.pilots[sig.scope].slot or 0
+  end
+
+  lcd.drawText(12, 224, "ENT", SMLSIZE + C.GREEN)
+  lcd.drawText(38, 222, tostring(entDbm) .. " dBm", BOLD + C.TEXT)
+  lcd.drawText(112, 224, "EXT", SMLSIZE + C.MUTED)
+  lcd.drawText(138, 222, tostring(extDbm) .. " dBm", BOLD + C.MUTED)
+
+  local subHint = showSolo and "Solo Threshold" or "All Pilots"
+  lcd.drawText(214, 224, subHint, SMLSIZE + C.MUTED)
+
+  addBtn(LCD_W - 128, 217, 56, 26, "ENT -", C.SURF, C.TEXT, C.BORD_HI, function()
+    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, -1) end
+  end, sig.gateTimerId > 0, "SIG_THR_DN", true, 6, C.BG)
+
+  addBtn(LCD_W - 66, 217, 58, 26, "ENT +", C.SURF, C.TEXT, C.BORD_HI, function()
+    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, 1) end
+  end, sig.gateTimerId > 0, "SIG_THR_UP", true, 6, C.BG)
+end
+
+function M.drawMono(sig, ctx)
+  local LCD_W = ctx.LCD_W or 128
+  local LCD_H = ctx.LCD_H or 64
+  local SMLSIZE = ctx.SMLSIZE or 0
+  local INVERS = ctx.INVERS or 0
+  local resolveName = ctx.resolveName
+
+  -- Mono always displays 1 pilot at a time (auto-select pilot 1 if scope==0)
+  local pCount = sig.pilotCount or 0
+  local idx = sig.scope
+  if idx < 1 or idx > pCount then idx = (pCount > 0) and 1 or 0 end
+  local p = (idx >= 1) and sig.pilots[idx] or nil
+
+  -- Top header bar (y=0..8)
+  local hdrL = (sig.gateTimerId > 0) and ("SIG T" .. tostring(sig.gateTimerId)) or "SIG --"
+  lcd.drawText(1, 0, hdrL, SMLSIZE + INVERS)
+  if p and p.slot > 0 then
+    local nm = (resolveName and resolveName(p.slot)) or p.ch
+    if not nm or nm == "" or nm == "---" then nm = p.ch end
+    if #nm > 7 then nm = string.sub(nm, 1, 7) end
+    lcd.drawText(36, 0, p.ch .. " " .. nm, SMLSIZE)
+    local dbmTxt = tostring(levelToDbm(p.lastLvl))
+    lcd.drawText(LCD_W - 22, 0, dbmTxt, SMLSIZE + (p.above and INVERS or 0))
+  end
+  lcd.drawLine(0, 9, LCD_W - 1, 9, SOLID, FORCE)
+
+  -- Oscilloscope frame (y=11..53)
+  local cx, cy, cw, ch = 2, 11, LCD_W - 4, LCD_H - 22
+  local function lvlToY(lvl)
+    local clamped = math.max(0, math.min(63, lvl or 0))
+    return cy + ch - 1 - math.floor((clamped / 63) * (ch - 2))
+  end
+
+  if sig.gateTimerId == 0 then
+    lcd.drawText(12, 28, "No Start gate timer", SMLSIZE)
+  elseif not sig.gateOnline then
+    lcd.drawText(16, 28, "Start timer offline", SMLSIZE)
+  elseif p and p.count >= 2 then
+    -- Dotted Enter threshold line
+    local enterY = lvlToY(sig.enterLvl)
+    for gx = cx, cx + cw, 3 do
+      lcd.drawPoint(gx, enterY)
+    end
+    -- Trace line
+    local maxPts = math.min(p.count, cw)
+    local startIdx = p.count - maxPts + 1
+    local prevX, prevY = nil, nil
+    for k = 0, maxPts - 1 do
+      local lvl = getSample(p, startIdx + k)
+      local x = cx + (cw - maxPts) + k
+      local y = lvlToY(lvl)
+      if prevX then
+        lcd.drawLine(prevX, prevY, x, y, SOLID, FORCE)
+      end
+      prevX, prevY = x, y
+    end
+  else
+    lcd.drawText(26, 28, "Waiting for RF...", SMLSIZE)
+  end
+
+  -- Bottom bar (y=56..63)
+  lcd.drawLine(0, LCD_H - 10, LCD_W - 1, LCD_H - 10, SOLID, FORCE)
+  local thrFlg = sig.monoEditThr and (SMLSIZE + INVERS) or SMLSIZE
+  lcd.drawText(1, LCD_H - 8, "ENT:" .. tostring(levelToDbm(sig.enterLvl)), thrFlg)
+  lcd.drawText(52, LCD_H - 8, "EXT:" .. tostring(levelToDbm(sig.exitLvl)), SMLSIZE)
+  lcd.drawText(LCD_W - 30, LCD_H - 8, sig.monoEditThr and "+/-" or "<>P", SMLSIZE)
+end
+
+function M.handleMonoEvent(sig, event, ctx)
+  if not sig then return false end
+  local pCount = sig.pilotCount or 0
+  if sig.scope < 1 or sig.scope > pCount then sig.scope = (pCount > 0) and 1 or 0 end
+  if event == EVT_VIRTUAL_EXIT then
+    if sig.monoEditThr then
+      sig.monoEditThr = false
+      return true
+    end
+    M.resetBuffers(sig)
+    if ctx.onBack then ctx.onBack() end
+    return true
+  elseif event == EVT_VIRTUAL_ENTER then
+    if sig.gateTimerId > 0 then
+      sig.monoEditThr = not sig.monoEditThr
+    end
+    return true
+  elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+    local step = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+    if sig.monoEditThr then
+      local p = (sig.scope >= 1 and sig.scope <= 4) and sig.pilots[sig.scope] or nil
+      if ctx.onNudgeThresh then ctx.onNudgeThresh((p and p.slot) or 0, step) end
+    elseif pCount > 1 then
+      sig.scope = ((sig.scope - 1 + step) % pCount) + 1
+      M.resetBuffers(sig)
+      if ctx.onScopeChange then ctx.onScopeChange(sig.scope) end
+    end
+    return true
+  end
+  return false
+end
+
+return M

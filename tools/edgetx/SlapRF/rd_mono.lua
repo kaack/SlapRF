@@ -15,6 +15,7 @@ local K = {
   PAGE_MARSHAL_RSSI = 0x1B,
   PAGE_DIR_SESSIONS = 0x1C,
   PAGE_ERROR = 0x1E,
+  PAGE_LIVE_SIGNALS = 0x1F,
   CMD_POLL = 0x01,
   CMD_BP_WIFI_SCAN = 0x02,
   CMD_BP_WIFI_JOIN_IDX = 0x03,
@@ -315,6 +316,11 @@ local function activePollTarget()
       return K.PAGE_CLAIM_UID, bit32.band(listPollOff(wiz.claimCache, plL.sc, 4, wiz.claimTotal, 5), 0x1F)
     end
     return K.PAGE_DIR_SESSIONS, bit32.band(listPollOff(wiz.rowCache, evL.sc, evL.vis, evL.n, 2), 0x0F)
+  end
+  if tab == 8 then
+    local sc = (st.sig and st.sig.scope) or 1
+    if sc < 1 or sc > 4 then sc = 1 end
+    return K.PAGE_RACE_RUN, 0x18 + sc
   end
   if tab == 7 then
     local sc = ((st.trackSubTab or 1) == 2) and (st.trackRuleScope or 0) or 0
@@ -1271,6 +1277,12 @@ local function pollTelemetry()
       elseif p == K.PAGE_CLAIM_UID then parseClaimPage(d)
       elseif p == 0x15 and (d[6] or 0) == 0xFE then parseProfilePage(d)
       elseif p == K.PAGE_ERROR then parseErrorPage(d)
+      elseif p == K.PAGE_LIVE_SIGNALS then
+        if st.sigMod and st.sig then
+          st.sigMod.parseFrame(st.sig, d, handleAck)
+          hasEverConnected = true
+          lastServerTick = now
+        end
       elseif p == K.PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif p == 0x0E and #d >= 6 then
         handleBpAck(d[5] or 0)
@@ -1405,11 +1417,17 @@ local function pollTelemetry()
 
   do
     local fastScan = (not hasEverConnected) or offlineNow
-    local pollPeriod = fastScan and 55 or 35
+    local isSigTab = (not wizMode) and (not wifiMgr.open) and (tab == 8)
+    local pollPeriod = isSigTab and 15 or (fastScan and 55 or 35)
     if (now - lastPollTick) >= pollPeriod then
       lastPollTick = now
       local pid, poff = activePollTarget()
-      pushCRSF(0, K.CMD_POLL, pid, composePollOffset(poff, now, fastScan))
+      local sendOff = composePollOffset(poff, now, fastScan)
+      if isSigTab then
+        st.sigHb = 1 - (st.sigHb or 0)
+        sendOff = bit32.band(poff, 0x1F) + (st.sigHb == 1 and HB_OFFSET_BIT or 0) + (isQuadArmed() and ARMED_OFFSET_BIT or 0)
+      end
+      pushCRSF(0, K.CMD_POLL, pid, sendOff)
     end
   end
 end
@@ -1535,6 +1553,17 @@ local function drawLandingMenu()
   local rosBadge = (st.rosterCheckedIn and st.rosterCheckedIn > 0) and (tostring(st.rosterCheckedIn) .. " IN") or "ROSTER"
   local rows = {
     { "Track",    "MIN " .. tostring(st.minLapSec or 4) .. "s", function() navTo(7) end },
+    { "Signals",  "LIVE RF", function()
+        if not st.sigMod then
+          local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+          if fn then st.sigMod = fn() end
+        end
+        if st.sigMod then
+          if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
+          st.sig.scope = 1
+        end
+        navTo(8)
+      end },
     { "Pilots",   rosBadge,                                      function() navTo(5) end },
   }
   if st.isOpenQual then
@@ -2745,6 +2774,25 @@ local function drawUI(now)
       end, tSub == 2 and "*RULES" or "RULES", function()
         if st.trackSubTab ~= 2 then st.trackSubTab = 2; focusIdx = 1; lastPollTick = 0 end
       end)
+    elseif tab == 8 then
+      if not st.sigMod then
+        local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+        if fn then st.sigMod = fn() end
+      end
+      if st.sigMod and not st.sig then st.sig = st.sigMod.newState(); st.sig.scope = 1 end
+      if st.sigMod and st.sig then
+        st.sigMod.drawMono(st.sig, {
+          LCD_W = LCD_W, LCD_H = LCD_H, SMLSIZE = SMLSIZE, INVERS = INVERS,
+          resolveName = function(slot)
+            if st.rosterCache then
+              for _, r in pairs(st.rosterCache) do
+                if r and r.slot == slot and r.name and r.name ~= "" then return r.name end
+              end
+            end
+            return nil
+          end,
+        })
+      end
     elseif tab == 5 then
       local ATT_L = { [0] = "OUT", [1] = "IN", [2] = "AWAY", [3] = "DNC", [4] = "DQ", [5] = "FF" }
       local rScope = st.rosterScope or 0
@@ -2932,6 +2980,15 @@ local function handleEvents(event)
     if tab > 0 then listActive = nil; navTo(0); return false end
     openWizard(2, false)
     return false
+  end
+  if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() and tab == 8 and st.sigMod and st.sig then
+    if st.sigMod.handleMonoEvent(st.sig, event, {
+      onBack = function() listActive = nil; navTo(0) end,
+      onScopeChange = function() lastPollTick = 0 end,
+      onNudgeThresh = function(slotIdx, delta)
+        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, (delta > 0) and 8 or 7, (delta > 0) and "ENT +1" or "ENT -1", false)
+      end,
+    }) then return false end
   end
   if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() then
     if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then cycleTab(1); return false end

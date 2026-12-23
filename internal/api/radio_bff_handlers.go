@@ -45,6 +45,7 @@ const (
 	radioPageRaceDirHeatFull   uint8 = 0x1D // SlapRF_RaceDir.lua (Color): Full 9-char callsign 4-seat single-heat card
 	radioPageMax               uint8 = 0x1D
 	radioPageError             uint8 = 0x1E // Downlink modal error frame returned when an action fails
+	radioPageLiveSignals       uint8 = 0x1F // Downlink live Start/Finish gate 10 Hz RSSI oscilloscope frame
 
 	// radioHeartbeatOffBit is toggled by EdgeTX Lua handsets on CMD_POLL offset every 1.0s
 	// to force SlapRF-Link 1.0 backpacks to bypass their RAM frame cache and perform a live
@@ -1323,6 +1324,10 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 					"trackOrder":      g.TrackOrder,
 				})
 			}
+		case 7: // Nudge Start/Finish gate Enter threshold -1 dBm (arg0 = slotIndex, 0=All)
+			_, _, _ = eng.NudgeStartGateThreshold(!isPrac, int(arg0), -1.0)
+		case 8: // Nudge Start/Finish gate Enter threshold +1 dBm (arg0 = slotIndex, 0=All)
+			_, _, _ = eng.NudgeStartGateThreshold(!isPrac, int(arg0), 1.0)
 		}
 
 	case 0x3B: // PRAC_TRACK_RULE (arg1 low nibble: 1=minLapSec, 2=rfSensPct, 3=maxLap5sSteps, 4=minCrossCs, 5=beepMode; high nibble: scopeTimerID 0=All, 1..7=per-gate)
@@ -3261,6 +3266,10 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 		if page == radioPageRaceDirRun && (offset&0x80) != 0 {
 			return s.encodePageRaceMarshalRssi(offset&0x7F, uid, ackSeq)
 		}
+		if page == radioPageRaceDirRun && (offset&0x1F) >= 0x18 && (offset&0x1F) <= 0x1C {
+			soloIdx := int(offset&0x1F) - 0x19 // 0x18 -> -1 (All), 0x19..0x1C -> 0..3 (Solo)
+			return s.encodePageLiveSignals(true, soloIdx, ackSeq)
+		}
 		if page == radioPageRaceDirRun && (offset&0x18) == 0x10 && (offset&0x07) > 0 {
 			return s.encodePageRaceTrackRules(offset&0x07, ackSeq)
 		}
@@ -4465,6 +4474,10 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 	pkt[5] = ackSeq
 
 	eng := s.activeEngine()
+	if (offset&0x80) == 0 && (offset&0x1F) >= 0x18 && (offset&0x1F) <= 0x1C {
+		soloIdx := int(offset&0x1F) - 0x19 // 0x18 -> -1 (All), 0x19..0x1C -> 0..3 (Solo)
+		return s.encodePageLiveSignals(false, soloIdx, ackSeq)
+	}
 	rules := eng.Rules()
 	minLapU8 := radioClampU8(int(math.Round(rules.MinLapSec))) & 0x7F
 	pkt[2] = minLapU8
@@ -7383,6 +7396,95 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 		pkt[2] = flags
 		pkt[5] = 0
 		pkt[7] = 0
+	}
+	return pkt
+}
+
+// encodePageLiveSignals packs Page `0x1F` (`54` bytes) for the Start/Finish gate's live 10 Hz RSSI chart:
+//   - [0..1]:   'S' (0x53), 0x1F
+//   - [2]:      ackSeq
+//   - [3]:      flags: bits0..2=pilotCount(0..4), bit3=gateOnline, bit4=isSolo, bits5..6=soloIdx(0..3), bit7=isRace
+//   - [4]:      gateTimerID (0=none mapped, 1..15=T1..T15)
+//   - [5..6]:   seq (uint16 LE, monotonic 10 Hz bucket counter for zero-gap ring stitching)
+//   - [7]:      enterLvl (0..63 -> -98..-35 dBm)
+//   - [8]:      exitLvl  (0..63 -> -98..-35 dBm)
+//   - [9]:      sampleCountPerPilot (0..12 in All mode, 0..48 in Solo mode)
+//   - [10..17]: 4 x 2-byte pilot descriptors: [slotIndex, (above<<7)|(band<<4)|ch]
+//   - [18..53]: 36 bytes = 48 x 6-bit RSSI samples (12 x 3-byte groups):
+//       - All mode:  4 pilots x 12 samples (p0[0..11], p1[12..23], p2[24..35], p3[36..47])
+//       - Solo mode: 1 pilot  x 48 samples (p[0..47])
+func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPageLiveSignals
+	pkt[2] = ackSeq
+
+	eng := s.activeEngine()
+	snap := eng.LiveStartGateSignals(isRace, soloIdx)
+
+	pCount := len(snap.Pilots)
+	if pCount > 4 {
+		pCount = 4
+	}
+	var flags uint8 = uint8(pCount & 0x07)
+	if snap.GateOnline {
+		flags |= 0x08
+	}
+	if snap.IsSolo {
+		flags |= 0x10
+		flags |= uint8(snap.SoloIdx&0x03) << 5
+	}
+	if isRace {
+		flags |= 0x80
+	}
+	pkt[3] = flags
+	pkt[4] = snap.TimerID
+	binary.LittleEndian.PutUint16(pkt[5:7], snap.Seq)
+	pkt[7] = dbmToRssiLevel6(float64(snap.EnterDbm))
+	pkt[8] = dbmToRssiLevel6(float64(snap.ExitDbm))
+	pkt[9] = uint8(snap.SampleCount)
+
+	for i := 0; i < pCount; i++ {
+		p := snap.Pilots[i]
+		pkt[10+i*2] = uint8(p.SlotIndex & 0xFF)
+		bc := (uint8(p.Band&0x07) << 4) | uint8(p.Channel&0x0F)
+		if p.Above {
+			bc |= 0x80
+		}
+		pkt[11+i*2] = bc
+	}
+
+	var raw [48]uint8
+	noiseLvl := dbmToRssiLevel6(-93.0)
+	for i := range raw {
+		raw[i] = noiseLvl
+	}
+	if snap.IsSolo {
+		if snap.SoloIdx >= 0 && snap.SoloIdx < pCount {
+			smps := snap.Pilots[snap.SoloIdx].Samples
+			for k := 0; k < len(smps) && k < 48; k++ {
+				raw[k] = dbmToRssiLevel6(float64(smps[k]))
+			}
+		}
+	} else {
+		for i := 0; i < pCount; i++ {
+			smps := snap.Pilots[i].Samples
+			base := i * 12
+			for k := 0; k < len(smps) && k < 12; k++ {
+				raw[base+k] = dbmToRssiLevel6(float64(smps[k]))
+			}
+		}
+	}
+
+	for g := 0; g < 12; g++ {
+		b0 := raw[g*4+0] & 0x3F
+		b1 := raw[g*4+1] & 0x3F
+		b2 := raw[g*4+2] & 0x3F
+		b3 := raw[g*4+3] & 0x3F
+		dst := 18 + g*3
+		pkt[dst+0] = b0 | ((b1 & 0x03) << 6)
+		pkt[dst+1] = (b1 >> 2) | ((b2 & 0x0F) << 4)
+		pkt[dst+2] = (b2 >> 4) | (b3 << 2)
 	}
 	return pkt
 }

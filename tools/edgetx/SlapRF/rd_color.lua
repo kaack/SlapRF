@@ -16,6 +16,7 @@ local K = {
   PAGE_DIR_SESSIONS = 0x1C,
   PAGE_RACE_HEAT_FULL = 0x1D,
   PAGE_ERROR = 0x1E,
+  PAGE_LIVE_SIGNALS = 0x1F,
   CMD_POLL = 0x01,
   CMD_BP_WIFI_SCAN = 0x02,
   CMD_BP_WIFI_JOIN_IDX = 0x03,
@@ -558,6 +559,9 @@ local function activePollTarget()
       return K.PAGE_DIR_SESSIONS, bit32.band(nextSessPollOffset(), 0x0F)
     end
     return K.PAGE_DIR_SESSIONS, bit32.band(nextSessPollOffset(), 0x0F)
+  end
+  if tab == 8 then
+    return K.PAGE_RACE_RUN, (st.sigMod and st.sig and st.sigMod.pollOffset(st.sig)) or 0x18
   end
   if tab == 7 then
     local sc = ((st.trackSubTab or 1) == 2) and (st.trackRuleScope or 0) or 0
@@ -1609,6 +1613,12 @@ local function pollTelemetry()
         hasEverConnected = true
         lastServerTick = now
       elseif d[4] == K.PAGE_ERROR then parseErrorPage(d)
+      elseif d[4] == K.PAGE_LIVE_SIGNALS then
+        if st.sigMod and st.sig then
+          st.sigMod.parseFrame(st.sig, d, handleAck)
+          hasEverConnected = true
+          lastServerTick = now
+        end
       elseif d[4] == K.PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif d[4] == 0x0E and #d >= 6 then
         handleBpAck(d[5] or 0)
@@ -1756,11 +1766,17 @@ local function pollTelemetry()
   end
 
   local fastScan = (not hasEverConnected) or offlineNow
-  local pollPeriod = kbMode and 90 or (fastScan and 55 or 35)
+  local isSigTab = (not wizMode) and (not wifiMgr.open) and (tab == 8)
+  local pollPeriod = kbMode and 90 or (isSigTab and 15 or (fastScan and 55 or 35))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, poff = activePollTarget()
-    pushCRSF(0, K.CMD_POLL, pid, composePollOffset(poff, now, fastScan))
+    local sendOff = composePollOffset(poff, now, fastScan)
+    if isSigTab then
+      st.sigHb = 1 - (st.sigHb or 0)
+      sendOff = bit32.band(poff, 0x1F) + (st.sigHb == 1 and HB_OFFSET_BIT or 0) + (isQuadArmed() and ARMED_OFFSET_BIT or 0)
+    end
+    pushCRSF(0, K.CMD_POLL, pid, sendOff)
   end
 end
 
@@ -3020,6 +3036,16 @@ local function drawColorUI(now)
     local rosBadge = (st.rosterCheckedIn and st.rosterCheckedIn > 0) and (tostring(st.rosterCheckedIn) .. " IN") or "ROSTER"
     local menuRows = {
       { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec or 4, st.rfSensPct or 50), function() ruleEdit = nil; navTo(7) end, "MENU_TRACK" },
+      { "Signals",  "LIVE RF", function()
+          if not st.sigMod then
+            local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+            if fn then st.sigMod = fn() end
+          end
+          if st.sigMod then
+            if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
+          end
+          navTo(8)
+        end, "MENU_SIGNALS" },
       { "Pilots",   rosBadge, function() navTo(5) end, "MENU_PILOTS" },
     }
     if st.isOpenQual then
@@ -5219,10 +5245,57 @@ local function drawColorUI(now)
         lcd.drawText(458, vcenter(rfY, 28, FH_SML), tostring(rfVal) .. "%", (rfEdit and C_ACCENT or (isRfCust and C_SEM.INFO or C_TEXT)) + RIGHT + SMLSIZE)
       end
     end
+  elseif tab == 8 then
+    if not st.sigMod then
+      local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+      if fn then st.sigMod = fn() end
+    end
+    if st.sigMod and not st.sig then st.sig = st.sigMod.newState() end
+    if st.sigMod and st.sig then
+      st.sigMod.drawColor(st.sig, {
+        _P = _P, LCD_W = LCD_W, BOLD = BOLD, SMLSIZE = SMLSIZE,
+        C = {
+          BG = C_BG, SURF = C_SURF, SURF2 = C_SURF2, BORDER = C_BORDER, BORD_HI = C_BORD_HI,
+          TEXT = C_TEXT, MUTED = C_MUTED, ACCENT = C_ACCENT,
+          GREEN = C_GOOD, GREEN_BG = C_GOOD_BG, RED = C_DANGER, RED_BG = C_DANGER_BG,
+          BLUE = C_SEM.INFO, AMBER = C_WARN,
+        },
+        drawBox = drawBox, drawPill = drawPill, addBtn = addBtn, addNavBtn = addNavBtn,
+        buttons = buttons,
+        getFocusIdx = function() return focusIdx end,
+        setFocusIdx = function(v) focusIdx = v end,
+        resolveName = function(slot)
+          if st.roster then
+            for _, r in pairs(st.roster) do
+              if r and r.slot == slot and r.name and r.name ~= "" then return r.name end
+            end
+          end
+          local hc = st.heatCache and st.heatCache[(st.heatIdx or 1) - 1]
+          if hc and hc.seats then
+            for i = 1, 4 do
+              if hc.seats[i] and hc.seats[i].slot == slot and hc.seats[i].name ~= "" then
+                return hc.seats[i].name
+              end
+            end
+          end
+          return nil
+        end,
+        onBack = function()
+          if st.sigMod and st.sig then st.sigMod.resetBuffers(st.sig) end
+          goBack()
+        end,
+        onScopeChange = function() lastPollTick = 0; uiDirty = true end,
+        onNudgeThresh = function(slotIdx, delta)
+          sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, (delta > 0) and 8 or 7,
+            (delta > 0) and "Enter +1 dBm" or "Enter -1 dBm", false)
+        end,
+      })
+    end
   end
 
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-    or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
+    or (tab == 8 and "Start Gate Live RF  |  Select All or a pilot to solo & tune Enter threshold"
+      or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
       or (tab == 2 and (reviewHeatIdx == nil and (reviewCount > 0 and "Select a completed heat to review or confirm" or "Completed heats appear here once finished")
           or ((not reviewRssiOpen) and (st.rssi.confirmed and "Select a pilot for RSSI Viewer  |  Switch to Review to unlock edits" or "Select a pilot to open Race RSSI Editor")
             or (st.rssi.confirmed and "RSSI Viewer (Read-Only)  |  Switch to Review above to unlock edits"
@@ -5232,7 +5305,7 @@ local function drawColorUI(now)
         or (tab == 3 and (st.heatTotal > 0 and string.format("Showing %d-%d of %d heats  |  Select a heat to stage/unstage", (st.heatScroll or 0) + 1, math.min(st.heatTotal, (st.heatScroll or 0) + 5), st.heatTotal) or "No heats generated yet")
           or (tab == 4 and "Director Profile  |  Back chevron or RTN returns to menu"
             or (tab == 6 and (st.queueTotal > 0 and string.format("%d queued  |  Showing %d-%d of %d pilots", st.queueQueued or 0, (st.queueScroll or 0) + 1, math.min(st.queueTotal, (st.queueScroll or 0) + 5), st.queueTotal) or "Open Qualifier Flight Queue")
-              or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions")))))
+              or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions"))))) )
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
   lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
   lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
