@@ -1027,6 +1027,8 @@ local function parseHeatsPage(d)
         st.queueCache[respOff + i - 1] = {
           slot = slot, name = nm, ch = ch, qState = qState, heatNum = heatNum, packs = packs,
         }
+        if not st.pilotSlots then st.pilotSlots = {} end
+        st.pilotSlots[string.sub(nm, 1, 6)] = slot
       end
     end
     hasEverConnected = true
@@ -1071,6 +1073,8 @@ local function parseHeatsPage(d)
       local ch = (att > 0 and bc > 0) and decodeBandChReady(bc) or "--"
       if slot > 0 and nm ~= "" and nm ~= "---" then
         st.rosterCache[respOff + i - 1] = { slot = slot, name = nm, att = att, checkedIn = (att > 0), locked = locked, seated = seated, ch = ch }
+        if not st.pilotSlots then st.pilotSlots = {} end
+        st.pilotSlots[string.sub(nm, 1, 6)] = slot
       end
     end
     hasEverConnected = true
@@ -2499,6 +2503,17 @@ local function drawColorWizardScreen(now)
   end
 end
 
+local function resolvePilotSlot(nm, fallbackIdx)
+  if nm and nm ~= "" and nm ~= "---" then
+    local pfx = string.sub(nm, 1, 6)
+    if st.pilotSlots and st.pilotSlots[pfx] then return st.pilotSlots[pfx] end
+    if wiz.mySlot and wiz.mySlot > 0 and wiz.myName and wiz.myName ~= "" and string.sub(wiz.myName, 1, 6) == pfx then
+      return wiz.mySlot
+    end
+  end
+  return fallbackIdx or 1
+end
+
 local function fullSeatName(shortNm, heatIdx0, seatIdx)
   local nm = (shortNm and shortNm ~= "---") and shortNm or ""
   local ho = (heatIdx0 ~= nil and st.heatCache) and st.heatCache[heatIdx0] or nil
@@ -3093,7 +3108,7 @@ local function drawColorUI(now)
       end
       drawBox(x, y, cw, ch, C_SURF, (idx > 0 and focusIdx == idx) and C_ACCENT or C_BORDER, 8)
 
-      local swCol = (s.name == "---" and C_BORDER) or (s.fin and C_GOOD) or (s.ready and C_ACCENT) or C_WARN
+      local swCol = hasSeatPilot and _P.pilotColor(resolvePilotSlot(s.name, i)) or C_BORDER
       lcd.drawFilledRectangle(x + 6, y + 8, 3, 28, swCol)
 
       drawBox(x + 14, y + 8, 34, 28, C_SURF2, C_BORD_HI, 5, C_SURF)
@@ -3422,8 +3437,11 @@ local function drawColorUI(now)
         drawBox(26, ry + 9, 28, 26, C_SURF2, C_BORD_HI, 5, rowBg)
         lcd.drawText(40, vcenter(ry + 9, 26, FH_SML), posTxt, ((hasPilot and posVal > 0) and C_TEXT or C_MUTED) + CENTER + SMLSIZE)
 
-        -- Pilot callsign (pixel-width clipped to available space before lap count)
-        lcd.drawText(64, vcenter(ry, 44, FH_STD), hasPilot and _P.clipToPx(nm, 84, BOLD, true) or "--", (hasPilot and C_TEXT or C_MUTED) + BOLD)
+        -- Pilot color dot + callsign (pixel-width clipped to available space before lap count)
+        if hasPilot then
+          _P.drawPilotDot(64, ry + 22, _P.pilotColor(resolvePilotSlot(nm, i)))
+        end
+        lcd.drawText(74, vcenter(ry, 44, FH_STD), hasPilot and _P.clipToPx(nm, 74, BOLD, true) or "--", (hasPilot and C_TEXT or C_MUTED) + BOLD)
 
         -- Laps + Hotlap pill (flame + orange Lx + white time) + Total Time + Waveform button
         if hasPilot and s then
@@ -4139,7 +4157,8 @@ local function drawColorUI(now)
               }
             end
 
-            lcd.drawText(68, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 13), (pObj.checkedIn and C_TEXT or C_TEXT2) + BOLD)
+            _P.drawPilotDot(72, ry + 16, _P.pilotColor(pObj.slot))
+            lcd.drawText(82, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 12), (pObj.checkedIn and C_TEXT or C_TEXT2) + BOLD)
 
             if pObj.checkedIn then
               local att = pObj.att or 1
@@ -4386,7 +4405,8 @@ local function drawColorUI(now)
           local rowBg = foc and C_SURF2 or C_SURF
           local qs = pObj.qState or 0
           local nmCol = (qs == 3) and C_MUTED or C_TEXT
-          lcd.drawText(26, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 11), nmCol + BOLD)
+          _P.drawPilotDot(30, ry + 16, _P.pilotColor(pObj.slot))
+          lcd.drawText(40, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 10), nmCol + BOLD)
 
           if qs == 2 then
             local fStr = (pObj.heatNum and pObj.heatNum > 0) and ("Flying · H" .. tostring(pObj.heatNum)) or "Flying"

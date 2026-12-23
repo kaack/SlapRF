@@ -339,6 +339,40 @@ function M.clipToPx(str, maxPx, flags, isBold)
   return string.sub(str, 1, 1)
 end
 
+-- Deterministic 32-color SlapRF pilot palette (matches internal/domain/pilot.go basePilotPalette)
+local PILOT_PALETTE_RGB = {
+  {239,68,68},   {59,130,246},  {16,185,129},  {245,158,11},  {168,85,247},  {6,182,212},   {236,72,153},  {132,204,22},
+  {249,115,22},  {20,184,166},  {99,102,241},  {234,179,8},   {251,113,133}, {56,189,248},  {192,132,252}, {74,222,128},
+  {244,63,94},   {37,99,235},   {5,150,105},   {217,119,6},   {147,51,234},  {8,145,178},   {219,39,119},  {101,163,13},
+  {234,88,12},   {13,148,136},  {79,70,229},   {202,138,4},   {225,29,72},   {2,132,199},   {124,58,237},  {22,163,74},
+}
+local PILOT_COLORS = nil
+
+function M.pilotColor(slotIdx)
+  if not PILOT_COLORS then
+    PILOT_COLORS = {}
+    local rgb = lcd.RGB or function() return 0 end
+    for i = 1, #PILOT_PALETTE_RGB do
+      local c = PILOT_PALETTE_RGB[i]
+      PILOT_COLORS[i] = rgb(c[1], c[2], c[3])
+    end
+  end
+  local n = #PILOT_COLORS
+  local idx = ((math.max(1, math.floor(slotIdx or 1)) - 1) % n) + 1
+  return PILOT_COLORS[idx]
+end
+
+-- 0-LVGL-op crisp 7x7 rounded pilot LED dot (direct RAM lcd.drawPoint)
+function M.drawPilotDot(cx, cy, col)
+  if not lcd.drawPoint then return end
+  for dy = -3, 3 do
+    local half = (math.abs(dy) == 3) and 1 or ((math.abs(dy) == 2) and 2 or 3)
+    for dx = -half, half do
+      lcd.drawPoint(cx + dx, cy + dy, col)
+    end
+  end
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN

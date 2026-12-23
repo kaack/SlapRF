@@ -2268,7 +2268,8 @@ local function drawColorUI(now)
               touchOnly = true, keepFocus = true,
               action = function() togglePilotCheckIn(pObj) end,
             }
-            lcd.drawText(68, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 16), (pObj.checkedIn and C_TEXT or C_TEXT2) + BOLD)
+            _P.drawPilotDot(72, ry + 16, _P.pilotColor(pObj.slot))
+            lcd.drawText(82, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 15), (pObj.checkedIn and C_TEXT or C_TEXT2) + BOLD)
 
             -- Inline Channel Pill (only shown when checked in)
             if pObj.checkedIn then
