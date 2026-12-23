@@ -4850,8 +4850,8 @@ local function drawColorUI(now)
       local ovMask = st.trackOvMask or 0
       local scopeShift = bit32.lshift(bit32.band(scopeTID, 0x07), 4)
 
-      drawBox(8, 42, LCD_W - 16, 28, C_SURF, C_BORDER, 7)
-      lcd.drawText(16, vcenter(42, 28, FH_TIN), "SCOPE", C_MUTED + (TINSIZE or SMLSIZE))
+      drawBox(8, 42, LCD_W - 16, 36, C_SURF, C_BORDER, 7)
+      lcd.drawText(16, vcenter(42, 36, FH_SML), "SCOPE", C_MUTED + SMLSIZE)
       local scopeItems = { { tid = 0, lbl = "All Timers", dot = nil } }
       for _, tm in ipairs(onTrack) do
         scopeItems[#scopeItems + 1] = {
@@ -4860,16 +4860,16 @@ local function drawColorUI(now)
           dot = tm.online and _P.pilotColor(tm.tid) or C_MUTED,
         }
       end
-      local sx = 64
+      local sx = 72
       for _, sc in ipairs(scopeItems) do
         local isAct = (scopeTID == sc.tid)
-        local txtW = _P.measureTextW(sc.lbl, TINSIZE or SMLSIZE, false)
-        local pw = math.max(46, txtW + (sc.dot and 22 or 14))
+        local txtW = _P.measureTextW(sc.lbl, SMLSIZE, false)
+        local pw = math.max(52, txtW + (sc.dot and 24 or 16))
         if sx + pw <= LCD_W - 14 then
           local scId = sc.tid
           local bIdx = #buttons + 1
           buttons[bIdx] = {
-            x = sx, y = 45, w = pw, h = 22, label = sc.lbl, target = "TRK_SCOPE_" .. tostring(scId), bypass = true,
+            x = sx, y = 47, w = pw, h = 26, label = sc.lbl, target = "TRK_SCOPE_" .. tostring(scId), bypass = true,
             action = function()
               if (st.trackRuleScope or 0) ~= scId then
                 st.trackRuleScope = scId
@@ -4880,22 +4880,22 @@ local function drawColorUI(now)
             end,
           }
           local bBrd = (focusIdx == bIdx) and C_ACCENT or (isAct and C_BORD_HI or C_SURF)
-          drawBox(sx, 45, pw, 22, isAct and C_SURF3 or C_SURF, bBrd, 5, C_SURF)
+          drawBox(sx, 47, pw, 26, isAct and C_SURF3 or C_SURF, bBrd, 5, C_SURF)
           if sc.dot then
             local cW = 9 + txtW
             local cX = sx + math.floor((pw - cW) / 2)
-            _P.drawSmallPilotDot(cX + 2, 56, sc.dot)
-            lcd.drawText(cX + 9, vcenter(45, 22, FH_TIN), sc.lbl, (isAct and C_TEXT or C_TEXT2) + (TINSIZE or SMLSIZE))
+            _P.drawSmallPilotDot(cX + 2, 60, sc.dot)
+            lcd.drawText(cX + 9, vcenter(47, 26, FH_SML), sc.lbl, (isAct and C_TEXT or C_TEXT2) + SMLSIZE)
           else
-            lcd.drawText(sx + math.floor(pw / 2), vcenter(45, 22, FH_TIN), sc.lbl, (isAct and C_TEXT or C_TEXT2) + CENTER + (TINSIZE or SMLSIZE))
+            lcd.drawText(sx + math.floor(pw / 2), vcenter(47, 26, FH_SML), sc.lbl, (isAct and C_TEXT or C_TEXT2) + CENTER + SMLSIZE)
           end
-          sx = sx + pw + 4
+          sx = sx + pw + 5
         end
       end
 
       local showRfSens = (st.hasRfSens ~= false)
       if focusIdx == 0 and ruleEdit == nil then focusIdx = #buttons + 1 end
-      drawBox(8, 75, LCD_W - 16, showRfSens and 156 or 126, C_SURF, C_BORDER, 8)
+      drawBox(8, 84, LCD_W - 16, showRfSens and 156 or 126, C_SURF, C_BORDER, 8)
 
       local numRows = {
         {
@@ -4929,7 +4929,7 @@ local function drawColorUI(now)
 
       for i = 1, #numRows do
         local r = numRows[i]
-        local ry = 78 + (i - 1) * 29
+        local ry = 87 + (i - 1) * 29
         local editing = (ruleEdit ~= nil and ruleEdit.key == r.key)
         local isCust = (scopeTID > 0) and bit32.btest(ovMask, r.ovBit)
         local rIdx = #buttons + 1
@@ -4958,7 +4958,7 @@ local function drawColorUI(now)
       end
 
       -- Row 4: Beep on Cross
-      local beepY = 78 + 3 * 29
+      local beepY = 87 + 3 * 29
       local beepEditing = (ruleEdit ~= nil and ruleEdit.key == "beepMode")
       local beepVal = beepEditing and ruleEdit.val or (st.beepMode or 1)
       local isSimpleBeep = (st.beepSimple == true)
@@ -5019,7 +5019,7 @@ local function drawColorUI(now)
       end
 
       if showRfSens then
-        local rfY = 78 + 4 * 29
+        local rfY = 87 + 4 * 29
         local rfVal = (ruleEdit and ruleEdit.key == "rfSens") and ruleEdit.val or (st.rfSensPct or 50)
         local rfEdit = (ruleEdit ~= nil and ruleEdit.key == "rfSens")
         local isRfCust = (scopeTID > 0) and bit32.btest(ovMask, 0x10)
