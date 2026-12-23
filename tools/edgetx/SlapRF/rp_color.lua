@@ -2257,7 +2257,14 @@ local function drawColorUI(now)
             buttons[bIdx].inActiveList = inQueue
           else
             drawBox(cx, ry, colW, 24, bg, bord, 5)
-            lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), txt, fg + CENTER + SMLSIZE)
+            local hasPilotBar = seat and (seat.mine or seat.kind == 0) and txt ~= "--"
+            if hasPilotBar then
+              local barSlot = (seat.mine and me.slot and me.slot > 0) and me.slot or ch
+              _P.drawPilotBar(cx + 4, ry + 5, 14, _P.pilotColor(barSlot))
+              lcd.drawText(cx + 3 + math.floor((colW - 3) / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(txt, colW - 12, SMLSIZE, false), fg + CENTER + SMLSIZE)
+            else
+              lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), txt, fg + CENTER + SMLSIZE)
+            end
           end
         end
       end

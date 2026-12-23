@@ -3787,13 +3787,18 @@ local function drawColorUI(now)
           for ch = 1, 4 do
             local cx = 82 + (ch - 1) * colStep
             local s = sList and sList[ch]
-            local nm = (s and s.name and s.name ~= "---" and s.name ~= "") and clipStr(s.name, 10) or "--"
-            local isEmpty = (nm == "--")
+            local rawNm = (s and s.name and s.name ~= "---" and s.name ~= "") and s.name or "--"
+            local isEmpty = (rawNm == "--")
             local cBg = isDone and C_DIS_BG or (foc and C_SURF2 or C_SURF)
             local cFg = isDone and C_DIS_TEXT or (isEmpty and C_MUTED or C_TEXT2)
             local cBord = isDone and C_DIS_BORD or (foc and C_BORD_HI or C_BORDER)
             drawBox(cx, ry, colW, 24, cBg, cBord, 5)
-            lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), isWait and isEmpty and "--" or nm, cFg + CENTER + SMLSIZE)
+            if not isEmpty then
+              _P.drawPilotBar(cx + 4, ry + 5, 14, _P.pilotColor(resolvePilotSlot(rawNm, ch)))
+              lcd.drawText(cx + 3 + math.floor((colW - 3) / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(rawNm, colW - 12, SMLSIZE, false), cFg + CENTER + SMLSIZE)
+            else
+              lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), "--", cFg + CENTER + SMLSIZE)
+            end
           end
         end
 

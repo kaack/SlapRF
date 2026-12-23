@@ -387,6 +387,15 @@ function M.drawPilotDot(cx, cy, col)
   end
 end
 
+-- 0-LVGL-op crisp 2px vertical pilot color accent bar (for compact Schedule cells)
+function M.drawPilotBar(x, y, h, col)
+  if not lcd.drawPoint then return end
+  for dy = 0, h - 1 do
+    lcd.drawPoint(x,     y + dy, col)
+    lcd.drawPoint(x + 1, y + dy, col)
+  end
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN
