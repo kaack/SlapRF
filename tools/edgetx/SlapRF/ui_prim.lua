@@ -398,6 +398,24 @@ function M.drawSmallPilotDot(cx, cy, col)
   end
 end
 
+-- 0-LVGL-op compact 5x5 multicolored conic LED dot (matches web app "All" timers pill)
+function M.drawMultiColorDot(cx, cy)
+  if not lcd.drawPoint then return end
+  local cTL = M.pilotColor(1) -- red
+  local cTR = M.pilotColor(2) -- blue
+  local cBL = M.pilotColor(3) -- emerald
+  local cBR = M.pilotColor(5) -- purple
+  local cMid = M.pilotColor(4) -- amber center
+  for dy = -2, 2 do
+    local half = (math.abs(dy) == 2) and 1 or 2
+    for dx = -half, half do
+      local col = (dx == 0 and dy == 0) and cMid
+        or (dy < 0 and (dx <= 0 and cTL or cTR) or (dx < 0 and cBL or cBR))
+      lcd.drawPoint(cx + dx, cy + dy, col)
+    end
+  end
+end
+
 -- 0-LVGL-op crisp 2px vertical pilot color accent bar (for compact Schedule cells)
 function M.drawPilotBar(x, y, h, col)
   if not lcd.drawPoint then return end

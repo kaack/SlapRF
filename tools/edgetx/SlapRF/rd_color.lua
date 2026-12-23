@@ -4890,7 +4890,7 @@ local function drawColorUI(now)
 
       drawBox(8, 42, LCD_W - 16, 36, C_SURF, C_BORDER, 7)
       lcd.drawText(16, vcenter(42, 36, FH_SML), "SCOPE", C_MUTED + SMLSIZE)
-      local scopeItems = { { tid = 0, lbl = "All Timers", dot = nil } }
+      local scopeItems = { { tid = 0, lbl = "All", multiDot = true } }
       for _, tm in ipairs(onTrack) do
         scopeItems[#scopeItems + 1] = {
           tid = tm.tid,
@@ -4902,7 +4902,7 @@ local function drawColorUI(now)
       for _, sc in ipairs(scopeItems) do
         local isAct = (scopeTID == sc.tid)
         local txtW = _P.measureTextW(sc.lbl, SMLSIZE, false)
-        local pw = math.max(52, txtW + (sc.dot and 24 or 16))
+        local pw = math.max(52, txtW + 24)
         if sx + pw <= LCD_W - 14 then
           local scId = sc.tid
           local bIdx = #buttons + 1
@@ -4921,14 +4921,14 @@ local function drawColorUI(now)
           }
           local bBrd = (listActive ~= "track_rules" and focusIdx == bIdx) and C_ACCENT or (isAct and C_BORD_HI or C_SURF)
           drawBox(sx, 47, pw, 26, isAct and C_SURF3 or C_SURF, bBrd, 5, C_SURF)
-          if sc.dot then
-            local cW = 9 + txtW
-            local cX = sx + math.floor((pw - cW) / 2)
-            _P.drawSmallPilotDot(cX + 2, 60, sc.dot)
-            lcd.drawText(cX + 9, vcenter(47, 26, FH_SML), sc.lbl, (isAct and C_TEXT or C_TEXT2) + SMLSIZE)
+          local cW = 9 + txtW
+          local cX = sx + math.floor((pw - cW) / 2)
+          if sc.multiDot then
+            _P.drawMultiColorDot(cX + 2, 60)
           else
-            lcd.drawText(sx + math.floor(pw / 2), vcenter(47, 26, FH_SML), sc.lbl, (isAct and C_TEXT or C_TEXT2) + CENTER + SMLSIZE)
+            _P.drawSmallPilotDot(cX + 2, 60, sc.dot)
           end
+          lcd.drawText(cX + 9, vcenter(47, 26, FH_SML), sc.lbl, (isAct and C_TEXT or C_TEXT2) + SMLSIZE)
           sx = sx + pw + 5
         end
       end
