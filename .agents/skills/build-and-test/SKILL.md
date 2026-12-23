@@ -85,6 +85,8 @@ go run ./cmd/build-portable -skip-web -goos darwin -goarch amd64 -out ./dist/sla
 go test ./...
 ```
 - `go test ./web/...` bundles `web/src/__tests__/*.test.ts` and runs all frontend unit tests inside headless Chrome/Edge in ~4 seconds.
+- `go test ./tools/edgetx/...` syntax-checks all EdgeTX Lua scripts under Fengari and runs Lua static regression invariants.
+- **Bug-Fix Regression Test Habit**: Whenever a developer or user identifies a bug, treat it as a signal that test coverage is missing — add a focused unit or regression test in the owning package (`internal/api/*_test.go`, `internal/tracker/*_test.go`, `tools/edgetx/lua_regression_test.go`, or `web/src/__tests__/*.test.ts`) that would have caught the bug, and run it before finishing.
 - **Frontend Test Isolation Note**: All `web/src/__tests__/` specs run in a single browser page session. Chromium throttles `history.pushState`/`replaceState` after 100 calls per 10 seconds; always use router helpers (`pushAppHash`, `replaceAppHash`, and `resetTestEnvironment()` in `web/src/__tests__/harness.ts`) so URL hash changes fall back cleanly when rate-limited.
 
 ### Playwright End-to-End Verification Suite (`e2e/`)
