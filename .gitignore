@@ -5,6 +5,7 @@
 /fpvtimer
 /slaprf
 /slaprf-*
+/edgetx-sim
 
 # OS / Editor / Python cache artifacts
 .DS_Store
