@@ -41,6 +41,8 @@ local K = {
   CMD_DIR_SELECT_PRAC = 0x33,
   CMD_DIR_CREATE_PRAC = 0x34,
   CMD_PRAC_LAP_FILTER = 0x35,
+  CMD_TRACK_GATE_ACT = 0x3A,
+  CMD_PRAC_TRACK_RULE = 0x3B,
   CMD_PILOT_CLAIM = 0x40,
   CMD_PILOT_UNBIND = 0x41,
   CMD_PILOT_CREATE = 0x4A,
@@ -418,6 +420,10 @@ local function activePollTarget()
     return 0x17, 2
   end
   if tab == 4 then
+    local sc = ((st.trackSubTab or 1) == 2) and (st.trackRuleScope or 0) or 0
+    if sc > 0 and sc <= 7 then
+      return K.PAGE_PRAC_LAPS, 0x10 + sc
+    end
     return K.PAGE_PRAC_LAPS, 0x1F
   end
   if tab == 2 and (chanEditPilot == nil or chanEditPilot.mode ~= "hub") then
@@ -662,6 +668,36 @@ local function parseLapsPage(d)
     else
       st.beepSimple = false
       st.hasRfSens = true
+    end
+    st.trackRuleScopeResp = d[14] or 0
+    st.trackOvMask = d[15] or 0
+    local tCnt = math.min(6, d[16] or 0)
+    local tList = {}
+    for ti = 1, tCnt do
+      local tb = 17 + (ti - 1) * 6
+      local tid = d[tb] or 0
+      if tid > 0 then
+        local tfl = d[tb + 1] or 0
+        local lbl = string.gsub(readAscii(d, tb + 3, 3), "%s+$", "")
+        if lbl == "" then lbl = "T" .. tostring(tid) end
+        tList[#tList + 1] = {
+          tid = tid,
+          online = bit32.btest(tfl, 0x01),
+          onTrack = bit32.btest(tfl, 0x02),
+          isSF = bit32.btest(tfl, 0x04),
+          pos1 = bit32.rshift(tfl, 4),
+          batt = d[tb + 2] or 255,
+          label = lbl,
+        }
+      end
+    end
+    st.trackTimers = tList
+    if (st.trackRuleScope or 0) > 0 then
+      local foundSc = false
+      for _, tm in ipairs(tList) do
+        if tm.tid == st.trackRuleScope and tm.onTrack then foundSc = true; break end
+      end
+      if not foundSc then st.trackRuleScope = 0 end
     end
     lastServerTick = getTime()
     return
@@ -2713,189 +2749,340 @@ local function drawColorUI(now)
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
     buttons[#buttons].touchOnly = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Track", C_TEXT + BOLD)
-    if armedNow then drawArmLockPill(394) end
+    local tSub = st.trackSubTab or 1
+    drawSegmentedTabs({ "Gates", "Rules" }, tSub, function(idx)
+      if st.trackSubTab ~= idx then
+        st.trackSubTab = idx
+        ruleEdit = nil
+        focusIdx = 0
+        lastPollTick = 0
+        uiDirty = true
+      end
+    end, 296, 176)
 
-    local showRfSens = (st.hasRfSens ~= false)
-    if focusIdx == 0 and ruleEdit == nil then focusIdx = #buttons + 1 end
-    drawBox(8, 44, LCD_W - 16, showRfSens and 198 or 136, C_SURF, C_BORDER, 8)
+    local tList = st.trackTimers or {}
+    local onTrack = {}
+    for _, tm in ipairs(tList) do
+      if tm.onTrack then onTrack[#onTrack + 1] = tm end
+    end
 
-    local numRows = {
-      {
-        key = "minLap", lbl = "Min Lap Time", target = "RULE_MINLAP",
-        val = (ruleEdit and ruleEdit.key == "minLap") and ruleEdit.val or st.minLapSec,
-        fmt = function(v) return tostring(v) .. "s" end,
-        step = 1, min = 2, max = 120,
-        commit = function(v) st.minLapSec = v; sendCmd(K.CMD_PRAC_MIN_LAP, v, 1, "Min-Lap " .. v .. "s", false) end,
-      },
-      {
-        key = "maxLap", lbl = "Max Lap Time", target = "RULE_MAXLAP",
-        val = (ruleEdit and ruleEdit.key == "maxLap") and ruleEdit.val or (st.maxLapSec or 0),
-        fmt = function(v) return (v <= 0) and "OFF" or (tostring(v) .. "s") end,
-        step = 5, min = 0, max = 300,
-        commit = function(v)
-          st.maxLapSec = v
-          sendCmd(K.CMD_PRAC_MAX_LAP, bit32.band(v, 0xFF), bit32.rshift(v, 8), v <= 0 and "Max-Lap OFF" or ("Max-Lap " .. v .. "s"), false)
-        end,
-      },
-      {
-        key = "minCross", lbl = "Min Crossing", target = "RULE_MINCROSS",
-        val = (ruleEdit and ruleEdit.key == "minCross") and ruleEdit.val or (st.minCrossCs or 10),
-        fmt = function(v) return string.format("%.2fs", v / 100.0) end,
-        step = 5, min = 0, max = 200,
-        commit = function(v)
-          st.minCrossCs = v
-          sendCmd(K.CMD_PRAC_MIN_CROSS, v, 0, string.format("Min-Cross %.2fs", v / 100.0), false)
-        end,
-      },
-    }
+    if tSub == 1 then
+      -- Visual Track Strip (y=42..88)
+      drawBox(8, 42, LCD_W - 16, 46, C_SURF, C_BORDER, 8)
+      if lcd.drawPoint then
+        for px = 22, LCD_W - 22 do
+          if (px % 9) < 5 then
+            lcd.drawPoint(px, 65, C_BORD_HI)
+            lcd.drawPoint(px, 66, C_BORD_HI)
+          end
+        end
+      end
+      if #onTrack == 0 then
+        _P.drawTrackCircle(240, 65, 13, C_BORD_HI, C_BG, true)
+      else
+        local stepX = math.min(72, math.floor(380 / math.max(1, #onTrack)))
+        local startX = 240 - math.floor(((#onTrack - 1) * stepX) / 2)
+        for gi, tm in ipairs(onTrack) do
+          local cx = startX + (gi - 1) * stepX
+          local col = tm.online and _P.pilotColor(tm.tid) or C_MUTED
+          if gi == 1 and tm.online then
+            _P.drawTrackCircle(cx, 65, 16, C_GOOD, nil, false)
+          end
+          _P.drawTrackCircle(cx, 65, 13, col, C_SURF2, false)
+          lcd.drawText(cx, vcenter(52, 26, FH_TIN), clipStr(tm.label, 3), (tm.online and C_TEXT or C_MUTED) + CENTER + (TINSIZE or SMLSIZE))
+          if gi < #onTrack then
+            drawChevron(cx + math.floor(stepX / 2), 65, 1, 3, C_MUTED)
+          end
+        end
+      end
 
-    for i = 1, #numRows do
-      local r = numRows[i]
-      local ry = 46 + (i - 1) * 32
-      local editing = (ruleEdit ~= nil and ruleEdit.key == r.key)
-      local rIdx = #buttons + 1
-      buttons[rIdx] = {
-        x = 12, y = ry, w = LCD_W - 24, h = 30,
-        label = r.lbl, target = r.target,
+      -- Detected Timers & Track Order Card (y=94..242)
+      drawBox(8, 94, LCD_W - 16, 148, C_SURF, C_BORDER, 8)
+      lcd.drawFilledRectangle(9, 95, LCD_W - 18, 20, C_BG)
+      lcd.drawText(18, vcenter(95, 20, FH_TIN), string.format("TIMERS (%d ON TRACK)", #onTrack), C_MUTED + (TINSIZE or SMLSIZE))
+      lcd.drawText(LCD_W - 18, vcenter(95, 20, FH_TIN), "ORDER & TRACK", C_MUTED + RIGHT + (TINSIZE or SMLSIZE))
+
+      if #tList == 0 then
+        lcd.drawText(LCD_W / 2, 152, "No Timers Detected", C_TEXT + CENTER + BOLD)
+        lcd.drawText(LCD_W / 2, 174, "Power on a timer or connect via USB / BLE / LAN", C_MUTED + CENTER + SMLSIZE)
+      else
+        local maxVis = 4
+        local tSc = math.max(0, math.min(math.max(0, #tList - maxVis), st.trackScroll or 0))
+        st.trackScroll = tSc
+        if focusIdx == 0 then focusIdx = #buttons + 1 end
+        for vi = 1, math.min(maxVis, #tList - tSc) do
+          local tm = tList[tSc + vi]
+          local ry = 116 + (vi - 1) * 31
+          local isStart = tm.onTrack and (tm.isSF or tm.pos1 == 1)
+          local canUp = tm.onTrack and (tm.pos1 > 1)
+          local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
+          local tid = tm.tid
+          local tLbl = tm.label
+          if vi > 1 and lcd.drawPoint then
+            for lx = 14, LCD_W - 14, 2 do lcd.drawPoint(lx, ry, C_BORDER) end
+          end
+
+          drawBox(18, ry + 5, 22, 20, isStart and C_GOOD_BG or C_BG, isStart and C_GOOD_BORD or C_BORDER, 4, C_SURF)
+          _P.drawCheckeredFlag(23, ry + 10, isStart and C_GOOD or C_MUTED)
+
+          _P.drawSmallPilotDot(51, ry + 15, tm.online and _P.pilotColor(tid) or C_MUTED)
+          lcd.drawText(60, vcenter(ry, 31, FH_STD), clipStr(tLbl, 4), (tm.online and C_TEXT or C_MUTED) + BOLD)
+          drawPill(96, ry + 6, 36, 18, tm.online and "ON" or "OFF",
+            tm.online and C_GOOD or C_MUTED,
+            tm.online and C_GOOD_BG or C_SURF2,
+            tm.online and C_GOOD_BORD or C_BORDER, C_SURF, true)
+          if tm.online and tm.batt <= 100 then
+            lcd.drawText(140, vcenter(ry, 31, FH_SML), tostring(tm.batt) .. "%", C_MUTED + SMLSIZE)
+          end
+
+          local addTinyIconBtn = function(bx, by, bw, bh, glyph, disabled, hitKey, fn)
+            local bBg = disabled and C_DIS_BG or C_SURF2
+            local bBrd = disabled and C_DIS_BORD or C_BORD_HI
+            local gCol = disabled and C_DIS_TEXT or C_TEXT
+            if not disabled then
+              local idx = #buttons + 1
+              buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, action = fn }
+              if focusIdx == idx then bBrd = C_ACCENT end
+            end
+            drawBox(bx, by, bw, bh, bBg, bBrd, 5, C_SURF)
+            _P.drawTinyBtnGlyph(bx + math.floor(bw / 2), by + math.floor(bh / 2), glyph, gCol)
+          end
+
+          if tm.onTrack then
+            addTinyIconBtn(366, ry + 3, 28, 24, "up", not canUp, "TRK_UP_" .. tostring(tid), function()
+              sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 3, "Moved " .. tLbl .. " up", false)
+            end)
+            addTinyIconBtn(399, ry + 3, 28, 24, "down", not canDn, "TRK_DN_" .. tostring(tid), function()
+              sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 4, "Moved " .. tLbl .. " down", false)
+            end)
+            addTinyIconBtn(432, ry + 3, 30, 24, "minus", false, "TRK_REM_" .. tostring(tid), function()
+              sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 2, "Removed " .. tLbl, false)
+            end)
+          else
+            addTinyIconBtn(432, ry + 3, 30, 24, "plus", false, "TRK_ADD_" .. tostring(tid), function()
+              sendCmd(K.CMD_TRACK_GATE_ACT, tid, 0x80 + 1, "Added " .. tLbl .. " to track", false)
+            end)
+          end
+        end
+      end
+    else
+      local scopeTID = st.trackRuleScope or 0
+      local ovMask = st.trackOvMask or 0
+      local scopeShift = bit32.lshift(bit32.band(scopeTID, 0x07), 4)
+
+      drawBox(8, 42, LCD_W - 16, 28, C_SURF, C_BORDER, 7)
+      lcd.drawText(16, vcenter(42, 28, FH_TIN), "SCOPE", C_MUTED + (TINSIZE or SMLSIZE))
+      local scopeItems = { { tid = 0, lbl = "All Timers", dot = nil } }
+      for gi, tm in ipairs(onTrack) do
+        scopeItems[#scopeItems + 1] = {
+          tid = tm.tid,
+          lbl = (gi == 1) and (tm.label .. " S/F") or tm.label,
+          dot = tm.online and _P.pilotColor(tm.tid) or C_MUTED,
+        }
+      end
+      local sx = 64
+      for _, sc in ipairs(scopeItems) do
+        local isAct = (scopeTID == sc.tid)
+        local pw = math.max(46, _P.measureTextW(sc.lbl, TINSIZE or SMLSIZE, false) + (sc.dot and 22 or 14))
+        if sx + pw <= LCD_W - 14 then
+          local scId = sc.tid
+          local bIdx = #buttons + 1
+          buttons[bIdx] = {
+            x = sx, y = 45, w = pw, h = 22, label = sc.lbl, target = "TRK_SCOPE_" .. tostring(scId), bypass = true,
+            action = function()
+              if (st.trackRuleScope or 0) ~= scId then
+                st.trackRuleScope = scId
+                ruleEdit = nil
+                lastPollTick = 0
+                uiDirty = true
+              end
+            end,
+          }
+          local bBrd = (focusIdx == bIdx) and C_ACCENT or (isAct and C_BORD_HI or C_SURF)
+          drawBox(sx, 45, pw, 22, isAct and C_SURF3 or C_SURF, bBrd, 5, C_SURF)
+          if sc.dot then
+            _P.drawSmallPilotDot(sx + 8, 56, sc.dot)
+            lcd.drawText(sx + 15, vcenter(45, 22, FH_TIN), sc.lbl, (isAct and C_TEXT or C_TEXT2) + (TINSIZE or SMLSIZE))
+          else
+            lcd.drawText(sx + math.floor(pw / 2), vcenter(45, 22, FH_TIN), sc.lbl, (isAct and C_TEXT or C_TEXT2) + CENTER + (TINSIZE or SMLSIZE))
+          end
+          sx = sx + pw + 4
+        end
+      end
+
+      local showRfSens = (st.hasRfSens ~= false)
+      if focusIdx == 0 and ruleEdit == nil then focusIdx = #buttons + 1 end
+      drawBox(8, 75, LCD_W - 16, showRfSens and 168 or 124, C_SURF, C_BORDER, 8)
+
+      local numRows = {
+        {
+          key = "minLap", lbl = "Min Lap Time", target = "RULE_MINLAP", ovBit = 0x01,
+          val = (ruleEdit and ruleEdit.key == "minLap") and ruleEdit.val or st.minLapSec,
+          fmt = function(v) return tostring(v) .. "s" end,
+          step = 1, min = 2, max = 120,
+          commit = function(v) st.minLapSec = v; sendCmd(K.CMD_PRAC_TRACK_RULE, v, scopeShift + 1, "Min-Lap " .. v .. "s", false) end,
+        },
+        {
+          key = "maxLap", lbl = "Max Lap Time", target = "RULE_MAXLAP", ovBit = 0x02,
+          val = (ruleEdit and ruleEdit.key == "maxLap") and ruleEdit.val or (st.maxLapSec or 0),
+          fmt = function(v) return (v <= 0) and "OFF" or (tostring(v) .. "s") end,
+          step = 5, min = 0, max = 300,
+          commit = function(v)
+            st.maxLapSec = v
+            sendCmd(K.CMD_PRAC_TRACK_RULE, math.floor(v / 5), scopeShift + 3, v <= 0 and "Max-Lap OFF" or ("Max-Lap " .. v .. "s"), false)
+          end,
+        },
+        {
+          key = "minCross", lbl = "Min Crossing", target = "RULE_MINCROSS", ovBit = 0x04,
+          val = (ruleEdit and ruleEdit.key == "minCross") and ruleEdit.val or (st.minCrossCs or 10),
+          fmt = function(v) return string.format("%.2fs", v / 100.0) end,
+          step = 5, min = 0, max = 200,
+          commit = function(v)
+            st.minCrossCs = v
+            sendCmd(K.CMD_PRAC_TRACK_RULE, v, scopeShift + 4, string.format("Min-Cross %.2fs", v / 100.0), false)
+          end,
+        },
+      }
+
+      for i = 1, #numRows do
+        local r = numRows[i]
+        local ry = 78 + (i - 1) * 29
+        local editing = (ruleEdit ~= nil and ruleEdit.key == r.key)
+        local isCust = (scopeTID > 0) and bit32.btest(ovMask, r.ovBit)
+        local rIdx = #buttons + 1
+        buttons[rIdx] = {
+          x = 12, y = ry, w = LCD_W - 24, h = 28,
+          label = r.lbl, target = r.target,
+          action = function()
+            if ruleEdit and ruleEdit.key == r.key then
+              local v = ruleEdit.val
+              ruleEdit = nil
+              r.commit(v)
+            else
+              ruleEdit = { key = r.key, val = r.val, step = r.step, min = r.min, max = r.max }
+            end
+          end,
+        }
+        local foc = (ruleEdit == nil) and (focusIdx == rIdx)
+        if foc then lcd.drawFilledRectangle(9, ry, LCD_W - 18, 28, C_SURF2) end
+        if editing or foc then drawChevron(22, ry + 14, 1, 4, C_ACCENT) end
+        lcd.drawText(34, vcenter(ry, 28, FH_STD), r.lbl, C_TEXT + BOLD)
+        if isCust then
+          lcd.drawText(180, vcenter(ry, 28, FH_TIN), "CUSTOM", C_SEM.revFg + (TINSIZE or SMLSIZE))
+        end
+        drawBox(372, ry + 2, 86, 23, editing and C_ACC_BG or C_SURF2, editing and C_ACCENT or (isCust and C_SEM.revBd or C_BORD_HI), 5, C_SURF)
+        lcd.drawText(415, vcenter(ry + 2, 23, FH_SML), r.fmt(r.val), (editing and C_ACCENT or (isCust and C_SEM.revFg or C_TEXT)) + CENTER + SMLSIZE)
+      end
+
+      local beepY = 78 + 3 * 29
+      local beepEditing = (ruleEdit ~= nil and ruleEdit.key == "beepMode")
+      local beepVal = beepEditing and ruleEdit.val or (st.beepMode or 1)
+      local isSimpleBeep = (st.beepSimple == true)
+      local isBeepCust = (scopeTID > 0) and bit32.btest(ovMask, 0x08)
+      local beepOpts = isSimpleBeep
+        and { { code = 0, lbl = "OFF", toast = "Beep OFF" }, { code = 2, lbl = "ON", toast = "Beep ON" } }
+        or  { { code = 0, lbl = "OFF", toast = "Beep OFF" }, { code = 1, lbl = "ENT", toast = "Beep ENTER" }, { code = 2, lbl = "PK", toast = "Beep PEAK" }, { code = 3, lbl = "EXT", toast = "Beep EXIT" } }
+      local segW = isSimpleBeep and 104 or 176
+      local cellW = math.floor(segW / #beepOpts)
+      local segX = 458 - segW
+      local bRowIdx = #buttons + 1
+      buttons[bRowIdx] = {
+        x = 12, y = beepY, w = segX - 16, h = 28,
+        label = "Beep on Cross", target = "RULE_BEEPMODE",
         action = function()
-          if ruleEdit and ruleEdit.key == r.key then
+          if beepEditing then
             local v = ruleEdit.val
             ruleEdit = nil
-            r.commit(v)
+            st.beepMode = v
+            sendCmd(K.CMD_PRAC_TRACK_RULE, v, scopeShift + 5, (v == 0) and "Beep OFF" or (isSimpleBeep and "Beep ON" or ("Beep " .. (({[1]="ENTER",[2]="PEAK",[3]="EXIT"})[v] or "ON"))), false)
+          elseif isSimpleBeep then
+            local nxt = (beepVal == 0) and 2 or 0
+            st.beepMode = nxt
+            sendCmd(K.CMD_PRAC_TRACK_RULE, nxt, scopeShift + 5, nxt == 0 and "Beep OFF" or "Beep ON", false)
           else
-            ruleEdit = { key = r.key, val = r.val, step = r.step, min = r.min, max = r.max }
+            ruleEdit = { key = "beepMode", val = beepVal, step = 1, min = 0, max = 3 }
           end
         end,
       }
-      local foc = (ruleEdit == nil) and (focusIdx == rIdx)
-      if foc then
-        lcd.drawFilledRectangle(9, ry, LCD_W - 18, 30, C_SURF2)
+      local bFoc = (ruleEdit == nil) and (focusIdx == bRowIdx)
+      if bFoc then lcd.drawFilledRectangle(9, beepY, LCD_W - 18, 28, C_SURF2) end
+      if beepEditing or bFoc then drawChevron(22, beepY + 14, 1, 4, C_ACCENT) end
+      lcd.drawText(34, vcenter(beepY, 28, FH_STD), "Beep on Cross", C_TEXT + BOLD)
+      if isBeepCust then
+        lcd.drawText(180, vcenter(beepY, 28, FH_TIN), "CUSTOM", C_SEM.revFg + (TINSIZE or SMLSIZE))
       end
-      if editing or foc then
-        drawChevron(22, ry + 15, 1, 4, C_ACCENT)
-      end
-      lcd.drawText(34, vcenter(ry, 30, FH_STD), r.lbl, C_TEXT + BOLD)
-      drawBox(372, ry + 3, 86, 24, editing and C_ACC_BG or C_SURF2, editing and C_ACCENT or C_BORD_HI, 5, C_SURF)
-      if editing then
-        lcd.drawRectangle(373, ry + 4, 84, 22, C_ACCENT)
-      end
-      lcd.drawText(415, vcenter(ry + 3, 24, FH_SML), r.fmt(r.val), (editing and C_ACCENT or C_TEXT) + CENTER + SMLSIZE)
-    end
-
-    -- Row 4: Beep on Cross (adapts to timer/detector: 2-way OFF | ON for AI/external timers, 4-way OFF | ENT | PK | EXT for SlapRF RSSI)
-    local beepY = 46 + 3 * 32
-    local beepEditing = (ruleEdit ~= nil and ruleEdit.key == "beepMode")
-    local beepVal = beepEditing and ruleEdit.val or (st.beepMode or 1)
-    local isSimpleBeep = (st.beepSimple == true)
-    local beepOpts = isSimpleBeep
-      and { { code = 0, lbl = "OFF", toast = "Beep OFF" }, { code = 2, lbl = "ON", toast = "Beep ON" } }
-      or  { { code = 0, lbl = "OFF", toast = "Beep OFF" }, { code = 1, lbl = "ENT", toast = "Beep ENTER" }, { code = 2, lbl = "PK", toast = "Beep PEAK" }, { code = 3, lbl = "EXT", toast = "Beep EXIT" } }
-    local segW = isSimpleBeep and 104 or 176
-    local cellW = math.floor(segW / #beepOpts)
-    local segX = 458 - segW
-    local bRowIdx = #buttons + 1
-    buttons[bRowIdx] = {
-      x = 12, y = beepY, w = segX - 16, h = 30,
-      label = "Beep on Cross", target = "RULE_BEEPMODE",
-      action = function()
-        if beepEditing then
-          local v = ruleEdit.val
-          ruleEdit = nil
-          st.beepMode = v
-          sendCmd(K.CMD_PRAC_BEEP_MODE, v, 0, (v == 0) and "Beep OFF" or (isSimpleBeep and "Beep ON" or ("Beep " .. (({[1]="ENTER",[2]="PEAK",[3]="EXIT"})[v] or "ON"))), false)
-        elseif isSimpleBeep then
-          local nxt = (beepVal == 0) and 2 or 0
-          st.beepMode = nxt
-          sendCmd(K.CMD_PRAC_BEEP_MODE, nxt, 0, nxt == 0 and "Beep OFF" or "Beep ON", false)
-        else
-          ruleEdit = { key = "beepMode", val = beepVal, step = 1, min = 0, max = 3 }
+      drawBox(segX, beepY + 2, segW, 23, C_BG, beepEditing and C_ACCENT or C_BORDER, 5, bFoc and C_SURF2 or C_SURF)
+      for oi, opt in ipairs(beepOpts) do
+        local ox = segX + (oi - 1) * cellW
+        if oi > 1 then lcd.drawLine(ox, beepY + 5, ox, beepY + 21, SOLID, C_BORDER) end
+        local isOn = isSimpleBeep
+          and ((opt.code == 0 and beepVal == 0) or (opt.code ~= 0 and beepVal ~= 0))
+          or (beepVal == opt.code)
+        if isOn then
+          drawBox(ox + 1, beepY + 3, cellW - 2, 21, beepEditing and C_ACC_BG or C_SURF3, beepEditing and C_ACCENT or C_BORD_HI, 4, C_BG)
         end
-      end,
-    }
-    local bFoc = (ruleEdit == nil) and (focusIdx == bRowIdx)
-    if bFoc then
-      lcd.drawFilledRectangle(9, beepY, LCD_W - 18, 30, C_SURF2)
-    end
-    if beepEditing or bFoc then
-      drawChevron(22, beepY + 15, 1, 4, C_ACCENT)
-    end
-    lcd.drawText(34, vcenter(beepY, 30, FH_STD), "Beep on Cross", C_TEXT + BOLD)
-    drawBox(segX, beepY + 3, segW, 24, C_BG, beepEditing and C_ACCENT or C_BORDER, 5, bFoc and C_SURF2 or C_SURF)
-    for oi, opt in ipairs(beepOpts) do
-      local ox = segX + (oi - 1) * cellW
-      if oi > 1 then
-        lcd.drawLine(ox, beepY + 6, ox, beepY + 23, SOLID, C_BORDER)
+        lcd.drawText(ox + math.floor(cellW / 2), vcenter(beepY + 2, 23, FH_TIN), opt.lbl, (isOn and (beepEditing and C_ACCENT or C_TEXT) or C_MUTED) + CENTER + (TINSIZE or SMLSIZE))
+        local cCode, cToast = opt.code, opt.toast
+        buttons[#buttons + 1] = {
+          x = ox, y = beepY, w = cellW, h = 28,
+          label = opt.lbl, target = "BEEP_" .. opt.lbl, touchOnly = true, keepFocus = true,
+          action = function()
+            ruleEdit = nil
+            st.beepMode = cCode
+            sendCmd(K.CMD_PRAC_TRACK_RULE, cCode, scopeShift + 5, cToast, false)
+          end,
+        }
       end
-      local isOn = isSimpleBeep
-        and ((opt.code == 0 and beepVal == 0) or (opt.code ~= 0 and beepVal ~= 0))
-        or (beepVal == opt.code)
-      if isOn then
-        drawBox(ox + 1, beepY + 4, cellW - 2, 22, beepEditing and C_ACC_BG or C_SURF3, beepEditing and C_ACCENT or C_BORD_HI, 4, C_BG)
-      end
-      lcd.drawText(ox + math.floor(cellW / 2), vcenter(beepY + 3, 24, FH_TIN), opt.lbl, (isOn and (beepEditing and C_ACCENT or C_TEXT) or C_MUTED) + CENTER + (TINSIZE or SMLSIZE))
-      local cCode, cToast = opt.code, opt.toast
-      buttons[#buttons + 1] = {
-        x = ox, y = beepY, w = cellW, h = 30,
-        label = opt.lbl, target = "BEEP_" .. opt.lbl, touchOnly = true, keepFocus = true,
-        action = function()
-          ruleEdit = nil
-          st.beepMode = cCode
-          sendCmd(K.CMD_PRAC_BEEP_MODE, cCode, 0, cToast, false)
-        end,
-      }
-    end
 
-    -- Row 5: RF Sensitivity (SlapRF hardware only, interactive touch + jog-wheel slider, 0%..100%)
-    if showRfSens then
-    local rfVal = (ruleEdit and ruleEdit.key == "rfSens") and ruleEdit.val or st.rfSensPct
-    local rfEdit = (ruleEdit ~= nil and ruleEdit.key == "rfSens")
-    local trackX, trackW, trackY, trackH = 30, 420, 212, 8
-    local rfIdx = #buttons + 1
-    local function pctFromTouch(t)
-      if not t or not t.x then return nil end
-      local raw = (t.x - trackX) / trackW
-      if raw < 0 then raw = 0 elseif raw > 1 then raw = 1 end
-      return math.floor((raw * 100 + 2.5) / 5) * 5
-    end
-    buttons[rfIdx] = {
-      x = 12, y = 176, w = LCD_W - 24, h = 62,
-      label = "RF Sensitivity", target = "RULE_RFSENS",
-      isRfSlider = true, trackX = trackX, trackW = trackW,
-      action = function(t)
-        local p = pctFromTouch(t)
-        if p ~= nil and t and t.y and t.y >= 198 then
-          ruleEdit = nil
-          st.rfSensPct = p
-          sendCmd(K.CMD_PRAC_RF_SENS, p, 1, "RF Sens " .. p .. "%", false)
-        elseif ruleEdit and ruleEdit.key == "rfSens" then
-          local v = ruleEdit.val
-          ruleEdit = nil
-          st.rfSensPct = v
-          sendCmd(K.CMD_PRAC_RF_SENS, v, 1, "RF Sens " .. v .. "%", false)
-        else
-          ruleEdit = { key = "rfSens", val = st.rfSensPct, step = 5, min = 0, max = 100 }
+      if showRfSens then
+        local rfVal = (ruleEdit and ruleEdit.key == "rfSens") and ruleEdit.val or st.rfSensPct
+        local rfEdit = (ruleEdit ~= nil and ruleEdit.key == "rfSens")
+        local isRfCust = (scopeTID > 0) and bit32.btest(ovMask, 0x10)
+        local trackX, trackW, trackY, trackH = 30, 420, 224, 7
+        local rfIdx = #buttons + 1
+        local function pctFromTouch(t)
+          if not t or not t.x then return nil end
+          local raw = (t.x - trackX) / trackW
+          if raw < 0 then raw = 0 elseif raw > 1 then raw = 1 end
+          return math.floor((raw * 100 + 2.5) / 5) * 5
         end
-      end,
-    }
-    local rfFoc = (ruleEdit == nil) and (focusIdx == rfIdx)
-    if rfFoc then
-      lcd.drawFilledRectangle(9, 176, LCD_W - 18, 62, C_SURF2)
-    end
-    if rfEdit or rfFoc then
-      drawChevron(22, 190, 1, 4, C_ACCENT)
-    end
-    lcd.drawText(34, 181, "RF Sensitivity", C_TEXT + BOLD)
-    lcd.drawText(458, 181, tostring(rfVal) .. "%", (rfEdit and C_ACCENT or C_TEXT) + RIGHT + BOLD)
-
-    -- Slider track (gray-on-gray), only the thumb pill highlights neon when selected/editing
-    drawBox(trackX, trackY, trackW, trackH, C_SURF2, C_BORDER, 4, C_SURF)
-    local fillW = math.floor(trackW * math.max(0, math.min(100, rfVal)) / 100)
-    if fillW >= 4 then
-      lcd.drawFilledRectangle(trackX + 1, trackY + 1, math.max(2, fillW - 2), trackH - 2, C_BORD_HI)
-    end
-    local knobX = trackX + fillW
-    local knobHot = rfEdit or rfFoc
-    drawBox(knobX - 7, trackY - 7, 14, 22, knobHot and C_ACCENT or C_TEXT2, knobHot and C_ACCENT or C_BORD_HI, 4, C_SURF)
+        buttons[rfIdx] = {
+          x = 12, y = 195, w = LCD_W - 24, h = 44,
+          label = "RF Sensitivity", target = "RULE_RFSENS",
+          isRfSlider = true, trackX = trackX, trackW = trackW,
+          action = function(t)
+            local p = pctFromTouch(t)
+            if p ~= nil and t and t.y and t.y >= 214 then
+              ruleEdit = nil
+              st.rfSensPct = p
+              sendCmd(K.CMD_PRAC_TRACK_RULE, p, scopeShift + 2, "RF Sens " .. p .. "%", false)
+            elseif ruleEdit and ruleEdit.key == "rfSens" then
+              local v = ruleEdit.val
+              ruleEdit = nil
+              st.rfSensPct = v
+              sendCmd(K.CMD_PRAC_TRACK_RULE, v, scopeShift + 2, "RF Sens " .. v .. "%", false)
+            else
+              ruleEdit = { key = "rfSens", val = st.rfSensPct, step = 5, min = 0, max = 100 }
+            end
+          end,
+        }
+        local rfFoc = (ruleEdit == nil) and (focusIdx == rfIdx)
+        if rfFoc then lcd.drawFilledRectangle(9, 195, LCD_W - 18, 44, C_SURF2) end
+        if rfEdit or rfFoc then drawChevron(22, 206, 1, 4, C_ACCENT) end
+        lcd.drawText(34, 197, "RF Sensitivity", C_TEXT + BOLD)
+        if isRfCust then
+          lcd.drawText(180, 201, "CUSTOM", C_SEM.revFg + (TINSIZE or SMLSIZE))
+        end
+        lcd.drawText(458, 197, tostring(rfVal) .. "%", (rfEdit and C_ACCENT or (isRfCust and C_SEM.revFg or C_TEXT)) + RIGHT + BOLD)
+        drawBox(trackX, trackY, trackW, trackH, C_SURF2, C_BORDER, 3, C_SURF)
+        local fillW = math.floor(trackW * math.max(0, math.min(100, rfVal)) / 100)
+        if fillW >= 4 then
+          lcd.drawFilledRectangle(trackX + 1, trackY + 1, math.max(2, fillW - 2), trackH - 2, isRfCust and C_SEM.revFg or C_BORD_HI)
+        end
+        local knobX = trackX + fillW
+        local knobHot = rfEdit or rfFoc
+        drawBox(knobX - 6, trackY - 6, 12, 19, knobHot and C_ACCENT or C_TEXT2, knobHot and C_ACCENT or C_BORD_HI, 4, C_SURF)
+      end
     end
   elseif tab == 5 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)

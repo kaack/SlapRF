@@ -43,6 +43,7 @@ local K = {
   CMD_RACE_TRACK_RULE = 0x37,
   CMD_RACE_REVIEW_ACT = 0x38,
   CMD_RACE_LIFECYCLE = 0x39,
+  CMD_TRACK_GATE_ACT = 0x3A,
   CMD_PILOT_CLAIM = 0x40,
   CMD_PILOT_UNBIND = 0x41,
   CMD_PILOT_CREATE = 0x4A,
@@ -316,6 +317,10 @@ local function activePollTarget()
     return K.PAGE_DIR_SESSIONS, bit32.band(listPollOff(wiz.rowCache, evL.sc, evL.vis, evL.n, 2), 0x0F)
   end
   if tab == 7 then
+    local sc = ((st.trackSubTab or 1) == 2) and (st.trackRuleScope or 0) or 0
+    if sc > 0 and sc <= 7 then
+      return K.PAGE_RACE_RUN, 0x10 + sc
+    end
     return K.PAGE_RACE_RUN, 1
   end
   if tab == 6 then
@@ -688,6 +693,36 @@ local function parseHeatsPage(d)
     else
       st.beepSimple = false
       st.hasRfSens = true
+    end
+    st.trackRuleScopeResp = d[13] or 0
+    st.trackOvMask = d[14] or 0
+    local tCnt = math.min(6, d[15] or 0)
+    local tList = {}
+    for ti = 1, tCnt do
+      local tb = 17 + (ti - 1) * 6
+      local tid = d[tb] or 0
+      if tid > 0 then
+        local tfl = d[tb + 1] or 0
+        local lbl = string.gsub(readAscii(d, tb + 3, 3), "%s+$", "")
+        if lbl == "" then lbl = "T" .. tostring(tid) end
+        tList[#tList + 1] = {
+          tid = tid,
+          online = bit32.btest(tfl, 0x01),
+          onTrack = bit32.btest(tfl, 0x02),
+          isSF = bit32.btest(tfl, 0x04),
+          pos1 = bit32.rshift(tfl, 4),
+          batt = d[tb + 2] or 255,
+          label = lbl,
+        }
+      end
+    end
+    st.trackTimers = tList
+    if (st.trackRuleScope or 0) > 0 then
+      local foundSc = false
+      for _, tm in ipairs(tList) do
+        if tm.tid == st.trackRuleScope and tm.onTrack then foundSc = true; break end
+      end
+      if not foundSc then st.trackRuleScope = 0 end
     end
     return
   end
@@ -1573,7 +1608,20 @@ local function drawPageHeader()
     local Q_B = { [0] = "ALL", [1] = "Q", [2] = "FLY", [3] = "AWY" }
     drawHeaderBar("QUEUE", Q_B[st.queueScope or 0] or "ALL")
   elseif tab == 7 then
-    drawHeaderBar("TRACK", "RULES")
+    local tSub = st.trackSubTab or 1
+    if tSub == 2 then
+      local scLbl = "ALL"
+      if (st.trackRuleScope or 0) > 0 then
+        for _, tm in ipairs(st.trackTimers or {}) do
+          if tm.tid == st.trackRuleScope then scLbl = tm.label; break end
+        end
+      end
+      drawHeaderBar("TRACK RULES", scLbl)
+    else
+      local onC = 0
+      for _, tm in ipairs(st.trackTimers or {}) do if tm.onTrack then onC = onC + 1 end end
+      drawHeaderBar("TRACK GATES", string.format("%d/%d", onC, #(st.trackTimers or {})))
+    end
   elseif tab == 5 then
     local SCOPE_B = { [0] = "ALL", [1] = "IN", [2] = "FREE", [3] = "OUT" }
     drawHeaderBar("PILOTS", SCOPE_B[st.rosterScope or 0] or "ALL")
@@ -2557,38 +2605,143 @@ local function drawUI(now)
         drawScrollbar(23, 40, st.qL)
       end
     elseif tab == 7 then
-      -- Track Timing Rules (matches pd_mono.lua & rd_color.lua)
-      local bLbl = st.beepSimple and (((st.beepMode or 1) == 0) and "OFF" or "ON")
-        or (({ [0]="OFF", [1]="ENT", [2]="PK", [3]="EXT" })[st.beepMode or 1] or "ENT")
-      local rows = {
-        { "Min Lap",   tostring(st.minLapSec or 4) .. "s", function()
-          local v = ((st.minLapSec or 4) % 15) + 1
-          st.minLapSec = v; sendCmd(K.CMD_RACE_TRACK_RULE, v, 1, "Min Lap " .. v .. "s", false)
-        end },
-        { "Max Lap",   (st.maxLapSec or 0) > 0 and (tostring(st.maxLapSec) .. "s") or "OFF", function()
-          local cur = st.maxLapSec or 0
-          local nxt = (cur == 0) and 60 or ((cur >= 300) and 0 or (cur + 30))
-          st.maxLapSec = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, math.floor(nxt / 5), 3, nxt > 0 and ("Max Lap " .. nxt .. "s") or "Max Lap OFF", false)
-        end },
-        { "Min Cross", string.format("%.1fs", (st.minCrossCs or 10) / 10.0), function()
-          local nxt = ((st.minCrossCs or 10) >= 30) and 5 or ((st.minCrossCs or 10) + 5)
-          st.minCrossCs = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, 4, string.format("Min Cross %.1fs", nxt / 10.0), false)
-        end },
-        { "Beep",      bLbl, function()
-          local nxt = st.beepSimple and (((st.beepMode or 1) == 0) and 1 or 0) or (((st.beepMode or 1) + 1) % 4)
-          st.beepMode = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, 5, "Beep updated", false)
-        end },
-      }
-      if st.hasRfSens ~= false then
-        rows[#rows + 1] = { "RF Sens", tostring(st.rfSensPct or 50) .. "%", function()
-          local nxt = ((st.rfSensPct or 50) >= 100) and 10 or ((st.rfSensPct or 50) + 10)
-          st.rfSensPct = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, 2, "RF Sens " .. nxt .. "%", false)
-        end }
+      local tSub = st.trackSubTab or 1
+      local tList = st.trackTimers or {}
+      local onTrack = {}
+      for _, tm in ipairs(tList) do if tm.onTrack then onTrack[#onTrack + 1] = tm end end
+
+      if tSub == 1 then
+        -- Top visualization (y=10..22): dotted track line + dashed empty circle or gate circles
+        for lx = 4, LCD_W - 5, 3 do lcd.drawPoint(lx, 16) end
+        if #onTrack == 0 then
+          local cx, cy, r = math.floor(LCD_W / 2), 16, 4
+          lcd.drawFilledRectangle(cx - 3, cy - 3, 7, 7, ERASE)
+          for dy = -r, r do
+            for dx = -r, r do
+              local d2 = dx * dx + dy * dy
+              if d2 >= 9 and d2 <= 17 and ((math.abs(dx) + math.abs(dy)) % 2 == 0) then
+                lcd.drawPoint(cx + dx, cy + dy)
+              end
+            end
+          end
+        else
+          local stepX = math.min(26, math.floor((LCD_W - 24) / math.max(1, #onTrack)))
+          local startX = math.floor(LCD_W / 2) - math.floor(((#onTrack - 1) * stepX) / 2)
+          for gi, tm in ipairs(onTrack) do
+            local cx = startX + (gi - 1) * stepX
+            if gi == 1 then
+              lcd.drawFilledRectangle(cx - 7, 11, 15, 10, SOLID)
+              lcd.drawText(cx, 12, clipStr(tm.label, 3), SML + CENTER + INVERS)
+            else
+              lcd.drawFilledRectangle(cx - 7, 11, 15, 10, ERASE)
+              lcd.drawRectangle(cx - 7, 11, 15, 10, SOLID)
+              lcd.drawText(cx, 12, clipStr(tm.label, 3), SML + CENTER)
+            end
+          end
+        end
+        lcd.drawLine(0, 23, LCD_W - 1, 23, SOLID, 0)
+
+        -- Middle scrolling list of timers (y=24..51, 3 visible rows)
+        if not st.trkL then st.trkL = { n = 0, sc = 0, vis = 3 } end
+        st.trkL.n = #tList
+        st.trkL.vis = 3
+        if #tList == 0 then
+          lcd.drawText(math.floor(LCD_W / 2), 34, "NO TIMERS DETECTED", SML + CENTER)
+        else
+          for i = 0, st.trkL.vis - 1 do
+            local r = st.trkL.sc + i + 1
+            if r > #tList then break end
+            local tm = tList[r]
+            local tid, tLbl = tm.tid, tm.label
+            local isStart = tm.onTrack and (tm.isSF or tm.pos1 == 1)
+            local canUp = tm.onTrack and (tm.pos1 > 1)
+            local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
+            local ry = 25 + i * 9
+            local foc = addItem(function()
+              if tm.onTrack then
+                local items = {}
+                if canUp then
+                  items[#items + 1] = { lbl = "Move Up", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 3, "Moved " .. tLbl .. " up", false) end }
+                end
+                if canDn then
+                  items[#items + 1] = { lbl = "Move Down", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 4, "Moved " .. tLbl .. " down", false) end }
+                end
+                items[#items + 1] = { lbl = "Remove (-)", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 2, "Removed " .. tLbl, false) end }
+                modal = { title = tLbl .. " GATE", sel = 1, scroll = 0, items = items }
+              else
+                sendCmd(K.CMD_TRACK_GATE_ACT, tid, 1, "Added " .. tLbl, false)
+              end
+            end, st.trkL, r)
+            local tag = tm.onTrack and string.format("[#%d -]", tm.pos1) or "[ + ]"
+            local prefix = (isStart and "* " or "  ") .. clipStr(tLbl, 4) .. " " .. (tm.online and "ON" or "OFF")
+            drawRow(ry, prefix, tag, foc, 9)
+          end
+          drawScrollbar(25, 27, st.trkL)
+        end
+      else
+        -- Rules scrolling list (y=11..51, 4 visible rows)
+        local scopeTID = st.trackRuleScope or 0
+        local ovMask = st.trackOvMask or 0
+        local scopeShift = bit32.lshift(bit32.band(scopeTID, 0x07), 4)
+        local scLbl = "All Timers"
+        if scopeTID > 0 then
+          for _, tm in ipairs(onTrack) do
+            if tm.tid == scopeTID then scLbl = tm.label .. " (Gate)"; break end
+          end
+        end
+        local bLbl = st.beepSimple and (((st.beepMode or 1) == 0) and "OFF" or "ON")
+          or (({ [0]="OFF", [1]="ENT", [2]="PK", [3]="EXT" })[st.beepMode or 1] or "ENT")
+        local rows = {
+          { "Scope", scLbl, function()
+            local scopes = { 0 }
+            for _, tm in ipairs(onTrack) do scopes[#scopes + 1] = tm.tid end
+            local curIdx = 1
+            for si, sv in ipairs(scopes) do if sv == scopeTID then curIdx = si; break end end
+            st.trackRuleScope = scopes[(curIdx % #scopes) + 1]
+            lastPollTick = 0
+          end },
+          { "Min Lap", ((scopeTID > 0 and bit32.btest(ovMask, 0x01)) and "*" or "") .. tostring(st.minLapSec or 4) .. "s", function()
+            local v = ((st.minLapSec or 4) % 15) + 1
+            st.minLapSec = v; sendCmd(K.CMD_RACE_TRACK_RULE, v, scopeShift + 1, "Min Lap " .. v .. "s", false)
+          end },
+          { "Max Lap", ((scopeTID > 0 and bit32.btest(ovMask, 0x02)) and "*" or "") .. ((st.maxLapSec or 0) > 0 and (tostring(st.maxLapSec) .. "s") or "OFF"), function()
+            local cur = st.maxLapSec or 0
+            local nxt = (cur == 0) and 60 or ((cur >= 300) and 0 or (cur + 30))
+            st.maxLapSec = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, math.floor(nxt / 5), scopeShift + 3, nxt > 0 and ("Max Lap " .. nxt .. "s") or "Max Lap OFF", false)
+          end },
+          { "Min Cross", ((scopeTID > 0 and bit32.btest(ovMask, 0x04)) and "*" or "") .. string.format("%.1fs", (st.minCrossCs or 10) / 10.0), function()
+            local nxt = ((st.minCrossCs or 10) >= 30) and 5 or ((st.minCrossCs or 10) + 5)
+            st.minCrossCs = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, scopeShift + 4, string.format("Min Cross %.1fs", nxt / 10.0), false)
+          end },
+          { "Beep", ((scopeTID > 0 and bit32.btest(ovMask, 0x08)) and "*" or "") .. bLbl, function()
+            local nxt = st.beepSimple and (((st.beepMode or 1) == 0) and 1 or 0) or (((st.beepMode or 1) + 1) % 4)
+            st.beepMode = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, scopeShift + 5, "Beep updated", false)
+          end },
+        }
+        if st.hasRfSens ~= false then
+          rows[#rows + 1] = { "RF Sens", ((scopeTID > 0 and bit32.btest(ovMask, 0x10)) and "*" or "") .. tostring(st.rfSensPct or 50) .. "%", function()
+            local nxt = ((st.rfSensPct or 50) >= 100) and 10 or ((st.rfSensPct or 50) + 10)
+            st.rfSensPct = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, scopeShift + 2, "RF Sens " .. nxt .. "%", false)
+          end }
+        end
+        if not st.trkRL then st.trkRL = { n = 0, sc = 0, vis = 4 } end
+        st.trkRL.n = #rows
+        st.trkRL.vis = 4
+        for i = 0, st.trkRL.vis - 1 do
+          local r = st.trkRL.sc + i + 1
+          if r > #rows then break end
+          local foc = addItem(rows[r][3], st.trkRL, r)
+          drawRow(11 + i * 10, rows[r][1], rows[r][2], foc, 9)
+        end
+        drawScrollbar(11, 40, st.trkRL)
       end
-      for i = 1, #rows do
-        local foc = addItem(rows[i][3])
-        drawRow(12 + (i - 1) * 10, rows[i][1], rows[i][2], foc, 9)
-      end
+
+      -- Bottom tab switcher buttons: [GATES] | [RULES]
+      drawSoftkeys(tSub == 1 and "*GATES" or "GATES", function()
+        if st.trackSubTab ~= 1 then st.trackSubTab = 1; focusIdx = 1; lastPollTick = 0 end
+      end, tSub == 2 and "*RULES" or "RULES", function()
+        if st.trackSubTab ~= 2 then st.trackSubTab = 2; focusIdx = 1; lastPollTick = 0 end
+      end)
     elseif tab == 5 then
       local ATT_L = { [0] = "OUT", [1] = "IN", [2] = "AWAY", [3] = "DNC", [4] = "DQ", [5] = "FF" }
       local rScope = st.rosterScope or 0

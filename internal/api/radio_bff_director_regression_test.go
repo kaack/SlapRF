@@ -720,3 +720,73 @@ func TestRadioStartHeatBlockedWithoutStartGateTimer(t *testing.T) {
 		t.Fatalf("expected NO TIMER / Start gate modal detail, got title=%q detail=%q", title, detail)
 	}
 }
+
+func TestRadioTrackGatesAddReorderRemoveAndScopedRules(t *testing.T) {
+	simEng := tracker.NewEngine()
+	realEng := tracker.NewRealEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	sim.SetRunning(false)
+	srv := NewServer(simEng, sim, laprf.NewServer(simEng), realEng)
+	mux := srv.Handler()
+
+	uid := "EE1122334455"
+	req := httptest.NewRequest(http.MethodPost, "/v1/race/sessions", strings.NewReader(`{"name":"Track Gate Test"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPatch, "/v1/race/sessions/current", strings.NewReader(`{"directorRadioUid":"`+uid+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	// Provision two online Spokes (T1, T2) after race creation so the race track starts empty
+	t1, err := realEng.ProvisionGate(tracker.ProvisionRequest{Role: "spoke", Label: "T1", Fingerprint: "AA001122", FromHubHello: true})
+	if err != nil {
+		t.Fatalf("provision T1: %v", err)
+	}
+	t2, err := realEng.ProvisionGate(tracker.ProvisionRequest{Role: "spoke", Label: "T2", Fingerprint: "BB003344", FromHubHello: true})
+	if err != nil {
+		t.Fatalf("provision T2: %v", err)
+	}
+	realEng.SetDetectedTimerOnline(t1, true)
+	realEng.SetDetectedTimerOnline(t2, true)
+
+	// 1. Poll Track frame (p=0x11&o=1): expect 2 detected timers, both off-track initially
+	pkt := queueTestGet(t, mux, uid, "p=0x11&o=1")
+	if pkt[12] != 2 {
+		t.Fatalf("expected 2 detected timers in Track frame, got %d", pkt[12])
+	}
+	if (pkt[14+1] & 0x02) != 0 {
+		t.Fatalf("expected timer 1 initially off-track, flags=0x%02x", pkt[14+1])
+	}
+
+	// 2. Add T1 then T2 to track via CMD_TRACK_GATE_ACT (0x3A, verb=1)
+	queueTestSend(t, mux, uid, "0x11", 1, 0x3A, t1, 1, "")
+	queueTestSend(t, mux, uid, "0x11", 2, 0x3A, t2, 1, "")
+	pkt = queueTestGet(t, mux, uid, "p=0x11&o=1")
+	if pkt[14] != t1 || (pkt[14+1]&0x06) != 0x06 || (pkt[14+1]>>4) != 1 {
+		t.Fatalf("expected T1 as Start/Finish #1, got tid=%d flags=0x%02x", pkt[14], pkt[14+1])
+	}
+	if pkt[20] != t2 || (pkt[20+1]&0x02) == 0 || (pkt[20+1]>>4) != 2 {
+		t.Fatalf("expected T2 as Gate #2, got tid=%d flags=0x%02x", pkt[20], pkt[20+1])
+	}
+
+	// 3. Move T2 up (verb=3) -> T2 becomes Start/Finish #1!
+	queueTestSend(t, mux, uid, "0x11", 3, 0x3A, t2, 3, "")
+	pkt = queueTestGet(t, mux, uid, "p=0x11&o=1")
+	if pkt[14] != t2 || (pkt[14+1]&0x04) == 0 || (pkt[14+1]>>4) != 1 {
+		t.Fatalf("expected T2 promoted to Start/Finish #1, got tid=%d flags=0x%02x", pkt[14], pkt[14+1])
+	}
+
+	// 4. Set per-gate RF sensitivity override on T2 via CMD_RACE_TRACK_RULE (0x37, arg1 = (t2<<4)|2)
+	queueTestSend(t, mux, uid, "0x11", 4, 0x37, 75, (t2<<4)|2, "")
+	pktScoped := queueTestGet(t, mux, uid, fmt.Sprintf("p=0x11&o=%d", 0x10+int(t2)))
+	if pktScoped[10] != t2 || pktScoped[4] != 75 || (pktScoped[11]&0x10) == 0 {
+		t.Fatalf("expected scoped T2 RF=75 with override bit 0x10, got scope=%d rf=%d mask=0x%02x", pktScoped[10], pktScoped[4], pktScoped[11])
+	}
+
+	// 5. Remove T1 from track (verb=2)
+	queueTestSend(t, mux, uid, "0x11", 5, 0x3A, t1, 2, "")
+	pkt = queueTestGet(t, mux, uid, "p=0x11&o=1")
+	if pkt[14] != t2 || (pkt[20+1]&0x02) != 0 {
+		t.Fatalf("expected T1 removed from track, got slot0=(%d,0x%02x) slot1=(%d,0x%02x)", pkt[14], pkt[14+1], pkt[20], pkt[20+1])
+	}
+}

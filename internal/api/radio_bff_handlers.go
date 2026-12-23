@@ -894,12 +894,14 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 	}
 
 	// Enforce per-Race and per-Practice explicit Director authorization on all control opcodes.
-	if (cmd >= 0x10 && cmd <= 0x1F) || cmd == 0x36 || cmd == 0x37 || cmd == 0x38 || cmd == 0x39 {
+	isRaceTrackGateCmd := cmd == 0x3A && (arg1&0x80) == 0
+	isPracTrackGateCmd := (cmd == 0x3A && (arg1&0x80) != 0) || cmd == 0x3B
+	if (cmd >= 0x10 && cmd <= 0x1F) || cmd == 0x36 || cmd == 0x37 || cmd == 0x38 || cmd == 0x39 || isRaceTrackGateCmd {
 		rs := eng.RaceSnapshot()
 		if ok, reason := s.claimOrVerifyRaceDirector(&rs, uid); !ok {
 			return curPage, curOff, "DIR LOCKED", reason, http.StatusForbidden
 		}
-	} else if (cmd >= 0x20 && cmd <= 0x2F) || cmd == 0x35 {
+	} else if (cmd >= 0x20 && cmd <= 0x2F) || cmd == 0x35 || isPracTrackGateCmd {
 		pm := eng.PracticeSnapshot()
 		if cur := radioBFFDisplayPractice(&pm); cur != nil {
 			if ok, reason := s.claimOrVerifyPracticeDirector(cur, uid); !ok {
@@ -1206,61 +1208,158 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			}
 		}
 
-	case 0x37: // RACE_TRACK_RULE (arg1: 1=minLapSec(arg0), 2=rfSensPct(arg0), 3=maxLap5sSteps(arg0*5), 4=minCrossCs(arg0), 5=beepMode(arg0))
+	case 0x37: // RACE_TRACK_RULE (arg1 low nibble: 1=minLapSec, 2=rfSensPct, 3=maxLap5sSteps, 4=minCrossCs, 5=beepMode; high nibble: scopeTimerID 0=All, 1..7=per-gate)
+		scopeTID := (arg1 >> 4) & 0x07
+		field := arg1 & 0x0F
 		rs := eng.RaceSnapshot()
-		rules := eng.Rules()
-		if rs.Rules != nil {
-			rules = rs.Rules.Normalized()
-		}
-		switch arg1 {
-		case 1:
-			v := math.Max(2, math.Min(120, float64(arg0)))
-			rules.MinLapSec = v
-		case 2:
-			v := int(arg0)
-			if v < 0 {
-				v = 0
-			} else if v > 100 {
-				v = 100
-			}
-			rules.RfSensitivityPct = v
-		case 3:
-			sec := int(arg0) * 5
-			if sec <= 0 {
-				rules.MaxLapSec = 0
-			} else {
-				if sec < 10 {
-					sec = 10
-				} else if sec > 600 {
-					sec = 600
+		if scopeTID > 0 {
+			gates, _, _, err := eng.RaceTrackSnapshot(rs.RaceID)
+			if err == nil {
+				var targetGate *domain.TrackGate
+				for i := range gates {
+					if gates[i].AssignedTimerID == scopeTID {
+						targetGate = &gates[i]
+						break
+					}
 				}
-				rules.MaxLapSec = float64(sec)
+				if targetGate != nil {
+					ov := targetGate.RuleOverrides
+					applyRadioTrackRuleOverride(&ov, field, arg0)
+					dispatch(http.MethodPut, fmt.Sprintf("/v1/race/sessions/current/track/gates/%d/rules", targetGate.GateID), ov)
+				}
 			}
-		case 4:
-			cs := int(arg0)
-			if cs < 0 {
-				cs = 0
-			} else if cs > 200 {
-				cs = 200
+		} else {
+			rules := eng.Rules()
+			if rs.Rules != nil {
+				rules = rs.Rules.Normalized()
 			}
-			rules.MinCrossingSec = float64(cs) / 100.0
-		case 5:
-			switch arg0 {
-			case 0:
-				rules.BeepMode = domain.BeepModeOff
-				rules.BeepOnCross = false
-			case 1:
-				rules.BeepMode = domain.BeepModeEnter
-				rules.BeepOnCross = true
-			case 2:
-				rules.BeepMode = domain.BeepModePeak
-				rules.BeepOnCross = true
-			case 3:
-				rules.BeepMode = domain.BeepModeExit
-				rules.BeepOnCross = true
+			applyRadioTrackRule(&rules, field, arg0)
+			dispatch(http.MethodPut, "/v1/race/sessions/current/track/rules", rules)
+		}
+
+	case 0x3A: // TRACK_GATE_ACT (arg0 = timerID 1..7; arg1 bit7: 0=race, 1=practice; arg1 bits0..3: 1=add, 2=remove, 3=moveUp, 4=moveDown, 5=resetGateRules)
+		isPrac := (arg1 & 0x80) != 0
+		verb := arg1 & 0x0F
+		tid := arg0
+		basePath := "/v1/race/sessions/current/track"
+		var gates []domain.TrackGate
+		var timers []domain.DetectedTimer
+		if isPrac {
+			basePath = "/v1/practice/sessions/current/track"
+			pm := eng.PracticeSnapshot()
+			if sess := radioBFFDisplayPractice(&pm); sess != nil {
+				gates, timers, _, _ = eng.PracticeTrackSnapshot(sess.SessionID)
+			}
+		} else {
+			rs := eng.RaceSnapshot()
+			if rs.RaceID != "" {
+				gates, timers, _, _ = eng.RaceTrackSnapshot(rs.RaceID)
 			}
 		}
-		dispatch(http.MethodPut, "/v1/race/sessions/current/track/rules", rules)
+		sort.SliceStable(gates, func(i, j int) bool {
+			if gates[i].TrackOrder != gates[j].TrackOrder {
+				return gates[i].TrackOrder < gates[j].TrackOrder
+			}
+			return gates[i].GateID < gates[j].GateID
+		})
+		findGateIdx := func(timerID uint8) int {
+			for i := range gates {
+				if gates[i].AssignedTimerID == timerID {
+					return i
+				}
+			}
+			return -1
+		}
+		switch verb {
+		case 1: // Add timer to track
+			if tid > 0 && findGateIdx(tid) < 0 {
+				name := fmt.Sprintf("T%d", tid)
+				for _, t := range timers {
+					if t.TimerID == tid && strings.TrimSpace(t.TimerLabel) != "" {
+						name = strings.TrimSpace(t.TimerLabel)
+						break
+					}
+				}
+				dispatch(http.MethodPost, basePath+"/gates", map[string]any{
+					"name":            name,
+					"assignedTimerId": tid,
+				})
+			}
+		case 2: // Remove timer from track
+			if idx := findGateIdx(tid); idx >= 0 {
+				dispatch(http.MethodDelete, fmt.Sprintf("%s/gates/%d", basePath, gates[idx].GateID), nil)
+			}
+		case 3: // Move gate up (earlier on track; index 0 becomes Start/Finish)
+			if idx := findGateIdx(tid); idx > 0 {
+				g := gates[idx]
+				newOrder := idx - 1
+				role := g.Role
+				if newOrder == 0 {
+					role = domain.GateRoleStartFinish
+				}
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, g.GateID), map[string]any{
+					"name":            g.Name,
+					"role":            role,
+					"assignedTimerId": g.AssignedTimerID,
+					"trackOrder":      newOrder,
+				})
+			}
+		case 4: // Move gate down (later on track; if moving index 0 down, promote index 1 to Start/Finish)
+			if idx := findGateIdx(tid); idx >= 0 && idx < len(gates)-1 {
+				g := gates[idx]
+				newOrder := idx + 1
+				if idx == 0 {
+					nextG := gates[1]
+					dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, nextG.GateID), map[string]any{
+						"name":            nextG.Name,
+						"role":            domain.GateRoleStartFinish,
+						"assignedTimerId": nextG.AssignedTimerID,
+						"trackOrder":      0,
+					})
+				} else {
+					dispatch(http.MethodPatch, fmt.Sprintf("%s/gates/%d", basePath, g.GateID), map[string]any{
+						"name":            g.Name,
+						"role":            g.Role,
+						"assignedTimerId": g.AssignedTimerID,
+						"trackOrder":      newOrder,
+					})
+				}
+			}
+		case 5: // Reset per-gate rule overrides
+			if idx := findGateIdx(tid); idx >= 0 {
+				dispatch(http.MethodPost, fmt.Sprintf("%s/gates/%d/rules:reset", basePath, gates[idx].GateID), map[string]any{})
+			}
+		}
+
+	case 0x3B: // PRAC_TRACK_RULE (arg1 low nibble: 1=minLapSec, 2=rfSensPct, 3=maxLap5sSteps, 4=minCrossCs, 5=beepMode; high nibble: scopeTimerID 0=All, 1..7=per-gate)
+		scopeTID := (arg1 >> 4) & 0x07
+		field := arg1 & 0x0F
+		pm := eng.PracticeSnapshot()
+		sess := radioBFFDisplayPractice(&pm)
+		if scopeTID > 0 && sess != nil {
+			gates, _, _, err := eng.PracticeTrackSnapshot(sess.SessionID)
+			if err == nil {
+				var targetGate *domain.TrackGate
+				for i := range gates {
+					if gates[i].AssignedTimerID == scopeTID {
+						targetGate = &gates[i]
+						break
+					}
+				}
+				if targetGate != nil {
+					ov := targetGate.RuleOverrides
+					applyRadioTrackRuleOverride(&ov, field, arg0)
+					dispatch(http.MethodPut, fmt.Sprintf("/v1/practice/sessions/current/track/gates/%d/rules", targetGate.GateID), ov)
+				}
+			}
+		} else {
+			rules := eng.Rules()
+			if sess != nil && sess.Rules != nil {
+				rules = sess.Rules.Normalized()
+			}
+			applyRadioTrackRule(&rules, field, arg0)
+			dispatch(http.MethodPut, "/v1/practice/sessions/current/track/rules", rules)
+		}
 
 	case 0x38: // RACE_REVIEW_ACT (arg0 = 1-based ordered heatIdx or 0=clear; arg1: 0=select review heat, 1=confirm, 2=unlock/review)
 		rs := eng.RaceSnapshot()
@@ -3168,10 +3267,13 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 		if page == radioPageRaceDirRun && (offset&0x80) != 0 {
 			return s.encodePageRaceMarshalRssi(offset&0x7F, uid, ackSeq)
 		}
-		if page == radioPageRaceDirRun && (offset&0x80) == 0 && (offset&0x1F) == 1 {
-			return s.encodePageRaceTrackRules(ackSeq)
+		if page == radioPageRaceDirRun && (offset&0x18) == 0x10 && (offset&0x07) > 0 {
+			return s.encodePageRaceTrackRules(offset&0x07, ackSeq)
 		}
-		if page == radioPageRaceDirRun && (offset&0x80) == 0 && (offset&0x1F) == 2 {
+		if page == radioPageRaceDirRun && (offset&0x1F) == 1 {
+			return s.encodePageRaceTrackRules(0, ackSeq)
+		}
+		if page == radioPageRaceDirRun && (offset&0x1F) == 2 {
 			return s.encodePageRaceReviewSummary(uid, ackSeq)
 		}
 		if page == radioPageRaceDirRun {
@@ -3202,19 +3304,273 @@ func radioTrackRuleCapsByte(eng *tracker.Engine, beepCode uint8) uint8 {
 	return out
 }
 
-func (s *Server) encodePageRaceTrackRules(ackSeq uint8) [RadioDirectorFrameLen]byte {
+func applyRadioTrackRule(rules *domain.TimingRules, field, arg0 uint8) {
+	switch field {
+	case 1:
+		rules.MinLapSec = math.Max(2, math.Min(120, float64(arg0)))
+	case 2:
+		v := int(arg0)
+		if v < 0 {
+			v = 0
+		} else if v > 100 {
+			v = 100
+		}
+		rules.RfSensitivityPct = v
+	case 3:
+		sec := int(arg0) * 5
+		if sec <= 0 {
+			rules.MaxLapSec = 0
+		} else {
+			if sec < 10 {
+				sec = 10
+			} else if sec > 600 {
+				sec = 600
+			}
+			rules.MaxLapSec = float64(sec)
+		}
+	case 4:
+		cs := int(arg0)
+		if cs < 0 {
+			cs = 0
+		} else if cs > 200 {
+			cs = 200
+		}
+		rules.MinCrossingSec = float64(cs) / 100.0
+	case 5:
+		switch arg0 {
+		case 0:
+			rules.BeepMode = domain.BeepModeOff
+			rules.BeepOnCross = false
+		case 1:
+			rules.BeepMode = domain.BeepModeEnter
+			rules.BeepOnCross = true
+		case 2:
+			rules.BeepMode = domain.BeepModePeak
+			rules.BeepOnCross = true
+		case 3:
+			rules.BeepMode = domain.BeepModeExit
+			rules.BeepOnCross = true
+		}
+	}
+}
+
+func applyRadioTrackRuleOverride(ov *domain.GateRuleOverrides, field, arg0 uint8) {
+	switch field {
+	case 1:
+		v := math.Max(2, math.Min(120, float64(arg0)))
+		ov.MinLapSec = &v
+	case 2:
+		v := int(arg0)
+		if v < 0 {
+			v = 0
+		} else if v > 100 {
+			v = 100
+		}
+		ov.RfSensitivityPct = &v
+	case 3:
+		sec := int(arg0) * 5
+		var v float64
+		if sec > 0 {
+			if sec < 10 {
+				sec = 10
+			} else if sec > 600 {
+				sec = 600
+			}
+			v = float64(sec)
+		}
+		ov.MaxLapSec = &v
+	case 4:
+		cs := int(arg0)
+		if cs < 0 {
+			cs = 0
+		} else if cs > 200 {
+			cs = 200
+		}
+		v := float64(cs) / 100.0
+		ov.MinCrossingSec = &v
+	case 5:
+		var bm domain.CrossingBeepMode
+		var bo bool
+		switch arg0 {
+		case 0:
+			bm = domain.BeepModeOff
+			bo = false
+		case 1:
+			bm = domain.BeepModeEnter
+			bo = true
+		case 2:
+			bm = domain.BeepModePeak
+			bo = true
+		case 3:
+			bm = domain.BeepModeExit
+			bo = true
+		}
+		ov.BeepMode = &bm
+		ov.BeepOnCross = &bo
+	}
+}
+
+func radioResolveScopedRules(base domain.TimingRules, gates []domain.TrackGate, scopeTimerID uint8) (domain.TimingRules, uint8, uint8) {
+	eff := base.Normalized()
+	if scopeTimerID == 0 {
+		return eff, 0, 0
+	}
+	for _, g := range gates {
+		if g.AssignedTimerID != scopeTimerID {
+			continue
+		}
+		var mask uint8
+		ov := g.RuleOverrides
+		if ov.MinLapSec != nil {
+			eff.MinLapSec = *ov.MinLapSec
+			mask |= 0x01
+		}
+		if ov.MaxLapSec != nil {
+			eff.MaxLapSec = *ov.MaxLapSec
+			mask |= 0x02
+		}
+		if ov.MinCrossingSec != nil {
+			eff.MinCrossingSec = *ov.MinCrossingSec
+			mask |= 0x04
+		}
+		if ov.BeepMode != nil || ov.BeepOnCross != nil {
+			if ov.BeepMode != nil {
+				eff.BeepMode = *ov.BeepMode
+			}
+			if ov.BeepOnCross != nil {
+				eff.BeepOnCross = *ov.BeepOnCross
+			}
+			mask |= 0x08
+		}
+		if ov.RfSensitivityPct != nil {
+			eff.RfSensitivityPct = *ov.RfSensitivityPct
+			mask |= 0x10
+		}
+		return eff, mask, scopeTimerID
+	}
+	return eff, 0, 0
+}
+
+// radioPackTrackTimers packs up to 6 timer records (6 bytes each, starting at pkt[14..49]):
+//   +0: timerID (1..7)
+//   +1: flags (bit0=online, bit1=onTrack, bit2=isStartFinish, bits4..7=1-based trackPos)
+//   +2: battPct (0..100, or 255 if unknown)
+//   +3..+5: 3-char ASCII label (e.g. "T1 ", "L1 ")
+func radioPackTrackTimers(eng *tracker.Engine, gates []domain.TrackGate, timers []domain.DetectedTimer, pkt []byte) uint8 {
+	orderedGates := append([]domain.TrackGate(nil), gates...)
+	sort.SliceStable(orderedGates, func(i, j int) bool {
+		if orderedGates[i].TrackOrder != orderedGates[j].TrackOrder {
+			return orderedGates[i].TrackOrder < orderedGates[j].TrackOrder
+		}
+		return orderedGates[i].GateID < orderedGates[j].GateID
+	})
+	timerByID := make(map[uint8]domain.DetectedTimer, len(timers))
+	for _, t := range timers {
+		timerByID[t.TimerID] = t
+	}
+	primaryHubAllowed := domain.IsSlapRFPrimaryGateHubMode(eng.TimingHardwareMode())
+	seen := make(map[uint8]bool, 8)
+	type rec struct {
+		tid     uint8
+		flags   uint8
+		battPct uint8
+		label   string
+	}
+	var out []rec
+
+	// 1. On-track gates in TrackOrder
+	pos := uint8(0)
+	for _, g := range orderedGates {
+		if g.AssignedTimerID == 0 || seen[g.AssignedTimerID] {
+			continue
+		}
+		pos++
+		seen[g.AssignedTimerID] = true
+		online := g.Online
+		batt := uint8(255)
+		lbl := strings.TrimSpace(g.TimerLabel)
+		if t, ok := timerByID[g.AssignedTimerID]; ok {
+			online = t.Online
+			if t.BatteryPct > 0 {
+				batt = radioClampU8(int(t.BatteryPct))
+			}
+			if strings.TrimSpace(t.TimerLabel) != "" {
+				lbl = strings.TrimSpace(t.TimerLabel)
+			}
+		}
+		if lbl == "" {
+			lbl = fmt.Sprintf("T%d", g.AssignedTimerID)
+		}
+		var fl uint8 = 0x02 | ((pos & 0x0F) << 4)
+		if online {
+			fl |= 0x01
+		}
+		if g.Role == domain.GateRoleStartFinish || pos == 1 {
+			fl |= 0x04
+		}
+		out = append(out, rec{tid: g.AssignedTimerID, flags: fl, battPct: batt, label: lbl})
+	}
+
+	// 2. Off-track detected timers sorted by TimerID
+	sortedTimers := append([]domain.DetectedTimer(nil), timers...)
+	sort.SliceStable(sortedTimers, func(i, j int) bool {
+		return sortedTimers[i].TimerID < sortedTimers[j].TimerID
+	})
+	for _, t := range sortedTimers {
+		if t.TimerID == 0 || seen[t.TimerID] {
+			continue
+		}
+		if t.IsHub && !primaryHubAllowed {
+			continue
+		}
+		seen[t.TimerID] = true
+		batt := uint8(255)
+		if t.BatteryPct > 0 {
+			batt = radioClampU8(int(t.BatteryPct))
+		}
+		lbl := strings.TrimSpace(t.TimerLabel)
+		if lbl == "" {
+			lbl = fmt.Sprintf("T%d", t.TimerID)
+		}
+		var fl uint8
+		if t.Online {
+			fl |= 0x01
+		}
+		out = append(out, rec{tid: t.TimerID, flags: fl, battPct: batt, label: lbl})
+	}
+
+	if len(out) > 6 {
+		out = out[:6]
+	}
+	for i, r := range out {
+		base := 14 + i*6
+		pkt[base] = r.tid
+		pkt[base+1] = r.flags
+		pkt[base+2] = r.battPct
+		copy(pkt[base+3:base+6], radioTruncASCII(r.label, 3))
+	}
+	return uint8(len(out))
+}
+
+func (s *Server) encodePageRaceTrackRules(scopeTimerID uint8, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPageRaceDirHeats
-	pkt[2] = 0x10 // Bit 4 marks Race Track Rules frame
+	pkt[2] = 0x10 // Bit 4 marks Race Track Rules + Gates frame
 	pkt[6] = ackSeq
 
 	eng := s.activeEngine()
 	rs := eng.RaceSnapshot()
-	rules := eng.Rules()
-	if rs.Rules != nil {
-		rules = rs.Rules.Normalized()
+	gates, timers, baseRules, err := eng.RaceTrackSnapshot(rs.RaceID)
+	if err != nil {
+		baseRules = eng.Rules()
+		if rs.Rules != nil {
+			baseRules = rs.Rules.Normalized()
+		}
+		_, gates, _, _, _ = eng.StateSnapshot()
+		timers = eng.DetectedTimersSnapshot()
 	}
+	rules, ovMask, resolvedScope := radioResolveScopedRules(baseRules, gates, scopeTimerID)
 	pkt[3] = radioClampU8(int(math.Round(rules.MinLapSec)))
 	pkt[4] = radioClampU8(rules.RfSensitivityPct)
 	maxSec := int(math.Round(rules.MaxLapSec))
@@ -3252,6 +3608,9 @@ func (s *Server) encodePageRaceTrackRules(ackSeq uint8) [RadioDirectorFrameLen]b
 		}
 	}
 	pkt[9] = radioTrackRuleCapsByte(eng, beepCode)
+	pkt[10] = resolvedScope
+	pkt[11] = ovMask
+	pkt[12] = radioPackTrackTimers(eng, gates, timers, pkt[:])
 	return pkt
 }
 
@@ -4091,16 +4450,39 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 	pkt[2] = minLapU8
 	pkt[3] = radioClampU8(rules.RfSensitivityPct)
 
-	if (offset&0x80) == 0 && (offset&0x1F) == 0x1F {
+	isPracTrackSubPage := (offset&0x80) == 0 && ((offset&0x1F) == 0x1F || ((offset&0x18) == 0x10 && (offset&0x07) > 0))
+	if isPracTrackSubPage {
+		var scopeTID uint8
+		if (offset&0x18) == 0x10 && (offset&0x07) > 0 {
+			scopeTID = offset & 0x07
+		}
+		pm := eng.PracticeSnapshot()
+		sess := radioBFFDisplayPractice(&pm)
+		var gates []domain.TrackGate
+		var timers []domain.DetectedTimer
+		baseRules := rules
+		if sess != nil {
+			g, t, r, err := eng.PracticeTrackSnapshot(sess.SessionID)
+			if err == nil {
+				gates, timers, baseRules = g, t, r
+			}
+		}
+		if gates == nil && timers == nil {
+			_, gates, _, _, _ = eng.StateSnapshot()
+		timers = eng.DetectedTimersSnapshot()
+		}
+		effRules, ovMask, resolvedScope := radioResolveScopedRules(baseRules, gates, scopeTID)
+		pkt[2] = radioClampU8(int(math.Round(effRules.MinLapSec))) & 0x7F
+		pkt[3] = radioClampU8(effRules.RfSensitivityPct)
 		pkt[4] = 0x20
-		maxSec := int(math.Round(rules.MaxLapSec))
+		maxSec := int(math.Round(effRules.MaxLapSec))
 		if maxSec < 0 {
 			maxSec = 0
 		} else if maxSec > 600 {
 			maxSec = 600
 		}
 		binary.LittleEndian.PutUint16(pkt[6:8], uint16(maxSec))
-		minCrossCs := int(math.Round(rules.MinCrossingSec * 100.0))
+		minCrossCs := int(math.Round(effRules.MinCrossingSec * 100.0))
 		if minCrossCs < 0 {
 			minCrossCs = 0
 		} else if minCrossCs > 200 {
@@ -4108,8 +4490,8 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 		}
 		binary.LittleEndian.PutUint16(pkt[8:10], uint16(minCrossCs))
 		var beepCode uint8
-		if rules.BeepOnCross || rules.BeepMode != "" {
-			switch rules.BeepMode {
+		if effRules.BeepOnCross || effRules.BeepMode != "" {
+			switch effRules.BeepMode {
 			case domain.BeepModeOff:
 				beepCode = 0
 			case domain.BeepModeEnter:
@@ -4119,12 +4501,15 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 			case domain.BeepModeExit:
 				beepCode = 3
 			default:
-				if rules.BeepOnCross {
+				if effRules.BeepOnCross {
 					beepCode = 1
 				}
 			}
 		}
 		pkt[10] = radioTrackRuleCapsByte(eng, beepCode)
+		pkt[11] = resolvedScope
+		pkt[12] = ovMask
+		pkt[13] = radioPackTrackTimers(eng, gates, timers, pkt[:])
 		return pkt
 	}
 

@@ -407,6 +407,77 @@ function M.drawPilotBar(x, y, h, col)
   end
 end
 
+-- 0-LVGL-op crisp 12x9 checkered flag (matches web icons.checkered, direct lcd.drawPoint)
+function M.drawCheckeredFlag(x, y, col)
+  if not lcd.drawPoint then return end
+  for dx = 0, 11 do
+    lcd.drawPoint(x + dx, y, col)
+    lcd.drawPoint(x + dx, y + 8, col)
+  end
+  for dy = 0, 8 do
+    lcd.drawPoint(x, y + dy, col)
+    lcd.drawPoint(x + 11, y + dy, col)
+  end
+  -- 4x3 inner checkerboard (3x2..3px cells)
+  local squares = { {1,1}, {7,1}, {4,3}, {10,3}, {1,6}, {7,6} }
+  for i = 1, #squares do
+    local sx, sy = x + squares[i][1], y + squares[i][2]
+    local sw = (squares[i][1] == 10) and 1 or 3
+    local sh = (squares[i][2] == 6) and 2 or 2
+    for dy = 0, sh - 1 do
+      for dx = 0, sw - 1 do
+        lcd.drawPoint(sx + dx, sy + dy, col)
+      end
+    end
+  end
+end
+
+-- 0-LVGL-op crisp circle (dashed or solid ring + optional fill) for Track strip nodes
+function M.drawTrackCircle(cx, cy, r, ringCol, fillCol, dashed)
+  if not lcd.drawPoint then return end
+  local r2 = r * r
+  local inR2 = (r - 2) * (r - 2)
+  for dy = -r, r do
+    for dx = -r, r do
+      local d2 = dx * dx + dy * dy
+      if d2 <= r2 + 1 then
+        if d2 >= inR2 then
+          if not dashed or (((math.abs(dx) + math.abs(dy)) % 4) < 2) then
+            lcd.drawPoint(cx + dx, cy + dy, ringCol)
+          end
+        elseif fillCol then
+          lcd.drawPoint(cx + dx, cy + dy, fillCol)
+        end
+      end
+    end
+  end
+end
+
+-- 0-LVGL-op pixel-centered vector glyphs for compact Track buttons ("plus", "minus", "up", "down")
+function M.drawTinyBtnGlyph(cx, cy, kind, col)
+  if not lcd.drawPoint then return end
+  if kind == "plus" or kind == "minus" then
+    for dx = -4, 4 do
+      lcd.drawPoint(cx + dx, cy, col)
+      lcd.drawPoint(cx + dx, cy + 1, col)
+    end
+    if kind == "plus" then
+      for dy = -4, 4 do
+        lcd.drawPoint(cx,     cy + dy, col)
+        lcd.drawPoint(cx + 1, cy + dy, col)
+      end
+    end
+  elseif kind == "up" or kind == "down" then
+    local dir = (kind == "up") and -1 or 1
+    for i = 0, 3 do
+      local xL, xR = cx - i, cx + i
+      local yP = cy + dir * (i - 2)
+      lcd.drawPoint(xL, yP, col); lcd.drawPoint(xL, yP + 1, col)
+      lcd.drawPoint(xR, yP, col); lcd.drawPoint(xR, yP + 1, col)
+    end
+  end
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN
