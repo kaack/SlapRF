@@ -1073,13 +1073,15 @@ local function drawColorUI(now)
           buttons[idx] = {
             x=8, y=cy, w=fullW, h=54, label=r.name, target="EV_"..s, isEvRow=true, rowPos=s,
             action=function()
-              if (not rowObj.isPractice) and (not rowObj.active) and (not rowObj.done) and (rowObj.paused or rowObj.generated) then
+              if (not rowObj.active) and (not rowObj.done) and (rowObj.isPractice or rowObj.paused or rowObj.generated) then
                 local isP = rowObj.paused
+                local kindU = rowObj.isPractice and "PRACTICE" or "RACE"
+                local kindL = rowObj.isPractice and "practice" or "race"
                 modal = {
-                  title = isP and "RESUME RACE?" or "START RACE?",
+                  title = (isP and "RESUME " or "START ") .. kindU .. "?",
                   badge = isP and "PAUSED" or "READY",
                   line1 = clipStr(rowObj.name, 26),
-                  line2 = isP and "Resume this paused race now?" or "Start this race now?",
+                  line2 = isP and ("Resume this paused " .. kindL .. " now?") or ("Start this " .. kindL .. " now?"),
                   items = {
                     { lbl = isP and "RESUME" or "START", fn = function() launchDirectorEvent(rowObj, true) end },
                     { lbl = isP and "KEEP PAUSED" or "OPEN ONLY", fn = function() launchDirectorEvent(rowObj, false) end },
@@ -1313,7 +1315,7 @@ local function pollTick(now)
         if (now - lastPollTick) >= 20 then
           lastPollTick = now
           local hb = (math.floor(now / 20) % 2 == 1) and 0x40 or 0
-          pushCRSF(0, CMD_POLL, PAGE_DIR_SESSIONS, bit32.bor(0x20, hb))
+          pushCRSF(0, CMD_POLL, PAGE_DIR_SESSIONS, bit32.bor(0x80, hb))
         end
         return
       end

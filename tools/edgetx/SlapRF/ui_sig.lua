@@ -264,9 +264,9 @@ function M.drawColor(sig, ctx)
     local dotX = px + 9
     local dotY = 18
     if sp.idx == 0 then
-      _P.drawMultiDot(dotX, dotY, C.ACCENT, C.GREEN, C.BLUE, C.AMBER)
+      _P.drawMultiColorDot(dotX, dotY)
     else
-      _P.drawLedDot(dotX, dotY, _P.pilotColor(sp.slot))
+      _P.drawPilotDot(dotX, dotY, _P.pilotColor(sp.slot))
     end
     lcd.drawText(px + 17, 11, sp.label, SMLSIZE + (isSel and C.TEXT or C.MUTED))
     px = px + sp.w + pillGap
@@ -290,7 +290,7 @@ function M.drawColor(sig, ctx)
       local p = sig.pilots[i]
       if p and p.slot > 0 then
         local col = _P.pilotColor(p.slot)
-        _P.drawLedDot(lx + 4, cardY + 14, col)
+        _P.drawPilotDot(lx + 4, cardY + 14, col)
         local nm = (resolveName and resolveName(p.slot)) or p.ch
         if not nm or nm == "" or nm == "---" then nm = p.ch end
         if not showSolo and #nm > 6 then nm = string.sub(nm, 1, 6) end
