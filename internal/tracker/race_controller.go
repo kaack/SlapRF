@@ -970,6 +970,9 @@ func (e *Engine) regenerateTournamentLocked() {
 	prevTrack := cloneTrackGates(e.raceState.TrackSnapshot)
 	prevRules := cloneTimingRulesPtr(e.raceState.Rules, domain.DefaultTimingRules())
 	prevRoster := append([]domain.EventPilot(nil), e.raceState.Roster...)
+	prevDirUID := e.raceState.DirectorRadioUID
+	prevDirSlot := e.raceState.DirectorSlotIndex
+	prevDirCallsign := e.raceState.DirectorCallsign
 	cfg := e.raceState.Config.Normalized()
 	genPilots := e.activeEventPilotsForGenerationLocked()
 	tplID := prevTemplateID
@@ -986,6 +989,9 @@ func (e *Engine) regenerateTournamentLocked() {
 	st.TrackSnapshot = prevTrack
 	st.Rules = prevRules
 	st.Roster = prevRoster
+	st.DirectorRadioUID = prevDirUID
+	st.DirectorSlotIndex = prevDirSlot
+	st.DirectorCallsign = prevDirCallsign
 	normalizeRaceRosterLocked(&st, e.pilots)
 	race.SyncRoundsMetadata(&st)
 	st.Lifecycle = domain.LifecycleDraft
@@ -1171,7 +1177,7 @@ func (e *Engine) RaceControlActionWithOptions(raceID string, action string, heat
 	if tid == "" && e.editingRaceID != "" {
 		tid = e.editingRaceID
 	}
-	if preemptOngoing && (action == "start" || action == "resume") {
+	if preemptOngoing && (action == "start" || action == "resume" || action == "restart" || action == "open_qual_start_pack") {
 		targetCheck := tid
 		if targetCheck == "" {
 			targetCheck = e.raceState.RaceID
@@ -1232,7 +1238,7 @@ func (e *Engine) RaceControlActionWithOptions(raceID string, action string, heat
 	return e.raceControlActionActiveWithOptions(action, heatID, preemptOngoing)
 }
 
-// RaceControlAction executes a live Race Director command ("select", "start", "cancel", "pause",
+// RaceControlAction executes a live Race Director command ("select", "next_heat", "start", "cancel", "pause",
 // "resume", "stop", "emergency_stop", "reset", "confirm", "unlock").
 func (e *Engine) RaceControlAction(action string, heatID string) (domain.RaceTournamentState, error) {
 	return e.RaceControlActionWithOptions("", action, heatID, false)
@@ -1282,6 +1288,55 @@ func (e *Engine) raceControlActionActiveWithOptions(action string, heatID string
 			e.raceState.ActiveStageIndex = targetHeat.StageIndex
 		}
 		e.stageHeatLocked(targetID, true)
+		cfgChanged = true
+
+	case "next_heat":
+		if e.hasLiveRunningHeatLocked() {
+			e.mu.Unlock()
+			return cloneRaceState(e.raceState), fmt.Errorf("pause or stop the active heat before advancing to the next heat")
+		}
+		var nextHeat *domain.RaceHeat
+		curIdx := -1
+		for i := range e.raceState.Heats {
+			if e.raceState.Heats[i].ID == targetID {
+				curIdx = i
+				break
+			}
+		}
+		if curIdx >= 0 {
+			for i := curIdx + 1; i < len(e.raceState.Heats); i++ {
+				st := e.raceState.Heats[i].State
+				if st == domain.HeatReady || st == domain.HeatStaged {
+					nextHeat = &e.raceState.Heats[i]
+					break
+				}
+			}
+		}
+		if nextHeat == nil && e.raceState.NextReadyHeatID != "" {
+			if nh := e.findHeatLocked(e.raceState.NextReadyHeatID); nh != nil && (nh.State == domain.HeatReady || nh.State == domain.HeatStaged) {
+				nextHeat = nh
+			}
+		}
+		if nextHeat == nil {
+			for i := range e.raceState.Heats {
+				st := e.raceState.Heats[i].State
+				if (st == domain.HeatReady || st == domain.HeatStaged) && e.raceState.Heats[i].ID != targetID {
+					nextHeat = &e.raceState.Heats[i]
+					break
+				}
+			}
+		}
+		if nextHeat == nil {
+			if e.raceState.IsComplete {
+				break
+			}
+			e.mu.Unlock()
+			return cloneRaceState(e.raceState), fmt.Errorf("no upcoming ready heats available")
+		}
+		if nextHeat.StageIndex >= 1 && e.raceState.ActiveStageIndex != nextHeat.StageIndex {
+			e.raceState.ActiveStageIndex = nextHeat.StageIndex
+		}
+		e.stageHeatLocked(nextHeat.ID, true)
 		cfgChanged = true
 
 	case "start":
@@ -1634,6 +1689,9 @@ func (e *Engine) raceControlActionActiveWithOptions(action string, heatID string
 		}
 		e.resolveActiveTournamentLocked()
 		if e.syncNewlyResolvedAllPilotsChainsLocked() {
+			e.resolveActiveTournamentLocked()
+		}
+		if e.maybeAutoAppendContinuousQualifyingRoundLocked(h.StageIndex) || e.maybeAutoRequeueOpenQualLocked(h.StageIndex) {
 			e.resolveActiveTournamentLocked()
 		}
 		if e.raceState.IsComplete && e.raceState.ChampionCallsign != "" {
@@ -2675,6 +2733,27 @@ func (e *Engine) stageHeatLocked(heatID string, promoteReadyToStaged bool) {
 		}
 		e.resetSessionLocked()
 	}
+}
+
+// UnstageHeat clears the staged/active selection on an unstarted heat, returning it to HeatReady.
+func (e *Engine) UnstageHeat(heatID string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	target := e.findHeatLocked(heatID)
+	if target == nil {
+		return fmt.Errorf("heat %q not found", heatID)
+	}
+	if target.State == domain.HeatRunning || target.State == domain.HeatCountdown || target.State == domain.HeatPaused {
+		return fmt.Errorf("cannot unstage an active heat")
+	}
+	if target.State == domain.HeatStaged {
+		target.State = domain.HeatReady
+	}
+	if e.raceState.ActiveHeatID == target.ID {
+		e.raceState.ActiveHeatID = ""
+		e.raceArmed = false
+	}
+	return nil
 }
 
 func cloneLaps(src []domain.LapRecord) []domain.LapRecord {
