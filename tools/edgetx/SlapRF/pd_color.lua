@@ -2750,7 +2750,7 @@ local function drawColorUI(now)
     buttons[#buttons].touchOnly = true
     local tSub = st.trackSubTab or 1
     local tList = st.trackTimers or {}
-    local titleStr = "Track"
+    local titleStr = "Track Gates"
     if tSub == 2 then
       local scName = "All"
       if (st.trackRuleScope or 0) > 0 then
@@ -2758,7 +2758,7 @@ local function drawColorUI(now)
           if tm.tid == st.trackRuleScope then scName = tm.label; break end
         end
       end
-      titleStr = "Track (" .. scName .. ")"
+      titleStr = "Track Rules (" .. scName .. ")"
     end
     lcd.drawText(50, vcenter(0, 36, FH_STD), titleStr, C_TEXT + BOLD)
     drawSegmentedTabs({ "Gates", "Rules" }, tSub, function(idx)
