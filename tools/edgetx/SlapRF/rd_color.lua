@@ -3319,15 +3319,37 @@ local function drawColorUI(now)
           end
           lcd.drawText(26, vcenter(ry, 36, FH_STD), clipStr(ho.lbl or ("H" .. tostring(idx0 + 1)), 8), C_TEXT + BOLD)
 
-          local names = {}
+          local drewAny = false
+          local px = 98
+          local maxPx = 8 + rowW - 98
+          local pyTxt = vcenter(ry, 36, FH_SML)
           if ho.seats then
             for si = 1, 4 do
               local sn = ho.seats[si] and ho.seats[si].name
-              if sn and sn ~= "---" and sn ~= "" then names[#names + 1] = clipStr(sn, 6) end
+              if sn and sn ~= "---" and sn ~= "" then
+                local lbl = clipStr(sn, 6)
+                local lblW = _P.measureTextW(lbl, SMLSIZE, false)
+                if px + 8 + lblW <= maxPx then
+                  _P.drawSmallPilotDot(px + 2, ry + 18, _P.pilotColor(resolvePilotSlot(sn, si)))
+                  lcd.drawText(px + 8, pyTxt, lbl, C_TEXT2 + SMLSIZE)
+                  px = px + 8 + lblW + 9
+                  drewAny = true
+                elseif px + 24 <= maxPx then
+                  local clipped = _P.clipToPx(lbl, maxPx - (px + 8), SMLSIZE, false)
+                  _P.drawSmallPilotDot(px + 2, ry + 18, _P.pilotColor(resolvePilotSlot(sn, si)))
+                  lcd.drawText(px + 8, pyTxt, clipped, C_TEXT2 + SMLSIZE)
+                  px = maxPx
+                  drewAny = true
+                  break
+                else
+                  break
+                end
+              end
             end
           end
-          local line = (#names > 0) and table.concat(names, " · ") or "No pilots"
-          lcd.drawText(104, vcenter(ry, 36, FH_SML), clipStr(line, 30), C_TEXT2 + SMLSIZE)
+          if not drewAny then
+            lcd.drawText(98, pyTxt, "No pilots", C_MUTED + SMLSIZE)
+          end
 
           local isConf = (ho.stCode == 5)
           local pLbl = isConf and "CONFIRMED" or "REVIEW"

@@ -387,6 +387,17 @@ function M.drawPilotDot(cx, cy, col)
   end
 end
 
+-- 0-LVGL-op compact 5x5 rounded pilot LED dot (for inline pilot lists like Review heats)
+function M.drawSmallPilotDot(cx, cy, col)
+  if not lcd.drawPoint then return end
+  for dy = -2, 2 do
+    local half = (math.abs(dy) == 2) and 1 or 2
+    for dx = -half, half do
+      lcd.drawPoint(cx + dx, cy + dy, col)
+    end
+  end
+end
+
 -- 0-LVGL-op crisp 2px vertical pilot color accent bar (for compact Schedule cells)
 function M.drawPilotBar(x, y, h, col)
   if not lcd.drawPoint then return end
