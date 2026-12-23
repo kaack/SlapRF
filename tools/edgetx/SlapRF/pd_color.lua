@@ -2837,7 +2837,7 @@ local function drawColorUI(now)
           listRefocus = nil
         end
       end
-      local gCardBrd = (inGates or (gBoxIdx > 0 and focusIdx == gBoxIdx)) and C_ACCENT or C_BORDER
+      local gCardBrd = ((not inGates) and gBoxIdx > 0 and focusIdx == gBoxIdx) and C_ACCENT or C_BORDER
       drawBox(8, 94, LCD_W - 16, 148, C_SURF, gCardBrd, 8)
       lcd.drawFilledRectangle(9, 95, LCD_W - 18, 20, C_BG)
       lcd.drawText(18, vcenter(95, 20, FH_TIN), string.format("TIMERS (%d ON TRACK)", #onTrack), C_MUTED + (TINSIZE or SMLSIZE))
@@ -2934,7 +2934,7 @@ local function drawColorUI(now)
             local sfIdx = #buttons + 1
             buttons[sfIdx] = {
               x = 18, y = ry + 5, w = 22, h = 20, label = "SF_" .. tostring(tid), target = "TRK_SF_" .. tostring(tid),
-              inList = inGates, touchOnly = not inGates,
+              inActiveList = inGates, touchOnly = not inGates,
               action = function()
                 listActive = "track_gates"
                 st.trackFollowFocus = { tid = tid, kind = "sf" }
@@ -2961,7 +2961,7 @@ local function drawColorUI(now)
 
           local addTinyIconBtn = function(bx, by, bw, bh, glyph, hitKey, fn)
             local idx = #buttons + 1
-            buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, inList = inGates, touchOnly = not inGates, action = function() listActive = "track_gates"; fn() end }
+            buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, inActiveList = inGates, touchOnly = not inGates, action = function() listActive = "track_gates"; fn() end }
             local bBrd = (inGates and focusIdx == idx) and C_ACCENT or C_BORD_HI
             drawBox(bx, by, bw, bh, C_SURF2, bBrd, 5, rowBg)
             _P.drawTinyBtnGlyph(bx + math.floor(bw / 2) - 1, by + math.floor(bh / 2) - 1, glyph, C_TEXT)
@@ -3091,7 +3091,7 @@ local function drawColorUI(now)
         listEnterFocus = false
         focusIdx = #buttons + 1
       end
-      local rCardBrd = (inRules or (rBoxIdx > 0 and focusIdx == rBoxIdx)) and C_ACCENT or C_BORDER
+      local rCardBrd = ((not inRules) and rBoxIdx > 0 and focusIdx == rBoxIdx) and C_ACCENT or C_BORDER
       drawBox(8, 84, LCD_W - 16, showRfSens and 156 or 126, C_SURF, rCardBrd, 8)
 
       local numRows = {
@@ -3132,7 +3132,7 @@ local function drawColorUI(now)
         local rIdx = #buttons + 1
         buttons[rIdx] = {
           x = 12, y = ry, w = LCD_W - 24, h = 28,
-          label = r.lbl, target = r.target, inList = inRules, touchOnly = not inRules,
+          label = r.lbl, target = r.target, inActiveList = inRules, touchOnly = not inRules,
           action = function()
             listActive = "track_rules"
             if ruleEdit and ruleEdit.key == r.key then
@@ -3169,7 +3169,7 @@ local function drawColorUI(now)
       local bRowIdx = #buttons + 1
       buttons[bRowIdx] = {
         x = 12, y = beepY, w = segX - 16, h = 28,
-        label = "Beep on Cross", target = "RULE_BEEPMODE", inList = inRules, touchOnly = not inRules,
+        label = "Beep on Cross", target = "RULE_BEEPMODE", inActiveList = inRules, touchOnly = not inRules,
         action = function()
           listActive = "track_rules"
           if beepEditing then
@@ -3231,7 +3231,7 @@ local function drawColorUI(now)
         end
         buttons[rfIdx] = {
           x = 12, y = rfY, w = LCD_W - 24, h = 28,
-          label = "RF Sensitivity", target = "RULE_RFSENS", inList = inRules, touchOnly = not inRules,
+          label = "RF Sensitivity", target = "RULE_RFSENS", inActiveList = inRules, touchOnly = not inRules,
           isRfSlider = true, trackX = trackX, trackW = trackW,
           action = function(t)
             listActive = "track_rules"

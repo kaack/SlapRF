@@ -113,6 +113,10 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		if strings.Contains(s, `"Timer"`) {
 			t.Errorf("%s still contains legacy Timer label", fname)
 		}
+		// Regression: cycleWheel filters by b.inActiveList (not b.inList).
+		if strings.Contains(s, "inList =") {
+			t.Errorf("%s uses wrong button field 'inList =' instead of 'inActiveList =' (breaks jog-wheel navigation inside active lists)", fname)
+		}
 	}
 
 	// Regression: keepFocus=true on inline row child buttons so tapping toggle/queue/away doesn't move chevron.
