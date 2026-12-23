@@ -4800,23 +4800,21 @@ local function drawColorUI(now)
           if tm.onTrack then
             addTinyIconBtn(366, ry + 3, 28, 24, "up", "TRK_UP_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "up" }
+              st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
               if canUp then
                 swapLocalTrackOrder(listPos, listPos - 1)
-                if listPos - 1 <= 1 then st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 } end
                 sendCmd(K.CMD_TRACK_GATE_ACT, tid, 3, "Moved " .. tLbl .. " up", false)
               else
-                st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
                 uiDirty = true
               end
             end)
             addTinyIconBtn(399, ry + 3, 28, 24, "down", "TRK_DN_" .. tostring(tid), function()
               st.trackFollowFocus = { tid = tid, kind = "down" }
+              st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
               if canDn then
                 swapLocalTrackOrder(listPos, listPos + 1)
-                if listPos + 1 >= #onTrack then st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 } end
                 sendCmd(K.CMD_TRACK_GATE_ACT, tid, 4, "Moved " .. tLbl .. " down", false)
               else
-                st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
                 uiDirty = true
               end
             end)
