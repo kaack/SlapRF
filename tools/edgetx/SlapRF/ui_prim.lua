@@ -464,15 +464,16 @@ function M.drawTrackCircle(cx, cy, r, ringCol, fillCol, dashed)
 end
 
 -- 0-LVGL-op pixel-centered vector glyphs for compact Track buttons ("plus", "minus", "up", "down")
+-- Note: (cx, cy) is the top-left pixel of the 2x2 center for even-sized buttons (e.g. bx + bw/2 - 1, by + bh/2 - 1)
 function M.drawTinyBtnGlyph(cx, cy, kind, col)
   if not lcd.drawPoint then return end
   if kind == "plus" or kind == "minus" then
-    for dx = -4, 4 do
+    for dx = -3, 4 do
       lcd.drawPoint(cx + dx, cy, col)
       lcd.drawPoint(cx + dx, cy + 1, col)
     end
     if kind == "plus" then
-      for dy = -4, 4 do
+      for dy = -3, 4 do
         lcd.drawPoint(cx,     cy + dy, col)
         lcd.drawPoint(cx + 1, cy + dy, col)
       end
@@ -480,8 +481,8 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
   elseif kind == "up" or kind == "down" then
     local dir = (kind == "up") and 1 or -1
     for i = 0, 3 do
-      local xL, xR = cx - i, cx + i
-      local yP = cy + dir * (i - 2)
+      local xL, xR = cx - i, cx + 1 + i
+      local yP = cy + dir * (i - 1)
       lcd.drawPoint(xL, yP, col); lcd.drawPoint(xL, yP + 1, col)
       lcd.drawPoint(xR, yP, col); lcd.drawPoint(xR, yP + 1, col)
     end

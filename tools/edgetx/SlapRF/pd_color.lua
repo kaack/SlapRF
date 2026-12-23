@@ -2816,24 +2816,22 @@ local function drawColorUI(now)
           for vi = 1, math.min(maxVis, #tList - tSc) do
             local tm = tList[tSc + vi]
             local isStart = tm.onTrack and (tm.isSF or tm.pos1 == 1)
-            local canUp = tm.onTrack and (tm.pos1 > 1)
-            local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
             local idxSf, idxUp, idxDn, idxRem, idxAdd
             if tm.onTrack then
               if not isStart then scanIdx = scanIdx + 1; idxSf = scanIdx end
-              if canUp then scanIdx = scanIdx + 1; idxUp = scanIdx end
-              if canDn then scanIdx = scanIdx + 1; idxDn = scanIdx end
+              scanIdx = scanIdx + 1; idxUp = scanIdx
+              scanIdx = scanIdx + 1; idxDn = scanIdx
               scanIdx = scanIdx + 1; idxRem = scanIdx
             else
               scanIdx = scanIdx + 1; idxAdd = scanIdx
             end
             if tm.tid == wantTid then
               if wantKind == "up" then
-                focusIdx = idxUp or idxDn or idxRem or focusIdx
+                focusIdx = idxUp or idxRem or focusIdx
               elseif wantKind == "down" then
-                focusIdx = idxDn or idxUp or idxRem or focusIdx
+                focusIdx = idxDn or idxRem or focusIdx
               elseif wantKind == "sf" then
-                focusIdx = idxSf or idxDn or idxRem or focusIdx
+                focusIdx = idxSf or idxUp or idxRem or focusIdx
               else
                 focusIdx = idxRem or idxAdd or focusIdx
               end
@@ -2870,7 +2868,7 @@ local function drawColorUI(now)
           local tid = tm.tid
           local tLbl = tm.label
           local listPos = tSc + vi
-          local nRowBtns = tm.onTrack and ((not isStart and 1 or 0) + (canUp and 1 or 0) + (canDn and 1 or 0) + 1) or 1
+          local nRowBtns = tm.onTrack and ((not isStart and 1 or 0) + 3) or 1
           local rowFoc = (focusIdx >= (#buttons + 1)) and (focusIdx <= (#buttons + nRowBtns))
           local rowBg = rowFoc and C_SURF2 or C_SURF
           if rowFoc then
@@ -2911,13 +2909,11 @@ local function drawColorUI(now)
             local bBg = disabled and C_DIS_BG or C_SURF2
             local bBrd = disabled and C_DIS_BORD or C_BORD_HI
             local gCol = disabled and C_DIS_TEXT or C_TEXT
-            if not disabled then
-              local idx = #buttons + 1
-              buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, action = fn }
-              if focusIdx == idx then bBrd = C_ACCENT end
-            end
+            local idx = #buttons + 1
+            buttons[idx] = { x = bx, y = by, w = bw, h = bh, label = hitKey, target = hitKey, action = disabled and function() end or fn }
+            if focusIdx == idx then bBrd = C_ACCENT end
             drawBox(bx, by, bw, bh, bBg, bBrd, 5, rowBg)
-            _P.drawTinyBtnGlyph(bx + math.floor(bw / 2), by + math.floor(bh / 2), glyph, gCol)
+            _P.drawTinyBtnGlyph(bx + math.floor(bw / 2) - 1, by + math.floor(bh / 2) - 1, glyph, gCol)
           end
 
           local swapLocalTrackOrder = function(curIdx, dstIdx)
