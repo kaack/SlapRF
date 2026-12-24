@@ -115,7 +115,7 @@ export const TX16S_CONSOLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width=
 </g>
 </svg>`;
 
-const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" preserveAspectRatio="none" viewBox="92 0 840 1024">
+const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" preserveAspectRatio="none" viewBox="92 148 840 876">
 <defs>
   <linearGradient id="fCase" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#1e2025"/>
@@ -126,11 +126,6 @@ const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" hei
     <stop offset="0" stop-color="#333740"/>
     <stop offset="0.5" stop-color="#1b1d22"/>
     <stop offset="1" stop-color="#0b0c0f"/>
-  </linearGradient>
-  <linearGradient id="fAnt" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#2d3038"/>
-    <stop offset="0.5" stop-color="#181a1f"/>
-    <stop offset="1" stop-color="#0d0f12"/>
   </linearGradient>
   <linearGradient id="fBtn" x1="0" y1="0" x2="1" y2="0">
     <stop offset="0" stop-color="#17191e"/>
@@ -177,11 +172,6 @@ const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" hei
     <circle cx="0" cy="0" r="7" fill="#090a0d" stroke="#686d78" stroke-width="1.2"/>
   </g>
 </defs>
-
-<g id="antenna">
-  <rect x="492" y="150" width="32" height="42" rx="4" fill="#15171b" stroke="#2d3038" stroke-width="1.5"/>
-  <path d="M203 10 528 140Q536 143 531 155 528 163 520 160L198 47Q186 42 189 25 191 9 203 10Z" fill="url(#fAnt)" stroke="#383c45" stroke-width="1.6"/>
-</g>
 
 <g id="rear-shoulder-switches">
   <g transform="translate(168 258) rotate(-29)">
@@ -355,7 +345,7 @@ const TX16S_PIP_CSS = `
     opacity: 1;
   }
   #slaprf-tx16s-pip-root.is-docked[data-corner="top-right"] #slaprf-tx16s-pip-stage {
-    transform: translate3d(calc(50vw - 136px), calc(-50vh + 292px), 0px) scale(0.22);
+    transform: translate3d(calc(50vw - 136px), calc(-50vh + 252px), 0px) scale(0.22);
     opacity: 1;
   }
   #slaprf-tx16s-pip-root.is-hidden #slaprf-tx16s-pip-stage {
@@ -416,9 +406,9 @@ const TX16S_PIP_CSS = `
   .tx16s-svg-full {
     position: absolute;
     left: -3.011%;
-    top: -149.462%;
+    top: -112.831%;
     width: 105.974%;
-    height: 253.449%;
+    height: 216.818%;
     z-index: 2;
     pointer-events: none;
     opacity: 0;
@@ -517,9 +507,9 @@ const TX16S_PIP_CSS = `
   .tx16s-pip-dock-shield {
     position: absolute;
     left: -42px;
-    top: -756px;
+    top: -574px;
     width: 1064px;
-    height: 1286px;
+    height: 1104px;
     border-radius: 56px;
     border: 4px solid transparent;
     background: transparent;
