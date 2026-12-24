@@ -4,6 +4,8 @@ This guide explains how to set up your local development environment, understand
 
 For architecture, RF link schedules, binary wire protocols, DSP, and timing rules, see **[`docs/ARCHITECTURE.md`](ARCHITECTURE.md)**.
 
+For the EdgeTX **SlapRF Link** radio app architecture and CRSF binary BFF wire protocol, see **[`docs/slaprf-link-architecture.md`](slaprf-link-architecture.md)** and **[`docs/radio-crsf-protocol.md`](radio-crsf-protocol.md)**.
+
 ---
 
 ## Table of Contents
@@ -62,6 +64,7 @@ SlapRF/
 │   ├── build-web/       # Static site & WASM demo builder (outputs ./_site)
 │   ├── build-docs/      # Hugo documentation & standalone WebSerial flasher builder
 │   ├── slaprf-wasm/     # Go -> WebAssembly entry point for the slaprf.app browser demo
+│   ├── edgetx-sim/      # Standalone EdgeTX Lua 5.2 dual-handset simulator (:8095 -> :8090 /v1/radio/frame)
 │   └── devserver/       # Dev server (:8090) that rebuilds TS and WASM on the fly
 ├── internal/
 │   ├── api/             # /v1/* HTTP REST and WebSocket handlers
@@ -86,8 +89,9 @@ SlapRF/
 │   ├── firmware/        # slaprf-xiao-c5.bin, slaprf-xiao-c5-ble.bin, & slaprf-p4-poe-bridge.bin
 │   └── src/             # TypeScript SPA source
 ├── e2e/                 # Playwright end-to-end verification suite (API, UI components, workflows)
-├── firmware/            # ESP-IDF firmware (slaprf/, slaprf_ble/, slaprf_p4_poe_bridge/, components/, tools/)
-├── scripts/             # Helper scripts (.ps1 for Windows PowerShell, .sh for macOS/Linux)
+├── firmware/            # ESP-IDF timer/bridge firmware & PlatformIO slaprf_radio_link_backpack TX Backpack
+├── tools/edgetx/        # Adaptive EdgeTX Lua 5.2 apps (Practice/Race Director & Pilot, Color Touch + Monochrome)
+├── scripts/             # Helper scripts (.ps1 for Windows PowerShell, .sh for macOS/Linux, deploy-edgetx.sh)
 └── docs/
     ├── ARCHITECTURE.md         # Architecture, transport comparison, RF link, DSP, and timing rules
     ├── usb-hub-protocol.md     # USB-C serial framing and WIRE_PROTO_VER=3 0xC5 binary records
@@ -109,6 +113,7 @@ Helper scripts are included in [`scripts/`](../scripts) for **Windows (PowerShel
 | **Full Build** | `.\scripts\build.ps1` | `./scripts/build.sh` | Builds the static demo site (`./_site`) and updates `./web/wasm/slaprf.wasm`. |
 | **Run Unit Tests** | `.\scripts\test.ps1` | `./scripts/test.sh` | Runs the Go and TypeScript unit tests (`go test -v -ldflags="-s -w" ./...`). |
 | **Run E2E Suite** | `.\scripts\test-e2e.ps1` | `./scripts/test-e2e.sh` | Runs the Playwright E2E suite with video, trace, and screenshot capture (`test-results/latest.html`). |
+| **Deploy EdgeTX Lua** | `Copy-Item .\tools\edgetx\SlapRF_*.lua E:\SCRIPTS\TOOLS -Force` | `./scripts/deploy-edgetx.sh` | Copies all four `SlapRF_*.lua` tools to a mounted EdgeTX SD card, purges cached `.luac` bytecode, and unmounts cleanly. |
 
 ---
 
@@ -136,6 +141,36 @@ For frontend editing, [`cmd/devserver`](../cmd/devserver/main.go) serves `web/` 
 ```bash
 go run -ldflags="-s -w" ./cmd/devserver
 ```
+
+### Workflow C: Developing & Deploying EdgeTX Radio Lua Apps (`cmd/edgetx-sim` + Physical Radio)
+
+SlapRF includes four adaptive EdgeTX Lua 5.2 transmitter apps in [`tools/edgetx/`](../tools/edgetx/) (`SlapRF_PracDir.lua`, `SlapRF_PracPilot.lua`, `SlapRF_RaceDir.lua`, and `SlapRF_RacePilot.lua`) supporting `480x272` Color Touch radios (TX16S, TX15) and `128x64` / `212x64` Monochrome radios (RadioMaster Boxer, Zorro, TX12, Taranis X9D). The minimum supported radio is the RadioMaster Boxer (~2.1" 128x64 LCD); smaller-screen radios such as the RadioMaster Pocket are not targeted.
+
+1. **Iterate Locally in the Standalone EdgeTX Studio (`:8095`)**:
+   Start `devserver` on `0.0.0.0:8090` and run [`cmd/edgetx-sim`](../cmd/edgetx-sim/main.go) on `127.0.0.1:8095`:
+   ```bash
+   # Terminal 1: SlapRF server (bind 0.0.0.0:8090 so physical TX Backpacks on 2.4 GHz Wi-Fi can also connect)
+   go run ./cmd/devserver -web ./web -addr 0.0.0.0:8090
+
+   # Terminal 2: Standalone EdgeTX Lua 5.2 Studio (hot-reloads tools/edgetx/*.lua directly from disk)
+   go run ./cmd/edgetx-sim -addr 127.0.0.1:8095 -target http://127.0.0.1:8090 -scripts ./tools/edgetx
+   ```
+   Open `http://127.0.0.1:8095` to test dual handsets (`TX16S` + `Boxer`) against live `54`-byte binary CRSF frames (`/v1/radio/frame`). The studio linter enforces Lua `5.2` syntax, EdgeTX Color LCD font-index rules (never combine `BOLD` with `TINSIZE`/`SMLSIZE`/`MIDSIZE`/`DBLSIZE`), the `56`-byte CRSF payload ceiling, and the `<= 135` LVGL-ops-per-frame STM32 `500 ms` watchdog budget.
+
+2. **Run Radio BFF & Simulator Unit Tests**:
+   ```bash
+   go test ./cmd/edgetx-sim ./internal/api -run "TestSimulator|TestRadio" -count=1
+   ```
+
+3. **Push Updated `.lua` Scripts to a Physical EdgeTX Transmitter**:
+   Power on the radio, connect a data cable to the **top USB-C port**, select **`USB Storage (SD)`**, and run:
+   ```bash
+   ./scripts/deploy-edgetx.sh
+   ```
+   `deploy-edgetx.sh` deletes cached `SlapRF*.luac` bytecode files (so EdgeTX recompiles `.lua` sources on launch), strips macOS `._*` AppleDouble files, copies all four `SlapRF_*.lua` tools into `/SCRIPTS/TOOLS/`, flushes FAT32 buffers, and unmounts the SD and flash volumes. Unplug USB and launch **SlapRF: Practice - Director**, **SlapRF: Practice - Pilot**, **SlapRF: Race - Director**, or **SlapRF: Race - Pilot** from **SYS -> Tools**.
+
+4. **Test Over Live `2.4 GHz` Wi-Fi (`SlapRF Radio Link Backpack`)**:
+   Build and flash [`firmware/slaprf_radio_link_backpack`](../firmware/slaprf_radio_link_backpack/) (`pio run -e slaprf_txbp_esp8285`) onto the transmitter's internal ExpressLRS TX Backpack. Ensure the active radio model has **Internal RF = CRSF** enabled and `_slaprf._tcp` mDNS is advertised on port `8090` (`cmd/slaprf -lan` advertises automatically; with `cmd/devserver` on macOS, run `/usr/bin/dns-sd -R "SlapRF" _slaprf._tcp local 8090`).
 
 ---
 
