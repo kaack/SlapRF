@@ -630,7 +630,7 @@ export class RadioFlasher extends Component {
         <div class="flasher-tips" role="note" aria-label="USB Serial preparation steps">
           <div class="flasher-tips-head">${icons.info(14)}<span>Before continuing</span></div>
           <ul class="flasher-tips-list">
-            <li><strong>Use your radio's built-in ExpressLRS</strong> (not an external ExpressLRS module in the rear JR bay).</li>
+            <li><strong>Use your radio's built-in ExpressLRS</strong> (not an external module).</li>
             <li><strong>Connect your computer to the radio's USB-C data port</strong> (the top USB-C port on RadioMaster radios).</li>
             <li><strong>Select USB Serial (VCP)</strong> on the radio screen.</li>
           </ul>

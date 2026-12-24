@@ -29,6 +29,31 @@ const RADIO_FLASHER_EXTRA_CSS = `
 .rf-radio-card .flasher-pictorial-desc {
   min-height: 0;
 }
+.df-modal-body .flasher-tips {
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: #141922;
+  border: 1px solid #262e3d;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .flasher-tips {
+  background: #ffffff;
+  border-color: #d5dde8;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+}
+.df-modal-body .flasher-tips-head {
+  font-size: 13.5px;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+.df-modal-body .flasher-tips-list {
+  gap: 6px;
+}
+.df-modal-body .flasher-tips-list strong {
+  color: var(--text);
+}
 @media (max-width: 640px) {
   .rf-radio-grid { grid-template-columns: 1fr; }
 }
