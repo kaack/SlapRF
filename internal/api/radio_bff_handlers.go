@@ -5247,7 +5247,6 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 		}
 		pkt[4] = uint8(maxSectors)
 		pkt[5] = radioClampU8(start)
-		var breakMask uint8
 		for row := 0; row < 5 && (start+row) < len(myLaps); row++ {
 			lp := myLaps[start+row]
 			for si := 0; si < 4 && si < len(lp.Sectors); si++ {
@@ -5266,33 +5265,41 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 				pos := 6 + row*8 + si*2
 				binary.LittleEndian.PutUint16(pkt[pos:pos+2], val)
 			}
-			// Detect manual break or flight-stint gap (>5s dead air) between this lap and the older lap below it
+			// Detect manual break or flight-stint gap (>5s dead air) between this lap and the older lap below it.
+			// Encode duration into pkt[49+row]: 0=none, 1..240=exact seconds, 241..255=240+(code-240)*60s.
 			if (start + row + 1) < len(myLaps) {
 				older := myLaps[start+row+1]
-				hasBreak := false
+				hasManual := false
 				if lp.CompletedAtUs > older.CompletedAtUs {
 					for _, br := range sess.Breaks {
 						if (br.SlotIndex == 0 || br.SlotIndex == mySlot) && br.TimestampUs > older.CompletedAtUs && br.TimestampUs < lp.CompletedAtUs {
-							hasBreak = true
+							hasManual = true
 							break
 						}
 					}
-					if !hasBreak && lp.LapTimeSec > 0 {
-						gapUs := lp.CompletedAtUs - older.CompletedAtUs
-						lapUs := uint64((lp.LapTimeSec + 5.0) * 1e6)
-						if gapUs > lapUs {
-							hasBreak = true
+					deadSec := float64(lp.CompletedAtUs-older.CompletedAtUs)/1e6 - lp.LapTimeSec
+					if hasManual || deadSec > 5.0 {
+						sec := int(math.Round(deadSec))
+						if sec < 1 {
+							sec = 1
 						}
+						var code uint8
+						if sec <= 240 {
+							code = uint8(sec)
+						} else {
+							mins := (sec - 240 + 59) / 60
+							if mins > 15 {
+								mins = 15
+							}
+							code = uint8(240 + mins)
+						}
+						pkt[49+row] = code
 					}
-				}
-				if hasBreak {
-					breakMask |= 1 << uint(row)
 				}
 			}
 		}
 		binary.LittleEndian.PutUint16(pkt[46:48], radioSecToCs(pbSec))
 		pkt[48] = pbIdx
-		pkt[49] = breakMask
 		return pkt
 	}
 

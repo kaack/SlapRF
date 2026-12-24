@@ -772,10 +772,14 @@ local function parseHistPage(d)
   if cb == 0xFE then
     me.histSectorCount = math.min(4, d[7] or 0)
     local respStart = d[8] or 0
-    local bMask = d[52] or 0
     if not me.splitCache then me.splitCache = {} end
     for row = 0, 4 do
-      local rSp = { breakAfter = bit32.btest(bMask, bit32.lshift(1, row)) }
+      local bCode = d[52 + row] or 0
+      local bSec = 0
+      if bCode > 0 then
+        bSec = (bCode <= 240) and bCode or (240 + (bCode - 240) * 60)
+      end
+      local rSp = { breakSec = bSec }
       for si = 1, 4 do
         local pos = 9 + row * 8 + (si - 1) * 2
         local val = (d[pos] or 0) + (d[pos + 1] or 0) * 256
@@ -2385,10 +2389,23 @@ local function drawColorUI(now)
       local timeX = 8 + rowW - 12
       lcd.drawText(timeX, hy, "TIME", C_MUTED + RIGHT + SMLSIZE)
 
+      local curY = 70
+      local drawnRows = 0
+      local function drawZigzag(x1, x2, cy, col)
+        local pt = lcd.drawPoint
+        if not pt then lcd.drawLine(x1, cy, x2, cy, DOTTED, col); return end
+        for x = x1, x2 do
+          local m = (x - x1) % 8
+          local dy = (m <= 2) and (m - 2) or ((m <= 6) and (2 - (m - 2)) or (m - 6 - 2))
+          pt(x, cy + dy, col)
+        end
+      end
       for i = 1, cnt do
+        if curY + 34 > 240 then break end
+        drawnRows = i
         local absIdx = sc + i - 1
         local r = me.lapCache and me.lapCache[absIdx]
-        local ry = 70 + (i - 1) * 34
+        local ry = curY
         local rObj = r
         local rIdx = #buttons + 1
         if me.histRowFirstBtn == 0 then me.histRowFirstBtn = rIdx end
@@ -2420,6 +2437,7 @@ local function drawColorUI(now)
         elseif i > 1 then
           lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
         end
+        local rowSp = me.splitCache and me.splitCache[absIdx]
         if not r then
           lcd.drawText(30, vcenter(ry, 34, FH_SML), "...", C_MUTED + SMLSIZE)
         else
@@ -2428,7 +2446,6 @@ local function drawColorUI(now)
           if r.pb and not r.scratched then
             drawPill(66, ry + 9, 24, 16, "PB", C_GOOD, C_GOOD_BG, C_GOOD_BORD, foc and C_SURF2 or C_SURF, true)
           end
-          local rowSp = me.splitCache and me.splitCache[absIdx]
           if secCols then
             for si = 1, #secCols do
               local sp = rowSp and rowSp[si]
@@ -2464,18 +2481,31 @@ local function drawColorUI(now)
             lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
           end
         end
-      end
-      -- Draw pack / flight-stint BREAK dividers on top of row boundaries so focused rows never paint over them
-      for i = 1, cnt - 1 do
-        local rowSp = me.splitCache and me.splitCache[sc + i - 1]
-        if rowSp and rowSp.breakAfter then
-          local by = 70 + i * 34
-          lcd.drawLine(14, by, 8 + rowW - 14, by, DOTTED, C_BORD_HI)
+        curY = curY + 34
+        -- Half-row zigzag Break divider (18px tall) with duration pill, matching web app
+        local bSec = rowSp and rowSp.breakSec or 0
+        if bSec > 0 and i < cnt and curY + 18 <= 240 then
+          local by = curY
+          lcd.drawFilledRectangle(9, by, rowW - 2, 18, C_BG)
+          lcd.drawLine(9, by, 8 + rowW - 1, by, SOLID, C_BORDER)
+          local bLbl = "Break"
+          if bSec >= 60 then
+            local bm = math.floor(bSec / 60)
+            local bs = bSec % 60
+            bLbl = (bs > 0) and string.format("Break  %dm %ds", bm, bs) or string.format("Break  %dm", bm)
+          elseif bSec > 1 then
+            bLbl = string.format("Break  %ds", bSec)
+          end
+          local pw = math.max(54, math.min(116, #bLbl * 6 + 16))
           local midX = 8 + math.floor(rowW / 2)
-          lcd.drawFilledRectangle(midX - 24, by - 5, 48, 11, C_BG)
-          lcd.drawText(midX, by - 5, "BREAK", C_TEXT2 + CENTER + (TINSIZE or SMLSIZE))
+          local px0 = midX - math.floor(pw / 2)
+          drawZigzag(14, px0 - 6, by + 9, C_BORD_HI)
+          drawZigzag(px0 + pw + 6, 8 + rowW - 14, by + 9, C_BORD_HI)
+          drawPill(px0, by + 2, pw, 15, bLbl, C_MUTED, C_SURF, C_BORDER, C_BG, true)
+          curY = curY + 18
         end
       end
+      me.histDrawnRows = drawnRows
       if hasBar then
         local bx, by, bw, bh = 467, 42, 4, 198
         lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
@@ -2798,7 +2828,8 @@ local function handleEvents(event, touch)
       end
     elseif tab == 3 and not wizMode and not claimMode then
       local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
-      if curB and curB.isHistRow and curB.rowPos == 5 and (me.histScroll or 0) + 5 < tot and (me.histScroll or 0) < 30 then
+      local visRows = me.histDrawnRows or 5
+      if curB and curB.isHistRow and curB.rowPos >= visRows and (me.histScroll or 0) + visRows < tot and (me.histScroll or 0) < 30 then
         me.histScroll = (me.histScroll or 0) + 1
       elseif curB and curB.isHistRow and focusIdx >= (me.histRowLastBtn or #buttons) then
         -- clamp at bottom of laps table
