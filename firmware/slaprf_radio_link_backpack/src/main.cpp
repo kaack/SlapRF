@@ -2,6 +2,7 @@
 #include <EEPROM.h>
 #include <MD5Builder.h>
 #include <stdarg.h>
+#include "web_portal_gz.h"
 
 #if defined(PLATFORM_ESP8266)
   #include <ESP8266WiFi.h>
@@ -32,8 +33,9 @@ RF_PRE_INIT()
 static constexpr const char *SLAPRF_BP_VERSION = "SlapRF-Link 1.10";
 // Embed ExpressLRS TX Backpack OTA target marker so stock ELRS TX Backpacks accept wireless OTA upgrades cleanly
 extern "C" const unsigned char __attribute__((used)) ELRS_OTA_TARGET_MARKER[] PROGMEM = "\xBE\xEF\xCA\xFE" "ESP_TX_BACKPACK";
-static constexpr const char *SLAPRF_AP_SSID      = "SlapRF-Radio-Link";
-static constexpr const char *SLAPRF_AP_PASS      = "expresslrs";
+static constexpr const char *SLAPRF_AP_PREFIX    = "SlapRF Link";
+static constexpr const char *SLAPRF_AP_PASS      = "slaprflink";
+static char gApSsid[24]                          = "SlapRF Link";
 static constexpr const char *SLAPRF_MDNS_HOST    = "elrs_txbp";
 static constexpr const char *DEFAULT_FIELD_SSID  = "SlapRF-Field";
 static constexpr const char *DEFAULT_FIELD_PASS  = "slaprf123";
@@ -571,10 +573,13 @@ static void sendBackpackVersionToELRS()
 static void startFallbackAP()
 {
   if (gApActive) return;
+  uint8_t mac[6] = {0};
+  WiFi.macAddress(mac);
+  snprintf(gApSsid, sizeof(gApSsid), "%s %02X%02X", SLAPRF_AP_PREFIX, mac[4], mac[5]);
   gApActive = true;
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAPConfig(IPAddress(10, 0, 0, 1), IPAddress(10, 0, 0, 1), IPAddress(255, 255, 255, 0));
-  WiFi.softAP(SLAPRF_AP_SSID, SLAPRF_AP_PASS);
+  WiFi.softAP(gApSsid, SLAPRF_AP_PASS);
 }
 
 static void resetMdnsIfStarted()
@@ -917,10 +922,7 @@ static void processMspByteFromELRS(uint8_t c)
         else if (func == MSP_ELRS_SET_TX_BACKPACK_WIFI_MODE)
         {
           gWifiAdminUnlocked = true;
-          if (WiFi.status() != WL_CONNECTED)
-          {
-            startFallbackAP();
-          }
+          startFallbackAP();
         }
       }
       break;
@@ -1903,79 +1905,66 @@ static void probeForSlapRFServer(uint32_t now)
 }
 
 // ---------------- Lightweight Web Status, Config & Wi-Fi OTA Server ----------------
+static String jsonEsc(const char *s)
+{
+  String out;
+  if (!s) return out;
+  for (size_t i = 0; s[i] != 0; ++i)
+  {
+    char c = s[i];
+    if (c == '"' || c == '\\') { out += '\\'; out += c; }
+    else if ((uint8_t)c >= 32) { out += c; }
+  }
+  return out;
+}
+
 static String buildStatusJson(bool includeUid = false)
 {
   bool wifiUp = (WiFi.status() == WL_CONNECTED);
   IPAddress ip = wifiUp ? WiFi.localIP() : WiFi.softAPIP();
   int rssi = wifiUp ? WiFi.RSSI() : 0;
   bool live = gServerKnown && ((millis() - gLastOkMs) < 5000);
+  String activeSsid = wifiUp ? WiFi.SSID() : String(gCfg.wifiSsid);
 
-  char buf[520];
+  char buf[640];
   snprintf(
     buf, sizeof(buf),
-    "{\"version\":\"%s\",%s\"uidSynced\":%s,\"ssid\":\"%s\",\"savedCount\":%u,\"ip\":\"%u.%u.%u.%u\",\"rssi\":%d,"
+    "{\"version\":\"%s\",%s\"uidSynced\":%s,\"adminUnlocked\":%s,\"apActive\":%s,\"apSsid\":\"%s\",\"hasAuth\":%s,"
+    "\"ssid\":\"%s\",\"savedCount\":%u,\"ip\":\"%u.%u.%u.%u\",\"rssi\":%d,"
     "\"configuredHost\":\"%s\",\"configuredPort\":%u,\"discoveredIp\":\"%u.%u.%u.%u\","
     "\"serverPort\":%u,\"connected\":%s,\"authRequired\":%s,\"mode\":\"%s\",\"label\":\"%s\","
     "\"frameBytes\":%u,\"freeHeap\":%u}",
     SLAPRF_BP_VERSION,
     includeUid ? (String("\"uid\":\"") + gCfg.uidHex + "\",").c_str() : "",
     gElrsUidSynced ? "true" : "false",
-    gCfg.wifiSsid,
+    includeUid ? "true" : "false",
+    gApActive ? "true" : "false",
+    jsonEsc(gApSsid).c_str(),
+    (gCfg.authB64[0] != 0) ? "true" : "false",
+    jsonEsc(activeSsid.c_str()).c_str(),
     (unsigned)gCfg.savedCount,
     ip[0], ip[1], ip[2], ip[3],
     rssi,
-    gCfg.slaprfHost,
+    jsonEsc(gCfg.slaprfHost).c_str(),
     (unsigned)gCfg.slaprfPort,
     gServerIP[0], gServerIP[1], gServerIP[2], gServerIP[3],
     (unsigned)gServerPort,
     live ? "true" : "false",
     gServerAuthRequired ? "true" : "false",
     gIsRaceMode ? "race" : "practice",
-    gLabelDiag,
+    jsonEsc(gLabelDiag).c_str(),
     (unsigned)gFrameLen,
     (unsigned)ESP.getFreeHeap()
   );
   return String(buf);
 }
 
-static const char INDEX_HTML[] PROGMEM = R"HTML(<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SlapRF Radio Link Backpack</title>
-<style>
-body{font-family:system-ui,-apple-system,sans-serif;background:#0b0f19;color:#f1f5f9;max-width:520px;margin:24px auto;padding:0 16px}
-.card{background:#141b2b;border:1px solid #2a3954;border-radius:10px;padding:16px;margin-bottom:16px}
-h1{font-size:18px;margin:0 0 12px;color:#38bdf8}h2{font-size:14px;margin:0 0 10px;color:#94a3b8;text-transform:uppercase}
-label{display:block;font-size:12px;color:#94a3b8;margin-top:8px}
-input{width:100%;box-sizing:border-box;background:#0b0f19;color:#f1f5f9;border:1px solid #384866;border-radius:6px;padding:8px;margin-top:4px}
-button{margin-top:12px;background:#0284c7;color:#fff;border:0;border-radius:6px;padding:9px 14px;font-weight:600;cursor:pointer;width:100%}
-pre{font-size:12px;background:#0b0f19;padding:10px;border-radius:6px;overflow-x:auto}
-</style></head><body>
-<h1>SlapRF Radio Link Backpack</h1>
-<div class="card"><h2>Live Link Status</h2><pre id="st">Loading...</pre></div>
-<div class="card"><h2>Wi-Fi & SlapRF Server</h2>
-<form action="/slaprf" method="get">
-<label>2.4 GHz Wi-Fi SSID<input name="ssid" id="ssid"></label>
-<label>Wi-Fi Password (leave blank to keep)<input name="pass" type="password"></label>
-<label>SlapRF Server IP/Host (blank = auto mDNS)<input name="host" id="host"></label>
-<label>SlapRF Port<input name="port" id="port" type="number" value="8090"></label>
-<button type="submit">Save & Reconnect</button></form></div>
-<div class="card"><h2>OTA Firmware Update (.bin / .bin.gz)</h2>
-<form method="POST" action="/update" enctype="multipart/form-data">
-<input type="file" name="upload" accept=".bin,.gz" required>
-<button type="submit">Upload & Flash Firmware</button></form></div>
-<script>
-fetch('/slaprf').then(r=>r.json()).then(d=>{
-  document.getElementById('st').textContent=JSON.stringify(d,null,2);
-  document.getElementById('ssid').value=d.ssid||'';
-  document.getElementById('host').value=d.configuredHost||'';
-  document.getElementById('port').value=d.configuredPort||8090;
-});
-</script></body></html>)HTML";
-
 static void setupWebRoutes()
 {
   gWeb.on("/", HTTP_GET, []() {
-    gWeb.send_P(200, "text/html", INDEX_HTML);
+    gWeb.sendHeader("Content-Encoding", "gzip");
+    gWeb.sendHeader("Cache-Control", "no-cache");
+    gWeb.send_P(200, "text/html; charset=utf-8", (const char *)INDEX_HTML_GZ, INDEX_HTML_GZ_LEN);
   });
 
   gWeb.on("/config", HTTP_GET, []() {
@@ -2063,6 +2052,153 @@ static void setupWebRoutes()
 
   gWeb.on("/slaprf", HTTP_GET, handleSlaprf);
   gWeb.on("/status", HTTP_GET, handleSlaprf);
+
+  gWeb.on("/wifi/scan", HTTP_GET, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
+    if (gWeb.hasArg("trigger") && gWeb.arg("trigger") == "1")
+    {
+      triggerAsyncWifiScan(false, 1);
+    }
+    String out = String("{\"scanning\":") + (gScanInProgress ? "true" : "false") + ",\"networks\":[";
+    for (uint8_t i = 0; i < gScanCount; ++i)
+    {
+      if (i > 0) out += ",";
+      bool isSaved = (findSavedWifiIndex(gScanList[i].ssid) >= 0);
+      out += "{\"ssid\":\"" + jsonEsc(gScanList[i].ssid) + "\",\"rssi\":" + String((int)gScanList[i].rssi) +
+             ",\"secured\":" + (gScanList[i].secured ? "true" : "false") +
+             ",\"saved\":" + (isSaved ? "true" : "false") + "}";
+    }
+    out += "]}";
+    gWeb.send(200, "application/json", out);
+  });
+
+  gWeb.on("/wifi/saved", HTTP_GET, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
+    String cur = (WiFi.status() == WL_CONNECTED) ? WiFi.SSID() : "";
+    String out = "{\"networks\":[";
+    for (uint8_t i = 0; i < gCfg.savedCount && i < MAX_SAVED_WIFI; ++i)
+    {
+      if (i > 0) out += ",";
+      bool active = (cur.length() > 0 && cur == gCfg.savedNets[i].ssid);
+      out += "{\"ssid\":\"" + jsonEsc(gCfg.savedNets[i].ssid) + "\",\"active\":" + (active ? "true" : "false") + "}";
+    }
+    out += "]}";
+    gWeb.send(200, "application/json", out);
+  });
+
+  gWeb.on("/wifi/connect", HTTP_POST, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
+    String ssid = gWeb.arg("ssid");
+    ssid.trim();
+    if (ssid.length() == 0)
+    {
+      gWeb.send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Missing ssid\"}");
+      return;
+    }
+    String pass = gWeb.arg("pass");
+    bool useSaved = (gWeb.arg("useSaved") == "1") || (pass.length() == 0);
+    upsertSavedWifi(ssid.c_str(), pass.c_str(), useSaved);
+    gServerKnown = false;
+    gWeb.send(200, "application/json", String("{\"status\":\"ok\",\"ssid\":\"") + jsonEsc(ssid.c_str()) + "\"}");
+    connectToWifi(gCfg.savedNets[0].ssid, gCfg.savedNets[0].pass, true);
+  });
+
+  gWeb.on("/wifi/forget", HTTP_POST, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
+    String ssid = gWeb.arg("ssid");
+    ssid.trim();
+    if (ssid.length() > 0)
+    {
+      forgetSavedWifi(ssid.c_str());
+    }
+    gWeb.send(200, "application/json", "{\"status\":\"ok\"}");
+  });
+
+  gWeb.on("/set-phrase", HTTP_POST, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
+    String phrase = gWeb.arg("phrase");
+    phrase.trim();
+    if (phrase.length() == 0)
+    {
+      gWeb.send(400, "application/json", "{\"status\":\"error\",\"msg\":\"Missing phrase\"}");
+      return;
+    }
+    char buf[96];
+    snprintf(buf, sizeof(buf), "-DMY_BINDING_PHRASE=\"%s\"", phrase.c_str());
+    MD5Builder md5;
+    md5.begin();
+    md5.add((const uint8_t *)buf, strlen(buf));
+    md5.calculate();
+    uint8_t digest[16];
+    md5.getBytes(digest);
+    uint8_t u0 = digest[0] & (uint8_t)~0x01;
+    snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X",
+             u0, digest[1], digest[2], digest[3], digest[4], digest[5]);
+    gElrsUidSynced = true;
+    saveConfigToEEPROM();
+    logBpTrace("WEB_PHRASE %s", gCfg.uidHex);
+    gWeb.send(200, "application/json", buildStatusJson(true));
+  });
+
+  gWeb.on("/reboot", HTTP_POST, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
+    gWeb.send(200, "application/json", "{\"status\":\"ok\",\"msg\":\"Rebooting...\"}");
+    gRebootAtMs = millis() + 300;
+  });
+
+  gWeb.on("/factory-reset", HTTP_POST, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
+    memset(&gCfg, 0, sizeof(gCfg));
+    gCfg.magic = CFG_MAGIC_V2;
+    gCfg.slaprfPort = DEFAULT_SLAPRF_PORT;
+    uint8_t mac[6] = {0};
+    WiFi.macAddress(mac);
+    snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    gElrsUidSynced = false;
+    gServerKnown = false;
+    saveConfigToEEPROM();
+    gWeb.send(200, "application/json", "{\"status\":\"ok\",\"msg\":\"Factory reset complete. Rebooting...\"}");
+    gRebootAtMs = millis() + 400;
+  });
+
+  gWeb.onNotFound([]() {
+    if (gApActive)
+    {
+      gWeb.sendHeader("Location", "http://10.0.0.1/", true);
+      gWeb.send(302, "text/plain", "");
+      return;
+    }
+    gWeb.send(404, "text/plain", "Not found");
+  });
+
   gWeb.on("/reset-uid", HTTP_POST, []() {
     if (!isBackpackAdminAuthorized())
     {
