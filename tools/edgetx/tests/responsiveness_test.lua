@@ -1169,8 +1169,111 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
     end
     assertEq(measureLcdOps(function() prim.drawLockIcon(50, 50, cVolt) end).lvgl, 1, "ic12_lock_acc.png must blit in 1 LVGL op")
     assertEq(measureLcdOps(function() prim.drawPillIcon(50, 50, "up", cVolt) end).lvgl, 1, "ic12_up_acc.png must blit in 1 LVGL op")
+
+    -- Regression: unfocusing drawRoleSwitcher & repaintBoxBorder must leave ZERO stale neon Volt corner dots
+    local fb = {}
+    local origPt, origF = lcd.drawPoint, lcd.drawFilledRectangle
+    lcd.drawPoint = function(px, py, col)
+      fb[py * 512 + px] = col
+      return origPt(px, py, col)
+    end
+    lcd.drawFilledRectangle = function(rx, ry, rw, rh, col)
+      for py = ry, ry + rh - 1 do
+        for px = rx, rx + rw - 1 do fb[py * 512 + px] = col end
+      end
+      return origF(rx, ry, rw, rh, col)
+    end
+    local rBtns = {}
+    local rIdx = prim.drawRoleSwitcher(rBtns, 1, 250, 6, 112, false, segC, function() end, true)
+    rBtns[rIdx].repaint(false)
+    local staleRoleDots = 0
+    for py = 6, 29 do
+      for px = 250, 361 do
+        if fb[py * 512 + px] == segC.ACCENT then staleRoleDots = staleRoleDots + 1 end
+      end
+    end
+    assertEq(staleRoleDots, 0, "unfocused DIR|PILOT switcher must leave 0 neon Volt corner dots")
+    -- Also assert borderless drawAARoundRect fills (4,0)/(0,4) and (3,0)/(0,3) with zero corner notches!
+    assertEq(fb[6 * 512 + (250 + 4)], segC.BG, "borderless r=5 track must fill (4,0) with no corner gap")
+    assertEq(fb[(6 + 4) * 512 + 250], segC.BG, "borderless r=5 track must fill (0,4) with no corner gap")
+    assertEq(fb[8 * 512 + (252 + 3)], segC.SURF3, "borderless r=4 active tab must fill (3,0) with no corner gap")
+    assertEq(fb[(8 + 3) * 512 + 252], segC.SURF3, "borderless r=4 active tab must fill (0,3) with no corner gap")
+
+    fb = {}
+    prim.drawBox(10, 40, 120, 44, segC.SURF, segC.ACCENT, 8, segC.BG)
+    prim.repaintBoxBorder(10, 40, 120, 44, segC.BORDER, segC.BG)
+    local staleBoxDots = 0
+    for py = 40, 83 do
+      for px = 10, 129 do
+        if fb[py * 512 + px] == segC.ACCENT then staleBoxDots = staleBoxDots + 1 end
+      end
+    end
+    lcd.drawPoint, lcd.drawFilledRectangle = origPt, origF
+    assertEq(staleBoxDots, 0, "unfocused repaintBoxBorder must leave 0 neon Volt corner dots")
   end)
 
   lcd.drawBitmap = origBmp
   if not okTest then error(errTest) end
+end)
+
+test("Unified SlapRF.lua never replays the boot splash screen when switching menus/views", function()
+  local app = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  app.init()
+  -- Complete initial boot stages (0..7)
+  for _ = 1, 10 do
+    nowTick = nowTick + 2
+    app.run(0, nil)
+  end
+  -- Simulate launching Race Director from boot_color, then switching DIR -> PILOT (stage 20)
+  local origLoad = loadScript
+  local stubLaunch = false
+  loadScript = function(path, mode)
+    if path == "/SCRIPTS/TOOLS/SlapRF/rd_color.lua" then
+      return function()
+        return {
+          init = function() end,
+          run = function() return "SWITCH_TO_PILOT" end,
+        }
+      end
+    elseif path == "/SCRIPTS/TOOLS/SlapRF/rp_color.lua" then
+      return function()
+        return {
+          init = function() end,
+          run = function() return 0 end,
+        }
+      end
+    end
+    return origLoad(path, mode)
+  end
+  -- Drive a module transition and verify SLAPRF LINK splash badge is NOT redrawn during stage 20
+  local app2 = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  app2.init()
+  for _ = 1, 9 do nowTick = nowTick + 2; app2.run(0, nil) end
+  -- Feed boot_color an event selection that returns { launch = "rd" } by stubbing boot_color
+  loadScript = function(path, mode)
+    if path == "/SCRIPTS/TOOLS/SlapRF/boot_color.lua" then
+      return function()
+        return {
+          init = function() end,
+          run = function()
+            if not stubLaunch then stubLaunch = true; return { launch = "rd", mySlot = 1, myName = "OneEye", canDirect = true } end
+            return 0
+          end,
+        }
+      end
+    elseif path == "/SCRIPTS/TOOLS/SlapRF/rd_color.lua" then
+      return function() return { init = function() end, run = function() return "SWITCH_TO_PILOT" end } end
+    elseif path == "/SCRIPTS/TOOLS/SlapRF/rp_color.lua" then
+      return function() return { init = function() end, run = function() return 0 end } end
+    end
+    return origLoad(path, mode)
+  end
+  local app3 = assert(origLoad("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  app3.init()
+  for _ = 1, 9 do nowTick = nowTick + 2; app3.run(0, nil) end
+  local switchTexts = captureDrawText(function()
+    for _ = 1, 10 do nowTick = nowTick + 2; app3.run(0, nil) end
+  end)
+  loadScript = origLoad
+  assertNotContains(switchTexts, "SLAPRF LINK", "switching between views must never replay the SLAPRF LINK boot splash screen")
 end)

@@ -134,7 +134,7 @@ function M.repaintBoxBorder(x, y, w, h, bCol, outCol, bgCol, keepBorder)
     pt(x, py, effRim)
     pt(x1, py, effRim)
   end
-  local lut = getCornerLut(csz, fillCol or effRim, effRim, out)
+  local lut = getCornerLut(csz, fillCol or effRim, effRim, out, true)
   for i = 1, #lut do
     local e = lut[i]
     local dx, dy, col = e[1], e[2], e[3]
@@ -899,9 +899,10 @@ ensureColorMaps = function()
     return v
   end
   regRgb(11, 12, 15); regRgb(21, 24, 31); regRgb(31, 36, 46); regRgb(42, 49, 63)
-  regRgb(19, 21, 26); regRgb(45, 53, 66); regRgb(88, 102, 124); regRgb(212, 255, 58)
-  regRgb(18, 42, 34); regRgb(32, 118, 86); regRgb(18, 36, 48); regRgb(42, 92, 128)
+  regRgb(16, 18, 23); regRgb(19, 21, 26); regRgb(45, 53, 66); regRgb(88, 102, 124); regRgb(212, 255, 58)
+  regRgb(18, 42, 34); regRgb(32, 118, 86); regRgb(18, 36, 48); regRgb(36, 104, 138); regRgb(42, 92, 128)
   regRgb(28, 30, 52); regRgb(78, 84, 148); regRgb(46, 35, 16); regRgb(156, 108, 24)
+  regRgb(44, 28, 16); regRgb(148, 84, 34)
   regRgb(38, 48, 22); regRgb(120, 150, 34); regRgb(48, 22, 26); regRgb(138, 52, 60)
   regRgb(48, 20, 22); regRgb(36, 42, 54); regRgb(52, 211, 153)
   c3Fills = {
@@ -1350,8 +1351,8 @@ local AA_CORNER_4_FLAT = {
   {0,2,15,49,0},
 }
 
-getCornerLut = function(sz, fillCol, rimCol, outCol)
-  local flat = (rimCol == fillCol)
+getCornerLut = function(sz, fillCol, rimCol, outCol, fullErase)
+  local flat = (rimCol == fillCol) and (not fullErase)
   local k = (flat and "F" or "B") .. tostring(sz) .. ":" .. tostring(fillCol) .. ":" .. tostring(rimCol) .. ":" .. tostring(outCol)
   local hit = cornerLutCache[k]
   if hit then return hit end
@@ -1393,6 +1394,20 @@ function M.drawAARoundRect(x, y, w, h, sz, fillCol, rimCol, outCol)
   local x1, y1 = x + w - 1, y + h - 1
   if not pt then
     M.drawBox(x, y, w, h, fillCol, rimCol, csz, outCol, outCol)
+    return
+  end
+  if rimCol == fillCol then
+    -- Borderless fill covers all 4 straight edges + inner corner pixels (no stale focus dots left behind!)
+    lcd.drawFilledRectangle(x, y, w, h, fillCol)
+    local lut = getCornerLut(csz, fillCol, fillCol, outCol or cSurfExact or fillCol)
+    for i = 1, #lut do
+      local e = lut[i]
+      local dx, dy, col = e[1], e[2], e[3]
+      pt(x + dx, y + dy, col)
+      pt(x1 - dx, y + dy, col)
+      pt(x + dx, y1 - dy, col)
+      pt(x1 - dx, y1 - dy, col)
+    end
     return
   end
   -- 1 single LVGL op for the entire interior fill (bit-exact RGB565 across the full width!)

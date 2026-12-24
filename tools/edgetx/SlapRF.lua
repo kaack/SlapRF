@@ -101,6 +101,25 @@ local function drawSplashCard(msg, stepNum, totSteps)
   lcd.drawText(240, 202, msg, cMuted + CENTER + SMLSIZE)
 end
 
+local function drawTransitionHint(msg)
+  if not IS_COLOR then
+    lcd.clear()
+    lcd.drawText(4, 28, msg, SMLSIZE)
+    return
+  end
+  local R = lcd.RGB
+  local cBg   = R and R(11, 12, 15) or 0
+  local cSurf = R and R(21, 24, 31) or 0
+  local cMut  = R and R(116, 127, 145) or 0
+  lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, cBg)
+  if prim and prim.drawBox then
+    prim.drawBox(156, 118, 168, 36, cSurf, cSurf, 8, cBg, cBg)
+    lcd.drawText(240, prim.vcenter(118, 36, prim.FH_SML), msg, cMut + CENTER + SMLSIZE)
+  else
+    lcd.drawText(240, 128, msg, cMut + CENTER + SMLSIZE)
+  end
+end
+
 -- Switch target without chaining heavy init+draw calls into the current tick
 -- (prevents EdgeTX 2.7 Lua 5.2.2 50ms LUA_HOOKCOUNT coroutine yield inside OP_CALL).
 -- Evict the inactive event family (Race vs Practice) so EdgeTX's 50ms luaDoGc step stays ultra-fast.
@@ -264,7 +283,7 @@ local function run(event, touch)
       stage = 8
       return 0
     elseif stage == 20 then
-      drawSplashCard("Opening view...", 2, 3)
+      drawTransitionHint("Loading...")
       local path = "/SCRIPTS/TOOLS/SlapRF/" .. activeTarget .. SUFFIX
       local fn, err = loadScript(path, "btx")
       if not fn then loadErr = "ERR " .. activeTarget .. ": " .. tostring(err); return 0 end
