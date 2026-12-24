@@ -1104,23 +1104,29 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
       assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/" .. tc[4]] or 0) >= 1, "expected " .. tc[4])
     end
 
-    -- Dynamic-width 3-slice rounded-rect pills + single-blit dense-table pills + native EdgeTX font rendering
-    local pillTexts = captureDrawText(function()
-      prim.drawStadiumPill(10, 10, 92, 24, "LIVE", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
-      prim.drawStadiumPill(10, 40, 178, 22, "ELRS MATCH", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
-      prim.drawStadiumPill(10, 70, 26, 16, "PB", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
-      prim.drawStadiumPill(44, 70, 32, 16, "P1", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+    -- Dynamic-width zero-banding RGB565 AA rounded-rect pills + native EdgeTX font rendering (2 LVGL ops each!)
+    local pillTexts = {}
+    local p1Ops = measureLcdOps(function()
+      pillTexts = captureDrawText(function()
+        prim.drawStadiumPill(10, 10, 92, 24, "LIVE", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+        prim.drawStadiumPill(10, 40, 178, 22, "ELRS MATCH", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+        prim.drawStadiumPill(10, 70, 26, 16, "PB", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+      end)
     end)
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p24_good_l.png"] or 0) >= 1, "24px emerald pill must blit p24_good_l.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p22_good_r.png"] or 0) >= 1, "22px emerald pill must blit p22_good_r.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p16_good_26.png"] or 0) >= 1, "26x16 PB pill must single-blit p16_good_26.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p16_good_l.png"] or 0) >= 1, "variable-width 16px pill must blit p16_good_l.png")
+    assertEq(p1Ops.lvgl, 6, "3 RGB565 AA pills must use exactly 6 LVGL ops (1 fillRect + 1 drawText each, zero ARGB4444 cap bitmaps)")
+    assertTrue(p1Ops.pt > 100, "RGB565 AA pills must draw anti-aliased corners via direct-RAM drawPoint")
     assertContains(pillTexts, "LIVE", "pill text must draw via native lcd.drawText")
     assertContains(pillTexts, "ELRS MATCH", "pill text must draw via native lcd.drawText")
     assertContains(pillTexts, "PB", "PB pill text must draw via native lcd.drawText")
 
     -- Per-state semantic active colors on multi-option segmented togglers (AWY=warn, DQ=bad, DNC=pause; Confirmed=good, Review=sky)
-    local segC = { BG = lcd.RGB(11, 12, 15), SURF = lcd.RGB(21, 24, 31), SURF3 = lcd.RGB(43, 49, 64), BORDER = lcd.RGB(38, 43, 56), BORD_HI = lcd.RGB(66, 75, 97), ACCENT = lcd.RGB(212, 255, 58), TEXT = lcd.RGB(240, 244, 248), MUTED = lcd.RGB(124, 134, 156) }
+    local segC = { BG = lcd.RGB(11, 12, 15), SURF = lcd.RGB(21, 24, 31), SURF3 = lcd.RGB(42, 49, 63), BORDER = lcd.RGB(45, 53, 66), BORD_HI = lcd.RGB(88, 102, 124), ACCENT = lcd.RGB(212, 255, 58), TEXT = lcd.RGB(243, 246, 250), MUTED = lcd.RGB(116, 127, 145) }
+    local fillCols = {}
+    local origFill = lcd.drawFilledRectangle
+    lcd.drawFilledRectangle = function(x, y, w, h, col)
+      fillCols[col] = (fillCols[col] or 0) + 1
+      return origFill(x, y, w, h, col)
+    end
     local segTexts = captureDrawText(function()
       prim.drawMiniSegmented(10, 100, 114, {
         { lbl = "AWY", w = 38, theme = "warn",  active = true,  focused = false },
@@ -1141,11 +1147,12 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
       prim.drawSegmentedTabs(segBtns, 0, { "Confirmed", "Review" }, 1, function() end, 290, 182, segC, false, nil, { "good", "sky" }, nil, 5, 26)
       prim.drawSegmentedTabs(segBtns, 0, { "Confirmed", "Review" }, 2, function() end, 290, 182, segC, false, nil, { "good", "sky" }, nil, 5, 26)
     end)
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg18_warn_l.png"] or 0) >= 1, "AWY active must blit amber seg18_warn_l.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg18_bad_l.png"] or 0) >= 1, "DQ active must blit red seg18_bad_l.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg18_pause_l.png"] or 0) >= 1, "DNC active must blit indigo seg18_pause_l.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg22_good_l.png"] or 0) >= 1, "Confirmed active must blit emerald seg22_good_l.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg22_sky_l.png"] or 0) >= 1, "Review active must blit sky-blue seg22_sky_l.png")
+    lcd.drawFilledRectangle = origFill
+    assertTrue((fillCols[lcd.RGB(46, 35, 16)] or 0) >= 1, "AWY active must fill amber RGB(46,35,16)")
+    assertTrue((fillCols[lcd.RGB(48, 22, 26)] or 0) >= 1, "DQ active must fill red RGB(48,22,26)")
+    assertTrue((fillCols[lcd.RGB(28, 30, 52)] or 0) >= 1, "DNC active must fill indigo RGB(28,30,52)")
+    assertTrue((fillCols[lcd.RGB(18, 42, 34)] or 0) >= 1, "Confirmed active must fill emerald RGB(18,42,34)")
+    assertTrue((fillCols[lcd.RGB(18, 36, 48)] or 0) >= 1, "Review active must fill sky-blue RGB(18,36,48)")
     assertContains(segTexts, "Confirmed", "segmented tab text must render via native lcd.drawText")
     assertContains(segTexts, "Review", "segmented tab text must render via native lcd.drawText")
     assertContains(segTexts, "AWY", "mini-segmented text must render via native lcd.drawText")

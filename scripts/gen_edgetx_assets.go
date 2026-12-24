@@ -281,7 +281,6 @@ func main() {
 	cInk := color.NRGBA{11, 12, 15, 255}
 	cSurf := color.NRGBA{21, 24, 31, 255}
 	cSurf2 := color.NRGBA{31, 36, 46, 255}
-	cSurf3 := color.NRGBA{42, 49, 63, 255}
 	cBorder := color.NRGBA{45, 53, 66, 255}
 	cBordHi := color.NRGBA{88, 102, 124, 255}
 	cText := color.NRGBA{243, 246, 250, 255}
@@ -292,24 +291,6 @@ func main() {
 	cBad := color.NRGBA{248, 113, 113, 255}
 	cHotOuter := color.NRGBA{245, 158, 11, 255}
 	cHotCore := color.NRGBA{253, 224, 71, 255}
-
-	type boxTheme struct {
-		fill color.NRGBA
-		rim  color.NRGBA
-	}
-
-	// Exact vibrant SlapRF pill & active-segment themes (matches Confirmed | Review & Active | All verbatim!)
-	themes := map[string]boxTheme{
-		"neu":   {fill: cSurf2, rim: cBordHi},                                                  // (31,36,46) + (88,102,124)
-		"hi":    {fill: cSurf3, rim: cBordHi},                                                  // (42,49,63) + (88,102,124)
-		"good":  {fill: color.NRGBA{18, 42, 34, 255}, rim: color.NRGBA{32, 118, 86, 255}},      // Confirmed / Live / Online emerald
-		"sky":   {fill: color.NRGBA{18, 36, 48, 255}, rim: color.NRGBA{42, 92, 128, 255}},      // Review / VTX channel sky blue
-		"pause": {fill: color.NRGBA{28, 30, 52, 255}, rim: color.NRGBA{78, 84, 148, 255}},      // Paused / DNC indigo
-		"warn":  {fill: color.NRGBA{46, 35, 16, 255}, rim: color.NRGBA{156, 108, 24, 255}},     // AWY / DNF / Connecting amber
-		"acc":   {fill: color.NRGBA{38, 48, 22, 255}, rim: color.NRGBA{120, 150, 34, 255}},     // Volt badge
-		"bad":   {fill: color.NRGBA{48, 22, 26, 255}, rim: color.NRGBA{138, 52, 60, 255}},      // DQ / Emergency / Error red
-	}
-	trkTheme := boxTheme{fill: cInk, rim: cBorder} // (11,12,15) + (45,53,66)
 
 	palette8 := []color.NRGBA{
 		{239, 68, 68, 255},  // 1: Red
@@ -749,108 +730,8 @@ func main() {
 		mustSave("sw_foc_on.png", makeSwitch(cSwOnTrack, cVolt, cText, true))
 	}
 
-	// 9) Opaque BMP_RGB565 Zero-Seam 3-Slice Rounded Caps (gentle r=5.5 / r=4.5 corners, exact SlapRF colors!)
+	// 9) Subtle vertical segment dividers (pills & segmented tracks/buttons use exact RGB565 AA corners in ui_prim.lua so there is zero ARGB4444 cap-vs-middle banding on physical EdgeTX!)
 	{
-		// makeOpaqueCap composites the anti-aliased rounded corner over outerBg and saves a 100% opaque
-		// 3-channel RGB PNG so EdgeTX loads it as BMP_RGB565 with zero 4-bit ARGB4444 color loss!
-		makeOpaqueCap := func(capW, h int, r float64, th boxTheme, outerBg color.NRGBA, isRight bool) spriteSpec {
-			fw := float64(capW)
-			fh := float64(h)
-			return renderOpaqueThemed(capW, h, func(x, y float64, sim3x bool) rgbaF {
-				fc, rc, ob := th.fill, th.rim, outerBg
-				if sim3x {
-					fc = sim565Color(th.fill)
-					rc = sim565Color(th.rim)
-					ob = sim565Color(outerBg)
-				}
-				var x0, x1 float64
-				if isRight {
-					x0 = -fw - 8.0
-					x1 = fw - 0.15
-				} else {
-					x0 = 0.15
-					x1 = fw*2.0 + 8.0
-				}
-				sd := sdRoundRect(x, y, x0, 0.15, x1, fh-0.15, r)
-				if sd > 0 {
-					return premul(ob, 1.0)
-				}
-				if sd >= -1.05 {
-					return premul(rc, 1.0)
-				}
-				return premul(fc, 1.0)
-			})
-		}
-
-		// Sleek r=5.2 rounded-rect status pills (capW=6 — subtle rounded corners, not exaggerated bubble ends!)
-		makeOpaqueFullBox := func(w, h int, r float64, th boxTheme, outerBg color.NRGBA) spriteSpec {
-			fw, fh := float64(w), float64(h)
-			return renderOpaqueThemed(w, h, func(x, y float64, sim3x bool) rgbaF {
-				fc, rc, ob := th.fill, th.rim, outerBg
-				if sim3x {
-					fc = sim565Color(th.fill)
-					rc = sim565Color(th.rim)
-					ob = sim565Color(outerBg)
-				}
-				sd := sdRoundRect(x, y, 0.15, 0.15, fw-0.15, fh-0.15, r)
-				if sd > 0 {
-					return premul(ob, 1.0)
-				}
-				if sd >= -1.05 {
-					return premul(rc, 1.0)
-				}
-				return premul(fc, 1.0)
-			})
-		}
-		// Blank single-blit pill backgrounds for dense 4..8-row tables (text is drawn by native lcd.drawText!)
-		mustSave("p18_good_36.png", makeOpaqueFullBox(36, 18, 4.2, themes["good"], cSurf))
-		mustSave("p18_neu_36.png", makeOpaqueFullBox(36, 18, 4.2, themes["neu"], cSurf))
-		mustSave("p16_good_26.png", makeOpaqueFullBox(26, 16, 4.2, themes["good"], cSurf))
-
-		for pName, th := range themes {
-			focTh := boxTheme{fill: th.fill, rim: cVolt}
-			for _, ph := range []int{16, 18, 22, 24} {
-				rad := 5.2
-				if ph <= 18 {
-					rad = 4.2
-				}
-				tag := fmt.Sprintf("p%d_%s", ph, pName)
-				ftag := fmt.Sprintf("p%df_%s", ph, pName)
-				mustSave(tag+"_l.png", makeOpaqueCap(6, ph, rad, th, cSurf, false))
-				mustSave(tag+"_r.png", makeOpaqueCap(6, ph, rad, th, cSurf, true))
-				if ph >= 22 {
-					mustSave(ftag+"_l.png", makeOpaqueCap(6, ph, rad, focTh, cSurf, false))
-					mustSave(ftag+"_r.png", makeOpaqueCap(6, ph, rad, focTh, cSurf, true))
-				}
-			}
-		}
-
-		// Segmented Toggler Recessed Outer Tracks (sits on cSurf): h=28, h=26, h=24, h=22 (capW=6, r=5.6)
-		trkFocTh := boxTheme{fill: cInk, rim: cVolt}
-		for _, thH := range []int{22, 24, 26, 28} {
-			mustSave(fmt.Sprintf("seg%d_trk_l.png", thH), makeOpaqueCap(6, thH, 5.6, trkTheme, cSurf, false))
-			mustSave(fmt.Sprintf("seg%d_trk_r.png", thH), makeOpaqueCap(6, thH, 5.6, trkTheme, cSurf, true))
-			mustSave(fmt.Sprintf("seg%d_trkf_l.png", thH), makeOpaqueCap(6, thH, 5.6, trkFocTh, cSurf, false))
-			mustSave(fmt.Sprintf("seg%d_trkf_r.png", thH), makeOpaqueCap(6, thH, 5.6, trkFocTh, cSurf, true))
-		}
-
-		// Segmented Toggler Inner Active Buttons (sits inside cInk track!):
-		// Supports ALL per-option semantic colors (hi, good, sky, pause, warn, bad, acc) across h=22, h=20, h=18 (capW=5, r=4.5)!
-		ifocTh := boxTheme{fill: cInk, rim: cVolt}
-		for _, inH := range []int{18, 20, 22} {
-			mustSave(fmt.Sprintf("seg%d_ifoc_l.png", inH), makeOpaqueCap(5, inH, 4.5, ifocTh, cInk, false))
-			mustSave(fmt.Sprintf("seg%d_ifoc_r.png", inH), makeOpaqueCap(5, inH, 4.5, ifocTh, cInk, true))
-			for _, pName := range []string{"hi", "good", "sky", "pause", "warn", "bad", "acc"} {
-				th := themes[pName]
-				focTh := boxTheme{fill: th.fill, rim: cVolt}
-				mustSave(fmt.Sprintf("seg%d_%s_l.png", inH, pName), makeOpaqueCap(5, inH, 4.5, th, cInk, false))
-				mustSave(fmt.Sprintf("seg%d_%s_r.png", inH, pName), makeOpaqueCap(5, inH, 4.5, th, cInk, true))
-				mustSave(fmt.Sprintf("seg%df_%s_l.png", inH, pName), makeOpaqueCap(5, inH, 4.5, focTh, cInk, false))
-				mustSave(fmt.Sprintf("seg%df_%s_r.png", inH, pName), makeOpaqueCap(5, inH, 4.5, focTh, cInk, true))
-			}
-		}
-
-		// Subtle vertical segment dividers
 		for _, dh := range []int{12, 16} {
 			hVal := dh
 			mustSave(fmt.Sprintf("seg_div%d.png", hVal), renderSupersampled(1, hVal, 8, func(x, y float64) rgbaF {

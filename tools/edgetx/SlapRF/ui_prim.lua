@@ -24,6 +24,8 @@ local c3Fills = nil
 local c3Rims = nil
 local c3Fgs = nil
 local cSurfExact = nil
+local colorToRgb = nil
+local cornerLutCache = {}
 
 function M.getBitmap(name)
   if not name or not Bitmap or not Bitmap.open or not lcd.RGB or not lcd.drawBitmap then
@@ -849,29 +851,42 @@ local function ensureColorMaps()
     [rgb(255, 82, 82)]   = "bad",
   }
   cSurfExact = rgb(21, 24, 31)
+  colorToRgb = {}
+  cornerLutCache = {}
+  local function regRgb(r, g, b)
+    local v = rgb(r, g, b)
+    colorToRgb[v] = { r, g, b }
+    return v
+  end
+  regRgb(11, 12, 15); regRgb(21, 24, 31); regRgb(31, 36, 46); regRgb(42, 49, 63)
+  regRgb(19, 21, 26); regRgb(45, 53, 66); regRgb(88, 102, 124); regRgb(212, 255, 58)
+  regRgb(18, 42, 34); regRgb(32, 118, 86); regRgb(18, 36, 48); regRgb(42, 92, 128)
+  regRgb(28, 30, 52); regRgb(78, 84, 148); regRgb(46, 35, 16); regRgb(156, 108, 24)
+  regRgb(38, 48, 22); regRgb(120, 150, 34); regRgb(48, 22, 26); regRgb(138, 52, 60)
+  regRgb(48, 20, 22); regRgb(36, 42, 54); regRgb(52, 211, 153)
   c3Fills = {
-    trk   = rgb(11, 12, 15),
-    neu   = rgb(31, 36, 46),
-    hi    = rgb(42, 49, 63),
-    good  = rgb(18, 42, 34),
-    sky   = rgb(18, 36, 48),
-    pause = rgb(28, 30, 52),
-    warn  = rgb(46, 35, 16),
-    acc   = rgb(38, 48, 22),
-    bad   = rgb(48, 22, 26),
-    volt  = rgb(212, 255, 58),
+    trk   = regRgb(11, 12, 15),
+    neu   = regRgb(31, 36, 46),
+    hi    = regRgb(42, 49, 63),
+    good  = regRgb(18, 42, 34),
+    sky   = regRgb(18, 36, 48),
+    pause = regRgb(28, 30, 52),
+    warn  = regRgb(46, 35, 16),
+    acc   = regRgb(38, 48, 22),
+    bad   = regRgb(48, 22, 26),
+    volt  = regRgb(212, 255, 58),
   }
   c3Rims = {
-    trk   = rgb(45, 53, 66),
-    neu   = rgb(88, 102, 124),
-    hi    = rgb(88, 102, 124),
-    good  = rgb(32, 118, 86),
-    sky   = rgb(42, 92, 128),
-    pause = rgb(78, 84, 148),
-    warn  = rgb(156, 108, 24),
-    acc   = rgb(120, 150, 34),
-    bad   = rgb(138, 52, 60),
-    volt  = rgb(212, 255, 58),
+    trk   = regRgb(45, 53, 66),
+    neu   = regRgb(88, 102, 124),
+    hi    = regRgb(88, 102, 124),
+    good  = regRgb(32, 118, 86),
+    sky   = regRgb(42, 92, 128),
+    pause = regRgb(78, 84, 148),
+    warn  = regRgb(156, 108, 24),
+    acc   = regRgb(120, 150, 34),
+    bad   = regRgb(138, 52, 60),
+    volt  = regRgb(212, 255, 58),
   }
   c3Fgs = {
     hi    = rgb(243, 246, 250),
@@ -1268,54 +1283,90 @@ function M.drawSwitch(x, y, isOn, isDisabled, isFocused, rowBg)
   end
 end
 
--- Opaque RGB565 caps composite their 3 outer corner tip pixels against C_SURF; when drawn on a different
--- surface (e.g. focused row C_SURF2), touch up those 3 tip pixels via 0-op lcd.drawPoint!
-local function patchCapOuterTips(x, y, w, h, outCol)
-  local pt = lcd.drawPoint
-  if not pt or not outCol or outCol == cSurfExact then return end
-  local x1, y1 = x + w - 1, y + h - 1
-  pt(x, y, outCol); pt(x + 1, y, outCol); pt(x, y + 1, outCol)
-  pt(x1, y, outCol); pt(x1 - 1, y, outCol); pt(x1, y + 1, outCol)
-  pt(x, y1, outCol); pt(x + 1, y1, outCol); pt(x, y1 - 1, outCol)
-  pt(x1, y1, outCol); pt(x1 - 1, y1, outCol); pt(x1, y1 - 1, outCol)
-end
+-- Exact 8x8 supersampled anti-aliased corner weights (wOut, wRim, wFill sum to 64) for zero-banding RGB565 rounded rects!
+local AA_CORNER_5 = {
+  {0,0,64,0,0}, {1,0,64,0,0}, {2,0,38,26,0}, {3,0,13,51,0}, {4,0,0,64,0},
+  {0,1,64,0,0}, {1,1,21,43,0}, {2,1,0,49,15}, {3,1,0,15,49},
+  {0,2,38,26,0}, {1,2,0,49,15},
+  {0,3,13,51,0}, {1,3,0,15,49},
+  {0,4,0,64,0},
+}
+local AA_CORNER_4 = {
+  {0,0,64,0,0}, {1,0,49,15,0}, {2,0,15,49,0}, {3,0,1,63,0},
+  {0,1,49,15,0}, {1,1,1,60,3}, {2,1,0,21,43},
+  {0,2,15,49,0}, {1,2,0,21,43},
+  {0,3,1,63,0},
+}
 
-local function draw3Slice(x, y, w, h, capW, lName, rName, fillCol, rimCol)
-  local bmap = lcd.drawBitmap
-  local fillRect = lcd.drawFilledRectangle
-  local bmpL = bmap and M.getBitmap(lName) or nil
-  local bmpR = bmpL and M.getBitmap(rName) or nil
-  if not bmpL or not bmpR then return false end
-  local midW = w - capW * 2
-  bmap(bmpL, x, y)
-  if midW > 0 then
-    if rimCol then
-      local pt = lcd.drawPoint
-      if pt and midW <= 140 then
-        fillRect(x + capW, y + 1, midW, h - 2, fillCol)
-        local y1 = y + h - 1
-        for px = x + capW, x + capW + midW - 1 do
-          pt(px, y, rimCol)
-          pt(px, y1, rimCol)
-        end
-      else
-        fillRect(x + capW, y, midW, h, rimCol)
-        fillRect(x + capW, y + 1, midW, h - 2, fillCol)
-      end
+local function getCornerLut(sz, fillCol, rimCol, outCol)
+  local k = tostring(sz) .. ":" .. tostring(fillCol) .. ":" .. tostring(rimCol) .. ":" .. tostring(outCol)
+  local hit = cornerLutCache[k]
+  if hit then return hit end
+  local rgb = lcd.RGB
+  local fT = colorToRgb and colorToRgb[fillCol]
+  local rT = colorToRgb and colorToRgb[rimCol]
+  local oT = colorToRgb and colorToRgb[outCol]
+  local tpl = (sz >= 5) and AA_CORNER_5 or AA_CORNER_4
+  local out = {}
+  for i = 1, #tpl do
+    local p = tpl[i]
+    local wo, wr, wf = p[3], p[4], p[5]
+    local col
+    if wo == 64 then
+      col = outCol
+    elseif wr == 64 then
+      col = rimCol
+    elseif fT and rT and oT and rgb then
+      local rr = mfloor((oT[1] * wo + rT[1] * wr + fT[1] * wf + 32) / 64)
+      local gg = mfloor((oT[2] * wo + rT[2] * wr + fT[2] * wf + 32) / 64)
+      local bb = mfloor((oT[3] * wo + rT[3] * wr + fT[3] * wf + 32) / 64)
+      col = rgb(rr, gg, bb)
     else
-      fillRect(x + capW, y, midW, h, fillCol)
+      col = (wo >= 32) and outCol or ((wr >= 24) and rimCol or fillCol)
     end
+    out[i] = { p[1], p[2], col }
   end
-  bmap(bmpR, x + w - capW, y)
-  return true
+  cornerLutCache[k] = out
+  return out
 end
 
--- Dynamic-width zero-seam 3-slice rounded-rect status & action pill (r=5.2, vibrant semantic colors, 100% native EdgeTX font!)
+-- 1-LVGL-op anti-aliased rounded rectangle in 100% pure RGB565 (zero PNG ARGB4444 banding on physical EdgeTX!)
+function M.drawAARoundRect(x, y, w, h, sz, fillCol, rimCol, outCol)
+  if w <= 2 or h <= 2 then return end
+  local csz = (sz and sz >= 5 and w >= 12 and h >= 12) and 5 or 4
+  local pt = lcd.drawPoint
+  local x1, y1 = x + w - 1, y + h - 1
+  if not pt then
+    M.drawBox(x, y, w, h, fillCol, rimCol, csz, outCol, outCol)
+    return
+  end
+  -- 1 single LVGL op for the entire interior fill (bit-exact RGB565 across the full width!)
+  lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, fillCol)
+  -- Straight 1px rims via 0-op direct-RAM drawPoint
+  for px = x + csz, x1 - csz do
+    pt(px, y, rimCol)
+    pt(px, y1, rimCol)
+  end
+  for py = y + csz, y1 - csz do
+    pt(x, py, rimCol)
+    pt(x1, py, rimCol)
+  end
+  -- 4 anti-aliased corners in exact RGB565
+  local lut = getCornerLut(csz, fillCol, rimCol, outCol or cSurfExact or fillCol)
+  for i = 1, #lut do
+    local e = lut[i]
+    local dx, dy, col = e[1], e[2], e[3]
+    pt(x + dx, y + dy, col)
+    pt(x1 - dx, y + dy, col)
+    pt(x + dx, y1 - dy, col)
+    pt(x1 - dx, y1 - dy, col)
+  end
+end
+
+-- Dynamic-width zero-banding RGB565 anti-aliased rounded status & action pill (1 LVGL op + native EdgeTX font!)
 function M.drawStadiumPill(x, y, w, h, txt, fg, bg, bord, outerBg, foc, icon, dotPhase)
   ensureColorMaps()
-  local ph = (h >= 23) and 24 or ((h <= 17) and 16 or ((h <= 19) and 18 or 22))
-  local py = y + mfloor((h - ph) * 0.5)
-  local capW = 6
+  local csz = (h >= 22) and 5 or 4
   -- Prioritize fg semantic tone first (so C_WARN on neutral C_SURF2 still renders a lively amber pill!)
   local fgTone = fg and M.toneForColor(fg, "sub") or "sub"
   local pal = (pillFgPalMap and pillFgPalMap[fgTone])
@@ -1324,18 +1375,7 @@ function M.drawStadiumPill(x, y, w, h, txt, fg, bg, bord, outerBg, foc, icon, do
   local fillCol = (c3Fills and c3Fills[pal]) or bg
   local voltCol = (c3Fills and c3Fills.volt) or bord
   local rimCol = foc and voltCol or ((c3Rims and c3Rims[pal]) or bord)
-  local useFocCap = foc and (ph >= 22)
-  local pfx = "p" .. tostring(ph) .. (useFocCap and "f_" or "_") .. pal
-  local drewFull = (not foc)
-    and ((ph == 18 and w == 36 and (pal == "good" or pal == "neu") and M.drawSprite(pfx .. "_36", x, py))
-      or (ph == 16 and w == 26 and pal == "good" and M.drawSprite("p16_good_26", x, py)))
-  if drewFull then
-    patchCapOuterTips(x, py, w, ph, outerBg)
-  elseif w < capW * 2 or not draw3Slice(x, py, w, ph, capW, pfx .. "_l", pfx .. "_r", fillCol, rimCol) then
-    M.drawBox(x, y, w, h, bg, foc and voltCol or bord, 5, outerBg, 0)
-  else
-    patchCapOuterTips(x, py, w, ph, outerBg)
-  end
+  M.drawAARoundRect(x, y, w, h, csz, fillCol, rimCol, outerBg or cSurfExact)
   local textCol = foc and voltCol or fg
   local ty = M.vcenter(y, h, FH_SML)
   if dotPhase ~= nil then
@@ -1351,19 +1391,16 @@ function M.drawStadiumPill(x, y, w, h, txt, fg, bg, bord, outerBg, foc, icon, do
   end
 end
 
--- Dynamic-width 3-slice header segmented tab bar (supports per-tab semantic themes like Confirmed | Review & Active | Paused | Emergency!)
+-- Dynamic-width zero-banding RGB565 header segmented tab bar (per-tab semantic themes like Confirmed | Review & Active | Paused | Emergency!)
 function M.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x, w, C, bypass, targets, themes, widths, syOverride, shOverride)
   ensureColorMaps()
   local sx, sy, sw, sh = x or 242, syOverride or 4, w or 230, shOverride or 28
-  local inH = (sh <= 26) and 22 or 22
+  local inH = 22
   local inOffY = mfloor((sh - inH) * 0.5)
   local trkFill = (c3Fills and c3Fills.trk) or C.BG
   local trkRim = (c3Rims and c3Rims.trk) or C.BORDER
   local voltCol = (c3Fills and c3Fills.volt) or C.ACCENT
-  local trkTag = (sh <= 26) and "seg26_trk" or "seg28_trk"
-  if not draw3Slice(sx, sy, sw, sh, 6, trkTag .. "_l", trkTag .. "_r", trkFill, trkRim) then
-    M.drawBox(sx, sy, sw, sh, C.BG, C.BORDER, 6, C.SURF, C.BG)
-  end
+  M.drawAARoundRect(sx, sy, sw, sh, 5, trkFill, trkRim, C.SURF or cSurfExact)
   local n = #tabs
   local defTw = mfloor((sw - 6) / n)
   local curX = sx + 3
@@ -1387,14 +1424,9 @@ function M.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x, w,
         lcd.drawFilledRectangle(tx, iy, segW, inH, trkFill)
       end
       if act then
-        local capPfx = (foc and "seg22f_" or "seg22_") .. th
-        if not draw3Slice(tx, iy, segW, inH, 5, capPfx .. "_l", capPfx .. "_r", actFill, foc and voltCol or actRim) then
-          M.drawBox(tx, iy, segW, inH, actFill, foc and C.ACCENT or actRim, 5, C.BG, C.BG)
-        end
+        M.drawAARoundRect(tx, iy, segW, inH, 4, actFill, foc and voltCol or actRim, trkFill)
       elseif foc then
-        if not draw3Slice(tx, iy, segW, inH, 5, "seg22_ifoc_l", "seg22_ifoc_r", trkFill, voltCol) then
-          M.drawBox(tx, iy, segW, inH, C.BG, C.ACCENT, 5, C.BG, C.BG)
-        end
+        M.drawAARoundRect(tx, iy, segW, inH, 4, trkFill, voltCol, trkFill)
       end
       local fg = foc and C.ACCENT or (act and actFg or (C.MUTED or C.TEXT2))
       lcd.drawText(tx + mfloor(segW * 0.5), M.vcenter(iy, inH, FH_SML), lbl, fg + CENTER + SMLSIZE)
@@ -1415,7 +1447,7 @@ function M.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x, w,
   end
 end
 
--- Dynamic-width 3-slice DIR <-> PILOT role switcher (h=24, native EdgeTX font!)
+-- Dynamic-width zero-banding RGB565 DIR <-> PILOT role switcher (h=24, native EdgeTX font!)
 function M.drawRoleSwitcher(buttons, focusIdx, sx, sy, sw, isPilotActive, C, onSwitch, bypass)
   ensureColorMaps()
   local idx = #buttons + 1
@@ -1428,14 +1460,9 @@ function M.drawRoleSwitcher(buttons, focusIdx, sx, sy, sw, isPilotActive, C, onS
   local leftX = sx + 2
   local rightX = sx + sw - 2 - halfW
   local function paintRole(foc)
-    local trkPfx = foc and "seg24_trkf" or "seg24_trk"
-    if not draw3Slice(sx, sy, sw, 24, 6, trkPfx .. "_l", trkPfx .. "_r", trkFill, foc and voltCol or trkRim) then
-      M.drawBox(sx, sy, sw, 24, C.BG, foc and C.ACCENT or C.BORDER, 5, C.SURF, C.BG)
-    end
+    M.drawAARoundRect(sx, sy, sw, 24, 5, trkFill, foc and voltCol or trkRim, C.SURF or cSurfExact)
     local ax = isPilotActive and rightX or leftX
-    if not draw3Slice(ax, sy + 2, halfW, 20, 5, "seg20_hi_l", "seg20_hi_r", actFill, actRim) then
-      M.drawBox(ax, sy + 2, halfW, 20, C.SURF3, C.BORD_HI, 4, C.BG, C.BG)
-    end
+    M.drawAARoundRect(ax, sy + 2, halfW, 20, 4, actFill, actRim, trkFill)
     local dirCol = (not isPilotActive) and (foc and C.ACCENT or C.TEXT) or C.MUTED
     local pilCol = isPilotActive and (foc and C.ACCENT or C.TEXT) or C.MUTED
     local ty = M.vcenter(sy + 2, 20, FH_SML)
@@ -1452,18 +1479,13 @@ function M.drawRoleSwitcher(buttons, focusIdx, sx, sy, sw, isPilotActive, C, onS
   return idx
 end
 
--- Dynamic-width 3-slice compact inline row segmented control (h=22, supports per-item semantic theme: warn/bad/pause/good/sky/hi!)
+-- Dynamic-width zero-banding RGB565 compact inline row segmented control (h=22, per-item semantic theme!)
 function M.drawMiniSegmented(sx, sy, sw, items, outerFoc, C, outerBg)
   ensureColorMaps()
   local trkFill = (c3Fills and c3Fills.trk) or C.BG
   local trkRim = (c3Rims and c3Rims.trk) or C.BORDER
   local voltCol = (c3Fills and c3Fills.volt) or C.ACCENT
-  local trkPfx = outerFoc and "seg22_trkf" or "seg22_trk"
-  if not draw3Slice(sx, sy, sw, 22, 6, trkPfx .. "_l", trkPfx .. "_r", trkFill, outerFoc and voltCol or trkRim) then
-    M.drawBox(sx, sy, sw, 22, C.BG, outerFoc and C.ACCENT or C.BORDER, 5, outerBg or C.SURF, C.BG)
-  else
-    patchCapOuterTips(sx, sy, sw, 22, outerBg)
-  end
+  M.drawAARoundRect(sx, sy, sw, 22, 5, trkFill, outerFoc and voltCol or trkRim, outerBg or C.SURF or cSurfExact)
   local n = #items
   local defW = mfloor((sw - 4) / n)
   local curX = sx + 2
@@ -1481,14 +1503,9 @@ function M.drawMiniSegmented(sx, sy, sw, items, outerFoc, C, outerBg)
     local actRim = (c3Rims and c3Rims[th]) or C.BORD_HI
     local actFg = (c3Fgs and c3Fgs[th]) or C.TEXT
     if it.active then
-      local capPfx = (it.focused and "seg18f_" or "seg18_") .. th
-      if not draw3Slice(curX, sy + 2, iw, 18, 5, capPfx .. "_l", capPfx .. "_r", actFill, it.focused and voltCol or actRim) then
-        M.drawBox(curX, sy + 2, iw, 18, actFill, it.focused and C.ACCENT or actRim, 4, C.BG, C.BG)
-      end
+      M.drawAARoundRect(curX, sy + 2, iw, 18, 4, actFill, it.focused and voltCol or actRim, trkFill)
     elseif it.focused then
-      if not draw3Slice(curX, sy + 2, iw, 18, 5, "seg18_ifoc_l", "seg18_ifoc_r", trkFill, voltCol) then
-        M.drawBox(curX, sy + 2, iw, 18, C.BG, C.ACCENT, 4, C.BG, C.BG)
-      end
+      M.drawAARoundRect(curX, sy + 2, iw, 18, 4, trkFill, voltCol, trkFill)
     end
     local fg = it.fg or (it.focused and C.ACCENT or (it.active and actFg or C.MUTED))
     lcd.drawText(curX + mfloor(iw * 0.5), ty, it.lbl, fg + CENTER + SMLSIZE)
