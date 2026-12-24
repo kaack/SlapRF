@@ -344,7 +344,7 @@ export class RadioFlasher extends Component {
     if (!hint) return;
     const trimmed = this.bindingPhrase.trim();
     if (!trimmed) {
-      hint.textContent = "Optional · Leave blank to sync your UID from the radio later. You will connect to Wi-Fi inside SlapRF Link.";
+      hint.textContent = "Leave blank to sync from your radio later.";
       return;
     }
     const derived = parseOrDeriveElrsUid(trimmed);
@@ -842,7 +842,7 @@ export class RadioFlasher extends Component {
     const derived = this.bindingPhrase.trim() ? parseOrDeriveElrsUid(this.bindingPhrase.trim()) : null;
     const uidHint = derived?.uid
       ? `Derived UID: ${formatElrsUidColon(derived.uid)} · Written to flash on first boot.`
-      : "Optional · Leave blank to sync your UID from the radio later. You will connect to Wi-Fi inside SlapRF Link.";
+      : "Leave blank to sync from your radio later.";
 
     const portHint =
       spec.vendor === "RadioMaster"
