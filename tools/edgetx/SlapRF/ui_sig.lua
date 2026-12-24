@@ -332,25 +332,72 @@ function M.drawColor(sig, ctx)
   local BOLD = ctx.BOLD or 0
   local SMLSIZE = ctx.SMLSIZE or 0
 
-  -- 1) Top Header Bar: < Back | Signals (T1) | Active pilot readout on right
+  -- 1) Top Header Bar: < Back | Signals (T1) | Unified Pilot Callsign Switcher (All + Pilots)
   addNavBtn(8, 5, 34, 26, "", -1, C.SURF, C.TEXT2, C.BORDER, ctx.onBack, true, "BACK", true, 6, C.SURF)
   buttons[#buttons].touchOnly = true
 
   local title = (sig.gateTimerId > 0) and ("Signals (T" .. tostring(sig.gateTimerId) .. ")") or "Signals (No S/F)"
-  lcd.drawText(50, 9, title, BOLD + C.TEXT)
+  lcd.drawText(48, 9, title, BOLD + C.TEXT)
 
   local pCount = sig.pilotCount or 0
   local showSolo = (sig.scope >= 1 and sig.scope <= pCount)
-  if showSolo then
-    local sp = sig.pilots[sig.scope]
-    if sp and sp.slot > 0 then
-      local txt = sp.ch .. "  " .. tostring(levelToDbm(sp.lastLvl)) .. " dBm"
-      lcd.drawText(LCD_W - 12, 11, txt, SMLSIZE + RIGHT + C.TEXT)
+  local pillSpecs = { { idx = 0, label = "All", slot = 0 } }
+  local maxChars = (pCount >= 4) and 6 or ((pCount == 3) and 8 or 10)
+  for i = 1, pCount do
+    local p = sig.pilots[i]
+    if p and p.slot > 0 then
+      local nm = (resolveName and resolveName(p.slot)) or p.ch
+      if not nm or nm == "" or nm == "---" then nm = p.ch end
+      if #nm > maxChars then nm = string.sub(nm, 1, maxChars) end
+      pillSpecs[#pillSpecs + 1] = { idx = i, label = nm, slot = p.slot }
     end
   end
 
-  -- 2) Main Oscilloscope Card (y = 42..234, h = 192) with centered < LIVE > bar & right-edge E/X handles
-  local cardX, cardY, cardW, cardH = 8, 42, LCD_W - 16, 192
+  local pillGap = 4
+  local totalW = 0
+  for i = 1, #pillSpecs do
+    local sp = pillSpecs[i]
+    local tw = _P.measureTextW(sp.label, SMLSIZE, false)
+    sp.w = math.max(36, tw + 20)
+    totalW = totalW + sp.w + (i > 1 and pillGap or 0)
+  end
+  local minX = 48 + _P.measureTextW(title, BOLD, true) + 8
+  local px = math.max(minX, LCD_W - 8 - totalW)
+  for i = 1, #pillSpecs do
+    local sp = pillSpecs[i]
+    if px + sp.w > LCD_W - 4 then break end
+    local isSel = (sig.scope == sp.idx)
+    local tgt = "SIG_SCOPE_" .. tostring(sp.idx)
+    local bIdx = #buttons + 1
+    if getFocusIdx() == 0 and isSel then setFocusIdx(bIdx) end
+    buttons[bIdx] = {
+      x = px, y = 6, w = sp.w, h = 24,
+      target = tgt, label = sp.label, bypass = true,
+      action = function()
+        if sig.scope ~= sp.idx then
+          sig.scope = sp.idx
+          M.resetBuffers(sig)
+          if ctx.onScopeChange then ctx.onScopeChange(sp.idx) end
+        end
+      end,
+    }
+    local foc = (getFocusIdx() == bIdx)
+    local bg = isSel and C.SURF2 or C.SURF
+    local bdr = foc and C.ACCENT or (isSel and C.BORD_HI or C.BORDER)
+    drawBox(px, 6, sp.w, 24, bg, bdr, 5, C.SURF)
+    local dotX = px + 9
+    local dotY = 18
+    if sp.idx == 0 then
+      _P.drawMultiColorDot(dotX, dotY)
+    else
+      _P.drawPilotDot(dotX, dotY, _P.pilotColor(sp.slot))
+    end
+    lcd.drawText(px + 16, 10, sp.label, SMLSIZE + (isSel and C.TEXT or C.MUTED))
+    px = px + sp.w + pillGap
+  end
+
+  -- 2) Full-Height Oscilloscope Card (y = 42..264, h = 222) with centered < LIVE > bar & right-edge E/X handles
+  local cardX, cardY, cardW, cardH = 8, 42, LCD_W - 16, 222
   drawBox(cardX, cardY, cardW, cardH, C.SURF, C.BORDER, 8)
 
   -- Compute history pan bounds for centered < LIVE > control
@@ -605,58 +652,6 @@ function M.drawColor(sig, ctx)
     local rx = handleX - 8
     lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + (extDrag and C.ACCENT or (C.TEXT2 or C.MUTED)))
     lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
-  end
-
-  -- 4) Bottom-Left Pilot Switcher Pills (All + color-coded pilot callsigns)
-  local pillSpecs = { { idx = 0, label = "All", slot = 0 } }
-  local maxChars = (pCount >= 4) and 7 or ((pCount == 3) and 9 or 12)
-  for i = 1, pCount do
-    local p = sig.pilots[i]
-    if p and p.slot > 0 then
-      local nm = (resolveName and resolveName(p.slot)) or p.ch
-      if not nm or nm == "" or nm == "---" then nm = p.ch end
-      if #nm > maxChars then nm = string.sub(nm, 1, maxChars) end
-      pillSpecs[#pillSpecs + 1] = { idx = i, label = nm, slot = p.slot }
-    end
-  end
-
-  local pillGap = 5
-  local px = 8
-  local py = 239
-  local ph = 26
-  for i = 1, #pillSpecs do
-    local sp = pillSpecs[i]
-    local tw = _P.measureTextW(sp.label, SMLSIZE, false)
-    local pw = math.max(42, tw + 24)
-    if px + pw > LCD_W - 8 then break end
-    local isSel = (sig.scope == sp.idx)
-    local tgt = "SIG_SCOPE_" .. tostring(sp.idx)
-    local bIdx = #buttons + 1
-    if getFocusIdx() == 0 and isSel then setFocusIdx(bIdx) end
-    buttons[bIdx] = {
-      x = px, y = py, w = pw, h = ph,
-      target = tgt, label = sp.label, bypass = true,
-      action = function()
-        if sig.scope ~= sp.idx then
-          sig.scope = sp.idx
-          M.resetBuffers(sig)
-          if ctx.onScopeChange then ctx.onScopeChange(sp.idx) end
-        end
-      end,
-    }
-    local foc = (getFocusIdx() == bIdx)
-    local bg = isSel and C.SURF2 or C.SURF
-    local bdr = foc and C.ACCENT or (isSel and C.BORD_HI or C.BORDER)
-    drawBox(px, py, pw, ph, bg, bdr, 6, C.BG)
-    local dotX = px + 10
-    local dotY = py + math.floor(ph / 2)
-    if sp.idx == 0 then
-      _P.drawMultiColorDot(dotX, dotY)
-    else
-      _P.drawPilotDot(dotX, dotY, _P.pilotColor(sp.slot))
-    end
-    lcd.drawText(px + 18, py + 5, sp.label, SMLSIZE + (isSel and C.TEXT or C.MUTED))
-    px = px + pw + pillGap
   end
 end
 
