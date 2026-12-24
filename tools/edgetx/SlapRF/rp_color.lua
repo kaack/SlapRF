@@ -44,7 +44,7 @@ local tab = 0 -- 0=LANDING MENU, 1=MY RACE, 2=QUEUE/HEATS, 3=STATS, 4=PROFILE
 local unifiedMode = false
 local canDirect = false
 local switchViewReq = nil
-local prevTab = 0
+local navStack = {}
 local focusIdx = IS_COLOR and 0 or 1
 local lastPollTick = 0
 local listActive = nil
@@ -52,10 +52,14 @@ local listEnterFocus = false
 local listRefocus = nil
 
 local savedMenuFocus = 1
-local function navTo(nextTab)
+local function navTo(nextTab, replace)
   if nextTab ~= tab then
     if tab == 0 and focusIdx > 0 then savedMenuFocus = focusIdx end
-    prevTab = tab
+    if nextTab == 0 then
+      navStack = {}
+    elseif not replace then
+      navStack[#navStack + 1] = { tab = tab, focus = focusIdx }
+    end
     tab = nextTab
     listActive = (nextTab == 2) and "queue" or nil
     listEnterFocus = (nextTab == 2)
@@ -65,10 +69,15 @@ local function navTo(nextTab)
 end
 
 local function goBack()
-  prevTab = 0
-  tab = 0
-  listActive = nil
-  focusIdx = (savedMenuFocus and savedMenuFocus > 0) and savedMenuFocus or (IS_COLOR and 0 or 1)
+  local prev = table.remove(navStack)
+  tab = prev and prev.tab or 0
+  listActive = (tab == 2) and "queue" or nil
+  listEnterFocus = (tab == 2)
+  if tab == 0 then
+    focusIdx = (savedMenuFocus and savedMenuFocus > 0) and savedMenuFocus or (IS_COLOR and 0 or 1)
+  else
+    focusIdx = (prev and prev.focus and prev.focus > 0) and prev.focus or (IS_COLOR and 0 or 1)
+  end
   lastPollTick = 0
 end
 local boardOffset = 0
@@ -2563,13 +2572,13 @@ local function handleEvents(event, touch)
       listActive = nil
       local nxt = order[1]
       for i = 1, #order do if order[i] == tab then nxt = order[(i % #order) + 1]; break end end
-      navTo(nxt); return false
+      navTo(nxt, true); return false
     end
     if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then
       listActive = nil
       local prv = order[#order]
       for i = 1, #order do if order[i] == tab then prv = order[i == 1 and #order or (i - 1)]; break end end
-      navTo(prv); return false
+      navTo(prv, true); return false
     end
   end
 

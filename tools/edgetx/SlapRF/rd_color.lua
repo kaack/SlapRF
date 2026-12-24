@@ -69,7 +69,7 @@ local MONO_CHARSET  = "abcdefghijklmnopqrstuvwxyz0123456789-_!@#$%&*+=?."
 local tab = 0 -- 0=LANDING MENU, 1=RUN HEAT, 2=MARSHAL, 3=HEATS
 local unifiedMode = false
 local switchViewReq = nil
-local prevTab = 0
+local navStack = {}
 local focusIdx = IS_COLOR and 0 or 1
 local listActive = nil
 local listEnterFocus = false
@@ -95,10 +95,14 @@ local savedRosterFocus = 0
 local st
 local lastPollTick = 0
 
-local function navTo(nextTab)
+local function navTo(nextTab, replace)
   if nextTab ~= tab then
     if tab == 0 and focusIdx > 0 then savedMenuFocus = focusIdx end
-    prevTab = tab
+    if nextTab == 0 then
+      navStack = {}
+    elseif not replace then
+      navStack[#navStack + 1] = { tab = tab, focus = focusIdx }
+    end
     tab = nextTab
     listActive = nil
     if nextTab == 2 then
@@ -153,8 +157,8 @@ local function navTo(nextTab)
 end
 
 local function goBack()
-  prevTab = 0
-  tab = 0
+  local prev = table.remove(navStack)
+  tab = prev and prev.tab or 0
   listActive = nil
   heatDetailIdx = nil
   rosterEditSlot = nil
@@ -166,7 +170,11 @@ local function goBack()
   reviewRssiOpen = false
   selPeakOrd = -1
   addLapMode = false
-  focusIdx = (savedMenuFocus and savedMenuFocus > 0) and savedMenuFocus or (IS_COLOR and 0 or 1)
+  if tab == 0 then
+    focusIdx = (savedMenuFocus and savedMenuFocus > 0) and savedMenuFocus or (IS_COLOR and 0 or 1)
+  else
+    focusIdx = (prev and prev.focus and prev.focus > 0) and prev.focus or (IS_COLOR and 0 or 1)
+  end
   lastPollTick = 0
 end
 local marshalSeat = 1
@@ -5750,7 +5758,7 @@ local function handleEvents(event, touch)
       for i = 1, #RD_TABS do if RD_TABS[i] == tab then pos = i; break end end
       local nxt = (pos == 0) and (dir > 0 and RD_TABS[1] or RD_TABS[#RD_TABS]) or RD_TABS[((pos - 1 + dir) % #RD_TABS) + 1]
       listActive = nil; selPeakOrd = -1; addLapMode = false; heatDetailIdx = nil; rosterChPilot = nil; rosterEditSlot = nil; queueEditSlot = nil; ruleEdit = nil
-      navTo(nxt)
+      navTo(nxt, true)
     end
     if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then stepRdTab(1); return false end
     if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then stepRdTab(-1); return false end

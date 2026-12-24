@@ -507,6 +507,37 @@ do
     assert(beforeA5[slot].band == afterA5[slot].band and beforeA5[slot].ch == afterA5[slot].ch,
       "claiming A5 swapped slot " .. tostring(slot))
   end
+  -- Verify navStack: My Practice -> PICK CHANNEL -> Channels -> RTN returns to My Practice (not main menu)
+  local drawnTexts = {}
+  local origDrawText = lcd.drawText
+  lcd.drawText = function(x, y, s, fl) drawnTexts[#drawnTexts + 1] = tostring(s); return origDrawText(x, y, s, fl) end
+  pp.run(EVT_VIRTUAL_EXIT, nil) -- back to Menu from Channels
+  nowTick = nowTick + 5
+  pp.run(0, nil)
+  pp.run(EVT_VIRTUAL_PREV, nil) -- focus My Practice (row 1)
+  pp.run(EVT_VIRTUAL_ENTER, nil) -- open My Practice
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  -- Tap RELEASE button (x=244..472, y=183..239) so PICK CHANNEL appears, then tap PICK CHANNEL
+  pp.run(EVT_TOUCH_TAP, { x = 350, y = 210 })
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  pp.run(EVT_TOUCH_TAP, { x = 350, y = 210 })
+  nowTick = nowTick + 20
+  drawnTexts = {}
+  pp.run(0, nil)
+  local sawChannels = false
+  for _, t in ipairs(drawnTexts) do if t == "Channels" then sawChannels = true end end
+  assert(sawChannels, "expected PICK CHANNEL to navigate to Channels")
+  -- Now press RTN: must return to My Practice, not Menu!
+  pp.run(EVT_VIRTUAL_EXIT, nil)
+  nowTick = nowTick + 20
+  drawnTexts = {}
+  pp.run(0, nil)
+  local sawMyPrac = false
+  for _, t in ipairs(drawnTexts) do if t == "My Practice" then sawMyPrac = true end end
+  assert(sawMyPrac, "expected RTN from Channels to pop back to My Practice")
+  lcd.drawText = origDrawText
 end
 
 -- 5) Mono Director apps + Signals

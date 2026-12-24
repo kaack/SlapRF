@@ -53,7 +53,7 @@ local tab = 0 -- 0=LANDING MENU, 1=MY LAPS, 2=CHANNELS, 3=HISTORY, 4=PROFILE
 local unifiedMode = false
 local canDirect = false
 local switchViewReq = nil
-local prevTab = 0
+local navStack = {}
 local focusIdx = IS_COLOR and 0 or 1
 local listActive = nil
 local listEnterFocus = false
@@ -287,10 +287,14 @@ local function setViewBand(b)
   uiDirty = true
 end
 
-local function navTo(nextTab)
+local function navTo(nextTab, replace)
   if nextTab ~= tab then
     if tab == 0 and focusIdx > 0 then savedMenuFocus = focusIdx end
-    prevTab = tab
+    if nextTab == 0 then
+      navStack = {}
+    elseif not replace then
+      navStack[#navStack + 1] = { tab = tab, focus = focusIdx }
+    end
     tab = nextTab
     if nextTab == 2 and not me.viewBand then
       me.viewBand = _P.vtxBandFromCh(me.ch)
@@ -302,10 +306,14 @@ local function navTo(nextTab)
 end
 
 local function goBack()
-  prevTab = 0
-  tab = 0
+  local prev = table.remove(navStack)
+  tab = prev and prev.tab or 0
   listActive = nil
-  focusIdx = (savedMenuFocus and savedMenuFocus > 0) and savedMenuFocus or (IS_COLOR and 0 or 1)
+  if tab == 0 then
+    focusIdx = (savedMenuFocus and savedMenuFocus > 0) and savedMenuFocus or (IS_COLOR and 0 or 1)
+  else
+    focusIdx = (prev and prev.focus and prev.focus > 0) and prev.focus or (IS_COLOR and 0 or 1)
+  end
   lastPollTick = 0
 end
 
@@ -2499,8 +2507,8 @@ local function handleEvents(event, touch)
   end
 
   if not wifiMgr.open and not wizMode and not claimMode and not kbMode and not isDiscoveringInitial() and me.sessConfirmed then
-    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 4 or tab == 0) and 1 or (tab + 1)); return false end
-    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 4 or (tab - 1)); return false end
+    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 4 or tab == 0) and 1 or (tab + 1), true); return false end
+    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 4 or (tab - 1), true); return false end
   end
 
   if EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST then
