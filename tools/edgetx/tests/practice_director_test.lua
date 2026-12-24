@@ -159,10 +159,8 @@ test("Practice Director Run adapts dynamic tile grid (1..8 pilots) and falls bac
     local drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
     assertContains(drawn, "Run", "Run header for n=" .. tostring(n))
     assertContains(drawn, "P1", "first pilot rendered for n=" .. tostring(n))
-    if n == 1 then
-      assertContains(drawn, "BEST --", "1x1 tile view shows BEST stat")
-    elseif n == 2 then
-      assertContains(drawn, "BEST  --", "2x1 tile view shows BEST stat")
+    if n <= 2 then
+      assertContains(drawn, "BEST", "hero tile view shows BEST footer label for n=" .. tostring(n))
     elseif n <= 8 then
       assertContains(drawn, "PB --", "compact tile view shows PB stat for n=" .. tostring(n))
     else

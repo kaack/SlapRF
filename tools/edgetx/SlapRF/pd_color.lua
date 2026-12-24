@@ -2363,67 +2363,114 @@ local function drawColorUI(now)
           local lapTxt = (lastCs > 0) and string.format("%.2f", lastCs / 100.0) or "--"
           local pbTxt = (bestCs > 0) and string.format("%.2f", bestCs / 100.0) or "--"
           local b3Txt = (best3Cs > 0) and string.format("%.2f", best3Cs / 100.0) or "--"
+          local dTxt = ""
+          local isPbLast = (lastCs > 0 and bestCs > 0 and lastCs <= bestCs)
+          if lastCs > 0 and bestCs > 0 then
+            dTxt = isPbLast and "PB" or string.format("+%.2f", (lastCs - bestCs) / 100.0)
+          end
+          local tileBg = foc and C_SURF2 or C_SURF
           if cols == 1 then
-            drawBox(tx + 12, ty + 12, 42, 24, C_SURF2, C_BORD_HI, 5, foc and C_SURF2 or C_SURF)
-            lcd.drawText(tx + 33, vcenter(ty + 12, 24, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
-            lcd.drawText(tx + 62, vcenter(ty + 12, 24, FH_STD), clipStr(nm, 16), (armed and C_GOOD or C_TEXT) + BOLD)
-            lcd.drawText(tx + tileW - 14, vcenter(ty + 12, 24, FH_SML), lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_TEXT2 + RIGHT + SMLSIZE)
-            lcd.drawText(tx + 14, ty + 54, "LAST LAP", C_MUTED + SMLSIZE)
-            lcd.drawText(tx + 14, ty + 76, (lastCs > 0) and (lapTxt .. "s") or "--", (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            -- 1x1 hero tile (464x198)
+            drawBox(tx + 12, ty + 10, 42, 24, C_SURF2, C_BORD_HI, 5, tileBg)
+            lcd.drawText(tx + 33, vcenter(ty + 10, 24, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 62, vcenter(ty + 10, 24, FH_STD), clipStr(nm, 16), (armed and C_GOOD or C_TEXT) + BOLD)
+            if dTxt ~= "" then
+              lcd.drawText(tx + tileW - 14, vcenter(ty + 10, 24, FH_SML), dTxt, (isPbLast and C_GOOD or C_MUTED) + RIGHT + SMLSIZE)
+            end
+            lcd.drawLine(tx + 1, ty + 42, tx + tileW - 2, ty + 42, SOLID, C_BORDER)
+            lcd.drawText(tx + 14, ty + 52, "LAST LAP", C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 14, ty + 72, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
             local rx = tx + tileW - 14
-            if p1Cs > 0 then lcd.drawText(rx, ty + 62, "L" .. tostring(math.max(1, lCnt - 1)) .. "  " .. string.format("%.2f", p1Cs / 100.0), C_TEXT2 + RIGHT + SMLSIZE) end
-            if p2Cs > 0 then lcd.drawText(rx, ty + 84, "L" .. tostring(math.max(1, lCnt - 2)) .. "  " .. string.format("%.2f", p2Cs / 100.0), C_MUTED + RIGHT + SMLSIZE) end
-            if p3Cs > 0 then lcd.drawText(rx, ty + 106, "L" .. tostring(math.max(1, lCnt - 3)) .. "  " .. string.format("%.2f", p3Cs / 100.0), C_MUTED + RIGHT + SMLSIZE) end
-            lcd.drawText(tx + 14, ty + 154, "BEST " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
-            lcd.drawText(tx + tileW - 14, ty + 154, "3-CON " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
+            lcd.drawText(rx, ty + 52, "RECENT LAPS", C_MUTED + RIGHT + SMLSIZE)
+            if p1Cs > 0 then lcd.drawText(rx, ty + 72, "L" .. tostring(math.max(1, lCnt - 1)) .. "  " .. string.format("%.2f", p1Cs / 100.0), C_TEXT2 + RIGHT + SMLSIZE) end
+            if p2Cs > 0 then lcd.drawText(rx, ty + 92, "L" .. tostring(math.max(1, lCnt - 2)) .. "  " .. string.format("%.2f", p2Cs / 100.0), C_MUTED + RIGHT + SMLSIZE) end
+            if p3Cs > 0 then lcd.drawText(rx, ty + 112, "L" .. tostring(math.max(1, lCnt - 3)) .. "  " .. string.format("%.2f", p3Cs / 100.0), C_MUTED + RIGHT + SMLSIZE) end
+            lcd.drawFilledRectangle(tx + 1, ty + tileH - 44, tileW - 2, 43, C_BG)
+            lcd.drawLine(tx + 1, ty + tileH - 44, tx + tileW - 2, ty + tileH - 44, SOLID, C_BORDER)
+            lcd.drawText(tx + 14, ty + tileH - 38, "BEST", C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 14, ty + tileH - 22, pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + BOLD)
+            lcd.drawText(tx + 180, ty + tileH - 38, "BEST 3C", C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 180, ty + tileH - 22, b3Txt, C_TEXT + BOLD)
+            lcd.drawText(rx, ty + tileH - 38, "LAPS", C_MUTED + RIGHT + SMLSIZE)
+            lcd.drawText(rx, ty + tileH - 22, lCnt > 0 and tostring(lCnt) or "--", C_TEXT + RIGHT + BOLD)
           elseif cols == 2 and rows == 1 then
-            drawBox(tx + 10, ty + 10, 36, 22, C_SURF2, C_BORD_HI, 5, foc and C_SURF2 or C_SURF)
-            lcd.drawText(tx + 28, vcenter(ty + 10, 22, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
-            lcd.drawText(tx + 52, vcenter(ty + 10, 22, FH_STD), clipStr(nm, 10), (armed and C_GOOD or C_TEXT) + BOLD)
-            lcd.drawText(tx + tileW - 10, ty + 46, lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_MUTED + RIGHT + SMLSIZE)
+            -- 2x1 split hero tiles (228x198)
+            drawBox(tx + 10, ty + 9, 36, 22, C_SURF2, C_BORD_HI, 5, tileBg)
+            lcd.drawText(tx + 28, vcenter(ty + 9, 22, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 52, vcenter(ty + 9, 22, FH_STD), clipStr(nm, 10), (armed and C_GOOD or C_TEXT) + BOLD)
+            if dTxt ~= "" then
+              lcd.drawText(tx + tileW - 10, vcenter(ty + 9, 22, FH_SML), dTxt, (isPbLast and C_GOOD or C_MUTED) + RIGHT + SMLSIZE)
+            end
+            lcd.drawLine(tx + 1, ty + 38, tx + tileW - 2, ty + 38, SOLID, C_BORDER)
             lcd.drawText(tx + 10, ty + 46, "LAST LAP", C_MUTED + SMLSIZE)
-            lcd.drawText(tx + 10, ty + 68, (lastCs > 0) and (lapTxt .. "s") or "--", (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            lcd.drawText(tx + 10, ty + 64, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
             local rTxt = {}
             if p1Cs > 0 then rTxt[#rTxt + 1] = string.format("%.2f", p1Cs / 100.0) end
             if p2Cs > 0 then rTxt[#rTxt + 1] = string.format("%.2f", p2Cs / 100.0) end
             if p3Cs > 0 then rTxt[#rTxt + 1] = string.format("%.2f", p3Cs / 100.0) end
             if #rTxt > 0 then
-              lcd.drawText(tx + 10, ty + 114, "PREV  " .. table.concat(rTxt, "  "), C_MUTED + SMLSIZE)
+              lcd.drawText(tx + 10, ty + 114, "PREV  " .. table.concat(rTxt, "  "), C_TEXT2 + SMLSIZE)
             end
-            lcd.drawText(tx + 10, ty + 144, "BEST  " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
-            lcd.drawText(tx + 10, ty + 168, "3-CON " .. b3Txt, C_TEXT2 + SMLSIZE)
+            lcd.drawFilledRectangle(tx + 1, ty + tileH - 44, tileW - 2, 43, C_BG)
+            lcd.drawLine(tx + 1, ty + tileH - 44, tx + tileW - 2, ty + tileH - 44, SOLID, C_BORDER)
+            lcd.drawText(tx + 10, ty + tileH - 38, "BEST", C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 10, ty + tileH - 21, pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 86, ty + tileH - 38, "3-CON", C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 86, ty + tileH - 21, b3Txt, C_TEXT + SMLSIZE)
+            lcd.drawText(tx + tileW - 10, ty + tileH - 38, "LAPS", C_MUTED + RIGHT + SMLSIZE)
+            lcd.drawText(tx + tileW - 10, ty + tileH - 21, lCnt > 0 and tostring(lCnt) or "--", C_TEXT + RIGHT + SMLSIZE)
           elseif cols == 2 then
-            drawBox(tx + 8, ty + 7, 34, 20, C_SURF2, C_BORD_HI, 4, foc and C_SURF2 or C_SURF)
-            lcd.drawText(tx + 25, vcenter(ty + 7, 20, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
-            lcd.drawText(tx + 48, vcenter(ty + 7, 20, FH_STD), clipStr(nm, 9), (armed and C_GOOD or C_TEXT) + BOLD)
-            lcd.drawText(tx + tileW - 8, vcenter(ty + 7, 20, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(tx + 10, ty + 33, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            -- 2x2 dense telemetry cards (228x95): Header | DBLSIZE Last + Recent | Tinted 3-col Footer
             local rx = tx + tileW - 8
+            drawBox(tx + 7, ty + 5, 32, 18, C_SURF2, C_BORD_HI, 4, tileBg)
+            lcd.drawText(tx + 23, vcenter(ty + 5, 18, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 44, vcenter(ty + 5, 18, FH_STD), clipStr(nm, 9), (armed and C_GOOD or C_TEXT) + BOLD)
+            if dTxt ~= "" then
+              lcd.drawText(rx, vcenter(ty + 5, 18, FH_SML), dTxt, (isPbLast and C_GOOD or C_MUTED) + RIGHT + SMLSIZE)
+            end
+            lcd.drawLine(tx + 1, ty + 27, tx + tileW - 2, ty + 27, SOLID, C_BORDER)
+            lcd.drawText(tx + 8, ty + 29, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
             if p1Cs > 0 then
               lcd.drawText(rx, ty + 32, "L" .. tostring(math.max(1, lCnt - 1)) .. " " .. string.format("%.2f", p1Cs / 100.0), C_TEXT2 + RIGHT + SMLSIZE)
             end
             if p2Cs > 0 then
-              lcd.drawText(rx, ty + 49, "L" .. tostring(math.max(1, lCnt - 2)) .. " " .. string.format("%.2f", p2Cs / 100.0), C_MUTED + RIGHT + SMLSIZE)
+              lcd.drawText(rx, ty + 48, "L" .. tostring(math.max(1, lCnt - 2)) .. " " .. string.format("%.2f", p2Cs / 100.0), C_MUTED + RIGHT + SMLSIZE)
             end
-            lcd.drawText(tx + 10, ty + 72, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
-            lcd.drawText(rx, ty + 72, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
+            lcd.drawFilledRectangle(tx + 1, ty + tileH - 24, tileW - 2, 23, C_BG)
+            lcd.drawLine(tx + 1, ty + tileH - 24, tx + tileW - 2, ty + tileH - 24, SOLID, C_BORDER)
+            local fy = vcenter(ty + tileH - 24, 23, FH_SML)
+            lcd.drawText(tx + 8, fy, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 100, fy, "3C " .. b3Txt, C_TEXT2 + SMLSIZE)
+            lcd.drawText(rx, fy, lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
           elseif cols == 3 then
-            drawBox(tx + 6, ty + 6, 30, 18, C_SURF2, C_BORD_HI, 4, foc and C_SURF2 or C_SURF)
-            lcd.drawText(tx + 21, vcenter(ty + 6, 18, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
-            lcd.drawText(tx + 40, vcenter(ty + 6, 18, FH_SML), clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
-            lcd.drawText(tx + tileW - 6, vcenter(ty + 6, 18, FH_SML), lCnt > 0 and tostring(lCnt) or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(tx + 8, ty + 32, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            -- 3x2 compact cards (149x95): Header | MIDSIZE Last + Prev | Tinted Footer
+            local rx = tx + tileW - 6
+            drawBox(tx + 5, ty + 5, 28, 17, C_SURF2, C_BORD_HI, 4, tileBg)
+            lcd.drawText(tx + 19, vcenter(ty + 5, 17, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 37, vcenter(ty + 5, 17, FH_SML), clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
+            lcd.drawText(rx, vcenter(ty + 5, 17, FH_SML), lCnt > 0 and tostring(lCnt) or "--", C_MUTED + RIGHT + SMLSIZE)
+            lcd.drawLine(tx + 1, ty + 26, tx + tileW - 2, ty + 26, SOLID, C_BORDER)
+            lcd.drawText(tx + 6, ty + 31, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
             if p1Cs > 0 then
-              lcd.drawText(tx + tileW - 6, ty + 40, string.format("%.2f", p1Cs / 100.0), C_MUTED + RIGHT + SMLSIZE)
+              lcd.drawText(rx, ty + 38, string.format("%.2f", p1Cs / 100.0), C_MUTED + RIGHT + SMLSIZE)
             end
-            lcd.drawText(tx + 8, ty + 72, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
-            lcd.drawText(tx + tileW - 6, ty + 72, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
+            lcd.drawFilledRectangle(tx + 1, ty + tileH - 24, tileW - 2, 23, C_BG)
+            lcd.drawLine(tx + 1, ty + tileH - 24, tx + tileW - 2, ty + tileH - 24, SOLID, C_BORDER)
+            local fy = vcenter(ty + tileH - 24, 23, FH_SML)
+            lcd.drawText(tx + 6, fy, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(rx, fy, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           else
-            lcd.drawText(tx + 6, ty + 6, ch, C_MUTED + SMLSIZE)
-            lcd.drawText(tx + 30, ty + 6, clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
-            lcd.drawText(tx + 6, ty + 30, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + BOLD)
-            lcd.drawText(tx + 6, ty + 54, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
-            lcd.drawText(tx + 6, ty + 73, lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_MUTED + SMLSIZE)
+            -- 4x2 ultra-compact cards (110x95)
+            local rx = tx + tileW - 5
+            lcd.drawText(tx + 5, ty + 5, ch, C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 28, ty + 5, clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
+            lcd.drawLine(tx + 1, ty + 23, tx + tileW - 2, ty + 23, SOLID, C_BORDER)
+            lcd.drawText(tx + 5, ty + 28, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            lcd.drawFilledRectangle(tx + 1, ty + tileH - 24, tileW - 2, 23, C_BG)
+            lcd.drawLine(tx + 1, ty + tileH - 24, tx + tileW - 2, ty + tileH - 24, SOLID, C_BORDER)
+            local fy = vcenter(ty + tileH - 24, 23, FH_SML)
+            lcd.drawText(tx + 5, fy, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(rx, fy, lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
           end
         end
       end
