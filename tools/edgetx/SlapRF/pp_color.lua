@@ -2458,11 +2458,15 @@ local function drawColorUI(now)
           focusIdx = rIdx
         end
         local foc = inLaps and (focusIdx == rIdx)
+        local isPbRow = (r ~= nil and r.pb == true and not r.scratched)
+        local rowBg = isPbRow and C_GOOD_BG or (foc and C_SURF2 or C_SURF)
+        if foc or isPbRow then
+          lcd.drawFilledRectangle(9, ry, rowW - 2, 34, rowBg)
+        end
         if foc then
           if r then
             me.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
           end
-          lcd.drawFilledRectangle(9, ry, rowW - 2, 34, C_SURF2)
           drawChevron(18, ry + 17, 1, 4, C_ACCENT)
         elseif i > 1 and not prevHadBreak then
           lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
@@ -2474,8 +2478,8 @@ local function drawColorUI(now)
         else
           local rowCol = r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT)
           lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol)
-          if r.pb and not r.scratched then
-            drawPill(66, ry + 9, 24, 16, "PB", C_GOOD, C_GOOD_BG, C_GOOD_BORD, foc and C_SURF2 or C_SURF, true)
+          if isPbRow then
+            drawPill(66, ry + 9, 24, 16, "PB", C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
           end
           if secCols then
             for si = 1, #secCols do
