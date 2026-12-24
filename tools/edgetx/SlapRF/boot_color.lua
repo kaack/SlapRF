@@ -799,6 +799,16 @@ local function drawColorUI(now)
     local p = reentry.phase or 1
     local ec = reentry.errCode
 
+    local function fitRightText(txt, maxW)
+      if not txt or txt == "" then return "" end
+      if _P.measureTextW(txt, SMLSIZE, false) <= maxW then return txt end
+      local s = txt
+      while #s > 1 and _P.measureTextW(s .. "..", SMLSIZE, false) > maxW do
+        s = string.sub(s, 1, #s - 1)
+      end
+      return s .. ".."
+    end
+
     local function drawCheckCard(rowIdx, title, statusTxt, state)
       local ry = 42 + (rowIdx - 1) * 39
       drawBox(8, ry, LCD_W - 16, 34, C_SURF, C_BORDER, 7)
@@ -813,31 +823,33 @@ local function drawColorUI(now)
         lcd.drawText(icx, vcenter(ry, 34, FH_SML), "-", C_MUTED + CENTER + SMLSIZE)
       end
       lcd.drawText(44, vcenter(ry, 34, FH_STD), title, C_TEXT + BOLD)
-      lcd.drawText(LCD_W - 18, vcenter(ry, 34, FH_SML), statusTxt, ((state == "ok" or state == "fail") and C_TEXT2 or C_MUTED) + RIGHT + SMLSIZE)
+      local titleEnd = 44 + _P.measureTextW(title, BOLD, true) + 14
+      local maxW = math.max(60, (LCD_W - 18) - titleEnd)
+      lcd.drawText(LCD_W - 18, vcenter(ry, 34, FH_SML), fitRightText(statusTxt, maxW), ((state == "ok" or state == "fail") and C_TEXT2 or C_MUTED) + RIGHT + SMLSIZE)
     end
 
     local s1 = (ec == "wifi") and "fail" or ((p > 1) and "ok" or "busy")
-    local t1 = (s1 == "ok") and (bpSsid ~= "" and clipStr(bpSsid, 20) or "Connected")
-      or ((s1 == "fail") and clipStr(reentry.errMsg or "Not connected", 24) or ("Checking" .. dots))
+    local t1 = (s1 == "ok") and (bpSsid ~= "" and bpSsid or "Connected")
+      or ((s1 == "fail") and (reentry.errMsg or "Not connected") or ("Checking" .. dots))
     drawCheckCard(1, "Wi-Fi Connectivity", t1, s1)
 
     local s2 = (ec == "server") and "fail" or ((p > 2) and "ok" or ((p == 2) and "busy" or "wait"))
-    local srvTxt = (bpServerIp and bpServerIp ~= "" and bpServerIp ~= "0.0.0.0") and clipStr(bpServerIp, 20)
-      or ((bpIp and bpIp ~= "" and bpIp ~= "0.0.0.0") and clipStr(bpIp, 20) or "Connected")
+    local srvTxt = (bpServerIp and bpServerIp ~= "" and bpServerIp ~= "0.0.0.0") and bpServerIp
+      or ((bpIp and bpIp ~= "" and bpIp ~= "0.0.0.0") and bpIp or "Connected")
     local t2 = (s2 == "ok") and srvTxt
-      or ((s2 == "fail") and clipStr(reentry.errMsg or "Server unreachable", 24) or ((s2 == "busy") and ("Connecting" .. dots) or "Waiting"))
+      or ((s2 == "fail") and (reentry.errMsg or "Server unreachable") or ((s2 == "busy") and ("Connecting" .. dots) or "Waiting"))
     drawCheckCard(2, "SlapRF Server", t2, s2)
 
     local profOk = (p > 3) or (p == 3 and ec ~= nil and ec ~= "profile")
     local s3 = (ec == "profile") and "fail" or (profOk and "ok" or ((p == 3) and "busy" or "wait"))
-    local t3 = (s3 == "ok") and ((st.myName and st.myName ~= "") and clipStr(st.myName, 20) or "Signed in")
-      or ((s3 == "fail") and clipStr(reentry.errMsg or "Not signed in", 24) or ((s3 == "busy") and ("Verifying" .. dots) or "Waiting"))
+    local t3 = (s3 == "ok") and ((st.myName and st.myName ~= "") and st.myName or "Signed in")
+      or ((s3 == "fail") and (reentry.errMsg or "Not signed in") or ((s3 == "busy") and ("Verifying" .. dots) or "Waiting"))
     drawCheckCard(3, "Pilot Profile", t3, s3)
 
     local s4 = (ec == "event" or ec == "event_mismatch") and "fail" or ((p > 3) and "ok" or ((p == 3 and not ec) and "busy" or "wait"))
-    local evName = (st.evCache and st.evCache[0] and st.evCache[0].name and st.evCache[0].name ~= "") and clipStr(st.evCache[0].name, 20) or "Ready"
+    local evName = (st.evCache and st.evCache[0] and st.evCache[0].name and st.evCache[0].name ~= "") and st.evCache[0].name or "Ready"
     local t4 = (s4 == "ok") and evName
-      or ((s4 == "fail") and clipStr(reentry.errMsg or "No active event", 24) or ((s4 == "busy") and ("Checking" .. dots) or "Waiting"))
+      or ((s4 == "fail") and (reentry.errMsg or "No active event") or ((s4 == "busy") and ("Checking" .. dots) or "Waiting"))
     drawCheckCard(4, "Active Event", t4, s4)
 
     local by = 200
