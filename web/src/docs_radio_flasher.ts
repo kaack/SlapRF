@@ -14,20 +14,103 @@ const RADIO_FLASHER_EXTRA_CSS = `
   font-weight: 700;
   letter-spacing: 0.08em;
 }
+.rf-radio-filter-wrap {
+  position: relative;
+}
+.rf-radio-filter-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.df-modal-body .rf-radio-filter-input,
+.rf-radio-filter-input {
+  width: 100%;
+  height: 36px;
+  padding-left: 34px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.docs-flasher-theme-root[data-theme="light"] .df-modal-body .rf-radio-filter-input {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+.rf-radio-carousel-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rf-radio-carousel {
+  padding: 0 26px;
+}
+.rf-radio-carousel .flasher-carousel-chevron.is-prev {
+  left: -10px;
+}
+.rf-radio-carousel .flasher-carousel-chevron.is-next {
+  right: -10px;
+}
+.rf-radio-carousel-track {
+  grid-template-columns: unset;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+}
 .rf-radio-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  align-content: start;
+  gap: 10px;
 }
 .df-modal-body .flasher-pictorial-card.rf-radio-card,
 .flasher-pictorial-card.rf-radio-card {
   min-height: 0;
-  padding: 10px 14px;
-  gap: 3px;
+  padding: 12px 15px;
+  gap: 4px;
 }
 .df-modal-body .rf-radio-card .flasher-pictorial-desc,
 .rf-radio-card .flasher-pictorial-desc {
   min-height: 0;
+}
+.rf-radio-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 26px;
+}
+.rf-radio-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rf-radio-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 999px;
+  border: none;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: width 0.16s ease, background-color 0.16s ease;
+}
+.rf-radio-dot:hover:not(:disabled) {
+  background: var(--text-3);
+}
+.rf-radio-dot.is-active {
+  width: 18px;
+  background: var(--accent);
+}
+.rf-radio-page-meta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.rf-radio-empty {
+  padding: 36px 18px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-strong);
 }
 .df-modal-body .flasher-tips {
   padding: 14px 18px;

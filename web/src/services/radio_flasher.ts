@@ -19,36 +19,73 @@ export const RADIO_BACKPACK_ESP32C3_IMAGE_NAME = "slaprf-radio-link-backpack-c3.
 export const EDGETX_LUA_BUNDLE_NAME = "slaprf-edgetx-lua.json";
 
 export type RadioBackpackChip = "esp8285" | "esp32c3";
-export type SupportedRadioId = "tx16s_mk2" | "tx16s_mk3" | "tx15" | "boxer" | "gx12" | "zorro" | "pocket" | "tx12_mk2";
+export type SupportedRadioId =
+  | "tx16s_mk2"
+  | "tx16s_mk3"
+  | "tx15"
+  | "boxer"
+  | "gx12"
+  | "zorro"
+  | "pocket"
+  | "tx12_mk2"
+  | "gx15"
+  | "gx10"
+  | "jumper_t15"
+  | "jumper_t15_duo"
+  | "jumper_t14"
+  | "jumper_t20_v2"
+  | "jumper_tpros"
+  | "jumper_bumblebee"
+  | "jumper_t12_max"
+  | "jumper_t18_duo"
+  | "jumper_t22_duo"
+  | "helloradio_v16"
+  | "helloradio_v15"
+  | "helloradio_v14"
+  | "helloradio_v12"
+  | "flysky_pa01"
+  | "hdzero_radio"
+  | "senduwing_h17"
+  | "oxbot_r1"
+  | "rm_mt12"
+  | "other_esp8285"
+  | "other_esp32c3";
 
 export interface SupportedBackpackRadio {
   id: SupportedRadioId;
+  vendor: string;
   name: string;
   screenNote: string;
   chip: RadioBackpackChip;
   chipLabel: "ESP8285" | "ESP32-C3";
   imageName: string;
+  keywords?: string;
 }
 
 export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
   {
     id: "tx16s_mk2",
+    vendor: "RadioMaster",
     name: "RadioMaster TX16S MKII",
     screenNote: "Color Touch · 2.4 GHz ELRS",
     chip: "esp8285",
     chipLabel: "ESP8285",
     imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "mk2 mark ii",
   },
   {
     id: "tx16s_mk3",
+    vendor: "RadioMaster",
     name: "RadioMaster TX16S MK3",
     screenNote: "Color Touch · Dual-Band ELRS",
     chip: "esp32c3",
     chipLabel: "ESP32-C3",
     imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+    keywords: "mkiii mark iii lr1121 gemini",
   },
   {
     id: "tx15",
+    vendor: "RadioMaster",
     name: "RadioMaster TX15",
     screenNote: "Color Touch · Dual-Band ELRS",
     chip: "esp32c3",
@@ -57,22 +94,27 @@ export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
   },
   {
     id: "boxer",
+    vendor: "RadioMaster",
     name: "RadioMaster Boxer",
     screenNote: "Monochrome · 2.4 GHz ELRS",
     chip: "esp8285",
     chipLabel: "ESP8285",
     imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "crush max",
   },
   {
     id: "gx12",
+    vendor: "RadioMaster",
     name: "RadioMaster GX12",
     screenNote: "OLED · Dual-Band ELRS",
     chip: "esp32c3",
     chipLabel: "ESP32-C3",
     imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+    keywords: "gemini x-band",
   },
   {
     id: "zorro",
+    vendor: "RadioMaster",
     name: "RadioMaster Zorro",
     screenNote: "Monochrome · 2.4 GHz ELRS",
     chip: "esp8285",
@@ -81,21 +123,253 @@ export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
   },
   {
     id: "pocket",
+    vendor: "RadioMaster",
     name: "RadioMaster Pocket",
     screenNote: "Monochrome · 2.4 GHz ELRS",
     chip: "esp8285",
     chipLabel: "ESP8285",
     imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "crush",
   },
   {
     id: "tx12_mk2",
+    vendor: "RadioMaster",
     name: "RadioMaster TX12 MKII",
     screenNote: "Monochrome · 2.4 GHz ELRS",
     chip: "esp8285",
     chipLabel: "ESP8285",
     imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "mk2",
+  },
+  {
+    id: "gx15",
+    vendor: "RadioMaster",
+    name: "RadioMaster GX15",
+    screenNote: "Color Touch · Gemini 2.4 GHz ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
+    id: "gx10",
+    vendor: "RadioMaster",
+    name: "RadioMaster GX10",
+    screenNote: "Monochrome · Dual-Band ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
+    id: "jumper_t15",
+    vendor: "Jumper",
+    name: "Jumper T15",
+    screenNote: "Color Touch · 2.4 GHz / 900 MHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "t-15 aion",
+  },
+  {
+    id: "jumper_t15_duo",
+    vendor: "Jumper",
+    name: "Jumper T15 DUO",
+    screenNote: "Color Touch · Dual-Band ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+    keywords: "t-15 duo aion lr1121",
+  },
+  {
+    id: "jumper_t14",
+    vendor: "Jumper",
+    name: "Jumper T14",
+    screenNote: "OLED · 2.4 GHz / 900 MHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "t-14 aion",
+  },
+  {
+    id: "jumper_t20_v2",
+    vendor: "Jumper",
+    name: "Jumper T20 V2",
+    screenNote: "OLED · 2.4 GHz / 900 MHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "t-20 aion",
+  },
+  {
+    id: "jumper_tpros",
+    vendor: "Jumper",
+    name: "Jumper T-Pro S",
+    screenNote: "OLED · 2.4 GHz / 900 MHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "tpros t-pros aion",
+  },
+  {
+    id: "jumper_bumblebee",
+    vendor: "Jumper",
+    name: "Jumper Bumblebee",
+    screenNote: "OLED · 2.4 GHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "aion",
+  },
+  {
+    id: "jumper_t12_max",
+    vendor: "Jumper",
+    name: "Jumper T12 MAX",
+    screenNote: "OLED · 2.4 GHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "t-12 aion",
+  },
+  {
+    id: "jumper_t18_duo",
+    vendor: "Jumper",
+    name: "Jumper T18 DUO",
+    screenNote: "Color Touch · Dual-Band ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+    keywords: "t-18 duo aion",
+  },
+  {
+    id: "jumper_t22_duo",
+    vendor: "Jumper",
+    name: "Jumper T22 DUO",
+    screenNote: "Color Touch · Dual-Band ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+    keywords: "t-22 duo aion",
+  },
+  {
+    id: "helloradio_v16",
+    vendor: "HelloRadio",
+    name: "HelloRadio V16 / V16R",
+    screenNote: "Color Touch · 2.4 GHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "radiosky",
+  },
+  {
+    id: "helloradio_v15",
+    vendor: "HelloRadio",
+    name: "HelloRadio V15",
+    screenNote: "Color Touch · Dual-Band ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+    keywords: "intv15 radiosky",
+  },
+  {
+    id: "helloradio_v14",
+    vendor: "HelloRadio",
+    name: "HelloRadio V14",
+    screenNote: "OLED · 2.4 GHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "radiosky",
+  },
+  {
+    id: "helloradio_v12",
+    vendor: "HelloRadio",
+    name: "HelloRadio V12",
+    screenNote: "Monochrome · Dual-Band ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+    keywords: "intv12 radiosky",
+  },
+  {
+    id: "flysky_pa01",
+    vendor: "Flysky",
+    name: "Flysky PA01",
+    screenNote: "Color · 2.4 GHz ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
+    id: "hdzero_radio",
+    vendor: "HDZero",
+    name: "HDZero Radio",
+    screenNote: "Built-in 2.4 GHz ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
+    id: "senduwing_h17",
+    vendor: "Senduwing",
+    name: "Senduwing H17",
+    screenNote: "Color Touch · 2.4 GHz ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
+    id: "oxbot_r1",
+    vendor: "Oxbot",
+    name: "Oxbot R1",
+    screenNote: "Built-in 2.4 GHz ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
+    id: "rm_mt12",
+    vendor: "RadioMaster",
+    name: "RadioMaster MT12",
+    screenNote: "Monochrome · Surface 2.4 GHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+  },
+  {
+    id: "other_esp8285",
+    vendor: "Generic",
+    name: "Other EdgeTX Radio (ESP8285)",
+    screenNote: "Built-in ELRS with ESP8285 backpack",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+    keywords: "generic custom",
+  },
+  {
+    id: "other_esp32c3",
+    vendor: "Generic",
+    name: "Other EdgeTX Radio (ESP32-C3)",
+    screenNote: "Built-in ELRS with ESP32-C3 backpack",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+    keywords: "generic custom c3",
   },
 ];
+
+export function filterSupportedBackpackRadios(query: string): SupportedBackpackRadio[] {
+  const tokens = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) {
+    return [...SUPPORTED_BACKPACK_RADIOS];
+  }
+  return SUPPORTED_BACKPACK_RADIOS.filter((r) => {
+    const haystack = `${r.name} ${r.vendor} ${r.chipLabel} ${r.chip} ${r.screenNote} ${r.keywords ?? ""}`.toLowerCase();
+    return tokens.every((tok) => haystack.includes(tok));
+  });
+}
 
 export function getSupportedBackpackRadio(id: SupportedRadioId): SupportedBackpackRadio {
   return SUPPORTED_BACKPACK_RADIOS.find((r) => r.id === id) ?? SUPPORTED_BACKPACK_RADIOS[0];

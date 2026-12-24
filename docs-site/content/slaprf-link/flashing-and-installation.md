@@ -9,8 +9,8 @@ Install SlapRF Link in two steps: flash the SlapRF Link firmware onto your radio
 
 ## Prerequisites
 
-- An EdgeTX radio with a built-in ExpressLRS module and TX Backpack (`ESP8285` on RadioMaster TX16S MKII, Boxer, Zorro, Pocket, and TX12 MKII; `ESP32-C3` on RadioMaster TX16S MK3, TX15, and GX12). External ExpressLRS modules are not supported.
-- A USB data cable connected to the radio's **USB-C data port** (the top USB-C port on RadioMaster radios; the bottom USB-C port is for charging only).
+- An EdgeTX radio with a built-in ExpressLRS module and TX Backpack (such as RadioMaster TX16S MKII/MK3, TX15, Boxer, GX12, Zorro, Pocket, TX12 MKII; Jumper T15, T15 DUO, T14, T20 V2, T-Pro S, Bumblebee, T18/T22 DUO; HelloRadio V16, V15, V14, V12; or Flysky PA01). External ExpressLRS modules are not supported.
+- A USB data cable connected to the radio's **USB-C data port** (not a charge-only port).
 - An active EdgeTX model that uses the built-in ExpressLRS module (`Internal RF` set to `CRSF`).
 
 ## Step 1: Flash the TX Backpack

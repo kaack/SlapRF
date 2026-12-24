@@ -8,6 +8,7 @@ import {
   appendBackpackConfigTail,
   buildEdgeTXLuaZip,
   extractBackpackOtaAppImage,
+  filterSupportedBackpackRadios,
   getSupportedBackpackRadio,
   installEdgeTXLuaToDirectory,
 } from "../services/radio_flasher";
@@ -99,8 +100,20 @@ test("getSupportedBackpackRadio maps radios to ESP8285 vs ESP32-C3 firmware", ()
   assert.equal(getSupportedBackpackRadio("tx16s_mk3").imageName, RADIO_BACKPACK_ESP32C3_IMAGE_NAME);
   assert.equal(getSupportedBackpackRadio("boxer").chip, "esp8285");
   assert.equal(getSupportedBackpackRadio("tx12_mk2").chip, "esp8285");
+  assert.equal(getSupportedBackpackRadio("jumper_t15").chip, "esp8285");
+  assert.equal(getSupportedBackpackRadio("jumper_t15_duo").chip, "esp32c3");
+  assert.equal(getSupportedBackpackRadio("helloradio_v16").chip, "esp8285");
+  assert.equal(getSupportedBackpackRadio("helloradio_v15").chip, "esp32c3");
   assert.equal(getSupportedBackpackRadio("tx15").imageName, RADIO_BACKPACK_ESP32C3_IMAGE_NAME);
   assert.equal(getSupportedBackpackRadio("gx12").chip, "esp32c3");
+
+  const jumperMatches = filterSupportedBackpackRadios("jumper duo");
+  assert.equal(jumperMatches.length, 3);
+  assert.equal(jumperMatches.every((r) => r.vendor === "Jumper" && r.chip === "esp32c3"), true);
+
+  const mk3Matches = filterSupportedBackpackRadios("tx16s mkiii");
+  assert.equal(mk3Matches.length, 1);
+  assert.equal(mk3Matches[0].id, "tx16s_mk3");
 
   const fakeMergedC3 = new Uint8Array(0x10010);
   fakeMergedC3[0x10000] = 0xe9;

@@ -57,7 +57,7 @@ Running a race usually traps one person behind a laptop table all day. With the 
 
 | Requirement | Details |
 | :--- | :--- |
-| Radio | An EdgeTX radio with a built-in ExpressLRS Wi-Fi backpack, including color touch radios (RadioMaster TX16S, TX15) and compact monochrome radios (RadioMaster Boxer, Zorro). |
+| Radio | An EdgeTX radio with a built-in ExpressLRS Wi-Fi backpack, including color touch radios (RadioMaster TX16S, TX15, Jumper T15, HelloRadio V16) and compact OLED or monochrome radios (RadioMaster Boxer, GX12, Zorro, Pocket, Jumper T14, T20 V2). |
 | Venue Wi-Fi | Any standard `2.4 GHz` Wi-Fi router or phone hotspot shared with the device running the SlapRF app. |
 | First-Time Install | About 3 minutes in your web browser using the [Radio Flasher](../flashing-and-installation/) and a USB-C data cable. |
 

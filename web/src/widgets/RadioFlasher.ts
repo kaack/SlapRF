@@ -7,17 +7,21 @@ import { FLASHER_NEEDS_WEBSERIAL, hasBrowserWebSerial } from "../services/esptoo
 import {
   DirectoryHandleLike,
   SUPPORTED_BACKPACK_RADIOS,
+  SupportedBackpackRadio,
   SupportedRadioId,
   appendBackpackConfigTail,
   buildEdgeTXLuaZip,
   extractBackpackOtaAppImage,
   fetchEdgeTXLuaBundle,
   fetchRadioBackpackBin,
+  filterSupportedBackpackRadios,
   flashRadioBackpackWithEsptool,
   getSupportedBackpackRadio,
   installEdgeTXLuaToDirectory,
   supportsDirectoryPicker,
 } from "../services/radio_flasher";
+
+const RADIOS_PER_PAGE = 6;
 
 export type RadioFlashTarget = "backpack" | "lua";
 type RadioWizardStep = "choose" | "radio" | "prepare" | "execute";
@@ -46,6 +50,8 @@ export class RadioFlasher extends Component {
   private slideDir: "next" | "prev" | "none" = "none";
   private target: RadioFlashTarget = "backpack";
   private radioId: SupportedRadioId = "tx16s_mk2";
+  private radioFilter = "";
+  private radioCarouselPage = 0;
   private bindingPhrase = "";
   private showPhrase = false;
 
@@ -168,6 +174,35 @@ export class RadioFlasher extends Component {
         }
         return;
       }
+      if (action === "radio-page-prev") {
+        this.setRadioCarouselPageInDom(this.radioCarouselPage - 1);
+        return;
+      }
+      if (action === "radio-page-next") {
+        this.setRadioCarouselPageInDom(this.radioCarouselPage + 1);
+        return;
+      }
+      if (action === "radio-page-goto") {
+        const idx = Number(targetEl.dataset.rfPage ?? "0");
+        if (Number.isFinite(idx)) {
+          this.setRadioCarouselPageInDom(idx);
+        }
+        return;
+      }
+      if (action === "clear-radio-filter") {
+        this.radioFilter = "";
+        this.radioCarouselPage = this.pageIndexForSelectedRadio(SUPPORTED_BACKPACK_RADIOS);
+        const input = this.el.querySelector<HTMLInputElement>('[data-rf-field="radio-filter"]');
+        if (input) {
+          input.value = "";
+          this.syncRadioFilterDom();
+          input.focus();
+        } else {
+          this.slideDir = "none";
+          this.render();
+        }
+        return;
+      }
       if (action === "back") {
         this.stepBack();
         return;
@@ -225,10 +260,81 @@ export class RadioFlasher extends Component {
 
     this.listen(this.el, "input", (ev) => {
       const input = ev.target as HTMLInputElement | null;
-      if (!input || input.dataset.rfField !== "phrase") return;
-      this.bindingPhrase = input.value;
-      this.syncInlinePhrasePreview();
+      if (!input) return;
+      if (input.dataset.rfField === "phrase") {
+        this.bindingPhrase = input.value;
+        this.syncInlinePhrasePreview();
+        return;
+      }
+      if (input.dataset.rfField === "radio-filter") {
+        this.radioFilter = input.value;
+        this.radioCarouselPage = 0;
+        this.syncRadioFilterDom();
+      }
     });
+  }
+
+  private pageIndexForSelectedRadio(list: readonly SupportedBackpackRadio[]): number {
+    const idx = list.findIndex((r) => r.id === this.radioId);
+    return idx >= 0 ? Math.floor(idx / RADIOS_PER_PAGE) : 0;
+  }
+
+  private setRadioCarouselPageInDom(nextPage: number): void {
+    const filtered = filterSupportedBackpackRadios(this.radioFilter);
+    const pageCount = Math.max(1, Math.ceil(filtered.length / RADIOS_PER_PAGE));
+    const clamped = Math.max(0, Math.min(pageCount - 1, nextPage));
+    if (clamped === this.radioCarouselPage) return;
+    this.radioCarouselPage = clamped;
+
+    const track = this.el.querySelector<HTMLElement>("[data-rf-carousel-track]");
+    if (!track) {
+      this.slideDir = "none";
+      this.render();
+      return;
+    }
+    track.dataset.carouselPage = String(clamped);
+    track.style.transform = `translate3d(calc(${-clamped} * (100% + var(--carousel-gap))), 0, 0)`;
+
+    track.querySelectorAll<HTMLElement>("[data-rf-page-slot]").forEach((pageEl) => {
+      const slotIdx = Number(pageEl.dataset.rfPageSlot ?? "0");
+      const active = slotIdx === clamped;
+      pageEl.setAttribute("aria-hidden", String(!active));
+      pageEl.querySelectorAll<HTMLButtonElement>("button[data-rf-radio]").forEach((btn) => {
+        if (active) {
+          btn.removeAttribute("tabindex");
+        } else {
+          btn.setAttribute("tabindex", "-1");
+        }
+      });
+    });
+
+    const prevBtn = this.el.querySelector<HTMLButtonElement>('[data-rf-action="radio-page-prev"]');
+    const nextBtn = this.el.querySelector<HTMLButtonElement>('[data-rf-action="radio-page-next"]');
+    if (prevBtn) prevBtn.hidden = clamped <= 0;
+    if (nextBtn) nextBtn.hidden = clamped >= pageCount - 1;
+
+    this.el.querySelectorAll<HTMLButtonElement>('[data-rf-action="radio-page-goto"]').forEach((dot) => {
+      const idx = Number(dot.dataset.rfPage ?? "0");
+      dot.classList.toggle("is-active", idx === clamped);
+      dot.setAttribute("aria-current", idx === clamped ? "true" : "false");
+    });
+    const metaEl = this.el.querySelector<HTMLElement>("[data-rf-page-meta]");
+    if (metaEl) {
+      metaEl.textContent = `Page ${clamped + 1} of ${pageCount} · ${filtered.length} radios`;
+    }
+  }
+
+  private syncRadioFilterDom(): void {
+    const wrap = this.el.querySelector<HTMLElement>("[data-rf-filter-wrap]");
+    const clearBtn = this.el.querySelector<HTMLElement>('[data-rf-action="clear-radio-filter"]');
+    const hasQuery = this.radioFilter.length > 0;
+    if (wrap) wrap.classList.toggle("has-clear", hasQuery);
+    if (clearBtn) clearBtn.hidden = !hasQuery;
+
+    const slot = this.el.querySelector<HTMLElement>("[data-rf-carousel-slot]");
+    if (slot) {
+      slot.innerHTML = this.renderRadioCarouselBody();
+    }
   }
 
   private syncInlinePhrasePreview(): void {
@@ -531,7 +637,121 @@ export class RadioFlasher extends Component {
       </div>`;
   }
 
+  private renderRadioCarouselBody(): string {
+    const filtered = filterSupportedBackpackRadios(this.radioFilter);
+    if (filtered.length === 0) {
+      return `<div class="empty rf-radio-empty">No matching radios found. Try searching by brand, model, or chip (<span class="mono">ESP8285</span> / <span class="mono">ESP32-C3</span>).</div>`;
+    }
+
+    const pageCount = Math.max(1, Math.ceil(filtered.length / RADIOS_PER_PAGE));
+    const page = Math.max(0, Math.min(pageCount - 1, this.radioCarouselPage));
+    this.radioCarouselPage = page;
+
+    const pages: SupportedBackpackRadio[][] = [];
+    for (let i = 0; i < filtered.length; i += RADIOS_PER_PAGE) {
+      pages.push(filtered.slice(i, i + RADIOS_PER_PAGE));
+    }
+
+    const renderCard = (r: SupportedBackpackRadio, onActivePage: boolean) => {
+      const active = r.id === this.radioId;
+      return `
+        <button
+          type="button"
+          role="radio"
+          aria-checked="${active}"
+          class="flasher-pictorial-card rf-radio-card ${active ? "is-active" : ""}"
+          data-rf-action="pick-radio"
+          data-rf-radio="${r.id}"
+          ${!onActivePage ? 'tabindex="-1"' : ""}
+          ${this.busy ? "disabled" : ""}
+        >
+          <div class="flasher-pictorial-head">
+            <span class="flasher-pictorial-title">${esc(r.name)}</span>
+            <span class="badge ${active ? "tone-good" : ""}">${esc(r.chipLabel)}</span>
+          </div>
+          <p class="flasher-pictorial-desc">${esc(r.screenNote)}</p>
+        </button>`;
+    };
+
+    if (pageCount === 1) {
+      return `
+        <div class="rf-radio-grid" role="radiogroup" aria-label="EdgeTX radio model">
+          ${pages[0].map((r) => renderCard(r, true)).join("")}
+        </div>`;
+    }
+
+    return `
+      <div class="flasher-device-carousel rf-radio-carousel" role="radiogroup" aria-label="EdgeTX radio model">
+        <button
+          type="button"
+          class="flasher-carousel-chevron is-prev"
+          data-rf-action="radio-page-prev"
+          aria-label="Previous radios"
+          title="Previous radios"
+          ${page <= 0 ? "hidden" : ""}
+          ${this.busy ? "disabled" : ""}
+        >
+          ${icons.chevronLeft(16)}
+        </button>
+        <div class="flasher-device-carousel-viewport">
+          <div
+            class="flasher-device-carousel-track rf-radio-carousel-track"
+            data-rf-carousel-track="1"
+            data-carousel-page="${page}"
+            style="transform: translate3d(calc(${-page} * (100% + var(--carousel-gap))), 0, 0)"
+          >
+            ${pages
+              .map(
+                (items, idx) => `
+                  <div class="rf-radio-grid flasher-device-carousel-page" data-rf-page-slot="${idx}" aria-hidden="${idx !== page}">
+                    ${items.map((r) => renderCard(r, idx === page)).join("")}
+                  </div>`
+              )
+              .join("")}
+          </div>
+        </div>
+        <button
+          type="button"
+          class="flasher-carousel-chevron is-next"
+          data-rf-action="radio-page-next"
+          aria-label="More radios"
+          title="More radios"
+          ${page >= pageCount - 1 ? "hidden" : ""}
+          ${this.busy ? "disabled" : ""}
+        >
+          ${icons.chevronRight(16)}
+        </button>
+      </div>
+      <div class="rf-radio-pager">
+        <div class="rf-radio-dots" role="navigation" aria-label="Radio pages">
+          ${pages
+            .map(
+              (_items, idx) => `
+                <button
+                  type="button"
+                  class="rf-radio-dot ${idx === page ? "is-active" : ""}"
+                  data-rf-action="radio-page-goto"
+                  data-rf-page="${idx}"
+                  aria-label="Page ${idx + 1} of ${pageCount}"
+                  aria-current="${idx === page ? "true" : "false"}"
+                  ${this.busy ? "disabled" : ""}
+                ></button>`
+            )
+            .join("")}
+        </div>
+        <span class="note rf-radio-page-meta" data-rf-page-meta="1">Page ${page + 1} of ${pageCount} · ${filtered.length} radios</span>
+      </div>`;
+  }
+
   private renderRadioStep(): string {
+    if (!this.radioFilter) {
+      const filtered = filterSupportedBackpackRadios("");
+      const selectedPage = this.pageIndexForSelectedRadio(filtered);
+      if (this.radioCarouselPage >= Math.ceil(filtered.length / RADIOS_PER_PAGE)) {
+        this.radioCarouselPage = selectedPage;
+      }
+    }
+    const hasFilter = this.radioFilter.length > 0;
     return `
       <div class="flasher-wizard-body">
         <div class="flasher-wizard-intro">
@@ -542,26 +762,33 @@ export class RadioFlasher extends Component {
           <p>Select your EdgeTX radio so SlapRF chooses the matching backpack firmware (<span class="mono">ESP8285</span> or <span class="mono">ESP32-C3</span>).</p>
         </div>
 
-        <div class="rf-radio-grid" role="radiogroup" aria-label="EdgeTX radio model">
-          ${SUPPORTED_BACKPACK_RADIOS.map((r) => {
-            const active = r.id === this.radioId;
-            return `
-              <button
-                type="button"
-                role="radio"
-                aria-checked="${active}"
-                class="flasher-pictorial-card rf-radio-card ${active ? "is-active" : ""}"
-                data-rf-action="pick-radio"
-                data-rf-radio="${r.id}"
-                ${this.busy ? "disabled" : ""}
-              >
-                <div class="flasher-pictorial-head">
-                  <span class="flasher-pictorial-title">${esc(r.name)}</span>
-                  <span class="badge ${active ? "tone-good" : ""}">${esc(r.chipLabel)}</span>
-                </div>
-                <p class="flasher-pictorial-desc">${esc(r.screenNote)}</p>
-              </button>`;
-          }).join("")}
+        <div class="rf-radio-filter-wrap flasher-pass-wrap ai-key-pass-wrap ${hasFilter ? "has-clear" : ""}" data-rf-filter-wrap="1">
+          <span class="rf-radio-filter-icon" aria-hidden="true">${icons.search(15)}</span>
+          <input
+            type="text"
+            class="input rf-radio-filter-input"
+            placeholder="Filter radios by brand, model, or chip (e.g. TX16S, Jumper, HelloRadio)"
+            autocomplete="off"
+            spellcheck="false"
+            value="${esc(this.radioFilter)}"
+            aria-label="Filter radios"
+            data-rf-field="radio-filter"
+            ${this.busy ? "disabled" : ""}
+          />
+          <div class="ai-key-inline-actions">
+            <button
+              type="button"
+              class="ai-key-inline-btn ai-key-clear-btn"
+              data-rf-action="clear-radio-filter"
+              title="Clear filter"
+              aria-label="Clear filter"
+              ${hasFilter ? "" : "hidden"}
+            >${icons.close(16)}</button>
+          </div>
+        </div>
+
+        <div class="rf-radio-carousel-slot" data-rf-carousel-slot="1">
+          ${this.renderRadioCarouselBody()}
         </div>
 
         <div class="flasher-wizard-nav">
@@ -593,7 +820,7 @@ export class RadioFlasher extends Component {
             <div class="flasher-tips-head">${icons.info(14)}<span>Before continuing</span></div>
             <ul class="flasher-tips-list">
               <li><strong>Power on your EdgeTX radio.</strong></li>
-              <li><strong>Connect your computer to the radio's USB-C data port</strong> (the top USB-C port on RadioMaster radios).</li>
+              <li><strong>Connect your computer to the radio's USB-C data port</strong> (use the data port, not a charge-only port).</li>
               <li><strong>Select USB Storage (SD)</strong> on the radio screen and wait for <span class="mono">NO NAME</span> or <span class="mono">EDGETX</span> to mount.</li>
             </ul>
           </div>
@@ -617,6 +844,11 @@ export class RadioFlasher extends Component {
       ? `Derived UID: ${formatElrsUidColon(derived.uid)} · Written to flash on first boot.`
       : "Optional · Leave blank to sync your UID from the radio later. You will connect to Wi-Fi inside SlapRF Link.";
 
+    const portHint =
+      spec.vendor === "RadioMaster"
+        ? " (the top USB-C port on RadioMaster radios)"
+        : " (use the USB-C data port, not a charge-only port)";
+
     return `
       <div class="flasher-wizard-body">
         <div class="flasher-wizard-intro">
@@ -631,7 +863,7 @@ export class RadioFlasher extends Component {
           <div class="flasher-tips-head">${icons.info(14)}<span>Before continuing</span></div>
           <ul class="flasher-tips-list">
             <li><strong>Use your radio's built-in ExpressLRS</strong> (not an external module).</li>
-            <li><strong>Connect your computer to the radio's USB-C data port</strong> (the top USB-C port on RadioMaster radios).</li>
+            <li><strong>Connect your computer to the radio's USB-C data port</strong>${esc(portHint)}.</li>
             <li><strong>Select USB Serial (VCP)</strong> on the radio screen.</li>
           </ul>
         </div>
