@@ -152,6 +152,7 @@ local function measureLcdOps(fn)
   local oLine = lcd.drawLine
   local oText = lcd.drawText
   local oCirc = lcd.drawFilledCircle
+  local oBmp  = lcd.drawBitmap
   local oPt   = lcd.drawPoint
   lcd.drawFilledRectangle = function(x, y, w, h, c)
     stats.lvgl = stats.lvgl + 1
@@ -162,6 +163,7 @@ local function measureLcdOps(fn)
   lcd.drawLine = function(x1, y1, x2, y2, p, c) stats.lvgl = stats.lvgl + 1; return oLine(x1, y1, x2, y2, p, c) end
   lcd.drawText = function(x, y, t, fl) stats.lvgl = stats.lvgl + 1; return oText(x, y, t, fl) end
   lcd.drawFilledCircle = function(x, y, r, c) stats.lvgl = stats.lvgl + 1; return oCirc(x, y, r, c) end
+  lcd.drawBitmap = function(b, x, y, sc) stats.lvgl = stats.lvgl + 1; return oBmp(b, x, y, sc) end
   lcd.drawPoint = function(x, y, c) stats.pt = stats.pt + 1; return oPt(x, y, c) end
   local ok, err = pcall(fn)
   lcd.drawFilledRectangle = oFill
@@ -169,6 +171,7 @@ local function measureLcdOps(fn)
   lcd.drawLine = oLine
   lcd.drawText = oText
   lcd.drawFilledCircle = oCirc
+  lcd.drawBitmap = oBmp
   lcd.drawPoint = oPt
   if not ok then error(err, 2) end
   return stats
@@ -1086,6 +1089,43 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
       local gOps = measureLcdOps(function() rd.run(0, nil) end)
       assertTrue(gOps.lvgl <= 4, "Live Signals 25 FPS tick " .. step .. " must partial-plot in <= 4 LVGL ops (got " .. tostring(gOps.lvgl) .. ")")
     end
+
+    -- 4) 6-state switches, 3-slice stadium pills, 3-slice segmented togglers, bold word badges & all 20 action icons
+    for _, tc in ipairs({
+      { true,  false, false, "sw_on.png" },
+      { false, false, false, "sw_off.png" },
+      { true,  true,  false, "sw_dis_on.png" },
+      { false, true,  false, "sw_dis_off.png" },
+      { true,  false, true,  "sw_foc_on.png" },
+      { false, false, true,  "sw_foc_off.png" },
+    }) do
+      local swOps = measureLcdOps(function() prim.drawSwitch(20, 40, tc[1], tc[2], tc[3]) end)
+      assertEq(swOps.lvgl, 1, tc[4] .. " must blit in 1 single drawBitmap LVGL op")
+      assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/" .. tc[4]] or 0) >= 1, "expected " .. tc[4])
+    end
+
+    -- Dynamic-width 3-slice stadium pills + pre-rendered bold micro-label badges
+    prim.drawStadiumPill(10, 10, 92, 24, "LIVE", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+    prim.drawStadiumPill(10, 40, 178, 22, "ELRS MATCH", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+    prim.drawStadiumPill(10, 70, 26, 16, "PB", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p24_good_l.png"] or 0) >= 1, "24px emerald pill must blit p24_good_l.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p22_good_r.png"] or 0) >= 1, "22px emerald pill must blit p22_good_r.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/lbl_good_live.png"] or 0) >= 1, "LIVE pill must blit bold lbl_good_live.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/lbl_good_elrs_match.png"] or 0) >= 1, "ELRS MATCH pill must blit bold lbl_good_elrs_match.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/pb_badge.png"] or 0) >= 1, "PB pill must blit pb_badge.png")
+
+    -- All 18 16x16 action icons + lock/up 12x12 icons blit in 1 single op each
+    local cVolt = lcd.RGB(212, 255, 58)
+    for _, ik in ipairs({
+      "play", "pause", "stop", "plus", "check", "close", "zap", "pulse",
+      "signal", "gear", "refresh", "arrow", "swap", "steps", "strike",
+      "trash", "signout", "unlink",
+    }) do
+      local iOps = measureLcdOps(function() prim.drawBtnIcon16(50, 50, ik, cVolt) end)
+      assertEq(iOps.lvgl, 1, "ic16_" .. ik .. "_acc.png must blit in 1 LVGL op")
+    end
+    assertEq(measureLcdOps(function() prim.drawLockIcon(50, 50, cVolt) end).lvgl, 1, "ic12_lock_acc.png must blit in 1 LVGL op")
+    assertEq(measureLcdOps(function() prim.drawPillIcon(50, 50, "up", cVolt) end).lvgl, 1, "ic12_up_acc.png must blit in 1 LVGL op")
   end)
 
   lcd.drawBitmap = origBmp

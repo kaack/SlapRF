@@ -14,9 +14,13 @@ local widthCacheCnt = 0
 
 local IMG_BASE = "/SCRIPTS/TOOLS/SlapRF/img/"
 local bmpCache = {}
+local bmpSizeCache = {}
 local colorMetaRgbFn = nil
 local colorToneMap = nil
 local colorPilotSlotMap = nil
+local pillBgPalMap = nil
+local pillFgPalMap = nil
+local c3Fills = nil
 
 function M.getBitmap(name)
   if not name or not Bitmap or not Bitmap.open or not lcd.RGB or not lcd.drawBitmap then
@@ -28,7 +32,21 @@ function M.getBitmap(name)
   end
   local bmp = Bitmap.open(IMG_BASE .. name .. ".png")
   bmpCache[name] = bmp or false
+  if bmp and Bitmap.getSize then
+    local bw, bh = Bitmap.getSize(bmp)
+    if type(bw) == "number" and bw > 0 then
+      bmpSizeCache[name] = { bw, bh }
+    end
+  end
   return bmp
+end
+
+function M.getBitmapInfo(name)
+  local bmp = M.getBitmap(name)
+  if not bmp then return nil, 0, 0 end
+  local sz = bmpSizeCache[name]
+  if sz then return bmp, sz[1], sz[2] end
+  return bmp, 16, 11
 end
 
 function M.drawSprite(name, x, y)
@@ -248,7 +266,40 @@ local function pRect(x, y, w, h, col)
   end
 end
 
+local IC16_GOOD = { check = true, signal = true, play = true, pulse = true }
+local IC16_BAD  = { unlink = true, trash = true, strike = true, close = true, stop = true }
+local IC16_ALL  = {
+  play = true, pause = true, stop = true, plus = true, check = true, close = true, zap = true, pulse = true,
+  signal = true, gear = true, refresh = true, arrow = true, swap = true, steps = true, strike = true,
+  trash = true, signout = true, unlink = true,
+}
+local IC12_GOOD = { check = true, play = true }
+local IC12_ALL  = {
+  play = true, pause = true, stop = true, plus = true, check = true, close = true, zap = true, pulse = true,
+  gear = true, lock = true, trash = true, up = true,
+}
+
+local function drawIconSprite(cx, cy, kind, col, is16)
+  if not lcd.RGB or not lcd.drawBitmap then return false end
+  local t = M.toneForColor(col, "sub")
+  if is16 then
+    if not IC16_ALL[kind] then return false end
+    local it = (t == "acc" or t == "txt" or t == "sub" or t == "ink") and t
+      or ((t == "good" and IC16_GOOD[kind]) and "good")
+      or ((t == "bad" and IC16_BAD[kind]) and "bad")
+      or ((t == "good") and "acc" or "sub")
+    return M.drawSprite("ic16_" .. kind .. "_" .. it, cx - 8, cy - 8)
+  else
+    if not IC12_ALL[kind] then return false end
+    local it = (t == "acc" or t == "txt" or t == "sub" or t == "ink") and t
+      or ((t == "good" and IC12_GOOD[kind]) and "good")
+      or ((t == "good") and "acc" or "sub")
+    return M.drawSprite("ic12_" .. kind .. "_" .. it, cx - 6, cy - 6)
+  end
+end
+
 function M.drawBtnIcon16(cx, cy, kind, col, bgCol)
+  if drawIconSprite(cx, cy, kind, col, true) then return end
   local pt = lcd.drawPoint or function(x, y, c) lcd.drawFilledRectangle(x, y, 1, 1, c) end
   if kind == "signout" then
     pRect(cx - 8, cy - 7, 2, 15, col)
@@ -408,8 +459,9 @@ function M.drawPixelLine(x1, y1, x2, y2, col)
   end
 end
 
--- Crisp 9x9 0-LVGL-op icon for 24px title-bar action pills (always drawn in regular text color)
+-- Crisp anti-aliased icon for 24px title-bar action pills
 function M.drawPillIcon(cx, cy, kind, col)
+  if drawIconSprite(cx, cy, kind, col, false) then return end
   if kind == "up" then
     -- Upward arrow (for TOP)
     pRect(cx, cy - 4, 2, 9, col)
@@ -440,6 +492,7 @@ function M.drawBtnIcon(cx, cy, kind, col, bgCol, large)
     M.drawBtnIcon16(cx, cy, kind, col, bgCol)
     return
   end
+  if drawIconSprite(cx, cy, kind, col, false) then return end
   if kind == "plus" then
     lcd.drawFilledRectangle(cx - 4, cy - 1, 9, 2, col)
     lcd.drawFilledRectangle(cx - 1, cy - 4, 2, 9, col)
@@ -574,6 +627,7 @@ function M.drawEyeIcon(cx, cy, col, revealed)
 end
 
 function M.drawLockIcon(cx, cy, col)
+  if drawIconSprite(cx, cy, "lock", col, false) then return end
   -- Shackle (U-arch on top)
   lcd.drawLine(cx - 3, cy - 1, cx - 3, cy - 5, SOLID, col)
   lcd.drawLine(cx + 3, cy - 1, cx + 3, cy - 5, SOLID, col)
@@ -583,6 +637,7 @@ function M.drawLockIcon(cx, cy, col)
 end
 
 function M.drawTrashIcon(cx, cy, col)
+  if drawIconSprite(cx, cy, "trash", col, false) then return end
   -- Lid handle + lid bar
   lcd.drawLine(cx - 2, cy - 6, cx + 2, cy - 6, SOLID, col)
   lcd.drawLine(cx - 5, cy - 4, cx + 5, cy - 4, SOLID, col)
@@ -688,6 +743,7 @@ local function pixLine(x1, y1, x2, y2, col)
 end
 
 function M.drawSignalIcon(cx, cy, col)
+  if drawIconSprite(cx, cy, "signal", col, true) then return end
   if not lcd.drawPoint then return end
   -- Horizontal lead-in & lead-out (2px tall, centered on cy / cy+1)
   pixLine(cx - 10, cy,     cx - 5, cy,     col)
@@ -773,6 +829,7 @@ local function ensureColorMaps()
   end
   colorToneMap = {
     [rgb(212, 255, 58)]  = "acc",
+    [rgb(204, 255, 51)]  = "acc",
     [rgb(11, 12, 15)]    = "ink",
     [rgb(243, 246, 250)] = "txt",
     [rgb(182, 192, 206)] = "sub",
@@ -780,7 +837,49 @@ local function ensureColorMaps()
     [rgb(88, 102, 124)]  = "mut",
     [rgb(52, 211, 153)]  = "good",
     [rgb(46, 213, 115)]  = "good",
+    [rgb(165, 180, 252)] = "pause",
+    [rgb(251, 191, 36)]  = "warn",
+    [rgb(245, 158, 11)]  = "warn",
     [rgb(56, 189, 248)]  = "blu",
+    [rgb(125, 211, 252)] = "sky",
+    [rgb(248, 113, 113)] = "bad",
+    [rgb(255, 82, 82)]   = "bad",
+  }
+  c3Fills = {
+    trk   = rgb(17, 17, 17),
+    neu   = rgb(34, 34, 51),
+    hi    = rgb(51, 51, 68),
+    good  = rgb(17, 51, 34),
+    pause = rgb(34, 34, 68),
+    sky   = rgb(17, 34, 51),
+    acc   = rgb(34, 51, 17),
+    bad   = rgb(51, 17, 17),
+    volt  = rgb(204, 255, 51),
+  }
+  pillBgPalMap = {
+    [rgb(18, 42, 34)] = "good",
+    [rgb(17, 51, 34)] = "good",
+    [rgb(28, 30, 52)] = "pause",
+    [rgb(34, 34, 68)] = "pause",
+    [rgb(18, 36, 48)] = "sky",
+    [rgb(17, 34, 51)] = "sky",
+    [rgb(38, 48, 22)] = "acc",
+    [rgb(34, 51, 17)] = "acc",
+    [rgb(48, 20, 22)] = "bad",
+    [rgb(48, 22, 26)] = "bad",
+    [rgb(51, 17, 17)] = "bad",
+    [rgb(42, 49, 63)] = "hi",
+    [rgb(51, 51, 68)] = "hi",
+    [rgb(31, 36, 46)] = "neu",
+    [rgb(34, 34, 51)] = "neu",
+  }
+  pillFgPalMap = {
+    good  = "good",
+    pause = "pause",
+    sky   = "sky",
+    blu   = "sky",
+    acc   = "acc",
+    bad   = "bad",
   }
 end
 
@@ -1128,13 +1227,360 @@ function M.buildMergedBandCells(activeList, viewBand)
   return grid
 end
 
+-- Exact pre-rendered bold geometric micro-label lookup (O(1) hash, zero SD card probing on dynamic strings!)
+local WORD_BADGES = {
+  ["DIR"]            = { slug = "dir",            txt = 1, mut = 1, acc = 1 },
+  ["PILOT"]          = { slug = "pilot",          txt = 1, mut = 1, acc = 1 },
+  ["Gates"]          = { slug = "tc_gates",       txt = 1, sub = 1, acc = 1 },
+  ["Rules"]          = { slug = "tc_rules",       txt = 1, sub = 1, acc = 1 },
+  ["Thresh"]         = { slug = "tc_thresh",      txt = 1, sub = 1, acc = 1 },
+  ["Heats"]          = { slug = "tc_heats",       txt = 1, sub = 1, acc = 1 },
+  ["Standings"]      = { slug = "tc_standings",   txt = 1, sub = 1, acc = 1 },
+  ["Scanned"]        = { slug = "tc_scanned",     txt = 1, sub = 1, acc = 1 },
+  ["Saved"]          = { slug = "tc_saved",       txt = 1, sub = 1, acc = 1 },
+  ["All"]            = { slug = "tc_all",         txt = 1, sub = 1, acc = 1 },
+  ["In"]             = { slug = "tc_in",          txt = 1, sub = 1, acc = 1 },
+  ["Free"]           = { slug = "tc_free",        txt = 1, sub = 1, acc = 1 },
+  ["Out"]            = { slug = "tc_out",         txt = 1, sub = 1, acc = 1 },
+  ["Active"]         = { slug = "tc_active",      txt = 1, sub = 1, acc = 1 },
+  ["Seated"]         = { slug = "tc_seated",      mut = 1, sub = 1, acc = 1 },
+  ["+ Seat"]         = { slug = "tc_seat",        txt = 1, sub = 1, acc = 1 },
+  ["AWY"]            = { slug = "awy",            txt = 1, mut = 1, acc = 1, warn = 1 },
+  ["DQ"]             = { slug = "dq",             txt = 1, mut = 1, acc = 1, bad = 1 },
+  ["DNC"]            = { slug = "dnc",            txt = 1, mut = 1, acc = 1 },
+  ["RDY"]            = { slug = "rdy",            txt = 1, mut = 1, acc = 1, good = 1 },
+  ["OK"]             = { slug = "ok",             txt = 1, mut = 1, acc = 1, good = 1 },
+  ["DNF"]            = { slug = "dnf",            txt = 1, mut = 1, acc = 1, warn = 1, bad = 1 },
+  ["DNS"]            = { slug = "dns",            txt = 1, mut = 1, acc = 1 },
+  ["OFF"]            = { slug = "off",            txt = 1, mut = 1, acc = 1 },
+  ["ON"]             = { slug = "on",             txt = 1, mut = 1, acc = 1, good = 1 },
+  ["ENT"]            = { slug = "ent",            txt = 1, mut = 1, acc = 1 },
+  ["PK"]             = { slug = "pk",             txt = 1, mut = 1, acc = 1 },
+  ["EXT"]            = { slug = "ext",            txt = 1, mut = 1, acc = 1 },
+  ["LIVE"]           = { slug = "live",           good = 1, txt = 1 },
+  ["PAUSED"]         = { slug = "paused",         pause = 1, warn = 1, sub = 1, txt = 1 },
+  ["READY"]          = { slug = "ready",          good = 1, sub = 1, txt = 1 },
+  ["ONLINE"]         = { slug = "online",         good = 1 },
+  ["OFFLINE"]        = { slug = "offline",        sub = 1, mut = 1, warn = 1 },
+  ["PAIRED"]         = { slug = "paired",         good = 1 },
+  ["UNPAIRED"]       = { slug = "unpaired",       sub = 1, mut = 1 },
+  ["SYNCED"]         = { slug = "synced",         good = 1 },
+  ["SYNCING"]        = { slug = "syncing",        warn = 1, sub = 1 },
+  ["ELRS UID"]       = { slug = "elrs_uid",       sub = 1 },
+  ["ELRS MATCH"]     = { slug = "elrs_match",     good = 1 },
+  ["SIGN IN"]        = { slug = "sign_in",        sub = 1, txt = 1 },
+  ["DIRECTOR"]       = { slug = "director",       sub = 1, txt = 1 },
+  ["LOCKED"]         = { slug = "locked",         warn = 1, sub = 1, acc = 1 },
+  ["UNLOCK"]         = { slug = "unlock",         sub = 1, txt = 1, acc = 1 },
+  ["CONFIRM"]        = { slug = "confirm",        sub = 1, txt = 1 },
+  ["NOTICE"]         = { slug = "notice",         warn = 1, sub = 1 },
+  ["ERROR"]          = { slug = "error",          bad = 1, sub = 1 },
+  ["ACTION"]         = { slug = "action",         sub = 1 },
+  ["HTTP 401"]       = { slug = "http_401",       sub = 1, warn = 1 },
+  ["CLEAR ALL"]      = { slug = "clear_all",      txt = 1, sub = 1, acc = 1 },
+  ["TOP"]            = { slug = "top",            txt = 1, sub = 1, acc = 1 },
+  ["CONNECTED"]      = { slug = "connected",      good = 1 },
+  ["CONNECTING"]     = { slug = "connecting",     warn = 1, sub = 1 },
+  ["SCANNING"]       = { slug = "scanning",       warn = 1, sub = 1 },
+  ["RESCAN"]         = { slug = "rescan",         txt = 1, sub = 1, acc = 1 },
+  ["ACTIVE"]         = { slug = "active",         good = 1, acc = 1, txt = 1 },
+  ["SAVED"]          = { slug = "saved",          sky = 1, good = 1, sub = 1, txt = 1 },
+  ["OPEN"]           = { slug = "open",           mut = 1, sub = 1 },
+  ["HOTSPOT ON"]     = { slug = "hotspot_on",     sub = 1, warn = 1 },
+  ["SERVER FOUND"]   = { slug = "server_found",   good = 1 },
+  ["LOGIN REQUIRED"] = { slug = "login_required", warn = 1, sub = 1 },
+  ["WI-FI NEEDED"]   = { slug = "wi_fi_needed",   warn = 1, sub = 1 },
+  ["AUTO QUEUE"]     = { slug = "auto_queue",     sub = 1, good = 1, txt = 1 },
+  ["OPEN QUAL"]      = { slug = "open_qual",      sub = 1, txt = 1 },
+  ["CHECKED IN"]     = { slug = "checked_in",     good = 1, acc = 1 },
+  ["NOT IN"]         = { slug = "not_in",         mut = 1, sub = 1 },
+  ["SLAPRF LINK"]    = { slug = "slaprf_link",    acc = 1 },
+  ["RACEBAND"]       = { slug = "raceband",       txt = 1, sub = 1, acc = 1 },
+  ["FATSHARK"]       = { slug = "fatshark",       txt = 1, sub = 1, acc = 1 },
+  ["BOSCAM A"]       = { slug = "boscam_a",       txt = 1, sub = 1, acc = 1 },
+  ["BOSCAM B"]       = { slug = "boscam_b",       txt = 1, sub = 1, acc = 1 },
+  ["BOSCAM E"]       = { slug = "boscam_e",       txt = 1, sub = 1, acc = 1 },
+  ["IMD6"]           = { slug = "imd6",           txt = 1, sub = 1, acc = 1 },
+}
+
+local function resolveWordSpriteName(txt, col)
+  if not txt or not lcd.RGB or not lcd.drawBitmap then return nil end
+  local entry = WORD_BADGES[txt]
+  if not entry then return nil end
+  local t = M.toneForColor(col, "sub")
+  if t == "blu" then t = "sky" end
+  local picked = entry[t] and t
+    or (entry.sub and "sub")
+    or (entry.txt and "txt")
+    or (entry.mut and "mut")
+    or (entry.good and "good")
+    or (entry.acc and "acc")
+    or nil
+  if not picked then return nil end
+  return "lbl_" .. picked .. "_" .. entry.slug
+end
+
+function M.drawWordSprite(cx, cy, txt, col)
+  local sp = resolveWordSpriteName(txt, col)
+  if not sp then return false, 0 end
+  local bmp, bw, bh = M.getBitmapInfo(sp)
+  if not bmp then return false, 0 end
+  lcd.drawBitmap(bmp, mfloor(cx - bw * 0.5 + 0.5), mfloor(cy - bh * 0.5 + 0.5))
+  return true, bw
+end
+
+-- 6-state On/Off Check-In Toggle Switch (36x20 PNG sprite, 1 single LVGL op!)
+function M.drawSwitch(x, y, isOn, isDisabled, isFocused, rowBg)
+  local sp
+  if isDisabled then
+    sp = isOn and "sw_dis_on" or "sw_dis_off"
+  elseif isFocused then
+    sp = isOn and "sw_foc_on" or "sw_foc_off"
+  else
+    sp = isOn and "sw_on" or "sw_off"
+  end
+  if M.drawSprite(sp, x, y) then return end
+  ensureColorMaps()
+  local bg = isOn and (c3Fills and c3Fills.volt or 0) or (c3Fills and c3Fills.hi or 0)
+  M.drawBox(x, y, 36, 20, bg, bg, 10, rowBg, 0)
+  local kx = isOn and (x + 26) or (x + 10)
+  if lcd.drawFilledCircle then
+    lcd.drawFilledCircle(kx, y + 10, 6, 0)
+  end
+end
+
+-- Clear outer 4x4 corner triangles via 0-op lcd.drawPoint before unfocused partial repaints
+-- so transitioning focused -> unfocused never leaves a 1px Volt fringe outside rounded caps.
+local function clearCapCorners(x, y, w, h, outCol)
+  local pt = lcd.drawPoint
+  if not pt or not outCol then return end
+  local x1, y1 = x + w - 1, y + h - 1
+  for dy = 0, 3 do
+    local span = 3 - dy
+    for dx = 0, span do
+      pt(x + dx, y + dy, outCol)
+      pt(x1 - dx, y + dy, outCol)
+      pt(x + dx, y1 - dy, outCol)
+      pt(x1 - dx, y1 - dy, outCol)
+    end
+  end
+end
+
+local function draw3Slice(x, y, w, h, capW, lName, rName, fillCol, rimCol)
+  local bmap = lcd.drawBitmap
+  local fillRect = lcd.drawFilledRectangle
+  local bmpL = bmap and M.getBitmap(lName) or nil
+  local bmpR = bmpL and M.getBitmap(rName) or nil
+  if not bmpL or not bmpR then return false end
+  local midW = w - capW * 2
+  bmap(bmpL, x, y)
+  if midW > 0 then
+    if rimCol then
+      fillRect(x + capW, y, midW, h, rimCol)
+      fillRect(x + capW, y + 1, midW, h - 2, fillCol)
+    else
+      fillRect(x + capW, y, midW, h, fillCol)
+    end
+  end
+  bmap(bmpR, x + w - capW, y)
+  return true
+end
+
+-- Dynamic-width zero-seam 3-slice stadium status & action pill (h=22 or h=24, plus 26x16 PB badge)
+function M.drawStadiumPill(x, y, w, h, txt, fg, bg, bord, outerBg, foc, icon, dotPhase)
+  ensureColorMaps()
+  if not foc and h <= 19 then
+    if txt == "PB" and M.drawSprite("pb_badge", x, y) then return end
+    if txt == "ON" and w == 36 and M.drawSprite("on_badge", x, y) then return end
+    if txt == "OFF" and w == 36 and M.drawSprite("off_badge", x, y) then return end
+  end
+  local ph = (h >= 23) and 24 or 22
+  local py = y + mfloor((h - ph) * 0.5)
+  local capW = (ph == 24) and 12 or 11
+  local pal = (pillBgPalMap and bg and pillBgPalMap[bg])
+    or (pillFgPalMap and fg and pillFgPalMap[M.toneForColor(fg, "sub")])
+    or "neu"
+  local fillCol = (c3Fills and c3Fills[pal]) or bg
+  local voltCol = (c3Fills and c3Fills.volt) or bord
+  local pfx = ((ph == 24) and "p24" or "p22") .. (foc and "f_" or "_") .. pal
+  if not foc and outerBg then
+    clearCapCorners(x, py, w, ph, outerBg)
+  end
+  if w < capW * 2 or not draw3Slice(x, py, w, ph, capW, pfx .. "_l", pfx .. "_r", fillCol, foc and voltCol or nil) then
+    M.drawBox(x, y, w, h, bg, foc and voltCol or bord, 5, outerBg, 0)
+  end
+  local textCol = foc and voltCol or fg
+  local cy = y + mfloor(h * 0.5)
+  if dotPhase ~= nil then
+    M.drawDotsText(x + mfloor(w * 0.5), M.vcenter(y, h, FH_SML), txt, dotPhase, textCol, SMLSIZE, true)
+  elseif icon then
+    local spName = resolveWordSpriteName(txt, textCol)
+    local bmpW = 0
+    local bmp = nil
+    if spName then
+      bmp, bmpW = M.getBitmapInfo(spName)
+    end
+    local tw = (bmp and bmpW > 0) and bmpW or M.measureTextW(txt, SMLSIZE, false)
+    local totalW = 15 + tw
+    local sx = x + mmax(6, mfloor((w - totalW) * 0.5))
+    M.drawPillIcon(sx + 5, cy, icon, textCol)
+    if bmp then
+      local _, _, bh = M.getBitmapInfo(spName)
+      lcd.drawBitmap(bmp, sx + 15, mfloor(cy - bh * 0.5 + 0.5))
+    else
+      lcd.drawText(sx + 15, M.vcenter(y, h, FH_SML), txt, textCol + SMLSIZE)
+    end
+  else
+    if not M.drawWordSprite(x + mfloor(w * 0.5), cy, txt, textCol) then
+      lcd.drawText(x + mfloor(w * 0.5), M.vcenter(y, h, FH_SML), txt, textCol + CENTER + SMLSIZE)
+    end
+  end
+end
+
+-- Dynamic-width 3-slice header segmented tab bar (e.g. Gates | Rules, Heats | Standings, All | In | Free | Out)
+function M.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x, w, C, bypass, targets)
+  ensureColorMaps()
+  local sx, sy, sw, sh = x or 242, 4, w or 230, 28
+  local trkFill = (c3Fills and c3Fills.trk) or C.BG
+  local actFill = (c3Fills and c3Fills.hi) or C.SURF3
+  local voltCol = (c3Fills and c3Fills.volt) or C.ACCENT
+  if not draw3Slice(sx, sy, sw, sh, 7, "seg28_trk_l", "seg28_trk_r", trkFill, nil) then
+    M.drawBox(sx, sy, sw, sh, C.BG, C.BORDER, 7, C.SURF, C.BG)
+  end
+  local n = #tabs
+  local tw = mfloor((sw - 8) / n)
+  for i = 1, n do
+    local tx = sx + 4 + (i - 1) * tw
+    local segW = (i == n) and (sx + sw - 4 - tx) or (tw - 1)
+    local act = (activeIdx == i)
+    local tabIdx = i
+    local lbl = tabs[i]
+    local tgt = (targets and targets[i]) or lbl
+    local btnIdx = #buttons + 1
+    local function paintSeg(foc, isRepaint)
+      if isRepaint then
+        lcd.drawFilledRectangle(tx, sy + 3, segW, 22, trkFill)
+      end
+      if act then
+        local capPfx = foc and "seg22_foc" or "seg22_act"
+        if not draw3Slice(tx, sy + 3, segW, 22, 6, capPfx .. "_l", capPfx .. "_r", actFill, foc and voltCol or nil) then
+          M.drawBox(tx, sy + 3, segW, 22, C.SURF3, foc and C.ACCENT or C.BORD_HI, 5, C.BG, C.BG)
+        end
+      elseif foc then
+        if not draw3Slice(tx, sy + 3, segW, 22, 6, "seg22_ifoc_l", "seg22_ifoc_r", trkFill, voltCol) then
+          M.drawBox(tx, sy + 3, segW, 22, C.BG, C.ACCENT, 5, C.BG, C.BG)
+        end
+      end
+      local fg = foc and C.ACCENT or (act and C.TEXT or C.TEXT2)
+      local cx, cy = tx + mfloor(segW * 0.5), sy + 14
+      if not M.drawWordSprite(cx, cy, lbl, fg) then
+        lcd.drawText(cx, M.vcenter(sy + 3, 22, FH_SML), lbl, fg + CENTER + SMLSIZE)
+      end
+    end
+    if i > 1 and activeIdx ~= i and activeIdx ~= (i - 1) then
+      if not M.drawSprite("seg_div16", tx - 1, sy + 6) then
+        lcd.drawLine(tx - 1, sy + 6, tx - 1, sy + 21, SOLID, C.BORDER)
+      end
+    end
+    buttons[btnIdx] = {
+      x = tx, y = sy + 3, w = segW, h = 22,
+      label = lbl, target = tgt, bypass = (bypass ~= false),
+      action = function() onSelect(tabIdx, tgt) end,
+      repaint = function(foc) paintSeg(foc, true) end,
+    }
+    paintSeg(focusIdx == btnIdx, false)
+  end
+end
+
+-- Dynamic-width 3-slice DIR <-> PILOT role switcher (h=24)
+function M.drawRoleSwitcher(buttons, focusIdx, sx, sy, sw, isPilotActive, C, onSwitch, bypass)
+  ensureColorMaps()
+  local idx = #buttons + 1
+  local trkFill = (c3Fills and c3Fills.trk) or C.BG
+  local actFill = (c3Fills and c3Fills.hi) or C.SURF3
+  local voltCol = (c3Fills and c3Fills.volt) or C.ACCENT
+  local halfW = mfloor((sw - 4) * 0.5)
+  local leftX = sx + 2
+  local rightX = sx + sw - 2 - halfW
+  local function paintRole(foc)
+    if not foc then clearCapCorners(sx, sy, sw, 24, C.SURF) end
+    local trkPfx = foc and "seg24_trkf" or "seg24_trk"
+    if not draw3Slice(sx, sy, sw, 24, 6, trkPfx .. "_l", trkPfx .. "_r", trkFill, foc and voltCol or nil) then
+      M.drawBox(sx, sy, sw, 24, C.BG, foc and C.ACCENT or C.BORDER, 5, C.SURF, C.BG)
+    end
+    local ax = isPilotActive and rightX or leftX
+    if not draw3Slice(ax, sy + 2, halfW, 20, 5, "seg20_act_l", "seg20_act_r", actFill, nil) then
+      M.drawBox(ax, sy + 2, halfW, 20, C.SURF3, C.BORD_HI, 4, C.BG, C.BG)
+    end
+    local dirCol = (not isPilotActive) and (foc and C.ACCENT or C.TEXT) or C.MUTED
+    local pilCol = isPilotActive and (foc and C.ACCENT or C.TEXT) or C.MUTED
+    local cy = sy + 12
+    if not M.drawWordSprite(leftX + mfloor(halfW * 0.5), cy, "DIR", dirCol) then
+      lcd.drawText(leftX + mfloor(halfW * 0.5), M.vcenter(sy + 2, 20, FH_SML), "DIR", dirCol + CENTER + SMLSIZE)
+    end
+    if not M.drawWordSprite(rightX + mfloor(halfW * 0.5), cy, "PILOT", pilCol) then
+      lcd.drawText(rightX + mfloor(halfW * 0.5), M.vcenter(sy + 2, 20, FH_SML), "PILOT", pilCol + CENTER + SMLSIZE)
+    end
+  end
+  buttons[idx] = {
+    x = sx, y = sy, w = sw, h = 24,
+    label = isPilotActive and "DIRECTOR VIEW" or "PILOT VIEW",
+    target = "ROLE_SWITCH", bypass = (bypass ~= false),
+    repaint = paintRole, action = onSwitch,
+  }
+  paintRole(focusIdx == idx)
+  return idx
+end
+
+-- Dynamic-width 3-slice compact inline row segmented control (h=22, e.g. AWY|DQ|DNC, AWY|RDY, OK|DNF|DQ|DNS, OFF|ENT|PK|EXT)
+function M.drawMiniSegmented(sx, sy, sw, items, outerFoc, C, outerBg)
+  ensureColorMaps()
+  local trkFill = (c3Fills and c3Fills.trk) or C.BG
+  local actFill = (c3Fills and c3Fills.hi) or C.SURF3
+  local goodFill = (c3Fills and c3Fills.good) or C.SURF3
+  local voltCol = (c3Fills and c3Fills.volt) or C.ACCENT
+  if not outerFoc and outerBg then clearCapCorners(sx, sy, sw, 22, outerBg) end
+  local trkPfx = outerFoc and "seg22_trkf" or "seg22_trk"
+  if not draw3Slice(sx, sy, sw, 22, 6, trkPfx .. "_l", trkPfx .. "_r", trkFill, outerFoc and voltCol or nil) then
+    M.drawBox(sx, sy, sw, 22, C.BG, outerFoc and C.ACCENT or C.BORDER, 5, outerBg or C.SURF, C.BG)
+  end
+  local n = #items
+  local defW = mfloor((sw - 4) / n)
+  local curX = sx + 2
+  for i = 1, n do
+    local it = items[i]
+    local iw = it.w and (it.w - (i == 1 and 2 or (i == n and 2 or 0))) or ((i == n) and (sx + sw - 2 - curX) or defW)
+    if i > 1 and not it.active and not items[i - 1].active then
+      if not M.drawSprite("seg_div12", curX, sy + 5) then
+        lcd.drawLine(curX, sy + 5, curX, sy + 16, SOLID, C.BORDER)
+      end
+    end
+    if it.active then
+      local useGood = (it.good == true)
+      local capPfx = it.focused and "seg18_foc" or (useGood and "seg18_good" or "seg18_act")
+      local fCol = (useGood and not it.focused) and goodFill or actFill
+      if not draw3Slice(curX, sy + 2, iw, 18, 5, capPfx .. "_l", capPfx .. "_r", fCol, it.focused and voltCol or nil) then
+        M.drawBox(curX, sy + 2, iw, 18, C.SURF3, it.focused and C.ACCENT or C.BORD_HI, 4, C.BG, C.BG)
+      end
+    elseif it.focused then
+      if not draw3Slice(curX, sy + 2, iw, 18, 5, "seg18_ifoc_l", "seg18_ifoc_r", trkFill, voltCol) then
+        M.drawBox(curX, sy + 2, iw, 18, C.BG, C.ACCENT, 4, C.BG, C.BG)
+      end
+    end
+    local fg = it.fg or (it.focused and C.ACCENT or (it.active and C.TEXT or C.MUTED))
+    local cx, cy = curX + mfloor(iw * 0.5), sy + 11
+    if not M.drawWordSprite(cx, cy, it.lbl, fg) then
+      lcd.drawText(cx, M.vcenter(sy + 2, 18, FH_SML), it.lbl, fg + CENTER + SMLSIZE)
+    end
+    curX = curX + iw
+  end
+end
+
 function M.drawBandPill(buttons, focusIdx, x, y, w, h, bandId, C, onClick)
   local b = M.vtxBandInfo(bandId)
   local idx = #buttons + 1
-  local tx, ty = x + mfloor(w / 2), M.vcenter(y, h, FH_SML)
   local function paint(foc)
-    M.drawBox(x, y, w, h, C.SURF2, foc and C.ACCENT or C.BORD_HI, 5, C.SURF, C.BG)
-    lcd.drawText(tx, ty, b.pill, (foc and C.ACCENT or C.TEXT) + CENTER + SMLSIZE)
+    M.drawStadiumPill(x, y, w, h, b.pill, foc and C.ACCENT or C.TEXT, C.SURF3, foc and C.ACCENT or C.BORD_HI, C.SURF, foc, nil, nil)
   end
   buttons[idx] = { x = x, y = y, w = w, h = h, label = b.pill, target = "BAND_PICKER", bypass = true, action = onClick, repaint = paint }
   paint(focusIdx == idx)

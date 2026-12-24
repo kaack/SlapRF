@@ -265,6 +265,21 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		}
 	}
 
+	// Regression: Color LCD apps must never use 9px TINSIZE (mushy/illegible on 480x272 RGB565);
+	// use pre-rendered bold micro-label word sprites or SMLSIZE/BOLD instead.
+	for _, fname := range []string{
+		"SlapRF/ui_prim.lua", "SlapRF/ui_net.lua", "SlapRF/ui_sig.lua", "SlapRF/ui_laps.lua",
+		"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/rp_color.lua", "SlapRF/pp_color.lua",
+	} {
+		b, err := os.ReadFile(fname)
+		if err != nil {
+			t.Fatalf("read %s: %v", fname, err)
+		}
+		if strings.Contains(string(b), "TINSIZE") {
+			t.Errorf("%s uses 9px TINSIZE on Color LCD (forbidden; use bold word sprites or SMLSIZE/BOLD)", fname)
+		}
+	}
+
 	// Regression: all 4 mono apps must support DIR <-> PILOT role switching via switchViewReq.
 	for _, tc := range []struct {
 		file string

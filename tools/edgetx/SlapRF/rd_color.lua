@@ -1968,18 +1968,10 @@ local function addBtn(x, y, w, h, lbl, bg, fg, bord, fn, bypass, hitKey, smallFo
   paint(focusIdx == idx)
 end
 
-local function drawSegmentedTabs(tabs, activeIdx, onSelect, x, w)
-  local sx, sy, sw, sh = x or 238, 4, w or 234, 28
-  drawBox(sx, sy, sw, sh, C_BG, C_BORDER, 7, C_SURF)
-  local tw = math.floor((sw - 6) / #tabs)
-  for i = 1, #tabs do
-    local tx = sx + 3 + (i - 1) * tw
-    local act = (activeIdx == i)
-    local idx = i
-    addBtn(tx, sy + 3, tw - 1, sh - 6, tabs[i], act and C_SURF3 or C_BG, act and C_TEXT or C_TEXT2, act and C_BORD_HI or C_BG, function()
-      onSelect(idx)
-    end, true, tabs[i], true, 5, C_BG)
-  end
+local function drawSegmentedTabs(tabs, activeIdx, onSelect, x, w, targets)
+  _P.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x or 238, w or 234, {
+    BG = C_BG, SURF = C_SURF, SURF3 = C_SURF3, BORDER = C_BORDER, BORD_HI = C_BORD_HI, ACCENT = C_ACCENT, TEXT = C_TEXT, TEXT2 = C_TEXT2,
+  }, true, targets)
 end
 
 local drawChevron = _P.drawChevron
@@ -2044,17 +2036,11 @@ end
 local drawDotsText = _P.drawDotsText
 
 local function drawPill(x, y, w, h, txt, fg, bg, bord, outerBg, tiny)
-  drawBox(x, y, w, h, bg, bord, 5, outerBg or C_SURF)
-  if tiny and TINSIZE then
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), txt, fg + CENTER + TINSIZE)
-  else
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_SML), txt, fg + CENTER + SMLSIZE)
-  end
+  _P.drawStadiumPill(x, y, w, h, txt, fg, bg, bord, outerBg or C_SURF, false, nil, nil)
 end
 
 local function drawDotsPill(x, y, w, h, baseTxt, phase, fg, bg, bord, outerBg)
-  drawBox(x, y, w, h, bg, bord, 5, outerBg or C_SURF)
-  drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), baseTxt, phase, fg, SMLSIZE, true)
+  _P.drawStadiumPill(x, y, w, h, baseTxt, fg, bg, bord, outerBg or C_SURF, false, nil, phase)
 end
 
 local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, bypass, hitKey, outerBg, tiny, dotPhase)
@@ -2062,14 +2048,7 @@ local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, bypass, hitKey, out
   local defBord = bord or C_BORD_HI
   local outBg = outerBg or C_SURF
   local function paint(foc)
-    drawBox(x, y, w, h, bg, foc and C_ACCENT or defBord, 5, outBg)
-    if dotPhase ~= nil then
-      drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, dotPhase, fg, SMLSIZE, true)
-    elseif tiny and TINSIZE then
-      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), lbl, fg + CENTER + TINSIZE)
-    else
-      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, fg + CENTER + SMLSIZE)
-    end
+    _P.drawStadiumPill(x, y, w, h, lbl, fg, bg, foc and C_ACCENT or defBord, outBg, foc, nil, dotPhase)
   end
   buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, bypass=bypass, repaint=(dotPhase == nil and paint or nil) }
   paint(focusIdx == idx)
@@ -2101,7 +2080,7 @@ local function drawColorMarshalRssiCard(target, cardH)
   local thrTxt = (r.canPrev or r.canNext)
     and string.format("THR %ddB  |  PG %d", thrDbm, (marshalZoom or 0) + 1)
     or  string.format("THR %ddB", thrDbm)
-  lcd.drawText(cx + cw - 10, vcenter(cy + 2, 19, TINSIZE and FH_TIN or FH_SML), thrTxt, C_MUTED + RIGHT + (TINSIZE or SMLSIZE))
+  lcd.drawText(cx + cw - 10, vcenter(cy + 2, 19, FH_SML), thrTxt, C_TEXT2 + RIGHT + SMLSIZE)
 
   -- Expanded Recessed Oscilloscope Viewport (137 px tall!)
   local gx, gy, gw, gh = cx + 8, cy + 22, cw - 16, ch - 28
@@ -2178,7 +2157,7 @@ local function drawColorMarshalRssiCard(target, cardH)
       local lCol = (above1 or v2 >= r.enterLvl) and C_GOOD or C_TEXT2
       drawPixelLine(x1, y1, x2, y2, lCol)
     end
-    lcd.drawText(gx + gw - 6, gy + gh - 11, tostring(r.spanSec) .. "s", C_MUTED + RIGHT + (TINSIZE or SMLSIZE))
+    lcd.drawText(gx + gw - 6, gy + gh - 14, tostring(r.spanSec) .. "s", C_TEXT2 + RIGHT + SMLSIZE)
   elseif not addLapMode then
     lcd.drawText(gx + math.floor(gw / 2), vcenter(plotY0, plotH, FH_SML),
       target.name == "---" and "Empty seat" or "Waiting for heat 5.8 GHz RSSI trace...", C_MUTED + CENTER + SMLSIZE)
@@ -2227,7 +2206,7 @@ local function drawColorMarshalRssiCard(target, cardH)
       }
       lcd.drawFilledRectangle(bx, by, pw, 16, bg)
       lcd.drawRectangle(bx, by, pw, 16, (focusIdx == pIdx) and C_ACCENT or defBord)
-      lcd.drawText(bx + math.floor(pw / 2), vcenter(by, 16, TINSIZE and FH_TIN or FH_SML), pLbl, fg + CENTER + (TINSIZE or SMLSIZE))
+      lcd.drawText(bx + math.floor(pw / 2), vcenter(by, 16, FH_SML), pLbl, fg + CENTER + SMLSIZE)
     end
   end
 
@@ -2875,29 +2854,21 @@ local function renderColorMenuModal()
     lcd.drawText(mx + 22, r3y + 23, "Override heat finish", C_MUTED + SMLSIZE)
     local sw, sh = 160, 26
     local sx, sy = rightEdge - sw, r3y + 8
-    drawBox(sx, sy, sw, sh, C_BG, C_BORDER, 5, r3Bg)
-    if lcd.drawPoint then
-      for py = sy + 4, sy + sh - 5 do
-        lcd.drawPoint(sx + 40, py, C_BORDER)
-        lcd.drawPoint(sx + 80, py, C_BORDER)
-        lcd.drawPoint(sx + 120, py, C_BORDER)
-      end
-    end
     local curCode = s and s.code or 0
     local curFin  = (s and s.fin == true) and (curCode < 0xFFFD)
+    local mItems = {}
     for ti = 1, 4 do
       local itemIdx = 2 + ti
       local it = modal.items[itemIdx]
       local segX = sx + (ti - 1) * 40
       local isOn = (it.code == 1) and curFin or (curCode == it.code)
       local isFoc = (modal.sel == itemIdx) and (not modal.tappedSeg)
-      local onBg = (it.code == 1 and C_GOOD_BG) or (it.code == 0xFFFE and C_BAD_BG) or C_SEM.HOT_BG
-      local onBd = (it.code == 1 and C_GOOD_BORD) or (it.code == 0xFFFE and C_BAD_BORD) or C_SEM.HOT_BORD
       local onFg = (it.code == 1 and C_GOOD) or (it.code == 0xFFFE and C_BAD) or C_SEM.HOT
-      if isOn or isFoc then
-        drawBox(segX + 1, sy + 1, 38, sh - 2, isOn and onBg or C_SURF2, isFoc and C_ACCENT or (isOn and onBd or C_BORD_HI), 4, C_BG)
-      end
-      lcd.drawText(segX + 20, vcenter(sy, sh, FH_TIN), it.lbl, (isOn and onFg or (isFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
+      mItems[ti] = {
+        lbl = it.lbl, w = 40, active = isOn, focused = isFoc,
+        good = (it.code == 1),
+        fg = isOn and onFg or (isFoc and C_ACCENT or C_MUTED),
+      }
       buttons[#buttons + 1] = {
         x = segX, y = r3y, w = 40, h = rowH - 2,
         label = it.lbl, target = "PILOT_" .. it.lbl, bypass = true,
@@ -2908,6 +2879,7 @@ local function renderColorMenuModal()
         end,
       }
     end
+    _P.drawMiniSegmented(sx, sy - 1, sw, mItems, false, getNetCtx().C, r3Bg)
     return
   end
   if modal.kind == "confirm" then
@@ -3159,10 +3131,10 @@ local function drawColorUI(now)
   local function drawArmLockPill(rx)
     if not armedNow then return end
     local locked = not armOverride
-    addBtn(rx, 6, 70, 24, locked and "LOCKED" or "UNLOCK", locked and C_ACT_SEC or C_SURF2, locked and C_WARN or C_TEXT2, locked and C_BORD_SEC or C_BORDER, function()
+    addPillBtn(rx, 6, 70, 24, locked and "LOCKED" or "UNLOCK", locked and C_ACT_SEC or C_SURF2, locked and C_WARN or C_TEXT2, locked and C_BORD_SEC or C_BORDER, function()
       armOverride = not armOverride
       setToast(armOverride and "Touchscreen Unlocked" or "Touchscreen Locked (CH5 Armed)", 140)
-    end, true, "ARM_LOCK", true, 5, C_SURF)
+    end, true, "ARM_LOCK", C_SURF)
   end
 
   if tab == 0 then
@@ -3172,16 +3144,7 @@ local function drawColorUI(now)
     buttons[#buttons].isBack = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Race Director", C_TEXT + BOLD)
     if unifiedMode then
-      local sx, sw = 250, 112
-      local idx = #buttons + 1
-      local function paintRole(foc)
-        drawBox(sx, 6, sw, 24, C_BG, foc and C_ACCENT or C_BORDER, 5, C_SURF)
-        drawBox(sx + 2, 8, 52, 20, C_SURF3, C_BORD_HI, 4, C_BG)
-        lcd.drawText(sx + 28, vcenter(8, 20, FH_SML), "DIR", C_TEXT + CENTER + SMLSIZE)
-        lcd.drawText(sx + 83, vcenter(8, 20, FH_SML), "PILOT", C_MUTED + CENTER + SMLSIZE)
-      end
-      buttons[idx] = { x = sx, y = 6, w = sw, h = 24, label = "PILOT VIEW", target = "ROLE_SWITCH", bypass = true, repaint = paintRole, action = function() switchViewReq = "SWITCH_TO_PILOT" end }
-      paintRole(focusIdx == idx)
+      _P.drawRoleSwitcher(buttons, focusIdx, 250, 6, 112, false, getNetCtx().C, function() switchViewReq = "SWITCH_TO_PILOT" end, true)
     elseif armedNow then
       drawArmLockPill(292)
     end
@@ -4318,20 +4281,9 @@ local function drawColorUI(now)
         listEnterFocus = true
         uiDirty = true
       end
-      drawBox(224, 5, 248, 26, C_BG, C_BORDER, 6, C_SURF)
-      local segs = {
-        { 0, "All",  226, 58, "ROSTER_SCOPE_ALL" },
-        { 1, "In",   286, 56, "ROSTER_SCOPE_IN" },
-        { 2, "Free", 344, 64, "ROSTER_SCOPE_FREE" },
-        { 3, "Out",  410, 60, "ROSTER_SCOPE_OUT" },
-      }
-      for _, sg in ipairs(segs) do
-        local sid, slbl, sx, sw, stgt = sg[1], sg[2], sg[3], sg[4], sg[5]
-        local isOn = (rScope == sid)
-        addBtn(sx, 7, sw, 22, slbl, isOn and C_SURF3 or C_BG, isOn and C_TEXT or C_MUTED, isOn and C_BORD_HI or C_BG, function()
-          setRosterScope(sid, stgt)
-        end, true, stgt, true, 5, C_BG)
-      end
+      drawSegmentedTabs({ "All", "In", "Free", "Out" }, rScope + 1, function(idx, stgt)
+        setRosterScope(idx - 1, stgt)
+      end, 224, 248, { "ROSTER_SCOPE_ALL", "ROSTER_SCOPE_IN", "ROSTER_SCOPE_FREE", "ROSTER_SCOPE_OUT" })
 
       st.rosterEditRepaint = nil
       local flt = st.rosterFilter or ""
@@ -4534,41 +4486,24 @@ local function drawColorUI(now)
             if hasPilot then
               local isEd = (rosterEditSlot == pObj.slot)
               local togFoc = (not togDis) and isEd and (rosterEditSub == 1)
-              local togBg = togDis and C_BG or (pObj.checkedIn and C_SURF3 or C_SURF2)
-              local togBord = togFoc and C_ACCENT or (togDis and C_BORDER or (pObj.checkedIn and C_BORD_HI or C_BORDER))
-              drawBox(togX, togY, togW, togH, togBg, togBord, 10, rowBg)
-              local knobCX = pObj.checkedIn and (togX + togW - 10) or (togX + 10)
-              local knobCY = togY + 10
-              local knobCol = togDis and C_DIS_TEXT or (pObj.checkedIn and C_TEXT or C_MUTED)
-              if lcd.drawFilledCircle then
-                lcd.drawFilledCircle(knobCX, knobCY, 6, knobCol)
-              else
-                drawBox(knobCX - 6, knobCY - 6, 12, 12, knobCol, knobCol, 6, togBg)
-              end
+              _P.drawSwitch(togX, togY, pObj.checkedIn == true, togDis == true, togFoc, rowBg)
               _P.drawPilotDot(72, ry + 16, _P.pilotColor(pObj.slot))
               lcd.drawText(82, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 12), (pObj.checkedIn and C_TEXT or C_TEXT2) + BOLD)
               if pObj.checkedIn then
                 local att = pObj.att or 1
                 local swX, swY, swW, swH = 8 + rowW - 180, ry + 5, 114, 22
                 local segFoc = isEd and (rosterEditSub >= 2 and rosterEditSub <= 4)
-                drawBox(swX, swY, swW, swH, C_BG, segFoc and C_ACCENT or C_BORDER, 5, rowBg)
-                lcd.drawLine(swX + 38, swY + 3, swX + 38, swY + swH - 4, SOLID, C_BORDER)
-                lcd.drawLine(swX + 74, swY + 3, swX + 74, swY + swH - 4, SOLID, C_BORDER)
-                for _, ad in ipairs(attDefs) do
-                  local ax = swX + ad.dx
-                  local act = (att == ad.code)
-                  local aFoc = isEd and (rosterEditSub == ad.sub)
-                  if act or aFoc then
-                    drawBox(ax + 1, swY + 1, ad.w - 2, swH - 2, act and C_SURF3 or C_SURF2, aFoc and C_ACCENT or C_BORD_HI, 4, C_BG)
-                  end
-                  lcd.drawText(ax + math.floor(ad.w / 2), vcenter(swY, swH, FH_TIN), ad.lbl, (act and C_TEXT or (aFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
+                local attItems = {}
+                for ai, ad in ipairs(attDefs) do
+                  attItems[ai] = { lbl = ad.lbl, w = ad.w, active = (att == ad.code), focused = (isEd and rosterEditSub == ad.sub) }
                 end
+                _P.drawMiniSegmented(swX, swY, swW, attItems, segFoc, getNetCtx().C, rowBg)
                 local seatX, seatY, seatW, seatH = 8 + rowW - 60, ry + 5, 52, 22
                 local seatFoc = isEd and (rosterEditSub == 5)
                 if not pObj.seated then
-                  drawPill(seatX, seatY, seatW, seatH, "+ Seat", C_TEXT, C_SURF3, seatFoc and C_ACCENT or C_BORD_HI, rowBg, true)
+                  _P.drawStadiumPill(seatX, seatY, seatW, seatH, "+ Seat", C_TEXT, C_SURF3, seatFoc and C_ACCENT or C_BORD_HI, rowBg, seatFoc, nil, nil)
                 else
-                  drawPill(seatX, seatY, seatW, seatH, "Seated", C_MUTED, C_DIS_BG, seatFoc and C_ACCENT or C_BORDER, rowBg, true)
+                  _P.drawStadiumPill(seatX, seatY, seatW, seatH, "Seated", C_MUTED, C_DIS_BG, seatFoc and C_ACCENT or C_BORDER, rowBg, seatFoc, nil, nil)
                 end
               end
             else
@@ -4865,24 +4800,12 @@ local function drawColorUI(now)
                 end
               end
               local isAway = (qs == 3)
-              local swX, swY, swW, swH = 8 + rowW - 82, ry + 5, 76, 22
-              local halfW = 38
+              local swX, swY, swW = 8 + rowW - 82, ry + 5, 76
               local segFoc = isEd and ((isAway and queueEditSub == 1) or ((not isAway) and queueEditSub == 2))
-              drawBox(swX, swY, swW, swH, C_BG, segFoc and C_ACCENT or C_BORDER, 5, rowBg)
-              lcd.drawLine(swX + halfW, swY + 3, swX + halfW, swY + swH - 4, SOLID, C_BORDER)
-              if isAway then
-                drawBox(swX + 1, swY + 1, halfW - 2, swH - 2, C_SURF3, C_BORD_HI, 4, C_BG)
-              elseif segFoc then
-                drawBox(swX + 1, swY + 1, halfW - 2, swH - 2, C_SURF2, C_ACCENT, 4, C_BG)
-              end
-              lcd.drawText(swX + math.floor(halfW / 2), vcenter(swY, swH, FH_TIN), "AWY", (isAway and C_TEXT or (segFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
-              local rx = swX + halfW
-              if not isAway then
-                drawBox(rx + 1, swY + 1, halfW - 2, swH - 2, C_SURF3, C_BORD_HI, 4, C_BG)
-              elseif segFoc then
-                drawBox(rx + 1, swY + 1, halfW - 2, swH - 2, C_SURF2, C_ACCENT, 4, C_BG)
-              end
-              lcd.drawText(rx + math.floor(halfW / 2), vcenter(swY, swH, FH_TIN), "RDY", ((not isAway) and C_TEXT or (segFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
+              _P.drawMiniSegmented(swX, swY, swW, {
+                { lbl = "AWY", active = isAway, focused = (isEd and queueEditSub == 1) },
+                { lbl = "RDY", active = (not isAway), focused = (isEd and queueEditSub == 2), good = true, fg = (not isAway) and C_GOOD or nil },
+              }, segFoc, getNetCtx().C, rowBg)
             end
           else
             lcd.drawText(26, vcenter(ry, 32, FH_STD), "...", C_MUTED)
@@ -4950,7 +4873,7 @@ local function drawColorUI(now)
           local cx = startX + (gi - 1) * stepX
           local col = tm.online and _P.pilotColor(tm.tid) or C_MUTED
           _P.drawTrackNode(cx, 65, tm.tid, tm.online, tm.isSF, col, C_SURF2, C_GOOD)
-          lcd.drawText(cx, vcenter(52, 26, FH_TIN), clipStr(tm.label, 3), (tm.online and C_TEXT or C_MUTED) + CENTER + (TINSIZE or SMLSIZE))
+          lcd.drawText(cx, vcenter(52, 26, FH_SML), clipStr(tm.label, 3), (tm.online and C_TEXT or C_MUTED) + CENTER + SMLSIZE)
           if gi < #onTrack then
             drawChevron(cx + math.floor(stepX / 2), 65, 1, 3, C_MUTED)
           end
@@ -4994,8 +4917,8 @@ local function drawColorUI(now)
       local gCardBrd = ((not inGates) and gBoxIdx > 0 and focusIdx == gBoxIdx) and C_ACCENT or C_BORDER
       drawBox(8, 94, LCD_W - 16, 148, C_SURF, gCardBrd, 8)
       lcd.drawFilledRectangle(9, 95, LCD_W - 18, 20, C_BG)
-      lcd.drawText(18, vcenter(95, 20, FH_TIN), string.format("TIMERS (%d ON TRACK)", #onTrack), C_MUTED + (TINSIZE or SMLSIZE))
-      lcd.drawText(LCD_W - 18, vcenter(95, 20, FH_TIN), "ORDER & TRACK", C_MUTED + RIGHT + (TINSIZE or SMLSIZE))
+      lcd.drawText(18, vcenter(95, 20, FH_SML), string.format("TIMERS (%d ON TRACK)", #onTrack), C_TEXT2 + SMLSIZE)
+      lcd.drawText(LCD_W - 18, vcenter(95, 20, FH_SML), "ORDER & TRACK", C_TEXT2 + RIGHT + SMLSIZE)
 
       if #tList == 0 then
         if focusIdx == 0 then focusIdx = 2 end
@@ -5395,18 +5318,14 @@ local function drawColorUI(now)
       local beepRstX = 34 + _P.measureTextW("Beep on Cross", BOLD, true) + 10
       local bRowIdx = #buttons + 1
       local function paintBeepSeg(curVal, isEd, outer)
-        drawBox(segX, beepY + 2, segW, 23, C_BG, isEd and C_ACCENT or C_BORDER, 5, outer)
+        local segItems = {}
         for oi, opt in ipairs(beepOpts) do
-          local ox = segX + (oi - 1) * cellW
-          if oi > 1 then lcd.drawLine(ox, beepY + 5, ox, beepY + 21, SOLID, C_BORDER) end
           local isOn = isSimpleBeep
             and ((opt.code == 0 and curVal == 0) or (opt.code ~= 0 and curVal ~= 0))
             or (curVal == opt.code)
-          if isOn then
-            drawBox(ox + 1, beepY + 3, cellW - 2, 21, isEd and C_ACC_BG or C_SURF3, isEd and C_ACCENT or C_BORD_HI, 4, C_BG)
-          end
-          lcd.drawText(ox + math.floor(cellW / 2), vcenter(beepY + 2, 23, FH_TIN), opt.lbl, (isOn and (isEd and C_ACCENT or C_TEXT) or C_MUTED) + CENTER + (TINSIZE or SMLSIZE))
+          segItems[oi] = { lbl = opt.lbl, active = isOn, focused = (isEd and isOn), good = (isSimpleBeep and isOn and opt.code ~= 0) }
         end
+        _P.drawMiniSegmented(segX, beepY + 3, segW, segItems, isEd, getNetCtx().C, outer)
       end
       local function paintBeepRow(foc)
         local rBg = foc and C_SURF2 or C_SURF

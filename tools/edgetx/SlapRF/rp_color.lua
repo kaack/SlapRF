@@ -1365,17 +1365,9 @@ local function addBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, smallFont, radi
 end
 
 local function drawSegmentedTabs(tabs, activeIdx, onSelect, startX, totalW)
-  local sx, sy, sw, sh = startX or 8, 4, totalW or 258, 28
-  drawBox(sx, sy, sw, sh, C_BG, C_BORDER, 7, C_SURF)
-  local tw = math.floor((sw - 6) / #tabs)
-  for i = 1, #tabs do
-    local tx = sx + 3 + (i - 1) * tw
-    local act = (activeIdx == i)
-    local idx = i
-    addBtn(tx, sy + 3, tw - 1, sh - 6, tabs[i], act and C_SURF3 or C_BG, act and C_TEXT or C_TEXT2, act and C_BORD_HI or C_BG, function()
-      onSelect(idx)
-    end, tabs[i], true, 5, C_BG)
-  end
+  _P.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, startX or 8, totalW or 258, {
+    BG = C_BG, SURF = C_SURF, SURF3 = C_SURF3, BORDER = C_BORDER, BORD_HI = C_BORD_HI, ACCENT = C_ACCENT, TEXT = C_TEXT, TEXT2 = C_TEXT2,
+  }, false)
 end
 
 local drawChevron = _P.drawChevron
@@ -1440,17 +1432,11 @@ end
 local drawDotsText = _P.drawDotsText
 
 local function drawPill(x, y, w, h, txt, fg, bg, bord, outerBg, tiny)
-  drawBox(x, y, w, h, bg, bord, 5, outerBg or C_SURF)
-  if tiny and TINSIZE then
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), txt, fg + CENTER + TINSIZE)
-  else
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_SML), txt, fg + CENTER + SMLSIZE)
-  end
+  _P.drawStadiumPill(x, y, w, h, txt, fg, bg, bord, outerBg or C_SURF, false, nil, nil)
 end
 
 local function drawDotsPill(x, y, w, h, baseTxt, phase, fg, bg, bord, outerBg)
-  drawBox(x, y, w, h, bg, bord, 5, outerBg or C_SURF)
-  drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), baseTxt, phase, fg, SMLSIZE, true)
+  _P.drawStadiumPill(x, y, w, h, baseTxt, fg, bg, bord, outerBg or C_SURF, false, nil, phase)
 end
 
 local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, outerBg, tiny, dotPhase)
@@ -1458,14 +1444,7 @@ local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, outerBg, ti
   local defBord = bord or C_BORD_HI
   local outBg = outerBg or C_SURF
   local function paint(foc)
-    drawBox(x, y, w, h, bg, foc and C_ACCENT or defBord, 5, outBg)
-    if dotPhase ~= nil then
-      drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, dotPhase, fg, SMLSIZE, true)
-    elseif tiny and TINSIZE then
-      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), lbl, fg + CENTER + TINSIZE)
-    else
-      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, fg + CENTER + SMLSIZE)
-    end
+    _P.drawStadiumPill(x, y, w, h, lbl, fg, bg, foc and C_ACCENT or defBord, outBg, foc, nil, dotPhase)
   end
   buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, repaint=(dotPhase == nil and paint or nil) }
   paint(focusIdx == idx)
@@ -2037,16 +2016,7 @@ local function drawColorUI(now)
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Race Pilot", C_TEXT + BOLD)
     end
     if unifiedMode and canDirect then
-      local sx, sw = 262, 112
-      local idx = #buttons + 1
-      local function paintRole(foc)
-        drawBox(sx, 6, sw, 24, C_BG, foc and C_ACCENT or C_BORDER, 5, C_SURF)
-        drawBox(sx + 54, 8, 56, 20, C_SURF3, C_BORD_HI, 4, C_BG)
-        lcd.drawText(sx + 28, vcenter(8, 20, FH_SML), "DIR", C_MUTED + CENTER + SMLSIZE)
-        lcd.drawText(sx + 82, vcenter(8, 20, FH_SML), "PILOT", C_TEXT + CENTER + SMLSIZE)
-      end
-      buttons[idx] = { x = sx, y = 6, w = sw, h = 24, label = "DIRECTOR VIEW", target = "ROLE_SWITCH", repaint = paintRole, action = function() switchViewReq = "SWITCH_TO_DIR" end }
-      paintRole(focusIdx == idx)
+      _P.drawRoleSwitcher(buttons, focusIdx, 262, 6, 112, true, getNetCtx().C, function() switchViewReq = "SWITCH_TO_DIR" end, false)
     end
     drawPill(382, 6, 90, 24, me.ch, me.ch ~= "--" and C_SEM.revFg or C_MUTED, me.ch ~= "--" and C_SEM.revBg or C_SURF2, me.ch ~= "--" and C_SEM.revBd or C_BORDER, C_SURF)
 

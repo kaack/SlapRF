@@ -281,17 +281,11 @@ local function addIconBtn(x, y, w, h, lbl, iconKind, iconCol, bg, fg, bord, fn, 
 end
 
 local function drawPill(x, y, w, h, txt, fg, bg, bord, outerBg, tiny)
-  drawBox(x, y, w, h, bg, bord, 5, outerBg or C_SURF)
-  if tiny and TINSIZE then
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), txt, fg + CENTER + TINSIZE)
-  else
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_SML), txt, fg + CENTER + SMLSIZE)
-  end
+  _P.drawStadiumPill(x, y, w, h, txt, fg, bg, bord, outerBg or C_SURF, false, nil, nil)
 end
 
 local function drawDotsPill(x, y, w, h, baseTxt, phase, fg, bg, bord, outerBg)
-  drawBox(x, y, w, h, bg, bord, 5, outerBg or C_SURF)
-  drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), baseTxt, phase, fg, SMLSIZE, true)
+  _P.drawStadiumPill(x, y, w, h, baseTxt, fg, bg, bord, outerBg or C_SURF, false, nil, phase)
 end
 
 local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, outerBg, tiny, dotPhase)
@@ -299,14 +293,7 @@ local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, outerBg, ti
   local defBord = bord or C_BORD_HI
   local outBg = outerBg or C_SURF
   local function paint(foc)
-    drawBox(x, y, w, h, bg, foc and C_ACCENT or defBord, 5, outBg)
-    if dotPhase ~= nil then
-      drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, dotPhase, fg, SMLSIZE, true)
-    elseif tiny and TINSIZE then
-      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), lbl, fg + CENTER + TINSIZE)
-    else
-      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, fg + CENTER + SMLSIZE)
-    end
+    _P.drawStadiumPill(x, y, w, h, lbl, fg, bg, foc and C_ACCENT or defBord, outBg, foc, nil, dotPhase)
   end
   buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, repaint=(dotPhase == nil and paint or nil) }
   paint(focusIdx == idx)
