@@ -150,7 +150,7 @@ local me = {
   lastCs = 0,
   pbCs = 0,
   best3Cs = 0,
-  viewBand = 1,
+  viewBand = nil,
   bandModal = false,
   rbSlots = {
     { band=1, ch=1, st=0, who="", whoFull="", youArm=false, othArm=false },
@@ -292,12 +292,8 @@ local function navTo(nextTab)
     if tab == 0 and focusIdx > 0 then savedMenuFocus = focusIdx end
     prevTab = tab
     tab = nextTab
-    if nextTab == 2 then
-      local curB = _P.vtxBandFromCh(me.ch)
-      if curB ~= me.viewBand then
-        me.viewBand = curB
-        clearChannelSlots()
-      end
+    if nextTab == 2 and not me.viewBand then
+      me.viewBand = _P.vtxBandFromCh(me.ch)
     end
     listActive = nil
     focusIdx = IS_COLOR and 0 or 1
