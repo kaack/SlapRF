@@ -593,8 +593,7 @@ test("PD Pilots Roster & Laps ignore ticking 1 Hz practice clock and partial-rep
     if kSt.lvgl > 0 then kbIdle = kbIdle + 1 end
   end
   assertEq(kbIdle, 0, "Keyboard must do 0 idle redraws when not in caret/inline edit mode")
-  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KB_FIELD
-  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KB_SYM (1#)
+  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KB_SYM (1#, skips KB_BACK & touchOnly KB_FIELD!)
   nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KEY_q / KEY_Q
   nowTick = nowTick + 4
   local keyStep = measureLcdOps(function() pd.run(EVT_VIRTUAL_NEXT, nil) end) -- KEY_q -> KEY_w
@@ -660,7 +659,7 @@ test("PP My Practice / Channels & Keyboard do 0 idle redraws and <10 LVGL ops pe
   assertEq(chStep.pixels, 0, "PP Channels card border repaint must fill 0 interior pixels")
 end)
 
-test("Unified SlapRF.lua batch-preloads all Color modules during splash and switches roles/pages in 0 loadScript calls", function()
+test("Unified SlapRF.lua preloads shared UI + boot during splash and caches active event pair cleanly", function()
   local loadCalls = {}
   local origLoad = loadScript
   loadScript = function(p, mode)
@@ -673,15 +672,15 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
     app.init()
     loadCalls = {}
 
-    -- Step through the inline LUA_HOOKCOUNT-safe splash batch-preload pipeline (stages 0..16 + init tick)
-    for step = 0, 17 do
+    -- Step through the inline LUA_HOOKCOUNT-safe splash preload pipeline (stages 0..8 + init tick)
+    for step = 0, 9 do
       nowTick = nowTick + 4
       local m = measureLcdOps(function() app.run(0, nil) end)
       assertTrue(m.lvgl <= 135, "Splash batch-load frame " .. tostring(step) .. " exceeded watchdog LVGL budget: " .. tostring(m.lvgl))
     end
 
-    -- All 9 Color modules must have been compiled upfront during the splash screen!
-    assertEq(#loadCalls, 9, "Expected all 9 Color modules preloaded during splash, got " .. tostring(#loadCalls))
+    -- Shared UI modules (ui_prim, ui_net, ui_laps, ui_sig) + boot_color = 5 modules preloaded at splash (keeps GC lean!)
+    assertEq(#loadCalls, 5, "Expected 5 shared+boot Color modules preloaded during splash, got " .. tostring(#loadCalls))
     loadCalls = {}
 
     -- Feed connected BP Wi-Fi ("OpenTrack") -> join -> BP link (flags 0x81 = serverKnown + elrsUidSynced) -> CONTINUE
@@ -724,7 +723,7 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
     nowTick = nowTick + 5
     app.run(EVT_TOUCH_TAP, { x = evBtn.x + 20, y = evBtn.y + 12 }) -- Open EV_1!
 
-    -- Confirm modal if presented; pendingInitOpts initializes on next clean tick and renders Race Director with 0 loadScript calls!
+    -- Confirm modal if presented; stages 20->21->init->render load rd_color once
     hbs = app.hitboxes()
     for _, b in ipairs(hbs) do
       if b.target == "M_IT_1" then
@@ -733,17 +732,19 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
         break
       end
     end
-    nowTick = nowTick + 2; app.run(0, nil) -- pendingInitOpts tick
-    nowTick = nowTick + 2; app.run(0, nil) -- first render tick
-    assertEq(#loadCalls, 0, "Launching Race Director must perform 0 loadScript calls after splash")
+    for _ = 1, 5 do
+      nowTick = nowTick + 2
+      app.run(0, nil)
+    end
+    assertEq(#loadCalls, 1, "Launching Race Director first time must load only rd_color.lua")
+    loadCalls = {}
 
-    -- Verify Race Director rendered with 0 Opening interstitial / 0 SD reads
     hbs = app.hitboxes()
     local sawMenuRun = nil
     for _, b in ipairs(hbs) do
       if b.target == "MENU_RUN" then sawMenuRun = b end
     end
-    assertTrue(sawMenuRun ~= nil, "Race Director Home Menu must render immediately without Opening interstitial")
+    assertTrue(sawMenuRun ~= nil, "Race Director Home Menu must render cleanly")
 
     -- Scroll to Signals (row 6 of Home Menu) and open it: ui_sig was preloaded at splash, so 0 loadScript calls!
     local sawSig = nil
@@ -763,7 +764,7 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
     nowTick = nowTick + 5
     app.run(EVT_VIRTUAL_EXIT, nil)
 
-    -- Switch Director -> Pilot and Pilot -> Director: 0 loadScript calls!
+    -- Switch Director -> Pilot (loads rp_color once) and Pilot -> Director (cached in RAM: 0 loadScript calls!)
     hbs = app.hitboxes()
     local swPilot
     for _, b in ipairs(hbs) do
@@ -772,11 +773,11 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
     if swPilot then
       nowTick = nowTick + 5
       app.run(EVT_TOUCH_TAP, { x = swPilot.x + 10, y = swPilot.y + 8 })
-      nowTick = nowTick + 2; app.run(0, nil)
-      nowTick = nowTick + 2; app.run(0, nil)
-      assertEq(#loadCalls, 0, "Switching Director -> Pilot must perform 0 loadScript calls")
+      for _ = 1, 5 do nowTick = nowTick + 2; app.run(0, nil) end
+      assertEq(#loadCalls, 1, "First switch to Race Pilot loads rp_color.lua once")
+      loadCalls = {}
       local rpHbs = app.hitboxes()
-      assertTrue(#rpHbs > 0, "Race Pilot must render hitboxes immediately after role switch")
+      assertTrue(#rpHbs > 0, "Race Pilot must render hitboxes after role switch")
       for _, b in ipairs(rpHbs) do
         if b.target == "ROLE_SWITCH" or b.target == "SWITCH_ROLE" or b.target == "DIRECTOR VIEW" or b.label == "DIR" then
           nowTick = nowTick + 5
@@ -786,7 +787,7 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
           break
         end
       end
-      assertEq(#loadCalls, 0, "Switching Pilot -> Director must perform 0 loadScript calls")
+      assertEq(#loadCalls, 0, "Switching Pilot -> Director within same Race must perform 0 loadScript calls")
     end
   end)
 
@@ -881,4 +882,141 @@ test("RD Home Menu background pre-warms Track, Roster, Queue, and Schedule cache
   end)
   assertContains(drawn, "OQ1", "Schedule must render pre-warmed heat OQ1 immediately on tap frame")
   assertContains(drawn, "OQ2", "Schedule must render pre-warmed heat OQ2 immediately on tap frame")
+end)
+
+test("Color QWERTY partial-repaints typing/backspace in <=8 LVGL ops, unsticks jog-wheel highlight, and deletes from end", function()
+  local tones = 0
+  local origTone = playTone
+  playTone = function() tones = tones + 1 end
+
+  local okTest, errTest = pcall(function()
+    local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+    boot.init({ splashAlreadyShown = true })
+    -- Seed 1 saved WPA2 Wi-Fi row ("ClubNet") on Step 1 Wi-Fi manager
+    local wf = { 0xEA, 0xCE, 0x53, 0x0F, 0, 0x01, 0, 0, 1, 1, 0x07, 56 }
+    local ss = "ClubNet"
+    for i = 1, 20 do wf[12 + i] = (i <= #ss) and string.byte(ss, i) or 0 end
+    for i = 33, 56 do wf[i] = 0 end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = wf }
+    nowTick = nowTick + 20
+    boot.run(0, nil)
+
+    -- Tap HIDDEN / MANUAL SSID to open wifi_ssid QWERTY keyboard
+    local hbs = boot.hitboxes()
+    local manBtn
+    for _, b in ipairs(hbs) do if b.target == "WIFI_MANUAL" then manBtn = b; break end end
+    assertTrue(manBtn ~= nil, "expected WIFI_MANUAL button")
+    nowTick = nowTick + 5
+    boot.run(EVT_TOUCH_TAP, { x = manBtn.x + 20, y = manBtn.y + 12 })
+
+    local kbMap = {}
+    for _, b in ipairs(boot.hitboxes()) do kbMap[b.target] = b end
+    assertTrue(kbMap["KEY_q"] ~= nil and kbMap["KEY_w"] ~= nil and kbMap["KB_BKSP"] ~= nil, "QWERTY keys expected")
+
+    -- 1) Touch typing via EVT_TOUCH_FIRST + EVT_TOUCH_BREAK must partial-repaint in <= 8 LVGL ops & play 1 tone!
+    tones = 0
+    nowTick = nowTick + 4
+    local drawn = {}
+    local tapQ = measureLcdOps(function()
+      drawn = captureDrawText(function()
+        boot.run(EVT_TOUCH_FIRST, { x = kbMap["KEY_q"].x + 10, y = kbMap["KEY_q"].y + 10 })
+        boot.run(EVT_TOUCH_BREAK, { x = kbMap["KEY_q"].x + 10, y = kbMap["KEY_q"].y + 10 })
+      end)
+    end)
+    assertEq(tones, 1, "single key touch must play 1 tone (no double fire)")
+    assertTrue(tapQ.lvgl > 0 and tapQ.lvgl <= 8, "key touch must partial-repaint in <= 8 LVGL ops (got " .. tostring(tapQ.lvgl) .. ")")
+    assertContains(drawn, "q", "typing 'q' must draw 'q' in input field immediately")
+
+    -- Key-flash release after 80 ms must also partial-repaint ONLY that keycap in <= 6 LVGL ops!
+    nowTick = nowTick + 10
+    local unflash = measureLcdOps(function() boot.run(0, nil) end)
+    assertTrue(unflash.lvgl > 0 and unflash.lvgl <= 6, "kbActiveUntil unflash must partial-repaint in <= 6 LVGL ops (got " .. tostring(unflash.lvgl) .. ")")
+
+    -- 2) Jog-wheel navigation: first NEXT from focusIdx == 0 skips KB_BACK & KB_FIELD and lands on KB_SYM ('1#'),
+    --    then KEY_q, KEY_w. Pressing ENTER on KEY_w types 'qw' in <= 8 LVGL ops, and rolling NEXT to KEY_e
+    --    repaints KEY_w back to C.SURF3 (not stuck neon C.ACCENT!).
+    nowTick = nowTick + 4; boot.run(EVT_VIRTUAL_NEXT, nil) -- KB_SYM ('1#')
+    nowTick = nowTick + 4; boot.run(EVT_VIRTUAL_NEXT, nil) -- KEY_q
+    nowTick = nowTick + 4; boot.run(EVT_VIRTUAL_NEXT, nil) -- KEY_w
+    nowTick = nowTick + 4
+    local enterW = measureLcdOps(function()
+      drawn = captureDrawText(function() boot.run(EVT_VIRTUAL_ENTER, nil) end)
+    end)
+    assertContains(drawn, "qw", "jog-wheel ENTER on KEY_w must append 'w' -> 'qw'")
+    assertTrue(enterW.lvgl > 0 and enterW.lvgl <= 8, "jog-wheel ENTER typing must partial-repaint in <= 8 LVGL ops (got " .. tostring(enterW.lvgl) .. ")")
+
+    -- Roll wheel off KEY_w onto KEY_e immediately (even before 80ms flash expiry): KEY_w must NOT stay neon volt!
+    local keyWFills = {}
+    local oFill = lcd.drawFilledRectangle
+    lcd.drawFilledRectangle = function(x, y, w, h, col)
+      if x == kbMap["KEY_w"].x and y == kbMap["KEY_w"].y and w == kbMap["KEY_w"].w then
+        keyWFills[#keyWFills + 1] = col
+      end
+      return oFill(x, y, w, h, col)
+    end
+    nowTick = nowTick + 2
+    local stepWE = measureLcdOps(function() boot.run(EVT_VIRTUAL_NEXT, nil) end) -- KEY_w -> KEY_e
+    lcd.drawFilledRectangle = oFill
+    local cAccent = lcd.RGB(212, 255, 58)
+    local cSurf3  = lcd.RGB(42, 49, 63)
+    assertEq(#keyWFills, 1, "rolling off KEY_w must repaint KEY_w once")
+    assertEq(keyWFills[1], cSurf3, "KEY_w must revert to matte C_SURF3 (never stuck neon C_ACCENT=" .. tostring(cAccent) .. ")")
+    assertTrue(stepWE.lvgl > 0 and stepWE.lvgl <= 10, "rolling off pressed key must stay <= 10 LVGL ops")
+
+    -- Type 'e' via jog-wheel ENTER -> 'qwe', then Backspace via touch -> must delete from END ('qw', then 'q')!
+    nowTick = nowTick + 4
+    drawn = captureDrawText(function() boot.run(EVT_VIRTUAL_ENTER, nil) end)
+    assertContains(drawn, "qwe", "jog-wheel ENTER on KEY_e must produce 'qwe'")
+
+    nowTick = nowTick + 4
+    local bkOps = measureLcdOps(function()
+      drawn = captureDrawText(function()
+        boot.run(EVT_TOUCH_FIRST, { x = kbMap["KB_BKSP"].x + 10, y = kbMap["KB_BKSP"].y + 10 })
+        boot.run(EVT_TOUCH_BREAK, { x = kbMap["KB_BKSP"].x + 10, y = kbMap["KB_BKSP"].y + 10 })
+      end)
+    end)
+    assertContains(drawn, "qw", "Backspace must delete last char 'e' -> 'qw' (not first char 'q'!)")
+    assertTrue(bkOps.lvgl > 0 and bkOps.lvgl <= 16, "Backspace must partial-repaint in <= 16 LVGL ops (got " .. tostring(bkOps.lvgl) .. ", vs >100 full screen)")
+
+    -- 3) Submit SSID 'qw' -> transitions to wifi_manual_pass; reopen saved Wi-Fi password via 0x0E recall ("secret9")
+    --    and verify Backspace deletes '9' from the end (producing "secret", NOT "ecret9")!
+    nowTick = nowTick + 4
+    boot.run(EVT_TOUCH_TAP, { x = kbMap["KB_CANCEL"].x + 20, y = kbMap["KB_CANCEL"].y + 12 })
+    hbs = boot.hitboxes()
+    local editBtn
+    for _, b in ipairs(hbs) do if b.target == "WIFI_PASS_1" or b.label == "PASS" then editBtn = b; break end end
+    if editBtn then
+      nowTick = nowTick + 4
+      boot.run(EVT_TOUCH_TAP, { x = editBtn.x + 10, y = editBtn.y + 10 })
+      -- Backpack sends 0x0E recalled saved password "secret9"
+      local rec = { 0xEA, 0xCE, 0x53, 0x0E, 1, 7 }
+      local pw = "secret9"
+      for i = 1, #pw do rec[6 + i] = string.byte(pw, i) end
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = rec }
+      nowTick = nowTick + 5
+      boot.run(0, nil)
+      local pMap = {}
+      for _, b in ipairs(boot.hitboxes()) do pMap[b.target] = b end
+      assertTrue(pMap["KB_REVEAL"] ~= nil and pMap["KB_BKSP"] ~= nil, "expected KB_REVEAL and KB_BKSP on wifi_pass")
+      -- Toggle Reveal eye (< 8 LVGL ops!) so plaintext is drawn, then tap Backspace -> must draw "secret"!
+      nowTick = nowTick + 4
+      local revOps = measureLcdOps(function()
+        drawn = captureDrawText(function()
+          boot.run(EVT_TOUCH_FIRST, { x = pMap["KB_REVEAL"].x + 10, y = pMap["KB_REVEAL"].y + 10 })
+          boot.run(EVT_TOUCH_BREAK, { x = pMap["KB_REVEAL"].x + 10, y = pMap["KB_REVEAL"].y + 10 })
+        end)
+      end)
+      assertContains(drawn, "secret9", "0x0E recalled password must appear as 'secret9' when revealed")
+      assertTrue(revOps.lvgl > 0 and revOps.lvgl <= 8, "KB_REVEAL toggle must partial-repaint in <= 8 LVGL ops (got " .. tostring(revOps.lvgl) .. ")")
+      nowTick = nowTick + 4
+      drawn = captureDrawText(function()
+        boot.run(EVT_TOUCH_FIRST, { x = pMap["KB_BKSP"].x + 10, y = pMap["KB_BKSP"].y + 10 })
+        boot.run(EVT_TOUCH_BREAK, { x = pMap["KB_BKSP"].x + 10, y = pMap["KB_BKSP"].y + 10 })
+      end)
+      assertContains(drawn, "secret", "Backspace after async 0x0E recall must delete last char '9' -> 'secret'")
+    end
+  end)
+
+  playTone = origTone
+  if not okTest then error(errTest) end
 end)

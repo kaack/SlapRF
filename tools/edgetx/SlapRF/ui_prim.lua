@@ -42,7 +42,7 @@ end
 function M.fire(b, touch)
   if not b or not b.action then return end
   -- >= 30 ms + PLAY_NOW so the click survives EdgeTX "Beep Length: Short/Extra Short" (same as keyboard taps)
-  if playTone then playTone(1560, 34, 0, PLAY_NOW or 0, -18) end
+  if not b.noClickTone and playTone then playTone(1560, 34, 0, PLAY_NOW or 0, -18) end
   b.action(touch)
 end
 

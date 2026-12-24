@@ -58,18 +58,7 @@ local lastMeta = {}
 local loadErr = nil
 local splashCardDrawn = false
 
-local COLOR_BOOT_TOTAL = 15
-
-local function hasPreloadHeadroom()
-  if not IS_COLOR then return false end
-  if type(getAvailableMemory) == "function" then
-    local ok, freeB = pcall(getAvailableMemory)
-    if ok and type(freeB) == "number" and freeB < 450000 then
-      return false
-    end
-  end
-  return true
-end
+local COLOR_BOOT_TOTAL = 7
 
 local function drawSplashCard(msg, stepNum, totSteps)
   if not IS_COLOR then
@@ -114,17 +103,27 @@ end
 
 -- Switch target without chaining heavy init+draw calls into the current tick
 -- (prevents EdgeTX 2.7 Lua 5.2.2 50ms LUA_HOOKCOUNT coroutine yield inside OP_CALL).
+-- Evict the inactive event family (Race vs Practice) so EdgeTX's 50ms luaDoGc step stays ultra-fast.
 local function switchTarget(target, opts)
   activeTarget = target
-  if IS_COLOR and colorApps[target] then
-    activeApp = colorApps[target]
-    pendingInitOpts = opts or {}
-    return
+  if IS_COLOR then
+    if target == "rd" or target == "rp" then
+      colorApps.pd = nil
+      colorApps.pp = nil
+    elseif target == "pd" or target == "pp" then
+      colorApps.rd = nil
+      colorApps.rp = nil
+    end
+    if colorApps[target] then
+      activeApp = colorApps[target]
+      pendingInitOpts = opts or {}
+      return
+    end
   end
   activeApp = nil
   activeFn = nil
   splashCardDrawn = false
-  if not IS_COLOR and collectgarbage then
+  if collectgarbage then
     pcall(collectgarbage, "collect")
   end
   nextOpts = opts
@@ -255,90 +254,14 @@ local function run(event, touch)
       stage = 7
       return 0
     elseif stage == 7 then
-      if not hasPreloadHeadroom() then stage = 15; return 0 end
-      drawSplashCard("Loading Race Director...", 7, COLOR_BOOT_TOTAL)
-      local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua", "btx")
-      if not fn then loadErr = "ERR rd: " .. tostring(err); return 0 end
-      activeFn = fn
-      stage = 8
-      return 0
-    elseif stage == 8 then
-      local fn = activeFn
-      activeFn = nil
-      local ok, mod = pcall(fn, prim, netUi)
-      if not ok or type(mod) ~= "table" then
-        loadErr = "ERR init rd: " .. tostring(mod)
-        return 0
-      end
-      colorApps.rd = mod
-      stage = 9
-      return 0
-    elseif stage == 9 then
-      if not hasPreloadHeadroom() then stage = 15; return 0 end
-      drawSplashCard("Loading Practice Director...", 9, COLOR_BOOT_TOTAL)
-      local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua", "btx")
-      if not fn then loadErr = "ERR pd: " .. tostring(err); return 0 end
-      activeFn = fn
-      stage = 10
-      return 0
-    elseif stage == 10 then
-      local fn = activeFn
-      activeFn = nil
-      local ok, mod = pcall(fn, prim, netUi)
-      if not ok or type(mod) ~= "table" then
-        loadErr = "ERR init pd: " .. tostring(mod)
-        return 0
-      end
-      colorApps.pd = mod
-      stage = 11
-      return 0
-    elseif stage == 11 then
-      if not hasPreloadHeadroom() then stage = 15; return 0 end
-      drawSplashCard("Loading Race Pilot...", 11, COLOR_BOOT_TOTAL)
-      local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua", "btx")
-      if not fn then loadErr = "ERR rp: " .. tostring(err); return 0 end
-      activeFn = fn
-      stage = 12
-      return 0
-    elseif stage == 12 then
-      local fn = activeFn
-      activeFn = nil
-      local ok, mod = pcall(fn, prim, netUi)
-      if not ok or type(mod) ~= "table" then
-        loadErr = "ERR init rp: " .. tostring(mod)
-        return 0
-      end
-      colorApps.rp = mod
-      stage = 13
-      return 0
-    elseif stage == 13 then
-      if not hasPreloadHeadroom() then stage = 15; return 0 end
-      drawSplashCard("Loading Practice Pilot...", 13, COLOR_BOOT_TOTAL)
-      local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua", "btx")
-      if not fn then loadErr = "ERR pp: " .. tostring(err); return 0 end
-      activeFn = fn
-      stage = 14
-      return 0
-    elseif stage == 14 then
-      local fn = activeFn
-      activeFn = nil
-      local ok, mod = pcall(fn, prim, netUi)
-      if not ok or type(mod) ~= "table" then
-        loadErr = "ERR init pp: " .. tostring(mod)
-        return 0
-      end
-      colorApps.pp = mod
-      stage = 15
-      return 0
-    elseif stage == 15 then
-      drawSplashCard("Starting SlapRF Link...", 15, COLOR_BOOT_TOTAL)
+      drawSplashCard("Starting SlapRF Link...", 7, COLOR_BOOT_TOTAL)
       activeTarget = "boot"
       activeApp = colorApps.boot
       local bootOpts = nextOpts or {}
       bootOpts.splashAlreadyShown = true
       nextOpts = nil
       pendingInitOpts = bootOpts
-      stage = 16
+      stage = 8
       return 0
     elseif stage == 20 then
       drawSplashCard("Opening view...", 2, 3)

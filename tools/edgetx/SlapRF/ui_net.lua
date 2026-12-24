@@ -66,16 +66,71 @@ function M.kbBlinkOn(wm, now)
   return (math.floor((elapsed - 60) / 45) % 2) == 1
 end
 
+-- Reset all transient keyboard cursor/caret/flash state whenever opening a keyboard.
+function M.resetKb(wm, mode, initial)
+  if not wm then return end
+  local txt = initial or ""
+  wm.kbLastMode = mode
+  wm.kbCursor = #txt + 1
+  wm.kbCaretMode = false
+  wm.kbEditing = false
+  wm.kbEditPrev = nil
+  wm.kbEditPrevCur = nil
+  wm.kbReveal = false
+  wm.kbPeekUntil = 0
+  wm.kbActiveKey = nil
+  wm.kbActiveUntil = 0
+  wm.kbFastPainted = false
+  wm.kbPaintField = nil
+  wm.kbKeyPainters = nil
+  wm.kbKeyBtnIdx = nil
+  wm.kbGetFocus = nil
+  wm.kbSubmitIdx = nil
+end
+
+-- Un-highlight an expired active keycap in 2 LVGL ops without redrawing the 38-key screen.
+function M.clearActiveKbKey(wm)
+  if not wm then return false end
+  local prevKey = wm.kbActiveKey
+  wm.kbActiveUntil = 0
+  wm.kbActiveKey = nil
+  if not prevKey or wm.kbEditing or wm.kbCaretMode or not wm.kbKeyPainters then
+    return false
+  end
+  local fn = wm.kbKeyPainters[prevKey]
+  if not fn then return false end
+  local foc = wm.kbGetFocus and wm.kbGetFocus() or 0
+  local idx = wm.kbKeyBtnIdx and wm.kbKeyBtnIdx[prevKey] or -1
+  fn(foc == idx)
+  return true
+end
+
+-- Re-mask a peeked password character in 2 LVGL ops without redrawing the 38-key screen.
+function M.expireKbPeek(wm)
+  if not wm then return false end
+  wm.kbPeekUntil = 0
+  if wm.kbEditing or wm.kbCaretMode or not wm.kbPaintField then
+    return false
+  end
+  wm.kbPaintField()
+  return true
+end
+
 local function clampKbCursor(wm, kbText, kbMode)
   if not wm then return #kbText + 1 end
+  local maxPos = #kbText + 1
   if wm.kbLastMode ~= kbMode then
     wm.kbLastMode = kbMode
-    wm.kbCursor = #kbText + 1
+    wm.kbCursor = maxPos
     wm.kbEditing = false
     wm.kbCaretMode = false
     wm.kbEditPrev = nil
   end
-  local maxPos = #kbText + 1
+  -- In normal QWERTY mode (no visible caret), always insert & backspace at the end of the text!
+  if not wm.kbCaretMode and not wm.kbEditing then
+    wm.kbCursor = maxPos
+    return maxPos
+  end
   local cur = wm.kbCursor or maxPos
   if cur < 1 then cur = 1 end
   if cur > maxPos then cur = maxPos end
@@ -236,23 +291,45 @@ function M.drawKeyboard(ctx, now)
   local kbText = kb.text or ""
   local kbLayer = kb.layer or 1
   local maxLen = meta.maxLen or 32
+  local buttons = ctx.getButtons()
 
   ctx.addNavBtn(8, 5, 34, 26, "", -1, C.SURF, C.TEXT2, C.BORDER, function()
     ctx.closeKb()
   end, "KB_BACK", true, 6, C.SURF)
+  if buttons[#buttons] then buttons[#buttons].isBack = true end
   lcd.drawText(50, P.vcenter(0, 36, P.FH_STD), meta.title, C.TEXT + BOLD)
 
   local isPass = (kb.mode == "wifi_pass" or kb.mode == "wifi_manual_pass" or kb.mode == "server_auth")
   local wm = ctx.wifiMgr
-  local revealed = (not isPass) or (wm and wm.kbReveal == true)
-  local peekActive = isPass and (not revealed) and wm and ((wm.kbPeekUntil or 0) > now) and (#kbText > 0)
-  local activeKey = (wm and (wm.kbActiveUntil or 0) > now) and wm.kbActiveKey or nil
   local activeInk = C.ACC_INK or C.BG
+  local keyPainters = {}
+  local keyBtnIdx = {}
+  if wm then
+    wm.kbKeyPainters = keyPainters
+    wm.kbKeyBtnIdx = keyBtnIdx
+    wm.kbGetFocus = ctx.getFocus
+    wm.kbFastPainted = false
+  end
+
+  local function isKeyPressed(keyId)
+    return wm ~= nil and (wm.kbActiveUntil or 0) > getTime() and wm.kbActiveKey == keyId
+  end
+
+  local function repaintKey(keyId)
+    if not keyId then return false end
+    local fn = keyPainters[keyId]
+    if not fn then return false end
+    local idx = keyBtnIdx[keyId] or -1
+    fn(ctx.getFocus() == idx)
+    return true
+  end
+
   local function markKeyActive(keyId)
-    if wm then
-      wm.kbActiveKey = keyId
-      wm.kbActiveUntil = getTime() + 8
-    end
+    if not wm then return nil end
+    local prevKey = wm.kbActiveKey
+    wm.kbActiveKey = keyId
+    wm.kbActiveUntil = getTime() + 8
+    return prevKey
   end
 
   local cur = clampKbCursor(wm, kbText, kb.mode)
@@ -265,6 +342,7 @@ function M.drawKeyboard(ctx, now)
       ctx.setKbText("")
       ctx.submitKb()
     end, "KB_AUTO_LAN", true, 6)
+    if buttons[#buttons] then buttons[#buttons].skipFirstWheel = true end
   elseif editing or caretMode then
     local modeTxt = editing and "Wheel: char" or "Wheel: cursor"
     if ctx.drawPill then
@@ -279,99 +357,137 @@ function M.drawKeyboard(ctx, now)
   local maxFieldW = boxW - 18
   local textX0 = 15
 
-  -- Compute proportional display chars & widths for natural letter spacing and touch cursor placement
-  local dispCh, dispW = {}, {}
-  local nSlots = #kbText + 1
-  for pos = 1, nSlots do
-    local isCur = (pos == cur)
-    local ch = ""
-    if pos <= #kbText then
-      if revealed or (peekActive and pos == cur) or (peekActive and cur > #kbText and pos == #kbText) or (editing and isCur) then
-        ch = string.sub(kbText, pos, pos)
+  -- Compute proportional character slots on demand (only needed when caret/inline-edit is active or field is tapped)
+  local function computeFieldLayout(txt, curPos, nowTick)
+    local rev = (not isPass) or (wm and wm.kbReveal == true)
+    local peek = isPass and (not rev) and wm and ((wm.kbPeekUntil or 0) > nowTick) and (#txt > 0)
+    local dispCh, dispW = {}, {}
+    local nSlots = #txt + 1
+    for pos = 1, nSlots do
+      local isCur = (pos == curPos)
+      local ch = ""
+      if pos <= #txt then
+        if rev or (peek and pos == curPos) or (peek and curPos > #txt and pos == #txt) or ((wm and wm.kbEditing) and isCur) then
+          ch = string.sub(txt, pos, pos)
+        else
+          ch = "*"
+        end
+      end
+      dispCh[pos] = ch
+      if ch == "" then
+        dispW[pos] = 8
+      elseif ch == " " then
+        dispW[pos] = 5
       else
-        ch = "*"
+        dispW[pos] = math.max(5, P.measureTextW(ch, BOLD, false) + 1)
       end
     end
-    dispCh[pos] = ch
-    if ch == "" then
-      dispW[pos] = 8
-    elseif ch == " " then
-      dispW[pos] = 5
-    else
-      dispW[pos] = math.max(5, P.measureTextW(ch, BOLD, false) + 1)
-    end
-  end
-  local viewStart = 1
-  do
+    local vStart = 1
     local acc = 0
-    for pos = cur, 1, -1 do
+    for pos = curPos, 1, -1 do
       acc = acc + dispW[pos]
       if acc > maxFieldW then
-        viewStart = math.min(cur, pos + 1)
+        vStart = math.min(curPos, pos + 1)
         break
       end
     end
-  end
-  local visX, visW, lastPos = {}, {}, viewStart - 1
-  do
+    local vX, vW, lPos = {}, {}, vStart - 1
     local cx = textX0
-    for pos = viewStart, nSlots do
-      if pos > viewStart and (cx - textX0 + dispW[pos]) > maxFieldW then break end
-      visX[pos] = cx
-      visW[pos] = dispW[pos]
+    for pos = vStart, nSlots do
+      if pos > vStart and (cx - textX0 + dispW[pos]) > maxFieldW then break end
+      vX[pos] = cx
+      vW[pos] = dispW[pos]
       cx = cx + dispW[pos]
-      lastPos = pos
+      lPos = pos
     end
+    return dispCh, vStart, lPos, vX, vW
   end
 
-  local buttons = ctx.getButtons()
+  -- Fast 2-LVGL-op input box content painter for instant touch/wheel typing without redrawing keys
+  local function drawStandardFieldText(txt, nowTick)
+    if txt == "" then
+      lcd.drawText(textX0, P.vcenter(boxY, boxH, P.FH_SML), meta.placeholder, C.MUTED + SMLSIZE)
+      return
+    end
+    local rev = (not isPass) or (wm and wm.kbReveal == true)
+    local peek = isPass and (not rev) and wm and ((wm.kbPeekUntil or 0) > nowTick)
+    local disp
+    if rev then
+      disp = txt
+    elseif peek then
+      disp = (#txt > 1 and string.rep("*", #txt - 1) or "") .. string.sub(txt, #txt, #txt)
+    else
+      disp = string.rep("*", #txt)
+    end
+    if P.measureTextW(disp, BOLD, false) > maxFieldW then
+      while #disp > 1 and P.measureTextW(disp, BOLD, false) > maxFieldW do
+        disp = string.sub(disp, 2)
+      end
+    end
+    lcd.drawText(textX0, P.vcenter(boxY, boxH, P.FH_STD), disp, C.TEXT + BOLD)
+  end
+
+  local function paintFieldFast()
+    lcd.drawFilledRectangle(boxX + 2, boxY + 2, boxW - 4, boxH - 4, C.BG)
+    drawStandardFieldText(ctx.getKb().text or "", getTime())
+  end
+  if wm then wm.kbPaintField = paintFieldFast end
+
   local focusIdx = ctx.getFocus()
   local fieldIdx = #buttons + 1
   buttons[fieldIdx] = {
     x = boxX, y = boxY, w = boxW, h = boxH,
-    label = "KB_FIELD", target = "KB_FIELD", bypass = true, instantTouch = true,
+    label = "KB_FIELD", target = "KB_FIELD",
+    bypass = true, instantTouch = true, touchOnly = true, noClickTone = true,
     action = function(touchPt)
+      local curTxt = ctx.getKb().text or ""
+      local curLayer = ctx.getKb().layer or 1
+      local curNow = clampKbCursor(wm, curTxt, ctx.getKb().mode)
+      local isEdNow = (wm and wm.kbEditing == true)
       if touchPt and touchPt.x then
-        local clicked = lastPos
-        for pos = viewStart, lastPos do
-          if touchPt.x < (visX[pos] + visW[pos]) then clicked = pos; break end
+        local _, vStart, lPos, vX, vW = computeFieldLayout(curTxt, curNow, getTime())
+        local clicked = lPos
+        for pos = vStart, lPos do
+          if touchPt.x < (vX[pos] + vW[pos]) then clicked = pos; break end
         end
         if clicked < 1 then clicked = 1 end
-        if clicked > #kbText + 1 then clicked = #kbText + 1 end
-        if clicked == cur then
-          if editing then
+        if clicked > #curTxt + 1 then clicked = #curTxt + 1 end
+        if clicked == curNow then
+          if isEdNow then
             wm.kbEditing = false
             wm.kbCaretMode = true
             wm.kbEditPrev = nil
-            wm.kbCursor = (cur >= #kbText) and math.min(maxLen, cur + 1) or cur
+            wm.kbCursor = (curNow >= #curTxt) and math.min(maxLen, curNow + 1) or curNow
           elseif not (wm and wm.kbCaretMode) then
-            if wm then wm.kbCaretMode = true; wm.kbBlinkAnchor = getTime() end
+            if wm then wm.kbCaretMode = true; wm.kbCursor = clicked; wm.kbBlinkAnchor = getTime() end
             playKeyTap(1200, -10)
           else
             if wm then wm.kbBlinkAnchor = getTime() end
-            enterInlineEdit(ctx, wm, kbText, kbLayer, maxLen)
+            enterInlineEdit(ctx, wm, curTxt, curLayer, maxLen)
           end
         else
-          wm.kbEditing = false
-          wm.kbCaretMode = true
-          wm.kbEditPrev = nil
-          wm.kbCursor = clicked
-          wm.kbBlinkAnchor = getTime()
+          if wm then
+            wm.kbEditing = false
+            wm.kbCaretMode = true
+            wm.kbEditPrev = nil
+            wm.kbCursor = clicked
+            wm.kbBlinkAnchor = getTime()
+          end
           playKeyTap(1200, -10)
         end
       else
-        if editing then
+        if isEdNow then
           wm.kbEditing = false
           wm.kbCaretMode = true
           wm.kbEditPrev = nil
-          wm.kbCursor = (cur >= #kbText) and math.min(maxLen, cur + 1) or cur
+          wm.kbCursor = (curNow >= #curTxt) and math.min(maxLen, curNow + 1) or curNow
           wm.kbBlinkAnchor = getTime()
         elseif not (wm and wm.kbCaretMode) then
           if wm then wm.kbCaretMode = true; wm.kbBlinkAnchor = getTime() end
           playKeyTap(1200, -10)
         else
           if wm then wm.kbBlinkAnchor = getTime() end
-          enterInlineEdit(ctx, wm, kbText, kbLayer, maxLen)
+          enterInlineEdit(ctx, wm, curTxt, curLayer, maxLen)
         end
       end
     end,
@@ -380,64 +496,89 @@ function M.drawKeyboard(ctx, now)
     P.repaintBoxBorder(boxX, boxY, boxW, boxH, (editing or caretMode or foc) and C.ACCENT or C.BORD_HI, C.BG)
   end
   ctx.drawBox(boxX, boxY, boxW, boxH, C.BG, (editing or caretMode or focusIdx == fieldIdx) and C.ACCENT or C.BORD_HI, 7, C.BG)
-  if kbText ~= "" then
-    if not editing and not caretMode then
-      -- Fast 1-LVGL-op string draw in standard touch mode
-      local visChars = {}
-      for pos = viewStart, math.min(lastPos, #kbText) do
-        visChars[#visChars + 1] = dispCh[pos]
-      end
-      lcd.drawText(textX0, P.vcenter(boxY, boxH, P.FH_STD), table.concat(visChars), C.TEXT + BOLD)
-    else
-      for pos = viewStart, lastPos do
-        local cx = visX[pos]
-        local cw = visW[pos]
-        local isCur = (pos == cur)
-        local ch = dispCh[pos]
-        if isCur and editing then
-          lcd.drawFilledRectangle(cx - 1, boxY + 6, cw + 1, 22, C.ACCENT)
-          if ch ~= "" then
-            lcd.drawText(cx + math.floor(cw / 2), P.vcenter(boxY, boxH, P.FH_STD), ch, activeInk + CENTER + BOLD)
-          end
-          if blinkOn then
-            lcd.drawFilledRectangle(cx, boxY + 30, math.max(5, cw - 1), 3, C.ACCENT)
-          end
-        else
-          if ch ~= "" then
-            lcd.drawText(cx + math.floor(cw / 2), P.vcenter(boxY, boxH, P.FH_STD), ch, C.TEXT + CENTER + BOLD)
-          end
-          if isCur and caretMode and blinkOn then
-            lcd.drawFilledRectangle(cx, boxY + 29, math.max(5, cw - 1), 3, C.ACCENT)
-          end
+  if not editing and not caretMode then
+    drawStandardFieldText(kbText, now)
+  elseif kbText ~= "" then
+    local dispCh, viewStart, lastPos, visX, visW = computeFieldLayout(kbText, cur, now)
+    for pos = viewStart, lastPos do
+      local cx = visX[pos]
+      local cw = visW[pos]
+      local isCur = (pos == cur)
+      local ch = dispCh[pos]
+      if isCur and editing then
+        lcd.drawFilledRectangle(cx - 1, boxY + 6, cw + 1, 22, C.ACCENT)
+        if ch ~= "" then
+          lcd.drawText(cx + math.floor(cw / 2), P.vcenter(boxY, boxH, P.FH_STD), ch, activeInk + CENTER + BOLD)
+        end
+        if blinkOn then
+          lcd.drawFilledRectangle(cx, boxY + 30, math.max(5, cw - 1), 3, C.ACCENT)
+        end
+      else
+        if ch ~= "" then
+          lcd.drawText(cx + math.floor(cw / 2), P.vcenter(boxY, boxH, P.FH_STD), ch, C.TEXT + CENTER + BOLD)
+        end
+        if isCur and caretMode and blinkOn then
+          lcd.drawFilledRectangle(cx, boxY + 29, math.max(5, cw - 1), 3, C.ACCENT)
         end
       end
     end
   else
-    if (editing or caretMode) and blinkOn then
+    if blinkOn then
       lcd.drawFilledRectangle(textX0, boxY + 29, 8, 3, C.ACCENT)
     end
-    lcd.drawText((editing or caretMode) and (textX0 + 12) or textX0, P.vcenter(boxY, boxH, P.FH_SML), meta.placeholder, C.MUTED + SMLSIZE)
+    lcd.drawText(textX0 + 12, P.vcenter(boxY, boxH, P.FH_SML), meta.placeholder, C.MUTED + SMLSIZE)
   end
 
   if isPass then
-    local revAct = (activeKey == "KB_REVEAL")
-    ctx.addBtn(432, boxY, 42, boxH, "", revAct and C.ACCENT or (revealed and C.ACC_BG or C.SURF2), revAct and activeInk or (revealed and C.ACCENT or C.TEXT2), revAct and C.ACCENT or (revealed and C.ACC_BORD or C.BORD_HI), function()
-      if wm then
-        wm.kbReveal = not wm.kbReveal
-        wm.kbPeekUntil = 0
-      end
-      markKeyActive("KB_REVEAL")
-      playKeyTap(1280, -10)
-    end, "KB_REVEAL", true, 7)
-    if buttons[#buttons] then buttons[#buttons].instantTouch = true end
-    P.drawEyeIcon(453, boxY + math.floor(boxH / 2), revAct and activeInk or (revealed and C.ACCENT or C.TEXT2), revealed)
+    local revIdx = #buttons + 1
+    local function paintReveal(foc)
+      local revAct = isKeyPressed("KB_REVEAL")
+      local revOn = (wm and wm.kbReveal == true)
+      local bg = revAct and C.ACCENT or (revOn and C.ACC_BG or C.SURF2)
+      local fg = revAct and activeInk or ((revOn or foc) and C.ACCENT or C.TEXT2)
+      local bd = (revAct or foc) and C.ACCENT or (revOn and C.ACC_BORD or C.BORD_HI)
+      ctx.drawBox(432, boxY, 42, boxH, bg, bd, 7, C.BG)
+      P.drawEyeIcon(453, boxY + math.floor(boxH / 2), fg, revOn)
+    end
+    keyPainters["KB_REVEAL"] = paintReveal
+    keyBtnIdx["KB_REVEAL"] = revIdx
+    buttons[revIdx] = {
+      x = 432, y = boxY, w = 42, h = boxH,
+      label = "KB_REVEAL", target = "KB_REVEAL",
+      bypass = true, instantTouch = true, noClickTone = true, skipFirstWheel = true,
+      repaint = paintReveal,
+      action = function()
+        if wm then
+          wm.kbReveal = not wm.kbReveal
+          wm.kbPeekUntil = 0
+        end
+        local prevKey = markKeyActive("KB_REVEAL")
+        playKeyTap(1280, -10)
+        if wm and not wm.kbEditing and not wm.kbCaretMode then
+          if prevKey and prevKey ~= "KB_REVEAL" then repaintKey(prevKey) end
+          repaintKey("KB_REVEAL")
+          paintFieldFast()
+          wm.kbFastPainted = true
+        end
+      end,
+    }
+    paintReveal(focusIdx == revIdx)
+  end
+
+  local function finishFastTyping(prevKey, keyId)
+    if wm and not wm.kbEditing and not wm.kbCaretMode then
+      if prevKey and prevKey ~= keyId then repaintKey(prevKey) end
+      repaintKey(keyId)
+      paintFieldFast()
+      wm.kbFastPainted = true
+    end
   end
 
   local function insertOrReplaceChar(ch, keyId, toneFreq)
     local curTxt = ctx.getKb().text or ""
     local cPos = clampKbCursor(wm, curTxt, ctx.getKb().mode)
     if wm then wm.awaitingPass = false; wm.kbBlinkAnchor = getTime() end
-    markKeyActive(keyId)
+    local prevKey = markKeyActive(keyId)
     if wm and wm.kbEditing and cPos <= #curTxt then
       ctx.setKbText(applyCharAt(curTxt, cPos, ch))
       wm.kbEditing = false
@@ -446,47 +587,80 @@ function M.drawKeyboard(ctx, now)
       if isPass and not wm.kbReveal then wm.kbPeekUntil = getTime() + 90 end
       playKeyTap(toneFreq or 1560, -18)
     elseif #curTxt < maxLen then
-      local before = cPos > 1 and string.sub(curTxt, 1, cPos - 1) or ""
-      local after  = cPos <= #curTxt and string.sub(curTxt, cPos) or ""
-      ctx.setKbText(before .. ch .. after)
-      if wm then wm.kbCursor = cPos + 1 end
+      if wm and (wm.kbCaretMode or wm.kbEditing) then
+        local before = cPos > 1 and string.sub(curTxt, 1, cPos - 1) or ""
+        local after  = cPos <= #curTxt and string.sub(curTxt, cPos) or ""
+        ctx.setKbText(before .. ch .. after)
+        wm.kbCursor = cPos + 1
+      else
+        local nextTxt = curTxt .. ch
+        ctx.setKbText(nextTxt)
+        if wm then wm.kbCursor = #nextTxt + 1 end
+      end
       if isPass and wm and not wm.kbReveal then wm.kbPeekUntil = getTime() + 90 end
       playKeyTap(toneFreq or 1560, -18)
+      finishFastTyping(prevKey, keyId)
+    else
+      playKeyTap(720, -12)
+      finishFastTyping(prevKey, keyId)
     end
   end
 
   local function doBackspace()
-    markKeyActive("KB_BKSP")
+    local prevKey = markKeyActive("KB_BKSP")
     local curTxt = ctx.getKb().text or ""
     if #curTxt > 0 then
       if wm then
         wm.awaitingPass = false
         wm.kbPeekUntil = 0
       end
-      local cPos = clampKbCursor(wm, curTxt, ctx.getKb().mode)
-      local isEd = (wm and wm.kbEditing == true)
-      local delPos = (isEd and cPos <= #curTxt) and cPos or (cPos > 1 and (cPos - 1) or 1)
-      local nextTxt = (delPos > 1 and string.sub(curTxt, 1, delPos - 1) or "") .. string.sub(curTxt, delPos + 1)
-      ctx.setKbText(nextTxt)
-      if wm then
+      if wm and wm.kbEditing then
+        local cPos = clampKbCursor(wm, curTxt, ctx.getKb().mode)
+        local delPos = math.min(#curTxt, math.max(1, cPos))
+        local nextTxt = (delPos > 1 and string.sub(curTxt, 1, delPos - 1) or "") .. string.sub(curTxt, delPos + 1)
+        ctx.setKbText(nextTxt)
         wm.kbEditing = false
         wm.kbEditPrev = nil
         wm.kbCursor = math.max(1, math.min(#nextTxt + 1, delPos))
         wm.kbBlinkAnchor = getTime()
+        playKeyTap(940, -14)
+      elseif wm and wm.kbCaretMode then
+        local cPos = clampKbCursor(wm, curTxt, ctx.getKb().mode)
+        if cPos > 1 then
+          local delPos = cPos - 1
+          local nextTxt = (delPos > 1 and string.sub(curTxt, 1, delPos - 1) or "") .. string.sub(curTxt, delPos + 1)
+          ctx.setKbText(nextTxt)
+          wm.kbCursor = delPos
+          wm.kbBlinkAnchor = getTime()
+          playKeyTap(940, -14)
+        else
+          playKeyTap(720, -12)
+        end
+      else
+        local nextTxt = string.sub(curTxt, 1, #curTxt - 1)
+        ctx.setKbText(nextTxt)
+        if wm then
+          wm.kbCursor = #nextTxt + 1
+          wm.kbBlinkAnchor = getTime()
+        end
+        playKeyTap(940, -14)
+        finishFastTyping(prevKey, "KB_BKSP")
       end
-      playKeyTap(940, -14)
+    else
+      playKeyTap(720, -12)
+      finishFastTyping(prevKey, "KB_BKSP")
     end
   end
 
   -- Helper to register a 1-rect rounded keycap (0 border LVGL ops when unfocused, 4-line border on focus)
-  local function addKeyCap(kx, ky, kw, kh, lbl, target, isMod, isLatched, iconKind, iconAccent, instant, fn)
+  local function addKeyCap(kx, ky, kw, kh, lbl, target, isMod, isLatched, iconKind, iconAccent, instant, ownTone, fn)
     local idx = #buttons + 1
-    local pressed = (activeKey == target)
     local baseBg = isLatched and C.ACC_BG or (isMod and C.SURF2 or C.SURF3)
     local baseFg = isLatched and C.ACCENT or (isMod and C.TEXT2 or C.TEXT)
     local cx, cy = kx + math.floor(kw / 2), ky + math.floor(kh / 2)
     local ty = P.vcenter(ky, kh, P.FH_SML)
     local function paint(foc)
+      local pressed = isKeyPressed(target)
       local bg = pressed and C.ACCENT or (foc and C.ACC_BG or baseBg)
       local fg = pressed and activeInk or (foc and C.ACCENT or baseFg)
       drawKeyCap(kx, ky, kw, kh, bg, C.BG)
@@ -505,14 +679,17 @@ function M.drawKeyboard(ctx, now)
         lcd.drawText(cx, ty, lbl, fg + CENTER + SMLSIZE)
       end
     end
+    keyPainters[target] = paint
+    keyBtnIdx[target] = idx
     buttons[idx] = {
       x = kx, y = ky, w = kw, h = kh,
       label = lbl ~= "" and lbl or target, target = target,
-      bypass = true, instantTouch = instant,
+      bypass = true, instantTouch = instant, noClickTone = ownTone,
       action = fn,
       repaint = paint,
     }
     paint(focusIdx == idx)
+    return idx
   end
 
   local rows = KB_ROWS[kbLayer] or KB_ROWS[1]
@@ -521,7 +698,7 @@ function M.drawKeyboard(ctx, now)
 
   -- Row 1: [1# / abc (42)] + 10 keys (34 each, 3px gap) + [Backspace (53)] = 468px (x=6..474)
   local symLbl = (kbLayer == 3) and "abc" or "1#"
-  addKeyCap(6, y1, 42, kh, symLbl, "KB_SYM", true, kbLayer == 3, nil, false, true, function()
+  addKeyCap(6, y1, 42, kh, symLbl, "KB_SYM", true, kbLayer == 3, nil, false, true, true, function()
     markKeyActive("KB_SYM")
     local nxt = (kbLayer == 3) and 1 or 3
     ctx.setKbLayer(nxt)
@@ -534,16 +711,16 @@ function M.drawKeyboard(ctx, now)
       local ch = string.sub(r1, c, c)
       local keyId = "KEY_" .. ch
       local kx = 51 + (c - 1) * 37
-      addKeyCap(kx, y1, 34, kh, ch, keyId, false, false, nil, false, true, function()
+      addKeyCap(kx, y1, 34, kh, ch, keyId, false, false, nil, false, true, true, function()
         insertOrReplaceChar(ch, keyId, 1560)
       end)
     end
   end
-  addKeyCap(421, y1, 53, kh, "", "KB_BKSP", true, false, "bksp", false, true, doBackspace)
+  addKeyCap(421, y1, 53, kh, "", "KB_BKSP", true, false, "bksp", false, true, true, doBackspace)
 
   -- Row 2: [ABC / abc (59)] + 9 staggered keys (34 each, 3px gap, x=68..398) + [Return (73)] = 468px
   local capsLbl = (kbLayer == 2) and "abc" or "ABC"
-  addKeyCap(6, y2, 59, kh, capsLbl, "KB_CAPS", true, kbLayer == 2, nil, false, true, function()
+  addKeyCap(6, y2, 59, kh, capsLbl, "KB_CAPS", true, kbLayer == 2, nil, false, true, true, function()
     markKeyActive("KB_CAPS")
     local nxt = (kbLayer == 2) and 1 or 2
     ctx.setKbLayer(nxt)
@@ -556,12 +733,12 @@ function M.drawKeyboard(ctx, now)
       local ch = string.sub(r2, c, c)
       local keyId = "KEY_" .. ch
       local kx = 68 + (c - 1) * 37
-      addKeyCap(kx, y2, 34, kh, ch, keyId, kbLayer == 3, false, nil, false, true, function()
+      addKeyCap(kx, y2, 34, kh, ch, keyId, kbLayer == 3, false, nil, false, true, true, function()
         insertOrReplaceChar(ch, keyId, 1560)
       end)
     end
   end
-  addKeyCap(401, y2, 73, kh, "", "KB_ENTER", true, false, "enter", false, false, function()
+  addKeyCap(401, y2, 73, kh, "", "KB_ENTER", true, false, "enter", false, false, false, function()
     ctx.submitKb()
   end)
 
@@ -574,22 +751,23 @@ function M.drawKeyboard(ctx, now)
       local ch = string.sub(r3, c, c)
       local keyId = "KEY_" .. ch
       local isPunc = (kbLayer == 3) or (c <= 2) or (c >= 10)
-      addKeyCap(r3X[c], y3, r3W[c], kh, ch, keyId, isPunc, false, nil, false, true, function()
+      addKeyCap(r3X[c], y3, r3W[c], kh, ch, keyId, isPunc, false, nil, false, true, true, function()
         insertOrReplaceChar(ch, keyId, 1560)
       end)
     end
   end
 
   -- Row 4 (no left/right caret buttons): [Hide KB (80)] + [Wide Spacebar (296)] + [Confirm Check (84)] = 468px
-  addKeyCap(6, y4, 80, kh, "", "KB_CANCEL", true, false, "dismiss", false, false, function()
+  addKeyCap(6, y4, 80, kh, "", "KB_CANCEL", true, false, "dismiss", false, false, false, function()
     ctx.closeKb()
   end)
-  addKeyCap(90, y4, 296, kh, "", "KB_SPACE", false, false, nil, false, true, function()
+  addKeyCap(90, y4, 296, kh, "", "KB_SPACE", false, false, nil, false, true, true, function()
     insertOrReplaceChar(" ", "KB_SPACE", 1320)
   end)
-  addKeyCap(390, y4, 84, kh, "", "KB_SUBMIT", true, false, "check", true, false, function()
+  local subIdx = addKeyCap(390, y4, 84, kh, "", "KB_SUBMIT", true, false, "check", true, false, false, function()
     ctx.submitKb()
   end)
+  if wm then wm.kbSubmitIdx = subIdx end
 end
 
 -- Merge an incoming PAGE_BP_WIFI (0x0F) packet without dropping already-shown networks during
@@ -940,9 +1118,10 @@ function M.cycleWheel(buttons, focusIdx, event, listOnly)
   end
   if event == EVT_VIRTUAL_NEXT then
     if pos == 0 then
-      -- First wheel step lands on the first content control, not the header Back button
+      -- First wheel step lands on the first content control, not the header Back/aux button
       for k = 1, #eligible do
-        if not buttons[eligible[k]].isBack then return eligible[k] end
+        local eb = buttons[eligible[k]]
+        if not eb.isBack and not eb.skipFirstWheel then return eligible[k] end
       end
       return eligible[1]
     end

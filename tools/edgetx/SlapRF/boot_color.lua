@@ -384,10 +384,8 @@ local function openKeyboard(mode, initial)
   kbMode = mode
   kbText = initial or ""
   kbLayer = (mode == "callsign") and 2 or 1
-  wifiMgr.kbReveal = false
-  wifiMgr.kbPeekUntil = 0
-  wifiMgr.kbActiveKey = nil
-  wifiMgr.kbActiveUntil = 0
+  _N.resetKb(wifiMgr, mode, kbText)
+  wifiMgr.awaitingPass = false
   wifiMgr.swallowTouchEnd = false
   focusIdx = 0
   uiDirty = true
@@ -815,6 +813,20 @@ local function drainCRSF()
       local pg = d[4]
       if pg == PAGE_BP_LINK then parseBackpackStatus(d)
       elseif pg == PAGE_BP_WIFI then parseBackpackWifiList(d)
+      elseif pg == 0x0E and #d >= 6 then
+        handleBpAck(d[5] or 0)
+        local plen = math.min(48, d[6] or 0)
+        local chars = {}
+        for i = 1, plen do
+          local b = d[6 + i] or 0
+          if b >= 32 and b <= 126 then chars[#chars + 1] = string.char(b) end
+        end
+        if kbMode == "wifi_pass" and wifiMgr.awaitingPass then
+          kbText = table.concat(chars)
+          wifiMgr.kbCursor = #kbText + 1
+          wifiMgr.awaitingPass = false
+          uiDirty = true
+        end
       elseif pg == PAGE_DIR_SESSIONS then parseUnifiedEvents(d)
       elseif pg == PAGE_CLAIM_UID then parseClaimPage(d)
       elseif pg == PAGE_ERROR then parseErrorPage(d)
@@ -1532,10 +1544,18 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if b.instantTouch and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          local prevFoc = focusIdx
           focusIdx = 0
           wifiMgr.swallowTouchEnd = true
-          uiDirty = true
+          wifiMgr.kbFastPainted = false
           if b.action then _P.fire(b, touch) end
+          if kbMode and wifiMgr.kbFastPainted then
+            if prevFoc > 0 and prevFoc ~= i and buttons[prevFoc] and buttons[prevFoc].repaint then
+              buttons[prevFoc].repaint(false)
+            end
+          else
+            uiDirty = true
+          end
           return false
         end
       end
@@ -1554,8 +1574,17 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if (not b.wheelOnly) and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          focusIdx = 0; uiDirty = true
+          local prevFoc = focusIdx
+          focusIdx = 0
+          wifiMgr.kbFastPainted = false
           if b.action then _P.fire(b, touch) end
+          if kbMode and wifiMgr.kbFastPainted then
+            if prevFoc > 0 and prevFoc ~= i and buttons[prevFoc] and buttons[prevFoc].repaint then
+              buttons[prevFoc].repaint(false)
+            end
+          else
+            uiDirty = true
+          end
           return false
         end
       end
@@ -1587,9 +1616,17 @@ local function handleEvents(event, touch)
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
     end
   elseif event == EVT_VIRTUAL_ENTER then
-    uiDirty = true
-    local b = buttons[focusIdx > 0 and focusIdx or 1]
-    if b and b.action then _P.fire(b) end
+    if kbMode then
+      local idx = focusIdx > 0 and focusIdx or (wifiMgr.kbSubmitIdx or 1)
+      local b = buttons[idx]
+      wifiMgr.kbFastPainted = false
+      if b and b.action then _P.fire(b) end
+      if not (kbMode and wifiMgr.kbFastPainted) then uiDirty = true end
+    else
+      uiDirty = true
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then _P.fire(b) end
+    end
   end
   return false
 end
@@ -1807,8 +1844,9 @@ local function run(event, touch)
     local isSlide = (EVT_TOUCH_SLIDE and event == EVT_TOUCH_SLIDE)
     local isFirst = (EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST)
     local wasSwallow = wifiMgr.swallowTouchEnd
+    wifiMgr.kbFastPainted = false
     if handleEvents(event, touch) then return 1 end
-    if (not isWheelStep) and (not isSlide) and (not isFirst) and (not wasSwallow) then
+    if (not isWheelStep) and (not isSlide) and (not isFirst) and (not wasSwallow) and not (kbMode and wifiMgr.kbFastPainted) then
       uiDirty = true
     end
   end
@@ -1829,12 +1867,21 @@ local function run(event, touch)
       if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
     end
     if (wifiMgr.kbActiveUntil or 0) > 0 and now >= wifiMgr.kbActiveUntil then
-      wifiMgr.kbActiveUntil = 0; wifiMgr.kbActiveKey = nil; uiDirty = true
+      if not _N.clearActiveKbKey(wifiMgr) then uiDirty = true end
     end
     if (wifiMgr.kbPeekUntil or 0) > 0 and now >= wifiMgr.kbPeekUntil then
-      wifiMgr.kbPeekUntil = 0; uiDirty = true
+      if not _N.expireKbPeek(wifiMgr) then uiDirty = true end
     end
     if isWheelStep and (not uiDirty) and focusIdx ~= prevFocus then
+      if (wifiMgr.kbActiveUntil or 0) > 0 then
+        local ak = wifiMgr.kbActiveKey
+        local akIdx = wifiMgr.kbKeyBtnIdx and ak and wifiMgr.kbKeyBtnIdx[ak] or -1
+        if akIdx == prevFocus or akIdx == focusIdx then
+          wifiMgr.kbActiveUntil = 0; wifiMgr.kbActiveKey = nil
+        else
+          _N.clearActiveKbKey(wifiMgr)
+        end
+      end
       if _P.tryFastFocus(buttons, prevFocus, focusIdx) then return 0 end
       uiDirty = true
     end
