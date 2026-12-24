@@ -50,9 +50,11 @@ If you pad the leveled reference photo to `(1024, 1024)` using the exact same `I
 
 ---
 
-## 3. Stage 3: SlapRF Matte Carbon Vector Restyling & `evenodd` Screen Cutout
+## 3. Stage 3: Sleek SlapRF Dark-Graphite Vector Restyling & `evenodd` Screen Cutout
 
-Raw neural SVG traces contain noisy OCR text paths, uneven vertex counts, and opaque LCD rectangles. Rebuild or clean the final `<model>-console.svg` and `<model>-full.svg` against the exact Stage 2 coordinates using the SlapRF Matte Carbon palette so each asset stays compact (`8 KB` to `15 KB`), crisp at any Retina zoom, and visually unified across radio models.
+Raw neural SVG traces contain noisy OCR text paths, surface textures (such as carbon-fiber weaves), and opaque LCD rectangles. Rebuild or clean the final `<model>-console.svg` and `<model>-full.svg` against the exact Stage 2 coordinates using the **smooth, sleek SlapRF dark-graphite vector style** (modeled directly on `cmd/edgetx-sim/assets/tx16s-console.svg` and `tx16s-full.svg`) so each asset stays compact (`5 KB` to `15 KB`), crisp at any Retina zoom, and visually unified across radio models.
+
+**Never draw a carbon-fiber weave pattern or surface noise.** Even when the physical reference radio has a carbon-fiber shell or colored custom switch boots/stick ends, normalize the vector surface to smooth dark-graphite linear gradients (`#1c1e22` -> `#14161a` -> `#0e1013`), neutral dark hardware switches, subtle `#ffffff` specular rim lines, and subtle volt/emerald gimbal accents (`#d4ff3a` / `#34d399` on full-radio SVGs).
 
 ### Palette & Material Tokens
 | Element | Gradient / Fill | Stroke |
