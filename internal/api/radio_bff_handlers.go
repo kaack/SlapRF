@@ -2445,6 +2445,14 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		mySlot := s.resolvePilotSlotByUID(uid)
 		if mySlot > 0 {
 			dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/laps?slotIndex=%d", mySlot), nil)
+			ck := uid
+			if ck == "" {
+				ck = "_default"
+			}
+			s.radioMu.Lock()
+			s.ensureRadioMapsLocked()
+			s.radioHistBaseByID[ck] = 0
+			s.radioMu.Unlock()
 			curPage = radioPagePracPilotHist
 			curOff = 0x80
 		}
@@ -5221,6 +5229,8 @@ func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirec
 	if validCnt > 0 {
 		binary.LittleEndian.PutUint16(pkt[23:25], radioSecToCs(sumSec/float64(validCnt)))
 	}
+	// Exact 16-bit valid lap count at pkt[37..38] (avoids 255-lap cap on pkt[15])
+	binary.LittleEndian.PutUint16(pkt[37:39], radioClampU16(validCnt))
 	return pkt
 }
 

@@ -168,7 +168,7 @@ local me = {
   myLapCount = 0,
   histTotal = 0,
   histScroll = 0,
-  histBase = 0,
+  histBase = -1,
   histSectorCount = 0,
   pbLapIdx = 4095,
   lapCache = {},
@@ -475,7 +475,7 @@ local pushCRSF
 
 local function seekHistBase(newBase, visSc)
   local nb = math.max(0, math.min(2047, math.floor(newBase or 0)))
-  if nb == (me.histPendingBase or me.histBase or 0) then return end
+  if nb == (me.histPendingBase or me.histBase or -1) then return end
   -- Center the 8-lap immediate reply with 2 rows above visSc + all 5 visible rows + 1 below
   local relVis = math.max(0, math.min(23, math.floor((visSc or nb) - nb) - 2))
   local a0 = nb % 256
@@ -495,11 +495,18 @@ end
 
 local function ensureHistBase(sc)
   local tot = me.histTotal or 0
-  if tot <= 30 then
-    if (me.histBase or 0) ~= 0 or (me.histPendingBase or 0) ~= 0 then seekHistBase(0, sc) end
+  local curBase = me.histPendingBase or me.histBase
+  -- Always sync server radioHistBaseByID on first entry / reload / reconnect (histBase == -1)
+  if curBase == nil or curBase < 0 then
+    local nb = (tot <= 30) and 0 or math.max(0, math.min(math.max(0, tot - 30), sc - 12))
+    seekHistBase(nb, sc)
     return
   end
-  local base = me.histPendingBase or me.histBase or 0
+  if tot <= 30 then
+    if curBase ~= 0 then seekHistBase(0, sc) end
+    return
+  end
+  local base = curBase
   local needUp = base > 0 and sc < (base + 10)
   local needDown = (base + 30) < tot and (sc + 14) > (base + 30)
   if needUp or needDown then
@@ -604,7 +611,7 @@ local function activeBaseOffset()
   if claimMode or (wizMode and wizStep == 1) then return nextClaimPollOffset() end
   if not me.identityConfirmed or not me.sessConfirmed then return 3 end
   if pendingStepAfterClaim > 0 then return 0 end
-  if not wizMode and not claimMode and tab == 1 then return 4 end
+  if not wizMode and not claimMode and (tab == 0 or tab == 1) then return 4 end
   if not wizMode and not claimMode and tab == 3 then return nextHistPollOffset() end
   if not wizMode and not claimMode and tab == 4 then return 2 end
   if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
@@ -822,6 +829,8 @@ local function parseMainPage(d)
 
   if (d[25] or 0) == 0xFD then
     me.avgCs = (d[26] or 0) + (d[27] or 0) * 256
+    local laps16 = (d[40] or 0) + (d[41] or 0) * 256
+    if laps16 > 0 or me.laps == 0 then me.laps = laps16 end
     me.recent3 = {}
     for k = 0, 2 do
       local base = 28 + k * 4
@@ -891,7 +900,7 @@ local function parseHistPage(d)
     local pbHi = bit32.rshift(rawMeta, 4)
     local respRel = d[8] or 0
     local absStart = (me.histBase or 0) + respRel
-    if not me.histPendingBase then
+    if not me.histPendingBase and (me.histBase or -1) >= 0 then
       if not me.splitCache then me.splitCache = {} end
       for row = 0, 4 do
         local bCode = d[52 + row] or 0
@@ -927,13 +936,13 @@ local function parseHistPage(d)
       if (me.histScroll or 0) > 0 then
         me.histScroll = math.min(math.max(0, newTot - 1), me.histScroll + delta)
       end
-    elseif delta < 0 then
+    elseif delta ~= 0 then
       me.lapCache = {}
       me.splitCache = {}
     end
     me.myLapCount = cnt
     me.histTotal = newTot
-    if me.histPendingBase then return end
+    if me.histPendingBase or (me.histBase or -1) < 0 then return end
     local absStart = (me.histBase or 0) + respRel
     if not me.lapCache then me.lapCache = {} end
     for i = 1, cnt do
@@ -1171,6 +1180,10 @@ local function pollTelemetry()
       if playTone then playTone(1360, 55, 0) end
       -- Re-hydrate caches after reconnect/server restart.
       me.claimCache = {}
+      me.lapCache = {}
+      me.splitCache = {}
+      me.histBase = -1
+      me.histPendingBase = nil
       lastPollTick = 0
     end
   end

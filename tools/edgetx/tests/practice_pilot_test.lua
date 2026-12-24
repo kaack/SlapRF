@@ -25,21 +25,23 @@ test("My Practice renders 0xFD AVG LAP and last 3 laps", function()
   local d = { 0xEA, 0xCE, 0x53, 0x15, 0x0B, 1, 0x18, 0, 1, 1 }
   local nm = "OneEye "
   for i = 1, 7 do d[10 + i] = string.byte(nm, i) end
-  d[18] = 140
+  d[18] = 255 -- clamped u8
   d[19] = 0x35; d[20] = 0x05 -- 13.33s
   d[21] = 0x33; d[22] = 0x05 -- 13.31s
   d[23] = 0x9B; d[24] = 0x0F -- 39.95s
   d[25] = 0xFD
   d[26] = 0x68; d[27] = 0x05 -- 13.84s avg
-  d[28] = 140; d[29] = 0; d[30] = 0x35; d[31] = 0x05
-  d[32] = 139; d[33] = 0; d[34] = 0x48; d[35] = 0x05
-  d[36] = 138; d[37] = 0; d[38] = 0x33; d[39] = 0x05
-  for i = 40, 56 do d[i] = 0 end
+  d[28] = 483 % 256; d[29] = math.floor(483 / 256); d[30] = 0x35; d[31] = 0x05
+  d[32] = 482 % 256; d[33] = math.floor(482 / 256); d[34] = 0x48; d[35] = 0x05
+  d[36] = 481 % 256; d[37] = math.floor(481 / 256); d[38] = 0x33; d[39] = 0x05
+  d[40] = 483 % 256; d[41] = math.floor(483 / 256) -- exact 16-bit lap count > 255
+  for i = 42, 56 do d[i] = 0 end
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
   nowTick = nowTick + 20
   local drawn = captureDrawText(function() pp.run(0, nil) end)
   assertContains(drawn, "My Practice", "My Practice title")
   assertContains(drawn, "AVG LAP", "AVG LAP card")
+  assertContains(drawn, "LAST LAP  |  483 LAPS", "My Practice must display exact 16-bit lap count (>255)")
 end)
 
 test("Multi-band channel chooser pins active slots and never swaps on A5 claim", function()
@@ -115,6 +117,7 @@ test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and
   local pp = newPracticePilot()
   enterLapsTab(pp)
 
+  -- 0x50 initial sync ACK (since histBase starts at -1 to prevent stale server base desync)
   local h1 = { 0xEA, 0xCE, 0x53, 0x16, 0x82, 1, 2, 0 }
   h1[9] = 2; h1[10] = 0; h1[11] = 2; h1[12] = 0; h1[13] = 0x34; h1[14] = 0x05
   h1[15] = 1; h1[16] = 0; h1[17] = 1; h1[18] = 2; h1[19] = 0x33; h1[20] = 0x05
@@ -126,6 +129,8 @@ test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and
   h2[13] = s3 % 256; h2[14] = math.floor(s3 / 256)
   for i = 15, 56 do h2[i] = 0 end
   h2[49] = 0x33; h2[50] = 0x05; h2[51] = 1
+  -- Let initial poll fire 0x50 seek(0) with seq=1, then deliver h1 (ack=1) + h2
+  pp.run(0, nil)
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h1 }
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h2 }
   nowTick = nowTick + 20
@@ -188,7 +193,9 @@ test("240-lap PB jump + fast scroll down & back up never shows '...' loading", f
 
   local serverTot = 240
   local serverPbIdx = 210
-  local serverBase = 0
+  -- Simulate a STALE serverBase=18 left over from a previous session/reload!
+  -- Entering Laps must immediately send 0x50 seek(0) so row 0 shows Lap 240 (NOT stale Lap 222!).
+  local serverBase = 18
   local lastAck = 0
 
   local function makeLapPkt(relOff, ack)
@@ -248,6 +255,11 @@ test("240-lap PB jump + fast scroll down & back up never shows '...' loading", f
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeSplitPkt(0, 0) }
   nowTick = nowTick + 20
   pp.run(0, nil)
+  -- Initial 0x50 sync must reset stale serverBase=18 -> 0 and render newest Lap 240 at top!
+  assertEq(serverBase, 0, "entering Laps must sync serverBase to 0 via 0x50")
+  nowTick = nowTick + 20
+  local initDrawn = captureDrawText(function() pp.run(0, nil) end)
+  assertContains(initDrawn, "240", "newest Lap 240 must be at top (not stale Lap 222)")
 
   -- Tap BEST pill -> jumps to PB idx 210 (contextual pill becomes TOP, hiding CLEAR ALL)
   nowTick = nowTick + 2
