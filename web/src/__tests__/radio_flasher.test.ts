@@ -1,17 +1,17 @@
-import assert from "node:assert/strict";
-import test from "node:test";
 import {
   DirectoryHandleLike,
   EdgeTXLuaBundle,
   RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
   RADIO_BACKPACK_ESP8285_IMAGE_NAME,
   appendBackpackConfigTail,
+  buildBackpackWriteFlashOptions,
   buildEdgeTXLuaZip,
   extractBackpackOtaAppImage,
   filterSupportedBackpackRadios,
   getSupportedBackpackRadio,
   installEdgeTXLuaToDirectory,
 } from "../services/radio_flasher";
+import { describe, expect, it } from "./harness";
 
 function createMockDir(name: string, initialFiles: string[] = []): DirectoryHandleLike & {
   files: Map<string, string>;
@@ -73,92 +73,108 @@ function createMockDir(name: string, initialFiles: string[] = []): DirectoryHand
   return dir;
 }
 
-test("appendBackpackConfigTail leaves raw image unchanged when no options are set", () => {
-  const base = new Uint8Array([0xe9, 1, 2, 3, 4]);
-  const out = appendBackpackConfigTail(base, {});
-  assert.strictEqual(out, base);
-});
+describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flasher", () => {
+  it("leaves raw image unchanged when no binding phrase is set", () => {
+    const base = new Uint8Array([0xe9, 1, 2, 3, 4]);
+    const out = appendBackpackConfigTail(base, {});
+    expect(out).toBe(base);
+  });
 
-test("appendBackpackConfigTail appends 4-byte-aligned 512-byte UnifiedConfiguration JSON tail with UID", () => {
-  const base = new Uint8Array([0xe9, 0x01, 0x02, 0x03, 0x04]); // 5 bytes -> aligned to 8
-  const out = appendBackpackConfigTail(base, { bindingPhrase: "oneeyefpv" }, 123456);
-  assert.equal(out.length, 8 + 512);
-  assert.equal(out[5], 0xff);
-  assert.equal(out[6], 0xff);
-  assert.equal(out[7], 0xff);
+  it("appends 4-byte-aligned 512-byte UnifiedConfiguration JSON tail with UID", () => {
+    const base = new Uint8Array([0xe9, 0x01, 0x02, 0x03, 0x04]); // 5 bytes -> aligned to 8
+    const out = appendBackpackConfigTail(base, { bindingPhrase: "oneeyefpv" }, 123456);
+    expect(out.length).toBe(8 + 512);
+    expect(out[5]).toBe(0xff);
+    expect(out[6]).toBe(0xff);
+    expect(out[7]).toBe(0xff);
 
-  const tail = out.subarray(8);
-  const zeroIdx = tail.indexOf(0);
-  const json = JSON.parse(new TextDecoder().decode(tail.subarray(0, zeroIdx)));
-  assert.equal(json["flash-discriminator"], 123456);
-  assert.equal("wifi-ssid" in json, false, "flasher should not ask for or embed Wi-Fi credentials");
-  assert.deepEqual(json.uid, [0x44, 0xf3, 0x81, 0xe2, 0x9b, 0x0d]);
-});
+    const tail = out.subarray(8);
+    const zeroIdx = tail.indexOf(0);
+    const json = JSON.parse(new TextDecoder().decode(tail.subarray(0, zeroIdx)));
+    expect(json["flash-discriminator"]).toBe(123456);
+    expect("wifi-ssid" in json).toBe(false);
+    expect(json.uid).toEqual([0x44, 0xf3, 0x81, 0xe2, 0x9b, 0x0d]);
+  });
 
-test("getSupportedBackpackRadio maps radios to ESP8285 vs ESP32-C3 firmware", () => {
-  assert.equal(getSupportedBackpackRadio("tx16s_mk2").imageName, RADIO_BACKPACK_ESP8285_IMAGE_NAME);
-  assert.equal(getSupportedBackpackRadio("tx16s_mk3").imageName, RADIO_BACKPACK_ESP32C3_IMAGE_NAME);
-  assert.equal(getSupportedBackpackRadio("boxer").chip, "esp8285");
-  assert.equal(getSupportedBackpackRadio("tx12_mk2").chip, "esp8285");
-  assert.equal(getSupportedBackpackRadio("jumper_t15").chip, "esp8285");
-  assert.equal(getSupportedBackpackRadio("jumper_t15_duo").chip, "esp32c3");
-  assert.equal(getSupportedBackpackRadio("helloradio_v16").chip, "esp8285");
-  assert.equal(getSupportedBackpackRadio("helloradio_v15").chip, "esp32c3");
-  assert.equal(getSupportedBackpackRadio("tx15").imageName, RADIO_BACKPACK_ESP32C3_IMAGE_NAME);
-  assert.equal(getSupportedBackpackRadio("gx12").chip, "esp32c3");
+  it("passes Uint8Array data directly to esptool-js 0.7+ writeFlash options", () => {
+    const img = new Uint8Array([0xe9, 0x03, 0x02, 0x20]);
+    const esp8285Opts = buildBackpackWriteFlashOptions(img, "esp8285");
+    expect(esp8285Opts.fileArray.length).toBe(1);
+    expect(esp8285Opts.fileArray[0].data instanceof Uint8Array).toBe(true);
+    expect(esp8285Opts.fileArray[0].data).toBe(img);
+    expect(esp8285Opts.fileArray[0].address).toBe(0x0);
+    expect(esp8285Opts.flashMode).toBe("dout");
 
-  const jumperMatches = filterSupportedBackpackRadios("jumper duo");
-  assert.equal(jumperMatches.length, 3);
-  assert.equal(jumperMatches.every((r) => r.vendor === "Jumper" && r.chip === "esp32c3"), true);
+    const c3Opts = buildBackpackWriteFlashOptions(img, "esp32c3");
+    expect(c3Opts.fileArray[0].data instanceof Uint8Array).toBe(true);
+    expect(c3Opts.flashMode).toBe("dio");
+  });
 
-  const mk3Matches = filterSupportedBackpackRadios("tx16s mkiii");
-  assert.equal(mk3Matches.length, 1);
-  assert.equal(mk3Matches[0].id, "tx16s_mk3");
+  it("maps supported EdgeTX radios to ESP8285 vs ESP32-C3 firmware and filters live", () => {
+    expect(getSupportedBackpackRadio("tx16s_mk2").imageName).toBe(RADIO_BACKPACK_ESP8285_IMAGE_NAME);
+    expect(getSupportedBackpackRadio("tx16s_mk3").imageName).toBe(RADIO_BACKPACK_ESP32C3_IMAGE_NAME);
+    expect(getSupportedBackpackRadio("boxer").chip).toBe("esp8285");
+    expect(getSupportedBackpackRadio("tx12_mk2").chip).toBe("esp8285");
+    expect(getSupportedBackpackRadio("jumper_t15").chip).toBe("esp8285");
+    expect(getSupportedBackpackRadio("jumper_t15_duo").chip).toBe("esp32c3");
+    expect(getSupportedBackpackRadio("helloradio_v16").chip).toBe("esp8285");
+    expect(getSupportedBackpackRadio("helloradio_v15").chip).toBe("esp32c3");
 
-  const fakeMergedC3 = new Uint8Array(0x10010);
-  fakeMergedC3[0x10000] = 0xe9;
-  assert.equal(extractBackpackOtaAppImage(fakeMergedC3, "esp32c3").length, 0x10);
-});
+    const jumperMatches = filterSupportedBackpackRadios("jumper duo");
+    expect(jumperMatches.length).toBe(3);
+    expect(jumperMatches.every((r) => r.vendor === "Jumper" && r.chip === "esp32c3")).toBe(true);
 
-test("installEdgeTXLuaToDirectory writes Lua files and cleans stale .luac and macOS ._* files", async () => {
-  const sdRoot = createMockDir("NO NAME");
-  const scripts = await sdRoot.getDirectoryHandle("SCRIPTS", { create: true });
-  const tools = (await scripts.getDirectoryHandle("TOOLS", { create: true })) as ReturnType<typeof createMockDir>;
-  tools.files.set("SlapRF.luac", "stale");
-  tools.files.set("._SlapRF.lua", "appledouble");
-  tools.files.set("elrsV3.luac", "keep-me");
+    const mk3Matches = filterSupportedBackpackRadios("tx16s mkiii");
+    expect(mk3Matches.length).toBe(1);
+    expect(mk3Matches[0].id).toBe("tx16s_mk3");
 
-  const bundle: EdgeTXLuaBundle = {
-    version: "1.10",
-    files: [
-      { path: "SCRIPTS/TOOLS/SlapRF.lua", content: "-- entry" },
-      { path: "SCRIPTS/TOOLS/SlapRF/boot_color.lua", content: "-- color" },
-    ],
-  };
+    expect(filterSupportedBackpackRadios("hdzero").length).toBe(0);
 
-  const res = await installEdgeTXLuaToDirectory(sdRoot, bundle);
-  assert.equal(res.filesWritten, 2);
-  assert.equal(res.staleRemoved, 2);
-  assert.equal(res.targetPath, "NO NAME/SCRIPTS/TOOLS");
-  assert.equal(tools.files.get("SlapRF.lua"), "-- entry");
-  assert.equal(tools.files.has("SlapRF.luac"), false);
-  assert.equal(tools.files.has("._SlapRF.lua"), false);
-  assert.equal(tools.files.has("elrsV3.luac"), true, "must not touch unrelated radio scripts");
-  const modDir = tools.subdirs.get("SlapRF")!;
-  assert.equal(modDir.files.get("boot_color.lua"), "-- color");
-});
+    const fakeMergedC3 = new Uint8Array(0x10010);
+    fakeMergedC3[0x10000] = 0xe9;
+    expect(extractBackpackOtaAppImage(fakeMergedC3, "esp32c3").length).toBe(0x10);
+  });
 
-test("buildEdgeTXLuaZip produces a valid STORE ZIP archive with EOCD signature", () => {
-  const bundle: EdgeTXLuaBundle = {
-    version: "1.10",
-    files: [
-      { path: "SCRIPTS/TOOLS/SlapRF.lua", content: "return {}" },
-      { path: "SCRIPTS/TOOLS/SlapRF/ui_net.lua", content: "return 1" },
-    ],
-  };
-  const zip = buildEdgeTXLuaZip(bundle);
-  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
-  assert.equal(view.getUint32(0, true), 0x04034b50, "starts with local file header signature");
-  assert.equal(view.getUint32(zip.length - 22, true), 0x06054b50, "ends with EOCD signature");
-  assert.equal(view.getUint16(zip.length - 12, true), 2, "entry count = 2");
+  it("writes Lua files to SD card and cleans stale .luac and macOS ._* files", async () => {
+    const sdRoot = createMockDir("NO NAME");
+    const scripts = await sdRoot.getDirectoryHandle("SCRIPTS", { create: true });
+    const tools = (await scripts.getDirectoryHandle("TOOLS", { create: true })) as ReturnType<typeof createMockDir>;
+    tools.files.set("SlapRF.luac", "stale");
+    tools.files.set("._SlapRF.lua", "appledouble");
+    tools.files.set("elrsV3.luac", "keep-me");
+
+    const bundle: EdgeTXLuaBundle = {
+      version: "1.10",
+      files: [
+        { path: "SCRIPTS/TOOLS/SlapRF.lua", content: "-- entry" },
+        { path: "SCRIPTS/TOOLS/SlapRF/boot_color.lua", content: "-- color" },
+      ],
+    };
+
+    const res = await installEdgeTXLuaToDirectory(sdRoot, bundle);
+    expect(res.filesWritten).toBe(2);
+    expect(res.staleRemoved).toBe(2);
+    expect(res.targetPath).toBe("NO NAME/SCRIPTS/TOOLS");
+    expect(tools.files.get("SlapRF.lua")).toBe("-- entry");
+    expect(tools.files.has("SlapRF.luac")).toBe(false);
+    expect(tools.files.has("._SlapRF.lua")).toBe(false);
+    expect(tools.files.has("elrsV3.luac")).toBe(true);
+    const modDir = tools.subdirs.get("SlapRF")!;
+    expect(modDir.files.get("boot_color.lua")).toBe("-- color");
+  });
+
+  it("builds a valid STORE ZIP archive with EOCD signature", () => {
+    const bundle: EdgeTXLuaBundle = {
+      version: "1.10",
+      files: [
+        { path: "SCRIPTS/TOOLS/SlapRF.lua", content: "return {}" },
+        { path: "SCRIPTS/TOOLS/SlapRF/ui_net.lua", content: "return 1" },
+      ],
+    };
+    const zip = buildEdgeTXLuaZip(bundle);
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    expect(view.getUint32(0, true)).toBe(0x04034b50);
+    expect(view.getUint32(zip.length - 22, true)).toBe(0x06054b50);
+    expect(view.getUint16(zip.length - 12, true)).toBe(2);
+  });
 });

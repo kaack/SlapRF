@@ -9,7 +9,7 @@
  *      removing stale `.luac` and macOS `._*` files, or builds a zero-dependency `.zip` download.
  */
 import { parseOrDeriveElrsUid } from "../core/elrs_uid";
-import { ESPLoader, Transport } from "../vendor/esptool-js/esptool.js";
+import { ESPLoader, FlashOptions, Transport } from "../vendor/esptool-js/esptool.js";
 import { resolveBackendUrl } from "./capabilities";
 import { FlashProgress, ProgressCallback, getFirmwareBaseDir } from "./esp_flasher";
 import { WebSerialPort, hasBrowserWebSerial } from "./esptool_flasher";
@@ -388,13 +388,23 @@ export async function fetchEdgeTXLuaBundle(): Promise<EdgeTXLuaBundle> {
   return data;
 }
 
-function uint8ToBinaryString(bytes: Uint8Array): string {
-  let out = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    out += String.fromCharCode(...bytes.subarray(i, i + chunk));
+export function buildBackpackWriteFlashOptions(
+  image: Uint8Array,
+  chip: RadioBackpackChip,
+  reportProgress?: (fileIdx: number, written: number, total: number) => void
+): FlashOptions {
+  if (!(image instanceof Uint8Array)) {
+    throw new Error("Backpack firmware image must be a Uint8Array.");
   }
-  return out;
+  return {
+    fileArray: [{ data: image, address: 0x0 }],
+    flashSize: "keep",
+    flashMode: chip === "esp8285" ? "dout" : "dio",
+    flashFreq: "keep",
+    eraseAll: false,
+    compress: true,
+    reportProgress,
+  };
 }
 
 /**
@@ -478,33 +488,39 @@ export async function flashRadioBackpackWithEsptool(
       detail: `Syncing with ${radioSpec.chipLabel} backpack bootloader…`,
     });
     const chipName = await loader.main("no_reset");
+    const upperChip = chipName.toUpperCase();
+    if (radioSpec.chip === "esp8285" && !upperChip.includes("8266") && !upperChip.includes("8285")) {
+      throw new Error(
+        `Detected ${chipName} backpack on this radio, but ${radioSpec.name} uses ESP8285. Go back to Step 2 and select the matching ${chipName} radio.`
+      );
+    }
+    if (radioSpec.chip === "esp32c3" && !upperChip.includes("C3")) {
+      throw new Error(
+        `Detected ${chipName} backpack on this radio, but ${radioSpec.name} uses ESP32-C3. Go back to Step 2 and select the matching ESP8285 radio.`
+      );
+    }
+
     onProgress({ stage: "erasing", percent: 28, detail: `Connected to ${chipName}. Writing firmware…` });
 
-    const dataStr = uint8ToBinaryString(image);
-    await loader.writeFlash({
-      fileArray: [{ data: dataStr, address: 0x0 }],
-      flashSize: "keep",
-      flashMode: radioSpec.chip === "esp8285" ? "dout" : "dio",
-      flashFreq: "40m",
-      eraseAll: false,
-      compress: true,
-      reportProgress: (_fileIdx: number, written: number, total: number) => {
+    const kbTotal = Math.max(1, Math.round(image.length / 1024));
+    await loader.writeFlash(
+      buildBackpackWriteFlashOptions(image, radioSpec.chip, (_fileIdx: number, written: number, total: number) => {
         const frac = total > 0 ? Math.min(1, written / total) : 0;
         const pct = Math.round(28 + frac * 68);
         onProgress({
           stage: "writing",
           percent: pct,
-          detail: `Flashing ${radioSpec.chipLabel} backpack (${Math.round(frac * 100)}%)…`,
+          detail: `Flashing ${radioSpec.chipLabel} backpack (${Math.round(frac * kbTotal)} / ${kbTotal} KB)…`,
         });
-      },
-    });
+      })
+    );
 
     onProgress({ stage: "verifying", percent: 97, detail: "Finishing backpack flash…" });
-    await loader.after("hard_reset").catch(() => {});
+    await loader.after(radioSpec.chip === "esp8285" ? "soft_reset" : "hard_reset").catch(() => {});
     onProgress({
       stage: "done",
       percent: 100,
-      detail: `Flashed ${Math.round(image.length / 1024)} KB to ${chipName}. Unplug USB and reboot your radio.`,
+      detail: `Flashed ${kbTotal} KB to ${chipName}. Unplug USB and reboot your radio.`,
     });
     return { chipName, bytesWritten: image.length };
   } finally {

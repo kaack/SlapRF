@@ -22,6 +22,7 @@ import "./webmcp_and_settings.test";
 import "./radio_schedule_chart.test";
 import "./timer_benchmark.test";
 import "./elrs_uid.test";
+import "./radio_flasher.test";
 
 let reported = false;
 
