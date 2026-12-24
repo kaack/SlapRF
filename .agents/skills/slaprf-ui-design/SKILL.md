@@ -85,8 +85,9 @@ comment saying where they come from. Do not "approximate" them.
 ### 1.6 Consistency beats local taste
 - The same kind of control looks and behaves the same **within a page and across similar pages**. A user who learned
   one panel must not relearn the next one.
-- Same role → same class: every title-bar action is `.btn-sm` + icon; every row action in a list is `.btn-sm` with
-  the same variant; peer buttons that sit side by side as equals (Join / Forget, Edit / Remove) share one style. Do
+- Same role → same class: every title-bar action is `.btn-sm` + icon; every card footer action (the bottom-right
+  `.actions` slot) is `.btn-armed` + icon, whether it says Save, Connect, or Clear; every row action in a list is
+  `.btn-sm` with the same variant; peer buttons that sit side by side as equals (Join / Forget, Edit / Remove) share one style. Do
   not make one of them ghost and the other outlined.
 - Before adding a control, find the closest existing one in the app (or on the same page) and copy its markup.
 

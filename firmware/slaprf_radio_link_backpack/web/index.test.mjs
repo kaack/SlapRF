@@ -145,7 +145,7 @@ test('follows SlapRF design conventions: no neon-filled buttons, no red, icons o
   for (const m of html.matchAll(/<button[^>]*class="btn btn-armed[^"]*"[^>]*>/g)) {
     assert.match(m[0], /data-icon="[a-z]+"/, `major (.btn-armed) button missing icon: ${m[0]}`);
   }
-  for (const id of ['rebootBtn', 'factoryResetBtn', 'resetUidBtn']) {
+  for (const id of ['rebootBtn', 'factoryResetBtn']) {
     const tag = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))[0];
     assert.ok(!tag.includes('data-icon'), `minor button ${id} must be text-only`);
   }
@@ -180,6 +180,16 @@ test('consistency: title-bar actions share one style; status uses LEDs and pills
   }
   assert.ok(!/'Connected'|'Offline'|'Synced from radio'/.test(appJs), 'no bare status words');
   assert.ok(!appJs.includes("makeBtn('btn btn-sm btn-ghost', '', 'Forget'"), 'Join and Forget are peers with one style');
+});
+
+test('consistency: every card footer action slot uses the same armed + icon style', () => {
+  const footerBtns = [...html.matchAll(/<div class="actions">([\s\S]*?)<\/div>/g)]
+    .flatMap((m) => [...m[1].matchAll(/<button[^>]*>/g)].map((b) => b[0]));
+  assert.ok(footerBtns.length >= 5);
+  for (const tag of footerBtns) {
+    assert.match(tag, /class="btn btn-armed"/, `footer action must be .btn.btn-armed: ${tag}`);
+    assert.match(tag, /data-icon="[a-z]+"/, `footer action must have an icon: ${tag}`);
+  }
 });
 
 test('saved networks: connected row shows a live LED, Join and Forget share one style', async () => {
