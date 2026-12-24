@@ -755,9 +755,9 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
         <button type="button" class="tx16s-real-hotspot" data-testid="etx-A-link" data-pip-hw="link" aria-label="TELE (Toggle Simulated Wi-Fi Link)" style="left:6.73%;top:61.49%;width:9.18%;height:8.47%"></button>
 
         <button type="button" class="tx16s-real-hotspot" data-pip-hw="next_page" aria-label="MDL Key" style="left:82.55%;top:5.65%;width:14.08%;height:10.89%"></button>
-        <button type="button" class="tx16s-real-hotspot" data-testid="etx-A-prev" data-pip-hw="prev" aria-label="Scroll Roller Up" style="left:84.90%;top:23.79%;width:6.73%;height:12.50%"></button>
-        <button type="button" class="tx16s-real-hotspot" data-testid="etx-A-enter" data-pip-hw="enter" aria-label="Scroll Roller Press (ENTER)" style="left:84.90%;top:36.29%;width:6.73%;height:16.13%"></button>
-        <button type="button" class="tx16s-real-hotspot" data-testid="etx-A-next" data-pip-hw="next" aria-label="Scroll Roller Down" style="left:84.90%;top:52.42%;width:6.73%;height:12.50%"></button>
+        <button type="button" class="tx16s-real-hotspot" data-testid="etx-A-prev" data-pip-hw="prev" aria-label="Scroll Roller Left" style="left:81.4%;top:27.02%;width:4.5%;height:35.08%"></button>
+        <button type="button" class="tx16s-real-hotspot" data-testid="etx-A-enter" data-pip-hw="enter" aria-label="Scroll Roller Press (ENTER)" style="left:85.9%;top:27.02%;width:4.7%;height:35.08%"></button>
+        <button type="button" class="tx16s-real-hotspot" data-testid="etx-A-next" data-pip-hw="next" aria-label="Scroll Roller Right" style="left:90.6%;top:27.02%;width:4.5%;height:35.08%"></button>
       </div>
     </div>
   `;
