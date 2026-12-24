@@ -707,8 +707,8 @@ function M.drawColor(sig, ctx)
       drawThreshHandle(extHY, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
     end
 
-    -- Overlay scale-aware threshold values in fixed-width columns (zero horizontal jitter)
-    -- with neutral gray for default, blue when overridden, and aligned Reset (×) button
+    -- Overlay scale-aware threshold values with tabular monospace-style digit slots
+    -- (tight compact spacing, zero horizontal jitter, neutral gray default / blue when overridden)
     local soloCust = showSolo and bit32.btest(cMask, bit32.lshift(1, sig.scope - 1))
     local rby = cy + ch - 21
     local valY = rby + 2
@@ -716,20 +716,41 @@ function M.drawColor(sig, ctx)
     local baseValCol = soloCust and C.BLUE or (C.TEXT2 or C.MUTED)
     local entCol = entDrag and C.ACCENT or baseValCol
     local extCol = extDrag and C.ACCENT or baseValCol
-    local entStr = (hasExit and "E " or "T ") .. formatLevel(scMode, sig.enterLvl, true)
-    local colW = (scMode == 2) and 58 or 64
-    local rbx = rx - colW - 24
+
+    local function drawTabularReadout(rightX, prefix, lvl, col)
+      local unit = (scMode == 0) and "dB" or ""
+      local numStr = formatLevel(scMode, lvl, false)
+      local x = rightX
+      if unit ~= "" then
+        lcd.drawText(x, valY, unit, SMLSIZE + RIGHT + col)
+        x = x - 17
+      end
+      local slots = (scMode == 2) and 4 or 3 -- max digit/sign slots: "-98" (3), "255" (3), "3000" (4)
+      local n = #numStr
+      for idx = 0, slots - 1 do
+        local ci = n - idx
+        local ch = (ci >= 1) and string.sub(numStr, ci, ci) or nil
+        if ch then
+          local sw = (ch == "-") and 6 or 8
+          lcd.drawText(x - math.floor(sw / 2), valY, ch, SMLSIZE + CENTER + col)
+        end
+        x = x - 8
+      end
+      lcd.drawText(x - 2, valY, prefix, SMLSIZE + RIGHT + col)
+      return x - 12
+    end
+
+    local leftX
     if hasExit then
-      local extStr = "X " .. formatLevel(scMode, sig.exitLvl, true)
-      lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + extCol)
-      lcd.drawText(rx - colW - 6, valY, entStr, SMLSIZE + RIGHT + entCol)
-      rbx = rx - (colW * 2) - 32
+      local afterExt = drawTabularReadout(rx, "X", sig.exitLvl, extCol)
+      leftX = drawTabularReadout(afterExt - 10, "E", sig.enterLvl, entCol)
     else
-      lcd.drawText(rx, valY, entStr, SMLSIZE + RIGHT + entCol)
+      leftX = drawTabularReadout(rx, "T", sig.enterLvl, entCol)
     end
 
     if soloCust and sig.pilots[sig.scope] and sig.pilots[sig.scope].slot > 0 then
       local rSlot = sig.pilots[sig.scope].slot
+      local rbx = leftX - 26
       local rIdx = #buttons + 1
       buttons[rIdx] = {
         x = rbx, y = rby, w = 20, h = 20,
