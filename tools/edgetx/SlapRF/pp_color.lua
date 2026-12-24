@@ -798,6 +798,15 @@ local function parseHistPage(d)
     local newTot = d[7] or cnt
     local respStart = d[8] or 0
     local delta = newTot - (me.histTotal or 0)
+    -- When total laps >= 255 (clamped uint8), detect new live laps via lap number advance at respStart
+    if delta == 0 and cnt > 0 and me.lapCache and me.lapCache[respStart] then
+      local firstLf = d[12] or 0
+      local firstNum = (d[11] or 0) + bit32.rshift(firstLf, 2) * 256
+      local prevNum = me.lapCache[respStart].num or 0
+      if firstNum > prevNum and (firstNum - prevNum) <= 5 then
+        delta = firstNum - prevNum
+      end
+    end
     if delta > 0 and delta <= 5 and (me.histTotal or 0) > 0 then
       -- Shift cached laps & splits by +delta when live laps arrive instead of wiping cache!
       local nL, nS = {}, {}
