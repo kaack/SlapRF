@@ -45,7 +45,7 @@ type CameraStatus struct {
 	Active            bool    `json:"active"`
 	Simulated         bool    `json:"simulated,omitempty"`
 	SourceMode        string  `json:"sourceMode,omitempty"`     // Active source: "usb", "network", "sim", "android"
-	DeviceName        string  `json:"deviceName,omitempty"`     // e.g. "Global Shutter Camera" or "miguel-beelink · Global Shutter Camera"
+	DeviceName        string  `json:"deviceName,omitempty"`     // e.g. "Global Shutter Camera" or "track-pc · Global Shutter Camera"
 	DevicePath        string  `json:"devicePath,omitempty"`     // e.g. "/dev/video0" or "10.0.0.63:5485"
 	GlobalShutter     bool    `json:"globalShutter,omitempty"`  // True when sensor has 0 ms rolling-shutter skew
 	FixedFocus        bool    `json:"fixedFocus,omitempty"`     // True on fixed-focus M12 USB lenses (shows Shutter bar instead of Focus bar)

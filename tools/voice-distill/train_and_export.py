@@ -35,7 +35,7 @@ EVAL_SUITE: List[Tuple[str, str]] = [
     ("03_lap_tenth", "MinChan, 9.4"),
     ("04_lap_int", "Maverick, 12"),
     ("05_last_lap", "Sofia, 13.47, last lap"),
-    ("06_holeshot", "Holeshot Miguel"),
+    ("06_holeshot", "Holeshot Alex"),
     ("07_finish_1st", "Vanover finishes 1st"),
     ("08_finish_2nd", "Elena finishes 2nd"),
     ("09_finish_3rd", "Kenji finishes 3rd"),

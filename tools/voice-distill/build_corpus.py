@@ -165,7 +165,7 @@ PILOTS: List[Tuple[str, str]] = [
     ("Wasp", "Wasp"),
     ("Yellowjacket", "Yellowjacket"),
     # Diverse human names (American, European, Latin, East/South Asian, Nordic)
-    ("Miguel", "Miguel"),
+    ("Alex", "Alex"),
     ("Alex", "Alex"),
     ("Evan", "Evan"),
     ("Jordan", "Jordan"),

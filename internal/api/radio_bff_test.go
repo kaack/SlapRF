@@ -537,8 +537,8 @@ func TestRadioPracticeWizardBindingPhraseAndSharedChannelArming(t *testing.T) {
 		t.Fatalf("expected newly created pilot slot > 1, got %d", whoopSlot)
 	}
 
-	// Step 2 of Wizard: Pilot B sends ExpressLRS binding phrase "miguel-whoop-phrase" via 0x4B!
-	const phrase = "miguel-whoop-phrase"
+	// Step 2 of Wizard: Pilot B sends ExpressLRS binding phrase "pilot-whoop-phrase" via 0x4B!
+	const phrase = "pilot-whoop-phrase"
 	wantDerivedUID := elrsosd.DeriveUIDHex(phrase)
 	setPhrase := append([]byte{'S', 0x12, 11, 0x4B, 0, 0}, []byte(phrase)...)
 	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=0", bytes.NewReader(setPhrase))

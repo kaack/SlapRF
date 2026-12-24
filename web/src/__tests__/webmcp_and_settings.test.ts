@@ -2171,9 +2171,9 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
           binaryName: "agy",
           installed: true,
           loggedIn: true,
-          account: "miguel.localhost@gmail.com",
+          account: "pilot@example.com",
           version: "agy 1.5.30",
-          detail: "Signed in as miguel.localhost@gmail.com.",
+          detail: "Signed in as pilot@example.com.",
           models: [
             { id: "", label: "Automatic (Default)" },
             { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
@@ -2187,9 +2187,9 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
           binaryName: "claude",
           installed: true,
           loggedIn: claudeLoggedIn,
-          account: claudeLoggedIn ? "miguel@claude.ai" : "",
+          account: claudeLoggedIn ? "pilot@example.com" : "",
           version: "2.1.345 (Claude Code)",
-          detail: claudeLoggedIn ? "Signed in as miguel@claude.ai." : "Detected on this machine.",
+          detail: claudeLoggedIn ? "Signed in as pilot@example.com." : "Detected on this machine.",
           models: [
             { id: "", label: "Automatic (Default)" },
             { id: "sonnet", label: "Claude Sonnet (Latest)" },

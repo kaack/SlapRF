@@ -394,7 +394,7 @@ func TestSimulatorSpeedMultiplierCompletesHeatFast(t *testing.T) {
 		MaxLaps:       3,
 		RaceTimeSec:   120,
 		Entries: []multigp.RaceEntry{
-			{PilotID: 1001, UserName: "MIGUEL", Band: "R", Channel: "1", Frequency: 5658},
+			{PilotID: 1001, UserName: "APEX", Band: "R", Channel: "1", Frequency: 5658},
 			{PilotID: 1002, UserName: "NOVA", Band: "R", Channel: "2", Frequency: 5695},
 		},
 		Schedule: multigp.RaceSchedule{
@@ -407,7 +407,7 @@ func TestSimulatorSpeedMultiplierCompletesHeatFast(t *testing.T) {
 							HeatNumber: 1,
 							Name:       "Heat 1",
 							Entries: []multigp.HeatEntry{
-								{Slot: 1, PilotID: 1001, UserName: "MIGUEL", Band: "R", Channel: "1", Frequency: 5658},
+								{Slot: 1, PilotID: 1001, UserName: "APEX", Band: "R", Channel: "1", Frequency: 5658},
 								{Slot: 2, PilotID: 1002, UserName: "NOVA", Band: "R", Channel: "2", Frequency: 5695},
 							},
 						},
