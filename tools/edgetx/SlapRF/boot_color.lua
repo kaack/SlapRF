@@ -1358,13 +1358,7 @@ local function pollTick(now)
         return
       end
       local evPrac = ev.isPractice and true or false
-      if evPrac ~= wantPrac then
-        reentry.errCode = "event_mismatch"
-        reentry.errMsg = evPrac and "Practice is active" or "Race is active"
-        reentry.altTarget = evPrac and (st.isDirector and "pd" or "pp") or (st.isDirector and "rd" or "rp")
-        focusIdx = 0; uiDirty = true
-        return
-      end
+      reentry.target = wantDir and (evPrac and "pd" or "rd") or (evPrac and "pp" or "rp")
       reentry.phase = 4
       reentry.ready = true
       focusIdx = 0

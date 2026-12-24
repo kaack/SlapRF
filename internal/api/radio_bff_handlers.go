@@ -7274,25 +7274,35 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 	}
 
 	if len(dirRows) > 0 {
-		// Sort: active/selected first, then live/paused, then ready/draft, then done
+		// Sort: current operating mode's active/selected event first, then other live/paused, then ready/draft, then done
 		sort.SliceStable(dirRows, func(i, j int) bool {
 			score := func(r uRow) int {
-				if r.selected && r.active {
+				sameMode := (r.isPractice != opRace)
+				if sameMode && r.selected && r.active {
 					return 0
 				}
-				if r.active {
+				if sameMode && r.active {
 					return 1
 				}
-				if r.selected {
+				if sameMode && r.selected {
 					return 2
 				}
-				if r.paused {
+				if r.selected && r.active {
 					return 3
 				}
-				if !r.done {
+				if r.active {
 					return 4
 				}
-				return 5
+				if r.selected {
+					return 5
+				}
+				if r.paused {
+					return 6
+				}
+				if !r.done {
+					return 7
+				}
+				return 8
 			}
 			return score(dirRows[i]) < score(dirRows[j])
 		})
