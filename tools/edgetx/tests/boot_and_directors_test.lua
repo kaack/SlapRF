@@ -277,10 +277,10 @@ test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on
   local fieldBtn = nil
   for _, b in ipairs(btns2) do if b.target == "KB_FIELD" then fieldBtn = b; break end end
   assertTrue(fieldBtn ~= nil, "KB_FIELD button present")
-  fieldBtn.action(nil)
-  assertTrue(wm2.kbCaretMode, "first ENTER on empty text field must enter Caret Mode")
-  assertFalse(wm2.kbEditing, "first ENTER must NOT activate character choosing mode")
-  assertEq(txt2, "", "first ENTER must not insert a character")
+  fieldBtn.action({ x = 20, y = 60 })
+  assertTrue(wm2.kbCaretMode, "first touch on empty text field must enter Caret Mode")
+  assertFalse(wm2.kbEditing, "first touch must NOT activate character choosing mode")
+  assertEq(txt2, "", "first touch must not insert a character")
   assertTrue(netUi.handleKbEvent(ctx2, EVT_VIRTUAL_ENTER, nil), "second ENTER activates character choosing mode")
   assertTrue(wm2.kbEditing, "second ENTER must activate kbEditing")
 end)
