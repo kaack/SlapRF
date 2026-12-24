@@ -7,7 +7,7 @@ After flashing the backpack and copying `SlapRF.lua` to the SD card, complete th
 
 ## Step 1: Connect to 2.4 GHz Wi-Fi
 
-The `ESP8285` backpack operates on `2.4 GHz` Wi-Fi only. Make sure your laptop or tablet running SlapRF and the `2.4 GHz` Wi-Fi network share the same local subnet without client isolation.
+The TX Backpack operates on `2.4 GHz` Wi-Fi. Connect your radio and the device running SlapRF to the same local network.
 
 {{< tabs >}}
 
@@ -38,7 +38,7 @@ SlapRF identifies your radio by its 6-byte ExpressLRS UID (derived from your Exp
 | Pairing path | How it works | When to use |
 | :--- | :--- | :--- |
 | Flashed with binding phrase | The backpack reads the `uid` from the ExpressLRS flash tail on first boot. | Default when flashed with ExpressLRS Configurator or SlapRF Flasher. |
-| Sync from Radio in `SlapRF.lua` | `SlapRF.lua` finds the `Bind` command on your Main ELRS TX via CRSF, triggers Bind so the TX sends `MSP_ELRS_BIND` to the backpack, and cancels RF Bind after `500 ms`. | Fastest path after a raw flash without a binding phrase. |
+| Sync from Radio in the Lua app | `SlapRF.lua` finds the `Bind` command on your Main ELRS TX via CRSF, triggers Bind so the TX sends `MSP_ELRS_BIND` to the backpack, and cancels RF Bind after `500 ms`. | Fastest path after a raw flash. |
 | Backpack Web Portal | Open **ELRS & server -> Radio identity** and type your binding phrase (saves on blur or Enter), or click **Sync from radio**. | Convenient when setting up from a phone or laptop over Hotspot or LAN. |
 
 > [!NOTE]

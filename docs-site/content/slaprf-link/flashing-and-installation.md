@@ -3,7 +3,7 @@ title: Flashing & Installation
 weight: 2
 ---
 
-Install SlapRF Link in two steps: flash the `SlapRF-Link` firmware onto the radio's internal ExpressLRS TX Backpack, and copy the EdgeTX Lua tool onto the radio SD card. Both run directly in your browser below without installing the SlapRF app.
+Install SlapRF Link in two steps: flash the SlapRF Link firmware onto your radio's built-in ExpressLRS Backpack chip, and load the Lua app onto your radio SD card. Both steps run directly in your browser below.
 
 {{< radio-flasher >}}
 

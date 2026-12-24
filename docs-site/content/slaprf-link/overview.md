@@ -11,7 +11,7 @@ At most practice sessions and club races, pilots fly a pack, pull off their gogg
 
 ## How Everything Fits Together
 
-Most ExpressLRS radios already have a small built-in Wi-Fi chip inside the transmitter (called the **TX Backpack**). Once you load the SlapRF Link update onto that Wi-Fi chip and add the **SlapRF Link** app to your radio's Tools menu, your radio talks straight to the SlapRF timing app over the venue Wi-Fi.
+Most ExpressLRS radios already have a small built-in Wi-Fi chip inside the transmitter called the **ELRS Backpack**. Once you flash the SlapRF Link firmware onto that ELRS Backpack chip and load the Lua app onto your radio, the Lua app talks straight to the SlapRF timing app over the venue Wi-Fi.
 
 ```mermaid
 flowchart LR
@@ -33,25 +33,25 @@ flowchart LR
 
 ## For Pilots: Your Radio Is Your Pit Pass
 
-Every pilot brings their radio to the track. SlapRF Link turns that radio into a personal pit display and self-service check-in terminal:
+Every pilot brings their radio to the track. The Lua app turns that radio into a personal pit display and self-service check-in screen:
 
-{{< themed-image light="/images/slaprf-link-pilot-screen.jpg" dark="/images/slaprf-link-pilot-screen-dark.jpg" alt="SlapRF Link Pilot My Practice View on EdgeTX Radio" >}}
+{{< themed-image light="/images/slaprf-link-pilot-screen.jpg" dark="/images/slaprf-link-pilot-screen-dark.jpg" alt="Pilot My Practice View in the EdgeTX Lua App" >}}
 
-- **Automatic login**: Your radio already has its own ExpressLRS binding phrase. SlapRF recognizes your radio as soon as you open the app and signs you into your pilot profile, with no usernames or passwords to type at the field.
-- **Self-service check-in**: Browse open practice sessions or today's race event and join from your chair without asking the race director to add you on the laptop.
-- **Instant lap feedback**: Land, disarm, and look down at your radio screen to see every lap from your pack alongside your personal best.
-- **Heat schedule and flight-line queue**: Check your next heat, seat number, and assigned video channel. Put yourself in line for the next Open Qualifier pack or mark yourself **Ready** so the race director knows everyone is on the blocks.
-- **One-tap video channel sync**: Push your assigned race channel straight from your radio to your quad without digging through extra menus.
+- **Automatic login**: Your radio already has its own ExpressLRS binding phrase. When you open the Lua app, SlapRF recognizes your radio and signs you into your pilot profile automatically.
+- **Self-service check-in**: See the active practice session or race event right on your radio and join from your chair.
+- **Instant lap feedback**: Hear your lap times called out over your radio speaker while you fly, then land, disarm, and look down at your screen to review every lap from your pack alongside your personal best.
+- **Heat schedule and flight-line queue**: Check your next heat and assigned video channel. Mark yourself **Ready** so the race director knows they can queue you up, or put yourself straight in line during a ZippyQ-style open qualifier right from your radio.
+- **One-tap video channel sync**: Push your assigned race video channel straight from the Lua app to your quad.
 
 ## For Race Directors: Run the Track from the Start Line
 
-Running a race usually traps one person behind a laptop table all day. With SlapRF Link, the race director can leave the laptop unattended at the bench, stand out at the flight line, fly their own heats, and run the schedule directly from their radio:
+Running a race usually traps one person behind a laptop table all day. With the Lua app, the race director can leave the laptop on the bench, stand out at the flight line, fly their own heats, and run the schedule directly from their radio:
 
-{{< themed-image light="/images/slaprf-link-director-screen.jpg" dark="/images/slaprf-link-director-screen-dark.jpg" alt="SlapRF Link Race Director Heat Control View on EdgeTX Radio" >}}
+{{< themed-image light="/images/slaprf-link-director-screen.jpg" dark="/images/slaprf-link-director-screen-dark.jpg" alt="Race Director Heat Control View in the EdgeTX Lua App" >}}
 
 - Start, pause, or stop practice sessions and race heats from the start blocks.
-- Trigger the start countdown and horn once every pilot is ready.
-- Confirm heat finishes and advance the bracket to the next heat without walking back to the table.
+- Trigger the start countdown with the flip of a switch once every pilot is ready.
+- Confirm heat finishes and advance the bracket to the next heat.
 
 ## What You Need
 
@@ -64,7 +64,7 @@ Running a race usually traps one person behind a laptop table all day. With Slap
 ## Next Steps
 
 {{< cards cols="3" >}}
-  {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Update your radio's Wi-Fi backpack and install the radio app from your browser." >}}
+  {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's ELRS Backpack chip and load the Lua app from your browser." >}}
   {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Join the venue Wi-Fi and link your radio to your pilot profile." >}}
   {{< card link="../web-portal-and-security" title="Web Portal & Security" icon="shield-check" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}
 {{< /cards >}}

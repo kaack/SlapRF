@@ -30,6 +30,9 @@ Apply these rules whenever writing or editing `README.md`, `docs-site/content/**
    - Use parentheses only when a brief inline clarification is genuinely required for the reader to understand the sentence. If a detail is not needed yet, cut it or move it to the technical details section.
 6. **Put Conditions Before Actions**:
    - Write `If the status LED blinks red, hold BOOT and tap RESET.` (Not: `Hold BOOT and tap RESET if the status LED is blinking red`, so the reader knows whether the step applies before acting.)
+7. **State What Happens, Avoid Unnecessary Negatives**:
+   - Describe what the user or feature does in positive terms (`Both steps run directly in your browser`, `Push your assigned video channel straight to your quad`) instead of tacking on unnecessary negatives (`without installing the app`, `without digging through menus`, `without walking back to the table`).
+   - Reserve negative statements for genuine safety warnings, hardware incompatibilities, or hard constraints (`External ExpressLRS modules in the rear JR bay are not supported`).
 
 ---
 
