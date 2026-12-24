@@ -57,14 +57,14 @@
           <h2>Nearby networks</h2>
           <button class="btn btn-sm" id="scanBtn" type="button" data-icon="search"><span>Scan</span></button>
         </header>
-        <p class="card-desc">2.4 GHz networks the backpack can see. Select one to fill in the form below.</p>
+        <p class="card-desc">Wi-Fi networks in range. The backpack only supports 2.4 GHz. Tap a network to fill in the form below.</p>
         <div class="rows" id="scanList"><div class="empty"><div class="empty-body">Tap Scan to look for networks.</div></div></div>
       </div>
 
       <div class="card">
         <header class="card-head"><h2>Join a network</h2></header>
         <div class="card-body">
-          <p class="card-desc">The SSID and password take effect together when you connect. Leave the password blank for open networks or networks that are already saved.</p>
+          <p class="card-desc">Enter the network name and password, then tap Save &amp; connect. Leave the password blank for open or already saved networks.</p>
           <div class="form-grid">
             <label class="field"><span>SSID</span><div class="field-wrap"><input class="input" id="wSsid" placeholder="Venue or home Wi-Fi" autocomplete="off" data-clearable /></div></label>
             <label class="field"><span>Password</span><div class="field-wrap"><input class="input" id="wPass" type="password" placeholder="Optional" autocomplete="new-password" data-clearable data-revealable /></div></label>
@@ -89,7 +89,7 @@
           <span class="badge" id="uidPill">—</span>
         </header>
         <div class="card-body">
-          <p class="card-desc">Hashed with the ExpressLRS binding-phrase algorithm so SlapRF can pair this radio to your pilot profile. The new UID applies when you leave the field or press Enter.</p>
+          <p class="card-desc">Type the same binding phrase you use in ExpressLRS. SlapRF uses it to recognize this radio and link it to your pilot profile. It saves when you leave the field or press Enter.</p>
           <label class="field"><span>Binding phrase</span><div class="field-wrap"><input class="input mono" id="phraseIn" type="password" placeholder="Your ELRS binding phrase" autocomplete="off" spellcheck="false" data-clearable data-revealable /></div></label>
           <div class="actions"><button class="btn btn-armed" id="resetUidBtn" type="button" data-icon="trash"><span>Clear synced UID</span></button></div>
         </div>
@@ -98,7 +98,7 @@
       <div class="card">
         <header class="card-head"><h2>SlapRF server</h2></header>
         <div class="card-body">
-          <p class="card-desc">Host and port take effect together. Leave the host blank to discover SlapRF automatically over mDNS.</p>
+          <p class="card-desc">Leave the host blank and the backpack finds SlapRF on this network by itself. Enter a host only if it cannot find SlapRF.</p>
           <div class="form-grid form-grid-host">
             <label class="field"><span>Host</span><div class="field-wrap"><input class="input mono" id="sHost" placeholder="Auto" autocomplete="off" spellcheck="false" data-clearable /></div></label>
             <label class="field"><span>Port</span><input class="input mono" id="sPort" type="number" value="8090" /></label>
@@ -113,7 +113,7 @@
           <span class="badge" id="authPill">None</span>
         </header>
         <div class="card-body">
-          <p class="card-desc">Only needed when SlapRF has authentication enabled. Clear both fields and save to remove the login.</p>
+          <p class="card-desc">Only needed if your SlapRF server asks for a password. To remove the login, clear both fields and tap Save.</p>
           <div class="form-grid">
             <label class="field"><span>Username</span><div class="field-wrap"><input class="input" id="aUser" autocomplete="off" data-clearable /></div></label>
             <label class="field"><span>Password</span><div class="field-wrap"><input class="input" id="aPass" type="password" autocomplete="new-password" data-clearable data-revealable /></div></label>
