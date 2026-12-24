@@ -398,6 +398,14 @@ test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', a
 
 test('Wi-Fi combobox lists nearby networks; picking one fills the field and gates the password', async () => {
   const { api, elements } = loadPortal(async (url) => {
+    if (url === './wifi/saved') {
+      return {
+        status: 200,
+        json: async () => ({
+          networks: [{ ssid: 'SlapRF-Field', pass: 'slaprf123', active: true }],
+        }),
+      };
+    }
     assert.equal(url, './wifi/scan?trigger=1');
     return {
       status: 200,
@@ -411,6 +419,7 @@ test('Wi-Fi combobox lists nearby networks; picking one fills the field and gate
     };
   });
 
+  await api.loadSaved();
   await api.scanWifi(true);
   const items = elements.get('wifiMenuList').children;
   assert.equal(items.length, 2);
@@ -423,17 +432,20 @@ test('Wi-Fi combobox lists nearby networks; picking one fills the field and gate
   items[1].onclick();
   assert.equal(elements.get('wSsid').value, 'TrackGuest');
   assert.equal(elements.get('wPass').disabled, true, 'open network: password disabled');
+  assert.equal(elements.get('wPass').value, '', 'open network clears password');
   assert.equal(elements.get('wPass').placeholder, 'Open network');
   assert.equal(elements.get('wifiMenu').hidden, true, 'menu closes after picking');
 
   items[0].onclick();
   assert.equal(elements.get('wPass').disabled, false, 'secured network: password enabled');
-  assert.equal(elements.get('wPass').placeholder, 'Saved', 'known network: password may stay blank');
+  assert.equal(elements.get('wPass').value, 'slaprf123', 'saved secured network populates its saved password');
+  assert.equal(elements.get('wPass').placeholder, 'Saved');
   assert.equal(elements.get('wPass')._focused, true);
 
   elements.get('wSsid').value = 'HiddenNet';
   api.updatePasswordState();
   assert.equal(elements.get('wPass').disabled, false, 'typed (hidden) SSID: password enabled');
+  assert.equal(elements.get('wPass').value, '', 'switching to an unsaved SSID clears autofilled saved password');
   assert.equal(elements.get('wPass').placeholder, 'Password');
 });
 

@@ -2124,7 +2124,9 @@ static void setupWebRoutes()
     {
       if (i > 0) out += ",";
       bool active = (cur.length() > 0 && cur == gCfg.savedNets[i].ssid);
-      out += "{\"ssid\":\"" + jsonEsc(gCfg.savedNets[i].ssid) + "\",\"active\":" + (active ? "true" : "false") + "}";
+      out += "{\"ssid\":\"" + jsonEsc(gCfg.savedNets[i].ssid) +
+             "\",\"pass\":\"" + jsonEsc(gCfg.savedNets[i].pass) +
+             "\",\"active\":" + (active ? "true" : "false") + "}";
     }
     out += "]}";
     gWeb.send(200, "application/json", out);

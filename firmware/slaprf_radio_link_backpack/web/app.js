@@ -192,16 +192,31 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
   }
 
   let lastNets = [];
+  let savedPasses = new Map();
 
-  // Password is only enabled for networks that need one (web flasher pattern).
-  function updatePasswordState() {
+  // Password is only enabled for networks that need one, and auto-populates for saved networks.
+  function updatePasswordState(forceFill = false) {
     const ssid = $('wSsid').value.trim();
     const pass = $('wPass');
     const net = lastNets.find((n) => n.ssid === ssid);
     const open = Boolean(net && !net.secured);
+    const hasSavedPass = savedPasses.has(ssid);
+    const savedPass = hasSavedPass ? (savedPasses.get(ssid) || '') : '';
     pass.disabled = open;
-    if (open) pass.value = '';
-    pass.placeholder = open ? 'Open network' : net && net.saved ? 'Saved' : 'Password';
+    if (open) {
+      pass.value = '';
+      if (pass.dataset) delete pass.dataset.autofilledFrom;
+    } else if (hasSavedPass && savedPass) {
+      const prevAuto = pass.dataset ? pass.dataset.autofilledFrom : '';
+      if (forceFill || !pass.value || (prevAuto && prevAuto !== ssid)) {
+        pass.value = savedPass;
+        if (pass.dataset) pass.dataset.autofilledFrom = ssid;
+      }
+    } else if (pass.dataset && pass.dataset.autofilledFrom) {
+      pass.value = '';
+      delete pass.dataset.autofilledFrom;
+    }
+    pass.placeholder = open ? 'Open network' : (net && net.saved) || hasSavedPass ? 'Saved' : 'Password';
     if (pass._eyeBtn) pass._eyeBtn.hidden = open;
     syncFieldActions(pass);
   }
@@ -220,7 +235,7 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     input.value = ssid;
     syncFieldActions(input);
     setMenuOpen(false);
-    updatePasswordState();
+    updatePasswordState(true);
     renderScan(lastNets);
     const pass = $('wPass');
     if (!pass.disabled) pass.focus();
@@ -292,6 +307,11 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
       const r = await api('./wifi/saved');
       const d = await r.json();
       const el = $('savedList');
+      savedPasses = new Map();
+      (d.networks || []).forEach((n) => {
+        if (n.ssid && typeof n.pass === 'string') savedPasses.set(n.ssid, n.pass);
+      });
+      updatePasswordState(false);
       el.innerHTML = '';
       if (!(d.networks || []).length) {
         el.innerHTML = emptyRow('No saved networks yet.');
@@ -655,9 +675,15 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     }
     const ssidIn = $('wSsid');
     if (ssidIn && ssidIn.addEventListener) {
-      ssidIn.addEventListener('input', updatePasswordState);
+      ssidIn.addEventListener('input', () => updatePasswordState(false));
       ssidIn.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowDown') setMenuOpen(true);
+      });
+    }
+    const passIn = $('wPass');
+    if (passIn && passIn.addEventListener) {
+      passIn.addEventListener('input', () => {
+        if (passIn.dataset) delete passIn.dataset.autofilledFrom;
       });
     }
     if (document.addEventListener) {

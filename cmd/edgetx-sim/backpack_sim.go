@@ -205,7 +205,7 @@ func registerBackpackSimRoutes(mux *http.ServeMux, webDir string) *simBackpack {
 		nets := make([]map[string]any, 0, len(bp.savedNets))
 		for _, n := range bp.savedNets {
 			nets = append(nets, map[string]any{
-				"ssid": n.SSID, "active": !bp.apActive && bp.ssid == n.SSID,
+				"ssid": n.SSID, "pass": n.Pass, "active": !bp.apActive && bp.ssid == n.SSID,
 			})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"networks": nets})
