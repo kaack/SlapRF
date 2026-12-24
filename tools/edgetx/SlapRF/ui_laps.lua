@@ -297,7 +297,7 @@ function M.drawColor(st, ctx)
   st.hadTopPills = pillCnt
 
   ctx.addBackBtn(ctx.onBack)
-  buttons[#buttons].touchOnly = true
+  buttons[#buttons].isBack = true
   lcd.drawText(50, _P.vcenter(0, 36, _P.FH_STD), ctx.title or "Laps", C.TEXT + BOLD)
 
   if hasDel then

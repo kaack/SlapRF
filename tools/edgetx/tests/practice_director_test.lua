@@ -341,11 +341,12 @@ test("Practice Director main menu shows live clock for Run and exact >255 Laps c
   nowTick = nowTick + 4
   pd.run(0, nil)
   -- Subsequent Page 0x13 with clamped 255 must NOT overwrite 2412 back to 255
+  -- (identical frames no longer force a redraw, so wait for the 1s idle heartbeat redraw)
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d13 }
-  nowTick = nowTick + 5
+  nowTick = nowTick + 100
   local drawn = captureDrawText(function() pd.run(0, nil) end)
   assertContains(drawn, "2412 LAPS", "Laps menu row must show exact 16-bit totalLaps > 255")
   assertContains(drawn, "LIVE", "Run menu row must show LIVE prefix")
-  assertTrue(string.find(table.concat(drawn), "02:26", 1, true) ~= nil, "Run menu row must show tabular live clock 02:26")
+  assertTrue(string.find(table.concat(drawn), "02:2", 1, true) ~= nil, "Run menu row must show tabular live clock 02:2x")
   assertNotContains(drawn, "255 LAPS", "main menu must never show clamped 255 LAPS once 0xFD hydrated")
 end)

@@ -18,6 +18,27 @@ function M.measureTextW(txt, szFl, smallFont)
   return math.floor(#txt * (smallFont and 7.5 or 9.0))
 end
 
+-- Short audible click so every tap / ENTER on a button confirms it registered.
+function M.fire(b, touch)
+  if not b or not b.action then return end
+  if playTone then playTone(1700, 18, 0, PLAY_NOW or 0) end
+  b.action(touch)
+end
+
+-- Returns false when frame `d` is byte-identical to the last frame seen for the same page id,
+-- so apps can skip full-screen LVGL redraws for unchanged server telemetry.
+function M.frameChanged(store, d)
+  if not d or not store then return true end
+  local s = #d
+  for i = 4, #d do s = (s * 31 + (d[i] or 0)) % 2147483629 end
+  local sums = store.fsum
+  if not sums then sums = {}; store.fsum = sums end
+  local k = d[4] or 0
+  if sums[k] == s then return false end
+  sums[k] = s
+  return true
+end
+
 function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter)
   if w <= 0 or h <= 0 then return end
   local rad = r or 7
@@ -916,7 +937,7 @@ function M.drawProfile(ctx)
   local C = ctx.C
   local btns = ctx.buttons
   ctx.addBackBtn(8, 5, 34, 26, ctx.onBack)
-  if btns[#btns] then btns[#btns].touchOnly = true end
+  if btns[#btns] then btns[#btns].isBack = true end
   lcd.drawText(50, M.vcenter(0, 36, FH_STD), ctx.title or "Profile", C.TEXT + BOLD)
   local paired = ctx.paired ~= false
   local uidStr = ctx.uid or ""

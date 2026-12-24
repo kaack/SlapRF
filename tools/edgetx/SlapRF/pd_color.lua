@@ -1264,6 +1264,8 @@ local function pollTelemetry()
     local cmd, d = crossfireTelemetryPop()
     if cmd == nil then break end
     if cmd == CRSF_WRITE and d and d[1] == RADIO_ADDR and d[2] == BP_ADDR and d[3] == 0x53 then
+      local _preDirty = uiDirty
+      local _chg = _P.frameChanged(wifiMgr, d)
       uiDirty = true
       if d[4] == K.PAGE_PRAC_LIVE then parseLivePage(d)
       elseif d[4] == K.PAGE_PRAC_LAPS then parseLapsPage(d)
@@ -1351,6 +1353,7 @@ local function pollTelemetry()
         end
       elseif d[4] == K.PAGE_BP_LINK and #d >= 10 then parseBpLinkPage(d, now)
       end
+      if not _chg then uiDirty = _preDirty end
     end
   end
 
@@ -1581,6 +1584,7 @@ local function addNavBtn(x, y, w, h, lbl, chevDir, bg, fg, bord, fn, bypass, hit
   if not disabled then
     local idx = #buttons + 1
     buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, bypass=bypass }
+    if lbl == "" and chevDir < 0 then buttons[idx].isBack = true end
     if focusIdx == idx then bCol = C_ACCENT end
   end
   drawBox(x, y, w, h, bBg, bCol, rad, outerBg)
@@ -1819,7 +1823,7 @@ local function drawColorWizardScreen(now)
       end
       lastPollTick = 0
     end, true, wiz.fromMenu and "WIZ_CLOSE" or "WIZ_BACK_1", true, 6, C_SURF)
-    buttons[#buttons].touchOnly = true
+    buttons[#buttons].isBack = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), wiz.fromMenu and "Sessions" or "Select session (3/3)", C_TEXT + BOLD)
 
     lcd.drawText(12, 41, "SELECT A PRACTICE SESSION TO DIRECT", C_MUTED + SMLSIZE)
@@ -1892,14 +1896,14 @@ local function drawColorWizardScreen(now)
         focusIdx = 0
         lastPollTick = 0
       end, true, "WIZ_BACK_1", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
+      buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Find or create my profile", C_TEXT + BOLD)
     else
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
         wifiMgr.startup = true
         openWifiManager(true)
       end, true, "WIZ_BACK_WIFI", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
+      buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Choose pilot profile (2/3)", C_TEXT + BOLD)
     end
 
@@ -2336,7 +2340,7 @@ local function drawColorUI(now)
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
       openWizard(2, false)
     end, true, "BACK", true, 6, C_SURF)
-    buttons[#buttons].touchOnly = true
+    buttons[#buttons].isBack = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Practice Director", C_TEXT + BOLD)
     if unifiedMode then
       local sx, sw = 260, 112
@@ -2392,7 +2396,7 @@ local function drawColorUI(now)
 
   elseif tab == 1 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
-    buttons[#buttons].touchOnly = true
+    buttons[#buttons].isBack = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Run", C_TEXT + BOLD)
     if lcd.drawFilledCircle then
       lcd.drawFilledCircle(94, 18, 4, runCol)
@@ -2703,7 +2707,7 @@ local function drawColorUI(now)
   elseif tab == 2 then
     if chanEditPilot == nil then
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
+      buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots", C_TEXT + BOLD)
       if armedNow then drawArmLockPill(236) end
       local actOnly = (st.rosterActiveOnly == true)
@@ -2960,7 +2964,7 @@ local function drawColorUI(now)
           focusIdx = (savedChanFocus and savedChanFocus > 0) and savedChanFocus or 0
           uiDirty = true
         end, true, "BACK", true, 6, C_SURF)
-        buttons[#buttons].touchOnly = true
+        buttons[#buttons].isBack = true
         lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots  |  " .. clipStr(chanEditPilot.name or "Pilot", 14), C_TEXT + BOLD)
         drawPill(374, 6, 98, 24, liveIn and (hasLive and liveCh or "CHECKED IN") or "NOT IN", liveIn and (hasLive and C_ACCENT or C_GOOD) or C_MUTED, liveIn and (hasLive and C_ACC_BG or C_GOOD_BG) or C_SURF2, liveIn and (hasLive and C_ACC_BORD or C_GOOD_BORD) or C_BORDER, C_SURF)
 
@@ -3073,7 +3077,7 @@ local function drawColorUI(now)
           focusIdx = (savedChanFocus and savedChanFocus > 0) and savedChanFocus or 0
           uiDirty = true
         end, true, "BACK", true, 6, C_SURF)
-        buttons[#buttons].touchOnly = true
+        buttons[#buttons].isBack = true
         local hName = (hub and hub.name and hub.name ~= "") and hub.name or (chanEditPilot.name or "Pilot")
         lcd.drawText(50, vcenter(0, 36, FH_STD), clipStr(hName, 20), C_TEXT + BOLD)
         drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
@@ -3252,7 +3256,7 @@ local function drawColorUI(now)
   elseif tab == 3 then
     if lapFilterSlot == nil then
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
+      buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Laps", C_TEXT + BOLD)
       if armedNow then drawArmLockPill(286) end
       drawPill(364, 6, 108, 24, st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
@@ -3354,7 +3358,7 @@ local function drawColorUI(now)
 
   elseif tab == 4 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
-    buttons[#buttons].touchOnly = true
+    buttons[#buttons].isBack = true
     local tSub = st.trackSubTab or 1
     local tList = st.trackTimers or {}
     local titleStr = "Track Gates"
@@ -4001,7 +4005,7 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
-      if b and b.action then b.action() else lastPollTick = 0; uiDirty = true end
+      if b and b.action then _P.fire(b) else lastPollTick = 0; uiDirty = true end
       return false
     end
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
@@ -4010,7 +4014,7 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -4028,7 +4032,7 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
-      if b and b.action then b.action() end
+      if b and b.action then _P.fire(b) end
       return false
     end
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
@@ -4037,7 +4041,7 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -4055,7 +4059,7 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
-      if b and b.action then b.action() end
+      if b and b.action then _P.fire(b) end
       return false
     end
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
@@ -4064,7 +4068,7 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -4082,7 +4086,7 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
-      if b and b.action then b.action() end
+      if b and b.action then _P.fire(b) end
       return false
     end
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
@@ -4091,7 +4095,7 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -4109,7 +4113,7 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
-      if b and b.action then b.action() end
+      if b and b.action then _P.fire(b) end
       return false
     end
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
@@ -4118,7 +4122,7 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -4138,7 +4142,7 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -4369,7 +4373,7 @@ local function handleEvents(event, touch)
           focusIdx = 0
           wifiMgr.swallowTouchEnd = true
           uiDirty = true
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -4490,12 +4494,12 @@ local function handleEvents(event, touch)
             listActive = "laps"
             focusIdx = i
             uiDirty = true
-            if alreadyIn and b.action then b.action(touch) end
+            if alreadyIn and b.action then _P.fire(b, touch) end
             return false
           end
           if not b.keepFocus then focusIdx = 0 end
           uiDirty = true
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -4638,7 +4642,7 @@ local function handleEvents(event, touch)
   elseif event == EVT_VIRTUAL_ENTER then
     uiDirty = true
     local b = buttons[focusIdx > 0 and focusIdx or 1]
-    if b and b.action then b.action() end
+    if b and b.action then _P.fire(b) end
   end
   return false
 end
@@ -4747,7 +4751,7 @@ local function run(event, touch)
     if IS_COLOR and not uiDirty then
       return 0
     end
-  elseif IS_COLOR and not uiDirty and (now - lastDrawTick) < ((tab == 6) and 2 or 20) then
+  elseif IS_COLOR and not uiDirty and (now - lastDrawTick) < ((tab == 6) and 2 or ((now < (toastUntil or 0) + 10 or wifiMgr.open or isDiscoveringInitial() or isOfflineOverlayActive(now) or errModal ~= nil) and 20 or 100)) then
     return 0
   end
   uiDirty = false

@@ -230,6 +230,7 @@ end
 local function addNavBtn(x, y, w, h, lbl, chevDir, bg, fg, bord, fn, hitKey, smallFont, radius, outerBg)
   local idx = #buttons + 1
   buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl ~= "" and lbl or (hitKey or "NAV"), target=hitKey or lbl, action=fn }
+    if lbl == "" and chevDir < 0 then buttons[idx].isBack = true end
   local bCol = (focusIdx == idx) and C_ACCENT or (bord or C_BORD_HI)
   drawBox(x, y, w, h, bg, bCol, radius or (h < 34 and 5 or 8), outerBg)
   local cy = y + math.floor(h / 2)
@@ -296,6 +297,9 @@ end
 local function isLinkOnline(now) return hasEverConnected and ((now - lastServerTick) < 420) end
 local function isDiscoveringInitial() return (not hasEverConnected) or discoveryAckPending end
 local function isOfflineOverlayActive(now)
+  -- The Resuming Session screen shows its own connection checks; never stack the offline
+  -- overlay on top of it (that reset jog-wheel focus every frame and froze button selection).
+  if reentry and reentry.active then return false end
   return hasEverConnected and (not isLinkOnline(now)) and (not wifiMgr.open) and (not kbMode)
 end
 
@@ -1014,7 +1018,9 @@ local function drawColorUI(now)
       end, "RE_WIZ", true, 7, C_BG)
     elseif not ec then
       if focusIdx == 0 then focusIdx = 1 end
-      addIconBtn(140, by, 200, 40, "OPEN FULL WIZARD", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+      drawBox(8, by, 226, 40, C_DIS_BG or C_SURF, C_DIS_BORD or C_BORDER, 7, C_BG)
+      lcd.drawText(8 + 113, vcenter(by, 40, FH_SML), "RESUME", (C_DIS_TEXT or C_MUTED) + CENTER + SMLSIZE)
+      addIconBtn(246, by, 226, 40, "FULL WIZARD", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIZ", true, 7, C_BG)
     elseif ec == "wifi" then
@@ -1091,7 +1097,7 @@ local function drawColorUI(now)
         focusIdx = 0
         lastPollTick = 0
       end, "BACK", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
+      buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Find existing pilot", C_TEXT + BOLD)
 
       local flt = st.claimFilter or ""
@@ -1184,7 +1190,7 @@ local function drawColorUI(now)
     elseif (not st.elrsUidSynced) or st.elrsSyncAckPending then
       -- Step 2a-sync: Required one-time ELRS UID sync (stays on screen after sync until user taps CONTINUE)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() st.elrsSyncAckPending = false; openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
+      buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Sync ELRS Radio (2/3)", C_TEXT + BOLD)
 
       local syncing = (st.elrsSyncPhase or 0) > 0
@@ -1229,7 +1235,7 @@ local function drawColorUI(now)
     elseif st.uidBound and st.myName ~= "" then
       -- Step 2a: ELRS-matched Sign-In
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
+      buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Choose pilot profile (2/3)", C_TEXT + BOLD)
 
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
@@ -1266,7 +1272,7 @@ local function drawColorUI(now)
     else
       -- Step 2b: First-time / Unpaired Sign-In (no profile matched on server yet)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
+      buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Sign in to SlapRF (2/3)", C_TEXT + BOLD)
 
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
@@ -1305,7 +1311,7 @@ local function drawColorUI(now)
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
       step = 2; st.pickingPilot = false; listActive = nil; focusIdx = 0; lastPollTick = 0
     end, "BACK_2", true, 6, C_SURF)
-    buttons[#buttons].touchOnly = true
+    buttons[#buttons].isBack = true
 
     if st.isDirector then
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Select event (3/3)", C_TEXT + BOLD)
@@ -1444,13 +1450,13 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          if b.action then b.action() end; return false
+          if b.action then _P.fire(b) end; return false
         end
       end
     elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false); uiDirty = true
     elseif event == EVT_VIRTUAL_ENTER then
-      local b = buttons[focusIdx > 0 and focusIdx or 1]; if b and b.action then b.action() end
+      local b = buttons[focusIdx > 0 and focusIdx or 1]; if b and b.action then _P.fire(b) end
     end
     return false
   end
@@ -1489,7 +1495,7 @@ local function handleEvents(event, touch)
           focusIdx = 0
           wifiMgr.swallowTouchEnd = true
           uiDirty = true
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -1509,7 +1515,7 @@ local function handleEvents(event, touch)
         local b = buttons[i]
         if (not b.wheelOnly) and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
           focusIdx = 0; uiDirty = true
-          if b.action then b.action(touch) end
+          if b.action then _P.fire(b, touch) end
           return false
         end
       end
@@ -1541,7 +1547,7 @@ local function handleEvents(event, touch)
   elseif event == EVT_VIRTUAL_ENTER then
     uiDirty = true
     local b = buttons[focusIdx > 0 and focusIdx or 1]
-    if b and b.action then b.action() end
+    if b and b.action then _P.fire(b) end
   end
   return false
 end
@@ -1564,7 +1570,15 @@ local function pollTick(now)
     return
   end
   if reentry and reentry.active then
-    if reentry.errCode or reentry.ready then return end
+    if reentry.errCode or reentry.ready then
+      -- Keep the server link and event list fresh while the user picks an option
+      if (now - lastPollTick) >= 50 then
+        lastPollTick = now
+        local hb = (math.floor(now / 50) % 2 == 1) and 0x40 or 0
+        pushCRSF(0, CMD_POLL, PAGE_DIR_SESSIONS, bit32.bor(0x80, hb))
+      end
+      return
+    end
     local elapsed = now - (reentry.phaseTick or now)
     if reentry.phase == 1 then
       if lastBpTick > 0 and bpWifiState == 1 then
@@ -1622,6 +1636,15 @@ local function pollTick(now)
         return
       end
       local ev = st.evCache[0]
+      if ev == nil and ((st.evTotal or 0) > 0 or st.hasActiveEvent) and elapsed < 300 then
+        -- First event row not received yet (or a stale cached frame arrived first): keep asking for row 0
+        if (now - lastPollTick) >= 20 then
+          lastPollTick = now
+          local hb = (math.floor(now / 20) % 2 == 1) and 0x40 or 0
+          pushCRSF(0, CMD_POLL, PAGE_DIR_SESSIONS, bit32.bor(0x80, hb))
+        end
+        return
+      end
       local hasEv = (st.isDirector and (st.evTotal or 0) > 0 and ev ~= nil and (not ev.done))
         or (st.hasActiveEvent and ev ~= nil)
       if not hasEv then

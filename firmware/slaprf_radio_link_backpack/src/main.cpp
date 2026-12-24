@@ -30,7 +30,7 @@ RF_PRE_INIT()
 }
 #endif
 
-static constexpr const char *SLAPRF_BP_VERSION = "SlapRF-Link 1.11";
+static constexpr const char *SLAPRF_BP_VERSION = "SlapRF-Link 1.12";
 // Embed ExpressLRS TX Backpack OTA target marker so stock ELRS TX Backpacks accept wireless OTA upgrades cleanly
 #if defined(PLATFORM_ESP32)
 extern "C" const unsigned char __attribute__((used)) ELRS_OTA_TARGET_MARKER[] PROGMEM = "\xBE\xEF\xCA\xFE" "ESP32C3_TX_BACKPACK";
@@ -162,6 +162,8 @@ static bool gIsRaceMode = false;
 static char gLabelDiag[12] = "";
 static uint8_t gRequestedPage = 0x11;
 static uint8_t gRequestedOffset = 0;
+static uint8_t gFrameForPage = 0;
+static uint8_t gFrameForOffset = 0;
 static int16_t gLastVtxPushSeq = -1;
 
 struct PendingCmdFrame {
@@ -1679,7 +1681,8 @@ static bool processCrsfByteFromELRS(uint8_t c, uint32_t now)
           {
             gLastPollMs = 0; // Trigger immediate GET for newly selected page or arm state
           }
-          if (!contentChanged && gServerKnown && (now - gLastOkMs) < 2500 && gFrameLen > 0)
+          bool cacheMatches = (gFrameForPage == gRequestedPage) && (((gFrameForOffset ^ gRequestedOffset) & 0x9F) == 0);
+          if (!contentChanged && cacheMatches && gServerKnown && (now - gLastOkMs) < 2500 && gFrameLen > 0)
           {
             sendCrsfToRadio(gFrameBuf, gFrameLen);
           }
@@ -2579,8 +2582,11 @@ void loop()
   {
     PendingCmdFrame p = gPending;
     gPending.pending = false;
+    uint8_t reqPage = gRequestedPage, reqOff = gRequestedOffset;
     if (exchangeBinaryFrame(gServerIP, gServerPort, "POST", pagePath, p.buf, p.len, 800))
     {
+      gFrameForPage = reqPage;
+      gFrameForOffset = reqOff;
       gLastPollMs = millis();
       if (gFrameLen > 0)
       {
@@ -2604,8 +2610,11 @@ void loop()
   gLastPollMs = now;
 
   snprintf(pagePath, sizeof(pagePath), "/v1/radio/frame?p=0x%02X&o=%u", (unsigned)gRequestedPage, (unsigned)gRequestedOffset);
+  uint8_t getPage = gRequestedPage, getOff = gRequestedOffset;
   if (exchangeBinaryFrame(gServerIP, gServerPort, "GET", pagePath, nullptr, 0, 500))
   {
+    gFrameForPage = getPage;
+    gFrameForOffset = getOff;
     if (luaActive && gFrameLen > 0)
     {
       sendCrsfToRadio(gFrameBuf, gFrameLen);

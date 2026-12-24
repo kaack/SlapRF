@@ -842,7 +842,13 @@ function M.cycleWheel(buttons, focusIdx, event, listOnly)
     if eligible[k] == focusIdx then pos = k; break end
   end
   if event == EVT_VIRTUAL_NEXT then
-    if pos == 0 then return eligible[1] end
+    if pos == 0 then
+      -- First wheel step lands on the first content control, not the header Back button
+      for k = 1, #eligible do
+        if not buttons[eligible[k]].isBack then return eligible[k] end
+      end
+      return eligible[1]
+    end
     if listOnly then
       return eligible[math.min(#eligible, pos + 1)]
     end

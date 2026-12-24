@@ -347,7 +347,7 @@ function M.drawColor(sig, ctx)
 
   -- 1) Top Header Bar: < Back | Signals (T1) | Unified Pilot Callsign Switcher (All + Pilots)
   addNavBtn(8, 5, 34, 26, "", -1, C.SURF, C.TEXT2, C.BORDER, ctx.onBack, true, "BACK", true, 6, C.SURF)
-  buttons[#buttons].touchOnly = true
+  buttons[#buttons].isBack = true
 
   local title = (sig.gateTimerId > 0) and ("Signals (T" .. tostring(sig.gateTimerId) .. ")") or "Signals (No S/F)"
   lcd.drawText(48, 9, title, BOLD + C.TEXT)
