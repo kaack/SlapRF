@@ -4514,6 +4514,44 @@ local function handleEvents(event, touch)
     if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 5 or (tab - 1), true); return false end
   end
 
+  -- Live finger-drag swipe scrolling for all scrollable Practice Director lists
+  if IS_COLOR and touch and not kbMode and not wifiMgr.open and not modal and not errModal then
+    local curSc, maxSc, rH, minY, maxY, applySc
+    if wizMode then
+      if wizStep == 2 then
+        curSc, maxSc, rH, minY, maxY = wiz.scroll or 0, math.max(0, (wiz.total or 0) - 3), 58, 58, 240
+        applySc = function(n) wiz.scroll = n; lastPollTick = 0 end
+      else
+        curSc, maxSc, rH, minY, maxY = wiz.claimScroll or 0, math.max(0, (wiz.claimTotal or 0) - 5), 29, 72, 228
+        applySc = function(n) wiz.claimScroll = n; lastPollTick = 0 end
+      end
+    elseif tab == 1 then
+      curSc, maxSc, rH, minY, maxY = st.pilotScroll or 0, math.max(0, (st.pilotTotal or 0) - 6), 28, 72, 242
+      applySc = function(n) st.pilotScroll = n; lastPollTick = 0 end
+    elseif tab == 2 and chanEditPilot == nil then
+      curSc, maxSc, rH, minY, maxY = st.rosterScroll or 0, math.max(0, (st.rosterTotal or 0) - 5), 32, 74, 242
+      applySc = function(n) st.rosterScroll = n; if not (st.rosterCache and st.rosterCache[n + 4] and st.rosterCache[n]) then lastPollTick = 0 end end
+    elseif tab == 3 and lapFilterSlot == nil then
+      local tot = st.lapSummaryTotal or st.pilotTotal or 0
+      curSc, maxSc, rH, minY, maxY = lapMenuScroll or 0, math.max(0, tot - 4), 44, 42, 242
+      applySc = function(n) lapMenuScroll = n; lastPollTick = 0 end
+    elseif tab == 3 and st.lapsMod and st.lapsState then
+      local ls = st.lapsState
+      local tot = math.max(ls.histTotal or 0, ls.myLapCount or 0)
+      curSc, maxSc, rH, minY, maxY = ls.histScroll or 0, math.max(0, tot - 5), 34, 42, 242
+      applySc = function(n) ls.histScrollDir = (n > (ls.histScroll or 0)) and 1 or -1; ls.histScroll = n; st.lapsMod.ensureBase(ls, n, onLapsSeek); lastPollTick = 0 end
+    elseif tab == 4 and (st.trackSubTab or 1) == 1 then
+      local tCnt = st.trackTimers and #st.trackTimers or 0
+      curSc, maxSc, rH, minY, maxY = st.trackScroll or 0, math.max(0, tCnt - 4), 31, 94, 242
+      applySc = function(n) st.trackScroll = n end
+    end
+    if applySc then
+      local consumed, newSc, changed = _P.handleTouchDrag(wifiMgr, event, touch, minY, maxY, curSc, maxSc, rH)
+      if changed then applySc(newSc); uiDirty = true end
+      if consumed then return false end
+    end
+  end
+
   if EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST then
     wifiMgr.swallowTouchEnd = false
     if kbMode and touch and touch.x then

@@ -1537,6 +1537,23 @@ local function handleEvents(event, touch)
     return false
   end
 
+  -- Live finger-drag swipe scrolling for Pilot Claim and Event Picker lists
+  if touch and not kbMode and not wifiMgr.open and not modal and not errModal and not (reentry and reentry.active) then
+    local curSc, maxSc, rH, minY, maxY, applySc
+    if isPickingPilot() then
+      curSc, maxSc, rH, minY, maxY = st.claimScroll or 0, math.max(0, (st.claimTotal or 0) - 5), 29, 76, 232
+      applySc = function(n) st.claimScroll = n; lastPollTick = 0 end
+    elseif step == 3 and st.isDirector then
+      curSc, maxSc, rH, minY, maxY = st.evScroll or 0, math.max(0, (st.evTotal or 0) - 3), 58, 58, 240
+      applySc = function(n) st.evScroll = n; lastPollTick = 0 end
+    end
+    if applySc then
+      local consumed, newSc, changed = _P.handleTouchDrag(wifiMgr, event, touch, minY, maxY, curSc, maxSc, rH)
+      if changed then applySc(newSc); uiDirty = true end
+      if consumed then return false end
+    end
+  end
+
   if EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST then
     wifiMgr.swallowTouchEnd = false
     if kbMode and touch and touch.x then

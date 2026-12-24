@@ -5950,6 +5950,47 @@ local function handleEvents(event, touch)
     if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then stepRdTab(-1); return false end
   end
 
+  -- Live finger-drag swipe scrolling for all scrollable Race Director lists (Menu, Review, Schedule, Pilots, Queue, Track, Wizard)
+  if IS_COLOR and touch and not kbMode and not wifiMgr.open and not modal and not errModal then
+    local curSc, maxSc, rH, minY, maxY, applySc
+    if wizMode then
+      if wizStep == 2 then
+        curSc, maxSc, rH, minY, maxY = wiz.scroll or 0, math.max(0, (wiz.total or 0) - 3), 58, 58, 240
+        applySc = function(n) wiz.scroll = n; lastPollTick = 0 end
+      else
+        curSc, maxSc, rH, minY, maxY = wiz.claimScroll or 0, math.max(0, (wiz.claimTotal or 0) - 5), 29, 72, 228
+        applySc = function(n) wiz.claimScroll = n; lastPollTick = 0 end
+      end
+    elseif tab == 0 then
+      curSc, maxSc, rH, minY, maxY = menuScroll or 0, math.max(0, (menuTotal or 0) - 5), 41, 40, 244
+      applySc = function(n) menuScroll = n end
+    elseif tab == 2 and reviewHeatIdx == nil then
+      curSc, maxSc, rH, minY, maxY = reviewScroll or 0, math.max(0, (reviewCount or 0) - 5), 38, 42, 242
+      applySc = function(n) reviewScroll = n end
+    elseif tab == 3 and (st.heatSubTab or 1) == 1 then
+      curSc, maxSc, rH, minY, maxY = st.heatScroll or 0, math.max(0, (st.heatTotal or 0) - 5), 27, 58, 198
+      applySc = function(n) st.heatScroll = n; if not (st.heatCache and st.heatCache[n + 4] and st.heatCache[n]) then lastPollTick = 0 end end
+    elseif tab == 3 and (st.heatSubTab or 1) == 2 then
+      curSc, maxSc, rH, minY, maxY = st.standScroll or 0, math.max(0, (st.standTotal or 0) - 5), 32, 42, 242
+      applySc = function(n) st.standScroll = n; lastPollTick = 0 end
+    elseif tab == 5 and rosterChPilot == nil then
+      curSc, maxSc, rH, minY, maxY = st.rosterScroll or 0, math.max(0, (st.rosterTotal or 0) - 5), 32, 74, 242
+      applySc = function(n) st.rosterScroll = n; if not (st.rosterCache and st.rosterCache[n + 4] and st.rosterCache[n]) then lastPollTick = 0 end end
+    elseif tab == 6 then
+      curSc, maxSc, rH, minY, maxY = st.queueScroll or 0, math.max(0, (st.queueTotal or 0) - 5), 32, 74, 242
+      applySc = function(n) st.queueScroll = n; if not (st.queueCache and st.queueCache[n + 4] and st.queueCache[n]) then lastPollTick = 0 end end
+    elseif tab == 7 and (st.trackSubTab or 1) == 1 then
+      local tCnt = st.trackTimers and #st.trackTimers or 0
+      curSc, maxSc, rH, minY, maxY = st.trackScroll or 0, math.max(0, tCnt - 4), 31, 94, 242
+      applySc = function(n) st.trackScroll = n end
+    end
+    if applySc then
+      local consumed, newSc, changed = _P.handleTouchDrag(wifiMgr, event, touch, minY, maxY, curSc, maxSc, rH)
+      if changed then applySc(newSc); uiDirty = true end
+      if consumed then return false end
+    end
+  end
+
   if EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST then
     wifiMgr.swallowTouchEnd = false
     if kbMode and touch and touch.x then

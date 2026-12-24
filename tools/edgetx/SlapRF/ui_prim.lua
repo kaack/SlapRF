@@ -99,9 +99,66 @@ function M.fire(b, touch)
   b.action(touch)
 end
 
--- Crisp audible tick when the jog wheel / page button moves focus.
+-- Crisp audible tick when the jog wheel / page button / swipe moves focus or scroll.
 function M.wheelTick()
   if playTone then playTone(1320, 30, 0, PLAY_NOW or 0, -24) end
+end
+
+-- Smooth live finger-drag swipe scrolling for Color LCD lists (EVT_TOUCH_FIRST -> EVT_TOUCH_SLIDE -> EVT_TOUCH_BREAK).
+-- Returns: consumed (bool), newScroll (int), changed (bool).
+-- Swallows the finger-up TAP/BREAK after a drag so lifting your finger never accidentally activates a row.
+function M.handleTouchDrag(state, event, touch, minY, maxY, curScroll, maxScroll, rowH)
+  if not state or not touch then return false, curScroll, false end
+  if EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST then
+    if maxScroll > 0 and touch.y and touch.y >= (minY or 36) and touch.y <= (maxY or 248) then
+      state.dragY = touch.y
+      state.dragStartY = touch.y
+      state.dragAccum = 0
+      state.dragged = false
+    else
+      state.dragY = nil
+      state.dragged = false
+    end
+    return false, curScroll, false
+  end
+  if EVT_TOUCH_SLIDE and event == EVT_TOUCH_SLIDE then
+    if not state.dragY or not touch.y or maxScroll <= 0 then return false, curScroll, false end
+    local dy = touch.y - state.dragY
+    state.dragY = touch.y
+    if not state.dragged then
+      if mabs(touch.y - (state.dragStartY or touch.y)) < 12 then
+        return false, curScroll, false
+      end
+      state.dragged = true
+      state.swallowTouchEnd = true
+      state.dragAccum = touch.y - (state.dragStartY or touch.y)
+    else
+      state.dragAccum = (state.dragAccum or 0) + dy
+    end
+    local stepPx = mmax(18, mfloor((rowH or 32) * 0.8))
+    local sc = curScroll or 0
+    local nextSc = sc
+    while state.dragAccum <= -stepPx do
+      nextSc = mmin(maxScroll, nextSc + 1)
+      state.dragAccum = state.dragAccum + stepPx
+    end
+    while state.dragAccum >= stepPx do
+      nextSc = mmax(0, nextSc - 1)
+      state.dragAccum = state.dragAccum - stepPx
+    end
+    if nextSc ~= sc then M.wheelTick() end
+    return true, nextSc, (nextSc ~= sc)
+  end
+  if (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK) or (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP) then
+    if state.dragged then
+      state.dragY = nil
+      state.dragged = false
+      state.swallowTouchEnd = false
+      return true, curScroll, false
+    end
+    state.dragY = nil
+  end
+  return false, curScroll, false
 end
 
 -- Repaint only the 1px rounded border of an existing box (0 LVGL ops via direct-RAM drawPoint!).

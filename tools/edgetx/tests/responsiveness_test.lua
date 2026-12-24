@@ -1348,3 +1348,35 @@ test("Keyboard focused text field (caret & inline edit) partial-repaints on jog 
   assertTrue(blinkOps.lvgl <= 18, "focused KB caret blink must partial-repaint field (got lvgl=" .. tostring(blinkOps.lvgl) .. ")")
   assertTrue(blinkOps.pixels < 20000, "focused KB caret blink must not redraw 38 keys (got px=" .. tostring(blinkOps.pixels) .. ")")
 end)
+
+test("Touch-drag swipe scrolling scrolls Pilots Roster smoothly and swallows finger-up tap", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  rd.run(0, nil)
+  local hbs = rd.hitboxes()
+  local pilRow
+  for _, b in ipairs(hbs) do if b.target == "MENU_PILOTS" then pilRow = b; break end end
+  assertTrue(pilRow ~= nil, "expected MENU_PILOTS")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = pilRow.x + 20, y = pilRow.y + 10 })
+  for _, stOff in ipairs({ 0, 4, 8 }) do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRaceRosterChunk(stOff, 10) }
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+  end
+
+  -- Drag finger UP across list (y=200 -> 170 -> 140) to scroll down by 2 rows, then lift finger
+  nowTick = nowTick + 4
+  rd.run(EVT_TOUCH_FIRST, { x = 160, y = 200 })
+  nowTick = nowTick + 4
+  rd.run(EVT_TOUCH_SLIDE, { x = 160, y = 170 })
+  nowTick = nowTick + 4
+  local afterSlide = captureDrawText(function() rd.run(EVT_TOUCH_SLIDE, { x = 160, y = 140 }) end)
+  -- Pilots 1..5 were originally shown; after dragging up 60px (2 rows), Pilot 6/7 must be visible!
+  assertContains(afterSlide, "Pil7", "dragging finger up must scroll Pilots Roster down in real time")
+
+  -- Lifting finger (EVT_TOUCH_BREAK) must be swallowed and NOT enter inline edit on the row under the finger
+  nowTick = nowTick + 4
+  local breakOps = measureLcdOps(function() rd.run(EVT_TOUCH_BREAK, { x = 160, y = 140 }) end)
+  assertEq(breakOps.lvgl, 0, "finger-up after swipe drag must be swallowed with 0 accidental tap redraws")
+end)

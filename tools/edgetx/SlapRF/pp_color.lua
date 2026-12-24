@@ -2992,6 +2992,24 @@ local function handleEvents(event, touch)
     if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 4 or (tab - 1), true); return false end
   end
 
+  -- Live finger-drag swipe scrolling for My Laps and Claim lists
+  if IS_COLOR and touch and not kbMode and not wifiMgr.open and not errModal then
+    local curSc, maxSc, rH, minY, maxY, applySc
+    if (wizMode or claimMode) and (me.claimTotal or 0) > 5 then
+      curSc, maxSc, rH, minY, maxY = me.claimScroll or 0, math.max(0, (me.claimTotal or 0) - 5), 30, 76, 232
+      applySc = function(n) me.claimScroll = n; lastPollTick = 0 end
+    elseif tab == 3 and me.sessConfirmed then
+      local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
+      curSc, maxSc, rH, minY, maxY = me.histScroll or 0, math.max(0, tot - 5), 34, 42, 242
+      applySc = function(n) me.histScroll = n; lastPollTick = 0 end
+    end
+    if applySc then
+      local consumed, newSc, changed = _P.handleTouchDrag(wifiMgr, event, touch, minY, maxY, curSc, maxSc, rH)
+      if changed then applySc(newSc); uiDirty = true end
+      if consumed then return false end
+    end
+  end
+
   if EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST then
     wifiMgr.swallowTouchEnd = false
     if kbMode and touch and touch.x then
