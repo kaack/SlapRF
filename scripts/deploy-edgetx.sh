@@ -48,7 +48,7 @@ if [[ -d "${SRC_DIR}/SlapRF" ]]; then
   if [[ -d "${SRC_DIR}/SlapRF/img" ]]; then
     mkdir -p "${DEST_DIR}/SlapRF/img"
     if command -v rsync >/dev/null 2>&1; then
-      rsync -r --checksum --delete --no-perms --no-owner --no-group --no-times "${SRC_DIR}/SlapRF/img/" "${DEST_DIR}/SlapRF/img/"
+      rsync -r --size-only --delete --no-perms --no-owner --no-group --no-times "${SRC_DIR}/SlapRF/img/" "${DEST_DIR}/SlapRF/img/"
     else
       rm -f "${DEST_DIR}/SlapRF/img"/*.png
       for png in "${SRC_DIR}"/SlapRF/img/*.png; do
@@ -75,13 +75,13 @@ fi
 sync
 if [[ "$(uname -s)" == "Darwin" ]]; then
   sleep 2
-  diskutil unmount "${SD_MOUNT}" || { sleep 2; diskutil unmount force "${SD_MOUNT}"; }
+  diskutil eject "${SD_MOUNT}" || { sleep 2; diskutil unmount force "${SD_MOUNT}" && diskutil eject "${SD_MOUNT}" 2>/dev/null || true; }
   for flash_vol in "/Volumes/RM TX16S" "/Volumes/TX16S" "/Volumes/EDGETX_FLASH"; do
     if [[ -d "${flash_vol}" ]]; then
-      diskutil unmount "${flash_vol}" 2>/dev/null || true
+      diskutil eject "${flash_vol}" 2>/dev/null || diskutil unmount force "${flash_vol}" 2>/dev/null || true
     fi
   done
-  echo "[deploy-edgetx] EdgeTX USB volumes safely unmounted. Unplug USB to test."
+  echo "[deploy-edgetx] EdgeTX USB volumes safely ejected. Unplug USB to test."
 else
   sync
   echo "[deploy-edgetx] Synced to ${DEST_DIR}. Eject ${SD_MOUNT} before unplugging USB."
