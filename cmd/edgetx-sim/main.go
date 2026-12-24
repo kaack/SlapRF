@@ -31,11 +31,12 @@ import (
 var embeddedAssets embed.FS
 
 type serverConfig struct {
-	targetURL    string
-	scriptsDir   string
-	basicAuth    string
-	assetsDir    string
-	webStylesDir string
+	targetURL      string
+	scriptsDir     string
+	basicAuth      string
+	assetsDir      string
+	webStylesDir   string
+	backpackWebDir string
 }
 
 func main() {
@@ -45,14 +46,16 @@ func main() {
 	basicAuth := flag.String("auth", "", "Optional username:password Basic Auth forwarded to -target")
 	assetsDir := flag.String("assets", "./cmd/edgetx-sim/assets", "Optional local assets directory for live UI reload (falls back to embedded assets)")
 	webStylesDir := flag.String("web-styles", "./web/styles", "Optional SlapRF web/styles directory for shared design system CSS")
+	backpackWebDir := flag.String("backpack-web", "./firmware/slaprf_radio_link_backpack/web", "Directory containing SlapRF backpack web portal files")
 	flag.Parse()
 
 	cfg := serverConfig{
-		targetURL:    strings.TrimRight(strings.TrimSpace(*target), "/"),
-		scriptsDir:   strings.TrimSpace(*scriptsDir),
-		basicAuth:    strings.TrimSpace(*basicAuth),
-		assetsDir:    strings.TrimSpace(*assetsDir),
-		webStylesDir: strings.TrimSpace(*webStylesDir),
+		targetURL:      strings.TrimRight(strings.TrimSpace(*target), "/"),
+		scriptsDir:     strings.TrimSpace(*scriptsDir),
+		basicAuth:      strings.TrimSpace(*basicAuth),
+		assetsDir:      strings.TrimSpace(*assetsDir),
+		webStylesDir:   strings.TrimSpace(*webStylesDir),
+		backpackWebDir: strings.TrimSpace(*backpackWebDir),
 	}
 
 	handler, err := newSimulatorHandler(cfg)
@@ -105,6 +108,8 @@ func newSimulatorHandler(cfg serverConfig) (http.Handler, error) {
 	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
 		proxyToSlapRF(w, r, httpClient, cfg)
 	})
+
+	registerBackpackSimRoutes(mux, cfg.backpackWebDir)
 
 	if cfg.webStylesDir != "" {
 		if info, statErr := os.Stat(cfg.webStylesDir); statErr == nil && info.IsDir() {

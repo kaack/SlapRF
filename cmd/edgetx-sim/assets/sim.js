@@ -318,7 +318,10 @@
       this.bpActiveSsid = this.linkOffline ? "" : "SlapRF-Field";
       this.bpTargetSsid = "";
       this.bpStagedManualSsid = "";
-      this.bpWifiState = this.linkOffline ? 2 : 1; // 0=joining, 1=connected, 2=pick_wifi, 3=auth_failed
+      this.bpApActive = false;
+      this.bpApSsid = "SlapRF Link " + String(this.uidHex || "B607").slice(-4).toUpperCase();
+      this.onApModeChanged = opts.onApModeChanged || null;
+      this.bpWifiState = this.linkOffline ? 0 : 1; // 0=idle/joining, 1=connected, 2=ap_active, 3=auth_failed
       this.bpScanning = false;
       this.bpSavedView = false;
       this.bpConnecting = false;
@@ -404,15 +407,44 @@
         this.lastHttpOkMs = 0;
         this.bpActiveSsid = "";
         this.bpConnecting = false;
-        this.bpWifiState = 2;
+        if (!this.bpApActive) this.bpWifiState = 0;
         this.enqueueLocalLinkPacket();
       } else {
         if (!this.bpActiveSsid) this.bpActiveSsid = this.bpSavedNets[0]?.ssid || "SlapRF-Field";
         this.bpConnecting = false;
-        this.bpWifiState = 1;
-        if (!this.paused && this.scriptLoaded) {
-          void this.pollBackendFrame();
+        if (!this.bpApActive) {
+          this.bpWifiState = 1;
+          if (!this.paused && this.scriptLoaded) {
+            void this.pollBackendFrame();
+          }
         }
+      }
+      this.scheduleImmediateStep();
+    }
+
+    setBackpackApMode(on) {
+      this.bpApActive = Boolean(on);
+      this.bpApSsid = "SlapRF Link " + String(this.uidHex || "B607").slice(-4).toUpperCase();
+      if (this.bpApActive) {
+        this.bpConnecting = false;
+        this.bpWifiState = 2;
+      } else {
+        this.bpWifiState = this.linkOffline ? 0 : 1;
+        if (!this.linkOffline && !this.bpActiveSsid) {
+          this.bpActiveSsid = this.bpSavedNets[0]?.ssid || "SlapRF-Field";
+        }
+      }
+      if (typeof fetch === "function") {
+        void fetch("/backpack/sim/state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ apActive: this.bpApActive, apSsid: this.bpApSsid, uidHex: this.uidHex }),
+        }).catch(() => {});
+      }
+      if (this.onApModeChanged) this.onApModeChanged(this.bpApActive);
+      this.enqueueLocalLinkPacket();
+      if (!this.bpApActive && !this.linkOffline && !this.paused && this.scriptLoaded) {
+        void this.pollBackendFrame();
       }
       this.scheduleImmediateStep();
     }
@@ -1346,13 +1378,13 @@
       const pkt = new Uint8Array(43);
       pkt[0] = 0x53; // 'S'
       pkt[1] = 0x10; // PAGE_BP_LINK
-      pkt[2] = this.bpWifiState;
-      const connected = this.bpWifiState === 1 && !this.linkOffline;
+      pkt[2] = this.bpApActive ? 2 : this.bpWifiState;
+      const connected = !this.bpApActive && this.bpWifiState === 1 && !this.linkOffline;
       pkt[3] = connected ? 48 : 0;
-      if (connected) {
-        pkt[4] = 192; pkt[5] = 168; pkt[6] = 1; pkt[7] = 28;
-      } else if (this.bpWifiState === 2) {
+      if (this.bpApActive || this.bpWifiState === 2) {
         pkt[4] = 10; pkt[5] = 0; pkt[6] = 0; pkt[7] = 1;
+      } else if (connected) {
+        pkt[4] = 192; pkt[5] = 168; pkt[6] = 1; pkt[7] = 28;
       }
       const serverKnown = connected && !this.bpServerAuthRequired && this.lastHttpOkMs > 0 && performance.now() - this.lastHttpOkMs < 5000;
       let flags = 0x04; // SlapRF-Link 1.1+ capable
@@ -1366,7 +1398,7 @@
       pkt[9] = this.bpAckSeq & 0xff;
       pkt[10] = this.bpSavedNets.length;
       pkt[11] = this.bpWifiCatalog.length;
-      this.writeAsciiToBytes(pkt, 12, 18, this.bpActiveSsid || this.bpTargetSsid || "");
+      this.writeAsciiToBytes(pkt, 12, 18, this.bpApActive ? this.bpApSsid : (this.bpActiveSsid || this.bpTargetSsid || ""));
       pkt[30] = this.bpServerIp[0] & 0xff;
       pkt[31] = this.bpServerIp[1] & 0xff;
       pkt[32] = this.bpServerIp[2] & 0xff;
@@ -1623,6 +1655,12 @@
         if (!this.linkOffline) {
           void this.pollBackendFrame();
         }
+        return true;
+      }
+      if (cmd === 0x0d) {
+        // CMD_BP_STOP_AP: turn off SoftAP mode and resume normal STA connection
+        this.bpAckSeq = seq;
+        this.setBackpackApMode(false);
         return true;
       }
       return false;
@@ -2604,6 +2642,13 @@
                 <span class="dot ${offline ? "is-live" : "is-hollow"}" style="${offline ? "--c:var(--bad)" : "--c:var(--good)" }"></span>
                 <span>${offline ? "LINK OFF" : "LINK ON"}</span>
               </button>
+              <button type="button" class="etx-key ${slot.vm?.bpApActive ? "is-armed" : ""}" data-testid="etx-${slot.id}-bp-ap" data-hw="bp_ap" data-slot="${slot.id}" aria-label="Toggle Backpack SoftAP Mode">
+                <span class="dot ${slot.vm?.bpApActive ? "is-live" : "is-hollow"}" style="${slot.vm?.bpApActive ? "--c:var(--warn)" : ""}"></span>
+                <span>${slot.vm?.bpApActive ? "AP ON" : "BP AP"}</span>
+              </button>
+              <button type="button" class="etx-key" data-testid="etx-${slot.id}-bp-web" data-hw="bp_web" data-slot="${slot.id}" aria-label="Open Simulated Backpack Config Portal">
+                <span>BP WEB</span>
+              </button>
             </div>
 
             <div class="etx-roller-group" role="group" aria-label="Scroll Roller">
@@ -2747,6 +2792,20 @@
       soundMuted: state.soundMuted,
       ch5Armed: slot.ch5Armed,
       linkOffline: slot.linkOffline,
+      onApModeChanged: (apOn) => {
+        const btn = document.querySelector(`[data-testid="etx-${slot.id}-bp-ap"]`);
+        if (btn) {
+          btn.classList.toggle("is-armed", Boolean(apOn));
+          const dot = btn.querySelector(".dot");
+          if (dot) {
+            dot.classList.toggle("is-live", Boolean(apOn));
+            dot.classList.toggle("is-hollow", !apOn);
+            dot.setAttribute("style", apOn ? "--c:var(--warn)" : "");
+          }
+          const sp = btn.querySelector("span:last-child");
+          if (sp) sp.textContent = apOn ? "AP ON" : "BP AP";
+        }
+      },
       authRequired: Boolean(slot.authRequired),
       paused: state.paused,
       getTargetHeader: () => state.targetUrl.trim(),
@@ -3077,6 +3136,10 @@
           btnDot.classList.toggle("is-hollow", !slot.linkOffline);
           btnDot.setAttribute("style", slot.linkOffline ? "--c:var(--bad)" : "--c:var(--good)");
         }
+      } else if (hw === "bp_ap") {
+        vm.setBackpackApMode(!Boolean(vm.bpApActive));
+      } else if (hw === "bp_web") {
+        window.open("/backpack/", "_blank", "noopener");
       }
     }
   });
@@ -3987,6 +4050,20 @@
         soundMuted: state.soundMuted,
         ch5Armed: slot.ch5Armed,
         linkOffline: slot.linkOffline,
+      onApModeChanged: (apOn) => {
+        const btn = document.querySelector(`[data-testid="etx-${slot.id}-bp-ap"]`);
+        if (btn) {
+          btn.classList.toggle("is-armed", Boolean(apOn));
+          const dot = btn.querySelector(".dot");
+          if (dot) {
+            dot.classList.toggle("is-live", Boolean(apOn));
+            dot.classList.toggle("is-hollow", !apOn);
+            dot.setAttribute("style", apOn ? "--c:var(--warn)" : "");
+          }
+          const sp = btn.querySelector("span:last-child");
+          if (sp) sp.textContent = apOn ? "AP ON" : "BP AP";
+        }
+      },
         authRequired: Boolean(slot.authRequired),
         bootToHome,
         modelName: cfg.modelName || "65MM WHOOP",

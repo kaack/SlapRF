@@ -7,22 +7,33 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
+const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
 
 function createMockElement(tag = 'div', id = '') {
   const classes = new Set();
   const children = [];
-  const el = {
+  const listeners = new Map();
+  return {
     tagName: tag.toUpperCase(),
     id,
     value: '',
     textContent: '',
     disabled: false,
     files: [],
+    dataset: {},
     style: {},
     children,
+    addEventListener(ev, fn) {
+      listeners.set(ev, fn);
+    },
+    click() {
+      const fn = listeners.get('click') || this.onclick;
+      if (fn) fn();
+    },
     classList: {
-      add: (...cs) => cs.forEach(c => classes.add(c)),
-      remove: (...cs) => cs.forEach(c => classes.delete(c)),
+      add: (...cs) => cs.forEach((c) => classes.add(c)),
+      remove: (...cs) => cs.forEach((c) => classes.delete(c)),
       toggle: (c, force) => {
         if (force === undefined) {
           if (classes.has(c)) classes.delete(c);
@@ -30,11 +41,11 @@ function createMockElement(tag = 'div', id = '') {
         } else if (force) classes.add(c);
         else classes.delete(c);
       },
-      contains: c => classes.has(c),
+      contains: (c) => classes.has(c),
     },
     set className(v) {
       classes.clear();
-      String(v).split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
+      String(v).split(/\s+/).filter(Boolean).forEach((c) => classes.add(c));
     },
     get className() {
       return [...classes].join(' ');
@@ -63,7 +74,7 @@ function createMockElement(tag = 'div', id = '') {
     },
     querySelector(sel) {
       const cls = sel.replace(/^\./, '');
-      return children.find(c => c.classList.contains(cls)) || null;
+      return children.find((c) => c.classList.contains(cls)) || null;
     },
     matches() {
       return false;
@@ -72,36 +83,38 @@ function createMockElement(tag = 'div', id = '') {
       this._focused = true;
     },
   };
-  return el;
 }
 
 function loadPortal(fetchImpl) {
-  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch, 'index.html must contain an inline <script>');
-
   const elements = new Map();
   for (const m of html.matchAll(/id="([^"]+)"/g)) {
     elements.set(m[1], createMockElement('div', m[1]));
   }
-  const tabs = [createMockElement('button'), createMockElement('button'), createMockElement('button')];
-  const panes = ['pane-wifi', 'pane-elrs', 'pane-tools'].map(id => elements.get(id));
+  const tabs = ['wifi', 'elrs', 'tools'].map((t) => {
+    const b = createMockElement('button');
+    b.dataset.tab = t;
+    return b;
+  });
+  const panes = ['pane-wifi', 'pane-elrs', 'pane-tools'].map((id) => elements.get(id));
 
   const storage = new Map();
+  const win = { __SLAPRF_TEST__: true };
   const ctx = {
-    window: { __SLAPRF_TEST__: true },
+    window: win,
+    globalThis: win,
     document: {
-      getElementById: id => elements.get(id) || null,
-      createElement: tag => createMockElement(tag),
-      querySelectorAll: sel => (sel === '.pane' ? panes : sel === '.tab' ? tabs : []),
+      getElementById: (id) => elements.get(id) || null,
+      createElement: (tag) => createMockElement(tag),
+      querySelectorAll: (sel) => (sel === '.pane' ? panes : sel === '.tab' ? tabs : []),
     },
     sessionStorage: {
-      getItem: k => storage.get(k) ?? null,
+      getItem: (k) => storage.get(k) ?? null,
       setItem: (k, v) => storage.set(k, String(v)),
     },
     fetch: fetchImpl,
     URLSearchParams,
     FormData,
-    btoa: s => Buffer.from(s, 'utf8').toString('base64'),
+    btoa: (s) => Buffer.from(s, 'utf8').toString('base64'),
     confirm: () => true,
     setTimeout: () => 1,
     clearTimeout: () => {},
@@ -109,46 +122,50 @@ function loadPortal(fetchImpl) {
     location: { reload: () => {} },
   };
   vm.createContext(ctx);
-  vm.runInContext(scriptMatch[1], ctx);
-  return { ctx, elements, storage, tabs };
+  vm.runInContext(appJs, ctx);
+  const api = win.SlapRFBackpackPortal;
+  assert.ok(api, 'app.js must export window.SlapRFBackpackPortal');
+  api.bindEvents();
+  return { api, elements, storage, tabs };
 }
 
-test('HTML structure has all required tabs, inputs, and valid JS', () => {
-  assert.match(html, /<title>SlapRF Radio Link<\/title>/);
-  for (const id of ['ver', 'linkPill', 'lockBar', 'keyIn', 'stWifi', 'stSrv', 'stUid', 'scanList', 'savedList', 'phraseIn', 'sHost', 'sPort', 'otaFile', 'traceBox']) {
-    assert.ok(html.includes(`id="${id}"`), `missing element #${id}`);
-  }
-  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch);
-  assert.doesNotThrow(() => new Function(scriptMatch[1]));
+test('source files are properly split into index.html, styles.css, and app.js', () => {
+  assert.match(html, /<link rel="stylesheet" href="\.\/styles\.css" \/>/);
+  assert.match(html, /<script src="\.\/app\.js"><\/script>/);
+  assert.ok(!html.includes('<style>'), 'index.html should not inline CSS');
+  assert.ok(css.includes('--acc: #d9ff00'), 'styles.css should define SlapRF accent token');
+  assert.doesNotThrow(() => new Function(appJs));
 });
 
 test('refreshStatus renders SoftAP mode and unlocked UID cleanly', async () => {
-  const { ctx, elements } = loadPortal(async () => ({
-    status: 200,
-    json: async () => ({
-      version: 'SlapRF-Link 1.10',
-      uid: '44F381E29B0D',
-      uidSynced: true,
-      adminUnlocked: true,
-      apActive: true,
-      apSsid: 'SlapRF Link B607',
-      hasAuth: false,
-      ssid: '',
-      savedCount: 1,
-      ip: '10.0.0.1',
-      rssi: 0,
-      configuredHost: '',
-      configuredPort: 8090,
-      discoveredIp: '0.0.0.0',
-      serverPort: 8090,
-      connected: false,
-      mode: 'practice',
-      freeHeap: 40960,
-    }),
-  }));
+  const { api, elements } = loadPortal(async (url) => {
+    assert.equal(url, './status');
+    return {
+      status: 200,
+      json: async () => ({
+        version: 'SlapRF-Link 1.10',
+        uid: '44F381E29B0D',
+        uidSynced: true,
+        adminUnlocked: true,
+        apActive: true,
+        apSsid: 'SlapRF Link B607',
+        hasAuth: false,
+        ssid: '',
+        savedCount: 1,
+        ip: '10.0.0.1',
+        rssi: 0,
+        configuredHost: '',
+        configuredPort: 8090,
+        discoveredIp: '0.0.0.0',
+        serverPort: 8090,
+        connected: false,
+        mode: 'practice',
+        freeHeap: 40960,
+      }),
+    };
+  });
 
-  await ctx.refreshStatus();
+  await api.refreshStatus();
   assert.equal(elements.get('linkPill').textContent, 'SOFTAP MODE');
   assert.equal(elements.get('stWifi').textContent, 'SlapRF Link B607');
   assert.equal(elements.get('stUid').textContent, '44:F3:81:E2:9B:0D');
@@ -157,10 +174,10 @@ test('refreshStatus renders SoftAP mode and unlocked UID cleanly', async () => {
 
 test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', async () => {
   const calls = [];
-  const { ctx, elements } = loadPortal(async (url, opts = {}) => {
+  const { api, elements } = loadPortal(async (url, opts = {}) => {
     calls.push({ url, headers: opts.headers || {} });
     const unlocked = (opts.headers || {})['X-Backpack-Key'] === '44F381E29B0D';
-    if (url === '/status') {
+    if (url === './status') {
       return {
         status: 200,
         json: async () => ({
@@ -184,20 +201,20 @@ test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', a
     return { status: 200, json: async () => ({ scanning: false, networks: [] }) };
   });
 
-  await ctx.refreshStatus();
+  await api.refreshStatus();
   assert.equal(elements.get('lockBar').classList.contains('on'), true);
   assert.equal(elements.get('stUid').textContent, 'Locked');
 
   elements.get('keyIn').value = '44:f3:81:e2:9b:0d';
-  await ctx.saveKey();
+  await api.saveKey();
   assert.equal(elements.get('lockBar').classList.contains('on'), false);
   assert.equal(elements.get('stUid').textContent, '44:F3:81:E2:9B:0D');
-  assert.ok(calls.some(c => c.headers['X-Backpack-Key'] === '44F381E29B0D'));
+  assert.ok(calls.some((c) => c.headers['X-Backpack-Key'] === '44F381E29B0D'));
 });
 
 test('Wi-Fi scan renders rows and clicking fills SSID', async () => {
-  const { ctx, elements } = loadPortal(async url => {
-    assert.equal(url, '/wifi/scan?trigger=1');
+  const { api, elements } = loadPortal(async (url) => {
+    assert.equal(url, './wifi/scan?trigger=1');
     return {
       status: 200,
       json: async () => ({
@@ -207,7 +224,7 @@ test('Wi-Fi scan renders rows and clicking fills SSID', async () => {
     };
   });
 
-  await ctx.scanWifi(true);
+  await api.scanWifi(true);
   const rows = elements.get('scanList').children;
   assert.equal(rows.length, 1);
   assert.match(rows[0].querySelector('.nm').textContent, /SlapRF-Field/);
@@ -218,7 +235,7 @@ test('Wi-Fi scan renders rows and clicking fills SSID', async () => {
 
 test('applyPhrase posts phrase and updates cached X-Backpack-Key', async () => {
   const posted = [];
-  const { ctx, elements, storage } = loadPortal(async (url, opts = {}) => {
+  const { api, elements, storage } = loadPortal(async (url, opts = {}) => {
     posted.push({ url, method: opts.method, body: opts.body ? opts.body.toString() : '' });
     return {
       status: 200,
@@ -233,8 +250,8 @@ test('applyPhrase posts phrase and updates cached X-Backpack-Key', async () => {
   });
 
   elements.get('phraseIn').value = 'oneeyefpv';
-  await ctx.applyPhrase();
-  assert.equal(posted[0].url, '/set-phrase');
+  await api.applyPhrase();
+  assert.equal(posted[0].url, './set-phrase');
   assert.equal(posted[0].body, 'phrase=oneeyefpv');
   assert.equal(storage.get('bpKey'), '44F381E29B0D');
 });
