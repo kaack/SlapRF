@@ -297,6 +297,14 @@ test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on
   bkBtn.action()
   bkBtn.action()
   assertEq(txt2, "ab", "two rapid Backspace taps must delete 2 chars without waiting for redraw")
+
+  -- Tapping a QWERTY key while in Caret Mode must keep kbCaretMode=true so jog wheel still moves caret
+  wm2.kbCaretMode = true
+  local qBtn = nil
+  for _, b in ipairs(btns2) do if b.target == "KEY_q" then qBtn = b; break end end
+  assertTrue(qBtn ~= nil, "KEY_q button present")
+  qBtn.action()
+  assertTrue(wm2.kbCaretMode, "tapping a QWERTY key must NOT exit Caret Mode")
 end)
 
 test("ui_net.mergeWifiPage keeps existing rows during rescan and preserves stable row order", function()

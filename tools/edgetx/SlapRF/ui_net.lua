@@ -385,7 +385,7 @@ function M.drawKeyboard(ctx, now)
   local function insertOrReplaceChar(ch, keyId, toneFreq)
     local curTxt = ctx.getKb().text or ""
     local cPos = clampKbCursor(wm, curTxt, ctx.getKb().mode)
-    if wm then wm.awaitingPass = false; wm.kbCaretMode = false end
+    if wm then wm.awaitingPass = false end
     markKeyActive(keyId)
     if wm and wm.kbEditing and cPos <= #curTxt then
       ctx.setKbText(applyCharAt(curTxt, cPos, ch))
