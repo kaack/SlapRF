@@ -242,6 +242,33 @@ function M.drawBtnIcon16(cx, cy, kind, col, bgCol)
   end
 end
 
+-- Crisp 9x9 0-LVGL-op icon for 24px title-bar action pills (always drawn in regular text color)
+function M.drawPillIcon(cx, cy, kind, col)
+  if kind == "up" then
+    -- Upward arrow (for TOP)
+    pRect(cx, cy - 4, 2, 9, col)
+    for i = 0, 3 do
+      pRect(cx - i, cy - 4 + i, 2, 1, col)
+      pRect(cx + i, cy - 4 + i, 2, 1, col)
+    end
+  elseif kind == "trash" then
+    -- Compact 9x9 trash can (for DELETE Lxxx)
+    pRect(cx - 2, cy - 5, 5, 1, col)
+    pRect(cx - 4, cy - 3, 9, 1, col)
+    pRect(cx - 3, cy - 2, 1, 6, col)
+    pRect(cx + 3, cy - 2, 1, 6, col)
+    pRect(cx - 3, cy + 4, 7, 1, col)
+    pRect(cx - 1, cy - 1, 1, 4, col)
+    pRect(cx + 1, cy - 1, 1, 4, col)
+  elseif kind == "close" then
+    -- Crisp 9x9 X (for CLEAR ALL)
+    for i = -3, 3 do
+      pRect(cx + i, cy + i, 2, 1, col)
+      pRect(cx + i, cy - i, 2, 1, col)
+    end
+  end
+end
+
 function M.drawBtnIcon(cx, cy, kind, col, bgCol, large)
   if large or kind == "signout" or kind == "unlink" or kind == "swap" or kind == "refresh" or kind == "arrow" or kind == "steps" or kind == "strike" or kind == "trash" then
     M.drawBtnIcon16(cx, cy, kind, col, bgCol)

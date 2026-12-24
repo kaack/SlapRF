@@ -303,30 +303,30 @@ function M.drawColor(st, ctx)
   if hasDel then
     local dl = st.selLap
     local delLbl = "DELETE L" .. tostring(dl.num or 0)
-    ctx.addPillBtn(148, 6, 106, 24, delLbl, C.SURF2, C.TEXT, C.BORD_HI, function()
+    ctx.addPillBtn(138, 6, 116, 24, delLbl, C.SURF2, C.TEXT, C.BORD_HI, function()
       st.selLap = nil
       st.lapCache = {}
       st.splitCache = {}
       ctx.setListActive("laps", true)
       ctx.setFocusIdx(0)
       ctx.onDeleteLap(dl)
-    end, "LAPS_DEL_PILL", C.SURF)
+    end, "LAPS_DEL_PILL", C.SURF, "trash")
     buttons[#buttons].touchOnly = inLaps
   elseif hasTop then
-    ctx.addPillBtn(200, 6, 54, 24, "TOP", C.SURF2, C.TEXT, C.BORD_HI, function()
+    ctx.addPillBtn(190, 6, 64, 24, "TOP", C.SURF2, C.TEXT, C.BORD_HI, function()
       st.histScroll = 0
       M.ensureBase(st, 0, ctx.onSeek)
       st.histJumpRow = 1
       ctx.setListActive("laps", false)
       ctx.onPollNow()
-    end, "LAPS_TOP_PILL", C.SURF)
+    end, "LAPS_TOP_PILL", C.SURF, "up")
     buttons[#buttons].touchOnly = inLaps
   elseif hasClear then
-    ctx.addPillBtn(162, 6, 92, 24, "CLEAR ALL", C.SURF2, C.TEXT2, C.BORDER, function()
+    ctx.addPillBtn(152, 6, 102, 24, "CLEAR ALL", C.SURF2, C.TEXT2, C.BORDER, function()
       st.clearLapsConfirm = true
       ctx.setFocusIdx(1)
       ctx.markDirty()
-    end, "LAPS_CLEAR_PILL", C.SURF)
+    end, "LAPS_CLEAR_PILL", C.SURF, "close")
     buttons[#buttons].touchOnly = inLaps
   end
 

@@ -1629,13 +1629,19 @@ local function drawDotsPill(x, y, w, h, baseTxt, phase, fg, bg, bord, outerBg)
   drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), baseTxt, phase, fg, SMLSIZE, true)
 end
 
-local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, outerBg, tiny, dotPhase)
+local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, outerBg, tiny, dotPhase, icon)
   local idx = #buttons + 1
   buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn }
   local bCol = (focusIdx == idx) and C_ACCENT or (bord or C_BORD_HI)
   drawBox(x, y, w, h, bg, bCol, 5, outerBg or C_SURF)
   if dotPhase ~= nil then
     drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, dotPhase, fg, SMLSIZE, true)
+  elseif icon and _P.drawPillIcon then
+    local tw = _P.measureTextW(lbl, SMLSIZE, false)
+    local totalW = 13 + tw
+    local sx = x + math.max(5, math.floor((w - totalW) / 2))
+    _P.drawPillIcon(sx + 4, y + math.floor(h / 2), icon, fg)
+    lcd.drawText(sx + 13, vcenter(y, h, FH_SML), lbl, fg + SMLSIZE)
   elseif tiny and TINSIZE then
     lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), lbl, fg + CENTER + TINSIZE)
   else
@@ -2504,7 +2510,7 @@ local function drawColorUI(now)
     if hasDel then
       local dl = me.selLap
       local delLbl = "DELETE L" .. tostring(dl.num or 0)
-      addPillBtn(148, 6, 106, 24, delLbl, C_SURF2, C_TEXT, C_BORD_HI, function()
+      addPillBtn(138, 6, 116, 24, delLbl, C_SURF2, C_TEXT, C_BORD_HI, function()
         me.selLap = nil
         me.lapCache = {}
         me.splitCache = {}
@@ -2514,24 +2520,24 @@ local function drawColorUI(now)
         sendCmd(CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted Lap " .. tostring(dl.num))
         lastPollTick = 0
         uiDirty = true
-      end, "LAPS_DEL_PILL", C_SURF)
+      end, "LAPS_DEL_PILL", C_SURF, false, nil, "trash")
       buttons[#buttons].touchOnly = inLaps
     elseif hasTop then
-      addPillBtn(200, 6, 54, 24, "TOP", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addPillBtn(190, 6, 64, 24, "TOP", C_SURF2, C_TEXT, C_BORD_HI, function()
         me.histScroll = 0
         ensureHistBase(0)
         me.histJumpRow = 1
         listActive = "laps"
         lastPollTick = 0
         uiDirty = true
-      end, "LAPS_TOP_PILL", C_SURF)
+      end, "LAPS_TOP_PILL", C_SURF, false, nil, "up")
       buttons[#buttons].touchOnly = inLaps
     elseif hasClear then
-      addPillBtn(162, 6, 92, 24, "CLEAR ALL", C_SURF2, C_TEXT2, C_BORDER, function()
+      addPillBtn(152, 6, 102, 24, "CLEAR ALL", C_SURF2, C_TEXT2, C_BORDER, function()
         me.clearLapsConfirm = true
         focusIdx = 1
         uiDirty = true
-      end, "LAPS_CLEAR_PILL", C_SURF)
+      end, "LAPS_CLEAR_PILL", C_SURF, false, nil, "close")
       buttons[#buttons].touchOnly = inLaps
     end
     if (me.pbLapIdx or 4095) < 4095 and tot > 0 then

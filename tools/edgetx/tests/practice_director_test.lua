@@ -115,3 +115,44 @@ test("Practice Director Laps pilot chooser removes All Pilots and opens shared u
   assertContains(drawn, "Laps", "second RTN returns to Laps pilot chooser")
   assertNotContains(drawn, "All Pilots", "All Pilots remains absent on return")
 end)
+
+test("Practice Director Run adapts dynamic tile grid (1..8 pilots) and falls back to rows (>8)", function()
+  local function makeLive(totPilots)
+    local d = { 0xEA, 0xCE, 0x53, 0x13, 0x01, 0, 12, 0, 1, 10, totPilots, 0 }
+    for idx = 0, math.min(3, totPilots - 1) do
+      local nm = string.format("P%-5d", idx + 1)
+      local base = 12 + idx * 11
+      for j = 1, 6 do d[base + j] = string.byte(nm, j) end
+      d[base + 7] = 0x80 + 0x10 + (idx + 1)
+      d[base + 8] = idx + 1
+      d[base + 9] = 15
+      d[base + 10] = 0x34; d[base + 11] = 0x05
+    end
+    for i = #d + 1, 56 do d[i] = 0 end
+    return d
+  end
+
+  for _, n in ipairs({ 1, 2, 4, 6, 8, 10 }) do
+    local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+    pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLive(n) }
+    nowTick = nowTick + 20
+    pd.run(0, nil)
+    -- Navigate menu: Track (1) -> Pilots (2) -> Run (3)
+    pd.run(EVT_VIRTUAL_NEXT, nil)
+    pd.run(EVT_VIRTUAL_NEXT, nil)
+    nowTick = nowTick + 20
+    local drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
+    assertContains(drawn, "Run", "Run header for n=" .. tostring(n))
+    assertContains(drawn, "P1", "first pilot rendered for n=" .. tostring(n))
+    if n == 1 then
+      assertContains(drawn, "BEST --", "1x1 tile view shows BEST stat")
+    elseif n == 2 then
+      assertContains(drawn, "BEST  --", "2x1 tile view shows BEST stat")
+    elseif n <= 8 then
+      assertContains(drawn, "PB --", "compact tile view shows PB stat for n=" .. tostring(n))
+    else
+      assertNotContains(drawn, "PB --", "row fallback (>8 pilots) does not render tile PB stat")
+    end
+  end
+end)

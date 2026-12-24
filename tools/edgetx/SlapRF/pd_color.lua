@@ -391,7 +391,7 @@ end
 local function nextPilotPollOffset()
   local sc, vis, tot, cache = 0, 4, st.pilotTotal or 0, st.pilotCache
   if tab == 1 then
-    sc, vis = st.pilotScroll or 0, 6
+    sc, vis = (tot <= 8) and 0 or (st.pilotScroll or 0), (tot <= 8) and 8 or 6
   elseif tab == 2 then
     sc, vis, tot, cache = st.rosterScroll or 0, 5, st.rosterTotal or 0, st.rosterCache
   elseif tab == 3 and lapFilterSlot == nil then
@@ -442,15 +442,16 @@ local function onLapsSeek(a0, a1)
 end
 
 local function nextLapSummaryChunk()
-  local sc = lapMenuScroll or 0
   local tot = st.lapSummaryTotal or st.pilotTotal or 0
+  local sc = (tab == 1 and tot <= 8) and 0 or (lapMenuScroll or 0)
+  local visSpan = (tab == 1 and tot <= 8) and 7 or 4
   local cache = st.lapSummaryCache
   if not cache then
     st.lapSummaryCache = {}
     return math.min(14, math.floor(sc / 3))
   end
   if tot <= 0 then return 0 end
-  local lastVis = math.min(tot - 1, sc + 4)
+  local lastVis = math.min(tot - 1, sc + visSpan)
   for i = sc, lastVis do
     if not cache[i] then return math.min(14, math.floor(i / 3)) end
   end
@@ -500,6 +501,13 @@ local function activePollTarget()
   if tab == 2 and (chanEditPilot == nil or chanEditPilot.mode ~= "hub") then
     local chunkIdx = math.floor(nextPilotPollOffset() / 4)
     return K.PAGE_PRAC_LIVE, 0x10 + bit32.band(chunkIdx, 0x0F)
+  end
+  if tab == 1 then
+    st.runPollAlt = 1 - (st.runPollAlt or 0)
+    if st.runPollAlt == 1 then
+      return K.PAGE_PRAC_LAPS, 1 + nextLapSummaryChunk()
+    end
+    return K.PAGE_PRAC_LIVE, 0x80 + bit32.band(nextPilotPollOffset(), 0x1F)
   end
   return K.PAGE_PRAC_LIVE, 0x80 + bit32.band(nextPilotPollOffset(), 0x1F)
 end
@@ -1531,13 +1539,19 @@ local function drawDotsPill(x, y, w, h, baseTxt, phase, fg, bg, bord, outerBg)
   drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), baseTxt, phase, fg, SMLSIZE, true)
 end
 
-local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, bypass, hitKey, outerBg, tiny, dotPhase)
+local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, bypass, hitKey, outerBg, tiny, dotPhase, icon)
   local idx = #buttons + 1
   buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, bypass=bypass }
   local bCol = (focusIdx == idx) and C_ACCENT or (bord or C_BORD_HI)
   drawBox(x, y, w, h, bg, bCol, 5, outerBg or C_SURF)
   if dotPhase ~= nil then
     drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, dotPhase, fg, SMLSIZE, true)
+  elseif icon and _P.drawPillIcon then
+    local tw = _P.measureTextW(lbl, SMLSIZE, false)
+    local totalW = 13 + tw
+    local sx = x + math.max(5, math.floor((w - totalW) / 2))
+    _P.drawPillIcon(sx + 4, y + math.floor(h / 2), icon, fg)
+    lcd.drawText(sx + 13, vcenter(y, h, FH_SML), lbl, fg + SMLSIZE)
   elseif tiny and TINSIZE then
     lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), lbl, fg + CENTER + TINSIZE)
   else
@@ -2019,8 +2033,8 @@ local function makeLapsCtx()
     addBackBtn = function(act)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, act, true, "LAP_SUB_BACK", true, 6, C_SURF)
     end,
-    addPillBtn = function(x, y, w, h, lbl, bg, fg, bd, act, tgt, outerBg)
-      addPillBtn(x, y, w, h, lbl, bg, fg, bd, act, true, tgt, outerBg)
+    addPillBtn = function(x, y, w, h, lbl, bg, fg, bd, act, tgt, outerBg, icon)
+      addPillBtn(x, y, w, h, lbl, bg, fg, bd, act, true, tgt, outerBg, false, nil, icon)
     end,
     addBtn = function(x, y, w, h, lbl, bg, fg, bd, act, tgt, small, rad, outerBg)
       addBtn(x, y, w, h, lbl, bg, fg, bd, act, true, tgt, small, rad, outerBg)
@@ -2257,17 +2271,17 @@ local function drawColorUI(now)
     end
     lcd.drawText(104, vcenter(0, 36, FH_STD), fmtClock(st.clockSec), C_TEXT + BOLD)
     if armedNow then drawArmLockPill(208) end
-    addIconBtn(286, 5, 90, 26, st.running and "PAUSE" or "START", st.running and "pause" or "play", st.running and C_WARN or C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+    addIconBtn(286, 5, 90, 26, st.running and "PAUSE" or "START", st.running and "pause" or "play", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
       sendCmd(st.running and K.CMD_PRAC_PAUSE or K.CMD_PRAC_START, 0, 0, st.running and "Pause Practice" or "Start Practice", false)
     end, false, "TOGGLE_RUN", true)
-    addIconBtn(382, 5, 90, 26, "CLEAR", "close", C_WARN, C_SURF2, C_TEXT, C_BORD_HI, triggerClearLaps, false, "CLEAR", true)
+    addIconBtn(382, 5, 90, 26, "CLEAR", "close", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, triggerClearLaps, false, "CLEAR", true)
 
     local pTot = st.pilotTotal or 0
     local vis = 6
     local pMaxSc = math.max(0, pTot - vis)
     if (st.pilotScroll or 0) > pMaxSc then st.pilotScroll = pMaxSc end
     local pSc = st.pilotScroll or 0
-    local hasBar = (pTot > vis)
+    local hasBar = (pTot > 8)
     local rowW = hasBar and 452 or (LCD_W - 16)
     st.ovFirstBtn = 0
     st.ovLastBtn = 0
@@ -2277,6 +2291,114 @@ local function drawColorUI(now)
       if focusIdx == 0 then focusIdx = 2 end
       drawBox(8, 42, LCD_W - 16, 198, C_SURF, C_BORDER, 8)
       lcd.drawText(240, vcenter(42, 198, FH_SML), "No pilots in this practice session yet", C_MUTED + CENTER + SMLSIZE)
+    elseif pTot <= 8 then
+      -- Dynamic responsive tile grid (1x1, 2x1, 2x2, 3x2, 4x2) for up to 8 pilots
+      local cols = (pTot == 1) and 1 or ((pTot <= 4) and 2 or ((pTot <= 6) and 3 or 4))
+      local rows = (pTot <= 2) and 1 or 2
+      local gap = 8
+      local tileW = math.floor((464 - (cols - 1) * gap) / cols)
+      local tileH = math.floor((198 - (rows - 1) * gap) / rows)
+      local inRun = (listActive == "run")
+      if not inRun and focusIdx == 0 then focusIdx = #buttons + 1 end
+      for i = 1, pTot do
+        local absIdx = i - 1
+        local p = (st.pilotCache and st.pilotCache[absIdx]) or (absIdx < 4 and st.pilots[absIdx + 1] and st.pilots[absIdx + 1].slot > 0 and st.pilots[absIdx + 1]) or nil
+        local sp = st.lapSummaryCache and st.lapSummaryCache[absIdx]
+        local c = (i - 1) % cols
+        local r = math.floor((i - 1) / cols)
+        local tx = 8 + c * (tileW + gap)
+        local ty = 42 + r * (tileH + gap)
+        local rIdx = #buttons + 1
+        if st.ovFirstBtn == 0 then st.ovFirstBtn = rIdx end
+        st.ovLastBtn = rIdx
+        local pObj = p
+        buttons[rIdx] = {
+          x = tx, y = ty, w = tileW, h = tileH,
+          label = (pObj and pObj.name) or (sp and sp.name) or "Loading...",
+          target = "OV_PILOT_" .. tostring(i), bypass = true,
+          isOvRow = true, rowPos = i,
+          inActiveList = inRun,
+          action = function()
+            local slot = (pObj and pObj.slot) or (sp and sp.slot) or 0
+            if slot > 0 then
+              savedChanFocus = rIdx
+              st.selPilotSlot = slot
+              st.selPilotName = (pObj and pObj.name) or (sp and sp.name) or "Pilot"
+              st.selPilotCh = (pObj and pObj.ch) or "--"
+              chanEditPilot = {
+                slot = slot, name = st.selPilotName, ch = st.selPilotCh,
+                laps = (sp and sp.laps) or (pObj and pObj.laps) or 0,
+                lastCs = (pObj and pObj.lastCs) or 0, mode = "hub", returnTab = 1,
+              }
+              listActive = nil
+              tab = 2
+              focusIdx = 0
+              uiDirty = true
+            end
+          end,
+        }
+        if inRun and listEnterFocus and i == 1 then
+          listEnterFocus = false
+          focusIdx = rIdx
+        end
+        local foc = (focusIdx == rIdx)
+        drawBox(tx, ty, tileW, tileH, foc and C_SURF2 or C_SURF, foc and C_ACCENT or C_BORDER, 8)
+        local nm = (p and p.name) or (sp and sp.name)
+        if not nm then
+          lcd.drawText(tx + math.floor(tileW / 2), vcenter(ty, tileH, FH_SML), "...", C_MUTED + CENTER + SMLSIZE)
+        else
+          local ch = (p and p.ch) or "--"
+          local armed = (p and p.armed) == true
+          local lCnt = (sp and sp.laps) or (p and p.laps) or 0
+          local lastCs = (p and p.lastCs) or 0
+          local bestCs = (sp and sp.bestCs) or 0
+          local best3Cs = (sp and sp.best3Cs) or 0
+          local lapTxt = (lastCs > 0) and string.format("%.2f", lastCs / 100.0) or "--"
+          local pbTxt = (bestCs > 0) and string.format("%.2f", bestCs / 100.0) or "--"
+          local b3Txt = (best3Cs > 0) and string.format("%.2f", best3Cs / 100.0) or "--"
+          if cols == 1 then
+            drawBox(tx + 12, ty + 12, 42, 24, C_SURF2, C_BORD_HI, 5, foc and C_SURF2 or C_SURF)
+            lcd.drawText(tx + 33, vcenter(ty + 12, 24, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 62, vcenter(ty + 12, 24, FH_STD), clipStr(nm, 16), (armed and C_GOOD or C_TEXT) + BOLD)
+            lcd.drawText(tx + tileW - 14, vcenter(ty + 12, 24, FH_SML), lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_TEXT2 + RIGHT + SMLSIZE)
+            lcd.drawText(tx + 14, ty + 54, "LAST LAP", C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 14, ty + 76, (lastCs > 0) and (lapTxt .. "s") or "--", (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            lcd.drawText(tx + 14, ty + 154, "BEST " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + tileW - 14, ty + 154, "3-CON " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
+          elseif cols == 2 and rows == 1 then
+            drawBox(tx + 10, ty + 10, 36, 22, C_SURF2, C_BORD_HI, 5, foc and C_SURF2 or C_SURF)
+            lcd.drawText(tx + 28, vcenter(ty + 10, 22, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 52, vcenter(ty + 10, 22, FH_STD), clipStr(nm, 10), (armed and C_GOOD or C_TEXT) + BOLD)
+            lcd.drawText(tx + tileW - 10, ty + 46, lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_MUTED + RIGHT + SMLSIZE)
+            lcd.drawText(tx + 10, ty + 46, "LAST LAP", C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 10, ty + 70, (lastCs > 0) and (lapTxt .. "s") or "--", (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            lcd.drawText(tx + 10, ty + 142, "BEST  " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 10, ty + 166, "3-CON " .. b3Txt, C_TEXT2 + SMLSIZE)
+          elseif cols == 2 then
+            drawBox(tx + 8, ty + 7, 34, 20, C_SURF2, C_BORD_HI, 4, foc and C_SURF2 or C_SURF)
+            lcd.drawText(tx + 25, vcenter(ty + 7, 20, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 48, vcenter(ty + 7, 20, FH_STD), clipStr(nm, 9), (armed and C_GOOD or C_TEXT) + BOLD)
+            lcd.drawText(tx + tileW - 8, vcenter(ty + 7, 20, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
+            lcd.drawText(tx + 10, ty + 33, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            lcd.drawText(tx + 10, ty + 72, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + tileW - 8, ty + 72, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
+          elseif cols == 3 then
+            drawBox(tx + 6, ty + 6, 30, 18, C_SURF2, C_BORD_HI, 4, foc and C_SURF2 or C_SURF)
+            lcd.drawText(tx + 21, vcenter(ty + 6, 18, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 40, vcenter(ty + 6, 18, FH_SML), clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
+            lcd.drawText(tx + tileW - 6, vcenter(ty + 6, 18, FH_SML), lCnt > 0 and tostring(lCnt) or "--", C_MUTED + RIGHT + SMLSIZE)
+            lcd.drawText(tx + 8, ty + 32, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            lcd.drawText(tx + 8, ty + 72, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + tileW - 6, ty + 72, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
+          else
+            lcd.drawText(tx + 6, ty + 6, ch, C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 30, ty + 6, clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
+            lcd.drawText(tx + 6, ty + 30, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + BOLD)
+            lcd.drawText(tx + 6, ty + 54, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 6, ty + 73, lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_MUTED + SMLSIZE)
+          end
+        end
+      end
     else
       local inRun = (listActive == "run")
       local runBoxIdx = 0
