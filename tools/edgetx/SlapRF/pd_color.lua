@@ -2088,7 +2088,7 @@ local function drawColorWizardScreen(now)
           if foc or clearSurf then
             lcd.drawFilledRectangle(9, ry, rowW - 2, 29, foc and C_SURF2 or C_SURF)
           end
-          if foc then drawChevron(20, ry + 14, 1, 3, C_ACCENT) end
+          if foc then lcd.drawFilledRectangle(12, ry + 5, 3, 18, C_ACCENT) end
           lcd.drawText(30, vcenter(ry + 1, 27, FH_SML), rowTxt, rowFl)
         end
         buttons[rIdx] = {
@@ -2749,7 +2749,7 @@ local function drawColorUI(now)
           if foc or clearSurf then
             lcd.drawFilledRectangle(9, ry, rowW - 2, 32, rowBg)
           end
-          if foc then drawChevron(20, ry + 16, 1, 4, C_ACCENT) end
+          if foc then lcd.drawFilledRectangle(12, ry + 6, 3, 20, C_ACCENT) end
           if p then
             drawBox(30, ry + 4, 36, 24, C_SURF2, C_BORD_HI, 5, rowBg)
             lcd.drawText(48, vcenter(ry + 4, 24, FH_SML), p.ch, (p.ch ~= "--" and C_TEXT or C_MUTED) + CENTER + SMLSIZE)
@@ -2966,10 +2966,8 @@ local function drawColorUI(now)
             end
           end
           local function paintPracRosterFocus(foc, skipClear)
-            if not skipClear then lcd.drawFilledRectangle(10, ry + 4, 15, 24, C_SURF) end
-            if foc then
-              lcd.drawFilledRectangle(10, ry + 6, 3, 20, C_ACCENT)
-              drawChevron(19, ry + 16, 1, 4, C_ACCENT)
+            if not skipClear or foc then
+              lcd.drawFilledRectangle(11, ry + 6, 3, 20, foc and C_ACCENT or C_SURF)
             end
           end
           local function paintPracRosterRow(foc, clearSurf)
@@ -3110,7 +3108,7 @@ local function drawColorUI(now)
             if foc or clearSurf then
               lcd.drawFilledRectangle(9, ry, LCD_W - 18, 44, foc and C_SURF2 or C_SURF)
             end
-            if foc then drawChevron(22, ry + 22, 1, 4, C_ACCENT) end
+            if foc then lcd.drawFilledRectangle(12, ry + 9, 3, 26, C_ACCENT) end
             lcd.drawText(34, vcenter(ry + 1, 42, FH_STD), hr[1], C_TEXT + BOLD)
             lcd.drawText(LCD_W - 22, vcenter(ry + 1, 42, FH_SML), hr[2], C_TEXT2 + RIGHT + SMLSIZE)
           end
@@ -3395,7 +3393,7 @@ local function drawColorUI(now)
               lcd.drawFilledRectangle(9, ry, rowW - 2, 34, foc and C_SURF2 or C_SURF)
             end
             if foc then
-              drawChevron(18, ry + 17, 1, 4, C_ACCENT)
+              lcd.drawFilledRectangle(11, ry + 6, 3, 22, C_ACCENT)
             elseif i > 1 then
               lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
             end
@@ -3882,7 +3880,7 @@ local function drawColorUI(now)
         local function paintNumRow(foc)
           local rBg = foc and C_SURF2 or C_SURF
           lcd.drawFilledRectangle(9, ry, LCD_W - 18, 28, rBg)
-          if foc then drawChevron(22, ry + 14, 1, 4, C_ACCENT) end
+          if foc then lcd.drawFilledRectangle(14, ry + 5, 3, 18, C_ACCENT) end
           lcd.drawText(34, vcenter(ry, 28, FH_STD), r.lbl, C_TEXT + BOLD)
           if isCust then _P.drawTinyBtnGlyph(rstX + 11, ry + 14, "reset", C_SEM.revFg) end
           paintNumVal(r.val, false, rBg)
@@ -3902,7 +3900,7 @@ local function drawColorUI(now)
         local foc = inRules and (ruleEdit == nil) and (focusIdx == rIdx)
         local rBg = foc and C_SURF2 or C_SURF
         if foc then lcd.drawFilledRectangle(9, ry, LCD_W - 18, 28, C_SURF2) end
-        if editing or foc then drawChevron(22, ry + 14, 1, 4, C_ACCENT) end
+        if editing or foc then lcd.drawFilledRectangle(14, ry + 5, 3, 18, C_ACCENT) end
         lcd.drawText(34, vcenter(ry, 28, FH_STD), r.lbl, C_TEXT + BOLD)
         if isCust then
           addRuleResetBtn(rstX, ry + 3, r.fieldNum, "RST_" .. r.key, rBg)
@@ -3939,7 +3937,7 @@ local function drawColorUI(now)
       local function paintBeepRow(foc)
         local rBg = foc and C_SURF2 or C_SURF
         lcd.drawFilledRectangle(9, beepY, LCD_W - 18, 28, rBg)
-        if foc then drawChevron(22, beepY + 14, 1, 4, C_ACCENT) end
+        if foc then lcd.drawFilledRectangle(14, beepY + 5, 3, 18, C_ACCENT) end
         lcd.drawText(34, vcenter(beepY, 28, FH_STD), "Beep on Cross", C_TEXT + BOLD)
         if isBeepCust then _P.drawTinyBtnGlyph(beepRstX + 11, beepY + 14, "reset", C_SEM.revFg) end
         paintBeepSeg(beepVal, false, rBg)
@@ -3966,7 +3964,7 @@ local function drawColorUI(now)
       }
       local bFoc = inRules and (ruleEdit == nil) and (focusIdx == bRowIdx)
       if bFoc then lcd.drawFilledRectangle(9, beepY, LCD_W - 18, 28, C_SURF2) end
-      if beepEditing or bFoc then drawChevron(22, beepY + 14, 1, 4, C_ACCENT) end
+      if beepEditing or bFoc then lcd.drawFilledRectangle(14, beepY + 5, 3, 18, C_ACCENT) end
       lcd.drawText(34, vcenter(beepY, 28, FH_STD), "Beep on Cross", C_TEXT + BOLD)
       if isBeepCust then
         addRuleResetBtn(beepRstX, beepY + 3, 5, "RST_beepMode", bFoc and C_SURF2 or C_SURF)
@@ -4036,7 +4034,7 @@ local function drawColorUI(now)
         local function paintRfRow(foc)
           local rfRowBg = foc and C_SURF2 or C_SURF
           lcd.drawFilledRectangle(9, rfY, LCD_W - 18, 28, rfRowBg)
-          if foc then drawChevron(22, rfY + 14, 1, 4, C_ACCENT) end
+          if foc then lcd.drawFilledRectangle(14, rfY + 5, 3, 18, C_ACCENT) end
           lcd.drawText(34, vcenter(rfY, 28, FH_STD), "RF Sensitivity", C_TEXT + BOLD)
           if isRfCust then _P.drawTinyBtnGlyph(rfRstX + 11, rfY + 14, "reset", C_SEM.revFg) end
           paintRfSlider(rfVal, false, rfRowBg, false)
@@ -4058,7 +4056,7 @@ local function drawColorUI(now)
         local rfFoc = inRules and (ruleEdit == nil) and (focusIdx == rfIdx)
         local rfRowBg = rfFoc and C_SURF2 or C_SURF
         if rfFoc then lcd.drawFilledRectangle(9, rfY, LCD_W - 18, 28, C_SURF2) end
-        if rfEdit or rfFoc then drawChevron(22, rfY + 14, 1, 4, C_ACCENT) end
+        if rfEdit or rfFoc then lcd.drawFilledRectangle(14, rfY + 5, 3, 18, C_ACCENT) end
         lcd.drawText(34, vcenter(rfY, 28, FH_STD), "RF Sensitivity", C_TEXT + BOLD)
         if isRfCust then
           addRuleResetBtn(rfRstX, rfY + 3, 2, "RST_rfSens", rfRowBg)

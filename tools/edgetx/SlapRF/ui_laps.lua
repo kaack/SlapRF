@@ -445,7 +445,7 @@ function M.drawColor(st, ctx)
         if r then
           st.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
         end
-        _P.drawChevron(18, ry + 17, 1, 4, C.ACCENT)
+        lcd.drawFilledRectangle(11, ry + 6, 3, 22, C.ACCENT)
       elseif i > 1 and not hadBreakAbove then
         lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C.BORDER)
       end

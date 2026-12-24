@@ -1198,7 +1198,7 @@ local function drawColorUI(now)
             if foc or clearSurf then
               lcd.drawFilledRectangle(9, ry, rowW - 2, 30, foc and C_SURF2 or C_SURF)
             end
-            if foc then drawChevron(20, ry + 15, 1, 3, C_ACCENT) end
+            if foc then lcd.drawFilledRectangle(12, ry + 5, 3, 20, C_ACCENT) end
             if dotCol then _P.drawPilotDot(35, ry + 15, dotCol) end
             lcd.drawText(46, vcenter(ry + 1, 28, FH_SML), rowTxt, rowCol)
           end

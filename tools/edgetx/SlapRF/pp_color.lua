@@ -1873,7 +1873,7 @@ local function drawColorWizardScreen(now)
           if foc or clearSurf then
             lcd.drawFilledRectangle(9, ry, rowW - 2, 30, foc and C_SURF2 or C_SURF)
           end
-          if foc then drawChevron(20, ry + 15, 1, 3, C_ACCENT) end
+          if foc then lcd.drawFilledRectangle(12, ry + 5, 3, 20, C_ACCENT) end
           lcd.drawText(30, vcenter(ry + 1, 28, FH_SML), rowTxt, rowFl)
         end
         buttons[rIdx] = {
@@ -2646,7 +2646,7 @@ local function drawColorUI(now)
             if r then
               me.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
             end
-            drawChevron(18, ry + 17, 1, 4, C_ACCENT)
+            lcd.drawFilledRectangle(11, ry + 6, 3, 22, C_ACCENT)
           elseif i > 1 and not hadBreakAbove then
             lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
           end

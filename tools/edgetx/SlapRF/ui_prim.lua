@@ -1506,7 +1506,7 @@ function M.drawBandPickerModal(buttons, focusIdx, curBandId, C, onPick)
     local rngTxt = b.prefix .. "  " .. b.range
     local function paintRow(foc)
       lcd.drawFilledRectangle(mx + 1, ry, mw - 2, 30, foc and C.SURF2 or C.SURF)
-      if foc then M.drawChevron(mx + 18, ry + 15, 1, 4, C.ACCENT) end
+      if foc then lcd.drawFilledRectangle(mx + 12, ry + 5, 3, 20, C.ACCENT) end
       lcd.drawText(mx + 32, M.vcenter(ry, 30, FH_STD), b.name, (isCur and C.GOOD or C.TEXT) + BOLD)
       lcd.drawText(mx + mw - 16, M.vcenter(ry, 30, FH_SML), rngTxt, C.MUTED + RIGHT + SMLSIZE)
     end
