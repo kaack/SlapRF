@@ -506,22 +506,23 @@
       "callouts": [
         {
           "id": "app",
-          "x": 0.235,
-          "y": 0.165,
-          "title": "SLAPRF APP"
+          "x": 0.145,
+          "y": 0.505,
+          "title": "SLAPRF APP",
+          "subtitle": "(Unattended at Bench)"
         },
         {
           "id": "router",
-          "x": 0.505,
-          "y": 0.215,
+          "x": 0.475,
+          "y": 0.190,
           "title": "WI-FI ROUTER",
           "subtitle": "(2.4 GHz)"
         },
         {
           "id": "radio",
-          "x": 0.435,
-          "y": 0.895,
-          "title": "PILOT RADIO",
+          "x": 0.215,
+          "y": 0.865,
+          "title": "EDGETX RADIO",
           "subtitle": "(SlapRF Link)"
         },
         {
@@ -541,61 +542,40 @@
           "subtitle": "(At Start / Finish Gate)"
         }
       ],
-      "wifiArcs": [
-        {
-          "x": 0.470,
-          "y": 0.361,
-          "angleDeg": -134,
-          "spanDeg": 60,
-          "count": 3,
-          "r0": 8.5,
-          "rStep": 6.0
-        },
-        {
-          "x": 0.5125,
-          "y": 0.389,
-          "angleDeg": -24,
-          "spanDeg": 60,
-          "count": 3,
-          "r0": 8.5,
-          "rStep": 6.0
-        }
-      ],
+      "wifiArcs": [],
       "arrows": [
         {
           "fromCallout": "app",
-          "fromSide": "bottom",
-          "fromOffset": 10,
-          "to": [0.285, 0.258],
-          "bend": 16
+          "fromSide": "top",
+          "fromOffset": -6,
+          "to": [0.150, 0.268],
+          "bend": -18
         },
         {
           "fromCallout": "router",
-          "fromSide": "bottom",
-          "fromOffset": -2,
-          "to": [0.490, 0.424],
-          "bend": -13
+          "fromSide": "left",
+          "to": [0.288, 0.135],
+          "bend": -12
         },
         {
-          "from": [0.254, 0.486],
-          "to": [0.440, 0.446],
-          "bend": -28,
+          "from": [0.246, 0.212],
+          "to": [0.506, 0.562],
+          "bend": 115,
           "twoWay": true,
           "midWidth": 15.0
         },
         {
           "fromCallout": "radio",
-          "fromSide": "top",
-          "fromOffset": -18,
-          "to": [0.236, 0.556],
-          "bend": -26
+          "fromSide": "right",
+          "to": [0.525, 0.618],
+          "bend": 24
         },
         {
-          "from": [0.530, 0.456],
-          "to": [0.742, 0.614],
-          "bend": -34,
+          "from": [0.306, 0.168],
+          "to": [0.742, 0.606],
+          "bend": -125,
           "twoWay": true,
-          "midWidth": 18.0
+          "midWidth": 17.0
         },
         {
           "from": [0.848, 0.194],

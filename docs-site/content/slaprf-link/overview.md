@@ -35,6 +35,8 @@ flowchart LR
 
 Every pilot brings their radio to the track. SlapRF Link turns that radio into a personal pit display and self-service check-in terminal:
 
+{{< themed-image light="/images/slaprf-link-pilot-screen.jpg" dark="/images/slaprf-link-pilot-screen-dark.jpg" alt="SlapRF Link Pilot My Practice View on EdgeTX Radio" >}}
+
 - **Automatic login**: Your radio already has its own ExpressLRS binding phrase. SlapRF recognizes your radio as soon as you open the app and signs you into your pilot profile, with no usernames or passwords to type at the field.
 - **Self-service check-in**: Browse open practice sessions or today's race event and join from your chair without asking the race director to add you on the laptop.
 - **Instant lap feedback**: Land, disarm, and look down at your radio screen to see every lap from your pack alongside your personal best.
@@ -43,7 +45,9 @@ Every pilot brings their radio to the track. SlapRF Link turns that radio into a
 
 ## For Race Directors: Run the Track from the Start Line
 
-Running a race usually traps one person behind a laptop table all day. With SlapRF Link, the race director can stand out at the flight line, fly their own heats, and run the schedule directly from their radio:
+Running a race usually traps one person behind a laptop table all day. With SlapRF Link, the race director can leave the laptop unattended at the bench, stand out at the flight line, fly their own heats, and run the schedule directly from their radio:
+
+{{< themed-image light="/images/slaprf-link-director-screen.jpg" dark="/images/slaprf-link-director-screen-dark.jpg" alt="SlapRF Link Race Director Heat Control View on EdgeTX Radio" >}}
 
 - Start, pause, or stop practice sessions and race heats from the start blocks.
 - Trigger the start countdown and horn once every pilot is ready.
