@@ -16,6 +16,7 @@
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
     eyeOff: '<path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a16.5 16.5 0 0 1-3.2 4.3"/><path d="M6.6 6.7C3.8 8.5 2 12 2 12s3.5 7 10 7a10.4 10.4 0 0 0 5.4-1.5"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="m2 2 20 20"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
 
   function iconSvg(name, size = 14) {
@@ -183,10 +184,18 @@
       nm.textContent = n.ssid;
       const meta = document.createElement('div');
       meta.className = 'meta';
-      meta.textContent = (n.secured ? 'Secured · ' : '') + n.rssi + ' dBm';
+      meta.textContent = n.rssi + ' dBm';
+      // Security is an icon, not a word (design skill 1.8). Empty slot keeps the dBm column aligned.
+      const sec = document.createElement('span');
+      sec.className = 'net-icon';
+      if (n.secured) {
+        sec.innerHTML = iconSvg('lock', 13);
+        sec.title = 'Secured';
+        sec.setAttribute('aria-label', 'Secured');
+      }
       d.append(statusDot(isCurrent ? 'good' : ''), nm);
       if (n.saved) d.append(badge('Saved', ''));
-      d.append(meta);
+      d.append(sec, meta);
       el.appendChild(d);
     });
   }

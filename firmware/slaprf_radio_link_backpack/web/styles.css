@@ -723,6 +723,24 @@ button {
   white-space: nowrap;
 }
 
+.net .net-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.net .net-icon svg {
+  stroke-width: 2;
+}
+
+.net .meta {
+  min-width: 56px;
+  text-align: right;
+}
+
 .net .acts {
   display: flex;
   gap: 6px;

@@ -99,6 +99,14 @@ comment saying where they come from. Do not "approximate" them.
 - Never print bare status text such as "Connected", "Online", "Offline", "Synced" in `--text-3` meta. Meta text is
   for facts (RSSI, IP, counts), not state.
 
+### 1.8 Prefer a clear icon over a word
+- When an icon states a property unambiguously, use the icon instead of spelling it out: `lock` for secured /
+  password-protected, `wifi` / `signal` for link strength, `plug` / `plugOff` for wired connection, `cpu` for a device.
+  Give the icon a `title` + `aria-label` with the word so it stays accessible.
+- Icons in rows are muted (`--text-3`, 13–14px) and sit in a fixed-width slot so columns stay aligned when the icon is
+  absent.
+- Keep words for things no icon says clearly ("Saved" pill, mode names, counts, units such as dBm).
+
 ---
 
 ## 2. Color Usage
@@ -231,6 +239,7 @@ Labels name the action ("Save & connect"), hints say one useful fact.
 13. Divider lines splitting a card into sub-sections? → make it a table or separate cards (1.5).
 14. Same-role controls (title-bar actions, row actions, peer buttons) styled identically on this page and on similar
     pages (1.6)?
-15. Any bare status word ("Connected", "Synced")? → LED dot / light bar, or a tone-matched pill (1.7).
+15. Any bare status word ("Connected", "Synced")? → LED dot / light bar, or a tone-matched pill (1.7). Any
+    word an icon says better ("Secured")? → icon with a `title` (1.8).
 16. Take a screenshot in the browser (dark + light, desktop + 420px) and compare it side by side with an existing
     SlapRF view.

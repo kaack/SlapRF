@@ -27,6 +27,12 @@ function createMockElement(tag = 'div', id = '') {
     addEventListener(ev, fn) {
       listeners.set(ev, fn);
     },
+    setAttribute(k, v) {
+      this['attr:' + k] = String(v);
+    },
+    getAttribute(k) {
+      return this['attr:' + k] ?? null;
+    },
     click() {
       const fn = listeners.get('click') || this.onclick;
       if (fn) fn();
@@ -178,7 +184,7 @@ test('consistency: title-bar actions share one style; status uses LEDs and pills
     assert.match(tag, /class="btn btn-sm"/, `title-bar action must be .btn.btn-sm: ${tag}`);
     assert.match(tag, /data-icon="[a-z]+"/, `title-bar action must have an icon: ${tag}`);
   }
-  assert.ok(!/'Connected'|'Offline'|'Synced from radio'/.test(appJs), 'no bare status words');
+  assert.ok(!/'Connected'|'Offline'|'Synced from radio'|'Secured ·/.test(appJs), 'no bare status words');
   assert.ok(!appJs.includes("makeBtn('btn btn-sm btn-ghost', '', 'Forget'"), 'Join and Forget are peers with one style');
 });
 
@@ -322,7 +328,8 @@ test('Wi-Fi scan renders rows and clicking fills SSID', async () => {
   const rows = elements.get('scanList').children;
   assert.equal(rows.length, 1);
   assert.equal(rows[0].querySelector('.nm').textContent, 'SlapRF-Field');
-  assert.equal(rows[0].querySelector('.meta').textContent, 'Secured · -55 dBm');
+  assert.equal(rows[0].querySelector('.meta').textContent, '-55 dBm');
+  assert.equal(rows[0].querySelector('.net-icon').title, 'Secured', 'security is a lock icon, not a word');
   assert.equal(rows[0].querySelector('.badge').textContent, 'Saved', 'saved state is a pill, not bare text');
   assert.ok(rows[0].querySelector('.dot'), 'each network row starts with an LED dot');
   rows[0].onclick();
