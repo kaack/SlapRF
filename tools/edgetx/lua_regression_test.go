@@ -494,6 +494,19 @@ do
     assert(c ~= nil, "expected slot " .. tostring(slot) .. " populated")
     assert(not (c.band == 2 and (c.ch == 1 or c.ch == 4 or c.ch == 5)), "overlapping Fatshark ch leaked: F" .. tostring(c.ch))
   end
+  -- Regression: claiming Boscam A5 when R1/R3/R5 are active must NOT swap A5 or any other cell's slot!
+  local beforeA5 = prim.buildMergedBandCells({
+    { band=1, ch=1, busy=true }, { band=1, ch=3, busy=true }, { band=1, ch=5, busy=true },
+  }, 4)
+  local afterA5 = prim.buildMergedBandCells({
+    { band=1, ch=1, busy=true }, { band=1, ch=3, busy=true }, { band=1, ch=5, busy=true },
+    { band=4, ch=5, isCur=true },
+  }, 4)
+  for slot = 1, 8 do
+    assert(beforeA5[slot] and afterA5[slot], "missing slot " .. tostring(slot))
+    assert(beforeA5[slot].band == afterA5[slot].band and beforeA5[slot].ch == afterA5[slot].ch,
+      "claiming A5 swapped slot " .. tostring(slot))
+  end
 end
 
 -- 5) Mono Director apps + Signals

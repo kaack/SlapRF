@@ -4804,35 +4804,23 @@ func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand d
 			activeFreqs = append(activeFreqs, a.freq)
 		}
 	}
-	// Deterministic placement independent of viewBand: place each active channel at ch-1 if free, else first free slot.
-	sort.Slice(active, func(i, j int) bool {
-		if active[i].ch != active[j].ch {
-			return active[i].ch < active[j].ch
-		}
-		return active[i].band < active[j].band
-	})
-	overflow := make([]practiceBandCell, 0, 8)
-	for _, c := range active {
-		idx := int(c.ch) - 1
-		if idx >= 0 && idx < 8 && grid[idx].ch == 0 {
-			grid[idx] = c
-		} else {
-			overflow = append(overflow, c)
-		}
-	}
-	for _, c := range overflow {
-		for i := 0; i < 8; i++ {
-			if grid[i].ch == 0 {
-				grid[i] = c
-				break
-			}
-		}
-	}
-
-	// Collect non-overlapping legal channels from viewBand.
+	// Collect non-overlapping legal channels from viewBand (capped so active + open <= 8).
 	const minSepMHz = 19
-	candidates := make([]practiceBandCell, 0, 8)
+	if len(active) > 8 {
+		sort.Slice(active, func(i, j int) bool {
+			if active[i].ch != active[j].ch {
+				return active[i].ch < active[j].ch
+			}
+			return active[i].band < active[j].band
+		})
+		active = active[:8]
+	}
+	allCells := make([]practiceBandCell, 0, 8)
+	allCells = append(allCells, active...)
 	for _, ch := range radioLegalBandChannels(viewBand) {
+		if len(allCells) >= 8 {
+			break
+		}
 		cf := domain.FrequencyForBandChannel(viewBand, ch)
 		if cf == 0 {
 			continue
@@ -4851,28 +4839,38 @@ func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand d
 		if overlaps {
 			continue
 		}
-		candidates = append(candidates, practiceBandCell{
+		allCells = append(allCells, practiceBandCell{
 			band: viewBand,
 			ch:   ch,
 			freq: cf,
 		})
 	}
 
-	// Fill ONLY the remaining empty slots in-place: first prefer matching ch-1 slot, then fill remaining empties in order.
-	remCand := make([]practiceBandCell, 0, len(candidates))
-	for _, c := range candidates {
+	// Unified 2-pass placement across active + open together so claiming or releasing
+	// any channel NEVER shifts its slot or swaps neighboring tiles:
+	//   Pass 1: Each channel claims slot (ch-1) if free (lower band wins ties, e.g. R5 beats A5).
+	//   Pass 2: Remaining overflow channels (active + open together, sorted by ch then band)
+	//           fill the remaining empty slots in order.
+	sort.Slice(allCells, func(i, j int) bool {
+		if allCells[i].ch != allCells[j].ch {
+			return allCells[i].ch < allCells[j].ch
+		}
+		return allCells[i].band < allCells[j].band
+	})
+	overflow := make([]practiceBandCell, 0, 8)
+	for _, c := range allCells {
 		idx := int(c.ch) - 1
 		if idx >= 0 && idx < 8 && grid[idx].ch == 0 {
 			grid[idx] = c
 		} else {
-			remCand = append(remCand, c)
+			overflow = append(overflow, c)
 		}
 	}
-	ci := 0
-	for i := 0; i < 8 && ci < len(remCand); i++ {
+	oi := 0
+	for i := 0; i < 8 && oi < len(overflow); i++ {
 		if grid[i].ch == 0 {
-			grid[i] = remCand[ci]
-			ci++
+			grid[i] = overflow[oi]
+			oi++
 		}
 	}
 	return grid
