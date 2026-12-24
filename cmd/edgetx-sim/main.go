@@ -227,6 +227,16 @@ func loadSupportModulesFromDirOrEmbed(dir string) map[string]string {
 					out["/SCRIPTS/TOOLS/SlapRF/"+e.Name()] = string(raw)
 				}
 			}
+			if imgEntries, iErr := os.ReadDir(filepath.Join(sub, "img")); iErr == nil {
+				for _, e := range imgEntries {
+					if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".png") {
+						continue
+					}
+					if raw, rErr := os.ReadFile(filepath.Join(sub, "img", e.Name())); rErr == nil {
+						out["/SCRIPTS/TOOLS/SlapRF/img/"+e.Name()] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
+					}
+				}
+			}
 			if len(out) > 0 {
 				return out
 			}

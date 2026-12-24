@@ -2,6 +2,7 @@ package edgetx
 
 import (
 	"embed"
+	"encoding/base64"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,10 +10,10 @@ import (
 	"strings"
 )
 
-// EmbeddedFS bundles all EdgeTX Color-LCD Lua tools (`tools/edgetx/*.lua`) into the SlapRF binary
-// and WASM demo for the `#/sim` Virtual EdgeTX Radio Simulator and `#/flasher` SD card installer.
+// EmbeddedFS bundles all EdgeTX Color-LCD Lua tools (`tools/edgetx/*.lua`) and PNG sprites
+// into the SlapRF binary and WASM demo for the Virtual EdgeTX Simulator and SD card installer.
 //
-//go:embed *.lua SlapRF/*.lua
+//go:embed *.lua SlapRF/*.lua SlapRF/img/*.png
 var EmbeddedFS embed.FS
 
 // ScriptAsset describes one EdgeTX `SCRIPTS/TOOLS/*.lua` app.
@@ -116,6 +117,16 @@ func LoadSupportModules() map[string]string {
 			}
 		}
 	}
+	if imgEntries, err := fs.ReadDir(EmbeddedFS, "SlapRF/img"); err == nil {
+		for _, e := range imgEntries {
+			if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".png") {
+				continue
+			}
+			if raw, rErr := EmbeddedFS.ReadFile("SlapRF/img/" + e.Name()); rErr == nil {
+				out["/SCRIPTS/TOOLS/SlapRF/img/"+e.Name()] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
+			}
+		}
+	}
 	for _, candidateDir := range []string{
 		filepath.Join("tools", "edgetx", "SlapRF"),
 		filepath.Join("..", "..", "tools", "edgetx", "SlapRF"),
@@ -131,6 +142,16 @@ func LoadSupportModules() map[string]string {
 			}
 			if raw, rErr := os.ReadFile(filepath.Join(candidateDir, e.Name())); rErr == nil {
 				diskMap["/SCRIPTS/TOOLS/SlapRF/"+e.Name()] = string(raw)
+			}
+		}
+		if imgEntries, iErr := os.ReadDir(filepath.Join(candidateDir, "img")); iErr == nil {
+			for _, e := range imgEntries {
+				if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".png") {
+					continue
+				}
+				if raw, rErr := os.ReadFile(filepath.Join(candidateDir, "img", e.Name())); rErr == nil {
+					diskMap["/SCRIPTS/TOOLS/SlapRF/img/"+e.Name()] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
+				}
 			}
 		}
 		if len(diskMap) > 0 {

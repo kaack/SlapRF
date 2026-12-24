@@ -7,14 +7,16 @@ local M = {}
 local RING_MAX = 300 -- 30 seconds of 10 Hz history (~3-5 crossings buffered for pause & scrub)
 local VIEW_LEN = 64  -- 6.4 seconds visible in chart viewport (~6.5px/sample)
 local BAND_CHARS = { [1]="R", [2]="F", [3]="E", [4]="A", [5]="I", [6]="B" }
+local mfloor, mabs, mmin, mmax = math.floor, math.abs, math.min, math.max
 
-local function pixLine(x1, y1, x2, y2, col)
-  local dx, dy = math.abs(x2 - x1), math.abs(y2 - y1)
+local function pixLine(pt, x1, y1, x2, y2, col)
+  local dx = x2 - x1; if dx < 0 then dx = -dx end
+  local dy = y2 - y1; if dy < 0 then dy = -dy end
   local sx = (x1 < x2) and 1 or -1
   local sy = (y1 < y2) and 1 or -1
   local err = dx - dy
   while true do
-    lcd.drawPoint(x1, y1, col)
+    pt(x1, y1, col)
     if x1 == x2 and y1 == y2 then break end
     local e2 = err * 2
     if e2 > -dy then err = err - dy; x1 = x1 + sx end
@@ -68,6 +70,9 @@ function M.newState()
     lastStepTick = 0,
     stepPeriod = 10,
     scrollFrac = 0,
+    _rawBuf = {},
+    _sampleVer = 0,
+    _hadAnyCross = false,
   }
 end
 
@@ -80,6 +85,9 @@ function M.resetBuffers(sig)
   sig.paused = false
   sig.panBack = 0
   sig.passIdx = 0
+  sig._plotCtx = nil
+  sig._hadAnyCross = false
+  sig._sampleVer = (sig._sampleVer or 0) + 1
   sig.lastStepTick = getTime and getTime() or 0
   for i = 1, 4 do
     local p = sig.pilots[i]
@@ -98,12 +106,14 @@ function M.pollOffset(sig)
   return 0x18 + sc -- 0x18 = All, 0x19..0x1C = Solo 1..4
 end
 
-local function pushSample(p, lvl, isCross)
+local function pushSample(sig, p, lvl, isCross)
   p.head = (p.head % RING_MAX) + 1
   p.ring[p.head] = lvl
   p.cross[p.head] = isCross and true or false
   if p.count < RING_MAX then p.count = p.count + 1 end
   p.lastLvl = lvl
+  sig._sampleVer = (sig._sampleVer or 0) + 1
+  if isCross then sig._hadAnyCross = true end
 end
 
 local function getSample(p, idxFromOldest)
@@ -129,29 +139,29 @@ local function markCrossAge(p, ageFromNewest)
 end
 
 function M.parseFrame(sig, d, handleAck)
-  if not sig or not d or #d < 56 then return false end
+  if not sig or not d or #d < 56 then return false, false end
   if handleAck then handleAck(d[5] or 0) end
 
+  local band, bor, rshift, btest = bit32.band, bit32.bor, bit32.rshift, bit32.btest
   local fl = d[6] or 0
-  local pCount = bit32.band(fl, 0x07)
+  local pCount = band(fl, 0x07)
   if pCount > 4 then pCount = 4 end
-  sig.pilotCount = pCount
-  sig.gateOnline = bit32.btest(fl, 0x08)
-  local isSolo = bit32.btest(fl, 0x10)
-  local soloIdx = bit32.band(bit32.rshift(fl, 5), 0x03)
-  sig.isSolo = isSolo
-  sig.soloIdx = soloIdx
-  sig.isRace = bit32.btest(fl, 0x80)
+  local gateOnline = btest(fl, 0x08)
+  local isSolo = btest(fl, 0x10)
+  local soloIdx = band(rshift(fl, 5), 0x03)
+  local isRace = btest(fl, 0x80)
   local gtByte = d[7] or 0
-  sig.gateTimerId = bit32.band(gtByte, 0x0F)
-  sig.scaleMode   = bit32.band(bit32.rshift(gtByte, 4), 0x03)
+  local gateTimerId = band(gtByte, 0x0F)
+  local scaleMode = band(rshift(gtByte, 4), 0x03)
+  local hadCrossBefore = (sig._hadAnyCross == true)
 
   local seq = (d[8] or 0) + (d[9] or 0) * 256
+  local prevEnt, prevExt = sig.enterLvl, sig.exitLvl
   if not sig.dragMode then
-    sig.enterLvl = bit32.band(d[10] or 36, 0x3F)
-    sig.exitLvl  = bit32.band(d[11] or 26, 0x3F)
+    sig.enterLvl = band(d[10] or 36, 0x3F)
+    sig.exitLvl  = band(d[11] or 26, 0x3F)
   end
-  local nSmp   = d[12] or 0
+  local nSmp = d[12] or 0
 
   local slotSig = 0
   for i = 1, 4 do
@@ -173,19 +183,44 @@ function M.parseFrame(sig, d, handleAck)
     slotSig = slotSig * 37 + sl
   end
 
-  -- Unpack 44 x 6-bit RSSI samples from d[21..53] (11 x 3-byte groups) + crossing markers at d[54..55]
-  local raw = {}
+  -- Unpack 44 x 6-bit RSSI samples into pre-allocated sig._rawBuf (0 per-packet table allocs!)
+  local raw = sig._rawBuf
+  if not raw then raw = {}; sig._rawBuf = raw end
+  local lshift = bit32.lshift
   for g = 0, 10 do
     local s = 21 + g * 3
     local v0, v1, v2 = d[s] or 0, d[s + 1] or 0, d[s + 2] or 0
-    raw[g * 4 + 1] = bit32.band(v0, 0x3F)
-    raw[g * 4 + 2] = bit32.bor(bit32.rshift(v0, 6), bit32.lshift(bit32.band(v1, 0x0F), 2))
-    raw[g * 4 + 3] = bit32.bor(bit32.rshift(v1, 4), bit32.lshift(bit32.band(v2, 0x03), 4))
-    raw[g * 4 + 4] = bit32.rshift(v2, 2)
+    raw[g * 4 + 1] = band(v0, 0x3F)
+    raw[g * 4 + 2] = bor(rshift(v0, 6), lshift(band(v1, 0x0F), 2))
+    raw[g * 4 + 3] = bor(rshift(v1, 4), lshift(band(v2, 0x03), 4))
+    raw[g * 4 + 4] = rshift(v2, 2)
   end
   local cxB0 = (nSmp <= (isSolo and 44 or 11)) and (d[54] or 0) or 0
   local cxB1 = (nSmp <= (isSolo and 44 or 11)) and (d[55] or 0) or 0
-  sig.customMask = (nSmp <= (isSolo and 44 or 11)) and (d[56] or 0) or 0
+  local newMask = (nSmp <= (isSolo and 44 or 11)) and (d[56] or 0) or 0
+
+  local chromeChanged = (sig.pilotCount ~= pCount)
+    or (sig.gateOnline ~= gateOnline)
+    or (sig.isSolo ~= isSolo)
+    or (sig.soloIdx ~= soloIdx)
+    or (sig.gateTimerId ~= gateTimerId)
+    or (sig.scaleMode ~= scaleMode)
+    or (sig.enterLvl ~= prevEnt)
+    or (sig.exitLvl ~= prevExt)
+    or (sig.customMask ~= newMask)
+    or (sig._lastSlotSig ~= slotSig)
+
+  sig.pilotCount = pCount
+  sig.gateOnline = gateOnline
+  sig.isSolo = isSolo
+  sig.soloIdx = soloIdx
+  sig.isRace = isRace
+  sig.gateTimerId = gateTimerId
+  sig.scaleMode = scaleMode
+  sig.customMask = newMask
+  sig._lastSlotSig = slotSig
+  if cxB0 > 0 or cxB1 > 0 then sig._hadAnyCross = true end
+  if sig._hadAnyCross ~= hadCrossBefore then chromeChanged = true end
 
   local modeKey = (isSolo and (10 + soloIdx) or 0) + sig.gateTimerId * 100
   local delta = 0
@@ -195,7 +230,7 @@ function M.parseFrame(sig, d, handleAck)
   else
     delta = (seq - sig.seq) % 65536
     if delta == 0 then
-      return true
+      return true, chromeChanged
     elseif delta > nSmp then
       resetAll = true
     end
@@ -203,14 +238,14 @@ function M.parseFrame(sig, d, handleAck)
   sig.seq = seq
   sig.lastModeKey = modeKey
 
-  if nSmp <= 0 or sig.paused then return true end
+  if nSmp <= 0 or sig.paused then return true, chromeChanged end
 
   local nowT = getTime and getTime() or 0
   if isSolo then
     local pi = soloIdx + 1
     if pi >= 1 and pi <= 4 then
       local p = sig.pilots[pi]
-      local maxN = math.min(nSmp, 44)
+      local maxN = mmin(nSmp, 44)
       if resetAll then
         p.ring = {}
         p.cross = {}
@@ -219,11 +254,12 @@ function M.parseFrame(sig, d, handleAck)
         p.pending = {}
         p.pendCross = {}
         for k = 1, maxN do
-          pushSample(p, raw[k] or 5, (k == cxB0) or (k == cxB1))
+          pushSample(sig, p, raw[k] or 5, (k == cxB0) or (k == cxB1))
         end
         sig.lastStepTick = nowT
         sig.scrollFrac = 0
         sig.primed = false
+        chromeChanged = true
       else
         local startK = maxN - delta + 1
         if startK < 1 then startK = 1 end
@@ -232,19 +268,19 @@ function M.parseFrame(sig, d, handleAck)
           p.pendCross[#p.pendCross + 1] = (k == cxB0) or (k == cxB1)
         end
         while #p.pending > 24 do
-          pushSample(p, table.remove(p.pending, 1), table.remove(p.pendCross, 1))
+          pushSample(sig, p, table.remove(p.pending, 1), table.remove(p.pendCross, 1))
         end
         if cxB0 > 0 and cxB0 <= maxN then markCrossAge(p, maxN - cxB0) end
         if cxB1 > 0 and cxB1 <= maxN then markCrossAge(p, maxN - cxB1) end
       end
     end
   else
-    local maxN = math.min(nSmp, 11)
+    local maxN = mmin(nSmp, 11)
     local cxIdx = {
-      bit32.band(cxB0, 0x0F),
-      bit32.rshift(cxB0, 4),
-      bit32.band(cxB1, 0x0F),
-      bit32.rshift(cxB1, 4),
+      band(cxB0, 0x0F),
+      rshift(cxB0, 4),
+      band(cxB1, 0x0F),
+      rshift(cxB1, 4),
     }
     for i = 1, pCount do
       local p = sig.pilots[i]
@@ -258,11 +294,12 @@ function M.parseFrame(sig, d, handleAck)
         p.pending = {}
         p.pendCross = {}
         for k = 1, maxN do
-          pushSample(p, raw[base + k] or 5, (ci > 0 and k == ci))
+          pushSample(sig, p, raw[base + k] or 5, (ci > 0 and k == ci))
         end
         sig.lastStepTick = nowT
         sig.scrollFrac = 0
         sig.primed = false
+        chromeChanged = true
       else
         local startK = maxN - delta + 1
         if startK < 1 then startK = 1 end
@@ -271,13 +308,13 @@ function M.parseFrame(sig, d, handleAck)
           p.pendCross[#p.pendCross + 1] = (ci > 0 and k == ci)
         end
         while #p.pending > 24 do
-          pushSample(p, table.remove(p.pending, 1), table.remove(p.pendCross, 1))
+          pushSample(sig, p, table.remove(p.pending, 1), table.remove(p.pendCross, 1))
         end
         if ci > 0 and ci <= maxN then markCrossAge(p, maxN - ci) end
       end
     end
   end
-  return true
+  return true, chromeChanged
 end
 
 -- Drip-feed queued 10 Hz samples at steady cadence and compute sub-sample fractional
@@ -313,7 +350,7 @@ function M.tick(sig, now)
     for i = 1, 4 do
       local p = sig.pilots[i]
       if p and p.pending and #p.pending > 0 then
-        pushSample(p, table.remove(p.pending, 1), p.pendCross and table.remove(p.pendCross, 1) or false)
+        pushSample(sig, p, table.remove(p.pending, 1), p.pendCross and table.remove(p.pendCross, 1) or false)
       end
     end
     sig.lastStepTick = sig.lastStepTick + period
@@ -423,32 +460,38 @@ function M.drawColor(sig, ctx)
   local cardX, cardY, cardW, cardH = 8, 42, LCD_W - 16, 222
   drawBox(cardX, cardY, cardW, cardH, C.SURF, C.BORDER, 8)
 
-  -- Collect chronological passes (crossings) across visible pilot(s) in the 30s buffer
-  local maxCount = 0
-  local rawCross = {}
-  for i = 1, pCount do
-    if (not showSolo) or (sig.scope == i) then
-      local p = sig.pilots[i]
-      if p and p.slot > 0 then
-        if p.count > maxCount then maxCount = p.count end
-        for k = 1, p.count do
-          local _, isCross = getSample(p, k)
-          if isCross then
-            -- Store age from newest sample so multi-pilot rings align chronologically
-            rawCross[#rawCross + 1] = p.count - k
+  -- Collect chronological passes (cached by _sampleVer + scope so 25 FPS glides don't rescan 1,200 ring samples!)
+  local passKey = (sig._sampleVer or 0) * 16 + (sig.scope or 0) * 2 + (showSolo and 1 or 0)
+  local maxCount = sig._cachedMaxCount or 0
+  local passes = sig._cachedPasses
+  if not passes or sig._cachedPassKey ~= passKey then
+    maxCount = 0
+    local rawCross = {}
+    for i = 1, pCount do
+      if (not showSolo) or (sig.scope == i) then
+        local p = sig.pilots[i]
+        if p and p.slot > 0 then
+          if p.count > maxCount then maxCount = p.count end
+          for k = 1, p.count do
+            local _, isCross = getSample(p, k)
+            if isCross then
+              rawCross[#rawCross + 1] = p.count - k
+            end
           end
         end
       end
     end
-  end
-  -- Sort oldest -> newest (largest age -> smallest age) and deduplicate crossings within 3 samples
-  table.sort(rawCross, function(a, b) return a > b end)
-  local passes = {}
-  for i = 1, #rawCross do
-    local age = rawCross[i]
-    if #passes == 0 or (passes[#passes] - age) > 3 then
-      passes[#passes + 1] = age
+    table.sort(rawCross, function(a, b) return a > b end)
+    passes = {}
+    for i = 1, #rawCross do
+      local age = rawCross[i]
+      if #passes == 0 or (passes[#passes] - age) > 3 then
+        passes[#passes + 1] = age
+      end
     end
+    sig._cachedPassKey = passKey
+    sig._cachedMaxCount = maxCount
+    sig._cachedPasses = passes
   end
 
   local maxPan = math.max(0, maxCount - VIEW_LEN)
@@ -571,95 +614,104 @@ function M.drawColor(sig, ctx)
   for g = 1, #gridLvls do
     local gy = lvlToY(gridLvls[g][1])
     lcd.drawText(cardX + 5, gy - 6, gridLvls[g][2], SMLSIZE + C.MUTED)
-    if lcd.drawPoint then
-      for gx = cx, cx + cw, 8 do
-        lcd.drawPoint(gx, gy, C.SURF2)
-      end
-    end
   end
 
-  -- Dotted Exit (dim, hidden on LapRF) & Enter/Threshold (green) lines connecting straight into handles
-  local exitY  = lvlToY(sig.exitLvl)
-  local enterY = lvlToY(sig.enterLvl)
-  local entDrag = (sig.dragMode == "ent")
-  local extDrag = hasExit and (sig.dragMode == "ext")
-  if lcd.drawPoint then
-    if hasExit then
-      local extLineCol = extDrag and C.ACCENT or C.BORD_HI
-      for gx = cx, handleX - 1, 6 do
-        lcd.drawPoint(gx, exitY, extLineCol)
-        if extDrag and gx + 1 < handleX then lcd.drawPoint(gx + 1, exitY, extLineCol) end
+  local soloCust = showSolo and bit32.btest(cMask, bit32.lshift(1, sig.scope - 1))
+  local soloHasSlot = soloCust and sig.pilots[sig.scope] and sig.pilots[sig.scope].slot > 0
+  local rby = cy + ch - 21
+  local valY = rby + 2
+  local rx = handleX - 8
+  local textRightX = soloHasSlot and (rx - 24) or rx
+
+  -- Helper that renders ONLY the inner plot lines + threshold lines + compact readout using cached local upvalues
+  local function renderPlotInterior(clearBg)
+    local pt = lcd.drawPoint
+    local dText = lcd.drawText
+    if clearBg then
+      lcd.drawFilledRectangle(cx, cy, (handleX - cx), ch + 1, C.SURF)
+    end
+    if pt then
+      for g = 1, #gridLvls do
+        local gy = lvlToY(gridLvls[g][1])
+        for gx = cx, cx + cw, 8 do
+          pt(gx, gy, C.SURF2)
+        end
       end
     end
-    local entLineCol = entDrag and C.ACCENT or C.GREEN
-    for gx = cx, handleX - 1, 5 do
-      lcd.drawPoint(gx, enterY, entLineCol)
-      if gx + 1 < handleX then lcd.drawPoint(gx + 1, enterY, entLineCol) end
+    local exitY  = lvlToY(sig.exitLvl)
+    local enterY = lvlToY(sig.enterLvl)
+    local entDrag = (sig.dragMode == "ent")
+    local extDrag = hasExit and (sig.dragMode == "ext")
+    if pt then
+      if hasExit then
+        local extLineCol = extDrag and C.ACCENT or C.BORD_HI
+        for gx = cx, handleX - 1, 6 do
+          pt(gx, exitY, extLineCol)
+          if extDrag and gx + 1 < handleX then pt(gx + 1, exitY, extLineCol) end
+        end
+      end
+      local entLineCol = entDrag and C.ACCENT or C.GREEN
+      for gx = cx, handleX - 1, 5 do
+        pt(gx, enterY, entLineCol)
+        if gx + 1 < handleX then pt(gx + 1, enterY, entLineCol) end
+      end
     end
-  end
 
-  if sig.gateTimerId == 0 then
-    lcd.drawText(cx + 50, cy + math.floor(ch / 2) - 8, "No timer mapped to Start gate", BOLD + C.MUTED)
-  elseif not sig.gateOnline then
-    lcd.drawText(cx + 58, cy + math.floor(ch / 2) - 8, "Start gate timer is offline", BOLD + C.MUTED)
-  else
-    -- Plot live or paused/panned pilot traces (VIEW_LEN visible window out of 30s RING_MAX history)
-    M.tick(sig, getTime and getTime() or 0)
-    local stepX = cw / (VIEW_LEN - 1)
-    local frac = sig.paused and 0 or (sig.scrollFrac or 0)
-
-    for i = 1, pCount do
-      if (not showSolo) or (sig.scope == i) then
-        local p = sig.pilots[i]
-        if p and p.slot > 0 and p.count >= 2 then
-          local col = _P.pilotColor(p.slot)
-          local viewEnd = math.max(1, p.count - panBack)
-          local viewStart = math.max(1, viewEnd - VIEW_LEN + 1)
-          local visCount = viewEnd - viewStart + 1
-          local baseOffset = VIEW_LEN - visCount
-          local prevX, prevY = nil, nil
-          for j = 1, visCount do
-            local k = viewStart + j - 1
-            local lvl, isCross = getSample(p, k)
-            local x = cx + math.floor((baseOffset + j - 1 - frac) * stepX + 0.5)
-            if x < cx then x = cx elseif x > cx + cw then x = cx + cw end
-            local y = lvlToY(lvl)
-            if prevX and lcd.drawPoint then
-              pixLine(prevX, prevY, x, y, col)
-              if showSolo and y > cy then pixLine(prevX, prevY - 1, x, y - 1, col) end
-            end
-            if isCross and lcd.drawPoint then
-              -- Crisp 5x5 crossing diamond + subtle vertical dotted stem
-              for sy = y + 3, cy + ch - 2, 4 do
-                lcd.drawPoint(x, sy, col)
+    if sig.gateTimerId == 0 then
+      dText(cx + 50, cy + mfloor(ch / 2) - 8, "No timer mapped to Start gate", BOLD + C.MUTED)
+    elseif not sig.gateOnline then
+      dText(cx + 58, cy + mfloor(ch / 2) - 8, "Start gate timer is offline", BOLD + C.MUTED)
+    else
+      local stepX = cw / (VIEW_LEN - 1)
+      local frac = sig.paused and 0 or (sig.scrollFrac or 0)
+      local pB = sig.paused and (sig.panBack or 0) or 0
+      for i = 1, pCount do
+        if (not showSolo) or (sig.scope == i) then
+          local p = sig.pilots[i]
+          if p and p.slot > 0 and p.count >= 2 then
+            local col = _P.pilotColor(p.slot)
+            local viewEnd = mmax(1, p.count - pB)
+            local viewStart = mmax(1, viewEnd - VIEW_LEN + 1)
+            local visCount = viewEnd - viewStart + 1
+            local baseOffset = VIEW_LEN - visCount
+            local prevX, prevY = nil, nil
+            for j = 1, visCount do
+              local k = viewStart + j - 1
+              local lvl, isCross = getSample(p, k)
+              local x = cx + mfloor((baseOffset + j - 1 - frac) * stepX + 0.5)
+              if x < cx then x = cx elseif x > cx + cw then x = cx + cw end
+              local y = lvlToY(lvl)
+              if prevX and pt then
+                pixLine(pt, prevX, prevY, x, y, col)
+                if showSolo and y > cy then pixLine(pt, prevX, prevY - 1, x, y - 1, col) end
               end
-              for dy = -2, 2 do
-                local span = 2 - math.abs(dy)
-                for dx = -span, span do
-                  local mCol = (dx == 0 and dy == 0) and C.TEXT or col
-                  lcd.drawPoint(x + dx, y + dy, mCol)
+              if isCross and pt then
+                for sy = y + 3, cy + ch - 2, 4 do
+                  pt(x, sy, col)
+                end
+                for dy = -2, 2 do
+                  local span = 2 - mabs(dy)
+                  for dx = -span, span do
+                    pt(x + dx, y + dy, (dx == 0 and dy == 0) and C.TEXT or col)
+                  end
                 end
               end
+              prevX, prevY = x, y
             end
-            prevX, prevY = x, y
-          end
-          -- Smoothly interpolated live tip extending to the right edge (live mode only)
-          local tipX, tipY = prevX, prevY
-          if (not sig.paused) and prevX and p.pending and p.pending[1] and frac > 0.02 then
-            local nextLvl = p.pending[1]
-            local interpLvl = p.lastLvl + (nextLvl - p.lastLvl) * frac
-            tipX = cx + cw
-            tipY = lvlToY(interpLvl)
-            if lcd.drawPoint then
-              pixLine(prevX, prevY, tipX, tipY, col)
-              if showSolo and tipY > cy then pixLine(prevX, prevY - 1, tipX, tipY - 1, col) end
+            local tipX, tipY = prevX, prevY
+            if (not sig.paused) and prevX and p.pending and p.pending[1] and frac > 0.02 then
+              local interpLvl = p.lastLvl + (p.pending[1] - p.lastLvl) * frac
+              tipX = cx + cw
+              tipY = lvlToY(interpLvl)
+              if pt then
+                pixLine(pt, prevX, prevY, tipX, tipY, col)
+                if showSolo and tipY > cy then pixLine(pt, prevX, prevY - 1, tipX, tipY - 1, col) end
+              end
             end
-          end
-          if (not sig.paused) and tipX and lcd.drawPoint then
-            for dy = -2, 2 do
-              for dx = -2, 2 do
-                if dx * dx + dy * dy <= 4 then
-                  lcd.drawPoint(tipX + dx, tipY + dy, col)
+            if (not sig.paused) and tipX and pt then
+              for dy = -2, 2 do
+                for dx = -2, 2 do
+                  if dx * dx + dy * dy <= 4 then pt(tipX + dx, tipY + dy, col) end
                 end
               end
             end
@@ -667,20 +719,43 @@ function M.drawColor(sig, ctx)
         end
       end
     end
+
+    if sig.gateTimerId > 0 then
+      local baseValCol = soloCust and C.BLUE or (C.TEXT2 or C.MUTED)
+      local entCol = entDrag and C.ACCENT or baseValCol
+      local extCol = extDrag and C.ACCENT or baseValCol
+      if hasExit then
+        local extStr = "X " .. formatLevel(scMode, sig.exitLvl, scMode == 0)
+        local entStr = "E " .. formatLevel(scMode, sig.enterLvl, scMode == 0)
+        dText(textRightX, valY, extStr, SMLSIZE + RIGHT + extCol)
+        dText(textRightX - 66, valY, entStr, SMLSIZE + RIGHT + entCol)
+      else
+        dText(textRightX, valY, "T " .. formatLevel(scMode, sig.enterLvl, scMode == 0), SMLSIZE + RIGHT + entCol)
+      end
+    end
   end
 
+  if sig.gateTimerId > 0 and sig.gateOnline then
+    M.tick(sig, getTime and getTime() or 0)
+  end
+  renderPlotInterior(false)
+  sig._lastDrawnVer = sig._sampleVer or 0
+  sig._lastDrawnFrac = mfloor((sig.scrollFrac or 0) * 64)
+
   -- 3) Inline Enter & Exit (or single T on LapRF) Drag Handles on the right side of the chart
+  local exitY  = lvlToY(sig.exitLvl)
+  local enterY = lvlToY(sig.enterLvl)
   if sig.gateTimerId > 0 then
     local minHY = cy
     local maxHY = cy + ch - handleH
-    local entHY = math.max(minHY, math.min(maxHY, enterY - math.floor(handleH / 2)))
-    local extHY = math.max(minHY, math.min(maxHY, exitY - math.floor(handleH / 2)))
+    local entHY = mmax(minHY, mmin(maxHY, enterY - mfloor(handleH / 2)))
+    local extHY = mmax(minHY, mmin(maxHY, exitY - mfloor(handleH / 2)))
     if hasExit and (extHY - entHY < handleH + 2) then
-      local mid = math.floor((entHY + extHY) / 2)
-      entHY = math.max(minHY, mid - handleH - 1)
-      extHY = math.min(maxHY, entHY + handleH + 2)
+      local mid = mfloor((entHY + extHY) / 2)
+      entHY = mmax(minHY, mid - handleH - 1)
+      extHY = mmin(maxHY, entHY + handleH + 2)
       if extHY - entHY < handleH + 2 then
-        entHY = math.max(minHY, extHY - handleH - 2)
+        entHY = mmax(minHY, extHY - handleH - 2)
       end
     end
 
@@ -693,11 +768,11 @@ function M.drawColor(sig, ctx)
         local fg = isDrag and C.ACCENT or baseFg
         drawBox(handleX, hy, handleW, handleH, bg, bdr, 4, C.SURF)
         if lcd.drawPoint then
-          local py = hy + math.floor(handleH / 2)
+          local py = hy + mfloor(handleH / 2)
           lcd.drawPoint(handleX - 1, py, bdr)
           lcd.drawPoint(handleX - 2, py, bdr)
         end
-        lcd.drawText(handleX + math.floor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
+        lcd.drawText(handleX + mfloor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
       end
       buttons[bIdx] = {
         x = handleX, y = hy, w = handleW, h = handleH,
@@ -719,48 +794,8 @@ function M.drawColor(sig, ctx)
       drawThreshHandle(extHY, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
     end
 
-    -- Overlay scale-aware threshold values with tabular monospace-style digit slots
-    -- (tight compact spacing, zero horizontal jitter, neutral gray default / blue when overridden)
-    local soloCust = showSolo and bit32.btest(cMask, bit32.lshift(1, sig.scope - 1))
-    local rby = cy + ch - 21
-    local valY = rby + 2
-    local rx = handleX - 8
-    local baseValCol = soloCust and C.BLUE or (C.TEXT2 or C.MUTED)
-    local entCol = entDrag and C.ACCENT or baseValCol
-    local extCol = extDrag and C.ACCENT or baseValCol
-
-    local function drawTabularReadout(rightX, prefix, lvl, col)
-      local unit = (scMode == 0) and "dB" or ""
-      local numStr = formatLevel(scMode, lvl, false)
-      local x = rightX
-      if unit ~= "" then
-        lcd.drawText(x, valY, unit, SMLSIZE + RIGHT + col)
-        x = x - 17
-      end
-      local slots = (scMode == 2) and 4 or 3 -- max digit/sign slots: "-98" (3), "255" (3), "3000" (4)
-      local n = #numStr
-      for idx = 0, slots - 1 do
-        local ci = n - idx
-        local ch = (ci >= 1) and string.sub(numStr, ci, ci) or nil
-        if ch then
-          local sw = (ch == "-") and 6 or 8
-          lcd.drawText(x - math.floor(sw / 2), valY, ch, SMLSIZE + CENTER + col)
-        end
-        x = x - 8
-      end
-      lcd.drawText(x - 2, valY, prefix, SMLSIZE + RIGHT + col)
-      return x - 12
-    end
-
-    local soloHasSlot = soloCust and sig.pilots[sig.scope] and sig.pilots[sig.scope].slot > 0
-    local textRightX = soloHasSlot and (rx - 24) or rx
-    if hasExit then
-      local afterExt = drawTabularReadout(textRightX, "X", sig.exitLvl, extCol)
-      drawTabularReadout(afterExt - 10, "E", sig.enterLvl, entCol)
-    else
-      drawTabularReadout(textRightX, "T", sig.enterLvl, entCol)
-    end
-
+    local rstPainter = nil
+    local rstIdx = -1
     if soloHasSlot then
       local rSlot = sig.pilots[sig.scope].slot
       local rbx = rx - 18
@@ -782,9 +817,42 @@ function M.drawColor(sig, ctx)
         end,
         repaint = paintRst,
       }
+      rstPainter = paintRst
+      rstIdx = rIdx
       paintRst(getFocusIdx() == rIdx)
     end
+
+    sig._plotCtx = {
+      paint = renderPlotInterior,
+      rstPaint = rstPainter,
+      rstIdx = rstIdx,
+      getFocus = getFocusIdx,
+    }
+  else
+    sig._plotCtx = nil
   end
+end
+
+-- Fast 2-3 LVGL-op live oscilloscope glide refresh (replaces 65-op full-screen wipe on 25 FPS ticks!)
+function M.tryFastPlotTick(sig, now)
+  if not sig or sig.paused or sig.dragMode or (sig.gateTimerId or 0) <= 0 or not sig.gateOnline then
+    return false
+  end
+  local pc = sig._plotCtx
+  if not pc or not pc.paint then return false end
+  M.tick(sig, now or (getTime and getTime() or 0))
+  local qFrac = mfloor((sig.scrollFrac or 0) * 64)
+  local ver = sig._sampleVer or 0
+  if ver == sig._lastDrawnVer and qFrac == sig._lastDrawnFrac then
+    return true -- 0 LVGL ops when waveform position hasn't moved by >= 0.1px!
+  end
+  sig._lastDrawnVer = ver
+  sig._lastDrawnFrac = qFrac
+  pc.paint(true)
+  if pc.rstPaint then
+    pc.rstPaint(pc.getFocus and (pc.getFocus() == pc.rstIdx) or false)
+  end
+  return true
 end
 
 function M.handleColorEvent(sig, event, ctx)

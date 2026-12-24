@@ -1716,9 +1716,12 @@ local function pollTelemetry()
       elseif d[4] == K.PAGE_ERROR then parseErrorPage(d)
       elseif d[4] == K.PAGE_LIVE_SIGNALS then
         if st.sigMod and st.sig then
-          st.sigMod.parseFrame(st.sig, d, handleAck)
+          local _, sigChromeChg = st.sigMod.parseFrame(st.sig, d, handleAck)
           hasEverConnected = true
           lastServerTick = now
+          if not sigChromeChg and tab == 8 and not isOfflineOverlayActive(now) and not modal and not errModal then
+            _chg = false
+          end
         end
       elseif d[4] == K.PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif d[4] == 0x0E and #d >= 6 then
@@ -2117,8 +2120,9 @@ local function drawColorMarshalRssiCard(target, cardH)
     return plotX0 + math.floor(((bin1 - 1) * plotW) / 51)
   end
 
+  local pt = lcd.drawPoint
   local function drawPixelLine(x1, y1, x2, y2, col)
-    if not lcd.drawPoint then
+    if not pt then
       lcd.drawLine(x1, y1, x2, y2, SOLID, col)
       return
     end
@@ -2129,7 +2133,7 @@ local function drawColorMarshalRssiCard(target, cardH)
     local err = dx - dy
     local x, y = x1, y1
     while true do
-      lcd.drawPoint(x, y, col)
+      pt(x, y, col)
       if x == x2 and y == y2 then break end
       local e2 = err * 2
       if e2 > -dy then err = err - dy; x = x + sx end
@@ -2137,15 +2141,15 @@ local function drawColorMarshalRssiCard(target, cardH)
     end
   end
 
-  -- Horizontal reference grid + dotted Enter Threshold line (0 LVGL ops via drawPoint!)
+  -- Horizontal reference grid + dotted Enter Threshold line (0 LVGL ops via cached local drawPoint!)
   local midY = plotY0 + math.floor(plotH / 2)
   local thrY = levelToY(r.enterLvl)
-  if lcd.drawPoint then
+  if pt then
     for px = plotX0, plotX0 + plotW, 4 do
-      lcd.drawPoint(px, midY, C_SURF2)
-      lcd.drawPoint(px + 1, midY, C_SURF2)
-      lcd.drawPoint(px, thrY, C_BORD_HI)
-      lcd.drawPoint(px + 1, thrY, C_BORD_HI)
+      pt(px, midY, C_SURF2)
+      pt(px + 1, midY, C_SURF2)
+      pt(px, thrY, C_BORD_HI)
+      pt(px + 1, thrY, C_BORD_HI)
     end
   else
     lcd.drawLine(plotX0, midY, plotX0 + plotW, midY, 0x55, C_SURF2)
@@ -2162,10 +2166,10 @@ local function drawColorMarshalRssiCard(target, cardH)
       local v1 = bins[i] or 5
       local y1 = levelToY(v1)
       local above1 = (v1 >= r.enterLvl)
-      if lcd.drawPoint and baseLineY - y1 > 3 then
+      if pt and baseLineY - y1 > 3 then
         local fillCol = above1 and C_GOOD_BG or C_SURF
         for py = y1 + 2, baseLineY - 1, 2 do
-          lcd.drawPoint(x1, py, fillCol)
+          pt(x1, py, fillCol)
         end
       end
       local x2 = binToX(i + 1)
@@ -4938,17 +4942,14 @@ local function drawColorUI(now)
       drawBox(8, 42, LCD_W - 16, 46, C_SURF, C_BORDER, 8)
       lcd.drawLine(22, 65, LCD_W - 22, 65, DOTTED or 0x55, C_BORD_HI)
       if #onTrack == 0 then
-        _P.drawTrackCircle(math.floor(LCD_W / 2), 65, 13, C_BORD_HI, C_SURF, true)
+        _P.drawTrackEmptyNode(math.floor(LCD_W / 2), 65, C_BORD_HI, C_SURF)
       else
         local stepX = math.min(72, math.floor(380 / math.max(1, #onTrack)))
         local startX = 240 - math.floor(((#onTrack - 1) * stepX) / 2)
         for gi, tm in ipairs(onTrack) do
           local cx = startX + (gi - 1) * stepX
           local col = tm.online and _P.pilotColor(tm.tid) or C_MUTED
-          if tm.isSF and tm.online then
-            _P.drawTrackCircle(cx, 65, 16, C_GOOD, nil, false)
-          end
-          _P.drawTrackCircle(cx, 65, 13, col, C_SURF2, false)
+          _P.drawTrackNode(cx, 65, tm.tid, tm.online, tm.isSF, col, C_SURF2, C_GOOD)
           lcd.drawText(cx, vcenter(52, 26, FH_TIN), clipStr(tm.label, 3), (tm.online and C_TEXT or C_MUTED) + CENTER + (TINSIZE or SMLSIZE))
           if gi < #onTrack then
             drawChevron(cx + math.floor(stepX / 2), 65, 1, 3, C_MUTED)
@@ -6504,6 +6505,10 @@ local function run(event, touch)
              or (isOfflineOverlayActive(now) and now < (wifiMgr.retryUntilTick or 0))) and 25)
         or nil
       if not animPeriod or (now - lastDrawTick) < animPeriod then
+        return 0
+      end
+      if tab == 8 and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now) and st.sigMod and st.sigMod.tryFastPlotTick and st.sigMod.tryFastPlotTick(st.sig, now) then
+        lastDrawTick = now
         return 0
       end
     end

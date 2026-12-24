@@ -328,6 +328,26 @@ lua.lua_pushcfunction(L, function(L) {
 });
 lua.lua_setglobal(L, to_luastring('__HOST_READ'));
 
+lua.lua_pushcfunction(L, function(L) {
+  const reqPath = to_jsstring(lauxlib.luaL_checkstring(L, 1));
+  const rel = reqPath.replace(/^\/SCRIPTS\/TOOLS\//, '');
+  if (!fs.existsSync(rel)) {
+    lua.lua_pushnil(L);
+    return 1;
+  }
+  const buf = fs.readFileSync(rel);
+  if (buf.length < 24 || buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) {
+    lua.lua_pushnil(L);
+    return 1;
+  }
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  lua.lua_pushinteger(L, w);
+  lua.lua_pushinteger(L, h);
+  return 2;
+});
+lua.lua_setglobal(L, to_luastring('__HOST_BITMAP_SIZE'));
+
 for (const file of process.argv.slice(2)) {
   const src = fs.readFileSync(file);
   if (lauxlib.luaL_loadbuffer(L, src, src.length, '@' + file) !== 0) {

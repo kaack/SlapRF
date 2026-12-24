@@ -55,9 +55,31 @@ local function defaultRgb(r, g, b)
   return ((r or 0) * 65536) + ((g or 0) * 256) + (b or 0)
 end
 
+Bitmap = {
+  open = function(p)
+    if not lcd.RGB then return nil end
+    if __HOST_BITMAP_SIZE then
+      local w, h = __HOST_BITMAP_SIZE(tostring(p or ""))
+      if not w then
+        error("Bitmap.open missing or invalid PNG on disk: " .. tostring(p), 2)
+      end
+      return { path = tostring(p), w = w, h = h }
+    end
+    return { path = tostring(p), w = 16, h = 16 }
+  end,
+  getSize = function(bmp)
+    if type(bmp) == "table" then return bmp.w or 16, bmp.h or 16 end
+    return 0, 0
+  end,
+}
+
 lcd = {
   clear = function() end,
   RGB = defaultRgb,
+  drawBitmap = function(bmp, x, y, scale)
+    if not bmp then error("lcd.drawBitmap expected bitmap handle, got nil", 2) end
+    assertNum(x, "drawBitmap.x"); assertNum(y, "drawBitmap.y")
+  end,
   drawPoint = function(x, y, c) assertNum(x, "drawPoint.x"); assertNum(y, "drawPoint.y") end,
   drawFilledRectangle = function(x, y, w, h, c) assertNum(c, "fillRect.c") end,
   drawRectangle = function(x, y, w, h, c) assertNum(c, "rect.c") end,

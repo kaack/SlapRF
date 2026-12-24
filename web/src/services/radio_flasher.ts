@@ -259,6 +259,16 @@ export interface BackpackFlashConfig {
 export interface EdgeTXLuaFile {
   path: string;
   content: string;
+  encoding?: "utf8" | "base64";
+}
+
+function decodeBase64Bytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    out[i] = bin.charCodeAt(i) & 0xff;
+  }
+  return out;
 }
 
 export interface EdgeTXLuaBundle {
@@ -729,7 +739,7 @@ export async function installEdgeTXLuaToDirectory(
     });
     const fh = await dir.getFileHandle(fileName, { create: true });
     const writable = await fh.createWritable();
-    await writable.write(f.content);
+    await writable.write(f.encoding === "base64" ? decodeBase64Bytes(f.content) : f.content);
     await writable.close();
     filesWritten++;
   }
@@ -737,7 +747,7 @@ export async function installEdgeTXLuaToDirectory(
   onProgress?.({
     stage: "done",
     percent: 100,
-    detail: `Installed ${filesWritten} Lua files to ${targetPath}.`,
+    detail: `Installed ${filesWritten} SlapRF Link files to ${targetPath}.`,
   });
   return { filesWritten, staleRemoved, targetPath };
 }
@@ -768,7 +778,7 @@ export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
   const enc = new TextEncoder();
   const entries = bundle.files.map((f) => {
     const nameBytes = enc.encode(f.path);
-    const dataBytes = enc.encode(f.content);
+    const dataBytes = f.encoding === "base64" ? decodeBase64Bytes(f.content) : enc.encode(f.content);
     return { nameBytes, dataBytes, crc: crc32(dataBytes), offset: 0 };
   });
 

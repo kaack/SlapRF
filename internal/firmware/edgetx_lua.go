@@ -1,6 +1,7 @@
 package firmware
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,10 +10,11 @@ import (
 	"strings"
 )
 
-// EdgeTXLuaFile is one Lua source file destined for the EdgeTX SD card.
+// EdgeTXLuaFile is one Lua source or binary sprite file destined for the EdgeTX SD card.
 type EdgeTXLuaFile struct {
-	Path    string `json:"path"`
-	Content string `json:"content"`
+	Path     string `json:"path"`
+	Content  string `json:"content"`
+	Encoding string `json:"encoding,omitempty"`
 }
 
 // EdgeTXLuaBundle packages SlapRF.lua and all SlapRF/*.lua modules for browser SD-card installation.
@@ -55,8 +57,30 @@ func BuildEdgeTXLuaBundleJSON(edgetxDir string) ([]byte, error) {
 			Content: string(raw),
 		})
 	}
+	imgDir := filepath.Join(modDir, "img")
+	if imgEntries, imgErr := os.ReadDir(imgDir); imgErr == nil {
+		imgNames := make([]string, 0, len(imgEntries))
+		for _, e := range imgEntries {
+			if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".png") || strings.HasPrefix(e.Name(), "._") {
+				continue
+			}
+			imgNames = append(imgNames, e.Name())
+		}
+		sort.Strings(imgNames)
+		for _, name := range imgNames {
+			raw, rErr := os.ReadFile(filepath.Join(imgDir, name))
+			if rErr != nil {
+				return nil, fmt.Errorf("read img/%s: %w", name, rErr)
+			}
+			files = append(files, EdgeTXLuaFile{
+				Path:     "SCRIPTS/TOOLS/SlapRF/img/" + name,
+				Content:  base64.StdEncoding.EncodeToString(raw),
+				Encoding: "base64",
+			})
+		}
+	}
 	bundle := EdgeTXLuaBundle{
-		Version: "1.18",
+		Version: "1.19",
 		Files:   files,
 	}
 	return json.Marshal(bundle)

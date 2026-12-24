@@ -26,7 +26,10 @@ local function drawKeyCap(x, y, w, h, bg, outerCol)
   end
 end
 
-local function drawReturnKeyIcon(cx, cy, col)
+local function drawReturnKeyIcon(P, cx, cy, col)
+  local t = P.toneForColor and P.toneForColor(col, "sub") or "sub"
+  if t ~= "ink" and t ~= "acc" then t = "sub" end
+  if P.drawSprite and P.drawSprite("ret_" .. t, cx - 10, cy - 7) then return end
   local dLine = lcd.drawLine
   dLine(cx + 8, cy - 5, cx + 8, cy + 2, SOLID, col)
   dLine(cx - 8, cy + 2, cx + 8, cy + 2, SOLID, col)
@@ -274,7 +277,7 @@ function M.drawSplash(ctx, now)
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C.BG)
   ctx.drawBox(76, 32, 328, 208, C.SURF, C.BORD_HI, 10, C.BG)
   lcd.drawFilledRectangle(192, 33, 96, 2, C.ACCENT)
-  P.drawSlapRfLogo(236, 72, C.ACCENT, C.ACC_BORD, ctx.wifiMgr)
+  P.drawSlapRfLogo(240, 68, C.ACCENT, C.ACC_BORD, ctx.wifiMgr)
   lcd.drawText(240, 102, "SlapRF", C.TEXT + CENTER + (DBLSIZE or MIDSIZE))
   local pw = ctx.splashPillW or 168
   ctx.drawPill(240 - math.floor(pw / 2), 146, pw, 24, ctx.splashBadge, C.ACCENT, C.ACC_BG, C.ACC_BORD, C.SURF)
@@ -670,11 +673,15 @@ function M.drawKeyboard(ctx, now)
       if iconKind == "bksp" then
         P.drawBackspaceIcon(cx, cy, fg)
       elseif iconKind == "enter" then
-        drawReturnKeyIcon(cx, cy, fg)
+        drawReturnKeyIcon(P, cx, cy, fg)
       elseif iconKind == "dismiss" then
         drawDismissKbIcon(cx, cy, fg)
       elseif iconKind == "check" then
-        P.drawBtnIcon(cx, cy, "check", pressed and activeInk or ((foc or iconAccent) and C.ACCENT or fg))
+        local chkCol = pressed and activeInk or ((foc or iconAccent) and C.ACCENT or fg)
+        local ct = (pressed and "ink") or "acc"
+        if not (P.drawSprite and P.drawSprite("check_" .. ct, cx - 7, cy - 6)) then
+          P.drawBtnIcon(cx, cy, "check", chkCol)
+        end
       elseif lbl ~= "" then
         lcd.drawText(cx, ty, lbl, fg + CENTER + SMLSIZE)
       end

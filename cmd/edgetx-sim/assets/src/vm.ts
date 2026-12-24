@@ -96,6 +96,8 @@ export class VirtualEdgeTXHandsetVM {
       luaError: "",
     };
     this.frameLvglCalls = 0;
+    this.bitmapByPath = new Map();
+    this.bitmapById = [null];
 
     // EdgeTX OS Home -> SYS -> Tools launcher state
     this.bootScreen = opts.bootToHome ? "home" : "app";
@@ -106,6 +108,49 @@ export class VirtualEdgeTXHandsetVM {
     this.onScriptSelected = opts.onScriptSelected || null;
     this.osButtons = [];
     this.toolsSelIdx = 0;
+  }
+
+  prewarmBitmaps() {
+    const mods = (this.getModules ? this.getModules() : {}) || {};
+    for (const [k, v] of Object.entries(mods)) {
+      if (typeof v === "string" && v.startsWith("data:image/png;base64,")) {
+        this.ensureBitmapEntry(k, v);
+      }
+    }
+  }
+
+  ensureBitmapEntry(path, dataUri) {
+    const key = String(path || "").trim();
+    const existing = this.bitmapByPath.get(key);
+    if (existing) return existing;
+    let w = 16;
+    let h = 16;
+    try {
+      const b64 = dataUri.slice("data:image/png;base64,".length);
+      const head = atob(b64.slice(0, 40));
+      if (head.length >= 24 && head.charCodeAt(0) === 0x89 && head.charCodeAt(1) === 0x50) {
+        w = ((head.charCodeAt(16) << 24) | (head.charCodeAt(17) << 16) | (head.charCodeAt(18) << 8) | head.charCodeAt(19)) >>> 0;
+        h = ((head.charCodeAt(20) << 24) | (head.charCodeAt(21) << 16) | (head.charCodeAt(22) << 8) | head.charCodeAt(23)) >>> 0;
+      }
+    } catch (_) {}
+    const id = this.bitmapById.length;
+    const img = typeof Image !== "undefined" ? new Image() : null;
+    const entry = { id, path: key, w, h, img, ready: false };
+    if (img) {
+      img.onload = () => {
+        entry.ready = true;
+        if (img.naturalWidth > 0) entry.w = img.naturalWidth;
+        if (img.naturalHeight > 0) entry.h = img.naturalHeight;
+        this.scheduleImmediateStep();
+      };
+      img.src = dataUri;
+      if (img.complete && img.naturalWidth > 0) {
+        entry.ready = true;
+      }
+    }
+    this.bitmapByPath.set(key, entry);
+    this.bitmapById.push(entry);
+    return entry;
   }
 
   getDimensions() {
@@ -807,6 +852,7 @@ export class VirtualEdgeTXHandsetVM {
       return;
     }
     this.currentSource = luaSource;
+    this.prewarmBitmaps();
     this.scriptLoaded = false;
     this.stats.luaError = "";
     this.stats.crsfError = "";
@@ -941,6 +987,8 @@ export class VirtualEdgeTXHandsetVM {
       lua.lua_pushinteger(this.L, swMask);
 
       this.frameLvglCalls = 0;
+    this.bitmapByPath = new Map();
+    this.bitmapById = [null];
       const status = lua.lua_pcall(this.L, 4, 1, 0);
       this.stats.lvglCalls = this.frameLvglCalls;
       if (isColor && this.frameLvglCalls > 135) {
@@ -1668,6 +1716,41 @@ export class VirtualEdgeTXHandsetVM {
         }
         return "";
       },
+      bitmapOpen: (path) => {
+        const p = String(path || "").trim();
+        if (this.bitmapByPath.has(p)) return this.bitmapByPath.get(p).id;
+        const mods = (this.getModules ? this.getModules() : {}) || {};
+        let uri = mods[p] || "";
+        let hitKey = p;
+        if (!uri) {
+          const norm = p.replace(/^\/+/, "");
+          for (const [k, v] of Object.entries(mods)) {
+            if (k.replace(/^\/+/, "") === norm || k.endsWith("/" + norm)) {
+              uri = v;
+              hitKey = k;
+              break;
+            }
+          }
+        }
+        if (!uri || typeof uri !== "string" || !uri.startsWith("data:image/")) return 0;
+        return this.ensureBitmapEntry(hitKey, uri).id;
+      },
+      bitmapWidth: (id) => {
+        const entry = this.bitmapById[Number(id) || 0];
+        return entry ? entry.w : 0;
+      },
+      bitmapHeight: (id) => {
+        const entry = this.bitmapById[Number(id) || 0];
+        return entry ? entry.h : 0;
+      },
+      drawBitmap: (id, x, y, scalePct = 100) => {
+        const { isColor } = this.getDimensions();
+        if (!isColor || !this.ctx) return;
+        const entry = this.bitmapById[Number(id) || 0];
+        if (!entry || !entry.img || !entry.ready) return;
+        const sc = (Number(scalePct) > 0 ? Number(scalePct) : 100) / 100;
+        this.ctx.drawImage(entry.img, Math.round(Number(x) || 0), Math.round(Number(y) || 0), Math.round(entry.w * sc), Math.round(entry.h * sc));
+      },
       playTone: (freq, durMs) => {
         this.stats.lastToneHz = Math.round(Number(freq) || 0);
         playWebBeep(Number(freq) || 1000, Number(durMs) || 50, this.soundMuted);
@@ -1977,7 +2060,20 @@ export class VirtualEdgeTXHandsetVM {
         sizeText = function(txt, flags) return H:sizeText(tostring(txt or ""), flags or 0), 16 end,
         drawNumber = function(x, y, val, flags) H:drawText(x or 0, y or 0, tostring(val or 0), flags or 0) end,
       }
-      ${isColor ? "lcd.RGB = function(r, g, b) return H:rgb(r or 0, g or 0, b or 0) end\n        lcd.drawFilledCircle = function(x, y, r, flags) H:fillCircle(x or 0, y or 0, r or 0, flags or 0) end\n        lcd.drawCircle = function(x, y, r, flags) H:drawCircle(x or 0, y or 0, r or 0, flags or 0) end" : ""}
+      ${isColor ? `Bitmap = {
+        open = function(path)
+          local id = H:bitmapOpen(tostring(path or ""))
+          if not id or id == 0 then return nil end
+          return id
+        end,
+        getSize = function(id)
+          return H:bitmapWidth(id or 0), H:bitmapHeight(id or 0)
+        end,
+      }
+      lcd.RGB = function(r, g, b) return H:rgb(r or 0, g or 0, b or 0) end
+      lcd.drawBitmap = function(bmp, x, y, scale) if bmp then H:drawBitmap(bmp, x or 0, y or 0, scale or 100) end end
+      lcd.drawFilledCircle = function(x, y, r, flags) H:fillCircle(x or 0, y or 0, r or 0, flags or 0) end
+      lcd.drawCircle = function(x, y, r, flags) H:drawCircle(x or 0, y or 0, r or 0, flags or 0) end` : ""}
 
       function crossfireTelemetryPush(cmd, payload)
         if cmd == nil then return true end

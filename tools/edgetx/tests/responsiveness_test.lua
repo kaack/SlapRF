@@ -1020,3 +1020,74 @@ test("Color QWERTY partial-repaints typing/backspace in <=8 LVGL ops, unsticks j
   playTone = origTone
   if not okTest then error(errTest) end
 end)
+
+test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Live Signals glides in <=4 LVGL ops", function()
+  local drawnBitmaps = {}
+  local origBmp = lcd.drawBitmap
+  lcd.drawBitmap = function(bmp, x, y, sc)
+    if type(bmp) == "table" and bmp.path then
+      drawnBitmaps[bmp.path] = (drawnBitmaps[bmp.path] or 0) + 1
+    end
+    return origBmp(bmp, x, y, sc)
+  end
+
+  local okTest, errTest = pcall(function()
+    -- 1) Splash logo blits /SCRIPTS/TOOLS/SlapRF/img/logo.png
+    local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+    boot.init({})
+    boot.run(0, nil)
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/logo.png"] or 0) >= 1, "Splash must draw anti-aliased logo.png")
+
+    -- 2) Track Gates blits tm_sf_1.png, tm_2.png, tm_3.png, flag_on.png, chevrons, and LEDs
+    local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+    rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+    rd.run(0, nil)
+    nowTick = nowTick + 4
+    rd.run(EVT_VIRTUAL_ENTER, nil) -- Enter Track Gates (first menu item)
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRaceTrackTimersFrame() }
+    nowTick = nowTick + 10
+    rd.run(0, nil)
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/tm_sf_1.png"] or 0) >= 1, "Start/Finish timer H1 must blit tm_sf_1.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/tm_2.png"] or 0) >= 1, "Sector timer T1 must blit tm_2.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/flag_on.png"] or 0) >= 1, "Start/Finish flag button must blit flag_on.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/chev_l_sub.png"] or 0) >= 1, "Back button must blit chev_l_sub.png")
+
+    -- 3) Live Signals 25 FPS sub-sample glide + steady 0x1F packets must refresh plot in <= 4 LVGL ops!
+    nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil) -- exit track_gates list
+    nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil) -- back to Home Menu
+    local sawSig
+    for _ = 1, 7 do
+      for _, b in ipairs(rd.hitboxes()) do
+        if b.target == "MENU_SIGNALS" then sawSig = b; break end
+      end
+      if sawSig then break end
+      nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_NEXT, nil)
+    end
+    assertTrue(sawSig ~= nil, "expected MENU_SIGNALS")
+    nowTick = nowTick + 4
+    rd.run(EVT_TOUCH_TAP, { x = sawSig.x + 20, y = sawSig.y + 10 })
+
+    -- Initial 0x1F frame (seq = 10) hydrates chrome & plot once
+    local function makeSigPkt(seqVal)
+      local d = { 0xEA, 0xCE, 0x53, 0x1F, 1, 0x80 + 0x08 + 2, 1, seqVal % 256, math.floor(seqVal / 256), 36, 26, 11, 1, 0x11, 2, 0x13, 0, 0, 0, 0 }
+      for i = 21, 56 do d[i] = (i == 54 or i == 55 or i == 56) and 0 or 0x55 end
+      return d
+    end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeSigPkt(10) }
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/led_all.png"] or 0) >= 1, "Signals All scope pill must blit led_all.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/led_1.png"] or 0) >= 1, "Signals pilot pill must blit led_1.png")
+
+    -- Subsequent 10 Hz packet (seq = 13, same pilots/thresholds) + 25 FPS animation glide ticks must use <= 4 LVGL ops!
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeSigPkt(13) }
+    for step = 1, 4 do
+      nowTick = nowTick + 3
+      local gOps = measureLcdOps(function() rd.run(0, nil) end)
+      assertTrue(gOps.lvgl <= 4, "Live Signals 25 FPS tick " .. step .. " must partial-plot in <= 4 LVGL ops (got " .. tostring(gOps.lvgl) .. ")")
+    end
+  end)
+
+  lcd.drawBitmap = origBmp
+  if not okTest then error(errTest) end
+end)

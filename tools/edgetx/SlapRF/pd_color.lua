@@ -1378,9 +1378,12 @@ local function pollTelemetry()
       elseif d[4] == K.PAGE_ERROR then parseErrorPage(d)
       elseif d[4] == K.PAGE_LIVE_SIGNALS then
         if st.sigMod and st.sig then
-          st.sigMod.parseFrame(st.sig, d, handleAck)
+          local _, sigChromeChg = st.sigMod.parseFrame(st.sig, d, handleAck)
           hasEverConnected = true
           lastServerTick = now
+          if not sigChromeChg and tab == 6 and not isOfflineOverlayActive(now) and not modal and not errModal then
+            _chg = false
+          end
         end
       elseif d[4] == K.PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif d[4] == 0x0E and #d >= 6 then
@@ -3527,17 +3530,14 @@ local function drawColorUI(now)
       drawBox(8, 42, LCD_W - 16, 46, C_SURF, C_BORDER, 8)
       lcd.drawLine(22, 65, LCD_W - 22, 65, DOTTED or 0x55, C_BORD_HI)
       if #onTrack == 0 then
-        _P.drawTrackCircle(math.floor(LCD_W / 2), 65, 13, C_BORD_HI, C_SURF, true)
+        _P.drawTrackEmptyNode(math.floor(LCD_W / 2), 65, C_BORD_HI, C_SURF)
       else
         local stepX = math.min(72, math.floor(380 / math.max(1, #onTrack)))
         local startX = 240 - math.floor(((#onTrack - 1) * stepX) / 2)
         for gi, tm in ipairs(onTrack) do
           local cx = startX + (gi - 1) * stepX
           local col = tm.online and _P.pilotColor(tm.tid) or C_MUTED
-          if tm.isSF and tm.online then
-            _P.drawTrackCircle(cx, 65, 16, C_GOOD, nil, false)
-          end
-          _P.drawTrackCircle(cx, 65, 13, col, C_SURF2, false)
+          _P.drawTrackNode(cx, 65, tm.tid, tm.online, tm.isSF, col, C_SURF2, C_GOOD)
           lcd.drawText(cx, vcenter(52, 26, FH_TIN), clipStr(tm.label, 3), (tm.online and C_TEXT or C_MUTED) + CENTER + (TINSIZE or SMLSIZE))
           if gi < #onTrack then
             drawChevron(cx + math.floor(stepX / 2), 65, 1, 3, C_MUTED)
@@ -5084,6 +5084,10 @@ local function run(event, touch)
              or (isOfflineOverlayActive(now) and now < (wifiMgr.retryUntilTick or 0))) and 25)
         or nil
       if not animPeriod or (now - lastDrawTick) < animPeriod then
+        return 0
+      end
+      if tab == 6 and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now) and st.sigMod and st.sigMod.tryFastPlotTick and st.sigMod.tryFastPlotTick(st.sig, now) then
+        lastDrawTick = now
         return 0
       end
     end

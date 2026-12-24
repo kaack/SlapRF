@@ -12,6 +12,38 @@ local sbyte, ssub, srep, sfmt = string.byte, string.sub, string.rep, string.form
 local widthCache = {}
 local widthCacheCnt = 0
 
+local IMG_BASE = "/SCRIPTS/TOOLS/SlapRF/img/"
+local bmpCache = {}
+local colorMetaRgbFn = nil
+local colorToneMap = nil
+local colorPilotSlotMap = nil
+
+function M.getBitmap(name)
+  if not name or not Bitmap or not Bitmap.open or not lcd.RGB or not lcd.drawBitmap then
+    return nil
+  end
+  local hit = bmpCache[name]
+  if hit ~= nil then
+    return hit or nil
+  end
+  local ok, bmp = pcall(Bitmap.open, IMG_BASE .. name .. ".png")
+  if ok and bmp then
+    bmpCache[name] = bmp
+    return bmp
+  end
+  bmpCache[name] = false
+  return nil
+end
+
+function M.drawSprite(name, x, y)
+  local bmap = lcd.drawBitmap
+  if not bmap then return false end
+  local bmp = M.getBitmap(name)
+  if not bmp then return false end
+  bmap(bmp, mfloor(x), mfloor(y))
+  return true
+end
+
 function M.vcenter(y, h, fh)
   return y + mfloor((h - fh) / 2)
 end
@@ -194,13 +226,17 @@ function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter)
 end
 
 function M.drawChevron(cx, cy, dir, halfH, col)
+  if M.drawSprite("chev_" .. ((dir and dir < 0) and "l_" or "r_") .. M.toneForColor(col, "sub"), cx - 5, cy - 5) then
+    return
+  end
   local h = math.floor(halfH or 4)
   local tipX = cx + dir * 2
   local armX = cx - dir * 2
-  lcd.drawLine(armX, cy - h, tipX, cy, SOLID, col)
-  lcd.drawLine(tipX, cy, armX, cy + h, SOLID, col)
-  lcd.drawLine(armX + 1, cy - h, tipX + 1, cy, SOLID, col)
-  lcd.drawLine(tipX + 1, cy, armX + 1, cy + h, SOLID, col)
+  local dLine = lcd.drawLine
+  dLine(armX, cy - h, tipX, cy, SOLID, col)
+  dLine(tipX, cy, armX, cy + h, SOLID, col)
+  dLine(armX + 1, cy - h, tipX + 1, cy, SOLID, col)
+  dLine(tipX + 1, cy, armX + 1, cy + h, SOLID, col)
 end
 
 local function pRect(x, y, w, h, col)
@@ -502,29 +538,42 @@ function M.drawDotsText(cx, y, baseTxt, phase, fg, szFl, smallFont)
 end
 
 function M.drawBackspaceIcon(bx, by, col)
-  lcd.drawLine(bx - 13, by, bx - 6, by - 7, SOLID, col)
-  lcd.drawLine(bx - 13, by, bx - 6, by + 7, SOLID, col)
-  lcd.drawLine(bx - 6, by - 7, bx + 11, by - 7, SOLID, col)
-  lcd.drawLine(bx - 6, by + 7, bx + 11, by + 7, SOLID, col)
-  lcd.drawLine(bx + 11, by - 7, bx + 11, by + 7, SOLID, col)
-  lcd.drawLine(bx - 1, by - 3, bx + 6, by + 4, SOLID, col)
-  lcd.drawLine(bx - 1, by + 4, bx + 6, by - 3, SOLID, col)
+  local t = M.toneForColor(col, "sub")
+  if t ~= "ink" and t ~= "acc" then t = "sub" end
+  if M.drawSprite("bksp_" .. t, bx - 13, by - 8) then return end
+  local dLine = lcd.drawLine
+  dLine(bx - 13, by, bx - 6, by - 7, SOLID, col)
+  dLine(bx - 13, by, bx - 6, by + 7, SOLID, col)
+  dLine(bx - 6, by - 7, bx + 11, by - 7, SOLID, col)
+  dLine(bx - 6, by + 7, bx + 11, by + 7, SOLID, col)
+  dLine(bx + 11, by - 7, bx + 11, by + 7, SOLID, col)
+  dLine(bx - 1, by - 3, bx + 6, by + 4, SOLID, col)
+  dLine(bx - 1, by + 4, bx + 6, by - 3, SOLID, col)
 end
 
 function M.drawEyeIcon(cx, cy, col, revealed)
-  lcd.drawLine(cx - 10, cy, cx - 5, cy - 5, SOLID, col)
-  lcd.drawLine(cx - 5, cy - 5, cx + 5, cy - 5, SOLID, col)
-  lcd.drawLine(cx + 5, cy - 5, cx + 10, cy, SOLID, col)
-  lcd.drawLine(cx - 10, cy, cx - 5, cy + 5, SOLID, col)
-  lcd.drawLine(cx - 5, cy + 5, cx + 5, cy + 5, SOLID, col)
-  lcd.drawLine(cx + 5, cy + 5, cx + 10, cy, SOLID, col)
+  local t = M.toneForColor(col, "sub")
+  if revealed then
+    local et = (t == "ink") and "ink" or "acc"
+    if M.drawSprite("eye_on_" .. et, cx - 11, cy - 8) then return end
+  else
+    if t ~= "ink" and t ~= "acc" then t = "sub" end
+    if M.drawSprite("eye_off_" .. t, cx - 11, cy - 8) then return end
+  end
+  local dLine = lcd.drawLine
+  dLine(cx - 10, cy, cx - 5, cy - 5, SOLID, col)
+  dLine(cx - 5, cy - 5, cx + 5, cy - 5, SOLID, col)
+  dLine(cx + 5, cy - 5, cx + 10, cy, SOLID, col)
+  dLine(cx - 10, cy, cx - 5, cy + 5, SOLID, col)
+  dLine(cx - 5, cy + 5, cx + 5, cy + 5, SOLID, col)
+  dLine(cx + 5, cy + 5, cx + 10, cy, SOLID, col)
   if lcd.drawFilledCircle then
     lcd.drawFilledCircle(cx, cy, 3, col)
   else
     lcd.drawFilledRectangle(cx - 2, cy - 2, 5, 5, col)
   end
   if not revealed then
-    lcd.drawLine(cx - 8, cy + 6, cx + 8, cy - 6, SOLID, col)
+    dLine(cx - 8, cy + 6, cx + 8, cy - 6, SOLID, col)
   end
 end
 
@@ -548,7 +597,11 @@ function M.drawTrashIcon(cx, cy, col)
 end
 
 function M.drawSlapRfLogo(cx, cy, cAccent, cAccBord, cacheTbl)
-  if lcd.drawPoint then
+  if M.drawSprite("logo", cx - 26, cy - 26) then
+    return
+  end
+  local pt = lcd.drawPoint
+  if pt then
     if not cacheTbl.splashPts then
       local pts = {}
       local function addArc(r, a0, a1, ci)
@@ -569,9 +622,9 @@ function M.drawSlapRfLogo(cx, cy, cAccent, cAccBord, cacheTbl)
     for i = 1, #pts, 3 do
       local px, py = pts[i], pts[i + 1]
       local col = (pts[i + 2] == 1) and cAccent or cAccBord
-      lcd.drawPoint(px, py, col)
-      lcd.drawPoint(px + 1, py, col)
-      lcd.drawPoint(px, py + 1, col)
+      pt(px, py, col)
+      pt(px + 1, py, col)
+      pt(px, py + 1, col)
     end
   end
   lcd.drawLine(cx, cy, cx + 10, cy - 8, SOLID, cAccent)
@@ -668,15 +721,17 @@ local FLAME_ROWS = {
 }
 
 function M.drawFlameIcon(fx, fy, outerCol, coreCol)
-  if not lcd.drawPoint then return end
+  if M.drawSprite("flame", fx - 1, fy - 1) then return end
+  local pt = lcd.drawPoint
+  if not pt then return end
   for r = 1, #FLAME_ROWS do
     local row = FLAME_ROWS[r]
     for c = 1, #row do
       local ch = string.sub(row, c, c)
       if ch == "o" then
-        lcd.drawPoint(fx + c - 1, fy + r - 1, outerCol)
+        pt(fx + c - 1, fy + r - 1, outerCol)
       elseif ch == "Y" then
-        lcd.drawPoint(fx + c - 1, fy + r - 1, coreCol)
+        pt(fx + c - 1, fy + r - 1, coreCol)
       end
     end
   end
@@ -705,22 +760,65 @@ local PILOT_PALETTE_RGB = {
 }
 local PILOT_COLORS = nil
 
-function M.pilotColor(slotIdx)
-  if not PILOT_COLORS then
-    PILOT_COLORS = {}
-    local rgb = lcd.RGB or function() return 0 end
-    for i = 1, #PILOT_PALETTE_RGB do
-      local c = PILOT_PALETTE_RGB[i]
-      PILOT_COLORS[i] = rgb(c[1], c[2], c[3])
+local function ensureColorMaps()
+  local rgb = lcd.RGB
+  if not rgb then return end
+  if colorMetaRgbFn == rgb and PILOT_COLORS then return end
+  colorMetaRgbFn = rgb
+  PILOT_COLORS = {}
+  colorPilotSlotMap = {}
+  for i = 1, #PILOT_PALETTE_RGB do
+    local c = PILOT_PALETTE_RGB[i]
+    local val = rgb(c[1], c[2], c[3])
+    PILOT_COLORS[i] = val
+    if not colorPilotSlotMap[val] then
+      colorPilotSlotMap[val] = ((i - 1) % 8) + 1
     end
   end
+  colorToneMap = {
+    [rgb(212, 255, 58)]  = "acc",
+    [rgb(11, 12, 15)]    = "ink",
+    [rgb(243, 246, 250)] = "txt",
+    [rgb(182, 192, 206)] = "sub",
+    [rgb(116, 127, 145)] = "mut",
+    [rgb(88, 102, 124)]  = "mut",
+    [rgb(52, 211, 153)]  = "good",
+    [rgb(46, 213, 115)]  = "good",
+    [rgb(56, 189, 248)]  = "blu",
+  }
+end
+
+function M.toneForColor(col, fallback)
+  ensureColorMaps()
+  return (colorToneMap and col and colorToneMap[col]) or (fallback or "txt")
+end
+
+function M.pilotColor(slotIdx)
+  ensureColorMaps()
+  if not PILOT_COLORS then return 0 end
   local n = #PILOT_COLORS
   local idx = ((math.max(1, math.floor(slotIdx or 1)) - 1) % n) + 1
   return PILOT_COLORS[idx]
 end
 
--- Crisp 7x7 rounded pilot LED dot (uses native C++ drawFilledCircle when available)
+local function drawLedForColor(cx, cy, col)
+  ensureColorMaps()
+  local pIdx = colorPilotSlotMap and col and colorPilotSlotMap[col] or nil
+  if pIdx then
+    return M.drawSprite("led_" .. tostring(pIdx), cx - 5, cy - 5)
+  end
+  local t = colorToneMap and col and colorToneMap[col] or nil
+  if t == "good" then
+    return M.drawSprite("led_3", cx - 5, cy - 5)
+  elseif t == "mut" then
+    return M.drawSprite("led_off", cx - 5, cy - 5)
+  end
+  return false
+end
+
+-- Crisp glowing pilot LED dot (uses pre-rendered anti-aliased PNG sprite on Color LCD)
 function M.drawPilotDot(cx, cy, col)
+  if drawLedForColor(cx, cy, col) then return end
   local fc = lcd.drawFilledCircle
   if fc then fc(cx, cy, 3, col); return end
   local pt = lcd.drawPoint
@@ -733,8 +831,9 @@ function M.drawPilotDot(cx, cy, col)
   end
 end
 
--- Compact 5x5 rounded pilot LED dot (uses native C++ drawFilledCircle when available)
+-- Compact rounded pilot LED dot (uses pre-rendered anti-aliased PNG sprite on Color LCD)
 function M.drawSmallPilotDot(cx, cy, col)
+  if drawLedForColor(cx, cy, col) then return end
   local fc = lcd.drawFilledCircle
   if fc then fc(cx, cy, 2, col); return end
   local pt = lcd.drawPoint
@@ -747,8 +846,9 @@ function M.drawSmallPilotDot(cx, cy, col)
   end
 end
 
--- 0-LVGL-op 7x7 multicolored 4-quadrant LED dot (matches web app "All" timers pill)
+-- Anti-aliased 4-quadrant multicolored LED dot (matches web app "All" timers pill)
 function M.drawMultiColorDot(cx, cy)
+  if M.drawSprite("led_all", cx - 5, cy - 5) then return end
   local pt = lcd.drawPoint
   if not pt then return end
   local cTL = M.pilotColor(1) -- red
@@ -769,8 +869,11 @@ function M.drawPilotBar(x, y, h, col)
   lcd.drawFilledRectangle(x, y, 2, h, col)
 end
 
--- Crisp 12x9 checkered flag (cached local drawPoint upvalue, 0 LROT strcmp scans)
+-- Crisp 14x11 anti-aliased checkered flag sprite (with 0-op drawPoint fallback)
 function M.drawCheckeredFlag(x, y, col)
+  local t = M.toneForColor(col, "mut")
+  local name = (t == "good") and "flag_on" or ((t == "acc") and "flag_foc" or "flag_off")
+  if M.drawSprite(name, x - 1, y - 1) then return end
   local pt = lcd.drawPoint
   if not pt then return end
   for dx = 0, 11 do
@@ -791,6 +894,27 @@ function M.drawCheckeredFlag(x, y, col)
       end
     end
   end
+end
+
+-- Pre-rendered 36x36 anti-aliased Track course timer nodes (all 8 colors + Start/Finish halo + offline + empty)
+function M.drawTrackEmptyNode(cx, cy, borderCol, fillCol)
+  if M.drawSprite("tm_empty", cx - 18, cy - 18) then return end
+  M.drawTrackCircle(cx, cy, 13, borderCol, fillCol, true)
+end
+
+function M.drawTrackNode(cx, cy, tid, online, isSF, ringCol, fillCol, sfCol)
+  local spriteName
+  if not online then
+    spriteName = "tm_off"
+  else
+    local cIdx = ((mmax(1, mfloor(tid or 1)) - 1) % 8) + 1
+    spriteName = (isSF and "tm_sf_" or "tm_") .. tostring(cIdx)
+  end
+  if M.drawSprite(spriteName, cx - 18, cy - 18) then return end
+  if isSF and online and sfCol then
+    M.drawTrackCircle(cx, cy, 16, sfCol, nil, false)
+  end
+  M.drawTrackCircle(cx, cy, 13, ringCol, fillCol, false)
 end
 
 local RING_PTS_CACHE = {}
@@ -851,8 +975,16 @@ function M.drawTrackCircle(cx, cy, r, ringCol, fillCol, dashed)
   end
 end
 
--- 0-LVGL-op pixel-centered vector glyphs for compact Track buttons ("plus", "minus", "up", "down")
+-- Anti-aliased PNG sprites (with 0-op drawPoint fallback) for compact Track & Signals buttons
 function M.drawTinyBtnGlyph(cx, cy, kind, col)
+  local t = (M.toneForColor(col, "txt") == "acc") and "acc" or "txt"
+  if kind == "plus" and M.drawSprite("plus_" .. t, cx - 5, cy - 5) then return
+  elseif kind == "minus" and M.drawSprite("minus_" .. t, cx - 5, cy - 5) then return
+  elseif kind == "up" and M.drawSprite("chev_u_" .. t, cx - 5, cy - 5) then return
+  elseif kind == "down" and M.drawSprite("chev_d_" .. t, cx - 5, cy - 5) then return
+  elseif kind == "pencil" and M.drawSprite("pencil_blu", cx - 4, cy - 4) then return
+  elseif kind == "reset" and M.drawSprite((t == "acc") and "reset_acc" or "reset_blu", cx - 6, cy - 6) then return
+  end
   local pt = lcd.drawPoint
   if not pt then return end
   if kind == "plus" or kind == "minus" then
