@@ -1,0 +1,2302 @@
+#include <Arduino.h>
+#include <EEPROM.h>
+#include <stdarg.h>
+
+#if defined(PLATFORM_ESP8266)
+  #include <ESP8266WiFi.h>
+  #include <ESP8266WebServer.h>
+  #include <ESP8266mDNS.h>
+  #include <WiFiUdp.h>
+  #include <Updater.h>
+  using WebServerType = ESP8266WebServer;
+#elif defined(PLATFORM_ESP32)
+  #include <WiFi.h>
+  #include <WebServer.h>
+  #include <ESPmDNS.h>
+  #include <WiFiUdp.h>
+  #include <Update.h>
+  #include <esp_ota_ops.h>
+  #include <esp_partition.h>
+  using WebServerType = WebServer;
+#endif
+
+#if defined(PLATFORM_ESP8266)
+// Limit boot RF calibration current spike on internal radio module 3.3V rails (same as ELRS)
+RF_PRE_INIT()
+{
+  system_phy_set_powerup_option(2);
+}
+#endif
+
+static constexpr const char *SLAPRF_BP_VERSION = "SlapRF-Link 1.10";
+// Embed ExpressLRS TX Backpack OTA target marker so stock ELRS TX Backpacks accept wireless OTA upgrades cleanly
+extern "C" const unsigned char __attribute__((used)) ELRS_OTA_TARGET_MARKER[] PROGMEM = "\xBE\xEF\xCA\xFE" "ESP_TX_BACKPACK";
+static constexpr const char *SLAPRF_AP_SSID      = "SlapRF-Radio-Link";
+static constexpr const char *SLAPRF_AP_PASS      = "expresslrs";
+static constexpr const char *SLAPRF_MDNS_HOST    = "elrs_txbp";
+static constexpr const char *DEFAULT_FIELD_SSID  = "SlapRF-Field";
+static constexpr const char *DEFAULT_FIELD_PASS  = "slaprf123";
+
+static constexpr uint32_t CFG_MAGIC_V1 = 0x53524231UL; // "SRB1"
+static constexpr uint32_t CFG_MAGIC_V2 = 0x53524232UL; // "SRB2" (multi-Wi-Fi profile EEPROM)
+static constexpr uint16_t DEFAULT_SLAPRF_PORT = 8090;
+static constexpr uint8_t  MAX_SAVED_WIFI      = 5;
+static constexpr uint8_t  MAX_SCAN_NETS       = 12;
+
+// ExpressLRS MSPv2 opcodes expected by Main ELRS TX (devBackpack.cpp / tx_main.cpp)
+static constexpr uint16_t MSP_ELRS_BIND                      = 0x0009;
+static constexpr uint16_t MSP_ELRS_SET_TX_BACKPACK_WIFI_MODE = 0x000C;
+static constexpr uint16_t MSP_ELRS_GET_BACKPACK_VERSION      = 0x0010;
+static constexpr uint16_t MSP_SET_VTX_CONFIG                 = 0x0059;
+
+// CRSF extended frame constants for EdgeTX SlapRF.lua <-> Backpack bridge
+static constexpr uint8_t CRSF_RADIO_ADDR       = 0xEA;
+static constexpr uint8_t CRSF_BP_ADDR          = 0xCE;
+static constexpr uint8_t CRSF_TYPE_PARAM_WRITE = 0x2D;
+static constexpr uint8_t MAX_CRSF_PAYLOAD      = 56;
+
+// Local Backpack CRSF pages & Wi-Fi management opcodes (handled on-chip, works completely offline)
+static constexpr uint8_t PAGE_BP_WIFI_PASS          = 0x0E;
+static constexpr uint8_t PAGE_BP_WIFI_SCAN          = 0x0F;
+static constexpr uint8_t PAGE_BP_LINK               = 0x10;
+static constexpr uint8_t CMD_POLL                   = 0x01;
+static constexpr uint8_t CMD_BP_WIFI_SCAN           = 0x02;
+static constexpr uint8_t CMD_BP_WIFI_JOIN_IDX       = 0x03;
+static constexpr uint8_t CMD_BP_WIFI_SET_MANUAL_SSID = 0x04;
+static constexpr uint8_t CMD_BP_WIFI_JOIN_MANUAL    = 0x05;
+static constexpr uint8_t CMD_BP_WIFI_FORGET         = 0x06;
+static constexpr uint8_t CMD_BP_SET_AUTH            = 0x07;
+static constexpr uint8_t CMD_BP_SET_SERVER_IP       = 0x08;
+static constexpr uint8_t CMD_BP_WIFI_GET_PASS       = 0x09;
+static constexpr uint8_t CMD_BP_TRACE               = 0x0A;
+static constexpr uint8_t CMD_BP_WIFI_JOIN_DIRECT    = 0x0B;
+
+static char gTraceLog[16][48];
+static uint8_t gTraceHead = 0;
+static uint16_t gTraceSeq = 0;
+
+struct WifiProfile {
+  char ssid[33];
+  char pass[65];
+};
+
+struct PersistedConfig {
+  uint32_t magic;
+  uint32_t flashDiscriminator;
+  char wifiSsid[33];
+  char wifiPass[65];
+  char slaprfHost[40];
+  uint16_t slaprfPort;
+  char authB64[96];
+  uint8_t lastServerIp[4];
+  char uidHex[13];
+  uint8_t savedCount;
+  WifiProfile savedNets[MAX_SAVED_WIFI];
+};
+
+struct ScannedNet {
+  char ssid[33];
+  int8_t rssi;
+  bool secured;
+};
+
+static PersistedConfig gCfg;
+static WebServerType gWeb(80);
+static bool gMdnsStarted = false;
+static bool gApActive = false;
+static bool gOtaInProgress = false;
+static bool gOtaOk = false;
+static String gOtaErr;
+static uint32_t gRebootAtMs = 0;
+static uint32_t gBootMs = 0;
+static uint32_t gWifiConnectStartMs = 0;
+static uint8_t gBootVerAnnounced = 0;
+
+// Local Wi-Fi scanner, multi-network roaming & active connection attempt state
+static ScannedNet gScanList[MAX_SCAN_NETS];
+static uint8_t gScanCount = 0;
+static bool gScanInProgress = false;
+static bool gHasCompletedScan = false;
+static uint32_t gScanStartedMs = 0;
+static uint8_t gScanRetriesLeft = 0;
+static uint32_t gScanRetryAtMs = 0;
+static bool gInitialBootScanDone = false;
+static bool gSavedViewMode = false;
+static bool gAutoRoamPending = false;
+static bool gAutoRoamDone = false;
+static bool gManualConnectPending = false;
+static bool gDeferredConnectPending = false;
+static bool gManualRetryFired = false;
+static bool gPendingSaveOnConnect = false;
+static bool gWifiAuthFailed = false;
+static char gTargetSsid[33] = "";
+static char gPendingSavePass[65] = "";
+static char gStagedManualSsid[33] = "";
+static uint8_t gBpAckSeq = 0;
+
+// SlapRF Binary BFF connection & cached 54-byte EdgeTX Lua frame
+static IPAddress gServerIP(192, 168, 1, 26);
+static uint16_t gServerPort = DEFAULT_SLAPRF_PORT;
+static bool gServerKnown = false;
+static bool gServerAuthRequired = false;
+static uint32_t gLastOkMs = 0;
+static uint32_t gLastPollMs = 0;
+static uint32_t gLastProbeMs = 0;
+static uint32_t gLastLinkStatusMs = 0;
+static uint32_t gLastLuaSeenMs = 0;
+
+static uint8_t gFrameBuf[MAX_CRSF_PAYLOAD];
+static uint8_t gFrameLen = 0;
+static bool gIsRaceMode = false;
+static char gLabelDiag[12] = "";
+static uint8_t gRequestedPage = 0x11;
+static uint8_t gRequestedOffset = 0;
+static int16_t gLastVtxPushSeq = -1;
+
+struct PendingCmdFrame {
+  bool pending;
+  uint8_t len;
+  uint8_t buf[MAX_CRSF_PAYLOAD];
+};
+static PendingCmdFrame gPending = {false, 0, {0}};
+
+// ---------------- CRC8 (DVB-S2 poly 0xD5, shared by MSPv2 and CRSF) ----------------
+static uint8_t crc8DvbS2Step(uint8_t crc, uint8_t a)
+{
+  crc ^= a;
+  for (uint8_t i = 0; i < 8; ++i)
+  {
+    crc = (crc & 0x80) ? (uint8_t)((crc << 1) ^ 0xD5) : (uint8_t)(crc << 1);
+  }
+  return crc;
+}
+
+static uint8_t crc8DvbS2Buf(const uint8_t *data, size_t len)
+{
+  uint8_t crc = 0;
+  for (size_t i = 0; i < len; ++i)
+  {
+    crc = crc8DvbS2Step(crc, data[i]);
+  }
+  return crc;
+}
+
+static inline void pulseLed()
+{
+#ifdef PIN_LED
+  static bool ledState = false;
+  ledState = !ledState;
+  digitalWrite(PIN_LED, ledState ? LOW : HIGH);
+#endif
+}
+
+// ---------------- Zero-Allocation Flash Tail JSON Reader (UnifiedConfiguration) ----------------
+static bool extractJsonStr(const char *json, const char *key, char *out, size_t outCap)
+{
+  char pat[40];
+  snprintf(pat, sizeof(pat), "\"%s\"", key);
+  const char *p = strstr(json, pat);
+  if (!p) return false;
+  p = strchr(p + strlen(pat), ':');
+  if (!p) return false;
+  p++;
+  while (*p == ' ' || *p == '\t') p++;
+  if (*p != '"') return false;
+  p++;
+  size_t pos = 0;
+  while (*p && *p != '"' && pos + 1 < outCap)
+  {
+    if (*p == '\\' && p[1] != 0) p++;
+    out[pos++] = *p++;
+  }
+  out[pos] = 0;
+  return true;
+}
+
+static bool extractJsonU32(const char *json, const char *key, uint32_t *outVal)
+{
+  char pat[40];
+  snprintf(pat, sizeof(pat), "\"%s\"", key);
+  const char *p = strstr(json, pat);
+  if (!p) return false;
+  p = strchr(p + strlen(pat), ':');
+  if (!p) return false;
+  p++;
+  while (*p == ' ' || *p == '\t') p++;
+  if (*p < '0' || *p > '9') return false;
+  *outVal = (uint32_t)strtoul(p, nullptr, 10);
+  return true;
+}
+
+static bool extractJsonUidHex(const char *json, char *outHex13)
+{
+  const char *p = strstr(json, "\"uid\"");
+  if (!p) return false;
+  p = strchr(p + 5, '[');
+  if (!p) return false;
+  p++;
+  uint8_t bytes[6] = {0};
+  for (int i = 0; i < 6; ++i)
+  {
+    while (*p == ' ' || *p == '\t' || *p == ',') p++;
+    if (*p < '0' || *p > '9') return false;
+    bytes[i] = (uint8_t)strtoul(p, (char **)&p, 10);
+  }
+  snprintf(outHex13, 13, "%02X%02X%02X%02X%02X%02X", bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]);
+  return true;
+}
+
+static void saveConfigToEEPROM()
+{
+  gCfg.magic = CFG_MAGIC_V2;
+  gCfg.lastServerIp[0] = gServerIP[0];
+  gCfg.lastServerIp[1] = gServerIP[1];
+  gCfg.lastServerIp[2] = gServerIP[2];
+  gCfg.lastServerIp[3] = gServerIP[3];
+  EEPROM.put(0, gCfg);
+  EEPROM.commit();
+}
+
+static int findSavedWifiIndex(const char *ssid)
+{
+  if (!ssid || ssid[0] == 0) return -1;
+  uint8_t cnt = (gCfg.savedCount <= MAX_SAVED_WIFI) ? gCfg.savedCount : MAX_SAVED_WIFI;
+  for (uint8_t i = 0; i < cnt; ++i)
+  {
+    if (strcmp(gCfg.savedNets[i].ssid, ssid) == 0)
+    {
+      return (int)i;
+    }
+  }
+  return -1;
+}
+
+static void upsertSavedWifi(const char *ssid, const char *pass, bool keepExistingPassIfEmpty)
+{
+  if (!ssid || ssid[0] == 0) return;
+  if (gCfg.savedCount > MAX_SAVED_WIFI) gCfg.savedCount = 0;
+
+  char resolvedPass[65] = {0};
+  int existingIdx = findSavedWifiIndex(ssid);
+  if (pass && pass[0] != 0)
+  {
+    strlcpy(resolvedPass, pass, sizeof(resolvedPass));
+  }
+  else if (keepExistingPassIfEmpty && existingIdx >= 0)
+  {
+    strlcpy(resolvedPass, gCfg.savedNets[existingIdx].pass, sizeof(resolvedPass));
+  }
+
+  if (existingIdx >= 0)
+  {
+    for (int i = existingIdx; i > 0; --i)
+    {
+      gCfg.savedNets[i] = gCfg.savedNets[i - 1];
+    }
+  }
+  else
+  {
+    uint8_t limit = (gCfg.savedCount < MAX_SAVED_WIFI) ? gCfg.savedCount : (MAX_SAVED_WIFI - 1);
+    for (int i = (int)limit; i > 0; --i)
+    {
+      gCfg.savedNets[i] = gCfg.savedNets[i - 1];
+    }
+    if (gCfg.savedCount < MAX_SAVED_WIFI)
+    {
+      gCfg.savedCount++;
+    }
+  }
+
+  strlcpy(gCfg.savedNets[0].ssid, ssid, sizeof(gCfg.savedNets[0].ssid));
+  strlcpy(gCfg.savedNets[0].pass, resolvedPass, sizeof(gCfg.savedNets[0].pass));
+  strlcpy(gCfg.wifiSsid, gCfg.savedNets[0].ssid, sizeof(gCfg.wifiSsid));
+  strlcpy(gCfg.wifiPass, gCfg.savedNets[0].pass, sizeof(gCfg.wifiPass));
+  saveConfigToEEPROM();
+}
+
+static void forgetSavedWifi(const char *ssid)
+{
+  int idx = findSavedWifiIndex(ssid);
+  if (idx < 0) return;
+  for (int i = idx; i + 1 < (int)gCfg.savedCount; ++i)
+  {
+    gCfg.savedNets[i] = gCfg.savedNets[i + 1];
+  }
+  if (gCfg.savedCount > 0)
+  {
+    gCfg.savedCount--;
+    memset(&gCfg.savedNets[gCfg.savedCount], 0, sizeof(WifiProfile));
+  }
+  if (gCfg.savedCount > 0)
+  {
+    strlcpy(gCfg.wifiSsid, gCfg.savedNets[0].ssid, sizeof(gCfg.wifiSsid));
+    strlcpy(gCfg.wifiPass, gCfg.savedNets[0].pass, sizeof(gCfg.wifiPass));
+  }
+  else
+  {
+    gCfg.wifiSsid[0] = 0;
+    gCfg.wifiPass[0] = 0;
+  }
+  saveConfigToEEPROM();
+}
+
+static void loadConfiguration()
+{
+  EEPROM.begin(1024);
+  EEPROM.get(0, gCfg);
+  bool isV2 = (gCfg.magic == CFG_MAGIC_V2);
+  bool isV1 = (gCfg.magic == CFG_MAGIC_V1);
+  bool eepromValid = (isV2 || isV1);
+  if (!eepromValid)
+  {
+    memset(&gCfg, 0, sizeof(gCfg));
+    gCfg.magic = CFG_MAGIC_V2;
+    gCfg.slaprfPort = DEFAULT_SLAPRF_PORT;
+    gCfg.lastServerIp[0] = 192;
+    gCfg.lastServerIp[1] = 168;
+    gCfg.lastServerIp[2] = 1;
+    gCfg.lastServerIp[3] = 26;
+  }
+  else if (isV1)
+  {
+    // Transparently upgrade SRB1 EEPROM to SRB2 multi-Wi-Fi profiles without losing existing credentials.
+    // Note: authB64[96] was inserted in V2 where V1 stored lastServerIp/uidHex, so clear authB64 cleanly!
+    memset(gCfg.authB64, 0, sizeof(gCfg.authB64));
+    gCfg.savedCount = 0;
+    memset(gCfg.savedNets, 0, sizeof(gCfg.savedNets));
+    if (gCfg.wifiSsid[0] != 0)
+    {
+      strlcpy(gCfg.savedNets[0].ssid, gCfg.wifiSsid, sizeof(gCfg.savedNets[0].ssid));
+      strlcpy(gCfg.savedNets[0].pass, gCfg.wifiPass, sizeof(gCfg.savedNets[0].pass));
+      gCfg.savedCount = 1;
+    }
+    saveConfigToEEPROM();
+  }
+  // Defensive sanitization against any non-Base64 bytes in authB64 (e.g. from prior V1->V2 upgrade)
+  gCfg.authB64[sizeof(gCfg.authB64) - 1] = 0;
+  for (size_t i = 0; gCfg.authB64[i] != 0; ++i)
+  {
+    char c = gCfg.authB64[i];
+    bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/' || c == '=';
+    if (!ok)
+    {
+      memset(gCfg.authB64, 0, sizeof(gCfg.authB64));
+      saveConfigToEEPROM();
+      break;
+    }
+  }
+  // Defensive sanitization for uidHex (must be pure hex)
+  gCfg.uidHex[sizeof(gCfg.uidHex) - 1] = 0;
+  for (size_t i = 0; gCfg.uidHex[i] != 0; ++i)
+  {
+    char c = gCfg.uidHex[i];
+    bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
+    if (!ok)
+    {
+      memset(gCfg.uidHex, 0, sizeof(gCfg.uidHex));
+      saveConfigToEEPROM();
+      break;
+    }
+  }
+  if (gCfg.savedCount > MAX_SAVED_WIFI)
+  {
+    gCfg.savedCount = 0;
+    memset(gCfg.savedNets, 0, sizeof(gCfg.savedNets));
+  }
+
+  // Read optional 512-byte UnifiedConfiguration JSON tail appended after firmware image
+  uint32_t flashAddr = ESP.getSketchSize();
+#if defined(PLATFORM_ESP32)
+  const esp_partition_t *part = esp_ota_get_running_partition();
+  if (part) flashAddr += part->address;
+#endif
+  uint32_t alignedAddr = flashAddr & ~3UL;
+  uint8_t rawTail[580];
+  memset(rawTail, 0, sizeof(rawTail));
+  if (ESP.flashRead(alignedAddr, (uint32_t *)rawTail, 576))
+  {
+    const char *jsonStart = nullptr;
+    for (size_t i = 0; i < 64; ++i)
+    {
+      if (rawTail[i] == '{')
+      {
+        jsonStart = (const char *)&rawTail[i];
+        break;
+      }
+    }
+    if (jsonStart)
+    {
+      uint32_t tailDisc = 0;
+      bool hasDisc = extractJsonU32(jsonStart, "flash-discriminator", &tailDisc);
+      if (!eepromValid || (hasDisc && tailDisc != 0 && tailDisc != gCfg.flashDiscriminator))
+      {
+        gCfg.flashDiscriminator = tailDisc;
+        char tailSsid[33] = {0};
+        char tailPass[65] = {0};
+        extractJsonStr(jsonStart, "wifi-ssid", tailSsid, sizeof(tailSsid));
+        extractJsonStr(jsonStart, "wifi-password", tailPass, sizeof(tailPass));
+        extractJsonStr(jsonStart, "slaprf-host", gCfg.slaprfHost, sizeof(gCfg.slaprfHost));
+        extractJsonUidHex(jsonStart, gCfg.uidHex);
+        uint32_t p = 0;
+        if (extractJsonU32(jsonStart, "slaprf-port", &p) && p > 0 && p <= 65535)
+        {
+          gCfg.slaprfPort = (uint16_t)p;
+        }
+        if (tailSsid[0] != 0)
+        {
+          upsertSavedWifi(tailSsid, tailPass, false);
+        }
+        else
+        {
+          saveConfigToEEPROM();
+        }
+      }
+    }
+  }
+
+  if (gCfg.savedCount == 0 && gCfg.wifiSsid[0] != 0)
+  {
+    upsertSavedWifi(gCfg.wifiSsid, gCfg.wifiPass, false);
+  }
+  else if (gCfg.savedCount > 0)
+  {
+    strlcpy(gCfg.wifiSsid, gCfg.savedNets[0].ssid, sizeof(gCfg.wifiSsid));
+    strlcpy(gCfg.wifiPass, gCfg.savedNets[0].pass, sizeof(gCfg.wifiPass));
+  }
+
+  if (gCfg.uidHex[0] == 0)
+  {
+    uint8_t mac[6] = {0};
+    WiFi.macAddress(mac);
+    snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  }
+  if (gCfg.slaprfPort == 0) gCfg.slaprfPort = DEFAULT_SLAPRF_PORT;
+  if (gCfg.lastServerIp[0] != 0)
+  {
+    gServerIP = IPAddress(gCfg.lastServerIp[0], gCfg.lastServerIp[1], gCfg.lastServerIp[2], gCfg.lastServerIp[3]);
+  }
+  IPAddress parsed;
+  if (gCfg.slaprfHost[0] != 0 && parsed.fromString(gCfg.slaprfHost))
+  {
+    gServerIP = parsed;
+  }
+  gServerPort = gCfg.slaprfPort;
+}
+
+// ---------------- Minimal ExpressLRS MSPv2 Parser & Responder ----------------
+static void sendMspV2Response(uint16_t func, const uint8_t *payload, uint16_t payloadLen)
+{
+  uint8_t hdr[8];
+  hdr[0] = '$';
+  hdr[1] = 'X';
+  hdr[2] = '>';
+  hdr[3] = 0; // flags
+  hdr[4] = (uint8_t)(func & 0xFF);
+  hdr[5] = (uint8_t)(func >> 8);
+  hdr[6] = (uint8_t)(payloadLen & 0xFF);
+  hdr[7] = (uint8_t)(payloadLen >> 8);
+
+  uint8_t crc = 0;
+  for (uint8_t i = 3; i < 8; ++i) crc = crc8DvbS2Step(crc, hdr[i]);
+  for (uint16_t i = 0; i < payloadLen; ++i) crc = crc8DvbS2Step(crc, payload[i]);
+
+  Serial.write(hdr, sizeof(hdr));
+  if (payloadLen > 0) Serial.write(payload, payloadLen);
+  Serial.write(crc);
+}
+
+static void sendMspV2Command(uint16_t func, const uint8_t *payload, uint16_t payloadLen)
+{
+  uint8_t hdr[8];
+  hdr[0] = '$';
+  hdr[1] = 'X';
+  hdr[2] = '<';
+  hdr[3] = 0;
+  hdr[4] = (uint8_t)(func & 0xFF);
+  hdr[5] = (uint8_t)(func >> 8);
+  hdr[6] = (uint8_t)(payloadLen & 0xFF);
+  hdr[7] = (uint8_t)(payloadLen >> 8);
+
+  uint8_t crc = 0;
+  for (uint8_t i = 3; i < 8; ++i) crc = crc8DvbS2Step(crc, hdr[i]);
+  for (uint16_t i = 0; i < payloadLen; ++i) crc = crc8DvbS2Step(crc, payload[i]);
+
+  Serial.write(hdr, sizeof(hdr));
+  if (payloadLen > 0) Serial.write(payload, payloadLen);
+  Serial.write(crc);
+}
+
+static void pushVtxConfigToELRS(uint8_t band, uint8_t channel)
+{
+  // ELRS MSP_SET_VTX_CONFIG (0x0059): [idxLo, idxHi, power=1 (25mW), pitmode=0]
+  // Note: ELRS band order in 48-ch table: A=1, B=2, E=3, F=4, R=5, L/I=6; SlapRF domain.Band: R=1, F=2, E=3, A=4, I=5, B=6
+  static const uint8_t slaprfBandToBfBand[7] = {0, 5, 4, 3, 1, 6, 2};
+  if (band < 1 || band > 6 || channel < 1 || channel > 8) return;
+  uint8_t bfBand = slaprfBandToBfBand[band];
+  uint16_t idx = (uint16_t)((bfBand - 1) * 8 + (channel - 1));
+  uint8_t pay[4] = { (uint8_t)(idx & 0xFF), (uint8_t)(idx >> 8), 1, 0 };
+  sendMspV2Command(MSP_SET_VTX_CONFIG, pay, sizeof(pay));
+}
+
+static void sendBackpackVersionToELRS()
+{
+  sendMspV2Response(MSP_ELRS_GET_BACKPACK_VERSION, (const uint8_t *)SLAPRF_BP_VERSION, (uint16_t)strlen(SLAPRF_BP_VERSION));
+}
+
+static void startFallbackAP()
+{
+  if (gApActive) return;
+  gApActive = true;
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAPConfig(IPAddress(10, 0, 0, 1), IPAddress(10, 0, 0, 1), IPAddress(255, 255, 255, 0));
+  WiFi.softAP(SLAPRF_AP_SSID, SLAPRF_AP_PASS);
+}
+
+static void resetMdnsIfStarted()
+{
+  if (!gMdnsStarted) return;
+#if defined(PLATFORM_ESP8266)
+  MDNS.close();
+#else
+  MDNS.end();
+#endif
+  gMdnsStarted = false;
+}
+
+static void logBpTrace(const char *fmt, ...)
+{
+  char msg[44] = {0};
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(msg, sizeof(msg), fmt, ap);
+  va_end(ap);
+  uint8_t slot = gTraceHead % 16;
+  gTraceSeq++;
+  snprintf(gTraceLog[slot], sizeof(gTraceLog[slot]), "#%u @%lus %s", (unsigned)gTraceSeq, (unsigned long)(millis() / 1000), msg);
+  gTraceHead = (uint8_t)((gTraceHead + 1) % 16);
+}
+
+static void launchPendingStaBegin()
+{
+  gDeferredConnectPending = false;
+  gManualRetryFired = false;
+  WiFi.scanDelete();
+  gScanInProgress = false;
+  if (gApActive)
+  {
+    WiFi.softAPdisconnect(true);
+    gApActive = false;
+  }
+  WiFi.mode(WIFI_STA);
+#if defined(PLATFORM_ESP8266)
+  WiFi.disconnect(false, false);
+#else
+  WiFi.disconnect(false);
+#endif
+  const char *p = (gPendingSavePass[0] != 0) ? gPendingSavePass : nullptr;
+  WiFi.begin(gTargetSsid, p);
+  gWifiConnectStartMs = millis();
+  logBpTrace("BEGIN '%s' plen=%u", gTargetSsid, (unsigned)strlen(gPendingSavePass));
+}
+
+static void connectToWifi(const char *ssid, const char *pass, bool isManual)
+{
+  if (!ssid || ssid[0] == 0) return;
+  strlcpy(gTargetSsid, ssid, sizeof(gTargetSsid));
+  if (pass != gPendingSavePass)
+  {
+    strlcpy(gPendingSavePass, pass ? pass : "", sizeof(gPendingSavePass));
+  }
+  gWifiAuthFailed = false;
+  gManualConnectPending = isManual;
+  gManualRetryFired = false;
+  gServerKnown = false;
+  gServerAuthRequired = false;
+  gFrameLen = 0;
+  gLastOkMs = 0;
+  gLastProbeMs = 0;
+  gScanRetriesLeft = 0;
+  gScanRetryAtMs = 0;
+  resetMdnsIfStarted();
+  if (gApActive)
+  {
+    WiFi.softAPdisconnect(true);
+    gApActive = false;
+  }
+  WiFi.mode(WIFI_STA);
+  // CRITICAL ESP8266 NonOS SDK rule: calling WiFi.begin() (wifi_station_connect) while
+  // an async wifi_station_scan() is still sweeping channels silently fails and never connects!
+  if (gScanInProgress || WiFi.scanComplete() == WIFI_SCAN_RUNNING)
+  {
+    gDeferredConnectPending = true;
+    gWifiConnectStartMs = millis();
+    logBpTrace("DEFER '%s' (scan busy)", gTargetSsid);
+    return;
+  }
+  launchPendingStaBegin();
+}
+
+static void seedConnectedWifiIntoScanList()
+{
+  if (WiFi.status() != WL_CONNECTED) return;
+  String cur = WiFi.SSID();
+  cur.trim();
+  if (cur.length() == 0) return;
+  for (uint8_t i = 0; i < gScanCount; ++i)
+  {
+    if (strcmp(gScanList[i].ssid, cur.c_str()) == 0)
+    {
+      int32_t r = WiFi.RSSI();
+      gScanList[i].rssi = (r < -120) ? -120 : ((r > 0) ? -45 : (int8_t)r);
+      return;
+    }
+  }
+  if (gScanCount < MAX_SCAN_NETS)
+  {
+    strlcpy(gScanList[gScanCount].ssid, cur.c_str(), sizeof(gScanList[gScanCount].ssid));
+    int32_t r = WiFi.RSSI();
+    gScanList[gScanCount].rssi = (r < -120) ? -120 : ((r > 0) ? -45 : (int8_t)r);
+    int sv = findSavedWifiIndex(cur.c_str());
+    gScanList[gScanCount].secured = (sv >= 0) ? (gCfg.savedNets[sv].pass[0] != 0) : true;
+    gScanCount++;
+  }
+}
+
+static void triggerAsyncWifiScan(bool forceDisconnectIdleSta, uint8_t retriesOnFail = 3)
+{
+  seedConnectedWifiIntoScanList();
+  if (gScanInProgress || gManualConnectPending) return;
+  bool wifiUp = (WiFi.status() == WL_CONNECTED);
+  if (!wifiUp)
+  {
+    WiFi.mode(gApActive ? WIFI_AP_STA : WIFI_STA);
+    if (forceDisconnectIdleSta && !gManualConnectPending)
+    {
+      WiFi.disconnect(false);
+      delay(25);
+      yield();
+    }
+  }
+  WiFi.scanDelete();
+  int res = WiFi.scanNetworks(true, false);
+  if (res == WIFI_SCAN_RUNNING || res >= 0)
+  {
+    gScanInProgress = true;
+    gScanStartedMs = millis();
+    gScanRetriesLeft = retriesOnFail;
+    gScanRetryAtMs = 0;
+  }
+  else if (retriesOnFail > 0)
+  {
+    gScanRetriesLeft = (uint8_t)(retriesOnFail - 1);
+    gScanRetryAtMs = millis() + 250;
+  }
+}
+
+static void harvestAsyncWifiScan(uint32_t now)
+{
+  if (!gScanInProgress)
+  {
+    if (gScanRetryAtMs != 0 && (int32_t)(now - gScanRetryAtMs) >= 0)
+    {
+      uint8_t left = gScanRetriesLeft;
+      gScanRetryAtMs = 0;
+      triggerAsyncWifiScan(true, left);
+    }
+    return;
+  }
+  int n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_RUNNING)
+  {
+    if ((now - gScanStartedMs) > 10000)
+    {
+      WiFi.scanDelete();
+      gScanInProgress = false;
+      if (gScanRetriesLeft > 0)
+      {
+        gScanRetryAtMs = now + 200;
+      }
+    }
+    return;
+  }
+
+  gScanInProgress = false;
+  if (n <= 0)
+  {
+    WiFi.scanDelete();
+    seedConnectedWifiIntoScanList();
+    if (gScanRetriesLeft > 0)
+    {
+      gScanRetryAtMs = now + 250;
+    }
+    return;
+  }
+  gScanRetriesLeft = 0;
+  gScanRetryAtMs = 0;
+
+  ScannedNet temp[24];
+  uint8_t count = 0;
+  for (int i = 0; i < n; ++i)
+  {
+    String s = WiFi.SSID(i);
+    s.trim();
+    if (s.length() == 0) continue;
+    int32_t r = WiFi.RSSI(i);
+    int8_t rssi8 = (r < -120) ? -120 : ((r > 0) ? 0 : (int8_t)r);
+#if defined(PLATFORM_ESP8266)
+    bool sec = (WiFi.encryptionType(i) != ENC_TYPE_NONE);
+#else
+    bool sec = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+#endif
+
+    int dupIdx = -1;
+    for (uint8_t k = 0; k < count; ++k)
+    {
+      if (strcmp(temp[k].ssid, s.c_str()) == 0)
+      {
+        dupIdx = (int)k;
+        break;
+      }
+    }
+    if (dupIdx >= 0)
+    {
+      if (rssi8 > temp[dupIdx].rssi)
+      {
+        temp[dupIdx].rssi = rssi8;
+        temp[dupIdx].secured = sec;
+      }
+    }
+    else if (count < 24)
+    {
+      strlcpy(temp[count].ssid, s.c_str(), sizeof(temp[count].ssid));
+      temp[count].rssi = rssi8;
+      temp[count].secured = sec;
+      count++;
+    }
+  }
+  WiFi.scanDelete();
+
+  // Sort strongest signal (least negative dBm) first
+  for (uint8_t i = 0; i < count; ++i)
+  {
+    for (uint8_t j = (uint8_t)(i + 1); j < count; ++j)
+    {
+      if (temp[j].rssi > temp[i].rssi)
+      {
+        ScannedNet sw = temp[i];
+        temp[i] = temp[j];
+        temp[j] = sw;
+      }
+    }
+  }
+
+  gScanCount = (count <= MAX_SCAN_NETS) ? count : MAX_SCAN_NETS;
+  for (uint8_t i = 0; i < gScanCount; ++i)
+  {
+    gScanList[i] = temp[i];
+  }
+  seedConnectedWifiIntoScanList();
+  gHasCompletedScan = true;
+
+  // Multi-network auto-roaming: if disconnected at boot, join the strongest saved network (or SlapRF-Field)
+  if (gAutoRoamPending && !gManualConnectPending && WiFi.status() != WL_CONNECTED)
+  {
+    gAutoRoamPending = false;
+    gAutoRoamDone = true;
+    for (uint8_t i = 0; i < gScanCount; ++i)
+    {
+      int sv = findSavedWifiIndex(gScanList[i].ssid);
+      if (sv >= 0)
+      {
+        connectToWifi(gCfg.savedNets[sv].ssid, gCfg.savedNets[sv].pass, false);
+        return;
+      }
+    }
+    for (uint8_t i = 0; i < gScanCount; ++i)
+    {
+      if (strcmp(gScanList[i].ssid, DEFAULT_FIELD_SSID) == 0)
+      {
+        connectToWifi(DEFAULT_FIELD_SSID, gScanList[i].secured ? DEFAULT_FIELD_PASS : "", false);
+        return;
+      }
+    }
+  }
+}
+
+static void processMspByteFromELRS(uint8_t c)
+{
+  enum State : uint8_t { IDLE, GOT_DOLLAR, GOT_X, HEADER, PAYLOAD, CRC };
+  static State st = IDLE;
+  static uint8_t hdr[5];
+  static uint8_t hdrIdx = 0;
+  static uint16_t payLen = 0;
+  static uint16_t payIdx = 0;
+  static uint16_t func = 0;
+  static uint8_t crc = 0;
+
+  static uint8_t payBuf[16];
+  switch (st)
+  {
+    case IDLE:
+      if (c == '$') st = GOT_DOLLAR;
+      break;
+    case GOT_DOLLAR:
+      st = (c == 'X') ? GOT_X : IDLE;
+      break;
+    case GOT_X:
+      if (c == '<')
+      {
+        hdrIdx = 0;
+        crc = 0;
+        st = HEADER;
+      }
+      else
+      {
+        st = IDLE;
+      }
+      break;
+    case HEADER:
+      hdr[hdrIdx++] = c;
+      crc = crc8DvbS2Step(crc, c);
+      if (hdrIdx == 5)
+      {
+        func = (uint16_t)hdr[1] | ((uint16_t)hdr[2] << 8);
+        payLen = (uint16_t)hdr[3] | ((uint16_t)hdr[4] << 8);
+        payIdx = 0;
+        if (payLen > 128) st = IDLE;
+        else st = (payLen == 0) ? CRC : PAYLOAD;
+      }
+      break;
+    case PAYLOAD:
+      crc = crc8DvbS2Step(crc, c);
+      if (payIdx < sizeof(payBuf)) payBuf[payIdx] = c;
+      if (++payIdx >= payLen) st = CRC;
+      break;
+    case CRC:
+      st = IDLE;
+      if (crc == c)
+      {
+        if (func == MSP_ELRS_GET_BACKPACK_VERSION)
+        {
+          sendBackpackVersionToELRS();
+        }
+        else if (func == MSP_ELRS_BIND && payLen >= 6)
+        {
+          uint8_t u0 = payBuf[0] & (uint8_t)~0x01;
+          snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X",
+                   u0, payBuf[1], payBuf[2], payBuf[3], payBuf[4], payBuf[5]);
+          saveConfigToEEPROM();
+        }
+        else if (func == MSP_ELRS_SET_TX_BACKPACK_WIFI_MODE)
+        {
+          if (WiFi.status() != WL_CONNECTED)
+          {
+            startFallbackAP();
+          }
+        }
+      }
+      break;
+  }
+}
+
+// ---------------- CRSF 0xCE Framing <-> SlapRF Binary HTTP BFF ----------------
+static void sendCrsfToRadio(const uint8_t *payload, uint8_t payloadLen)
+{
+  if (payloadLen == 0 || payloadLen > MAX_CRSF_PAYLOAD) return;
+  uint8_t frame[64];
+  frame[0] = CRSF_RADIO_ADDR;
+  frame[1] = (uint8_t)(payloadLen + 4);
+  frame[2] = CRSF_TYPE_PARAM_WRITE;
+  frame[3] = CRSF_RADIO_ADDR;
+  frame[4] = CRSF_BP_ADDR;
+  memcpy(&frame[5], payload, payloadLen);
+  frame[5 + payloadLen] = crc8DvbS2Buf(&frame[2], (size_t)(payloadLen + 3));
+  Serial.write(frame, (size_t)(payloadLen + 6));
+}
+
+static uint8_t computeBpWifiState()
+{
+  if (WiFi.status() == WL_CONNECTED) return 1;
+  if (gWifiAuthFailed) return 3;
+  if (gApActive && !gManualConnectPending) return 2;
+  return 0;
+}
+
+static uint8_t computeBpFlags(uint32_t now)
+{
+  uint8_t flags = 0x04 | 0x40; // bit 2: Wi-Fi mgr; bit 6: SlapRF-Link 1.9+ atomic 0x0B SSID+Pass join
+  if (gServerKnown && (now - gLastOkMs) < 5000) flags |= 0x01;
+  if (gScanInProgress) flags |= 0x02;
+  if (gManualConnectPending || (gTargetSsid[0] != 0 && WiFi.status() != WL_CONNECTED && !gWifiAuthFailed && !gApActive))
+  {
+    flags |= 0x08;
+  }
+  if (gServerAuthRequired) flags |= 0x10;
+  if (gCfg.slaprfHost[0] != 0) flags |= 0x20;
+  return flags;
+}
+
+static void sendLocalLinkStatusToRadio()
+{
+  uint32_t now = millis();
+  uint8_t pkt[36];
+  memset(pkt, 0, sizeof(pkt));
+  pkt[0] = 'S';
+  pkt[1] = PAGE_BP_LINK;
+  IPAddress ip(0, 0, 0, 0);
+  uint8_t rssiAbs = 0;
+  pkt[2] = computeBpWifiState();
+  if (WiFi.status() == WL_CONNECTED)
+  {
+    ip = WiFi.localIP();
+    int32_t rssi = WiFi.RSSI();
+    rssiAbs = (rssi < 0 && rssi > -127) ? (uint8_t)(-rssi) : 0;
+  }
+  else if (gApActive)
+  {
+    ip = WiFi.softAPIP();
+  }
+  pkt[3] = rssiAbs;
+  pkt[4] = ip[0];
+  pkt[5] = ip[1];
+  pkt[6] = ip[2];
+  pkt[7] = ip[3];
+  pkt[8] = computeBpFlags(now);
+  pkt[9] = gBpAckSeq;
+  pkt[10] = gCfg.savedCount;
+  pkt[11] = gScanCount;
+
+  const char *activeSsid = "";
+  String liveSsid;
+  if (WiFi.status() == WL_CONNECTED)
+  {
+    liveSsid = WiFi.SSID();
+    activeSsid = liveSsid.c_str();
+  }
+  else if (gTargetSsid[0] != 0)
+  {
+    activeSsid = gTargetSsid;
+  }
+  else if (gCfg.wifiSsid[0] != 0)
+  {
+    activeSsid = gCfg.wifiSsid;
+  }
+  size_t slen = strlen(activeSsid);
+  if (slen > 18) slen = 18;
+  if (slen > 0) memcpy(&pkt[12], activeSsid, slen);
+
+  pkt[30] = gServerIP[0];
+  pkt[31] = gServerIP[1];
+  pkt[32] = gServerIP[2];
+  pkt[33] = gServerIP[3];
+  pkt[34] = (uint8_t)(gServerPort & 0xFF);
+  pkt[35] = (uint8_t)((gServerPort >> 8) & 0xFF);
+
+  sendCrsfToRadio(pkt, sizeof(pkt));
+}
+
+static void sendWifiScanPageToRadio(uint8_t rawOffset)
+{
+  uint32_t now = millis();
+  uint8_t pkt[54];
+  memset(pkt, 0, sizeof(pkt));
+  pkt[0] = 'S';
+  pkt[1] = PAGE_BP_WIFI_SCAN;
+  pkt[2] = computeBpWifiState();
+
+  uint8_t flags = 0x40; // bit 6: SlapRF-Link 1.9+ atomic 0x0B SSID+Pass join
+  if (gServerKnown && (now - gLastOkMs) < 5000) flags |= 0x01;
+  if (gScanInProgress) flags |= 0x02;
+  if (gSavedViewMode) flags |= 0x04;
+  if (gManualConnectPending) flags |= 0x08;
+  pkt[3] = flags;
+  pkt[4] = gBpAckSeq;
+
+  uint8_t total = gSavedViewMode ? gCfg.savedCount : gScanCount;
+  if (rawOffset >= total && total > 0)
+  {
+    rawOffset = (uint8_t)(((total - 1) / 2) * 2);
+  }
+  else if (total == 0)
+  {
+    rawOffset = 0;
+  }
+  pkt[5] = rawOffset;
+  pkt[6] = total;
+  pkt[7] = gCfg.savedCount;
+
+  String liveSsid;
+  bool wifiUp = (WiFi.status() == WL_CONNECTED);
+  if (wifiUp)
+  {
+    liveSsid = WiFi.SSID();
+    IPAddress ip = WiFi.localIP();
+    pkt[52] = ip[2];
+    pkt[53] = ip[3];
+  }
+
+  for (uint8_t slot = 0; slot < 2; ++slot)
+  {
+    uint8_t idx = (uint8_t)(rawOffset + slot);
+    if (idx >= total) break;
+    uint8_t base = (uint8_t)(8 + slot * 22);
+    const char *ssid = "";
+    uint8_t rssiAbs = 0;
+    uint8_t nf = 0x01; // present
+
+    if (gSavedViewMode)
+    {
+      ssid = gCfg.savedNets[idx].ssid;
+      if (gCfg.savedNets[idx].pass[0] != 0) nf |= 0x02;
+      nf |= 0x04; // saved
+      for (uint8_t s = 0; s < gScanCount; ++s)
+      {
+        if (strcmp(gScanList[s].ssid, ssid) == 0)
+        {
+          int8_t r = gScanList[s].rssi;
+          rssiAbs = (r < 0) ? (uint8_t)(-r) : 0;
+          break;
+        }
+      }
+    }
+    else
+    {
+      ssid = gScanList[idx].ssid;
+      int8_t r = gScanList[idx].rssi;
+      rssiAbs = (r < 0) ? (uint8_t)(-r) : 0;
+      if (gScanList[idx].secured) nf |= 0x02;
+      if (findSavedWifiIndex(ssid) >= 0) nf |= 0x04;
+    }
+
+    if (wifiUp && strcmp(liveSsid.c_str(), ssid) == 0)
+    {
+      nf |= 0x08; // connected
+    }
+    else if (!wifiUp && gManualConnectPending && strcmp(gTargetSsid, ssid) == 0)
+    {
+      nf |= 0x10; // connecting
+    }
+
+    pkt[base] = nf;
+    pkt[base + 1] = rssiAbs;
+    size_t slen = strlen(ssid);
+    if (slen > 20) slen = 20;
+    if (slen > 0) memcpy(&pkt[base + 2], ssid, slen);
+  }
+
+  sendCrsfToRadio(pkt, sizeof(pkt));
+}
+
+static void extractAsciiExtra(const uint8_t *payload, uint8_t payloadLen, char *out, size_t outCap)
+{
+  if (!out || outCap == 0) return;
+  out[0] = 0;
+  if (payloadLen <= 6) return;
+  size_t pos = 0;
+  for (uint8_t i = 6; i < payloadLen && pos + 1 < outCap; ++i)
+  {
+    uint8_t b = payload[i];
+    if (b == 0) break;
+    if (b >= 32 && b <= 126)
+    {
+      out[pos++] = (char)b;
+    }
+  }
+  out[pos] = 0;
+}
+
+static void base64EncodeToBuf(const char *src, char *out, size_t outCap)
+{
+  static const char tbl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  if (!out || outCap == 0) return;
+  out[0] = 0;
+  if (!src) return;
+  size_t len = strlen(src);
+  size_t pos = 0;
+  for (size_t i = 0; i < len && pos + 4 < outCap; i += 3)
+  {
+    uint32_t b0 = (uint8_t)src[i];
+    uint32_t b1 = (i + 1 < len) ? (uint8_t)src[i + 1] : 0;
+    uint32_t b2 = (i + 2 < len) ? (uint8_t)src[i + 2] : 0;
+    uint32_t n = (b0 << 16) | (b1 << 8) | b2;
+    out[pos++] = tbl[(n >> 18) & 63];
+    out[pos++] = tbl[(n >> 12) & 63];
+    out[pos++] = (i + 1 < len) ? tbl[(n >> 6) & 63] : '=';
+    out[pos++] = (i + 2 < len) ? tbl[n & 63] : '=';
+  }
+  out[pos] = 0;
+}
+
+static void parseHostAndPort(const char *raw, char *outHost, size_t hostCap, uint16_t *outPort)
+{
+  if (!outHost || hostCap == 0) return;
+  outHost[0] = 0;
+  uint16_t port = DEFAULT_SLAPRF_PORT;
+  if (!raw || raw[0] == 0)
+  {
+    if (outPort) *outPort = port;
+    return;
+  }
+  while (*raw == ' ') raw++;
+  if (strncmp(raw, "http://", 7) == 0) raw += 7;
+  else if (strncmp(raw, "https://", 8) == 0) raw += 8;
+
+  const char *colon = strchr(raw, ':');
+  const char *slash = strchr(raw, '/');
+  size_t hostLen = strlen(raw);
+  if (slash && (size_t)(slash - raw) < hostLen) hostLen = (size_t)(slash - raw);
+  if (colon && (!slash || colon < slash))
+  {
+    hostLen = (size_t)(colon - raw);
+    unsigned long pv = strtoul(colon + 1, nullptr, 10);
+    if (pv > 0 && pv <= 65535) port = (uint16_t)pv;
+  }
+  if (hostLen >= hostCap) hostLen = hostCap - 1;
+  if (hostLen > 0) memcpy(outHost, raw, hostLen);
+  outHost[hostLen] = 0;
+  if (outPort) *outPort = port;
+}
+
+static bool handleLocalBackpackCommand(uint8_t seq, uint8_t cmd, uint8_t arg0, uint8_t arg1, const uint8_t *payload, uint8_t payloadLen)
+{
+  if (cmd == CMD_BP_TRACE)
+  {
+    char msg[44] = {0};
+    extractAsciiExtra(payload, payloadLen, msg, sizeof(msg));
+    uint8_t slot = gTraceHead % 16;
+    gTraceSeq++;
+    snprintf(gTraceLog[slot], sizeof(gTraceLog[slot]), "#%u @%lus %s", (unsigned)gTraceSeq, (unsigned long)(millis() / 1000), msg);
+    gTraceHead = (uint8_t)((gTraceHead + 1) % 16);
+    if (WiFi.status() == WL_CONNECTED)
+    {
+      WiFiUDP u;
+      if (u.beginPacket(gServerIP, 5499) == 1)
+      {
+        char line[80];
+        int n = snprintf(line, sizeof(line), "[TX16S #%u ms=%lu] %s\n", (unsigned)gTraceSeq, (unsigned long)millis(), msg);
+        if (n > 0) u.write((const uint8_t *)line, (size_t)n);
+        u.endPacket();
+      }
+    }
+    return true;
+  }
+  if (cmd == CMD_BP_WIFI_GET_PASS)
+  {
+    gBpAckSeq = seq;
+    char reqSsid[33] = {0};
+    extractAsciiExtra(payload, payloadLen, reqSsid, sizeof(reqSsid));
+    const char *ssid = nullptr;
+    if (reqSsid[0] != 0)
+    {
+      strlcpy(gStagedManualSsid, reqSsid, sizeof(gStagedManualSsid));
+      ssid = gStagedManualSsid;
+    }
+    else
+    {
+      bool useSaved = (arg1 == 1) || gSavedViewMode;
+      if (useSaved)
+      {
+        if (arg0 < gCfg.savedCount) ssid = gCfg.savedNets[arg0].ssid;
+      }
+      else
+      {
+        if (arg0 < gScanCount) ssid = gScanList[arg0].ssid;
+      }
+      if (ssid && ssid[0] != 0)
+      {
+        strlcpy(gStagedManualSsid, ssid, sizeof(gStagedManualSsid));
+      }
+    }
+    const char *pass = "";
+    if (ssid && ssid[0] != 0)
+    {
+      int sv = findSavedWifiIndex(ssid);
+      if (sv >= 0) pass = gCfg.savedNets[sv].pass;
+    }
+    uint8_t pkt[54];
+    memset(pkt, 0, sizeof(pkt));
+    pkt[0] = 'S';
+    pkt[1] = PAGE_BP_WIFI_PASS;
+    pkt[2] = gBpAckSeq;
+    size_t plen = strlen(pass);
+    if (plen > 48) plen = 48;
+    pkt[3] = (uint8_t)plen;
+    if (plen > 0) memcpy(&pkt[4], pass, plen);
+    sendCrsfToRadio(pkt, sizeof(pkt));
+    return true;
+  }
+  if (cmd == CMD_BP_WIFI_SCAN)
+  {
+    gBpAckSeq = seq;
+    if (arg0 == 1)
+    {
+      gSavedViewMode = !gSavedViewMode;
+    }
+    else
+    {
+      gSavedViewMode = false;
+      triggerAsyncWifiScan(true);
+    }
+    sendWifiScanPageToRadio(0);
+    return true;
+  }
+  if (cmd == CMD_BP_WIFI_JOIN_IDX)
+  {
+    if (seq != 0 && seq == gBpAckSeq)
+    {
+      sendWifiScanPageToRadio(0);
+      return true;
+    }
+    gBpAckSeq = seq;
+    char explicitSsid[33] = {0};
+    const char *ssid = nullptr;
+    bool ssidInPayload = ((arg1 & 0x02) != 0);
+    if (ssidInPayload)
+    {
+      extractAsciiExtra(payload, payloadLen, explicitSsid, sizeof(explicitSsid));
+      if (explicitSsid[0] != 0) ssid = explicitSsid;
+    }
+    if (!ssid)
+    {
+      if (gSavedViewMode)
+      {
+        if (arg0 < gCfg.savedCount) ssid = gCfg.savedNets[arg0].ssid;
+      }
+      else
+      {
+        if (arg0 < gScanCount) ssid = gScanList[arg0].ssid;
+      }
+    }
+    if (ssid && ssid[0] != 0)
+    {
+      char pass[65] = {0};
+      if (!ssidInPayload)
+      {
+        extractAsciiExtra(payload, payloadLen, pass, sizeof(pass));
+      }
+      bool useSaved = ((arg1 & 0x01) != 0);
+      int svIdx = findSavedWifiIndex(ssid);
+      const char *resolvedPass = pass;
+      if (pass[0] == 0 && useSaved && svIdx >= 0)
+      {
+        resolvedPass = gCfg.savedNets[svIdx].pass;
+      }
+      strlcpy(gPendingSavePass, resolvedPass, sizeof(gPendingSavePass));
+      gPendingSaveOnConnect = true;
+      connectToWifi(ssid, gPendingSavePass, true);
+    }
+    sendWifiScanPageToRadio(0);
+    return true;
+  }
+  if (cmd == CMD_BP_WIFI_SET_MANUAL_SSID)
+  {
+    gBpAckSeq = seq;
+    extractAsciiExtra(payload, payloadLen, gStagedManualSsid, sizeof(gStagedManualSsid));
+    sendWifiScanPageToRadio(0);
+    return true;
+  }
+  if (cmd == CMD_BP_WIFI_JOIN_DIRECT)
+  {
+    if (seq != 0 && seq == gBpAckSeq)
+    {
+      sendWifiScanPageToRadio(0);
+      return true;
+    }
+    gBpAckSeq = seq;
+    uint8_t ssidLen = arg0;
+    uint8_t avail = (payloadLen > 6) ? (uint8_t)(payloadLen - 6) : 0;
+    if (ssidLen > 0 && ssidLen <= 32 && ssidLen <= avail)
+    {
+      char directSsid[33] = {0};
+      size_t sPos = 0;
+      for (uint8_t i = 0; i < ssidLen && sPos < 32; ++i)
+      {
+        uint8_t b = payload[6 + i];
+        if (b >= 32 && b <= 126) directSsid[sPos++] = (char)b;
+      }
+      directSsid[sPos] = 0;
+
+      char directPass[65] = {0};
+      size_t pPos = 0;
+      for (uint8_t i = ssidLen; i < avail && pPos < 64; ++i)
+      {
+        uint8_t b = payload[6 + i];
+        if (b == 0) break;
+        if (b >= 32 && b <= 126) directPass[pPos++] = (char)b;
+      }
+      directPass[pPos] = 0;
+
+      if (directSsid[0] != 0)
+      {
+        strlcpy(gStagedManualSsid, directSsid, sizeof(gStagedManualSsid));
+        bool useSaved = ((arg1 & 0x01) != 0);
+        const char *resolvedPass = directPass;
+        if (directPass[0] == 0 && useSaved)
+        {
+          int svIdx = findSavedWifiIndex(directSsid);
+          if (svIdx >= 0) resolvedPass = gCfg.savedNets[svIdx].pass;
+        }
+        gSavedViewMode = false;
+        strlcpy(gPendingSavePass, resolvedPass, sizeof(gPendingSavePass));
+        gPendingSaveOnConnect = true;
+        logBpTrace("JOIN0B '%s' plen=%u", directSsid, (unsigned)strlen(gPendingSavePass));
+        connectToWifi(directSsid, gPendingSavePass, true);
+      }
+    }
+    sendWifiScanPageToRadio(0);
+    return true;
+  }
+  if (cmd == CMD_BP_WIFI_JOIN_MANUAL)
+  {
+    if (seq != 0 && seq == gBpAckSeq)
+    {
+      sendWifiScanPageToRadio(0);
+      return true;
+    }
+    gBpAckSeq = seq;
+    if (gStagedManualSsid[0] != 0)
+    {
+      char pass[65] = {0};
+      extractAsciiExtra(payload, payloadLen, pass, sizeof(pass));
+      bool useSaved = ((arg1 & 0x01) != 0);
+      const char *resolvedPass = pass;
+      if (pass[0] == 0 && useSaved)
+      {
+        int svIdx = findSavedWifiIndex(gStagedManualSsid);
+        if (svIdx >= 0) resolvedPass = gCfg.savedNets[svIdx].pass;
+      }
+      gSavedViewMode = false;
+      strlcpy(gPendingSavePass, resolvedPass, sizeof(gPendingSavePass));
+      gPendingSaveOnConnect = true;
+      logBpTrace("JOIN05 '%s' plen=%u", gStagedManualSsid, (unsigned)strlen(gPendingSavePass));
+      connectToWifi(gStagedManualSsid, gPendingSavePass, true);
+    }
+    else
+    {
+      logBpTrace("JOIN05_EMPTY_SSID!");
+    }
+    sendWifiScanPageToRadio(0);
+    return true;
+  }
+  if (cmd == CMD_BP_WIFI_FORGET)
+  {
+    gBpAckSeq = seq;
+    const char *ssid = nullptr;
+    if (gSavedViewMode)
+    {
+      if (arg0 < gCfg.savedCount) ssid = gCfg.savedNets[arg0].ssid;
+    }
+    else
+    {
+      if (arg0 < gScanCount) ssid = gScanList[arg0].ssid;
+    }
+    if (ssid && ssid[0] != 0)
+    {
+      char copySsid[33];
+      strlcpy(copySsid, ssid, sizeof(copySsid));
+      forgetSavedWifi(copySsid);
+    }
+    sendWifiScanPageToRadio(0);
+    return true;
+  }
+  if (cmd == CMD_BP_SET_AUTH)
+  {
+    gBpAckSeq = seq;
+    if (arg0 == 1)
+    {
+      gCfg.authB64[0] = 0;
+    }
+    else
+    {
+      char rawCred[64] = {0};
+      extractAsciiExtra(payload, payloadLen, rawCred, sizeof(rawCred));
+      if (rawCred[0] == 0)
+      {
+        gCfg.authB64[0] = 0;
+      }
+      else
+      {
+        char fullCred[72] = {0};
+        if (strchr(rawCred, ':') != nullptr)
+        {
+          strlcpy(fullCred, rawCred, sizeof(fullCred));
+        }
+        else
+        {
+          snprintf(fullCred, sizeof(fullCred), "admin:%s", rawCred);
+        }
+        base64EncodeToBuf(fullCred, gCfg.authB64, sizeof(gCfg.authB64));
+      }
+    }
+    saveConfigToEEPROM();
+    gServerAuthRequired = false;
+    gLastProbeMs = 0;
+    gLastPollMs = 0;
+    sendLocalLinkStatusToRadio();
+    return true;
+  }
+  if (cmd == CMD_BP_SET_SERVER_IP)
+  {
+    gBpAckSeq = seq;
+    char rawHost[48] = {0};
+    extractAsciiExtra(payload, payloadLen, rawHost, sizeof(rawHost));
+    if (arg0 == 1 || rawHost[0] == 0 || strcasecmp(rawHost, "auto") == 0)
+    {
+      gCfg.slaprfHost[0] = 0;
+      gCfg.slaprfPort = DEFAULT_SLAPRF_PORT;
+      gServerPort = DEFAULT_SLAPRF_PORT;
+    }
+    else
+    {
+      uint16_t port = DEFAULT_SLAPRF_PORT;
+      parseHostAndPort(rawHost, gCfg.slaprfHost, sizeof(gCfg.slaprfHost), &port);
+      gCfg.slaprfPort = port;
+      gServerPort = port;
+      IPAddress parsed;
+      if (gCfg.slaprfHost[0] != 0 && parsed.fromString(gCfg.slaprfHost))
+      {
+        gServerIP = parsed;
+      }
+    }
+    saveConfigToEEPROM();
+    gServerKnown = false;
+    gServerAuthRequired = false;
+    gFrameLen = 0;
+    gLastOkMs = 0;
+    gLastProbeMs = 0;
+    gLastPollMs = 0;
+    sendLocalLinkStatusToRadio();
+    return true;
+  }
+  return false;
+}
+
+static bool processCrsfByteFromELRS(uint8_t c, uint32_t now)
+{
+  static uint8_t rxBuf[64];
+  static uint8_t rxPos = 0;
+  static uint32_t lastByteMs = 0;
+
+  if (rxPos > 0 && (now - lastByteMs) > 25) rxPos = 0;
+  lastByteMs = now;
+
+  if (rxPos == 0)
+  {
+    if (c == 0xEE || c == 0xEC || c == 0xEA || c == 0xC8)
+    {
+      rxBuf[rxPos++] = c;
+      return true;
+    }
+    return false;
+  }
+
+  rxBuf[rxPos++] = c;
+  if (rxPos == 2)
+  {
+    uint8_t totalLen = (uint8_t)(c + 2);
+    if (totalLen < 6 || totalLen > 64)
+    {
+      rxPos = 0;
+      return false;
+    }
+    return true;
+  }
+  if (rxPos == 5)
+  {
+    if (rxBuf[2] != CRSF_TYPE_PARAM_WRITE || rxBuf[3] != CRSF_BP_ADDR)
+    {
+      rxPos = 0;
+      return false;
+    }
+  }
+  uint8_t totalLen = (uint8_t)(rxBuf[1] + 2);
+  if (rxPos >= totalLen)
+  {
+    uint8_t crc = crc8DvbS2Buf(&rxBuf[2], (size_t)(totalLen - 3));
+    if (crc == rxBuf[totalLen - 1])
+    {
+      uint8_t payloadLen = (uint8_t)(totalLen - 6);
+      const uint8_t *payload = &rxBuf[5];
+      if (payloadLen >= 4 && payloadLen <= MAX_CRSF_PAYLOAD && payload[0] == 'S' && payload[1] == 0x12)
+      {
+        gLastLuaSeenMs = now;
+        uint8_t seq = payload[2];
+        uint8_t cmd = payload[3];
+        uint8_t arg0 = (payloadLen >= 5) ? payload[4] : 0;
+        uint8_t arg1 = (payloadLen >= 6) ? payload[5] : 0;
+        if (handleLocalBackpackCommand(seq, cmd, arg0, arg1, payload, payloadLen))
+        {
+          // Handled on-chip (local Wi-Fi scan / join / forget)
+        }
+        else if (cmd != CMD_POLL)
+        {
+          memcpy(gPending.buf, payload, payloadLen);
+          gPending.len = payloadLen;
+          gPending.pending = true;
+        }
+        else if (arg0 == PAGE_BP_WIFI_SCAN)
+        {
+          if (!gHasCompletedScan && !gScanInProgress && !gManualConnectPending)
+          {
+            triggerAsyncWifiScan(false);
+          }
+          sendWifiScanPageToRadio(arg1 & 0x1F);
+        }
+        else if (arg0 == PAGE_BP_LINK)
+        {
+          sendLocalLinkStatusToRadio();
+        }
+        else
+        {
+          bool pageChanged = false;
+          if (arg0 >= 0x11 && arg0 <= 0x3F)
+          {
+            if (gRequestedPage != arg0 || gRequestedOffset != arg1)
+            {
+              gRequestedPage = arg0;
+              gRequestedOffset = arg1;
+              pageChanged = true;
+            }
+          }
+          if (pageChanged)
+          {
+            gLastPollMs = 0; // Trigger immediate GET for newly selected page
+          }
+          else if (gServerKnown && (now - gLastOkMs) < 1800 && gFrameLen > 0)
+          {
+            sendCrsfToRadio(gFrameBuf, gFrameLen);
+          }
+          else
+          {
+            sendLocalLinkStatusToRadio();
+          }
+        }
+      }
+    }
+    rxPos = 0;
+  }
+  return true;
+}
+
+static inline void closeClientImmediate(WiFiClient &client)
+{
+#if defined(PLATFORM_ESP8266)
+  client.abort();
+#else
+  client.stop();
+#endif
+}
+
+static bool exchangeBinaryFrame(
+  const IPAddress &ip,
+  uint16_t port,
+  const char *method,
+  const char *path,
+  const uint8_t *reqBody,
+  uint8_t reqLen,
+  uint16_t timeoutMs
+)
+{
+  WiFiClient client;
+  client.setTimeout(timeoutMs);
+  if (!client.connect(ip, port))
+  {
+    return false;
+  }
+  client.setNoDelay(true);
+
+  // Assemble the entire HTTP request into a single TCP segment for lowest Wi-Fi airtime & zero fragmentation
+  uint8_t txPkt[340];
+  int hdrLen = 0;
+  if (reqBody != nullptr && reqLen > 0)
+  {
+    if (gCfg.authB64[0] != 0)
+    {
+      hdrLen = snprintf(
+        (char *)txPkt, sizeof(txPkt) - reqLen,
+        "%s %s HTTP/1.0\r\nHost: %u.%u.%u.%u:%u\r\nConnection: close\r\nAccept: application/octet-stream\r\nX-SlapRF-UID: %s\r\nAuthorization: Basic %s\r\nContent-Type: application/octet-stream\r\nContent-Length: %u\r\n\r\n",
+        method, path, ip[0], ip[1], ip[2], ip[3], port, gCfg.uidHex, gCfg.authB64, (unsigned)reqLen
+      );
+    }
+    else
+    {
+      hdrLen = snprintf(
+        (char *)txPkt, sizeof(txPkt) - reqLen,
+        "%s %s HTTP/1.0\r\nHost: %u.%u.%u.%u:%u\r\nConnection: close\r\nAccept: application/octet-stream\r\nX-SlapRF-UID: %s\r\nContent-Type: application/octet-stream\r\nContent-Length: %u\r\n\r\n",
+        method, path, ip[0], ip[1], ip[2], ip[3], port, gCfg.uidHex, (unsigned)reqLen
+      );
+    }
+    if (hdrLen <= 0 || (size_t)(hdrLen + reqLen) > sizeof(txPkt))
+    {
+      closeClientImmediate(client);
+      return false;
+    }
+    memcpy(txPkt + hdrLen, reqBody, reqLen);
+    client.write(txPkt, (size_t)(hdrLen + reqLen));
+  }
+  else
+  {
+    if (gCfg.authB64[0] != 0)
+    {
+      hdrLen = snprintf(
+        (char *)txPkt, sizeof(txPkt),
+        "%s %s HTTP/1.0\r\nHost: %u.%u.%u.%u:%u\r\nConnection: close\r\nAccept: application/octet-stream\r\nX-SlapRF-UID: %s\r\nAuthorization: Basic %s\r\n\r\n",
+        method, path, ip[0], ip[1], ip[2], ip[3], port, gCfg.uidHex, gCfg.authB64
+      );
+    }
+    else
+    {
+      hdrLen = snprintf(
+        (char *)txPkt, sizeof(txPkt),
+        "%s %s HTTP/1.0\r\nHost: %u.%u.%u.%u:%u\r\nConnection: close\r\nAccept: application/octet-stream\r\nX-SlapRF-UID: %s\r\n\r\n",
+        method, path, ip[0], ip[1], ip[2], ip[3], port, gCfg.uidHex
+      );
+    }
+    client.write(txPkt, (size_t)hdrLen);
+  }
+
+  uint32_t waitStart = millis();
+  while (!client.available() && client.connected() && (millis() - waitStart) < timeoutMs)
+  {
+    delay(1);
+  }
+  if (!client.available())
+  {
+    closeClientImmediate(client);
+    return false;
+  }
+
+  char line[64];
+  size_t n = client.readBytesUntil('\n', line, sizeof(line) - 1);
+  line[n] = 0;
+  if (strncmp(line, "HTTP/1.", 7) != 0 || n < 12)
+  {
+    closeClientImmediate(client);
+    return false;
+  }
+  int code = atoi(line + 9);
+  if (code == 401 || code == 403)
+  {
+    gServerIP = ip;
+    gServerPort = port;
+    gServerAuthRequired = true;
+    gServerKnown = false;
+    closeClientImmediate(client);
+    return false;
+  }
+  if (code < 200 || code >= 300 || !client.find("\r\n\r\n"))
+  {
+    closeClientImmediate(client);
+    return false;
+  }
+
+  uint8_t rx[MAX_CRSF_PAYLOAD];
+  size_t got = 0;
+  uint32_t bodyStart = millis();
+  while (got < MAX_CRSF_PAYLOAD && (millis() - bodyStart) < timeoutMs)
+  {
+    int avail = client.available();
+    if (avail > 0)
+    {
+      size_t want = MAX_CRSF_PAYLOAD - got;
+      if ((size_t)avail < want) want = (size_t)avail;
+      got += client.readBytes(rx + got, want);
+      if (got >= 54) break;
+    }
+    else if (!client.connected())
+    {
+      break;
+    }
+    else
+    {
+      delay(1);
+    }
+  }
+  closeClientImmediate(client);
+
+  if (got < 4 || rx[0] != 'S')
+  {
+    return false;
+  }
+
+  memcpy(gFrameBuf, rx, got);
+  gFrameLen = (uint8_t)got;
+  if (rx[1] == 0x11 && got >= 16)
+  {
+    gIsRaceMode = (rx[2] & 0x01) != 0;
+    memcpy(gLabelDiag, &rx[8], 5);
+    gLabelDiag[5] = 0;
+  }
+  else if ((rx[1] == 0x15 || rx[1] == 0x17) && got >= 36)
+  {
+    uint8_t vSeq = (rx[1] == 0x15) ? rx[5] : rx[32];
+    if (gLastVtxPushSeq >= 0 && (int16_t)vSeq != gLastVtxPushSeq)
+    {
+      uint8_t bc = rx[4];
+      pushVtxConfigToELRS((bc >> 4) & 0x07, bc & 0x0F);
+    }
+    gLastVtxPushSeq = (int16_t)vSeq;
+  }
+  gServerAuthRequired = false;
+  gLastOkMs = millis();
+  return true;
+}
+
+static bool verifyServerCandidate(const IPAddress &candidate, uint16_t port)
+{
+  if (exchangeBinaryFrame(candidate, port, "GET", "/v1/radio/frame", nullptr, 0, 450))
+  {
+    bool changed = (gServerIP != candidate) || (gServerPort != port);
+    gServerIP = candidate;
+    gServerPort = port;
+    gServerKnown = true;
+    gLastPollMs = millis();
+    if (changed) saveConfigToEEPROM();
+    pulseLed();
+    return true;
+  }
+  return false;
+}
+
+static void probeForSlapRFServer(uint32_t now)
+{
+  if ((now - gLastProbeMs) < 1500) return;
+  gLastProbeMs = now;
+
+  uint16_t port = gCfg.slaprfPort ? gCfg.slaprfPort : DEFAULT_SLAPRF_PORT;
+
+  if (gCfg.slaprfHost[0] != 0)
+  {
+    IPAddress candidate;
+    if (WiFi.hostByName(gCfg.slaprfHost, candidate))
+    {
+      verifyServerCandidate(candidate, port);
+    }
+    return;
+  }
+
+  if (gServerIP[0] != 0 && (verifyServerCandidate(gServerIP, port) || gServerAuthRequired))
+  {
+    return;
+  }
+
+  // Fast subnet UDP broadcast probe ("SLAPRF?" on port 5489) works even on hotspots blocking mDNS multicast
+  {
+    WiFiUDP udp;
+    if (udp.begin(0))
+    {
+      IPAddress bcast(255, 255, 255, 255);
+      udp.beginPacket(bcast, 5489);
+      udp.write((const uint8_t *)"SLAPRF?", 7);
+      udp.endPacket();
+      uint32_t t0 = millis();
+      while ((millis() - t0) < 90)
+      {
+        int pktLen = udp.parsePacket();
+        if (pktLen > 0)
+        {
+          char rbuf[48] = {0};
+          int n = udp.read(rbuf, sizeof(rbuf) - 1);
+          if (n > 0 && strncmp(rbuf, "SLAPRF", 6) == 0)
+          {
+            uint16_t discPort = port;
+            if (n > 7)
+            {
+              unsigned long pv = strtoul(&rbuf[7], nullptr, 10);
+              if (pv > 0 && pv <= 65535) discPort = (uint16_t)pv;
+            }
+            IPAddress rip = udp.remoteIP();
+            udp.stop();
+            if (rip[0] != 0 && (verifyServerCandidate(rip, discPort) || gServerAuthRequired))
+            {
+              return;
+            }
+            break;
+          }
+        }
+        delay(5);
+      }
+      udp.stop();
+    }
+  }
+
+  if (gMdnsStarted)
+  {
+    int n = MDNS.queryService("slaprf", "tcp");
+    for (int i = 0; i < n; ++i)
+    {
+#if defined(PLATFORM_ESP8266)
+      IPAddress mip = MDNS.IP(i);
+#else
+      IPAddress mip = MDNS.address(i);
+#endif
+      uint16_t mport = MDNS.port(i);
+      if (mip[0] != 0 && (verifyServerCandidate(mip, mport ? mport : port) || gServerAuthRequired))
+      {
+        return;
+      }
+    }
+  }
+}
+
+// ---------------- Lightweight Web Status, Config & Wi-Fi OTA Server ----------------
+static String buildStatusJson()
+{
+  bool wifiUp = (WiFi.status() == WL_CONNECTED);
+  IPAddress ip = wifiUp ? WiFi.localIP() : WiFi.softAPIP();
+  int rssi = wifiUp ? WiFi.RSSI() : 0;
+  bool live = gServerKnown && ((millis() - gLastOkMs) < 5000);
+
+  char buf[460];
+  snprintf(
+    buf, sizeof(buf),
+    "{\"version\":\"%s\",\"ssid\":\"%s\",\"savedCount\":%u,\"ip\":\"%u.%u.%u.%u\",\"rssi\":%d,"
+    "\"configuredHost\":\"%s\",\"configuredPort\":%u,\"discoveredIp\":\"%u.%u.%u.%u\","
+    "\"serverPort\":%u,\"connected\":%s,\"authRequired\":%s,\"mode\":\"%s\",\"label\":\"%s\","
+    "\"frameBytes\":%u,\"freeHeap\":%u}",
+    SLAPRF_BP_VERSION,
+    gCfg.wifiSsid,
+    (unsigned)gCfg.savedCount,
+    ip[0], ip[1], ip[2], ip[3],
+    rssi,
+    gCfg.slaprfHost,
+    (unsigned)gCfg.slaprfPort,
+    gServerIP[0], gServerIP[1], gServerIP[2], gServerIP[3],
+    (unsigned)gServerPort,
+    live ? "true" : "false",
+    gServerAuthRequired ? "true" : "false",
+    gIsRaceMode ? "race" : "practice",
+    gLabelDiag,
+    (unsigned)gFrameLen,
+    (unsigned)ESP.getFreeHeap()
+  );
+  return String(buf);
+}
+
+static const char INDEX_HTML[] PROGMEM = R"HTML(<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SlapRF Radio Link Backpack</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#0b0f19;color:#f1f5f9;max-width:520px;margin:24px auto;padding:0 16px}
+.card{background:#141b2b;border:1px solid #2a3954;border-radius:10px;padding:16px;margin-bottom:16px}
+h1{font-size:18px;margin:0 0 12px;color:#38bdf8}h2{font-size:14px;margin:0 0 10px;color:#94a3b8;text-transform:uppercase}
+label{display:block;font-size:12px;color:#94a3b8;margin-top:8px}
+input{width:100%;box-sizing:border-box;background:#0b0f19;color:#f1f5f9;border:1px solid #384866;border-radius:6px;padding:8px;margin-top:4px}
+button{margin-top:12px;background:#0284c7;color:#fff;border:0;border-radius:6px;padding:9px 14px;font-weight:600;cursor:pointer;width:100%}
+pre{font-size:12px;background:#0b0f19;padding:10px;border-radius:6px;overflow-x:auto}
+</style></head><body>
+<h1>SlapRF Radio Link Backpack</h1>
+<div class="card"><h2>Live Link Status</h2><pre id="st">Loading...</pre></div>
+<div class="card"><h2>Wi-Fi & SlapRF Server</h2>
+<form action="/slaprf" method="get">
+<label>2.4 GHz Wi-Fi SSID<input name="ssid" id="ssid"></label>
+<label>Wi-Fi Password (leave blank to keep)<input name="pass" type="password"></label>
+<label>SlapRF Server IP/Host (blank = auto mDNS)<input name="host" id="host"></label>
+<label>SlapRF Port<input name="port" id="port" type="number" value="8090"></label>
+<button type="submit">Save & Reconnect</button></form></div>
+<div class="card"><h2>OTA Firmware Update (.bin / .bin.gz)</h2>
+<form method="POST" action="/update" enctype="multipart/form-data">
+<input type="file" name="upload" accept=".bin,.gz" required>
+<button type="submit">Upload & Flash Firmware</button></form></div>
+<script>
+fetch('/slaprf').then(r=>r.json()).then(d=>{
+  document.getElementById('st').textContent=JSON.stringify(d,null,2);
+  document.getElementById('ssid').value=d.ssid||'';
+  document.getElementById('host').value=d.configuredHost||'';
+  document.getElementById('port').value=d.configuredPort||8090;
+});
+</script></body></html>)HTML";
+
+static void setupWebRoutes()
+{
+  gWeb.on("/", HTTP_GET, []() {
+    gWeb.send_P(200, "text/html", INDEX_HTML);
+  });
+
+  gWeb.on("/config", HTTP_GET, []() {
+    // Keep /config compatible with ELRS network scanners too
+    String out = String("{\"config\":{\"ssid\":\"") + gCfg.wifiSsid +
+                 "\",\"mode\":\"" + ((WiFi.status() == WL_CONNECTED) ? "STA" : "AP") +
+                 "\",\"product_name\":\"SlapRF Radio Link Backpack\",\"version\":\"" + SLAPRF_BP_VERSION + "\"}}";
+    gWeb.send(200, "application/json", out);
+  });
+
+  auto handleSlaprf = []() {
+    bool wifiChanged = false;
+    bool srvChanged = false;
+    String newSsid = gCfg.wifiSsid;
+    String newPass = "";
+    bool hasPassArg = false;
+    if (gWeb.hasArg("ssid"))
+    {
+      String s = gWeb.arg("ssid");
+      s.trim();
+      if (s.length() > 0)
+      {
+        if (strcmp(s.c_str(), gCfg.wifiSsid) != 0) wifiChanged = true;
+        newSsid = s;
+      }
+    }
+    if (gWeb.hasArg("pass"))
+    {
+      String p = gWeb.arg("pass");
+      if (p.length() > 0)
+      {
+        newPass = p;
+        hasPassArg = true;
+        wifiChanged = true;
+      }
+    }
+    if (gWeb.hasArg("host"))
+    {
+      strlcpy(gCfg.slaprfHost, gWeb.arg("host").c_str(), sizeof(gCfg.slaprfHost));
+      IPAddress parsed;
+      if (gCfg.slaprfHost[0] != 0 && parsed.fromString(gCfg.slaprfHost))
+      {
+        gServerIP = parsed;
+      }
+      srvChanged = true;
+    }
+    if (gWeb.hasArg("port"))
+    {
+      uint16_t p = (uint16_t)gWeb.arg("port").toInt();
+      gCfg.slaprfPort = (p > 0) ? p : DEFAULT_SLAPRF_PORT;
+      gServerPort = gCfg.slaprfPort;
+      srvChanged = true;
+    }
+    if (gWeb.hasArg("auth"))
+    {
+      String a = gWeb.arg("auth");
+      if (a == "clear") gCfg.authB64[0] = 0;
+      else strlcpy(gCfg.authB64, a.c_str(), sizeof(gCfg.authB64));
+      gServerAuthRequired = false;
+      srvChanged = true;
+    }
+    if (wifiChanged && newSsid.length() > 0)
+    {
+      upsertSavedWifi(newSsid.c_str(), newPass.c_str(), !hasPassArg);
+      gServerKnown = false;
+    }
+    else if (srvChanged)
+    {
+      gServerKnown = false;
+      saveConfigToEEPROM();
+    }
+    gWeb.send(200, "application/json", buildStatusJson());
+    if (wifiChanged && newSsid.length() > 0)
+    {
+      connectToWifi(gCfg.savedNets[0].ssid, gCfg.savedNets[0].pass, true);
+    }
+  };
+
+  gWeb.on("/slaprf", HTTP_GET, handleSlaprf);
+  gWeb.on("/status", HTTP_GET, handleSlaprf);
+  gWeb.on("/trace", HTTP_GET, []() {
+    String out = "";
+    for (uint8_t i = 0; i < 16; ++i)
+    {
+      uint8_t idx = (uint8_t)((gTraceHead + i) % 16);
+      if (gTraceLog[idx][0] != 0)
+      {
+        out += gTraceLog[idx];
+        out += "\n";
+      }
+    }
+    gWeb.send(200, "text/plain", out.length() > 0 ? out : "(no traces yet)\n");
+  });
+
+  gWeb.on(
+    "/update", HTTP_POST,
+    []() {
+      gOtaInProgress = false;
+      if (gOtaOk && !Update.hasError())
+      {
+        gWeb.send(200, "application/json", "{\"status\":\"ok\",\"msg\":\"Flashed! Rebooting...\"}");
+        gRebootAtMs = millis() + 350;
+      }
+      else
+      {
+        String msg = String("{\"status\":\"error\",\"msg\":\"") + gOtaErr + "\"}";
+        gWeb.send(500, "application/json", msg);
+      }
+    },
+    []() {
+      HTTPUpload &up = gWeb.upload();
+      if (up.status == UPLOAD_FILE_START)
+      {
+        gOtaInProgress = true;
+        gOtaOk = false;
+        gOtaErr = "";
+#if defined(PLATFORM_ESP8266)
+        WiFiUDP::stopAll();
+        uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+        if (!Update.begin(maxSpace, U_FLASH))
+#else
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH))
+#endif
+        {
+          gOtaErr = "Update.begin failed";
+        }
+      }
+      else if (up.status == UPLOAD_FILE_WRITE && gOtaErr.length() == 0)
+      {
+        if (Update.write(up.buf, up.currentSize) != up.currentSize)
+        {
+          gOtaErr = "Update.write failed";
+        }
+      }
+      else if (up.status == UPLOAD_FILE_END && gOtaErr.length() == 0)
+      {
+        if (Update.end(true))
+        {
+          gOtaOk = true;
+        }
+        else
+        {
+          gOtaErr = "Update.end failed";
+        }
+      }
+    }
+  );
+
+  gWeb.begin();
+}
+
+static void startWifiOnBoot()
+{
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
+#if defined(PLATFORM_ESP8266)
+  WiFi.setOutputPower(20.5f);
+  WiFi.setPhyMode(WIFI_PHY_MODE_11N);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  WiFi.hostname(SLAPRF_MDNS_HOST);
+#elif defined(PLATFORM_ESP32)
+  WiFi.setSleep(false);
+  WiFi.setHostname(SLAPRF_MDNS_HOST);
+#endif
+
+  if (gCfg.savedCount > 0 && gCfg.savedNets[0].ssid[0] != 0)
+  {
+    strlcpy(gTargetSsid, gCfg.savedNets[0].ssid, sizeof(gTargetSsid));
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(gCfg.savedNets[0].ssid, gCfg.savedNets[0].pass[0] ? gCfg.savedNets[0].pass : nullptr);
+    gWifiConnectStartMs = millis();
+  }
+  else
+  {
+    // Unconfigured backpack: start AP + STA scan immediately so SlapRF-Field auto-joins and nearby venue APs are pre-cached
+    startFallbackAP();
+    gAutoRoamPending = true;
+    triggerAsyncWifiScan(false);
+  }
+}
+
+void setup()
+{
+#ifdef PIN_LED
+  pinMode(PIN_LED, OUTPUT);
+  digitalWrite(PIN_LED, LOW);
+#endif
+#if defined(PLATFORM_ESP8266)
+  Serial.setRxBufferSize(1024);
+#endif
+  Serial.begin(460800);
+
+  gBootMs = millis();
+  loadConfiguration();
+  startWifiOnBoot();
+  setupWebRoutes();
+}
+
+void loop()
+{
+  uint32_t now = millis();
+
+  if (gRebootAtMs != 0 && (int32_t)(now - gRebootAtMs) >= 0)
+  {
+    delay(50);
+    ESP.restart();
+  }
+
+  // Always service incoming UART from Main ELRS (both CRSF 0xCE and MSPv2) first
+  while (Serial.available())
+  {
+    uint8_t c = (uint8_t)Serial.read();
+    if (processCrsfByteFromELRS(c, now))
+    {
+      continue;
+    }
+    processMspByteFromELRS(c);
+  }
+
+  // Proactively announce Backpack version to Main ELRS at 1.2s and 3.0s after boot
+  // so ExpressLRS Lua always shows "SlapRF-1.0" even if Main ELRS booted earlier.
+  if (gBootVerAnnounced == 0 && (now - gBootMs) >= 1200)
+  {
+    gBootVerAnnounced = 1;
+    sendBackpackVersionToELRS();
+  }
+  else if (gBootVerAnnounced == 1 && (now - gBootMs) >= 3000)
+  {
+    gBootVerAnnounced = 2;
+    sendBackpackVersionToELRS();
+  }
+
+  gWeb.handleClient();
+  if (gOtaInProgress)
+  {
+    return;
+  }
+
+  harvestAsyncWifiScan(now);
+
+  if (gDeferredConnectPending && WiFi.scanComplete() != WIFI_SCAN_RUNNING)
+  {
+    launchPendingStaBegin();
+  }
+
+  // Refresh `now` after UART CRSF commands and WiFi.begin() (which takes ~105ms in ESP8266 SDK),
+  // preventing `now - gWifiConnectStartMs` from underflowing to 4294967191 and killing the join!
+  now = millis();
+
+  wl_status_t wst = WiFi.status();
+  bool wifiConnected = (wst == WL_CONNECTED) && !gDeferredConnectPending;
+  if (wifiConnected)
+  {
+    if (gPendingSaveOnConnect && gTargetSsid[0] != 0)
+    {
+      gPendingSaveOnConnect = false;
+      upsertSavedWifi(gTargetSsid, gPendingSavePass, false);
+    }
+    if (gManualConnectPending || gWifiAuthFailed)
+    {
+      gManualConnectPending = false;
+      gWifiAuthFailed = false;
+      gLastProbeMs = 0;
+    }
+    gAutoRoamDone = true;
+    if (!gMdnsStarted)
+    {
+      if (MDNS.begin(SLAPRF_MDNS_HOST))
+      {
+        MDNS.addService("http", "tcp", 80);
+        gMdnsStarted = true;
+      }
+    }
+  }
+  else
+  {
+    if (gManualConnectPending && !gDeferredConnectPending)
+    {
+      int32_t signedElapsed = (int32_t)(now - gWifiConnectStartMs);
+      uint32_t elapsed = (signedElapsed > 0) ? (uint32_t)signedElapsed : 0;
+      bool hardFail = false;
+#if defined(PLATFORM_ESP8266) && defined(WL_WRONG_PASSWORD)
+      if (gManualRetryFired && elapsed > 8500 && wst == WL_WRONG_PASSWORD) hardFail = true;
+#endif
+      if (!hardFail && !gManualRetryFired && elapsed > 5500 && wst != WL_CONNECTED)
+      {
+        gManualRetryFired = true;
+        const char *p = (gPendingSavePass[0] != 0) ? gPendingSavePass : nullptr;
+        WiFi.begin(gTargetSsid, p);
+        logBpTrace("RETRY '%s' wst=%d", gTargetSsid, (int)wst);
+      }
+      if (hardFail || elapsed > 18000)
+      {
+        logBpTrace("FAIL '%s' wst=%d el=%lu", gTargetSsid, (int)wst, (unsigned long)elapsed);
+        gManualConnectPending = false;
+        gPendingSaveOnConnect = false;
+        gWifiAuthFailed = true;
+        WiFi.disconnect(false);
+      }
+    }
+    else if (!gAutoRoamDone && !gAutoRoamPending && !gScanInProgress && gCfg.savedCount > 0 && (now - gWifiConnectStartMs) > 6500)
+    {
+      // Primary MRU Wi-Fi didn't answer within 6.5s — scan once to auto-roam onto any other saved venue/home Wi-Fi or SlapRF-Field
+      gAutoRoamPending = true;
+      triggerAsyncWifiScan(true);
+    }
+  }
+#if defined(PLATFORM_ESP8266)
+  if (gMdnsStarted)
+  {
+    MDNS.update();
+  }
+#endif
+
+  // Bring up fallback AP if configured STA hasn't connected after 25 seconds
+  if (!wifiConnected && !gApActive && !gManualConnectPending && (now - gWifiConnectStartMs) > 25000)
+  {
+    startFallbackAP();
+  }
+
+  bool luaActive = (gLastLuaSeenMs > 0) && ((now - gLastLuaSeenMs) < 3000);
+  if (luaActive && (now - gLastLinkStatusMs) >= 1500)
+  {
+    gLastLinkStatusMs = now;
+    sendLocalLinkStatusToRadio();
+  }
+
+  if (!wifiConnected)
+  {
+    return;
+  }
+
+  if (!gInitialBootScanDone && !gScanInProgress && (now - gBootMs) > 4500)
+  {
+    gInitialBootScanDone = true;
+    triggerAsyncWifiScan(false, 2);
+  }
+
+  // Pause TCP/UDP/mDNS traffic while an active 2.4 GHz channel-hop Wi-Fi scan is in flight
+  // so ESP8285 single-radio PHY never aborts wifi_station_scan() mid-sweep!
+  if (gScanInProgress || gScanRetryAtMs != 0)
+  {
+    return;
+  }
+
+  if (!gServerKnown || (now - gLastOkMs) > 6000)
+  {
+    gServerKnown = false;
+    probeForSlapRFServer(now);
+    if (gServerKnown && luaActive && gFrameLen > 0)
+    {
+      sendCrsfToRadio(gFrameBuf, gFrameLen);
+    }
+    return;
+  }
+
+  char pagePath[40];
+  snprintf(pagePath, sizeof(pagePath), "/v1/radio:frame?p=0x%02X&o=%u", (unsigned)gRequestedPage, (unsigned)gRequestedOffset);
+  if (gPending.pending)
+  {
+    PendingCmdFrame p = gPending;
+    gPending.pending = false;
+    if (exchangeBinaryFrame(gServerIP, gServerPort, "POST", pagePath, p.buf, p.len, 450))
+    {
+      gLastPollMs = millis();
+      if (gFrameLen > 0)
+      {
+        sendCrsfToRadio(gFrameBuf, gFrameLen);
+      }
+    }
+    return;
+  }
+
+  uint32_t pollInterval = luaActive ? 420 : 2000;
+  if (gLastPollMs != 0 && (now - gLastPollMs) < pollInterval)
+  {
+    return;
+  }
+  gLastPollMs = now;
+
+  snprintf(pagePath, sizeof(pagePath), "/v1/radio/frame?p=0x%02X&o=%u", (unsigned)gRequestedPage, (unsigned)gRequestedOffset);
+  if (exchangeBinaryFrame(gServerIP, gServerPort, "GET", pagePath, nullptr, 0, 350))
+  {
+    if (luaActive && gFrameLen > 0)
+    {
+      sendCrsfToRadio(gFrameBuf, gFrameLen);
+    }
+  }
+}
