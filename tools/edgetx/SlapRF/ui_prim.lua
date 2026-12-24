@@ -242,6 +242,25 @@ function M.drawBtnIcon16(cx, cy, kind, col, bgCol)
   end
 end
 
+-- 0-LVGL-op Bresenham pixel line (uses lcd.drawPoint directly in RGB565 RAM)
+function M.drawPixelLine(x1, y1, x2, y2, col)
+  local pt = lcd.drawPoint
+  if not pt then lcd.drawLine(x1, y1, x2, y2, SOLID, col); return end
+  x1, y1, x2, y2 = math.floor(x1), math.floor(y1), math.floor(x2), math.floor(y2)
+  local dx = math.abs(x2 - x1)
+  local dy = -math.abs(y2 - y1)
+  local sx = x1 < x2 and 1 or -1
+  local sy = y1 < y2 and 1 or -1
+  local err = dx + dy
+  while true do
+    pt(x1, y1, col)
+    if x1 == x2 and y1 == y2 then break end
+    local e2 = 2 * err
+    if e2 >= dy then err = err + dy; x1 = x1 + sx end
+    if e2 <= dx then err = err + dx; y1 = y1 + sy end
+  end
+end
+
 -- Crisp 9x9 0-LVGL-op icon for 24px title-bar action pills (always drawn in regular text color)
 function M.drawPillIcon(cx, cy, kind, col)
   if kind == "up" then

@@ -150,6 +150,18 @@ test("Practice Director Run adapts dynamic tile grid (1..8 pilots) and falls bac
     local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
     pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
     rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLive(n) }
+    -- Also push a 0xFD summary frame with 6 sparkline points + RGB332 pilot color to exercise _P.drawPixelLine
+    local spkPkt = { 0xEA, 0xCE, 0x53, 0x14, 0xFD, 0, 0, n, 40, 0, 1 }
+    spkPkt[12] = 1
+    local nm1 = "P1      "
+    for j = 1, 8 do spkPkt[12 + j] = string.byte(nm1, j) end
+    spkPkt[21] = 15; spkPkt[22] = 0
+    spkPkt[23] = 0x33; spkPkt[24] = 0x05
+    spkPkt[25] = 0x9B; spkPkt[26] = 0x0F
+    spkPkt[27] = 40; spkPkt[28] = 120; spkPkt[29] = 180; spkPkt[30] = 90; spkPkt[31] = 220; spkPkt[32] = 254
+    for j = 33, 56 do spkPkt[j] = 0 end
+    spkPkt[54] = 0xE0 -- red RGB332
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = spkPkt }
     nowTick = nowTick + 20
     pd.run(0, nil)
     -- Navigate menu: Track (1) -> Pilots (2) -> Run (3)
@@ -160,9 +172,9 @@ test("Practice Director Run adapts dynamic tile grid (1..8 pilots) and falls bac
     assertContains(drawn, "Run", "Run header for n=" .. tostring(n))
     assertContains(drawn, "P1", "first pilot rendered for n=" .. tostring(n))
     if n <= 8 then
-      assertContains(drawn, "PB --", "tile view shows PB stat for n=" .. tostring(n))
+      assertContains(drawn, "PB 13.31", "tile view shows PB stat for n=" .. tostring(n))
     else
-      assertNotContains(drawn, "PB --", "row fallback (>8 pilots) does not render tile PB stat")
+      assertNotContains(drawn, "PB 13.31", "row fallback (>8 pilots) does not render tile PB stat")
     end
   end
 end)
