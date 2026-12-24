@@ -2013,26 +2013,40 @@ local function drawColorUI(now)
     lcd.drawFilledRectangle(14, 50, 3, 50, collisionNow and C_BAD or (me.isNewPb and C_ACCENT or statusCol))
 
     lcd.drawText(24, 48, me.laps > 0 and string.format("LAST LAP  |  %d LAPS", me.laps) or "LAST LAP  |  --", C_MUTED + SMLSIZE)
-    lcd.drawText(24, 67, fmtCs(me.lastCs), (me.isNewPb and C_ACCENT or C_TEXT) + DBLSIZE)
+    local lastTxt = fmtCs(me.lastCs)
+    lcd.drawText(24, 67, lastTxt, (me.isNewPb and C_ACCENT or C_TEXT) + DBLSIZE)
 
+    lcd.drawText(LCD_W - 18, 50, (me.ch ~= "PIT" and me.ch or "--") .. (me.freq > 0 and ("  " .. tostring(me.freq)) or ""), C_TEXT + RIGHT + MIDSIZE)
+    local trackLine = "IN PITS (MUTED)"
     if collisionNow then
-      lcd.drawText(LCD_W - 18, 52, (me.ch ~= "PIT" and me.ch or "--") .. (me.freq > 0 and ("  " .. tostring(me.freq)) or ""), C_TEXT + RIGHT + MIDSIZE)
-      lcd.drawText(LCD_W - 18, 82, "! CO-PILOT IN AIR !", C_BAD + RIGHT + SMLSIZE)
-    elseif me.recent3 and #me.recent3 > 0 then
-      -- Last 3 laps in reverse chronological order on the right side of the Last Lap card
-      local startY = (#me.recent3 == 1) and 68 or ((#me.recent3 == 2) and 58 or 48)
+      trackLine = "! CO-PILOT IN AIR !"
+    elseif armedNow and me.onTrack then
+      trackLine = "ARMED - TRACKING YOU"
+    elseif me.otherArmed then
+      trackLine = "SHARED - CO-PILOT FLYING"
+    elseif me.onTrack and me.chShared then
+      trackLine = "SHARED - ARM TO TRACK"
+    elseif me.onTrack then
+      trackLine = "ON TRACK"
+    end
+    lcd.drawText(LCD_W - 18, 82, trackLine, statusCol + RIGHT + SMLSIZE)
+
+    -- Reverse-chronological recent laps inline along the bottom immediately to the right of the big Last Lap
+    if me.recent3 and #me.recent3 > 0 then
+      local rx = 24 + #lastTxt * 17 + 12
+      local maxX = (LCD_W - 18) - _P.measureTextW(trackLine, SMLSIZE, false) - 12
       for ri = 1, math.min(3, #me.recent3) do
         local lp = me.recent3[ri]
-        local ry = startY + (ri - 1) * 18
+        local lbl = "L" .. tostring(lp.num)
+        local tStr = fmtCs(lp.cs)
+        local lw = _P.measureTextW(lbl, SMLSIZE, false)
+        local tw = _P.measureTextW(tStr, SMLSIZE, false)
+        if rx + lw + 3 + tw > maxX then break end
         local isPb = (me.pbCs > 0 and lp.cs == me.pbCs)
-        local timeTxt = fmtCs(lp.cs)
-        local timeW = _P.measureTextW(timeTxt, SMLSIZE, false)
-        lcd.drawText(LCD_W - 18, ry, timeTxt, (ri == 1 and C_TEXT or C_TEXT2) + RIGHT + SMLSIZE)
-        lcd.drawText(LCD_W - 18 - timeW - 8, ry, "L" .. tostring(lp.num), (isPb and C_WARN or C_MUTED) + RIGHT + SMLSIZE)
+        lcd.drawText(rx, 82, lbl, (isPb and C_WARN or C_MUTED) + SMLSIZE)
+        lcd.drawText(rx + lw + 3, 82, tStr, C_TEXT2 + SMLSIZE)
+        rx = rx + lw + 3 + tw + 10
       end
-    else
-      local trackLine = (me.onTrack and me.ch ~= "PIT") and "ON TRACK" or "IN PITS"
-      lcd.drawText(LCD_W - 18, 68, trackLine, C_MUTED + RIGHT + SMLSIZE)
     end
 
     local boxes = {
