@@ -413,6 +413,15 @@ func TestRadioPracPilotLapsSplitsPBAndDelete(t *testing.T) {
 	if (pktAfter[2] & 0x0F) != 1 {
 		t.Fatalf("expected 1 lap remaining after 0x4F delete, got %d", pktAfter[2]&0x0F)
 	}
+	// Verify 0x50 PILOT_HIST_SEEK shifts Page 0x16 window base for unlimited history scrolling
+	seekFrame := []byte{'S', 0x12, 5, 0x50, 1, 0}
+	rSeek := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(seekFrame))
+	rSeek.Header.Set("X-SlapRF-UID", uidA)
+	recSeek := httptest.NewRecorder()
+	mux.ServeHTTP(recSeek, rSeek)
+	if recSeek.Code != http.StatusOK || recSeek.Body.Bytes()[1] != radioPagePracPilotHist {
+		t.Fatalf("0x50 seek failed: code=%d page=0x%02X", recSeek.Code, recSeek.Body.Bytes()[1])
+	}
 	// Verify 14-bit lap numbers > 255 encode/decode cleanly in (pkt[base+2] + (pkt[base+3]>>2)*256)
 	lapNumTest := 312
 	lo := uint8(lapNumTest & 0xFF)

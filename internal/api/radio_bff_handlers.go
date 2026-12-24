@@ -137,6 +137,9 @@ func (s *Server) ensureRadioMapsLocked() {
 	if s.radioErrSeqByID == nil {
 		s.radioErrSeqByID = make(map[string]uint8)
 	}
+	if s.radioHistBaseByID == nil {
+		s.radioHistBaseByID = make(map[string]uint16)
+	}
 	if s.radioLastErrSeqByID == nil {
 		s.radioLastErrSeqByID = make(map[string]uint8)
 	}
@@ -2420,6 +2423,19 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			targetLo16 := uint16(arg0) | (uint16(arg1) << 8)
 			s.deletePracticeLapByLo16(dispatch, &cmdErr, targetLo16, mySlot)
 		}
+
+	case 0x50: // PILOT_HIST_SEEK (arg0=baseLo, arg1=baseHi: sets per-client window base for Page 0x16)
+		ck := uid
+		if ck == "" {
+			ck = "_default"
+		}
+		newBase := uint16(arg0) | (uint16(arg1) << 8)
+		s.radioMu.Lock()
+		s.ensureRadioMapsLocked()
+		s.radioHistBaseByID[ck] = newBase
+		s.radioMu.Unlock()
+		curPage = radioPagePracPilotHist
+		curOff = 0x80
 	}
 
 	return curPage, curOff, cmdErr.title, cmdErr.detail, cmdErr.status
@@ -3281,7 +3297,7 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 			}
 			return s.encodePagePracPilotMain(mySlot, ackSeq)
 		case radioPagePracPilotHist:
-			return s.encodePagePracPilotHist(mySlot, offset, ackSeq)
+			return s.encodePagePracPilotHist(mySlot, offset, uid, ackSeq)
 		case radioPageRacePilotMain:
 			if (offset & 0x80) != 0 {
 				return s.encodePageRacePilotHeatDetail(mySlot, offset&0x1F, false, ackSeq)
@@ -5200,11 +5216,20 @@ func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirec
 // When offset & 0x80 != 0 (paged flat lap list for monochrome), packs up to 8 of the pilot's own laps
 // starting at offset & 0x7F (newest first) with total lap count at pkt[4] and start at pkt[5].
 // Otherwise packs the legacy 3 recent + top 4 fastest layout for color.
-func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [RadioDirectorFrameLen]byte {
+func (s *Server) encodePagePracPilotHist(mySlot int, offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPagePracPilotHist
 	pkt[3] = ackSeq
+
+	ck := uid
+	if ck == "" {
+		ck = "_default"
+	}
+	s.radioMu.Lock()
+	s.ensureRadioMapsLocked()
+	histBase := int(s.radioHistBaseByID[ck])
+	s.radioMu.Unlock()
 
 	pm := s.activeEngine().PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
@@ -5216,7 +5241,7 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 	}
 
 	if (offset & 0x80) == 0 && (offset & 0x1F) >= 1 {
-		// Companion sub-page 0xFE: Sector Splits (5 laps x 4 sectors x 2B) + PB cs & newest-first PB index
+		// Companion sub-page 0xFE: Sector Splits (5 laps x 4 sectors x 2B) + 12-bit PB index + 5B break durations
 		pkt[2] = 0xFE
 		myLaps := sess.Laps[:0:0]
 		for i := len(sess.Laps) - 1; i >= 0; i-- {
@@ -5224,8 +5249,7 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 				myLaps = append(myLaps, sess.Laps[i])
 			}
 		}
-		pbIdx := uint8(0xFF)
-		pbIdxFull := -1
+		pbIdx12 := uint16(0x0FFF)
 		pbSec := 0.0
 		maxSectors := 0
 		for idx, lp := range myLaps {
@@ -5234,29 +5258,21 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 			}
 			if !lp.Invalidated && lp.LapTimeSec > 0 && (pbSec == 0 || lp.LapTimeSec < pbSec) {
 				pbSec = lp.LapTimeSec
-				pbIdxFull = idx
-				if idx < 254 {
-					pbIdx = uint8(idx)
-				} else {
-					pbIdx = 254 // valid PB beyond 253 (client jumps via sentinel offset 31)
+				if idx < 0x0FFF {
+					pbIdx12 = uint16(idx)
 				}
 			}
 		}
 		if maxSectors > 4 {
 			maxSectors = 4
 		}
-		reqOff := int(offset & 0x1F)
-		start := reqOff - 1
-		respStart := uint8(start)
-		if reqOff == 31 && pbIdxFull >= 0 {
-			start = pbIdxFull
-			respStart = 31
-		} else if start >= len(myLaps) && len(myLaps) > 0 {
+		relOff := int((offset & 0x1F) - 1)
+		start := histBase + relOff
+		if start >= len(myLaps) && len(myLaps) > 0 {
 			start = len(myLaps) - 1
-			respStart = radioClampU8(start)
 		}
-		pkt[4] = uint8(maxSectors)
-		pkt[5] = respStart
+		pkt[4] = (uint8(maxSectors) & 0x07) | (uint8((pbIdx12>>8)&0x0F) << 4)
+		pkt[5] = uint8(relOff & 0xFF)
 		for row := 0; row < 5 && (start+row) < len(myLaps); row++ {
 			lp := myLaps[start+row]
 			for si := 0; si < 4 && si < len(lp.Sectors); si++ {
@@ -5275,8 +5291,6 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 				pos := 6 + row*8 + si*2
 				binary.LittleEndian.PutUint16(pkt[pos:pos+2], val)
 			}
-			// Detect manual break or flight-stint gap (>5s dead air) between this lap and the older lap below it.
-			// Encode duration into pkt[49+row]: 0=none, 1..240=exact seconds, 241..255=240+(code-240)*60s.
 			if (start + row + 1) < len(myLaps) {
 				older := myLaps[start+row+1]
 				hasManual := false
@@ -5309,7 +5323,7 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 			}
 		}
 		binary.LittleEndian.PutUint16(pkt[46:48], radioSecToCs(pbSec))
-		pkt[48] = pbIdx
+		pkt[48] = uint8(pbIdx12 & 0xFF)
 		return pkt
 	}
 
@@ -5320,24 +5334,10 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 				myLaps = append(myLaps, sess.Laps[i])
 			}
 		}
-		reqStart := int(offset & 0x1F)
-		start := reqStart
-		respStart := uint8(reqStart)
-		if reqStart == 31 {
-			// Sentinel 31: jump directly to the pilot's Personal Best lap even if >30 laps back
-			pbSec := 0.0
-			pbPos := 0
-			for idx, lp := range myLaps {
-				if !lp.Invalidated && lp.LapTimeSec > 0 && (pbSec == 0 || lp.LapTimeSec < pbSec) {
-					pbSec = lp.LapTimeSec
-					pbPos = idx
-				}
-			}
-			start = pbPos
-			respStart = 31
-		} else if start >= len(myLaps) && len(myLaps) > 0 {
+		relStart := int(offset & 0x1F)
+		start := histBase + relStart
+		if start >= len(myLaps) && len(myLaps) > 0 {
 			start = len(myLaps) - 1
-			respStart = radioClampU8(start)
 		}
 		count := 0
 		for i := start; i < len(myLaps) && count < 8; i++ {
@@ -5362,7 +5362,7 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 		}
 		pkt[2] = 0x80 | (uint8((totLaps>>8)&0x07) << 4) | (uint8(count) & 0x0F)
 		pkt[4] = uint8(totLaps & 0xFF)
-		pkt[5] = respStart
+		pkt[5] = uint8(relStart & 0xFF)
 		return pkt
 	}
 

@@ -120,8 +120,39 @@ type Server struct {
 	hooks       ServerHooks
 	simPoeMu    sync.Mutex
 	simPoe      simPoeBridgeState
-	uiStateMu   sync.RWMutex
-	uiState     UIViewContext
+	uiStateMu         sync.RWMutex
+	uiState           UIViewContext
+	radioMu           sync.Mutex
+	radioMux          *http.ServeMux
+	radioLastExecSeq  uint8
+	radioLastAckSeq   uint8
+	radioLastExecByID   map[string]uint8
+	radioLastAckByID    map[string]uint8
+	radioErrSeqByID     map[string]uint8
+	radioHistBaseByID   map[string]uint16
+	radioLastErrSeqByID map[string]uint8
+	radioLastErrPktByID map[string][RadioDirectorFrameLen]byte
+	radioPageByID       map[string]uint8
+	radioPilotAppByID   map[string]uint8
+	radioOffsetByID   map[string]uint8
+	radioReadyBySeat  map[string]bool
+	radioUidToSlot    map[string]int
+	radioPitSavedCh   map[int]uint8
+	radioAlertSeq       uint8
+	radioAlertType      uint8
+	radioAlertHeatID    string
+	radioVtxPushSeq     uint8
+	radioVtxPushBySlot  map[int]uint8
+	radioClaimFilter      map[string]string
+	radioRosterFilter     map[string]string
+	radioRosterActiveOnly map[string]bool
+	radioRaceRosterFilter map[string]string
+	radioRaceRosterScope  map[string]uint8 // 0=all, 1=in, 2=free, 3=out
+	radioRaceQueueFilter  map[string]string
+	radioRaceQueueScope   map[string]uint8 // 0=all, 1=queued, 2=flying, 3=away
+	radioReviewHeatByID   map[string]string
+	radioReviewWinPage    map[string]uint8
+	radioPracLapPilot     map[string]int
 }
 
 // NewServer creates the request router with separate simulation and real-world engines.
@@ -406,6 +437,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/sim", s.handleGetSim)
 	mux.HandleFunc("PATCH /v1/sim", wrap(s.handlePatchSim))
 	mux.HandleFunc("POST /v1/sim:packBurst", wrap(s.handleSimPackBurst))
+	mux.HandleFunc("POST /v1/sim:seedUx", wrap(s.handleSimSeedUx))
 	mux.HandleFunc("POST /v1/sim/pilots/{slotIndex}", wrap(s.handleSimPilotCustomAction))
 	mux.HandleFunc("GET /v1/sim/slaprf/usb-hellos", s.handleSimUSBHellos)
 	mux.HandleFunc("GET /v1/sim/slaprf/network/devices", s.handleSimSlapRFNetDiscover)
@@ -501,6 +533,11 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/elrs-backpack:test-osd", s.handleTestELRSOSD)
 	mux.HandleFunc("POST /v1/elrs-backpack:test-vtx", s.handleTestELRSVTX)
 	mux.HandleFunc("POST /v1/elrs-backpack:push-vtx", s.handlePushELRSVTX)
+
+	// EdgeTX Radio Director & Pilot Binary CRSF BFF (`/v1/radio/scripts`, `/v1/radio/frame`, `/v1/radio:frame`)
+	mux.HandleFunc("GET /v1/radio/scripts", s.handleGetRadioScripts)
+	mux.HandleFunc("GET /v1/radio/frame", s.handleGetRadioFrame)
+	mux.HandleFunc("POST /v1/radio:frame", s.handlePostRadioFrame)
 }
 
 // Handler builds the HTTP multiplexer for the application's `/v1/*` routes.

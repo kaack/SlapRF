@@ -32,6 +32,7 @@ local CMD_PILOT_CLAIM_CH   = 0x47
 local CMD_PILOT_TOGGLE_PIT = 0x48
 local CMD_PILOT_SCRATCH    = 0x49
 local CMD_PILOT_DELETE_LAP = 0x4F
+local CMD_PILOT_HIST_SEEK  = 0x50
 local CMD_PILOT_CREATE     = 0x4A
 local CMD_PILOT_JOIN_EVENT = 0x4E
 local CMD_PILOT_SET_PHRASE = 0x4B
@@ -166,8 +167,9 @@ local me = {
   myLapCount = 0,
   histTotal = 0,
   histScroll = 0,
+  histBase = 0,
   histSectorCount = 0,
-  pbLapIdx = 255,
+  pbLapIdx = 4095,
   lapCache = {},
   splitCache = {},
   selLap = nil,
@@ -454,47 +456,98 @@ local function nextClaimPollOffset()
   return math.floor(sc / 5) * 5
 end
 
+local function trimLapCache(center)
+  local c = center or 0
+  if me.lapCache then
+    for k in pairs(me.lapCache) do
+      if math.abs(k - c) > 25 then me.lapCache[k] = nil end
+    end
+  end
+  if me.splitCache then
+    for k in pairs(me.splitCache) do
+      if math.abs(k - c) > 25 then me.splitCache[k] = nil end
+    end
+  end
+end
+
+local function seekHistBase(newBase)
+  local nb = math.max(0, math.floor(newBase or 0))
+  if nb == (me.histPendingBase or me.histBase or 0) then return end
+  me.histPendingBase = nb
+  local seq = nextSeq
+  nextSeq = (nextSeq % 250) + 1
+  me.histSeekSeq = seq
+  local ok = pushCRSF(seq, CMD_PILOT_HIST_SEEK, nb % 256, math.floor(nb / 256))
+  txRetry = {
+    seq = seq, cmd = CMD_PILOT_HIST_SEEK, a0 = nb % 256, a1 = math.floor(nb / 256), label = "",
+    left = 5, busyLeft = 30,
+    nextTick = ok and (getTime() + 20) or (getTime() + 2),
+  }
+  lastPollTick = getTime()
+end
+
+local function ensureHistBase(sc)
+  local tot = me.histTotal or 0
+  if tot <= 30 then
+    if (me.histBase or 0) ~= 0 or (me.histPendingBase or 0) ~= 0 then seekHistBase(0) end
+    return
+  end
+  local base = me.histPendingBase or me.histBase or 0
+  if sc < base or (sc + 12) > (base + 30) then
+    local nb = math.max(0, math.floor(sc / 10) * 10 - 10)
+    if nb + 30 > tot then nb = math.max(0, tot - 30) end
+    seekHistBase(nb)
+  end
+end
+
 local function nextHistPollOffset()
-  local sc = math.min(31, math.max(0, me.histScroll or 0))
-  local tot = math.min(35, me.histTotal or 0)
+  local sc = math.max(0, me.histScroll or 0)
+  local tot = me.histTotal or 0
+  ensureHistBase(sc)
+  local base = me.histBase or 0
   local lc = me.lapCache or {}
   local spc = me.splitCache or {}
   me.histPrefetching = false
-  -- Sentinel 31: viewing PB lap window beyond recent 30 laps
-  if sc == 31 then
-    if not lc[31] then me.histPrefetching = true; return 0x80 + 31 end
-    if not spc[31] then me.histPrefetching = true; return 31 end
-    me.histSplitAlt = 1 - (me.histSplitAlt or 0)
-    return (me.histSplitAlt == 1) and 31 or (0x80 + 31)
-  end
+  local winEnd = math.min(math.max(0, tot - 1), base + 30)
   -- 1. Priority: ensure all 5 visible lap rows are cached (8 laps/packet)
-  local visEnd = math.min(math.max(tot - 1, sc), sc + 4)
-  for i = sc, visEnd do
+  local visEnd = math.min(winEnd, sc + 4)
+  for i = math.max(base, sc), visEnd do
     if not lc[i] then
       me.histPrefetching = true
-      return 0x80 + math.min(30, math.floor(i / 8) * 8)
+      local rel = math.max(0, math.min(30, i - base))
+      return 0x80 + rel
     end
   end
   -- 2. Priority: ensure all 5 visible split rows are cached (5 rows/packet)
-  for i = sc, visEnd do
+  for i = math.max(base, sc), visEnd do
     if not spc[i] then
       me.histPrefetching = true
-      return 1 + math.min(30, math.floor(i / 5) * 5)
+      local rel = math.max(0, math.min(30, i - base))
+      return 1 + rel
     end
   end
-  -- 3. Proactively preload the entire 35-lap window (laps first, then splits) so scrolling never shows "..."
-  for p = 0, math.min(30, math.max(0, tot - 1)), 8 do
-    if not lc[p] then me.histPrefetching = true; return 0x80 + p end
+  -- 3. Preload 16 laps ahead & 8 behind inside [base, base+30] (50-lap ring budget)
+  for _, off in ipairs({ 5, 13, -8 }) do
+    local t = sc + off
+    if t >= base and t <= winEnd and not lc[t] then
+      me.histPrefetching = true
+      return 0x80 + math.min(30, t - base)
+    end
   end
-  for p = 0, math.min(30, math.max(0, tot - 1)), 5 do
-    if not spc[p] then me.histPrefetching = true; return 1 + p end
+  for _, off in ipairs({ 5, 10, -5 }) do
+    local t = sc + off
+    if t >= base and t <= winEnd and not spc[t] then
+      me.histPrefetching = true
+      return 1 + math.min(30, t - base)
+    end
   end
-  -- 4. Cache is fully warm: alternate live refresh of visible laps & splits
+  -- 4. Cache is warm: alternate live refresh of visible laps & splits
+  local relSc = math.max(0, math.min(30, sc - base))
   me.histSplitAlt = 1 - (me.histSplitAlt or 0)
   if me.histSplitAlt == 1 then
-    return 1 + math.min(30, sc)
+    return 1 + relSc
   end
-  return 0x80 + math.min(30, sc)
+  return 0x80 + relSc
 end
 
 local function activeBaseOffset()
@@ -605,6 +658,11 @@ local function handleAck(ack)
       me.ackSeq = ack
     end
     if txRetry and txRetry.seq == ack then
+      if txRetry.cmd == CMD_PILOT_HIST_SEEK and me.histPendingBase ~= nil then
+        me.histBase = me.histPendingBase
+        me.histPendingBase = nil
+        lastPollTick = 0
+      end
       txRetry = nil
       if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
         me.chNameAlt = 1
@@ -778,46 +836,46 @@ local function parseHistPage(d)
   local cb = d[5] or 0
   handleAck(d[6] or 0)
   if cb == 0xFE then
-    me.histSectorCount = math.min(4, d[7] or 0)
-    local respStart = d[8] or 0
-    if not me.splitCache then me.splitCache = {} end
-    for row = 0, 4 do
-      local bCode = d[52 + row] or 0
-      local bSec = 0
-      if bCode > 0 then
-        bSec = (bCode <= 240) and bCode or (240 + (bCode - 240) * 60)
+    local rawMeta = d[7] or 0
+    me.histSectorCount = math.min(4, bit32.band(rawMeta, 0x07))
+    local pbHi = bit32.rshift(rawMeta, 4)
+    local respRel = d[8] or 0
+    local absStart = (me.histBase or 0) + respRel
+    if not me.histPendingBase then
+      if not me.splitCache then me.splitCache = {} end
+      for row = 0, 4 do
+        local bCode = d[52 + row] or 0
+        local bSec = 0
+        if bCode > 0 then
+          bSec = (bCode <= 240) and bCode or (240 + (bCode - 240) * 60)
+        end
+        local rSp = { breakSec = bSec }
+        for si = 1, 4 do
+          local pos = 9 + row * 8 + (si - 1) * 2
+          local val = (d[pos] or 0) + (d[pos + 1] or 0) * 256
+          rSp[si] = { cs = bit32.band(val, 0x3FFF), badge = bit32.rshift(val, 14) }
+        end
+        me.splitCache[absStart + row] = rSp
       end
-      local rSp = { breakSec = bSec }
-      for si = 1, 4 do
-        local pos = 9 + row * 8 + (si - 1) * 2
-        local val = (d[pos] or 0) + (d[pos + 1] or 0) * 256
-        rSp[si] = { cs = bit32.band(val, 0x3FFF), badge = bit32.rshift(val, 14) }
-      end
-      me.splitCache[respStart + row] = rSp
+      trimLapCache(me.histScroll or 0)
     end
     local pbCs = (d[49] or 0) + (d[50] or 0) * 256
     if pbCs > 0 then me.pbCs = pbCs end
-    me.pbLapIdx = d[51] or 255
+    me.pbLapIdx = (d[51] or 255) + pbHi * 256
     return
   end
   if bit32.btest(cb, 0x80) then
     local cnt = math.min(8, bit32.band(cb, 0x0F))
     local newTot = (d[7] or cnt) + bit32.band(bit32.rshift(cb, 4), 0x07) * 256
-    local respStart = d[8] or 0
+    local respRel = d[8] or 0
     local delta = newTot - (me.histTotal or 0)
     if delta > 0 and delta <= 5 and (me.histTotal or 0) > 0 then
-      -- Shift cached laps & splits by +delta when live laps arrive instead of wiping cache!
       local nL, nS = {}, {}
-      for k, v in pairs(me.lapCache or {}) do
-        if k < 31 then nL[k + delta] = v else nL[k] = v end
-      end
-      for k, v in pairs(me.splitCache or {}) do
-        if k < 31 then nS[k + delta] = v else nS[k] = v end
-      end
+      for k, v in pairs(me.lapCache or {}) do nL[k + delta] = v end
+      for k, v in pairs(me.splitCache or {}) do nS[k + delta] = v end
       me.lapCache, me.splitCache = nL, nS
-      -- Anchor viewport when scrolled down so live laps don't shift rows under the user's eyes!
-      if (me.histScroll or 0) > 0 and (me.histScroll or 0) < 31 then
-        me.histScroll = math.min(30, me.histScroll + delta)
+      if (me.histScroll or 0) > 0 then
+        me.histScroll = math.min(math.max(0, newTot - 1), me.histScroll + delta)
       end
     elseif delta < 0 then
       me.lapCache = {}
@@ -825,6 +883,8 @@ local function parseHistPage(d)
     end
     me.myLapCount = cnt
     me.histTotal = newTot
+    if me.histPendingBase then return end
+    local absStart = (me.histBase or 0) + respRel
     if not me.lapCache then me.lapCache = {} end
     for i = 1, cnt do
       local base = 9 + (i - 1) * 6
@@ -838,8 +898,9 @@ local function parseHistPage(d)
       local pb = bit32.btest(lf, 0x02)
       local cs = (d[base + 4] or 0) + (d[base + 5] or 0) * 256
       r.idLo = idLo; r.idHi = idHi; r.num = num; r.scratched = scr; r.pb = pb; r.cs = cs
-      me.lapCache[respStart + i - 1] = { idLo = idLo, idHi = idHi, num = num, scratched = scr, pb = pb, cs = cs }
+      me.lapCache[absStart + i - 1] = { idLo = idLo, idHi = idHi, num = num, scratched = scr, pb = pb, cs = cs }
     end
+    trimLapCache(me.histScroll or 0)
     return
   end
   me.myLapCount = bit32.band(cb, 0x03)
@@ -2327,8 +2388,8 @@ local function drawColorUI(now)
   else
     local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
     local vis = 5
-    local maxSc = math.max(0, math.min(30, tot - vis))
-    if (me.histScroll or 0) ~= 31 and (me.histScroll or 0) > maxSc then me.histScroll = maxSc end
+    local maxSc = math.max(0, tot - vis)
+    if (me.histScroll or 0) > maxSc then me.histScroll = maxSc end
     local sc = me.histScroll or 0
 
     local inLaps = (listActive == "laps")
@@ -2359,20 +2420,14 @@ local function drawColorUI(now)
       end, "LAPS_DEL_PILL", C_SURF)
       buttons[#buttons].touchOnly = inLaps
     end
-    if (me.pbLapIdx or 255) < 255 and tot > 0 then
+    if (me.pbLapIdx or 4095) < 4095 and tot > 0 then
       local bestLbl = ((me.pbCs or 0) > 0) and string.format("BEST %.2f", me.pbCs / 100.0) or "BEST"
       addPillBtn(260, 6, 102, 24, bestLbl, C_GOOD_BG, C_GOOD, C_GOOD_BORD, function()
         local rawPb = me.pbLapIdx or 0
-        if rawPb > 30 then
-          me.histScroll = 31
-          me.lapCache[31] = nil
-          me.splitCache[31] = nil
-          me.histJumpRow = 1
-        else
-          local nextSc = math.min(maxSc, rawPb)
-          me.histScroll = nextSc
-          me.histJumpRow = math.max(1, math.min(vis, (rawPb - nextSc) + 1))
-        end
+        local nextSc = math.min(maxSc, rawPb)
+        me.histScroll = nextSc
+        me.histJumpRow = math.max(1, math.min(vis, (rawPb - nextSc) + 1))
+        ensureHistBase(nextSc)
         me.histSplitAlt = 1
         listActive = "laps"
         lastPollTick = 0
@@ -2391,7 +2446,7 @@ local function drawColorUI(now)
       drawBox(8, 42, LCD_W - 16, 198, C_SURF, C_BORDER, 8)
       lcd.drawText(240, vcenter(42, 198, FH_STD), "No laps recorded yet", C_MUTED + CENTER)
     else
-      local cnt = (sc == 31) and math.min(vis, tot) or math.min(vis, math.max(0, tot - sc))
+      local cnt = math.min(vis, math.max(0, tot - sc))
       local nSec = math.min(4, me.histSectorCount or 0)
       -- Focusable outer table box when exited (listActive ~= "laps")
       local tblIdx = #buttons + 1
@@ -2895,8 +2950,9 @@ local function handleEvents(event, touch)
       local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
       local visRows = me.histDrawnRows or 5
       if curB and curB.isHistRow and curB.rowPos >= visRows then
-        if (me.histScroll or 0) + visRows < tot and (me.histScroll or 0) < 30 then
+        if (me.histScroll or 0) + visRows < tot then
           me.histScroll = (me.histScroll or 0) + 1
+          ensureHistBase(me.histScroll)
         end
       elseif curB and curB.isHistRow and focusIdx < (me.histRowLastBtn or #buttons) then
         focusIdx = focusIdx + 1
@@ -2917,10 +2973,9 @@ local function handleEvents(event, touch)
       end
     elseif listActive == "laps" then
       if curB and curB.isHistRow and curB.rowPos <= 1 then
-        if (me.histScroll or 0) == 31 then
-          me.histScroll = 0
-        elseif (me.histScroll or 0) > 0 then
+        if (me.histScroll or 0) > 0 then
           me.histScroll = (me.histScroll or 0) - 1
+          ensureHistBase(me.histScroll)
         end
       elseif curB and curB.isHistRow and focusIdx > (me.histRowFirstBtn or 1) then
         focusIdx = focusIdx - 1
