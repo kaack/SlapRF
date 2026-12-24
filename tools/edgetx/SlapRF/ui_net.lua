@@ -358,13 +358,6 @@ function M.drawKeyboard(ctx, now)
       ctx.submitKb()
     end, "KB_AUTO_LAN", true, 6)
     if buttons[#buttons] then buttons[#buttons].skipFirstWheel = true end
-  elseif editing or caretMode then
-    local modeTxt = editing and "Wheel: char" or "Wheel: cursor"
-    if ctx.drawPill then
-      ctx.drawPill(362, 7, 110, 22, modeTxt, C.TEXT2, C.SURF2, C.BORDER, C.SURF)
-    else
-      lcd.drawText(368, P.vcenter(0, 36, P.FH_SML), modeTxt, C.TEXT2 + SMLSIZE)
-    end
   end
 
   local boxX, boxY, boxH = 6, 40, 36
