@@ -303,14 +303,14 @@ function renderHandsetCard(slot) {
 
             <div class="etx-side-bank etx-side-right">
               <div class="etx-roller-group" role="group" aria-label="Scroll Roller">
-                <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" aria-label="Scroll Up (ArrowUp)">
-                  ${ICONS.chevronUp(14)}
+                <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" aria-label="Roll Left / Previous (ArrowLeft)">
+                  ${ICONS.chevronLeft(14)}
                 </button>
                 <button type="button" class="etx-roller-btn is-press" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" aria-label="Roller Press (Enter)">
                   ${ICONS.enter(11)}<span>ENTER</span>
                 </button>
-                <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" aria-label="Scroll Down (ArrowDown)">
-                  ${ICONS.chevronDown(14)}
+                <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" aria-label="Roll Right / Next (ArrowRight)">
+                  ${ICONS.chevronRight(14)}
                 </button>
               </div>
             </div>
