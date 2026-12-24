@@ -51,7 +51,8 @@ function M.newState()
     exitLvl = 26,     -- -72 dBm
     pilotCount = 0,
     pilots = { newPilotTrace(), newPilotTrace(), newPilotTrace(), newPilotTrace() },
-    monoEditThr = false,
+    monoEditMode = 0,
+    dragMode = nil,   -- nil | "ent" | "ext" (Color chart jog-wheel drag handle)
     lastStepTick = 0,
     stepPeriod = 10,
     scrollFrac = 0,
@@ -129,8 +130,10 @@ function M.parseFrame(sig, d, handleAck)
   sig.gateTimerId = d[7] or 0
 
   local seq = (d[8] or 0) + (d[9] or 0) * 256
-  sig.enterLvl = bit32.band(d[10] or 36, 0x3F)
-  sig.exitLvl  = bit32.band(d[11] or 26, 0x3F)
+  if not sig.dragMode then
+    sig.enterLvl = bit32.band(d[10] or 36, 0x3F)
+    sig.exitLvl  = bit32.band(d[11] or 26, 0x3F)
+  end
   local nSmp   = d[12] or 0
 
   local slotSig = 0
@@ -163,8 +166,8 @@ function M.parseFrame(sig, d, handleAck)
     raw[g * 4 + 3] = bit32.bor(bit32.rshift(v1, 4), bit32.lshift(bit32.band(v2, 0x03), 4))
     raw[g * 4 + 4] = bit32.rshift(v2, 2)
   end
-  local cxB0 = d[54] or 0
-  local cxB1 = d[55] or 0
+  local cxB0 = (nSmp <= (isSolo and 44 or 11)) and (d[54] or 0) or 0
+  local cxB1 = (nSmp <= (isSolo and 44 or 11)) and (d[55] or 0) or 0
 
   local modeKey = (isSolo and (10 + soloIdx) or 0) + sig.gateTimerId * 100
   local delta = 0
@@ -386,11 +389,11 @@ function M.drawColor(sig, ctx)
     px = px + sp.w + pillGap
   end
 
-  -- 2) Main Oscilloscope Card (y = 44..228, h = 184, clean 8px top margin below header)
-  local cardX, cardY, cardW, cardH = 8, 44, LCD_W - 16, 184
+  -- 2) Full-Height Oscilloscope Card (y = 42..264, h = 222) with inline Enter/Exit drag handles
+  local cardX, cardY, cardW, cardH = 8, 42, LCD_W - 16, 222
   drawBox(cardX, cardY, cardW, cardH, C.SURF, C.BORDER, 8)
 
-  -- Top legend row inside card: Gate ON/OFF badge + live pilot dBm readouts
+  -- Top legend row inside card: Gate ON/OFF badge + live pilot names (and dBm in Solo)
   local stTxt = (sig.gateTimerId == 0) and "NO GATE" or (sig.gateOnline and "ON" or "OFF")
   local stCol = (sig.gateTimerId == 0) and C.MUTED or (sig.gateOnline and C.GREEN or C.RED)
   local stBg  = (sig.gateTimerId == 0) and C.SURF2 or (sig.gateOnline and C.GREEN_BG or C.RED_BG)
@@ -415,11 +418,13 @@ function M.drawColor(sig, ctx)
     end
   end
 
-  -- Chart plotting area
-  local cx, cy, cw, ch = cardX + 36, cardY + 28, cardW - 46, cardH - 35
+  -- Chart plotting area (leaves 62px on right inside the card for inline ENT / EXT drag handles)
+  local handleW, handleH = 58, 20
+  local handleX = cardX + cardW - handleW - 6
+  local cx, cy, cw, ch = cardX + 36, cardY + 28, (handleX - 4) - (cardX + 36), cardH - 36
   local function lvlToY(lvl)
     local clamped = math.max(0, math.min(63, lvl or 0))
-    return cy + ch - 2 - math.floor((clamped / 63) * (ch - 4))
+    return cy + ch - 4 - math.floor((clamped / 63) * (ch - 8))
   end
 
   local gridLvls = { { 58, "-40" }, { 33, "-65" }, { 8, "-90" } }
@@ -433,23 +438,28 @@ function M.drawColor(sig, ctx)
     end
   end
 
-  -- Dotted Exit (dim) & Enter (green) threshold lines
+  -- Dotted Exit (dim) & Enter (green) threshold lines connecting straight into their right-edge handles
   local exitY  = lvlToY(sig.exitLvl)
   local enterY = lvlToY(sig.enterLvl)
+  local entDrag = (sig.dragMode == "ent")
+  local extDrag = (sig.dragMode == "ext")
   if lcd.drawPoint then
-    for gx = cx, cx + cw, 8 do
-      lcd.drawPoint(gx, exitY, C.BORD_HI)
+    local extLineCol = extDrag and C.ACCENT or C.BORD_HI
+    local entLineCol = entDrag and C.ACCENT or C.GREEN
+    for gx = cx, handleX - 1, 6 do
+      lcd.drawPoint(gx, exitY, extLineCol)
+      if extDrag and gx + 1 < handleX then lcd.drawPoint(gx + 1, exitY, extLineCol) end
     end
-    for gx = cx, cx + cw, 5 do
-      lcd.drawPoint(gx, enterY, C.GREEN)
-      if gx + 1 <= cx + cw then lcd.drawPoint(gx + 1, enterY, C.GREEN) end
+    for gx = cx, handleX - 1, 5 do
+      lcd.drawPoint(gx, enterY, entLineCol)
+      if gx + 1 < handleX then lcd.drawPoint(gx + 1, enterY, entLineCol) end
     end
   end
 
   if sig.gateTimerId == 0 then
-    lcd.drawText(cx + 76, cy + math.floor(ch / 2) - 8, "No timer mapped to Start gate", BOLD + C.MUTED)
+    lcd.drawText(cx + 50, cy + math.floor(ch / 2) - 8, "No timer mapped to Start gate", BOLD + C.MUTED)
   elseif not sig.gateOnline then
-    lcd.drawText(cx + 84, cy + math.floor(ch / 2) - 8, "Start gate timer is offline", BOLD + C.MUTED)
+    lcd.drawText(cx + 58, cy + math.floor(ch / 2) - 8, "Start gate timer is offline", BOLD + C.MUTED)
   else
     -- Plot live scrolling pilot traces with sub-sample smooth gliding
     M.tick(sig, getTime and getTime() or 0)
@@ -472,14 +482,14 @@ function M.drawColor(sig, ctx)
               if showSolo and y > cy then pixLine(prevX, prevY - 1, x, y - 1, col) end
             end
             if isCross and lcd.drawPoint then
-              -- Vertical dotted crossing stem + crisp 7x7 diamond marker with bright core
-              for sy = y + 4, cy + ch - 2, 4 do
+              -- Crisp 5x5 crossing diamond + subtle vertical dotted stem
+              for sy = y + 3, cy + ch - 2, 4 do
                 lcd.drawPoint(x, sy, col)
               end
-              for dy = -3, 3 do
-                local span = 3 - math.abs(dy)
+              for dy = -2, 2 do
+                local span = 2 - math.abs(dy)
                 for dx = -span, span do
-                  local mCol = (math.abs(dx) + math.abs(dy) <= 1) and C.TEXT or col
+                  local mCol = (dx == 0 and dy == 0) and C.TEXT or col
                   lcd.drawPoint(x + dx, y + dy, mCol)
                 end
               end
@@ -512,34 +522,83 @@ function M.drawColor(sig, ctx)
     end
   end
 
-  -- 3) Bottom Threshold Control Bar (y = 236..264): independent ENT & EXT - / + controls
-  local entDbm = levelToDbm(sig.enterLvl)
-  local extDbm = levelToDbm(sig.exitLvl)
-  local scopeSlot = 0
-  if showSolo and sig.pilots[sig.scope] then
-    scopeSlot = sig.pilots[sig.scope].slot or 0
+  -- 3) Inline Enter & Exit Drag Handles on the right side of the chart (select & roll jog wheel)
+  if sig.gateTimerId > 0 then
+    local entDbm = levelToDbm(sig.enterLvl)
+    local extDbm = levelToDbm(sig.exitLvl)
+    local minHY = cy
+    local maxHY = cy + ch - handleH
+    local entHY = math.max(minHY, math.min(maxHY, enterY - math.floor(handleH / 2)))
+    local extHY = math.max(minHY, math.min(maxHY, exitY - math.floor(handleH / 2)))
+    if extHY - entHY < handleH + 2 then
+      local mid = math.floor((entHY + extHY) / 2)
+      entHY = math.max(minHY, mid - handleH - 1)
+      extHY = math.min(maxHY, entHY + handleH + 2)
+      if extHY - entHY < handleH + 2 then
+        entHY = math.max(minHY, extHY - handleH - 2)
+      end
+    end
+
+    local function drawThreshHandle(hy, key, lblTxt, baseFg, baseBdr, tgt)
+      local bIdx = #buttons + 1
+      local isDrag = (sig.dragMode == key)
+      buttons[bIdx] = {
+        x = handleX, y = hy, w = handleW, h = handleH,
+        target = tgt, label = lblTxt, bypass = true,
+        action = function()
+          if sig.dragMode == key then
+            sig.dragMode = nil
+          else
+            sig.dragMode = key
+          end
+        end,
+      }
+      local foc = (getFocusIdx() == bIdx)
+      local bg = isDrag and C.SURF2 or C.BG
+      local bdr = (isDrag or foc) and C.ACCENT or baseBdr
+      local fg = isDrag and C.ACCENT or baseFg
+      drawBox(handleX, hy, handleW, handleH, bg, bdr, 4, C.SURF)
+      -- Tiny left pointer notch connecting handle to dotted line
+      if lcd.drawPoint then
+        local py = hy + math.floor(handleH / 2)
+        lcd.drawPoint(handleX - 1, py, bdr)
+        lcd.drawPoint(handleX - 2, py, bdr)
+      end
+      lcd.drawText(handleX + math.floor(handleW / 2), hy + 3, lblTxt, SMLSIZE + CENTER + fg)
+    end
+
+    drawThreshHandle(entHY, "ent", "E " .. tostring(entDbm), C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
+    drawThreshHandle(extHY, "ext", "X " .. tostring(extDbm), C.TEXT2, C.BORD_HI, "SIG_EXT_HANDLE")
   end
-  local canEdit = sig.gateTimerId > 0
+end
 
-  lcd.drawText(10, 243, "ENT", SMLSIZE + C.GREEN)
-  addBtn(42, 236, 28, 26, "-", C.SURF, C.TEXT, C.BORD_HI, function()
-    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, -1, false) end
-  end, canEdit, "SIG_ENT_DN", true, 6, C.BG)
-  lcd.drawText(108, 241, tostring(entDbm) .. "dB", BOLD + C.TEXT + CENTER)
-  addBtn(144, 236, 28, 26, "+", C.SURF, C.TEXT, C.BORD_HI, function()
-    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, 1, false) end
-  end, canEdit, "SIG_ENT_UP", true, 6, C.BG)
-
-  lcd.drawText(238, 243, showSolo and "Solo" or "All", SMLSIZE + C.MUTED + CENTER)
-
-  lcd.drawText(302, 243, "EXT", SMLSIZE + C.MUTED)
-  addBtn(334, 236, 28, 26, "-", C.SURF, C.TEXT, C.BORD_HI, function()
-    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, -1, true) end
-  end, canEdit, "SIG_EXT_DN", true, 6, C.BG)
-  lcd.drawText(400, 241, tostring(extDbm) .. "dB", BOLD + C.TEXT + CENTER)
-  addBtn(436, 236, 28, 26, "+", C.SURF, C.TEXT, C.BORD_HI, function()
-    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, 1, true) end
-  end, canEdit, "SIG_EXT_UP", true, 6, C.BG)
+function M.handleColorEvent(sig, event, ctx)
+  if not sig or not sig.dragMode then return false end
+  if event == EVT_VIRTUAL_EXIT or event == EVT_VIRTUAL_ENTER then
+    sig.dragMode = nil
+    return true
+  elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+    -- Roll NEXT/CW = move threshold UP (+1 dBm), PREV/CCW = move threshold DOWN (-1 dBm)
+    local delta = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+    local isExit = (sig.dragMode == "ext")
+    local pCount = sig.pilotCount or 0
+    local scopeSlot = 0
+    if sig.scope >= 1 and sig.scope <= pCount and sig.pilots[sig.scope] then
+      scopeSlot = sig.pilots[sig.scope].slot or 0
+    end
+    -- Optimistic local update for zero-lag handle movement
+    if isExit then
+      sig.exitLvl = math.max(0, math.min((sig.enterLvl or 36) - 2, (sig.exitLvl or 26) + delta))
+    else
+      sig.enterLvl = math.max(4, math.min(63, (sig.enterLvl or 36) + delta))
+      if (sig.exitLvl or 26) > sig.enterLvl - 2 then
+        sig.exitLvl = sig.enterLvl - 2
+      end
+    end
+    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, delta, isExit) end
+    return true
+  end
+  return false
 end
 
 function M.drawMono(sig, ctx)

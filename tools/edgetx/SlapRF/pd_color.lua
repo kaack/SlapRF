@@ -3515,6 +3515,17 @@ local function handleEvents(event, touch)
     return false
   end
 
+  if tab == 6 and st.sigMod and st.sig and not kbMode and not wifiMgr.open and not wizMode then
+    if st.sigMod.handleColorEvent(st.sig, event, {
+      onNudgeThresh = function(slotIdx, delta, isExit)
+        local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
+        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + verb, "", false)
+      end,
+    }) then
+      uiDirty = true
+      return false
+    end
+  end
   if ruleEdit then
     if event == EVT_VIRTUAL_EXIT then
       ruleEdit = nil
