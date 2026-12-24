@@ -340,8 +340,8 @@ function M.drawColor(sig, ctx)
     px = px + sp.w + pillGap
   end
 
-  -- 2) Main Oscilloscope Card (y = 38..212, h = 174)
-  local cardX, cardY, cardW, cardH = 8, 38, LCD_W - 16, 174
+  -- 2) Main Oscilloscope Card (y = 44..228, h = 184, clean 8px top margin below header)
+  local cardX, cardY, cardW, cardH = 8, 44, LCD_W - 16, 184
   drawBox(cardX, cardY, cardW, cardH, C.SURF, C.BORDER, 8)
 
   -- Top legend row inside card: Gate ON/OFF badge + live pilot dBm readouts
@@ -456,7 +456,7 @@ function M.drawColor(sig, ctx)
     end
   end
 
-  -- 3) Bottom Threshold Control Bar (y = 216..244, cleanly above footer at y = 248)
+  -- 3) Bottom Threshold Control Bar (y = 236..264, full breathing room without footer bar)
   local entDbm = levelToDbm(sig.enterLvl)
   local extDbm = levelToDbm(sig.exitLvl)
   local scopeSlot = 0
@@ -464,19 +464,19 @@ function M.drawColor(sig, ctx)
     scopeSlot = sig.pilots[sig.scope].slot or 0
   end
 
-  lcd.drawText(12, 224, "ENT", SMLSIZE + C.GREEN)
-  lcd.drawText(38, 222, tostring(entDbm) .. " dBm", BOLD + C.TEXT)
-  lcd.drawText(112, 224, "EXT", SMLSIZE + C.MUTED)
-  lcd.drawText(138, 222, tostring(extDbm) .. " dBm", BOLD + C.MUTED)
+  lcd.drawText(12, 243, "ENT", SMLSIZE + C.GREEN)
+  lcd.drawText(38, 241, tostring(entDbm) .. " dBm", BOLD + C.TEXT)
+  lcd.drawText(112, 243, "EXT", SMLSIZE + C.MUTED)
+  lcd.drawText(138, 241, tostring(extDbm) .. " dBm", BOLD + C.MUTED)
 
   local subHint = showSolo and "Solo Threshold" or "All Pilots"
-  lcd.drawText(214, 224, subHint, SMLSIZE + C.MUTED)
+  lcd.drawText(214, 243, subHint, SMLSIZE + C.MUTED)
 
-  addBtn(LCD_W - 128, 217, 56, 26, "ENT -", C.SURF, C.TEXT, C.BORD_HI, function()
+  addBtn(LCD_W - 128, 236, 56, 26, "ENT -", C.SURF, C.TEXT, C.BORD_HI, function()
     if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, -1) end
   end, sig.gateTimerId > 0, "SIG_THR_DN", true, 6, C.BG)
 
-  addBtn(LCD_W - 66, 217, 58, 26, "ENT +", C.SURF, C.TEXT, C.BORD_HI, function()
+  addBtn(LCD_W - 66, 236, 58, 26, "ENT +", C.SURF, C.TEXT, C.BORD_HI, function()
     if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, 1) end
   end, sig.gateTimerId > 0, "SIG_THR_UP", true, 6, C.BG)
 end

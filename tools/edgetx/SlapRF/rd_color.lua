@@ -5293,22 +5293,23 @@ local function drawColorUI(now)
     end
   end
 
-  local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-    or (tab == 8 and "Start Gate Live RF  |  Select All or a pilot to solo & tune Enter threshold"
+  if tab ~= 8 then
+    local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
       or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
-      or (tab == 2 and (reviewHeatIdx == nil and (reviewCount > 0 and "Select a completed heat to review or confirm" or "Completed heats appear here once finished")
-          or ((not reviewRssiOpen) and (st.rssi.confirmed and "Select a pilot for RSSI Viewer  |  Switch to Review to unlock edits" or "Select a pilot to open Race RSSI Editor")
-            or (st.rssi.confirmed and "RSSI Viewer (Read-Only)  |  Switch to Review above to unlock edits"
-              or (addLapMode and "Tap waveform or use < > to position cursor, then Place Lap"
-                or (selPeakOrd >= 0 and "Use < > to adjust crossing time, Scratch, or Remove"
-                  or "Tap any HS/L1/L2 pin to adjust/remove  |  + Add Lap to place on chart")))))
-        or (tab == 3 and (st.heatTotal > 0 and string.format("Showing %d-%d of %d heats  |  Select a heat to stage/unstage", (st.heatScroll or 0) + 1, math.min(st.heatTotal, (st.heatScroll or 0) + 5), st.heatTotal) or "No heats generated yet")
-          or (tab == 4 and "Director Profile  |  Back chevron or RTN returns to menu"
-            or (tab == 6 and (st.queueTotal > 0 and string.format("%d queued  |  Showing %d-%d of %d pilots", st.queueQueued or 0, (st.queueScroll or 0) + 1, math.min(st.queueTotal, (st.queueScroll or 0) + 5), st.queueTotal) or "Open Qualifier Flight Queue")
-              or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions"))))) )
-  lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-  lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
-  lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
+        or (tab == 2 and (reviewHeatIdx == nil and (reviewCount > 0 and "Select a completed heat to review or confirm" or "Completed heats appear here once finished")
+            or ((not reviewRssiOpen) and (st.rssi.confirmed and "Select a pilot for RSSI Viewer  |  Switch to Review to unlock edits" or "Select a pilot to open Race RSSI Editor")
+              or (st.rssi.confirmed and "RSSI Viewer (Read-Only)  |  Switch to Review above to unlock edits"
+                or (addLapMode and "Tap waveform or use < > to position cursor, then Place Lap"
+                  or (selPeakOrd >= 0 and "Use < > to adjust crossing time, Scratch, or Remove"
+                    or "Tap any HS/L1/L2 pin to adjust/remove  |  + Add Lap to place on chart")))))
+          or (tab == 3 and (st.heatTotal > 0 and string.format("Showing %d-%d of %d heats  |  Select a heat to stage/unstage", (st.heatScroll or 0) + 1, math.min(st.heatTotal, (st.heatScroll or 0) + 5), st.heatTotal) or "No heats generated yet")
+            or (tab == 4 and "Director Profile  |  Back chevron or RTN returns to menu"
+              or (tab == 6 and (st.queueTotal > 0 and string.format("%d queued  |  Showing %d-%d of %d pilots", st.queueQueued or 0, (st.queueScroll or 0) + 1, math.min(st.queueTotal, (st.queueScroll or 0) + 5), st.queueTotal) or "Open Qualifier Flight Queue")
+                or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions")))))
+    lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
+    lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
+  end
   if _ovOpen then focusIdx = _savedFocus end
   renderColorMenuModal()
   renderColorOverlayModal(now)

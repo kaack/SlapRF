@@ -3407,15 +3407,16 @@ local function drawColorUI(now)
     end
   end
 
-  local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-    or (tab == 6 and "Start Gate Live RF  |  Select All or a pilot to solo & tune Enter threshold"
+  if tab ~= 6 then
+    local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
       or (ruleEdit and "Roll jog wheel to adjust  |  ENTER saves  |  RTN cancels"
-      or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
-        or (tab == 5 and "Director Profile  |  Back chevron or RTN returns to menu"
-          or "Practice Director  |  Back chevron or RTN returns to menu"))) )
-  lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-  lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
-  lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or ruleEdit) and C_ACCENT or C_MUTED) + SMLSIZE)
+        or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
+          or (tab == 5 and "Director Profile  |  Back chevron or RTN returns to menu"
+            or "Practice Director  |  Back chevron or RTN returns to menu")))
+    lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
+    lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or ruleEdit) and C_ACCENT or C_MUTED) + SMLSIZE)
+  end
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal(now)
 end
