@@ -5290,6 +5290,9 @@ local function drawColorUI(now)
           local lbl = (isExit and "Exit " or "Enter ") .. ((delta > 0) and "+1 dBm" or "-1 dBm")
           sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, verb, lbl, false)
         end,
+        onResetThresh = function(slotIdx)
+          sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 11, "Reset to All", false)
+        end,
       })
     end
   end

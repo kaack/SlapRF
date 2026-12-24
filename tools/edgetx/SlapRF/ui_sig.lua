@@ -173,6 +173,7 @@ function M.parseFrame(sig, d, handleAck)
   end
   local cxB0 = (nSmp <= (isSolo and 44 or 11)) and (d[54] or 0) or 0
   local cxB1 = (nSmp <= (isSolo and 44 or 11)) and (d[55] or 0) or 0
+  sig.customMask = (nSmp <= (isSolo and 44 or 11)) and (d[56] or 0) or 0
 
   local modeKey = (isSolo and (10 + soloIdx) or 0) + sig.gateTimerId * 100
   local delta = 0
@@ -355,10 +356,12 @@ function M.drawColor(sig, ctx)
 
   local pillGap = 4
   local totalW = 0
+  local cMask = sig.customMask or 0
   for i = 1, #pillSpecs do
     local sp = pillSpecs[i]
+    sp.hasCust = (sp.idx >= 1) and bit32.btest(cMask, bit32.lshift(1, sp.idx - 1)) or false
     local tw = _P.measureTextW(sp.label, SMLSIZE, false)
-    sp.w = math.max(36, tw + 20)
+    sp.w = math.max(36, tw + 20 + (sp.hasCust and 11 or 0))
     totalW = totalW + sp.w + (i > 1 and pillGap or 0)
   end
   local minX = 48 + _P.measureTextW(title, BOLD, true) + 8
@@ -393,6 +396,9 @@ function M.drawColor(sig, ctx)
       _P.drawPilotDot(dotX, dotY, _P.pilotColor(sp.slot))
     end
     lcd.drawText(px + 16, 10, sp.label, SMLSIZE + (isSel and C.TEXT or C.MUTED))
+    if sp.hasCust then
+      _P.drawTinyBtnGlyph(px + sp.w - 13, 12, 10, 10, "pencil", C.BLUE)
+    end
     px = px + sp.w + pillGap
   end
 
@@ -645,13 +651,34 @@ function M.drawColor(sig, ctx)
     drawThreshHandle(extHY, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
 
     -- Overlay actual E / X dBm values cleanly in the bottom-right corner of the chart
+    -- plus a crisp per-pilot Reset (×) button when a solo pilot has a custom override
     local valY = cy + ch - 16
     local extStr = "X " .. tostring(extDbm) .. "dB"
     local entStr = "E " .. tostring(entDbm) .. "dB"
     local extW = _P.measureTextW(extStr, SMLSIZE, false)
+    local entW = _P.measureTextW(entStr, SMLSIZE, false)
     local rx = handleX - 8
     lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + (extDrag and C.ACCENT or (C.TEXT2 or C.MUTED)))
     lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
+
+    local soloCust = showSolo and bit32.btest(cMask, bit32.lshift(1, sig.scope - 1))
+    if soloCust and sig.pilots[sig.scope] and sig.pilots[sig.scope].slot > 0 then
+      local rSlot = sig.pilots[sig.scope].slot
+      local rbx = rx - extW - 10 - entW - 26
+      local rby = cy + ch - 20
+      local rIdx = #buttons + 1
+      buttons[rIdx] = {
+        x = rbx, y = rby, w = 20, h = 20,
+        target = "SIG_RST_THRESH", label = "Reset", bypass = true,
+        action = function()
+          sig.dragMode = nil
+          if ctx.onResetThresh then ctx.onResetThresh(rSlot) end
+        end,
+      }
+      local rFoc = (getFocusIdx() == rIdx)
+      drawBox(rbx, rby, 20, 20, C.BG, rFoc and C.ACCENT or C.BORD_HI, 4, C.SURF)
+      _P.drawTinyBtnGlyph(rbx, rby, 20, 20, "reset", rFoc and C.ACCENT or (C.TEXT2 or C.MUTED))
+    end
   end
 end
 

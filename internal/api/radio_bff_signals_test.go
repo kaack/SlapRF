@@ -139,4 +139,36 @@ func TestRadioLiveStartGateSignalsStreaming(t *testing.T) {
 	if pktAfterExit[8] >= beforeExit {
 		t.Fatalf("expected exitLvl to decrease after -2dBm nudge: before=%d after=%d", beforeExit, pktAfterExit[8])
 	}
+
+	// Override pilot 1 specifically, verify All preserves pilot 1's override, then reset pilot 1 back to Global.
+	_, _, err = eng.NudgeStartGateThresholds(false, 1, 5.0, 0)
+	if err != nil {
+		t.Fatalf("NudgeStartGateThresholds(pilot 1) error: %v", err)
+	}
+	pktP1Custom := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x19, "test-uid", 12)
+	if (pktP1Custom[53] & 0x01) == 0 {
+		t.Fatalf("expected customMask bit 0 set for pilot 1 override, got 0x%02X", pktP1Custom[53])
+	}
+	// Nudging All (slotIndex=0) must NOT overwrite pilot 1's custom override!
+	p1CustomEnter := pktP1Custom[7]
+	_, _, err = eng.NudgeStartGateThresholds(false, 0, -3.0, 0)
+	if err != nil {
+		t.Fatalf("NudgeStartGateThresholds(all) error: %v", err)
+	}
+	pktP1AfterAll := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x19, "test-uid", 13)
+	if pktP1AfterAll[7] != p1CustomEnter {
+		t.Fatalf("expected All nudge to preserve pilot 1 override (%d), got %d", p1CustomEnter, pktP1AfterAll[7])
+	}
+	// Reset pilot 1 override back to Global (All)
+	if err := eng.ResetStartGatePilotThreshold(false, 1); err != nil {
+		t.Fatalf("ResetStartGatePilotThreshold error: %v", err)
+	}
+	pktP1Reset := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x19, "test-uid", 14)
+	pktAllNow := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x18, "test-uid", 15)
+	if (pktP1Reset[53] & 0x01) != 0 {
+		t.Fatalf("expected customMask bit 0 cleared after reset, got 0x%02X", pktP1Reset[53])
+	}
+	if pktP1Reset[7] != pktAllNow[7] {
+		t.Fatalf("expected pilot 1 enterLvl (%d) to match Global (%d) after reset", pktP1Reset[7], pktAllNow[7])
+	}
 }

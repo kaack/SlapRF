@@ -1332,6 +1332,8 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			_, _, _ = eng.NudgeStartGateThresholds(!isPrac, int(arg0), 0, -1.0)
 		case 10: // Nudge Start/Finish gate Exit threshold +1 dBm (arg0 = slotIndex, 0=All)
 			_, _, _ = eng.NudgeStartGateThresholds(!isPrac, int(arg0), 0, 1.0)
+		case 11: // Reset pilot's custom Enter/Exit override on Start/Finish gate back to Global (All)
+			_ = eng.ResetStartGatePilotThreshold(!isPrac, int(arg0))
 		}
 
 	case 0x3B: // PRAC_TRACK_RULE (arg1 low nibble: 1=minLapSec, 2=rfSensPct, 3=maxLap5sSteps, 4=minCrossCs, 5=beepMode; high nibble: scopeTimerID 0=All, 1..7=per-gate)
@@ -7461,6 +7463,7 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 	pkt[8] = dbmToRssiLevel6(float64(snap.ExitDbm))
 	pkt[9] = uint8(snap.SampleCount)
 
+	var customMask uint8
 	for i := 0; i < pCount; i++ {
 		p := snap.Pilots[i]
 		pkt[10+i*2] = uint8(p.SlotIndex & 0xFF)
@@ -7469,7 +7472,11 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 			bc |= 0x80
 		}
 		pkt[11+i*2] = bc
+		if p.Custom {
+			customMask |= 1 << i
+		}
 	}
+	pkt[53] = customMask
 
 	var raw [44]uint8
 	noiseLvl := dbmToRssiLevel6(-93.0)

@@ -29,6 +29,7 @@ type LiveSignalPilot struct {
 	Channel   int
 	EnterDbm  float32
 	ExitDbm   float32
+	Custom    bool
 	Above     bool
 	Samples   []float32 // chronological oldest->newest (up to 11 in All mode, 44 in Solo mode)
 	Crossings []bool    // aligned 1:1 with Samples: true where an accepted crossing occurred
@@ -263,6 +264,7 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 			Channel:   int(p.Channel),
 			EnterDbm:  enter,
 			ExitDbm:   exit,
+			Custom:    sfGate != nil && pos < domain.MaxPilotPoolSize && (sfGate.PilotCustomThresholds[pos] || sfGate.EnterThresholds[pos] != 0 || sfGate.ExitThresholds[pos] != 0),
 		}
 		if sfGate != nil && pos < domain.MaxPilotPoolSize && sfGate.LastRSSI[pos] >= enter {
 			lp.Above = true
@@ -284,12 +286,37 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 	if snap.IsSolo && snap.SoloIdx < len(snap.Pilots) {
 		snap.EnterDbm = snap.Pilots[snap.SoloIdx].EnterDbm
 		snap.ExitDbm = snap.Pilots[snap.SoloIdx].ExitDbm
-	} else if len(snap.Pilots) > 0 {
-		snap.EnterDbm = snap.Pilots[0].EnterDbm
-		snap.ExitDbm = snap.Pilots[0].ExitDbm
+	} else {
+		snap.EnterDbm, snap.ExitDbm = gateGlobalThresholds(sfGate, e.rules, e.pilots)
 	}
 
 	return snap
+}
+
+func gateGlobalThresholds(gate *domain.TrackGate, rules domain.TimingRules, pilots []domain.PilotSlot) (float32, float32) {
+	enter := float32(-62.0)
+	exit := float32(-72.0)
+	if len(pilots) > 0 && pilots[0].EnterThreshold < 0 {
+		enter = pilots[0].EnterThreshold
+		if pilots[0].ExitThreshold < 0 {
+			exit = pilots[0].ExitThreshold
+		}
+	}
+	if rules.GlobalEnterThreshold < 0 {
+		enter = rules.GlobalEnterThreshold
+	}
+	if rules.GlobalExitThreshold < 0 {
+		exit = rules.GlobalExitThreshold
+	}
+	if gate != nil {
+		if gate.GlobalEnterThreshold < 0 {
+			enter = gate.GlobalEnterThreshold
+		}
+		if gate.GlobalExitThreshold < 0 {
+			exit = gate.GlobalExitThreshold
+		}
+	}
+	return enter, clampExitDbm(exit, enter)
 }
 
 // NudgeStartGateThreshold adjusts the Enter threshold by deltaDbm (convenience wrapper).
@@ -298,7 +325,8 @@ func (e *Engine) NudgeStartGateThreshold(isRace bool, slotIndex int, deltaDbm fl
 }
 
 // NudgeStartGateThresholds independently adjusts Enter and/or Exit thresholds on the Start/Finish gate
-// (maintaining at least 2 dBm hysteresis: Exit <= Enter - 2) for all pilots (slotIndex == 0) or one pilot.
+// (maintaining at least 2 dBm hysteresis: Exit <= Enter - 2) for all pilots (slotIndex == 0, preserving
+// per-pilot custom overrides) or one specific pilot (slotIndex > 0, creating/updating that pilot's override).
 func (e *Engine) NudgeStartGateThresholds(isRace bool, slotIndex int, deltaEnter, deltaExit float32) (float32, float32, error) {
 	e.mu.RLock()
 	var sfGate *domain.TrackGate
@@ -316,12 +344,13 @@ func (e *Engine) NudgeStartGateThresholds(isRace bool, slotIndex int, deltaEnter
 		return -62, -72, nil
 	}
 	gateID := sfGate.GateID
-	curEnter := float32(-62.0)
-	curExit := float32(-72.0)
-	for pos, p := range e.pilots {
-		if slotIndex == 0 || p.SlotIndex == slotIndex {
-			curEnter, curExit = thresholdsFor(sfGate, pos, p)
-			break
+	curEnter, curExit := gateGlobalThresholds(sfGate, e.rules, e.pilots)
+	if slotIndex > 0 {
+		for pos, p := range e.pilots {
+			if p.SlotIndex == slotIndex {
+				curEnter, curExit = thresholdsFor(sfGate, pos, p)
+				break
+			}
 		}
 	}
 	raceID := e.raceState.RaceID
@@ -357,4 +386,45 @@ func (e *Engine) NudgeStartGateThresholds(isRace bool, slotIndex int, deltaEnter
 		err = e.SetGateThresholds(upd)
 	}
 	return newEnter, newExit, err
+}
+
+// ResetStartGatePilotThreshold clears a pilot's custom Enter/Exit threshold override on the Start/Finish gate
+// so they inherit the gate's Global ("All") threshold again.
+func (e *Engine) ResetStartGatePilotThreshold(isRace bool, slotIndex int) error {
+	if slotIndex <= 0 {
+		return nil
+	}
+	e.mu.RLock()
+	var sfGate *domain.TrackGate
+	for i := range e.gates {
+		if e.gates[i].Role == domain.GateRoleStartFinish {
+			sfGate = &e.gates[i]
+			break
+		}
+	}
+	if sfGate == nil && len(e.gates) > 0 {
+		sfGate = &e.gates[0]
+	}
+	if sfGate == nil {
+		e.mu.RUnlock()
+		return nil
+	}
+	gateID := sfGate.GateID
+	raceID := e.raceState.RaceID
+	pracID := e.practiceState.ActiveSessionID
+	e.mu.RUnlock()
+
+	upd := []domain.GateThresholdUpdate{{
+		GateID:    gateID,
+		SlotIndex: slotIndex,
+		EnterDbm:  0,
+		ExitDbm:   0,
+	}}
+	if isRace && raceID != "" {
+		return e.SetRaceGateThresholds(raceID, upd)
+	}
+	if !isRace && pracID != "" {
+		return e.SetPracticeGateThresholds(pracID, upd)
+	}
+	return e.SetGateThresholds(upd)
 }
