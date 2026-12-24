@@ -419,15 +419,17 @@ test("boot_color shows dedicated Sync ELRS Radio step when bpFlags bit7=0, then 
   end
   assertTrue(sawBind, "must send CRSF 0x2D Bind trigger (0x01) for discovered fieldId 14")
 
-  -- After 55 ticks (550ms), must send CRSF 0x2D Cancel (0x05) and advance past the sync screen
+  -- After 55 ticks (550ms), must send CRSF 0x2D Cancel (0x05) and STAY on Sync screen with CONTINUE button
   nowTick = nowTick + 55
-  bc.run(0, nil)
+  drawn = captureDrawText(function() bc.run(0, nil) end)
   for _, p in ipairs(pushed) do
     if p.cmd == 0x2D and p.pkt[1] == 0xEE and p.pkt[3] == 14 and p.pkt[4] == 0x05 then sawCancel = true end
   end
-  assertTrue(sawCancel, "must send CRSF 0x2D Cancel (0x05) after 300ms")
+  assertTrue(sawCancel, "must send CRSF 0x2D Cancel (0x05) after 500ms")
+  assertContains(drawn, "ELRS UID synced", "must stay on Sync screen showing ELRS UID synced instead of jumping abruptly")
+  assertContains(drawn, "CONTINUE", "must offer CONTINUE button after sync")
 
-  -- Backpack reports synced UID 44:F3:81:E2:9B:0D in PAGE_BP_LINK d[39..45] and server matches OneEye -> pill shows UID!
+  -- Backpack reports synced UID 44:F3:81:E2:9B:0D in PAGE_BP_LINK d[39..45] and server matches OneEye
   local bp2 = {}
   for i = 1, 45 do bp2[i] = 0 end
   bp2[1] = 0xEA; bp2[2] = 0xCE; bp2[3] = 0x53; bp2[4] = 0x10; bp2[5] = 1; bp2[11] = 0x81
@@ -439,6 +441,9 @@ test("boot_color shows dedicated Sync ELRS Radio step when bpFlags bit7=0, then 
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp2 }
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev2 }
   nowTick = nowTick + 5
-  drawn = captureDrawText(function() bc.run(0, nil) end)
+  bc.run(0, nil)
+  -- Pressing ENTER on CONTINUE advances cleanly to the matched Step 2 card with actual ELRS UID pill!
+  nowTick = nowTick + 5
+  drawn = captureDrawText(function() bc.run(EVT_VIRTUAL_ENTER, nil) end)
   assertContains(drawn, "UID 44:F3:81:E2:9B:0D", "matched Step 2 card must display actual ELRS UID in green pill")
 end)

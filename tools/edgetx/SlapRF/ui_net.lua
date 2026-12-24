@@ -913,16 +913,20 @@ function M.drawDiscovery(ctx, now)
   end
   local authReq = bit32.btest(st.bpFlags, 0x10)
   local manHost = bit32.btest(st.bpFlags, 0x20)
+  local ready = ctx.isDiscoveryReady and ctx.isDiscoveryReady() or false
+  local dotCol = ready and C.GOOD or C.WARN
   if lcd.drawFilledCircle then
-    lcd.drawFilledCircle(16, 18, 4, C.WARN)
+    lcd.drawFilledCircle(16, 18, 4, dotCol)
   else
-    lcd.drawFilledRectangle(12, P.vcenter(0, 36, 8), 8, 8, C.WARN)
+    lcd.drawFilledRectangle(12, P.vcenter(0, 36, 8), 8, 8, dotCol)
   end
   lcd.drawText(26, P.vcenter(0, 36, P.FH_STD), ctx.appTitle, C.TEXT + BOLD)
   local phase = math.floor(now / 30) % 4
-  local bpOk = (st.lastBpTick > 0) and ((now - st.lastBpTick) < 500)
-  local wifiOk = bpOk and (st.bpWifiState == 1) and (st.bpIp ~= "0.0.0.0")
-  if authReq then
+  local bpOk = ready or ((st.lastBpTick > 0) and ((now - st.lastBpTick) < 500))
+  local wifiOk = ready or (bpOk and (st.bpWifiState == 1) and (st.bpIp ~= "0.0.0.0"))
+  if ready then
+    ctx.drawPill(332, 6, 140, 24, "SERVER FOUND", C.GOOD, C.GOOD_BG, C.GOOD_BORD, C.SURF)
+  elseif authReq then
     ctx.drawPill(332, 6, 140, 24, "LOGIN REQUIRED", C.WARN, C.WARN_BG, C.BORD_SEC, C.SURF)
   elseif not wifiOk then
     ctx.drawPill(332, 6, 140, 24, "WI-FI NEEDED", C.WARN, C.WARN_BG, C.BORD_SEC, C.SURF)
@@ -930,12 +934,14 @@ function M.drawDiscovery(ctx, now)
     ctx.drawDotsPill(332, 6, 140, 24, "DISCOVERING", phase, C.WARN, C.WARN_BG, C.BORD_SEC, C.SURF)
   end
 
-  ctx.drawBox(16, 48, LCD_W - 32, 146, C.SURF, (authReq or not wifiOk) and C.BORD_SEC or C.BORDER, 8)
-  lcd.drawFilledRectangle(24, 58, 3, 126, (authReq or not wifiOk) and C.WARN or C.ACCENT)
-  local cardTitle = authReq and "SLAPRF SERVER PASSWORD REQUIRED"
-    or (not wifiOk and "CONNECT TO 2.4 GHZ WI-FI" or ctx.discoverTitle)
-  local cardSub = authReq and ("HTTP 401 on " .. (st.bpServerIp ~= "" and st.bpServerIp or "server") .. " - tap SERVER LOGIN below")
-    or (not wifiOk and "Tap JOIN WI-FI below to select a network before scanning for SlapRF" or ctx.discoverSub)
+  ctx.drawBox(16, 48, LCD_W - 32, 146, C.SURF, ready and C.GOOD_BORD or ((authReq or not wifiOk) and C.BORD_SEC or C.BORDER), 8)
+  lcd.drawFilledRectangle(24, 58, 3, 126, ready and C.GOOD or ((authReq or not wifiOk) and C.WARN or C.ACCENT))
+  local cardTitle = ready and "SLAPRF SERVER CONNECTED"
+    or (authReq and "SLAPRF SERVER PASSWORD REQUIRED"
+      or (not wifiOk and "CONNECT TO 2.4 GHZ WI-FI" or ctx.discoverTitle))
+  local cardSub = ready and ("Connected to " .. (st.bpServerIp ~= "" and (st.bpServerIp .. ":" .. tostring(st.bpServerPort or 8090)) or "SlapRF server") .. " - tap CONTINUE to proceed")
+    or (authReq and ("HTTP 401 on " .. (st.bpServerIp ~= "" and st.bpServerIp or "server") .. " - tap SERVER LOGIN below")
+      or (not wifiOk and "Tap JOIN WI-FI below to select a network before scanning for SlapRF" or ctx.discoverSub))
   lcd.drawText(36, 56, cardTitle, C.TEXT + BOLD)
   lcd.drawText(36, 78, cardSub, C.MUTED + SMLSIZE)
 
@@ -962,11 +968,11 @@ function M.drawDiscovery(ctx, now)
     },
     {
       lbl = srvLbl,
-      val = not wifiOk and "WAITING" or (authReq and "LOGIN REQ" or (manHost and "IP" or "SCANNING")),
-      dots = (wifiOk and not authReq),
-      col = not wifiOk and C.DIS_TEXT or (authReq and C.WARN or C.ACCENT),
-      bg  = not wifiOk and C.DIS_BG or (authReq and C.WARN_BG or C.ACC_BG),
-      brd = not wifiOk and C.DIS_BORD or (authReq and C.BORD_SEC or C.ACC_BORD),
+      val = ready and "ONLINE" or (not wifiOk and "WAITING" or (authReq and "LOGIN REQ" or (manHost and "IP" or "SCANNING"))),
+      dots = (not ready and wifiOk and not authReq),
+      col = ready and C.GOOD or (not wifiOk and C.DIS_TEXT or (authReq and C.WARN or C.ACCENT)),
+      bg  = ready and C.GOOD_BG or (not wifiOk and C.DIS_BG or (authReq and C.WARN_BG or C.ACC_BG)),
+      brd = ready and C.GOOD_BORD or (not wifiOk and C.DIS_BORD or (authReq and C.BORD_SEC or C.ACC_BORD)),
     },
   }
   for i = 1, 3 do
@@ -979,30 +985,38 @@ function M.drawDiscovery(ctx, now)
     end
   end
 
-  ctx.addIconBtn(16, 202, 146, 38, "JOIN WI-FI", "pulse", C.ACCENT, C.SURF2, C.TEXT, C.BORD_HI, function()
-    ctx.openWifi(true)
-  end, "DISCOVER_WIFI", true, 7)
-  ctx.addBtn(168, 202, 144, 38, manHost and "IP: MANUAL" or "SERVER IP", C.SURF2, C.TEXT, manHost and C.ACC_BORD or C.BORD_HI, function()
-    ctx.openKb("server_ip", st.bpServerIp)
-  end, "DISCOVER_IP", true, 7)
-  if authReq then
-    ctx.addIconBtn(318, 202, 146, 38, "SERVER LOGIN", "check", C.WARN, C.SURF3, C.TEXT, C.BORD_SEC, function()
-      ctx.openKb("server_auth", "")
-    end, "DISCOVER_LOGIN", true, 7)
+  if ready and ctx.onDiscoveryContinue then
+    if ctx.getFocus() == 0 then ctx.setFocus(#ctx.getButtons() + 1) end
+    ctx.addIconBtn(16, 202, LCD_W - 32, 38, "CONTINUE", "check", C.GOOD, C.GOOD_BG, C.TEXT, C.GOOD_BORD, function()
+      ctx.onDiscoveryContinue()
+    end, "DISCOVER_CONTINUE", true, 7)
   else
-    local scanningNow = now < (ctx.wifiMgr.scanNowUntilTick or 0)
-    ctx.addBtn(318, 202, 146, 38, scanningNow and "" or "SCAN NOW", scanningNow and C.ACC_BG or C.SURF2, scanningNow and C.ACCENT or C.TEXT, scanningNow and C.ACC_BORD or C.BORD_HI, function()
-      ctx.wifiMgr.scanNowUntilTick = getTime() + 180
-      ctx.triggerPoll()
-    end, "DISCOVER_SCAN", true, 7)
-    if scanningNow then
-      P.drawDotsText(318 + 73, P.vcenter(202, 38, P.FH_SML), "SCANNING", phase, C.ACCENT, SMLSIZE, true)
+    ctx.addIconBtn(16, 202, 146, 38, "JOIN WI-FI", "pulse", C.ACCENT, C.SURF2, C.TEXT, C.BORD_HI, function()
+      ctx.openWifi(true)
+    end, "DISCOVER_WIFI", true, 7)
+    ctx.addBtn(168, 202, 144, 38, manHost and "IP: MANUAL" or "SERVER IP", C.SURF2, C.TEXT, manHost and C.ACC_BORD or C.BORD_HI, function()
+      ctx.openKb("server_ip", st.bpServerIp)
+    end, "DISCOVER_IP", true, 7)
+    if authReq then
+      ctx.addIconBtn(318, 202, 146, 38, "SERVER LOGIN", "check", C.WARN, C.SURF3, C.TEXT, C.BORD_SEC, function()
+        ctx.openKb("server_auth", "")
+      end, "DISCOVER_LOGIN", true, 7)
+    else
+      local scanningNow = now < (ctx.wifiMgr.scanNowUntilTick or 0)
+      ctx.addBtn(318, 202, 146, 38, scanningNow and "" or "SCAN NOW", scanningNow and C.ACC_BG or C.SURF2, scanningNow and C.ACCENT or C.TEXT, scanningNow and C.ACC_BORD or C.BORD_HI, function()
+        ctx.wifiMgr.scanNowUntilTick = getTime() + 180
+        ctx.triggerPoll()
+      end, "DISCOVER_SCAN", true, 7)
+      if scanningNow then
+        P.drawDotsText(318 + 73, P.vcenter(202, 38, P.FH_SML), "SCANNING", phase, C.ACCENT, SMLSIZE, true)
+      end
     end
   end
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
   lcd.drawLine(0, 248, LCD_W, 248, SOLID, C.BORDER)
-  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg or ctx.discoverFooter, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
+  local dFoot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg or (ready and "SlapRF server ready  |  Press ENTER or tap CONTINUE" or ctx.discoverFooter)
+  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), dFoot, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
 end
 
 return M
