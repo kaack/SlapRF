@@ -812,7 +812,7 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
           dot.setAttribute("style", apOn ? "--c:var(--warn)" : "");
         }
         const sp = btn.querySelector("span:last-child");
-        if (sp) sp.textContent = apOn ? "AP ON" : "BP AP";
+        if (sp) sp.textContent = apOn ? "HOTSPOT ON" : "HOTSPOT";
       }
     },
       authRequired: Boolean(slot.authRequired),

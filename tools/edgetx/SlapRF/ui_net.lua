@@ -1030,13 +1030,13 @@ function M.drawApMode(ctx, now)
   else
     lcd.drawFilledRectangle(12, P.vcenter(0, 36, 8), 8, 8, C.ACCENT)
   end
-  lcd.drawText(26, P.vcenter(0, 36, P.FH_STD), "Backpack AP Mode", C.TEXT + BOLD)
-  ctx.drawPill(356, 6, 116, 24, "AP ACTIVE", C.TEXT2, C.SURF2, C.BORD_HI, C.SURF)
+  lcd.drawText(26, P.vcenter(0, 36, P.FH_STD), "Backpack Hotspot", C.TEXT + BOLD)
+  ctx.drawPill(356, 6, 116, 24, "HOTSPOT ON", C.TEXT2, C.SURF2, C.BORD_HI, C.SURF)
 
   ctx.drawBox(16, 48, LCD_W - 32, 134, C.SURF, C.BORDER, 8)
   lcd.drawFilledRectangle(24, 58, 3, 114, C.ACCENT)
   lcd.drawText(36, 56, "BACKPACK WI-FI HOTSPOT IS ON", C.TEXT + BOLD)
-  lcd.drawText(36, 78, "Turn off AP mode to scan 2.4 GHz Wi-Fi and connect to SlapRF", C.MUTED + SMLSIZE)
+  lcd.drawText(36, 78, "Turn off hotspot to scan 2.4 GHz Wi-Fi and connect to SlapRF", C.MUTED + SMLSIZE)
 
   lcd.drawText(36, 108, "Hotspot SSID:", C.MUTED + SMLSIZE)
   lcd.drawText(148, 108, ctx.clipStr(apSsid, 22), C.ACCENT + SMLSIZE)
@@ -1046,13 +1046,13 @@ function M.drawApMode(ctx, now)
   lcd.drawText(148, 152, "http://" .. apIp, C.TEXT2 + SMLSIZE)
 
   ctx.setFocus(#ctx.getButtons() + 1)
-  ctx.addIconBtn(16, 194, LCD_W - 32, 42, "TURN OFF AP & CONTINUE", "check", C.ACCENT, C.SURF2, C.TEXT, C.BORD_HI, function()
-    ctx.sendBpCmd(ctx.CMD_BP_STOP_AP, 0, 0, "Turning off backpack AP...")
+  ctx.addIconBtn(16, 194, LCD_W - 32, 42, "TURN OFF HOTSPOT & CONTINUE", "check", C.ACCENT, C.SURF2, C.TEXT, C.BORD_HI, function()
+    ctx.sendBpCmd(ctx.CMD_BP_STOP_AP, 0, 0, "Turning off backpack hotspot...")
   end, "AP_STOP", false, 8)
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
   lcd.drawLine(0, 248, LCD_W, 248, SOLID, C.BORDER)
-  local foot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg or "Press ENTER or tap TURN OFF AP & CONTINUE  |  RTN exits"
+  local foot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg or "Press ENTER or tap TURN OFF HOTSPOT & CONTINUE  |  RTN exits"
   lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
 end
 

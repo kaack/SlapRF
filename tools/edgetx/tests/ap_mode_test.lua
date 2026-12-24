@@ -15,12 +15,12 @@ test("boot_color shows Backpack AP Mode screen when bpWifiState == 2 and sends C
 
   rxQueue[#rxQueue + 1] = makeBpLinkPkt(2, { 10, 0, 0, 1 }, "SlapRF Link B607")
   local drawn = captureDrawText(function() boot.run(0, nil) end)
-  assertContains(drawn, "Backpack AP Mode", "header should indicate AP mode")
-  assertContains(drawn, "BACKPACK WI-FI HOTSPOT IS ON", "card title should explain AP is active")
+  assertContains(drawn, "Backpack Hotspot", "header should indicate hotspot mode")
+  assertContains(drawn, "BACKPACK WI-FI HOTSPOT IS ON", "card title should explain hotspot is active")
   assertContains(drawn, "SlapRF Link B607", "should show unique SoftAP SSID")
   assertContains(drawn, "slaprflink", "should show SoftAP password")
   assertContains(drawn, "http://10.0.0.1", "should show portal URL")
-  assertContains(drawn, "TURN OFF AP & CONTINUE", "should offer action button to disable AP")
+  assertContains(drawn, "TURN OFF HOTSPOT & CONTINUE", "should offer action button to disable hotspot")
 
   -- Press ENTER to trigger TURN OFF AP & CONTINUE
   txLog = {}

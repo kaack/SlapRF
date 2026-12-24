@@ -330,9 +330,9 @@ function renderHandsetCard(slot) {
           </div>
           <span class="etx-state-sep" aria-hidden="true"></span>
           <div class="etx-key-cluster">
-            <button type="button" class="etx-key ${slot.vm?.bpApActive ? "is-armed" : ""}" data-testid="etx-${slot.id}-bp-ap" data-hw="bp_ap" data-slot="${slot.id}" aria-label="Toggle Backpack SoftAP Mode">
+            <button type="button" class="etx-key ${slot.vm?.bpApActive ? "is-armed" : ""}" data-testid="etx-${slot.id}-bp-ap" data-hw="bp_ap" data-slot="${slot.id}" aria-label="Toggle Backpack Hotspot Mode">
               <span class="dot ${slot.vm?.bpApActive ? "is-live" : "is-hollow"}" style="${slot.vm?.bpApActive ? "--c:var(--warn)" : ""}"></span>
-              <span>${slot.vm?.bpApActive ? "AP ON" : "BP AP"}</span>
+              <span>${slot.vm?.bpApActive ? "HOTSPOT ON" : "HOTSPOT"}</span>
             </button>
             <button type="button" class="etx-key" data-testid="etx-${slot.id}-bp-web" data-hw="bp_web" data-slot="${slot.id}" aria-label="Open Simulated Backpack Config Portal">
               <span>BP WEB</span>
@@ -480,7 +480,7 @@ function bootSlot(slotId) {
           dot.setAttribute("style", apOn ? "--c:var(--warn)" : "");
         }
         const sp = btn.querySelector("span:last-child");
-        if (sp) sp.textContent = apOn ? "AP ON" : "BP AP";
+        if (sp) sp.textContent = apOn ? "HOTSPOT ON" : "HOTSPOT";
       }
     },
     authRequired: Boolean(slot.authRequired),
