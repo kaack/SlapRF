@@ -800,20 +800,20 @@ local function drawColorUI(now)
     local ec = reentry.errCode
 
     local function drawCheckCard(rowIdx, title, statusTxt, state)
-      local ry = 44 + (rowIdx - 1) * 50
-      drawBox(8, ry, LCD_W - 16, 44, C_SURF, C_BORDER, 7)
-      local icx, icy = 26, ry + 22
+      local ry = 42 + (rowIdx - 1) * 39
+      drawBox(8, ry, LCD_W - 16, 34, C_SURF, C_BORDER, 7)
+      local icx, icy = 25, ry + 17
       if state == "ok" then
         drawBtnIcon(icx, icy, "check", C_GOOD)
       elseif state == "fail" then
         drawBtnIcon(icx, icy, "close", C_BAD)
       elseif state == "busy" then
-        lcd.drawText(icx, vcenter(ry, 44, FH_SML), dots, C_MUTED + CENTER + SMLSIZE)
+        lcd.drawText(icx, vcenter(ry, 34, FH_SML), dots, C_MUTED + CENTER + SMLSIZE)
       else
-        lcd.drawText(icx, vcenter(ry, 44, FH_SML), "-", C_MUTED + CENTER + SMLSIZE)
+        lcd.drawText(icx, vcenter(ry, 34, FH_SML), "-", C_MUTED + CENTER + SMLSIZE)
       end
-      lcd.drawText(46, vcenter(ry, 44, FH_STD), title, C_TEXT + BOLD)
-      lcd.drawText(LCD_W - 20, vcenter(ry, 44, FH_SML), statusTxt, ((state == "ok" or state == "fail") and C_TEXT2 or C_MUTED) + RIGHT + SMLSIZE)
+      lcd.drawText(44, vcenter(ry, 34, FH_STD), title, C_TEXT + BOLD)
+      lcd.drawText(LCD_W - 18, vcenter(ry, 34, FH_SML), statusTxt, ((state == "ok" or state == "fail") and C_TEXT2 or C_MUTED) + RIGHT + SMLSIZE)
     end
 
     local s1 = (ec == "wifi") and "fail" or ((p > 1) and "ok" or "busy")
@@ -826,12 +826,19 @@ local function drawColorUI(now)
       or ((s2 == "fail") and clipStr(reentry.errMsg or "Server unreachable", 24) or ((s2 == "busy") and ("Connecting" .. dots) or "Waiting"))
     drawCheckCard(2, "SlapRF Server", t2, s2)
 
-    local s3 = (ec == "profile" or ec == "event" or ec == "event_mismatch") and "fail" or ((p > 3) and "ok" or ((p == 3) and "busy" or "wait"))
-    local t3 = (s3 == "ok") and "Ready"
-      or ((s3 == "fail") and clipStr(reentry.errMsg or "Action needed", 24) or ((s3 == "busy") and ("Verifying" .. dots) or "Waiting"))
-    drawCheckCard(3, "Profile & Event", t3, s3)
+    local profOk = (p > 3) or (p == 3 and ec ~= nil and ec ~= "profile")
+    local s3 = (ec == "profile") and "fail" or (profOk and "ok" or ((p == 3) and "busy" or "wait"))
+    local t3 = (s3 == "ok") and ((st.myName and st.myName ~= "") and clipStr(st.myName, 20) or "Signed in")
+      or ((s3 == "fail") and clipStr(reentry.errMsg or "Not signed in", 24) or ((s3 == "busy") and ("Verifying" .. dots) or "Waiting"))
+    drawCheckCard(3, "Pilot Profile", t3, s3)
 
-    local by = 198
+    local s4 = (ec == "event" or ec == "event_mismatch") and "fail" or ((p > 3) and "ok" or ((p == 3 and not ec) and "busy" or "wait"))
+    local evName = (st.evCache and st.evCache[0] and st.evCache[0].name and st.evCache[0].name ~= "") and clipStr(st.evCache[0].name, 20) or "Ready"
+    local t4 = (s4 == "ok") and evName
+      or ((s4 == "fail") and clipStr(reentry.errMsg or "No active event", 24) or ((s4 == "busy") and ("Checking" .. dots) or "Waiting"))
+    drawCheckCard(4, "Active Event", t4, s4)
+
+    local by = 200
     if not ec then
       if focusIdx == 0 then focusIdx = 1 end
       addBtn(140, by, 200, 40, "OPEN FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
@@ -1327,13 +1334,16 @@ local function pollTick(now)
         focusIdx = 0; uiDirty = true
         return
       end
-      if (not st.hasActiveEvent) or (not st.evCache[0]) then
+      local ev = st.evCache[0]
+      local hasEv = (st.isDirector and (st.evTotal or 0) > 0 and ev ~= nil and (not ev.done))
+        or (st.hasActiveEvent and ev ~= nil)
+      if not hasEv then
         reentry.errCode = "event"
         reentry.errMsg = "No active event"
         focusIdx = 0; uiDirty = true
         return
       end
-      local evPrac = st.evCache[0].isPractice and true or false
+      local evPrac = ev.isPractice and true or false
       if evPrac ~= wantPrac then
         reentry.errCode = "event_mismatch"
         reentry.errMsg = evPrac and "Practice is active" or "Race is active"
