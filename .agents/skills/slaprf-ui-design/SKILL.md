@@ -172,6 +172,12 @@ Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.
   `.custom-select-trigger` (button styled as `.input`, `.custom-select-trigger-caret`) + `.custom-select-popover` with
   `.custom-select-option` / `.is-selected`. Escape and outside-click close it. Surfaces that cannot import the module
   must reproduce the same trigger + popover look.
+- **Pick from a list or type a value** (Wi-Fi SSID, server host): one combobox field, not a separate list card plus a
+  form. Reference: `TimerFlasher.renderWifiSettingsSection` (`.flasher-wifi-combobox`). Text input with inline clear X
+  + chevron, popover `.flasher-wifi-menu` (rows: LED, name, pills/icons, metric) and a `.flasher-wifi-menu-foot` with a
+  short note + `Rescan` (`.btn-xs.btn-ghost`). Dependent fields react to the choice: Wi-Fi password is disabled with
+  placeholder "Open network" for open networks and says "Saved" for known ones. Cards must not use
+  `overflow: hidden`, or the popover gets clipped; round the title bar and last row corners instead.
 - **Password / secret fields** (Wi-Fi password, API key, binding phrase): wrap in `.flasher-pass-wrap
   .ai-key-pass-wrap` with input `.input .flasher-pass-input .mono`. Put inline buttons inside the field in
   `.ai-key-inline-actions` (absolute, right 6px, vertically centered). The reveal button is `.ai-key-inline-btn` with

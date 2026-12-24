@@ -177,7 +177,7 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   min-width: 0;
-  overflow: hidden;
+  /* overflow stays visible so dropdown popovers are not clipped; corners are rounded on the children instead. */
   box-shadow: var(--card-shadow);
 }
 
@@ -194,6 +194,7 @@ button {
   padding: 8px 12px 8px 20px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
 }
 
 .card-head h2 {
@@ -536,7 +537,8 @@ button {
   min-width: 0;
 }
 
-.field > span {
+.field > span,
+.field > label {
   color: var(--text-3);
   font-size: 12px;
   font-weight: 500;
@@ -632,6 +634,110 @@ button {
   height: 34px;
 }
 
+.btn-xs {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Combobox: type a network or pick one from the list (web .flasher-wifi-combobox). */
+.combobox {
+  position: relative;
+  width: 100%;
+}
+
+.combo-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+
+.combo-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.combo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.combo-item:hover,
+.combo-item.is-selected {
+  background: var(--surface-2);
+}
+
+.combo-item .wifi-ssid {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combo-item .net-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.combo-item .meta {
+  min-width: 52px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.combo-menu-empty {
+  padding: 10px 12px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.combo-menu-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
 /* Lock notice -------------------------------------------------------------- */
 .notice {
   display: none;
@@ -691,6 +797,10 @@ button {
 
 .rows > .net:first-child {
   border-top: 0;
+}
+
+.rows > .net:last-child {
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
 }
 
 .net:hover {

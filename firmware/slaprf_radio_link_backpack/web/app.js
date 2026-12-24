@@ -16,6 +16,7 @@
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
     eyeOff: '<path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a16.5 16.5 0 0 1-3.2 4.3"/><path d="M6.6 6.7C3.8 8.5 2 12 2 12s3.5 7 10 7a10.4 10.4 0 0 0 5.4-1.5"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="m2 2 20 20"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
 
@@ -140,7 +141,7 @@
     $('lockBar').classList.toggle('is-visible', !d.adminUnlocked);
     if (!d.adminUnlocked) {
       $('savedList').innerHTML = emptyRow('Unlock to view saved networks.');
-      $('scanList').innerHTML = emptyRow('Unlock to scan for networks.');
+      $('wifiMenuList').innerHTML = '<div class="combo-menu-empty">Unlock to scan for networks.</div>';
     }
     $('stWifi').textContent = d.ssid || (d.apActive ? (d.apSsid || 'SlapRF Link') : 'Not connected');
     $('stWifiSub').textContent = d.ip + (d.rssi ? ' · ' + d.rssi + ' dBm' : '');
@@ -163,26 +164,62 @@
     return d;
   }
 
+  let lastNets = [];
+
+  // Password is only enabled for networks that need one (web flasher pattern).
+  function updatePasswordState() {
+    const ssid = $('wSsid').value.trim();
+    const pass = $('wPass');
+    const net = lastNets.find((n) => n.ssid === ssid);
+    const open = Boolean(net && !net.secured);
+    pass.disabled = open;
+    if (open) pass.value = '';
+    pass.placeholder = open ? 'Open network' : net && net.saved ? 'Saved' : 'Password';
+    if (pass._eyeBtn) pass._eyeBtn.hidden = open;
+    syncFieldActions(pass);
+  }
+
+  function setMenuOpen(open) {
+    const menu = $('wifiMenu');
+    if (!menu) return;
+    menu.hidden = !open;
+    const chev = $('wSsid')._chevBtn;
+    if (chev) chev.setAttribute('aria-expanded', String(open));
+    if (open && !lastNets.length) scanWifi(true);
+  }
+
+  function pickNetwork(ssid) {
+    const input = $('wSsid');
+    input.value = ssid;
+    syncFieldActions(input);
+    setMenuOpen(false);
+    updatePasswordState();
+    renderScan(lastNets);
+    const pass = $('wPass');
+    if (!pass.disabled) pass.focus();
+  }
+
   function renderScan(nets) {
-    const el = $('scanList');
+    lastNets = nets;
+    const el = $('wifiMenuList');
     if (!nets.length) {
-      el.innerHTML = emptyRow('No networks found. Try scanning again.');
+      el.innerHTML = '<div class="combo-menu-empty">No 2.4 GHz networks found. Type a network name above.</div>';
       return;
     }
     el.innerHTML = '';
+    const chosen = $('wSsid').value.trim();
     nets.forEach((n) => {
-      const d = document.createElement('div');
-      d.className = 'net';
-      d.onclick = () => {
-        $('wSsid').value = n.ssid;
-        syncFieldActions($('wSsid'));
-        $('wPass').focus();
-      };
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.className = 'combo-item' + (n.ssid === chosen ? ' is-selected' : '');
+      d.setAttribute('role', 'option');
+      d.setAttribute('aria-selected', String(n.ssid === chosen));
+      d.onclick = () => pickNetwork(n.ssid);
       const isCurrent = Boolean(lastStatus && !lastStatus.apActive && lastStatus.ssid === n.ssid);
-      const nm = document.createElement('div');
-      nm.className = 'nm';
+      const nm = document.createElement('span');
+      nm.className = 'wifi-ssid';
       nm.textContent = n.ssid;
-      const meta = document.createElement('div');
+      const meta = document.createElement('span');
       meta.className = 'meta';
       meta.textContent = n.rssi + ' dBm';
       // Security is an icon, not a word (design skill 1.8). Empty slot keeps the dBm column aligned.
@@ -208,13 +245,14 @@
       const r = await api('./wifi/scan' + (trigger ? '?trigger=1' : ''));
       const d = await r.json();
       renderScan(d.networks || []);
+      updatePasswordState();
       if (d.scanning) {
         setTimeout(() => scanWifi(false), 1800);
         return;
       }
     } catch (_) {}
     btn.disabled = false;
-    setBtnLabel(btn, 'Scan');
+    setBtnLabel(btn, 'Rescan');
   }
 
   async function loadSaved() {
@@ -451,7 +489,21 @@
         setEye();
       });
       setEye();
+      input._eyeBtn = eye;
       actions.appendChild(eye);
+      count++;
+    }
+    if (input.hasAttribute('data-combobox')) {
+      const chev = document.createElement('button');
+      chev.type = 'button';
+      chev.className = 'inline-btn';
+      chev.title = 'Choose a nearby network';
+      chev.setAttribute('aria-label', 'Choose a nearby network');
+      chev.setAttribute('aria-expanded', 'false');
+      chev.innerHTML = iconSvg('chevronDown', 14);
+      chev.addEventListener('click', () => setMenuOpen($('wifiMenu').hidden));
+      input._chevBtn = chev;
+      actions.appendChild(chev);
       count++;
     }
     if (!count) return;
@@ -548,7 +600,21 @@
     });
     const file = $('otaFile');
     if (file && file.addEventListener) file.addEventListener('change', onFilePicked);
-    document.querySelectorAll('input[data-clearable], input[data-revealable]').forEach(enhanceField);
+    document.querySelectorAll('input[data-clearable], input[data-revealable], input[data-combobox]').forEach(enhanceField);
+    const ssidIn = $('wSsid');
+    if (ssidIn && ssidIn.addEventListener) {
+      ssidIn.addEventListener('input', updatePasswordState);
+      ssidIn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') setMenuOpen(true);
+        if (e.key === 'Escape') setMenuOpen(false);
+      });
+    }
+    if (document.addEventListener) {
+      document.addEventListener('click', (e) => {
+        const combo = $('wifiCombo');
+        if (combo && combo.contains && !combo.contains(e.target)) setMenuOpen(false);
+      });
+    }
     bindPhraseAutoCommit();
   }
 
@@ -559,6 +625,8 @@
     refreshStatus,
     refreshAll,
     scanWifi,
+    pickNetwork,
+    updatePasswordState,
     loadSaved,
     joinWifi,
     connectSaved,

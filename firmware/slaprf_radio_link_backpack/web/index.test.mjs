@@ -179,7 +179,7 @@ test('applies learned conventions: title bars, inline eye/clear, auto-commit, no
 test('consistency: title-bar actions share one style; status uses LEDs and pills, not bare words', () => {
   const headBtns = [...html.matchAll(/<header class="card-head">([\s\S]*?)<\/header>/g)]
     .flatMap((m) => [...m[1].matchAll(/<button[^>]*>/g)].map((b) => b[0]));
-  assert.ok(headBtns.length >= 3);
+  assert.ok(headBtns.length >= 2);
   for (const tag of headBtns) {
     assert.match(tag, /class="btn btn-sm"/, `title-bar action must be .btn.btn-sm: ${tag}`);
     assert.match(tag, /data-icon="[a-z]+"/, `title-bar action must have an icon: ${tag}`);
@@ -209,6 +209,14 @@ test('saved networks: connected row shows a live LED, Join and Forget share one 
   assert.equal(other.querySelector('.dot').className, 'dot is-dim');
   const [join, forget] = other.querySelector('.acts').children;
   assert.equal(join.className, forget.className);
+});
+
+test('Wi-Fi uses one combobox + password card, like the flasher (no separate nearby list)', () => {
+  assert.ok(!/\.card \{[^}]*overflow: hidden/.test(css), 'cards must not clip dropdown popovers');
+  assert.ok(!html.includes('Nearby networks'), 'nearby list is merged into the combobox menu');
+  assert.ok(!html.includes('Join a network'), 'single Wi-Fi network card');
+  assert.match(html, /<input[^>]*id="wSsid"[^>]*data-combobox/, 'SSID field is a combobox (type or pick)');
+  assert.match(html, /id="wifiMenu"[^>]*role="listbox"[^>]*hidden/, 'menu starts closed');
 });
 
 test('binding phrase auto-commit only posts when the value changed', async () => {
@@ -312,29 +320,45 @@ test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', a
   assert.ok(calls.some((c) => c.headers['X-Backpack-Key'] === '44F381E29B0D'));
 });
 
-test('Wi-Fi scan renders rows and clicking fills SSID', async () => {
+test('Wi-Fi combobox lists nearby networks; picking one fills the field and gates the password', async () => {
   const { api, elements } = loadPortal(async (url) => {
     assert.equal(url, './wifi/scan?trigger=1');
     return {
       status: 200,
       json: async () => ({
         scanning: false,
-        networks: [{ ssid: 'SlapRF-Field', rssi: -55, secured: true, saved: true }],
+        networks: [
+          { ssid: 'SlapRF-Field', rssi: -55, secured: true, saved: true },
+          { ssid: 'TrackGuest', rssi: -78, secured: false, saved: false },
+        ],
       }),
     };
   });
 
   await api.scanWifi(true);
-  const rows = elements.get('scanList').children;
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].querySelector('.nm').textContent, 'SlapRF-Field');
-  assert.equal(rows[0].querySelector('.meta').textContent, '-55 dBm');
-  assert.equal(rows[0].querySelector('.net-icon').title, 'Secured', 'security is a lock icon, not a word');
-  assert.equal(rows[0].querySelector('.badge').textContent, 'Saved', 'saved state is a pill, not bare text');
-  assert.ok(rows[0].querySelector('.dot'), 'each network row starts with an LED dot');
-  rows[0].onclick();
-  assert.equal(elements.get('wSsid').value, 'SlapRF-Field');
+  const items = elements.get('wifiMenuList').children;
+  assert.equal(items.length, 2);
+  assert.equal(items[0].querySelector('.wifi-ssid').textContent, 'SlapRF-Field');
+  assert.equal(items[0].querySelector('.meta').textContent, '-55 dBm');
+  assert.equal(items[0].querySelector('.net-icon').title, 'Secured', 'security is a lock icon, not a word');
+  assert.equal(items[0].querySelector('.badge').textContent, 'Saved', 'saved state is a pill, not bare text');
+  assert.ok(items[0].querySelector('.dot'), 'each network starts with an LED dot');
+
+  items[1].onclick();
+  assert.equal(elements.get('wSsid').value, 'TrackGuest');
+  assert.equal(elements.get('wPass').disabled, true, 'open network: password disabled');
+  assert.equal(elements.get('wPass').placeholder, 'Open network');
+  assert.equal(elements.get('wifiMenu').hidden, true, 'menu closes after picking');
+
+  items[0].onclick();
+  assert.equal(elements.get('wPass').disabled, false, 'secured network: password enabled');
+  assert.equal(elements.get('wPass').placeholder, 'Saved', 'known network: password may stay blank');
   assert.equal(elements.get('wPass')._focused, true);
+
+  elements.get('wSsid').value = 'HiddenNet';
+  api.updatePasswordState();
+  assert.equal(elements.get('wPass').disabled, false, 'typed (hidden) SSID: password enabled');
+  assert.equal(elements.get('wPass').placeholder, 'Password');
 });
 
 test('applyPhrase posts phrase and updates cached X-Backpack-Key', async () => {
