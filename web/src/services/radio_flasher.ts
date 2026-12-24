@@ -1,9 +1,9 @@
 /**
  * SlapRF Link Radio Flasher service:
- *   1. TX Backpack (ESP8285): fetches `slaprf-radio-link-backpack.bin`, optionally appends the
- *      512-byte ExpressLRS UnifiedConfiguration JSON tail (UID + Wi-Fi credentials), and flashes
- *      either over EdgeTX USB Serial (VCP) passthrough (`serialpassthrough rfmod 0 460800`) or
- *      direct USB-UART using vendored `esptool-js`.
+ *   1. TX Backpack (`ESP8285` or `ESP32-C3`): selects the right firmware image based on the chosen
+ *      EdgeTX radio model, optionally appends the 512-byte ExpressLRS UnifiedConfiguration JSON tail
+ *      (UID derived from binding phrase), and flashes over EdgeTX USB Serial (VCP) passthrough
+ *      (`serialpassthrough rfmod 0 460800`) using vendored `esptool-js`.
  *   2. EdgeTX Lua App (`SlapRF.lua` + `SlapRF/*.lua`): fetches `slaprf-edgetx-lua.json`, writes
  *      directly to the radio SD card via the File System Access API (`showDirectoryPicker`) while
  *      removing stale `.luac` and macOS `._*` files, or builds a zero-dependency `.zip` download.
@@ -14,16 +14,80 @@ import { resolveBackendUrl } from "./capabilities";
 import { FlashProgress, ProgressCallback, getFirmwareBaseDir } from "./esp_flasher";
 import { WebSerialPort, hasBrowserWebSerial } from "./esptool_flasher";
 
-export const RADIO_BACKPACK_IMAGE_NAME = "slaprf-radio-link-backpack.bin";
+export const RADIO_BACKPACK_ESP8285_IMAGE_NAME = "slaprf-radio-link-backpack.bin";
+export const RADIO_BACKPACK_ESP32C3_IMAGE_NAME = "slaprf-radio-link-backpack-c3.bin";
 export const EDGETX_LUA_BUNDLE_NAME = "slaprf-edgetx-lua.json";
 
-export type BackpackConnectionMode = "edgetx_vcp" | "direct_uart";
+export type RadioBackpackChip = "esp8285" | "esp32c3";
+export type SupportedRadioId = "tx16s" | "tx15" | "boxer" | "gx12" | "zorro" | "tx12" | "pocket";
+
+export interface SupportedBackpackRadio {
+  id: SupportedRadioId;
+  name: string;
+  screenNote: string;
+  chip: RadioBackpackChip;
+  chipLabel: "ESP8285" | "ESP32-C3";
+  imageName: string;
+}
+
+export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
+  {
+    id: "tx16s",
+    name: "RadioMaster TX16S MKII",
+    screenNote: "Color Touch · Built-in ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+  },
+  {
+    id: "tx15",
+    name: "RadioMaster TX15",
+    screenNote: "Color Touch · Built-in ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
+    id: "boxer",
+    name: "RadioMaster Boxer",
+    screenNote: "Monochrome · Built-in ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+  },
+  {
+    id: "gx12",
+    name: "RadioMaster GX12",
+    screenNote: "OLED · Built-in Dual-Band ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
+    id: "zorro",
+    name: "RadioMaster Zorro",
+    screenNote: "Monochrome · Built-in ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+  },
+  {
+    id: "pocket",
+    name: "RadioMaster Pocket",
+    screenNote: "Monochrome · Built-in ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+  },
+];
+
+export function getSupportedBackpackRadio(id: SupportedRadioId): SupportedBackpackRadio {
+  return SUPPORTED_BACKPACK_RADIOS.find((r) => r.id === id) ?? SUPPORTED_BACKPACK_RADIOS[0];
+}
 
 export interface BackpackFlashConfig {
-  connectionMode: BackpackConnectionMode;
+  radioId: SupportedRadioId;
   bindingPhrase?: string;
-  wifiSsid?: string;
-  wifiPass?: string;
 }
 
 export interface EdgeTXLuaFile {
@@ -73,40 +137,34 @@ export function supportsDirectoryPicker(): boolean {
 
 /**
  * Appends a 512-byte zero-padded ExpressLRS UnifiedConfiguration JSON tail right after the
- * 4-byte-aligned ESP8285 firmware image so `loadConfiguration()` in `slaprf_radio_link_backpack`
- * imports the binding UID and/or Wi-Fi credentials automatically on first boot.
+ * 4-byte-aligned firmware image so `loadConfiguration()` in `slaprf_radio_link_backpack`
+ * imports the binding UID automatically on first boot.
  */
 export function appendBackpackConfigTail(
   baseBin: Uint8Array,
-  cfg: Pick<BackpackFlashConfig, "bindingPhrase" | "wifiSsid" | "wifiPass">,
+  cfg: { bindingPhrase?: string },
   discriminator?: number
 ): Uint8Array {
   const phrase = (cfg.bindingPhrase || "").trim();
-  const ssid = (cfg.wifiSsid || "").trim();
-  const pass = cfg.wifiPass || "";
-
-  const payload: Record<string, unknown> = {};
-  if (phrase) {
-    const parsed = parseOrDeriveElrsUid(phrase);
-    if (parsed.uid && parsed.uid.length === 12) {
-      const uidBytes: number[] = [];
-      for (let i = 0; i < 6; i++) {
-        uidBytes.push(parseInt(parsed.uid.slice(i * 2, i * 2 + 2), 16));
-      }
-      payload.uid = uidBytes;
-    }
-  }
-  if (ssid) {
-    payload["wifi-ssid"] = ssid;
-    if (pass) payload["wifi-password"] = pass;
-  }
-
-  if (Object.keys(payload).length === 0) {
+  if (!phrase) {
     return baseBin;
   }
 
-  payload["flash-discriminator"] =
-    discriminator && discriminator > 0 ? Math.floor(discriminator) : Math.max(1, Math.floor(Date.now() / 1000));
+  const parsed = parseOrDeriveElrsUid(phrase);
+  if (!parsed.uid || parsed.uid.length !== 12) {
+    return baseBin;
+  }
+
+  const uidBytes: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    uidBytes.push(parseInt(parsed.uid.slice(i * 2, i * 2 + 2), 16));
+  }
+
+  const payload: Record<string, unknown> = {
+    uid: uidBytes,
+    "flash-discriminator":
+      discriminator && discriminator > 0 ? Math.floor(discriminator) : Math.max(1, Math.floor(Date.now() / 1000)),
+  };
 
   const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
   if (jsonBytes.length > 511) {
@@ -122,17 +180,33 @@ export function appendBackpackConfigTail(
   return out;
 }
 
-export async function fetchRadioBackpackBin(): Promise<Uint8Array> {
-  const url = radioAssetUrl(RADIO_BACKPACK_IMAGE_NAME);
+export async function fetchRadioBackpackBin(radioId: SupportedRadioId = "tx16s"): Promise<Uint8Array> {
+  const spec = getSupportedBackpackRadio(radioId);
+  const url = radioAssetUrl(spec.imageName);
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
-    throw new Error(`Could not download ${RADIO_BACKPACK_IMAGE_NAME} (HTTP ${res.status}).`);
+    throw new Error(`Could not download ${spec.imageName} (HTTP ${res.status}).`);
   }
   const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.length < 4096 || buf[0] !== 0xe9) {
-    throw new Error(`Invalid ESP8285 firmware image (${buf.length} bytes).`);
+  const hasMagic =
+    buf.length >= 4096 &&
+    (buf[0] === 0xe9 || (buf.length > 0x1000 && buf[0x1000] === 0xe9) || (buf.length > 0x10000 && buf[0x10000] === 0xe9));
+  if (!hasMagic) {
+    throw new Error(`Invalid ${spec.chipLabel} backpack firmware image (${buf.length} bytes).`);
   }
   return buf;
+}
+
+/**
+ * Extracts the OTA-updatable application slice when downloading a `.bin` for wireless portal upload.
+ * ESP8285 images start at 0x0; merged ESP32-C3 images carry bootloader/partitions in 0x0..0xFFFF
+ * and the app partition at 0x10000.
+ */
+export function extractBackpackOtaAppImage(fullBin: Uint8Array, chip: RadioBackpackChip): Uint8Array {
+  if (chip === "esp32c3" && fullBin.length > 0x10000 && fullBin[0x10000] === 0xe9) {
+    return fullBin.subarray(0x10000);
+  }
+  return fullBin;
 }
 
 export async function fetchEdgeTXLuaBundle(): Promise<EdgeTXLuaBundle> {
@@ -158,9 +232,8 @@ function uint8ToBinaryString(bytes: Uint8Array): string {
 }
 
 /**
- * Flashes the SlapRF Link ESP8285 TX Backpack over WebSerial using `esptool-js`.
- * In `edgetx_vcp` mode, opens the radio's EdgeTX CLI port at 115200 baud, sends
- * `serialpassthrough rfmod 0 460800`, and then connects `esptool-js` to the ESP8285 bootloader.
+ * Flashes the SlapRF Link TX Backpack (`ESP8285` or `ESP32-C3`) over EdgeTX USB Serial (VCP)
+ * passthrough (`serialpassthrough rfmod 0 460800`) using `esptool-js`.
  */
 export async function flashRadioBackpackWithEsptool(
   cfg: BackpackFlashConfig,
@@ -170,8 +243,13 @@ export async function flashRadioBackpackWithEsptool(
     throw new Error("Flashing over USB requires Chrome, Edge, or Opera on a desktop computer.");
   }
 
-  onProgress({ stage: "connecting", percent: 4, detail: "Downloading SlapRF Link backpack firmware…" });
-  const baseBin = await fetchRadioBackpackBin();
+  const radioSpec = getSupportedBackpackRadio(cfg.radioId);
+  onProgress({
+    stage: "connecting",
+    percent: 4,
+    detail: `Downloading ${radioSpec.chipLabel} backpack firmware for ${radioSpec.name}…`,
+  });
+  const baseBin = await fetchRadioBackpackBin(cfg.radioId);
   const image = appendBackpackConfigTail(baseBin, cfg);
 
   const serial = (navigator as unknown as {
@@ -181,44 +259,37 @@ export async function flashRadioBackpackWithEsptool(
   onProgress({
     stage: "connecting",
     percent: 8,
-    detail:
-      cfg.connectionMode === "edgetx_vcp"
-        ? "Select your EdgeTX radio (USB Serial VCP) port…"
-        : "Select the USB-UART adapter port…",
+    detail: "Select your radio's USB Serial (VCP) port…",
   });
   // Do not filter by Espressif VID: EdgeTX radios enumerate as STM32 Virtual COM Port (0x0483:0x5740).
   const port = await serial.requestPort({});
 
-  if (cfg.connectionMode === "edgetx_vcp") {
-    onProgress({
-      stage: "connecting",
-      percent: 14,
-      detail: "Entering EdgeTX internal RF passthrough (460800 baud)…",
-    });
-    await port.open({ baudRate: 115200, bufferSize: 16384 });
-    try {
-      const writer = port.writable?.getWriter();
-      if (writer) {
-        const enc = new TextEncoder();
-        await writer.write(enc.encode("\r\n"));
-        await sleep(120);
-        await writer.write(enc.encode("serialpassthrough rfmod 0 460800\r\n"));
-        writer.releaseLock();
-      }
-      await sleep(350);
-    } finally {
-      await port.close().catch(() => {});
+  onProgress({
+    stage: "connecting",
+    percent: 14,
+    detail: "Entering EdgeTX built-in ELRS backpack passthrough (460800 baud)…",
+  });
+  await port.open({ baudRate: 115200, bufferSize: 16384 });
+  try {
+    const writer = port.writable?.getWriter();
+    if (writer) {
+      const enc = new TextEncoder();
+      await writer.write(enc.encode("\r\n"));
+      await sleep(120);
+      await writer.write(enc.encode("serialpassthrough rfmod 0 460800\r\n"));
+      writer.releaseLock();
     }
-    await sleep(150);
+    await sleep(350);
+  } finally {
+    await port.close().catch(() => {});
   }
+  await sleep(150);
 
   const transport = new Transport(port as unknown as ConstructorParameters<typeof Transport>[0], false);
-  const romBaud = cfg.connectionMode === "edgetx_vcp" ? 460800 : 115200;
-  const flashBaud = 460800;
   const loader = new ESPLoader({
     transport,
-    baudrate: flashBaud,
-    romBaudrate: romBaud,
+    baudrate: 460800,
+    romBaudrate: 460800,
     terminal: {
       clean() {},
       write() {},
@@ -227,16 +298,19 @@ export async function flashRadioBackpackWithEsptool(
   });
 
   try {
-    onProgress({ stage: "connecting", percent: 20, detail: "Syncing with ESP8285 backpack bootloader…" });
-    const mode = cfg.connectionMode === "edgetx_vcp" ? "no_reset" : "default_reset";
-    const chipName = await loader.main(mode);
+    onProgress({
+      stage: "connecting",
+      percent: 20,
+      detail: `Syncing with ${radioSpec.chipLabel} backpack bootloader…`,
+    });
+    const chipName = await loader.main("no_reset");
     onProgress({ stage: "erasing", percent: 28, detail: `Connected to ${chipName}. Writing firmware…` });
 
     const dataStr = uint8ToBinaryString(image);
     await loader.writeFlash({
       fileArray: [{ data: dataStr, address: 0x0 }],
       flashSize: "keep",
-      flashMode: "dout",
+      flashMode: radioSpec.chip === "esp8285" ? "dout" : "dio",
       flashFreq: "40m",
       eraseAll: false,
       compress: true,
@@ -246,17 +320,17 @@ export async function flashRadioBackpackWithEsptool(
         onProgress({
           stage: "writing",
           percent: pct,
-          detail: `Flashing ESP8285 backpack (${Math.round(frac * 100)}%)…`,
+          detail: `Flashing ${radioSpec.chipLabel} backpack (${Math.round(frac * 100)}%)…`,
         });
       },
     });
 
-    onProgress({ stage: "verifying", percent: 97, detail: "Resetting backpack…" });
+    onProgress({ stage: "verifying", percent: 97, detail: "Finishing backpack flash…" });
     await loader.after("hard_reset").catch(() => {});
     onProgress({
       stage: "done",
       percent: 100,
-      detail: `Flashed ${Math.round(image.length / 1024)} KB to ${chipName}. Power-cycle the radio.`,
+      detail: `Flashed ${Math.round(image.length / 1024)} KB to ${chipName}. Unplug USB and reboot your radio.`,
     });
     return { chipName, bytesWritten: image.length };
   } finally {
@@ -276,7 +350,6 @@ export async function installEdgeTXLuaToDirectory(
 ): Promise<LuaInstallResult> {
   onProgress?.({ stage: "connecting", percent: 5, detail: `Inspecting ${pickedDir.name}…` });
 
-  // Support picking SD card root (`NO NAME` / `EDGETX`), `SCRIPTS`, or `SCRIPTS/TOOLS` directly.
   const upperName = (pickedDir.name || "").toUpperCase();
   let toolsDir: DirectoryHandleLike;
   let targetPath: string;
@@ -294,7 +367,6 @@ export async function installEdgeTXLuaToDirectory(
 
   const slaprfSubdir = await toolsDir.getDirectoryHandle("SlapRF", { create: true });
 
-  // Clean stale .luac bytecode caches and macOS ._ AppleDouble files in TOOLS and TOOLS/SlapRF.
   let staleRemoved = 0;
   onProgress?.({ stage: "erasing", percent: 15, detail: "Clearing cached .luac bytecode files…" });
   for (const dir of [toolsDir, slaprfSubdir]) {
@@ -368,10 +440,6 @@ function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/**
- * Builds an uncompressed (`STORE`) ZIP archive containing `SCRIPTS/TOOLS/SlapRF.lua` and all
- * `SCRIPTS/TOOLS/SlapRF/*.lua` modules for browsers without the File System Access API.
- */
 export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
   const enc = new TextEncoder();
   const entries = bundle.files.map((f) => {
@@ -393,12 +461,12 @@ export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
   let pos = 0;
 
   for (const e of entries) {
-    view.setUint32(pos, 0x04034b50, true); // Local file header signature
-    view.setUint16(pos + 4, 20, true); // Version needed
-    view.setUint16(pos + 6, 0, true); // Flags
-    view.setUint16(pos + 8, 0, true); // Compression: STORE
-    view.setUint16(pos + 10, 0, true); // Mod time
-    view.setUint16(pos + 12, 0, true); // Mod date
+    view.setUint32(pos, 0x04034b50, true);
+    view.setUint16(pos + 4, 20, true);
+    view.setUint16(pos + 6, 0, true);
+    view.setUint16(pos + 8, 0, true);
+    view.setUint16(pos + 10, 0, true);
+    view.setUint16(pos + 12, 0, true);
     view.setUint32(pos + 14, e.crc, true);
     view.setUint32(pos + 18, e.dataBytes.length, true);
     view.setUint32(pos + 22, e.dataBytes.length, true);
@@ -411,11 +479,11 @@ export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
 
   const centralStart = pos;
   for (const e of entries) {
-    view.setUint32(pos, 0x02014b50, true); // Central directory signature
-    view.setUint16(pos + 4, 20, true); // Version made by
-    view.setUint16(pos + 6, 20, true); // Version needed
+    view.setUint32(pos, 0x02014b50, true);
+    view.setUint16(pos + 4, 20, true);
+    view.setUint16(pos + 6, 20, true);
     view.setUint16(pos + 8, 0, true);
-    view.setUint16(pos + 10, 0, true); // STORE
+    view.setUint16(pos + 10, 0, true);
     view.setUint16(pos + 12, 0, true);
     view.setUint16(pos + 14, 0, true);
     view.setUint32(pos + 16, e.crc, true);
@@ -426,13 +494,13 @@ export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
     view.setUint16(pos + 32, 0, true);
     view.setUint16(pos + 34, 0, true);
     view.setUint16(pos + 36, 0, true);
-    view.setUint32(pos + 38, 0, true);
+    view.setUint32(pos + 38, true);
     view.setUint32(pos + 42, e.offset, true);
     out.set(e.nameBytes, pos + 46);
     pos += 46 + e.nameBytes.length;
   }
 
-  view.setUint32(pos, 0x06054b50, true); // End of central directory
+  view.setUint32(pos, 0x06054b50, true);
   view.setUint16(pos + 4, 0, true);
   view.setUint16(pos + 6, 0, true);
   view.setUint16(pos + 8, entries.length, true);

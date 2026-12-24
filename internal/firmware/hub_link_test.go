@@ -68,7 +68,7 @@ func TestImageNameFor(t *testing.T) {
 		t.Fatalf("ImageNameFor WiFi Spoke = %q, want universal Spoke %q", got, ImageName)
 	}
 	names := ImageNames()
-	if len(names) != 21 ||
+	if len(names) != 22 ||
 		names[0] != ImageName ||
 		names[1] != BLEImageName ||
 		names[2] != WiFiImageName ||
@@ -89,7 +89,8 @@ func TestImageNameFor(t *testing.T) {
 		names[17] != WaveshareP4NanoWifi6DBWiFiImageName ||
 		names[18] != PoEBridgeImageName ||
 		names[19] != S3PoEBridgeImageName ||
-		names[20] != RadioLinkBackpackImageName {
+		names[20] != RadioLinkBackpackImageName ||
+		names[21] != RadioLinkBackpackC3ImageName {
 		t.Fatalf("ImageNames() = %v", names)
 	}
 }

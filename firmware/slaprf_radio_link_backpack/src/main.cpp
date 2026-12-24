@@ -32,7 +32,11 @@ RF_PRE_INIT()
 
 static constexpr const char *SLAPRF_BP_VERSION = "SlapRF-Link 1.10";
 // Embed ExpressLRS TX Backpack OTA target marker so stock ELRS TX Backpacks accept wireless OTA upgrades cleanly
+#if defined(PLATFORM_ESP32)
+extern "C" const unsigned char __attribute__((used)) ELRS_OTA_TARGET_MARKER[] PROGMEM = "\xBE\xEF\xCA\xFE" "ESP32C3_TX_BACKPACK";
+#else
 extern "C" const unsigned char __attribute__((used)) ELRS_OTA_TARGET_MARKER[] PROGMEM = "\xBE\xEF\xCA\xFE" "ESP_TX_BACKPACK";
+#endif
 static constexpr const char *SLAPRF_AP_PREFIX    = "SlapRF Link";
 static constexpr const char *SLAPRF_AP_PASS      = "slaprflink";
 static char gApSsid[24]                          = "SlapRF Link";
@@ -1255,7 +1259,7 @@ static bool handleLocalBackpackCommand(uint8_t seq, uint8_t cmd, uint8_t arg0, u
       snprintf(buf, sizeof(buf), "-DMY_BINDING_PHRASE=\"%s\"", phrase);
       MD5Builder md5;
       md5.begin();
-      md5.add((const uint8_t *)buf, strlen(buf));
+      md5.add((uint8_t *)buf, (uint16_t)strlen(buf));
       md5.calculate();
       uint8_t digest[16];
       md5.getBytes(digest);
@@ -1935,11 +1939,7 @@ static void probeForSlapRFServer(uint32_t now)
     int n = MDNS.queryService("slaprf", "tcp");
     for (int i = 0; i < n; ++i)
     {
-#if defined(PLATFORM_ESP8266)
       IPAddress mip = MDNS.IP(i);
-#else
-      IPAddress mip = MDNS.address(i);
-#endif
       uint16_t mport = MDNS.port(i);
       if (mip[0] != 0 && (verifyServerCandidate(mip, mport ? mport : port) || gServerAuthRequired))
       {
@@ -2197,7 +2197,7 @@ static void setupWebRoutes()
     snprintf(buf, sizeof(buf), "-DMY_BINDING_PHRASE=\"%s\"", phrase.c_str());
     MD5Builder md5;
     md5.begin();
-    md5.add((const uint8_t *)buf, strlen(buf));
+    md5.add((uint8_t *)buf, (uint16_t)strlen(buf));
     md5.calculate();
     uint8_t digest[16];
     md5.getBytes(digest);

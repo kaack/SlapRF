@@ -97,6 +97,10 @@ const (
 	// firmware/slaprf_radio_link_backpack and served as web/firmware/<RadioLinkBackpackImageName>.
 	RadioLinkBackpackImageName = "slaprf-radio-link-backpack.bin"
 
+	// RadioLinkBackpackC3ImageName is the merged ESP32-C3 ExpressLRS TX Backpack image built from
+	// firmware/slaprf_radio_link_backpack and served as web/firmware/<RadioLinkBackpackC3ImageName>.
+	RadioLinkBackpackC3ImageName = "slaprf-radio-link-backpack-c3.bin"
+
 	// EdgeTXLuaBundleFilename is the JSON bundle of SlapRF.lua and SlapRF/*.lua modules
 	// served as /firmware/<EdgeTXLuaBundleFilename> for the browser SD card installer.
 	EdgeTXLuaBundleFilename = "slaprf-edgetx-lua.json"
@@ -229,6 +233,7 @@ func ImageNames() []string {
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
 		RadioLinkBackpackImageName,
+		RadioLinkBackpackC3ImageName,
 	}
 }
 
@@ -248,9 +253,9 @@ func IsPoEBridgeImageName(name string) bool {
 	return name == PoEBridgeImageName || name == S3PoEBridgeImageName
 }
 
-// IsRadioLinkBackpackImageName reports whether name is the SlapRF Link ESP8285 TX Backpack image.
+// IsRadioLinkBackpackImageName reports whether name is a SlapRF Link TX Backpack image (ESP8285 or ESP32-C3).
 func IsRadioLinkBackpackImageName(name string) bool {
-	return name == RadioLinkBackpackImageName
+	return name == RadioLinkBackpackImageName || name == RadioLinkBackpackC3ImageName
 }
 
 // ManifestEntry records build-time metadata for a single compiled firmware .bin asset.
@@ -313,6 +318,7 @@ func OptionalImageNames() []string {
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
 		RadioLinkBackpackImageName,
+		RadioLinkBackpackC3ImageName,
 	}
 }
 

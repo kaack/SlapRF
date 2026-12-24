@@ -3,8 +3,12 @@ import test from "node:test";
 import {
   DirectoryHandleLike,
   EdgeTXLuaBundle,
+  RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  RADIO_BACKPACK_ESP8285_IMAGE_NAME,
   appendBackpackConfigTail,
   buildEdgeTXLuaZip,
+  extractBackpackOtaAppImage,
+  getSupportedBackpackRadio,
   installEdgeTXLuaToDirectory,
 } from "../services/radio_flasher";
 
@@ -74,13 +78,9 @@ test("appendBackpackConfigTail leaves raw image unchanged when no options are se
   assert.strictEqual(out, base);
 });
 
-test("appendBackpackConfigTail appends 4-byte-aligned 512-byte UnifiedConfiguration JSON tail", () => {
+test("appendBackpackConfigTail appends 4-byte-aligned 512-byte UnifiedConfiguration JSON tail with UID", () => {
   const base = new Uint8Array([0xe9, 0x01, 0x02, 0x03, 0x04]); // 5 bytes -> aligned to 8
-  const out = appendBackpackConfigTail(
-    base,
-    { bindingPhrase: "oneeyefpv", wifiSsid: "SlapRF-Field", wifiPass: "slaprf123" },
-    123456
-  );
+  const out = appendBackpackConfigTail(base, { bindingPhrase: "oneeyefpv" }, 123456);
   assert.equal(out.length, 8 + 512);
   assert.equal(out[5], 0xff);
   assert.equal(out[6], 0xff);
@@ -90,9 +90,19 @@ test("appendBackpackConfigTail appends 4-byte-aligned 512-byte UnifiedConfigurat
   const zeroIdx = tail.indexOf(0);
   const json = JSON.parse(new TextDecoder().decode(tail.subarray(0, zeroIdx)));
   assert.equal(json["flash-discriminator"], 123456);
-  assert.equal(json["wifi-ssid"], "SlapRF-Field");
-  assert.equal(json["wifi-password"], "slaprf123");
+  assert.equal("wifi-ssid" in json, false, "flasher should not ask for or embed Wi-Fi credentials");
   assert.deepEqual(json.uid, [0x44, 0xf3, 0x81, 0xe2, 0x9b, 0x0d]);
+});
+
+test("getSupportedBackpackRadio maps radios to ESP8285 vs ESP32-C3 firmware", () => {
+  assert.equal(getSupportedBackpackRadio("tx16s").imageName, RADIO_BACKPACK_ESP8285_IMAGE_NAME);
+  assert.equal(getSupportedBackpackRadio("boxer").chip, "esp8285");
+  assert.equal(getSupportedBackpackRadio("tx15").imageName, RADIO_BACKPACK_ESP32C3_IMAGE_NAME);
+  assert.equal(getSupportedBackpackRadio("gx12").chip, "esp32c3");
+
+  const fakeMergedC3 = new Uint8Array(0x10010);
+  fakeMergedC3[0x10000] = 0xe9;
+  assert.equal(extractBackpackOtaAppImage(fakeMergedC3, "esp32c3").length, 0x10);
 });
 
 test("installEdgeTXLuaToDirectory writes Lua files and cleans stale .luac and macOS ._* files", async () => {
