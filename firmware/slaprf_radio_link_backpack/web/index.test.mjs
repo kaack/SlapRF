@@ -273,6 +273,18 @@ test('password inputs enlarge masked dots when non-empty while keeping placehold
   }
 });
 
+test('trace log renders as a fixed-height scrollable console and updates status on refresh', async () => {
+  assert.match(css, /\.log\s*\{[^}]*height:\s*220px[^}]*overflow-y:\s*auto[^}]*background:\s*var\(--bg\)/);
+  assert.match(css, /\.btn\.is-spinning\s+svg/);
+  const { api, elements } = loadPortal(async (url) => {
+    assert.equal(url, './trace');
+    return { status: 200, text: async () => '#1 @2s BOOT\n#2 @14s BEGIN NETGEAR38\n' };
+  });
+  await api.loadTrace(false);
+  assert.equal(elements.get('traceBox').textContent, '#1 @2s BOOT\n#2 @14s BEGIN NETGEAR38');
+  assert.match(elements.get('traceMeta').textContent, /^2 entries · Updated /);
+});
+
 test('unlock accepts the binding phrase or the UID in any common format', async () => {
   for (const input of ['oneeyefpv', '44F381E29B0D', '44:f3:81:e2:9b:0d']) {
     const keys = [];

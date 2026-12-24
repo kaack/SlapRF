@@ -415,6 +415,16 @@ button {
   cursor: not-allowed;
 }
 
+.btn.is-spinning svg {
+  animation: btn-spin 0.65s linear infinite;
+}
+
+@keyframes btn-spin {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
 .btn-sm {
   height: 28px;
   padding: 0 10px;
@@ -954,16 +964,28 @@ button {
   transition: width 0.15s;
 }
 
+/* Scrollable console matching the main app Debug screen (.debug-log). */
 .log {
   margin: 0;
-  padding: 14px 20px 18px;
-  max-height: 240px;
-  overflow: auto;
+  padding: 12px 16px;
+  height: 220px;
+  overflow-y: auto;
+  background: var(--bg);
   font-family: var(--font-mono);
   font-size: 11.5px;
-  line-height: 1.6;
+  line-height: 1.55;
   color: var(--text-2);
   white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-foot {
+  padding: 7px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+  color: var(--text-3);
+  font-size: 11px;
 }
 
 /* Toast -------------------------------------------------------------------- */

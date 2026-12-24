@@ -76,7 +76,8 @@ static constexpr uint8_t CMD_BP_WIFI_JOIN_DIRECT    = 0x0B;
 static constexpr uint8_t CMD_BP_SET_PHRASE          = 0x0C;
 static constexpr uint8_t CMD_BP_STOP_AP             = 0x0D;
 
-static char gTraceLog[16][48];
+static constexpr uint8_t TRACE_LOG_CAP = 32;
+static char gTraceLog[TRACE_LOG_CAP][48];
 static uint8_t gTraceHead = 0;
 static uint16_t gTraceSeq = 0;
 
@@ -603,10 +604,10 @@ static void logBpTrace(const char *fmt, ...)
   va_start(ap, fmt);
   vsnprintf(msg, sizeof(msg), fmt, ap);
   va_end(ap);
-  uint8_t slot = gTraceHead % 16;
+  uint8_t slot = gTraceHead % TRACE_LOG_CAP;
   gTraceSeq++;
   snprintf(gTraceLog[slot], sizeof(gTraceLog[slot]), "#%u @%lus %s", (unsigned)gTraceSeq, (unsigned long)(millis() / 1000), msg);
-  gTraceHead = (uint8_t)((gTraceHead + 1) % 16);
+  gTraceHead = (uint8_t)((gTraceHead + 1) % TRACE_LOG_CAP);
 }
 
 static void launchPendingStaBegin()
@@ -1264,10 +1265,10 @@ static bool handleLocalBackpackCommand(uint8_t seq, uint8_t cmd, uint8_t arg0, u
   {
     char msg[44] = {0};
     extractAsciiExtra(payload, payloadLen, msg, sizeof(msg));
-    uint8_t slot = gTraceHead % 16;
+    uint8_t slot = gTraceHead % TRACE_LOG_CAP;
     gTraceSeq++;
     snprintf(gTraceLog[slot], sizeof(gTraceLog[slot]), "#%u @%lus %s", (unsigned)gTraceSeq, (unsigned long)(millis() / 1000), msg);
-    gTraceHead = (uint8_t)((gTraceHead + 1) % 16);
+    gTraceHead = (uint8_t)((gTraceHead + 1) % TRACE_LOG_CAP);
     if (WiFi.status() == WL_CONNECTED)
     {
       WiFiUDP u;
@@ -2258,9 +2259,9 @@ static void setupWebRoutes()
       return;
     }
     String out = "";
-    for (uint8_t i = 0; i < 16; ++i)
+    for (uint8_t i = 0; i < TRACE_LOG_CAP; ++i)
     {
-      uint8_t idx = (uint8_t)((gTraceHead + i) % 16);
+      uint8_t idx = (uint8_t)((gTraceHead + i) % TRACE_LOG_CAP);
       if (gTraceLog[idx][0] != 0)
       {
         out += gTraceLog[idx];

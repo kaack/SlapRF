@@ -423,11 +423,36 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     refreshStatus();
   }
 
-  async function loadTrace() {
+  async function loadTrace(manual = false) {
+    const btn = $('refreshTraceBtn');
+    const startedAt = Date.now();
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add('is-spinning');
+    }
     try {
       const r = await api('./trace');
-      $('traceBox').textContent = (await r.text()).trim() || 'No entries yet.';
-    } catch (_) {}
+      const txt = (await r.text()).trim();
+      const box = $('traceBox');
+      box.textContent = txt || 'No entries yet.';
+      box.scrollTop = box.scrollHeight || 0;
+      const lines = txt && txt !== '(no traces yet)' ? txt.split('\n').filter(Boolean).length : 0;
+      const meta = $('traceMeta');
+      if (meta) {
+        const ts = new Date().toLocaleTimeString([], { hour12: false });
+        meta.textContent = lines + (lines === 1 ? ' entry' : ' entries') + ' · Updated ' + ts;
+      }
+    } catch (_) {
+    } finally {
+      const wait = manual ? Math.max(0, 280 - (Date.now() - startedAt)) : 0;
+      const done = () => {
+        if (!btn) return;
+        btn.disabled = false;
+        btn.classList.remove('is-spinning');
+      };
+      if (wait > 0) setTimeout(done, wait);
+      else done();
+    }
   }
 
   function onFilePicked() {
@@ -660,7 +685,7 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
       saveServerBtn: saveServer,
       saveAuthBtn: saveAuth,
       otaBtn: uploadOta,
-      refreshTraceBtn: loadTrace,
+      refreshTraceBtn: () => loadTrace(true),
       rebootBtn: rebootBp,
       factoryResetBtn: factoryReset,
     };
