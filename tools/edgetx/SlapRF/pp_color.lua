@@ -2325,7 +2325,12 @@ local function drawColorUI(now)
       uiDirty = true
     end, "MENU_BACK", true, 6, C_SURF)
     buttons[#buttons].touchOnly = true
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "Practice Pilot", C_TEXT + BOLD)
+    if (me.slot or 0) > 0 and me.name and me.name ~= "" then
+      _P.drawPilotDot(54, 18, _P.pilotColor(me.slot))
+      lcd.drawText(64, vcenter(0, 36, FH_STD), clipStr(me.name, 10) .. " Practice", C_TEXT + BOLD)
+    else
+      lcd.drawText(50, vcenter(0, 36, FH_STD), "Practice Pilot", C_TEXT + BOLD)
+    end
     if unifiedMode and canDirect then
       local sx, sw = 238, 112
       local idx = #buttons + 1
