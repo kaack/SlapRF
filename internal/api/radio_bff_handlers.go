@@ -4627,11 +4627,17 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 		if sess == nil {
 			return pkt
 		}
-		sumBySlot := make(map[int]domain.PilotTrackSummary, len(sess.Summaries))
+			sumBySlot := make(map[int]domain.PilotTrackSummary, len(sess.Summaries))
 		totalLaps := 0
 		for _, sm := range sess.Summaries {
 			sumBySlot[sm.SlotIndex] = sm
 			totalLaps += sm.LapsCompleted
+		}
+		colorBySlot := make(map[int]string, 16)
+		for _, dp := range radioEnginePilots(eng) {
+			if dp.Color != "" {
+				colorBySlot[dp.SlotIndex] = dp.Color
+			}
 		}
 		chunkIdx := int((offset & 0x1F) - 1)
 		start := chunkIdx * 2
@@ -4697,6 +4703,21 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 			binary.LittleEndian.PutUint16(pkt[base+11:base+13], radioSecToCs(sm.BestLapSec))
 			binary.LittleEndian.PutUint16(pkt[base+13:base+15], radioSecToCs(best3))
 			copy(pkt[base+15:base+21], spark[:])
+			// Encode pilot hex color (#rrggbb) as RGB332 in spare tail bytes pkt[51+cnt]
+			var rgb332 uint8
+			hexCol := strings.TrimPrefix(strings.TrimSpace(colorBySlot[p.SlotIndex]), "#")
+			if len(hexCol) == 6 {
+				if v, err := strconv.ParseUint(hexCol, 16, 32); err == nil {
+					r := uint8((v >> 16) & 0xFF)
+					g := uint8((v >> 8) & 0xFF)
+					b := uint8(v & 0xFF)
+					rgb332 = (r & 0xE0) | ((g >> 3) & 0x1C) | (b >> 6)
+					if rgb332 == 0 {
+						rgb332 = 1
+					}
+				}
+			}
+			pkt[51+cnt] = rgb332
 			cnt++
 		}
 		pkt[8] = uint8(cnt)
