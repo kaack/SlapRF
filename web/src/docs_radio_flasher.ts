@@ -8,142 +8,11 @@ import { setFirmwareBaseDir } from "./services/esp_flasher";
 import { RadioFlashTarget, RadioFlasher } from "./widgets/RadioFlasher";
 
 const RADIO_FLASHER_EXTRA_CSS = `
-.rf-pictorial-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 76px;
-  border-radius: 10px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--accent);
-}
-.rf-steps-list {
-  margin: 0;
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--text-2);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.rf-steps-list strong { color: var(--text); font-weight: 600; }
-.rf-field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.rf-label {
-  font-size: 12px;
-  color: var(--text-3);
-  font-weight: 500;
-}
-.rf-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.rf-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.rf-input-wrap .input { width: 100%; }
-.rf-input-wrap.has-one .input { padding-right: 34px; }
-.rf-input-wrap.has-two .input { padding-right: 62px; }
-.rf-input-wrap .input[type="password"]:not(:placeholder-shown) {
+.flasher-pass-input[type="password"]:not(:placeholder-shown) {
   font-family: var(--font-mono);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.08em;
-}
-.rf-inline-actions {
-  position: absolute;
-  right: 5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-.rf-inline-btn {
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-3);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-}
-.rf-inline-btn[hidden] { display: none; }
-.rf-inline-btn:hover { background: var(--surface-3); color: var(--text); }
-.rf-hint {
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-.rf-seg-btn {
-  height: 28px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.rf-seg-btn.is-active {
-  background: var(--surface-3);
-  color: var(--text);
-}
-.rf-summary {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md, 10px);
-  background: var(--bg);
-  overflow: hidden;
-}
-.rf-summary-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  font-size: 12.5px;
-  border-top: 1px solid var(--border);
-}
-.rf-summary-row:first-child { border-top: 0; }
-.rf-summary-row > span:first-child { color: var(--text-3); }
-.rf-summary-row > span:last-child { color: var(--text); text-align: right; }
-.rf-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md, 10px);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-.rf-notice-ok {
-  border-color: rgba(52, 211, 153, 0.28);
-  color: var(--text);
-}
-.rf-notice-err {
-  flex-direction: column;
-  gap: 2px;
-}
-.rf-notice-title {
-  font-weight: 600;
-  color: var(--bad, #f87171);
-  font-size: 12px;
-}
-@media (max-width: 640px) {
-  .rf-grid-2 { grid-template-columns: 1fr; }
 }
 `;
 
@@ -259,7 +128,7 @@ class DocsRadioFlasherModal {
 
   private ensureMounted(): void {
     if (this.flasher) return;
-    this.flasher = new RadioFlasher(this.flasherSlot);
+    this.flasher = new RadioFlasher(this.flasherSlot, undefined, () => this.close());
   }
 
   public async open(initialTarget?: RadioFlashTarget): Promise<void> {
