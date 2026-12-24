@@ -474,25 +474,14 @@ local function nextHistPollOffset()
       return 1 + math.min(30, math.floor(i / 5) * 5)
     end
   end
-  -- 3. Prefetch 1 lap page ahead & behind for instant zero-lag scrolling
-  if sc + 5 < tot then
-    local ahead = math.min(30, math.floor((sc + 5) / 8) * 8)
-    if not lc[ahead] then me.histPrefetching = true; return 0x80 + ahead end
+  -- 3. Proactively preload the entire 35-lap window (laps first, then splits) so scrolling never shows "..."
+  for p = 0, math.min(30, math.max(0, tot - 1)), 8 do
+    if not lc[p] then me.histPrefetching = true; return 0x80 + p end
   end
-  if sc > 0 then
-    local behind = math.max(0, math.floor((sc - 1) / 8) * 8)
-    if not lc[behind] then me.histPrefetching = true; return 0x80 + behind end
+  for p = 0, math.min(30, math.max(0, tot - 1)), 5 do
+    if not spc[p] then me.histPrefetching = true; return 1 + p end
   end
-  -- 4. Prefetch 1 split page ahead & behind
-  if sc + 5 < tot then
-    local aheadS = math.min(30, math.floor((sc + 5) / 5) * 5)
-    if not spc[aheadS] then me.histPrefetching = true; return 1 + aheadS end
-  end
-  if sc > 0 then
-    local behindS = math.max(0, math.floor((sc - 1) / 5) * 5)
-    if not spc[behindS] then me.histPrefetching = true; return 1 + behindS end
-  end
-  -- 5. Cache is warm: alternate live refresh of visible laps & splits
+  -- 4. Cache is fully warm: alternate live refresh of visible laps & splits
   me.histSplitAlt = 1 - (me.histSplitAlt or 0)
   if me.histSplitAlt == 1 then
     return 1 + math.min(30, sc)
@@ -802,7 +791,14 @@ local function parseHistPage(d)
     local cnt = math.min(8, bit32.band(cb, 0x0F))
     local newTot = d[7] or cnt
     local respStart = d[8] or 0
-    if me.histTotal ~= newTot then
+    local delta = newTot - (me.histTotal or 0)
+    if delta > 0 and delta <= 5 and (me.histTotal or 0) > 0 then
+      -- Shift cached laps & splits by +delta when live laps arrive instead of wiping cache!
+      local nL, nS = {}, {}
+      for k, v in pairs(me.lapCache or {}) do nL[k + delta] = v end
+      for k, v in pairs(me.splitCache or {}) do nS[k + delta] = v end
+      me.lapCache, me.splitCache = nL, nS
+    elseif delta < 0 then
       me.lapCache = {}
       me.splitCache = {}
     end
@@ -815,8 +811,8 @@ local function parseHistPage(d)
       if not r then r = {}; me.myLaps[i] = r end
       local idLo = d[base] or 0
       local idHi = d[base + 1] or 0
-      local num = d[base + 2] or 0
       local lf = d[base + 3] or 0
+      local num = (d[base + 2] or 0) + bit32.rshift(lf, 2) * 256
       local scr = bit32.btest(lf, 0x01)
       local pb = bit32.btest(lf, 0x02)
       local cs = (d[base + 4] or 0) + (d[base + 5] or 0) * 256
@@ -1149,7 +1145,7 @@ local function pollTelemetry()
 
   local fastScan = (not hasEverConnected) or offlineNow
   local histWarm = (not wizMode and not claimMode and tab == 3 and me.histPrefetching)
-  local pollPeriod = kbMode and 90 or (histWarm and 14 or (fastScan and 55 or 40))
+  local pollPeriod = kbMode and 90 or (histWarm and 8 or (fastScan and 55 or 40))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local poff = composePollOffset(activeBaseOffset(), now, fastScan)

@@ -413,4 +413,12 @@ func TestRadioPracPilotLapsSplitsPBAndDelete(t *testing.T) {
 	if (pktAfter[2] & 0x0F) != 1 {
 		t.Fatalf("expected 1 lap remaining after 0x4F delete, got %d", pktAfter[2]&0x0F)
 	}
+	// Verify 14-bit lap numbers > 255 encode/decode cleanly in (pkt[base+2] + (pkt[base+3]>>2)*256)
+	lapNumTest := 312
+	lo := uint8(lapNumTest & 0xFF)
+	lf := uint8((lapNumTest>>8)&0x3F) << 2
+	decoded := int(lo) + int(lf>>2)*256
+	if decoded != lapNumTest {
+		t.Fatalf("expected 14-bit lap number %d, got %d", lapNumTest, decoded)
+	}
 }

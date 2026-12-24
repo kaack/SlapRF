@@ -5287,8 +5287,8 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 			lp := myLaps[i]
 			base := 6 + count*6
 			binary.LittleEndian.PutUint16(pkt[base:base+2], uint16(lp.LapID&0xFFFF))
-			pkt[base+2] = radioClampU8(lp.LapNumber)
-			var lf uint8
+			pkt[base+2] = uint8(lp.LapNumber & 0xFF)
+			var lf uint8 = uint8((lp.LapNumber>>8)&0x3F) << 2
 			if lp.Invalidated {
 				lf |= 1 << 0
 			}
