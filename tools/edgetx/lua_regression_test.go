@@ -182,6 +182,50 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		}
 	}
 
+	// Regression: catch any Lua local function called before its declaration (without prior `local <name>` forward-decl),
+	// which causes `attempt to call a nil value (global '<name>')` at runtime (e.g. seekHistBase -> pushCRSF).
+	localFnRe := regexp.MustCompile(`^local function ([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
+	for _, fname := range []string{
+		"SlapRF.lua",
+		"SlapRF/ui_prim.lua", "SlapRF/ui_net.lua", "SlapRF/ui_sig.lua",
+		"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/rp_color.lua", "SlapRF/pp_color.lua",
+		"SlapRF/boot_mono.lua", "SlapRF/rd_mono.lua", "SlapRF/pd_mono.lua", "SlapRF/rp_mono.lua", "SlapRF/pp_mono.lua",
+	} {
+		b, err := os.ReadFile(fname)
+		if err != nil {
+			t.Fatalf("read %s: %v", fname, err)
+		}
+		lines := strings.Split(string(b), "\n")
+		for idx, ln := range lines {
+			m := localFnRe.FindStringSubmatch(ln)
+			if len(m) < 2 {
+				continue
+			}
+			fnName := m[1]
+			// Check if any earlier top-level/body line calls fnName(...) without a prior `local fnName` forward decl
+			fwdRe := regexp.MustCompile(`\blocal\s+` + regexp.QuoteMeta(fnName) + `\b`)
+			callRe := regexp.MustCompile(`(^|[^A-Za-z0-9_.:])` + regexp.QuoteMeta(fnName) + `\s*\(`)
+			hasFwd := false
+			for j := 0; j < idx; j++ {
+				trimmed := strings.TrimSpace(lines[j])
+				if strings.HasPrefix(trimmed, "--") {
+					continue
+				}
+				if codeIdx := strings.Index(trimmed, "--"); codeIdx >= 0 {
+					trimmed = trimmed[:codeIdx]
+				}
+				if fwdRe.MatchString(trimmed) {
+					hasFwd = true
+					break
+				}
+				if callRe.MatchString(trimmed) {
+					t.Errorf("%s:%d calls local function %s() before its declaration on line %d (missing `local %s` forward declaration)", fname, j+1, fnName, idx+1, fnName)
+				}
+			}
+			_ = hasFwd
+		}
+	}
+
 	// Regression: boot_color.lua and boot_mono.lua must use exact backend opcodes 0x31 (DIR_SELECT_RACE) and 0x33 (DIR_SELECT_PRAC).
 	for _, fname := range []string{"SlapRF/boot_color.lua", "SlapRF/boot_mono.lua"} {
 		b, err := os.ReadFile(fname)
@@ -604,6 +648,35 @@ do
   pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 }) -- tap BEST pill -> triggers seekHistBase
   nowTick = nowTick + 20
   pp.run(0, nil)
+  -- Regression: Break row visible + jog-wheel NEXT across break must stay inside Laps table, and RTN exits table first before leaving page
+  local h5 = { 0xEA, 0xCE, 0x53, 0x16, 0x85, 5, 10, 0 }
+  for k = 0, 4 do
+    local p = 9 + k * 6
+    h5[p]=10-k; h5[p+1]=0; h5[p+2]=10-k; h5[p+3]=(k==2 and 2 or 0); h5[p+4]=0x34; h5[p+5]=0x05
+  end
+  for i = 39, 56 do h5[i] = 0 end
+  local h6 = { 0xEA, 0xCE, 0x53, 0x16, 0xFE, 6, 3, 0 }
+  for i = 9, 56 do h6[i] = 0 end
+  h6[49] = 0x33; h6[50] = 0x05; h6[51] = 2; h6[53] = 95 -- breakSec=95s after row 2!
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h5 }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h6 }
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  for _ = 1, 5 do pp.run(EVT_VIRTUAL_NEXT, nil) end
+  nowTick = nowTick + 20
+  drawnTexts = {}
+  pp.run(0, nil)
+  local stillOnLaps = false
+  for _, t in ipairs(drawnTexts) do if t == "Laps" then stillOnLaps = true end end
+  assert(stillOnLaps, "expected scrolling across Break row to stay on Laps page")
+  -- First RTN exits the Laps table (still on Laps page); second RTN leaves Laps page
+  pp.run(EVT_VIRTUAL_EXIT, nil)
+  nowTick = nowTick + 20
+  drawnTexts = {}
+  pp.run(0, nil)
+  local stillLapsAfterFirstRtn = false
+  for _, t in ipairs(drawnTexts) do if t == "Laps" then stillLapsAfterFirstRtn = true end end
+  assert(stillLapsAfterFirstRtn, "expected first RTN to exit Laps table, not leave Laps page")
   lcd.drawText = origDrawText
 end
 
