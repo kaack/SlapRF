@@ -249,6 +249,17 @@ static bool extractJsonUidHex(const char *json, char *outHex13)
 }
 
 static bool gElrsUidSynced = false;
+static bool gWifiAdminUnlocked = false;
+
+static bool isBackpackAdminAuthorized()
+{
+  if (gApActive || gWifiAdminUnlocked) return true;
+  if (gCfg.uidHex[0] == 0) return false;
+  String k = gWeb.header("X-Backpack-Key");
+  k.trim();
+  k.replace(":", "");
+  return k.length() == 12 && strcasecmp(k.c_str(), gCfg.uidHex) == 0;
+}
 
 static void refreshElrsUidSyncedFlag()
 {
@@ -905,6 +916,7 @@ static void processMspByteFromELRS(uint8_t c)
         }
         else if (func == MSP_ELRS_SET_TX_BACKPACK_WIFI_MODE)
         {
+          gWifiAdminUnlocked = true;
           if (WiFi.status() != WL_CONNECTED)
           {
             startFallbackAP();
@@ -1891,7 +1903,7 @@ static void probeForSlapRFServer(uint32_t now)
 }
 
 // ---------------- Lightweight Web Status, Config & Wi-Fi OTA Server ----------------
-static String buildStatusJson()
+static String buildStatusJson(bool includeUid = false)
 {
   bool wifiUp = (WiFi.status() == WL_CONNECTED);
   IPAddress ip = wifiUp ? WiFi.localIP() : WiFi.softAPIP();
@@ -1901,12 +1913,12 @@ static String buildStatusJson()
   char buf[520];
   snprintf(
     buf, sizeof(buf),
-    "{\"version\":\"%s\",\"uid\":\"%s\",\"uidSynced\":%s,\"ssid\":\"%s\",\"savedCount\":%u,\"ip\":\"%u.%u.%u.%u\",\"rssi\":%d,"
+    "{\"version\":\"%s\",%s\"uidSynced\":%s,\"ssid\":\"%s\",\"savedCount\":%u,\"ip\":\"%u.%u.%u.%u\",\"rssi\":%d,"
     "\"configuredHost\":\"%s\",\"configuredPort\":%u,\"discoveredIp\":\"%u.%u.%u.%u\","
     "\"serverPort\":%u,\"connected\":%s,\"authRequired\":%s,\"mode\":\"%s\",\"label\":\"%s\","
     "\"frameBytes\":%u,\"freeHeap\":%u}",
     SLAPRF_BP_VERSION,
-    gCfg.uidHex,
+    includeUid ? (String("\"uid\":\"") + gCfg.uidHex + "\",").c_str() : "",
     gElrsUidSynced ? "true" : "false",
     gCfg.wifiSsid,
     (unsigned)gCfg.savedCount,
@@ -1980,6 +1992,13 @@ static void setupWebRoutes()
     String newSsid = gCfg.wifiSsid;
     String newPass = "";
     bool hasPassArg = false;
+    bool wantsMutate = gWeb.hasArg("ssid") || gWeb.hasArg("pass") || gWeb.hasArg("host") || gWeb.hasArg("port") || gWeb.hasArg("auth");
+    bool authed = isBackpackAdminAuthorized();
+    if (wantsMutate && !authed)
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
     if (gWeb.hasArg("ssid"))
     {
       String s = gWeb.arg("ssid");
@@ -2035,7 +2054,7 @@ static void setupWebRoutes()
       gServerKnown = false;
       saveConfigToEEPROM();
     }
-    gWeb.send(200, "application/json", buildStatusJson());
+    gWeb.send(200, "application/json", buildStatusJson(authed));
     if (wifiChanged && newSsid.length() > 0)
     {
       connectToWifi(gCfg.savedNets[0].ssid, gCfg.savedNets[0].pass, true);
@@ -2044,18 +2063,26 @@ static void setupWebRoutes()
 
   gWeb.on("/slaprf", HTTP_GET, handleSlaprf);
   gWeb.on("/status", HTTP_GET, handleSlaprf);
-  auto handleResetUid = []() {
+  gWeb.on("/reset-uid", HTTP_POST, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
     uint8_t mac[6] = {0};
     WiFi.macAddress(mac);
     snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     gElrsUidSynced = false;
     saveConfigToEEPROM();
     logBpTrace("RESET_UID %s", gCfg.uidHex);
-    gWeb.send(200, "application/json", buildStatusJson());
-  };
-  gWeb.on("/reset-uid", HTTP_POST, handleResetUid);
-  gWeb.on("/reset-uid", HTTP_GET, handleResetUid);
+    gWeb.send(200, "application/json", buildStatusJson(true));
+  });
   gWeb.on("/trace", HTTP_GET, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
     String out = "";
     for (uint8_t i = 0; i < 16; ++i)
     {
@@ -2080,8 +2107,9 @@ static void setupWebRoutes()
       }
       else
       {
+        int code = (gOtaErr == "Unauthorized") ? 401 : 500;
         String msg = String("{\"status\":\"error\",\"msg\":\"") + gOtaErr + "\"}";
-        gWeb.send(500, "application/json", msg);
+        gWeb.send(code, "application/json", msg);
       }
     },
     []() {
@@ -2091,6 +2119,11 @@ static void setupWebRoutes()
         gOtaInProgress = true;
         gOtaOk = false;
         gOtaErr = "";
+        if (!isBackpackAdminAuthorized())
+        {
+          gOtaErr = "Unauthorized";
+          return;
+        }
 #if defined(PLATFORM_ESP8266)
         WiFiUDP::stopAll();
         uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
@@ -2123,6 +2156,8 @@ static void setupWebRoutes()
     }
   );
 
+  const char *collectHdrs[] = { "X-Backpack-Key" };
+  gWeb.collectHeaders(collectHdrs, (size_t)1);
   gWeb.begin();
 }
 

@@ -124,9 +124,10 @@ When the Backpack is already connected to the local 2.4 GHz Wi-Fi network, inspe
 
 ```bash
 BP_HOST="elrs_txbp.local" # or explicit LAN IP such as 192.168.1.28
-curl -s "http://${BP_HOST}/status"
-curl -s "http://${BP_HOST}/trace"
-curl -s -m 30 -F "update=@.pio/build/slaprf_txbp_esp8285/firmware.bin.gz;filename=firmware.bin.gz" "http://${BP_HOST}/update"
+BP_KEY="44F381E29B0D"     # radio's 12-hex ELRS UID (or enable Backpack Wi-Fi Mode in elrsV3.lua)
+curl -s -H "X-Backpack-Key: ${BP_KEY}" "http://${BP_HOST}/status"
+curl -s -H "X-Backpack-Key: ${BP_KEY}" "http://${BP_HOST}/trace"
+curl -s -m 30 -H "X-Backpack-Key: ${BP_KEY}" -F "update=@.pio/build/slaprf_txbp_esp8285/firmware.bin.gz;filename=firmware.bin.gz" "http://${BP_HOST}/update"
 # Expected response: {"status":"ok","msg":"Flashed! Rebooting..."}
 ```
 
