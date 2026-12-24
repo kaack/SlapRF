@@ -772,9 +772,10 @@ local function parseHistPage(d)
   if cb == 0xFE then
     me.histSectorCount = math.min(4, d[7] or 0)
     local respStart = d[8] or 0
+    local bMask = d[52] or 0
     if not me.splitCache then me.splitCache = {} end
     for row = 0, 4 do
-      local rSp = {}
+      local rSp = { breakAfter = bit32.btest(bMask, bit32.lshift(1, row)) }
       for si = 1, 4 do
         local pos = 9 + row * 8 + (si - 1) * 2
         local val = (d[pos] or 0) + (d[pos + 1] or 0) * 256
@@ -2424,8 +2425,11 @@ local function drawColorUI(now)
         else
           local rowCol = r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT)
           lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol)
+          if r.pb and not r.scratched then
+            drawPill(66, ry + 9, 24, 16, "PB", C_GOOD, C_GOOD_BG, C_GOOD_BORD, foc and C_SURF2 or C_SURF, true)
+          end
+          local rowSp = me.splitCache and me.splitCache[absIdx]
           if secCols then
-            local rowSp = me.splitCache and me.splitCache[absIdx]
             for si = 1, #secCols do
               local sp = rowSp and rowSp[si]
               local dotX = secCols[si] - 18
@@ -2444,7 +2448,7 @@ local function drawColorUI(now)
               dTxt = "PB"
             elseif (me.pbCs or 0) > 0 and (r.cs or 0) > 0 then
               local diff = (r.cs - me.pbCs) / 100.0
-              dTxt = (diff <= 0.005) and "PB" or string.format("+%.2fs", diff)
+              dTxt = (diff <= 0.005) and "PB" or string.format("+%.2f", diff)
             end
             lcd.drawText(260, vcenter(ry, 34, FH_SML), dTxt, (r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT2)) + RIGHT + SMLSIZE)
           end
@@ -2459,6 +2463,17 @@ local function drawColorUI(now)
           if r.scratched then
             lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
           end
+        end
+      end
+      -- Draw pack / flight-stint BREAK dividers on top of row boundaries so focused rows never paint over them
+      for i = 1, cnt - 1 do
+        local rowSp = me.splitCache and me.splitCache[sc + i - 1]
+        if rowSp and rowSp.breakAfter then
+          local by = 70 + i * 34
+          lcd.drawLine(14, by, 8 + rowW - 14, by, DOTTED, C_BORD_HI)
+          local midX = 8 + math.floor(rowW / 2)
+          lcd.drawFilledRectangle(midX - 24, by - 5, 48, 11, C_BG)
+          lcd.drawText(midX, by - 5, "BREAK", C_TEXT2 + CENTER + (TINSIZE or SMLSIZE))
         end
       end
       if hasBar then
