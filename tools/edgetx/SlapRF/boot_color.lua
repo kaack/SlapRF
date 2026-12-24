@@ -721,11 +721,11 @@ local function launchDirectorEvent(row, activate)
   if row.isPractice then
     local flags = (activate and 1 or 0) + 0x80
     sendCmd(CMD_DIR_SELECT_PRAC, row.idx1, flags, "Opening " .. clipStr(row.name, 12))
-    pendingLaunch = { launch = "pd", mySlot = st.mySlot, myName = st.myName }
+    pendingLaunch = { launch = "pd", mySlot = st.mySlot, myName = st.myName, canDirect = true }
   else
     local flags = (activate and 2 or 0) + 0x80
     sendCmd(CMD_DIR_SELECT_RACE, row.idx1, flags, "Opening " .. clipStr(row.name, 12))
-    pendingLaunch = { launch = "rd", mySlot = st.mySlot, myName = st.myName }
+    pendingLaunch = { launch = "rd", mySlot = st.mySlot, myName = st.myName, canDirect = true }
   end
 end
 
@@ -872,7 +872,7 @@ local function drawColorUI(now)
       addIconBtn(8, by, 226, 40, "RESUME", "arrow", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         local tgt = reentry.target
         reentry = nil
-        pendingLaunch = { launch = tgt, mySlot = st.mySlot, myName = st.myName }
+        pendingLaunch = { launch = tgt, mySlot = st.mySlot, myName = st.myName, canDirect = st.isDirector or (tgt == "rd" or tgt == "pd") }
       end, "RE_RESUME", true, 7, C_BG)
       addIconBtn(246, by, 226, 40, "FULL WIZARD", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
@@ -922,7 +922,7 @@ local function drawColorUI(now)
       addIconBtn(246, by, 226, 40, "RESUME ACTIVE", "arrow", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         local alt = reentry.altTarget
         reentry = nil
-        if alt then pendingLaunch = { launch = alt, mySlot = st.mySlot, myName = st.myName } else step = 3 end
+        if alt then pendingLaunch = { launch = alt, mySlot = st.mySlot, myName = st.myName, canDirect = st.isDirector or (alt == "rd" or alt == "pd") } else step = 3 end
       end, "RE_ALT", true, 7, C_BG)
     end
 
@@ -1190,7 +1190,7 @@ local function drawColorUI(now)
       if hasEv then
         addIconBtn(8, 178, 464, 54, isPrac and "JOIN PRACTICE" or "JOIN RACE", "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
           sendCmd(CMD_PILOT_JOIN_EVENT, isPrac and 0 or 1, 0, isPrac and "Joined Practice" or "Checked In to Race")
-          pendingLaunch = { launch = isPrac and "pp" or "rp", mySlot = st.mySlot, myName = st.myName }
+          pendingLaunch = { launch = isPrac and "pp" or "rp", mySlot = st.mySlot, myName = st.myName, canDirect = st.isDirector }
         end, "JOIN_EV", false, 8)
       else
         addIconBtn(8, 178, 304, 54, "REFRESH", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() lastPollTick = 0; uiDirty = true end, "REFRESH", false, 8)

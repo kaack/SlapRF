@@ -21,6 +21,31 @@ test("boot_color re-entry flow (checking -> wifi ok -> server ok -> ready)", fun
   boot.run(0, nil)
 end)
 
+test("boot_color re-entry preserves canDirect=true when director resumes pp/rp", function()
+  local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  boot.init({ savedTarget = "pp" })
+  boot.run(0, nil)
+  local bp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 127, 0, 0, 1, 0x01, 0, 0, 127, 0, 0, 1, 0x9A, 0x1F }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp }
+  nowTick = nowTick + 30
+  boot.run(0, nil)
+  -- fl = 0x80 | 0x01 (uidBound) | 0x02 (isDirector) | 0x04 (hasActivePrac)
+  local ev = { 0xEA, 0xCE, 0x53, 0x1C, 0x80 + 0x01 + 0x02 + 0x04, 1, 0x11, 0, 1, 1 }
+  local nm = "OneEye  "
+  for i = 1, 8 do ev[10 + i] = string.byte(nm, i) end
+  ev[19] = 1; ev[20] = 0x23; ev[21] = 5; ev[22] = 0; ev[23] = 4
+  local evn = "Thursday Practice Night"
+  for i = 1, 33 do ev[23 + i] = (i <= #evn) and string.byte(evn, i) or 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev }
+  nowTick = nowTick + 30
+  boot.run(0, nil)
+  nowTick = nowTick + 30
+  local res = boot.run(EVT_VIRTUAL_ENTER, nil)
+  assertTrue(type(res) == "table", "expected launch handoff table on RESUME")
+  assertEq(res.launch, "pp", "launch target")
+  assertEq(res.canDirect, true, "director resuming pp must keep canDirect=true so DIR/PILOT switcher stays visible")
+end)
+
 test("pd_color enters every menu tab cleanly", function()
   local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
   pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })

@@ -448,10 +448,10 @@ end
 local function launchDirectorEvent(row, activate)
   if row.isPractice then
     sendCmd(CMD_DIR_SELECT_PRAC, row.idx1, (activate and 1 or 0) + 0x80, "Opening...")
-    pendingLaunch = { launch = "pd", mySlot = st.mySlot, myName = st.myName }
+    pendingLaunch = { launch = "pd", mySlot = st.mySlot, myName = st.myName, canDirect = true }
   else
     sendCmd(CMD_DIR_SELECT_RACE, row.idx1, (activate and 2 or 0) + 0x80, "Opening...")
-    pendingLaunch = { launch = "rd", mySlot = st.mySlot, myName = st.myName }
+    pendingLaunch = { launch = "rd", mySlot = st.mySlot, myName = st.myName, canDirect = true }
   end
 end
 
@@ -670,7 +670,7 @@ local function drawUI(now)
       if hasEv then
         drawBtn(2, 51, LCD_W - 4, 12, isPrac and "JOIN PRACTICE" or "JOIN RACE", function()
           sendCmd(CMD_PILOT_JOIN_EVENT, isPrac and 0 or 1, 0, "Joined!")
-          pendingLaunch = { launch = isPrac and "pp" or "rp", mySlot = st.mySlot, myName = st.myName }
+          pendingLaunch = { launch = isPrac and "pp" or "rp", mySlot = st.mySlot, myName = st.myName, canDirect = st.isDirector }
         end)
       else
         drawBtn(2, 51, LCD_W - 4, 12, "REFRESH", function() lastPollTick = 0; setToast("Refreshing...", 80) end)

@@ -101,7 +101,8 @@ local function run(event, touch)
     if type(r) == "table" and r.launch then
       -- Boot wizard handed off to pp / rp / pd / rd
       writeSavedTarget(r.launch)
-      lastMeta = { mySlot = r.mySlot, myName = r.myName, canDirect = (r.launch == "rd" or r.launch == "pd") }
+      local canDir = (r.canDirect ~= nil) and r.canDirect or (r.launch == "rd" or r.launch == "pd")
+      lastMeta = { mySlot = r.mySlot, myName = r.myName, canDirect = canDir }
       switchTarget(r.launch, { skipSplash = true, skipWizard = true, unified = true, canDirect = lastMeta.canDirect, mySlot = r.mySlot, myName = r.myName })
       return 0
     elseif r == "SWITCH_TO_PILOT" then
