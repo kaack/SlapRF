@@ -136,6 +136,12 @@ button {
   padding: 4px 20px 48px;
 }
 
+.admin-area {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .brand {
   display: flex;
   align-items: center;

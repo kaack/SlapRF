@@ -138,6 +138,8 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     const r = await fetch(url, opt);
     if (r.status === 401) {
       $('lockBar')?.classList.add('is-visible');
+      const admin = $('adminArea');
+      if (admin) admin.hidden = true;
       toast('Enter the ELRS UID or enable Backpack WiFi to make changes.');
       throw new Error('401');
     }
@@ -161,7 +163,9 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     else setLinkPill('No server', 'warn');
 
     $('lockBar').classList.toggle('is-visible', !d.adminUnlocked);
-    // Re-measure (see more) now that the lock card may have just become visible.
+    const admin = $('adminArea');
+    if (admin) admin.hidden = !d.adminUnlocked;
+    // Re-measure (see more) now that the lock card or admin panels may have just become visible.
     if (typeof window !== 'undefined' && window.dispatchEvent && typeof Event === 'function') {
       window.dispatchEvent(new Event('resize'));
     }
