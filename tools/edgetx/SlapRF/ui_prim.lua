@@ -21,7 +21,9 @@ end
 -- Short audible click so every tap / ENTER on a button confirms it registered.
 function M.fire(b, touch)
   if not b or not b.action then return end
-  if playTone then playTone(1700, 18, 0, PLAY_NOW or 0) end
+  -- >= 30 ms + PLAY_NOW so the click survives EdgeTX "Beep Length: Short/Extra Short" (same as keyboard taps)
+  if playTone then playTone(1560, 34, 0, PLAY_NOW or 0, -18) end
+  if playHaptic then playHaptic(12, 0) end
   b.action(touch)
 end
 
