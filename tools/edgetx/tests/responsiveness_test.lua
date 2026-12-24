@@ -427,12 +427,20 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
   assertEq(idleRedraws, 0, "Schedule must execute 0 idle redraws across round-robin 0x1D polls")
 
   -- Jog-wheel steps across the 5 Schedule heat rows must partial-repaint in <= 10 LVGL ops!
-  for step = 1, 3 do
+  for step = 1, 4 do
     nowTick = nowTick + 4
     local wSt = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
     assertTrue(wSt.lvgl > 0 and wSt.lvgl <= 10, "Schedule row wheel step must use <= 10 LVGL ops (got " .. tostring(wSt.lvgl) .. ")")
     assertTrue(wSt.pixels < 7000, "Schedule row wheel step must fill < 7,000 px (got " .. tostring(wSt.pixels) .. ")")
   end
+  -- Rolling past row 5 (into Heat 6) must partial-repaint ONLY the 5-row list window, never a full 480x272 screen wipe!
+  nowTick = nowTick + 4
+  local schedScrollText = {}
+  local schedScrollOps = measureLcdOps(function()
+    schedScrollText = captureDrawText(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  end)
+  assertContains(schedScrollText, "H6", "Schedule jog-wheel scroll past row 5 must reveal Heat 6")
+  assertTrue(schedScrollOps.pixels < 95000, "Schedule scroll past row 5 must partial-repaint list window only (got px=" .. tostring(schedScrollOps.pixels) .. ")")
 
   -- 2) Return to Menu and open Pilots Roster (tab == 5)
   nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
@@ -1371,9 +1379,13 @@ test("Touch-drag swipe scrolling scrolls Pilots Roster smoothly and swallows fin
   nowTick = nowTick + 4
   rd.run(EVT_TOUCH_SLIDE, { x = 160, y = 170 })
   nowTick = nowTick + 4
-  local afterSlide = captureDrawText(function() rd.run(EVT_TOUCH_SLIDE, { x = 160, y = 140 }) end)
+  local afterSlide = {}
+  local slideOps = measureLcdOps(function()
+    afterSlide = captureDrawText(function() rd.run(EVT_TOUCH_SLIDE, { x = 160, y = 140 }) end)
+  end)
   -- Pilots 1..5 were originally shown; after dragging up 60px (2 rows), Pilot 6/7 must be visible!
   assertContains(afterSlide, "Pil7", "dragging finger up must scroll Pilots Roster down in real time")
+  assertTrue(slideOps.pixels < 95000, "scrolling Pilots Roster past row 5 must partial-repaint list window only (got px=" .. tostring(slideOps.pixels) .. ")")
 
   -- Lifting finger (EVT_TOUCH_BREAK) must be swallowed and NOT enter inline edit on the row under the finger
   nowTick = nowTick + 4
