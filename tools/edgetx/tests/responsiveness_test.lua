@@ -459,11 +459,11 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
   end
   assertEq(idleRedraws, 0, "RD Pilots Roster must execute 0 idle redraws across multi-chunk 0x12 polls")
 
-  -- Jog-wheel step from Pilot 1 -> Pilot 2 must partial-repaint only 2 rows (< 50,000 px vs >200,000 px full screen)
+  -- Jog-wheel step from Pilot 1 -> Pilot 2 must repaint ONLY the 15px focus gutter (<= 6 LVGL ops, < 2,000 px)!
   nowTick = nowTick + 4
   local rosStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
-  assertTrue(rosStep.lvgl > 0 and rosStep.lvgl <= 40, "RD Roster wheel step must partial-repaint (got lvgl=" .. tostring(rosStep.lvgl) .. ")")
-  assertTrue(rosStep.pixels < 50000, "RD Roster wheel step must not full-screen wipe (got px=" .. tostring(rosStep.pixels) .. ")")
+  assertTrue(rosStep.lvgl > 0 and rosStep.lvgl <= 6, "RD Roster wheel step must repaint focus gutter in <= 6 LVGL ops (got lvgl=" .. tostring(rosStep.lvgl) .. ")")
+  assertTrue(rosStep.pixels < 2000, "RD Roster wheel step must only paint focus gutter (got px=" .. tostring(rosStep.pixels) .. ")")
 
   -- Press ENTER to edit Pilot 2 inline, then roll wheel across [Toggle] -> [AWY] -> [DQ]: single-row repaint!
   nowTick = nowTick + 4
@@ -498,11 +498,11 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
   end
   assertEq(idleRedraws, 0, "RD Flight Queue must execute 0 idle redraws across multi-chunk 0x12 polls")
 
-  -- Jog-wheel step on Queue rows + inline [+ Queue / - Dequeue] <-> [AWY|RDY] sub-control cycling
+  -- Jog-wheel step on Queue rows must repaint ONLY the 15px focus gutter (<= 6 LVGL ops, < 2,000 px)!
   nowTick = nowTick + 4
   local qStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
-  assertTrue(qStep.lvgl > 0 and qStep.lvgl <= 40, "RD Queue wheel step must partial-repaint (got lvgl=" .. tostring(qStep.lvgl) .. ")")
-  assertTrue(qStep.pixels < 50000, "RD Queue wheel step must not full-screen wipe")
+  assertTrue(qStep.lvgl > 0 and qStep.lvgl <= 6, "RD Queue wheel step must repaint focus gutter in <= 6 LVGL ops (got lvgl=" .. tostring(qStep.lvgl) .. ")")
+  assertTrue(qStep.pixels < 2000, "RD Queue wheel step must only paint focus gutter (got px=" .. tostring(qStep.pixels) .. ")")
   nowTick = nowTick + 4
   rd.run(EVT_VIRTUAL_ENTER, nil)
   nowTick = nowTick + 4

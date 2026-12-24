@@ -2965,12 +2965,19 @@ local function drawColorUI(now)
               }
             end
           end
+          local function paintPracRosterFocus(foc, skipClear)
+            if not skipClear then lcd.drawFilledRectangle(10, ry + 4, 15, 24, C_SURF) end
+            if foc then
+              lcd.drawFilledRectangle(10, ry + 6, 3, 20, C_ACCENT)
+              drawChevron(19, ry + 16, 1, 4, C_ACCENT)
+            end
+          end
           local function paintPracRosterRow(foc, clearSurf)
-            local rowBg = foc and C_SURF2 or C_SURF
-            if foc or clearSurf then
+            local rowBg = C_SURF
+            if clearSurf then
               lcd.drawFilledRectangle(9, ry, rowW - 2, 32, rowBg)
             end
-            if foc then drawChevron(16, ry + 16, 1, 4, C_ACCENT) end
+            paintPracRosterFocus(foc, true)
             if hasPilot then
               local isEd = (rosterEditSlot == pObj.slot)
               local togFoc = isEd and (rosterEditSub == 1)
@@ -2988,7 +2995,7 @@ local function drawColorUI(now)
               lcd.drawText(34, vcenter(ry, 32, FH_STD), "...", C_MUTED)
             end
           end
-          buttons[rIdx].repaint = function(foc) paintPracRosterRow(foc, true) end
+          buttons[rIdx].repaint = paintPracRosterFocus
           if rowEditing then
             st.rosterEditRepaint = function() paintPracRosterRow(true, true) end
           end

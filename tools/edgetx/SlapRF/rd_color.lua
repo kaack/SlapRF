@@ -4479,12 +4479,19 @@ local function drawColorUI(now)
               end
             end
           end
+          local function paintRosterFocus(foc, skipClear)
+            if not skipClear then lcd.drawFilledRectangle(10, ry + 4, 15, 24, C_SURF) end
+            if foc then
+              lcd.drawFilledRectangle(10, ry + 6, 3, 20, C_ACCENT)
+              drawChevron(19, ry + 16, 1, 4, C_ACCENT)
+            end
+          end
           local function paintRosterRow(foc, clearSurf)
-            local rowBg = foc and C_SURF2 or C_SURF
-            if foc or clearSurf then
+            local rowBg = C_SURF
+            if clearSurf then
               lcd.drawFilledRectangle(9, ry, rowW - 2, 32, rowBg)
             end
-            if foc then drawChevron(16, ry + 16, 1, 4, C_ACCENT) end
+            paintRosterFocus(foc, true)
             if hasPilot then
               local isEd = (rosterEditSlot == pObj.slot)
               local togFoc = (not togDis) and isEd and (rosterEditSub == 1)
@@ -4512,7 +4519,7 @@ local function drawColorUI(now)
               lcd.drawText(68, vcenter(ry, 32, FH_STD), "...", C_MUTED)
             end
           end
-          buttons[rIdx].repaint = function(foc) paintRosterRow(foc, true) end
+          buttons[rIdx].repaint = paintRosterFocus
           if rowEditing then
             st.rosterEditRepaint = function() paintRosterRow(true, true) end
           end
@@ -4765,12 +4772,19 @@ local function drawColorUI(now)
             end,
           }
         end
+        local function paintQueueFocus(foc, skipClear)
+          if not skipClear then lcd.drawFilledRectangle(10, ry + 4, 15, 24, C_SURF) end
+          if foc then
+            lcd.drawFilledRectangle(10, ry + 6, 3, 20, C_ACCENT)
+            drawChevron(19, ry + 16, 1, 4, C_ACCENT)
+          end
+        end
         local function paintQueueRow(foc, clearSurf)
-          local rowBg = foc and C_SURF2 or C_SURF
-          if foc or clearSurf then
+          local rowBg = C_SURF
+          if clearSurf then
             lcd.drawFilledRectangle(9, ry, rowW - 2, 32, rowBg)
           end
-          if foc then drawChevron(16, ry + 16, 1, 4, C_ACCENT) end
+          paintQueueFocus(foc, true)
           if hasPilot then
             local isEd = (queueEditSlot == pObj.slot)
             local qs = pObj.qState or 0
@@ -4812,7 +4826,7 @@ local function drawColorUI(now)
             lcd.drawText(26, vcenter(ry, 32, FH_STD), "...", C_MUTED)
           end
         end
-        buttons[rIdx].repaint = function(foc) paintQueueRow(foc, true) end
+        buttons[rIdx].repaint = paintQueueFocus
         if rowEditing then
           st.queueEditRepaint = function() paintQueueRow(true, true) end
         end
@@ -6111,7 +6125,7 @@ local function handleEvents(event, touch)
     elseif listActive == "heats" then
       if curB and curB.isHeatRow and curB.rowPos == 5 and (st.heatScroll or 0) + 5 < (st.heatTotal or 0) then
         st.heatScroll = (st.heatScroll or 0) + 1
-        lastPollTick = 0
+        if not (st.heatCache and st.heatCache[st.heatScroll + 4]) then lastPollTick = 0 end
         uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
@@ -6119,7 +6133,7 @@ local function handleEvents(event, touch)
     elseif tab == 5 and rosterChPilot == nil and listActive == "roster" and not wizMode then
       if curB and curB.isRosterRow and curB.rowPos == 5 and (st.rosterScroll or 0) + 5 < (st.rosterTotal or 0) then
         st.rosterScroll = (st.rosterScroll or 0) + 1
-        lastPollTick = 0
+        if not (st.rosterCache and st.rosterCache[st.rosterScroll + 4]) then lastPollTick = 0 end
         uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
@@ -6130,7 +6144,7 @@ local function handleEvents(event, touch)
     elseif tab == 6 and listActive == "queue" and not wizMode then
       if curB and curB.isQueueRow and curB.rowPos == 5 and (st.queueScroll or 0) + 5 < (st.queueTotal or 0) then
         st.queueScroll = (st.queueScroll or 0) + 1
-        lastPollTick = 0
+        if not (st.queueCache and st.queueCache[st.queueScroll + 4]) then lastPollTick = 0 end
         uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
@@ -6174,7 +6188,7 @@ local function handleEvents(event, touch)
     elseif listActive == "heats" then
       if curB and curB.isHeatRow and curB.rowPos == 1 and (st.heatScroll or 0) > 0 then
         st.heatScroll = (st.heatScroll or 0) - 1
-        lastPollTick = 0
+        if not (st.heatCache and st.heatCache[st.heatScroll]) then lastPollTick = 0 end
         uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
@@ -6182,7 +6196,7 @@ local function handleEvents(event, touch)
     elseif tab == 5 and rosterChPilot == nil and listActive == "roster" and not wizMode then
       if curB and curB.isRosterRow and curB.rowPos == 1 and (st.rosterScroll or 0) > 0 then
         st.rosterScroll = (st.rosterScroll or 0) - 1
-        lastPollTick = 0
+        if not (st.rosterCache and st.rosterCache[st.rosterScroll]) then lastPollTick = 0 end
         uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
@@ -6193,7 +6207,7 @@ local function handleEvents(event, touch)
     elseif tab == 6 and listActive == "queue" and not wizMode then
       if curB and curB.isQueueRow and curB.rowPos == 1 and (st.queueScroll or 0) > 0 then
         st.queueScroll = (st.queueScroll or 0) - 1
-        lastPollTick = 0
+        if not (st.queueCache and st.queueCache[st.queueScroll]) then lastPollTick = 0 end
         uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
