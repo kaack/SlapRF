@@ -3,7 +3,7 @@
 -- Shared Splash -> Wi-Fi -> Pilot Profile -> Auto-Role Event Picker, then hot-loads the
 -- matching sub-app (Practice/Race x Pilot/Director) without replaying splash or bloating RAM.
 
-local IS_COLOR = (lcd.RGB ~= nil and LCD_W >= 320)
+local IS_COLOR = (lcd.RGB ~= nil and LCD_W >= 480 and LCD_H >= 272)
 local SUFFIX   = IS_COLOR and "_color.lua" or "_mono.lua"
 local LAST_STATE_PATH = "/LOGS/slaprf_last.txt"
 

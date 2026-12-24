@@ -57,13 +57,14 @@ Running a race usually traps one person behind a laptop table all day. With the 
 
 | Requirement | Details |
 | :--- | :--- |
-| Radio | An EdgeTX radio with a built-in ExpressLRS Wi-Fi backpack, including color touch radios (RadioMaster TX16S, TX15, Jumper T15, HelloRadio V16) and compact OLED or monochrome radios (RadioMaster Boxer, GX12, Zorro, Pocket, Jumper T14, T20 V2). |
+| Radio | A [supported EdgeTX radio](../supported-radios/) with a built-in ExpressLRS Wi-Fi backpack (`480 × 272` or higher Color Touch, or `128 × 64` Monochrome). |
 | Venue Wi-Fi | Any standard `2.4 GHz` Wi-Fi router or phone hotspot shared with the device running the SlapRF app. |
 | First-Time Install | About 3 minutes in your web browser using the [Radio Flasher](../flashing-and-installation/) and a USB-C data cable. |
 
 ## Next Steps
 
-{{< cards cols="3" >}}
+{{< cards cols="2" >}}
+  {{< card link="../supported-radios" title="Supported Radios" icon="device-mobile" subtitle="Check verified EdgeTX radios, backpack chips, screen sizes, and resolutions." >}}
   {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's ELRS Backpack chip and load the Lua app from your browser." >}}
   {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Join the venue Wi-Fi and link your radio to your pilot profile." >}}
   {{< card link="../web-portal-and-security" title="Web Portal & Security" icon="shield-check" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}

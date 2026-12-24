@@ -1,6 +1,6 @@
 ---
 title: Flashing & Installation
-weight: 2
+weight: 3
 ---
 
 Install SlapRF Link in two steps: flash the SlapRF Link firmware onto your radio's built-in ExpressLRS Backpack chip, and load the Lua app onto your radio SD card. Both steps run directly in your browser below.
@@ -9,7 +9,7 @@ Install SlapRF Link in two steps: flash the SlapRF Link firmware onto your radio
 
 ## Prerequisites
 
-- An EdgeTX radio with a built-in ExpressLRS module and TX Backpack (such as RadioMaster TX16S MKII/MK3, TX15, Boxer, GX12, Zorro, Pocket, TX12 MKII; Jumper T15, T15 DUO, T14, T20 V2, T-Pro S, Bumblebee, T18/T22 DUO; HelloRadio V16, V15, V14, V12; or Flysky PA01). External ExpressLRS modules are not supported.
+- A [supported EdgeTX radio](../supported-radios/) with a built-in ExpressLRS module and TX Backpack. External ExpressLRS modules are not supported.
 - A USB data cable connected to the radio's **USB-C data port** (not a charge-only port).
 - An active EdgeTX model that uses the built-in ExpressLRS module (`Internal RF` set to `CRSF`).
 
