@@ -42,4 +42,4 @@ SlapRF Link runs on EdgeTX radios with a built-in ExpressLRS TX module and an in
 
 - **Built-in ExpressLRS with TX Backpack**: The radio must use an internal ExpressLRS module with an `ESP8285` or `ESP32-C3` TX Backpack. External ExpressLRS modules and 4-in-1 multi-protocol versions are not supported.
 - **Display resolution**: Color radios require at least `480 × 272` pixels. Monochrome radios require `128 × 64` pixels on a `1.7"` or larger screen. Screenless transmitters and `1.3"` micro-OLED panels are not supported.
-- **EdgeTX `2.10` or newer**: Required for CRSF parameter routing and dynamic Lua script loading.
+- **EdgeTX `2.10` or newer** installed on the radio.

@@ -3,53 +3,53 @@ title: Web Portal & Security
 weight: 5
 ---
 
-The SlapRF Link TX Backpack serves a built-in web portal for managing Wi-Fi networks, ExpressLRS identity, SlapRF server settings, wireless OTA firmware updates, and live trace logs.
+Your radio's TX Backpack includes a built-in web page for managing saved Wi-Fi networks, your ExpressLRS binding phrase, SlapRF server settings, and wireless firmware updates from a phone or computer.
 
 ## Opening the Web Portal
 
-| Backpack Wi-Fi mode | Portal URL |
+| Radio Wi-Fi mode | Address to open |
 | :--- | :--- |
 | Hotspot mode (`SlapRF Link XXXX`, password `slaprflink`) | `http://10.0.0.1` |
-| Connected to local `2.4 GHz` Wi-Fi | `http://elrs_txbp.local` or `http://<backpack-ip>` |
+| Connected to venue `2.4 GHz` Wi-Fi | `http://elrs_txbp.local` or `http://<radio-ip>` |
 
-## Access Control & Unlocking
+*(Your radio's current IP address is shown at the top of the Lua app once connected to Wi-Fi.)*
 
-To prevent other devices on a shared venue Wi-Fi network from changing your radio settings or flashing firmware, all configuration and diagnostic endpoints are protected once your ExpressLRS UID is synced.
+## Keeping Your Radio Settings Private on Shared Wi-Fi
 
-| Backpack state | Web portal UI | API endpoints |
-| :--- | :--- | :--- |
-| Unsynced (`uidSynced = false`, fresh raw flash or after Clear UID) | Full UI open immediately, no login prompt. | Open for first-time setup. |
-| Hotspot or ELRS Wi-Fi mode | Full UI open immediately. | Open (physical action required on the radio to enable Hotspot). |
-| Synced on LAN (`uidSynced = true`) | Displays status tiles and the **Unlock admin controls** card only. All admin tabs stay hidden until unlocked. | Requires `X-Backpack-Key` header matching the 12-hex UID (`401 Unauthorized` otherwise). |
+At a race or practice day, dozens of people share the same venue Wi-Fi network. As soon as your radio has a binding phrase linked, the web portal locks its settings on venue Wi-Fi so nobody else on the network can change your Wi-Fi settings or flash your radio.
 
-### How to Unlock on LAN
+| When you open the portal | What you see |
+| :--- | :--- |
+| Brand-new flash (no binding phrase set yet) | Full settings open right away for initial setup. |
+| Hotspot mode (`http://10.0.0.1`) | Full settings open right away (since someone had to turn on Hotspot physically on your radio). |
+| Venue Wi-Fi after linking your binding phrase | Status summary and an **Unlock admin controls** prompt. Settings stay hidden until you unlock. |
 
-1. Open `http://elrs_txbp.local` (or the backpack's LAN IP).
-2. In the **Unlock admin controls** card, enter either:
-   - Your **ExpressLRS binding phrase** (hashed in the browser to your 12-character hex UID), or
-   - Your **12-character hex UID** (with or without colons).
-3. Click **Unlock**. The browser caches the derived key in `sessionStorage` for the active tab.
+### Unlocking on Venue Wi-Fi
 
-Even when unlocked, the **ELRS UID** status tile stays masked (`••••••••••••`) until you click the eye icon next to the label.
+1. Open `http://elrs_txbp.local` (or your radio's IP address) in your browser.
+2. Enter your **ExpressLRS binding phrase** (or 12-character hex UID) and click **Unlock**.
+3. Your browser stays unlocked until you close the tab.
 
-## Portal Sections
+Even after unlocking, your **ELRS UID** stays masked (`••••••••••••`) on screen until you click the eye icon next to it.
+
+## What You Can Manage
 
 ### Wi-Fi Tab
 
-- **Wi-Fi network**: Combobox that scans nearby `2.4 GHz` networks (click the magnifier icon inside the field to rescan) or accepts a typed hidden SSID. The password field disables automatically for open networks and pre-fills for saved networks.
-- **Saved networks**: Lists up to 5 stored Wi-Fi profiles with a green LED on the active network and **Join** / **Forget** actions.
+- **Wi-Fi network**: Pick a nearby `2.4 GHz` network from the dropdown (click the magnifier icon inside the box to scan again) or type a hidden network name, enter its password, and click **Save & connect**.
+- **Saved networks**: View up to 5 saved Wi-Fi networks, switch between them with **Join**, or remove old ones with **Forget**.
 
 ### ELRS & Server Tab
 
 - **Radio identity**:
-  - **Binding phrase**: Type your ExpressLRS binding phrase and leave the field (or press Enter) to save immediately. Setting a phrase updates the cached session key so your browser stays unlocked.
-  - **Sync from radio**: Arms a 30-second sync window on the backpack. If `SlapRF.lua` is open on the radio, it runs the CRSF bind handshake automatically; otherwise tap **Bind** in ExpressLRS Lua.
-  - **Clear synced UID**: Resets the backpack back to its MAC address (`uidSynced = false`) so you can re-pair or test first-time setup from scratch.
-- **SlapRF server**: Leave **Host** blank for automatic LAN discovery (`_slaprf._tcp.local` mDNS + UDP `:5489`), or set an explicit IP/hostname and port (default `8090`).
-- **Server login**: Optional HTTP Basic Auth credentials if your SlapRF server requires a password. Clear both fields and click **Save** to remove the login.
+  - **Binding phrase**: Type a new ExpressLRS binding phrase and press Enter (or click outside the box) to save immediately.
+  - **Sync from radio**: Click **Sync from radio** while the Lua app is open on your radio to pull the radio's current binding phrase automatically.
+  - **Clear synced UID**: Unlinks the saved binding phrase so you can pair a different one.
+- **SlapRF server**: Leave **Host** blank to find the SlapRF app automatically on the local network, or enter a specific IP address and port (`8090` by default) if a venue router blocks discovery.
+- **Server login**: Optional username and password if the race director password-protected the SlapRF server.
 
 ### Firmware Tab
 
-- **Firmware update**: Upload a `.bin` or `.bin.gz` SlapRF Link build to flash wirelessly. The backpack reboots automatically when the upload finishes.
-- **Trace log**: Fixed-height scrollable console showing the last 32 on-chip Wi-Fi and CRSF events, with a **Refresh** button and last-updated timestamp.
-- **Device**: **Reboot** restarts the backpack while keeping all settings; **Factory reset** erases saved Wi-Fi networks, server settings, and the synced ELRS UID.
+- **Firmware update**: Upload a `.bin` file downloaded from the Radio Flasher to update the backpack wirelessly.
+- **Trace log**: Live diagnostic log of recent Wi-Fi and radio connection events, useful when troubleshooting a tricky venue router.
+- **Device**: **Reboot** restarts the backpack chip; **Factory reset** clears all saved Wi-Fi networks, server settings, and your linked binding phrase.

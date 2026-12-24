@@ -3,51 +3,47 @@ title: First-Time Setup
 weight: 4
 ---
 
-After flashing the backpack and copying `SlapRF.lua` to the SD card, complete three quick steps: connect the backpack to `2.4 GHz` Wi-Fi, pair your ExpressLRS UID, and link to your SlapRF pilot profile.
+Once you flash the backpack and load the Lua app onto your SD card, open **SYS -> Tools -> SlapRF Link** on your radio to join the venue Wi-Fi and link your pilot profile.
 
-## Step 1: Connect to 2.4 GHz Wi-Fi
+## Step 1: Join the Venue Wi-Fi
 
-The TX Backpack operates on `2.4 GHz` Wi-Fi. Connect your radio and the device running SlapRF to the same local network.
+Connect your radio to the same `2.4 GHz` Wi-Fi network as the phone, tablet, or laptop running the SlapRF app.
 
 {{< tabs >}}
 
-{{< tab name="On the Radio (SlapRF.lua)" >}}
-1. On the radio, open **SYS -> Tools -> SlapRF Link**.
-2. If the backpack is currently in Hotspot mode, tap **Turn off Hotspot & Continue**.
-3. Wait for the `2.4 GHz` Wi-Fi scan to finish and select your venue network.
-4. Enter the Wi-Fi password with the touch keyboard or scroll wheel and confirm.
-5. Wait for the header status pill to show the assigned LAN IP address.
+{{< tab name="On the Radio" >}}
+1. Open **SYS -> Tools -> SlapRF Link** on your radio.
+2. If the backpack hotspot is on, tap **Turn off Hotspot & Continue**.
+3. Pick your venue Wi-Fi network from the scan list.
+4. Enter the Wi-Fi password and confirm.
 {{< /tab >}}
 
-{{< tab name="Via Web Portal (Hotspot)" >}}
-1. On the radio, open **ExpressLRS Lua -> WiFi Connectivity -> Enable Backpack WiFi**.
-2. On your phone or laptop, join the Wi-Fi network named **`SlapRF Link XXXX`** (the last 4 hex characters of the backpack MAC) with password **`slaprflink`**.
+{{< tab name="From a Phone or Laptop" >}}
+1. On your radio, open **ExpressLRS Lua -> WiFi Connectivity -> Enable Backpack WiFi**.
+2. On your phone or laptop, connect to the **`SlapRF Link XXXX`** Wi-Fi hotspot using password **`slaprflink`**.
 3. Open **`http://10.0.0.1`** in your browser.
-4. In the **Wi-Fi** tab, click the **Network** field to pick a nearby `2.4 GHz` network (or type the SSID), enter the password, and click **Save & connect**.
-5. Switch your phone or laptop back to your normal Wi-Fi network.
+4. Pick your venue `2.4 GHz` Wi-Fi network, enter its password, and click **Save & connect**.
+5. Reconnect your phone or laptop to your normal Wi-Fi network.
 {{< /tab >}}
 
 {{< /tabs >}}
 
-The backpack stores up to 5 Wi-Fi networks and automatically joins the strongest saved network on future boots.
+Your radio remembers up to 5 Wi-Fi networks and reconnects automatically the next time you power it on.
 
-## Step 2: Pair Your ExpressLRS UID
+## Step 2: Link Your Binding Phrase
 
-SlapRF identifies your radio by its 6-byte ExpressLRS UID (derived from your ExpressLRS binding phrase) so it can match your pilot profile automatically.
+SlapRF uses your ExpressLRS binding phrase to recognize your radio and sign you into your pilot profile.
 
-| Pairing path | How it works | When to use |
-| :--- | :--- | :--- |
-| Flashed with binding phrase | The backpack reads the `uid` from the ExpressLRS flash tail on first boot. | Default when flashed with ExpressLRS Configurator or SlapRF Flasher. |
-| Sync from Radio in the Lua app | `SlapRF.lua` finds the `Bind` command on your Main ELRS TX via CRSF, triggers Bind so the TX sends `MSP_ELRS_BIND` to the backpack, and cancels RF Bind after `500 ms`. | Fastest path after a raw flash. |
-| Backpack Web Portal | Open **ELRS & server -> Radio identity** and type your binding phrase (saves on blur or Enter), or click **Sync from radio**. | Convenient when setting up from a phone or laptop over Hotspot or LAN. |
+| How you flashed | What to do |
+| :--- | :--- |
+| Entered binding phrase in the Radio Flasher | Nothing else needed. Your radio is already linked. |
+| Left binding phrase blank | Tap **Sync from Radio** when prompted inside the Lua app. |
+| Setting up from the Web Portal | Open **ELRS & server -> Radio identity** and type your binding phrase, or click **Sync from radio** while the Lua app is open. |
 
-> [!NOTE]
-> Stock ExpressLRS TX firmware only emits `MSP_ELRS_BIND` when the handset triggers Bind over CRSF. If you click **Sync from radio** in the Web Portal, open `SlapRF.lua` on the radio (or tap **Bind** in ExpressLRS Lua) so the handset completes the 500 ms bind handshake.
+## Step 3: Pick Your Pilot Profile
 
-## Step 3: Connect to SlapRF & Match Your Profile
-
-1. Start the SlapRF app on your computer, tablet, or Raspberry Pi on the same local network.
-2. On the radio, `SlapRF.lua` discovers the SlapRF server automatically using UDP broadcast (`:5489`) and mDNS (`_slaprf._tcp.local`).
-3. If your ExpressLRS UID matches a pilot in the active SlapRF workspace, `SlapRF.lua` displays your matched callsign, pilot color, and UID. Tap **Continue** to enter Practice or Race view.
-4. If no pilot matches yet, select your callsign from the pilot list to bind this radio UID to your profile.
-5. If automatic discovery is blocked on a venue router, enter the SlapRF server IP and port manually in the Backpack Web Portal under **ELRS & server -> SlapRF server**.
+1. Make sure the SlapRF app is open on the timing laptop, tablet, or phone.
+2. The Lua app finds the SlapRF app on the Wi-Fi network automatically.
+3. If your binding phrase is already saved on your SlapRF pilot profile, the Lua app signs you right in. Tap **Continue** to jump into the active practice or race.
+4. If this is your first time at the track, select your callsign from the pilot list (or create one) to link this radio to your profile.
+5. If a venue router blocks automatic discovery, open the Backpack Web Portal and enter the SlapRF computer's IP address under **ELRS & server -> SlapRF server**.
