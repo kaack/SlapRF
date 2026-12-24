@@ -14,6 +14,8 @@ SlapRF ships the unified **SlapRF Link** EdgeTX Tool ([tools/edgetx/SlapRF.lua](
 
 For physical radio SD card deployment (`./scripts/deploy-edgetx.sh`), `.luac` cache clearing, ExpressLRS VCP passthrough backup/flashing, and live `2.4 GHz` Wi-Fi + mDNS field link testing, see [edgetx-radio-hardware-deploy](../edgetx-radio-hardware-deploy/SKILL.md).
 
+For writing and running Lua unit, UI, simulated-BFF, static guard, and binary protocol tests (`tools/edgetx/tests/*_test.lua` + `harness.lua` + `lua_regression_test.go`), see [edgetx-lua-testing](../edgetx-lua-testing/SKILL.md).
+
 For the `54`-byte binary page map (`0x10` through `0x1B`), URL preset parameters, and Playwright / `cmd/build-tutorials` demo recipes, read [protocol-and-demo-recipes.md](./references/protocol-and-demo-recipes.md).
 
 ---
