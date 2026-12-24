@@ -399,10 +399,15 @@ test("boot_color shows dedicated Sync ELRS Radio step when bpFlags bit7=0, then 
   onTxPush = function(cmd, pkt)
     pushed[#pushed + 1] = { cmd = cmd, pkt = pkt }
   end
-  -- Default focus is SYNC ELRS UID -> press ENTER to start CRSF 0x2C Bind discovery
+  -- Default focus is SYNC FROM RADIO -> press ENTER to ping 0x28 and start CRSF 0x2C Bind discovery
   nowTick = nowTick + 5
   bc.run(EVT_VIRTUAL_ENTER, nil)
-  assertTrue(#pushed >= 1 and pushed[1].cmd == 0x2C and pushed[1].pkt[1] == 0xEE, "SYNC ELRS UID must scan Main ELRS TX via CRSF 0x2C")
+  local sawPing, sawRead = false, false
+  for _, p in ipairs(pushed) do
+    if p.cmd == 0x28 then sawPing = true end
+    if p.cmd == 0x2C and p.pkt[1] == 0xEE then sawRead = true end
+  end
+  assertTrue(sawPing and sawRead, "SYNC FROM RADIO must ping CRSF 0x28 and scan Main ELRS TX via CRSF 0x2C")
 
   -- Reply with CRSF 0x2B fieldId=14 type=13 name="Bind\0"
   rxQueue[#rxQueue + 1] = { cmd = 0x2B, data = { 0xEA, 0xEE, 14, 0, 0, 13, 66, 105, 110, 100, 0 } }
@@ -414,8 +419,8 @@ test("boot_color shows dedicated Sync ELRS Radio step when bpFlags bit7=0, then 
   end
   assertTrue(sawBind, "must send CRSF 0x2D Bind trigger (0x01) for discovered fieldId 14")
 
-  -- After 35 ticks (350ms), must send CRSF 0x2D Cancel (0x05) and advance past the sync screen
-  nowTick = nowTick + 35
+  -- After 55 ticks (550ms), must send CRSF 0x2D Cancel (0x05) and advance past the sync screen
+  nowTick = nowTick + 55
   bc.run(0, nil)
   for _, p in ipairs(pushed) do
     if p.cmd == 0x2D and p.pkt[1] == 0xEE and p.pkt[3] == 14 and p.pkt[4] == 0x05 then sawCancel = true end

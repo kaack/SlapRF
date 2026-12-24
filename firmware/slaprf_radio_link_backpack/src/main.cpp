@@ -901,6 +901,7 @@ static void processMspByteFromELRS(uint8_t c)
                    u0, payBuf[1], payBuf[2], payBuf[3], payBuf[4], payBuf[5]);
           gElrsUidSynced = true;
           saveConfigToEEPROM();
+          logBpTrace("MSP_BIND %s", gCfg.uidHex);
         }
         else if (func == MSP_ELRS_SET_TX_BACKPACK_WIFI_MODE)
         {
@@ -1204,6 +1205,7 @@ static bool handleLocalBackpackCommand(uint8_t seq, uint8_t cmd, uint8_t arg0, u
                u0, digest[1], digest[2], digest[3], digest[4], digest[5]);
       gElrsUidSynced = true;
       saveConfigToEEPROM();
+      logBpTrace("SET_PHRASE %s", gCfg.uidHex);
     }
     sendLocalLinkStatusToRadio();
     return true;

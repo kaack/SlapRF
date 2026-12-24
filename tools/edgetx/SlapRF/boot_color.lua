@@ -693,32 +693,37 @@ local function startElrsUidSync()
   if not crossfireTelemetryPush then return end
   st.elrsSyncPhase = 1
   st.elrsScanIdx = 1
+  st.elrsScanDir = 1
+  st.elrsScanLimit = 48
   st.elrsBindId = 0
   st.elrsSyncTick = getTime()
   st.elrsNextScanTick = 0
-  setToast("Syncing UID from ELRS TX...", 200)
+  setToast("Syncing UID from ELRS TX...", 250)
+  -- Ping CRSF devices (0x28) so 0x29 tells us exact fields_count; also start scanning 0x2C immediately
+  crossfireTelemetryPush(0x28, { 0x00, 0xEA })
   crossfireTelemetryPush(0x2C, { 0xEE, 0xEA, 1, 0 })
   st.elrsScanIdx = 2
-  st.elrsNextScanTick = st.elrsSyncTick + 4
+  st.elrsNextScanTick = st.elrsSyncTick + 3
   uiDirty = true
 end
 
 local function stepElrsUidSync(now)
   if st.elrsSyncPhase == 0 or not crossfireTelemetryPush then return end
   if st.elrsSyncPhase == 1 then
-    if (now - st.elrsSyncTick) >= 300 or st.elrsScanIdx > 28 then
+    local done = (st.elrsScanDir == -1) and (st.elrsScanIdx < 1) or (st.elrsScanIdx > (st.elrsScanLimit or 48))
+    if (now - st.elrsSyncTick) >= 350 or done then
       st.elrsSyncPhase = 0
-      setToast("ELRS Bind field not found", 180)
+      setToast("ELRS Bind not found - use Enter Phrase", 220)
       uiDirty = true
       return
     end
     if now >= (st.elrsNextScanTick or 0) then
       crossfireTelemetryPush(0x2C, { 0xEE, 0xEA, st.elrsScanIdx, 0 })
-      st.elrsScanIdx = st.elrsScanIdx + 1
-      st.elrsNextScanTick = now + 4
+      st.elrsScanIdx = st.elrsScanIdx + (st.elrsScanDir or 1)
+      st.elrsNextScanTick = now + 3
     end
   elseif st.elrsSyncPhase == 2 then
-    if (now - st.elrsSyncTick) >= 30 then
+    if (now - st.elrsSyncTick) >= 50 then
       if st.elrsBindId > 0 then
         crossfireTelemetryPush(0x2D, { 0xEE, 0xEA, st.elrsBindId, 0x05 }) -- Cancel RF Bind Mode
       end
@@ -728,6 +733,7 @@ local function stepElrsUidSync(now)
       st.seen = false
       focusIdx = 0
       lastPollTick = 0
+      pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
       setToast("ELRS UID synced - checking profile", 180)
       uiDirty = true
     end
@@ -739,7 +745,15 @@ local function drainCRSF()
   for _ = 1, 16 do
     local cmd, d = crossfireTelemetryPop()
     if not cmd then break end
-    if cmd == 0x2B and st.elrsSyncPhase == 1 and d and #d >= 8 and d[1] == 0xEA and d[2] == 0xEE then
+    if cmd == 0x29 and st.elrsSyncPhase == 1 and d and #d >= 6 and d[1] == 0xEA and d[2] == 0xEE then
+      -- CRSF Device Info from Main ELRS TX: fields_count is d[#d - 1]; scan backwards since "Bind" is near the end!
+      local fc = d[#d - 1] or 0
+      if fc >= 1 and fc <= 60 then
+        st.elrsScanIdx = fc
+        st.elrsScanDir = -1
+        st.elrsNextScanTick = 0
+      end
+    elseif cmd == 0x2B and st.elrsSyncPhase == 1 and d and #d >= 8 and d[1] == 0xEA and d[2] == 0xEE then
       local fType = bit32.band(d[6] or 0, 0x7F)
       if fType == 13 then -- CRSF COMMAND
         local chars = {}
@@ -748,7 +762,7 @@ local function drainCRSF()
           if b == 0 then break end
           chars[#chars + 1] = string.char(b)
         end
-        if table.concat(chars) == "Bind" then
+        if string.lower(table.concat(chars)) == "bind" then
           st.elrsBindId = d[3] or 0
           st.elrsSyncPhase = 2
           st.elrsSyncTick = getTime()
