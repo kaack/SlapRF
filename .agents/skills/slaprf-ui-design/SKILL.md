@@ -108,8 +108,8 @@ comment saying where they come from. Do not "approximate" them.
 - **One LED per thing.** A view shows a given status once (for example the link LED in the header pill). Do not repeat
   it as more LEDs in stat tiles, subtitles, or cards. The exception is a table or list where each row has its own
   state; then every row gets its own LED.
-- **Hidden values are masked, not labeled.** A secret the user is not allowed to see (UID, key) renders as masked dots
-  in its normal format (`••:••:••:••:••:••`), never as a word like "Locked" or "Hidden".
+- **Hidden values are masked, not labeled.** A secret the user is not allowed to see (UID, key) renders as plain masked
+  dots without separators (`••••••••••••`), so it does not hint at the format, never as a word like "Locked" or "Hidden".
 - Never print bare status text such as "Connected", "Online", "Offline", "Synced" in `--text-3` meta. Meta text is
   for facts (RSSI, IP, counts), not state.
 

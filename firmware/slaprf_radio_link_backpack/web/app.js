@@ -75,7 +75,7 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
   }
 
   let lastStatus = null;
-  const MASKED_UID = '••:••:••:••:••:••';
+  const MASKED_UID = '••••••••••••';
 
   // Status is shown with LED dots or tone-matched pills, never bare words (design skill 1.7).
   function statusDot(tone) {

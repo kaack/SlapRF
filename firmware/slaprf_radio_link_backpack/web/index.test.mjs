@@ -371,7 +371,7 @@ test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', a
 
   await api.refreshStatus();
   assert.equal(elements.get('lockBar').classList.contains('is-visible'), true);
-  assert.equal(elements.get('stUid').textContent, '••:••:••:••:••:••', 'hidden UID is masked, not the word Locked');
+  assert.equal(elements.get('stUid').textContent, '••••••••••••', 'hidden UID is masked, not the word Locked');
 
   elements.get('keyIn').value = '44:f3:81:e2:9b:0d';
   await api.saveKey();
