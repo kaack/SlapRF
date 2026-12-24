@@ -40,6 +40,6 @@ Install SlapRF Link in two steps: flash the SlapRF Link firmware onto your radio
 
 1. Power on your radio and connect your computer to the radio's **USB-C data port**.
 2. Select **USB Storage (SD)** on the radio screen.
-3. Click **Open Radio Flasher** above, choose **2. EdgeTX Lua App**, click **Select SD Card & Install**, and pick your mounted radio SD card drive. In Safari or Firefox, click **Download .zip** and extract it to the root of your SD card.
+3. Click **Open Radio Flasher** above, choose **2. EdgeTX Lua App**, click **Install Lua App**, and pick your mounted radio SD card drive. In Safari or Firefox, click **Download .zip** and extract it to the root of your SD card.
 4. Safely eject the mounted radio drive(s) from your computer, unplug the USB cable, and reboot your radio.
 5. Open **SYS -> Tools -> SlapRF Link** to launch the Lua app.

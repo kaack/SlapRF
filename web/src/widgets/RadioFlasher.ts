@@ -1047,10 +1047,10 @@ export class RadioFlasher extends Component {
       <div class="flasher-wizard-body">
         <div class="flasher-wizard-intro">
           <div class="flasher-wizard-head">
-            <h3 class="flasher-pane-title">Install EdgeTX Lua App</h3>
+            <h3 class="flasher-pane-title">Install Lua App</h3>
             <span class="note flasher-step-count">Step 3 of 3</span>
           </div>
-          <p>Select your mounted radio SD card drive to copy <span class="mono">SlapRF.lua</span> and clean up old bytecode files.</p>
+          <p>Click <strong>Install Lua App</strong> below and select your radio's mounted SD card drive.</p>
         </div>
 
         <div class="flasher-summary-grid">
@@ -1122,7 +1122,7 @@ export class RadioFlasher extends Component {
               : canPickDir
                 ? `<button type="button" class="btn flasher-btn-flash" data-rf-action="install-lua-sd" ${this.busy ? "disabled" : ""}>
                      <span class="flasher-zap-icon">${icons.download(15)}</span>
-                     <span>${this.busy ? `Installing… (${pct}%)` : "Select SD Card & Install"}</span>
+                     <span>${this.busy ? `Installing… (${pct}%)` : "Install Lua App"}</span>
                    </button>`
                 : `<button type="button" class="btn flasher-btn-flash" data-rf-action="download-lua-zip" ${this.busy ? "disabled" : ""}>
                      <span class="flasher-zap-icon">${icons.download(15)}</span>
