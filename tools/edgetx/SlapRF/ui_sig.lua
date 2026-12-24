@@ -741,17 +741,18 @@ function M.drawColor(sig, ctx)
       return x - 12
     end
 
-    local leftX
+    local soloHasSlot = soloCust and sig.pilots[sig.scope] and sig.pilots[sig.scope].slot > 0
+    local textRightX = soloHasSlot and (rx - 24) or rx
     if hasExit then
-      local afterExt = drawTabularReadout(rx, "X", sig.exitLvl, extCol)
-      leftX = drawTabularReadout(afterExt - 10, "E", sig.enterLvl, entCol)
+      local afterExt = drawTabularReadout(textRightX, "X", sig.exitLvl, extCol)
+      drawTabularReadout(afterExt - 10, "E", sig.enterLvl, entCol)
     else
-      leftX = drawTabularReadout(rx, "T", sig.enterLvl, entCol)
+      drawTabularReadout(textRightX, "T", sig.enterLvl, entCol)
     end
 
-    if soloCust and sig.pilots[sig.scope] and sig.pilots[sig.scope].slot > 0 then
+    if soloHasSlot then
       local rSlot = sig.pilots[sig.scope].slot
-      local rbx = leftX - 26
+      local rbx = rx - 18
       local rIdx = #buttons + 1
       buttons[rIdx] = {
         x = rbx, y = rby, w = 20, h = 20,
