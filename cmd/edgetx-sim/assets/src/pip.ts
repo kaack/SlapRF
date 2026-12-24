@@ -11,7 +11,7 @@ export interface PipOverlayDeps {
 
 // ===================== Sleek SlapRF Vector RadioMaster TX16S PiP Overlay =====================
 
-const TX16S_CONSOLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" preserveAspectRatio="none" viewBox="22 250 980 496">
+export const TX16S_CONSOLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" preserveAspectRatio="none" viewBox="22 250 980 496">
 <defs>
   <linearGradient id="slapCase" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#1c1e22"/>

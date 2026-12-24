@@ -4,7 +4,7 @@ import {
 } from "./constants";
 import { VirtualEdgeTXHandsetVM } from "./vm";
 import { scanCustomSelects } from "./custom_select";
-import { mountTx16sPipOverlay, type PipOverlayDeps } from "./pip";
+import { TX16S_CONSOLE_SVG, mountTx16sPipOverlay, type PipOverlayDeps } from "./pip";
 import type { SimState, SlotId, ThemeMode } from "./types";
 
 // ===================== Studio Application Controller =====================
@@ -277,44 +277,66 @@ function renderHandsetCard(slot) {
 
       <div class="handset-stage-well" tabindex="0" data-testid="etx-${slot.id}-bezel" data-bezel="${slot.id}">
         <div class="etx-screen-center">
-          <div class="etx-radio-faceplate">
-            <div class="etx-side-bank etx-side-left" role="group" aria-label="Navigation Keys">
-              <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" aria-label="Return / Back (Escape)">
-                <span>RETURN</span>
-              </button>
-              <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" aria-label="Previous Page (ArrowLeft / PageUp)">
-                ${ICONS.chevronLeft(12)}<span>PAGE</span>
-              </button>
-              <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" aria-label="Next Page (ArrowRight / PageDown)">
-                <span>PAGE</span>${ICONS.chevronRight(12)}
-              </button>
-            </div>
+          ${
+            !isMono
+              ? `<div class="tx16s-studio-rig">
+                  <div class="tx16s-studio-lcd">
+                    <canvas data-testid="etx-${slot.id}-canvas" data-canvas="${slot.id}"></canvas>
+                  </div>
+                  <div class="tx16s-studio-svg" aria-hidden="true">${TX16S_CONSOLE_SVG}</div>
+                  <div class="tx16s-studio-sheen" aria-hidden="true"></div>
+                  <div class="tx16s-studio-touch" data-touch-surface="${slot.id}">
+                    <div class="etx-hitbox-layer" data-hitlayer="${slot.id}"></div>
+                  </div>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-sys" data-hw="sys" data-slot="${slot.id}" title="SYS" aria-label="SYS Key" style="left:3.37%;top:5.44%;width:14.08%;height:10.89%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" title="RETURN (Escape)" aria-label="Return / Back (Escape)" style="left:6.73%;top:22.18%;width:9.18%;height:8.47%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" title="PAGE > (Next Page)" aria-label="Next Page (ArrowRight / PageDown)" style="left:6.73%;top:35.28%;width:9.18%;height:8.47%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" title="PAGE < (Previous Page)" aria-label="Previous Page (ArrowLeft / PageUp)" style="left:6.73%;top:48.39%;width:9.18%;height:8.47%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-tele" data-hw="link" data-slot="${slot.id}" title="TELE (Toggle Link)" aria-label="TELE (Toggle Simulated Wi-Fi Link)" style="left:6.73%;top:61.49%;width:9.18%;height:8.47%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-hw="next_page" data-slot="${slot.id}" title="MDL" aria-label="MDL Key" style="left:82.55%;top:5.65%;width:14.08%;height:10.89%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" title="Scroll Roller Previous" aria-label="Scroll Roller Previous" style="left:84.90%;top:23.79%;width:6.73%;height:12.50%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" title="Scroll Roller Press (ENTER)" aria-label="Roller Press (Enter)" style="left:84.90%;top:36.29%;width:6.73%;height:16.13%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" title="Scroll Roller Next" aria-label="Scroll Roller Next" style="left:84.90%;top:52.42%;width:6.73%;height:12.50%"></button>
+                </div>`
+              : `<div class="etx-radio-faceplate">
+                  <div class="etx-side-bank etx-side-left" role="group" aria-label="Navigation Keys">
+                    <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" aria-label="Return / Back (Escape)">
+                      <span>RETURN</span>
+                    </button>
+                    <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" aria-label="Previous Page (ArrowLeft / PageUp)">
+                      ${ICONS.chevronLeft(12)}<span>PAGE</span>
+                    </button>
+                    <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" aria-label="Next Page (ArrowRight / PageDown)">
+                      <span>PAGE</span>${ICONS.chevronRight(12)}
+                    </button>
+                  </div>
 
-            <div class="etx-screen-housing ${isMono ? "is-mono-housing" : ""}">
-              <div class="etx-housing-brand">
-                <span>${chassisName}</span>
-                <span>SLAPRF-LINK 1.2</span>
-              </div>
-              <div class="etx-canvas-frame">
-                <canvas data-testid="etx-${slot.id}-canvas" data-canvas="${slot.id}"></canvas>
-                <div class="etx-hitbox-layer" data-hitlayer="${slot.id}"></div>
-              </div>
-            </div>
+                  <div class="etx-screen-housing is-mono-housing">
+                    <div class="etx-housing-brand">
+                      <span>${chassisName}</span>
+                      <span>SLAPRF-LINK 1.2</span>
+                    </div>
+                    <div class="etx-canvas-frame">
+                      <canvas data-testid="etx-${slot.id}-canvas" data-canvas="${slot.id}"></canvas>
+                      <div class="etx-hitbox-layer" data-hitlayer="${slot.id}"></div>
+                    </div>
+                  </div>
 
-            <div class="etx-side-bank etx-side-right">
-              <div class="etx-roller-group" role="group" aria-label="Scroll Roller">
-                <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" aria-label="Roll Left / Previous (ArrowLeft)">
-                  ${ICONS.chevronLeft(14)}
-                </button>
-                <button type="button" class="etx-roller-btn is-press" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" aria-label="Roller Press (Enter)">
-                  ${ICONS.enter(11)}<span>ENTER</span>
-                </button>
-                <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" aria-label="Roll Right / Next (ArrowRight)">
-                  ${ICONS.chevronRight(14)}
-                </button>
-              </div>
-            </div>
-          </div>
+                  <div class="etx-side-bank etx-side-right">
+                    <div class="etx-roller-group" role="group" aria-label="Scroll Roller">
+                      <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" aria-label="Roll Left / Previous (ArrowLeft)">
+                        ${ICONS.chevronLeft(14)}
+                      </button>
+                      <button type="button" class="etx-roller-btn is-press" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" aria-label="Roller Press (Enter)">
+                        ${ICONS.enter(11)}<span>ENTER</span>
+                      </button>
+                      <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" aria-label="Roll Right / Next (ArrowRight)">
+                        ${ICONS.chevronRight(14)}
+                      </button>
+                    </div>
+                  </div>
+                </div>`
+          }
         </div>
 
         <div class="etx-state-bar" role="group" aria-label="Simulator State Controls">
@@ -485,6 +507,8 @@ function bootSlot(slotId) {
     },
     authRequired: Boolean(slot.authRequired),
     paused: state.paused,
+    fluidCssSize: slot.formFactor === "tx16s_color",
+    minBackingScale: slot.formFactor === "tx16s_color" ? 2 : 0,
     getTargetHeader: () => state.targetUrl.trim(),
     getModules: () => state.modules,
     onStatsChanged: (st) => updateStatsDom(slotId, st),
@@ -509,7 +533,8 @@ function bootSlot(slotId) {
   });
   slot.vm = vm;
   vm.attachCanvas(canvas);
-  const frame = canvas.closest(".etx-canvas-frame") || canvas;
+  const touchSurface = document.querySelector(`[data-touch-surface="${slotId}"]`);
+  const frame = touchSurface || canvas.closest(".etx-canvas-frame") || canvas;
   bindCanvasEvents(frame, slotId, canvas);
   vm.loadScript(asset.source);
 }
