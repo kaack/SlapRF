@@ -4,6 +4,7 @@ import {
 } from "./constants";
 import { VirtualEdgeTXHandsetVM } from "./vm";
 import { scanCustomSelects } from "./custom_select";
+import { BOXER_CONSOLE_SVG } from "./boxer_svg";
 import { TX16S_CONSOLE_SVG, mountTx16sPipOverlay, type PipOverlayDeps } from "./pip";
 import type { SimState, SlotId, ThemeMode } from "./types";
 
@@ -278,7 +279,7 @@ function renderHandsetCard(slot) {
       <div class="handset-stage-well" tabindex="0" data-testid="etx-${slot.id}-bezel" data-bezel="${slot.id}">
         <div class="etx-screen-center">
           ${
-            !isMono
+            slot.formFactor === "tx16s_color"
               ? `<div class="tx16s-studio-rig">
                   <div class="tx16s-studio-lcd">
                     <canvas data-testid="etx-${slot.id}-canvas" data-canvas="${slot.id}"></canvas>
@@ -298,7 +299,27 @@ function renderHandsetCard(slot) {
                   <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" title="Press Roller (ENTER)" aria-label="Roller Press (Enter)" style="left:85.9%;top:27.02%;width:4.7%;height:35.08%"></button>
                   <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" title="Roll Right (Next)" aria-label="Scroll Roller Right / Next" style="left:90.6%;top:27.02%;width:4.5%;height:35.08%"></button>
                 </div>`
-              : `<div class="etx-radio-faceplate">
+              : slot.formFactor === "boxer_mono"
+                ? `<div class="boxer-studio-rig">
+                    <div class="boxer-studio-lcd">
+                      <canvas data-testid="etx-${slot.id}-canvas" data-canvas="${slot.id}"></canvas>
+                    </div>
+                    <div class="tx16s-studio-svg" aria-hidden="true">${BOXER_CONSOLE_SVG}</div>
+                    <div class="boxer-studio-sheen" aria-hidden="true"></div>
+                    <div class="boxer-studio-touch" data-touch-surface="${slot.id}">
+                      <div class="etx-hitbox-layer" data-hitlayer="${slot.id}"></div>
+                    </div>
+                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-sys" data-hw="sys" data-slot="${slot.id}" title="SYS" aria-label="SYS Key" style="left:2.36%;top:5.71%;width:10.66%;height:14.40%"></button>
+                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" title="RETURN (Escape)" aria-label="Return / Back (Escape)" style="left:10.66%;top:21.20%;width:10.25%;height:10.87%"></button>
+                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" title="PAGE > (Next Page)" aria-label="Next Page (ArrowRight / PageDown)" style="left:10.66%;top:36.14%;width:10.25%;height:10.87%"></button>
+                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" title="PAGE < (Previous Page)" aria-label="Previous Page (ArrowLeft / PageUp)" style="left:10.66%;top:51.09%;width:10.25%;height:10.87%"></button>
+                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-tele" data-hw="link" data-slot="${slot.id}" title="TELE (Toggle Link)" aria-label="TELE (Toggle Simulated Wi-Fi Link)" style="left:10.66%;top:66.03%;width:10.25%;height:10.87%"></button>
+                    <button type="button" class="tx16s-studio-hotspot" data-hw="next_page" data-slot="${slot.id}" title="MDL" aria-label="MDL Key" style="left:86.99%;top:5.71%;width:10.66%;height:14.40%"></button>
+                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" title="Roll Left (Previous)" aria-label="Scroll Roller Left / Previous" style="left:77.2%;top:28.26%;width:4.6%;height:42.39%"></button>
+                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" title="Press Roller (ENTER)" aria-label="Roller Press (Enter)" style="left:81.8%;top:28.26%;width:4.3%;height:42.39%"></button>
+                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" title="Roll Right (Next)" aria-label="Scroll Roller Right / Next" style="left:86.1%;top:28.26%;width:4.6%;height:42.39%"></button>
+                  </div>`
+                : `<div class="etx-radio-faceplate">
                   <div class="etx-side-bank etx-side-left" role="group" aria-label="Navigation Keys">
                     <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" aria-label="Return / Back (Escape)">
                       <span>RETURN</span>
@@ -507,8 +528,8 @@ function bootSlot(slotId) {
     },
     authRequired: Boolean(slot.authRequired),
     paused: state.paused,
-    fluidCssSize: slot.formFactor === "tx16s_color",
-    minBackingScale: slot.formFactor === "tx16s_color" ? 2 : 0,
+    fluidCssSize: slot.formFactor === "tx16s_color" || slot.formFactor === "boxer_mono",
+    minBackingScale: slot.formFactor === "tx16s_color" || slot.formFactor === "boxer_mono" ? 2 : 0,
     getTargetHeader: () => state.targetUrl.trim(),
     getModules: () => state.modules,
     onStatsChanged: (st) => updateStatsDom(slotId, st),
