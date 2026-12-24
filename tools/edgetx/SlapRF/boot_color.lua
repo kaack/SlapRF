@@ -361,7 +361,7 @@ end
 local function selectWifiRow(slotPos, editPass)
   local r = wifiMgr.rows[slotPos]
   if not r or not r.present or r.ssid == "" then return end
-  local absIdx = wifiMgr.offset + (slotPos - 1)
+  local absIdx = (r.bpIdx ~= nil) and r.bpIdx or (wifiMgr.offset + (slotPos - 1))
   wifiMgr.selIdx = absIdx
   wifiMgr.selSsid = r.ssid
   wifiMgr.selSaved = r.saved
@@ -614,27 +614,25 @@ local function parseBackpackWifiList(d)
   wifiMgr.savedView   = bit32.btest(fl, 0x04)
   wifiMgr.connecting  = bit32.btest(fl, 0x08)
   handleBpAck(d[7] or 0)
-  wifiMgr.offset     = d[8] or 0
-  wifiMgr.total      = d[9] or 0
+  local respOff = d[8] or 0
+  local newTotal = d[9] or 0
   wifiMgr.savedCount = d[10] or 0
+  local incoming = {}
   for s = 1, 2 do
     local base = 11 + (s - 1) * 22
     local rf = d[base] or 0
-    local r = wifiMgr.rows[s]
-    r.present    = bit32.btest(rf, 0x01)
-    r.secured    = bit32.btest(rf, 0x02)
-    r.saved      = bit32.btest(rf, 0x04)
-    r.connected  = bit32.btest(rf, 0x08)
-    r.connecting = bit32.btest(rf, 0x10)
-    r.rssi       = d[base + 1] or 0
-    local nm     = readAscii(d, base + 2, 20)
-    r.ssid       = (r.present and nm ~= "---") and nm or ""
-    if r.connected and r.ssid ~= "" then bpSsid = r.ssid end
-    if r.present and r.ssid ~= "" then
-      wifiMgr.cache = wifiMgr.cache or {}
-      wifiMgr.cache[wifiMgr.offset + s - 1] = { present=true, secured=r.secured, saved=r.saved, connected=r.connected, connecting=r.connecting, rssi=r.rssi, ssid=r.ssid }
-    end
+    local pres = bit32.btest(rf, 0x01)
+    local nm = readAscii(d, base + 2, 20)
+    local ssid = (pres and nm ~= "---") and nm or ""
+    local conn = bit32.btest(rf, 0x08)
+    if conn and ssid ~= "" then bpSsid = ssid end
+    incoming[s] = {
+      present = pres, secured = bit32.btest(rf, 0x02), saved = bit32.btest(rf, 0x04),
+      connected = conn, connecting = bit32.btest(rf, 0x10),
+      rssi = d[base + 1] or 0, ssid = ssid,
+    }
   end
+  _N.mergeWifiPage(wifiMgr, respOff, newTotal, wifiMgr.savedView, incoming)
   if wifiMgr.open and wifiMgr.joinPhase == 1 then
     if bpWifiState == 3 and (now - (wifiMgr.joinStartTick or 0)) >= 150 then
       wifiMgr.joinPhase = 0

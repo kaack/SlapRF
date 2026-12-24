@@ -487,6 +487,67 @@ function M.drawKeyboard(ctx, now)
   lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), footTxt, C.MUTED + SMLSIZE)
 end
 
+-- Merge an incoming PAGE_BP_WIFI (0x0F) packet without dropping already-shown networks during
+-- background/manual scans and while preserving first-seen row order across rescans.
+function M.mergeWifiPage(wm, respOff, newTotal, newSavedView, incoming)
+  if not wm then return end
+  if wm._lastSavedView ~= newSavedView then
+    wm._lastSavedView = newSavedView
+    wm.stableOrder = {}
+    wm.stableMap = {}
+  end
+  if wm.scanning and (not newSavedView) and (newTotal or 0) == 0 and wm.stableOrder and #wm.stableOrder > 0 then
+    return
+  end
+  if newSavedView then
+    wm.offset = respOff or 0
+    wm.total = newTotal or 0
+    for s = 1, 2 do
+      local inc = incoming[s]
+      local r = wm.rows[s]
+      if r and inc then
+        r.present = inc.present; r.secured = inc.secured; r.saved = inc.saved
+        r.connected = inc.connected; r.connecting = inc.connecting
+        r.rssi = inc.rssi; r.ssid = inc.ssid; r.bpIdx = (respOff or 0) + (s - 1)
+      end
+    end
+    return
+  end
+  wm.stableOrder = wm.stableOrder or {}
+  wm.stableMap = wm.stableMap or {}
+  for s = 1, 2 do
+    local inc = incoming[s]
+    if inc and inc.present and inc.ssid ~= "" then
+      if not wm.stableMap[inc.ssid] then
+        wm.stableOrder[#wm.stableOrder + 1] = inc.ssid
+      end
+      wm.stableMap[inc.ssid] = {
+        present = true, secured = inc.secured, saved = inc.saved,
+        connected = inc.connected, connecting = inc.connecting,
+        rssi = inc.rssi, ssid = inc.ssid, bpIdx = (respOff or 0) + (s - 1),
+      }
+    end
+  end
+  wm.total = math.max(newTotal or 0, #wm.stableOrder)
+  local off = wm.offset or 0
+  for s = 1, 2 do
+    local r = wm.rows[s]
+    local key = wm.stableOrder[off + s]
+    local src = key and wm.stableMap[key] or nil
+    if r then
+      if src then
+        r.present = true; r.secured = src.secured; r.saved = src.saved
+        r.connected = src.connected; r.connecting = src.connecting
+        r.rssi = src.rssi; r.ssid = src.ssid; r.bpIdx = src.bpIdx
+      else
+        r.present = false; r.secured = false; r.saved = false
+        r.connected = false; r.connecting = false
+        r.rssi = 0; r.ssid = ""; r.bpIdx = nil
+      end
+    end
+  end
+end
+
 function M.drawWifiManager(ctx, now)
   local C, P = ctx.C, ctx.prim
   local wm = ctx.wifiMgr
@@ -556,30 +617,22 @@ function M.drawWifiManager(ctx, now)
   ctx.addPillBtn(276, 6, 92, 24, svLbl, wm.savedView and C.SURF3 or C.SURF2, wm.savedView and C.TEXT or C.TEXT2, wm.savedView and C.BORD_HI or C.BORDER, function()
     wm.savedView = not wm.savedView
     wm.offset = 0
+    wm.stableOrder = {}
+    wm.stableMap = {}
     wm.listActive = false
     ctx.setFocus(0)
     ctx.sendBpCmd(ctx.CMD_BP_WIFI_SCAN, wm.savedView and 1 or 0, 0, nil)
   end, "WIFI_TOGGLE_SAVED", C.SURF)
   ctx.addPillBtn(374, 6, 98, 24, wm.scanning and "SCANNING" or "RESCAN", wm.scanning and C.WARN_BG or C.SURF2, wm.scanning and C.WARN or C.TEXT, wm.scanning and C.BORD_SEC or C.BORD_HI, function()
     wm.savedView = false
-    wm.offset = 0
-    wm.total = 0
-    wm.listActive = false
-    for s = 1, 2 do
-      if wm.rows[s] then
-        wm.rows[s].present = false
-        wm.rows[s].ssid = ""
-      end
-    end
     wm.scanning = true
-    ctx.setFocus(0)
     ctx.sendBpCmd(ctx.CMD_BP_WIFI_SCAN, 0, 0, nil)
   end, "WIFI_RESCAN", C.SURF, false, wm.scanning and phase or nil)
 
   local buttons = ctx.getButtons()
   local focusIdx = ctx.getFocus()
-  local isFreshScan = wm.scanning and not wm.savedView
-  local hasRows = (not isFreshScan) and wm.rows[1] and wm.rows[1].present and wm.rows[1].ssid ~= ""
+  local hasRows = wm.rows[1] and wm.rows[1].present and wm.rows[1].ssid ~= ""
+  local isFreshScan = wm.scanning and (not wm.savedView) and (not hasRows)
   if not hasRows then
     wm.listActive = false
     wm.enterListFocus = false

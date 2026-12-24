@@ -243,3 +243,37 @@ test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on
   assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_EXIT, nil), "RTN exits Caret Mode")
   assertFalse(wm.kbCaretMode, "kbCaretMode cleared on RTN")
 end)
+
+test("ui_net.mergeWifiPage keeps existing rows during rescan and preserves stable row order", function()
+  local wm = {
+    offset = 0, total = 0, scanning = false, savedView = false,
+    rows = { { present = false, ssid = "" }, { present = false, ssid = "" } },
+  }
+  -- Scan 1 returns TrackWiFi at idx 0
+  netUi.mergeWifiPage(wm, 0, 1, false, {
+    { present = true, ssid = "TrackWiFi", rssi = 60, secured = true, saved = false, connected = false, connecting = false },
+    { present = false, ssid = "", rssi = 0 },
+  })
+  assertEq(wm.rows[1].ssid, "TrackWiFi", "initial row 1 is TrackWiFi")
+  assertEq(wm.rows[1].bpIdx, 0, "TrackWiFi bpIdx=0")
+
+  -- Mid-scan transient empty packet (scanning=true, total=0) must NOT wipe TrackWiFi!
+  wm.scanning = true
+  netUi.mergeWifiPage(wm, 0, 0, false, {
+    { present = false, ssid = "", rssi = 0 },
+    { present = false, ssid = "", rssi = 0 },
+  })
+  assertEq(wm.rows[1].ssid, "TrackWiFi", "existing row must stay visible during active scan")
+  assertEq(wm.total, 1, "total must stay 1 during transient empty scan")
+
+  -- Scan 2 returns stronger StrongerNet at idx 0 and TrackWiFi at idx 1 -> TrackWiFi MUST stay row 1, StrongerNet appended at row 2!
+  wm.scanning = false
+  netUi.mergeWifiPage(wm, 0, 2, false, {
+    { present = true, ssid = "StrongerNet", rssi = 42, secured = true, saved = false, connected = false, connecting = false },
+    { present = true, ssid = "TrackWiFi", rssi = 58, secured = true, saved = false, connected = false, connecting = false },
+  })
+  assertEq(wm.rows[1].ssid, "TrackWiFi", "TrackWiFi must keep row 1 position across rescans")
+  assertEq(wm.rows[1].bpIdx, 1, "TrackWiFi bpIdx updated to 1 for accurate join")
+  assertEq(wm.rows[2].ssid, "StrongerNet", "newly discovered network appended at row 2 below existing rows")
+  assertEq(wm.rows[2].bpIdx, 0, "StrongerNet bpIdx=0")
+end)
