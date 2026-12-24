@@ -767,15 +767,18 @@ local function parseLapsPage(d)
       local base = 12 + (i - 1) * 21
       local slot = d[base] or 0
       if slot > 0 then
+        local spk = {}
+        for si = 0, 5 do
+          local sv = d[base + 15 + si] or 255
+          if sv <= 254 then spk[#spk + 1] = sv end
+        end
         st.lapSummaryCache[start + i - 1] = {
           slot = slot,
           name = readAscii(d, base + 1, 8),
           laps = (d[base + 9] or 0) + (d[base + 10] or 0) * 256,
           bestCs = (d[base + 11] or 0) + (d[base + 12] or 0) * 256,
           best3Cs = (d[base + 13] or 0) + (d[base + 14] or 0) * 256,
-          prev1Cs = (d[base + 15] or 0) + (d[base + 16] or 0) * 256,
-          prev2Cs = (d[base + 17] or 0) + (d[base + 18] or 0) * 256,
-          prev3Cs = (d[base + 19] or 0) + (d[base + 20] or 0) * 256,
+          spark = spk,
         }
       end
     end
@@ -1449,14 +1452,9 @@ local function fmtClockLive(now)
 end
 
 local function triggerClearLaps()
-  local now = getTime()
-  if now < clearConfirmUntil then
-    clearConfirmUntil = 0
-    sendCmd(K.CMD_PRAC_CLEAR, 0, 0, "Cleared Practice Laps", false)
-  else
-    clearConfirmUntil = now + 220
-    setToast("Tap CLEAR again to confirm!", 220)
-  end
+  st.clearAllConfirm = true
+  focusIdx = 1
+  uiDirty = true
 end
 
 -- ===================== 480x272 COLOR TOUCH UI (SlapRF Matte Carbon + Volt) =====================
@@ -2068,7 +2066,7 @@ end
 
 local function renderColorOverlayModal(now)
   local clearConfirm = (st.lapsState and st.lapsState.clearLapsConfirm)
-  if not isOfflineOverlayActive(now) and not errModal and not unpairConfirm and not st.bandModal and not clearConfirm then return end
+  if not isOfflineOverlayActive(now) and not errModal and not unpairConfirm and not st.bandModal and not clearConfirm and not st.clearAllConfirm then return end
   buttons = {}
   if st.bandModal and not isOfflineOverlayActive(now) then
     local curB = (chanEditPilot and chanEditPilot.viewBand) or 1
@@ -2127,6 +2125,28 @@ local function renderColorOverlayModal(now)
     if retrying then
       drawDotsText(mx + 246 + 53, vcenter(my + 114, 36, FH_SML), "RETRY", rPhase, C_TEXT, SMLSIZE, true)
     end
+  elseif st.clearAllConfirm then
+    drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
+    lcd.drawText(mx + 16, my + 13, "CLEAR ALL LAPS?", C_TEXT + BOLD)
+    drawPill(mx + mw - 88, my + 12, 76, 22, "CONFIRM", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+    lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
+    lcd.drawText(mx + 16, my + 56, "This will permanently delete all laps for", C_TEXT + SMLSIZE)
+    lcd.drawText(mx + 16, my + 76, "every pilot in this session. Continue?", C_TEXT + SMLSIZE)
+    if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
+    addBtn(mx + 16, my + 114, 160, 36, "CANCEL", C_SURF2, C_TEXT2, C_BORDER, function()
+      st.clearAllConfirm = false
+      focusIdx = 0
+      uiDirty = true
+    end, true, "CLEAR_ALL_CANCEL", true, 6, C_SURF)
+    addBtn(mx + 186, my + 114, 166, 36, "CLEAR LAPS", C_SURF3, C_TEXT, C_BORD_HI, function()
+      st.clearAllConfirm = false
+      st.lapSummaryCache = {}
+      st.totalLaps = 0
+      focusIdx = 0
+      sendCmd(K.CMD_PRAC_CLEAR, 0, 0, "Cleared Practice Laps", false)
+      lastPollTick = 0
+      uiDirty = true
+    end, true, "CLEAR_ALL_OK", true, 6, C_SURF)
   elseif clearConfirm then
     if st.lapsMod and st.lapsState then
       st.lapsMod.drawClearModal(st.lapsState, makeLapsCtx())
@@ -2181,7 +2201,7 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm or st.bandModal or (st.lapsState and st.lapsState.clearLapsConfirm))
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm or st.bandModal or st.clearAllConfirm or (st.lapsState and st.lapsState.clearLapsConfirm))
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG)
@@ -2375,14 +2395,31 @@ local function drawColorUI(now)
           local lastCs = (p and p.lastCs) or 0
           local bestCs = (sp and sp.bestCs) or 0
           local best3Cs = (sp and sp.best3Cs) or 0
-          local p1Cs = (sp and sp.prev1Cs) or 0
-          local p2Cs = (sp and sp.prev2Cs) or 0
-          local p3Cs = (sp and sp.prev3Cs) or 0
+          local spark = (sp and sp.spark) or nil
           local lapTxt = (lastCs > 0) and string.format("%.2f", lastCs / 100.0) or "--"
           local pbTxt = (bestCs > 0) and string.format("%.2f", bestCs / 100.0) or "--"
           local b3Txt = (best3Cs > 0) and string.format("%.2f", best3Cs / 100.0) or "--"
           local tileBg = foc and C_SURF2 or C_SURF
-          local cx = tx + math.floor(tileW / 2)
+          local function drawSparkline(sx, sy, sw, sh, pts, lineCol, dotCol)
+            if not pts or #pts < 2 then return end
+            local n = #pts
+            local px, py
+            for k = 1, n do
+              local x = sx + math.floor((k - 1) * (sw - 4) / (n - 1)) + 2
+              local y = sy + sh - 3 - math.floor(pts[k] * (sh - 6) / 254)
+              if px then
+                _P.drawPixelLine(px, py, x, y, lineCol)
+                _P.drawPixelLine(px, py + 1, x, y + 1, lineCol)
+              end
+              px, py = x, y
+            end
+            if px and lcd.drawPoint then
+              for dx = -1, 1 do
+                for dy = -1, 1 do lcd.drawPoint(px + dx, py + dy, dotCol) end
+              end
+            end
+          end
+          local spkDot = (lastCs > 0 and bestCs > 0 and lastCs <= bestCs) and C_GOOD or C_ACCENT
           if cols == 1 then
             -- 1x1 hero tile (464x198)
             local rx = tx + tileW - 14
@@ -2390,7 +2427,8 @@ local function drawColorUI(now)
             lcd.drawText(tx + 33, vcenter(ty + 12, 24, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
             lcd.drawText(tx + 62, vcenter(ty + 12, 24, FH_STD), clipStr(nm, 16), (armed and C_GOOD or C_TEXT) + BOLD)
             lcd.drawText(rx, vcenter(ty + 12, 24, FH_SML), lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(cx, vcenter(ty + 36, tileH - 68, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + CENTER + DBLSIZE)
+            lcd.drawText(tx + 14, vcenter(ty + 36, tileH - 68, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            drawSparkline(tx + 170, ty + 54, tileW - 188, 92, spark, C_TEXT2, spkDot)
             lcd.drawText(tx + 14, ty + tileH - 26, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
             lcd.drawText(rx, ty + tileH - 26, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           elseif cols == 2 and rows == 1 then
@@ -2400,32 +2438,36 @@ local function drawColorUI(now)
             lcd.drawText(tx + 28, vcenter(ty + 10, 22, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
             lcd.drawText(tx + 52, vcenter(ty + 10, 22, FH_STD), clipStr(nm, 10), (armed and C_GOOD or C_TEXT) + BOLD)
             lcd.drawText(rx, vcenter(ty + 10, 22, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(cx, vcenter(ty + 32, tileH - 62, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + CENTER + DBLSIZE)
+            lcd.drawText(tx + 10, ty + 52, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            drawSparkline(tx + 10, ty + 104, tileW - 20, 56, spark, C_TEXT2, spkDot)
             lcd.drawText(tx + 10, ty + tileH - 26, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
             lcd.drawText(rx, ty + tileH - 26, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           elseif cols == 2 then
-            -- 2x2 tiles (228x95): clean borderless layout — centered DBLSIZE Last Lap, Laps top-right, PB/3C bottom
+            -- 2x2 tiles (228x95): left-aligned DBLSIZE Last Lap + right-side sparkline, Laps top-right, PB/3C bottom
             local rx = tx + tileW - 8
             drawBox(tx + 8, ty + 7, 32, 18, C_SURF2, C_BORD_HI, 4, tileBg)
             lcd.drawText(tx + 24, vcenter(ty + 7, 18, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
             lcd.drawText(tx + 46, vcenter(ty + 7, 18, FH_STD), clipStr(nm, 9), (armed and C_GOOD or C_TEXT) + BOLD)
             lcd.drawText(rx, vcenter(ty + 7, 18, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(cx, vcenter(ty + 24, 48, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + CENTER + DBLSIZE)
+            lcd.drawText(tx + 10, vcenter(ty + 25, 46, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            drawSparkline(tx + 124, ty + 32, tileW - 134, 34, spark, C_TEXT2, spkDot)
             lcd.drawText(tx + 8, ty + tileH - 20, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
             lcd.drawText(rx, ty + tileH - 20, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           elseif cols == 3 then
-            -- 3x2 tiles (149x95)
+            -- 3x2 tiles (149x95): left-aligned MIDSIZE Last Lap + compact sparkline
             local rx = tx + tileW - 6
             drawBox(tx + 6, ty + 6, 28, 17, C_SURF2, C_BORD_HI, 4, tileBg)
             lcd.drawText(tx + 20, vcenter(ty + 6, 17, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
             lcd.drawText(tx + 38, vcenter(ty + 6, 17, FH_SML), clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
             lcd.drawText(rx, vcenter(ty + 6, 17, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(cx, vcenter(ty + 24, 48, 29), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + CENTER + MIDSIZE)
+            lcd.drawText(tx + 6, vcenter(ty + 25, 46, 29), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            drawSparkline(tx + 84, ty + 33, tileW - 92, 30, spark, C_TEXT2, spkDot)
             lcd.drawText(tx + 6, ty + tileH - 20, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
             lcd.drawText(rx, ty + tileH - 20, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           else
             -- 4x2 ultra-compact tiles (110x95)
             local rx = tx + tileW - 5
+            local cx = tx + math.floor(tileW / 2)
             lcd.drawText(tx + 5, ty + 6, ch, C_MUTED + SMLSIZE)
             lcd.drawText(tx + 27, ty + 6, clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
             lcd.drawText(cx, vcenter(ty + 24, 46, 29), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + CENTER + MIDSIZE)
@@ -3798,6 +3840,33 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
       if b and b.action then b.action() else lastPollTick = 0; uiDirty = true end
+      return false
+    end
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then b.action(touch) end
+          return false
+        end
+      end
+    end
+    return false
+  end
+  if st.clearAllConfirm then
+    if event == EVT_VIRTUAL_EXIT then
+      st.clearAllConfirm = false
+      focusIdx = 0
+      uiDirty = true
+      return false
+    end
+    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
+    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+    if event == EVT_VIRTUAL_ENTER then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then b.action() end
       return false
     end
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)

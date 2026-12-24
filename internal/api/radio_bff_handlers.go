@@ -4646,18 +4646,49 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 			p := sess.Pilots[i]
 			sm := sumBySlot[p.SlotIndex]
 			best3 := computePracticeBest3Consec(sess.Laps, p.SlotIndex)
-			// Collect up to 3 previous valid laps (skipping the very latest lap which is already in lastCs)
-			var prevCs [3]uint16
-			seenValid := 0
-			for li := len(sess.Laps) - 1; li >= 0 && seenValid < 4; li-- {
+			// Collect up to 6 most recent valid laps (oldest -> newest) normalized to 0..254 sparkline heights (254=fastest/top, 255=empty)
+			var recentTimes [6]float64
+			recentCnt := 0
+			for li := len(sess.Laps) - 1; li >= 0 && recentCnt < 6; li-- {
 				lp := sess.Laps[li]
 				if lp.SlotIndex != p.SlotIndex || lp.Invalidated || lp.LapTimeSec <= 0 {
 					continue
 				}
-				if seenValid >= 1 {
-					prevCs[seenValid-1] = radioSecToCs(lp.LapTimeSec)
+				recentTimes[recentCnt] = lp.LapTimeSec
+				recentCnt++
+			}
+			var spark [6]uint8
+			for si := 0; si < 6; si++ {
+				spark[si] = 0xFF
+			}
+			if recentCnt > 0 {
+				minT, maxT := recentTimes[0], recentTimes[0]
+				for si := 1; si < recentCnt; si++ {
+					if recentTimes[si] < minT {
+						minT = recentTimes[si]
+					}
+					if recentTimes[si] > maxT {
+						maxT = recentTimes[si]
+					}
 				}
-				seenValid++
+				span := maxT - minT
+				if span < 0.5 {
+					mid := (minT + maxT) / 2.0
+					minT = mid - 0.25
+					maxT = mid + 0.25
+					span = 0.5
+				}
+				// Store oldest -> newest at spark[0..recentCnt-1]
+				for si := 0; si < recentCnt; si++ {
+					t := recentTimes[recentCnt-1-si]
+					v := int(math.Round(((maxT - t) / span) * 254.0))
+					if v < 0 {
+						v = 0
+					} else if v > 254 {
+						v = 254
+					}
+					spark[si] = uint8(v)
+				}
 			}
 			base := 9 + cnt*21
 			pkt[base] = radioClampU8(p.SlotIndex)
@@ -4665,9 +4696,7 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 			binary.LittleEndian.PutUint16(pkt[base+9:base+11], radioClampU16(sm.LapsCompleted))
 			binary.LittleEndian.PutUint16(pkt[base+11:base+13], radioSecToCs(sm.BestLapSec))
 			binary.LittleEndian.PutUint16(pkt[base+13:base+15], radioSecToCs(best3))
-			binary.LittleEndian.PutUint16(pkt[base+15:base+17], prevCs[0])
-			binary.LittleEndian.PutUint16(pkt[base+17:base+19], prevCs[1])
-			binary.LittleEndian.PutUint16(pkt[base+19:base+21], prevCs[2])
+			copy(pkt[base+15:base+21], spark[:])
 			cnt++
 		}
 		pkt[8] = uint8(cnt)

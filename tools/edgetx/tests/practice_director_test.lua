@@ -195,4 +195,12 @@ test("Practice Director Run clock runs smoothly natively and freezes when paused
   nowTick = nowTick + 200
   drawn = captureDrawText(function() pd.run(0, nil) end)
   assertContains(drawn, "02:29", "paused clock must stay frozen at 02:29")
+
+  -- Tap CLEAR button (x=382..472, y=5..31) -> must open CLEAR ALL LAPS? confirmation modal
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pd.run(EVT_TOUCH_TAP, { x = 420, y = 18 }) end)
+  assertContains(drawn, "CLEAR ALL LAPS?", "Run CLEAR button must open CLEAR ALL LAPS? confirmation modal")
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end)
+  assertNotContains(drawn, "CLEAR ALL LAPS?", "RTN must dismiss CLEAR ALL LAPS? modal")
 end)
