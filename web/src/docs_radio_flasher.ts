@@ -1,147 +1,23 @@
 /**
- * Standalone, 100% web-based SlapRF Link Radio Flasher entry point for docs-site.
- * Mounts `<div data-slaprf-radio-flasher="1">` inside an isolated Shadow DOM using verbatim
- * SlapRF design tokens (web/styles/tokens.css) so dark and light themes match automatically.
+ * Standalone, 100% web-based SlapRF Link Radio Flasher modal for docs-site.
+ * Reuses `docs-flasher.css` inside Shadow DOM (matching `docs_flasher.ts` 1:1) while staying
+ * completely separate from the ESP32-C5 Gate Timer Flasher.
  */
+import { icons } from "./core/icons";
 import { setFirmwareBaseDir } from "./services/esp_flasher";
 import { RadioFlashTarget, RadioFlasher } from "./widgets/RadioFlasher";
 
-// Tokens copied verbatim from web/styles/tokens.css so Shadow DOM stays 100% self-contained.
-const RADIO_FLASHER_CSS = `
-:host {
-  display: block;
-  margin: 18px 0 24px;
-}
-.rf-theme-root {
-  --bg: #0c0d10;
-  --surface: #12141a;
-  --surface-2: #191c24;
-  --surface-3: #222631;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --text: #f3f5f8;
-  --text-2: #a4acb9;
-  --text-3: #6c7382;
-  --accent: #d4ff3a;
-  --accent-line: rgba(212, 255, 58, 0.42);
-  --good: #34d399;
-  --good-bg: rgba(52, 211, 153, 0.12);
-  --bad: #f87171;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  color: var(--text);
-  line-height: 1.5;
-  box-sizing: border-box;
-}
-.rf-theme-root[data-theme="light"] {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #f1f3f6;
-  --surface-3: #e7ebf0;
-  --border: rgba(15, 23, 42, 0.10);
-  --border-strong: rgba(15, 23, 42, 0.18);
-  --text: #111827;
-  --text-2: #4b5563;
-  --text-3: #6b7280;
-  --accent: #2563eb;
-  --accent-line: rgba(37, 99, 235, 0.35);
-  --good: #059669;
-  --good-bg: rgba(5, 150, 105, 0.10);
-  --bad: #dc2626;
-}
-.rf-theme-root *, .rf-theme-root *::before, .rf-theme-root *::after { box-sizing: border-box; }
-.mono { font-family: var(--font-mono); }
-
-.rf-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-.rf-card-head {
+const RADIO_FLASHER_EXTRA_CSS = `
+.rf-pictorial-icon {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
-}
-.rf-card-head h2 {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-.rf-card-body {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.rf-desc {
-  margin: 0;
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 5px;
-  font-size: 11px;
-  font-weight: 500;
-  background: var(--surface-3);
-  color: var(--text-2);
-  border: 1px solid var(--border);
-}
-
-.rf-choice-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.rf-choice-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-  cursor: pointer;
-  font: inherit;
-  transition: border-color 120ms ease, background 120ms ease;
-}
-.rf-choice-card:hover {
-  background: var(--surface-3);
-  border-color: var(--accent-line);
-}
-.rf-choice-icon {
-  flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 9px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  display: inline-flex;
   align-items: center;
   justify-content: center;
+  height: 76px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
   color: var(--accent);
 }
-.rf-choice-body { flex: 1; min-width: 0; }
-.rf-choice-title { font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
-.rf-choice-sub { font-size: 12px; color: var(--text-2); line-height: 1.45; }
-.rf-choice-arrow { flex: none; color: var(--text-3); display: inline-flex; }
-
 .rf-steps-list {
   margin: 0;
   padding-left: 20px;
@@ -149,10 +25,10 @@ const RADIO_FLASHER_CSS = `
   flex-direction: column;
   gap: 6px;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .rf-steps-list strong { color: var(--text); font-weight: 600; }
-
 .rf-field-group {
   display: flex;
   flex-direction: column;
@@ -173,22 +49,10 @@ const RADIO_FLASHER_CSS = `
   display: flex;
   align-items: center;
 }
-.input {
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--bg);
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  outline: none;
-}
-.input:focus { border-color: var(--accent-line); }
+.rf-input-wrap .input { width: 100%; }
 .rf-input-wrap.has-one .input { padding-right: 34px; }
 .rf-input-wrap.has-two .input { padding-right: 62px; }
-.input[type="password"]:not(:placeholder-shown) {
+.rf-input-wrap .input[type="password"]:not(:placeholder-shown) {
   font-family: var(--font-mono);
   font-size: 17px;
   font-weight: 700;
@@ -220,16 +84,6 @@ const RADIO_FLASHER_CSS = `
   font-size: 11.5px;
   color: var(--text-3);
 }
-
-.segmented {
-  display: inline-flex;
-  align-self: flex-start;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  gap: 2px;
-}
 .rf-seg-btn {
   height: 28px;
   padding: 0 11px;
@@ -246,10 +100,9 @@ const RADIO_FLASHER_CSS = `
   background: var(--surface-3);
   color: var(--text);
 }
-
 .rf-summary {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-md, 10px);
   background: var(--bg);
   overflow: hidden;
 }
@@ -265,42 +118,12 @@ const RADIO_FLASHER_CSS = `
 .rf-summary-row:first-child { border-top: 0; }
 .rf-summary-row > span:first-child { color: var(--text-3); }
 .rf-summary-row > span:last-child { color: var(--text); text-align: right; }
-
-.rf-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-.rf-progress-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.rf-meter {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--bg);
-  overflow: hidden;
-}
-.rf-meter-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width 120ms linear;
-}
-
 .rf-notice {
   display: flex;
   align-items: flex-start;
   gap: 9px;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-md, 10px);
   background: var(--surface-2);
   border: 1px solid var(--border);
   font-size: 12.5px;
@@ -316,99 +139,205 @@ const RADIO_FLASHER_CSS = `
 }
 .rf-notice-title {
   font-weight: 600;
-  color: var(--bad);
+  color: var(--bad, #f87171);
   font-size: 12px;
 }
-.dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 5px;
-  border-radius: 50%;
-  background: var(--text-3);
-}
-.dot.is-live.tone-good {
-  background: var(--good);
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
-}
-
-.rf-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
-}
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.btn:hover:not(:disabled) { background: var(--surface-3); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn-armed {
-  background: var(--surface-3);
-}
-.btn-armed svg { color: var(--accent); }
-
 @media (max-width: 640px) {
-  .rf-choice-grid, .rf-grid-2 { grid-template-columns: 1fr; }
+  .rf-grid-2 { grid-template-columns: 1fr; }
 }
 `;
 
-function syncTheme(wrap: HTMLElement): void {
+function syncTheme(shadowWrap: HTMLElement): void {
   const isDark = document.documentElement.classList.contains("dark");
-  wrap.dataset.theme = isDark ? "dark" : "light";
+  shadowWrap.dataset.theme = isDark ? "dark" : "light";
 }
 
-function mountRadioFlashers(): void {
-  const hosts = document.querySelectorAll<HTMLElement>('[data-slaprf-radio-flasher="1"]');
-  if (!hosts.length) return;
+class DocsRadioFlasherModal {
+  private readonly host: HTMLElement;
+  private readonly backdrop: HTMLElement;
+  private readonly bodyEl: HTMLElement;
+  private readonly flasherSlot: HTMLElement;
+  private readonly cssReady: Promise<void>;
+  private isOpen = false;
+  private flasher: RadioFlasher | null = null;
 
-  const wraps: HTMLElement[] = [];
-  hosts.forEach((host) => {
-    if (host.dataset.rfMounted === "1") return;
-    host.dataset.rfMounted = "1";
-    const fwBase = host.dataset.firmwareBase;
-    if (fwBase) setFirmwareBaseDir(fwBase);
-    const initialTarget = (host.dataset.target || "") as RadioFlashTarget | "";
+  constructor(fwBase: string, cssUrl: string) {
+    setFirmwareBaseDir(fwBase);
 
-    const shadow = host.attachShadow({ mode: "open" });
-    const style = document.createElement("style");
-    style.textContent = RADIO_FLASHER_CSS;
-    shadow.appendChild(style);
+    this.host = document.createElement("div");
+    this.host.id = "slaprf-docs-radio-flasher-modal-host";
+    document.body.appendChild(this.host);
+
+    const shadow = this.host.attachShadow({ mode: "open" });
+
+    const guardStyle = document.createElement("style");
+    guardStyle.textContent =
+      ":host{position:fixed;inset:0;width:0;height:0;overflow:visible;z-index:9999;pointer-events:none}" +
+      ".df-modal-backdrop:not([data-open='true']){display:none!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important}";
+    shadow.appendChild(guardStyle);
+
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = cssUrl;
+    this.cssReady = new Promise<void>((resolve) => {
+      link.onload = () => resolve();
+      link.onerror = () => resolve();
+    });
+    shadow.appendChild(link);
+
+    const extraStyle = document.createElement("style");
+    extraStyle.textContent = RADIO_FLASHER_EXTRA_CSS;
+    shadow.appendChild(extraStyle);
 
     const wrap = document.createElement("div");
-    wrap.className = "rf-theme-root";
+    wrap.className = "docs-flasher-theme-root";
     syncTheme(wrap);
-    shadow.appendChild(wrap);
-    wraps.push(wrap);
 
-    const slot = document.createElement("div");
-    wrap.appendChild(slot);
-    new RadioFlasher(slot, initialTarget === "backpack" || initialTarget === "lua" ? initialTarget : undefined);
+    const tpl = document.getElementById("slaprf-docs-radio-flasher-template") as HTMLTemplateElement | null;
+    if (tpl) {
+      wrap.appendChild(tpl.content.cloneNode(true));
+    }
+
+    const iconSlot = wrap.querySelector<HTMLElement>('[data-df-icon="1"]');
+    if (iconSlot) iconSlot.innerHTML = icons.wifi(18);
+
+    const closeBtn = wrap.querySelector<HTMLElement>('[data-df-close="1"]');
+    if (closeBtn) closeBtn.innerHTML = icons.close(16);
+
+    shadow.appendChild(wrap);
+
+    this.backdrop = wrap.querySelector<HTMLElement>(".df-modal-backdrop")!;
+    this.bodyEl = wrap.querySelector<HTMLElement>(".df-modal-body")!;
+    this.flasherSlot = wrap.querySelector<HTMLElement>('[data-slot="radio-flasher"]')!;
+
+    this.backdrop.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement;
+      if (target.closest("[data-df-close]")) {
+        if (!this.isFlashingBusy()) this.close();
+        return;
+      }
+      if (target === this.backdrop && !this.isFlashingBusy()) {
+        this.close();
+      }
+    });
+
+    this.backdrop.addEventListener(
+      "wheel",
+      (e) => {
+        if (!this.isOpen) return;
+        const path = e.composedPath();
+        if (!path.includes(this.bodyEl)) {
+          e.preventDefault();
+          return;
+        }
+        const { scrollTop, scrollHeight, clientHeight } = this.bodyEl;
+        const atTop = scrollTop <= 0 && e.deltaY < 0;
+        const atBottom = scrollTop + clientHeight >= scrollHeight - 1 && e.deltaY > 0;
+        if (scrollHeight <= clientHeight || atTop || atBottom) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.isOpen && !this.isFlashingBusy()) {
+        e.preventDefault();
+        this.close();
+      }
+    });
+
+    new MutationObserver(() => syncTheme(wrap)).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
+
+  private isFlashingBusy(): boolean {
+    return this.flasher?.isBusy() || !!this.flasherSlot.querySelector(".flasher-progress.is-flashing");
+  }
+
+  private ensureMounted(): void {
+    if (this.flasher) return;
+    this.flasher = new RadioFlasher(this.flasherSlot);
+  }
+
+  public async open(initialTarget?: RadioFlashTarget): Promise<void> {
+    await this.cssReady;
+    this.ensureMounted();
+    this.flasher?.setTarget(initialTarget);
+    this.isOpen = true;
+    this.backdrop.dataset.open = "true";
+  }
+
+  public close(): void {
+    this.isOpen = false;
+    this.backdrop.dataset.open = "false";
+    if (
+      window.location.hash === "#open-radio-flasher" ||
+      window.location.hash === "#open-radio-flasher-backpack" ||
+      window.location.hash === "#open-radio-flasher-lua"
+    ) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }
+}
+
+function parseTargetAttr(raw: string | undefined | null): RadioFlashTarget | undefined {
+  if (raw === "backpack" || raw === "lua") return raw;
+  return undefined;
+}
+
+function initDocsRadioFlasher(): void {
+  const cfgEl = document.querySelector<HTMLElement>("[data-slaprf-radio-flasher-config]");
+  const fwBase = cfgEl?.dataset.firmwareBase || "/docs/firmware";
+  const cssUrl = cfgEl?.dataset.cssUrl || "/docs/js/docs-flasher.css";
+
+  let modal: DocsRadioFlasherModal | null = null;
+  const getModal = () => {
+    if (!modal) modal = new DocsRadioFlasherModal(fwBase, cssUrl);
+    return modal;
+  };
+
+  if (
+    document.querySelector(
+      '[data-open-docs-radio-flasher], a[href$="#open-radio-flasher"], a[href$="#open-radio-flasher-backpack"], a[href$="#open-radio-flasher-lua"]'
+    )
+  ) {
+    getModal();
+  }
+
+  document.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const trigger = target.closest<HTMLElement>(
+      '[data-open-docs-radio-flasher], a[href$="#open-radio-flasher"], a[href$="#open-radio-flasher-backpack"], a[href$="#open-radio-flasher-lua"]'
+    );
+    if (trigger) {
+      e.preventDefault();
+      const href = trigger.getAttribute("href") || "";
+      const chosen =
+        parseTargetAttr(trigger.dataset.radioTarget) ||
+        (href.endsWith("#open-radio-flasher-backpack")
+          ? "backpack"
+          : href.endsWith("#open-radio-flasher-lua")
+            ? "lua"
+            : undefined);
+      void getModal().open(chosen);
+    }
   });
 
-  if (wraps.length) {
-    const obs = new MutationObserver(() => wraps.forEach(syncTheme));
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  if (window.location.hash === "#open-radio-flasher-backpack") {
+    void getModal().open("backpack");
+  } else if (window.location.hash === "#open-radio-flasher-lua") {
+    void getModal().open("lua");
+  } else if (window.location.hash === "#open-radio-flasher") {
+    void getModal().open();
   }
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", mountRadioFlashers);
+  document.addEventListener("DOMContentLoaded", initDocsRadioFlasher);
 } else {
-  mountRadioFlashers();
+  initDocsRadioFlasher();
 }

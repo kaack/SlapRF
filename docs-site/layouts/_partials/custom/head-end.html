@@ -52,6 +52,12 @@
   {{- $rfStat := os.Stat "static/js/docs-radio-flasher.js" -}}
   {{- $rfVer = $rfStat.ModTime.UnixNano -}}
 {{- end -}}
+<meta
+  data-slaprf-radio-flasher-config="1"
+  data-firmware-base="{{ $fwBase }}"
+  data-css-url="{{ "js/docs-flasher.css" | relURL }}?v={{ $rfVer }}"
+/>
+{{ partial "custom/radio-flasher-modal-template.html" . }}
 <script src="{{ "js/docs-radio-flasher.js" | relURL }}?v={{ $rfVer }}" defer></script>
 {{- end -}}
 {{- if .HasShortcode "voice-tester" -}}
