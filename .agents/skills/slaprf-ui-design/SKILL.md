@@ -43,14 +43,14 @@ comment saying where they come from. Do not "approximate" them.
 <!-- Correct: secondary (text only, see 1.4) -->
 <button type="button" class="btn">Cancel</button>
 <!-- Correct: toolbar icon-only -->
-<button type="button" class="btn btn-sm btn-icon btn-ghost" title="Clear log" aria-label="Clear log">${icons.trash(17)}</button>
+<button type="button" class="btn btn-sm btn-icon btn-ghost" title="Copy report" aria-label="Copy report">${icons.copy(17)}</button>
 ```
 
 ### 1.2 Almost never use red
 - Red (`--bad`) clashes with the volt theme and pulls attention to controls that should stay calm.
 - **Destructive controls are NOT red.** `.btn-danger` is intentionally neutral (`--surface-3` + `--text`); a unit
   test (`theme_and_ui_controls.test.ts`) asserts its text color equals `--text`. Signal danger with the label,
-  a `trash` / `reset` icon, and a `confirm()` / modal, not with color.
+  a fitting icon (see 4, `trash` only for irreversible deletion), and a `confirm()` / modal, not with color.
 - An "active hazard" state (for example track walker running) uses **amber** (`--warn`, see `.btn-danger-active`).
 - `--bad` is reserved for **data**, never chrome: a failed self-test result, an invalid lap value, an error line
   inside a log. No red buttons, red borders, red card backgrounds, red pills, or red outlines.
@@ -219,7 +219,11 @@ Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.
 - In labelled buttons: icon first, 13–15px, then `<span>Label</span>`. Icon-only buttons: 17px in `.btn-sm.btn-icon`,
   always with `title` and `aria-label`.
 - Common pairs: `play` Start, `stop`/`pause`, `reset` Refresh/Scan, `search` Scan, `wifi` network actions, `plus` Add,
-  `check` Save/Confirm, `upload`/`download`, `trash` Clear/Delete, `copy`.
+  `check` Save/Confirm, `upload`/`download`, `copy`, `close` clear a field, `ban` clear / unset / disable a value.
+- **`trash` is reserved for real, irreversible deletion** (delete a session, a pilot, recorded laps). Do not use it for
+  clearing, unsetting, resetting, unpairing, or forgetting something the user can easily put back (for example
+  "Clear synced UID", which the user restores by typing the binding phrase again). Use `ban` (circle with a
+  diagonal line), `close`, or `reset` for those.
 
 ## 5. Copy
 Follow `technical-writing-ste` for wording: short, literal, sentence case, no marketing tone, no exclamation marks.

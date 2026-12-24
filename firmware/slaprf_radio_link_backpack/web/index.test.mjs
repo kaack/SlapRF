@@ -219,6 +219,11 @@ test('Wi-Fi uses one combobox + password card, like the flasher (no separate nea
   assert.match(html, /id="wifiMenu"[^>]*role="listbox"[^>]*hidden/, 'menu starts closed');
 });
 
+test('trash icon is reserved for irreversible deletion; reversible clears use ban / close', () => {
+  assert.ok(!/data-icon="trash"/.test(html), 'Clear synced UID is reversible (retype the phrase): no trash icon');
+  assert.match(html, /id="resetUidBtn"[^>]*data-icon="ban"/);
+});
+
 test('binding phrase auto-commit only posts when the value changed', async () => {
   const posts = [];
   const { api, elements } = loadPortal(async (url, opts = {}) => {
