@@ -2232,6 +2232,7 @@
         scriptName: "SlapRF.lua",
         formFactor: "tx16s_color",
         backlight: "white_oled",
+        bindingPhrase: "oneeyefpv",
         uidHex: "44F381E29B0D",
         ch5Armed: false,
         linkOffline: false,
