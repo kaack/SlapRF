@@ -1,9 +1,11 @@
 //go:build ignore
 
-// Command gen_edgetx_assets renders 8x8 super-sampled anti-aliased RGBA PNG sprites
+// Command gen_edgetx_assets renders 8x8 super-sampled anti-aliased PNG sprites
 // into tools/edgetx/SlapRF/img/ (1x native 480x272) and cmd/edgetx-sim/assets/hires_img/ (@3x Retina)
 // for EdgeTX Color LCD (Bitmap.open + lcd.drawBitmap).
-// All colors match web/styles/tokens.css, web/styles/components.css, and internal/domain/pilot.go.
+// Pill & segmented caps are saved as 100% opaque 24-bit RGB PNGs (PNG_COLOR_TYPE_RGB) so EdgeTX loads them
+// into full 16-bit BMP_RGB565 (never 4-bit ARGB4444!), preserving exact SlapRF colors with zero seam.
+// All text inside pills and togglers is drawn by EdgeTX's native lcd.drawText so typography stays 100% uniform.
 package main
 
 import (
@@ -49,8 +51,8 @@ func over(dst, src rgbaF) rgbaF {
 	}
 }
 
-// sim565Color converts an 8-bit color into the exact 8-bit sRGB CSS expansion produced by
-// cmd/edgetx-sim's RGB565 fillRect decoder so @3x PNG caps and Canvas2D middle spans join with 0/255 seam.
+// hw565Color simulates physical EdgeTX RGB565 quantization (5/6/5 bits) so 1x PNGs match lcd.RGB(r,g,b) bit-for-bit.
+// sim565Color matches cmd/edgetx-sim's RGB565 -> 8-bit CSS expansion bit-for-bit.
 func sim565Color(c color.NRGBA) color.NRGBA {
 	r5 := c.R >> 3
 	g6 := c.G >> 2
@@ -65,14 +67,46 @@ func sim565Color(c color.NRGBA) color.NRGBA {
 
 type spriteSpec struct {
 	w, h        int
+	opaque      bool
 	sampleFn    func(x, y float64) rgbaF
 	sampleSimFn func(x, y float64) rgbaF
 }
 
-func rasterizeSupersampled(w, h, ss int, sampleFn func(x, y float64) rgbaF) *image.NRGBA {
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+func rasterizeSupersampled(w, h, ss int, forceOpaque bool, sampleFn func(x, y float64) rgbaF) image.Image {
 	invN := 1.0 / float64(ss*ss)
 	step := 1.0 / float64(ss)
+	if forceOpaque {
+		// image.RGBA with A=255 everywhere triggers Go's image/png to write 3-channel PNG_COLOR_TYPE_RGB
+		// (no alpha channel), which EdgeTX loads as full 16-bit BMP_RGB565!
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		for py := 0; py < h; py++ {
+			for px := 0; px < w; px++ {
+				var acc rgbaF
+				for sy := 0; sy < ss; sy++ {
+					fy := float64(py) + (float64(sy)+0.5)*step
+					for sx := 0; sx < ss; sx++ {
+						fx := float64(px) + (float64(sx)+0.5)*step
+						c := sampleFn(fx, fy)
+						acc.r += c.r
+						acc.g += c.g
+						acc.b += c.b
+					}
+				}
+				r := math.Max(0, math.Min(1.0, acc.r*invN))
+				g := math.Max(0, math.Min(1.0, acc.g*invN))
+				b := math.Max(0, math.Min(1.0, acc.b*invN))
+				img.SetRGBA(px, py, color.RGBA{
+					R: uint8(math.Round(r * 255.0)),
+					G: uint8(math.Round(g * 255.0)),
+					B: uint8(math.Round(b * 255.0)),
+					A: 255,
+				})
+			}
+		}
+		return img
+	}
+
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	for py := 0; py < h; py++ {
 		for px := 0; px < w; px++ {
 			var acc rgbaF
@@ -114,10 +148,11 @@ func renderSupersampled(w, h, _ int, sampleFn func(x, y float64) rgbaF) spriteSp
 	return spriteSpec{w: w, h: h, sampleFn: sampleFn}
 }
 
-func renderThemed(w, h int, fn func(x, y float64, sim3x bool) rgbaF) spriteSpec {
+func renderOpaqueThemed(w, h int, fn func(x, y float64, sim3x bool) rgbaF) spriteSpec {
 	return spriteSpec{
 		w:           w,
 		h:           h,
+		opaque:      true,
 		sampleFn:    func(x, y float64) rgbaF { return fn(x, y, false) },
 		sampleSimFn: func(x, y float64) rgbaF { return fn(x, y, true) },
 	}
@@ -136,7 +171,18 @@ func savePNG(dir, name string, img image.Image) (int, error) {
 	return buf.Len(), nil
 }
 
-// Distance from point (px, py) to segment (x1, y1)-(x2, y2).
+func cleanPNGDir(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".png") {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
 func distToSeg(px, py, x1, y1, x2, y2 float64) float64 {
 	vx, vy := x2-x1, y2-y1
 	wx, wy := px-x1, py-y1
@@ -154,8 +200,6 @@ func distToSeg(px, py, x1, y1, x2, y2 float64) float64 {
 	return math.Hypot(px-cx, py-cy)
 }
 
-// Distance from point (px, py) to circular arc centered at (cx, cy), radius r,
-// sweeping clockwise in screen coords (+Y down) from startDeg to startDeg+sweepDeg (sweepDeg > 0).
 func distToArcCW(px, py, cx, cy, r, startDeg, sweepDeg float64) float64 {
 	dx, dy := px-cx, py-cy
 	ang := math.Atan2(dy, dx) * 180.0 / math.Pi
@@ -176,7 +220,6 @@ func distToArcCW(px, py, cx, cy, r, startDeg, sweepDeg float64) float64 {
 	return d1
 }
 
-// Signed distance to a rounded rectangle [x0, x1] x [y0, y1] with corner radius r (< 0 inside).
 func sdRoundRect(px, py, x0, y0, x1, y1, r float64) float64 {
 	cx := 0.5 * (x0 + x1)
 	cy := 0.5 * (y0 + y1)
@@ -191,7 +234,6 @@ func sdRoundRect(px, py, x0, y0, x1, y1, r float64) float64 {
 	return outside + inside - r
 }
 
-// Signed distance to a convex/concave polygon (< 0 inside).
 func sdPolygon(px, py float64, pts [][2]float64) float64 {
 	n := len(pts)
 	if n < 3 {
@@ -222,479 +264,6 @@ func sdPolygon(px, py float64, pts [][2]float64) float64 {
 	return s * d
 }
 
-// ===================== Pixel-Grid-Hinted Geometric Bold Micro-Typeface =====================
-// Cap height sits on exact 1x pixel rows y = 1.0 .. 10.0 (height 11px) with 1.72px bold stroke weight:
-// - Horizontal bars sit on exact half-integer centers (y=1.85, y=5.50, y=9.15) so 1x stems never blur vertically
-// - Curves and diagonals use continuous SDF arcs/segments so 8x super-sampling produces silky anti-aliased edges.
-
-type glyphDrawFn func(px, py float64) float64 // returns distance to stroke centerline
-
-type microGlyph struct {
-	adv  float64 // horizontal advance (excluding inter-glyph tracking)
-	dist glyphDrawFn
-}
-
-func minD(ds ...float64) float64 {
-	m := 1e9
-	for _, d := range ds {
-		if d < m {
-			m = d
-		}
-	}
-	return m
-}
-
-func buildBoldMicroFont() map[rune]microGlyph {
-	// Centerlines: yTop=1.85, yMid=5.50, yBot=9.15 (with half-stroke hw=0.86 -> spans y=1.0..10.0!)
-	const yT, yM, yB = 1.85, 5.50, 9.15
-	g := map[rune]microGlyph{}
-
-	g[' '] = microGlyph{adv: 3.0, dist: func(px, py float64) float64 { return 1e9 }}
-	g['-'] = microGlyph{adv: 4.4, dist: func(px, py float64) float64 { return distToSeg(px, py, 0.8, yM, 3.6, yM) }}
-	g['.'] = microGlyph{adv: 2.4, dist: func(px, py float64) float64 { return math.Max(0, math.Hypot(px-1.2, py-9.0)-0.25) }}
-	g[':'] = microGlyph{adv: 2.6, dist: func(px, py float64) float64 {
-		return minD(math.Max(0, math.Hypot(px-1.3, py-3.6)-0.22), math.Max(0, math.Hypot(px-1.3, py-8.4)-0.22))
-	}}
-	g['|'] = microGlyph{adv: 2.6, dist: func(px, py float64) float64 { return distToSeg(px, py, 1.3, 1.2, 1.3, 9.8) }}
-	g['/'] = microGlyph{adv: 4.6, dist: func(px, py float64) float64 { return distToSeg(px, py, 0.9, yB, 3.7, yT) }}
-	g['+'] = microGlyph{adv: 5.6, dist: func(px, py float64) float64 {
-		return minD(distToSeg(px, py, 1.0, yM, 4.6, yM), distToSeg(px, py, 2.8, 3.7, 2.8, 7.3))
-	}}
-	g['#'] = microGlyph{adv: 6.4, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 2.2, yT, 1.6, yB),
-			distToSeg(px, py, 4.6, yT, 4.0, yB),
-			distToSeg(px, py, 0.8, 4.1, 5.5, 4.1),
-			distToSeg(px, py, 0.7, 6.9, 5.4, 6.9),
-		)
-	}}
-	g['&'] = microGlyph{adv: 6.4, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.8, 3.4, 1.55, 120, 310),
-			distToArcCW(px, py, 2.7, 7.3, 1.85, 65, 255),
-			distToSeg(px, py, 1.6, 4.4, 5.3, yB),
-			distToSeg(px, py, 5.3, 6.5, 3.9, 8.6),
-		)
-	}}
-
-	// Uppercase A-Z
-	g['A'] = microGlyph{adv: 6.4, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 0.9, yB, 3.2, yT),
-			distToSeg(px, py, 3.2, yT, 5.5, yB),
-			distToSeg(px, py, 1.7, 6.9, 4.7, 6.9),
-		)
-	}}
-	g['B'] = microGlyph{adv: 6.0, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 1.1, yT, 3.4, yT),
-			distToSeg(px, py, 1.1, yM, 3.5, yM),
-			distToSeg(px, py, 1.1, yB, 3.5, yB),
-			distToArcCW(px, py, 3.4, 3.68, 1.82, 270, 180),
-			distToArcCW(px, py, 3.5, 7.32, 1.82, 270, 180),
-		)
-	}}
-	g['C'] = microGlyph{adv: 6.0, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 3.3, 4.05, 2.2, 180, 142),
-			distToArcCW(px, py, 3.3, 6.95, 2.2, 38, 142),
-			distToSeg(px, py, 1.1, 4.05, 1.1, 6.95),
-		)
-	}}
-	g['D'] = microGlyph{adv: 6.2, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 1.1, yT, 3.0, yT),
-			distToSeg(px, py, 1.1, yB, 3.0, yB),
-			distToArcCW(px, py, 3.0, 4.05, 2.2, 270, 90),
-			distToArcCW(px, py, 3.0, 6.95, 2.2, 0, 90),
-			distToSeg(px, py, 5.2, 4.05, 5.2, 6.95),
-		)
-	}}
-	g['E'] = microGlyph{adv: 5.4, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 1.1, yT, 4.6, yT),
-			distToSeg(px, py, 1.1, yM, 4.1, yM),
-			distToSeg(px, py, 1.1, yB, 4.6, yB),
-		)
-	}}
-	g['F'] = microGlyph{adv: 5.2, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 1.1, yT, 4.5, yT),
-			distToSeg(px, py, 1.1, yM, 4.0, yM),
-		)
-	}}
-	g['G'] = microGlyph{adv: 6.3, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 3.3, 4.05, 2.2, 180, 138),
-			distToArcCW(px, py, 3.3, 6.95, 2.2, 0, 180),
-			distToSeg(px, py, 1.1, 4.05, 1.1, 6.95),
-			distToSeg(px, py, 5.5, 5.6, 5.5, 6.95),
-			distToSeg(px, py, 3.5, 5.6, 5.5, 5.6),
-		)
-	}}
-	g['H'] = microGlyph{adv: 6.2, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 5.1, yT, 5.1, yB),
-			distToSeg(px, py, 1.1, yM, 5.1, yM),
-		)
-	}}
-	g['I'] = microGlyph{adv: 2.6, dist: func(px, py float64) float64 {
-		return distToSeg(px, py, 1.3, yT, 1.3, yB)
-	}}
-	g['J'] = microGlyph{adv: 5.0, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 4.0, yT, 4.0, 7.2),
-			distToArcCW(px, py, 2.4, 7.2, 1.6, 0, 175),
-		)
-	}}
-	g['K'] = microGlyph{adv: 6.0, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 1.3, 5.9, 4.9, yT),
-			distToSeg(px, py, 2.5, 4.8, 5.1, yB),
-		)
-	}}
-	g['L'] = microGlyph{adv: 5.1, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 1.1, yB, 4.4, yB),
-		)
-	}}
-	g['M'] = microGlyph{adv: 7.4, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yB, 1.1, yT),
-			distToSeg(px, py, 1.1, yT, 3.7, 7.5),
-			distToSeg(px, py, 3.7, 7.5, 6.3, yT),
-			distToSeg(px, py, 6.3, yT, 6.3, yB),
-		)
-	}}
-	g['N'] = microGlyph{adv: 6.3, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yB, 1.1, yT),
-			distToSeg(px, py, 1.1, yT, 5.2, yB),
-			distToSeg(px, py, 5.2, yB, 5.2, yT),
-		)
-	}}
-	g['O'] = microGlyph{adv: 6.4, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 3.2, 4.05, 2.15, 180, 180),
-			distToArcCW(px, py, 3.2, 6.95, 2.15, 0, 180),
-			distToSeg(px, py, 1.05, 4.05, 1.05, 6.95),
-			distToSeg(px, py, 5.35, 4.05, 5.35, 6.95),
-		)
-	}}
-	g['P'] = microGlyph{adv: 5.9, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 1.1, yT, 3.3, yT),
-			distToSeg(px, py, 1.1, 5.7, 3.3, 5.7),
-			distToArcCW(px, py, 3.3, 3.78, 1.92, 270, 180),
-		)
-	}}
-	g['Q'] = microGlyph{adv: 6.5, dist: func(px, py float64) float64 {
-		return minD(
-			g['O'].dist(px, py),
-			distToSeg(px, py, 3.6, 7.2, 5.6, 9.6),
-		)
-	}}
-	g['R'] = microGlyph{adv: 6.1, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, yB),
-			distToSeg(px, py, 1.1, yT, 3.3, yT),
-			distToSeg(px, py, 1.1, 5.6, 3.3, 5.6),
-			distToArcCW(px, py, 3.3, 3.72, 1.88, 270, 180),
-			distToSeg(px, py, 3.3, 5.6, 5.1, yB),
-		)
-	}}
-	g['S'] = microGlyph{adv: 5.8, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 3.0, 3.68, 1.82, 155, 190),
-			distToArcCW(px, py, 2.8, 7.32, 1.82, 335, 195),
-			distToSeg(px, py, 2.1, 5.25, 3.6, 5.75),
-		)
-	}}
-	g['T'] = microGlyph{adv: 5.6, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 0.7, yT, 4.9, yT),
-			distToSeg(px, py, 2.8, yT, 2.8, yB),
-		)
-	}}
-	g['U'] = microGlyph{adv: 6.2, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.1, yT, 1.1, 7.05),
-			distToSeg(px, py, 5.1, yT, 5.1, 7.05),
-			distToArcCW(px, py, 3.1, 7.05, 2.0, 0, 180),
-		)
-	}}
-	g['V'] = microGlyph{adv: 6.2, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 0.9, yT, 3.1, yB),
-			distToSeg(px, py, 3.1, yB, 5.3, yT),
-		)
-	}}
-	g['W'] = microGlyph{adv: 8.2, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 0.9, yT, 2.3, yB),
-			distToSeg(px, py, 2.3, yB, 4.1, 3.6),
-			distToSeg(px, py, 4.1, 3.6, 5.9, yB),
-			distToSeg(px, py, 5.9, yB, 7.3, yT),
-		)
-	}}
-	g['X'] = microGlyph{adv: 6.0, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.0, yT, 5.0, yB),
-			distToSeg(px, py, 5.0, yT, 1.0, yB),
-		)
-	}}
-	g['Y'] = microGlyph{adv: 5.8, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 0.8, yT, 2.9, 5.6),
-			distToSeg(px, py, 5.0, yT, 2.9, 5.6),
-			distToSeg(px, py, 2.9, 5.6, 2.9, yB),
-		)
-	}}
-	g['Z'] = microGlyph{adv: 5.6, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 0.9, yT, 4.7, yT),
-			distToSeg(px, py, 4.7, yT, 0.9, yB),
-			distToSeg(px, py, 0.9, yB, 4.7, yB),
-		)
-	}}
-
-	// Digits 0-9
-	g['0'] = g['O']
-	g['1'] = microGlyph{adv: 4.2, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 2.5, yT, 2.5, yB),
-			distToSeg(px, py, 1.1, 3.1, 2.5, yT),
-		)
-	}}
-	g['2'] = microGlyph{adv: 5.6, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.8, 3.7, 1.85, 195, 215),
-			distToSeg(px, py, 4.2, 4.9, 1.0, yB),
-			distToSeg(px, py, 1.0, yB, 4.7, yB),
-		)
-	}}
-	g['3'] = microGlyph{adv: 5.6, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.7, 3.68, 1.82, 200, 250),
-			distToArcCW(px, py, 2.7, 7.32, 1.82, 270, 250),
-			distToSeg(px, py, 2.1, yM, 2.9, yM),
-		)
-	}}
-	g['4'] = microGlyph{adv: 5.8, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 3.9, yT, 0.9, 6.8),
-			distToSeg(px, py, 0.9, 6.8, 5.0, 6.8),
-			distToSeg(px, py, 3.9, yT, 3.9, yB),
-		)
-	}}
-	g['5'] = microGlyph{adv: 5.6, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 4.4, yT, 1.3, yT),
-			distToSeg(px, py, 1.3, yT, 1.1, 5.3),
-			distToArcCW(px, py, 2.7, 7.15, 1.98, 235, 265),
-		)
-	}}
-	g['6'] = microGlyph{adv: 5.8, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.9, 7.2, 1.95, 0, 360),
-			distToSeg(px, py, 1.1, 6.8, 3.4, yT),
-		)
-	}}
-	g['7'] = microGlyph{adv: 5.4, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 0.8, yT, 4.6, yT),
-			distToSeg(px, py, 4.6, yT, 2.0, yB),
-		)
-	}}
-	g['8'] = microGlyph{adv: 5.8, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.9, 3.62, 1.75, 0, 360),
-			distToArcCW(px, py, 2.9, 7.28, 1.90, 0, 360),
-		)
-	}}
-	g['9'] = microGlyph{adv: 5.8, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.9, 3.8, 1.95, 0, 360),
-			distToSeg(px, py, 4.7, 4.2, 2.4, yB),
-		)
-	}}
-
-	// Crisp geometric lowercase for sentence-case segmented tabs ("Gates", "Rules", "Thresh", "Heats", "Standings", "Scanned", "Saved")
-	const yX = 4.2 // x-height top centerline
-	g['a'] = microGlyph{adv: 5.5, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.55, 6.95, 1.85, 0, 360),
-			distToSeg(px, py, 4.4, 4.8, 4.4, yB),
-		)
-	}}
-	g['c'] = microGlyph{adv: 4.9, dist: func(px, py float64) float64 {
-		return distToArcCW(px, py, 2.8, 6.8, 2.2, 48, 264)
-	}}
-	g['d'] = microGlyph{adv: 5.5, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.55, 6.95, 1.85, 0, 360),
-			distToSeg(px, py, 4.4, yT, 4.4, yB),
-		)
-	}}
-	g['e'] = microGlyph{adv: 5.3, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.7, 6.8, 2.15, 34, 326),
-			distToSeg(px, py, 0.9, 6.6, 4.7, 6.6),
-		)
-	}}
-	g['g'] = microGlyph{adv: 5.5, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.55, 6.75, 1.85, 0, 360),
-			distToSeg(px, py, 4.4, 4.8, 4.4, 10.1),
-			distToArcCW(px, py, 2.65, 10.1, 1.75, 0, 155),
-		)
-	}}
-	g['h'] = microGlyph{adv: 5.3, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.0, yT, 1.0, yB),
-			distToArcCW(px, py, 2.75, 6.1, 1.75, 180, 180),
-			distToSeg(px, py, 4.5, 6.1, 4.5, yB),
-		)
-	}}
-	g['i'] = microGlyph{adv: 2.6, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.3, 4.7, 1.3, yB),
-			math.Max(0, math.Hypot(px-1.3, py-2.1)-0.20),
-		)
-	}}
-	g['l'] = microGlyph{adv: 2.6, dist: func(px, py float64) float64 {
-		return distToSeg(px, py, 1.3, yT, 1.3, yB)
-	}}
-	g['n'] = microGlyph{adv: 5.3, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.0, 4.7, 1.0, yB),
-			distToArcCW(px, py, 2.75, 6.1, 1.75, 180, 180),
-			distToSeg(px, py, 4.5, 6.1, 4.5, yB),
-		)
-	}}
-	g['o'] = microGlyph{adv: 5.4, dist: func(px, py float64) float64 {
-		return distToArcCW(px, py, 2.7, 6.8, 2.15, 0, 360)
-	}}
-	g['r'] = microGlyph{adv: 3.9, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.0, 4.7, 1.0, yB),
-			distToArcCW(px, py, 2.65, 6.0, 1.65, 185, 130),
-		)
-	}}
-	g['s'] = microGlyph{adv: 4.8, dist: func(px, py float64) float64 {
-		return minD(
-			distToArcCW(px, py, 2.5, 5.75, 1.22, 148, 196),
-			distToArcCW(px, py, 2.35, 7.95, 1.22, 328, 196),
-			distToSeg(px, py, 1.85, 6.7, 2.95, 7.05),
-		)
-	}}
-	g['t'] = microGlyph{adv: 4.1, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 2.0, 2.3, 2.0, 8.0),
-			distToArcCW(px, py, 3.0, 8.0, 1.0, 90, 90),
-			distToSeg(px, py, 0.7, 4.7, 3.4, 4.7),
-		)
-	}}
-	g['u'] = microGlyph{adv: 5.3, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 1.0, 4.7, 1.0, 7.45),
-			distToArcCW(px, py, 2.75, 7.45, 1.75, 0, 180),
-			distToSeg(px, py, 4.5, 4.7, 4.5, yB),
-		)
-	}}
-	g['v'] = microGlyph{adv: 5.0, dist: func(px, py float64) float64 {
-		return minD(
-			distToSeg(px, py, 0.9, 4.7, 2.5, yB),
-			distToSeg(px, py, 2.5, yB, 4.1, 4.7),
-		)
-	}}
-
-	return g
-}
-
-func wordSlug(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r >= 'A' && r <= 'Z':
-			b.WriteRune(r + ('a' - 'A'))
-		case r >= 'a' && r <= 'z':
-			b.WriteRune(r)
-		case r >= '0' && r <= '9':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('_')
-		}
-	}
-	res := strings.Trim(b.String(), "_")
-	for strings.Contains(res, "__") {
-		res = strings.ReplaceAll(res, "__", "_")
-	}
-	if s != strings.ToUpper(s) {
-		res = "tc_" + res
-	}
-	return res
-}
-
-func renderWordBadge(font map[rune]microGlyph, text string, col color.NRGBA) spriteSpec {
-	isMixed := text != strings.ToUpper(text)
-	tracking := 0.85
-	hw := 0.82
-	if isMixed {
-		tracking = 1.05
-		hw = 0.76
-	}
-	runes := []rune(text)
-	type placed struct {
-		x0 float64
-		g  microGlyph
-	}
-	var items []placed
-	curX := 0.8
-	for i, r := range runes {
-		gl, ok := font[r]
-		if !ok {
-			gl, ok = font[rune(strings.ToUpper(string(r))[0])]
-			if !ok {
-				gl = font[' ']
-			}
-		}
-		items = append(items, placed{x0: curX, g: gl})
-		curX += gl.adv
-		if i < len(runes)-1 {
-			curX += tracking
-		}
-	}
-	w := int(math.Ceil(curX + 0.8))
-	if w < 4 {
-		w = 4
-	}
-	h := 11
-	if strings.ContainsRune(text, 'g') {
-		h = 13
-	}
-	return renderSupersampled(w, h, 8, func(x, y float64) rgbaF {
-		for i := range items {
-			it := &items[i]
-			if x < it.x0-1.4 || x > it.x0+it.g.adv+1.4 {
-				continue
-			}
-			if it.g.dist(x-it.x0, y) <= hw {
-				return premul(col, 1.0)
-			}
-		}
-		return rgbaF{}
-	})
-}
-
 func main() {
 	outDir := filepath.Join("tools", "edgetx", "SlapRF", "img")
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
@@ -704,8 +273,10 @@ func main() {
 	if err := os.MkdirAll(hiresDir, 0o755); err != nil {
 		panic(err)
 	}
+	cleanPNGDir(outDir)
+	cleanPNGDir(hiresDir)
 
-	// Exact SlapRF tokens (web/styles/tokens.css & internal/domain/pilot.go)
+	// Exact SlapRF tokens verbatim from initColors() & web/styles/tokens.css
 	cVolt := color.NRGBA{212, 255, 58, 255}
 	cInk := color.NRGBA{11, 12, 15, 255}
 	cSurf := color.NRGBA{21, 24, 31, 255}
@@ -716,30 +287,29 @@ func main() {
 	cText := color.NRGBA{243, 246, 250, 255}
 	cText2 := color.NRGBA{182, 192, 206, 255}
 	cMuted := color.NRGBA{116, 127, 145, 255}
-	cMutedHi := color.NRGBA{138, 150, 170, 255} // Crisp readable muted micro-label ink on 480x272
-	cDisBg := color.NRGBA{16, 18, 23, 255}
-	cDisText := color.NRGBA{72, 80, 94, 255}
 	cGood := color.NRGBA{52, 211, 153, 255}
-	cPause := color.NRGBA{165, 180, 252, 255}
-	cWarn := color.NRGBA{251, 191, 36, 255}
-	cSky := color.NRGBA{125, 211, 252, 255}
 	cSkyIcon := color.NRGBA{56, 189, 248, 255}
 	cBad := color.NRGBA{248, 113, 113, 255}
 	cHotOuter := color.NRGBA{245, 158, 11, 255}
 	cHotCore := color.NRGBA{253, 224, 71, 255}
 
-	// 0x11-aligned RGB colors for 3-slice caps + lcd.drawFilledRectangle middle spans:
-	// Every channel is a multiple of 17 (0x11 * n), guaranteeing bit-for-bit identical 16-bit RGB565
-	// values through BOTH EdgeTX's ARGB4444 PNG loader AND lcd.RGB(r,g,b) drawFilledRectangle!
-	c3Trk := color.NRGBA{17, 17, 17, 255}       // Recessed dark carbon track (#111111)
-	c3Neu := color.NRGBA{34, 34, 51, 255}       // Neutral status pill (#222233)
-	c3Hi := color.NRGBA{51, 51, 68, 255}        // Elevated active tab / button pill (#333344)
-	c3Good := color.NRGBA{17, 51, 34, 255}      // Emerald live/synced tint (#113322)
-	c3Pause := color.NRGBA{34, 34, 68, 255}     // Indigo paused tint (#222244)
-	c3Sky := color.NRGBA{17, 34, 51, 255}       // Sky/channel tint (#112233)
-	c3Acc := color.NRGBA{34, 51, 17, 255}       // Volt tint (#223311)
-	c3Bad := color.NRGBA{51, 17, 17, 255}       // Error data tint (#331111)
-	c3VoltRim := color.NRGBA{204, 255, 51, 255} // Volt focus ring (#ccff33)
+	type boxTheme struct {
+		fill color.NRGBA
+		rim  color.NRGBA
+	}
+
+	// Exact vibrant SlapRF pill & active-segment themes (matches Confirmed | Review & Active | All verbatim!)
+	themes := map[string]boxTheme{
+		"neu":   {fill: cSurf2, rim: cBordHi},                                                  // (31,36,46) + (88,102,124)
+		"hi":    {fill: cSurf3, rim: cBordHi},                                                  // (42,49,63) + (88,102,124)
+		"good":  {fill: color.NRGBA{18, 42, 34, 255}, rim: color.NRGBA{32, 118, 86, 255}},      // Confirmed / Live / Online emerald
+		"sky":   {fill: color.NRGBA{18, 36, 48, 255}, rim: color.NRGBA{42, 92, 128, 255}},      // Review / VTX channel sky blue
+		"pause": {fill: color.NRGBA{28, 30, 52, 255}, rim: color.NRGBA{78, 84, 148, 255}},      // Paused / DNC indigo
+		"warn":  {fill: color.NRGBA{46, 35, 16, 255}, rim: color.NRGBA{156, 108, 24, 255}},     // AWY / DNF / Connecting amber
+		"acc":   {fill: color.NRGBA{38, 48, 22, 255}, rim: color.NRGBA{120, 150, 34, 255}},     // Volt badge
+		"bad":   {fill: color.NRGBA{48, 22, 26, 255}, rim: color.NRGBA{138, 52, 60, 255}},      // DQ / Emergency / Error red
+	}
+	trkTheme := boxTheme{fill: cInk, rim: cBorder} // (11,12,15) + (45,53,66)
 
 	palette8 := []color.NRGBA{
 		{239, 68, 68, 255},  // 1: Red
@@ -756,7 +326,7 @@ func main() {
 	hiresBytes := 0
 	totalFiles := 0
 	mustSave := func(name string, spec spriteSpec) {
-		img1x := rasterizeSupersampled(spec.w, spec.h, 8, spec.sampleFn)
+		img1x := rasterizeSupersampled(spec.w, spec.h, 8, spec.opaque, spec.sampleFn)
 		n, err := savePNG(outDir, name, img1x)
 		if err != nil {
 			panic(err)
@@ -765,7 +335,7 @@ func main() {
 		if simFn == nil {
 			simFn = spec.sampleFn
 		}
-		img3x := rasterizeSupersampled(spec.w*3, spec.h*3, 4, func(x, y float64) rgbaF {
+		img3x := rasterizeSupersampled(spec.w*3, spec.h*3, 4, spec.opaque, func(x, y float64) rgbaF {
 			return simFn(x/3.0, y/3.0)
 		})
 		n3, err := savePNG(hiresDir, name, img3x)
@@ -777,7 +347,7 @@ func main() {
 		totalFiles++
 	}
 
-	// 1) Official SlapRF Gauge + RF Wave Brand Mark (52x52, from web/src/core/icons.ts icons.slaprf)
+	// 1) Official SlapRF Gauge + RF Wave Brand Mark (52x52)
 	{
 		const sz = 52
 		scale := float64(sz) / 24.0
@@ -925,7 +495,7 @@ func main() {
 		mustSave("led_all.png", ledAll)
 	}
 
-	// 4) Start/Finish Checkered Flag Badges (14x11): flag_on, flag_off, flag_foc
+	// 4) Start/Finish Checkered Flag Badges (14x11)
 	{
 		makeFlag := func(fg color.NRGBA) spriteSpec {
 			return renderSupersampled(14, 11, 8, func(x, y float64) rgbaF {
@@ -950,7 +520,7 @@ func main() {
 		mustSave("flag_foc.png", makeFlag(cVolt))
 	}
 
-	// 5) Two-Tone Hotlap Flame Badge (10x12): flame.png
+	// 5) Two-Tone Hotlap Flame Badge (10x12)
 	{
 		flame := renderSupersampled(10, 12, 8, func(x, y float64) rgbaF {
 			ny := (y - 1.0) / 9.8
@@ -991,7 +561,7 @@ func main() {
 		mustSave("flame.png", flame)
 	}
 
-	// 6) Anti-aliased Navigation Chevrons (left, right, up, down — 11x11)
+	// 6) Anti-aliased Navigation Chevrons (11x11)
 	{
 		tones := map[string]color.NRGBA{
 			"txt": cText,
@@ -1133,68 +703,65 @@ func main() {
 		mustSave("eye_on_ink.png", makeEye(cInk, false))
 	}
 
-	// 8) 6-State On/Off Check-In Toggle Switches (36x20, matches web/styles/components.css .switch)
+	// 8) Compact Pure-Grayscale 6-State On/Off Check-In Toggle Switches (28x16, matches web .bkt-checkin-switch!)
 	{
-		const w, h = 36, 20
-		cDisOnBg := color.NRGBA{82, 98, 34, 255}
-		cDisOnThumb := color.NRGBA{20, 23, 16, 255}
+		const w, h = 28, 16
+		cSwOnTrack := color.NRGBA{43, 48, 58, 255}      // #2b303a (.bkt-checkin-switch.is-on)
+		cSwOnRim := color.NRGBA{88, 102, 124, 255}      // --border-strong
+		cSwOffTrack := color.NRGBA{21, 24, 31, 255}     // --surface
+		cSwOffRim := color.NRGBA{56, 66, 82, 255}       // subtle slate rim
+		cSwDisOnTrack := color.NRGBA{28, 32, 39, 255}   // 0.45 opacity disabled on
+		cSwDisOnRim := color.NRGBA{48, 55, 68, 255}
+		cSwDisOnThumb := color.NRGBA{114, 124, 138, 255}
+		cSwDisOffTrack := color.NRGBA{16, 18, 23, 255}  // 0.45 opacity disabled off
+		cSwDisOffRim := color.NRGBA{34, 40, 50, 255}
+		cSwDisOffThumb := color.NRGBA{64, 72, 84, 255}
 
-		makeSwitch := func(trackFill, rimCol, thumbCol color.NRGBA, hasRim, isOn, outerHalo bool) spriteSpec {
-			knobX := 10.0
+		makeSwitch := func(trackFill, rimCol, thumbCol color.NRGBA, isOn bool) spriteSpec {
+			knobX := 8.0
 			if isOn {
-				knobX = 26.0
+				knobX = float64(w) - 8.0
 			}
 			return renderSupersampled(w, h, 8, func(x, y float64) rgbaF {
-				sd := sdRoundRect(x, y, 0.4, 0.4, 35.6, 19.6, 9.6)
+				sd := sdRoundRect(x, y, 0.3, 0.3, float64(w)-0.3, float64(h)-0.3, float64(h)*0.5-0.3)
 				if sd > 0 {
 					return rgbaF{}
 				}
 				var px rgbaF
-				if outerHalo {
-					// Focused-ON switch: crisp white outer focus ring + dark separation moat + Volt interior
-					if sd >= -1.25 {
-						px = premul(cText, 1.0)
-					} else if sd >= -2.25 {
-						px = premul(cInk, 1.0)
-					} else {
-						px = premul(trackFill, 1.0)
-					}
-				} else if hasRim && sd >= -1.15 {
+				if sd >= -1.10 {
 					px = premul(rimCol, 1.0)
 				} else {
 					px = premul(trackFill, 1.0)
 				}
-				// Smooth circular thumb
-				kd := math.Hypot(x-knobX, y-10.0)
-				if kd <= 6.5 {
+				// 10px diameter circular thumb (.bkt-checkin-thumb width:10px height:10px)
+				if math.Hypot(x-knobX, y-float64(h)*0.5) <= 4.9 {
 					px = premul(thumbCol, 1.0)
 				}
 				return px
 			})
 		}
 
-		mustSave("sw_off.png", makeSwitch(cSurf3, cBordHi, cText2, true, false, false))
-		mustSave("sw_on.png", makeSwitch(cVolt, cVolt, cInk, false, true, false))
-		mustSave("sw_dis_off.png", makeSwitch(cDisBg, cBorder, cDisText, true, false, false))
-		mustSave("sw_dis_on.png", makeSwitch(cDisOnBg, cDisOnBg, cDisOnThumb, false, true, false))
-		mustSave("sw_foc_off.png", makeSwitch(cSurf3, cVolt, cText, true, false, false))
-		mustSave("sw_foc_on.png", makeSwitch(cVolt, cText, cInk, false, true, true))
+		mustSave("sw_off.png", makeSwitch(cSwOffTrack, cSwOffRim, cMuted, false))
+		mustSave("sw_on.png", makeSwitch(cSwOnTrack, cSwOnRim, cText, true))
+		mustSave("sw_dis_off.png", makeSwitch(cSwDisOffTrack, cSwDisOffRim, cSwDisOffThumb, false))
+		mustSave("sw_dis_on.png", makeSwitch(cSwDisOnTrack, cSwDisOnRim, cSwDisOnThumb, true))
+		mustSave("sw_foc_off.png", makeSwitch(cSwOffTrack, cVolt, cText2, false))
+		mustSave("sw_foc_on.png", makeSwitch(cSwOnTrack, cVolt, cText, true))
 	}
 
-	// 9) Zero-Seam 3-Slice Rounded Caps for Dynamic-Width Stadium Pills & Segmented Togglers
+	// 9) Opaque BMP_RGB565 Zero-Seam 3-Slice Rounded Caps (gentle r=5.5 / r=4.5 corners, exact SlapRF colors!)
 	{
-		// makeCap renders the left (isRight=false) or right (isRight=true) cap of width capW and height h
-		// with corner radius r. Extending the virtual rectangle past the seam edge guarantees exact flat
-		// horizontal tangent joining with lcd.drawFilledRectangle in the middle!
-		makeCap := func(capW, h int, r float64, fillCol, rimCol color.NRGBA, hasRim, isRight bool) spriteSpec {
+		// makeOpaqueCap composites the anti-aliased rounded corner over outerBg and saves a 100% opaque
+		// 3-channel RGB PNG so EdgeTX loads it as BMP_RGB565 with zero 4-bit ARGB4444 color loss!
+		makeOpaqueCap := func(capW, h int, r float64, th boxTheme, outerBg color.NRGBA, isRight bool) spriteSpec {
 			fw := float64(capW)
 			fh := float64(h)
-			return renderThemed(capW, h, func(x, y float64, sim3x bool) rgbaF {
-				fc := fillCol
-				rc := rimCol
+			return renderOpaqueThemed(capW, h, func(x, y float64, sim3x bool) rgbaF {
+				fc, rc, ob := th.fill, th.rim, outerBg
 				if sim3x {
-					fc = sim565Color(fillCol)
-					rc = sim565Color(rimCol)
+					fc = sim565Color(th.fill)
+					rc = sim565Color(th.rim)
+					ob = sim565Color(outerBg)
 				}
 				var x0, x1 float64
 				if isRight {
@@ -1206,70 +773,82 @@ func main() {
 				}
 				sd := sdRoundRect(x, y, x0, 0.15, x1, fh-0.15, r)
 				if sd > 0 {
-					return rgbaF{}
+					return premul(ob, 1.0)
 				}
-				if hasRim && sd >= -1.05 {
+				if sd >= -1.05 {
 					return premul(rc, 1.0)
 				}
 				return premul(fc, 1.0)
 			})
 		}
 
-		pillPalettes := map[string]color.NRGBA{
-			"neu":   c3Neu,
-			"hi":    c3Hi,
-			"good":  c3Good,
-			"pause": c3Pause,
-			"sky":   c3Sky,
-			"acc":   c3Acc,
-			"bad":   c3Bad,
+		// Sleek r=5.2 rounded-rect status pills (capW=6 — subtle rounded corners, not exaggerated bubble ends!)
+		makeOpaqueFullBox := func(w, h int, r float64, th boxTheme, outerBg color.NRGBA) spriteSpec {
+			fw, fh := float64(w), float64(h)
+			return renderOpaqueThemed(w, h, func(x, y float64, sim3x bool) rgbaF {
+				fc, rc, ob := th.fill, th.rim, outerBg
+				if sim3x {
+					fc = sim565Color(th.fill)
+					rc = sim565Color(th.rim)
+					ob = sim565Color(outerBg)
+				}
+				sd := sdRoundRect(x, y, 0.15, 0.15, fw-0.15, fh-0.15, r)
+				if sd > 0 {
+					return premul(ob, 1.0)
+				}
+				if sd >= -1.05 {
+					return premul(rc, 1.0)
+				}
+				return premul(fc, 1.0)
+			})
 		}
-		for pName, pFill := range pillPalettes {
-			// h=22 stadium caps (capW=11, r=10.85)
-			mustSave("p22_"+pName+"_l.png", makeCap(11, 22, 10.85, pFill, c3VoltRim, false, false))
-			mustSave("p22_"+pName+"_r.png", makeCap(11, 22, 10.85, pFill, c3VoltRim, false, true))
-			mustSave("p22f_"+pName+"_l.png", makeCap(11, 22, 10.85, pFill, c3VoltRim, true, false))
-			mustSave("p22f_"+pName+"_r.png", makeCap(11, 22, 10.85, pFill, c3VoltRim, true, true))
-			// h=24 stadium caps (capW=12, r=11.85)
-			mustSave("p24_"+pName+"_l.png", makeCap(12, 24, 11.85, pFill, c3VoltRim, false, false))
-			mustSave("p24_"+pName+"_r.png", makeCap(12, 24, 11.85, pFill, pFill, false, true))
-			mustSave("p24f_"+pName+"_l.png", makeCap(12, 24, 11.85, pFill, c3VoltRim, true, false))
-			mustSave("p24f_"+pName+"_r.png", makeCap(12, 24, 11.85, pFill, c3VoltRim, true, true))
+		// Blank single-blit pill backgrounds for dense 4..8-row tables (text is drawn by native lcd.drawText!)
+		mustSave("p18_good_36.png", makeOpaqueFullBox(36, 18, 4.2, themes["good"], cSurf))
+		mustSave("p18_neu_36.png", makeOpaqueFullBox(36, 18, 4.2, themes["neu"], cSurf))
+		mustSave("p16_good_26.png", makeOpaqueFullBox(26, 16, 4.2, themes["good"], cSurf))
+
+		for pName, th := range themes {
+			focTh := boxTheme{fill: th.fill, rim: cVolt}
+			for _, ph := range []int{16, 18, 22, 24} {
+				rad := 5.2
+				if ph <= 18 {
+					rad = 4.2
+				}
+				tag := fmt.Sprintf("p%d_%s", ph, pName)
+				ftag := fmt.Sprintf("p%df_%s", ph, pName)
+				mustSave(tag+"_l.png", makeOpaqueCap(6, ph, rad, th, cSurf, false))
+				mustSave(tag+"_r.png", makeOpaqueCap(6, ph, rad, th, cSurf, true))
+				if ph >= 22 {
+					mustSave(ftag+"_l.png", makeOpaqueCap(6, ph, rad, focTh, cSurf, false))
+					mustSave(ftag+"_r.png", makeOpaqueCap(6, ph, rad, focTh, cSurf, true))
+				}
+			}
 		}
 
-		// Segmented Toggler Recessed Tracks & Active Inner Pillows:
-		// Big header segmented tabs: outer h=28 (r=7, capW=7), inner h=22 (r=5.2, capW=6)
-		mustSave("seg28_trk_l.png", makeCap(7, 28, 6.85, c3Trk, c3VoltRim, false, false))
-		mustSave("seg28_trk_r.png", makeCap(7, 28, 6.85, c3Trk, c3VoltRim, false, true))
-		mustSave("seg22_act_l.png", makeCap(6, 22, 5.2, c3Hi, c3VoltRim, false, false))
-		mustSave("seg22_act_r.png", makeCap(6, 22, 5.2, c3Hi, c3VoltRim, false, true))
-		mustSave("seg22_foc_l.png", makeCap(6, 22, 5.2, c3Hi, c3VoltRim, true, false))
-		mustSave("seg22_foc_r.png", makeCap(6, 22, 5.2, c3Hi, c3VoltRim, true, true))
-		mustSave("seg22_ifoc_l.png", makeCap(6, 22, 5.2, c3Trk, c3VoltRim, true, false))
-		mustSave("seg22_ifoc_r.png", makeCap(6, 22, 5.2, c3Trk, c3VoltRim, true, true))
+		// Segmented Toggler Recessed Outer Tracks (sits on cSurf): h=28, h=26, h=24, h=22 (capW=6, r=5.6)
+		trkFocTh := boxTheme{fill: cInk, rim: cVolt}
+		for _, thH := range []int{22, 24, 26, 28} {
+			mustSave(fmt.Sprintf("seg%d_trk_l.png", thH), makeOpaqueCap(6, thH, 5.6, trkTheme, cSurf, false))
+			mustSave(fmt.Sprintf("seg%d_trk_r.png", thH), makeOpaqueCap(6, thH, 5.6, trkTheme, cSurf, true))
+			mustSave(fmt.Sprintf("seg%d_trkf_l.png", thH), makeOpaqueCap(6, thH, 5.6, trkFocTh, cSurf, false))
+			mustSave(fmt.Sprintf("seg%d_trkf_r.png", thH), makeOpaqueCap(6, thH, 5.6, trkFocTh, cSurf, true))
+		}
 
-		// Medium header Role Switcher (DIR | PILOT): outer h=24 (r=6, capW=6), inner h=20 (r=4.8, capW=5)
-		mustSave("seg24_trk_l.png", makeCap(6, 24, 5.85, c3Trk, c3VoltRim, false, false))
-		mustSave("seg24_trk_r.png", makeCap(6, 24, 5.85, c3Trk, c3VoltRim, false, true))
-		mustSave("seg24_trkf_l.png", makeCap(6, 24, 5.85, c3Trk, c3VoltRim, true, false))
-		mustSave("seg24_trkf_r.png", makeCap(6, 24, 5.85, c3Trk, c3VoltRim, true, true))
-		mustSave("seg20_act_l.png", makeCap(5, 20, 4.8, c3Hi, c3VoltRim, false, false))
-		mustSave("seg20_act_r.png", makeCap(5, 20, 4.8, c3Hi, c3VoltRim, false, true))
-
-		// Small inline row segmented togglers (AWY|DQ|DNC, AWY|RDY, OK|DNF|DQ|DNS, Beep Mode):
-		// outer h=22 (r=5.6, capW=6), inner h=18 (r=4.4, capW=5)
-		mustSave("seg22_trk_l.png", makeCap(6, 22, 5.6, c3Trk, c3VoltRim, false, false))
-		mustSave("seg22_trk_r.png", makeCap(6, 22, 5.6, c3Trk, c3VoltRim, false, true))
-		mustSave("seg22_trkf_l.png", makeCap(6, 22, 5.6, c3Trk, c3VoltRim, true, false))
-		mustSave("seg22_trkf_r.png", makeCap(6, 22, 5.6, c3Trk, c3VoltRim, true, true))
-		mustSave("seg18_act_l.png", makeCap(5, 18, 4.4, c3Hi, c3VoltRim, false, false))
-		mustSave("seg18_act_r.png", makeCap(5, 18, 4.4, c3Hi, c3VoltRim, false, true))
-		mustSave("seg18_good_l.png", makeCap(5, 18, 4.4, c3Good, c3VoltRim, false, false))
-		mustSave("seg18_good_r.png", makeCap(5, 18, 4.4, c3Good, c3VoltRim, false, true))
-		mustSave("seg18_foc_l.png", makeCap(5, 18, 4.4, c3Hi, c3VoltRim, true, false))
-		mustSave("seg18_foc_r.png", makeCap(5, 18, 4.4, c3Hi, c3VoltRim, true, true))
-		mustSave("seg18_ifoc_l.png", makeCap(5, 18, 4.4, c3Trk, c3VoltRim, true, false))
-		mustSave("seg18_ifoc_r.png", makeCap(5, 18, 4.4, c3Trk, c3VoltRim, true, true))
+		// Segmented Toggler Inner Active Buttons (sits inside cInk track!):
+		// Supports ALL per-option semantic colors (hi, good, sky, pause, warn, bad, acc) across h=22, h=20, h=18 (capW=5, r=4.5)!
+		ifocTh := boxTheme{fill: cInk, rim: cVolt}
+		for _, inH := range []int{18, 20, 22} {
+			mustSave(fmt.Sprintf("seg%d_ifoc_l.png", inH), makeOpaqueCap(5, inH, 4.5, ifocTh, cInk, false))
+			mustSave(fmt.Sprintf("seg%d_ifoc_r.png", inH), makeOpaqueCap(5, inH, 4.5, ifocTh, cInk, true))
+			for _, pName := range []string{"hi", "good", "sky", "pause", "warn", "bad", "acc"} {
+				th := themes[pName]
+				focTh := boxTheme{fill: th.fill, rim: cVolt}
+				mustSave(fmt.Sprintf("seg%d_%s_l.png", inH, pName), makeOpaqueCap(5, inH, 4.5, th, cInk, false))
+				mustSave(fmt.Sprintf("seg%d_%s_r.png", inH, pName), makeOpaqueCap(5, inH, 4.5, th, cInk, true))
+				mustSave(fmt.Sprintf("seg%df_%s_l.png", inH, pName), makeOpaqueCap(5, inH, 4.5, focTh, cInk, false))
+				mustSave(fmt.Sprintf("seg%df_%s_r.png", inH, pName), makeOpaqueCap(5, inH, 4.5, focTh, cInk, true))
+			}
+		}
 
 		// Subtle vertical segment dividers
 		for _, dh := range []int{12, 16} {
@@ -1282,15 +861,13 @@ func main() {
 
 	// 10) All 20 High-Craft Anti-Aliased Action Icons (16x16 large + 12x12 compact)
 	{
-		// Unified vector icon renderer mapped from a 24x24 Lucide coordinate space into sz x sz pixels!
 		makeLucideIcon := func(sz int, kind string, col color.NRGBA) spriteSpec {
 			sc := float64(sz) / 24.0
-			hw := 0.90 // crisp ~1.8px anti-aliased stroke at any icon size
+			hw := 0.90
 			if sz <= 12 {
 				hw = 0.80
 			}
 			return renderSupersampled(sz, sz, 8, func(px, py float64) rgbaF {
-				// Map pixel space back to 24x24 Lucide coordinates
 				x, y := px/sc, py/sc
 				h := hw / sc
 				hit := false
@@ -1364,7 +941,6 @@ func main() {
 						}
 					}
 				case "strike":
-					// Crisp Lucide ban / scratch circle-slash icon
 					hit = math.Abs(math.Hypot(x-12, y-12)-8.4) <= h ||
 						distToSeg(x, y, 6.1, 6.1, 17.9, 17.9) <= h
 				case "trash":
@@ -1383,7 +959,6 @@ func main() {
 						distToSeg(x, y, 15.8, 16.2, 20.0, 12.0) <= h
 					hit = door || arr
 				case "unlink":
-					// Broken chain link with diagonal slash
 					slashD := distToSeg(x, y, 4.2, 4.2, 19.8, 19.8)
 					if slashD <= h {
 						hit = true
@@ -1426,7 +1001,6 @@ func main() {
 		}
 		for _, k := range kinds16 {
 			for _, tName := range []string{"acc", "txt", "sub", "ink", "good", "bad"} {
-				// Only save tones that can occur for each icon to keep sprite directory lean
 				if (tName == "good" && k != "check" && k != "signal" && k != "play" && k != "pulse") ||
 					(tName == "bad" && k != "unlink" && k != "trash" && k != "strike" && k != "close" && k != "stop") {
 					continue
@@ -1445,143 +1019,6 @@ func main() {
 					continue
 				}
 				mustSave(fmt.Sprintf("ic12_%s_%s.png", k, tName), makeLucideIcon(12, k, iconTones[tName]))
-			}
-		}
-	}
-
-	// 11) Pre-Rendered Bold Micro-Label Word Badges + PB Badge
-	{
-		font := buildBoldMicroFont()
-
-		// Dedicated compact single-blit stadium badges ("PB" 26x16, "ON" 36x18, "OFF" 36x18)
-		makeFixedBadge := func(w, h int, word string, fgCol, fillCol color.NRGBA) spriteSpec {
-			wb := renderWordBadge(font, word, fgCol)
-			fw, fh := float64(w), float64(h)
-			rad := fh*0.5 - 0.2
-			return renderThemed(w, h, func(x, y float64, sim3x bool) rgbaF {
-				fc := fillCol
-				if sim3x {
-					fc = sim565Color(fillCol)
-				}
-				sd := sdRoundRect(x, y, 0.2, 0.2, fw-0.2, fh-0.2, rad)
-				if sd > 0 {
-					return rgbaF{}
-				}
-				bg := premul(fc, 1.0)
-				ox := (fw - float64(wb.w)) * 0.5
-				oy := (fh - float64(wb.h)) * 0.5
-				if x >= ox && x < ox+float64(wb.w) && y >= oy && y < oy+float64(wb.h) {
-					fg := wb.sampleFn(x-ox, y-oy)
-					if fg.a > 0 {
-						return over(bg, fg)
-					}
-				}
-				return bg
-			})
-		}
-		mustSave("pb_badge.png", makeFixedBadge(26, 16, "PB", cGood, c3Good))
-		mustSave("on_badge.png", makeFixedBadge(36, 18, "ON", cGood, c3Good))
-		mustSave("off_badge.png", makeFixedBadge(36, 18, "OFF", cMutedHi, c3Neu))
-
-		lblTones := map[string]color.NRGBA{
-			"txt":   cText,
-			"sub":   cText2,
-			"mut":   cMutedHi,
-			"acc":   cVolt,
-			"good":  cGood,
-			"pause": cPause,
-			"warn":  cWarn,
-			"sky":   cSky,
-			"bad":   cBad,
-		}
-
-		// Exact (word -> allowed tones) table covering fixed status pills & segmented togglers
-		wordMap := map[string][]string{
-			// Role switcher & header segmented tabs
-			"DIR":       {"txt", "mut", "acc"},
-			"PILOT":     {"txt", "mut", "acc"},
-			"Gates":     {"txt", "sub", "acc"},
-			"Rules":     {"txt", "sub", "acc"},
-			"Thresh":    {"txt", "sub", "acc"},
-			"Heats":     {"txt", "sub", "acc"},
-			"Standings": {"txt", "sub", "acc"},
-			"Scanned":   {"txt", "sub", "acc"},
-			"Saved":     {"txt", "sub", "acc"},
-			"All":       {"txt", "sub", "acc"},
-			"In":        {"txt", "sub", "acc"},
-			"Free":      {"txt", "sub", "acc"},
-			"Out":       {"txt", "sub", "acc"},
-			"Active":    {"txt", "sub", "acc"},
-			"Seated":    {"mut", "sub", "acc"},
-			"+ Seat":    {"txt", "sub", "acc"},
-			// Inline row micro-togglers
-			"AWY": {"txt", "mut", "acc", "warn"},
-			"DQ":  {"txt", "mut", "acc", "bad"},
-			"DNC": {"txt", "mut", "acc"},
-			"RDY": {"txt", "mut", "acc", "good"},
-			"OK":  {"txt", "mut", "acc", "good"},
-			"DNF": {"txt", "mut", "acc", "warn", "bad"},
-			"DNS": {"txt", "mut", "acc"},
-			"OFF": {"txt", "mut", "acc"},
-			"ON":  {"txt", "mut", "acc", "good"},
-			"ENT": {"txt", "mut", "acc"},
-			"PK":  {"txt", "mut", "acc"},
-			"EXT": {"txt", "mut", "acc"},
-			// Fixed status & action pills across Boot, Wi-Fi, Practice, Race, Profile, Laps
-			"LIVE":           {"good", "txt"},
-			"PAUSED":         {"pause", "warn", "sub", "txt"},
-			"READY":          {"good", "sub", "txt"},
-			"ONLINE":         {"good"},
-			"OFFLINE":        {"sub", "mut", "warn"},
-			"PAIRED":         {"good"},
-			"UNPAIRED":       {"sub", "mut"},
-			"SYNCED":         {"good"},
-			"SYNCING":        {"warn", "sub"},
-			"ELRS UID":       {"sub"},
-			"ELRS MATCH":     {"good"},
-			"SIGN IN":        {"sub", "txt"},
-			"DIRECTOR":       {"sub", "txt"},
-			"LOCKED":         {"warn", "sub", "acc"},
-			"UNLOCK":         {"sub", "txt", "acc"},
-			"CONFIRM":        {"sub", "txt"},
-			"NOTICE":         {"warn", "sub"},
-			"ERROR":          {"bad", "sub"},
-			"ACTION":         {"sub"},
-			"HTTP 401":       {"sub", "warn"},
-			"CLEAR ALL":      {"txt", "sub", "acc"},
-			"TOP":            {"txt", "sub", "acc"},
-			"CONNECTED":      {"good"},
-			"CONNECTING":     {"warn", "sub"},
-			"SCANNING":       {"warn", "sub"},
-			"RESCAN":         {"txt", "sub", "acc"},
-			"ACTIVE":         {"good", "acc", "txt"},
-			"SAVED":          {"sky", "good", "sub", "txt"},
-			"OPEN":           {"mut", "sub"},
-			"HOTSPOT ON":     {"sub", "warn"},
-			"SERVER FOUND":   {"good"},
-			"LOGIN REQUIRED": {"warn", "sub"},
-			"WI-FI NEEDED":   {"warn", "sub"},
-			"AUTO QUEUE":     {"sub", "good", "txt"},
-			"OPEN QUAL":      {"sub", "txt"},
-			"CHECKED IN":     {"good", "acc"},
-			"NOT IN":         {"mut", "sub"},
-			"SLAPRF LINK":    {"acc"},
-			"RACEBAND":       {"txt", "sub", "acc"},
-			"FATSHARK":       {"txt", "sub", "acc"},
-			"BOSCAM A":       {"txt", "sub", "acc"},
-			"BOSCAM B":       {"txt", "sub", "acc"},
-			"BOSCAM E":       {"txt", "sub", "acc"},
-			"IMD6":           {"txt", "sub", "acc"},
-		}
-
-		for word, tones := range wordMap {
-			slug := wordSlug(word)
-			for _, tn := range tones {
-				tCol, ok := lblTones[tn]
-				if !ok {
-					continue
-				}
-				mustSave(fmt.Sprintf("lbl_%s_%s.png", tn, slug), renderWordBadge(font, word, tCol))
 			}
 		}
 	}

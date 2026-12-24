@@ -55,35 +55,17 @@ local function defaultRgb(r, g, b)
   return ((r or 0) * 65536) + ((g or 0) * 256) + (b or 0)
 end
 
-local function decodeWordSpriteLabel(path)
-  local fname = tostring(path or ""):match("([^/]+)%.png$")
-  if not fname then return nil end
-  if fname == "pb_badge" then return "PB" end
-  if fname == "on_badge" then return "ON" end
-  if fname == "off_badge" then return "OFF" end
-  local slug = fname:match("^lbl_[a-z]+_(.+)$")
-  if not slug then return nil end
-  if slug == "wi_fi_needed" then return "WI-FI NEEDED" end
-  if slug == "tc_seat" then return "+ Seat" end
-  local tc = slug:match("^tc_(.+)$")
-  if tc then
-    return tc:sub(1, 1):upper() .. tc:sub(2)
-  end
-  return (slug:gsub("_", " "):upper())
-end
-
 Bitmap = {
   open = function(p)
     if not lcd.RGB then return nil end
-    local lbl = decodeWordSpriteLabel(p)
     if __HOST_BITMAP_SIZE then
       local w, h = __HOST_BITMAP_SIZE(tostring(p or ""))
       if not w then
         error("Bitmap.open missing or invalid PNG on disk: " .. tostring(p), 2)
       end
-      return { path = tostring(p), w = w, h = h, label = lbl }
+      return { path = tostring(p), w = w, h = h }
     end
-    return { path = tostring(p), w = 16, h = 16, label = lbl }
+    return { path = tostring(p), w = 16, h = 16 }
   end,
   getSize = function(bmp)
     if type(bmp) == "table" then return bmp.w or 16, bmp.h or 16 end
@@ -118,20 +100,12 @@ end
 function captureDrawText(fn)
   local drawn = {}
   local orig = lcd.drawText
-  local origBmp = lcd.drawBitmap
   lcd.drawText = function(x, y, s, fl)
     drawn[#drawn + 1] = tostring(s)
     return orig(x, y, s, fl)
   end
-  lcd.drawBitmap = function(bmp, x, y, scale)
-    if type(bmp) == "table" and bmp.label then
-      drawn[#drawn + 1] = tostring(bmp.label)
-    end
-    return origBmp(bmp, x, y, scale)
-  end
   local ok, err = pcall(fn)
   lcd.drawText = orig
-  lcd.drawBitmap = origBmp
   if not ok then error(err, 2) end
   return drawn
 end

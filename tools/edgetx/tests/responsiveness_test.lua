@@ -1104,15 +1104,51 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
       assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/" .. tc[4]] or 0) >= 1, "expected " .. tc[4])
     end
 
-    -- Dynamic-width 3-slice stadium pills + pre-rendered bold micro-label badges
-    prim.drawStadiumPill(10, 10, 92, 24, "LIVE", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
-    prim.drawStadiumPill(10, 40, 178, 22, "ELRS MATCH", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
-    prim.drawStadiumPill(10, 70, 26, 16, "PB", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+    -- Dynamic-width 3-slice rounded-rect pills + single-blit dense-table pills + native EdgeTX font rendering
+    local pillTexts = captureDrawText(function()
+      prim.drawStadiumPill(10, 10, 92, 24, "LIVE", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+      prim.drawStadiumPill(10, 40, 178, 22, "ELRS MATCH", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+      prim.drawStadiumPill(10, 70, 26, 16, "PB", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+      prim.drawStadiumPill(44, 70, 32, 16, "P1", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
+    end)
     assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p24_good_l.png"] or 0) >= 1, "24px emerald pill must blit p24_good_l.png")
     assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p22_good_r.png"] or 0) >= 1, "22px emerald pill must blit p22_good_r.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/lbl_good_live.png"] or 0) >= 1, "LIVE pill must blit bold lbl_good_live.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/lbl_good_elrs_match.png"] or 0) >= 1, "ELRS MATCH pill must blit bold lbl_good_elrs_match.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/pb_badge.png"] or 0) >= 1, "PB pill must blit pb_badge.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p16_good_26.png"] or 0) >= 1, "26x16 PB pill must single-blit p16_good_26.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/p16_good_l.png"] or 0) >= 1, "variable-width 16px pill must blit p16_good_l.png")
+    assertContains(pillTexts, "LIVE", "pill text must draw via native lcd.drawText")
+    assertContains(pillTexts, "ELRS MATCH", "pill text must draw via native lcd.drawText")
+    assertContains(pillTexts, "PB", "PB pill text must draw via native lcd.drawText")
+
+    -- Per-state semantic active colors on multi-option segmented togglers (AWY=warn, DQ=bad, DNC=pause; Confirmed=good, Review=sky)
+    local segC = { BG = lcd.RGB(11, 12, 15), SURF = lcd.RGB(21, 24, 31), SURF3 = lcd.RGB(43, 49, 64), BORDER = lcd.RGB(38, 43, 56), BORD_HI = lcd.RGB(66, 75, 97), ACCENT = lcd.RGB(212, 255, 58), TEXT = lcd.RGB(240, 244, 248), MUTED = lcd.RGB(124, 134, 156) }
+    local segTexts = captureDrawText(function()
+      prim.drawMiniSegmented(10, 100, 114, {
+        { lbl = "AWY", w = 38, theme = "warn",  active = true,  focused = false },
+        { lbl = "DQ",  w = 36, theme = "bad",   active = false, focused = false },
+        { lbl = "DNC", w = 40, theme = "pause", active = false, focused = false },
+      }, false, segC)
+      prim.drawMiniSegmented(10, 124, 114, {
+        { lbl = "AWY", w = 38, theme = "warn",  active = false, focused = false },
+        { lbl = "DQ",  w = 36, theme = "bad",   active = true,  focused = false },
+        { lbl = "DNC", w = 40, theme = "pause", active = false, focused = false },
+      }, false, segC)
+      prim.drawMiniSegmented(10, 148, 114, {
+        { lbl = "AWY", w = 38, theme = "warn",  active = false, focused = false },
+        { lbl = "DQ",  w = 36, theme = "bad",   active = false, focused = false },
+        { lbl = "DNC", w = 40, theme = "pause", active = true,  focused = false },
+      }, false, segC)
+      local segBtns = {}
+      prim.drawSegmentedTabs(segBtns, 0, { "Confirmed", "Review" }, 1, function() end, 290, 182, segC, false, nil, { "good", "sky" }, nil, 5, 26)
+      prim.drawSegmentedTabs(segBtns, 0, { "Confirmed", "Review" }, 2, function() end, 290, 182, segC, false, nil, { "good", "sky" }, nil, 5, 26)
+    end)
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg18_warn_l.png"] or 0) >= 1, "AWY active must blit amber seg18_warn_l.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg18_bad_l.png"] or 0) >= 1, "DQ active must blit red seg18_bad_l.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg18_pause_l.png"] or 0) >= 1, "DNC active must blit indigo seg18_pause_l.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg22_good_l.png"] or 0) >= 1, "Confirmed active must blit emerald seg22_good_l.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/seg22_sky_l.png"] or 0) >= 1, "Review active must blit sky-blue seg22_sky_l.png")
+    assertContains(segTexts, "Confirmed", "segmented tab text must render via native lcd.drawText")
+    assertContains(segTexts, "Review", "segmented tab text must render via native lcd.drawText")
+    assertContains(segTexts, "AWY", "mini-segmented text must render via native lcd.drawText")
 
     -- All 18 16x16 action icons + lock/up 12x12 icons blit in 1 single op each
     local cVolt = lcd.RGB(212, 255, 58)

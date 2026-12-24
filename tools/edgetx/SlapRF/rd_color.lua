@@ -1968,10 +1968,10 @@ local function addBtn(x, y, w, h, lbl, bg, fg, bord, fn, bypass, hitKey, smallFo
   paint(focusIdx == idx)
 end
 
-local function drawSegmentedTabs(tabs, activeIdx, onSelect, x, w, targets)
+local function drawSegmentedTabs(tabs, activeIdx, onSelect, x, w, targets, themes, widths, sy, sh, bypass)
   _P.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x or 238, w or 234, {
-    BG = C_BG, SURF = C_SURF, SURF3 = C_SURF3, BORDER = C_BORDER, BORD_HI = C_BORD_HI, ACCENT = C_ACCENT, TEXT = C_TEXT, TEXT2 = C_TEXT2,
-  }, true, targets)
+    BG = C_BG, SURF = C_SURF, SURF3 = C_SURF3, BORDER = C_BORDER, BORD_HI = C_BORD_HI, ACCENT = C_ACCENT, TEXT = C_TEXT, TEXT2 = C_TEXT2, MUTED = C_MUTED,
+  }, bypass, targets, themes, widths, sy, sh)
 end
 
 local drawChevron = _P.drawChevron
@@ -2863,11 +2863,10 @@ local function renderColorMenuModal()
       local segX = sx + (ti - 1) * 40
       local isOn = (it.code == 1) and curFin or (curCode == it.code)
       local isFoc = (modal.sel == itemIdx) and (not modal.tappedSeg)
-      local onFg = (it.code == 1 and C_GOOD) or (it.code == 0xFFFE and C_BAD) or C_SEM.HOT
+      local mTheme = (it.code == 1 and "good") or (it.code == 0xFFFE and "bad") or (it.code == 0xFFFD and "pause") or "warn"
       mItems[ti] = {
         lbl = it.lbl, w = 40, active = isOn, focused = isFoc,
-        good = (it.code == 1),
-        fg = isOn and onFg or (isFoc and C_ACCENT or C_MUTED),
+        theme = mTheme,
       }
       buttons[#buttons + 1] = {
         x = segX, y = r3y, w = 40, h = rowH - 2,
@@ -3240,29 +3239,31 @@ local function drawColorUI(now)
         uiDirty = true
       end, false, "END_RACE", true, 6, C_SURF)
 
-      local sx, sw = 244, 228
-      drawBox(sx, 5, sw, 26, C_BG, C_BORDER, 6, C_SURF)
-      addBtn(sx + 2, 7, 66, 22, "Active", life == 0 and C_GOOD_BG or C_BG, life == 0 and C_GOOD or C_MUTED, life == 0 and C_GOOD_BORD or C_BG, function()
-        if life ~= 0 then
-          st.raceLife = 0
-          sendCmd(K.CMD_RACE_LIFECYCLE, 1, 0, "Race Active", false)
-          lastPollTick = 0
-        end
-      end, false, "LIFE_ACTIVE", true, 5, C_BG)
-      addBtn(sx + 70, 7, 68, 22, "Paused", life == 1 and C_SEM.PAUSE_BG or C_BG, life == 1 and C_SEM.PAUSE or C_MUTED, life == 1 and C_SEM.PAUSE_BORD or C_BG, function()
-        if life ~= 1 then
-          st.raceLife = 1
-          sendCmd(K.CMD_RACE_LIFECYCLE, 2, 0, "Race Paused", false)
-          lastPollTick = 0
-        end
-      end, false, "LIFE_PAUSED", true, 5, C_BG)
-      addBtn(sx + 140, 7, 86, 22, "Emergency", life == 2 and C_BAD_BG or C_BG, life == 2 and C_BAD or C_MUTED, life == 2 and C_BAD_BORD or C_BG, function()
-        if life ~= 2 then
-          st.raceLife = 2
-          sendCmd(K.CMD_RACE_LIFECYCLE, 3, 0, "EMERGENCY STOP!", true)
-          lastPollTick = 0
-        end
-      end, true, "LIFE_EMERG", true, 5, C_BG)
+      drawSegmentedTabs(
+        { "Active", "Paused", "Emergency" },
+        life + 1,
+        function(idx)
+          if idx == 1 and life ~= 0 then
+            st.raceLife = 0
+            sendCmd(K.CMD_RACE_LIFECYCLE, 1, 0, "Race Active", false)
+            lastPollTick = 0
+          elseif idx == 2 and life ~= 1 then
+            st.raceLife = 1
+            sendCmd(K.CMD_RACE_LIFECYCLE, 2, 0, "Race Paused", false)
+            lastPollTick = 0
+          elseif idx == 3 and life ~= 2 then
+            st.raceLife = 2
+            sendCmd(K.CMD_RACE_LIFECYCLE, 3, 0, "EMERGENCY STOP!", true)
+            lastPollTick = 0
+          end
+        end,
+        244, 228,
+        { "LIFE_ACTIVE", "LIFE_PAUSED", "LIFE_EMERG" },
+        { "good", "pause", "bad" },
+        { 66, 68, 84 },
+        5, 26,
+        { false, false, true }
+      )
     end
 
     -- Heat sub-header bar: [OQ-H3] [READY]   4/4 READY · TIMED   02:00
@@ -3620,28 +3621,33 @@ local function drawColorUI(now)
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Review (" .. clipStr(hLbl, 8) .. ")", C_TEXT + BOLD)
 
       -- Title bar 2-way Confirmed | Review toggler (Green when Confirmed, Sky Blue when Review)
-      local swX, swW = 290, 182
-      drawBox(swX, 5, swW, 26, C_BG, C_BORDER, 6, C_SURF)
-      addBtn(swX + 2, 7, 88, 22, "Confirmed", isConfirmed and C_GOOD_BG or C_BG, isConfirmed and C_GOOD or C_MUTED, isConfirmed and C_GOOD_BORD or C_BG, function()
-        if not isConfirmed then
-          st.rssi.confirmed = true
-          st.reviewSummary.confirmed = true
-          if hObj then hObj.stCode = 5 end
-          sendCmd(K.CMD_RACE_REVIEW_ACT, hIdx1, 1, "Confirmed " .. hLbl, false)
-          lastPollTick = 0
-          uiDirty = true
-        end
-      end, false, "REV_CONFIRMED", true, 5, C_BG)
-      addBtn(swX + 92, 7, 88, 22, "Review", (not isConfirmed) and C_SEM.INFO_BG or C_BG, (not isConfirmed) and C_SEM.INFO or C_MUTED, (not isConfirmed) and C_SEM.INFO_BORD or C_BG, function()
-        if isConfirmed then
-          st.rssi.confirmed = false
-          st.reviewSummary.confirmed = false
-          if hObj then hObj.stCode = 4 end
-          sendCmd(K.CMD_RACE_REVIEW_ACT, hIdx1, 2, "Unlocked " .. hLbl .. " for Review", false)
-          lastPollTick = 0
-          uiDirty = true
-        end
-      end, false, "REV_UNLOCK", true, 5, C_BG)
+      drawSegmentedTabs(
+        { "Confirmed", "Review" },
+        isConfirmed and 1 or 2,
+        function(idx)
+          if idx == 1 and not isConfirmed then
+            st.rssi.confirmed = true
+            st.reviewSummary.confirmed = true
+            if hObj then hObj.stCode = 5 end
+            sendCmd(K.CMD_RACE_REVIEW_ACT, hIdx1, 1, "Confirmed " .. hLbl, false)
+            lastPollTick = 0
+            uiDirty = true
+          elseif idx == 2 and isConfirmed then
+            st.rssi.confirmed = false
+            st.reviewSummary.confirmed = false
+            if hObj then hObj.stCode = 4 end
+            sendCmd(K.CMD_RACE_REVIEW_ACT, hIdx1, 2, "Unlocked " .. hLbl .. " for Review", false)
+            lastPollTick = 0
+            uiDirty = true
+          end
+        end,
+        290, 182,
+        { "REV_CONFIRMED", "REV_UNLOCK" },
+        { "good", "sky" },
+        nil,
+        5, 26,
+        false
+      )
 
       drawBox(8, 44, LCD_W - 16, 196, C_SURF, C_BORDER, 8)
       local tgtLaps = st.reviewSummary.targetLaps or st.targetLaps or 0
@@ -4413,12 +4419,12 @@ local function drawColorUI(now)
             listEnterFocus = false
             focusIdx = rIdx
           end
-          local togX, togY, togW, togH = 24, ry + 6, 36, 20
+          local togX, togY, togW, togH = 28, ry + 8, 28, 16
           local togDis = hasPilot and (pObj.locked == true and pObj.checkedIn == true)
           local attDefs = {
-            { sub = 2, code = 2, lbl = "AWY", w = 38, dx = 0  },
-            { sub = 3, code = 4, lbl = "DQ",  w = 36, dx = 38 },
-            { sub = 4, code = 3, lbl = "DNC", w = 40, dx = 74 },
+            { sub = 2, code = 2, lbl = "AWY", w = 38, dx = 0,  theme = "warn"  },
+            { sub = 3, code = 4, lbl = "DQ",  w = 36, dx = 38, theme = "bad"   },
+            { sub = 4, code = 3, lbl = "DNC", w = 40, dx = 74, theme = "pause" },
           }
           if hasPilot then
             if not togDis then
@@ -4495,7 +4501,7 @@ local function drawColorUI(now)
                 local segFoc = isEd and (rosterEditSub >= 2 and rosterEditSub <= 4)
                 local attItems = {}
                 for ai, ad in ipairs(attDefs) do
-                  attItems[ai] = { lbl = ad.lbl, w = ad.w, active = (att == ad.code), focused = (isEd and rosterEditSub == ad.sub) }
+                  attItems[ai] = { lbl = ad.lbl, w = ad.w, theme = ad.theme, active = (att == ad.code), focused = (isEd and rosterEditSub == ad.sub) }
                 end
                 _P.drawMiniSegmented(swX, swY, swW, attItems, segFoc, getNetCtx().C, rowBg)
                 local seatX, seatY, seatW, seatH = 8 + rowW - 60, ry + 5, 52, 22
@@ -4549,20 +4555,19 @@ local function drawColorUI(now)
       listEnterFocus = true
       uiDirty = true
     end
-    drawBox(204, 5, 268, 26, C_BG, C_BORDER, 6, C_SURF)
-    local qSegs = {
-      { 0, "All",    206, 48, "QUEUE_SCOPE_ALL" },
-      { 1, "Queued", 256, 74, "QUEUE_SCOPE_QUEUED" },
-      { 2, "Flying", 332, 70, "QUEUE_SCOPE_FLYING" },
-      { 3, "Away",   404, 66, "QUEUE_SCOPE_AWAY" },
-    }
-    for _, sg in ipairs(qSegs) do
-      local sid, slbl, sx, sw, stgt = sg[1], sg[2], sg[3], sg[4], sg[5]
-      local isOn = (qScope == sid)
-      addBtn(sx, 7, sw, 22, slbl, isOn and C_SURF3 or C_BG, isOn and C_TEXT or C_MUTED, isOn and C_BORD_HI or C_BG, function()
-        setQueueScope(sid, stgt)
-      end, true, stgt, true, 5, C_BG)
-    end
+    drawSegmentedTabs(
+      { "All", "Queued", "Flying", "Away" },
+      qScope + 1,
+      function(idx, stgt)
+        setQueueScope(idx - 1, stgt)
+      end,
+      204, 268,
+      { "QUEUE_SCOPE_ALL", "QUEUE_SCOPE_QUEUED", "QUEUE_SCOPE_FLYING", "QUEUE_SCOPE_AWAY" },
+      { "hi", "sky", "good", "warn" },
+      { 48, 72, 68, 68 },
+      5, 26,
+      true
+    )
 
     st.queueEditRepaint = nil
     local flt = st.queueFilter or ""
@@ -4803,8 +4808,8 @@ local function drawColorUI(now)
               local swX, swY, swW = 8 + rowW - 82, ry + 5, 76
               local segFoc = isEd and ((isAway and queueEditSub == 1) or ((not isAway) and queueEditSub == 2))
               _P.drawMiniSegmented(swX, swY, swW, {
-                { lbl = "AWY", active = isAway, focused = (isEd and queueEditSub == 1) },
-                { lbl = "RDY", active = (not isAway), focused = (isEd and queueEditSub == 2), good = true, fg = (not isAway) and C_GOOD or nil },
+                { lbl = "AWY", active = isAway, focused = (isEd and queueEditSub == 1), theme = "warn" },
+                { lbl = "RDY", active = (not isAway), focused = (isEd and queueEditSub == 2), theme = "good" },
               }, segFoc, getNetCtx().C, rowBg)
             end
           else

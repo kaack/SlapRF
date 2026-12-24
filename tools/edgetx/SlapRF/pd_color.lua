@@ -1636,10 +1636,10 @@ local function addBtn(x, y, w, h, lbl, bg, fg, bord, fn, bypass, hitKey, smallFo
   paint(focusIdx == idx)
 end
 
-local function drawSegmentedTabs(tabs, activeIdx, onSelect, x, w, targets)
+local function drawSegmentedTabs(tabs, activeIdx, onSelect, x, w, targets, themes, widths, sy, sh, bypass)
   _P.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x or 242, w or 230, {
-    BG = C_BG, SURF = C_SURF, SURF3 = C_SURF3, BORDER = C_BORDER, BORD_HI = C_BORD_HI, ACCENT = C_ACCENT, TEXT = C_TEXT, TEXT2 = C_TEXT2,
-  }, true, targets)
+    BG = C_BG, SURF = C_SURF, SURF3 = C_SURF3, BORDER = C_BORDER, BORD_HI = C_BORD_HI, ACCENT = C_ACCENT, TEXT = C_TEXT, TEXT2 = C_TEXT2, MUTED = C_MUTED,
+  }, bypass, targets, themes, widths, sy, sh)
 end
 
 local drawChevron = _P.drawChevron
@@ -2952,7 +2952,7 @@ local function drawColorUI(now)
             listEnterFocus = false
             focusIdx = rIdx
           end
-          local togX, togY, togW, togH = 24, ry + 6, 36, 20
+          local togX, togY, togW, togH = 28, ry + 8, 28, 16
           if hasPilot then
             rowChildBtns[#rowChildBtns + 1] = {
               x = togX - 4, y = ry, w = togW + 8, h = 32,
