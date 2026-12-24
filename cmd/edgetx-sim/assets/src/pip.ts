@@ -827,6 +827,7 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
       minBackingScale: 3,
       fluidCssSize: true,
       getTargetHeader: () => state.targetUrl.trim(),
+      getModules: () => state.modules,
       onStatsChanged: () => {},
       onHitboxesChanged: (hbs) => updateHitboxesDom("A", hbs),
       onLinkStateChanged: (isOff) => syncLinkVisuals(isOff),

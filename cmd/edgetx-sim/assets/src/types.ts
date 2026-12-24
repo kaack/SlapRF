@@ -55,6 +55,7 @@ export interface VMOptions {
   onHitboxesChanged?: (hitboxes: VirtualHitbox[]) => void;
   onLinkOfflineChanged?: (offline: boolean) => void;
   onApModeChanged?: (apActive: boolean) => void;
+  getModules?: () => Record<string, string>;
   onError?: (msg: string) => void;
 }
 

@@ -38,4 +38,13 @@ func TestSimTypeScriptBundleDiskAndEmbed(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "javascript") {
 		t.Fatalf("unexpected Content-Type %q", ct)
 	}
+
+	// Regression guard: vm.ts is a standalone ES module and must not reference sim.ts's `state` global.
+	vmSrc, err := fs.ReadFile(subFS, "src/vm.ts")
+	if err != nil {
+		t.Fatalf("read assets/src/vm.ts: %v", err)
+	}
+	if strings.Contains(string(vmSrc), "state.modules") {
+		t.Fatalf("assets/src/vm.ts must not reference out-of-scope state.modules; pass getModules via VMOptions")
+	}
 }

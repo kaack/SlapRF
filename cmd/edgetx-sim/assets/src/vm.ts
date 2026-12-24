@@ -15,6 +15,7 @@ export class VirtualEdgeTXHandsetVM {
     this.monoBacklight = opts.monoBacklight || "white_oled";
     this.soundMuted = Boolean(opts.soundMuted);
     this.getTargetHeader = opts.getTargetHeader;
+    this.getModules = opts.getModules || (() => ({}));
     this.onStatsChanged = opts.onStatsChanged;
     this.onHitboxesChanged = opts.onHitboxesChanged;
     this.onLinkStateChanged = opts.onLinkStateChanged;
@@ -953,7 +954,29 @@ export class VirtualEdgeTXHandsetVM {
       }
       if (status !== 0) {
         const rawErr = lua.lua_tostring(this.L, -1);
-        const errStr = rawErr ? to_jsstring(rawErr) : "Unknown Lua runtime error";
+        let errStr = rawErr ? to_jsstring(rawErr) : "";
+        if (!errStr) {
+          const typ = lua.lua_type(this.L, -1);
+          const typeName = to_jsstring(lua.lua_typename(this.L, typ));
+          const ud = lua.lua_touserdata(this.L, -1);
+          const interop = (this.fg as any).interop;
+          let jsVal: any = ud;
+          if (!jsVal && interop && typeof interop.tojs === "function") {
+            try { jsVal = interop.tojs(this.L, -1); } catch (_) {}
+          }
+          if (jsVal && typeof jsVal === "object") {
+            const inner = jsVal.data && typeof jsVal.data === "object" ? jsVal.data : jsVal;
+            errStr = inner.stack || inner.message || jsVal.stack || jsVal.message || (() => {
+              try { return JSON.stringify(jsVal); } catch (_) { return Object.prototype.toString.call(jsVal); }
+            })();
+          } else if (jsVal !== null && jsVal !== undefined) {
+            errStr = `${typeName}: ${jsVal}`;
+          } else {
+            errStr = `Lua error (status=${status}, type=${typeName})`;
+          }
+        }
+        if (!errStr) errStr = "Unknown Lua runtime error";
+        console.error("[edgetx-sim] Lua runtime error:", errStr);
         lua.lua_pop(this.L, 1);
         this.stats.luaError = errStr;
         this.scriptLoaded = false;
@@ -1637,7 +1660,7 @@ export class VirtualEdgeTXHandsetVM {
       },
       readScript: (path) => {
         const p = String(path || "").trim();
-        const mods = state.modules || {};
+        const mods = (this.getModules ? this.getModules() : {}) || {};
         if (mods[p]) return mods[p];
         const norm = p.replace(/^\/+/, "");
         for (const [k, v] of Object.entries(mods)) {

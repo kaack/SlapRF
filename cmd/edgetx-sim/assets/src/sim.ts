@@ -477,6 +477,7 @@ function bootSlot(slotId) {
     authRequired: Boolean(slot.authRequired),
     paused: state.paused,
     getTargetHeader: () => state.targetUrl.trim(),
+    getModules: () => state.modules,
     onStatsChanged: (st) => updateStatsDom(slotId, st),
     onHitboxesChanged: (hbs) => updateHitboxesDom(slotId, hbs),
     onLinkStateChanged: (isOff) => {
