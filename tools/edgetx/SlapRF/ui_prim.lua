@@ -27,9 +27,7 @@ local cBgExact = nil
 local cSurfExact = nil
 local cSurf2Exact = nil
 local neutralBorderMap = nil
-local colorToRgb = nil
-local cornerLutCache = {}
-local ensureColorMaps, getCornerLut
+local ensureColorMaps
 
 function M.getBitmap(name)
   if not name or not Bitmap or not Bitmap.open or not lcd.RGB or not lcd.drawBitmap then
@@ -107,7 +105,7 @@ function M.wheelTick()
 end
 
 -- Repaint only the 1px rounded border of an existing box (0 LVGL ops via direct-RAM drawPoint!).
--- In the borderless Matte Carbon theme, unfocusing a neutral border erases the Volt ring back to the tile fill.
+-- Uses exact 3-pixel keycap corners (zero RGB565 blended halo pixels) and erases Volt focus cleanly back to tile fill.
 function M.repaintBoxBorder(x, y, w, h, bCol, outCol, bgCol, keepBorder)
   if w <= 4 or h <= 4 then return end
   ensureColorMaps()
@@ -125,24 +123,22 @@ function M.repaintBoxBorder(x, y, w, h, bCol, outCol, bgCol, keepBorder)
     dLine(x1, y + 2, x1, y1 - 2, SOLID, effRim)
     return
   end
-  local csz = (w >= 12 and h >= 12) and 5 or 4
-  for px = x + csz, x1 - csz do
+  for px = x + 2, x1 - 2 do
     pt(px, y, effRim)
     pt(px, y1, effRim)
   end
-  for py = y + csz, y1 - csz do
+  for py = y + 2, y1 - 2 do
     pt(x, py, effRim)
     pt(x1, py, effRim)
   end
-  local lut = getCornerLut(csz, fillCol or effRim, effRim, out, true)
-  for i = 1, #lut do
-    local e = lut[i]
-    local dx, dy, col = e[1], e[2], e[3]
-    pt(x + dx, y + dy, col)
-    pt(x1 - dx, y + dy, col)
-    pt(x + dx, y1 - dy, col)
-    pt(x1 - dx, y1 - dy, col)
-  end
+  pt(x,     y,     out); pt(x1,     y,     out)
+  pt(x + 1, y,     out); pt(x1 - 1, y,     out)
+  pt(x,     y + 1, out); pt(x1,     y + 1, out)
+  pt(x,     y1,    out); pt(x1,     y1,    out)
+  pt(x + 1, y1,    out); pt(x1 - 1, y1,    out)
+  pt(x,     y1 - 1, out); pt(x1,    y1 - 1, out)
+  pt(x + 1, y + 1,  effRim); pt(x1 - 1, y + 1,  effRim)
+  pt(x + 1, y1 - 1, effRim); pt(x1 - 1, y1 - 1, effRim)
 end
 
 -- Fast partial focus repaint: when only `focusIdx` moved on a jog-wheel step and both old & new
@@ -231,8 +227,8 @@ function M.frameChanged(store, d)
   return true
 end
 
--- Borderless Matte Carbon elevated box (follows the flat keycap aesthetic: 1 LVGL op, zero gray outlines,
--- smooth RGB565 anti-aliased corners; Volt focus & semantic borders still render crisply!).
+-- Borderless Matte Carbon elevated box (exact flat keycap geometry: 1 LVGL op, crisp 3-pixel rounded corners,
+-- zero RGB565 corner halo/overspill; Volt focus & semantic borders still render crisply!).
 function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter, keepBorder)
   if w <= 0 or h <= 0 then return end
   ensureColorMaps()
@@ -245,33 +241,14 @@ function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter, keepBorder)
     bg = cSurf2Exact
   end
   local effRim = (isNeutral and bg ~= out) and bg or bCol
-  if rad <= 1 or w < 10 or h < 10 then
+  if rad <= 1 or w < 8 or h < 8 then
     lcd.drawFilledRectangle(x, y, w, h, bg)
     if effRim ~= bg and w > 2 and h > 2 then
       lcd.drawRectangle(x, y, w, h, effRim)
     end
     return
   end
-  local csz = (rad >= 5 and w >= 12 and h >= 12) and 5 or 4
-  if effRim == bg then
-    -- Borderless flat carbon tile: 1 single fillRect + AA corner trim against outerBg!
-    lcd.drawFilledRectangle(x, y, w, h, bg)
-    local pt = lcd.drawPoint
-    if pt then
-      local x1, y1 = x + w - 1, y + h - 1
-      local lut = getCornerLut(csz, bg, bg, out)
-      for i = 1, #lut do
-        local e = lut[i]
-        local dx, dy, col = e[1], e[2], e[3]
-        pt(x + dx, y + dy, col)
-        pt(x1 - dx, y + dy, col)
-        pt(x + dx, y1 - dy, col)
-        pt(x1 - dx, y1 - dy, col)
-      end
-    end
-  else
-    M.drawAARoundRect(x, y, w, h, csz, bg, effRim, out)
-  end
+  M.drawAARoundRect(x, y, w, h, rad, bg, effRim, out)
 end
 
 function M.drawChevron(cx, cy, dir, halfH, col)
@@ -891,43 +868,29 @@ ensureColorMaps = function()
     [rgb(66, 75, 97)]   = true,
     [rgb(30, 35, 45)]   = true,
   }
-  colorToRgb = {}
-  cornerLutCache = {}
-  local function regRgb(r, g, b)
-    local v = rgb(r, g, b)
-    colorToRgb[v] = { r, g, b }
-    return v
-  end
-  regRgb(11, 12, 15); regRgb(21, 24, 31); regRgb(31, 36, 46); regRgb(42, 49, 63)
-  regRgb(16, 18, 23); regRgb(19, 21, 26); regRgb(45, 53, 66); regRgb(88, 102, 124); regRgb(212, 255, 58)
-  regRgb(18, 42, 34); regRgb(32, 118, 86); regRgb(18, 36, 48); regRgb(36, 104, 138); regRgb(42, 92, 128)
-  regRgb(28, 30, 52); regRgb(78, 84, 148); regRgb(46, 35, 16); regRgb(156, 108, 24)
-  regRgb(44, 28, 16); regRgb(148, 84, 34)
-  regRgb(38, 48, 22); regRgb(120, 150, 34); regRgb(48, 22, 26); regRgb(138, 52, 60)
-  regRgb(48, 20, 22); regRgb(36, 42, 54); regRgb(52, 211, 153)
   c3Fills = {
-    trk   = regRgb(11, 12, 15),
-    neu   = regRgb(31, 36, 46),
-    hi    = regRgb(42, 49, 63),
-    good  = regRgb(18, 42, 34),
-    sky   = regRgb(18, 36, 48),
-    pause = regRgb(28, 30, 52),
-    warn  = regRgb(46, 35, 16),
-    acc   = regRgb(38, 48, 22),
-    bad   = regRgb(48, 22, 26),
-    volt  = regRgb(212, 255, 58),
+    trk   = rgb(11, 12, 15),
+    neu   = rgb(31, 36, 46),
+    hi    = rgb(42, 49, 63),
+    good  = rgb(18, 42, 34),
+    sky   = rgb(18, 36, 48),
+    pause = rgb(28, 30, 52),
+    warn  = rgb(46, 35, 16),
+    acc   = rgb(38, 48, 22),
+    bad   = rgb(48, 22, 26),
+    volt  = rgb(212, 255, 58),
   }
   c3Rims = {
-    trk   = regRgb(45, 53, 66),
-    neu   = regRgb(88, 102, 124),
-    hi    = regRgb(88, 102, 124),
-    good  = regRgb(32, 118, 86),
-    sky   = regRgb(42, 92, 128),
-    pause = regRgb(78, 84, 148),
-    warn  = regRgb(156, 108, 24),
-    acc   = regRgb(120, 150, 34),
-    bad   = regRgb(138, 52, 60),
-    volt  = regRgb(212, 255, 58),
+    trk   = rgb(45, 53, 66),
+    neu   = rgb(88, 102, 124),
+    hi    = rgb(88, 102, 124),
+    good  = rgb(32, 118, 86),
+    sky   = rgb(42, 92, 128),
+    pause = rgb(78, 84, 148),
+    warn  = rgb(156, 108, 24),
+    acc   = rgb(120, 150, 34),
+    bad   = rgb(138, 52, 60),
+    volt  = rgb(212, 255, 58),
   }
   c3Fgs = {
     hi    = rgb(243, 246, 250),
@@ -1324,113 +1287,48 @@ function M.drawSwitch(x, y, isOn, isDisabled, isFocused, rowBg)
   end
 end
 
--- Exact 8x8 supersampled anti-aliased corner weights (wOut, wRim, wFill sum to 64) for zero-banding RGB565 rounded rects!
-local AA_CORNER_5 = {
-  {0,0,64,0,0}, {1,0,64,0,0}, {2,0,38,26,0}, {3,0,13,51,0}, {4,0,0,64,0},
-  {0,1,64,0,0}, {1,1,21,43,0}, {2,1,0,49,15}, {3,1,0,15,49},
-  {0,2,38,26,0}, {1,2,0,49,15},
-  {0,3,13,51,0}, {1,3,0,15,49},
-  {0,4,0,64,0},
-}
-local AA_CORNER_4 = {
-  {0,0,64,0,0}, {1,0,49,15,0}, {2,0,15,49,0}, {3,0,1,63,0},
-  {0,1,49,15,0}, {1,1,1,60,3}, {2,1,0,21,43},
-  {0,2,15,49,0}, {1,2,0,21,43},
-  {0,3,1,63,0},
-}
--- Borderless flat-tile corner weights (only pixels with wOut > 0 need drawPoint since fillRect already filled interior!)
-local AA_CORNER_5_FLAT = {
-  {0,0,64,0,0}, {1,0,64,0,0}, {2,0,38,26,0}, {3,0,13,51,0},
-  {0,1,64,0,0}, {1,1,21,43,0},
-  {0,2,38,26,0},
-  {0,3,13,51,0},
-}
-local AA_CORNER_4_FLAT = {
-  {0,0,64,0,0}, {1,0,49,15,0}, {2,0,15,49,0},
-  {0,1,49,15,0},
-  {0,2,15,49,0},
-}
-
-getCornerLut = function(sz, fillCol, rimCol, outCol, fullErase)
-  local flat = (rimCol == fillCol) and (not fullErase)
-  local k = (flat and "F" or "B") .. tostring(sz) .. ":" .. tostring(fillCol) .. ":" .. tostring(rimCol) .. ":" .. tostring(outCol)
-  local hit = cornerLutCache[k]
-  if hit then return hit end
-  local rgb = lcd.RGB
-  local fT = colorToRgb and colorToRgb[fillCol]
-  local rT = colorToRgb and colorToRgb[rimCol]
-  local oT = colorToRgb and colorToRgb[outCol]
-  local tpl = flat
-    and ((sz >= 5) and AA_CORNER_5_FLAT or AA_CORNER_4_FLAT)
-    or  ((sz >= 5) and AA_CORNER_5 or AA_CORNER_4)
-  local out = {}
-  for i = 1, #tpl do
-    local p = tpl[i]
-    local wo, wr, wf = p[3], p[4], p[5]
-    local col
-    if wo == 64 then
-      col = outCol
-    elseif wr == 64 then
-      col = rimCol
-    elseif fT and rT and oT and rgb then
-      local rr = mfloor((oT[1] * wo + rT[1] * wr + fT[1] * wf + 32) / 64)
-      local gg = mfloor((oT[2] * wo + rT[2] * wr + fT[2] * wf + 32) / 64)
-      local bb = mfloor((oT[3] * wo + rT[3] * wr + fT[3] * wf + 32) / 64)
-      col = rgb(rr, gg, bb)
-    else
-      col = (wo >= 32) and outCol or ((wr >= 24) and rimCol or fillCol)
-    end
-    out[i] = { p[1], p[2], col }
-  end
-  cornerLutCache[k] = out
-  return out
-end
-
--- 1-LVGL-op anti-aliased rounded rectangle in 100% pure RGB565 (zero PNG ARGB4444 banding on physical EdgeTX!)
+-- 1-LVGL-op rounded rectangle with crisp exact-color 3-pixel keycap corners (identical to keyboard drawKeyCap:
+-- zero RGB565 blended corner halo/overspill on physical 16-bit LCDs, zero gaps, zero banding!).
 function M.drawAARoundRect(x, y, w, h, sz, fillCol, rimCol, outCol)
   if w <= 2 or h <= 2 then return end
-  local csz = (sz and sz >= 5 and w >= 12 and h >= 12) and 5 or 4
   local pt = lcd.drawPoint
   local x1, y1 = x + w - 1, y + h - 1
-  if not pt then
-    M.drawBox(x, y, w, h, fillCol, rimCol, csz, outCol, outCol)
-    return
-  end
+  local out = outCol or cSurfExact or fillCol
   if rimCol == fillCol then
-    -- Borderless fill covers all 4 straight edges + inner corner pixels (no stale focus dots left behind!)
     lcd.drawFilledRectangle(x, y, w, h, fillCol)
-    local lut = getCornerLut(csz, fillCol, fillCol, outCol or cSurfExact or fillCol)
-    for i = 1, #lut do
-      local e = lut[i]
-      local dx, dy, col = e[1], e[2], e[3]
-      pt(x + dx, y + dy, col)
-      pt(x1 - dx, y + dy, col)
-      pt(x + dx, y1 - dy, col)
-      pt(x1 - dx, y1 - dy, col)
+    if pt then
+      pt(x,     y,     out); pt(x1,     y,     out)
+      pt(x + 1, y,     out); pt(x1 - 1, y,     out)
+      pt(x,     y + 1, out); pt(x1,     y + 1, out)
+      pt(x,     y1,    out); pt(x1,     y1,    out)
+      pt(x + 1, y1,    out); pt(x1 - 1, y1,    out)
+      pt(x,     y1 - 1, out); pt(x1,    y1 - 1, out)
     end
     return
   end
-  -- 1 single LVGL op for the entire interior fill (bit-exact RGB565 across the full width!)
+  if not pt then
+    lcd.drawFilledRectangle(x, y, w, h, rimCol)
+    lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, fillCol)
+    return
+  end
+  -- 1 single LVGL op for the interior fill + exact 1px rim & crisp 3-pixel corners via 0-op drawPoint!
   lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, fillCol)
-  -- Straight 1px rims via 0-op direct-RAM drawPoint
-  for px = x + csz, x1 - csz do
+  for px = x + 2, x1 - 2 do
     pt(px, y, rimCol)
     pt(px, y1, rimCol)
   end
-  for py = y + csz, y1 - csz do
+  for py = y + 2, y1 - 2 do
     pt(x, py, rimCol)
     pt(x1, py, rimCol)
   end
-  -- 4 anti-aliased corners in exact RGB565
-  local lut = getCornerLut(csz, fillCol, rimCol, outCol or cSurfExact or fillCol)
-  for i = 1, #lut do
-    local e = lut[i]
-    local dx, dy, col = e[1], e[2], e[3]
-    pt(x + dx, y + dy, col)
-    pt(x1 - dx, y + dy, col)
-    pt(x + dx, y1 - dy, col)
-    pt(x1 - dx, y1 - dy, col)
-  end
+  pt(x,     y,     out); pt(x1,     y,     out)
+  pt(x + 1, y,     out); pt(x1 - 1, y,     out)
+  pt(x,     y + 1, out); pt(x1,     y + 1, out)
+  pt(x,     y1,    out); pt(x1,     y1,    out)
+  pt(x + 1, y1,    out); pt(x1 - 1, y1,    out)
+  pt(x,     y1 - 1, out); pt(x1,    y1 - 1, out)
+  pt(x + 1, y + 1,  rimCol); pt(x1 - 1, y + 1,  rimCol)
+  pt(x + 1, y1 - 1, rimCol); pt(x1 - 1, y1 - 1, rimCol)
 end
 
 -- Dynamic-width zero-banding RGB565 anti-aliased rounded status & action pill (1 LVGL op + native EdgeTX font!)
