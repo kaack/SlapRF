@@ -174,8 +174,9 @@ Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.
   must reproduce the same trigger + popover look.
 - **Pick from a list or type a value** (Wi-Fi SSID, server host): one combobox field, not a separate list card plus a
   form. Reference: `TimerFlasher.renderWifiSettingsSection` (`.flasher-wifi-combobox`). Text input with inline clear X
-  + chevron, popover `.flasher-wifi-menu` (rows: LED, name, pills/icons, metric) and a `.flasher-wifi-menu-foot` with a
-  short note + `Rescan` (`.btn-xs.btn-ghost`). Dependent fields react to the choice: Wi-Fi password is disabled with
+  + chevron, popover `.flasher-wifi-menu` (rows: LED, name, pills/icons, metric) . Field-level actions such as scan / refresh go
+  **inside the field** as inline icon buttons (`search` magnifier before the chevron), never as a row or footer inside
+  the dropdown, where they look like an option. Escape closes the popover from anywhere. Dependent fields react to the choice: Wi-Fi password is disabled with
   placeholder "Open network" for open networks and says "Saved" for known ones. Cards must not use
   `overflow: hidden`, or the popover gets clipped; round the title bar and last row corners instead.
 - **Password / secret fields** (Wi-Fi password, API key, binding phrase): wrap in `.flasher-pass-wrap

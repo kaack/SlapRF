@@ -203,7 +203,7 @@
     lastNets = nets;
     const el = $('wifiMenuList');
     if (!nets.length) {
-      el.innerHTML = '<div class="combo-menu-empty">No 2.4 GHz networks found. Type a network name above.</div>';
+      el.innerHTML = '<div class="combo-menu-empty">No 2.4 GHz networks found. Type the network name instead.</div>';
       return;
     }
     el.innerHTML = '';
@@ -237,10 +237,16 @@
     });
   }
 
-  async function scanWifi(trigger) {
+  function setScanBusy(busy) {
     const btn = $('scanBtn');
-    btn.disabled = true;
-    setBtnLabel(btn, 'Scanning…');
+    if (!btn) return;
+    btn.disabled = busy;
+    btn.classList.toggle('is-busy', busy);
+    btn.title = busy ? 'Scanning…' : 'Scan for networks';
+  }
+
+  async function scanWifi(trigger) {
+    setScanBusy(true);
     try {
       const r = await api('./wifi/scan' + (trigger ? '?trigger=1' : ''));
       const d = await r.json();
@@ -251,8 +257,7 @@
         return;
       }
     } catch (_) {}
-    btn.disabled = false;
-    setBtnLabel(btn, 'Rescan');
+    setScanBusy(false);
   }
 
   async function loadSaved() {
@@ -494,6 +499,20 @@
       count++;
     }
     if (input.hasAttribute('data-combobox')) {
+      // Scan lives inside the field as an icon button, not as a row inside the dropdown.
+      const scan = document.createElement('button');
+      scan.type = 'button';
+      scan.id = 'scanBtn';
+      scan.className = 'inline-btn';
+      scan.title = 'Scan for networks';
+      scan.setAttribute('aria-label', 'Scan for networks');
+      scan.innerHTML = iconSvg('search', 14);
+      scan.addEventListener('click', () => {
+        setMenuOpen(true);
+        scanWifi(true);
+      });
+      actions.appendChild(scan);
+      count++;
       const chev = document.createElement('button');
       chev.type = 'button';
       chev.className = 'inline-btn';
@@ -507,7 +526,7 @@
       count++;
     }
     if (!count) return;
-    wrap.classList.add(count === 2 ? 'has-two-actions' : 'has-one-action');
+    wrap.classList.add(count >= 3 ? 'has-three-actions' : count === 2 ? 'has-two-actions' : 'has-one-action');
     wrap.appendChild(actions);
     input.addEventListener('input', () => syncFieldActions(input));
     syncFieldActions(input);
@@ -583,7 +602,6 @@
     });
     const map = {
       unlockBtn: saveKey,
-      scanBtn: () => scanWifi(true),
       joinWifiBtn: joinWifi,
       refreshSavedBtn: loadSaved,
       resetUidBtn: resetUid,
@@ -606,10 +624,13 @@
       ssidIn.addEventListener('input', updatePasswordState);
       ssidIn.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowDown') setMenuOpen(true);
-        if (e.key === 'Escape') setMenuOpen(false);
       });
     }
     if (document.addEventListener) {
+      // Escape closes the menu wherever focus is (field, scan button, chevron, or a menu row).
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && $('wifiMenu') && !$('wifiMenu').hidden) setMenuOpen(false);
+      });
       document.addEventListener('click', (e) => {
         const combo = $('wifiCombo');
         if (combo && combo.contains && !combo.contains(e.target)) setMenuOpen(false);

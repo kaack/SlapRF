@@ -217,6 +217,8 @@ test('Wi-Fi uses one combobox + password card, like the flasher (no separate nea
   assert.ok(!html.includes('Join a network'), 'single Wi-Fi network card');
   assert.match(html, /<input[^>]*id="wSsid"[^>]*data-combobox/, 'SSID field is a combobox (type or pick)');
   assert.match(html, /id="wifiMenu"[^>]*role="listbox"[^>]*hidden/, 'menu starts closed');
+  assert.ok(!/Rescan|combo-menu-foot/.test(html), 'scan is an icon button inside the field, not a row in the dropdown');
+  assert.match(appJs, /scan\.innerHTML = iconSvg\('search'/, 'inline scan button uses the magnifier icon');
 });
 
 test('trash icon is reserved for irreversible deletion; reversible clears use ban / close', () => {
