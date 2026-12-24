@@ -2484,8 +2484,6 @@ local function drawColorUI(now)
             local slIdx = ((p and p.slot) or (sp and sp.slot) or i)
             pBarCol = pal[((slIdx - 1) % #pal) + 1]
           end
-          lcd.drawFilledRectangle(tx + 4, ty + 7, 3, tileH - 14, pBarCol)
-          local lx = tx + 16
           local function drawSparkline(sx, sy, sw, sh, pts, lineCol, dotCol)
             if not pts or #pts < 2 then return end
             local n = #pts
@@ -2507,58 +2505,63 @@ local function drawColorUI(now)
           end
           local spkDot = (lastCs > 0 and bestCs > 0 and lastCs <= bestCs) and C_GOOD or pBarCol
           if cols == 1 then
-            -- 1x1 hero tile (464x198)
+            -- 1x1 hero tile (464x198): header-only pilot swatch bar to the left of channel
             local rx = tx + tileW - 14
-            drawBox(lx + 2, ty + 12, 42, 24, C_SURF2, C_BORD_HI, 5, tileBg)
-            lcd.drawText(lx + 23, vcenter(ty + 12, 24, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
-            lcd.drawText(lx + 52, vcenter(ty + 12, 24, FH_STD), clipStr(nm, 16), (armed and C_GOOD or C_TEXT) + BOLD)
+            lcd.drawFilledRectangle(tx + 10, ty + 12, 3, 24, pBarCol)
+            drawBox(tx + 18, ty + 12, 42, 24, C_SURF2, C_BORD_HI, 5, tileBg)
+            lcd.drawText(tx + 39, vcenter(ty + 12, 24, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 68, vcenter(ty + 12, 24, FH_STD), clipStr(nm, 16), (armed and C_GOOD or C_TEXT) + BOLD)
             lcd.drawText(rx, vcenter(ty + 12, 24, FH_SML), lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(lx + 2, vcenter(ty + 36, tileH - 68, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
-            drawSparkline(tx + 180, ty + 54, tileW - 196, 92, spark, pBarCol, spkDot)
-            lcd.drawText(lx + 2, ty + tileH - 26, "PB " .. pbTxt, (bestCs > 0 and C_TEXT2 or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 14, vcenter(ty + 36, tileH - 68, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            drawSparkline(tx + 174, ty + 54, tileW - 190, 92, spark, pBarCol, spkDot)
+            lcd.drawText(tx + 14, ty + tileH - 26, "PB " .. pbTxt, C_TEXT2 + SMLSIZE)
             lcd.drawText(rx, ty + tileH - 26, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           elseif cols == 2 and rows == 1 then
             -- 2x1 split hero tiles (228x198)
             local rx = tx + tileW - 10
-            drawBox(lx, ty + 10, 36, 22, C_SURF2, C_BORD_HI, 5, tileBg)
-            lcd.drawText(lx + 18, vcenter(ty + 10, 22, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
-            lcd.drawText(lx + 42, vcenter(ty + 10, 22, FH_STD), clipStr(nm, 10), (armed and C_GOOD or C_TEXT) + BOLD)
+            lcd.drawFilledRectangle(tx + 8, ty + 10, 3, 22, pBarCol)
+            drawBox(tx + 16, ty + 10, 36, 22, C_SURF2, C_BORD_HI, 5, tileBg)
+            lcd.drawText(tx + 34, vcenter(ty + 10, 22, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 58, vcenter(ty + 10, 22, FH_STD), clipStr(nm, 10), (armed and C_GOOD or C_TEXT) + BOLD)
             lcd.drawText(rx, vcenter(ty + 10, 22, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(lx, ty + 52, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
-            drawSparkline(lx, ty + 104, tileW - 26, 56, spark, pBarCol, spkDot)
-            lcd.drawText(lx, ty + tileH - 26, "PB " .. pbTxt, (bestCs > 0 and C_TEXT2 or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 10, ty + 52, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            drawSparkline(tx + 10, ty + 104, tileW - 20, 56, spark, pBarCol, spkDot)
+            lcd.drawText(tx + 10, ty + tileH - 26, "PB " .. pbTxt, C_TEXT2 + SMLSIZE)
             lcd.drawText(rx, ty + tileH - 26, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           elseif cols == 2 then
-            -- 2x2 tiles (228x95): left color bar + breathing room + DBLSIZE Last Lap + pilot-colored sparkline
+            -- 2x2 tiles (228x95): header-only swatch left of channel, DBLSIZE Last Lap + pilot-colored sparkline
             local rx = tx + tileW - 10
-            drawBox(lx, ty + 7, 32, 18, C_SURF2, C_BORD_HI, 4, tileBg)
-            lcd.drawText(lx + 16, vcenter(ty + 7, 18, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
-            lcd.drawText(lx + 38, vcenter(ty + 7, 18, FH_STD), clipStr(nm, 9), (armed and C_GOOD or C_TEXT) + BOLD)
+            lcd.drawFilledRectangle(tx + 8, ty + 7, 3, 18, pBarCol)
+            drawBox(tx + 15, ty + 7, 32, 18, C_SURF2, C_BORD_HI, 4, tileBg)
+            lcd.drawText(tx + 31, vcenter(ty + 7, 18, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 53, vcenter(ty + 7, 18, FH_STD), clipStr(nm, 9), (armed and C_GOOD or C_TEXT) + BOLD)
             lcd.drawText(rx, vcenter(ty + 7, 18, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(lx, vcenter(ty + 25, 46, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
-            drawSparkline(tx + 134, ty + 32, tileW - 144, 34, spark, pBarCol, spkDot)
-            lcd.drawText(lx, ty + tileH - 20, "PB " .. pbTxt, (bestCs > 0 and C_TEXT2 or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 10, vcenter(ty + 25, 46, 36), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            drawSparkline(tx + 128, ty + 32, tileW - 138, 34, spark, pBarCol, spkDot)
+            lcd.drawText(tx + 10, ty + tileH - 20, "PB " .. pbTxt, C_TEXT2 + SMLSIZE)
             lcd.drawText(rx, ty + tileH - 20, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           elseif cols == 3 then
-            -- 3x2 tiles (149x95): left color bar + left-aligned MIDSIZE Last Lap + pilot-colored sparkline
+            -- 3x2 tiles (149x95)
             local rx = tx + tileW - 6
-            drawBox(lx - 2, ty + 6, 28, 17, C_SURF2, C_BORD_HI, 4, tileBg)
-            lcd.drawText(lx + 12, vcenter(ty + 6, 17, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
-            lcd.drawText(lx + 30, vcenter(ty + 6, 17, FH_SML), clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
+            lcd.drawFilledRectangle(tx + 6, ty + 6, 3, 17, pBarCol)
+            drawBox(tx + 12, ty + 6, 28, 17, C_SURF2, C_BORD_HI, 4, tileBg)
+            lcd.drawText(tx + 26, vcenter(ty + 6, 17, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
+            lcd.drawText(tx + 44, vcenter(ty + 6, 17, FH_SML), clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
             lcd.drawText(rx, vcenter(ty + 6, 17, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
-            lcd.drawText(lx - 2, vcenter(ty + 25, 46, 29), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
-            drawSparkline(tx + 90, ty + 33, tileW - 98, 30, spark, pBarCol, spkDot)
-            lcd.drawText(lx - 2, ty + tileH - 20, "PB " .. pbTxt, (bestCs > 0 and C_TEXT2 or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 8, vcenter(ty + 25, 46, 29), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            drawSparkline(tx + 86, ty + 33, tileW - 94, 30, spark, pBarCol, spkDot)
+            lcd.drawText(tx + 8, ty + tileH - 20, "PB " .. pbTxt, C_TEXT2 + SMLSIZE)
             lcd.drawText(rx, ty + tileH - 20, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           else
             -- 4x2 ultra-compact tiles (110x95)
-            local rx = tx + tileW - 5
-            local cx = tx + math.floor((tileW + 8) / 2)
-            lcd.drawText(lx - 3, ty + 6, ch, C_MUTED + SMLSIZE)
-            lcd.drawText(lx + 19, ty + 6, clipStr(nm, 6), (armed and C_GOOD or C_TEXT) + SMLSIZE)
+            local rx = tx + tileW - 6
+            local cx = tx + math.floor(tileW / 2)
+            lcd.drawFilledRectangle(tx + 5, ty + 7, 3, 14, pBarCol)
+            lcd.drawText(tx + 12, ty + 6, ch, C_MUTED + SMLSIZE)
+            lcd.drawText(tx + 34, ty + 6, clipStr(nm, 6), (armed and C_GOOD or C_TEXT) + SMLSIZE)
             lcd.drawText(cx, vcenter(ty + 24, 46, 29), lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + CENTER + MIDSIZE)
-            lcd.drawText(lx - 3, ty + tileH - 20, "PB " .. pbTxt, (bestCs > 0 and C_TEXT2 or C_MUTED) + SMLSIZE)
-            lcd.drawText(rx, ty + tileH - 20, lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
+            lcd.drawText(tx + 6, ty + tileH - 20, "PB " .. pbTxt, C_TEXT2 + SMLSIZE)
+            lcd.drawText(rx, ty + tileH - 20, lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_TEXT2 + RIGHT + SMLSIZE)
           end
         end
       end
