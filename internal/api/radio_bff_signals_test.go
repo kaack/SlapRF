@@ -172,3 +172,48 @@ func TestRadioLiveStartGateSignalsStreaming(t *testing.T) {
 		t.Fatalf("expected pilot 1 enterLvl (%d) to match Global (%d) after reset", pktP1Reset[7], pktAllNow[7])
 	}
 }
+
+func TestRadioLiveSignalsHardwareScaleModes(t *testing.T) {
+	eng := tracker.NewRealEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	srv := NewServer(eng, sim, laprf.NewServer(eng), eng)
+
+	tid, err := eng.ProvisionGate(tracker.ProvisionRequest{Role: "spoke", Label: "T1", Fingerprint: "BB22CC33"})
+	if err != nil {
+		t.Fatalf("ProvisionGate: %v", err)
+	}
+	eng.SetDetectedTimerOnline(tid, true)
+	if _, err := eng.AddGate("Start/Finish", tid); err != nil {
+		t.Fatalf("AddGate: %v", err)
+	}
+
+	// 1) RotorHazard / FPVGate 0..255 numeric scale
+	eng.SetTimingHardwareMode(domain.HardwareModeRotorHazard, false)
+	pktRH := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x18, "test-uid", 1)
+	if got := (pktRH[4] >> 4) & 0x03; got != tracker.SignalScaleNode255 {
+		t.Fatalf("expected SignalScaleNode255 (1) in pkt[4] bits 4..5, got %d", got)
+	}
+	rhBefore := pktRH[7]
+	if _, _, err := eng.NudgeStartGateThresholds(false, 0, 1.0, 0); err != nil {
+		t.Fatalf("NudgeStartGateThresholds(RH) error: %v", err)
+	}
+	pktRHAfter := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x18, "test-uid", 2)
+	if pktRHAfter[7] <= rhBefore {
+		t.Fatalf("expected RH enterLvl to increase after +1 nudge: before=%d after=%d", rhBefore, pktRHAfter[7])
+	}
+
+	// 2) LapRF single-threshold scale
+	eng.SetTimingHardwareMode(domain.HardwareModeLapRF, false)
+	pktLapRF := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x18, "test-uid", 3)
+	if got := (pktLapRF[4] >> 4) & 0x03; got != tracker.SignalScaleLapRF {
+		t.Fatalf("expected SignalScaleLapRF (2) in pkt[4] bits 4..5, got %d", got)
+	}
+	lapBefore := pktLapRF[7]
+	if _, _, err := eng.NudgeStartGateThresholds(false, 0, 1.0, 0); err != nil {
+		t.Fatalf("NudgeStartGateThresholds(LapRF) error: %v", err)
+	}
+	pktLapRFAfter := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x18, "test-uid", 4)
+	if pktLapRFAfter[7] <= lapBefore {
+		t.Fatalf("expected LapRF threshold level to increase after +1 nudge: before=%d after=%d", lapBefore, pktLapRFAfter[7])
+	}
+}
