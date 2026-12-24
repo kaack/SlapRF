@@ -2646,6 +2646,14 @@ local function renderColorMenuModal()
   if not modal then return end
   buttons = {}
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG, 4)
+  if modal.kind == "band" then
+    _P.drawBandPickerModal(buttons, modal.sel or 1, modal.curBand or 1, getNetCtx().C, function(bId)
+      local fn = modal and modal.onPick
+      modal = nil
+      if fn then fn(bId) end
+    end)
+    return
+  end
   if modal.kind == "pilot_run" then
     local mx, my, mw, mh = 42, 44, 396, 184
     local s = st.seats[modal.seatIdx or 1]
@@ -4033,7 +4041,7 @@ local function drawColorUI(now)
     local function openRaceChPicker(pObj, rIdx)
       if not pObj or not pObj.slot or pObj.slot <= 0 then return end
       savedRosterFocus = rIdx
-      rosterChPilot = { slot = pObj.slot, name = pObj.name, ch = pObj.ch or "--" }
+      rosterChPilot = { slot = pObj.slot, name = pObj.name, ch = pObj.ch or "--", viewBand = _P.vtxBandFromCh(pObj.ch) }
       rosterEditSlot = nil
       listActive = nil
       focusIdx = 0
@@ -4047,25 +4055,59 @@ local function drawColorUI(now)
         if cp and cp.slot == rosterChPilot.slot then liveCh = cp.ch or "--"; rosterChPilot.ch = liveCh; break end
       end
       local hasLive = (liveCh ~= "--")
+      if not rosterChPilot.viewBand then rosterChPilot.viewBand = _P.vtxBandFromCh(liveCh) end
+      local vb = _P.vtxBandInfo(rosterChPilot.viewBand)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
         rosterChPilot = nil
         listActive = "roster"
         focusIdx = (savedRosterFocus and savedRosterFocus > 0) and savedRosterFocus or 0
         uiDirty = true
       end, true, "BACK", true, 6, C_SURF)
-      lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots  |  " .. clipStr(rosterChPilot.name or "Pilot", 14), C_TEXT + BOLD)
+      lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots  |  " .. clipStr(rosterChPilot.name or "Pilot", 12), C_TEXT + BOLD)
+      _P.drawBandPill(buttons, focusIdx, 278, 6, 112, 24, vb.id, getNetCtx().C, function()
+        local bItems = {}
+        local selIdx = 1
+        for bi = 1, #_P.VTX_BANDS do
+          local bSpec = _P.VTX_BANDS[bi]
+          if bSpec.id == vb.id then selIdx = bi end
+          local pickId = bSpec.id
+          bItems[bi] = {
+            lbl = bSpec.name,
+            fn = function()
+              if rosterChPilot then rosterChPilot.viewBand = pickId end
+              focusIdx = 0
+              uiDirty = true
+            end,
+          }
+        end
+        modal = {
+          kind = "band",
+          curBand = vb.id,
+          sel = selIdx,
+          items = bItems,
+          onPick = function(bId)
+            if rosterChPilot then rosterChPilot.viewBand = bId end
+            focusIdx = 0
+            uiDirty = true
+          end,
+        }
+        uiDirty = true
+      end)
       drawPill(396, 6, 76, 24, liveCh, hasLive and C_ACCENT or C_MUTED, hasLive and C_ACC_BG or C_SURF2, hasLive and C_ACC_BORD or C_BORDER, C_SURF)
       lcd.drawText(12, 42, "PREFERRED VTX CHANNEL  |  TAP CURRENT TO CLEAR", C_MUTED + SMLSIZE)
-      for ch = 1, 8 do
-        local chName = "R" .. tostring(ch)
+      for i = 1, #vb.chs do
+        local ch = vb.chs[i]
+        local chName = vb.prefix .. tostring(ch)
         local isCur = (liveCh == chName)
-        local col = (ch - 1) % 4
-        local row = math.floor((ch - 1) / 4)
+        local col = (i - 1) % 4
+        local row = math.floor((i - 1) / 4)
         local cw, chH = 110, 82
         local cx = 8 + col * (cw + 8)
         local cy = 62 + row * (chH + 10)
         local chIdx = #buttons + 1
-        if focusIdx == 0 and (isCur or (not hasLive and ch == 1)) then focusIdx = chIdx end
+        if focusIdx == 0 and (isCur or (not hasLive and i == 1)) then focusIdx = chIdx end
+        local pickBand = vb.id
+        local pickCh = ch
         buttons[chIdx] = {
           x = cx, y = cy, w = cw, h = chH,
           label = chName, target = "ASSIGN_" .. chName, bypass = false,
@@ -4076,7 +4118,7 @@ local function drawColorUI(now)
               if isCur then
                 sendCmd(K.CMD_RACE_SET_CH, slot, 0x10, "Cleared " .. nm .. " Ch", false)
               else
-                sendCmd(K.CMD_RACE_SET_CH, slot, 0x10 + ch, nm .. " -> " .. chName, false)
+                sendCmd(K.CMD_RACE_SET_CH, slot, bit32.bor(bit32.lshift(pickBand, 4), pickCh), nm .. " -> " .. chName, false)
               end
             end
             st.rosterCache = {}

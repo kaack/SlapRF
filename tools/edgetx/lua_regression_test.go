@@ -463,6 +463,23 @@ do
   pp.run(0, nil)
   nowTick = nowTick + 20
   pp.run(0, nil)
+  -- Navigate back to menu, enter Channels (2nd item), open Band Picker modal, switch to IMD6
+  pp.run(EVT_VIRTUAL_EXIT, nil)
+  nowTick = nowTick + 5
+  pp.run(EVT_VIRTUAL_NEXT, nil)
+  nowTick = nowTick + 5
+  pp.run(EVT_VIRTUAL_ENTER, nil)
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  -- Tap Band Pill (x=240..352, y=6..30) to open Band Picker modal
+  pp.run(EVT_TOUCH_TAP, { x = 290, y = 18 })
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  -- Navigate to IMD6 (6th card) and select via ENTER
+  for _ = 1, 5 do pp.run(EVT_VIRTUAL_NEXT, nil) end
+  pp.run(EVT_VIRTUAL_ENTER, nil)
+  nowTick = nowTick + 20
+  pp.run(0, nil)
 end
 
 -- 5) Mono Director apps + Signals

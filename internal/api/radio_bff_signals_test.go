@@ -1,7 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"encoding/binary"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"slaprf/internal/domain"
@@ -215,5 +219,73 @@ func TestRadioLiveSignalsHardwareScaleModes(t *testing.T) {
 	pktLapRFAfter := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x18, "test-uid", 4)
 	if pktLapRFAfter[7] <= lapBefore {
 		t.Fatalf("expected LapRF threshold level to increase after +1 nudge: before=%d after=%d", lapBefore, pktLapRFAfter[7])
+	}
+}
+
+func TestRadioPracPilotMultiBandOccupancyAndClaim(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	srv := NewServer(eng, sim, laprf.NewServer(eng))
+	mux := srv.Handler()
+
+	const uidA = "112233445566"
+	const uidB = "AABBCCDDEEFF"
+
+	// Start practice session
+	req := httptest.NewRequest(http.MethodPost, "/v1/practice/sessions/current:start", strings.NewReader(`{"preemptOngoing":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("start practice failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Pilot A claims Slot 1 and picks Fatshark F4 (band=2, ch=4 -> 0x24)
+	for _, frame := range [][]byte{
+		{'S', 0x12, 1, 0x40, 1, 0},
+		{'S', 0x12, 2, 0x47, 0x24, 0},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=0", bytes.NewReader(frame))
+		r.Header.Set("X-SlapRF-UID", uidA)
+		mux.ServeHTTP(httptest.NewRecorder(), r)
+	}
+
+	// Pilot B claims Slot 2 and picks IMD6 I5 (band=5, ch=5 -> 0x55)
+	for _, frame := range [][]byte{
+		{'S', 0x12, 3, 0x40, 2, 0},
+		{'S', 0x12, 4, 0x47, 0x55, 0},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=0", bytes.NewReader(frame))
+		r.Header.Set("X-SlapRF-UID", uidB)
+		mux.ServeHTTP(httptest.NewRecorder(), r)
+	}
+
+	// 1) Request Fatshark (band 2) occupancy for Pilot A
+	pktF := srv.buildRadioBinaryPage(radioPagePracPilotMain, 0x80|(uint8(domain.BandFatshark)<<1), uidA, 1)
+	if gotBand := (pktF[22] >> 3) & 0x07; gotBand != uint8(domain.BandFatshark) {
+		t.Fatalf("expected pkt[22] band=2 (Fatshark), got %d", gotBand)
+	}
+	if gotSt := pktF[22+(4-1)*4] & 0x07; gotSt != 1 {
+		t.Fatalf("expected F4 status=1 (SOLO_YOU) for Pilot A, got %d", gotSt)
+	}
+	if gotSt := pktF[22+(5-1)*4] & 0x07; gotSt != 0 {
+		t.Fatalf("expected F5 status=0 (OPEN) on Fatshark, got %d", gotSt)
+	}
+
+	// 2) Request IMD6 (band 5) occupancy & full names for Pilot A (Pilot B is on I5)
+	pktI := srv.buildRadioBinaryPage(radioPagePracPilotMain, 0x80|(uint8(domain.BandIMD6)<<1), uidA, 2)
+	if gotBand := (pktI[22] >> 3) & 0x07; gotBand != uint8(domain.BandIMD6) {
+		t.Fatalf("expected pkt[22] band=5 (IMD6), got %d", gotBand)
+	}
+	if gotSt := pktI[22+(5-1)*4] & 0x07; gotSt != 2 {
+		t.Fatalf("expected I5 status=2 (1_OTHER Pilot B), got %d", gotSt)
+	}
+	pktINames := srv.buildRadioBinaryPage(radioPagePracPilotMain, 0x80|(uint8(domain.BandIMD6)<<1)|1, uidA, 3)
+	if pktINames[3] != 0xFF || pktINames[5] != uint8(domain.BandIMD6) {
+		t.Fatalf("expected ChNames marker 0xFF and band=5, got marker=0x%02X band=%d", pktINames[3], pktINames[5])
+	}
+	gotName := strings.TrimSpace(strings.TrimRight(string(pktINames[6+(5-1)*6:6+5*6]), "\x00"))
+	if gotName == "" {
+		t.Fatalf("expected non-empty I5 owner name in ChNames")
 	}
 }

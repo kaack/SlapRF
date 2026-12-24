@@ -531,6 +531,83 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
   end
 end
 
+M.VTX_BANDS = {
+  { id = 1, prefix = "R", name = "Raceband", pill = "R  RACEBAND", range = "8ch  5658-5917", chs = {1,2,3,4,5,6,7,8} },
+  { id = 2, prefix = "F", name = "Fatshark", pill = "F  FATSHARK", range = "8ch  5740-5880", chs = {1,2,3,4,5,6,7,8} },
+  { id = 4, prefix = "A", name = "Boscam A", pill = "A  BOSCAM A", range = "8ch  5725-5865", chs = {1,2,3,4,5,6,7,8} },
+  { id = 6, prefix = "B", name = "Boscam B", pill = "B  BOSCAM B", range = "8ch  5733-5866", chs = {1,2,3,4,5,6,7,8} },
+  { id = 3, prefix = "E", name = "Boscam E", pill = "E  BOSCAM E", range = "6ch  5665-5925", chs = {1,2,3,5,6,7} },
+  { id = 5, prefix = "I", name = "IMD6",     pill = "I  IMD6",     range = "6ch  5658-5917", chs = {1,2,3,4,5,6} },
+}
+
+M.VTX_BAND_BY_ID = {}
+M.VTX_BAND_BY_PREFIX = {}
+for i = 1, #M.VTX_BANDS do
+  local b = M.VTX_BANDS[i]
+  M.VTX_BAND_BY_ID[b.id] = b
+  M.VTX_BAND_BY_PREFIX[b.prefix] = b.id
+end
+
+function M.vtxBandInfo(bandId)
+  return M.VTX_BAND_BY_ID[bandId] or M.VTX_BANDS[1]
+end
+
+function M.vtxBandFromCh(chStr)
+  if type(chStr) == "string" and #chStr >= 2 then
+    local p = string.sub(chStr, 1, 1)
+    if M.VTX_BAND_BY_PREFIX[p] then return M.VTX_BAND_BY_PREFIX[p] end
+  end
+  return 1
+end
+
+function M.drawBandPill(buttons, focusIdx, x, y, w, h, bandId, C, onClick)
+  local b = M.vtxBandInfo(bandId)
+  local idx = #buttons + 1
+  buttons[idx] = { x = x, y = y, w = w, h = h, label = b.pill, target = "BAND_PICKER", bypass = true, action = onClick }
+  local foc = (focusIdx == idx)
+  M.drawBox(x, y, w, h, C.SURF2, foc and C.ACCENT or C.BORD_HI, 5, C.SURF, C.BG)
+  lcd.drawText(x + math.floor((w - 14) / 2), M.vcenter(y, h, FH_SML), b.pill, (foc and C.ACCENT or C.TEXT) + CENTER + SMLSIZE)
+  M.drawTinyBtnGlyph(x + w - 12, y + math.floor(h / 2) + 1, "down", foc and C.ACCENT or C.TEXT2)
+  return idx
+end
+
+function M.drawBandPickerModal(buttons, focusIdx, curBandId, C, onPick)
+  local cur = M.vtxBandInfo(curBandId)
+  local mx, my, mw, mh = 40, 33, 400, 206
+  lcd.drawFilledRectangle(0, 0, 480, 272, C.BG, 4)
+  M.drawBox(mx, my, mw, mh, C.SURF, C.BORD_HI, 8, C.BG, C.BG)
+  lcd.drawText(mx + 14, my + 12, "SELECT VTX BAND", C.TEXT + BOLD)
+  M.drawBox(mx + mw - 88, my + 10, 74, 22, C.GOOD_BG, C.GOOD_BORD, 5, C.SURF, C.BG)
+  lcd.drawText(mx + mw - 51, M.vcenter(my + 10, 22, FH_SML), cur.prefix .. " BAND", C.GOOD + CENTER + SMLSIZE)
+  lcd.drawLine(mx + 14, my + 40, mx + mw - 14, my + 40, SOLID, C.BORDER)
+  local cw, ch = 180, 44
+  for i = 1, #M.VTX_BANDS do
+    local b = M.VTX_BANDS[i]
+    local col = (i - 1) % 2
+    local row = math.floor((i - 1) / 2)
+    local bx = mx + 14 + col * (cw + 12)
+    local by = my + 50 + row * (ch + 8)
+    local idx = #buttons + 1
+    local pickId = b.id
+    buttons[idx] = {
+      x = bx, y = by, w = cw, h = ch,
+      label = b.name, target = "BAND_" .. b.prefix, bypass = true,
+      action = function() onPick(pickId) end,
+    }
+    local isCur = (b.id == cur.id)
+    local foc = (focusIdx == idx)
+    local bg = isCur and C.GOOD_BG or C.SURF2
+    local bord = foc and C.ACCENT or (isCur and C.GOOD_BORD or C.BORDER)
+    M.drawBox(bx, by, cw, ch, bg, bord, 6, C.SURF, C.BG)
+    lcd.drawText(bx + 12, by + 5, b.prefix, (isCur and C.GOOD or C.TEXT) + BOLD)
+    lcd.drawText(bx + 30, by + 5, b.name, C.TEXT + BOLD)
+    lcd.drawText(bx + 12, by + 25, b.range, (isCur and C.GOOD or C.MUTED) + SMLSIZE)
+    if isCur then
+      M.drawPilotDot(bx + cw - 14, by + 15, C.GOOD, 3)
+    end
+  end
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN

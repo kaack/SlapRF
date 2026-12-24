@@ -150,6 +150,8 @@ local me = {
   lastCs = 0,
   pbCs = 0,
   best3Cs = 0,
+  viewBand = 1,
+  bandModal = false,
   rbSlots = {
     { st=0, who="", whoFull="", youArm=false, othArm=false },
     { st=0, who="", whoFull="", youArm=false, othArm=false },
@@ -264,11 +266,37 @@ local function composePollOffset(baseOff, now, fastToggle)
 end
 
 local savedMenuFocus = 1
+local function clearChannelSlots()
+  for ch = 1, 8 do
+    local sl = me.rbSlots[ch]
+    sl.st = 0; sl.who = ""; sl.whoFull = ""; sl.youArm = false; sl.othArm = false
+  end
+end
+
+local function setViewBand(b)
+  local nb = (_P.VTX_BAND_BY_ID[b] and b) or 1
+  if me.viewBand ~= nb then
+    me.viewBand = nb
+    clearChannelSlots()
+  end
+  me.bandModal = false
+  focusIdx = 0
+  lastPollTick = 0
+  uiDirty = true
+end
+
 local function navTo(nextTab)
   if nextTab ~= tab then
     if tab == 0 and focusIdx > 0 then savedMenuFocus = focusIdx end
     prevTab = tab
     tab = nextTab
+    if nextTab == 2 then
+      local curB = _P.vtxBandFromCh(me.ch)
+      if curB ~= me.viewBand then
+        me.viewBand = curB
+        clearChannelSlots()
+      end
+    end
     listActive = nil
     focusIdx = IS_COLOR and 0 or 1
     lastPollTick = 0
@@ -422,7 +450,8 @@ local function activeBaseOffset()
   if not wizMode and not claimMode and tab == 4 then return 2 end
   if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
     me.chNameAlt = 1 - (me.chNameAlt or 0)
-    return me.chNameAlt
+    local vb = me.viewBand or 1
+    return 0x80 + bit32.lshift(bit32.band(vb, 0x07), 1) + me.chNameAlt
   end
   return 0
 end
@@ -555,8 +584,11 @@ local function parseMainPage(d)
   -- Companion sub-page 0xFF: 8x6 full channel owner callsigns for Pick Channel cards
   if (d[6] or 0) == 0xFF then
     handleAck(d[7] or 0)
-    for ch = 1, 8 do
-      me.rbSlots[ch].whoFull = readAscii(d, 9 + (ch - 1) * 6, 6)
+    local respBand = d[8] or 0
+    if respBand == 0 or respBand == (me.viewBand or 1) then
+      for ch = 1, 8 do
+        me.rbSlots[ch].whoFull = readAscii(d, 9 + (ch - 1) * 6, 6)
+      end
     end
     return
   end
@@ -602,14 +634,17 @@ local function parseMainPage(d)
       end
     end
   else
-    for ch = 1, 8 do
-      local base = 25 + (ch - 1) * 4
-      local rawSt = d[base] or 0
-      local sl = me.rbSlots[ch]
-      sl.st = bit32.band(rawSt, 0x07)
-      sl.youArm = bit32.btest(rawSt, 0x40)
-      sl.othArm = bit32.btest(rawSt, 0x80)
-      sl.who = readAscii(d, base + 1, 3)
+    local respBand = bit32.band(bit32.rshift(d[25] or 0, 3), 0x07)
+    if respBand == 0 or respBand == (me.viewBand or 1) then
+      for ch = 1, 8 do
+        local base = 25 + (ch - 1) * 4
+        local rawSt = d[base] or 0
+        local sl = me.rbSlots[ch]
+        sl.st = bit32.band(rawSt, 0x07)
+        sl.youArm = bit32.btest(rawSt, 0x40)
+        sl.othArm = bit32.btest(rawSt, 0x80)
+        sl.who = readAscii(d, base + 1, 3)
+      end
     end
   end
 
@@ -1202,13 +1237,15 @@ local function selectExistingPilotInWizard(c)
   lastPollTick = 0
 end
 
-local function selectPracticeChannelInWizard(ch)
+local function selectPracticeChannelInWizard(ch, bandId)
+  local bId = (_P.VTX_BAND_BY_ID[bandId] and bandId) or (me.viewBand or 1)
+  local pfx = _P.vtxBandInfo(bId).prefix
   wizMode = false
   claimMode = false
   kbMode = nil
   tab = 0
   focusIdx = IS_COLOR and 0 or 1
-  sendCmd(CMD_PILOT_CLAIM_CH, 0x10 + ch, 0, "Joined Practice on R" .. tostring(ch))
+  sendCmd(CMD_PILOT_CLAIM_CH, bit32.bor(bit32.lshift(bId, 4), ch), 0, "Joined Practice on " .. pfx .. tostring(ch))
   lastPollTick = 0
 end
 
@@ -1374,13 +1411,14 @@ local function channelCardAppearance(sl, isWizard)
   end
 end
 
-local function drawChannelCard(cx, cy, ch, sl, fn, hitKey)
+local function drawChannelCard(cx, cy, ch, sl, fn, hitKey, pfx)
+  local chLabel = (pfx or "R") .. tostring(ch)
   local sub, bg, chFg, bord, subFg = channelCardAppearance(sl, false)
   local idx = #buttons + 1
-  buttons[idx] = { x=cx, y=cy, w=112, h=78, label="R" .. tostring(ch) .. " " .. sub, target=hitKey, action=fn }
+  buttons[idx] = { x=cx, y=cy, w=112, h=78, label=chLabel .. " " .. sub, target=hitKey, action=fn }
   local foc = (focusIdx == idx)
   drawBox(cx, cy, 112, 78, bg, foc and C_ACCENT or bord, 7)
-  lcd.drawText(cx + 56, cy + 14, "R" .. tostring(ch), chFg + CENTER + DBLSIZE)
+  lcd.drawText(cx + 56, cy + 14, chLabel, chFg + CENTER + DBLSIZE)
   lcd.drawText(cx + 56, cy + 52, sub, subFg + CENTER + SMLSIZE)
 end
 
@@ -1587,28 +1625,36 @@ local function drawColorWizardScreen(now)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Pair your radio to your pilot profile", C_MUTED + SMLSIZE)
 
   else
+    local vb = _P.vtxBandInfo(me.viewBand)
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
       wizStep = 1
       lastPollTick = 0
     end, "WIZ_BACK_1", true, 6, C_SURF)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Pick channel (3/3)", C_TEXT + BOLD)
+    _P.drawBandPill(buttons, focusIdx, 360, 6, 112, 24, vb.id, getNetCtx().C, function()
+      me.bandModal = true
+      focusIdx = 0
+      uiDirty = true
+    end)
 
     lcd.drawText(12, 41, "PICK AN OPEN CHANNEL OR TAP AN OCCUPIED CHANNEL TO SHARE", C_MUTED + SMLSIZE)
-    for ch = 1, 8 do
+    for i = 1, #vb.chs do
+      local ch = vb.chs[i]
       local sl = me.rbSlots[ch]
-      local cx = 8 + ((ch - 1) % 4) * 117
-      local cy = 62 + math.floor((ch - 1) / 4) * 86
+      local cx = 8 + ((i - 1) % 4) * 117
+      local cy = 62 + math.floor((i - 1) / 4) * 86
       local pickCh = ch
       local pickSl = sl
+      local pickBand = vb.id
       drawChannelCard(cx, cy, ch, sl, function()
         if pickSl.st == 2 or pickSl.st == 4 then
           local nm = slotDisplayWho(pickSl)
-          me.shareConfirm = { ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = true }
+          me.shareConfirm = { band = pickBand, ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = true }
           focusIdx = 0
         else
-          selectPracticeChannelInWizard(pickCh)
+          selectPracticeChannelInWizard(pickCh, pickBand)
         end
-      end, "WIZ_CH_R" .. tostring(ch))
+      end, "WIZ_CH_" .. vb.prefix .. tostring(ch), vb.prefix)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
@@ -1624,7 +1670,7 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or unpairConfirm)
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG)
@@ -1632,8 +1678,19 @@ local function drawColorUI(now)
   lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
 
   local function renderColorOverlayModal()
-    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not unpairConfirm then return end
+    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not unpairConfirm then return end
     buttons = {}
+    if me.bandModal and not isOfflineOverlayActive(now) then
+      if focusIdx < 1 or focusIdx > #_P.VTX_BANDS then
+        for i = 1, #_P.VTX_BANDS do
+          if _P.VTX_BANDS[i].id == (me.viewBand or 1) then focusIdx = i; break end
+        end
+      end
+      _P.drawBandPickerModal(buttons, focusIdx, me.viewBand or 1, getNetCtx().C, function(bId)
+        setViewBand(bId)
+      end)
+      return
+    end
     lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG, 4)
     local mx, my, mw, mh = 56, 54, 368, 164
     if isOfflineOverlayActive(now) then
@@ -1698,11 +1755,13 @@ local function drawColorUI(now)
       end, "UNPAIR_CONFIRM", true, 6, C_SURF)
     elseif me.shareConfirm then
       local sc = me.shareConfirm
+      local scBand = sc.band or (me.viewBand or 1)
+      local scLabel = _P.vtxBandInfo(scBand).prefix .. tostring(sc.ch)
       drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
-      lcd.drawText(mx + 16, my + 13, "SHARE CHANNEL R" .. tostring(sc.ch) .. "?", C_TEXT + BOLD)
+      lcd.drawText(mx + 16, my + 13, "SHARE CHANNEL " .. scLabel .. "?", C_TEXT + BOLD)
       drawPill(mx + mw - 88, my + 12, 76, 22, "CONFIRM", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
-      lcd.drawText(mx + 16, my + 52, "You will share R" .. tostring(sc.ch) .. " with " .. clipStr(sc.who, 10) .. ".", C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 52, "You will share " .. scLabel .. " with " .. clipStr(sc.who, 10) .. ".", C_TEXT + SMLSIZE)
       lcd.drawText(mx + 16, my + 74, "You cannot fly at the same time as they fly.", C_MUTED + SMLSIZE)
       if focusIdx < 1 or focusIdx > 2 then focusIdx = 0 end
       addBtn(mx + 16, my + 114, 160, 36, "CANCEL", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -1712,13 +1771,14 @@ local function drawColorUI(now)
       end, "SHARE_CANCEL", true, 6, C_SURF)
       addBtn(mx + 186, my + 114, 162, 36, "CONFIRM SHARE", C_SURF3, C_TEXT, C_BORD_SEC, function()
         local chosenCh = sc.ch
+        local chosenBand = scBand
         local fromWiz = sc.inWizard
         me.shareConfirm = nil
         focusIdx = 0
         if fromWiz then
-          selectPracticeChannelInWizard(chosenCh)
+          selectPracticeChannelInWizard(chosenCh, chosenBand)
         else
-          sendCmd(CMD_PILOT_CLAIM_CH, 0x10 + chosenCh, 0, "Shared R" .. tostring(chosenCh))
+          sendCmd(CMD_PILOT_CLAIM_CH, bit32.bor(bit32.lshift(chosenBand, 4), chosenCh), 0, "Shared " .. scLabel)
         end
       end, "SHARE_CONFIRM", true, 6, C_SURF)
     else
@@ -2066,28 +2126,37 @@ local function drawColorUI(now)
     end
 
   elseif tab == 2 then
+    local vb = _P.vtxBandInfo(me.viewBand)
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Channels", C_TEXT + BOLD)
+    _P.drawBandPill(buttons, focusIdx, 240, 6, 112, 24, vb.id, getNetCtx().C, function()
+      me.bandModal = true
+      focusIdx = 0
+      uiDirty = true
+    end)
     drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
     lcd.drawText(12, 41, "PICK AN OPEN CHANNEL, SHARE OCCUPIED, OR TAP YOURS TO RELEASE", C_MUTED + SMLSIZE)
-    for ch = 1, 8 do
+    for i = 1, #vb.chs do
+      local ch = vb.chs[i]
       local sl = me.rbSlots[ch]
-      local cx = 8 + ((ch - 1) % 4) * 117
-      local cy = 62 + math.floor((ch - 1) / 4) * 86
+      local cx = 8 + ((i - 1) % 4) * 117
+      local cy = 62 + math.floor((i - 1) / 4) * 86
       local pickCh = ch
       local pickSl = sl
+      local pickBand = vb.id
+      local pickLabel = vb.prefix .. tostring(ch)
       drawChannelCard(cx, cy, ch, sl, function()
         if pickSl.st == 1 or pickSl.st == 3 then
-          sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released R" .. pickCh)
+          sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. pickLabel)
         elseif pickSl.st == 2 or pickSl.st == 4 then
           local nm = slotDisplayWho(pickSl)
-          me.shareConfirm = { ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = false }
+          me.shareConfirm = { band = pickBand, ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = false }
           focusIdx = 0
         else
-          sendCmd(CMD_PILOT_CLAIM_CH, 0x10 + pickCh, 0, "Claimed R" .. pickCh)
+          sendCmd(CMD_PILOT_CLAIM_CH, bit32.bor(bit32.lshift(pickBand, 4), pickCh), 0, "Claimed " .. pickLabel)
         end
-      end, "CH_R" .. tostring(ch))
+      end, "CH_" .. pickLabel, vb.prefix)
     end
 
   else
@@ -2213,6 +2282,37 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
     if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
     if event == EVT_VIRTUAL_ENTER then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then b.action() end
+      return false
+    end
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then b.action(touch) end
+          return false
+        end
+      end
+    end
+    return false
+  end
+  if me.bandModal then
+    if event == EVT_VIRTUAL_EXIT then
+      me.bandModal = false
+      focusIdx = IS_COLOR and 0 or 1
+      uiDirty = true
+      return false
+    end
+    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then
+      focusIdx = (focusIdx % #buttons) + 1
+      return false
+    elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
+      focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1)
+      return false
+    elseif event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
       if b and b.action then b.action() end
       return false

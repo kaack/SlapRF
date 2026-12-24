@@ -3224,8 +3224,18 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 		}
 		switch page {
 		case radioPagePracPilotMain:
+			if (offset & 0x80) != 0 {
+				reqBand := domain.Band((offset >> 1) & 0x07)
+				if reqBand < domain.BandRaceband || reqBand > domain.BandBoscamB {
+					reqBand = domain.BandRaceband
+				}
+				if (offset & 0x01) != 0 {
+					return s.encodePagePracPilotChNames(mySlot, reqBand, ackSeq)
+				}
+				return s.encodePagePracPilotMainForBand(mySlot, reqBand, ackSeq)
+			}
 			if (offset & 0x0F) == 1 {
-				return s.encodePagePracPilotChNames(mySlot, ackSeq)
+				return s.encodePagePracPilotChNames(mySlot, domain.BandRaceband, ackSeq)
 			}
 			if (offset & 0x0F) == 2 {
 				return s.encodePagePilotProfile(page, mySlot, ackSeq)
@@ -4675,15 +4685,19 @@ func parseELRSUIDBytes(uid string) ([6]byte, bool) {
 	return out, true
 }
 
-// encodePagePracPilotChNames packs Page `0x15` sub-page `0xFF` (`o & 0x0F == 1`):
-// 8 Raceband channel owner full callsigns (6 ASCII chars each, 48 bytes total at pkt[6..53]).
-func (s *Server) encodePagePracPilotChNames(mySlot int, ackSeq uint8) [RadioDirectorFrameLen]byte {
+// encodePagePracPilotChNames packs Page `0x15` sub-page `0xFF`:
+// 8 channel owner full callsigns for the requested VTX band (6 ASCII chars each, 48 bytes total at pkt[6..53]).
+func (s *Server) encodePagePracPilotChNames(mySlot int, band domain.Band, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	if band < domain.BandRaceband || band > domain.BandBoscamB {
+		band = domain.BandRaceband
+	}
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPagePracPilotMain
 	pkt[2] = 0x01
 	pkt[3] = 0xFF // Unambiguous marker (valid mySlot is 1..32)
 	pkt[4] = ackSeq
+	pkt[5] = uint8(band)
 	eng := s.activeEngine()
 	pm := eng.PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
@@ -4694,7 +4708,7 @@ func (s *Server) encodePagePracPilotChNames(mySlot int, ackSeq uint8) [RadioDire
 		firstOther := ""
 		armedOther := ""
 		for _, sp := range sess.Pilots {
-			if sp.Band == domain.BandRaceband && sp.Channel == ch && sp.SlotIndex != mySlot {
+			if sp.Band == band && sp.Channel == ch && sp.SlotIndex != mySlot {
 				if firstOther == "" {
 					firstOther = sp.Callsign
 				}
@@ -4714,8 +4728,16 @@ func (s *Server) encodePagePracPilotChNames(mySlot int, ackSeq uint8) [RadioDire
 	return pkt
 }
 
-// encodePagePracPilotMain packs Page `0x15`: Practice Pilot MY LAPS & PICK CH (`54` bytes).
+// encodePagePracPilotMain packs Page `0x15`: Practice Pilot MY LAPS & PICK CH (`54` bytes) for Raceband.
 func (s *Server) encodePagePracPilotMain(mySlot int, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePagePracPilotMainForBand(mySlot, domain.BandRaceband, ackSeq)
+}
+
+// encodePagePracPilotMainForBand packs Page `0x15` with channel ownership for the requested VTX band (1..6).
+func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	if viewBand < domain.BandRaceband || viewBand > domain.BandBoscamB {
+		viewBand = domain.BandRaceband
+	}
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPagePracPilotMain
@@ -4809,8 +4831,9 @@ func (s *Server) encodePagePracPilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 		best3 := computePracticeBest3Consec(sess.Laps, mySlot)
 		binary.LittleEndian.PutUint16(pkt[20:22], radioSecToCs(best3))
 
-		// Populate R1..R8 channel ownership & shared/armed table at pkt[22..53] (8 × 4 bytes):
+		// Populate ch 1..8 channel ownership & shared/armed table at pkt[22..53] (8 × 4 bytes) for viewBand:
 		//   pkt[base] low 3 bits: 0=OPEN, 1=SOLO_YOU, 2=1_OTHER, 3=SHARED_WITH_YOU, 4=MULTI_OTHERS
+		//   pkt[22] bits 3..5: viewBand (1..6) so client ignores stale frames after band switch
 		//   pkt[base] bit 6 (0x40): YOU are currently ARMED on this channel
 		//   pkt[base] bit 7 (0x80): ANOTHER pilot on this channel is currently ARMED & FLYING
 		for ch := uint8(1); ch <= 8; ch++ {
@@ -4821,7 +4844,7 @@ func (s *Server) encodePagePracPilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 			firstOther := ""
 			armedOther := ""
 			for _, sp := range sess.Pilots {
-				if sp.Band == domain.BandRaceband && sp.Channel == ch {
+				if sp.Band == viewBand && sp.Channel == ch {
 					if sp.SlotIndex == mySlot {
 						hasMe = true
 						meArmed = sp.RadioArmed
@@ -4848,6 +4871,9 @@ func (s *Server) encodePagePracPilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 				stCode = 2
 			default:
 				stCode = 4
+			}
+			if ch == 1 {
+				stCode |= (uint8(viewBand) & 0x07) << 3
 			}
 			if meArmed {
 				stCode |= 0x40

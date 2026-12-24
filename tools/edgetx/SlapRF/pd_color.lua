@@ -1830,8 +1830,23 @@ local function drawColorWizardScreen(now)
 end
 
 local function renderColorOverlayModal(now)
-  if not isOfflineOverlayActive(now) and not errModal and not unpairConfirm then return end
+  if not isOfflineOverlayActive(now) and not errModal and not unpairConfirm and not st.bandModal then return end
   buttons = {}
+  if st.bandModal and not isOfflineOverlayActive(now) then
+    local curB = (chanEditPilot and chanEditPilot.viewBand) or 1
+    if focusIdx < 1 or focusIdx > #_P.VTX_BANDS then
+      for i = 1, #_P.VTX_BANDS do
+        if _P.VTX_BANDS[i].id == curB then focusIdx = i; break end
+      end
+    end
+    _P.drawBandPickerModal(buttons, focusIdx, curB, getNetCtx().C, function(bId)
+      if chanEditPilot then chanEditPilot.viewBand = bId end
+      st.bandModal = false
+      focusIdx = 0
+      uiDirty = true
+    end)
+    return
+  end
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG, 4)
   local mx, my, mw, mh = 56, 54, 368, 164
   if isOfflineOverlayActive(now) then
@@ -1924,7 +1939,7 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm)
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm or st.bandModal)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG)
@@ -2546,6 +2561,10 @@ local function drawColorUI(now)
         end
       else
       -- Level 2: Pick or toggle-release channel for selected pilot (mirrors Monochrome)
+      if not chanEditPilot.viewBand then
+        chanEditPilot.viewBand = _P.vtxBandFromCh(liveCh)
+      end
+      local vb = _P.vtxBandInfo(chanEditPilot.viewBand)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
         if chanEditPilot and chanEditPilot.prevMode == "roster" then
           chanEditPilot = nil
@@ -2558,22 +2577,40 @@ local function drawColorUI(now)
         focusIdx = 0
         uiDirty = true
       end, true, "BACK", true, 6, C_SURF)
-      lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots  |  " .. clipStr(chanEditPilot.name or "Pilot", 14), C_TEXT + BOLD)
+      lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots  |  " .. clipStr(chanEditPilot.name or "Pilot", 12), C_TEXT + BOLD)
+      _P.drawBandPill(buttons, focusIdx, 278, 6, 112, 24, vb.id, getNetCtx().C, function()
+        st.bandModal = true
+        focusIdx = 0
+        uiDirty = true
+      end)
       drawPill(396, 6, 76, 24, liveCh, hasLive and C_ACCENT or C_MUTED, hasLive and C_ACC_BG or C_SURF2, hasLive and C_ACC_BORD or C_BORDER, C_SURF)
 
       lcd.drawText(12, 42, "SELECT A CHANNEL  |  TAP CURRENT CHANNEL TO RELEASE", C_MUTED + SMLSIZE)
       local defChBtn = 0
-      for ch = 1, 8 do
-        local chName = "R" .. tostring(ch)
+      for i = 1, #vb.chs do
+        local ch = vb.chs[i]
+        local chName = vb.prefix .. tostring(ch)
         local isCur = (liveCh == chName)
-        local busy = bit32.btest(st.rbMask, bit32.lshift(1, ch - 1))
-        local cx = 8 + ((ch - 1) % 4) * 118
-        local cy = 62 + math.floor((ch - 1) / 4) * 90
+        local busy = false
+        if vb.id == 1 then
+          busy = bit32.btest(st.rbMask, bit32.lshift(1, ch - 1))
+        elseif st.rosterCache then
+          for _, cp in pairs(st.rosterCache) do
+            if cp and cp.slot ~= (chanEditPilot and chanEditPilot.slot) and cp.ch == chName then
+              busy = true
+              break
+            end
+          end
+        end
+        local cx = 8 + ((i - 1) % 4) * 118
+        local cy = 62 + math.floor((i - 1) / 4) * 90
         local cw, chH = 110, 82
         local chIdx = #buttons + 1
-        if ch == 1 and defChBtn == 0 then defChBtn = chIdx end
+        if i == 1 and defChBtn == 0 then defChBtn = chIdx end
         if isCur then defChBtn = chIdx end
-        if focusIdx == 0 and (isCur or (not hasLive and ch == 1)) then focusIdx = chIdx end
+        if focusIdx == 0 and (isCur or (not hasLive and i == 1)) then focusIdx = chIdx end
+        local pickBand = vb.id
+        local pickCh = ch
         buttons[chIdx] = {
           x = cx, y = cy, w = cw, h = chH,
           label = chName, target = "ASSIGN_" .. chName, bypass = false,
@@ -2588,7 +2625,7 @@ local function drawColorUI(now)
               else
                 st.selPilotCh = chName
                 if chanEditPilot then chanEditPilot.ch = chName end
-                sendCmd(K.CMD_PRAC_ASSIGN_CH, slot, 0x10 + ch, nm .. " -> " .. chName, false)
+                sendCmd(K.CMD_PRAC_ASSIGN_CH, slot, bit32.bor(bit32.lshift(pickBand, 4), pickCh), nm .. " -> " .. chName, false)
               end
             end
             st.rosterCache = {}
@@ -3435,6 +3472,33 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
       if b and b.action then b.action() else lastPollTick = 0; uiDirty = true end
+      return false
+    end
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then b.action(touch) end
+          return false
+        end
+      end
+    end
+    return false
+  end
+  if st.bandModal then
+    if event == EVT_VIRTUAL_EXIT then
+      st.bandModal = false
+      focusIdx = 0
+      uiDirty = true
+      return false
+    end
+    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
+    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+    if event == EVT_VIRTUAL_ENTER then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then b.action() end
       return false
     end
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
