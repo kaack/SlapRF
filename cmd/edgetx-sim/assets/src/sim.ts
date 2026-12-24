@@ -3,6 +3,7 @@ import {
   esc, slugify, deriveElrsUidHex,
 } from "./constants";
 import { VirtualEdgeTXHandsetVM } from "./vm";
+import { scanCustomSelects } from "./custom_select";
 import { mountTx16sPipOverlay, type PipOverlayDeps } from "./pip";
 import type { SimState, SlotId, ThemeMode } from "./types";
 
@@ -251,7 +252,7 @@ function renderHandsetCard(slot) {
         </label>
         <label class="cfg-field">
           <span>ELRS Binding Phrase</span>
-          <input type="text" class="input" data-testid="etx-${slot.id}-phrase" data-field="phrase" data-slot="${slot.id}" value="${esc(slot.bindingPhrase || "")}" placeholder="Set radio binding phrase..." autocomplete="off" spellcheck="false" />
+          <input type="text" class="input" data-testid="etx-${slot.id}-phrase" data-field="phrase" data-slot="${slot.id}" value="${esc(slot.bindingPhrase || "")}" placeholder="Binding phrase" autocomplete="off" spellcheck="false" />
         </label>
         <label class="cfg-field">
           <span>ExpressLRS UID</span>
@@ -440,6 +441,7 @@ function renderStudio() {
     </main>
   `;
 
+  scanCustomSelects(app);
   bootSlot("A");
   if (state.dualHandsets) bootSlot("B");
 }
