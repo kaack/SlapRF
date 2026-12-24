@@ -589,6 +589,21 @@ do
   pp.run(EVT_TOUCH_TAP, { x = 220, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
+  -- Regression: jumping to PB beyond 30 laps (tot=100, pbIdx=65) must call seekHistBase -> pushCRSF cleanly
+  local h3 = { 0xEA, 0xCE, 0x53, 0x16, 0x82, 3, 100, 0 }
+  h3[9]=2; h3[10]=0; h3[11]=100; h3[12]=0; h3[13]=0x34; h3[14]=0x05
+  h3[15]=1; h3[16]=0; h3[17]=99; h3[18]=0; h3[19]=0x35; h3[20]=0x05
+  for i = 21, 56 do h3[i] = 0 end
+  local h4 = { 0xEA, 0xCE, 0x53, 0x16, 0xFE, 4, 3, 0 }
+  for i = 9, 56 do h4[i] = 0 end
+  h4[49] = 0x33; h4[50] = 0x05; h4[51] = 65 -- pbIdx=65 (>30 triggers 0x50 seekHistBase!)
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h3 }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h4 }
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 }) -- tap BEST pill -> triggers seekHistBase
+  nowTick = nowTick + 20
+  pp.run(0, nil)
   lcd.drawText = origDrawText
 end
 

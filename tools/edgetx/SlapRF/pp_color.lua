@@ -470,6 +470,8 @@ local function trimLapCache(center)
   end
 end
 
+local pushCRSF
+
 local function seekHistBase(newBase)
   local nb = math.max(0, math.floor(newBase or 0))
   if nb == (me.histPendingBase or me.histBase or 0) then return end
@@ -565,7 +567,7 @@ local function activeBaseOffset()
   return 0
 end
 
-local function pushCRSF(seq, cmd, a0, a1, extraStr)
+pushCRSF = function(seq, cmd, a0, a1, extraStr)
   if not crossfireTelemetryPush then return false end
   local nowT = getTime()
   if seq == 0 and cmd == 0x01 and wifiMgr.lastPushTick == nowT then return false end
