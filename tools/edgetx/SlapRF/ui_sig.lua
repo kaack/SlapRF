@@ -511,8 +511,9 @@ function M.drawColor(sig, ctx)
         stTxt = "PAUSED"
       end
     end
-    local stCol = (not sig.paused) and C.GREEN or C.AMBER
-    local stBg  = (not sig.paused) and C.GREEN_BG or C.SURF2
+    local stCol = (not sig.paused) and C.GREEN or (C.PAUSE or C.TEXT2)
+    local stBg  = (not sig.paused) and C.GREEN_BG or (C.PAUSE_BG or C.SURF2)
+    local stBdr = (not sig.paused) and C.GREEN or (C.PAUSE_BORD or C.BORD_HI)
     local bC = #buttons + 1
     buttons[bC] = {
       x = ctrX, y = barY, w = ctrW, h = barH, target = "SIG_PAUSE", label = stTxt, bypass = true,
@@ -521,7 +522,7 @@ function M.drawColor(sig, ctx)
       end,
     }
     local fC = (getFocusIdx() == bC)
-    drawPill(ctrX, barY, ctrW, barH, stTxt, stCol, stBg, fC and C.ACCENT or stCol, C.SURF)
+    drawPill(ctrX, barY, ctrW, barH, stTxt, stCol, stBg, fC and C.ACCENT or stBdr, C.SURF)
 
     -- Right chevron button: standard nav button to jump to next chronological pass
     local canRight = sig.paused

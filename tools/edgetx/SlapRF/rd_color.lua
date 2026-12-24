@@ -5259,6 +5259,7 @@ local function drawColorUI(now)
           TEXT = C_TEXT, TEXT2 = C_TEXT2, MUTED = C_MUTED, ACCENT = C_ACCENT,
           GREEN = C_GOOD, GREEN_BG = C_GOOD_BG, RED = C_BAD, RED_BG = C_BAD_BG,
           BLUE = C_SEM.INFO, AMBER = C_WARN,
+          PAUSE = C_SEM.PAUSE, PAUSE_BG = C_SEM.PAUSE_BG, PAUSE_BORD = C_SEM.PAUSE_BORD,
         },
         drawBox = drawBox, drawPill = drawPill, addBtn = addBtn, addNavBtn = addNavBtn,
         buttons = buttons,
