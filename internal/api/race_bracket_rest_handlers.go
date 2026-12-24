@@ -139,7 +139,7 @@ func (s *Server) handleCreateRaceSessionStage(w http.ResponseWriter, r *http.Req
 		w.Header().Set("Location", fmt.Sprintf("/v1/race/sessions/%s/stages/%s", updated.RaceID, last.ID))
 	}
 	s.logUserAction("Race", "Created stage %q in race id=%s", body.Title, targetRaceID)
-	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusCreated)
 }
 
 func (s *Server) handleGetRaceSessionStage(w http.ResponseWriter, r *http.Request) {
@@ -254,7 +254,7 @@ func (s *Server) handlePatchRaceSessionStage(w http.ResponseWriter, r *http.Requ
 	}
 
 	s.logUserAction("Race", "Updated stage %q in race id=%s", stageRef, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleDeleteRaceSessionStage(w http.ResponseWriter, r *http.Request) {
@@ -280,7 +280,7 @@ func (s *Server) handleDeleteRaceSessionStage(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.logUserAction("Race", "Deleted stage %q in race id=%s", stageRef, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // --- Stage Outgoing Connections Sub-Resource (`/v1/race/sessions/{sessionId}/stages/{stageRef}/connections*`) ---
@@ -370,7 +370,7 @@ func (s *Server) handleCreateRaceSessionStageConnection(w http.ResponseWriter, r
 		last := updated.StageConnections[len(updated.StageConnections)-1]
 		w.Header().Set("Location", fmt.Sprintf("/v1/race/sessions/%s/stages/%s/connections/%s", updated.RaceID, stageRef, last.ID))
 	}
-	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusCreated)
 }
 
 func (s *Server) handlePatchRaceSessionStageConnection(w http.ResponseWriter, r *http.Request) {
@@ -427,7 +427,7 @@ func (s *Server) handlePatchRaceSessionStageConnection(w http.ResponseWriter, r 
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleDeleteRaceSessionStageConnection(w http.ResponseWriter, r *http.Request) {
@@ -450,7 +450,7 @@ func (s *Server) handleDeleteRaceSessionStageConnection(w http.ResponseWriter, r
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleRaceSessionStageConnectionCustomAction serves `POST /v1/race/sessions/{sessionId}/stages/{stageRef}/connections/{connectionId}:{seed|reopenSeed}`.
@@ -491,7 +491,7 @@ func (s *Server) handleRaceSessionStageConnectionCustomAction(w http.ResponseWri
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // --- Open Qualifier Queue Singleton (`/v1/race/sessions/{sessionId}/stages/{stageRef}/queue` + `:{enqueue|enqueueAll|dequeue}`) ---
@@ -559,7 +559,7 @@ func (s *Server) handleOpenQualQueueEnqueue(w http.ResponseWriter, r *http.Reque
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleOpenQualQueueEnqueueAll(w http.ResponseWriter, r *http.Request) {
@@ -587,7 +587,7 @@ func (s *Server) handleOpenQualQueueEnqueueAll(w http.ResponseWriter, r *http.Re
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleOpenQualQueueDequeue(w http.ResponseWriter, r *http.Request) {
@@ -620,7 +620,7 @@ func (s *Server) handleOpenQualQueueDequeue(w http.ResponseWriter, r *http.Reque
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // --- Rounds Collection, Item & `:verb` Actions (`/v1/race/sessions/{sessionId}/rounds*` & `/stages/{stageRef}/rounds`) ---
@@ -712,7 +712,7 @@ func (s *Server) handleCreateRaceSessionRound(w http.ResponseWriter, r *http.Req
 		w.Header().Set("Location", fmt.Sprintf("/v1/race/sessions/%s/rounds/%s", updated.RaceID, last.ID))
 	}
 	s.logUserAction("Race", "Added round %q to stage=%d in race id=%s", body.Title, stageIdx, targetRaceID)
-	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusCreated)
 }
 
 func (s *Server) handleGetRaceSessionRound(w http.ResponseWriter, r *http.Request) {
@@ -838,7 +838,7 @@ func (s *Server) handlePatchRaceSessionRound(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.logUserAction("Race", "Updated round %q in race id=%s", roundID, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleDeleteRaceSessionRound(w http.ResponseWriter, r *http.Request) {
@@ -861,7 +861,7 @@ func (s *Server) handleDeleteRaceSessionRound(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.logUserAction("Race", "Deleted round %q in race id=%s", roundID, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleRaceSessionRoundCustomAction serves `POST /v1/race/sessions/{sessionId}/rounds/{roundId}:{duplicate|reshuffle}`.
@@ -900,7 +900,7 @@ func (s *Server) handleRaceSessionRoundCustomAction(w http.ResponseWriter, r *ht
 		return
 	}
 	s.logUserAction("Race", "Round action=%s round=%q in race id=%s", customVerb, roundID, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // --- Round Outgoing Connections Sub-Resource (`/v1/race/sessions/{sessionId}/rounds/{roundId}/connections*`) ---
@@ -981,7 +981,7 @@ func (s *Server) handleCreateRaceSessionRoundConnection(w http.ResponseWriter, r
 		last := updated.Connections[len(updated.Connections)-1]
 		w.Header().Set("Location", fmt.Sprintf("/v1/race/sessions/%s/rounds/%s/connections/%s", updated.RaceID, roundID, last.ID))
 	}
-	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusCreated)
 }
 
 func (s *Server) handlePatchRaceSessionRoundConnection(w http.ResponseWriter, r *http.Request) {
@@ -1041,7 +1041,7 @@ func (s *Server) handlePatchRaceSessionRoundConnection(w http.ResponseWriter, r 
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleDeleteRaceSessionRoundConnection(w http.ResponseWriter, r *http.Request) {
@@ -1065,7 +1065,7 @@ func (s *Server) handleDeleteRaceSessionRoundConnection(w http.ResponseWriter, r
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleRaceSessionRoundConnectionCustomAction serves `POST /v1/race/sessions/{sessionId}/rounds/{roundId}/connections/{connectionId}:{seed|reopenSeed}`.
@@ -1106,7 +1106,7 @@ func (s *Server) handleRaceSessionRoundConnectionCustomAction(w http.ResponseWri
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // --- Heats Collection & Item (`/v1/race/sessions/{sessionId}/heats*` & `/rounds/{roundId}/heats`) ---
@@ -1171,7 +1171,7 @@ func (s *Server) handleCreateRaceSessionHeat(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	s.logUserAction("Race", "Added heat to round %q in race id=%s", roundID, targetRaceID)
-	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusCreated)
 }
 
 func (s *Server) handleGetRaceSessionHeat(w http.ResponseWriter, r *http.Request) {
@@ -1220,7 +1220,7 @@ func (s *Server) handleDeleteRaceSessionHeat(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.logUserAction("Race", "Deleted heat %q in race id=%s", heatID, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // --- Fixed-Slot Heat Seats & `:verb` Actions (`/v1/race/sessions/{sessionId}/heats/{heatId}/seats*`, `/seats:swap`, `/seats:autoAssign`) ---
@@ -1391,7 +1391,7 @@ func (s *Server) handleUpdateRaceSessionHeatSeat(w http.ResponseWriter, r *http.
 		s.hooks.OnChannelsUpdated()
 	}
 	s.logUserAction("Race", "Updated seat %d on heat %q in race id=%s", seatIndex, heatID, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleRaceSessionHeatSeatCustomAction serves `POST /v1/race/sessions/{sessionId}/heats/{heatId}/seats/{seatIndex}:{clear|unlock}`.
@@ -1438,7 +1438,7 @@ func (s *Server) handleRaceSessionHeatSeatCustomAction(w http.ResponseWriter, r 
 		return
 	}
 	s.logUserAction("Race", "Seat action=%s seat=%d on heat %q in race id=%s", customVerb, seatIndex, heatID, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleSwapRaceSessionSeats(w http.ResponseWriter, r *http.Request) {
@@ -1474,7 +1474,7 @@ func (s *Server) handleSwapRaceSessionSeats(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	s.logUserAction("Race", "Swapped %s seat %d <-> %s seat %d in race id=%s", body.FromHeatID, body.FromSeatIndex, body.ToHeatID, body.ToSeatIndex, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleAutoAssignRaceSessionSeat(w http.ResponseWriter, r *http.Request) {
@@ -1500,5 +1500,5 @@ func (s *Server) handleAutoAssignRaceSessionSeat(w http.ResponseWriter, r *http.
 		return
 	}
 	s.logUserAction("Race", "Auto-seated pilot slot=%d in race id=%s", body.PilotSlotIndex, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }

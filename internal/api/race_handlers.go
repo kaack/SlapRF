@@ -114,7 +114,7 @@ func (s *Server) handleResetPilots(w http.ResponseWriter, r *http.Request) {
 	}
 	s.activeEngine().ResetPilotsToDefault(s.simulator.IsRunning())
 	s.logUserAction("Pilots", "Reset pilot roster to defaults")
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleUpdatePilot(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +181,7 @@ func (s *Server) handleUpdatePilot(w http.ResponseWriter, r *http.Request) {
 	if s.hooks.OnChannelsUpdated != nil {
 		s.hooks.OnChannelsUpdated()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleDeletePilot(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +197,7 @@ func (s *Server) handleDeletePilot(w http.ResponseWriter, r *http.Request) {
 	if s.hooks.OnChannelsUpdated != nil {
 		s.hooks.OnChannelsUpdated()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleExportPilotsCSV(w http.ResponseWriter, _ *http.Request) {
@@ -310,7 +310,7 @@ func (s *Server) handleCreatePracticeSession(w http.ResponseWriter, r *http.Requ
 		w.Header().Set("Location", "/v1/practice/sessions/"+createdID)
 	}
 	s.logUserAction("Practice", "Created session %q (id=%s)", createdName, createdID)
-	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusCreated)
 }
 
 // handlePatchPracticeSession updates stored practice session attributes (`name`, `tags`, `selected`).
@@ -431,7 +431,7 @@ func (s *Server) handlePatchPracticeSession(w http.ResponseWriter, r *http.Reque
 			s.hooks.OnChannelsUpdated()
 		}
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handlePracticeSessionCustomAction serves `POST /v1/practice/sessions/{sessionId}:{start|resume|pause|stop|clearLaps}`.
@@ -484,7 +484,7 @@ func (s *Server) handlePracticeSessionCustomAction(w http.ResponseWriter, r *htt
 	if (engineAction == "start_session" || engineAction == "resume_session" || (engineAction == "clear_session_laps" && eng.IsRaceArmed())) && s.hooks.OnTimingStarted != nil {
 		s.hooks.OnTimingStarted()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleDeletePracticeSession(w http.ResponseWriter, r *http.Request) {
@@ -500,7 +500,7 @@ func (s *Server) handleDeletePracticeSession(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.logUserAction("Practice", "Deleted session id=%s", rawID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleGetPracticeSessionPilots(w http.ResponseWriter, r *http.Request) {
@@ -563,7 +563,7 @@ func (s *Server) handleAddPracticeSessionPilot(w http.ResponseWriter, r *http.Re
 	if s.hooks.OnChannelsUpdated != nil {
 		s.hooks.OnChannelsUpdated()
 	}
-	writeJSON(w, http.StatusCreated, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusCreated)
 }
 
 func (s *Server) handleUpdatePracticeSessionPilot(w http.ResponseWriter, r *http.Request) {
@@ -602,7 +602,7 @@ func (s *Server) handleUpdatePracticeSessionPilot(w http.ResponseWriter, r *http
 	if s.hooks.OnChannelsUpdated != nil {
 		s.hooks.OnChannelsUpdated()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleDeletePracticeSessionPilot(w http.ResponseWriter, r *http.Request) {
@@ -640,7 +640,7 @@ func (s *Server) handleDeletePracticeSessionPilot(w http.ResponseWriter, r *http
 	if s.hooks.OnChannelsUpdated != nil {
 		s.hooks.OnChannelsUpdated()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleGetPracticeSessionLaps(w http.ResponseWriter, r *http.Request) {
@@ -664,7 +664,7 @@ func (s *Server) handleResetActivePracticeLaps(w http.ResponseWriter, r *http.Re
 	if eng.IsRaceArmed() && s.hooks.OnTimingStarted != nil {
 		s.hooks.OnTimingStarted()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handlePatchPracticeSessionLap(w http.ResponseWriter, r *http.Request) {
@@ -710,7 +710,7 @@ func (s *Server) handlePatchPracticeSessionLap(w http.ResponseWriter, r *http.Re
 		}
 		s.logUserAction("Practice", "Set lap #%d invalidated=%v in session %q (id=%s)", lapID, *body.Invalidated, sess.Name, targetID)
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handlePracticeSessionLapCustomAction serves `POST /v1/practice/sessions/{sessionId}/laps/{lapId}:toggle`.
@@ -748,7 +748,7 @@ func (s *Server) handlePracticeSessionLapCustomAction(w http.ResponseWriter, r *
 		return
 	}
 	s.logUserAction("Practice", "Toggled lap #%d validity in session %q (id=%s)", lapID, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleDeletePracticeSessionLap serves `DELETE /v1/practice/sessions/{sessionId}/laps/{lapId}`.
@@ -784,7 +784,7 @@ func (s *Server) handleDeletePracticeSessionLap(w http.ResponseWriter, r *http.R
 		return
 	}
 	s.logUserAction("Practice", "Deleted lap #%d in session %q (id=%s)", lapID, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleAddPracticeSessionCrossing serves `POST /v1/practice/sessions/{sessionId}/crossings`.
@@ -816,7 +816,7 @@ func (s *Server) handleAddPracticeSessionCrossing(w http.ResponseWriter, r *http
 				return
 			}
 			s.logUserAction("Practice", "Added manual crossing #%d gate=%d slot=%d timestamp=%d us", evID, *body.GateID, *body.SlotIndex, *body.TimestampUs)
-			writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+			s.writeStateJSON(w, r, http.StatusOK)
 			return
 		}
 		writeErrorJSON(w, http.StatusNotFound, fmt.Sprintf("practice session %q not found", rawID))
@@ -828,7 +828,7 @@ func (s *Server) handleAddPracticeSessionCrossing(w http.ResponseWriter, r *http
 		return
 	}
 	s.logUserAction("Practice", "Added manual crossing #%d gate=%d slot=%d timestamp=%d us in session %q (id=%s)", evID, *body.GateID, *body.SlotIndex, *body.TimestampUs, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handlePatchPracticeSessionCrossing serves `PATCH /v1/practice/sessions/{sessionId}/crossings/{eventId}`.
@@ -857,7 +857,7 @@ func (s *Server) handlePatchPracticeSessionCrossing(w http.ResponseWriter, r *ht
 				writeEngineError(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+			s.writeStateJSON(w, r, http.StatusOK)
 			return
 		}
 		writeErrorJSON(w, http.StatusNotFound, fmt.Sprintf("practice session %q not found", rawID))
@@ -868,7 +868,7 @@ func (s *Server) handlePatchPracticeSessionCrossing(w http.ResponseWriter, r *ht
 		return
 	}
 	s.logUserAction("Practice", "Adjusted crossing #%d timestamp=%d us in session %q (id=%s)", eventID, *body.TimestampUs, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleDeletePracticeSessionCrossing serves `DELETE /v1/practice/sessions/{sessionId}/crossings/{eventId}`.
@@ -889,7 +889,7 @@ func (s *Server) handleDeletePracticeSessionCrossing(w http.ResponseWriter, r *h
 				writeEngineError(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+			s.writeStateJSON(w, r, http.StatusOK)
 			return
 		}
 		writeErrorJSON(w, http.StatusNotFound, fmt.Sprintf("practice session %q not found", rawID))
@@ -900,7 +900,7 @@ func (s *Server) handleDeletePracticeSessionCrossing(w http.ResponseWriter, r *h
 		return
 	}
 	s.logUserAction("Practice", "Deleted crossing #%d in session %q (id=%s)", eventID, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleAddPracticeSessionBreak serves `POST /v1/practice/sessions/{sessionId}/breaks`.
@@ -931,7 +931,7 @@ func (s *Server) handleAddPracticeSessionBreak(w http.ResponseWriter, r *http.Re
 		return
 	}
 	s.logUserAction("Practice", "Added manual break #%d slot=%d timestamp=%d us in session %q (id=%s)", breakID, *body.SlotIndex, *body.TimestampUs, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handlePatchPracticeSessionBreak serves `PATCH /v1/practice/sessions/{sessionId}/breaks/{breakId}`.
@@ -962,7 +962,7 @@ func (s *Server) handlePatchPracticeSessionBreak(w http.ResponseWriter, r *http.
 		return
 	}
 	s.logUserAction("Practice", "Adjusted manual break #%d timestamp=%d us in session %q (id=%s)", breakID, *body.TimestampUs, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleDeletePracticeSessionBreak serves `DELETE /v1/practice/sessions/{sessionId}/breaks/{breakId}`.
@@ -986,7 +986,7 @@ func (s *Server) handleDeletePracticeSessionBreak(w http.ResponseWriter, r *http
 		return
 	}
 	s.logUserAction("Practice", "Deleted manual break #%d in session %q (id=%s)", breakID, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleDeletePracticeSessionFiltered serves `DELETE /v1/practice/sessions/{sessionId}/filtered`.
@@ -1011,7 +1011,7 @@ func (s *Server) handleDeletePracticeSessionFiltered(w http.ResponseWriter, r *h
 				writeEngineError(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+			s.writeStateJSON(w, r, http.StatusOK)
 			return
 		}
 		writeErrorJSON(w, http.StatusNotFound, fmt.Sprintf("practice session %q not found", rawID))
@@ -1022,7 +1022,7 @@ func (s *Server) handleDeletePracticeSessionFiltered(w http.ResponseWriter, r *h
 		return
 	}
 	s.logUserAction("Practice", "Deleted filtered detection gate=%d slot=%d ts=%d us in session %q (id=%s)", gateID64, slotIndex, timestampUs, sess.Name, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleDeleteRaceSessionFiltered serves `DELETE /v1/race/sessions/{sessionId}/filtered`.
@@ -1043,7 +1043,7 @@ func (s *Server) handleDeleteRaceSessionFiltered(w http.ResponseWriter, r *http.
 		writeEngineError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleAddRaceSessionCrossing serves `POST /v1/race/sessions/{sessionId}/crossings`.
@@ -1077,7 +1077,7 @@ func (s *Server) handleAddRaceSessionCrossing(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.logUserAction("Race", "Added manual crossing #%d gate=%d slot=%d timestamp=%d us in race %q (id=%s)", evID, *body.GateID, *body.SlotIndex, *body.TimestampUs, rs.Config.EventName, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handlePatchRaceSessionCrossing serves `PATCH /v1/race/sessions/{sessionId}/crossings/{eventId}`.
@@ -1109,7 +1109,7 @@ func (s *Server) handlePatchRaceSessionCrossing(w http.ResponseWriter, r *http.R
 		return
 	}
 	s.logUserAction("Race", "Adjusted crossing #%d timestamp=%d us in race %q (id=%s)", eventID, *body.TimestampUs, rs.Config.EventName, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleDeleteRaceSessionCrossing serves `DELETE /v1/race/sessions/{sessionId}/crossings/{eventId}`.
@@ -1133,7 +1133,7 @@ func (s *Server) handleDeleteRaceSessionCrossing(w http.ResponseWriter, r *http.
 		return
 	}
 	s.logUserAction("Race", "Deleted crossing #%d in race %q (id=%s)", eventID, rs.Config.EventName, targetID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleDeletePracticeSessionLaps serves `DELETE /v1/practice/sessions/{sessionId}/laps`
@@ -1162,7 +1162,7 @@ func (s *Server) handleDeletePracticeSessionLaps(w http.ResponseWriter, r *http.
 			return
 		}
 		s.logUserAction("Practice", "Cleared laps for pilot slot=%d in session %q (id=%s)", slotIndex, sess.Name, targetID)
-		writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+		s.writeStateJSON(w, r, http.StatusOK)
 		return
 	}
 	if _, err := eng.PracticeAction(tracker.PracticeActionPayload{
@@ -1176,7 +1176,7 @@ func (s *Server) handleDeletePracticeSessionLaps(w http.ResponseWriter, r *http.
 	if eng.IsRaceArmed() && s.hooks.OnTimingStarted != nil {
 		s.hooks.OnTimingStarted()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // --- Race Sessions Resource Hierarchy (`/v1/race/sessions` - symmetric with `/v1/practice/sessions`) ---
@@ -1390,7 +1390,7 @@ func (s *Server) handlePatchRaceSession(w http.ResponseWriter, r *http.Request) 
 		}
 		s.logUserAction("Race", "Selected race id=%s", selID)
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleRaceSessionCustomAction serves `POST /v1/race/sessions/{sessionId}:{start|pause|resume|stop|complete|scrap|reopen}`.
@@ -1432,7 +1432,7 @@ func (s *Server) handleRaceSessionCustomAction(w http.ResponseWriter, r *http.Re
 			return
 		}
 		s.logUserAction("Race", "Applied template %q to race id=%s", tplBody.TemplateID, targetRaceID)
-		writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+		s.writeStateJSON(w, r, http.StatusOK)
 		return
 	}
 
@@ -1489,7 +1489,7 @@ func (s *Server) handleRaceSessionCustomAction(w http.ResponseWriter, r *http.Re
 	if (lifecycleAction == "start_race" || lifecycleAction == "resume_race") && s.hooks.OnTimingStarted != nil {
 		s.hooks.OnTimingStarted()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleDeleteRaceSession(w http.ResponseWriter, r *http.Request) {
@@ -1505,7 +1505,7 @@ func (s *Server) handleDeleteRaceSession(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.logUserAction("Race", "Deleted race id=%s", rawID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleGetRaceSessionConfig(w http.ResponseWriter, r *http.Request) {
@@ -1536,7 +1536,7 @@ func (s *Server) handlePutRaceSessionConfig(w http.ResponseWriter, r *http.Reque
 	}
 	eng.ConfigureAndGenerateRaceForID(targetRaceID, body.Config, body.Generate, body.ApplyToExisting)
 	s.logUserAction("Race", "Updated config for race %q (id=%s, structure=%s, generate=%v)", body.Config.EventName, targetRaceID, body.Config.Structure, body.Generate)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleGetRaceSessionPilots(w http.ResponseWriter, r *http.Request) {
@@ -1645,7 +1645,7 @@ func (s *Server) handleCheckInAllRaceSessionPilots(w http.ResponseWriter, r *htt
 		return
 	}
 	s.logUserAction("Race", "Checked in all pilots for race id=%s", targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handlePatchRaceSessionPilot(w http.ResponseWriter, r *http.Request) {
@@ -1684,7 +1684,7 @@ func (s *Server) handlePatchRaceSessionPilot(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.logUserAction("Race", "Updated pilot slot=%d attendance=%q in race id=%s", slotIndex, body.Attendance, targetRaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleRaceSessionStageCustomAction serves `POST /v1/race/sessions/{sessionId}/stages/{stageRef}:{activate|pause|resume|complete|reopen|advance|addQualifyingRound|applyFinalsTemplate|control}`.
@@ -1718,7 +1718,7 @@ func (s *Server) handleRaceSessionStageCustomAction(w http.ResponseWriter, r *ht
 			return
 		}
 		s.logUserAction("Race", "Stage action=%s stage=%s in race id=%s", stageAction, stageRef, targetRaceID)
-		writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+		s.writeStateJSON(w, r, http.StatusOK)
 	}
 
 	switch customVerb {
@@ -1743,7 +1743,7 @@ func (s *Server) handleRaceSessionStageCustomAction(w http.ResponseWriter, r *ht
 			return
 		}
 		s.logUserAction("Race", "Advanced stage in race id=%s", targetRaceID)
-		writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+		s.writeStateJSON(w, r, http.StatusOK)
 
 	case "addQualifyingRound":
 		if err := decodeOptionalJSONBody(r, &struct{}{}); err != nil {
@@ -1760,7 +1760,7 @@ func (s *Server) handleRaceSessionStageCustomAction(w http.ResponseWriter, r *ht
 			return
 		}
 		s.logUserAction("Race", "Added qualifying round to stage=%s in race id=%s", stageRef, targetRaceID)
-		writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+		s.writeStateJSON(w, r, http.StatusOK)
 
 	case "applyFinalsTemplate":
 		var body struct {
@@ -1789,7 +1789,7 @@ func (s *Server) handleRaceSessionStageCustomAction(w http.ResponseWriter, r *ht
 			return
 		}
 		s.logUserAction("Race", "Applied finals template %q to stage=%s in race id=%s", body.TemplateID, stageRef, targetRaceID)
-		writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+		s.writeStateJSON(w, r, http.StatusOK)
 
 	case "control":
 		var body struct {
@@ -1815,7 +1815,7 @@ func (s *Server) handleRaceSessionStageCustomAction(w http.ResponseWriter, r *ht
 			return
 		}
 		s.logUserAction("Race", "Stage control action=%s stage=%s in race id=%s", body.StageAction, stageRef, targetRaceID)
-		writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+		s.writeStateJSON(w, r, http.StatusOK)
 
 	default:
 		writeErrorJSON(w, http.StatusNotFound, fmt.Sprintf("unknown stage custom method %q", customVerb))
@@ -1842,7 +1842,7 @@ func (s *Server) handleEditRaceSessionBracket(w http.ResponseWriter, r *http.Req
 		return
 	}
 	s.logUserAction("Race", "Edited bracket action=%s in race id=%s", body.Action, body.RaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleRaceSessionHeatCustomAction serves `POST /v1/race/sessions/{sessionId}/heats/{heatId}:{start|pause|resume|stop|cancel|emergencyStop|reset|restart|confirm|unlock|select|nextHeat|openQualStartPack|control}`.
@@ -1920,7 +1920,7 @@ func (s *Server) handleRaceSessionHeatCustomAction(w http.ResponseWriter, r *htt
 	if (body.Action == "start" || body.Action == "resume" || body.Action == "restart" || body.Action == "open_qual_start_pack") && s.hooks.OnTimingStarted != nil {
 		s.hooks.OnTimingStarted()
 	}
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 // handleRaceSessionHeatPilotCustomAction serves `POST /v1/race/sessions/{sessionId}/heats/{heatId}/pilots/{slotIndex}:marshal`.
@@ -1964,7 +1964,7 @@ func (s *Server) handleRaceSessionHeatPilotCustomAction(w http.ResponseWriter, r
 		return
 	}
 	s.logUserAction("Race", "Marshal action=%s on pilot slot=%d in heat=%q (race id=%s)", body.Action, slotIndex, body.HeatID, body.RaceID)
-	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
+	s.writeStateJSON(w, r, http.StatusOK)
 }
 
 func (s *Server) handleExportRaceSessionStandingsCSV(w http.ResponseWriter, r *http.Request) {

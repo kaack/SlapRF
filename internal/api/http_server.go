@@ -122,6 +122,7 @@ type Server struct {
 	simPoe      simPoeBridgeState
 	uiStateMu         sync.RWMutex
 	uiState           UIViewContext
+	radioCmdMu        sync.Mutex
 	radioMu           sync.Mutex
 	radioMux          *http.ServeMux
 	radioLastExecSeq  uint8
@@ -1064,6 +1065,18 @@ func writeEngineError(w http.ResponseWriter, err error) {
 
 func writeErrorJSON(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": strings.TrimSpace(msg)})
+}
+
+const internalSkipFullStateHeader = "X-SlapRF-Skip-State"
+
+func (s *Server) writeStateJSON(w http.ResponseWriter, r *http.Request, status int) {
+	if r != nil && r.Header.Get(internalSkipFullStateHeader) == "1" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+		return
+	}
+	writeJSON(w, status, s.buildFullStateResponse())
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload interface{}) {

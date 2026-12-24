@@ -210,3 +210,101 @@ func TestRadioBFFPilotQueueFixedBracketIsReadOnly(t *testing.T) {
 		t.Fatalf("expected FIXED BRACKET error frame on LEAVE, got page 0x%02x", pkt[1])
 	}
 }
+
+func TestRadioBFFPilotQueueDuplicateSeqAndExplicitIntentNeverUnqueues(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	lapSrv := laprf.NewServer(simEng)
+	srv := NewServer(simEng, sim, lapSrv)
+	mux := srv.Handler()
+
+	post := func(method, path, body string) {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		mux.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	post(http.MethodPost, "/v1/race/sessions", `{"name":"TX16S Queue Reliability"}`)
+	post(http.MethodPost, "/v1/race/sessions/current/pilots:checkInAll", `{}`)
+	post(http.MethodPut, "/v1/race/sessions/current/config", `{"generate":true,"config":{"eventName":"TX16S Queue Reliability","mainFormat":"open_qualifier","pilotsPerHeat":4}}`)
+	post(http.MethodPost, "/v1/race/sessions/current/rounds/stage1-open-qual/heats", `{}`)
+
+	uid := "44:F3:81:E2:9B:0D"
+	queueTestSend(t, mux, uid, "0x1A", 1, 0x40, 2, 0, "")
+
+	rs0 := simEng.RaceSnapshot()
+	if len(rs0.Heats) == 0 {
+		t.Fatalf("expected initial Open Qualifier heat")
+	}
+	lbl := rs0.Heats[0].ShortLabel
+
+	// 1. Concurrent duplicate retries with the SAME seq=10 on legacy toggle JOIN_CELL must never toggle IN -> OUT!
+	done := make(chan []byte, 2)
+	for k := 0; k < 2; k++ {
+		go func() {
+			body := []byte{'S', 0x12, 10, 0x45, 255, 1}
+			body = append(body, []byte(lbl)...)
+			req := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x17&o=128", bytes.NewReader(body))
+			req.Header.Set("X-SlapRF-UID", uid)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			done <- rec.Body.Bytes()
+		}()
+	}
+	respA := <-done
+	respB := <-done
+	if len(respA) != RadioDirectorFrameLen || respA[1] != radioPageRacePilotBoard {
+		t.Fatalf("expected POST on p=0x17&o=128 to return 0x18 Queue schedule frame immediately, got 0x%02x", respA[1])
+	}
+	if len(respB) != RadioDirectorFrameLen || respB[6] != 10 {
+		t.Fatalf("expected ackSeq=10 on concurrent retry, got %d", respB[6])
+	}
+	rs1 := simEng.RaceSnapshot()
+	if got := pilotUpcomingHeats(&rs1, 2); len(got) != 1 {
+		t.Fatalf("concurrent retries of same seq=10 must keep pilot seated in 1 heat, got %v", got)
+	}
+
+	// 2. Explicit JOIN flag (0x40 | seat 1) with a NEW seq=11 must be idempotent (never dequeue!).
+	queueTestSend(t, mux, uid, "0x18&o=128", 11, 0x45, 255, 0x40|1, lbl)
+	rs2 := simEng.RaceSnapshot()
+	if got := pilotUpcomingHeats(&rs2, 2); len(got) != 1 {
+		t.Fatalf("explicit JOIN (0x40) on already-owned seat must stay seated, got %v", got)
+	}
+
+	// 3. Explicit READY-JOIN (cmd=0x42, arg0=1) with NEW seq=12 must also stay seated.
+	queueTestSend(t, mux, uid, "0x17", 12, 0x42, 1, 0, "")
+	rs3 := simEng.RaceSnapshot()
+	if got := pilotUpcomingHeats(&rs3, 2); len(got) != 1 {
+		t.Fatalf("explicit READY-JOIN (arg0=1) when already queued must stay seated, got %v", got)
+	}
+
+	// 4. Explicit LEAVE flag (0x80 | seat 1) removes the pilot, and repeating explicit LEAVE with seq=14 stays unseated.
+	queueTestSend(t, mux, uid, "0x18&o=128", 13, 0x45, 255, 0x80|1, lbl)
+	queueTestSend(t, mux, uid, "0x18&o=128", 14, 0x45, 255, 0x80|1, lbl)
+	rs4 := simEng.RaceSnapshot()
+	if got := pilotUpcomingHeats(&rs4, 2); len(got) != 0 {
+		t.Fatalf("explicit LEAVE (0x80) must leave pilot unseated, got %v", got)
+	}
+}
+
+func TestRadioBFFOpenQualQueueHidesOldUnconfirmedFinishedHeats(t *testing.T) {
+	rs := domain.RaceTournamentState{
+		RaceID:           "race-oq-test",
+		ActiveStageIndex: 1,
+		ActiveHeatID:     "OQ-6",
+		Stages: []domain.RaceStage{
+			{ID: "stage-1", Index: 1, Format: domain.FormatOpenQualifier},
+		},
+		Heats: []domain.RaceHeat{
+			{ID: "OQ-1", ShortLabel: "OQ-H1", StageIndex: 1, StageFormat: domain.FormatOpenQualifier, State: domain.HeatConfirmed},
+			{ID: "OQ-2", ShortLabel: "OQ-H2", StageIndex: 1, StageFormat: domain.FormatOpenQualifier, State: domain.HeatFinished},
+			{ID: "OQ-3", ShortLabel: "OQ-H3", StageIndex: 1, StageFormat: domain.FormatOpenQualifier, State: domain.HeatConfirmed},
+			{ID: "OQ-4", ShortLabel: "OQ-H4", StageIndex: 1, StageFormat: domain.FormatOpenQualifier, State: domain.HeatConfirmed},
+			{ID: "OQ-5", ShortLabel: "OQ-H5", StageIndex: 1, StageFormat: domain.FormatOpenQualifier, State: domain.HeatConfirmed},
+			{ID: "OQ-6", ShortLabel: "OQ-H6", StageIndex: 1, StageFormat: domain.FormatOpenQualifier, State: domain.HeatFinished},
+			{ID: "OQ-7", ShortLabel: "OQ-H7", StageIndex: 1, StageFormat: domain.FormatOpenQualifier, State: domain.HeatReady},
+		},
+	}
+	if start := radioPilotQueueListStart(&rs, true); start != 5 {
+		t.Fatalf("expected Open Qualifier Queue tab to start at active OQ-6 (index 5), not old finished OQ-2; got %d", start)
+	}
+}

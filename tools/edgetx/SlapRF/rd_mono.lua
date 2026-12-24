@@ -197,7 +197,7 @@ local function setToast(msg, dur)
 end
 
 local function isLinkOnline(now)
-  return (lastServerTick > 0) and ((now - lastServerTick) < 240)
+  return (lastServerTick > 0) and ((now - lastServerTick) < 420)
 end
 
 local function isDiscoveringInitial()

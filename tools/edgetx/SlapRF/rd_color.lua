@@ -364,7 +364,7 @@ local function setToast(msg, dur)
 end
 
 local function isLinkOnline(now)
-  return (lastServerTick > 0) and ((now - lastServerTick) < 240)
+  return (lastServerTick > 0) and ((now - lastServerTick) < 420)
 end
 
 local function isDiscoveringInitial()
@@ -498,8 +498,11 @@ local function nextHeatFullPollOffset()
     return encodeHeatFullOffset(heatDetailIdx)
   end
   local vis = math.min(5, math.max(1, tot - sc))
-  st.heatPollAlt = ((st.heatPollAlt or 0) + 1) % vis
-  local target = sc + st.heatPollAlt
+  st.heatPollHold = ((st.heatPollHold or 0) + 1) % 3
+  if st.heatPollHold == 0 then
+    st.heatPollAlt = ((st.heatPollAlt or 0) + 1) % vis
+  end
+  local target = sc + ((st.heatPollAlt or 0) % vis)
   if target >= tot then target = sc end
   return encodeHeatFullOffset(target)
 end
@@ -551,8 +554,11 @@ local function nextReviewHeatPollOffset()
   for i = 0, tot - 1 do
     if not cache[i] then return encodeHeatFullOffset(i) end
   end
-  st.reviewPollAlt = ((st.reviewPollAlt or 0) + 1) % tot
-  return encodeHeatFullOffset(st.reviewPollAlt)
+  st.reviewPollHold = ((st.reviewPollHold or 0) + 1) % 3
+  if st.reviewPollHold == 0 then
+    st.reviewPollAlt = ((st.reviewPollAlt or 0) + 1) % tot
+  end
+  return encodeHeatFullOffset((st.reviewPollAlt or 0) % tot)
 end
 
 local function activePollTarget()
@@ -696,7 +702,7 @@ local function sendCmd(cmd, a0, a1, label, bypassLock, extraStr)
   txRetry = {
     seq = seq, cmd = cmd, a0 = a0 or 0, a1 = a1 or 0, extra = extraStr, label = label,
     left = 5, busyLeft = 30,
-    nextTick = ok and (now + 32) or (now + 2),
+    nextTick = ok and (now + 45) or (now + 2),
   }
   lastPollTick = now
   if label and label ~= "" then setToast(label, 130) end
@@ -1755,7 +1761,7 @@ local function pollTelemetry()
         local ok = pushCRSF(txRetry.seq, txRetry.cmd, txRetry.a0, txRetry.a1, txRetry.extra)
         if ok then
           txRetry.left = txRetry.left - 1
-          txRetry.nextTick = now + 32
+          txRetry.nextTick = now + 45
         elseif (txRetry.busyLeft or 0) > 0 then
           txRetry.busyLeft = txRetry.busyLeft - 1
           txRetry.nextTick = now + 2

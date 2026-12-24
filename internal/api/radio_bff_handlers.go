@@ -395,6 +395,13 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if cmd != 0x01 {
+		// Serialize state-mutating radio commands so concurrent retries of the same `seq`
+		// never execute twice while the first request is still mutating engine state.
+		s.radioCmdMu.Lock()
+		defer s.radioCmdMu.Unlock()
+	}
+
 	s.radioMu.Lock()
 	s.ensureRadioMapsLocked()
 	curPage := s.radioPageByID[clientKey]
@@ -515,6 +522,38 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 			curOff &^= 0x01
 		} else if (curOff & 0x0F) == 1 {
 			curOff &^= 0x0F
+		}
+	}
+	// Pilot Queue commands issued while on the Queue tab (including mid-fetch of a 0x17 0xFC row-detail sub-page)
+	// should always return the 0x18 Queue schedule pair showing the pilot's newly joined seat immediately.
+	if cmd == 0x42 || cmd == 0x44 || cmd == 0x45 || cmd == 0x46 {
+		if (curPage == radioPageRacePilotMain && (curOff&0x80) != 0) || (curPage == radioPageRacePilotBoard && (curOff&0x80) != 0) {
+			curPage = radioPageRacePilotBoard
+			if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
+				rsNow := s.activeEngine().RaceSnapshot()
+				isOQ, _, _, _ := radioRaceQueueInfo(&rsNow, mySlot)
+				start := radioPilotQueueListStart(&rsNow, isOQ)
+				for rel := 0; start+rel < len(rsNow.Heats) && rel < 64; rel++ {
+					h := &rsNow.Heats[start+rel]
+					if h.State == domain.HeatConfirmed || h.State == domain.HeatAborted {
+						continue
+					}
+					found := false
+					for _, st := range h.Seats {
+						if st.PilotSlotIndex == mySlot {
+							curOff = 0x80 | uint8((rel/2)&0x1F)
+							found = true
+							break
+						}
+					}
+					if found {
+						break
+					}
+				}
+			}
+			if (curOff & 0x80) == 0 {
+				curOff = 0x80
+			}
 		}
 	}
 
@@ -884,6 +923,7 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			body, _ = json.Marshal(payload)
 		}
 		subReq := httptest.NewRequest(method, path, bytes.NewReader(body))
+		subReq.Header.Set(internalSkipFullStateHeader, "1")
 		if payload != nil {
 			subReq.Header.Set("Content-Type", "application/json")
 		}
@@ -2054,17 +2094,21 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			}
 		}
 
-	case 0x42: // PILOT_TOGGLE_READY (Open Qualifier: "I'M READY" queues you for the next open heat / leaves the queue)
+	case 0x42: // PILOT_TOGGLE_READY (arg0: 0=toggle, 1=explicit join/ready, 2=explicit leave/away)
 		mySlot := s.resolvePilotSlotByUID(uid)
 		if mySlot <= 0 {
 			cmdErr.set(http.StatusBadRequest, "UNBOUND UID", "Claim your pilot callsign first")
 			break
 		}
+		wantJoin := arg0 == 1
+		wantLeave := arg0 == 2
 		rs := eng.RaceSnapshot()
-		if isOQ, auto, _, queued := radioRaceQueueInfo(&rs, mySlot); isOQ || (rs.RaceID != "" && !rs.Generated) {
-			if queued != nil {
-				s.pilotLeaveUpcomingHeats(dispatch, mySlot)
-				if auto {
+		if isOQ, auto, away, queued := radioRaceQueueInfo(&rs, mySlot); isOQ || (rs.RaceID != "" && !rs.Generated) {
+			if wantLeave || (!wantJoin && queued != nil) {
+				if queued != nil {
+					s.pilotLeaveUpcomingHeats(dispatch, mySlot)
+				}
+				if auto && !away {
 					// Step away so auto re-queue skips this pilot until they tap I'M READY again
 					dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", mySlot), map[string]any{"attendance": "away"})
 				}
@@ -2079,6 +2123,11 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		}
 		if h, _, _ := findPilotNextRaceHeat(&rs, mySlot); h != nil {
 			nowReady := !s.isSeatReady(h.ID, mySlot)
+			if wantJoin {
+				nowReady = true
+			} else if wantLeave {
+				nowReady = false
+			}
 			s.setSeatReady(h.ID, mySlot, nowReady)
 			if s.hooks.OnMutation != nil {
 				s.hooks.OnMutation()
@@ -2121,22 +2170,28 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			s.pilotQuickJoinUpcomingHeat(dispatch, &cmdErr, mySlot)
 		}
 
-	case 0x45: // PILOT_ZIPPYQ_JOIN_CELL (arg0 = heat index hint, arg1 = seatIndex 1..4, extra = displayed heat label/ID)
+	case 0x45: // PILOT_ZIPPYQ_JOIN_CELL (arg0 = heat index hint, arg1 low nibble = seatIndex 1..8, 0x40 = explicit join, 0x80 = explicit leave, extra = displayed heat label/ID)
 		mySlot := s.resolvePilotSlotByUID(uid)
+		seatNum := arg1 & 0x0F
+		wantJoin := (arg1 & 0x40) != 0
+		wantLeave := (arg1 & 0x80) != 0
 		if mySlot <= 0 {
 			cmdErr.set(http.StatusBadRequest, "UNBOUND UID", "Claim your pilot callsign first")
 		} else if rsQ := eng.RaceSnapshot(); rsQ.Generated && !isRaceOpenQualifier(&rsQ) {
 			cmdErr.set(http.StatusConflict, "FIXED BRACKET", "Heats are assigned by the Race Director")
-		} else if arg1 >= 1 && arg1 <= 8 {
+		} else if seatNum >= 1 && seatNum <= 8 {
 			absIdx := int(arg0)
 			if ref := cleanRadioASCIIString(extra, 16); ref != "" {
 				absIdx = resolveRadioQueueHeatIndex(&rsQ, ref, int(arg0))
 				if absIdx < 0 {
+					if wantLeave {
+						break
+					}
 					cmdErr.set(http.StatusConflict, "HEAT GONE", "That heat changed - pick a seat again")
 					break
 				}
 			}
-			s.pilotToggleZippyCell(dispatch, &cmdErr, mySlot, absIdx, int(arg1))
+			s.pilotToggleZippyCell(dispatch, &cmdErr, mySlot, absIdx, int(seatNum), wantJoin, wantLeave)
 		}
 
 	case 0x46: // PILOT_ZIPPYQ_LEAVE (removes the pilot from EVERY upcoming editable heat)
@@ -2894,6 +2949,7 @@ func (s *Server) checkInAndSeatRacePilot(mux http.Handler, slot int) {
 	if !alreadyCheckedInActive {
 		subReq := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), bytes.NewReader([]byte(`{"checkedIn":true,"attendance":"active"}`)))
 		subReq.Header.Set("Content-Type", "application/json")
+		subReq.Header.Set(internalSkipFullStateHeader, "1")
 		mux.ServeHTTP(httptest.NewRecorder(), subReq)
 	}
 	rsAfter := eng.RaceSnapshot()
@@ -2901,6 +2957,7 @@ func (s *Server) checkInAndSeatRacePilot(mux http.Handler, slot int) {
 		seatBody := fmt.Sprintf(`{"pilotSlotIndex":%d}`, slot)
 		seatReq := httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current/seats:autoAssign", bytes.NewReader([]byte(seatBody)))
 		seatReq.Header.Set("Content-Type", "application/json")
+		seatReq.Header.Set(internalSkipFullStateHeader, "1")
 		mux.ServeHTTP(httptest.NewRecorder(), seatReq)
 	}
 }
@@ -2920,6 +2977,7 @@ func (s *Server) unseatAndCheckOutRacePilot(mux http.Handler, slot int) {
 		}
 		req := httptest.NewRequest(method, path, bytes.NewReader([]byte(bodyJSON)))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(internalSkipFullStateHeader, "1")
 		mux.ServeHTTP(httptest.NewRecorder(), req)
 	}
 
@@ -3147,12 +3205,22 @@ func (s *Server) ensureRaceGeneratedForPilotJoin(dispatch func(string, string, a
 	if rs.RaceID == "" {
 		return rs
 	}
-	// Check in pilot automatically first
-	dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", mySlot), map[string]any{
-		"checkedIn":  true,
-		"attendance": "active",
-	})
-	rs = s.activeEngine().RaceSnapshot()
+	// Only check in / re-activate the pilot when not already checked in & active,
+	// avoiding redundant persistence & WebSocket broadcasts on every queue tap.
+	alreadyCheckedInActive := false
+	for _, rp := range rs.Roster {
+		if rp.SlotIndex == mySlot {
+			alreadyCheckedInActive = rp.CheckedIn && domain.NormalizeAttendance(rp.Attendance) == domain.AttendanceActive
+			break
+		}
+	}
+	if !alreadyCheckedInActive {
+		dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", mySlot), map[string]any{
+			"checkedIn":  true,
+			"attendance": "active",
+		})
+		rs = s.activeEngine().RaceSnapshot()
+	}
 	if !rs.Generated && len(rs.Stages) == 0 && len(rs.Rounds) == 0 && len(rs.Heats) == 0 {
 		cfg := rs.Config.Normalized()
 		if rs.TemplateID == "" {
@@ -3231,7 +3299,7 @@ func (s *Server) pilotQuickJoinUpcomingHeat(dispatch func(string, string, any) i
 	}
 }
 
-func (s *Server) pilotToggleZippyCell(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, mySlot int, absHeatIdx int, seatNumber int) {
+func (s *Server) pilotToggleZippyCell(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, mySlot int, absHeatIdx int, seatNumber int, wantJoin, wantLeave bool) {
 	rs := s.activeEngine().RaceSnapshot()
 	if rs.RaceID == "" {
 		cmdErr.set(http.StatusConflict, "NO RACE", "Create or select a race first")
@@ -3273,7 +3341,14 @@ func (s *Server) pilotToggleZippyCell(dispatch func(string, string, any) int, cm
 	}
 	targetSeat := targetHeat.Seats[seatNumber-1]
 	if targetSeat.PilotSlotIndex == mySlot {
+		if wantJoin {
+			s.setSeatReady(targetHeatID, mySlot, true)
+			return
+		}
 		s.pilotLeaveUpcomingHeats(dispatch, mySlot)
+		return
+	}
+	if wantLeave {
 		return
 	}
 	if targetSeat.PilotSlotIndex != 0 {
@@ -5991,7 +6066,7 @@ func radioPilotQueueListStart(rs *domain.RaceTournamentState, isOQ bool) int {
 	start := curIdx
 	for i := range rs.Heats {
 		st := rs.Heats[i].State
-		if st == domain.HeatReady || st == domain.HeatStaged || st == domain.HeatCountdown || st == domain.HeatRunning || st == domain.HeatPaused || st == domain.HeatFinished {
+		if st == domain.HeatReady || st == domain.HeatStaged || st == domain.HeatCountdown || st == domain.HeatRunning || st == domain.HeatPaused || st == domain.HeatWaiting || st == "" {
 			if i < start {
 				start = i
 			}

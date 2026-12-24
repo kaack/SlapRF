@@ -234,7 +234,7 @@ local function setToast(msg, dur)
 end
 
 local function isLinkOnline(now)
-  return (lastServerTick > 0) and ((now - lastServerTick) < 240)
+  return (lastServerTick > 0) and ((now - lastServerTick) < 420)
 end
 
 local function isDiscoveringInitial()
@@ -290,13 +290,13 @@ local function splitModalLines(msg, maxChars)
   return l1, clipStr(l2, maxChars)
 end
 
-local function nextQueueTarget(isSched)
+local function nextQueueTarget(isSched, advanceRR)
   local q = isSched and me.sched or me.q
   local pairBase = isSched and 0x00 or 0x80
   local detPg = isSched and PAGE_RACE_STATS or PAGE_RACE_MAIN
   local detMaxRel = isSched and 30 or 31
   local function detOff(rel) return isSched and (1 + rel) or (0x80 + rel) end
-  if not q.seen or (q.total or 0) == 0 then return PAGE_RACE_BOARD, pairBase end
+  if not q.seen or (q.total or 0) == 0 then return PAGE_RACE_BOARD, pairBase, false end
   local tot = q.total
   local maxP = math.floor((tot - 1) / 2)
   local firstP = math.floor(q.scroll / 2)
@@ -341,16 +341,23 @@ local function nextQueueTarget(isSched)
       end
     end
   end
-  -- 5. Round-robin refresh of visible pairs
-  q.rr = ((q.rr or 0) + 1) % (lastP - firstP + 1)
-  return PAGE_RACE_BOARD, pairBase + math.min(31, firstP + q.rr), false
+  -- 5. Round-robin refresh of visible pairs (hold each pair for 3 polls so backpack echoes cached heartbeats immediately)
+  local span = math.max(1, lastP - firstP + 1)
+  if advanceRR then
+    q.rrHold = ((q.rrHold or 0) + 1) % 3
+    if q.rrHold == 0 then
+      q.rr = ((q.rr or 0) + 1) % span
+    end
+  end
+  local curRR = (q.rr or 0) % span
+  return PAGE_RACE_BOARD, pairBase + math.min(31, firstP + curRR), false
 end
 
 local function activePageId()
   if claimMode then return PAGE_CLAIM_UID end
   if not me.identityConfirmed or not me.raceConfirmed then return PAGE_RACE_MAIN end
   if tab == 2 or tab == 5 then
-    local pg = nextQueueTarget(tab == 5)
+    local pg = nextQueueTarget(tab == 5, false)
     return pg
   end
   if tab == 3 then return PAGE_RACE_STATS end
@@ -384,7 +391,7 @@ local function activeOffset()
   if not me.identityConfirmed or not me.raceConfirmed then return 1 end
   if tab == 4 then return 2 end
   if tab == 2 or tab == 5 then
-    local _, off = nextQueueTarget(tab == 5)
+    local _, off = nextQueueTarget(tab == 5, false)
     return off
   end
   if tab == 3 then return 0x80 + math.min(31, me.statScroll or 0) end
@@ -474,7 +481,7 @@ local function sendCmd(cmd, a0, a1, label, extraStr)
   txRetry = {
     seq = seq, cmd = cmd, a0 = a0 or 0, a1 = a1 or 0, extra = extraStr, label = label,
     left = 5, busyLeft = 30,
-    nextTick = ok and (now + 32) or (now + 2),
+    nextTick = ok and (now + 45) or (now + 2),
   }
   lastPollTick = now
   if label and label ~= "" then setToast(label, 130) end
@@ -651,6 +658,7 @@ local function parseQueuePage(d)
     me.isOpenQual = q.isOQ
     me.qAuto, me.qAway, me.qQueued = q.auto, q.away, q.queued
   end
+  local prevMyRel = q.myRel
   local tot = d[6] or 0
   q.total = tot
   q.curRel = d[7] or 255
@@ -707,6 +715,8 @@ local function parseQueuePage(d)
     local target = (q.myRel ~= 255 and q.myRel) or ((q.curRel ~= 255) and q.curRel) or 0
     q.scroll = math.max(0, math.min(maxSc, target - 1))
     q.scrollInit = true
+  elseif (not allHeats) and q.myRel ~= 255 and q.myRel ~= prevMyRel and (q.myRel < q.scroll or q.myRel > q.scroll + 4) then
+    q.scroll = math.max(0, math.min(maxSc, q.myRel - 1))
   end
   if q.scroll > maxSc then q.scroll = maxSc end
   uiDirty = true
@@ -1260,7 +1270,7 @@ local function pollTelemetry()
         local ok = pushCRSF(txRetry.seq, txRetry.cmd, txRetry.a0, txRetry.a1, txRetry.extra)
         if ok then
           txRetry.left = txRetry.left - 1
-          txRetry.nextTick = now + 32
+          txRetry.nextTick = now + 45
         elseif (txRetry.busyLeft or 0) > 0 then
           txRetry.busyLeft = txRetry.busyLeft - 1
           txRetry.nextTick = now + 2
@@ -1280,15 +1290,22 @@ local function pollTelemetry()
 
   local fastScan = (not hasEverConnected) or offlineNow
   local qUrgent = false
+  local qPg, qOff = nil, nil
   if not kbMode and (tab == 2 or tab == 5) and not claimMode and me.identityConfirmed and me.raceConfirmed and not fastScan then
-    local _, _, u = nextQueueTarget(tab == 5)
-    qUrgent = u
+    qPg, qOff, qUrgent = nextQueueTarget(tab == 5, false)
   end
-  local pollPeriod = kbMode and 90 or (fastScan and 55 or (qUrgent and 10 or 40))
+  local pollPeriod = kbMode and 90 or (fastScan and 55 or (qUrgent and 15 or 40))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
-    local poff = composePollOffset(activeOffset(), now, fastScan)
-    pushCRSF(0, CMD_POLL, claimMode and PAGE_CLAIM_UID or activePageId(), poff)
+    local pid, rawOff
+    if qPg ~= nil then
+      pid, rawOff = nextQueueTarget(tab == 5, true)
+    else
+      pid = claimMode and PAGE_CLAIM_UID or activePageId()
+      rawOff = activeOffset()
+    end
+    local poff = composePollOffset(rawOff, now, fastScan)
+    pushCRSF(0, CMD_POLL, pid, poff)
   end
 end
 
@@ -2069,16 +2086,16 @@ local function drawColorUI(now)
       if me.qQueued then
         addIconBtn(8, 183, 228, 56, "QUEUED: " .. clipStr(me.heatLabel, 8), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
           me.qQueued = false
-          sendCmd(CMD_PILOT_READY, 0, 0, me.qAuto and "Stepped away from the queue" or "Left the queue")
+          sendCmd(CMD_PILOT_READY, 2, 0, me.qAuto and "Stepped away from the queue" or "Left the queue")
         end, "I'M READY", false)
       else
         addIconBtn(8, 183, 228, 56, "I'M READY", "check", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
-          sendCmd(CMD_PILOT_READY, 0, 0, "Queuing you for the next heat...")
+          sendCmd(CMD_PILOT_READY, 1, 0, "Queuing you for the next heat...")
         end, "I'M READY", false)
       end
     else
     addIconBtn(8, 183, 228, 56, me.ready and "READY (STAGED)" or "I'M READY", "check", me.ready and C_GOOD or C_ACCENT, me.ready and C_GOOD_BG or C_SURF2, C_TEXT, me.ready and C_GOOD_BORD or C_BORD_HI, function()
-      sendCmd(CMD_PILOT_READY, 0, 0, me.ready and "Cleared Ready" or "Marked I'M READY!")
+      sendCmd(CMD_PILOT_READY, me.ready and 2 or 1, 0, me.ready and "Cleared Ready" or "Marked I'M READY!")
     end, "I'M READY", false)
     end
     if canSyncVtx then
@@ -2253,7 +2270,7 @@ local function drawColorUI(now)
                 q.queued = false
                 q.myRel = 255
               end
-              sendCmd(CMD_PILOT_JOIN_CELL, 255, seatNum, wasMine and ("Left " .. disp) or ("Joining " .. disp .. " " .. seat.ch), refLbl)
+              sendCmd(CMD_PILOT_JOIN_CELL, 255, seatNum + (wasMine and 0x80 or 0x40), wasMine and ("Left " .. disp) or ("Joining " .. disp .. " " .. seat.ch), refLbl)
             end, "Q_" .. tostring(refLbl) .. "_" .. tostring(seatNum), true, 5)
             local bIdx = #buttons
             if me.qCellFirstBtn == 0 then me.qCellFirstBtn = bIdx end
@@ -2328,7 +2345,7 @@ local function drawColorUI(now)
         q.queued = false
         q.myRel = 255
         if q.auto then
-          sendCmd(CMD_PILOT_READY, 0, 0, "Stepped away from the queue")
+          sendCmd(CMD_PILOT_READY, 2, 0, "Stepped away from the queue")
         else
           sendCmd(CMD_PILOT_LEAVE, 0, 0, "Left the queue")
         end
@@ -2337,7 +2354,7 @@ local function drawColorUI(now)
       local lbl = (q.auto and q.away) and "I'M BACK: REJOIN QUEUE" or "QUICK JOIN NEXT OPEN HEAT"
       addIconBtn(8, 202, LCD_W - 16, 38, lbl, "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         if q.auto and q.away then
-          sendCmd(CMD_PILOT_READY, 0, 0, "Rejoining the queue...")
+          sendCmd(CMD_PILOT_READY, 1, 0, "Rejoining the queue...")
         else
           sendCmd(CMD_PILOT_QUICK_JOIN, 0, 0, "Joining next open heat...")
         end

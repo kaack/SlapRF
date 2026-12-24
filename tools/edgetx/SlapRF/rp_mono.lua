@@ -148,7 +148,7 @@ local function setToast(msg, dur)
 end
 
 local function isLinkOnline(now)
-  return (lastServerTick > 0) and ((now - lastServerTick) < 240)
+  return (lastServerTick > 0) and ((now - lastServerTick) < 420)
 end
 
 local function isDiscoveringInitial()
@@ -252,8 +252,12 @@ local function nextQueuePollOffset(isSched)
     local r0 = q.rows[prevP * 2]
     if not r0 or r0.rev ~= q.rev then return base + math.min(31, prevP) end
   end
-  q.rr = ((q.rr or 0) + 1) % (lastP - firstP + 1)
-  return base + math.min(31, firstP + q.rr)
+  local span = math.max(1, lastP - firstP + 1)
+  q.rrHold = ((q.rrHold or 0) + 1) % 3
+  if q.rrHold == 0 then
+    q.rr = ((q.rr or 0) + 1) % span
+  end
+  return base + math.min(31, firstP + ((q.rr or 0) % span))
 end
 
 local function activeOffset()
@@ -946,7 +950,7 @@ local function pollTelemetry()
       if txRetry.left > 0 and isLinkOnline(now) then
         if pushCRSF(txRetry.seq, txRetry.cmd, txRetry.a0, txRetry.a1, txRetry.extra) then
           txRetry.left = txRetry.left - 1
-          txRetry.nextTick = now + 32
+          txRetry.nextTick = now + 45
         elseif txRetry.busyLeft > 0 then
           txRetry.busyLeft = txRetry.busyLeft - 1
           txRetry.nextTick = now + 2
@@ -1046,7 +1050,7 @@ local function qToggleSeat(rel, lbl, seatNum)
     q.myRel = 255
   end
   local disp = qHeatDisp(lbl, true)
-  sendCmd(CMD_PILOT_JOIN_CELL, 255, seatNum, wasMine and ("Left " .. disp) or ("Joining " .. disp .. " " .. seat.ch), lbl)
+  sendCmd(CMD_PILOT_JOIN_CELL, 255, seatNum + (wasMine and 0x80 or 0x40), wasMine and ("Left " .. disp) or ("Joining " .. disp .. " " .. seat.ch), lbl)
 end
 
 local function seatText(seat)
@@ -1089,7 +1093,7 @@ local function queueLeave()
   q.queued = false
   q.myRel = 255
   if q.auto then
-    sendCmd(CMD_PILOT_READY, 0, 0, "Stepped away from the queue")
+    sendCmd(CMD_PILOT_READY, 2, 0, "Stepped away from the queue")
   else
     sendCmd(CMD_PILOT_LEAVE, 0, 0, "Left the queue")
   end
@@ -1116,7 +1120,7 @@ local function queueActions()
   elseif q.queued then
     return { { l = q.auto and "STEP AWAY" or "LEAVE QUEUE", fn = queueLeave } }
   elseif q.auto and q.away then
-    return { { l = "I'M BACK: REJOIN QUEUE", fn = function() sendCmd(CMD_PILOT_READY, 0, 0, "Rejoining the queue...") end } }
+    return { { l = "I'M BACK: REJOIN QUEUE", fn = function() sendCmd(CMD_PILOT_READY, 1, 0, "Rejoining the queue...") end } }
   end
   return { { l = "QUICK JOIN NEXT HEAT", fn = function() sendCmd(CMD_PILOT_QUICK_JOIN, 0, 0, "Joining next open heat...") end } }
 end
@@ -1814,15 +1818,15 @@ local function drawMyRace(now)
       rLbl = "QUEUED (" .. shortLbl .. ")"
       rFn = function()
         me.qQueued = false
-        sendCmd(CMD_PILOT_READY, 0, 0, me.qAuto and "Stepped away" or "Left queue")
+        sendCmd(CMD_PILOT_READY, 2, 0, me.qAuto and "Stepped away" or "Left queue")
       end
     else
       rLbl = "I'M READY"
-      rFn = function() sendCmd(CMD_PILOT_READY, 0, 0, "Queuing for next heat...") end
+      rFn = function() sendCmd(CMD_PILOT_READY, 1, 0, "Queuing for next heat...") end
     end
   else
     rLbl = me.ready and "READY" or "I'M READY"
-    rFn = function() sendCmd(CMD_PILOT_READY, 0, 0, me.ready and "Cleared Ready" or "Marked Ready!") end
+    rFn = function() sendCmd(CMD_PILOT_READY, me.ready and 2 or 1, 0, me.ready and "Cleared Ready" or "Marked Ready!") end
   end
   drawMonoSoftkey(0, LCD_W, rLbl, rFn, 52)
 end

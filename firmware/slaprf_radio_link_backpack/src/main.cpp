@@ -30,7 +30,7 @@ RF_PRE_INIT()
 }
 #endif
 
-static constexpr const char *SLAPRF_BP_VERSION = "SlapRF-Link 1.10";
+static constexpr const char *SLAPRF_BP_VERSION = "SlapRF-Link 1.11";
 // Embed ExpressLRS TX Backpack OTA target marker so stock ELRS TX Backpacks accept wireless OTA upgrades cleanly
 #if defined(PLATFORM_ESP32)
 extern "C" const unsigned char __attribute__((used)) ELRS_OTA_TARGET_MARKER[] PROGMEM = "\xBE\xEF\xCA\xFE" "ESP32C3_TX_BACKPACK";
@@ -166,10 +166,11 @@ static int16_t gLastVtxPushSeq = -1;
 
 struct PendingCmdFrame {
   bool pending;
+  uint8_t retries;
   uint8_t len;
   uint8_t buf[MAX_CRSF_PAYLOAD];
 };
-static PendingCmdFrame gPending = {false, 0, {0}};
+static PendingCmdFrame gPending = {false, 0, 0, {0}};
 
 // ---------------- CRC8 (DVB-S2 poly 0xD5, shared by MSPv2 and CRSF) ----------------
 static uint8_t crc8DvbS2Step(uint8_t crc, uint8_t a)
@@ -1646,6 +1647,7 @@ static bool processCrsfByteFromELRS(uint8_t c, uint32_t now)
         {
           memcpy(gPending.buf, payload, payloadLen);
           gPending.len = payloadLen;
+          gPending.retries = 0;
           gPending.pending = true;
         }
         else if (arg0 == PAGE_BP_WIFI_SCAN)
@@ -1662,25 +1664,26 @@ static bool processCrsfByteFromELRS(uint8_t c, uint32_t now)
         }
         else
         {
-          bool pageChanged = false;
+          bool contentChanged = false;
+          bool armedChanged = false;
           if (arg0 >= 0x11 && arg0 <= 0x3F)
           {
-            if (gRequestedPage != arg0 || gRequestedOffset != arg1)
-            {
-              gRequestedPage = arg0;
-              gRequestedOffset = arg1;
-              pageChanged = true;
-            }
+            // Bit 0x40 is Lua's wire-freshness heartbeat toggle; only bits 0x9F select page content
+            // and bit 0x20 reports CH5 arming changes to the server.
+            contentChanged = (gRequestedPage != arg0) || (((gRequestedOffset ^ arg1) & 0x9F) != 0);
+            armedChanged = (((gRequestedOffset ^ arg1) & 0x20) != 0);
+            gRequestedPage = arg0;
+            gRequestedOffset = arg1;
           }
-          if (pageChanged)
+          if (contentChanged || armedChanged)
           {
-            gLastPollMs = 0; // Trigger immediate GET for newly selected page
+            gLastPollMs = 0; // Trigger immediate GET for newly selected page or arm state
           }
-          else if (gServerKnown && (now - gLastOkMs) < 1800 && gFrameLen > 0)
+          if (!contentChanged && gServerKnown && (now - gLastOkMs) < 2500 && gFrameLen > 0)
           {
             sendCrsfToRadio(gFrameBuf, gFrameLen);
           }
-          else
+          else if (!gServerKnown || (now - gLastOkMs) >= 2500)
           {
             sendLocalLinkStatusToRadio();
           }
@@ -2544,7 +2547,9 @@ void loop()
     return;
   }
 
-  if (!gInitialBootScanDone && !gScanInProgress && (now - gBootMs) > 4500)
+  // Never trigger an unsolicited 13-channel background Wi-Fi scan while Lua is actively polling,
+  // as single-radio channel hopping pauses HTTP BFF polling for ~2.5s.
+  if (!gInitialBootScanDone && !gScanInProgress && !luaActive && (now - gBootMs) > 4500)
   {
     gInitialBootScanDone = true;
     triggerAsyncWifiScan(false, 2);
@@ -2574,13 +2579,19 @@ void loop()
   {
     PendingCmdFrame p = gPending;
     gPending.pending = false;
-    if (exchangeBinaryFrame(gServerIP, gServerPort, "POST", pagePath, p.buf, p.len, 450))
+    if (exchangeBinaryFrame(gServerIP, gServerPort, "POST", pagePath, p.buf, p.len, 800))
     {
       gLastPollMs = millis();
       if (gFrameLen > 0)
       {
         sendCrsfToRadio(gFrameBuf, gFrameLen);
       }
+    }
+    else if (!gPending.pending && p.retries < 1)
+    {
+      p.retries++;
+      gPending = p;
+      gPending.pending = true;
     }
     return;
   }
@@ -2593,7 +2604,7 @@ void loop()
   gLastPollMs = now;
 
   snprintf(pagePath, sizeof(pagePath), "/v1/radio/frame?p=0x%02X&o=%u", (unsigned)gRequestedPage, (unsigned)gRequestedOffset);
-  if (exchangeBinaryFrame(gServerIP, gServerPort, "GET", pagePath, nullptr, 0, 350))
+  if (exchangeBinaryFrame(gServerIP, gServerPort, "GET", pagePath, nullptr, 0, 500))
   {
     if (luaActive && gFrameLen > 0)
     {
