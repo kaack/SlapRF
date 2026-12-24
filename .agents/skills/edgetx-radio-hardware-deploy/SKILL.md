@@ -97,11 +97,24 @@ Or pass an explicit SD mount path (for example `/media/$USER/EDGETX` on Linux):
 
 ## 4. SlapRF Radio Link Backpack Flashing Recipes (OTA & USB VCP)
 
-Build the compressed ESP8285 OTA image (`firmware.bin.gz`) from `firmware/slaprf_radio_link_backpack`:
+### macOS Apple Silicon Toolchain Prerequisites
+
+PlatformIO's ESP8266 toolchain (`toolchain-xtensa` / `xtensa-lx106-elf-gcc`) is distributed as an `x86_64` macOS binary. On Apple Silicon Macs, ensure **Rosetta 2** is installed once before running `pio`:
+
+```bash
+softwareupdate --install-rosetta --agree-to-license
+```
+
+If `pio` is not on your default `$PATH`, invoke the SlapRF virtual-env binary directly at `~/.slaprf/py-bench/bin/pio`.
+
+### Build the Compressed ESP8285 OTA Image
+
+Build `firmware.bin.gz` from `firmware/slaprf_radio_link_backpack`:
 
 ```bash
 cd firmware/slaprf_radio_link_backpack
-pio run -e slaprf_txbp_esp8285
+PIO=$(command -v pio || echo "$HOME/.slaprf/py-bench/bin/pio")
+"$PIO" run -e slaprf_txbp_esp8285
 gzip -9 -c .pio/build/slaprf_txbp_esp8285/firmware.bin > .pio/build/slaprf_txbp_esp8285/firmware.bin.gz
 ```
 
