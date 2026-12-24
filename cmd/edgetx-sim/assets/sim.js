@@ -1361,6 +1361,7 @@
       if (this.bpConnecting) flags |= 0x08;
       if (this.bpServerAuthRequired) flags |= 0x10;
       if (this.bpManualHost) flags |= 0x20;
+      if (this.bpElrsUidSynced) flags |= 0x80;
       pkt[8] = flags;
       pkt[9] = this.bpAckSeq & 0xff;
       pkt[10] = this.bpSavedNets.length;
@@ -1602,6 +1603,21 @@
         }
         return true;
       }
+      if (cmd === 0x0c) {
+        // CMD_BP_SET_PHRASE: hash ELRS binding phrase locally via MD5 and mark UID synced
+        this.bpAckSeq = seq;
+        const phrase = this.extractAsciiFromPayload(payload, 6).trim();
+        if (phrase) {
+          this.uidHex = deriveElrsUidHex(phrase);
+          this.bpElrsUidSynced = true;
+          this.cachedServerFrame = null;
+        }
+        this.enqueueLocalLinkPacket();
+        if (!this.linkOffline) {
+          void this.pollBackendFrame();
+        }
+        return true;
+      }
       return false;
     }
 
@@ -1652,6 +1668,26 @@
     }
 
     handleLuaCrsfPush(cmdType, bytes) {
+      // Emulate Main ELRS TX (0xEE) CRSF parameter discovery + Bind trigger for SYNC FROM RADIO
+      if (cmdType === 0x2c && bytes.length >= 4 && bytes[0] === 0xee) {
+        const fieldId = bytes[2];
+        if (fieldId === 14) {
+          this.crsfRxQueue.push({ cmd: 0x2b, data: [0xea, 0xee, 14, 0, 0, 13, 66, 105, 110, 100, 0] });
+        }
+        return true;
+      }
+      if (cmdType === 0x2d && bytes.length >= 4 && bytes[0] === 0xee) {
+        if (bytes[2] === 14 && bytes[3] === 0x01) {
+          // Simulated Main ELRS TX pushes MSP_ELRS_BIND (0x0009) to backpack -> marks ELRS UID synced!
+          this.bpElrsUidSynced = true;
+          this.cachedServerFrame = null;
+          this.enqueueLocalLinkPacket();
+          if (!this.linkOffline) {
+            void this.pollBackendFrame();
+          }
+        }
+        return true;
+      }
       if (cmdType !== 0x2d || bytes.length < 6) return false;
       if (bytes.length > 58) {
         this.stats.crsfError = `Outbound CRSF payload ${bytes.length}B > 58B max`;
