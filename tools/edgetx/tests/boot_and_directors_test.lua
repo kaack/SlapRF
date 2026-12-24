@@ -150,3 +150,59 @@ test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND
   drawn = captureDrawText(function() bc.run(EVT_VIRTUAL_EXIT, nil) end)
   assertContains(drawn, "No pilot profile linked yet", "RTN from search must return to Step 2 sign-in card")
 end)
+
+test("ui_net Wi-Fi screen renders 1 row for 1 network and uses neon C.ACCENT border on focused row", function()
+  local rectCalls = {}
+  local origRect = lcd.drawRectangle
+  lcd.drawRectangle = function(x, y, w, h, col)
+    rectCalls[#rectCalls + 1] = { x = x, y = y, w = w, h = h, col = col }
+    if origRect then origRect(x, y, w, h, col) end
+  end
+  local focus = 0
+  local btns = {}
+  local wm = {
+    open = true, startup = true, listActive = true, enterListFocus = true,
+    total = 1, offset = 0, scanning = false, savedView = false, joinPhase = 0,
+    rows = {
+      { present = true, ssid = "TrackWiFi", rssi = 55, secured = true, saved = false, connected = false, connecting = false },
+      { ssid = "", rssi = 0, secured = false, saved = false, connected = false, connecting = false },
+    },
+  }
+  local C = {
+    BG = 0x0001, SURF = 0x0002, SURF2 = 0x0003, SURF3 = 0x0004,
+    BORDER = 0x0005, BORD_HI = 0x0006, BORD_SEC = 0x0007,
+    TEXT = 0x0008, TEXT2 = 0x0009, MUTED = 0x000A,
+    ACCENT = 0x00CC, ACC_BG = 0x000B, ACC_BORD = 0x000C,
+    GOOD = 0x000D, GOOD_BG = 0x000E, GOOD_BORD = 0x000F,
+    WARN = 0x0010, WARN_BG = 0x0011, BAD = 0x0012,
+  }
+  local ctx = {
+    C = C, prim = prim, wifiMgr = wm, getButtons = function() return btns end,
+    getFocus = function() return focus end, setFocus = function(v) focus = v end,
+    getKb = function() return { mode = nil } end,
+    getNet = function() return { bpWifiState = 0, bpIp = "", bpSsid = "", bpFlags = 0, bpServerIp = "", bpServerPort = 8090, toastMsg = "", toastUntil = 0 } end,
+    drawBox = function(x, y, w, h, bg, bord, r, out) prim.drawBox(x, y, w, h, bg, bord, r, out, C.BG) end,
+    addBtn = function() btns[#btns + 1] = {} end,
+    addNavBtn = function() btns[#btns + 1] = {} end,
+    addIconBtn = function() btns[#btns + 1] = {} end,
+    addPillBtn = function() btns[#btns + 1] = {} end,
+    triggerPoll = function() end,
+    drawPill = function() end, drawDotsPill = function() end,
+    clipStr = function(s) return s end,
+    selectWifiRow = function() end, sendBpCmd = function() end,
+    openKeyboard = function() end, closeWifi = function() end,
+    CMD_BP_WIFI_SCAN = 1, CMD_BP_WIFI_FORGET = 2,
+  }
+  netUi.drawWifiManager(ctx, 100)
+  lcd.drawRectangle = origRect
+  local rowBoxes = 0
+  local hasAccentRow = false
+  for _, rc in ipairs(rectCalls) do
+    if rc.h == 60 then
+      rowBoxes = rowBoxes + 1
+      if rc.col == C.ACCENT then hasAccentRow = true end
+    end
+  end
+  assertEq(rowBoxes, 1, "1 Wi-Fi network must render exactly 1 row card (no phantom 2nd box)")
+  assertTrue(hasAccentRow, "focused Wi-Fi row must render with neon C.ACCENT border")
+end)

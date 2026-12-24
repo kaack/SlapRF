@@ -641,7 +641,7 @@ function M.drawWifiManager(ctx, now)
       end
       local isRowFocused = wm.listActive and (focusIdx == idx)
       local rowBg = C.SURF
-      local bCol = isRowFocused and C.BORD_HI or C.BORDER
+      local bCol = isRowFocused and C.ACCENT or C.BORDER
       ctx.drawBox(8, cy, cardW, 60, rowBg, bCol, 8)
       local barCol = isRowFocused and C.ACCENT or (r.saved and C.BORD_HI or C.BORDER)
       lcd.drawFilledRectangle(14, cy + 10, 3, 40, barCol)
@@ -705,22 +705,21 @@ function M.drawWifiManager(ctx, now)
       elseif r.secured then
         P.drawLockIcon(8 + cardW - 18, cy + 30, C.TEXT2)
       end
-    else
+    elseif s == 1 then
       ctx.drawBox(8, cy, listW, 60, C.SURF, C.BORDER, 8)
-      if s == 1 then
-        if wm.scanning then
-          P.drawDotsText(140, P.vcenter(cy, 60, P.FH_SML), "Scanning 2.4 GHz Wi-Fi networks", phase, C.MUTED, SMLSIZE, true)
-        else
-          local emptyMsg = wm.savedView and "No saved Wi-Fi networks yet" or "No 2.4 GHz networks found - tap RESCAN"
-          lcd.drawText(18, P.vcenter(cy, 60, P.FH_SML), emptyMsg, C.MUTED + SMLSIZE)
-        end
+      if wm.scanning then
+        P.drawDotsText(140, P.vcenter(cy, 60, P.FH_SML), "Scanning 2.4 GHz Wi-Fi networks", phase, C.MUTED, SMLSIZE, true)
+      else
+        local emptyMsg = wm.savedView and "No saved Wi-Fi networks yet" or "No 2.4 GHz networks found - tap RESCAN"
+        lcd.drawText(18, P.vcenter(cy, 60, P.FH_SML), emptyMsg, C.MUTED + SMLSIZE)
       end
     end
   end
 
   if hasRows and not wm.listActive and wm.listBoxBtn > 0 and focusIdx == wm.listBoxBtn then
-    lcd.drawRectangle(6, 46, listW + 4, 132, C.ACCENT)
-    lcd.drawRectangle(7, 47, listW + 2, 130, C.ACCENT)
+    local frameH = ((wm.total or 0) == 1) and 66 or 132
+    lcd.drawRectangle(6, 46, listW + 4, frameH, C.ACCENT)
+    lcd.drawRectangle(7, 47, listW + 2, frameH - 2, C.ACCENT)
   end
 
   if hasBar then
