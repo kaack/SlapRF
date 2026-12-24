@@ -2792,8 +2792,8 @@ local function renderColorMenuModal()
       drawPill(mx + mw - 88, my + 11, 74, 22, modal.badge, C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
     end
     lcd.drawLine(mx + 14, my + 40, mx + mw - 14, my + 40, SOLID, C_BORDER)
-    lcd.drawText(mx + 16, my + 50, modal.line1 or "", C_TEXT + BOLD)
-    lcd.drawText(mx + 16, my + 74, modal.line2 or "", C_MUTED + SMLSIZE)
+    lcd.drawText(mx + 16, my + 56, modal.line1 or "", C_TEXT + SMLSIZE)
+    lcd.drawText(mx + 16, my + 76, modal.line2 or "", C_TEXT + SMLSIZE)
     local bw = 158
     for i = 1, #modal.items do
       local it = modal.items[i]
@@ -2879,8 +2879,8 @@ local function renderColorOverlayModal(now)
     else
       diag1 = "No heartbeat from server (IP " .. bpIp .. ")."
     end
-    lcd.drawText(mx + 20, my + 52, diag1, C_TEXT2 + SMLSIZE)
-    lcd.drawText(mx + 20, my + 74, authReq and "Tap LOGIN to authenticate with SlapRF." or "Join Wi-Fi, set IP, or retry link.", C_MUTED + SMLSIZE)
+    lcd.drawText(mx + 16, my + 56, diag1, C_TEXT + SMLSIZE)
+    lcd.drawText(mx + 16, my + 76, authReq and "Tap LOGIN to authenticate with SlapRF." or "Join Wi-Fi, set IP, or retry link.", C_TEXT + SMLSIZE)
     if focusIdx < 1 or focusIdx > 3 then focusIdx = 1 end
     addBtn(mx + 16, my + 114, 106, 36, "WI-FI", C_SURF2, C_TEXT, C_BORD_HI, function()
       openWifiManager(true)

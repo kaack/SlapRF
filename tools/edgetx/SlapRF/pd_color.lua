@@ -1880,8 +1880,8 @@ local function renderColorOverlayModal(now)
     else
       diag1 = "No heartbeat from server (IP " .. bpIp .. ")."
     end
-    lcd.drawText(mx + 20, my + 52, diag1, C_TEXT2 + SMLSIZE)
-    lcd.drawText(mx + 20, my + 74, authReq and "Tap LOGIN to authenticate with SlapRF." or "Join Wi-Fi, set IP, or retry link.", C_MUTED + SMLSIZE)
+    lcd.drawText(mx + 16, my + 56, diag1, C_TEXT + SMLSIZE)
+    lcd.drawText(mx + 16, my + 76, authReq and "Tap LOGIN to authenticate with SlapRF." or "Join Wi-Fi, set IP, or retry link.", C_TEXT + SMLSIZE)
     if focusIdx < 1 or focusIdx > 3 then focusIdx = 1 end
     addBtn(mx + 16, my + 114, 106, 36, "WI-FI", C_SURF2, C_TEXT, C_BORD_HI, function()
       openWifiManager(true)

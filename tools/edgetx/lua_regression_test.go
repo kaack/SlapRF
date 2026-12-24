@@ -168,6 +168,20 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		}
 	}
 
+	// Regression: all modal body lines (my + 50..78) across Color apps must use uniform C_TEXT + SMLSIZE (never C_TEXT2/C_MUTED/BOLD mismatch).
+	modalBodyRe := regexp.MustCompile(`lcd\.drawText\(mx \+ \d+, my \+ (5[0-9]|7[0-9]),[^\n]*(C_MUTED|C_TEXT2|BOLD)`)
+	for _, fname := range []string{
+		"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/rp_color.lua", "SlapRF/pp_color.lua",
+	} {
+		b, err := os.ReadFile(fname)
+		if err != nil {
+			t.Fatalf("read %s: %v", fname, err)
+		}
+		if m := modalBodyRe.FindString(string(b)); m != "" {
+			t.Errorf("%s has mismatched modal body text style (must use C_TEXT + SMLSIZE): %s", fname, m)
+		}
+	}
+
 	// Regression: boot_color.lua and boot_mono.lua must use exact backend opcodes 0x31 (DIR_SELECT_RACE) and 0x33 (DIR_SELECT_PRAC).
 	for _, fname := range []string{"SlapRF/boot_color.lua", "SlapRF/boot_mono.lua"} {
 		b, err := os.ReadFile(fname)

@@ -1548,8 +1548,8 @@ local function drawColorUI(now)
       else
         diag1 = "No heartbeat from server (IP " .. bpIp .. ")."
       end
-      lcd.drawText(mx + 20, my + 52, diag1, C_TEXT2 + SMLSIZE)
-      lcd.drawText(mx + 20, my + 74, "Join Wi-Fi or retry SlapRF server link.", C_MUTED + SMLSIZE)
+      lcd.drawText(mx + 16, my + 56, diag1, C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 76, "Join Wi-Fi or retry SlapRF server link.", C_TEXT + SMLSIZE)
       if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
       addBtn(mx + 20, my + 114, 158, 36, "JOIN WI-FI", C_SURF2, C_TEXT, C_BORD_HI, function()
         openWifiManager(true)

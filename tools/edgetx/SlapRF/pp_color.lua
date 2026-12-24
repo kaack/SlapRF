@@ -1848,8 +1848,8 @@ local function drawColorUI(now)
       else
         diag1 = "No heartbeat from server (IP " .. bpIp .. ")."
       end
-      lcd.drawText(mx + 20, my + 52, diag1, C_TEXT2 + SMLSIZE)
-      lcd.drawText(mx + 20, my + 74, "Join Wi-Fi or retry SlapRF server link.", C_MUTED + SMLSIZE)
+      lcd.drawText(mx + 16, my + 56, diag1, C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 76, "Join Wi-Fi or retry SlapRF server link.", C_TEXT + SMLSIZE)
       if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
       addBtn(mx + 20, my + 114, 158, 36, "JOIN WI-FI", C_SURF2, C_TEXT, C_BORD_HI, function()
         openWifiManager(true)
@@ -1899,8 +1899,8 @@ local function drawColorUI(now)
       lcd.drawText(mx + 16, my + 13, "SHARE CHANNEL " .. scLabel .. "?", C_TEXT + BOLD)
       drawPill(mx + mw - 88, my + 12, 76, 22, "CONFIRM", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
-      lcd.drawText(mx + 16, my + 52, "You will share " .. scLabel .. " with " .. clipStr(sc.who, 10) .. ".", C_TEXT + SMLSIZE)
-      lcd.drawText(mx + 16, my + 74, "You cannot fly at the same time as they fly.", C_MUTED + SMLSIZE)
+      lcd.drawText(mx + 16, my + 56, "You will share " .. scLabel .. " with " .. clipStr(sc.who, 10) .. ".", C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 76, "You cannot fly at the same time as they fly.", C_TEXT + SMLSIZE)
       if focusIdx < 1 or focusIdx > 2 then focusIdx = 0 end
       addBtn(mx + 16, my + 114, 160, 36, "CANCEL", C_SURF2, C_TEXT2, C_BORDER, function()
         me.shareConfirm = nil

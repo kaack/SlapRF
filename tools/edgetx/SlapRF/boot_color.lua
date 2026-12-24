@@ -754,8 +754,8 @@ local function drawColorUI(now)
       lcd.drawText(mx + 16, my + 13, "CONNECTION LOST", C_TEXT + BOLD)
       drawPill(mx + mw - 88, my + 12, 76, 22, "OFFLINE", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
-      lcd.drawText(mx + 20, my + 56, "Cannot reach SlapRF server over Wi-Fi.", C_TEXT2 + SMLSIZE)
-      lcd.drawText(mx + 20, my + 78, "Join Wi-Fi or retry connection.", C_MUTED + SMLSIZE)
+      lcd.drawText(mx + 16, my + 56, "Cannot reach SlapRF server over Wi-Fi.", C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 76, "Join Wi-Fi or retry connection.", C_TEXT + SMLSIZE)
       if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
       addBtn(mx + 20, my + 114, 158, 36, "JOIN WI-FI", C_SURF2, C_TEXT, C_BORD_HI, function() openWifiManager(true) end, "M_WIFI", true, 6, C_SURF)
       local retrying = now < (wifiMgr.retryUntilTick or 0)
@@ -772,8 +772,8 @@ local function drawColorUI(now)
       lcd.drawText(mx + 16, my + 13, modal.title, C_TEXT + BOLD)
       drawPill(mx + mw - 88, my + 12, 76, 22, modal.badge or "ACTION", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
-      lcd.drawText(mx + 16, my + 52, modal.line1 or "", C_TEXT + BOLD)
-      lcd.drawText(mx + 16, my + 76, modal.line2 or "", C_TEXT2 + SMLSIZE)
+      lcd.drawText(mx + 16, my + 56, modal.line1 or "", C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 76, modal.line2 or "", C_TEXT + SMLSIZE)
       if focusIdx < 1 or focusIdx > #modal.items then focusIdx = 1 end
       for i = 1, #modal.items do
         local it = modal.items[i]
