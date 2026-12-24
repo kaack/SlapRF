@@ -822,7 +822,9 @@ local function drawColorUI(now)
     drawCheckCard(1, "Wi-Fi Connectivity", t1, s1)
 
     local s2 = (ec == "server") and "fail" or ((p > 2) and "ok" or ((p == 2) and "busy" or "wait"))
-    local t2 = (s2 == "ok") and "Connected"
+    local srvTxt = (bpServerIp and bpServerIp ~= "" and bpServerIp ~= "0.0.0.0") and clipStr(bpServerIp, 20)
+      or ((bpIp and bpIp ~= "" and bpIp ~= "0.0.0.0") and clipStr(bpIp, 20) or "Connected")
+    local t2 = (s2 == "ok") and srvTxt
       or ((s2 == "fail") and clipStr(reentry.errMsg or "Server unreachable", 24) or ((s2 == "busy") and ("Connecting" .. dots) or "Waiting"))
     drawCheckCard(2, "SlapRF Server", t2, s2)
 
@@ -839,7 +841,17 @@ local function drawColorUI(now)
     drawCheckCard(4, "Active Event", t4, s4)
 
     local by = 200
-    if not ec then
+    if reentry.ready then
+      if focusIdx == 0 then focusIdx = 1 end
+      addBtn(8, by, 226, 40, "RESUME", C_SURF2, C_TEXT, C_BORD_HI, function()
+        local tgt = reentry.target
+        reentry = nil
+        pendingLaunch = { launch = tgt, mySlot = st.mySlot, myName = st.myName }
+      end, "RE_RESUME", true, 7, C_BG)
+      addBtn(246, by, 226, 40, "FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
+        reentry = nil; focusIdx = 0; openWifiManager(true)
+      end, "RE_WIZ", true, 7, C_BG)
+    elseif not ec then
       if focusIdx == 0 then focusIdx = 1 end
       addBtn(140, by, 200, 40, "OPEN FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
@@ -890,7 +902,9 @@ local function drawColorUI(now)
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
     lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
-    lcd.drawText(12, vcenter(248, 24, FH_SML), ec and "Select an option above or press RTN for full wizard" or "Fast Re-Entry  |  RTN opens full setup wizard", C_MUTED + SMLSIZE)
+    local footMsg = reentry.ready and "All checks passed  |  Press ENTER to resume or RTN for wizard"
+      or (ec and "Select an option above or press RTN for full wizard" or "Fast Re-Entry  |  RTN opens full setup wizard")
+    lcd.drawText(12, vcenter(248, 24, FH_SML), footMsg, C_MUTED + SMLSIZE)
     return
   end
   if wifiMgr.open then
@@ -1279,7 +1293,7 @@ local function pollTick(now)
     return
   end
   if reentry and reentry.active then
-    if reentry.errCode then return end
+    if reentry.errCode or reentry.ready then return end
     local elapsed = now - (reentry.phaseTick or now)
     if reentry.phase == 1 then
       if lastBpTick > 0 and bpWifiState == 1 then
@@ -1352,8 +1366,8 @@ local function pollTick(now)
         return
       end
       reentry.phase = 4
-      reentry.active = false
-      pendingLaunch = { launch = tgt, mySlot = st.mySlot, myName = st.myName }
+      reentry.ready = true
+      focusIdx = 0
       uiDirty = true
       return
     end
