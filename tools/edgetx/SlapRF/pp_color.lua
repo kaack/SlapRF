@@ -461,30 +461,34 @@ local function trimLapCache(center)
   local c = center or 0
   if me.lapCache then
     for k in pairs(me.lapCache) do
-      if math.abs(k - c) > 25 then me.lapCache[k] = nil end
+      if math.abs(k - c) > 30 then me.lapCache[k] = nil end
     end
   end
   if me.splitCache then
     for k in pairs(me.splitCache) do
-      if math.abs(k - c) > 25 then me.splitCache[k] = nil end
+      if math.abs(k - c) > 30 then me.splitCache[k] = nil end
     end
   end
 end
 
 local pushCRSF
 
-local function seekHistBase(newBase)
-  local nb = math.max(0, math.floor(newBase or 0))
+local function seekHistBase(newBase, visSc)
+  local nb = math.max(0, math.min(2047, math.floor(newBase or 0)))
   if nb == (me.histPendingBase or me.histBase or 0) then return end
+  -- Center the 8-lap immediate reply with 2 rows above visSc + all 5 visible rows + 1 below
+  local relVis = math.max(0, math.min(23, math.floor((visSc or nb) - nb) - 2))
+  local a0 = nb % 256
+  local a1 = math.floor(nb / 256) + relVis * 8
   me.histPendingBase = nb
   local seq = nextSeq
   nextSeq = (nextSeq % 250) + 1
   me.histSeekSeq = seq
-  local ok = pushCRSF(seq, CMD_PILOT_HIST_SEEK, nb % 256, math.floor(nb / 256))
+  local ok = pushCRSF(seq, CMD_PILOT_HIST_SEEK, a0, a1)
   txRetry = {
-    seq = seq, cmd = CMD_PILOT_HIST_SEEK, a0 = nb % 256, a1 = math.floor(nb / 256), label = "",
+    seq = seq, cmd = CMD_PILOT_HIST_SEEK, a0 = a0, a1 = a1, label = "",
     left = 5, busyLeft = 30,
-    nextTick = ok and (getTime() + 20) or (getTime() + 2),
+    nextTick = ok and (getTime() + 18) or (getTime() + 2),
   }
   lastPollTick = getTime()
 end
@@ -492,14 +496,17 @@ end
 local function ensureHistBase(sc)
   local tot = me.histTotal or 0
   if tot <= 30 then
-    if (me.histBase or 0) ~= 0 or (me.histPendingBase or 0) ~= 0 then seekHistBase(0) end
+    if (me.histBase or 0) ~= 0 or (me.histPendingBase or 0) ~= 0 then seekHistBase(0, sc) end
     return
   end
   local base = me.histPendingBase or me.histBase or 0
-  if sc < base or (sc + 12) > (base + 30) then
-    local nb = math.max(0, math.floor(sc / 10) * 10 - 10)
-    if nb + 30 > tot then nb = math.max(0, tot - 30) end
-    seekHistBase(nb)
+  local needUp = base > 0 and sc < (base + 10)
+  local needDown = (base + 30) < tot and (sc + 14) > (base + 30)
+  if needUp or needDown then
+    local nb = math.max(0, math.min(math.max(0, tot - 30), sc - 12))
+    if math.abs(nb - base) >= 6 or sc < base or (sc + 5) > (base + 30) then
+      seekHistBase(nb, sc)
+    end
   end
 end
 
@@ -508,30 +515,56 @@ local function nextHistPollOffset()
   local tot = me.histTotal or 0
   ensureHistBase(sc)
   if me.histPendingBase ~= nil then
+    me.histNeedVis = true
     me.histPrefetching = true
     return 0x80
   end
   local base = me.histBase or 0
   local lc = me.lapCache or {}
   local spc = me.splitCache or {}
+  me.histNeedVis = false
   me.histPrefetching = false
   local winEnd = math.min(math.max(0, tot - 1), base + 30)
   -- 1. Priority: ensure all 5 visible lap rows are cached
   local visEnd = math.min(winEnd, sc + 4)
   for i = math.max(base, sc), visEnd do
     if not lc[i] then
+      me.histNeedVis = true
       me.histPrefetching = true
-      return 0x80 + math.max(0, math.min(30, i - base))
+      local reqIdx = (i == sc and lc[sc + 1]) and math.max(base, i - 7) or i
+      return 0x80 + math.max(0, math.min(30, reqIdx - base))
     end
   end
-  -- 2. Priority: ensure all 5 visible split rows are cached
+  -- 2. Priority: 1-chunk direction-aware lap lookahead so fast scrolling never hits "..."
+  local dir = me.histScrollDir or 1
+  if dir < 0 then
+    local bStart = math.max(base, sc - 8)
+    for i = sc - 1, bStart, -1 do
+      if i >= base and not lc[i] then
+        me.histNeedVis = true
+        me.histPrefetching = true
+        return 0x80 + math.max(0, math.min(30, math.max(base, i - 7) - base))
+      end
+    end
+  else
+    local aEnd = math.min(winEnd, sc + 12)
+    for i = math.max(base, sc + 5), aEnd do
+      if not lc[i] then
+        me.histNeedVis = true
+        me.histPrefetching = true
+        return 0x80 + math.min(30, i - base)
+      end
+    end
+  end
+  -- 3. Priority: ensure all 5 visible split rows are cached
   for i = math.max(base, sc), visEnd do
     if not spc[i] then
+      me.histNeedVis = true
       me.histPrefetching = true
       return 1 + math.max(0, math.min(30, i - base))
     end
   end
-  -- 3. Hole-free preload: scan up to 16 laps ahead and 10 behind inside [base, winEnd]
+  -- 4. Hole-free preload: scan up to 16 laps ahead and 12 behind inside [base, winEnd]
   local aheadEnd = math.min(winEnd, sc + 16)
   for i = math.max(base, sc + 5), aheadEnd do
     if not lc[i] then
@@ -539,7 +572,7 @@ local function nextHistPollOffset()
       return 0x80 + math.min(30, i - base)
     end
   end
-  local behindStart = math.max(base, sc - 10)
+  local behindStart = math.max(base, sc - 12)
   for i = sc - 1, behindStart, -1 do
     if i >= base and not lc[i] then
       me.histPrefetching = true
@@ -1243,8 +1276,10 @@ local function pollTelemetry()
   end
 
   local fastScan = (not hasEverConnected) or offlineNow
-  local histWarm = (not wizMode and not claimMode and tab == 3 and me.histPrefetching)
-  local pollPeriod = kbMode and 90 or (histWarm and 8 or (fastScan and 55 or 40))
+  local inHistTab = (not wizMode and not claimMode and tab == 3)
+  local histVis = (inHistTab and me.histNeedVis)
+  local histWarm = (inHistTab and me.histPrefetching)
+  local pollPeriod = kbMode and 90 or (histVis and 2 or (histWarm and 4 or (fastScan and 55 or 40)))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local poff = composePollOffset(activeBaseOffset(), now, fastScan)
@@ -2989,12 +3024,16 @@ local function handleEvents(event, touch)
       local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
       local maxSc = math.max(0, tot - 5)
       if touch.swipeUp and (me.histScroll or 0) < maxSc then
+        me.histScrollDir = 1
         me.histScroll = math.min(maxSc, (me.histScroll or 0) + 3)
+        ensureHistBase(me.histScroll)
         lastPollTick = 0
         uiDirty = true
         return false
       elseif touch.swipeDown and (me.histScroll or 0) > 0 then
+        me.histScrollDir = -1
         me.histScroll = math.max(0, (me.histScroll or 0) - 3)
+        ensureHistBase(me.histScroll)
         lastPollTick = 0
         uiDirty = true
         return false
@@ -3044,8 +3083,10 @@ local function handleEvents(event, touch)
       local visRows = me.histDrawnRows or 5
       if curB and curB.isHistRow and curB.rowPos >= visRows then
         if (me.histScroll or 0) + visRows < tot then
+          me.histScrollDir = 1
           me.histScroll = (me.histScroll or 0) + 1
           ensureHistBase(me.histScroll)
+          if not (me.lapCache and me.lapCache[me.histScroll + visRows + 3]) then lastPollTick = 0 end
         end
       elseif curB and curB.isHistRow and focusIdx < (me.histRowLastBtn or #buttons) then
         focusIdx = focusIdx + 1
@@ -3067,8 +3108,10 @@ local function handleEvents(event, touch)
     elseif listActive == "laps" then
       if curB and curB.isHistRow and curB.rowPos <= 1 then
         if (me.histScroll or 0) > 0 then
+          me.histScrollDir = -1
           me.histScroll = (me.histScroll or 0) - 1
           ensureHistBase(me.histScroll)
+          if not (me.lapCache and me.lapCache[math.max(0, me.histScroll - 4)]) then lastPollTick = 0 end
         end
       elseif curB and curB.isHistRow and focusIdx > (me.histRowFirstBtn or 1) then
         focusIdx = focusIdx - 1

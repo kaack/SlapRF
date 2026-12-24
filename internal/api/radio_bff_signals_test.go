@@ -422,6 +422,15 @@ func TestRadioPracPilotLapsSplitsPBAndDelete(t *testing.T) {
 	if recSeek.Code != http.StatusOK || recSeek.Body.Bytes()[1] != radioPagePracPilotHist {
 		t.Fatalf("0x50 seek failed: code=%d page=0x%02X", recSeek.Code, recSeek.Body.Bytes()[1])
 	}
+	// Verify 0x50 with relVis=1 packed in bits 3..7 of arg1 returns pkt[5] == 1 immediately
+	seekRelFrame := []byte{'S', 0x12, 15, 0x50, 0x00, (1 << 3) | 0x00}
+	rSeekRel := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(seekRelFrame))
+	rSeekRel.Header.Set("X-SlapRF-UID", uidA)
+	recSeekRel := httptest.NewRecorder()
+	mux.ServeHTTP(recSeekRel, rSeekRel)
+	if recSeekRel.Code != http.StatusOK || recSeekRel.Body.Bytes()[5] != 1 {
+		t.Fatalf("0x50 seek with relVis=1 failed: code=%d relStart=%d", recSeekRel.Code, recSeekRel.Body.Bytes()[5])
+	}
 	// Verify 0x51 PILOT_PRAC_CLEAR_OWN_LAPS deletes only Pilot 1's laps (leaves Pilot 2 untouched)
 	if _, err := eng.AddEngineCrossing(1, 2, 10_000_000, nil); err != nil {
 		t.Fatalf("AddEngineCrossing p2-1: %v", err)

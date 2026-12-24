@@ -2424,18 +2424,22 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			s.deletePracticeLapByLo16(dispatch, &cmdErr, targetLo16, mySlot)
 		}
 
-	case 0x50: // PILOT_HIST_SEEK (arg0=baseLo, arg1=baseHi: sets per-client window base for Page 0x16)
+	case 0x50: // PILOT_HIST_SEEK (arg0=baseLo, arg1=(relVis<<3)|(baseHi&7): sets per-client window base for Page 0x16 and returns visible rows immediately)
 		ck := uid
 		if ck == "" {
 			ck = "_default"
 		}
-		newBase := uint16(arg0) | (uint16(arg1) << 8)
+		newBase := uint16(arg0) | (uint16(arg1&0x07) << 8)
+		relVis := (arg1 >> 3) & 0x1F
+		if relVis > 30 {
+			relVis = 30
+		}
 		s.radioMu.Lock()
 		s.ensureRadioMapsLocked()
 		s.radioHistBaseByID[ck] = newBase
 		s.radioMu.Unlock()
 		curPage = radioPagePracPilotHist
-		curOff = 0x80
+		curOff = 0x80 | relVis
 
 	case 0x51: // PILOT_PRAC_CLEAR_OWN_LAPS (deletes all laps for the calling pilot's slot only)
 		mySlot := s.resolvePilotSlotByUID(uid)
