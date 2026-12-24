@@ -5285,9 +5285,10 @@ local function drawColorUI(now)
           goBack()
         end,
         onScopeChange = function() lastPollTick = 0; uiDirty = true end,
-        onNudgeThresh = function(slotIdx, delta)
-          sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, (delta > 0) and 8 or 7,
-            (delta > 0) and "Enter +1 dBm" or "Enter -1 dBm", false)
+        onNudgeThresh = function(slotIdx, delta, isExit)
+          local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
+          local lbl = (isExit and "Exit " or "Enter ") .. ((delta > 0) and "+1 dBm" or "-1 dBm")
+          sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, verb, lbl, false)
         end,
       })
     end

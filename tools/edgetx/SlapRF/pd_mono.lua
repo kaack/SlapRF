@@ -2359,8 +2359,9 @@ local function handleEvents(event)
     if st.sigMod.handleMonoEvent(st.sig, event, {
       onBack = function() listActive = nil; navTo(0) end,
       onScopeChange = function() lastPollTick = 0 end,
-      onNudgeThresh = function(slotIdx, delta)
-        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + ((delta > 0) and 8 or 7), (delta > 0) and "ENT +1" or "ENT -1", false)
+      onNudgeThresh = function(slotIdx, delta, isExit)
+        local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
+        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + verb, (isExit and "EXT " or "ENT ") .. ((delta > 0) and "+1" or "-1"), false)
       end,
     }) then return false end
   end

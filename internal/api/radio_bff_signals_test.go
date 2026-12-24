@@ -105,14 +105,26 @@ func TestRadioLiveStartGateSignalsStreaming(t *testing.T) {
 		t.Fatalf("expected >=12 solo samples, got %d", pktSolo[9])
 	}
 
-	// Nudge Start/Finish gate Enter threshold via NudgeStartGateThreshold.
+	// Nudge Start/Finish gate Enter and Exit thresholds independently.
 	beforeEnter := pktSolo[7]
-	_, _, err = eng.NudgeStartGateThreshold(false, 0, 2.0)
+	beforeExit := pktSolo[8]
+	_, _, err = eng.NudgeStartGateThresholds(false, 0, 2.0, 0)
 	if err != nil {
-		t.Fatalf("NudgeStartGateThreshold error: %v", err)
+		t.Fatalf("NudgeStartGateThresholds(enter) error: %v", err)
 	}
 	pktAfter := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x19, "test-uid", 10)
 	if pktAfter[7] <= beforeEnter {
 		t.Fatalf("expected enterLvl to increase after +2dBm nudge: before=%d after=%d", beforeEnter, pktAfter[7])
+	}
+	if pktAfter[8] != beforeExit {
+		t.Fatalf("expected exitLvl unchanged when nudging Enter: before=%d after=%d", beforeExit, pktAfter[8])
+	}
+	_, _, err = eng.NudgeStartGateThresholds(false, 0, 0, -2.0)
+	if err != nil {
+		t.Fatalf("NudgeStartGateThresholds(exit) error: %v", err)
+	}
+	pktAfterExit := srv.buildRadioBinaryPage(radioPagePracDirLaps, 0x19, "test-uid", 11)
+	if pktAfterExit[8] >= beforeExit {
+		t.Fatalf("expected exitLvl to decrease after -2dBm nudge: before=%d after=%d", beforeExit, pktAfterExit[8])
 	}
 }

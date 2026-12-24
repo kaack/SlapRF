@@ -422,9 +422,8 @@ function M.drawColor(sig, ctx)
             if x < cx then x = cx elseif x > cx + cw then x = cx + cw end
             local y = lvlToY(lvl)
             if prevX and lcd.drawPoint then
-              local segCol = (showSolo and lvl >= sig.enterLvl) and C.GREEN or col
-              pixLine(prevX, prevY, x, y, segCol)
-              if showSolo and y > cy then pixLine(prevX, prevY - 1, x, y - 1, segCol) end
+              pixLine(prevX, prevY, x, y, col)
+              if showSolo and y > cy then pixLine(prevX, prevY - 1, x, y - 1, col) end
             end
             prevX, prevY = x, y
           end
@@ -436,17 +435,15 @@ function M.drawColor(sig, ctx)
             tipX = cx + cw
             tipY = lvlToY(interpLvl)
             if lcd.drawPoint then
-              local segCol = (showSolo and interpLvl >= sig.enterLvl) and C.GREEN or col
-              pixLine(prevX, prevY, tipX, tipY, segCol)
-              if showSolo and tipY > cy then pixLine(prevX, prevY - 1, tipX, tipY - 1, segCol) end
+              pixLine(prevX, prevY, tipX, tipY, col)
+              if showSolo and tipY > cy then pixLine(prevX, prevY - 1, tipX, tipY - 1, col) end
             end
           end
           if tipX and lcd.drawPoint then
-            local tipCol = p.above and C.GREEN or col
             for dy = -2, 2 do
               for dx = -2, 2 do
                 if dx * dx + dy * dy <= 4 then
-                  lcd.drawPoint(tipX + dx, tipY + dy, tipCol)
+                  lcd.drawPoint(tipX + dx, tipY + dy, col)
                 end
               end
             end
@@ -456,29 +453,34 @@ function M.drawColor(sig, ctx)
     end
   end
 
-  -- 3) Bottom Threshold Control Bar (y = 236..264, full breathing room without footer bar)
+  -- 3) Bottom Threshold Control Bar (y = 236..264): independent ENT & EXT - / + controls
   local entDbm = levelToDbm(sig.enterLvl)
   local extDbm = levelToDbm(sig.exitLvl)
   local scopeSlot = 0
   if showSolo and sig.pilots[sig.scope] then
     scopeSlot = sig.pilots[sig.scope].slot or 0
   end
+  local canEdit = sig.gateTimerId > 0
 
-  lcd.drawText(12, 243, "ENT", SMLSIZE + C.GREEN)
-  lcd.drawText(38, 241, tostring(entDbm) .. " dBm", BOLD + C.TEXT)
-  lcd.drawText(112, 243, "EXT", SMLSIZE + C.MUTED)
-  lcd.drawText(138, 241, tostring(extDbm) .. " dBm", BOLD + C.MUTED)
+  lcd.drawText(10, 243, "ENT", SMLSIZE + C.GREEN)
+  addBtn(42, 236, 28, 26, "-", C.SURF, C.TEXT, C.BORD_HI, function()
+    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, -1, false) end
+  end, canEdit, "SIG_ENT_DN", true, 6, C.BG)
+  lcd.drawText(108, 241, tostring(entDbm) .. "dB", BOLD + C.TEXT + CENTER)
+  addBtn(144, 236, 28, 26, "+", C.SURF, C.TEXT, C.BORD_HI, function()
+    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, 1, false) end
+  end, canEdit, "SIG_ENT_UP", true, 6, C.BG)
 
-  local subHint = showSolo and "Solo Threshold" or "All Pilots"
-  lcd.drawText(214, 243, subHint, SMLSIZE + C.MUTED)
+  lcd.drawText(238, 243, showSolo and "Solo" or "All", SMLSIZE + C.MUTED + CENTER)
 
-  addBtn(LCD_W - 128, 236, 56, 26, "ENT -", C.SURF, C.TEXT, C.BORD_HI, function()
-    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, -1) end
-  end, sig.gateTimerId > 0, "SIG_THR_DN", true, 6, C.BG)
-
-  addBtn(LCD_W - 66, 236, 58, 26, "ENT +", C.SURF, C.TEXT, C.BORD_HI, function()
-    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, 1) end
-  end, sig.gateTimerId > 0, "SIG_THR_UP", true, 6, C.BG)
+  lcd.drawText(302, 243, "EXT", SMLSIZE + C.MUTED)
+  addBtn(334, 236, 28, 26, "-", C.SURF, C.TEXT, C.BORD_HI, function()
+    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, -1, true) end
+  end, canEdit, "SIG_EXT_DN", true, 6, C.BG)
+  lcd.drawText(400, 241, tostring(extDbm) .. "dB", BOLD + C.TEXT + CENTER)
+  addBtn(436, 236, 28, 26, "+", C.SURF, C.TEXT, C.BORD_HI, function()
+    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, 1, true) end
+  end, canEdit, "SIG_EXT_UP", true, 6, C.BG)
 end
 
 function M.drawMono(sig, ctx)
@@ -543,19 +545,20 @@ function M.drawMono(sig, ctx)
 
   -- Bottom bar (y=56..63)
   lcd.drawLine(0, LCD_H - 10, LCD_W - 1, LCD_H - 10, SOLID, FORCE)
-  local thrFlg = sig.monoEditThr and (SMLSIZE + INVERS) or SMLSIZE
-  lcd.drawText(1, LCD_H - 8, "ENT:" .. tostring(levelToDbm(sig.enterLvl)), thrFlg)
-  lcd.drawText(52, LCD_H - 8, "EXT:" .. tostring(levelToDbm(sig.exitLvl)), SMLSIZE)
-  lcd.drawText(LCD_W - 30, LCD_H - 8, sig.monoEditThr and "+/-" or "<>P", SMLSIZE)
+  local mode = sig.monoEditMode or 0
+  lcd.drawText(1, LCD_H - 8, "ENT:" .. tostring(levelToDbm(sig.enterLvl)), (mode == 1) and (SMLSIZE + INVERS) or SMLSIZE)
+  lcd.drawText(52, LCD_H - 8, "EXT:" .. tostring(levelToDbm(sig.exitLvl)), (mode == 2) and (SMLSIZE + INVERS) or SMLSIZE)
+  lcd.drawText(LCD_W - 30, LCD_H - 8, (mode > 0) and "+/-" or "<>P", SMLSIZE)
 end
 
 function M.handleMonoEvent(sig, event, ctx)
   if not sig then return false end
   local pCount = sig.pilotCount or 0
   if sig.scope < 1 or sig.scope > pCount then sig.scope = (pCount > 0) and 1 or 0 end
+  local mode = sig.monoEditMode or 0
   if event == EVT_VIRTUAL_EXIT then
-    if sig.monoEditThr then
-      sig.monoEditThr = false
+    if mode > 0 then
+      sig.monoEditMode = 0
       return true
     end
     M.resetBuffers(sig)
@@ -563,14 +566,14 @@ function M.handleMonoEvent(sig, event, ctx)
     return true
   elseif event == EVT_VIRTUAL_ENTER then
     if sig.gateTimerId > 0 then
-      sig.monoEditThr = not sig.monoEditThr
+      sig.monoEditMode = (mode + 1) % 3
     end
     return true
   elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
     local step = (event == EVT_VIRTUAL_NEXT) and 1 or -1
-    if sig.monoEditThr then
+    if mode > 0 then
       local p = (sig.scope >= 1 and sig.scope <= 4) and sig.pilots[sig.scope] or nil
-      if ctx.onNudgeThresh then ctx.onNudgeThresh((p and p.slot) or 0, step) end
+      if ctx.onNudgeThresh then ctx.onNudgeThresh((p and p.slot) or 0, step, mode == 2) end
     elseif pCount > 1 then
       sig.scope = ((sig.scope - 1 + step) % pCount) + 1
       M.resetBuffers(sig)

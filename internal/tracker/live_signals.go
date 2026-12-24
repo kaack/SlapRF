@@ -260,9 +260,14 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 	return snap
 }
 
-// NudgeStartGateThreshold adjusts the Enter threshold by deltaDbm (keeping Exit <= Enter - 4 dBm)
-// on the Start/Finish gate for either all pilots (slotIndex == 0) or one pilot (slotIndex > 0).
+// NudgeStartGateThreshold adjusts the Enter threshold by deltaDbm (convenience wrapper).
 func (e *Engine) NudgeStartGateThreshold(isRace bool, slotIndex int, deltaDbm float32) (float32, float32, error) {
+	return e.NudgeStartGateThresholds(isRace, slotIndex, deltaDbm, 0)
+}
+
+// NudgeStartGateThresholds independently adjusts Enter and/or Exit thresholds on the Start/Finish gate
+// (maintaining at least 2 dBm hysteresis: Exit <= Enter - 2) for all pilots (slotIndex == 0) or one pilot.
+func (e *Engine) NudgeStartGateThresholds(isRace bool, slotIndex int, deltaEnter, deltaExit float32) (float32, float32, error) {
 	e.mu.RLock()
 	var sfGate *domain.TrackGate
 	for i := range e.gates {
@@ -291,15 +296,15 @@ func (e *Engine) NudgeStartGateThreshold(isRace bool, slotIndex int, deltaDbm fl
 	pracID := e.practiceState.ActiveSessionID
 	e.mu.RUnlock()
 
-	newEnter := curEnter + deltaDbm
-	if newEnter < -95 {
-		newEnter = -95
+	newEnter := curEnter + deltaEnter
+	if newEnter < -94 {
+		newEnter = -94
 	} else if newEnter > -35 {
 		newEnter = -35
 	}
-	newExit := curExit + deltaDbm
-	if newExit > newEnter-4 {
-		newExit = newEnter - 4
+	newExit := curExit + deltaExit
+	if newExit > newEnter-2 {
+		newExit = newEnter - 2
 	}
 	if newExit < -98 {
 		newExit = -98

@@ -1325,9 +1325,13 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 				})
 			}
 		case 7: // Nudge Start/Finish gate Enter threshold -1 dBm (arg0 = slotIndex, 0=All)
-			_, _, _ = eng.NudgeStartGateThreshold(!isPrac, int(arg0), -1.0)
+			_, _, _ = eng.NudgeStartGateThresholds(!isPrac, int(arg0), -1.0, 0)
 		case 8: // Nudge Start/Finish gate Enter threshold +1 dBm (arg0 = slotIndex, 0=All)
-			_, _, _ = eng.NudgeStartGateThreshold(!isPrac, int(arg0), 1.0)
+			_, _, _ = eng.NudgeStartGateThresholds(!isPrac, int(arg0), 1.0, 0)
+		case 9: // Nudge Start/Finish gate Exit threshold -1 dBm (arg0 = slotIndex, 0=All)
+			_, _, _ = eng.NudgeStartGateThresholds(!isPrac, int(arg0), 0, -1.0)
+		case 10: // Nudge Start/Finish gate Exit threshold +1 dBm (arg0 = slotIndex, 0=All)
+			_, _, _ = eng.NudgeStartGateThresholds(!isPrac, int(arg0), 0, 1.0)
 		}
 
 	case 0x3B: // PRAC_TRACK_RULE (arg1 low nibble: 1=minLapSec, 2=rfSensPct, 3=maxLap5sSteps, 4=minCrossCs, 5=beepMode; high nibble: scopeTimerID 0=All, 1..7=per-gate)
