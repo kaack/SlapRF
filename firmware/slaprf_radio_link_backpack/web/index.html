@@ -32,7 +32,7 @@
       </div>
       <div class="inline-form">
         <input class="input mono" id="keyIn" placeholder="44F381E29B0D" autocomplete="off" spellcheck="false" />
-        <button class="btn btn-primary" id="unlockBtn" type="button">Unlock</button>
+        <button class="btn btn-armed" id="unlockBtn" type="button" data-icon="unlock"><span>Unlock</span></button>
       </div>
     </section>
 
@@ -56,7 +56,7 @@
             <h2>Nearby networks</h2>
             <p>2.4 GHz only. Select one to fill in the form below.</p>
           </div>
-          <button class="btn btn-sm" id="scanBtn" type="button">Scan</button>
+          <button class="btn btn-sm" id="scanBtn" type="button" data-icon="search"><span>Scan</span></button>
         </div>
         <div class="rows" id="scanList"><div class="empty"><div class="empty-body">Tap Scan to look for networks.</div></div></div>
       </div>
@@ -72,13 +72,13 @@
           <label class="field"><span>SSID</span><input class="input" id="wSsid" placeholder="Venue or home Wi-Fi" autocomplete="off" /></label>
           <label class="field"><span>Password</span><input class="input" id="wPass" type="password" placeholder="Optional" /></label>
         </div>
-        <div class="actions"><button class="btn btn-primary" id="joinWifiBtn" type="button">Save &amp; connect</button></div>
+        <div class="actions"><button class="btn btn-armed" id="joinWifiBtn" type="button" data-icon="wifi"><span>Save &amp; connect</span></button></div>
       </div>
 
       <div class="card card-flush">
         <div class="card-head">
           <div><h2>Saved networks</h2></div>
-          <button class="btn btn-sm btn-ghost" id="refreshSavedBtn" type="button">Refresh</button>
+          <button class="btn btn-sm btn-ghost" id="refreshSavedBtn" type="button" data-icon="reset"><span>Refresh</span></button>
         </div>
         <div class="rows" id="savedList"><div class="empty"><div class="empty-body">No saved networks loaded.</div></div></div>
       </div>
@@ -95,8 +95,8 @@
         </div>
         <label class="field"><span>Binding phrase</span><input class="input" id="phraseIn" placeholder="Your ELRS binding phrase" autocomplete="off" spellcheck="false" /></label>
         <div class="actions">
-          <button class="btn btn-danger" id="resetUidBtn" type="button">Clear UID</button>
-          <button class="btn btn-primary" id="applyPhraseBtn" type="button">Apply phrase</button>
+          <button class="btn btn-danger" id="resetUidBtn" type="button" data-icon="trash"><span>Clear UID</span></button>
+          <button class="btn btn-armed" id="applyPhraseBtn" type="button" data-icon="check"><span>Apply phrase</span></button>
         </div>
       </div>
 
@@ -111,7 +111,7 @@
           <label class="field"><span>Host</span><input class="input mono" id="sHost" placeholder="Auto" autocomplete="off" spellcheck="false" /></label>
           <label class="field"><span>Port</span><input class="input mono" id="sPort" type="number" value="8090" /></label>
         </div>
-        <div class="actions"><button class="btn btn-primary" id="saveServerBtn" type="button">Save</button></div>
+        <div class="actions"><button class="btn btn-armed" id="saveServerBtn" type="button" data-icon="check"><span>Save</span></button></div>
       </div>
 
       <div class="card">
@@ -127,8 +127,8 @@
           <label class="field"><span>Password</span><input class="input" id="aPass" type="password" /></label>
         </div>
         <div class="actions">
-          <button class="btn btn-ghost" id="clearAuthBtn" type="button">Clear</button>
-          <button class="btn btn-primary" id="saveAuthBtn" type="button">Save</button>
+          <button class="btn btn-ghost" id="clearAuthBtn" type="button" data-icon="trash"><span>Clear</span></button>
+          <button class="btn btn-armed" id="saveAuthBtn" type="button" data-icon="check"><span>Save</span></button>
         </div>
       </div>
     </section>
@@ -147,13 +147,13 @@
           <span class="dropzone-sub" id="otaMsg">No file selected</span>
         </label>
         <div class="progress" id="otaProg"><div id="otaBar"></div></div>
-        <div class="actions"><button class="btn btn-primary" id="otaBtn" type="button">Upload &amp; flash</button></div>
+        <div class="actions"><button class="btn btn-armed" id="otaBtn" type="button" data-icon="upload"><span>Upload &amp; flash</span></button></div>
       </div>
 
       <div class="card card-flush">
         <div class="card-head">
           <div><h2>Trace log</h2></div>
-          <button class="btn btn-sm btn-ghost" id="refreshTraceBtn" type="button">Refresh</button>
+          <button class="btn btn-sm btn-ghost" id="refreshTraceBtn" type="button" data-icon="reset"><span>Refresh</span></button>
         </div>
         <pre class="log" id="traceBox">No entries loaded.</pre>
       </div>
@@ -166,14 +166,14 @@
               <div class="row-title">Reboot</div>
               <div class="row-sub">Restart the backpack. Settings are kept.</div>
             </div>
-            <button class="btn btn-sm" id="rebootBtn" type="button">Reboot</button>
+            <button class="btn btn-sm" id="rebootBtn" type="button" data-icon="power"><span>Reboot</span></button>
           </div>
           <div class="row">
             <div class="row-main">
               <div class="row-title">Factory reset</div>
               <div class="row-sub">Erases saved Wi-Fi, server settings and the ELRS UID.</div>
             </div>
-            <button class="btn btn-sm btn-danger" id="factoryResetBtn" type="button">Reset</button>
+            <button class="btn btn-sm btn-danger" id="factoryResetBtn" type="button" data-icon="reset"><span>Reset</span></button>
           </div>
         </div>
       </div>

@@ -137,6 +137,17 @@ test('source files are properly split into index.html, styles.css, and app.js', 
   assert.doesNotThrow(() => new Function(appJs));
 });
 
+test('follows SlapRF design conventions: no neon-filled buttons, no red, every action has an icon', () => {
+  assert.ok(!html.includes('btn-primary'), 'portal is not a Settings card: use .btn-armed + icon instead of .btn-primary');
+  assert.ok(!/--bad|#f87171|#dc2626|#ef4444/i.test(css), 'controls must never be red (see slaprf-ui-design skill)');
+  assert.match(css, /\.btn-armed svg,[\s\S]*?color: var\(--accent\)/, '.btn-armed must render its icon in the accent color');
+  assert.match(css, /\.btn-danger \{[\s\S]*?color: var\(--text\);/, '.btn-danger must use neutral text');
+  for (const m of html.matchAll(/<button[^>]*class="btn[^"]*"[^>]*>/g)) {
+    assert.match(m[0], /data-icon="[a-z]+"/, `button missing data-icon: ${m[0]}`);
+  }
+  assert.ok(!/[\u2605\u{1F512}\u26A1]/u.test(html + appJs), 'no emoji or decorative glyphs in UI');
+});
+
 test('refreshStatus renders SoftAP mode and unlocked UID cleanly', async () => {
   const { api, elements } = loadPortal(async (url) => {
     assert.equal(url, './status');

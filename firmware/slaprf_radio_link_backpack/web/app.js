@@ -3,6 +3,42 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // Stroke SVG bodies copied verbatim from web/src/core/icons.ts (keep in sync).
+  const ICONS = {
+    unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
+    wifi: '<path d="M5 12.85a11 11 0 0 1 14 0"/><path d="M1.8 9.2a16 16 0 0 1 20.4 0"/><path d="M8.5 16.4a6 6 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor" stroke="none"/>',
+    reset: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+    trash: '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+    power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  };
+
+  function iconSvg(name, size = 14) {
+    const body = ICONS[name];
+    if (!body) return '';
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+  }
+
+  function makeBtn(cls, icon, label, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.innerHTML = iconSvg(icon) + '<span></span>';
+    const sp = b.querySelector && b.querySelector('span');
+    if (sp) sp.textContent = label;
+    else b.textContent = label;
+    b.onclick = onClick;
+    return b;
+  }
+
+  function setBtnLabel(btn, label) {
+    const sp = btn && btn.querySelector ? btn.querySelector('span') : null;
+    if (sp) sp.textContent = label;
+    else if (btn) btn.textContent = label;
+  }
+
   let bpKey = '';
   try {
     bpKey = sessionStorage.getItem('bpKey') || '';
@@ -127,7 +163,7 @@
   async function scanWifi(trigger) {
     const btn = $('scanBtn');
     btn.disabled = true;
-    btn.textContent = 'Scanning…';
+    setBtnLabel(btn, 'Scanning…');
     try {
       const r = await api('./wifi/scan' + (trigger ? '?trigger=1' : ''));
       const d = await r.json();
@@ -138,7 +174,7 @@
       }
     } catch (_) {}
     btn.disabled = false;
-    btn.textContent = 'Scan';
+    setBtnLabel(btn, 'Scan');
   }
 
   async function loadSaved() {
@@ -162,15 +198,9 @@
         meta.textContent = n.active ? 'Connected' : '';
         const acts = document.createElement('div');
         acts.className = 'acts';
-        const jb = document.createElement('button');
-        jb.className = 'btn btn-sm';
-        jb.textContent = 'Join';
+        const jb = makeBtn('btn btn-sm', 'wifi', 'Join', () => connectSaved(n.ssid));
         jb.hidden = Boolean(n.active);
-        jb.onclick = () => connectSaved(n.ssid);
-        const fb = document.createElement('button');
-        fb.className = 'btn btn-sm btn-ghost';
-        fb.textContent = 'Forget';
-        fb.onclick = () => forgetWifi(n.ssid);
+        const fb = makeBtn('btn btn-sm btn-ghost', 'trash', 'Forget', () => forgetWifi(n.ssid));
         acts.append(jb, fb);
         row.append(left, meta, acts);
         el.appendChild(row);
@@ -334,6 +364,9 @@
 
   function bindEvents() {
     if (bpKey && $('keyIn')) $('keyIn').value = bpKey;
+    document.querySelectorAll('[data-icon]').forEach((btn) => {
+      if (btn.insertAdjacentHTML) btn.insertAdjacentHTML('afterbegin', iconSvg(btn.dataset.icon));
+    });
     document.querySelectorAll('.tab').forEach((btn) => {
       btn.addEventListener('click', () => setTab(btn.dataset.tab, btn));
     });
