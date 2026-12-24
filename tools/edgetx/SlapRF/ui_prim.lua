@@ -911,6 +911,33 @@ function M.drawMonoText(x, y, txt, dW, cW, flags, rightAlign)
   return tw
 end
 
+-- Shared Profile screen (Practice/Race Pilot & Director) so all 4 color apps render identically.
+function M.drawProfile(ctx)
+  local C = ctx.C
+  local btns = ctx.buttons
+  ctx.addBackBtn(8, 5, 34, 26, ctx.onBack)
+  if btns[#btns] then btns[#btns].touchOnly = true end
+  lcd.drawText(50, M.vcenter(0, 36, FH_STD), ctx.title or "Profile", C.TEXT + BOLD)
+  local paired = ctx.paired ~= false
+  local uidStr = ctx.uid or ""
+  ctx.drawPill(380, 6, 92, 24, paired and "PAIRED" or "UNPAIRED", paired and C.GOOD or C.TEXT2, paired and C.GOOD_BG or C.SURF2, paired and C.GOOD_BORD or C.BORDER, C.SURF)
+
+  ctx.drawBox(8, 44, LCD_W - 16, 126, C.SURF, C.BORDER, 8)
+  lcd.drawText(22, 52, ctx.name or "Pilot", C.TEXT + MIDSIZE)
+  if paired then
+    local ch = (ctx.ch and ctx.ch ~= "") and ctx.ch or "--"
+    local hasCh = (ch ~= "--" and ch ~= "PIT")
+    ctx.drawPill(382, 52, 78, 22, ch, hasCh and C.CH_FG or C.MUTED, hasCh and C.CH_BG or C.SURF2, hasCh and C.CH_BD or C.BORDER, C.SURF)
+  end
+  lcd.drawText(22, 92, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
+  lcd.drawText(22, 114, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
+  lcd.drawText(22, 144, "Sign out keeps your ELRS bind; Unpair clears it from this pilot", C.MUTED + SMLSIZE)
+
+  if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
+  ctx.addActionBtn(8, 182, 228, 54, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
+  ctx.addActionBtn(244, 182, 228, 54, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN

@@ -3990,34 +3990,19 @@ local function drawColorUI(now)
       end
     end
   elseif tab == 4 then
-    addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
-    buttons[#buttons].touchOnly = true
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "Director Profile", C_TEXT + BOLD)
     local paired = (wiz.mySlot > 0 and wiz.myName ~= "")
     local uidStr = (wiz.elrsGogglesUid and wiz.elrsGogglesUid ~= "") and wiz.elrsGogglesUid or ((wiz.elrsRadioUid and wiz.elrsRadioUid ~= "") and wiz.elrsRadioUid or "")
-    drawPill(380, 6, 92, 24, paired and "PAIRED" or "UNPAIRED", paired and C_GOOD or C_TEXT2, paired and C_GOOD_BG or C_SURF2, paired and C_GOOD_BORD or C_BORDER, C_SURF)
-
-    drawBox(8, 44, LCD_W - 16, 126, C_SURF, C_BORDER, 8)
-    lcd.drawText(22, 52, paired and clipStr(wiz.myName, 18) or "Director Only", C_TEXT + MIDSIZE)
-    if paired then
-      local hasCh = (wiz.myCh ~= nil and wiz.myCh ~= "" and wiz.myCh ~= "--")
-      drawPill(382, 52, 78, 22, hasCh and wiz.myCh or "--", hasCh and C_SEM.INFO or C_MUTED, hasCh and C_SEM.INFO_BG or C_SURF2, hasCh and C_SEM.INFO_BORD or C_BORDER, C_SURF)
-    end
-    lcd.drawText(22, 92, "RADIO EXPRESSLRS UID (6-BYTE)", C_MUTED + SMLSIZE)
-    lcd.drawText(22, 114, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C_ACCENT or C_TEXT2) + BOLD)
-    lcd.drawText(22, 144, "Sign out keeps your ELRS bind; Unpair clears it from this pilot", C_MUTED + SMLSIZE)
-
-    if focusIdx == 0 then focusIdx = #buttons + 1 end
-    addIconBtn(8, 182, 228, 54, "SIGN OUT", "signout", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
-      tab = 0
-      setToast("Signed Out", 120)
-      openWizard(1, false)
-    end, true, "PROFILE_SIGNOUT", true, 8)
-    addIconBtn(244, 182, 228, 54, "UNPAIR", "unlink", C_BAD, C_SURF2, C_TEXT, C_BORD_HI, function()
-      unpairConfirm = true
-      focusIdx = 0
-      uiDirty = true
-    end, true, "PROFILE_UNPAIR", true, 8)
+    _P.drawProfile({
+      title = "Director Profile", paired = paired, uid = uidStr,
+      name = paired and clipStr(wiz.myName, 18) or "Director Only", ch = wiz.myCh,
+      buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox, drawPill = drawPill, onBack = goBack,
+      addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, true, "BACK", true, 6, C_SURF) end,
+      addActionBtn = function(x, y, w, h, lbl, ico, col, fn, tgt) addIconBtn(x, y, w, h, lbl, ico, col, C_SURF2, C_TEXT, C_BORD_HI, fn, true, tgt, true, 8) end,
+      onSignOut = function() tab = 0; setToast("Signed Out", 120); openWizard(1, false) end,
+      onUnpair = function() unpairConfirm = true; focusIdx = 0; uiDirty = true end,
+      C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD, CH_FG=C_SEM.INFO, CH_BG=C_SEM.INFO_BG, CH_BD=C_SEM.INFO_BORD },
+    })
 
   elseif tab == 5 then
     local ATT_LABELS = { [0] = "OUT", [1] = "IN", [2] = "AWAY", [3] = "DNC", [4] = "DQ", [5] = "FF" }

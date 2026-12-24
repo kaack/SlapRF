@@ -2260,36 +2260,22 @@ local function drawColorUI(now)
   end
 
   if tab == 4 then
-    addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
-    buttons[#buttons].touchOnly = true
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilot Profile", C_TEXT + BOLD)
     local uidStr = (me.elrsGogglesUid and me.elrsGogglesUid ~= "") and me.elrsGogglesUid or ((me.elrsRadioUid and me.elrsRadioUid ~= "") and me.elrsRadioUid or "")
-    drawPill(380, 6, 92, 24, uidStr ~= "" and "PAIRED" or "UNPAIRED", uidStr ~= "" and C_GOOD or C_TEXT2, uidStr ~= "" and C_GOOD_BG or C_SURF2, uidStr ~= "" and C_GOOD_BORD or C_BORDER, C_SURF)
-
-    drawBox(8, 44, LCD_W - 16, 126, C_SURF, C_BORDER, 8)
-    lcd.drawText(22, 52, clipStr(me.name, 18), C_TEXT + MIDSIZE)
-    drawPill(382, 52, 78, 22, me.ch, me.ch ~= "PIT" and C_SEM.revFg or C_MUTED, me.ch ~= "PIT" and C_SEM.revBg or C_SURF2, me.ch ~= "PIT" and C_SEM.revBd or C_BORDER, C_SURF)
-    lcd.drawText(22, 92, "RADIO EXPRESSLRS UID (6-BYTE)", C_MUTED + SMLSIZE)
-    lcd.drawText(22, 114, uidStr ~= "" and uidStr or "Auto-bound from radio on claim", (uidStr ~= "" and C_TEXT or C_TEXT2) + BOLD)
-    lcd.drawText(22, 144, "Sign out keeps your ELRS bind; Unpair clears it from this pilot", C_MUTED + SMLSIZE)
-
-    if focusIdx == 0 then focusIdx = #buttons + 1 end
-    addIconBtn(8, 182, 228, 54, "SIGN OUT", "signout", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
-      me.switchingPilot = false
-      me.identityConfirmed = false
-      me.sessConfirmed = false
-      tab = 0
-      wizMode = false
-      claimMode = false
-      focusIdx = 0
-      setToast("Signed Out", 120)
-      lastPollTick = 0
-    end, "PROFILE_SIGNOUT", true, 8)
-    addIconBtn(244, 182, 228, 54, "UNPAIR", "unlink", C_BAD, C_SURF2, C_TEXT, C_BORD_HI, function()
-      unpairConfirm = true
-      focusIdx = 0
-      uiDirty = true
-    end, "PROFILE_UNPAIR", true, 8)
+    _P.drawProfile({
+      title = "Pilot Profile", paired = (uidStr ~= "" or (me.slot or 0) > 0), uid = uidStr,
+      name = clipStr(me.name, 18), ch = me.ch,
+      buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox, drawPill = drawPill, onBack = goBack,
+      addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, "BACK", true, 6, C_SURF) end,
+      addActionBtn = function(x, y, w, h, lbl, ico, col, fn, tgt) addIconBtn(x, y, w, h, lbl, ico, col, C_SURF2, C_TEXT, C_BORD_HI, fn, tgt, true, 8) end,
+      onSignOut = function()
+        me.switchingPilot = false; me.identityConfirmed = false; me.sessConfirmed = false
+        tab = 0; wizMode = false; claimMode = false; focusIdx = 0
+        setToast("Signed Out", 120); lastPollTick = 0
+      end,
+      onUnpair = function() unpairConfirm = true; focusIdx = 0; uiDirty = true end,
+      C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD, CH_FG=C_SEM.revFg, CH_BG=C_SEM.revBg, CH_BD=C_SEM.revBd },
+    })
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
     lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
