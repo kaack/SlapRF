@@ -2392,12 +2392,13 @@ local function drawColorUI(now)
 
       local curY = 70
       local drawnRows = 0
+      local prevHadBreak = false
       local function drawZigzag(x1, x2, cy, col)
         local pt = lcd.drawPoint
         if not pt then lcd.drawLine(x1, cy, x2, cy, DOTTED, col); return end
         for x = x1, x2 do
-          local m = (x - x1) % 8
-          local dy = (m <= 2) and (m - 2) or ((m <= 6) and (2 - (m - 2)) or (m - 6 - 2))
+          local m = (x - x1) % 12
+          local dy = (m <= 3) and (-m) or ((m <= 9) and (m - 6) or (12 - m))
           pt(x, cy + dy, col)
         end
       end
@@ -2435,9 +2436,10 @@ local function drawColorUI(now)
           end
           lcd.drawFilledRectangle(9, ry, rowW - 2, 34, C_SURF2)
           drawChevron(18, ry + 17, 1, 4, C_ACCENT)
-        elseif i > 1 then
+        elseif i > 1 and not prevHadBreak then
           lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
         end
+        prevHadBreak = false
         local rowSp = me.splitCache and me.splitCache[absIdx]
         if not r then
           lcd.drawText(30, vcenter(ry, 34, FH_SML), "...", C_MUTED + SMLSIZE)
@@ -2483,12 +2485,10 @@ local function drawColorUI(now)
           end
         end
         curY = curY + 34
-        -- Half-row zigzag Break divider (18px tall) with duration pill, matching web app
+        -- Half-row zigzag Break divider (20px tall, same C_SURF background, no borders, no pill)
         local bSec = rowSp and rowSp.breakSec or 0
-        if bSec > 0 and i < cnt and curY + 18 <= 240 then
+        if bSec > 0 and i < cnt and curY + 20 <= 240 then
           local by = curY
-          lcd.drawFilledRectangle(9, by, rowW - 2, 18, C_BG)
-          lcd.drawLine(9, by, 8 + rowW - 1, by, SOLID, C_BORDER)
           local bLbl = "Break"
           if bSec >= 60 then
             local bm = math.floor(bSec / 60)
@@ -2497,13 +2497,14 @@ local function drawColorUI(now)
           elseif bSec > 1 then
             bLbl = string.format("Break  %ds", bSec)
           end
-          local pw = math.max(54, math.min(116, #bLbl * 6 + 16))
+          local tw = measureTextW(bLbl, SMLSIZE, true)
           local midX = 8 + math.floor(rowW / 2)
-          local px0 = midX - math.floor(pw / 2)
-          drawZigzag(14, px0 - 6, by + 9, C_BORD_HI)
-          drawZigzag(px0 + pw + 6, 8 + rowW - 14, by + 9, C_BORD_HI)
-          drawPill(px0, by + 2, pw, 15, bLbl, C_MUTED, C_SURF, C_BORDER, C_BG, true)
-          curY = curY + 18
+          local gapHalf = math.floor(tw / 2) + 10
+          drawZigzag(14, midX - gapHalf, by + 10, C_BORD_HI)
+          drawZigzag(midX + gapHalf, 8 + rowW - 14, by + 10, C_BORD_HI)
+          lcd.drawText(midX, vcenter(by, 20, FH_SML), bLbl, C_TEXT2 + CENTER + SMLSIZE)
+          curY = curY + 20
+          prevHadBreak = true
         end
       end
       me.histDrawnRows = drawnRows
