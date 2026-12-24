@@ -1357,45 +1357,31 @@ local function slotDisplayWho(sl)
 end
 
 local function channelCardAppearance(sl, isWizard)
-  -- sl.st: 0=OPEN (hollow/dark), 1=SOLO_YOU (solid), 2=1_OTHER (solid), 3=SHARED_YOU (solid), 4=MULTI_OTHERS (solid)
+  -- Matches Director Channel Chooser: big R1..R8 hero, subtle status/pilot subtitle underneath
+  -- sl.st: 0=OPEN, 1=SOLO_YOU, 2=1_OTHER, 3=SHARED_YOU, 4=MULTI_OTHERS
   local nm = slotDisplayWho(sl)
   if sl.othArm then
-    return clipStr(nm, 8), C_BAD_BG, C_BAD, C_BAD_BORD
+    return clipStr(nm ~= "" and nm or "IN AIR", 9), C_BAD_BG, C_BAD, C_BAD_BORD, C_BAD
   elseif sl.st == 1 then
-    return sl.youArm and "FLYING" or "YOU", C_SURF2, C_TEXT, C_GOOD_BORD
+    return sl.youArm and "FLYING" or "RELEASE", C_GOOD_BG, C_GOOD, C_GOOD_BORD, C_GOOD
   elseif sl.st == 3 then
-    return sl.youArm and "FLYING" or ("YOU+" .. clipStr(nm, 4)), C_SURF2, C_GOOD, C_GOOD_BORD
+    local sub = sl.youArm and "FLYING" or (nm ~= "" and ("+ " .. clipStr(nm, 7)) or "SHARED")
+    return sub, C_GOOD_BG, C_GOOD, C_GOOD_BORD, C_GOOD
   elseif sl.st == 0 then
-    return "--", C_BG, C_MUTED, C_BORDER
+    return "--", C_BG, C_TEXT, C_BORD_HI, C_MUTED
   else
-    return clipStr(nm, 8), C_SURF2, C_TEXT, C_BORD_HI
+    return clipStr(nm ~= "" and nm or "IN USE", 9), C_SURF, C_MUTED, C_BORDER, C_MUTED
   end
 end
 
 local function drawChannelCard(cx, cy, ch, sl, fn, hitKey)
-  local sub, bg, fg, bord = channelCardAppearance(sl, false)
+  local sub, bg, chFg, bord, subFg = channelCardAppearance(sl, false)
   local idx = #buttons + 1
   buttons[idx] = { x=cx, y=cy, w=112, h=78, label="R" .. tostring(ch) .. " " .. sub, target=hitKey, action=fn }
   local foc = (focusIdx == idx)
   drawBox(cx, cy, 112, 78, bg, foc and C_ACCENT or bord, 7)
-  local isMine = (sl.st == 1 or sl.st == 3)
-  if isMine then
-    lcd.drawFilledRectangle(cx + 5, cy + 12, 3, 54, C_GOOD)
-  end
-  local chCol = (sl.othArm and C_BAD) or (isMine and C_GOOD) or (sl.st == 0 and C_GOOD) or C_MUTED
-  lcd.drawText(cx + 104, cy + 6, "R" .. tostring(ch), chCol + RIGHT + SMLSIZE)
-  if sl.st == 3 and not sl.youArm then
-    local nm = slotDisplayWho(sl)
-    lcd.drawText(cx + 56, cy + 28, "YOU", C_GOOD + CENTER + BOLD)
-    if nm ~= "" then
-      lcd.drawText(cx + 56, cy + 50, "+ " .. clipStr(nm, 8), C_TEXT2 + CENTER + SMLSIZE)
-    end
-  elseif sl.st == 1 then
-    lcd.drawText(cx + 56, cy + 28, sl.youArm and "FLYING" or "YOU", C_TEXT + CENTER + BOLD)
-    lcd.drawText(cx + 56, cy + 50, "RELEASE", C_TEXT2 + CENTER + SMLSIZE)
-  else
-    lcd.drawText(cx + 56, cy + 34, sub ~= "" and sub or "OCCUPIED", fg + CENTER + BOLD)
-  end
+  lcd.drawText(cx + 56, cy + 14, "R" .. tostring(ch), chFg + CENTER + DBLSIZE)
+  lcd.drawText(cx + 56, cy + 52, sub, subFg + CENTER + SMLSIZE)
 end
 
 -- Ultra-low-LVGL Touch & Roller Keyboard (~78 LVGL ops total, well inside 135 STM32 watchdog ceiling!)
