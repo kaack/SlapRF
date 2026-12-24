@@ -406,38 +406,80 @@ export class RadioFlasher extends Component {
       </div>`;
   }
 
+  private renderFileWithLogoSvg(ext: ".bin" | ".lua"): string {
+    return `
+      <!-- File document with folded corner -->
+      <path d="M26 16h33l13 13v45a5 5 0 0 1-5 5H26a5 5 0 0 1-5-5V21a5 5 0 0 1 5-5Z" fill="var(--accent)" fill-opacity="0.07" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M59 16v10a3 3 0 0 0 3 3h10" fill="none" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.4" stroke-linejoin="round"/>
+      <!-- Official SlapRF brand mark inside file -->
+      <g transform="translate(34.5 25.5) scale(0.92)" stroke="var(--accent)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g transform="translate(0.6 -1.1)">
+          <path d="M18.21 16.30A8.2 8.2 0 1 1 13.30 5.79" stroke-width="2.15"/>
+          <circle cx="10.5" cy="13.5" r="1.8" fill="var(--accent)" stroke="none"/>
+          <path d="M10.5 13.5L15.2 9.8" stroke-width="2.15"/>
+          <path d="M15.77 7.22A8.2 8.2 0 0 1 18.70 13.50" stroke-width="2.15"/>
+          <path d="M17.64 4.36A11.6 11.6 0 0 1 22.09 13.90" stroke-width="2.15" opacity="0.65"/>
+        </g>
+      </g>
+      <!-- Extension pill (.bin / .lua) -->
+      <rect x="29" y="57" width="35" height="15" rx="4" fill="var(--accent)" fill-opacity="0.16" stroke="var(--accent)" stroke-opacity="0.5" stroke-width="1"/>
+      <text x="46.5" y="67.8" text-anchor="middle" fill="var(--accent)" font-family="var(--font-mono, monospace)" font-size="10" font-weight="700">${ext}</text>
+      <!-- Dashed arrow pointing into the radio -->
+      <path d="M81 48H114" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
+      <polyline points="109 43 115 48 109 53" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+
+  private renderRadioShellSvg(): string {
+    return `
+      <!-- Radio shoulder switches & angled whip antenna -->
+      <rect x="131" y="18.5" width="13" height="3.5" rx="1.5" fill="currentColor" fill-opacity="0.22"/>
+      <rect x="178" y="18.5" width="13" height="3.5" rx="1.5" fill="currentColor" fill-opacity="0.22"/>
+      <path d="M161 21L170 9" stroke="currentColor" stroke-opacity="0.45" stroke-width="2.3" stroke-linecap="round"/>
+      <!-- Radio transmitter body -->
+      <rect x="124" y="21" width="74" height="57" rx="10" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.5"/>
+      <!-- Subtle dual gimbals framing the center -->
+      <circle cx="137.5" cy="43" r="8.5" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.3"/>
+      <circle cx="137.5" cy="43" r="2.2" fill="currentColor" fill-opacity="0.22"/>
+      <circle cx="184.5" cy="43" r="8.5" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.3"/>
+      <circle cx="184.5" cy="43" r="2.2" fill="currentColor" fill-opacity="0.22"/>`;
+  }
+
   private renderPictorialBackpack(): string {
     return `
       <svg viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <rect x="20" y="20" width="74" height="56" rx="9" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5"/>
-        <rect x="31" y="30" width="52" height="24" rx="4" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-        <circle cx="42" cy="65" r="5" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.4"/>
-        <circle cx="72" cy="65" r="5" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.4"/>
-        <path d="M57 20V11" stroke="currentColor" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M98 48H132" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
-        <polyline points="127 43 133 48 127 53" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <rect x="138" y="26" width="62" height="44" rx="8" fill="var(--accent)" fill-opacity="0.08" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1.5"/>
-        <path d="M160 44a13 13 0 0 1 18 0" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
-        <path d="M164 50a7.5 7.5 0 0 1 10 0" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
-        <circle cx="169" cy="56" r="2" fill="var(--accent)"/>
+        ${this.renderFileWithLogoSvg(".bin")}
+        ${this.renderRadioShellSvg()}
+        <!-- Internal TX Backpack Wi-Fi chip inside the radio -->
+        <line x1="155" y1="41" x2="155" y2="45" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="161" y1="41" x2="161" y2="45" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="167" y1="41" x2="167" y2="45" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="155" y1="67" x2="155" y2="71" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="161" y1="67" x2="161" y2="71" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="167" y1="67" x2="167" y2="71" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="146" y1="50" x2="150" y2="50" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="146" y1="56" x2="150" y2="56" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="146" y1="62" x2="150" y2="62" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="172" y1="50" x2="176" y2="50" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="172" y1="56" x2="176" y2="56" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="172" y1="62" x2="176" y2="62" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <rect x="150" y="45" width="22" height="22" rx="3.5" fill="var(--accent)" fill-opacity="0.14" stroke="var(--accent)" stroke-width="1.6"/>
+        <path d="M155.5 55.5a8 8 0 0 1 11 0" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M158 58.8a4.5 4.5 0 0 1 6 0" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="161" cy="62" r="1.4" fill="var(--accent)"/>
       </svg>`;
   }
 
   private renderPictorialLua(): string {
     return `
       <svg viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M40 20h34l14 14v42a6 6 0 0 1-6 6H40a6 6 0 0 1-6-6V26a6 6 0 0 1 6-6Z" fill="var(--accent)" fill-opacity="0.08" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1.5"/>
-        <line x1="46" y1="29" x2="46" y2="39" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-        <line x1="54" y1="29" x2="54" y2="39" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-        <line x1="62" y1="29" x2="62" y2="39" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-        <rect x="44" y="51" width="34" height="18" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.1"/>
-        <path d="M96 48H126" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
-        <polyline points="121 43 127 48 121 53" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <rect x="134" y="20" width="66" height="56" rx="9" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5"/>
-        <rect x="143" y="29" width="48" height="28" rx="4" fill="currentColor" fill-opacity="0.12" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.2"/>
-        <line x1="150" y1="38" x2="184" y2="38" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-        <line x1="150" y1="45" x2="174" y2="45" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.6" stroke-linecap="round"/>
-        <line x1="150" y1="51" x2="179" y2="51" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+        ${this.renderFileWithLogoSvg(".lua")}
+        ${this.renderRadioShellSvg()}
+        <!-- Internal SD card inside the radio -->
+        <path d="M152 43h13l6 6v19a3 3 0 0 1-3 3h-16a3 3 0 0 1-3-3V46a3 3 0 0 1 3-3Z" fill="var(--accent)" fill-opacity="0.14" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="154.5" y1="47.5" x2="154.5" y2="53" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="158.5" y1="47.5" x2="158.5" y2="53" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="162.5" y1="47.5" x2="162.5" y2="53" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
+        <rect x="153.5" y="58" width="13" height="8" rx="1.8" fill="var(--accent)" fill-opacity="0.20" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1.1"/>
       </svg>`;
   }
 
