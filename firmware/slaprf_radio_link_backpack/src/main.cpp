@@ -1898,14 +1898,16 @@ static String buildStatusJson()
   int rssi = wifiUp ? WiFi.RSSI() : 0;
   bool live = gServerKnown && ((millis() - gLastOkMs) < 5000);
 
-  char buf[460];
+  char buf[520];
   snprintf(
     buf, sizeof(buf),
-    "{\"version\":\"%s\",\"ssid\":\"%s\",\"savedCount\":%u,\"ip\":\"%u.%u.%u.%u\",\"rssi\":%d,"
+    "{\"version\":\"%s\",\"uid\":\"%s\",\"uidSynced\":%s,\"ssid\":\"%s\",\"savedCount\":%u,\"ip\":\"%u.%u.%u.%u\",\"rssi\":%d,"
     "\"configuredHost\":\"%s\",\"configuredPort\":%u,\"discoveredIp\":\"%u.%u.%u.%u\","
     "\"serverPort\":%u,\"connected\":%s,\"authRequired\":%s,\"mode\":\"%s\",\"label\":\"%s\","
     "\"frameBytes\":%u,\"freeHeap\":%u}",
     SLAPRF_BP_VERSION,
+    gCfg.uidHex,
+    gElrsUidSynced ? "true" : "false",
     gCfg.wifiSsid,
     (unsigned)gCfg.savedCount,
     ip[0], ip[1], ip[2], ip[3],
@@ -2042,6 +2044,17 @@ static void setupWebRoutes()
 
   gWeb.on("/slaprf", HTTP_GET, handleSlaprf);
   gWeb.on("/status", HTTP_GET, handleSlaprf);
+  auto handleResetUid = []() {
+    uint8_t mac[6] = {0};
+    WiFi.macAddress(mac);
+    snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    gElrsUidSynced = false;
+    saveConfigToEEPROM();
+    logBpTrace("RESET_UID %s", gCfg.uidHex);
+    gWeb.send(200, "application/json", buildStatusJson());
+  };
+  gWeb.on("/reset-uid", HTTP_POST, handleResetUid);
+  gWeb.on("/reset-uid", HTTP_GET, handleResetUid);
   gWeb.on("/trace", HTTP_GET, []() {
     String out = "";
     for (uint8_t i = 0; i < 16; ++i)
