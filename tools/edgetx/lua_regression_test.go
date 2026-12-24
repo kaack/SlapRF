@@ -436,7 +436,36 @@ do
   sigMod.handleColorEvent(sig, EVT_VIRTUAL_ENTER, {})
 end
 
--- 4) Mono Director apps + Signals
+-- 4) Practice Pilot Color (pp_color.lua) smoke test including My Laps sub-page 0xFD (AVG LAP + last 3 laps)
+do
+  local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(prim, netUi)
+  pp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 1, myName = "OneEye" })
+  pp.run(0, nil)
+  -- Enter My Laps (first menu row) and push Page 0x15 offset 4 (0xFD extended frame)
+  nowTick = nowTick + 5
+  pp.run(EVT_VIRTUAL_ENTER, nil)
+  local d = { 0xEA, 0xCE, 0x53, 0x15, 0x0B, 1, 0x18, 0, 1, 1 }
+  local nm = "OneEye "
+  for i = 1, 7 do d[10 + i] = string.byte(nm, i) end
+  d[18] = 140
+  d[19] = 0x35; d[20] = 0x05 -- 13.33s
+  d[21] = 0x33; d[22] = 0x05 -- 13.31s
+  d[23] = 0x9B; d[24] = 0x0F -- 39.95s
+  d[25] = 0xFD
+  d[26] = 0x68; d[27] = 0x05 -- 13.84s avg
+  -- Last 3 laps: L140=13.33s, L139=13.52s, L138=13.31s
+  d[28] = 140; d[29] = 0; d[30] = 0x35; d[31] = 0x05
+  d[32] = 139; d[33] = 0; d[34] = 0x48; d[35] = 0x05
+  d[36] = 138; d[37] = 0; d[38] = 0x33; d[39] = 0x05
+  for i = 40, 56 do d[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+end
+
+-- 5) Mono Director apps + Signals
 do
   LCD_W, LCD_H = 128, 64
   lcd.RGB = nil

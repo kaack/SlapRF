@@ -3230,6 +3230,9 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 			if (offset & 0x0F) == 2 {
 				return s.encodePagePilotProfile(page, mySlot, ackSeq)
 			}
+			if (offset & 0x0F) == 4 {
+				return s.encodePagePracPilotMyLaps(mySlot, ackSeq)
+			}
 			return s.encodePagePracPilotMain(mySlot, ackSeq)
 		case radioPagePracPilotHist:
 			return s.encodePagePracPilotHist(mySlot, offset, ackSeq)
@@ -4870,6 +4873,46 @@ func (s *Server) encodePagePracPilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 	pkt[2] = flags
 	pkt[4] = ((uint8(myBand) & 0x07) << 4) | (myCh & 0x0F)
 	radioPutFixedASCII(pkt[8:15], myCallsign)
+	return pkt
+}
+
+// encodePagePracPilotMyLaps packs Page `0x15` sub-page `offset == 4` (`54` bytes):
+// reuses pkt[0..21] from encodePagePracPilotMain and replaces pkt[22..53] with:
+//   - [22]:     0xFD magic marker ("My Laps Extended")
+//   - [23..24]: avgLapCs (uint16 LE, average of valid laps for mySlot)
+//   - [25..36]: last 3 valid laps in reverse chronological order (3 x 4 bytes: lapNum u16 LE, lapCs u16 LE)
+func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	pkt := s.encodePagePracPilotMain(mySlot, ackSeq)
+	for i := 22; i < RadioDirectorFrameLen; i++ {
+		pkt[i] = 0
+	}
+	pkt[22] = 0xFD
+
+	pm := s.activeEngine().PracticeSnapshot()
+	sess := radioBFFDisplayPractice(&pm)
+	if sess == nil {
+		return pkt
+	}
+	var sumSec float64
+	validCnt := 0
+	recIdx := 0
+	for i := len(sess.Laps) - 1; i >= 0; i-- {
+		lp := sess.Laps[i]
+		if lp.SlotIndex != mySlot || lp.Invalidated || lp.LapTimeSec <= 0 {
+			continue
+		}
+		sumSec += lp.LapTimeSec
+		validCnt++
+		if recIdx < 3 {
+			base := 25 + recIdx*4
+			binary.LittleEndian.PutUint16(pkt[base:base+2], radioClampU16(lp.LapNumber))
+			binary.LittleEndian.PutUint16(pkt[base+2:base+4], radioSecToCs(lp.LapTimeSec))
+			recIdx++
+		}
+	}
+	if validCnt > 0 {
+		binary.LittleEndian.PutUint16(pkt[23:25], radioSecToCs(sumSec/float64(validCnt)))
+	}
 	return pkt
 }
 

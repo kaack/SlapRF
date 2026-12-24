@@ -417,6 +417,7 @@ local function activeBaseOffset()
   if claimMode or (wizMode and wizStep == 1) then return nextClaimPollOffset() end
   if not me.identityConfirmed or not me.sessConfirmed then return 3 end
   if pendingStepAfterClaim > 0 then return 0 end
+  if not wizMode and not claimMode and tab == 1 then return 4 end
   if not wizMode and not claimMode and tab == 3 then return 0x80 + bit32.band(me.histScroll or 0, 0x1F) end
   if not wizMode and not claimMode and tab == 4 then return 2 end
   if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
@@ -589,14 +590,27 @@ local function parseMainPage(d)
   me.pbCs = (d[21] or 0) + (d[22] or 0) * 256
   me.best3Cs = (d[23] or 0) + (d[24] or 0) * 256
 
-  for ch = 1, 8 do
-    local base = 25 + (ch - 1) * 4
-    local rawSt = d[base] or 0
-    local sl = me.rbSlots[ch]
-    sl.st = bit32.band(rawSt, 0x07)
-    sl.youArm = bit32.btest(rawSt, 0x40)
-    sl.othArm = bit32.btest(rawSt, 0x80)
-    sl.who = readAscii(d, base + 1, 3)
+  if (d[25] or 0) == 0xFD then
+    me.avgCs = (d[26] or 0) + (d[27] or 0) * 256
+    me.recent3 = {}
+    for k = 0, 2 do
+      local base = 28 + k * 4
+      local lNum = (d[base] or 0) + (d[base + 1] or 0) * 256
+      local lCs  = (d[base + 2] or 0) + (d[base + 3] or 0) * 256
+      if lNum > 0 and lCs > 0 then
+        me.recent3[#me.recent3 + 1] = { num = lNum, cs = lCs }
+      end
+    end
+  else
+    for ch = 1, 8 do
+      local base = 25 + (ch - 1) * 4
+      local rawSt = d[base] or 0
+      local sl = me.rbSlots[ch]
+      sl.st = bit32.band(rawSt, 0x07)
+      sl.youArm = bit32.btest(rawSt, 0x40)
+      sl.othArm = bit32.btest(rawSt, 0x80)
+      sl.who = readAscii(d, base + 1, 3)
+    end
   end
 
   if pendingStepAfterClaim > 0 then
@@ -2001,25 +2015,30 @@ local function drawColorUI(now)
     lcd.drawText(24, 48, me.laps > 0 and string.format("LAST LAP  |  %d LAPS", me.laps) or "LAST LAP  |  --", C_MUTED + SMLSIZE)
     lcd.drawText(24, 67, fmtCs(me.lastCs), (me.isNewPb and C_ACCENT or C_TEXT) + DBLSIZE)
 
-    lcd.drawText(LCD_W - 18, 50, (me.ch ~= "PIT" and me.ch or "--") .. (me.freq > 0 and ("  " .. tostring(me.freq)) or ""), C_TEXT + RIGHT + MIDSIZE)
-    local trackLine = "IN PITS (MUTED)"
     if collisionNow then
-      trackLine = "! CO-PILOT IN AIR !"
-    elseif armedNow and me.onTrack then
-      trackLine = "ARMED - TRACKING YOU"
-    elseif me.otherArmed then
-      trackLine = "SHARED - CO-PILOT FLYING"
-    elseif me.onTrack and me.chShared then
-      trackLine = "SHARED - ARM TO TRACK"
-    elseif me.onTrack then
-      trackLine = "ON TRACK"
+      lcd.drawText(LCD_W - 18, 52, (me.ch ~= "PIT" and me.ch or "--") .. (me.freq > 0 and ("  " .. tostring(me.freq)) or ""), C_TEXT + RIGHT + MIDSIZE)
+      lcd.drawText(LCD_W - 18, 82, "! CO-PILOT IN AIR !", C_BAD + RIGHT + SMLSIZE)
+    elseif me.recent3 and #me.recent3 > 0 then
+      -- Last 3 laps in reverse chronological order on the right side of the Last Lap card
+      local startY = (#me.recent3 == 1) and 68 or ((#me.recent3 == 2) and 58 or 48)
+      for ri = 1, math.min(3, #me.recent3) do
+        local lp = me.recent3[ri]
+        local ry = startY + (ri - 1) * 18
+        local isPb = (me.pbCs > 0 and lp.cs == me.pbCs)
+        local timeTxt = fmtCs(lp.cs)
+        local timeW = _P.measureTextW(timeTxt, SMLSIZE, false)
+        lcd.drawText(LCD_W - 18, ry, timeTxt, (ri == 1 and C_TEXT or C_TEXT2) + RIGHT + SMLSIZE)
+        lcd.drawText(LCD_W - 18 - timeW - 8, ry, "L" .. tostring(lp.num), (isPb and C_WARN or C_MUTED) + RIGHT + SMLSIZE)
+      end
+    else
+      local trackLine = (me.onTrack and me.ch ~= "PIT") and "ON TRACK" or "IN PITS"
+      lcd.drawText(LCD_W - 18, 68, trackLine, C_MUTED + RIGHT + SMLSIZE)
     end
-    lcd.drawText(LCD_W - 18, 82, trackLine, statusCol + RIGHT + SMLSIZE)
 
     local boxes = {
       { t="PERSONAL BEST", v=fmtCs(me.pbCs),    c=C_TEXT },
       { t="BEST 3-CONSEC", v=fmtCs(me.best3Cs), c=C_TEXT },
-      { t="ELRS LINK",     v=me.hasElrs and "OSD+VTX" or "SETUP", c=me.hasElrs and C_GOOD or C_WARN },
+      { t="AVG LAP",       v=fmtCs(me.avgCs),   c=C_TEXT },
     }
     for i = 1, 3 do
       local bx = 8 + (i - 1) * 157
@@ -2132,7 +2151,7 @@ local function drawColorUI(now)
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
     or (tab == 0 and "Select a section above  |  Open Profile to sign out"
       or (me.chShared and "Practice Pilot  |  Arming CH5 claims shared-channel lap tracking"
-        or ("Practice Pilot  |  Live laps & ELRS Goggles OSD active on " .. me.ch)))
+        or ("Practice Pilot  |  Live lap timing on " .. me.ch)))
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
   lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
   lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
