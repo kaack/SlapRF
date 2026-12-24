@@ -4057,7 +4057,7 @@ local function run(event, touch)
     if IS_COLOR and not uiDirty then
       return 0
     end
-  elseif IS_COLOR and not uiDirty and (now - lastDrawTick) < 20 then
+  elseif IS_COLOR and not uiDirty and (now - lastDrawTick) < ((tab == 6) and 4 or 20) then
     return 0
   end
   uiDirty = false

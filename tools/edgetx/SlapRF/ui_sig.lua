@@ -34,7 +34,7 @@ local function levelToDbm(lvl)
 end
 
 local function newPilotTrace()
-  return { slot = 0, ch = "--", above = false, lastLvl = 5, ring = {}, head = 0, count = 0 }
+  return { slot = 0, ch = "--", above = false, lastLvl = 5, ring = {}, head = 0, count = 0, pending = {} }
 end
 
 function M.newState()
@@ -52,6 +52,9 @@ function M.newState()
     pilotCount = 0,
     pilots = { newPilotTrace(), newPilotTrace(), newPilotTrace(), newPilotTrace() },
     monoEditThr = false,
+    lastStepTick = 0,
+    stepPeriod = 10,
+    scrollFrac = 0,
   }
 end
 
@@ -59,11 +62,14 @@ function M.resetBuffers(sig)
   if not sig then return end
   sig.seq = nil
   sig.lastModeKey = -1
+  sig.scrollFrac = 0
+  sig.lastStepTick = getTime and getTime() or 0
   for i = 1, 4 do
     local p = sig.pilots[i]
     p.ring = {}
     p.head = 0
     p.count = 0
+    p.pending = {}
   end
 end
 
@@ -118,6 +124,7 @@ function M.parseFrame(sig, d, handleAck)
       p.ring = {}
       p.head = 0
       p.count = 0
+      p.pending = {}
     end
     p.slot = sl
     p.ch = chTxt
@@ -154,6 +161,7 @@ function M.parseFrame(sig, d, handleAck)
 
   if nSmp <= 0 then return true end
 
+  local nowT = getTime and getTime() or 0
   if isSolo then
     local pi = soloIdx + 1
     if pi >= 1 and pi <= 4 then
@@ -163,11 +171,17 @@ function M.parseFrame(sig, d, handleAck)
         p.ring = {}
         p.head = 0
         p.count = 0
+        p.pending = {}
         for k = 1, maxN do pushSample(p, raw[k] or 5) end
+        sig.lastStepTick = nowT
+        sig.scrollFrac = 0
       else
         local startK = maxN - delta + 1
         if startK < 1 then startK = 1 end
-        for k = startK, maxN do pushSample(p, raw[k] or 5) end
+        for k = startK, maxN do
+          p.pending[#p.pending + 1] = raw[k] or 5
+        end
+        while #p.pending > 24 do pushSample(p, table.remove(p.pending, 1)) end
       end
     end
   else
@@ -179,15 +193,55 @@ function M.parseFrame(sig, d, handleAck)
         p.ring = {}
         p.head = 0
         p.count = 0
+        p.pending = {}
         for k = 1, maxN do pushSample(p, raw[base + k] or 5) end
+        sig.lastStepTick = nowT
+        sig.scrollFrac = 0
       else
         local startK = maxN - delta + 1
         if startK < 1 then startK = 1 end
-        for k = startK, maxN do pushSample(p, raw[base + k] or 5) end
+        for k = startK, maxN do
+          p.pending[#p.pending + 1] = raw[base + k] or 5
+        end
+        while #p.pending > 24 do pushSample(p, table.remove(p.pending, 1)) end
       end
     end
   end
   return true
+end
+
+-- Drip-feed queued 10 Hz samples at steady cadence and compute sub-sample fractional
+-- scroll offset (0..1) so the waveform glides pixel-by-pixel at 20-25 FPS.
+function M.tick(sig, now)
+  if not sig then return end
+  now = now or (getTime and getTime() or 0)
+  if (sig.lastStepTick or 0) == 0 then sig.lastStepTick = now end
+  local qMax = 0
+  for i = 1, 4 do
+    local p = sig.pilots[i]
+    if p and p.pending and #p.pending > qMax then qMax = #p.pending end
+  end
+  local period = (qMax >= 7) and 4 or ((qMax >= 4) and 7 or 10)
+  sig.stepPeriod = period
+  local steps = 0
+  while qMax > 0 and (now - sig.lastStepTick) >= period and steps < 4 do
+    for i = 1, 4 do
+      local p = sig.pilots[i]
+      if p and p.pending and #p.pending > 0 then
+        pushSample(p, table.remove(p.pending, 1))
+      end
+    end
+    sig.lastStepTick = sig.lastStepTick + period
+    if (now - sig.lastStepTick) > period * 3 then sig.lastStepTick = now end
+    qMax = qMax - 1
+    steps = steps + 1
+  end
+  local elapsed = now - sig.lastStepTick
+  if qMax > 0 then
+    sig.scrollFrac = math.max(0, math.min(0.99, elapsed / period))
+  else
+    sig.scrollFrac = math.max(0, math.min(0.75, elapsed / 12))
+  end
 end
 
 function M.drawColor(sig, ctx)
@@ -338,8 +392,10 @@ function M.drawColor(sig, ctx)
   elseif not sig.gateOnline then
     lcd.drawText(cx + 84, cy + math.floor(ch / 2) - 8, "Start gate timer is offline", BOLD + C.MUTED)
   else
-    -- Plot live scrolling pilot traces (right-aligned so newest sample sits at cx + cw)
+    -- Plot live scrolling pilot traces with sub-sample smooth gliding
+    M.tick(sig, getTime and getTime() or 0)
     local stepX = cw / (RING_MAX - 1)
+    local frac = sig.scrollFrac or 0
     for i = 1, pCount do
       if (not showSolo) or (sig.scope == i) then
         local p = sig.pilots[i]
@@ -349,7 +405,8 @@ function M.drawColor(sig, ctx)
           local prevX, prevY = nil, nil
           for k = 1, p.count do
             local lvl = getSample(p, k)
-            local x = cx + math.floor((baseOffset + k - 1) * stepX + 0.5)
+            local x = cx + math.floor((baseOffset + k - 1 - frac) * stepX + 0.5)
+            if x < cx then x = cx elseif x > cx + cw then x = cx + cw end
             local y = lvlToY(lvl)
             if showSolo and lcd.drawPoint and (k % 2 == 0) then
               local fillCol = (lvl >= sig.enterLvl) and C.GREEN_BG or C.SURF2
@@ -364,13 +421,25 @@ function M.drawColor(sig, ctx)
             end
             prevX, prevY = x, y
           end
-          -- Live tip dot on right edge
-          if prevX and lcd.drawPoint then
+          -- Smoothly interpolated live tip extending to the right edge
+          local tipX, tipY = prevX, prevY
+          if prevX and p.pending and p.pending[1] and frac > 0.05 then
+            local nextLvl = p.pending[1]
+            local interpLvl = p.lastLvl + (nextLvl - p.lastLvl) * frac
+            tipX = cx + cw
+            tipY = lvlToY(interpLvl)
+            if lcd.drawPoint then
+              local segCol = (showSolo and interpLvl >= sig.enterLvl) and C.GREEN or col
+              pixLine(prevX, prevY, tipX, tipY, segCol)
+              if tipY > cy then pixLine(prevX, prevY - 1, tipX, tipY - 1, segCol) end
+            end
+          end
+          if tipX and lcd.drawPoint then
             local tipCol = p.above and C.GREEN or col
             for dy = -2, 2 do
               for dx = -2, 2 do
                 if dx * dx + dy * dy <= 4 then
-                  lcd.drawPoint(prevX + dx, prevY + dy, tipCol)
+                  lcd.drawPoint(tipX + dx, tipY + dy, tipCol)
                 end
               end
             end
