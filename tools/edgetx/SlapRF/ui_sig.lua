@@ -4,7 +4,8 @@
 
 local M = {}
 
-local RING_MAX = 64 -- 6.4 seconds of 10 Hz live oscilloscope history (~6.5px/sample)
+local RING_MAX = 300 -- 30 seconds of 10 Hz history (~3-5 crossings buffered for pause & scrub)
+local VIEW_LEN = 64  -- 6.4 seconds visible in chart viewport (~6.5px/sample)
 local BAND_CHARS = { [1]="R", [2]="F", [3]="E", [4]="A", [5]="I", [6]="B" }
 
 local function pixLine(x1, y1, x2, y2, col)
@@ -53,6 +54,8 @@ function M.newState()
     pilots = { newPilotTrace(), newPilotTrace(), newPilotTrace(), newPilotTrace() },
     monoEditMode = 0,
     dragMode = nil,   -- nil | "ent" | "ext" (Color chart jog-wheel drag handle)
+    paused = false,   -- freeze waveform to inspect & tune Enter/Exit on past crossings
+    panBack = 0,      -- samples panned backward from newest when paused (0..RING_MAX-VIEW_LEN)
     lastStepTick = 0,
     stepPeriod = 10,
     scrollFrac = 0,
@@ -65,6 +68,8 @@ function M.resetBuffers(sig)
   sig.lastModeKey = -1
   sig.scrollFrac = 0
   sig.primed = false
+  sig.paused = false
+  sig.panBack = 0
   sig.lastStepTick = getTime and getTime() or 0
   for i = 1, 4 do
     local p = sig.pilots[i]
@@ -185,7 +190,7 @@ function M.parseFrame(sig, d, handleAck)
   sig.seq = seq
   sig.lastModeKey = modeKey
 
-  if nSmp <= 0 then return true end
+  if nSmp <= 0 or sig.paused then return true end
 
   local nowT = getTime and getTime() or 0
   if isSolo then
@@ -266,6 +271,10 @@ end
 -- scroll offset (0..1) so the waveform glides pixel-by-pixel at 20-25 FPS.
 function M.tick(sig, now)
   if not sig then return end
+  if sig.paused then
+    sig.scrollFrac = 0
+    return
+  end
   now = now or (getTime and getTime() or 0)
   if (sig.lastStepTick or 0) == 0 then sig.lastStepTick = now end
   local qMax = 0
@@ -393,12 +402,35 @@ function M.drawColor(sig, ctx)
   local cardX, cardY, cardW, cardH = 8, 42, LCD_W - 16, 222
   drawBox(cardX, cardY, cardW, cardH, C.SURF, C.BORDER, 8)
 
-  -- Top legend row inside card: Gate ON/OFF badge + live pilot names (and dBm in Solo)
-  local stTxt = (sig.gateTimerId == 0) and "NO GATE" or (sig.gateOnline and "ON" or "OFF")
-  local stCol = (sig.gateTimerId == 0) and C.MUTED or (sig.gateOnline and C.GREEN or C.RED)
-  local stBg  = (sig.gateTimerId == 0) and C.SURF2 or (sig.gateOnline and C.GREEN_BG or C.RED_BG)
-  local stW   = (sig.gateTimerId == 0) and 54 or 32
-  drawPill(cardX + 8, cardY + 6, stW, 17, stTxt, stCol, stBg, stCol, C.SURF)
+  -- Top legend row inside card: interactive LIVE / PAUSED toggle pill + pilot names (and dBm in Solo)
+  local canPause = (sig.gateTimerId > 0 and sig.gateOnline)
+  local stTxt = (sig.gateTimerId == 0) and "NO GATE" or ((not sig.gateOnline) and "OFF" or (sig.paused and "PAUSED" or "LIVE"))
+  local stCol = (sig.gateTimerId == 0) and C.MUTED or ((not sig.gateOnline) and C.RED or (sig.paused and C.AMBER or C.GREEN))
+  local stBg  = (sig.gateTimerId == 0) and C.SURF2 or ((not sig.gateOnline) and C.RED_BG or (sig.paused and C.SURF2 or C.GREEN_BG))
+  local stW   = (sig.gateTimerId == 0) and 54 or ((not sig.gateOnline) and 32 or 52)
+  if canPause then
+    local pIdx = #buttons + 1
+    buttons[pIdx] = {
+      x = cardX + 8, y = cardY + 5, w = stW, h = 19,
+      target = "SIG_PAUSE", label = stTxt, bypass = true,
+      action = function()
+        sig.paused = not sig.paused
+        sig.panBack = 0
+        if not sig.paused then
+          sig.seq = nil
+          sig.primed = false
+          for i = 1, 4 do
+            sig.pilots[i].pending = {}
+            sig.pilots[i].pendCross = {}
+          end
+        end
+      end,
+    }
+    local pFoc = (getFocusIdx() == pIdx)
+    drawPill(cardX + 8, cardY + 5, stW, 19, stTxt, stCol, stBg, pFoc and C.ACCENT or stCol, C.SURF)
+  else
+    drawPill(cardX + 8, cardY + 5, stW, 19, stTxt, stCol, stBg, stCol, C.SURF)
+  end
 
   local lx = cardX + stW + 16
   local showSolo = (sig.scope >= 1 and sig.scope <= pCount)
@@ -461,20 +493,36 @@ function M.drawColor(sig, ctx)
   elseif not sig.gateOnline then
     lcd.drawText(cx + 58, cy + math.floor(ch / 2) - 8, "Start gate timer is offline", BOLD + C.MUTED)
   else
-    -- Plot live scrolling pilot traces with sub-sample smooth gliding
+    -- Plot live or paused/panned pilot traces (VIEW_LEN visible window out of 30s RING_MAX history)
     M.tick(sig, getTime and getTime() or 0)
-    local stepX = cw / (RING_MAX - 1)
-    local frac = sig.scrollFrac or 0
+    local stepX = cw / (VIEW_LEN - 1)
+    local frac = sig.paused and 0 or (sig.scrollFrac or 0)
+    local maxCount = 0
+    for i = 1, pCount do
+      if (not showSolo) or (sig.scope == i) then
+        local p = sig.pilots[i]
+        if p and p.slot > 0 and p.count > maxCount then maxCount = p.count end
+      end
+    end
+    local maxPan = math.max(0, maxCount - VIEW_LEN)
+    if (sig.panBack or 0) > maxPan then sig.panBack = maxPan end
+    if (sig.panBack or 0) < 0 then sig.panBack = 0 end
+    local panBack = sig.paused and (sig.panBack or 0) or 0
+
     for i = 1, pCount do
       if (not showSolo) or (sig.scope == i) then
         local p = sig.pilots[i]
         if p and p.slot > 0 and p.count >= 2 then
           local col = _P.pilotColor(p.slot)
-          local baseOffset = RING_MAX - p.count
+          local viewEnd = math.max(1, p.count - panBack)
+          local viewStart = math.max(1, viewEnd - VIEW_LEN + 1)
+          local visCount = viewEnd - viewStart + 1
+          local baseOffset = VIEW_LEN - visCount
           local prevX, prevY = nil, nil
-          for k = 1, p.count do
+          for j = 1, visCount do
+            local k = viewStart + j - 1
             local lvl, isCross = getSample(p, k)
-            local x = cx + math.floor((baseOffset + k - 1 - frac) * stepX + 0.5)
+            local x = cx + math.floor((baseOffset + j - 1 - frac) * stepX + 0.5)
             if x < cx then x = cx elseif x > cx + cw then x = cx + cw end
             local y = lvlToY(lvl)
             if prevX and lcd.drawPoint then
@@ -496,9 +544,9 @@ function M.drawColor(sig, ctx)
             end
             prevX, prevY = x, y
           end
-          -- Smoothly interpolated live tip extending to the right edge
+          -- Smoothly interpolated live tip extending to the right edge (live mode only)
           local tipX, tipY = prevX, prevY
-          if prevX and p.pending and p.pending[1] and frac > 0.02 then
+          if (not sig.paused) and prevX and p.pending and p.pending[1] and frac > 0.02 then
             local nextLvl = p.pending[1]
             local interpLvl = p.lastLvl + (nextLvl - p.lastLvl) * frac
             tipX = cx + cw
@@ -508,7 +556,7 @@ function M.drawColor(sig, ctx)
               if showSolo and tipY > cy then pixLine(prevX, prevY - 1, tipX, tipY - 1, col) end
             end
           end
-          if tipX and lcd.drawPoint then
+          if (not sig.paused) and tipX and lcd.drawPoint then
             for dy = -2, 2 do
               for dx = -2, 2 do
                 if dx * dx + dy * dy <= 4 then
@@ -519,6 +567,31 @@ function M.drawColor(sig, ctx)
           end
         end
       end
+    end
+
+    -- Paused history scrub controls in bottom-left of chart (< -4.0s >)
+    if sig.paused and maxPan > 0 then
+      local sy = cy + ch - 20
+      local bL = #buttons + 1
+      buttons[bL] = {
+        x = cx + 2, y = sy, w = 22, h = 19, target = "SIG_PAN_L", label = "<", bypass = true,
+        action = function() sig.panBack = math.min(maxPan, (sig.panBack or 0) + 16) end,
+      }
+      local fL = (getFocusIdx() == bL)
+      drawBox(cx + 2, sy, 22, 19, C.BG, fL and C.ACCENT or C.BORD_HI, 4, C.SURF)
+      lcd.drawText(cx + 13, sy + 1, "<", SMLSIZE + CENTER + (panBack < maxPan and C.TEXT or C.MUTED))
+
+      local panTxt = (panBack == 0) and "NOW" or string.format("-%.1fs", panBack / 10.0)
+      lcd.drawText(cx + 46, sy + 2, panTxt, SMLSIZE + CENTER + (C.TEXT2 or C.MUTED))
+
+      local bR = #buttons + 1
+      buttons[bR] = {
+        x = cx + 68, y = sy, w = 22, h = 19, target = "SIG_PAN_R", label = ">", bypass = true,
+        action = function() sig.panBack = math.max(0, (sig.panBack or 0) - 16) end,
+      }
+      local fR = (getFocusIdx() == bR)
+      drawBox(cx + 68, sy, 22, 19, C.BG, fR and C.ACCENT or C.BORD_HI, 4, C.SURF)
+      lcd.drawText(cx + 79, sy + 1, ">", SMLSIZE + CENTER + (panBack > 0 and C.TEXT or C.MUTED))
     end
   end
 
