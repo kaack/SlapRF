@@ -2370,7 +2370,7 @@ local function drawColorUI(now)
           lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
         end
         local rowCol = r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT)
-        lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol + BOLD)
+        lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol)
         if secCols then
           local rowSp = me.histSplits and me.histSplits[i]
           for si = 1, #secCols do
@@ -2392,7 +2392,7 @@ local function drawColorUI(now)
           end
           lcd.drawText(260, vcenter(ry, 34, FH_SML), dTxt, (r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT2)) + RIGHT + SMLSIZE)
         end
-        lcd.drawText(timeX, vcenter(ry, 34, FH_STD), fmtCs(r.cs), rowCol + RIGHT + BOLD)
+        lcd.drawText(timeX, vcenter(ry, 34, FH_STD), fmtCs(r.cs), rowCol + RIGHT)
         if r.scratched then
           lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
         end
