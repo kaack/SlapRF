@@ -38,4 +38,22 @@ test("boot_color shows Backpack AP Mode screen when bpWifiState == 2 and sends C
   nowTick = nowTick + 20
   local after = captureDrawText(function() boot.run(0, nil) end)
   assertNotContains(after, "BACKPACK WI-FI HOTSPOT IS ON", "AP screen should clear once AP is disabled")
+
+  -- Regression: if focus was on another button (>1) on the Wi-Fi screen before AP mode turned on,
+  -- ENTER on the AP Mode screen must still focus and trigger TURN OFF AP & CONTINUE.
+  nowTick = nowTick + 10
+  boot.run(EVT_VIRTUAL_NEXT, nil)
+  boot.run(EVT_VIRTUAL_NEXT, nil)
+  rxQueue[#rxQueue + 1] = makeBpLinkPkt(2, { 10, 0, 0, 1 }, "SlapRF Link B607")
+  nowTick = nowTick + 20
+  boot.run(0, nil)
+  txLog = {}
+  nowTick = nowTick + 20
+  boot.run(EVT_VIRTUAL_ENTER, nil)
+  local sentStop2 = false
+  for i = 1, #txLog do
+    local p = txLog[i].data
+    if p and p[6] == 0x0D then sentStop2 = true; break end
+  end
+  assertTrue(sentStop2, "ENTER should still send CMD_BP_STOP_AP even when prior screen had focusIdx > 1")
 end)

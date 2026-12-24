@@ -1045,7 +1045,7 @@ function M.drawApMode(ctx, now)
   lcd.drawText(36, 152, "Config Portal:", C.MUTED + SMLSIZE)
   lcd.drawText(148, 152, "http://" .. apIp, C.TEXT2 + SMLSIZE)
 
-  if ctx.getFocus() == 0 then ctx.setFocus(#ctx.getButtons() + 1) end
+  ctx.setFocus(#ctx.getButtons() + 1)
   ctx.addIconBtn(16, 194, LCD_W - 32, 42, "TURN OFF AP & CONTINUE", "check", C.ACCENT, C.ACC_BG, C.TEXT, C.ACC_BORD, function()
     ctx.sendBpCmd(ctx.CMD_BP_STOP_AP, 0, 0, "Turning off backpack AP...")
   end, "AP_STOP", false, 8)
