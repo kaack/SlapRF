@@ -381,7 +381,7 @@ function M.drawColor(sig, ctx)
     local gy = lvlToY(gridLvls[g][1])
     lcd.drawText(cardX + 6, gy - 6, gridLvls[g][2], SMLSIZE + C.MUTED)
     if lcd.drawPoint then
-      for gx = cx, cx + cw, 4 do
+      for gx = cx, cx + cw, 8 do
         lcd.drawPoint(gx, gy, C.SURF2)
       end
     end
@@ -391,10 +391,10 @@ function M.drawColor(sig, ctx)
   local exitY  = lvlToY(sig.exitLvl)
   local enterY = lvlToY(sig.enterLvl)
   if lcd.drawPoint then
-    for gx = cx, cx + cw, 5 do
+    for gx = cx, cx + cw, 8 do
       lcd.drawPoint(gx, exitY, C.BORD_HI)
     end
-    for gx = cx, cx + cw, 3 do
+    for gx = cx, cx + cw, 5 do
       lcd.drawPoint(gx, enterY, C.GREEN)
       if gx + 1 <= cx + cw then lcd.drawPoint(gx + 1, enterY, C.GREEN) end
     end

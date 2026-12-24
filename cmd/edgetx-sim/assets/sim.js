@@ -1131,7 +1131,7 @@
       this.stopTimers();
       this.idleTimer = window.setInterval(() => {
         if (!this.paused && !document.hidden) this.stepFrame();
-      }, 100);
+      }, 33);
       this.pollTimer = window.setInterval(() => {
         if (!this.paused && !document.hidden) void this.pollBackendFrame();
       }, 450);
