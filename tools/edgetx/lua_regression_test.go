@@ -387,7 +387,8 @@ do
     sigMod.drawColor(sig, {
       _P = prim, LCD_W = 480, BOLD = BOLD, SMLSIZE = SMLSIZE,
       C = { BG=1, SURF=2, SURF2=3, BORDER=4, BORD_HI=5, TEXT=6, TEXT2=7, MUTED=8, ACCENT=9, GREEN=10, GREEN_BG=11, RED=12, RED_BG=13, BLUE=14, AMBER=15 },
-      drawBox = function() end, drawPill = function() end, addBtn = function() end, addNavBtn = function() btns[#btns+1]={} end,
+      drawBox = function() end, drawPill = function() end, addBtn = function() end,
+      addNavBtn = function(x,y,w,h,lbl,dir,bg,fg,bd,act,en,tgt) btns[#btns+1]={ target=tgt, action=act } end,
       buttons = btns, getFocusIdx = function() return fIdx end, setFocusIdx = function(v) fIdx = v end,
       resolveName = function() return "OneEye" end, onBack = function() end,
       onResetThresh = function() resetCalled = true end,

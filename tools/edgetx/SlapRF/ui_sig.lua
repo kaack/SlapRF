@@ -485,29 +485,22 @@ function M.drawColor(sig, ctx)
   end
 
   if canScrub then
-    -- Left chevron button: jump to previous chronological pass (or pan left if no passes yet)
+    -- Left chevron button: standard nav button to jump to previous chronological pass
     local hasPrevPass = (#passes > 0) and ((not sig.paused) or (sig.passIdx or 0) > 1)
     local canLeft = hasPrevPass or (maxPan > 0 and panBack < maxPan)
-    local bL = #buttons + 1
-    buttons[bL] = {
-      x = leftX, y = barY, w = navW, h = barH, target = "SIG_PAN_L", label = "Prev Pass", bypass = true,
-      action = function()
-        if #passes > 0 then
-          if not sig.paused or (sig.passIdx or 0) <= 0 then
-            jumpToPass(#passes)
-          elseif sig.passIdx > 1 then
-            jumpToPass(sig.passIdx - 1)
-          end
-        elseif maxPan > 0 then
-          sig.paused = true
-          sig.passIdx = 0
-          sig.panBack = math.min(maxPan, (sig.panBack or 0) + 16)
+    addNavBtn(leftX, barY, navW, barH, "", -1, C.SURF2, C.TEXT, C.BORD_HI, function()
+      if #passes > 0 then
+        if not sig.paused or (sig.passIdx or 0) <= 0 then
+          jumpToPass(#passes)
+        elseif sig.passIdx > 1 then
+          jumpToPass(sig.passIdx - 1)
         end
-      end,
-    }
-    local fL = (getFocusIdx() == bL)
-    drawBox(leftX, barY, navW, barH, C.BG, fL and C.ACCENT or C.BORDER, 4, C.SURF)
-    _P.drawChevron(leftX + math.floor(navW / 2) - 2, barY + math.floor(barH / 2), -1, 4, canLeft and C.TEXT or C.MUTED)
+      elseif maxPan > 0 then
+        sig.paused = true
+        sig.passIdx = 0
+        sig.panBack = math.min(maxPan, (sig.panBack or 0) + 16)
+      end
+    end, canLeft, "SIG_PAN_L", true, 5, C.SURF)
 
     -- Center LIVE / PASS i/N / PAUSED pill
     local stTxt = "LIVE"
@@ -530,28 +523,21 @@ function M.drawColor(sig, ctx)
     local fC = (getFocusIdx() == bC)
     drawPill(ctrX, barY, ctrW, barH, stTxt, stCol, stBg, fC and C.ACCENT or stCol, C.SURF)
 
-    -- Right chevron button: jump to next chronological pass (and resume LIVE after latest pass)
+    -- Right chevron button: standard nav button to jump to next chronological pass
     local canRight = sig.paused
-    local bR = #buttons + 1
-    buttons[bR] = {
-      x = rightX, y = barY, w = navW, h = barH, target = "SIG_PAN_R", label = "Next Pass", bypass = true,
-      action = function()
-        if not sig.paused then return end
-        if #passes > 0 and (sig.passIdx or 0) >= 1 then
-          if sig.passIdx < #passes then
-            jumpToPass(sig.passIdx + 1)
-          else
-            resumeLive()
-          end
+    addNavBtn(rightX, barY, navW, barH, "", 1, C.SURF2, C.TEXT, C.BORD_HI, function()
+      if not sig.paused then return end
+      if #passes > 0 and (sig.passIdx or 0) >= 1 then
+        if sig.passIdx < #passes then
+          jumpToPass(sig.passIdx + 1)
         else
-          local nxt = (sig.panBack or 0) - 16
-          if nxt <= 0 then resumeLive() else sig.panBack = nxt end
+          resumeLive()
         end
-      end,
-    }
-    local fR = (getFocusIdx() == bR)
-    drawBox(rightX, barY, navW, barH, C.BG, fR and C.ACCENT or C.BORDER, 4, C.SURF)
-    _P.drawChevron(rightX + math.floor(navW / 2) + 2, barY + math.floor(barH / 2), 1, 4, canRight and C.TEXT or C.MUTED)
+      else
+        local nxt = (sig.panBack or 0) - 16
+        if nxt <= 0 then resumeLive() else sig.panBack = nxt end
+      end
+    end, canRight, "SIG_PAN_R", true, 5, C.SURF)
   else
     local offTxt = (sig.gateTimerId == 0) and "NO GATE" or "OFFLINE"
     local offCol = (sig.gateTimerId == 0) and C.MUTED or C.RED
