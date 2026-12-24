@@ -344,29 +344,8 @@ function M.drawColor(sig, ctx)
   if showSolo then
     local sp = sig.pilots[sig.scope]
     if sp and sp.slot > 0 then
-      local nm = (resolveName and resolveName(sp.slot)) or sp.ch
-      if not nm or nm == "" or nm == "---" then nm = sp.ch end
-      local txt = nm .. "  " .. tostring(levelToDbm(sp.lastLvl)) .. " dBm"
-      local tw = _P.measureTextW(txt, SMLSIZE, false)
-      _P.drawPilotDot(LCD_W - 14 - tw - 10, 18, _P.pilotColor(sp.slot))
+      local txt = sp.ch .. "  " .. tostring(levelToDbm(sp.lastLvl)) .. " dBm"
       lcd.drawText(LCD_W - 12, 11, txt, SMLSIZE + RIGHT + C.TEXT)
-    end
-  elseif pCount > 0 then
-    -- Compact color-coded pilot names right-aligned in header
-    local rx = LCD_W - 12
-    for i = pCount, 1, -1 do
-      local p = sig.pilots[i]
-      if p and p.slot > 0 then
-        local nm = (resolveName and resolveName(p.slot)) or p.ch
-        if not nm or nm == "" or nm == "---" then nm = p.ch end
-        if #nm > 7 then nm = string.sub(nm, 1, 7) end
-        local tw = _P.measureTextW(nm, SMLSIZE, false)
-        if rx - tw - 16 >= 176 then
-          lcd.drawText(rx, 11, nm, SMLSIZE + RIGHT + (C.TEXT2 or C.TEXT))
-          _P.drawPilotDot(rx - tw - 8, 18, _P.pilotColor(p.slot))
-          rx = rx - tw - 20
-        end
-      end
     end
   end
 
@@ -628,19 +607,16 @@ function M.drawColor(sig, ctx)
     lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
   end
 
-  -- 4) Bottom-Left Pilot Switcher Bar (y = 239..265, h = 26)
+  -- 4) Bottom-Left Pilot Switcher Pills (All + color-coded pilot callsigns)
   local pillSpecs = { { idx = 0, label = "All", slot = 0 } }
+  local maxChars = (pCount >= 4) and 7 or ((pCount == 3) and 9 or 12)
   for i = 1, pCount do
     local p = sig.pilots[i]
     if p and p.slot > 0 then
-      local lbl = p.ch
-      if pCount <= 2 and resolveName then
-        local nm = resolveName(p.slot)
-        if nm and nm ~= "" and nm ~= "---" then
-          lbl = string.sub(nm, 1, 6)
-        end
-      end
-      pillSpecs[#pillSpecs + 1] = { idx = i, label = lbl, slot = p.slot }
+      local nm = (resolveName and resolveName(p.slot)) or p.ch
+      if not nm or nm == "" or nm == "---" then nm = p.ch end
+      if #nm > maxChars then nm = string.sub(nm, 1, maxChars) end
+      pillSpecs[#pillSpecs + 1] = { idx = i, label = nm, slot = p.slot }
     end
   end
 
@@ -651,7 +627,8 @@ function M.drawColor(sig, ctx)
   for i = 1, #pillSpecs do
     local sp = pillSpecs[i]
     local tw = _P.measureTextW(sp.label, SMLSIZE, false)
-    local pw = math.max(44, tw + 24)
+    local pw = math.max(42, tw + 24)
+    if px + pw > LCD_W - 8 then break end
     local isSel = (sig.scope == sp.idx)
     local tgt = "SIG_SCOPE_" .. tostring(sp.idx)
     local bIdx = #buttons + 1
