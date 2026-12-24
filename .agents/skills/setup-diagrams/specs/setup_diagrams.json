@@ -19,6 +19,10 @@
     "poe_wired": {
       "light": "scene_poe_wired_light.webp",
       "dark": "scene_poe_wired_dark.webp"
+    },
+    "slaprf_link": {
+      "light": "scene_slaprf_link_light.webp",
+      "dark": "scene_slaprf_link_dark.webp"
     }
   },
   "diagrams": [
@@ -473,6 +477,125 @@
           "fromOffset": 10,
           "to": [0.562, 0.772],
           "bend": -16
+        },
+        {
+          "from": [0.848, 0.194],
+          "to": [0.802, 0.260],
+          "bend": 24
+        },
+        {
+          "from": [0.878, 0.395],
+          "to": [0.896, 0.628],
+          "bend": -24
+        },
+        {
+          "fromCallout": "hub",
+          "fromSide": "top",
+          "fromOffset": -8,
+          "to": [0.793, 0.728],
+          "bend": 18
+        }
+      ]
+    },
+    {
+      "outputSlug": "slaprf-setup-link",
+      "scene": "slaprf_link",
+      "width": 1200,
+      "height": 896,
+      "banner": "SLAPRF LINK: RADIO CONTROL & PILOT LOGIN",
+      "callouts": [
+        {
+          "id": "app",
+          "x": 0.235,
+          "y": 0.165,
+          "title": "SLAPRF APP"
+        },
+        {
+          "id": "router",
+          "x": 0.505,
+          "y": 0.215,
+          "title": "WI-FI ROUTER",
+          "subtitle": "(2.4 GHz)"
+        },
+        {
+          "id": "radio",
+          "x": 0.435,
+          "y": 0.895,
+          "title": "PILOT RADIO",
+          "subtitle": "(SlapRF Link)"
+        },
+        {
+          "id": "vtx",
+          "variant": "float",
+          "x": 0.912,
+          "y": 0.200,
+          "title": "5.8 GHz",
+          "titleLine2": "VTX Signal",
+          "subtitle": "(from drone)"
+        },
+        {
+          "id": "hub",
+          "x": 0.840,
+          "y": 0.922,
+          "title": "HUB TIMER (H1)",
+          "subtitle": "(At Start / Finish Gate)"
+        }
+      ],
+      "wifiArcs": [
+        {
+          "x": 0.470,
+          "y": 0.361,
+          "angleDeg": -134,
+          "spanDeg": 60,
+          "count": 3,
+          "r0": 8.5,
+          "rStep": 6.0
+        },
+        {
+          "x": 0.5125,
+          "y": 0.389,
+          "angleDeg": -24,
+          "spanDeg": 60,
+          "count": 3,
+          "r0": 8.5,
+          "rStep": 6.0
+        }
+      ],
+      "arrows": [
+        {
+          "fromCallout": "app",
+          "fromSide": "bottom",
+          "fromOffset": 10,
+          "to": [0.285, 0.258],
+          "bend": 16
+        },
+        {
+          "fromCallout": "router",
+          "fromSide": "bottom",
+          "fromOffset": -2,
+          "to": [0.490, 0.424],
+          "bend": -13
+        },
+        {
+          "from": [0.254, 0.486],
+          "to": [0.440, 0.446],
+          "bend": -28,
+          "twoWay": true,
+          "midWidth": 15.0
+        },
+        {
+          "fromCallout": "radio",
+          "fromSide": "top",
+          "fromOffset": -18,
+          "to": [0.236, 0.556],
+          "bend": -26
+        },
+        {
+          "from": [0.530, 0.456],
+          "to": [0.742, 0.614],
+          "bend": -34,
+          "twoWay": true,
+          "midWidth": 18.0
         },
         {
           "from": [0.848, 0.194],

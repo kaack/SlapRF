@@ -46,6 +46,8 @@ BANNED_CALLOUT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 
 def find_chrome_binary() -> str:
     for candidate in (
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
         "/usr/bin/google-chrome",
         "/usr/bin/google-chrome-stable",
         "/usr/bin/chromium",

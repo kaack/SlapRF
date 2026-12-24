@@ -3,46 +3,64 @@ title: Overview
 weight: 1
 ---
 
-SlapRF Link turns an EdgeTX transmitter with an internal ExpressLRS TX Backpack into a live control and pilot terminal for SlapRF. Instead of walking back to the timing laptop between packs, pilots and race directors manage practice sessions and race events straight from the radio screen over `2.4 GHz` Wi-Fi.
+At most practice sessions and club races, pilots fly a pack, pull off their goggles, and walk over to a laptop on the timing table just to check their lap times, find out which heat is up next, or press Start on the next round.
 
-## How It Works
+**SlapRF Link** puts SlapRF right on the screen of the EdgeTX radio already in your hands. Your radio connects over Wi-Fi to the SlapRF app at the bench so pilots can check in, queue up, and read their laps from their chair, and race directors can run the entire event from the flight line.
 
-SlapRF Link replaces the stock ExpressLRS TX Backpack firmware with the `SlapRF-Link` bridge firmware and adds the `SlapRF.lua` tool to EdgeTX (`SYS -> Tools -> SlapRF Link`):
+{{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="SlapRF Link Radio Control Setup" >}}
 
-| Layer | Role |
+## How Everything Fits Together
+
+Most ExpressLRS radios already have a small built-in Wi-Fi chip inside the transmitter (called the **TX Backpack**). Once you load the SlapRF Link update onto that Wi-Fi chip and add the **SlapRF Link** app to your radio's Tools menu, your radio talks straight to the SlapRF timing app over the venue Wi-Fi.
+
+```mermaid
+flowchart LR
+    subgraph FlightLine["Flight Line"]
+        Radio["<b>Your EdgeTX Radio</b><br/>Pilot Login &amp; Race Control"]
+    end
+
+    subgraph Bench["Timing Table"]
+        App["<b>SlapRF App</b><br/>Phone, Tablet, or Laptop"]
+    end
+
+    subgraph Track["FPV Track"]
+        Gates["<b>Gate Timers</b><br/>Start / Finish &amp; Splits"]
+    end
+
+    Radio <-->|"Venue Wi-Fi"| App
+    App <-->|"BLE, Wi-Fi, USB, or PoE"| Gates
+```
+
+## For Pilots: Your Radio Is Your Pit Pass
+
+Every pilot brings their radio to the track. SlapRF Link turns that radio into a personal pit display and self-service check-in terminal:
+
+- **Automatic login**: Your radio already has its own ExpressLRS binding phrase. SlapRF recognizes your radio as soon as you open the app and signs you into your pilot profile, with no usernames or passwords to type at the field.
+- **Self-service check-in**: Browse open practice sessions or today's race event and join from your chair without asking the race director to add you on the laptop.
+- **Instant lap feedback**: Land, disarm, and look down at your radio screen to see every lap from your pack alongside your personal best.
+- **Heat schedule and flight-line queue**: Check your next heat, seat number, and assigned video channel. Put yourself in line for the next Open Qualifier pack or mark yourself **Ready** so the race director knows everyone is on the blocks.
+- **One-tap video channel sync**: Push your assigned race channel straight from your radio to your quad without digging through extra menus.
+
+## For Race Directors: Run the Track from the Start Line
+
+Running a race usually traps one person behind a laptop table all day. With SlapRF Link, the race director can stand out at the flight line, fly their own heats, and run the schedule directly from their radio:
+
+- Start, pause, or stop practice sessions and race heats from the start blocks.
+- Trigger the start countdown and horn once every pilot is ready.
+- Confirm heat finishes and advance the bracket to the next heat without walking back to the table.
+
+## What You Need
+
+| Requirement | Details |
 | :--- | :--- |
-| EdgeTX Handset (`SlapRF.lua`) | Renders the Practice and Race screens on the radio LCD (Color LCD touch on TX16S and TX15; monochrome jog wheel on Boxer and Zorro). |
-| Internal TX Backpack (`ESP8285`) | Connects to the venue `2.4 GHz` Wi-Fi network, discovers the SlapRF server automatically, and relays compact binary frames between the radio and SlapRF. |
-| SlapRF Server | Matches each radio by its ExpressLRS UID, tracks live laps and heat brackets, and pushes updates back to every connected handset. |
-
-## Self-Service Pilot Experience
-
-Every pilot already carries their radio to the flight line. SlapRF Link uses that radio as a personal login and pit display:
-
-- **Radio login with ExpressLRS UID**: Your radio's 6-byte ExpressLRS UID identifies you automatically when `SlapRF.lua` connects. You do not need to type a username or password at the field.
-- **Self-service session join**: Browse active practice sessions or race events and join or check in directly from the radio.
-- **Lap times and personal bests**: Review your lap splits, best lap, and pack summary on the handset right after landing.
-- **Heat status and queueing**: See your upcoming heat, seat assignment, and VTX channel, ready up on the flight line, or join the Open Qualifier flight-line queue from your radio.
-- **Automatic VTX channel sync**: Push your assigned Raceband channel to your quad over ExpressLRS VTX Admin (`MSP_SET_VTX_CONFIG`) without opening a separate menu.
-
-## Race Director Control from the Flight Line
-
-Race directors can run a practice night or tournament without staying tethered to the timing table:
-
-- Start, pause, stop, and reset practice sessions or race heats from the start line.
-- Confirm heat results and advance brackets to the next heat right on the handset.
-- Monitor pilot readiness and active heat state while keeping eyes on the track.
-
-## Supported Hardware
-
-- **Color LCD touch radios**: RadioMaster TX16S, TX15, and other `480x272` EdgeTX touch transmitters.
-- **Monochrome radios**: RadioMaster Boxer, Zorro, and other `128x64` EdgeTX transmitters.
-- **Internal RF module**: ExpressLRS `2.4 GHz` TX module with an `ESP8285` TX Backpack (Internal RF set to `CRSF`).
+| Radio | An EdgeTX radio with a built-in ExpressLRS Wi-Fi backpack, including color touch radios (RadioMaster TX16S, TX15) and compact monochrome radios (RadioMaster Boxer, Zorro). |
+| Venue Wi-Fi | Any standard `2.4 GHz` Wi-Fi router or phone hotspot shared with the device running the SlapRF app. |
+| First-Time Install | About 3 minutes in your web browser using the [Radio Flasher](../flashing-and-installation/) and a USB-C data cable. |
 
 ## Next Steps
 
 {{< cards cols="3" >}}
-  {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash the TX Backpack and install SlapRF.lua straight from your browser." >}}
-  {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Join 2.4 GHz Wi-Fi, pair your ExpressLRS UID, and match your pilot profile." >}}
-  {{< card link="../web-portal-and-security" title="Web Portal & Security" icon="shield-check" subtitle="Manage saved Wi-Fi networks, server host, OTA updates, and UID access control." >}}
+  {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Update your radio's Wi-Fi backpack and install the radio app from your browser." >}}
+  {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Join the venue Wi-Fi and link your radio to your pilot profile." >}}
+  {{< card link="../web-portal-and-security" title="Web Portal & Security" icon="shield-check" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}
 {{< /cards >}}
