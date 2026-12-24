@@ -78,7 +78,7 @@
       <div class="card card-flush">
         <div class="card-head">
           <div><h2>Saved networks</h2></div>
-          <button class="btn btn-sm btn-ghost" id="refreshSavedBtn" type="button" data-icon="reset"><span>Refresh</span></button>
+          <button class="btn btn-sm btn-ghost" id="refreshSavedBtn" type="button"><span>Refresh</span></button>
         </div>
         <div class="rows" id="savedList"><div class="empty"><div class="empty-body">No saved networks loaded.</div></div></div>
       </div>
@@ -95,7 +95,7 @@
         </div>
         <label class="field"><span>Binding phrase</span><input class="input" id="phraseIn" placeholder="Your ELRS binding phrase" autocomplete="off" spellcheck="false" /></label>
         <div class="actions">
-          <button class="btn btn-danger" id="resetUidBtn" type="button" data-icon="trash"><span>Clear UID</span></button>
+          <button class="btn btn-danger" id="resetUidBtn" type="button"><span>Clear UID</span></button>
           <button class="btn btn-armed" id="applyPhraseBtn" type="button" data-icon="check"><span>Apply phrase</span></button>
         </div>
       </div>
@@ -127,7 +127,7 @@
           <label class="field"><span>Password</span><input class="input" id="aPass" type="password" /></label>
         </div>
         <div class="actions">
-          <button class="btn btn-ghost" id="clearAuthBtn" type="button" data-icon="trash"><span>Clear</span></button>
+          <button class="btn btn-ghost" id="clearAuthBtn" type="button"><span>Clear</span></button>
           <button class="btn btn-armed" id="saveAuthBtn" type="button" data-icon="check"><span>Save</span></button>
         </div>
       </div>
@@ -153,27 +153,27 @@
       <div class="card card-flush">
         <div class="card-head">
           <div><h2>Trace log</h2></div>
-          <button class="btn btn-sm btn-ghost" id="refreshTraceBtn" type="button" data-icon="reset"><span>Refresh</span></button>
+          <button class="btn btn-sm btn-ghost" id="refreshTraceBtn" type="button"><span>Refresh</span></button>
         </div>
         <pre class="log" id="traceBox">No entries loaded.</pre>
       </div>
 
       <div class="card card-flush">
         <div class="card-head"><div><h2>Device</h2></div></div>
-        <div class="rows">
+        <div class="option-stack">
           <div class="row">
             <div class="row-main">
               <div class="row-title">Reboot</div>
               <div class="row-sub">Restart the backpack. Settings are kept.</div>
             </div>
-            <button class="btn btn-sm" id="rebootBtn" type="button" data-icon="power"><span>Reboot</span></button>
+            <button class="btn btn-sm" id="rebootBtn" type="button"><span>Reboot</span></button>
           </div>
           <div class="row">
             <div class="row-main">
               <div class="row-title">Factory reset</div>
               <div class="row-sub">Erases saved Wi-Fi, server settings and the ELRS UID.</div>
             </div>
-            <button class="btn btn-sm btn-danger" id="factoryResetBtn" type="button" data-icon="reset"><span>Reset</span></button>
+            <button class="btn btn-sm btn-danger" id="factoryResetBtn" type="button"><span>Reset</span></button>
           </div>
         </div>
       </div>

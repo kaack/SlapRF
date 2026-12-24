@@ -137,14 +137,20 @@ test('source files are properly split into index.html, styles.css, and app.js', 
   assert.doesNotThrow(() => new Function(appJs));
 });
 
-test('follows SlapRF design conventions: no neon-filled buttons, no red, every action has an icon', () => {
+test('follows SlapRF design conventions: no neon-filled buttons, no red, icons only on major buttons', () => {
   assert.ok(!html.includes('btn-primary'), 'portal is not a Settings card: use .btn-armed + icon instead of .btn-primary');
   assert.ok(!/--bad|#f87171|#dc2626|#ef4444/i.test(css), 'controls must never be red (see slaprf-ui-design skill)');
   assert.match(css, /\.btn-armed svg,[\s\S]*?color: var\(--accent\)/, '.btn-armed must render its icon in the accent color');
   assert.match(css, /\.btn-danger \{[\s\S]*?color: var\(--text\);/, '.btn-danger must use neutral text');
-  for (const m of html.matchAll(/<button[^>]*class="btn[^"]*"[^>]*>/g)) {
-    assert.match(m[0], /data-icon="[a-z]+"/, `button missing data-icon: ${m[0]}`);
+  for (const m of html.matchAll(/<button[^>]*class="btn btn-armed[^"]*"[^>]*>/g)) {
+    assert.match(m[0], /data-icon="[a-z]+"/, `major (.btn-armed) button missing icon: ${m[0]}`);
   }
+  for (const id of ['rebootBtn', 'factoryResetBtn', 'resetUidBtn', 'clearAuthBtn']) {
+    const tag = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))[0];
+    assert.ok(!tag.includes('data-icon'), `minor button ${id} must be text-only`);
+  }
+  const device = html.slice(html.indexOf('<h2>Device</h2>'));
+  assert.ok(device.includes('class="option-stack"'), 'Device options are stacked with spacing, not divider rows');
   assert.ok(!/[\u2605\u{1F512}\u26A1]/u.test(html + appJs), 'no emoji or decorative glyphs in UI');
 });
 

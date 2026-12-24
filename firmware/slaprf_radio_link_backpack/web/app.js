@@ -198,9 +198,9 @@
         meta.textContent = n.active ? 'Connected' : '';
         const acts = document.createElement('div');
         acts.className = 'acts';
-        const jb = makeBtn('btn btn-sm', 'wifi', 'Join', () => connectSaved(n.ssid));
+        const jb = makeBtn('btn btn-sm', '', 'Join', () => connectSaved(n.ssid));
         jb.hidden = Boolean(n.active);
-        const fb = makeBtn('btn btn-sm btn-ghost', 'trash', 'Forget', () => forgetWifi(n.ssid));
+        const fb = makeBtn('btn btn-sm btn-ghost', '', 'Forget', () => forgetWifi(n.ssid));
         acts.append(jb, fb);
         row.append(left, meta, acts);
         el.appendChild(row);

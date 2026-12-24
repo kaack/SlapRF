@@ -40,8 +40,8 @@ comment saying where they come from. Do not "approximate" them.
 ```html
 <!-- Correct: main action outside Settings -->
 <button type="button" class="btn btn-armed">${icons.play(14)}<span>Start</span></button>
-<!-- Correct: secondary -->
-<button type="button" class="btn">${icons.refresh(14)}<span>Refresh</span></button>
+<!-- Correct: secondary (text only, see 1.4) -->
+<button type="button" class="btn">Cancel</button>
 <!-- Correct: toolbar icon-only -->
 <button type="button" class="btn btn-sm btn-icon btn-ghost" title="Clear log" aria-label="Clear log">${icons.trash(17)}</button>
 ```
@@ -61,6 +61,23 @@ comment saying where they come from. Do not "approximate" them.
 - No emoji, ★, 🔒, ⚡ glyphs in UI. Use `icons.*` SVGs, or plain words ("Saved · Secured · −54 dBm").
 - No gradients, glows on cards, colored card backgrounds, drop shadows in dark mode (`--card-shadow: none`),
   or thick colored borders. Status glow exists only on the 8px `.dot.is-live`.
+
+### 1.4 Icons only on major buttons
+- An icon marks a button as important. Only the main action of a card or view gets a leading icon (usually
+  `.btn-armed`), plus icon-only toolbar buttons where the icon is the label.
+- Minor and secondary buttons are **text only**: device maintenance rows (Reboot, Reset), the secondary button next
+  to a main action ("Clear UID" beside "Apply phrase"), Cancel, Back, row actions in long lists.
+- If every button has an icon, none of them stands out. Count the icons in a card: usually one.
+
+### 1.5 Avoid horizontal separators inside panels
+- A row of `<hr>` lines or `border-top` dividers splitting a card into sub-sections is a smell. It means the content
+  is really either:
+  - **tabular** → render it as a `.table` (or a list whose rows share the same columns), where row lines are part of
+    the table; or
+  - **separate topics** → split it into separate cards/panels, each with its own title.
+- Inside a card, group related controls with spacing (12–16px gaps, `.option-row` stacks), not lines.
+- Allowed lines: the panel title bar bottom border (3.1), table/list row lines, and the `.settings-section` divider
+  between Settings sections.
 
 ---
 
@@ -97,7 +114,8 @@ Light theme swaps accent to Signal Cobalt (`#2563eb`). Always style with tokens 
 - **Badges**: `.badge` (20px, 5px radius) with `-good`, `-warn`, `-accent` tints at 14%. Use for state, not decoration.
 - **Empty states**: `.empty` centered 12.5px `--text-3` sentence. Never leave a stale "Loading…".
 - **Notices**: quiet card with a status `.dot` + short title + one sentence, tinted at most 5% toward the tone.
-- **Destructive rows** (Reboot, Factory reset): settings-style row with title + one-line consequence + neutral `.btn-sm`
+- **Destructive rows** (Reboot, Factory reset): settings-style row with title + one-line consequence + neutral text-only
+  `.btn-sm` (no icon, see 1.4). Stack the rows with spacing, not divider lines (see 1.5).
   with an icon. Confirm before acting.
 - **Toasts**: `--panel-glass` + `--panel-shadow`, 10px radius, neutral border, short sentence ending in a period.
 
@@ -163,10 +181,11 @@ Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.
 
 ## 4. Icons
 - Only `web/src/core/icons.ts` shapes (copy the SVG body when the surface cannot import it).
+- Icons go on major buttons only (1.4).
 - In labelled buttons: icon first, 13–15px, then `<span>Label</span>`. Icon-only buttons: 17px in `.btn-sm.btn-icon`,
   always with `title` and `aria-label`.
-- Common pairs: `play` Start, `stop`/`pause`, `refresh` Refresh/Scan, `wifi` network actions, `plus` Add, `check`
-  Save/Confirm, `upload`/`download`, `trash` Clear/Delete/Forget, `reset` Reset, `power` Reboot, `copy`.
+- Common pairs: `play` Start, `stop`/`pause`, `reset` Refresh/Scan, `search` Scan, `wifi` network actions, `plus` Add,
+  `check` Save/Confirm, `upload`/`download`, `trash` Clear/Delete, `copy`.
 
 ## 5. Copy
 Follow `technical-writing-ste` for wording: short, literal, sentence case, no marketing tone, no exclamation marks.
@@ -187,5 +206,7 @@ Labels name the action ("Save & connect"), hints say one useful fact.
 9. Any Save button that guards a single value? → auto-commit on change / focusout instead.
 10. Password or secret fields have the inline eye; text fields that users often clear have the inline X?
 11. Dropdowns use the custom select, not the native popup? Long descriptions use (see more) on mobile?
-12. Take a screenshot in the browser (dark + light, desktop + 420px) and compare it side by side with an existing
+12. More than one icon button per card, or icons on minor buttons? → remove them (1.4).
+13. Divider lines splitting a card into sub-sections? → make it a table or separate cards (1.5).
+14. Take a screenshot in the browser (dark + light, desktop + 420px) and compare it side by side with an existing
     SlapRF view.
