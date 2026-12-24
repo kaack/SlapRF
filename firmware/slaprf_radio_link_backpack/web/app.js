@@ -75,7 +75,29 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
   }
 
   let lastStatus = null;
+  let uidRevealed = false;
   const MASKED_UID = '••••••••••••';
+
+  function renderUidTile() {
+    const uid = lastStatus && lastStatus.uid ? lastStatus.uid : '';
+    if (!uid) uidRevealed = false;
+    $('stUid').textContent = uid && uidRevealed ? fmtUid(uid) : MASKED_UID;
+    const btn = $('uidToggleBtn');
+    if (!btn) return;
+    btn.hidden = !uid;
+    if (uid) {
+      btn.innerHTML = iconSvg(uidRevealed ? 'eyeOff' : 'eye', 18);
+      btn.title = uidRevealed ? 'Hide ELRS UID' : 'Show ELRS UID';
+      btn.setAttribute('aria-label', btn.title);
+      btn.setAttribute('aria-pressed', String(uidRevealed));
+    }
+  }
+
+  function toggleUidReveal() {
+    if (!lastStatus || !lastStatus.uid) return;
+    uidRevealed = !uidRevealed;
+    renderUidTile();
+  }
 
   // Status is shown with LED dots or tone-matched pills, never bare words (design skill 1.7).
   function statusDot(tone) {
@@ -153,8 +175,8 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
       ? d.discoveredIp + ':' + d.serverPort
       : (d.configuredHost || 'Searching…');
     $('stSrvSub').textContent = d.mode === 'race' ? 'Race mode' : 'Practice mode';
-    // Hidden UID is shown masked, not as the word "Locked".
-    $('stUid').textContent = d.uid ? fmtUid(d.uid) : MASKED_UID;
+    // ELRS UID stays masked even when unlocked until the user toggles the eye button.
+    renderUidTile();
     $('stUidSub').textContent = d.uidSynced ? 'From radio' : 'From backpack MAC';
     const up = $('uidPill');
     up.textContent = d.uidSynced ? 'Synced' : 'Not synced';
@@ -607,6 +629,7 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     });
     const map = {
       unlockBtn: saveKey,
+      uidToggleBtn: toggleUidReveal,
       joinWifiBtn: joinWifi,
       refreshSavedBtn: loadSaved,
       resetUidBtn: resetUid,
@@ -652,6 +675,7 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
 
   const portalApi = {
     fmtUid,
+    toggleUidReveal,
     setTab,
     saveKey,
     refreshStatus,

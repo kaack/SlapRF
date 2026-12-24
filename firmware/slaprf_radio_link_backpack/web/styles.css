@@ -305,6 +305,18 @@ button {
   text-overflow: ellipsis;
 }
 
+.stat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stat-head .inline-btn {
+  margin: -4px -4px -4px 0;
+  flex-shrink: 0;
+}
+
 .stat-value.mono {
   font-size: 17px;
   letter-spacing: -0.02em;

@@ -343,7 +343,12 @@ test('refreshStatus renders SoftAP mode and unlocked UID cleanly', async () => {
   await api.refreshStatus();
   assert.equal(elements.get('linkPill').textContent, 'Hotspot');
   assert.equal(elements.get('stWifi').textContent, 'SlapRF Link B607');
-  assert.equal(elements.get('stUid').textContent, '44:F3:81:E2:9B:0D');
+  assert.equal(elements.get('stUid').textContent, '••••••••••••', 'unlocked UID stays masked until revealed');
+  assert.equal(elements.get('uidToggleBtn').hidden, false, 'reveal eye is visible when unlocked');
+  api.toggleUidReveal();
+  assert.equal(elements.get('stUid').textContent, '44:F3:81:E2:9B:0D', 'eye toggle reveals formatted UID');
+  api.toggleUidReveal();
+  assert.equal(elements.get('stUid').textContent, '••••••••••••', 'second toggle masks UID again');
   assert.equal(elements.get('lockBar').classList.contains('is-visible'), false);
 });
 
@@ -379,10 +384,14 @@ test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', a
   await api.refreshStatus();
   assert.equal(elements.get('lockBar').classList.contains('is-visible'), true);
   assert.equal(elements.get('stUid').textContent, '••••••••••••', 'hidden UID is masked, not the word Locked');
+  assert.equal(elements.get('uidToggleBtn').hidden, true, 'eye toggle stays hidden while locked');
 
   elements.get('keyIn').value = '44:f3:81:e2:9b:0d';
   await api.saveKey();
   assert.equal(elements.get('lockBar').classList.contains('is-visible'), false);
+  assert.equal(elements.get('stUid').textContent, '••••••••••••', 'UID remains masked after unlocking until toggled');
+  assert.equal(elements.get('uidToggleBtn').hidden, false, 'eye toggle appears once unlocked');
+  api.toggleUidReveal();
   assert.equal(elements.get('stUid').textContent, '44:F3:81:E2:9B:0D');
   assert.ok(calls.some((c) => c.headers['X-Backpack-Key'] === '44F381E29B0D'));
 });
