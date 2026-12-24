@@ -2305,7 +2305,7 @@ local function drawColorUI(now)
 
     if not isOQ then
       if q.myRel ~= 255 then
-        addIconBtn(8, 202, 266, 38, "JUMP TO MY HEAT", "play", C_TEXT2, C_SURF2, C_TEXT, C_BORD_HI, function() jumpTo(q.myRel) end, "Q_JUMP_MINE", true, 7)
+        addIconBtn(8, 202, 266, 38, "JUMP TO MY HEAT", "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() jumpTo(q.myRel) end, "Q_JUMP_MINE", true, 7)
       else
         addIconBtn(8, 202, 266, 38, "NOT IN AN UPCOMING HEAT", "play", C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, "Q_JUMP_MINE", true, 7)
       end

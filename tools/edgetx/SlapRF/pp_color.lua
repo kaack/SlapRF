@@ -1580,7 +1580,7 @@ local function drawColorWizardScreen(now)
         lastPollTick = 0
       end, "CLAIM_FILTER_CLR", true, 6)
     end
-    addIconBtn(340, 42, 132, 30, "ADD PILOT", "plus", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
+    addIconBtn(340, 42, 132, 30, "ADD PILOT", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
       openKeyboard("callsign", flt)
     end, "WIZ_NEW_PILOT", true, 6)
 
@@ -2166,20 +2166,20 @@ local function drawColorUI(now)
     end
 
     if me.onTrack and me.ch ~= "PIT" then
-      addIconBtn(8, 183, 228, 56, "SYNC VTX (" .. me.ch .. ")", "pulse", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, 183, 228, 56, "SYNC VTX (" .. me.ch .. ")", "pulse", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         if me.otherArmed then
           showErrorModal("CHANNEL IN AIR", me.ch .. " is active in air - wait to sync", 1)
         else
           sendCmd(CMD_PILOT_SYNC_VTX, 0, 0, "Syncing VTX " .. me.ch)
         end
       end, "SYNC VTX", true)
-      addIconBtn(244, 183, 228, 56, "RELEASE " .. me.ch, "pause", C_TEXT2, C_ACT_SEC, C_TEXT, C_BORD_SEC, function()
+      addIconBtn(244, 183, 228, 56, "RELEASE " .. me.ch, "pause", C_ACCENT, C_ACT_SEC, C_TEXT, C_BORD_SEC, function()
         optimisticSetChannel(0, 0, false)
         sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. me.ch)
       end, "TOGGLE_PIT", true)
     else
       addIconBtn(8, 183, 228, 56, "SYNC VTX", "pulse", C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, "SYNC VTX", true)
-      addIconBtn(244, 183, 228, 56, "PICK CHANNEL", "plus", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(244, 183, 228, 56, "PICK CHANNEL", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         navTo(2)
       end, "PICK CH", true)
     end
