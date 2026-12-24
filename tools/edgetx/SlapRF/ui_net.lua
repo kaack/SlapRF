@@ -298,7 +298,7 @@ function M.drawKeyboard(ctx, now)
     end,
   }
   local caretMode = (wm and wm.kbCaretMode == true)
-  ctx.drawBox(8, 42, boxW, 38, C.SURF, (editing or caretMode or focusIdx == fieldIdx) and C.ACCENT or C.ACC_BORD, 7)
+  ctx.drawBox(8, 42, boxW, 38, C.SURF, (editing or caretMode or focusIdx == fieldIdx) and C.ACCENT or C.BORDER, 7)
   if kbText ~= "" then
     for pos = viewStart, lastPos do
       local cx = visX[pos]
@@ -317,16 +317,16 @@ function M.drawKeyboard(ctx, now)
         if ch ~= "" then
           lcd.drawText(cx + math.floor(cw / 2), P.vcenter(42, 38, P.FH_STD), ch, C.TEXT + CENTER + BOLD)
         end
-        if isCur and blinkOn then
+        if isCur and caretMode and blinkOn then
           lcd.drawFilledRectangle(cx, 72, math.max(5, cw - 1), 3, C.ACCENT)
         end
       end
     end
   else
-    if blinkOn then
+    if (editing or caretMode) and blinkOn then
       lcd.drawFilledRectangle(textX0, 72, 8, 3, C.ACCENT)
     end
-    lcd.drawText(textX0 + 12, P.vcenter(42, 38, P.FH_SML), meta.placeholder, C.MUTED + SMLSIZE)
+    lcd.drawText((editing or caretMode) and (textX0 + 12) or textX0, P.vcenter(42, 38, P.FH_SML), meta.placeholder, C.MUTED + SMLSIZE)
   end
 
   if isPass then
