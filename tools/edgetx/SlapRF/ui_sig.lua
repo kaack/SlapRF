@@ -332,122 +332,133 @@ function M.drawColor(sig, ctx)
   local BOLD = ctx.BOLD or 0
   local SMLSIZE = ctx.SMLSIZE or 0
 
-  -- 1) Top Header Bar: < Back | Signals (T1) | Scope Pills (All | P1..P4)
+  -- 1) Top Header Bar: < Back | Signals (T1) | Active pilot readout on right
   addNavBtn(8, 5, 34, 26, "", -1, C.SURF, C.TEXT2, C.BORDER, ctx.onBack, true, "BACK", true, 6, C.SURF)
   buttons[#buttons].touchOnly = true
 
   local title = (sig.gateTimerId > 0) and ("Signals (T" .. tostring(sig.gateTimerId) .. ")") or "Signals (No S/F)"
   lcd.drawText(50, 9, title, BOLD + C.TEXT)
 
-  -- Scope selector pills on right of header
   local pCount = sig.pilotCount or 0
-  local pillSpecs = { { idx = 0, label = "All", slot = 0 } }
-  for i = 1, pCount do
-    local p = sig.pilots[i]
-    if p and p.slot > 0 then
-      local lbl = p.ch
-      if pCount <= 2 and resolveName then
-        local nm = resolveName(p.slot)
-        if nm and nm ~= "" and nm ~= "---" then
-          lbl = string.sub(nm, 1, 5)
+  local showSolo = (sig.scope >= 1 and sig.scope <= pCount)
+  if showSolo then
+    local sp = sig.pilots[sig.scope]
+    if sp and sp.slot > 0 then
+      local nm = (resolveName and resolveName(sp.slot)) or sp.ch
+      if not nm or nm == "" or nm == "---" then nm = sp.ch end
+      local txt = nm .. "  " .. tostring(levelToDbm(sp.lastLvl)) .. " dBm"
+      local tw = _P.measureTextW(txt, SMLSIZE, false)
+      _P.drawPilotDot(LCD_W - 14 - tw - 10, 18, _P.pilotColor(sp.slot))
+      lcd.drawText(LCD_W - 12, 11, txt, SMLSIZE + RIGHT + C.TEXT)
+    end
+  elseif pCount > 0 then
+    -- Compact color-coded pilot names right-aligned in header
+    local rx = LCD_W - 12
+    for i = pCount, 1, -1 do
+      local p = sig.pilots[i]
+      if p and p.slot > 0 then
+        local nm = (resolveName and resolveName(p.slot)) or p.ch
+        if not nm or nm == "" or nm == "---" then nm = p.ch end
+        if #nm > 7 then nm = string.sub(nm, 1, 7) end
+        local tw = _P.measureTextW(nm, SMLSIZE, false)
+        if rx - tw - 16 >= 176 then
+          lcd.drawText(rx, 11, nm, SMLSIZE + RIGHT + (C.TEXT2 or C.TEXT))
+          _P.drawPilotDot(rx - tw - 8, 18, _P.pilotColor(p.slot))
+          rx = rx - tw - 20
         end
       end
-      pillSpecs[#pillSpecs + 1] = { idx = i, label = lbl, slot = p.slot }
     end
   end
 
-  local pillGap = 4
-  local totalW = 0
-  for i = 1, #pillSpecs do
-    local sp = pillSpecs[i]
-    local tw = _P.measureTextW(sp.label, SMLSIZE, false)
-    sp.w = math.max(38, tw + 22)
-    totalW = totalW + sp.w + (i > 1 and pillGap or 0)
-  end
-  local px = LCD_W - 10 - totalW
-  if px < 176 then px = 176 end
-  for i = 1, #pillSpecs do
-    local sp = pillSpecs[i]
-    local isSel = (sig.scope == sp.idx)
-    local tgt = "SIG_SCOPE_" .. tostring(sp.idx)
-    local bIdx = #buttons + 1
-    if getFocusIdx() == 0 and isSel then setFocusIdx(bIdx) end
-    buttons[bIdx] = {
-      x = px, y = 6, w = sp.w, h = 24,
-      target = tgt, label = sp.label, bypass = true,
-      action = function()
-        if sig.scope ~= sp.idx then
-          sig.scope = sp.idx
-          M.resetBuffers(sig)
-          if ctx.onScopeChange then ctx.onScopeChange(sp.idx) end
-        end
-      end,
-    }
-    local foc = (getFocusIdx() == bIdx)
-    local bg = isSel and C.SURF2 or C.SURF
-    local bdr = foc and C.ACCENT or (isSel and C.BORD_HI or C.BORDER)
-    drawBox(px, 6, sp.w, 24, bg, bdr, 5, C.SURF)
-    local dotX = px + 9
-    local dotY = 18
-    if sp.idx == 0 then
-      _P.drawMultiColorDot(dotX, dotY)
-    else
-      _P.drawPilotDot(dotX, dotY, _P.pilotColor(sp.slot))
-    end
-    lcd.drawText(px + 17, 11, sp.label, SMLSIZE + (isSel and C.TEXT or C.MUTED))
-    px = px + sp.w + pillGap
-  end
-
-  -- 2) Full-Height Oscilloscope Card (y = 42..264, h = 222) with inline Enter/Exit drag handles
-  local cardX, cardY, cardW, cardH = 8, 42, LCD_W - 16, 222
+  -- 2) Main Oscilloscope Card (y = 42..234, h = 192) with centered < LIVE > bar & right-edge E/X handles
+  local cardX, cardY, cardW, cardH = 8, 42, LCD_W - 16, 192
   drawBox(cardX, cardY, cardW, cardH, C.SURF, C.BORDER, 8)
 
-  -- Top legend row inside card: interactive LIVE / PAUSED toggle pill + pilot names (and dBm in Solo)
-  local canPause = (sig.gateTimerId > 0 and sig.gateOnline)
-  local stTxt = (sig.gateTimerId == 0) and "NO GATE" or ((not sig.gateOnline) and "OFF" or (sig.paused and "PAUSED" or "LIVE"))
-  local stCol = (sig.gateTimerId == 0) and C.MUTED or ((not sig.gateOnline) and C.RED or (sig.paused and C.AMBER or C.GREEN))
-  local stBg  = (sig.gateTimerId == 0) and C.SURF2 or ((not sig.gateOnline) and C.RED_BG or (sig.paused and C.SURF2 or C.GREEN_BG))
-  local stW   = (sig.gateTimerId == 0) and 54 or ((not sig.gateOnline) and 32 or 52)
-  if canPause then
-    local pIdx = #buttons + 1
-    buttons[pIdx] = {
-      x = cardX + 8, y = cardY + 5, w = stW, h = 19,
-      target = "SIG_PAUSE", label = stTxt, bypass = true,
-      action = function()
-        sig.paused = not sig.paused
-        sig.panBack = 0
-        if not sig.paused then
-          sig.seq = nil
-          sig.primed = false
-          for i = 1, 4 do
-            sig.pilots[i].pending = {}
-            sig.pilots[i].pendCross = {}
-          end
-        end
-      end,
-    }
-    local pFoc = (getFocusIdx() == pIdx)
-    drawPill(cardX + 8, cardY + 5, stW, 19, stTxt, stCol, stBg, pFoc and C.ACCENT or stCol, C.SURF)
-  else
-    drawPill(cardX + 8, cardY + 5, stW, 19, stTxt, stCol, stBg, stCol, C.SURF)
-  end
-
-  local lx = cardX + stW + 16
-  local showSolo = (sig.scope >= 1 and sig.scope <= pCount)
+  -- Compute history pan bounds for centered < LIVE > control
+  local maxCount = 0
   for i = 1, pCount do
     if (not showSolo) or (sig.scope == i) then
       local p = sig.pilots[i]
-      if p and p.slot > 0 then
-        local col = _P.pilotColor(p.slot)
-        _P.drawPilotDot(lx + 4, cardY + 14, col)
-        local nm = (resolveName and resolveName(p.slot)) or p.ch
-        if not nm or nm == "" or nm == "---" then nm = p.ch end
-        if not showSolo and #nm > 8 then nm = string.sub(nm, 1, 8) end
-        local txt = showSolo and (nm .. "  " .. tostring(levelToDbm(p.lastLvl)) .. " dBm") or nm
-        lcd.drawText(lx + 11, cardY + 7, txt, SMLSIZE + (p.above and C.GREEN or C.TEXT))
-        lx = lx + 16 + _P.measureTextW(txt, SMLSIZE, false) + (showSolo and 12 or 10)
-      end
+      if p and p.slot > 0 and p.count > maxCount then maxCount = p.count end
     end
+  end
+  local maxPan = math.max(0, maxCount - VIEW_LEN)
+  if (sig.panBack or 0) > maxPan then sig.panBack = maxPan end
+  if (sig.panBack or 0) < 0 then sig.panBack = 0 end
+  local panBack = sig.paused and (sig.panBack or 0) or 0
+
+  -- Top-center inside chart: <  LIVE  > (mimics mobile web Signals scrub bar)
+  local canScrub = (sig.gateTimerId > 0 and sig.gateOnline)
+  local midX = cardX + math.floor(cardW / 2)
+  local barY = cardY + 5
+  local barH = 19
+  local navW = 24
+  local ctrW = 62
+  local leftX = midX - math.floor(ctrW / 2) - navW - 3
+  local ctrX  = midX - math.floor(ctrW / 2)
+  local rightX = ctrX + ctrW + 3
+
+  local function resumeLive()
+    sig.paused = false
+    sig.panBack = 0
+    sig.seq = nil
+    sig.primed = false
+    for i = 1, 4 do
+      sig.pilots[i].pending = {}
+      sig.pilots[i].pendCross = {}
+    end
+  end
+
+  if canScrub then
+    -- Left scrub button (<): pauses & steps backward through 30s history
+    local canLeft = (panBack < maxPan)
+    local bL = #buttons + 1
+    buttons[bL] = {
+      x = leftX, y = barY, w = navW, h = barH, target = "SIG_PAN_L", label = "<", bypass = true,
+      action = function()
+        if maxPan > 0 then
+          sig.paused = true
+          sig.panBack = math.min(maxPan, (sig.panBack or 0) + 16)
+        end
+      end,
+    }
+    local fL = (getFocusIdx() == bL)
+    drawBox(leftX, barY, navW, barH, C.BG, fL and C.ACCENT or C.BORDER, 4, C.SURF)
+    lcd.drawText(leftX + math.floor(navW / 2), barY + 1, "<", SMLSIZE + CENTER + (canLeft and C.TEXT or C.MUTED))
+
+    -- Center LIVE / PAUSED / -Xs pill
+    local stTxt = (not sig.paused) and "LIVE" or ((panBack > 0) and string.format("-%.1fs", panBack / 10.0) or "PAUSED")
+    local stCol = (not sig.paused) and C.GREEN or C.AMBER
+    local stBg  = (not sig.paused) and C.GREEN_BG or C.SURF2
+    local bC = #buttons + 1
+    buttons[bC] = {
+      x = ctrX, y = barY, w = ctrW, h = barH, target = "SIG_PAUSE", label = stTxt, bypass = true,
+      action = function()
+        if sig.paused then resumeLive() else sig.paused = true; sig.panBack = 0 end
+      end,
+    }
+    local fC = (getFocusIdx() == bC)
+    drawPill(ctrX, barY, ctrW, barH, stTxt, stCol, stBg, fC and C.ACCENT or stCol, C.SURF)
+
+    -- Right scrub button (>): steps forward and auto-resumes LIVE at 0
+    local canRight = sig.paused
+    local bR = #buttons + 1
+    buttons[bR] = {
+      x = rightX, y = barY, w = navW, h = barH, target = "SIG_PAN_R", label = ">", bypass = true,
+      action = function()
+        if not sig.paused then return end
+        local nxt = (sig.panBack or 0) - 16
+        if nxt <= 0 then resumeLive() else sig.panBack = nxt end
+      end,
+    }
+    local fR = (getFocusIdx() == bR)
+    drawBox(rightX, barY, navW, barH, C.BG, fR and C.ACCENT or C.BORDER, 4, C.SURF)
+    lcd.drawText(rightX + math.floor(navW / 2), barY + 1, ">", SMLSIZE + CENTER + (canRight and C.TEXT or C.MUTED))
+  else
+    local offTxt = (sig.gateTimerId == 0) and "NO GATE" or "OFFLINE"
+    local offCol = (sig.gateTimerId == 0) and C.MUTED or C.RED
+    local offBg  = (sig.gateTimerId == 0) and C.SURF2 or C.RED_BG
+    drawPill(ctrX, barY, ctrW, barH, offTxt, offCol, offBg, offCol, C.SURF)
   end
 
   -- Chart plotting area (compact 22px right-edge E / X drag handles)
@@ -497,17 +508,6 @@ function M.drawColor(sig, ctx)
     M.tick(sig, getTime and getTime() or 0)
     local stepX = cw / (VIEW_LEN - 1)
     local frac = sig.paused and 0 or (sig.scrollFrac or 0)
-    local maxCount = 0
-    for i = 1, pCount do
-      if (not showSolo) or (sig.scope == i) then
-        local p = sig.pilots[i]
-        if p and p.slot > 0 and p.count > maxCount then maxCount = p.count end
-      end
-    end
-    local maxPan = math.max(0, maxCount - VIEW_LEN)
-    if (sig.panBack or 0) > maxPan then sig.panBack = maxPan end
-    if (sig.panBack or 0) < 0 then sig.panBack = 0 end
-    local panBack = sig.paused and (sig.panBack or 0) or 0
 
     for i = 1, pCount do
       if (not showSolo) or (sig.scope == i) then
@@ -568,31 +568,6 @@ function M.drawColor(sig, ctx)
         end
       end
     end
-
-    -- Paused history scrub controls in bottom-left of chart (< -4.0s >)
-    if sig.paused and maxPan > 0 then
-      local sy = cy + ch - 20
-      local bL = #buttons + 1
-      buttons[bL] = {
-        x = cx + 2, y = sy, w = 22, h = 19, target = "SIG_PAN_L", label = "<", bypass = true,
-        action = function() sig.panBack = math.min(maxPan, (sig.panBack or 0) + 16) end,
-      }
-      local fL = (getFocusIdx() == bL)
-      drawBox(cx + 2, sy, 22, 19, C.BG, fL and C.ACCENT or C.BORD_HI, 4, C.SURF)
-      lcd.drawText(cx + 13, sy + 1, "<", SMLSIZE + CENTER + (panBack < maxPan and C.TEXT or C.MUTED))
-
-      local panTxt = (panBack == 0) and "NOW" or string.format("-%.1fs", panBack / 10.0)
-      lcd.drawText(cx + 46, sy + 2, panTxt, SMLSIZE + CENTER + (C.TEXT2 or C.MUTED))
-
-      local bR = #buttons + 1
-      buttons[bR] = {
-        x = cx + 68, y = sy, w = 22, h = 19, target = "SIG_PAN_R", label = ">", bypass = true,
-        action = function() sig.panBack = math.max(0, (sig.panBack or 0) - 16) end,
-      }
-      local fR = (getFocusIdx() == bR)
-      drawBox(cx + 68, sy, 22, 19, C.BG, fR and C.ACCENT or C.BORD_HI, 4, C.SURF)
-      lcd.drawText(cx + 79, sy + 1, ">", SMLSIZE + CENTER + (panBack > 0 and C.TEXT or C.MUTED))
-    end
   end
 
   -- 3) Inline Enter & Exit Drag Handles on the right side of the chart (select & roll jog wheel)
@@ -651,6 +626,60 @@ function M.drawColor(sig, ctx)
     local rx = handleX - 8
     lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + (extDrag and C.ACCENT or (C.TEXT2 or C.MUTED)))
     lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
+  end
+
+  -- 4) Bottom-Left Pilot Switcher Bar (y = 239..265, h = 26)
+  local pillSpecs = { { idx = 0, label = "All", slot = 0 } }
+  for i = 1, pCount do
+    local p = sig.pilots[i]
+    if p and p.slot > 0 then
+      local lbl = p.ch
+      if pCount <= 2 and resolveName then
+        local nm = resolveName(p.slot)
+        if nm and nm ~= "" and nm ~= "---" then
+          lbl = string.sub(nm, 1, 6)
+        end
+      end
+      pillSpecs[#pillSpecs + 1] = { idx = i, label = lbl, slot = p.slot }
+    end
+  end
+
+  local pillGap = 5
+  local px = 8
+  local py = 239
+  local ph = 26
+  for i = 1, #pillSpecs do
+    local sp = pillSpecs[i]
+    local tw = _P.measureTextW(sp.label, SMLSIZE, false)
+    local pw = math.max(44, tw + 24)
+    local isSel = (sig.scope == sp.idx)
+    local tgt = "SIG_SCOPE_" .. tostring(sp.idx)
+    local bIdx = #buttons + 1
+    if getFocusIdx() == 0 and isSel then setFocusIdx(bIdx) end
+    buttons[bIdx] = {
+      x = px, y = py, w = pw, h = ph,
+      target = tgt, label = sp.label, bypass = true,
+      action = function()
+        if sig.scope ~= sp.idx then
+          sig.scope = sp.idx
+          M.resetBuffers(sig)
+          if ctx.onScopeChange then ctx.onScopeChange(sp.idx) end
+        end
+      end,
+    }
+    local foc = (getFocusIdx() == bIdx)
+    local bg = isSel and C.SURF2 or C.SURF
+    local bdr = foc and C.ACCENT or (isSel and C.BORD_HI or C.BORDER)
+    drawBox(px, py, pw, ph, bg, bdr, 6, C.BG)
+    local dotX = px + 10
+    local dotY = py + math.floor(ph / 2)
+    if sp.idx == 0 then
+      _P.drawMultiColorDot(dotX, dotY)
+    else
+      _P.drawPilotDot(dotX, dotY, _P.pilotColor(sp.slot))
+    end
+    lcd.drawText(px + 18, py + 5, sp.label, SMLSIZE + (isSel and C.TEXT or C.MUTED))
+    px = px + pw + pillGap
   end
 end
 
