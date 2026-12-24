@@ -4064,7 +4064,7 @@ local function drawColorUI(now)
         uiDirty = true
       end, true, "BACK", true, 6, C_SURF)
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots  |  " .. clipStr(rosterChPilot.name or "Pilot", 12), C_TEXT + BOLD)
-      _P.drawBandPill(buttons, focusIdx, 278, 6, 112, 24, vb.id, getNetCtx().C, function()
+      _P.drawBandPill(buttons, focusIdx, 294, 6, 96, 24, vb.id, getNetCtx().C, function()
         local bItems = {}
         local selIdx = 1
         for bi = 1, #_P.VTX_BANDS do

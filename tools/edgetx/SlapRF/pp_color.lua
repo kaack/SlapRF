@@ -153,14 +153,14 @@ local me = {
   viewBand = 1,
   bandModal = false,
   rbSlots = {
-    { st=0, who="", whoFull="", youArm=false, othArm=false },
-    { st=0, who="", whoFull="", youArm=false, othArm=false },
-    { st=0, who="", whoFull="", youArm=false, othArm=false },
-    { st=0, who="", whoFull="", youArm=false, othArm=false },
-    { st=0, who="", whoFull="", youArm=false, othArm=false },
-    { st=0, who="", whoFull="", youArm=false, othArm=false },
-    { st=0, who="", whoFull="", youArm=false, othArm=false },
-    { st=0, who="", whoFull="", youArm=false, othArm=false },
+    { band=1, ch=1, st=0, who="", whoFull="", youArm=false, othArm=false },
+    { band=1, ch=2, st=0, who="", whoFull="", youArm=false, othArm=false },
+    { band=1, ch=3, st=0, who="", whoFull="", youArm=false, othArm=false },
+    { band=1, ch=4, st=0, who="", whoFull="", youArm=false, othArm=false },
+    { band=1, ch=5, st=0, who="", whoFull="", youArm=false, othArm=false },
+    { band=1, ch=6, st=0, who="", whoFull="", youArm=false, othArm=false },
+    { band=1, ch=7, st=0, who="", whoFull="", youArm=false, othArm=false },
+    { band=1, ch=8, st=0, who="", whoFull="", youArm=false, othArm=false },
   },
   myLapCount = 0,
   histTotal = 0,
@@ -267,9 +267,9 @@ end
 
 local savedMenuFocus = 1
 local function clearChannelSlots()
-  for ch = 1, 8 do
-    local sl = me.rbSlots[ch]
-    sl.st = 0; sl.who = ""; sl.whoFull = ""; sl.youArm = false; sl.othArm = false
+  for i = 1, 8 do
+    local sl = me.rbSlots[i]
+    sl.whoFull = ""
   end
 end
 
@@ -636,14 +636,23 @@ local function parseMainPage(d)
   else
     local respBand = bit32.band(bit32.rshift(d[25] or 0, 3), 0x07)
     if respBand == 0 or respBand == (me.viewBand or 1) then
-      for ch = 1, 8 do
-        local base = 25 + (ch - 1) * 4
+      for i = 1, 8 do
+        local base = 25 + (i - 1) * 4
         local rawSt = d[base] or 0
-        local sl = me.rbSlots[ch]
+        local sl = me.rbSlots[i]
         sl.st = bit32.band(rawSt, 0x07)
         sl.youArm = bit32.btest(rawSt, 0x40)
         sl.othArm = bit32.btest(rawSt, 0x80)
-        sl.who = readAscii(d, base + 1, 3)
+        if respBand > 0 then
+          local bc = d[base + 1] or 0
+          sl.band = bit32.band(bit32.rshift(bc, 4), 0x07)
+          sl.ch = bit32.band(bc, 0x0F)
+          sl.who = readAscii(d, base + 2, 2)
+        else
+          sl.band = 1
+          sl.ch = i
+          sl.who = readAscii(d, base + 1, 3)
+        end
       end
     end
   end
@@ -1631,30 +1640,33 @@ local function drawColorWizardScreen(now)
       lastPollTick = 0
     end, "WIZ_BACK_1", true, 6, C_SURF)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Pick channel (3/3)", C_TEXT + BOLD)
-    _P.drawBandPill(buttons, focusIdx, 360, 6, 112, 24, vb.id, getNetCtx().C, function()
+    _P.drawBandPill(buttons, focusIdx, 376, 6, 96, 24, vb.id, getNetCtx().C, function()
       me.bandModal = true
       focusIdx = 0
       uiDirty = true
     end)
 
     lcd.drawText(12, 41, "PICK AN OPEN CHANNEL OR TAP AN OCCUPIED CHANNEL TO SHARE", C_MUTED + SMLSIZE)
-    for i = 1, #vb.chs do
-      local ch = vb.chs[i]
-      local sl = me.rbSlots[ch]
-      local cx = 8 + ((i - 1) % 4) * 117
-      local cy = 62 + math.floor((i - 1) / 4) * 86
-      local pickCh = ch
-      local pickSl = sl
-      local pickBand = vb.id
-      drawChannelCard(cx, cy, ch, sl, function()
-        if pickSl.st == 2 or pickSl.st == 4 then
-          local nm = slotDisplayWho(pickSl)
-          me.shareConfirm = { band = pickBand, ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = true }
-          focusIdx = 0
-        else
-          selectPracticeChannelInWizard(pickCh, pickBand)
-        end
-      end, "WIZ_CH_" .. vb.prefix .. tostring(ch), vb.prefix)
+    for i = 1, 8 do
+      local sl = me.rbSlots[i]
+      if sl and (sl.ch or 0) > 0 then
+        local cBand = (sl.band and sl.band > 0) and sl.band or vb.id
+        local cPfx = _P.vtxBandInfo(cBand).prefix
+        local cx = 8 + ((i - 1) % 4) * 117
+        local cy = 62 + math.floor((i - 1) / 4) * 86
+        local pickCh = sl.ch
+        local pickSl = sl
+        local pickBand = cBand
+        drawChannelCard(cx, cy, pickCh, sl, function()
+          if pickSl.st == 2 or pickSl.st == 4 then
+            local nm = slotDisplayWho(pickSl)
+            me.shareConfirm = { band = pickBand, ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = true }
+            focusIdx = 0
+          else
+            selectPracticeChannelInWizard(pickCh, pickBand)
+          end
+        end, "WIZ_CH_" .. cPfx .. tostring(pickCh), cPfx)
+      end
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
@@ -2129,7 +2141,7 @@ local function drawColorUI(now)
     local vb = _P.vtxBandInfo(me.viewBand)
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Channels", C_TEXT + BOLD)
-    _P.drawBandPill(buttons, focusIdx, 240, 6, 112, 24, vb.id, getNetCtx().C, function()
+    _P.drawBandPill(buttons, focusIdx, 256, 6, 96, 24, vb.id, getNetCtx().C, function()
       me.bandModal = true
       focusIdx = 0
       uiDirty = true
@@ -2137,26 +2149,29 @@ local function drawColorUI(now)
     drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
     lcd.drawText(12, 41, "PICK AN OPEN CHANNEL, SHARE OCCUPIED, OR TAP YOURS TO RELEASE", C_MUTED + SMLSIZE)
-    for i = 1, #vb.chs do
-      local ch = vb.chs[i]
-      local sl = me.rbSlots[ch]
-      local cx = 8 + ((i - 1) % 4) * 117
-      local cy = 62 + math.floor((i - 1) / 4) * 86
-      local pickCh = ch
-      local pickSl = sl
-      local pickBand = vb.id
-      local pickLabel = vb.prefix .. tostring(ch)
-      drawChannelCard(cx, cy, ch, sl, function()
-        if pickSl.st == 1 or pickSl.st == 3 then
-          sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. pickLabel)
-        elseif pickSl.st == 2 or pickSl.st == 4 then
-          local nm = slotDisplayWho(pickSl)
-          me.shareConfirm = { band = pickBand, ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = false }
-          focusIdx = 0
-        else
-          sendCmd(CMD_PILOT_CLAIM_CH, bit32.bor(bit32.lshift(pickBand, 4), pickCh), 0, "Claimed " .. pickLabel)
-        end
-      end, "CH_" .. pickLabel, vb.prefix)
+    for i = 1, 8 do
+      local sl = me.rbSlots[i]
+      if sl and (sl.ch or 0) > 0 then
+        local cBand = (sl.band and sl.band > 0) and sl.band or vb.id
+        local cPfx = _P.vtxBandInfo(cBand).prefix
+        local cx = 8 + ((i - 1) % 4) * 117
+        local cy = 62 + math.floor((i - 1) / 4) * 86
+        local pickCh = sl.ch
+        local pickSl = sl
+        local pickBand = cBand
+        local pickLabel = cPfx .. tostring(pickCh)
+        drawChannelCard(cx, cy, pickCh, sl, function()
+          if pickSl.st == 1 or pickSl.st == 3 then
+            sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. pickLabel)
+          elseif pickSl.st == 2 or pickSl.st == 4 then
+            local nm = slotDisplayWho(pickSl)
+            me.shareConfirm = { band = pickBand, ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = false }
+            focusIdx = 0
+          else
+            sendCmd(CMD_PILOT_CLAIM_CH, bit32.bor(bit32.lshift(pickBand, 4), pickCh), 0, "Claimed " .. pickLabel)
+          end
+        end, "CH_" .. pickLabel, cPfx)
+      end
     end
 
   else

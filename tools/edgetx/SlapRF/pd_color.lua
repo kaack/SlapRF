@@ -2578,7 +2578,7 @@ local function drawColorUI(now)
         uiDirty = true
       end, true, "BACK", true, 6, C_SURF)
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots  |  " .. clipStr(chanEditPilot.name or "Pilot", 12), C_TEXT + BOLD)
-      _P.drawBandPill(buttons, focusIdx, 278, 6, 112, 24, vb.id, getNetCtx().C, function()
+      _P.drawBandPill(buttons, focusIdx, 294, 6, 96, 24, vb.id, getNetCtx().C, function()
         st.bandModal = true
         focusIdx = 0
         uiDirty = true
@@ -2586,22 +2586,46 @@ local function drawColorUI(now)
       drawPill(396, 6, 76, 24, liveCh, hasLive and C_ACCENT or C_MUTED, hasLive and C_ACC_BG or C_SURF2, hasLive and C_ACC_BORD or C_BORDER, C_SURF)
 
       lcd.drawText(12, 42, "SELECT A CHANNEL  |  TAP CURRENT CHANNEL TO RELEASE", C_MUTED + SMLSIZE)
-      local defChBtn = 0
-      for i = 1, #vb.chs do
-        local ch = vb.chs[i]
-        local chName = vb.prefix .. tostring(ch)
-        local isCur = (liveCh == chName)
-        local busy = false
-        if vb.id == 1 then
-          busy = bit32.btest(st.rbMask, bit32.lshift(1, ch - 1))
-        elseif st.rosterCache then
-          for _, cp in pairs(st.rosterCache) do
-            if cp and cp.slot ~= (chanEditPilot and chanEditPilot.slot) and cp.ch == chName then
-              busy = true
-              break
+      local activeList, seenKey = {}, {}
+      local function addActiveCell(bId, ch, isCurCell, isBusyCell)
+        local k = bId * 16 + ch
+        if seenKey[k] then
+          if isCurCell then seenKey[k].isCur = true end
+          if isBusyCell then seenKey[k].busy = true end
+          return
+        end
+        local entry = { band = bId, ch = ch, isCur = isCurCell, busy = isBusyCell }
+        seenKey[k] = entry
+        activeList[#activeList + 1] = entry
+      end
+      local curB, curC = _P.vtxParseCh(liveCh)
+      if curB and curC then addActiveCell(curB, curC, true, false) end
+      if st.rosterCache then
+        for _, cp in pairs(st.rosterCache) do
+          if cp and cp.ch and cp.ch ~= "--" then
+            local cb, cc = _P.vtxParseCh(cp.ch)
+            if cb and cc then
+              local isMine = (chanEditPilot and cp.slot == chanEditPilot.slot)
+              addActiveCell(cb, cc, isMine, not isMine)
             end
           end
         end
+      end
+      for rch = 1, 8 do
+        if bit32.btest(st.rbMask, bit32.lshift(1, rch - 1)) then
+          local isMine = (curB == 1 and curC == rch)
+          addActiveCell(1, rch, isMine, not isMine)
+        end
+      end
+      local cells = _P.buildMergedBandCells(activeList, vb.id)
+      local defChBtn = 0
+      for i = 1, #cells do
+        local cell = cells[i]
+        local ch = cell.ch
+        local cBand = cell.band
+        local chName = _P.vtxBandInfo(cBand).prefix .. tostring(ch)
+        local isCur = cell.isCur or (liveCh == chName)
+        local busy = cell.busy and not isCur
         local cx = 8 + ((i - 1) % 4) * 118
         local cy = 62 + math.floor((i - 1) / 4) * 90
         local cw, chH = 110, 82
@@ -2609,7 +2633,7 @@ local function drawColorUI(now)
         if i == 1 and defChBtn == 0 then defChBtn = chIdx end
         if isCur then defChBtn = chIdx end
         if focusIdx == 0 and (isCur or (not hasLive and i == 1)) then focusIdx = chIdx end
-        local pickBand = vb.id
+        local pickBand = cBand
         local pickCh = ch
         buttons[chIdx] = {
           x = cx, y = cy, w = cw, h = chH,

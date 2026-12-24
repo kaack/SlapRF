@@ -3230,12 +3230,12 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 					reqBand = domain.BandRaceband
 				}
 				if (offset & 0x01) != 0 {
-					return s.encodePagePracPilotChNames(mySlot, reqBand, ackSeq)
+					return s.encodePagePracPilotChNames(mySlot, reqBand, true, ackSeq)
 				}
-				return s.encodePagePracPilotMainForBand(mySlot, reqBand, ackSeq)
+				return s.encodePagePracPilotMainForBand(mySlot, reqBand, true, ackSeq)
 			}
 			if (offset & 0x0F) == 1 {
-				return s.encodePagePracPilotChNames(mySlot, domain.BandRaceband, ackSeq)
+				return s.encodePagePracPilotChNames(mySlot, domain.BandRaceband, false, ackSeq)
 			}
 			if (offset & 0x0F) == 2 {
 				return s.encodePagePilotProfile(page, mySlot, ackSeq)
@@ -4685,9 +4685,181 @@ func parseELRSUIDBytes(uid string) ([6]byte, bool) {
 	return out, true
 }
 
+type practiceBandCell struct {
+	band       domain.Band
+	ch         uint8
+	freq       uint16
+	stCode     uint8
+	whoShort   string
+	whoFull    string
+}
+
+func radioLegalBandChannels(band domain.Band) []uint8 {
+	switch band {
+	case domain.BandBoscamE:
+		return []uint8{1, 2, 3, 5, 6, 7}
+	case domain.BandIMD6:
+		return []uint8{1, 2, 3, 4, 5, 6}
+	default:
+		return []uint8{1, 2, 3, 4, 5, 6, 7, 8}
+	}
+}
+
+// buildPracticeBandCells preserves every currently active/occupied channel across ALL bands
+// and fills only the remaining open slots (up to 8) with legal channels from viewBand
+// whose center frequency does not overlap (< 19 MHz) any active channel, sorted by frequency.
+func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand domain.Band) []practiceBandCell {
+	if viewBand < domain.BandRaceband || viewBand > domain.BandBoscamB {
+		viewBand = domain.BandRaceband
+	}
+	type occKey struct {
+		band domain.Band
+		ch   uint8
+	}
+	type occAgg struct {
+		band       domain.Band
+		ch         uint8
+		freq       uint16
+		hasMe      bool
+		meArmed    bool
+		otherCount int
+		firstOther string
+		armedOther string
+	}
+	aggMap := map[occKey]*occAgg{}
+	if sess != nil {
+		for _, sp := range sess.Pilots {
+			if sp.Channel < 1 || sp.Channel > 8 {
+				continue
+			}
+			b := sp.Band
+			if b < domain.BandRaceband || b > domain.BandBoscamB {
+				b = domain.BandRaceband
+			}
+			k := occKey{band: b, ch: sp.Channel}
+			a := aggMap[k]
+			if a == nil {
+				freq := sp.FrequencyMHz
+				if freq == 0 {
+					freq = domain.FrequencyForBandChannel(b, sp.Channel)
+				}
+				a = &occAgg{band: b, ch: sp.Channel, freq: freq}
+				aggMap[k] = a
+			}
+			if sp.SlotIndex == mySlot {
+				a.hasMe = true
+				a.meArmed = sp.RadioArmed
+			} else {
+				a.otherCount++
+				if a.firstOther == "" {
+					a.firstOther = sp.Callsign
+				}
+				if sp.RadioArmed && a.armedOther == "" {
+					a.armedOther = sp.Callsign
+				}
+			}
+		}
+	}
+	cells := make([]practiceBandCell, 0, 8)
+	activeFreqs := make([]uint16, 0, len(aggMap))
+	for _, a := range aggMap {
+		var stCode uint8
+		switch {
+		case a.hasMe && a.otherCount == 0:
+			stCode = 1
+		case a.hasMe && a.otherCount > 0:
+			stCode = 3
+		case !a.hasMe && a.otherCount == 1:
+			stCode = 2
+		default:
+			stCode = 4
+		}
+		if a.meArmed {
+			stCode |= 0x40
+		}
+		if a.armedOther != "" {
+			stCode |= 0x80
+		}
+		whoShort := ""
+		whoFull := a.firstOther
+		if a.armedOther != "" {
+			whoShort = strings.ToUpper(a.armedOther)
+			whoFull = a.armedOther
+		} else if a.otherCount > 1 && !a.hasMe {
+			whoShort = fmt.Sprintf("%dP", a.otherCount)
+		} else if a.firstOther != "" {
+			whoShort = strings.ToUpper(a.firstOther)
+		}
+		cells = append(cells, practiceBandCell{
+			band:     a.band,
+			ch:       a.ch,
+			freq:     a.freq,
+			stCode:   stCode,
+			whoShort: whoShort,
+			whoFull:  whoFull,
+		})
+		if a.freq > 0 {
+			activeFreqs = append(activeFreqs, a.freq)
+		}
+	}
+	sort.Slice(cells, func(i, j int) bool {
+		if cells[i].freq != cells[j].freq {
+			return cells[i].freq < cells[j].freq
+		}
+		if cells[i].band != cells[j].band {
+			return cells[i].band < cells[j].band
+		}
+		return cells[i].ch < cells[j].ch
+	})
+	if len(cells) > 8 {
+		cells = cells[:8]
+	}
+
+	const minSepMHz = 19
+	for _, ch := range radioLegalBandChannels(viewBand) {
+		if len(cells) >= 8 {
+			break
+		}
+		cf := domain.FrequencyForBandChannel(viewBand, ch)
+		if cf == 0 {
+			continue
+		}
+		overlaps := false
+		for _, af := range activeFreqs {
+			diff := int(cf) - int(af)
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff < minSepMHz {
+				overlaps = true
+				break
+			}
+		}
+		if overlaps {
+			continue
+		}
+		cells = append(cells, practiceBandCell{
+			band: viewBand,
+			ch:   ch,
+			freq: cf,
+		})
+	}
+	sort.Slice(cells, func(i, j int) bool {
+		if cells[i].freq != cells[j].freq {
+			return cells[i].freq < cells[j].freq
+		}
+		if cells[i].band != cells[j].band {
+			return cells[i].band < cells[j].band
+		}
+		return cells[i].ch < cells[j].ch
+	})
+	return cells
+}
+
 // encodePagePracPilotChNames packs Page `0x15` sub-page `0xFF`:
-// 8 channel owner full callsigns for the requested VTX band (6 ASCII chars each, 48 bytes total at pkt[6..53]).
-func (s *Server) encodePagePracPilotChNames(mySlot int, band domain.Band, ackSeq uint8) [RadioDirectorFrameLen]byte {
+// 8 channel owner full callsigns (6 ASCII chars each, 48 bytes total at pkt[6..53]).
+// When multiBand is true, cell indices 0..7 match buildPracticeBandCells(sess, mySlot, band).
+func (s *Server) encodePagePracPilotChNames(mySlot int, band domain.Band, multiBand bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	if band < domain.BandRaceband || band > domain.BandBoscamB {
 		band = domain.BandRaceband
 	}
@@ -4702,6 +4874,15 @@ func (s *Server) encodePagePracPilotChNames(mySlot int, band domain.Band, ackSeq
 	pm := eng.PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
 	if sess == nil {
+		return pkt
+	}
+	if multiBand {
+		cells := buildPracticeBandCells(sess, mySlot, band)
+		for i := 0; i < len(cells) && i < 8; i++ {
+			if cells[i].whoFull != "" {
+				radioPutFixedASCII(pkt[6+i*6:6+(i+1)*6], cells[i].whoFull)
+			}
+		}
 		return pkt
 	}
 	for ch := uint8(1); ch <= 8; ch++ {
@@ -4730,11 +4911,12 @@ func (s *Server) encodePagePracPilotChNames(mySlot int, band domain.Band, ackSeq
 
 // encodePagePracPilotMain packs Page `0x15`: Practice Pilot MY LAPS & PICK CH (`54` bytes) for Raceband.
 func (s *Server) encodePagePracPilotMain(mySlot int, ackSeq uint8) [RadioDirectorFrameLen]byte {
-	return s.encodePagePracPilotMainForBand(mySlot, domain.BandRaceband, ackSeq)
+	return s.encodePagePracPilotMainForBand(mySlot, domain.BandRaceband, false, ackSeq)
 }
 
-// encodePagePracPilotMainForBand packs Page `0x15` with channel ownership for the requested VTX band (1..6).
-func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band, ackSeq uint8) [RadioDirectorFrameLen]byte {
+// encodePagePracPilotMainForBand packs Page `0x15`. When multiBand is true, pkt[22..53] holds
+// up to 8 merged non-overlapping cells: [stCode, (band<<4)|ch, who0, who1] per cell.
+func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band, multiBand bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	if viewBand < domain.BandRaceband || viewBand > domain.BandBoscamB {
 		viewBand = domain.BandRaceband
 	}
@@ -4831,67 +5013,83 @@ func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band
 		best3 := computePracticeBest3Consec(sess.Laps, mySlot)
 		binary.LittleEndian.PutUint16(pkt[20:22], radioSecToCs(best3))
 
-		// Populate ch 1..8 channel ownership & shared/armed table at pkt[22..53] (8 × 4 bytes) for viewBand:
-		//   pkt[base] low 3 bits: 0=OPEN, 1=SOLO_YOU, 2=1_OTHER, 3=SHARED_WITH_YOU, 4=MULTI_OTHERS
-		//   pkt[22] bits 3..5: viewBand (1..6) so client ignores stale frames after band switch
-		//   pkt[base] bit 6 (0x40): YOU are currently ARMED on this channel
-		//   pkt[base] bit 7 (0x80): ANOTHER pilot on this channel is currently ARMED & FLYING
-		for ch := uint8(1); ch <= 8; ch++ {
-			base := 22 + int(ch-1)*4
-			hasMe := false
-			meArmed := false
-			otherCount := 0
-			firstOther := ""
-			armedOther := ""
-			for _, sp := range sess.Pilots {
-				if sp.Band == viewBand && sp.Channel == ch {
-					if sp.SlotIndex == mySlot {
-						hasMe = true
-						meArmed = sp.RadioArmed
-					} else {
-						otherCount++
-						if firstOther == "" {
-							firstOther = sp.Callsign
-						}
-						if sp.RadioArmed && armedOther == "" {
-							armedOther = sp.Callsign
+		// Populate 8 channel cells at pkt[22..53] (8 × 4 bytes):
+		if multiBand {
+			cells := buildPracticeBandCells(sess, mySlot, viewBand)
+			for i := 0; i < 8; i++ {
+				base := 22 + i*4
+				var stCode uint8
+				if i < len(cells) {
+					c := cells[i]
+					stCode = c.stCode
+					pkt[base+1] = ((uint8(c.band) & 0x07) << 4) | (c.ch & 0x0F)
+					if c.whoShort != "" {
+						radioPutFixedASCII(pkt[base+2:base+4], c.whoShort)
+					}
+				}
+				if i == 0 {
+					stCode |= (uint8(viewBand) & 0x07) << 3
+				}
+				pkt[base] = stCode
+			}
+		} else {
+			for ch := uint8(1); ch <= 8; ch++ {
+				base := 22 + int(ch-1)*4
+				hasMe := false
+				meArmed := false
+				otherCount := 0
+				firstOther := ""
+				armedOther := ""
+				for _, sp := range sess.Pilots {
+					if sp.Band == viewBand && sp.Channel == ch {
+						if sp.SlotIndex == mySlot {
+							hasMe = true
+							meArmed = sp.RadioArmed
+						} else {
+							otherCount++
+							if firstOther == "" {
+								firstOther = sp.Callsign
+							}
+							if sp.RadioArmed && armedOther == "" {
+								armedOther = sp.Callsign
+							}
 						}
 					}
 				}
-			}
-			var stCode uint8
-			switch {
-			case hasMe && otherCount == 0:
-				stCode = 1
-			case hasMe && otherCount > 0:
-				stCode = 3
-			case !hasMe && otherCount == 0:
-				stCode = 0
-			case !hasMe && otherCount == 1:
-				stCode = 2
-			default:
-				stCode = 4
-			}
-			if ch == 1 {
-				stCode |= (uint8(viewBand) & 0x07) << 3
-			}
-			if meArmed {
-				stCode |= 0x40
-			}
-			if armedOther != "" {
-				stCode |= 0x80
-			}
-			pkt[base] = stCode
-			whoTxt := ""
-			if armedOther != "" {
-				whoTxt = strings.ToUpper(armedOther)
-			} else if otherCount > 1 && !hasMe {
-				whoTxt = fmt.Sprintf("%dP", otherCount)
-			} else if firstOther != "" {
-				whoTxt = strings.ToUpper(firstOther)
-			}
-			if whoTxt != "" {
-				radioPutFixedASCII(pkt[base+1:base+4], whoTxt)
+				var stCode uint8
+				switch {
+				case hasMe && otherCount == 0:
+					stCode = 1
+				case hasMe && otherCount > 0:
+					stCode = 3
+				case !hasMe && otherCount == 0:
+					stCode = 0
+				case !hasMe && otherCount == 1:
+					stCode = 2
+				default:
+					stCode = 4
+				}
+				if ch == 1 {
+					stCode |= (uint8(viewBand) & 0x07) << 3
+				}
+				if meArmed {
+					stCode |= 0x40
+				}
+				if armedOther != "" {
+					stCode |= 0x80
+				}
+				pkt[base] = stCode
+				whoTxt := ""
+				if armedOther != "" {
+					whoTxt = strings.ToUpper(armedOther)
+				} else if otherCount > 1 && !hasMe {
+					whoTxt = fmt.Sprintf("%dP", otherCount)
+				} else if firstOther != "" {
+					whoTxt = strings.ToUpper(firstOther)
+				}
+				if whoTxt != "" {
+					radioPutFixedASCII(pkt[base+1:base+4], whoTxt)
+				}
 			}
 		}
 	}

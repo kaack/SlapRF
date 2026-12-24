@@ -260,32 +260,60 @@ func TestRadioPracPilotMultiBandOccupancyAndClaim(t *testing.T) {
 		mux.ServeHTTP(httptest.NewRecorder(), r)
 	}
 
-	// 1) Request Fatshark (band 2) occupancy for Pilot A
+	// 1) Request Fatshark (band 2) merged cells for Pilot A (active: F4=5800 YOU, I5=5880 Pilot B)
+	// F8 (5880) overlaps I5 (5880) and must NOT appear as an open duplicate; both active cells F4 and I5 stay visible!
 	pktF := srv.buildRadioBinaryPage(radioPagePracPilotMain, 0x80|(uint8(domain.BandFatshark)<<1), uidA, 1)
 	if gotBand := (pktF[22] >> 3) & 0x07; gotBand != uint8(domain.BandFatshark) {
 		t.Fatalf("expected pkt[22] band=2 (Fatshark), got %d", gotBand)
 	}
-	if gotSt := pktF[22+(4-1)*4] & 0x07; gotSt != 1 {
-		t.Fatalf("expected F4 status=1 (SOLO_YOU) for Pilot A, got %d", gotSt)
+	foundF4You, foundI5Other, foundF8Open := false, false, false
+	for i := 0; i < 8; i++ {
+		base := 22 + i*4
+		st := pktF[base] & 0x07
+		bc := pktF[base+1]
+		if bc == 0x24 && st == 1 {
+			foundF4You = true
+		}
+		if bc == 0x55 && st == 2 {
+			foundI5Other = true
+		}
+		if bc == 0x28 && st == 0 {
+			foundF8Open = true
+		}
 	}
-	if gotSt := pktF[22+(5-1)*4] & 0x07; gotSt != 0 {
-		t.Fatalf("expected F5 status=0 (OPEN) on Fatshark, got %d", gotSt)
+	if !foundF4You || !foundI5Other {
+		t.Fatalf("expected both active cells F4 (YOU) and I5 (OTHER) in Fatshark merged grid: F4=%v I5=%v", foundF4You, foundI5Other)
+	}
+	if foundF8Open {
+		t.Fatalf("expected F8 (5880 MHz) to be excluded because it overlaps active I5 (5880 MHz)")
 	}
 
-	// 2) Request IMD6 (band 5) occupancy & full names for Pilot A (Pilot B is on I5)
+	// 2) Request IMD6 (band 5) merged cells & full names for Pilot A (active F4=5800 overlaps I4=5800!)
 	pktI := srv.buildRadioBinaryPage(radioPagePracPilotMain, 0x80|(uint8(domain.BandIMD6)<<1), uidA, 2)
 	if gotBand := (pktI[22] >> 3) & 0x07; gotBand != uint8(domain.BandIMD6) {
 		t.Fatalf("expected pkt[22] band=5 (IMD6), got %d", gotBand)
 	}
-	if gotSt := pktI[22+(5-1)*4] & 0x07; gotSt != 2 {
-		t.Fatalf("expected I5 status=2 (1_OTHER Pilot B), got %d", gotSt)
+	i5Idx := -1
+	for i := 0; i < 8; i++ {
+		base := 22 + i*4
+		st := pktI[base] & 0x07
+		bc := pktI[base+1]
+		if bc == 0x54 && st == 0 {
+			t.Fatalf("expected I4 (5800 MHz) to be excluded because it overlaps active F4 (5800 MHz)")
+		}
+		if bc == 0x55 && st == 2 {
+			i5Idx = i
+		}
+	}
+	if i5Idx < 0 {
+		t.Fatalf("expected active I5 cell in IMD6 merged grid")
 	}
 	pktINames := srv.buildRadioBinaryPage(radioPagePracPilotMain, 0x80|(uint8(domain.BandIMD6)<<1)|1, uidA, 3)
 	if pktINames[3] != 0xFF || pktINames[5] != uint8(domain.BandIMD6) {
 		t.Fatalf("expected ChNames marker 0xFF and band=5, got marker=0x%02X band=%d", pktINames[3], pktINames[5])
 	}
-	gotName := strings.TrimSpace(strings.TrimRight(string(pktINames[6+(5-1)*6:6+5*6]), "\x00"))
+	gotName := strings.TrimSpace(strings.TrimRight(string(pktINames[6+i5Idx*6:6+(i5Idx+1)*6]), "\x00"))
 	if gotName == "" {
-		t.Fatalf("expected non-empty I5 owner name in ChNames")
+		t.Fatalf("expected non-empty I5 owner name at merged cell %d in ChNames", i5Idx)
 	}
 }

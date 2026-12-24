@@ -532,12 +532,12 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
 end
 
 M.VTX_BANDS = {
-  { id = 1, prefix = "R", name = "Raceband", pill = "R  RACEBAND", range = "8ch  5658-5917", chs = {1,2,3,4,5,6,7,8} },
-  { id = 2, prefix = "F", name = "Fatshark", pill = "F  FATSHARK", range = "8ch  5740-5880", chs = {1,2,3,4,5,6,7,8} },
-  { id = 4, prefix = "A", name = "Boscam A", pill = "A  BOSCAM A", range = "8ch  5725-5865", chs = {1,2,3,4,5,6,7,8} },
-  { id = 6, prefix = "B", name = "Boscam B", pill = "B  BOSCAM B", range = "8ch  5733-5866", chs = {1,2,3,4,5,6,7,8} },
-  { id = 3, prefix = "E", name = "Boscam E", pill = "E  BOSCAM E", range = "6ch  5665-5925", chs = {1,2,3,5,6,7} },
-  { id = 5, prefix = "I", name = "IMD6",     pill = "I  IMD6",     range = "6ch  5658-5917", chs = {1,2,3,4,5,6} },
+  { id = 1, prefix = "R", name = "Raceband", pill = "RACEBAND", range = "5658-5917 MHz", chs = {1,2,3,4,5,6,7,8}, freqs = {5658,5695,5732,5769,5806,5843,5880,5917} },
+  { id = 2, prefix = "F", name = "Fatshark", pill = "FATSHARK", range = "5740-5880 MHz", chs = {1,2,3,4,5,6,7,8}, freqs = {5740,5760,5780,5800,5820,5840,5860,5880} },
+  { id = 4, prefix = "A", name = "Boscam A", pill = "BOSCAM A", range = "5725-5865 MHz", chs = {1,2,3,4,5,6,7,8}, freqs = {5865,5845,5825,5805,5785,5765,5745,5725} },
+  { id = 6, prefix = "B", name = "Boscam B", pill = "BOSCAM B", range = "5733-5866 MHz", chs = {1,2,3,4,5,6,7,8}, freqs = {5733,5752,5771,5790,5809,5828,5847,5866} },
+  { id = 3, prefix = "E", name = "Boscam E", pill = "BOSCAM E", range = "5665-5925 MHz", chs = {1,2,3,5,6,7},     freqs = {5705,5685,5665,5645,5885,5905,5925,5945} },
+  { id = 5, prefix = "I", name = "IMD6",     pill = "IMD6",     range = "5658-5917 MHz", chs = {1,2,3,4,5,6},     freqs = {5658,5695,5760,5800,5880,5917} },
 }
 
 M.VTX_BAND_BY_ID = {}
@@ -552,6 +552,11 @@ function M.vtxBandInfo(bandId)
   return M.VTX_BAND_BY_ID[bandId] or M.VTX_BANDS[1]
 end
 
+function M.vtxFreq(bandId, ch)
+  local b = M.VTX_BAND_BY_ID[bandId]
+  return (b and b.freqs and b.freqs[ch]) or 0
+end
+
 function M.vtxBandFromCh(chStr)
   if type(chStr) == "string" and #chStr >= 2 then
     local p = string.sub(chStr, 1, 1)
@@ -560,51 +565,95 @@ function M.vtxBandFromCh(chStr)
   return 1
 end
 
+function M.vtxParseCh(chStr)
+  if type(chStr) == "string" and #chStr >= 2 then
+    local p = string.sub(chStr, 1, 1)
+    local bId = M.VTX_BAND_BY_PREFIX[p]
+    local ch = tonumber(string.sub(chStr, 2))
+    if bId and ch and ch >= 1 and ch <= 8 then return bId, ch end
+  end
+  return nil, nil
+end
+
+-- Merges active/occupied cells across all bands with remaining non-overlapping (<19 MHz)
+-- open channels from viewBand (up to 8 cells total), sorted ascending by frequency.
+function M.buildMergedBandCells(activeList, viewBand)
+  local cells = {}
+  local activeFreqs = {}
+  for i = 1, #activeList do
+    local c = activeList[i]
+    local f = c.freq or M.vtxFreq(c.band, c.ch)
+    cells[#cells + 1] = { band = c.band, ch = c.ch, freq = f, isCur = c.isCur, busy = c.busy }
+    if f > 0 then activeFreqs[#activeFreqs + 1] = f end
+  end
+  table.sort(cells, function(a, b)
+    if a.freq ~= b.freq then return a.freq < b.freq end
+    if a.band ~= b.band then return a.band < b.band end
+    return a.ch < b.ch
+  end)
+  while #cells > 8 do table.remove(cells) end
+
+  local vb = M.vtxBandInfo(viewBand)
+  for i = 1, #vb.chs do
+    if #cells >= 8 then break end
+    local ch = vb.chs[i]
+    local cf = M.vtxFreq(vb.id, ch)
+    local overlaps = false
+    for j = 1, #activeFreqs do
+      if math.abs(cf - activeFreqs[j]) < 19 then
+        overlaps = true
+        break
+      end
+    end
+    if not overlaps and cf > 0 then
+      cells[#cells + 1] = { band = vb.id, ch = ch, freq = cf, isCur = false, busy = false }
+    end
+  end
+  table.sort(cells, function(a, b)
+    if a.freq ~= b.freq then return a.freq < b.freq end
+    if a.band ~= b.band then return a.band < b.band end
+    return a.ch < b.ch
+  end)
+  return cells
+end
+
 function M.drawBandPill(buttons, focusIdx, x, y, w, h, bandId, C, onClick)
   local b = M.vtxBandInfo(bandId)
   local idx = #buttons + 1
   buttons[idx] = { x = x, y = y, w = w, h = h, label = b.pill, target = "BAND_PICKER", bypass = true, action = onClick }
   local foc = (focusIdx == idx)
   M.drawBox(x, y, w, h, C.SURF2, foc and C.ACCENT or C.BORD_HI, 5, C.SURF, C.BG)
-  lcd.drawText(x + math.floor((w - 14) / 2), M.vcenter(y, h, FH_SML), b.pill, (foc and C.ACCENT or C.TEXT) + CENTER + SMLSIZE)
-  M.drawTinyBtnGlyph(x + w - 12, y + math.floor(h / 2) + 1, "down", foc and C.ACCENT or C.TEXT2)
+  lcd.drawText(x + math.floor(w / 2), M.vcenter(y, h, FH_SML), b.pill, (foc and C.ACCENT or C.TEXT) + CENTER + SMLSIZE)
   return idx
 end
 
 function M.drawBandPickerModal(buttons, focusIdx, curBandId, C, onPick)
   local cur = M.vtxBandInfo(curBandId)
-  local mx, my, mw, mh = 40, 33, 400, 206
+  local mx, my, mw, mh = 64, 22, 352, 228
   lcd.drawFilledRectangle(0, 0, 480, 272, C.BG, 4)
   M.drawBox(mx, my, mw, mh, C.SURF, C.BORD_HI, 8, C.BG, C.BG)
-  lcd.drawText(mx + 14, my + 12, "SELECT VTX BAND", C.TEXT + BOLD)
-  M.drawBox(mx + mw - 88, my + 10, 74, 22, C.GOOD_BG, C.GOOD_BORD, 5, C.SURF, C.BG)
-  lcd.drawText(mx + mw - 51, M.vcenter(my + 10, 22, FH_SML), cur.prefix .. " BAND", C.GOOD + CENTER + SMLSIZE)
-  lcd.drawLine(mx + 14, my + 40, mx + mw - 14, my + 40, SOLID, C.BORDER)
-  local cw, ch = 180, 44
+  lcd.drawText(mx + 16, my + 10, "VTX Band", C.TEXT + BOLD)
+  M.drawBox(mx + mw - 92, my + 8, 78, 22, C.SURF2, C.BORDER, 5, C.SURF, C.BG)
+  lcd.drawText(mx + mw - 53, M.vcenter(my + 8, 22, FH_SML), cur.pill, C.TEXT2 + CENTER + SMLSIZE)
+  lcd.drawLine(mx + 14, my + 36, mx + mw - 14, my + 36, SOLID, C.BORDER)
   for i = 1, #M.VTX_BANDS do
     local b = M.VTX_BANDS[i]
-    local col = (i - 1) % 2
-    local row = math.floor((i - 1) / 2)
-    local bx = mx + 14 + col * (cw + 12)
-    local by = my + 50 + row * (ch + 8)
+    local ry = my + 40 + (i - 1) * 30
     local idx = #buttons + 1
     local pickId = b.id
     buttons[idx] = {
-      x = bx, y = by, w = cw, h = ch,
+      x = mx + 12, y = ry, w = mw - 24, h = 30,
       label = b.name, target = "BAND_" .. b.prefix, bypass = true,
       action = function() onPick(pickId) end,
     }
     local isCur = (b.id == cur.id)
     local foc = (focusIdx == idx)
-    local bg = isCur and C.GOOD_BG or C.SURF2
-    local bord = foc and C.ACCENT or (isCur and C.GOOD_BORD or C.BORDER)
-    M.drawBox(bx, by, cw, ch, bg, bord, 6, C.SURF, C.BG)
-    lcd.drawText(bx + 12, by + 5, b.prefix, (isCur and C.GOOD or C.TEXT) + BOLD)
-    lcd.drawText(bx + 30, by + 5, b.name, C.TEXT + BOLD)
-    lcd.drawText(bx + 12, by + 25, b.range, (isCur and C.GOOD or C.MUTED) + SMLSIZE)
-    if isCur then
-      M.drawPilotDot(bx + cw - 14, by + 15, C.GOOD, 3)
+    if foc then
+      lcd.drawFilledRectangle(mx + 1, ry, mw - 2, 30, C.SURF2)
+      M.drawChevron(mx + 18, ry + 15, 1, 4, C.ACCENT)
     end
+    lcd.drawText(mx + 32, M.vcenter(ry, 30, FH_STD), b.name, (isCur and C.GOOD or C.TEXT) + BOLD)
+    lcd.drawText(mx + mw - 16, M.vcenter(ry, 30, FH_SML), b.prefix .. "  " .. b.range, C.MUTED + RIGHT + SMLSIZE)
   end
 end
 

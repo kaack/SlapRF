@@ -471,15 +471,24 @@ do
   pp.run(EVT_VIRTUAL_ENTER, nil)
   nowTick = nowTick + 20
   pp.run(0, nil)
-  -- Tap Band Pill (x=240..352, y=6..30) to open Band Picker modal
-  pp.run(EVT_TOUCH_TAP, { x = 290, y = 18 })
+  -- Tap Band Pill (x=256..352, y=6..30) to open Band Picker list modal
+  pp.run(EVT_TOUCH_TAP, { x = 300, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
-  -- Navigate to IMD6 (6th card) and select via ENTER
+  -- Navigate to IMD6 (6th row) and select via ENTER
   for _ = 1, 5 do pp.run(EVT_VIRTUAL_NEXT, nil) end
   pp.run(EVT_VIRTUAL_ENTER, nil)
   nowTick = nowTick + 20
   pp.run(0, nil)
+  -- Verify prim.buildMergedBandCells preserves active R1/R3/R5/R8 and excludes overlapping Fatshark F1/F4/F5
+  local merged = prim.buildMergedBandCells({
+    { band=1, ch=1, busy=true }, { band=1, ch=3, busy=true },
+    { band=1, ch=5, busy=true }, { band=1, ch=8, isCur=true },
+  }, 2)
+  assert(#merged == 8, "expected 8 merged cells, got " .. tostring(#merged))
+  for _, c in ipairs(merged) do
+    assert(not (c.band == 2 and (c.ch == 1 or c.ch == 4 or c.ch == 5)), "overlapping Fatshark ch leaked: F" .. tostring(c.ch))
+  end
 end
 
 -- 5) Mono Director apps + Signals
