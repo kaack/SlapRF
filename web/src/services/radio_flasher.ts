@@ -529,30 +529,164 @@ export async function flashRadioBackpackWithEsptool(
   }
 }
 
+const EDGETX_ROOT_DIRS = new Set([
+  "RADIO",
+  "MODELS",
+  "SCRIPTS",
+  "SOUNDS",
+  "THEMES",
+  "WIDGETS",
+  "FIRMWARE",
+  "LOGS",
+  "EEPROM",
+  "IMAGES",
+  "SCREENSHOTS",
+]);
+
+const EDGETX_CORE_ROOT_DIRS = new Set(["RADIO", "MODELS", "SCRIPTS"]);
+
+const EDGETX_SCRIPTS_SUBDIRS = new Set([
+  "TOOLS",
+  "TELEMETRY",
+  "MIXES",
+  "FUNCTIONS",
+  "WIZARD",
+  "SPECIAL",
+  "RGBLED",
+]);
+
+const INTERNAL_FLASH_DRIVE_FILES = new Set([
+  "FIRMWARE.BIN",
+  "EEPROM.BIN",
+  "CURRENT.UF2",
+  "INFO_UF2.TXT",
+]);
+
+async function listDirEntriesUpper(
+  dir: DirectoryHandleLike
+): Promise<{ files: Set<string>; dirs: Map<string, string> }> {
+  const files = new Set<string>();
+  const dirs = new Map<string, string>();
+  for await (const [name, entry] of dir.entries()) {
+    const up = name.toUpperCase();
+    if (entry.kind === "directory") {
+      dirs.set(up, name);
+    } else {
+      files.add(up);
+    }
+  }
+  return { files, dirs };
+}
+
+/**
+ * Verifies that `pickedDir` looks like a genuine EdgeTX SD card root (or its `SCRIPTS` / `SCRIPTS/TOOLS`
+ * subfolder) before creating or removing any files, preventing accidental writes to `Downloads`,
+ * `Desktop`, or EdgeTX's read-only internal MCU firmware drive (`RM TX16S` with `FIRMWARE.BIN`).
+ */
+export async function resolveValidatedEdgeTXToolsDirectory(
+  pickedDir: DirectoryHandleLike
+): Promise<{ toolsDir: DirectoryHandleLike; targetPath: string; isSdRoot: boolean }> {
+  const dirLabel = pickedDir.name || "Selected folder";
+  const upperName = (pickedDir.name || "").toUpperCase();
+  const top = await listDirEntriesUpper(pickedDir);
+
+  if (upperName === "TOOLS") {
+    const hasLuaScripts =
+      top.dirs.has("SLAPRF") ||
+      Array.from(top.files).some((f) => f.endsWith(".LUA") || f.endsWith(".LUAC"));
+    if (!hasLuaScripts) {
+      throw new Error(
+        `"${dirLabel}" does not look like an EdgeTX SCRIPTS/TOOLS folder. Select the root of your radio's SD card drive (usually named NO NAME or EDGETX).`
+      );
+    }
+    return { toolsDir: pickedDir, targetPath: dirLabel, isSdRoot: false };
+  }
+
+  if (upperName === "SCRIPTS") {
+    const hasEdgeTxSubdir = Array.from(top.dirs.keys()).some((d) => EDGETX_SCRIPTS_SUBDIRS.has(d));
+    if (!hasEdgeTxSubdir) {
+      throw new Error(
+        `"${dirLabel}" does not look like an EdgeTX SCRIPTS folder. Select the root of your radio's SD card drive (usually named NO NAME or EDGETX).`
+      );
+    }
+    const existingToolsName = top.dirs.get("TOOLS") || "TOOLS";
+    const toolsDir = await pickedDir.getDirectoryHandle(existingToolsName, { create: true });
+    return { toolsDir, targetPath: `${dirLabel}/${existingToolsName}`, isSdRoot: false };
+  }
+
+  const hasVersionMarker =
+    top.files.has("EDGETX.SDCARD.VERSION") || top.files.has("OPENTX.SDCARD.VERSION");
+  let matchingRootDirs = 0;
+  let hasCoreRootDir = false;
+  for (const d of top.dirs.keys()) {
+    if (EDGETX_ROOT_DIRS.has(d)) matchingRootDirs++;
+    if (EDGETX_CORE_ROOT_DIRS.has(d)) hasCoreRootDir = true;
+  }
+
+  let hasValidScriptsTree = false;
+  const existingScriptsName = top.dirs.get("SCRIPTS");
+  if (existingScriptsName) {
+    try {
+      const scriptsHandle = await pickedDir.getDirectoryHandle(existingScriptsName, { create: false });
+      const scriptsEntries = await listDirEntriesUpper(scriptsHandle);
+      hasValidScriptsTree = Array.from(scriptsEntries.dirs.keys()).some((d) =>
+        EDGETX_SCRIPTS_SUBDIRS.has(d)
+      );
+    } catch {
+      hasValidScriptsTree = false;
+    }
+  }
+
+  const looksLikeEdgeTxRoot =
+    hasVersionMarker || hasValidScriptsTree || (hasCoreRootDir && matchingRootDirs >= 2);
+
+  if (!looksLikeEdgeTxRoot) {
+    const looksLikeInternalFlash = Array.from(top.files).some((f) => INTERNAL_FLASH_DRIVE_FILES.has(f));
+    if (looksLikeInternalFlash) {
+      throw new Error(
+        `"${dirLabel}" is your radio's internal firmware drive, not the SD card. Click Install Lua App again and select the SD card drive (usually named NO NAME or EDGETX).`
+      );
+    }
+    throw new Error(
+      `"${dirLabel}" does not look like an EdgeTX radio SD card (missing RADIO, MODELS, and SCRIPTS folders). Select the root of your radio's SD card drive (usually named NO NAME or EDGETX).`
+    );
+  }
+
+  const scriptsDirName = existingScriptsName || "SCRIPTS";
+  const scriptsDir = await pickedDir.getDirectoryHandle(scriptsDirName, { create: true });
+  const scriptsEntries = await listDirEntriesUpper(scriptsDir);
+  const toolsDirName = scriptsEntries.dirs.get("TOOLS") || "TOOLS";
+  const toolsDir = await scriptsDir.getDirectoryHandle(toolsDirName, { create: true });
+  return {
+    toolsDir,
+    targetPath: `${dirLabel}/${scriptsDirName}/${toolsDirName}`,
+    isSdRoot: true,
+  };
+}
+
 /**
  * Installs `SlapRF.lua` and `SlapRF/*.lua` onto a user-selected EdgeTX SD card directory handle,
- * automatically cleaning stale `SlapRF*.luac` bytecode files and macOS `._*` AppleDouble files.
+ * validating the EdgeTX SD card layout first and cleaning stale `SlapRF*.luac` bytecode files
+ * and macOS `._*` AppleDouble files.
  */
 export async function installEdgeTXLuaToDirectory(
   pickedDir: DirectoryHandleLike,
   bundle: EdgeTXLuaBundle,
   onProgress?: (progress: FlashProgress) => void
 ): Promise<LuaInstallResult> {
-  onProgress?.({ stage: "connecting", percent: 5, detail: `Inspecting ${pickedDir.name}…` });
+  onProgress?.({ stage: "connecting", percent: 5, detail: `Checking ${pickedDir.name}…` });
 
-  const upperName = (pickedDir.name || "").toUpperCase();
-  let toolsDir: DirectoryHandleLike;
-  let targetPath: string;
-  if (upperName === "TOOLS") {
-    toolsDir = pickedDir;
-    targetPath = pickedDir.name;
-  } else if (upperName === "SCRIPTS") {
-    toolsDir = await pickedDir.getDirectoryHandle("TOOLS", { create: true });
-    targetPath = `${pickedDir.name}/TOOLS`;
-  } else {
-    const scriptsDir = await pickedDir.getDirectoryHandle("SCRIPTS", { create: true });
-    toolsDir = await scriptsDir.getDirectoryHandle("TOOLS", { create: true });
-    targetPath = `${pickedDir.name}/SCRIPTS/TOOLS`;
+  const { toolsDir, targetPath, isSdRoot } = await resolveValidatedEdgeTXToolsDirectory(pickedDir);
+
+  if (isSdRoot) {
+    // Prevent macOS Spotlight from indexing the FAT32 SD card and blocking clean eject.
+    await pickedDir
+      .getFileHandle(".metadata_never_index", { create: true })
+      .then(async (fh) => {
+        const w = await fh.createWritable();
+        await w.close();
+      })
+      .catch(() => {});
   }
 
   const slaprfSubdir = await toolsDir.getDirectoryHandle("SlapRF", { create: true });

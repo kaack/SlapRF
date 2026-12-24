@@ -162,6 +162,43 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
     expect(tools.files.has("elrsV3.luac")).toBe(true);
     const modDir = tools.subdirs.get("SlapRF")!;
     expect(modDir.files.get("boot_color.lua")).toBe("-- color");
+    expect(sdRoot.files.has(".metadata_never_index")).toBe(true);
+  });
+
+  it("rejects non-EdgeTX folders (such as Downloads) and internal firmware flash volumes (RM TX16S) without writing files", async () => {
+    const bundle: EdgeTXLuaBundle = {
+      version: "1.10",
+      files: [{ path: "SCRIPTS/TOOLS/SlapRF.lua", content: "-- entry" }],
+    };
+
+    const downloads = createMockDir("Downloads", ["invoice.pdf", "photo.jpg"]);
+    let downloadsErr = "";
+    try {
+      await installEdgeTXLuaToDirectory(downloads, bundle);
+    } catch (err) {
+      downloadsErr = err instanceof Error ? err.message : String(err);
+    }
+    expect(downloadsErr.includes("does not look like an EdgeTX radio SD card")).toBe(true);
+    expect(downloads.subdirs.size).toBe(0);
+    expect(downloads.files.size).toBe(2);
+
+    const internalFlash = createMockDir("RM TX16S", ["FIRMWARE.BIN"]);
+    let flashErr = "";
+    try {
+      await installEdgeTXLuaToDirectory(internalFlash, bundle);
+    } catch (err) {
+      flashErr = err instanceof Error ? err.message : String(err);
+    }
+    expect(flashErr.includes("internal firmware drive, not the SD card")).toBe(true);
+    expect(internalFlash.subdirs.size).toBe(0);
+
+    // Freshly formatted EdgeTX SD card with only RADIO/ and MODELS/ (before SCRIPTS exists) is accepted
+    const freshSd = createMockDir("EDGETX");
+    await freshSd.getDirectoryHandle("RADIO", { create: true });
+    await freshSd.getDirectoryHandle("MODELS", { create: true });
+    const freshRes = await installEdgeTXLuaToDirectory(freshSd, bundle);
+    expect(freshRes.filesWritten).toBe(1);
+    expect(freshRes.targetPath).toBe("EDGETX/SCRIPTS/TOOLS");
   });
 
   it("builds a valid STORE ZIP archive with EOCD signature", () => {
