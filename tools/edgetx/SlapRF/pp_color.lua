@@ -31,6 +31,7 @@ local CMD_PILOT_SYNC_VTX   = 0x43
 local CMD_PILOT_CLAIM_CH   = 0x47
 local CMD_PILOT_TOGGLE_PIT = 0x48
 local CMD_PILOT_SCRATCH    = 0x49
+local CMD_PILOT_DELETE_LAP = 0x4F
 local CMD_PILOT_CREATE     = 0x4A
 local CMD_PILOT_JOIN_EVENT = 0x4E
 local CMD_PILOT_SET_PHRASE = 0x4B
@@ -165,6 +166,10 @@ local me = {
   myLapCount = 0,
   histTotal = 0,
   histScroll = 0,
+  histSectorCount = 0,
+  pbLapIdx = 255,
+  histSplits = {},
+  lapModal = nil,
   myLaps = {
     { idLo=0, idHi=0, num=0, scratched=false, pb=false, cs=0 },
     { idLo=0, idHi=0, num=0, scratched=false, pb=false, cs=0 },
@@ -452,7 +457,14 @@ local function activeBaseOffset()
   if not me.identityConfirmed or not me.sessConfirmed then return 3 end
   if pendingStepAfterClaim > 0 then return 0 end
   if not wizMode and not claimMode and tab == 1 then return 4 end
-  if not wizMode and not claimMode and tab == 3 then return 0x80 + bit32.band(me.histScroll or 0, 0x1F) end
+  if not wizMode and not claimMode and tab == 3 then
+    me.histSplitAlt = 1 - (me.histSplitAlt or 0)
+    local sc = bit32.band(me.histScroll or 0, 0x1F)
+    if me.histSplitAlt == 1 then
+      return 1 + math.min(30, sc)
+    end
+    return 0x80 + sc
+  end
   if not wizMode and not claimMode and tab == 4 then return 2 end
   if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
     me.chNameAlt = 1 - (me.chNameAlt or 0)
@@ -727,6 +739,27 @@ local function parseHistPage(d)
   if not me.claimFromSignIn then claimMode = false end
   local cb = d[5] or 0
   handleAck(d[6] or 0)
+  if cb == 0xFE then
+    me.histSectorCount = math.min(4, d[7] or 0)
+    local respStart = d[8] or 0
+    if respStart == math.min(30, bit32.band(me.histScroll or 0, 0x1F)) then
+      local spTbl = {}
+      for row = 1, 5 do
+        local rSp = {}
+        for si = 1, 4 do
+          local pos = 9 + (row - 1) * 8 + (si - 1) * 2
+          local val = (d[pos] or 0) + (d[pos + 1] or 0) * 256
+          rSp[si] = { cs = bit32.band(val, 0x3FFF), badge = bit32.rshift(val, 14) }
+        end
+        spTbl[row] = rSp
+      end
+      me.histSplits = spTbl
+    end
+    local pbCs = (d[49] or 0) + (d[50] or 0) * 256
+    if pbCs > 0 then me.pbCs = pbCs end
+    me.pbLapIdx = d[51] or 255
+    return
+  end
   if bit32.btest(cb, 0x80) then
     local cnt = math.min(8, bit32.band(cb, 0x0F))
     me.myLapCount = cnt
@@ -1730,7 +1763,7 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or unpairConfirm)
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or (me.lapModal ~= nil) or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG)
@@ -1738,7 +1771,7 @@ local function drawColorUI(now)
   lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
 
   local function renderColorOverlayModal()
-    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not unpairConfirm then return end
+    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not me.lapModal and not unpairConfirm then return end
     buttons = {}
     if me.bandModal and not isOfflineOverlayActive(now) then
       if focusIdx < 1 or focusIdx > #_P.VTX_BANDS then
@@ -1749,6 +1782,61 @@ local function drawColorUI(now)
       _P.drawBandPickerModal(buttons, focusIdx, me.viewBand or 1, getNetCtx().C, function(bId)
         setViewBand(bId)
       end)
+      return
+    end
+    if me.lapModal and not isOfflineOverlayActive(now) then
+      local lm = me.lapModal
+      lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG, 4)
+      local lx, ly, lw, lh = 74, 66, 332, 138
+      drawBox(lx, ly, lw, lh, C_SURF, C_BORD_HI, 8, C_BG)
+      lcd.drawText(lx + 16, ly + 11, "Lap " .. tostring(lm.num), C_TEXT + BOLD)
+      drawPill(lx + lw - 84, ly + 9, 70, 22, fmtCs(lm.cs), C_TEXT2, C_SURF2, C_BORDER, C_SURF)
+      lcd.drawLine(lx + 14, ly + 39, lx + lw - 14, ly + 39, SOLID, C_BORDER)
+      if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
+      local items = {
+        {
+          title = lm.scratched and "Restore lap" or "Scratch lap",
+          sub   = lm.scratched and "Include in stats again" or "Ignore in stats, can restore later",
+          icon  = lm.scratched and "refresh" or "strike",
+          fn    = function()
+            for k = 1, me.myLapCount do
+              if me.myLaps[k].idLo == lm.idLo and me.myLaps[k].idHi == lm.idHi then
+                me.myLaps[k].scratched = not me.myLaps[k].scratched
+                break
+              end
+            end
+            me.lapModal = nil
+            focusIdx = 0
+            sendCmd(CMD_PILOT_SCRATCH, lm.idLo, lm.idHi, lm.scratched and "Restored Lap" or "Scratched Lap")
+            lastPollTick = 0
+          end,
+        },
+        {
+          title = "Delete lap",
+          sub   = "Permanently remove from history",
+          icon  = "trash",
+          fn    = function()
+            me.lapModal = nil
+            focusIdx = 0
+            sendCmd(CMD_PILOT_DELETE_LAP, lm.idLo, lm.idHi, "Deleted Lap " .. tostring(lm.num))
+            lastPollTick = 0
+          end,
+        },
+      }
+      for i = 1, 2 do
+        local it = items[i]
+        local ry = ly + 45 + (i - 1) * 44
+        local idx = #buttons + 1
+        buttons[idx] = { x = lx + 1, y = ry, w = lw - 2, h = 42, label = it.title, target = "LAP_ACT_" .. tostring(i), action = it.fn }
+        local foc = (focusIdx == idx)
+        if foc then
+          lcd.drawFilledRectangle(lx + 1, ry, lw - 2, 42, C_SURF2)
+          drawChevron(lx + 18, ry + 21, 1, 4, C_ACCENT)
+        end
+        drawBtnIcon(lx + 38, ry + 21, it.icon, foc and C_ACCENT or C_TEXT2, foc and C_SURF2 or C_SURF, true)
+        lcd.drawText(lx + 56, ry + 5, it.title, C_TEXT + BOLD)
+        lcd.drawText(lx + 56, ry + 23, it.sub, C_MUTED + SMLSIZE)
+      end
       return
     end
     lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG, 4)
@@ -2094,7 +2182,7 @@ local function drawColorUI(now)
     local menuRows = {
       { "My Practice", me.laps > 0 and (tostring(me.laps) .. " LAPS") or "--", function() navTo(1) end, "MENU_MY_LAPS" },
       { "Channels", statusTxt,                           function() navTo(2) end, "MENU_CHANNELS" },
-      { "History",  "PB " .. fmtCs(me.pbCs),             function() me.histScroll = 0; navTo(3) end, "MENU_HISTORY" },
+      { "Laps",     "PB " .. fmtCs(me.pbCs),             function() me.histScroll = 0; navTo(3) end, "MENU_HISTORY" },
       { "Profile",  clipStr(me.name, 12),                function() navTo(4) end, "MENU_PROFILE" },
     }
     if focusIdx == 0 then focusIdx = #buttons + 1 end
@@ -2228,15 +2316,27 @@ local function drawColorUI(now)
 
   else
     local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
-    addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
-    buttons[#buttons].touchOnly = true
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "History", C_TEXT + BOLD)
-    drawPill(368, 6, 104, 24, tot > 0 and (tostring(tot) .. " LAPS") or "--", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
-
     local vis = 5
-    local maxSc = math.max(0, tot - vis)
+    local maxSc = math.max(0, math.min(30, tot - vis))
     if (me.histScroll or 0) > maxSc then me.histScroll = maxSc end
     local sc = me.histScroll or 0
+
+    addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
+    buttons[#buttons].touchOnly = true
+    lcd.drawText(50, vcenter(0, 36, FH_STD), "Laps", C_TEXT + BOLD)
+    if (me.pbLapIdx or 255) < 255 and tot > 0 then
+      addPillBtn(296, 6, 66, 24, "BEST", C_SURF2, C_GOOD, C_BORD_HI, function()
+        local targetIdx = math.min(30, me.pbLapIdx or 0)
+        local nextSc = math.min(maxSc, targetIdx)
+        me.histScroll = nextSc
+        me.histSplitAlt = 1
+        me.histJumpRow = math.max(1, math.min(vis, (targetIdx - nextSc) + 1))
+        lastPollTick = 0
+        uiDirty = true
+      end, "LAPS_BEST_PILL", C_SURF)
+    end
+    drawPill(368, 6, 104, 24, tot > 0 and (tostring(tot) .. " LAPS") or "--", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+
     local hasBar = (tot > vis)
     local rowW = hasBar and 452 or (LCD_W - 16)
     me.histRowFirstBtn = 0
@@ -2247,32 +2347,89 @@ local function drawColorUI(now)
       lcd.drawText(240, vcenter(42, 198, FH_STD), "No laps recorded yet", C_MUTED + CENTER)
     else
       local cnt = math.min(vis, me.myLapCount)
-      if focusIdx == 0 then focusIdx = #buttons + 1 end
+      local nSec = math.min(4, me.histSectorCount or 0)
       drawBox(8, 42, rowW, 198, C_SURF, C_BORDER, 8)
+      -- 26px table header bar
+      lcd.drawFilledRectangle(9, 43, rowW - 2, 26, C_BG)
+      lcd.drawLine(9, 69, 8 + rowW - 1, 69, SOLID, C_BORDER)
+      local hy = vcenter(43, 26, FH_SML)
+      lcd.drawText(30, hy, "LAP", C_MUTED + SMLSIZE)
+      local secCols
+      if nSec == 4 then
+        secCols = { 138, 206, 274, 342 }
+      elseif nSec == 3 then
+        secCols = { 152, 234, 316 }
+      elseif nSec == 2 then
+        secCols = { 196, 296 }
+      elseif nSec == 1 then
+        secCols = { 240 }
+      end
+      if secCols then
+        for si = 1, #secCols do
+          lcd.drawText(secCols[si], hy, "S" .. tostring(si), C_MUTED + RIGHT + SMLSIZE)
+        end
+      else
+        lcd.drawText(260, hy, "DELTA", C_MUTED + RIGHT + SMLSIZE)
+      end
+      local timeX = 8 + rowW - 12
+      lcd.drawText(timeX, hy, "TIME", C_MUTED + RIGHT + SMLSIZE)
+
       for i = 1, cnt do
         local r = me.myLaps[i]
-        local ry = 44 + (i - 1) * 39
+        local ry = 70 + (i - 1) * 34
         local rObj = r
         local rIdx = #buttons + 1
         if me.histRowFirstBtn == 0 then me.histRowFirstBtn = rIdx end
         me.histRowLastBtn = rIdx
         buttons[rIdx] = {
-          x = 10, y = ry + 1, w = rowW - 4, h = 37,
-          label = "Lap " .. tostring(r.num), target = "MY_LAP_ROW_" .. tostring(i),
+          x = 10, y = ry + 1, w = rowW - 4, h = 32,
+          label = tostring(r.num), target = "MY_LAP_ROW_" .. tostring(i),
           isHistRow = true, rowPos = i, visLimit = vis,
           action = function()
-            sendCmd(CMD_PILOT_SCRATCH, rObj.idLo, rObj.idHi, "Toggled Scratch")
+            me.lapModal = { idLo = rObj.idLo, idHi = rObj.idHi, num = rObj.num, cs = rObj.cs, scratched = rObj.scratched }
+            focusIdx = 1
+            uiDirty = true
           end,
         }
+        if me.histJumpRow == i then
+          focusIdx = rIdx
+          me.histJumpRow = nil
+        end
+        if focusIdx == 0 and i == 1 then focusIdx = rIdx end
         local foc = (focusIdx == rIdx)
         if foc then
-          lcd.drawFilledRectangle(9, ry, rowW - 2, 39, C_SURF2)
-          drawChevron(20, ry + 19, 1, 4, C_ACCENT)
+          lcd.drawFilledRectangle(9, ry, rowW - 2, 34, C_SURF2)
+          drawChevron(18, ry + 17, 1, 4, C_ACCENT)
+        elseif i > 1 then
+          lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
         end
-        local tag = r.scratched and " [SCR]" or (r.pb and " [PB]" or "")
-        lcd.drawText(32, vcenter(ry + 1, 37, FH_STD), "Lap " .. tostring(r.num) .. tag, (r.scratched and C_MUTED or C_TEXT) + BOLD)
-        lcd.drawText(8 + rowW - 108, vcenter(ry + 1, 37, FH_STD), fmtCs(r.cs), (r.scratched and C_MUTED or C_TEXT) + RIGHT + BOLD)
-        drawPill(8 + rowW - 96, ry + 8, 84, 23, r.scratched and "UNDO" or "SCRATCH", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+        local rowCol = r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT)
+        lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol + BOLD)
+        if secCols then
+          local rowSp = me.histSplits and me.histSplits[i]
+          for si = 1, #secCols do
+            local sp = rowSp and rowSp[si]
+            if sp and sp.cs and sp.cs > 0 then
+              local sCol = r.scratched and C_MUTED or (sp.badge == 2 and (me.cPurple or C_TEXT2) or (sp.badge == 1 and C_GOOD or C_TEXT2))
+              lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), string.format("%.2f", sp.cs / 100.0), sCol + RIGHT + SMLSIZE)
+            else
+              lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), "--", C_MUTED + RIGHT + SMLSIZE)
+            end
+          end
+        else
+          local dTxt = "--"
+          if r.pb and not r.scratched then
+            dTxt = "PB"
+          elseif (me.pbCs or 0) > 0 and (r.cs or 0) > 0 then
+            local diff = (r.cs - me.pbCs) / 100.0
+            dTxt = (diff <= 0.005) and "PB" or string.format("+%.2fs", diff)
+          end
+          lcd.drawText(260, vcenter(ry, 34, FH_SML), dTxt, (r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT2)) + RIGHT + SMLSIZE)
+        end
+        lcd.drawText(timeX, vcenter(ry, 34, FH_STD), fmtCs(r.cs), rowCol + RIGHT + BOLD)
+        if r.scratched then
+          lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
+        end
       end
       if hasBar then
         local bx, by, bw, bh = 467, 42, 4, 198
@@ -2363,6 +2520,36 @@ local function handleEvents(event, touch)
           return false
         end
       end
+    end
+    return false
+  end
+  if me.lapModal then
+    if event == EVT_VIRTUAL_EXIT then
+      me.lapModal = nil
+      focusIdx = 0
+      uiDirty = true
+      return false
+    end
+    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
+    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+    if event == EVT_VIRTUAL_ENTER then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then b.action() end
+      return false
+    end
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then b.action(touch) end
+          return false
+        end
+      end
+      me.lapModal = nil
+      focusIdx = 0
+      uiDirty = true
     end
     return false
   end
@@ -2589,11 +2776,12 @@ local function handleEvents(event, touch)
       end
     elseif tab == 3 and not wizMode and not claimMode then
       local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
-      if curB and curB.isHistRow and curB.rowPos == 5 and (me.histScroll or 0) + 5 < tot then
+      if curB and curB.isHistRow and curB.rowPos == 5 and (me.histScroll or 0) + 5 < tot and (me.histScroll or 0) < 30 then
         me.histScroll = (me.histScroll or 0) + 1
+        me.histSplits = {}
         lastPollTick = 0
       elseif curB and curB.isHistRow and focusIdx >= (me.histRowLastBtn or #buttons) then
-        -- clamp at bottom of solo history list
+        -- clamp at bottom of laps table
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
       end
@@ -2612,9 +2800,15 @@ local function handleEvents(event, touch)
     elseif tab == 3 and not wizMode and not claimMode then
       if curB and curB.isHistRow and curB.rowPos == 1 and (me.histScroll or 0) > 0 then
         me.histScroll = (me.histScroll or 0) - 1
+        me.histSplits = {}
         lastPollTick = 0
       elseif curB and curB.isHistRow and focusIdx <= (me.histRowFirstBtn or 1) then
-        -- clamp at top of solo history list
+        -- Allow rolling up from row 1 to the BEST pill in the title bar
+        if (me.histRowFirstBtn or 1) > 2 then
+          focusIdx = me.histRowFirstBtn - 1
+        end
+      elseif curB and curB.target == "LAPS_BEST_PILL" then
+        -- clamp on BEST pill
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
       end
@@ -2640,6 +2834,7 @@ local function init(opts)
     C_BORD_HI   = rgb(88, 102, 124)
     C_BORD_SEC  = rgb(88, 102, 124)
     C_TEXT      = rgb(243, 246, 250)
+    me.cPurple  = rgb(192, 132, 252)
     C_TEXT2     = rgb(182, 192, 206)
     C_MUTED     = rgb(116, 127, 145)
     C_ACCENT    = rgb(212, 255, 58)

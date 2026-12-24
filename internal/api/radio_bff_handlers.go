@@ -702,7 +702,7 @@ func formatRadioCmdError(cmd uint8, status int, raw string) (string, string) {
 		title = "PRACTICE ERR"
 	case cmd >= 0x30 && cmd <= 0x34:
 		title = "SETUP ERROR"
-	case cmd >= 0x40 && cmd <= 0x4D:
+	case cmd >= 0x40 && cmd <= 0x4F:
 		title = "PILOT ACTION"
 	}
 	if status == http.StatusConflict && title == "ACTION ERROR" {
@@ -2413,6 +2413,13 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		} else {
 			s.checkInAndSeatRacePilot(mux, mySlot)
 		}
+
+	case 0x4F: // PILOT_PRAC_DELETE_OWN_LAP (arg0=lo, arg1=hi)
+		mySlot := s.resolvePilotSlotByUID(uid)
+		if mySlot > 0 {
+			targetLo16 := uint16(arg0) | (uint16(arg1) << 8)
+			s.deletePracticeLapByLo16(dispatch, &cmdErr, targetLo16, mySlot)
+		}
 	}
 
 	return curPage, curOff, cmdErr.title, cmdErr.detail, cmdErr.status
@@ -2526,6 +2533,27 @@ func (s *Server) togglePracticeLapByLo16(dispatch func(string, string, any) int,
 			dispatch(http.MethodPatch, fmt.Sprintf("/v1/practice/sessions/current/laps/%d", lp.LapID), map[string]any{
 				"invalidated": !lp.Invalidated,
 			})
+			return
+		}
+	}
+	cmdErr.set(http.StatusNotFound, "LAP MISSING", "Lap is no longer in this session")
+}
+
+func (s *Server) deletePracticeLapByLo16(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, targetLo16 uint16, restrictSlot int) {
+	pm := s.activeEngine().PracticeSnapshot()
+	sess := radioBFFDisplayPractice(&pm)
+	if sess == nil {
+		cmdErr.set(http.StatusConflict, "NO SESSION", "Create a practice session first")
+		return
+	}
+	for i := len(sess.Laps) - 1; i >= 0; i-- {
+		lp := sess.Laps[i]
+		if uint16(lp.LapID&0xFFFF) == targetLo16 {
+			if restrictSlot > 0 && lp.SlotIndex != restrictSlot {
+				cmdErr.set(http.StatusForbidden, "NOT YOUR LAP", "You can only delete your own laps")
+				return
+			}
+			dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/laps/%d", lp.LapID), nil)
 			return
 		}
 	}
@@ -5184,6 +5212,62 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 		if (offset & 0x80) != 0 {
 			pkt[2] = 0x80
 		}
+		return pkt
+	}
+
+	if (offset & 0x80) == 0 && (offset & 0x1F) >= 1 {
+		// Companion sub-page 0xFE: Sector Splits (5 laps x 4 sectors x 2B) + PB cs & newest-first PB index
+		pkt[2] = 0xFE
+		myLaps := sess.Laps[:0:0]
+		for i := len(sess.Laps) - 1; i >= 0; i-- {
+			if sess.Laps[i].SlotIndex == mySlot {
+				myLaps = append(myLaps, sess.Laps[i])
+			}
+		}
+		pbIdx := uint8(0xFF)
+		pbSec := 0.0
+		maxSectors := 0
+		for idx, lp := range myLaps {
+			if len(lp.Sectors) > maxSectors {
+				maxSectors = len(lp.Sectors)
+			}
+			if !lp.Invalidated && lp.LapTimeSec > 0 && (pbSec == 0 || lp.LapTimeSec < pbSec) {
+				pbSec = lp.LapTimeSec
+				if idx < 255 {
+					pbIdx = uint8(idx)
+				}
+			}
+		}
+		if maxSectors > 4 {
+			maxSectors = 4
+		}
+		start := int((offset & 0x1F) - 1)
+		if start >= len(myLaps) && len(myLaps) > 0 {
+			start = len(myLaps) - 1
+		}
+		pkt[4] = uint8(maxSectors)
+		pkt[5] = radioClampU8(start)
+		for row := 0; row < 5 && (start+row) < len(myLaps); row++ {
+			lp := myLaps[start+row]
+			for si := 0; si < 4 && si < len(lp.Sectors); si++ {
+				sp := lp.Sectors[si]
+				cs := radioSecToCs(sp.SplitSeconds) & 0x3FFF
+				var badge uint16
+				switch sp.Badge {
+				case domain.BadgePersonalBest:
+					badge = 1
+				case domain.BadgeOverallBest:
+					badge = 2
+				case domain.BadgeOffPace:
+					badge = 3
+				}
+				val := cs | (badge << 14)
+				pos := 6 + row*8 + si*2
+				binary.LittleEndian.PutUint16(pkt[pos:pos+2], val)
+			}
+		}
+		binary.LittleEndian.PutUint16(pkt[46:48], radioSecToCs(pbSec))
+		pkt[48] = pbIdx
 		return pkt
 	}
 

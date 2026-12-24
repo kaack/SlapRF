@@ -537,6 +537,37 @@ do
   local sawMyPrac = false
   for _, t in ipairs(drawnTexts) do if t == "My Practice" then sawMyPrac = true end end
   assert(sawMyPrac, "expected RTN from Channels to pop back to My Practice")
+  -- Navigate to Laps (3rd menu item), inject 0x80 lap list + 0xFE sector splits & PB index, open Lap Action Modal
+  pp.run(EVT_VIRTUAL_EXIT, nil) -- back to Menu
+  nowTick = nowTick + 5
+  pp.run(0, nil)
+  pp.run(EVT_VIRTUAL_NEXT, nil) -- Channels
+  pp.run(EVT_VIRTUAL_NEXT, nil) -- Laps
+  pp.run(EVT_VIRTUAL_ENTER, nil) -- enter Laps
+  nowTick = nowTick + 20
+  local h1 = { 0xEA, 0xCE, 0x53, 0x16, 0x82, 1, 2, 0 }
+  -- Lap 2 (id=2, num=2, normal, 13.32s) + Lap 1 (id=1, num=1, PB, 13.31s)
+  h1[9]=2; h1[10]=0; h1[11]=2; h1[12]=0; h1[13]=0x34; h1[14]=0x05
+  h1[15]=1; h1[16]=0; h1[17]=1; h1[18]=2; h1[19]=0x33; h1[20]=0x05
+  for i = 21, 56 do h1[i] = 0 end
+  local h2 = { 0xEA, 0xCE, 0x53, 0x16, 0xFE, 2, 3, 0 }
+  -- 3 sectors for row 1: 3.42 PB, 4.81 OB, 5.09 N
+  local s1 = 342 + 1 * 16384; local s2 = 481 + 2 * 16384; local s3 = 509
+  h2[9]=s1%256; h2[10]=math.floor(s1/256); h2[11]=s2%256; h2[12]=math.floor(s2/256); h2[13]=s3%256; h2[14]=math.floor(s3/256)
+  for i = 15, 56 do h2[i] = 0 end
+  h2[49] = 0x33; h2[50] = 0x05; h2[51] = 1 -- pbCs=1331, pbIdx=1
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h1 }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h2 }
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  -- Tap BEST pill (x=296..362, y=6..30), then press ENTER on focused row to open Lap Action Modal
+  pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 })
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  pp.run(EVT_VIRTUAL_ENTER, nil) -- open Scratch/Delete modal
+  nowTick = nowTick + 20
+  pp.run(0, nil)
+  pp.run(EVT_VIRTUAL_EXIT, nil) -- dismiss modal
   lcd.drawText = origDrawText
 end
 

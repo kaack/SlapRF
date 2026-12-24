@@ -353,3 +353,64 @@ func TestRadioPracPilotMultiBandOccupancyAndClaim(t *testing.T) {
 		}
 	}
 }
+
+func TestRadioPracPilotLapsSplitsPBAndDelete(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	srv := NewServer(eng, sim, laprf.NewServer(eng))
+	mux := srv.Handler()
+
+	const uidA = "112233445577"
+	// Start practice session, claim Slot 1, and inject 2 laps directly
+	req := httptest.NewRequest(http.MethodPost, "/v1/practice/sessions/current:start", strings.NewReader(`{"preemptOngoing":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	claim := []byte{'S', 0x12, 1, 0x40, 1, 0}
+	r := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=0", bytes.NewReader(claim))
+	r.Header.Set("X-SlapRF-UID", uidA)
+	mux.ServeHTTP(httptest.NewRecorder(), r)
+
+	// Record 3 crossings for Slot 1 -> 2 completed laps (Lap 1 = 10.0s PB, Lap 2 = 12.0s)
+	if _, err := eng.AddEngineCrossing(1, 1, 10_000_000, nil); err != nil {
+		t.Fatalf("AddEngineCrossing 1: %v", err)
+	}
+	if _, err := eng.AddEngineCrossing(1, 1, 20_000_000, nil); err != nil {
+		t.Fatalf("AddEngineCrossing 2: %v", err)
+	}
+	if _, err := eng.AddEngineCrossing(1, 1, 32_000_000, nil); err != nil {
+		t.Fatalf("AddEngineCrossing 3: %v", err)
+	}
+
+	// Poll Page 0x16 offset 1 (0xFE Sector Splits & PB Index companion frame)
+	pkt := srv.buildRadioBinaryPage(radioPagePracPilotHist, 1, uidA, 1)
+	if pkt[1] != radioPagePracPilotHist || pkt[2] != 0xFE {
+		t.Fatalf("expected Page 0x16 0xFE companion frame, got page=0x%02X marker=0x%02X", pkt[1], pkt[2])
+	}
+	pbCs := binary.LittleEndian.Uint16(pkt[46:48])
+	pbIdx := pkt[48]
+	if pbCs != 1000 {
+		t.Fatalf("expected pbCs=1000 (10.00s), got %d", pbCs)
+	}
+	if pbIdx != 1 {
+		t.Fatalf("expected newest-first pbIdx=1 (older 10.0s lap), got %d", pbIdx)
+	}
+
+	// Poll Page 0x16 offset 0x80 to grab newest lap's lo16 ID, then delete via 0x4F
+	pktList := srv.buildRadioBinaryPage(radioPagePracPilotHist, 0x80, uidA, 2)
+	if (pktList[2] & 0x0F) != 2 {
+		t.Fatalf("expected 2 laps before delete, got %d", pktList[2]&0x0F)
+	}
+	delFrame := []byte{'S', 0x12, 3, 0x4F, pktList[6], pktList[7]}
+	rDel := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x16&o=0x80", bytes.NewReader(delFrame))
+	rDel.Header.Set("X-SlapRF-UID", uidA)
+	recDel := httptest.NewRecorder()
+	mux.ServeHTTP(recDel, rDel)
+	if recDel.Code != http.StatusOK {
+		t.Fatalf("0x4F delete failed: code=%d", recDel.Code)
+	}
+	pktAfter := srv.buildRadioBinaryPage(radioPagePracPilotHist, 0x80, uidA, 4)
+	if (pktAfter[2] & 0x0F) != 1 {
+		t.Fatalf("expected 1 lap remaining after 0x4F delete, got %d", pktAfter[2]&0x0F)
+	}
+}

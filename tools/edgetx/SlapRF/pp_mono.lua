@@ -1491,7 +1491,7 @@ end
 
 local function drawHistory(now)
   local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
-  drawHeader("HISTORY", tot > 0 and (tostring(tot) .. " LAPS") or nil, now)
+  drawHeader("LAPS", tot > 0 and (tostring(tot) .. " LAPS") or nil, now)
   if me.myLapCount == 0 then
     lcd.drawText(math.floor(LCD_W / 2), 32, "No laps recorded yet", SMLSIZE + CENTER)
     return
@@ -1521,7 +1521,7 @@ local function drawLandingMenu(now, armed)
   local rows = {
     { "My Practice", me.laps > 0 and (me.laps .. " LAPS") or "--",      function() tab = 1; focusIdx = 1; lastPollTick = 0 end },
     { "Channels", myStatus(armed),                                   function() tab = 2; focusIdx = 1; lastPollTick = 0 end },
-    { "History",  "PB " .. fmtCs(me.pbCs),                           function() tab = 3; focusIdx = 1; lastPollTick = 0 end },
+    { "Laps",     "PB " .. fmtCs(me.pbCs),                           function() tab = 3; focusIdx = 1; lastPollTick = 0 end },
     { "Profile",  clipStr(me.name, 9),                               function() tab = 4; focusIdx = 1; lastPollTick = 0 end },
   }
   if unifiedMode and canDirect then
