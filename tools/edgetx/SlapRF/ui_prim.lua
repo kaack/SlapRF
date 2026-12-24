@@ -22,60 +22,47 @@ function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter)
   if w <= 0 or h <= 0 then return end
   local rad = r or 7
   local bCol = bord or bg
-  -- Single LVGL fill op (cuts LVGL canvas calls in half across every color screen!)
   lcd.drawFilledRectangle(x, y, w, h, bg)
-  if not lcd.drawPoint then
-    if bCol ~= bg and w > 2 and h > 2 then
-      lcd.drawRectangle(x, y, w, h, bCol)
-    end
-    return
+  if bCol ~= bg and w > 2 and h > 2 then
+    lcd.drawRectangle(x, y, w, h, bCol)
   end
+  local pt = lcd.drawPoint
+  if not pt then return end
+  local round = (rad > 1 and w >= 8 and h >= 8)
+  if not round then return end
   local x1 = x + w - 1
   local y1 = y + h - 1
-  local round = (rad > 1 and w >= 8 and h >= 8)
-  local inset = round and (rad >= 6 and 3 or 2) or 0
-  if bCol ~= bg and w > 2 and h > 2 then
-    for px = x + inset, x1 - inset do
-      lcd.drawPoint(px, y,  bCol)
-      lcd.drawPoint(px, y1, bCol)
-    end
-    for py = y + inset, y1 - inset do
-      lcd.drawPoint(x,  py, bCol)
-      lcd.drawPoint(x1, py, bCol)
-    end
-  end
-  if not round then return end
   local out = outerBg or defaultOuter or 0
   if rad >= 6 then
-    lcd.drawPoint(x,     y,     out); lcd.drawPoint(x1,     y,     out)
-    lcd.drawPoint(x + 1, y,     out); lcd.drawPoint(x1 - 1, y,     out)
-    lcd.drawPoint(x + 2, y,     out); lcd.drawPoint(x1 - 2, y,     out)
-    lcd.drawPoint(x,     y + 1, out); lcd.drawPoint(x1,     y + 1, out)
-    lcd.drawPoint(x + 1, y + 1, out); lcd.drawPoint(x1 - 1, y + 1, out)
-    lcd.drawPoint(x,     y + 2, out); lcd.drawPoint(x1,     y + 2, out)
+    pt(x,     y,     out); pt(x1,     y,     out)
+    pt(x + 1, y,     out); pt(x1 - 1, y,     out)
+    pt(x + 2, y,     out); pt(x1 - 2, y,     out)
+    pt(x,     y + 1, out); pt(x1,     y + 1, out)
+    pt(x + 1, y + 1, out); pt(x1 - 1, y + 1, out)
+    pt(x,     y + 2, out); pt(x1,     y + 2, out)
 
-    lcd.drawPoint(x,     y1,     out); lcd.drawPoint(x1,     y1,     out)
-    lcd.drawPoint(x + 1, y1,     out); lcd.drawPoint(x1 - 1, y1,     out)
-    lcd.drawPoint(x + 2, y1,     out); lcd.drawPoint(x1 - 2, y1,     out)
-    lcd.drawPoint(x,     y1 - 1, out); lcd.drawPoint(x1,     y1 - 1, out)
-    lcd.drawPoint(x + 1, y1 - 1, out); lcd.drawPoint(x1 - 1, y1 - 1, out)
-    lcd.drawPoint(x,     y1 - 2, out); lcd.drawPoint(x1,     y1 - 2, out)
+    pt(x,     y1,     out); pt(x1,     y1,     out)
+    pt(x + 1, y1,     out); pt(x1 - 1, y1,     out)
+    pt(x + 2, y1,     out); pt(x1 - 2, y1,     out)
+    pt(x,     y1 - 1, out); pt(x1,     y1 - 1, out)
+    pt(x + 1, y1 - 1, out); pt(x1 - 1, y1 - 1, out)
+    pt(x,     y1 - 2, out); pt(x1,     y1 - 2, out)
 
-    lcd.drawPoint(x + 2, y + 1,  bCol); lcd.drawPoint(x1 - 2, y + 1,  bCol)
-    lcd.drawPoint(x + 1, y + 2,  bCol); lcd.drawPoint(x1 - 1, y + 2,  bCol)
-    lcd.drawPoint(x + 2, y1 - 1, bCol); lcd.drawPoint(x1 - 2, y1 - 1, bCol)
-    lcd.drawPoint(x + 1, y1 - 2, bCol); lcd.drawPoint(x1 - 1, y1 - 2, bCol)
+    pt(x + 2, y + 1,  bCol); pt(x1 - 2, y + 1,  bCol)
+    pt(x + 1, y + 2,  bCol); pt(x1 - 1, y + 2,  bCol)
+    pt(x + 2, y1 - 1, bCol); pt(x1 - 2, y1 - 1, bCol)
+    pt(x + 1, y1 - 2, bCol); pt(x1 - 1, y1 - 2, bCol)
   else
-    lcd.drawPoint(x,     y,     out); lcd.drawPoint(x1,     y,     out)
-    lcd.drawPoint(x + 1, y,     out); lcd.drawPoint(x1 - 1, y,     out)
-    lcd.drawPoint(x,     y + 1, out); lcd.drawPoint(x1,     y + 1, out)
+    pt(x,     y,     out); pt(x1,     y,     out)
+    pt(x + 1, y,     out); pt(x1 - 1, y,     out)
+    pt(x,     y + 1, out); pt(x1,     y + 1, out)
 
-    lcd.drawPoint(x,     y1,     out); lcd.drawPoint(x1,     y1,     out)
-    lcd.drawPoint(x + 1, y1,     out); lcd.drawPoint(x1 - 1, y1,     out)
-    lcd.drawPoint(x,     y1 - 1, out); lcd.drawPoint(x1,     y1 - 1, out)
+    pt(x,     y1,     out); pt(x1,     y1,     out)
+    pt(x + 1, y1,     out); pt(x1 - 1, y1,     out)
+    pt(x,     y1 - 1, out); pt(x1,     y1 - 1, out)
 
-    lcd.drawPoint(x + 1, y + 1,  bCol); lcd.drawPoint(x1 - 1, y + 1,  bCol)
-    lcd.drawPoint(x + 1, y1 - 1, bCol); lcd.drawPoint(x1 - 1, y1 - 1, bCol)
+    pt(x + 1, y + 1,  bCol); pt(x1 - 1, y + 1,  bCol)
+    pt(x + 1, y1 - 1, bCol); pt(x1 - 1, y1 - 1, bCol)
   end
 end
 
@@ -90,15 +77,7 @@ function M.drawChevron(cx, cy, dir, halfH, col)
 end
 
 local function pRect(x, y, w, h, col)
-  if lcd.drawPoint then
-    for dy = 0, h - 1 do
-      for dx = 0, w - 1 do
-        lcd.drawPoint(x + dx, y + dy, col)
-      end
-    end
-  else
-    lcd.drawFilledRectangle(x, y, w, h, col)
-  end
+  lcd.drawFilledRectangle(x, y, w, h, col)
 end
 
 function M.drawBtnIcon16(cx, cy, kind, col, bgCol)

@@ -102,3 +102,17 @@ test("pd_mono and rd_mono boot and render on 128x64 monochrome LCD", function()
   rdm.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
   rdm.run(0, nil)
 end)
+
+test("ui_prim.drawBox uses native drawRectangle instead of per-pixel perimeter loops", function()
+  local ptCalls = 0
+  local rectCalls = 0
+  local origPt = lcd.drawPoint
+  local origRect = lcd.drawRectangle
+  lcd.drawPoint = function() ptCalls = ptCalls + 1 end
+  lcd.drawRectangle = function() rectCalls = rectCalls + 1 end
+  prim.drawBox(8, 40, 464, 60, 0x1000, 0x2000, 8, 0)
+  lcd.drawPoint = origPt
+  lcd.drawRectangle = origRect
+  assertEq(rectCalls, 1, "drawBox must draw border via single native lcd.drawRectangle call")
+  assertTrue(ptCalls <= 32, "drawBox must only use drawPoint for rounded corners (<=32 calls), got " .. tostring(ptCalls))
+end)
