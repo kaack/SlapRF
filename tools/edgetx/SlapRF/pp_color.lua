@@ -2450,9 +2450,9 @@ local function drawColorUI(now)
           end
           if (r.cs or 0) > 0 then
             local ty = vcenter(ry, 34, FH_STD)
-            local tDotX = timeX - 30
+            local tDotX = timeX - 24
             lcd.drawText(tDotX, ty, tostring(math.floor(r.cs / 100)), rowCol + RIGHT)
-            lcd.drawText(tDotX, ty, string.format(".%02ds", r.cs % 100), rowCol)
+            lcd.drawText(tDotX, ty, string.format(".%02d", r.cs % 100), rowCol)
           else
             lcd.drawText(timeX, vcenter(ry, 34, FH_STD), "--", rowCol + RIGHT)
           end
