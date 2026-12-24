@@ -138,7 +138,7 @@ function M.handleKbEvent(ctx, event, touch)
       wm.kbEditing = false
       wm.kbCaretMode = true
       wm.kbEditPrev = nil
-      wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
+      wm.kbCursor = (cur >= #kbText) and math.min(maxLen, cur + 1) or cur
       playKeyTap(1320, -10)
       return true
     end
@@ -272,7 +272,7 @@ function M.drawKeyboard(ctx, now)
             wm.kbEditing = false
             wm.kbCaretMode = true
             wm.kbEditPrev = nil
-            wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
+            wm.kbCursor = (cur >= #kbText) and math.min(maxLen, cur + 1) or cur
           elseif not (wm and wm.kbCaretMode) then
             if wm then wm.kbCaretMode = true end
             playKeyTap(1200, -10)
@@ -291,7 +291,7 @@ function M.drawKeyboard(ctx, now)
           wm.kbEditing = false
           wm.kbCaretMode = true
           wm.kbEditPrev = nil
-          wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
+          wm.kbCursor = (cur >= #kbText) and math.min(maxLen, cur + 1) or cur
         elseif not (wm and wm.kbCaretMode) then
           if wm then wm.kbCaretMode = true end
           playKeyTap(1200, -10)
@@ -391,7 +391,7 @@ function M.drawKeyboard(ctx, now)
       ctx.setKbText(applyCharAt(curTxt, cPos, ch))
       wm.kbEditing = false
       wm.kbEditPrev = nil
-      wm.kbCursor = math.min(maxLen, math.min(#curTxt + 1, cPos + 1))
+      wm.kbCursor = (cPos >= #curTxt) and math.min(maxLen, cPos + 1) or cPos
       if isPass and not wm.kbReveal then wm.kbPeekUntil = getTime() + 90 end
       playKeyTap(toneFreq or 1560, -18)
     elseif #curTxt < maxLen then

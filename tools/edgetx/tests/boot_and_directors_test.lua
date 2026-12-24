@@ -255,7 +255,12 @@ test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on
   assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_ENTER, nil), "ENTER commits char and returns to Caret Mode")
   assertFalse(wm.kbEditing, "kbEditing cleared on commit")
   assertTrue(wm.kbCaretMode, "remains in Caret Mode after commit")
-  assertEq(wm.kbCursor, 4, "cursor advances to 4 after commit")
+  assertEq(wm.kbCursor, 4, "cursor advances to 4 when committing at end of string (no text ahead)")
+  -- Editing a middle character (cur=2 in "abd") must keep cursor at 2 on commit since text exists ahead
+  wm.kbCursor = 2
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_ENTER, nil), "ENTER edits middle char")
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_ENTER, nil), "ENTER commits middle char")
+  assertEq(wm.kbCursor, 2, "cursor stays at 2 when text exists ahead")
   assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_EXIT, nil), "RTN exits Caret Mode")
   assertFalse(wm.kbCaretMode, "kbCaretMode cleared on RTN")
 
