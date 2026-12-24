@@ -612,6 +612,13 @@ button {
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
+/* Icon-only buttons: icon as large as fits the box (18px in 26px) so it is easy to recognize. */
+.inline-btn svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.9;
+}
+
 .inline-btn:hover:not(:disabled) {
   background: var(--surface-3);
   color: var(--text);

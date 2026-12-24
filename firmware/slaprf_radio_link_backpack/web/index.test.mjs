@@ -226,6 +226,11 @@ test('trash icon is reserved for irreversible deletion; reversible clears use ba
   assert.match(html, /id="resetUidBtn"[^>]*data-icon="ban"/);
 });
 
+test('icon-only buttons use the largest icon that fits their box', () => {
+  assert.match(css, /\.inline-btn svg \{[\s\S]*?width: 18px;[\s\S]*?height: 18px;/);
+  assert.ok(!/iconSvg\('(close|search|chevronDown)', 1[0-6]\)|'eyeOff', 1[0-6]\)/.test(appJs), 'inline icons must not be small');
+});
+
 test('binding phrase auto-commit only posts when the value changed', async () => {
   const posts = [];
   const { api, elements } = loadPortal(async (url, opts = {}) => {

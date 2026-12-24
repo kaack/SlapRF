@@ -467,7 +467,7 @@
       clr.className = 'inline-btn';
       clr.title = 'Clear';
       clr.setAttribute('aria-label', 'Clear');
-      clr.innerHTML = iconSvg('close', 14);
+      clr.innerHTML = iconSvg('close', 18);
       clr.addEventListener('click', () => {
         input.value = '';
         syncFieldActions(input);
@@ -486,7 +486,7 @@
       eye.className = 'inline-btn';
       const setEye = () => {
         const hidden = input.type === 'password';
-        eye.innerHTML = iconSvg(hidden ? 'eye' : 'eyeOff', 15);
+        eye.innerHTML = iconSvg(hidden ? 'eye' : 'eyeOff', 18);
         eye.title = hidden ? 'Show' : 'Hide';
         eye.setAttribute('aria-label', eye.title);
       };
@@ -507,7 +507,7 @@
       scan.className = 'inline-btn';
       scan.title = 'Scan for networks';
       scan.setAttribute('aria-label', 'Scan for networks');
-      scan.innerHTML = iconSvg('search', 14);
+      scan.innerHTML = iconSvg('search', 18);
       scan.addEventListener('click', () => {
         setMenuOpen(true);
         scanWifi(true);
@@ -520,7 +520,7 @@
       chev.title = 'Choose a nearby network';
       chev.setAttribute('aria-label', 'Choose a nearby network');
       chev.setAttribute('aria-expanded', 'false');
-      chev.innerHTML = iconSvg('chevronDown', 14);
+      chev.innerHTML = iconSvg('chevronDown', 18);
       chev.addEventListener('click', () => setMenuOpen($('wifiMenu').hidden));
       input._chevBtn = chev;
       actions.appendChild(chev);

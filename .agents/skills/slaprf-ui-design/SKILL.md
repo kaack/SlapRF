@@ -217,8 +217,10 @@ Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.
 ## 4. Icons
 - Only `web/src/core/icons.ts` shapes (copy the SVG body when the surface cannot import it).
 - Icons go on major buttons only (1.4).
-- In labelled buttons: icon first, 13–15px, then `<span>Label</span>`. Icon-only buttons: 17px in `.btn-sm.btn-icon`,
-  always with `title` and `aria-label`.
+- In labelled buttons: icon first, 13–15px, then `<span>Label</span>`.
+- **Icon-only buttons: make the icon as large as fits the box**, because the icon is the whole label. Leave only about
+  4px of padding per side: 17px in `.btn-sm.btn-icon` (30×28), 18px in 26px inline field buttons (clear X, eye,
+  scan, chevron). Never ship a 13–15px icon floating in a 26–30px button. Always add `title` and `aria-label`.
 - Common pairs: `play` Start, `stop`/`pause`, `reset` Refresh/Scan, `search` Scan, `wifi` network actions, `plus` Add,
   `check` Save/Confirm, `upload`/`download`, `copy`, `close` clear a field, `ban` clear / unset / disable a value.
 - **`trash` is reserved for real, irreversible deletion** (delete a session, a pilot, recorded laps). Do not use it for
