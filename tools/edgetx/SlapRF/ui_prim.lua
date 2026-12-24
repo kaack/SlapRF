@@ -209,6 +209,17 @@ function M.drawBtnIcon16(cx, cy, kind, col, bgCol)
     end
     pRect(cx - 7, cy - 7, 2, 6, col)
     pRect(cx - 7, cy - 3, 6, 2, col)
+  elseif kind == "arrow" then
+    pRect(cx - 7, cy - 1, 13, 2, col)
+    for i = 0, 5 do
+      pRect(cx + 6 - i, cy - i, 2, 1, col)
+      pRect(cx + 6 - i, cy + i, 2, 1, col)
+    end
+  elseif kind == "steps" then
+    for _, dy in ipairs({-5, 0, 5}) do
+      pRect(cx - 7, cy + dy - 1, 3, 2, col)
+      pRect(cx - 2, cy + dy - 1, 9, 2, col)
+    end
   elseif kind == "close" then
     for i = -6, 6 do
       pRect(cx + i, cy + i, 2, 2, col)
@@ -218,7 +229,7 @@ function M.drawBtnIcon16(cx, cy, kind, col, bgCol)
 end
 
 function M.drawBtnIcon(cx, cy, kind, col, bgCol, large)
-  if large or kind == "signout" or kind == "unlink" or kind == "swap" or kind == "refresh" then
+  if large or kind == "signout" or kind == "unlink" or kind == "swap" or kind == "refresh" or kind == "arrow" or kind == "steps" then
     M.drawBtnIcon16(cx, cy, kind, col, bgCol)
     return
   end
@@ -258,6 +269,17 @@ function M.drawBtnIcon(cx, cy, kind, col, bgCol, large)
     end
   elseif kind == "stop" then
     lcd.drawFilledRectangle(cx - 4, cy - 4, 8, 8, col)
+  elseif kind == "arrow" then
+    pRect(cx - 7, cy - 1, 13, 2, col)
+    for i = 0, 5 do
+      pRect(cx + 6 - i, cy - i, 2, 1, col)
+      pRect(cx + 6 - i, cy + i, 2, 1, col)
+    end
+  elseif kind == "steps" then
+    for _, dy in ipairs({-5, 0, 5}) do
+      pRect(cx - 7, cy + dy - 1, 3, 2, col)
+      pRect(cx - 2, cy + dy - 1, 9, 2, col)
+    end
   elseif kind == "close" then
     lcd.drawLine(cx - 4, cy - 4, cx + 4, cy + 4, SOLID, col)
     lcd.drawLine(cx - 3, cy - 4, cx + 4, cy + 3, SOLID, col)
