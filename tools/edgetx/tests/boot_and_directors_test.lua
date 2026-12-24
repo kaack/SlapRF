@@ -145,6 +145,17 @@ test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND
   assertContains(drawn, "Create Pilot Profile", "CREATE PROFILE must open simplified callsign keyboard")
   assertTrue(lvglOps <= 135, "Create Pilot Profile keyboard must stay <=135 LVGL ops, got " .. tostring(lvglOps))
 
+  -- Instant touch on keyboard key ('Q' on row 2 at x=25, y=128) fires on EVT_TOUCH_FIRST and swallows trailing EVT_TOUCH_TAP
+  EVT_TOUCH_FIRST = EVT_TOUCH_FIRST or 501
+  nowTick = nowTick + 2
+  drawn = captureDrawText(function() bc.run(EVT_TOUCH_FIRST, { x = 25, y = 128 }) end)
+  local qCount = 0
+  for _, s in ipairs(drawn) do if s == "Q" then qCount = qCount + 1 end end
+  assertTrue(qCount >= 2, "EVT_TOUCH_FIRST on Q key must immediately insert Q into input box")
+  nowTick = nowTick + 2
+  drawn = captureDrawText(function() bc.run(EVT_TOUCH_TAP, { x = 25, y = 128 }) end)
+  assertEq(#drawn, 0, "trailing EVT_TOUCH_TAP after instantTouch must be swallowed without redraw or double-typing")
+
   -- RTN exits keyboard back to Step 2, NEXT focuses FIND EXISTING, ENTER opens search screen and clears stale server filter
   local sentClearFilter = false
   onTxPush = function(cmd, pkt)

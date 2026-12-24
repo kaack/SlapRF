@@ -354,6 +354,8 @@ local function openKeyboard(mode, initial)
   wifiMgr.kbReveal = false
   wifiMgr.kbPeekUntil = 0
   wifiMgr.kbActiveKey = nil
+  wifiMgr.kbActiveUntil = 0
+  wifiMgr.swallowTouchEnd = false
   focusIdx = 0
   uiDirty = true
 end
@@ -1285,15 +1287,38 @@ local function handleEvents(event, touch)
     return false
   end
 
+  if EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST then
+    wifiMgr.swallowTouchEnd = false
+    if kbMode and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.instantTouch and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          focusIdx = 0
+          wifiMgr.swallowTouchEnd = true
+          uiDirty = true
+          if b.action then b.action(touch) end
+          return false
+        end
+      end
+    end
+    return false
+  end
+
   local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
     or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeUp and not touch.swipeDown)
-  if isTap and touch and touch.x then
-    for i = 1, #buttons do
-      local b = buttons[i]
-      if (not b.wheelOnly) and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-        focusIdx = 0; uiDirty = true
-        if b.action then b.action(touch) end
-        return false
+  if isTap then
+    if wifiMgr.swallowTouchEnd then
+      wifiMgr.swallowTouchEnd = false
+      return false
+    end
+    if touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if (not b.wheelOnly) and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          focusIdx = 0; uiDirty = true
+          if b.action then b.action(touch) end
+          return false
+        end
       end
     end
   elseif event == EVT_VIRTUAL_NEXT and #buttons > 0 then
@@ -1503,8 +1528,13 @@ local function run(event, touch)
     step = 2; st.pickingPilot = false; focusIdx = 0; lastPollTick = 0; uiDirty = true
   end
   if event ~= 0 then
+    local isSlide = (EVT_TOUCH_SLIDE and event == EVT_TOUCH_SLIDE)
+    local isFirst = (EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST)
+    local wasSwallow = wifiMgr.swallowTouchEnd
     if handleEvents(event, touch) then return 1 end
-    uiDirty = true
+    if (not isSlide) and (not isFirst) and (not wasSwallow) then
+      uiDirty = true
+    end
   end
   if pendingLaunch then
     local out = pendingLaunch
@@ -1512,11 +1542,22 @@ local function run(event, touch)
     return out
   end
   pollTick(now)
-  if uiDirty or (now - lastDrawTick) >= 25 then
-    drawColorUI(now)
-    lastDrawTick = now
-    uiDirty = false
+  if kbMode then
+    local bp = math.floor(now / 45) % 2
+    if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
+    if (wifiMgr.kbActiveUntil or 0) > 0 and now >= wifiMgr.kbActiveUntil then
+      wifiMgr.kbActiveUntil = 0; wifiMgr.kbActiveKey = nil; uiDirty = true
+    end
+    if (wifiMgr.kbPeekUntil or 0) > 0 and now >= wifiMgr.kbPeekUntil then
+      wifiMgr.kbPeekUntil = 0; uiDirty = true
+    end
+    if not uiDirty then return 0 end
+  elseif not uiDirty and (now - lastDrawTick) < 25 then
+    return 0
   end
+  drawColorUI(now)
+  lastDrawTick = now
+  uiDirty = false
   return 0
 end
 

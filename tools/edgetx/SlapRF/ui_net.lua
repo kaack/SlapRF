@@ -197,7 +197,7 @@ function M.drawKeyboard(ctx, now)
   local function markKeyActive(keyId)
     if wm then
       wm.kbActiveKey = keyId
-      wm.kbActiveUntil = getTime() + 14
+      wm.kbActiveUntil = getTime() + 8
     end
   end
 
