@@ -12,9 +12,11 @@ const (
 type gateLiveSignalRing struct {
 	bucketStartUs uint64
 	curPeak       [domain.MaxPilotPoolSize]float32
+	curCross      [domain.MaxPilotPoolSize]bool
 	hasCur        bool
 	seq           uint32
 	ring          [liveSignalRingSize][domain.MaxPilotPoolSize]float32
+	crossRing     [liveSignalRingSize][domain.MaxPilotPoolSize]bool
 	head          int
 	count         int
 }
@@ -28,7 +30,8 @@ type LiveSignalPilot struct {
 	EnterDbm  float32
 	ExitDbm   float32
 	Above     bool
-	Samples   []float32 // chronological oldest->newest (up to 12 in All mode, 48 in Solo mode)
+	Samples   []float32 // chronological oldest->newest (up to 11 in All mode, 44 in Solo mode)
+	Crossings []bool    // aligned 1:1 with Samples: true where an accepted crossing occurred
 }
 
 // LiveStartGateSignalsSnapshot is a compact snapshot of the Start/Finish gate's live 10 Hz RSSI stream.
@@ -81,6 +84,8 @@ func (e *Engine) recordLiveSignalSampleLocked(gateID uint8, tsUs uint64, rssi [d
 	}
 	// Flush completed peak-preserving bucket into ring.
 	r.ring[r.head] = r.curPeak
+	r.crossRing[r.head] = r.curCross
+	r.curCross = [domain.MaxPilotPoolSize]bool{}
 	r.head = (r.head + 1) % liveSignalRingSize
 	if r.count < liveSignalRingSize {
 		r.count++
@@ -95,6 +100,30 @@ func (e *Engine) recordLiveSignalSampleLocked(gateID uint8, tsUs uint64, rssi [d
 		r.bucketStartUs = tsUs
 	}
 	r.curPeak = rssi
+}
+
+func (e *Engine) recordLiveSignalCrossingLocked(gateID uint8, pilotPos int, peakTsUs uint64) {
+	if gateID == 0 || pilotPos < 0 || pilotPos >= domain.MaxPilotPoolSize {
+		return
+	}
+	if e.liveSigRings == nil {
+		e.liveSigRings = make(map[uint8]*gateLiveSignalRing)
+	}
+	r := e.liveSigRings[gateID]
+	if r == nil {
+		r = &gateLiveSignalRing{}
+		e.liveSigRings[gateID] = r
+	}
+	// Place marker on the actual peak bucket (not the later exit-edge frame) when within the ring.
+	if r.hasCur && peakTsUs > 0 && peakTsUs < r.bucketStartUs && r.count > 0 {
+		back := int((r.bucketStartUs-peakTsUs)/liveSignalBucketUs) + 1
+		if back >= 1 && back <= r.count {
+			idx := (r.head - back + liveSignalRingSize) % liveSignalRingSize
+			r.crossRing[idx][pilotPos] = true
+			return
+		}
+	}
+	r.curCross[pilotPos] = true
 }
 
 // LiveStartGateSignals returns the latest peak-preserving 10 Hz smoothed RSSI slice
@@ -201,9 +230,9 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 		ring = e.liveSigRings[sfGate.GateID]
 	}
 
-	maxPerPilot := 12
+	maxPerPilot := 11
 	if snap.IsSolo {
-		maxPerPilot = 48
+		maxPerPilot = 44
 	}
 	avail := 0
 	if ring != nil {
@@ -241,9 +270,12 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 		wantSamples := !snap.IsSolo || idx == snap.SoloIdx
 		if wantSamples && ring != nil && avail > 0 && pos < domain.MaxPilotPoolSize {
 			lp.Samples = make([]float32, avail)
+			lp.Crossings = make([]bool, avail)
 			start := (ring.head - avail + liveSignalRingSize) % liveSignalRingSize
 			for k := 0; k < avail; k++ {
-				lp.Samples[k] = ring.ring[(start+k)%liveSignalRingSize][pos]
+				idxR := (start + k) % liveSignalRingSize
+				lp.Samples[k] = ring.ring[idxR][pos]
+				lp.Crossings[k] = ring.crossRing[idxR][pos]
 			}
 		}
 		snap.Pilots = append(snap.Pilots, lp)

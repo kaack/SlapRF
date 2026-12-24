@@ -10,9 +10,9 @@ import (
 	"slaprf/internal/tracker"
 )
 
-func unpack6Bit48(pkt [RadioDirectorFrameLen]byte) [48]uint8 {
-	var out [48]uint8
-	for g := 0; g < 12; g++ {
+func unpack6Bit44(pkt [RadioDirectorFrameLen]byte) [44]uint8 {
+	var out [44]uint8
+	for g := 0; g < 11; g++ {
 		src := 18 + g*3
 		v0, v1, v2 := pkt[src], pkt[src+1], pkt[src+2]
 		out[g*4+0] = v0 & 0x3F
@@ -37,6 +37,7 @@ func TestRadioLiveStartGateSignalsStreaming(t *testing.T) {
 	if _, err := eng.AddGate("Start/Finish", tid); err != nil {
 		t.Fatalf("AddGate: %v", err)
 	}
+	eng.SetRaceArmed(true)
 
 	// Feed 1.5 seconds of 50 Hz telemetry with a strong peak on pilot 1 around 0.8s.
 	for i := 0; i < 75; i++ {
@@ -45,8 +46,12 @@ func TestRadioLiveStartGateSignalsStreaming(t *testing.T) {
 		for p := range rssi {
 			rssi[p] = -90.0
 		}
-		if i >= 35 && i <= 42 {
-			rssi[0] = -48.0 // strong pass on slot 1
+		// Smooth bell-shaped quad pass on slot 1 centered at i=42 (avoids VTX power-on step-burst filter)
+		if d := i - 42; d >= -10 && d <= 10 {
+			if d < 0 {
+				d = -d
+			}
+			rssi[0] = -46.0 - float32(d)*4.5
 		}
 		if i >= 50 && i <= 55 {
 			rssi[1] = -55.0 // pass on slot 2
@@ -79,18 +84,22 @@ func TestRadioLiveStartGateSignalsStreaming(t *testing.T) {
 		t.Fatalf("expected monotonic 10Hz seq >= 10 after 1.5s, got %d", seq)
 	}
 	nSmp := int(pktAll[9])
-	if nSmp != 12 {
-		t.Fatalf("expected 12 samples per pilot in All mode, got %d", nSmp)
+	if nSmp != 11 {
+		t.Fatalf("expected 11 samples per pilot in All mode, got %d", nSmp)
 	}
-	valsAll := unpack6Bit48(pktAll)
+	valsAll := unpack6Bit44(pktAll)
 	maxP0 := uint8(0)
-	for k := 0; k < 12; k++ {
+	for k := 0; k < 11; k++ {
 		if valsAll[k] > maxP0 {
 			maxP0 = valsAll[k]
 		}
 	}
 	if maxP0 <= dbmToRssiLevel6(-75.0) {
 		t.Fatalf("expected peak-preserving pass signal on pilot 0, got max level %d", maxP0)
+	}
+	// Verify crossing marker for pilot 0 (low nibble of pkt[51]) is set!
+	if (pktAll[51] & 0x0F) == 0 {
+		t.Fatalf("expected crossing marker nibble for pilot 0 in pkt[51], got 0x%02X", pktAll[51])
 	}
 
 	// Poll Solo-pilot 0 mode (offset 0x19 on Page 0x11 Race Run).
@@ -101,8 +110,11 @@ func TestRadioLiveStartGateSignalsStreaming(t *testing.T) {
 	if (pktSolo[3] & 0x10) == 0 {
 		t.Fatalf("expected isSolo=1 for offset 0x19")
 	}
-	if pktSolo[9] < 12 {
-		t.Fatalf("expected >=12 solo samples, got %d", pktSolo[9])
+	if pktSolo[9] < 11 {
+		t.Fatalf("expected >=11 solo samples, got %d", pktSolo[9])
+	}
+	if pktSolo[51] == 0 {
+		t.Fatalf("expected solo crossing index in pkt[51], got 0")
 	}
 
 	// Nudge Start/Finish gate Enter and Exit thresholds independently.

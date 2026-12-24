@@ -34,7 +34,7 @@ local function levelToDbm(lvl)
 end
 
 local function newPilotTrace()
-  return { slot = 0, ch = "--", above = false, lastLvl = 5, ring = {}, head = 0, count = 0, pending = {} }
+  return { slot = 0, ch = "--", above = false, lastLvl = 5, ring = {}, cross = {}, head = 0, count = 0, pending = {}, pendCross = {} }
 end
 
 function M.newState()
@@ -68,9 +68,11 @@ function M.resetBuffers(sig)
   for i = 1, 4 do
     local p = sig.pilots[i]
     p.ring = {}
+    p.cross = {}
     p.head = 0
     p.count = 0
     p.pending = {}
+    p.pendCross = {}
   end
 end
 
@@ -80,9 +82,10 @@ function M.pollOffset(sig)
   return 0x18 + sc -- 0x18 = All, 0x19..0x1C = Solo 1..4
 end
 
-local function pushSample(p, lvl)
+local function pushSample(p, lvl, isCross)
   p.head = (p.head % RING_MAX) + 1
   p.ring[p.head] = lvl
+  p.cross[p.head] = isCross and true or false
   if p.count < RING_MAX then p.count = p.count + 1 end
   p.lastLvl = lvl
 end
@@ -91,7 +94,22 @@ local function getSample(p, idxFromOldest)
   -- idxFromOldest: 1..p.count
   local start = ((p.head - p.count) % RING_MAX) + 1
   local pos = ((start + idxFromOldest - 2) % RING_MAX) + 1
-  return p.ring[pos] or 5
+  return p.ring[pos] or 5, p.cross[pos] and true or false
+end
+
+local function markCrossAge(p, ageFromNewest)
+  -- ageFromNewest = 0 means the newest sample (end of pending, or ring[head] if pending empty).
+  if ageFromNewest < 0 then return end
+  local qn = p.pending and #p.pending or 0
+  if ageFromNewest < qn then
+    p.pendCross[qn - ageFromNewest] = true
+    return
+  end
+  local ringAge = ageFromNewest - qn
+  if ringAge < p.count then
+    local pos = ((p.head - 1 - ringAge) % RING_MAX) + 1
+    p.cross[pos] = true
+  end
 end
 
 function M.parseFrame(sig, d, handleAck)
@@ -123,9 +141,11 @@ function M.parseFrame(sig, d, handleAck)
     local chTxt, above = decodeBandChAbove(bc)
     if sl ~= p.slot then
       p.ring = {}
+      p.cross = {}
       p.head = 0
       p.count = 0
       p.pending = {}
+      p.pendCross = {}
     end
     p.slot = sl
     p.ch = chTxt
@@ -133,9 +153,9 @@ function M.parseFrame(sig, d, handleAck)
     slotSig = slotSig * 37 + sl
   end
 
-  -- Unpack 48 x 6-bit RSSI samples from d[21..56] (12 x 3-byte groups)
+  -- Unpack 44 x 6-bit RSSI samples from d[21..53] (11 x 3-byte groups) + crossing markers at d[54..55]
   local raw = {}
-  for g = 0, 11 do
+  for g = 0, 10 do
     local s = 21 + g * 3
     local v0, v1, v2 = d[s] or 0, d[s + 1] or 0, d[s + 2] or 0
     raw[g * 4 + 1] = bit32.band(v0, 0x3F)
@@ -143,6 +163,8 @@ function M.parseFrame(sig, d, handleAck)
     raw[g * 4 + 3] = bit32.bor(bit32.rshift(v1, 4), bit32.lshift(bit32.band(v2, 0x03), 4))
     raw[g * 4 + 4] = bit32.rshift(v2, 2)
   end
+  local cxB0 = d[54] or 0
+  local cxB1 = d[55] or 0
 
   local modeKey = (isSolo and (10 + soloIdx) or 0) + sig.gateTimerId * 100
   local delta = 0
@@ -167,13 +189,17 @@ function M.parseFrame(sig, d, handleAck)
     local pi = soloIdx + 1
     if pi >= 1 and pi <= 4 then
       local p = sig.pilots[pi]
-      local maxN = math.min(nSmp, 48)
+      local maxN = math.min(nSmp, 44)
       if resetAll then
         p.ring = {}
+        p.cross = {}
         p.head = 0
         p.count = 0
         p.pending = {}
-        for k = 1, maxN do pushSample(p, raw[k] or 5) end
+        p.pendCross = {}
+        for k = 1, maxN do
+          pushSample(p, raw[k] or 5, (k == cxB0) or (k == cxB1))
+        end
         sig.lastStepTick = nowT
         sig.scrollFrac = 0
         sig.primed = false
@@ -182,21 +208,37 @@ function M.parseFrame(sig, d, handleAck)
         if startK < 1 then startK = 1 end
         for k = startK, maxN do
           p.pending[#p.pending + 1] = raw[k] or 5
+          p.pendCross[#p.pendCross + 1] = (k == cxB0) or (k == cxB1)
         end
-        while #p.pending > 24 do pushSample(p, table.remove(p.pending, 1)) end
+        while #p.pending > 24 do
+          pushSample(p, table.remove(p.pending, 1), table.remove(p.pendCross, 1))
+        end
+        if cxB0 > 0 and cxB0 <= maxN then markCrossAge(p, maxN - cxB0) end
+        if cxB1 > 0 and cxB1 <= maxN then markCrossAge(p, maxN - cxB1) end
       end
     end
   else
-    local maxN = math.min(nSmp, 12)
+    local maxN = math.min(nSmp, 11)
+    local cxIdx = {
+      bit32.band(cxB0, 0x0F),
+      bit32.rshift(cxB0, 4),
+      bit32.band(cxB1, 0x0F),
+      bit32.rshift(cxB1, 4),
+    }
     for i = 1, pCount do
       local p = sig.pilots[i]
-      local base = (i - 1) * 12
+      local base = (i - 1) * 11
+      local ci = cxIdx[i] or 0
       if resetAll then
         p.ring = {}
+        p.cross = {}
         p.head = 0
         p.count = 0
         p.pending = {}
-        for k = 1, maxN do pushSample(p, raw[base + k] or 5) end
+        p.pendCross = {}
+        for k = 1, maxN do
+          pushSample(p, raw[base + k] or 5, (ci > 0 and k == ci))
+        end
         sig.lastStepTick = nowT
         sig.scrollFrac = 0
         sig.primed = false
@@ -205,8 +247,12 @@ function M.parseFrame(sig, d, handleAck)
         if startK < 1 then startK = 1 end
         for k = startK, maxN do
           p.pending[#p.pending + 1] = raw[base + k] or 5
+          p.pendCross[#p.pendCross + 1] = (ci > 0 and k == ci)
         end
-        while #p.pending > 24 do pushSample(p, table.remove(p.pending, 1)) end
+        while #p.pending > 24 do
+          pushSample(p, table.remove(p.pending, 1), table.remove(p.pendCross, 1))
+        end
+        if ci > 0 and ci <= maxN then markCrossAge(p, maxN - ci) end
       end
     end
   end
@@ -242,7 +288,7 @@ function M.tick(sig, now)
     for i = 1, 4 do
       local p = sig.pilots[i]
       if p and p.pending and #p.pending > 0 then
-        pushSample(p, table.remove(p.pending, 1))
+        pushSample(p, table.remove(p.pending, 1), p.pendCross and table.remove(p.pendCross, 1) or false)
       end
     end
     sig.lastStepTick = sig.lastStepTick + period
@@ -417,13 +463,26 @@ function M.drawColor(sig, ctx)
           local baseOffset = RING_MAX - p.count
           local prevX, prevY = nil, nil
           for k = 1, p.count do
-            local lvl = getSample(p, k)
+            local lvl, isCross = getSample(p, k)
             local x = cx + math.floor((baseOffset + k - 1 - frac) * stepX + 0.5)
             if x < cx then x = cx elseif x > cx + cw then x = cx + cw end
             local y = lvlToY(lvl)
             if prevX and lcd.drawPoint then
               pixLine(prevX, prevY, x, y, col)
               if showSolo and y > cy then pixLine(prevX, prevY - 1, x, y - 1, col) end
+            end
+            if isCross and lcd.drawPoint then
+              -- Vertical dotted crossing stem + crisp 7x7 diamond marker with bright core
+              for sy = y + 4, cy + ch - 2, 4 do
+                lcd.drawPoint(x, sy, col)
+              end
+              for dy = -3, 3 do
+                local span = 3 - math.abs(dy)
+                for dx = -span, span do
+                  local mCol = (math.abs(dx) + math.abs(dy) <= 1) and C.TEXT or col
+                  lcd.drawPoint(x + dx, y + dy, mCol)
+                end
+              end
             end
             prevX, prevY = x, y
           end
@@ -531,11 +590,14 @@ function M.drawMono(sig, ctx)
     local startIdx = p.count - maxPts + 1
     local prevX, prevY = nil, nil
     for k = 0, maxPts - 1 do
-      local lvl = getSample(p, startIdx + k)
+      local lvl, isCross = getSample(p, startIdx + k)
       local x = cx + (cw - maxPts) + k
       local y = lvlToY(lvl)
       if prevX then
         lcd.drawLine(prevX, prevY, x, y, SOLID, FORCE)
+      end
+      if isCross then
+        for sy = y, cy + ch - 1, 3 do lcd.drawPoint(x, sy) end
       end
       prevX, prevY = x, y
     end

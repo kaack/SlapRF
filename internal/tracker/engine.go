@@ -1035,6 +1035,7 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 				e.lastAcceptedUs[ckey] = ev.TimestampUs
 				e.passingNumbers[gate.GateID]++
 				ev.PassingNumber = e.passingNumbers[gate.GateID]
+				e.recordLiveSignalCrossingLocked(gate.GateID, i, ev.TimestampUs)
 				passthrough = append(passthrough, ev)
 			}
 			continue
@@ -1066,6 +1067,7 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 			e.crossings = e.crossings[len(e.crossings)-maxStoredCrossings:]
 		}
 		accepted = append(accepted, ev)
+		e.recordLiveSignalCrossingLocked(gate.GateID, i, ev.TimestampUs)
 		if ev.StartedLap && !useAIDetector && !domain.IsNode255ScaleMode(hwMode) {
 			if e.isLiveRaceHeatActiveLocked() {
 				h := e.findLiveRunningHeatLocked()

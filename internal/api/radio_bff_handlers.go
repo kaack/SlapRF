@@ -7424,9 +7424,12 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 //   - [8]:      exitLvl  (0..63 -> -98..-35 dBm)
 //   - [9]:      sampleCountPerPilot (0..12 in All mode, 0..48 in Solo mode)
 //   - [10..17]: 4 x 2-byte pilot descriptors: [slotIndex, (above<<7)|(band<<4)|ch]
-//   - [18..53]: 36 bytes = 48 x 6-bit RSSI samples (12 x 3-byte groups):
-//       - All mode:  4 pilots x 12 samples (p0[0..11], p1[12..23], p2[24..35], p3[36..47])
-//       - Solo mode: 1 pilot  x 48 samples (p[0..47])
+//   - [18..50]: 33 bytes = 44 x 6-bit RSSI samples (11 x 3-byte groups):
+//       - All mode:  4 pilots x 11 samples (p0[0..10], p1[11..21], p2[22..32], p3[33..43])
+//       - Solo mode: 1 pilot  x 44 samples (p[0..43])
+//   - [51..52]: crossing markers:
+//       - All mode:  4 x 4-bit nibbles (1..11 = 1-based crossing sample index in pilot's 11-sample slice, 0 = none)
+//       - Solo mode: [51]=latest crossing (1..44, 0=none), [52]=2nd latest crossing (1..44, 0=none)
 func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
@@ -7468,7 +7471,7 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 		pkt[11+i*2] = bc
 	}
 
-	var raw [48]uint8
+	var raw [44]uint8
 	noiseLvl := dbmToRssiLevel6(-93.0)
 	for i := range raw {
 		raw[i] = noiseLvl
@@ -7476,21 +7479,42 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 	if snap.IsSolo {
 		if snap.SoloIdx >= 0 && snap.SoloIdx < pCount {
 			smps := snap.Pilots[snap.SoloIdx].Samples
-			for k := 0; k < len(smps) && k < 48; k++ {
+			cxs := snap.Pilots[snap.SoloIdx].Crossings
+			for k := 0; k < len(smps) && k < 44; k++ {
 				raw[k] = dbmToRssiLevel6(float64(smps[k]))
 			}
+			var cx1, cx2 uint8
+			for k := len(cxs) - 1; k >= 0; k-- {
+				if k < 44 && cxs[k] {
+					if cx1 == 0 {
+						cx1 = uint8(k + 1)
+					} else if cx2 == 0 {
+						cx2 = uint8(k + 1)
+						break
+					}
+				}
+			}
+			pkt[51] = cx1
+			pkt[52] = cx2
 		}
 	} else {
+		var cxIdx [4]uint8
 		for i := 0; i < pCount; i++ {
 			smps := snap.Pilots[i].Samples
-			base := i * 12
-			for k := 0; k < len(smps) && k < 12; k++ {
+			cxs := snap.Pilots[i].Crossings
+			base := i * 11
+			for k := 0; k < len(smps) && k < 11; k++ {
 				raw[base+k] = dbmToRssiLevel6(float64(smps[k]))
+				if k < len(cxs) && cxs[k] {
+					cxIdx[i] = uint8(k + 1)
+				}
 			}
 		}
+		pkt[51] = (cxIdx[0] & 0x0F) | ((cxIdx[1] & 0x0F) << 4)
+		pkt[52] = (cxIdx[2] & 0x0F) | ((cxIdx[3] & 0x0F) << 4)
 	}
 
-	for g := 0; g < 12; g++ {
+	for g := 0; g < 11; g++ {
 		b0 := raw[g*4+0] & 0x3F
 		b1 := raw[g*4+1] & 0x3F
 		b2 := raw[g*4+2] & 0x3F
