@@ -115,7 +115,7 @@ export const TX16S_CONSOLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width=
 </g>
 </svg>`;
 
-const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" preserveAspectRatio="none" viewBox="92 148 840 876">
+const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" preserveAspectRatio="none" viewBox="92 0 840 1024">
 <defs>
   <linearGradient id="fCase" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#1e2025"/>
@@ -127,6 +127,18 @@ const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" hei
     <stop offset="0.5" stop-color="#1b1d22"/>
     <stop offset="1" stop-color="#0b0c0f"/>
   </linearGradient>
+  <linearGradient id="fAntCyl" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#101216"/>
+    <stop offset="0.30" stop-color="#363b45"/>
+    <stop offset="0.52" stop-color="#282c34"/>
+    <stop offset="0.82" stop-color="#15181d"/>
+    <stop offset="1" stop-color="#0c0e11"/>
+  </linearGradient>
+  <radialGradient id="fAntTip" cx="0.36" cy="0.35" r="0.65">
+    <stop offset="0" stop-color="#454b57"/>
+    <stop offset="0.55" stop-color="#22262e"/>
+    <stop offset="1" stop-color="#0e1014"/>
+  </radialGradient>
   <linearGradient id="fBtn" x1="0" y1="0" x2="1" y2="0">
     <stop offset="0" stop-color="#17191e"/>
     <stop offset="0.4" stop-color="#2b2e36"/>
@@ -172,6 +184,30 @@ const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" hei
     <circle cx="0" cy="0" r="7" fill="#090a0d" stroke="#686d78" stroke-width="1.2"/>
   </g>
 </defs>
+
+<g id="antenna">
+  <rect x="496" y="165" width="34" height="20" rx="2.5" fill="url(#fAntCyl)" stroke="#2b2f38" stroke-width="1.3"/>
+  <g stroke="#0a0c0f" stroke-width="1.2" opacity="0.7">
+    <line x1="501" y1="167" x2="501" y2="183"/>
+    <line x1="505" y1="167" x2="505" y2="183"/>
+    <line x1="509" y1="167" x2="509" y2="183"/>
+    <line x1="513" y1="167" x2="513" y2="183"/>
+    <line x1="517" y1="167" x2="517" y2="183"/>
+    <line x1="521" y1="167" x2="521" y2="183"/>
+    <line x1="525" y1="167" x2="525" y2="183"/>
+  </g>
+  <rect x="498" y="140" width="30" height="26" rx="3" fill="url(#fAntCyl)" stroke="#2d313a" stroke-width="1.3"/>
+  <line x1="499" y1="165" x2="527" y2="165" stroke="#08090c" stroke-width="1.6"/>
+  <circle cx="513" cy="142" r="14" fill="url(#fAntCyl)" stroke="#2f343e" stroke-width="1.3"/>
+  <g transform="translate(513 142) rotate(35)">
+    <path d="M-14 2 L-13.5 -54 C-13.5 -78 -10.5 -102 -10 -126 L-9.5 -154 A9.5 9.5 0 0 1 9.5 -154 L10 -126 C10.5 -102 13.5 -78 13.5 -54 L14 2 Z" fill="url(#fAntCyl)" stroke="#30353f" stroke-width="1.3"/>
+    <circle cx="0" cy="-154" r="8.8" fill="url(#fAntTip)"/>
+    <path d="M-13.5 -52 Q0 -54.5 13.5 -52" fill="none" stroke="#090a0d" stroke-width="1.5"/>
+    <path d="M-9.6 -144 Q0 -146 9.6 -144" fill="none" stroke="#0a0c0f" stroke-width="1.4"/>
+    <path d="M-9.7 -139 Q0 -141 9.7 -139" fill="none" stroke="#0a0c0f" stroke-width="1.4"/>
+    <line x1="-4.2" y1="-4" x2="-3.2" y2="-148" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2" stroke-linecap="round"/>
+  </g>
+</g>
 
 <g id="rear-shoulder-switches">
   <g transform="translate(170 258) rotate(-28)">
@@ -345,7 +381,7 @@ const TX16S_PIP_CSS = `
     opacity: 1;
   }
   #slaprf-tx16s-pip-root.is-docked[data-corner="top-right"] #slaprf-tx16s-pip-stage {
-    transform: translate3d(calc(50vw - 136px), calc(-50vh + 252px), 0px) scale(0.22);
+    transform: translate3d(calc(50vw - 136px), calc(-50vh + 292px), 0px) scale(0.22);
     opacity: 1;
   }
   #slaprf-tx16s-pip-root.is-hidden #slaprf-tx16s-pip-stage {
@@ -406,9 +442,9 @@ const TX16S_PIP_CSS = `
   .tx16s-svg-full {
     position: absolute;
     left: -3.011%;
-    top: -112.831%;
+    top: -149.462%;
     width: 105.974%;
-    height: 216.818%;
+    height: 253.449%;
     z-index: 2;
     pointer-events: none;
     opacity: 0;
@@ -507,9 +543,9 @@ const TX16S_PIP_CSS = `
   .tx16s-pip-dock-shield {
     position: absolute;
     left: -42px;
-    top: -574px;
+    top: -756px;
     width: 1064px;
-    height: 1104px;
+    height: 1286px;
     border-radius: 56px;
     border: 4px solid transparent;
     background: transparent;

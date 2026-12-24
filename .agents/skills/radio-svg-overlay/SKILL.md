@@ -74,8 +74,8 @@ Raw neural SVG traces contain noisy OCR text paths, surface textures (such as ca
    Crop the `viewBox="<vx> <vy> <vw> <vh>"` tightly around the console or full radio silhouette with `2 px` to `6 px` breathing room so aspect-ratio containers size predictably.
 3. **Unique Gradient/Pattern Prefixes Per Model**:
    Prefix `<defs>` IDs per radio model (`slap*` for TX16S, `bx*` for Boxer) so rendering two different transmitters side by side in the same DOM document never collides on `<defs>` IDs.
-4. **Bilateral Symmetry, Grounded Switches, and No Protruding Antennas on Full-Radio SVGs**:
-   Mirror the outer chassis silhouette, top crown steps, and paired shoulder switches/knobs symmetrically across the LCD horizontal centerline (`cx = (lcdLeft + lcdRight) / 2`) so top contours never look slanted from perspective or removed antenna cutouts. Anchor front-face toggle levers (`SA`..`SD`) inside recessed circular wells with metallic collar rings on the front faceplate rather than floating them above the top shoulder edge. Omit protruding or folded top antennas from `<model>-full.svg` so the top silhouette ends cleanly at the upper switches and rotary knobs, saving vertical screen space.
+4. **Bilateral Symmetry, Grounded Switches, and Cylindrical 3D Antennas on Full-Radio SVGs**:
+   Mirror the outer chassis silhouette, top crown steps, and paired shoulder switches/knobs symmetrically across the LCD horizontal centerline (`cx = (lcdLeft + lcdRight) / 2`). Anchor front-face toggle levers (`SA`..`SD`) inside recessed circular wells with metallic collar rings on the front faceplate. On `<model>-full.svg`, render the radio's signature top antenna behind the top crown with cross-axis cylindrical gradients and specular highlight lines so it reads as round and 3D: a tapered rounded-tip whip angled `35 deg` to the right from a knurled RP-SMA swivel base on the TX16S (`tx16s-full.svg`), and a centered T-antenna with knurled SMA collar, tapered stem, and rounded-bottom horizontal T-bar on the Boxer (`boxer-full.svg`).
 
 ---
 
