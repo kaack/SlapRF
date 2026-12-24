@@ -215,3 +215,31 @@ test("ui_net Wi-Fi screen renders 1 row for 1 network and uses neon C.ACCENT bor
   assertEq(rowBoxes, 1, "1 Wi-Fi network must render exactly 1 row card (no phantom 2nd box)")
   assertTrue(hasAccentRow, "focused Wi-Fi row must render with neon C.ACCENT border")
 end)
+
+test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on ENTER", function()
+  local kbText = "abc"
+  local wm = { kbLastMode = "callsign", kbCursor = 4, kbCaretMode = true, kbEditing = false }
+  local ctx = {
+    wifiMgr = wm,
+    getKb = function() return { mode = "callsign", text = kbText, layer = 1 } end,
+    setKbText = function(t) kbText = t end,
+    setKbLayer = function() end,
+    getKbMeta = function() return { maxLen = 12 } end,
+  }
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_PREV, nil), "PREV in Caret Mode must be handled")
+  assertEq(wm.kbCursor, 3, "PREV moves cursor from 4 to 3")
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_PREV, nil), "second PREV handled")
+  assertEq(wm.kbCursor, 2, "PREV moves cursor from 3 to 2")
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_NEXT, nil), "NEXT moves cursor right")
+  assertEq(wm.kbCursor, 3, "NEXT moves cursor from 2 to 3")
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_ENTER, nil), "ENTER in Caret Mode starts inline edit")
+  assertTrue(wm.kbEditing, "kbEditing must be true after ENTER")
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_NEXT, nil), "NEXT cycles character at cursor 3")
+  assertEq(kbText, "abd", "cycling 'c' forward produces 'd'")
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_ENTER, nil), "ENTER commits char and returns to Caret Mode")
+  assertFalse(wm.kbEditing, "kbEditing cleared on commit")
+  assertTrue(wm.kbCaretMode, "remains in Caret Mode after commit")
+  assertEq(wm.kbCursor, 4, "cursor advances to 4 after commit")
+  assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_EXIT, nil), "RTN exits Caret Mode")
+  assertFalse(wm.kbCaretMode, "kbCaretMode cleared on RTN")
+end)

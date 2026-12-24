@@ -23,6 +23,7 @@ local function clampKbCursor(wm, kbText, kbMode)
     wm.kbLastMode = kbMode
     wm.kbCursor = #kbText + 1
     wm.kbEditing = false
+    wm.kbCaretMode = false
     wm.kbEditPrev = nil
   end
   local maxPos = #kbText + 1
@@ -102,6 +103,9 @@ function M.handleKbEvent(ctx, event, touch)
       wm.kbEditing = false
       wm.kbEditPrev = nil
       return true
+    elseif wm.kbCaretMode then
+      wm.kbCaretMode = false
+      return true
     end
     return false
   end
@@ -132,9 +136,23 @@ function M.handleKbEvent(ctx, event, touch)
       return true
     elseif event == EVT_VIRTUAL_ENTER then
       wm.kbEditing = false
+      wm.kbCaretMode = true
       wm.kbEditPrev = nil
       wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
       playKeyTap(1320, -10)
+      return true
+    end
+  elseif wm.kbCaretMode then
+    if event == EVT_VIRTUAL_NEXT then
+      wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
+      playKeyTap(1240, -10)
+      return true
+    elseif event == EVT_VIRTUAL_PREV then
+      wm.kbCursor = math.max(1, cur - 1)
+      playKeyTap(1160, -10)
+      return true
+    elseif event == EVT_VIRTUAL_ENTER then
+      enterInlineEdit(ctx, wm, kbText, kbLayer, maxLen)
       return true
     end
   end
@@ -259,6 +277,7 @@ function M.drawKeyboard(ctx, now)
           end
         else
           wm.kbEditing = false
+          wm.kbCaretMode = true
           wm.kbEditPrev = nil
           wm.kbCursor = clicked
           playKeyTap(1200, -10)
@@ -266,15 +285,20 @@ function M.drawKeyboard(ctx, now)
       else
         if editing then
           wm.kbEditing = false
+          wm.kbCaretMode = true
           wm.kbEditPrev = nil
           wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
+        elseif #kbText > 0 and not (wm and wm.kbCaretMode) then
+          if wm then wm.kbCaretMode = true end
+          playKeyTap(1200, -10)
         else
           enterInlineEdit(ctx, wm, kbText, kbLayer, maxLen)
         end
       end
     end,
   }
-  ctx.drawBox(8, 42, boxW, 38, C.SURF, (editing or focusIdx == fieldIdx) and C.ACCENT or C.ACC_BORD, 7)
+  local caretMode = (wm and wm.kbCaretMode == true)
+  ctx.drawBox(8, 42, boxW, 38, C.SURF, (editing or caretMode or focusIdx == fieldIdx) and C.ACCENT or C.ACC_BORD, 7)
   if kbText ~= "" then
     for pos = viewStart, lastPos do
       local cx = visX[pos]
@@ -354,7 +378,7 @@ function M.drawKeyboard(ctx, now)
   local function insertOrReplaceChar(ch, keyId, toneFreq)
     local curTxt = ctx.getKb().text or ""
     local cPos = clampKbCursor(wm, curTxt, ctx.getKb().mode)
-    if wm then wm.awaitingPass = false end
+    if wm then wm.awaitingPass = false; wm.kbCaretMode = false end
     markKeyActive(keyId)
     if wm and wm.kbEditing and cPos <= #curTxt then
       ctx.setKbText(applyCharAt(curTxt, cPos, ch))
@@ -458,7 +482,9 @@ function M.drawKeyboard(ctx, now)
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
   lcd.drawLine(0, 248, LCD_W, 248, SOLID, C.BORDER)
-  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), meta.footer, C.MUTED + SMLSIZE)
+  local footTxt = editing and "Roll wheel to pick char  |  ENTER saves  |  RTN cancels"
+    or (caretMode and "Roll wheel to move cursor  |  ENTER edits char  |  RTN exits" or meta.footer)
+  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), footTxt, C.MUTED + SMLSIZE)
 end
 
 function M.drawWifiManager(ctx, now)
