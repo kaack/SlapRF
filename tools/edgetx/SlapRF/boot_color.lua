@@ -1125,7 +1125,10 @@ local function drawColorUI(now)
             lcd.drawFilledRectangle(9, ry, rowW - 2, 30, C_SURF2)
             drawChevron(20, ry + 15, 1, 3, C_ACCENT)
           end
-          lcd.drawText(34, vcenter(ry + 1, 28, FH_SML), c and clipStr(c.name, 22) or "Loading...", (c and C_TEXT or C_MUTED) + SMLSIZE)
+          if c and c.slot then
+            _P.drawPilotDot(35, ry + 15, _P.pilotColor(c.slot))
+          end
+          lcd.drawText(46, vcenter(ry + 1, 28, FH_SML), c and clipStr(c.name, 22) or "Loading...", (c and C_TEXT or C_MUTED) + SMLSIZE)
         end
         if hasBar then
           local bx, by, bw, bh = 467, 80, 4, 150
