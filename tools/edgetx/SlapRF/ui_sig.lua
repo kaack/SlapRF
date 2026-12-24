@@ -708,22 +708,25 @@ function M.drawColor(sig, ctx)
     end
 
     -- Overlay scale-aware threshold values cleanly in the bottom-right corner of the chart
+    -- plus a blue-styled per-pilot Reset (×) button when a solo pilot has a custom override
+    local soloCust = showSolo and bit32.btest(cMask, bit32.lshift(1, sig.scope - 1))
     local valY = cy + ch - 16
     local rx = handleX - 8
     local entStr = (hasExit and "E " or "T ") .. formatLevel(scMode, sig.enterLvl, true)
     local entW = _P.measureTextW(entStr, SMLSIZE, false)
+    local entCol = entDrag and C.ACCENT or (soloCust and C.BLUE or C.GREEN)
     local leftEdgeX = rx - entW
     if hasExit then
       local extStr = "X " .. formatLevel(scMode, sig.exitLvl, true)
       local extW = _P.measureTextW(extStr, SMLSIZE, false)
-      lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + (extDrag and C.ACCENT or (C.TEXT2 or C.MUTED)))
-      lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
+      local extCol = extDrag and C.ACCENT or (soloCust and C.BLUE or (C.TEXT2 or C.MUTED))
+      lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + extCol)
+      lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + entCol)
       leftEdgeX = rx - extW - 10 - entW
     else
-      lcd.drawText(rx, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
+      lcd.drawText(rx, valY, entStr, SMLSIZE + RIGHT + entCol)
     end
 
-    local soloCust = showSolo and bit32.btest(cMask, bit32.lshift(1, sig.scope - 1))
     if soloCust and sig.pilots[sig.scope] and sig.pilots[sig.scope].slot > 0 then
       local rSlot = sig.pilots[sig.scope].slot
       local rbx = leftEdgeX - 26
@@ -738,8 +741,8 @@ function M.drawColor(sig, ctx)
         end,
       }
       local rFoc = (getFocusIdx() == rIdx)
-      drawBox(rbx, rby, 20, 20, C.BG, rFoc and C.ACCENT or C.BORD_HI, 4, C.SURF)
-      _P.drawTinyBtnGlyph(rbx + 9, rby + 9, "reset", rFoc and C.ACCENT or (C.TEXT2 or C.MUTED))
+      drawBox(rbx, rby, 20, 20, C.SURF2, rFoc and C.ACCENT or C.BLUE, 4, C.SURF)
+      _P.drawTinyBtnGlyph(rbx + 9, rby + 10, "reset", rFoc and C.ACCENT or C.BLUE)
     end
   end
 end

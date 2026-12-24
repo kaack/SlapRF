@@ -512,14 +512,12 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
       lcd.drawPoint(cx + pts[i][1], cy + pts[i][2], col)
     end
   elseif kind == "reset" then
-    -- Crisp symmetric 8x8 cross (×) with 2px stroke, centered inside button
+    -- Crisp symmetric 8x7 cross (×) with 2px stroke, centered on (cx+0.5, cy)
     for i = -3, 3 do
       lcd.drawPoint(cx + i, cy + i, col)
       lcd.drawPoint(cx + i + 1, cy + i, col)
-      lcd.drawPoint(cx + i, cy + 1 + i, col)
-      lcd.drawPoint(cx + 3 - i, cy + i, col)
-      lcd.drawPoint(cx + 4 - i, cy + i, col)
-      lcd.drawPoint(cx + 3 - i, cy + 1 + i, col)
+      lcd.drawPoint(cx - i, cy + i, col)
+      lcd.drawPoint(cx - i + 1, cy + i, col)
     end
   end
 end
