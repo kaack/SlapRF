@@ -11,6 +11,7 @@ local K = {
   PAGE_BP_LINK = 0x10,
   PAGE_PRAC_LIVE = 0x13,
   PAGE_PRAC_LAPS = 0x14,
+  PAGE_PRAC_PILOT_HIST = 0x16,
   PAGE_CLAIM_UID = 0x1A,
   PAGE_DIR_SESSIONS = 0x1C,
   PAGE_ERROR = 0x1E,
@@ -48,6 +49,9 @@ local K = {
   CMD_PILOT_UNBIND = 0x41,
   CMD_PILOT_CREATE = 0x4A,
   CMD_PILOT_ARM_STATE = 0x4C,
+  CMD_PILOT_DELETE_LAP = 0x4F,
+  CMD_PILOT_HIST_SEEK = 0x50,
+  CMD_PILOT_CLEAR_LAPS = 0x51,
 }
 local HB_OFFSET_BIT     = 0x40
 local ARMED_OFFSET_BIT  = 0x20
@@ -66,8 +70,8 @@ local focusIdx = IS_COLOR and 0 or 1
 local listActive = nil
 local listEnterFocus = false
 local listRefocus = nil
-local lapFilterSlot = nil -- nil=pilot chooser submenu, 0=All Pilots, >0=single pilot slot
-local lapFilterName = "All Pilots"
+local lapFilterSlot = nil -- nil=pilot chooser submenu, >0=single pilot slot
+local lapFilterName = ""
 local lapMenuScroll = 0
 local chanEditPilot = nil -- { slot, name, ch, laps, lastCs, mode="hub"|"channel", returnTab }
 local lapReturnPilot = nil -- pilot hub to return to when exiting Laps opened from Pilot Hub
@@ -391,7 +395,7 @@ local function nextPilotPollOffset()
   elseif tab == 2 then
     sc, vis, tot, cache = st.rosterScroll or 0, 5, st.rosterTotal or 0, st.rosterCache
   elseif tab == 3 and lapFilterSlot == nil then
-    sc, vis = math.max(0, (lapMenuScroll or 0) - 1), 5
+    sc, vis = lapMenuScroll or 0, 5
   else
     return 0
   end
@@ -412,6 +416,31 @@ local function nextPilotPollOffset()
   return sc
 end
 
+local pushCRSF
+
+local function ensureLapsMod()
+  if not st.lapsMod then
+    local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_laps.lua", "btx")
+    if fn then st.lapsMod = fn() end
+  end
+  if st.lapsMod and not st.lapsState then
+    st.lapsState = st.lapsMod.newState()
+  end
+  return st.lapsMod, st.lapsState
+end
+
+local function onLapsSeek(a0, a1)
+  local seq = nextSeq
+  nextSeq = (nextSeq % 250) + 1
+  local ok = pushCRSF(seq, K.CMD_PILOT_HIST_SEEK, a0, a1)
+  txRetry = {
+    seq = seq, cmd = K.CMD_PILOT_HIST_SEEK, a0 = a0, a1 = a1, label = "",
+    left = 5, busyLeft = 30,
+    nextTick = ok and (getTime() + 18) or (getTime() + 2),
+  }
+  lastPollTick = getTime()
+end
+
 local function activePollTarget()
   if not onboardingChecked then
     return K.PAGE_DIR_SESSIONS, 0x10 + bit32.band(nextSessPollOffset(), 0x0F)
@@ -426,8 +455,11 @@ local function activePollTarget()
     return K.PAGE_DIR_SESSIONS, 0x10 + bit32.band(nextSessPollOffset(), 0x0F)
   end
   if tab == 3 and lapFilterSlot ~= nil then
-    local fBit = (lapFilterSlot > 0) and 0x40 or 0
-    return K.PAGE_PRAC_LAPS, 0x80 + fBit + bit32.band(st.lapScroll or 0, 0x1F)
+    local lm, ls = ensureLapsMod()
+    if lm and ls then
+      return K.PAGE_PRAC_PILOT_HIST, lm.nextPollOffset(ls, onLapsSeek)
+    end
+    return K.PAGE_PRAC_PILOT_HIST, 0x80
   end
   if tab == 6 then
     return K.PAGE_PRAC_LAPS, (st.sigMod and st.sig and st.sigMod.pollOffset(st.sig)) or 0x18
@@ -449,7 +481,7 @@ local function activePollTarget()
   return K.PAGE_PRAC_LIVE, 0x80 + bit32.band(nextPilotPollOffset(), 0x1F)
 end
 
-local function pushCRSF(seq, cmd, a0, a1, extraStr)
+pushCRSF = function(seq, cmd, a0, a1, extraStr)
   if not crossfireTelemetryPush then return false end
   local nowT = getTime()
   if seq == 0 and cmd == 0x01 and wifiMgr.lastPushTick == nowT then return false end
@@ -566,7 +598,17 @@ local function handleAck(ack)
     if ack ~= st.ackSeq then
       st.ackSeq = ack
     end
-    if txRetry and txRetry.seq == ack then txRetry = nil end
+    if txRetry and txRetry.seq == ack then
+      if txRetry.cmd == K.CMD_PILOT_HIST_SEEK and st.lapsMod and st.lapsState then
+        st.lapsMod.onSeekAck(st.lapsState)
+        lastPollTick = 0
+      elseif txRetry.cmd == K.CMD_PRAC_LAP_FILTER and st.lapsState then
+        st.lapsState.histBase = 0
+        st.lapsState.histPendingBase = nil
+        lastPollTick = 0
+      end
+      txRetry = nil
+    end
     if not txRetry and nextSeq == ack then
       nextSeq = (ack % 250) + 1
     end
@@ -655,7 +697,7 @@ local function parseLivePage(d)
   -- If the current visible window still has uncached rows (e.g. Overview shows 6 rows while each 0x13 frame carries 4),
   -- immediately schedule the next chunk poll instead of waiting for the 1s heartbeat.
   if (tab == 1 or tab == 2 or (tab == 3 and lapFilterSlot == nil)) and st.pilotTotal > 4 then
-    local sc = (tab == 3) and math.max(0, (lapMenuScroll or 0) - 1) or (st.pilotScroll or 0)
+    local sc = (tab == 3) and (lapMenuScroll or 0) or (st.pilotScroll or 0)
     local vis = (tab == 1) and 6 or 5
     for i = sc, math.min(st.pilotTotal - 1, sc + vis - 1) do
       if not st.pilotCache[i] then
@@ -1124,6 +1166,13 @@ local function pollTelemetry()
       uiDirty = true
       if d[4] == K.PAGE_PRAC_LIVE then parseLivePage(d)
       elseif d[4] == K.PAGE_PRAC_LAPS then parseLapsPage(d)
+      elseif d[4] == K.PAGE_PRAC_PILOT_HIST then
+        local lm, ls = ensureLapsMod()
+        if lm and ls then
+          hasEverConnected = true
+          lastServerTick = now
+          lm.parseHistPage(ls, d, handleAck)
+        end
       elseif d[4] == K.PAGE_DIR_SESSIONS then parseDirSessionsPage(d)
       elseif d[4] == K.PAGE_CLAIM_UID then parseClaimPage(d)
       elseif d[4] == 0x17 and #d >= 37 and (d[6] or 0) == 0xFE then
@@ -1190,7 +1239,8 @@ local function pollTelemetry()
       if tab == 2 and (st.rosterActiveOnly or (st.rosterFilter or "") ~= "") then
         sendCmd(K.CMD_PRAC_ROSTER_FILTER, st.rosterActiveOnly and 1 or 0, 0, "", true, st.rosterFilter or "")
       elseif tab == 3 and lapFilterSlot ~= nil and lapFilterSlot > 0 then
-        sendCmd(K.CMD_DIR_PRAC_LAP_FILTER, lapFilterSlot, 0, "", true)
+        if st.lapsMod and st.lapsState then st.lapsMod.reset(st.lapsState) end
+        sendCmd(K.CMD_PRAC_LAP_FILTER, lapFilterSlot, 0, "", true)
       end
       lastPollTick = 0
     end
@@ -1292,7 +1342,10 @@ local function pollTelemetry()
 
   local fastScan = (not hasEverConnected) or offlineNow
   local isSigTab = (not wizMode) and (not wifiMgr.open) and (tab == 6)
-  local pollPeriod = kbMode and 90 or (isSigTab and 10 or (fastScan and 55 or 40))
+  local inLapsTbl = (not wizMode) and (not wifiMgr.open) and (tab == 3) and (lapFilterSlot ~= nil) and (st.lapsState ~= nil)
+  local lapsVis = inLapsTbl and st.lapsState.histNeedVis
+  local lapsWarm = inLapsTbl and st.lapsState.histPrefetching
+  local pollPeriod = kbMode and 90 or (lapsVis and 2 or (lapsWarm and 4 or (isSigTab and 10 or (fastScan and 55 or 40))))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, poff = activePollTarget()
@@ -1840,8 +1893,96 @@ local function drawColorWizardScreen(now)
   end
 end
 
+local function openPilotLaps(slot, name)
+  local lm, ls = ensureLapsMod()
+  if lm and ls then lm.reset(ls) end
+  lapFilterSlot = slot
+  lapFilterName = name or "Pilot"
+  listActive = "laps"
+  listEnterFocus = true
+  focusIdx = 0
+  sendCmd(K.CMD_PRAC_LAP_FILTER, slot, 0, nil, true)
+  lastPollTick = 0
+  uiDirty = true
+end
+
+local function closePilotLaps()
+  sendCmd(K.CMD_PRAC_LAP_FILTER, 0, 0, nil, true)
+  if lapReturnPilot then
+    chanEditPilot = lapReturnPilot
+    lapReturnPilot = nil
+    lapFilterSlot = nil
+    listActive = nil
+    tab = 2
+    focusIdx = 0
+    uiDirty = true
+    return
+  end
+  lapFilterSlot = nil
+  listActive = nil
+  focusIdx = (savedLapMenuFocus and savedLapMenuFocus > 0) and savedLapMenuFocus or 0
+  lastPollTick = 0
+  uiDirty = true
+end
+
+local function makeLapsCtx()
+  return {
+    _P = _P,
+    C = {
+      BG = C_BG, SURF = C_SURF, SURF2 = C_SURF2, SURF3 = C_SURF3,
+      BORDER = C_BORDER, BORD_HI = C_BORD_HI, TEXT = C_TEXT, TEXT2 = C_TEXT2, MUTED = C_MUTED,
+      ACCENT = C_ACCENT, GOOD = C_GOOD, GOOD_BG = C_GOOD_BG, GOOD_BORD = C_GOOD_BORD,
+      PURPLE = st.cPurple or C_TEXT2,
+    },
+    title = clipStr(lapFilterName or "Laps", 11),
+    clearTitle = "CLEAR LAPS?",
+    clearLine1 = "This will permanently delete all laps for",
+    clearLine2 = clipStr(lapFilterName or "this pilot", 20) .. " in this session. Continue?",
+    buttons = buttons,
+    getFocusIdx = function() return focusIdx end,
+    setFocusIdx = function(v) focusIdx = v end,
+    getListActive = function() return listActive end,
+    setListActive = function(v, enterFoc) listActive = v; if enterFoc then listEnterFocus = true end end,
+    consumeEnterFocus = function() local v = listEnterFocus; listEnterFocus = false; return v end,
+    consumeRefocusLaps = function()
+      if listRefocus == "laps" then listRefocus = nil; return true end
+      return false
+    end,
+    markDirty = function() uiDirty = true end,
+    onPollNow = function() lastPollTick = 0; uiDirty = true end,
+    onBack = closePilotLaps,
+    onSeek = onLapsSeek,
+    onScratchLap = function(rObj)
+      sendCmd(K.CMD_PRAC_SCRATCH_LAP, rObj.idLo, rObj.idHi, rObj.scratched and ("Scratched " .. tostring(rObj.num)) or ("Restored " .. tostring(rObj.num)), false)
+      uiDirty = true
+    end,
+    onDeleteLap = function(dl)
+      sendCmd(K.CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted Lap " .. tostring(dl.num), false)
+      lastPollTick = 0
+      uiDirty = true
+    end,
+    onClearAllLaps = function()
+      sendCmd(K.CMD_PILOT_CLEAR_LAPS, 0, 0, "Cleared " .. clipStr(lapFilterName or "pilot", 10) .. " laps", false)
+      lastPollTick = 0
+      uiDirty = true
+    end,
+    addBackBtn = function(act)
+      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, act, true, "LAP_SUB_BACK", true, 6, C_SURF)
+    end,
+    addPillBtn = function(x, y, w, h, lbl, bg, fg, bd, act, tgt, outerBg)
+      addPillBtn(x, y, w, h, lbl, bg, fg, bd, act, true, tgt, outerBg)
+    end,
+    addBtn = function(x, y, w, h, lbl, bg, fg, bd, act, tgt, small, rad, outerBg)
+      addBtn(x, y, w, h, lbl, bg, fg, bd, act, true, tgt, small, rad, outerBg)
+    end,
+    drawBox = drawBox,
+    drawPill = drawPill,
+  }
+end
+
 local function renderColorOverlayModal(now)
-  if not isOfflineOverlayActive(now) and not errModal and not unpairConfirm and not st.bandModal then return end
+  local clearConfirm = (st.lapsState and st.lapsState.clearLapsConfirm)
+  if not isOfflineOverlayActive(now) and not errModal and not unpairConfirm and not st.bandModal and not clearConfirm then return end
   buttons = {}
   if st.bandModal and not isOfflineOverlayActive(now) then
     local curB = (chanEditPilot and chanEditPilot.viewBand) or 1
@@ -1900,6 +2041,10 @@ local function renderColorOverlayModal(now)
     if retrying then
       drawDotsText(mx + 246 + 53, vcenter(my + 114, 36, FH_SML), "RETRY", rPhase, C_TEXT, SMLSIZE, true)
     end
+  elseif clearConfirm then
+    if st.lapsMod and st.lapsState then
+      st.lapsMod.drawClearModal(st.lapsState, makeLapsCtx())
+    end
   elseif unpairConfirm then
     drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
     lcd.drawText(mx + 16, my + 13, "UNPAIR RADIO?", C_TEXT + BOLD)
@@ -1950,7 +2095,7 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm or st.bandModal)
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm or st.bandModal or (st.lapsState and st.lapsState.clearLapsConfirm))
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG)
@@ -2529,14 +2674,8 @@ local function drawColorUI(now)
             liveLaps > 0 and (tostring(liveLaps) .. " LAPS") or "--",
             function()
               lapReturnPilot = chanEditPilot
-              lapFilterSlot = chanEditPilot.slot
-              lapFilterName = chanEditPilot.name
-              st.lapScroll = 0
               tab = 3
-              focusIdx = 0
-              sendCmd(K.CMD_PRAC_LAP_FILTER, chanEditPilot.slot, 0, nil, true)
-              lastPollTick = 0
-              uiDirty = true
+              openPilotLaps(chanEditPilot.slot, chanEditPilot.name)
             end,
             "PILOT_VIEW_LAPS",
           },
@@ -2698,7 +2837,7 @@ local function drawColorUI(now)
       if armedNow then drawArmLockPill(286) end
       drawPill(364, 6, 108, 24, st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
 
-      local total = 1 + (st.pilotTotal or 0)
+      local total = st.pilotTotal or 0
       local vis = 5
       local maxSc = math.max(0, total - vis)
       if lapMenuScroll > maxSc then lapMenuScroll = maxSc end
@@ -2708,38 +2847,18 @@ local function drawColorUI(now)
       st.lapMenuFirstBtn = 0
       st.lapMenuLastBtn = 0
 
-      if focusIdx == 0 then focusIdx = #buttons + 1 end
-      drawBox(8, 42, rowW, 198, C_SURF, C_BORDER, 8)
-      for i = 1, math.min(vis, total - sc) do
-        local absIdx = sc + i - 1
-        local ry = 44 + (i - 1) * 39
-        local rIdx = #buttons + 1
-        if st.lapMenuFirstBtn == 0 then st.lapMenuFirstBtn = rIdx end
-        st.lapMenuLastBtn = rIdx
-        if absIdx == 0 then
-          buttons[rIdx] = {
-            x = 10, y = ry + 1, w = rowW - 4, h = 37,
-            label = "All Pilots", target = "LAP_FILTER_ALL", bypass = true,
-            isLapMenuRow = true, rowPos = i,
-            action = function()
-              savedLapMenuFocus = rIdx
-              lapFilterSlot = 0
-              lapFilterName = "All Pilots"
-              st.lapScroll = 0
-              focusIdx = 0
-              sendCmd(K.CMD_PRAC_LAP_FILTER, 0, 0, nil, true)
-              lastPollTick = 0
-            end,
-          }
-          local foc = (focusIdx == rIdx)
-          if foc then
-            lcd.drawFilledRectangle(9, ry, rowW - 2, 39, C_SURF2)
-            drawChevron(22, ry + 19, 1, 4, C_ACCENT)
-          end
-          lcd.drawText(34, vcenter(ry + 1, 37, FH_STD), "All Pilots", C_TEXT + BOLD)
-          lcd.drawText(8 + rowW - 14, vcenter(ry + 1, 37, FH_SML), st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", C_TEXT2 + RIGHT + SMLSIZE)
-        else
-          local pIdx = absIdx - 1
+      if total == 0 then
+        drawBox(8, 42, LCD_W - 16, 198, C_SURF, C_BORDER, 8)
+        lcd.drawText(240, vcenter(42, 198, FH_STD), "No pilots in practice session", C_MUTED + CENTER)
+      else
+        if focusIdx == 0 then focusIdx = #buttons + 1 end
+        drawBox(8, 42, rowW, 198, C_SURF, C_BORDER, 8)
+        for i = 1, math.min(vis, total - sc) do
+          local pIdx = sc + i - 1
+          local ry = 44 + (i - 1) * 39
+          local rIdx = #buttons + 1
+          if st.lapMenuFirstBtn == 0 then st.lapMenuFirstBtn = rIdx end
+          st.lapMenuLastBtn = rIdx
           local p = (st.pilotCache and st.pilotCache[pIdx]) or (pIdx < 4 and st.pilots[pIdx + 1] and st.pilots[pIdx + 1].slot > 0 and st.pilots[pIdx + 1]) or nil
           local pObj = p
           buttons[rIdx] = {
@@ -2749,12 +2868,7 @@ local function drawColorUI(now)
             action = function()
               if pObj and pObj.slot and pObj.slot > 0 then
                 savedLapMenuFocus = rIdx
-                lapFilterSlot = pObj.slot
-                lapFilterName = pObj.name
-                st.lapScroll = 0
-                focusIdx = 0
-                sendCmd(K.CMD_PRAC_LAP_FILTER, pObj.slot, 0, nil, true)
-                lastPollTick = 0
+                openPilotLaps(pObj.slot, pObj.name)
               end
             end,
           }
@@ -2762,6 +2876,8 @@ local function drawColorUI(now)
           if foc then
             lcd.drawFilledRectangle(9, ry, rowW - 2, 39, C_SURF2)
             drawChevron(22, ry + 19, 1, 4, C_ACCENT)
+          elseif i > 1 then
+            lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
           end
           if p then
             lcd.drawText(34, vcenter(ry + 1, 37, FH_STD), clipStr(p.name, 16), C_TEXT + BOLD)
@@ -2770,83 +2886,18 @@ local function drawColorUI(now)
             lcd.drawText(34, vcenter(ry + 1, 37, FH_SML), "Loading...", C_MUTED + SMLSIZE)
           end
         end
-      end
-      if hasBar then
-        local bx, by, bw, bh = 467, 42, 4, 198
-        lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
-        local thumbH = math.max(22, math.floor((bh - 2) * vis / total))
-        local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * sc / math.max(1, maxSc))
-        lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C_BORD_HI)
-      end
-    else
-      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
-        if lapReturnPilot then
-          chanEditPilot = lapReturnPilot
-          lapReturnPilot = nil
-          lapFilterSlot = nil
-          tab = 2
-          focusIdx = 0
-          uiDirty = true
-          return
-        end
-        lapFilterSlot = nil
-        listActive = nil
-        focusIdx = (savedLapMenuFocus and savedLapMenuFocus > 0) and savedLapMenuFocus or 0
-        lastPollTick = 0
-      end, true, "LAP_SUB_BACK", true, 6, C_SURF)
-      buttons[#buttons].touchOnly = true
-      local subTitle = (lapFilterSlot == 0) and "Laps  |  All Pilots" or ("Laps  |  " .. clipStr(lapFilterName, 14))
-      lcd.drawText(50, vcenter(0, 36, FH_STD), subTitle, C_TEXT + BOLD)
-      if armedNow then drawArmLockPill(394) end
-
-      local lSc = st.lapScroll or 0
-      local hasLapBar = (lSc > 0) or (st.hasMoreLaps == true)
-      local rowW = hasLapBar and 452 or (LCD_W - 16)
-      st.lapFirstBtn = 0
-      st.lapLastBtn = 0
-      local hasLaps = (st.lapCount or 0) > 0
-      if not hasLaps then
-        drawBox(8, 42, LCD_W - 16, 198, C_SURF, C_BORDER, 8)
-        lcd.drawText(240, vcenter(42, 198, FH_STD), "No laps recorded yet", C_MUTED + CENTER)
-      else
-        if focusIdx == 0 then focusIdx = #buttons + 1 end
-        drawBox(8, 42, rowW, 198, C_SURF, C_BORDER, 8)
-        for i = 1, st.lapCount do
-          local r = st.recentLaps[i]
-          local ry = 44 + (i - 1) * 48
-          local rObj = r
-          local rIdx = #buttons + 1
-          if st.lapFirstBtn == 0 then st.lapFirstBtn = rIdx end
-          st.lapLastBtn = rIdx
-          local leftTxt = (lapFilterSlot > 0)
-            and string.format("Lap %d%s", r.num, r.scratched and "  [SCR]" or "")
-            or string.format("%s  %s  L%d", r.ch, clipStr(r.name, 10), r.num)
-          buttons[rIdx] = {
-            x = 10, y = ry + 1, w = rowW - 4, h = 46,
-            label = leftTxt, target = "LAP_ROW_" .. tostring(i),
-            isLapRow = true, rowPos = i,
-            action = function()
-              sendCmd(K.CMD_PRAC_SCRATCH_LAP, rObj.idLo, rObj.idHi, "Toggled Lap Scratch", false)
-            end,
-          }
-          local foc = (focusIdx == rIdx)
-          if foc then
-            lcd.drawFilledRectangle(9, ry, rowW - 2, 48, C_SURF2)
-            drawChevron(20, ry + 24, 1, 4, C_ACCENT)
-          end
-          lcd.drawText(32, vcenter(ry + 1, 46, FH_STD), leftTxt, (r.scratched and C_MUTED or C_TEXT) + BOLD)
-          lcd.drawText(8 + rowW - 110, vcenter(ry + 1, 46, FH_STD), (r.scratched and "SCR " or "") .. fmtCs(r.cs), (r.scratched and C_MUTED or C_GOOD) + RIGHT + BOLD)
-          drawPill(8 + rowW - 98, ry + 12, 86, 24, r.scratched and "UNDO" or "SCRATCH", r.scratched and C_TEXT2 or C_WARN, r.scratched and C_SURF2 or C_ACT_SEC, r.scratched and C_BORD_HI or C_BORD_SEC, C_SURF)
-        end
-        if hasLapBar then
+        if hasBar then
           local bx, by, bw, bh = 467, 42, 4, 198
           lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
-          local estTot = math.max(5, math.max(st.totalLaps or 5, lSc + st.lapCount + (st.hasMoreLaps and 2 or 0)))
-          local maxLSc = math.max(1, estTot - 4)
-          local thumbH = math.max(22, math.floor((bh - 2) * 4 / estTot))
-          local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * math.min(maxLSc, lSc) / maxLSc)
+          local thumbH = math.max(22, math.floor((bh - 2) * vis / total))
+          local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * sc / math.max(1, maxSc))
           lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C_BORD_HI)
         end
+      end
+    else
+      local lm, ls = ensureLapsMod()
+      if lm and ls then
+        lm.drawColor(ls, makeLapsCtx())
       end
     end
 
@@ -3524,6 +3575,33 @@ local function handleEvents(event, touch)
     end
     return false
   end
+  if st.lapsState and st.lapsState.clearLapsConfirm then
+    if event == EVT_VIRTUAL_EXIT then
+      st.lapsState.clearLapsConfirm = false
+      focusIdx = 0
+      uiDirty = true
+      return false
+    end
+    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
+    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+    if event == EVT_VIRTUAL_ENTER then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then b.action() end
+      return false
+    end
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then b.action(touch) end
+          return false
+        end
+      end
+    end
+    return false
+  end
   if st.bandModal then
     if event == EVT_VIRTUAL_EXIT then
       st.bandModal = false
@@ -3795,21 +3873,13 @@ local function handleEvents(event, touch)
       return false
     end
     if tab == 3 and lapFilterSlot ~= nil then
-      if lapReturnPilot then
-        chanEditPilot = lapReturnPilot
-        lapReturnPilot = nil
-        lapFilterSlot = nil
+      if listActive == "laps" then
         listActive = nil
-        tab = 2
-        focusIdx = 0
+        listRefocus = "laps"
         uiDirty = true
         return false
       end
-      lapFilterSlot = nil
-      listActive = nil
-      focusIdx = (savedLapMenuFocus and savedLapMenuFocus > 0) and savedLapMenuFocus or 0
-      lastPollTick = 0
-      uiDirty = true
+      closePilotLaps()
       return false
     end
     if tab > 0 then goBack(); return false end
@@ -3899,7 +3969,7 @@ local function handleEvents(event, touch)
       end
     elseif tab == 3 then
       if lapFilterSlot == nil then
-        local tot = 1 + (st.pilotTotal or 0)
+        local tot = st.pilotTotal or 0
         if touch.swipeUp and lapMenuScroll + 5 < tot then
           lapMenuScroll = math.min(math.max(0, tot - 5), lapMenuScroll + 2)
           lastPollTick = 0
@@ -3911,14 +3981,21 @@ local function handleEvents(event, touch)
           uiDirty = true
           return false
         end
-      else
-        if touch.swipeUp and st.hasMoreLaps then
-          st.lapScroll = math.min(31, (st.lapScroll or 0) + 2)
+      elseif st.lapsMod and st.lapsState then
+        local ls = st.lapsState
+        local tot = math.max(ls.histTotal or 0, ls.myLapCount or 0)
+        local maxSc = math.max(0, tot - 5)
+        if touch.swipeUp and (ls.histScroll or 0) < maxSc then
+          ls.histScrollDir = 1
+          ls.histScroll = math.min(maxSc, (ls.histScroll or 0) + 3)
+          st.lapsMod.ensureBase(ls, ls.histScroll, onLapsSeek)
           lastPollTick = 0
           uiDirty = true
           return false
-        elseif touch.swipeDown and (st.lapScroll or 0) > 0 then
-          st.lapScroll = math.max(0, (st.lapScroll or 0) - 2)
+        elseif touch.swipeDown and (ls.histScroll or 0) > 0 then
+          ls.histScrollDir = -1
+          ls.histScroll = math.max(0, (ls.histScroll or 0) - 3)
+          st.lapsMod.ensureBase(ls, ls.histScroll, onLapsSeek)
           lastPollTick = 0
           uiDirty = true
           return false
@@ -3938,6 +4015,15 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if (not b.wheelOnly) and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          local wasFocused = (focusIdx == i)
+          if b.isHistRow then
+            local alreadyIn = (listActive == "laps") and wasFocused
+            listActive = "laps"
+            focusIdx = i
+            uiDirty = true
+            if alreadyIn and b.action then b.action(touch) end
+            return false
+          end
           if not b.keepFocus then focusIdx = 0 end
           uiDirty = true
           if b.action then b.action(touch) end
@@ -3982,7 +4068,7 @@ local function handleEvents(event, touch)
       end
     elseif tab == 3 and not wizMode then
       if lapFilterSlot == nil then
-        local tot = 1 + (st.pilotTotal or 0)
+        local tot = st.pilotTotal or 0
         if curB and curB.isLapMenuRow and curB.rowPos == 5 and lapMenuScroll + 5 < tot then
           lapMenuScroll = lapMenuScroll + 1
           lastPollTick = 0
@@ -3991,15 +4077,24 @@ local function handleEvents(event, touch)
         else
           focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
         end
-      else
-        if curB and curB.isLapRow and curB.rowPos == 4 and st.hasMoreLaps then
-          st.lapScroll = math.min(31, (st.lapScroll or 0) + 1)
-          lastPollTick = 0
-        elseif curB and curB.isLapRow and focusIdx >= (st.lapLastBtn or #buttons) then
-          -- clamp at bottom of solo laps list
-        else
-          focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+      elseif listActive == "laps" and st.lapsMod and st.lapsState then
+        local ls = st.lapsState
+        local tot = math.max(ls.histTotal or 0, ls.myLapCount or 0)
+        local visRows = ls.histDrawnRows or 5
+        if curB and curB.isHistRow and curB.rowPos >= visRows then
+          if (ls.histScroll or 0) + visRows < tot then
+            ls.histScrollDir = 1
+            ls.histScroll = (ls.histScroll or 0) + 1
+            st.lapsMod.ensureBase(ls, ls.histScroll, onLapsSeek)
+            if not (ls.lapCache and ls.lapCache[ls.histScroll + visRows + 3]) then lastPollTick = 0 end
+          end
+        elseif curB and curB.isHistRow and focusIdx < (ls.histRowLastBtn or #buttons) then
+          focusIdx = focusIdx + 1
+        elseif (ls.histRowFirstBtn or 0) > 0 then
+          focusIdx = ls.histRowFirstBtn
         end
+      else
+        focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
       end
     elseif tab == 4 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
@@ -4049,15 +4144,22 @@ local function handleEvents(event, touch)
         else
           focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
         end
-      else
-        if curB and curB.isLapRow and curB.rowPos == 1 and (st.lapScroll or 0) > 0 then
-          st.lapScroll = (st.lapScroll or 0) - 1
-          lastPollTick = 0
-        elseif curB and curB.isLapRow and focusIdx <= (st.lapFirstBtn or 1) then
-          -- clamp at top of solo laps list
-        else
-          focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+      elseif listActive == "laps" and st.lapsMod and st.lapsState then
+        local ls = st.lapsState
+        if curB and curB.isHistRow and curB.rowPos <= 1 then
+          if (ls.histScroll or 0) > 0 then
+            ls.histScrollDir = -1
+            ls.histScroll = (ls.histScroll or 0) - 1
+            st.lapsMod.ensureBase(ls, ls.histScroll, onLapsSeek)
+            if not (ls.lapCache and ls.lapCache[math.max(0, ls.histScroll - 4)]) then lastPollTick = 0 end
+          end
+        elseif curB and curB.isHistRow and focusIdx > (ls.histRowFirstBtn or 1) then
+          focusIdx = focusIdx - 1
+        elseif (ls.histRowFirstBtn or 0) > 0 then
+          focusIdx = ls.histRowFirstBtn
         end
+      else
+        focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
       end
     elseif tab == 4 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
@@ -4083,6 +4185,7 @@ local function init(opts)
     C_BORD_HI   = rgb(88, 102, 124)
     C_BORD_SEC  = rgb(88, 102, 124)
     C_TEXT      = rgb(243, 246, 250)
+    st.cPurple  = rgb(192, 132, 252)
     C_TEXT2     = rgb(182, 192, 206)
     C_MUTED     = rgb(116, 127, 145)
     C_ACCENT    = rgb(212, 255, 58)

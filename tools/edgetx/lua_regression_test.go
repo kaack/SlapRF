@@ -125,7 +125,7 @@ func TestLuaDirectorRegressions(t *testing.T) {
 
 	// Regression: color apps use C_BAD/C_BAD_BG (not undefined C_DANGER), ui_prim uses drawMultiColorDot/drawPilotDot,
 	// and drawTinyBtnGlyph takes 4 args (cx, cy, kind, col).
-	for _, fname := range []string{"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/ui_sig.lua"} {
+	for _, fname := range []string{"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/ui_sig.lua", "SlapRF/ui_laps.lua"} {
 		b, err := os.ReadFile(fname)
 		if err != nil {
 			t.Fatalf("read %s: %v", fname, err)
@@ -171,7 +171,7 @@ func TestLuaDirectorRegressions(t *testing.T) {
 	// Regression: all modal body lines (my + 50..78) across Color apps must use uniform C_TEXT + SMLSIZE (never C_TEXT2/C_MUTED/BOLD mismatch).
 	modalBodyRe := regexp.MustCompile(`lcd\.drawText\(mx \+ \d+, my \+ (5[0-9]|7[0-9]),[^\n]*(C_MUTED|C_TEXT2|BOLD)`)
 	for _, fname := range []string{
-		"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/rp_color.lua", "SlapRF/pp_color.lua",
+		"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/rp_color.lua", "SlapRF/pp_color.lua", "SlapRF/ui_laps.lua",
 	} {
 		b, err := os.ReadFile(fname)
 		if err != nil {
@@ -187,7 +187,7 @@ func TestLuaDirectorRegressions(t *testing.T) {
 	localFnRe := regexp.MustCompile(`^local function ([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
 	for _, fname := range []string{
 		"SlapRF.lua",
-		"SlapRF/ui_prim.lua", "SlapRF/ui_net.lua", "SlapRF/ui_sig.lua",
+		"SlapRF/ui_prim.lua", "SlapRF/ui_net.lua", "SlapRF/ui_sig.lua", "SlapRF/ui_laps.lua",
 		"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/rp_color.lua", "SlapRF/pp_color.lua",
 		"SlapRF/boot_mono.lua", "SlapRF/rd_mono.lua", "SlapRF/pd_mono.lua", "SlapRF/rp_mono.lua", "SlapRF/pp_mono.lua",
 	} {

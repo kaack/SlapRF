@@ -1,0 +1,90 @@
+-- Regression tests for Practice Director Color (pd_color.lua) Laps page:
+-- verifies "All Pilots" is removed from pilot chooser and individual pilot laps
+-- use the exact shared ui_laps.lua tabular UI (splits, PB, contextual pill, CLEAR LAPS? modal).
+
+local function pushLivePilotsFrame()
+  -- Page 0x13 (PAGE_PRAC_LIVE) with offset&0x80: 2 pilots (slot 1 "FAERRY", slot 9 "OneEye")
+  local d = { 0xEA, 0xCE, 0x53, 0x13, 0x01, 0, 12, 0, 1, 10, 2, 0 }
+  -- Pilot 1 at d[13..23] (pkt[10..20]): 6B name, bandCh|0x80, slot, laps, lastCs u16
+  local p1 = "FAERRY"
+  for i = 1, 6 do d[12 + i] = string.byte(p1, i) end
+  d[19] = 0x80 + 0x11; d[20] = 1; d[21] = 12; d[22] = 0x34; d[23] = 0x05
+  -- Pilot 2 at d[24..34]:
+  local p2 = "OneEye"
+  for i = 1, 6 do d[23 + i] = string.byte(p2, i) end
+  d[30] = 0x80 + 0x12; d[31] = 9; d[32] = 25; d[33] = 0x33; d[34] = 0x05
+  for i = 35, 56 do d[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+end
+
+test("Practice Director Laps pilot chooser removes All Pilots and opens shared ui_laps table", function()
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 9, myName = "OneEye" })
+  pushLivePilotsFrame()
+  nowTick = nowTick + 20
+  pd.run(0, nil)
+
+  -- Navigate menu: Track (1) -> Pilots (2) -> Run (3) -> Laps (4)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  nowTick = nowTick + 20
+  local drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(drawn, "Laps", "Laps pilot chooser header")
+  assertNotContains(drawn, "All Pilots", "All Pilots option must be removed from Practice Director Laps")
+  assertContains(drawn, "FAERRY", "first pilot should appear in chooser")
+  assertContains(drawn, "OneEye", "second pilot should appear in chooser")
+
+  -- Select first pilot (FAERRY) -> enters shared ui_laps table
+  local lastAck = 0
+  onTxPush = function(cmd, pkt)
+    if cmd == 0x2D and pkt and pkt[3] == 0x53 and pkt[4] == 0x12 then
+      if pkt[6] == 0x35 or pkt[6] == 0x50 then
+        lastAck = pkt[5]
+        local h1 = { 0xEA, 0xCE, 0x53, 0x16, 0x82, lastAck, 2, 0 }
+        h1[9] = 2; h1[10] = 0; h1[11] = 2; h1[12] = 0; h1[13] = 0x34; h1[14] = 0x05
+        h1[15] = 1; h1[16] = 0; h1[17] = 1; h1[18] = 2; h1[19] = 0x33; h1[20] = 0x05
+        for i = 21, 56 do h1[i] = 0 end
+        local h2 = { 0xEA, 0xCE, 0x53, 0x16, 0xFE, lastAck, 3, 0 }
+        local s1 = 342 + 1 * 16384; local s2 = 481 + 2 * 16384; local s3 = 509
+        h2[9] = s1 % 256; h2[10] = math.floor(s1 / 256)
+        h2[11] = s2 % 256; h2[12] = math.floor(s2 / 256)
+        h2[13] = s3 % 256; h2[14] = math.floor(s3 / 256)
+        for i = 15, 56 do h2[i] = 0 end
+        h2[49] = 0x33; h2[50] = 0x05; h2[51] = 1
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h1 }
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h2 }
+      end
+    end
+  end
+
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(drawn, "FAERRY", "pilot name in title bar")
+  assertContains(drawn, "LAP", "tabular LAP column header")
+  assertContains(drawn, "S1", "sector S1 header")
+  assertContains(drawn, "TIME", "tabular TIME column header")
+  assertContains(drawn, "CLEAR ALL", "contextual CLEAR ALL pill at top")
+
+  -- Scratch focused Lap 2 via ENTER -> contextual pill morphs to DELETE L2
+  nowTick = nowTick + 5
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(drawn, "DELETE L2", "contextual pill should morph to DELETE L2 when scratched")
+
+  -- Unscratch Lap 2 via ENTER -> back to CLEAR ALL, tap CLEAR ALL -> opens CLEAR LAPS? modal
+  nowTick = nowTick + 5
+  pd.run(EVT_VIRTUAL_ENTER, nil)
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pd.run(EVT_TOUCH_TAP, { x = 208, y = 18 }) end)
+  assertContains(drawn, "CLEAR LAPS?", "CLEAR ALL pill should open CLEAR LAPS? confirmation modal")
+  pd.run(EVT_VIRTUAL_EXIT, nil)
+
+  -- First RTN exits table (stays on FAERRY laps), second RTN returns to Laps pilot chooser
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end)
+  assertContains(drawn, "FAERRY", "first RTN exits table while staying on pilot laps")
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end)
+  assertContains(drawn, "Laps", "second RTN returns to Laps pilot chooser")
+  assertNotContains(drawn, "All Pilots", "All Pilots remains absent on return")
+end)

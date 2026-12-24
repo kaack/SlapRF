@@ -1086,12 +1086,13 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			dispatch(http.MethodPost, "/v1/practice/sessions/current:start", map[string]any{"preemptOngoing": true})
 		}
 
-	case 0x35: // DIR_PRAC_LAP_FILTER (arg0 = pilot slotIndex, 0 = all pilots)
+	case 0x35: // DIR_PRAC_LAP_FILTER (arg0 = pilot slotIndex, 0 = clear filter)
 		ck := uid
 		if ck == "" {
 			ck = "_default"
 		}
 		s.radioMu.Lock()
+		s.ensureRadioMapsLocked()
 		if s.radioPracLapPilot == nil {
 			s.radioPracLapPilot = make(map[string]int)
 		}
@@ -1100,7 +1101,12 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		} else {
 			s.radioPracLapPilot[ck] = int(arg0)
 		}
+		s.radioHistBaseByID[ck] = 0
 		s.radioMu.Unlock()
+		if arg0 > 0 {
+			curPage = radioPagePracPilotHist
+			curOff = 0x80
+		}
 
 	case 0x36: // RACE_QUEUE_ACT (arg0 = slotIndex or scope; arg1: 1=enqueue, 2=dequeue, 3=away, 4=ready, 5=setFilter/scope, 6=add+enqueue)
 		rs := eng.RaceSnapshot()
@@ -2417,11 +2423,22 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			s.checkInAndSeatRacePilot(mux, mySlot)
 		}
 
-	case 0x4F: // PILOT_PRAC_DELETE_OWN_LAP (arg0=lo, arg1=hi)
-		mySlot := s.resolvePilotSlotByUID(uid)
-		if mySlot > 0 {
+	case 0x4F: // PILOT_PRAC_DELETE_OWN_LAP (arg0=lo, arg1=hi; uses director lap filter slot if set, else caller's own slot)
+		ck := uid
+		if ck == "" {
+			ck = "_default"
+		}
+		s.radioMu.Lock()
+		targetSlot := s.radioPracLapPilot[ck]
+		s.radioMu.Unlock()
+		if targetSlot <= 0 {
+			targetSlot = s.resolvePilotSlotByUID(uid)
+		}
+		if targetSlot > 0 {
 			targetLo16 := uint16(arg0) | (uint16(arg1) << 8)
-			s.deletePracticeLapByLo16(dispatch, &cmdErr, targetLo16, mySlot)
+			s.deletePracticeLapByLo16(dispatch, &cmdErr, targetLo16, targetSlot)
+			curPage = radioPagePracPilotHist
+			curOff = 0x80
 		}
 
 	case 0x50: // PILOT_HIST_SEEK (arg0=baseLo, arg1=(relVis<<3)|(baseHi&7): sets per-client window base for Page 0x16 and returns visible rows immediately)
@@ -2441,14 +2458,19 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		curPage = radioPagePracPilotHist
 		curOff = 0x80 | relVis
 
-	case 0x51: // PILOT_PRAC_CLEAR_OWN_LAPS (deletes all laps for the calling pilot's slot only)
-		mySlot := s.resolvePilotSlotByUID(uid)
-		if mySlot > 0 {
-			dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/laps?slotIndex=%d", mySlot), nil)
-			ck := uid
-			if ck == "" {
-				ck = "_default"
-			}
+	case 0x51: // PILOT_PRAC_CLEAR_OWN_LAPS (deletes all laps for director-filtered pilot if set, else calling pilot's slot only)
+		ck := uid
+		if ck == "" {
+			ck = "_default"
+		}
+		s.radioMu.Lock()
+		targetSlot := s.radioPracLapPilot[ck]
+		s.radioMu.Unlock()
+		if targetSlot <= 0 {
+			targetSlot = s.resolvePilotSlotByUID(uid)
+		}
+		if targetSlot > 0 {
+			dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/laps?slotIndex=%d", targetSlot), nil)
 			s.radioMu.Lock()
 			s.ensureRadioMapsLocked()
 			s.radioHistBaseByID[ck] = 0
@@ -3291,11 +3313,32 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 		if page == radioPagePracPilotMain && (offset&0x0F) == 3 {
 			return s.encodePagePracPilotEventInfo(mySlot, ackSeq)
 		}
+		if page == radioPagePracPilotHist {
+			ck := uid
+			if ck == "" {
+				ck = "_default"
+			}
+			s.radioMu.Lock()
+			dirSlot := s.radioPracLapPilot[ck]
+			s.radioMu.Unlock()
+			if dirSlot > 0 {
+				return s.encodePagePracPilotHist(dirSlot, offset, uid, ackSeq)
+			}
+		}
 		if mySlot <= 0 {
 			return s.encodePagePilotClaimUID(uid, offset, uid != "", ackSeq)
 		}
 		switch page {
 		case radioPagePracPilotMain:
+			ck := uid
+			if ck == "" {
+				ck = "_default"
+			}
+			s.radioMu.Lock()
+			if s.radioPracLapPilot != nil {
+				delete(s.radioPracLapPilot, ck)
+			}
+			s.radioMu.Unlock()
 			if (offset & 0x80) != 0 {
 				reqBand := domain.Band((offset >> 1) & 0x07)
 				if reqBand < domain.BandRaceband || reqBand > domain.BandBoscamB {

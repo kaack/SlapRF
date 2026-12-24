@@ -454,6 +454,28 @@ func TestRadioPracPilotLapsSplitsPBAndDelete(t *testing.T) {
 	if sCur := radioBFFDisplayPractice(&pmSnap); sCur == nil || len(sCur.Laps) != 1 || sCur.Laps[0].SlotIndex != 2 {
 		t.Fatalf("expected Pilot 2's 1 lap to remain untouched after Pilot 1 cleared own laps")
 	}
+	// Verify Practice Director 0x35 DIR_PRAC_LAP_FILTER selects Pilot 2 on Page 0x16 and 0x51 clears Pilot 2's laps
+	_, _ = eng.PracticeAction(tracker.PracticeActionPayload{
+		Action:           "set_director",
+		SlotIndex:        1,
+		DirectorRadioUID: uidA,
+	})
+	filterP2 := []byte{'S', 0x12, 20, 0x35, 2, 0}
+	rFilt := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(filterP2))
+	rFilt.Header.Set("X-SlapRF-UID", uidA)
+	recFilt := httptest.NewRecorder()
+	mux.ServeHTTP(recFilt, rFilt)
+	if recFilt.Code != http.StatusOK || recFilt.Body.Bytes()[1] != radioPagePracPilotHist || (recFilt.Body.Bytes()[2]&0x0F) != 1 {
+		t.Fatalf("expected 0x35 filter=2 to return Page 0x16 with Pilot 2's 1 lap, got code=%d page=0x%02X cnt=%d", recFilt.Code, recFilt.Body.Bytes()[1], recFilt.Body.Bytes()[2]&0x0F)
+	}
+	clearP2 := []byte{'S', 0x12, 21, 0x51, 0, 0}
+	rClr2 := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(clearP2))
+	rClr2.Header.Set("X-SlapRF-UID", uidA)
+	recClr2 := httptest.NewRecorder()
+	mux.ServeHTTP(recClr2, rClr2)
+	if recClr2.Code != http.StatusOK || (recClr2.Body.Bytes()[2]&0x0F) != 0 {
+		t.Fatalf("expected director 0x51 with filter=2 to clear Pilot 2's laps, got cnt=%d", recClr2.Body.Bytes()[2]&0x0F)
+	}
 	// Verify 14-bit lap numbers > 255 encode/decode cleanly in (pkt[base+2] + (pkt[base+3]>>2)*256)
 	lapNumTest := 312
 	lo := uint8(lapNumTest & 0xFF)
