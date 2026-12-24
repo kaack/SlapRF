@@ -409,7 +409,7 @@ function M.drawColor(sig, ctx)
     end
     lcd.drawText(px + 16, 10, sp.label, SMLSIZE + (isSel and C.TEXT or C.MUTED))
     if sp.hasCust then
-      _P.drawTinyBtnGlyph(px + sp.w - 13, 12, 10, 10, "pencil", C.BLUE)
+      _P.drawTinyBtnGlyph(px + sp.w - 8, 17, "pencil", C.BLUE)
     end
     px = px + sp.w + pillGap
   end
@@ -753,7 +753,7 @@ function M.drawColor(sig, ctx)
       }
       local rFoc = (getFocusIdx() == rIdx)
       drawBox(rbx, rby, 20, 20, C.BG, rFoc and C.ACCENT or C.BORD_HI, 4, C.SURF)
-      _P.drawTinyBtnGlyph(rbx, rby, 20, 20, "reset", rFoc and C.ACCENT or (C.TEXT2 or C.MUTED))
+      _P.drawTinyBtnGlyph(rbx + 9, rby + 9, "reset", rFoc and C.ACCENT or (C.TEXT2 or C.MUTED))
     end
   end
 end

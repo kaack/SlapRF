@@ -123,7 +123,8 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		}
 	}
 
-	// Regression: color apps use C_BAD/C_BAD_BG (not undefined C_DANGER) and ui_prim uses drawMultiColorDot/drawPilotDot.
+	// Regression: color apps use C_BAD/C_BAD_BG (not undefined C_DANGER), ui_prim uses drawMultiColorDot/drawPilotDot,
+	// and drawTinyBtnGlyph takes 4 args (cx, cy, kind, col).
 	for _, fname := range []string{"SlapRF/boot_color.lua", "SlapRF/rd_color.lua", "SlapRF/pd_color.lua", "SlapRF/ui_sig.lua"} {
 		b, err := os.ReadFile(fname)
 		if err != nil {
@@ -134,6 +135,9 @@ func TestLuaDirectorRegressions(t *testing.T) {
 			if strings.Contains(s, bad) {
 				t.Errorf("%s references undefined symbol %q", fname, bad)
 			}
+		}
+		if regexp.MustCompile(`drawTinyBtnGlyph\([^)]*,[^)]*,[^)]*,[^)]*,`).MatchString(s) {
+			t.Errorf("%s calls drawTinyBtnGlyph with >4 args (expected cx, cy, kind, col)", fname)
 		}
 	}
 
