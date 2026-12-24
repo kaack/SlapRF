@@ -795,99 +795,90 @@ local function drawColorUI(now)
     lcd.drawText(14, vcenter(0, 36, FH_STD), "Resuming Session", C_TEXT + BOLD)
     drawPill(LCD_W - 108, 6, 98, 24, tgtLbl, C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
 
-    local cx, cy, cw, ch = 14, 46, LCD_W - 28, 146
-    drawBox(cx, cy, cw, ch, C_SURF, C_BORDER, 8)
-
     local dots = string.rep(".", (math.floor(now / 25) % 3) + 1)
     local p = reentry.phase or 1
     local ec = reentry.errCode
 
-    local function drawCheckRow(rowIdx, title, statusTxt, state)
-      local ry = cy + 6 + (rowIdx - 1) * 38
-      if rowIdx > 1 then
-        lcd.drawLine(cx + 12, ry - 2, cx + cw - 12, ry - 2, SOLID, C_BORDER)
-      end
-      local badgeBg, badgeFg, badgeBdr, sym
+    local function drawCheckCard(rowIdx, title, statusTxt, state)
+      local ry = 44 + (rowIdx - 1) * 50
+      drawBox(8, ry, LCD_W - 16, 44, C_SURF, C_BORDER, 7)
+      local icx, icy = 26, ry + 22
       if state == "ok" then
-        badgeBg, badgeFg, badgeBdr, sym = C_GOOD_BG, C_GOOD, C_GOOD_BORD, "OK"
+        drawBtnIcon(icx, icy, "check", C_GOOD)
       elseif state == "fail" then
-        badgeBg, badgeFg, badgeBdr, sym = C_BAD_BG, C_BAD, C_BAD_BORD, "!!"
+        drawBtnIcon(icx, icy, "close", C_BAD)
       elseif state == "busy" then
-        badgeBg, badgeFg, badgeBdr, sym = C_SURF2, C_ACCENT, C_BORD_HI, ".."
+        lcd.drawText(icx, vcenter(ry, 44, FH_SML), dots, C_MUTED + CENTER + SMLSIZE)
       else
-        badgeBg, badgeFg, badgeBdr, sym = C_SURF2, C_MUTED, C_BORDER, "--"
+        lcd.drawText(icx, vcenter(ry, 44, FH_SML), "-", C_MUTED + CENTER + SMLSIZE)
       end
-      drawPill(cx + 12, ry + 6, 30, 20, sym, badgeFg, badgeBg, badgeBdr, C_SURF)
-      lcd.drawText(cx + 50, ry + 7, title, C_TEXT + BOLD)
-      lcd.drawText(cx + cw - 14, ry + 9, statusTxt, (state == "ok" and C_GOOD or (state == "fail" and C_BAD or (state == "busy" and C_TEXT2 or C_MUTED))) + RIGHT + SMLSIZE)
+      lcd.drawText(46, vcenter(ry, 44, FH_STD), title, C_TEXT + BOLD)
+      lcd.drawText(LCD_W - 20, vcenter(ry, 44, FH_SML), statusTxt, ((state == "ok" or state == "fail") and C_TEXT2 or C_MUTED) + RIGHT + SMLSIZE)
     end
 
     local s1 = (ec == "wifi") and "fail" or ((p > 1) and "ok" or "busy")
-    local t1 = (s1 == "ok") and (bpSsid ~= "" and clipStr(bpSsid, 18) or "Connected") or ((s1 == "fail") and "Not connected" or ("Checking" .. dots))
-    drawCheckRow(1, "1. Wi-Fi Connectivity", t1, s1)
+    local t1 = (s1 == "ok") and (bpSsid ~= "" and clipStr(bpSsid, 20) or "Connected")
+      or ((s1 == "fail") and clipStr(reentry.errMsg or "Not connected", 24) or ("Checking" .. dots))
+    drawCheckCard(1, "Wi-Fi Connectivity", t1, s1)
 
     local s2 = (ec == "server") and "fail" or ((p > 2) and "ok" or ((p == 2) and "busy" or "wait"))
-    local t2 = (s2 == "ok") and "Connected" or ((s2 == "fail") and "Unreachable" or ((s2 == "busy") and ("Connecting" .. dots) or "Waiting"))
-    drawCheckRow(2, "2. SlapRF Server", t2, s2)
+    local t2 = (s2 == "ok") and "Connected"
+      or ((s2 == "fail") and clipStr(reentry.errMsg or "Server unreachable", 24) or ((s2 == "busy") and ("Connecting" .. dots) or "Waiting"))
+    drawCheckCard(2, "SlapRF Server", t2, s2)
 
     local s3 = (ec == "profile" or ec == "event" or ec == "event_mismatch") and "fail" or ((p > 3) and "ok" or ((p == 3) and "busy" or "wait"))
-    local t3 = (s3 == "ok") and "Ready" or ((s3 == "fail") and "Action needed" or ((s3 == "busy") and ("Verifying" .. dots) or "Waiting"))
-    drawCheckRow(3, "3. Profile & Event", t3, s3)
+    local t3 = (s3 == "ok") and "Ready"
+      or ((s3 == "fail") and clipStr(reentry.errMsg or "Action needed", 24) or ((s3 == "busy") and ("Verifying" .. dots) or "Waiting"))
+    drawCheckCard(3, "Profile & Event", t3, s3)
 
-    if ec and reentry.errMsg then
-      lcd.drawText(cx + 14, cy + ch - 22, reentry.errMsg, C_WARN + SMLSIZE)
-    else
-      lcd.drawText(cx + 14, cy + ch - 22, "Verifying link to jump straight back in...", C_MUTED + SMLSIZE)
-    end
-
-    local by = 202
+    local by = 198
     if not ec then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(140, by, 200, 36, "OPEN FULL WIZARD", C_SURF, C_TEXT2, C_BORD_HI, function()
+      addBtn(140, by, 200, 40, "OPEN FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
-      end, "RE_WIZ", true, 6, C_BG)
+      end, "RE_WIZ", true, 7, C_BG)
     elseif ec == "wifi" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(14, by, 220, 36, "WI-FI SETUP", C_GOOD_BG, C_GOOD, C_GOOD_BORD, function()
+      addBtn(8, by, 226, 40, "WI-FI SETUP", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
-      end, "RE_WIFI", true, 6, C_BG)
-      addBtn(246, by, 220, 36, "RETRY", C_SURF2, C_TEXT, C_BORD_HI, function()
+      end, "RE_WIFI", true, 7, C_BG)
+      addBtn(246, by, 226, 40, "RETRY", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry.phase = 1; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 0
-      end, "RE_RETRY", true, 6, C_BG)
+      end, "RE_RETRY", true, 7, C_BG)
     elseif ec == "server" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(14, by, 220, 36, "CHECK WI-FI", C_GOOD_BG, C_GOOD, C_GOOD_BORD, function()
+      addBtn(8, by, 226, 40, "CHECK WI-FI", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
-      end, "RE_WIFI", true, 6, C_BG)
-      addBtn(246, by, 220, 36, "RETRY", C_SURF2, C_TEXT, C_BORD_HI, function()
+      end, "RE_WIFI", true, 7, C_BG)
+      addBtn(246, by, 226, 40, "RETRY", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry.phase = 2; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 0
-      end, "RE_RETRY", true, 6, C_BG)
+      end, "RE_RETRY", true, 7, C_BG)
     elseif ec == "profile" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(14, by, 220, 36, "SIGN IN / PROFILE", C_GOOD_BG, C_GOOD, C_GOOD_BORD, function()
+      addBtn(8, by, 226, 40, "SIGN IN / PROFILE", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; step = 2; st.pickingPilot = false; focusIdx = 0; lastPollTick = 0
-      end, "RE_PROF", true, 6, C_BG)
-      addBtn(246, by, 220, 36, "FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
+      end, "RE_PROF", true, 7, C_BG)
+      addBtn(246, by, 226, 40, "FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
-      end, "RE_WIZ", true, 6, C_BG)
+      end, "RE_WIZ", true, 7, C_BG)
     elseif ec == "event" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(14, by, 220, 36, "CHOOSE EVENT", C_GOOD_BG, C_GOOD, C_GOOD_BORD, function()
+      addBtn(8, by, 226, 40, "CHOOSE EVENT", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; step = 3; focusIdx = 0; lastPollTick = 0
-      end, "RE_EV", true, 6, C_BG)
-      addBtn(246, by, 220, 36, "FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
+      end, "RE_EV", true, 7, C_BG)
+      addBtn(246, by, 226, 40, "FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
-      end, "RE_WIZ", true, 6, C_BG)
+      end, "RE_WIZ", true, 7, C_BG)
     elseif ec == "event_mismatch" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(14, by, 220, 36, "CHOOSE EVENT", C_GOOD_BG, C_GOOD, C_GOOD_BORD, function()
+      addBtn(8, by, 226, 40, "CHOOSE EVENT", C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; step = 3; focusIdx = 0; lastPollTick = 0
-      end, "RE_EV", true, 6, C_BG)
-      addBtn(246, by, 220, 36, "RESUME ACTIVE", C_SURF2, C_TEXT, C_BORD_HI, function()
+      end, "RE_EV", true, 7, C_BG)
+      addBtn(246, by, 226, 40, "RESUME ACTIVE", C_SURF2, C_TEXT, C_BORD_HI, function()
         local alt = reentry.altTarget
         reentry = nil
         if alt then pendingLaunch = { launch = alt, mySlot = st.mySlot, myName = st.myName } else step = 3 end
-      end, "RE_ALT", true, 6, C_BG)
+      end, "RE_ALT", true, 7, C_BG)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
@@ -1292,7 +1283,7 @@ local function pollTick(now)
         return
       elseif (lastBpTick > 0 and bpWifiState ~= 1 and elapsed >= 120) or elapsed >= 300 then
         reentry.errCode = "wifi"
-        reentry.errMsg = (lastBpTick == 0) and "No ELRS backpack link detected" or "Radio Wi-Fi is not connected"
+        reentry.errMsg = (lastBpTick == 0) and "No backpack link" or "Not connected"
         focusIdx = 0; uiDirty = true
         return
       end
@@ -1308,7 +1299,7 @@ local function pollTick(now)
         uiDirty = true
       elseif elapsed >= 350 then
         reentry.errCode = "server"
-        reentry.errMsg = "Cannot reach SlapRF server on Wi-Fi"
+        reentry.errMsg = "Server unreachable"
         focusIdx = 0; uiDirty = true
         return
       else
@@ -1326,26 +1317,26 @@ local function pollTick(now)
       local wantPrac = (tgt == "pd" or tgt == "pp")
       if (not st.uidBound) or (st.mySlot or 0) == 0 then
         reentry.errCode = "profile"
-        reentry.errMsg = "Pilot identity is not signed in"
+        reentry.errMsg = "Not signed in"
         focusIdx = 0; uiDirty = true
         return
       end
       if wantDir and not st.isDirector then
         reentry.errCode = "profile"
-        reentry.errMsg = "Director access is not enabled for this profile"
+        reentry.errMsg = "No director access"
         focusIdx = 0; uiDirty = true
         return
       end
       if (not st.hasActiveEvent) or (not st.evCache[0]) then
         reentry.errCode = "event"
-        reentry.errMsg = "No active event is currently running"
+        reentry.errMsg = "No active event"
         focusIdx = 0; uiDirty = true
         return
       end
       local evPrac = st.evCache[0].isPractice and true or false
       if evPrac ~= wantPrac then
         reentry.errCode = "event_mismatch"
-        reentry.errMsg = evPrac and "Server has a Practice session active" or "Server has a Race event active"
+        reentry.errMsg = evPrac and "Practice is active" or "Race is active"
         reentry.altTarget = evPrac and (st.isDirector and "pd" or "pp") or (st.isDirector and "rd" or "rp")
         focusIdx = 0; uiDirty = true
         return
