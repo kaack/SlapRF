@@ -258,6 +258,31 @@ test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on
   assertEq(wm.kbCursor, 4, "cursor advances to 4 after commit")
   assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_EXIT, nil), "RTN exits Caret Mode")
   assertFalse(wm.kbCaretMode, "kbCaretMode cleared on RTN")
+
+  -- Entering an empty text field must also enter Caret Mode first (not character edit) until ENTER is pressed again
+  local btns2 = {}
+  local wm2 = { kbLastMode = "callsign", kbCursor = 1, kbCaretMode = false, kbEditing = false }
+  local txt2 = ""
+  local ctx2 = {
+    C = { BG=1, SURF=2, SURF2=3, SURF3=4, BORDER=5, BORD_HI=6, TEXT=7, TEXT2=8, MUTED=9, ACCENT=10, ACC_BG=11, ACC_BORD=12, DIS_TEXT=13 },
+    prim = prim, wifiMgr = wm2, getButtons = function() return btns2 end,
+    getFocus = function() return 2 end, setFocus = function() end,
+    getKb = function() return { mode = "callsign", text = txt2, layer = 1 } end,
+    setKbText = function(t) txt2 = t end, setKbLayer = function() end,
+    getKbMeta = function() return { maxLen = 12, title = "Create", placeholder = "Type...", submit = "OK", footer = "" } end,
+    drawBox = function() end, addBtn = function() btns2[#btns2+1] = {} end, addNavBtn = function() btns2[#btns2+1] = {} end, addIconBtn = function() btns2[#btns2+1] = {} end,
+    closeKb = function() end, submitKb = function() end,
+  }
+  netUi.drawKeyboard(ctx2, 100)
+  local fieldBtn = nil
+  for _, b in ipairs(btns2) do if b.target == "KB_FIELD" then fieldBtn = b; break end end
+  assertTrue(fieldBtn ~= nil, "KB_FIELD button present")
+  fieldBtn.action(nil)
+  assertTrue(wm2.kbCaretMode, "first ENTER on empty text field must enter Caret Mode")
+  assertFalse(wm2.kbEditing, "first ENTER must NOT activate character choosing mode")
+  assertEq(txt2, "", "first ENTER must not insert a character")
+  assertTrue(netUi.handleKbEvent(ctx2, EVT_VIRTUAL_ENTER, nil), "second ENTER activates character choosing mode")
+  assertTrue(wm2.kbEditing, "second ENTER must activate kbEditing")
 end)
 
 test("ui_net.mergeWifiPage keeps existing rows during rescan and preserves stable row order", function()

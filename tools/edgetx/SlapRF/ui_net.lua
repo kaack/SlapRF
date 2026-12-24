@@ -288,7 +288,7 @@ function M.drawKeyboard(ctx, now)
           wm.kbCaretMode = true
           wm.kbEditPrev = nil
           wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
-        elseif #kbText > 0 and not (wm and wm.kbCaretMode) then
+        elseif not (wm and wm.kbCaretMode) then
           if wm then wm.kbCaretMode = true end
           playKeyTap(1200, -10)
         else
