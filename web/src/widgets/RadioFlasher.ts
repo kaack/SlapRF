@@ -502,71 +502,90 @@ export class RadioFlasher extends Component {
       </div>`;
   }
 
-  private renderFileWithLogoSvg(ext: ".bin" | ".lua"): string {
+  private renderFileIconSvg(ext: ".bin" | ".lua", arrowMarkerId: string): string {
     return `
-      <path d="M26 16h33l13 13v45a5 5 0 0 1-5 5H26a5 5 0 0 1-5-5V21a5 5 0 0 1 5-5Z" fill="var(--accent)" fill-opacity="0.07" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1.5" stroke-linejoin="round"/>
-      <path d="M59 16v10a3 3 0 0 0 3 3h10" fill="none" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.4" stroke-linejoin="round"/>
-      <g transform="translate(34.5 25.5) scale(0.92)" stroke="var(--accent)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <g transform="translate(0.6 -1.1)">
-          <path d="M18.21 16.30A8.2 8.2 0 1 1 13.30 5.79" stroke-width="2.15"/>
-          <circle cx="10.5" cy="13.5" r="1.8" fill="var(--accent)" stroke="none"/>
-          <path d="M10.5 13.5L15.2 9.8" stroke-width="2.15"/>
-          <path d="M15.77 7.22A8.2 8.2 0 0 1 18.70 13.50" stroke-width="2.15"/>
-          <path d="M17.64 4.36A11.6 11.6 0 0 1 22.09 13.90" stroke-width="2.15" opacity="0.65"/>
-        </g>
-      </g>
-      <rect x="29" y="57" width="35" height="15" rx="4" fill="var(--accent)" fill-opacity="0.16" stroke="var(--accent)" stroke-opacity="0.5" stroke-width="1"/>
-      <text x="46.5" y="67.8" text-anchor="middle" fill="var(--accent)" font-family="var(--font-mono, monospace)" font-size="10" font-weight="700">${ext}</text>
-      <path d="M81 48H114" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
-      <polyline points="109 43 115 48 109 53" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      <defs>
+        <marker id="${arrowMarkerId}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="currentColor" />
+        </marker>
+      </defs>
+      <path d="M60 9h22l10 10v36a4 4 0 0 1-4 4H60a4 4 0 0 1-4-4V13a4 4 0 0 1 4-4Z" class="flasher-pic-node is-host-node" stroke-linejoin="round"/>
+      <path d="M82 9v8a2.5 2.5 0 0 0 2.5 2.5H92" fill="none" stroke="var(--accent)" stroke-opacity="0.6" stroke-width="1.35" stroke-linejoin="round"/>
+      <line x1="63" y1="22" x2="76" y2="22" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="63" y1="27.5" x2="83" y2="27.5" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="63" y1="33" x2="79" y2="33" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.5" stroke-linecap="round"/>
+      <text x="74" y="49.5" text-anchor="middle" class="flasher-pic-node-title is-host-title">${ext}</text>
+      <line x1="103" y1="34" x2="155" y2="34" class="flasher-pic-link" marker-end="url(#${arrowMarkerId})" />`;
   }
 
-  private renderRadioShellSvg(): string {
+  private renderBoxerShellSvg(): string {
     return `
-      <rect x="131" y="18.5" width="13" height="3.5" rx="1.5" fill="currentColor" fill-opacity="0.22"/>
-      <rect x="178" y="18.5" width="13" height="3.5" rx="1.5" fill="currentColor" fill-opacity="0.22"/>
-      <path d="M161 21L170 9" stroke="currentColor" stroke-opacity="0.45" stroke-width="2.3" stroke-linecap="round"/>
-      <rect x="124" y="21" width="74" height="57" rx="10" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.5"/>
-      <circle cx="137.5" cy="43" r="8.5" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.3"/>
-      <circle cx="137.5" cy="43" r="2.2" fill="currentColor" fill-opacity="0.22"/>
-      <circle cx="184.5" cy="43" r="8.5" stroke="currentColor" stroke-opacity="0.20" stroke-width="1.3"/>
-      <circle cx="184.5" cy="43" r="2.2" fill="currentColor" fill-opacity="0.22"/>`;
+      <g transform="translate(167, 7.2) scale(0.0555)">
+        <!-- Boxer T-Antenna -->
+        <rect x="490" y="54" width="44" height="36" rx="4" fill="var(--surface-2)" stroke="currentColor" stroke-opacity="0.55" stroke-width="20"/>
+        <line x1="512" y1="-44" x2="512" y2="54" stroke="currentColor" stroke-opacity="0.65" stroke-width="24" stroke-linecap="round"/>
+        <rect x="378" y="-76" width="268" height="34" rx="14" fill="var(--surface-2)" stroke="currentColor" stroke-opacity="0.72" stroke-width="22"/>
+        <!-- Shoulder switches & S1/S2 pots -->
+        <line x1="112" y1="168" x2="96" y2="124" stroke="currentColor" stroke-opacity="0.45" stroke-width="24" stroke-linecap="round"/>
+        <line x1="222" y1="134" x2="210" y2="92" stroke="currentColor" stroke-opacity="0.45" stroke-width="22" stroke-linecap="round"/>
+        <line x1="802" y1="134" x2="814" y2="92" stroke="currentColor" stroke-opacity="0.45" stroke-width="22" stroke-linecap="round"/>
+        <line x1="912" y1="168" x2="928" y2="124" stroke="currentColor" stroke-opacity="0.45" stroke-width="24" stroke-linecap="round"/>
+        <rect x="318" y="90" width="60" height="24" rx="8" fill="var(--surface-2)" stroke="currentColor" stroke-opacity="0.42" stroke-width="18"/>
+        <rect x="646" y="90" width="60" height="24" rx="8" fill="var(--surface-2)" stroke="currentColor" stroke-opacity="0.42" stroke-width="18"/>
+        <!-- Boxer chamfered outer body -->
+        <path d="M35 280C36 214 50 180 94 154 158 118 252 104 336 95 424 90 600 90 688 95 774 104 868 118 930 154 974 180 988 214 989 280L990 636 984 808Q981 874 926 912 872 946 734 958H290Q152 946 98 912 43 874 40 808L34 636Z" fill="var(--surface-2)" stroke="currentColor" stroke-opacity="0.58" stroke-width="25" stroke-linejoin="round"/>
+        <!-- Top Boxer badge recess -->
+        <rect x="424" y="185" width="176" height="74" rx="18" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="18"/>
+        <!-- Rectangular CNC gimbal frames with crosshairs (not round pupils) -->
+        <rect x="116" y="305" width="210" height="210" rx="44" fill="none" stroke="currentColor" stroke-opacity="0.26" stroke-width="18"/>
+        <line x1="184" y1="410" x2="258" y2="410" stroke="currentColor" stroke-opacity="0.24" stroke-width="16" stroke-linecap="round"/>
+        <line x1="221" y1="373" x2="221" y2="447" stroke="currentColor" stroke-opacity="0.24" stroke-width="16" stroke-linecap="round"/>
+        <rect x="698" y="305" width="210" height="210" rx="44" fill="none" stroke="currentColor" stroke-opacity="0.26" stroke-width="18"/>
+        <line x1="766" y1="410" x2="840" y2="410" stroke="currentColor" stroke-opacity="0.24" stroke-width="16" stroke-linecap="round"/>
+        <line x1="803" y1="373" x2="803" y2="447" stroke="currentColor" stroke-opacity="0.24" stroke-width="16" stroke-linecap="round"/>
+        <!-- Boxer lower panel seam -->
+        <path d="M42 622H161L276 686H748L863 622H982" fill="none" stroke="currentColor" stroke-opacity="0.26" stroke-width="18"/>
+      </g>`;
   }
 
   private renderPictorialBackpack(): string {
     return `
-      <svg viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        ${this.renderFileWithLogoSvg(".bin")}
-        ${this.renderRadioShellSvg()}
-        <line x1="155" y1="41" x2="155" y2="45" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="161" y1="41" x2="161" y2="45" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="167" y1="41" x2="167" y2="45" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="155" y1="67" x2="155" y2="71" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="161" y1="67" x2="161" y2="71" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="167" y1="67" x2="167" y2="71" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="146" y1="50" x2="150" y2="50" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="146" y1="56" x2="150" y2="56" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="146" y1="62" x2="150" y2="62" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="172" y1="50" x2="176" y2="50" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="172" y1="56" x2="176" y2="56" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <line x1="172" y1="62" x2="176" y2="62" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <rect x="150" y="45" width="22" height="22" rx="3.5" fill="var(--accent)" fill-opacity="0.14" stroke="var(--accent)" stroke-width="1.6"/>
-        <path d="M155.5 55.5a8 8 0 0 1 11 0" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <path d="M158 58.8a4.5 4.5 0 0 1 6 0" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/>
-        <circle cx="161" cy="62" r="1.4" fill="var(--accent)"/>
+      <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        ${this.renderFileIconSvg(".bin", "rf-arrow-bp")}
+        ${this.renderBoxerShellSvg()}
+        <!-- Highlighted internal TX Backpack Wi-Fi chip inside Boxer -->
+        <rect x="183.5" y="33.5" width="24" height="24" rx="5" fill="var(--bg)" fill-opacity="0.92"/>
+        <line x1="190.5" y1="32" x2="190.5" y2="35.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="195.5" y1="32" x2="195.5" y2="35.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="200.5" y1="32" x2="200.5" y2="35.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="190.5" y1="55.5" x2="190.5" y2="59" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="195.5" y1="55.5" x2="195.5" y2="59" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="200.5" y1="55.5" x2="200.5" y2="59" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="182" y1="40.5" x2="185.5" y2="40.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="182" y1="45.5" x2="185.5" y2="45.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="182" y1="50.5" x2="185.5" y2="50.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="205.5" y1="40.5" x2="209" y2="40.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="205.5" y1="45.5" x2="209" y2="45.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="205.5" y1="50.5" x2="209" y2="50.5" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round"/>
+        <rect x="185.5" y="35.5" width="20" height="20" rx="3.2" class="flasher-pic-node is-host-node"/>
+        <path d="M190.5 44.8a7.2 7.2 0 0 1 10 0" stroke="var(--accent)" stroke-width="1.45" stroke-linecap="round"/>
+        <path d="M192.8 47.8a4 4 0 0 1 5.4 0" stroke="var(--accent)" stroke-width="1.45" stroke-linecap="round"/>
+        <circle cx="195.5" cy="50.6" r="1.25" fill="var(--accent)"/>
       </svg>`;
   }
 
   private renderPictorialLua(): string {
     return `
-      <svg viewBox="0 0 220 96" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        ${this.renderFileWithLogoSvg(".lua")}
-        ${this.renderRadioShellSvg()}
-        <path d="M152 43h13l6 6v19a3 3 0 0 1-3 3h-16a3 3 0 0 1-3-3V46a3 3 0 0 1 3-3Z" fill="var(--accent)" fill-opacity="0.14" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round"/>
-        <line x1="154.5" y1="47.5" x2="154.5" y2="53" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
-        <line x1="158.5" y1="47.5" x2="158.5" y2="53" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
-        <line x1="162.5" y1="47.5" x2="162.5" y2="53" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>
-        <rect x="153.5" y="58" width="13" height="8" rx="1.8" fill="var(--accent)" fill-opacity="0.20" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1.1"/>
+      <svg class="flasher-pic-svg" viewBox="0 0 280 68" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        ${this.renderFileIconSvg(".lua", "rf-arrow-lua")}
+        ${this.renderBoxerShellSvg()}
+        <!-- Highlighted SD Card inside Boxer -->
+        <rect x="185" y="33" width="21" height="25" rx="4" fill="var(--bg)" fill-opacity="0.92"/>
+        <path d="M189 35h10.5l5 5v14.5a2.5 2.5 0 0 1-2.5 2.5H189a2.5 2.5 0 0 1-2.5-2.5v-17A2.5 2.5 0 0 1 189 35Z" class="flasher-pic-node is-host-node" stroke-linejoin="round"/>
+        <line x1="190.5" y1="38.8" x2="190.5" y2="43.5" stroke="var(--accent)" stroke-width="1.45" stroke-linecap="round"/>
+        <line x1="194" y1="38.8" x2="194" y2="43.5" stroke="var(--accent)" stroke-width="1.45" stroke-linecap="round"/>
+        <line x1="197.5" y1="38.8" x2="197.5" y2="43.5" stroke="var(--accent)" stroke-width="1.45" stroke-linecap="round"/>
+        <rect x="189.8" y="47.5" width="11.4" height="6.2" rx="1.4" fill="var(--accent)" fill-opacity="0.18" stroke="var(--accent)" stroke-opacity="0.65" stroke-width="1"/>
       </svg>`;
   }
 
