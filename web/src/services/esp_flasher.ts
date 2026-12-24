@@ -347,6 +347,11 @@ export function firmwareImageNameFor(
 
 let firmwareBaseDir = "./firmware";
 
+/** Returns the active base directory where firmware assets are fetched (for example, `./firmware` or `/docs/firmware`). */
+export function getFirmwareBaseDir(): string {
+  return firmwareBaseDir;
+}
+
 /** Overrides the base directory where `.bin` firmware images are fetched (for example, `/docs/firmware`). */
 export function setFirmwareBaseDir(dir: string): void {
   firmwareBaseDir = dir.replace(/\/+$/, "") || "./firmware";

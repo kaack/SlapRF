@@ -132,6 +132,12 @@ func BundleDocsFlasher(webRootDir string) ([]byte, error) {
 	return bundleDocsEntry(webRootDir, "docs_flasher.ts")
 }
 
+// BundleDocsRadioFlasher compiles `src/docs_radio_flasher.ts` inside `webRootDir` into a standalone IIFE JS bundle
+// for the 100% web-based SlapRF Link Radio Flasher (TX Backpack + EdgeTX Lua App) inside the documentation site.
+func BundleDocsRadioFlasher(webRootDir string) ([]byte, error) {
+	return bundleDocsEntry(webRootDir, "docs_radio_flasher.ts")
+}
+
 // BundleDocsVoiceTester compiles `src/docs_voice_tester.ts` inside `webRootDir` into a standalone
 // IIFE JS bundle for the interactive offline Race Announcer tester inside the documentation site.
 func BundleDocsVoiceTester(webRootDir string) ([]byte, error) {

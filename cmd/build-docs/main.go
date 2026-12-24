@@ -95,6 +95,16 @@ func main() {
 	}
 	log.Printf("[build-docs] Bundled %s (%d bytes)", jsPath, len(flasherJS))
 
+	radioFlasherJS, err := devbundle.BundleDocsRadioFlasher(*webDir)
+	if err != nil {
+		log.Fatalf("[build-docs] bundle docs_radio_flasher.ts failed: %v", err)
+	}
+	rfJSPath := filepath.Join(jsDir, "docs-radio-flasher.js")
+	if err := os.WriteFile(rfJSPath, radioFlasherJS, 0o644); err != nil {
+		log.Fatalf("[build-docs] write %s: %v", rfJSPath, err)
+	}
+	log.Printf("[build-docs] Bundled %s (%d bytes)", rfJSPath, len(radioFlasherJS))
+
 	voiceTesterJS, err := devbundle.BundleDocsVoiceTester(*webDir)
 	if err != nil {
 		log.Fatalf("[build-docs] bundle docs_voice_tester.ts failed: %v", err)
@@ -182,6 +192,15 @@ func main() {
 				mustCopy(optSrc, filepath.Join(fwDir, optName))
 				log.Printf("[build-docs] Staged %s", optName)
 			}
+		}
+
+		edgetxDir := filepath.Join(filepath.Dir(*webDir), "tools", "edgetx")
+		if luaJSON, err := firmware.BuildEdgeTXLuaBundleJSON(edgetxDir); err == nil {
+			luaDst := filepath.Join(fwDir, firmware.EdgeTXLuaBundleFilename)
+			if err := os.WriteFile(luaDst, luaJSON, 0o644); err != nil {
+				log.Fatalf("[build-docs] write %s: %v", luaDst, err)
+			}
+			log.Printf("[build-docs] Staged %s (%d bytes)", firmware.EdgeTXLuaBundleFilename, len(luaJSON))
 		}
 	}
 

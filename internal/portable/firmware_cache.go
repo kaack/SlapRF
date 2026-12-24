@@ -443,6 +443,30 @@ func (s *Server) handleStaticFirmwareAsset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if filename == firmware.EdgeTXLuaBundleFilename {
+		var raw []byte
+		var err error
+		if _, statErr := os.Stat(filepath.Join("tools", "edgetx", "SlapRF.lua")); statErr == nil {
+			raw, err = firmware.BuildEdgeTXLuaBundleJSON(filepath.Join("tools", "edgetx"))
+		} else if s.cfg.StaticFS != nil {
+			raw, err = fs.ReadFile(s.cfg.StaticFS, "firmware/"+firmware.EdgeTXLuaBundleFilename)
+		} else {
+			raw, err = os.ReadFile(filepath.Join("web", "firmware", firmware.EdgeTXLuaBundleFilename))
+		}
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodGet {
+			_, _ = w.Write(raw)
+		}
+		return
+	}
+
 	if !firmware.IsKnownImageName(filename) {
 		http.NotFound(w, r)
 		return

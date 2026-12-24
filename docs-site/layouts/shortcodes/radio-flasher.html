@@ -1,0 +1,11 @@
+{{- $target := .Get "target" | default "" -}}
+{{- $fwBase := "firmware" | relURL -}}
+{{- if not (fileExists "static/firmware/slaprf-radio-link-backpack.bin") -}}
+  {{- $fwBase = "/firmware" -}}
+{{- end -}}
+<div
+  class="not-prose"
+  data-slaprf-radio-flasher="1"
+  data-firmware-base="{{ $fwBase }}"
+  {{- with $target }} data-target="{{ . }}"{{ end -}}
+></div>

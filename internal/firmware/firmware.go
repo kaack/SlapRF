@@ -93,6 +93,14 @@ const (
 	// built from firmware/slaprf_s3_poe_bridge and served as web/firmware/<S3PoEBridgeImageName>.
 	S3PoEBridgeImageName = "slaprf-s3-eth-poe-bridge.bin"
 
+	// RadioLinkBackpackImageName is the ESP8285 ExpressLRS TX Backpack image built from
+	// firmware/slaprf_radio_link_backpack and served as web/firmware/<RadioLinkBackpackImageName>.
+	RadioLinkBackpackImageName = "slaprf-radio-link-backpack.bin"
+
+	// EdgeTXLuaBundleFilename is the JSON bundle of SlapRF.lua and SlapRF/*.lua modules
+	// served as /firmware/<EdgeTXLuaBundleFilename> for the browser SD card installer.
+	EdgeTXLuaBundleFilename = "slaprf-edgetx-lua.json"
+
 	// ManifestFilename is the lightweight JSON catalog (size + SHA-256 per built .bin) embedded
 	// in Portable and Android builds when the 33 MB firmware/*.bin blobs are fetched on demand.
 	ManifestFilename = "manifest.json"
@@ -220,6 +228,7 @@ func ImageNames() []string {
 		WaveshareP4NanoWifi6DBWiFiImageName,
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
+		RadioLinkBackpackImageName,
 	}
 }
 
@@ -237,6 +246,11 @@ func IsKnownImageName(name string) bool {
 // (which does not carry a 160-byte SLAPRF02 timer config block).
 func IsPoEBridgeImageName(name string) bool {
 	return name == PoEBridgeImageName || name == S3PoEBridgeImageName
+}
+
+// IsRadioLinkBackpackImageName reports whether name is the SlapRF Link ESP8285 TX Backpack image.
+func IsRadioLinkBackpackImageName(name string) bool {
+	return name == RadioLinkBackpackImageName
 }
 
 // ManifestEntry records build-time metadata for a single compiled firmware .bin asset.
@@ -266,7 +280,7 @@ func ValidateBinaryImage(filename string, raw []byte) error {
 	if !hasMagic {
 		return fmt.Errorf("firmware image %q is missing Espressif 0xE9 image header", filename)
 	}
-	if !IsPoEBridgeImageName(filename) {
+	if !IsPoEBridgeImageName(filename) && !IsRadioLinkBackpackImageName(filename) {
 		off := bytes.Index(raw, []byte(ConfigMagic))
 		if off < 0 || off+configLen > len(raw) {
 			return fmt.Errorf("firmware image %q is missing SLAPRF02 config block", filename)
@@ -298,6 +312,7 @@ func OptionalImageNames() []string {
 		WaveshareP4NanoWifi6DBWiFiImageName,
 		PoEBridgeImageName,
 		S3PoEBridgeImageName,
+		RadioLinkBackpackImageName,
 	}
 }
 

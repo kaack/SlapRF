@@ -46,6 +46,14 @@
 {{ partial "custom/flasher-modal-template.html" . }}
 <script src="{{ "js/docs-flasher.js" | relURL }}?v={{ $dfVer }}" defer></script>
 {{- end -}}
+{{- if .HasShortcode "radio-flasher" -}}
+{{- $rfVer := now.Unix -}}
+{{- if fileExists "static/js/docs-radio-flasher.js" -}}
+  {{- $rfStat := os.Stat "static/js/docs-radio-flasher.js" -}}
+  {{- $rfVer = $rfStat.ModTime.UnixNano -}}
+{{- end -}}
+<script src="{{ "js/docs-radio-flasher.js" | relURL }}?v={{ $rfVer }}" defer></script>
+{{- end -}}
 {{- if .HasShortcode "voice-tester" -}}
 {{- $vtStat := os.Stat "static/js/docs-voice-tester.js" -}}
 <script src="{{ "js/docs-voice-tester.js" | relURL }}?v={{ $vtStat.ModTime.UnixNano }}" defer></script>
