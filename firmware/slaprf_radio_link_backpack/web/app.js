@@ -68,6 +68,29 @@
     return '<div class="empty"><div class="empty-body">' + msg + '</div></div>';
   }
 
+  let lastStatus = null;
+
+  // Status is shown with LED dots or tone-matched pills, never bare words (design skill 1.7).
+  function statusDot(tone) {
+    const dot = document.createElement('span');
+    dot.className = tone ? 'dot is-live tone-' + tone : 'dot is-dim';
+    return dot;
+  }
+
+  function badge(text, tone) {
+    const b = document.createElement('span');
+    b.className = 'badge' + (tone ? ' badge-' + tone : '');
+    b.textContent = text;
+    return b;
+  }
+
+  function setStatusSub(el, tone, text) {
+    el.textContent = '';
+    const t = document.createElement('span');
+    t.textContent = text;
+    el.append(statusDot(tone), t);
+  }
+
   function setTab(name, btn) {
     document.querySelectorAll('.pane').forEach((p) => p.classList.remove('is-active'));
     document.querySelectorAll('.tab').forEach((b) => b.classList.remove('is-active'));
@@ -107,6 +130,7 @@
   async function refreshStatus() {
     const r = await fetch('./status', { headers: hdrs() });
     const d = await r.json();
+    lastStatus = d;
     $('ver').textContent = d.version + (d.apActive ? ' · Hotspot' : ' · Station');
     if (d.connected) setLinkPill('Online', 'good');
     else if (d.apActive) setLinkPill('Hotspot', 'accent');
@@ -122,9 +146,9 @@
     $('stSrv').textContent = d.connected
       ? d.discoveredIp + ':' + d.serverPort
       : (d.configuredHost || 'Searching…');
-    $('stSrvSub').textContent = (d.connected ? 'Connected · ' : 'Offline · ') + (d.mode === 'race' ? 'Race' : 'Practice');
+    setStatusSub($('stSrvSub'), d.connected ? 'good' : 'warn', d.mode === 'race' ? 'Race' : 'Practice');
     $('stUid').textContent = d.uid ? fmtUid(d.uid) : 'Locked';
-    $('stUidSub').textContent = d.uidSynced ? 'Synced from radio' : 'Not synced';
+    setStatusSub($('stUidSub'), d.uidSynced ? 'good' : 'warn', d.uidSynced ? 'From radio' : 'Not synced');
     const up = $('uidPill');
     up.textContent = d.uidSynced ? 'Synced' : 'Not synced';
     up.className = 'badge ' + (d.uidSynced ? 'badge-good' : 'badge-warn');
@@ -150,15 +174,19 @@
       d.className = 'net';
       d.onclick = () => {
         $('wSsid').value = n.ssid;
+        syncFieldActions($('wSsid'));
         $('wPass').focus();
       };
-      d.innerHTML = '<div class="nm"></div><div class="meta"></div>';
-      d.querySelector('.nm').textContent = n.ssid;
-      const tags = [];
-      if (n.saved) tags.push('Saved');
-      if (n.secured) tags.push('Secured');
-      tags.push(n.rssi + ' dBm');
-      d.querySelector('.meta').textContent = tags.join(' · ');
+      const isCurrent = Boolean(lastStatus && !lastStatus.apActive && lastStatus.ssid === n.ssid);
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = n.ssid;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = (n.secured ? 'Secured · ' : '') + n.rssi + ' dBm';
+      d.append(statusDot(isCurrent ? 'good' : ''), nm);
+      if (n.saved) d.append(badge('Saved', ''));
+      d.append(meta);
       el.appendChild(d);
     });
   }
@@ -196,16 +224,14 @@
         const left = document.createElement('div');
         left.className = 'nm';
         left.textContent = n.ssid;
-        const meta = document.createElement('div');
-        meta.className = 'meta';
-        meta.textContent = n.active ? 'Connected' : '';
         const acts = document.createElement('div');
         acts.className = 'acts';
+        // Join and Forget are peers: identical style (design skill 1.6).
         const jb = makeBtn('btn btn-sm', '', 'Join', () => connectSaved(n.ssid));
         jb.hidden = Boolean(n.active);
-        const fb = makeBtn('btn btn-sm btn-ghost', '', 'Forget', () => forgetWifi(n.ssid));
+        const fb = makeBtn('btn btn-sm', '', 'Forget', () => forgetWifi(n.ssid));
         acts.append(jb, fb);
-        row.append(left, meta, acts);
+        row.append(statusDot(n.active ? 'good' : ''), left, acts);
         el.appendChild(row);
       });
     } catch (_) {}

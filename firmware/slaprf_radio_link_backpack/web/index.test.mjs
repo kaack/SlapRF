@@ -145,7 +145,7 @@ test('follows SlapRF design conventions: no neon-filled buttons, no red, icons o
   for (const m of html.matchAll(/<button[^>]*class="btn btn-armed[^"]*"[^>]*>/g)) {
     assert.match(m[0], /data-icon="[a-z]+"/, `major (.btn-armed) button missing icon: ${m[0]}`);
   }
-  for (const id of ['rebootBtn', 'factoryResetBtn', 'resetUidBtn', 'refreshSavedBtn', 'refreshTraceBtn']) {
+  for (const id of ['rebootBtn', 'factoryResetBtn', 'resetUidBtn']) {
     const tag = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))[0];
     assert.ok(!tag.includes('data-icon'), `minor button ${id} must be text-only`);
   }
@@ -168,6 +168,31 @@ test('applies learned conventions: title bars, inline eye/clear, auto-commit, no
   assert.ok(!html.includes('applyPhraseBtn'), 'binding phrase auto-commits; no Apply button');
   assert.ok(!html.includes('clearAuthBtn'), 'no separate Clear button next to inputs');
   assert.match(css, /@media \(max-width: 1260px\)[\s\S]*?\.see-more-text/, 'long descriptions collapse with (see more)');
+});
+
+test('consistency: title-bar actions share one style; status uses LEDs and pills, not bare words', () => {
+  const headBtns = [...html.matchAll(/<header class="card-head">([\s\S]*?)<\/header>/g)]
+    .flatMap((m) => [...m[1].matchAll(/<button[^>]*>/g)].map((b) => b[0]));
+  assert.ok(headBtns.length >= 3);
+  for (const tag of headBtns) {
+    assert.match(tag, /class="btn btn-sm"/, `title-bar action must be .btn.btn-sm: ${tag}`);
+    assert.match(tag, /data-icon="[a-z]+"/, `title-bar action must have an icon: ${tag}`);
+  }
+  assert.ok(!/'Connected'|'Offline'|'Synced from radio'/.test(appJs), 'no bare status words');
+  assert.ok(!appJs.includes("makeBtn('btn btn-sm btn-ghost', '', 'Forget'"), 'Join and Forget are peers with one style');
+});
+
+test('saved networks: connected row shows a live LED, Join and Forget share one style', async () => {
+  const { api, elements } = loadPortal(async () => ({
+    status: 200,
+    json: async () => ({ networks: [{ ssid: 'SlapRF-Field', active: true }, { ssid: 'Home-2.4G', active: false }] }),
+  }));
+  await api.loadSaved();
+  const [cur, other] = elements.get('savedList').children;
+  assert.equal(cur.querySelector('.dot').className, 'dot is-live tone-good');
+  assert.equal(other.querySelector('.dot').className, 'dot is-dim');
+  const [join, forget] = other.querySelector('.acts').children;
+  assert.equal(join.className, forget.className);
 });
 
 test('binding phrase auto-commit only posts when the value changed', async () => {
@@ -287,7 +312,9 @@ test('Wi-Fi scan renders rows and clicking fills SSID', async () => {
   const rows = elements.get('scanList').children;
   assert.equal(rows.length, 1);
   assert.equal(rows[0].querySelector('.nm').textContent, 'SlapRF-Field');
-  assert.equal(rows[0].querySelector('.meta').textContent, 'Saved · Secured · -55 dBm');
+  assert.equal(rows[0].querySelector('.meta').textContent, 'Secured · -55 dBm');
+  assert.equal(rows[0].querySelector('.badge').textContent, 'Saved', 'saved state is a pill, not bare text');
+  assert.ok(rows[0].querySelector('.dot'), 'each network row starts with an LED dot');
   rows[0].onclick();
   assert.equal(elements.get('wSsid').value, 'SlapRF-Field');
   assert.equal(elements.get('wPass')._focused, true);

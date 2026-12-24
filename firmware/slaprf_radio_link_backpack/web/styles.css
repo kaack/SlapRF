@@ -310,6 +310,9 @@ button {
 }
 
 .stat-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 3px;
   color: var(--text-3);
   font-size: 12px;
@@ -414,10 +417,6 @@ button {
   color: var(--text);
 }
 
-.card-head .btn-ghost:hover:not(:disabled) {
-  background: var(--surface-3);
-}
-
 /* Main action outside Settings: neutral button, neon icon (web .btn-armed). */
 .btn-armed {
   background: var(--surface-3);
@@ -499,6 +498,12 @@ button {
   box-shadow:
     0 0 0 2.5px color-mix(in srgb, var(--c, var(--good)) 22%, transparent),
     0 0 9px var(--c, var(--good));
+}
+
+.dot.is-dim {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
+  opacity: 0.6;
 }
 
 .dot.tone-good {

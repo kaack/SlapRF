@@ -68,6 +68,9 @@ comment saying where they come from. Do not "approximate" them.
 - Minor and secondary buttons are **text only**: device maintenance rows (Reboot, Reset), the secondary button next
   to a main action ("Clear UID" beside "Apply phrase"), Cancel, Back, row actions in long lists.
 - If every button has an icon, none of them stands out. Count the icons in a card: usually one.
+- Exception that always wins: **title-bar actions** are one consistent style everywhere: `.btn .btn-sm` with a leading
+  icon (Scan, Refresh, Add). Never mix an outlined icon button in one panel's title bar with a ghost text button in
+  the next (see 1.6).
 
 ### 1.5 Avoid horizontal separators inside panels
 - A row of `<hr>` lines or `border-top` dividers splitting a card into sub-sections is a smell. It means the content
@@ -78,6 +81,22 @@ comment saying where they come from. Do not "approximate" them.
 - Inside a card, group related controls with spacing (12–16px gaps, `.option-row` stacks), not lines.
 - Allowed lines: the panel title bar bottom border (3.1), table/list row lines, and the `.settings-section` divider
   between Settings sections.
+
+### 1.6 Consistency beats local taste
+- The same kind of control looks and behaves the same **within a page and across similar pages**. A user who learned
+  one panel must not relearn the next one.
+- Same role → same class: every title-bar action is `.btn-sm` + icon; every row action in a list is `.btn-sm` with
+  the same variant; peer buttons that sit side by side as equals (Join / Forget, Edit / Remove) share one style. Do
+  not make one of them ghost and the other outlined.
+- Before adding a control, find the closest existing one in the app (or on the same page) and copy its markup.
+
+### 1.7 Status as indicators, not bare words
+- Show state with an indicator first: an 8px `.dot` LED (`.dot.is-live` + `--c` tone, hollow / dim when off) before
+  the item name, or a 3px vertical light bar on the row's left edge for selected / active rows.
+- If a word is needed, put it in a **colored pill whose color matches the state**: `.badge-good` "Synced",
+  `.badge-warn` "Not synced", `.badge-accent` for active/selected, neutral `.badge` for plain info like "Saved".
+- Never print bare status text such as "Connected", "Online", "Offline", "Synced" in `--text-3` meta. Meta text is
+  for facts (RSSI, IP, counts), not state.
 
 ---
 
@@ -206,7 +225,11 @@ Labels name the action ("Save & connect"), hints say one useful fact.
 9. Any Save button that guards a single value? → auto-commit on change / focusout instead.
 10. Password or secret fields have the inline eye; text fields that users often clear have the inline X?
 11. Dropdowns use the custom select, not the native popup? Long descriptions use (see more) on mobile?
-12. More than one icon button per card, or icons on minor buttons? → remove them (1.4).
+12. More than one icon button per card, or icons on minor buttons? → remove them (1.4). Title-bar actions are the
+    exception: all `.btn-sm` + icon.
 13. Divider lines splitting a card into sub-sections? → make it a table or separate cards (1.5).
-14. Take a screenshot in the browser (dark + light, desktop + 420px) and compare it side by side with an existing
+14. Same-role controls (title-bar actions, row actions, peer buttons) styled identically on this page and on similar
+    pages (1.6)?
+15. Any bare status word ("Connected", "Synced")? → LED dot / light bar, or a tone-matched pill (1.7).
+16. Take a screenshot in the browser (dark + light, desktop + 420px) and compare it side by side with an existing
     SlapRF view.
