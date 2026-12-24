@@ -110,6 +110,8 @@ local st = {
   evRowFirstBtn = 0,
   evRowLastBtn = 0,
   -- Explicit user-triggered ELRS Bind UID sync state
+  elrsUidSynced = true, -- defaults true for older/sim backpacks; cleared if PAGE_BP_LINK reports bit7=0
+  elrsSyncSkipped = false,
   elrsSyncPhase = 0, -- 0=idle, 1=scanning 0x2C for "Bind", 2=waiting 300ms to cancel Bind
   elrsScanIdx = 1,
   elrsBindId = 0,
@@ -590,6 +592,7 @@ local function parseBackpackStatus(d)
   bpIp = string.format("%d.%d.%d.%d", d[7] or 0, d[8] or 0, d[9] or 0, d[10] or 0)
   if #d >= 16 then
     bpFlags = d[11] or 0
+    st.elrsUidSynced = bit32.btest(bpFlags, 0x80)
     handleBpAck(d[12] or 0)
     local s = readAscii(d, 15, math.min(18, #d - 14))
     bpSsid = (s ~= "---") and s or ""
@@ -702,6 +705,10 @@ local function stepElrsUidSync(now)
       end
       st.elrsSyncPhase = 0
       st.elrsBindId = 0
+      st.elrsUidSynced = true
+      st.elrsSyncSkipped = true
+      st.seen = false
+      focusIdx = 0
       lastPollTick = 0
       setToast("ELRS UID synced - checking profile", 180)
       uiDirty = true
@@ -1144,15 +1151,39 @@ local function drawColorUI(now)
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
       lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
+    elseif (not st.elrsUidSynced) and (not st.elrsSyncSkipped) then
+      -- Step 2a-sync: One-time ELRS UID sync before profile lookup
+      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
+      buttons[#buttons].touchOnly = true
+      lcd.drawText(50, vcenter(0, 36, FH_STD), "Sync ELRS Radio (2/3)", C_TEXT + BOLD)
+
+      local syncing = (st.elrsSyncPhase or 0) > 0
+      drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
+      lcd.drawFilledRectangle(16, 56, 3, 100, syncing and C_WARN or C_ACCENT)
+      lcd.drawText(28, 56, "FIRST-TIME RADIO SETUP", C_MUTED + SMLSIZE)
+      drawPill(LCD_W - 108, 54, 90, 22, syncing and "SYNCING" or "ELRS UID", syncing and C_WARN or C_TEXT2, syncing and C_WARN_BG or C_SURF2, syncing and C_BORD_SEC or C_BORD_HI, C_SURF)
+      lcd.drawText(28, 82, syncing and "Reading ELRS UID..." or "Read ELRS UID from radio", C_TEXT + MIDSIZE)
+      lcd.drawText(28, 118, "Sync your ExpressLRS binding UID so SlapRF can", C_TEXT2 + SMLSIZE)
+      lcd.drawText(28, 138, "match your pilot profile and goggles automatically.", C_TEXT2 + SMLSIZE)
+
+      if focusIdx == 0 then focusIdx = #buttons + 1 end
+      addIconBtn(8, 178, 228, 54, syncing and "SYNCING..." or "SYNC ELRS UID", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        if not syncing then startElrsUidSync() end
+      end, "SYNC_ELRS", true, 8)
+      addIconBtn(244, 178, 228, 54, "SKIP FOR NOW", "arrow", C_TEXT2, C_SURF2, C_TEXT, C_BORD_HI, function()
+        st.elrsSyncSkipped = true
+        focusIdx = 0
+        uiDirty = true
+      end, "SKIP_ELRS", true, 8)
+
+      lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
+      lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Sync ELRS UID once, or skip to sign in manually", C_MUTED + SMLSIZE)
     else
       -- Step 2b: First-time / Unpaired Sign-In (no profile matched on server yet)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
       buttons[#buttons].touchOnly = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Sign in to SlapRF (2/3)", C_TEXT + BOLD)
-      local syncing = (st.elrsSyncPhase or 0) > 0
-      addPillBtn(356, 6, 116, 24, syncing and "SYNCING..." or "SYNC ELRS", syncing and C_WARN_BG or C_SURF2, syncing and C_WARN or C_TEXT, syncing and C_BORD_SEC or C_BORD_HI, function()
-        if not syncing then startElrsUidSync() end
-      end, "SYNC_ELRS", C_SURF)
 
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
       lcd.drawFilledRectangle(16, 56, 3, 100, C_ACCENT)

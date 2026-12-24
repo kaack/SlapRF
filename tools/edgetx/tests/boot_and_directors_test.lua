@@ -377,24 +377,31 @@ test("boot_color Wi-Fi connected screen waits for user CONTINUE instead of auto-
   assertContains(drawn, "CONTINUE", "CONTINUE button must remain visible")
 end)
 
-test("boot_color SYNC ELRS button discovers Bind field via CRSF 0x2C, triggers 0x01, and cancels 0x05", function()
+test("boot_color shows dedicated Sync ELRS Radio step when bpFlags bit7=0, then syncs via CRSF 0x2C/0x2D", function()
   local bc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
   bc.init({ skipSplash = true, startStep = 2 })
+  -- Backpack reports bit7=0 (ELRS UID not synced yet, still on fallback MAC)
+  local bp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 28, 0x01, 0, 0, 192, 168, 1, 26, 0x9A, 0x1F }
+  for i = 20, 56 do bp[i] = 0 end
   local d = { 0xEA, 0xCE, 0x53, 0x1C, 0x80, 0, 0, 0, 0, 0, 0x4C, 0xEB, 0xD6, 0xCB, 0xB6, 0x07, 0x55 }
   for i = 18, 56 do d[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp }
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
   nowTick = nowTick + 20
   local drawn = captureDrawText(function() bc.run(0, nil) end)
-  assertContains(drawn, "SYNC ELRS", "unpaired Step 2 must offer SYNC ELRS pill button")
+  assertContains(drawn, "Sync ELRS Radio (2/3)", "unsynced backpack must show dedicated Sync ELRS Radio step")
+  assertContains(drawn, "Read ELRS UID from radio", "must explain reading ELRS UID")
+  assertContains(drawn, "SYNC ELRS UID", "must show primary SYNC ELRS UID button")
+  assertContains(drawn, "SKIP FOR NOW", "must offer SKIP FOR NOW")
 
   local pushed = {}
   onTxPush = function(cmd, pkt)
     pushed[#pushed + 1] = { cmd = cmd, pkt = pkt }
   end
-  -- Tap SYNC ELRS pill (x=356..472, y=6..30)
+  -- Default focus is SYNC ELRS UID -> press ENTER to start CRSF 0x2C Bind discovery
   nowTick = nowTick + 5
-  bc.run(EVT_TOUCH_TAP, { x = 410, y = 18 })
-  assertTrue(#pushed >= 1 and pushed[1].cmd == 0x2C and pushed[1].pkt[1] == 0xEE, "SYNC ELRS must scan Main ELRS TX via CRSF 0x2C")
+  bc.run(EVT_VIRTUAL_ENTER, nil)
+  assertTrue(#pushed >= 1 and pushed[1].cmd == 0x2C and pushed[1].pkt[1] == 0xEE, "SYNC ELRS UID must scan Main ELRS TX via CRSF 0x2C")
 
   -- Reply with CRSF 0x2B fieldId=14 type=13 name="Bind\0"
   rxQueue[#rxQueue + 1] = { cmd = 0x2B, data = { 0xEA, 0xEE, 14, 0, 0, 13, 66, 105, 110, 100, 0 } }
@@ -406,7 +413,7 @@ test("boot_color SYNC ELRS button discovers Bind field via CRSF 0x2C, triggers 0
   end
   assertTrue(sawBind, "must send CRSF 0x2D Bind trigger (0x01) for discovered fieldId 14")
 
-  -- After 35 ticks (350ms), must send CRSF 0x2D Cancel (0x05) so RF Bind Mode stops
+  -- After 35 ticks (350ms), must send CRSF 0x2D Cancel (0x05) and advance past the sync screen
   nowTick = nowTick + 35
   bc.run(0, nil)
   for _, p in ipairs(pushed) do

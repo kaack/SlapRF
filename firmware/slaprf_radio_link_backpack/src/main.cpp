@@ -246,6 +246,17 @@ static bool extractJsonUidHex(const char *json, char *outHex13)
   return true;
 }
 
+static bool gElrsUidSynced = false;
+
+static void refreshElrsUidSyncedFlag()
+{
+  uint8_t mac[6] = {0};
+  WiFi.macAddress(mac);
+  char macHex[13];
+  snprintf(macHex, sizeof(macHex), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  gElrsUidSynced = (gCfg.uidHex[0] != 0 && strcasecmp(gCfg.uidHex, macHex) != 0);
+}
+
 static void saveConfigToEEPROM()
 {
   gCfg.magic = CFG_MAGIC_V2;
@@ -470,6 +481,7 @@ static void loadConfiguration()
     WiFi.macAddress(mac);
     snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
   }
+  refreshElrsUidSyncedFlag();
   if (gCfg.slaprfPort == 0) gCfg.slaprfPort = DEFAULT_SLAPRF_PORT;
   if (gCfg.lastServerIp[0] != 0)
   {
@@ -885,6 +897,7 @@ static void processMspByteFromELRS(uint8_t c)
           uint8_t u0 = payBuf[0] & (uint8_t)~0x01;
           snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X",
                    u0, payBuf[1], payBuf[2], payBuf[3], payBuf[4], payBuf[5]);
+          gElrsUidSynced = true;
           saveConfigToEEPROM();
         }
         else if (func == MSP_ELRS_SET_TX_BACKPACK_WIFI_MODE)
@@ -933,6 +946,7 @@ static uint8_t computeBpFlags(uint32_t now)
   }
   if (gServerAuthRequired) flags |= 0x10;
   if (gCfg.slaprfHost[0] != 0) flags |= 0x20;
+  if (gElrsUidSynced) flags |= 0x80;
   return flags;
 }
 
