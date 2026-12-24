@@ -7525,6 +7525,17 @@ func (s *Server) orderedDirectorPractices() ([]domain.PracticeSession, int) {
 //       [+4]:    pilotCount uint8
 //       [+5..18]: sessionName (14 ASCII bytes)
 func (s *Server) encodePageDirSessions(offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	// Clear any stale profile-search filter whenever the radio returns to Step 2/3 (0x1C)
+	// so re-entering "Find Existing" after a reboot or previous search never shows an empty list.
+	ck := uid
+	if ck == "" {
+		ck = "_default"
+	}
+	s.radioMu.Lock()
+	if s.radioClaimFilter != nil {
+		delete(s.radioClaimFilter, ck)
+	}
+	s.radioMu.Unlock()
 	if (offset & 0x80) != 0 {
 		return s.encodePageUnifiedEvents(offset, uid, ackSeq)
 	}

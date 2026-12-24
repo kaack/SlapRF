@@ -145,7 +145,11 @@ test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND
   assertContains(drawn, "Create Pilot Profile", "CREATE PROFILE must open simplified callsign keyboard")
   assertTrue(lvglOps <= 135, "Create Pilot Profile keyboard must stay <=135 LVGL ops, got " .. tostring(lvglOps))
 
-  -- RTN exits keyboard back to Step 2, NEXT focuses FIND EXISTING, ENTER opens search screen
+  -- RTN exits keyboard back to Step 2, NEXT focuses FIND EXISTING, ENTER opens search screen and clears stale server filter
+  local sentClearFilter = false
+  onTxPush = function(cmd, pkt)
+    if cmd == 0x2D and pkt and pkt[6] == 0x4D then sentClearFilter = true end
+  end
   nowTick = nowTick + 5
   bc.run(EVT_VIRTUAL_EXIT, nil)
   nowTick = nowTick + 5
@@ -153,6 +157,7 @@ test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND
   nowTick = nowTick + 5
   drawn = captureDrawText(function() bc.run(EVT_VIRTUAL_ENTER, nil) end)
   assertContains(drawn, "Find existing pilot", "FIND EXISTING must open pilot search screen")
+  assertTrue(sentClearFilter, "FIND EXISTING must send CMD_PILOT_FILTER(empty) to clear any stale server filter")
 
   -- RTN from Find existing pilot returns cleanly to Step 2 sign-in card
   nowTick = nowTick + 5

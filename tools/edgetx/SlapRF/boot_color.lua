@@ -1061,10 +1061,12 @@ local function drawColorUI(now)
       end, "CONTINUE", true, 8)
       addIconBtn(312, 178, 160, 54, "NOT ME", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         st.pickingPilot = true
+        st.claimFilter = ""
         st.claimCache = {}
         st.claimScroll = 0
         listActive = nil
         focusIdx = 0
+        sendCmd(CMD_PILOT_FILTER, 0, 0, "", "")
         lastPollTick = 0
       end, "NOT_ME", true, 8)
 
@@ -1091,10 +1093,12 @@ local function drawColorUI(now)
       end, "CREATE_PROF", true, 8)
       addIconBtn(244, 178, 228, 54, "FIND EXISTING", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         st.pickingPilot = true
+        st.claimFilter = ""
         st.claimCache = {}
         st.claimScroll = 0
         listActive = nil
         focusIdx = 0
+        sendCmd(CMD_PILOT_FILTER, 0, 0, "", "")
         lastPollTick = 0
       end, "FIND_PROF", true, 8)
 
