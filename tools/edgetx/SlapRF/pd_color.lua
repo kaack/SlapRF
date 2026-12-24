@@ -11,6 +11,7 @@ local K = {
   PAGE_BP_LINK = 0x10,
   PAGE_PRAC_LIVE = 0x13,
   PAGE_PRAC_LAPS = 0x14,
+  PAGE_PRAC_PILOT_MAIN = 0x15,
   PAGE_PRAC_PILOT_HIST = 0x16,
   PAGE_CLAIM_UID = 0x1A,
   PAGE_DIR_SESSIONS = 0x1C,
@@ -494,6 +495,9 @@ local function activePollTarget()
       return K.PAGE_PRAC_LAPS, 0x10 + sc
     end
     return K.PAGE_PRAC_LAPS, 0x1F
+  end
+  if tab == 2 and chanEditPilot ~= nil and (chanEditPilot.mode or "hub") == "hub" then
+    return K.PAGE_PRAC_PILOT_MAIN, 5
   end
   if tab == 2 and (chanEditPilot == nil or chanEditPilot.mode ~= "hub") then
     local chunkIdx = math.floor(nextPilotPollOffset() / 4)
@@ -1237,6 +1241,38 @@ local function pollTelemetry()
       uiDirty = true
       if d[4] == K.PAGE_PRAC_LIVE then parseLivePage(d)
       elseif d[4] == K.PAGE_PRAC_LAPS then parseLapsPage(d)
+      elseif d[4] == K.PAGE_PRAC_PILOT_MAIN and #d >= 56 and (d[25] or 0) == 0xFD then
+        hasEverConnected = true
+        lastServerTick = now
+        handleAck(d[9] or 0)
+        local fl = d[5] or 0
+        local rawBc = d[7] or 0
+        local bIdx = bit32.band(bit32.rshift(rawBc, 4), 0x07)
+        local cIdx = bit32.band(rawBc, 0x0F)
+        local chStr = (bIdx > 0 and cIdx > 0) and (_P.vtxBandInfo(bIdx).prefix .. tostring(cIdx)) or "--"
+        local freq = (bIdx > 0 and cIdx > 0) and _P.vtxFreq(bIdx, cIdx) or 0
+        local laps16 = (d[40] or 0) + (d[41] or 0) * 256
+        local rec3 = {}
+        for k = 0, 2 do
+          local base = 28 + k * 4
+          local lNum = (d[base] or 0) + (d[base + 1] or 0) * 256
+          local lCs = (d[base + 2] or 0) + (d[base + 3] or 0) * 256
+          if lNum > 0 and lCs > 0 then
+            rec3[#rec3 + 1] = { num = lNum, cs = lCs }
+          end
+        end
+        st.pilotHub = {
+          slot = d[6] or 0,
+          onTrack = bit32.btest(fl, 0x02),
+          ch = chStr,
+          freq = freq,
+          laps = (laps16 > 0) and laps16 or (d[18] or 0),
+          lastCs = (d[19] or 0) + (d[20] or 0) * 256,
+          pbCs = (d[21] or 0) + (d[22] or 0) * 256,
+          best3Cs = (d[23] or 0) + (d[24] or 0) * 256,
+          avgCs = (d[26] or 0) + (d[27] or 0) * 256,
+          recent3 = rec3,
+        }
       elseif d[4] == K.PAGE_PRAC_PILOT_HIST then
         local lm, ls = ensureLapsMod()
         if lm and ls then
@@ -2396,11 +2432,17 @@ local function drawColorUI(now)
               chanEditPilot = {
                 slot = slot, name = st.selPilotName, ch = st.selPilotCh,
                 laps = (sp and sp.laps) or (pObj and pObj.laps) or 0,
-                lastCs = (pObj and pObj.lastCs) or 0, mode = "hub", returnTab = 1,
+                lastCs = (pObj and pObj.lastCs) or 0,
+                bestCs = (sp and sp.bestCs) or 0,
+                best3Cs = (sp and sp.best3Cs) or 0,
+                mode = "hub", returnTab = 1,
               }
+              st.pilotHub = nil
+              sendCmd(K.CMD_PRAC_LAP_FILTER, slot, 0, nil, true)
               listActive = nil
               tab = 2
               focusIdx = 0
+              lastPollTick = 0
               uiDirty = true
             end
           end,
@@ -2944,64 +2986,91 @@ local function drawColorUI(now)
           lcd.drawText(LCD_W - 22, vcenter(ry + 1, 42, FH_SML), hr[2], C_TEXT2 + RIGHT + SMLSIZE)
         end
       elseif (chanEditPilot.mode or "hub") == "hub" then
+        local hub = (st.pilotHub and st.pilotHub.slot == chanEditPilot.slot) and st.pilotHub or nil
+        local hCh = (hub and hub.ch) or liveCh
+        local hOnTrack = (hub and hub.onTrack) or hasLive
+        local hFreq = (hub and hub.freq) or 0
+        if hFreq == 0 and hCh and hCh ~= "--" and #hCh >= 2 then
+          local pfx = string.sub(hCh, 1, 1)
+          local cNum = tonumber(string.sub(hCh, 2)) or 0
+          for _, b in ipairs(_P.VTX_BANDS) do
+            if b.prefix == pfx and cNum >= 1 and cNum <= 8 then hFreq = _P.vtxFreq(b.id, cNum); break end
+          end
+        end
+        local hLaps = (hub and hub.laps) or liveLaps
+        local hLastCs = (hub and hub.lastCs) or liveLastCs
+        local hPbCs = (hub and hub.pbCs) or (chanEditPilot.bestCs or 0)
+        local hBest3Cs = (hub and hub.best3Cs) or (chanEditPilot.best3Cs or 0)
+        local hAvgCs = (hub and hub.avgCs) or 0
+        local hRec3 = (hub and hub.recent3) or nil
+        local statusTxt = (hOnTrack and hCh ~= "--") and ("USING " .. hCh) or "IN PITS"
+        local statusCol = (hOnTrack and hCh ~= "--") and C_GOOD or C_MUTED
+        local statusBg = (hOnTrack and hCh ~= "--") and C_GOOD_BG or C_SURF2
+        local statusBrd = (hOnTrack and hCh ~= "--") and C_GOOD_BORD or C_BORDER
+
         addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
           local retTab = chanEditPilot and chanEditPilot.returnTab
           chanEditPilot = nil
+          st.pilotHub = nil
           if retTab then tab = retTab; if retTab == 1 then listActive = "run" end end
           focusIdx = (savedChanFocus and savedChanFocus > 0) and savedChanFocus or 0
           uiDirty = true
         end, true, "BACK", true, 6, C_SURF)
         buttons[#buttons].touchOnly = true
-        lcd.drawText(50, vcenter(0, 36, FH_STD), "Pilots  |  " .. clipStr(chanEditPilot.name or "Pilot", 14), C_TEXT + BOLD)
-        drawPill(396, 6, 76, 24, liveCh, hasLive and C_ACCENT or C_MUTED, hasLive and C_ACC_BG or C_SURF2, hasLive and C_ACC_BORD or C_BORDER, C_SURF)
+        lcd.drawText(50, vcenter(0, 36, FH_STD), clipStr(chanEditPilot.name or "Pilot", 16), C_TEXT + BOLD)
+        drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
-        drawBox(8, 44, LCD_W - 16, 64, C_SURF, C_BORDER, 8)
-        lcd.drawText(20, 52, clipStr(chanEditPilot.name or "Pilot", 18), C_TEXT + MIDSIZE)
-        lcd.drawText(20, 82, hasLive and ("Channel " .. liveCh) or "No channel assigned", C_MUTED + SMLSIZE)
-        lcd.drawText(LCD_W - 20, 56, liveLaps > 0 and (tostring(liveLaps) .. " LAPS") or "--", C_TEXT2 + RIGHT + BOLD)
-        lcd.drawText(LCD_W - 20, 80, "LAST " .. fmtCs(liveLastCs), (liveLastCs > 0 and C_GOOD or C_MUTED) + RIGHT + SMLSIZE)
+        -- Exact My Practice hero card
+        drawBox(8, 42, LCD_W - 16, 66, C_SURF, C_BORDER, 8)
+        lcd.drawFilledRectangle(14, 50, 3, 50, statusCol)
+        lcd.drawText(24, 48, hLaps > 0 and string.format("LAST LAP  |  %d LAPS", hLaps) or "LAST LAP  |  --", C_MUTED + SMLSIZE)
+        local lastTxt = fmtCs(hLastCs)
+        lcd.drawText(24, 67, lastTxt, C_TEXT + DBLSIZE)
 
-        local hubRows = {
-          {
-            "View Laps",
-            liveLaps > 0 and (tostring(liveLaps) .. " LAPS") or "--",
-            function()
-              lapReturnPilot = chanEditPilot
-              tab = 3
-              openPilotLaps(chanEditPilot.slot, chanEditPilot.name)
-            end,
-            "PILOT_VIEW_LAPS",
-          },
-          {
-            hasLive and "Change Channel" or "Set Channel",
-            liveCh,
-            function()
-              chanEditPilot.mode = "channel"
-              focusIdx = 0
-              uiDirty = true
-            end,
-            "PILOT_EDIT_CH",
-          },
-        }
-        if focusIdx == 0 then focusIdx = #buttons + 1 end
-        drawBox(8, 120, LCD_W - 16, 92, C_SURF, C_BORDER, 8)
-        for i = 1, #hubRows do
-          local hr = hubRows[i]
-          local ry = 123 + (i - 1) * 44
-          local rIdx = #buttons + 1
-          buttons[rIdx] = {
-            x = 10, y = ry + 1, w = LCD_W - 20, h = 42,
-            label = hr[1], target = hr[4], bypass = true,
-            action = hr[3],
-          }
-          local foc = (focusIdx == rIdx)
-          if foc then
-            lcd.drawFilledRectangle(9, ry, LCD_W - 18, 44, C_SURF2)
-            drawChevron(22, ry + 22, 1, 4, C_ACCENT)
+        lcd.drawText(LCD_W - 18, 50, (hCh ~= "--" and hCh or "--") .. (hFreq > 0 and ("  " .. tostring(hFreq)) or ""), C_TEXT + RIGHT + MIDSIZE)
+        local trackLine = (hOnTrack and hCh ~= "--") and "ON TRACK" or "IN PITS"
+        lcd.drawText(LCD_W - 18, 82, trackLine, statusCol + RIGHT + SMLSIZE)
+
+        if hRec3 and #hRec3 > 0 then
+          local rx = 24 + #lastTxt * 17 + 12
+          local maxX = (LCD_W - 18) - _P.measureTextW(trackLine, SMLSIZE, false) - 12
+          for ri = 1, math.min(3, #hRec3) do
+            local lp = hRec3[ri]
+            local lbl = "L" .. tostring(lp.num)
+            local tStr = fmtCs(lp.cs)
+            local lw = _P.measureTextW(lbl, SMLSIZE, false)
+            local tw = _P.measureTextW(tStr, SMLSIZE, false)
+            if rx + lw + 3 + tw > maxX then break end
+            local isPb = (hPbCs > 0 and lp.cs == hPbCs)
+            lcd.drawText(rx, 82, lbl, (isPb and C_WARN or C_MUTED) + SMLSIZE)
+            lcd.drawText(rx + lw + 3, 82, tStr, C_TEXT2 + SMLSIZE)
+            rx = rx + lw + 3 + tw + 10
           end
-          lcd.drawText(34, vcenter(ry + 1, 42, FH_STD), hr[1], C_TEXT + BOLD)
-          lcd.drawText(LCD_W - 22, vcenter(ry + 1, 42, FH_SML), hr[2], C_TEXT2 + RIGHT + SMLSIZE)
         end
+
+        local boxes = {
+          { t = "PERSONAL BEST", v = fmtCs(hPbCs),    c = C_TEXT },
+          { t = "BEST 3-CONSEC", v = fmtCs(hBest3Cs), c = C_TEXT },
+          { t = "AVG LAP",       v = fmtCs(hAvgCs),   c = C_TEXT },
+        }
+        for i = 1, 3 do
+          local bx = 8 + (i - 1) * 157
+          drawBox(bx, 114, 150, 60, C_SURF, C_BORDER, 8)
+          lcd.drawText(bx + 12, 121, boxes[i].t, C_MUTED + SMLSIZE)
+          lcd.drawText(bx + 12, 140, boxes[i].v, boxes[i].c + MIDSIZE)
+        end
+
+        if focusIdx == 0 then focusIdx = #buttons + 1 end
+        addIconBtn(8, 183, 228, 56, "VIEW LAPS", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+          lapReturnPilot = chanEditPilot
+          tab = 3
+          openPilotLaps(chanEditPilot.slot, chanEditPilot.name)
+        end, true, "PILOT_VIEW_LAPS", false, 8)
+        addIconBtn(244, 183, 228, 56, hOnTrack and "CHANGE CHANNEL" or "SET CHANNEL", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+          chanEditPilot.mode = "channel"
+          focusIdx = 0
+          uiDirty = true
+        end, true, "PILOT_EDIT_CH", false, 8)
       else
       -- Level 2: Pick or toggle-release channel for selected pilot (mirrors Monochrome)
       if not chanEditPilot.viewBand then

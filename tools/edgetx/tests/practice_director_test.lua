@@ -176,6 +176,16 @@ test("Practice Director Run adapts dynamic tile grid (1..8 pilots) and falls bac
     else
       assertNotContains(drawn, "PB 13.31", "row fallback (>8 pilots) does not render tile PB stat")
     end
+    if n == 4 then
+      -- Tapping first pilot tile opens My Practice-style Pilot Hub with VIEW LAPS & CHANGE CHANNEL
+      nowTick = nowTick + 20
+      drawn = captureDrawText(function() pd.run(EVT_TOUCH_TAP, { x = 80, y = 80 }) end)
+      assertContains(drawn, "PERSONAL BEST", "Pilot Hub shows PERSONAL BEST card")
+      assertContains(drawn, "BEST 3-CONSEC", "Pilot Hub shows BEST 3-CONSEC card")
+      assertContains(drawn, "AVG LAP", "Pilot Hub shows AVG LAP card")
+      assertContains(drawn, "VIEW LAPS", "Pilot Hub shows VIEW LAPS button")
+      assertContains(drawn, "CHANGE CHANNEL", "Pilot Hub shows CHANGE CHANNEL button")
+    end
   end
 end)
 

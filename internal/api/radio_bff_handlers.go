@@ -3313,6 +3313,18 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 		if page == radioPagePracPilotMain && (offset&0x0F) == 3 {
 			return s.encodePagePracPilotEventInfo(mySlot, ackSeq)
 		}
+		if page == radioPagePracPilotMain && (offset&0x80) == 0 && (offset&0x0F) == 5 {
+			ck := uid
+			if ck == "" {
+				ck = "_default"
+			}
+			s.radioMu.Lock()
+			dirSlot := s.radioPracLapPilot[ck]
+			s.radioMu.Unlock()
+			if dirSlot > 0 {
+				return s.encodePagePracPilotMyLaps(dirSlot, ackSeq)
+			}
+		}
 		if page == radioPagePracPilotHist {
 			ck := uid
 			if ck == "" {

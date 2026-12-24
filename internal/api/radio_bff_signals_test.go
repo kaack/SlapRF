@@ -476,6 +476,11 @@ func TestRadioPracPilotLapsSplitsPBAndDelete(t *testing.T) {
 	if recFilt.Code != http.StatusOK || recFilt.Body.Bytes()[1] != radioPagePracPilotHist || (recFilt.Body.Bytes()[2]&0x0F) != 1 {
 		t.Fatalf("expected 0x35 filter=2 to return Page 0x16 with Pilot 2's 1 lap, got code=%d page=0x%02X cnt=%d", recFilt.Code, recFilt.Body.Bytes()[1], recFilt.Body.Bytes()[2]&0x0F)
 	}
+	// Verify Page 0x15 offset=5 returns 0xFD My Practice stats for director-selected Pilot 2
+	hubPkt := srv.buildRadioBinaryPage(radioPagePracPilotMain, 5, uidA, 23)
+	if hubPkt[1] != radioPagePracPilotMain || hubPkt[3] != 2 || hubPkt[22] != 0xFD {
+		t.Fatalf("expected Page 0x15 offset=5 to return 0xFD stats for slot 2, got page=0x%02X slot=%d marker=0x%02X", hubPkt[1], hubPkt[3], hubPkt[22])
+	}
 	clearP2 := []byte{'S', 0x12, 21, 0x51, 0, 0}
 	rClr2 := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(clearP2))
 	rClr2.Header.Set("X-SlapRF-UID", uidA)
