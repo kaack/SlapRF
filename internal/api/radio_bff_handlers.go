@@ -4617,6 +4617,46 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 	pkt[2] = minLapU8
 	pkt[3] = radioClampU8(rules.RfSensitivityPct)
 
+	if (offset&0x80) == 0 && (offset&0x1F) >= 1 && (offset&0x1F) <= 0x0F {
+		// Companion sub-page 0xFD: Practice Director Laps Summary Directory (3 pilots x 15B)
+		// Exact 16-bit session totalLaps + per-pilot 16-bit laps, bestLapCs, best3Cs (no 255-lap cap).
+		pkt[2] = 0xFD
+		pkt[3] = ackSeq
+		pm := eng.PracticeSnapshot()
+		sess := radioBFFDisplayPractice(&pm)
+		if sess == nil {
+			return pkt
+		}
+		sumBySlot := make(map[int]domain.PilotTrackSummary, len(sess.Summaries))
+		totalLaps := 0
+		for _, sm := range sess.Summaries {
+			sumBySlot[sm.SlotIndex] = sm
+			totalLaps += sm.LapsCompleted
+		}
+		chunkIdx := int((offset & 0x1F) - 1)
+		start := chunkIdx * 3
+		if start >= len(sess.Pilots) && len(sess.Pilots) > 0 {
+			start = 0
+		}
+		pkt[4] = radioClampU8(start)
+		pkt[5] = radioClampU8(len(sess.Pilots))
+		binary.LittleEndian.PutUint16(pkt[6:8], radioClampU16(totalLaps))
+		cnt := 0
+		for i := start; i < len(sess.Pilots) && cnt < 3; i++ {
+			p := sess.Pilots[i]
+			sm := sumBySlot[p.SlotIndex]
+			best3 := computePracticeBest3Consec(sess.Laps, p.SlotIndex)
+			base := 9 + cnt*15
+			pkt[base] = radioClampU8(p.SlotIndex)
+			radioPutFixedASCII(pkt[base+1:base+9], p.Callsign)
+			binary.LittleEndian.PutUint16(pkt[base+9:base+11], radioClampU16(sm.LapsCompleted))
+			binary.LittleEndian.PutUint16(pkt[base+11:base+13], radioSecToCs(sm.BestLapSec))
+			binary.LittleEndian.PutUint16(pkt[base+13:base+15], radioSecToCs(best3))
+			cnt++
+		}
+		pkt[8] = uint8(cnt)
+		return pkt
+	}
 	isPracTrackSubPage := (offset&0x80) == 0 && ((offset&0x1F) == 0x1F || ((offset&0x18) == 0x10 && (offset&0x07) > 0))
 	if isPracTrackSubPage {
 		var scopeTID uint8

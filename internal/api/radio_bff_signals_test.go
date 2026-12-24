@@ -454,6 +454,14 @@ func TestRadioPracPilotLapsSplitsPBAndDelete(t *testing.T) {
 	if sCur := radioBFFDisplayPractice(&pmSnap); sCur == nil || len(sCur.Laps) != 1 || sCur.Laps[0].SlotIndex != 2 {
 		t.Fatalf("expected Pilot 2's 1 lap to remain untouched after Pilot 1 cleared own laps")
 	}
+	// Verify Page 0x14 sub-page 0xFD (offset=1) packs exact 16-bit totalLaps and per-pilot bestCs/best3Cs/laps
+	sumPkt := srv.buildRadioBinaryPage(radioPagePracDirLaps, 1, uidA, 22)
+	if sumPkt[2] != 0xFD {
+		t.Fatalf("expected 0xFD marker on Page 0x14 offset=1, got 0x%02X", sumPkt[2])
+	}
+	if sumPkt[5] < 1 || sumPkt[8] < 1 {
+		t.Fatalf("expected at least 1 pilot in 0xFD summary, got total=%d cnt=%d", sumPkt[5], sumPkt[8])
+	}
 	// Verify Practice Director 0x35 DIR_PRAC_LAP_FILTER selects Pilot 2 on Page 0x16 and 0x51 clears Pilot 2's laps
 	_, _ = eng.PracticeAction(tracker.PracticeActionPayload{
 		Action:           "set_director",

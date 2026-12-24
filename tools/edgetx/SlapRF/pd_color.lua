@@ -441,6 +441,26 @@ local function onLapsSeek(a0, a1)
   lastPollTick = getTime()
 end
 
+local function nextLapSummaryChunk()
+  local sc = lapMenuScroll or 0
+  local tot = st.lapSummaryTotal or st.pilotTotal or 0
+  local cache = st.lapSummaryCache
+  if not cache then
+    st.lapSummaryCache = {}
+    return math.min(14, math.floor(sc / 3))
+  end
+  if tot <= 0 then return 0 end
+  local lastVis = math.min(tot - 1, sc + 4)
+  for i = sc, lastVis do
+    if not cache[i] then return math.min(14, math.floor(i / 3)) end
+  end
+  local nextStart = (math.floor(lastVis / 3) + 1) * 3
+  if nextStart < tot and not cache[nextStart] then
+    return math.min(14, math.floor(nextStart / 3))
+  end
+  return math.min(14, math.floor(sc / 3))
+end
+
 local function activePollTarget()
   if not onboardingChecked then
     return K.PAGE_DIR_SESSIONS, 0x10 + bit32.band(nextSessPollOffset(), 0x0F)
@@ -453,6 +473,9 @@ local function activePollTarget()
       return K.PAGE_DIR_SESSIONS, 0x10 + bit32.band(nextSessPollOffset(), 0x0F)
     end
     return K.PAGE_DIR_SESSIONS, 0x10 + bit32.band(nextSessPollOffset(), 0x0F)
+  end
+  if tab == 3 and lapFilterSlot == nil then
+    return K.PAGE_PRAC_LAPS, 1 + nextLapSummaryChunk()
   end
   if tab == 3 and lapFilterSlot ~= nil then
     local lm, ls = ensureLapsMod()
@@ -711,6 +734,32 @@ end
 local function parseLapsPage(d)
   if #d < 56 then return end
   hasEverConnected = true
+  if (d[5] or 0) == 0xFD then
+    handleAck(d[6] or 0)
+    local start = d[7] or 0
+    local totPilots = d[8] or 0
+    local totLaps16 = (d[9] or 0) + (d[10] or 0) * 256
+    local cnt = math.min(3, d[11] or 0)
+    st.totalLaps = totLaps16
+    if st.lapSummaryTotal ~= totPilots or not st.lapSummaryCache then
+      st.lapSummaryCache = {}
+    end
+    st.lapSummaryTotal = totPilots
+    for i = 1, cnt do
+      local base = 12 + (i - 1) * 15
+      local slot = d[base] or 0
+      if slot > 0 then
+        st.lapSummaryCache[start + i - 1] = {
+          slot = slot,
+          name = readAscii(d, base + 1, 8),
+          laps = (d[base + 9] or 0) + (d[base + 10] or 0) * 256,
+          bestCs = (d[base + 11] or 0) + (d[base + 12] or 0) * 256,
+          best3Cs = (d[base + 13] or 0) + (d[base + 14] or 0) * 256,
+        }
+      end
+    end
+    return
+  end
   st.minLapSec = bit32.band(d[5] or 10, 0x7F)
   st.rfSensPct = d[6] or 50
   local rawCnt = d[7] or 0
@@ -1234,6 +1283,7 @@ local function pollTelemetry()
       -- Re-hydrate caches and ephemeral server-side filters after reconnect/server restart.
       st.rosterCache = {}
       st.pilotCache = {}
+      st.lapSummaryCache = {}
       wiz.rowCache = {}
       wiz.claimCache = {}
       if tab == 2 and (st.rosterActiveOnly or (st.rosterFilter or "") ~= "") then
@@ -2837,7 +2887,7 @@ local function drawColorUI(now)
       if armedNow then drawArmLockPill(286) end
       drawPill(364, 6, 108, 24, st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
 
-      local total = st.pilotTotal or 0
+      local total = st.lapSummaryTotal or st.pilotTotal or 0
       local vis = 5
       local maxSc = math.max(0, total - vis)
       if lapMenuScroll > maxSc then lapMenuScroll = maxSc end
@@ -2853,16 +2903,29 @@ local function drawColorUI(now)
       else
         if focusIdx == 0 then focusIdx = #buttons + 1 end
         drawBox(8, 42, rowW, 198, C_SURF, C_BORDER, 8)
+        -- 26px tabular header bar matching ui_laps.lua
+        lcd.drawFilledRectangle(9, 43, rowW - 2, 26, C_BG)
+        lcd.drawLine(9, 69, 8 + rowW - 1, 69, SOLID, C_BORDER)
+        local hy = vcenter(43, 26, FH_SML)
+        local bestColX = 278
+        local b3ColX = 374
+        local lapsColX = 8 + rowW - 12
+        lcd.drawText(30, hy, "PILOT", C_MUTED + SMLSIZE)
+        lcd.drawText(bestColX, hy, "BEST", C_MUTED + RIGHT + SMLSIZE)
+        lcd.drawText(b3ColX, hy, "3-CON", C_MUTED + RIGHT + SMLSIZE)
+        lcd.drawText(lapsColX, hy, "LAPS", C_MUTED + RIGHT + SMLSIZE)
+
         for i = 1, math.min(vis, total - sc) do
           local pIdx = sc + i - 1
-          local ry = 44 + (i - 1) * 39
+          local ry = 70 + (i - 1) * 34
           local rIdx = #buttons + 1
           if st.lapMenuFirstBtn == 0 then st.lapMenuFirstBtn = rIdx end
           st.lapMenuLastBtn = rIdx
-          local p = (st.pilotCache and st.pilotCache[pIdx]) or (pIdx < 4 and st.pilots[pIdx + 1] and st.pilots[pIdx + 1].slot > 0 and st.pilots[pIdx + 1]) or nil
+          local sp = st.lapSummaryCache and st.lapSummaryCache[pIdx]
+          local p = sp or (st.pilotCache and st.pilotCache[pIdx]) or (pIdx < 4 and st.pilots[pIdx + 1] and st.pilots[pIdx + 1].slot > 0 and st.pilots[pIdx + 1]) or nil
           local pObj = p
           buttons[rIdx] = {
-            x = 10, y = ry + 1, w = rowW - 4, h = 37,
+            x = 10, y = ry + 1, w = rowW - 4, h = 32,
             label = p and p.name or "Loading...", target = p and ("LAP_FILTER_" .. tostring(p.slot)) or ("LAP_FILTER_LOAD_" .. tostring(i)), bypass = true,
             isLapMenuRow = true, rowPos = i,
             action = function()
@@ -2874,16 +2937,34 @@ local function drawColorUI(now)
           }
           local foc = (focusIdx == rIdx)
           if foc then
-            lcd.drawFilledRectangle(9, ry, rowW - 2, 39, C_SURF2)
-            drawChevron(22, ry + 19, 1, 4, C_ACCENT)
+            lcd.drawFilledRectangle(9, ry, rowW - 2, 34, C_SURF2)
+            drawChevron(18, ry + 17, 1, 4, C_ACCENT)
           elseif i > 1 then
             lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
           end
           if p then
-            lcd.drawText(34, vcenter(ry + 1, 37, FH_STD), clipStr(p.name, 16), C_TEXT + BOLD)
-            lcd.drawText(8 + rowW - 14, vcenter(ry + 1, 37, FH_SML), p.laps > 0 and (tostring(p.laps) .. " LAPS") or "--", C_TEXT2 + RIGHT + SMLSIZE)
+            lcd.drawText(30, vcenter(ry, 34, FH_STD), clipStr(p.name, 14), C_TEXT)
+            local sy = vcenter(ry, 34, FH_SML)
+            local bCs = sp and sp.bestCs or 0
+            if bCs > 0 then
+              local dotX = bestColX - 18
+              lcd.drawText(dotX, sy, tostring(math.floor(bCs / 100)), C_GOOD + RIGHT + SMLSIZE)
+              lcd.drawText(dotX, sy, string.format(".%02d", bCs % 100), C_GOOD + SMLSIZE)
+            else
+              lcd.drawText(bestColX, sy, "--", C_MUTED + RIGHT + SMLSIZE)
+            end
+            local b3Cs = sp and sp.best3Cs or 0
+            if b3Cs > 0 then
+              local dotX = b3ColX - 18
+              lcd.drawText(dotX, sy, tostring(math.floor(b3Cs / 100)), C_TEXT2 + RIGHT + SMLSIZE)
+              lcd.drawText(dotX, sy, string.format(".%02d", b3Cs % 100), C_TEXT2 + SMLSIZE)
+            else
+              lcd.drawText(b3ColX, sy, "--", C_MUTED + RIGHT + SMLSIZE)
+            end
+            local lCnt = sp and sp.laps or (p.laps or 0)
+            lcd.drawText(lapsColX, sy, lCnt > 0 and tostring(lCnt) or "--", C_TEXT + RIGHT + SMLSIZE)
           else
-            lcd.drawText(34, vcenter(ry + 1, 37, FH_SML), "Loading...", C_MUTED + SMLSIZE)
+            lcd.drawText(30, vcenter(ry, 34, FH_SML), "...", C_MUTED + SMLSIZE)
           end
         end
         if hasBar then

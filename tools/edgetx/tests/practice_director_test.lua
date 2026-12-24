@@ -28,12 +28,39 @@ test("Practice Director Laps pilot chooser removes All Pilots and opens shared u
   pd.run(EVT_VIRTUAL_NEXT, nil)
   pd.run(EVT_VIRTUAL_NEXT, nil)
   pd.run(EVT_VIRTUAL_NEXT, nil)
+  -- Push Page 0x14 sub-page 0xFD (Practice Director Laps Summary: exact 16-bit totalLaps=1947, per-pilot laps>255, BEST & 3-CON)
+  local sumPkt = { 0xEA, 0xCE, 0x53, 0x14, 0xFD, 0, 0, 2, 1947 % 256, math.floor(1947 / 256), 2 }
+  -- Pilot 1 (slot=1, "FAERRY  ", laps=488, bestCs=1281, best3Cs=3912)
+  sumPkt[12] = 1
+  local n1 = "FAERRY  "
+  for i = 1, 8 do sumPkt[12 + i] = string.byte(n1, i) end
+  sumPkt[21] = 488 % 256; sumPkt[22] = math.floor(488 / 256)
+  sumPkt[23] = 1281 % 256; sumPkt[24] = math.floor(1281 / 256)
+  sumPkt[25] = 3912 % 256; sumPkt[26] = math.floor(3912 / 256)
+  -- Pilot 2 (slot=9, "OneEye  ", laps=483, bestCs=584, best3Cs=2698)
+  sumPkt[27] = 9
+  local n2 = "OneEye  "
+  for i = 1, 8 do sumPkt[27 + i] = string.byte(n2, i) end
+  sumPkt[36] = 483 % 256; sumPkt[37] = math.floor(483 / 256)
+  sumPkt[38] = 584 % 256; sumPkt[39] = math.floor(584 / 256)
+  sumPkt[40] = 2698 % 256; sumPkt[41] = math.floor(2698 / 256)
+  for i = 42, 56 do sumPkt[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = sumPkt }
   nowTick = nowTick + 20
   local drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
   assertContains(drawn, "Laps", "Laps pilot chooser header")
+  assertContains(drawn, "1947 LAPS", "title pill must show exact 16-bit session totalLaps (>255)")
+  assertContains(drawn, "PILOT", "PILOT column header")
+  assertContains(drawn, "BEST", "BEST column header")
+  assertContains(drawn, "3-CON", "3-CON column header")
+  assertContains(drawn, "LAPS", "LAPS column header")
   assertNotContains(drawn, "All Pilots", "All Pilots option must be removed from Practice Director Laps")
   assertContains(drawn, "FAERRY", "first pilot should appear in chooser")
+  assertContains(drawn, "488", "FAERRY exact 16-bit lap count > 255")
   assertContains(drawn, "OneEye", "second pilot should appear in chooser")
+  assertContains(drawn, "483", "OneEye exact 16-bit lap count > 255")
+  assertContains(drawn, ".84", "OneEye best lap centiseconds displayed")
+  assertContains(drawn, ".98", "OneEye best 3-consec centiseconds displayed")
 
   -- Select first pilot (FAERRY) -> enters shared ui_laps table
   local lastAck = 0
