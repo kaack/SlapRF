@@ -33,6 +33,7 @@ local CMD_BP_SET_AUTH      = 0x07
 local CMD_BP_SET_SERVER_IP = 0x08
 local CMD_BP_WIFI_RECALL   = 0x09
 local CMD_BP_SET_PHRASE    = 0x0C
+local CMD_BP_STOP_AP       = 0x0D
 
 local CMD_DIR_SELECT_RACE  = 0x31
 local CMD_DIR_SELECT_PRAC  = 0x33
@@ -607,7 +608,9 @@ local function parseBackpackStatus(d)
   if #d < 12 then return end
   local now = getTime()
   lastBpTick = now
+  local prevWifiState = bpWifiState
   bpWifiState = d[5] or 0
+  if prevWifiState == 2 and bpWifiState ~= 2 then focusIdx = 0 end
   bpIp = string.format("%d.%d.%d.%d", d[7] or 0, d[8] or 0, d[9] or 0, d[10] or 0)
   if #d >= 16 then
     bpFlags = d[11] or 0
@@ -644,7 +647,9 @@ local function parseBackpackWifiList(d)
   if #d < 54 then return end
   local now = getTime()
   lastBpTick = now
+  local prevWifiState = bpWifiState
   bpWifiState = d[5] or 0
+  if prevWifiState == 2 and bpWifiState ~= 2 then focusIdx = 0 end
   local fl = d[6] or 0
   wifiMgr.serverKnown = bit32.btest(fl, 0x01)
   wifiMgr.scanning    = bit32.btest(fl, 0x02)
@@ -793,7 +798,7 @@ local function getNetCtx()
       C = { BG=C_BG, SURF=C_SURF, SURF2=C_SURF2, SURF3=C_SURF3, ACT_SEC=C_ACT_SEC, BORDER=C_BORDER, BORD_HI=C_BORD_HI, BORD_SEC=C_BORD_SEC, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, ACC_BORD=C_ACC_BORD, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, WARN=C_WARN, WARN_BG=C_WARN_BG, BAD=C_BAD, BAD_BG=C_BAD_BG, BAD_BORD=C_BAD_BORD, DIS_BG=C_DIS_BG, DIS_BORD=C_DIS_BORD, DIS_TEXT=C_DIS_TEXT },
       drawBox = drawBox, drawPill = drawPill, drawDotsPill = drawDotsPill, clipStr = clipStr,
       addBtn = addBtn, addIconBtn = addIconBtn, addNavBtn = addNavBtn, addPillBtn = addPillBtn,
-      CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET,
+      CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET, CMD_BP_STOP_AP = CMD_BP_STOP_AP,
       appTitle = "SlapRF Link", splashBadge = "SLAPRF LINK", splashPillW = 136,
       srvLabel = "3. SlapRF Server", discoverTitle = "DISCOVERING SLAPRF SERVER",
       discoverSub = "Automatic LAN discovery via mDNS (_slaprf._tcp) & UDP :5489",
@@ -915,6 +920,12 @@ local function drawColorUI(now)
 
   if kbMode then
     _N.drawKeyboard(getNetCtx(), now)
+    if _ovOpen then focusIdx = _savedFocus end
+    renderOverlay()
+    return
+  end
+  if bpWifiState == 2 then
+    _N.drawApMode(getNetCtx(), now)
     if _ovOpen then focusIdx = _savedFocus end
     renderOverlay()
     return
@@ -1437,9 +1448,10 @@ local function handleEvents(event, touch)
   end
 
   if kbMode and _N.handleKbEvent(getNetCtx(), event, touch) then uiDirty = true; return false end
-  if wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then uiDirty = true; return false end
+  if bpWifiState ~= 2 and wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then uiDirty = true; return false end
 
   if event == EVT_VIRTUAL_EXIT then
+    if bpWifiState == 2 then return true end
     if reentry and reentry.active then
       reentry = nil; focusIdx = 0; openWifiManager(true); return false
     end
@@ -1553,6 +1565,8 @@ local function pollTick(now)
         lastPollTick = 0
         uiDirty = true
         return
+      elseif lastBpTick > 0 and bpWifiState == 2 then
+        reentry.phaseTick = now
       elseif (lastBpTick > 0 and bpWifiState ~= 1 and elapsed >= 120) or elapsed >= 300 then
         reentry.errCode = "wifi"
         reentry.errMsg = (lastBpTick == 0) and "No backpack link" or "Not connected"

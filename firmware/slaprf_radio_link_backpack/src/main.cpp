@@ -74,6 +74,7 @@ static constexpr uint8_t CMD_BP_WIFI_GET_PASS       = 0x09;
 static constexpr uint8_t CMD_BP_TRACE               = 0x0A;
 static constexpr uint8_t CMD_BP_WIFI_JOIN_DIRECT    = 0x0B;
 static constexpr uint8_t CMD_BP_SET_PHRASE          = 0x0C;
+static constexpr uint8_t CMD_BP_STOP_AP             = 0x0D;
 
 static char gTraceLog[16][48];
 static uint8_t gTraceHead = 0;
@@ -950,9 +951,9 @@ static void sendCrsfToRadio(const uint8_t *payload, uint8_t payloadLen)
 
 static uint8_t computeBpWifiState()
 {
+  if (gApActive && !gManualConnectPending) return 2;
   if (WiFi.status() == WL_CONNECTED) return 1;
   if (gWifiAuthFailed) return 3;
-  if (gApActive && !gManualConnectPending) return 2;
   return 0;
 }
 
@@ -981,15 +982,15 @@ static void sendLocalLinkStatusToRadio()
   IPAddress ip(0, 0, 0, 0);
   uint8_t rssiAbs = 0;
   pkt[2] = computeBpWifiState();
-  if (WiFi.status() == WL_CONNECTED)
+  if (gApActive && !gManualConnectPending)
+  {
+    ip = WiFi.softAPIP();
+  }
+  else if (WiFi.status() == WL_CONNECTED)
   {
     ip = WiFi.localIP();
     int32_t rssi = WiFi.RSSI();
     rssiAbs = (rssi < 0 && rssi > -127) ? (uint8_t)(-rssi) : 0;
-  }
-  else if (gApActive)
-  {
-    ip = WiFi.softAPIP();
   }
   pkt[3] = rssiAbs;
   pkt[4] = ip[0];
@@ -1003,7 +1004,11 @@ static void sendLocalLinkStatusToRadio()
 
   const char *activeSsid = "";
   String liveSsid;
-  if (WiFi.status() == WL_CONNECTED)
+  if (gApActive && !gManualConnectPending)
+  {
+    activeSsid = gApSsid;
+  }
+  else if (WiFi.status() == WL_CONNECTED)
   {
     liveSsid = WiFi.SSID();
     activeSsid = liveSsid.c_str();
@@ -1203,6 +1208,33 @@ static void parseHostAndPort(const char *raw, char *outHost, size_t hostCap, uin
 
 static bool handleLocalBackpackCommand(uint8_t seq, uint8_t cmd, uint8_t arg0, uint8_t arg1, const uint8_t *payload, uint8_t payloadLen)
 {
+  if (cmd == CMD_BP_STOP_AP)
+  {
+    gBpAckSeq = seq;
+    if (gApActive)
+    {
+      WiFi.softAPdisconnect(true);
+      gApActive = false;
+    }
+    gWifiAdminUnlocked = false;
+    gWifiSleptIdle = false;
+    if (WiFi.status() == WL_CONNECTED)
+    {
+      WiFi.mode(WIFI_STA);
+    }
+    else if (gCfg.savedCount > 0 && gCfg.savedNets[0].ssid[0] != 0)
+    {
+      connectToWifi(gCfg.savedNets[0].ssid, gCfg.savedNets[0].pass, false);
+    }
+    else
+    {
+      WiFi.mode(WIFI_STA);
+      triggerAsyncWifiScan(false, 2);
+    }
+    logBpTrace("STOP_AP");
+    sendLocalLinkStatusToRadio();
+    return true;
+  }
   if (cmd == CMD_BP_SET_PHRASE)
   {
     gBpAckSeq = seq;
