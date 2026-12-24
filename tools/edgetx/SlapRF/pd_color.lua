@@ -504,6 +504,15 @@ local function activePollTarget()
     return K.PAGE_PRAC_LIVE, 0x10 + bit32.band(chunkIdx, 0x0F)
   end
   if tab == 1 then
+    -- Prioritize missing pilotCache rows first so pilots 5..8 appear immediately before alternating 0xFD stats
+    local pTot = st.pilotTotal or 0
+    local pSc = (pTot <= 8) and 0 or (st.pilotScroll or 0)
+    local pEnd = math.min(pTot - 1, pSc + ((pTot <= 8) and 7 or 5))
+    for i = pSc, pEnd do
+      if not (st.pilotCache and st.pilotCache[i]) then
+        return K.PAGE_PRAC_LIVE, 0x80 + bit32.band(math.floor(i / 4) * 4, 0x1F)
+      end
+    end
     st.runPollAlt = 1 - (st.runPollAlt or 0)
     if st.runPollAlt == 1 then
       return K.PAGE_PRAC_LAPS, 1 + nextLapSummaryChunk()
@@ -738,8 +747,8 @@ local function parseLivePage(d)
   -- If the current visible window still has uncached rows (e.g. Overview shows 6 rows while each 0x13 frame carries 4),
   -- immediately schedule the next chunk poll instead of waiting for the 1s heartbeat.
   if (tab == 1 or tab == 2 or (tab == 3 and lapFilterSlot == nil)) and st.pilotTotal > 4 then
-    local sc = (tab == 3) and (lapMenuScroll or 0) or (st.pilotScroll or 0)
-    local vis = (tab == 1) and 6 or 5
+    local sc = (tab == 3) and (lapMenuScroll or 0) or ((tab == 1 and st.pilotTotal <= 8) and 0 or (st.pilotScroll or 0))
+    local vis = (tab == 1) and ((st.pilotTotal <= 8) and 8 or 6) or 5
     for i = sc, math.min(st.pilotTotal - 1, sc + vis - 1) do
       if not st.pilotCache[i] then
         lastPollTick = 0
@@ -1453,7 +1462,21 @@ local function pollTelemetry()
   local inLapsTbl = (not wizMode) and (not wifiMgr.open) and (tab == 3) and (lapFilterSlot ~= nil) and (st.lapsState ~= nil)
   local lapsVis = inLapsTbl and st.lapsState.histNeedVis
   local lapsWarm = inLapsTbl and st.lapsState.histPrefetching
-  local pollPeriod = kbMode and 90 or (lapsVis and 2 or (lapsWarm and 4 or (isSigTab and 10 or (fastScan and 55 or 40))))
+  local fastHydrate = false
+  if (not wizMode) and (not wifiMgr.open) and ((tab == 1) or (tab == 3 and lapFilterSlot == nil)) then
+    local pTot = st.lapSummaryTotal or st.pilotTotal or 0
+    if pTot > 0 then
+      local sc = (tab == 1 and pTot <= 8) and 0 or ((tab == 3) and (lapMenuScroll or 0) or (st.pilotScroll or 0))
+      local span = (tab == 1 and pTot <= 8) and 7 or 4
+      for i = sc, math.min(pTot - 1, sc + span) do
+        if (tab == 1 and not (st.pilotCache and st.pilotCache[i])) or not (st.lapSummaryCache and st.lapSummaryCache[i]) then
+          fastHydrate = true
+          break
+        end
+      end
+    end
+  end
+  local pollPeriod = kbMode and 90 or (lapsVis and 2 or ((lapsWarm or fastHydrate) and 3 or (isSigTab and 10 or (fastScan and 55 or 40))))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, poff = activePollTarget()

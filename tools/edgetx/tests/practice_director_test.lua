@@ -241,3 +241,40 @@ test("Practice Director Run clock runs smoothly natively and freezes when paused
   drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end) -- leave Run to menu
   assertContains(drawn, "Practice Director", "second RTN returns to Practice Director menu")
 end)
+
+test("Practice Director Run hydrates pilots 5..8 immediately at 30ms burst cadence", function()
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  local function makeChunk(startIdx)
+    local d = { 0xEA, 0xCE, 0x53, 0x13, 0x01, startIdx, 12, 0, 1, 0, 8, 0 }
+    for j = 0, 3 do
+      local idx = startIdx + j
+      local nm = string.format("P%-5d", idx + 1)
+      local base = 12 + j * 11
+      for k = 1, 6 do d[base + k] = string.byte(nm, k) end
+      d[base + 7] = 0x80 + 0x10 + (idx + 1)
+      d[base + 8] = idx + 1
+      d[base + 9] = 10
+      d[base + 10] = 0x34; d[base + 11] = 0x05
+    end
+    for i = #d + 1, 56 do d[i] = 0 end
+    return d
+  end
+  onTxPush = function(cmd, pkt)
+    if cmd == 0x2D and pkt and pkt[6] == 0x01 and pkt[7] == 0x13 then
+      local off = bit32.band(pkt[8] or 0, 0x1F)
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeChunk(off) }
+    end
+  end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeChunk(0) }
+  nowTick = nowTick + 20
+  pd.run(0, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  nowTick = nowTick + 1
+  pd.run(EVT_VIRTUAL_ENTER, nil) -- enter Run with 8 pilots (only 1..4 cached) -> immediately polls 4..7
+  -- Within 4 ticks (40ms), pilots 5..8 must be fetched and rendered!
+  nowTick = nowTick + 4
+  local drawn = captureDrawText(function() pd.run(0, nil) end)
+  assertContains(drawn, "P8", "pilot 8 must hydrate immediately within 40ms on Run tab")
+end)
