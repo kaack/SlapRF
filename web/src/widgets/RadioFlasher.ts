@@ -441,9 +441,9 @@ export class RadioFlasher extends Component {
       this.progress = { stage: "connecting", percent: 10, detail: "Select your radio SD card drive (NO NAME or EDGETX)…" };
       this.updateProgressDom();
       const picker = (window as unknown as {
-        showDirectoryPicker: (opts?: { mode?: "read" | "readwrite" }) => Promise<DirectoryHandleLike>;
+        showDirectoryPicker: (opts?: { id?: string; mode?: "read" | "readwrite" }) => Promise<DirectoryHandleLike>;
       }).showDirectoryPicker;
-      const dirHandle = await picker({ mode: "readwrite" });
+      const dirHandle = await picker({ id: "slaprf-edgetx-sd", mode: "readwrite" });
       const res = await installEdgeTXLuaToDirectory(dirHandle, bundle, (p) => {
         this.progress = p;
         this.updateProgressDom();
