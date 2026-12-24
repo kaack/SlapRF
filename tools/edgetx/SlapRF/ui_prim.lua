@@ -3,7 +3,7 @@
 local M = {}
 
 local FH_STD = 17
-local FH_SML = 14
+local FH_SML = 16
 local FH_TIN = 10
 
 function M.vcenter(y, h, fh)
