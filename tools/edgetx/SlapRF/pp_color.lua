@@ -2476,9 +2476,9 @@ local function drawColorUI(now)
 
     local inLaps = (listActive == "laps")
     local hasDel = (me.selLap ~= nil and me.selLap.scratched == true and tot > 0)
-    local hasClear = (not hasDel and tot > 0)
-    local hasTop = (sc > 0 and tot > 0)
-    local pillCnt = ((hasDel or hasClear) and 1 or 0) + (hasTop and 1 or 0)
+    local hasTop = (not hasDel and sc > 0 and tot > 0)
+    local hasClear = (not hasDel and not hasTop and tot > 0)
+    local pillCnt = (hasDel or hasTop or hasClear) and 1 or 0
     local prevPillCnt = me.hadTopPills or 0
     if pillCnt ~= prevPillCnt and focusIdx >= 2 then
       focusIdx = math.max(2, focusIdx + (pillCnt - prevPillCnt))
@@ -2490,7 +2490,8 @@ local function drawColorUI(now)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Laps", C_TEXT + BOLD)
     if hasDel then
       local dl = me.selLap
-      addPillBtn(128, 6, 66, 24, "DELETE", C_SURF2, C_TEXT, C_BORD_HI, function()
+      local delLbl = "DELETE L" .. tostring(dl.num or 0)
+      addPillBtn(148, 6, 106, 24, delLbl, C_SURF2, C_TEXT, C_BORD_HI, function()
         me.selLap = nil
         me.lapCache = {}
         me.splitCache = {}
@@ -2502,15 +2503,7 @@ local function drawColorUI(now)
         uiDirty = true
       end, "LAPS_DEL_PILL", C_SURF)
       buttons[#buttons].touchOnly = inLaps
-    elseif hasClear then
-      addPillBtn(128, 6, 66, 24, "CLEAR", C_SURF2, C_TEXT2, C_BORDER, function()
-        me.clearLapsConfirm = true
-        focusIdx = 1
-        uiDirty = true
-      end, "LAPS_CLEAR_PILL", C_SURF)
-      buttons[#buttons].touchOnly = inLaps
-    end
-    if hasTop then
+    elseif hasTop then
       addPillBtn(200, 6, 54, 24, "TOP", C_SURF2, C_TEXT, C_BORD_HI, function()
         me.histScroll = 0
         ensureHistBase(0)
@@ -2519,6 +2512,13 @@ local function drawColorUI(now)
         lastPollTick = 0
         uiDirty = true
       end, "LAPS_TOP_PILL", C_SURF)
+      buttons[#buttons].touchOnly = inLaps
+    elseif hasClear then
+      addPillBtn(162, 6, 92, 24, "CLEAR ALL", C_SURF2, C_TEXT2, C_BORDER, function()
+        me.clearLapsConfirm = true
+        focusIdx = 1
+        uiDirty = true
+      end, "LAPS_CLEAR_PILL", C_SURF)
       buttons[#buttons].touchOnly = inLaps
     end
     if (me.pbLapIdx or 4095) < 4095 and tot > 0 then

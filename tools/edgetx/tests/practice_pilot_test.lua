@@ -131,15 +131,17 @@ test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and
   nowTick = nowTick + 20
   pp.run(0, nil)
 
-  -- Tap BEST pill, scratch directly via ENTER, verify DELETE pill, tap DELETE
+  -- Tap BEST pill, scratch directly via ENTER, verify single contextual pill becomes "DELETE L1", tap it
   pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
   pp.run(EVT_VIRTUAL_ENTER, nil)
   nowTick = nowTick + 20
   local drawn = captureDrawText(function() pp.run(0, nil) end)
-  assertContains(drawn, "DELETE", "DELETE pill should appear when focused lap is scratched")
-  pp.run(EVT_TOUCH_TAP, { x = 160, y = 18 })
+  assertContains(drawn, "DELETE L1", "contextual pill should show DELETE L1 when Lap 1 is scratched")
+  assertNotContains(drawn, "CLEAR ALL", "CLEAR ALL should not show alongside DELETE L1")
+  assertNotContains(drawn, "TOP", "TOP should not show alongside DELETE L1")
+  pp.run(EVT_TOUCH_TAP, { x = 200, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
 
@@ -167,10 +169,16 @@ test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and
   drawn = captureDrawText(function() pp.run(0, nil) end)
   assertContains(drawn, "Laps", "first RTN should exit Laps table, not leave Laps page")
 
-  pp.run(EVT_TOUCH_TAP, { x = 160, y = 18 })
+  -- Scrolled down -> contextual pill is TOP; tapping TOP jumps to top and morphs pill to CLEAR ALL
+  assertContains(drawn, "TOP", "contextual pill should show TOP when scrolled down")
+  pp.run(EVT_TOUCH_TAP, { x = 225, y = 18 })
   nowTick = nowTick + 20
   drawn = captureDrawText(function() pp.run(0, nil) end)
-  assertContains(drawn, "CLEAR YOUR LAPS?", "CLEAR pill should open confirmation modal")
+  assertContains(drawn, "CLEAR ALL", "contextual pill should morph to CLEAR ALL at top")
+  pp.run(EVT_TOUCH_TAP, { x = 208, y = 18 })
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pp.run(0, nil) end)
+  assertContains(drawn, "CLEAR YOUR LAPS?", "CLEAR ALL pill should open confirmation modal")
   pp.run(EVT_VIRTUAL_EXIT, nil)
 end)
 
@@ -241,10 +249,11 @@ test("240-lap PB jump + fast scroll down & back up never shows '...' loading", f
   nowTick = nowTick + 20
   pp.run(0, nil)
 
-  -- Tap BEST pill -> jumps to PB idx 210
+  -- Tap BEST pill -> jumps to PB idx 210 (contextual pill becomes TOP, hiding CLEAR ALL)
   nowTick = nowTick + 2
   local drawn = captureDrawText(function() pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 }) end)
-  assertContains(drawn, "TOP", "TOP pill should appear after jumping to PB idx 210")
+  assertContains(drawn, "TOP", "contextual pill should morph to TOP after jumping to PB idx 210")
+  assertNotContains(drawn, "CLEAR ALL", "CLEAR ALL should hide while scrolled down")
   assertNotContains(drawn, "...", "0x50 relVis reply should populate visible PB rows immediately")
 
   -- Fast scroll DOWN 20 rows, then fast scroll UP 40 rows
@@ -259,9 +268,10 @@ test("240-lap PB jump + fast scroll down & back up never shows '...' loading", f
     assertNotContains(drawn, "...", "fast upward scroll step " .. tostring(step))
   end
 
-  -- Tap TOP pill -> back to top
+  -- Tap TOP pill -> back to top (contextual pill morphs back to CLEAR ALL)
   nowTick = nowTick + 2
   drawn = captureDrawText(function() pp.run(EVT_TOUCH_TAP, { x = 225, y = 18 }) end)
   assertNotContains(drawn, "TOP", "TOP pill should hide after jumping back to top")
+  assertContains(drawn, "CLEAR ALL", "contextual pill should morph back to CLEAR ALL at top")
   assertNotContains(drawn, "...", "visible top rows should hydrate immediately")
 end)
