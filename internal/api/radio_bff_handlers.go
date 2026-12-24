@@ -7457,10 +7457,34 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 		flags |= 0x80
 	}
 	pkt[3] = flags
-	pkt[4] = snap.TimerID
+	pkt[4] = (snap.TimerID & 0x0F) | ((snap.ScaleMode & 0x03) << 4)
 	binary.LittleEndian.PutUint16(pkt[5:7], snap.Seq)
-	pkt[7] = dbmToRssiLevel6(float64(snap.EnterDbm))
-	pkt[8] = dbmToRssiLevel6(float64(snap.ExitDbm))
+
+	valToLevel6 := func(v float32) uint8 {
+		switch snap.ScaleMode {
+		case tracker.SignalScaleNode255:
+			lvl := int(math.Round(float64(v) / 4.0))
+			if lvl < 0 {
+				lvl = 0
+			} else if lvl > 63 {
+				lvl = 63
+			}
+			return uint8(lvl)
+		case tracker.SignalScaleLapRF:
+			lvl := int(math.Round(float64(v) / 50.0))
+			if lvl < 0 {
+				lvl = 0
+			} else if lvl > 63 {
+				lvl = 63
+			}
+			return uint8(lvl)
+		default:
+			return dbmToRssiLevel6(float64(v))
+		}
+	}
+
+	pkt[7] = valToLevel6(snap.EnterDbm)
+	pkt[8] = valToLevel6(snap.ExitDbm)
 	pkt[9] = uint8(snap.SampleCount)
 
 	var customMask uint8
@@ -7479,7 +7503,12 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 	pkt[53] = customMask
 
 	var raw [44]uint8
-	noiseLvl := dbmToRssiLevel6(-93.0)
+	noiseLvl := valToLevel6(-93.0)
+	if snap.ScaleMode == tracker.SignalScaleNode255 {
+		noiseLvl = valToLevel6(30.0)
+	} else if snap.ScaleMode == tracker.SignalScaleLapRF {
+		noiseLvl = valToLevel6(100.0)
+	}
 	for i := range raw {
 		raw[i] = noiseLvl
 	}
@@ -7488,7 +7517,7 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 			smps := snap.Pilots[snap.SoloIdx].Samples
 			cxs := snap.Pilots[snap.SoloIdx].Crossings
 			for k := 0; k < len(smps) && k < 44; k++ {
-				raw[k] = dbmToRssiLevel6(float64(smps[k]))
+				raw[k] = valToLevel6(smps[k])
 			}
 			var cx1, cx2 uint8
 			for k := len(cxs) - 1; k >= 0; k-- {
@@ -7511,7 +7540,7 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 			cxs := snap.Pilots[i].Crossings
 			base := i * 11
 			for k := 0; k < len(smps) && k < 11; k++ {
-				raw[base+k] = dbmToRssiLevel6(float64(smps[k]))
+				raw[base+k] = valToLevel6(smps[k])
 				if k < len(cxs) && cxs[k] {
 					cxIdx[i] = uint8(k + 1)
 				}

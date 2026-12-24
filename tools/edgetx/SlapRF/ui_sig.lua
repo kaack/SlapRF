@@ -30,8 +30,15 @@ local function decodeBandChAbove(bc)
   return txt, above
 end
 
-local function levelToDbm(lvl)
-  return -98 + (lvl or 0)
+local function formatLevel(scaleMode, lvl, withUnit)
+  local v = lvl or 0
+  if scaleMode == 1 then
+    return tostring(v * 4)
+  elseif scaleMode == 2 then
+    return tostring(v * 50)
+  end
+  local dbm = -98 + v
+  return withUnit and (tostring(dbm) .. "dB") or tostring(dbm)
 end
 
 local function newPilotTrace()
@@ -42,6 +49,7 @@ function M.newState()
   return {
     scope = 0,        -- 0 = All (up to 4 pilots), 1..4 = Solo pilot 1..4
     gateTimerId = 0,
+    scaleMode = 0,    -- 0=dBm (SlapRF), 1=0..255 (RH/FPVGate), 2=LapRF (single threshold)
     gateOnline = false,
     isRace = false,
     isSolo = false,
@@ -56,6 +64,7 @@ function M.newState()
     dragMode = nil,   -- nil | "ent" | "ext" (Color chart jog-wheel drag handle)
     paused = false,   -- freeze waveform to inspect & tune Enter/Exit on past crossings
     panBack = 0,      -- samples panned backward from newest when paused (0..RING_MAX-VIEW_LEN)
+    passIdx = 0,      -- 0 = LIVE, 1..N = focused chronological pass index
     lastStepTick = 0,
     stepPeriod = 10,
     scrollFrac = 0,
@@ -70,6 +79,7 @@ function M.resetBuffers(sig)
   sig.primed = false
   sig.paused = false
   sig.panBack = 0
+  sig.passIdx = 0
   sig.lastStepTick = getTime and getTime() or 0
   for i = 1, 4 do
     local p = sig.pilots[i]
@@ -132,7 +142,9 @@ function M.parseFrame(sig, d, handleAck)
   sig.isSolo = isSolo
   sig.soloIdx = soloIdx
   sig.isRace = bit32.btest(fl, 0x80)
-  sig.gateTimerId = d[7] or 0
+  local gtByte = d[7] or 0
+  sig.gateTimerId = bit32.band(gtByte, 0x0F)
+  sig.scaleMode   = bit32.band(bit32.rshift(gtByte, 4), 0x03)
 
   local seq = (d[8] or 0) + (d[9] or 0) * 256
   if not sig.dragMode then
@@ -406,26 +418,46 @@ function M.drawColor(sig, ctx)
   local cardX, cardY, cardW, cardH = 8, 42, LCD_W - 16, 222
   drawBox(cardX, cardY, cardW, cardH, C.SURF, C.BORDER, 8)
 
-  -- Compute history pan bounds for centered < LIVE > control
+  -- Collect chronological passes (crossings) across visible pilot(s) in the 30s buffer
   local maxCount = 0
+  local rawCross = {}
   for i = 1, pCount do
     if (not showSolo) or (sig.scope == i) then
       local p = sig.pilots[i]
-      if p and p.slot > 0 and p.count > maxCount then maxCount = p.count end
+      if p and p.slot > 0 then
+        if p.count > maxCount then maxCount = p.count end
+        for k = 1, p.count do
+          local _, isCross = getSample(p, k)
+          if isCross then
+            -- Store age from newest sample so multi-pilot rings align chronologically
+            rawCross[#rawCross + 1] = p.count - k
+          end
+        end
+      end
     end
   end
+  -- Sort oldest -> newest (largest age -> smallest age) and deduplicate crossings within 3 samples
+  table.sort(rawCross, function(a, b) return a > b end)
+  local passes = {}
+  for i = 1, #rawCross do
+    local age = rawCross[i]
+    if #passes == 0 or (passes[#passes] - age) > 3 then
+      passes[#passes + 1] = age
+    end
+  end
+
   local maxPan = math.max(0, maxCount - VIEW_LEN)
   if (sig.panBack or 0) > maxPan then sig.panBack = maxPan end
   if (sig.panBack or 0) < 0 then sig.panBack = 0 end
   local panBack = sig.paused and (sig.panBack or 0) or 0
 
-  -- Top-center inside chart: <  LIVE  > (mimics mobile web Signals scrub bar)
+  -- Top-center inside chart: [◀]  LIVE / PASS i/N  [▶]
   local canScrub = (sig.gateTimerId > 0 and sig.gateOnline)
   local midX = cardX + math.floor(cardW / 2)
   local barY = cardY + 5
   local barH = 19
   local navW = 24
-  local ctrW = 62
+  local ctrW = 68
   local leftX = midX - math.floor(ctrW / 2) - navW - 3
   local ctrX  = midX - math.floor(ctrW / 2)
   local rightX = ctrX + ctrW + 3
@@ -433,6 +465,7 @@ function M.drawColor(sig, ctx)
   local function resumeLive()
     sig.paused = false
     sig.panBack = 0
+    sig.passIdx = 0
     sig.seq = nil
     sig.primed = false
     for i = 1, 4 do
@@ -441,51 +474,84 @@ function M.drawColor(sig, ctx)
     end
   end
 
+  local function jumpToPass(idx)
+    if idx < 1 or idx > #passes then return end
+    sig.paused = true
+    sig.passIdx = idx
+    local age = passes[idx]
+    -- Center the pass peak in the 64-sample viewport
+    local desired = age - math.floor(VIEW_LEN / 2)
+    sig.panBack = math.max(0, math.min(maxPan, desired))
+  end
+
   if canScrub then
-    -- Left scrub button (<): pauses & steps backward through 30s history
-    local canLeft = (panBack < maxPan)
+    -- Left chevron button: jump to previous chronological pass (or pan left if no passes yet)
+    local hasPrevPass = (#passes > 0) and ((not sig.paused) or (sig.passIdx or 0) > 1)
+    local canLeft = hasPrevPass or (maxPan > 0 and panBack < maxPan)
     local bL = #buttons + 1
     buttons[bL] = {
-      x = leftX, y = barY, w = navW, h = barH, target = "SIG_PAN_L", label = "<", bypass = true,
+      x = leftX, y = barY, w = navW, h = barH, target = "SIG_PAN_L", label = "Prev Pass", bypass = true,
       action = function()
-        if maxPan > 0 then
+        if #passes > 0 then
+          if not sig.paused or (sig.passIdx or 0) <= 0 then
+            jumpToPass(#passes)
+          elseif sig.passIdx > 1 then
+            jumpToPass(sig.passIdx - 1)
+          end
+        elseif maxPan > 0 then
           sig.paused = true
+          sig.passIdx = 0
           sig.panBack = math.min(maxPan, (sig.panBack or 0) + 16)
         end
       end,
     }
     local fL = (getFocusIdx() == bL)
     drawBox(leftX, barY, navW, barH, C.BG, fL and C.ACCENT or C.BORDER, 4, C.SURF)
-    lcd.drawText(leftX + math.floor(navW / 2), barY + 1, "<", SMLSIZE + CENTER + (canLeft and C.TEXT or C.MUTED))
+    _P.drawChevron(leftX + math.floor(navW / 2) + 1, barY + math.floor(barH / 2), -1, 4, canLeft and C.TEXT or C.MUTED)
 
-    -- Center LIVE / PAUSED / -Xs pill
-    local stTxt = (not sig.paused) and "LIVE" or ((panBack > 0) and string.format("-%.1fs", panBack / 10.0) or "PAUSED")
+    -- Center LIVE / PASS i/N / PAUSED pill
+    local stTxt = "LIVE"
+    if sig.paused then
+      if (sig.passIdx or 0) >= 1 and (sig.passIdx or 0) <= #passes then
+        stTxt = string.format("PASS %d/%d", sig.passIdx, #passes)
+      else
+        stTxt = "PAUSED"
+      end
+    end
     local stCol = (not sig.paused) and C.GREEN or C.AMBER
     local stBg  = (not sig.paused) and C.GREEN_BG or C.SURF2
     local bC = #buttons + 1
     buttons[bC] = {
       x = ctrX, y = barY, w = ctrW, h = barH, target = "SIG_PAUSE", label = stTxt, bypass = true,
       action = function()
-        if sig.paused then resumeLive() else sig.paused = true; sig.panBack = 0 end
+        if sig.paused then resumeLive() else sig.paused = true; sig.passIdx = 0; sig.panBack = 0 end
       end,
     }
     local fC = (getFocusIdx() == bC)
     drawPill(ctrX, barY, ctrW, barH, stTxt, stCol, stBg, fC and C.ACCENT or stCol, C.SURF)
 
-    -- Right scrub button (>): steps forward and auto-resumes LIVE at 0
+    -- Right chevron button: jump to next chronological pass (and resume LIVE after latest pass)
     local canRight = sig.paused
     local bR = #buttons + 1
     buttons[bR] = {
-      x = rightX, y = barY, w = navW, h = barH, target = "SIG_PAN_R", label = ">", bypass = true,
+      x = rightX, y = barY, w = navW, h = barH, target = "SIG_PAN_R", label = "Next Pass", bypass = true,
       action = function()
         if not sig.paused then return end
-        local nxt = (sig.panBack or 0) - 16
-        if nxt <= 0 then resumeLive() else sig.panBack = nxt end
+        if #passes > 0 and (sig.passIdx or 0) >= 1 then
+          if sig.passIdx < #passes then
+            jumpToPass(sig.passIdx + 1)
+          else
+            resumeLive()
+          end
+        else
+          local nxt = (sig.panBack or 0) - 16
+          if nxt <= 0 then resumeLive() else sig.panBack = nxt end
+        end
       end,
     }
     local fR = (getFocusIdx() == bR)
     drawBox(rightX, barY, navW, barH, C.BG, fR and C.ACCENT or C.BORDER, 4, C.SURF)
-    lcd.drawText(rightX + math.floor(navW / 2), barY + 1, ">", SMLSIZE + CENTER + (canRight and C.TEXT or C.MUTED))
+    _P.drawChevron(rightX + math.floor(navW / 2) - 1, barY + math.floor(barH / 2), 1, 4, canRight and C.TEXT or C.MUTED)
   else
     local offTxt = (sig.gateTimerId == 0) and "NO GATE" or "OFFLINE"
     local offCol = (sig.gateTimerId == 0) and C.MUTED or C.RED
@@ -493,19 +559,23 @@ function M.drawColor(sig, ctx)
     drawPill(ctrX, barY, ctrW, barH, offTxt, offCol, offBg, offCol, C.SURF)
   end
 
-  -- Chart plotting area (compact 22px right-edge E / X drag handles)
+  -- Chart plotting area (compact 22px right-edge E/X or T drag handles)
+  local scMode = sig.scaleMode or 0
+  local hasExit = (scMode ~= 2) -- LapRF uses a single threshold (no Exit)
   local handleW, handleH = 22, 20
   local handleX = cardX + cardW - handleW - 6
-  local cx, cy, cw, ch = cardX + 36, cardY + 28, (handleX - 4) - (cardX + 36), cardH - 36
+  local cx, cy, cw, ch = cardX + 38, cardY + 28, (handleX - 4) - (cardX + 38), cardH - 36
   local function lvlToY(lvl)
     local clamped = math.max(0, math.min(63, lvl or 0))
     return cy + ch - 4 - math.floor((clamped / 63) * (ch - 8))
   end
 
-  local gridLvls = { { 58, "-40" }, { 33, "-65" }, { 8, "-90" } }
+  local gridLvls = (scMode == 1) and { { 60, "240" }, { 32, "128" }, { 5, "20" } }
+    or ((scMode == 2) and { { 56, "2800" }, { 30, "1500" }, { 4, "200" } }
+    or { { 58, "-40" }, { 33, "-65" }, { 8, "-90" } })
   for g = 1, #gridLvls do
     local gy = lvlToY(gridLvls[g][1])
-    lcd.drawText(cardX + 6, gy - 6, gridLvls[g][2], SMLSIZE + C.MUTED)
+    lcd.drawText(cardX + 5, gy - 6, gridLvls[g][2], SMLSIZE + C.MUTED)
     if lcd.drawPoint then
       for gx = cx, cx + cw, 8 do
         lcd.drawPoint(gx, gy, C.SURF2)
@@ -513,18 +583,20 @@ function M.drawColor(sig, ctx)
     end
   end
 
-  -- Dotted Exit (dim) & Enter (green) threshold lines connecting straight into their right-edge handles
+  -- Dotted Exit (dim, hidden on LapRF) & Enter/Threshold (green) lines connecting straight into handles
   local exitY  = lvlToY(sig.exitLvl)
   local enterY = lvlToY(sig.enterLvl)
   local entDrag = (sig.dragMode == "ent")
-  local extDrag = (sig.dragMode == "ext")
+  local extDrag = hasExit and (sig.dragMode == "ext")
   if lcd.drawPoint then
-    local extLineCol = extDrag and C.ACCENT or C.BORD_HI
-    local entLineCol = entDrag and C.ACCENT or C.GREEN
-    for gx = cx, handleX - 1, 6 do
-      lcd.drawPoint(gx, exitY, extLineCol)
-      if extDrag and gx + 1 < handleX then lcd.drawPoint(gx + 1, exitY, extLineCol) end
+    if hasExit then
+      local extLineCol = extDrag and C.ACCENT or C.BORD_HI
+      for gx = cx, handleX - 1, 6 do
+        lcd.drawPoint(gx, exitY, extLineCol)
+        if extDrag and gx + 1 < handleX then lcd.drawPoint(gx + 1, exitY, extLineCol) end
+      end
     end
+    local entLineCol = entDrag and C.ACCENT or C.GREEN
     for gx = cx, handleX - 1, 5 do
       lcd.drawPoint(gx, enterY, entLineCol)
       if gx + 1 < handleX then lcd.drawPoint(gx + 1, enterY, entLineCol) end
@@ -602,15 +674,13 @@ function M.drawColor(sig, ctx)
     end
   end
 
-  -- 3) Inline Enter & Exit Drag Handles on the right side of the chart (select & roll jog wheel)
+  -- 3) Inline Enter & Exit (or single T on LapRF) Drag Handles on the right side of the chart
   if sig.gateTimerId > 0 then
-    local entDbm = levelToDbm(sig.enterLvl)
-    local extDbm = levelToDbm(sig.exitLvl)
     local minHY = cy
     local maxHY = cy + ch - handleH
     local entHY = math.max(minHY, math.min(maxHY, enterY - math.floor(handleH / 2)))
     local extHY = math.max(minHY, math.min(maxHY, exitY - math.floor(handleH / 2)))
-    if extHY - entHY < handleH + 2 then
+    if hasExit and (extHY - entHY < handleH + 2) then
       local mid = math.floor((entHY + extHY) / 2)
       entHY = math.max(minHY, mid - handleH - 1)
       extHY = math.min(maxHY, entHY + handleH + 2)
@@ -638,7 +708,6 @@ function M.drawColor(sig, ctx)
       local bdr = (isDrag or foc) and C.ACCENT or baseBdr
       local fg = isDrag and C.ACCENT or baseFg
       drawBox(handleX, hy, handleW, handleH, bg, bdr, 4, C.SURF)
-      -- Tiny left pointer notch connecting handle to dotted line
       if lcd.drawPoint then
         local py = hy + math.floor(handleH / 2)
         lcd.drawPoint(handleX - 1, py, bdr)
@@ -647,24 +716,31 @@ function M.drawColor(sig, ctx)
       lcd.drawText(handleX + math.floor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
     end
 
-    drawThreshHandle(entHY, "ent", "E", C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
-    drawThreshHandle(extHY, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
+    drawThreshHandle(entHY, "ent", hasExit and "E" or "T", C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
+    if hasExit then
+      drawThreshHandle(extHY, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
+    end
 
-    -- Overlay actual E / X dBm values cleanly in the bottom-right corner of the chart
-    -- plus a crisp per-pilot Reset (×) button when a solo pilot has a custom override
+    -- Overlay scale-aware threshold values cleanly in the bottom-right corner of the chart
     local valY = cy + ch - 16
-    local extStr = "X " .. tostring(extDbm) .. "dB"
-    local entStr = "E " .. tostring(entDbm) .. "dB"
-    local extW = _P.measureTextW(extStr, SMLSIZE, false)
-    local entW = _P.measureTextW(entStr, SMLSIZE, false)
     local rx = handleX - 8
-    lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + (extDrag and C.ACCENT or (C.TEXT2 or C.MUTED)))
-    lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
+    local entStr = (hasExit and "E " or "T ") .. formatLevel(scMode, sig.enterLvl, true)
+    local entW = _P.measureTextW(entStr, SMLSIZE, false)
+    local leftEdgeX = rx - entW
+    if hasExit then
+      local extStr = "X " .. formatLevel(scMode, sig.exitLvl, true)
+      local extW = _P.measureTextW(extStr, SMLSIZE, false)
+      lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + (extDrag and C.ACCENT or (C.TEXT2 or C.MUTED)))
+      lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
+      leftEdgeX = rx - extW - 10 - entW
+    else
+      lcd.drawText(rx, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
+    end
 
     local soloCust = showSolo and bit32.btest(cMask, bit32.lshift(1, sig.scope - 1))
     if soloCust and sig.pilots[sig.scope] and sig.pilots[sig.scope].slot > 0 then
       local rSlot = sig.pilots[sig.scope].slot
-      local rbx = rx - extW - 10 - entW - 26
+      local rbx = leftEdgeX - 26
       local rby = cy + ch - 20
       local rIdx = #buttons + 1
       buttons[rIdx] = {
@@ -732,7 +808,7 @@ function M.drawMono(sig, ctx)
     if not nm or nm == "" or nm == "---" then nm = p.ch end
     if #nm > 7 then nm = string.sub(nm, 1, 7) end
     lcd.drawText(36, 0, p.ch .. " " .. nm, SMLSIZE)
-    local dbmTxt = tostring(levelToDbm(p.lastLvl))
+    local dbmTxt = formatLevel(sig.scaleMode or 0, p.lastLvl, false)
     lcd.drawText(LCD_W - 22, 0, dbmTxt, SMLSIZE + (p.above and INVERS or 0))
   end
   lcd.drawLine(0, 9, LCD_W - 1, 9, SOLID, FORCE)
@@ -777,8 +853,11 @@ function M.drawMono(sig, ctx)
   -- Bottom bar (y=56..63)
   lcd.drawLine(0, LCD_H - 10, LCD_W - 1, LCD_H - 10, SOLID, FORCE)
   local mode = sig.monoEditMode or 0
-  lcd.drawText(1, LCD_H - 8, "ENT:" .. tostring(levelToDbm(sig.enterLvl)), (mode == 1) and (SMLSIZE + INVERS) or SMLSIZE)
-  lcd.drawText(52, LCD_H - 8, "EXT:" .. tostring(levelToDbm(sig.exitLvl)), (mode == 2) and (SMLSIZE + INVERS) or SMLSIZE)
+  local scM = sig.scaleMode or 0
+  lcd.drawText(1, LCD_H - 8, (scM == 2 and "T:" or "E:") .. formatLevel(scM, sig.enterLvl, false), (mode == 1) and (SMLSIZE + INVERS) or SMLSIZE)
+  if scM ~= 2 then
+    lcd.drawText(52, LCD_H - 8, "X:" .. formatLevel(scM, sig.exitLvl, false), (mode == 2) and (SMLSIZE + INVERS) or SMLSIZE)
+  end
   lcd.drawText(LCD_W - 30, LCD_H - 8, (mode > 0) and "+/-" or "<>P", SMLSIZE)
 end
 

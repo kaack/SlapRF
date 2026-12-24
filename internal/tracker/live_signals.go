@@ -35,10 +35,17 @@ type LiveSignalPilot struct {
 	Crossings []bool    // aligned 1:1 with Samples: true where an accepted crossing occurred
 }
 
+const (
+	SignalScaleDbm     uint8 = 0 // SlapRF native dBm (-98 .. -35 dBm)
+	SignalScaleNode255 uint8 = 1 // RotorHazard / FPVGate 0..255 numeric scale
+	SignalScaleLapRF   uint8 = 2 // LapRF raw peak height (single threshold)
+)
+
 // LiveStartGateSignalsSnapshot is a compact snapshot of the Start/Finish gate's live 10 Hz RSSI stream.
 type LiveStartGateSignalsSnapshot struct {
 	GateID      uint8
 	TimerID     uint8
+	ScaleMode   uint8
 	GateOnline  bool
 	IsRace      bool
 	IsSolo      bool
@@ -134,12 +141,21 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
+	hwMode := domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
+	scaleMode := SignalScaleDbm
+	if domain.IsNode255ScaleMode(hwMode) {
+		scaleMode = SignalScaleNode255
+	} else if domain.IsLapRFMode(hwMode) {
+		scaleMode = SignalScaleLapRF
+	}
+
 	snap := LiveStartGateSignalsSnapshot{
-		IsRace:   isRace,
-		IsSolo:   soloIdx >= 0 && soloIdx < 4,
-		SoloIdx:  soloIdx,
-		EnterDbm: -62.0,
-		ExitDbm:  -72.0,
+		ScaleMode: scaleMode,
+		IsRace:    isRace,
+		IsSolo:    soloIdx >= 0 && soloIdx < 4,
+		SoloIdx:   soloIdx,
+		EnterDbm:  -62.0,
+		ExitDbm:   -72.0,
 	}
 
 	// Locate the Start/Finish gate (or nil if none configured).
@@ -247,15 +263,29 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 
 	for idx, pos := range chosenPos {
 		p := e.pilots[pos]
-		enter := float32(-62.0)
-		exit := float32(-72.0)
-		if sfGate != nil {
-			enter, exit = thresholdsFor(sfGate, pos, p)
-		} else if p.EnterThreshold < 0 {
-			enter = p.EnterThreshold
-			if p.ExitThreshold < 0 {
-				exit = p.ExitThreshold
+		var enter, exit float32
+		var isCustom bool
+		switch scaleMode {
+		case SignalScaleNode255:
+			enter, exit = rhThresholdsFor(sfGate, pos, p)
+			isCustom = sfGate != nil && pos < domain.MaxPilotPoolSize && (sfGate.PilotCustomThresholds[pos] || sfGate.RHEnterThresholds[pos] > 0 || sfGate.RHExitThresholds[pos] > 0)
+		case SignalScaleLapRF:
+			enter = laprfThresholdFor(sfGate, pos, p)
+			exit = 0
+			isCustom = sfGate != nil && pos < domain.MaxPilotPoolSize && (sfGate.PilotCustomThresholds[pos] || sfGate.LapRFThresholds[pos] > 0)
+		default:
+			if sfGate != nil {
+				enter, exit = thresholdsFor(sfGate, pos, p)
+			} else {
+				enter, exit = -62.0, -72.0
+				if p.EnterThreshold < 0 {
+					enter = p.EnterThreshold
+					if p.ExitThreshold < 0 {
+						exit = p.ExitThreshold
+					}
+				}
 			}
+			isCustom = sfGate != nil && pos < domain.MaxPilotPoolSize && (sfGate.PilotCustomThresholds[pos] || sfGate.EnterThresholds[pos] != 0 || sfGate.ExitThresholds[pos] != 0)
 		}
 		lp := LiveSignalPilot{
 			SlotIndex: p.SlotIndex,
@@ -264,7 +294,7 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 			Channel:   int(p.Channel),
 			EnterDbm:  enter,
 			ExitDbm:   exit,
-			Custom:    sfGate != nil && pos < domain.MaxPilotPoolSize && (sfGate.PilotCustomThresholds[pos] || sfGate.EnterThresholds[pos] != 0 || sfGate.ExitThresholds[pos] != 0),
+			Custom:    isCustom,
 		}
 		if sfGate != nil && pos < domain.MaxPilotPoolSize && sfGate.LastRSSI[pos] >= enter {
 			lp.Above = true
@@ -287,10 +317,44 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 		snap.EnterDbm = snap.Pilots[snap.SoloIdx].EnterDbm
 		snap.ExitDbm = snap.Pilots[snap.SoloIdx].ExitDbm
 	} else {
-		snap.EnterDbm, snap.ExitDbm = gateGlobalThresholds(sfGate, e.rules, e.pilots)
+		snap.EnterDbm, snap.ExitDbm = gateGlobalThresholdsForMode(scaleMode, sfGate, e.rules, e.pilots)
 	}
 
 	return snap
+}
+
+func gateGlobalThresholdsForMode(scaleMode uint8, gate *domain.TrackGate, rules domain.TimingRules, pilots []domain.PilotSlot) (float32, float32) {
+	switch scaleMode {
+	case SignalScaleNode255:
+		enter := float32(domain.DefaultRHEnterThreshold)
+		exit := enter - defaultRHExitGap
+		if rules.GlobalRHEnterThreshold > 0 {
+			enter = clampRHEnterThreshold(rules.GlobalRHEnterThreshold)
+		}
+		if rules.GlobalRHExitThreshold > 0 {
+			exit = clampRHExitThreshold(rules.GlobalRHExitThreshold, enter)
+		}
+		if gate != nil {
+			if gate.GlobalRHEnterThreshold > 0 {
+				enter = clampRHEnterThreshold(gate.GlobalRHEnterThreshold)
+			}
+			if gate.GlobalRHExitThreshold > 0 {
+				exit = clampRHExitThreshold(gate.GlobalRHExitThreshold, enter)
+			}
+		}
+		return enter, clampRHExitThreshold(exit, enter)
+	case SignalScaleLapRF:
+		thr := float32(domain.DefaultLapRFThreshold)
+		if rules.GlobalLapRFThreshold > 0 {
+			thr = clampLapRFThreshold(rules.GlobalLapRFThreshold)
+		}
+		if gate != nil && gate.GlobalLapRFThreshold > 0 {
+			thr = clampLapRFThreshold(gate.GlobalLapRFThreshold)
+		}
+		return thr, 0
+	default:
+		return gateGlobalThresholds(gate, rules, pilots)
+	}
 }
 
 func gateGlobalThresholds(gate *domain.TrackGate, rules domain.TimingRules, pilots []domain.PilotSlot) (float32, float32) {
@@ -344,11 +408,26 @@ func (e *Engine) NudgeStartGateThresholds(isRace bool, slotIndex int, deltaEnter
 		return -62, -72, nil
 	}
 	gateID := sfGate.GateID
-	curEnter, curExit := gateGlobalThresholds(sfGate, e.rules, e.pilots)
+	hwMode := domain.NormalizeTimingHardwareMode(e.timingHardwareMode)
+	scaleMode := SignalScaleDbm
+	if domain.IsNode255ScaleMode(hwMode) {
+		scaleMode = SignalScaleNode255
+	} else if domain.IsLapRFMode(hwMode) {
+		scaleMode = SignalScaleLapRF
+	}
+	curEnter, curExit := gateGlobalThresholdsForMode(scaleMode, sfGate, e.rules, e.pilots)
 	if slotIndex > 0 {
 		for pos, p := range e.pilots {
 			if p.SlotIndex == slotIndex {
-				curEnter, curExit = thresholdsFor(sfGate, pos, p)
+				switch scaleMode {
+				case SignalScaleNode255:
+					curEnter, curExit = rhThresholdsFor(sfGate, pos, p)
+				case SignalScaleLapRF:
+					curEnter = laprfThresholdFor(sfGate, pos, p)
+					curExit = 0
+				default:
+					curEnter, curExit = thresholdsFor(sfGate, pos, p)
+				}
 				break
 			}
 		}
@@ -357,26 +436,47 @@ func (e *Engine) NudgeStartGateThresholds(isRace bool, slotIndex int, deltaEnter
 	pracID := e.practiceState.ActiveSessionID
 	e.mu.RUnlock()
 
-	newEnter := curEnter + deltaEnter
-	if newEnter < -94 {
-		newEnter = -94
-	} else if newEnter > -35 {
-		newEnter = -35
+	var upd []domain.GateThresholdUpdate
+	var newEnter, newExit float32
+	switch scaleMode {
+	case SignalScaleNode255:
+		newEnter = clampRHEnterThreshold(curEnter + deltaEnter*4.0)
+		newExit = clampRHExitThreshold(curExit+deltaExit*4.0, newEnter)
+		upd = []domain.GateThresholdUpdate{{
+			GateID:           gateID,
+			SlotIndex:        slotIndex,
+			RHEnterThreshold: newEnter,
+			RHExitThreshold:  newExit,
+		}}
+	case SignalScaleLapRF:
+		newEnter = clampLapRFThreshold(curEnter + deltaEnter*50.0)
+		newExit = 0
+		upd = []domain.GateThresholdUpdate{{
+			GateID:         gateID,
+			SlotIndex:      slotIndex,
+			LapRFThreshold: newEnter,
+		}}
+	default:
+		newEnter = curEnter + deltaEnter
+		if newEnter < -94 {
+			newEnter = -94
+		} else if newEnter > -35 {
+			newEnter = -35
+		}
+		newExit = curExit + deltaExit
+		if newExit > newEnter-2 {
+			newExit = newEnter - 2
+		}
+		if newExit < -98 {
+			newExit = -98
+		}
+		upd = []domain.GateThresholdUpdate{{
+			GateID:    gateID,
+			SlotIndex: slotIndex,
+			EnterDbm:  newEnter,
+			ExitDbm:   newExit,
+		}}
 	}
-	newExit := curExit + deltaExit
-	if newExit > newEnter-2 {
-		newExit = newEnter - 2
-	}
-	if newExit < -98 {
-		newExit = -98
-	}
-
-	upd := []domain.GateThresholdUpdate{{
-		GateID:    gateID,
-		SlotIndex: slotIndex,
-		EnterDbm:  newEnter,
-		ExitDbm:   newExit,
-	}}
 	var err error
 	if isRace && raceID != "" {
 		err = e.SetRaceGateThresholds(raceID, upd)
