@@ -564,7 +564,7 @@ function M.drawColor(sig, ctx)
         lcd.drawPoint(handleX - 1, py, bdr)
         lcd.drawPoint(handleX - 2, py, bdr)
       end
-      lcd.drawText(handleX + math.floor(handleW / 2), hy + 3, lblTxt, SMLSIZE + CENTER + fg)
+      lcd.drawText(handleX + math.floor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
     end
 
     drawThreshHandle(entHY, "ent", "E " .. tostring(entDbm), C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
