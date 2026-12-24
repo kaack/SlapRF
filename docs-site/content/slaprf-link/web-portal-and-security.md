@@ -1,6 +1,6 @@
 ---
 title: Web Portal & Security
-weight: 3
+weight: 4
 ---
 
 The SlapRF Link TX Backpack serves a built-in web portal for managing Wi-Fi networks, ExpressLRS identity, SlapRF server settings, wireless OTA firmware updates, and live trace logs.

@@ -1,6 +1,6 @@
 ---
 title: First-Time Setup
-weight: 2
+weight: 3
 ---
 
 After flashing the backpack and copying `SlapRF.lua` to the SD card, complete three quick steps: connect the backpack to `2.4 GHz` Wi-Fi, pair your ExpressLRS UID, and link to your SlapRF pilot profile.
