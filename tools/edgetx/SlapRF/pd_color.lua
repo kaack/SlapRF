@@ -2352,11 +2352,11 @@ local function drawColorUI(now)
     drawPill(380, 6, 92, 24, st.running and "LIVE" or "PAUSED", runCol, runBg, runBord, C_SURF)
 
     local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 10) or "DIR ONLY"
-    local runBadge = st.running and ("LIVE  " .. fmtClockLive(now)) or ((st.paused or (st.clockSec or 0) > 0) and ("PAUSED  " .. fmtClockLive(now)) or "READY")
+    local runMono = (st.running or st.paused or (st.clockSec or 0) > 0) and { prefix = st.running and "LIVE" or "PAUSED", clock = fmtClockLive(now) } or nil
     local menuRows = {
       { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec, st.rfSensPct), function() ruleEdit = nil; navTo(4) end, "MENU_TRACK" },
       { "Pilots",   tostring(st.pilotTotal or 0) .. " PILOTS",                        function() navTo(2) end, "MENU_PILOTS" },
-      { "Run",      runBadge,                                                         function() navTo(1) end, "MENU_RUN" },
+      { "Run",      runMono and "" or "READY",                                        function() navTo(1) end, "MENU_RUN", runMono },
       { "Laps",     st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() lapReturnPilot = nil; lapFilterSlot = nil; lapMenuScroll = 0; navTo(3) end, "MENU_LAPS" },
       { "Signals",  "LIVE RF", function()
           if not st.sigMod then
@@ -2381,7 +2381,13 @@ local function drawColorUI(now)
       drawBox(8, ry, LCD_W - 16, 30, C_SURF, foc and C_BORD_HI or C_BORDER, 6)
       lcd.drawFilledRectangle(14, ry + 5, 3, 20, foc and C_ACCENT or C_BORDER)
       lcd.drawText(24, vcenter(ry, 30, FH_STD), mr[1], C_TEXT + BOLD)
-      lcd.drawText(LCD_W - 20, vcenter(ry, 30, FH_SML), mr[2], C_TEXT2 + RIGHT + SMLSIZE)
+      if mr[5] then
+        local my = vcenter(ry, 30, FH_SML)
+        local cw = _P.drawMonoText(LCD_W - 20, my, mr[5].clock, 8, 5, C_TEXT2 + SMLSIZE, true)
+        lcd.drawText(LCD_W - 20 - cw - 6, my, mr[5].prefix, C_TEXT2 + RIGHT + SMLSIZE)
+      else
+        lcd.drawText(LCD_W - 20, vcenter(ry, 30, FH_SML), mr[2], C_TEXT2 + RIGHT + SMLSIZE)
+      end
     end
 
   elseif tab == 1 then
@@ -2393,7 +2399,7 @@ local function drawColorUI(now)
     else
       lcd.drawFilledRectangle(90, 14, 8, 8, runCol)
     end
-    lcd.drawText(104, vcenter(0, 36, FH_STD), fmtClockLive(now), C_TEXT + BOLD)
+    _P.drawMonoText(104, vcenter(0, 36, FH_STD), fmtClockLive(now), 10, 6, C_TEXT + BOLD, false)
     if armedNow then drawArmLockPill(208) end
     local inRun = (listActive == "run")
     if (not inRun) and (focusIdx == 0) and (listRefocus ~= "run") then

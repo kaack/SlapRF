@@ -201,12 +201,12 @@ test("Practice Director Run clock runs smoothly natively and freezes when paused
   pd.run(EVT_VIRTUAL_NEXT, nil)
   pd.run(EVT_VIRTUAL_NEXT, nil)
   local drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
-  assertContains(drawn, "02:26", "initial clock 02:26")
+  assertTrue(string.find(table.concat(drawn), "02:26", 1, true) ~= nil, "initial clock 02:26")
 
   -- Advance 300 ticks (3.0s) with NO new server packet -> local clock advances smoothly to 02:29
   nowTick = nowTick + 300
   drawn = captureDrawText(function() pd.run(0, nil) end)
-  assertContains(drawn, "02:29", "native local clock should tick smoothly to 02:29")
+  assertTrue(string.find(table.concat(drawn), "02:29", 1, true) ~= nil, "native local clock should tick smoothly to 02:29")
 
   -- Pause session at 02:29 -> advancing another 200 ticks must stay frozen at 02:29
   local dp = { 0xEA, 0xCE, 0x53, 0x13, 0x02, 0, 149, 0, 2, 0, 1, 0 }
@@ -216,7 +216,7 @@ test("Practice Director Run clock runs smoothly natively and freezes when paused
   pd.run(0, nil)
   nowTick = nowTick + 200
   drawn = captureDrawText(function() pd.run(0, nil) end)
-  assertContains(drawn, "02:29", "paused clock must stay frozen at 02:29")
+  assertTrue(string.find(table.concat(drawn), "02:29", 1, true) ~= nil, "paused clock must stay frozen at 02:29")
 
   -- Tap CLEAR button (x=382..472, y=5..31) -> must open CLEAR ALL LAPS? confirmation modal
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dp }
@@ -345,6 +345,7 @@ test("Practice Director main menu shows live clock for Run and exact >255 Laps c
   nowTick = nowTick + 5
   local drawn = captureDrawText(function() pd.run(0, nil) end)
   assertContains(drawn, "2412 LAPS", "Laps menu row must show exact 16-bit totalLaps > 255")
-  assertContains(drawn, "LIVE  02:26", "Run menu row must show live status + clock instead of duplicate laps")
+  assertContains(drawn, "LIVE", "Run menu row must show LIVE prefix")
+  assertTrue(string.find(table.concat(drawn), "02:26", 1, true) ~= nil, "Run menu row must show tabular live clock 02:26")
   assertNotContains(drawn, "255 LAPS", "main menu must never show clamped 255 LAPS once 0xFD hydrated")
 end)

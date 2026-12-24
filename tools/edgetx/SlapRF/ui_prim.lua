@@ -902,6 +902,25 @@ function M.drawBandPickerModal(buttons, focusIdx, curBandId, C, onPick)
   end
 end
 
+-- Draw tabular/monospaced numeric strings (e.g. "02:37", "13.94") in fixed-width character cells
+-- so proportional EdgeTX fonts never jitter horizontally as digits change.
+function M.drawMonoText(x, y, txt, dW, cW, flags, rightAlign)
+  local s = tostring(txt or "")
+  local tw = 0
+  for i = 1, #s do
+    local ch = string.sub(s, i, i)
+    tw = tw + ((ch == ":" or ch == ".") and cW or dW)
+  end
+  local cx = rightAlign and (x - tw) or x
+  for i = 1, #s do
+    local ch = string.sub(s, i, i)
+    local cw = (ch == ":" or ch == ".") and cW or dW
+    lcd.drawText(cx + math.floor(cw / 2), y, ch, flags + CENTER)
+    cx = cx + cw
+  end
+  return tw
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN
