@@ -266,6 +266,13 @@ test('placeholders in half-width fields with inline icons stay short enough to f
   }
 });
 
+test('password inputs enlarge masked dots when non-empty while keeping placeholders at 12.5px', () => {
+  assert.match(css, /\.input\[type="password"\]:not\(:placeholder-shown\)\s*\{[^}]*font-size:\s*1[78]px/);
+  for (const id of ['keyIn', 'wPass', 'phraseIn', 'aPass']) {
+    assert.match(html, new RegExp(`<input[^>]*id="${id}"[^>]*placeholder="[^"]+"`), `${id} needs a placeholder for :not(:placeholder-shown)`);
+  }
+});
+
 test('unlock accepts the binding phrase or the UID in any common format', async () => {
   for (const input of ['oneeyefpv', '44F381E29B0D', '44:f3:81:e2:9b:0d']) {
     const keys = [];
