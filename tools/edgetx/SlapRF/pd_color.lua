@@ -78,6 +78,7 @@ local savedChanFocus = 0
 local savedLapMenuFocus = 0
 local ruleEdit = nil -- { key, val, step, min, max } for inline wheel editing
 local lastPollTick = 0
+local st
 
 local function navTo(nextTab)
   if nextTab ~= tab then
@@ -200,7 +201,7 @@ local wifiMgr = {
 local SPLASH_TICKS = 130
 local splashDone = false
 
-local st = {
+st = {
   running = false,
   paused = false,
   autoPack = false,

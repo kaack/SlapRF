@@ -195,3 +195,198 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		}
 	}
 }
+
+// TestLuaRuntimeSmokeWithFengari executes boot_color, pd_color, rd_color, pd_mono, rd_mono,
+// and ui_sig inside a real Fengari Lua 5.3 VM with a mocked EdgeTX host. It actually enters
+// every Director tab (Track, Signals, Pilots, Run, Laps/Review, Schedule, Profile) and
+// Re-Entry states to catch nil-index, undefined-global, and nil-color crashes automatically.
+func TestLuaRuntimeSmokeWithFengari(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node not available in PATH")
+	}
+	fengariPath := filepath.Join("..", "..", "cmd", "edgetx-sim", "assets", "vendor", "fengari", "fengari-web.js")
+	if _, err := os.Stat(fengariPath); err != nil {
+		t.Skipf("fengari-web.js not found at %s", fengariPath)
+	}
+
+	js := `
+const fs = require('fs');
+global.window = global;
+const fengari = require(process.argv[1]);
+const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
+
+const L = lauxlib.luaL_newstate();
+lualib.luaL_openlibs(L);
+
+lua.lua_pushcfunction(L, function(L) {
+  const reqPath = to_jsstring(lauxlib.luaL_checkstring(L, 1));
+  const rel = reqPath.replace(/^\/SCRIPTS\/TOOLS\//, '');
+  if (!fs.existsSync(rel)) {
+    lua.lua_pushnil(L);
+    return 1;
+  }
+  const src = fs.readFileSync(rel, 'utf8');
+  lua.lua_pushstring(L, to_luastring(src));
+  return 1;
+});
+lua.lua_setglobal(L, to_luastring('__HOST_READ'));
+
+const harness = ` + "`" + `
+local nowTick = 100
+LCD_W, LCD_H = 480, 272
+BLINK, INVERS, RIGHT, ERASE, FORCE, BOLD, TINSIZE, SMLSIZE, MIDSIZE, DBLSIZE, XXLSIZE, CENTER, CUSTOM_COLOR = 1,2,4,8,0,16,32,64,128,256,512,1024,2048
+SOLID, DOTTED = 0, 1
+EVT_VIRTUAL_NEXT, EVT_VIRTUAL_PREV, EVT_VIRTUAL_ENTER, EVT_VIRTUAL_ENTER_LONG, EVT_VIRTUAL_EXIT = 101, 102, 103, 104, 105
+EVT_VIRTUAL_NEXT_PAGE, EVT_VIRTUAL_PREV_PAGE = 106, 107
+EVT_TOUCH_FIRST, EVT_TOUCH_BREAK, EVT_TOUCH_TAP = 201, 202, 203
+
+bit32 = {
+  band = function(a,b) return (math.floor(a or 0) & math.floor(b or 0)) & 0xFFFFFFFF end,
+  bor = function(a,b) return (math.floor(a or 0) | math.floor(b or 0)) & 0xFFFFFFFF end,
+  bxor = function(a,b) return (math.floor(a or 0) ~ math.floor(b or 0)) & 0xFFFFFFFF end,
+  btest = function(a,b) return ((math.floor(a or 0) & math.floor(b or 0)) ~= 0) end,
+  lshift = function(x,d) return ((math.floor(x or 0) & 0xFFFFFFFF) << math.floor(d or 0)) & 0xFFFFFFFF end,
+  rshift = function(x,d) return ((math.floor(x or 0) & 0xFFFFFFFF) >> math.floor(d or 0)) & 0xFFFFFFFF end,
+}
+
+function getTime() return nowTick end
+function getValue() return 0 end
+function playTone() end
+function playHaptic() end
+function loadScript(p)
+  local src = __HOST_READ(p)
+  if not src then return nil, "not found: " .. tostring(p) end
+  return load(src, "@" .. p)
+end
+
+local rxQueue = {}
+function crossfireTelemetryPush() return true end
+function crossfireTelemetryPop()
+  if #rxQueue == 0 then return nil, nil end
+  local it = table.remove(rxQueue, 1)
+  return it.cmd, it.data
+end
+
+local function assertNum(v, name)
+  if v ~= nil and type(v) ~= "number" then
+    error("lcd." .. name .. " expected number, got " .. type(v), 3)
+  end
+end
+lcd = {
+  clear = function() end,
+  RGB = function(r,g,b) return ((r or 0) * 65536) + ((g or 0) * 256) + (b or 0) end,
+  drawPoint = function(x,y,c) assertNum(x,"drawPoint.x"); assertNum(y,"drawPoint.y") end,
+  drawFilledRectangle = function(x,y,w,h,c) assertNum(c,"fillRect.c") end,
+  drawRectangle = function(x,y,w,h,c) assertNum(c,"rect.c") end,
+  drawLine = function(x1,y1,x2,y2,p,c) assertNum(c,"line.c") end,
+  drawText = function(x,y,t,fl) assertNum(fl,"drawText.fl") end,
+  sizeText = function(t) return #tostring(t or "") * 7, 14 end,
+  drawNumber = function(x,y,v,fl) assertNum(fl,"drawNum.fl") end,
+  drawFilledCircle = function(x,y,r,c) assertNum(c,"fillCircle.c") end,
+  drawCircle = function(x,y,r,c) assertNum(c,"circle.c") end,
+}
+
+local prim = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua"))()
+local netUi = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_net.lua"))()
+
+local function pushLiveSigFrame(isRace)
+  local d = { 0xEA, 0xCE, 0x53, 0x1F, 1, (isRace and 0x80 or 0) + 0x08 + 2, 1, 15, 0, 36, 26, 12, 1, 0x11, 2, 0x13, 0, 0, 0, 0 }
+  for i = 21, 56 do d[i] = 0x55 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+end
+
+-- 1) boot_color.lua Re-Entry flow (checking -> wifi ok -> server ok -> ready)
+do
+  local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  boot.init({ savedTarget = "pd" })
+  boot.run(0, nil)
+  local bp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 127, 0, 0, 1, 0x01, 0, 0, 127, 0, 0, 1, 0x9A, 0x1F }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp }
+  nowTick = nowTick + 30
+  boot.run(0, nil)
+  local ev = { 0xEA, 0xCE, 0x53, 0x1C, 0x80 + 0x01 + 0x04, 1, 0x11, 0, 1, 1 }
+  local nm = "OneEye  "
+  for i = 1, 8 do ev[10 + i] = string.byte(nm, i) end
+  ev[19] = 1; ev[20] = 0x23; ev[21] = 5; ev[22] = 0; ev[23] = 4
+  local evn = "Thursday Practice Night"
+  for i = 1, 33 do ev[23 + i] = (i <= #evn) and string.byte(evn, i) or 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev }
+  nowTick = nowTick + 30
+  boot.run(0, nil)
+  nowTick = nowTick + 30
+  boot.run(0, nil)
+end
+
+-- 2) pd_color.lua: enter every menu row (Track, Signals, Pilots, Run, Laps, Profile)
+do
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  pd.run(0, nil)
+  for row = 1, 6 do
+    if row > 1 then
+      nowTick = nowTick + 5
+      pd.run(EVT_VIRTUAL_NEXT, nil)
+    end
+    nowTick = nowTick + 5
+    pd.run(EVT_VIRTUAL_ENTER, nil)
+    if row == 2 then pushLiveSigFrame(false) end
+    nowTick = nowTick + 20
+    pd.run(0, nil)
+    nowTick = nowTick + 20
+    pd.run(0, nil)
+    nowTick = nowTick + 5
+    pd.run(EVT_VIRTUAL_EXIT, nil)
+    nowTick = nowTick + 5
+    pd.run(EVT_VIRTUAL_EXIT, nil)
+  end
+end
+
+-- 3) rd_color.lua: enter every menu row (Track, Signals, Pilots, Run, Schedule, Review, Profile)
+do
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  rd.run(0, nil)
+  for row = 1, 7 do
+    if row > 1 then
+      nowTick = nowTick + 5
+      rd.run(EVT_VIRTUAL_NEXT, nil)
+    end
+    nowTick = nowTick + 5
+    rd.run(EVT_VIRTUAL_ENTER, nil)
+    if row == 2 then pushLiveSigFrame(true) end
+    nowTick = nowTick + 20
+    rd.run(0, nil)
+    nowTick = nowTick + 20
+    rd.run(0, nil)
+    nowTick = nowTick + 5
+    rd.run(EVT_VIRTUAL_EXIT, nil)
+    nowTick = nowTick + 5
+    rd.run(EVT_VIRTUAL_EXIT, nil)
+  end
+end
+
+-- 4) Mono Director apps + Signals
+do
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  local pdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_mono.lua"))()
+  pdm.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  pdm.run(0, nil)
+  local rdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
+  rdm.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  rdm.run(0, nil)
+end
+` + "`" + `;
+
+const status = lauxlib.luaL_dostring(L, to_luastring(harness));
+if (status !== 0) {
+  const err = to_jsstring(lua.lua_tolstring(L, -1));
+  console.error('RUNTIME SMOKE ERROR:', err);
+  process.exit(1);
+}
+`
+	out, err := exec.Command("node", "-e", js, fengariPath).CombinedOutput()
+	if err != nil {
+		t.Fatalf("Fengari runtime smoke test failed:\n%s\nerr=%v", string(out), err)
+	}
+}
