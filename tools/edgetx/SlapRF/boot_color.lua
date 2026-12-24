@@ -541,6 +541,14 @@ local function parseUnifiedEvents(d)
   if st.uidBound then
     local nm = readAscii(d, 11, 8)
     if nm ~= "" then st.myName = nm end
+    local c332 = d[56] or 0
+    if c332 > 0 and lcd.RGB then
+      st.myColor = lcd.RGB(
+        math.min(255, bit32.band(c332, 0xE0) + 16),
+        math.min(255, bit32.lshift(bit32.band(c332, 0x1C), 3) + 16),
+        math.min(255, bit32.lshift(bit32.band(c332, 0x03), 6) + 32)
+      )
+    end
   elseif (d[17] or 0) == 0x55 then
     st.radioUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", d[11] or 0, d[12] or 0, d[13] or 0, d[14] or 0, d[15] or 0, d[16] or 0)
   end
@@ -558,7 +566,7 @@ local function parseUnifiedEvents(d)
       isPractice = bit32.btest(rf, 0x20),
       metric     = (d[base + 2] or 0) + (d[base + 3] or 0) * 256,
       pilots     = d[base + 4] or 0,
-      name       = readAscii(d, base + 5, 33),
+      name       = readAscii(d, base + 5, 32),
     }
   end
   uiDirty = true
@@ -1137,7 +1145,7 @@ local function drawColorUI(now)
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Choose pilot profile (2/3)", C_TEXT + BOLD)
 
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
-      lcd.drawFilledRectangle(16, 56, 3, 100, C_GOOD)
+      lcd.drawFilledRectangle(16, 56, 3, 100, st.myColor or C_GOOD)
       lcd.drawText(28, 56, "RADIO PAIRED  |  WELCOME BACK", C_MUTED + SMLSIZE)
       if st.radioUid and st.radioUid ~= "" then
         drawPill(LCD_W - 196, 54, 178, 22, "UID " .. st.radioUid, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)

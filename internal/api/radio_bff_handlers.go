@@ -7795,6 +7795,7 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 	}
 
 	mySlot := s.resolvePilotSlotByUID(uid)
+	var myColor332 uint8
 	if mySlot > 0 {
 		flags |= 0x04
 		pkt[3] = radioClampU8(mySlot)
@@ -7805,6 +7806,16 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 				if strings.TrimSpace(p.ELRSGogglesUID) != "" || strings.TrimSpace(p.ELRSRadioUID) != "" {
 					flags |= 0x08
 				}
+				hx := strings.TrimPrefix(strings.TrimSpace(p.Color), "#")
+				if len(hx) == 6 {
+					if raw, err := hex.DecodeString(hx); err == nil && len(raw) == 3 {
+						myColor332 = (raw[0] & 0xE0) | ((raw[1] >> 3) & 0x1C) | (raw[2] >> 6)
+						if myColor332 == 0 {
+							myColor332 = 1
+						}
+					}
+				}
+				pkt[RadioDirectorFrameLen-1] = myColor332
 				break
 			}
 		}
@@ -7938,7 +7949,8 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 		}
 		binary.LittleEndian.PutUint16(pkt[base+2:base+4], uint16(m))
 		pkt[base+4] = radioClampU8(r.pilots)
-		radioPutFixedASCII(pkt[base+5:RadioDirectorFrameLen], r.name)
+		radioPutFixedASCII(pkt[base+5:RadioDirectorFrameLen-1], r.name)
+		pkt[RadioDirectorFrameLen-1] = myColor332
 	}
 
 	if len(dirRows) > 0 {
