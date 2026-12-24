@@ -5225,6 +5225,7 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 			}
 		}
 		pbIdx := uint8(0xFF)
+		pbIdxFull := -1
 		pbSec := 0.0
 		maxSectors := 0
 		for idx, lp := range myLaps {
@@ -5233,20 +5234,29 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 			}
 			if !lp.Invalidated && lp.LapTimeSec > 0 && (pbSec == 0 || lp.LapTimeSec < pbSec) {
 				pbSec = lp.LapTimeSec
-				if idx < 255 {
+				pbIdxFull = idx
+				if idx < 254 {
 					pbIdx = uint8(idx)
+				} else {
+					pbIdx = 254 // valid PB beyond 253 (client jumps via sentinel offset 31)
 				}
 			}
 		}
 		if maxSectors > 4 {
 			maxSectors = 4
 		}
-		start := int((offset & 0x1F) - 1)
-		if start >= len(myLaps) && len(myLaps) > 0 {
+		reqOff := int(offset & 0x1F)
+		start := reqOff - 1
+		respStart := uint8(start)
+		if reqOff == 31 && pbIdxFull >= 0 {
+			start = pbIdxFull
+			respStart = 31
+		} else if start >= len(myLaps) && len(myLaps) > 0 {
 			start = len(myLaps) - 1
+			respStart = radioClampU8(start)
 		}
 		pkt[4] = uint8(maxSectors)
-		pkt[5] = radioClampU8(start)
+		pkt[5] = respStart
 		for row := 0; row < 5 && (start+row) < len(myLaps); row++ {
 			lp := myLaps[start+row]
 			for si := 0; si < 4 && si < len(lp.Sectors); si++ {
@@ -5310,9 +5320,24 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 				myLaps = append(myLaps, sess.Laps[i])
 			}
 		}
-		start := int(offset & 0x1F)
-		if start >= len(myLaps) && len(myLaps) > 0 {
+		reqStart := int(offset & 0x1F)
+		start := reqStart
+		respStart := uint8(reqStart)
+		if reqStart == 31 {
+			// Sentinel 31: jump directly to the pilot's Personal Best lap even if >30 laps back
+			pbSec := 0.0
+			pbPos := 0
+			for idx, lp := range myLaps {
+				if !lp.Invalidated && lp.LapTimeSec > 0 && (pbSec == 0 || lp.LapTimeSec < pbSec) {
+					pbSec = lp.LapTimeSec
+					pbPos = idx
+				}
+			}
+			start = pbPos
+			respStart = 31
+		} else if start >= len(myLaps) && len(myLaps) > 0 {
 			start = len(myLaps) - 1
+			respStart = radioClampU8(start)
 		}
 		count := 0
 		for i := start; i < len(myLaps) && count < 8; i++ {
@@ -5331,9 +5356,13 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset, ackSeq uint8) [Radi
 			binary.LittleEndian.PutUint16(pkt[base+4:base+6], radioSecToCs(lp.LapTimeSec))
 			count++
 		}
-		pkt[2] = 0x80 | (uint8(count) & 0x0F)
-		pkt[4] = radioClampU8(len(myLaps))
-		pkt[5] = radioClampU8(start)
+		totLaps := len(myLaps)
+		if totLaps > 2047 {
+			totLaps = 2047
+		}
+		pkt[2] = 0x80 | (uint8((totLaps>>8)&0x07) << 4) | (uint8(count) & 0x0F)
+		pkt[4] = uint8(totLaps & 0xFF)
+		pkt[5] = respStart
 		return pkt
 	}
 

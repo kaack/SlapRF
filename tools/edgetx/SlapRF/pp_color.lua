@@ -455,11 +455,18 @@ local function nextClaimPollOffset()
 end
 
 local function nextHistPollOffset()
-  local sc = math.min(30, math.max(0, me.histScroll or 0))
+  local sc = math.min(31, math.max(0, me.histScroll or 0))
   local tot = math.min(35, me.histTotal or 0)
   local lc = me.lapCache or {}
   local spc = me.splitCache or {}
   me.histPrefetching = false
+  -- Sentinel 31: viewing PB lap window beyond recent 30 laps
+  if sc == 31 then
+    if not lc[31] then me.histPrefetching = true; return 0x80 + 31 end
+    if not spc[31] then me.histPrefetching = true; return 31 end
+    me.histSplitAlt = 1 - (me.histSplitAlt or 0)
+    return (me.histSplitAlt == 1) and 31 or (0x80 + 31)
+  end
   -- 1. Priority: ensure all 5 visible lap rows are cached (8 laps/packet)
   local visEnd = math.min(math.max(tot - 1, sc), sc + 4)
   for i = sc, visEnd do
@@ -795,26 +802,21 @@ local function parseHistPage(d)
   end
   if bit32.btest(cb, 0x80) then
     local cnt = math.min(8, bit32.band(cb, 0x0F))
-    local newTot = d[7] or cnt
+    local newTot = (d[7] or cnt) + bit32.band(bit32.rshift(cb, 4), 0x07) * 256
     local respStart = d[8] or 0
     local delta = newTot - (me.histTotal or 0)
-    -- When total laps >= 255 (clamped uint8), detect new live laps via lap number advance at respStart
-    if delta == 0 and cnt > 0 and me.lapCache and me.lapCache[respStart] then
-      local firstLf = d[12] or 0
-      local firstNum = (d[11] or 0) + bit32.rshift(firstLf, 2) * 256
-      local prevNum = me.lapCache[respStart].num or 0
-      if firstNum > prevNum and (firstNum - prevNum) <= 5 then
-        delta = firstNum - prevNum
-      end
-    end
     if delta > 0 and delta <= 5 and (me.histTotal or 0) > 0 then
       -- Shift cached laps & splits by +delta when live laps arrive instead of wiping cache!
       local nL, nS = {}, {}
-      for k, v in pairs(me.lapCache or {}) do nL[k + delta] = v end
-      for k, v in pairs(me.splitCache or {}) do nS[k + delta] = v end
+      for k, v in pairs(me.lapCache or {}) do
+        if k < 31 then nL[k + delta] = v else nL[k] = v end
+      end
+      for k, v in pairs(me.splitCache or {}) do
+        if k < 31 then nS[k + delta] = v else nS[k] = v end
+      end
       me.lapCache, me.splitCache = nL, nS
       -- Anchor viewport when scrolled down so live laps don't shift rows under the user's eyes!
-      if (me.histScroll or 0) > 0 then
+      if (me.histScroll or 0) > 0 and (me.histScroll or 0) < 31 then
         me.histScroll = math.min(30, me.histScroll + delta)
       end
     elseif delta < 0 then
@@ -2326,7 +2328,7 @@ local function drawColorUI(now)
     local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
     local vis = 5
     local maxSc = math.max(0, math.min(30, tot - vis))
-    if (me.histScroll or 0) > maxSc then me.histScroll = maxSc end
+    if (me.histScroll or 0) ~= 31 and (me.histScroll or 0) > maxSc then me.histScroll = maxSc end
     local sc = me.histScroll or 0
 
     local inLaps = (listActive == "laps")
@@ -2360,11 +2362,18 @@ local function drawColorUI(now)
     if (me.pbLapIdx or 255) < 255 and tot > 0 then
       local bestLbl = ((me.pbCs or 0) > 0) and string.format("BEST %.2f", me.pbCs / 100.0) or "BEST"
       addPillBtn(260, 6, 102, 24, bestLbl, C_GOOD_BG, C_GOOD, C_GOOD_BORD, function()
-        local targetIdx = math.min(30, me.pbLapIdx or 0)
-        local nextSc = math.min(maxSc, targetIdx)
-        me.histScroll = nextSc
+        local rawPb = me.pbLapIdx or 0
+        if rawPb > 30 then
+          me.histScroll = 31
+          me.lapCache[31] = nil
+          me.splitCache[31] = nil
+          me.histJumpRow = 1
+        else
+          local nextSc = math.min(maxSc, rawPb)
+          me.histScroll = nextSc
+          me.histJumpRow = math.max(1, math.min(vis, (rawPb - nextSc) + 1))
+        end
         me.histSplitAlt = 1
-        me.histJumpRow = math.max(1, math.min(vis, (targetIdx - nextSc) + 1))
         listActive = "laps"
         lastPollTick = 0
         uiDirty = true
@@ -2382,7 +2391,7 @@ local function drawColorUI(now)
       drawBox(8, 42, LCD_W - 16, 198, C_SURF, C_BORDER, 8)
       lcd.drawText(240, vcenter(42, 198, FH_STD), "No laps recorded yet", C_MUTED + CENTER)
     else
-      local cnt = math.min(vis, math.max(0, tot - sc))
+      local cnt = (sc == 31) and math.min(vis, tot) or math.min(vis, math.max(0, tot - sc))
       local nSec = math.min(4, me.histSectorCount or 0)
       -- Focusable outer table box when exited (listActive ~= "laps")
       local tblIdx = #buttons + 1
@@ -2908,7 +2917,9 @@ local function handleEvents(event, touch)
       end
     elseif listActive == "laps" then
       if curB and curB.isHistRow and curB.rowPos <= 1 then
-        if (me.histScroll or 0) > 0 then
+        if (me.histScroll or 0) == 31 then
+          me.histScroll = 0
+        elseif (me.histScroll or 0) > 0 then
           me.histScroll = (me.histScroll or 0) - 1
         end
       elseif curB and curB.isHistRow and focusIdx > (me.histRowFirstBtn or 1) then
