@@ -520,10 +520,10 @@
         },
         {
           "id": "radio",
-          "x": 0.345,
-          "y": 0.875,
-          "title": "EDGETX RADIO",
-          "subtitle": "(SlapRF Link)"
+          "x": 0.435,
+          "y": 0.892,
+          "title": "SLAPRF LINK",
+          "subtitle": "(EdgeTX Radio)"
         }
       ],
       "wifiArcs": [],
@@ -551,8 +551,8 @@
         {
           "fromCallout": "radio",
           "fromSide": "right",
-          "to": [0.555, 0.742],
-          "bend": 20
+          "to": [0.654, 0.685],
+          "bend": 36
         }
       ]
     }
