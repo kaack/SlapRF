@@ -81,31 +81,35 @@ local function drawSplashCard(msg, stepNum, totSteps)
   local cBg     = R and R(11, 12, 15) or 0
   local cSurf   = R and R(21, 24, 31) or 0
   local cSurf3  = R and R(42, 49, 63) or 0
+  local cBord   = R and R(45, 53, 66) or 0
   local cBordHi = R and R(88, 102, 124) or 0
   local cText   = R and R(243, 246, 250) or 0
   local cMuted  = R and R(116, 127, 145) or 0
   local cAcc    = R and R(212, 255, 58) or 0
   local cAccBg  = R and R(38, 48, 22) or 0
   local cAccBd  = R and R(120, 150, 34) or 0
+  if not prim then
+    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, cBg)
+    return
+  end
   local tot = totSteps or COLOR_BOOT_TOTAL
   local pct = math.max(1, math.min(tot, stepNum or 1)) / tot
-  local fillW = math.max(14, math.min(220, math.floor(220 * pct)))
+  local fillW = math.max(10, math.min(220, math.floor(220 * pct)))
   if not splashCardDrawn then
     lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, cBg)
-    lcd.drawFilledRectangle(76, 32, 328, 208, cSurf)
-    lcd.drawRectangle(76, 32, 328, 208, cBordHi)
+    prim.drawBox(76, 32, 328, 208, cSurf, cBordHi, 10, cBg, cBg)
     lcd.drawFilledRectangle(192, 33, 96, 2, cAcc)
-    lcd.drawText(240, 88, "SlapRF", cText + CENTER + (DBLSIZE or MIDSIZE))
-    lcd.drawFilledRectangle(156, 140, 168, 24, cAccBg)
-    lcd.drawRectangle(156, 140, 168, 24, cAccBd)
-    lcd.drawText(240, 144, "SLAPRF LINK", cAcc + CENTER + SMLSIZE)
-    lcd.drawFilledRectangle(128, 182, 224, 8, cSurf3)
+    prim.drawSlapRfLogo(236, 72, cAcc, cAccBd, colorApps)
+    lcd.drawText(240, 102, "SlapRF", cText + CENTER + (DBLSIZE or MIDSIZE))
+    prim.drawBox(172, 146, 136, 24, cAccBg, cAccBd, 12, cSurf, cBg)
+    lcd.drawText(240, prim.vcenter(146, 24, prim.FH_SML), "SLAPRF LINK", cAcc + CENTER + SMLSIZE)
+    prim.drawBox(128, 184, 224, 8, cSurf3, cBord, 3, cSurf, cBg)
     splashCardDrawn = true
   else
-    lcd.drawFilledRectangle(90, 198, 300, 24, cSurf)
+    lcd.drawFilledRectangle(88, 198, 304, 26, cSurf)
   end
-  lcd.drawFilledRectangle(130, 184, fillW, 4, cAcc)
-  lcd.drawText(240, 200, msg, cMuted + CENTER + SMLSIZE)
+  lcd.drawFilledRectangle(130, 186, fillW, 4, cAcc)
+  lcd.drawText(240, 202, msg, cMuted + CENTER + SMLSIZE)
 end
 
 -- Switch target without chaining heavy init+draw calls into the current tick
@@ -193,19 +197,19 @@ local function run(event, touch)
   -- with ZERO function calls after loadScript() returns, and execute activeFn() on the next tick.
   if IS_COLOR then
     if stage == 0 then
-      drawSplashCard("Loading SlapRF Link...", 1, COLOR_BOOT_TOTAL)
-      stage = 1
-      return 0
-    elseif stage == 1 then
-      drawSplashCard("Loading UI primitives...", 1, COLOR_BOOT_TOTAL)
+      drawSplashCard("", 1, COLOR_BOOT_TOTAL)
       local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua", "btx")
       if not fn then loadErr = "ERR prim: " .. tostring(err); return 0 end
       activeFn = fn
+      stage = 1
+      return 0
+    elseif stage == 1 then
+      prim = activeFn()
+      activeFn = nil
+      drawSplashCard("Initializing CRSF Radio Link...", 1, COLOR_BOOT_TOTAL)
       stage = 2
       return 0
     elseif stage == 2 then
-      prim = activeFn()
-      activeFn = nil
       drawSplashCard("Loading Wi-Fi & keyboard...", 2, COLOR_BOOT_TOTAL)
       local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_net.lua", "btx")
       if not fn then loadErr = "ERR net: " .. tostring(err); return 0 end
