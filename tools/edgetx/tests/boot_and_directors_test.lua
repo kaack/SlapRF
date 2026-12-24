@@ -244,6 +244,7 @@ test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on
   }
   assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_PREV, nil), "PREV in Caret Mode must be handled")
   assertEq(wm.kbCursor, 3, "PREV moves cursor from 4 to 3")
+  assertEq(wm.kbBlinkAnchor, nowTick, "moving caret with jog wheel must reset blink anchor so caret stays solid")
   assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_PREV, nil), "second PREV handled")
   assertEq(wm.kbCursor, 2, "PREV moves cursor from 3 to 2")
   assertTrue(netUi.handleKbEvent(ctx, EVT_VIRTUAL_NEXT, nil), "NEXT moves cursor right")

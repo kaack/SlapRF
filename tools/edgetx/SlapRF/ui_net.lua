@@ -145,13 +145,16 @@ function M.handleKbEvent(ctx, event, touch)
   elseif wm.kbCaretMode then
     if event == EVT_VIRTUAL_NEXT then
       wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
+      wm.kbBlinkAnchor = getTime()
       playKeyTap(1240, -10)
       return true
     elseif event == EVT_VIRTUAL_PREV then
       wm.kbCursor = math.max(1, cur - 1)
+      wm.kbBlinkAnchor = getTime()
       playKeyTap(1160, -10)
       return true
     elseif event == EVT_VIRTUAL_ENTER then
+      wm.kbBlinkAnchor = getTime()
       enterInlineEdit(ctx, wm, kbText, kbLayer, maxLen)
       return true
     end
@@ -205,7 +208,7 @@ function M.drawKeyboard(ctx, now)
   local maxFieldW = boxW - 16
   local cur = clampKbCursor(wm, kbText, kb.mode)
   local editing = (wm and wm.kbEditing == true)
-  local blinkOn = (math.floor(now / 45) % 2 == 0)
+  local blinkOn = (math.floor(math.max(0, now - (wm and wm.kbBlinkAnchor or 0)) / 45) % 2 == 0)
   local textX0 = 16
 
   -- Compute proportional display chars & widths for natural letter spacing
@@ -274,9 +277,10 @@ function M.drawKeyboard(ctx, now)
             wm.kbEditPrev = nil
             wm.kbCursor = (cur >= #kbText) and math.min(maxLen, cur + 1) or cur
           elseif not (wm and wm.kbCaretMode) then
-            if wm then wm.kbCaretMode = true end
+            if wm then wm.kbCaretMode = true; wm.kbBlinkAnchor = getTime() end
             playKeyTap(1200, -10)
           else
+            if wm then wm.kbBlinkAnchor = getTime() end
             enterInlineEdit(ctx, wm, kbText, kbLayer, maxLen)
           end
         else
@@ -284,6 +288,7 @@ function M.drawKeyboard(ctx, now)
           wm.kbCaretMode = true
           wm.kbEditPrev = nil
           wm.kbCursor = clicked
+          wm.kbBlinkAnchor = getTime()
           playKeyTap(1200, -10)
         end
       else
@@ -292,10 +297,12 @@ function M.drawKeyboard(ctx, now)
           wm.kbCaretMode = true
           wm.kbEditPrev = nil
           wm.kbCursor = (cur >= #kbText) and math.min(maxLen, cur + 1) or cur
+          wm.kbBlinkAnchor = getTime()
         elseif not (wm and wm.kbCaretMode) then
-          if wm then wm.kbCaretMode = true end
+          if wm then wm.kbCaretMode = true; wm.kbBlinkAnchor = getTime() end
           playKeyTap(1200, -10)
         else
+          if wm then wm.kbBlinkAnchor = getTime() end
           enterInlineEdit(ctx, wm, kbText, kbLayer, maxLen)
         end
       end
@@ -364,6 +371,7 @@ function M.drawKeyboard(ctx, now)
         wm.kbEditing = false
         wm.kbEditPrev = nil
         wm.kbCursor = math.max(1, math.min(#nextTxt + 1, delPos))
+        wm.kbBlinkAnchor = getTime()
       end
       playKeyTap(940, -14)
     end
