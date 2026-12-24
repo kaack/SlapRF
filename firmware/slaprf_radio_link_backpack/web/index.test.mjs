@@ -248,6 +248,13 @@ test('one LED per status: header pill only; stat tiles carry plain facts', () =>
   assert.ok(!/id="stUid">Locked/.test(html), 'UID tile never says Locked');
 });
 
+test('placeholders in half-width fields with inline icons stay short enough to fit', () => {
+  for (const id of ['wSsid', 'wPass', 'aUser', 'aPass']) {
+    const ph = (html.match(new RegExp(`<input[^>]*id="${id}"[^>]*placeholder="([^"]*)"`)) || [])[1] || '';
+    assert.ok(ph.length <= 24, `${id} placeholder "${ph}" is too long for a half-width field`);
+  }
+});
+
 test('binding phrase auto-commit only posts when the value changed', async () => {
   const posts = [];
   const { api, elements } = loadPortal(async (url, opts = {}) => {

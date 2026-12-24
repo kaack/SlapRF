@@ -201,6 +201,9 @@ Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.
 - **Clear-field X**: an `.ai-key-inline-btn .ai-key-clear-btn` with `icons.close(14)` **inside** the field, left of
   the eye. Show it only when the field has a value (`hidden` otherwise; add `.has-clear` on the wrapper to reserve
   padding, `.has-two-actions` for clear + eye). Never a separate "Clear" button next to the input.
+- **Placeholders must fit the field at its narrowest layout**, after subtracting the space taken by inline buttons
+  (each inline icon is about 28px). A truncated placeholder looks broken. Keep half-width fields with inline icons to
+  about 24 characters ("Select or type a network"); move extra detail to the empty-list message or description.
 - **Placeholders never show a real or realistic secret** (UID, key, password, binding phrase). Describe the format
   instead ("12 characters, 0-9 and A-F"). A placeholder that looks like a value reads as already filled in and can
   leak a real key.
