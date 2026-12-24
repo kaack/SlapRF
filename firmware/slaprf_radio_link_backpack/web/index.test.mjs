@@ -267,7 +267,7 @@ test('placeholders in half-width fields with inline icons stay short enough to f
 });
 
 test('password inputs enlarge masked dots when non-empty while keeping placeholders at 12.5px', () => {
-  assert.match(css, /\.input\[type="password"\]:not\(:placeholder-shown\)\s*\{[^}]*font-size:\s*1[78]px/);
+  assert.match(css, /\.input\[type="password"\]:not\(:placeholder-shown\)\s*\{[^}]*font-family:\s*var\(--font-mono\)[^}]*font-size:\s*1[78]px[^}]*font-weight:\s*[67]00/);
   for (const id of ['keyIn', 'wPass', 'phraseIn', 'aPass']) {
     assert.match(html, new RegExp(`<input[^>]*id="${id}"[^>]*placeholder="[^"]+"`), `${id} needs a placeholder for :not(:placeholder-shown)`);
   }

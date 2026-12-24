@@ -568,11 +568,12 @@ button {
   color: var(--text-3);
 }
 
-/* Native password bullets render small at 12.5px; enlarge masked dots once typed while keeping empty caret & placeholders at 12.5px. */
+/* Match the fat, bold mono bullet weight of the masked ELRS UID tile while keeping placeholders and revealed text at 12.5px. */
 .input[type="password"]:not(:placeholder-shown) {
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
   font-size: 18px;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .input:focus {
