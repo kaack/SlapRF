@@ -1759,8 +1759,11 @@ local function run(event)
   if not splashDone then
 
   if event == EVT_VIRTUAL_EXIT then return 1 end
-  elseif event ~= 0 and handleEvents(event) then
-    return 1
+  elseif event ~= 0 then
+    if (event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV or (EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE) or (EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE)) and playTone then
+      playTone(1320, 30, 0, PLAY_NOW or 0, -24)
+    end
+    if handleEvents(event) then return 1 end
   end
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   if unifiedMode then

@@ -1824,12 +1824,14 @@ local function drawColorUI(now)
     local flt = me.claimFilter or ""
     local fltW = (flt ~= "") and 276 or 326
     local fltIdx = #buttons + 1
+    local fltDefBord = (flt ~= "") and C_ACC_BORD or C_BORDER
     buttons[fltIdx] = {
       x = 8, y = 42, w = fltW, h = 30,
       label = flt ~= "" and ("Search: " .. flt) or "Search or add pilot...", target = "CLAIM_FILTER",
       action = function() openKeyboard("filter", flt) end,
+      repaint = function(foc) _P.repaintBoxBorder(8, 42, fltW, 30, foc and C_ACCENT or fltDefBord, C_BG) end,
     }
-    drawBox(8, 42, fltW, 30, C_SURF2, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+    drawBox(8, 42, fltW, 30, C_SURF2, (focusIdx == fltIdx) and C_ACCENT or fltDefBord, 6)
     lcd.drawText(16, vcenter(42, 30, FH_STD), flt ~= "" and ("Search: " .. clipStr(flt, 14)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED))
     if flt ~= "" then
       addBtn(290, 42, 44, 30, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -1880,6 +1882,9 @@ local function drawColorUI(now)
             listActive = "claim"
             listEnterFocus = true
           end,
+          repaint = function(foc)
+            _P.repaintBoxBorder(8, 78, rowW, listH, foc and C_ACCENT or C_BORDER, C_BG)
+          end,
         }
         if listRefocus == "claim" then
           listRefocus = nil
@@ -1898,11 +1903,21 @@ local function drawColorUI(now)
         if me.claimRowFirstBtn == 0 then me.claimRowFirstBtn = rIdx end
         me.claimRowLastBtn = rIdx
         local picked = c
+        local rowTxt = c and clipStr(c.name, 22) or "Loading..."
+        local rowFl = (c and C_TEXT or C_MUTED) + SMLSIZE
+        local function paintClaimRow(foc, clearSurf)
+          if foc or clearSurf then
+            lcd.drawFilledRectangle(9, ry, rowW - 2, 30, foc and C_SURF2 or C_SURF)
+          end
+          if foc then drawChevron(20, ry + 15, 1, 3, C_ACCENT) end
+          lcd.drawText(30, vcenter(ry + 1, 28, FH_SML), rowTxt, rowFl)
+        end
         buttons[rIdx] = {
           x = 10, y = ry + 1, w = rowW - 4, h = 28,
           label = c and c.name or "Loading...", target = c and ("CLAIM_" .. tostring(c.slot)) or ("CLAIM_LOAD_" .. tostring(i)),
           isClaimRow = true, rowPos = i,
           touchOnly = not inClaim, inActiveList = inClaim,
+          repaint = function(foc) paintClaimRow(foc, true) end,
           action = function()
             if picked then
               local fromSignIn = me.claimFromSignIn
@@ -1928,19 +1943,7 @@ local function drawColorUI(now)
           listEnterFocus = false
           focusIdx = rIdx
         end
-        local foc = inClaim and (focusIdx == rIdx)
-        if foc then
-          lcd.drawFilledRectangle(9, ry, rowW - 2, 30, C_SURF2)
-          drawChevron(20, ry + 15, 1, 3, C_ACCENT)
-        end
-        if c then
-          lcd.drawText(30, vcenter(ry + 1, 28, FH_SML), clipStr(c.name, 22), C_TEXT + SMLSIZE)
-        else
-          lcd.drawText(30, vcenter(ry + 1, 28, FH_SML), "Loading...", C_MUTED + SMLSIZE)
-        end
-      end
-      if boxFoc then
-        lcd.drawRectangle(9, 79, rowW - 2, listH - 2, C_ACCENT)
+        paintClaimRow(inClaim and (focusIdx == rIdx), false)
       end
       if hasBar then
         local bx, by, bw, bh = 467, 78, 4, listH
@@ -2205,6 +2208,11 @@ local function drawColorUI(now)
           action = function()
             listActive = "queue"
             listEnterFocus = true
+          end,
+          repaint = function(foc)
+            local c = foc and C_ACCENT or C_BG
+            lcd.drawRectangle(6, 59, qBoxW, 136, c)
+            lcd.drawRectangle(7, 60, qBoxW - 2, 134, c)
           end,
         }
         if listRefocus == "queue" then
@@ -2554,7 +2562,6 @@ local function handleEvents(event, touch)
     return false
   end
   if wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then
-    uiDirty = true
     return false
   end
 
@@ -2702,7 +2709,9 @@ local function handleEvents(event, touch)
     return false
   elseif event == EVT_VIRTUAL_NEXT and #buttons > 0 then
     local curB = buttons[focusIdx]
-    if listActive == "claim" then
+    if kbMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    elseif listActive == "claim" then
       if curB and curB.isClaimRow and curB.rowPos == 5 and (me.claimScroll or 0) + 5 < (me.claimTotal or 0) then
         me.claimScroll = (me.claimScroll or 0) + 1
         uiDirty = true
@@ -2732,7 +2741,9 @@ local function handleEvents(event, touch)
     end
   elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
     local curB = buttons[focusIdx]
-    if listActive == "claim" then
+    if kbMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    elseif listActive == "claim" then
       if curB and curB.isClaimRow and curB.rowPos == 1 and (me.claimScroll or 0) > 0 then
         me.claimScroll = (me.claimScroll or 0) - 1
         uiDirty = true
@@ -2800,6 +2811,7 @@ local function init(opts)
     C_SEM.revBd = rgb(42, 92, 128)
   end
   bootTick = getTime()
+  wifiMgr.hideP17Clk = IS_COLOR
   splashDone = false
   switchViewReq = nil
   unifiedMode = (opts and opts.unified) and true or false
@@ -2847,6 +2859,10 @@ local function run(event, touch)
     return 0
   end
   local prevFocus = focusIdx
+  local isPageStep = (EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE) or (EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE)
+  if (isWheelStep or isPageStep) and not (kbMode and (isPageStep or wifiMgr.kbEditing or wifiMgr.kbCaretMode)) then
+    _P.wheelTick()
+  end
   if handleEvents(event, touch) then return 1 end
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   if unifiedMode then
@@ -2871,8 +2887,10 @@ local function run(event, touch)
     uiDirty = true
   end
   if kbMode then
-    local bp = math.floor(now / 45) % 2
-    if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
+    if wifiMgr.kbEditing or wifiMgr.kbCaretMode then
+      local bp = _N.kbBlinkOn(wifiMgr, now) and 1 or 0
+      if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
+    end
     if (wifiMgr.kbActiveUntil or 0) > 0 and now >= wifiMgr.kbActiveUntil then
       wifiMgr.kbActiveUntil = 0
       wifiMgr.kbActiveKey = nil
@@ -2895,8 +2913,7 @@ local function run(event, touch)
       uiDirty = true
     end
     if IS_COLOR and not uiDirty then
-      local animPeriod = ((tab == 1 and me.heatRunning) and 50)
-        or ((refOn
+      local animPeriod = ((refOn
              or (wifiMgr.open and (wifiMgr.scanning or wifiMgr.connecting or (wifiMgr.joinPhase or 0) > 0))
              or isDiscoveringInitial()
              or (isOfflineOverlayActive(now) and now < (wifiMgr.retryUntilTick or 0))) and 25)

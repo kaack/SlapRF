@@ -385,8 +385,10 @@ function M.drawColor(sig, ctx)
     local tgt = "SIG_SCOPE_" .. tostring(sp.idx)
     local bIdx = #buttons + 1
     if getFocusIdx() == 0 and isSel then setFocusIdx(bIdx) end
+    local pillX, pillW = px, sp.w
+    local defBdr = isSel and C.BORD_HI or C.BORDER
     buttons[bIdx] = {
-      x = px, y = 6, w = sp.w, h = 24,
+      x = pillX, y = 6, w = pillW, h = 24,
       target = tgt, label = sp.label, bypass = true,
       action = function()
         if sig.scope ~= sp.idx then
@@ -395,11 +397,14 @@ function M.drawColor(sig, ctx)
           if ctx.onScopeChange then ctx.onScopeChange(sp.idx) end
         end
       end,
+      repaint = function(foc)
+        _P.repaintBoxBorder(pillX, 6, pillW, 24, foc and C.ACCENT or defBdr, C.SURF)
+      end,
     }
     local foc = (getFocusIdx() == bIdx)
     local bg = isSel and C.SURF2 or C.SURF
-    local bdr = foc and C.ACCENT or (isSel and C.BORD_HI or C.BORDER)
-    drawBox(px, 6, sp.w, 24, bg, bdr, 5, C.SURF)
+    local bdr = foc and C.ACCENT or defBdr
+    drawBox(pillX, 6, pillW, 24, bg, bdr, 5, C.SURF)
     local dotX = px + 9
     local dotY = 18
     if sp.idx == 0 then
@@ -519,6 +524,9 @@ function M.drawColor(sig, ctx)
       x = ctrX, y = barY, w = ctrW, h = barH, target = "SIG_PAUSE", label = stTxt, bypass = true,
       action = function()
         if sig.paused then resumeLive() else sig.paused = true; sig.passIdx = 0; sig.panBack = 0 end
+      end,
+      repaint = function(foc)
+        _P.repaintBoxBorder(ctrX, barY, ctrW, barH, foc and C.ACCENT or stBdr, C.SURF)
       end,
     }
     local fC = (getFocusIdx() == bC)
@@ -679,6 +687,18 @@ function M.drawColor(sig, ctx)
     local function drawThreshHandle(hy, key, lblTxt, baseFg, baseBdr, tgt)
       local bIdx = #buttons + 1
       local isDrag = (sig.dragMode == key)
+      local function paintHandle(foc)
+        local bg = isDrag and C.SURF2 or C.BG
+        local bdr = (isDrag or foc) and C.ACCENT or baseBdr
+        local fg = isDrag and C.ACCENT or baseFg
+        drawBox(handleX, hy, handleW, handleH, bg, bdr, 4, C.SURF)
+        if lcd.drawPoint then
+          local py = hy + math.floor(handleH / 2)
+          lcd.drawPoint(handleX - 1, py, bdr)
+          lcd.drawPoint(handleX - 2, py, bdr)
+        end
+        lcd.drawText(handleX + math.floor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
+      end
       buttons[bIdx] = {
         x = handleX, y = hy, w = handleW, h = handleH,
         target = tgt, label = lblTxt, bypass = true,
@@ -689,18 +709,9 @@ function M.drawColor(sig, ctx)
             sig.dragMode = key
           end
         end,
+        repaint = paintHandle,
       }
-      local foc = (getFocusIdx() == bIdx)
-      local bg = isDrag and C.SURF2 or C.BG
-      local bdr = (isDrag or foc) and C.ACCENT or baseBdr
-      local fg = isDrag and C.ACCENT or baseFg
-      drawBox(handleX, hy, handleW, handleH, bg, bdr, 4, C.SURF)
-      if lcd.drawPoint then
-        local py = hy + math.floor(handleH / 2)
-        lcd.drawPoint(handleX - 1, py, bdr)
-        lcd.drawPoint(handleX - 2, py, bdr)
-      end
-      lcd.drawText(handleX + math.floor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
+      paintHandle(getFocusIdx() == bIdx)
     end
 
     drawThreshHandle(entHY, "ent", hasExit and "E" or "T", C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
@@ -754,6 +765,14 @@ function M.drawColor(sig, ctx)
       local rSlot = sig.pilots[sig.scope].slot
       local rbx = rx - 18
       local rIdx = #buttons + 1
+      local function paintRst(rFoc)
+        if rFoc then
+          drawBox(rbx, rby, 20, 20, C.SURF, C.ACCENT, 4, C.SURF)
+        else
+          lcd.drawFilledRectangle(rbx, rby, 20, 20, C.SURF)
+        end
+        _P.drawTinyBtnGlyph(rbx + 10, rby + 10, "reset", rFoc and C.ACCENT or C.BLUE)
+      end
       buttons[rIdx] = {
         x = rbx, y = rby, w = 20, h = 20,
         target = "SIG_RST_THRESH", label = "Reset", bypass = true,
@@ -761,10 +780,9 @@ function M.drawColor(sig, ctx)
           sig.dragMode = nil
           if ctx.onResetThresh then ctx.onResetThresh(rSlot) end
         end,
+        repaint = paintRst,
       }
-      local rFoc = (getFocusIdx() == rIdx)
-      if rFoc then drawBox(rbx, rby, 20, 20, C.SURF, C.ACCENT, 4, C.SURF) end
-      _P.drawTinyBtnGlyph(rbx + 10, rby + 10, "reset", rFoc and C.ACCENT or C.BLUE)
+      paintRst(getFocusIdx() == rIdx)
     end
   end
 end

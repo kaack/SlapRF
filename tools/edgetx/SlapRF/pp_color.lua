@@ -1721,7 +1721,10 @@ local function drawChannelCard(cx, cy, ch, sl, fn, hitKey, pfx)
   local chLabel = (pfx or "R") .. tostring(ch)
   local sub, bg, chFg, bord, subFg = channelCardAppearance(sl, false)
   local idx = #buttons + 1
-  buttons[idx] = { x=cx, y=cy, w=112, h=78, label=chLabel .. " " .. sub, target=hitKey, action=fn }
+  buttons[idx] = {
+    x=cx, y=cy, w=112, h=78, label=chLabel .. " " .. sub, target=hitKey, action=fn,
+    repaint=function(foc) _P.repaintBoxBorder(cx, cy, 112, 78, foc and C_ACCENT or bord, C_BG) end,
+  }
   local foc = (focusIdx == idx)
   drawBox(cx, cy, 112, 78, bg, foc and C_ACCENT or bord, 7)
   lcd.drawText(cx + 56, cy + 14, chLabel, chFg + CENTER + DBLSIZE)
@@ -1815,12 +1818,14 @@ local function drawColorWizardScreen(now)
     local flt = me.claimFilter or ""
     local fltW = (flt ~= "") and 276 or 326
     local fltIdx = #buttons + 1
+    local fltDefBord = (flt ~= "") and C_ACC_BORD or C_BORDER
     buttons[fltIdx] = {
       x = 8, y = 42, w = fltW, h = 30,
       label = flt ~= "" and ("Search: " .. flt) or "Search or add pilot...", target = "CLAIM_FILTER",
       action = function() openKeyboard("filter", flt) end,
+      repaint = function(foc) _P.repaintBoxBorder(8, 42, fltW, 30, foc and C_ACCENT or fltDefBord, C_BG) end,
     }
-    drawBox(8, 42, fltW, 30, C_SURF2, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+    drawBox(8, 42, fltW, 30, C_SURF2, (focusIdx == fltIdx) and C_ACCENT or fltDefBord, 6)
     lcd.drawText(16, vcenter(42, 30, FH_STD), flt ~= "" and ("Search: " .. clipStr(flt, 14)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED))
     if flt ~= "" then
       addBtn(290, 42, 44, 30, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -1872,6 +1877,7 @@ local function drawColorWizardScreen(now)
             listActive = "claim"
             listEnterFocus = true
           end,
+          repaint = function(foc) _P.repaintBoxBorder(8, 78, rowW, listH, foc and C_ACCENT or C_BORDER, C_BG) end,
         }
         if listRefocus == "claim" then
           listRefocus = nil
@@ -1890,30 +1896,28 @@ local function drawColorWizardScreen(now)
         if me.claimRowFirstBtn == 0 then me.claimRowFirstBtn = rIdx end
         me.claimRowLastBtn = rIdx
         local picked = c
+        local rowTxt = c and clipStr(c.name, 22) or "Loading..."
+        local rowFl = (c and C_TEXT or C_MUTED) + SMLSIZE
+        local function paintClaimRow(foc, clearSurf)
+          if foc or clearSurf then
+            lcd.drawFilledRectangle(9, ry, rowW - 2, 30, foc and C_SURF2 or C_SURF)
+          end
+          if foc then drawChevron(20, ry + 15, 1, 3, C_ACCENT) end
+          lcd.drawText(30, vcenter(ry + 1, 28, FH_SML), rowTxt, rowFl)
+        end
         buttons[rIdx] = {
           x = 10, y = ry + 1, w = rowW - 4, h = 28,
           label = c and c.name or "Loading...", target = c and ("CLAIM_" .. tostring(c.slot)) or ("CLAIM_LOAD_" .. tostring(i)),
           isClaimRow = true, rowPos = i,
           touchOnly = not inClaim, inActiveList = inClaim,
+          repaint = function(foc) paintClaimRow(foc, true) end,
           action = function() if picked then listActive = nil; selectExistingPilotInWizard(picked) end end,
         }
         if inClaim and listEnterFocus and i == 1 then
           listEnterFocus = false
           focusIdx = rIdx
         end
-        local foc = inClaim and (focusIdx == rIdx)
-        if foc then
-          lcd.drawFilledRectangle(9, ry, rowW - 2, 30, C_SURF2)
-          drawChevron(20, ry + 15, 1, 3, C_ACCENT)
-        end
-        if c then
-          lcd.drawText(30, vcenter(ry + 1, 28, FH_SML), clipStr(c.name, 22), C_TEXT + SMLSIZE)
-        else
-          lcd.drawText(30, vcenter(ry + 1, 28, FH_SML), "Loading...", C_MUTED + SMLSIZE)
-        end
-      end
-      if boxFocused then
-        lcd.drawRectangle(9, 79, rowW - 2, listH - 2, C_ACCENT)
+        paintClaimRow(inClaim and (focusIdx == rIdx), false)
       end
       if hasBar then
         local bx, by, bw, bh = 467, 78, 4, listH
@@ -2595,6 +2599,9 @@ local function drawColorUI(now)
           listEnterFocus = true
           uiDirty = true
         end,
+        repaint = function(foc)
+          _P.repaintBoxBorder(8, 42, rowW, 198, foc and C_ACCENT or C_BORDER, C_BG)
+        end,
       }
       if listRefocus == "laps" then
         focusIdx = tblIdx
@@ -2670,65 +2677,71 @@ local function drawColorUI(now)
           listEnterFocus = false
           focusIdx = rIdx
         end
-        local foc = inLaps and (focusIdx == rIdx)
-        local isPbRow = (r ~= nil and r.pb == true and not r.scratched)
-        local rowBg = isPbRow and C_GOOD_BG or (foc and C_SURF2 or C_SURF)
-        if foc or isPbRow then
-          lcd.drawFilledRectangle(9, ry, rowW - 2, 34, rowBg)
-        end
-        if foc then
-          if r then
-            me.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
-          end
-          drawChevron(18, ry + 17, 1, 4, C_ACCENT)
-        elseif i > 1 and not prevHadBreak then
-          lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
-        end
+        local hadBreakAbove = prevHadBreak
         prevHadBreak = false
         local rowSp = me.splitCache and me.splitCache[absIdx]
-        if not r then
-          lcd.drawText(30, vcenter(ry, 34, FH_SML), "...", C_MUTED + SMLSIZE)
-        else
-          local rowCol = r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT)
-          lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol)
-          if isPbRow then
-            drawPill(66, ry + 9, 24, 16, "PB", C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
+        local isPbRow = (r ~= nil and r.pb == true and not r.scratched)
+        local function paintHistRow(foc, clearSurf)
+          local rowBg = isPbRow and C_GOOD_BG or (foc and C_SURF2 or C_SURF)
+          if foc or isPbRow or clearSurf then
+            lcd.drawFilledRectangle(9, ry, rowW - 2, 34, rowBg)
           end
-          if secCols then
-            for si = 1, #secCols do
-              local sp = rowSp and rowSp[si]
-              local dotX = secCols[si] - 18
-              if sp and sp.cs and sp.cs > 0 then
-                local sCol = r.scratched and C_MUTED or (sp.badge == 2 and (me.cPurple or C_TEXT2) or (sp.badge == 1 and C_GOOD or C_TEXT2))
-                local sy = vcenter(ry, 34, FH_SML)
-                lcd.drawText(dotX, sy, tostring(math.floor(sp.cs / 100)), sCol + RIGHT + SMLSIZE)
-                lcd.drawText(dotX, sy, string.format(".%02d", sp.cs % 100), sCol + SMLSIZE)
-              else
-                lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), "--", C_MUTED + RIGHT + SMLSIZE)
+          if foc then
+            if r then
+              me.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
+            end
+            drawChevron(18, ry + 17, 1, 4, C_ACCENT)
+          elseif i > 1 and not hadBreakAbove then
+            lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
+          end
+          if not r then
+            lcd.drawText(30, vcenter(ry, 34, FH_SML), "...", C_MUTED + SMLSIZE)
+          else
+            local rowCol = r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT)
+            lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol)
+            if isPbRow then
+              drawPill(66, ry + 9, 24, 16, "PB", C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
+            end
+            if secCols then
+              for si = 1, #secCols do
+                local sp = rowSp and rowSp[si]
+                local dotX = secCols[si] - 18
+                if sp and sp.cs and sp.cs > 0 then
+                  local sCol = r.scratched and C_MUTED or (sp.badge == 2 and (me.cPurple or C_TEXT2) or (sp.badge == 1 and C_GOOD or C_TEXT2))
+                  local sy = vcenter(ry, 34, FH_SML)
+                  lcd.drawText(dotX, sy, tostring(math.floor(sp.cs / 100)), sCol + RIGHT + SMLSIZE)
+                  lcd.drawText(dotX, sy, string.format(".%02d", sp.cs % 100), sCol + SMLSIZE)
+                else
+                  lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), "--", C_MUTED + RIGHT + SMLSIZE)
+                end
               end
+            else
+              local dTxt = "--"
+              if r.pb and not r.scratched then
+                dTxt = "PB"
+              elseif (me.pbCs or 0) > 0 and (r.cs or 0) > 0 then
+                local diff = (r.cs - me.pbCs) / 100.0
+                dTxt = (diff <= 0.005) and "PB" or string.format("+%.2f", diff)
+              end
+              lcd.drawText(260, vcenter(ry, 34, FH_SML), dTxt, (r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT2)) + RIGHT + SMLSIZE)
             end
-          else
-            local dTxt = "--"
-            if r.pb and not r.scratched then
-              dTxt = "PB"
-            elseif (me.pbCs or 0) > 0 and (r.cs or 0) > 0 then
-              local diff = (r.cs - me.pbCs) / 100.0
-              dTxt = (diff <= 0.005) and "PB" or string.format("+%.2f", diff)
+            if (r.cs or 0) > 0 then
+              local ty = vcenter(ry, 34, FH_STD)
+              local tDotX = timeX - 24
+              lcd.drawText(tDotX, ty, tostring(math.floor(r.cs / 100)), rowCol + RIGHT)
+              lcd.drawText(tDotX, ty, string.format(".%02d", r.cs % 100), rowCol)
+            else
+              lcd.drawText(timeX, vcenter(ry, 34, FH_STD), "--", rowCol + RIGHT)
             end
-            lcd.drawText(260, vcenter(ry, 34, FH_SML), dTxt, (r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT2)) + RIGHT + SMLSIZE)
-          end
-          if (r.cs or 0) > 0 then
-            local ty = vcenter(ry, 34, FH_STD)
-            local tDotX = timeX - 24
-            lcd.drawText(tDotX, ty, tostring(math.floor(r.cs / 100)), rowCol + RIGHT)
-            lcd.drawText(tDotX, ty, string.format(".%02d", r.cs % 100), rowCol)
-          else
-            lcd.drawText(timeX, vcenter(ry, 34, FH_STD), "--", rowCol + RIGHT)
-          end
-          if r.scratched then
-            lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
+            if r.scratched then
+              lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
+            end
           end
         end
+        if r and not r.scratched then
+          buttons[rIdx].repaint = function(foc) paintHistRow(foc, true) end
+        end
+        paintHistRow(inLaps and (focusIdx == rIdx), false)
         curY = curY + 34
         -- Half-row zigzag Break divider (20px tall, same C_SURF background, no borders, no pill)
         local bSec = rowSp and rowSp.breakSec or 0
@@ -2756,9 +2769,6 @@ local function drawColorUI(now)
       -- Clamp focusIdx inside visible rows when a Break reduces drawnRows from 5 -> 4
       if inLaps and me.histRowLastBtn > 0 and focusIdx > me.histRowLastBtn then
         focusIdx = me.histRowLastBtn
-      end
-      if boxFocused then
-        lcd.drawRectangle(9, 43, rowW - 2, 196, C_ACCENT)
       end
       if hasBar then
         local bx, by, bw, bh = 467, 42, 4, 198
@@ -2961,7 +2971,6 @@ local function handleEvents(event, touch)
   end
 
   if wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then
-    uiDirty = true
     return false
   end
 
@@ -3107,7 +3116,9 @@ local function handleEvents(event, touch)
     return false
   elseif event == EVT_VIRTUAL_NEXT and #buttons > 0 then
     local curB = buttons[focusIdx]
-    if listActive == "claim" then
+    if kbMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    elseif listActive == "claim" then
       if curB and curB.isClaimRow and curB.rowPos == 5 and (me.claimScroll or 0) + 5 < (me.claimTotal or 0) then
         me.claimScroll = (me.claimScroll or 0) + 1
         uiDirty = true
@@ -3135,7 +3146,9 @@ local function handleEvents(event, touch)
     end
   elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
     local curB = buttons[focusIdx]
-    if listActive == "claim" then
+    if kbMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    elseif listActive == "claim" then
       if curB and curB.isClaimRow and curB.rowPos == 1 and (me.claimScroll or 0) > 0 then
         me.claimScroll = (me.claimScroll or 0) - 1
         uiDirty = true
@@ -3254,6 +3267,10 @@ local function run(event, touch)
     return 0
   end
   local prevFocus = focusIdx
+  local isPageStep = (EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE) or (EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE)
+  if (isWheelStep or isPageStep) and not (kbMode and (isPageStep or wifiMgr.kbEditing or wifiMgr.kbCaretMode)) then
+    _P.wheelTick()
+  end
   if handleEvents(event, touch) then return 1 end
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   if unifiedMode then
@@ -3273,8 +3290,10 @@ local function run(event, touch)
     uiDirty = true
   end
   if kbMode then
-    local bp = math.floor(now / 45) % 2
-    if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
+    if wifiMgr.kbEditing or wifiMgr.kbCaretMode then
+      local bp = _N.kbBlinkOn(wifiMgr, now) and 1 or 0
+      if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
+    end
     if (wifiMgr.kbActiveUntil or 0) > 0 and now >= wifiMgr.kbActiveUntil then
       wifiMgr.kbActiveUntil = 0
       wifiMgr.kbActiveKey = nil

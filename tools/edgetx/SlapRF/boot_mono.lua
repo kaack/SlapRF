@@ -859,6 +859,9 @@ local function run(event)
     step = 2; st.pickingPilot = false; focusIdx = 1; lastPollTick = 0
   end
   if event ~= 0 then
+    if splashDone and (event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV or (EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE) or (EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE)) and playTone then
+      playTone(1320, 30, 0, PLAY_NOW or 0, -24)
+    end
     if handleEvents(event) then return 1 end
   end
   if pendingLaunch then

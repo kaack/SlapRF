@@ -319,6 +319,9 @@ function M.drawKeyboard(ctx, now)
     end,
   }
   local caretMode = (wm and wm.kbCaretMode == true)
+  buttons[fieldIdx].repaint = function(foc)
+    P.repaintBoxBorder(8, 42, boxW, 38, (editing or caretMode or foc) and C.ACCENT or C.BORDER, C.BG)
+  end
   ctx.drawBox(8, 42, boxW, 38, C.SURF, (editing or caretMode or focusIdx == fieldIdx) and C.ACCENT or C.BORDER, 7)
   if kbText ~= "" then
     for pos = viewStart, lastPos do
@@ -426,30 +429,50 @@ function M.drawKeyboard(ctx, now)
     for c = 1, #rowStr do
       local ch = string.sub(rowStr, c, c)
       local keyId = "KEY_" .. ch
-      local kx = gx + (c - 1) * cw + 2
+      local cellX = gx + (c - 1) * cw
+      local kx = cellX + 2
       local ky = gy + (r - 1) * rh
+      local tx, ty = kx + math.floor(cw / 2), P.vcenter(ky, rh, P.FH_SML)
       local idx = #buttons + 1
+      local isPressed = (activeKey == keyId)
+      local function paintKey(foc)
+        if isPressed then
+          lcd.drawFilledRectangle(cellX + 2, ky + 2, cw - 3, rh - 3, C.ACCENT)
+          lcd.drawText(tx, ty, ch, activeInk + CENTER + SMLSIZE)
+        else
+          lcd.drawFilledRectangle(cellX + 2, ky + 2, cw - 3, rh - 3, foc and C.SURF3 or C.SURF)
+          lcd.drawText(tx, ty, ch, (foc and C.ACCENT or C.TEXT) + CENTER + SMLSIZE)
+        end
+      end
       buttons[idx] = {
         x = kx, y = ky, w = cw, h = rh,
         label = ch, target = keyId, bypass = true, instantTouch = true,
         action = function() insertOrReplaceChar(ch, keyId, 1560) end,
+        repaint = paintKey,
       }
-      local isPressed = (activeKey == keyId)
-      if isPressed then
-        lcd.drawFilledRectangle(kx + 1, ky + 1, cw - 2, rh - 2, C.ACCENT)
-        lcd.drawText(kx + math.floor(cw / 2), P.vcenter(ky, rh, P.FH_SML), ch, activeInk + CENTER + SMLSIZE)
-      elseif focusIdx == idx then
-        lcd.drawFilledRectangle(kx + 1, ky + 1, cw - 2, rh - 2, C.SURF3)
-        lcd.drawText(kx + math.floor(cw / 2), P.vcenter(ky, rh, P.FH_SML), ch, C.ACCENT + CENTER + SMLSIZE)
+      if isPressed or focusIdx == idx then
+        paintKey(focusIdx == idx)
       else
-        lcd.drawText(kx + math.floor(cw / 2), P.vcenter(ky, rh, P.FH_SML), ch, C.TEXT + CENTER + SMLSIZE)
+        lcd.drawText(tx, ty, ch, C.TEXT + CENTER + SMLSIZE)
       end
     end
   end
 
   local nextLbl = (kbLayer == 3) and "abc" or "#+="
-  local symX, symY = gx + 9 * cw + 2, gy + 3 * rh
+  local symCellX = gx + 9 * cw
+  local symX, symY = symCellX + 2, gy + 3 * rh
+  local symTx, symTy = symX + math.floor(cw / 2), P.vcenter(symY, rh, P.FH_SML)
   local symIdx = #buttons + 1
+  local symAct = (activeKey == "KB_SYM")
+  local function paintSym(foc)
+    if symAct then
+      lcd.drawFilledRectangle(symCellX + 2, symY + 2, cw - 3, rh - 3, C.ACCENT)
+      lcd.drawText(symTx, symTy, nextLbl, activeInk + CENTER + SMLSIZE)
+    else
+      lcd.drawFilledRectangle(symCellX + 2, symY + 2, cw - 3, rh - 3, foc and C.SURF3 or C.SURF)
+      lcd.drawText(symTx, symTy, nextLbl, C.ACCENT + CENTER + SMLSIZE)
+    end
+  end
   buttons[symIdx] = {
     x = symX, y = symY, w = cw, h = rh,
     label = nextLbl, target = "KB_SYM", bypass = true, instantTouch = true,
@@ -460,16 +483,12 @@ function M.drawKeyboard(ctx, now)
       syncEditedCharToLayer(ctx, wm, nxt)
       playKeyTap(1280, -10)
     end,
+    repaint = paintSym,
   }
-  local symAct = (activeKey == "KB_SYM")
-  if symAct then
-    lcd.drawFilledRectangle(symX + 1, symY + 1, cw - 2, rh - 2, C.ACCENT)
-    lcd.drawText(symX + math.floor(cw / 2), P.vcenter(symY, rh, P.FH_SML), nextLbl, activeInk + CENTER + SMLSIZE)
+  if symAct or focusIdx == symIdx then
+    paintSym(focusIdx == symIdx)
   else
-    if focusIdx == symIdx then
-      lcd.drawFilledRectangle(symX + 1, symY + 1, cw - 2, rh - 2, C.SURF3)
-    end
-    lcd.drawText(symX + math.floor(cw / 2), P.vcenter(symY, rh, P.FH_SML), nextLbl, C.ACCENT + CENTER + SMLSIZE)
+    lcd.drawText(symTx, symTy, nextLbl, C.ACCENT + CENTER + SMLSIZE)
   end
 
   ctx.addBtn(8, 204, 72, 38, "CANCEL", C.SURF2, C.TEXT2, C.BORDER, function()
@@ -672,14 +691,20 @@ function M.drawWifiManager(ctx, now)
   wm.listBoxBtn = 0
   if hasRows and not wm.listActive then
     local boxIdx = #buttons + 1
+    local frameH = ((wm.total or 0) == 1) and 66 or 132
     wm.listBoxBtn = boxIdx
     buttons[boxIdx] = {
-      x = 6, y = 46, w = listW + 4, h = 132,
+      x = 6, y = 46, w = listW + 4, h = frameH,
       label = "WI-FI LIST", target = "WIFI_LIST", bypass = true,
       wheelOnly = true,
       action = function()
         wm.listActive = true
         wm.enterListFocus = true
+      end,
+      repaint = function(foc)
+        local c = foc and C.ACCENT or C.BG
+        lcd.drawRectangle(6, 46, listW + 4, frameH, c)
+        lcd.drawRectangle(7, 47, listW + 2, frameH - 2, c)
       end,
     }
     if wm.refocusList then
@@ -705,12 +730,17 @@ function M.drawWifiManager(ctx, now)
       local idx = #buttons + 1
       if wm.rowFirstBtn == 0 then wm.rowFirstBtn = idx end
       wm.rowLastBtn = idx
+      local defBarCol = r.saved and C.BORD_HI or C.BORDER
       buttons[idx] = {
         x = 8, y = cy, w = rowHitW, h = 60,
         label = r.ssid, target = "WIFI_ROW_" .. tostring(s), bypass = true,
         isWifiRow = true, rowPos = s,
         touchOnly = rowTouchOnly, inActiveList = rowInList,
         action = function() ctx.selectWifiRow(s, false) end,
+        repaint = function(foc)
+          P.repaintBoxBorder(8, cy, cardW, 60, foc and C.ACCENT or C.BORDER, C.BG)
+          lcd.drawFilledRectangle(14, cy + 10, 3, 40, foc and C.ACCENT or defBarCol)
+        end,
       }
       if wm.enterListFocus and wm.listActive and s == 1 then
         wm.enterListFocus = false
@@ -721,7 +751,7 @@ function M.drawWifiManager(ctx, now)
       local rowBg = C.SURF
       local bCol = isRowFocused and C.ACCENT or C.BORDER
       ctx.drawBox(8, cy, cardW, 60, rowBg, bCol, 8)
-      local barCol = isRowFocused and C.ACCENT or (r.saved and C.BORD_HI or C.BORDER)
+      local barCol = isRowFocused and C.ACCENT or defBarCol
       lcd.drawFilledRectangle(14, cy + 10, 3, 40, barCol)
       lcd.drawText(24, cy + 10, ctx.clipStr(r.ssid, hasForget and 16 or 20), C.TEXT + BOLD)
       local sigTxt = r.rssi > 0 and ("-" .. tostring(r.rssi) .. " dBm") or "Out of range"
@@ -749,6 +779,10 @@ function M.drawWifiManager(ctx, now)
         local absIdx = wm.offset + (s - 1)
         local rowSsid = r.ssid
         local tIdx = #buttons + 1
+        local function paintForget(tFoc)
+          ctx.drawBox(tx, ty, 30, 32, tFoc and C.SURF3 or C.SURF2, tFoc and C.ACCENT or C.BORDER, 6, rowBg)
+          P.drawTrashIcon(tx + 15, ty + 16, tFoc and C.TEXT or C.TEXT2)
+        end
         buttons[tIdx] = {
           x = tx, y = ty, w = 30, h = 32,
           label = "FORGET " .. rowSsid, target = "WIFI_FORGET_" .. tostring(s), bypass = true,
@@ -757,11 +791,10 @@ function M.drawWifiManager(ctx, now)
           action = function()
             ctx.sendBpCmd(ctx.CMD_BP_WIFI_FORGET, absIdx, 0, "Forgot " .. ctx.clipStr(rowSsid, 12))
           end,
+          repaint = paintForget,
         }
         wm.rowLastBtn = tIdx
-        local tFoc = wm.listActive and (focusIdx == tIdx)
-        ctx.drawBox(tx, ty, 30, 32, tFoc and C.SURF3 or C.SURF2, tFoc and C.ACCENT or C.BORDER, 6, rowBg)
-        P.drawTrashIcon(tx + 15, ty + 16, tFoc and C.TEXT or C.TEXT2)
+        paintForget(wm.listActive and (focusIdx == tIdx))
         nextRightX = tx - 6
       end
 
@@ -769,17 +802,20 @@ function M.drawWifiManager(ctx, now)
         local lx = nextRightX - 30
         local ly = cy + 14
         local lIdx = #buttons + 1
+        local function paintLock(lFoc)
+          ctx.drawBox(lx, ly, 30, 32, lFoc and C.SURF3 or C.SURF2, lFoc and C.ACCENT or C.BORDER, 6, rowBg)
+          P.drawLockIcon(lx + 15, ly + 16, lFoc and C.TEXT or C.TEXT2)
+        end
         buttons[lIdx] = {
           x = lx, y = ly, w = 30, h = 32,
           label = "PASSWORD " .. r.ssid, target = "WIFI_LOCK_" .. tostring(s), bypass = true,
           isWifiAux = true, rowPos = s,
           touchOnly = rowTouchOnly, inActiveList = rowInList,
           action = function() ctx.selectWifiRow(s, true) end,
+          repaint = paintLock,
         }
         wm.rowLastBtn = lIdx
-        local lFoc = wm.listActive and (focusIdx == lIdx)
-        ctx.drawBox(lx, ly, 30, 32, lFoc and C.SURF3 or C.SURF2, lFoc and C.ACCENT or C.BORDER, 6, rowBg)
-        P.drawLockIcon(lx + 15, ly + 16, lFoc and C.TEXT or C.TEXT2)
+        paintLock(wm.listActive and (focusIdx == lIdx))
       elseif r.secured then
         P.drawLockIcon(8 + cardW - 18, cy + 30, C.TEXT2)
       end
@@ -880,6 +916,7 @@ function M.handleWifiEvent(ctx, event, touch)
   if wm.listActive and event == EVT_VIRTUAL_EXIT then
     wm.listActive = false
     wm.refocusList = true
+    ctx.triggerPoll()
     return true
   end
   if not wm.listActive then return false end

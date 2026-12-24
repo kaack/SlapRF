@@ -1124,8 +1124,13 @@ local function drawColorUI(now)
       local flt = st.claimFilter or ""
       local fltW = (flt ~= "") and (LCD_W - 86) or (LCD_W - 16)
       local fltIdx = #buttons + 1
-      buttons[fltIdx] = { x=8, y=42, w=fltW, h=30, label=flt ~= "" and ("Search: "..flt) or "Search by callsign...", target="FLT", action=function() openKeyboard("filter", flt) end }
-      drawBox(8, 42, fltW, 30, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+      local fltDefBord = (flt ~= "") and C_ACC_BORD or C_BORDER
+      buttons[fltIdx] = {
+        x=8, y=42, w=fltW, h=30, label=flt ~= "" and ("Search: "..flt) or "Search by callsign...", target="FLT",
+        action=function() openKeyboard("filter", flt) end,
+        repaint=function(foc) _P.repaintBoxBorder(8, 42, fltW, 30, foc and C_ACCENT or fltDefBord, C_BG) end,
+      }
+      drawBox(8, 42, fltW, 30, C_SURF, (focusIdx == fltIdx) and C_ACCENT or fltDefBord, 6)
       lcd.drawText(16, vcenter(42, 30, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 22)) or "Search by callsign...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
       if flt ~= "" then
         addBtn(LCD_W - 72, 42, 64, 30, "CLEAR", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -1156,7 +1161,11 @@ local function drawColorUI(now)
           if focusIdx == 0 and listRefocus ~= "claim" then listActive = "claim"; listEnterFocus = true; inClaim = true end
         end
         if not inClaim then
-          buttons[boxIdx] = { x=8, y=78, w=rowW, h=listH, label="PILOT LIST", target="LIST", wheelOnly=true, action=function() listActive="claim"; listEnterFocus=true end }
+          buttons[boxIdx] = {
+            x=8, y=78, w=rowW, h=listH, label="PILOT LIST", target="LIST", wheelOnly=true,
+            action=function() listActive="claim"; listEnterFocus=true end,
+            repaint=function(foc) _P.repaintBoxBorder(8, 78, rowW, listH, foc and C_ACCENT or C_BORDER, C_BG) end,
+          }
           if listRefocus == "claim" then listRefocus = nil; focusIdx = boxIdx end
         elseif listRefocus == "claim" then listRefocus = nil end
         local boxFoc = (not inClaim) and (boxIdx > 0) and (focusIdx == boxIdx)
@@ -1168,9 +1177,21 @@ local function drawColorUI(now)
           if st.claimRowFirstBtn == 0 then st.claimRowFirstBtn = rIdx end
           st.claimRowLastBtn = rIdx
           local picked = c
+          local rowTxt = c and clipStr(c.name, 22) or "Loading..."
+          local rowCol = (c and C_TEXT or C_MUTED) + SMLSIZE
+          local dotCol = (c and c.slot) and _P.pilotColor(c.slot) or nil
+          local function paintClaimRow(foc, clearSurf)
+            if foc or clearSurf then
+              lcd.drawFilledRectangle(9, ry, rowW - 2, 30, foc and C_SURF2 or C_SURF)
+            end
+            if foc then drawChevron(20, ry + 15, 1, 3, C_ACCENT) end
+            if dotCol then _P.drawPilotDot(35, ry + 15, dotCol) end
+            lcd.drawText(46, vcenter(ry + 1, 28, FH_SML), rowTxt, rowCol)
+          end
           buttons[rIdx] = {
             x=10, y=ry+1, w=rowW-4, h=28, label=c and c.name or "Loading...", target="C_"..i,
             isClaimRow=true, rowPos=i, touchOnly=not inClaim, inActiveList=inClaim,
+            repaint=function(foc) paintClaimRow(foc, true) end,
             action=function()
               if picked then
                 listActive = nil
@@ -1188,14 +1209,7 @@ local function drawColorUI(now)
             end,
           }
           if inClaim and listEnterFocus and i == 1 then listEnterFocus = false; focusIdx = rIdx end
-          if inClaim and focusIdx == rIdx then
-            lcd.drawFilledRectangle(9, ry, rowW - 2, 30, C_SURF2)
-            drawChevron(20, ry + 15, 1, 3, C_ACCENT)
-          end
-          if c and c.slot then
-            _P.drawPilotDot(35, ry + 15, _P.pilotColor(c.slot))
-          end
-          lcd.drawText(46, vcenter(ry + 1, 28, FH_SML), c and clipStr(c.name, 22) or "Loading...", (c and C_TEXT or C_MUTED) + SMLSIZE)
+          paintClaimRow(inClaim and focusIdx == rIdx, false)
         end
         if hasBar then
           local bx, by, bw, bh = 467, 80, 4, 150
@@ -1356,8 +1370,13 @@ local function drawColorUI(now)
           if st.evRowFirstBtn == 0 then st.evRowFirstBtn = idx end
           st.evRowLastBtn = idx
           local rowObj = r
+          local defBarCol = r.active and C_GOOD or C_BORDER
           buttons[idx] = {
             x=8, y=cy, w=fullW, h=54, label=r.name, target="EV_"..s, isEvRow=true, rowPos=s,
+            repaint=function(foc)
+              _P.repaintBoxBorder(8, cy, fullW, 54, foc and C_BORD_HI or C_BORDER, C_BG)
+              lcd.drawFilledRectangle(14, cy + 10, 3, 34, foc and C_ACCENT or defBarCol)
+            end,
             action=function()
               if (not rowObj.active) and (not rowObj.done) and (rowObj.isPractice or rowObj.paused or rowObj.generated) then
                 local isP = rowObj.paused
@@ -1483,7 +1502,7 @@ local function handleEvents(event, touch)
   end
 
   if kbMode and _N.handleKbEvent(getNetCtx(), event, touch) then uiDirty = true; return false end
-  if bpWifiState ~= 2 and wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then uiDirty = true; return false end
+  if bpWifiState ~= 2 and wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then return false end
 
   if event == EVT_VIRTUAL_EXIT then
     if bpWifiState == 2 then return true end
@@ -1543,7 +1562,9 @@ local function handleEvents(event, touch)
     end
   elseif event == EVT_VIRTUAL_NEXT and #buttons > 0 then
     local curB = buttons[focusIdx]
-    if listActive == "claim" then
+    if kbMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    elseif listActive == "claim" then
       if curB and curB.isClaimRow and curB.rowPos == 5 and st.claimScroll + 5 < st.claimTotal then
         st.claimScroll = st.claimScroll + 1; lastPollTick = 0; uiDirty = true
       else focusIdx = _N.cycleWheel(buttons, focusIdx, event, true) end
@@ -1554,7 +1575,9 @@ local function handleEvents(event, touch)
     end
   elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
     local curB = buttons[focusIdx]
-    if listActive == "claim" then
+    if kbMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    elseif listActive == "claim" then
       if curB and curB.isClaimRow and curB.rowPos == 1 and st.claimScroll > 0 then
         st.claimScroll = st.claimScroll - 1; lastPollTick = 0; uiDirty = true
       else focusIdx = _N.cycleWheel(buttons, focusIdx, event, true) end
@@ -1768,6 +1791,10 @@ local function run(event, touch)
   end
   local prevFocus = focusIdx
   if event ~= 0 then
+    local isPageStep = (EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE) or (EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE)
+    if splashDone and (isWheelStep or isPageStep) and not (kbMode and (isPageStep or wifiMgr.kbEditing or wifiMgr.kbCaretMode)) then
+      _P.wheelTick()
+    end
     local isSlide = (EVT_TOUCH_SLIDE and event == EVT_TOUCH_SLIDE)
     local isFirst = (EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST)
     local wasSwallow = wifiMgr.swallowTouchEnd

@@ -368,6 +368,9 @@ function M.drawColor(st, ctx)
       ctx.setListActive("laps", true)
       ctx.markDirty()
     end,
+    repaint = function(foc)
+      _P.repaintBoxBorder(8, 42, rowW, 198, foc and C.ACCENT or C.BORDER, C.BG)
+    end,
   }
   if ctx.consumeRefocusLaps and ctx.consumeRefocusLaps() then
     focusIdx = tblIdx
@@ -429,65 +432,71 @@ function M.drawColor(st, ctx)
       focusIdx = rIdx
       ctx.setFocusIdx(rIdx)
     end
-    local foc = inLaps and (focusIdx == rIdx)
-    local isPbRow = (r ~= nil and r.pb == true and not r.scratched)
-    local rowBg = isPbRow and C.GOOD_BG or (foc and C.SURF2 or C.SURF)
-    if foc or isPbRow then
-      lcd.drawFilledRectangle(9, ry, rowW - 2, 34, rowBg)
-    end
-    if foc then
-      if r then
-        st.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
-      end
-      _P.drawChevron(18, ry + 17, 1, 4, C.ACCENT)
-    elseif i > 1 and not prevHadBreak then
-      lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C.BORDER)
-    end
+    local hadBreakAbove = prevHadBreak
     prevHadBreak = false
     local rowSp = st.splitCache and st.splitCache[absIdx]
-    if not r then
-      lcd.drawText(30, _P.vcenter(ry, 34, _P.FH_SML), "...", C.MUTED + SMLSIZE)
-    else
-      local rowCol = r.scratched and C.MUTED or (r.pb and C.GOOD or C.TEXT)
-      lcd.drawText(30, _P.vcenter(ry, 34, _P.FH_STD), tostring(r.num), rowCol)
-      if isPbRow then
-        ctx.drawPill(66, ry + 9, 24, 16, "PB", C.GOOD, C.GOOD_BG, C.GOOD_BORD, rowBg, true)
+    local isPbRow = (r ~= nil and r.pb == true and not r.scratched)
+    local function paintHistRow(foc, clearSurf)
+      local rowBg = isPbRow and C.GOOD_BG or (foc and C.SURF2 or C.SURF)
+      if foc or isPbRow or clearSurf then
+        lcd.drawFilledRectangle(9, ry, rowW - 2, 34, rowBg)
       end
-      if secCols then
-        for si = 1, #secCols do
-          local sp = rowSp and rowSp[si]
-          local dotX = secCols[si] - 18
-          if sp and sp.cs and sp.cs > 0 then
-            local sCol = r.scratched and C.MUTED or (sp.badge == 2 and (C.PURPLE or C.TEXT2) or (sp.badge == 1 and C.GOOD or C.TEXT2))
-            local sy = _P.vcenter(ry, 34, _P.FH_SML)
-            lcd.drawText(dotX, sy, tostring(math.floor(sp.cs / 100)), sCol + RIGHT + SMLSIZE)
-            lcd.drawText(dotX, sy, string.format(".%02d", sp.cs % 100), sCol + SMLSIZE)
-          else
-            lcd.drawText(secCols[si], _P.vcenter(ry, 34, _P.FH_SML), "--", C.MUTED + RIGHT + SMLSIZE)
+      if foc then
+        if r then
+          st.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
+        end
+        _P.drawChevron(18, ry + 17, 1, 4, C.ACCENT)
+      elseif i > 1 and not hadBreakAbove then
+        lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C.BORDER)
+      end
+      if not r then
+        lcd.drawText(30, _P.vcenter(ry, 34, _P.FH_SML), "...", C.MUTED + SMLSIZE)
+      else
+        local rowCol = r.scratched and C.MUTED or (r.pb and C.GOOD or C.TEXT)
+        lcd.drawText(30, _P.vcenter(ry, 34, _P.FH_STD), tostring(r.num), rowCol)
+        if isPbRow then
+          ctx.drawPill(66, ry + 9, 24, 16, "PB", C.GOOD, C.GOOD_BG, C.GOOD_BORD, rowBg, true)
+        end
+        if secCols then
+          for si = 1, #secCols do
+            local sp = rowSp and rowSp[si]
+            local dotX = secCols[si] - 18
+            if sp and sp.cs and sp.cs > 0 then
+              local sCol = r.scratched and C.MUTED or (sp.badge == 2 and (C.PURPLE or C.TEXT2) or (sp.badge == 1 and C.GOOD or C.TEXT2))
+              local sy = _P.vcenter(ry, 34, _P.FH_SML)
+              lcd.drawText(dotX, sy, tostring(math.floor(sp.cs / 100)), sCol + RIGHT + SMLSIZE)
+              lcd.drawText(dotX, sy, string.format(".%02d", sp.cs % 100), sCol + SMLSIZE)
+            else
+              lcd.drawText(secCols[si], _P.vcenter(ry, 34, _P.FH_SML), "--", C.MUTED + RIGHT + SMLSIZE)
+            end
           end
+        else
+          local dTxt = "--"
+          if r.pb and not r.scratched then
+            dTxt = "PB"
+          elseif (st.pbCs or 0) > 0 and (r.cs or 0) > 0 then
+            local diff = (r.cs - st.pbCs) / 100.0
+            dTxt = (diff <= 0.005) and "PB" or string.format("+%.2f", diff)
+          end
+          lcd.drawText(260, _P.vcenter(ry, 34, _P.FH_SML), dTxt, (r.scratched and C.MUTED or (r.pb and C.GOOD or C.TEXT2)) + RIGHT + SMLSIZE)
         end
-      else
-        local dTxt = "--"
-        if r.pb and not r.scratched then
-          dTxt = "PB"
-        elseif (st.pbCs or 0) > 0 and (r.cs or 0) > 0 then
-          local diff = (r.cs - st.pbCs) / 100.0
-          dTxt = (diff <= 0.005) and "PB" or string.format("+%.2f", diff)
+        local ty = _P.vcenter(ry, 34, _P.FH_STD)
+        if (r.cs or 0) > 0 then
+          local tDotX = timeX - 24
+          lcd.drawText(tDotX, ty, tostring(math.floor(r.cs / 100)), rowCol + RIGHT)
+          lcd.drawText(tDotX, ty, string.format(".%02d", r.cs % 100), rowCol)
+        else
+          lcd.drawText(timeX, ty, "--", rowCol + RIGHT)
         end
-        lcd.drawText(260, _P.vcenter(ry, 34, _P.FH_SML), dTxt, (r.scratched and C.MUTED or (r.pb and C.GOOD or C.TEXT2)) + RIGHT + SMLSIZE)
-      end
-      local ty = _P.vcenter(ry, 34, _P.FH_STD)
-      if (r.cs or 0) > 0 then
-        local tDotX = timeX - 24
-        lcd.drawText(tDotX, ty, tostring(math.floor(r.cs / 100)), rowCol + RIGHT)
-        lcd.drawText(tDotX, ty, string.format(".%02d", r.cs % 100), rowCol)
-      else
-        lcd.drawText(timeX, ty, "--", rowCol + RIGHT)
-      end
-      if r.scratched then
-        lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C.MUTED)
+        if r.scratched then
+          lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C.MUTED)
+        end
       end
     end
+    if r and not r.scratched then
+      buttons[rIdx].repaint = function(foc) paintHistRow(foc, true) end
+    end
+    paintHistRow(inLaps and (focusIdx == rIdx), false)
     curY = curY + 34
     local bSec = rowSp and rowSp.breakSec or 0
     if bSec > 0 and (absIdx + 1) < tot and curY + 20 <= 240 then

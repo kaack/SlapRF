@@ -287,3 +287,364 @@ test("Track Gates & Rules render within tight pixel budget and use <10 LVGL ops 
   assertContains(drawnVal, "6s", "dialing Min Lap Time from 5s must render 6s immediately")
   assertTrue(dialSt.lvgl > 0 and dialSt.lvgl <= 6, "ruleEdit wheel dial must partial-repaint value box in <= 6 LVGL ops (got " .. tostring(dialSt.lvgl) .. ")")
 end)
+
+test("Buttons play beep without haptic, and jog-wheel movement plays a crisp tick beep", function()
+  local tones, haptics = 0, 0
+  local origTone, origHap = playTone, playHaptic
+  playTone = function() tones = tones + 1 end
+  playHaptic = function() haptics = haptics + 1 end
+
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  rd.run(0, nil)
+
+  -- Jog-wheel NEXT & PREV must play a tone and zero haptics
+  tones, haptics = 0, 0
+  nowTick = nowTick + 4
+  rd.run(EVT_VIRTUAL_NEXT, nil)
+  assertEq(tones, 1, "jog wheel NEXT must play 1 tick beep")
+  assertEq(haptics, 0, "jog wheel NEXT must not trigger haptic")
+
+  tones, haptics = 0, 0
+  nowTick = nowTick + 4
+  rd.run(EVT_VIRTUAL_PREV, nil)
+  assertEq(tones, 1, "jog wheel PREV must play 1 tick beep")
+  assertEq(haptics, 0, "jog wheel PREV must not trigger haptic")
+
+  -- ENTER activation must play a tone and zero haptics
+  tones, haptics = 0, 0
+  nowTick = nowTick + 4
+  rd.run(EVT_VIRTUAL_ENTER, nil)
+  assertTrue(tones >= 1, "button press must play click beep")
+  assertEq(haptics, 0, "button press must not trigger haptic")
+
+  playTone, playHaptic = origTone, origHap
+end)
+
+local function makeHeatFullFrame(hi, total)
+  local d = {}
+  for i = 1, 56 do d[i] = 0 end
+  d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x1D
+  d[5] = 0x02 -- hasNextHeat
+  d[6] = 1    -- active heatIdx = 1
+  d[7] = total
+  d[8] = hi
+  d[10] = (hi == 0) and 2 or 1
+  local lbl = "H" .. tostring(hi + 1)
+  for c = 1, #lbl do d[10 + c] = string.byte(lbl, c) end
+  local names = { "OneEye", "Blaze", "Ghost", "Nova" }
+  for s = 1, 4 do
+    local b = 17 + (s - 1) * 10
+    d[b] = 0x10 + (s * 2 - 1)
+    local nm = names[s]
+    for c = 1, #nm do d[b + c] = string.byte(nm, c) end
+  end
+  return d
+end
+
+local function makeRaceRosterChunk(start, total)
+  local d = {}
+  for i = 1, 56 do d[i] = 0 end
+  d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x12
+  d[5] = 0x41 -- Roster flag + active
+  d[6] = 0x80 + start
+  d[7] = total
+  d[8] = total
+  for r = 0, 3 do
+    local idx = start + r
+    if idx < total then
+      local base = 11 + r * 11
+      local nm = "Pil" .. tostring(idx + 1)
+      for c = 1, #nm do d[base + c - 1] = string.byte(nm, c) end
+      d[base + 6] = 0x11 + (idx % 4)
+      d[base + 7] = idx + 1
+      d[base + 8] = 1 -- checked in active
+    end
+  end
+  return d
+end
+
+local function makeRaceQueueChunk(start, total)
+  local d = {}
+  for i = 1, 56 do d[i] = 0 end
+  d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x12
+  d[5] = 0x21 -- Flight Queue flag + active
+  d[6] = 0x80 + start
+  d[7] = 3
+  d[8] = total
+  for r = 0, 3 do
+    local idx = start + r
+    if idx < total then
+      local base = 11 + r * 11
+      local nm = "Que" .. tostring(idx + 1)
+      for c = 1, #nm do d[base + c - 1] = string.byte(nm, c) end
+      d[base + 6] = 0x11 + (idx % 4)
+      d[base + 7] = idx + 1
+      d[base + 8] = (idx % 2 == 0) and 1 or 0
+      d[base + 9] = 1
+      d[base + 10] = idx
+    end
+  end
+  return d
+end
+
+test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk polling and fast-repaint on wheel", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  local runPkt = {}
+  for i = 1, 56 do runPkt[i] = 0 end
+  runPkt[1], runPkt[2], runPkt[3], runPkt[4] = 0xEA, 0xCE, 0x53, 0x11
+  runPkt[5] = 0x01; runPkt[6] = 0x08 + 1 -- isRace + isOpenQual + staged
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
+  nowTick = nowTick + 10
+  rd.run(0, nil)
+
+  -- 1) Navigate to Schedule (MENU_HEATS)
+  local hbs = rd.hitboxes()
+  local schedRow
+  for _, b in ipairs(hbs) do if b.target == "MENU_HEATS" then schedRow = b; break end end
+  assertTrue(schedRow ~= nil, "expected MENU_HEATS on Open Qualifier RD menu")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = schedRow.x + 30, y = schedRow.y + 12 })
+
+  -- Hydrate all 6 heats once
+  for hi = 0, 5 do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeHeatFullFrame(hi, 6) }
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+  end
+  -- Next 12 round-robin poll replies for heats 0..5 must produce ZERO idle redraws!
+  local idleRedraws = 0
+  for step = 0, 11 do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeHeatFullFrame(step % 6, 6) }
+    nowTick = nowTick + 36
+    local st = measureLcdOps(function() rd.run(0, nil) end)
+    if st.lvgl > 0 then idleRedraws = idleRedraws + 1 end
+  end
+  assertEq(idleRedraws, 0, "Schedule must execute 0 idle redraws across round-robin 0x1D polls")
+
+  -- Jog-wheel steps across the 5 Schedule heat rows must partial-repaint in <= 10 LVGL ops!
+  for step = 1, 3 do
+    nowTick = nowTick + 4
+    local wSt = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+    assertTrue(wSt.lvgl > 0 and wSt.lvgl <= 10, "Schedule row wheel step must use <= 10 LVGL ops (got " .. tostring(wSt.lvgl) .. ")")
+    assertTrue(wSt.pixels < 7000, "Schedule row wheel step must fill < 7,000 px (got " .. tostring(wSt.pixels) .. ")")
+  end
+
+  -- 2) Return to Menu and open Pilots Roster (tab == 5)
+  nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
+  nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
+  hbs = rd.hitboxes()
+  local pilRow
+  for _, b in ipairs(hbs) do if b.target == "MENU_PILOTS" then pilRow = b; break end end
+  assertTrue(pilRow ~= nil, "expected MENU_PILOTS")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = pilRow.x + 30, y = pilRow.y + 12 })
+
+  for _, stOff in ipairs({ 0, 4, 8 }) do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRaceRosterChunk(stOff, 10) }
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+  end
+  -- Multi-chunk round-robin 0, 4, 8 must do 0 idle redraws
+  idleRedraws = 0
+  for step = 0, 8 do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRaceRosterChunk((step % 3) * 4, 10) }
+    nowTick = nowTick + 36
+    local st = measureLcdOps(function() rd.run(0, nil) end)
+    if st.lvgl > 0 then idleRedraws = idleRedraws + 1 end
+  end
+  assertEq(idleRedraws, 0, "RD Pilots Roster must execute 0 idle redraws across multi-chunk 0x12 polls")
+
+  -- Jog-wheel step from Pilot 1 -> Pilot 2 must partial-repaint only 2 rows (< 50,000 px vs >200,000 px full screen)
+  nowTick = nowTick + 4
+  local rosStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(rosStep.lvgl > 0 and rosStep.lvgl <= 40, "RD Roster wheel step must partial-repaint (got lvgl=" .. tostring(rosStep.lvgl) .. ")")
+  assertTrue(rosStep.pixels < 50000, "RD Roster wheel step must not full-screen wipe (got px=" .. tostring(rosStep.pixels) .. ")")
+
+  -- Press ENTER to edit Pilot 2 inline, then roll wheel across [Toggle] -> [AWY] -> [DQ]: single-row repaint!
+  nowTick = nowTick + 4
+  rd.run(EVT_VIRTUAL_ENTER, nil)
+  nowTick = nowTick + 4
+  local subStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(subStep.lvgl > 0 and subStep.lvgl <= 22, "RD Roster inline sub-control wheel step must partial-repaint 1 row (got " .. tostring(subStep.lvgl) .. ")")
+  assertTrue(subStep.pixels < 26000, "RD Roster inline sub-control must repaint < 26,000 px")
+
+  -- 3) Exit inline edit -> exit roster list -> return to Menu and open Flight Queue (tab == 6)
+  nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
+  nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
+  nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
+  hbs = rd.hitboxes()
+  local qRow
+  for _, b in ipairs(hbs) do if b.target == "MENU_QUEUE" then qRow = b; break end end
+  assertTrue(qRow ~= nil, "expected MENU_QUEUE")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = qRow.x + 30, y = qRow.y + 12 })
+
+  for _, stOff in ipairs({ 0, 4, 8 }) do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRaceQueueChunk(stOff, 10) }
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+  end
+  idleRedraws = 0
+  for step = 0, 8 do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRaceQueueChunk((step % 3) * 4, 10) }
+    nowTick = nowTick + 36
+    local st = measureLcdOps(function() rd.run(0, nil) end)
+    if st.lvgl > 0 then idleRedraws = idleRedraws + 1 end
+  end
+  assertEq(idleRedraws, 0, "RD Flight Queue must execute 0 idle redraws across multi-chunk 0x12 polls")
+
+  -- Jog-wheel step on Queue rows + inline [+ Queue / - Dequeue] <-> [AWY|RDY] sub-control cycling
+  nowTick = nowTick + 4
+  local qStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(qStep.lvgl > 0 and qStep.lvgl <= 36, "RD Queue wheel step must partial-repaint (got lvgl=" .. tostring(qStep.lvgl) .. ")")
+  assertTrue(qStep.pixels < 50000, "RD Queue wheel step must not full-screen wipe")
+  nowTick = nowTick + 4
+  rd.run(EVT_VIRTUAL_ENTER, nil)
+  nowTick = nowTick + 4
+  local qSub = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(qSub.lvgl > 0 and qSub.lvgl <= 20, "RD Queue inline sub-control wheel step must partial-repaint 1 row (got " .. tostring(qSub.lvgl) .. ")")
+end)
+
+test("PD Pilots Roster & Laps ignore ticking 1 Hz practice clock and partial-repaint on wheel", function()
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+  pd.run(0, nil)
+
+  local function makePracRosterFrame(start, total, clkSec)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x13
+    d[5] = 0x01 -- running
+    d[6] = 0x80 + start
+    d[7] = clkSec % 256
+    d[8] = math.floor(clkSec / 256)
+    d[11] = total
+    for r = 0, 3 do
+      local idx = start + r
+      if idx < total then
+        local base = 13 + r * 11
+        local nm = "Prac" .. tostring(idx + 1)
+        for c = 1, #nm do d[base + c - 1] = string.byte(nm, c) end
+        d[base + 6] = 0x80 + 0x10 + ((idx % 8) + 1)
+        d[base + 7] = idx + 1
+      end
+    end
+    return d
+  end
+
+  local hbs = pd.hitboxes()
+  local pilRow
+  for _, b in ipairs(hbs) do if b.target == "MENU_PILOTS" then pilRow = b; break end end
+  assertTrue(pilRow ~= nil, "expected MENU_PILOTS on PD menu")
+  nowTick = nowTick + 5
+  pd.run(EVT_TOUCH_TAP, { x = pilRow.x + 30, y = pilRow.y + 10 })
+
+  for _, stOff in ipairs({ 0, 4 }) do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makePracRosterFrame(stOff, 8, 120) }
+    nowTick = nowTick + 5
+    pd.run(0, nil)
+  end
+
+  -- Even as Practice clock ticks 121s..130s across alternating chunks 0 and 4, PD Pilots Roster must do 0 idle redraws!
+  local idleRedraws = 0
+  for sec = 121, 130 do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makePracRosterFrame(((sec % 2) * 4), 8, sec) }
+    nowTick = nowTick + 40
+    local st = measureLcdOps(function() pd.run(0, nil) end)
+    if st.lvgl > 0 then idleRedraws = idleRedraws + 1 end
+  end
+  assertEq(idleRedraws, 0, "PD Pilots Roster must do 0 redraws while 1 Hz practice clock ticks in 0x13 packets")
+
+  -- Move focus between pilots (auto-focused on Pilot 1 once roster hydrates), and toggle inline [Toggle] <-> [Ch]
+  nowTick = nowTick + 4
+  local pStep = measureLcdOps(function() pd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(pStep.lvgl > 0 and pStep.lvgl <= 22, "PD Roster row wheel step must partial-repaint (got " .. tostring(pStep.lvgl) .. ")")
+  assertTrue(pStep.pixels < 42000, "PD Roster row wheel step must not wipe full screen")
+  nowTick = nowTick + 4
+  pd.run(EVT_VIRTUAL_ENTER, nil)
+  nowTick = nowTick + 4
+  local pSub = measureLcdOps(function() pd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(pSub.lvgl > 0 and pSub.lvgl <= 16, "PD Roster inline sub-control wheel step must partial-repaint 1 row (got " .. tostring(pSub.lvgl) .. ")")
+
+  -- Tap ROSTER_FILTER to open Keyboard: must do 0 idle 450ms redraws and <= 6 LVGL ops per key-to-key wheel step!
+  local khbs = pd.hitboxes()
+  local fltBtn
+  for _, b in ipairs(khbs) do if b.target == "ROSTER_FILTER" then fltBtn = b; break end end
+  assertTrue(fltBtn ~= nil, "expected ROSTER_FILTER")
+  nowTick = nowTick + 4
+  pd.run(EVT_TOUCH_TAP, { x = fltBtn.x + 20, y = fltBtn.y + 10 })
+  local kbIdle = 0
+  for _ = 1, 6 do
+    nowTick = nowTick + 50
+    local kSt = measureLcdOps(function() pd.run(0, nil) end)
+    if kSt.lvgl > 0 then kbIdle = kbIdle + 1 end
+  end
+  assertEq(kbIdle, 0, "Keyboard must do 0 idle redraws when not in caret/inline edit mode")
+  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KB_FIELD
+  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KB_BKSP
+  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KEY_1
+  nowTick = nowTick + 4
+  local keyStep = measureLcdOps(function() pd.run(EVT_VIRTUAL_NEXT, nil) end) -- KEY_1 -> KEY_2
+  assertTrue(keyStep.lvgl > 0 and keyStep.lvgl <= 6, "Keyboard key-to-key wheel step must use <= 6 LVGL ops (got " .. tostring(keyStep.lvgl) .. ")")
+end)
+
+test("PP My Practice / Channels & Keyboard do 0 idle redraws and <10 LVGL ops per wheel step", function()
+  local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(prim, netUi)
+  pp.init({ unified = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+
+  local function makePpMain(isExt)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x15
+    d[5] = 0x0B -- running + onTrack + inSess
+    d[6] = 1
+    d[7] = 0x11 -- R1
+    if isExt then
+      d[25] = 0xFD
+    else
+      for i = 0, 7 do
+        local base = 25 + i * 4
+        d[base] = (i == 0) and (1 + 8) or 0
+        d[base + 1] = 0x10 + (i + 1)
+      end
+    end
+    return d
+  end
+
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makePpMain(false) }
+  nowTick = nowTick + 10
+  pp.run(0, nil)
+
+  -- Open My Practice (tab == 1) and alternate normal 0x15 + 0xFD extended MyLaps: must do 0 idle redraws once hydrated!
+  local hbs = pp.hitboxes()
+  local myRow
+  for _, b in ipairs(hbs) do if b.target == "MENU_MY_LAPS" then myRow = b; break end end
+  assertTrue(myRow ~= nil, "expected MENU_MY_LAPS")
+  nowTick = nowTick + 5
+  pp.run(EVT_TOUCH_TAP, { x = myRow.x + 30, y = myRow.y + 10 })
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makePpMain(false) }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makePpMain(true) }
+  nowTick = nowTick + 10
+  pp.run(0, nil)
+
+  local idleRedraws = 0
+  for step = 1, 10 do
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makePpMain((step % 2) == 0) }
+    nowTick = nowTick + 40
+    local st = measureLcdOps(function() pp.run(0, nil) end)
+    if st.lvgl > 0 then idleRedraws = idleRedraws + 1 end
+  end
+  assertEq(idleRedraws, 0, "PP My Practice must do 0 idle redraws when alternating 0x15 Main and 0xFD MyLaps")
+
+  -- Switch to Channels (tab == 2) via PAGE> and roll wheel across channel cards (CH_R1 -> CH_R2): <= 8 LVGL ops, 0 px filled!
+  nowTick = nowTick + 5
+  pp.run(EVT_VIRTUAL_NEXT_PAGE, nil)
+  nowTick = nowTick + 4; pp.run(EVT_VIRTUAL_NEXT, nil) -- BAND_PICKER
+  nowTick = nowTick + 4; pp.run(EVT_VIRTUAL_NEXT, nil) -- CH_R1
+  nowTick = nowTick + 4
+  local chStep = measureLcdOps(function() pp.run(EVT_VIRTUAL_NEXT, nil) end) -- CH_R1 -> CH_R2
+  assertTrue(chStep.lvgl > 0 and chStep.lvgl <= 10, "PP Channels wheel step must partial-repaint card borders in <= 10 LVGL ops (got " .. tostring(chStep.lvgl) .. ")")
+  assertEq(chStep.pixels, 0, "PP Channels card border repaint must fill 0 interior pixels")
+end)

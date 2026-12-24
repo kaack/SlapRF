@@ -56,7 +56,7 @@ func BuildEdgeTXLuaBundleJSON(edgetxDir string) ([]byte, error) {
 		})
 	}
 	bundle := EdgeTXLuaBundle{
-		Version: "1.13",
+		Version: "1.14",
 		Files:   files,
 	}
 	return json.Marshal(bundle)

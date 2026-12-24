@@ -115,16 +115,19 @@ local function navTo(nextTab, replace)
     elseif nextTab == 3 then
       st.heatScrollInit = false
       heatDetailIdx = nil
+      st.heatsPendingList = true
       listActive = "heats"
       listEnterFocus = true
     elseif nextTab == 5 then
       rosterEditSlot = nil
       rosterChPilot = nil
+      st.rosterPendingList = true
       listActive = "roster"
       listEnterFocus = true
     elseif nextTab == 6 then
       queueEditSlot = nil
       queueEditSub = 1
+      st.queuePendingList = true
       listActive = "queue"
       listEnterFocus = true
     elseif nextTab == 7 then
@@ -972,8 +975,11 @@ local function parseHeatFullPage(d)
       end
     else
       local sc = st.heatScroll or 0
-      if (sc + 1) < st.heatTotal and not st.heatCache[sc + 1] then
-        lastPollTick = 0
+      for i = sc, math.min(st.heatTotal - 1, sc + 4) do
+        if not st.heatCache[i] then
+          lastPollTick = 0
+          break
+        end
       end
     end
   end
@@ -1603,6 +1609,8 @@ end
 local function pollTelemetry()
   if not crossfireTelemetryPop then return end
   local now = getTime()
+  wifiMgr.hideClk = (wizMode or tab ~= 1)
+  wifiMgr.estClk = math.floor(tonumber(st.clockAnchorSec or st.clockSec or 0) + ((bit32.btest(st.flags or 0, 0x02) and st.clockAnchorTick) and math.max(0, (now - st.clockAnchorTick) / 100.0) or 0))
   for _ = 1, 8 do
     local cmd, d = crossfireTelemetryPop()
     if cmd == nil then break end
@@ -2123,18 +2131,18 @@ local function drawColorMarshalRssiCard(target, cardH)
       local pLbl = mk.lbl
       local bg   = isSel and C_SURF3   or (mk.scratched and C_ACT_SEC  or C_GOOD_BG)
       local fg   = isSel and C_ACCENT  or (mk.scratched and C_WARN     or C_GOOD)
-      local bord = isSel and C_ACCENT  or (mk.scratched and C_BORD_SEC or C_GOOD_BORD)
+      local defBord = isSel and C_ACCENT or (mk.scratched and C_BORD_SEC or C_GOOD_BORD)
       local pIdx = #buttons + 1
       buttons[pIdx] = {
         x = bx, y = by, w = pw, h = 16, label = pLbl, target = "PEAK_" .. tostring(m), bypass = true,
+        repaint = function(foc) lcd.drawRectangle(bx, by, pw, 16, foc and C_ACCENT or defBord) end,
         action = function()
           addLapMode = false
           if selPeakOrd == cxOrd then selPeakOrd = -1 else selPeakOrd = cxOrd end
         end,
       }
-      if focusIdx == pIdx then bord = C_ACCENT end
       lcd.drawFilledRectangle(bx, by, pw, 16, bg)
-      lcd.drawRectangle(bx, by, pw, 16, bord)
+      lcd.drawRectangle(bx, by, pw, 16, (focusIdx == pIdx) and C_ACCENT or defBord)
       lcd.drawText(bx + math.floor(pw / 2), vcenter(by, 16, TINSIZE and FH_TIN or FH_SML), pLbl, fg + CENTER + (TINSIZE or SMLSIZE))
     end
   end
@@ -2357,10 +2365,16 @@ local function drawColorWizardScreen(now)
         if wiz.rowFirstBtn == 0 then wiz.rowFirstBtn = idx end
         wiz.rowLastBtn = idx
         local rowObj = r
+        local defBord = r.active and C_GOOD_BORD or (r.selected and C_BORD_HI or C_BORDER)
+        local defBarCol = r.active and C_GOOD or (r.selected and C_BORD_HI or C_BORDER)
         buttons[idx] = {
           x = 8, y = cy, w = fullW, h = 54,
           label = r.name, target = "RACE_ROW_" .. tostring(s), bypass = true,
           isSessRow = true, rowPos = s,
+          repaint = function(foc)
+            _P.repaintBoxBorder(8, cy, fullW, 54, foc and C_BORD_HI or defBord, C_BG)
+            lcd.drawFilledRectangle(14, cy + 10, 3, 34, r.active and C_GOOD or (foc and C_ACCENT or defBarCol))
+          end,
           action = function()
             if rowObj.dirLocked then
               showErrorModal("DIRECTOR LOCKED", "This race is already managed by a different pilot.", 2)
@@ -2478,12 +2492,14 @@ local function drawColorWizardScreen(now)
     local flt = wiz.claimFilter or ""
     local fltW = (flt ~= "") and 276 or 326
     local fltIdx = #buttons + 1
+    local fltDefBord = (flt ~= "") and C_ACC_BORD or C_BORDER
     buttons[fltIdx] = {
       x = 8, y = 41, w = fltW, h = 28,
       label = flt ~= "" and ("Search: " .. flt) or "Search or add pilot...", target = "CLAIM_FILTER", bypass = true,
       action = function() openKeyboard("filter", flt) end,
+      repaint = function(foc) _P.repaintBoxBorder(8, 41, fltW, 28, foc and C_ACCENT or fltDefBord, C_BG) end,
     }
-    drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+    drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or fltDefBord, 6)
     lcd.drawText(16, vcenter(41, 28, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 16)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
     if flt ~= "" then
       addBtn(290, 41, 44, 28, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -2536,6 +2552,7 @@ local function drawColorWizardScreen(now)
             listActive = "claim"
             listEnterFocus = true
           end,
+          repaint = function(foc) _P.repaintBoxBorder(8, 74, rowW, listH, foc and C_ACCENT or C_BORDER, C_BG) end,
         }
         if listRefocus == "claim" then
           listRefocus = nil
@@ -2554,11 +2571,21 @@ local function drawColorWizardScreen(now)
         if wiz.claimRowFirstBtn == 0 then wiz.claimRowFirstBtn = rIdx end
         wiz.claimRowLastBtn = rIdx
         local picked = c
+        local rowTxt = c and clipStr(c.name, 22) or "Loading..."
+        local rowFl = (c and C_TEXT or C_MUTED) + SMLSIZE
+        local function paintClaimRow(foc, clearSurf)
+          if foc or clearSurf then
+            lcd.drawFilledRectangle(9, ry, rowW - 2, 29, foc and C_SURF2 or C_SURF)
+          end
+          if foc then drawChevron(20, ry + 14, 1, 3, C_ACCENT) end
+          lcd.drawText(30, vcenter(ry + 1, 27, FH_SML), rowTxt, rowFl)
+        end
         buttons[rIdx] = {
           x = 10, y = ry + 1, w = rowW - 4, h = 27,
           label = c and c.name or "Loading...", target = c and ("DIR_CLAIM_" .. tostring(c.slot)) or ("DIR_CLAIM_LOAD_" .. tostring(i)),
           bypass = true, isClaimRow = true, rowPos = i,
           touchOnly = not inClaim, inActiveList = inClaim,
+          repaint = function(foc) paintClaimRow(foc, true) end,
           action = function()
             if picked then listActive = nil; selectFlyingDirectorPilot(picked) end
           end,
@@ -2567,19 +2594,7 @@ local function drawColorWizardScreen(now)
           listEnterFocus = false
           focusIdx = rIdx
         end
-        local foc = inClaim and (focusIdx == rIdx)
-        if foc then
-          lcd.drawFilledRectangle(9, ry, rowW - 2, 29, C_SURF2)
-          drawChevron(20, ry + 14, 1, 3, C_ACCENT)
-        end
-        if c then
-          lcd.drawText(30, vcenter(ry + 1, 27, FH_SML), clipStr(c.name, 22), C_TEXT + SMLSIZE)
-        else
-          lcd.drawText(30, vcenter(ry + 1, 27, FH_SML), "Loading...", C_MUTED + SMLSIZE)
-        end
-      end
-      if boxFoc then
-        lcd.drawRectangle(9, 75, rowW - 2, listH - 2, C_ACCENT)
+        paintClaimRow(inClaim and (focusIdx == rIdx), false)
       end
       if hasBar then
         local bx, by, bw, bh = 467, 74, 4, listH
@@ -2684,7 +2699,8 @@ local function renderColorMenuModal()
   buttons = {}
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG, 4)
   if modal.kind == "band" then
-    _P.drawBandPickerModal(buttons, modal.sel or 1, modal.curBand or 1, getNetCtx().C, function(bId)
+    focusIdx = modal.sel or 1
+    _P.drawBandPickerModal(buttons, focusIdx, modal.curBand or 1, getNetCtx().C, function(bId)
       local fn = modal and modal.onPick
       modal = nil
       if fn then fn(bId) end
@@ -2811,6 +2827,7 @@ local function renderColorMenuModal()
     return
   end
   if modal.kind == "confirm" then
+    focusIdx = modal.sel or 1
     local mx, my, mw, mh = 60, 56, 360, 160
     drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
     lcd.drawText(mx + 16, my + 12, clipStr(modal.title, 20), C_TEXT + BOLD)
@@ -2831,6 +2848,10 @@ local function renderColorMenuModal()
       buttons[idx] = {
         x = bx, y = by, w = bw, h = 40,
         label = it.lbl, target = "CONFIRM_OPT_" .. tostring(i), bypass = true,
+        repaint = function(f)
+          _P.repaintBoxBorder(bx, by, bw, 40, f and C_ACCENT or C_BORD_HI, C_SURF)
+          lcd.drawRectangle(bx + 1, by + 1, bw - 2, 38, f and C_ACCENT or C_SURF2)
+        end,
         action = function()
           modal.sel = itemIdx
           local fn = it.fn
@@ -2851,6 +2872,7 @@ local function renderColorMenuModal()
     end
     return
   end
+  focusIdx = modal.sel or 1
   local mx, my, mw, mh = 64, 24, 352, 224
   drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
   lcd.drawText(mx + 16, my + 10, clipStr(modal.title, 20), C_TEXT + BOLD)
@@ -2861,9 +2883,17 @@ local function renderColorMenuModal()
     local ry = my + 40 + (i - 1) * 30
     local idx = #buttons + 1
     local itemIdx = i
+    local function paintActRow(foc, clearSurf)
+      if foc or clearSurf then
+        lcd.drawFilledRectangle(mx + 1, ry, mw - 2, 28, foc and C_SURF2 or C_SURF)
+      end
+      if foc then drawChevron(mx + 22, ry + 14, 1, 4, C_ACCENT) end
+      lcd.drawText(mx + 34, vcenter(ry, 28, FH_SML), it.lbl, C_TEXT + SMLSIZE)
+    end
     buttons[idx] = {
       x = mx + 12, y = ry, w = mw - 24, h = 28,
       label = it.lbl, target = "PILOT_ACT_" .. tostring(i), bypass = true,
+      repaint = function(foc) paintActRow(foc, true) end,
       action = function()
         modal.sel = itemIdx
         local fn = it.fn
@@ -2871,12 +2901,7 @@ local function renderColorMenuModal()
         if fn then fn() end
       end,
     }
-    local foc = (modal.sel == i)
-    if foc then
-      lcd.drawFilledRectangle(mx + 1, ry, mw - 2, 28, C_SURF2)
-      drawChevron(mx + 22, ry + 14, 1, 4, C_ACCENT)
-    end
-    lcd.drawText(mx + 34, vcenter(ry, 28, FH_SML), it.lbl, C_TEXT + SMLSIZE)
+    paintActRow(modal.sel == i, false)
   end
 end
 
@@ -3221,6 +3246,7 @@ local function drawColorUI(now)
       buttons[seatBoxIdx] = {
         x = 5, y = 79, w = LCD_W - 10, h = 99,
         label = "PILOTS GRID", target = "RUN_SEATS_BOX", bypass = true, wheelOnly = true,
+        repaint = function(foc) lcd.drawRectangle(5, 79, LCD_W - 10, 99, foc and C_ACCENT or C_BG) end,
         action = function()
           listActive = "run_seats"
           listEnterFocus = true
@@ -3257,6 +3283,7 @@ local function drawColorUI(now)
           label=s.ch .. " " .. s.name,
           target="SEAT " .. tostring(seatIdx),
           inActiveList = inSeats, touchOnly = not inSeats,
+          repaint=function(foc) _P.repaintBoxBorder(x, y, cw, ch, foc and C_ACCENT or C_BORDER, C_BG) end,
           action=function() listActive = "run_seats"; openRunPilotModal(seatIdx) end
         }
       end
@@ -3398,6 +3425,7 @@ local function drawColorUI(now)
             x = 8, y = 44, w = rowW, h = 196,
             label = "REVIEW LIST", target = "REVIEW_LIST", bypass = true,
             wheelOnly = true,
+            repaint = function(foc) _P.repaintBoxBorder(8, 44, rowW, 196, foc and C_ACCENT or C_BORDER, C_BG) end,
             action = function()
               listActive = "review"
               listEnterFocus = true
@@ -3465,52 +3493,54 @@ local function drawColorUI(now)
               focusIdx = rIdx
             end
           end
-          local foc = inRev and (focusIdx == rIdx)
-          local rowBg = foc and C_SURF2 or C_SURF
-          if foc then
-            lcd.drawFilledRectangle(9, ry, rowW - 2, 36, C_SURF2)
-            drawChevron(16, ry + 18, 1, 4, C_ACCENT)
-          end
-          lcd.drawText(26, vcenter(ry, 36, FH_STD), clipStr(ho.lbl or ("H" .. tostring(idx0 + 1)), 8), C_TEXT + BOLD)
-
-          local drewAny = false
-          local px = 98
-          local maxPx = 8 + rowW - 98
-          local pyTxt = vcenter(ry, 36, FH_SML)
-          if ho.seats then
-            for si = 1, 4 do
-              local sn = ho.seats[si] and ho.seats[si].name
-              if sn and sn ~= "---" and sn ~= "" then
-                local lbl = clipStr(sn, 6)
-                local lblW = _P.measureTextW(lbl, SMLSIZE, false)
-                if px + 8 + lblW <= maxPx then
-                  _P.drawSmallPilotDot(px + 2, ry + 18, _P.pilotColor(resolvePilotSlot(sn, si)))
-                  lcd.drawText(px + 8, pyTxt, lbl, C_TEXT2 + SMLSIZE)
-                  px = px + 8 + lblW + 9
-                  drewAny = true
-                elseif px + 24 <= maxPx then
-                  local clipped = _P.clipToPx(lbl, maxPx - (px + 8), SMLSIZE, false)
-                  _P.drawSmallPilotDot(px + 2, ry + 18, _P.pilotColor(resolvePilotSlot(sn, si)))
-                  lcd.drawText(px + 8, pyTxt, clipped, C_TEXT2 + SMLSIZE)
-                  px = maxPx
-                  drewAny = true
-                  break
-                else
-                  break
-                end
-              end
-            end
-          end
-          if not drewAny then
-            lcd.drawText(98, pyTxt, "No pilots", C_MUTED + SMLSIZE)
-          end
-
+          local hTitleLbl = clipStr(ho.lbl or ("H" .. tostring(idx0 + 1)), 8)
           local isConf = (ho.stCode == 5)
           local pLbl = isConf and "CONFIRMED" or "REVIEW"
           local pFg  = isConf and C_GOOD or C_SEM.INFO
           local pBg  = isConf and C_GOOD_BG or C_SEM.INFO_BG
           local pBrd = isConf and C_GOOD_BORD or C_SEM.INFO_BORD
-          drawPill(8 + rowW - 92, ry + 7, 84, 22, pLbl, pFg, pBg, pBrd, rowBg, true)
+          local function paintRevRow(foc, clearSurf)
+            local rowBg = foc and C_SURF2 or C_SURF
+            if foc or clearSurf then
+              lcd.drawFilledRectangle(9, ry, rowW - 2, 36, rowBg)
+            end
+            if foc then drawChevron(16, ry + 18, 1, 4, C_ACCENT) end
+            lcd.drawText(26, vcenter(ry, 36, FH_STD), hTitleLbl, C_TEXT + BOLD)
+            local drewAny = false
+            local px = 98
+            local maxPx = 8 + rowW - 98
+            local pyTxt = vcenter(ry, 36, FH_SML)
+            if ho.seats then
+              for si = 1, 4 do
+                local sn = ho.seats[si] and ho.seats[si].name
+                if sn and sn ~= "---" and sn ~= "" then
+                  local lbl = clipStr(sn, 6)
+                  local lblW = _P.measureTextW(lbl, SMLSIZE, false)
+                  if px + 8 + lblW <= maxPx then
+                    _P.drawSmallPilotDot(px + 2, ry + 18, _P.pilotColor(resolvePilotSlot(sn, si)))
+                    lcd.drawText(px + 8, pyTxt, lbl, C_TEXT2 + SMLSIZE)
+                    px = px + 8 + lblW + 9
+                    drewAny = true
+                  elseif px + 24 <= maxPx then
+                    local clipped = _P.clipToPx(lbl, maxPx - (px + 8), SMLSIZE, false)
+                    _P.drawSmallPilotDot(px + 2, ry + 18, _P.pilotColor(resolvePilotSlot(sn, si)))
+                    lcd.drawText(px + 8, pyTxt, clipped, C_TEXT2 + SMLSIZE)
+                    px = maxPx
+                    drewAny = true
+                    break
+                  else
+                    break
+                  end
+                end
+              end
+            end
+            if not drewAny then
+              lcd.drawText(98, pyTxt, "No pilots", C_MUTED + SMLSIZE)
+            end
+            drawPill(8 + rowW - 92, ry + 7, 84, 22, pLbl, pFg, pBg, pBrd, rowBg, true)
+          end
+          buttons[rIdx].repaint = function(foc) paintRevRow(foc, true) end
+          paintRevRow(inRev and (focusIdx == rIdx), false)
         end
         if hasBar then
           local bx, by, bw, bh = 467, 44, 4, 196
@@ -3600,60 +3630,55 @@ local function drawColorUI(now)
             end
           end,
         }
-        local foc = (focusIdx == rIdx)
-        local rowBg = foc and C_SURF2 or C_SURF
-        if foc then
-          lcd.drawFilledRectangle(9, ry, LCD_W - 18, 44, C_SURF2)
-          drawChevron(16, ry + 22, 1, 4, C_ACCENT)
-        end
-
-        -- Heat Rank badge (fixed seat order, never re-sorted by rank)
         local posVal = (s and s.pos) or 0
         local posTxt = (hasPilot and posVal > 0) and tostring(posVal) or "-"
-        drawBox(26, ry + 9, 28, 26, C_SURF2, C_BORD_HI, 5, rowBg)
-        lcd.drawText(40, vcenter(ry + 9, 26, FH_SML), posTxt, ((hasPilot and posVal > 0) and C_TEXT or C_MUTED) + CENTER + SMLSIZE)
-
-        -- Pilot color dot + callsign (pixel-width clipped to available space before lap count)
-        if hasPilot then
-          _P.drawPilotDot(64, ry + 22, _P.pilotColor(resolvePilotSlot(nm, i)))
-        end
-        lcd.drawText(74, vcenter(ry, 44, FH_STD), hasPilot and _P.clipToPx(nm, 74, BOLD, true) or "--", (hasPilot and C_TEXT or C_MUTED) + BOLD)
-
-        -- Laps + Hotlap pill (flame + orange Lx + white time) + Total Time + Waveform button
-        if hasPilot and s then
-          local lapStr = (tgtLaps > 0) and string.format("%d/%d L", s.laps or 0, tgtLaps) or (tostring(s.laps or 0) .. " L")
-          lcd.drawText(152, vcenter(ry, 44, FH_SML), lapStr, C_TEXT2 + SMLSIZE)
-          if (s.bestCs or 0) > 0 then
-            local px, pw = 200, 108
-            local py, ph = ry + 11, 22
-            drawBox(px, py, pw, ph, C_SURF2, C_BORD_HI, 5, rowBg)
-            local tBest = string.format("%.2fs", s.bestCs / 100.0)
-            local ty = vcenter(py, ph, FH_SML)
-            if (s.bestNum or 0) > 0 then
-              local lTag = "L" .. tostring(s.bestNum)
-              local lw = (#lTag) * 7
-              local tw = (#tBest) * 7
-              local grpW = 7 + 4 + lw + 5 + tw
-              local gx = px + math.floor((pw - grpW) / 2)
-              _P.drawFlameIcon(gx, py + 6, C_SEM.HOT, C_SEM.HOT_CORE)
-              lcd.drawText(gx + 11, ty, lTag, C_SEM.HOT + SMLSIZE)
-              lcd.drawText(gx + 11 + lw + 5, ty, tBest, C_TEXT + SMLSIZE)
-            else
-              local tw = (#tBest) * 7
-              local grpW = 7 + 4 + tw
-              local gx = px + math.floor((pw - grpW) / 2)
-              _P.drawFlameIcon(gx, py + 6, C_SEM.HOT, C_SEM.HOT_CORE)
-              lcd.drawText(gx + 11, ty, tBest, C_TEXT + SMLSIZE)
-            end
+        local dotCol = hasPilot and _P.pilotColor(resolvePilotSlot(nm, i)) or nil
+        local dispNm = hasPilot and _P.clipToPx(nm, 74, BOLD, true) or "--"
+        local function paintRevSeat(foc, clearSurf)
+          local rowBg = foc and C_SURF2 or C_SURF
+          if foc or clearSurf then
+            lcd.drawFilledRectangle(9, ry, LCD_W - 18, 44, rowBg)
           end
-          local tTxt, tCol = seatTimeAndCol(s)
-          lcd.drawText(404, vcenter(ry, 44, FH_SML), tTxt, tCol + RIGHT + SMLSIZE)
-
-          -- Waveform RSSI icon button (matches web icons.signal)
-          local bx, bw = 418, 44
-          drawBox(bx, ry + 9, bw, 26, C_SURF2, foc and C_ACCENT or C_BORD_HI, 5, rowBg)
-          _P.drawSignalIcon(bx + math.floor(bw / 2), ry + 21, foc and C_ACCENT or C_TEXT)
+          if foc then drawChevron(16, ry + 22, 1, 4, C_ACCENT) end
+          drawBox(26, ry + 9, 28, 26, C_SURF2, C_BORD_HI, 5, rowBg)
+          lcd.drawText(40, vcenter(ry + 9, 26, FH_SML), posTxt, ((hasPilot and posVal > 0) and C_TEXT or C_MUTED) + CENTER + SMLSIZE)
+          if dotCol then _P.drawPilotDot(64, ry + 22, dotCol) end
+          lcd.drawText(74, vcenter(ry, 44, FH_STD), dispNm, (hasPilot and C_TEXT or C_MUTED) + BOLD)
+          if hasPilot and s then
+            local lapStr = (tgtLaps > 0) and string.format("%d/%d L", s.laps or 0, tgtLaps) or (tostring(s.laps or 0) .. " L")
+            lcd.drawText(152, vcenter(ry, 44, FH_SML), lapStr, C_TEXT2 + SMLSIZE)
+            if (s.bestCs or 0) > 0 then
+              local px, pw = 200, 108
+              local py, ph = ry + 11, 22
+              drawBox(px, py, pw, ph, C_SURF2, C_BORD_HI, 5, rowBg)
+              local tBest = string.format("%.2fs", s.bestCs / 100.0)
+              local ty = vcenter(py, ph, FH_SML)
+              if (s.bestNum or 0) > 0 then
+                local lTag = "L" .. tostring(s.bestNum)
+                local lw = (#lTag) * 7
+                local tw = (#tBest) * 7
+                local grpW = 7 + 4 + lw + 5 + tw
+                local gx = px + math.floor((pw - grpW) / 2)
+                _P.drawFlameIcon(gx, py + 6, C_SEM.HOT, C_SEM.HOT_CORE)
+                lcd.drawText(gx + 11, ty, lTag, C_SEM.HOT + SMLSIZE)
+                lcd.drawText(gx + 11 + lw + 5, ty, tBest, C_TEXT + SMLSIZE)
+              else
+                local tw = (#tBest) * 7
+                local grpW = 7 + 4 + tw
+                local gx = px + math.floor((pw - grpW) / 2)
+                _P.drawFlameIcon(gx, py + 6, C_SEM.HOT, C_SEM.HOT_CORE)
+                lcd.drawText(gx + 11, ty, tBest, C_TEXT + SMLSIZE)
+              end
+            end
+            local tTxt, tCol = seatTimeAndCol(s)
+            lcd.drawText(404, vcenter(ry, 44, FH_SML), tTxt, tCol + RIGHT + SMLSIZE)
+            local bx, bw = 418, 44
+            drawBox(bx, ry + 9, bw, 26, C_SURF2, foc and C_ACCENT or C_BORD_HI, 5, rowBg)
+            _P.drawSignalIcon(bx + math.floor(bw / 2), ry + 21, foc and C_ACCENT or C_TEXT)
+          end
         end
+        buttons[rIdx].repaint = function(foc) paintRevSeat(foc, true) end
+        paintRevSeat(focusIdx == rIdx, false)
       end
     else
       -- Level 3: Single-Pilot Race RSSI Viewer (Confirmed) / RSSI Editor (Review)
@@ -3887,14 +3912,25 @@ local function drawColorUI(now)
         drawBox(8, 61, LCD_W - 16, 132, C_SURF, C_BORDER, 8)
         lcd.drawText(240, vcenter(61, 132, FH_SML), "No heats generated yet", C_MUTED + CENTER + SMLSIZE)
       else
+        if st.heatsPendingList then
+          st.heatsPendingList = false
+          listActive = "heats"
+          listEnterFocus = true
+        end
         local inHeats = (listActive == "heats")
         local hBoxIdx = 0
         if not inHeats then
+          local qbw = hasBar and 456 or (LCD_W - 12)
           hBoxIdx = #buttons + 1
           buttons[hBoxIdx] = {
-            x = 6, y = 59, w = hasBar and 456 or (LCD_W - 12), h = 136,
+            x = 6, y = 59, w = qbw, h = 136,
             label = "SCHEDULE LIST", target = "HEATS_LIST",
             wheelOnly = true,
+            repaint = function(foc)
+              local c = foc and C_ACCENT or C_BG
+              lcd.drawRectangle(6, 59, qbw, 136, c)
+              lcd.drawRectangle(7, 60, qbw - 2, 134, c)
+            end,
             action = function()
               listActive = "heats"
               listEnterFocus = true
@@ -3956,18 +3992,23 @@ local function drawColorUI(now)
             listEnterFocus = false
             focusIdx = rIdx
           end
-          local foc = inHeats and (focusIdx == rIdx)
           local hLbl = hObj and clipStr(hObj.lbl, 7) or ("H" .. tostring(idx1))
-          local lblBg = isDone and C_DIS_BG or ((isSel or isLive) and C_GOOD_BG or (foc and C_SURF2 or C_SURF))
-          local lblCol = (isLive or isSel) and C_GOOD or (isDone and C_DIS_TEXT or (foc and C_TEXT or C_TEXT2))
-          local lblBord = foc and C_ACCENT or ((isLive or isSel) and C_GOOD_BORD or (isDone and C_DIS_BORD or C_BORDER))
-          drawBox(8, ry, 68, 24, lblBg, lblBord, 5)
-          if isDone then
-            _P.drawBtnIcon(17, ry + 12, "check", C_DIS_TEXT)
-            lcd.drawText(48, vcenter(ry, 24, FH_SML), hLbl, lblCol + CENTER + SMLSIZE)
-          else
-            lcd.drawText(42, vcenter(ry, 24, FH_SML), hLbl, lblCol + CENTER + SMLSIZE)
+          local function paintHeatBadgeAndFrame(foc, drawFrame)
+            if drawFrame or foc then
+              lcd.drawRectangle(7, ry - 1, rowW + 2, 26, foc and C_ACCENT or C_BG)
+            end
+            local lblBg = isDone and C_DIS_BG or ((isSel or isLive) and C_GOOD_BG or (foc and C_SURF2 or C_SURF))
+            local lblCol = (isLive or isSel) and C_GOOD or (isDone and C_DIS_TEXT or (foc and C_TEXT or C_TEXT2))
+            local lblBord = foc and C_ACCENT or ((isLive or isSel) and C_GOOD_BORD or (isDone and C_DIS_BORD or C_BORDER))
+            drawBox(8, ry, 68, 24, lblBg, lblBord, 5)
+            if isDone then
+              _P.drawBtnIcon(17, ry + 12, "check", C_DIS_TEXT)
+              lcd.drawText(48, vcenter(ry, 24, FH_SML), hLbl, lblCol + CENTER + SMLSIZE)
+            else
+              lcd.drawText(42, vcenter(ry, 24, FH_SML), hLbl, lblCol + CENTER + SMLSIZE)
+            end
           end
+          buttons[rIdx].repaint = function(foc) paintHeatBadgeAndFrame(foc, true) end
 
           local sList = hObj and hObj.seats
           for ch = 1, 4 do
@@ -3975,9 +4016,9 @@ local function drawColorUI(now)
             local s = sList and sList[ch]
             local rawNm = (s and s.name and s.name ~= "---" and s.name ~= "") and s.name or "--"
             local isEmpty = (rawNm == "--")
-            local cBg = isDone and C_DIS_BG or (foc and C_SURF2 or C_SURF)
+            local cBg = isDone and C_DIS_BG or C_SURF
             local cFg = isDone and C_DIS_TEXT or (isEmpty and C_MUTED or C_TEXT2)
-            local cBord = isDone and C_DIS_BORD or (foc and C_BORD_HI or C_BORDER)
+            local cBord = isDone and C_DIS_BORD or C_BORDER
             drawBox(cx, ry, colW, 24, cBg, cBord, 5)
             if not isEmpty then
               _P.drawPilotBar(cx + 4, ry + 5, 14, _P.pilotColor(resolvePilotSlot(rawNm, ch)))
@@ -3986,6 +4027,7 @@ local function drawColorUI(now)
               lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), "--", cFg + CENTER + SMLSIZE)
             end
           end
+          paintHeatBadgeAndFrame(inHeats and (focusIdx == rIdx), false)
         end
 
         if (not inHeats) and hBoxIdx > 0 and focusIdx == hBoxIdx then
@@ -4136,9 +4178,15 @@ local function drawColorUI(now)
         if focusIdx == 0 and (isCur or (not hasLive and i == 1)) then focusIdx = chIdx end
         local pickBand = vb.id
         local pickCh = ch
+        local bg = isCur and C_ACC_BG or C_SURF
+        local defBord = isCur and C_ACC_BORD or C_BORD_HI
         buttons[chIdx] = {
           x = cx, y = cy, w = cw, h = chH,
           label = chName, target = "ASSIGN_" .. chName, bypass = false,
+          repaint = function(f)
+            _P.repaintBoxBorder(cx, cy, cw, chH, f and C_ACCENT or defBord, C_BG)
+            lcd.drawRectangle(cx + 1, cy + 1, cw - 2, chH - 2, f and C_ACCENT or bg)
+          end,
           action = function()
             local slot = rosterChPilot and rosterChPilot.slot or 0
             local nm = (rosterChPilot and rosterChPilot.name) or "Pilot"
@@ -4158,8 +4206,7 @@ local function drawColorUI(now)
           end,
         }
         local foc = (focusIdx == chIdx)
-        local bg = isCur and C_ACC_BG or C_SURF
-        local bord = foc and C_ACCENT or (isCur and C_ACC_BORD or C_BORD_HI)
+        local bord = foc and C_ACCENT or defBord
         drawBox(cx, cy, cw, chH, bg, bord, 8)
         if foc then lcd.drawRectangle(cx + 1, cy + 1, cw - 2, chH - 2, C_ACCENT) end
         lcd.drawText(cx + math.floor(cw / 2), vcenter(cy + 12, 32, FH_MID), chName, (isCur and C_ACCENT or C_TEXT) + MIDSIZE + BOLD + CENTER)
@@ -4202,15 +4249,18 @@ local function drawColorUI(now)
         end, true, stgt, true, 5, C_BG)
       end
 
+      st.rosterEditRepaint = nil
       local flt = st.rosterFilter or ""
       local fltW = (flt ~= "") and 276 or 326
       local fltIdx = #buttons + 1
+      local fltDefBord = (flt ~= "") and C_ACC_BORD or C_BORDER
       buttons[fltIdx] = {
         x = 8, y = 41, w = fltW, h = 28,
         label = flt ~= "" and ("Search: " .. flt) or "Search or add pilot...", target = "ROSTER_FILTER", bypass = true,
         action = function() openKeyboard("roster_filter", flt) end,
+        repaint = function(foc) _P.repaintBoxBorder(8, 41, fltW, 28, foc and C_ACCENT or fltDefBord, C_BG) end,
       }
-      drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+      drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or fltDefBord, 6)
       lcd.drawText(16, vcenter(41, 28, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 16)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
       if flt ~= "" then
         addBtn(290, 41, 44, 28, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -4276,6 +4326,7 @@ local function drawColorUI(now)
             x = 8, y = 75, w = rowW, h = 165,
             label = "ROSTER LIST", target = "ROSTER_LIST", bypass = true,
             wheelOnly = true,
+            repaint = function(foc) _P.repaintBoxBorder(8, 75, rowW, 165, foc and C_ACCENT or C_BORDER, C_BG) end,
             action = function()
               st.rosterReturnTarget = "ROSTER_LIST"
               listActive = "roster"
@@ -4326,27 +4377,14 @@ local function drawColorUI(now)
             listEnterFocus = false
             focusIdx = rIdx
           end
-          local foc = inRos and (focusIdx == rIdx)
-          if foc then
-            lcd.drawFilledRectangle(9, ry, rowW - 2, 32, C_SURF2)
-            drawChevron(16, ry + 16, 1, 4, C_ACCENT)
-          end
+          local togX, togY, togW, togH = 24, ry + 6, 36, 20
+          local togDis = hasPilot and (pObj.locked == true and pObj.checkedIn == true)
+          local attDefs = {
+            { sub = 2, code = 2, lbl = "AWY", w = 38, dx = 0  },
+            { sub = 3, code = 4, lbl = "DQ",  w = 36, dx = 38 },
+            { sub = 4, code = 3, lbl = "DNC", w = 40, dx = 74 },
+          }
           if hasPilot then
-            local rowBg = foc and C_SURF2 or C_SURF
-            local togX, togY, togW, togH = 24, ry + 6, 36, 20
-            local togDis = (pObj.locked == true and pObj.checkedIn == true)
-            local togFoc = (not togDis) and rowEditing and (rosterEditSub == 1)
-            local togBg = togDis and C_BG or (pObj.checkedIn and C_SURF3 or C_SURF2)
-            local togBord = togFoc and C_ACCENT or (togDis and C_BORDER or (pObj.checkedIn and C_BORD_HI or C_BORDER))
-            drawBox(togX, togY, togW, togH, togBg, togBord, 10, rowBg)
-            local knobCX = pObj.checkedIn and (togX + togW - 10) or (togX + 10)
-            local knobCY = togY + 10
-            local knobCol = togDis and C_DIS_TEXT or (pObj.checkedIn and C_TEXT or C_MUTED)
-            if lcd.drawFilledCircle then
-              lcd.drawFilledCircle(knobCX, knobCY, 6, knobCol)
-            else
-              drawBox(knobCX - 6, knobCY - 6, 12, 12, knobCol, knobCol, 6, togBg)
-            end
             if not togDis then
               rowChildBtns[#rowChildBtns + 1] = {
                 x = togX - 4, y = ry, w = togW + 8, h = 32,
@@ -4366,33 +4404,12 @@ local function drawColorUI(now)
                 end,
               }
             end
-
-            _P.drawPilotDot(72, ry + 16, _P.pilotColor(pObj.slot))
-            lcd.drawText(82, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 12), (pObj.checkedIn and C_TEXT or C_TEXT2) + BOLD)
-
             if pObj.checkedIn then
-              local att = pObj.att or 1
-              local swX, swY, swW, swH = 8 + rowW - 180, ry + 5, 114, 22
-              local segFoc = rowEditing and (rosterEditSub >= 2 and rosterEditSub <= 4)
-              drawBox(swX, swY, swW, swH, C_BG, segFoc and C_ACCENT or C_BORDER, 5, rowBg)
-              local attDefs = {
-                { sub = 2, code = 2, lbl = "AWY", w = 38, dx = 0  },
-                { sub = 3, code = 4, lbl = "DQ",  w = 36, dx = 38 },
-                { sub = 4, code = 3, lbl = "DNC", w = 40, dx = 74 },
-              }
-              lcd.drawLine(swX + 38, swY + 3, swX + 38, swY + swH - 4, SOLID, C_BORDER)
-              lcd.drawLine(swX + 74, swY + 3, swX + 74, swY + swH - 4, SOLID, C_BORDER)
+              local swX = 8 + rowW - 180
               for _, ad in ipairs(attDefs) do
-                local ax = swX + ad.dx
-                local act = (att == ad.code)
-                local aFoc = rowEditing and (rosterEditSub == ad.sub)
-                if act or aFoc then
-                  drawBox(ax + 1, swY + 1, ad.w - 2, swH - 2, act and C_SURF3 or C_SURF2, aFoc and C_ACCENT or C_BORD_HI, 4, C_BG)
-                end
-                lcd.drawText(ax + math.floor(ad.w / 2), vcenter(swY, swH, FH_TIN), ad.lbl, (act and C_TEXT or (aFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
                 local targetCode, targetLbl = ad.code, ad.lbl
                 rowChildBtns[#rowChildBtns + 1] = {
-                  x = ax, y = ry, w = ad.w, h = 32,
+                  x = swX + ad.dx, y = ry, w = ad.w, h = 32,
                   label = targetLbl, target = "PILOT_" .. targetLbl .. "_" .. tostring(i), bypass = true,
                   touchOnly = true, keepFocus = true,
                   action = function()
@@ -4408,13 +4425,9 @@ local function drawColorUI(now)
                   end,
                 }
               end
-
-              local seatX, seatY, seatW, seatH = 8 + rowW - 60, ry + 5, 52, 22
-              local seatFoc = rowEditing and (rosterEditSub == 5)
               if not pObj.seated then
-                drawPill(seatX, seatY, seatW, seatH, "+ Seat", C_TEXT, C_SURF3, seatFoc and C_ACCENT or C_BORD_HI, rowBg, true)
                 rowChildBtns[#rowChildBtns + 1] = {
-                  x = seatX - 4, y = ry, w = seatW + 8, h = 32,
+                  x = 8 + rowW - 64, y = ry, w = 60, h = 32,
                   label = "+ Seat", target = "PILOT_SEAT_" .. tostring(i), bypass = true,
                   touchOnly = true, keepFocus = true,
                   action = function()
@@ -4425,13 +4438,64 @@ local function drawColorUI(now)
                     uiDirty = true
                   end,
                 }
-              else
-                drawPill(seatX, seatY, seatW, seatH, "Seated", C_MUTED, C_DIS_BG, seatFoc and C_ACCENT or C_BORDER, rowBg, true)
               end
             end
-          else
-            lcd.drawText(68, vcenter(ry, 32, FH_STD), "...", C_MUTED)
           end
+          local function paintRosterRow(foc, clearSurf)
+            local rowBg = foc and C_SURF2 or C_SURF
+            if foc or clearSurf then
+              lcd.drawFilledRectangle(9, ry, rowW - 2, 32, rowBg)
+            end
+            if foc then drawChevron(16, ry + 16, 1, 4, C_ACCENT) end
+            if hasPilot then
+              local isEd = (rosterEditSlot == pObj.slot)
+              local togFoc = (not togDis) and isEd and (rosterEditSub == 1)
+              local togBg = togDis and C_BG or (pObj.checkedIn and C_SURF3 or C_SURF2)
+              local togBord = togFoc and C_ACCENT or (togDis and C_BORDER or (pObj.checkedIn and C_BORD_HI or C_BORDER))
+              drawBox(togX, togY, togW, togH, togBg, togBord, 10, rowBg)
+              local knobCX = pObj.checkedIn and (togX + togW - 10) or (togX + 10)
+              local knobCY = togY + 10
+              local knobCol = togDis and C_DIS_TEXT or (pObj.checkedIn and C_TEXT or C_MUTED)
+              if lcd.drawFilledCircle then
+                lcd.drawFilledCircle(knobCX, knobCY, 6, knobCol)
+              else
+                drawBox(knobCX - 6, knobCY - 6, 12, 12, knobCol, knobCol, 6, togBg)
+              end
+              _P.drawPilotDot(72, ry + 16, _P.pilotColor(pObj.slot))
+              lcd.drawText(82, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 12), (pObj.checkedIn and C_TEXT or C_TEXT2) + BOLD)
+              if pObj.checkedIn then
+                local att = pObj.att or 1
+                local swX, swY, swW, swH = 8 + rowW - 180, ry + 5, 114, 22
+                local segFoc = isEd and (rosterEditSub >= 2 and rosterEditSub <= 4)
+                drawBox(swX, swY, swW, swH, C_BG, segFoc and C_ACCENT or C_BORDER, 5, rowBg)
+                lcd.drawLine(swX + 38, swY + 3, swX + 38, swY + swH - 4, SOLID, C_BORDER)
+                lcd.drawLine(swX + 74, swY + 3, swX + 74, swY + swH - 4, SOLID, C_BORDER)
+                for _, ad in ipairs(attDefs) do
+                  local ax = swX + ad.dx
+                  local act = (att == ad.code)
+                  local aFoc = isEd and (rosterEditSub == ad.sub)
+                  if act or aFoc then
+                    drawBox(ax + 1, swY + 1, ad.w - 2, swH - 2, act and C_SURF3 or C_SURF2, aFoc and C_ACCENT or C_BORD_HI, 4, C_BG)
+                  end
+                  lcd.drawText(ax + math.floor(ad.w / 2), vcenter(swY, swH, FH_TIN), ad.lbl, (act and C_TEXT or (aFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
+                end
+                local seatX, seatY, seatW, seatH = 8 + rowW - 60, ry + 5, 52, 22
+                local seatFoc = isEd and (rosterEditSub == 5)
+                if not pObj.seated then
+                  drawPill(seatX, seatY, seatW, seatH, "+ Seat", C_TEXT, C_SURF3, seatFoc and C_ACCENT or C_BORD_HI, rowBg, true)
+                else
+                  drawPill(seatX, seatY, seatW, seatH, "Seated", C_MUTED, C_DIS_BG, seatFoc and C_ACCENT or C_BORDER, rowBg, true)
+                end
+              end
+            else
+              lcd.drawText(68, vcenter(ry, 32, FH_STD), "...", C_MUTED)
+            end
+          end
+          buttons[rIdx].repaint = function(foc) paintRosterRow(foc, true) end
+          if rowEditing then
+            st.rosterEditRepaint = function() paintRosterRow(true, true) end
+          end
+          paintRosterRow(inRos and (focusIdx == rIdx), false)
         end
         for ci = 1, #rowChildBtns do buttons[#buttons + 1] = rowChildBtns[ci] end
         if hasBar then
@@ -4481,15 +4545,18 @@ local function drawColorUI(now)
       end, true, stgt, true, 5, C_BG)
     end
 
+    st.queueEditRepaint = nil
     local flt = st.queueFilter or ""
     local fltW = (flt ~= "") and 276 or 326
     local fltIdx = #buttons + 1
+    local fltDefBord = (flt ~= "") and C_ACC_BORD or C_BORDER
     buttons[fltIdx] = {
       x = 8, y = 41, w = fltW, h = 28,
       label = flt ~= "" and ("Search: " .. flt) or "Search or add pilot...", target = "QUEUE_FILTER", bypass = true,
       action = function() openKeyboard("queue_filter", flt) end,
+      repaint = function(foc) _P.repaintBoxBorder(8, 41, fltW, 28, foc and C_ACCENT or fltDefBord, C_BG) end,
     }
-    drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+    drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or fltDefBord, 6)
     lcd.drawText(16, vcenter(41, 28, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 16)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
     if flt ~= "" then
       addBtn(290, 41, 44, 28, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -4556,6 +4623,7 @@ local function drawColorUI(now)
           x = 8, y = 75, w = rowW, h = 165,
           label = "QUEUE LIST", target = "QUEUE_LIST", bypass = true,
           wheelOnly = true,
+          repaint = function(foc) _P.repaintBoxBorder(8, 75, rowW, 165, foc and C_ACCENT or C_BORDER, C_BG) end,
           action = function()
             st.queueReturnTarget = "QUEUE_LIST"
             listActive = "queue"
@@ -4606,136 +4674,141 @@ local function drawColorUI(now)
           listEnterFocus = false
           focusIdx = rIdx
         end
-        local foc = inQ and (focusIdx == rIdx)
-        if foc then
-          lcd.drawFilledRectangle(9, ry, rowW - 2, 32, C_SURF2)
-          drawChevron(16, ry + 16, 1, 4, C_ACCENT)
-        end
-        if hasPilot then
-          local rowBg = foc and C_SURF2 or C_SURF
-          local qs = pObj.qState or 0
-          local nmCol = (qs == 3) and C_MUTED or C_TEXT
-          _P.drawPilotDot(30, ry + 16, _P.pilotColor(pObj.slot))
-          lcd.drawText(40, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 10), nmCol + BOLD)
-
-          if qs == 2 then
-            local fStr = (pObj.heatNum and pObj.heatNum > 0) and ("Flying · H" .. tostring(pObj.heatNum)) or "Flying"
-            if pObj.ch and pObj.ch ~= "--" then fStr = fStr .. " · " .. pObj.ch end
-            drawPill(8 + rowW - 140, ry + 5, 132, 22, fStr, C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
-          else
-            if qs == 1 then
-              local hStr = (pObj.heatNum and pObj.heatNum > 0) and ("H" .. tostring(pObj.heatNum)) or "Q"
-              if pObj.ch and pObj.ch ~= "--" then hStr = hStr .. " · " .. pObj.ch end
-              drawPill(154, ry + 5, 76, 22, hStr, C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
-
-              local dx, dw = 8 + rowW - 170, 82
-              local dFoc = rowEditing and (queueEditSub == 1)
-              drawBox(dx, ry + 5, dw, 22, C_SURF2, dFoc and C_ACCENT or C_BORD_HI, 5, rowBg)
-              lcd.drawText(dx + math.floor(dw / 2), vcenter(ry + 5, 22, FH_SML), "- Dequeue", C_TEXT + CENTER + SMLSIZE)
-              rowChildBtns[#rowChildBtns + 1] = {
-                x = dx - 2, y = ry, w = dw + 4, h = 32,
-                label = "- Dequeue", target = "Q_DEQ_" .. tostring(i), bypass = true,
-                touchOnly = true, keepFocus = true,
-                action = function()
-                  pObj.qState = 0
-                  pObj.heatNum = 0
-                  st.queueQueued = math.max(0, (st.queueQueued or 1) - 1)
-                  queueEditSlot = nil; queueEditSub = 1
-                  sendCmd(K.CMD_RACE_QUEUE_ACT, pObj.slot, 2, "Dequeued " .. (pObj.name or "Pilot"), false)
-                  if (st.queueScope or 0) ~= 0 then st.queueCache = {} end
-                  lastPollTick = 0
-                  uiDirty = true
-                end,
-              }
-            else
-              local pTxt = tostring(pObj.packs or 0) .. ((pObj.packs == 1) and " pack" or " packs")
-              lcd.drawText(154, vcenter(ry, 32, FH_SML), pTxt, C_MUTED + SMLSIZE)
-
-              if qs == 0 then
-                local qx, qw = 8 + rowW - 170, 82
-                local qFoc = rowEditing and (queueEditSub == 1)
-                drawBox(qx, ry + 5, qw, 22, C_SURF2, qFoc and C_ACCENT or C_BORD_HI, 5, rowBg)
-                lcd.drawText(qx + math.floor(qw / 2), vcenter(ry + 5, 22, FH_SML), "+ Queue", C_TEXT + CENTER + SMLSIZE)
-                rowChildBtns[#rowChildBtns + 1] = {
-                  x = qx - 2, y = ry, w = qw + 4, h = 32,
-                  label = "+ Queue", target = "Q_ENQ_" .. tostring(i), bypass = true,
-                  touchOnly = true, keepFocus = true,
-                  action = function()
-                    pObj.qState = 1
-                    st.queueQueued = (st.queueQueued or 0) + 1
-                    queueEditSlot = nil; queueEditSub = 1
-                    sendCmd(K.CMD_RACE_QUEUE_ACT, pObj.slot, 1, "Queued " .. (pObj.name or "Pilot"), false)
-                    if (st.queueScope or 0) ~= 0 then st.queueCache = {} end
-                    lastPollTick = 0
-                    uiDirty = true
-                  end,
-                }
-              end
-            end
-
-            -- Two-state segmented AWY | RDY toggler
-            local isAway = (qs == 3)
-            local swX, swY, swW, swH = 8 + rowW - 82, ry + 5, 76, 22
-            local halfW = 38
-            local segFoc = rowEditing and ((isAway and queueEditSub == 1) or ((not isAway) and queueEditSub == 2))
-            drawBox(swX, swY, swW, swH, C_BG, segFoc and C_ACCENT or C_BORDER, 5, rowBg)
-            lcd.drawLine(swX + halfW, swY + 3, swX + halfW, swY + swH - 4, SOLID, C_BORDER)
-
-            -- Left half: AWY
-            if isAway then
-              drawBox(swX + 1, swY + 1, halfW - 2, swH - 2, C_SURF3, C_BORD_HI, 4, C_BG)
-            elseif segFoc then
-              drawBox(swX + 1, swY + 1, halfW - 2, swH - 2, C_SURF2, C_ACCENT, 4, C_BG)
-            end
-            lcd.drawText(swX + math.floor(halfW / 2), vcenter(swY, swH, FH_TIN), "AWY", (isAway and C_TEXT or (segFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
-
-            -- Right half: RDY
-            local rx = swX + halfW
-            if not isAway then
-              drawBox(rx + 1, swY + 1, halfW - 2, swH - 2, C_SURF3, C_BORD_HI, 4, C_BG)
-            elseif segFoc then
-              drawBox(rx + 1, swY + 1, halfW - 2, swH - 2, C_SURF2, C_ACCENT, 4, C_BG)
-            end
-            lcd.drawText(rx + math.floor(halfW / 2), vcenter(swY, swH, FH_TIN), "RDY", ((not isAway) and C_TEXT or (segFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
-
+        if hasPilot and (pObj.qState or 0) ~= 2 then
+          local qsInit = pObj.qState or 0
+          local dx, dw = 8 + rowW - 170, 82
+          if qsInit == 1 then
             rowChildBtns[#rowChildBtns + 1] = {
-              x = swX - 2, y = ry, w = halfW + 2, h = 32,
-              label = "AWY", target = "Q_AWY_" .. tostring(i), bypass = true,
+              x = dx - 2, y = ry, w = dw + 4, h = 32,
+              label = "- Dequeue", target = "Q_DEQ_" .. tostring(i), bypass = true,
               touchOnly = true, keepFocus = true,
               action = function()
-                if pObj.qState ~= 3 then
-                  if pObj.qState == 1 then
-                    st.queueQueued = math.max(0, (st.queueQueued or 1) - 1)
-                  end
-                  pObj.qState = 3
-                  pObj.heatNum = 0
-                  queueEditSlot = nil; queueEditSub = 1
-                  sendCmd(K.CMD_RACE_QUEUE_ACT, pObj.slot, 3, (pObj.name or "Pilot") .. " -> Away", false)
-                  if (st.queueScope or 0) ~= 0 then st.queueCache = {} end
-                  lastPollTick = 0
-                  uiDirty = true
-                end
+                pObj.qState = 0
+                pObj.heatNum = 0
+                st.queueQueued = math.max(0, (st.queueQueued or 1) - 1)
+                queueEditSlot = nil; queueEditSub = 1
+                sendCmd(K.CMD_RACE_QUEUE_ACT, pObj.slot, 2, "Dequeued " .. (pObj.name or "Pilot"), false)
+                if (st.queueScope or 0) ~= 0 then st.queueCache = {} end
+                lastPollTick = 0
+                uiDirty = true
               end,
             }
+          elseif qsInit == 0 then
             rowChildBtns[#rowChildBtns + 1] = {
-              x = rx, y = ry, w = halfW + 2, h = 32,
-              label = "RDY", target = "Q_RDY_" .. tostring(i), bypass = true,
+              x = dx - 2, y = ry, w = dw + 4, h = 32,
+              label = "+ Queue", target = "Q_ENQ_" .. tostring(i), bypass = true,
               touchOnly = true, keepFocus = true,
               action = function()
-                if pObj.qState == 3 then
-                  pObj.qState = 0
-                  queueEditSlot = nil; queueEditSub = 1
-                  sendCmd(K.CMD_RACE_QUEUE_ACT, pObj.slot, 4, (pObj.name or "Pilot") .. " -> Ready", false)
-                  if (st.queueScope or 0) ~= 0 then st.queueCache = {} end
-                  lastPollTick = 0
-                  uiDirty = true
-                end
+                pObj.qState = 1
+                st.queueQueued = (st.queueQueued or 0) + 1
+                queueEditSlot = nil; queueEditSub = 1
+                sendCmd(K.CMD_RACE_QUEUE_ACT, pObj.slot, 1, "Queued " .. (pObj.name or "Pilot"), false)
+                if (st.queueScope or 0) ~= 0 then st.queueCache = {} end
+                lastPollTick = 0
+                uiDirty = true
               end,
             }
           end
-        else
-          lcd.drawText(26, vcenter(ry, 32, FH_STD), "...", C_MUTED)
+          local swX, halfW = 8 + rowW - 82, 38
+          rowChildBtns[#rowChildBtns + 1] = {
+            x = swX - 2, y = ry, w = halfW + 2, h = 32,
+            label = "AWY", target = "Q_AWY_" .. tostring(i), bypass = true,
+            touchOnly = true, keepFocus = true,
+            action = function()
+              if pObj.qState ~= 3 then
+                if pObj.qState == 1 then
+                  st.queueQueued = math.max(0, (st.queueQueued or 1) - 1)
+                end
+                pObj.qState = 3
+                pObj.heatNum = 0
+                queueEditSlot = nil; queueEditSub = 1
+                sendCmd(K.CMD_RACE_QUEUE_ACT, pObj.slot, 3, (pObj.name or "Pilot") .. " -> Away", false)
+                if (st.queueScope or 0) ~= 0 then st.queueCache = {} end
+                lastPollTick = 0
+                uiDirty = true
+              end
+            end,
+          }
+          rowChildBtns[#rowChildBtns + 1] = {
+            x = swX + halfW, y = ry, w = halfW + 2, h = 32,
+            label = "RDY", target = "Q_RDY_" .. tostring(i), bypass = true,
+            touchOnly = true, keepFocus = true,
+            action = function()
+              if pObj.qState == 3 then
+                pObj.qState = 0
+                queueEditSlot = nil; queueEditSub = 1
+                sendCmd(K.CMD_RACE_QUEUE_ACT, pObj.slot, 4, (pObj.name or "Pilot") .. " -> Ready", false)
+                if (st.queueScope or 0) ~= 0 then st.queueCache = {} end
+                lastPollTick = 0
+                uiDirty = true
+              end
+            end,
+          }
         end
+        local function paintQueueRow(foc, clearSurf)
+          local rowBg = foc and C_SURF2 or C_SURF
+          if foc or clearSurf then
+            lcd.drawFilledRectangle(9, ry, rowW - 2, 32, rowBg)
+          end
+          if foc then drawChevron(16, ry + 16, 1, 4, C_ACCENT) end
+          if hasPilot then
+            local isEd = (queueEditSlot == pObj.slot)
+            local qs = pObj.qState or 0
+            local nmCol = (qs == 3) and C_MUTED or C_TEXT
+            _P.drawPilotDot(30, ry + 16, _P.pilotColor(pObj.slot))
+            lcd.drawText(40, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 10), nmCol + BOLD)
+            if qs == 2 then
+              local fStr = (pObj.heatNum and pObj.heatNum > 0) and ("Flying · H" .. tostring(pObj.heatNum)) or "Flying"
+              if pObj.ch and pObj.ch ~= "--" then fStr = fStr .. " · " .. pObj.ch end
+              drawPill(8 + rowW - 140, ry + 5, 132, 22, fStr, C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
+            else
+              if qs == 1 then
+                local hStr = (pObj.heatNum and pObj.heatNum > 0) and ("H" .. tostring(pObj.heatNum)) or "Q"
+                if pObj.ch and pObj.ch ~= "--" then hStr = hStr .. " · " .. pObj.ch end
+                drawPill(154, ry + 5, 76, 22, hStr, C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
+                local dx, dw = 8 + rowW - 170, 82
+                local dFoc = isEd and (queueEditSub == 1)
+                drawBox(dx, ry + 5, dw, 22, C_SURF2, dFoc and C_ACCENT or C_BORD_HI, 5, rowBg)
+                lcd.drawText(dx + math.floor(dw / 2), vcenter(ry + 5, 22, FH_SML), "- Dequeue", C_TEXT + CENTER + SMLSIZE)
+              else
+                local pTxt = tostring(pObj.packs or 0) .. ((pObj.packs == 1) and " pack" or " packs")
+                lcd.drawText(154, vcenter(ry, 32, FH_SML), pTxt, C_MUTED + SMLSIZE)
+                if qs == 0 then
+                  local qx, qw = 8 + rowW - 170, 82
+                  local qFoc = isEd and (queueEditSub == 1)
+                  drawBox(qx, ry + 5, qw, 22, C_SURF2, qFoc and C_ACCENT or C_BORD_HI, 5, rowBg)
+                  lcd.drawText(qx + math.floor(qw / 2), vcenter(ry + 5, 22, FH_SML), "+ Queue", C_TEXT + CENTER + SMLSIZE)
+                end
+              end
+              local isAway = (qs == 3)
+              local swX, swY, swW, swH = 8 + rowW - 82, ry + 5, 76, 22
+              local halfW = 38
+              local segFoc = isEd and ((isAway and queueEditSub == 1) or ((not isAway) and queueEditSub == 2))
+              drawBox(swX, swY, swW, swH, C_BG, segFoc and C_ACCENT or C_BORDER, 5, rowBg)
+              lcd.drawLine(swX + halfW, swY + 3, swX + halfW, swY + swH - 4, SOLID, C_BORDER)
+              if isAway then
+                drawBox(swX + 1, swY + 1, halfW - 2, swH - 2, C_SURF3, C_BORD_HI, 4, C_BG)
+              elseif segFoc then
+                drawBox(swX + 1, swY + 1, halfW - 2, swH - 2, C_SURF2, C_ACCENT, 4, C_BG)
+              end
+              lcd.drawText(swX + math.floor(halfW / 2), vcenter(swY, swH, FH_TIN), "AWY", (isAway and C_TEXT or (segFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
+              local rx = swX + halfW
+              if not isAway then
+                drawBox(rx + 1, swY + 1, halfW - 2, swH - 2, C_SURF3, C_BORD_HI, 4, C_BG)
+              elseif segFoc then
+                drawBox(rx + 1, swY + 1, halfW - 2, swH - 2, C_SURF2, C_ACCENT, 4, C_BG)
+              end
+              lcd.drawText(rx + math.floor(halfW / 2), vcenter(swY, swH, FH_TIN), "RDY", ((not isAway) and C_TEXT or (segFoc and C_TEXT or C_MUTED)) + CENTER + (TINSIZE or SMLSIZE))
+            end
+          else
+            lcd.drawText(26, vcenter(ry, 32, FH_STD), "...", C_MUTED)
+          end
+        end
+        buttons[rIdx].repaint = function(foc) paintQueueRow(foc, true) end
+        if rowEditing then
+          st.queueEditRepaint = function() paintQueueRow(true, true) end
+        end
+        paintQueueRow(inQ and (focusIdx == rIdx), false)
       end
       for ci = 1, #rowChildBtns do buttons[#buttons + 1] = rowChildBtns[ci] end
       if hasBar then
@@ -5536,8 +5609,18 @@ local function handleEvents(event, touch)
   end
   if modal then
     if event == EVT_VIRTUAL_EXIT then modal = nil; uiDirty = true; return false end
-    if event == EVT_VIRTUAL_NEXT then modal.sel = (modal.sel % #modal.items) + 1; modal.tappedSeg = false; uiDirty = true; return false end
-    if event == EVT_VIRTUAL_PREV then modal.sel = ((modal.sel - 2) % #modal.items) + 1; modal.tappedSeg = false; uiDirty = true; return false end
+    if event == EVT_VIRTUAL_NEXT then
+      modal.sel = (modal.sel % #modal.items) + 1
+      modal.tappedSeg = false
+      if IS_COLOR and modal.kind ~= "pilot_run" and #buttons == #modal.items then focusIdx = modal.sel else uiDirty = true end
+      return false
+    end
+    if event == EVT_VIRTUAL_PREV then
+      modal.sel = ((modal.sel - 2) % #modal.items) + 1
+      modal.tappedSeg = false
+      if IS_COLOR and modal.kind ~= "pilot_run" and #buttons == #modal.items then focusIdx = modal.sel else uiDirty = true end
+      return false
+    end
     if event == EVT_VIRTUAL_ENTER then
       local it = modal.items[modal.sel]
       if not (it and it.keepOpen) then modal = nil else modal.tappedSeg = true end
@@ -5566,7 +5649,6 @@ local function handleEvents(event, touch)
     return false
   end
   if wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then
-    uiDirty = true
     return false
   end
 
@@ -5645,7 +5727,7 @@ local function handleEvents(event, touch)
       else
         queueEditSub = 1
       end
-      uiDirty = true
+      if IS_COLOR and st.queueEditRepaint then st.queueEditRepaint() else uiDirty = true end
       return false
     elseif event == EVT_VIRTUAL_ENTER then
       if pObj then
@@ -5705,7 +5787,7 @@ local function handleEvents(event, touch)
       else
         rosterEditSub = 1
       end
-      uiDirty = true
+      if IS_COLOR and st.rosterEditRepaint then st.rosterEditRepaint() else uiDirty = true end
       return false
     elseif event == EVT_VIRTUAL_ENTER then
       if pObj then
@@ -5759,6 +5841,7 @@ local function handleEvents(event, touch)
     if listActive then
       listRefocus = listActive
       listActive = nil
+      st.heatsPendingList = false
       st.rosterPendingList = false
       st.queuePendingList = false
       st.trackPendingGates = false
@@ -5981,7 +6064,9 @@ local function handleEvents(event, touch)
     return false
   elseif event == EVT_VIRTUAL_NEXT and #buttons > 0 then
     local curB = buttons[focusIdx]
-    if wizMode and wizStep == 2 then
+    if kbMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    elseif wizMode and wizStep == 2 then
       if curB and (curB.isSessRow or curB.isSessAux) and focusIdx == wiz.rowLastBtn and (wiz.scroll or 0) + 3 < (wiz.total or 0) then
         wiz.scroll = (wiz.scroll or 0) + 1
         lastPollTick = 0
@@ -6043,7 +6128,9 @@ local function handleEvents(event, touch)
     end
   elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
     local curB = buttons[focusIdx]
-    if wizMode and wizStep == 2 then
+    if kbMode then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    elseif wizMode and wizStep == 2 then
       if curB and (curB.isSessRow or curB.isSessAux) and focusIdx == wiz.rowFirstBtn and (wiz.scroll or 0) > 0 then
         wiz.scroll = (wiz.scroll or 0) - 1
         lastPollTick = 0
@@ -6198,6 +6285,10 @@ local function run(event, touch)
     return 0
   end
   local prevFocus = focusIdx
+  local isPageStep = (EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE) or (EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE)
+  if (isWheelStep or isPageStep) and not (kbMode and (isPageStep or wifiMgr.kbEditing or wifiMgr.kbCaretMode)) then
+    _P.wheelTick()
+  end
   if handleEvents(event, touch) then return 1 end
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   if unifiedMode and wizMode then
@@ -6215,8 +6306,10 @@ local function run(event, touch)
     uiDirty = true
   end
   if kbMode then
-    local bp = math.floor(now / 45) % 2
-    if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
+    if wifiMgr.kbEditing or wifiMgr.kbCaretMode then
+      local bp = _N.kbBlinkOn(wifiMgr, now) and 1 or 0
+      if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
+    end
     if (wifiMgr.kbActiveUntil or 0) > 0 and now >= wifiMgr.kbActiveUntil then
       wifiMgr.kbActiveUntil = 0
       wifiMgr.kbActiveKey = nil

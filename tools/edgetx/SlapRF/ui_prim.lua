@@ -43,8 +43,30 @@ function M.fire(b, touch)
   if not b or not b.action then return end
   -- >= 30 ms + PLAY_NOW so the click survives EdgeTX "Beep Length: Short/Extra Short" (same as keyboard taps)
   if playTone then playTone(1560, 34, 0, PLAY_NOW or 0, -18) end
-  if playHaptic then playHaptic(12, 0) end
   b.action(touch)
+end
+
+-- Crisp audible tick when the jog wheel / page button moves focus.
+function M.wheelTick()
+  if playTone then playTone(1320, 30, 0, PLAY_NOW or 0, -24) end
+end
+
+-- Repaint only the 1px rounded border of an existing box (4 line ops + corner points, 0 interior fill).
+function M.repaintBoxBorder(x, y, w, h, bCol, outCol)
+  if w <= 4 or h <= 4 then return end
+  local x1, y1 = x + w - 1, y + h - 1
+  local dLine = lcd.drawLine
+  dLine(x + 2, y, x1 - 2, y, SOLID, bCol)
+  dLine(x + 2, y1, x1 - 2, y1, SOLID, bCol)
+  dLine(x, y + 2, x, y1 - 2, SOLID, bCol)
+  dLine(x1, y + 2, x1, y1 - 2, SOLID, bCol)
+  local pt = lcd.drawPoint
+  if pt then
+    local out = outCol or 0
+    pt(x, y, out); pt(x1, y, out); pt(x + 1, y, out); pt(x1 - 1, y, out); pt(x, y + 1, out); pt(x1, y + 1, out)
+    pt(x, y1, out); pt(x1, y1, out); pt(x + 1, y1, out); pt(x1 - 1, y1, out); pt(x, y1 - 1, out); pt(x1, y1 - 1, out)
+    pt(x + 1, y + 1, bCol); pt(x1 - 1, y + 1, bCol); pt(x + 1, y1 - 1, bCol); pt(x1 - 1, y1 - 1, bCol)
+  end
 end
 
 -- Fast partial focus repaint: when only `focusIdx` moved on a jog-wheel step and both old & new
@@ -62,7 +84,8 @@ function M.tryFastFocus(buttons, prevFocus, newFocus)
 end
 
 -- Returns false when frame `d` is identical to the last frame seen for the same (page, subpage/chunk),
--- ignoring invisible Wi-Fi RSSI beacon jitter on PAGE_BP_LINK (0x10) while Wi-Fi Manager is closed.
+-- ignoring invisible Wi-Fi RSSI beacon jitter on PAGE_BP_LINK (0x10) and steady 1 Hz server clocks
+-- on screens that either do not show a clock or animate their own smooth local clock.
 function M.frameChanged(store, d)
   if not d or not store then return true end
   local pg = d[4] or 0
@@ -70,33 +93,63 @@ function M.frameChanged(store, d)
   local b6 = d[6] or 0
   local sub = 0
   if pg == 0x12 then
-    sub = (b5 == 0x10) and (0x1000 + (d[13] or 0)) or (b5 * 256 + ((b5 >= 0x80) and (d[8] or 0) or (b6 % 128)))
-  elseif pg == 0x1D then
-    sub = d[8] or 0
-  elseif pg == 0x18 then
-    sub = ((b5 >= 0x80) and ((b5 % 64 >= 32 and 128 or 64) + (d[11] or 0)) or b6)
-  elseif pg == 0x17 or pg == 0x15 or pg == 0x19 then
-    sub = (b6 == 0xFC or b6 == 0xFE or b6 == 0xFF) and (b6 * 256 + b5) or (b5 >= 0x80 and (b5 % 64) or 0)
-  elseif pg == 0x13 or pg == 0x14 then
-    sub = (pg == 0x14 and b5 == 0xFE) and (0xFE00 + (d[13] or 0)) or (b5 * 256 + (b6 % 128))
+    if b5 % 32 >= 16 then sub = 0x1000 + (d[13] or 0)
+    elseif b5 % 64 >= 32 then sub = 0x2000 + (b6 % 128)
+    elseif b5 % 128 >= 64 then sub = 0x4000 + (b6 % 128)
+    elseif b5 % 16 >= 8 then sub = 0x0800 + (d[8] or 0)
+    elseif b5 >= 128 then sub = 0x8000 + (d[8] or 0)
+    end
+  elseif pg == 0x13 then
+    sub = (b6 >= 128 and 0x8000 or 0) + (b6 % 128)
+  elseif pg == 0x14 then
+    if b5 == 0xFD then sub = 0xFD00 + (d[7] or 0)
+    elseif (d[7] or 0) == 0x20 then sub = 0xFE00 + (d[14] or 0)
+    else sub = mfloor((d[7] or 0) / 8)
+    end
+  elseif pg == 0x15 then
+    if b6 == 0xFF then sub = 0xFF00 + (d[8] or 0)
+    elseif b6 == 0xFE or b6 == 0xFD then sub = b6 * 256
+    elseif (d[25] or 0) == 0xFD then sub = 0xFD01
+    else sub = mfloor(((d[25] or 0) % 64) / 8)
+    end
   elseif pg == 0x16 then
-    sub = (d[8] or 0) + (d[9] or 0) * 256
+    sub = ((b5 == 0xFE) and 0xFE00 or 0x8000) + (d[8] or 0)
+  elseif pg == 0x17 then
+    sub = (b6 == 0xFC) and (0xFC00 + b5) or ((b6 == 0xFE or b6 == 0xFF) and (b6 * 256) or 0)
+  elseif pg == 0x18 then
+    sub = (b5 >= 128) and (((b5 % 64 >= 32) and 0x2000 or 0x1000) + (d[11] or 0)) or b6
+  elseif pg == 0x19 then
+    sub = (b6 == 0xFC) and (0xFC00 + b5) or (d[8] or 0)
   elseif pg == 0x1A then
     sub = b6
+  elseif pg == 0x1B then
+    sub = (b5 % 8) * 256 + (d[17] or 0)
   elseif pg == 0x1C then
-    sub = ((b5 >= 0x80) and 128 or 0) + (d[8] or 0)
-  elseif pg == 0x0F then
+    sub = ((b5 >= 128) and 0x8000 or 0) + (d[8] or 0)
+  elseif pg == 0x1D or pg == 0x0F then
     sub = d[8] or 0
   end
   local skipBpRssi = (pg == 0x10 and not store.open)
+  local skipP11Clk = (pg == 0x11) and (store.hideClk or (b5 % 4 >= 2 and b6 % 8 ~= 2 and store.estClk and mabs(((d[7] or 0) + ((d[8] or 0) % 64) * 256) - store.estClk) < 3))
+  local skipP13Clk = (pg == 0x13) and (store.hideClk or (b5 % 2 == 1 and store.estClk and mabs(((d[7] or 0) + (d[8] or 0) * 256) - store.estClk) < 3))
+  local skipP17Clk = (pg == 0x17 and sub == 0 and store.hideP17Clk)
   local s = #d
   for i = 4, #d do
-    local v = (skipBpRssi and i == 6) and 0 or (d[i] or 0)
+    local v = d[i] or 0
+    if skipBpRssi and i == 6 then
+      v = 0
+    elseif skipP11Clk and (i == 7 or i == 8) then
+      v = (i == 8) and (mfloor(v / 64) * 64) or 0
+    elseif skipP13Clk and (i == 7 or i == 8) then
+      v = 0
+    elseif skipP17Clk and (i == 55 or i == 56) then
+      v = 0
+    end
     s = (s * 31 + v) % 2147483629
   end
   local sums = store.fsum
   if not sums then sums = {}; store.fsum = sums end
-  local k = pg * 65536 + sub
+  local k = pg * 131072 + sub
   if sums[k] == s then return false end
   sums[k] = s
   return true
@@ -950,10 +1003,13 @@ end
 function M.drawBandPill(buttons, focusIdx, x, y, w, h, bandId, C, onClick)
   local b = M.vtxBandInfo(bandId)
   local idx = #buttons + 1
-  buttons[idx] = { x = x, y = y, w = w, h = h, label = b.pill, target = "BAND_PICKER", bypass = true, action = onClick }
-  local foc = (focusIdx == idx)
-  M.drawBox(x, y, w, h, C.SURF2, foc and C.ACCENT or C.BORD_HI, 5, C.SURF, C.BG)
-  lcd.drawText(x + math.floor(w / 2), M.vcenter(y, h, FH_SML), b.pill, (foc and C.ACCENT or C.TEXT) + CENTER + SMLSIZE)
+  local tx, ty = x + mfloor(w / 2), M.vcenter(y, h, FH_SML)
+  local function paint(foc)
+    M.drawBox(x, y, w, h, C.SURF2, foc and C.ACCENT or C.BORD_HI, 5, C.SURF, C.BG)
+    lcd.drawText(tx, ty, b.pill, (foc and C.ACCENT or C.TEXT) + CENTER + SMLSIZE)
+  end
+  buttons[idx] = { x = x, y = y, w = w, h = h, label = b.pill, target = "BAND_PICKER", bypass = true, action = onClick, repaint = paint }
+  paint(focusIdx == idx)
   return idx
 end
 
@@ -971,19 +1027,20 @@ function M.drawBandPickerModal(buttons, focusIdx, curBandId, C, onPick)
     local ry = my + 40 + (i - 1) * 30
     local idx = #buttons + 1
     local pickId = b.id
+    local isCur = (b.id == cur.id)
+    local rngTxt = b.prefix .. "  " .. b.range
+    local function paintRow(foc)
+      lcd.drawFilledRectangle(mx + 1, ry, mw - 2, 30, foc and C.SURF2 or C.SURF)
+      if foc then M.drawChevron(mx + 18, ry + 15, 1, 4, C.ACCENT) end
+      lcd.drawText(mx + 32, M.vcenter(ry, 30, FH_STD), b.name, (isCur and C.GOOD or C.TEXT) + BOLD)
+      lcd.drawText(mx + mw - 16, M.vcenter(ry, 30, FH_SML), rngTxt, C.MUTED + RIGHT + SMLSIZE)
+    end
     buttons[idx] = {
       x = mx + 12, y = ry, w = mw - 24, h = 30,
       label = b.name, target = "BAND_" .. b.prefix, bypass = true,
-      action = function() onPick(pickId) end,
+      action = function() onPick(pickId) end, repaint = paintRow,
     }
-    local isCur = (b.id == cur.id)
-    local foc = (focusIdx == idx)
-    if foc then
-      lcd.drawFilledRectangle(mx + 1, ry, mw - 2, 30, C.SURF2)
-      M.drawChevron(mx + 18, ry + 15, 1, 4, C.ACCENT)
-    end
-    lcd.drawText(mx + 32, M.vcenter(ry, 30, FH_STD), b.name, (isCur and C.GOOD or C.TEXT) + BOLD)
-    lcd.drawText(mx + mw - 16, M.vcenter(ry, 30, FH_SML), b.prefix .. "  " .. b.range, C.MUTED + RIGHT + SMLSIZE)
+    paintRow(focusIdx == idx)
   end
 end
 
