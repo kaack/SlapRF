@@ -218,6 +218,10 @@ Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.
 ## 5. Copy
 Follow `technical-writing-ste` for wording: short, literal, sentence case, no marketing tone, no exclamation marks.
 Labels name the action ("Save & connect"), hints say one useful fact.
+- Descriptions say only what the UI does **not** already show. Never narrate the controls: no "Host and port take
+  effect together" above a single Save button, no "then tap Save", no "Select one to…" when rows are obviously
+  clickable. Do explain hidden behavior: auto-commit on blur, what a blank field means, how to remove a value.
+- If a description has nothing non-obvious to say, delete it. An empty card body is better than filler.
 
 ---
 
