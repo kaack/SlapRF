@@ -31,7 +31,9 @@
         </div>
       </div>
       <div class="inline-form">
-        <input class="input mono" id="keyIn" placeholder="44F381E29B0D" autocomplete="off" spellcheck="false" />
+        <div class="field-wrap">
+          <input class="input mono" id="keyIn" placeholder="44F381E29B0D" autocomplete="off" spellcheck="false" data-clearable data-revealable />
+        </div>
         <button class="btn btn-armed" id="unlockBtn" type="button" data-icon="unlock"><span>Unlock</span></button>
       </div>
     </section>
@@ -50,130 +52,116 @@
     </nav>
 
     <section class="pane is-active" id="pane-wifi">
-      <div class="card card-flush">
-        <div class="card-head">
-          <div>
-            <h2>Nearby networks</h2>
-            <p>2.4 GHz only. Select one to fill in the form below.</p>
-          </div>
+      <div class="card">
+        <header class="card-head">
+          <h2>Nearby networks</h2>
           <button class="btn btn-sm" id="scanBtn" type="button" data-icon="search"><span>Scan</span></button>
-        </div>
+        </header>
+        <p class="card-desc">2.4 GHz networks the backpack can see. Select one to fill in the form below.</p>
         <div class="rows" id="scanList"><div class="empty"><div class="empty-body">Tap Scan to look for networks.</div></div></div>
       </div>
 
       <div class="card">
-        <div class="card-head">
-          <div>
-            <h2>Join a network</h2>
-            <p>Saved to the backpack. Leave the password blank for open or already-saved networks.</p>
+        <header class="card-head"><h2>Join a network</h2></header>
+        <div class="card-body">
+          <p class="card-desc">The SSID and password take effect together when you connect. Leave the password blank for open networks or networks that are already saved.</p>
+          <div class="form-grid">
+            <label class="field"><span>SSID</span><div class="field-wrap"><input class="input" id="wSsid" placeholder="Venue or home Wi-Fi" autocomplete="off" data-clearable /></div></label>
+            <label class="field"><span>Password</span><div class="field-wrap"><input class="input" id="wPass" type="password" placeholder="Optional" autocomplete="new-password" data-clearable data-revealable /></div></label>
           </div>
+          <div class="actions"><button class="btn btn-armed" id="joinWifiBtn" type="button" data-icon="wifi"><span>Save &amp; connect</span></button></div>
         </div>
-        <div class="form-grid">
-          <label class="field"><span>SSID</span><input class="input" id="wSsid" placeholder="Venue or home Wi-Fi" autocomplete="off" /></label>
-          <label class="field"><span>Password</span><input class="input" id="wPass" type="password" placeholder="Optional" /></label>
-        </div>
-        <div class="actions"><button class="btn btn-armed" id="joinWifiBtn" type="button" data-icon="wifi"><span>Save &amp; connect</span></button></div>
       </div>
 
-      <div class="card card-flush">
-        <div class="card-head">
-          <div><h2>Saved networks</h2></div>
-          <button class="btn btn-sm btn-ghost" id="refreshSavedBtn" type="button"><span>Refresh</span></button>
-        </div>
+      <div class="card">
+        <header class="card-head">
+          <h2>Saved networks</h2>
+          <button class="btn btn-sm btn-ghost" id="refreshSavedBtn" type="button">Refresh</button>
+        </header>
         <div class="rows" id="savedList"><div class="empty"><div class="empty-body">No saved networks loaded.</div></div></div>
       </div>
     </section>
 
     <section class="pane" id="pane-elrs">
       <div class="card">
-        <div class="card-head">
-          <div>
-            <h2>Radio identity</h2>
-            <p>Hashed with the ExpressLRS binding-phrase algorithm so SlapRF can pair this radio to your pilot profile.</p>
-          </div>
+        <header class="card-head">
+          <h2>Radio identity</h2>
           <span class="badge" id="uidPill">—</span>
-        </div>
-        <label class="field"><span>Binding phrase</span><input class="input" id="phraseIn" placeholder="Your ELRS binding phrase" autocomplete="off" spellcheck="false" /></label>
-        <div class="actions">
-          <button class="btn btn-danger" id="resetUidBtn" type="button"><span>Clear UID</span></button>
-          <button class="btn btn-armed" id="applyPhraseBtn" type="button" data-icon="check"><span>Apply phrase</span></button>
+        </header>
+        <div class="card-body">
+          <p class="card-desc">Hashed with the ExpressLRS binding-phrase algorithm so SlapRF can pair this radio to your pilot profile. The new UID applies when you leave the field or press Enter.</p>
+          <label class="field"><span>Binding phrase</span><div class="field-wrap"><input class="input mono" id="phraseIn" type="password" placeholder="Your ELRS binding phrase" autocomplete="off" spellcheck="false" data-clearable data-revealable /></div></label>
+          <div class="actions"><button class="btn btn-ghost" id="resetUidBtn" type="button">Clear synced UID</button></div>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-head">
-          <div>
-            <h2>SlapRF server</h2>
-            <p>Leave the host blank to auto-discover over mDNS.</p>
+        <header class="card-head"><h2>SlapRF server</h2></header>
+        <div class="card-body">
+          <p class="card-desc">Host and port take effect together. Leave the host blank to discover SlapRF automatically over mDNS.</p>
+          <div class="form-grid form-grid-host">
+            <label class="field"><span>Host</span><div class="field-wrap"><input class="input mono" id="sHost" placeholder="Auto" autocomplete="off" spellcheck="false" data-clearable /></div></label>
+            <label class="field"><span>Port</span><input class="input mono" id="sPort" type="number" value="8090" /></label>
           </div>
+          <div class="actions"><button class="btn btn-armed" id="saveServerBtn" type="button" data-icon="check"><span>Save</span></button></div>
         </div>
-        <div class="form-grid form-grid-host">
-          <label class="field"><span>Host</span><input class="input mono" id="sHost" placeholder="Auto" autocomplete="off" spellcheck="false" /></label>
-          <label class="field"><span>Port</span><input class="input mono" id="sPort" type="number" value="8090" /></label>
-        </div>
-        <div class="actions"><button class="btn btn-armed" id="saveServerBtn" type="button" data-icon="check"><span>Save</span></button></div>
       </div>
 
       <div class="card">
-        <div class="card-head">
-          <div>
-            <h2>Server login</h2>
-            <p>Only needed if SlapRF has authentication enabled.</p>
-          </div>
+        <header class="card-head">
+          <h2>Server login</h2>
           <span class="badge" id="authPill">None</span>
-        </div>
-        <div class="form-grid">
-          <label class="field"><span>Username</span><input class="input" id="aUser" autocomplete="off" /></label>
-          <label class="field"><span>Password</span><input class="input" id="aPass" type="password" /></label>
-        </div>
-        <div class="actions">
-          <button class="btn btn-ghost" id="clearAuthBtn" type="button"><span>Clear</span></button>
-          <button class="btn btn-armed" id="saveAuthBtn" type="button" data-icon="check"><span>Save</span></button>
+        </header>
+        <div class="card-body">
+          <p class="card-desc">Only needed when SlapRF has authentication enabled. Clear both fields and save to remove the login.</p>
+          <div class="form-grid">
+            <label class="field"><span>Username</span><div class="field-wrap"><input class="input" id="aUser" autocomplete="off" data-clearable /></div></label>
+            <label class="field"><span>Password</span><div class="field-wrap"><input class="input" id="aPass" type="password" autocomplete="new-password" data-clearable data-revealable /></div></label>
+          </div>
+          <div class="actions"><button class="btn btn-armed" id="saveAuthBtn" type="button" data-icon="check"><span>Save</span></button></div>
         </div>
       </div>
     </section>
 
     <section class="pane" id="pane-tools">
       <div class="card">
-        <div class="card-head">
-          <div>
-            <h2>Firmware update</h2>
-            <p>Upload a SlapRF Link build (<span class="mono">.bin</span> or <span class="mono">.bin.gz</span>).</p>
-          </div>
+        <header class="card-head"><h2>Firmware update</h2></header>
+        <div class="card-body">
+          <p class="card-desc">Upload a SlapRF Link build (<span class="mono">.bin</span> or <span class="mono">.bin.gz</span>). The backpack reboots when the update finishes.</p>
+          <label class="dropzone" for="otaFile">
+            <input type="file" id="otaFile" accept=".bin,.gz" />
+            <span class="dropzone-title" id="otaFileName">Choose firmware file</span>
+            <span class="dropzone-sub" id="otaMsg">No file selected</span>
+          </label>
+          <div class="progress" id="otaProg"><div id="otaBar"></div></div>
+          <div class="actions"><button class="btn btn-armed" id="otaBtn" type="button" data-icon="upload"><span>Upload &amp; flash</span></button></div>
         </div>
-        <label class="dropzone" for="otaFile">
-          <input type="file" id="otaFile" accept=".bin,.gz" />
-          <span class="dropzone-title" id="otaFileName">Choose firmware file</span>
-          <span class="dropzone-sub" id="otaMsg">No file selected</span>
-        </label>
-        <div class="progress" id="otaProg"><div id="otaBar"></div></div>
-        <div class="actions"><button class="btn btn-armed" id="otaBtn" type="button" data-icon="upload"><span>Upload &amp; flash</span></button></div>
       </div>
 
-      <div class="card card-flush">
-        <div class="card-head">
-          <div><h2>Trace log</h2></div>
-          <button class="btn btn-sm btn-ghost" id="refreshTraceBtn" type="button"><span>Refresh</span></button>
-        </div>
+      <div class="card">
+        <header class="card-head">
+          <h2>Trace log</h2>
+          <button class="btn btn-sm btn-ghost" id="refreshTraceBtn" type="button">Refresh</button>
+        </header>
         <pre class="log" id="traceBox">No entries loaded.</pre>
       </div>
 
-      <div class="card card-flush">
-        <div class="card-head"><div><h2>Device</h2></div></div>
-        <div class="option-stack">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-title">Reboot</div>
-              <div class="row-sub">Restart the backpack. Settings are kept.</div>
+      <div class="card">
+        <header class="card-head"><h2>Device</h2></header>
+        <div class="card-body option-stack">
+          <div class="option-row">
+            <div class="option-main">
+              <div class="option-title">Reboot</div>
+              <div class="option-sub">Restart the backpack. Settings are kept.</div>
             </div>
-            <button class="btn btn-sm" id="rebootBtn" type="button"><span>Reboot</span></button>
+            <button class="btn btn-sm" id="rebootBtn" type="button">Reboot</button>
           </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-title">Factory reset</div>
-              <div class="row-sub">Erases saved Wi-Fi, server settings and the ELRS UID.</div>
+          <div class="option-row">
+            <div class="option-main">
+              <div class="option-title">Factory reset</div>
+              <div class="option-sub">Erases saved Wi-Fi, server settings and the ELRS UID.</div>
             </div>
-            <button class="btn btn-sm btn-danger" id="factoryResetBtn" type="button"><span>Reset</span></button>
+            <button class="btn btn-sm" id="factoryResetBtn" type="button">Reset</button>
           </div>
         </div>
       </div>

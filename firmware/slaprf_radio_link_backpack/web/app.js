@@ -13,6 +13,9 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
     power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a16.5 16.5 0 0 1-3.2 4.3"/><path d="M6.6 6.7C3.8 8.5 2 12 2 12s3.5 7 10 7a10.4 10.4 0 0 0 5.4-1.5"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="m2 2 20 20"/>',
+    close: '<path d="M18 6 6 18M6 6l12 12"/>',
   };
 
   function iconSvg(name, size = 14) {
@@ -234,13 +237,12 @@
   }
 
   async function applyPhrase() {
-    const phrase = $('phraseIn').value.trim();
-    if (!phrase) {
-      toast('Enter a binding phrase.');
-      return;
-    }
+    const input = $('phraseIn');
+    const phrase = input.value.trim();
+    if (!phrase || phrase === input.dataset.originalValue) return false;
     const r = await api('./set-phrase', { method: 'POST', body: new URLSearchParams({ phrase }) });
     const d = await r.json();
+    input.dataset.originalValue = phrase;
     if (d.uid) {
       bpKey = d.uid;
       try {
@@ -248,9 +250,9 @@
       } catch (_) {}
       $('keyIn').value = bpKey;
     }
-    $('phraseIn').value = '';
     toast('UID set to ' + fmtUid(d.uid) + '.');
     refreshStatus();
+    return true;
   }
 
   async function resetUid() {
@@ -268,15 +270,20 @@
   }
 
   async function saveAuth() {
-    const u = $('aUser').value;
+    const u = $('aUser').value.trim();
     const p = $('aPass').value;
+    if (!u && !p) {
+      await clearAuth();
+      return;
+    }
     if (!u) {
-      toast('Enter a username.');
+      toast('Enter a username, or clear both fields to remove the login.');
       return;
     }
     const b64 = btoa(u + ':' + p);
     await api('./slaprf?' + new URLSearchParams({ auth: b64 }).toString());
     $('aPass').value = '';
+    syncFieldActions($('aPass'));
     toast('Login saved.');
     refreshStatus();
   }
@@ -362,6 +369,123 @@
     }
   }
 
+  // Inline field actions: clear X (only when the field has a value) + reveal eye, inside the input.
+  function syncFieldActions(input) {
+    if (!input || !input._clearBtn) return;
+    input._clearBtn.hidden = !input.value;
+  }
+
+  function enhanceField(input) {
+    const wrap = input.parentElement;
+    if (!wrap || !wrap.classList || !wrap.classList.contains('field-wrap') || input._enhanced) return;
+    input._enhanced = true;
+    const actions = document.createElement('div');
+    actions.className = 'field-actions';
+    let count = 0;
+    if (input.hasAttribute('data-clearable')) {
+      const clr = document.createElement('button');
+      clr.type = 'button';
+      clr.className = 'inline-btn';
+      clr.title = 'Clear';
+      clr.setAttribute('aria-label', 'Clear');
+      clr.innerHTML = iconSvg('close', 14);
+      clr.addEventListener('click', () => {
+        input.value = '';
+        syncFieldActions(input);
+        input.focus();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      input._clearBtn = clr;
+      actions.appendChild(clr);
+      count++;
+    }
+    if (input.hasAttribute('data-revealable')) {
+      const masked = input.type === 'password';
+      if (!masked) input.type = 'password';
+      const eye = document.createElement('button');
+      eye.type = 'button';
+      eye.className = 'inline-btn';
+      const setEye = () => {
+        const hidden = input.type === 'password';
+        eye.innerHTML = iconSvg(hidden ? 'eye' : 'eyeOff', 15);
+        eye.title = hidden ? 'Show' : 'Hide';
+        eye.setAttribute('aria-label', eye.title);
+      };
+      eye.addEventListener('click', () => {
+        input.type = input.type === 'password' ? 'text' : 'password';
+        setEye();
+      });
+      setEye();
+      actions.appendChild(eye);
+      count++;
+    }
+    if (!count) return;
+    wrap.classList.add(count === 2 ? 'has-two-actions' : 'has-one-action');
+    wrap.appendChild(actions);
+    input.addEventListener('input', () => syncFieldActions(input));
+    syncFieldActions(input);
+  }
+
+  // (see more) / (see less) for long descriptions on narrow layouts (mirrors web settings_intro.ts).
+  const SEE_MORE_KEY = 'slaprf.link.desc_expanded.v1';
+  function loadExpanded() {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(SEE_MORE_KEY) || '[]'));
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function setupSeeMore() {
+    const expanded = loadExpanded();
+    const descs = [];
+    document.querySelectorAll('.card-desc').forEach((p, i) => {
+      const key = (p.closest('.card')?.querySelector('h2')?.textContent || 'desc') + ':' + i;
+      const text = document.createElement('span');
+      text.className = 'see-more-text';
+      while (p.firstChild) text.appendChild(p.firstChild);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'see-more-toggle';
+      p.append(text, btn);
+      p.classList.add('is-collapsible');
+      const render = () => {
+        const open = expanded.has(key);
+        p.classList.toggle('is-expanded', open);
+        btn.textContent = open ? '(see less)' : '(see more)';
+        p.classList.toggle('has-overflow', open || text.scrollWidth > text.clientWidth + 1);
+      };
+      btn.addEventListener('click', () => {
+        if (expanded.has(key)) expanded.delete(key);
+        else expanded.add(key);
+        try {
+          localStorage.setItem(SEE_MORE_KEY, JSON.stringify([...expanded]));
+        } catch (_) {}
+        render();
+      });
+      descs.push(render);
+      render();
+    });
+    const rerender = () => descs.forEach((fn) => fn());
+    window.addEventListener('resize', rerender);
+    document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => requestAnimationFrame(rerender)));
+  }
+
+  // Auto-commit: binding phrase applies on focusout or Enter, only when changed (web TimingRulesEditor pattern).
+  function bindPhraseAutoCommit() {
+    const input = $('phraseIn');
+    if (!input || !input.addEventListener) return;
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        input.blur();
+      }
+    });
+    input.addEventListener('focusout', () => {
+      applyPhrase().catch(() => {});
+    });
+  }
+
   function bindEvents() {
     if (bpKey && $('keyIn')) $('keyIn').value = bpKey;
     document.querySelectorAll('[data-icon]').forEach((btn) => {
@@ -375,11 +499,9 @@
       scanBtn: () => scanWifi(true),
       joinWifiBtn: joinWifi,
       refreshSavedBtn: loadSaved,
-      applyPhraseBtn: applyPhrase,
       resetUidBtn: resetUid,
       saveServerBtn: saveServer,
       saveAuthBtn: saveAuth,
-      clearAuthBtn: clearAuth,
       otaBtn: uploadOta,
       refreshTraceBtn: loadTrace,
       rebootBtn: rebootBp,
@@ -391,6 +513,8 @@
     });
     const file = $('otaFile');
     if (file && file.addEventListener) file.addEventListener('change', onFilePicked);
+    document.querySelectorAll('input[data-clearable], input[data-revealable]').forEach(enhanceField);
+    bindPhraseAutoCommit();
   }
 
   const portalApi = {
@@ -420,6 +544,7 @@
 
   if (typeof window !== 'undefined' && !window.__SLAPRF_TEST__) {
     bindEvents();
+    setupSeeMore();
     refreshAll();
     setInterval(refreshStatus, 5000);
   }

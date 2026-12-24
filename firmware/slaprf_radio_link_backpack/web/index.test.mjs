@@ -141,17 +141,59 @@ test('follows SlapRF design conventions: no neon-filled buttons, no red, icons o
   assert.ok(!html.includes('btn-primary'), 'portal is not a Settings card: use .btn-armed + icon instead of .btn-primary');
   assert.ok(!/--bad|#f87171|#dc2626|#ef4444/i.test(css), 'controls must never be red (see slaprf-ui-design skill)');
   assert.match(css, /\.btn-armed svg,[\s\S]*?color: var\(--accent\)/, '.btn-armed must render its icon in the accent color');
-  assert.match(css, /\.btn-danger \{[\s\S]*?color: var\(--text\);/, '.btn-danger must use neutral text');
+  assert.ok(!/--bad|#f87171|#dc2626|#ef4444/i.test(html + appJs), 'no red in markup or scripts either');
   for (const m of html.matchAll(/<button[^>]*class="btn btn-armed[^"]*"[^>]*>/g)) {
     assert.match(m[0], /data-icon="[a-z]+"/, `major (.btn-armed) button missing icon: ${m[0]}`);
   }
-  for (const id of ['rebootBtn', 'factoryResetBtn', 'resetUidBtn', 'clearAuthBtn']) {
+  for (const id of ['rebootBtn', 'factoryResetBtn', 'resetUidBtn', 'refreshSavedBtn', 'refreshTraceBtn']) {
     const tag = html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))[0];
     assert.ok(!tag.includes('data-icon'), `minor button ${id} must be text-only`);
   }
   const device = html.slice(html.indexOf('<h2>Device</h2>'));
-  assert.ok(device.includes('class="option-stack"'), 'Device options are stacked with spacing, not divider rows');
+  assert.match(device, /class="[^"]*\boption-stack\b/, 'Device options are stacked with spacing, not divider rows');
   assert.ok(!/[\u2605\u{1F512}\u26A1]/u.test(html + appJs), 'no emoji or decorative glyphs in UI');
+});
+
+test('applies learned conventions: title bars, inline eye/clear, auto-commit, no single-value Save', () => {
+  assert.match(css, /\.card-head \{[\s\S]*?background: var\(--surface-2\);[\s\S]*?border-bottom: 1px solid var\(--border\);/, 'card title bar is a --surface-2 band');
+  for (const m of html.matchAll(/<header class="card-head">([\s\S]*?)<\/header>/g)) {
+    const actions = (m[1].match(/<button/g) || []).length;
+    assert.ok(actions <= 2, `title bar has ${actions} buttons (max 2)`);
+    assert.ok(!m[1].includes('<p'), 'descriptions live in the card body, not the title bar');
+  }
+  for (const id of ['wPass', 'aPass', 'phraseIn', 'keyIn']) {
+    const tag = html.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`))[0];
+    assert.ok(tag.includes('data-revealable') && tag.includes('data-clearable'), `${id} needs inline eye + clear X`);
+  }
+  assert.ok(!html.includes('applyPhraseBtn'), 'binding phrase auto-commits; no Apply button');
+  assert.ok(!html.includes('clearAuthBtn'), 'no separate Clear button next to inputs');
+  assert.match(css, /@media \(max-width: 1260px\)[\s\S]*?\.see-more-text/, 'long descriptions collapse with (see more)');
+});
+
+test('binding phrase auto-commit only posts when the value changed', async () => {
+  const posts = [];
+  const { api, elements } = loadPortal(async (url, opts = {}) => {
+    if (url === './set-phrase') posts.push(opts.body.toString());
+    return { status: 200, json: async () => ({ uid: '44F381E29B0D', uidSynced: true, adminUnlocked: true, ip: '10.0.0.1' }) };
+  });
+  elements.get('phraseIn').value = 'oneeyefpv';
+  assert.equal(await api.applyPhrase(), true);
+  assert.equal(await api.applyPhrase(), false, 'unchanged value must not re-post on the next blur');
+  elements.get('phraseIn').value = '   ';
+  assert.equal(await api.applyPhrase(), false, 'empty value is ignored');
+  assert.deepEqual(posts, ['phrase=oneeyefpv']);
+});
+
+test('saving an empty login removes it instead of needing a Clear button', async () => {
+  const urls = [];
+  const { api, elements } = loadPortal(async (url) => {
+    urls.push(url);
+    return { status: 200, json: async () => ({ adminUnlocked: true, ip: '10.0.0.1' }) };
+  });
+  elements.get('aUser').value = '';
+  elements.get('aPass').value = '';
+  await api.saveAuth();
+  assert.ok(urls.includes('./slaprf?auth=clear'));
 });
 
 test('refreshStatus renders SoftAP mode and unlocked UID cleanly', async () => {

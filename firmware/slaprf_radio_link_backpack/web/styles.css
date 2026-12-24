@@ -1,6 +1,6 @@
 /* SlapRF Link backpack portal.
- * Tokens and component shapes mirror web/styles/{tokens,base,components}.css
- * so the portal reads as part of the SlapRF app. Keep values in sync. */
+ * Tokens and component shapes mirror web/styles/{tokens,base,components,views}.css and follow
+ * .agents/skills/slaprf-ui-design/SKILL.md. Keep values in sync with the web app. */
 
 :root {
   color-scheme: dark;
@@ -14,6 +14,7 @@
   --text: #ecedef;
   --text-2: #a3a8b3;
   --text-3: #6c7280;
+  --icon: #ecedef;
   --accent: #d4ff3a;
   --accent-hover: #e0ff6e;
   --accent-ink: #0b0c0f;
@@ -44,6 +45,7 @@
     --text: #181d27;
     --text-2: #4a5365;
     --text-3: #727c90;
+    --icon: #4a5468;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
     --accent-ink: #ffffff;
@@ -169,13 +171,13 @@ button {
   text-overflow: ellipsis;
 }
 
-/* Cards -------------------------------------------------------------------- */
+/* Cards: title bar band over a body (web .rc-panel-header pattern) --------- */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 18px 20px 20px;
   min-width: 0;
+  overflow: hidden;
   box-shadow: var(--card-shadow);
 }
 
@@ -183,36 +185,89 @@ button {
   margin-top: 16px;
 }
 
-.card-flush {
-  padding: 0;
-  overflow: hidden;
-}
-
 .card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.card-flush > .card-head {
-  padding: 18px 20px 0;
-  margin-bottom: 12px;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px 8px 20px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
 }
 
 .card-head h2 {
+  min-width: 0;
   font-size: 13px;
-  font-weight: 500;
-  color: var(--text-2);
+  font-weight: 600;
+  color: var(--text);
   letter-spacing: -0.005em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.card-head p {
-  margin-top: 4px;
+.card-body {
+  padding: 16px 20px 20px;
+}
+
+.card-desc {
   color: var(--text-3);
   font-size: 12.5px;
   line-height: 1.5;
+}
+
+.card-body > .card-desc {
+  margin-bottom: 14px;
+}
+
+.card > .card-desc {
+  padding: 14px 20px 4px;
+}
+
+/* (see more) / (see less), mirrors web/src/core/settings_intro.ts */
+.see-more-toggle {
+  display: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.see-more-toggle:hover {
+  color: var(--text);
+}
+
+@media (max-width: 1260px) {
+  .card-desc.is-collapsible {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .card-desc.is-collapsible .see-more-text {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-desc.is-collapsible.is-expanded {
+    display: block;
+  }
+  .card-desc.is-collapsible.is-expanded .see-more-text {
+    white-space: normal;
+  }
+  .card-desc.is-collapsible.is-expanded .see-more-toggle {
+    margin-left: 4px;
+  }
+  .card-desc.is-collapsible.has-overflow .see-more-toggle,
+  .card-desc.is-collapsible.is-expanded .see-more-toggle {
+    display: inline;
+  }
 }
 
 /* Stat tiles --------------------------------------------------------------- */
@@ -322,6 +377,13 @@ button {
   transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 
+.btn svg {
+  flex-shrink: 0;
+  stroke-width: 2;
+  color: var(--icon);
+  transition: color 0.12s;
+}
+
 .btn:hover:not(:disabled) {
   background: var(--surface-3);
   border-color: var(--btn-hover-border);
@@ -352,22 +414,11 @@ button {
   color: var(--text);
 }
 
-.btn svg {
-  flex-shrink: 0;
-  stroke-width: 2;
-  color: var(--icon, var(--text));
-  transition: color 0.12s;
+.card-head .btn-ghost:hover:not(:disabled) {
+  background: var(--surface-3);
 }
 
-.btn-ghost svg {
-  color: var(--text-3);
-}
-
-.btn-ghost:hover:not(:disabled) svg {
-  color: var(--text);
-}
-
-/* Main action outside Settings: neutral button, neon icon (web/styles/components.css .btn-armed). */
+/* Main action outside Settings: neutral button, neon icon (web .btn-armed). */
 .btn-armed {
   background: var(--surface-3);
   border-color: var(--border-strong);
@@ -381,18 +432,6 @@ button {
 }
 
 .btn-armed:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--surface-3) 86%, var(--text));
-  border-color: var(--btn-hover-border);
-}
-
-/* Destructive actions stay neutral; never red (web/styles/views.css .btn-danger). */
-.btn-danger {
-  background: var(--surface-3);
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-.btn-danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--surface-3) 86%, var(--text));
   border-color: var(--btn-hover-border);
 }
@@ -520,6 +559,53 @@ button {
   border-color: #6b7280;
 }
 
+/* Inline field actions: clear X + reveal eye inside the input (web .ai-key-inline-actions). */
+.field-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.field-wrap.has-one-action .input {
+  padding-right: 36px;
+}
+
+.field-wrap.has-two-actions .input {
+  padding-right: 62px;
+}
+
+.field-actions {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  transform: translateY(-50%);
+}
+
+.inline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.inline-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;
@@ -533,9 +619,12 @@ button {
   margin-top: 12px;
 }
 
+.inline-form .field-wrap {
+  flex: 1;
+}
+
 .inline-form .input {
   height: 34px;
-  flex: 1;
 }
 
 /* Lock notice -------------------------------------------------------------- */
@@ -577,25 +666,26 @@ button {
   font-weight: 600;
 }
 
-/* Rows (network lists, device actions) ------------------------------------- */
+/* Network lists: table-like rows (row lines are part of the list) ---------- */
 .rows {
   display: flex;
   flex-direction: column;
+  padding-top: 6px;
 }
 
-.row,
 .net {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
-  padding: 10px 20px;
+  min-height: 48px;
+  padding: 8px 20px;
   border-top: 1px solid var(--border);
-}
-
-.net {
   cursor: pointer;
   transition: background 0.1s;
+}
+
+.rows > .net:first-child {
+  border-top: 0;
 }
 
 .net:hover {
@@ -610,14 +700,9 @@ button {
   background: transparent;
 }
 
-.net .nm,
-.row-main {
+.net .nm {
   flex: 1;
   min-width: 0;
-}
-
-.net .nm,
-.row-title {
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -625,16 +710,12 @@ button {
   text-overflow: ellipsis;
 }
 
-.net .meta,
-.row-sub {
+.net .meta {
   color: var(--text-3);
   font-size: 12px;
-  white-space: nowrap;
-}
-
-.net .meta {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .net .acts {
@@ -643,8 +724,7 @@ button {
 }
 
 .rows .empty {
-  padding: 22px 20px 24px;
-  border-top: 1px solid var(--border);
+  padding: 16px 20px 22px;
   text-align: center;
 }
 
@@ -653,18 +733,32 @@ button {
   font-size: 12.5px;
 }
 
-/* Stacked option rows inside one card: spacing, never divider lines. */
+/* Option rows (web .option-row): stacked with spacing, never divider lines. */
 .option-stack {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 0 20px 20px;
 }
 
-.option-stack .row {
-  min-height: 0;
-  padding: 0;
-  border-top: 0;
+.option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.option-main {
+  min-width: 0;
+}
+
+.option-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.option-sub {
+  color: var(--text-3);
+  font-size: 12px;
 }
 
 /* Firmware upload ---------------------------------------------------------- */
@@ -723,7 +817,7 @@ button {
 
 .log {
   margin: 0;
-  padding: 0 20px 18px;
+  padding: 14px 20px 18px;
   max-height: 240px;
   overflow: auto;
   font-family: var(--font-mono);
@@ -763,27 +857,29 @@ button {
   .page {
     padding: 4px 16px 40px;
   }
-  .card:not(.card-flush) {
-    padding: 16px;
+  .card-head {
+    padding: 8px 10px 8px 16px;
   }
-  .card-flush > .card-head {
-    padding: 16px 16px 0;
+  .card-body {
+    padding: 14px 16px 16px;
   }
-  .row,
+  .card > .card-desc {
+    padding: 12px 16px 4px;
+  }
   .net {
-    padding: 10px 16px;
+    padding: 8px 16px;
   }
   .log {
-    padding: 0 16px 16px;
-  }
-  .option-stack {
-    padding: 0 16px 16px;
+    padding: 12px 16px 16px;
   }
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .form-grid-host {
     grid-template-columns: minmax(0, 1fr) 96px;
+  }
+  .option-row {
+    gap: 16px;
   }
   .stat {
     padding: 11px 14px 12px;
