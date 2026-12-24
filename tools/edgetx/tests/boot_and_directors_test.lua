@@ -1,7 +1,6 @@
 -- Regression smoke tests for boot_color, pd_color, rd_color, pd_mono, and rd_mono.
 
--- 1) boot_color.lua Re-Entry flow (checking -> wifi ok -> server ok -> ready)
-do
+test("boot_color re-entry flow (checking -> wifi ok -> server ok -> ready)", function()
   local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
   boot.init({ savedTarget = "pd" })
   boot.run(0, nil)
@@ -20,10 +19,9 @@ do
   boot.run(0, nil)
   nowTick = nowTick + 30
   boot.run(0, nil)
-end
+end)
 
--- 2) pd_color.lua: enter every menu row (Track, Signals, Pilots, Run, Laps, Profile)
-do
+test("pd_color enters every menu tab cleanly", function()
   local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
   pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
   pd.run(0, nil)
@@ -44,10 +42,9 @@ do
     nowTick = nowTick + 5
     pd.run(EVT_VIRTUAL_EXIT, nil)
   end
-end
+end)
 
--- 3) rd_color.lua: enter every menu row (Track, Signals, Pilots, Run, Schedule, Review, Profile)
-do
+test("rd_color enters every menu tab cleanly", function()
   local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
   rd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
   rd.run(0, nil)
@@ -68,10 +65,9 @@ do
     nowTick = nowTick + 5
     rd.run(EVT_VIRTUAL_EXIT, nil)
   end
-end
+end)
 
--- 4) Mono Director apps
-do
+test("pd_mono and rd_mono boot and render on 128x64 monochrome LCD", function()
   LCD_W, LCD_H = 128, 64
   lcd.RGB = nil
   local pdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_mono.lua"))()
@@ -80,4 +76,4 @@ do
   local rdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
   rdm.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
   rdm.run(0, nil)
-end
+end)

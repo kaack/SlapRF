@@ -312,6 +312,10 @@ for (const file of process.argv.slice(2)) {
     process.exit(1);
   }
 }
+if (lauxlib.luaL_dostring(L, to_luastring('if runTests then runTests() end')) !== 0) {
+  console.error(to_jsstring(lua.lua_tolstring(L, -1)));
+  process.exit(1);
+}
 `
 	harnessPath := filepath.Join("tests", "harness.lua")
 	for _, tf := range testFiles {

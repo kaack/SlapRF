@@ -51,9 +51,13 @@ local function assertNum(v, name)
   end
 end
 
+local function defaultRgb(r, g, b)
+  return ((r or 0) * 65536) + ((g or 0) * 256) + (b or 0)
+end
+
 lcd = {
   clear = function() end,
-  RGB = function(r, g, b) return ((r or 0) * 65536) + ((g or 0) * 256) + (b or 0) end,
+  RGB = defaultRgb,
   drawPoint = function(x, y, c) assertNum(x, "drawPoint.x"); assertNum(y, "drawPoint.y") end,
   drawFilledRectangle = function(x, y, w, h, c) assertNum(c, "fillRect.c") end,
   drawRectangle = function(x, y, w, h, c) assertNum(c, "rect.c") end,
@@ -89,6 +93,65 @@ function hasText(list, target)
     if t == target then return true end
   end
   return false
+end
+
+-- Lightweight assertion & test case runner (zero external dependencies)
+function assertEq(got, want, msg)
+  if got ~= want then
+    error(string.format("%s: got %s, want %s", msg or "assertEq failed", tostring(got), tostring(want)), 2)
+  end
+end
+
+function assertTrue(cond, msg)
+  if not cond then
+    error(msg or "expected truthy value", 2)
+  end
+end
+
+function assertFalse(cond, msg)
+  if cond then
+    error(msg or "expected falsy value", 2)
+  end
+end
+
+function assertContains(list, target, msg)
+  if not hasText(list, target) then
+    error(string.format("%s: expected %q in drawn text", msg or "assertContains failed", tostring(target)), 2)
+  end
+end
+
+function assertNotContains(list, target, msg)
+  if hasText(list, target) then
+    error(string.format("%s: unexpected %q in drawn text", msg or "assertNotContains failed", tostring(target)), 2)
+  end
+end
+
+local _tests = {}
+
+function test(name, fn)
+  _tests[#_tests + 1] = { name = name, fn = fn }
+end
+
+function runTests()
+  local passed, failures = 0, {}
+  for _, tc in ipairs(_tests) do
+    -- Reset host state between test cases for clean isolation
+    nowTick = 100
+    LCD_W, LCD_H = 480, 272
+    lcd.RGB = defaultRgb
+    rxQueue = {}
+    txLog = {}
+    onTxPush = nil
+    local ok, err = xpcall(tc.fn, debug.traceback)
+    if ok then
+      passed = passed + 1
+    else
+      failures[#failures + 1] = string.format("FAIL [%s]:\n%s", tc.name, tostring(err))
+    end
+  end
+  if #failures > 0 then
+    error(string.format("%d/%d Lua test(s) failed:\n\n%s", #failures, #_tests, table.concat(failures, "\n\n")), 0)
+  end
 end
 
 prim = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua"))()
