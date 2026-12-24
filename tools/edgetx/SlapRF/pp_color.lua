@@ -804,6 +804,10 @@ local function parseHistPage(d)
       for k, v in pairs(me.lapCache or {}) do nL[k + delta] = v end
       for k, v in pairs(me.splitCache or {}) do nS[k + delta] = v end
       me.lapCache, me.splitCache = nL, nS
+      -- Anchor viewport when scrolled down so live laps don't shift rows under the user's eyes!
+      if (me.histScroll or 0) > 0 then
+        me.histScroll = math.min(30, me.histScroll + delta)
+      end
     elseif delta < 0 then
       me.lapCache = {}
       me.splitCache = {}
