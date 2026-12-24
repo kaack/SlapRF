@@ -2428,9 +2428,12 @@ local function drawColorUI(now)
             local rowSp = me.splitCache and me.splitCache[absIdx]
             for si = 1, #secCols do
               local sp = rowSp and rowSp[si]
+              local dotX = secCols[si] - 18
               if sp and sp.cs and sp.cs > 0 then
                 local sCol = r.scratched and C_MUTED or (sp.badge == 2 and (me.cPurple or C_TEXT2) or (sp.badge == 1 and C_GOOD or C_TEXT2))
-                lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), string.format("%.2f", sp.cs / 100.0), sCol + RIGHT + SMLSIZE)
+                local sy = vcenter(ry, 34, FH_SML)
+                lcd.drawText(dotX, sy, tostring(math.floor(sp.cs / 100)), sCol + RIGHT + SMLSIZE)
+                lcd.drawText(dotX, sy, string.format(".%02d", sp.cs % 100), sCol + SMLSIZE)
               else
                 lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), "--", C_MUTED + RIGHT + SMLSIZE)
               end
@@ -2445,7 +2448,14 @@ local function drawColorUI(now)
             end
             lcd.drawText(260, vcenter(ry, 34, FH_SML), dTxt, (r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT2)) + RIGHT + SMLSIZE)
           end
-          lcd.drawText(timeX, vcenter(ry, 34, FH_STD), fmtCs(r.cs), rowCol + RIGHT)
+          if (r.cs or 0) > 0 then
+            local ty = vcenter(ry, 34, FH_STD)
+            local tDotX = timeX - 30
+            lcd.drawText(tDotX, ty, tostring(math.floor(r.cs / 100)), rowCol + RIGHT)
+            lcd.drawText(tDotX, ty, string.format(".%02ds", r.cs % 100), rowCol)
+          else
+            lcd.drawText(timeX, vcenter(ry, 34, FH_STD), "--", rowCol + RIGHT)
+          end
           if r.scratched then
             lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
           end
