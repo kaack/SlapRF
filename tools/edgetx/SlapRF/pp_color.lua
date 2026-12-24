@@ -3214,14 +3214,41 @@ local function init(opts)
     C_SEM.revBd = rgb(42, 92, 128)
   end
   bootTick = getTime()
+  wifiMgr.fhash = {}
   splashDone = false
   switchViewReq = nil
+  navStack = {}
+  focusIdx = IS_COLOR and 0 or 1
+  listActive = nil
+  listEnterFocus = false
+  listRefocus = nil
+  modal = nil
+  errModal = nil
+  unpairConfirm = false
+  kbMode = nil
+  txRetry = nil
+  bpTxRetry = nil
+  toastMsg = ""
+  toastUntil = 0
+  lastPollTick = 0
+  lastDrawTick = -100
+  uiDirty = true
   unifiedMode = (opts and opts.unified) and true or false
   canDirect = (opts and opts.canDirect) and true or false
+  if opts and opts.resetCaches then
+    me.lapCache = {}
+    me.splitCache = {}
+    me.histTotal = 0
+    me.histScroll = 0
+    me.histBase = -1
+    me.selLap = nil
+    me.bandModal = false
+  end
   if unifiedMode then
     splashDone = true
     hasEverConnected = true
     lastServerTick = bootTick
+    if opts and opts.fastPoll then bootTick = bootTick - 12 end
     wifiMgr.open = false
     wifiMgr.startup = false
     claimMode = false
@@ -3234,7 +3261,7 @@ local function init(opts)
   end
   lastArmedState = isQuadArmed()
   _P.logInit("PP")
-  if collectgarbage then pcall(collectgarbage, "collect") end
+  if (not unifiedMode) and collectgarbage then pcall(collectgarbage, "collect") end
 end
 
 local function run(event, touch)

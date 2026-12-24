@@ -1154,7 +1154,7 @@ local function pollTelemetry()
       uiDirty = true
       if d[4] == PAGE_RACE_MAIN then parseMainPage(d)
       elseif d[4] == PAGE_RACE_BOARD then parseBoardPage(d)
-      elseif d[4] == PAGE_RACE_STATS then parseStatsPage(d)
+      elseif d[4] == PAGE_RACE_STATS then me.statsSeen = true; parseStatsPage(d)
       elseif d[4] == PAGE_CLAIM_UID then parseClaimPage(d)
       elseif d[4] == PAGE_ERROR then parseErrorPage(d)
       elseif d[4] == PAGE_BP_WIFI then parseWifiScanPage(d, now)
@@ -1299,12 +1299,36 @@ local function pollTelemetry()
   if not kbMode and (tab == 2 or tab == 5) and not claimMode and me.identityConfirmed and me.raceConfirmed and not fastScan then
     qPg, qOff, qUrgent = nextQueueTarget(tab == 5, false)
   end
-  local pollPeriod = kbMode and 90 or (fastScan and 55 or (qUrgent and 15 or 40))
+  local warmPg, warmOff = nil, nil
+  if not kbMode and tab == 0 and not claimMode and me.identityConfirmed and me.raceConfirmed and not fastScan and me.hasActiveRace then
+    if me.isOpenQual and not me.q.seen then
+      warmPg, warmOff = nextQueueTarget(false, false)
+    elseif not me.sched.seen then
+      warmPg, warmOff = nextQueueTarget(true, false)
+    elseif not me.statsSeen then
+      warmPg, warmOff = PAGE_RACE_STATS, 0
+    end
+  end
+  local pollPeriod = kbMode and 90 or (fastScan and 55 or (qUrgent and 6 or (warmPg and 10 or 40)))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, rawOff
     if qPg ~= nil then
       pid, rawOff = nextQueueTarget(tab == 5, true)
+    elseif warmPg ~= nil then
+      me.menuWarmAlt = 1 - (me.menuWarmAlt or 0)
+      if me.menuWarmAlt == 1 then
+        if me.isOpenQual and not me.q.seen then
+          pid, rawOff = nextQueueTarget(false, true)
+        elseif not me.sched.seen then
+          pid, rawOff = nextQueueTarget(true, true)
+        else
+          pid, rawOff = warmPg, warmOff
+        end
+      else
+        pid = activePageId()
+        rawOff = activeOffset()
+      end
     else
       pid = claimMode and PAGE_CLAIM_UID or activePageId()
       rawOff = activeOffset()
@@ -2812,14 +2836,39 @@ local function init(opts)
   end
   bootTick = getTime()
   wifiMgr.hideP17Clk = IS_COLOR
+  wifiMgr.fhash = {}
   splashDone = false
   switchViewReq = nil
+  navStack = {}
+  focusIdx = IS_COLOR and 0 or 1
+  listActive = nil
+  listEnterFocus = false
+  listRefocus = nil
+  modal = nil
+  errModal = nil
+  unpairConfirm = false
+  kbMode = nil
+  txRetry = nil
+  bpTxRetry = nil
+  toastMsg = ""
+  toastUntil = 0
+  lastPollTick = 0
+  lastDrawTick = -100
+  uiDirty = true
   unifiedMode = (opts and opts.unified) and true or false
   canDirect = (opts and opts.canDirect) and true or false
+  if opts and opts.resetCaches then
+    me.hasActiveRace = false
+    me.statsSeen = false
+    me.statCount = 0
+    me.q = { total = 0, curRel = 255, myRel = 255, rev = 0, rows = {}, scroll = 0, seen = false, scrollInit = false }
+    me.sched = { total = 0, curRel = 255, myRel = 255, rev = 0, rows = {}, scroll = 0, seen = false, scrollInit = false }
+  end
   if unifiedMode then
     splashDone = true
     hasEverConnected = true
     lastServerTick = bootTick
+    if opts and opts.fastPoll then bootTick = bootTick - 12 end
     wifiMgr.open = false
     wifiMgr.startup = false
     claimMode = false
@@ -2830,7 +2879,7 @@ local function init(opts)
   end
   lastArmedState = isQuadArmed()
   _P.logInit("RP")
-  if collectgarbage then pcall(collectgarbage, "collect") end
+  if (not unifiedMode) and collectgarbage then pcall(collectgarbage, "collect") end
 end
 
 local function run(event, touch)

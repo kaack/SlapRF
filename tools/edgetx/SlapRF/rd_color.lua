@@ -267,6 +267,7 @@ local SPLASH_TICKS = 130
 local splashDone = false
 
 st = {
+  sigMod = select(4, ...),
   isRace = true,
   isOpenQual = false,
   flags = 0,
@@ -567,6 +568,74 @@ local function nextReviewHeatPollOffset()
   return encodeHeatFullOffset((st.reviewPollAlt or 0) % tot)
 end
 
+st.menuWarmTarget = function()
+  if not st.runSeen then return nil, nil end
+  if st.trackTimers == nil then
+    return K.PAGE_RACE_RUN, 1
+  end
+  if not st.rosterSeen then
+    return K.PAGE_RACE_HEATS, 0x10
+  end
+  if (st.rosterTotal or 0) > 4 and not (st.rosterCache and st.rosterCache[4]) then
+    return K.PAGE_RACE_HEATS, 0x11
+  end
+  if st.isOpenQual then
+    if not st.queueSeen then
+      return K.PAGE_RACE_HEATS, 0x01
+    end
+    if (st.queueTotal or 0) > 4 and not (st.queueCache and st.queueCache[4]) then
+      return K.PAGE_RACE_HEATS, 0x02
+    end
+  end
+  local hTot = st.heatTotal or 0
+  if hTot > 0 then
+    local sc = st.heatScrollInit and (st.heatScroll or 0) or math.max(0, math.min(math.max(0, hTot - 2), math.max(0, (st.heatIdx or 1) - 1)))
+    for i = sc, math.min(hTot - 1, sc + 4) do
+      if not (st.heatCache and st.heatCache[i]) then
+        return K.PAGE_RACE_HEAT_FULL, bit32.band(i, 0x1F) + (bit32.btest(i, 0x20) and 0x80 or 0)
+      end
+    end
+  end
+  return nil, nil
+end
+
+st.needsFastHydrate = function()
+  if wizMode or wifiMgr.open or kbMode then return false end
+  if tab == 0 then
+    local wp = st.menuWarmTarget()
+    return wp ~= nil
+  elseif tab == 7 then
+    return st.trackTimers == nil
+  elseif tab == 6 then
+    if not st.queueSeen then return true end
+    local qTot = st.queueTotal or 0
+    local sc = st.queueScroll or 0
+    for i = sc, math.min(qTot - 1, sc + 4) do
+      if not (st.queueCache and st.queueCache[i]) then return true end
+    end
+  elseif tab == 5 then
+    if not st.rosterSeen then return true end
+    local rTot = st.rosterTotal or 0
+    local sc = st.rosterScroll or 0
+    for i = sc, math.min(rTot - 1, sc + 4) do
+      if not (st.rosterCache and st.rosterCache[i]) then return true end
+    end
+  elseif tab == 3 then
+    local hTot = st.heatTotal or 0
+    if hTot == 0 then return not st.runSeen end
+    local sc = st.heatScroll or 0
+    for i = sc, math.min(hTot - 1, sc + 4) do
+      if not (st.heatCache and st.heatCache[i]) then return true end
+    end
+  elseif tab == 2 and reviewHeatIdx == nil then
+    local hTot = st.heatTotal or 0
+    for i = 0, math.min(hTot - 1, 7) do
+      if not (st.heatCache and st.heatCache[i]) then return true end
+    end
+  end
+  return false
+end
+
 local function activePollTarget()
   if not onboardingChecked then
     return K.PAGE_DIR_SESSIONS, bit32.band(nextSessPollOffset(), 0x0F)
@@ -608,15 +677,20 @@ local function activePollTarget()
       return K.PAGE_RACE_RUN, 2
     end
     local sel = ((marshalSeat - 1) % 4) + bit32.band(marshalZoom or 0, 0x07) * 4
-    if tab == 1 and (st.heatIdx or 0) > 0 and not (st.heatCache and st.heatCache[st.heatIdx - 1]) then
-    local hi = st.heatIdx - 1
-    return K.PAGE_RACE_HEAT_FULL, bit32.band(hi, 0x1F) + (bit32.btest(hi, 0x20) and 0x80 or 0)
-  end
-  return K.PAGE_RACE_RUN, 0x80 + sel
+    return K.PAGE_RACE_RUN, 0x80 + sel
   end
   if tab == 1 and (st.heatIdx or 0) > 0 and not (st.heatCache and st.heatCache[st.heatIdx - 1]) then
     local hi = st.heatIdx - 1
     return K.PAGE_RACE_HEAT_FULL, bit32.band(hi, 0x1F) + (bit32.btest(hi, 0x20) and 0x80 or 0)
+  end
+  if tab == 0 then
+    local wp, wo = st.menuWarmTarget()
+    if wp ~= nil then
+      st.menuWarmAlt = 1 - (st.menuWarmAlt or 0)
+      if st.menuWarmAlt == 1 then
+        return wp, wo
+      end
+    end
   end
   return K.PAGE_RACE_RUN, 0
 end
@@ -792,6 +866,7 @@ local function parseRunPage(d)
   if #d < 56 then return end
   local nowT = getTime()
   hasEverConnected = true
+  st.runSeen = true
   lastServerTick = nowT
   local prevPhase = st.phase
   local prevHeat  = st.heatIdx
@@ -1070,6 +1145,7 @@ local function parseHeatsPage(d)
   end
   if bit32.btest(fl, 0x20) then
     -- Open Qualifier Director Flight Queue frame (Page 0x12 with flags bit 0x20)
+    st.queueSeen = true
     local respOff = bit32.band(d[6] or 0, 0x7F)
     st.queueQueued = d[7] or 0
     local prevQTot = st.queueTotal or 0
@@ -1117,6 +1193,7 @@ local function parseHeatsPage(d)
   end
   if bit32.btest(fl, 0x40) then
     -- Race Roster frame (Page 0x12 with flags bit 0x40)
+    st.rosterSeen = true
     local respOff = bit32.band(d[6] or 0, 0x7F)
     st.rosterCheckedIn = d[7] or 0
     local prevRTot = st.rosterTotal or 0
@@ -1685,6 +1762,10 @@ local function pollTelemetry()
       st.heatCache = {}
       st.rosterCache = {}
       st.queueCache = {}
+      st.runSeen = false
+      st.rosterSeen = false
+      st.queueSeen = false
+      st.trackTimers = nil
       st.clockAnchorTick = nil
       wiz.rowCache = {}
       wiz.claimCache = {}
@@ -1795,7 +1876,8 @@ local function pollTelemetry()
 
   local fastScan = (not hasEverConnected) or offlineNow
   local isSigTab = (not wizMode) and (not wifiMgr.open) and (tab == 8)
-  local pollPeriod = kbMode and 90 or (isSigTab and 10 or (fastScan and 55 or 35))
+  local fastHydrate = (not fastScan) and st.needsFastHydrate()
+  local pollPeriod = kbMode and 90 or (isSigTab and 10 or (fastHydrate and ((tab == 0) and 8 or 6) or (fastScan and 55 or 35)))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, poff = activePollTarget()
@@ -6238,13 +6320,62 @@ local function init(opts)
     C_DIS_TEXT  = rgb(72, 80, 94)
   end
   bootTick = getTime()
+  wifiMgr.fhash = {}
   splashDone = false
   switchViewReq = nil
+  navStack = {}
+  focusIdx = IS_COLOR and 0 or 1
+  listActive = nil
+  listEnterFocus = false
+  listRefocus = nil
+  heatDetailIdx = nil
+  rosterEditSlot = nil
+  rosterEditSub = 1
+  rosterChPilot = nil
+  queueEditSlot = nil
+  queueEditSub = 1
+  ruleEdit = nil
+  menuScroll = 0
+  reviewHeatIdx = nil
+  reviewRssiOpen = false
+  reviewScroll = 0
+  reviewAutoFocus = false
+  selPeakOrd = -1
+  addLapMode = false
+  modal = nil
+  errModal = nil
+  unpairConfirm = false
+  kbMode = nil
+  txRetry = nil
+  bpTxRetry = nil
+  toastMsg = ""
+  toastUntil = 0
+  lastPollTick = 0
+  lastDrawTick = -100
+  uiDirty = true
   unifiedMode = (opts and opts.unified) and true or false
+  if opts and opts.resetCaches then
+    st.runSeen = false
+    st.rosterSeen = false
+    st.queueSeen = false
+    st.trackTimers = nil
+    st.heatCache = {}
+    st.rosterCache = {}
+    st.queueCache = {}
+    st.heatTotal = 0
+    st.rosterTotal = 0
+    st.queueTotal = 0
+    st.heatScroll = 0
+    st.rosterScroll = 0
+    st.queueScroll = 0
+    st.heatScrollInit = false
+    if st.sig and st.sigMod then st.sigMod.resetBuffers(st.sig) end
+  end
   if unifiedMode then
     splashDone = true
     hasEverConnected = true
     lastServerTick = bootTick
+    if opts and opts.fastPoll then bootTick = bootTick - 12 end
     wifiMgr.open = false
     wifiMgr.startup = false
     wizMode = false
@@ -6256,7 +6387,7 @@ local function init(opts)
   end
   lastArmedState = isQuadArmed()
   _P.logInit("RD")
-  if collectgarbage then pcall(collectgarbage, "collect") end
+  if (not unifiedMode) and collectgarbage then pcall(collectgarbage, "collect") end
 end
 
 local function run(event, touch)

@@ -214,6 +214,8 @@ local SPLASH_TICKS = 130
 local splashDone = false
 
 st = {
+  lapsMod = select(3, ...),
+  sigMod = select(4, ...),
   running = false,
   paused = false,
   autoPack = false,
@@ -464,6 +466,33 @@ local function nextLapSummaryChunk()
   return math.min(14, math.floor(sc / 2))
 end
 
+st.menuWarmTarget = function()
+  if not st.liveSeen then return nil, nil end
+  if st.trackTimers == nil then
+    return K.PAGE_PRAC_LAPS, 0x1F
+  end
+  if not st.rosterSeen then
+    return K.PAGE_PRAC_LIVE, 0x10
+  end
+  if (st.rosterTotal or 0) > 4 and not (st.rosterCache and st.rosterCache[4]) then
+    return K.PAGE_PRAC_LIVE, 0x11
+  end
+  local pTot = st.pilotTotal or 0
+  if pTot > 4 and not (st.pilotCache and st.pilotCache[4]) then
+    return K.PAGE_PRAC_LIVE, 0x84
+  end
+  if not st.lapSumSeen then
+    return K.PAGE_PRAC_LAPS, 1
+  end
+  local lsTot = st.lapSummaryTotal or 0
+  for i = 0, math.min(lsTot - 1, 7) do
+    if not (st.lapSummaryCache and st.lapSummaryCache[i]) then
+      return K.PAGE_PRAC_LAPS, 1 + bit32.band(math.floor(i / 2), 0x0F)
+    end
+  end
+  return nil, nil
+end
+
 local function activePollTarget()
   if not onboardingChecked then
     return K.PAGE_DIR_SESSIONS, 0x10 + bit32.band(nextSessPollOffset(), 0x0F)
@@ -527,9 +556,19 @@ local function activePollTarget()
     if not st.totalLapsExact then
       return K.PAGE_PRAC_LAPS, 1
     end
-    st.menuPollAlt = 1 - (st.menuPollAlt or 0)
-    if st.menuPollAlt == 1 then
-      return K.PAGE_PRAC_LAPS, 1
+  end
+  if tab == 0 then
+    local wp, wo = st.menuWarmTarget()
+    if wp ~= nil then
+      st.menuWarmAlt = 1 - (st.menuWarmAlt or 0)
+      if st.menuWarmAlt == 1 then
+        return wp, wo
+      end
+    elseif (st.totalLaps or 0) >= 255 then
+      st.menuPollAlt = 1 - (st.menuPollAlt or 0)
+      if st.menuPollAlt == 1 then
+        return K.PAGE_PRAC_LAPS, 1
+      end
     end
   end
   return K.PAGE_PRAC_LIVE, 0x80 + bit32.band(nextPilotPollOffset(), 0x1F)
@@ -672,6 +711,7 @@ end
 local function parseLivePage(d)
   if #d < 56 then return end
   local nowT = getTime()
+  st.liveSeen = true
   local prevRun = st.running
   local fl = d[5] or 0
   st.running = bit32.btest(fl, 0x01)
@@ -698,6 +738,7 @@ local function parseLivePage(d)
     st.totalLapsExact = false
   end
   if isRoster then
+    st.rosterSeen = true
     local prevRTot = st.rosterTotal or 0
     st.rosterTotal = d[11] or 0
     if st.rosterTotal ~= prevRTot or not st.rosterCache then
@@ -783,6 +824,7 @@ local function parseLapsPage(d)
   hasEverConnected = true
   lastServerTick = getTime()
   if (d[5] or 0) == 0xFD then
+    st.lapSumSeen = true
     handleAck(d[6] or 0)
     local start = d[7] or 0
     local totPilots = d[8] or 0
@@ -1382,6 +1424,10 @@ local function pollTelemetry()
       st.rosterCache = {}
       st.pilotCache = {}
       st.lapSummaryCache = {}
+      st.liveSeen = false
+      st.rosterSeen = false
+      st.lapSumSeen = false
+      st.trackTimers = nil
       wiz.rowCache = {}
       wiz.claimCache = {}
       if tab == 2 and (st.rosterActiveOnly or (st.rosterFilter or "") ~= "") then
@@ -1494,22 +1540,41 @@ local function pollTelemetry()
   local lapsVis = inLapsTbl and st.lapsState.histNeedVis
   local lapsWarm = inLapsTbl and st.lapsState.histPrefetching
   local fastHydrate = false
-  if (not wizMode) and (not wifiMgr.open) and (tab == 0) and (st.totalLaps or 0) >= 255 and not st.totalLapsExact then
-    fastHydrate = true
-  elseif (not wizMode) and (not wifiMgr.open) and ((tab == 1) or (tab == 3 and lapFilterSlot == nil)) then
-    local pTot = st.lapSummaryTotal or st.pilotTotal or 0
-    if pTot > 0 then
-      local sc = (tab == 1 and pTot <= 8) and 0 or ((tab == 3) and (lapMenuScroll or 0) or (st.pilotScroll or 0))
-      local span = (tab == 1 and pTot <= 8) and 7 or 4
-      for i = sc, math.min(pTot - 1, sc + span) do
-        if (tab == 1 and not (st.pilotCache and st.pilotCache[i])) or not (st.lapSummaryCache and st.lapSummaryCache[i]) then
-          fastHydrate = true
-          break
+  local menuWarm = false
+  if (not wizMode) and (not wifiMgr.open) and (not kbMode) then
+    if tab == 0 then
+      if (st.totalLaps or 0) >= 255 and not st.totalLapsExact then
+        fastHydrate = true
+      elseif st.menuWarmTarget() ~= nil then
+        menuWarm = true
+      end
+    elseif tab == 4 then
+      if st.trackTimers == nil then fastHydrate = true end
+    elseif tab == 2 and (chanEditPilot == nil or chanEditPilot.mode ~= "hub") then
+      if not st.rosterSeen then
+        fastHydrate = true
+      else
+        local rTot = st.rosterTotal or 0
+        local sc = st.rosterScroll or 0
+        for i = sc, math.min(rTot - 1, sc + 4) do
+          if not (st.rosterCache and st.rosterCache[i]) then fastHydrate = true; break end
+        end
+      end
+    elseif (tab == 1) or (tab == 3 and lapFilterSlot == nil) then
+      local pTot = st.lapSummaryTotal or st.pilotTotal or 0
+      if pTot > 0 then
+        local sc = (tab == 1 and pTot <= 8) and 0 or ((tab == 3) and (lapMenuScroll or 0) or (st.pilotScroll or 0))
+        local span = (tab == 1 and pTot <= 8) and 7 or 4
+        for i = sc, math.min(pTot - 1, sc + span) do
+          if (tab == 1 and not (st.pilotCache and st.pilotCache[i])) or not (st.lapSummaryCache and st.lapSummaryCache[i]) then
+            fastHydrate = true
+            break
+          end
         end
       end
     end
   end
-  local pollPeriod = kbMode and 90 or (lapsVis and 2 or ((lapsWarm or fastHydrate) and 3 or (isSigTab and 10 or (fastScan and 55 or 40))))
+  local pollPeriod = kbMode and 90 or (lapsVis and 2 or ((lapsWarm or fastHydrate) and 3 or (menuWarm and 8 or (isSigTab and 10 or (fastScan and 55 or 40)))))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, poff = activePollTarget()
@@ -4842,13 +4907,55 @@ local function init(opts)
     C_SEM.revBd = rgb(42, 92, 128)
   end
   bootTick = getTime()
+  wifiMgr.fhash = {}
   splashDone = false
   switchViewReq = nil
+  navStack = {}
+  focusIdx = IS_COLOR and 0 or 1
+  listActive = nil
+  listEnterFocus = false
+  listRefocus = nil
+  lapFilterSlot = nil
+  lapFilterName = ""
+  lapMenuScroll = 0
+  chanEditPilot = nil
+  lapReturnPilot = nil
+  rosterEditSlot = nil
+  rosterEditSub = 1
+  ruleEdit = nil
+  modal = nil
+  errModal = nil
+  unpairConfirm = false
+  kbMode = nil
+  txRetry = nil
+  bpTxRetry = nil
+  toastMsg = ""
+  toastUntil = 0
+  lastPollTick = 0
+  lastDrawTick = -100
+  uiDirty = true
   unifiedMode = (opts and opts.unified) and true or false
+  if opts and opts.resetCaches then
+    st.liveSeen = false
+    st.rosterSeen = false
+    st.lapSumSeen = false
+    st.trackTimers = nil
+    st.pilotCache = {}
+    st.rosterCache = {}
+    st.lapSummaryCache = {}
+    st.pilotTotal = 0
+    st.rosterTotal = 0
+    st.lapSummaryTotal = 0
+    st.totalLaps = 0
+    st.totalLapsExact = nil
+    if st.lapsMod and st.lapsState then st.lapsMod.reset(st.lapsState) end
+    if st.sig and st.sigMod then st.sigMod.resetBuffers(st.sig) end
+  end
   if unifiedMode then
     splashDone = true
     hasEverConnected = true
     lastServerTick = bootTick
+    if opts and opts.fastPoll then bootTick = bootTick - 12 end
     wifiMgr.open = false
     wifiMgr.startup = false
     wizMode = false
@@ -4860,7 +4967,7 @@ local function init(opts)
   end
   lastArmedState = isQuadArmed()
   _P.logInit("PD")
-  if collectgarbage then pcall(collectgarbage, "collect") end
+  if (not unifiedMode) and collectgarbage then pcall(collectgarbage, "collect") end
 end
 
 local function run(event, touch)

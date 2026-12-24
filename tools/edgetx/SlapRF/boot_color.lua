@@ -1732,11 +1732,20 @@ local function init(opts)
   pendingLaunch = nil
   errModal = nil
   modal = nil
+  txRetry = nil
+  bpTxRetry = nil
+  toastMsg = ""
+  toastUntil = 0
   kbMode = nil
   listActive = nil
+  listRefocus = nil
+  listEnterFocus = false
   focusIdx = 0
   lastPollTick = 0
+  lastDrawTick = -100
   uiDirty = true
+  wifiMgr.fhash = {}
+  st.pickingPilot = false
   st.evCache = {}
   st.claimCache = {}
   if opts and opts.skipSplash then
@@ -1752,8 +1761,8 @@ local function init(opts)
   elseif opts and opts.savedTarget then
     splashDone = true
     hasEverConnected = false
-  discoveryAckPending = false
-  st.elrsSyncAckPending = false
+    discoveryAckPending = false
+    st.elrsSyncAckPending = false
     st.seen = false
     lastBpTick = 0
     bpWifiState = 0
@@ -1771,10 +1780,10 @@ local function init(opts)
     }
   else
     reentry = nil
-    splashDone = false
+    splashDone = (opts and opts.splashAlreadyShown) and true or false
     hasEverConnected = false
-  discoveryAckPending = false
-  st.elrsSyncAckPending = false
+    discoveryAckPending = false
+    st.elrsSyncAckPending = false
     step = 2
     openWifiManager(true)
   end
@@ -1854,4 +1863,4 @@ local function run(event, touch)
   return 0
 end
 
-return { init = init, run = run }
+return { init = init, run = run, hitboxes = function() return buttons end }

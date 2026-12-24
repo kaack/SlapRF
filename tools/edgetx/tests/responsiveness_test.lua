@@ -648,3 +648,220 @@ test("PP My Practice / Channels & Keyboard do 0 idle redraws and <10 LVGL ops pe
   assertTrue(chStep.lvgl > 0 and chStep.lvgl <= 10, "PP Channels wheel step must partial-repaint card borders in <= 10 LVGL ops (got " .. tostring(chStep.lvgl) .. ")")
   assertEq(chStep.pixels, 0, "PP Channels card border repaint must fill 0 interior pixels")
 end)
+
+test("Unified SlapRF.lua batch-preloads all Color modules during splash and switches roles/pages in 0 loadScript calls", function()
+  local loadCalls = {}
+  local origLoad = loadScript
+  loadScript = function(p, mode)
+    loadCalls[#loadCalls + 1] = p
+    return origLoad(p, mode)
+  end
+
+  local okTest, errTest = pcall(function()
+    local app = assert(origLoad("/SCRIPTS/TOOLS/SlapRF.lua"))()
+    app.init()
+    loadCalls = {}
+
+    -- Step through the splash batch-preload pipeline (stages 0..14)
+    for step = 0, 14 do
+      nowTick = nowTick + 4
+      local m = measureLcdOps(function() app.run(0, nil) end)
+      assertTrue(m.lvgl <= 135, "Splash batch-load frame " .. tostring(step) .. " exceeded watchdog LVGL budget: " .. tostring(m.lvgl))
+    end
+
+    -- All 9 Color modules must have been compiled upfront during the splash screen!
+    assertEq(#loadCalls, 9, "Expected all 9 Color modules preloaded during splash, got " .. tostring(#loadCalls))
+    loadCalls = {}
+
+    -- Feed connected BP Wi-Fi ("OpenTrack") -> join -> BP link (flags 0x81 = serverKnown + elrsUidSynced) -> CONTINUE
+    local wf = { 0xEA, 0xCE, 0x53, 0x0F, 0, 0x01, 0, 0, 1, 0, 0x01, 50 }
+    local ss = "OpenTrack"
+    for i = 1, 20 do wf[12 + i] = (i <= #ss) and string.byte(ss, i) or 0 end
+    for i = 33, 56 do wf[i] = 0 end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = wf }
+    nowTick = nowTick + 10
+    app.run(0, nil)
+    nowTick = nowTick + 5
+    app.run(EVT_VIRTUAL_ENTER, nil) -- select OpenTrack -> joinPhase=1
+
+    local bp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 28, 0x81, 0, 0, 192, 168, 1, 26, 0x9A, 0x1F }
+    for i = 20, 56 do bp[i] = 0 end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp }
+    nowTick = nowTick + 135
+    app.run(0, nil) -- WI-FI CONNECTED
+    nowTick = nowTick + 5
+    app.run(EVT_VIRTUAL_ENTER, nil) -- CONTINUE -> Step 2 Pilot Profile
+
+    -- Feed Director session frame (d[5] = 0x80 | 0x01 isDirector | 0x04 uidBound, active Race row rf=0x13)
+    local ev = evFrame(0, 1, "Saturday OQ", 0x13)
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev }
+    nowTick = nowTick + 25
+    app.run(0, nil) -- SLAPRF SERVER FOUND (discoveryAckPending)
+    nowTick = nowTick + 5
+    app.run(EVT_VIRTUAL_ENTER, nil) -- CONTINUE -> Step 2 Pilot Profile
+    -- CONTINUE is pre-focused on Step 2 Pilot Profile -> Step 3 Event Picker
+    nowTick = nowTick + 5
+    app.run(EVT_VIRTUAL_ENTER, nil)
+
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev }
+    nowTick = nowTick + 25
+    app.run(0, nil)
+    local hbs = app.hitboxes()
+    local evBtn
+    for _, b in ipairs(hbs) do if b.target == "EV_1" then evBtn = b; break end end
+    assertTrue(evBtn ~= nil, "expected EV_1 on Step 3 Event Picker")
+    nowTick = nowTick + 5
+    app.run(EVT_TOUCH_TAP, { x = evBtn.x + 20, y = evBtn.y + 12 }) -- Open EV_1!
+
+    -- Confirm modal if presented, launching straight into Race Director on the exact tap frame (0 loadScript calls!)
+    hbs = app.hitboxes()
+    for _, b in ipairs(hbs) do
+      if b.target == "M_IT_1" then
+        nowTick = nowTick + 5
+        app.run(EVT_TOUCH_TAP, { x = b.x + 20, y = b.y + 12 })
+        break
+      end
+    end
+    assertEq(#loadCalls, 0, "Launching Race Director must perform 0 loadScript calls after splash")
+
+    -- Verify Race Director rendered immediately on that same frame (MENU_RUN hitbox already live!)
+    hbs = app.hitboxes()
+    local sawMenuRun = nil
+    for _, b in ipairs(hbs) do
+      if b.target == "MENU_RUN" then sawMenuRun = b end
+    end
+    assertTrue(sawMenuRun ~= nil, "Race Director Home Menu must render immediately on launch frame without Opening interstitial")
+
+    -- Scroll to Signals (row 6 of Home Menu) and open it: ui_sig was preloaded at splash, so 0 loadScript calls!
+    local sawSig = nil
+    for _ = 1, 7 do
+      hbs = app.hitboxes()
+      for _, b in ipairs(hbs) do
+        if b.target == "MENU_SIGNALS" then sawSig = b; break end
+      end
+      if sawSig then break end
+      nowTick = nowTick + 4
+      app.run(EVT_VIRTUAL_NEXT, nil)
+    end
+    assertTrue(sawSig ~= nil, "expected MENU_SIGNALS after scrolling Race Director Home Menu")
+    nowTick = nowTick + 5
+    app.run(EVT_TOUCH_TAP, { x = sawSig.x + 20, y = sawSig.y + 10 })
+    assertEq(#loadCalls, 0, "Opening Signals must perform 0 loadScript calls after splash")
+    nowTick = nowTick + 5
+    app.run(EVT_VIRTUAL_EXIT, nil)
+
+    -- Switch Director -> Pilot and Pilot -> Director: 0 loadScript calls and instant frame render!
+    hbs = app.hitboxes()
+    local swPilot
+    for _, b in ipairs(hbs) do
+      if b.target == "ROLE_SWITCH" or b.target == "SWITCH_ROLE" or b.target == "PILOT VIEW" or b.label == "PILOT" then swPilot = b; break end
+    end
+    if swPilot then
+      nowTick = nowTick + 5
+      app.run(EVT_TOUCH_TAP, { x = swPilot.x + 10, y = swPilot.y + 8 })
+      assertEq(#loadCalls, 0, "Switching Director -> Pilot must perform 0 loadScript calls")
+      local rpHbs = app.hitboxes()
+      assertTrue(#rpHbs > 0, "Race Pilot must render hitboxes immediately on the role-switch frame")
+      for _, b in ipairs(rpHbs) do
+        if b.target == "ROLE_SWITCH" or b.target == "SWITCH_ROLE" or b.target == "DIRECTOR VIEW" or b.label == "DIR" then
+          nowTick = nowTick + 5
+          app.run(EVT_TOUCH_TAP, { x = b.x + 10, y = b.y + 8 })
+          break
+        end
+      end
+      assertEq(#loadCalls, 0, "Switching Pilot -> Director must perform 0 loadScript calls")
+    end
+  end)
+
+  loadScript = origLoad
+  if not okTest then error(errTest) end
+end)
+
+test("RD Home Menu background pre-warms Track, Roster, Queue, and Schedule caches without idle redraws", function()
+  local function putAscii(d, base, s, len)
+    for i = 1, len do
+      d[base + i - 1] = (i <= #s) and string.byte(s, i) or 0
+    end
+  end
+
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, resetCaches = true, mySlot = 1, myName = "OneEye" })
+
+  local polledTargets = {}
+
+  -- Seed initial PAGE_RACE_RUN (Open Qualifier, 2 heats)
+  local runPkt = {}
+  for i = 1, 56 do runPkt[i] = 0 end
+  runPkt[1], runPkt[2], runPkt[3], runPkt[4] = 0xEA, 0xCE, 0x53, 0x11
+  runPkt[5] = 0x01; runPkt[6] = 0x08 + 1; runPkt[10] = 1; runPkt[16] = 2
+  putAscii(runPkt, 11, "OQ1", 5)
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
+  nowTick = nowTick + 15
+  rd.run(0, nil)
+
+  -- Step idle Home Menu polls and answer each pre-warm request
+  onTxPush = function(cmd, pkt)
+    if cmd ~= 0x2D or not pkt or pkt[6] ~= 0x01 then return end
+    local pg = pkt[7] or 0
+    local off = bit32.band(pkt[8] or 0, 0x1F)
+    polledTargets[string.format("%02X:%02X", pg, off)] = true
+    if pg == 0x11 and off == 1 then
+      local tr = {}
+      for i = 1, 56 do tr[i] = 0 end
+      tr[1], tr[2], tr[3], tr[4] = 0xEA, 0xCE, 0x53, 0x12
+      tr[5] = 0x10; tr[6] = 4; tr[7] = 50; tr[15] = 1
+      tr[17] = 1; tr[18] = 0x17; tr[19] = 95; putAscii(tr, 20, "H1", 3)
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = tr }
+    elseif pg == 0x12 and off == 0x10 then
+      local rp = {}
+      for i = 1, 56 do rp[i] = 0 end
+      rp[1], rp[2], rp[3], rp[4] = 0xEA, 0xCE, 0x53, 0x12
+      rp[5] = 0x40; rp[6] = 0; rp[7] = 2; rp[8] = 2
+      putAscii(rp, 11, "OneEye", 6); rp[17] = 0x11; rp[18] = 1; rp[19] = 1
+      putAscii(rp, 22, "Banshe", 6); rp[28] = 0x13; rp[29] = 2; rp[30] = 1
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = rp }
+    elseif pg == 0x12 and off == 0x01 then
+      local qp = {}
+      for i = 1, 56 do qp[i] = 0 end
+      qp[1], qp[2], qp[3], qp[4] = 0xEA, 0xCE, 0x53, 0x12
+      qp[5] = 0x20; qp[6] = 0; qp[7] = 1; qp[8] = 2
+      putAscii(qp, 11, "OneEye", 6); qp[17] = 0x11; qp[18] = 1; qp[19] = 2
+      putAscii(qp, 22, "Banshe", 6); qp[28] = 0x13; qp[29] = 2; qp[30] = 1
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = qp }
+    elseif pg == 0x1D then
+      local hp = {}
+      for i = 1, 56 do hp[i] = 0 end
+      hp[1], hp[2], hp[3], hp[4] = 0xEA, 0xCE, 0x53, 0x1D
+      hp[6] = 1; hp[7] = 2; hp[8] = off; hp[10] = 2
+      putAscii(hp, 11, "OQ" .. tostring(off + 1), 6)
+      hp[17] = 0x11; putAscii(hp, 18, "OneEye", 9)
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = hp }
+    else
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
+    end
+  end
+
+  for _ = 1, 14 do
+    nowTick = nowTick + 9
+    rd.run(0, nil)
+  end
+  onTxPush = nil
+
+  assertTrue(polledTargets["11:01"] == true, "Home menu must pre-warm Track timers (11:01)")
+  assertTrue(polledTargets["12:10"] == true, "Home menu must pre-warm Pilots Roster (12:10)")
+  assertTrue(polledTargets["12:01"] == true, "Home menu must pre-warm Flight Queue (12:01)")
+  assertTrue(polledTargets["1D:00"] == true, "Home menu must pre-warm Schedule heat 0 (1D:00)")
+  assertTrue(polledTargets["1D:01"] == true, "Home menu must pre-warm Schedule heat 1 (1D:01)")
+
+  -- Now tap Schedule: heats OQ1 and OQ2 must render on Frame 1 with zero network wait!
+  local hbs = rd.hitboxes()
+  local schedRow
+  for _, b in ipairs(hbs) do if b.target == "MENU_HEATS" then schedRow = b; break end end
+  assertTrue(schedRow ~= nil, "expected MENU_HEATS")
+  nowTick = nowTick + 5
+  local drawn = captureDrawText(function()
+    rd.run(EVT_TOUCH_TAP, { x = schedRow.x + 20, y = schedRow.y + 10 })
+  end)
+  assertContains(drawn, "OQ1", "Schedule must render pre-warmed heat OQ1 immediately on tap frame")
+  assertContains(drawn, "OQ2", "Schedule must render pre-warmed heat OQ2 immediately on tap frame")
+end)
