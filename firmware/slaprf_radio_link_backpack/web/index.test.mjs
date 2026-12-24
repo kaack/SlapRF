@@ -235,12 +235,17 @@ test('lock card never exposes a real UID and follows the card conventions', () =
   const key = html.match(/<input[^>]*id="keyIn"[^>]*>/)[0];
   assert.ok(!/placeholder="[0-9A-F]{12}"/i.test(key), 'placeholder must not look like (or be) a real UID key');
   assert.match(html, /<section class="card lock-card" id="lockBar">\s*<header class="card-head">/, 'lock prompt is a card with a title band');
-  assert.match(html, /id="lockBar"[\s\S]*?class="badge">Locked</, 'locked is a neutral gray pill');
+  assert.ok(!/>Locked</.test(html), 'no redundant Locked label; the card only shows while locked');
   assert.ok(!/12-hex/.test(html), 'no jargon in copy');
 });
 
 test('pills only use the SlapRF palette: gray, green, sky blue, indigo', () => {
   assert.ok(!/badge-warn|badge-accent|badge-bad/.test(html + appJs + css), 'no amber, volt, or red pills');
+});
+
+test('one LED per status: header pill only; stat tiles carry plain facts', () => {
+  assert.ok(!/setStatusSub|stSrvSub[^\n]*statusDot|stUidSub[^\n]*statusDot/.test(appJs), 'no LEDs in stat tiles');
+  assert.ok(!/id="stUid">Locked/.test(html), 'UID tile never says Locked');
 });
 
 test('binding phrase auto-commit only posts when the value changed', async () => {
@@ -335,7 +340,7 @@ test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', a
 
   await api.refreshStatus();
   assert.equal(elements.get('lockBar').classList.contains('is-visible'), true);
-  assert.equal(elements.get('stUid').textContent, 'Locked');
+  assert.equal(elements.get('stUid').textContent, '••:••:••:••:••:••', 'hidden UID is masked, not the word Locked');
 
   elements.get('keyIn').value = '44:f3:81:e2:9b:0d';
   await api.saveKey();

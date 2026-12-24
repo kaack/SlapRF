@@ -311,9 +311,6 @@ button {
 }
 
 .stat-sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   margin-top: 3px;
   color: var(--text-3);
   font-size: 12px;

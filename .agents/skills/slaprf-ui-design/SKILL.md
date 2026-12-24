@@ -105,6 +105,11 @@ comment saying where they come from. Do not "approximate" them.
 - Do **not** use amber (`.badge-warn`, "poop" yellow-brown) or volt (`.badge-accent`) pills for ordinary states, and
   never red pills. Amber appears only in rare true-warning cases (for example a scratched lap); "locked" or
   "not synced" are not warnings, they are gray.
+- **One LED per thing.** A view shows a given status once (for example the link LED in the header pill). Do not repeat
+  it as more LEDs in stat tiles, subtitles, or cards. The exception is a table or list where each row has its own
+  state; then every row gets its own LED.
+- **Hidden values are masked, not labeled.** A secret the user is not allowed to see (UID, key) renders as masked dots
+  in its normal format (`••:••:••:••:••:••`), never as a word like "Locked" or "Hidden".
 - Never print bare status text such as "Connected", "Online", "Offline", "Synced" in `--text-3` meta. Meta text is
   for facts (RSSI, IP, counts), not state.
 

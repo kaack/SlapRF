@@ -64,7 +64,7 @@
   }
 
   function fmtUid(u) {
-    return u && u.length === 12 ? u.match(/.{1,2}/g).join(':') : (u || 'Locked');
+    return u && u.length === 12 ? u.match(/.{1,2}/g).join(':') : (u || MASKED_UID);
   }
 
   function emptyRow(msg) {
@@ -72,6 +72,7 @@
   }
 
   let lastStatus = null;
+  const MASKED_UID = '••:••:••:••:••:••';
 
   // Status is shown with LED dots or tone-matched pills, never bare words (design skill 1.7).
   function statusDot(tone) {
@@ -87,12 +88,6 @@
     return b;
   }
 
-  function setStatusSub(el, tone, text) {
-    el.textContent = '';
-    const t = document.createElement('span');
-    t.textContent = text;
-    el.append(statusDot(tone), t);
-  }
 
   function setTab(name, btn) {
     document.querySelectorAll('.pane').forEach((p) => p.classList.remove('is-active'));
@@ -117,7 +112,7 @@
     const r = await fetch(url, opt);
     if (r.status === 401) {
       $('lockBar')?.classList.add('is-visible');
-      toast('Locked. Enter the ELRS UID or enable Backpack WiFi.');
+      toast('Enter the ELRS UID or enable Backpack WiFi to make changes.');
       throw new Error('401');
     }
     return r;
@@ -153,9 +148,10 @@
     $('stSrv').textContent = d.connected
       ? d.discoveredIp + ':' + d.serverPort
       : (d.configuredHost || 'Searching…');
-    setStatusSub($('stSrvSub'), d.connected ? 'good' : 'warn', d.mode === 'race' ? 'Race' : 'Practice');
-    $('stUid').textContent = d.uid ? fmtUid(d.uid) : 'Locked';
-    setStatusSub($('stUidSub'), d.uidSynced ? 'good' : '', d.uidSynced ? 'From radio' : 'Not synced');
+    $('stSrvSub').textContent = d.mode === 'race' ? 'Race mode' : 'Practice mode';
+    // Hidden UID is shown masked, not as the word "Locked".
+    $('stUid').textContent = d.uid ? fmtUid(d.uid) : MASKED_UID;
+    $('stUidSub').textContent = d.uidSynced ? 'From radio' : 'From backpack MAC';
     const up = $('uidPill');
     up.textContent = d.uidSynced ? 'Synced' : 'Not synced';
     up.className = 'badge' + (d.uidSynced ? ' badge-good' : '');
