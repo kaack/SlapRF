@@ -1374,7 +1374,9 @@ local function addIconBtn(x, y, w, h, lbl, iconKind, iconCol, bg, fg, bord, fn, 
     local iconW, gap = isLg and 16 or 11, 10
     local totalW = iconW + gap + textW
     local startX = math.max(x + 6, x + math.floor((w - totalW) / 2))
-    drawBtnIcon(startX + math.floor(iconW / 2), y + math.floor(h / 2), iconKind, iconCol or fg, bg, isLg)
+    local iCol = iconCol or fg
+    if iCol == C_ACCENT and focusIdx ~= idx then iCol = C_TEXT2 end
+    drawBtnIcon(startX + math.floor(iconW / 2), y + math.floor(h / 2), iconKind, iCol, bg, isLg)
     lcd.drawText(startX + iconW + gap, vcenter(y, h, fh), lbl, fg + szFl)
   else
     lcd.drawText(x + math.floor(w / 2), vcenter(y, h, fh), lbl, btnTextFlags(fg, smallFont))
