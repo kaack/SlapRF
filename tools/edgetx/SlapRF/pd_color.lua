@@ -1270,8 +1270,10 @@ local function pollTelemetry()
             rec3[#rec3 + 1] = { num = lNum, cs = lCs }
           end
         end
+        local hubName = readAscii(d, 42, 15)
         st.pilotHub = {
           slot = d[6] or 0,
+          name = hubName,
           onTrack = bit32.btest(fl, 0x02),
           ch = chStr,
           freq = freq,
@@ -1282,6 +1284,9 @@ local function pollTelemetry()
           avgCs = (d[26] or 0) + (d[27] or 0) * 256,
           recent3 = rec3,
         }
+        if chanEditPilot and chanEditPilot.slot == st.pilotHub.slot and hubName ~= "" then
+          chanEditPilot.name = hubName
+        end
       elseif d[4] == K.PAGE_PRAC_PILOT_HIST then
         local lm, ls = ensureLapsMod()
         if lm and ls then
@@ -3043,7 +3048,8 @@ local function drawColorUI(now)
           uiDirty = true
         end, true, "BACK", true, 6, C_SURF)
         buttons[#buttons].touchOnly = true
-        lcd.drawText(50, vcenter(0, 36, FH_STD), clipStr(chanEditPilot.name or "Pilot", 16), C_TEXT + BOLD)
+        local hName = (hub and hub.name and hub.name ~= "") and hub.name or (chanEditPilot.name or "Pilot")
+        lcd.drawText(50, vcenter(0, 36, FH_STD), clipStr(hName, 20), C_TEXT + BOLD)
         drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
         -- Exact My Practice hero card
@@ -3090,7 +3096,7 @@ local function drawColorUI(now)
         addIconBtn(8, 183, 228, 56, "VIEW LAPS", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
           lapReturnPilot = chanEditPilot
           tab = 3
-          openPilotLaps(chanEditPilot.slot, chanEditPilot.name)
+          openPilotLaps(chanEditPilot.slot, hName)
         end, true, "PILOT_VIEW_LAPS", false, 8)
         addIconBtn(244, 183, 228, 56, hOnTrack and "CHANGE CHANNEL" or "SET CHANNEL", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
           chanEditPilot.mode = "channel"

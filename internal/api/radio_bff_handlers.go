@@ -5353,11 +5353,13 @@ func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band
 	return pkt
 }
 
-// encodePagePracPilotMyLaps packs Page `0x15` sub-page `offset == 4` (`54` bytes):
+// encodePagePracPilotMyLaps packs Page `0x15` sub-page `offset == 4` or `5` (`54` bytes):
 // reuses pkt[0..21] from encodePagePracPilotMain and replaces pkt[22..53] with:
 //   - [22]:     0xFD magic marker ("My Laps Extended")
 //   - [23..24]: avgLapCs (uint16 LE, average of valid laps for mySlot)
 //   - [25..36]: last 3 valid laps in reverse chronological order (3 x 4 bytes: lapNum u16 LE, lapCs u16 LE)
+//   - [37..38]: validCnt (uint16 LE, exact 16-bit valid lap count)
+//   - [39..53]: fullCallsign (15 bytes ASCII, space/null-padded) so Pilot Hub never truncates long names
 func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	pkt := s.encodePagePracPilotMain(mySlot, ackSeq)
 	for i := 22; i < RadioDirectorFrameLen; i++ {
@@ -5365,8 +5367,29 @@ func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirec
 	}
 	pkt[22] = 0xFD
 
-	pm := s.activeEngine().PracticeSnapshot()
+	eng := s.activeEngine()
+	pm := eng.PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
+	fullName := ""
+	if sess != nil {
+		for _, sp := range sess.Pilots {
+			if sp.SlotIndex == mySlot {
+				fullName = sp.Callsign
+				break
+			}
+		}
+	}
+	if fullName == "" {
+		for _, p := range radioEnginePilots(eng) {
+			if p.SlotIndex == mySlot {
+				fullName = p.Callsign
+				break
+			}
+		}
+	}
+	if fullName != "" {
+		radioPutFixedASCII(pkt[39:54], fullName)
+	}
 	if sess == nil {
 		return pkt
 	}

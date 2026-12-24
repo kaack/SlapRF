@@ -278,3 +278,44 @@ test("Practice Director Run hydrates pilots 5..8 immediately at 30ms burst caden
   local drawn = captureDrawText(function() pd.run(0, nil) end)
   assertContains(drawn, "P8", "pilot 8 must hydrate immediately within 40ms on Run tab")
 end)
+
+test("Practice Director Pilot Hub displays full untruncated callsign from Page 0x15 0xFD", function()
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  -- Seed Page 0x13 with 1 pilot whose 6-char truncated name is "BigRam" (slot 4, R4)
+  local d13 = { 0xEA, 0xCE, 0x53, 0x13, 0x01, 0, 12, 0, 1, 0, 1, 0 }
+  local trunc = "BigRam"
+  for k = 1, 6 do d13[12 + k] = string.byte(trunc, k) end
+  d13[19] = 0x80 + 0x14 -- active + R4
+  d13[20] = 4           -- slot 4
+  d13[21] = 16          -- 16 laps
+  d13[22] = 0x3F; d13[23] = 0x06 -- 15.99s
+  for i = 24, 56 do d13[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d13 }
+  nowTick = nowTick + 20
+  pd.run(0, nil)
+  -- Navigate to Run tab (focusIdx=3: Menu -> Run)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  nowTick = nowTick + 1
+  pd.run(EVT_VIRTUAL_ENTER, nil)
+  -- Tap the single pilot tile (center x=240, y=140) to open Pilot Hub
+  nowTick = nowTick + 5
+  pd.run(EVT_TOUCH_TAP, { x = 240, y = 140 })
+  -- Server replies with Page 0x15 0xFD carrying full 10-char name "BigRampage" in pkt[39..53] (d[42..56])
+  local d15 = {}
+  for i = 1, 56 do d15[i] = 0 end
+  d15[1] = 0xEA; d15[2] = 0xCE; d15[3] = 0x53; d15[4] = 0x15
+  d15[5] = 0x03 -- running + onTrack
+  d15[6] = 4    -- slot 4
+  d15[7] = 0x14 -- R4
+  d15[18] = 16
+  d15[25] = 0xFD -- pkt[22] magic
+  d15[40] = 16   -- pkt[37..38] validCnt = 16
+  local full = "BigRampage"
+  for k = 1, #full do d15[41 + k] = string.byte(full, k) end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d15 }
+  nowTick = nowTick + 5
+  local drawn = captureDrawText(function() pd.run(0, nil) end)
+  assertContains(drawn, "BigRampage", "Pilot Hub header must show full untruncated callsign")
+end)
