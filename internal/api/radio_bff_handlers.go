@@ -705,7 +705,7 @@ func formatRadioCmdError(cmd uint8, status int, raw string) (string, string) {
 		title = "PRACTICE ERR"
 	case cmd >= 0x30 && cmd <= 0x34:
 		title = "SETUP ERROR"
-	case cmd >= 0x40 && cmd <= 0x4F:
+	case cmd >= 0x40 && cmd <= 0x51:
 		title = "PILOT ACTION"
 	}
 	if status == http.StatusConflict && title == "ACTION ERROR" {
@@ -2436,6 +2436,14 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		s.radioMu.Unlock()
 		curPage = radioPagePracPilotHist
 		curOff = 0x80
+
+	case 0x51: // PILOT_PRAC_CLEAR_OWN_LAPS (deletes all laps for the calling pilot's slot only)
+		mySlot := s.resolvePilotSlotByUID(uid)
+		if mySlot > 0 {
+			dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/laps?slotIndex=%d", mySlot), nil)
+			curPage = radioPagePracPilotHist
+			curOff = 0x80
+		}
 	}
 
 	return curPage, curOff, cmdErr.title, cmdErr.detail, cmdErr.status

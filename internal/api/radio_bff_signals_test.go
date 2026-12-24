@@ -422,6 +422,29 @@ func TestRadioPracPilotLapsSplitsPBAndDelete(t *testing.T) {
 	if recSeek.Code != http.StatusOK || recSeek.Body.Bytes()[1] != radioPagePracPilotHist {
 		t.Fatalf("0x50 seek failed: code=%d page=0x%02X", recSeek.Code, recSeek.Body.Bytes()[1])
 	}
+	// Verify 0x51 PILOT_PRAC_CLEAR_OWN_LAPS deletes only Pilot 1's laps (leaves Pilot 2 untouched)
+	if _, err := eng.AddEngineCrossing(1, 2, 10_000_000, nil); err != nil {
+		t.Fatalf("AddEngineCrossing p2-1: %v", err)
+	}
+	if _, err := eng.AddEngineCrossing(1, 2, 22_000_000, nil); err != nil {
+		t.Fatalf("AddEngineCrossing p2-2: %v", err)
+	}
+	clearFrame := []byte{'S', 0x12, 6, 0x51, 0, 0}
+	rClr := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(clearFrame))
+	rClr.Header.Set("X-SlapRF-UID", uidA)
+	recClr := httptest.NewRecorder()
+	mux.ServeHTTP(recClr, rClr)
+	if recClr.Code != http.StatusOK {
+		t.Fatalf("0x51 clear own laps failed: code=%d", recClr.Code)
+	}
+	pktCleared := srv.buildRadioBinaryPage(radioPagePracPilotHist, 0x80, uidA, 7)
+	if (pktCleared[2] & 0x0F) != 0 {
+		t.Fatalf("expected 0 laps for Pilot 1 after 0x51 clear, got %d", pktCleared[2]&0x0F)
+	}
+	pmSnap := eng.PracticeSnapshot()
+	if sCur := radioBFFDisplayPractice(&pmSnap); sCur == nil || len(sCur.Laps) != 1 || sCur.Laps[0].SlotIndex != 2 {
+		t.Fatalf("expected Pilot 2's 1 lap to remain untouched after Pilot 1 cleared own laps")
+	}
 	// Verify 14-bit lap numbers > 255 encode/decode cleanly in (pkt[base+2] + (pkt[base+3]>>2)*256)
 	lapNumTest := 312
 	lo := uint8(lapNumTest & 0xFF)

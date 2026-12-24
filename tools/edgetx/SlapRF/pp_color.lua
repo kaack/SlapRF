@@ -33,6 +33,7 @@ local CMD_PILOT_TOGGLE_PIT = 0x48
 local CMD_PILOT_SCRATCH    = 0x49
 local CMD_PILOT_DELETE_LAP = 0x4F
 local CMD_PILOT_HIST_SEEK  = 0x50
+local CMD_PILOT_CLEAR_LAPS = 0x51
 local CMD_PILOT_CREATE     = 0x4A
 local CMD_PILOT_JOIN_EVENT = 0x4E
 local CMD_PILOT_SET_PHRASE = 0x4B
@@ -1905,7 +1906,7 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or unpairConfirm)
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or me.clearLapsConfirm or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG)
@@ -1913,7 +1914,7 @@ local function drawColorUI(now)
   lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
 
   local function renderColorOverlayModal()
-    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not unpairConfirm then return end
+    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not me.clearLapsConfirm and not unpairConfirm then return end
     buttons = {}
     if me.bandModal and not isOfflineOverlayActive(now) then
       if focusIdx < 1 or focusIdx > #_P.VTX_BANDS then
@@ -1961,6 +1962,36 @@ local function drawColorUI(now)
       if retrying then
         drawDotsText(mx + 190 + 79, vcenter(my + 114, 36, FH_SML), "RETRYING", rPhase, C_TEXT, SMLSIZE, true)
       end
+    elseif me.clearLapsConfirm then
+      drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
+      lcd.drawText(mx + 16, my + 13, "CLEAR YOUR LAPS?", C_TEXT + BOLD)
+      drawPill(mx + mw - 88, my + 12, 76, 22, "CONFIRM", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+      lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
+      lcd.drawText(mx + 16, my + 56, "This will permanently delete all of your laps", C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 76, "in this practice session. Continue?", C_TEXT + SMLSIZE)
+      if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
+      addBtn(mx + 16, my + 114, 160, 36, "CANCEL", C_SURF2, C_TEXT2, C_BORDER, function()
+        me.clearLapsConfirm = false
+        focusIdx = 0
+        uiDirty = true
+      end, "CLEAR_LAPS_CANCEL", true, 6, C_SURF)
+      addBtn(mx + 186, my + 114, 166, 36, "CLEAR LAPS", C_SURF3, C_TEXT, C_BORD_HI, function()
+        me.clearLapsConfirm = false
+        me.selLap = nil
+        me.lapCache = {}
+        me.splitCache = {}
+        me.histTotal = 0
+        me.myLapCount = 0
+        me.histScroll = 0
+        me.histBase = 0
+        me.histPendingBase = nil
+        me.pbLapIdx = 4095
+        me.pbCs = 0
+        focusIdx = 0
+        sendCmd(CMD_PILOT_CLEAR_LAPS, 0, 0, "Cleared Your Laps")
+        lastPollTick = 0
+        uiDirty = true
+      end, "CLEAR_LAPS_CONFIRM", true, 6, C_SURF)
     elseif unpairConfirm then
       drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
       lcd.drawText(mx + 16, my + 13, "UNPAIR RADIO?", C_TEXT + BOLD)
@@ -2410,8 +2441,9 @@ local function drawColorUI(now)
 
     local inLaps = (listActive == "laps")
     local hasDel = (me.selLap ~= nil and me.selLap.scratched == true and tot > 0)
+    local hasClear = (not hasDel and tot > 0)
     local hasTop = (sc > 0 and tot > 0)
-    local pillCnt = (hasDel and 1 or 0) + (hasTop and 1 or 0)
+    local pillCnt = ((hasDel or hasClear) and 1 or 0) + (hasTop and 1 or 0)
     local prevPillCnt = me.hadTopPills or 0
     if pillCnt ~= prevPillCnt and focusIdx >= 2 then
       focusIdx = math.max(2, focusIdx + (pillCnt - prevPillCnt))
@@ -2425,7 +2457,6 @@ local function drawColorUI(now)
       local dl = me.selLap
       addPillBtn(128, 6, 66, 24, "DELETE", C_SURF2, C_TEXT, C_BORD_HI, function()
         me.selLap = nil
-        me.hadTopPills = (sc > 0 and 1 or 0)
         me.lapCache = {}
         me.splitCache = {}
         listActive = "laps"
@@ -2435,6 +2466,13 @@ local function drawColorUI(now)
         lastPollTick = 0
         uiDirty = true
       end, "LAPS_DEL_PILL", C_SURF)
+      buttons[#buttons].touchOnly = inLaps
+    elseif hasClear then
+      addPillBtn(128, 6, 66, 24, "CLEAR", C_SURF2, C_TEXT2, C_BORDER, function()
+        me.clearLapsConfirm = true
+        focusIdx = 1
+        uiDirty = true
+      end, "LAPS_CLEAR_PILL", C_SURF)
       buttons[#buttons].touchOnly = inLaps
     end
     if hasTop then
@@ -2720,6 +2758,33 @@ local function handleEvents(event, touch)
   if unpairConfirm then
     if event == EVT_VIRTUAL_EXIT then
       unpairConfirm = false
+      focusIdx = 0
+      uiDirty = true
+      return false
+    end
+    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
+    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+    if event == EVT_VIRTUAL_ENTER then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then b.action() end
+      return false
+    end
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then b.action(touch) end
+          return false
+        end
+      end
+    end
+    return false
+  end
+  if me.clearLapsConfirm then
+    if event == EVT_VIRTUAL_EXIT then
+      me.clearLapsConfirm = false
       focusIdx = 0
       uiDirty = true
       return false

@@ -687,6 +687,15 @@ do
   local stillLapsAfterFirstRtn = false
   for _, t in ipairs(drawnTexts) do if t == "Laps" then stillLapsAfterFirstRtn = true end end
   assert(stillLapsAfterFirstRtn, "expected first RTN to exit Laps table, not leave Laps page")
+  -- Tap CLEAR pill (x=128..194, y=6..30) -> opens CLEAR YOUR LAPS? confirmation modal, then dismiss
+  pp.run(EVT_TOUCH_TAP, { x = 160, y = 18 })
+  nowTick = nowTick + 20
+  drawnTexts = {}
+  pp.run(0, nil)
+  local sawClearModal = false
+  for _, t in ipairs(drawnTexts) do if t == "CLEAR YOUR LAPS?" then sawClearModal = true end end
+  assert(sawClearModal, "expected CLEAR pill to open CLEAR YOUR LAPS? confirmation modal")
+  pp.run(EVT_VIRTUAL_EXIT, nil)
   lcd.drawText = origDrawText
 end
 
