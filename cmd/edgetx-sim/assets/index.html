@@ -415,8 +415,14 @@
       background: rgba(255, 255, 255, 0.08);
     }
 
-    /* Hardware Control Deck (Navigation Keys + Arm Switch + Rotary Scroll Encoder) */
+    /* Hardware Control Deck (Row 1: Radio Nav + Roller; Row 2: Telemetry + Backpack) */
     .etx-control-deck {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .etx-control-row {
       width: 100%;
       display: flex;
       flex-wrap: wrap;

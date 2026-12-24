@@ -290,46 +290,53 @@ function renderHandsetCard(slot) {
         </div>
 
         <div class="etx-control-deck">
-          <div class="etx-key-cluster">
-            <button type="button" class="etx-key" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" aria-label="Previous Page (ArrowLeft / PageUp)">
-              ${ICONS.chevronLeft(12)}<span>PAGE</span>
-            </button>
-            <button type="button" class="etx-key" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" aria-label="Next Page (ArrowRight / PageDown)">
-              <span>PAGE</span>${ICONS.chevronRight(12)}
-            </button>
-            <button type="button" class="etx-key" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" aria-label="Return / Back (Escape)">
-              <span>RTN</span>
-            </button>
+          <div class="etx-control-row">
+            <div class="etx-key-cluster">
+              <button type="button" class="etx-key" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" aria-label="Previous Page (ArrowLeft / PageUp)">
+                ${ICONS.chevronLeft(12)}<span>PAGE</span>
+              </button>
+              <button type="button" class="etx-key" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" aria-label="Next Page (ArrowRight / PageDown)">
+                <span>PAGE</span>${ICONS.chevronRight(12)}
+              </button>
+              <button type="button" class="etx-key" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" aria-label="Return / Back (Escape)">
+                <span>RTN</span>
+              </button>
+            </div>
+
+            <div class="etx-roller-group" role="group" aria-label="Scroll Roller">
+              <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" aria-label="Scroll Up (ArrowUp)">
+                ${ICONS.chevronUp(13)}
+              </button>
+              <button type="button" class="etx-roller-btn is-press" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" aria-label="Roller Press (Enter)">
+                ${ICONS.enter(11)}<span>ENTER</span>
+              </button>
+              <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" aria-label="Scroll Down (ArrowDown)">
+                ${ICONS.chevronDown(13)}
+              </button>
+            </div>
           </div>
 
-          <div class="etx-key-cluster">
-            <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate CH5 Quad Arm Switch">
-              <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
-              <span>CH5 ${armed ? "ARMED" : "SAFE"}</span>
-            </button>
-            <button type="button" class="etx-key ${offline ? "is-offline" : ""}" data-testid="etx-${slot.id}-link" data-hw="link" data-slot="${slot.id}" aria-label="Simulate Server / Wi-Fi Link Drop">
-              <span class="dot ${offline ? "is-live" : "is-hollow"}" style="${offline ? "--c:var(--bad)" : "--c:var(--good)" }"></span>
-              <span>${offline ? "LINK OFF" : "LINK ON"}</span>
-            </button>
-            <button type="button" class="etx-key ${slot.vm?.bpApActive ? "is-armed" : ""}" data-testid="etx-${slot.id}-bp-ap" data-hw="bp_ap" data-slot="${slot.id}" aria-label="Toggle Backpack SoftAP Mode">
-              <span class="dot ${slot.vm?.bpApActive ? "is-live" : "is-hollow"}" style="${slot.vm?.bpApActive ? "--c:var(--warn)" : ""}"></span>
-              <span>${slot.vm?.bpApActive ? "AP ON" : "BP AP"}</span>
-            </button>
-            <button type="button" class="etx-key" data-testid="etx-${slot.id}-bp-web" data-hw="bp_web" data-slot="${slot.id}" aria-label="Open Simulated Backpack Config Portal">
-              <span>BP WEB</span>
-            </button>
-          </div>
+          <div class="etx-control-row">
+            <div class="etx-key-cluster">
+              <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate CH5 Quad Arm Switch">
+                <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
+                <span>CH5 ${armed ? "ARMED" : "SAFE"}</span>
+              </button>
+              <button type="button" class="etx-key ${offline ? "is-offline" : ""}" data-testid="etx-${slot.id}-link" data-hw="link" data-slot="${slot.id}" aria-label="Simulate Server / Wi-Fi Link Drop">
+                <span class="dot ${offline ? "is-live" : "is-hollow"}" style="${offline ? "--c:var(--bad)" : "--c:var(--good)" }"></span>
+                <span>${offline ? "LINK OFF" : "LINK ON"}</span>
+              </button>
+            </div>
 
-          <div class="etx-roller-group" role="group" aria-label="Scroll Roller">
-            <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" aria-label="Scroll Up (ArrowUp)">
-              ${ICONS.chevronUp(13)}
-            </button>
-            <button type="button" class="etx-roller-btn is-press" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" aria-label="Roller Press (Enter)">
-              ${ICONS.enter(11)}<span>ENTER</span>
-            </button>
-            <button type="button" class="etx-roller-btn" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" aria-label="Scroll Down (ArrowDown)">
-              ${ICONS.chevronDown(13)}
-            </button>
+            <div class="etx-key-cluster">
+              <button type="button" class="etx-key ${slot.vm?.bpApActive ? "is-armed" : ""}" data-testid="etx-${slot.id}-bp-ap" data-hw="bp_ap" data-slot="${slot.id}" aria-label="Toggle Backpack SoftAP Mode">
+                <span class="dot ${slot.vm?.bpApActive ? "is-live" : "is-hollow"}" style="${slot.vm?.bpApActive ? "--c:var(--warn)" : ""}"></span>
+                <span>${slot.vm?.bpApActive ? "AP ON" : "BP AP"}</span>
+              </button>
+              <button type="button" class="etx-key" data-testid="etx-${slot.id}-bp-web" data-hw="bp_web" data-slot="${slot.id}" aria-label="Open Simulated Backpack Config Portal">
+                <span>BP WEB</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
