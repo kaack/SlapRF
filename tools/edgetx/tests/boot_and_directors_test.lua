@@ -390,9 +390,10 @@ test("boot_color shows dedicated Sync ELRS Radio step when bpFlags bit7=0, then 
   nowTick = nowTick + 20
   local drawn = captureDrawText(function() bc.run(0, nil) end)
   assertContains(drawn, "Sync ELRS Radio (2/3)", "unsynced backpack must show dedicated Sync ELRS Radio step")
-  assertContains(drawn, "Read ELRS UID from radio", "must explain reading ELRS UID")
-  assertContains(drawn, "SYNC ELRS UID", "must show primary SYNC ELRS UID button")
-  assertContains(drawn, "SKIP FOR NOW", "must offer SKIP FOR NOW")
+  assertContains(drawn, "Set your ExpressLRS UID", "must explain setting ELRS UID")
+  assertContains(drawn, "SYNC FROM RADIO", "must show primary SYNC FROM RADIO button")
+  assertContains(drawn, "ENTER PHRASE", "must offer ENTER PHRASE button")
+  assertNotContains(drawn, "SKIP FOR NOW", "must not allow skipping ELRS UID setup")
 
   local pushed = {}
   onTxPush = function(cmd, pkt)

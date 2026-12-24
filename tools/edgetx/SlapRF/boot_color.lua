@@ -32,6 +32,7 @@ local CMD_BP_WIFI_FORGET   = 0x06
 local CMD_BP_SET_AUTH      = 0x07
 local CMD_BP_SET_SERVER_IP = 0x08
 local CMD_BP_WIFI_RECALL   = 0x09
+local CMD_BP_SET_PHRASE    = 0x0C
 
 local CMD_DIR_SELECT_RACE  = 0x31
 local CMD_DIR_SELECT_PRAC  = 0x33
@@ -111,7 +112,6 @@ local st = {
   evRowLastBtn = 0,
   -- Explicit user-triggered ELRS Bind UID sync state
   elrsUidSynced = true, -- defaults true for older/sim backpacks; cleared if PAGE_BP_LINK reports bit7=0
-  elrsSyncSkipped = false,
   elrsSyncPhase = 0, -- 0=idle, 1=scanning 0x2C for "Bind", 2=waiting 300ms to cancel Bind
   elrsScanIdx = 1,
   elrsBindId = 0,
@@ -459,6 +459,14 @@ local function submitKeyboardInput()
     focusIdx = 0
     sendCmd(CMD_PILOT_FILTER, 0, 0, trimmed ~= "" and ("Filter: " .. clipStr(trimmed, 12)) or "Cleared Filter", trimmed)
     lastPollTick = 0
+  elseif kbMode == "elrs_phrase" then
+    if trimmed == "" then showErrorModal("EMPTY PHRASE", "Enter your ELRS binding phrase", 1); return end
+    kbMode = nil
+    focusIdx = 0
+    st.elrsUidSynced = true
+    st.seen = false
+    sendBpCmd(CMD_BP_SET_PHRASE, 0, 0, "ELRS UID saved", trimmed)
+    lastPollTick = 0
   elseif kbMode == "callsign" then
     if trimmed == "" then showErrorModal("EMPTY CALLSIGN", "Type at least 1 character", 1); return end
     local fromSignIn = st.pickingPilot and st.mySlot > 0
@@ -706,7 +714,6 @@ local function stepElrsUidSync(now)
       st.elrsSyncPhase = 0
       st.elrsBindId = 0
       st.elrsUidSynced = true
-      st.elrsSyncSkipped = true
       st.seen = false
       focusIdx = 0
       lastPollTick = 0
@@ -777,6 +784,8 @@ local function getNetCtx()
       getKbMeta = function(m)
         if m == "filter" then
           return { maxLen=12, title="Find Existing Pilot", pill="SEARCH", placeholder="Type part of your callsign...", submit="SEARCH", footer="Tap keys or roll wheel  |  RTN cancels" }
+        elseif m == "elrs_phrase" then
+          return { maxLen=32, title="ELRS Binding Phrase", pill="ELRS UID", placeholder="Enter your ELRS binding phrase...", submit="SAVE PHRASE", footer="Hashed locally to your 6-byte ELRS UID" }
         elseif m == "callsign" then
           return { maxLen=12, title="Create Pilot Profile", pill="NEW PILOT", placeholder="Enter your pilot callsign...", submit="CREATE PILOT", footer="Creates your profile in SlapRF & pairs this radio" }
         elseif m == "wifi_ssid" then
@@ -1151,8 +1160,8 @@ local function drawColorUI(now)
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
       lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
-    elseif (not st.elrsUidSynced) and (not st.elrsSyncSkipped) then
-      -- Step 2a-sync: One-time ELRS UID sync before profile lookup
+    elseif not st.elrsUidSynced then
+      -- Step 2a-sync: Required one-time ELRS UID sync (from radio or manual phrase) before profile lookup
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
       buttons[#buttons].touchOnly = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Sync ELRS Radio (2/3)", C_TEXT + BOLD)
@@ -1162,23 +1171,21 @@ local function drawColorUI(now)
       lcd.drawFilledRectangle(16, 56, 3, 100, syncing and C_WARN or C_ACCENT)
       lcd.drawText(28, 56, "FIRST-TIME RADIO SETUP", C_MUTED + SMLSIZE)
       drawPill(LCD_W - 108, 54, 90, 22, syncing and "SYNCING" or "ELRS UID", syncing and C_WARN or C_TEXT2, syncing and C_WARN_BG or C_SURF2, syncing and C_BORD_SEC or C_BORD_HI, C_SURF)
-      lcd.drawText(28, 82, syncing and "Reading ELRS UID..." or "Read ELRS UID from radio", C_TEXT + MIDSIZE)
-      lcd.drawText(28, 118, "Sync your ExpressLRS binding UID so SlapRF can", C_TEXT2 + SMLSIZE)
-      lcd.drawText(28, 138, "match your pilot profile and goggles automatically.", C_TEXT2 + SMLSIZE)
+      lcd.drawText(28, 82, syncing and "Reading ELRS UID..." or "Set your ExpressLRS UID", C_TEXT + MIDSIZE)
+      lcd.drawText(28, 118, "Read your binding UID from the radio or enter your", C_TEXT2 + SMLSIZE)
+      lcd.drawText(28, 138, "ELRS binding phrase so SlapRF can find your profile.", C_TEXT2 + SMLSIZE)
 
       if focusIdx == 0 then focusIdx = #buttons + 1 end
-      addIconBtn(8, 178, 228, 54, syncing and "SYNCING..." or "SYNC ELRS UID", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, 178, 228, 54, syncing and "SYNCING..." or "SYNC FROM RADIO", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         if not syncing then startElrsUidSync() end
       end, "SYNC_ELRS", true, 8)
-      addIconBtn(244, 178, 228, 54, "SKIP FOR NOW", "arrow", C_TEXT2, C_SURF2, C_TEXT, C_BORD_HI, function()
-        st.elrsSyncSkipped = true
-        focusIdx = 0
-        uiDirty = true
-      end, "SKIP_ELRS", true, 8)
+      addIconBtn(244, 178, 228, 54, "ENTER PHRASE", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        openKeyboard("elrs_phrase", "")
+      end, "ENTER_PHRASE", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
       lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
-      lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Sync ELRS UID once, or skip to sign in manually", C_MUTED + SMLSIZE)
+      lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Sync ELRS UID from radio or enter binding phrase", C_MUTED + SMLSIZE)
     else
       -- Step 2b: First-time / Unpaired Sign-In (no profile matched on server yet)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)

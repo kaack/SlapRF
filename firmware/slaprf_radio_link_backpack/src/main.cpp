@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <EEPROM.h>
+#include <MD5Builder.h>
 #include <stdarg.h>
 
 #if defined(PLATFORM_ESP8266)
@@ -70,6 +71,7 @@ static constexpr uint8_t CMD_BP_SET_SERVER_IP       = 0x08;
 static constexpr uint8_t CMD_BP_WIFI_GET_PASS       = 0x09;
 static constexpr uint8_t CMD_BP_TRACE               = 0x0A;
 static constexpr uint8_t CMD_BP_WIFI_JOIN_DIRECT    = 0x0B;
+static constexpr uint8_t CMD_BP_SET_PHRASE          = 0x0C;
 
 static char gTraceLog[16][48];
 static uint8_t gTraceHead = 0;
@@ -1173,6 +1175,30 @@ static void parseHostAndPort(const char *raw, char *outHost, size_t hostCap, uin
 
 static bool handleLocalBackpackCommand(uint8_t seq, uint8_t cmd, uint8_t arg0, uint8_t arg1, const uint8_t *payload, uint8_t payloadLen)
 {
+  if (cmd == CMD_BP_SET_PHRASE)
+  {
+    gBpAckSeq = seq;
+    char phrase[49] = {0};
+    extractAsciiExtra(payload, payloadLen, phrase, sizeof(phrase));
+    if (phrase[0] != 0)
+    {
+      char buf[80];
+      snprintf(buf, sizeof(buf), "-DMY_BINDING_PHRASE=\"%s\"", phrase);
+      MD5Builder md5;
+      md5.begin();
+      md5.add((const uint8_t *)buf, strlen(buf));
+      md5.calculate();
+      uint8_t digest[16];
+      md5.getBytes(digest);
+      uint8_t u0 = digest[0] & (uint8_t)~0x01;
+      snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X",
+               u0, digest[1], digest[2], digest[3], digest[4], digest[5]);
+      gElrsUidSynced = true;
+      saveConfigToEEPROM();
+    }
+    sendLocalLinkStatusToRadio();
+    return true;
+  }
   if (cmd == CMD_BP_TRACE)
   {
     char msg[44] = {0};
