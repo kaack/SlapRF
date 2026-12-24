@@ -4,7 +4,7 @@
 
 local M = {}
 
-local RING_MAX = 104 -- 10.4 seconds of 10 Hz live oscilloscope history
+local RING_MAX = 64 -- 6.4 seconds of 10 Hz live oscilloscope history (~6.5px/sample)
 local BAND_CHARS = { [1]="R", [2]="F", [3]="E", [4]="A", [5]="I", [6]="B" }
 
 local function pixLine(x1, y1, x2, y2, col)
@@ -63,6 +63,7 @@ function M.resetBuffers(sig)
   sig.seq = nil
   sig.lastModeKey = -1
   sig.scrollFrac = 0
+  sig.primed = false
   sig.lastStepTick = getTime and getTime() or 0
   for i = 1, 4 do
     local p = sig.pilots[i]
@@ -175,6 +176,7 @@ function M.parseFrame(sig, d, handleAck)
         for k = 1, maxN do pushSample(p, raw[k] or 5) end
         sig.lastStepTick = nowT
         sig.scrollFrac = 0
+        sig.primed = false
       else
         local startK = maxN - delta + 1
         if startK < 1 then startK = 1 end
@@ -197,6 +199,7 @@ function M.parseFrame(sig, d, handleAck)
         for k = 1, maxN do pushSample(p, raw[base + k] or 5) end
         sig.lastStepTick = nowT
         sig.scrollFrac = 0
+        sig.primed = false
       else
         local startK = maxN - delta + 1
         if startK < 1 then startK = 1 end
@@ -221,10 +224,21 @@ function M.tick(sig, now)
     local p = sig.pilots[i]
     if p and p.pending and #p.pending > qMax then qMax = #p.pending end
   end
-  local period = (qMax >= 7) and 4 or ((qMax >= 4) and 7 or 10)
+  -- Hold a 2-sample (~200ms) jitter cushion so playout never stalls between CRSF polls.
+  if not sig.primed then
+    if qMax >= 2 then
+      sig.primed = true
+      sig.lastStepTick = now
+    else
+      sig.scrollFrac = 0
+      return
+    end
+  end
+  -- Gently adapt playout speed around 10 ticks (100ms) to keep buffer near 2-3 samples.
+  local period = (qMax >= 8) and 5 or ((qMax >= 5) and 8 or ((qMax >= 2) and 10 or 12))
   sig.stepPeriod = period
   local steps = 0
-  while qMax > 0 and (now - sig.lastStepTick) >= period and steps < 4 do
+  while qMax > 1 and (now - sig.lastStepTick) >= period and steps < 3 do
     for i = 1, 4 do
       local p = sig.pilots[i]
       if p and p.pending and #p.pending > 0 then
@@ -232,15 +246,15 @@ function M.tick(sig, now)
       end
     end
     sig.lastStepTick = sig.lastStepTick + period
-    if (now - sig.lastStepTick) > period * 3 then sig.lastStepTick = now end
+    if (now - sig.lastStepTick) > period * 2 then sig.lastStepTick = now end
     qMax = qMax - 1
     steps = steps + 1
   end
   local elapsed = now - sig.lastStepTick
-  if qMax > 0 then
+  if qMax >= 1 then
     sig.scrollFrac = math.max(0, math.min(0.99, elapsed / period))
   else
-    sig.scrollFrac = math.max(0, math.min(0.75, elapsed / 12))
+    sig.scrollFrac = 0
   end
 end
 
@@ -347,11 +361,10 @@ function M.drawColor(sig, ctx)
         _P.drawPilotDot(lx + 4, cardY + 14, col)
         local nm = (resolveName and resolveName(p.slot)) or p.ch
         if not nm or nm == "" or nm == "---" then nm = p.ch end
-        if not showSolo and #nm > 6 then nm = string.sub(nm, 1, 6) end
-        local dbmStr = tostring(levelToDbm(p.lastLvl)) .. "dB"
-        local txt = nm .. " " .. dbmStr
+        if not showSolo and #nm > 8 then nm = string.sub(nm, 1, 8) end
+        local txt = showSolo and (nm .. "  " .. tostring(levelToDbm(p.lastLvl)) .. " dBm") or nm
         lcd.drawText(lx + 11, cardY + 7, txt, SMLSIZE + (p.above and C.GREEN or C.TEXT))
-        lx = lx + 16 + _P.measureTextW(txt, SMLSIZE, false) + (showSolo and 12 or 6)
+        lx = lx + 16 + _P.measureTextW(txt, SMLSIZE, false) + (showSolo and 12 or 10)
       end
     end
   end
@@ -408,22 +421,16 @@ function M.drawColor(sig, ctx)
             local x = cx + math.floor((baseOffset + k - 1 - frac) * stepX + 0.5)
             if x < cx then x = cx elseif x > cx + cw then x = cx + cw end
             local y = lvlToY(lvl)
-            if showSolo and lcd.drawPoint and (k % 2 == 0) then
-              local fillCol = (lvl >= sig.enterLvl) and C.GREEN_BG or C.SURF2
-              for fy = y + 2, cy + ch - 2, 3 do
-                lcd.drawPoint(x, fy, fillCol)
-              end
-            end
             if prevX and lcd.drawPoint then
               local segCol = (showSolo and lvl >= sig.enterLvl) and C.GREEN or col
               pixLine(prevX, prevY, x, y, segCol)
-              if y > cy then pixLine(prevX, prevY - 1, x, y - 1, segCol) end
+              if showSolo and y > cy then pixLine(prevX, prevY - 1, x, y - 1, segCol) end
             end
             prevX, prevY = x, y
           end
           -- Smoothly interpolated live tip extending to the right edge
           local tipX, tipY = prevX, prevY
-          if prevX and p.pending and p.pending[1] and frac > 0.05 then
+          if prevX and p.pending and p.pending[1] and frac > 0.02 then
             local nextLvl = p.pending[1]
             local interpLvl = p.lastLvl + (nextLvl - p.lastLvl) * frac
             tipX = cx + cw
@@ -431,7 +438,7 @@ function M.drawColor(sig, ctx)
             if lcd.drawPoint then
               local segCol = (showSolo and interpLvl >= sig.enterLvl) and C.GREEN or col
               pixLine(prevX, prevY, tipX, tipY, segCol)
-              if tipY > cy then pixLine(prevX, prevY - 1, tipX, tipY - 1, segCol) end
+              if showSolo and tipY > cy then pixLine(prevX, prevY - 1, tipX, tipY - 1, segCol) end
             end
           end
           if tipX and lcd.drawPoint then

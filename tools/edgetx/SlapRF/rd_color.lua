@@ -1767,7 +1767,7 @@ local function pollTelemetry()
 
   local fastScan = (not hasEverConnected) or offlineNow
   local isSigTab = (not wizMode) and (not wifiMgr.open) and (tab == 8)
-  local pollPeriod = kbMode and 90 or (isSigTab and 15 or (fastScan and 55 or 35))
+  local pollPeriod = kbMode and 90 or (isSigTab and 10 or (fastScan and 55 or 35))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, poff = activePollTarget()
