@@ -155,15 +155,15 @@
       : (d.configuredHost || 'Searching…');
     setStatusSub($('stSrvSub'), d.connected ? 'good' : 'warn', d.mode === 'race' ? 'Race' : 'Practice');
     $('stUid').textContent = d.uid ? fmtUid(d.uid) : 'Locked';
-    setStatusSub($('stUidSub'), d.uidSynced ? 'good' : 'warn', d.uidSynced ? 'From radio' : 'Not synced');
+    setStatusSub($('stUidSub'), d.uidSynced ? 'good' : '', d.uidSynced ? 'From radio' : 'Not synced');
     const up = $('uidPill');
     up.textContent = d.uidSynced ? 'Synced' : 'Not synced';
-    up.className = 'badge ' + (d.uidSynced ? 'badge-good' : 'badge-warn');
+    up.className = 'badge' + (d.uidSynced ? ' badge-good' : '');
     $('stHeap').textContent = Math.round((d.freeHeap || 0) / 1024) + ' KB';
     $('stSaved').textContent = (d.savedCount || 0) + ' saved network' + (d.savedCount === 1 ? '' : 's');
     const ap = $('authPill');
     ap.textContent = d.hasAuth ? 'Configured' : 'None';
-    ap.className = 'badge' + (d.hasAuth ? ' badge-accent' : '');
+    ap.className = 'badge' + (d.hasAuth ? ' badge-info' : '');
     if (!$('sHost').matches(':focus')) $('sHost').value = d.configuredHost || '';
     if (!$('sPort').matches(':focus')) $('sPort').value = d.configuredPort || 8090;
     return d;

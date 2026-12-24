@@ -470,19 +470,29 @@ button {
   white-space: nowrap;
 }
 
+/* Pill palette mirrors web .race-state-pill: gray (default), green, sky blue, indigo. No amber or red pills. */
 .badge-good {
-  background: color-mix(in srgb, var(--good) 14%, transparent);
+  background: rgba(52, 211, 153, 0.14);
   color: var(--good);
 }
 
-.badge-warn {
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
-  color: var(--warn);
+.badge-info {
+  background: rgba(56, 189, 248, 0.11);
+  color: #7dd3fc;
 }
 
-.badge-accent {
-  background: var(--accent-soft);
-  color: var(--accent);
+.badge-purple {
+  background: rgba(129, 140, 248, 0.12);
+  color: #a5b4fc;
+}
+
+@media (prefers-color-scheme: light) {
+  .badge-info {
+    color: #0369a1;
+  }
+  .badge-purple {
+    color: #4f46e5;
+  }
 }
 
 .dot {

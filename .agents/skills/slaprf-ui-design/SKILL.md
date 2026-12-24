@@ -94,8 +94,17 @@ comment saying where they come from. Do not "approximate" them.
 ### 1.7 Status as indicators, not bare words
 - Show state with an indicator first: an 8px `.dot` LED (`.dot.is-live` + `--c` tone, hollow / dim when off) before
   the item name, or a 3px vertical light bar on the row's left edge for selected / active rows.
-- If a word is needed, put it in a **colored pill whose color matches the state**: `.badge-good` "Synced",
-  `.badge-warn` "Not synced", `.badge-accent` for active/selected, neutral `.badge` for plain info like "Saved".
+- If a word is needed, put it in a **colored pill whose color matches the state**. The pill palette is the one in
+  `.race-state-pill` (`views.css`), and only these four:
+  | Pill | Use | Examples |
+  | :--- | :--- | :--- |
+  | Gray (default `.badge`, `is-waiting` / `is-ready`) | Neutral or inactive state, plain info | Locked, Not synced, Saved, Ready |
+  | Green (`.badge-good`, `is-live` / `is-done`) | Healthy, live, complete | Synced, Live, Connected device |
+  | Sky blue (`is-review`, `rgba(56,189,248,.11)` + `#7dd3fc`) | Informational / configured / under review | Configured, Review |
+  | Indigo (`is-paused`, `rgba(129,140,248,.12)` + `#a5b4fc`) | Paused / held / reference | Paused, Reference |
+- Do **not** use amber (`.badge-warn`, "poop" yellow-brown) or volt (`.badge-accent`) pills for ordinary states, and
+  never red pills. Amber appears only in rare true-warning cases (for example a scratched lap); "locked" or
+  "not synced" are not warnings, they are gray.
 - Never print bare status text such as "Connected", "Online", "Offline", "Synced" in `--text-3` meta. Meta text is
   for facts (RSSI, IP, counts), not state.
 
@@ -119,7 +128,7 @@ comment saying where they come from. Do not "approximate" them.
 | `--text` / `-2` / `-3` | Values + titles / card titles + body / labels, hints, meta | — |
 | `--accent` | Armed-button icons, brand mark, focus ring (`--accent-line`), active progress, `.badge-accent`, settings `.btn-primary` | Text paragraphs, borders of whole cards, backgrounds |
 | `--good` | Live/online dots, "Synced"/"Connected" badges | Buttons |
-| `--warn` | Warning dots and badges, active-hazard state, locked notice tint (5% mix) | Buttons at rest |
+| `--warn` | Rare true warnings (scratched lap), active-hazard state | Buttons, ordinary status pills ("Locked" is gray) |
 | `--bad` | Data-level errors only (see 1.2) | Any control |
 
 Light theme swaps accent to Signal Cobalt (`#2563eb`). Always style with tokens so both themes work.
