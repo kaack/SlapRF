@@ -169,7 +169,6 @@ function M.drawKeyboard(ctx, now)
     ctx.closeKb()
   end, "KB_BACK", true, 6, C.SURF)
   lcd.drawText(50, P.vcenter(0, 36, P.FH_STD), meta.title, C.TEXT + BOLD)
-  ctx.drawPill(356, 6, 116, 24, meta.pill, C.ACCENT, C.ACC_BG, C.ACC_BORD, C.SURF)
 
   local isPass = (kb.mode == "wifi_pass" or kb.mode == "wifi_manual_pass" or kb.mode == "server_auth")
   local wm = ctx.wifiMgr
