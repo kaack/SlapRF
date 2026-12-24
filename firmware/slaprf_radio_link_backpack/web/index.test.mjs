@@ -199,13 +199,18 @@ test('consistency: title-bar actions share one style; status uses LEDs and pills
   assert.ok(!appJs.includes("makeBtn('btn btn-sm btn-ghost', '', 'Forget'"), 'Join and Forget are peers with one style');
 });
 
-test('consistency: every card footer action slot uses the same armed + icon style', () => {
-  const footerBtns = [...html.matchAll(/<div class="actions">([\s\S]*?)<\/div>/g)]
-    .flatMap((m) => [...m[1].matchAll(/<button[^>]*>/g)].map((b) => b[0]));
-  assert.ok(footerBtns.length >= 5);
-  for (const tag of footerBtns) {
-    assert.match(tag, /class="btn btn-armed"/, `footer action must be .btn.btn-armed: ${tag}`);
-    assert.match(tag, /data-icon="[a-z]+"/, `footer action must have an icon: ${tag}`);
+test('consistency: every card footer primary action uses the same armed + icon style', () => {
+  const actionGroups = [...html.matchAll(/<div class="actions">([\s\S]*?)<\/div>/g)];
+  assert.ok(actionGroups.length >= 5);
+  for (const m of actionGroups) {
+    const btns = [...m[1].matchAll(/<button[^>]*>/g)].map((b) => b[0]);
+    assert.ok(btns.length >= 1);
+    const primary = btns[btns.length - 1];
+    assert.match(primary, /class="btn btn-armed"/, `footer primary action must be .btn.btn-armed: ${primary}`);
+    assert.match(primary, /data-icon="[a-z]+"/, `footer primary action must have an icon: ${primary}`);
+    for (const sec of btns.slice(0, -1)) {
+      assert.ok(!sec.includes('data-icon'), `secondary footer button next to primary must be text-only: ${sec}`);
+    }
   }
 });
 
@@ -232,9 +237,10 @@ test('Wi-Fi uses one combobox + password card, like the flasher (no separate nea
   assert.match(appJs, /scan\.innerHTML = iconSvg\('search'/, 'inline scan button uses the magnifier icon');
 });
 
-test('trash icon is reserved for irreversible deletion; reversible clears use ban / close', () => {
+test('trash icon is reserved for irreversible deletion; reversible clears have no trash icon', () => {
   assert.ok(!/data-icon="trash"/.test(html), 'Clear synced UID is reversible (retype the phrase): no trash icon');
-  assert.match(html, /id="resetUidBtn"[^>]*data-icon="ban"/);
+  assert.match(html, /id="resetUidBtn"[^>]*>Clear synced UID<\/button>/);
+  assert.match(html, /id="syncUidBtn"[^>]*data-icon="reset"/);
 });
 
 test('icon-only buttons use the largest icon that fits their box', () => {
@@ -485,4 +491,68 @@ test('applyPhrase posts phrase and updates cached X-Backpack-Key', async () => {
   assert.equal(posted[0].url, './set-phrase');
   assert.equal(posted[0].body, 'phrase=oneeyefpv');
   assert.equal(storage.get('bpKey'), '44F381E29B0D');
+});
+
+test('unsynced backpack opens full admin UI without login and disables Clear synced UID', async () => {
+  const { api, elements } = loadPortal(async () => ({
+    status: 200,
+    json: async () => ({
+      version: 'SlapRF-Link 1.10',
+      uid: '4CEBD6CBB607',
+      uidSynced: false,
+      adminUnlocked: true,
+      apActive: false,
+      ssid: 'NETGEAR38',
+      ip: '192.168.1.28',
+      rssi: -58,
+      connected: true,
+      discoveredIp: '192.168.1.26',
+      serverPort: 8090,
+      freeHeap: 40960,
+      savedCount: 1,
+    }),
+  }));
+
+  await api.refreshStatus();
+  assert.equal(elements.get('lockBar').classList.contains('is-visible'), false);
+  assert.equal(elements.get('adminArea').hidden, false);
+  assert.equal(elements.get('uidPill').textContent, 'Not synced');
+  assert.equal(elements.get('resetUidBtn').disabled, true);
+});
+
+test('syncUidFromRadio posts to ./sync-uid and caches synced UID as X-Backpack-Key', async () => {
+  const calls = [];
+  const { api, elements, storage } = loadPortal(async (url, opts = {}) => {
+    calls.push({ url, method: opts.method || 'GET' });
+    if (url === './sync-uid') {
+      return {
+        status: 200,
+        json: async () => ({
+          status: 'ok',
+          uid: '44F381E29B0D',
+          uidSynced: true,
+          bindSeq: 1,
+          adminUnlocked: true,
+        }),
+      };
+    }
+    return {
+      status: 200,
+      json: async () => ({
+        version: 'SlapRF-Link 1.10',
+        uid: '44F381E29B0D',
+        uidSynced: true,
+        bindSeq: 1,
+        adminUnlocked: true,
+        ip: '192.168.1.28',
+      }),
+    };
+  });
+
+  await api.syncUidFromRadio();
+  assert.equal(calls[0].url, './sync-uid');
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(storage.get('bpKey'), '44F381E29B0D');
+  assert.equal(elements.get('resetUidBtn').disabled, false);
+  assert.match(elements.get('toast').textContent, /44:F3:81:E2:9B:0D/);
 });

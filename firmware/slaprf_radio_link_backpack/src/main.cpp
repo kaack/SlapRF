@@ -255,11 +255,13 @@ static bool extractJsonUidHex(const char *json, char *outHex13)
 
 static bool gElrsUidSynced = false;
 static bool gWifiAdminUnlocked = false;
+static uint32_t gWebSyncReqUntilMs = 0;
+static uint32_t gBindSeq = 0;
 
 static bool isBackpackAdminAuthorized()
 {
-  if (gApActive || gWifiAdminUnlocked) return true;
-  if (gCfg.uidHex[0] == 0) return false;
+  if (gApActive || gWifiAdminUnlocked || !gElrsUidSynced) return true;
+  if (gCfg.uidHex[0] == 0) return true;
   String k = gWeb.header("X-Backpack-Key");
   k.trim();
   k.replace(":", "");
@@ -922,6 +924,8 @@ static void processMspByteFromELRS(uint8_t c)
           snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X",
                    u0, payBuf[1], payBuf[2], payBuf[3], payBuf[4], payBuf[5]);
           gElrsUidSynced = true;
+          gWebSyncReqUntilMs = 0;
+          gBindSeq++;
           saveConfigToEEPROM();
           logBpTrace("MSP_BIND %s", gCfg.uidHex);
         }
@@ -976,7 +980,7 @@ static uint8_t computeBpFlags(uint32_t now)
 static void sendLocalLinkStatusToRadio()
 {
   uint32_t now = millis();
-  uint8_t pkt[43];
+  uint8_t pkt[44];
   memset(pkt, 0, sizeof(pkt));
   pkt[0] = 'S';
   pkt[1] = PAGE_BP_LINK;
@@ -1040,6 +1044,10 @@ static void sendLocalLinkStatusToRadio()
       pkt[36 + i] = (uint8_t)strtoul(bStr, nullptr, 16);
     }
     pkt[42] = 0x55;
+  }
+  if (gWebSyncReqUntilMs != 0 && (int32_t)(gWebSyncReqUntilMs - now) > 0)
+  {
+    pkt[43] = 0x01; // bit 0: web portal requested ELRS UID sync from radio
   }
 
   sendCrsfToRadio(pkt, sizeof(pkt));
@@ -1963,10 +1971,11 @@ static String buildStatusJson(bool includeUid = false)
   bool live = gServerKnown && ((millis() - gLastOkMs) < 5000);
   String activeSsid = wifiUp ? WiFi.SSID() : String(gCfg.wifiSsid);
 
-  char buf[640];
+  bool syncPending = (gWebSyncReqUntilMs != 0 && (int32_t)(gWebSyncReqUntilMs - millis()) > 0);
+  char buf[700];
   snprintf(
     buf, sizeof(buf),
-    "{\"version\":\"%s\",%s\"uidSynced\":%s,\"adminUnlocked\":%s,\"apActive\":%s,\"apSsid\":\"%s\",\"hasAuth\":%s,"
+    "{\"version\":\"%s\",%s\"uidSynced\":%s,\"bindSeq\":%lu,\"syncPending\":%s,\"adminUnlocked\":%s,\"apActive\":%s,\"apSsid\":\"%s\",\"hasAuth\":%s,"
     "\"ssid\":\"%s\",\"savedCount\":%u,\"ip\":\"%u.%u.%u.%u\",\"rssi\":%d,"
     "\"configuredHost\":\"%s\",\"configuredPort\":%u,\"discoveredIp\":\"%u.%u.%u.%u\","
     "\"serverPort\":%u,\"connected\":%s,\"authRequired\":%s,\"mode\":\"%s\",\"label\":\"%s\","
@@ -1974,6 +1983,8 @@ static String buildStatusJson(bool includeUid = false)
     SLAPRF_BP_VERSION,
     includeUid ? (String("\"uid\":\"") + gCfg.uidHex + "\",").c_str() : "",
     gElrsUidSynced ? "true" : "false",
+    (unsigned long)gBindSeq,
+    syncPending ? "true" : "false",
     includeUid ? "true" : "false",
     gApActive ? "true" : "false",
     jsonEsc(gApSsid).c_str(),
@@ -2248,9 +2259,21 @@ static void setupWebRoutes()
     WiFi.macAddress(mac);
     snprintf(gCfg.uidHex, sizeof(gCfg.uidHex), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     gElrsUidSynced = false;
+    gWebSyncReqUntilMs = 0;
     saveConfigToEEPROM();
     logBpTrace("RESET_UID %s", gCfg.uidHex);
     gWeb.send(200, "application/json", buildStatusJson(true));
+  });
+
+  gWeb.on("/sync-uid", HTTP_POST, []() {
+    if (!isBackpackAdminAuthorized())
+    {
+      gWeb.send(401, "application/json", "{\"status\":\"error\",\"msg\":\"Unauthorized\"}");
+      return;
+    }
+    gWebSyncReqUntilMs = millis() + 30000;
+    logBpTrace("WEB_SYNC_REQ");
+    gWeb.send(200, "application/json", String("{\"status\":\"waiting\",\"bindSeq\":") + String((unsigned long)gBindSeq) + "}");
   });
   gWeb.on("/trace", HTTP_GET, []() {
     if (!isBackpackAdminAuthorized())

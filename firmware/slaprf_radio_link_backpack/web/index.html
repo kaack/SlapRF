@@ -85,9 +85,12 @@
           <span class="badge" id="uidPill">—</span>
         </header>
         <div class="card-body">
-          <p class="card-desc">Type the same binding phrase you use in ExpressLRS. SlapRF uses it to recognize this radio and link it to your pilot profile. It saves when you leave the field or press Enter.</p>
+          <p class="card-desc">Type the same binding phrase you use in ExpressLRS, or sync it from your radio. It saves when you leave the field or press Enter.</p>
           <label class="field"><span>Binding phrase</span><div class="field-wrap"><input class="input mono" id="phraseIn" type="password" placeholder="Your ELRS binding phrase" autocomplete="off" spellcheck="false" data-clearable data-revealable /></div></label>
-          <div class="actions"><button class="btn btn-armed" id="resetUidBtn" type="button" data-icon="ban"><span>Clear synced UID</span></button></div>
+          <div class="actions">
+            <button class="btn" id="resetUidBtn" type="button">Clear synced UID</button>
+            <button class="btn btn-armed" id="syncUidBtn" type="button" data-icon="reset"><span>Sync from radio</span></button>
+          </div>
         </div>
       </div>
 

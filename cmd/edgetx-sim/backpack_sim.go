@@ -33,6 +33,7 @@ type simBackpack struct {
 	apSsid         string
 	uidHex         string
 	uidSynced      bool
+	bindSeq        int
 	ssid           string
 	savedNets      []simSavedWifi
 	scanNets       []simScanNet
@@ -74,7 +75,7 @@ func (b *simBackpack) logf(format string, args ...any) {
 }
 
 func (b *simBackpack) isAuthedLocked(r *http.Request) bool {
-	if b.apActive || b.adminUnlocked {
+	if b.apActive || b.adminUnlocked || !b.uidSynced {
 		return true
 	}
 	key := strings.TrimSpace(r.Header.Get("X-Backpack-Key"))
@@ -93,6 +94,8 @@ func (b *simBackpack) statusMapLocked(authed bool) map[string]any {
 	out := map[string]any{
 		"version":        "SlapRF-Link 1.10 (Sim)",
 		"uidSynced":      b.uidSynced,
+		"bindSeq":        b.bindSeq,
+		"syncPending":    false,
 		"adminUnlocked":  authed,
 		"apActive":       b.apActive,
 		"apSsid":         b.apSsid,
@@ -311,6 +314,26 @@ func registerBackpackSimRoutes(mux *http.ServeMux, webDir string) *simBackpack {
 		bp.uidSynced = false
 		bp.logf("RESET_UID %s", bp.uidHex)
 		writeJSON(w, http.StatusOK, bp.statusMapLocked(true))
+	})
+
+	mux.HandleFunc("/backpack/sync-uid", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"status": "error"})
+			return
+		}
+		bp.mu.Lock()
+		defer bp.mu.Unlock()
+		if !bp.isAuthedLocked(r) {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"status": "error", "msg": "Unauthorized"})
+			return
+		}
+		bp.uidHex = "44F381E29B0D"
+		bp.uidSynced = true
+		bp.bindSeq++
+		bp.logf("MSP_BIND %s", bp.uidHex)
+		st := bp.statusMapLocked(true)
+		st["status"] = "ok"
+		writeJSON(w, http.StatusOK, st)
 	})
 
 	mux.HandleFunc("/backpack/trace", func(w http.ResponseWriter, r *http.Request) {

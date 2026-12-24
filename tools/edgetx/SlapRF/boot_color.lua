@@ -631,6 +631,9 @@ local function parseBackpackStatus(d)
   if #d >= 45 and (d[45] or 0) == 0x55 then
     st.radioUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", d[39] or 0, d[40] or 0, d[41] or 0, d[42] or 0, d[43] or 0, d[44] or 0)
   end
+  if #d >= 46 and bit32.btest(d[46] or 0, 0x01) then
+    st.webSyncRequested = true
+  end
   if wifiMgr.open and wifiMgr.joinPhase == 1 then
     if bpWifiState == 3 and (now - (wifiMgr.joinStartTick or 0)) >= 150 then
       wifiMgr.joinPhase = 0
@@ -716,6 +719,11 @@ local function startElrsUidSync()
 end
 
 local function stepElrsUidSync(now)
+  if st.webSyncRequested and st.elrsSyncPhase == 0 then
+    st.webSyncRequested = false
+    startElrsUidSync()
+    return
+  end
   if st.elrsSyncPhase == 0 or not crossfireTelemetryPush then return end
   if st.elrsSyncPhase == 1 then
     local done = (st.elrsScanDir == -1) and (st.elrsScanIdx < 1) or (st.elrsScanIdx > (st.elrsScanLimit or 48))

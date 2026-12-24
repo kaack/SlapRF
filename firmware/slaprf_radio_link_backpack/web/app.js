@@ -185,6 +185,8 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     const up = $('uidPill');
     up.textContent = d.uidSynced ? 'Synced' : 'Not synced';
     up.className = 'badge' + (d.uidSynced ? ' badge-good' : '');
+    const resetBtn = $('resetUidBtn');
+    if (resetBtn) resetBtn.disabled = !d.uidSynced;
     $('stHeap').textContent = Math.round((d.freeHeap || 0) / 1024) + ' KB';
     $('stSaved').textContent = (d.savedCount || 0) + ' saved network' + (d.savedCount === 1 ? '' : 's');
     const ap = $('authPill');
@@ -389,6 +391,75 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     await api('./reset-uid', { method: 'POST' });
     toast('UID cleared.');
     refreshStatus();
+  }
+
+  let syncPollTimer = null;
+
+  function stopSyncUi() {
+    if (syncPollTimer) {
+      clearTimeout(syncPollTimer);
+      syncPollTimer = null;
+    }
+    const btn = $('syncUidBtn');
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove('is-spinning');
+      setBtnLabel(btn, 'Sync from radio');
+    }
+  }
+
+  async function syncUidFromRadio() {
+    const btn = $('syncUidBtn');
+    stopSyncUi();
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add('is-spinning');
+      setBtnLabel(btn, 'Syncing…');
+    }
+    try {
+      const r = await api('./sync-uid', { method: 'POST' });
+      const d = await r.json();
+      if (d.status === 'ok' && d.uid) {
+        bpKey = d.uid;
+        try {
+          sessionStorage.setItem('bpKey', bpKey);
+        } catch (_) {}
+        if ($('keyIn')) $('keyIn').value = bpKey;
+        stopSyncUi();
+        toast('UID synced: ' + fmtUid(d.uid) + '.');
+        await refreshStatus();
+        return d;
+      }
+      const startSeq = Number(d.bindSeq || 0);
+      const deadline = Date.now() + 30000;
+      toast('Waiting for radio… Open SlapRF on the radio or tap Bind in ExpressLRS.');
+      const poll = async () => {
+        try {
+          const st = await refreshStatus();
+          if (st && Number(st.bindSeq || 0) > startSeq && st.uid) {
+            bpKey = st.uid;
+            try {
+              sessionStorage.setItem('bpKey', bpKey);
+            } catch (_) {}
+            if ($('keyIn')) $('keyIn').value = bpKey;
+            stopSyncUi();
+            toast('UID synced: ' + fmtUid(st.uid) + '.');
+            return;
+          }
+        } catch (_) {}
+        if (Date.now() >= deadline) {
+          stopSyncUi();
+          toast('No radio bind received. Open SlapRF on the radio or tap Bind in ExpressLRS.');
+          return;
+        }
+        syncPollTimer = setTimeout(poll, 750);
+      };
+      syncPollTimer = setTimeout(poll, 750);
+      return d;
+    } catch (e) {
+      stopSyncUi();
+      throw e;
+    }
   }
 
   async function saveServer() {
@@ -682,6 +753,7 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
       joinWifiBtn: joinWifi,
       refreshSavedBtn: loadSaved,
       resetUidBtn: resetUid,
+      syncUidBtn: () => syncUidFromRadio().catch(() => {}),
       saveServerBtn: saveServer,
       saveAuthBtn: saveAuth,
       otaBtn: uploadOta,
@@ -744,6 +816,7 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     forgetWifi,
     applyPhrase,
     resetUid,
+    syncUidFromRadio,
     saveServer,
     saveAuth,
     clearAuth,
