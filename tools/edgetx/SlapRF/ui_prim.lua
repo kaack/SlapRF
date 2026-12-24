@@ -248,7 +248,25 @@ function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter, keepBorder)
     end
     return
   end
-  M.drawAARoundRect(x, y, w, h, rad, bg, effRim, out)
+  local pt = lcd.drawPoint
+  local x1, y1 = x + w - 1, y + h - 1
+  if effRim == bg then
+    lcd.drawFilledRectangle(x, y, w, h, bg)
+    if pt then
+      pt(x, y, out); pt(x1, y, out); pt(x + 1, y, out); pt(x1 - 1, y, out); pt(x, y + 1, out); pt(x1, y + 1, out)
+      pt(x, y1, out); pt(x1, y1, out); pt(x + 1, y1, out); pt(x1 - 1, y1, out); pt(x, y1 - 1, out); pt(x1, y1 - 1, out)
+    end
+  elseif not pt then
+    lcd.drawFilledRectangle(x, y, w, h, effRim)
+    lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, bg)
+  else
+    lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, bg)
+    for px = x + 2, x1 - 2 do pt(px, y, effRim); pt(px, y1, effRim) end
+    for py = y + 2, y1 - 2 do pt(x, py, effRim); pt(x1, py, effRim) end
+    pt(x, y, out); pt(x1, y, out); pt(x + 1, y, out); pt(x1 - 1, y, out); pt(x, y + 1, out); pt(x1, y + 1, out)
+    pt(x, y1, out); pt(x1, y1, out); pt(x + 1, y1, out); pt(x1 - 1, y1, out); pt(x, y1 - 1, out); pt(x1, y1 - 1, out)
+    pt(x + 1, y + 1, effRim); pt(x1 - 1, y + 1, effRim); pt(x + 1, y1 - 1, effRim); pt(x1 - 1, y1 - 1, effRim)
+  end
 end
 
 function M.drawChevron(cx, cy, dir, halfH, col)
@@ -1287,48 +1305,29 @@ function M.drawSwitch(x, y, isOn, isDisabled, isFocused, rowBg)
   end
 end
 
--- 1-LVGL-op rounded rectangle with crisp exact-color 3-pixel keycap corners (identical to keyboard drawKeyCap:
--- zero RGB565 blended corner halo/overspill on physical 16-bit LCDs, zero gaps, zero banding!).
+-- Exact rounded rectangle with ZERO lcd.drawPoint calls, ZERO corner overdraw, and ZERO pixel overdraw!
+-- Leaves all 4 outer corner tips (0,0) untouched so the true background underneath always shows
+-- through cleanly on every EdgeTX version and LCD panel!
 function M.drawAARoundRect(x, y, w, h, sz, fillCol, rimCol, outCol)
   if w <= 2 or h <= 2 then return end
-  local pt = lcd.drawPoint
+  local fillRect = lcd.drawFilledRectangle
+  local dLine = lcd.drawLine
+  if w < 4 or h < 4 then
+    fillRect(x, y, w, h, fillCol)
+    return
+  end
   local x1, y1 = x + w - 1, y + h - 1
-  local out = outCol or cSurfExact or fillCol
   if rimCol == fillCol then
-    lcd.drawFilledRectangle(x, y, w, h, fillCol)
-    if pt then
-      pt(x,     y,     out); pt(x1,     y,     out)
-      pt(x + 1, y,     out); pt(x1 - 1, y,     out)
-      pt(x,     y + 1, out); pt(x1,     y + 1, out)
-      pt(x,     y1,    out); pt(x1,     y1,    out)
-      pt(x + 1, y1,    out); pt(x1 - 1, y1,    out)
-      pt(x,     y1 - 1, out); pt(x1,    y1 - 1, out)
-    end
+    fillRect(x + 1, y, w - 2, h, fillCol)
+    dLine(x, y + 1, x, y1 - 1, SOLID, fillCol)
+    dLine(x1, y + 1, x1, y1 - 1, SOLID, fillCol)
     return
   end
-  if not pt then
-    lcd.drawFilledRectangle(x, y, w, h, rimCol)
-    lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, fillCol)
-    return
-  end
-  -- 1 single LVGL op for the interior fill + exact 1px rim & crisp 3-pixel corners via 0-op drawPoint!
-  lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, fillCol)
-  for px = x + 2, x1 - 2 do
-    pt(px, y, rimCol)
-    pt(px, y1, rimCol)
-  end
-  for py = y + 2, y1 - 2 do
-    pt(x, py, rimCol)
-    pt(x1, py, rimCol)
-  end
-  pt(x,     y,     out); pt(x1,     y,     out)
-  pt(x + 1, y,     out); pt(x1 - 1, y,     out)
-  pt(x,     y + 1, out); pt(x1,     y + 1, out)
-  pt(x,     y1,    out); pt(x1,     y1,    out)
-  pt(x + 1, y1,    out); pt(x1 - 1, y1,    out)
-  pt(x,     y1 - 1, out); pt(x1,    y1 - 1, out)
-  pt(x + 1, y + 1,  rimCol); pt(x1 - 1, y + 1,  rimCol)
-  pt(x + 1, y1 - 1, rimCol); pt(x1 - 1, y1 - 1, rimCol)
+  fillRect(x + 1, y + 1, w - 2, h - 2, fillCol)
+  dLine(x + 1, y, x1 - 1, y, SOLID, rimCol)
+  dLine(x + 1, y1, x1 - 1, y1, SOLID, rimCol)
+  dLine(x, y + 1, x, y1 - 1, SOLID, rimCol)
+  dLine(x1, y + 1, x1, y1 - 1, SOLID, rimCol)
 end
 
 -- Dynamic-width zero-banding RGB565 anti-aliased rounded status & action pill (1 LVGL op + native EdgeTX font!)

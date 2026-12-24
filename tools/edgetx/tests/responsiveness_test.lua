@@ -470,7 +470,7 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
   rd.run(EVT_VIRTUAL_ENTER, nil)
   nowTick = nowTick + 4
   local subStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
-  assertTrue(subStep.lvgl > 0 and subStep.lvgl <= 22, "RD Roster inline sub-control wheel step must partial-repaint 1 row (got " .. tostring(subStep.lvgl) .. ")")
+  assertTrue(subStep.lvgl > 0 and subStep.lvgl <= 26, "RD Roster inline sub-control wheel step must partial-repaint 1 row (got " .. tostring(subStep.lvgl) .. ")")
   assertTrue(subStep.pixels < 26000, "RD Roster inline sub-control must repaint < 26,000 px")
 
   -- 3) Exit inline edit -> exit roster list -> return to Menu and open Flight Queue (tab == 6)
@@ -501,7 +501,7 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
   -- Jog-wheel step on Queue rows + inline [+ Queue / - Dequeue] <-> [AWY|RDY] sub-control cycling
   nowTick = nowTick + 4
   local qStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
-  assertTrue(qStep.lvgl > 0 and qStep.lvgl <= 36, "RD Queue wheel step must partial-repaint (got lvgl=" .. tostring(qStep.lvgl) .. ")")
+  assertTrue(qStep.lvgl > 0 and qStep.lvgl <= 40, "RD Queue wheel step must partial-repaint (got lvgl=" .. tostring(qStep.lvgl) .. ")")
   assertTrue(qStep.pixels < 50000, "RD Queue wheel step must not full-screen wipe")
   nowTick = nowTick + 4
   rd.run(EVT_VIRTUAL_ENTER, nil)
@@ -1113,8 +1113,8 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
         prim.drawStadiumPill(10, 70, 26, 16, "PB", lcd.RGB(52, 211, 153), lcd.RGB(18, 42, 34), 0, 0, false)
       end)
     end)
-    assertEq(p1Ops.lvgl, 6, "3 RGB565 AA pills must use exactly 6 LVGL ops (1 fillRect + 1 drawText each, zero ARGB4444 cap bitmaps)")
-    assertTrue(p1Ops.pt > 100, "RGB565 AA pills must draw anti-aliased corners via direct-RAM drawPoint")
+    assertEq(p1Ops.pt, 0, "rounded pills must use 0 drawPoint calls so outer corner tips never clash with background")
+    assertTrue(p1Ops.lvgl > 0 and p1Ops.lvgl <= 18, "3 bordered RGB565 pills must stay within <= 18 LVGL ops (got " .. tostring(p1Ops.lvgl) .. ")")
     assertContains(pillTexts, "LIVE", "pill text must draw via native lcd.drawText")
     assertContains(pillTexts, "ELRS MATCH", "pill text must draw via native lcd.drawText")
     assertContains(pillTexts, "PB", "PB pill text must draw via native lcd.drawText")
@@ -1172,7 +1172,7 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
 
     -- Regression: unfocusing drawRoleSwitcher & repaintBoxBorder must leave ZERO stale neon Volt corner dots
     local fb = {}
-    local origPt, origF = lcd.drawPoint, lcd.drawFilledRectangle
+    local origPt, origF, origL = lcd.drawPoint, lcd.drawFilledRectangle, lcd.drawLine
     lcd.drawPoint = function(px, py, col)
       fb[py * 512 + px] = col
       return origPt(px, py, col)
@@ -1182,6 +1182,14 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
         for px = rx, rx + rw - 1 do fb[py * 512 + px] = col end
       end
       return origF(rx, ry, rw, rh, col)
+    end
+    lcd.drawLine = function(x1, y1, x2, y2, pat, col)
+      if x1 == x2 then
+        for py = math.min(y1, y2), math.max(y1, y2) do fb[py * 512 + x1] = col end
+      elseif y1 == y2 then
+        for px = math.min(x1, x2), math.max(x1, x2) do fb[y1 * 512 + px] = col end
+      end
+      return origL(x1, y1, x2, y2, pat, col)
     end
     local rBtns = {}
     local rIdx = prim.drawRoleSwitcher(rBtns, 1, 250, 6, 112, false, segC, function() end, true)
@@ -1193,11 +1201,12 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
       end
     end
     assertEq(staleRoleDots, 0, "unfocused DIR|PILOT switcher must leave 0 neon Volt corner dots")
-    -- Also assert borderless drawAARoundRect fills (4,0)/(0,4) and (3,0)/(0,3) with zero corner notches!
-    assertEq(fb[6 * 512 + (250 + 4)], segC.BG, "borderless r=5 track must fill (4,0) with no corner gap")
-    assertEq(fb[(6 + 4) * 512 + 250], segC.BG, "borderless r=5 track must fill (0,4) with no corner gap")
-    assertEq(fb[8 * 512 + (252 + 3)], segC.SURF3, "borderless r=4 active tab must fill (3,0) with no corner gap")
-    assertEq(fb[(8 + 3) * 512 + 252], segC.SURF3, "borderless r=4 active tab must fill (0,3) with no corner gap")
+    -- Also assert borderless drawAARoundRect leaves (0,0) untouched and fills (4,0)/(0,4) and (3,0)/(0,3) with zero corner notches!
+    assertEq(fb[6 * 512 + 250], nil, "borderless switcher must leave outer corner tip (0,0) untouched so true background shows through")
+    assertEq(fb[6 * 512 + (250 + 4)], segC.BG, "borderless track must fill (4,0) with no corner gap")
+    assertEq(fb[(6 + 4) * 512 + 250], segC.BG, "borderless track must fill (0,4) with no corner gap")
+    assertEq(fb[8 * 512 + (252 + 3)], segC.SURF3, "borderless active tab must fill (3,0) with no corner gap")
+    assertEq(fb[(8 + 3) * 512 + 252], segC.SURF3, "borderless active tab must fill (0,3) with no corner gap")
 
     fb = {}
     prim.drawBox(10, 40, 120, 44, segC.SURF, segC.ACCENT, 8, segC.BG)
@@ -1208,7 +1217,7 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
         if fb[py * 512 + px] == segC.ACCENT then staleBoxDots = staleBoxDots + 1 end
       end
     end
-    lcd.drawPoint, lcd.drawFilledRectangle = origPt, origF
+    lcd.drawPoint, lcd.drawFilledRectangle, lcd.drawLine = origPt, origF, origL
     assertEq(staleBoxDots, 0, "unfocused repaintBoxBorder must leave 0 neon Volt corner dots")
   end)
 
