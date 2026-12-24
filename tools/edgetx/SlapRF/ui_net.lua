@@ -17,6 +17,14 @@ local function playKeyTap(freq, slope)
   end
 end
 
+-- Debounced caret blink: stays solid for 600ms after any wheel/key/touch activity,
+-- then blinks at ~1.1 Hz once idle so rapid back-to-back jog wheel steps never disappear.
+function M.kbBlinkOn(wm, now)
+  local elapsed = math.max(0, (now or 0) - (wm and wm.kbBlinkAnchor or 0))
+  if elapsed < 60 then return true end
+  return (math.floor((elapsed - 60) / 45) % 2) == 1
+end
+
 local function clampKbCursor(wm, kbText, kbMode)
   if not wm then return #kbText + 1 end
   if wm.kbLastMode ~= kbMode then
@@ -128,6 +136,7 @@ function M.handleKbEvent(ctx, event, touch)
         local dir = (event == EVT_VIRTUAL_NEXT) and 1 or -1
         idx = ((idx - 1 + dir) % #cs) + 1
         ctx.setKbText(applyCharAt(kbText, cur, string.sub(cs, idx, idx)))
+        wm.kbBlinkAnchor = getTime()
         if (kb.mode == "wifi_pass" or kb.mode == "wifi_manual_pass" or kb.mode == "server_auth") and not wm.kbReveal then
           wm.kbPeekUntil = getTime() + 90
         end
@@ -139,6 +148,7 @@ function M.handleKbEvent(ctx, event, touch)
       wm.kbCaretMode = true
       wm.kbEditPrev = nil
       wm.kbCursor = (cur >= #kbText) and math.min(maxLen, cur + 1) or cur
+      wm.kbBlinkAnchor = getTime()
       playKeyTap(1320, -10)
       return true
     end
@@ -208,7 +218,7 @@ function M.drawKeyboard(ctx, now)
   local maxFieldW = boxW - 16
   local cur = clampKbCursor(wm, kbText, kb.mode)
   local editing = (wm and wm.kbEditing == true)
-  local blinkOn = (math.floor(math.max(0, now - (wm and wm.kbBlinkAnchor or 0)) / 45) % 2 == 0)
+  local blinkOn = M.kbBlinkOn(wm, now)
   local textX0 = 16
 
   -- Compute proportional display chars & widths for natural letter spacing
@@ -393,7 +403,7 @@ function M.drawKeyboard(ctx, now)
   local function insertOrReplaceChar(ch, keyId, toneFreq)
     local curTxt = ctx.getKb().text or ""
     local cPos = clampKbCursor(wm, curTxt, ctx.getKb().mode)
-    if wm then wm.awaitingPass = false end
+    if wm then wm.awaitingPass = false; wm.kbBlinkAnchor = getTime() end
     markKeyActive(keyId)
     if wm and wm.kbEditing and cPos <= #curTxt then
       ctx.setKbText(applyCharAt(curTxt, cPos, ch))

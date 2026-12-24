@@ -1544,7 +1544,7 @@ local function run(event, touch)
   pollTick(now)
   if kbMode then
     if wifiMgr.kbEditing or wifiMgr.kbCaretMode then
-      local bp = math.floor(math.max(0, now - (wifiMgr.kbBlinkAnchor or 0)) / 45) % 2
+      local bp = _N.kbBlinkOn(wifiMgr, now) and 1 or 0
       if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
     end
     if (wifiMgr.kbActiveUntil or 0) > 0 and now >= wifiMgr.kbActiveUntil then
