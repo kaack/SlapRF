@@ -634,7 +634,7 @@ function M.drawWifiManager(ctx, now)
     end
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
     lcd.drawLine(0, 248, LCD_W, 248, SOLID, C.BORDER)
-    lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), joined and "Wi-Fi link verified - tap CONTINUE or wait to proceed" or "Joining selected 2.4 GHz Wi-Fi network...", (joined and C.GOOD or C.MUTED) + SMLSIZE)
+    lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), joined and "Wi-Fi link verified - press ENTER or tap CONTINUE to proceed" or "Joining selected 2.4 GHz Wi-Fi network...", (joined and C.GOOD or C.MUTED) + SMLSIZE)
     return
   end
 

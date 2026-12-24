@@ -347,3 +347,32 @@ test("ui_net.mergeWifiPage keeps existing rows during rescan and preserves stabl
   assertEq(wm.rows[2].ssid, "StrongerNet", "newly discovered network appended at row 2 below existing rows")
   assertEq(wm.rows[2].bpIdx, 0, "StrongerNet bpIdx=0")
 end)
+
+test("boot_color Wi-Fi connected screen waits for user CONTINUE instead of auto-dismissing", function()
+  local bc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  bc.init({})
+  nowTick = nowTick + 200
+  bc.run(0, nil) -- past splash into Wi-Fi screen
+  -- Seed 1 open network so tapping it starts joinPhase=1
+  local wf = { 0xEA, 0xCE, 0x53, 0x0F, 0, 0x01, 0, 0, 1, 0, 0x01, 50 }
+  local ss = "OpenTrack"
+  for i = 1, 20 do wf[12 + i] = (i <= #ss) and string.byte(ss, i) or 0 end
+  for i = 33, 56 do wf[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = wf }
+  nowTick = nowTick + 10
+  bc.run(0, nil)
+  nowTick = nowTick + 5
+  bc.run(EVT_VIRTUAL_ENTER, nil) -- join open network -> joinPhase=1
+  -- Server/backpack reports bpWifiState=1 (connected) after 130 ticks -> transitions to joinPhase=2 (WI-FI CONNECTED)
+  local bp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 55, 0x01, 0, 0, 192, 168, 1, 26, 0x9A, 0x1F }
+  for i = 20, 56 do bp[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp }
+  nowTick = nowTick + 130
+  local drawn = captureDrawText(function() bc.run(0, nil) end)
+  assertContains(drawn, "WI-FI CONNECTED", "should show WI-FI CONNECTED screen")
+  -- Advance 500 ticks (5 seconds) -> MUST still be on WI-FI CONNECTED waiting for CONTINUE!
+  nowTick = nowTick + 500
+  drawn = captureDrawText(function() bc.run(0, nil) end)
+  assertContains(drawn, "WI-FI CONNECTED", "WI-FI CONNECTED must stay visible until user presses CONTINUE")
+  assertContains(drawn, "CONTINUE", "CONTINUE button must remain visible")
+end)

@@ -603,7 +603,7 @@ local function parseBackpackStatus(d)
       showErrorModal("WI-FI FAILED", "Wrong password or unreachable AP", 2)
     elseif bpWifiState == 1 and (now - (wifiMgr.joinStartTick or 0)) >= 120 then
       wifiMgr.joinPhase = 2
-      wifiMgr.connectedUntilTick = now + 90
+      focusIdx = 0
     end
   end
   uiDirty = true
@@ -645,7 +645,7 @@ local function parseBackpackWifiList(d)
       showErrorModal("WI-FI FAILED", "Wrong password or unreachable AP", 2)
     elseif bpWifiState == 1 and (now - (wifiMgr.joinStartTick or 0)) >= 120 then
       wifiMgr.joinPhase = 2
-      wifiMgr.connectedUntilTick = now + 90
+      focusIdx = 0
     end
   end
   uiDirty = true
@@ -1530,10 +1530,6 @@ local function run(event, touch)
   drainCRSF()
   if not splashDone and (now - bootTick) >= SPLASH_TICKS then
     splashDone = true; uiDirty = true
-  end
-  if wifiMgr.open and wifiMgr.joinPhase == 2 and now >= (wifiMgr.connectedUntilTick or 0) then
-    wifiMgr.open = false; wifiMgr.startup = false; wifiMgr.joinPhase = 0
-    step = 2; st.pickingPilot = false; focusIdx = 0; lastPollTick = 0; uiDirty = true
   end
   if event ~= 0 then
     local isSlide = (EVT_TOUCH_SLIDE and event == EVT_TOUCH_SLIDE)
