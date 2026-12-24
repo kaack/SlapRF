@@ -1502,7 +1502,7 @@ local function drawColorWizardScreen(now)
         lastPollTick = 0
       end, "CLAIM_FILTER_CLR", true, 6)
     end
-    addIconBtn(340, 42, 132, 30, "ADD PILOT", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+    addIconBtn(340, 42, 132, 30, "ADD PILOT", "plus", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
       openKeyboard("callsign", flt)
     end, "WIZ_NEW_PILOT", true, 6)
 
@@ -1903,7 +1903,7 @@ local function drawColorUI(now)
     lcd.drawText(22, 52, clipStr(me.name, 18), C_TEXT + MIDSIZE)
     drawPill(382, 52, 78, 22, me.ch, me.ch ~= "PIT" and C_SEM.revFg or C_MUTED, me.ch ~= "PIT" and C_SEM.revBg or C_SURF2, me.ch ~= "PIT" and C_SEM.revBd or C_BORDER, C_SURF)
     lcd.drawText(22, 92, "RADIO EXPRESSLRS UID (6-BYTE)", C_MUTED + SMLSIZE)
-    lcd.drawText(22, 114, uidStr ~= "" and uidStr or "Auto-bound from radio on claim", (uidStr ~= "" and C_ACCENT or C_TEXT2) + BOLD)
+    lcd.drawText(22, 114, uidStr ~= "" and uidStr or "Auto-bound from radio on claim", (uidStr ~= "" and C_TEXT or C_TEXT2) + BOLD)
     lcd.drawText(22, 144, "Sign out keeps your ELRS bind; Unpair clears it from this pilot", C_MUTED + SMLSIZE)
 
     if focusIdx == 0 then focusIdx = #buttons + 1 end
@@ -1953,9 +1953,9 @@ local function drawColorUI(now)
     statusBrd = C_BORD_SEC
   elseif me.onTrack and me.chShared then
     statusTxt = "SHARING " .. me.ch
-    statusCol = C_ACCENT
-    statusBg  = C_ACC_BG
-    statusBrd = C_ACC_BORD
+    statusCol = C_TEXT2
+    statusBg  = C_SURF2
+    statusBrd = C_BORD_HI
   elseif me.onTrack then
     statusTxt = "USING " .. me.ch
     statusCol = C_GOOD
@@ -2009,12 +2009,12 @@ local function drawColorUI(now)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "My Laps", C_TEXT + BOLD)
     drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
-    drawBox(8, 42, LCD_W - 16, 66, collisionNow and C_BAD_BG or C_SURF, collisionNow and C_BAD_BORD or (me.isNewPb and C_ACC_BORD or C_BORDER), 8)
-    lcd.drawFilledRectangle(14, 50, 3, 50, collisionNow and C_BAD or (me.isNewPb and C_ACCENT or statusCol))
+    drawBox(8, 42, LCD_W - 16, 66, collisionNow and C_BAD_BG or C_SURF, collisionNow and C_BAD_BORD or C_BORDER, 8)
+    lcd.drawFilledRectangle(14, 50, 3, 50, collisionNow and C_BAD or statusCol)
 
     lcd.drawText(24, 48, me.laps > 0 and string.format("LAST LAP  |  %d LAPS", me.laps) or "LAST LAP  |  --", C_MUTED + SMLSIZE)
     local lastTxt = fmtCs(me.lastCs)
-    lcd.drawText(24, 67, lastTxt, (me.isNewPb and C_ACCENT or C_TEXT) + DBLSIZE)
+    lcd.drawText(24, 67, lastTxt, C_TEXT + DBLSIZE)
 
     lcd.drawText(LCD_W - 18, 50, (me.ch ~= "PIT" and me.ch or "--") .. (me.freq > 0 and ("  " .. tostring(me.freq)) or ""), C_TEXT + RIGHT + MIDSIZE)
     local trackLine = "IN PITS (MUTED)"
@@ -2062,19 +2062,19 @@ local function drawColorUI(now)
     end
 
     if me.onTrack and me.ch ~= "PIT" then
-      addIconBtn(8, 183, 228, 56, "SYNC VTX (" .. me.ch .. ")", "pulse", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, 183, 228, 56, "SYNC VTX (" .. me.ch .. ")", "pulse", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
         if me.otherArmed then
           showErrorModal("CHANNEL IN AIR", me.ch .. " is active in air - wait to sync", 1)
         else
           sendCmd(CMD_PILOT_SYNC_VTX, 0, 0, "Syncing VTX " .. me.ch)
         end
       end, "SYNC VTX", true)
-      addIconBtn(244, 183, 228, 56, "RELEASE " .. me.ch, "pause", C_WARN, C_ACT_SEC, C_TEXT, C_BORD_SEC, function()
+      addIconBtn(244, 183, 228, 56, "RELEASE " .. me.ch, "pause", C_TEXT2, C_ACT_SEC, C_TEXT, C_BORD_SEC, function()
         sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. me.ch)
       end, "TOGGLE_PIT", true)
     else
       addIconBtn(8, 183, 228, 56, "SYNC VTX", "pulse", C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, "SYNC VTX", true)
-      addIconBtn(244, 183, 228, 56, "PICK CHANNEL", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(244, 183, 228, 56, "PICK CHANNEL", "plus", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
         navTo(2)
       end, "PICK CH", true)
     end
@@ -2149,8 +2149,8 @@ local function drawColorUI(now)
         end
         local tag = r.scratched and " [SCR]" or (r.pb and " [PB]" or "")
         lcd.drawText(32, vcenter(ry + 1, 37, FH_STD), "Lap " .. tostring(r.num) .. tag, (r.scratched and C_MUTED or C_TEXT) + BOLD)
-        lcd.drawText(8 + rowW - 108, vcenter(ry + 1, 37, FH_STD), fmtCs(r.cs), (r.scratched and C_MUTED or (r.pb and C_ACCENT or C_GOOD)) + RIGHT + BOLD)
-        drawPill(8 + rowW - 96, ry + 8, 84, 23, r.scratched and "UNDO" or "SCRATCH", r.scratched and C_TEXT2 or C_WARN, r.scratched and C_SURF2 or C_ACT_SEC, r.scratched and C_BORD_HI or C_BORD_SEC, C_SURF)
+        lcd.drawText(8 + rowW - 108, vcenter(ry + 1, 37, FH_STD), fmtCs(r.cs), (r.scratched and C_MUTED or C_TEXT) + RIGHT + BOLD)
+        drawPill(8 + rowW - 96, ry + 8, 84, 23, r.scratched and "UNDO" or "SCRATCH", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       end
       if hasBar then
         local bx, by, bw, bh = 467, 42, 4, 198
