@@ -1035,6 +1035,21 @@ local function drawColorUI(now)
       addIconBtn(246, by, 226, 40, "FULL WIZARD", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIZ", true, 7, C_BG)
+    elseif reentry.retrying then
+      if focusIdx == 0 then focusIdx = 2 end
+      local leftLbl = (reentry.retryErr == "server") and "CHECK WI-FI" or "WI-FI SETUP"
+      addIconBtn(8, by, 226, 40, leftLbl, "pulse", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        reentry = nil; focusIdx = 0; openWifiManager(true)
+      end, "RE_WIFI", true, 7, C_BG)
+      addIconBtn(246, by, 226, 40, "CANCEL RETRY", "close", C_TEXT2, C_SURF2, C_TEXT, C_BORD_HI, function()
+        reentry.retrying = false
+        reentry.errCode = reentry.retryErr or "wifi"
+        reentry.errMsg = reentry.retryErrMsg or ((reentry.errCode == "server") and "Server unreachable" or "Not connected")
+        reentry.retryErr = nil
+        reentry.retryErrMsg = nil
+        focusIdx = 2
+        uiDirty = true
+      end, "RE_CANCEL_RETRY", true, 7, C_BG)
     elseif not ec then
       if focusIdx == 0 then focusIdx = 1 end
       drawBox(8, by, 226, 40, C_DIS_BG or C_SURF, C_DIS_BORD or C_BORDER, 7, C_BG)
@@ -1048,7 +1063,8 @@ local function drawColorUI(now)
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIFI", true, 7, C_BG)
       addIconBtn(246, by, 226, 40, "RETRY", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
-        reentry.phase = 1; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 0
+        reentry.retrying = true; reentry.retryErr = "wifi"; reentry.retryErrMsg = reentry.errMsg
+        reentry.phase = 1; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 2; uiDirty = true
       end, "RE_RETRY", true, 7, C_BG)
     elseif ec == "server" then
       if focusIdx == 0 then focusIdx = 1 end
@@ -1056,7 +1072,8 @@ local function drawColorUI(now)
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIFI", true, 7, C_BG)
       addIconBtn(246, by, 226, 40, "RETRY", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
-        reentry.phase = 2; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 0
+        reentry.retrying = true; reentry.retryErr = "server"; reentry.retryErrMsg = reentry.errMsg
+        reentry.phase = 2; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 2; uiDirty = true
       end, "RE_RETRY", true, 7, C_BG)
     elseif ec == "profile" then
       if focusIdx == 0 then focusIdx = 1 end
@@ -1645,14 +1662,17 @@ local function pollTick(now)
       if lastBpTick > 0 and bpWifiState == 1 then
         reentry.phase = 2
         reentry.phaseTick = now
+        if reentry.retrying and reentry.retryErr == "wifi" then
+          reentry.retrying = false; reentry.retryErr = nil; reentry.retryErrMsg = nil; focusIdx = 0
+        end
         lastPollTick = 0
         uiDirty = true
         return
       elseif lastBpTick > 0 and bpWifiState == 2 then
         reentry.phaseTick = now
-      elseif (lastBpTick > 0 and bpWifiState ~= 1 and elapsed >= 120) or elapsed >= 300 then
+      elseif (not reentry.retrying) and ((lastBpTick > 0 and bpWifiState == 3 and elapsed >= 150) or elapsed >= 1200) then
         reentry.errCode = "wifi"
-        reentry.errMsg = (lastBpTick == 0) and "No backpack link" or "Not connected"
+        reentry.errMsg = (lastBpTick == 0) and "No backpack link" or (bpWifiState == 3 and "Wi-Fi auth failed" or "Not connected")
         focusIdx = 0; uiDirty = true
         return
       end
@@ -1665,8 +1685,9 @@ local function pollTick(now)
       if st.seen then
         reentry.phase = 3
         reentry.phaseTick = now
+        reentry.retrying = false; reentry.retryErr = nil; reentry.retryErrMsg = nil
         uiDirty = true
-      elseif elapsed >= 350 then
+      elseif (not reentry.retrying) and elapsed >= 1000 then
         reentry.errCode = "server"
         reentry.errMsg = "Server unreachable"
         focusIdx = 0; uiDirty = true

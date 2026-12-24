@@ -456,3 +456,48 @@ test("boot_color shows dedicated Sync ELRS Radio step when bpFlags bit7=0, then 
   drawn = captureDrawText(function() bc.run(EVT_VIRTUAL_ENTER, nil) end)
   assertContains(drawn, "UID 44:F3:81:E2:9B:0D", "matched Step 2 card must display actual ELRS UID in green pill")
 end)
+
+test("boot_color Resume Session waits 12s for Wi-Fi and RETRY switches in-place to CANCEL RETRY", function()
+  local bc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  bc.init({ splashAlreadyShown = true, savedTarget = "rd" })
+  bc.run(0, nil)
+
+  -- At 6 seconds (600 ticks) with Wi-Fi still connecting (bpWifiState=0), must still be checking (not timed out!)
+  local bpConn = { 0xEA, 0xCE, 0x53, 0x10, 0, 0, 0, 0, 0, 0 }
+  for i = 11, 56 do bpConn[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpConn }
+  nowTick = nowTick + 600
+  local midDrawn = captureDrawText(function() bc.run(0, nil) end)
+  assertNotContains(midDrawn, "RETRY", "Resume Session must not time out Wi-Fi at 6s while connecting")
+
+  -- After 12s (another 650 ticks -> 12.5s total), Wi-Fi times out and shows WI-FI SETUP + RETRY
+  nowTick = nowTick + 650
+  local failDrawn = captureDrawText(function() bc.run(0, nil) end)
+  assertContains(failDrawn, "RETRY", "Resume Session must show RETRY after 12s Wi-Fi timeout")
+  local retryBtn
+  for _, b in ipairs(bc.hitboxes()) do if b.target == "RE_RETRY" then retryBtn = b; break end end
+  assertTrue(retryBtn ~= nil, "expected RE_RETRY button")
+
+  -- Tap RETRY: right button must become CANCEL RETRY in-place (NEVER morph into FULL WIZARD!)
+  nowTick = nowTick + 5
+  local retryDrawn = captureDrawText(function()
+    bc.run(EVT_TOUCH_TAP, { x = retryBtn.x + 20, y = retryBtn.y + 10 })
+  end)
+  assertContains(retryDrawn, "CANCEL RETRY", "tapping RETRY must switch right button to CANCEL RETRY")
+  assertNotContains(retryDrawn, "FULL WIZARD", "tapping RETRY must NOT morph button into FULL WIZARD")
+
+  -- Even after 20s (2000 ticks), manual retry must keep running until user cancels or Wi-Fi connects
+  nowTick = nowTick + 2000
+  local stillRetrying = captureDrawText(function() bc.run(0, nil) end)
+  assertContains(stillRetrying, "CANCEL RETRY", "manual retry must stay active until cancelled or connected")
+
+  -- Tap CANCEL RETRY: cleanly restores RETRY button
+  local cancelBtn
+  for _, b in ipairs(bc.hitboxes()) do if b.target == "RE_CANCEL_RETRY" then cancelBtn = b; break end end
+  assertTrue(cancelBtn ~= nil, "expected RE_CANCEL_RETRY button")
+  nowTick = nowTick + 5
+  local cancelledDrawn = captureDrawText(function()
+    bc.run(EVT_TOUCH_TAP, { x = cancelBtn.x + 20, y = cancelBtn.y + 10 })
+  end)
+  assertContains(cancelledDrawn, "RETRY", "tapping CANCEL RETRY must restore RETRY button")
+end)
