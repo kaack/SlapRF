@@ -519,6 +519,15 @@ local function activePollTarget()
     end
     return K.PAGE_PRAC_LIVE, 0x80 + bit32.band(nextPilotPollOffset(), 0x1F)
   end
+  if tab == 0 and (st.totalLaps or 0) >= 255 then
+    if not st.totalLapsExact then
+      return K.PAGE_PRAC_LAPS, 1
+    end
+    st.menuPollAlt = 1 - (st.menuPollAlt or 0)
+    if st.menuPollAlt == 1 then
+      return K.PAGE_PRAC_LAPS, 1
+    end
+  end
   return K.PAGE_PRAC_LIVE, 0x80 + bit32.band(nextPilotPollOffset(), 0x1F)
 end
 
@@ -676,7 +685,14 @@ local function parseLivePage(d)
   end
   handleAck(d[9] or 0)
   st.rbMask = d[10] or 0
-  st.totalLaps = d[12] or 0
+  local laps8 = d[12] or 0
+  if laps8 < 255 then
+    st.totalLaps = laps8
+    st.totalLapsExact = true
+  elseif (st.totalLaps or 0) < 255 then
+    st.totalLaps = 255
+    st.totalLapsExact = false
+  end
   if isRoster then
     local prevRTot = st.rosterTotal or 0
     st.rosterTotal = d[11] or 0
@@ -769,6 +785,7 @@ local function parseLapsPage(d)
     local totLaps16 = (d[9] or 0) + (d[10] or 0) * 256
     local cnt = math.min(2, d[11] or 0)
     st.totalLaps = totLaps16
+    st.totalLapsExact = true
     if st.lapSummaryTotal ~= totPilots or not st.lapSummaryCache then
       st.lapSummaryCache = {}
     end
@@ -1468,7 +1485,9 @@ local function pollTelemetry()
   local lapsVis = inLapsTbl and st.lapsState.histNeedVis
   local lapsWarm = inLapsTbl and st.lapsState.histPrefetching
   local fastHydrate = false
-  if (not wizMode) and (not wifiMgr.open) and ((tab == 1) or (tab == 3 and lapFilterSlot == nil)) then
+  if (not wizMode) and (not wifiMgr.open) and (tab == 0) and (st.totalLaps or 0) >= 255 and not st.totalLapsExact then
+    fastHydrate = true
+  elseif (not wizMode) and (not wifiMgr.open) and ((tab == 1) or (tab == 3 and lapFilterSlot == nil)) then
     local pTot = st.lapSummaryTotal or st.pilotTotal or 0
     if pTot > 0 then
       local sc = (tab == 1 and pTot <= 8) and 0 or ((tab == 3) and (lapMenuScroll or 0) or (st.pilotScroll or 0))
@@ -2333,10 +2352,11 @@ local function drawColorUI(now)
     drawPill(380, 6, 92, 24, st.running and "LIVE" or "PAUSED", runCol, runBg, runBord, C_SURF)
 
     local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 10) or "DIR ONLY"
+    local runBadge = st.running and ("LIVE  " .. fmtClockLive(now)) or ((st.paused or (st.clockSec or 0) > 0) and ("PAUSED  " .. fmtClockLive(now)) or "READY")
     local menuRows = {
       { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec, st.rfSensPct), function() ruleEdit = nil; navTo(4) end, "MENU_TRACK" },
       { "Pilots",   tostring(st.pilotTotal or 0) .. " PILOTS",                        function() navTo(2) end, "MENU_PILOTS" },
-      { "Run",      st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() navTo(1) end, "MENU_RUN" },
+      { "Run",      runBadge,                                                         function() navTo(1) end, "MENU_RUN" },
       { "Laps",     st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() lapReturnPilot = nil; lapFilterSlot = nil; lapMenuScroll = 0; navTo(3) end, "MENU_LAPS" },
       { "Signals",  "LIVE RF", function()
           if not st.sigMod then

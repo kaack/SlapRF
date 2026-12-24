@@ -319,3 +319,32 @@ test("Practice Director Pilot Hub displays full untruncated callsign from Page 0
   local drawn = captureDrawText(function() pd.run(0, nil) end)
   assertContains(drawn, "BigRampage", "Pilot Hub header must show full untruncated callsign")
 end)
+
+test("Practice Director main menu shows live clock for Run and exact >255 Laps count", function()
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  -- Respond to Page 0x14 offset 1 (0xFD) with exact 16-bit totalLaps = 2412 (0x096C)
+  onTxPush = function(cmd, pkt)
+    if cmd == 0x2D and pkt and pkt[6] == 0x01 and pkt[7] == 0x14 and bit32.band(pkt[8] or 0, 0x1F) == 1 then
+      local fd = { 0xEA, 0xCE, 0x53, 0x14, 0xFD, 0, 0, 4, 0x6C, 0x09, 0 }
+      for i = 12, 56 do fd[i] = 0 end
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = fd }
+    end
+  end
+  -- Page 0x13 reports running at 02:26 (146s) and u8-clamped totalLaps = 255
+  local d13 = { 0xEA, 0xCE, 0x53, 0x13, 0x01, 0, 146, 0, 1, 0, 4, 255 }
+  for i = 13, 56 do d13[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d13 }
+  nowTick = nowTick + 20
+  pd.run(0, nil)
+  -- Burst-hydrate fetches 0xFD within 40ms
+  nowTick = nowTick + 4
+  pd.run(0, nil)
+  -- Subsequent Page 0x13 with clamped 255 must NOT overwrite 2412 back to 255
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d13 }
+  nowTick = nowTick + 5
+  local drawn = captureDrawText(function() pd.run(0, nil) end)
+  assertContains(drawn, "2412 LAPS", "Laps menu row must show exact 16-bit totalLaps > 255")
+  assertContains(drawn, "LIVE  02:26", "Run menu row must show live status + clock instead of duplicate laps")
+  assertNotContains(drawn, "255 LAPS", "main menu must never show clamped 255 LAPS once 0xFD hydrated")
+end)
