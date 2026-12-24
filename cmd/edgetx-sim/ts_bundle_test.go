@@ -47,4 +47,18 @@ func TestSimTypeScriptBundleDiskAndEmbed(t *testing.T) {
 	if strings.Contains(string(vmSrc), "state.modules") {
 		t.Fatalf("assets/src/vm.ts must not reference out-of-scope state.modules; pass getModules via VMOptions")
 	}
+
+	// Regression guard: stepFrame() must never wipe bitmapById / bitmapByPath between frames
+	// (Lua caches integer bitmap handles across frames in ui_prim.lua's bmpCache).
+	if idx := strings.Index(string(vmSrc), "\n  stepFrame() {"); idx >= 0 {
+		stepBody := string(vmSrc)[idx:]
+		if nextMethod := strings.Index(stepBody, "\n  drawFatalErrorOverlay("); nextMethod > 0 {
+			stepBody = stepBody[:nextMethod]
+		}
+		if strings.Contains(stepBody, "this.bitmapById =") || strings.Contains(stepBody, "this.bitmapByPath =") {
+			t.Fatalf("stepFrame() must not reset bitmapById or bitmapByPath across frames")
+		}
+	} else {
+		t.Fatalf("expected stepFrame() method in assets/src/vm.ts")
+	}
 }

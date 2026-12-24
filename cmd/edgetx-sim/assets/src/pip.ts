@@ -1,5 +1,5 @@
 import { EDGETX_EVENTS, esc } from "./constants";
-import { VirtualEdgeTXHandsetVM } from "./vm";
+import { VirtualEdgeTXHandsetVM, preloadModuleBitmaps } from "./vm";
 import type { PipOverlayConfig, SimState, SlotId, VirtualHitbox } from "./types";
 
 export interface PipOverlayDeps {
@@ -685,6 +685,7 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
       state.modules = data.modules || {};
     }
   }
+  await preloadModuleBitmaps(state.modules);
 
   const slot = state.slots.A;
   if (cfg.script) slot.scriptName = String(cfg.script);

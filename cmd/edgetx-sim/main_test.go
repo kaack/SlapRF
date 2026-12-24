@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +29,7 @@ func TestSimulatorScriptsAndBinaryFrameProxy(t *testing.T) {
 	h, err := newSimulatorHandler(serverConfig{
 		targetURL:  fakeSlapRF.URL,
 		scriptsDir: "../../tools/edgetx",
+		assetsDir:  "./assets",
 	})
 	if err != nil {
 		t.Fatalf("newSimulatorHandler: %v", err)
@@ -33,7 +37,7 @@ func TestSimulatorScriptsAndBinaryFrameProxy(t *testing.T) {
 	simSrv := httptest.NewServer(h)
 	defer simSrv.Close()
 
-	// 1. Verify /api/scripts loads all 4 EdgeTX Lua apps
+	// 1. Verify /api/scripts loads unified SlapRF.lua + @3x Retina PNG sprites
 	resp, err := http.Get(simSrv.URL + "/api/scripts")
 	if err != nil {
 		t.Fatalf("GET /api/scripts: %v", err)
@@ -48,12 +52,41 @@ func TestSimulatorScriptsAndBinaryFrameProxy(t *testing.T) {
 			Title  string `json:"title"`
 			Source string `json:"source"`
 		} `json:"scripts"`
+		Modules map[string]string `json:"modules"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		t.Fatalf("decode scripts: %v", err)
 	}
-	if len(payload.Scripts) < 4 {
-		t.Fatalf("expected at least 4 Lua scripts, got %d", len(payload.Scripts))
+	if len(payload.Scripts) < 1 || payload.Scripts[0].Name != "SlapRF.lua" {
+		t.Fatalf("expected unified SlapRF.lua script, got %+v", payload.Scripts)
+	}
+
+	logoURI := payload.Modules["/SCRIPTS/TOOLS/SlapRF/img/logo.png"]
+	const prefix3x = "data:image/png;scale=3;base64,"
+	if !strings.HasPrefix(logoURI, prefix3x) {
+		t.Fatalf("expected @3x scale=3 PNG data URI for logo.png in simulator, got prefix %.40q", logoURI)
+	}
+	pngBytes, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(logoURI, prefix3x))
+	if err != nil || len(pngBytes) < 24 {
+		t.Fatalf("decode @3x logo.png failed: %v (len=%d)", err, len(pngBytes))
+	}
+	rawW := binary.BigEndian.Uint32(pngBytes[16:20])
+	rawH := binary.BigEndian.Uint32(pngBytes[20:24])
+	if rawW != 52*3 || rawH != 52*3 {
+		t.Fatalf("expected @3x logo.png physical PNG size 156x156 (3x of 52x52), got %dx%d", rawW, rawH)
+	}
+
+	for _, reqSprite := range []string{
+		"chev_l_txt.png", "chev_l_acc.png",
+		"chev_u_txt.png", "chev_u_acc.png",
+		"chev_d_txt.png", "chev_d_acc.png",
+		"minus_txt.png", "minus_acc.png",
+		"flag_on.png", "flag_foc.png", "flag_off.png",
+	} {
+		u := payload.Modules["/SCRIPTS/TOOLS/SlapRF/img/"+reqSprite]
+		if !strings.HasPrefix(u, prefix3x) {
+			t.Fatalf("missing @3x sprite %s in /api/scripts modules", reqSprite)
+		}
 	}
 
 	// 2. Verify /v1/radio/frame proxies binary 54-byte CRSF payload and X-SlapRF-UID header

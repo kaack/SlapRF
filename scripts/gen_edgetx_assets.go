@@ -47,7 +47,12 @@ func over(dst, src rgbaF) rgbaF {
 	}
 }
 
-func renderSupersampled(w, h, ss int, sampleFn func(x, y float64) rgbaF) *image.NRGBA {
+type spriteSpec struct {
+	w, h     int
+	sampleFn func(x, y float64) rgbaF
+}
+
+func rasterizeSupersampled(w, h, ss int, sampleFn func(x, y float64) rgbaF) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	invN := 1.0 / float64(ss*ss)
 	step := 1.0 / float64(ss)
@@ -87,6 +92,10 @@ func renderSupersampled(w, h, ss int, sampleFn func(x, y float64) rgbaF) *image.
 		}
 	}
 	return img
+}
+
+func renderSupersampled(w, h, _ int, sampleFn func(x, y float64) rgbaF) spriteSpec {
+	return spriteSpec{w: w, h: h, sampleFn: sampleFn}
 }
 
 func savePNG(dir, name string, img image.Image) (int, error) {
@@ -147,6 +156,10 @@ func main() {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		panic(err)
 	}
+	hiresDir := filepath.Join("cmd", "edgetx-sim", "assets", "hires_img")
+	if err := os.MkdirAll(hiresDir, 0o755); err != nil {
+		panic(err)
+	}
 
 	// Exact SlapRF tokens (web/styles/tokens.css & internal/domain/pilot.go)
 	cVolt := color.NRGBA{212, 255, 58, 255}
@@ -174,13 +187,23 @@ func main() {
 	}
 
 	totalBytes := 0
+	hiresBytes := 0
 	totalFiles := 0
-	mustSave := func(name string, img image.Image) {
-		n, err := savePNG(outDir, name, img)
+	mustSave := func(name string, spec spriteSpec) {
+		img1x := rasterizeSupersampled(spec.w, spec.h, 8, spec.sampleFn)
+		n, err := savePNG(outDir, name, img1x)
+		if err != nil {
+			panic(err)
+		}
+		img3x := rasterizeSupersampled(spec.w*3, spec.h*3, 4, func(x, y float64) rgbaF {
+			return spec.sampleFn(x/3.0, y/3.0)
+		})
+		n3, err := savePNG(hiresDir, name, img3x)
 		if err != nil {
 			panic(err)
 		}
 		totalBytes += n
+		hiresBytes += n3
 		totalFiles++
 	}
 
@@ -243,7 +266,7 @@ func main() {
 		})
 		mustSave("tm_empty.png", emptyImg)
 
-		makeTimerNode := func(ringCol color.NRGBA, isOnline, isSF bool) *image.NRGBA {
+		makeTimerNode := func(ringCol color.NRGBA, isOnline, isSF bool) spriteSpec {
 			return renderSupersampled(sz, sz, 8, func(x, y float64) rgbaF {
 				d := math.Hypot(x-cx, y-cy)
 				if isSF && isOnline {
@@ -340,7 +363,7 @@ func main() {
 
 	// 4) Start/Finish Checkered Flag Badges (14x11): flag_on, flag_off, flag_foc
 	{
-		makeFlag := func(fg color.NRGBA) *image.NRGBA {
+		makeFlag := func(fg color.NRGBA) spriteSpec {
 			return renderSupersampled(14, 11, 8, func(x, y float64) rgbaF {
 				// Crisp pixel-aligned 1px flagpole (x=1..2, y=1..10) + 11x8 3x2 checker banner (x=2..13, y=1..9)
 				if x >= 1.0 && x < 2.0 && y >= 1.0 && y < 10.5 {
@@ -417,7 +440,7 @@ func main() {
 			"mut": cMuted,
 			"acc": cVolt,
 		}
-		makeChev := func(dir string, col color.NRGBA) *image.NRGBA {
+		makeChev := func(dir string, col color.NRGBA) spriteSpec {
 			const sz = 11
 			const hw = 0.92
 			var ax, ay, tx, ty, bx, by float64
@@ -447,7 +470,7 @@ func main() {
 
 	// 7) Compact Track & Chart Action Glyphs (plus, minus, reset, pencil) + Keyboard Action Icons
 	{
-		makePlusMinus := func(isPlus bool, col color.NRGBA) *image.NRGBA {
+		makePlusMinus := func(isPlus bool, col color.NRGBA) spriteSpec {
 			return renderSupersampled(11, 11, 8, func(x, y float64) rgbaF {
 				if distToSeg(x, y, 2.0, 5.5, 9.0, 5.5) <= 0.92 ||
 					(isPlus && distToSeg(x, y, 5.5, 2.0, 5.5, 9.0) <= 0.92) {
@@ -462,7 +485,7 @@ func main() {
 		}
 
 		// Reset circular arrow (13x13, Lucide icons.reset)
-		makeReset := func(col color.NRGBA) *image.NRGBA {
+		makeReset := func(col color.NRGBA) spriteSpec {
 			return renderSupersampled(13, 13, 8, func(x, y float64) rgbaF {
 				if distToArcCW(x, y, 6.5, 6.5, 4.3, 240.0, 295.0) <= 0.85 ||
 					distToSeg(x, y, 2.3, 2.3, 2.3, 5.4) <= 0.85 ||
@@ -485,7 +508,7 @@ func main() {
 		}))
 
 		// Smooth Checkmark (15x13) for QWERTY Submit & confirmation buttons
-		makeCheck := func(col color.NRGBA) *image.NRGBA {
+		makeCheck := func(col color.NRGBA) spriteSpec {
 			return renderSupersampled(15, 13, 8, func(x, y float64) rgbaF {
 				if distToSeg(x, y, 2.2, 6.8, 5.8, 10.3) <= 1.05 ||
 					distToSeg(x, y, 5.8, 10.3, 12.8, 2.6) <= 1.05 {
@@ -499,7 +522,7 @@ func main() {
 		mustSave("check_good.png", makeCheck(cGood))
 
 		// Smooth QWERTY Backspace key icon (26x16)
-		makeBksp := func(col color.NRGBA) *image.NRGBA {
+		makeBksp := func(col color.NRGBA) spriteSpec {
 			return renderSupersampled(26, 16, 8, func(x, y float64) rgbaF {
 				hw := 0.88
 				outline := distToSeg(x, y, 2.0, 8.0, 8.2, 2.0) <= hw ||
@@ -520,7 +543,7 @@ func main() {
 		mustSave("bksp_ink.png", makeBksp(cInk))
 
 		// Smooth QWERTY Return ↵ key icon (20x14)
-		makeReturn := func(col color.NRGBA) *image.NRGBA {
+		makeReturn := func(col color.NRGBA) spriteSpec {
 			return renderSupersampled(20, 14, 8, func(x, y float64) rgbaF {
 				hw := 0.92
 				if distToSeg(x, y, 17.2, 2.2, 17.2, 8.8) <= hw ||
@@ -537,7 +560,7 @@ func main() {
 		mustSave("ret_ink.png", makeReturn(cInk))
 
 		// Smooth Password Eye / Eye-Off icon (22x16)
-		makeEye := func(col color.NRGBA, slash bool) *image.NRGBA {
+		makeEye := func(col color.NRGBA, slash bool) spriteSpec {
 			return renderSupersampled(22, 16, 8, func(x, y float64) rgbaF {
 				// Upper & lower almond arcs centered at (11, 13.5) and (11, 2.5) with radius 9.8
 				hw := 0.86
@@ -558,5 +581,5 @@ func main() {
 		mustSave("eye_on_ink.png", makeEye(cInk, false))
 	}
 
-	fmt.Printf("Generated %d PNG sprites (%d bytes total) in %s\n", totalFiles, totalBytes, outDir)
+	fmt.Printf("Generated %d PNG sprites (1x=%d B in %s, 3x=%d B in %s)\n", totalFiles, totalBytes, outDir, hiresBytes, hiresDir)
 }

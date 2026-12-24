@@ -7,6 +7,79 @@ import {
 } from "./constants";
 import type { VMOptions } from "./types";
 
+interface SharedDecodedBitmap {
+  rawUri: string;
+  dataUri: string;
+  density: number;
+  w: number;
+  h: number;
+  img: HTMLImageElement | null;
+  ready: boolean;
+}
+
+const sharedDecodedImages = new Map<string, SharedDecodedBitmap>();
+
+function parsePngLogicalDims(rawUri: string): { dataUri: string; density: number; w: number; h: number } {
+  let density = 1;
+  let dataUri = String(rawUri || "");
+  const scaleMatch = dataUri.match(/^data:image\/png;scale=(\d+);base64,/);
+  if (scaleMatch) {
+    density = Math.max(1, Number(scaleMatch[1]) || 1);
+    dataUri = "data:image/png;base64," + dataUri.slice(scaleMatch[0].length);
+  }
+  let w = 16;
+  let h = 16;
+  try {
+    const b64 = dataUri.slice("data:image/png;base64,".length);
+    const head = atob(b64.slice(0, 40));
+    if (head.length >= 24 && head.charCodeAt(0) === 0x89 && head.charCodeAt(1) === 0x50) {
+      const rawW = ((head.charCodeAt(16) << 24) | (head.charCodeAt(17) << 16) | (head.charCodeAt(18) << 8) | head.charCodeAt(19)) >>> 0;
+      const rawH = ((head.charCodeAt(20) << 24) | (head.charCodeAt(21) << 16) | (head.charCodeAt(22) << 8) | head.charCodeAt(23)) >>> 0;
+      w = Math.max(1, Math.round(rawW / density));
+      h = Math.max(1, Math.round(rawH / density));
+    }
+  } catch (_) {}
+  return { dataUri, density, w, h };
+}
+
+export async function preloadModuleBitmaps(modules: Record<string, string> | undefined): Promise<void> {
+  if (!modules || typeof Image === "undefined") return;
+  const tasks: Promise<void>[] = [];
+  for (const [k, rawUri] of Object.entries(modules)) {
+    if (typeof rawUri !== "string" || !rawUri.startsWith("data:image/png")) continue;
+    const key = String(k || "").trim();
+    const prev = sharedDecodedImages.get(key);
+    if (prev && prev.rawUri === rawUri && prev.ready) continue;
+    const { dataUri, density, w, h } = parsePngLogicalDims(rawUri);
+    const img = new Image();
+    const rec: SharedDecodedBitmap = { rawUri, dataUri, density, w, h, img, ready: false };
+    sharedDecodedImages.set(key, rec);
+    tasks.push(
+      new Promise<void>((resolve) => {
+        const done = () => {
+          if (img.naturalWidth > 0) {
+            rec.w = Math.max(1, Math.round(img.naturalWidth / density));
+            rec.h = Math.max(1, Math.round(img.naturalHeight / density));
+            rec.ready = true;
+          }
+          resolve();
+        };
+        img.onload = done;
+        img.onerror = () => resolve();
+        img.src = dataUri;
+        if (typeof img.decode === "function") {
+          img.decode().then(done).catch(() => {});
+        } else if (img.complete && img.naturalWidth > 0) {
+          done();
+        }
+      })
+    );
+  }
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
+  }
+}
+
 export class VirtualEdgeTXHandsetVM {
     [key: string]: any;
   constructor(opts: VMOptions) {
@@ -108,39 +181,56 @@ export class VirtualEdgeTXHandsetVM {
     this.onScriptSelected = opts.onScriptSelected || null;
     this.osButtons = [];
     this.toolsSelIdx = 0;
+    this.prewarmBitmaps();
   }
 
   prewarmBitmaps() {
     const mods = (this.getModules ? this.getModules() : {}) || {};
     for (const [k, v] of Object.entries(mods)) {
-      if (typeof v === "string" && v.startsWith("data:image/png;base64,")) {
+      if (typeof v === "string" && v.startsWith("data:image/png")) {
         this.ensureBitmapEntry(k, v);
       }
     }
   }
 
-  ensureBitmapEntry(path, dataUri) {
+  ensureBitmapEntry(path, rawUri) {
     const key = String(path || "").trim();
     const existing = this.bitmapByPath.get(key);
     if (existing) return existing;
-    let w = 16;
-    let h = 16;
-    try {
-      const b64 = dataUri.slice("data:image/png;base64,".length);
-      const head = atob(b64.slice(0, 40));
-      if (head.length >= 24 && head.charCodeAt(0) === 0x89 && head.charCodeAt(1) === 0x50) {
-        w = ((head.charCodeAt(16) << 24) | (head.charCodeAt(17) << 16) | (head.charCodeAt(18) << 8) | head.charCodeAt(19)) >>> 0;
-        h = ((head.charCodeAt(20) << 24) | (head.charCodeAt(21) << 16) | (head.charCodeAt(22) << 8) | head.charCodeAt(23)) >>> 0;
-      }
-    } catch (_) {}
+    const shared = sharedDecodedImages.get(key);
+    if (shared && shared.rawUri === rawUri && shared.img && shared.ready) {
+      const id = this.bitmapById.length;
+      const entry = {
+        id,
+        path: key,
+        w: shared.w,
+        h: shared.h,
+        density: shared.density,
+        img: shared.img,
+        ready: true,
+      };
+      this.bitmapByPath.set(key, entry);
+      this.bitmapById.push(entry);
+      return entry;
+    }
+    const { dataUri, density, w, h } = parsePngLogicalDims(String(rawUri || ""));
     const id = this.bitmapById.length;
     const img = typeof Image !== "undefined" ? new Image() : null;
-    const entry = { id, path: key, w, h, img, ready: false };
+    const entry = { id, path: key, w, h, density, img, ready: false };
     if (img) {
       img.onload = () => {
         entry.ready = true;
-        if (img.naturalWidth > 0) entry.w = img.naturalWidth;
-        if (img.naturalHeight > 0) entry.h = img.naturalHeight;
+        if (img.naturalWidth > 0) entry.w = Math.max(1, Math.round(img.naturalWidth / density));
+        if (img.naturalHeight > 0) entry.h = Math.max(1, Math.round(img.naturalHeight / density));
+        sharedDecodedImages.set(key, {
+          rawUri: String(rawUri || ""),
+          dataUri,
+          density,
+          w: entry.w,
+          h: entry.h,
+          img,
+          ready: true,
+        });
         this.scheduleImmediateStep();
       };
       img.src = dataUri;
@@ -263,6 +353,7 @@ export class VirtualEdgeTXHandsetVM {
       if (isColor) {
         ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
         ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         this.monoFb = null;
       } else {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -848,10 +939,13 @@ export class VirtualEdgeTXHandsetVM {
       this.stopTimers();
       this.scriptLoaded = false;
       this.lastHitboxSig = "";
+      this.prewarmBitmaps();
       this.renderOsScreen();
       return;
     }
     this.currentSource = luaSource;
+    this.bitmapByPath = new Map();
+    this.bitmapById = [null];
     this.prewarmBitmaps();
     this.scriptLoaded = false;
     this.stats.luaError = "";
@@ -987,8 +1081,6 @@ export class VirtualEdgeTXHandsetVM {
       lua.lua_pushinteger(this.L, swMask);
 
       this.frameLvglCalls = 0;
-    this.bitmapByPath = new Map();
-    this.bitmapById = [null];
       const status = lua.lua_pcall(this.L, 4, 1, 0);
       this.stats.lvglCalls = this.frameLvglCalls;
       if (isColor && this.frameLvglCalls > 135) {
@@ -1718,22 +1810,26 @@ export class VirtualEdgeTXHandsetVM {
       },
       bitmapOpen: (path) => {
         const p = String(path || "").trim();
-        if (this.bitmapByPath.has(p)) return this.bitmapByPath.get(p).id;
-        const mods = (this.getModules ? this.getModules() : {}) || {};
-        let uri = mods[p] || "";
-        let hitKey = p;
-        if (!uri) {
-          const norm = p.replace(/^\/+/, "");
-          for (const [k, v] of Object.entries(mods)) {
-            if (k.replace(/^\/+/, "") === norm || k.endsWith("/" + norm)) {
-              uri = v;
-              hitKey = k;
-              break;
+        let entry = this.bitmapByPath.get(p);
+        if (!entry) {
+          const mods = (this.getModules ? this.getModules() : {}) || {};
+          let uri = mods[p] || "";
+          let hitKey = p;
+          if (!uri) {
+            const norm = p.replace(/^\/+/, "");
+            for (const [k, v] of Object.entries(mods)) {
+              if (k.replace(/^\/+/, "") === norm || k.endsWith("/" + norm)) {
+                uri = v;
+                hitKey = k;
+                break;
+              }
             }
           }
+          if (!uri || typeof uri !== "string" || !uri.startsWith("data:image/")) return 0;
+          entry = this.ensureBitmapEntry(hitKey, uri);
+          if (entry && hitKey !== p) this.bitmapByPath.set(p, entry);
         }
-        if (!uri || typeof uri !== "string" || !uri.startsWith("data:image/")) return 0;
-        return this.ensureBitmapEntry(hitKey, uri).id;
+        return entry && entry.ready ? entry.id : 0;
       },
       bitmapWidth: (id) => {
         const entry = this.bitmapById[Number(id) || 0];
@@ -1748,6 +1844,7 @@ export class VirtualEdgeTXHandsetVM {
         if (!isColor || !this.ctx) return;
         const entry = this.bitmapById[Number(id) || 0];
         if (!entry || !entry.img || !entry.ready) return;
+        this.frameLvglCalls++;
         const sc = (Number(scalePct) > 0 ? Number(scalePct) : 100) / 100;
         this.ctx.drawImage(entry.img, Math.round(Number(x) || 0), Math.round(Number(y) || 0), Math.round(entry.w * sc), Math.round(entry.h * sc));
       },

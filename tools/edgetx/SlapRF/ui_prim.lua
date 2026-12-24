@@ -26,13 +26,9 @@ function M.getBitmap(name)
   if hit ~= nil then
     return hit or nil
   end
-  local ok, bmp = pcall(Bitmap.open, IMG_BASE .. name .. ".png")
-  if ok and bmp then
-    bmpCache[name] = bmp
-    return bmp
-  end
-  bmpCache[name] = false
-  return nil
+  local bmp = Bitmap.open(IMG_BASE .. name .. ".png")
+  bmpCache[name] = bmp or false
+  return bmp
 end
 
 function M.drawSprite(name, x, y)

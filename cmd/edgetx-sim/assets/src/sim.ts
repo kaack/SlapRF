@@ -2,7 +2,7 @@ import {
   STORAGE_KEY, THEME_KEY, EDGETX_EVENTS, PRESET_RADIO_UIDS, ICONS,
   esc, slugify, deriveElrsUidHex,
 } from "./constants";
-import { VirtualEdgeTXHandsetVM } from "./vm";
+import { VirtualEdgeTXHandsetVM, preloadModuleBitmaps } from "./vm";
 import { scanCustomSelects } from "./custom_select";
 import { BOXER_CONSOLE_SVG } from "./boxer_svg";
 import { TX16S_CONSOLE_SVG, mountTx16sPipOverlay, type PipOverlayDeps } from "./pip";
@@ -167,6 +167,7 @@ async function fetchMetaAndScripts() {
     const data = await scrRes.json();
     state.scripts = data.scripts || [];
     state.modules = data.modules || {};
+    await preloadModuleBitmaps(state.modules);
   }
 
   try {
@@ -529,7 +530,7 @@ function bootSlot(slotId) {
     authRequired: Boolean(slot.authRequired),
     paused: state.paused,
     fluidCssSize: slot.formFactor === "tx16s_color" || slot.formFactor === "boxer_mono",
-    minBackingScale: slot.formFactor === "tx16s_color" || slot.formFactor === "boxer_mono" ? 2 : 0,
+    minBackingScale: slot.formFactor === "tx16s_color" ? 3 : slot.formFactor === "boxer_mono" ? 2 : 0,
     getTargetHeader: () => state.targetUrl.trim(),
     getModules: () => state.modules,
     onStatsChanged: (st) => updateStatsDom(slotId, st),

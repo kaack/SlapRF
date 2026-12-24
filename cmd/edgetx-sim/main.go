@@ -101,7 +101,7 @@ func newSimulatorHandler(cfg serverConfig) (http.Handler, error) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"scripts": scripts,
-			"modules": loadSupportModulesFromDirOrEmbed(cfg.scriptsDir),
+			"modules": loadSupportModulesFromDirOrEmbed(cfg.scriptsDir, cfg.assetsDir, subFS),
 		})
 	})
 
@@ -214,17 +214,18 @@ func loadScriptsFromDirOrEmbed(dir string) ([]edgetx.ScriptAsset, error) {
 	return edgetx.LoadScripts(), nil
 }
 
-func loadSupportModulesFromDirOrEmbed(dir string) map[string]string {
+func loadSupportModulesFromDirOrEmbed(dir, assetsDir string, subFS fs.FS) map[string]string {
+	out := edgetx.LoadSupportModules()
 	if dir != "" {
 		sub := filepath.Join(dir, "SlapRF")
 		if entries, err := os.ReadDir(sub); err == nil {
-			out := make(map[string]string)
+			diskOut := make(map[string]string)
 			for _, e := range entries {
 				if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".lua") {
 					continue
 				}
 				if raw, rErr := os.ReadFile(filepath.Join(sub, e.Name())); rErr == nil {
-					out["/SCRIPTS/TOOLS/SlapRF/"+e.Name()] = string(raw)
+					diskOut["/SCRIPTS/TOOLS/SlapRF/"+e.Name()] = string(raw)
 				}
 			}
 			if imgEntries, iErr := os.ReadDir(filepath.Join(sub, "img")); iErr == nil {
@@ -233,16 +234,45 @@ func loadSupportModulesFromDirOrEmbed(dir string) map[string]string {
 						continue
 					}
 					if raw, rErr := os.ReadFile(filepath.Join(sub, "img", e.Name())); rErr == nil {
-						out["/SCRIPTS/TOOLS/SlapRF/img/"+e.Name()] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
+						diskOut["/SCRIPTS/TOOLS/SlapRF/img/"+e.Name()] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
 					}
 				}
 			}
-			if len(out) > 0 {
-				return out
+			if len(diskOut) > 0 {
+				out = diskOut
 			}
 		}
 	}
-	return edgetx.LoadSupportModules()
+	// Overlay @3x Retina simulator sprites when present so 3x Retina canvas blits stay razor-sharp
+	// while preserving exact 1x logical dimensions in Bitmap.getSize / lcd.drawBitmap.
+	appliedHires := false
+	if assetsDir != "" {
+		hiresDir := filepath.Join(assetsDir, "hires_img")
+		if hEntries, err := os.ReadDir(hiresDir); err == nil {
+			for _, e := range hEntries {
+				if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".png") {
+					continue
+				}
+				if raw, rErr := os.ReadFile(filepath.Join(hiresDir, e.Name())); rErr == nil {
+					out["/SCRIPTS/TOOLS/SlapRF/img/"+e.Name()] = "data:image/png;scale=3;base64," + base64.StdEncoding.EncodeToString(raw)
+					appliedHires = true
+				}
+			}
+		}
+	}
+	if !appliedHires && subFS != nil {
+		if hEntries, err := fs.ReadDir(subFS, "hires_img"); err == nil {
+			for _, e := range hEntries {
+				if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".png") {
+					continue
+				}
+				if raw, rErr := fs.ReadFile(subFS, "hires_img/"+e.Name()); rErr == nil {
+					out["/SCRIPTS/TOOLS/SlapRF/img/"+e.Name()] = "data:image/png;scale=3;base64," + base64.StdEncoding.EncodeToString(raw)
+				}
+			}
+		}
+	}
+	return out
 }
 
 func parseEdgeTXToolTitle(src, fallback string) string {
