@@ -349,13 +349,16 @@ function M.drawKeyboard(ctx, now)
   local bkAct = (activeKey == "KB_BKSP")
   ctx.addBtn(398, 42, 74, 38, "", bkAct and C.ACCENT or C.SURF2, bkAct and activeInk or C.TEXT, bkAct and C.ACCENT or C.BORD_HI, function()
     markKeyActive("KB_BKSP")
-    if #kbText > 0 then
+    local curTxt = ctx.getKb().text or ""
+    if #curTxt > 0 then
       if wm then
         wm.awaitingPass = false
         wm.kbPeekUntil = 0
       end
-      local delPos = (editing and cur <= #kbText) and cur or (cur > 1 and (cur - 1) or 1)
-      local nextTxt = (delPos > 1 and string.sub(kbText, 1, delPos - 1) or "") .. string.sub(kbText, delPos + 1)
+      local cPos = clampKbCursor(wm, curTxt, ctx.getKb().mode)
+      local isEd = (wm and wm.kbEditing == true)
+      local delPos = (isEd and cPos <= #curTxt) and cPos or (cPos > 1 and (cPos - 1) or 1)
+      local nextTxt = (delPos > 1 and string.sub(curTxt, 1, delPos - 1) or "") .. string.sub(curTxt, delPos + 1)
       ctx.setKbText(nextTxt)
       if wm then
         wm.kbEditing = false

@@ -283,6 +283,20 @@ test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on
   assertEq(txt2, "", "first touch must not insert a character")
   assertTrue(netUi.handleKbEvent(ctx2, EVT_VIRTUAL_ENTER, nil), "second ENTER activates character choosing mode")
   assertTrue(wm2.kbEditing, "second ENTER must activate kbEditing")
+
+  -- Rapid consecutive Backspace taps without an intervening redraw must delete multiple chars (no stale closure)
+  txt2 = "abcd"
+  wm2.kbCursor = 5
+  wm2.kbEditing = false
+  local bkBtn = nil
+  btns2 = {}
+  ctx2.addBtn = function(x, y, w, h, lbl, bg, fg, brd, act, tgt) btns2[#btns2+1] = { target = tgt, action = act } end
+  netUi.drawKeyboard(ctx2, 100)
+  for _, b in ipairs(btns2) do if b.target == "KB_BKSP" then bkBtn = b; break end end
+  assertTrue(bkBtn ~= nil, "KB_BKSP button present")
+  bkBtn.action()
+  bkBtn.action()
+  assertEq(txt2, "ab", "two rapid Backspace taps must delete 2 chars without waiting for redraw")
 end)
 
 test("ui_net.mergeWifiPage keeps existing rows during rescan and preserves stable row order", function()
