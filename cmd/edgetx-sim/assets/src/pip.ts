@@ -174,77 +174,77 @@ const TX16S_FULL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" hei
 </defs>
 
 <g id="rear-shoulder-switches">
-  <g transform="translate(168 258) rotate(-29)">
+  <g transform="translate(170 258) rotate(-28)">
     <rect x="-11" y="-10" width="22" height="18" rx="4" fill="url(#fCollar)" stroke="#1e2026" stroke-width="1.2"/>
-    <path d="M-9 -6 L-11 -68 Q-11 -75 0 -75 Q11 -75 11 -68 L9 -6 Z" fill="url(#fBtn)" stroke="#393d46" stroke-width="1.5"/>
+    <path d="M-9 -6 L-11 -69 Q-11 -76 0 -76 Q11 -76 11 -69 L9 -6 Z" fill="url(#fBtn)" stroke="#393d46" stroke-width="1.5"/>
   </g>
-  <g transform="translate(203 246) rotate(-22)">
+  <g transform="translate(206 247) rotate(-21)">
     <path d="M-9 8 L-10 -46 Q-10 -53 0 -53 Q10 -53 10 -46 L9 8 Z" fill="url(#fBtn)" stroke="#333740" stroke-width="1.4"/>
   </g>
-  <g transform="translate(812 248) rotate(20)">
+  <g transform="translate(820 247) rotate(21)">
     <path d="M-9 8 L-10 -46 Q-10 -53 0 -53 Q10 -53 10 -46 L9 8 Z" fill="url(#fBtn)" stroke="#333740" stroke-width="1.4"/>
   </g>
-  <g transform="translate(852 258) rotate(28)">
+  <g transform="translate(856 258) rotate(28)">
     <rect x="-11" y="-10" width="22" height="18" rx="4" fill="url(#fCollar)" stroke="#1e2026" stroke-width="1.2"/>
-    <path d="M-9 -6 L-11 -70 Q-11 -77 0 -77 Q11 -77 11 -70 L9 -6 Z" fill="url(#fBtn)" stroke="#393d46" stroke-width="1.5"/>
+    <path d="M-9 -6 L-11 -69 Q-11 -76 0 -76 Q11 -76 11 -69 L9 -6 Z" fill="url(#fBtn)" stroke="#393d46" stroke-width="1.5"/>
   </g>
 </g>
 
-<path d="M205 954Q512 973 819 954L808 984Q512 1004 216 983Z" fill="#0b0c0f" stroke="#282b32" stroke-width="1.6"/>
+<path d="M207 954Q513 973 819 954L808 984Q513 1004 218 984Z" fill="#0b0c0f" stroke="#282b32" stroke-width="1.6"/>
 
-<path fill-rule="evenodd" d="M123 389Q123 302 160 270 191 245 350 222L353 201Q353 196 360 195L440 185Q441 179 448 179L660 192Q668 192 668 201L670 220Q819 238 860 263 898 290 899 384L888 870Q886 940 850 955 830 965 808 965L210 965Q150 963 137 900 130 875 130 839Z M293 656H733V902H293Z" fill="url(#fCase)" stroke="url(#fRim)" stroke-width="4"/>
-<path d="M150 628H330Q350 628 365 634 375 637 390 637H640Q655 637 670 631 680 628 696 628H877" fill="none" stroke="#282b32" stroke-width="2"/>
+<path fill-rule="evenodd" d="M124 388Q124 301 160 269 191 244 350 222L353 201Q353 196 360 195L440 185Q442 179 449 179H577Q584 179 586 185L666 195Q673 196 673 201L676 222Q835 244 866 269 902 301 902 388L891 870Q889 940 850 955 830 965 808 965H218Q196 965 176 955 137 940 135 870Z M293 656H733V902H293Z" fill="url(#fCase)" stroke="url(#fRim)" stroke-width="4"/>
+<path d="M150 628H330Q350 628 365 634 375 637 390 637H636Q651 637 661 634 676 628 696 628H876" fill="none" stroke="#282b32" stroke-width="2"/>
 
 <g id="top-rotary-pots">
-  <ellipse cx="418" cy="218" rx="26" ry="22" fill="#0a0b0e" stroke="#262930" stroke-width="1.6"/>
-  <path d="M394 196 V216 A24 20 0 0 0 442 216 V196 Z" fill="#121418" stroke="#2d3139" stroke-width="1.4"/>
-  <ellipse cx="416" cy="195" rx="23" ry="18" fill="#1a1d22" stroke="#454a54" stroke-width="1.8"/>
-  <line x1="416" y1="195" x2="404" y2="205" stroke="#cfd3dc" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="418" cy="217" rx="26" ry="22" fill="#0a0b0e" stroke="#262930" stroke-width="1.6"/>
+  <path d="M394 195 V215 A24 20 0 0 0 442 215 V195 Z" fill="#121418" stroke="#2d3139" stroke-width="1.4"/>
+  <ellipse cx="418" cy="195" rx="23" ry="18" fill="#1a1d22" stroke="#454a54" stroke-width="1.8"/>
+  <line x1="418" y1="195" x2="406" y2="205" stroke="#cfd3dc" stroke-width="2" stroke-linecap="round"/>
 
-  <ellipse cx="606" cy="216" rx="26" ry="22" fill="#0a0b0e" stroke="#262930" stroke-width="1.6"/>
-  <path d="M582 193 V214 A24 20 0 0 0 630 214 V193 Z" fill="#121418" stroke="#2d3139" stroke-width="1.4"/>
-  <ellipse cx="608" cy="192" rx="23" ry="18" fill="#1a1d22" stroke="#454a54" stroke-width="1.8"/>
-  <line x1="608" y1="192" x2="616" y2="177" stroke="#cfd3dc" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="608" cy="217" rx="26" ry="22" fill="#0a0b0e" stroke="#262930" stroke-width="1.6"/>
+  <path d="M584 195 V215 A24 20 0 0 0 632 215 V195 Z" fill="#121418" stroke="#2d3139" stroke-width="1.4"/>
+  <ellipse cx="608" cy="195" rx="23" ry="18" fill="#1a1d22" stroke="#454a54" stroke-width="1.8"/>
+  <line x1="608" y1="195" x2="616" y2="180" stroke="#cfd3dc" stroke-width="2" stroke-linecap="round"/>
 </g>
 
 <g id="front-face-switches">
-  <g transform="translate(219 282)">
+  <g transform="translate(220 281)">
     <use href="#fSwitchBase"/>
     <g transform="rotate(-22)">
       <rect x="-5" y="-14" width="10" height="16" rx="3" fill="url(#fCollar)"/>
-      <path d="M-11 -10 L-13 -64 Q-13 -74 0 -74 Q13 -74 13 -64 L11 -10 Q11 -4 0 -4 Q-11 -4 -11 -10 Z" fill="url(#fBtn)" stroke="#4e535e" stroke-width="1.4"/>
+      <path d="M-11 -10 L-13 -64 Q-13 -74 0 -74 Q13 -74 13 -64 L11 -10 Q11 -4 0 -4 Q-11 -4 -11 -10 Z" fill="url(#fBtn)" stroke="#484c56" stroke-width="1.4"/>
     </g>
   </g>
-  <g transform="translate(284 265)">
+  <g transform="translate(285 264)">
     <use href="#fSwitchBase"/>
     <g transform="rotate(-21)">
       <rect x="-5" y="-14" width="10" height="16" rx="3" fill="url(#fCollar)"/>
       <path d="M-10 -10 L-13 -92 Q-13 -100 0 -100 Q13 -100 13 -92 L10 -10 Q10 -4 0 -4 Q-10 -4 -10 -10 Z" fill="url(#fBtn)" stroke="#484c56" stroke-width="1.5"/>
     </g>
   </g>
-  <g transform="translate(736 263)">
+  <g transform="translate(741 264)">
     <use href="#fSwitchBase"/>
     <g transform="rotate(21)">
       <rect x="-5" y="-14" width="10" height="16" rx="3" fill="url(#fCollar)"/>
-      <path d="M-10 -10 L-13 -94 Q-13 -102 0 -102 Q13 -102 13 -94 L10 -10 Q10 -4 0 -4 Q-10 -4 -10 -10 Z" fill="url(#fBtn)" stroke="#484c56" stroke-width="1.5"/>
+      <path d="M-10 -10 L-13 -92 Q-13 -100 0 -100 Q13 -100 13 -92 L10 -10 Q10 -4 0 -4 Q-10 -4 -10 -10 Z" fill="url(#fBtn)" stroke="#484c56" stroke-width="1.5"/>
     </g>
   </g>
-  <g transform="translate(805 280)">
+  <g transform="translate(806 281)">
     <use href="#fSwitchBase"/>
     <g transform="rotate(22)">
       <rect x="-5" y="-14" width="10" height="16" rx="3" fill="url(#fCollar)"/>
-      <path d="M-11 -10 L-13 -64 Q-13 -73 0 -73 Q13 -73 13 -64 L11 -10 Q11 -4 0 -4 Q-11 -4 -11 -10 Z" fill="url(#fBtn)" stroke="#484c56" stroke-width="1.5"/>
+      <path d="M-11 -10 L-13 -64 Q-13 -74 0 -74 Q13 -74 13 -64 L11 -10 Q11 -4 0 -4 Q-11 -4 -11 -10 Z" fill="url(#fBtn)" stroke="#484c56" stroke-width="1.4"/>
     </g>
   </g>
 </g>
 
 <g fill="#7c818c" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="13" font-weight="700" text-anchor="middle">
-  <text x="174" y="294">SA</text>
-  <text x="331" y="264">SB</text>
-  <text x="373" y="216">S1</text>
-  <text x="652" y="214">S2</text>
-  <text x="692" y="260">SC</text>
-  <text x="848" y="294">SD</text>
+  <text x="175" y="294">SA</text>
+  <text x="332" y="263">SB</text>
+  <text x="374" y="215">S1</text>
+  <text x="652" y="215">S2</text>
+  <text x="694" y="263">SC</text>
+  <text x="851" y="294">SD</text>
 </g>
 
 <text x="512" y="274" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="25" font-style="italic" font-weight="800" letter-spacing="1.5" fill="#9ca1ab">RADIOMASTER</text>
