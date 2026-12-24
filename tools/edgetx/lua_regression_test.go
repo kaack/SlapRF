@@ -585,8 +585,8 @@ do
   local sawDel = false
   for _, t in ipairs(drawnTexts) do if t == "DELETE" then sawDel = true end end
   assert(sawDel, "expected DELETE pill in title bar when focused lap is scratched")
-  -- Tap DELETE pill (x=218..290, y=6..30) to delete scratched lap
-  pp.run(EVT_TOUCH_TAP, { x = 250, y = 18 })
+  -- Tap DELETE pill (x=184..254, y=6..30) to delete scratched lap
+  pp.run(EVT_TOUCH_TAP, { x = 220, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
   lcd.drawText = origDrawText

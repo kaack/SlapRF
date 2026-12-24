@@ -2328,7 +2328,7 @@ local function drawColorUI(now)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Laps", C_TEXT + BOLD)
     if hasDel then
       local dl = me.selLap
-      addPillBtn(218, 6, 72, 24, "DELETE", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addPillBtn(184, 6, 70, 24, "DELETE", C_SURF2, C_TEXT, C_BORD_HI, function()
         me.selLap = nil
         me.hadDelPill = false
         me.lapCache = {}
@@ -2340,7 +2340,8 @@ local function drawColorUI(now)
       end, "LAPS_DEL_PILL", C_SURF)
     end
     if (me.pbLapIdx or 255) < 255 and tot > 0 then
-      addPillBtn(296, 6, 66, 24, "BEST", C_SURF2, C_GOOD, C_BORD_HI, function()
+      local bestLbl = ((me.pbCs or 0) > 0) and string.format("BEST %.2f", me.pbCs / 100.0) or "BEST"
+      addPillBtn(260, 6, 102, 24, bestLbl, C_GOOD_BG, C_GOOD, C_GOOD_BORD, function()
         local targetIdx = math.min(30, me.pbLapIdx or 0)
         local nextSc = math.min(maxSc, targetIdx)
         me.histScroll = nextSc
