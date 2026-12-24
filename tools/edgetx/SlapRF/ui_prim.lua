@@ -512,12 +512,21 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
       lcd.drawPoint(cx + pts[i][1], cy + pts[i][2], col)
     end
   elseif kind == "reset" then
-    -- Crisp symmetric 8x7 cross (×) with 2px stroke, centered on (cx+0.5, cy)
-    for i = -3, 3 do
-      lcd.drawPoint(cx + i, cy + i, col)
-      lcd.drawPoint(cx + i + 1, cy + i, col)
-      lcd.drawPoint(cx - i, cy + i, col)
-      lcd.drawPoint(cx - i + 1, cy + i, col)
+    -- Crisp hand-tuned 11x11 counter-clockwise half-circle undo/reset arrow (↺)
+    local pts = {
+      -- Top arc
+      {-1,-5},{0,-5},{1,-5},{2,-5},
+      {-2,-4},{2,-4},{3,-4},
+      -- Right side curve
+      {3,-3},{4,-3}, {4,-2},{4,-1},{4,0},{4,1},{4,2},
+      -- Bottom arc
+      {3,2},{3,3}, {2,3},{2,4}, {1,4},{0,4},{-1,4},{-2,4},
+      {-3,3},{-4,2},
+      -- Crisp top-left arrowhead pointing counter-clockwise
+      {-4,-4},{-4,-3},{-3,-3},{-2,-3},{-4,-2},{-3,-2},{-2,-2},{-1,-2},
+    }
+    for i = 1, #pts do
+      lcd.drawPoint(cx + pts[i][1], cy + pts[i][2], col)
     end
   end
 end

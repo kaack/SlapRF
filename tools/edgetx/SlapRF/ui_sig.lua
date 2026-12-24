@@ -762,8 +762,8 @@ function M.drawColor(sig, ctx)
         end,
       }
       local rFoc = (getFocusIdx() == rIdx)
-      drawBox(rbx, rby, 20, 20, C.SURF2, rFoc and C.ACCENT or C.BLUE, 4, C.SURF)
-      _P.drawTinyBtnGlyph(rbx + 9, rby + 10, "reset", rFoc and C.ACCENT or C.BLUE)
+      if rFoc then drawBox(rbx, rby, 20, 20, C.SURF, C.ACCENT, 4, C.SURF) end
+      _P.drawTinyBtnGlyph(rbx + 10, rby + 10, "reset", rFoc and C.ACCENT or C.BLUE)
     end
   end
 end

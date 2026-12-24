@@ -3139,9 +3139,9 @@ local function drawColorUI(now)
             lastPollTick = 0
           end,
         }
-        local brd = (inRules and focusIdx == rstIdx) and C_ACCENT or C_SEM.revBd
-        drawBox(rx, ry, 22, 22, C_SEM.revBg, brd, 4, outerBg)
-        _P.drawTinyBtnGlyph(rx + 11, ry + 11, "reset", C_SEM.revFg)
+        local rFoc = (inRules and focusIdx == rstIdx)
+        if rFoc then drawBox(rx, ry, 22, 22, outerBg, C_ACCENT, 4, outerBg) end
+        _P.drawTinyBtnGlyph(rx + 11, ry + 11, "reset", rFoc and C_ACCENT or C_SEM.revFg)
       end
 
       local numRows = {
