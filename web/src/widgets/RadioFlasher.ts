@@ -45,7 +45,7 @@ export class RadioFlasher extends Component {
   private step: RadioWizardStep = "choose";
   private slideDir: "next" | "prev" | "none" = "none";
   private target: RadioFlashTarget = "backpack";
-  private radioId: SupportedRadioId = "tx16s";
+  private radioId: SupportedRadioId = "tx16s_mk2";
   private bindingPhrase = "";
   private showPhrase = false;
 

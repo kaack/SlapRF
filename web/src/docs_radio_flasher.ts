@@ -17,13 +17,13 @@ const RADIO_FLASHER_EXTRA_CSS = `
 .rf-radio-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 9px;
 }
 .df-modal-body .flasher-pictorial-card.rf-radio-card,
 .flasher-pictorial-card.rf-radio-card {
   min-height: 0;
-  padding: 12px 15px;
-  gap: 4px;
+  padding: 10px 14px;
+  gap: 3px;
 }
 .df-modal-body .rf-radio-card .flasher-pictorial-desc,
 .rf-radio-card .flasher-pictorial-desc {

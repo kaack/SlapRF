@@ -95,8 +95,10 @@ test("appendBackpackConfigTail appends 4-byte-aligned 512-byte UnifiedConfigurat
 });
 
 test("getSupportedBackpackRadio maps radios to ESP8285 vs ESP32-C3 firmware", () => {
-  assert.equal(getSupportedBackpackRadio("tx16s").imageName, RADIO_BACKPACK_ESP8285_IMAGE_NAME);
+  assert.equal(getSupportedBackpackRadio("tx16s_mk2").imageName, RADIO_BACKPACK_ESP8285_IMAGE_NAME);
+  assert.equal(getSupportedBackpackRadio("tx16s_mk3").imageName, RADIO_BACKPACK_ESP32C3_IMAGE_NAME);
   assert.equal(getSupportedBackpackRadio("boxer").chip, "esp8285");
+  assert.equal(getSupportedBackpackRadio("tx12_mk2").chip, "esp8285");
   assert.equal(getSupportedBackpackRadio("tx15").imageName, RADIO_BACKPACK_ESP32C3_IMAGE_NAME);
   assert.equal(getSupportedBackpackRadio("gx12").chip, "esp32c3");
 

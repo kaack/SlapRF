@@ -19,7 +19,7 @@ export const RADIO_BACKPACK_ESP32C3_IMAGE_NAME = "slaprf-radio-link-backpack-c3.
 export const EDGETX_LUA_BUNDLE_NAME = "slaprf-edgetx-lua.json";
 
 export type RadioBackpackChip = "esp8285" | "esp32c3";
-export type SupportedRadioId = "tx16s" | "tx15" | "boxer" | "gx12" | "zorro" | "tx12" | "pocket";
+export type SupportedRadioId = "tx16s_mk2" | "tx16s_mk3" | "tx15" | "boxer" | "gx12" | "zorro" | "pocket" | "tx12_mk2";
 
 export interface SupportedBackpackRadio {
   id: SupportedRadioId;
@@ -32,17 +32,25 @@ export interface SupportedBackpackRadio {
 
 export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
   {
-    id: "tx16s",
+    id: "tx16s_mk2",
     name: "RadioMaster TX16S MKII",
-    screenNote: "Color Touch · Built-in ELRS",
+    screenNote: "Color Touch · 2.4 GHz ELRS",
     chip: "esp8285",
     chipLabel: "ESP8285",
     imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
   },
   {
+    id: "tx16s_mk3",
+    name: "RadioMaster TX16S MK3",
+    screenNote: "Color Touch · Dual-Band ELRS",
+    chip: "esp32c3",
+    chipLabel: "ESP32-C3",
+    imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
+  },
+  {
     id: "tx15",
     name: "RadioMaster TX15",
-    screenNote: "Color Touch · Built-in ELRS",
+    screenNote: "Color Touch · Dual-Band ELRS",
     chip: "esp32c3",
     chipLabel: "ESP32-C3",
     imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
@@ -50,7 +58,7 @@ export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
   {
     id: "boxer",
     name: "RadioMaster Boxer",
-    screenNote: "Monochrome · Built-in ELRS",
+    screenNote: "Monochrome · 2.4 GHz ELRS",
     chip: "esp8285",
     chipLabel: "ESP8285",
     imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
@@ -58,7 +66,7 @@ export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
   {
     id: "gx12",
     name: "RadioMaster GX12",
-    screenNote: "OLED · Built-in Dual-Band ELRS",
+    screenNote: "OLED · Dual-Band ELRS",
     chip: "esp32c3",
     chipLabel: "ESP32-C3",
     imageName: RADIO_BACKPACK_ESP32C3_IMAGE_NAME,
@@ -66,7 +74,7 @@ export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
   {
     id: "zorro",
     name: "RadioMaster Zorro",
-    screenNote: "Monochrome · Built-in ELRS",
+    screenNote: "Monochrome · 2.4 GHz ELRS",
     chip: "esp8285",
     chipLabel: "ESP8285",
     imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
@@ -74,7 +82,15 @@ export const SUPPORTED_BACKPACK_RADIOS: readonly SupportedBackpackRadio[] = [
   {
     id: "pocket",
     name: "RadioMaster Pocket",
-    screenNote: "Monochrome · Built-in ELRS",
+    screenNote: "Monochrome · 2.4 GHz ELRS",
+    chip: "esp8285",
+    chipLabel: "ESP8285",
+    imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
+  },
+  {
+    id: "tx12_mk2",
+    name: "RadioMaster TX12 MKII",
+    screenNote: "Monochrome · 2.4 GHz ELRS",
     chip: "esp8285",
     chipLabel: "ESP8285",
     imageName: RADIO_BACKPACK_ESP8285_IMAGE_NAME,
@@ -180,7 +196,7 @@ export function appendBackpackConfigTail(
   return out;
 }
 
-export async function fetchRadioBackpackBin(radioId: SupportedRadioId = "tx16s"): Promise<Uint8Array> {
+export async function fetchRadioBackpackBin(radioId: SupportedRadioId = "tx16s_mk2"): Promise<Uint8Array> {
   const spec = getSupportedBackpackRadio(radioId);
   const url = radioAssetUrl(spec.imageName);
   const res = await fetch(url, { cache: "no-store" });
@@ -269,17 +285,25 @@ export async function flashRadioBackpackWithEsptool(
     percent: 14,
     detail: "Entering EdgeTX built-in ELRS backpack passthrough (460800 baud)…",
   });
-  await port.open({ baudRate: 115200, bufferSize: 16384 });
+  await port.open({ baudRate: 460800, bufferSize: 16384 });
   try {
     const writer = port.writable?.getWriter();
     if (writer) {
       const enc = new TextEncoder();
-      await writer.write(enc.encode("\r\n"));
+      await writer.write(enc.encode("\nset rfmod 0 power off\n"));
       await sleep(120);
-      await writer.write(enc.encode("serialpassthrough rfmod 0 460800\r\n"));
+      await writer.write(enc.encode("set pulses 0\n"));
+      await sleep(500);
+      await writer.write(enc.encode("set rfmod 0 power on\n"));
+      await sleep(2500);
+      await writer.write(enc.encode("set rfmod 0 bootpin 1\n"));
+      await sleep(120);
+      await writer.write(enc.encode("set rfmod 0 bootpin 0\n"));
+      await sleep(120);
+      await writer.write(enc.encode("serialpassthrough rfmod 0 460800\n"));
       writer.releaseLock();
     }
-    await sleep(350);
+    await sleep(300);
   } finally {
     await port.close().catch(() => {});
   }
