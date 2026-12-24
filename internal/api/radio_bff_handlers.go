@@ -4618,8 +4618,8 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 	pkt[3] = radioClampU8(rules.RfSensitivityPct)
 
 	if (offset&0x80) == 0 && (offset&0x1F) >= 1 && (offset&0x1F) <= 0x0F {
-		// Companion sub-page 0xFD: Practice Director Laps Summary Directory (3 pilots x 15B)
-		// Exact 16-bit session totalLaps + per-pilot 16-bit laps, bestLapCs, best3Cs (no 255-lap cap).
+		// Companion sub-page 0xFD: Practice Director Laps Summary Directory (2 pilots x 21B)
+		// Exact 16-bit session totalLaps + per-pilot 16-bit laps, bestLapCs, best3Cs, and previous 3 laps (prev1..prev3).
 		pkt[2] = 0xFD
 		pkt[3] = ackSeq
 		pm := eng.PracticeSnapshot()
@@ -4634,7 +4634,7 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 			totalLaps += sm.LapsCompleted
 		}
 		chunkIdx := int((offset & 0x1F) - 1)
-		start := chunkIdx * 3
+		start := chunkIdx * 2
 		if start >= len(sess.Pilots) && len(sess.Pilots) > 0 {
 			start = 0
 		}
@@ -4642,16 +4642,32 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 		pkt[5] = radioClampU8(len(sess.Pilots))
 		binary.LittleEndian.PutUint16(pkt[6:8], radioClampU16(totalLaps))
 		cnt := 0
-		for i := start; i < len(sess.Pilots) && cnt < 3; i++ {
+		for i := start; i < len(sess.Pilots) && cnt < 2; i++ {
 			p := sess.Pilots[i]
 			sm := sumBySlot[p.SlotIndex]
 			best3 := computePracticeBest3Consec(sess.Laps, p.SlotIndex)
-			base := 9 + cnt*15
+			// Collect up to 3 previous valid laps (skipping the very latest lap which is already in lastCs)
+			var prevCs [3]uint16
+			seenValid := 0
+			for li := len(sess.Laps) - 1; li >= 0 && seenValid < 4; li-- {
+				lp := sess.Laps[li]
+				if lp.SlotIndex != p.SlotIndex || lp.Invalidated || lp.LapTimeSec <= 0 {
+					continue
+				}
+				if seenValid >= 1 {
+					prevCs[seenValid-1] = radioSecToCs(lp.LapTimeSec)
+				}
+				seenValid++
+			}
+			base := 9 + cnt*21
 			pkt[base] = radioClampU8(p.SlotIndex)
 			radioPutFixedASCII(pkt[base+1:base+9], p.Callsign)
 			binary.LittleEndian.PutUint16(pkt[base+9:base+11], radioClampU16(sm.LapsCompleted))
 			binary.LittleEndian.PutUint16(pkt[base+11:base+13], radioSecToCs(sm.BestLapSec))
 			binary.LittleEndian.PutUint16(pkt[base+13:base+15], radioSecToCs(best3))
+			binary.LittleEndian.PutUint16(pkt[base+15:base+17], prevCs[0])
+			binary.LittleEndian.PutUint16(pkt[base+17:base+19], prevCs[1])
+			binary.LittleEndian.PutUint16(pkt[base+19:base+21], prevCs[2])
 			cnt++
 		}
 		pkt[8] = uint8(cnt)

@@ -448,18 +448,18 @@ local function nextLapSummaryChunk()
   local cache = st.lapSummaryCache
   if not cache then
     st.lapSummaryCache = {}
-    return math.min(14, math.floor(sc / 3))
+    return math.min(14, math.floor(sc / 2))
   end
   if tot <= 0 then return 0 end
   local lastVis = math.min(tot - 1, sc + visSpan)
   for i = sc, lastVis do
-    if not cache[i] then return math.min(14, math.floor(i / 3)) end
+    if not cache[i] then return math.min(14, math.floor(i / 2)) end
   end
-  local nextStart = (math.floor(lastVis / 3) + 1) * 3
+  local nextStart = (math.floor(lastVis / 2) + 1) * 2
   if nextStart < tot and not cache[nextStart] then
-    return math.min(14, math.floor(nextStart / 3))
+    return math.min(14, math.floor(nextStart / 2))
   end
-  return math.min(14, math.floor(sc / 3))
+  return math.min(14, math.floor(sc / 2))
 end
 
 local function activePollTarget()
@@ -748,14 +748,14 @@ local function parseLapsPage(d)
     local start = d[7] or 0
     local totPilots = d[8] or 0
     local totLaps16 = (d[9] or 0) + (d[10] or 0) * 256
-    local cnt = math.min(3, d[11] or 0)
+    local cnt = math.min(2, d[11] or 0)
     st.totalLaps = totLaps16
     if st.lapSummaryTotal ~= totPilots or not st.lapSummaryCache then
       st.lapSummaryCache = {}
     end
     st.lapSummaryTotal = totPilots
     for i = 1, cnt do
-      local base = 12 + (i - 1) * 15
+      local base = 12 + (i - 1) * 21
       local slot = d[base] or 0
       if slot > 0 then
         st.lapSummaryCache[start + i - 1] = {
@@ -764,6 +764,9 @@ local function parseLapsPage(d)
           laps = (d[base + 9] or 0) + (d[base + 10] or 0) * 256,
           bestCs = (d[base + 11] or 0) + (d[base + 12] or 0) * 256,
           best3Cs = (d[base + 13] or 0) + (d[base + 14] or 0) * 256,
+          prev1Cs = (d[base + 15] or 0) + (d[base + 16] or 0) * 256,
+          prev2Cs = (d[base + 17] or 0) + (d[base + 18] or 0) * 256,
+          prev3Cs = (d[base + 19] or 0) + (d[base + 20] or 0) * 256,
         }
       end
     end
@@ -2354,6 +2357,9 @@ local function drawColorUI(now)
           local lastCs = (p and p.lastCs) or 0
           local bestCs = (sp and sp.bestCs) or 0
           local best3Cs = (sp and sp.best3Cs) or 0
+          local p1Cs = (sp and sp.prev1Cs) or 0
+          local p2Cs = (sp and sp.prev2Cs) or 0
+          local p3Cs = (sp and sp.prev3Cs) or 0
           local lapTxt = (lastCs > 0) and string.format("%.2f", lastCs / 100.0) or "--"
           local pbTxt = (bestCs > 0) and string.format("%.2f", bestCs / 100.0) or "--"
           local b3Txt = (best3Cs > 0) and string.format("%.2f", best3Cs / 100.0) or "--"
@@ -2364,6 +2370,10 @@ local function drawColorUI(now)
             lcd.drawText(tx + tileW - 14, vcenter(ty + 12, 24, FH_SML), lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_TEXT2 + RIGHT + SMLSIZE)
             lcd.drawText(tx + 14, ty + 54, "LAST LAP", C_MUTED + SMLSIZE)
             lcd.drawText(tx + 14, ty + 76, (lastCs > 0) and (lapTxt .. "s") or "--", (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            local rx = tx + tileW - 14
+            if p1Cs > 0 then lcd.drawText(rx, ty + 62, "L" .. tostring(math.max(1, lCnt - 1)) .. "  " .. string.format("%.2f", p1Cs / 100.0), C_TEXT2 + RIGHT + SMLSIZE) end
+            if p2Cs > 0 then lcd.drawText(rx, ty + 84, "L" .. tostring(math.max(1, lCnt - 2)) .. "  " .. string.format("%.2f", p2Cs / 100.0), C_MUTED + RIGHT + SMLSIZE) end
+            if p3Cs > 0 then lcd.drawText(rx, ty + 106, "L" .. tostring(math.max(1, lCnt - 3)) .. "  " .. string.format("%.2f", p3Cs / 100.0), C_MUTED + RIGHT + SMLSIZE) end
             lcd.drawText(tx + 14, ty + 154, "BEST " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
             lcd.drawText(tx + tileW - 14, ty + 154, "3-CON " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           elseif cols == 2 and rows == 1 then
@@ -2372,23 +2382,40 @@ local function drawColorUI(now)
             lcd.drawText(tx + 52, vcenter(ty + 10, 22, FH_STD), clipStr(nm, 10), (armed and C_GOOD or C_TEXT) + BOLD)
             lcd.drawText(tx + tileW - 10, ty + 46, lCnt > 0 and (tostring(lCnt) .. " LAPS") or "--", C_MUTED + RIGHT + SMLSIZE)
             lcd.drawText(tx + 10, ty + 46, "LAST LAP", C_MUTED + SMLSIZE)
-            lcd.drawText(tx + 10, ty + 70, (lastCs > 0) and (lapTxt .. "s") or "--", (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
-            lcd.drawText(tx + 10, ty + 142, "BEST  " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
-            lcd.drawText(tx + 10, ty + 166, "3-CON " .. b3Txt, C_TEXT2 + SMLSIZE)
+            lcd.drawText(tx + 10, ty + 68, (lastCs > 0) and (lapTxt .. "s") or "--", (lastCs > 0 and C_TEXT or C_MUTED) + DBLSIZE)
+            local rTxt = {}
+            if p1Cs > 0 then rTxt[#rTxt + 1] = string.format("%.2f", p1Cs / 100.0) end
+            if p2Cs > 0 then rTxt[#rTxt + 1] = string.format("%.2f", p2Cs / 100.0) end
+            if p3Cs > 0 then rTxt[#rTxt + 1] = string.format("%.2f", p3Cs / 100.0) end
+            if #rTxt > 0 then
+              lcd.drawText(tx + 10, ty + 114, "PREV  " .. table.concat(rTxt, "  "), C_MUTED + SMLSIZE)
+            end
+            lcd.drawText(tx + 10, ty + 144, "BEST  " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
+            lcd.drawText(tx + 10, ty + 168, "3-CON " .. b3Txt, C_TEXT2 + SMLSIZE)
           elseif cols == 2 then
             drawBox(tx + 8, ty + 7, 34, 20, C_SURF2, C_BORD_HI, 4, foc and C_SURF2 or C_SURF)
             lcd.drawText(tx + 25, vcenter(ty + 7, 20, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
             lcd.drawText(tx + 48, vcenter(ty + 7, 20, FH_STD), clipStr(nm, 9), (armed and C_GOOD or C_TEXT) + BOLD)
             lcd.drawText(tx + tileW - 8, vcenter(ty + 7, 20, FH_SML), lCnt > 0 and (tostring(lCnt) .. "L") or "--", C_MUTED + RIGHT + SMLSIZE)
             lcd.drawText(tx + 10, ty + 33, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            local rx = tx + tileW - 8
+            if p1Cs > 0 then
+              lcd.drawText(rx, ty + 32, "L" .. tostring(math.max(1, lCnt - 1)) .. " " .. string.format("%.2f", p1Cs / 100.0), C_TEXT2 + RIGHT + SMLSIZE)
+            end
+            if p2Cs > 0 then
+              lcd.drawText(rx, ty + 49, "L" .. tostring(math.max(1, lCnt - 2)) .. " " .. string.format("%.2f", p2Cs / 100.0), C_MUTED + RIGHT + SMLSIZE)
+            end
             lcd.drawText(tx + 10, ty + 72, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
-            lcd.drawText(tx + tileW - 8, ty + 72, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
+            lcd.drawText(rx, ty + 72, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           elseif cols == 3 then
             drawBox(tx + 6, ty + 6, 30, 18, C_SURF2, C_BORD_HI, 4, foc and C_SURF2 or C_SURF)
             lcd.drawText(tx + 21, vcenter(ty + 6, 18, FH_SML), ch, C_TEXT + CENTER + SMLSIZE)
             lcd.drawText(tx + 40, vcenter(ty + 6, 18, FH_SML), clipStr(nm, 7), (armed and C_GOOD or C_TEXT) + SMLSIZE)
             lcd.drawText(tx + tileW - 6, vcenter(ty + 6, 18, FH_SML), lCnt > 0 and tostring(lCnt) or "--", C_MUTED + RIGHT + SMLSIZE)
             lcd.drawText(tx + 8, ty + 32, lapTxt, (lastCs > 0 and C_TEXT or C_MUTED) + MIDSIZE)
+            if p1Cs > 0 then
+              lcd.drawText(tx + tileW - 6, ty + 40, string.format("%.2f", p1Cs / 100.0), C_MUTED + RIGHT + SMLSIZE)
+            end
             lcd.drawText(tx + 8, ty + 72, "PB " .. pbTxt, (bestCs > 0 and C_GOOD or C_MUTED) + SMLSIZE)
             lcd.drawText(tx + tileW - 6, ty + 72, "3C " .. b3Txt, C_TEXT2 + RIGHT + SMLSIZE)
           else
