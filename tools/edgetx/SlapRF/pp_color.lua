@@ -506,41 +506,55 @@ local function nextHistPollOffset()
   local sc = math.max(0, me.histScroll or 0)
   local tot = me.histTotal or 0
   ensureHistBase(sc)
+  if me.histPendingBase ~= nil then
+    me.histPrefetching = true
+    return 0x80
+  end
   local base = me.histBase or 0
   local lc = me.lapCache or {}
   local spc = me.splitCache or {}
   me.histPrefetching = false
   local winEnd = math.min(math.max(0, tot - 1), base + 30)
-  -- 1. Priority: ensure all 5 visible lap rows are cached (8 laps/packet)
+  -- 1. Priority: ensure all 5 visible lap rows are cached
   local visEnd = math.min(winEnd, sc + 4)
   for i = math.max(base, sc), visEnd do
     if not lc[i] then
       me.histPrefetching = true
-      local rel = math.max(0, math.min(30, i - base))
-      return 0x80 + rel
+      return 0x80 + math.max(0, math.min(30, i - base))
     end
   end
-  -- 2. Priority: ensure all 5 visible split rows are cached (5 rows/packet)
+  -- 2. Priority: ensure all 5 visible split rows are cached
   for i = math.max(base, sc), visEnd do
     if not spc[i] then
       me.histPrefetching = true
-      local rel = math.max(0, math.min(30, i - base))
-      return 1 + rel
+      return 1 + math.max(0, math.min(30, i - base))
     end
   end
-  -- 3. Preload 16 laps ahead & 8 behind inside [base, base+30] (50-lap ring budget)
-  for _, off in ipairs({ 5, 13, -8 }) do
-    local t = sc + off
-    if t >= base and t <= winEnd and not lc[t] then
+  -- 3. Hole-free preload: scan up to 16 laps ahead and 10 behind inside [base, winEnd]
+  local aheadEnd = math.min(winEnd, sc + 16)
+  for i = math.max(base, sc + 5), aheadEnd do
+    if not lc[i] then
       me.histPrefetching = true
-      return 0x80 + math.min(30, t - base)
+      return 0x80 + math.min(30, i - base)
     end
   end
-  for _, off in ipairs({ 5, 10, -5 }) do
-    local t = sc + off
-    if t >= base and t <= winEnd and not spc[t] then
+  local behindStart = math.max(base, sc - 10)
+  for i = sc - 1, behindStart, -1 do
+    if i >= base and not lc[i] then
       me.histPrefetching = true
-      return 1 + math.min(30, t - base)
+      return 0x80 + math.max(0, math.min(30, math.max(base, i - 7) - base))
+    end
+  end
+  for i = math.max(base, sc + 5), aheadEnd do
+    if not spc[i] then
+      me.histPrefetching = true
+      return 1 + math.min(30, i - base)
+    end
+  end
+  for i = sc - 1, behindStart, -1 do
+    if i >= base and not spc[i] then
+      me.histPrefetching = true
+      return 1 + math.max(0, math.min(30, math.max(base, i - 4) - base))
     end
   end
   -- 4. Cache is warm: alternate live refresh of visible laps & splits
@@ -2396,21 +2410,22 @@ local function drawColorUI(now)
 
     local inLaps = (listActive == "laps")
     local hasDel = (me.selLap ~= nil and me.selLap.scratched == true and tot > 0)
-    if hasDel and not me.hadDelPill and focusIdx >= 2 then
-      focusIdx = focusIdx + 1
-    elseif (not hasDel) and me.hadDelPill and focusIdx >= 3 then
-      focusIdx = focusIdx - 1
+    local hasTop = (sc > 0 and tot > 0)
+    local pillCnt = (hasDel and 1 or 0) + (hasTop and 1 or 0)
+    local prevPillCnt = me.hadTopPills or 0
+    if pillCnt ~= prevPillCnt and focusIdx >= 2 then
+      focusIdx = math.max(2, focusIdx + (pillCnt - prevPillCnt))
     end
-    me.hadDelPill = hasDel
+    me.hadTopPills = pillCnt
 
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     buttons[#buttons].touchOnly = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Laps", C_TEXT + BOLD)
     if hasDel then
       local dl = me.selLap
-      addPillBtn(184, 6, 70, 24, "DELETE", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addPillBtn(128, 6, 66, 24, "DELETE", C_SURF2, C_TEXT, C_BORD_HI, function()
         me.selLap = nil
-        me.hadDelPill = false
+        me.hadTopPills = (sc > 0 and 1 or 0)
         me.lapCache = {}
         me.splitCache = {}
         listActive = "laps"
@@ -2420,6 +2435,17 @@ local function drawColorUI(now)
         lastPollTick = 0
         uiDirty = true
       end, "LAPS_DEL_PILL", C_SURF)
+      buttons[#buttons].touchOnly = inLaps
+    end
+    if hasTop then
+      addPillBtn(200, 6, 54, 24, "TOP", C_SURF2, C_TEXT, C_BORD_HI, function()
+        me.histScroll = 0
+        ensureHistBase(0)
+        me.histJumpRow = 1
+        listActive = "laps"
+        lastPollTick = 0
+        uiDirty = true
+      end, "LAPS_TOP_PILL", C_SURF)
       buttons[#buttons].touchOnly = inLaps
     end
     if (me.pbLapIdx or 4095) < 4095 and tot > 0 then

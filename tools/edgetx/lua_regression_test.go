@@ -629,8 +629,8 @@ do
   local sawDel = false
   for _, t in ipairs(drawnTexts) do if t == "DELETE" then sawDel = true end end
   assert(sawDel, "expected DELETE pill in title bar when focused lap is scratched")
-  -- Tap DELETE pill (x=184..254, y=6..30) to delete scratched lap
-  pp.run(EVT_TOUCH_TAP, { x = 220, y = 18 })
+  -- Tap DELETE pill (x=128..194, y=6..30) to delete scratched lap
+  pp.run(EVT_TOUCH_TAP, { x = 160, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
   -- Regression: jumping to PB beyond 30 laps (tot=100, pbIdx=65) must call seekHistBase -> pushCRSF cleanly
@@ -647,7 +647,17 @@ do
   pp.run(0, nil)
   pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 }) -- tap BEST pill -> triggers seekHistBase
   nowTick = nowTick + 20
+  drawnTexts = {}
   pp.run(0, nil)
+  local sawTop = false
+  for _, t in ipairs(drawnTexts) do if t == "TOP" then sawTop = true end end
+  assert(sawTop, "expected TOP pill in title bar when scrolled down to far PB lap")
+  -- Tap TOP pill (x=200..254, y=6..30) -> jumps back to top (TOP pill disappears)
+  pp.run(EVT_TOUCH_TAP, { x = 225, y = 18 })
+  nowTick = nowTick + 20
+  drawnTexts = {}
+  pp.run(0, nil)
+  for _, t in ipairs(drawnTexts) do assert(t ~= "TOP", "expected TOP pill hidden after jumping back to top") end
   -- Regression: Break row visible + jog-wheel NEXT across break must stay inside Laps table, and RTN exits table first before leaving page
   local h5 = { 0xEA, 0xCE, 0x53, 0x16, 0x85, 5, 10, 0 }
   for k = 0, 4 do
