@@ -560,14 +560,21 @@ do
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h2 }
   nowTick = nowTick + 20
   pp.run(0, nil)
-  -- Tap BEST pill (x=296..362, y=6..30), then press ENTER on focused row to open Lap Action Modal
+  -- Tap BEST pill (x=296..362, y=6..30), then press ENTER on focused row to scratch directly (no modal!)
   pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
-  pp.run(EVT_VIRTUAL_ENTER, nil) -- open Scratch/Delete modal
+  pp.run(EVT_VIRTUAL_ENTER, nil) -- scratch focused lap directly
+  nowTick = nowTick + 20
+  drawnTexts = {}
+  pp.run(0, nil)
+  local sawDel = false
+  for _, t in ipairs(drawnTexts) do if t == "DELETE" then sawDel = true end end
+  assert(sawDel, "expected DELETE pill in title bar when focused lap is scratched")
+  -- Tap DELETE pill (x=218..290, y=6..30) to delete scratched lap
+  pp.run(EVT_TOUCH_TAP, { x = 250, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
-  pp.run(EVT_VIRTUAL_EXIT, nil) -- dismiss modal
   lcd.drawText = origDrawText
 end
 

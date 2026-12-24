@@ -169,7 +169,7 @@ local me = {
   histSectorCount = 0,
   pbLapIdx = 255,
   histSplits = {},
-  lapModal = nil,
+  selLap = nil,
   myLaps = {
     { idLo=0, idHi=0, num=0, scratched=false, pb=false, cs=0 },
     { idLo=0, idHi=0, num=0, scratched=false, pb=false, cs=0 },
@@ -1763,7 +1763,7 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or (me.lapModal ~= nil) or unpairConfirm)
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG)
@@ -1771,7 +1771,7 @@ local function drawColorUI(now)
   lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
 
   local function renderColorOverlayModal()
-    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not me.lapModal and not unpairConfirm then return end
+    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not unpairConfirm then return end
     buttons = {}
     if me.bandModal and not isOfflineOverlayActive(now) then
       if focusIdx < 1 or focusIdx > #_P.VTX_BANDS then
@@ -1782,61 +1782,6 @@ local function drawColorUI(now)
       _P.drawBandPickerModal(buttons, focusIdx, me.viewBand or 1, getNetCtx().C, function(bId)
         setViewBand(bId)
       end)
-      return
-    end
-    if me.lapModal and not isOfflineOverlayActive(now) then
-      local lm = me.lapModal
-      lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG, 4)
-      local lx, ly, lw, lh = 74, 66, 332, 138
-      drawBox(lx, ly, lw, lh, C_SURF, C_BORD_HI, 8, C_BG)
-      lcd.drawText(lx + 16, ly + 11, "Lap " .. tostring(lm.num), C_TEXT + BOLD)
-      drawPill(lx + lw - 84, ly + 9, 70, 22, fmtCs(lm.cs), C_TEXT2, C_SURF2, C_BORDER, C_SURF)
-      lcd.drawLine(lx + 14, ly + 39, lx + lw - 14, ly + 39, SOLID, C_BORDER)
-      if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
-      local items = {
-        {
-          title = lm.scratched and "Restore lap" or "Scratch lap",
-          sub   = lm.scratched and "Include in stats again" or "Ignore in stats, can restore later",
-          icon  = lm.scratched and "refresh" or "strike",
-          fn    = function()
-            for k = 1, me.myLapCount do
-              if me.myLaps[k].idLo == lm.idLo and me.myLaps[k].idHi == lm.idHi then
-                me.myLaps[k].scratched = not me.myLaps[k].scratched
-                break
-              end
-            end
-            me.lapModal = nil
-            focusIdx = 0
-            sendCmd(CMD_PILOT_SCRATCH, lm.idLo, lm.idHi, lm.scratched and "Restored Lap" or "Scratched Lap")
-            lastPollTick = 0
-          end,
-        },
-        {
-          title = "Delete lap",
-          sub   = "Permanently remove from history",
-          icon  = "trash",
-          fn    = function()
-            me.lapModal = nil
-            focusIdx = 0
-            sendCmd(CMD_PILOT_DELETE_LAP, lm.idLo, lm.idHi, "Deleted Lap " .. tostring(lm.num))
-            lastPollTick = 0
-          end,
-        },
-      }
-      for i = 1, 2 do
-        local it = items[i]
-        local ry = ly + 45 + (i - 1) * 44
-        local idx = #buttons + 1
-        buttons[idx] = { x = lx + 1, y = ry, w = lw - 2, h = 42, label = it.title, target = "LAP_ACT_" .. tostring(i), action = it.fn }
-        local foc = (focusIdx == idx)
-        if foc then
-          lcd.drawFilledRectangle(lx + 1, ry, lw - 2, 42, C_SURF2)
-          drawChevron(lx + 18, ry + 21, 1, 4, C_ACCENT)
-        end
-        drawBtnIcon(lx + 38, ry + 21, it.icon, foc and C_ACCENT or C_TEXT2, foc and C_SURF2 or C_SURF, true)
-        lcd.drawText(lx + 56, ry + 5, it.title, C_TEXT + BOLD)
-        lcd.drawText(lx + 56, ry + 23, it.sub, C_MUTED + SMLSIZE)
-      end
       return
     end
     lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG, 4)
@@ -2321,9 +2266,28 @@ local function drawColorUI(now)
     if (me.histScroll or 0) > maxSc then me.histScroll = maxSc end
     local sc = me.histScroll or 0
 
+    local hasDel = (me.selLap ~= nil and me.selLap.scratched == true and tot > 0)
+    if hasDel and not me.hadDelPill and focusIdx >= 2 then
+      focusIdx = focusIdx + 1
+    elseif (not hasDel) and me.hadDelPill and focusIdx >= 3 then
+      focusIdx = focusIdx - 1
+    end
+    me.hadDelPill = hasDel
+
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     buttons[#buttons].touchOnly = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Laps", C_TEXT + BOLD)
+    if hasDel then
+      local dl = me.selLap
+      addPillBtn(218, 6, 72, 24, "DELETE", C_SURF2, C_TEXT, C_BORD_HI, function()
+        me.selLap = nil
+        me.hadDelPill = false
+        focusIdx = 0
+        sendCmd(CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted Lap " .. tostring(dl.num))
+        lastPollTick = 0
+        uiDirty = true
+      end, "LAPS_DEL_PILL", C_SURF)
+    end
     if (me.pbLapIdx or 255) < 255 and tot > 0 then
       addPillBtn(296, 6, 66, 24, "BEST", C_SURF2, C_GOOD, C_BORD_HI, function()
         local targetIdx = math.min(30, me.pbLapIdx or 0)
@@ -2386,8 +2350,9 @@ local function drawColorUI(now)
           label = tostring(r.num), target = "MY_LAP_ROW_" .. tostring(i),
           isHistRow = true, rowPos = i, visLimit = vis,
           action = function()
-            me.lapModal = { idLo = rObj.idLo, idHi = rObj.idHi, num = rObj.num, cs = rObj.cs, scratched = rObj.scratched }
-            focusIdx = 1
+            rObj.scratched = not rObj.scratched
+            me.selLap = { idLo = rObj.idLo, idHi = rObj.idHi, num = rObj.num, scratched = rObj.scratched }
+            sendCmd(CMD_PILOT_SCRATCH, rObj.idLo, rObj.idHi, rObj.scratched and ("Scratched " .. tostring(rObj.num)) or ("Restored " .. tostring(rObj.num)))
             uiDirty = true
           end,
         }
@@ -2398,6 +2363,7 @@ local function drawColorUI(now)
         if focusIdx == 0 and i == 1 then focusIdx = rIdx end
         local foc = (focusIdx == rIdx)
         if foc then
+          me.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
           lcd.drawFilledRectangle(9, ry, rowW - 2, 34, C_SURF2)
           drawChevron(18, ry + 17, 1, 4, C_ACCENT)
         elseif i > 1 then
@@ -2520,36 +2486,6 @@ local function handleEvents(event, touch)
           return false
         end
       end
-    end
-    return false
-  end
-  if me.lapModal then
-    if event == EVT_VIRTUAL_EXIT then
-      me.lapModal = nil
-      focusIdx = 0
-      uiDirty = true
-      return false
-    end
-    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
-    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
-    if event == EVT_VIRTUAL_ENTER then
-      local b = buttons[focusIdx > 0 and focusIdx or 1]
-      if b and b.action then b.action() end
-      return false
-    end
-    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
-      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
-    if isTap and touch and touch.x then
-      for i = 1, #buttons do
-        local b = buttons[i]
-        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
-          if b.action then b.action(touch) end
-          return false
-        end
-      end
-      me.lapModal = nil
-      focusIdx = 0
-      uiDirty = true
     end
     return false
   end
@@ -2757,6 +2693,13 @@ local function handleEvents(event, touch)
       for i = 1, #buttons do
         local b = buttons[i]
         if (not b.wheelOnly) and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          local wasFocused = (focusIdx == i)
+          if b.isHistRow then
+            focusIdx = i
+            uiDirty = true
+            if wasFocused and b.action then b.action(touch) end
+            return false
+          end
           focusIdx = 0
           uiDirty = true
           if b.action then b.action(touch) end
@@ -2803,12 +2746,12 @@ local function handleEvents(event, touch)
         me.histSplits = {}
         lastPollTick = 0
       elseif curB and curB.isHistRow and focusIdx <= (me.histRowFirstBtn or 1) then
-        -- Allow rolling up from row 1 to the BEST pill in the title bar
+        -- Allow rolling up from row 1 to title-bar pills (BEST / DELETE)
         if (me.histRowFirstBtn or 1) > 2 then
           focusIdx = me.histRowFirstBtn - 1
         end
-      elseif curB and curB.target == "LAPS_BEST_PILL" then
-        -- clamp on BEST pill
+      elseif curB and (curB.target == "LAPS_BEST_PILL" or curB.target == "LAPS_DEL_PILL") then
+        if focusIdx > 2 then focusIdx = focusIdx - 1 end
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
       end
