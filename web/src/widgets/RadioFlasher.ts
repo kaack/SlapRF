@@ -213,14 +213,33 @@ export class RadioFlasher extends Component {
       }
       if (action === "toggle-phrase") {
         this.showPhrase = !this.showPhrase;
-        this.slideDir = "none";
-        this.render();
+        const input = this.el.querySelector<HTMLInputElement>('[data-rf-field="phrase"]');
+        const btn = this.el.querySelector<HTMLButtonElement>('[data-rf-action="toggle-phrase"]');
+        if (input && btn) {
+          input.classList.toggle("is-masked-key", !this.showPhrase);
+          btn.innerHTML = this.showPhrase ? icons.eyeOff(15) : icons.eye(15);
+          const lbl = this.showPhrase ? "Hide" : "Show";
+          btn.title = lbl;
+          btn.setAttribute("aria-label", lbl);
+        } else {
+          this.slideDir = "none";
+          this.render();
+        }
         return;
       }
       if (action === "clear-phrase") {
         this.bindingPhrase = "";
-        this.slideDir = "none";
-        this.render();
+        const input = this.el.querySelector<HTMLInputElement>('[data-rf-field="phrase"]');
+        const wrap = input?.closest<HTMLElement>(".ai-key-pass-wrap");
+        if (input) {
+          input.value = "";
+          wrap?.classList.remove("has-clear", "has-two-actions");
+          this.syncInlinePhrasePreview();
+          input.focus();
+        } else {
+          this.slideDir = "none";
+          this.render();
+        }
         return;
       }
       if (action === "flash-backpack") {
@@ -339,7 +358,12 @@ export class RadioFlasher extends Component {
 
   private syncInlinePhrasePreview(): void {
     const clr = this.el.querySelector<HTMLElement>('[data-rf-action="clear-phrase"]');
-    if (clr) clr.hidden = !this.bindingPhrase;
+    if (clr) {
+      clr.hidden = !this.bindingPhrase;
+      const wrap = clr.closest<HTMLElement>(".ai-key-pass-wrap");
+      wrap?.classList.toggle("has-clear", Boolean(this.bindingPhrase));
+      wrap?.classList.toggle("has-two-actions", Boolean(this.bindingPhrase));
+    }
     const hint = this.el.querySelector<HTMLElement>("[data-rf-uid-hint]");
     if (!hint) return;
     const trimmed = this.bindingPhrase.trim();
@@ -892,11 +916,15 @@ export class RadioFlasher extends Component {
           <div class="flasher-pass-wrap ai-key-pass-wrap ${this.bindingPhrase ? "has-clear has-two-actions" : ""}">
             <input
               id="rfPhraseIn"
-              class="input flasher-pass-input mono"
-              type="${this.showPhrase ? "text" : "password"}"
+              type="text"
+              class="input flasher-pass-input mono${!this.showPhrase ? " is-masked-key" : ""}"
               placeholder="Your ELRS binding phrase"
               autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
               spellcheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
               value="${esc(this.bindingPhrase)}"
               data-rf-field="phrase"
             />

@@ -8,6 +8,7 @@ import { setFirmwareBaseDir } from "./services/esp_flasher";
 import { RadioFlashTarget, RadioFlasher } from "./widgets/RadioFlasher";
 
 const RADIO_FLASHER_EXTRA_CSS = `
+.flasher-pass-input.is-masked-key:not(:placeholder-shown),
 .flasher-pass-input[type="password"]:not(:placeholder-shown) {
   font-family: var(--font-mono);
   font-size: 17px;

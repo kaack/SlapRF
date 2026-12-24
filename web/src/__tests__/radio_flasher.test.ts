@@ -11,6 +11,7 @@ import {
   getSupportedBackpackRadio,
   installEdgeTXLuaToDirectory,
 } from "../services/radio_flasher";
+import { RadioFlasher } from "../widgets/RadioFlasher";
 import { describe, expect, it } from "./harness";
 
 function createMockDir(name: string, initialFiles: string[] = []): DirectoryHandleLike & {
@@ -176,5 +177,27 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
     expect(view.getUint32(0, true)).toBe(0x04034b50);
     expect(view.getUint32(zip.length - 22, true)).toBe(0x06054b50);
     expect(view.getUint16(zip.length - 12, true)).toBe(2);
+  });
+
+  it("masks binding phrase via type='text' + is-masked-key so browsers never prompt to save password", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    try {
+      const widget = new RadioFlasher(host, "backpack");
+      host.querySelector<HTMLElement>('[data-rf-radio="tx16s_mk2"]')!.click();
+
+      expect(host.querySelectorAll('input[type="password"]').length).toBe(0);
+      const phraseInput = host.querySelector<HTMLInputElement>('[data-rf-field="phrase"]')!;
+      expect(phraseInput).not.toBeNull();
+      expect(phraseInput.type).toBe("text");
+      expect(phraseInput.classList.contains("is-masked-key")).toBe(true);
+
+      host.querySelector<HTMLButtonElement>('[data-rf-action="toggle-phrase"]')!.click();
+      expect(phraseInput.type).toBe("text");
+      expect(phraseInput.classList.contains("is-masked-key")).toBe(false);
+      widget.destroy();
+    } finally {
+      host.remove();
+    }
   });
 });
