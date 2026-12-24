@@ -1470,7 +1470,7 @@ local function drawProfile(now)
 end
 
 local function drawMyLaps(now, armed)
-  drawHeader("MY LAPS", me.ch ~= "PIT" and me.ch or "--", now)
+  drawHeader("MY PRACTICE", me.ch ~= "PIT" and me.ch or "--", now)
   lcd.drawText(2, 14, "LAST", SMLSIZE)
   if armed and me.otherArmed then
     lcd.drawText(LCD_W - 2, 14, "DISARM!", SMLSIZE + RIGHT + INVERS)
@@ -1519,7 +1519,7 @@ end
 local function drawLandingMenu(now, armed)
   drawHeader("PRACTICE PILOT", me.ch ~= "PIT" and me.ch or "--", now)
   local rows = {
-    { "My Laps",  me.laps > 0 and (me.laps .. " LAPS") or "--",      function() tab = 1; focusIdx = 1; lastPollTick = 0 end },
+    { "My Practice", me.laps > 0 and (me.laps .. " LAPS") or "--",      function() tab = 1; focusIdx = 1; lastPollTick = 0 end },
     { "Channels", myStatus(armed),                                   function() tab = 2; focusIdx = 1; lastPollTick = 0 end },
     { "History",  "PB " .. fmtCs(me.pbCs),                           function() tab = 3; focusIdx = 1; lastPollTick = 0 end },
     { "Profile",  clipStr(me.name, 9),                               function() tab = 4; focusIdx = 1; lastPollTick = 0 end },

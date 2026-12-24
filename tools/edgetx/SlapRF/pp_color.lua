@@ -2085,7 +2085,7 @@ local function drawColorUI(now)
     drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
     local menuRows = {
-      { "My Laps",  me.laps > 0 and (tostring(me.laps) .. " LAPS") or "--", function() navTo(1) end, "MENU_MY_LAPS" },
+      { "My Practice", me.laps > 0 and (tostring(me.laps) .. " LAPS") or "--", function() navTo(1) end, "MENU_MY_LAPS" },
       { "Channels", statusTxt,                           function() navTo(2) end, "MENU_CHANNELS" },
       { "History",  "PB " .. fmtCs(me.pbCs),             function() me.histScroll = 0; navTo(3) end, "MENU_HISTORY" },
       { "Profile",  clipStr(me.name, 12),                function() navTo(4) end, "MENU_PROFILE" },
@@ -2106,7 +2106,7 @@ local function drawColorUI(now)
 
   elseif tab == 1 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "My Laps", C_TEXT + BOLD)
+    lcd.drawText(50, vcenter(0, 36, FH_STD), "My Practice", C_TEXT + BOLD)
     drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
     drawBox(8, 42, LCD_W - 16, 66, collisionNow and C_BAD_BG or C_SURF, collisionNow and C_BAD_BORD or C_BORDER, 8)
