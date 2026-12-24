@@ -103,17 +103,17 @@ test("pd_mono and rd_mono boot and render on 128x64 monochrome LCD", function()
   rdm.run(0, nil)
 end)
 
-test("ui_prim.drawBox uses native drawRectangle instead of per-pixel perimeter loops", function()
+test("ui_prim.drawBox uses 2 filled rects (2 LVGL ops) and <=32 corner drawPoints", function()
   local ptCalls = 0
-  local rectCalls = 0
+  local fillCalls = 0
   local origPt = lcd.drawPoint
-  local origRect = lcd.drawRectangle
+  local origFill = lcd.drawFilledRectangle
   lcd.drawPoint = function() ptCalls = ptCalls + 1 end
-  lcd.drawRectangle = function() rectCalls = rectCalls + 1 end
+  lcd.drawFilledRectangle = function() fillCalls = fillCalls + 1 end
   prim.drawBox(8, 40, 464, 60, 0x1000, 0x2000, 8, 0)
   lcd.drawPoint = origPt
-  lcd.drawRectangle = origRect
-  assertEq(rectCalls, 1, "drawBox must draw border via single native lcd.drawRectangle call")
+  lcd.drawFilledRectangle = origFill
+  assertEq(fillCalls, 2, "drawBox must use 2 native lcd.drawFilledRectangle calls (outer border + inner fill)")
   assertTrue(ptCalls <= 32, "drawBox must only use drawPoint for rounded corners (<=32 calls), got " .. tostring(ptCalls))
 end)
 
@@ -131,10 +131,19 @@ test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND
   assertContains(drawn, "CREATE PROFILE", "unpaired Step 2 must offer CREATE PROFILE")
   assertContains(drawn, "FIND EXISTING", "unpaired Step 2 must offer FIND EXISTING")
 
-  -- Default focus is CREATE PROFILE -> ENTER opens simplified Create Pilot Profile keyboard
+  -- Default focus is CREATE PROFILE -> ENTER opens simplified Create Pilot Profile keyboard (must stay <=135 LVGL ops)
   nowTick = nowTick + 5
+  local lvglOps = 0
+  local oClear, oFill, oRect, oLine, oText = lcd.clear, lcd.drawFilledRectangle, lcd.drawRectangle, lcd.drawLine, lcd.drawText
+  lcd.clear = function(...) lvglOps = lvglOps + 1; if oClear then return oClear(...) end end
+  lcd.drawFilledRectangle = function(...) lvglOps = lvglOps + 1; if oFill then return oFill(...) end end
+  lcd.drawRectangle = function(...) lvglOps = lvglOps + 4; if oRect then return oRect(...) end end
+  lcd.drawLine = function(...) lvglOps = lvglOps + 1; if oLine then return oLine(...) end end
+  lcd.drawText = function(...) lvglOps = lvglOps + 1; if oText then return oText(...) end end
   drawn = captureDrawText(function() bc.run(EVT_VIRTUAL_ENTER, nil) end)
+  lcd.clear, lcd.drawFilledRectangle, lcd.drawRectangle, lcd.drawLine, lcd.drawText = oClear, oFill, oRect, oLine, oText
   assertContains(drawn, "Create Pilot Profile", "CREATE PROFILE must open simplified callsign keyboard")
+  assertTrue(lvglOps <= 135, "Create Pilot Profile keyboard must stay <=135 LVGL ops, got " .. tostring(lvglOps))
 
   -- RTN exits keyboard back to Step 2, NEXT focuses FIND EXISTING, ENTER opens search screen
   nowTick = nowTick + 5
@@ -152,11 +161,11 @@ test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND
 end)
 
 test("ui_net Wi-Fi screen renders 1 row for 1 network and uses neon C.ACCENT border on focused row", function()
-  local rectCalls = {}
-  local origRect = lcd.drawRectangle
-  lcd.drawRectangle = function(x, y, w, h, col)
-    rectCalls[#rectCalls + 1] = { x = x, y = y, w = w, h = h, col = col }
-    if origRect then origRect(x, y, w, h, col) end
+  local fillCalls = {}
+  local origFill = lcd.drawFilledRectangle
+  lcd.drawFilledRectangle = function(x, y, w, h, col)
+    fillCalls[#fillCalls + 1] = { x = x, y = y, w = w, h = h, col = col }
+    if origFill then origFill(x, y, w, h, col) end
   end
   local focus = 0
   local btns = {}
@@ -194,10 +203,10 @@ test("ui_net Wi-Fi screen renders 1 row for 1 network and uses neon C.ACCENT bor
     CMD_BP_WIFI_SCAN = 1, CMD_BP_WIFI_FORGET = 2,
   }
   netUi.drawWifiManager(ctx, 100)
-  lcd.drawRectangle = origRect
+  lcd.drawFilledRectangle = origFill
   local rowBoxes = 0
   local hasAccentRow = false
-  for _, rc in ipairs(rectCalls) do
+  for _, rc in ipairs(fillCalls) do
     if rc.h == 60 then
       rowBoxes = rowBoxes + 1
       if rc.col == C.ACCENT then hasAccentRow = true end

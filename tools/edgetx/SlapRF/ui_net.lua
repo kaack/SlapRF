@@ -275,7 +275,7 @@ function M.drawKeyboard(ctx, now)
       end
     end,
   }
-  ctx.drawBox(8, 42, boxW, 38, C.SURF2, (editing or focusIdx == fieldIdx) and C.ACCENT or C.ACC_BORD, 7)
+  ctx.drawBox(8, 42, boxW, 38, C.SURF, (editing or focusIdx == fieldIdx) and C.ACCENT or C.ACC_BORD, 7)
   if kbText ~= "" then
     for pos = viewStart, lastPos do
       local cx = visX[pos]

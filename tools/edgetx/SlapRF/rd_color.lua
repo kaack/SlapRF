@@ -2457,7 +2457,7 @@ local function drawColorWizardScreen(now)
       label = flt ~= "" and ("Search: " .. flt) or "Search or add pilot...", target = "CLAIM_FILTER", bypass = true,
       action = function() openKeyboard("filter", flt) end,
     }
-    drawBox(8, 41, fltW, 28, C_SURF2, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+    drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
     lcd.drawText(16, vcenter(41, 28, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 16)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
     if flt ~= "" then
       addBtn(290, 41, 44, 28, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -4193,7 +4193,7 @@ local function drawColorUI(now)
         label = flt ~= "" and ("Search: " .. flt) or "Search or add pilot...", target = "ROSTER_FILTER", bypass = true,
         action = function() openKeyboard("roster_filter", flt) end,
       }
-      drawBox(8, 41, fltW, 28, C_SURF2, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+      drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
       lcd.drawText(16, vcenter(41, 28, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 16)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
       if flt ~= "" then
         addBtn(290, 41, 44, 28, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -4472,7 +4472,7 @@ local function drawColorUI(now)
       label = flt ~= "" and ("Search: " .. flt) or "Search or add pilot...", target = "QUEUE_FILTER", bypass = true,
       action = function() openKeyboard("queue_filter", flt) end,
     }
-    drawBox(8, 41, fltW, 28, C_SURF2, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
+    drawBox(8, 41, fltW, 28, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
     lcd.drawText(16, vcenter(41, 28, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 16)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
     if flt ~= "" then
       addBtn(290, 41, 44, 28, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()

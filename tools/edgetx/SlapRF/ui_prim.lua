@@ -22,9 +22,11 @@ function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter)
   if w <= 0 or h <= 0 then return end
   local rad = r or 7
   local bCol = bord or bg
-  lcd.drawFilledRectangle(x, y, w, h, bg)
   if bCol ~= bg and w > 2 and h > 2 then
-    lcd.drawRectangle(x, y, w, h, bCol)
+    lcd.drawFilledRectangle(x, y, w, h, bCol)
+    lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, bg)
+  else
+    lcd.drawFilledRectangle(x, y, w, h, bg)
   end
   local pt = lcd.drawPoint
   if not pt then return end
@@ -77,7 +79,16 @@ function M.drawChevron(cx, cy, dir, halfH, col)
 end
 
 local function pRect(x, y, w, h, col)
-  lcd.drawFilledRectangle(x, y, w, h, col)
+  local pt = lcd.drawPoint
+  if pt then
+    for dy = 0, h - 1 do
+      for dx = 0, w - 1 do
+        pt(x + dx, y + dy, col)
+      end
+    end
+  else
+    lcd.drawFilledRectangle(x, y, w, h, col)
+  end
 end
 
 function M.drawBtnIcon16(cx, cy, kind, col, bgCol)
