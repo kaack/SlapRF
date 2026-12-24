@@ -1,0 +1,163 @@
+export type FormFactor = "tx16s_color" | "boxer_mono";
+export type MonoBacklight = "white_oled" | "green_lcd" | "amber_lcd";
+export type SlotId = "A" | "B";
+export type ThemeMode = "dark" | "light";
+
+export interface WifiCatalogEntry {
+  ssid: string;
+  rssi: number;
+  secured: boolean;
+  pass?: string;
+}
+
+export interface SavedWifiEntry {
+  ssid: string;
+  pass: string;
+}
+
+export interface VirtualHitbox {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  focusable?: boolean;
+  focused?: boolean;
+}
+
+export interface VMStats {
+  frames: number;
+  txCount: number;
+  rxCount: number;
+  lastByteLen: number;
+  lastPollMs: number;
+  lastHttpStatus: number;
+  lastError: string;
+  crsfError: string;
+  lvglOpsLastFrame: number;
+  lvglOpsMaxFrame: number;
+}
+
+export interface VMOptions {
+  slotId: SlotId;
+  canvas: HTMLCanvasElement;
+  formFactor: FormFactor;
+  backlight: MonoBacklight;
+  uidHex: string;
+  bindingPhrase?: string;
+  targetUrl?: string;
+  ch5Armed?: boolean;
+  linkOffline?: boolean;
+  authRequired?: boolean;
+  soundMuted?: boolean;
+  onStatsChanged?: (stats: VMStats) => void;
+  onHitboxesChanged?: (hitboxes: VirtualHitbox[]) => void;
+  onLinkOfflineChanged?: (offline: boolean) => void;
+  onApModeChanged?: (apActive: boolean) => void;
+  onError?: (msg: string) => void;
+}
+
+export interface HandsetSlot {
+  id: SlotId;
+  label: string;
+  scriptName: string;
+  formFactor: FormFactor;
+  backlight: MonoBacklight;
+  uidHex: string;
+  bindingPhrase: string;
+  ch5Armed: boolean;
+  linkOffline: boolean;
+  authRequired: boolean;
+  vm: VirtualEdgeTXHandsetVMInterface | null;
+}
+
+export interface ScriptEntry {
+  name: string;
+  label: string;
+  source: string;
+}
+
+export interface PilotEntry {
+  slotIndex: number;
+  callsign: string;
+  elrsRadioUid?: string;
+  elrsGogglesUid?: string;
+}
+
+export interface SimState {
+  theme: ThemeMode;
+  targetUrl: string;
+  defaultTargetUrl: string;
+  scripts: ScriptEntry[];
+  modules: Record<string, string>;
+  pilots: PilotEntry[];
+  dualHandsets: boolean;
+  stageMode: boolean;
+  hideTopBarInStage: boolean;
+  splitApp: boolean;
+  pipMode: boolean;
+  pipActive: boolean;
+  pipCorner: string;
+  pipInitialState: string;
+  appRouteHash: string;
+  paused: boolean;
+  soundMuted: boolean;
+  activeSlot: SlotId;
+  slots: Record<SlotId, HandsetSlot>;
+}
+
+export interface VirtualEdgeTXHandsetVMInterface {
+  slotId: SlotId;
+  formFactor: FormFactor;
+  backlight: MonoBacklight;
+  uidHex: string;
+  bindingPhrase: string;
+  ch5Armed: boolean;
+  linkOffline: boolean;
+  bpApActive: boolean;
+  bpApSsid: string;
+  paused: boolean;
+  soundMuted: boolean;
+  scriptLoaded: boolean;
+  stats: VMStats;
+  loadScriptSource(scriptName: string, source: string, modules?: Record<string, string>): Promise<void>;
+  dispatchEvent(evCode: number, touch?: Record<string, unknown> | null): void;
+  setLinkOffline(off: boolean): void;
+  setBackpackApMode(on: boolean): void;
+  setPaused(p: boolean): void;
+  setSoundMuted(m: boolean): void;
+  setMonoBacklight(bl: MonoBacklight): void;
+  scheduleImmediateStep(): void;
+  dispose(): void;
+}
+
+export interface PipOverlayConfig {
+  script?: string;
+  uidHex?: string;
+  label?: string;
+  corner?: string;
+  initialState?: string;
+  linkOffline?: boolean;
+  authRequired?: boolean;
+  ch5Armed?: boolean;
+  soundMuted?: boolean;
+  targetUrl?: string;
+}
+
+declare global {
+  const fengari: {
+    lua: Record<string, any>;
+    lauxlib: Record<string, any>;
+    lualib: Record<string, any>;
+    to_luastring: (s: string) => Uint8Array;
+    to_jsstring: (s: Uint8Array) => string;
+  };
+
+  interface Window {
+    __SLAPRF_EDGETX_PIP_CONFIG?: PipOverlayConfig;
+    __slaprfRadioOverlay?: Record<string, any>;
+    __edgetxSim?: Record<string, any>;
+    webkitAudioContext?: typeof AudioContext;
+  }
+}

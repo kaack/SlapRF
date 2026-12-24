@@ -132,6 +132,8 @@ func newSimulatorHandler(cfg serverConfig) (http.Handler, error) {
 		fileServer = http.FileServer(http.FS(subFS))
 	}
 
+	mux.HandleFunc("/sim.js", makeSimJSHandler(cfg.assetsDir, subFS))
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		fileServer.ServeHTTP(w, r)
