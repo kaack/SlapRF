@@ -122,7 +122,7 @@ local C_WARN, C_WARN_BG, C_ACT_SEC, C_BORD_SEC
 local C_BAD, C_BAD_BG, C_BAD_BORD
 
 local FH_TIN = 9
-local FH_SML = 14
+local FH_SML = 16
 local FH_STD = 20
 
 local function initColors()
