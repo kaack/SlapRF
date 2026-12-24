@@ -1556,13 +1556,13 @@ local function drawColorUI(now)
       end, "MODAL_WIFI", true, 6, C_SURF)
       local retrying = now < (wifiMgr.retryUntilTick or 0)
       local rPhase = math.floor(now / 25) % 4
-      addBtn(mx + 190, my + 114, 158, 36, retrying and "" or "RETRY NOW", retrying and C_ACC_BG or C_SURF2, retrying and C_ACCENT or C_TEXT, retrying and C_ACC_BORD or C_BORD_SEC, function()
+      addBtn(mx + 190, my + 114, 158, 36, retrying and "" or "RETRY NOW", C_SURF2, C_TEXT, C_BORD_HI, function()
         wifiMgr.retryUntilTick = getTime() + 240
         lastPollTick = 0
         uiDirty = true
       end, "MODAL_RETRY", true, 6, C_SURF)
       if retrying then
-        drawDotsText(mx + 190 + 79, vcenter(my + 114, 36, FH_SML), "RETRYING", rPhase, C_ACCENT, SMLSIZE, true)
+        drawDotsText(mx + 190 + 79, vcenter(my + 114, 36, FH_SML), "RETRYING", rPhase, C_TEXT, SMLSIZE, true)
       end
     elseif unpairConfirm then
       drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)

@@ -758,7 +758,16 @@ local function drawColorUI(now)
       lcd.drawText(mx + 20, my + 78, "Join Wi-Fi or retry connection.", C_MUTED + SMLSIZE)
       if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
       addBtn(mx + 20, my + 114, 158, 36, "JOIN WI-FI", C_SURF2, C_TEXT, C_BORD_HI, function() openWifiManager(true) end, "M_WIFI", true, 6, C_SURF)
-      addBtn(mx + 190, my + 114, 158, 36, "RETRY NOW", C_SURF2, C_TEXT, C_BORD_SEC, function() lastPollTick = 0; uiDirty = true end, "M_RETRY", true, 6, C_SURF)
+      local retrying = now < (wifiMgr.retryUntilTick or 0)
+      local rPhase = math.floor(now / 25) % 4
+      addBtn(mx + 190, my + 114, 158, 36, retrying and "" or "RETRY NOW", C_SURF2, C_TEXT, C_BORD_HI, function()
+        wifiMgr.retryUntilTick = getTime() + 240
+        lastPollTick = 0
+        uiDirty = true
+      end, "M_RETRY", true, 6, C_SURF)
+      if retrying then
+        drawDotsText(mx + 190 + 79, vcenter(my + 114, 36, FH_SML), "RETRYING", rPhase, C_TEXT, SMLSIZE, true)
+      end
     elseif modal then
       lcd.drawText(mx + 16, my + 13, modal.title, C_TEXT + BOLD)
       drawPill(mx + mw - 88, my + 12, 76, 22, modal.badge or "ACTION", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
