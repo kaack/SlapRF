@@ -1,6 +1,6 @@
 ---
 title: Video Tutorials
-weight: 5
+weight: 6
 sidebar:
   open: true
 ---

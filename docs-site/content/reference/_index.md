@@ -1,6 +1,6 @@
 ---
 title: Reference & Support
-weight: 6
+weight: 7
 sidebar:
   open: true
 ---
