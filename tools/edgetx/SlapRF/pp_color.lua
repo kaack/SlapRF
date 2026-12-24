@@ -168,7 +168,8 @@ local me = {
   histScroll = 0,
   histSectorCount = 0,
   pbLapIdx = 255,
-  histSplits = {},
+  lapCache = {},
+  splitCache = {},
   selLap = nil,
   myLaps = {
     { idLo=0, idHi=0, num=0, scratched=false, pb=false, cs=0 },
@@ -452,19 +453,59 @@ local function nextClaimPollOffset()
   return math.floor(sc / 5) * 5
 end
 
+local function nextHistPollOffset()
+  local sc = math.min(30, math.max(0, me.histScroll or 0))
+  local tot = math.min(35, me.histTotal or 0)
+  local lc = me.lapCache or {}
+  local spc = me.splitCache or {}
+  me.histPrefetching = false
+  -- 1. Priority: ensure all 5 visible lap rows are cached (8 laps/packet)
+  local visEnd = math.min(math.max(tot - 1, sc), sc + 4)
+  for i = sc, visEnd do
+    if not lc[i] then
+      me.histPrefetching = true
+      return 0x80 + math.min(30, math.floor(i / 8) * 8)
+    end
+  end
+  -- 2. Priority: ensure all 5 visible split rows are cached (5 rows/packet)
+  for i = sc, visEnd do
+    if not spc[i] then
+      me.histPrefetching = true
+      return 1 + math.min(30, math.floor(i / 5) * 5)
+    end
+  end
+  -- 3. Prefetch 1 lap page ahead & behind for instant zero-lag scrolling
+  if sc + 5 < tot then
+    local ahead = math.min(30, math.floor((sc + 5) / 8) * 8)
+    if not lc[ahead] then me.histPrefetching = true; return 0x80 + ahead end
+  end
+  if sc > 0 then
+    local behind = math.max(0, math.floor((sc - 1) / 8) * 8)
+    if not lc[behind] then me.histPrefetching = true; return 0x80 + behind end
+  end
+  -- 4. Prefetch 1 split page ahead & behind
+  if sc + 5 < tot then
+    local aheadS = math.min(30, math.floor((sc + 5) / 5) * 5)
+    if not spc[aheadS] then me.histPrefetching = true; return 1 + aheadS end
+  end
+  if sc > 0 then
+    local behindS = math.max(0, math.floor((sc - 1) / 5) * 5)
+    if not spc[behindS] then me.histPrefetching = true; return 1 + behindS end
+  end
+  -- 5. Cache is warm: alternate live refresh of visible laps & splits
+  me.histSplitAlt = 1 - (me.histSplitAlt or 0)
+  if me.histSplitAlt == 1 then
+    return 1 + math.min(30, sc)
+  end
+  return 0x80 + math.min(30, sc)
+end
+
 local function activeBaseOffset()
   if claimMode or (wizMode and wizStep == 1) then return nextClaimPollOffset() end
   if not me.identityConfirmed or not me.sessConfirmed then return 3 end
   if pendingStepAfterClaim > 0 then return 0 end
   if not wizMode and not claimMode and tab == 1 then return 4 end
-  if not wizMode and not claimMode and tab == 3 then
-    me.histSplitAlt = 1 - (me.histSplitAlt or 0)
-    local sc = bit32.band(me.histScroll or 0, 0x1F)
-    if me.histSplitAlt == 1 then
-      return 1 + math.min(30, sc)
-    end
-    return 0x80 + sc
-  end
+  if not wizMode and not claimMode and tab == 3 then return nextHistPollOffset() end
   if not wizMode and not claimMode and tab == 4 then return 2 end
   if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
     me.chNameAlt = 1 - (me.chNameAlt or 0)
@@ -742,18 +783,15 @@ local function parseHistPage(d)
   if cb == 0xFE then
     me.histSectorCount = math.min(4, d[7] or 0)
     local respStart = d[8] or 0
-    if respStart == math.min(30, bit32.band(me.histScroll or 0, 0x1F)) then
-      local spTbl = {}
-      for row = 1, 5 do
-        local rSp = {}
-        for si = 1, 4 do
-          local pos = 9 + (row - 1) * 8 + (si - 1) * 2
-          local val = (d[pos] or 0) + (d[pos + 1] or 0) * 256
-          rSp[si] = { cs = bit32.band(val, 0x3FFF), badge = bit32.rshift(val, 14) }
-        end
-        spTbl[row] = rSp
+    if not me.splitCache then me.splitCache = {} end
+    for row = 0, 4 do
+      local rSp = {}
+      for si = 1, 4 do
+        local pos = 9 + row * 8 + (si - 1) * 2
+        local val = (d[pos] or 0) + (d[pos + 1] or 0) * 256
+        rSp[si] = { cs = bit32.band(val, 0x3FFF), badge = bit32.rshift(val, 14) }
       end
-      me.histSplits = spTbl
+      me.splitCache[respStart + row] = rSp
     end
     local pbCs = (d[49] or 0) + (d[50] or 0) * 256
     if pbCs > 0 then me.pbCs = pbCs end
@@ -762,19 +800,28 @@ local function parseHistPage(d)
   end
   if bit32.btest(cb, 0x80) then
     local cnt = math.min(8, bit32.band(cb, 0x0F))
+    local newTot = d[7] or cnt
+    local respStart = d[8] or 0
+    if me.histTotal ~= newTot then
+      me.lapCache = {}
+      me.splitCache = {}
+    end
     me.myLapCount = cnt
-    me.histTotal = d[7] or cnt
+    me.histTotal = newTot
+    if not me.lapCache then me.lapCache = {} end
     for i = 1, cnt do
       local base = 9 + (i - 1) * 6
       local r = me.myLaps[i]
       if not r then r = {}; me.myLaps[i] = r end
-      r.idLo = d[base] or 0
-      r.idHi = d[base + 1] or 0
-      r.num = d[base + 2] or 0
+      local idLo = d[base] or 0
+      local idHi = d[base + 1] or 0
+      local num = d[base + 2] or 0
       local lf = d[base + 3] or 0
-      r.scratched = bit32.btest(lf, 0x01)
-      r.pb = bit32.btest(lf, 0x02)
-      r.cs = (d[base + 4] or 0) + (d[base + 5] or 0) * 256
+      local scr = bit32.btest(lf, 0x01)
+      local pb = bit32.btest(lf, 0x02)
+      local cs = (d[base + 4] or 0) + (d[base + 5] or 0) * 256
+      r.idLo = idLo; r.idHi = idHi; r.num = num; r.scratched = scr; r.pb = pb; r.cs = cs
+      me.lapCache[respStart + i - 1] = { idLo = idLo, idHi = idHi, num = num, scratched = scr, pb = pb, cs = cs }
     end
     return
   end
@@ -1101,7 +1148,8 @@ local function pollTelemetry()
   end
 
   local fastScan = (not hasEverConnected) or offlineNow
-  local pollPeriod = kbMode and 90 or (fastScan and 55 or 40)
+  local histWarm = (not wizMode and not claimMode and tab == 3 and me.histPrefetching)
+  local pollPeriod = kbMode and 90 or (histWarm and 14 or (fastScan and 55 or 40))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local poff = composePollOffset(activeBaseOffset(), now, fastScan)
@@ -2282,6 +2330,8 @@ local function drawColorUI(now)
       addPillBtn(218, 6, 72, 24, "DELETE", C_SURF2, C_TEXT, C_BORD_HI, function()
         me.selLap = nil
         me.hadDelPill = false
+        me.lapCache = {}
+        me.splitCache = {}
         focusIdx = 0
         sendCmd(CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted Lap " .. tostring(dl.num))
         lastPollTick = 0
@@ -2306,11 +2356,11 @@ local function drawColorUI(now)
     me.histRowFirstBtn = 0
     me.histRowLastBtn = 0
 
-    if me.myLapCount == 0 then
+    if tot == 0 then
       drawBox(8, 42, LCD_W - 16, 198, C_SURF, C_BORDER, 8)
       lcd.drawText(240, vcenter(42, 198, FH_STD), "No laps recorded yet", C_MUTED + CENTER)
     else
-      local cnt = math.min(vis, me.myLapCount)
+      local cnt = math.min(vis, math.max(0, tot - sc))
       local nSec = math.min(4, me.histSectorCount or 0)
       drawBox(8, 42, rowW, 198, C_SURF, C_BORDER, 8)
       -- 26px table header bar
@@ -2339,7 +2389,8 @@ local function drawColorUI(now)
       lcd.drawText(timeX, hy, "TIME", C_MUTED + RIGHT + SMLSIZE)
 
       for i = 1, cnt do
-        local r = me.myLaps[i]
+        local absIdx = sc + i - 1
+        local r = me.lapCache and me.lapCache[absIdx]
         local ry = 70 + (i - 1) * 34
         local rObj = r
         local rIdx = #buttons + 1
@@ -2347,9 +2398,10 @@ local function drawColorUI(now)
         me.histRowLastBtn = rIdx
         buttons[rIdx] = {
           x = 10, y = ry + 1, w = rowW - 4, h = 32,
-          label = tostring(r.num), target = "MY_LAP_ROW_" .. tostring(i),
+          label = r and tostring(r.num) or "--", target = "MY_LAP_ROW_" .. tostring(i),
           isHistRow = true, rowPos = i, visLimit = vis,
           action = function()
+            if not rObj then return end
             rObj.scratched = not rObj.scratched
             me.selLap = { idLo = rObj.idLo, idHi = rObj.idHi, num = rObj.num, scratched = rObj.scratched }
             sendCmd(CMD_PILOT_SCRATCH, rObj.idLo, rObj.idHi, rObj.scratched and ("Scratched " .. tostring(rObj.num)) or ("Restored " .. tostring(rObj.num)))
@@ -2363,38 +2415,44 @@ local function drawColorUI(now)
         if focusIdx == 0 and i == 1 then focusIdx = rIdx end
         local foc = (focusIdx == rIdx)
         if foc then
-          me.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
+          if r then
+            me.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
+          end
           lcd.drawFilledRectangle(9, ry, rowW - 2, 34, C_SURF2)
           drawChevron(18, ry + 17, 1, 4, C_ACCENT)
         elseif i > 1 then
           lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C_BORDER)
         end
-        local rowCol = r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT)
-        lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol)
-        if secCols then
-          local rowSp = me.histSplits and me.histSplits[i]
-          for si = 1, #secCols do
-            local sp = rowSp and rowSp[si]
-            if sp and sp.cs and sp.cs > 0 then
-              local sCol = r.scratched and C_MUTED or (sp.badge == 2 and (me.cPurple or C_TEXT2) or (sp.badge == 1 and C_GOOD or C_TEXT2))
-              lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), string.format("%.2f", sp.cs / 100.0), sCol + RIGHT + SMLSIZE)
-            else
-              lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), "--", C_MUTED + RIGHT + SMLSIZE)
-            end
-          end
+        if not r then
+          lcd.drawText(30, vcenter(ry, 34, FH_SML), "...", C_MUTED + SMLSIZE)
         else
-          local dTxt = "--"
-          if r.pb and not r.scratched then
-            dTxt = "PB"
-          elseif (me.pbCs or 0) > 0 and (r.cs or 0) > 0 then
-            local diff = (r.cs - me.pbCs) / 100.0
-            dTxt = (diff <= 0.005) and "PB" or string.format("+%.2fs", diff)
+          local rowCol = r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT)
+          lcd.drawText(30, vcenter(ry, 34, FH_STD), tostring(r.num), rowCol)
+          if secCols then
+            local rowSp = me.splitCache and me.splitCache[absIdx]
+            for si = 1, #secCols do
+              local sp = rowSp and rowSp[si]
+              if sp and sp.cs and sp.cs > 0 then
+                local sCol = r.scratched and C_MUTED or (sp.badge == 2 and (me.cPurple or C_TEXT2) or (sp.badge == 1 and C_GOOD or C_TEXT2))
+                lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), string.format("%.2f", sp.cs / 100.0), sCol + RIGHT + SMLSIZE)
+              else
+                lcd.drawText(secCols[si], vcenter(ry, 34, FH_SML), "--", C_MUTED + RIGHT + SMLSIZE)
+              end
+            end
+          else
+            local dTxt = "--"
+            if r.pb and not r.scratched then
+              dTxt = "PB"
+            elseif (me.pbCs or 0) > 0 and (r.cs or 0) > 0 then
+              local diff = (r.cs - me.pbCs) / 100.0
+              dTxt = (diff <= 0.005) and "PB" or string.format("+%.2fs", diff)
+            end
+            lcd.drawText(260, vcenter(ry, 34, FH_SML), dTxt, (r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT2)) + RIGHT + SMLSIZE)
           end
-          lcd.drawText(260, vcenter(ry, 34, FH_SML), dTxt, (r.scratched and C_MUTED or (r.pb and C_GOOD or C_TEXT2)) + RIGHT + SMLSIZE)
-        end
-        lcd.drawText(timeX, vcenter(ry, 34, FH_STD), fmtCs(r.cs), rowCol + RIGHT)
-        if r.scratched then
-          lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
+          lcd.drawText(timeX, vcenter(ry, 34, FH_STD), fmtCs(r.cs), rowCol + RIGHT)
+          if r.scratched then
+            lcd.drawLine(28, ry + 17, timeX, ry + 17, SOLID, C_MUTED)
+          end
         end
       end
       if hasBar then
@@ -2721,8 +2779,6 @@ local function handleEvents(event, touch)
       local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
       if curB and curB.isHistRow and curB.rowPos == 5 and (me.histScroll or 0) + 5 < tot and (me.histScroll or 0) < 30 then
         me.histScroll = (me.histScroll or 0) + 1
-        me.histSplits = {}
-        lastPollTick = 0
       elseif curB and curB.isHistRow and focusIdx >= (me.histRowLastBtn or #buttons) then
         -- clamp at bottom of laps table
       else
@@ -2743,8 +2799,6 @@ local function handleEvents(event, touch)
     elseif tab == 3 and not wizMode and not claimMode then
       if curB and curB.isHistRow and curB.rowPos == 1 and (me.histScroll or 0) > 0 then
         me.histScroll = (me.histScroll or 0) - 1
-        me.histSplits = {}
-        lastPollTick = 0
       elseif curB and curB.isHistRow and focusIdx <= (me.histRowFirstBtn or 1) then
         -- Allow rolling up from row 1 to title-bar pills (BEST / DELETE)
         if (me.histRowFirstBtn or 1) > 2 then
