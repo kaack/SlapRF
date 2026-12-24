@@ -1343,7 +1343,7 @@
     }
 
     enqueueLocalLinkPacket() {
-      const pkt = new Uint8Array(36);
+      const pkt = new Uint8Array(43);
       pkt[0] = 0x53; // 'S'
       pkt[1] = 0x10; // PAGE_BP_LINK
       pkt[2] = this.bpWifiState;
@@ -1373,6 +1373,13 @@
       pkt[33] = this.bpServerIp[3] & 0xff;
       pkt[34] = this.bpServerPort & 0xff;
       pkt[35] = (this.bpServerPort >>> 8) & 0xff;
+      const uHex = String(this.uidHex || "").replace(/[^0-9a-fA-F]/g, "");
+      if (uHex.length === 12) {
+        for (let i = 0; i < 6; i++) {
+          pkt[36 + i] = parseInt(uHex.slice(i * 2, i * 2 + 2), 16) & 0xff;
+        }
+        pkt[42] = 0x55;
+      }
       this.enqueueLocalCrsfPayload(pkt);
     }
 

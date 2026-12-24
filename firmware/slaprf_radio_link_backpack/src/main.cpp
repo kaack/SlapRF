@@ -955,7 +955,7 @@ static uint8_t computeBpFlags(uint32_t now)
 static void sendLocalLinkStatusToRadio()
 {
   uint32_t now = millis();
-  uint8_t pkt[36];
+  uint8_t pkt[43];
   memset(pkt, 0, sizeof(pkt));
   pkt[0] = 'S';
   pkt[1] = PAGE_BP_LINK;
@@ -1007,6 +1007,15 @@ static void sendLocalLinkStatusToRadio()
   pkt[33] = gServerIP[3];
   pkt[34] = (uint8_t)(gServerPort & 0xFF);
   pkt[35] = (uint8_t)((gServerPort >> 8) & 0xFF);
+  if (strlen(gCfg.uidHex) == 12)
+  {
+    for (int i = 0; i < 6; ++i)
+    {
+      char bStr[3] = { gCfg.uidHex[i * 2], gCfg.uidHex[i * 2 + 1], 0 };
+      pkt[36 + i] = (uint8_t)strtoul(bStr, nullptr, 16);
+    }
+    pkt[42] = 0x55;
+  }
 
   sendCrsfToRadio(pkt, sizeof(pkt));
 }

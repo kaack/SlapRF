@@ -421,4 +421,19 @@ test("boot_color shows dedicated Sync ELRS Radio step when bpFlags bit7=0, then 
     if p.cmd == 0x2D and p.pkt[1] == 0xEE and p.pkt[3] == 14 and p.pkt[4] == 0x05 then sawCancel = true end
   end
   assertTrue(sawCancel, "must send CRSF 0x2D Cancel (0x05) after 300ms")
+
+  -- Backpack reports synced UID 44:F3:81:E2:9B:0D in PAGE_BP_LINK d[39..45] and server matches OneEye -> pill shows UID!
+  local bp2 = {}
+  for i = 1, 45 do bp2[i] = 0 end
+  bp2[1] = 0xEA; bp2[2] = 0xCE; bp2[3] = 0x53; bp2[4] = 0x10; bp2[5] = 1; bp2[11] = 0x81
+  bp2[39] = 0x44; bp2[40] = 0xF3; bp2[41] = 0x81; bp2[42] = 0xE2; bp2[43] = 0x9B; bp2[44] = 0x0D; bp2[45] = 0x55
+  local ev2 = { 0xEA, 0xCE, 0x53, 0x1C, 0x80 + 0x04, 9, 0, 0, 0, 0 }
+  local nm = "OneEye  "
+  for i = 1, 8 do ev2[10 + i] = string.byte(nm, i) end
+  for i = 19, 56 do ev2[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp2 }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev2 }
+  nowTick = nowTick + 5
+  drawn = captureDrawText(function() bc.run(0, nil) end)
+  assertContains(drawn, "UID 44:F3:81:E2:9B:0D", "matched Step 2 card must display actual ELRS UID in green pill")
 end)

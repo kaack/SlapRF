@@ -614,6 +614,9 @@ local function parseBackpackStatus(d)
     local sp = (d[37] or 0) + (d[38] or 0) * 256
     if sp > 0 then bpServerPort = sp end
   end
+  if #d >= 45 and (d[45] or 0) == 0x55 then
+    st.radioUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", d[39] or 0, d[40] or 0, d[41] or 0, d[42] or 0, d[43] or 0, d[44] or 0)
+  end
   if wifiMgr.open and wifiMgr.joinPhase == 1 then
     if bpWifiState == 3 and (now - (wifiMgr.joinStartTick or 0)) >= 150 then
       wifiMgr.joinPhase = 0
@@ -1136,7 +1139,11 @@ local function drawColorUI(now)
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
       lcd.drawFilledRectangle(16, 56, 3, 100, C_GOOD)
       lcd.drawText(28, 56, "RADIO PAIRED  |  WELCOME BACK", C_MUTED + SMLSIZE)
-      drawPill(LCD_W - 108, 54, 90, 22, "ELRS MATCH", C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
+      if st.radioUid and st.radioUid ~= "" then
+        drawPill(LCD_W - 196, 54, 178, 22, "UID " .. st.radioUid, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
+      else
+        drawPill(LCD_W - 108, 54, 90, 22, "ELRS MATCH", C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
+      end
       lcd.drawText(28, 84, clipStr(st.myName ~= "" and st.myName or "Pilot", 20), C_TEXT + MIDSIZE)
       lcd.drawText(28, 124, "Your role and available events load on the next screen", C_TEXT2 + SMLSIZE)
 
