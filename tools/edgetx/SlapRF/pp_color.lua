@@ -1357,18 +1357,18 @@ local function slotDisplayWho(sl)
 end
 
 local function channelCardAppearance(sl, isWizard)
-  -- sl.st: 0=OPEN, 1=SOLO_YOU, 2=1_OTHER, 3=SHARED_YOU, 4=MULTI_OTHERS
+  -- sl.st: 0=OPEN (hollow/dark), 1=SOLO_YOU (solid), 2=1_OTHER (solid), 3=SHARED_YOU (solid), 4=MULTI_OTHERS (solid)
   local nm = slotDisplayWho(sl)
   if sl.othArm then
     return clipStr(nm, 8), C_BAD_BG, C_BAD, C_BAD_BORD
   elseif sl.st == 1 then
-    return sl.youArm and "FLYING" or "YOU", C_WARN_BG, C_TEXT, C_BORD_SEC
+    return sl.youArm and "FLYING" or "YOU", C_SURF2, C_TEXT, C_GOOD_BORD
   elseif sl.st == 3 then
-    return sl.youArm and "FLYING" or ("YOU+" .. clipStr(nm, 4)), C_WARN_BG, C_WARN, C_BORD_SEC
+    return sl.youArm and "FLYING" or ("YOU+" .. clipStr(nm, 4)), C_SURF2, C_GOOD, C_GOOD_BORD
   elseif sl.st == 0 then
-    return "--", C_SURF2, C_MUTED, C_BORDER
+    return "--", C_BG, C_MUTED, C_BORDER
   else
-    return clipStr(nm, 8), C_SURF, C_TEXT2, C_BORD_HI
+    return clipStr(nm, 8), C_SURF2, C_TEXT, C_BORD_HI
   end
 end
 
@@ -1380,19 +1380,19 @@ local function drawChannelCard(cx, cy, ch, sl, fn, hitKey)
   drawBox(cx, cy, 112, 78, bg, foc and C_ACCENT or bord, 7)
   local isMine = (sl.st == 1 or sl.st == 3)
   if isMine then
-    lcd.drawFilledRectangle(cx + 5, cy + 12, 3, 54, C_WARN)
+    lcd.drawFilledRectangle(cx + 5, cy + 12, 3, 54, C_GOOD)
   end
-  local chCol = (sl.othArm and C_BAD) or (isMine and C_WARN) or (sl.st == 0 and C_GOOD) or C_MUTED
+  local chCol = (sl.othArm and C_BAD) or (isMine and C_GOOD) or (sl.st == 0 and C_GOOD) or C_MUTED
   lcd.drawText(cx + 104, cy + 6, "R" .. tostring(ch), chCol + RIGHT + SMLSIZE)
   if sl.st == 3 and not sl.youArm then
     local nm = slotDisplayWho(sl)
-    lcd.drawText(cx + 56, cy + 28, "YOU", C_WARN + CENTER + BOLD)
+    lcd.drawText(cx + 56, cy + 28, "YOU", C_GOOD + CENTER + BOLD)
     if nm ~= "" then
       lcd.drawText(cx + 56, cy + 50, "+ " .. clipStr(nm, 8), C_TEXT2 + CENTER + SMLSIZE)
     end
   elseif sl.st == 1 then
     lcd.drawText(cx + 56, cy + 28, sl.youArm and "FLYING" or "YOU", C_TEXT + CENTER + BOLD)
-    lcd.drawText(cx + 56, cy + 50, "RELEASE", C_WARN + CENTER + SMLSIZE)
+    lcd.drawText(cx + 56, cy + 50, "RELEASE", C_TEXT2 + CENTER + SMLSIZE)
   else
     lcd.drawText(cx + 56, cy + 34, sub ~= "" and sub or "OCCUPIED", fg + CENTER + BOLD)
   end
