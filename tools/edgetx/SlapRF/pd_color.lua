@@ -3654,7 +3654,7 @@ local function drawColorUI(now)
 
           local addTinyIconBtn = function(bx, by, bw, bh, glyph, hitKey, fn)
             local idx = #buttons + 1
-            local gcx, gcy = bx + math.floor(bw / 2) - 1, by + math.floor(bh / 2) - 1
+            local gcx, gcy = bx + math.floor(bw / 2), by + math.floor(bh / 2)
             local function paintTiny(foc)
               drawBox(bx, by, bw, bh, foc and C_ACC_BG or C_SURF2, foc and C_ACCENT or C_BORD_HI, 5, rowBg)
               _P.drawTinyBtnGlyph(gcx, gcy, glyph, foc and C_ACCENT or C_TEXT)
