@@ -568,7 +568,7 @@ function M.drawColor(sig, ctx)
     end
 
     drawThreshHandle(entHY, "ent", "E " .. tostring(entDbm), C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
-    drawThreshHandle(extHY, "ext", "X " .. tostring(extDbm), C.TEXT2, C.BORD_HI, "SIG_EXT_HANDLE")
+    drawThreshHandle(extHY, "ext", "X " .. tostring(extDbm), C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
   end
 end
 

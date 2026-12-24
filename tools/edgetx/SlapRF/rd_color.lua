@@ -5256,7 +5256,7 @@ local function drawColorUI(now)
         _P = _P, LCD_W = LCD_W, BOLD = BOLD, SMLSIZE = SMLSIZE,
         C = {
           BG = C_BG, SURF = C_SURF, SURF2 = C_SURF2, BORDER = C_BORDER, BORD_HI = C_BORD_HI,
-          TEXT = C_TEXT, MUTED = C_MUTED, ACCENT = C_ACCENT,
+          TEXT = C_TEXT, TEXT2 = C_TEXT2, MUTED = C_MUTED, ACCENT = C_ACCENT,
           GREEN = C_GOOD, GREEN_BG = C_GOOD_BG, RED = C_BAD, RED_BG = C_BAD_BG,
           BLUE = C_SEM.INFO, AMBER = C_WARN,
         },

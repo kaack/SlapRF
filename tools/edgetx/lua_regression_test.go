@@ -329,7 +329,7 @@ do
     end
     nowTick = nowTick + 5
     pd.run(EVT_VIRTUAL_ENTER, nil)
-    if row == 2 then pushLiveSigFrame(false) end
+    pushLiveSigFrame(false)
     nowTick = nowTick + 20
     pd.run(0, nil)
     nowTick = nowTick + 20
@@ -353,7 +353,7 @@ do
     end
     nowTick = nowTick + 5
     rd.run(EVT_VIRTUAL_ENTER, nil)
-    if row == 2 then pushLiveSigFrame(true) end
+    pushLiveSigFrame(true)
     nowTick = nowTick + 20
     rd.run(0, nil)
     nowTick = nowTick + 20
@@ -363,6 +363,31 @@ do
     nowTick = nowTick + 5
     rd.run(EVT_VIRTUAL_EXIT, nil)
   end
+end
+
+-- 3b) Direct ui_sig.lua Color & Mono render + drag handle smoke test
+do
+  local sigMod = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua"))()
+  local sig = sigMod.newState()
+  local d = { 0xEA, 0xCE, 0x53, 0x1F, 1, 0x08 + 2, 1, 15, 0, 36, 26, 11, 1, 0x11, 2, 0x13, 0, 0, 0, 0 }
+  for i = 21, 53 do d[i] = 0x55 end
+  d[54] = 0x05; d[55] = 0x00; d[56] = 0
+  sigMod.parseFrame(sig, d, function() end)
+  local btns = {}
+  local fIdx = 0
+  sigMod.drawColor(sig, {
+    _P = prim, LCD_W = 480, BOLD = BOLD, SMLSIZE = SMLSIZE,
+    C = { BG=1, SURF=2, SURF2=3, BORDER=4, BORD_HI=5, TEXT=6, TEXT2=7, MUTED=8, ACCENT=9, GREEN=10, GREEN_BG=11, RED=12, RED_BG=13, BLUE=14, AMBER=15 },
+    drawBox = function() end, drawPill = function() end, addBtn = function() end, addNavBtn = function() btns[#btns+1]={} end,
+    buttons = btns, getFocusIdx = function() return fIdx end, setFocusIdx = function(v) fIdx = v end,
+    resolveName = function() return "OneEye" end, onBack = function() end,
+  })
+  -- Grab Enter & Exit handles and roll jog wheel
+  sig.dragMode = "ent"
+  sigMod.handleColorEvent(sig, EVT_VIRTUAL_NEXT, { onNudgeThresh = function() end })
+  sig.dragMode = "ext"
+  sigMod.handleColorEvent(sig, EVT_VIRTUAL_PREV, { onNudgeThresh = function() end })
+  sigMod.handleColorEvent(sig, EVT_VIRTUAL_ENTER, {})
 end
 
 -- 4) Mono Director apps + Signals
