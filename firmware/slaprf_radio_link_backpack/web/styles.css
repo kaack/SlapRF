@@ -646,19 +646,6 @@ button {
   margin-top: 16px;
 }
 
-.inline-form {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.inline-form .field-wrap {
-  flex: 1;
-}
-
-.inline-form .input {
-  height: 34px;
-}
 
 
 .input:disabled {
@@ -749,42 +736,17 @@ button {
 }
 
 
-/* Lock notice -------------------------------------------------------------- */
-.notice {
+/* Lock card: a normal card, hidden once admin is unlocked. */
+.lock-card {
   display: none;
-  padding: 14px 16px 16px;
-  border-radius: var(--radius-lg);
-  border: 1px solid color-mix(in srgb, var(--warn) 28%, var(--border));
-  background: color-mix(in srgb, var(--warn) 5%, var(--surface));
 }
 
-.notice.is-visible {
+.lock-card.is-visible {
   display: block;
 }
 
-.notice-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.notice-head .dot {
-  margin-top: 6px;
-}
-
-.notice-title {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.notice p {
-  margin-top: 2px;
+.card-desc b {
   color: var(--text-2);
-  font-size: 12.5px;
-}
-
-.notice b {
-  color: var(--text);
   font-weight: 600;
 }
 

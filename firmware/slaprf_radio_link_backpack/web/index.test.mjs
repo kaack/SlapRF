@@ -231,6 +231,14 @@ test('icon-only buttons use the largest icon that fits their box', () => {
   assert.ok(!/iconSvg\('(close|search|chevronDown)', 1[0-6]\)|'eyeOff', 1[0-6]\)/.test(appJs), 'inline icons must not be small');
 });
 
+test('lock card never exposes a real UID and follows the card conventions', () => {
+  const key = html.match(/<input[^>]*id="keyIn"[^>]*>/)[0];
+  assert.ok(!/placeholder="[0-9A-F]{12}"/i.test(key), 'placeholder must not look like (or be) a real UID key');
+  assert.match(html, /<section class="card lock-card" id="lockBar">\s*<header class="card-head">/, 'lock prompt is a card with a title band');
+  assert.match(html, /id="lockBar"[\s\S]*?badge badge-warn">Locked</, 'locked state is a tone-matched pill');
+  assert.ok(!/12-hex/.test(html), 'no jargon in copy');
+});
+
 test('binding phrase auto-commit only posts when the value changed', async () => {
   const posts = [];
   const { api, elements } = loadPortal(async (url, opts = {}) => {

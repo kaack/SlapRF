@@ -140,6 +140,10 @@
     else setLinkPill('No server', 'warn');
 
     $('lockBar').classList.toggle('is-visible', !d.adminUnlocked);
+    // Re-measure (see more) now that the lock card may have just become visible.
+    if (typeof window !== 'undefined' && window.dispatchEvent && typeof Event === 'function') {
+      window.dispatchEvent(new Event('resize'));
+    }
     if (!d.adminUnlocked) {
       $('savedList').innerHTML = emptyRow('Unlock to view saved networks.');
       $('wifiMenuList').innerHTML = '<div class="combo-menu-empty">Unlock to scan for networks.</div>';
@@ -620,6 +624,12 @@
     const file = $('otaFile');
     if (file && file.addEventListener) file.addEventListener('change', onFilePicked);
     document.querySelectorAll('input[data-clearable], input[data-revealable], input[data-combobox]').forEach(enhanceField);
+    const keyIn = $('keyIn');
+    if (keyIn && keyIn.addEventListener) {
+      keyIn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveKey();
+      });
+    }
     const ssidIn = $('wSsid');
     if (ssidIn && ssidIn.addEventListener) {
       ssidIn.addEventListener('input', updatePasswordState);

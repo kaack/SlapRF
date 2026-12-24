@@ -187,6 +187,9 @@ Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.
 - **Clear-field X**: an `.ai-key-inline-btn .ai-key-clear-btn` with `icons.close(14)` **inside** the field, left of
   the eye. Show it only when the field has a value (`hidden` otherwise; add `.has-clear` on the wrapper to reserve
   padding, `.has-two-actions` for clear + eye). Never a separate "Clear" button next to the input.
+- **Placeholders never show a real or realistic secret** (UID, key, password, binding phrase). Describe the format
+  instead ("12 characters, 0-9 and A-F"). A placeholder that looks like a value reads as already filled in and can
+  leak a real key.
 - **Inline reset to default**: `.field-reset-btn` with `icons.reset(12)` next to the field label, only when the value
   differs from the default (see `AnnouncerSettings.ts`).
 - Inline buttons are 26px, transparent, `--text-3`; hover `--surface-3` + `--text`. No borders.
