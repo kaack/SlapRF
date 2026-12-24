@@ -305,7 +305,8 @@ local function navTo(nextTab, replace)
     if nextTab == 2 and not me.viewBand then
       me.viewBand = _P.vtxBandFromCh(me.ch)
     end
-    listActive = nil
+    listActive = (nextTab == 3) and "laps" or nil
+    listEnterFocus = (nextTab == 3)
     focusIdx = IS_COLOR and 0 or 1
     lastPollTick = 0
   end
@@ -2315,6 +2316,7 @@ local function drawColorUI(now)
     if (me.histScroll or 0) > maxSc then me.histScroll = maxSc end
     local sc = me.histScroll or 0
 
+    local inLaps = (listActive == "laps")
     local hasDel = (me.selLap ~= nil and me.selLap.scratched == true and tot > 0)
     if hasDel and not me.hadDelPill and focusIdx >= 2 then
       focusIdx = focusIdx + 1
@@ -2333,11 +2335,14 @@ local function drawColorUI(now)
         me.hadDelPill = false
         me.lapCache = {}
         me.splitCache = {}
+        listActive = "laps"
+        listEnterFocus = true
         focusIdx = 0
         sendCmd(CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted Lap " .. tostring(dl.num))
         lastPollTick = 0
         uiDirty = true
       end, "LAPS_DEL_PILL", C_SURF)
+      buttons[#buttons].touchOnly = inLaps
     end
     if (me.pbLapIdx or 255) < 255 and tot > 0 then
       local bestLbl = ((me.pbCs or 0) > 0) and string.format("BEST %.2f", me.pbCs / 100.0) or "BEST"
@@ -2347,9 +2352,11 @@ local function drawColorUI(now)
         me.histScroll = nextSc
         me.histSplitAlt = 1
         me.histJumpRow = math.max(1, math.min(vis, (targetIdx - nextSc) + 1))
+        listActive = "laps"
         lastPollTick = 0
         uiDirty = true
       end, "LAPS_BEST_PILL", C_SURF)
+      buttons[#buttons].touchOnly = inLaps
     end
     drawPill(368, 6, 104, 24, tot > 0 and (tostring(tot) .. " LAPS") or "--", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
 
@@ -2364,7 +2371,24 @@ local function drawColorUI(now)
     else
       local cnt = math.min(vis, math.max(0, tot - sc))
       local nSec = math.min(4, me.histSectorCount or 0)
-      drawBox(8, 42, rowW, 198, C_SURF, C_BORDER, 8)
+      -- Focusable outer table box when exited (listActive ~= "laps")
+      local tblIdx = #buttons + 1
+      buttons[tblIdx] = {
+        x = 8, y = 42, w = rowW, h = 198,
+        label = "Laps Table", target = "LAPS_TABLE",
+        wheelOnly = true, touchOnly = inLaps,
+        action = function()
+          listActive = "laps"
+          listEnterFocus = true
+          uiDirty = true
+        end,
+      }
+      if listRefocus == "laps" then
+        focusIdx = tblIdx
+        listRefocus = nil
+      end
+      local boxFocused = (not inLaps) and (focusIdx == tblIdx)
+      drawBox(8, 42, rowW, 198, C_SURF, boxFocused and C_ACCENT or C_BORDER, 8)
       -- 26px table header bar
       lcd.drawFilledRectangle(9, 43, rowW - 2, 26, C_BG)
       lcd.drawLine(9, 69, 8 + rowW - 1, 69, SOLID, C_BORDER)
@@ -2416,6 +2440,7 @@ local function drawColorUI(now)
           x = 10, y = ry + 1, w = rowW - 4, h = 32,
           label = r and tostring(r.num) or "--", target = "MY_LAP_ROW_" .. tostring(i),
           isHistRow = true, rowPos = i, visLimit = vis,
+          touchOnly = not inLaps, inActiveList = inLaps,
           action = function()
             if not rObj then return end
             rObj.scratched = not rObj.scratched
@@ -2428,8 +2453,11 @@ local function drawColorUI(now)
           focusIdx = rIdx
           me.histJumpRow = nil
         end
-        if focusIdx == 0 and i == 1 then focusIdx = rIdx end
-        local foc = (focusIdx == rIdx)
+        if inLaps and (listEnterFocus or focusIdx == 0) and i == 1 then
+          listEnterFocus = false
+          focusIdx = rIdx
+        end
+        local foc = inLaps and (focusIdx == rIdx)
         if foc then
           if r then
             me.selLap = { idLo = r.idLo, idHi = r.idHi, num = r.num, scratched = r.scratched }
@@ -2508,6 +2536,13 @@ local function drawColorUI(now)
         end
       end
       me.histDrawnRows = drawnRows
+      -- Clamp focusIdx inside visible rows when a Break reduces drawnRows from 5 -> 4
+      if inLaps and me.histRowLastBtn > 0 and focusIdx > me.histRowLastBtn then
+        focusIdx = me.histRowLastBtn
+      end
+      if boxFocused then
+        lcd.drawRectangle(9, 43, rowW - 2, 196, C_ACCENT)
+      end
       if hasBar then
         local bx, by, bw, bh = 467, 42, 4, 198
         lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
@@ -2806,9 +2841,11 @@ local function handleEvents(event, touch)
         if (not b.wheelOnly) and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
           local wasFocused = (focusIdx == i)
           if b.isHistRow then
+            local alreadyIn = (listActive == "laps") and wasFocused
+            listActive = "laps"
             focusIdx = i
             uiDirty = true
-            if wasFocused and b.action then b.action(touch) end
+            if alreadyIn and b.action then b.action(touch) end
             return false
           end
           focusIdx = 0
@@ -2828,15 +2865,17 @@ local function handleEvents(event, touch)
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
-    elseif tab == 3 and not wizMode and not claimMode then
+    elseif listActive == "laps" then
       local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
       local visRows = me.histDrawnRows or 5
-      if curB and curB.isHistRow and curB.rowPos >= visRows and (me.histScroll or 0) + visRows < tot and (me.histScroll or 0) < 30 then
-        me.histScroll = (me.histScroll or 0) + 1
-      elseif curB and curB.isHistRow and focusIdx >= (me.histRowLastBtn or #buttons) then
-        -- clamp at bottom of laps table
-      else
-        focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+      if curB and curB.isHistRow and curB.rowPos >= visRows then
+        if (me.histScroll or 0) + visRows < tot and (me.histScroll or 0) < 30 then
+          me.histScroll = (me.histScroll or 0) + 1
+        end
+      elseif curB and curB.isHistRow and focusIdx < (me.histRowLastBtn or #buttons) then
+        focusIdx = focusIdx + 1
+      elseif (me.histRowFirstBtn or 0) > 0 then
+        focusIdx = me.histRowFirstBtn
       end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
@@ -2850,18 +2889,15 @@ local function handleEvents(event, touch)
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
-    elseif tab == 3 and not wizMode and not claimMode then
-      if curB and curB.isHistRow and curB.rowPos == 1 and (me.histScroll or 0) > 0 then
-        me.histScroll = (me.histScroll or 0) - 1
-      elseif curB and curB.isHistRow and focusIdx <= (me.histRowFirstBtn or 1) then
-        -- Allow rolling up from row 1 to title-bar pills (BEST / DELETE)
-        if (me.histRowFirstBtn or 1) > 2 then
-          focusIdx = me.histRowFirstBtn - 1
+    elseif listActive == "laps" then
+      if curB and curB.isHistRow and curB.rowPos <= 1 then
+        if (me.histScroll or 0) > 0 then
+          me.histScroll = (me.histScroll or 0) - 1
         end
-      elseif curB and (curB.target == "LAPS_BEST_PILL" or curB.target == "LAPS_DEL_PILL") then
-        if focusIdx > 2 then focusIdx = focusIdx - 1 end
-      else
-        focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+      elseif curB and curB.isHistRow and focusIdx > (me.histRowFirstBtn or 1) then
+        focusIdx = focusIdx - 1
+      elseif (me.histRowFirstBtn or 0) > 0 then
+        focusIdx = me.histRowFirstBtn
       end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
