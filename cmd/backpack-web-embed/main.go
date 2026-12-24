@@ -11,36 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"slaprf/internal/backpackweb"
 )
 
 func bundleWebDir(webDir string) ([]byte, error) {
-	htmlBytes, err := os.ReadFile(filepath.Join(webDir, "index.html"))
-	if err != nil {
-		return nil, fmt.Errorf("read index.html: %w", err)
-	}
-	cssBytes, err := os.ReadFile(filepath.Join(webDir, "styles.css"))
-	if err != nil {
-		return nil, fmt.Errorf("read styles.css: %w", err)
-	}
-	jsBytes, err := os.ReadFile(filepath.Join(webDir, "app.js"))
-	if err != nil {
-		return nil, fmt.Errorf("read app.js: %w", err)
-	}
-
-	out := string(htmlBytes)
-	cssTag := `<link rel="stylesheet" href="./styles.css" />`
-	if !strings.Contains(out, cssTag) {
-		return nil, fmt.Errorf("index.html missing %s", cssTag)
-	}
-	out = strings.Replace(out, cssTag, "<style>\n"+string(cssBytes)+"\n</style>", 1)
-
-	jsTag := `<script src="./app.js"></script>`
-	if !strings.Contains(out, jsTag) {
-		return nil, fmt.Errorf("index.html missing %s", jsTag)
-	}
-	out = strings.Replace(out, jsTag, "<script>\n"+string(jsBytes)+"\n</script>", 1)
-
-	return []byte(out), nil
+	return backpackweb.BundlePage(webDir)
 }
 
 func compressDeterministic(raw []byte) ([]byte, error) {
@@ -87,7 +63,21 @@ func formatCHeader(gz []byte) string {
 func main() {
 	webDir := flag.String("web", "firmware/slaprf_radio_link_backpack/web", "Directory containing index.html, styles.css, app.js")
 	outPath := flag.String("out", "firmware/slaprf_radio_link_backpack/include/web_portal_gz.h", "Output PROGMEM C header path")
+	jsOut := flag.String("js-out", "", "If set, only write the unminified bundled app.js to this path (used by web/index.test.mjs)")
 	flag.Parse()
+
+	if *jsOut != "" {
+		js, err := backpackweb.BundleAppJS(*webDir, false)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[backpack-web-embed] %v\n", err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(*jsOut, js, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "[backpack-web-embed] write js: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	raw, err := bundleWebDir(*webDir)
 	if err != nil {

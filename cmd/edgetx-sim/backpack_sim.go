@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"slaprf/internal/backpackweb"
 )
 
 type simSavedWifi struct {
@@ -398,6 +400,18 @@ func registerBackpackSimRoutes(mux *http.ServeMux, webDir string) *simBackpack {
 			}
 		}
 		writeJSON(w, http.StatusOK, bp.statusMapLocked(true))
+	})
+
+	// app.js imports shared web/src helpers, so serve it bundled (live from disk on every request).
+	mux.HandleFunc("/backpack/app.js", func(w http.ResponseWriter, r *http.Request) {
+		js, err := backpackweb.BundleAppJS(webDir, false)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(js)
 	})
 
 	mux.HandleFunc("/backpack/", func(w http.ResponseWriter, r *http.Request) {

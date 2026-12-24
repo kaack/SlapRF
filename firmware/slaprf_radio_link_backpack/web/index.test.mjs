@@ -4,11 +4,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+
+// app.js imports shared helpers from web/src (for example core/elrs_uid.ts), so the runtime tests use the
+// same esbuild bundle the firmware ships, produced by the Go bundler (no node_modules needed).
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+const bundlePath = path.join(os.tmpdir(), `slaprf-backpack-app-${process.pid}.js`);
+execFileSync('go', ['run', './cmd/backpack-web-embed', '-web', __dirname, '-js-out', bundlePath], { cwd: repoRoot, stdio: 'inherit' });
+const appBundle = fs.readFileSync(bundlePath, 'utf8');
 
 function createMockElement(tag = 'div', id = '') {
   const classes = new Set();
@@ -120,6 +129,7 @@ function loadPortal(fetchImpl) {
     fetch: fetchImpl,
     URLSearchParams,
     FormData,
+    TextEncoder,
     btoa: (s) => Buffer.from(s, 'utf8').toString('base64'),
     confirm: () => true,
     setTimeout: () => 1,
@@ -128,7 +138,7 @@ function loadPortal(fetchImpl) {
     location: { reload: () => {} },
   };
   vm.createContext(ctx);
-  vm.runInContext(appJs, ctx);
+  vm.runInContext(appBundle, ctx);
   const api = win.SlapRFBackpackPortal;
   assert.ok(api, 'app.js must export window.SlapRFBackpackPortal');
   api.bindEvents();
@@ -140,7 +150,8 @@ test('source files are properly split into index.html, styles.css, and app.js', 
   assert.match(html, /<script src="\.\/app\.js"><\/script>/);
   assert.ok(!html.includes('<style>'), 'index.html should not inline CSS');
   assert.ok(css.includes('--accent: #d4ff3a'), 'styles.css should use SlapRF accent token');
-  assert.doesNotThrow(() => new Function(appJs));
+  assert.doesNotThrow(() => new Function(appBundle));
+  assert.match(appJs, /from '\.\.\/\.\.\/\.\.\/web\/src\/core\/elrs_uid'/, 'reuses the main app ELRS UID helper');
 });
 
 test('follows SlapRF design conventions: no neon-filled buttons, no red, icons only on major buttons', () => {
@@ -252,6 +263,19 @@ test('placeholders in half-width fields with inline icons stay short enough to f
   for (const id of ['wSsid', 'wPass', 'aUser', 'aPass']) {
     const ph = (html.match(new RegExp(`<input[^>]*id="${id}"[^>]*placeholder="([^"]*)"`)) || [])[1] || '';
     assert.ok(ph.length <= 24, `${id} placeholder "${ph}" is too long for a half-width field`);
+  }
+});
+
+test('unlock accepts the binding phrase or the UID in any common format', async () => {
+  for (const input of ['oneeyefpv', '44F381E29B0D', '44:f3:81:e2:9b:0d']) {
+    const keys = [];
+    const { api, elements } = loadPortal(async (url, opts = {}) => {
+      keys.push((opts.headers || {})['X-Backpack-Key']);
+      return { status: 200, json: async () => ({ adminUnlocked: true, uid: '44F381E29B0D', ip: '10.0.0.1' }) };
+    });
+    elements.get('keyIn').value = input;
+    await api.saveKey();
+    assert.ok(keys.includes('44F381E29B0D'), `"${input}" should unlock with key 44F381E29B0D`);
   }
 });
 

@@ -1,3 +1,6 @@
+// Shared with the main SlapRF web app: the same ELRS UID / binding-phrase helpers (bundled by internal/backpackweb).
+import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/elrs_uid';
+
 (function (global) {
   'use strict';
 
@@ -64,7 +67,7 @@
   }
 
   function fmtUid(u) {
-    return u && u.length === 12 ? u.match(/.{1,2}/g).join(':') : (u || MASKED_UID);
+    return formatElrsUidColon(u) || MASKED_UID;
   }
 
   function emptyRow(msg) {
@@ -99,8 +102,9 @@
     if (name === 'wifi') loadSaved();
   }
 
+  // Accepts a 12-hex UID (any common format) or the ELRS binding phrase, which is hashed to the UID.
   function saveKey() {
-    bpKey = ($('keyIn')?.value || '').trim().toUpperCase().replace(/[^0-9A-F]/g, '');
+    bpKey = parseOrDeriveElrsUid($('keyIn')?.value || '').uid;
     try {
       sessionStorage.setItem('bpKey', bpKey);
     } catch (_) {}
