@@ -101,6 +101,66 @@ Light theme swaps accent to Signal Cobalt (`#2563eb`). Always style with tokens 
   with an icon. Confirm before acting.
 - **Toasts**: `--panel-glass` + `--panel-shadow`, 10px radius, neutral border, short sentence ending in a period.
 
+### 3.1 Panel title bars
+Reference: `.rc-panel-header` (race control), `.practice-pop-head`, `.race-flightline-head`, `.dir-filter-toolbar`.
+- The title bar is a **separate band with a different color from the body**: `background: var(--surface-2)`,
+  `border-bottom: 1px solid var(--border)`, top corners rounded to `calc(var(--radius-lg) - 1px)`, padding about
+  `8px 12px`. The body below stays `--surface`. Do not fake it with a heavier border or a colored strip.
+- Content: an optional 14px muted icon (`--text-2`), the panel title (13px, `--text`, `<strong>`), and at most a small
+  count `.badge`. That is all.
+- Actions: **zero, one, or at most two** small buttons on the right (`.btn-sm`, usually `.btn-icon .btn-ghost` with
+  `title` + `aria-label`). Never put toolbars, filters, tabs, search, or long status text in a title bar. Move extra
+  actions into the body, a `moreHorizontal` overflow menu, or a filter toolbar row under the title bar.
+
+### 3.2 Settings page layout
+Reference: `SetupView` + `.settings-section`, `.option-row`, `.option-title`, `.option-sub`.
+- Each section is a 2-column grid (`260px | 1fr`, 32px gap, 28px vertical padding, 1px `--border` top divider).
+  Left: section `h2` + one-paragraph description (`.settings-intro`). Right: stacked `.card`s.
+- Inside cards, every setting is an `.option-row`: title (600) + `.option-sub` description on the left, the control
+  on the right (switch, `.segmented`, custom select, or `.btn` with an icon such as "Preview").
+- Settings take effect immediately (see 3.4). This page is the only place `.btn-primary` is allowed (1.1).
+
+### 3.3 Form controls
+- **Dropdowns**: never ship a native-looking `<select>` popup. Write a normal `<select class="input">` and let
+  `installCustomSelects()` / `scanCustomSelects(root)` (`web/src/core/custom_select.ts`) upgrade it to
+  `.custom-select-trigger` (button styled as `.input`, `.custom-select-trigger-caret`) + `.custom-select-popover` with
+  `.custom-select-option` / `.is-selected`. Escape and outside-click close it. Surfaces that cannot import the module
+  must reproduce the same trigger + popover look.
+- **Password / secret fields** (Wi-Fi password, API key, binding phrase): wrap in `.flasher-pass-wrap
+  .ai-key-pass-wrap` with input `.input .flasher-pass-input .mono`. Put inline buttons inside the field in
+  `.ai-key-inline-actions` (absolute, right 6px, vertically centered). The reveal button is `.ai-key-inline-btn` with
+  `icons.eye(15)` / `icons.eyeOff(15)` and a `title`/`aria-label` of "Show …" / "Hide …". Masking uses
+  `type="password"` or `.is-masked-key` (`-webkit-text-security: disc`) when browser autofill must stay off.
+- **Clear-field X**: an `.ai-key-inline-btn .ai-key-clear-btn` with `icons.close(14)` **inside** the field, left of
+  the eye. Show it only when the field has a value (`hidden` otherwise; add `.has-clear` on the wrapper to reserve
+  padding, `.has-two-actions` for clear + eye). Never a separate "Clear" button next to the input.
+- **Inline reset to default**: `.field-reset-btn` with `icons.reset(12)` next to the field label, only when the value
+  differs from the default (see `AnnouncerSettings.ts`).
+- Inline buttons are 26px, transparent, `--text-3`; hover `--surface-3` + `--text`. No borders.
+
+### 3.4 Auto-commit, not Save buttons
+- Default: **a setting takes effect as soon as the user commits it**, with no Save button.
+  - Toggles, segmented controls, and dropdowns commit on `change`.
+  - Text and number inputs commit on `focusout` (Enter blurs the field). Skip the write if the value equals
+    `data-original-value`; if the user empties a required field, restore the original value. Reference:
+    `TimingRulesEditor.ts`.
+  - Long secrets can also commit after a short debounce on `input` (about 650 ms, minimum length) and immediately on
+    Enter. Reference: `McpSettingsCard.ts` API keys.
+- Use an explicit Save / Connect / Apply button **only for atomicity**: several values must take effect together
+  (Wi-Fi SSID + password, server host + port + login, a modal form). That button is `.btn-armed` + icon outside
+  Settings cards (1.1).
+- After an auto-commit, confirm quietly (a short toast or an inline state change). Never ask the user to "remember
+  to save".
+
+### 3.5 Long descriptions: (see more) / (see less)
+- Section and option descriptions collapse to one line with `… (see more)` when the layout stacks into one column
+  (`max-width: 1260px`, always on mobile). Clicking expands the full text with a `(see less)` link. Expanded state is
+  remembered in `localStorage` (`slaprf.ui.intros_expanded.v1`).
+- Use the existing implementation: `installSettingsIntroCollapse()` / `scanSettingsIntroCollapse(root)` in
+  `web/src/core/settings_intro.ts`, markup `.settings-intro` (sections) and `.option-sub` (options), toggles
+  `.settings-intro-toggle.settings-intro-more` / `.option-sub-more`. Do not hand-roll clamps or "Read more" buttons.
+- Write descriptions so the first sentence alone is useful when collapsed.
+
 ## 4. Icons
 - Only `web/src/core/icons.ts` shapes (copy the SVG body when the surface cannot import it).
 - In labelled buttons: icon first, 13–15px, then `<span>Label</span>`. Icon-only buttons: 17px in `.btn-sm.btn-icon`,
@@ -123,4 +183,9 @@ Labels name the action ("Save & connect"), hints say one useful fact.
 5. Do card paddings, row dividers, and headings line up across all cards (check at 480px width too)?
 6. Native unstyled controls left (file input, select arrows, checkboxes)? → use the app components.
 7. Empty / locked / loading states all render a real sentence?
-8. Take a screenshot in the browser (dark + light) and compare it side-by-side with an existing SlapRF view.
+8. Panel title bars: `--surface-2` band over a `--surface` body, title + at most 2 small actions?
+9. Any Save button that guards a single value? → auto-commit on change / focusout instead.
+10. Password or secret fields have the inline eye; text fields that users often clear have the inline X?
+11. Dropdowns use the custom select, not the native popup? Long descriptions use (see more) on mobile?
+12. Take a screenshot in the browser (dark + light, desktop + 420px) and compare it side by side with an existing
+    SlapRF view.
