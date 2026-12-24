@@ -238,6 +238,33 @@ func TestLuaDirectorRegressions(t *testing.T) {
 		}
 	}
 
+	// Regression: EdgeTX 2.7 (Lua 5.2.2) triggers LUA_HOOKCOUNT -> lua_yield after 50ms of script execution,
+	// which corrupts OP_CALL stack slots ("?:0: attempt to call a nil value") if loadScript() is wrapped in
+	// a helper function or followed by function calls in the same stage tick.
+	slapMainRaw, err := os.ReadFile("SlapRF.lua")
+	if err != nil {
+		t.Fatalf("read SlapRF.lua: %v", err)
+	}
+	slapMain := string(slapMainRaw)
+	if strings.Contains(slapMain, "local function loadColorChunk") {
+		t.Errorf("SlapRF.lua must inline loadScript() at the end of each stage (no loadColorChunk wrapper) to avoid Lua 5.2.2 LUA_HOOKCOUNT OP_CALL yield bug")
+	}
+	for idx, lines := 0, strings.Split(slapMain, "\n"); idx < len(lines); idx++ {
+		if strings.Contains(lines[idx], "loadScript(") && !strings.HasPrefix(strings.TrimSpace(lines[idx]), "--") {
+			// Scan until `return 0` in this stage: no function calls allowed except `tostring(err)` on the error branch.
+			for j := idx + 1; j < len(lines) && j <= idx+6; j++ {
+				tr := strings.TrimSpace(lines[j])
+				if tr == "return 0" {
+					break
+				}
+				cleaned := strings.ReplaceAll(tr, "tostring(err)", "")
+				if regexp.MustCompile(`[A-Za-z0-9_]\s*\(`).MatchString(cleaned) {
+					t.Errorf("SlapRF.lua:%d executes a function call after loadScript() before returning (triggers Lua 5.2.2 LUA_HOOKCOUNT yield bug): %s", j+1, tr)
+				}
+			}
+		}
+	}
+
 	// Regression: all 4 mono apps must support DIR <-> PILOT role switching via switchViewReq.
 	for _, tc := range []struct {
 		file string

@@ -214,8 +214,8 @@ local SPLASH_TICKS = 130
 local splashDone = false
 
 st = {
-  lapsMod = select(3, ...),
-  sigMod = select(4, ...),
+  lapsMod = _P and _P._lapsMod or nil,
+  sigMod = _P and _P._sigMod or nil,
   running = false,
   paused = false,
   autoPack = false,

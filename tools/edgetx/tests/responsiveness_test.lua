@@ -568,13 +568,24 @@ test("PD Pilots Roster & Laps ignore ticking 1 Hz practice clock and partial-rep
   local pSub = measureLcdOps(function() pd.run(EVT_VIRTUAL_NEXT, nil) end)
   assertTrue(pSub.lvgl > 0 and pSub.lvgl <= 16, "PD Roster inline sub-control wheel step must partial-repaint 1 row (got " .. tostring(pSub.lvgl) .. ")")
 
-  -- Tap ROSTER_FILTER to open Keyboard: must do 0 idle 450ms redraws and <= 6 LVGL ops per key-to-key wheel step!
+  -- Tap ROSTER_FILTER to open staggered QWERTY Keyboard: must have no left/right caret buttons,
+  -- stay <= 135 LVGL ops full screen, do 0 idle redraws, and use <= 10 LVGL ops per key-to-key wheel step!
   local khbs = pd.hitboxes()
   local fltBtn
   for _, b in ipairs(khbs) do if b.target == "ROSTER_FILTER" then fltBtn = b; break end end
   assertTrue(fltBtn ~= nil, "expected ROSTER_FILTER")
   nowTick = nowTick + 4
-  pd.run(EVT_TOUCH_TAP, { x = fltBtn.x + 20, y = fltBtn.y + 10 })
+  local openKbOps = measureLcdOps(function()
+    pd.run(EVT_TOUCH_TAP, { x = fltBtn.x + 20, y = fltBtn.y + 10 })
+  end)
+  assertTrue(openKbOps.lvgl <= 135, "Staggered QWERTY keyboard full draw must stay <= 135 LVGL ops (got " .. tostring(openKbOps.lvgl) .. ")")
+  local kbBtns = pd.hitboxes()
+  local kbMap = {}
+  for _, b in ipairs(kbBtns) do kbMap[b.target] = b end
+  assertTrue(kbMap["KB_SYM"] ~= nil and kbMap["KB_BKSP"] ~= nil and kbMap["KB_CAPS"] ~= nil and kbMap["KB_ENTER"] ~= nil, "expected staggered QWERTY modifier keys (1#, Backspace, ABC, Enter)")
+  assertTrue(kbMap["KEY__"] ~= nil and kbMap["KEY_-"] ~= nil and kbMap["KEY_."] ~= nil and kbMap["KEY_,"] ~= nil and kbMap["KEY_:"] ~= nil, "expected Row 3 punctuation keys (_, -, ., ,, :)")
+  assertTrue(kbMap["KB_CANCEL"] ~= nil and kbMap["KB_SPACE"] ~= nil and kbMap["KB_SUBMIT"] ~= nil, "expected Row 4 Dismiss, Spacebar, and Checkmark keys")
+  assertTrue(kbMap["KB_LEFT"] == nil and kbMap["KB_RIGHT"] == nil and kbMap["KB_PREV"] == nil and kbMap["KB_NEXT"] == nil, "must omit left/right caret buttons on Row 4")
   local kbIdle = 0
   for _ = 1, 6 do
     nowTick = nowTick + 50
@@ -583,11 +594,11 @@ test("PD Pilots Roster & Laps ignore ticking 1 Hz practice clock and partial-rep
   end
   assertEq(kbIdle, 0, "Keyboard must do 0 idle redraws when not in caret/inline edit mode")
   nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KB_FIELD
-  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KB_BKSP
-  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KEY_1
+  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KB_SYM (1#)
+  nowTick = nowTick + 4; pd.run(EVT_VIRTUAL_NEXT, nil) -- KEY_q / KEY_Q
   nowTick = nowTick + 4
-  local keyStep = measureLcdOps(function() pd.run(EVT_VIRTUAL_NEXT, nil) end) -- KEY_1 -> KEY_2
-  assertTrue(keyStep.lvgl > 0 and keyStep.lvgl <= 6, "Keyboard key-to-key wheel step must use <= 6 LVGL ops (got " .. tostring(keyStep.lvgl) .. ")")
+  local keyStep = measureLcdOps(function() pd.run(EVT_VIRTUAL_NEXT, nil) end) -- KEY_q -> KEY_w
+  assertTrue(keyStep.lvgl > 0 and keyStep.lvgl <= 10, "Keyboard key-to-key wheel step must use <= 10 LVGL ops (got " .. tostring(keyStep.lvgl) .. ")")
 end)
 
 test("PP My Practice / Channels & Keyboard do 0 idle redraws and <10 LVGL ops per wheel step", function()
@@ -662,8 +673,8 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
     app.init()
     loadCalls = {}
 
-    -- Step through the splash batch-preload pipeline (stages 0..14)
-    for step = 0, 14 do
+    -- Step through the inline LUA_HOOKCOUNT-safe splash batch-preload pipeline (stages 0..16 + init tick)
+    for step = 0, 17 do
       nowTick = nowTick + 4
       local m = measureLcdOps(function() app.run(0, nil) end)
       assertTrue(m.lvgl <= 135, "Splash batch-load frame " .. tostring(step) .. " exceeded watchdog LVGL budget: " .. tostring(m.lvgl))
@@ -713,7 +724,7 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
     nowTick = nowTick + 5
     app.run(EVT_TOUCH_TAP, { x = evBtn.x + 20, y = evBtn.y + 12 }) -- Open EV_1!
 
-    -- Confirm modal if presented, launching straight into Race Director on the exact tap frame (0 loadScript calls!)
+    -- Confirm modal if presented; pendingInitOpts initializes on next clean tick and renders Race Director with 0 loadScript calls!
     hbs = app.hitboxes()
     for _, b in ipairs(hbs) do
       if b.target == "M_IT_1" then
@@ -722,15 +733,17 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
         break
       end
     end
+    nowTick = nowTick + 2; app.run(0, nil) -- pendingInitOpts tick
+    nowTick = nowTick + 2; app.run(0, nil) -- first render tick
     assertEq(#loadCalls, 0, "Launching Race Director must perform 0 loadScript calls after splash")
 
-    -- Verify Race Director rendered immediately on that same frame (MENU_RUN hitbox already live!)
+    -- Verify Race Director rendered with 0 Opening interstitial / 0 SD reads
     hbs = app.hitboxes()
     local sawMenuRun = nil
     for _, b in ipairs(hbs) do
       if b.target == "MENU_RUN" then sawMenuRun = b end
     end
-    assertTrue(sawMenuRun ~= nil, "Race Director Home Menu must render immediately on launch frame without Opening interstitial")
+    assertTrue(sawMenuRun ~= nil, "Race Director Home Menu must render immediately without Opening interstitial")
 
     -- Scroll to Signals (row 6 of Home Menu) and open it: ui_sig was preloaded at splash, so 0 loadScript calls!
     local sawSig = nil
@@ -750,7 +763,7 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
     nowTick = nowTick + 5
     app.run(EVT_VIRTUAL_EXIT, nil)
 
-    -- Switch Director -> Pilot and Pilot -> Director: 0 loadScript calls and instant frame render!
+    -- Switch Director -> Pilot and Pilot -> Director: 0 loadScript calls!
     hbs = app.hitboxes()
     local swPilot
     for _, b in ipairs(hbs) do
@@ -759,13 +772,17 @@ test("Unified SlapRF.lua batch-preloads all Color modules during splash and swit
     if swPilot then
       nowTick = nowTick + 5
       app.run(EVT_TOUCH_TAP, { x = swPilot.x + 10, y = swPilot.y + 8 })
+      nowTick = nowTick + 2; app.run(0, nil)
+      nowTick = nowTick + 2; app.run(0, nil)
       assertEq(#loadCalls, 0, "Switching Director -> Pilot must perform 0 loadScript calls")
       local rpHbs = app.hitboxes()
-      assertTrue(#rpHbs > 0, "Race Pilot must render hitboxes immediately on the role-switch frame")
+      assertTrue(#rpHbs > 0, "Race Pilot must render hitboxes immediately after role switch")
       for _, b in ipairs(rpHbs) do
         if b.target == "ROLE_SWITCH" or b.target == "SWITCH_ROLE" or b.target == "DIRECTOR VIEW" or b.label == "DIR" then
           nowTick = nowTick + 5
           app.run(EVT_TOUCH_TAP, { x = b.x + 10, y = b.y + 8 })
+          nowTick = nowTick + 2; app.run(0, nil)
+          nowTick = nowTick + 2; app.run(0, nil)
           break
         end
       end

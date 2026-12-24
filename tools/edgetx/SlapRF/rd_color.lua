@@ -267,7 +267,7 @@ local SPLASH_TICKS = 130
 local splashDone = false
 
 st = {
-  sigMod = select(4, ...),
+  sigMod = _P and _P._sigMod or nil,
   isRace = true,
   isOpenQual = false,
   flags = 0,
