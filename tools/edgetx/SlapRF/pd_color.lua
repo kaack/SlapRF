@@ -648,13 +648,22 @@ end
 
 local function parseLivePage(d)
   if #d < 56 then return end
+  local nowT = getTime()
+  local prevRun = st.running
   local fl = d[5] or 0
   st.running = bit32.btest(fl, 0x01)
   st.paused = bit32.btest(fl, 0x02)
   local rawOff = d[6] or 0
   local isRoster = bit32.btest(rawOff, 0x80)
   local respOff = isRoster and bit32.band(rawOff, 0x7F) or bit32.band(rawOff, 0x1F)
-  st.clockSec = (d[7] or 0) + (d[8] or 0) * 256
+  local srvClk = (d[7] or 0) + (d[8] or 0) * 256
+  st.clockSec = srvClk
+  local estClk = (st.clockAnchorSec or srvClk) + ((st.running and st.clockAnchorTick) and math.floor(math.max(0, (nowT - st.clockAnchorTick) / 100.0)) or 0)
+  if (not st.running) or (not prevRun) or (st.clockAnchorTick == nil) or (math.abs(srvClk - estClk) >= 3) or ((nowT - (st.clockLastSync or 0)) >= 3000) then
+    st.clockAnchorSec = srvClk
+    st.clockAnchorTick = nowT
+    st.clockLastSync = nowT
+  end
   handleAck(d[9] or 0)
   st.rbMask = d[10] or 0
   st.totalLaps = d[12] or 0
@@ -1428,6 +1437,15 @@ end
 local function fmtClock(sec)
   if sec < 0 then sec = 0 end
   return string.format("%02d:%02d", math.floor(sec / 60), sec % 60)
+end
+
+local function fmtClockLive(now)
+  local base = st.clockAnchorSec or st.clockSec or 0
+  local sec = base
+  if st.running and st.clockAnchorTick then
+    sec = base + math.floor(math.max(0, (now - st.clockAnchorTick) / 100.0))
+  end
+  return fmtClock(sec)
 end
 
 local function triggerClearLaps()
@@ -2273,7 +2291,7 @@ local function drawColorUI(now)
     else
       lcd.drawFilledRectangle(90, 14, 8, 8, runCol)
     end
-    lcd.drawText(104, vcenter(0, 36, FH_STD), fmtClock(st.clockSec), C_TEXT + BOLD)
+    lcd.drawText(104, vcenter(0, 36, FH_STD), fmtClockLive(now), C_TEXT + BOLD)
     if armedNow then drawArmLockPill(208) end
     addIconBtn(286, 5, 90, 26, st.running and "PAUSE" or "START", st.running and "pause" or "play", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
       sendCmd(st.running and K.CMD_PRAC_PAUSE or K.CMD_PRAC_START, 0, 0, st.running and "Pause Practice" or "Start Practice", false)

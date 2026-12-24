@@ -168,3 +168,33 @@ test("Practice Director Run adapts dynamic tile grid (1..8 pilots) and falls bac
     end
   end
 end)
+
+test("Practice Director Run clock runs smoothly natively and freezes when paused", function()
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  -- Running session at 02:26 (146s)
+  local d = { 0xEA, 0xCE, 0x53, 0x13, 0x01, 0, 146, 0, 1, 0, 1, 0 }
+  for i = 13, 56 do d[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+  nowTick = nowTick + 20
+  pd.run(0, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  local drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(drawn, "02:26", "initial clock 02:26")
+
+  -- Advance 300 ticks (3.0s) with NO new server packet -> local clock advances smoothly to 02:29
+  nowTick = nowTick + 300
+  drawn = captureDrawText(function() pd.run(0, nil) end)
+  assertContains(drawn, "02:29", "native local clock should tick smoothly to 02:29")
+
+  -- Pause session at 02:29 -> advancing another 200 ticks must stay frozen at 02:29
+  local dp = { 0xEA, 0xCE, 0x53, 0x13, 0x02, 0, 149, 0, 2, 0, 1, 0 }
+  for i = 13, 56 do dp[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dp }
+  nowTick = nowTick + 20
+  pd.run(0, nil)
+  nowTick = nowTick + 200
+  drawn = captureDrawText(function() pd.run(0, nil) end)
+  assertContains(drawn, "02:29", "paused clock must stay frozen at 02:29")
+end)
