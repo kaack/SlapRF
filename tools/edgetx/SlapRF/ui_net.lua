@@ -184,7 +184,7 @@ function M.drawKeyboard(ctx, now)
     end
   end
 
-  local boxW = isPass and 282 or 328
+  local boxW = isPass and 338 or 384
   local maxFieldW = boxW - 16
   local cur = clampKbCursor(wm, kbText, kb.mode)
   local editing = (wm and wm.kbEditing == true)
@@ -305,31 +305,6 @@ function M.drawKeyboard(ctx, now)
     end
     lcd.drawText(textX0 + 12, P.vcenter(42, 38, P.FH_SML), meta.placeholder, C.MUTED + SMLSIZE)
   end
-
-  local navX = 8 + boxW + 4
-  local lAct = (activeKey == "KB_LEFT")
-  ctx.addBtn(navX, 42, 26, 38, "<", lAct and C.ACCENT or C.SURF2, lAct and activeInk or (cur > 1 and C.TEXT or C.DIS_TEXT), lAct and C.ACCENT or C.BORD_HI, function()
-    markKeyActive("KB_LEFT")
-    if wm then
-      wm.kbEditing = false
-      wm.kbEditPrev = nil
-      wm.kbCursor = math.max(1, cur - 1)
-    end
-    playKeyTap(1160, -10)
-  end, "KB_LEFT", true, 7)
-  if buttons[#buttons] then buttons[#buttons].instantTouch = true end
-
-  local rAct = (activeKey == "KB_RIGHT")
-  ctx.addBtn(navX + 28, 42, 26, 38, ">", rAct and C.ACCENT or C.SURF2, rAct and activeInk or (cur <= #kbText and C.TEXT or C.DIS_TEXT), rAct and C.ACCENT or C.BORD_HI, function()
-    markKeyActive("KB_RIGHT")
-    if wm then
-      wm.kbEditing = false
-      wm.kbEditPrev = nil
-      wm.kbCursor = math.min(#kbText + 1, cur + 1)
-    end
-    playKeyTap(1240, -10)
-  end, "KB_RIGHT", true, 7)
-  if buttons[#buttons] then buttons[#buttons].instantTouch = true end
 
   if isPass then
     local revAct = (activeKey == "KB_REVEAL")
