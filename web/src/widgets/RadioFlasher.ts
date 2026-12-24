@@ -284,7 +284,7 @@ export class RadioFlasher extends Component {
         this.updateProgressDom();
       });
       const cleanedNote = res.staleRemoved > 0 ? ` Removed ${res.staleRemoved} stale .luac/._* file${res.staleRemoved === 1 ? "" : "s"}.` : "";
-      this.doneSummary = `Installed ${res.filesWritten} Lua files to ${res.targetPath}.${cleanedNote} Eject both radio drives, unplug USB, and power-cycle the radio.`;
+      this.doneSummary = `Installed ${res.filesWritten} Lua files to ${res.targetPath}.${cleanedNote}`;
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {
         this.progress = null;
@@ -308,7 +308,7 @@ export class RadioFlasher extends Component {
       const zipBytes = buildEdgeTXLuaZip(bundle);
       triggerBrowserDownload(zipBytes, "SlapRF-EdgeTX.zip", "application/zip");
       this.progress = { stage: "done", percent: 100, detail: "Downloaded SlapRF-EdgeTX.zip." };
-      this.doneSummary = `Downloaded SlapRF-EdgeTX.zip (${bundle.files.length} files). Extract it to the root of your radio SD card so SCRIPTS/TOOLS/SlapRF.lua is in place, delete any old SlapRF*.luac files, eject, and power-cycle.`;
+      this.doneSummary = `Downloaded SlapRF-EdgeTX.zip (${bundle.files.length} files). Extract it to the root of your radio SD card and delete any old SlapRF*.luac files.`;
     } catch (err) {
       this.errorMsg = err instanceof Error ? err.message : String(err);
     } finally {
@@ -495,6 +495,15 @@ export class RadioFlasher extends Component {
           : ""
       }
       ${this.renderProgressBlock()}
+      ${
+        this.doneSummary
+          ? `<ol class="rf-steps-list">
+               <li>Safely eject the mounted radio drive(s) from your computer.</li>
+               <li>Unplug the USB cable and <strong>reboot your radio</strong> (power off, then power back on).</li>
+               <li>Open <strong>SYS &rarr; Tools &rarr; SlapRF Link</strong>.</li>
+             </ol>`
+          : ""
+      }
       <div class="rf-actions">
         <button type="button" class="btn" data-rf-action="back" ${this.busy ? "disabled" : ""}>Back</button>
         ${
