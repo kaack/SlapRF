@@ -467,7 +467,7 @@ local function submitKeyboardInput()
 end
 
 local function isPickingPilot()
-  return step == 2 and (st.pickingPilot or (st.seen and not st.uidBound))
+  return step == 2 and st.pickingPilot
 end
 
 local function nextClaimPollOffset()
@@ -700,9 +700,9 @@ local function getNetCtx()
       getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
       getKbMeta = function(m)
         if m == "filter" then
-          return { maxLen=12, title="Search or Add Pilot", pill="SEARCH", placeholder="Type part of your callsign...", submit="SEARCH", footer="Tap keys or roll wheel  |  RTN cancels" }
+          return { maxLen=12, title="Find Existing Pilot", pill="SEARCH", placeholder="Type part of your callsign...", submit="SEARCH", footer="Tap keys or roll wheel  |  RTN cancels" }
         elseif m == "callsign" then
-          return { maxLen=12, title="New Pilot Callsign", pill="PAIR RADIO", placeholder="Type your callsign...", submit="CREATE PILOT", footer="Creates pilot in SlapRF & pairs this radio's ELRS UID" }
+          return { maxLen=12, title="Create Pilot Profile", pill="NEW PILOT", placeholder="Enter your pilot callsign...", submit="CREATE PILOT", footer="Creates your profile in SlapRF & pairs this radio" }
         elseif m == "wifi_ssid" then
           return { maxLen=32, title="Hidden 2.4 GHz SSID", pill="2.4GHZ WI-FI", placeholder="Type 2.4 GHz network SSID...", submit="NEXT: PASS", footer="Saved to radio backpack" }
         elseif m == "wifi_pass" or m == "wifi_manual_pass" then
@@ -948,33 +948,28 @@ local function drawColorUI(now)
 
   if step == 2 then
     if isPickingPilot() then
-      local fromSignIn = st.pickingPilot and st.uidBound and st.myName ~= ""
+      local fromSignIn = st.uidBound and st.myName ~= ""
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
-        if fromSignIn then
-          st.pickingPilot = false
-          listActive = nil
-          focusIdx = 0
-          lastPollTick = 0
-        else
-          openWifiManager(true)
-        end
+        st.pickingPilot = false
+        listActive = nil
+        focusIdx = 0
+        lastPollTick = 0
       end, "BACK", true, 6, C_SURF)
       buttons[#buttons].touchOnly = true
-      lcd.drawText(50, vcenter(0, 36, FH_STD), fromSignIn and "Find or create my profile" or "Choose pilot profile (2/3)", C_TEXT + BOLD)
+      lcd.drawText(50, vcenter(0, 36, FH_STD), "Find existing pilot", C_TEXT + BOLD)
 
       local flt = st.claimFilter or ""
-      local fltW = (flt ~= "") and 276 or 326
+      local fltW = (flt ~= "") and (LCD_W - 66) or (LCD_W - 16)
       local fltIdx = #buttons + 1
-      buttons[fltIdx] = { x=8, y=42, w=fltW, h=30, label=flt ~= "" and ("Search: "..flt) or "Search or add pilot...", target="FLT", action=function() openKeyboard("filter", flt) end }
+      buttons[fltIdx] = { x=8, y=42, w=fltW, h=30, label=flt ~= "" and ("Search: "..flt) or "Search by callsign...", target="FLT", action=function() openKeyboard("filter", flt) end }
       drawBox(8, 42, fltW, 30, C_SURF2, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
-      lcd.drawText(16, vcenter(42, 30, FH_STD), flt ~= "" and ("Search: " .. clipStr(flt, 14)) or "Search or add pilot...", (flt ~= "" and C_TEXT or C_MUTED))
+      lcd.drawText(16, vcenter(42, 30, FH_STD), flt ~= "" and ("Search: " .. clipStr(flt, 22)) or "Search by callsign...", (flt ~= "" and C_TEXT or C_MUTED))
       if flt ~= "" then
-        addBtn(290, 42, 44, 30, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
+        addBtn(LCD_W - 52, 42, 44, 30, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
           st.claimFilter = ""; st.claimCache = {}; st.claimScroll = 0
           sendCmd(CMD_PILOT_FILTER, 0, 0, "Cleared Filter", ""); lastPollTick = 0
         end, "CLR", true, 6)
       end
-      addIconBtn(340, 42, 132, 30, "ADD PILOT", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() openKeyboard("callsign", flt) end, "ADD", true, 6)
 
       local total = st.claimTotal or 0
       local vis = 5
@@ -989,7 +984,7 @@ local function drawColorUI(now)
       if total == 0 then
         if listActive == "claim" then listActive = nil end
         drawBox(8, 78, LCD_W - 16, listH, C_SURF, C_BORDER, 7)
-        lcd.drawText(240, 146, flt ~= "" and ('No match for "'..clipStr(flt, 14)..'"') or "No pilots found - tap + ADD PILOT", C_MUTED + CENTER + SMLSIZE)
+        lcd.drawText(240, 146, flt ~= "" and ('No match for "'..clipStr(flt, 14)..'" - press RTN to create') or "No unpaired pilots - press RTN to create profile", C_MUTED + CENTER + SMLSIZE)
       else
         local inClaim = (listActive == "claim")
         local boxIdx = 0
@@ -1046,8 +1041,8 @@ local function drawColorUI(now)
       end
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
       lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
-      lcd.drawText(12, vcenter(248, 24, FH_SML), fromSignIn and "Pick another pilot or press RTN to go back" or "Select your pilot callsign to pair this radio", C_MUTED + SMLSIZE)
-    else
+      lcd.drawText(12, vcenter(248, 24, FH_SML), "Select your callsign to pair  |  RTN returns to Step 2", C_MUTED + SMLSIZE)
+    elseif st.uidBound and st.myName ~= "" then
       -- Step 2a: ELRS-matched Sign-In
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
       buttons[#buttons].touchOnly = true
@@ -1078,6 +1073,36 @@ local function drawColorUI(now)
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
       lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
+    else
+      -- Step 2b: First-time / Unpaired Sign-In (no profile matched on server yet)
+      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
+      buttons[#buttons].touchOnly = true
+      lcd.drawText(50, vcenter(0, 36, FH_STD), "Sign in to SlapRF (2/3)", C_TEXT + BOLD)
+
+      drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
+      lcd.drawFilledRectangle(16, 56, 3, 100, C_ACCENT)
+      lcd.drawText(28, 56, "FIRST TIME ON THIS SERVER", C_MUTED + SMLSIZE)
+      drawPill(LCD_W - 108, 54, 90, 22, "SIGN IN", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+      lcd.drawText(28, 82, "No pilot profile linked yet", C_TEXT + MIDSIZE)
+      lcd.drawText(28, 118, "Create a new pilot profile or pick your existing", C_TEXT2 + SMLSIZE)
+      lcd.drawText(28, 138, "callsign so SlapRF can pair this radio automatically.", C_TEXT2 + SMLSIZE)
+
+      if focusIdx == 0 then focusIdx = #buttons + 1 end
+      addIconBtn(8, 178, 228, 54, "CREATE PROFILE", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        openKeyboard("callsign", "")
+      end, "CREATE_PROF", true, 8)
+      addIconBtn(244, 178, 228, 54, "FIND EXISTING", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        st.pickingPilot = true
+        st.claimCache = {}
+        st.claimScroll = 0
+        listActive = nil
+        focusIdx = 0
+        lastPollTick = 0
+      end, "FIND_PROF", true, 8)
+
+      lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
+      lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Create a profile or pick an existing pilot", C_MUTED + SMLSIZE)
     end
   else
     -- Step 3: Unified Auto-Role Event Picker
@@ -1251,8 +1276,8 @@ local function handleEvents(event, touch)
     if step == 3 then
       step = 2; st.pickingPilot = false; focusIdx = 0; lastPollTick = 0; return false
     end
-    if isPickingPilot() and st.pickingPilot and st.uidBound and st.myName ~= "" then
-      st.pickingPilot = false; focusIdx = 0; lastPollTick = 0; return false
+    if isPickingPilot() then
+      st.pickingPilot = false; listActive = nil; focusIdx = 0; lastPollTick = 0; return false
     end
     openWifiManager(true)
     return false

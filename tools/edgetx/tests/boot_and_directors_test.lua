@@ -116,3 +116,37 @@ test("ui_prim.drawBox uses native drawRectangle instead of per-pixel perimeter l
   assertEq(rectCalls, 1, "drawBox must draw border via single native lcd.drawRectangle call")
   assertTrue(ptCalls <= 32, "drawBox must only use drawPoint for rounded corners (<=32 calls), got " .. tostring(ptCalls))
 end)
+
+test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND EXISTING", function()
+  local bc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  bc.init({ skipSplash = true, startStep = 2 })
+  -- Feed Page 0x1C (PAGE_DIR_SESSIONS) with uidBound=false (fl=0x80, slot=0, empty name)
+  local d = { 0xEA, 0xCE, 0x53, 0x1C, 0x80, 0, 0, 0, 0, 0 }
+  for i = 11, 56 do d[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+  nowTick = nowTick + 20
+  local drawn = captureDrawText(function() bc.run(0, nil) end)
+  assertContains(drawn, "Sign in to SlapRF (2/3)", "unpaired Step 2 must show sign-in header")
+  assertContains(drawn, "No pilot profile linked yet", "unpaired Step 2 must explain no profile linked")
+  assertContains(drawn, "CREATE PROFILE", "unpaired Step 2 must offer CREATE PROFILE")
+  assertContains(drawn, "FIND EXISTING", "unpaired Step 2 must offer FIND EXISTING")
+
+  -- Default focus is CREATE PROFILE -> ENTER opens simplified Create Pilot Profile keyboard
+  nowTick = nowTick + 5
+  drawn = captureDrawText(function() bc.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(drawn, "Create Pilot Profile", "CREATE PROFILE must open simplified callsign keyboard")
+
+  -- RTN exits keyboard back to Step 2, NEXT focuses FIND EXISTING, ENTER opens search screen
+  nowTick = nowTick + 5
+  bc.run(EVT_VIRTUAL_EXIT, nil)
+  nowTick = nowTick + 5
+  bc.run(EVT_VIRTUAL_NEXT, nil)
+  nowTick = nowTick + 5
+  drawn = captureDrawText(function() bc.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(drawn, "Find existing pilot", "FIND EXISTING must open pilot search screen")
+
+  -- RTN from Find existing pilot returns cleanly to Step 2 sign-in card
+  nowTick = nowTick + 5
+  drawn = captureDrawText(function() bc.run(EVT_VIRTUAL_EXIT, nil) end)
+  assertContains(drawn, "No pilot profile linked yet", "RTN from search must return to Step 2 sign-in card")
+end)
