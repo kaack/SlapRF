@@ -507,7 +507,7 @@ function M.drawColor(sig, ctx)
     }
     local fL = (getFocusIdx() == bL)
     drawBox(leftX, barY, navW, barH, C.BG, fL and C.ACCENT or C.BORDER, 4, C.SURF)
-    _P.drawChevron(leftX + math.floor(navW / 2) + 1, barY + math.floor(barH / 2), -1, 4, canLeft and C.TEXT or C.MUTED)
+    _P.drawChevron(leftX + math.floor(navW / 2) - 2, barY + math.floor(barH / 2), -1, 4, canLeft and C.TEXT or C.MUTED)
 
     -- Center LIVE / PASS i/N / PAUSED pill
     local stTxt = "LIVE"
@@ -551,7 +551,7 @@ function M.drawColor(sig, ctx)
     }
     local fR = (getFocusIdx() == bR)
     drawBox(rightX, barY, navW, barH, C.BG, fR and C.ACCENT or C.BORDER, 4, C.SURF)
-    _P.drawChevron(rightX + math.floor(navW / 2) - 1, barY + math.floor(barH / 2), 1, 4, canRight and C.TEXT or C.MUTED)
+    _P.drawChevron(rightX + math.floor(navW / 2) + 2, barY + math.floor(barH / 2), 1, 4, canRight and C.TEXT or C.MUTED)
   else
     local offTxt = (sig.gateTimerId == 0) and "NO GATE" or "OFFLINE"
     local offCol = (sig.gateTimerId == 0) and C.MUTED or C.RED
