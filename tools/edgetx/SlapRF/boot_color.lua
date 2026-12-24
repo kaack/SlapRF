@@ -1055,13 +1055,13 @@ local function drawColorUI(now)
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Find existing pilot", C_TEXT + BOLD)
 
       local flt = st.claimFilter or ""
-      local fltW = (flt ~= "") and (LCD_W - 66) or (LCD_W - 16)
+      local fltW = (flt ~= "") and (LCD_W - 86) or (LCD_W - 16)
       local fltIdx = #buttons + 1
       buttons[fltIdx] = { x=8, y=42, w=fltW, h=30, label=flt ~= "" and ("Search: "..flt) or "Search by callsign...", target="FLT", action=function() openKeyboard("filter", flt) end }
       drawBox(8, 42, fltW, 30, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
       lcd.drawText(16, vcenter(42, 30, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 22)) or "Search by callsign...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
       if flt ~= "" then
-        addBtn(LCD_W - 52, 42, 44, 30, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
+        addBtn(LCD_W - 72, 42, 64, 30, "CLEAR", C_SURF2, C_TEXT2, C_BORDER, function()
           st.claimFilter = ""; st.claimCache = {}; st.claimScroll = 0
           sendCmd(CMD_PILOT_FILTER, 0, 0, "Cleared Filter", ""); lastPollTick = 0
         end, "CLR", true, 6)
