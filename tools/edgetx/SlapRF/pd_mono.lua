@@ -1764,6 +1764,10 @@ local function drawLandingMenu(now)
   local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 7) or "DIR"
   local rows = {
     { "Track",     "MIN " .. st.minLapSec .. "s",   function() navTo(5) end },
+    { "Pilots",    st.pilotTotal .. " PIL",         function() navTo(3) end },
+    { "Run",       st.totalLaps > 0 and (st.totalLaps .. " LAPS") or "--", function() navTo(1) end },
+    { "Control",   st.running and "LIVE" or "PAUSED", function() navTo(2) end },
+    { "Laps",      st.totalLaps > 0 and (st.totalLaps .. "L") or "--", function() lapFilterSlot = nil; lapMenuScroll = 0; navTo(4) end },
     { "Signals",   "LIVE RF", function()
         if not st.sigMod then
           local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
@@ -1775,10 +1779,6 @@ local function drawLandingMenu(now)
         end
         navTo(7)
       end },
-    { "Pilots",    st.pilotTotal .. " PIL",         function() navTo(3) end },
-    { "Run",       st.totalLaps > 0 and (st.totalLaps .. " LAPS") or "--", function() navTo(1) end },
-    { "Control",   st.running and "LIVE" or "PAUSED", function() navTo(2) end },
-    { "Laps",      st.totalLaps > 0 and (st.totalLaps .. "L") or "--", function() lapFilterSlot = nil; lapMenuScroll = 0; navTo(4) end },
     { "Profile",   profBadge,                       function() navTo(6) end },
   }
   if unifiedMode then

@@ -3036,16 +3036,6 @@ local function drawColorUI(now)
     local rosBadge = (st.rosterCheckedIn and st.rosterCheckedIn > 0) and (tostring(st.rosterCheckedIn) .. " IN") or "ROSTER"
     local menuRows = {
       { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec or 4, st.rfSensPct or 50), function() ruleEdit = nil; navTo(7) end, "MENU_TRACK" },
-      { "Signals",  "LIVE RF", function()
-          if not st.sigMod then
-            local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
-            if fn then st.sigMod = fn() end
-          end
-          if st.sigMod then
-            if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
-          end
-          navTo(8)
-        end, "MENU_SIGNALS" },
       { "Pilots",   rosBadge, function() navTo(5) end, "MENU_PILOTS" },
     }
     if st.isOpenQual then
@@ -3055,6 +3045,16 @@ local function drawColorUI(now)
     menuRows[#menuRows + 1] = { "Run",      pName,      function() navTo(1) end, "MENU_RUN" }
     menuRows[#menuRows + 1] = { "Schedule", htBadge,    function() heatDetailIdx = nil; navTo(3) end, "MENU_HEATS" }
     menuRows[#menuRows + 1] = { "Review",   "HEATS",    function() reviewHeatIdx = nil; navTo(2) end, "MENU_MARSHAL" }
+    menuRows[#menuRows + 1] = { "Signals",  "LIVE RF", function()
+        if not st.sigMod then
+          local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+          if fn then st.sigMod = fn() end
+        end
+        if st.sigMod then
+          if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
+        end
+        navTo(8)
+      end, "MENU_SIGNALS" }
     menuRows[#menuRows + 1] = { "Profile",  profBadge,  function() navTo(4) end, "MENU_PROFILE" }
 
     menuTotal = #menuRows

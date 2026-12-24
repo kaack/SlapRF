@@ -1553,17 +1553,6 @@ local function drawLandingMenu()
   local rosBadge = (st.rosterCheckedIn and st.rosterCheckedIn > 0) and (tostring(st.rosterCheckedIn) .. " IN") or "ROSTER"
   local rows = {
     { "Track",    "MIN " .. tostring(st.minLapSec or 4) .. "s", function() navTo(7) end },
-    { "Signals",  "LIVE RF", function()
-        if not st.sigMod then
-          local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
-          if fn then st.sigMod = fn() end
-        end
-        if st.sigMod then
-          if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
-          st.sig.scope = 1
-        end
-        navTo(8)
-      end },
     { "Pilots",   rosBadge,                                      function() navTo(5) end },
   }
   if st.isOpenQual then
@@ -1573,6 +1562,17 @@ local function drawLandingMenu()
   rows[#rows + 1] = { "Run",      PHASE_NAMES[st.phase] or "IDLE", function() navTo(1) end }
   rows[#rows + 1] = { "Schedule", htBadge,                         function() navTo(3) end }
   rows[#rows + 1] = { "Review",   "HEATS",                         function() st.reviewHeatIdx = nil; st.reviewRssiOpen = false; navTo(2) end }
+  rows[#rows + 1] = { "Signals",  "LIVE RF", function()
+      if not st.sigMod then
+        local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+        if fn then st.sigMod = fn() end
+      end
+      if st.sigMod then
+        if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
+        st.sig.scope = 1
+      end
+      navTo(8)
+    end }
   rows[#rows + 1] = { "Profile",  profBadge,                       function() navTo(4) end }
   if unifiedMode then
     rows[#rows + 1] = { "Pilot View", "PILOT", function() switchViewReq = "SWITCH_TO_PILOT" end }

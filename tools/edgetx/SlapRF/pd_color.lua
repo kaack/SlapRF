@@ -1996,6 +1996,9 @@ local function drawColorUI(now)
     local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 10) or "DIR ONLY"
     local menuRows = {
       { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec, st.rfSensPct), function() ruleEdit = nil; navTo(4) end, "MENU_TRACK" },
+      { "Pilots",   tostring(st.pilotTotal or 0) .. " PILOTS",                        function() navTo(2) end, "MENU_PILOTS" },
+      { "Run",      st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() navTo(1) end, "MENU_RUN" },
+      { "Laps",     st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() lapReturnPilot = nil; lapFilterSlot = nil; lapMenuScroll = 0; navTo(3) end, "MENU_LAPS" },
       { "Signals",  "LIVE RF", function()
           if not st.sigMod then
             local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
@@ -2006,9 +2009,6 @@ local function drawColorUI(now)
           end
           navTo(6)
         end, "MENU_SIGNALS" },
-      { "Pilots",   tostring(st.pilotTotal or 0) .. " PILOTS",                        function() navTo(2) end, "MENU_PILOTS" },
-      { "Run",      st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() navTo(1) end, "MENU_RUN" },
-      { "Laps",     st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() lapReturnPilot = nil; lapFilterSlot = nil; lapMenuScroll = 0; navTo(3) end, "MENU_LAPS" },
       { "Profile",  profBadge,                                                        function() navTo(5) end, "MENU_PROFILE" },
     }
     if focusIdx == 0 then focusIdx = #buttons + 1 end
