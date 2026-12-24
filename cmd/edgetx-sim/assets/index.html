@@ -310,6 +310,7 @@
 
     /* Transmitter Instrument Well & Bezel */
     .handset-stage-well {
+      container-type: inline-size;
       flex: 1;
       padding: 18px 18px 16px;
       display: flex;
@@ -415,25 +416,44 @@
       background: rgba(255, 255, 255, 0.08);
     }
 
-    /* Hardware Control Deck (Row 1: Radio Nav + Roller; Row 2: Telemetry + Backpack) */
-    .etx-control-deck {
-      width: 100%;
+    /* Physical TX16S-style faceplate: Nav left, Screen center, Scroll wheel right, State bar below */
+    .etx-radio-faceplate {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      max-width: 100%;
+    }
+    .etx-side-bank {
       display: flex;
       flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
       gap: 8px;
+      width: 92px;
+      flex-shrink: 0;
     }
-    .etx-control-row {
+    .etx-side-btn {
       width: 100%;
+      height: 32px;
+    }
+    .etx-state-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
       gap: 8px;
+      width: 100%;
+    }
+    .etx-state-sep {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
     }
     .etx-key-cluster {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
     }
     .etx-key {
       display: inline-flex;
@@ -477,10 +497,12 @@
       box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.16);
     }
 
-    /* Unified 3-Segment Rotary Encoder Wheel */
+    /* Unified 3-Segment Rotary Encoder Wheel (vertical alongside screen, horizontal on narrow cards) */
     .etx-roller-group {
       display: inline-flex;
-      align-items: center;
+      flex-direction: column;
+      align-items: stretch;
+      width: 100%;
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-sm);
       background: var(--surface-2);
@@ -491,7 +513,7 @@
       align-items: center;
       justify-content: center;
       gap: 5px;
-      height: 28px;
+      height: 34px;
       padding: 0 9px;
       border: 0;
       background: transparent;
@@ -508,13 +530,51 @@
       color: var(--text);
     }
     .etx-roller-btn.is-press {
-      padding: 0 12px;
-      border-left: 1px solid var(--border);
-      border-right: 1px solid var(--border);
+      height: 42px;
+      padding: 0 10px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
       color: var(--text);
     }
     .etx-roller-btn.is-press:hover {
       background: var(--surface-3);
+    }
+
+    @container (max-width: 720px) {
+      .etx-radio-faceplate {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px 12px;
+        width: 100%;
+      }
+      .etx-screen-housing {
+        order: -1;
+        margin: 0 auto;
+      }
+      .etx-side-bank {
+        flex-direction: row;
+        width: auto;
+        gap: 5px;
+      }
+      .etx-side-btn {
+        width: auto;
+        height: 28px;
+      }
+      .etx-roller-group {
+        flex-direction: row;
+        width: auto;
+      }
+      .etx-roller-btn {
+        height: 28px;
+      }
+      .etx-roller-btn.is-press {
+        height: 28px;
+        padding: 0 12px;
+        border-top: 0;
+        border-bottom: 0;
+        border-left: 1px solid var(--border);
+        border-right: 1px solid var(--border);
+      }
     }
 
     /* Card Footer (SlapRF rules-foot parity) */
