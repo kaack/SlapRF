@@ -963,7 +963,7 @@ local function drawColorUI(now)
       local fltIdx = #buttons + 1
       buttons[fltIdx] = { x=8, y=42, w=fltW, h=30, label=flt ~= "" and ("Search: "..flt) or "Search by callsign...", target="FLT", action=function() openKeyboard("filter", flt) end }
       drawBox(8, 42, fltW, 30, C_SURF, (focusIdx == fltIdx) and C_ACCENT or (flt ~= "" and C_ACC_BORD or C_BORDER), 6)
-      lcd.drawText(16, vcenter(42, 30, FH_STD), flt ~= "" and ("Search: " .. clipStr(flt, 22)) or "Search by callsign...", (flt ~= "" and C_TEXT or C_MUTED))
+      lcd.drawText(16, vcenter(42, 30, FH_SML), flt ~= "" and ("Search: " .. clipStr(flt, 22)) or "Search by callsign...", (flt ~= "" and C_TEXT or C_MUTED) + SMLSIZE)
       if flt ~= "" then
         addBtn(LCD_W - 52, 42, 44, 30, "CLR", C_SURF2, C_TEXT2, C_BORDER, function()
           st.claimFilter = ""; st.claimCache = {}; st.claimScroll = 0
