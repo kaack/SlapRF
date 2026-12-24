@@ -241,9 +241,12 @@ local function addIconBtn(x, y, w, h, lbl, iconKind, iconCol, bg, fg, bord, fn, 
   if iconKind and iconKind ~= "" then
     local szFl = smallFont and SMLSIZE or BOLD
     local tw = measureTextW(lbl, szFl, smallFont)
-    local startX = math.max(x + 6, x + math.floor((w - (11 + 10 + tw)) / 2))
-    drawBtnIcon(startX + 4, y + math.floor(h / 2), iconKind, iconCol or fg)
-    lcd.drawText(startX + 21, vcenter(y, h, fh), lbl, fg + szFl)
+    local isLg = (h >= 38)
+    local iconW = isLg and 16 or 11
+    local gap = 10
+    local startX = math.max(x + 6, x + math.floor((w - (iconW + gap + tw)) / 2))
+    drawBtnIcon(startX + math.floor(iconW / 2), y + math.floor(h / 2), iconKind, iconCol or fg, bg, isLg)
+    lcd.drawText(startX + iconW + gap, vcenter(y, h, fh), lbl, fg + szFl)
   else
     lcd.drawText(x + math.floor(w / 2), vcenter(y, h, fh), lbl, btnTextFlags(fg, smallFont))
   end
@@ -855,57 +858,57 @@ local function drawColorUI(now)
     local by = 200
     if reentry.ready then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(8, by, 226, 40, "RESUME", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, by, 226, 40, "RESUME", "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         local tgt = reentry.target
         reentry = nil
         pendingLaunch = { launch = tgt, mySlot = st.mySlot, myName = st.myName }
       end, "RE_RESUME", true, 7, C_BG)
-      addBtn(246, by, 226, 40, "FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(246, by, 226, 40, "FULL WIZARD", "gear", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIZ", true, 7, C_BG)
     elseif not ec then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(140, by, 200, 40, "OPEN FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(140, by, 200, 40, "OPEN FULL WIZARD", "gear", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIZ", true, 7, C_BG)
     elseif ec == "wifi" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(8, by, 226, 40, "WI-FI SETUP", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, by, 226, 40, "WI-FI SETUP", "pulse", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIFI", true, 7, C_BG)
-      addBtn(246, by, 226, 40, "RETRY", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(246, by, 226, 40, "RETRY", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry.phase = 1; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 0
       end, "RE_RETRY", true, 7, C_BG)
     elseif ec == "server" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(8, by, 226, 40, "CHECK WI-FI", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, by, 226, 40, "CHECK WI-FI", "pulse", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIFI", true, 7, C_BG)
-      addBtn(246, by, 226, 40, "RETRY", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(246, by, 226, 40, "RETRY", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry.phase = 2; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 0
       end, "RE_RETRY", true, 7, C_BG)
     elseif ec == "profile" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(8, by, 226, 40, "SIGN IN / PROFILE", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, by, 226, 40, "SIGN IN / PROFILE", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; step = 2; st.pickingPilot = false; focusIdx = 0; lastPollTick = 0
       end, "RE_PROF", true, 7, C_BG)
-      addBtn(246, by, 226, 40, "FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(246, by, 226, 40, "FULL WIZARD", "gear", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIZ", true, 7, C_BG)
     elseif ec == "event" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(8, by, 226, 40, "CHOOSE EVENT", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, by, 226, 40, "CHOOSE EVENT", "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; step = 3; focusIdx = 0; lastPollTick = 0
       end, "RE_EV", true, 7, C_BG)
-      addBtn(246, by, 226, 40, "FULL WIZARD", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(246, by, 226, 40, "FULL WIZARD", "gear", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIZ", true, 7, C_BG)
     elseif ec == "event_mismatch" then
       if focusIdx == 0 then focusIdx = 1 end
-      addBtn(8, by, 226, 40, "CHOOSE EVENT", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(8, by, 226, 40, "CHOOSE EVENT", "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; step = 3; focusIdx = 0; lastPollTick = 0
       end, "RE_EV", true, 7, C_BG)
-      addBtn(246, by, 226, 40, "RESUME ACTIVE", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(246, by, 226, 40, "RESUME ACTIVE", "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         local alt = reentry.altTarget
         reentry = nil
         if alt then pendingLaunch = { launch = alt, mySlot = st.mySlot, myName = st.myName } else step = 3 end
@@ -1052,7 +1055,7 @@ local function drawColorUI(now)
         focusIdx = 0
         lastPollTick = 0
       end, "CONTINUE", true, 8)
-      addBtn(312, 178, 160, 54, "NOT ME", C_SURF2, C_TEXT, C_BORD_HI, function()
+      addIconBtn(312, 178, 160, 54, "NOT ME", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         st.pickingPilot = true
         st.claimCache = {}
         st.claimScroll = 0
@@ -1179,7 +1182,7 @@ local function drawColorUI(now)
           pendingLaunch = { launch = isPrac and "pp" or "rp", mySlot = st.mySlot, myName = st.myName }
         end, "JOIN_EV", false, 8)
       else
-        addBtn(8, 178, 304, 54, "REFRESH", C_SURF2, C_TEXT, C_BORD_HI, function() lastPollTick = 0; uiDirty = true end, "REFRESH", false, 8)
+        addIconBtn(8, 178, 304, 54, "REFRESH", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() lastPollTick = 0; uiDirty = true end, "REFRESH", false, 8)
         addIconBtn(320, 178, 152, 54, "WI-FI", "gear", C_TEXT2, C_SURF2, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "WIFI", false, 8)
       end
 

@@ -89,7 +89,139 @@ function M.drawChevron(cx, cy, dir, halfH, col)
   lcd.drawLine(tipX + 1, cy, armX + 1, cy + h, SOLID, col)
 end
 
-function M.drawBtnIcon(cx, cy, kind, col)
+local function pRect(x, y, w, h, col)
+  if lcd.drawPoint then
+    for dy = 0, h - 1 do
+      for dx = 0, w - 1 do
+        lcd.drawPoint(x + dx, y + dy, col)
+      end
+    end
+  else
+    lcd.drawFilledRectangle(x, y, w, h, col)
+  end
+end
+
+function M.drawBtnIcon16(cx, cy, kind, col, bgCol)
+  local pt = lcd.drawPoint or function(x, y, c) lcd.drawFilledRectangle(x, y, 1, 1, c) end
+  if kind == "signout" then
+    pRect(cx - 8, cy - 7, 2, 15, col)
+    pRect(cx - 8, cy - 7, 7, 2, col)
+    pRect(cx - 8, cy + 6, 7, 2, col)
+    pRect(cx - 3, cy - 1, 10, 2, col)
+    for i = 0, 4 do
+      pRect(cx + 6 - i, cy - i, 2, 1, col)
+      pRect(cx + 6 - i, cy + i, 2, 1, col)
+    end
+    pRect(cx + 7, cy - 1, 1, 3, col)
+  elseif kind == "unlink" then
+    pRect(cx - 7, cy - 4, 5, 2, col)
+    pRect(cx - 7, cy + 3, 5, 2, col)
+    pRect(cx - 8, cy - 3, 2, 7, col)
+    pRect(cx + 3, cy - 4, 5, 2, col)
+    pRect(cx + 3, cy + 3, 5, 2, col)
+    pRect(cx + 7, cy - 3, 2, 7, col)
+    pRect(cx - 4, cy - 1, 9, 2, col)
+    if bgCol then
+      for i = -7, 7 do
+        pt(cx + i - 1, cy + i + 1, bgCol)
+        pt(cx + i + 1, cy + i - 1, bgCol)
+        pt(cx + i + 2, cy + i - 1, bgCol)
+      end
+    end
+    for i = -7, 7 do
+      pt(cx + i, cy + i, col)
+      pt(cx + i + 1, cy + i, col)
+    end
+  elseif kind == "play" then
+    for dy = -7, 7 do
+      local span = math.max(1, math.floor((8 - math.abs(dy)) * 1.35 + 0.5))
+      pRect(cx - 5, cy + dy, span, 1, col)
+    end
+  elseif kind == "pause" then
+    pRect(cx - 5, cy - 7, 3, 14, col)
+    pRect(cx + 2, cy - 7, 3, 14, col)
+  elseif kind == "stop" then
+    pRect(cx - 6, cy - 6, 12, 12, col)
+  elseif kind == "plus" then
+    pRect(cx - 6, cy - 1, 13, 2, col)
+    pRect(cx - 1, cy - 6, 2, 13, col)
+  elseif kind == "check" then
+    for i = 0, 4 do pRect(cx - 7 + i, cy + i, 2, 2, col) end
+    for i = 0, 9 do pRect(cx - 3 + i, cy + 4 - i, 2, 2, col) end
+  elseif kind == "gear" then
+    for dy = -6, 6 do
+      for dx = -6, 6 do
+        local d2 = dx * dx + dy * dy
+        if d2 >= 10 and d2 <= 32 then pt(cx + dx, cy + dy, col) end
+      end
+    end
+    pRect(cx - 1, cy - 8, 3, 3, col)
+    pRect(cx - 1, cy + 6, 3, 3, col)
+    pRect(cx - 8, cy - 1, 3, 3, col)
+    pRect(cx + 6, cy - 1, 3, 3, col)
+    pRect(cx - 6, cy - 6, 3, 3, col)
+    pRect(cx + 4, cy - 6, 3, 3, col)
+    pRect(cx - 6, cy + 4, 3, 3, col)
+    pRect(cx + 4, cy + 4, 3, 3, col)
+  elseif kind == "swap" then
+    pRect(cx - 7, cy - 5, 11, 2, col)
+    for i = 0, 3 do
+      pt(cx + 6 - i, cy - 5 - i, col); pt(cx + 5 - i, cy - 5 - i, col)
+      pt(cx + 6 - i, cy - 4 + i, col); pt(cx + 5 - i, cy - 4 + i, col)
+    end
+    pRect(cx - 4, cy + 4, 11, 2, col)
+    for i = 0, 3 do
+      pt(cx - 7 + i, cy + 4 - i, col); pt(cx - 6 + i, cy + 4 - i, col)
+      pt(cx - 7 + i, cy + 5 + i, col); pt(cx - 6 + i, cy + 5 + i, col)
+    end
+  elseif kind == "zap" then
+    local rows = {
+      {-8,2,1},{-7,1,2},{-6,0,3},{-5,-1,4},{-4,-2,5},{-3,-3,5},{-2,-4,6},{-1,-5,10},
+      {0,-5,10},{1,-1,6},{2,-1,5},{3,-2,5},{4,-2,4},{5,-2,3},{6,-3,2},{7,-3,1},
+    }
+    for i = 1, #rows do pRect(cx + rows[i][2], cy + rows[i][1], rows[i][3], 1, col) end
+  elseif kind == "pulse" then
+    pRect(cx - 1, cy - 1, 3, 3, col)
+    local inner = {
+      {-3,-4},{-4,-3},{-4,-2},{-5,-1},{-5,0},{-5,1},{-4,2},{-4,3},{-3,4},
+      {-3,-3},{-4,-1},{-4,0},{-4,1},{-3,3},
+    }
+    for i = 1, #inner do
+      pt(cx + inner[i][1], cy + inner[i][2], col)
+      pt(cx - inner[i][1], cy + inner[i][2], col)
+    end
+    local outer = {
+      {-5,-7},{-6,-6},{-7,-5},{-7,-4},{-8,-3},{-8,-2},{-8,-1},{-8,0},{-8,1},{-8,2},{-8,3},{-7,4},{-7,5},{-6,6},{-5,7},
+      {-6,-5},{-7,-3},{-7,-2},{-7,-1},{-7,0},{-7,1},{-7,2},{-7,3},{-6,5},
+    }
+    for i = 1, #outer do
+      pt(cx + outer[i][1], cy + outer[i][2], col)
+      pt(cx - outer[i][1], cy + outer[i][2], col)
+    end
+  elseif kind == "refresh" then
+    for dy = -7, 7 do
+      for dx = -7, 7 do
+        local d2 = dx * dx + dy * dy
+        if d2 >= 24 and d2 <= 49 and not (dx < -1 and dy < -1) then
+          pt(cx + dx, cy + dy, col)
+        end
+      end
+    end
+    pRect(cx - 7, cy - 7, 2, 6, col)
+    pRect(cx - 7, cy - 3, 6, 2, col)
+  elseif kind == "close" then
+    for i = -6, 6 do
+      pRect(cx + i, cy + i, 2, 2, col)
+      pRect(cx + i, cy - i - 1, 2, 2, col)
+    end
+  end
+end
+
+function M.drawBtnIcon(cx, cy, kind, col, bgCol, large)
+  if large or kind == "signout" or kind == "unlink" or kind == "swap" or kind == "refresh" then
+    M.drawBtnIcon16(cx, cy, kind, col, bgCol)
+    return
+  end
   if kind == "plus" then
     lcd.drawFilledRectangle(cx - 4, cy - 1, 9, 2, col)
     lcd.drawFilledRectangle(cx - 1, cy - 4, 2, 9, col)

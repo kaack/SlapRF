@@ -1370,10 +1370,11 @@ local function addIconBtn(x, y, w, h, lbl, iconKind, iconCol, bg, fg, bord, fn, 
     local szFl = BOLD
     if smallFont then szFl = SMLSIZE end
     local textW = measureTextW(lbl, szFl, smallFont)
-    local iconW, gap = 11, 10
+    local isLg = (h >= 38)
+    local iconW, gap = isLg and 16 or 11, 10
     local totalW = iconW + gap + textW
     local startX = math.max(x + 6, x + math.floor((w - totalW) / 2))
-    drawBtnIcon(startX + 4, y + math.floor(h / 2), iconKind, iconCol or fg)
+    drawBtnIcon(startX + math.floor(iconW / 2), y + math.floor(h / 2), iconKind, iconCol or fg, bg, isLg)
     lcd.drawText(startX + iconW + gap, vcenter(y, h, fh), lbl, fg + szFl)
   else
     lcd.drawText(x + math.floor(w / 2), vcenter(y, h, fh), lbl, btnTextFlags(fg, smallFont))
@@ -1668,7 +1669,7 @@ local function drawColorUI(now)
       focusIdx = 0
       lastPollTick = 0
     end, "CONFIRM_IDENTITY", true, 8)
-    addBtn(312, 178, 160, 54, "NOT ME", C_SURF2, C_TEXT, C_BORD_HI, function()
+    addIconBtn(312, 178, 160, 54, "NOT ME", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
       claimMode = true
       me.claimFromSignIn = true
       me.claimCache = {}
@@ -1936,7 +1937,7 @@ local function drawColorUI(now)
     lcd.drawText(22, 144, "Sign out keeps your ELRS bind; Unpair clears it from this pilot", C_MUTED + SMLSIZE)
 
     if focusIdx == 0 then focusIdx = #buttons + 1 end
-    addBtn(8, 182, 228, 54, "SIGN OUT", C_SURF2, C_TEXT, C_BORD_HI, function()
+    addIconBtn(8, 182, 228, 54, "SIGN OUT", "signout", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
       if me.hasRunRaceHeat then
         me.dncConfirm = { goClaim = false }
         focusIdx = 0
@@ -1945,7 +1946,7 @@ local function drawColorUI(now)
         performRaceCheckout(false)
       end
     end, "PROFILE_SIGNOUT", true, 8)
-    addBtn(244, 182, 228, 54, "UNPAIR", C_SURF2, C_TEXT, C_BORD_HI, function()
+    addIconBtn(244, 182, 228, 54, "UNPAIR", "unlink", C_BAD, C_SURF2, C_TEXT, C_BORD_HI, function()
       unpairConfirm = true
       focusIdx = 0
       uiDirty = true
@@ -2309,7 +2310,7 @@ local function drawColorUI(now)
       else
         addIconBtn(8, 202, 266, 38, "NOT IN AN UPCOMING HEAT", "play", C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, "Q_JUMP_MINE", true, 7)
       end
-      addBtn(282, 202, 190, 38, "CURRENT HEAT", C_SURF2, C_TEXT, C_BORD_HI, function() jumpTo(q.curRel) end, "Q_JUMP_CUR", true, 7)
+      addIconBtn(282, 202, 190, 38, "CURRENT HEAT", "zap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() jumpTo(q.curRel) end, "Q_JUMP_CUR", true, 7)
     elseif q.queued then
       local myRow = (q.myRel ~= 255) and q.rows[q.myRel] or nil
       local myCh = "--"
@@ -2320,7 +2321,7 @@ local function drawColorUI(now)
       end
       drawBox(8, 202, 266, 38, C_GOOD_BG, C_GOOD_BORD, 7)
       lcd.drawText(141, vcenter(202, 38, FH_SML), "YOU: " .. heatDisp(myRow and myRow.lbl or me.heatLabel) .. "  on  " .. myCh, C_GOOD + CENTER + SMLSIZE)
-      addBtn(282, 202, 190, 38, q.auto and "STEP AWAY" or "LEAVE QUEUE", C_ACT_SEC, C_TEXT, C_BORD_SEC, function()
+      addIconBtn(282, 202, 190, 38, q.auto and "STEP AWAY" or "LEAVE QUEUE", "pause", C_ACCENT, C_ACT_SEC, C_TEXT, C_BORD_SEC, function()
         for _, r in pairs(q.rows) do
           for ci = 1, 4 do
             local s2 = r.seats and r.seats[ci]
