@@ -742,6 +742,7 @@ end
 local function parseLapsPage(d)
   if #d < 56 then return end
   hasEverConnected = true
+  lastServerTick = getTime()
   if (d[5] or 0) == 0xFD then
     handleAck(d[6] or 0)
     local start = d[7] or 0

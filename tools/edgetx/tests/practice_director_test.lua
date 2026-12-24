@@ -62,6 +62,14 @@ test("Practice Director Laps pilot chooser removes All Pilots and opens shared u
   assertContains(drawn, ".84", "OneEye best lap centiseconds displayed")
   assertContains(drawn, ".98", "OneEye best 3-consec centiseconds displayed")
 
+  -- Regression: receiving 0xFD summary frames over >6s must keep lastServerTick fresh (never trigger CONNECTION LOST)
+  for _ = 1, 8 do
+    nowTick = nowTick + 100
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = sumPkt }
+    drawn = captureDrawText(function() pd.run(0, nil) end)
+    assertNotContains(drawn, "CONNECTION LOST", "0xFD summary frames must refresh lastServerTick heartbeat")
+  end
+
   -- Select first pilot (FAERRY) -> enters shared ui_laps table
   local lastAck = 0
   onTxPush = function(cmd, pkt)
