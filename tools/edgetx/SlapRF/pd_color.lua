@@ -2619,8 +2619,9 @@ local function drawColorUI(now)
       end
       local cells = _P.buildMergedBandCells(activeList, vb.id)
       local defChBtn = 0
-      for i = 1, #cells do
+      for i = 1, 8 do
         local cell = cells[i]
+        if cell then
         local ch = cell.ch
         local cBand = cell.band
         local chName = _P.vtxBandInfo(cBand).prefix .. tostring(ch)
@@ -2630,9 +2631,9 @@ local function drawColorUI(now)
         local cy = 62 + math.floor((i - 1) / 4) * 90
         local cw, chH = 110, 82
         local chIdx = #buttons + 1
-        if i == 1 and defChBtn == 0 then defChBtn = chIdx end
+        if defChBtn == 0 then defChBtn = chIdx end
         if isCur then defChBtn = chIdx end
-        if focusIdx == 0 and (isCur or (not hasLive and i == 1)) then focusIdx = chIdx end
+        if focusIdx == 0 and (isCur or (not hasLive and defChBtn == chIdx)) then focusIdx = chIdx end
         local pickBand = cBand
         local pickCh = ch
         buttons[chIdx] = {
@@ -2673,6 +2674,7 @@ local function drawColorUI(now)
         lcd.drawText(cx + math.floor(cw / 2), vcenter(cy + 12, 32, FH_MID), chName, (isCur and C_ACCENT or (busy and C_MUTED or C_TEXT)) + MIDSIZE + BOLD + CENTER)
         local sub = isCur and "RELEASE" or (busy and "IN USE" or "--")
         lcd.drawText(cx + math.floor(cw / 2), vcenter(cy + 50, 20, FH_SML), sub, (isCur and C_ACCENT or C_MUTED) + SMLSIZE + CENTER)
+        end
       end
       end
     end

@@ -269,7 +269,9 @@ local savedMenuFocus = 1
 local function clearChannelSlots()
   for i = 1, 8 do
     local sl = me.rbSlots[i]
-    sl.whoFull = ""
+    if sl.st == 0 then
+      sl.whoFull = ""
+    end
   end
 end
 
@@ -645,8 +647,13 @@ local function parseMainPage(d)
         sl.othArm = bit32.btest(rawSt, 0x80)
         if respBand > 0 then
           local bc = d[base + 1] or 0
-          sl.band = bit32.band(bit32.rshift(bc, 4), 0x07)
-          sl.ch = bit32.band(bc, 0x0F)
+          local nBand = bit32.band(bit32.rshift(bc, 4), 0x07)
+          local nCh = bit32.band(bc, 0x0F)
+          if sl.band ~= nBand or sl.ch ~= nCh or sl.st == 0 then
+            sl.whoFull = ""
+          end
+          sl.band = nBand
+          sl.ch = nCh
           sl.who = readAscii(d, base + 2, 2)
         else
           sl.band = 1

@@ -480,13 +480,18 @@ do
   pp.run(EVT_VIRTUAL_ENTER, nil)
   nowTick = nowTick + 20
   pp.run(0, nil)
-  -- Verify prim.buildMergedBandCells preserves active R1/R3/R5/R8 and excludes overlapping Fatshark F1/F4/F5
+  -- Verify prim.buildMergedBandCells pins active R1/R3/R5/R8 in slots 1,3,5,8 and excludes overlapping Fatshark F1/F4/F5
   local merged = prim.buildMergedBandCells({
     { band=1, ch=1, busy=true }, { band=1, ch=3, busy=true },
     { band=1, ch=5, busy=true }, { band=1, ch=8, isCur=true },
   }, 2)
-  assert(#merged == 8, "expected 8 merged cells, got " .. tostring(#merged))
-  for _, c in ipairs(merged) do
+  assert(merged[1].band == 1 and merged[1].ch == 1, "R1 must stay pinned at slot 1")
+  assert(merged[3].band == 1 and merged[3].ch == 3, "R3 must stay pinned at slot 3")
+  assert(merged[5].band == 1 and merged[5].ch == 5, "R5 must stay pinned at slot 5")
+  assert(merged[8].band == 1 and merged[8].ch == 8, "R8 must stay pinned at slot 8")
+  for slot = 1, 8 do
+    local c = merged[slot]
+    assert(c ~= nil, "expected slot " .. tostring(slot) .. " populated")
     assert(not (c.band == 2 and (c.ch == 1 or c.ch == 4 or c.ch == 5)), "overlapping Fatshark ch leaked: F" .. tostring(c.ch))
   end
 end

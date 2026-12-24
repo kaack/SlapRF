@@ -4706,9 +4706,11 @@ func radioLegalBandChannels(band domain.Band) []uint8 {
 }
 
 // buildPracticeBandCells preserves every currently active/occupied channel across ALL bands
-// and fills only the remaining open slots (up to 8) with legal channels from viewBand
-// whose center frequency does not overlap (< 19 MHz) any active channel, sorted by frequency.
-func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand domain.Band) []practiceBandCell {
+// in a stable 8-slot layout (slot = ch-1 if free, else first free slot) so active tiles never
+// jump or redraw when switching bands. Only the remaining open slots are populated with legal
+// channels from viewBand whose center frequency does not overlap (< 19 MHz) any active channel.
+func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand domain.Band) [8]practiceBandCell {
+	var grid [8]practiceBandCell
 	if viewBand < domain.BandRaceband || viewBand > domain.BandBoscamB {
 		viewBand = domain.BandRaceband
 	}
@@ -4760,7 +4762,7 @@ func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand d
 			}
 		}
 	}
-	cells := make([]practiceBandCell, 0, 8)
+	active := make([]practiceBandCell, 0, len(aggMap))
 	activeFreqs := make([]uint16, 0, len(aggMap))
 	for _, a := range aggMap {
 		var stCode uint8
@@ -4790,7 +4792,7 @@ func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand d
 		} else if a.firstOther != "" {
 			whoShort = strings.ToUpper(a.firstOther)
 		}
-		cells = append(cells, practiceBandCell{
+		active = append(active, practiceBandCell{
 			band:     a.band,
 			ch:       a.ch,
 			freq:     a.freq,
@@ -4802,24 +4804,35 @@ func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand d
 			activeFreqs = append(activeFreqs, a.freq)
 		}
 	}
-	sort.Slice(cells, func(i, j int) bool {
-		if cells[i].freq != cells[j].freq {
-			return cells[i].freq < cells[j].freq
+	// Deterministic placement independent of viewBand: place each active channel at ch-1 if free, else first free slot.
+	sort.Slice(active, func(i, j int) bool {
+		if active[i].ch != active[j].ch {
+			return active[i].ch < active[j].ch
 		}
-		if cells[i].band != cells[j].band {
-			return cells[i].band < cells[j].band
-		}
-		return cells[i].ch < cells[j].ch
+		return active[i].band < active[j].band
 	})
-	if len(cells) > 8 {
-		cells = cells[:8]
+	overflow := make([]practiceBandCell, 0, 8)
+	for _, c := range active {
+		idx := int(c.ch) - 1
+		if idx >= 0 && idx < 8 && grid[idx].ch == 0 {
+			grid[idx] = c
+		} else {
+			overflow = append(overflow, c)
+		}
+	}
+	for _, c := range overflow {
+		for i := 0; i < 8; i++ {
+			if grid[i].ch == 0 {
+				grid[i] = c
+				break
+			}
+		}
 	}
 
+	// Collect non-overlapping legal channels from viewBand.
 	const minSepMHz = 19
+	candidates := make([]practiceBandCell, 0, 8)
 	for _, ch := range radioLegalBandChannels(viewBand) {
-		if len(cells) >= 8 {
-			break
-		}
 		cf := domain.FrequencyForBandChannel(viewBand, ch)
 		if cf == 0 {
 			continue
@@ -4838,22 +4851,31 @@ func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand d
 		if overlaps {
 			continue
 		}
-		cells = append(cells, practiceBandCell{
+		candidates = append(candidates, practiceBandCell{
 			band: viewBand,
 			ch:   ch,
 			freq: cf,
 		})
 	}
-	sort.Slice(cells, func(i, j int) bool {
-		if cells[i].freq != cells[j].freq {
-			return cells[i].freq < cells[j].freq
+
+	// Fill ONLY the remaining empty slots in-place: first prefer matching ch-1 slot, then fill remaining empties in order.
+	remCand := make([]practiceBandCell, 0, len(candidates))
+	for _, c := range candidates {
+		idx := int(c.ch) - 1
+		if idx >= 0 && idx < 8 && grid[idx].ch == 0 {
+			grid[idx] = c
+		} else {
+			remCand = append(remCand, c)
 		}
-		if cells[i].band != cells[j].band {
-			return cells[i].band < cells[j].band
+	}
+	ci := 0
+	for i := 0; i < 8 && ci < len(remCand); i++ {
+		if grid[i].ch == 0 {
+			grid[i] = remCand[ci]
+			ci++
 		}
-		return cells[i].ch < cells[j].ch
-	})
-	return cells
+	}
+	return grid
 }
 
 // encodePagePracPilotChNames packs Page `0x15` sub-page `0xFF`:
@@ -5019,7 +5041,7 @@ func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band
 			for i := 0; i < 8; i++ {
 				base := 22 + i*4
 				var stCode uint8
-				if i < len(cells) {
+				if cells[i].ch > 0 {
 					c := cells[i]
 					stCode = c.stCode
 					pkt[base+1] = ((uint8(c.band) & 0x07) << 4) | (c.ch & 0x0F)

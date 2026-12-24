@@ -305,8 +305,27 @@ func TestRadioPracPilotMultiBandOccupancyAndClaim(t *testing.T) {
 			i5Idx = i
 		}
 	}
-	if i5Idx < 0 {
-		t.Fatalf("expected active I5 cell in IMD6 merged grid")
+	f4IdxF, i5IdxF := -1, -1
+	for i := 0; i < 8; i++ {
+		bc := pktF[22+i*4+1]
+		if bc == 0x24 {
+			f4IdxF = i
+		}
+		if bc == 0x55 {
+			i5IdxF = i
+		}
+	}
+	f4IdxI := -1
+	for i := 0; i < 8; i++ {
+		if pktI[22+i*4+1] == 0x24 {
+			f4IdxI = i
+		}
+	}
+	if i5Idx < 0 || f4IdxI < 0 {
+		t.Fatalf("expected active F4 and I5 in IMD6 merged grid: f4=%d i5=%d", f4IdxI, i5Idx)
+	}
+	if f4IdxF != f4IdxI || i5IdxF != i5Idx {
+		t.Fatalf("expected active cells pinned at identical slots across band switches: F4(%d->%d) I5(%d->%d)", f4IdxF, f4IdxI, i5IdxF, i5Idx)
 	}
 	pktINames := srv.buildRadioBinaryPage(radioPagePracPilotMain, 0x80|(uint8(domain.BandIMD6)<<1)|1, uidA, 3)
 	if pktINames[3] != 0xFF || pktINames[5] != uint8(domain.BandIMD6) {

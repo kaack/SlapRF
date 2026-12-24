@@ -575,27 +575,40 @@ function M.vtxParseCh(chStr)
   return nil, nil
 end
 
--- Merges active/occupied cells across all bands with remaining non-overlapping (<19 MHz)
--- open channels from viewBand (up to 8 cells total), sorted ascending by frequency.
+-- Preserves active/occupied cells at deterministic slots (ch if free, else first free slot)
+-- so active tiles never shift when switching bands; fills ONLY remaining empty slots with
+-- non-overlapping (<19 MHz) legal channels from viewBand. Returns 1..8 sparse table.
 function M.buildMergedBandCells(activeList, viewBand)
-  local cells = {}
-  local activeFreqs = {}
+  local grid = {}
+  local active, activeFreqs = {}, {}
   for i = 1, #activeList do
     local c = activeList[i]
     local f = c.freq or M.vtxFreq(c.band, c.ch)
-    cells[#cells + 1] = { band = c.band, ch = c.ch, freq = f, isCur = c.isCur, busy = c.busy }
+    active[#active + 1] = { band = c.band, ch = c.ch, freq = f, isCur = c.isCur, busy = c.busy }
     if f > 0 then activeFreqs[#activeFreqs + 1] = f end
   end
-  table.sort(cells, function(a, b)
-    if a.freq ~= b.freq then return a.freq < b.freq end
-    if a.band ~= b.band then return a.band < b.band end
-    return a.ch < b.ch
+  table.sort(active, function(a, b)
+    if a.ch ~= b.ch then return a.ch < b.ch end
+    return a.band < b.band
   end)
-  while #cells > 8 do table.remove(cells) end
+  local overflow = {}
+  for i = 1, #active do
+    local c = active[i]
+    if c.ch >= 1 and c.ch <= 8 and not grid[c.ch] then
+      grid[c.ch] = c
+    else
+      overflow[#overflow + 1] = c
+    end
+  end
+  for i = 1, #overflow do
+    for slot = 1, 8 do
+      if not grid[slot] then grid[slot] = overflow[i]; break end
+    end
+  end
 
   local vb = M.vtxBandInfo(viewBand)
+  local remCand = {}
   for i = 1, #vb.chs do
-    if #cells >= 8 then break end
     local ch = vb.chs[i]
     local cf = M.vtxFreq(vb.id, ch)
     local overlaps = false
@@ -606,15 +619,22 @@ function M.buildMergedBandCells(activeList, viewBand)
       end
     end
     if not overlaps and cf > 0 then
-      cells[#cells + 1] = { band = vb.id, ch = ch, freq = cf, isCur = false, busy = false }
+      local c = { band = vb.id, ch = ch, freq = cf, isCur = false, busy = false }
+      if ch >= 1 and ch <= 8 and not grid[ch] then
+        grid[ch] = c
+      else
+        remCand[#remCand + 1] = c
+      end
     end
   end
-  table.sort(cells, function(a, b)
-    if a.freq ~= b.freq then return a.freq < b.freq end
-    if a.band ~= b.band then return a.band < b.band end
-    return a.ch < b.ch
-  end)
-  return cells
+  local ci = 1
+  for slot = 1, 8 do
+    if not grid[slot] and ci <= #remCand then
+      grid[slot] = remCand[ci]
+      ci = ci + 1
+    end
+  end
+  return grid
 end
 
 function M.drawBandPill(buttons, focusIdx, x, y, w, h, bandId, C, onClick)
