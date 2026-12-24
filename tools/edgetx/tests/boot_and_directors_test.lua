@@ -376,3 +376,41 @@ test("boot_color Wi-Fi connected screen waits for user CONTINUE instead of auto-
   assertContains(drawn, "WI-FI CONNECTED", "WI-FI CONNECTED must stay visible until user presses CONTINUE")
   assertContains(drawn, "CONTINUE", "CONTINUE button must remain visible")
 end)
+
+test("boot_color SYNC ELRS button discovers Bind field via CRSF 0x2C, triggers 0x01, and cancels 0x05", function()
+  local bc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  bc.init({ skipSplash = true, startStep = 2 })
+  local d = { 0xEA, 0xCE, 0x53, 0x1C, 0x80, 0, 0, 0, 0, 0, 0x4C, 0xEB, 0xD6, 0xCB, 0xB6, 0x07, 0x55 }
+  for i = 18, 56 do d[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+  nowTick = nowTick + 20
+  local drawn = captureDrawText(function() bc.run(0, nil) end)
+  assertContains(drawn, "SYNC ELRS", "unpaired Step 2 must offer SYNC ELRS pill button")
+
+  local pushed = {}
+  onTxPush = function(cmd, pkt)
+    pushed[#pushed + 1] = { cmd = cmd, pkt = pkt }
+  end
+  -- Tap SYNC ELRS pill (x=356..472, y=6..30)
+  nowTick = nowTick + 5
+  bc.run(EVT_TOUCH_TAP, { x = 410, y = 18 })
+  assertTrue(#pushed >= 1 and pushed[1].cmd == 0x2C and pushed[1].pkt[1] == 0xEE, "SYNC ELRS must scan Main ELRS TX via CRSF 0x2C")
+
+  -- Reply with CRSF 0x2B fieldId=14 type=13 name="Bind\0"
+  rxQueue[#rxQueue + 1] = { cmd = 0x2B, data = { 0xEA, 0xEE, 14, 0, 0, 13, 66, 105, 110, 100, 0 } }
+  nowTick = nowTick + 2
+  bc.run(0, nil)
+  local sawBind, sawCancel = false, false
+  for _, p in ipairs(pushed) do
+    if p.cmd == 0x2D and p.pkt[1] == 0xEE and p.pkt[3] == 14 and p.pkt[4] == 0x01 then sawBind = true end
+  end
+  assertTrue(sawBind, "must send CRSF 0x2D Bind trigger (0x01) for discovered fieldId 14")
+
+  -- After 35 ticks (350ms), must send CRSF 0x2D Cancel (0x05) so RF Bind Mode stops
+  nowTick = nowTick + 35
+  bc.run(0, nil)
+  for _, p in ipairs(pushed) do
+    if p.cmd == 0x2D and p.pkt[1] == 0xEE and p.pkt[3] == 14 and p.pkt[4] == 0x05 then sawCancel = true end
+  end
+  assertTrue(sawCancel, "must send CRSF 0x2D Cancel (0x05) after 300ms")
+end)

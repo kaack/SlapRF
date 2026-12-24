@@ -109,6 +109,12 @@ local st = {
   evCache = {},
   evRowFirstBtn = 0,
   evRowLastBtn = 0,
+  -- Explicit user-triggered ELRS Bind UID sync state
+  elrsSyncPhase = 0, -- 0=idle, 1=scanning 0x2C for "Bind", 2=waiting 300ms to cancel Bind
+  elrsScanIdx = 1,
+  elrsBindId = 0,
+  elrsSyncTick = 0,
+  elrsNextScanTick = 0,
 }
 
 local buttons = {}
@@ -661,12 +667,71 @@ local function parseErrorPage(d)
   showErrorModal(readAscii(d, 10, 12), readAscii(d, 22, 35), sev)
 end
 
+local function startElrsUidSync()
+  if not crossfireTelemetryPush then return end
+  st.elrsSyncPhase = 1
+  st.elrsScanIdx = 1
+  st.elrsBindId = 0
+  st.elrsSyncTick = getTime()
+  st.elrsNextScanTick = 0
+  setToast("Syncing UID from ELRS TX...", 200)
+  crossfireTelemetryPush(0x2C, { 0xEE, 0xEA, 1, 0 })
+  st.elrsScanIdx = 2
+  st.elrsNextScanTick = st.elrsSyncTick + 4
+  uiDirty = true
+end
+
+local function stepElrsUidSync(now)
+  if st.elrsSyncPhase == 0 or not crossfireTelemetryPush then return end
+  if st.elrsSyncPhase == 1 then
+    if (now - st.elrsSyncTick) >= 300 or st.elrsScanIdx > 28 then
+      st.elrsSyncPhase = 0
+      setToast("ELRS Bind field not found", 180)
+      uiDirty = true
+      return
+    end
+    if now >= (st.elrsNextScanTick or 0) then
+      crossfireTelemetryPush(0x2C, { 0xEE, 0xEA, st.elrsScanIdx, 0 })
+      st.elrsScanIdx = st.elrsScanIdx + 1
+      st.elrsNextScanTick = now + 4
+    end
+  elseif st.elrsSyncPhase == 2 then
+    if (now - st.elrsSyncTick) >= 30 then
+      if st.elrsBindId > 0 then
+        crossfireTelemetryPush(0x2D, { 0xEE, 0xEA, st.elrsBindId, 0x05 }) -- Cancel RF Bind Mode
+      end
+      st.elrsSyncPhase = 0
+      st.elrsBindId = 0
+      lastPollTick = 0
+      setToast("ELRS UID synced - checking profile", 180)
+      uiDirty = true
+    end
+  end
+end
+
 local function drainCRSF()
   if not crossfireTelemetryPop then return end
   for _ = 1, 16 do
     local cmd, d = crossfireTelemetryPop()
     if not cmd then break end
-    if cmd == CRSF_READ and d and #d >= 4 and d[3] == 0x53 then
+    if cmd == 0x2B and st.elrsSyncPhase == 1 and d and #d >= 8 and d[1] == 0xEA and d[2] == 0xEE then
+      local fType = bit32.band(d[6] or 0, 0x7F)
+      if fType == 13 then -- CRSF COMMAND
+        local chars = {}
+        for i = 7, math.min(#d, 22) do
+          local b = d[i] or 0
+          if b == 0 then break end
+          chars[#chars + 1] = string.char(b)
+        end
+        if table.concat(chars) == "Bind" then
+          st.elrsBindId = d[3] or 0
+          st.elrsSyncPhase = 2
+          st.elrsSyncTick = getTime()
+          crossfireTelemetryPush(0x2D, { 0xEE, 0xEA, st.elrsBindId, 0x01 }) -- Trigger Bind -> Main ELRS sends MSP_ELRS_BIND (0x0009)
+          uiDirty = true
+        end
+      end
+    elseif cmd == CRSF_READ and d and #d >= 4 and d[3] == 0x53 then
       local pg = d[4]
       if pg == PAGE_BP_LINK then parseBackpackStatus(d)
       elseif pg == PAGE_BP_WIFI then parseBackpackWifiList(d)
@@ -1084,6 +1149,10 @@ local function drawColorUI(now)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
       buttons[#buttons].touchOnly = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Sign in to SlapRF (2/3)", C_TEXT + BOLD)
+      local syncing = (st.elrsSyncPhase or 0) > 0
+      addPillBtn(356, 6, 116, 24, syncing and "SYNCING..." or "SYNC ELRS", syncing and C_WARN_BG or C_SURF2, syncing and C_WARN or C_TEXT, syncing and C_BORD_SEC or C_BORD_HI, function()
+        if not syncing then startElrsUidSync() end
+      end, "SYNC_ELRS", C_SURF)
 
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
       lcd.drawFilledRectangle(16, 56, 3, 100, C_ACCENT)
@@ -1528,6 +1597,7 @@ local function run(event, touch)
   if event == nil then return 2 end
   local now = getTime()
   drainCRSF()
+  stepElrsUidSync(now)
   if not splashDone and (now - bootTick) >= SPLASH_TICKS then
     splashDone = true; uiDirty = true
   end
