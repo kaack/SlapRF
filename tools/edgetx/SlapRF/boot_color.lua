@@ -522,8 +522,12 @@ local function parseUnifiedEvents(d)
   local prevTot     = st.evTotal or 0
   st.evTotal        = d[10] or 0
   if st.evTotal ~= prevTot then st.evCache = {} end
-  local nm = readAscii(d, 11, 8)
-  if nm ~= "" then st.myName = nm end
+  if st.uidBound then
+    local nm = readAscii(d, 11, 8)
+    if nm ~= "" then st.myName = nm end
+  elseif (d[17] or 0) == 0x55 then
+    st.radioUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", d[11] or 0, d[12] or 0, d[13] or 0, d[14] or 0, d[15] or 0, d[16] or 0)
+  end
   local base = 19
   local idx1 = d[base] or 0
   if idx1 > 0 then
@@ -1084,7 +1088,11 @@ local function drawColorUI(now)
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
       lcd.drawFilledRectangle(16, 56, 3, 100, C_ACCENT)
       lcd.drawText(28, 56, "FIRST TIME ON THIS SERVER", C_MUTED + SMLSIZE)
-      drawPill(LCD_W - 108, 54, 90, 22, "SIGN IN", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+      if st.radioUid and st.radioUid ~= "" then
+        drawPill(LCD_W - 196, 54, 178, 22, "UID " .. st.radioUid, C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+      else
+        drawPill(LCD_W - 108, 54, 90, 22, "SIGN IN", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+      end
       lcd.drawText(28, 82, "No pilot profile linked yet", C_TEXT + MIDSIZE)
       lcd.drawText(28, 118, "Create a new pilot profile or pick your existing", C_TEXT2 + SMLSIZE)
       lcd.drawText(28, 138, "callsign so SlapRF can pair this radio automatically.", C_TEXT2 + SMLSIZE)

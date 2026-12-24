@@ -7808,6 +7808,11 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 				break
 			}
 		}
+	} else if b, err := hex.DecodeString(normalizeRadioUIDHex(uid)); err == nil && len(b) == 6 {
+		// Unpaired radio: pack its raw 6-byte ELRS UID into unused pkt[8..13] + 0x55 magic at pkt[14]
+		// so Step 2 sign-in screen can display the exact UID for troubleshooting.
+		copy(pkt[8:14], b)
+		pkt[14] = 0x55
 	}
 
 	type uRow struct {

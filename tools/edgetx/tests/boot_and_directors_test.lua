@@ -120,13 +120,14 @@ end)
 test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND EXISTING", function()
   local bc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
   bc.init({ skipSplash = true, startStep = 2 })
-  -- Feed Page 0x1C (PAGE_DIR_SESSIONS) with uidBound=false (fl=0x80, slot=0, empty name)
-  local d = { 0xEA, 0xCE, 0x53, 0x1C, 0x80, 0, 0, 0, 0, 0 }
-  for i = 11, 56 do d[i] = 0 end
+  -- Feed Page 0x1C (PAGE_DIR_SESSIONS) with uidBound=false (fl=0x80, slot=0) + 6-byte ELRS UID at d[11..16] & 0x55 magic at d[17]
+  local d = { 0xEA, 0xCE, 0x53, 0x1C, 0x80, 0, 0, 0, 0, 0, 0x44, 0xF3, 0x81, 0xE2, 0x9B, 0x0D, 0x55 }
+  for i = 18, 56 do d[i] = 0 end
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
   nowTick = nowTick + 20
   local drawn = captureDrawText(function() bc.run(0, nil) end)
   assertContains(drawn, "Sign in to SlapRF (2/3)", "unpaired Step 2 must show sign-in header")
+  assertContains(drawn, "UID 44:F3:81:E2:9B:0D", "unpaired Step 2 must display the radio's 6-byte ELRS UID")
   assertContains(drawn, "No pilot profile linked yet", "unpaired Step 2 must explain no profile linked")
   assertContains(drawn, "CREATE PROFILE", "unpaired Step 2 must offer CREATE PROFILE")
   assertContains(drawn, "FIND EXISTING", "unpaired Step 2 must offer FIND EXISTING")
