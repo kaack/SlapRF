@@ -418,8 +418,8 @@ function M.drawColor(sig, ctx)
     end
   end
 
-  -- Chart plotting area (leaves 62px on right inside the card for inline ENT / EXT drag handles)
-  local handleW, handleH = 58, 20
+  -- Chart plotting area (compact 22px right-edge E / X drag handles)
+  local handleW, handleH = 22, 20
   local handleX = cardX + cardW - handleW - 6
   local cx, cy, cw, ch = cardX + 36, cardY + 28, (handleX - 4) - (cardX + 36), cardH - 36
   local function lvlToY(lvl)
@@ -567,8 +567,17 @@ function M.drawColor(sig, ctx)
       lcd.drawText(handleX + math.floor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
     end
 
-    drawThreshHandle(entHY, "ent", "E " .. tostring(entDbm), C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
-    drawThreshHandle(extHY, "ext", "X " .. tostring(extDbm), C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
+    drawThreshHandle(entHY, "ent", "E", C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
+    drawThreshHandle(extHY, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
+
+    -- Overlay actual E / X dBm values cleanly in the bottom-right corner of the chart
+    local valY = cy + ch - 16
+    local extStr = "X " .. tostring(extDbm) .. "dB"
+    local entStr = "E " .. tostring(entDbm) .. "dB"
+    local extW = _P.measureTextW(extStr, SMLSIZE, false)
+    local rx = handleX - 8
+    lcd.drawText(rx, valY, extStr, SMLSIZE + RIGHT + (extDrag and C.ACCENT or (C.TEXT2 or C.MUTED)))
+    lcd.drawText(rx - extW - 10, valY, entStr, SMLSIZE + RIGHT + (entDrag and C.ACCENT or C.GREEN))
   end
 end
 
