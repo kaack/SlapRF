@@ -2497,7 +2497,6 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     local foot = total > 0
       and string.format("Showing %d-%d of %d races  |  Roll wheel to browse  |  ENTER selects", sc + 1, math.min(total, sc + 3), total)
       or "Enable Director on your pilot in the SlapRF app to manage a race"
@@ -2547,7 +2546,6 @@ local function drawColorWizardScreen(now)
       end, true, "DIR_NOT_ME", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 1: Confirm your pilot identity or switch pilot", C_MUTED + SMLSIZE)
       return
     end
@@ -2669,7 +2667,6 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     local foot = total > 0
       and string.format("Showing %d-%d of %d pilots  |  %s", sc + 1, sc + visCount, total, (listActive == "claim") and "ENTER select  |  RTN exit list" or "ENTER list to scroll")
       or "Step 2: Select your pilot slot if flying, or tap Director Only"
@@ -3087,8 +3084,7 @@ local function drawColorUI(now)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
-  lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
-  lcd.drawFilledRectangle(0, 37, LCD_W, LCD_H - 37, C_BG)
+  lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   if wifiMgr.open then
     drawColorWifiManagerScreen(now)
@@ -3192,8 +3188,8 @@ local function drawColorUI(now)
       local actFn = mr[3]
       local titleTxt, badgeTxt = mr[1], mr[2]
       local function paintRow(foc)
-        drawBox(8, ry, cardW, 36, C_SURF, foc and C_BORD_HI or C_BORDER, 7)
-        lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_BORDER)
+        drawBox(8, ry, cardW, 36, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 7)
+        lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_SURF2)
         lcd.drawText(24, vcenter(ry, 36, FH_STD), titleTxt, C_TEXT + BOLD)
         lcd.drawText(8 + cardW - 12, vcenter(ry, 36, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
       end
@@ -5532,7 +5528,6 @@ local function drawColorUI(now)
               or (tab == 6 and (st.queueTotal > 0 and string.format("%d queued  |  Showing %d-%d of %d pilots", st.queueQueued or 0, (st.queueScroll or 0) + 1, math.min(st.queueTotal, (st.queueScroll or 0) + 5), st.queueTotal) or "Open Qualifier Flight Queue")
                 or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions")))))
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
   end
   if _ovOpen then focusIdx = _savedFocus end

@@ -23,9 +23,13 @@ local pillFgPalMap = nil
 local c3Fills = nil
 local c3Rims = nil
 local c3Fgs = nil
+local cBgExact = nil
 local cSurfExact = nil
+local cSurf2Exact = nil
+local neutralBorderMap = nil
 local colorToRgb = nil
 local cornerLutCache = {}
+local ensureColorMaps, getCornerLut
 
 function M.getBitmap(name)
   if not name or not Bitmap or not Bitmap.open or not lcd.RGB or not lcd.drawBitmap then
@@ -102,21 +106,42 @@ function M.wheelTick()
   if playTone then playTone(1320, 30, 0, PLAY_NOW or 0, -24) end
 end
 
--- Repaint only the 1px rounded border of an existing box (4 line ops + corner points, 0 interior fill).
-function M.repaintBoxBorder(x, y, w, h, bCol, outCol)
+-- Repaint only the 1px rounded border of an existing box (0 LVGL ops via direct-RAM drawPoint!).
+-- In the borderless Matte Carbon theme, unfocusing a neutral border erases the Volt ring back to the tile fill.
+function M.repaintBoxBorder(x, y, w, h, bCol, outCol, bgCol, keepBorder)
   if w <= 4 or h <= 4 then return end
+  ensureColorMaps()
   local x1, y1 = x + w - 1, y + h - 1
-  local dLine = lcd.drawLine
-  dLine(x + 2, y, x1 - 2, y, SOLID, bCol)
-  dLine(x + 2, y1, x1 - 2, y1, SOLID, bCol)
-  dLine(x, y + 2, x, y1 - 2, SOLID, bCol)
-  dLine(x1, y + 2, x1, y1 - 2, SOLID, bCol)
+  local out = outCol or cBgExact or 0
+  local isNeutral = (not keepBorder) and neutralBorderMap and bCol and neutralBorderMap[bCol]
+  local fillCol = bgCol or ((out == cSurfExact) and cSurf2Exact or cSurfExact)
+  local effRim = isNeutral and (fillCol or bCol) or bCol
   local pt = lcd.drawPoint
-  if pt then
-    local out = outCol or 0
-    pt(x, y, out); pt(x1, y, out); pt(x + 1, y, out); pt(x1 - 1, y, out); pt(x, y + 1, out); pt(x1, y + 1, out)
-    pt(x, y1, out); pt(x1, y1, out); pt(x + 1, y1, out); pt(x1 - 1, y1, out); pt(x, y1 - 1, out); pt(x1, y1 - 1, out)
-    pt(x + 1, y + 1, bCol); pt(x1 - 1, y + 1, bCol); pt(x + 1, y1 - 1, bCol); pt(x1 - 1, y1 - 1, bCol)
+  if not pt then
+    local dLine = lcd.drawLine
+    dLine(x + 2, y, x1 - 2, y, SOLID, effRim)
+    dLine(x + 2, y1, x1 - 2, y1, SOLID, effRim)
+    dLine(x, y + 2, x, y1 - 2, SOLID, effRim)
+    dLine(x1, y + 2, x1, y1 - 2, SOLID, effRim)
+    return
+  end
+  local csz = (w >= 12 and h >= 12) and 5 or 4
+  for px = x + csz, x1 - csz do
+    pt(px, y, effRim)
+    pt(px, y1, effRim)
+  end
+  for py = y + csz, y1 - csz do
+    pt(x, py, effRim)
+    pt(x1, py, effRim)
+  end
+  local lut = getCornerLut(csz, fillCol or effRim, effRim, out)
+  for i = 1, #lut do
+    local e = lut[i]
+    local dx, dy, col = e[1], e[2], e[3]
+    pt(x + dx, y + dy, col)
+    pt(x1 - dx, y + dy, col)
+    pt(x + dx, y1 - dy, col)
+    pt(x1 - dx, y1 - dy, col)
   end
 end
 
@@ -206,42 +231,47 @@ function M.frameChanged(store, d)
   return true
 end
 
-function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter)
+-- Borderless Matte Carbon elevated box (follows the flat keycap aesthetic: 1 LVGL op, zero gray outlines,
+-- smooth RGB565 anti-aliased corners; Volt focus & semantic borders still render crisply!).
+function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter, keepBorder)
   if w <= 0 or h <= 0 then return end
-  local fillRect = lcd.drawFilledRectangle
+  ensureColorMaps()
+  local out = outerBg or defaultOuter or cBgExact or 0
   local rad = r or 7
   local bCol = bord or bg
-  local x1 = x + w - 1
-  local y1 = y + h - 1
-  if bCol ~= bg and w > 2 and h > 2 then
-    if w * h > 40000 then
-      -- Giant full-body cards: avoid double-filling 65,000+ pixels through LVGL's software set_px_cb!
-      local dLine = lcd.drawLine
-      fillRect(x + 1, y + 1, w - 2, h - 2, bg)
-      dLine(x, y, x1, y, SOLID, bCol)
-      dLine(x, y1, x1, y1, SOLID, bCol)
-      dLine(x, y + 1, x, y1 - 1, SOLID, bCol)
-      dLine(x1, y + 1, x1, y1 - 1, SOLID, bCol)
-    else
-      fillRect(x, y, w, h, bCol)
-      fillRect(x + 1, y + 1, w - 2, h - 2, bg)
+  local isNeutral = (not keepBorder) and neutralBorderMap and bCol and neutralBorderMap[bCol]
+  -- If a C_SURF button sits directly on a C_SURF bar (e.g. Back '<' button in header), elevate it to C_SURF2 keycap!
+  if isNeutral and bg == out and bg == cSurfExact and cSurf2Exact then
+    bg = cSurf2Exact
+  end
+  local effRim = (isNeutral and bg ~= out) and bg or bCol
+  if rad <= 1 or w < 10 or h < 10 then
+    lcd.drawFilledRectangle(x, y, w, h, bg)
+    if effRim ~= bg and w > 2 and h > 2 then
+      lcd.drawRectangle(x, y, w, h, effRim)
+    end
+    return
+  end
+  local csz = (rad >= 5 and w >= 12 and h >= 12) and 5 or 4
+  if effRim == bg then
+    -- Borderless flat carbon tile: 1 single fillRect + AA corner trim against outerBg!
+    lcd.drawFilledRectangle(x, y, w, h, bg)
+    local pt = lcd.drawPoint
+    if pt then
+      local x1, y1 = x + w - 1, y + h - 1
+      local lut = getCornerLut(csz, bg, bg, out)
+      for i = 1, #lut do
+        local e = lut[i]
+        local dx, dy, col = e[1], e[2], e[3]
+        pt(x + dx, y + dy, col)
+        pt(x1 - dx, y + dy, col)
+        pt(x + dx, y1 - dy, col)
+        pt(x1 - dx, y1 - dy, col)
+      end
     end
   else
-    fillRect(x, y, w, h, bg)
+    M.drawAARoundRect(x, y, w, h, csz, bg, effRim, out)
   end
-  local pt = lcd.drawPoint
-  if not pt or rad <= 1 or w < 8 or h < 8 then return end
-  local out = outerBg or defaultOuter or 0
-  pt(x,     y,     out); pt(x1,     y,     out)
-  pt(x + 1, y,     out); pt(x1 - 1, y,     out)
-  pt(x,     y + 1, out); pt(x1,     y + 1, out)
-
-  pt(x,     y1,     out); pt(x1,     y1,     out)
-  pt(x + 1, y1,     out); pt(x1 - 1, y1,     out)
-  pt(x,     y1 - 1, out); pt(x1,     y1 - 1, out)
-
-  pt(x + 1, y + 1,  bCol); pt(x1 - 1, y + 1,  bCol)
-  pt(x + 1, y1 - 1, bCol); pt(x1 - 1, y1 - 1, bCol)
 end
 
 function M.drawChevron(cx, cy, dir, halfH, col)
@@ -817,7 +847,7 @@ local PILOT_PALETTE_RGB = {
 }
 local PILOT_COLORS = nil
 
-local function ensureColorMaps()
+ensureColorMaps = function()
   local rgb = lcd.RGB
   if not rgb then return end
   if colorMetaRgbFn == rgb and PILOT_COLORS then return end
@@ -850,7 +880,17 @@ local function ensureColorMaps()
     [rgb(248, 113, 113)] = "bad",
     [rgb(255, 82, 82)]   = "bad",
   }
+  cBgExact = rgb(11, 12, 15)
   cSurfExact = rgb(21, 24, 31)
+  cSurf2Exact = rgb(31, 36, 46)
+  neutralBorderMap = {
+    [rgb(45, 53, 66)]   = true, -- C_BORDER
+    [rgb(88, 102, 124)] = true, -- C_BORD_HI
+    [rgb(36, 42, 54)]   = true, -- C_DIS_BORD
+    [rgb(38, 43, 56)]   = true,
+    [rgb(66, 75, 97)]   = true,
+    [rgb(30, 35, 45)]   = true,
+  }
   colorToRgb = {}
   cornerLutCache = {}
   local function regRgb(r, g, b)
@@ -1297,16 +1337,31 @@ local AA_CORNER_4 = {
   {0,2,15,49,0}, {1,2,0,21,43},
   {0,3,1,63,0},
 }
+-- Borderless flat-tile corner weights (only pixels with wOut > 0 need drawPoint since fillRect already filled interior!)
+local AA_CORNER_5_FLAT = {
+  {0,0,64,0,0}, {1,0,64,0,0}, {2,0,38,26,0}, {3,0,13,51,0},
+  {0,1,64,0,0}, {1,1,21,43,0},
+  {0,2,38,26,0},
+  {0,3,13,51,0},
+}
+local AA_CORNER_4_FLAT = {
+  {0,0,64,0,0}, {1,0,49,15,0}, {2,0,15,49,0},
+  {0,1,49,15,0},
+  {0,2,15,49,0},
+}
 
-local function getCornerLut(sz, fillCol, rimCol, outCol)
-  local k = tostring(sz) .. ":" .. tostring(fillCol) .. ":" .. tostring(rimCol) .. ":" .. tostring(outCol)
+getCornerLut = function(sz, fillCol, rimCol, outCol)
+  local flat = (rimCol == fillCol)
+  local k = (flat and "F" or "B") .. tostring(sz) .. ":" .. tostring(fillCol) .. ":" .. tostring(rimCol) .. ":" .. tostring(outCol)
   local hit = cornerLutCache[k]
   if hit then return hit end
   local rgb = lcd.RGB
   local fT = colorToRgb and colorToRgb[fillCol]
   local rT = colorToRgb and colorToRgb[rimCol]
   local oT = colorToRgb and colorToRgb[outCol]
-  local tpl = (sz >= 5) and AA_CORNER_5 or AA_CORNER_4
+  local tpl = flat
+    and ((sz >= 5) and AA_CORNER_5_FLAT or AA_CORNER_4_FLAT)
+    or  ((sz >= 5) and AA_CORNER_5 or AA_CORNER_4)
   local out = {}
   for i = 1, #tpl do
     local p = tpl[i]
@@ -1374,7 +1429,9 @@ function M.drawStadiumPill(x, y, w, h, txt, fg, bg, bord, outerBg, foc, icon, do
     or "neu"
   local fillCol = (c3Fills and c3Fills[pal]) or bg
   local voltCol = (c3Fills and c3Fills.volt) or bord
-  local rimCol = foc and voltCol or ((c3Rims and c3Rims[pal]) or bord)
+  -- Neutral pills stay sleek & borderless (matching flat keyboard keycaps); semantic pills keep crisp colored rims!
+  local isNeuPal = (pal == "neu" or pal == "hi")
+  local rimCol = foc and voltCol or (isNeuPal and fillCol or ((c3Rims and c3Rims[pal]) or bord))
   M.drawAARoundRect(x, y, w, h, csz, fillCol, rimCol, outerBg or cSurfExact)
   local textCol = foc and voltCol or fg
   local ty = M.vcenter(y, h, FH_SML)
@@ -1398,9 +1455,8 @@ function M.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x, w,
   local inH = 22
   local inOffY = mfloor((sh - inH) * 0.5)
   local trkFill = (c3Fills and c3Fills.trk) or C.BG
-  local trkRim = (c3Rims and c3Rims.trk) or C.BORDER
   local voltCol = (c3Fills and c3Fills.volt) or C.ACCENT
-  M.drawAARoundRect(sx, sy, sw, sh, 5, trkFill, trkRim, C.SURF or cSurfExact)
+  M.drawAARoundRect(sx, sy, sw, sh, 5, trkFill, trkFill, C.SURF or cSurfExact)
   local n = #tabs
   local defTw = mfloor((sw - 6) / n)
   local curX = sx + 3
@@ -1415,7 +1471,7 @@ function M.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x, w,
     local tgt = (targets and targets[i]) or lbl
     local th = (themes and themes[i]) or "hi"
     local actFill = (c3Fills and c3Fills[th]) or C.SURF3
-    local actRim = (c3Rims and c3Rims[th]) or C.BORD_HI
+    local actRim = (th == "hi") and actFill or ((c3Rims and c3Rims[th]) or C.BORD_HI)
     local actFg = (c3Fgs and c3Fgs[th]) or C.TEXT
     local btnIdx = #buttons + 1
     local iy = sy + inOffY
@@ -1432,9 +1488,7 @@ function M.drawSegmentedTabs(buttons, focusIdx, tabs, activeIdx, onSelect, x, w,
       lcd.drawText(tx + mfloor(segW * 0.5), M.vcenter(iy, inH, FH_SML), lbl, fg + CENTER + SMLSIZE)
     end
     if i > 1 and activeIdx ~= i and activeIdx ~= (i - 1) then
-      if not M.drawSprite("seg_div16", tx - 1, iy + 3) then
-        lcd.drawLine(tx - 1, iy + 3, tx - 1, iy + inH - 4, SOLID, C.BORDER)
-      end
+      lcd.drawLine(tx - 1, iy + 4, tx - 1, iy + inH - 5, SOLID, C.BORDER)
     end
     local byp = (type(bypass) == "table") and (bypass[i] == true) or (bypass ~= false)
     buttons[btnIdx] = {
@@ -1460,9 +1514,9 @@ function M.drawRoleSwitcher(buttons, focusIdx, sx, sy, sw, isPilotActive, C, onS
   local leftX = sx + 2
   local rightX = sx + sw - 2 - halfW
   local function paintRole(foc)
-    M.drawAARoundRect(sx, sy, sw, 24, 5, trkFill, foc and voltCol or trkRim, C.SURF or cSurfExact)
+    M.drawAARoundRect(sx, sy, sw, 24, 5, trkFill, foc and voltCol or trkFill, C.SURF or cSurfExact)
     local ax = isPilotActive and rightX or leftX
-    M.drawAARoundRect(ax, sy + 2, halfW, 20, 4, actFill, actRim, trkFill)
+    M.drawAARoundRect(ax, sy + 2, halfW, 20, 4, actFill, actFill, trkFill)
     local dirCol = (not isPilotActive) and (foc and C.ACCENT or C.TEXT) or C.MUTED
     local pilCol = isPilotActive and (foc and C.ACCENT or C.TEXT) or C.MUTED
     local ty = M.vcenter(sy + 2, 20, FH_SML)
@@ -1485,7 +1539,7 @@ function M.drawMiniSegmented(sx, sy, sw, items, outerFoc, C, outerBg)
   local trkFill = (c3Fills and c3Fills.trk) or C.BG
   local trkRim = (c3Rims and c3Rims.trk) or C.BORDER
   local voltCol = (c3Fills and c3Fills.volt) or C.ACCENT
-  M.drawAARoundRect(sx, sy, sw, 22, 5, trkFill, outerFoc and voltCol or trkRim, outerBg or C.SURF or cSurfExact)
+  M.drawAARoundRect(sx, sy, sw, 22, 5, trkFill, outerFoc and voltCol or trkFill, outerBg or C.SURF or cSurfExact)
   local n = #items
   local defW = mfloor((sw - 4) / n)
   local curX = sx + 2
@@ -1494,13 +1548,11 @@ function M.drawMiniSegmented(sx, sy, sw, items, outerFoc, C, outerBg)
     local it = items[i]
     local iw = it.w and (it.w - (i == 1 and 2 or (i == n and 2 or 0))) or ((i == n) and (sx + sw - 2 - curX) or defW)
     if i > 1 and not it.active and not items[i - 1].active then
-      if not M.drawSprite("seg_div12", curX, sy + 5) then
-        lcd.drawLine(curX, sy + 5, curX, sy + 16, SOLID, C.BORDER)
-      end
+      lcd.drawLine(curX, sy + 5, curX, sy + 16, SOLID, C.BORDER)
     end
     local th = it.theme or (it.good and "good" or "hi")
     local actFill = (c3Fills and c3Fills[th]) or C.SURF3
-    local actRim = (c3Rims and c3Rims[th]) or C.BORD_HI
+    local actRim = (th == "hi") and actFill or ((c3Rims and c3Rims[th]) or C.BORD_HI)
     local actFg = (c3Fgs and c3Fgs[th]) or C.TEXT
     if it.active then
       M.drawAARoundRect(curX, sy + 2, iw, 18, 4, actFill, it.focused and voltCol or actRim, trkFill)

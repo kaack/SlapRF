@@ -1902,7 +1902,6 @@ local function drawColorWizardScreen(now)
     lcd.drawText(12, 234, total > 0 and string.format("Showing %d-%d of %d pilots  |  %s", sc + 1, sc + visCount, total, (listActive == "claim") and "ENTER select  |  RTN exit list" or "ENTER list to scroll") or "Step 2: Pair your radio to your pilot profile", C_MUTED + SMLSIZE)
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Pair your radio to your pilot profile", C_MUTED + SMLSIZE)
 
   else
@@ -1942,7 +1941,6 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 3: Pick an open green channel to start flying right away", C_MUTED + SMLSIZE)
   end
 end
@@ -1958,8 +1956,7 @@ local function drawColorUI(now)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
-  lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
-  lcd.drawFilledRectangle(0, 37, LCD_W, LCD_H - 37, C_BG)
+  lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   local function renderColorOverlayModal()
     if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not me.clearLapsConfirm and not unpairConfirm then return end
@@ -2175,7 +2172,6 @@ local function drawColorUI(now)
     end, "CONFIRM_UNPAIR", true, 8)
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 1: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2235,7 +2231,6 @@ local function drawColorUI(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm and check into this practice session", C_MUTED + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2272,7 +2267,6 @@ local function drawColorUI(now)
     })
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), (toastMsg ~= "" and now < toastUntil) and toastMsg or "Pilot Profile  |  Back chevron or RTN returns to menu", ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2344,8 +2338,8 @@ local function drawColorUI(now)
       local actFn = mr[3]
       local titleTxt, badgeTxt = mr[1], mr[2]
       local function paintRow(foc)
-        drawBox(8, ry, LCD_W - 16, 36, C_SURF, foc and C_BORD_HI or C_BORDER, 7)
-        lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_BORDER)
+        drawBox(8, ry, LCD_W - 16, 36, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 7)
+        lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_SURF2)
         lcd.drawText(24, vcenter(ry, 36, FH_STD), titleTxt, C_TEXT + BOLD)
         lcd.drawText(LCD_W - 20, vcenter(ry, 36, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
       end
@@ -2747,7 +2741,6 @@ local function drawColorUI(now)
       or (me.chShared and "Practice Pilot  |  Arming CH5 claims shared-channel lap tracking"
         or ("Practice Pilot  |  Live lap timing on " .. me.ch)))
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-  lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
   lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal()

@@ -103,18 +103,18 @@ test("pd_mono and rd_mono boot and render on 128x64 monochrome LCD", function()
   rdm.run(0, nil)
 end)
 
-test("ui_prim.drawBox uses 2 filled rects (2 LVGL ops) and <=32 corner drawPoints", function()
+test("ui_prim.drawBox uses 1 filled rect (1 LVGL op) and <=32 corner drawPoints on borderless tiles", function()
   local ptCalls = 0
   local fillCalls = 0
   local origPt = lcd.drawPoint
   local origFill = lcd.drawFilledRectangle
   lcd.drawPoint = function() ptCalls = ptCalls + 1 end
   lcd.drawFilledRectangle = function() fillCalls = fillCalls + 1 end
-  prim.drawBox(8, 40, 464, 60, 0x1000, 0x2000, 8, 0)
+  prim.drawBox(8, 40, 464, 60, lcd.RGB(21, 24, 31), lcd.RGB(45, 53, 66), 8, lcd.RGB(11, 12, 15))
   lcd.drawPoint = origPt
   lcd.drawFilledRectangle = origFill
-  assertEq(fillCalls, 2, "drawBox must use 2 native lcd.drawFilledRectangle calls (outer border + inner fill)")
-  assertTrue(ptCalls <= 32, "drawBox must only use drawPoint for rounded corners (<=32 calls), got " .. tostring(ptCalls))
+  assertEq(fillCalls, 1, "borderless drawBox must use 1 native lcd.drawFilledRectangle call")
+  assertTrue(ptCalls <= 32, "borderless drawBox must only use drawPoint for AA rounded corners (<=32 calls), got " .. tostring(ptCalls))
 end)
 
 test("boot_color Step 2 shows unpaired sign-in card with CREATE PROFILE and FIND EXISTING", function()
@@ -223,18 +223,23 @@ test("ui_net Wi-Fi screen renders 1 row for 1 network and uses neon C.ACCENT bor
     openKeyboard = function() end, closeWifi = function() end,
     CMD_BP_WIFI_SCAN = 1, CMD_BP_WIFI_FORGET = 2,
   }
+  local accentPts = 0
+  local origPt = lcd.drawPoint
+  lcd.drawPoint = function(x, y, col)
+    if col == C.ACCENT then accentPts = accentPts + 1 end
+    return origPt(x, y, col)
+  end
   netUi.drawWifiManager(ctx, 100)
   lcd.drawFilledRectangle = origFill
+  lcd.drawPoint = origPt
   local rowBoxes = 0
-  local hasAccentRow = false
   for _, rc in ipairs(fillCalls) do
-    if rc.h == 60 then
+    if rc.h == 60 or rc.h == 58 then
       rowBoxes = rowBoxes + 1
-      if rc.col == C.ACCENT then hasAccentRow = true end
     end
   end
   assertEq(rowBoxes, 1, "1 Wi-Fi network must render exactly 1 row card (no phantom 2nd box)")
-  assertTrue(hasAccentRow, "focused Wi-Fi row must render with neon C.ACCENT border")
+  assertTrue(accentPts > 50, "focused Wi-Fi row must render with neon C.ACCENT border")
 end)
 
 test("ui_net keyboard Caret Mode moves cursor with jog wheel and edits inline on ENTER", function()

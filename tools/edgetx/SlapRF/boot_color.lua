@@ -893,8 +893,7 @@ local function drawColorUI(now)
   if _ovOpen then focusIdx = 0 end
 
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
-  lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
-  lcd.drawFilledRectangle(0, 37, LCD_W, LCD_H - 37, C_BG)
+  lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   local function renderOverlay()
     if not _ovOpen then return end
@@ -1088,7 +1087,6 @@ local function drawColorUI(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     local footMsg = reentry.ready and "All checks passed  |  Press ENTER to resume or RTN for wizard"
       or (ec and "Select an option above or press RTN for full wizard" or "Fast Re-Entry  |  RTN opens full setup wizard")
     lcd.drawText(12, vcenter(248, 24, FH_SML), footMsg, C_MUTED + SMLSIZE)
@@ -1219,7 +1217,6 @@ local function drawColorUI(now)
         end
       end
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Select your callsign to pair  |  RTN returns to Step 2", C_MUTED + SMLSIZE)
     elseif (not st.elrsUidSynced) or st.elrsSyncAckPending then
       -- Step 2a-sync: Required one-time ELRS UID sync (stays on screen after sync until user taps CONTINUE)
@@ -1264,7 +1261,6 @@ local function drawColorUI(now)
       end
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), syncedDone and "ELRS UID saved  |  Press ENTER or tap CONTINUE" or "Step 2: Sync ELRS UID from radio or enter binding phrase", C_MUTED + SMLSIZE)
     elseif st.uidBound and st.myName ~= "" then
       -- Step 2a: ELRS-matched Sign-In
@@ -1301,7 +1297,6 @@ local function drawColorUI(now)
       end, "NOT_ME", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
     else
       -- Step 2b: First-time / Unpaired Sign-In (no profile matched on server yet)
@@ -1337,7 +1332,6 @@ local function drawColorUI(now)
       end, "FIND_PROF", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Create a profile or pick an existing pilot", C_MUTED + SMLSIZE)
     end
   else
@@ -1428,7 +1422,6 @@ local function drawColorUI(now)
         lcd.drawFilledRectangle(bx, ty, bw, th, C_BORD_HI)
       end
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Select an event to open as Director  |  RTN goes back", C_MUTED + SMLSIZE)
     else
       -- Pilot mode: single active event
@@ -1464,7 +1457,6 @@ local function drawColorUI(now)
       end
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 3: Confirm and join the active event", C_MUTED + SMLSIZE)
     end
   end

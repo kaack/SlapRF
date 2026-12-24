@@ -281,7 +281,6 @@ func main() {
 	cInk := color.NRGBA{11, 12, 15, 255}
 	cSurf := color.NRGBA{21, 24, 31, 255}
 	cSurf2 := color.NRGBA{31, 36, 46, 255}
-	cBorder := color.NRGBA{45, 53, 66, 255}
 	cBordHi := color.NRGBA{88, 102, 124, 255}
 	cText := color.NRGBA{243, 246, 250, 255}
 	cText2 := color.NRGBA{182, 192, 206, 255}
@@ -730,15 +729,7 @@ func main() {
 		mustSave("sw_foc_on.png", makeSwitch(cSwOnTrack, cVolt, cText, true))
 	}
 
-	// 9) Subtle vertical segment dividers (pills & segmented tracks/buttons use exact RGB565 AA corners in ui_prim.lua so there is zero ARGB4444 cap-vs-middle banding on physical EdgeTX!)
-	{
-		for _, dh := range []int{12, 16} {
-			hVal := dh
-			mustSave(fmt.Sprintf("seg_div%d.png", hVal), renderSupersampled(1, hVal, 8, func(x, y float64) rgbaF {
-				return premul(cBorder, 1.0)
-			}))
-		}
-	}
+	// 9) (Pills, segmented controls, and dividers are drawn natively in RGB565 in ui_prim.lua — PNGs are strictly for standalone no-text icons, switches, LEDs, and timer nodes!)
 
 	// 10) All 20 High-Craft Anti-Aliased Action Icons (16x16 large + 12x12 compact)
 	{

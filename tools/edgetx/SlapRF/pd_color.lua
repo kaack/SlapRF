@@ -1947,7 +1947,6 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     local foot = total > 0
       and string.format("Showing %d-%d of %d sessions  |  Roll wheel to browse  |  ENTER selects", sc + 1, math.min(total, sc + 3), total)
       or "Enable Director on your pilot in the SlapRF app to manage a session"
@@ -1997,7 +1996,6 @@ local function drawColorWizardScreen(now)
       end, true, "DIR_NOT_ME", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-      lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 1: Confirm your pilot identity or switch pilot", C_MUTED + SMLSIZE)
       return
     end
@@ -2119,7 +2117,6 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     local foot = total > 0
       and string.format("Showing %d-%d of %d pilots  |  %s", sc + 1, sc + visCount, total, (listActive == "claim") and "ENTER select  |  RTN exit list" or "ENTER list to scroll")
       or "Step 2: Select your pilot slot if flying, or tap Director Only"
@@ -2355,8 +2352,7 @@ local function drawColorUI(now)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
-  lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
-  lcd.drawFilledRectangle(0, 37, LCD_W, LCD_H - 37, C_BG)
+  lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   if wifiMgr.open then
     drawColorWifiManagerScreen(now)
@@ -2441,8 +2437,8 @@ local function drawColorUI(now)
       local actFn = mr[3]
       local titleTxt, badgeTxt, monoInfo = mr[1], mr[2], mr[5]
       local function paintRow(foc)
-        drawBox(8, ry, LCD_W - 16, 30, C_SURF, foc and C_BORD_HI or C_BORDER, 6)
-        lcd.drawFilledRectangle(14, ry + 5, 3, 20, foc and C_ACCENT or C_BORDER)
+        drawBox(8, ry, LCD_W - 16, 30, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 6)
+        lcd.drawFilledRectangle(14, ry + 5, 3, 20, foc and C_ACCENT or C_SURF2)
         lcd.drawText(24, vcenter(ry, 30, FH_STD), titleTxt, C_TEXT + BOLD)
         if monoInfo then
           local my = vcenter(ry, 30, FH_SML)
@@ -4138,7 +4134,6 @@ local function drawColorUI(now)
           or (tab == 5 and "Director Profile  |  Back chevron or RTN returns to menu"
             or "Practice Director  |  Back chevron or RTN returns to menu")))
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or ruleEdit) and C_ACCENT or C_MUTED) + SMLSIZE)
   end
   if _ovOpen then focusIdx = _savedFocus end

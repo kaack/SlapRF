@@ -496,7 +496,7 @@ function M.drawKeyboard(ctx, now)
     end,
   }
   buttons[fieldIdx].repaint = function(foc)
-    P.repaintBoxBorder(boxX, boxY, boxW, boxH, (editing or caretMode or foc) and C.ACCENT or C.BORD_HI, C.BG)
+    P.repaintBoxBorder(boxX, boxY, boxW, boxH, (editing or caretMode or foc) and C.ACCENT or C.BORD_HI, C.BG, C.BG, true)
   end
   ctx.drawBox(boxX, boxY, boxW, boxH, C.BG, (editing or caretMode or focusIdx == fieldIdx) and C.ACCENT or C.BORD_HI, 7, C.BG)
   if not editing and not caretMode then
@@ -898,7 +898,6 @@ function M.drawWifiManager(ctx, now)
       end, "WIFI_JOIN_CANCEL", true, 7)
     end
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
-    lcd.drawLine(0, 248, LCD_W, 248, SOLID, C.BORDER)
     lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), joined and "Wi-Fi link verified - press ENTER or tap CONTINUE to proceed" or "Joining selected 2.4 GHz Wi-Fi network...", (joined and C.GOOD or C.MUTED) + SMLSIZE)
     return
   end
@@ -1100,7 +1099,6 @@ function M.drawWifiManager(ctx, now)
   end, "WIFI_SERVER_IP", true, 7)
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
-  lcd.drawLine(0, 248, LCD_W, 248, SOLID, C.BORDER)
   local foot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg
     or (wm.total > 0 and string.format("Showing %d-%d of %d  |  %s", wm.offset + 1, math.min(wm.total, wm.offset + 2), wm.total, wm.listActive and "ENTER select  |  RTN exit list" or "ENTER list to scroll")
       or "Select Wi-Fi or tap HIDDEN / MANUAL SSID")
@@ -1304,7 +1302,6 @@ function M.drawDiscovery(ctx, now)
   end
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
-  lcd.drawLine(0, 248, LCD_W, 248, SOLID, C.BORDER)
   local dFoot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg or (ready and "SlapRF server ready  |  Press ENTER or tap CONTINUE" or ctx.discoverFooter)
   lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), dFoot, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
 end
@@ -1341,7 +1338,6 @@ function M.drawApMode(ctx, now)
   end, "AP_STOP", false, 8)
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
-  lcd.drawLine(0, 248, LCD_W, 248, SOLID, C.BORDER)
   local foot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg or "Press ENTER or tap TURN OFF HOTSPOT & CONTINUE  |  RTN exits"
   lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
 end
