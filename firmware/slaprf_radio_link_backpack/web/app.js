@@ -16,21 +16,25 @@
     const t = $('toast');
     if (!t) return;
     t.textContent = msg;
-    t.classList.add('on');
+    t.classList.add('is-visible');
     clearTimeout(t._t);
-    t._t = setTimeout(() => t.classList.remove('on'), 2800);
+    t._t = setTimeout(() => t.classList.remove('is-visible'), 2800);
   }
 
   function fmtUid(u) {
     return u && u.length === 12 ? u.match(/.{1,2}/g).join(':') : (u || 'Locked');
   }
 
+  function emptyRow(msg) {
+    return '<div class="empty"><div class="empty-body">' + msg + '</div></div>';
+  }
+
   function setTab(name, btn) {
-    document.querySelectorAll('.pane').forEach((p) => p.classList.remove('on'));
-    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('on'));
+    document.querySelectorAll('.pane').forEach((p) => p.classList.remove('is-active'));
+    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('is-active'));
     const pane = $('pane-' + name);
-    if (pane) pane.classList.add('on');
-    if (btn) btn.classList.add('on');
+    if (pane) pane.classList.add('is-active');
+    if (btn) btn.classList.add('is-active');
     if (name === 'tools') loadTrace();
     if (name === 'wifi') loadSaved();
   }
@@ -47,43 +51,49 @@
     opt.headers = Object.assign({}, hdrs(), opt.headers || {});
     const r = await fetch(url, opt);
     if (r.status === 401) {
-      $('lockBar')?.classList.add('on');
-      toast('Locked: enter X-Backpack-Key or enable Backpack WiFi');
+      $('lockBar')?.classList.add('is-visible');
+      toast('Locked. Enter the ELRS UID or enable Backpack WiFi.');
       throw new Error('401');
     }
     return r;
   }
 
+  function setLinkPill(label, tone) {
+    $('linkPill').textContent = label;
+    const dot = $('linkDot');
+    dot.className = 'dot' + (tone ? ' is-live tone-' + tone : '');
+    $('linkPillWrap').className = 'pill' + (tone === 'good' ? ' is-up' : '');
+  }
+
   async function refreshStatus() {
     const r = await fetch('./status', { headers: hdrs() });
     const d = await r.json();
-    $('ver').textContent = d.version + (d.apActive ? ' • SoftAP' : ' • Station');
-    const lp = $('linkPill');
-    if (d.connected) {
-      lp.textContent = 'LINK ONLINE';
-      lp.className = 'pill ok';
-    } else if (d.apActive) {
-      lp.textContent = 'SOFTAP MODE';
-      lp.className = 'pill acc';
-    } else {
-      lp.textContent = 'WIFI ONLY';
-      lp.className = 'pill warn';
+    $('ver').textContent = d.version + (d.apActive ? ' · Hotspot' : ' · Station');
+    if (d.connected) setLinkPill('Online', 'good');
+    else if (d.apActive) setLinkPill('Hotspot', 'accent');
+    else setLinkPill('No server', 'warn');
+
+    $('lockBar').classList.toggle('is-visible', !d.adminUnlocked);
+    if (!d.adminUnlocked) {
+      $('savedList').innerHTML = emptyRow('Unlock to view saved networks.');
+      $('scanList').innerHTML = emptyRow('Unlock to scan for networks.');
     }
-    $('lockBar').classList.toggle('on', !d.adminUnlocked);
     $('stWifi').textContent = d.ssid || (d.apActive ? (d.apSsid || 'SlapRF Link') : 'Not connected');
-    $('stWifiSub').textContent = d.ip + (d.rssi ? ' • ' + d.rssi + ' dBm' : '');
+    $('stWifiSub').textContent = d.ip + (d.rssi ? ' · ' + d.rssi + ' dBm' : '');
     $('stSrv').textContent = d.connected
       ? d.discoveredIp + ':' + d.serverPort
-      : (d.configuredHost || 'Searching...');
-    $('stSrvSub').textContent = (d.connected ? 'Live • ' : 'Offline • ') + (d.mode || 'practice').toUpperCase();
+      : (d.configuredHost || 'Searching…');
+    $('stSrvSub').textContent = (d.connected ? 'Connected · ' : 'Offline · ') + (d.mode === 'race' ? 'Race' : 'Practice');
     $('stUid').textContent = d.uid ? fmtUid(d.uid) : 'Locked';
-    $('stUidSub').textContent = d.uidSynced ? 'Synced with ELRS' : 'MAC fallback';
+    $('stUidSub').textContent = d.uidSynced ? 'Synced from radio' : 'Not synced';
     const up = $('uidPill');
-    up.textContent = d.uidSynced ? 'SYNCED' : 'UNSYNCED';
-    up.className = 'pill ' + (d.uidSynced ? 'ok' : 'warn');
-    $('stHeap').textContent = Math.round((d.freeHeap || 0) / 1024) + ' KB free';
-    $('stSaved').textContent = (d.savedCount || 0) + ' saved Wi-Fi';
-    $('authPill').textContent = d.hasAuth ? 'Configured' : 'None';
+    up.textContent = d.uidSynced ? 'Synced' : 'Not synced';
+    up.className = 'badge ' + (d.uidSynced ? 'badge-good' : 'badge-warn');
+    $('stHeap').textContent = Math.round((d.freeHeap || 0) / 1024) + ' KB';
+    $('stSaved').textContent = (d.savedCount || 0) + ' saved network' + (d.savedCount === 1 ? '' : 's');
+    const ap = $('authPill');
+    ap.textContent = d.hasAuth ? 'Configured' : 'None';
+    ap.className = 'badge' + (d.hasAuth ? ' badge-accent' : '');
     if (!$('sHost').matches(':focus')) $('sHost').value = d.configuredHost || '';
     if (!$('sPort').matches(':focus')) $('sPort').value = d.configuredPort || 8090;
     return d;
@@ -92,7 +102,7 @@
   function renderScan(nets) {
     const el = $('scanList');
     if (!nets.length) {
-      el.innerHTML = '<div class="hint">No 2.4 GHz networks found yet. Tap Scan again.</div>';
+      el.innerHTML = emptyRow('No networks found. Try scanning again.');
       return;
     }
     el.innerHTML = '';
@@ -102,11 +112,14 @@
       d.onclick = () => {
         $('wSsid').value = n.ssid;
         $('wPass').focus();
-        toast('Selected ' + n.ssid);
       };
       d.innerHTML = '<div class="nm"></div><div class="meta"></div>';
-      d.querySelector('.nm').textContent = n.ssid + (n.saved ? ' ★' : '');
-      d.querySelector('.meta').textContent = (n.secured ? '🔒 ' : '') + n.rssi + ' dBm';
+      d.querySelector('.nm').textContent = n.ssid;
+      const tags = [];
+      if (n.saved) tags.push('Saved');
+      if (n.secured) tags.push('Secured');
+      tags.push(n.rssi + ' dBm');
+      d.querySelector('.meta').textContent = tags.join(' · ');
       el.appendChild(d);
     });
   }
@@ -114,7 +127,7 @@
   async function scanWifi(trigger) {
     const btn = $('scanBtn');
     btn.disabled = true;
-    btn.textContent = 'Scanning...';
+    btn.textContent = 'Scanning…';
     try {
       const r = await api('./wifi/scan' + (trigger ? '?trigger=1' : ''));
       const d = await r.json();
@@ -135,29 +148,31 @@
       const el = $('savedList');
       el.innerHTML = '';
       if (!(d.networks || []).length) {
-        el.innerHTML = '<div class="hint">No saved networks yet.</div>';
+        el.innerHTML = emptyRow('No saved networks yet.');
         return;
       }
       d.networks.forEach((n) => {
         const row = document.createElement('div');
-        row.className = 'net';
-        row.style.cursor = 'default';
+        row.className = 'net is-static';
         const left = document.createElement('div');
         left.className = 'nm';
-        left.textContent = n.ssid + (n.active ? ' (active)' : '');
+        left.textContent = n.ssid;
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = n.active ? 'Connected' : '';
         const acts = document.createElement('div');
-        acts.style.display = 'flex';
-        acts.style.gap = '6px';
+        acts.className = 'acts';
         const jb = document.createElement('button');
-        jb.className = 'sec sm';
+        jb.className = 'btn btn-sm';
         jb.textContent = 'Join';
+        jb.hidden = Boolean(n.active);
         jb.onclick = () => connectSaved(n.ssid);
         const fb = document.createElement('button');
-        fb.className = 'dan sm';
+        fb.className = 'btn btn-sm btn-ghost';
         fb.textContent = 'Forget';
         fb.onclick = () => forgetWifi(n.ssid);
         acts.append(jb, fb);
-        row.append(left, acts);
+        row.append(left, meta, acts);
         el.appendChild(row);
       });
     } catch (_) {}
@@ -167,23 +182,23 @@
     const ssid = $('wSsid').value.trim();
     const pass = $('wPass').value;
     if (!ssid) {
-      toast('Enter an SSID first');
+      toast('Enter an SSID first.');
       return;
     }
     await api('./wifi/connect', { method: 'POST', body: new URLSearchParams({ ssid, pass }) });
-    toast('Connecting to ' + ssid + '...');
+    toast('Connecting to ' + ssid + '…');
     setTimeout(refreshAll, 3500);
   }
 
   async function connectSaved(ssid) {
     await api('./wifi/connect', { method: 'POST', body: new URLSearchParams({ ssid, useSaved: '1' }) });
-    toast('Switching to ' + ssid + '...');
+    toast('Switching to ' + ssid + '…');
     setTimeout(refreshAll, 3500);
   }
 
   async function forgetWifi(ssid) {
     await api('./wifi/forget', { method: 'POST', body: new URLSearchParams({ ssid }) });
-    toast('Forgot ' + ssid);
+    toast('Forgot ' + ssid + '.');
     loadSaved();
     refreshStatus();
   }
@@ -191,7 +206,7 @@
   async function applyPhrase() {
     const phrase = $('phraseIn').value.trim();
     if (!phrase) {
-      toast('Enter a binding phrase');
+      toast('Enter a binding phrase.');
       return;
     }
     const r = await api('./set-phrase', { method: 'POST', body: new URLSearchParams({ phrase }) });
@@ -204,21 +219,21 @@
       $('keyIn').value = bpKey;
     }
     $('phraseIn').value = '';
-    toast('ELRS UID updated: ' + fmtUid(d.uid));
+    toast('UID set to ' + fmtUid(d.uid) + '.');
     refreshStatus();
   }
 
   async function resetUid() {
-    if (!confirm('Clear synced ELRS UID and revert to MAC fallback?')) return;
+    if (!confirm('Clear the synced ELRS UID?')) return;
     await api('./reset-uid', { method: 'POST' });
-    toast('Synced UID cleared');
+    toast('UID cleared.');
     refreshStatus();
   }
 
   async function saveServer() {
     const q = new URLSearchParams({ host: $('sHost').value.trim(), port: $('sPort').value || '8090' });
     await api('./slaprf?' + q.toString());
-    toast('Server target saved');
+    toast('Server settings saved.');
     refreshStatus();
   }
 
@@ -226,33 +241,39 @@
     const u = $('aUser').value;
     const p = $('aPass').value;
     if (!u) {
-      toast('Enter username');
+      toast('Enter a username.');
       return;
     }
     const b64 = btoa(u + ':' + p);
     await api('./slaprf?' + new URLSearchParams({ auth: b64 }).toString());
     $('aPass').value = '';
-    toast('Server auth saved');
+    toast('Login saved.');
     refreshStatus();
   }
 
   async function clearAuth() {
     await api('./slaprf?auth=clear');
-    toast('Server auth cleared');
+    toast('Login cleared.');
     refreshStatus();
   }
 
   async function loadTrace() {
     try {
       const r = await api('./trace');
-      $('traceBox').textContent = await r.text();
+      $('traceBox').textContent = (await r.text()).trim() || 'No entries yet.';
     } catch (_) {}
+  }
+
+  function onFilePicked() {
+    const f = $('otaFile').files[0];
+    $('otaFileName').textContent = f ? f.name : 'Choose firmware file';
+    $('otaMsg').textContent = f ? Math.round(f.size / 1024) + ' KB' : 'No file selected';
   }
 
   function uploadOta() {
     const f = $('otaFile').files[0];
     if (!f) {
-      toast('Choose a .bin or .bin.gz file');
+      toast('Choose a .bin or .bin.gz file.');
       return;
     }
     const fd = new FormData();
@@ -260,7 +281,7 @@
     const xhr = new XMLHttpRequest();
     $('otaProg').style.display = 'block';
     $('otaBtn').disabled = true;
-    $('otaMsg').textContent = 'Uploading ' + f.name + '...';
+    $('otaMsg').textContent = 'Uploading…';
     xhr.open('POST', './update');
     if (bpKey) xhr.setRequestHeader('X-Backpack-Key', bpKey);
     xhr.upload.onprogress = (e) => {
@@ -274,32 +295,32 @@
       $('otaBtn').disabled = false;
       if (xhr.status === 200) {
         $('otaBar').style.width = '100%';
-        $('otaMsg').textContent = 'Flashed! Backpack rebooting...';
-        toast('Flashed! Rebooting...');
+        $('otaMsg').textContent = 'Flashed. Rebooting…';
+        toast('Flashed. Rebooting…');
         setTimeout(() => location.reload(), 8000);
       } else {
-        $('otaMsg').textContent = 'Flash failed (' + xhr.status + '): ' + xhr.responseText;
-        toast('OTA failed');
+        $('otaMsg').textContent = 'Failed (' + xhr.status + '): ' + xhr.responseText;
+        toast('Update failed.');
       }
     };
     xhr.onerror = () => {
       $('otaBtn').disabled = false;
-      $('otaMsg').textContent = 'Upload network error';
+      $('otaMsg').textContent = 'Network error during upload';
     };
     xhr.send(fd);
   }
 
   async function rebootBp() {
-    if (!confirm('Reboot the SlapRF backpack now?')) return;
+    if (!confirm('Reboot the backpack now?')) return;
     await api('./reboot', { method: 'POST' });
-    toast('Rebooting backpack...');
+    toast('Rebooting…');
     setTimeout(() => location.reload(), 6000);
   }
 
   async function factoryReset() {
-    if (!confirm('Factory reset wipes saved Wi-Fi, server host, and ELRS UID. Continue?')) return;
+    if (!confirm('Erase saved Wi-Fi, server settings and the ELRS UID?')) return;
     await api('./factory-reset', { method: 'POST' });
-    toast('Factory reset! Rebooting...');
+    toast('Reset. Rebooting…');
     setTimeout(() => location.reload(), 6000);
   }
 
@@ -335,6 +356,8 @@
       const el = $(id);
       if (el && el.addEventListener) el.addEventListener('click', map[id]);
     });
+    const file = $('otaFile');
+    if (file && file.addEventListener) file.addEventListener('change', onFilePicked);
   }
 
   const portalApi = {

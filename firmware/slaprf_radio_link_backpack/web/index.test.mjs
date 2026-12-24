@@ -133,7 +133,7 @@ test('source files are properly split into index.html, styles.css, and app.js', 
   assert.match(html, /<link rel="stylesheet" href="\.\/styles\.css" \/>/);
   assert.match(html, /<script src="\.\/app\.js"><\/script>/);
   assert.ok(!html.includes('<style>'), 'index.html should not inline CSS');
-  assert.ok(css.includes('--acc: #d9ff00'), 'styles.css should define SlapRF accent token');
+  assert.ok(css.includes('--accent: #d4ff3a'), 'styles.css should use SlapRF accent token');
   assert.doesNotThrow(() => new Function(appJs));
 });
 
@@ -166,10 +166,10 @@ test('refreshStatus renders SoftAP mode and unlocked UID cleanly', async () => {
   });
 
   await api.refreshStatus();
-  assert.equal(elements.get('linkPill').textContent, 'SOFTAP MODE');
+  assert.equal(elements.get('linkPill').textContent, 'Hotspot');
   assert.equal(elements.get('stWifi').textContent, 'SlapRF Link B607');
   assert.equal(elements.get('stUid').textContent, '44:F3:81:E2:9B:0D');
-  assert.equal(elements.get('lockBar').classList.contains('on'), false);
+  assert.equal(elements.get('lockBar').classList.contains('is-visible'), false);
 });
 
 test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', async () => {
@@ -202,12 +202,12 @@ test('LAN locked state shows lockBar and saveKey sends X-Backpack-Key header', a
   });
 
   await api.refreshStatus();
-  assert.equal(elements.get('lockBar').classList.contains('on'), true);
+  assert.equal(elements.get('lockBar').classList.contains('is-visible'), true);
   assert.equal(elements.get('stUid').textContent, 'Locked');
 
   elements.get('keyIn').value = '44:f3:81:e2:9b:0d';
   await api.saveKey();
-  assert.equal(elements.get('lockBar').classList.contains('on'), false);
+  assert.equal(elements.get('lockBar').classList.contains('is-visible'), false);
   assert.equal(elements.get('stUid').textContent, '44:F3:81:E2:9B:0D');
   assert.ok(calls.some((c) => c.headers['X-Backpack-Key'] === '44F381E29B0D'));
 });
@@ -227,7 +227,8 @@ test('Wi-Fi scan renders rows and clicking fills SSID', async () => {
   await api.scanWifi(true);
   const rows = elements.get('scanList').children;
   assert.equal(rows.length, 1);
-  assert.match(rows[0].querySelector('.nm').textContent, /SlapRF-Field/);
+  assert.equal(rows[0].querySelector('.nm').textContent, 'SlapRF-Field');
+  assert.equal(rows[0].querySelector('.meta').textContent, 'Saved · Secured · -55 dBm');
   rows[0].onclick();
   assert.equal(elements.get('wSsid').value, 'SlapRF-Field');
   assert.equal(elements.get('wPass')._focused, true);

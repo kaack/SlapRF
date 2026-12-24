@@ -3,130 +3,183 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>SlapRF Radio Link</title>
+  <meta name="color-scheme" content="dark light" />
+  <title>SlapRF Link</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="wrap">
-    <header class="hdr">
-      <div class="brand">
-        <div class="logo" aria-hidden="true">&#9889;</div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0.6 -1.1)"><path d="M18.21 16.30A8.2 8.2 0 1 1 13.30 5.79" stroke-width="2.15"/><circle cx="10.5" cy="13.5" r="1.8" fill="currentColor" stroke="none"/><path d="M10.5 13.5L15.2 9.8" stroke-width="2.15"/><path d="M15.77 7.22A8.2 8.2 0 0 1 18.70 13.50" stroke-width="2.15"/><path d="M17.64 4.36A11.6 11.6 0 0 1 22.09 13.90" stroke-width="2.15" opacity="0.65"/></g></svg>
+      </div>
+      <div class="brand-copy">
+        <div class="brand-name">SlapRF Link</div>
+        <div class="brand-sub" id="ver">Connecting…</div>
+      </div>
+    </div>
+    <span class="pill" id="linkPillWrap"><span class="dot" id="linkDot"></span><span id="linkPill">…</span></span>
+  </header>
+
+  <main class="page">
+    <section class="notice" id="lockBar">
+      <div class="notice-head">
+        <span class="dot is-live tone-warn"></span>
         <div>
-          <h1>SlapRF Radio Link</h1>
-          <small id="ver">Loading...</small>
+          <div class="notice-title">Admin controls locked</div>
+          <p>Enter this radio's 12-hex ELRS UID, or choose <b>Enable Backpack WiFi</b> in the ExpressLRS Lua script.</p>
         </div>
       </div>
-      <span class="pill" id="linkPill">...</span>
-    </header>
-
-    <section class="lockbar" id="lockBar">
-      <p>Admin controls are locked on LAN Wi-Fi. Enter your 12-hex ELRS UID key, or tap <b>Enable Backpack WiFi</b> in ExpressLRS Lua.</p>
-      <div class="row">
-        <input id="keyIn" placeholder="12-hex ELRS UID (e.g. 44F381E29B0D)" />
-        <button class="sm" id="unlockBtn" type="button">Unlock</button>
+      <div class="inline-form">
+        <input class="input mono" id="keyIn" placeholder="44F381E29B0D" autocomplete="off" spellcheck="false" />
+        <button class="btn btn-primary" id="unlockBtn" type="button">Unlock</button>
       </div>
     </section>
 
-    <section class="grid" aria-label="Backpack Status">
-      <div class="stat"><div class="k">Wi-Fi</div><div class="v" id="stWifi">--</div><div class="s" id="stWifiSub">--</div></div>
-      <div class="stat"><div class="k">SlapRF Server</div><div class="v" id="stSrv">--</div><div class="s" id="stSrvSub">--</div></div>
-      <div class="stat"><div class="k">ELRS UID</div><div class="v" id="stUid">Locked</div><div class="s" id="stUidSub">--</div></div>
-      <div class="stat"><div class="k">System</div><div class="v" id="stHeap">--</div><div class="s" id="stSaved">--</div></div>
+    <section class="stat-row" aria-label="Backpack status">
+      <div class="stat"><div class="stat-label">Wi-Fi</div><div class="stat-value" id="stWifi">—</div><div class="stat-sub mono" id="stWifiSub">—</div></div>
+      <div class="stat"><div class="stat-label">SlapRF server</div><div class="stat-value mono" id="stSrv">—</div><div class="stat-sub" id="stSrvSub">—</div></div>
+      <div class="stat"><div class="stat-label">ELRS UID</div><div class="stat-value mono" id="stUid">Locked</div><div class="stat-sub" id="stUidSub">—</div></div>
+      <div class="stat"><div class="stat-label">Memory</div><div class="stat-value mono" id="stHeap">—</div><div class="stat-sub" id="stSaved">—</div></div>
     </section>
 
-    <nav class="tabs" role="tablist">
-      <button class="tab on" type="button" data-tab="wifi">Wi-Fi</button>
-      <button class="tab" type="button" data-tab="elrs">ELRS &amp; Server</button>
-      <button class="tab" type="button" data-tab="tools">Firmware &amp; Tools</button>
+    <nav class="segmented" role="tablist" aria-label="Sections">
+      <button class="tab is-active" type="button" role="tab" data-tab="wifi">Wi-Fi</button>
+      <button class="tab" type="button" role="tab" data-tab="elrs">ELRS &amp; server</button>
+      <button class="tab" type="button" role="tab" data-tab="tools">Firmware</button>
     </nav>
 
-    <main>
-      <section class="pane on" id="pane-wifi">
-        <div class="card">
-          <div class="card-h">
-            <h2>Nearby 2.4 GHz Networks</h2>
-            <button class="sec sm" id="scanBtn" type="button">Scan</button>
+    <section class="pane is-active" id="pane-wifi">
+      <div class="card card-flush">
+        <div class="card-head">
+          <div>
+            <h2>Nearby networks</h2>
+            <p>2.4 GHz only. Select one to fill in the form below.</p>
           </div>
-          <div class="list" id="scanList"><div class="hint">Tap Scan to discover nearby 2.4 GHz networks.</div></div>
+          <button class="btn btn-sm" id="scanBtn" type="button">Scan</button>
         </div>
-        <div class="card">
-          <div class="card-h"><h2>Connect / Save Network</h2></div>
-          <label>2.4 GHz SSID<input id="wSsid" placeholder="Venue or Home Wi-Fi SSID" /></label>
-          <label>Password (leave blank for open or saved password)<input id="wPass" type="password" placeholder="Wi-Fi password" /></label>
-          <button id="joinWifiBtn" type="button">Save &amp; Connect</button>
-        </div>
-        <div class="card">
-          <div class="card-h">
-            <h2>Saved Networks</h2>
-            <button class="sec sm" id="refreshSavedBtn" type="button">Refresh</button>
-          </div>
-          <div class="list" id="savedList"><div class="hint">Loading...</div></div>
-        </div>
-      </section>
+        <div class="rows" id="scanList"><div class="empty"><div class="empty-body">Tap Scan to look for networks.</div></div></div>
+      </div>
 
-      <section class="pane" id="pane-elrs">
-        <div class="card">
-          <div class="card-h">
-            <h2>ELRS Radio Identity</h2>
-            <span class="pill" id="uidPill">--</span>
-          </div>
-          <div class="hint">Computed with the exact ExpressLRS MD5 binding phrase hash so SlapRF pairs this radio automatically.</div>
-          <label>Binding Phrase<input id="phraseIn" placeholder="e.g. my-binding-phrase" autocomplete="off" /></label>
-          <div class="row">
-            <button id="applyPhraseBtn" type="button">Apply Binding Phrase</button>
-            <button class="dan" id="resetUidBtn" type="button">Clear Synced UID</button>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Join a network</h2>
+            <p>Saved to the backpack. Leave the password blank for open or already-saved networks.</p>
           </div>
         </div>
-        <div class="card">
-          <div class="card-h"><h2>SlapRF Server Target</h2></div>
-          <label>Server IP / Hostname (blank = auto mDNS)<input id="sHost" placeholder="Auto-discover _slaprf._tcp" /></label>
-          <label>Server Port<input id="sPort" type="number" value="8090" /></label>
-          <button id="saveServerBtn" type="button">Save Server Target</button>
+        <div class="form-grid">
+          <label class="field"><span>SSID</span><input class="input" id="wSsid" placeholder="Venue or home Wi-Fi" autocomplete="off" /></label>
+          <label class="field"><span>Password</span><input class="input" id="wPass" type="password" placeholder="Optional" /></label>
         </div>
-        <div class="card">
-          <div class="card-h">
-            <h2>Server Basic Auth (Optional)</h2>
-            <span class="pill" id="authPill">None</span>
-          </div>
-          <div class="row">
-            <label>Username<input id="aUser" autocomplete="off" /></label>
-            <label>Password<input id="aPass" type="password" /></label>
-          </div>
-          <div class="row">
-            <button class="sec" id="saveAuthBtn" type="button">Save Auth</button>
-            <button class="dan" id="clearAuthBtn" type="button">Clear Auth</button>
-          </div>
-        </div>
-      </section>
+        <div class="actions"><button class="btn btn-primary" id="joinWifiBtn" type="button">Save &amp; connect</button></div>
+      </div>
 
-      <section class="pane" id="pane-tools">
-        <div class="card">
-          <div class="card-h">
-            <h2>OTA Firmware Update</h2>
-            <span class="pill acc">.bin / .bin.gz</span>
+      <div class="card card-flush">
+        <div class="card-head">
+          <div><h2>Saved networks</h2></div>
+          <button class="btn btn-sm btn-ghost" id="refreshSavedBtn" type="button">Refresh</button>
+        </div>
+        <div class="rows" id="savedList"><div class="empty"><div class="empty-body">No saved networks loaded.</div></div></div>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-elrs">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Radio identity</h2>
+            <p>Hashed with the ExpressLRS binding-phrase algorithm so SlapRF can pair this radio to your pilot profile.</p>
           </div>
+          <span class="badge" id="uidPill">—</span>
+        </div>
+        <label class="field"><span>Binding phrase</span><input class="input" id="phraseIn" placeholder="Your ELRS binding phrase" autocomplete="off" spellcheck="false" /></label>
+        <div class="actions">
+          <button class="btn btn-danger" id="resetUidBtn" type="button">Clear UID</button>
+          <button class="btn btn-primary" id="applyPhraseBtn" type="button">Apply phrase</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>SlapRF server</h2>
+            <p>Leave the host blank to auto-discover over mDNS.</p>
+          </div>
+        </div>
+        <div class="form-grid form-grid-host">
+          <label class="field"><span>Host</span><input class="input mono" id="sHost" placeholder="Auto" autocomplete="off" spellcheck="false" /></label>
+          <label class="field"><span>Port</span><input class="input mono" id="sPort" type="number" value="8090" /></label>
+        </div>
+        <div class="actions"><button class="btn btn-primary" id="saveServerBtn" type="button">Save</button></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Server login</h2>
+            <p>Only needed if SlapRF has authentication enabled.</p>
+          </div>
+          <span class="badge" id="authPill">None</span>
+        </div>
+        <div class="form-grid">
+          <label class="field"><span>Username</span><input class="input" id="aUser" autocomplete="off" /></label>
+          <label class="field"><span>Password</span><input class="input" id="aPass" type="password" /></label>
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost" id="clearAuthBtn" type="button">Clear</button>
+          <button class="btn btn-primary" id="saveAuthBtn" type="button">Save</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-tools">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Firmware update</h2>
+            <p>Upload a SlapRF Link build (<span class="mono">.bin</span> or <span class="mono">.bin.gz</span>).</p>
+          </div>
+        </div>
+        <label class="dropzone" for="otaFile">
           <input type="file" id="otaFile" accept=".bin,.gz" />
-          <div class="prog" id="otaProg"><div id="otaBar"></div></div>
-          <div class="hint" id="otaMsg">Upload compiled SlapRF-Link ESP8285 firmware.</div>
-          <button id="otaBtn" type="button">Upload &amp; Flash</button>
+          <span class="dropzone-title" id="otaFileName">Choose firmware file</span>
+          <span class="dropzone-sub" id="otaMsg">No file selected</span>
+        </label>
+        <div class="progress" id="otaProg"><div id="otaBar"></div></div>
+        <div class="actions"><button class="btn btn-primary" id="otaBtn" type="button">Upload &amp; flash</button></div>
+      </div>
+
+      <div class="card card-flush">
+        <div class="card-head">
+          <div><h2>Trace log</h2></div>
+          <button class="btn btn-sm btn-ghost" id="refreshTraceBtn" type="button">Refresh</button>
         </div>
-        <div class="card">
-          <div class="card-h">
-            <h2>Live Backpack Trace</h2>
-            <button class="sec sm" id="refreshTraceBtn" type="button">Refresh</button>
-          </div>
-          <pre id="traceBox">(tap Refresh)</pre>
-        </div>
-        <div class="card">
-          <div class="card-h"><h2>Device Maintenance</h2></div>
+        <pre class="log" id="traceBox">No entries loaded.</pre>
+      </div>
+
+      <div class="card card-flush">
+        <div class="card-head"><div><h2>Device</h2></div></div>
+        <div class="rows">
           <div class="row">
-            <button class="sec" id="rebootBtn" type="button">Reboot Backpack</button>
-            <button class="dan" id="factoryResetBtn" type="button">Factory Reset</button>
+            <div class="row-main">
+              <div class="row-title">Reboot</div>
+              <div class="row-sub">Restart the backpack. Settings are kept.</div>
+            </div>
+            <button class="btn btn-sm" id="rebootBtn" type="button">Reboot</button>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-title">Factory reset</div>
+              <div class="row-sub">Erases saved Wi-Fi, server settings and the ELRS UID.</div>
+            </div>
+            <button class="btn btn-sm btn-danger" id="factoryResetBtn" type="button">Reset</button>
           </div>
         </div>
-      </section>
-    </main>
-  </div>
+      </div>
+    </section>
+  </main>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="./app.js"></script>
 </body>
