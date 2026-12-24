@@ -231,6 +231,8 @@ end
 local function setToast(msg, dur)
   toastMsg = msg
   toastUntil = getTime() + (dur or 150)
+  wifiMgr.wasToastOn = (msg ~= nil and msg ~= "")
+  uiDirty = true
 end
 
 local function isLinkOnline(now)
@@ -1328,12 +1330,16 @@ end
 
 local function addBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, smallFont, radius, outerBg)
   local idx = #buttons + 1
-  buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn }
-  local bCol = (focusIdx == idx) and C_ACCENT or (bord or C_BORD_HI)
   local rad = radius or (h < 34 and 5 or 8)
-  drawBox(x, y, w, h, bg, bCol, rad, outerBg)
   local fh = smallFont and FH_SML or FH_STD
-  lcd.drawText(x + math.floor(w / 2), vcenter(y, h, fh), lbl, btnTextFlags(fg, smallFont))
+  local tx, ty, tfl = x + math.floor(w / 2), vcenter(y, h, fh), btnTextFlags(fg, smallFont)
+  local defBord = bord or C_BORD_HI
+  local function paint(foc)
+    drawBox(x, y, w, h, bg, foc and C_ACCENT or defBord, rad, outerBg)
+    lcd.drawText(tx, ty, lbl, tfl)
+  end
+  buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, repaint=paint }
+  paint(focusIdx == idx)
 end
 
 local function drawSegmentedTabs(tabs, activeIdx, onSelect, startX, totalW)
@@ -1355,24 +1361,28 @@ local drawChevron = _P.drawChevron
 local function addNavBtn(x, y, w, h, lbl, chevDir, bg, fg, bord, fn, hitKey, smallFont, radius, outerBg, disabled)
   local rad = radius or (h < 34 and 5 or 8)
   local bBg = disabled and C_DIS_BG or bg
-  local bCol = disabled and C_DIS_BORD or (bord or C_BORD_HI)
+  local defBord = disabled and C_DIS_BORD or (bord or C_BORD_HI)
   local tFg = disabled and C_DIS_TEXT or fg
+  local cy = y + math.floor(h / 2)
+  local function paint(foc)
+    drawBox(x, y, w, h, bBg, (foc and not disabled) and C_ACCENT or defBord, rad, outerBg)
+    if lbl == "" then
+      drawChevron(x + math.floor(w / 2), cy, chevDir, 5, tFg)
+    else
+      local fh = smallFont and FH_SML or FH_STD
+      local textShift = (chevDir < 0) and 6 or -6
+      lcd.drawText(x + math.floor(w / 2) + textShift, vcenter(y, h, fh), lbl, btnTextFlags(tFg, smallFont))
+      local chevX = (chevDir < 0) and (x + 11) or (x + w - 12)
+      drawChevron(chevX, cy, chevDir, smallFont and 4 or 5, tFg)
+    end
+  end
   if not disabled then
     local idx = #buttons + 1
-    buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl ~= "" and lbl or (hitKey or "NAV"), target=hitKey or lbl, action=fn }
+    buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl ~= "" and lbl or (hitKey or "NAV"), target=hitKey or lbl, action=fn, repaint=paint }
     if lbl == "" and chevDir < 0 then buttons[idx].isBack = true end
-    if focusIdx == idx then bCol = C_ACCENT end
-  end
-  drawBox(x, y, w, h, bBg, bCol, rad, outerBg)
-  local cy = y + math.floor(h / 2)
-  if lbl == "" then
-    drawChevron(x + math.floor(w / 2), cy, chevDir, 5, tFg)
+    paint(focusIdx == idx)
   else
-    local fh = smallFont and FH_SML or FH_STD
-    local textShift = (chevDir < 0) and 6 or -6
-    lcd.drawText(x + math.floor(w / 2) + textShift, vcenter(y, h, fh), lbl, btnTextFlags(tFg, smallFont))
-    local chevX = (chevDir < 0) and (x + 11) or (x + w - 12)
-    drawChevron(chevX, cy, chevDir, smallFont and 4 or 5, tFg)
+    paint(false)
   end
 end
 
@@ -1382,26 +1392,27 @@ local measureTextW = _P.measureTextW
 
 local function addIconBtn(x, y, w, h, lbl, iconKind, iconCol, bg, fg, bord, fn, hitKey, smallFont, radius, outerBg)
   local idx = #buttons + 1
-  buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn }
-  local bCol = (focusIdx == idx) and C_ACCENT or (bord or C_BORD_HI)
   local rad = radius or (h < 34 and 5 or 8)
-  drawBox(x, y, w, h, bg, bCol, rad, outerBg)
   local fh = smallFont and FH_SML or FH_STD
-  if iconKind and iconKind ~= "" then
-    local szFl = BOLD
-    if smallFont then szFl = SMLSIZE end
-    local textW = measureTextW(lbl, szFl, smallFont)
-    local isLg = (h >= 38)
-    local iconW, gap = isLg and 16 or 11, 10
-    local totalW = iconW + gap + textW
-    local startX = math.max(x + 6, x + math.floor((w - totalW) / 2))
-    local iCol = iconCol or fg
-    if (iCol == C_ACCENT or iCol == C_BAD) and focusIdx ~= idx then iCol = C_TEXT2 end
-    drawBtnIcon(startX + math.floor(iconW / 2), y + math.floor(h / 2), iconKind, iCol, bg, isLg)
-    lcd.drawText(startX + iconW + gap, vcenter(y, h, fh), lbl, fg + szFl)
-  else
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, fh), lbl, btnTextFlags(fg, smallFont))
+  local defBord = bord or C_BORD_HI
+  local hasIcon = (iconKind and iconKind ~= "")
+  local szFl = smallFont and SMLSIZE or BOLD
+  local isLg = (h >= 38)
+  local iconW, gap = isLg and 16 or 11, 10
+  local startX = hasIcon and math.max(x + 6, x + math.floor((w - (iconW + gap + measureTextW(lbl, szFl, smallFont))) / 2)) or 0
+  local function paint(foc)
+    drawBox(x, y, w, h, bg, foc and C_ACCENT or defBord, rad, outerBg)
+    if hasIcon then
+      local iCol = iconCol or fg
+      if (iCol == C_ACCENT or iCol == C_BAD) and not foc then iCol = C_TEXT2 end
+      drawBtnIcon(startX + math.floor(iconW / 2), y + math.floor(h / 2), iconKind, iCol, bg, isLg)
+      lcd.drawText(startX + iconW + gap, vcenter(y, h, fh), lbl, fg + szFl)
+    else
+      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, fh), lbl, btnTextFlags(fg, smallFont))
+    end
   end
+  buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, repaint=paint }
+  paint(focusIdx == idx)
 end
 
 local drawDotsText = _P.drawDotsText
@@ -1422,16 +1433,20 @@ end
 
 local function addPillBtn(x, y, w, h, lbl, bg, fg, bord, fn, hitKey, outerBg, tiny, dotPhase)
   local idx = #buttons + 1
-  buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn }
-  local bCol = (focusIdx == idx) and C_ACCENT or (bord or C_BORD_HI)
-  drawBox(x, y, w, h, bg, bCol, 5, outerBg or C_SURF)
-  if dotPhase ~= nil then
-    drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, dotPhase, fg, SMLSIZE, true)
-  elseif tiny and TINSIZE then
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), lbl, fg + CENTER + TINSIZE)
-  else
-    lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, fg + CENTER + SMLSIZE)
+  local defBord = bord or C_BORD_HI
+  local outBg = outerBg or C_SURF
+  local function paint(foc)
+    drawBox(x, y, w, h, bg, foc and C_ACCENT or defBord, 5, outBg)
+    if dotPhase ~= nil then
+      drawDotsText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, dotPhase, fg, SMLSIZE, true)
+    elseif tiny and TINSIZE then
+      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_TIN), lbl, fg + CENTER + TINSIZE)
+    else
+      lcd.drawText(x + math.floor(w / 2), vcenter(y, h, FH_SML), lbl, fg + CENTER + SMLSIZE)
+    end
   end
+  buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, repaint=(dotPhase == nil and paint or nil) }
+  paint(focusIdx == idx)
 end
 
 local function drawHomeTile(x, y, w, h, title, sub, badgeTxt, badgeCol, badgeBg, badgeBord, accentBar, isNav, fn, hitKey, disabled)
@@ -1520,9 +1535,9 @@ local function drawColorUI(now)
   local _ovOpen = (isOfflineOverlayActive(now) or (me.dncConfirm ~= nil) or (errModal ~= nil) or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
-  lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C_BG)
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawLine(0, 36, LCD_W, 36, SOLID, C_BORDER)
+  lcd.drawFilledRectangle(0, 37, LCD_W, LCD_H - 37, C_BG)
 
   local function performRaceCheckout(goClaimAfter)
     me.dncConfirm = nil
@@ -1999,11 +2014,14 @@ local function drawColorUI(now)
     if unifiedMode and canDirect then
       local sx, sw = 262, 112
       local idx = #buttons + 1
-      buttons[idx] = { x = sx, y = 6, w = sw, h = 24, label = "DIRECTOR VIEW", target = "ROLE_SWITCH", action = function() switchViewReq = "SWITCH_TO_DIR" end }
-      drawBox(sx, 6, sw, 24, C_BG, (focusIdx == idx) and C_ACCENT or C_BORDER, 5, C_SURF)
-      drawBox(sx + 54, 8, 56, 20, C_SURF3, C_BORD_HI, 4, C_BG)
-      lcd.drawText(sx + 28, vcenter(8, 20, FH_SML), "DIR", C_MUTED + CENTER + SMLSIZE)
-      lcd.drawText(sx + 82, vcenter(8, 20, FH_SML), "PILOT", C_TEXT + CENTER + SMLSIZE)
+      local function paintRole(foc)
+        drawBox(sx, 6, sw, 24, C_BG, foc and C_ACCENT or C_BORDER, 5, C_SURF)
+        drawBox(sx + 54, 8, 56, 20, C_SURF3, C_BORD_HI, 4, C_BG)
+        lcd.drawText(sx + 28, vcenter(8, 20, FH_SML), "DIR", C_MUTED + CENTER + SMLSIZE)
+        lcd.drawText(sx + 82, vcenter(8, 20, FH_SML), "PILOT", C_TEXT + CENTER + SMLSIZE)
+      end
+      buttons[idx] = { x = sx, y = 6, w = sw, h = 24, label = "DIRECTOR VIEW", target = "ROLE_SWITCH", repaint = paintRole, action = function() switchViewReq = "SWITCH_TO_DIR" end }
+      paintRole(focusIdx == idx)
     end
     drawPill(382, 6, 90, 24, me.ch, me.ch ~= "--" and C_SEM.revFg or C_MUTED, me.ch ~= "--" and C_SEM.revBg or C_SURF2, me.ch ~= "--" and C_SEM.revBd or C_BORDER, C_SURF)
 
@@ -2032,12 +2050,15 @@ local function drawColorUI(now)
       local ry = 42 + (i - 1) * 41
       local idx = #buttons + 1
       local actFn = mr[3]
-      buttons[idx] = { x = 8, y = ry, w = LCD_W - 16, h = 36, label = mr[1], target = mr[4], action = function() savedMenuFocus = idx; actFn() end }
-      local foc = (focusIdx == idx)
-      drawBox(8, ry, LCD_W - 16, 36, C_SURF, foc and C_BORD_HI or C_BORDER, 7)
-      lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_BORDER)
-      lcd.drawText(24, vcenter(ry, 36, FH_STD), mr[1], C_TEXT + BOLD)
-      lcd.drawText(LCD_W - 20, vcenter(ry, 36, FH_SML), mr[2], C_TEXT2 + RIGHT + SMLSIZE)
+      local titleTxt, badgeTxt = mr[1], mr[2]
+      local function paintRow(foc)
+        drawBox(8, ry, LCD_W - 16, 36, C_SURF, foc and C_BORD_HI or C_BORDER, 7)
+        lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_BORDER)
+        lcd.drawText(24, vcenter(ry, 36, FH_STD), titleTxt, C_TEXT + BOLD)
+        lcd.drawText(LCD_W - 20, vcenter(ry, 36, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
+      end
+      buttons[idx] = { x = 8, y = ry, w = LCD_W - 16, h = 36, label = titleTxt, target = mr[4], repaint = paintRow, action = function() savedMenuFocus = idx; actFn() end }
+      paintRow(focusIdx == idx)
     end
 
   elseif tab == 1 then
@@ -2516,12 +2537,13 @@ local function handleEvents(event, touch)
     return false
   end
   if modal then
-    if event == EVT_VIRTUAL_EXIT then modal = nil; return false end
-    if event == EVT_VIRTUAL_NEXT then modal.sel = (modal.sel % #modal.items) + 1; return false end
-    if event == EVT_VIRTUAL_PREV then modal.sel = ((modal.sel - 2) % #modal.items) + 1; return false end
+    if event == EVT_VIRTUAL_EXIT then modal = nil; uiDirty = true; return false end
+    if event == EVT_VIRTUAL_NEXT then modal.sel = (modal.sel % #modal.items) + 1; uiDirty = true; return false end
+    if event == EVT_VIRTUAL_PREV then modal.sel = ((modal.sel - 2) % #modal.items) + 1; uiDirty = true; return false end
     if event == EVT_VIRTUAL_ENTER then
       local it = modal.items[modal.sel]
       modal = nil
+      uiDirty = true
       if it and it.fn then it.fn() end
       return false
     end
@@ -2679,21 +2701,22 @@ local function handleEvents(event, touch)
     end
     return false
   elseif event == EVT_VIRTUAL_NEXT and #buttons > 0 then
-    uiDirty = true
     local curB = buttons[focusIdx]
     if listActive == "claim" then
       if curB and curB.isClaimRow and curB.rowPos == 5 and (me.claimScroll or 0) + 5 < (me.claimTotal or 0) then
         me.claimScroll = (me.claimScroll or 0) + 1
+        uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
     elseif listActive == "queue" then
       local aq = activeQ()
       if (me.qCellFirstBtn or 0) == 0 then
-        if me.qCanDown then aq.scroll = aq.scroll + 1; lastPollTick = 0 end
+        if me.qCanDown then aq.scroll = aq.scroll + 1; lastPollTick = 0; uiDirty = true end
       elseif curB and curB.isQueueCell and curB.qRow == (me.qVisRows or 5) and focusIdx == me.qCellLastBtn and me.qCanDown then
         aq.scroll = aq.scroll + 1
         lastPollTick = 0
+        uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
@@ -2702,26 +2725,28 @@ local function handleEvents(event, touch)
       if (me.statScroll or 0) < maxSc then
         me.statScroll = (me.statScroll or 0) + 1
         lastPollTick = 0
+        uiDirty = true
       end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
     end
   elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
-    uiDirty = true
     local curB = buttons[focusIdx]
     if listActive == "claim" then
       if curB and curB.isClaimRow and curB.rowPos == 1 and (me.claimScroll or 0) > 0 then
         me.claimScroll = (me.claimScroll or 0) - 1
+        uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
     elseif listActive == "queue" then
       local aq = activeQ()
       if (me.qCellFirstBtn or 0) == 0 then
-        if aq.scroll > 0 then aq.scroll = aq.scroll - 1; lastPollTick = 0 end
+        if aq.scroll > 0 then aq.scroll = aq.scroll - 1; lastPollTick = 0; uiDirty = true end
       elseif curB and curB.isQueueCell and curB.qRow == 1 and focusIdx == me.qCellFirstBtn and aq.scroll > 0 then
         aq.scroll = aq.scroll - 1
         lastPollTick = 0
+        uiDirty = true
       else
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
@@ -2729,6 +2754,7 @@ local function handleEvents(event, touch)
       if (me.statScroll or 0) > 0 then
         me.statScroll = (me.statScroll or 0) - 1
         lastPollTick = 0
+        uiDirty = true
       end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
@@ -2797,7 +2823,8 @@ end
 
 local function run(event, touch)
   if event == nil then return 2 end
-  if event ~= 0 and (not EVT_TOUCH_SLIDE or event ~= EVT_TOUCH_SLIDE) and (not EVT_TOUCH_FIRST or event ~= EVT_TOUCH_FIRST) and (not wifiMgr.swallowTouchEnd) then
+  local isWheelStep = (event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV)
+  if event ~= 0 and (not isWheelStep) and (not EVT_TOUCH_SLIDE or event ~= EVT_TOUCH_SLIDE) and (not EVT_TOUCH_FIRST or event ~= EVT_TOUCH_FIRST) and (not wifiMgr.swallowTouchEnd) then
     uiDirty = true
   end
   local now = getTime()
@@ -2819,6 +2846,7 @@ local function run(event, touch)
     drawColorSplashScreen(now)
     return 0
   end
+  local prevFocus = focusIdx
   if handleEvents(event, touch) then return 1 end
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   if unifiedMode then
@@ -2826,7 +2854,22 @@ local function run(event, touch)
     if not me.raceConfirmed then return "BACK_TO_EVENTS" end
   end
   if (now - bootTick) >= 12 then pollTelemetry() end
-  local now = getTime()
+  now = getTime()
+  local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
+  if toastOn ~= (wifiMgr.wasToastOn == true) then
+    wifiMgr.wasToastOn = toastOn
+    uiDirty = true
+  end
+  local alertOn = (now < (alertFlashUntil or 0))
+  if alertOn ~= (wifiMgr.wasAlertOn == true) then
+    wifiMgr.wasAlertOn = alertOn
+    uiDirty = true
+  end
+  local refOn = (now < (wifiMgr.refreshUntilTick or 0))
+  if refOn ~= (wifiMgr.wasRefOn == true) then
+    wifiMgr.wasRefOn = refOn
+    uiDirty = true
+  end
   if kbMode then
     local bp = math.floor(now / 45) % 2
     if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
@@ -2839,11 +2882,29 @@ local function run(event, touch)
       wifiMgr.kbPeekUntil = 0
       uiDirty = true
     end
+    if IS_COLOR and isWheelStep and (not uiDirty) and focusIdx ~= prevFocus then
+      if _P.tryFastFocus(buttons, prevFocus, focusIdx) then return 0 end
+      uiDirty = true
+    end
     if IS_COLOR and not uiDirty then
       return 0
     end
-  elseif IS_COLOR and not uiDirty and (now - lastDrawTick) < (((now < (toastUntil or 0) + 10 or wifiMgr.open or isDiscoveringInitial() or isOfflineOverlayActive(now) or errModal ~= nil) or (tab == 1 and me.heatRunning)) and 20 or 100) then
-    return 0
+  else
+    if IS_COLOR and isWheelStep and (not uiDirty) and focusIdx ~= prevFocus then
+      if _P.tryFastFocus(buttons, prevFocus, focusIdx) then return 0 end
+      uiDirty = true
+    end
+    if IS_COLOR and not uiDirty then
+      local animPeriod = ((tab == 1 and me.heatRunning) and 50)
+        or ((refOn
+             or (wifiMgr.open and (wifiMgr.scanning or wifiMgr.connecting or (wifiMgr.joinPhase or 0) > 0))
+             or isDiscoveringInitial()
+             or (isOfflineOverlayActive(now) and now < (wifiMgr.retryUntilTick or 0))) and 25)
+        or nil
+      if not animPeriod or (now - lastDrawTick) < animPeriod then
+        return 0
+      end
+    end
   end
   uiDirty = false
   lastDrawTick = now

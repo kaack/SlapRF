@@ -208,15 +208,16 @@ test("Practice Director Run clock runs smoothly natively and freezes when paused
   drawn = captureDrawText(function() pd.run(0, nil) end)
   assertTrue(string.find(table.concat(drawn), "02:29", 1, true) ~= nil, "native local clock should tick smoothly to 02:29")
 
-  -- Pause session at 02:29 -> advancing another 200 ticks must stay frozen at 02:29
+  -- Pause session at 02:29 -> advancing another 200 ticks must stay frozen at 02:29 (zero idle redraws while paused)
   local dp = { 0xEA, 0xCE, 0x53, 0x13, 0x02, 0, 149, 0, 2, 0, 1, 0 }
   for i = 13, 56 do dp[i] = 0 end
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dp }
   nowTick = nowTick + 20
-  pd.run(0, nil)
-  nowTick = nowTick + 200
   drawn = captureDrawText(function() pd.run(0, nil) end)
-  assertTrue(string.find(table.concat(drawn), "02:29", 1, true) ~= nil, "paused clock must stay frozen at 02:29")
+  assertTrue(string.find(table.concat(drawn), "02:29", 1, true) ~= nil, "paused clock must render 02:29")
+  nowTick = nowTick + 200
+  local idleDrawn = captureDrawText(function() pd.run(0, nil) end)
+  assertEq(#idleDrawn, 0, "paused Run screen must do zero idle redraws so 02:29 stays frozen in retained framebuffer")
 
   -- Tap CLEAR button (x=382..472, y=5..31) -> must open CLEAR ALL LAPS? confirmation modal
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dp }

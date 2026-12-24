@@ -103,14 +103,10 @@ test("Channels Band Picker modal and navStack return from Channels -> My Practic
   pp.run(EVT_TOUCH_TAP, { x = 350, y = 210 }) -- RELEASE
   nowTick = nowTick + 20
   pp.run(0, nil)
-  pp.run(EVT_TOUCH_TAP, { x = 350, y = 210 }) -- PICK CHANNEL
-  nowTick = nowTick + 20
-  local drawn = captureDrawText(function() pp.run(0, nil) end)
-  assertContains(drawn, "Channels", "PICK CHANNEL should navigate to Channels")
-  pp.run(EVT_VIRTUAL_EXIT, nil)
-  nowTick = nowTick + 20
-  drawn = captureDrawText(function() pp.run(0, nil) end)
-  assertContains(drawn, "My Practice", "RTN from Channels should pop back to My Practice")
+  local drawn = captureDrawText(function() pp.run(EVT_TOUCH_TAP, { x = 350, y = 210 }) end) -- PICK CHANNEL
+  assertContains(drawn, "Channels", "PICK CHANNEL should navigate to Channels immediately")
+  drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_EXIT, nil) end)
+  assertContains(drawn, "My Practice", "RTN from Channels should pop back to My Practice immediately")
 end)
 
 test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and CLEAR modal", function()
@@ -140,9 +136,7 @@ test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and
   pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
-  pp.run(EVT_VIRTUAL_ENTER, nil)
-  nowTick = nowTick + 20
-  local drawn = captureDrawText(function() pp.run(0, nil) end)
+  local drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_ENTER, nil) end)
   assertContains(drawn, "DELETE L1", "contextual pill should show DELETE L1 when Lap 1 is scratched")
   assertNotContains(drawn, "CLEAR ALL", "CLEAR ALL should not show alongside DELETE L1")
   assertNotContains(drawn, "TOP", "TOP should not show alongside DELETE L1")
@@ -164,25 +158,18 @@ test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h6 }
   nowTick = nowTick + 20
   pp.run(0, nil)
-  for _ = 1, 5 do pp.run(EVT_VIRTUAL_NEXT, nil) end
-  nowTick = nowTick + 20
-  drawn = captureDrawText(function() pp.run(0, nil) end)
+  for _ = 1, 4 do pp.run(EVT_VIRTUAL_NEXT, nil) end
+  drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_NEXT, nil) end)
   assertContains(drawn, "Laps", "scrolling across Break row should stay on Laps page")
 
-  pp.run(EVT_VIRTUAL_EXIT, nil)
-  nowTick = nowTick + 20
-  drawn = captureDrawText(function() pp.run(0, nil) end)
+  drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_EXIT, nil) end)
   assertContains(drawn, "Laps", "first RTN should exit Laps table, not leave Laps page")
 
   -- Scrolled down -> contextual pill is TOP; tapping TOP jumps to top and morphs pill to CLEAR ALL
   assertContains(drawn, "TOP", "contextual pill should show TOP when scrolled down")
-  pp.run(EVT_TOUCH_TAP, { x = 225, y = 18 })
-  nowTick = nowTick + 20
-  drawn = captureDrawText(function() pp.run(0, nil) end)
+  drawn = captureDrawText(function() pp.run(EVT_TOUCH_TAP, { x = 225, y = 18 }) end)
   assertContains(drawn, "CLEAR ALL", "contextual pill should morph to CLEAR ALL at top")
-  pp.run(EVT_TOUCH_TAP, { x = 208, y = 18 })
-  nowTick = nowTick + 20
-  drawn = captureDrawText(function() pp.run(0, nil) end)
+  drawn = captureDrawText(function() pp.run(EVT_TOUCH_TAP, { x = 208, y = 18 }) end)
   assertContains(drawn, "CLEAR YOUR LAPS?", "CLEAR ALL pill should open confirmation modal")
   pp.run(EVT_VIRTUAL_EXIT, nil)
 end)

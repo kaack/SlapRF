@@ -6,16 +6,36 @@ local FH_STD = 17
 local FH_SML = 16
 local FH_TIN = 10
 
+local mfloor, mabs, mmax, mmin = math.floor, math.abs, math.max, math.min
+local matan2 = math.atan2 or math.atan
+local sbyte, ssub, srep, sfmt = string.byte, string.sub, string.rep, string.format
+local widthCache = {}
+local widthCacheCnt = 0
+
 function M.vcenter(y, h, fh)
-  return y + math.floor((h - fh) / 2)
+  return y + mfloor((h - fh) / 2)
 end
 
 function M.measureTextW(txt, szFl, smallFont)
-  if lcd.sizeText then
-    local w = lcd.sizeText(txt, szFl)
-    if type(w) == "number" and w > 0 then return w end
+  local s = tostring(txt or "")
+  if s == "" then return 0 end
+  local sz = lcd.sizeText
+  if sz then
+    local k = tostring(szFl or 0) .. "\0" .. s
+    local hit = widthCache[k]
+    if hit then return hit end
+    local w = sz(s, szFl)
+    if type(w) == "number" and w > 0 then
+      if widthCacheCnt >= 256 then
+        widthCache = {}
+        widthCacheCnt = 0
+      end
+      widthCache[k] = w
+      widthCacheCnt = widthCacheCnt + 1
+      return w
+    end
   end
-  return math.floor(#txt * (smallFont and 7.5 or 9.0))
+  return mfloor(#s * (smallFont and 7.5 or 9.0))
 end
 
 -- Short audible click so every tap / ENTER on a button confirms it registered.
@@ -27,15 +47,56 @@ function M.fire(b, touch)
   b.action(touch)
 end
 
--- Returns false when frame `d` is byte-identical to the last frame seen for the same page id,
--- so apps can skip full-screen LVGL redraws for unchanged server telemetry.
+-- Fast partial focus repaint: when only `focusIdx` moved on a jog-wheel step and both old & new
+-- controls expose a self-contained `.repaint(focused)` closure, repaint just those two controls
+-- (~4 LVGL ops / <3 ms) instead of re-rasterizing the entire 480x272 screen (~180 ms).
+function M.tryFastFocus(buttons, prevFocus, newFocus)
+  if prevFocus == newFocus or not buttons or newFocus <= 0 then return false end
+  local bNew = buttons[newFocus]
+  if not bNew or not bNew.repaint then return false end
+  local bOld = (prevFocus and prevFocus > 0) and buttons[prevFocus] or nil
+  if prevFocus and prevFocus > 0 and (not bOld or not bOld.repaint) then return false end
+  if bOld then bOld.repaint(false) end
+  bNew.repaint(true)
+  return true
+end
+
+-- Returns false when frame `d` is identical to the last frame seen for the same (page, subpage/chunk),
+-- ignoring invisible Wi-Fi RSSI beacon jitter on PAGE_BP_LINK (0x10) while Wi-Fi Manager is closed.
 function M.frameChanged(store, d)
   if not d or not store then return true end
+  local pg = d[4] or 0
+  local b5 = d[5] or 0
+  local b6 = d[6] or 0
+  local sub = 0
+  if pg == 0x12 then
+    sub = (b5 == 0x10) and (0x1000 + (d[13] or 0)) or (b5 * 256 + ((b5 >= 0x80) and (d[8] or 0) or (b6 % 128)))
+  elseif pg == 0x1D then
+    sub = d[8] or 0
+  elseif pg == 0x18 then
+    sub = ((b5 >= 0x80) and ((b5 % 64 >= 32 and 128 or 64) + (d[11] or 0)) or b6)
+  elseif pg == 0x17 or pg == 0x15 or pg == 0x19 then
+    sub = (b6 == 0xFC or b6 == 0xFE or b6 == 0xFF) and (b6 * 256 + b5) or (b5 >= 0x80 and (b5 % 64) or 0)
+  elseif pg == 0x13 or pg == 0x14 then
+    sub = (pg == 0x14 and b5 == 0xFE) and (0xFE00 + (d[13] or 0)) or (b5 * 256 + (b6 % 128))
+  elseif pg == 0x16 then
+    sub = (d[8] or 0) + (d[9] or 0) * 256
+  elseif pg == 0x1A then
+    sub = b6
+  elseif pg == 0x1C then
+    sub = ((b5 >= 0x80) and 128 or 0) + (d[8] or 0)
+  elseif pg == 0x0F then
+    sub = d[8] or 0
+  end
+  local skipBpRssi = (pg == 0x10 and not store.open)
   local s = #d
-  for i = 4, #d do s = (s * 31 + (d[i] or 0)) % 2147483629 end
+  for i = 4, #d do
+    local v = (skipBpRssi and i == 6) and 0 or (d[i] or 0)
+    s = (s * 31 + v) % 2147483629
+  end
   local sums = store.fsum
   if not sums then sums = {}; store.fsum = sums end
-  local k = d[4] or 0
+  local k = pg * 65536 + sub
   if sums[k] == s then return false end
   sums[k] = s
   return true
@@ -43,52 +104,40 @@ end
 
 function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter)
   if w <= 0 or h <= 0 then return end
+  local fillRect = lcd.drawFilledRectangle
   local rad = r or 7
   local bCol = bord or bg
-  if bCol ~= bg and w > 2 and h > 2 then
-    lcd.drawFilledRectangle(x, y, w, h, bCol)
-    lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, bg)
-  else
-    lcd.drawFilledRectangle(x, y, w, h, bg)
-  end
-  local pt = lcd.drawPoint
-  if not pt then return end
-  local round = (rad > 1 and w >= 8 and h >= 8)
-  if not round then return end
   local x1 = x + w - 1
   local y1 = y + h - 1
-  local out = outerBg or defaultOuter or 0
-  if rad >= 6 then
-    pt(x,     y,     out); pt(x1,     y,     out)
-    pt(x + 1, y,     out); pt(x1 - 1, y,     out)
-    pt(x + 2, y,     out); pt(x1 - 2, y,     out)
-    pt(x,     y + 1, out); pt(x1,     y + 1, out)
-    pt(x + 1, y + 1, out); pt(x1 - 1, y + 1, out)
-    pt(x,     y + 2, out); pt(x1,     y + 2, out)
-
-    pt(x,     y1,     out); pt(x1,     y1,     out)
-    pt(x + 1, y1,     out); pt(x1 - 1, y1,     out)
-    pt(x + 2, y1,     out); pt(x1 - 2, y1,     out)
-    pt(x,     y1 - 1, out); pt(x1,     y1 - 1, out)
-    pt(x + 1, y1 - 1, out); pt(x1 - 1, y1 - 1, out)
-    pt(x,     y1 - 2, out); pt(x1,     y1 - 2, out)
-
-    pt(x + 2, y + 1,  bCol); pt(x1 - 2, y + 1,  bCol)
-    pt(x + 1, y + 2,  bCol); pt(x1 - 1, y + 2,  bCol)
-    pt(x + 2, y1 - 1, bCol); pt(x1 - 2, y1 - 1, bCol)
-    pt(x + 1, y1 - 2, bCol); pt(x1 - 1, y1 - 2, bCol)
+  if bCol ~= bg and w > 2 and h > 2 then
+    if w * h > 40000 then
+      -- Giant full-body cards: avoid double-filling 65,000+ pixels through LVGL's software set_px_cb!
+      local dLine = lcd.drawLine
+      fillRect(x + 1, y + 1, w - 2, h - 2, bg)
+      dLine(x, y, x1, y, SOLID, bCol)
+      dLine(x, y1, x1, y1, SOLID, bCol)
+      dLine(x, y + 1, x, y1 - 1, SOLID, bCol)
+      dLine(x1, y + 1, x1, y1 - 1, SOLID, bCol)
+    else
+      fillRect(x, y, w, h, bCol)
+      fillRect(x + 1, y + 1, w - 2, h - 2, bg)
+    end
   else
-    pt(x,     y,     out); pt(x1,     y,     out)
-    pt(x + 1, y,     out); pt(x1 - 1, y,     out)
-    pt(x,     y + 1, out); pt(x1,     y + 1, out)
-
-    pt(x,     y1,     out); pt(x1,     y1,     out)
-    pt(x + 1, y1,     out); pt(x1 - 1, y1,     out)
-    pt(x,     y1 - 1, out); pt(x1,     y1 - 1, out)
-
-    pt(x + 1, y + 1,  bCol); pt(x1 - 1, y + 1,  bCol)
-    pt(x + 1, y1 - 1, bCol); pt(x1 - 1, y1 - 1, bCol)
+    fillRect(x, y, w, h, bg)
   end
+  local pt = lcd.drawPoint
+  if not pt or rad <= 1 or w < 8 or h < 8 then return end
+  local out = outerBg or defaultOuter or 0
+  pt(x,     y,     out); pt(x1,     y,     out)
+  pt(x + 1, y,     out); pt(x1 - 1, y,     out)
+  pt(x,     y + 1, out); pt(x1,     y + 1, out)
+
+  pt(x,     y1,     out); pt(x1,     y1,     out)
+  pt(x + 1, y1,     out); pt(x1 - 1, y1,     out)
+  pt(x,     y1 - 1, out); pt(x1,     y1 - 1, out)
+
+  pt(x + 1, y + 1,  bCol); pt(x1 - 1, y + 1,  bCol)
+  pt(x + 1, y1 - 1, bCol); pt(x1 - 1, y1 - 1, bCol)
 end
 
 function M.drawChevron(cx, cy, dir, halfH, col)
@@ -617,122 +666,151 @@ function M.pilotColor(slotIdx)
   return PILOT_COLORS[idx]
 end
 
--- 0-LVGL-op crisp 7x7 rounded pilot LED dot (direct RAM lcd.drawPoint)
+-- Crisp 7x7 rounded pilot LED dot (uses native C++ drawFilledCircle when available)
 function M.drawPilotDot(cx, cy, col)
-  if not lcd.drawPoint then return end
+  local fc = lcd.drawFilledCircle
+  if fc then fc(cx, cy, 3, col); return end
+  local pt = lcd.drawPoint
+  if not pt then return end
   for dy = -3, 3 do
-    local half = (math.abs(dy) == 3) and 1 or ((math.abs(dy) == 2) and 2 or 3)
+    local half = (mabs(dy) == 3) and 1 or ((mabs(dy) == 2) and 2 or 3)
     for dx = -half, half do
-      lcd.drawPoint(cx + dx, cy + dy, col)
+      pt(cx + dx, cy + dy, col)
     end
   end
 end
 
--- 0-LVGL-op compact 5x5 rounded pilot LED dot (for inline pilot lists like Review heats)
+-- Compact 5x5 rounded pilot LED dot (uses native C++ drawFilledCircle when available)
 function M.drawSmallPilotDot(cx, cy, col)
-  if not lcd.drawPoint then return end
+  local fc = lcd.drawFilledCircle
+  if fc then fc(cx, cy, 2, col); return end
+  local pt = lcd.drawPoint
+  if not pt then return end
   for dy = -2, 2 do
-    local half = (math.abs(dy) == 2) and 1 or 2
+    local half = (mabs(dy) == 2) and 1 or 2
     for dx = -half, half do
-      lcd.drawPoint(cx + dx, cy + dy, col)
+      pt(cx + dx, cy + dy, col)
     end
   end
 end
 
 -- 0-LVGL-op 7x7 multicolored 4-quadrant LED dot (matches web app "All" timers pill)
 function M.drawMultiColorDot(cx, cy)
-  if not lcd.drawPoint then return end
+  local pt = lcd.drawPoint
+  if not pt then return end
   local cTL = M.pilotColor(1) -- red
   local cTR = M.pilotColor(2) -- blue
   local cBL = M.pilotColor(3) -- emerald
   local cBR = M.pilotColor(4) -- amber
   for dy = -3, 3 do
-    local half = (math.abs(dy) == 3) and 1 or ((math.abs(dy) == 2) and 2 or 3)
+    local half = (mabs(dy) == 3) and 1 or ((mabs(dy) == 2) and 2 or 3)
     for dx = -half, half do
       local col = (dy <= 0) and (dx <= 0 and cTL or cTR) or (dx <= 0 and cBL or cBR)
-      lcd.drawPoint(cx + dx, cy + dy, col)
+      pt(cx + dx, cy + dy, col)
     end
   end
 end
 
--- 0-LVGL-op crisp 2px vertical pilot color accent bar (for compact Schedule cells)
+-- Crisp 2px vertical pilot color accent bar (1 native rect instead of 28 Lua drawPoints)
 function M.drawPilotBar(x, y, h, col)
-  if not lcd.drawPoint then return end
-  for dy = 0, h - 1 do
-    lcd.drawPoint(x,     y + dy, col)
-    lcd.drawPoint(x + 1, y + dy, col)
-  end
+  lcd.drawFilledRectangle(x, y, 2, h, col)
 end
 
--- 0-LVGL-op crisp 12x9 checkered flag (matches web icons.checkered, direct lcd.drawPoint)
+-- Crisp 12x9 checkered flag (cached local drawPoint upvalue, 0 LROT strcmp scans)
 function M.drawCheckeredFlag(x, y, col)
-  if not lcd.drawPoint then return end
+  local pt = lcd.drawPoint
+  if not pt then return end
   for dx = 0, 11 do
-    lcd.drawPoint(x + dx, y, col)
-    lcd.drawPoint(x + dx, y + 8, col)
+    pt(x + dx, y, col)
+    pt(x + dx, y + 8, col)
   end
   for dy = 0, 8 do
-    lcd.drawPoint(x, y + dy, col)
-    lcd.drawPoint(x + 11, y + dy, col)
+    pt(x, y + dy, col)
+    pt(x + 11, y + dy, col)
   end
-  -- 4x3 inner checkerboard (3x2..3px cells)
   local squares = { {1,1}, {7,1}, {4,3}, {10,3}, {1,6}, {7,6} }
   for i = 1, #squares do
     local sx, sy = x + squares[i][1], y + squares[i][2]
     local sw = (squares[i][1] == 10) and 1 or 3
-    local sh = (squares[i][2] == 6) and 2 or 2
-    for dy = 0, sh - 1 do
+    for dy = 0, 1 do
       for dx = 0, sw - 1 do
-        lcd.drawPoint(sx + dx, sy + dy, col)
+        pt(sx + dx, sy + dy, col)
       end
     end
   end
 end
 
--- 0-LVGL-op crisp circle (angularly dashed or solid ring + optional fill) for Track strip nodes
+local RING_PTS_CACHE = {}
+
+-- Precomputed ring + inscribed rect/crescent fill for Track strip circles
+-- (0 nested math loops per frame, and avoids EdgeTX 2.11 lv_canvas_draw_arc ring artifacts on r > 4!)
 function M.drawTrackCircle(cx, cy, r, ringCol, fillCol, dashed)
-  if not lcd.drawPoint then return end
-  local r2 = r * r
-  local inR2 = (r - 1.6) * (r - 1.6)
-  local twoPi = math.pi * 2
-  for dy = -r, r do
-    for dx = -r, r do
-      local d2 = dx * dx + dy * dy
-      if d2 <= r2 then
-        if d2 >= inR2 then
-          if not dashed then
-            lcd.drawPoint(cx + dx, cy + dy, ringCol)
-          else
-            local ang = math.atan(dy, dx)
-            if ang < 0 then ang = ang + twoPi end
-            -- 12 even dashes around 360 degrees
-            if (math.floor(ang * 24 / twoPi) % 2) == 0 then
-              lcd.drawPoint(cx + dx, cy + dy, ringCol)
-            elseif fillCol then
-              lcd.drawPoint(cx + dx, cy + dy, fillCol)
+  local pt = lcd.drawPoint
+  if not pt then return end
+  local key = dashed and (-r) or r
+  local entry = RING_PTS_CACHE[key]
+  if not entry then
+    local rPts, fPts = {}, {}
+    local r2 = r * r
+    local inR = r - 1.6
+    local inR2 = inR * inR
+    local s = mmax(1, mfloor(inR * 0.7071))
+    local twoPi = math.pi * 2
+    for dy = -r, r do
+      for dx = -r, r do
+        local d2 = dx * dx + dy * dy
+        if d2 <= r2 then
+          if d2 >= inR2 then
+            local keep = true
+            if dashed then
+              local ang = matan2(dy, dx)
+              if ang < 0 then ang = ang + twoPi end
+              keep = (mfloor(ang * 24 / twoPi) % 2) == 0
             end
+            if keep then
+              rPts[#rPts + 1] = dx
+              rPts[#rPts + 1] = dy
+            elseif mabs(dx) > s or mabs(dy) > s then
+              fPts[#fPts + 1] = dx
+              fPts[#fPts + 1] = dy
+            end
+          elseif mabs(dx) > s or mabs(dy) > s then
+            fPts[#fPts + 1] = dx
+            fPts[#fPts + 1] = dy
           end
-        elseif fillCol then
-          lcd.drawPoint(cx + dx, cy + dy, fillCol)
         end
       end
     end
+    entry = { s = s, rPts = rPts, fPts = fPts }
+    RING_PTS_CACHE[key] = entry
+  end
+  if fillCol then
+    local s = entry.s
+    lcd.drawFilledRectangle(cx - s, cy - s, s * 2 + 1, s * 2 + 1, fillCol)
+    local fPts = entry.fPts
+    for i = 1, #fPts, 2 do
+      pt(cx + fPts[i], cy + fPts[i + 1], fillCol)
+    end
+  end
+  local rPts = entry.rPts
+  for i = 1, #rPts, 2 do
+    pt(cx + rPts[i], cy + rPts[i + 1], ringCol)
   end
 end
 
 -- 0-LVGL-op pixel-centered vector glyphs for compact Track buttons ("plus", "minus", "up", "down")
--- Note: (cx, cy) is the top-left pixel of the 2x2 center for even-sized buttons (e.g. bx + bw/2 - 1, by + bh/2 - 1)
 function M.drawTinyBtnGlyph(cx, cy, kind, col)
-  if not lcd.drawPoint then return end
+  local pt = lcd.drawPoint
+  if not pt then return end
   if kind == "plus" or kind == "minus" then
     for dx = -3, 4 do
-      lcd.drawPoint(cx + dx, cy, col)
-      lcd.drawPoint(cx + dx, cy + 1, col)
+      pt(cx + dx, cy, col)
+      pt(cx + dx, cy + 1, col)
     end
     if kind == "plus" then
       for dy = -3, 4 do
-        lcd.drawPoint(cx,     cy + dy, col)
-        lcd.drawPoint(cx + 1, cy + dy, col)
+        pt(cx,     cy + dy, col)
+        pt(cx + 1, cy + dy, col)
       end
     end
   elseif kind == "up" or kind == "down" then
@@ -740,34 +818,28 @@ function M.drawTinyBtnGlyph(cx, cy, kind, col)
     for i = 0, 3 do
       local xL, xR = cx - i, cx + 1 + i
       local yP = cy + dir * (i - 1)
-      lcd.drawPoint(xL, yP, col); lcd.drawPoint(xL, yP + 1, col)
-      lcd.drawPoint(xR, yP, col); lcd.drawPoint(xR, yP + 1, col)
+      pt(xL, yP, col); pt(xL, yP + 1, col)
+      pt(xR, yP, col); pt(xR, yP + 1, col)
     end
   elseif kind == "pencil" then
-    -- Crisp 7x7 diagonal pencil (top-right to bottom-left tip)
     local pts = {
       {2,-3},{3,-2}, {1,-2},{2,-1}, {0,-1},{1,0}, {-1,0},{0,1}, {-2,1},{-1,2},
       {-3,2},{-3,3},{-2,3},
     }
     for i = 1, #pts do
-      lcd.drawPoint(cx + pts[i][1], cy + pts[i][2], col)
+      pt(cx + pts[i][1], cy + pts[i][2], col)
     end
   elseif kind == "reset" then
-    -- Crisp hand-tuned 11x11 counter-clockwise half-circle undo/reset arrow (↺)
     local pts = {
-      -- Top arc
       {-1,-5},{0,-5},{1,-5},{2,-5},
       {-2,-4},{2,-4},{3,-4},
-      -- Right side curve
       {3,-3},{4,-3}, {4,-2},{4,-1},{4,0},{4,1},{4,2},
-      -- Bottom arc
       {3,2},{3,3}, {2,3},{2,4}, {1,4},{0,4},{-1,4},{-2,4},
       {-3,3},{-4,2},
-      -- Crisp top-left arrowhead pointing counter-clockwise
       {-4,-4},{-4,-3},{-3,-3},{-2,-3},{-4,-2},{-3,-2},{-2,-2},{-1,-2},
     }
     for i = 1, #pts do
-      lcd.drawPoint(cx + pts[i][1], cy + pts[i][2], col)
+      pt(cx + pts[i][1], cy + pts[i][2], col)
     end
   end
 end

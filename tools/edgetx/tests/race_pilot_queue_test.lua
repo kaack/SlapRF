@@ -234,11 +234,14 @@ test("Queue tab holds steady-state pair offset, survives 3s Wi-Fi gap, and sends
   assertTrue(quickBtn ~= nil, "expected Q_QUICK_JOIN button when unqueued")
   nowTick = nowTick + 25
   rp.run(EVT_TOUCH_TAP, { x = quickBtn.x + 40, y = quickBtn.y + 15 })
+  local drawnAutoScroll = {}
   for _ = 1, 4 do
     nowTick = nowTick + 16
-    rp.run(0, nil)
+    local stepDrawn = captureDrawText(function() rp.run(0, nil) end)
+    for _, s in ipairs(stepDrawn) do drawnAutoScroll[#drawnAutoScroll + 1] = s end
   end
-  nowTick = nowTick + 25
-  local drawnAutoScroll = captureDrawText(function() rp.run(0, nil) end)
   assertContains(drawnAutoScroll, "HEAT 7", "QUICK JOIN into newly spawned pack must auto-scroll HEAT 7 into view")
+  nowTick = nowTick + 25
+  local idleAfter = captureDrawText(function() rp.run(0, nil) end)
+  assertEq(#idleAfter, 0, "Queue tab must not redraw on idle tick once hydrated")
 end)
