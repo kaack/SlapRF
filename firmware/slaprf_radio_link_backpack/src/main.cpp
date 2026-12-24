@@ -113,6 +113,7 @@ static bool gOtaOk = false;
 static String gOtaErr;
 static uint32_t gRebootAtMs = 0;
 static uint32_t gBootMs = 0;
+static bool gWifiSleptIdle = false;
 static uint32_t gWifiConnectStartMs = 0;
 static uint8_t gBootVerAnnounced = 0;
 
@@ -573,6 +574,7 @@ static void sendBackpackVersionToELRS()
 static void startFallbackAP()
 {
   if (gApActive) return;
+  gWifiSleptIdle = false;
   uint8_t mac[6] = {0};
   WiFi.macAddress(mac);
   snprintf(gApSsid, sizeof(gApSsid), "%s %02X%02X", SLAPRF_AP_PREFIX, mac[4], mac[5]);
@@ -637,6 +639,7 @@ static void connectToWifi(const char *ssid, const char *pass, bool isManual)
   {
     strlcpy(gPendingSavePass, pass ? pass : "", sizeof(gPendingSavePass));
   }
+  gWifiSleptIdle = false;
   gWifiAuthFailed = false;
   gManualConnectPending = isManual;
   gManualRetryFired = false;
@@ -694,6 +697,7 @@ static void seedConnectedWifiIntoScanList()
 
 static void triggerAsyncWifiScan(bool forceDisconnectIdleSta, uint8_t retriesOnFail = 3)
 {
+  gWifiSleptIdle = false;
   seedConnectedWifiIntoScanList();
   if (gScanInProgress || gManualConnectPending) return;
   bool wifiUp = (WiFi.status() == WL_CONNECTED);
@@ -2320,10 +2324,10 @@ static void startWifiOnBoot()
   }
   else
   {
-    // Unconfigured backpack: start AP + STA scan immediately so SlapRF-Field auto-joins and nearby venue APs are pre-cached
-    startFallbackAP();
-    gAutoRoamPending = true;
-    triggerAsyncWifiScan(false);
+    // Match stock ELRS backpack RF etiquette: stay completely silent (WIFI_OFF) when unconfigured
+    // until the user opens SlapRF-Link Lua (Scan/Join) or explicitly taps "Enable Backpack WiFi" in ELRS Lua.
+    WiFi.mode(WIFI_OFF);
+    gWifiSleptIdle = true;
   }
 }
 
@@ -2460,13 +2464,17 @@ void loop()
   }
 #endif
 
-  // Bring up fallback AP if configured STA hasn't connected after 25 seconds
-  if (!wifiConnected && !gApActive && !gManualConnectPending && (now - gWifiConnectStartMs) > 25000)
+  bool luaActive = (gLastLuaSeenMs > 0) && ((now - gLastLuaSeenMs) < 3000);
+
+  // Never auto-start SoftAP on timeout (avoids 2.4 GHz RF interference at race venues).
+  // If no saved Wi-Fi is reachable after 25s and Lua isn't open, power down Wi-Fi until requested.
+  if (!wifiConnected && !gApActive && !gManualConnectPending && !gScanInProgress && !luaActive && !gWifiSleptIdle && (now - gWifiConnectStartMs) > 25000)
   {
-    startFallbackAP();
+    WiFi.disconnect(false);
+    WiFi.mode(WIFI_OFF);
+    gWifiSleptIdle = true;
   }
 
-  bool luaActive = (gLastLuaSeenMs > 0) && ((now - gLastLuaSeenMs) < 3000);
   if (luaActive && (now - gLastLinkStatusMs) >= 1500)
   {
     gLastLinkStatusMs = now;

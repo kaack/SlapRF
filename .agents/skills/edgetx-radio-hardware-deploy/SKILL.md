@@ -131,9 +131,9 @@ curl -s -m 30 -H "X-Backpack-Key: ${BP_KEY}" -F "update=@.pio/build/slaprf_txbp_
 # Expected response: {"status":"ok","msg":"Flashed! Rebooting..."}
 ```
 
-### Recipe B: Fallback SoftAP Auto-Watcher OTA (`SlapRF Link XXXX` at `10.0.0.1`)
+### Recipe B: On-Demand SoftAP Auto-Watcher OTA (`SlapRF Link XXXX` at `10.0.0.1`)
 
-When the Backpack has no saved Wi-Fi networks (or cannot reach a saved 2.4 GHz router within 25 seconds), it starts its fallback 2.4 GHz SoftAP:
+To avoid 2.4 GHz RF interference at race venues, the Backpack **never** auto-starts SoftAP on boot or timeout (matching stock ExpressLRS Backpack behavior). Trigger SoftAP explicitly from the radio via **ExpressLRS Lua -> WiFi Connectivity -> Enable Backpack WiFi**:
 - **SSID**: `SlapRF Link XXXX` (last 4 hex digits of the backpack MAC so multiple radios never collide)
 - **Password**: `slaprflink` (WPA2-PSK requires at least 8 characters)
 - **Backpack IP**: `http://10.0.0.1`
