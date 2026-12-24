@@ -517,12 +517,46 @@ local function decodeCh(bc)
   return "PIT"
 end
 
+local function optimisticSetChannel(newBand, newCh, isShare)
+  for i = 1, 8 do
+    local sl = me.rbSlots[i]
+    if sl then
+      if sl.st == 1 then sl.st = 0; sl.who = ""; sl.whoFull = ""
+      elseif sl.st == 3 then sl.st = 2 end
+    end
+  end
+  if not newCh or newCh == 0 then
+    me.onTrack = false
+    me.ch = "PIT"
+    me.freq = 0
+  else
+    me.onTrack = true
+    me.ch = _P.vtxBandInfo(newBand).prefix .. tostring(newCh)
+    me.freq = _P.vtxFreq(newBand, newCh)
+    for i = 1, 8 do
+      local sl = me.rbSlots[i]
+      if sl and sl.band == newBand and sl.ch == newCh then
+        sl.st = isShare and 3 or 1
+        break
+      end
+    end
+  end
+  me.chNameAlt = 1
+  uiDirty = true
+end
+
 local function handleAck(ack)
   if ack ~= 0 then
     if ack ~= me.ackSeq then
       me.ackSeq = ack
     end
-    if txRetry and txRetry.seq == ack then txRetry = nil end
+    if txRetry and txRetry.seq == ack then
+      txRetry = nil
+      if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
+        me.chNameAlt = 1
+        lastPollTick = 0
+      end
+    end
     if not txRetry and nextSeq == ack then
       nextSeq = (ack % 250) + 1
     end
@@ -1797,6 +1831,7 @@ local function drawColorUI(now)
         if fromWiz then
           selectPracticeChannelInWizard(chosenCh, chosenBand)
         else
+          optimisticSetChannel(chosenBand, chosenCh, true)
           sendCmd(CMD_PILOT_CLAIM_CH, bit32.bor(bit32.lshift(chosenBand, 4), chosenCh), 0, "Shared " .. scLabel)
         end
       end, "SHARE_CONFIRM", true, 6, C_SURF)
@@ -2135,6 +2170,7 @@ local function drawColorUI(now)
         end
       end, "SYNC VTX", true)
       addIconBtn(244, 183, 228, 56, "RELEASE " .. me.ch, "pause", C_TEXT2, C_ACT_SEC, C_TEXT, C_BORD_SEC, function()
+        optimisticSetChannel(0, 0, false)
         sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. me.ch)
       end, "TOGGLE_PIT", true)
     else
@@ -2169,12 +2205,14 @@ local function drawColorUI(now)
         local pickLabel = cPfx .. tostring(pickCh)
         drawChannelCard(cx, cy, pickCh, sl, function()
           if pickSl.st == 1 or pickSl.st == 3 then
+            optimisticSetChannel(0, 0, false)
             sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. pickLabel)
           elseif pickSl.st == 2 or pickSl.st == 4 then
             local nm = slotDisplayWho(pickSl)
             me.shareConfirm = { band = pickBand, ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = false }
             focusIdx = 0
           else
+            optimisticSetChannel(pickBand, pickCh, false)
             sendCmd(CMD_PILOT_CLAIM_CH, bit32.bor(bit32.lshift(pickBand, 4), pickCh), 0, "Claimed " .. pickLabel)
           end
         end, "CH_" .. pickLabel, cPfx)

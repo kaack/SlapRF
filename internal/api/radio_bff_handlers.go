@@ -506,6 +506,14 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 			curOff = qOff
 		}
 	}
+	// Channel claim/release commands should always return the updated Main cells frame (never ChNames bit 0).
+	if (cmd == 0x47 || cmd == 0x48) && curPage == radioPagePracPilotMain {
+		if (curOff & 0x80) != 0 {
+			curOff &^= 0x01
+		} else if (curOff & 0x0F) == 1 {
+			curOff &^= 0x0F
+		}
+	}
 
 	if r != nil && strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "json") {
 		writeJSON(w, http.StatusOK, s.buildRadioDirectorState(ack))
