@@ -280,7 +280,7 @@ function renderHandsetCard(slot) {
           <div class="etx-radio-faceplate">
             <div class="etx-side-bank etx-side-left" role="group" aria-label="Navigation Keys">
               <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" aria-label="Return / Back (Escape)">
-                <span>RTN</span>
+                <span>RETURN</span>
               </button>
               <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" aria-label="Previous Page (ArrowLeft / PageUp)">
                 ${ICONS.chevronLeft(12)}<span>PAGE</span>
