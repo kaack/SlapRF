@@ -1277,3 +1277,65 @@ test("Unified SlapRF.lua never replays the boot splash screen when switching men
   loadScript = origLoad
   assertNotContains(switchTexts, "SLAPRF LINK", "switching between views must never replay the SLAPRF LINK boot splash screen")
 end)
+
+test("Keyboard focused text field (caret & inline edit) partial-repaints on jog wheel, typing, and blink", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  rd.run(0, nil)
+  -- Open Pilots Roster -> tap Search box to open Keyboard
+  local hbs = rd.hitboxes()
+  local pilRow
+  for _, b in ipairs(hbs) do if b.target == "MENU_PILOTS" then pilRow = b; break end end
+  assertTrue(pilRow ~= nil, "expected MENU_PILOTS")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = pilRow.x + 20, y = pilRow.y + 10 })
+  hbs = rd.hitboxes()
+  local fltBtn
+  for _, b in ipairs(hbs) do if b.target == "ROSTER_FILTER" then fltBtn = b; break end end
+  assertTrue(fltBtn ~= nil, "expected ROSTER_FILTER")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = fltBtn.x + 20, y = fltBtn.y + 10 })
+
+  -- Type 'a', 'b', 'c' in normal mode first
+  for _, k in ipairs({ "KEY_a", "KEY_b", "KEY_c" }) do
+    local kbBtn
+    for _, b in ipairs(rd.hitboxes()) do if b.target == k then kbBtn = b; break end end
+    assertTrue(kbBtn ~= nil, "expected " .. k)
+    nowTick = nowTick + 4
+    rd.run(EVT_TOUCH_FIRST, { x = kbBtn.x + 8, y = kbBtn.y + 8 })
+  end
+
+  -- Tap KB_FIELD to focus the text field (enters kbCaretMode)
+  local fldBtn
+  for _, b in ipairs(rd.hitboxes()) do if b.target == "KB_FIELD" then fldBtn = b; break end end
+  assertTrue(fldBtn ~= nil, "expected KB_FIELD")
+  nowTick = nowTick + 4
+  rd.run(EVT_TOUCH_FIRST, { x = fldBtn.x + 12, y = fldBtn.y + 10 })
+  nowTick = nowTick + 4
+  rd.run(0, nil) -- render caret mode once
+
+  -- Jog wheel PREV & NEXT in focused text field must ONLY partial-repaint the field (< 18 LVGL ops, < 20,000 px)!
+  nowTick = nowTick + 4
+  local wheelPrev = measureLcdOps(function() rd.run(EVT_VIRTUAL_PREV, nil) end)
+  assertTrue(wheelPrev.lvgl > 0 and wheelPrev.lvgl <= 18, "focused KB wheel PREV must partial-repaint field (got lvgl=" .. tostring(wheelPrev.lvgl) .. ")")
+  assertTrue(wheelPrev.pixels < 20000, "focused KB wheel PREV must not redraw 38 keys (got px=" .. tostring(wheelPrev.pixels) .. ")")
+
+  nowTick = nowTick + 4
+  local wheelNext = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(wheelNext.lvgl > 0 and wheelNext.lvgl <= 18, "focused KB wheel NEXT must partial-repaint field (got lvgl=" .. tostring(wheelNext.lvgl) .. ")")
+  assertTrue(wheelNext.pixels < 20000, "focused KB wheel NEXT must not redraw 38 keys (got px=" .. tostring(wheelNext.pixels) .. ")")
+
+  -- Press ENTER to enter inline character edit (kbEditing), then roll wheel: must also partial-repaint ONLY the field!
+  nowTick = nowTick + 4
+  rd.run(EVT_VIRTUAL_ENTER, nil)
+  nowTick = nowTick + 4
+  local editWheel = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(editWheel.lvgl > 0 and editWheel.lvgl <= 18, "inline-edit KB wheel step must partial-repaint field (got lvgl=" .. tostring(editWheel.lvgl) .. ")")
+  assertTrue(editWheel.pixels < 20000, "inline-edit KB wheel step must not redraw 38 keys (got px=" .. tostring(editWheel.pixels) .. ")")
+
+  -- Caret blink after 650ms idle must ONLY partial-repaint the field (never full 38-key redraw)!
+  nowTick = nowTick + 70
+  local blinkOps = measureLcdOps(function() rd.run(0, nil) end)
+  assertTrue(blinkOps.lvgl <= 18, "focused KB caret blink must partial-repaint field (got lvgl=" .. tostring(blinkOps.lvgl) .. ")")
+  assertTrue(blinkOps.pixels < 20000, "focused KB caret blink must not redraw 38 keys (got px=" .. tostring(blinkOps.pixels) .. ")")
+end)

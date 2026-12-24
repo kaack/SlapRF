@@ -2921,7 +2921,7 @@ local function handleEvents(event, touch)
   end
 
   if kbMode and _N.handleKbEvent(getNetCtx(), event, touch) then
-    uiDirty = true
+    if not wifiMgr.kbFastPainted then uiDirty = true end
     return false
   end
 
@@ -3300,7 +3300,10 @@ local function run(event, touch)
   if kbMode then
     if wifiMgr.kbEditing or wifiMgr.kbCaretMode then
       local bp = _N.kbBlinkOn(wifiMgr, now) and 1 or 0
-      if bp ~= wifiMgr.kbBlinkPhase then wifiMgr.kbBlinkPhase = bp; uiDirty = true end
+      if bp ~= wifiMgr.kbBlinkPhase then
+        wifiMgr.kbBlinkPhase = bp
+        if wifiMgr.kbPaintField then wifiMgr.kbPaintField() else uiDirty = true end
+      end
     end
     if (wifiMgr.kbActiveUntil or 0) > 0 and now >= wifiMgr.kbActiveUntil then
       if not (IS_COLOR and _N.clearActiveKbKey(wifiMgr)) then

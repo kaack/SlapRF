@@ -97,7 +97,7 @@ function M.clearActiveKbKey(wm)
   local prevKey = wm.kbActiveKey
   wm.kbActiveUntil = 0
   wm.kbActiveKey = nil
-  if not prevKey or wm.kbEditing or wm.kbCaretMode or not wm.kbKeyPainters then
+  if not prevKey or not wm.kbKeyPainters then
     return false
   end
   local fn = wm.kbKeyPainters[prevKey]
@@ -112,7 +112,7 @@ end
 function M.expireKbPeek(wm)
   if not wm then return false end
   wm.kbPeekUntil = 0
-  if wm.kbEditing or wm.kbCaretMode or not wm.kbPaintField then
+  if not wm.kbPaintField then
     return false
   end
   wm.kbPaintField()
@@ -240,6 +240,10 @@ function M.handleKbEvent(ctx, event, touch)
           wm.kbPeekUntil = getTime() + 90
         end
         playKeyTap(1560, -18)
+        if wm.kbPaintField then
+          wm.kbPaintField()
+          wm.kbFastPainted = true
+        end
       end
       return true
     elseif event == EVT_VIRTUAL_ENTER then
@@ -256,11 +260,19 @@ function M.handleKbEvent(ctx, event, touch)
       wm.kbCursor = math.min(maxLen, math.min(#kbText + 1, cur + 1))
       wm.kbBlinkAnchor = getTime()
       playKeyTap(1240, -10)
+      if wm.kbPaintField then
+        wm.kbPaintField()
+        wm.kbFastPainted = true
+      end
       return true
     elseif event == EVT_VIRTUAL_PREV then
       wm.kbCursor = math.max(1, cur - 1)
       wm.kbBlinkAnchor = getTime()
       playKeyTap(1160, -10)
+      if wm.kbPaintField then
+        wm.kbPaintField()
+        wm.kbFastPainted = true
+      end
       return true
     elseif event == EVT_VIRTUAL_ENTER then
       wm.kbBlinkAnchor = getTime()
@@ -430,9 +442,50 @@ function M.drawKeyboard(ctx, now)
     lcd.drawText(textX0, P.vcenter(boxY, boxH, P.FH_STD), disp, C.TEXT + BOLD)
   end
 
+  local function drawFieldInterior(txt, nowTick)
+    local isEd = (wm and wm.kbEditing == true)
+    local isCm = (wm and wm.kbCaretMode == true)
+    if not isEd and not isCm then
+      drawStandardFieldText(txt, nowTick)
+      return
+    end
+    local curPos = clampKbCursor(wm, txt, ctx.getKb().mode)
+    local bOn = M.kbBlinkOn(wm, nowTick)
+    if txt ~= "" then
+      local dispCh, viewStart, lastPos, visX, visW = computeFieldLayout(txt, curPos, nowTick)
+      for pos = viewStart, lastPos do
+        local cx = visX[pos]
+        local cw = visW[pos]
+        local isCur = (pos == curPos)
+        local ch = dispCh[pos]
+        if isCur and isEd then
+          lcd.drawFilledRectangle(cx - 1, boxY + 6, cw + 1, 22, C.ACCENT)
+          if ch ~= "" then
+            lcd.drawText(cx + math.floor(cw / 2), P.vcenter(boxY, boxH, P.FH_STD), ch, activeInk + CENTER + BOLD)
+          end
+          if bOn then
+            lcd.drawFilledRectangle(cx, boxY + 30, math.max(5, cw - 1), 3, C.ACCENT)
+          end
+        else
+          if ch ~= "" then
+            lcd.drawText(cx + math.floor(cw / 2), P.vcenter(boxY, boxH, P.FH_STD), ch, C.TEXT + CENTER + BOLD)
+          end
+          if isCur and isCm and bOn then
+            lcd.drawFilledRectangle(cx, boxY + 29, math.max(5, cw - 1), 3, C.ACCENT)
+          end
+        end
+      end
+    else
+      if bOn then
+        lcd.drawFilledRectangle(textX0, boxY + 29, 8, 3, C.ACCENT)
+      end
+      lcd.drawText(textX0 + 12, P.vcenter(boxY, boxH, P.FH_SML), meta.placeholder, C.MUTED + SMLSIZE)
+    end
+  end
+
   local function paintFieldFast()
     lcd.drawFilledRectangle(boxX + 2, boxY + 2, boxW - 4, boxH - 4, C.BG)
-    drawStandardFieldText(ctx.getKb().text or "", getTime())
+    drawFieldInterior(ctx.getKb().text or "", getTime())
   end
   if wm then wm.kbPaintField = paintFieldFast end
 
@@ -499,38 +552,7 @@ function M.drawKeyboard(ctx, now)
     P.repaintBoxBorder(boxX, boxY, boxW, boxH, (editing or caretMode or foc) and C.ACCENT or C.BORD_HI, C.BG, C.BG, true)
   end
   ctx.drawBox(boxX, boxY, boxW, boxH, C.BG, (editing or caretMode or focusIdx == fieldIdx) and C.ACCENT or C.BORD_HI, 7, C.BG)
-  if not editing and not caretMode then
-    drawStandardFieldText(kbText, now)
-  elseif kbText ~= "" then
-    local dispCh, viewStart, lastPos, visX, visW = computeFieldLayout(kbText, cur, now)
-    for pos = viewStart, lastPos do
-      local cx = visX[pos]
-      local cw = visW[pos]
-      local isCur = (pos == cur)
-      local ch = dispCh[pos]
-      if isCur and editing then
-        lcd.drawFilledRectangle(cx - 1, boxY + 6, cw + 1, 22, C.ACCENT)
-        if ch ~= "" then
-          lcd.drawText(cx + math.floor(cw / 2), P.vcenter(boxY, boxH, P.FH_STD), ch, activeInk + CENTER + BOLD)
-        end
-        if blinkOn then
-          lcd.drawFilledRectangle(cx, boxY + 30, math.max(5, cw - 1), 3, C.ACCENT)
-        end
-      else
-        if ch ~= "" then
-          lcd.drawText(cx + math.floor(cw / 2), P.vcenter(boxY, boxH, P.FH_STD), ch, C.TEXT + CENTER + BOLD)
-        end
-        if isCur and caretMode and blinkOn then
-          lcd.drawFilledRectangle(cx, boxY + 29, math.max(5, cw - 1), 3, C.ACCENT)
-        end
-      end
-    end
-  else
-    if blinkOn then
-      lcd.drawFilledRectangle(textX0, boxY + 29, 8, 3, C.ACCENT)
-    end
-    lcd.drawText(textX0 + 12, P.vcenter(boxY, boxH, P.FH_SML), meta.placeholder, C.MUTED + SMLSIZE)
-  end
+  drawFieldInterior(kbText, now)
 
   if isPass then
     local revIdx = #buttons + 1
@@ -557,7 +579,7 @@ function M.drawKeyboard(ctx, now)
         end
         local prevKey = markKeyActive("KB_REVEAL")
         playKeyTap(1280, -10)
-        if wm and not wm.kbEditing and not wm.kbCaretMode then
+        if wm then
           if prevKey and prevKey ~= "KB_REVEAL" then repaintKey(prevKey) end
           repaintKey("KB_REVEAL")
           paintFieldFast()
@@ -569,7 +591,7 @@ function M.drawKeyboard(ctx, now)
   end
 
   local function finishFastTyping(prevKey, keyId)
-    if wm and not wm.kbEditing and not wm.kbCaretMode then
+    if wm then
       if prevKey and prevKey ~= keyId then repaintKey(prevKey) end
       repaintKey(keyId)
       paintFieldFast()
@@ -636,8 +658,10 @@ function M.drawKeyboard(ctx, now)
           wm.kbCursor = delPos
           wm.kbBlinkAnchor = getTime()
           playKeyTap(940, -14)
+          finishFastTyping(prevKey, "KB_BKSP")
         else
           playKeyTap(720, -12)
+          finishFastTyping(prevKey, "KB_BKSP")
         end
       else
         local nextTxt = string.sub(curTxt, 1, #curTxt - 1)
