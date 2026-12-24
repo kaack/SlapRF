@@ -104,10 +104,7 @@ local function navTo(nextTab, replace)
       lapMenuScroll = 0
     end
     focusIdx = IS_COLOR and 0 or 1
-    if nextTab == 1 then
-      listActive = "run"
-      listEnterFocus = true
-    elseif nextTab == 2 then
+    if nextTab == 2 then
       listActive = "roster"
       listEnterFocus = true
     elseif nextTab == 4 then
@@ -2314,6 +2311,10 @@ local function drawColorUI(now)
     end
     lcd.drawText(104, vcenter(0, 36, FH_STD), fmtClockLive(now), C_TEXT + BOLD)
     if armedNow then drawArmLockPill(208) end
+    local inRun = (listActive == "run")
+    if (not inRun) and (focusIdx == 0) and (listRefocus ~= "run") then
+      focusIdx = 2 -- Default focus on PAUSE / START button
+    end
     addIconBtn(286, 5, 90, 26, st.running and "PAUSE" or "START", st.running and "pause" or "play", C_TEXT, C_SURF2, C_TEXT, C_BORD_HI, function()
       sendCmd(st.running and K.CMD_PRAC_PAUSE or K.CMD_PRAC_START, 0, 0, st.running and "Pause Practice" or "Start Practice", false)
     end, false, "TOGGLE_RUN", true)
@@ -2335,14 +2336,38 @@ local function drawColorUI(now)
       drawBox(8, 42, LCD_W - 16, 198, C_SURF, C_BORDER, 8)
       lcd.drawText(240, vcenter(42, 198, FH_SML), "No pilots in this practice session yet", C_MUTED + CENTER + SMLSIZE)
     elseif pTot <= 8 then
-      -- Dynamic responsive tile grid (1x1, 2x1, 2x2, 3x2, 4x2) for up to 8 pilots
+      -- Dynamic responsive tile grid (1x1, 2x1, 2x2, 3x2, 4x2) for up to 8 pilots (enterable/exitable section)
       local cols = (pTot == 1) and 1 or ((pTot <= 4) and 2 or ((pTot <= 6) and 3 or 4))
       local rows = (pTot <= 2) and 1 or 2
       local gap = 8
       local tileW = math.floor((464 - (cols - 1) * gap) / cols)
       local tileH = math.floor((198 - (rows - 1) * gap) / rows)
       local inRun = (listActive == "run")
-      if not inRun and focusIdx == 0 then focusIdx = #buttons + 1 end
+      local runBoxIdx = 0
+      if not inRun then
+        runBoxIdx = #buttons + 1
+        buttons[runBoxIdx] = {
+          x = 8, y = 42, w = 464, h = 198,
+          label = "RUN TILES", target = "RUN_LIST", bypass = true,
+          wheelOnly = true,
+          action = function()
+            listActive = "run"
+            listEnterFocus = true
+          end,
+        }
+        if listRefocus == "run" then
+          listRefocus = nil
+          focusIdx = runBoxIdx
+        elseif focusIdx == 0 then
+          focusIdx = 2 -- Default focus on PAUSE / START button
+        end
+      elseif listRefocus == "run" then
+        listRefocus = nil
+      end
+      local boxFoc = (not inRun) and (runBoxIdx > 0) and (focusIdx == runBoxIdx)
+      if boxFoc then
+        lcd.drawRectangle(5, 39, 470, 204, C_ACCENT)
+      end
       for i = 1, pTot do
         local absIdx = i - 1
         local p = (st.pilotCache and st.pilotCache[absIdx]) or (absIdx < 4 and st.pilots[absIdx + 1] and st.pilots[absIdx + 1].slot > 0 and st.pilots[absIdx + 1]) or nil
@@ -2360,7 +2385,7 @@ local function drawColorUI(now)
           label = (pObj and pObj.name) or (sp and sp.name) or "Loading...",
           target = "OV_PILOT_" .. tostring(i), bypass = true,
           isOvRow = true, rowPos = i,
-          inActiveList = inRun,
+          touchOnly = not inRun, inActiveList = inRun,
           action = function()
             local slot = (pObj and pObj.slot) or (sp and sp.slot) or 0
             if slot > 0 then
@@ -2384,7 +2409,7 @@ local function drawColorUI(now)
           listEnterFocus = false
           focusIdx = rIdx
         end
-        local foc = (focusIdx == rIdx)
+        local foc = inRun and (focusIdx == rIdx)
         drawBox(tx, ty, tileW, tileH, foc and C_SURF2 or C_SURF, foc and C_ACCENT or C_BORDER, 8)
         local nm = (p and p.name) or (sp and sp.name)
         if not nm then
@@ -2513,7 +2538,7 @@ local function drawColorUI(now)
           listRefocus = nil
           focusIdx = runBoxIdx
         elseif focusIdx == 0 then
-          focusIdx = runBoxIdx
+          focusIdx = 2
         end
       elseif listRefocus == "run" then
         listRefocus = nil
@@ -4379,7 +4404,7 @@ local function handleEvents(event, touch)
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
     elseif tab == 1 and listActive == "run" and not wizMode then
-      if curB and curB.isOvRow and curB.rowPos == 6 and (st.pilotScroll or 0) + 6 < (st.pilotTotal or 0) then
+      if (st.pilotTotal or 0) > 8 and curB and curB.isOvRow and curB.rowPos == 6 and (st.pilotScroll or 0) + 6 < (st.pilotTotal or 0) then
         st.pilotScroll = (st.pilotScroll or 0) + 1
         lastPollTick = 0
       else

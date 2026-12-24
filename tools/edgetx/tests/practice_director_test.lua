@@ -182,7 +182,7 @@ end)
 test("Practice Director Run clock runs smoothly natively and freezes when paused", function()
   local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
   pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
-  -- Running session at 02:26 (146s)
+  -- Running session at 02:26 (146s) with 1 pilot (d[6]=0 -> non-roster, d[11]=pilotTotal=1)
   local d = { 0xEA, 0xCE, 0x53, 0x13, 0x01, 0, 146, 0, 1, 0, 1, 0 }
   for i = 13, 56 do d[i] = 0 end
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
@@ -209,10 +209,25 @@ test("Practice Director Run clock runs smoothly natively and freezes when paused
   assertContains(drawn, "02:29", "paused clock must stay frozen at 02:29")
 
   -- Tap CLEAR button (x=382..472, y=5..31) -> must open CLEAR ALL LAPS? confirmation modal
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dp }
   nowTick = nowTick + 20
   drawn = captureDrawText(function() pd.run(EVT_TOUCH_TAP, { x = 420, y = 18 }) end)
   assertContains(drawn, "CLEAR ALL LAPS?", "Run CLEAR button must open CLEAR ALL LAPS? confirmation modal")
   nowTick = nowTick + 20
   drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end)
   assertNotContains(drawn, "CLEAR ALL LAPS?", "RTN must dismiss CLEAR ALL LAPS? modal")
+
+  -- Default focus on Run is PAUSE/START; wheel cycles PAUSE -> CLEAR -> RUN_LIST (tile section),
+  -- ENTER enters tiles, first RTN exits tiles (stays on Run), second RTN returns to menu.
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dp }
+  pd.run(EVT_VIRTUAL_NEXT, nil) -- CLEAR
+  pd.run(EVT_VIRTUAL_NEXT, nil) -- RUN_LIST tile section
+  nowTick = nowTick + 20
+  pd.run(EVT_VIRTUAL_ENTER, nil) -- enter tile section
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end) -- exit tile section
+  assertContains(drawn, "Run", "first RTN exits tile section while staying on Run")
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end) -- leave Run to menu
+  assertContains(drawn, "Practice Director", "second RTN returns to Practice Director menu")
 end)
