@@ -2485,7 +2485,17 @@ local function drawColorUI(now)
     else
       lcd.drawFilledRectangle(90, 14, 8, 8, runCol)
     end
-    _P.drawMonoText(104, vcenter(0, 36, FH_STD), fmtClockLive(now), 10, 6, C_TEXT + BOLD, false)
+    local runClkStr = fmtClockLive(now)
+    st._lastRunClk = runClkStr
+    local runClkY = vcenter(0, 36, FH_STD)
+    _P.drawMonoText(104, runClkY, runClkStr, 10, 6, C_TEXT + BOLD, false)
+    st.repaintRunClock = function(newTxt)
+      if newTxt == st._lastRunClk then return false end
+      lcd.drawFilledRectangle(102, 5, 96, 26, C_SURF)
+      _P.drawMonoText(104, runClkY, newTxt, 10, 6, C_TEXT + BOLD, false)
+      st._lastRunClk = newTxt
+      return true
+    end
     if armedNow then drawArmLockPill(208) end
     local inRun = (listActive == "run")
     if (not inRun) and (focusIdx == 0) and (listRefocus ~= "run") then
@@ -5265,6 +5275,14 @@ local function run(event, touch)
           end
           uiDirty = true
         end
+      end
+      if tab == 1 and st.running and st.repaintRunClock and not wizMode and not wifiMgr.open and not modal and not errModal and not unpairConfirm and not st.clearAllConfirm and not isOfflineOverlayActive(now) then
+        local curClk = fmtClockLive(now)
+        if curClk ~= st._lastRunClk then
+          st.repaintRunClock(curClk)
+          lastDrawTick = now
+        end
+        return 0
       end
       if not uiDirty then
         local animPeriod = (sigLiveAnim and 8)

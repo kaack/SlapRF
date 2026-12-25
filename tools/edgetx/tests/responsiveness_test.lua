@@ -1719,3 +1719,40 @@ test("Lap audio announces 'twelve forty-three' / 'eight ninety-five' ONLY inside
   prim.setLapAudioMode(2)
   playTone, playNumber = origTone, origNum
 end)
+
+test("Race Director Run live countdown clock partial-repaints in <=4 LVGL ops and suppresses 1Hz server clock redraws", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+  local function makeLiveCountdownPkt(secLeft)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x11
+    d[5] = 0x07 -- raceMode | running | countdown
+    d[6] = 0x33 -- phase=3 (LIVE), targetLaps=3
+    d[7] = secLeft % 256; d[8] = math.floor(secLeft / 256)
+    d[10] = 1; d[16] = 4
+    d[11], d[12], d[13], d[14] = string.byte("W"), string.byte("1"), string.byte("-"), string.byte("1")
+    d[17], d[18], d[19], d[20] = string.byte("D"), string.byte("i"), string.byte("n"), 0
+    d[23] = 0x11
+    return d
+  end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLiveCountdownPkt(120) }
+  nowTick = nowTick + 20
+  rd.run(0, nil)
+  local runBtn
+  for _, b in ipairs(rd.hitboxes()) do if b.x and b.target == "MENU_RUN" then runBtn = b; break end end
+  assertTrue(runBtn ~= nil, "expected MENU_RUN")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = runBtn.x + 20, y = runBtn.y + 20 })
+
+  -- 100ms later: tenths digit changes (01:59.9 -> 01:59.8) -> ONLY changed digit repainted (<= 4 LVGL ops)!
+  nowTick = nowTick + 10
+  local tickOps = measureLcdOps(function() rd.run(0, nil) end)
+  assertTrue(tickOps.lvgl > 0 and tickOps.lvgl <= 4, "100ms live clock tick must partial-repaint in <= 4 LVGL ops (got " .. tostring(tickOps.lvgl) .. ")")
+
+  -- 2 seconds later, server sends matching countdown packet (118s): estClk must subtract elapsed so frameChanged suppresses full redraw!
+  nowTick = nowTick + 200
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLiveCountdownPkt(118) }
+  local syncOps = measureLcdOps(function() rd.run(0, nil) end)
+  assertTrue(syncOps.lvgl <= 10, "Steady 1Hz countdown packet must not trigger full-screen redraw (got " .. tostring(syncOps.lvgl) .. " LVGL ops)")
+end)

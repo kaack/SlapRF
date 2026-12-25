@@ -1748,7 +1748,9 @@ local function pollTelemetry()
   if not crossfireTelemetryPop then return end
   local now = getTime()
   wifiMgr.hideClk = (wizMode or tab ~= 1)
-  wifiMgr.estClk = math.floor(tonumber(st.clockAnchorSec or st.clockSec or 0) + ((bit32.btest(st.flags or 0, 0x02) and st.clockAnchorTick) and math.max(0, (now - st.clockAnchorTick) / 100.0) or 0))
+  local _cBase = tonumber(st.clockAnchorSec or st.clockSec or 0)
+  local _cElap = (bit32.btest(st.flags or 0, 0x02) and st.clockAnchorTick) and math.max(0, (now - st.clockAnchorTick) / 100.0) or 0
+  wifiMgr.estClk = math.floor(bit32.btest(st.flags or 0, 0x04) and math.max(0, _cBase - _cElap) or (_cBase + _cElap))
   for _ = 1, 8 do
     local cmd, d = crossfireTelemetryPop()
     if cmd == nil then break end
@@ -1968,14 +1970,22 @@ local function pollTelemetry()
   end
 end
 
-local function drawClockTabular(rightX, y, txt, col)
-  -- Fixed-width tabular digit slots so proportional MIDSIZE font never jitters horizontally
+local function drawClockTabular(rightX, y, txt, col, prevTxt, bgCol, clearY, clearH)
+  -- Fixed-width tabular digit slots so proportional MIDSIZE font never jitters horizontally.
+  -- When prevTxt and bgCol are provided, repaints ONLY the changed character slot(s) (~2 LVGL ops)!
   local slots = { 15, 15, 7, 15, 15, 7, 15 } -- M M : S S . t
   local n = math.min(#txt, #slots)
   local x = rightX
+  local partial = (prevTxt ~= nil and bgCol ~= nil and #prevTxt == #txt)
   for i = n, 1, -1 do
     local w = slots[i]
-    lcd.drawText(x - math.floor(w / 2), y, string.sub(txt, i, i), col + CENTER + MIDSIZE)
+    local ch = string.sub(txt, i, i)
+    if (not partial) or ch ~= string.sub(prevTxt, i, i) then
+      if partial then
+        lcd.drawFilledRectangle(x - w, clearY or y, w + 1, clearH or FH_MID, bgCol)
+      end
+      lcd.drawText(x - math.floor(w / 2), y, ch, col + CENTER + MIDSIZE)
+    end
     x = x - w
   end
 end
@@ -3226,6 +3236,7 @@ local function drawColorUI(now)
   st.heatListRepaint = nil
   st.rosterListRepaint = nil
   st.queueListRepaint = nil
+  st.repaintRunClock = nil
   local _skipCarouselBg = (not wifiMgr.open and not kbMode and not isDiscoveringInitial() and not wizMode and tab == 0 and _P.getMenuStyle() == "carousel")
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
@@ -3399,10 +3410,19 @@ local function drawColorUI(now)
     local metaTxt = string.format("%d/%d READY  ·  %s", rdy, tot, st.targetLaps > 0 and (tostring(st.targetLaps) .. " LAPS") or "TIMED")
     lcd.drawText(178, vcenter(sy, sh, FH_SML), metaTxt, (rdy == tot and tot > 0 and C_GOOD or C_TEXT2) + SMLSIZE)
     local clkStr = fmtClockLive(now)
+    st._lastRunClk = clkStr
+    local clkY = vcenter(sy, sh, FH_MID)
     if (not _ovOpen) and bit32.btest(st.flags or 0, 0x02) then
-      drawClockTabular(LCD_W - 14, vcenter(sy, sh, FH_MID), clkStr, C_TEXT)
+      drawClockTabular(LCD_W - 14, clkY, clkStr, C_TEXT)
+      st.repaintRunClock = function(newTxt)
+        local prev = st._lastRunClk
+        if newTxt == prev then return false end
+        drawClockTabular(LCD_W - 14, clkY, newTxt, C_TEXT, prev, C_SURF, sy + 2, sh - 4)
+        st._lastRunClk = newTxt
+        return true
+      end
     else
-      lcd.drawText(LCD_W - 14, vcenter(sy, sh, FH_MID), clkStr, C_TEXT + RIGHT + MIDSIZE)
+      lcd.drawText(LCD_W - 14, clkY, clkStr, C_TEXT + RIGHT + MIDSIZE)
     end
 
     local filledSeats = 0
@@ -6862,8 +6882,17 @@ local function run(event, touch)
     end
     if IS_COLOR and not uiDirty then
       local sigLiveAnim = (tab == 8 and st.sig and (not st.sig.paused) and (not st.sig.dragMode) and st.sig.gateOnline and (st.sig.gateTimerId or 0) > 0 and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now))
+      local runClockLive = (tab == 1 and bit32.btest(st.flags or 0, 0x02) and not wizMode and not wifiMgr.open and not modal and not errModal and not unpairConfirm and not st.lifeConfirm and not isOfflineOverlayActive(now))
+      if runClockLive and st.repaintRunClock then
+        local curClk = fmtClockLive(now)
+        if curClk ~= st._lastRunClk then
+          st.repaintRunClock(curClk)
+          lastDrawTick = now
+        end
+        return 0
+      end
       local animPeriod = (sigLiveAnim and 8)
-        or ((tab == 1 and bit32.btest(st.flags or 0, 0x02)) and 20)
+        or (runClockLive and 10)
         or (((wifiMgr.open and (wifiMgr.scanning or wifiMgr.connecting or (wifiMgr.joinPhase or 0) > 0))
              or isDiscoveringInitial()
              or (isOfflineOverlayActive(now) and now < (wifiMgr.retryUntilTick or 0))) and 25)
