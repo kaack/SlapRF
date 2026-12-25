@@ -2502,11 +2502,12 @@ local function drawRunTab()
       foc = addItem(function() openRunPilotModal(seatIdx) end)
       buttons[#buttons].lst = "runPilots"
     end
-    if foc then drawChevron(2, y + 4) end
-    lcd.drawText(8, y + 1, s.ch, SML)
-    lcd.drawText(22, y + 1, clipStr(s.name, 7), SML)
-    lcd.drawText(62, y + 1, st.targetLaps > 0 and string.format("L%d/%d", s.laps, st.targetLaps) or ("L" .. tostring(s.laps)), SML)
-    lcd.drawText(LCD_W - 2, y + 1, seatTimeText(s), SML + RIGHT)
+    if foc then lcd.drawFilledRectangle(0, y, LCD_W, 9, SOLID) end
+    local rFl = SML + (foc and INVERS or 0)
+    lcd.drawText(2, y + 1, s.ch, rFl)
+    lcd.drawText(16, y + 1, clipStr(s.name, 7), rFl)
+    lcd.drawText(56, y + 1, st.targetLaps > 0 and string.format("L%d/%d", s.laps, st.targetLaps) or ("L" .. tostring(s.laps)), rFl)
+    lcd.drawText(LCD_W - 2, y + 1, seatTimeText(s), rFl + RIGHT)
   end
   if boxFoc then
     lcd.drawRectangle(0, 11, LCD_W, 41, SOLID)
