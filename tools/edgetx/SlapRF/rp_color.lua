@@ -1340,7 +1340,7 @@ local function pollTelemetry()
       warmPg, warmOff = PAGE_RACE_STATS, 0
     end
   end
-  local flyingLive = (tab == 1 and me.raceConfirmed and not claimMode and (me.heatRunning or isQuadArmed()))
+  local flyingLive = (tab == 1 and me.raceConfirmed and not claimMode and _P.getLapAudioMode() > 0 and (me.heatRunning or isQuadArmed()))
   local pollPeriod = kbMode and 90 or (fastScan and 55 or (qUrgent and 6 or (warmPg and 10 or (flyingLive and 12 or 40))))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now

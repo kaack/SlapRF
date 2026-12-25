@@ -1308,7 +1308,7 @@ local function pollTelemetry()
   local inHistTab = (not wizMode and not claimMode and tab == 3)
   local histVis = (inHistTab and me.histNeedVis)
   local histWarm = (inHistTab and me.histPrefetching)
-  local flyingLive = (tab == 1 and me.sessConfirmed and not claimMode and (me.running or isQuadArmed()))
+  local flyingLive = (tab == 1 and me.sessConfirmed and not claimMode and _P.getLapAudioMode() > 0 and (me.running or isQuadArmed()))
   local pollPeriod = kbMode and 90 or (histVis and 2 or (histWarm and 4 or (fastScan and 55 or (flyingLive and 12 or 40))))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
