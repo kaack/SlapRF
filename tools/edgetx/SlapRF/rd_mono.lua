@@ -1774,22 +1774,29 @@ local function drawChevron(x, cy)
   lcd.drawLine(x + 2, cy, x, cy + 2, SOLID, 0)
 end
 
-local function drawWifiIcons(rightX, y, connected, connecting, secured)
+local function drawModalPtr(x, cy)
+  lcd.drawLine(x, cy - 1, x, cy + 1, SOLID, 0)
+  lcd.drawPoint(x + 1, cy)
+end
+
+local function drawWifiIcons(rightX, y, connected, connecting, secured, inv)
   local x = rightX
+  local lf = inv and (ERASE or 0) or 0
+  local rf = inv and (ERASE or 0) or SOLID
   if secured then
     local lx = x - 5
-    lcd.drawLine(lx + 1, y + 1, lx + 3, y + 1, SOLID, 0)
-    lcd.drawPoint(lx + 1, y + 2)
-    lcd.drawPoint(lx + 3, y + 2)
-    lcd.drawFilledRectangle(lx, y + 3, 5, 4, SOLID)
+    lcd.drawLine(lx + 1, y + 1, lx + 3, y + 1, SOLID, lf)
+    lcd.drawPoint(lx + 1, y + 2, lf)
+    lcd.drawPoint(lx + 3, y + 2, lf)
+    lcd.drawFilledRectangle(lx, y + 3, 5, 4, rf)
     x = lx - 3
   end
   if connected then
     local cx = x - 5
-    lcd.drawLine(cx, y + 4, cx + 1, y + 5, SOLID, 0)
-    lcd.drawLine(cx + 1, y + 5, cx + 4, y + 2, SOLID, 0)
+    lcd.drawLine(cx, y + 4, cx + 1, y + 5, SOLID, lf)
+    lcd.drawLine(cx + 1, y + 5, cx + 4, y + 2, SOLID, lf)
   elseif connecting then
-    lcd.drawText(x, y + 1, "..", SML + RIGHT)
+    lcd.drawText(x, y + 1, "..", SML + RIGHT + (inv and INVERS or 0))
   end
 end
 
@@ -1808,10 +1815,12 @@ local function drawDottedEditBoxMono(bx, by, bw, bh)
   end
 end
 
-local function drawRow(y, txt, rtxt, foc, h)
-  if foc then drawChevron(2, y + math.floor((h or 8) / 2)) end
-  lcd.drawText(8, y + 1, txt, SML)
-  if rtxt then lcd.drawText(123, y + 1, rtxt, SML + RIGHT) end
+local function drawRow(y, txt, rtxt, foc, h, rw)
+  local w = rw or LCD_W
+  if foc then lcd.drawFilledRectangle(0, y, w, h or 9, SOLID) end
+  local rFl = SML + (foc and INVERS or 0)
+  lcd.drawText(2, y + 1, txt, rFl)
+  if rtxt then lcd.drawText(w < LCD_W and (w - 2) or 125, y + 1, rtxt, rFl + RIGHT) end
 end
 
 local function drawScrollbar(y, h, L)
@@ -1873,18 +1882,20 @@ local function drawHeaderBar(title, rightLbl, rightFn)
   end
 end
 
-local function drawStatusIcon(x, y, row)
+local function drawStatusIcon(x, y, row, inv)
+  local lf = inv and (ERASE or 0) or 0
+  local rf = inv and (ERASE or 0) or SOLID
   if row.active then
-    lcd.drawLine(x, y, x, y + 4, SOLID, 0)
-    lcd.drawLine(x + 1, y, x + 1, y + 4, SOLID, 0)
-    lcd.drawLine(x + 2, y + 1, x + 2, y + 3, SOLID, 0)
-    lcd.drawLine(x + 3, y + 2, x + 3, y + 2, SOLID, 0)
+    lcd.drawLine(x, y, x, y + 4, SOLID, lf)
+    lcd.drawLine(x + 1, y, x + 1, y + 4, SOLID, lf)
+    lcd.drawLine(x + 2, y + 1, x + 2, y + 3, SOLID, lf)
+    lcd.drawLine(x + 3, y + 2, x + 3, y + 2, SOLID, lf)
   elseif row.paused then
-    lcd.drawFilledRectangle(x, y, 2, 5, SOLID)
-    lcd.drawFilledRectangle(x + 3, y, 2, 5, SOLID)
+    lcd.drawFilledRectangle(x, y, 2, 5, rf)
+    lcd.drawFilledRectangle(x + 3, y, 2, 5, rf)
   elseif row.done then
-    lcd.drawLine(x, y + 2, x + 1, y + 4, SOLID, 0)
-    lcd.drawLine(x + 2, y + 3, x + 4, y + 1, SOLID, 0)
+    lcd.drawLine(x, y + 2, x + 1, y + 4, SOLID, lf)
+    lcd.drawLine(x + 2, y + 3, x + 4, y + 1, SOLID, lf)
   end
 end
 
@@ -2079,8 +2090,8 @@ local function drawMenuModal()
     if it then
       local ry = my + 10 + (r - 1) * 9
       local act = (idx == modal.sel)
-      if act then drawChevron(mx + 4, ry + 4) end
-      lcd.drawText(mx + 10, ry + 1, it.lbl, SML)
+      if act then drawModalPtr(mx + 3, ry + 4) end
+      lcd.drawText(mx + 7, ry + 1, it.lbl, SML)
     end
   end
   if #modal.items > vis then
@@ -2371,11 +2382,12 @@ local function drawWifiManagerScreen(now)
         end, wfL, r)
         buttons[#buttons].lst = "wifi"
       end
+      local rwWf = (wfL.n > wfL.vis) and (LCD_W - 4) or LCD_W
       if w then
-        drawRow(y, clipStr(w.ssid, 16), nil, foc, 9)
-        drawWifiIcons(LCD_W - 6, y, w.connected, w.connecting, w.secured)
+        drawRow(y, clipStr(w.ssid, 17), nil, foc, 9, rwWf)
+        drawWifiIcons(rwWf - 2, y, w.connected, w.connecting, w.secured, foc)
       else
-        drawRow(y, "Loading...", nil, foc, 9)
+        drawRow(y, "Loading...", nil, foc, 9, rwWf)
       end
     elseif r == 1 then
       lcd.drawText(2, y + 1, wifiMgr.scanning and "Scanning 2.4GHz..." or (wifiMgr.savedView and "No saved networks" or "No networks - SCAN"), SML)
@@ -2439,10 +2451,10 @@ local function drawEventsStep()
       local foc = addItem(function() pickRaceRow(row) end, evL, r)
       if r == 1 then defFocus = #buttons end
       if row then
-        drawRow(y, clipStr(row.name, 19), nil, foc, 9)
-        drawStatusIcon(rw - 7, y + 2, row)
+        drawRow(y, clipStr(row.name, 19), nil, foc, 9, rw)
+        drawStatusIcon(rw - 7, y + 2, row, foc)
       else
-        drawRow(y, "Loading...", nil, foc, 9)
+        drawRow(y, "Loading...", nil, foc, 9, rw)
       end
     elseif r == 1 then
       lcd.drawText(2, y + 6, "No races assigned", SML)
@@ -2508,7 +2520,7 @@ local function drawPilotStep()
       foc = addItem(function() if c then listActive = nil; selectFlyingDirectorPilot(c) end end, plL, r)
       buttons[#buttons].lst = "claim"
     end
-    drawRow(y, c and clipStr(c.name, 20) or "Loading...", nil, foc, 9)
+    drawRow(y, c and clipStr(c.name, 20) or "Loading...", nil, foc, 9, rw)
   end
   if boxFoc then
     lcd.drawRectangle(0, 24, rw, vis * 10, SOLID)
@@ -2695,9 +2707,11 @@ local function drawMarshalTab()
         sendCmd(K.CMD_RACE_REVIEW_ACT, idx0 + 1, 0, "", true)
         lastPollTick = 0
       end, st.revL, r)
-      if foc then drawChevron(2, y + 4) end
-      lcd.drawText(8, y + 1, clipStr(ho.lbl or ("H" .. tostring(idx0 + 1)), 12), SML)
-      lcd.drawText(123, y + 1, (ho.stCode == 5) and "CONF" or "REVIEW", SML + RIGHT)
+      local rwRev = (#doneHeats > st.revL.vis) and (LCD_W - 4) or LCD_W
+      if foc then lcd.drawFilledRectangle(0, y, rwRev, 9, SOLID) end
+      local rFl = SML + (foc and INVERS or 0)
+      lcd.drawText(2, y + 1, clipStr(ho.lbl or ("H" .. tostring(idx0 + 1)), 13), rFl)
+      lcd.drawText(rwRev - 2, y + 1, (ho.stCode == 5) and "CONF" or "REVIEW", rFl + RIGHT)
     end
     drawScrollbar(12, 50, st.revL)
     return
@@ -2734,13 +2748,14 @@ local function drawMarshalTab()
           lastPollTick = 0
         end
       end)
-      if foc then drawChevron(2, y + 4) end
+      if foc then lcd.drawFilledRectangle(0, y, LCD_W, 9, SOLID) end
+      local rFl = SML + (foc and INVERS or 0)
       local posTxt = (hasP and s and (s.pos or 0) > 0) and tostring(s.pos) or "-"
-      lcd.drawText(8, y + 1, posTxt, SML)
-      lcd.drawText(18, y + 1, hasP and clipStr(nm, 7) or "--", SML)
+      lcd.drawText(2, y + 1, posTxt, rFl)
+      lcd.drawText(12, y + 1, hasP and clipStr(nm, 8) or "--", rFl)
       if hasP and s then
         local hl = ((s.bestCs or 0) > 0) and (string.format("L%d %.2f", s.bestNum or 0, s.bestCs / 100.0)) or (tostring(s.laps or 0) .. "L")
-        lcd.drawText(LCD_W - 2, y + 1, hl, SML + RIGHT)
+        lcd.drawText(LCD_W - 2, y + 1, hl, rFl + RIGHT)
       end
     end
     drawSoftkeys(isConf and "UNLOCK" or "CONFIRM", function()
@@ -2908,11 +2923,13 @@ local function drawHeatsTab()
         focusIdx = 0
       end, htL, r)
       if isSel or (r == 1 and defFocus == 1) then defFocus = #buttons end
+      local rwHt = (htL.n > htL.vis) and (LCD_W - 4) or LCD_W
       local y = 12 + (r - 1) * 10
-      if foc then drawChevron(2, y + 4) end
-      local lblStr = (isSel and "*" or " ") .. clipStr(lbl, 14)
-      lcd.drawText(8, y + 1, lblStr, SML)
-      lcd.drawText(123, y + 1, heatTag(stCode, isSel), SML + RIGHT)
+      if foc then lcd.drawFilledRectangle(0, y, rwHt, 9, SOLID) end
+      local rFl = SML + (foc and INVERS or 0)
+      local lblStr = (isSel and "*" or " ") .. clipStr(lbl, 15)
+      lcd.drawText(2, y + 1, lblStr, rFl)
+      lcd.drawText(rwHt - 2, y + 1, heatTag(stCode, isSel), rFl + RIGHT)
     end
   end
   drawScrollbar(12, 50, htL)
@@ -3040,7 +3057,7 @@ local function drawUI(now)
             end
             modal = { title = clipStr(nm, 16), sel = 1, scroll = 0, items = items }
           end, st.qL, r)
-          drawRow(y, pObj and clipStr(pObj.name, 12) or "...", pObj and (Q_ST[pObj.qState or 0] or "--") or "", foc, 9)
+            drawRow(y, pObj and clipStr(pObj.name, 13) or "...", pObj and (Q_ST[pObj.qState or 0] or "--") or "", foc, 9, (st.qL.n > st.qL.vis) and (LCD_W - 4) or LCD_W)
         end
         drawScrollbar(23, 40, st.qL)
       end
@@ -3135,7 +3152,9 @@ local function drawUI(now)
             end
             local tag = tm.onTrack and string.format("[#%d -]", tm.pos1) or "[ + ]"
             local prefix = (isStart and "* " or "  ") .. clipStr(tLbl, 4) .. " " .. (tm.online and "ON" or "OFF")
-            drawRow(ry, prefix, tag, foc, 9)
+            if foc then drawChevron(2, ry + 4) end
+            lcd.drawText(8, ry + 1, prefix, SML)
+            lcd.drawText(rwG - 2, ry + 1, tag, SML + RIGHT)
           end
           if boxFoc then
             lcd.drawRectangle(0, 25, rwG, visG * 9, SOLID)
@@ -3357,11 +3376,12 @@ local function drawUI(now)
             items[#items + 1] = { lbl = "DQ", fn = function() setAtt(4, "DQ") end }
             modal = { title = clipStr(nm, 14), sel = 1, scroll = 0, items = items }
           end or nil, rosL, i)
+          local rwRos = (tot > rosL.vis) and (LCD_W - 4) or LCD_W
           if p then
             local tag = (p.att or 0) > 0 and ((p.ch ~= "--") and (p.ch .. " " .. (ATT_L[p.att] or "IN")) or (ATT_L[p.att] or "IN")) or "OUT"
-            drawRow(ry, clipStr(p.name, 11), tag, foc, 9)
+            drawRow(ry, clipStr(p.name, 12), tag, foc, 9, rwRos)
           else
-            drawRow(ry, "...", "", foc, 9)
+            drawRow(ry, "...", "", foc, 9, rwRos)
           end
         end
         drawScrollbar(22, 40, rosL)
@@ -3386,12 +3406,10 @@ local function drawUI(now)
           if curY + 9 > LCD_H then break end
           local r = st.stats[i]
           local ry = curY
-          if r.isMe then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
-          local fl = SML + (r.isMe and INVERS or 0)
           local maxNm = (r.rank >= 10) and 7 or 8
-          lcd.drawText(2, ry + 1, string.format("%d %s", r.rank, clipStr(r.name, maxNm)), fl)
-          lcd.drawText(lapX, ry + 1, (r.pbCs and r.pbCs > 0) and string.format("%.1f", r.pbCs / 100.0) or "--", fl + RIGHT)
-          lcd.drawText(rw - 2, ry + 1, (r.metricCs and r.metricCs > 0) and string.format("%.1f", r.metricCs / 100.0) or "--", fl + RIGHT)
+          lcd.drawText(2, ry + 1, string.format("%d %s", r.rank, clipStr(r.name, maxNm)), SML)
+          lcd.drawText(lapX, ry + 1, (r.pbCs and r.pbCs > 0) and string.format("%.1f", r.pbCs / 100.0) or "--", SML + RIGHT)
+          lcd.drawText(rw - 2, ry + 1, (r.metricCs and r.metricCs > 0) and string.format("%.1f", r.metricCs / 100.0) or "--", SML + RIGHT)
           curY = curY + 10
           if cut > 0 and r.rank == cut and r.rank < tot and curY + 8 <= LCD_H then
             local cLbl = st.isQualCut and "CUTOFF" or "ELIM"

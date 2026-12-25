@@ -1422,6 +1422,11 @@ local function drawModalFrame(mx, my, mw, mh, title)
   lcd.drawText(mx + 3, my + 2, title, SMLSIZE + INVERS)
 end
 
+local function drawModalPtr(x, cy)
+  lcd.drawLine(x, cy - 1, x, cy + 1, SOLID, 0)
+  lcd.drawPoint(x + 1, cy)
+end
+
 local function drawMonoModal()
   if not modal then return end
   local mx, my, mw = 4, 6, LCD_W - 10
@@ -1437,9 +1442,9 @@ local function drawMonoModal()
       local ry = my + 11 + (r - 1) * 9
       local act = (idx == modal.sel)
       if act then
-        drawMonoChevron(mx + 5, ry + 4, 1, false)
+        drawModalPtr(mx + 3, ry + 4)
       end
-      lcd.drawText(mx + 10, ry + 1, it.lbl, SMLSIZE)
+      lcd.drawText(mx + 7, ry + 1, it.lbl, SMLSIZE)
     end
   end
   if #modal.items > vis then
@@ -1721,27 +1726,30 @@ local function drawMonoWifiManagerScreen()
         buttons[#buttons].isWifiRow = true
         buttons[#buttons].rowPos = s
       end
-      if foc then drawMonoChevron(3, ry + 4, 1, false) end
+      if foc then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
+      local rFl = SMLSIZE + (foc and INVERS or 0)
       if r then
-        lcd.drawText(8, ry + 1, clipStr(r.ssid, 16), SMLSIZE)
+        lcd.drawText(2, ry + 1, clipStr(r.ssid, 17), rFl)
         local ix = rw - 2
+        local lf = foc and (ERASE or 0) or 0
+        local rf = foc and (ERASE or 0) or SOLID
         if r.secured then
           local lx = ix - 5
-          lcd.drawLine(lx + 1, ry + 1, lx + 3, ry + 1, SOLID, 0)
-          lcd.drawPoint(lx + 1, ry + 2)
-          lcd.drawPoint(lx + 3, ry + 2)
-          lcd.drawFilledRectangle(lx, ry + 3, 5, 4, SOLID)
+          lcd.drawLine(lx + 1, ry + 1, lx + 3, ry + 1, SOLID, lf)
+          lcd.drawPoint(lx + 1, ry + 2, lf)
+          lcd.drawPoint(lx + 3, ry + 2, lf)
+          lcd.drawFilledRectangle(lx, ry + 3, 5, 4, rf)
           ix = lx - 3
         end
         if r.connected then
           local cx = ix - 5
-          lcd.drawLine(cx, ry + 4, cx + 1, ry + 5, SOLID, 0)
-          lcd.drawLine(cx + 1, ry + 5, cx + 4, ry + 2, SOLID, 0)
+          lcd.drawLine(cx, ry + 4, cx + 1, ry + 5, SOLID, lf)
+          lcd.drawLine(cx + 1, ry + 5, cx + 4, ry + 2, SOLID, lf)
         elseif r.connecting then
-          lcd.drawText(ix, ry + 1, "..", SMLSIZE + RIGHT)
+          lcd.drawText(ix, ry + 1, "..", rFl + RIGHT)
         end
       else
-        lcd.drawText(8, ry + 1, "Loading...", SMLSIZE)
+        lcd.drawText(2, ry + 1, "Loading...", rFl)
       end
     end
   end
@@ -1911,8 +1919,8 @@ local function drawClaim(now)
       buttons[#buttons].isClaimRow = true
       buttons[#buttons].rowPos = i
     end
-    if foc then drawMonoChevron(3, ry + 4, 1, false) end
-    lcd.drawText(8, ry + 1, c and clipStr(c.name, 20) or "Loading...", SMLSIZE)
+    if foc then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
+    lcd.drawText(2, ry + 1, c and clipStr(c.name, 20) or "Loading...", SMLSIZE + (foc and INVERS or 0))
   end
   if boxFoc then
     lcd.drawRectangle(0, 24, rw, vCnt * 10, SOLID)
@@ -2261,12 +2269,10 @@ local function drawStats()
     if curY + 9 > LCD_H then break end
     local r = me.stats[i]
     local ry = curY
-    if r.isMe then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
-    local fl = SMLSIZE + (r.isMe and INVERS or 0)
     local maxNm = (r.rank >= 10) and 7 or 8
-    lcd.drawText(2, ry + 1, string.format("%d %s", r.rank, clipStr(r.name, maxNm)), fl)
-    lcd.drawText(lapX, ry + 1, fmtCs1(r.pbCs), fl + RIGHT)
-    lcd.drawText(rw - 2, ry + 1, fmtCs1(r.metricCs), fl + RIGHT)
+    lcd.drawText(2, ry + 1, string.format("%d %s", r.rank, clipStr(r.name, maxNm)), SMLSIZE)
+    lcd.drawText(lapX, ry + 1, fmtCs1(r.pbCs), SMLSIZE + RIGHT)
+    lcd.drawText(rw - 2, ry + 1, fmtCs1(r.metricCs), SMLSIZE + RIGHT)
     curY = curY + 10
     if cut > 0 and r.rank == cut and r.rank < tot and curY + 8 <= LCD_H then
       local cLbl = me.isQualCut and "CUTOFF" or "ELIM"

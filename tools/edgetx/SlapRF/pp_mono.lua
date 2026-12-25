@@ -1077,11 +1077,19 @@ local function drawChevron(x, cy)
   lcd.drawLine(x + 2, cy, x, cy + 2, SOLID, 0)
 end
 
-local function drawRow(y, w, txt, rtxt, fn, extra)
+local function drawRow(y, w, txt, rtxt, fn, extra, useChev)
   local foc = fn and addItem(fn, extra) or false
-  if foc then drawChevron(2, y + 4) end
-  lcd.drawText(8, y + 1, txt, SMLSIZE)
-  if rtxt and rtxt ~= "" then lcd.drawText(w - 2, y + 1, rtxt, SMLSIZE + RIGHT) end
+  if useChev then
+    if foc then drawChevron(2, y + 4) end
+    lcd.drawText(8, y + 1, txt, SMLSIZE)
+    if rtxt and rtxt ~= "" then lcd.drawText(w - 2, y + 1, rtxt, SMLSIZE + RIGHT) end
+  else
+    if foc then lcd.drawFilledRectangle(0, y, w, 9, SOLID) end
+    local fl = SMLSIZE + (foc and INVERS or 0)
+    lcd.drawText(2, y + 1, txt, fl)
+    if rtxt and rtxt ~= "" then lcd.drawText(w - 2, y + 1, rtxt, fl + RIGHT) end
+  end
+  return foc
 end
 
 local function drawScrollbar(y, h, top, vis, total)
@@ -1414,37 +1422,39 @@ local function drawWifiManagerScreen(now)
       local r = wifiMgr.cache and wifiMgr.cache[absIdx] or nil
       local ry = 11 + (s - 1) * 10
       if inWifi and listEnterFocus and s == 1 then listEnterFocus = false; focusIdx = #buttons + 1 end
-      local function drawWifiIcons(rightX, y)
+      local function drawWifiIcons(rightX, y, inv)
         if not r then return end
         local ix = rightX
+        local lf = inv and (ERASE or 0) or 0
+        local rf = inv and (ERASE or 0) or SOLID
         if r.secured then
           local lx = ix - 5
-          lcd.drawLine(lx + 1, y + 1, lx + 3, y + 1, SOLID, 0)
-          lcd.drawPoint(lx + 1, y + 2)
-          lcd.drawPoint(lx + 3, y + 2)
-          lcd.drawFilledRectangle(lx, y + 3, 5, 4, SOLID)
+          lcd.drawLine(lx + 1, y + 1, lx + 3, y + 1, SOLID, lf)
+          lcd.drawPoint(lx + 1, y + 2, lf)
+          lcd.drawPoint(lx + 3, y + 2, lf)
+          lcd.drawFilledRectangle(lx, y + 3, 5, 4, rf)
           ix = lx - 3
         end
         if r.connected then
           local cx = ix - 5
-          lcd.drawLine(cx, y + 4, cx + 1, y + 5, SOLID, 0)
-          lcd.drawLine(cx + 1, y + 5, cx + 4, y + 2, SOLID, 0)
+          lcd.drawLine(cx, y + 4, cx + 1, y + 5, SOLID, lf)
+          lcd.drawLine(cx + 1, y + 5, cx + 4, y + 2, SOLID, lf)
         elseif r.connecting then
-          lcd.drawText(ix, y + 1, "..", SMLSIZE + RIGHT)
+          lcd.drawText(ix, y + 1, "..", SMLSIZE + RIGHT + (inv and INVERS or 0))
         end
       end
       if wifiMgr.savedView then
         local rowSsid = r and r.ssid or ""
-        drawRow(ry, LCD_W - 28, r and clipStr(r.ssid, 12) or "Loading...", "", inWifi and function() if r then selectWifiRow(absIdx, false) end end or nil, { lst = "wifi", pos = s, vis = vis })
-        drawWifiIcons(LCD_W - 30, ry)
+        local focRow = drawRow(ry, LCD_W - 28, r and clipStr(r.ssid, 13) or "Loading...", "", inWifi and function() if r then selectWifiRow(absIdx, false) end end or nil, { lst = "wifi", pos = s, vis = vis })
+        drawWifiIcons(LCD_W - 30, ry, focRow)
         local focDel = inWifi and addItem(function()
           if r then sendBpCmd(CMD_BP_WIFI_FORGET, absIdx, 0, "Forgot " .. clipStr(rowSsid, 10)); wifiMgr.cache = {} end
         end, { lst = "wifi", pos = s, vis = vis }) or false
         if focDel then lcd.drawFilledRectangle(LCD_W - 26, ry - 1, 24, 11, SOLID) else lcd.drawRectangle(LCD_W - 26, ry - 1, 24, 11, SOLID) end
         lcd.drawText(LCD_W - 14, ry + 1, "DEL", SMLSIZE + CENTER + (focDel and INVERS or 0))
       else
-        drawRow(ry, LCD_W - 4, r and clipStr(r.ssid, 16) or "Loading...", "", inWifi and function() if r then selectWifiRow(absIdx, false) end end or nil, { lst = "wifi", pos = s, vis = vis })
-        drawWifiIcons(LCD_W - 6, ry)
+        local focRow = drawRow(ry, LCD_W - 4, r and clipStr(r.ssid, 17) or "Loading...", "", inWifi and function() if r then selectWifiRow(absIdx, false) end end or nil, { lst = "wifi", pos = s, vis = vis })
+        drawWifiIcons(LCD_W - 6, ry, focRow)
       end
     end
   end
@@ -1679,16 +1689,18 @@ local function drawHistory(now)
       local foc = addItem(function()
         sendCmd(CMD_PILOT_SCRATCH, r.idLo, r.idHi, nil)
       end, { lst = "hist", pos = i, vis = vis, lap = r })
-      if foc then drawChevron(2, y + 4) end
+      if foc then lcd.drawFilledRectangle(0, y, rw, 9, SOLID) end
+      local rFl = SMLSIZE + (foc and INVERS or 0)
       local tag = (not r.scratched and r.pb) and " PB" or ""
       local leftTxt = "L" .. tostring(r.num) .. tag
       local timeTxt = fmtCs(r.cs)
-      lcd.drawText(8, y + 1, leftTxt, SMLSIZE)
-      lcd.drawText(rw - 2, y + 1, timeTxt, SMLSIZE + RIGHT)
+      lcd.drawText(2, y + 1, leftTxt, rFl)
+      lcd.drawText(rw - 2, y + 1, timeTxt, rFl + RIGHT)
       if r.scratched then
         local sy = y + 4
-        lcd.drawLine(8, sy, 8 + #leftTxt * 6 - 1, sy, SOLID, 0)
-        lcd.drawLine(rw - 2 - #timeTxt * 6, sy, rw - 2, sy, SOLID, 0)
+        local lf = foc and (ERASE or 0) or 0
+        lcd.drawLine(2, sy, 2 + #leftTxt * 6 - 1, sy, SOLID, lf)
+        lcd.drawLine(rw - 2 - #timeTxt * 6, sy, rw - 2, sy, SOLID, lf)
       end
     end
   end
@@ -1707,7 +1719,7 @@ local function drawLandingMenu(now, armed)
     rows[#rows + 1] = { "Director", "DIR", function() switchViewReq = "SWITCH_TO_DIR" end }
   end
   for i = 1, #rows do
-    drawRow(12 + (i - 1) * 10, LCD_W, rows[i][1], rows[i][2], rows[i][3])
+    drawRow(12 + (i - 1) * 10, LCD_W, rows[i][1], rows[i][2], rows[i][3], nil, true)
   end
 end
 

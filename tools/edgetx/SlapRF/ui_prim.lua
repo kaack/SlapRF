@@ -2317,34 +2317,27 @@ function M.drawStandingsTable(ctx)
     local r = ctx.getRow(absIdx, i)
     local ry = curY
     local rank = (r and r.rank and r.rank > 0) and r.rank or (absIdx + 1)
-    local isMe = (r ~= nil and r.isMe == true)
     local isElim = (cutline > 0 and rank > cutline)
     local isLeader = (rank == 1 and not isElim)
 
-    local rowBg = isMe and C.SURF2 or (isLeader and C.GOOD_BG or C.SURF)
-    if isMe or isLeader then
+    local rowBg = isLeader and C.GOOD_BG or C.SURF
+    if isLeader then
       lcd.drawFilledRectangle(9, ry, rowW - 2, 34, rowBg)
     end
-    if isMe then
-      lcd.drawFilledRectangle(11, ry + 6, 3, 22, C.ACCENT)
-    elseif i > 1 and not prevHadCut then
+    if i > 1 and not prevHadCut then
       lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C.BORDER)
     end
     prevHadCut = false
 
-    local rankCol = isElim and C.MUTED or (isLeader and C.GOOD or (isMe and C.ACCENT or C.TEXT))
+    local rankCol = isElim and C.MUTED or (isLeader and C.GOOD or C.TEXT)
     lcd.drawText(24, M.vcenter(ry, 34, FH_STD), tostring(rank), rankCol + BOLD)
 
     if r then
       local dotCol = isElim and C.MUTED or M.pilotColor((r.colIdx and r.colIdx > 0) and r.colIdx or rank)
       M.drawSmallPilotDot(64, ry + 17, dotCol)
-      local nmCol = isElim and C.MUTED or (isMe and C.ACCENT or C.TEXT)
-      local nmStr = M.clipToPx(r.name or "---", isMe and 112 or 150, BOLD, true)
+      local nmCol = isElim and C.MUTED or C.TEXT
+      local nmStr = M.clipToPx(r.name or "---", 150, BOLD, true)
       lcd.drawText(76, M.vcenter(ry, 34, FH_STD), nmStr, nmCol + BOLD)
-      if isMe and ctx.drawPill then
-        local pillX = 76 + M.measureTextW(nmStr, BOLD, false) + 8
-        ctx.drawPill(pillX, ry + 9, 34, 16, "YOU", C.ACCENT, C.ACC_BG or C.SURF3, C.ACC_BORD or C.ACCENT, rowBg, true)
-      end
       local tCol = isElim and C.MUTED or (isLeader and C.GOOD or C.TEXT2)
       drawCsAligned(bestX, ry, r.pbCs, tCol)
       drawCsAligned(metricX, ry, r.metricCs, isElim and C.MUTED or C.TEXT)

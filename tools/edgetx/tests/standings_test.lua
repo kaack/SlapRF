@@ -69,6 +69,7 @@ test("Color Standings renders Laps-style columns and Eliminated / Below Cutoff z
   assertContains(stdDrawn, "BEST", "Standings table header must include BEST")
   assertContains(stdDrawn, "3-CON", "Standings table header must include 3-CON")
   assertContains(stdDrawn, "Eliminated", "Bracket Standings must draw Eliminated cutline")
+  assertNotContains(stdDrawn, "YOU", "Color Standings must not highlight self with YOU pill")
 
   -- Qualifier cutline (isQualCut=true) must draw "Below Cutoff" instead of "Eliminated"
   rxQueue[#rxQueue + 1] = makeStatsFrame(4, true, 10, 3, sampleRows)
@@ -94,6 +95,7 @@ test("Color Standings renders Laps-style columns and Eliminated / Below Cutoff z
   local rdStdDrawn = captureDrawText(function() rd.run(0, nil) end)
   assertContains(rdStdDrawn, "Standings", "rd_color must have Standings page")
   assertContains(rdStdDrawn, "Eliminated", "rd_color Standings must render Eliminated cutline")
+  assertNotContains(rdStdDrawn, "YOU", "rd_color Standings must not highlight self with YOU pill")
 end)
 
 test("Monochrome rp_mono and rd_mono show ELIMINATED on My Race and ELIM/CUTOFF cutline on Standings", function()
@@ -126,8 +128,16 @@ test("Monochrome rp_mono and rd_mono show ELIMINATED on My Race and ELIM/CUTOFF 
   rp.run(EVT_VIRTUAL_ENTER)
   rxQueue[#rxQueue + 1] = makeStatsFrame(4, false, 10, 3, sampleRows)
   nowTick = nowTick + 20
+  local invTextCount = 0
+  local origDrawText = lcd.drawText
+  lcd.drawText = function(x, y, txt, flags)
+    if y >= 20 and bit32.btest(flags or 0, INVERS) then invTextCount = invTextCount + 1 end
+    return origDrawText(x, y, txt, flags)
+  end
   local monoElim = captureDrawText(function() rp.run(0) end)
+  lcd.drawText = origDrawText
   assertContains(monoElim, "ELIM", "rp_mono Bracket Standings must draw ELIM cutline")
+  assertEq(invTextCount, 0, "rp_mono Standings must not invert self row")
 
   rxQueue[#rxQueue + 1] = makeStatsFrame(4, true, 10, 3, sampleRows)
   nowTick = nowTick + 20

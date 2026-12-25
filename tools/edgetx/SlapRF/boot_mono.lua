@@ -142,21 +142,24 @@ local function addItem(fn, meta)
   return focusIdx == idx
 end
 
-local function drawChevron(x, cy)
-  lcd.drawPoint(x - 1, cy - 2); lcd.drawPoint(x, cy - 1); lcd.drawPoint(x + 1, cy)
-  lcd.drawPoint(x, cy + 1); lcd.drawPoint(x - 1, cy + 2)
+local function drawModalPtr(x, cy)
+  lcd.drawLine(x, cy - 1, x, cy + 1, SOLID, 0)
+  lcd.drawPoint(x + 1, cy)
 end
 
-local function drawCheck(x, cy)
-  lcd.drawPoint(x - 2, cy); lcd.drawPoint(x - 1, cy + 1); lcd.drawPoint(x, cy + 2)
-  lcd.drawPoint(x + 1, cy + 1); lcd.drawPoint(x + 2, cy); lcd.drawPoint(x + 3, cy - 1)
+local function drawCheck(x, cy, inv)
+  local c = inv and (ERASE or 0) or 0
+  lcd.drawPoint(x - 2, cy, c); lcd.drawPoint(x - 1, cy + 1, c); lcd.drawPoint(x, cy + 2, c)
+  lcd.drawPoint(x + 1, cy + 1, c); lcd.drawPoint(x + 2, cy, c); lcd.drawPoint(x + 3, cy - 1, c)
 end
 
-local function drawLock(x, cy)
-  lcd.drawRectangle(x, cy, 5, 4, SOLID)
-  lcd.drawLine(x + 1, cy - 1, x + 1, cy - 2, SOLID, 0)
-  lcd.drawLine(x + 3, cy - 1, x + 3, cy - 2, SOLID, 0)
-  lcd.drawPoint(x + 2, cy - 2)
+local function drawLock(x, cy, inv)
+  local rf = inv and (ERASE or 0) or SOLID
+  local lf = inv and (ERASE or 0) or 0
+  lcd.drawRectangle(x, cy, 5, 4, rf)
+  lcd.drawLine(x + 1, cy - 1, x + 1, cy - 2, SOLID, lf)
+  lcd.drawLine(x + 3, cy - 1, x + 3, cy - 2, SOLID, lf)
+  lcd.drawPoint(x + 2, cy - 2, lf)
 end
 
 local function drawScrollbar(y, h, sc, vis, tot)
@@ -565,10 +568,10 @@ local function drawMonoWifi(now)
           openKeyboard("wifi_pass", "")
         end
       end, { lst = "wifi", pos = i, vis = vis }) or false
-      if foc then drawChevron(3, ry + 4) end
-      lcd.drawText(8, ry + 1, r and clipStr(r.ssid, 15) or "Loading...", SMLSIZE)
-      if r and r.connected then drawCheck(rw - 14, ry + 4) end
-      if r and r.secured then drawLock(rw - 7, ry + 4) end
+      if foc then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
+      lcd.drawText(2, ry + 1, r and clipStr(r.ssid, 16) or "Loading...", SMLSIZE + (foc and INVERS or 0))
+      if r and r.connected then drawCheck(rw - 14, ry + 4, foc) end
+      if r and r.secured then drawLock(rw - 7, ry + 4, foc) end
     end
     if boxFoc then lcd.drawRectangle(0, 11, rw, math.min(vis, tot - sc) * 10, SOLID) end
     drawScrollbar(11, 40, sc, vis, tot)
@@ -641,8 +644,8 @@ local function drawUI(now)
               lastPollTick = 0
             end
           end, { lst = "claim", pos = i, vis = vis }) or false
-          if foc then drawChevron(3, ry + 4) end
-          lcd.drawText(8, ry + 1, c and clipStr(c.name, 20) or "Loading...", SMLSIZE)
+          if foc then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
+          lcd.drawText(2, ry + 1, c and clipStr(c.name, 20) or "Loading...", SMLSIZE + (foc and INVERS or 0))
         end
         if boxFoc then lcd.drawRectangle(0, 24, rw, math.min(vis, tot - sc) * 10, SOLID) end
         drawScrollbar(24, 39, sc, vis, tot)
@@ -684,21 +687,23 @@ local function drawUI(now)
             launchDirectorEvent(r, false)
           end
         end, { lst = "ev", pos = i, vis = vis })
-        if foc then drawChevron(3, ry + 4) end
+        if foc then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
         local tag = r and (r.isPractice and "P:" or "R:") or ""
-        lcd.drawText(8, ry + 1, r and (tag .. clipStr(r.name, 15)) or "Loading...", SMLSIZE)
+        lcd.drawText(2, ry + 1, r and (tag .. clipStr(r.name, 16)) or "Loading...", SMLSIZE + (foc and INVERS or 0))
+        local icLf = foc and (ERASE or 0) or 0
+        local icRf = foc and (ERASE or 0) or SOLID
         if r and r.active then
           -- Crisp solid Play triangle icon
           local ix, cy = rw - 7, ry + 4
-          lcd.drawLine(ix,     cy - 3, ix,     cy + 3, SOLID, 0)
-          lcd.drawLine(ix + 1, cy - 2, ix + 1, cy + 2, SOLID, 0)
-          lcd.drawLine(ix + 2, cy - 1, ix + 2, cy + 1, SOLID, 0)
-          lcd.drawLine(ix + 3, cy,     ix + 3, cy,     SOLID, 0)
+          lcd.drawLine(ix,     cy - 3, ix,     cy + 3, SOLID, icLf)
+          lcd.drawLine(ix + 1, cy - 2, ix + 1, cy + 2, SOLID, icLf)
+          lcd.drawLine(ix + 2, cy - 1, ix + 2, cy + 1, SOLID, icLf)
+          lcd.drawLine(ix + 3, cy,     ix + 3, cy,     SOLID, icLf)
         elseif r and r.paused then
           -- Crisp solid Pause bars icon
           local ix, iy = rw - 7, ry + 1
-          lcd.drawFilledRectangle(ix,     iy, 2, 7, SOLID)
-          lcd.drawFilledRectangle(ix + 3, iy, 2, 7, SOLID)
+          lcd.drawFilledRectangle(ix,     iy, 2, 7, icRf)
+          lcd.drawFilledRectangle(ix + 3, iy, 2, 7, icRf)
         end
       end
       drawScrollbar(12, 50, sc, vis, tot)
@@ -731,8 +736,8 @@ local function drawUI(now)
     lcd.drawText(mx + 3, my + 2, clipStr(modal.title, 18), SMLSIZE + INVERS)
     for i = 1, math.min(3, #modal.items) do
       local ry = my + 12 + (i - 1) * 11
-      if modal.sel == i then drawChevron(mx + 4, ry + 4) end
-      lcd.drawText(mx + 10, ry + 1, modal.items[i].lbl, SMLSIZE)
+      if modal.sel == i then drawModalPtr(mx + 3, ry + 4) end
+      lcd.drawText(mx + 7, ry + 1, modal.items[i].lbl, SMLSIZE)
     end
   elseif errModal then
     buttons = {}

@@ -1287,8 +1287,17 @@ local function drawChevron(x, cy)
   lcd.drawLine(x + 2, cy, x, cy + 2, SOLID, 0)
 end
 
+local function drawModalPtr(x, cy)
+  lcd.drawLine(x, cy - 1, x, cy + 1, SOLID, 0)
+  lcd.drawPoint(x + 1, cy)
+end
+
 local function drawSel(y, h, foc, w)
   if foc then drawChevron(2, y + math.floor(h / 2)) end
+end
+
+local function drawInvRow(y, h, foc, w)
+  if foc then lcd.drawFilledRectangle(0, y, w, h, SOLID) end
 end
 
 local function drawDottedEditBoxMono(bx, by, bw, bh)
@@ -1365,8 +1374,8 @@ local function drawMonoModal()
     if it then
       local ry = my + 11 + (r - 1) * 9
       local act = (idx == modal.sel)
-      if act then drawChevron(mx + 4, ry + 4) end
-      lcd.drawText(mx + 10, ry + 1, it.lbl, SMLSIZE)
+      if act then drawModalPtr(mx + 3, ry + 4) end
+      lcd.drawText(mx + 7, ry + 1, it.lbl, SMLSIZE)
     end
   end
   if #modal.items > vis then
@@ -1670,27 +1679,29 @@ local function drawMonoWifiManagerScreen(now)
       local ry = 11 + (s - 1) * 10
       if inWifi and listEnterFocus and s == 1 then listEnterFocus = false; focusIdx = #buttons + 1 end
       local foc = inWifi and addItem(function() if r then selectWifiRow(absIdx, false) end end, { lst = "wifi", lt = wifiMgr, lk = "offset", lv = vis, ln = wifiMgr.total, rp = s }) or false
-      drawSel(ry, 9, foc, rw)
+      drawInvRow(ry, 9, foc, rw)
       if r then
-        lcd.drawText(8, ry + 1, clipStr(r.ssid, 16), SMLSIZE)
+        lcd.drawText(2, ry + 1, clipStr(r.ssid, 17), SMLSIZE + fl(foc))
         local ix = rw - 2
+        local lf = foc and (ERASE or 0) or 0
+        local rf = foc and (ERASE or 0) or SOLID
         if r.secured then
           local lx = ix - 5
-          lcd.drawLine(lx + 1, ry + 1, lx + 3, ry + 1, SOLID, 0)
-          lcd.drawPoint(lx + 1, ry + 2)
-          lcd.drawPoint(lx + 3, ry + 2)
-          lcd.drawFilledRectangle(lx, ry + 3, 5, 4, SOLID)
+          lcd.drawLine(lx + 1, ry + 1, lx + 3, ry + 1, SOLID, lf)
+          lcd.drawPoint(lx + 1, ry + 2, lf)
+          lcd.drawPoint(lx + 3, ry + 2, lf)
+          lcd.drawFilledRectangle(lx, ry + 3, 5, 4, rf)
           ix = lx - 3
         end
         if r.connected then
           local cx = ix - 5
-          lcd.drawLine(cx, ry + 4, cx + 1, ry + 5, SOLID, 0)
-          lcd.drawLine(cx + 1, ry + 5, cx + 4, ry + 2, SOLID, 0)
+          lcd.drawLine(cx, ry + 4, cx + 1, ry + 5, SOLID, lf)
+          lcd.drawLine(cx + 1, ry + 5, cx + 4, ry + 2, SOLID, lf)
         elseif r.connecting then
-          lcd.drawText(ix, ry + 1, "..", SMLSIZE + RIGHT)
+          lcd.drawText(ix, ry + 1, "..", SMLSIZE + RIGHT + fl(foc))
         end
       else
-        lcd.drawText(8, ry + 1, "Loading...", SMLSIZE)
+        lcd.drawText(2, ry + 1, "Loading...", SMLSIZE + fl(foc))
       end
     end
   end
@@ -1799,8 +1810,8 @@ local function drawWizardStep1(now)
     local c = wiz.claimCache[absIdx]
     if inClaim and listEnterFocus and i == 1 then listEnterFocus = false; focusIdx = #buttons + 1 end
     local foc = inClaim and addItem(c and function() listActive = nil; selectFlyingDirectorPilot(c) end or nil, { lst = "claim", lt = wiz, lk = "claimScroll", lv = vis, ln = total, rp = i }) or false
-    drawSel(ry, 9, foc, rw)
-    lcd.drawText(8, ry + 1, c and clipStr(c.name, 20) or "Loading...", SMLSIZE)
+    drawInvRow(ry, 9, foc, rw)
+    lcd.drawText(2, ry + 1, c and clipStr(c.name, 20) or "Loading...", SMLSIZE + fl(foc))
   end
   if boxFoc then
     lcd.drawRectangle(0, 24, rw, vCnt * 10, SOLID)
@@ -1808,21 +1819,23 @@ local function drawWizardStep1(now)
   drawScrollbar(24, 39, sc, vis, total)
 end
 
-local function drawStatusIcon(x, y, r)
+local function drawStatusIcon(x, y, r, inv)
+  local lf = inv and (ERASE or 0) or 0
+  local rf = inv and (ERASE or 0) or SOLID
   if r.active then
     -- Play triangle (4x5)
-    lcd.drawLine(x, y, x, y + 4, SOLID, 0)
-    lcd.drawLine(x + 1, y, x + 1, y + 4, SOLID, 0)
-    lcd.drawLine(x + 2, y + 1, x + 2, y + 3, SOLID, 0)
-    lcd.drawLine(x + 3, y + 2, x + 3, y + 2, SOLID, 0)
+    lcd.drawLine(x, y, x, y + 4, SOLID, lf)
+    lcd.drawLine(x + 1, y, x + 1, y + 4, SOLID, lf)
+    lcd.drawLine(x + 2, y + 1, x + 2, y + 3, SOLID, lf)
+    lcd.drawLine(x + 3, y + 2, x + 3, y + 2, SOLID, lf)
   elseif r.paused then
     -- Pause bars (5x5)
-    lcd.drawFilledRectangle(x, y, 2, 5, SOLID)
-    lcd.drawFilledRectangle(x + 3, y, 2, 5, SOLID)
+    lcd.drawFilledRectangle(x, y, 2, 5, rf)
+    lcd.drawFilledRectangle(x + 3, y, 2, 5, rf)
   elseif r.done then
     -- Checkmark (5x5)
-    lcd.drawLine(x, y + 2, x + 1, y + 4, SOLID, 0)
-    lcd.drawLine(x + 2, y + 3, x + 4, y + 1, SOLID, 0)
+    lcd.drawLine(x, y + 2, x + 1, y + 4, SOLID, lf)
+    lcd.drawLine(x + 2, y + 3, x + 4, y + 1, SOLID, lf)
   end
 end
 
@@ -1840,12 +1853,12 @@ local function drawWizardStep2(now)
     if absIdx < total then
       local r = sessionRowAt(absIdx)
       local foc = addItem(r and function() selectDirectorPracticeRow(r) end or nil, { lt = wiz, lk = "scroll", lv = vis, ln = total, rp = s })
-      drawSel(ry, 9, foc, rw)
+      drawInvRow(ry, 9, foc, rw)
       if r then
-        lcd.drawText(8, ry + 1, clipStr(r.name, 19), SMLSIZE)
-        drawStatusIcon(rw - 7, ry + 2, r)
+        lcd.drawText(2, ry + 1, clipStr(r.name, 19), SMLSIZE + fl(foc))
+        drawStatusIcon(rw - 7, ry + 2, r, foc)
       else
-        lcd.drawText(8, ry + 1, "Loading...", SMLSIZE)
+        lcd.drawText(2, ry + 1, "Loading...", SMLSIZE + fl(foc))
       end
     elseif s == 1 then
       lcd.drawText(2, 22, "No sessions assigned", SMLSIZE)
@@ -1937,15 +1950,16 @@ local function drawOverviewTab()
       local ry = 11 + (i - 1) * 10
       local p = st.pilotCache[absIdx] or (absIdx < 4 and st.pilots[absIdx + 1].slot > 0 and st.pilots[absIdx + 1]) or nil
       local foc = addItem(p and function() openPilotHubModal(p) end or nil, { lt = st, lk = "pilotScroll", lv = vis, ln = total, rp = i })
-      drawSel(ry, 9, foc, rw)
+      drawInvRow(ry, 9, foc, rw)
+      local rFl = SMLSIZE + fl(foc)
       if p then
-        lcd.drawText(8, ry + 1, p.ch, SMLSIZE)
-        lcd.drawText(25, ry + 1, clipStr(p.name, 7) .. (p.armed and "*" or ""), SMLSIZE)
-        lcd.drawText(91, ry + 1, "L" .. p.laps, SMLSIZE + RIGHT)
+        lcd.drawText(2, ry + 1, p.ch, rFl)
+        lcd.drawText(19, ry + 1, clipStr(p.name, 8) .. (p.armed and "*" or ""), rFl)
+        lcd.drawText(91, ry + 1, "L" .. p.laps, rFl + RIGHT)
         local tStr = (p.lastCs and p.lastCs > 0) and string.format("%.2f", p.lastCs / 100.0) or "--"
-        lcd.drawText(rw - 2, ry + 1, tStr, SMLSIZE + RIGHT)
+        lcd.drawText(rw - 2, ry + 1, tStr, rFl + RIGHT)
       else
-        lcd.drawText(8, ry + 1, "...", SMLSIZE)
+        lcd.drawText(2, ry + 1, "...", rFl)
       end
     end
     drawScrollbar(11, 40, sc, vis, total)
@@ -2005,8 +2019,8 @@ local function drawChannelsTab()
       },
     }
   end)
-  drawSel(12, 9, fFlt, LCD_W)
-  lcd.drawText(8, 13, fltLbl, SMLSIZE)
+  drawInvRow(12, 9, fFlt, LCD_W)
+  lcd.drawText(2, 13, fltLbl, SMLSIZE + fl(fFlt))
 
   local total = st.rosterTotal
   local vis = 4
@@ -2023,13 +2037,14 @@ local function drawChannelsTab()
     local ry = 22 + (i - 1) * 10
     local p = st.rosterCache[absIdx] or nil
     local foc = addItem(p and function() openRosterModal(p) end or nil, { lt = st, lk = "rosterScroll", lv = vis, ln = total, rp = i })
-    drawSel(ry, 9, foc, rw)
+    drawInvRow(ry, 9, foc, rw)
+    local rFl = SMLSIZE + fl(foc)
     if p then
-      lcd.drawText(8, ry + 1, clipStr(p.name, 12), SMLSIZE)
+      lcd.drawText(2, ry + 1, clipStr(p.name, 13), rFl)
       local tag = p.checkedIn and (p.ch ~= "--" and p.ch or "IN") or "OUT"
-      lcd.drawText(rw - 2, ry + 1, tag, SMLSIZE + RIGHT)
+      lcd.drawText(rw - 2, ry + 1, tag, rFl + RIGHT)
     else
-      lcd.drawText(8, ry + 1, "...", SMLSIZE)
+      lcd.drawText(2, ry + 1, "...", rFl)
     end
   end
   drawScrollbar(22, 40, sc, vis, total)
@@ -2060,12 +2075,13 @@ local function drawLapsTab()
         sendCmd(K.CMD_PRAC_LAP_FILTER, p.slot, 1, nil, true)
         lastPollTick = 0
       end or nil, { lapMenu = true, lv = vis, ln = total, rp = i })
-      drawSel(ry, 9, foc, rw)
+      drawInvRow(ry, 9, foc, rw)
+      local rFl = SMLSIZE + fl(foc)
       if p then
-        lcd.drawText(8, ry + 1, clipStr(p.name, 14), SMLSIZE)
-        lcd.drawText(rw - 2, ry + 1, p.laps .. "L", SMLSIZE + RIGHT)
+        lcd.drawText(2, ry + 1, clipStr(p.name, 15), rFl)
+        lcd.drawText(rw - 2, ry + 1, p.laps .. "L", rFl + RIGHT)
       else
-        lcd.drawText(8, ry + 1, "...", SMLSIZE)
+        lcd.drawText(2, ry + 1, "...", rFl)
       end
     end
     drawScrollbar(12, 50, sc, vis, total)
@@ -2088,15 +2104,17 @@ local function drawLapsTab()
     local foc = addItem(function()
       sendCmd(K.CMD_PRAC_SCRATCH_LAP, rr.idLo, rr.idHi, nil, false)
     end, { lt = st, lk = "lapScroll", lv = 4, ln = ln, rp = i, lap = rr })
-    drawSel(ry, 10, foc, rw)
+    drawInvRow(ry + 1, 9, foc, rw)
+    local rFl = SMLSIZE + fl(foc)
     local leftTxt = string.format("L%d", r.num)
     local timeTxt = fmtCs(r.cs)
-    lcd.drawText(8, ry + 2, leftTxt, SMLSIZE)
-    lcd.drawText(rw - 2, ry + 2, timeTxt, SMLSIZE + RIGHT)
+    lcd.drawText(2, ry + 2, leftTxt, rFl)
+    lcd.drawText(rw - 2, ry + 2, timeTxt, rFl + RIGHT)
     if r.scratched then
       local sy = ry + 5
-      lcd.drawLine(8, sy, 8 + #leftTxt * 6 - 1, sy, SOLID, 0)
-      lcd.drawLine(rw - 2 - #timeTxt * 6, sy, rw - 2, sy, SOLID, 0)
+      local lf = foc and (ERASE or 0) or 0
+      lcd.drawLine(2, sy, 2 + #leftTxt * 6 - 1, sy, SOLID, lf)
+      lcd.drawLine(rw - 2 - #timeTxt * 6, sy, rw - 2, sy, SOLID, lf)
     end
   end
   if hasBar then
