@@ -6006,6 +6006,14 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 				pkt[47] |= 0x01
 			}
 		}
+		if nextHeat.State == domain.HeatFinished {
+			pkt[47] |= 0x02 // heatInReview (provisional results awaiting confirmation)
+		} else if nextHeat.State == domain.HeatConfirmed {
+			pkt[47] |= 0x04 // heatConfirmed (results final)
+		}
+		if mySeat.Status == domain.PilotHeatFinished || mySeat.Status == domain.PilotHeatDNF {
+			pkt[47] |= 0x08 // pilot finished their run in this heat
+		}
 		// pkt[48..49]: live/finished heat position (1-based) and pilot count in this heat
 		heatPilotCnt := 0
 		for _, seat := range nextHeat.Seats {

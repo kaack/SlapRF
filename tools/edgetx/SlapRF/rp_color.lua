@@ -658,7 +658,11 @@ local function parseMainPage(d)
   me.laps = d[36] or 0
   me.targetLaps = d[37] or 3
   local crossCnt = d[49] or 0
-  local wonHoleshot = bit32.btest(d[50] or 0, 0x01)
+  local extFl = d[50] or 0
+  local wonHoleshot = bit32.btest(extFl, 0x01)
+  me.heatInReview  = bit32.btest(extFl, 0x02)
+  me.heatConfirmed = bit32.btest(extFl, 0x04)
+  me.seatFinished  = bit32.btest(extFl, 0x08)
   me.heatPos = d[51] or 0
   me.heatPilots = d[52] or 0
   local lapAnnounced = false
@@ -2109,8 +2113,10 @@ local function drawColorUI(now)
 
   elseif tab == 1 then
     local armedNow = isQuadArmed()
-    local inFlight = armedNow or (me.heatRunning and me.seated and me.awayHeats == 0)
-    local isUpNow  = me.seated and me.awayHeats == 0
+    local isReview = me.seated and me.awayHeats == 0 and me.heatInReview
+    local isDone   = me.seated and me.awayHeats == 0 and me.heatConfirmed
+    local inFlight = armedNow or (me.heatRunning and me.seated and me.awayHeats == 0 and not me.seatFinished and not isReview and not isDone)
+    local isUpNow  = me.seated and me.awayHeats == 0 and not isReview and not isDone and not me.seatFinished
     local isUpNext = me.seated and me.awayHeats == 1
     if not armedNow then
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
@@ -2131,6 +2137,11 @@ local function drawColorUI(now)
         setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
       end)
       drawPill(362, 6, 110, 24, "E-STOP", C_BAD, C_BAD_BG, C_BAD_BORD, C_SURF)
+    elseif isReview then
+      _P.addLapAudioBtn(buttons, focusIdx, 314, 5, getNetCtx().C, function(m)
+        setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+      end)
+      drawPill(354, 6, 118, 24, "REVIEW " .. me.ch, C_SEM.revFg, C_SEM.revBg, C_SEM.revBd, C_SURF)
     elseif isUpNow then
       _P.addLapAudioBtn(buttons, focusIdx, 314, 5, getNetCtx().C, function(m)
         setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
@@ -2197,23 +2208,27 @@ local function drawColorUI(now)
         lcd.drawText(26, 215, "Controls automatically lock when CH5 is armed", C_TEXT2 + SMLSIZE)
       end
     else
-    -- Glanceable traffic-light color coding on My Race:
+    -- Glanceable color coding on My Race:
     --   RED   = Emergency Stop
+    --   BLUE  = Heat complete, results in REVIEW (awaiting confirmation)
     --   GREEN = UP NOW (on the flight line / pads right now)
     --   AMBER = UP NEXT (on deck — grab quad & head to flight line)
-    --   SLATE = 2+ heats away or waiting in pits
-    local heroBg   = me.eStop and C_BAD_BG   or (isUpNow and C_GOOD_BG   or (isUpNext and C_WARN_BG  or C_SURF))
-    local heroBd   = me.eStop and C_BAD_BORD or (isUpNow and C_GOOD_BORD or (isUpNext and C_BORD_SEC or C_BORDER))
-    local heroBar  = me.eStop and C_BAD      or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_MUTED))
-    local heroSubC = me.eStop and C_BAD      or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_MUTED))
-    local vtxBd    = me.eStop and C_BAD_BORD or (isUpNow and C_GOOD_BORD or (isUpNext and C_BORD_SEC or C_BORD_HI))
-    local vtxValC  = me.eStop and C_BAD      or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_TEXT))
-    local barW     = (me.eStop or isUpNow or isUpNext) and 6 or 3
+    --   SLATE = Confirmed / finished / 2+ heats away / waiting in pits
+    local heroBg   = me.eStop and C_BAD_BG   or (isReview and C_SEM.revBg or (isUpNow and C_GOOD_BG   or (isUpNext and C_WARN_BG  or C_SURF)))
+    local heroBd   = me.eStop and C_BAD_BORD or (isReview and C_SEM.revBd or (isUpNow and C_GOOD_BORD or (isUpNext and C_BORD_SEC or C_BORDER)))
+    local heroBar  = me.eStop and C_BAD      or (isReview and C_SEM.revFg or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_MUTED)))
+    local heroSubC = me.eStop and C_BAD      or (isReview and C_SEM.revFg or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_MUTED)))
+    local vtxBd    = me.eStop and C_BAD_BORD or (isReview and C_SEM.revBd or (isUpNow and C_GOOD_BORD or (isUpNext and C_BORD_SEC or C_BORD_HI)))
+    local vtxValC  = me.eStop and C_BAD      or (isReview and C_SEM.revFg or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_TEXT)))
+    local barW     = (me.eStop or isReview or isUpNow or isUpNext) and 6 or 3
 
     drawBox(8, 42, LCD_W - 16, 60, heroBg, heroBd, 8)
     lcd.drawFilledRectangle(14, 49, barW, 46, heroBar)
 
     local sub = me.eStop and "EMERGENCY STOP  |  HOLD ON PADS"
+      or (isReview and "HEAT COMPLETE  |  IN REVIEW")
+      or (isDone and "HEAT CONFIRMED  |  RESULTS FINAL")
+      or (me.seatFinished and me.seated and me.awayHeats == 0 and "HEAT COMPLETE  |  WAITING FOR FINISHERS")
       or (isUpNow and (me.ready and "UP NOW  |  STAGED ON FLIGHT LINE" or "UP NOW  |  PLUG IN & TAP READY"))
       or (isUpNext and "UP NEXT  |  HEAD TO FLIGHT LINE")
       or "NEXT HEAT ASSIGNMENT"
@@ -2226,7 +2241,13 @@ local function drawColorUI(now)
         local hn = string.match(me.heatLabel or "", "H(%d+)$")
         if hn then hLbl = "HEAT " .. hn end
       end
-      if isUpNow then head = "UP NOW: " .. hLbl
+      if isReview then
+        head = (me.heatPos and me.heatPos > 0) and string.format("IN REVIEW: %s (P%d)", hLbl, me.heatPos) or ("IN REVIEW: " .. hLbl)
+      elseif isDone then
+        head = (me.heatPos and me.heatPos > 0) and string.format("CONFIRMED: %s (P%d)", hLbl, me.heatPos) or ("CONFIRMED: " .. hLbl)
+      elseif me.seatFinished and me.awayHeats == 0 then
+        head = (me.heatPos and me.heatPos > 0) and string.format("FINISHED P%d: %s", me.heatPos, hLbl) or ("FINISHED: " .. hLbl)
+      elseif isUpNow then head = "UP NOW: " .. hLbl
       elseif isUpNext then head = "UP NEXT: " .. hLbl
       else head = string.format("UP IN %d HEATS (%s)", me.awayHeats, hLbl) end
     end
