@@ -835,7 +835,7 @@ local function getNetCtx()
       drawBox = drawBox, drawPill = drawPill, drawDotsPill = drawDotsPill, clipStr = clipStr,
       addBtn = addBtn, addIconBtn = addIconBtn, addNavBtn = addNavBtn, addPillBtn = addPillBtn,
       CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET, CMD_BP_STOP_AP = CMD_BP_STOP_AP,
-      appTitle = "SlapRF Link", splashBadge = "SLAPRF LINK", splashPillW = 136,
+      appTitle = "SlapRF Link", splashBadge = "Link v1.0", splashPillW = 104,
       srvLabel = "3. SlapRF Server", discoverTitle = "DISCOVERING SLAPRF SERVER",
       discoverSub = "Automatic LAN discovery via mDNS (_slaprf._tcp) & UDP :5489",
       discoverFooter = "Opens automatically as soon as SlapRF responds  |  RTN exits",
