@@ -4911,8 +4911,8 @@ local function drawColorUI(now)
                 local swX, swY, swW = 8 + rowW - 82, ry + 5, 76
                 local segFoc = isEd and ((isAway and queueEditSub == 1) or ((not isAway) and queueEditSub == 2))
                 _P.drawMiniSegmented(swX, swY, swW, {
-                  { lbl = "AWY", active = isAway, focused = (isEd and queueEditSub == 1), theme = "warn" },
-                  { lbl = "RDY", active = (not isAway), focused = (isEd and queueEditSub == 2), theme = "good" },
+                  { lbl = "AWY", active = isAway, focused = false, theme = "warn" },
+                  { lbl = "RDY", active = (not isAway), focused = false, theme = "good" },
                 }, segFoc, getNetCtx().C, rowBg)
               end
             else
