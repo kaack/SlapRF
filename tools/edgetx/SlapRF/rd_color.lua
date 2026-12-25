@@ -2697,12 +2697,18 @@ local function fullSeatName(shortNm, heatIdx0, seatIdx)
   return nm ~= "" and nm or "---"
 end
 
-local function openRunPilotModal(seatIdx)
+function st.openPilotActionsPage(cfg)
+  if not cfg then return end
+  st.pilotAct = cfg
+  navTo(9)
+  uiDirty = true
+end
+
+local function openRunPilotActions(seatIdx)
   local s = st.seats[seatIdx]
   if not s or not s.name or s.name == "---" or s.name == "" then return end
   local fullNm = fullSeatName(s.name, (st.heatIdx or 1) - 1, seatIdx)
   local nm = clipStr(fullNm, 12)
-  local rssiReady = (st.phase ~= 0 and st.phase ~= 1)
   local function toggleRuling(targetCode, marshalCode, lbl)
     local cur = st.seats[seatIdx]
     if cur then
@@ -2717,41 +2723,206 @@ local function openRunPilotModal(seatIdx)
     sendCmd(K.CMD_RACE_MARSHAL, seatIdx, marshalCode, lbl .. " " .. nm, false)
     lastPollTick = 0
   end
-  modal = {
-    kind = "pilot_run",
+  st.openPilotActionsPage({
+    context = "race_run",
     seatIdx = seatIdx,
     title = (fullNm ~= "---" and fullNm ~= "") and fullNm or ("Seat " .. tostring(seatIdx)),
-    sel = 1,
-    items = {
-      { lbl = "Buzz", keepOpen = true, fn = function()
-        local nowT = getTime()
-        if nowT < (st.buzzCooldownUntil or 0) then return end
-        st.buzzCooldownUntil = nowT + 250
-        sendCmd(K.CMD_RACE_ALERT_VTX, 0, 0, "Buzzed " .. nm, false)
-      end },
-      { lbl = "RSSI", keepOpen = not rssiReady, fn = function()
-        if not rssiReady then return end
-        local hi = math.max(0, (st.heatIdx or 1) - 1)
-        reviewHeatIdx = hi
-        reviewRssiOpen = true
-        st.rssiReturnTab = 1
-        marshalSeat = seatIdx
-        marshalZoom = 0
-        selPeakOrd = -1
-        addLapMode = false
-        st.rssi.confirmed = (st.phase == 6)
-        st.reviewSummary.confirmed = (st.phase == 6)
-        st.reviewSummary.label = (st.label and st.label ~= "" and st.label ~= "---") and st.label or ("H" .. tostring(hi + 1))
-        sendCmd(K.CMD_RACE_REVIEW_ACT, hi + 1, 0, "", true)
-        navTo(2)
-      end },
-      { lbl = "FIN", code = 1,      keepOpen = true, fn = function() toggleRuling(1,      7, "FIN") end },
-      { lbl = "DNF", code = 0xFFFF, keepOpen = true, fn = function() toggleRuling(0xFFFF, 1, "DNF") end },
-      { lbl = "DQ",  code = 0xFFFE, keepOpen = true, fn = function() toggleRuling(0xFFFE, 3, "DQ")  end },
-      { lbl = "DNS", code = 0xFFFD, keepOpen = true, fn = function() toggleRuling(0xFFFD, 2, "DNS") end },
+    getChannel = function()
+      local cur = st.seats[seatIdx]
+      return (cur and cur.ch and cur.ch ~= "") and cur.ch or "--"
+    end,
+    getBadge = function()
+      local cur = st.seats[seatIdx]
+      return (cur and (cur.laps or 0) > 0) and (tostring(cur.laps) .. " L") or "PILOT"
+    end,
+    getColor = function()
+      local cur = st.seats[seatIdx]
+      return _P.pilotColor(resolvePilotSlot(cur and cur.name or fullNm, seatIdx))
+    end,
+    footerHint = "Pilot actions  |  Back or RTN returns to Run",
+    rows = {
+      {
+        kind = "action",
+        title = "Alert pilot",
+        getSubtitle = function()
+          return (getTime() < (st.buzzCooldownUntil or 0)) and "Alert sent..." or "Call to line & buzz"
+        end,
+        isCooling = function() return getTime() < (st.buzzCooldownUntil or 0) end,
+        btnLabel = "Buzz",
+        btnW = 76,
+        target = "PILOT_BUZZ",
+        action = function()
+          local nowT = getTime()
+          if nowT < (st.buzzCooldownUntil or 0) then return end
+          st.buzzCooldownUntil = nowT + 250
+          sendCmd(K.CMD_RACE_ALERT_VTX, 0, 0, "Buzzed " .. nm, false)
+        end,
+      },
+      {
+        kind = "action",
+        title = "RSSI trace",
+        subtitle = "Inspect or edit crossings",
+        disabledSubtitle = "Available once heat starts",
+        isDisabled = function() return (st.phase == 0 or st.phase == 1) end,
+        icon = "signal",
+        btnW = 54,
+        target = "PILOT_RSSI",
+        action = function()
+          if st.phase == 0 or st.phase == 1 then return end
+          local hi = math.max(0, (st.heatIdx or 1) - 1)
+          reviewHeatIdx = hi
+          reviewRssiOpen = true
+          st.rssiReturnTab = 1
+          marshalSeat = seatIdx
+          marshalZoom = 0
+          selPeakOrd = -1
+          addLapMode = false
+          st.rssi.confirmed = (st.phase == 6)
+          st.reviewSummary.confirmed = (st.phase == 6)
+          st.reviewSummary.label = (st.label and st.label ~= "" and st.label ~= "---") and st.label or ("H" .. tostring(hi + 1))
+          sendCmd(K.CMD_RACE_REVIEW_ACT, hi + 1, 0, "", true)
+          navTo(2)
+        end,
+      },
+      {
+        kind = "segment",
+        title = "Heat status",
+        subtitle = "Override heat finish",
+        segW = 44,
+        segments = {
+          { lbl = "FIN", target = "PILOT_FIN", theme = "good",
+            isActive = function() local c = st.seats[seatIdx]; return (c and c.fin == true) and ((c.code or 0) < 0xFFFD) end,
+            action = function() toggleRuling(1, 7, "FIN") end },
+          { lbl = "DNF", target = "PILOT_DNF", theme = "warn",
+            isActive = function() local c = st.seats[seatIdx]; return c and c.code == 0xFFFF end,
+            action = function() toggleRuling(0xFFFF, 1, "DNF") end },
+          { lbl = "DQ",  target = "PILOT_DQ",  theme = "bad",
+            isActive = function() local c = st.seats[seatIdx]; return c and c.code == 0xFFFE end,
+            action = function() toggleRuling(0xFFFE, 3, "DQ") end },
+          { lbl = "DNS", target = "PILOT_DNS", theme = "pause",
+            isActive = function() local c = st.seats[seatIdx]; return c and c.code == 0xFFFD end,
+            action = function() toggleRuling(0xFFFD, 2, "DNS") end },
+        },
+      },
     },
-  }
-  uiDirty = true
+  })
+end
+
+function st.drawPilotActionsPage()
+  local cfg = st.pilotAct
+  if not cfg then goBack(); return end
+  addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
+  buttons[#buttons].isBack = true
+
+  local chTxt = cfg.getChannel and cfg.getChannel() or (cfg.ch or "--")
+  local hasCh = (chTxt ~= "--")
+  drawPill(48, 7, 42, 22, chTxt, hasCh and C_SEM.INFO or C_MUTED, hasCh and C_SEM.INFO_BG or C_SURF2, hasCh and C_SEM.INFO_BORD or C_BORDER, C_BG, true)
+  if cfg.getColor then
+    lcd.drawFilledRectangle(96, 8, 3, 20, cfg.getColor())
+  end
+  lcd.drawText(105, vcenter(0, 36, FH_STD), _P.clipToPx(cfg.title or "Pilot", 270, BOLD, true), C_TEXT + BOLD)
+  local bTxt = cfg.getBadge and cfg.getBadge() or (cfg.badge or "PILOT")
+  drawPill(LCD_W - 76, 7, 68, 22, bTxt, C_TEXT2, C_SURF2, C_BORDER, C_BG, true)
+
+  local rows = cfg.rows or {}
+  local cardX, cardW, rowH, gap = 8, LCD_W - 16, 54, 6
+  local rightEdge = cardX + cardW - 12
+  for ri = 1, #rows do
+    local row = rows[ri]
+    local ry = 44 + (ri - 1) * (rowH + gap)
+    local isDis = (type(row.isDisabled) == "function") and row.isDisabled() or (row.disabled == true)
+    if row.kind == "action" then
+      local bIdx = 0
+      local function paintActionRow(foc)
+        local cool = row.isCooling and row.isCooling() or false
+        local rBg = (foc and not isDis) and C_SURF2 or C_SURF
+        drawBox(cardX, ry, cardW, rowH, rBg, rBg, 7, C_BG)
+        if foc and not isDis then
+          lcd.drawFilledRectangle(cardX + 6, ry + 11, 3, rowH - 22, C_ACCENT)
+        end
+        lcd.drawText(cardX + 18, ry + 8, row.title or "", (isDis and C_DIS_TEXT or C_TEXT) + BOLD)
+        local sub = isDis and (row.disabledSubtitle or row.subtitle or "")
+          or (row.getSubtitle and row.getSubtitle() or row.subtitle or "")
+        lcd.drawText(cardX + 18, ry + 30, sub, (isDis and C_DIS_TEXT or C_MUTED) + SMLSIZE)
+        local bw = row.btnW or 72
+        local bx = rightEdge - bw
+        local by = ry + math.floor((rowH - 28) / 2)
+        if row.icon == "signal" then
+          drawBox(bx, by, bw, 28, isDis and C_DIS_BG or C_SURF2, isDis and C_DIS_BORD or (foc and C_ACCENT or C_BORD_HI), 5, rBg)
+          _P.drawSignalIcon(bx + math.floor(bw / 2), by + 13, isDis and C_DIS_TEXT or (foc and C_ACCENT or C_TEXT))
+        else
+          local btnBg = (isDis or cool) and C_DIS_BG or C_SURF2
+          local btnBd = (isDis or cool) and C_DIS_BORD or (foc and C_ACCENT or C_BORD_HI)
+          local btnFg = (isDis or cool) and C_DIS_TEXT or C_TEXT
+          drawBox(bx, by, bw, 28, btnBg, btnBd, 5, rBg)
+          lcd.drawText(bx + math.floor(bw / 2), vcenter(by, 28, FH_SML), row.btnLabel or "", btnFg + CENTER + SMLSIZE)
+        end
+      end
+      if not isDis then
+        bIdx = #buttons + 1
+        if focusIdx == 0 then focusIdx = bIdx end
+        buttons[bIdx] = {
+          x = cardX, y = ry, w = cardW, h = rowH,
+          label = row.btnLabel or row.title or "", target = row.target or ("PILOT_ACT_" .. tostring(ri)),
+          bypass = true,
+          action = function()
+            if row.action then row.action() end
+          end,
+          repaint = paintActionRow,
+        }
+      end
+      paintActionRow(bIdx > 0 and focusIdx == bIdx)
+    elseif row.kind == "segment" then
+      local segs = row.segments or {}
+      local segW = row.segW or 44
+      local sw = segW * #segs
+      local sx = rightEdge - sw
+      local sy = ry + math.floor((rowH - 28) / 2)
+      local firstSegIdx = #buttons + 1
+      local lastSegIdx = firstSegIdx + #segs - 1
+      local function paintSegRow(forcedFocIdx)
+        local fNow = (forcedFocIdx ~= nil) and forcedFocIdx or focusIdx
+        local anyFoc = (not isDis) and (fNow >= firstSegIdx and fNow <= lastSegIdx)
+        local rBg = anyFoc and C_SURF2 or C_SURF
+        drawBox(cardX, ry, cardW, rowH, rBg, rBg, 7, C_BG)
+        if anyFoc then
+          lcd.drawFilledRectangle(cardX + 6, ry + 11, 3, rowH - 22, C_ACCENT)
+        end
+        lcd.drawText(cardX + 18, ry + 8, row.title or "", (isDis and C_DIS_TEXT or C_TEXT) + BOLD)
+        lcd.drawText(cardX + 18, ry + 30, row.subtitle or "", (isDis and C_DIS_TEXT or C_MUTED) + SMLSIZE)
+        local mItems = {}
+        for si = 1, #segs do
+          local sg = segs[si]
+          mItems[si] = {
+            lbl = sg.lbl, w = segW,
+            active = (sg.isActive and sg.isActive() or false),
+            focused = (not isDis) and (fNow == firstSegIdx + si - 1),
+            theme = sg.theme,
+          }
+        end
+        _P.drawMiniSegmented(sx, sy, sw, mItems, isDis, getNetCtx().C, rBg)
+      end
+      if not isDis then
+        for si = 1, #segs do
+          local sg = segs[si]
+          local sIdx = #buttons + 1
+          if focusIdx == 0 then focusIdx = sIdx end
+          buttons[sIdx] = {
+            x = sx + (si - 1) * segW, y = ry, w = segW, h = rowH,
+            label = sg.lbl, target = sg.target or ("PILOT_" .. sg.lbl),
+            bypass = true,
+            action = function()
+              if sg.action then sg.action() end
+            end,
+            repaint = function(foc)
+              paintSegRow(foc and sIdx or -1)
+            end,
+          }
+        end
+      end
+      paintSegRow(focusIdx)
+    end
+  end
 end
 
 local function renderColorMenuModal()
@@ -2765,117 +2936,6 @@ local function renderColorMenuModal()
       modal = nil
       if fn then fn(bId) end
     end)
-    return
-  end
-  if modal.kind == "pilot_run" then
-    local mx, my, mw, mh = 42, 44, 396, 184
-    local s = st.seats[modal.seatIdx or 1]
-    local chTxt = (s and s.ch and s.ch ~= "") and s.ch or "--"
-    local hasCh = (chTxt ~= "--")
-    drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
-    drawPill(mx + 14, my + 9, 42, 22, chTxt, hasCh and C_SEM.INFO or C_MUTED, hasCh and C_SEM.INFO_BG or C_SURF2, hasCh and C_SEM.INFO_BORD or C_BORDER, C_SURF, true)
-    lcd.drawText(mx + 64, vcenter(my + 5, 30, FH_STD), _P.clipToPx(modal.title, 240, BOLD, true), C_TEXT + BOLD)
-    local rBadge = (s and (s.laps or 0) > 0) and (tostring(s.laps) .. " L") or "PILOT"
-    drawPill(mx + mw - 78, my + 9, 64, 22, rBadge, C_TEXT2, C_SURF2, C_BORDER, C_SURF, true)
-    if lcd.drawPoint then
-      for px = mx + 14, mx + mw - 14 do lcd.drawPoint(px, my + 40, C_BORDER) end
-    end
-
-    local rowH = 44
-    local rx = mx + 2
-    local rw = mw - 4
-    local rightEdge = mx + mw - 14
-
-    -- Row 1: Alert pilot -> [Buzz] (stays open with 2.5s cooldown)
-    local r1y = my + 45
-    local buzzCool = getTime() < (st.buzzCooldownUntil or 0)
-    local buzzFoc = (modal.sel == 1) and (not modal.tappedSeg)
-    local r1Bg = buzzFoc and C_SURF2 or C_SURF
-    if buzzFoc then
-      lcd.drawFilledRectangle(rx, r1y, rw, rowH - 2, C_SURF2)
-      lcd.drawFilledRectangle(mx + 8, r1y + 8, 3, 26, C_ACCENT)
-    end
-    lcd.drawText(mx + 22, r1y + 5,  "Alert pilot", C_TEXT + BOLD)
-    lcd.drawText(mx + 22, r1y + 23, buzzCool and "Alert sent..." or "Call to line & buzz", C_MUTED + SMLSIZE)
-    local bw1 = 68
-    local bx1 = rightEdge - bw1
-    drawBox(bx1, r1y + 8, bw1, 26, buzzCool and C_DIS_BG or C_SURF2, buzzCool and C_DIS_BORD or (buzzFoc and C_ACCENT or C_BORD_HI), 5, r1Bg)
-    lcd.drawText(bx1 + math.floor(bw1 / 2), vcenter(r1y + 8, 26, FH_SML), "Buzz", (buzzCool and C_DIS_TEXT or C_TEXT) + CENTER + SMLSIZE)
-    buttons[#buttons + 1] = {
-      x = mx + 4, y = r1y, w = mw - 8, h = rowH - 2,
-      label = "Buzz", target = "PILOT_BUZZ", bypass = true,
-      action = function()
-        modal.sel = 1
-        modal.tappedSeg = true
-        local fn = modal.items[1] and modal.items[1].fn
-        if fn then fn() end
-      end,
-    }
-
-    -- Row 2: RSSI trace -> [Waveform] (disabled when heat hasn't started yet)
-    local r2y = r1y + rowH
-    local rssiReady = (st.phase ~= 0 and st.phase ~= 1)
-    local rssiFoc = rssiReady and (modal.sel == 2) and (not modal.tappedSeg)
-    local r2Bg = rssiFoc and C_SURF2 or C_SURF
-    if rssiFoc then
-      lcd.drawFilledRectangle(rx, r2y, rw, rowH - 2, C_SURF2)
-      lcd.drawFilledRectangle(mx + 8, r2y + 8, 3, 26, C_ACCENT)
-    end
-    lcd.drawText(mx + 22, r2y + 5,  "RSSI trace", (rssiReady and C_TEXT or C_DIS_TEXT) + BOLD)
-    lcd.drawText(mx + 22, r2y + 23, rssiReady and "Inspect or edit crossings" or "Available once heat starts", (rssiReady and C_MUTED or C_DIS_TEXT) + SMLSIZE)
-    local bw2 = 48
-    local bx2 = rightEdge - bw2
-    drawBox(bx2, r2y + 8, bw2, 26, rssiReady and C_SURF2 or C_DIS_BG, rssiReady and (rssiFoc and C_ACCENT or C_BORD_HI) or C_DIS_BORD, 5, r2Bg)
-    _P.drawSignalIcon(bx2 + math.floor(bw2 / 2), r2y + 20, rssiReady and (rssiFoc and C_ACCENT or C_TEXT) or C_DIS_TEXT)
-    if rssiReady then
-      buttons[#buttons + 1] = {
-        x = mx + 4, y = r2y, w = mw - 8, h = rowH - 2,
-        label = "RSSI", target = "PILOT_RSSI", bypass = true,
-        action = function()
-          local fn = modal.items[2] and modal.items[2].fn
-          modal = nil
-          if fn then fn() end
-        end,
-      }
-    end
-
-    -- Row 3: Heat status -> [ FIN | DNF | DQ | DNS ] (color-coded to match web status dropdown)
-    local r3y = r2y + rowH
-    local stFoc = (modal.sel >= 3 and modal.sel <= 6) and (not modal.tappedSeg)
-    local r3Bg = stFoc and C_SURF2 or C_SURF
-    if stFoc then
-      lcd.drawFilledRectangle(rx, r3y, rw, rowH - 2, C_SURF2)
-      lcd.drawFilledRectangle(mx + 8, r3y + 8, 3, 26, C_ACCENT)
-    end
-    lcd.drawText(mx + 22, r3y + 5,  "Heat status", C_TEXT + BOLD)
-    lcd.drawText(mx + 22, r3y + 23, "Override heat finish", C_MUTED + SMLSIZE)
-    local sw, sh = 160, 26
-    local sx, sy = rightEdge - sw, r3y + 8
-    local curCode = s and s.code or 0
-    local curFin  = (s and s.fin == true) and (curCode < 0xFFFD)
-    local mItems = {}
-    for ti = 1, 4 do
-      local itemIdx = 2 + ti
-      local it = modal.items[itemIdx]
-      local segX = sx + (ti - 1) * 40
-      local isOn = (it.code == 1) and curFin or (curCode == it.code)
-      local isFoc = (modal.sel == itemIdx) and (not modal.tappedSeg)
-      local mTheme = (it.code == 1 and "good") or (it.code == 0xFFFE and "bad") or (it.code == 0xFFFD and "pause") or "warn"
-      mItems[ti] = {
-        lbl = it.lbl, w = 40, active = isOn, focused = isFoc,
-        theme = mTheme,
-      }
-      buttons[#buttons + 1] = {
-        x = segX, y = r3y, w = 40, h = rowH - 2,
-        label = it.lbl, target = "PILOT_" .. it.lbl, bypass = true,
-        action = function()
-          modal.sel = itemIdx
-          modal.tappedSeg = true
-          if it.fn then it.fn() end
-        end,
-      }
-    end
-    _P.drawMiniSegmented(sx, sy - 1, sw, mItems, false, getNetCtx().C, r3Bg)
     return
   end
   if modal.kind == "confirm" then
@@ -3331,7 +3391,7 @@ local function drawColorUI(now)
           target="SEAT " .. tostring(seatIdx),
           inActiveList = inSeats, touchOnly = not inSeats,
           repaint=function(foc) _P.repaintBoxBorder(x, y, cw, ch, foc and C_ACCENT or C_BORDER, C_BG) end,
-          action=function() listActive = "run_seats"; openRunPilotModal(seatIdx) end
+          action=function() listActive = "run_seats"; openRunPilotActions(seatIdx) end
         }
       end
       drawBox(x, y, cw, ch, C_SURF, (inSeats and idx > 0 and focusIdx == idx) and C_ACCENT or C_BORDER, 8)
@@ -5557,11 +5617,14 @@ local function drawColorUI(now)
         end,
       })
     end
+  elseif tab == 9 then
+    st.drawPilotActionsPage()
   end
 
   if tab ~= 8 then
     local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-      or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
+      or (tab == 9 and ((st.pilotAct and st.pilotAct.footerHint) or "Pilot actions  |  Back or RTN returns")
+        or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
         or (tab == 2 and (reviewHeatIdx == nil and (reviewCount > 0 and "Select a completed heat to review or confirm" or "Completed heats appear here once finished")
             or ((not reviewRssiOpen) and (st.rssi.confirmed and "Select a pilot for RSSI Viewer  |  Switch to Review to unlock edits" or "Select a pilot to open Race RSSI Editor")
               or (st.rssi.confirmed and "RSSI Viewer (Read-Only)  |  Switch to Review above to unlock edits"
@@ -5571,7 +5634,7 @@ local function drawColorUI(now)
           or (tab == 3 and (st.heatTotal > 0 and string.format("Showing %d-%d of %d heats  |  Select a heat to stage/unstage", (st.heatScroll or 0) + 1, math.min(st.heatTotal, (st.heatScroll or 0) + 5), st.heatTotal) or "No heats generated yet")
             or (tab == 4 and "Director Profile  |  Back chevron or RTN returns to menu"
               or (tab == 6 and (st.queueTotal > 0 and string.format("%d queued  |  Showing %d-%d of %d pilots", st.queueQueued or 0, (st.queueScroll or 0) + 1, math.min(st.queueTotal, (st.queueScroll or 0) + 5), st.queueTotal) or "Open Qualifier Flight Queue")
-                or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions")))))
+                or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions"))))) )
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
     lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
   end
@@ -5657,13 +5720,13 @@ local function handleEvents(event, touch)
     if event == EVT_VIRTUAL_NEXT then
       modal.sel = (modal.sel % #modal.items) + 1
       modal.tappedSeg = false
-      if IS_COLOR and modal.kind ~= "pilot_run" and #buttons == #modal.items then focusIdx = modal.sel else uiDirty = true end
+      if IS_COLOR and #buttons == #modal.items then focusIdx = modal.sel else uiDirty = true end
       return false
     end
     if event == EVT_VIRTUAL_PREV then
       modal.sel = ((modal.sel - 2) % #modal.items) + 1
       modal.tappedSeg = false
-      if IS_COLOR and modal.kind ~= "pilot_run" and #buttons == #modal.items then focusIdx = modal.sel else uiDirty = true end
+      if IS_COLOR and #buttons == #modal.items then focusIdx = modal.sel else uiDirty = true end
       return false
     end
     if event == EVT_VIRTUAL_ENTER then
@@ -5698,13 +5761,14 @@ local function handleEvents(event, touch)
   end
 
   if tab == 8 and st.sigMod and st.sig and not kbMode and not wifiMgr.open and not wizMode then
-    if st.sigMod.handleColorEvent(st.sig, event, {
+    local handled, fastPainted = st.sigMod.handleColorEvent(st.sig, event, {
       onNudgeThresh = function(slotIdx, delta, isExit)
         local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
         sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, verb, "", false)
       end,
-    }) then
-      uiDirty = true
+    }, touch)
+    if handled then
+      if fastPainted then uiDirty = false else uiDirty = true end
       return false
     end
   end
@@ -6525,7 +6589,8 @@ local function run(event, touch)
       uiDirty = true
     end
     if IS_COLOR and not uiDirty then
-      local animPeriod = (tab == 8 and 2)
+      local sigLiveAnim = (tab == 8 and st.sig and (not st.sig.paused) and (not st.sig.dragMode) and st.sig.gateOnline and (st.sig.gateTimerId or 0) > 0 and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now))
+      local animPeriod = (sigLiveAnim and 8)
         or ((tab == 1 and bit32.btest(st.flags or 0, 0x02)) and 20)
         or (((wifiMgr.open and (wifiMgr.scanning or wifiMgr.connecting or (wifiMgr.joinPhase or 0) > 0))
              or isDiscoveringInitial()
@@ -6534,8 +6599,10 @@ local function run(event, touch)
       if not animPeriod or (now - lastDrawTick) < animPeriod then
         return 0
       end
-      if tab == 8 and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now) and st.sigMod and st.sigMod.tryFastPlotTick and st.sigMod.tryFastPlotTick(st.sig, now) then
-        lastDrawTick = now
+      if sigLiveAnim then
+        if st.sigMod and st.sigMod.tryFastPlotTick and st.sigMod.tryFastPlotTick(st.sig, now) then
+          lastDrawTick = now
+        end
         return 0
       end
     end

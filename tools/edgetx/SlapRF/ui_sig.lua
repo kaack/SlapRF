@@ -630,7 +630,14 @@ function M.drawColor(sig, ctx)
     if clearBg then
       lcd.drawFilledRectangle(cx, cy, (handleX - cx), ch + 1, C.SURF)
     end
-    if pt then
+    local dLine = lcd.drawLine
+    if dLine then
+      local dotPat = DOTTED or 0
+      for g = 1, #gridLvls do
+        local gy = lvlToY(gridLvls[g][1])
+        dLine(cx, gy, cx + cw, gy, dotPat, C.SURF2)
+      end
+    elseif pt then
       for g = 1, #gridLvls do
         local gy = lvlToY(gridLvls[g][1])
         for gx = cx, cx + cw, 8 do
@@ -642,7 +649,16 @@ function M.drawColor(sig, ctx)
     local enterY = lvlToY(sig.enterLvl)
     local entDrag = (sig.dragMode == "ent")
     local extDrag = hasExit and (sig.dragMode == "ext")
-    if pt then
+    if dLine then
+      local dotPat = DOTTED or 0
+      local solPat = SOLID or 0
+      if hasExit then
+        local extLineCol = extDrag and C.ACCENT or C.BORD_HI
+        dLine(cx, exitY, handleX - 1, exitY, extDrag and solPat or dotPat, extLineCol)
+      end
+      local entLineCol = entDrag and C.ACCENT or C.GREEN
+      dLine(cx, enterY, handleX - 1, enterY, entDrag and solPat or dotPat, entLineCol)
+    elseif pt then
       if hasExit then
         local extLineCol = extDrag and C.ACCENT or C.BORD_HI
         for gx = cx, handleX - 1, 6 do
@@ -740,40 +756,50 @@ function M.drawColor(sig, ctx)
   end
   renderPlotInterior(false)
   sig._lastDrawnVer = sig._sampleVer or 0
-  sig._lastDrawnFrac = mfloor((sig.scrollFrac or 0) * 64)
+  sig._lastDrawnFrac = mfloor((sig.scrollFrac or 0) * 3)
 
   -- 3) Inline Enter & Exit (or single T on LapRF) Drag Handles on the right side of the chart
-  local exitY  = lvlToY(sig.exitLvl)
-  local enterY = lvlToY(sig.enterLvl)
   if sig.gateTimerId > 0 then
     local minHY = cy
     local maxHY = cy + ch - handleH
-    local entHY = mmax(minHY, mmin(maxHY, enterY - mfloor(handleH / 2)))
-    local extHY = mmax(minHY, mmin(maxHY, exitY - mfloor(handleH / 2)))
-    if hasExit and (extHY - entHY < handleH + 2) then
-      local mid = mfloor((entHY + extHY) / 2)
-      entHY = mmax(minHY, mid - handleH - 1)
-      extHY = mmin(maxHY, entHY + handleH + 2)
-      if extHY - entHY < handleH + 2 then
-        entHY = mmax(minHY, extHY - handleH - 2)
+    local function computeHandleYs()
+      local exitY  = lvlToY(sig.exitLvl)
+      local enterY = lvlToY(sig.enterLvl)
+      local entHY = mmax(minHY, mmin(maxHY, enterY - mfloor(handleH / 2)))
+      local extHY = mmax(minHY, mmin(maxHY, exitY - mfloor(handleH / 2)))
+      if hasExit and (extHY - entHY < handleH + 2) then
+        local mid = mfloor((entHY + extHY) / 2)
+        entHY = mmax(minHY, mid - handleH - 1)
+        extHY = mmin(maxHY, entHY + handleH + 2)
+        if extHY - entHY < handleH + 2 then
+          entHY = mmax(minHY, extHY - handleH - 2)
+        end
       end
+      return entHY, extHY
     end
 
-    local function drawThreshHandle(hy, key, lblTxt, baseFg, baseBdr, tgt)
-      local bIdx = #buttons + 1
+    local entBtnIdx, extBtnIdx = 0, 0
+    local entHY, extHY = computeHandleYs()
+
+    local function paintSingleHandle(bIdx, key, lblTxt, baseFg, baseBdr, foc)
+      local btn = buttons[bIdx]
+      if not btn then return end
+      local hy = btn.y
       local isDrag = (sig.dragMode == key)
-      local function paintHandle(foc)
-        local bg = isDrag and C.SURF2 or C.BG
-        local bdr = (isDrag or foc) and C.ACCENT or baseBdr
-        local fg = isDrag and C.ACCENT or baseFg
-        drawBox(handleX, hy, handleW, handleH, bg, bdr, 4, C.SURF)
-        if lcd.drawPoint then
-          local py = hy + mfloor(handleH / 2)
-          lcd.drawPoint(handleX - 1, py, bdr)
-          lcd.drawPoint(handleX - 2, py, bdr)
-        end
-        lcd.drawText(handleX + mfloor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
+      local bg = isDrag and C.SURF2 or C.BG
+      local bdr = (isDrag or foc) and C.ACCENT or baseBdr
+      local fg = isDrag and C.ACCENT or baseFg
+      drawBox(handleX, hy, handleW, handleH, bg, bdr, 4, C.SURF)
+      if lcd.drawPoint then
+        local py = hy + mfloor(handleH / 2)
+        lcd.drawPoint(handleX - 1, py, bdr)
+        lcd.drawPoint(handleX - 2, py, bdr)
       end
+      lcd.drawText(handleX + mfloor(handleW / 2), hy + 2, lblTxt, SMLSIZE + CENTER + fg)
+    end
+
+    local function addThreshHandle(hy, key, lblTxt, baseFg, baseBdr, tgt)
+      local bIdx = #buttons + 1
       buttons[bIdx] = {
         x = handleX, y = hy, w = handleW, h = handleH,
         target = tgt, label = lblTxt, bypass = true,
@@ -784,14 +810,15 @@ function M.drawColor(sig, ctx)
             sig.dragMode = key
           end
         end,
-        repaint = paintHandle,
+        repaint = function(foc) paintSingleHandle(bIdx, key, lblTxt, baseFg, baseBdr, foc) end,
       }
-      paintHandle(getFocusIdx() == bIdx)
+      paintSingleHandle(bIdx, key, lblTxt, baseFg, baseBdr, getFocusIdx() == bIdx)
+      return bIdx
     end
 
-    drawThreshHandle(entHY, "ent", hasExit and "E" or "T", C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
+    entBtnIdx = addThreshHandle(entHY, "ent", hasExit and "E" or "T", C.GREEN, C.GREEN, "SIG_ENT_HANDLE")
     if hasExit then
-      drawThreshHandle(extHY, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
+      extBtnIdx = addThreshHandle(extHY, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, "SIG_EXT_HANDLE")
     end
 
     local rstPainter = nil
@@ -822,29 +849,53 @@ function M.drawColor(sig, ctx)
       paintRst(getFocusIdx() == rIdx)
     end
 
+    local function paintThreshFast()
+      renderPlotInterior(true)
+      lcd.drawFilledRectangle(handleX - 2, cy, handleW + 4, ch + 1, C.SURF)
+      local nEntHY, nExtHY = computeHandleYs()
+      if entBtnIdx > 0 and buttons[entBtnIdx] then
+        buttons[entBtnIdx].y = nEntHY
+        paintSingleHandle(entBtnIdx, "ent", hasExit and "E" or "T", C.GREEN, C.GREEN, getFocusIdx() == entBtnIdx)
+      end
+      if hasExit and extBtnIdx > 0 and buttons[extBtnIdx] then
+        buttons[extBtnIdx].y = nExtHY
+        paintSingleHandle(extBtnIdx, "ext", "X", C.TEXT2 or C.MUTED, C.BORD_HI, getFocusIdx() == extBtnIdx)
+      end
+      if rstPainter then
+        rstPainter(getFocusIdx() == rstIdx)
+      end
+    end
+
     sig._plotCtx = {
       paint = renderPlotInterior,
+      paintThresh = paintThreshFast,
       rstPaint = rstPainter,
       rstIdx = rstIdx,
       getFocus = getFocusIdx,
+      cy = cy, ch = ch, handleX = handleX, handleW = handleW, handleH = handleH,
+      hasExit = hasExit, entBtnIdx = entBtnIdx, extBtnIdx = extBtnIdx, buttons = buttons,
     }
   else
     sig._plotCtx = nil
   end
 end
 
--- Fast 2-3 LVGL-op live oscilloscope glide refresh (replaces 65-op full-screen wipe on 25 FPS ticks!)
+-- Fast live oscilloscope glide refresh (~12 FPS quantized, yields 150ms to user input!)
 function M.tryFastPlotTick(sig, now)
   if not sig or sig.paused or sig.dragMode or (sig.gateTimerId or 0) <= 0 or not sig.gateOnline then
     return false
   end
   local pc = sig._plotCtx
   if not pc or not pc.paint then return false end
-  M.tick(sig, now or (getTime and getTime() or 0))
-  local qFrac = mfloor((sig.scrollFrac or 0) * 64)
+  now = now or (getTime and getTime() or 0)
+  if now < (sig._inputPauseUntil or 0) then
+    return true -- yield to active jog-wheel / touch interaction (0 LVGL ops)
+  end
+  M.tick(sig, now)
+  local qFrac = mfloor((sig.scrollFrac or 0) * 3)
   local ver = sig._sampleVer or 0
   if ver == sig._lastDrawnVer and qFrac == sig._lastDrawnFrac then
-    return true -- 0 LVGL ops when waveform position hasn't moved by >= 0.1px!
+    return true -- 0 LVGL ops when waveform hasn't shifted by >= ~2px
   end
   sig._lastDrawnVer = ver
   sig._lastDrawnFrac = qFrac
@@ -855,11 +906,85 @@ function M.tryFastPlotTick(sig, now)
   return true
 end
 
-function M.handleColorEvent(sig, event, ctx)
-  if not sig or not sig.dragMode then return false end
+function M.handleColorEvent(sig, event, ctx, touch)
+  if not sig then return false, false end
+  if event and event ~= 0 then
+    sig._inputPauseUntil = (getTime and getTime() or 0) + 15
+  end
+  local pc = sig._plotCtx
+  -- Direct touch-drag on the right-edge E / X handle rail (0 full-screen redraws!)
+  if touch and pc and (sig.gateTimerId or 0) > 0 then
+    local tx, ty = touch.x or 0, touch.y or 0
+    if event == EVT_TOUCH_FIRST and tx >= pc.handleX - 10 and tx <= pc.handleX + pc.handleW + 6 and ty >= pc.cy - 4 and ty <= pc.cy + pc.ch + 4 then
+      local entBtn = pc.buttons and pc.buttons[pc.entBtnIdx]
+      local extBtn = pc.hasExit and pc.buttons and pc.buttons[pc.extBtnIdx]
+      local hitKey = nil
+      if entBtn and ty >= entBtn.y - 6 and ty <= entBtn.y + pc.handleH + 6 then
+        hitKey = "ent"
+      elseif extBtn and ty >= extBtn.y - 6 and ty <= extBtn.y + pc.handleH + 6 then
+        hitKey = "ext"
+      end
+      if hitKey then
+        sig._touchDragKey = hitKey
+        sig._touchDragMoved = false
+        sig._touchDragStartLvl = (hitKey == "ext") and (sig.exitLvl or 26) or (sig.enterLvl or 36)
+        return false, false -- let tap still toggle dragMode if user doesn't slide
+      end
+    elseif event == EVT_TOUCH_SLIDE and sig._touchDragKey then
+      local isExit = (sig._touchDragKey == "ext")
+      local frac = (pc.cy + pc.ch - 4 - ty) / mmax(1, pc.ch - 8)
+      local newLvl = mmax(0, mmin(63, mfloor(frac * 63 + 0.5)))
+      local prevLvl = isExit and (sig.exitLvl or 26) or (sig.enterLvl or 36)
+      if isExit then
+        newLvl = mmax(0, mmin((sig.enterLvl or 36) - 2, newLvl))
+      else
+        newLvl = mmax(4, mmin(63, newLvl))
+      end
+      if newLvl ~= prevLvl then
+        sig._touchDragMoved = true
+        sig.dragMode = sig._touchDragKey
+        if isExit then
+          sig.exitLvl = newLvl
+        else
+          sig.enterLvl = newLvl
+          if (sig.exitLvl or 26) > newLvl - 2 then sig.exitLvl = newLvl - 2 end
+        end
+        if pc.paintThresh then pc.paintThresh() end
+      end
+      return true, true
+    elseif (event == EVT_TOUCH_BREAK or event == EVT_TOUCH_TAP) and sig._touchDragKey then
+      local key = sig._touchDragKey
+      local moved = sig._touchDragMoved
+      local startLvl = sig._touchDragStartLvl or 0
+      sig._touchDragKey = nil
+      sig._touchDragMoved = false
+      if moved then
+        local isExit = (key == "ext")
+        local endLvl = isExit and (sig.exitLvl or 26) or (sig.enterLvl or 36)
+        local delta = endLvl - startLvl
+        sig.dragMode = nil
+        if delta ~= 0 and ctx and ctx.onNudgeThresh then
+          local pCount = sig.pilotCount or 0
+          local scopeSlot = 0
+          if sig.scope >= 1 and sig.scope <= pCount and sig.pilots[sig.scope] then
+            scopeSlot = sig.pilots[sig.scope].slot or 0
+          end
+          local step = (delta > 0) and 1 or -1
+          for _ = 1, mmin(16, mabs(delta)) do
+            ctx.onNudgeThresh(scopeSlot, step, isExit)
+          end
+        end
+        if pc.paintThresh then pc.paintThresh() end
+        return true, true
+      end
+    end
+  end
+
+  if not sig.dragMode then return false, false end
   if event == EVT_VIRTUAL_EXIT or event == EVT_VIRTUAL_ENTER then
     sig.dragMode = nil
-    return true
+    if pc and pc.paintThresh then pc.paintThresh(); return true, true end
+    return true, false
   elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
     -- Roll NEXT/CW = move threshold UP (+1 dBm), PREV/CCW = move threshold DOWN (-1 dBm)
     local delta = (event == EVT_VIRTUAL_NEXT) and 1 or -1
@@ -878,10 +1003,11 @@ function M.handleColorEvent(sig, event, ctx)
         sig.exitLvl = sig.enterLvl - 2
       end
     end
-    if ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, delta, isExit) end
-    return true
+    if ctx and ctx.onNudgeThresh then ctx.onNudgeThresh(scopeSlot, delta, isExit) end
+    if pc and pc.paintThresh then pc.paintThresh(); return true, true end
+    return true, false
   end
-  return false
+  return false, false
 end
 
 function M.drawMono(sig, ctx)

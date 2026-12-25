@@ -4320,13 +4320,14 @@ local function handleEvents(event, touch)
   end
 
   if tab == 6 and st.sigMod and st.sig and not kbMode and not wifiMgr.open and not wizMode then
-    if st.sigMod.handleColorEvent(st.sig, event, {
+    local handled, fastPainted = st.sigMod.handleColorEvent(st.sig, event, {
       onNudgeThresh = function(slotIdx, delta, isExit)
         local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
         sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + verb, "", false)
       end,
-    }) then
-      uiDirty = true
+    }, touch)
+    if handled then
+      if fastPainted then uiDirty = false else uiDirty = true end
       return false
     end
   end
@@ -5061,7 +5062,8 @@ local function run(event, touch)
       uiDirty = true
     end
     if IS_COLOR and not uiDirty then
-      local animPeriod = (tab == 6 and 2)
+      local sigLiveAnim = (tab == 6 and st.sig and (not st.sig.paused) and (not st.sig.dragMode) and st.sig.gateOnline and (st.sig.gateTimerId or 0) > 0 and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now))
+      local animPeriod = (sigLiveAnim and 8)
         or (((tab == 0 or tab == 1) and st.running) and 50)
         or (((wifiMgr.open and (wifiMgr.scanning or wifiMgr.connecting or (wifiMgr.joinPhase or 0) > 0))
              or isDiscoveringInitial()
@@ -5070,8 +5072,10 @@ local function run(event, touch)
       if not animPeriod or (now - lastDrawTick) < animPeriod then
         return 0
       end
-      if tab == 6 and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now) and st.sigMod and st.sigMod.tryFastPlotTick and st.sigMod.tryFastPlotTick(st.sig, now) then
-        lastDrawTick = now
+      if sigLiveAnim then
+        if st.sigMod and st.sigMod.tryFastPlotTick and st.sigMod.tryFastPlotTick(st.sig, now) then
+          lastDrawTick = now
+        end
         return 0
       end
     end

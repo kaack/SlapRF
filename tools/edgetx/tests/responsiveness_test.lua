@@ -1392,3 +1392,100 @@ test("Touch-drag swipe scrolling scrolls Pilots Roster smoothly and swallows fin
   local breakOps = measureLcdOps(function() rd.run(EVT_TOUCH_BREAK, { x = 160, y = 140 }) end)
   assertEq(breakOps.lvgl, 0, "finger-up after swipe drag must be swallowed with 0 accidental tap redraws")
 end)
+
+test("Signals tab uses partial threshold repaints and yields animation during user input", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  rd.run(0, nil)
+  local sigRow
+  for _ = 1, 7 do
+    for _, b in ipairs(rd.hitboxes()) do if b.target == "MENU_SIGNALS" then sigRow = b; break end end
+    if sigRow then break end
+    nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_NEXT, nil)
+  end
+  assertTrue(sigRow ~= nil, "expected MENU_SIGNALS")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = sigRow.x + 20, y = sigRow.y + 10 })
+
+  -- Deliver bpLinkFrame + live Signals 0x1F frame (Gate T1 online, 2 pilots, E=36, X=26)
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpLinkFrame() }
+  local d = { 0xEA, 0xCE, 0x53, 0x1F, 1, 0x08 + 2, 1, 20, 0, 36, 26, 11, 1, 0x11, 2, 0x13, 0, 0, 0, 0 }
+  for i = 21, 56 do d[i] = 0x55 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+  nowTick = nowTick + 10
+  rd.run(0, nil)
+
+  -- Tap the Enter threshold handle ('E') to enter dragMode, then nudge with jog wheel
+  local entBtn
+  for _, b in ipairs(rd.hitboxes()) do if b.target == "SIG_ENT_HANDLE" then entBtn = b; break end end
+  assertTrue(entBtn ~= nil, "expected SIG_ENT_HANDLE on Signals screen")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = entBtn.x + 8, y = entBtn.y + 8 })
+
+  nowTick = nowTick + 4
+  local nudgeOps = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(nudgeOps.lvgl > 0, "nudging Enter threshold must repaint plot + handle rail")
+  assertTrue(nudgeOps.pixels < 95000, "nudging Enter threshold must NOT full-screen wipe (got px=" .. tostring(nudgeOps.pixels) .. ")")
+
+  -- Exit dragMode via ENTER (also partial repaint)
+  nowTick = nowTick + 4
+  local exitTexts = {}
+  local exitDragOps = measureLcdOps(function()
+    exitTexts = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER, nil) end)
+  end)
+  assertTrue(exitDragOps.pixels < 95000, "exiting threshold dragMode must NOT full-screen wipe (got px=" .. tostring(exitDragOps.pixels) .. ", texts=" .. table.concat(exitTexts, "|") .. ")")
+end)
+
+test("Run tab pilot selection opens full-screen Pilot Actions page with fast partial repaints", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  local runPkt = {}
+  for i = 1, 56 do runPkt[i] = 0 end
+  runPkt[1], runPkt[2], runPkt[3], runPkt[4] = 0xEA, 0xCE, 0x53, 0x11
+  runPkt[5] = 0x01; runPkt[6] = 1 -- staged (phase == 1 -> RSSI disabled)
+  runPkt[11] = 1; runPkt[12] = 1
+  -- Seat 1 starts at byte 17: "OneEye" on R1 (d[23] = 0x11)
+  local nm = "OneEye"
+  for c = 1, #nm do runPkt[16 + c] = string.byte(nm, c) end
+  runPkt[23] = 0x11
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
+  nowTick = nowTick + 10
+  rd.run(0, nil)
+
+  -- Open Run tab
+  local runRow
+  for _, b in ipairs(rd.hitboxes()) do if b.target == "MENU_RUN" then runRow = b; break end end
+  assertTrue(runRow ~= nil, "expected MENU_RUN")
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_TAP, { x = runRow.x + 20, y = runRow.y + 10 })
+
+  -- Tap Seat 1 -> must open full-screen Pilot Actions page (with BACK, PILOT_BUZZ, PILOT_FIN..DNS; PILOT_RSSI disabled while staged)
+  local seat1
+  for _, b in ipairs(rd.hitboxes()) do if b.target == "SEAT 1" then seat1 = b; break end end
+  assertTrue(seat1 ~= nil, "expected SEAT 1 on Run tab")
+  nowTick = nowTick + 5
+  local pageText = captureDrawText(function()
+    rd.run(EVT_TOUCH_TAP, { x = seat1.x + 20, y = seat1.y + 10 })
+  end)
+  assertContains(pageText, "Alert pilot", "Pilot Actions page must show Alert pilot row")
+  assertContains(pageText, "Available once heat starts", "RSSI trace row must show disabled explanation while staged")
+  local hasBack, hasBuzz, hasRssi, hasFin = false, false, false, false
+  for _, b in ipairs(rd.hitboxes()) do
+    if b.target == "BACK" then hasBack = true end
+    if b.target == "PILOT_BUZZ" then hasBuzz = true end
+    if b.target == "PILOT_RSSI" then hasRssi = true end
+    if b.target == "PILOT_FIN" then hasFin = true end
+  end
+  assertTrue(hasBack and hasBuzz and hasFin, "Pilot Actions page must expose BACK, PILOT_BUZZ, and PILOT_FIN")
+  assertFalse(hasRssi, "PILOT_RSSI must not be interactive while heat is staged (phase=1)")
+
+  -- Rolling the jog wheel on Pilot Actions page must partial-repaint ONLY the affected row(s), never full screen!
+  nowTick = nowTick + 4
+  local wheelOps = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(wheelOps.lvgl > 0 and wheelOps.pixels < 60000, "Pilot Actions wheel step must partial-repaint rows only (got px=" .. tostring(wheelOps.pixels) .. ")")
+
+  -- Pressing EXIT returns cleanly to the Run tab
+  nowTick = nowTick + 4
+  local backText = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT, nil) end)
+  assertContains(backText, "Run", "EXIT from Pilot Actions page must return to Run tab")
+end)
