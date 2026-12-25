@@ -3216,9 +3216,12 @@ local function drawColorUI(now)
   st.heatListRepaint = nil
   st.rosterListRepaint = nil
   st.queueListRepaint = nil
+  local _skipCarouselBg = (not wifiMgr.open and not kbMode and not isDiscoveringInitial() and not wizMode and tab == 0 and _P.getMenuStyle() == "carousel")
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
-  lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
+  if not _skipCarouselBg then
+    lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
+  end
 
   if wifiMgr.open then
     drawColorWifiManagerScreen(now)
@@ -5936,15 +5939,17 @@ local function handleEvents(event, touch)
     end
   end
   if tab == 10 and _P.isDirSwitchEditing() and not kbMode and not wifiMgr.open and not wizMode then
-    if _P.handleDirSwitchEditEvent(event, function(which, sw, toastTxt)
+    local handled, fastPainted = _P.handleDirSwitchEditEvent(event, function(which, sw, toastTxt)
       if toastTxt then
         setToast(toastTxt, 140)
       else
         local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
         setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
       end
-    end) then
       uiDirty = true
+    end)
+    if handled then
+      if not fastPainted then uiDirty = true end
       return false
     end
   end
@@ -6238,7 +6243,14 @@ local function handleEvents(event, touch)
       end
     elseif tab == 0 then
       local consumed, changed = _P.handleMainMenuTouch(st, event, touch, menuTotal or 9)
-      if changed then focusIdx = 0; uiDirty = true end
+      if changed then
+        local prevFoc = focusIdx
+        focusIdx = 0
+        if prevFoc > 0 and buttons[prevFoc] and buttons[prevFoc].repaint and not buttons[prevFoc].carouselPaint then
+          buttons[prevFoc].repaint(false)
+        end
+        if st._carouselPaint then st._carouselPaint(0) else uiDirty = true end
+      end
       if consumed then return false end
     elseif tab == 2 and reviewHeatIdx == nil then
       curSc, maxSc, rH, minY, maxY = reviewScroll or 0, math.max(0, (reviewCount or 0) - 5), 38, 42, 242
@@ -6748,7 +6760,8 @@ local function run(event, touch)
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   now = getTime()
   if tab == 10 then
-    if _P.pollDirSwitchCapture() then
+    local cap, fastPainted = _P.pollDirSwitchCapture()
+    if cap and not fastPainted then
       uiDirty = true
     end
   elseif not wizMode and not wifiMgr.open and not kbMode and not isOfflineOverlayActive(now) then

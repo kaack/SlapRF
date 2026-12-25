@@ -2376,9 +2376,12 @@ local function drawColorUI(now)
   local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm or st.bandModal or st.clearAllConfirm or (st.lapsState and (st.lapsState.clearLapsConfirm or st.lapsState.deleteLapConfirm ~= nil)))
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
+  local _skipCarouselBg = (not wifiMgr.open and not kbMode and not isDiscoveringInitial() and not wizMode and tab == 0 and _P.getMenuStyle() == "carousel")
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
-  lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
+  if not _skipCarouselBg then
+    lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
+  end
 
   if wifiMgr.open then
     drawColorWifiManagerScreen(now)
@@ -2442,7 +2445,10 @@ local function drawColorUI(now)
     drawPill(366, 6, 106, 24, st.running and "LIVE" or "PAUSED", runCol, runBg, runBord, C_SURF)
 
     local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 10) or "DIR ONLY"
-    local runMono = (st.running or st.paused or (st.clockSec or 0) > 0) and { prefix = st.running and "LIVE" or "PAUSED", clock = fmtClockLive(now) } or nil
+    local curClk = fmtClockLive(now)
+    st._lastMenuClk = curClk
+    local runMono = (st.running or st.paused or (st.clockSec or 0) > 0) and { prefix = st.running and "LIVE" or "PAUSED", clock = curClk } or nil
+    st._menuRunMono = runMono
     local runTone = st.running and "good" or (st.paused and "pause" or nil)
     local menuRows = {
       { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec, st.rfSensPct), function() ruleEdit = nil; navTo(4) end, "MENU_TRACK", nil, "track", nil, bypass = true },
@@ -4441,11 +4447,12 @@ local function handleEvents(event, touch)
     end
   end
   if tab == 7 and _P.isDirSwitchEditing() and not kbMode and not wifiMgr.open and not wizMode then
-    if _P.handleDirSwitchEditEvent(event, function(which, sw, toastTxt)
+    local handled, fastPainted = _P.handleDirSwitchEditEvent(event, function(which, sw, toastTxt)
       if toastTxt then setToast(toastTxt, 140) end
       uiDirty = true
-    end) then
-      uiDirty = true
+    end)
+    if handled then
+      if not fastPainted then uiDirty = true end
       return false
     end
   end
@@ -4672,7 +4679,14 @@ local function handleEvents(event, touch)
       end
     elseif tab == 0 then
       local consumed, changed = _P.handleMainMenuTouch(st, event, touch, st.menuTotal or 7)
-      if changed then focusIdx = 0; uiDirty = true end
+      if changed then
+        local prevFoc = focusIdx
+        focusIdx = 0
+        if prevFoc > 0 and buttons[prevFoc] and buttons[prevFoc].repaint and not buttons[prevFoc].carouselPaint then
+          buttons[prevFoc].repaint(false)
+        end
+        if st._carouselPaint then st._carouselPaint(0) else uiDirty = true end
+      end
       if consumed then return false end
     elseif tab == 1 then
       curSc, maxSc, rH, minY, maxY = st.pilotScroll or 0, math.max(0, (st.pilotTotal or 0) - 6), 28, 72, 242
@@ -5237,20 +5251,37 @@ local function run(event, touch)
     end
     if IS_COLOR and not uiDirty then
       local sigLiveAnim = (tab == 6 and st.sig and (not st.sig.paused) and (not st.sig.dragMode) and st.sig.gateOnline and (st.sig.gateTimerId or 0) > 0 and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now))
-      local animPeriod = (sigLiveAnim and 8)
-        or (((tab == 0 or tab == 1) and st.running) and 50)
-        or (((wifiMgr.open and (wifiMgr.scanning or wifiMgr.connecting or (wifiMgr.joinPhase or 0) > 0))
-             or isDiscoveringInitial()
-             or (isOfflineOverlayActive(now) and now < (wifiMgr.retryUntilTick or 0))) and 25)
-        or nil
-      if not animPeriod or (now - lastDrawTick) < animPeriod then
-        return 0
-      end
-      if sigLiveAnim then
-        if st.sigMod and st.sigMod.tryFastPlotTick and st.sigMod.tryFastPlotTick(st.sig, now) then
-          lastDrawTick = now
+      if tab == 0 and st.running and not wizMode and not wifiMgr.open and not modal and not errModal and not isOfflineOverlayActive(now) then
+        local curClk = fmtClockLive(now)
+        if curClk ~= st._lastMenuClk then
+          st._lastMenuClk = curClk
+          if st._menuRunMono then st._menuRunMono.clock = curClk end
+          if _P.getMenuStyle() == "carousel" and st._carouselPaint then
+            if (st.carouselStart or 1) <= 3 then
+              st._carouselPaint(focusIdx)
+              lastDrawTick = now
+            end
+            return 0
+          end
+          uiDirty = true
         end
-        return 0
+      end
+      if not uiDirty then
+        local animPeriod = (sigLiveAnim and 8)
+          or ((tab == 1 and st.running) and 50)
+          or (((wifiMgr.open and (wifiMgr.scanning or wifiMgr.connecting or (wifiMgr.joinPhase or 0) > 0))
+               or isDiscoveringInitial()
+               or (isOfflineOverlayActive(now) and now < (wifiMgr.retryUntilTick or 0))) and 25)
+          or nil
+        if not animPeriod or (now - lastDrawTick) < animPeriod then
+          return 0
+        end
+        if sigLiveAnim then
+          if st.sigMod and st.sigMod.tryFastPlotTick and st.sigMod.tryFastPlotTick(st.sig, now) then
+            lastDrawTick = now
+          end
+          return 0
+        end
       end
     end
   end

@@ -207,6 +207,10 @@ function M.tryFastFocus(buttons, prevFocus, newFocus)
   if not bNew or not bNew.repaint then return false end
   local bOld = (prevFocus and prevFocus > 0) and buttons[prevFocus] or nil
   if prevFocus and prevFocus > 0 and (not bOld or not bOld.repaint) then return false end
+  if bOld and bOld.carouselPaint and bOld.carouselPaint == bNew.carouselPaint then
+    bNew.carouselPaint(newFocus)
+    return true
+  end
   if bOld then bOld.repaint(false) end
   bNew.repaint(true)
   return true
@@ -2026,10 +2030,10 @@ function M.commitDirSwitchEdit(onChanged)
 end
 
 function M.handleDirSwitchEditEvent(event, onChanged)
-  if not dirSwEdit then return false end
+  if not dirSwEdit then return false, false end
   if event == EVT_VIRTUAL_EXIT then
     dirSwEdit = nil
-    return true
+    return true, false
   elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
     local delta = (event == EVT_VIRTUAL_NEXT) and 1 or -1
     local opts = (dirSwEdit.which == "style" and M.MENU_STYLE_OPTS)
@@ -2041,18 +2045,22 @@ function M.handleDirSwitchEditEvent(event, onChanged)
     end
     local nxt = ((curIdx - 1 + delta) % #opts) + 1
     dirSwEdit.val = opts[nxt]
-    return true
+    if dirSwEdit.repaint then
+      dirSwEdit.repaint(dirSwEdit.val)
+      return true, true
+    end
+    return true, false
   elseif event == EVT_VIRTUAL_ENTER then
     M.commitDirSwitchEdit(onChanged)
-    return true
+    return true, false
   end
-  return false
+  return false, false
 end
 
 -- Detects any logical switch activation (L01..L16) or physical switch movement while editing
 -- a Director switch row, updates the selected value live, and stays in edit mode until ENTER.
 function M.pollDirSwitchCapture()
-  if not dirSwEdit or not getValue or (dirSwEdit.which ~= "start" and dirSwEdit.which ~= "estop") then return false end
+  if not dirSwEdit or not getValue or (dirSwEdit.which ~= "start" and dirSwEdit.which ~= "estop") then return false, false end
   -- Check logical switches first so multi-switch combos (e.g. L01 = SH & SF) capture L01
   local lsBase = dirSwEdit.lsBase or {}
   for i = 1, DIR_LS_COUNT do
@@ -2065,7 +2073,11 @@ function M.pollDirSwitchCapture()
       if cand ~= dirSwEdit.val then
         dirSwEdit.val = cand
         if playTone then playTone(1480, 32, 0, PLAY_NOW or 0) end
-        return true
+        if dirSwEdit.repaint then
+          dirSwEdit.repaint(cand)
+          return true, true
+        end
+        return true, false
       end
     end
   end
@@ -2080,12 +2092,16 @@ function M.pollDirSwitchCapture()
         if cand ~= dirSwEdit.val then
           dirSwEdit.val = cand
           if playTone then playTone(1360, 28, 0, PLAY_NOW or 0) end
-          return true
+          if dirSwEdit.repaint then
+            dirSwEdit.repaint(cand)
+            return true, true
+          end
+          return true, false
         end
       end
     end
   end
-  return false
+  return false, false
 end
 
 -- Evaluates the Director's configured physical/logical switches on every tick using pure edge
@@ -2278,25 +2294,42 @@ function M.drawHeroIcon(cx, cy, kind, focused, fallbackCol)
   lcd.drawRectangle(cx - 10, cy - 10, 20, 20, col)
 end
 
+local function drawDirectRect(x, y, w, h, col)
+  local pt = lcd.drawPoint
+  if not pt then
+    lcd.drawFilledRectangle(x, y, w, h, col)
+    return
+  end
+  local x1, y1 = x + w - 1, y + h - 1
+  for py = y, y1 do
+    for px = x, x1 do
+      pt(px, py, col)
+    end
+  end
+end
+
+-- Single-LVGL-op floating glass card: 1 translucent interior fill + direct-RAM 1px rounded border
+-- (cuts per-tile LVGL fake-disp allocations from 7 down to 1 on STM32F429).
 function M.drawFloatingGlassTile(x, y, w, h, focused, C)
   local fillCol = focused and C.SURF2 or C.SURF
   local fillOp  = focused and 5 or 6
-  lcd.drawFilledRectangle(x + 2, y + 1, w - 4, h - 2, fillCol, fillOp)
-  lcd.drawFilledRectangle(x + 1, y + 2, 1, h - 4, fillCol, fillOp)
-  lcd.drawFilledRectangle(x + w - 2, y + 2, 1, h - 4, fillCol, fillOp)
-  local bCol = focused and C.ACCENT or (C.BORD_HI or C.BORDER)
-  local bOp  = focused and 0 or 8
-  lcd.drawFilledRectangle(x + 3, y, w - 6, 1, bCol, bOp)
-  lcd.drawFilledRectangle(x + 3, y + h - 1, w - 6, 1, bCol, bOp)
-  lcd.drawFilledRectangle(x, y + 3, 1, h - 6, bCol, bOp)
-  lcd.drawFilledRectangle(x + w - 1, y + 3, 1, h - 6, bCol, bOp)
+  lcd.drawFilledRectangle(x + 1, y + 1, w - 2, h - 2, fillCol, fillOp)
+  local bCol = focused and C.ACCENT or C.BORDER
   local pt = lcd.drawPoint
   if pt then
-    local cCol = focused and C.ACCENT or C.BORDER
-    pt(x + 2, y + 1, cCol); pt(x + 1, y + 2, cCol)
-    pt(x + w - 3, y + 1, cCol); pt(x + w - 2, y + 2, cCol)
-    pt(x + 2, y + h - 2, cCol); pt(x + 1, y + h - 3, cCol)
-    pt(x + w - 3, y + h - 2, cCol); pt(x + w - 2, y + h - 3, cCol)
+    local x1, y1 = x + w - 1, y + h - 1
+    for px = x + 2, x1 - 2 do
+      pt(px, y, bCol)
+      pt(px, y1, bCol)
+    end
+    for py = y + 2, y1 - 2 do
+      pt(x, py, bCol)
+      pt(x1, py, bCol)
+    end
+    pt(x + 1, y + 1, bCol); pt(x1 - 1, y + 1, bCol)
+    pt(x + 1, y1 - 1, bCol); pt(x1 - 1, y1 - 1, bCol)
+  else
+    lcd.drawRectangle(x, y, w, h, bCol)
   end
 end
 
@@ -2366,17 +2399,93 @@ function M.drawMainMenu(ctx)
 
   if M.getMenuStyle() == "carousel" then
     local thName = M.getMenuTheme(ctx.isDirector == true)
-    M.drawSprite("bg_" .. thName, 0, 36)
+    local bgName = "bg_" .. thName
+    -- Pre-warm wallpaper + all menu hero sprites once so scrolling tiles 4..10 never stalls on FAT32 SD I/O
+    M.getBitmap(bgName)
+    for i = 1, n do
+      local ic = tostring(rows[i].icon or rows[i][6] or "flag")
+      M.getBitmap("hero_" .. ic .. "_acc")
+      M.getBitmap("hero_" .. ic .. "_sub")
+    end
 
     local maxStart = mmax(1, n - 2)
-    local selItem = (curFoc >= firstIdx and curFoc < firstIdx + n) and (curFoc - firstIdx + 1) or nil
-    local winStart
-    if selItem then
-      winStart = mmax(1, mmin(maxStart, selItem - 1))
-      stTbl.carouselStart = winStart
-    else
-      winStart = mmax(1, mmin(maxStart, stTbl.carouselStart or 1))
-      stTbl.carouselStart = winStart
+    local vis = mmin(3, n)
+    local tileW = 144
+    local gap = 12
+    local totalW = vis * tileW + (vis - 1) * gap
+    local x0 = mfloor((LCD_W - totalW) / 2)
+    local dotStep = 12
+    local dotsW = (n - 1) * dotStep
+    local dx0 = mfloor(LCD_W / 2 - dotsW / 2)
+
+    local paintCarouselBody
+    paintCarouselBody = function(activeBtnIdx)
+      if not M.drawSprite(bgName, 0, 36) then
+        lcd.drawFilledRectangle(0, 36, LCD_W, 212, C.BG)
+      end
+
+      local selItem = (activeBtnIdx and activeBtnIdx >= firstIdx and activeBtnIdx < firstIdx + n) and (activeBtnIdx - firstIdx + 1) or nil
+      local winStart
+      if selItem then
+        winStart = mmax(1, mmin(maxStart, selItem - 1))
+        stTbl.carouselStart = winStart
+      else
+        winStart = mmax(1, mmin(maxStart, stTbl.carouselStart or 1))
+        stTbl.carouselStart = winStart
+      end
+
+      for i = 1, n do
+        local b = btns[firstIdx + i - 1]
+        if b then
+          b.x = nil; b.y = nil; b.w = nil; b.h = nil; b.target = nil
+        end
+      end
+
+      for slot = 1, vis do
+        local itemIdx = winStart + slot - 1
+        local mr = rows[itemIdx]
+        local bIdx = firstIdx + itemIdx - 1
+        local foc = (activeBtnIdx == bIdx)
+        local tx = x0 + (slot - 1) * (tileW + gap)
+        local ty = foc and 49 or 53
+        local th = foc and 164 or 156
+
+        local b = btns[bIdx]
+        if b then
+          b.x = tx; b.y = ty; b.w = tileW; b.h = th; b.target = mr[4]
+        end
+
+        M.drawFloatingGlassTile(tx, ty, tileW, th, foc, C)
+        local cx = tx + 72
+        M.drawHeroIcon(cx, ty + 43, mr.icon or mr[6] or "flag", foc, foc and C.ACCENT or C.TEXT2)
+        lcd.drawText(cx, ty + 84, mr[1], C.TEXT + BOLD + CENTER)
+
+        local tone = mr.tone or mr[7]
+        local mCol = (tone == "good" and C.GOOD)
+          or (tone == "accent" and C.ACCENT)
+          or (tone == "info" and (C.INFO or C.TEXT2))
+          or (tone == "pause" and (C.PAUSE or C.TEXT2))
+          or C.TEXT2
+        local monoInfo = mr[5]
+        if monoInfo then
+          local txt = (monoInfo.prefix and monoInfo.prefix ~= "") and (monoInfo.prefix .. " " .. (monoInfo.clock or "")) or (monoInfo.clock or "")
+          lcd.drawText(cx, ty + 118, txt, mCol + SMLSIZE + CENTER)
+        else
+          lcd.drawText(cx, ty + 118, tostring(mr[2] or "--"), mCol + SMLSIZE + CENTER)
+        end
+      end
+
+      -- Direct-RAM pagination dots (0 LVGL calls instead of 10!)
+      local activeDot = selItem or winStart
+      local dotOffCol = C.BORD_HI or C.BORDER
+      for i = 1, n do
+        local dx = dx0 + (i - 1) * dotStep
+        if i == activeDot then
+          drawDirectRect(dx - 6, 228, 12, 4, C.ACCENT)
+        else
+          drawDirectRect(dx - 2, 228, 4, 4, dotOffCol)
+        end
+      end
     end
 
     for i = 1, n do
@@ -2386,6 +2495,10 @@ function M.drawMainMenu(ctx)
       btns[bIdx] = {
         label = mr[1],
         bypass = mr.bypass,
+        carouselPaint = paintCarouselBody,
+        repaint = function(foc)
+          paintCarouselBody(foc and bIdx or 0)
+        end,
         action = function()
           if ctx.onSelect then ctx.onSelect(bIdx, i) end
           actFn()
@@ -2393,59 +2506,11 @@ function M.drawMainMenu(ctx)
       }
     end
 
-    local vis = mmin(3, n)
-    local tileW = 144
-    local gap = 12
-    local totalW = vis * tileW + (vis - 1) * gap
-    local x0 = mfloor((LCD_W - totalW) / 2)
+    stTbl._carouselPaint = paintCarouselBody
+    paintCarouselBody(curFoc)
 
-    for slot = 1, vis do
-      local itemIdx = winStart + slot - 1
-      local mr = rows[itemIdx]
-      local bIdx = firstIdx + itemIdx - 1
-      local foc = (curFoc == bIdx)
-      local tx = x0 + (slot - 1) * (tileW + gap)
-      local ty = foc and 49 or 53
-      local th = foc and 164 or 156
-
-      btns[bIdx].x = tx
-      btns[bIdx].y = ty
-      btns[bIdx].w = tileW
-      btns[bIdx].h = th
-      btns[bIdx].target = mr[4]
-
-      M.drawFloatingGlassTile(tx, ty, tileW, th, foc, C)
-      local cx = tx + 72
-      M.drawHeroIcon(cx, ty + 43, mr.icon or mr[6] or "flag", foc, foc and C.ACCENT or C.TEXT2)
-      lcd.drawText(cx, ty + 84, mr[1], C.TEXT + BOLD + CENTER)
-
-      local tone = mr.tone or mr[7]
-      local mCol = (tone == "good" and C.GOOD)
-        or (tone == "accent" and C.ACCENT)
-        or (tone == "info" and (C.INFO or C.TEXT2))
-        or (tone == "pause" and (C.PAUSE or C.TEXT2))
-        or C.TEXT2
-      local monoInfo = mr[5]
-      if monoInfo then
-        local txt = (monoInfo.prefix and monoInfo.prefix ~= "") and (monoInfo.prefix .. " " .. (monoInfo.clock or "")) or (monoInfo.clock or "")
-        lcd.drawText(cx, ty + 118, txt, mCol + SMLSIZE + CENTER)
-      else
-        lcd.drawText(cx, ty + 118, tostring(mr[2] or "--"), mCol + SMLSIZE + CENTER)
-      end
-    end
-
-    -- Pagination dots (y = 228) — also clickable touch targets to jump straight to any card
-    local activeDot = selItem or winStart
-    local dotStep = 12
-    local dotsW = (n - 1) * dotStep
-    local dx0 = mfloor(LCD_W / 2 - dotsW / 2)
     for i = 1, n do
       local dx = dx0 + (i - 1) * dotStep
-      if i == activeDot then
-        lcd.drawFilledRectangle(dx - 6, 228, 12, 4, C.ACCENT)
-      else
-        lcd.drawFilledRectangle(dx - 2, 228, 4, 4, C.BORD_HI or C.BORDER)
-      end
       local pickItem = i
       btns[#btns + 1] = {
         x = dx - 6, y = 216, w = 12, h = 26,
@@ -2459,6 +2524,8 @@ function M.drawMainMenu(ctx)
     end
     return
   end
+
+  stTbl._carouselPaint = nil
 
   -- Single-screen 2-column List mode across both Pilot and Director apps (zero scrolling)
   local rowY0 = 42
@@ -2545,11 +2612,11 @@ local function commitPilotSettingEdit(onChanged)
 end
 
 function M.handlePilotSettingsEvent(event, onChanged, onClose)
-  if not pilotSetEdit then return false end
+  if not pilotSetEdit then return false, false end
   if event == EVT_VIRTUAL_EXIT then
     pilotSetEdit = nil
     if onClose then onClose() end
-    return true
+    return true, false
   elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
     local dir = (event == EVT_VIRTUAL_NEXT) and 1 or -1
     if pilotSetEdit.which == "audio" then
@@ -2560,12 +2627,16 @@ function M.handlePilotSettingsEvent(event, onChanged, onClose)
       for i = 1, #opts do if opts[i] == pilotSetEdit.val then curIdx = i; break end end
       pilotSetEdit.val = opts[((curIdx - 1 + dir) % #opts) + 1]
     end
-    return true
+    if pilotSetEdit.repaint then
+      pilotSetEdit.repaint(pilotSetEdit.val)
+      return true, true
+    end
+    return true, false
   elseif event == EVT_VIRTUAL_ENTER then
     commitPilotSettingEdit(onChanged)
-    return true
+    return true, false
   end
-  return false
+  return false, false
 end
 
 function M.drawPilotSettings(ctx)
@@ -2600,19 +2671,24 @@ function M.drawPilotSettings(ctx)
     local ry = cardY + 6 + (i - 1) * rowH
     local isEd = (pilotSetEdit ~= nil and pilotSetEdit.which == r.which)
     local dispVal = isEd and pilotSetEdit.val or r.cur
-    local dispLbl = r.fmt(dispVal)
     local rIdx = #btns + 1
+    local function paintVal(val, editing, outerBg)
+      local vBg = editing and (C.ACC_BG or C.SURF2) or C.SURF2
+      local vBd = editing and C.ACCENT or (C.BORD_HI or C.BORDER)
+      local vFg = editing and C.ACCENT or (r.active(val) and C.TEXT or C.MUTED)
+      ctx.drawBox(358, ry + 5, 100, 24, vBg, vBd, 5, outerBg)
+      lcd.drawText(358 + 50, M.vcenter(ry + 5, 24, FH_SML), r.fmt(val), vFg + CENTER + SMLSIZE)
+    end
     local function paintRow(foc)
       local showFoc = foc and (pilotSetEdit == nil)
       local rBg = showFoc and C.SURF2 or C.SURF
       lcd.drawFilledRectangle(9, ry, LCD_W - 18, rowH, rBg)
       if isEd or showFoc then lcd.drawFilledRectangle(14, ry + 7, 3, rowH - 14, C.ACCENT) end
       lcd.drawText(34, M.vcenter(ry, rowH, FH_STD), r.title, C.TEXT + BOLD)
-      local vBg = isEd and (C.ACC_BG or C.SURF2) or C.SURF2
-      local vBd = isEd and C.ACCENT or (C.BORD_HI or C.BORDER)
-      local vFg = isEd and C.ACCENT or (r.active(dispVal) and C.TEXT or C.MUTED)
-      ctx.drawBox(358, ry + 5, 100, 24, vBg, vBd, 5, rBg)
-      lcd.drawText(358 + 50, M.vcenter(ry + 5, 24, FH_SML), dispLbl, vFg + CENTER + SMLSIZE)
+      paintVal(isEd and pilotSetEdit.val or dispVal, isEd, rBg)
+    end
+    if isEd and pilotSetEdit then
+      pilotSetEdit.repaint = function(val) paintVal(val, true, C.SURF) end
     end
     btns[rIdx] = {
       x = 12, y = ry, w = LCD_W - 24, h = rowH,
@@ -2689,7 +2765,10 @@ function M.drawDirSwitchSettings(ctx)
       lcd.drawFilledRectangle(9, ry, LCD_W - 18, rowH, rBg)
       if isEd or showFoc then lcd.drawFilledRectangle(14, ry + 7, 3, rowH - 14, C.ACCENT) end
       lcd.drawText(34, M.vcenter(ry, rowH, FH_STD), r.title, C.TEXT + BOLD)
-      paintVal(dispVal, isEd, rBg)
+      paintVal(isEd and dirSwEdit.val or dispVal, isEd, rBg)
+    end
+    if isEd and dirSwEdit then
+      dirSwEdit.repaint = function(valStr) paintVal(valStr, true, C.SURF) end
     end
     btns[rIdx] = {
       x = 12, y = ry, w = LCD_W - 24, h = rowH,

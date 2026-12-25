@@ -1978,22 +1978,17 @@ local function run(event, touch)
 end
 
 local function preloadHints()
-  if not splashDone or wifiMgr.open or kbMode or (lastDrawTick or 0) == 0 then return nil end
+  if not splashDone or wifiMgr.open or kbMode or modal or errModal or (lastDrawTick or 0) == 0 then return nil end
   if reentry and reentry.active and reentry.target then
-    local t = reentry.target
-    if t == "rd" then return { "rd", "rp" }
-    elseif t == "pd" then return { "pd", "pp" }
-    elseif t == "rp" then return st.isDirector and { "rp", "rd" } or { "rp" }
-    elseif t == "pp" then return st.isDirector and { "pp", "pd" } or { "pp" }
-    end
+    return { reentry.target }
   end
   if step == 3 and st.seen then
-    local firstRace = (st.evCache and st.evCache[0] and st.evCache[0].isRace) == true
-    if st.isDirector then
-      return firstRace and { "rd", "rp", "pd", "pp" } or { "pd", "pp", "rd", "rp" }
-    else
-      return firstRace and { "rp", "pp" } or { "pp", "rp" }
-    end
+    local b = (focusIdx and focusIdx > 0) and buttons[focusIdx] or nil
+    local rowPos = (b and b.isEvRow and b.rowPos) or 1
+    local ev = st.evCache and (st.evCache[(st.evScroll or 0) + rowPos - 1] or st.evCache[0])
+    if not ev then return nil end
+    local isPrac = (ev.isPractice == true)
+    return { st.isDirector and (isPrac and "pd" or "rd") or (isPrac and "pp" or "rp") }
   end
   return nil
 end

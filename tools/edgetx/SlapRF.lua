@@ -229,6 +229,7 @@ local function run(event, touch)
   if pendingInitOpts ~= nil and activeApp then
     local opts = pendingInitOpts
     pendingInitOpts = nil
+    bgQuietUntil = 0
     if activeApp.init then activeApp.init(opts) end
     return 0
   end
@@ -260,12 +261,12 @@ local function run(event, touch)
       return 0
     end
     if r == 1 then clearOnExit() end
-    -- Silent background preloading on idle ticks (event == 0, >= 400ms after last user input)
-    -- so launching an event or toggling DIR <-> PILOT is instant with 0 loading screen!
+    -- Silent background preloading only after 1.8s of true idle (event == 0) so active menu
+    -- scrolling never collides with synchronous FAT32 SD-card loadScript() compilation.
     if IS_COLOR and r == 0 then
       local nowT = getTime and getTime() or 0
       if event ~= 0 then
-        bgQuietUntil = nowT + 40
+        bgQuietUntil = nowT + 150
       elseif nowT >= (bgQuietUntil or 0) and pendingInitOpts == nil then
         if bgFn ~= nil and bgTarget ~= nil then
           local t, fn = bgTarget, bgFn
@@ -290,9 +291,11 @@ local function run(event, touch)
             for i = 1, #hints do
               local t = hints[i]
               if t and not colorApps[t] then
-                -- On boot (Select Event), preload both Race & Practice families so whichever event
-                -- is picked opens instantly; once inside an event, switchTarget() evicts the unused family.
                 local isRaceT = (t == "rd" or t == "rp")
+                if activeTarget == "boot" then
+                  if isRaceT then colorApps.pd = nil; colorApps.pp = nil
+                  else colorApps.rd = nil; colorApps.rp = nil end
+                end
                 local hasOther = (activeTarget ~= "boot") and (isRaceT and (colorApps.pd ~= nil or colorApps.pp ~= nil)
                   or ((not isRaceT) and (colorApps.rd ~= nil or colorApps.rp ~= nil)))
                 if not hasOther then

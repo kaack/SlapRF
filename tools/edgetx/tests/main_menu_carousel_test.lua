@@ -221,3 +221,136 @@ test("True neutral matte carbon RGB565 tokens have zero blue and zero green cast
   assertTrue(sawHeaderBorder, "top header ribbon must draw 1px C_BORDER separator at y=35")
   assertTrue(sawFooterBorder, "bottom footer ribbon must draw 1px C_BORDER separator at y=248")
 end)
+
+test("Carousel jog-wheel & swipe partial-repaint in <=14 LVGL ops with 0 mid-scroll SD Bitmap.open calls, and Settings wheel edits use <=5 LVGL ops", function()
+  local freshPrim = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua"))()
+  local freshNet = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_net.lua"))()
+
+  local openCalls = 0
+  local origOpen = Bitmap and Bitmap.open
+  local function countLvglOps(fn)
+    local ops = 0
+    local oFill = lcd.drawFilledRectangle
+    local oRect = lcd.drawRectangle
+    local oLine = lcd.drawLine
+    local oText = lcd.drawText
+    local oBmp  = lcd.drawBitmap
+    lcd.drawFilledRectangle = function(...) ops = ops + 1; return oFill(...) end
+    lcd.drawRectangle       = function(...) ops = ops + 1; return oRect(...) end
+    lcd.drawLine            = function(...) ops = ops + 1; return oLine(...) end
+    lcd.drawText            = function(...) ops = ops + 1; return oText(...) end
+    lcd.drawBitmap          = function(...) ops = ops + 1; if oBmp then return oBmp(...) end end
+    local ok, err = pcall(fn)
+    lcd.drawFilledRectangle, lcd.drawRectangle, lcd.drawLine, lcd.drawText, lcd.drawBitmap = oFill, oRect, oLine, oText, oBmp
+    if not ok then error(err, 2) end
+    return ops
+  end
+
+  local okTest, errTest = pcall(function()
+    if Bitmap then
+      Bitmap.open = function(path)
+        openCalls = openCalls + 1
+        return { _path = path }
+      end
+    end
+
+    local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(freshPrim, freshNet)
+    rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+    -- Hydrate Open Qualifier (10 menu items: Track..Profile)
+    local oqPkt = {}
+    for i = 1, 56 do oqPkt[i] = 0 end
+    oqPkt[1], oqPkt[2], oqPkt[3], oqPkt[4] = 0xEA, 0xCE, 0x53, 0x11
+    oqPkt[5] = 0x01; oqPkt[6] = 0x08 + 1
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = oqPkt }
+    nowTick = nowTick + 20
+
+    local initOps = countLvglOps(function() rd.run(0, nil) end)
+    assertTrue(initOps <= 36, "Initial full Carousel render must use <= 36 LVGL ops (got " .. tostring(initOps) .. ")")
+    assertTrue(openCalls >= 10, "Initial Carousel render must pre-warm hero sprites up front")
+
+    -- Reset Bitmap.open counter: scrolling across all 10 tiles must perform ZERO SD-card opens
+    -- and every jog-wheel step between Carousel cards must execute in <= 14 LVGL ops!
+    openCalls = 0
+    for step = 1, 9 do
+      nowTick = nowTick + 2
+      local stepOps = countLvglOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+      assertTrue(stepOps > 0 and stepOps <= 14, "Carousel wheel step " .. tostring(step) .. " must partial-repaint in <= 14 LVGL ops (got " .. tostring(stepOps) .. ")")
+    end
+    assertEq(openCalls, 0, "Carousel scrolling across tiles 2..10 must trigger 0 FAT32 SD-card Bitmap.open calls")
+
+    -- Horizontal touch-drag swipe back left must also partial-repaint in <= 14 LVGL ops!
+    nowTick = nowTick + 4
+    rd.run(EVT_TOUCH_FIRST, { x = 120, y = 130 })
+    local swipeOps = countLvglOps(function() rd.run(EVT_TOUCH_SLIDE, { x = 320, y = 130 }) end)
+    rd.run(EVT_TOUCH_BREAK, { x = 320, y = 130 })
+    assertTrue(swipeOps > 0 and swipeOps <= 14, "Carousel touch-drag slide must partial-repaint in <= 14 LVGL ops (got " .. tostring(swipeOps) .. ")")
+
+    -- Director Settings: wheel cycling while editing Menu Theme must partial-repaint value box in <= 5 LVGL ops!
+    for _ = 1, 10 do
+      local setTile
+      for _, b in ipairs(rd.hitboxes()) do if b.x and b.target == "MENU_SETTINGS" then setTile = b; break end end
+      if setTile then
+        nowTick = nowTick + 3
+        rd.run(EVT_TOUCH_TAP, { x = setTile.x + 20, y = setTile.y + 20 })
+        break
+      end
+      nowTick = nowTick + 2
+      rd.run(EVT_VIRTUAL_NEXT, nil)
+    end
+    local dirThemeRow
+    for _, b in ipairs(rd.hitboxes()) do if b.target == "DIR_SET_THEME" then dirThemeRow = b; break end end
+    assertTrue(dirThemeRow ~= nil, "expected DIR_SET_THEME row")
+    nowTick = nowTick + 3
+    rd.run(EVT_TOUCH_TAP, { x = dirThemeRow.x + 40, y = dirThemeRow.y + 12 })
+    nowTick = nowTick + 2
+    local dirEditOps = countLvglOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+    assertTrue(dirEditOps > 0 and dirEditOps <= 5, "Director Settings wheel edit must partial-repaint in <= 5 LVGL ops (got " .. tostring(dirEditOps) .. ")")
+    rd.run(EVT_VIRTUAL_EXIT, nil)
+
+    -- Pilot Settings: wheel cycling while editing Menu Style must partial-repaint value box in <= 5 LVGL ops!
+    local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(freshPrim, freshNet)
+    pp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 2, myName = "Falcon" })
+    pp.run(0, nil)
+    for _ = 1, 6 do
+      local setTile
+      for _, b in ipairs(pp.hitboxes()) do if b.x and b.target == "MENU_SETTINGS" then setTile = b; break end end
+      if setTile then
+        nowTick = nowTick + 3
+        pp.run(EVT_TOUCH_TAP, { x = setTile.x + 20, y = setTile.y + 20 })
+        break
+      end
+      nowTick = nowTick + 2
+      pp.run(EVT_VIRTUAL_NEXT, nil)
+    end
+    local pilStyleRow
+    for _, b in ipairs(pp.hitboxes()) do if b.target == "PILOT_SET_STYLE" then pilStyleRow = b; break end end
+    assertTrue(pilStyleRow ~= nil, "expected PILOT_SET_STYLE row")
+    nowTick = nowTick + 3
+    pp.run(EVT_TOUCH_TAP, { x = pilStyleRow.x + 40, y = pilStyleRow.y + 12 })
+    nowTick = nowTick + 2
+    local pilEditOps = countLvglOps(function() pp.run(EVT_VIRTUAL_NEXT, nil) end)
+    assertTrue(pilEditOps > 0 and pilEditOps <= 5, "Pilot Settings wheel edit must partial-repaint in <= 5 LVGL ops (got " .. tostring(pilEditOps) .. ")")
+    pp.run(EVT_VIRTUAL_EXIT, nil)
+
+    -- Boot Event Picker preloadHints returns at most 1 module (never all 4 apps at once!)
+    local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(freshPrim, freshNet)
+    boot.init({ skipSplash = true, startStep = 3, mySlot = 1, myName = "OneEye" })
+    local sessPkt = {}
+    for i = 1, 56 do sessPkt[i] = 0 end
+    sessPkt[1], sessPkt[2], sessPkt[3], sessPkt[4] = 0xEA, 0xCE, 0x53, 0x1C
+    sessPkt[5] = 0x85 -- unified + isDirector + uidBound
+    sessPkt[6] = 1; sessPkt[8] = 0; sessPkt[10] = 2
+    sessPkt[19] = 1; sessPkt[20] = 0x13 -- active race row 1
+    local nm = "Champ Race"
+    for c = 1, #nm do sessPkt[23 + c] = string.byte(nm, c) end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = sessPkt }
+    nowTick = nowTick + 20
+    boot.run(0, nil)
+    local hints = boot.preloadHints and boot.preloadHints()
+    assertTrue(type(hints) == "table" and #hints == 1, "boot preloadHints must return exactly 1 target module to avoid compiling 4 apps on STM32")
+    assertEq(hints[1], "rd", "focused Race event must hint only 'rd'")
+  end)
+
+  if Bitmap then Bitmap.open = origOpen end
+  if not okTest then error(errTest, 2) end
+end)

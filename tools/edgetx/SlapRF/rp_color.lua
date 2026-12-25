@@ -1625,9 +1625,12 @@ local function drawColorUI(now)
   local _ovOpen = (isOfflineOverlayActive(now) or (me.dncConfirm ~= nil) or (errModal ~= nil) or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
+  local _skipCarouselBg = (not wifiMgr.open and not isDiscoveringInitial() and not kbMode and not claimMode and me.identityConfirmed and me.raceConfirmed and tab == 0 and _P.getMenuStyle() == "carousel")
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
-  lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
+  if not _skipCarouselBg then
+    lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
+  end
 
   local function performRaceCheckout(goClaimAfter)
     me.dncConfirm = nil
@@ -2851,8 +2854,9 @@ local function handleEvents(event, touch)
   end
 
   if tab == 6 and _P.isPilotSettingsEditing() then
-    if _P.handlePilotSettingsEvent(event, function(v, toastTxt) setToast(toastTxt or ("Lap Audio -> " .. _P.lapAudioLabel(v)), 120); uiDirty = true end, function() uiDirty = true end) then
-      uiDirty = true
+    local handled, fastPainted = _P.handlePilotSettingsEvent(event, function(v, toastTxt) setToast(toastTxt or ("Lap Audio -> " .. _P.lapAudioLabel(v)), 120); uiDirty = true end, function() uiDirty = true end)
+    if handled then
+      if not fastPainted then uiDirty = true end
       return false
     end
   end
@@ -2938,7 +2942,14 @@ local function handleEvents(event, touch)
       applySc = function(n) me.claimScroll = n; lastPollTick = 0 end
     elseif tab == 0 and me.raceConfirmed and not claimMode then
       local consumed, changed = _P.handleMainMenuTouch(me, event, touch, me.menuTotal or 5)
-      if changed then focusIdx = 0; uiDirty = true end
+      if changed then
+        local prevFoc = focusIdx
+        focusIdx = 0
+        if prevFoc > 0 and buttons[prevFoc] and buttons[prevFoc].repaint and not buttons[prevFoc].carouselPaint then
+          buttons[prevFoc].repaint(false)
+        end
+        if me._carouselPaint then me._carouselPaint(0) else uiDirty = true end
+      end
       if consumed then return false end
     elseif (tab == 2 or tab == 5) and me.raceConfirmed and (activeQ().total or 0) > 5 then
       local aq = activeQ()
