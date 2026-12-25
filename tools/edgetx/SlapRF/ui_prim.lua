@@ -1817,9 +1817,9 @@ function M.handleAdminNotice(d, opts)
   _lastAdminNoticeSeq = nSeq
 
   local readFn = opts.readAscii
-  local rawTitle = readFn and readFn(d, 9, 12) or "RACE CONTROL"
+  local rawTitle = readFn and readFn(d, 9, 12) or "Notification"
   local rawMsg   = readFn and readFn(d, 21, 36) or ""
-  local title = (rawTitle and rawTitle ~= "" and rawTitle ~= "---") and rawTitle or "RACE CONTROL"
+  local title = (rawTitle and rawTitle ~= "" and rawTitle ~= "---") and rawTitle or "Notification"
   local msg   = (rawMsg and rawMsg ~= "" and rawMsg ~= "---") and rawMsg or ""
 
   if kind == 1 then

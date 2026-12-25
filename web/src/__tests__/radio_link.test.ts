@@ -306,14 +306,13 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       expect(Boolean(msgDialog.querySelector("button[aria-label='Close']"))).toBe(true);
       expect(msgDialog.querySelector(".slaprf-modal-foot button[data-rl-modal-close]")).toBe(null);
       expect(msgDialog.querySelector("[data-rl-preset]")).toBe(null);
+      expect(msgDialog.querySelector("input[name='rl_modal_title']")).toBe(null);
+      expect(msgDialog.querySelector(".rl-modal-hint")).toBe(null);
       const fieldSpans = Array.from(msgDialog.querySelectorAll("label.field > span")).map((el) =>
         el.textContent?.trim()
       );
-      expect(fieldSpans).toEqual(["Subject", "Body"]);
-      const subjectInput = msgDialog.querySelector<HTMLInputElement>("input[name='rl_modal_title']")!;
+      expect(fieldSpans).toEqual(["Message"]);
       const bodyInput = msgDialog.querySelector<HTMLInputElement>("input[name='rl_modal_message']")!;
-      subjectInput.value = "Staging";
-      subjectInput.dispatchEvent(new Event("input", { bubbles: true }));
       bodyInput.value = "Report to start line";
       bodyInput.dispatchEvent(new Event("input", { bubbles: true }));
       root
@@ -325,7 +324,7 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
           (r) =>
             r.method === "POST" &&
             r.path === "/v1/radio-link/sessions/112233445566:message" &&
-            (r.body as { title?: string; message?: string })?.title === "Staging" &&
+            (r.body as { title?: string; message?: string })?.title === "Notification" &&
             (r.body as { title?: string; message?: string })?.message === "Report to start line"
         )
       ).toBe(true);

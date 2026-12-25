@@ -963,7 +963,7 @@ local function drawColorUI(now)
       lcd.drawText(mx + 16, my + 52, l1, C_TEXT + SMLSIZE)
       if l2 ~= "" then lcd.drawText(mx + 16, my + 74, l2, C_TEXT + SMLSIZE) end
       focusIdx = 1
-      addBtn(mx + 104, my + 114, 160, 36, "DISMISS", C_SURF2, C_TEXT, C_BORD_HI, function() errModal = nil; focusIdx = 0; uiDirty = true end, "M_DIS", true, 6, C_SURF)
+      addBtn(mx + 16, my + 114, mw - 32, 36, "DISMISS", C_SURF2, C_TEXT, C_BORD_HI, function() errModal = nil; focusIdx = 0; uiDirty = true end, "M_DIS", true, 6, C_SURF)
     end
   end
 

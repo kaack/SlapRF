@@ -1241,8 +1241,8 @@ end
 
 local function drawModalButtons(mx, my, mw, l1, fn1, l2, fn2)
   if not l2 then
-    local bw = 54
-    local bx = mx + math.floor((mw - bw) / 2)
+    local bw = mw - 8
+    local bx = mx + 4
     addMonoItem(fn1)
     lcd.drawFilledRectangle(bx, my + 36, bw, 11, SOLID)
     lcd.drawText(bx + math.floor(bw / 2), my + 38, l1, SMLSIZE + INVERS + CENTER)

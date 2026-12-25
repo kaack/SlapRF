@@ -678,7 +678,7 @@ func (e *Engine) EnqueueRadioNotice(target string, kind uint8, flags uint8, titl
 		case domain.RadioNoticeLogout:
 			cleanTitle = "SIGNED OUT"
 		default:
-			cleanTitle = "RACE CONTROL"
+			cleanTitle = "Notification"
 		}
 	}
 	if len(cleanTitle) > 12 {

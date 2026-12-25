@@ -1779,7 +1779,7 @@ local function drawOverlay(now)
     for i = 1, #lines do
       lcd.drawText(mx + 4, my + 4 + i * 8, lines[i], SML)
     end
-    overlayBtn(mx + math.floor((mw - 54) / 2), my + 39, 54, "DISMISS", function() errModal = nil; focusIdx = 0; uiDirty = true end)
+    overlayBtn(mx + 4, my + 39, mw - 8, "DISMISS", function() errModal = nil; focusIdx = 0; uiDirty = true end)
   end
 end
 

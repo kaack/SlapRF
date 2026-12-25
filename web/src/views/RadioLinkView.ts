@@ -61,7 +61,6 @@ export class RadioLinkView extends Component {
   private drawerCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private drawerDragStartY: number | null = null;
   private modalTarget: { key: string; label: string; color?: string } | null = null;
-  private modalTitle = "";
   private modalMessage = "";
   private modalSending = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -347,12 +346,6 @@ export class RadioLinkView extends Component {
       const wrap = t.closest<HTMLElement>(".ai-key-pass-wrap");
       if (clearBtn) clearBtn.hidden = this.modalMessage.length === 0;
       wrap?.classList.toggle("has-clear", this.modalMessage.length > 0);
-    } else if (t.name === "rl_modal_title") {
-      this.modalTitle = t.value;
-      const clearBtn = this.el.querySelector<HTMLElement>("[data-rl-clear-title]");
-      const wrap = t.closest<HTMLElement>(".ai-key-pass-wrap");
-      if (clearBtn) clearBtn.hidden = this.modalTitle.length === 0;
-      wrap?.classList.toggle("has-clear", this.modalTitle.length > 0);
     }
   };
 
@@ -367,10 +360,9 @@ export class RadioLinkView extends Component {
       return;
     }
     const target = this.modalTarget;
-    const title = this.modalTitle.trim() || "Race control";
     this.modalSending = true;
     this.render();
-    void messageRadioHandset(this.api, this.store, target.key, msg, title)
+    void messageRadioHandset(this.api, this.store, target.key, msg, "Notification")
       .then((res) => {
         this.modalSending = false;
         this.modalTarget = null;
@@ -456,20 +448,18 @@ export class RadioLinkView extends Component {
       this.mobileSelectedRadioKey = null;
       this.lastOpenedRadioKey = null;
       this.modalTarget = { key, label, color };
-      this.modalTitle = "";
       this.modalMessage = "";
       this.render();
-      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_title']");
+      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_message']");
       input?.focus();
       return;
     }
 
     if (t.closest("[data-rl-action='open-broadcast']")) {
       this.modalTarget = { key: "all", label: "Broadcast" };
-      this.modalTitle = "";
       this.modalMessage = "";
       this.render();
-      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_title']");
+      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_message']");
       input?.focus();
       return;
     }
@@ -494,20 +484,6 @@ export class RadioLinkView extends Component {
         .catch((err) => {
           showToast(err instanceof Error ? err.message : String(err), "error");
         });
-      return;
-    }
-
-    if (t.closest("[data-rl-clear-title]") && this.modalTarget) {
-      this.modalTitle = "";
-      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_title']");
-      if (input) {
-        input.value = "";
-        input.focus();
-      }
-      const clearBtn = this.el.querySelector<HTMLElement>("[data-rl-clear-title]");
-      const wrap = input?.closest<HTMLElement>(".ai-key-pass-wrap");
-      if (clearBtn) clearBtn.hidden = true;
-      wrap?.classList.remove("has-clear");
       return;
     }
 
@@ -819,8 +795,6 @@ export class RadioLinkView extends Component {
 
   private renderMessageModal(): string {
     if (!this.modalTarget) return "";
-    const holdSafety = this.store.radioLink.config.holdAlertsWhenArmed;
-    const hasSubject = this.modalTitle.length > 0;
     const hasBody = this.modalMessage.length > 0;
     const headingText = `${this.modalTarget.label} · Priority Message`;
     return `
@@ -841,39 +815,14 @@ export class RadioLinkView extends Component {
           </div>
           <div class="slaprf-modal-body elrs-modal-body">
             <label class="field">
-              <span>Subject</span>
-              <div class="flasher-pass-wrap ai-key-pass-wrap${hasSubject ? " has-clear" : ""}">
-                <input
-                  type="text"
-                  class="input flasher-pass-input"
-                  name="rl_modal_title"
-                  maxlength="12"
-                  placeholder="Race control"
-                  value="${esc(this.modalTitle)}"
-                  autocomplete="off"
-                  ${this.modalSending ? "disabled" : ""}
-                />
-                <div class="ai-key-inline-actions">
-                  <button
-                    type="button"
-                    class="ai-key-inline-btn ai-key-clear-btn"
-                    data-rl-clear-title="1"
-                    title="Clear subject"
-                    aria-label="Clear subject"
-                    ${hasSubject ? "" : "hidden"}
-                  >${icons.close(14)}</button>
-                </div>
-              </div>
-            </label>
-            <label class="field">
-              <span>Body</span>
+              <span>Message</span>
               <div class="flasher-pass-wrap ai-key-pass-wrap${hasBody ? " has-clear" : ""}">
                 <input
                   type="text"
                   class="input flasher-pass-input"
                   name="rl_modal_message"
                   maxlength="36"
-                  placeholder="Short message (36 chars max)"
+                  placeholder="Up to 36 characters"
                   value="${esc(this.modalMessage)}"
                   autocomplete="off"
                   ${this.modalSending ? "disabled" : ""}
@@ -883,20 +832,13 @@ export class RadioLinkView extends Component {
                     type="button"
                     class="ai-key-inline-btn ai-key-clear-btn"
                     data-rl-clear-msg="1"
-                    title="Clear body"
-                    aria-label="Clear body"
+                    title="Clear message"
+                    aria-label="Clear message"
                     ${hasBody ? "" : "hidden"}
                   >${icons.close(14)}</button>
                 </div>
               </div>
             </label>
-            <p class="rl-modal-hint">
-              ${
-                holdSafety
-                  ? "Opens a priority alert with haptic buzz on disarmed radios. Pilots currently armed on CH5 receive it as soon as they land and disarm."
-                  : "Delivers immediately to the handset screen with haptic buzz."
-              }
-            </p>
           </div>
           <div class="slaprf-modal-foot elrs-clean-foot">
             <div class="elrs-modal-foot-right">

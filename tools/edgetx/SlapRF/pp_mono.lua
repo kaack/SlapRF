@@ -1056,7 +1056,7 @@ local function drawOverlayModal(now)
     local l1, l2 = splitModalLines(errModal.msg, 22)
     lcd.drawText(mx + 4, my + 13, l1, SMLSIZE)
     if l2 and l2 ~= "" then lcd.drawText(mx + 4, my + 23, l2, SMLSIZE) end
-    drawBtn(mx + math.floor((mw - 54) / 2), my + 37, 54, 11, "DISMISS", function() errModal = nil; focusIdx = 1 end)
+    drawBtn(mx + 4, my + 37, mw - 8, 11, "DISMISS", function() errModal = nil; focusIdx = 1 end)
   else
     local sc = me.shareConfirm
     if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end

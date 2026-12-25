@@ -1376,8 +1376,8 @@ local function drawMonoOverlayModal(now)
     local l1, l2 = splitModalLines(errModal.msg, maxCh)
     lcd.drawText(mx + 4, my + 14, l1, SMLSIZE)
     if l2 and l2 ~= "" then lcd.drawText(mx + 4, my + 24, l2, SMLSIZE) end
-    local bw = 54
-    drawModalButton(mx + math.floor((mw - bw) / 2), my + 37, bw, "DISMISS", function() errModal = nil end)
+    local bw = mw - 8
+    drawModalButton(mx + 4, my + 37, bw, "DISMISS", function() errModal = nil end)
   end
 end
 
