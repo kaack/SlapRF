@@ -6437,27 +6437,47 @@ func (s *Server) encodePagePilotClaimUID(uid string, offset uint8, hasUID bool, 
 		pilots = filtered
 	}
 	pkt[4] = radioClampU8(len(pilots))
-	start := int(offset)
+	wideMode := (offset & 0x40) != 0
+	start := int(offset & 0x3F)
 	if start >= len(pilots) {
 		start = 0
 	}
 	pkt[3] = uint8(start)
 
 	count := 0
-	for i := 0; i < 5 && (start+i) < len(pilots); i++ {
-		p := pilots[start+i]
-		base := 8 + i*9
-		pkt[base] = radioClampU8(p.SlotIndex)
-		bc := ((uint8(p.Band) & 0x07) << 4) | (p.Channel & 0x0F)
-		if sc, ok := sessChBySlot[p.SlotIndex]; ok {
-			bc = sc
+	if wideMode {
+		pkt[5] |= 0x40 // Wide callsign mode: 2 pilots × 22 bytes (20-char callsigns)
+		for i := 0; i < 2 && (start+i) < len(pilots); i++ {
+			p := pilots[start+i]
+			base := 8 + i*22
+			pkt[base] = radioClampU8(p.SlotIndex)
+			bc := ((uint8(p.Band) & 0x07) << 4) | (p.Channel & 0x0F)
+			if sc, ok := sessChBySlot[p.SlotIndex]; ok {
+				bc = sc
+			}
+			if strings.TrimSpace(p.ELRSGogglesUID) != "" || strings.TrimSpace(p.ELRSRadioUID) != "" {
+				bc |= 0x80
+			}
+			pkt[base+1] = bc
+			radioPutFixedASCII(pkt[base+2:base+22], p.Callsign)
+			count++
 		}
-		if strings.TrimSpace(p.ELRSGogglesUID) != "" || strings.TrimSpace(p.ELRSRadioUID) != "" {
-			bc |= 0x80 // Bit 7 indicates pilot already has ELRS Goggles/Radio UID configured (phrase-protected)
+	} else {
+		for i := 0; i < 5 && (start+i) < len(pilots); i++ {
+			p := pilots[start+i]
+			base := 8 + i*9
+			pkt[base] = radioClampU8(p.SlotIndex)
+			bc := ((uint8(p.Band) & 0x07) << 4) | (p.Channel & 0x0F)
+			if sc, ok := sessChBySlot[p.SlotIndex]; ok {
+				bc = sc
+			}
+			if strings.TrimSpace(p.ELRSGogglesUID) != "" || strings.TrimSpace(p.ELRSRadioUID) != "" {
+				bc |= 0x80 // Bit 7 indicates pilot already has ELRS Goggles/Radio UID configured (phrase-protected)
+			}
+			pkt[base+1] = bc
+			radioPutFixedASCII(pkt[base+2:base+9], p.Callsign)
+			count++
 		}
-		pkt[base+1] = bc
-		radioPutFixedASCII(pkt[base+2:base+9], p.Callsign)
-		count++
 	}
 	pkt[2] = uint8(count)
 	return pkt

@@ -2006,14 +2006,14 @@ local function drawColorUI(now)
     buttons[#buttons].isBack = true
     if (me.slot or 0) > 0 and me.name and me.name ~= "" then
       _P.drawPilotDot(54, 18, _P.pilotColor(me.slot))
-      lcd.drawText(64, vcenter(0, 36, FH_STD), clipStr(me.name, 12) .. " Race", C_TEXT + BOLD)
+      lcd.drawText(64, vcenter(0, 36, FH_STD), _P.clipToPx(me.name, 174, BOLD, true), C_TEXT + BOLD)
     else
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Race Pilot", C_TEXT + BOLD)
     end
     if unifiedMode and canDirect then
-      _P.drawRoleSwitcher(buttons, focusIdx, 262, 6, 112, true, getNetCtx().C, function() switchViewReq = "SWITCH_TO_DIR" end, false)
+      _P.drawRoleSwitcher(buttons, focusIdx, 246, 6, 112, true, getNetCtx().C, function() switchViewReq = "SWITCH_TO_DIR" end, false)
     end
-    drawPill(382, 6, 90, 24, me.ch, me.ch ~= "--" and C_SEM.revFg or C_MUTED, me.ch ~= "--" and C_SEM.revBg or C_SURF2, me.ch ~= "--" and C_SEM.revBd or C_BORDER, C_SURF)
+    drawPill(366, 6, 106, 24, me.ch, me.ch ~= "--" and C_SEM.revFg or C_MUTED, me.ch ~= "--" and C_SEM.revBg or C_SURF2, me.ch ~= "--" and C_SEM.revBd or C_BORDER, C_SURF)
 
     local rankBadge = me.rank > 0 and string.format("#%d/%d", me.rank, me.totalPilots) or "--"
     local schedBadge = me.heatCount > 0 and (tostring(me.heatCount) .. " HEATS") or "--"

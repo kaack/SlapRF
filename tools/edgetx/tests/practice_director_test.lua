@@ -240,7 +240,8 @@ test("Practice Director Run clock runs smoothly natively and freezes when paused
   assertContains(drawn, "Run", "first RTN exits tile section while staying on Run")
   nowTick = nowTick + 20
   drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end) -- leave Run to menu
-  assertContains(drawn, "Practice Director", "second RTN returns to Practice Director menu")
+  assertContains(drawn, "OneEye", "second RTN returns to Practice Director menu showing pilot callsign")
+  assertContains(drawn, "Track", "second RTN returns to Practice Director menu")
 end)
 
 test("Practice Director Run hydrates pilots 5..8 immediately at 30ms burst cadence", function()

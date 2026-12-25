@@ -2315,14 +2315,14 @@ local function drawColorUI(now)
     buttons[#buttons].isBack = true
     if (me.slot or 0) > 0 and me.name and me.name ~= "" then
       _P.drawPilotDot(54, 18, _P.pilotColor(me.slot))
-      lcd.drawText(64, vcenter(0, 36, FH_STD), clipStr(me.name, 10) .. " Practice", C_TEXT + BOLD)
+      lcd.drawText(64, vcenter(0, 36, FH_STD), _P.clipToPx(me.name, 174, BOLD, true), C_TEXT + BOLD)
     else
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Practice Pilot", C_TEXT + BOLD)
     end
     if unifiedMode and canDirect then
-      _P.drawRoleSwitcher(buttons, focusIdx, 238, 6, 112, true, getNetCtx().C, function() switchViewReq = "SWITCH_TO_DIR" end, false)
+      _P.drawRoleSwitcher(buttons, focusIdx, 246, 6, 112, true, getNetCtx().C, function() switchViewReq = "SWITCH_TO_DIR" end, false)
     end
-    drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
+    drawPill(366, 6, 106, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
     local menuRows = {
       { "My Practice", me.laps > 0 and (tostring(me.laps) .. " LAPS") or "--", function() navTo(1) end, "MENU_MY_LAPS" },

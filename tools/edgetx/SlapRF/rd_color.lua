@@ -3200,14 +3200,19 @@ local function drawColorUI(now)
       openWizard(2, false)
     end, true, "BACK", true, 6, C_SURF)
     buttons[#buttons].isBack = true
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "Race Director", C_TEXT + BOLD)
+    if (wiz.mySlot or 0) > 0 and wiz.myName and wiz.myName ~= "" then
+      _P.drawPilotDot(54, 18, _P.pilotColor(wiz.mySlot))
+      lcd.drawText(64, vcenter(0, 36, FH_STD), _P.clipToPx(wiz.myName, 174, BOLD, true), C_TEXT + BOLD)
+    else
+      lcd.drawText(50, vcenter(0, 36, FH_STD), "Race Director", C_TEXT + BOLD)
+    end
     if unifiedMode then
-      _P.drawRoleSwitcher(buttons, focusIdx, 250, 6, 112, false, getNetCtx().C, function() switchViewReq = "SWITCH_TO_PILOT" end, true)
+      _P.drawRoleSwitcher(buttons, focusIdx, 246, 6, 112, false, getNetCtx().C, function() switchViewReq = "SWITCH_TO_PILOT" end, true)
     elseif armedNow then
       drawArmLockPill(292)
     end
     local hasHeatLbl = (st.label ~= nil and st.label ~= "" and st.label ~= "---")
-    drawPill(370, 6, 102, 24, hasHeatLbl and clipStr(st.label, 10) or "NO HEAT", hasHeatLbl and pCol or C_MUTED, hasHeatLbl and pBg or C_SURF2, hasHeatLbl and pBord or C_BORDER, C_SURF)
+    drawPill(366, 6, 106, 24, hasHeatLbl and clipStr(st.label, 10) or "NO HEAT", hasHeatLbl and pCol or C_MUTED, hasHeatLbl and pBg or C_SURF2, hasHeatLbl and pBord or C_BORDER, C_SURF)
 
     local htBadge = (st.heatTotal or 0) > 0 and (tostring(st.heatIdx or 0) .. "/" .. tostring(st.heatTotal)) or "NONE"
     local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 10) or "DIR ONLY"
@@ -5038,34 +5043,49 @@ local function drawColorUI(now)
           listEnterFocus = false
           focusIdx = #buttons + 1
         end
-        -- Resolve pending focus follow (always stays on the timer & button acted on)
+        -- Resolve pending focus follow (auto-scrolls to keep the moved timer visible & survives in-flight polls!)
         if inGates and st.trackFollowFocus then
-          local wantTid = st.trackFollowFocus.tid
-          local wantKind = st.trackFollowFocus.kind
-          local scanIdx = #buttons
-          for vi = 1, math.min(maxVis, #tList - tSc) do
-            local tm = tList[tSc + vi]
-            local idxSf, idxUp, idxDn, idxRem, idxAdd
-            if tm.onTrack then
-              scanIdx = scanIdx + 1; idxSf = scanIdx
-              scanIdx = scanIdx + 1; idxUp = scanIdx
-              scanIdx = scanIdx + 1; idxDn = scanIdx
-              scanIdx = scanIdx + 1; idxRem = scanIdx
-            else
-              scanIdx = scanIdx + 1; idxAdd = scanIdx
-            end
-            if tm.tid == wantTid then
-              if wantKind == "up" then
-                focusIdx = idxUp or idxRem or focusIdx
-              elseif wantKind == "down" then
-                focusIdx = idxDn or idxRem or focusIdx
-              elseif wantKind == "sf" then
-                focusIdx = idxSf or idxRem or focusIdx
-              else
-                focusIdx = idxRem or idxAdd or focusIdx
+          if st.trackFollowFocus.untilTick and now >= st.trackFollowFocus.untilTick then
+            st.trackFollowFocus = nil
+          else
+            local wantTid = st.trackFollowFocus.tid
+            local wantKind = st.trackFollowFocus.kind
+            for li = 1, #tList do
+              if tList[li].tid == wantTid then
+                if li <= tSc then
+                  tSc = math.max(0, li - 1)
+                  st.trackScroll = tSc
+                elseif li > tSc + maxVis then
+                  tSc = math.min(math.max(0, #tList - maxVis), li - maxVis)
+                  st.trackScroll = tSc
+                end
+                break
               end
-              st.trackFollowFocus = nil
-              break
+            end
+            local scanIdx = #buttons
+            for vi = 1, math.min(maxVis, #tList - tSc) do
+              local tm = tList[tSc + vi]
+              local idxSf, idxUp, idxDn, idxRem, idxAdd
+              if tm.onTrack then
+                scanIdx = scanIdx + 1; idxSf = scanIdx
+                scanIdx = scanIdx + 1; idxUp = scanIdx
+                scanIdx = scanIdx + 1; idxDn = scanIdx
+                scanIdx = scanIdx + 1; idxRem = scanIdx
+              else
+                scanIdx = scanIdx + 1; idxAdd = scanIdx
+              end
+              if tm.tid == wantTid then
+                if wantKind == "up" then
+                  focusIdx = idxUp or idxRem or focusIdx
+                elseif wantKind == "down" then
+                  focusIdx = idxDn or idxRem or focusIdx
+                elseif wantKind == "sf" then
+                  focusIdx = idxSf or idxRem or focusIdx
+                else
+                  focusIdx = idxRem or idxAdd or focusIdx
+                end
+                break
+              end
             end
           end
         end
@@ -5125,7 +5145,7 @@ local function drawColorUI(now)
               repaint = (inGates and not edgeFlash) and paintSf or nil,
               action = function()
                 listActive = "track_gates"
-                st.trackFollowFocus = { tid = tid, kind = "sf" }
+                st.trackFollowFocus = { tid = tid, kind = "sf", untilTick = getTime() + 150 }
                 if not isStart then
                   for _, item in ipairs(tList) do item.isSF = (item.tid == tid) end
                   sendCmd(K.CMD_TRACK_GATE_ACT, tid, 6, tLbl .. " set as Start/Finish", false)
@@ -5173,7 +5193,7 @@ local function drawColorUI(now)
 
           if tm.onTrack then
             addTinyIconBtn(366, ry + 3, 28, 24, "up", "TRK_UP_" .. tostring(tid), function()
-              st.trackFollowFocus = { tid = tid, kind = "up" }
+              st.trackFollowFocus = { tid = tid, kind = "up", untilTick = getTime() + 150 }
               st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
               if canUp then
                 swapLocalTrackOrder(listPos, listPos - 1)
@@ -5183,7 +5203,7 @@ local function drawColorUI(now)
               end
             end)
             addTinyIconBtn(399, ry + 3, 28, 24, "down", "TRK_DN_" .. tostring(tid), function()
-              st.trackFollowFocus = { tid = tid, kind = "down" }
+              st.trackFollowFocus = { tid = tid, kind = "down", untilTick = getTime() + 150 }
               st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
               if canDn then
                 swapLocalTrackOrder(listPos, listPos + 1)
@@ -5193,14 +5213,14 @@ local function drawColorUI(now)
               end
             end)
             addTinyIconBtn(432, ry + 3, 30, 24, "minus", "TRK_REM_" .. tostring(tid), function()
-              st.trackFollowFocus = { tid = tid, kind = "toggle" }
+              st.trackFollowFocus = { tid = tid, kind = "toggle", untilTick = getTime() + 150 }
               tm.onTrack = false
               reindexLocalTrack()
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 2, "Removed " .. tLbl, false)
             end)
           else
             addTinyIconBtn(432, ry + 3, 30, 24, "plus", "TRK_ADD_" .. tostring(tid), function()
-              st.trackFollowFocus = { tid = tid, kind = "toggle" }
+              st.trackFollowFocus = { tid = tid, kind = "toggle", untilTick = getTime() + 150 }
               tm.onTrack = true
               reindexLocalTrack()
               sendCmd(K.CMD_TRACK_GATE_ACT, tid, 1, "Added " .. tLbl .. " to track", false)
@@ -6307,6 +6327,7 @@ local function handleEvents(event, touch)
     elseif tab == 1 and listActive == "run_seats" and not wizMode then
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     elseif tab == 7 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
+      st.trackFollowFocus = nil
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
@@ -6370,6 +6391,7 @@ local function handleEvents(event, touch)
     elseif tab == 1 and listActive == "run_seats" and not wizMode then
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     elseif tab == 7 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
+      st.trackFollowFocus = nil
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)

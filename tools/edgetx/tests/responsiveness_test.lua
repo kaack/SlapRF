@@ -1427,12 +1427,17 @@ test("Signals tab uses partial threshold repaints and yields animation during us
   assertTrue(nudgeOps.lvgl > 0, "nudging Enter threshold must repaint plot + handle rail")
   assertTrue(nudgeOps.pixels < 95000, "nudging Enter threshold must NOT full-screen wipe (got px=" .. tostring(nudgeOps.pixels) .. ")")
 
-  -- Exit dragMode via ENTER (also partial repaint)
+  -- Exit dragMode via ENTER (also partial repaint + audible exit beep)
+  local exitTones = 0
+  local origExitTone = playTone
+  playTone = function() exitTones = exitTones + 1 end
   nowTick = nowTick + 4
   local exitTexts = {}
   local exitDragOps = measureLcdOps(function()
     exitTexts = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER, nil) end)
   end)
+  playTone = origExitTone
+  assertTrue(exitTones >= 1, "exiting threshold dragMode must play an audible confirmation beep")
   assertTrue(exitDragOps.pixels < 95000, "exiting threshold dragMode must NOT full-screen wipe (got px=" .. tostring(exitDragOps.pixels) .. ", texts=" .. table.concat(exitTexts, "|") .. ")")
 end)
 
@@ -1488,4 +1493,55 @@ test("Run tab pilot selection opens full-screen Pilot Actions page with fast par
   nowTick = nowTick + 4
   local backText = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT, nil) end)
   assertContains(backText, "Run", "EXIT from Pilot Actions page must return to Run tab")
+end)
+
+test("DIR/PILOT switcher stays pixel-locked at x=246 and title bar shows pilot callsign in both modes", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  local rdTexts = captureDrawText(function() rd.run(0, nil) end)
+  assertContains(rdTexts, "OneEye", "RD home title bar must show pilot callsign")
+  assertNotContains(rdTexts, "Race Director", "RD home title bar must not repeat Race Director when pilot is claimed")
+  local rdSw
+  for _, b in ipairs(rd.hitboxes()) do if b.target == "ROLE_SWITCH" then rdSw = b; break end end
+
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
+  rp.init({ unified = true, canDirect = true, mySlot = 9, myName = "OneEye" })
+  local rpTexts = captureDrawText(function() rp.run(0, nil) end)
+  assertContains(rpTexts, "OneEye", "RP home title bar must show pilot callsign")
+  assertNotContains(rpTexts, "OneEye Race", "RP home title bar must show clean pilot callsign without Race suffix")
+  local rpSw
+  for _, b in ipairs(rp.hitboxes()) do if b.target == "ROLE_SWITCH" then rpSw = b; break end end
+
+  assertTrue(rdSw ~= nil and rpSw ~= nil, "both RD and RP must render ROLE_SWITCH")
+  assertEq(rdSw.x, rpSw.x, "DIR/PILOT switcher must stay at identical horizontal x across Director and Pilot views")
+  assertEq(rdSw.x, 246, "DIR/PILOT switcher must be pinned at x=246")
+end)
+
+test("Find Existing Pilot parses 20-char wide callsigns on 0x1A without 7-char truncation", function()
+  local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  boot.init({ skipSplash = true, startStep = 2 })
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpLinkFrame() }
+  nowTick = nowTick + 20
+  boot.run(0, nil)
+  -- Tap "Find Existing Pilot"
+  local findBtn
+  for _, b in ipairs(boot.hitboxes()) do
+    if b.label == "Find Existing Pilot" or b.target == "FIND_PILOT" then findBtn = b; break end
+  end
+  if findBtn then
+    nowTick = nowTick + 5
+    boot.run(EVT_TOUCH_TAP, { x = findBtn.x + 20, y = findBtn.y + 10 })
+    -- Deliver a wide-mode (0x40) 0x1A frame with a 15-character callsign
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x1A
+    d[5] = 1; d[6] = 0; d[7] = 1; d[8] = 0x41 -- wideMode (0x40) + hasUID
+    d[11] = 3; d[12] = 0x11
+    local longNm = "SuperLongPilotX"
+    for c = 1, #longNm do d[12 + c] = string.byte(longNm, c) end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+    nowTick = nowTick + 10
+    local drawn = captureDrawText(function() boot.run(0, nil) end)
+    assertContains(drawn, "SuperLongPilotX", "Find Existing Pilot must display full 15-char callsign without 7-char truncation")
+  end
 end)

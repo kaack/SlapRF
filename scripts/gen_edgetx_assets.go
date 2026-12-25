@@ -844,11 +844,11 @@ func main() {
 						hit = leftCap || rightCap
 					}
 				case "lock":
-					body := sdRoundRect(x, y, 5.0, 10.8, 19.0, 20.5, 2.0) <= 0
-					shackle := distToArcCW(x, y, 12.0, 7.6, 4.0, 180, 180) <= h*1.05 ||
-						distToSeg(x, y, 8.0, 7.6, 8.0, 11.2) <= h*1.05 ||
-						distToSeg(x, y, 16.0, 7.6, 16.0, 11.2) <= h*1.05
-					keyhole := math.Hypot(x-12.0, y-15.5) <= 1.35
+					body := sdRoundRect(x, y, 4.2, 10.6, 19.8, 21.2, 2.2) <= 0
+					shackle := distToArcCW(x, y, 12.0, 7.6, 4.3, 180, 180) <= h*1.25 ||
+						distToSeg(x, y, 7.7, 7.6, 7.7, 11.2) <= h*1.25 ||
+						distToSeg(x, y, 16.3, 7.6, 16.3, 11.2) <= h*1.25
+					keyhole := math.Hypot(x-12.0, y-15.6) <= 1.55
 					hit = (body && !keyhole) || shackle
 				}
 				if hit {
@@ -869,7 +869,7 @@ func main() {
 		kinds16 := []string{
 			"play", "pause", "stop", "plus", "check", "close", "zap", "pulse",
 			"signal", "gear", "refresh", "arrow", "swap", "steps", "strike",
-			"trash", "signout", "unlink",
+			"trash", "signout", "unlink", "lock",
 		}
 		for _, k := range kinds16 {
 			for _, tName := range []string{"acc", "txt", "sub", "ink", "good", "bad"} {

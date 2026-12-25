@@ -503,13 +503,13 @@ local function nextClaimPollOffset()
   local sc = st.claimScroll or 0
   local tot = st.claimTotal or 0
   for i = sc, math.min(math.max(tot - 1, sc), sc + 4) do
-    if not st.claimCache[i] then return math.floor(i / 5) * 5 end
+    if not st.claimCache[i] then return 0x40 + bit32.band(math.floor(i / 2) * 2, 0x3F) end
   end
   if sc + 5 < tot then
-    local ahead = math.floor((sc + 5) / 5) * 5
-    if not st.claimCache[ahead] then return ahead end
+    local ahead = math.floor((sc + 5) / 2) * 2
+    if not st.claimCache[ahead] then return 0x40 + bit32.band(ahead, 0x3F) end
   end
-  return math.floor(sc / 5) * 5
+  return 0x40 + bit32.band(math.floor(sc / 2) * 2, 0x3F)
 end
 
 local function nextEvPollOffset()
@@ -587,16 +587,20 @@ local function parseClaimPage(d)
   if #d < 55 then return end
   hasEverConnected = true
   lastServerTick = getTime()
-  local cnt = math.min(5, d[5] or 0)
+  local isWide = bit32.btest(d[8] or 0, 0x40)
+  local stride = isWide and 22 or 9
+  local nameLen = isWide and 20 or 7
+  local maxCnt = isWide and 2 or 5
+  local cnt = math.min(maxCnt, d[5] or 0)
   local respOff = d[6] or 0
   local prevTot = st.claimTotal or 0
   st.claimTotal = d[7] or 0
   if st.claimTotal ~= prevTot then st.claimCache = {} end
   handleAck(d[9] or 0)
   for i = 1, cnt do
-    local base = 11 + (i - 1) * 9
+    local base = 11 + (i - 1) * stride
     local slot = d[base] or 0
-    local nm = readAscii(d, base + 2, 7)
+    local nm = readAscii(d, base + 2, nameLen)
     if slot > 0 and nm ~= "" then
       st.claimCache[respOff + i - 1] = { slot = slot, name = nm }
     end
@@ -1191,7 +1195,7 @@ local function drawColorUI(now)
           if st.claimRowFirstBtn == 0 then st.claimRowFirstBtn = rIdx end
           st.claimRowLastBtn = rIdx
           local picked = c
-          local rowTxt = c and clipStr(c.name, 22) or "Loading..."
+          local rowTxt = c and _P.clipToPx(c.name, rowW - 56, SMLSIZE, false) or "Loading..."
           local rowCol = (c and C_TEXT or C_MUTED) + SMLSIZE
           local dotCol = (c and c.slot) and _P.pilotColor(c.slot) or nil
           local function paintClaimRow(foc, clearSurf)

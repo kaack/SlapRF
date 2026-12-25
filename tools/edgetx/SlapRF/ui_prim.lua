@@ -358,7 +358,7 @@ local IC16_BAD  = { unlink = true, trash = true, strike = true, close = true, st
 local IC16_ALL  = {
   play = true, pause = true, stop = true, plus = true, check = true, close = true, zap = true, pulse = true,
   signal = true, gear = true, refresh = true, arrow = true, swap = true, steps = true, strike = true,
-  trash = true, signout = true, unlink = true,
+  trash = true, signout = true, unlink = true, lock = true,
 }
 local IC12_GOOD = { check = true, play = true }
 local IC12_ALL  = {
@@ -714,7 +714,7 @@ function M.drawEyeIcon(cx, cy, col, revealed)
 end
 
 function M.drawLockIcon(cx, cy, col)
-  if drawIconSprite(cx, cy, "lock", col, false) then return end
+  if drawIconSprite(cx, cy, "lock", col, true) then return end
   -- Shackle (U-arch on top)
   lcd.drawLine(cx - 3, cy - 1, cx - 3, cy - 5, SOLID, col)
   lcd.drawLine(cx + 3, cy - 1, cx + 3, cy - 5, SOLID, col)

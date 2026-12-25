@@ -983,6 +983,7 @@ function M.handleColorEvent(sig, event, ctx, touch)
   if not sig.dragMode then return false, false end
   if event == EVT_VIRTUAL_EXIT or event == EVT_VIRTUAL_ENTER then
     sig.dragMode = nil
+    if playTone then playTone(1200, 40, 0, PLAY_NOW or 0) end
     if pc and pc.paintThresh then pc.paintThresh(); return true, true end
     return true, false
   elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then

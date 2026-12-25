@@ -142,9 +142,9 @@ local function switchTarget(target, opts)
   activeApp = nil
   activeFn = nil
   splashCardDrawn = false
-  if collectgarbage then
-    pcall(collectgarbage, "collect")
-  end
+  -- Paint "Loading..." IMMEDIATELY so EdgeTX flushes it to the LCD on this tick
+  -- BEFORE collectgarbage() and SD-card loadScript() run on the next tick.
+  drawTransitionHint("Loading...")
   nextOpts = opts
   stage = 20
 end
@@ -162,6 +162,11 @@ local function init()
   local saved = readSavedTarget()
   nextOpts = saved and { savedTarget = saved } or nil
   loadErr = nil
+  -- Clear any leftover framebuffer immediately on launch so the Splash screen is always first.
+  if IS_COLOR and lcd and lcd.drawFilledRectangle then
+    local R = lcd.RGB
+    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, R and R(11, 12, 15) or 0)
+  end
 end
 
 local function run(event, touch)
@@ -283,7 +288,7 @@ local function run(event, touch)
       stage = 8
       return 0
     elseif stage == 20 then
-      drawTransitionHint("Loading...")
+      if collectgarbage then pcall(collectgarbage, "collect") end
       local path = "/SCRIPTS/TOOLS/SlapRF/" .. activeTarget .. SUFFIX
       local fn, err = loadScript(path, "btx")
       if not fn then loadErr = "ERR " .. activeTarget .. ": " .. tostring(err); return 0 end
