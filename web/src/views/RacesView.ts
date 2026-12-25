@@ -11493,17 +11493,19 @@ export class RacesView extends Component {
     });
 
     const latestCrossingId = entries.length > 0 ? entries[0].lap.crossingId : 0;
+    const holeshotWinnerSlot = this.heatHoleshotWinnerSlot(heat);
 
     const rowsHtml =
       entries.length === 0
         ? `<tr class="rc-mobile-laps-empty-row"><td colspan="4" class="note">No crossings yet — waiting for gate passes…</td></tr>`
         : entries
             .map(({ seat, lap, chShort, isBestForPilot }) => {
-              const isHoleshot = lap.lapNumber === 0;
-              const lapTag = isHoleshot ? "HS" : lap.lapNumber < 0 ? "INV" : `L${lap.lapNumber}`;
+              const isStartPass = lap.lapNumber === 0;
+              const isHoleshotWinner = isStartPass && holeshotWinnerSlot === seat.pilotSlotIndex;
+              const lapTag = isStartPass ? (isHoleshotWinner ? "HS" : "L0") : lap.lapNumber < 0 ? "INV" : `L${lap.lapNumber}`;
               const explicitDnf = seat.status === "dnf" && Boolean(seat.statusOverridden);
               const isInvalid =
-                (!isHoleshot && lap.invalidated) ||
+                (!isStartPass && lap.invalidated) ||
                 seat.status === "dq" ||
                 seat.status === "dns" ||
                 explicitDnf;
@@ -11516,7 +11518,7 @@ export class RacesView extends Component {
                     </div>
                   </td>
                   <td class="rc-mlap-col-lap mono">
-                    <span class="rc-mlap-tag ${isHoleshot ? "is-hs" : ""}">${lapTag}</span>
+                    <span class="rc-mlap-tag ${isHoleshotWinner ? "is-hs" : ""}">${lapTag}</span>
                   </td>
                   <td class="rc-mlap-col-split mono">
                     <span class="rc-mlap-split ${isInvalid ? "is-invalid" : ""} ${isBestForPilot ? "is-best" : ""}">${lap.splitTimeSec.toFixed(2)}s</span>
@@ -12824,6 +12826,28 @@ export class RacesView extends Component {
       </table>`;
   }
 
+  /** Returns the single pilotSlotIndex who crossed the Start/Finish gate first (Holeshot winner) in a heat. */
+  private heatHoleshotWinnerSlot(heat: RaceHeat): number {
+    let bestSlot = 0;
+    let bestSec = Infinity;
+    let bestTs = Infinity;
+    for (const st of heat.seats) {
+      if (st.pilotSlotIndex <= 0 || st.status === "dq" || st.status === "dns") continue;
+      const hsLap = st.laps.find((l) => l.lapNumber === 0 && l.splitTimeSec > 0);
+      if (!hsLap) continue;
+      const ts = hsLap.raceElapsedSec > 0 ? hsLap.raceElapsedSec : hsLap.splitTimeSec;
+      if (
+        hsLap.splitTimeSec < bestSec - 1e-6 ||
+        (Math.abs(hsLap.splitTimeSec - bestSec) <= 1e-6 && ts < bestTs)
+      ) {
+        bestSec = hsLap.splitTimeSec;
+        bestTs = ts;
+        bestSlot = st.pilotSlotIndex;
+      }
+    }
+    return bestSlot;
+  }
+
   private renderSeatRow(
     heat: RaceHeat,
     s: HeatSeat,
@@ -12938,30 +12962,40 @@ export class RacesView extends Component {
       ? ""
       : `<div class="race-mobile-rssi-inline"><span class="race-mobile-rssi-ch mono">${esc(seatChShort)}</span><div class="race-rssi-bar"><div class="race-rssi-fill" style="--c:${s.color}; width: 6%"></div></div></div>`;
 
+    const holeshotWinnerSlot = this.heatHoleshotWinnerSlot(heat);
     const lapTimingsInner =
       recentLaps.length > 0
         ? `<div class="race-lap-timings-grid">${recentLaps
             .map((l, idx) => {
-              const isHoleshotChip = l.lapNumber === 0 && idx === 0;
-              const tag = isHoleshotChip ? "HS" : l.lapNumber < 0 ? "INV" : `L${l.lapNumber}`;
-              const chipInvalid = (!isHoleshotChip && l.invalidated) || seatRunOverridden;
+              const isStartPass = l.lapNumber === 0 && idx === 0;
+              const isHoleshotWinner = isStartPass && holeshotWinnerSlot === s.pilotSlotIndex;
+              const tag = isStartPass
+                ? isHoleshotWinner
+                  ? "HS"
+                  : "L0"
+                : l.lapNumber < 0
+                  ? "INV"
+                  : `L${l.lapNumber}`;
+              const chipInvalid = (!isStartPass && l.invalidated) || seatRunOverridden;
               const isHotLap =
                 !chipInvalid &&
                 validLapCount > 1 &&
                 bestCrossingId !== -1 &&
                 idx === featuredMobileIdx;
               const isMobileFeatured = !isHotLap && idx === featuredMobileIdx;
-              const canToggleThisChip = canToggleChip && !isHoleshotChip;
-              const chipTitle = isHoleshotChip
+              const canToggleThisChip = canToggleChip && !isStartPass;
+              const chipTitle = isHoleshotWinner
                 ? `Holeshot ${l.splitTimeSec.toFixed(2)}s`
-                : canToggleThisChip
-                  ? l.invalidated
-                    ? "Click to restore lap"
-                    : "Click to drop / cross out lap"
-                  : seatRunOverridden && canMarshal
-                    ? "Click Status column to change from DNS / Crashed Out / DQ and restore laps"
-                    : `${tag} ${l.splitTimeSec.toFixed(2)}s`;
-              return `<button type="button" class="race-lap-chip mono ${isHoleshotChip ? "is-holeshot-chip" : ""} ${chipInvalid ? "is-invalid" : ""} ${l.manual ? "is-manual" : ""} ${isHotLap ? "is-hot-lap" : ""} ${isMobileFeatured ? "is-mobile-featured" : ""}" ${canToggleThisChip ? `data-toggle-lap="${l.crossingId}" data-heat-id="${hid}" data-slot-index="${s.pilotSlotIndex}"` : "disabled"} title="${esc(chipTitle)}">${isHotLap ? `<span class="race-lap-fire" aria-hidden="true">🔥 </span>` : ""}${tag} ${l.splitTimeSec.toFixed(2)}s</button>`;
+                : isStartPass
+                  ? `Start pass (L0) ${l.splitTimeSec.toFixed(2)}s`
+                  : canToggleThisChip
+                    ? l.invalidated
+                      ? "Click to restore lap"
+                      : "Click to drop / cross out lap"
+                    : seatRunOverridden && canMarshal
+                      ? "Click Status column to change from DNS / Crashed Out / DQ and restore laps"
+                      : `${tag} ${l.splitTimeSec.toFixed(2)}s`;
+              return `<button type="button" class="race-lap-chip mono ${isHoleshotWinner ? "is-holeshot-chip" : ""} ${chipInvalid ? "is-invalid" : ""} ${l.manual ? "is-manual" : ""} ${isHotLap ? "is-hot-lap" : ""} ${isMobileFeatured ? "is-mobile-featured" : ""}" ${canToggleThisChip ? `data-toggle-lap="${l.crossingId}" data-heat-id="${hid}" data-slot-index="${s.pilotSlotIndex}"` : "disabled"} title="${esc(chipTitle)}">${isHotLap ? `<span class="race-lap-fire" aria-hidden="true">🔥 </span>` : ""}${tag} ${l.splitTimeSec.toFixed(2)}s</button>`;
             })
             .join("")}</div>${mobileRssiInlineHtml}${flagBtnHtml}`
         : `<span class="race-lap-empty-hint note">No passes yet</span>${mobileRssiInlineHtml}${flagBtnHtml}`;
