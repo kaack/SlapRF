@@ -184,8 +184,48 @@ test("rd_color Director Settings keeps switch box in edit mode across switch fli
     assertFalse(prim.isDirSwitchEditing(), "pressing ENTER should save and exit edit mode")
     assertEq(prim.getDirHeatSwitch(), "SD UP", "Start/Stop switch should be saved as SD UP")
 
-    -- Go back to menu, move SD away from UP then back to UP -> sends CMD_RACE_START (0x10)
+    -- Go back to menu: Start/Stop MUST NOT fire on the Landing Menu, only inside Run (tab == 1)!
+    prim.setDirEstopSwitch("SF DN")
     rd.run(EVT_VIRTUAL_EXIT, nil)
+    txLog = {}
+    swVals.sd = 0
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+    swVals.sd = -1024
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+    for i = 1, #txLog do
+      local pkt = txLog[i].data
+      assertFalse(pkt and pkt[6] == 0x10, "Start/Stop must NOT fire from Landing Menu")
+    end
+
+    -- Emergency Stop MUST still fire from the Landing Menu!
+    swVals.sf = 1024
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+    local sentMenuEstop = false
+    for i = 1, #txLog do
+      local pkt = txLog[i].data
+      if pkt and pkt[6] == 0x12 then sentMenuEstop = true; break end
+    end
+    assertTrue(sentMenuEstop, "Emergency Stop should fire from anywhere in the menus")
+    swVals.sf = -1024
+
+    -- Scroll back to top of menu and enter Run (tab == 1), then trigger SD UP -> sends CMD_RACE_START (0x10)
+    local runBtn = nil
+    for step = 1, 10 do
+      nowTick = nowTick + 10
+      rd.run(EVT_VIRTUAL_PREV, nil)
+      local mhbs = rd.hitboxes()
+      for i = 1, #mhbs do
+        if mhbs[i].target == "MENU_RUN" then runBtn = mhbs[i]; break end
+      end
+      if runBtn then break end
+    end
+    assertTrue(runBtn ~= nil, "MENU_RUN hitbox should exist")
+    nowTick = nowTick + 10
+    rd.run(EVT_TOUCH_TAP, { x = runBtn.x + 20, y = runBtn.y + 10 })
+
     txLog = {}
     swVals.sd = 0
     nowTick = nowTick + 5
@@ -198,7 +238,7 @@ test("rd_color Director Settings keeps switch box in edit mode across switch fli
       local pkt = txLog[i].data
       if pkt and pkt[6] == 0x10 then sentStart = true; break end
     end
-    assertTrue(sentStart, "Transitioning to SD UP while staged & disarmed should send CMD_RACE_START (0x10)")
+    assertTrue(sentStart, "Transitioning to SD UP on Run tab while staged & disarmed should send CMD_RACE_START (0x10)")
   end)
 
   prim.setDirHeatSwitch("OFF")
@@ -206,13 +246,13 @@ test("rd_color Director Settings keeps switch box in edit mode across switch fli
   prim.resetDirHeatSwitchState()
 end)
 
-test("rp_color triggers CMD_RACE_START (0x10) only when canDirect=true and disarmed", function()
+test("rp_color triggers CMD_RACE_START (0x10) on My Race only when canDirect=true and disarmed", function()
   local swVals = { sh = -1024, ch5 = -1024 }
   withMockSwitches(swVals, function()
     prim.setDirHeatSwitch("SH DN")
     prim.setDirEstopSwitch("OFF")
 
-    -- 1. Regular pilot (canDirect=false) pressing SH must NOT send CMD_RACE_START
+    -- 1. Regular pilot (canDirect=false) on My Race pressing SH must NOT send CMD_RACE_START
     local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
     rp.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = false, mySlot = 2, myName = "Red5" })
     local d = {}
@@ -223,6 +263,9 @@ test("rp_color triggers CMD_RACE_START (0x10) only when canDirect=true and disar
     rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
     nowTick = nowTick + 20
     rp.run(0, nil)
+    -- Enter My Race (first menu item)
+    nowTick = nowTick + 10
+    rp.run(EVT_VIRTUAL_ENTER, nil)
 
     txLog = {}
     swVals.sh = 1024
@@ -233,7 +276,7 @@ test("rp_color triggers CMD_RACE_START (0x10) only when canDirect=true and disar
       assertFalse(pkt and pkt[6] == 0x10, "Non-director pilot must never trigger CMD_RACE_START")
     end
 
-    -- 2. Flying Director (canDirect=true) in Pilot view pressing SH while disarmed MUST send CMD_RACE_START
+    -- 2. Flying Director (canDirect=true) in Pilot view: blocked on Menu, active on My Race!
     swVals.sh = -1024
     prim.setDirHeatSwitch("SH DN")
     local rpDir = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
@@ -243,6 +286,20 @@ test("rp_color triggers CMD_RACE_START (0x10) only when canDirect=true and disar
     nowTick = nowTick + 20
     rpDir.run(0, nil)
 
+    -- On Landing Menu (tab == 0): Start/Stop must NOT fire
+    txLog = {}
+    swVals.sh = 1024
+    nowTick = nowTick + 5
+    rpDir.run(0, nil)
+    for i = 1, #txLog do
+      local pkt = txLog[i].data
+      assertFalse(pkt and pkt[6] == 0x10, "Flying director on Landing Menu must not trigger CMD_RACE_START")
+    end
+
+    -- Enter My Race (tab == 1), release and press SH -> sends CMD_RACE_START (0x10)
+    swVals.sh = -1024
+    nowTick = nowTick + 10
+    rpDir.run(EVT_VIRTUAL_ENTER, nil)
     txLog = {}
     swVals.sh = 1024
     nowTick = nowTick + 5
@@ -252,7 +309,7 @@ test("rp_color triggers CMD_RACE_START (0x10) only when canDirect=true and disar
       local pkt = txLog[i].data
       if pkt and pkt[6] == 0x10 then sentStart = true; break end
     end
-    assertTrue(sentStart, "Flying director in rp_color pressing SH while disarmed should send CMD_RACE_START (0x10)")
+    assertTrue(sentStart, "Flying director on My Race pressing SH while disarmed should send CMD_RACE_START (0x10)")
   end)
 
   prim.setDirHeatSwitch("OFF")

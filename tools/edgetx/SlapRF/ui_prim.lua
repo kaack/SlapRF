@@ -2130,7 +2130,7 @@ function M.stepDirHeatSwitch(now, opts)
     dirSwState.estopPrev = nil
   end
 
-  -- 2. Start / Stop Heat switch (strictly disabled while CH5 armed or modal open)
+  -- 2. Start / Stop Heat switch (only on Run / My Race tab while disarmed and no modal open)
   local sw = dirSwCache or "OFF"
   if sw == "OFF" then
     dirSwState.startPrev = nil
@@ -2139,7 +2139,7 @@ function M.stepDirHeatSwitch(now, opts)
   local active = M.isDirSwitchActive(sw)
   local prev = dirSwState.startPrev
   dirSwState.startPrev = active
-  if prev == nil or opts.isArmed or opts.modalOpen or prev or (not active) or now < (dirSwState.startCooldownUntil or 0) then
+  if prev == nil or opts.allowStartStop == false or opts.isArmed or opts.modalOpen or prev or (not active) or now < (dirSwState.startCooldownUntil or 0) then
     return nil
   end
   local hs = opts.heatState or ""

@@ -3204,6 +3204,7 @@ local function run(event, touch)
     end
     local swAct = _P.stepDirHeatSwitch(now, {
       canDirect = true,
+      allowStartStop = (tab == 1),
       isArmed = isQuadArmed(),
       modalOpen = (modal ~= nil or errModal ~= nil),
       heatState = hs,
