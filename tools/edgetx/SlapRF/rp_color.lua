@@ -653,12 +653,23 @@ local function parseMainPage(d)
   end
   lastVtxSeq = vSeq
   me.laps = d[36] or 0
+  local crossCnt = d[49] or 0
+  local lapAnnounced = false
   if me.lastAnnouncedLaps == nil or me.laps == 0 then
     me.lastAnnouncedLaps = me.laps
   elseif me.laps ~= me.lastAnnouncedLaps then
     me.lastAnnouncedLaps = me.laps
     if tab == 1 and me.raceConfirmed and not claimMode and me.lastCs > 0 then
       _P.announceLap(me.lastCs, me.pbCs, me.laps)
+      lapAnnounced = true
+    end
+  end
+  if me.lastCrossCount == nil or crossCnt == 0 then
+    me.lastCrossCount = crossCnt
+  elseif crossCnt ~= me.lastCrossCount then
+    me.lastCrossCount = crossCnt
+    if (not lapAnnounced) and tab == 1 and me.raceConfirmed and not claimMode then
+      _P.beepCrossing()
     end
   end
   me.targetLaps = d[37] or 3

@@ -830,12 +830,25 @@ local function parseMainPage(d)
     local laps16 = (d[40] or 0) + (d[41] or 0) * 256
     if laps16 > 0 or finalLaps == 0 then finalLaps = laps16 end
   end
+  local crossCnt = ((d[25] or 0) == 0xFD) and (d[56] or 0) or nil
+  local lapAnnounced = false
   if me.lastAnnouncedLaps == nil or finalLaps == 0 then
     me.lastAnnouncedLaps = finalLaps
   elseif finalLaps ~= me.lastAnnouncedLaps then
     me.lastAnnouncedLaps = finalLaps
     if tab == 1 and me.sessConfirmed and not claimMode and me.lastCs > 0 then
       _P.announceLap(me.lastCs, me.pbCs, finalLaps)
+      lapAnnounced = true
+    end
+  end
+  if crossCnt ~= nil then
+    if me.lastCrossCount == nil or crossCnt == 0 then
+      me.lastCrossCount = crossCnt
+    elseif crossCnt ~= me.lastCrossCount then
+      me.lastCrossCount = crossCnt
+      if (not lapAnnounced) and tab == 1 and me.sessConfirmed and not claimMode then
+        _P.beepCrossing()
+      end
     end
   end
 

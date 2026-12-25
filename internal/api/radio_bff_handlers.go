@@ -5463,7 +5463,7 @@ func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirec
 		}
 	}
 	if fullName != "" {
-		radioPutFixedASCII(pkt[39:54], fullName)
+		radioPutFixedASCII(pkt[39:53], fullName)
 	}
 	if sess == nil {
 		return pkt
@@ -5490,6 +5490,14 @@ func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirec
 	}
 	// Exact 16-bit valid lap count at pkt[37..38] (avoids 255-lap cap on pkt[15])
 	binary.LittleEndian.PutUint16(pkt[37:39], radioClampU16(validCnt))
+	// Wrapping 8-bit crossing counter at pkt[53] so pack-start / post-break crossings trigger a gate beep
+	crossCnt := 0
+	for _, cx := range sess.Crossings {
+		if cx.SlotIndex == mySlot {
+			crossCnt++
+		}
+	}
+	pkt[53] = uint8(crossCnt & 0xFF)
 	return pkt
 }
 
@@ -5908,6 +5916,14 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 		binary.LittleEndian.PutUint16(pkt[28:30], radioSecToCs(mySeat.LastLapSec))
 		pkt[33] = radioClampU8(mySeat.LapsCompleted)
 		pkt[34] = radioClampU8(nextHeat.TargetLaps)
+		crossCnt := len(mySeat.Crossings)
+		if crossCnt == 0 {
+			crossCnt = mySeat.LapsCompleted
+			if mySeat.HoleshotSec > 0 {
+				crossCnt++
+			}
+		}
+		pkt[46] = uint8(crossCnt & 0xFF)
 		if nextHeat.TimeLimitSec > 0 && nextHeat.State == domain.HeatRunning {
 			binary.LittleEndian.PutUint16(pkt[52:54], radioClampU16(int(math.Ceil(float64(nextHeat.TimeLimitSec)-nextHeat.ElapsedSec))))
 		} else {

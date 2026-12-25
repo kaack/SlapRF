@@ -1640,6 +1640,12 @@ function M.setLapAudioMode(mode)
   end
 end
 
+-- Gate-detection beep ONLY (used for holeshot / first crossing after a pack break, no lap time spoken)
+function M.beepCrossing()
+  if M.getLapAudioMode() == 0 then return end
+  if playTone then playTone(1860, 115, 0, PLAY_NOW or 0) end
+end
+
 -- Instant gate-crossing beep + concise race-announcer spoken lap time (no "point": e.g. "twelve forty-three", "eight ninety-five")
 function M.announceLap(lastCs, pbCs, laps)
   local mode = M.getLapAudioMode()
