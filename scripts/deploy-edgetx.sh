@@ -71,16 +71,25 @@ if [[ -d "${DEST_DIR}/SlapRF/img" ]]; then
   echo "  PNG sprites: $(ls -1 "${DEST_DIR}/SlapRF/img"/*.png 2>/dev/null | wc -l | tr -d ' ') files in SCRIPTS/TOOLS/SlapRF/img/"
 fi
 
-# 3. Flush FAT32 buffers and unmount cleanly (waiting out macOS Spotlight mds/mdsync)
+# 3. Flush FAT32 buffers and eject BOTH USB LUNs cleanly (flash LUN first so macOS storagekitd never dissents)
 sync
 if [[ "$(uname -s)" == "Darwin" ]]; then
   sleep 2
-  diskutil eject "${SD_MOUNT}" || { sleep 2; diskutil unmount force "${SD_MOUNT}" && diskutil eject "${SD_MOUNT}" 2>/dev/null || true; }
   for flash_vol in "/Volumes/RM TX16S" "/Volumes/TX16S" "/Volumes/EDGETX_FLASH"; do
     if [[ -d "${flash_vol}" ]]; then
-      diskutil eject "${flash_vol}" 2>/dev/null || diskutil unmount force "${flash_vol}" 2>/dev/null || true
+      flash_dev="$(df "${flash_vol}" 2>/dev/null | awk 'NR==2 {print $1}')"
+      diskutil unmount force "${flash_vol}" >/dev/null 2>&1 || true
+      if [[ -n "${flash_dev}" ]]; then
+        diskutil eject "${flash_dev}" >/dev/null 2>&1 || true
+      fi
     fi
   done
+  sd_dev="$(df "${SD_MOUNT}" 2>/dev/null | awk 'NR==2 {print $1}')"
+  if ! diskutil eject "${SD_MOUNT}" 2>/dev/null; then
+    sleep 1
+    diskutil unmount force "${SD_MOUNT}" >/dev/null 2>&1 || true
+    [[ -n "${sd_dev}" ]] && diskutil eject "${sd_dev}" >/dev/null 2>&1 || true
+  fi
   echo "[deploy-edgetx] EdgeTX USB volumes safely ejected. Unplug USB to test."
 else
   sync
