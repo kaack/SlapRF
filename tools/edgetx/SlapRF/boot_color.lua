@@ -1436,22 +1436,18 @@ local function drawColorUI(now)
           drawBox(8, cy, fullW, 54, rowBg, bCol, 8)
           local barCol = foc and C_ACCENT or (r.active and C_GOOD or C_BORDER)
           lcd.drawFilledRectangle(14, cy + 10, 3, 34, barCol)
-          lcd.drawText(24, cy + 7, _P.clipToPx(r.name, fullW - 190, BOLD, true), C_TEXT + BOLD)
+          _P.drawPilotDot(28, cy + 16, r.active and C_GOOD or C_MUTED)
+          lcd.drawText(38, cy + 7, _P.clipToPx(r.name, fullW - 134, BOLD, true), C_TEXT + BOLD)
+          local stTxt = r.done and "Done" or (r.active and "Live" or (r.paused and "Paused" or (r.generated and "Ready" or "Draft")))
           local sub = r.isPractice
-            and string.format("%d pilots  |  %d laps", r.pilots, r.metric)
-            or (r.generated and string.format("%d pilots  |  %d heats", r.pilots, r.metric) or string.format("Draft (%d pilots)", r.pilots))
-          lcd.drawText(24, cy + 30, sub, C_MUTED + SMLSIZE)
+            and string.format("%s  |  %d pilots  |  %d laps", stTxt, r.pilots, r.metric)
+            or (r.generated and string.format("%s  |  %d pilots  |  %d heats", stTxt, r.pilots, r.metric) or string.format("%s  |  %d pilots", stTxt, r.pilots))
+          lcd.drawText(38, cy + 30, sub, C_MUTED + SMLSIZE)
           local kTxt = r.isPractice and "PRACTICE" or "RACE"
           local kCol = r.isPractice and C_PAUSE or C_ACCENT
           local kBg  = r.isPractice and C_PAUSE_BG or C_ACC_BG
           local kBrd = r.isPractice and C_PAUSE_BORD or C_ACC_BORD
-          local kW   = r.isPractice and 74 or 54
-          local pTxt = r.done and "DONE" or (r.active and "LIVE" or (r.paused and "PAUSED" or (r.generated and "READY" or "DRAFT")))
-          local pCol = r.active and C_GOOD or (r.paused and C_PAUSE or C_TEXT2)
-          local pBg  = r.active and C_GOOD_BG or (r.paused and C_PAUSE_BG or C_SURF2)
-          local pBrd = r.active and C_GOOD_BORD or (r.paused and C_PAUSE_BORD or C_BORDER)
-          drawPill(8 + fullW - 76, cy + 6, 66, 20, pTxt, pCol, pBg, pBrd, rowBg, true)
-          drawPill(8 + fullW - 76 - kW - 5, cy + 6, kW, 20, kTxt, kCol, kBg, kBrd, rowBg, true)
+          drawPill(8 + fullW - 88, cy + 16, 78, 22, kTxt, kCol, kBg, kBrd, rowBg, true)
         elseif (sc + s - 1) < total then
           drawBox(8, cy, fullW, 54, C_SURF, C_BORDER, 8)
           lcd.drawText(18, vcenter(cy, 54, FH_SML), "Loading event...", C_MUTED + SMLSIZE)
