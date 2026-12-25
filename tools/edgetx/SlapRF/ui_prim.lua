@@ -1842,22 +1842,45 @@ function M.handleAdminNotice(d, opts)
 end
 
 -- Director physical switch preferences (persisted to /LOGS/slaprf_dir_sw.txt as "START,ESTOP")
+-- Each entry is "OFF" or "<SW> <POS>" where POS is UP (-1024), MID (0), or DN (+1024).
 local DIR_SW_PATH = "/LOGS/slaprf_dir_sw.txt"
-M.DIR_SWITCH_OPTS = { "OFF", "SH", "SF", "SA", "SB", "SC", "SD", "SE", "SG" }
+local DIR_SW_NAMES = { "SH", "SF", "SA", "SB", "SC", "SD", "SE", "SG" }
+M.DIR_SWITCH_OPTS = {
+  "OFF",
+  "SH DN", "SH UP",
+  "SF DN", "SF UP",
+  "SA UP", "SA MID", "SA DN",
+  "SB UP", "SB MID", "SB DN",
+  "SC UP", "SC MID", "SC DN",
+  "SD UP", "SD MID", "SD DN",
+  "SE UP", "SE MID", "SE DN",
+  "SG UP", "SG MID", "SG DN",
+}
 local dirSwCache = nil
 local dirEstopCache = nil
 local dirSwState = {
-  startFired = false, startNeedRelease = false, startCooldownUntil = 0,
-  estopFired = false, estopNeedRelease = false, estopCooldownUntil = 0,
+  startPrev = nil, startCooldownUntil = 0,
+  estopPrev = nil, estopCooldownUntil = 0,
 }
-local dirSwEdit = nil -- { which="start"|"estop", val="SH", orig="OFF", base={...} }
+local dirSwEdit = nil -- { which="start"|"estop", val="SH DN", orig="OFF", base={...} }
 
 local function normalizeDirSwitch(raw)
-  local s = string.upper(tostring(raw or "")):gsub("%s+", "")
+  local s = string.upper(tostring(raw or "")):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+  if s == "" or s == "OFF" then return "OFF" end
+  -- Legacy single-name format ("SH") defaults to "<SW> DN"
+  for i = 1, #DIR_SW_NAMES do
+    if s == DIR_SW_NAMES[i] then return s .. " DN" end
+  end
   for i = 1, #M.DIR_SWITCH_OPTS do
     if M.DIR_SWITCH_OPTS[i] == s then return s end
   end
   return "OFF"
+end
+
+local function dirSwitchValToPos(v)
+  if v < -300 then return "UP" end
+  if v > 300 then return "DN" end
+  return "MID"
 end
 
 local function loadDirSwitches()
@@ -1870,10 +1893,10 @@ local function loadDirSwitches()
       if not f then return end
       local raw = ""
       if type(f) == "userdata" and type(f.read) == "function" then
-        raw = f:read(32) or ""
+        raw = f:read(48) or ""
         if type(f.close) == "function" then f:close() end
       elseif io.read then
-        raw = io.read(f, 32) or ""
+        raw = io.read(f, 48) or ""
         if io.close then io.close(f) end
       end
       local a, b = string.match(raw, "^([^,\r\n]+),([^,\r\n]+)")
@@ -1922,8 +1945,7 @@ function M.setDirHeatSwitch(sw)
   if norm ~= "OFF" and dirEstopCache == norm then
     dirEstopCache = "OFF"
   end
-  dirSwState.startFired = false
-  dirSwState.startNeedRelease = true
+  dirSwState.startPrev = M.isDirSwitchActive(norm)
   saveDirSwitches()
   return norm
 end
@@ -1935,25 +1957,27 @@ function M.setDirEstopSwitch(sw)
   if norm ~= "OFF" and dirSwCache == norm then
     dirSwCache = "OFF"
   end
-  dirSwState.estopFired = false
-  dirSwState.estopNeedRelease = true
+  dirSwState.estopPrev = M.isDirSwitchActive(norm)
   saveDirSwitches()
   return norm
 end
 
-function M.isDirSwitchActive(sw)
-  local name = sw or M.getDirHeatSwitch()
-  if not name or name == "OFF" or not getValue then return false end
-  local ok, v = pcall(getValue, string.lower(name))
-  return ok and type(v) == "number" and v > 200
+function M.isDirSwitchActive(spec)
+  local norm = normalizeDirSwitch(spec or M.getDirHeatSwitch())
+  if norm == "OFF" or not getValue then return false end
+  local swName, pos = string.match(norm, "^(%a+)%s+(%a+)$")
+  if not swName or not pos then return false end
+  local ok, v = pcall(getValue, string.lower(swName))
+  if not ok or type(v) ~= "number" then return false end
+  if pos == "UP" then return v < -300 end
+  if pos == "MID" then return v >= -300 and v <= 300 end
+  return v > 300
 end
 
 function M.resetDirHeatSwitchState()
-  dirSwState.startFired = false
-  dirSwState.startNeedRelease = false
+  dirSwState.startPrev = nil
   dirSwState.startCooldownUntil = 0
-  dirSwState.estopFired = false
-  dirSwState.estopNeedRelease = false
+  dirSwState.estopPrev = nil
   dirSwState.estopCooldownUntil = 0
   dirSwEdit = nil
 end
@@ -1967,10 +1991,10 @@ function M.beginDirSwitchEdit(which)
   local cur = (which == "estop") and dirEstopCache or dirSwCache
   local base = {}
   if getValue then
-    for i = 2, #M.DIR_SWITCH_OPTS do
-      local nm = M.DIR_SWITCH_OPTS[i]
+    for i = 1, #DIR_SW_NAMES do
+      local nm = DIR_SW_NAMES[i]
       local ok, v = pcall(getValue, string.lower(nm))
-      base[nm] = (ok and type(v) == "number") and v or 0
+      base[nm] = (ok and type(v) == "number") and v or -1024
     end
   end
   dirSwEdit = { which = which, val = cur, orig = cur, base = base }
@@ -2014,27 +2038,32 @@ function M.handleDirSwitchEditEvent(event, onChanged)
   return false
 end
 
--- Detects any physical switch press/flip while editing a Director switch row and auto-binds it.
-function M.pollDirSwitchCapture(onChanged)
+-- Detects any physical switch movement while editing a Director switch row, updates the
+-- selected "<SW> <POS>" live, and stays in edit mode until the user presses ENTER (or RTN).
+function M.pollDirSwitchCapture()
   if not dirSwEdit or not getValue then return false end
-  for i = 2, #M.DIR_SWITCH_OPTS do
-    local nm = M.DIR_SWITCH_OPTS[i]
+  for i = 1, #DIR_SW_NAMES do
+    local nm = DIR_SW_NAMES[i]
     local ok, v = pcall(getValue, string.lower(nm))
     if ok and type(v) == "number" then
-      local b = dirSwEdit.base[nm] or 0
-      if math.abs(v - b) > 400 then
-        dirSwEdit.val = nm
-        M.commitDirSwitchEdit(onChanged)
-        return true
+      local b = dirSwEdit.base[nm] or -1024
+      if math.abs(v - b) > 350 then
+        dirSwEdit.base[nm] = v
+        local cand = normalizeDirSwitch(nm .. " " .. dirSwitchValToPos(v))
+        if cand ~= dirSwEdit.val then
+          dirSwEdit.val = cand
+          if playTone then playTone(1360, 28, 0, PLAY_NOW or 0) end
+          return true
+        end
       end
     end
   end
   return false
 end
 
--- Evaluates the Director's configured physical momentary switches on every tick.
--- Simple rising-edge press: Start / Stop Heat starts countdown, cancels countdown, or stops running heat.
--- Emergency Stop immediately triggers E-Stop. Both are strictly disabled while CH5 is armed.
+-- Evaluates the Director's configured physical switches on every tick using pure edge transitions
+-- (inactive -> active). Works identically with momentary, 2-way, and 3-way (UP/MID/DN) switches.
+-- Strictly disabled while CH5 is armed; tracks prev state while armed so disarming never misfires.
 -- Returns action string ("start" | "cancel" | "stop" | "estop") when triggered, else nil.
 function M.stepDirHeatSwitch(now, opts)
   if not opts or not opts.canDirect then
@@ -2046,13 +2075,9 @@ function M.stepDirHeatSwitch(now, opts)
   local eSw = dirEstopCache or "OFF"
   if eSw ~= "OFF" then
     local eActive = M.isDirSwitchActive(eSw)
-    if opts.isArmed then
-      if eActive then dirSwState.estopNeedRelease = true end
-    elseif not eActive then
-      dirSwState.estopFired = false
-      dirSwState.estopNeedRelease = false
-    elseif not dirSwState.estopNeedRelease and not dirSwState.estopFired and now >= (dirSwState.estopCooldownUntil or 0) then
-      dirSwState.estopFired = true
+    local ePrev = dirSwState.estopPrev
+    dirSwState.estopPrev = eActive
+    if ePrev ~= nil and (not opts.isArmed) and (not ePrev) and eActive and now >= (dirSwState.estopCooldownUntil or 0) then
       dirSwState.estopCooldownUntil = now + 60
       if playHaptic then playHaptic(220, 40, 0) end
       if playTone then
@@ -2063,33 +2088,23 @@ function M.stepDirHeatSwitch(now, opts)
       return "estop"
     end
   else
-    dirSwState.estopFired = false
-    dirSwState.estopNeedRelease = false
+    dirSwState.estopPrev = nil
   end
 
   -- 2. Start / Stop Heat switch
   local sw = dirSwCache or "OFF"
   if sw == "OFF" then
-    dirSwState.startFired = false
-    dirSwState.startNeedRelease = false
+    dirSwState.startPrev = nil
     return nil
   end
   local active = M.isDirSwitchActive(sw)
-  if opts.isArmed then
-    if active then dirSwState.startNeedRelease = true end
-    return nil
-  end
-  if not active then
-    dirSwState.startFired = false
-    dirSwState.startNeedRelease = false
-    return nil
-  end
-  if dirSwState.startNeedRelease or dirSwState.startFired or now < (dirSwState.startCooldownUntil or 0) then
+  local prev = dirSwState.startPrev
+  dirSwState.startPrev = active
+  if prev == nil or opts.isArmed or prev or (not active) or now < (dirSwState.startCooldownUntil or 0) then
     return nil
   end
   local hs = opts.heatState or ""
   if hs == "staged" then
-    dirSwState.startFired = true
     dirSwState.startCooldownUntil = now + 60
     if playHaptic then playHaptic(120, 30, 0) end
     if playTone then
@@ -2099,7 +2114,6 @@ function M.stepDirHeatSwitch(now, opts)
     if opts.onStart then opts.onStart() end
     return "start"
   elseif hs == "countdown" then
-    dirSwState.startFired = true
     dirSwState.startCooldownUntil = now + 60
     if playHaptic then playHaptic(150, 30, 0) end
     if playTone then
@@ -2109,7 +2123,6 @@ function M.stepDirHeatSwitch(now, opts)
     if opts.onCancel then opts.onCancel() end
     return "cancel"
   elseif hs == "running" then
-    dirSwState.startFired = true
     dirSwState.startCooldownUntil = now + 60
     if playHaptic then playHaptic(180, 35, 0) end
     if playTone then playTone(880, 140, 0, PLAY_NOW or 0) end

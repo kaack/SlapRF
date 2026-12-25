@@ -6651,10 +6651,7 @@ local function run(event, touch)
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   now = getTime()
   if tab == 10 then
-    if _P.pollDirSwitchCapture(function(which, sw)
-      local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
-      setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
-    end) then
+    if _P.pollDirSwitchCapture() then
       uiDirty = true
     end
   elseif not wizMode and not wifiMgr.open and not kbMode and not modal and not errModal and not isOfflineOverlayActive(now) then
