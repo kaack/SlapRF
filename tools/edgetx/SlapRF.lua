@@ -168,6 +168,15 @@ local function switchTarget(target, opts)
   stage = 20
 end
 
+local function clearOnExit()
+  -- Wipe EdgeTX StandaloneLuaWindow's persistent SDRAM canvas to dark Matte Carbon
+  -- before closing so reopening the tool never flashes the previous session's last frame.
+  if IS_COLOR and lcd and lcd.drawFilledRectangle then
+    local R = lcd.RGB
+    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, R and R(11, 12, 15) or 0)
+  end
+end
+
 local function init()
   stage = 0
   prim = nil
@@ -181,17 +190,13 @@ local function init()
   local saved = readSavedTarget()
   nextOpts = saved and { savedTarget = saved } or nil
   loadErr = nil
-  -- Clear any leftover framebuffer immediately on launch so the Splash screen is always first.
-  if IS_COLOR and lcd and lcd.drawFilledRectangle then
-    local R = lcd.RGB
-    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, R and R(11, 12, 15) or 0)
-  end
+  clearOnExit()
 end
 
 local function run(event, touch)
   if event == nil then return 2 end
   if loadErr then
-    if event == EVT_VIRTUAL_EXIT then return 1 end
+    if event == EVT_VIRTUAL_EXIT then clearOnExit(); return 1 end
     splashCardDrawn = false
     drawSplashCard(loadErr, COLOR_BOOT_TOTAL, COLOR_BOOT_TOTAL)
     return 0
@@ -230,10 +235,11 @@ local function run(event, touch)
       switchTarget("boot", { skipSplash = true, fastPoll = true, startStep = 2, mySlot = lastMeta.mySlot, myName = lastMeta.myName })
       return 0
     end
+    if r == 1 then clearOnExit() end
     return r
   end
 
-  if event == EVT_VIRTUAL_EXIT then return 1 end
+  if event == EVT_VIRTUAL_EXIT then clearOnExit(); return 1 end
 
   -- IMPORTANT (EdgeTX 2.7 / Lua 5.2.2): keep every loadScript() inline at the end of its stage
   -- with ZERO function calls after loadScript() returns, and execute activeFn() on the next tick.
