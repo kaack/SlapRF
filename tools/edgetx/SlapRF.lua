@@ -9,7 +9,7 @@ local LINK_VERSION = "LINK v1.0"
 local LAST_STATE_PATH = "/LOGS/slaprf_last.txt"
 
 local function readSavedTarget()
-  if not IS_COLOR or not io or not io.open then return nil end
+  if not io or not io.open then return nil end
   local out = nil
   pcall(function()
     local f = io.open(LAST_STATE_PATH, "r")
@@ -31,7 +31,7 @@ local function readSavedTarget()
 end
 
 local function writeSavedTarget(val)
-  if not IS_COLOR or not io or not io.open then return end
+  if not io or not io.open then return end
   pcall(function()
     local f = io.open(LAST_STATE_PATH, "w")
     if not f then return end

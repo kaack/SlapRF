@@ -2084,6 +2084,30 @@ local function drawColorUI(now)
     or "WAIT"
   local qBadge = me.isOpenQual and (me.qAuto and "AUTO" or "OPEN") or (me.heatCount > 0 and (tostring(me.heatCount) .. " HEATS") or "--")
 
+  if tab == 6 then
+    _P.drawPilotSettings({
+      title = "Settings",
+      buttons = buttons,
+      getFocus = function() return focusIdx end,
+      setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox,
+      drawPill = drawPill,
+      onBack = goBack,
+      addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, "BACK", true, 6, C_SURF) end,
+      onEditToggle = function() uiDirty = true end,
+      onChanged = function(v) setToast("Lap Audio -> " .. _P.lapAudioLabel(v), 120); uiDirty = true end,
+      C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD },
+    })
+    lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+    local foot = (toastMsg ~= "" and now < toastUntil) and toastMsg
+      or (_P.isPilotSettingsEditing() and "Roll jog wheel to choose  |  ENTER saves  |  RTN cancels"
+        or "Settings  |  Press ENTER on a row to edit")
+    lcd.drawText(12, vcenter(248, 24, FH_SML), foot, ((now < toastUntil or _P.isPilotSettingsEditing()) and C_ACCENT or C_MUTED) + SMLSIZE)
+    if _ovOpen then focusIdx = _savedFocus end
+    renderColorOverlayModal()
+    return
+  end
+
   if tab == 0 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
       me.raceConfirmed = false
@@ -2114,6 +2138,7 @@ local function drawColorUI(now)
         { "Schedule",  schedBadge,            function() me.sched.scrollInit = false; navTo(5) end, "MENU_SCHED" },
         { "Standings", rankBadge,             function() me.statScroll = 0; navTo(3) end, "MENU_STATS" },
         { "Profile",   clipStr(me.name, 12),  function() navTo(4) end, "MENU_PROFILE" },
+        { "Settings",  _P.lapAudioLabel(),    function() _P.cancelPilotSettingsEdit(); navTo(6) end, "MENU_SETTINGS" },
       }
     else
       menuRows = {
@@ -2121,23 +2146,38 @@ local function drawColorUI(now)
         { "Schedule",  schedBadge,            function() me.q.scrollInit = false; navTo(2) end, "MENU_QUEUE" },
         { "Standings", rankBadge,             function() me.statScroll = 0; navTo(3) end, "MENU_STATS" },
         { "Profile",   clipStr(me.name, 12),  function() navTo(4) end, "MENU_PROFILE" },
+        { "Settings",  _P.lapAudioLabel(),    function() _P.cancelPilotSettingsEdit(); navTo(6) end, "MENU_SETTINGS" },
       }
     end
+    local visMenu = 5
+    local menuTotal = #menuRows
+    local maxMSc = math.max(0, menuTotal - visMenu)
+    me.menuScroll = math.max(0, math.min(maxMSc, me.menuScroll or 0))
+    me.menuTotal = menuTotal
+    local hasMBar = (menuTotal > visMenu)
+    local rowW = hasMBar and 454 or (LCD_W - 16)
     if focusIdx == 0 then focusIdx = #buttons + 1 end
-    for i = 1, #menuRows do
-      local mr = menuRows[i]
+    for i = 1, math.min(visMenu, menuTotal - me.menuScroll) do
+      local mr = menuRows[me.menuScroll + i]
       local ry = 42 + (i - 1) * 41
       local idx = #buttons + 1
       local actFn = mr[3]
       local titleTxt, badgeTxt = mr[1], mr[2]
       local function paintRow(foc)
-        drawBox(8, ry, LCD_W - 16, 36, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 7)
+        drawBox(8, ry, rowW, 36, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 7)
         lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_SURF2)
         lcd.drawText(24, vcenter(ry, 36, FH_STD), titleTxt, C_TEXT + BOLD)
-        lcd.drawText(LCD_W - 20, vcenter(ry, 36, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
+        lcd.drawText(8 + rowW - 12, vcenter(ry, 36, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
       end
-      buttons[idx] = { x = 8, y = ry, w = LCD_W - 16, h = 36, label = titleTxt, target = mr[4], repaint = paintRow, action = function() savedMenuFocus = idx; actFn() end }
+      buttons[idx] = { x = 8, y = ry, w = rowW, h = 36, label = titleTxt, target = mr[4], isMenuRow = true, rowPos = i, repaint = paintRow, action = function() savedMenuFocus = idx; actFn() end }
       paintRow(focusIdx == idx)
+    end
+    if hasMBar then
+      local bx, by, bw, bh = 467, 42, 4, 200
+      lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
+      local thumbH = math.max(24, math.floor((bh - 2) * visMenu / menuTotal))
+      local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * me.menuScroll / math.max(1, maxMSc))
+      lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C_BORD_HI)
     end
 
   elseif tab == 1 then
@@ -2389,19 +2429,28 @@ local function drawColorUI(now)
     me.qCanDown = q.scroll < maxSc
 
     if not q.seen then
-      if listActive == "queue" then listActive = nil end
+      if listActive == "queue" or listActive == "queue_row" then listActive = nil; q.editRow = nil end
       drawBox(8, 61, LCD_W - 16, 132, C_SURF, C_BORDER, 8)
       lcd.drawText(240, vcenter(61, 132, FH_SML), "Loading heats...", C_MUTED + CENTER + SMLSIZE)
     elseif tot == 0 then
-      if listActive == "queue" then listActive = nil end
+      if listActive == "queue" or listActive == "queue_row" then listActive = nil; q.editRow = nil end
       drawBox(8, 61, LCD_W - 16, 132, C_SURF, C_BORDER, 8)
       lcd.drawText(240, 111, isOQ and "No upcoming heats yet" or "No heats generated yet", C_TEXT2 + CENTER + SMLSIZE)
       lcd.drawText(240, 131, isOQ and "Tap QUEUE UP or QUICK JOIN to start the next heat" or "The Race Director will publish the schedule", C_MUTED + CENTER + SMLSIZE)
     else
       local inQueue = (listActive == "queue")
+      local inQueueRow = (listActive == "queue_row")
+      local inAnyQueue = inQueue or inQueueRow
+      if inQueue then
+        local sr = q.selRow
+        if sr == nil or sr < q.scroll or sr >= math.min(tot, q.scroll + visRows) then
+          sr = q.scroll
+        end
+        q.selRow = math.max(0, math.min(tot - 1, sr))
+      end
       local qBoxIdx = 0
       local qBoxW = hasBar and 456 or (LCD_W - 12)
-      if not inQueue then
+      if not inAnyQueue then
         qBoxIdx = #buttons + 1
         buttons[qBoxIdx] = {
           x = 6, y = 59, w = qBoxW, h = 136,
@@ -2409,7 +2458,9 @@ local function drawColorUI(now)
           wheelOnly = true,
           action = function()
             listActive = "queue"
-            listEnterFocus = true
+            q.editRow = nil
+            q.selRow = math.max(0, math.min(math.max(0, tot - 1), q.scroll or 0))
+            focusIdx = 0
           end,
           repaint = function(foc)
             local c = foc and C_ACCENT or C_BG
@@ -2439,6 +2490,9 @@ local function drawColorUI(now)
         local lblBg = showDone and C_DIS_BG or ((isStagedOrLive or isMine) and C_GOOD_BG or C_SURF)
         local lblCol = isStagedOrLive and C_TEXT or (showDone and C_DIS_TEXT or (isMine and C_GOOD or C_TEXT2))
         lcd.drawFilledRectangle(8, ry, 68, 24, lblBg)
+        if inQueue and rel == q.selRow then
+          lcd.drawFilledRectangle(8, ry + 3, 3, 18, C_ACCENT)
+        end
         if showDone then
           _P.drawBtnIcon(17, ry + 12, "check", C_DIS_TEXT)
           lcd.drawText(48, vcenter(ry, 24, FH_SML), heatDisp(row and row.lbl), lblCol + CENTER + SMLSIZE)
@@ -2481,7 +2535,8 @@ local function drawColorUI(now)
             local seatNum = ch
             local wasMine = seat.mine
             local disp = heatDisp(refLbl)
-            if inQueue and listEnterFocus and me.qCellFirstBtn == 0 then
+            local inThisRow = inQueueRow and (rel == q.editRow)
+            if inThisRow and listEnterFocus and me.qCellFirstBtn == 0 then
               listEnterFocus = false
               focusIdx = #buttons + 1
             end
@@ -2494,8 +2549,8 @@ local function drawColorUI(now)
             buttons[bIdx] = {
               x = cx, y = ry, w = colW, h = 24,
               label = txt, target = "Q_" .. tostring(refLbl) .. "_" .. tostring(seatNum),
-              bypass = true, isQueueCell = true, qRow = h,
-              touchOnly = not inQueue, inActiveList = inQueue,
+              bypass = true, isQueueCell = true, qRow = h, qRel = rel,
+              touchOnly = not inThisRow, inActiveList = inThisRow,
               repaint = paintFlatCell,
               action = function()
                 -- Optimistic local update (kept until the server acks; the heat is addressed by label, not position)
@@ -2518,12 +2573,20 @@ local function drawColorUI(now)
                   q.queued = false
                   q.myRel = 255
                 end
+                if listActive == "queue_row" then
+                  listActive = "queue"
+                  q.editRow = nil
+                  q.selRow = rel
+                  focusIdx = 0
+                end
                 sendCmd(CMD_PILOT_JOIN_CELL, 255, seatNum + (wasMine and 0x80 or 0x40), wasMine and ("Left " .. disp) or ("Joining " .. disp .. " " .. seat.ch), refLbl)
               end,
             }
-            if me.qCellFirstBtn == 0 then me.qCellFirstBtn = bIdx end
-            me.qCellLastBtn = bIdx
-            paintFlatCell(inQueue and focusIdx == bIdx)
+            if inThisRow then
+              if me.qCellFirstBtn == 0 then me.qCellFirstBtn = bIdx end
+              me.qCellLastBtn = bIdx
+            end
+            paintFlatCell(inThisRow and focusIdx == bIdx)
           else
             lcd.drawFilledRectangle(cx, ry, colW, 24, bg)
             local hasPilotBar = seat and (seat.mine or seat.kind == 0) and txt ~= "--"
@@ -2537,12 +2600,20 @@ local function drawColorUI(now)
           end
         end
       end
-      if inQueue and listEnterFocus then
+      if inQueueRow then
+        if listEnterFocus then listEnterFocus = false end
+        if me.qCellFirstBtn == 0 then
+          listActive = "queue"
+          q.editRow = nil
+          focusIdx = 0
+        elseif focusIdx < me.qCellFirstBtn or focusIdx > me.qCellLastBtn then
+          focusIdx = me.qCellFirstBtn
+        end
+      elseif inQueue then
         listEnterFocus = false
-        if me.qCellFirstBtn == 0 then focusIdx = 0 end
+        focusIdx = 0
       end
-      if inQueue and me.qCellFirstBtn == 0 then focusIdx = 0 end
-      if (not inQueue) and qBoxIdx > 0 and focusIdx == qBoxIdx then
+      if (not inAnyQueue) and qBoxIdx > 0 and focusIdx == qBoxIdx then
         lcd.drawRectangle(6, 59, qBoxW, 136, C_ACCENT)
         lcd.drawRectangle(7, 60, qBoxW - 2, 134, C_ACCENT)
       end
@@ -2650,6 +2721,8 @@ local function drawColorUI(now)
   local armedFoot = isQuadArmed()
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
     or (armedFoot and "LOCKED (CH5 ARMED)  |  Disarm to unlock touchscreen & keys")
+    or ((tab == 2 or tab == 5) and listActive == "queue_row" and "Wheel: pick seat  |  ENTER: join/leave  |  RTN: back to heats")
+    or ((tab == 2 or tab == 5) and listActive == "queue" and (activeQ().isOQ and "Wheel: select heat  |  ENTER: pick seat  |  RTN: exit list" or "Wheel: scroll heats  |  RTN: exit list"))
     or (tab == 2 and (not me.q.isOQ and "Heats are assigned by the Race Director  |  Scroll to browse"
       or (me.q.auto and "Auto re-queue ON  |  You're added back after each heat"
         or "Tap an open seat to join  |  Tap YOU to leave")))
@@ -2791,11 +2864,26 @@ local function handleEvents(event, touch)
     return false
   end
 
+  if tab == 6 and _P.isPilotSettingsEditing() then
+    if _P.handlePilotSettingsEvent(event, function(v) setToast("Lap Audio -> " .. _P.lapAudioLabel(v), 120); uiDirty = true end, function() uiDirty = true end) then
+      uiDirty = true
+      return false
+    end
+  end
+
   if event == EVT_VIRTUAL_EXIT then
     if kbMode then kbMode = nil; focusIdx = IS_COLOR and 0 or 1; return false end
     if wifiMgr.open then
       if wifiMgr.startup then return true end
       wifiMgr.open = false; wifiMgr.autoClose = false; wifiMgr.listActive = false; focusIdx = IS_COLOR and 0 or 1; lastPollTick = 0; return false
+    end
+    if listActive == "queue_row" then
+      local aq = activeQ()
+      listActive = "queue"
+      aq.editRow = nil
+      focusIdx = 0
+      uiDirty = true
+      return false
     end
     if listActive then
       listRefocus = listActive
@@ -2841,7 +2929,7 @@ local function handleEvents(event, touch)
     return false
   end
   if not wifiMgr.open and not kbMode and not claimMode and not isDiscoveringInitial() and me.raceConfirmed then
-    local order = me.isOpenQual and { 1, 2, 5, 3, 4 } or { 1, 2, 3, 4 }
+    local order = me.isOpenQual and { 1, 2, 5, 3, 4, 6 } or { 1, 2, 3, 4, 6 }
     if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then
       listActive = nil
       local nxt = order[1]
@@ -2999,15 +3087,24 @@ local function handleEvents(event, touch)
       end
     elseif listActive == "queue" then
       local aq = activeQ()
-      if (me.qCellFirstBtn or 0) == 0 then
-        if me.qCanDown then aq.scroll = aq.scroll + 1; lastPollTick = 0; uiDirty = true end
-      elseif curB and curB.isQueueCell and curB.qRow == (me.qVisRows or 5) and focusIdx == me.qCellLastBtn and me.qCanDown then
-        aq.scroll = aq.scroll + 1
-        lastPollTick = 0
-        uiDirty = true
-      else
-        focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
+      local tot = aq.total or 0
+      local vr = me.qVisRows or 5
+      if tot > 0 then
+        local curR = aq.selRow or aq.scroll or 0
+        if curR < tot - 1 then
+          aq.selRow = curR + 1
+          if aq.selRow >= (aq.scroll or 0) + vr then
+            aq.scroll = aq.selRow - vr + 1
+            lastPollTick = 0
+          end
+          uiDirty = true
+        end
       end
+    elseif listActive == "queue_row" then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
+    elseif tab == 0 and curB and curB.isMenuRow and curB.rowPos == 5 and (me.menuScroll or 0) + 5 < (me.menuTotal or 0) then
+      me.menuScroll = (me.menuScroll or 0) + 1
+      uiDirty = true
     elseif tab == 3 and not claimMode and me.raceConfirmed then
       local maxSc = math.max(0, (me.totalPilots or 0) - 5)
       if (me.statScroll or 0) < maxSc then
@@ -3031,15 +3128,23 @@ local function handleEvents(event, touch)
       end
     elseif listActive == "queue" then
       local aq = activeQ()
-      if (me.qCellFirstBtn or 0) == 0 then
-        if aq.scroll > 0 then aq.scroll = aq.scroll - 1; lastPollTick = 0; uiDirty = true end
-      elseif curB and curB.isQueueCell and curB.qRow == 1 and focusIdx == me.qCellFirstBtn and aq.scroll > 0 then
-        aq.scroll = aq.scroll - 1
-        lastPollTick = 0
-        uiDirty = true
-      else
-        focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
+      local tot = aq.total or 0
+      if tot > 0 then
+        local curR = aq.selRow or aq.scroll or 0
+        if curR > 0 then
+          aq.selRow = curR - 1
+          if aq.selRow < (aq.scroll or 0) then
+            aq.scroll = aq.selRow
+            lastPollTick = 0
+          end
+          uiDirty = true
+        end
       end
+    elseif listActive == "queue_row" then
+      focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
+    elseif tab == 0 and curB and curB.isMenuRow and curB.rowPos == 1 and (me.menuScroll or 0) > 0 then
+      me.menuScroll = (me.menuScroll or 0) - 1
+      uiDirty = true
     elseif tab == 3 and not claimMode and me.raceConfirmed then
       if (me.statScroll or 0) > 0 then
         me.statScroll = (me.statScroll or 0) - 1
@@ -3056,6 +3161,21 @@ local function handleEvents(event, touch)
       wifiMgr.kbFastPainted = false
       if b and b.action then _P.fire(b) end
       if not (IS_COLOR and kbMode and wifiMgr.kbFastPainted) then uiDirty = true end
+    elseif listActive == "queue" then
+      local aq = activeQ()
+      if aq.isOQ then
+        local targetRel = aq.selRow or aq.scroll or 0
+        for i = 1, #buttons do
+          if buttons[i].isQueueCell and buttons[i].qRel == targetRel then
+            listActive = "queue_row"
+            aq.editRow = targetRel
+            listEnterFocus = true
+            focusIdx = i
+            uiDirty = true
+            break
+          end
+        end
+      end
     else
       uiDirty = true
       local b = buttons[focusIdx > 0 and focusIdx or 1]

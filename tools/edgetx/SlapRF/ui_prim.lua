@@ -1743,47 +1743,9 @@ function M.drawProfile(ctx)
   lcd.drawText(22, 84, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
   lcd.drawText(22, 104, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
 
-  -- Lap Audio preference row: OFF | BEEP | VOICE (persisted to /LOGS/slaprf_audio.txt)
-  local ay = 140
-  ctx.drawBox(8, ay, LCD_W - 16, 40, C.SURF, C.BORDER, 8)
-  lcd.drawText(22, M.vcenter(ay, 40, FH_STD), "Lap Audio", C.TEXT + BOLD)
-  local aMode = M.getLapAudioMode()
-  local segDefs = {
-    { m = 0, lbl = "OFF",   tgt = "PROF_AUDIO_OFF",   theme = "muted" },
-    { m = 1, lbl = "BEEP",  tgt = "PROF_AUDIO_BEEP",  theme = "info"  },
-    { m = 2, lbl = "VOICE", tgt = "PROF_AUDIO_VOICE", theme = "good"  },
-  }
-  local swX, swY, segW = LCD_W - 16 - 180, ay + 8, 58
-  local firstA = #btns + 1
-  local function paintAudioSeg(fIdx)
-    local items = {}
-    for i = 1, 3 do
-      local sd = segDefs[i]
-      items[i] = { lbl = sd.lbl, w = segW, active = (aMode == sd.m), focused = (fIdx == firstA + i - 1), theme = sd.theme }
-    end
-    M.drawMiniSegmented(swX, swY, segW * 3, items, false, C, C.SURF)
-  end
-  for i = 1, 3 do
-    local sd = segDefs[i]
-    local bIdx = #btns + 1
-    btns[bIdx] = {
-      x = swX + (i - 1) * segW, y = ay + 4, w = segW, h = 32,
-      label = sd.lbl, target = sd.tgt, bypass = true,
-      action = function()
-        M.setLapAudioMode(sd.m)
-        aMode = sd.m
-        if sd.m == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
-        elseif sd.m == 2 then M.announceLap(1243, 0, 1) end
-        paintAudioSeg(ctx.getFocus())
-      end,
-      repaint = function(foc) paintAudioSeg(foc and bIdx or -1) end,
-    }
-  end
-  paintAudioSeg(ctx.getFocus())
-
   if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
-  ctx.addActionBtn(8, 188, 228, 50, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
-  ctx.addActionBtn(244, 188, 228, 50, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
+  ctx.addActionBtn(8, 148, 228, 50, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
+  ctx.addActionBtn(244, 148, 228, 50, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
 end
 
 -- Non-interactive full-width bottom banner replacing action buttons while CH5 is ARMED.
@@ -2184,6 +2146,103 @@ function M.drawDirSwitchBadge(x, y, w, h, spec, fgCol)
     local fb = (pos == "UP") and "^" or ((pos == "MID") and "-" or "v")
     lcd.drawText(cx + 14, M.vcenter(y, h, FH_SML), fb, fgCol + CENTER + SMLSIZE)
   end
+end
+
+local pilotAudioEdit = nil
+local LAP_AUDIO_LBLS = { [0] = "OFF", [1] = "BEEP", [2] = "VOICE" }
+
+function M.lapAudioLabel(mode)
+  local m = (mode ~= nil) and mode or M.getLapAudioMode()
+  return LAP_AUDIO_LBLS[m] or "VOICE"
+end
+
+function M.isPilotSettingsEditing()
+  return pilotAudioEdit ~= nil
+end
+
+function M.cancelPilotSettingsEdit()
+  pilotAudioEdit = nil
+end
+
+function M.handlePilotSettingsEvent(event, onChanged, onClose)
+  if not pilotAudioEdit then return false end
+  if event == EVT_VIRTUAL_EXIT then
+    pilotAudioEdit = nil
+    if onClose then onClose() end
+    return true
+  elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+    local dir = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+    pilotAudioEdit.val = (pilotAudioEdit.val + dir) % 3
+    return true
+  elseif event == EVT_VIRTUAL_ENTER then
+    local v = pilotAudioEdit.val
+    pilotAudioEdit = nil
+    M.setLapAudioMode(v)
+    if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
+    elseif v == 2 then M.announceLap(1243, 0, 1) end
+    if onChanged then onChanged(v) end
+    return true
+  end
+  return false
+end
+
+function M.drawPilotSettings(ctx)
+  local C = ctx.C
+  local btns = ctx.buttons
+  ctx.addBackBtn(8, 5, 34, 26, function()
+    pilotAudioEdit = nil
+    if ctx.onBack then ctx.onBack() end
+  end)
+  if btns[#btns] then btns[#btns].isBack = true end
+  lcd.drawText(50, M.vcenter(0, 36, FH_STD), ctx.title or "Settings", C.TEXT + BOLD)
+
+  local curMode = M.getLapAudioMode()
+  local isEd = (pilotAudioEdit ~= nil)
+  local dispMode = isEd and pilotAudioEdit.val or curMode
+  local dispLbl = M.lapAudioLabel(dispMode)
+  if isEd then
+    ctx.drawPill(358, 6, 114, 24, "ROLL WHEEL", C.ACCENT, C.ACC_BG or C.SURF2, C.ACCENT, C.SURF)
+  else
+    local active = (curMode > 0)
+    ctx.drawPill(380, 6, 92, 24, dispLbl, active and C.GOOD or C.TEXT2, active and C.GOOD_BG or C.SURF2, active and C.GOOD_BORD or C.BORDER, C.SURF)
+  end
+
+  local cardY, rowH = 44, 34
+  ctx.drawBox(8, cardY, LCD_W - 16, 12 + rowH, C.SURF, C.BORDER, 8)
+  if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
+  local ry = cardY + 6
+  local rIdx = #btns + 1
+  local function paintRow(foc)
+    local showFoc = foc and (not isEd)
+    local rBg = showFoc and C.SURF2 or C.SURF
+    lcd.drawFilledRectangle(9, ry, LCD_W - 18, rowH, rBg)
+    if isEd or showFoc then lcd.drawFilledRectangle(14, ry + 7, 3, rowH - 14, C.ACCENT) end
+    lcd.drawText(34, M.vcenter(ry, rowH, FH_STD), "Lap Audio", C.TEXT + BOLD)
+    local vBg = isEd and (C.ACC_BG or C.SURF2) or C.SURF2
+    local vBd = isEd and C.ACCENT or (C.BORD_HI or C.BORDER)
+    local vFg = isEd and C.ACCENT or (dispMode > 0 and C.TEXT or C.MUTED)
+    ctx.drawBox(372, ry + 5, 86, 24, vBg, vBd, 5, rBg)
+    lcd.drawText(372 + 43, M.vcenter(ry + 5, 24, FH_SML), dispLbl, vFg + CENTER + SMLSIZE)
+  end
+  btns[rIdx] = {
+    x = 12, y = ry, w = LCD_W - 24, h = rowH,
+    label = "Lap Audio", target = "PILOT_SET_AUDIO",
+    repaint = (not isEd) and paintRow or nil,
+    action = function()
+      if pilotAudioEdit then
+        local v = pilotAudioEdit.val
+        pilotAudioEdit = nil
+        M.setLapAudioMode(v)
+        if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
+        elseif v == 2 then M.announceLap(1243, 0, 1) end
+        if ctx.onChanged then ctx.onChanged(v) end
+      else
+        pilotAudioEdit = { val = M.getLapAudioMode() }
+      end
+      if ctx.onEditToggle then ctx.onEditToggle() end
+    end,
+  }
+  paintRow(ctx.getFocus() == rIdx)
 end
 
 function M.drawDirSwitchSettings(ctx)

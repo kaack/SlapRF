@@ -165,14 +165,14 @@ test("rp_mono scrolls 6-row OpenQual menu to Director, shows Review/HeatPos/READ
     nowTick = nowTick + 20
     rp.run(0)
 
-    -- Scroll down 5 times from row 1 to row 6 (Director) and press ENTER -> SWITCH_TO_DIR
+    -- Scroll down 6 times from row 1 to row 7 (Director, after Settings) and press ENTER -> SWITCH_TO_DIR
     local sawDir = false
-    for _ = 1, 5 do
+    for _ = 1, 6 do
       nowTick = nowTick + 10
       local drawn = captureDrawText(function() rp.run(EVT_VIRTUAL_NEXT) end)
       for _, s in ipairs(drawn) do if s == "Director" then sawDir = true end end
     end
-    assertTrue(sawDir, "rp_mono 6-row OpenQual menu must scroll to reveal Director")
+    assertTrue(sawDir, "rp_mono 7-row OpenQual menu must scroll to reveal Director")
     nowTick = nowTick + 10
     local switchRes = rp.run(EVT_VIRTUAL_ENTER)
     assertEq(switchRes, "SWITCH_TO_DIR", "activating Director on rp_mono must return SWITCH_TO_DIR")
@@ -743,4 +743,85 @@ test("Mono menus, scrolling lists, and popup modals clamp at first and last item
   for _ = 1, 20 do rd.run(EVT_VIRTUAL_NEXT) end
   local ret = rd.run(EVT_VIRTUAL_ENTER)
   assertEq(ret, "SWITCH_TO_PILOT", "NEXT at bottom of mono menu must clamp at last item (Pilot View), not wrap")
+end)
+
+test("boot_mono supports Fast Re-Entry Resume screen and first-time ELRS UID sync screen", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+
+  -- 1. Fast Re-Entry Resume screen
+  local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_mono.lua"))()
+  boot.init({ savedTarget = "rd" })
+  local drawn = captureDrawText(function() boot.run(0) end)
+  assertContains(drawn, "RESUMING", "boot_mono with savedTarget must show RESUMING screen")
+  assertContains(drawn, "Wi-Fi", "boot_mono resume screen must show Wi-Fi check")
+
+  -- Deliver backpack Wi-Fi connected (PAGE_BP_LINK 0x10, wifiState=1, bpFlags=0x81)
+  local bp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 20, 0x81, 0, 0, 0 }
+  local ssid = "TrackWiFi"
+  for i = 1, #ssid do bp[14 + i] = string.byte(ssid, i) end
+  for i = #bp + 1, 56 do bp[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp }
+  nowTick = nowTick + 25
+  boot.run(0)
+
+  -- Deliver unified events frame (0x1C): director=1, uidBound=1, hasActiveEvent=1, slot=1, total=1
+  local ev = {}
+  for i = 1, 56 do ev[i] = 0 end
+  ev[1], ev[2], ev[3], ev[4] = 0xEA, 0xCE, 0x53, 0x1C
+  ev[5] = 0x80 + 0x01 + 0x04 + 0x10
+  ev[6] = 1; ev[10] = 1
+  local myNm = "OneEye"
+  for i = 1, #myNm do ev[10 + i] = string.byte(myNm, i) end
+  ev[19] = 1; ev[20] = 0x02; ev[21] = 4; ev[23] = 8
+  local rNm = "Club Race"
+  for i = 1, #rNm do ev[23 + i] = string.byte(rNm, i) end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev }
+  nowTick = nowTick + 25
+  drawn = captureDrawText(function() boot.run(0) end)
+  assertContains(drawn, "RESUME", "boot_mono resume screen must show RESUME once all 4 checks pass")
+  local res = boot.run(EVT_VIRTUAL_ENTER)
+  assertTrue(type(res) == "table" and res.launch == "rd", "pressing ENTER on RESUME must launch saved target rd")
+
+  -- 2. First-time ELRS UID sync screen (bpFlags bit7 = 0, uidBound = false)
+  local boot2 = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_mono.lua"))()
+  boot2.init({ skipSplash = true, startStep = 2 })
+  local bpUnsync = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 20, 0x01, 0, 0, 0 }
+  for i = #bpUnsync + 1, 56 do bpUnsync[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpUnsync }
+  nowTick = nowTick + 25
+  drawn = captureDrawText(function() boot2.run(0) end)
+  assertContains(drawn, "SYNC ELRS UID", "boot_mono must show SYNC ELRS UID screen when backpack reports unsynced UID")
+  assertContains(drawn, "SYNC RADIO", "boot_mono ELRS UID screen must offer SYNC RADIO")
+  assertContains(drawn, "PHRASE", "boot_mono ELRS UID screen must offer PHRASE")
+end)
+
+test("Pilot Settings page hosts Lap Audio (removed from Profile) on Color and Mono", function()
+  -- 1. Color Race Pilot: Profile has no Lap Audio; Settings has Lap Audio
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
+  rp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 5, myName = "Red5" })
+  nowTick = nowTick + 20
+  rp.run(0, nil)
+  -- Menu (heads-up): My Race(1), Schedule(2), Standings(3), Profile(4), Settings(5)
+  rp.run(EVT_VIRTUAL_NEXT, nil); rp.run(EVT_VIRTUAL_NEXT, nil); rp.run(EVT_VIRTUAL_NEXT, nil)
+  local profDrawn = captureDrawText(function() rp.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(profDrawn, "Pilot Profile", "Profile page opens")
+  assertNotContains(profDrawn, "Lap Audio", "Lap Audio must not appear inside Pilot Profile")
+  rp.run(EVT_VIRTUAL_EXIT, nil)
+  rp.run(EVT_VIRTUAL_NEXT, nil) -- focus Settings
+  local setDrawn = captureDrawText(function() rp.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(setDrawn, "Settings", "Pilot Settings page opens")
+  assertContains(setDrawn, "Lap Audio", "Pilot Settings page contains Lap Audio")
+
+  -- 2. Mono Race Pilot: Settings page opens and edits Lap Audio via ENTER -> wheel -> ENTER
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  local rpm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_mono.lua"))()
+  rpm.init({ unified = true, canDirect = false, mySlot = 5, myName = "Red5" })
+  nowTick = nowTick + 20
+  rpm.run(0)
+  for _ = 1, 4 do rpm.run(EVT_VIRTUAL_NEXT) end -- Settings is row 5
+  local mSet = captureDrawText(function() rpm.run(EVT_VIRTUAL_ENTER) end)
+  assertContains(mSet, "SETTINGS", "rp_mono Settings page opens")
+  assertContains(mSet, "Lap Audio", "rp_mono Settings shows Lap Audio")
 end)

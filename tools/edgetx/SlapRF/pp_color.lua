@@ -2318,6 +2318,30 @@ local function drawColorUI(now)
     return
   end
 
+  if tab == 5 then
+    _P.drawPilotSettings({
+      title = "Settings",
+      buttons = buttons,
+      getFocus = function() return focusIdx end,
+      setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox,
+      drawPill = drawPill,
+      onBack = goBack,
+      addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, "BACK", true, 6, C_SURF) end,
+      onEditToggle = function() uiDirty = true end,
+      onChanged = function(v) setToast("Lap Audio -> " .. _P.lapAudioLabel(v), 120); uiDirty = true end,
+      C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD },
+    })
+    lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+    local foot = (toastMsg ~= "" and now < toastUntil) and toastMsg
+      or (_P.isPilotSettingsEditing() and "Roll jog wheel to choose  |  ENTER saves  |  RTN cancels"
+        or "Settings  |  Press ENTER on a row to edit")
+    lcd.drawText(12, vcenter(248, 24, FH_SML), foot, ((now < toastUntil or _P.isPilotSettingsEditing()) and C_ACCENT or C_MUTED) + SMLSIZE)
+    if _ovOpen then focusIdx = _savedFocus end
+    renderColorOverlayModal()
+    return
+  end
+
   if tab == 4 then
     local uidStr = (me.elrsGogglesUid and me.elrsGogglesUid ~= "") and me.elrsGogglesUid or ((me.elrsRadioUid and me.elrsRadioUid ~= "") and me.elrsRadioUid or "")
     _P.drawProfile({
@@ -2399,6 +2423,7 @@ local function drawColorUI(now)
       { "Channels", statusTxt,                           function() navTo(2) end, "MENU_CHANNELS" },
       { "Laps",     "PB " .. fmtCs(me.pbCs),             function() me.histScroll = 0; navTo(3) end, "MENU_HISTORY" },
       { "Profile",  clipStr(me.name, 12),                function() navTo(4) end, "MENU_PROFILE" },
+      { "Settings", _P.lapAudioLabel(),                  function() _P.cancelPilotSettingsEdit(); navTo(5) end, "MENU_SETTINGS" },
     }
     if focusIdx == 0 then focusIdx = #buttons + 1 end
     for i = 1, #menuRows do
@@ -3056,6 +3081,13 @@ local function handleEvents(event, touch)
     return false
   end
 
+  if tab == 5 and _P.isPilotSettingsEditing() then
+    if _P.handlePilotSettingsEvent(event, function(v) setToast("Lap Audio -> " .. _P.lapAudioLabel(v), 120); uiDirty = true end, function() uiDirty = true end) then
+      uiDirty = true
+      return false
+    end
+  end
+
   if event == EVT_VIRTUAL_EXIT then
     if kbMode then kbMode = nil; focusIdx = IS_COLOR and 0 or 1; return false end
     if wifiMgr.open then
@@ -3115,8 +3147,8 @@ local function handleEvents(event, touch)
   end
 
   if not wifiMgr.open and not wizMode and not claimMode and not kbMode and not isDiscoveringInitial() and me.sessConfirmed then
-    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 4 or tab == 0) and 1 or (tab + 1), true); return false end
-    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 4 or (tab - 1), true); return false end
+    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 5 or tab == 0) and 1 or (tab + 1), true); return false end
+    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 5 or (tab - 1), true); return false end
   end
 
   -- Live finger-drag swipe scrolling for My Laps and Claim lists

@@ -1928,6 +1928,11 @@ local function drawClaim(now)
   drawScrollbar(24, 39, total, vis, sc)
 end
 
+local function lapAudioLbl(m)
+  local v = (m ~= nil) and m or getLapAudioMode()
+  return (v == 0 and "OFF") or (v == 1 and "BEEP") or "VOICE"
+end
+
 local function drawLandingMenu(now)
   drawToastOrTitle(now, "RACE PILOT", me.ch)
   local stBadge = (me.seated and me.awayHeats == 0 and (me.heatInReview and "REVIEW" or (me.heatConfirmed and "CONF" or "UP NOW")))
@@ -1946,6 +1951,7 @@ local function drawLandingMenu(now)
       { "Schedule",  sBadge,                                  function() navTo(5); me.sched.scrollInit = false; focusIdx = 1 end },
       { "Standings", me.rank > 0 and ("#" .. me.rank) or "--", function() navTo(3); focusIdx = 1 end },
       { "Profile",   clipStr(me.name, 9),                     function() navTo(4); focusIdx = 1 end },
+      { "Settings",  lapAudioLbl(),                           function() me.audioEdit = nil; navTo(6); focusIdx = 1 end },
     }
   else
     rows = {
@@ -1953,6 +1959,7 @@ local function drawLandingMenu(now)
       { "Schedule",  sBadge,                                  function() navTo(2); me.q.scrollInit = false; focusIdx = 1 end },
       { "Standings", me.rank > 0 and ("#" .. me.rank) or "--", function() navTo(3); focusIdx = 1 end },
       { "Profile",   clipStr(me.name, 9),                     function() navTo(4); focusIdx = 1 end },
+      { "Settings",  lapAudioLbl(),                           function() me.audioEdit = nil; navTo(6); focusIdx = 1 end },
     }
   end
   if unifiedMode and canDirect then
@@ -2287,6 +2294,50 @@ local function drawStats()
   drawScrollbar(21, 40, tot, 4, me.statScroll or 0)
 end
 
+local function drawDottedEditBoxMono(bx, by, bw, bh)
+  lcd.drawFilledRectangle(bx, by, bw, bh, SOLID)
+  if lcd.drawPoint then
+    local ers = ERASE or 0
+    for px = bx, bx + bw - 1, 2 do
+      lcd.drawPoint(px, by, ers)
+      lcd.drawPoint(px, by + bh - 1, ers)
+    end
+    for py = by, by + bh - 1, 2 do
+      lcd.drawPoint(bx, py, ers)
+      lcd.drawPoint(bx + bw - 1, py, ers)
+    end
+  end
+end
+
+local function drawSettings(now)
+  local isEd = (me.audioEdit ~= nil)
+  drawToastOrTitle(now, "SETTINGS", isEd and "ROLL" or "AUDIO")
+  local ry = 13
+  local curVal = isEd and me.audioEdit or getLapAudioMode()
+  local foc = addMonoItem(function()
+    if me.audioEdit ~= nil then
+      local v = me.audioEdit
+      me.audioEdit = nil
+      setLapAudioMode(v)
+      if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
+      elseif v == 2 then announceLap(1243, 0, 1) end
+      setToast("Lap Audio -> " .. lapAudioLbl(v), 120)
+    else
+      me.audioEdit = getLapAudioMode()
+    end
+  end)
+  if foc or isEd then drawMonoChevron(2, ry + 4, 1, false) end
+  lcd.drawText(8, ry + 1, "Lap Audio", SMLSIZE)
+  local vx, vw = LCD_W - 44, 42
+  if isEd then
+    drawDottedEditBoxMono(vx, ry - 1, vw, 11)
+    lcd.drawText(vx + math.floor(vw / 2), ry + 1, lapAudioLbl(curVal), SMLSIZE + CENTER + INVERS)
+  else
+    lcd.drawRectangle(vx, ry - 1, vw, 11, SOLID)
+    lcd.drawText(vx + math.floor(vw / 2), ry + 1, lapAudioLbl(curVal), SMLSIZE + CENTER)
+  end
+end
+
 local function drawProfile(now)
   local uid = (me.elrsGogglesUid ~= "" and me.elrsGogglesUid) or me.elrsRadioUid or ""
   local paired = (uid ~= "")
@@ -2337,8 +2388,10 @@ local function drawMonoUI(now)
     drawMonoModal()
   elseif tab == 4 then
     drawProfile(now)
+  elseif tab == 6 then
+    drawSettings(now)
   else
-    if tab < 1 or tab > 5 then tab = 0; drawLandingMenu(now); drawMonoModal() else
+    if tab < 1 or tab > 6 then tab = 0; drawLandingMenu(now); drawMonoModal() else
       drawPageHeader(now)
       if tab == 1 then drawMyRace(now)
       elseif tab == 2 or tab == 5 then drawQueue()
@@ -2427,6 +2480,24 @@ local function handleEvents(event)
     return false
   end
   if kbMode and handleMonoKbEvent(event) then uiDirty = true; return false end
+  if tab == 6 and me.audioEdit ~= nil then
+    if event == EVT_VIRTUAL_EXIT then
+      me.audioEdit = nil
+      return false
+    elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+      local dir = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+      me.audioEdit = (me.audioEdit + dir) % 3
+      return false
+    elseif event == EVT_VIRTUAL_ENTER then
+      local v = me.audioEdit
+      me.audioEdit = nil
+      setLapAudioMode(v)
+      if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
+      elseif v == 2 then announceLap(1243, 0, 1) end
+      setToast("Lap Audio -> " .. lapAudioLbl(v), 120)
+      return false
+    end
+  end
   if event == EVT_VIRTUAL_EXIT then
     if kbMode then kbMode = nil; focusIdx = 1; return false end
     if listActive then
@@ -2470,7 +2541,7 @@ local function handleEvents(event)
   end
   local inTabs = not wifiMgr.open and not kbMode and not isDiscoveringInitial() and me.raceConfirmed and not claimMode
   if inTabs then
-    local order = me.isOpenQual and { 1, 2, 5, 3, 4 } or { 1, 2, 3, 4 }
+    local order = me.isOpenQual and { 1, 2, 5, 3, 4, 6 } or { 1, 2, 3, 4, 6 }
     if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then
       local nxt = order[1]
       for i = 1, #order do if order[i] == tab then nxt = order[(i % #order) + 1]; break end end
@@ -2600,6 +2671,9 @@ local function init(opts)
   bootTick = getTime()
   splashDone = false
   switchViewReq = nil
+  me.menuScroll = 0
+  me.audioEdit = nil
+  focusIdx = 1
   unifiedMode = (opts and opts.unified) and true or false
   canDirect = (opts and opts.canDirect) and true or false
   if unifiedMode then

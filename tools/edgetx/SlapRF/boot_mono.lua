@@ -22,6 +22,7 @@ local CMD_BP_WIFI_FORGET   = 0x06
 local CMD_BP_SET_AUTH      = 0x07
 local CMD_BP_SET_SERVER_IP = 0x08
 local CMD_BP_WIFI_RECALL   = 0x09
+local CMD_BP_SET_PHRASE    = 0x0C
 
 local CMD_DIR_SELECT_RACE  = 0x31
 local CMD_DIR_SELECT_PRAC  = 0x33
@@ -41,6 +42,7 @@ local splashDone = false
 local bootTick = 0
 local step = 2
 local pendingLaunch = nil
+local reentry = nil
 
 local focusIdx = 1
 local listActive = nil
@@ -100,6 +102,18 @@ local st = {
   evTotal = 0,
   evScroll = 0,
   evCache = {},
+  elrsUidSynced = true,
+  elrsUidSyncedLocal = false,
+  elrsSyncAckPending = false,
+  elrsSyncPhase = 0,
+  elrsScanIdx = 1,
+  elrsScanDir = 1,
+  elrsScanLimit = 48,
+  elrsBindId = 0,
+  elrsSyncTick = 0,
+  elrsNextScanTick = 0,
+  radioUid = "",
+  webSyncRequested = false,
 }
 
 local buttons = {}
@@ -282,6 +296,15 @@ local function submitKeyboard()
     listActive = nil; focusIdx = 1
     sendCmd(CMD_PILOT_CREATE, 0, 0x10, "Paired " .. clipStr(trimmed, 10), trimmed)
     lastPollTick = 0
+  elseif kbMode == "elrs_phrase" then
+    if trimmed == "" then showErrorModal("EMPTY PHRASE", "Type ELRS bind phrase"); return end
+    kbMode = nil; focusIdx = 1
+    st.elrsUidSynced = true
+    st.elrsUidSyncedLocal = true
+    st.elrsSyncAckPending = true
+    st.seen = false
+    sendBpCmd(CMD_BP_SET_PHRASE, 0, 0, "ELRS UID saved", trimmed)
+    lastPollTick = 0
   elseif kbMode == "server_ip" then
     kbMode = nil; focusIdx = 1
     if trimmed == "" then sendBpCmd(CMD_BP_SET_SERVER_IP, 1, 0, "Auto LAN", "")
@@ -289,7 +312,11 @@ local function submitKeyboard()
   end
 end
 
-local function isPickingPilot() return step == 2 and (st.pickingPilot or (st.seen and not st.uidBound)) end
+local function isNeedsElrsSync()
+  return ((not st.elrsUidSynced) and (not st.uidBound)) or st.elrsSyncAckPending
+end
+
+local function isPickingPilot() return step == 2 and (not isNeedsElrsSync()) and (st.pickingPilot or (st.seen and not st.uidBound)) end
 
 local function nextClaimPollOffset()
   local sc = st.claimScroll or 0
@@ -389,6 +416,11 @@ local function parseBackpackStatus(d)
   bpIp = string.format("%d.%d.%d.%d", d[7] or 0, d[8] or 0, d[9] or 0, d[10] or 0)
   if #d >= 16 then
     bpFlags = d[11] or 0
+    if bit32.btest(bpFlags, 0x80) then
+      st.elrsUidSynced = true
+    elseif (not st.elrsUidSyncedLocal) and (not st.uidBound) then
+      st.elrsUidSynced = false
+    end
     handleBpAck(d[12] or 0)
     local s = readAscii(d, 15, math.min(18, #d - 14))
     bpSsid = (s ~= "---") and s or ""
@@ -397,6 +429,12 @@ local function parseBackpackStatus(d)
   if #d >= 38 then
     local sip = string.format("%d.%d.%d.%d", d[33] or 0, d[34] or 0, d[35] or 0, d[36] or 0)
     bpServerIp = (sip ~= "0.0.0.0") and sip or ""
+  end
+  if #d >= 45 and (d[45] or 0) == 0x55 then
+    st.radioUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", d[39] or 0, d[40] or 0, d[41] or 0, d[42] or 0, d[43] or 0, d[44] or 0)
+  end
+  if #d >= 46 and bit32.btest(d[46] or 0, 0x01) then
+    st.webSyncRequested = true
   end
   if wifiMgr.open and wifiMgr.joinPhase == 1 then
     if bpWifiState == 3 and (now - (wifiMgr.joinStartTick or 0)) >= 150 then
@@ -450,12 +488,89 @@ local function parseErrorPage(d)
   showErrorModal(readAscii(d, 10, 12), readAscii(d, 22, 35))
 end
 
+local function startElrsUidSync()
+  if not crossfireTelemetryPush then return end
+  st.elrsSyncPhase = 1
+  st.elrsScanIdx = 1
+  st.elrsScanDir = 1
+  st.elrsScanLimit = 48
+  st.elrsBindId = 0
+  st.elrsSyncTick = getTime()
+  st.elrsNextScanTick = 0
+  setToast("Syncing ELRS UID...", 250)
+  crossfireTelemetryPush(0x28, { 0x00, 0xEA })
+  crossfireTelemetryPush(0x2C, { 0xEE, 0xEA, 1, 0 })
+  st.elrsScanIdx = 2
+  st.elrsNextScanTick = st.elrsSyncTick + 3
+end
+
+local function stepElrsUidSync(now)
+  if st.webSyncRequested and st.elrsSyncPhase == 0 then
+    st.webSyncRequested = false
+    startElrsUidSync()
+    return
+  end
+  if st.elrsSyncPhase == 0 or not crossfireTelemetryPush then return end
+  if st.elrsSyncPhase == 1 then
+    local done = (st.elrsScanDir == -1) and (st.elrsScanIdx < 1) or (st.elrsScanIdx > (st.elrsScanLimit or 48))
+    if (now - st.elrsSyncTick) >= 350 or done then
+      st.elrsSyncPhase = 0
+      setToast("Bind not found - use PHRASE", 220)
+      return
+    end
+    if now >= (st.elrsNextScanTick or 0) then
+      crossfireTelemetryPush(0x2C, { 0xEE, 0xEA, st.elrsScanIdx, 0 })
+      st.elrsScanIdx = st.elrsScanIdx + (st.elrsScanDir or 1)
+      st.elrsNextScanTick = now + 3
+    end
+  elseif st.elrsSyncPhase == 2 then
+    if (now - st.elrsSyncTick) >= 50 then
+      if st.elrsBindId > 0 then
+        crossfireTelemetryPush(0x2D, { 0xEE, 0xEA, st.elrsBindId, 0x05 })
+      end
+      st.elrsSyncPhase = 0
+      st.elrsBindId = 0
+      st.elrsUidSynced = true
+      st.elrsUidSyncedLocal = true
+      st.elrsSyncAckPending = true
+      st.seen = false
+      focusIdx = 1
+      lastPollTick = 0
+      pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+      setToast("ELRS UID synced", 180)
+    end
+  end
+end
+
 local function drainCRSF()
   if not crossfireTelemetryPop then return end
   for _ = 1, 16 do
     local cmd, d = crossfireTelemetryPop()
     if not cmd then break end
-    if cmd == CRSF_READ and d and #d >= 4 and d[3] == 0x53 then
+    if cmd == 0x29 and st.elrsSyncPhase == 1 and d and #d >= 6 and d[1] == 0xEA and d[2] == 0xEE then
+      local fc = d[#d - 1] or 0
+      if fc >= 1 and fc <= 60 then
+        st.elrsScanIdx = fc
+        st.elrsScanDir = -1
+        st.elrsNextScanTick = 0
+      end
+    elseif cmd == 0x2B and st.elrsSyncPhase == 1 and d and #d >= 8 and d[1] == 0xEA and d[2] == 0xEE then
+      local fType = bit32.band(d[6] or 0, 0x7F)
+      if fType == 13 then
+        local chars = {}
+        for i = 7, math.min(#d, 22) do
+          local b = d[i] or 0
+          if b == 0 then break end
+          chars[#chars + 1] = string.char(b)
+        end
+        if string.lower(table.concat(chars)) == "bind" then
+          st.elrsBindId = d[3] or 0
+          st.elrsSyncPhase = 2
+          st.elrsSyncTick = getTime()
+          crossfireTelemetryPush(0x2D, { 0xEE, 0xEA, st.elrsBindId, 0x01 })
+        end
+      end
+    elseif cmd == CRSF_READ and d and #d >= 4 and d[3] == 0x53 then
       local pg = d[4]
       if pg == PAGE_BP_LINK then parseBackpackStatus(d)
       elseif pg == PAGE_BP_WIFI then parseBackpackWifiList(d)
@@ -504,7 +619,10 @@ local function launchDirectorEvent(row, activate)
 end
 
 local function drawMonoKb(now)
-  drawHeader(kbMode == "callsign" and "NEW PILOT" or (kbMode == "filter" and "SEARCH PILOT" or "TEXT INPUT"), nil, now)
+  local kbTitle = kbMode == "callsign" and "NEW PILOT"
+    or (kbMode == "filter" and "SEARCH PILOT"
+    or (kbMode == "elrs_phrase" and "ELRS BIND PHRASE" or "TEXT INPUT"))
+  drawHeader(kbTitle, nil, now)
   lcd.drawRectangle(2, 14, LCD_W - 4, 15, SOLID)
   local txt = kbText or ""
   local maxVis = 19
@@ -586,6 +704,82 @@ local function drawMonoWifi(now)
   end
 end
 
+local function drawMonoReentry(now)
+  local TGT_NAMES = { rd = "RACE DIR", pd = "PRAC DIR", rp = "RACE PIL", pp = "PRAC PIL" }
+  drawHeader("RESUMING", TGT_NAMES[reentry.target] or "SLAPRF", now)
+  local p = reentry.phase or 1
+  local ec = reentry.errCode
+  local isCanc = (ec == "cancelled")
+  local dots = string.rep(".", (math.floor(now / 25) % 3) + 1)
+
+  local function drawStepRow(rowIdx, lbl, val, state)
+    local ry = 12 + (rowIdx - 1) * 9
+    local mk = (state == "ok" and "+") or (state == "fail" and "x") or (state == "busy" and ".") or "-"
+    lcd.drawText(2, ry + 1, mk, SMLSIZE)
+    lcd.drawText(10, ry + 1, lbl, SMLSIZE)
+    lcd.drawText(LCD_W - 2, ry + 1, clipStr(val, 11), SMLSIZE + RIGHT)
+  end
+
+  local s1 = (ec == "wifi") and "fail" or ((p > 1) and "ok" or (isCanc and "wait" or "busy"))
+  local t1 = (s1 == "ok") and (bpSsid ~= "" and bpSsid or "OK") or ((s1 == "fail") and (reentry.errMsg or "ERR") or (isCanc and "Cancel" or dots))
+  drawStepRow(1, "Wi-Fi", t1, s1)
+
+  local s2 = (ec == "server") and "fail" or ((p > 2) and "ok" or ((p == 2 and not isCanc) and "busy" or "wait"))
+  local srvTxt = (bpServerIp ~= "" and bpServerIp ~= "0.0.0.0") and bpServerIp or ((bpIp ~= "" and bpIp ~= "0.0.0.0") and bpIp or "OK")
+  local t2 = (s2 == "ok") and srvTxt or ((s2 == "fail") and "Offline" or ((s2 == "busy") and dots or "-"))
+  drawStepRow(2, "Server", t2, s2)
+
+  local profOk = (p > 3) or (p == 3 and ec ~= nil and ec ~= "profile" and not isCanc)
+  local s3 = (ec == "profile") and "fail" or (profOk and "ok" or ((p == 3 and not isCanc) and "busy" or "wait"))
+  local t3 = (s3 == "ok") and (st.myName ~= "" and st.myName or "OK") or ((s3 == "fail") and "Sign in" or ((s3 == "busy") and dots or "-"))
+  drawStepRow(3, "Pilot", t3, s3)
+
+  local s4 = (ec == "event") and "fail" or ((p > 3) and "ok" or ((p == 3 and not ec) and "busy" or "wait"))
+  local evName = (st.evCache and st.evCache[0] and st.evCache[0].name and st.evCache[0].name ~= "") and st.evCache[0].name or "Ready"
+  local t4 = (s4 == "ok") and evName or ((s4 == "fail") and "None" or ((s4 == "busy") and dots or "-"))
+  drawStepRow(4, "Event", t4, s4)
+
+  if reentry.ready then
+    drawBtn(0, 52, 62, 12, "RESUME", function()
+      local tgt = reentry.target
+      reentry = nil
+      pendingLaunch = { launch = tgt, mySlot = st.mySlot, myName = st.myName, canDirect = st.isDirector or (tgt == "rd" or tgt == "pd") }
+    end)
+    drawBtn(64, 52, 64, 12, "WIZARD", function() reentry = nil; focusIdx = 1; openWifiManager(true) end)
+  elseif not ec then
+    drawBtn(0, 52, LCD_W, 12, "CANCEL", function()
+      reentry.errCode = "cancelled"
+      reentry.errMsg = "Cancelled"
+      focusIdx = 1
+    end)
+  elseif ec == "wifi" or ec == "server" then
+    drawBtn(0, 52, 62, 12, "WI-FI", function() reentry = nil; focusIdx = 1; openWifiManager(true) end)
+    drawBtn(64, 52, 64, 12, "RETRY", function()
+      reentry.phase = (ec == "wifi") and 1 or 2
+      reentry.phaseTick = now
+      reentry.errCode = nil
+      reentry.errMsg = nil
+      lastPollTick = 0
+      focusIdx = 1
+    end)
+  elseif ec == "profile" then
+    drawBtn(0, 52, 62, 12, "SIGN IN", function() reentry = nil; step = 2; st.pickingPilot = false; focusIdx = 1; lastPollTick = 0 end)
+    drawBtn(64, 52, 64, 12, "WIZARD", function() reentry = nil; focusIdx = 1; openWifiManager(true) end)
+  elseif ec == "event" then
+    drawBtn(0, 52, 62, 12, "EVENTS", function() reentry = nil; step = 3; focusIdx = 1; lastPollTick = 0 end)
+    drawBtn(64, 52, 64, 12, "WIZARD", function() reentry = nil; focusIdx = 1; openWifiManager(true) end)
+  else
+    drawBtn(0, 52, 62, 12, "RETRY", function()
+      reentry.errCode = nil
+      reentry.errMsg = nil
+      reentry.phaseTick = now
+      lastPollTick = 0
+      focusIdx = 1
+    end)
+    drawBtn(64, 52, 64, 12, "WIZARD", function() reentry = nil; focusIdx = 1; openWifiManager(true) end)
+  end
+end
+
 local function drawUI(now)
   buttons = {}
   lcd.clear()
@@ -595,6 +789,7 @@ local function drawUI(now)
     return
   end
   if kbMode then drawMonoKb(now); return end
+  if reentry and reentry.active then drawMonoReentry(now); return end
   if wifiMgr.open then drawMonoWifi(now); return end
   if not hasEverConnected then
     drawHeader("DISCOVERING", nil, now)
@@ -606,7 +801,33 @@ local function drawUI(now)
   end
 
   if step == 2 then
-    if isPickingPilot() then
+    if isNeedsElrsSync() then
+      drawHeader("SYNC ELRS UID", "2/3", now)
+      local syncing = (st.elrsSyncPhase or 0) > 0
+      local syncedDone = st.elrsSyncAckPending and (not syncing)
+      if syncedDone then
+        lcd.drawText(2, 14, "ELRS UID synced!", SMLSIZE)
+        lcd.drawText(2, 25, (st.radioUid and st.radioUid ~= "") and st.radioUid or "Saved to backpack", SMLSIZE)
+        lcd.drawText(2, 36, "Press CONTINUE", SMLSIZE)
+        drawBtn(0, 52, 68, 12, "CONTINUE", function()
+          st.elrsSyncAckPending = false
+          focusIdx = 1
+          lastPollTick = 0
+        end)
+        drawBtn(70, 52, 58, 12, "RE-SYNC", function()
+          st.elrsSyncAckPending = false
+          startElrsUidSync()
+        end)
+      else
+        lcd.drawText(2, 14, syncing and "Reading ELRS UID..." or "Set ExpressLRS UID", SMLSIZE)
+        lcd.drawText(2, 25, syncing and "Scanning TX Bind..." or "Read from radio or", SMLSIZE)
+        lcd.drawText(2, 36, syncing and "Please wait" or "enter bind phrase.", SMLSIZE)
+        drawBtn(0, 52, 63, 12, syncing and "SYNCING.." or "SYNC RADIO", function()
+          if not syncing then startElrsUidSync() end
+        end)
+        drawBtn(65, 52, 63, 12, "PHRASE", function() openKeyboard("elrs_phrase", "") end)
+      end
+    elseif isPickingPilot() then
       local fromSignIn = st.pickingPilot and st.uidBound and st.myName ~= ""
       drawHeader(fromSignIn and "FIND / ADD PILOT" or "PILOT PROFILE", fromSignIn and nil or "2/3", now)
       local flt = st.claimFilter or ""
@@ -823,6 +1044,9 @@ local function handleEvents(event)
   if kbMode then handleKbEvent(event); return false end
   if event == EVT_VIRTUAL_EXIT then
     if listActive then listRefocus = listActive; listActive = nil; return false end
+    if reentry and reentry.active then
+      reentry = nil; focusIdx = 1; openWifiManager(true); return false
+    end
     if wifiMgr.open then
       if wifiMgr.savedView then wifiMgr.savedView = false; wifiMgr.offset = 0; wifiMgr.cache = {}; focusIdx = 1; return false end
       if wifiMgr.startup then return true end
@@ -912,6 +1136,67 @@ local function pollTick(now)
     else txRetry = nil end
     return
   end
+  if reentry and reentry.active then
+    if reentry.errCode or reentry.ready then
+      if (now - lastPollTick) >= 50 then
+        lastPollTick = now
+        local hb = (math.floor(now / 50) % 2 == 1) and 0x40 or 0
+        pushCRSF(0, CMD_POLL, PAGE_DIR_SESSIONS, bit32.bor(0x80, hb))
+      end
+      return
+    end
+    local elapsed = now - (reentry.phaseTick or now)
+    if reentry.phase == 1 then
+      if lastBpTick > 0 and bpWifiState == 1 then
+        reentry.phase = 2; reentry.phaseTick = now; lastPollTick = 0; return
+      elseif (lastBpTick > 0 and bpWifiState == 3 and elapsed >= 150) or elapsed >= 1200 then
+        reentry.errCode = "wifi"
+        reentry.errMsg = (lastBpTick == 0) and "No link" or (bpWifiState == 3 and "Auth err" or "Offline")
+        focusIdx = 1; return
+      end
+      if (now - lastPollTick) >= 20 then
+        lastPollTick = now
+        pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+      end
+      return
+    elseif reentry.phase == 2 then
+      if st.seen then
+        reentry.phase = 3; reentry.phaseTick = now
+      elseif elapsed >= 1000 then
+        reentry.errCode = "server"; reentry.errMsg = "Offline"; focusIdx = 1; return
+      else
+        if (now - lastPollTick) >= 20 then
+          lastPollTick = now
+          local hb = (math.floor(now / 20) % 2 == 1) and 0x40 or 0
+          pushCRSF(0, CMD_POLL, PAGE_DIR_SESSIONS, bit32.bor(0x80, hb))
+        end
+        return
+      end
+    end
+    if reentry.phase == 3 then
+      local tgt = reentry.target
+      local wantDir = (tgt == "rd" or tgt == "pd")
+      if (not st.uidBound) or (st.mySlot or 0) == 0 or (wantDir and not st.isDirector) then
+        reentry.errCode = "profile"; reentry.errMsg = "Sign in"; focusIdx = 1; return
+      end
+      local ev = st.evCache[0]
+      if ev == nil and ((st.evTotal or 0) > 0 or st.hasActiveEvent) and elapsed < 300 then
+        if (now - lastPollTick) >= 20 then
+          lastPollTick = now
+          local hb = (math.floor(now / 20) % 2 == 1) and 0x40 or 0
+          pushCRSF(0, CMD_POLL, PAGE_DIR_SESSIONS, bit32.bor(0x80, hb))
+        end
+        return
+      end
+      local hasEv = (st.isDirector and (st.evTotal or 0) > 0 and ev ~= nil and (not ev.done)) or (st.hasActiveEvent and ev ~= nil)
+      if not hasEv then
+        reentry.errCode = "event"; reentry.errMsg = "No event"; focusIdx = 1; return
+      end
+      local evPrac = ev.isPractice and true or false
+      reentry.target = wantDir and (evPrac and "pd" or "rd") or (evPrac and "pp" or "rp")
+      reentry.phase = 4; reentry.ready = true; focusIdx = 1; return
+    end
+  end
   if wifiMgr.open then
     if (now - lastPollTick) >= 35 then
       lastPollTick = now
@@ -935,13 +1220,20 @@ local function init(opts)
   pendingLaunch = nil; errModal = nil; modal = nil; kbMode = nil; listActive = nil; focusIdx = 1; lastPollTick = 0
   st.evCache = {}; st.claimCache = {}
   if opts and opts.skipSplash then
+    reentry = nil
     splashDone = true; hasEverConnected = true; lastServerTick = getTime()
     step = opts.startStep or 3
     if opts.mySlot then st.mySlot = opts.mySlot end
     if opts.myName then st.myName = opts.myName; st.uidBound = true end
     wifiMgr.open = false; wifiMgr.startup = false
+  elseif opts and opts.savedTarget then
+    splashDone = true; hasEverConnected = false; st.seen = false; st.elrsSyncAckPending = false
+    lastBpTick = 0; bpWifiState = 0; step = 2
+    wifiMgr.open = false; wifiMgr.startup = false
+    reentry = { active = true, target = opts.savedTarget, phase = 1, phaseTick = bootTick, errCode = nil, errMsg = nil, ready = false }
   else
-    splashDone = false; hasEverConnected = false; step = 2
+    reentry = nil
+    splashDone = false; hasEverConnected = false; st.elrsSyncAckPending = false; step = 2
     openWifiManager(true)
   end
 end
@@ -950,6 +1242,7 @@ local function run(event)
   if event == nil then return 2 end
   local now = getTime()
   drainCRSF()
+  stepElrsUidSync(now)
   if not splashDone and (now - bootTick) >= SPLASH_TICKS then splashDone = true end
   if wifiMgr.open and wifiMgr.joinPhase == 2 and now >= (wifiMgr.connectedUntilTick or 0) then
     wifiMgr.open = false; wifiMgr.startup = false; wifiMgr.joinPhase = 0

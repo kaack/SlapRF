@@ -1620,6 +1620,55 @@ local function drawChannelList(y0, inWiz)
   drawScrollbar(y0, vis * 9, chTop, vis, 8)
 end
 
+local function lapAudioLbl(m)
+  local v = (m ~= nil) and m or getLapAudioMode()
+  return (v == 0 and "OFF") or (v == 1 and "BEEP") or "VOICE"
+end
+
+local function drawDottedEditBoxMono(bx, by, bw, bh)
+  lcd.drawFilledRectangle(bx, by, bw, bh, SOLID)
+  if lcd.drawPoint then
+    local ers = ERASE or 0
+    for px = bx, bx + bw - 1, 2 do
+      lcd.drawPoint(px, by, ers)
+      lcd.drawPoint(px, by + bh - 1, ers)
+    end
+    for py = by, by + bh - 1, 2 do
+      lcd.drawPoint(bx, py, ers)
+      lcd.drawPoint(bx + bw - 1, py, ers)
+    end
+  end
+end
+
+local function drawSettings(now)
+  local isEd = (me.audioEdit ~= nil)
+  drawHeader("SETTINGS", isEd and "ROLL" or "AUDIO", now)
+  local ry = 13
+  local curVal = isEd and me.audioEdit or getLapAudioMode()
+  local foc = addItem(function()
+    if me.audioEdit ~= nil then
+      local v = me.audioEdit
+      me.audioEdit = nil
+      setLapAudioMode(v)
+      if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
+      elseif v == 2 then announceLap(1243, 0, 1) end
+      setToast("Lap Audio -> " .. lapAudioLbl(v), 120)
+    else
+      me.audioEdit = getLapAudioMode()
+    end
+  end)
+  if foc or isEd then drawChevron(2, ry + 4) end
+  lcd.drawText(8, ry + 1, "Lap Audio", SMLSIZE)
+  local vx, vw = LCD_W - 44, 42
+  if isEd then
+    drawDottedEditBoxMono(vx, ry - 1, vw, 11)
+    lcd.drawText(vx + math.floor(vw / 2), ry + 1, lapAudioLbl(curVal), SMLSIZE + CENTER + INVERS)
+  else
+    lcd.drawRectangle(vx, ry - 1, vw, 11, SOLID)
+    lcd.drawText(vx + math.floor(vw / 2), ry + 1, lapAudioLbl(curVal), SMLSIZE + CENTER)
+  end
+end
+
 local function drawProfile(now)
   drawHeader("PROFILE", me.hasElrs and "PAIRED" or "UNPAIRED", now)
   lcd.drawText(2, 12, clipStr(me.name, 14), BOLD)
@@ -1714,13 +1763,22 @@ local function drawLandingMenu(now, armed)
     { "Channels", myStatus(armed),                                   function() tab = 2; focusIdx = 1; lastPollTick = 0 end },
     { "Laps",     "PB " .. fmtCs(me.pbCs),                           function() tab = 3; focusIdx = 1; lastPollTick = 0 end },
     { "Profile",  clipStr(me.name, 9),                               function() tab = 4; focusIdx = 1; lastPollTick = 0 end },
+    { "Settings", lapAudioLbl(),                                     function() me.audioEdit = nil; tab = 5; focusIdx = 1; lastPollTick = 0 end },
   }
   if unifiedMode and canDirect then
     rows[#rows + 1] = { "Director", "DIR", function() switchViewReq = "SWITCH_TO_DIR" end }
   end
-  for i = 1, #rows do
-    drawRow(12 + (i - 1) * 10, LCD_W, rows[i][1], rows[i][2], rows[i][3], nil, true)
+  local vis = 5
+  local nRows = #rows
+  local maxSc = math.max(0, nRows - vis)
+  me.menuScroll = math.max(0, math.min(maxSc, me.menuScroll or 0))
+  local sc = me.menuScroll
+  local rw = (nRows > vis) and (LCD_W - 4) or LCD_W
+  for i = 1, math.min(vis, nRows - sc) do
+    local idx = sc + i
+    drawRow(12 + (i - 1) * 10, rw, rows[idx][1], rows[idx][2], rows[idx][3], { lst = "menu", pos = i, vis = vis, n = nRows }, true)
   end
+  drawScrollbar(12, 50, sc, vis, nRows)
 end
 
 local function drawUI(now)
@@ -1747,6 +1805,8 @@ local function drawUI(now)
     drawLandingMenu(now, isQuadArmed())
   elseif tab == 4 then
     drawProfile(now)
+  elseif tab == 5 then
+    drawSettings(now)
   elseif tab == 2 then
     drawHeader("CHANNELS", myStatus(isQuadArmed()), now)
     drawChannelList(10, false)
@@ -1776,6 +1836,11 @@ local function listScroll(lst, d)
     if t < 0 or t > math.max(0, wifiMgr.total - 2) then return false end
     wifiMgr.offset = t
     lastPollTick = 0
+  elseif lst == "menu" then
+    local maxSc = math.max(0, (buttons[focusIdx] and buttons[focusIdx].n or 5) - 5)
+    t = (me.menuScroll or 0) + d
+    if t < 0 or t > maxSc then return false end
+    me.menuScroll = t
   elseif lst == "hist" then
     local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
     t = (me.histScroll or 0) + d
@@ -1803,6 +1868,24 @@ local function handleEvents(event)
   local overlay = isOfflineOverlayActive(now) or errModal or me.shareConfirm or unpairConfirm or me.deleteLapConfirm
 
   if kbMode and not overlay and handleMonoKbEvent(event) then return false end
+  if not overlay and not wifiMgr.open and not kbMode and not wizMode and not claimMode and tab == 5 and me.audioEdit ~= nil then
+    if event == EVT_VIRTUAL_EXIT then
+      me.audioEdit = nil
+      return false
+    elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+      local dir = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+      me.audioEdit = (me.audioEdit + dir) % 3
+      return false
+    elseif event == EVT_VIRTUAL_ENTER then
+      local v = me.audioEdit
+      me.audioEdit = nil
+      setLapAudioMode(v)
+      if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
+      elseif v == 2 then announceLap(1243, 0, 1) end
+      setToast("Lap Audio -> " .. lapAudioLbl(v), 120)
+      return false
+    end
+  end
 
   if event == EVT_VIRTUAL_EXIT then
     if isOfflineOverlayActive(now) then return true end
@@ -1859,8 +1942,8 @@ local function handleEvents(event)
   end
 
   if not overlay and not wifiMgr.open and not kbMode and not wizMode and not claimMode and me.sessConfirmed and hasEverConnected then
-    if event == EVT_VIRTUAL_NEXT_PAGE then setTab((tab >= 4 or tab == 0) and 1 or (tab + 1)); return false end
-    if event == EVT_VIRTUAL_PREV_PAGE then setTab((tab <= 1) and 4 or (tab - 1)); return false end
+    if event == EVT_VIRTUAL_NEXT_PAGE then setTab((tab >= 5 or tab == 0) and 1 or (tab + 1)); return false end
+    if event == EVT_VIRTUAL_PREV_PAGE then setTab((tab <= 1) and 5 or (tab - 1)); return false end
   end
 
   if n == 0 then return false end
@@ -1930,6 +2013,9 @@ local function init(opts)
   bootTick = getTime()
   splashDone = false
   switchViewReq = nil
+  me.menuScroll = 0
+  me.audioEdit = nil
+  focusIdx = 1
   unifiedMode = (opts and opts.unified) and true or false
   canDirect = (opts and opts.canDirect) and true or false
   if unifiedMode then
