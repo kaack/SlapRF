@@ -1,7 +1,7 @@
 import { Router } from "../core/router";
 import { Sidebar } from "../layout/Sidebar";
 import { Announcer } from "../services/announcer";
-import { DEFAULT_ELRS_BACKPACK_CONFIG } from "../types/models";
+import { DEFAULT_ELRS_BACKPACK_CONFIG, PilotSlot } from "../types/models";
 import { RadioLinkSnapshot } from "../types/radio_link";
 import { RadioLinkView } from "../views/RadioLinkView";
 import { SetupView } from "../views/SetupView";
@@ -309,26 +309,30 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
         )
       ).toBe(true);
 
-      const armedLogoutBtn = root.querySelector<HTMLButtonElement>(
-        'table.rl-fleet-table button[data-rl-logout="112233445566"]'
+      const armedUnpairBtn = root.querySelector<HTMLButtonElement>(
+        'table.rl-fleet-table button[data-rl-unpair="112233445566"]'
       )!;
-      expect(armedLogoutBtn.disabled).toBe(true);
-      const logoutBtn = root.querySelector<HTMLButtonElement>(
-        'table.rl-fleet-table button[data-rl-logout="002F6E73011E"]'
+      expect(armedUnpairBtn.disabled).toBe(true);
+      const unpairBtn = root.querySelector<HTMLButtonElement>(
+        'table.rl-fleet-table button[data-rl-unpair="002F6E73011E"]'
       )!;
-      logoutBtn.click();
+      expect(unpairBtn.textContent?.trim()).toBe("Unpair");
+      unpairBtn.click();
       await settle();
-      expect(apiRequests.some((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/002F6E73011E:logout")).toBe(
+      expect(apiRequests.some((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/002F6E73011E:unpair")).toBe(
         true
       );
+      expect(store.pilot(1)?.elrsRadioUid).toBe("");
     } finally {
       view.destroy();
     }
   });
 
-  it("always titles PilotElrsModal and roster button 'SlapRF Link', gates VTX push power & Director on Radio Link, and supports multi-director per event", async () => {
+  it("renders Goggles | Radio | Roles subtabs in PilotElrsModal with atomic Save/Cancel (Test does not prematurely overwrite saved UID) and per-event role toggles", async () => {
     const race = makeRaceState({ raceId: "r-sunday" });
+    race.config.eventName = "Sunday Club Bracket";
     race.directorSlotIndex = 1;
+    const prac = makePracticeSession("p-thurs", { name: "Thursday Practice Night", active: true });
     const pilots = [
       { ...makePilot(1, { callsign: "OneEye" }), elrsGogglesUid: "002F6E73011E", elrsRadioUid: "002F6E73011E" },
       { ...makePilot(2, { callsign: "Red5" }), elrsGogglesUid: "AA11BB22CC33", elrsRadioUid: "123456789ABC" },
@@ -337,9 +341,24 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       pilots,
       raceState: race,
       eventState: { initialized: true, activeRaceId: "r-sunday", races: [race] },
+      practiceState: {
+        initialized: true,
+        activeSessionId: prac.sessionId,
+        selectedSessionId: prac.sessionId,
+        sessions: [prac],
+      },
     });
     const { api } = makeMockApiClient(store);
     const rolesPayloads: Array<{ globalDirectorSlots: number[]; eventDirectors: Record<string, number[]> }> = [];
+    const savedPilots: PilotSlot[] = [];
+    api.updatePilotSlot = async (slot) => {
+      savedPilots.push(slot);
+      store.applyConfig(
+        store.pilots.map((p) => (p.slotIndex === slot.slotIndex ? slot : p)),
+        store.nodes,
+        store.detectedTimers
+      );
+    };
     (api as unknown as { transport: unknown }).transport = {
       request: async (method: string, path: string, body?: unknown) => {
         if (method === "PUT" && path === "/v1/radio-link/roles") {
@@ -359,8 +378,7 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
     };
 
     try {
-      // 1. Only Goggles Link enabled -> title is still "Red5 · SlapRF Link", both Goggles & Radio TX UIDs editable,
-      //    OSD overrides shown, while VTX push power, Radio TX Test VTX push, and Director toggle are gated off!
+      // 1. Only Goggles Link enabled -> Goggles and Radio tabs visible (Roles hidden), atomic Save/Cancel footer present
       store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
       store.setRadioLink({
         ...store.radioLink,
@@ -374,17 +392,31 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       });
       let modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
       expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · SlapRF Link");
+      expect(Boolean(modal.querySelector("[data-elrs-save]"))).toBe(true);
+      expect(
+        Array.from(modal.querySelectorAll("[data-elrs-tab]")).map((b) => b.textContent?.trim())
+      ).toEqual(["Goggles", "Radio"]);
       expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
       expect(Boolean(modal.querySelector("[data-elrs-ov-row]"))).toBe(true);
+
+      // Typing a test UID and clicking Cancel must NOT save/send pilot updates over the air
+      const gInput = modal.querySelector<HTMLInputElement>("[data-elrs-goggles-input]")!;
+      gInput.value = "11:22:33:44:55:66";
+      gInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+      // Switch to Radio tab while Radio Link is OFF: Radio TX UID is still editable, VTX push power is hidden
+      modal.querySelector<HTMLButtonElement>('[data-elrs-tab="radio"]')!.click();
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
       expect(modal.querySelector("[data-elrs-ov-power]")).toBe(null);
       expect(modal.querySelector<HTMLButtonElement>("[data-elrs-test-vtx]")?.disabled).toBe(true);
-      expect(modal.querySelector("[data-elrs-director-line]")).toBe(null);
       modal.querySelector<HTMLButtonElement>("[data-elrs-cancel]")!.click();
+      await settle();
+      expect(savedPilots.length).toBe(0);
+      expect(store.pilot(2)?.elrsGogglesUid).toBe("AA11BB22CC33");
 
-      // 2. Only Radio Link enabled -> title is "Red5 · SlapRF Link", both UIDs editable,
-      //    VTX push power & per-race Director toggle shown (OSD row hidden)
-      store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: false });
+      // 2. Both enabled in Race roster -> Goggles | Radio | Roles tabs, VTX push power independent of Goggles Link Off/On, commits atomically on Save!
+      store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
       store.setRadioLink({
         ...store.radioLink,
         config: { ...store.radioLink.config, enabled: true, eventDirectors: { "race:r-sunday": [1] } },
@@ -396,46 +428,61 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
         directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
       });
       modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
-      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · SlapRF Link");
-      expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
-      expect(modal.querySelector("[data-elrs-ov-row]")).toBe(null);
-      expect(modal.querySelector<HTMLButtonElement>("[data-elrs-test-osd]")?.disabled).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-ov-power]"))).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-director-line]"))).toBe(true);
+      expect(
+        Array.from(modal.querySelectorAll("[data-elrs-tab]")).map((b) => b.textContent?.trim())
+      ).toEqual(["Goggles", "Radio", "Roles"]);
 
-      // Grant Red5 co-director on r-sunday alongside OneEye (slot 1)
+      // Turn Goggles Link OFF for Red5 on Goggles tab -> buffered until Save!
+      modal.querySelector<HTMLButtonElement>('[data-elrs-ov-seg="enabled:false"]')!.click();
+      expect(savedPilots.length).toBe(0);
+
+      // Switch to Radio tab -> VTX push power is completely active & unaffected by Goggles Link being Off!
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      modal.querySelector<HTMLButtonElement>('[data-elrs-tab="radio"]')!.click();
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      const powerSel = modal.querySelector<HTMLSelectElement>("[data-elrs-ov-power]")!;
+      expect(Boolean(powerSel)).toBe(true);
+      expect(powerSel.closest("[style*='pointer-events:none']")).toBe(null);
+      powerSel.value = "keep";
+      powerSel.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(savedPilots.length).toBe(0);
+
+      // Switch to Roles tab inside Race roster -> toggle co-director on r-sunday, then commit everything in ONE atomic Save!
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      modal.querySelector<HTMLButtonElement>('[data-elrs-tab="roles"]')!.click();
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
       modal.querySelector<HTMLButtonElement>('[data-elrs-dir-seg="true"]')!.click();
+      expect(rolesPayloads.length).toBe(0);
+
       modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
       modal.querySelector<HTMLButtonElement>("[data-elrs-save]")!.click();
       await settle();
+      expect(savedPilots.length).toBe(1);
+      expect(savedPilots[0].elrsOverrides?.enabled).toBe(false);
+      expect(savedPilots[0].elrsOverrides?.vtxPowerMode).toBe("keep");
       expect(rolesPayloads.length).toBe(1);
       expect(rolesPayloads[0].globalDirectorSlots).toEqual([]);
       expect(rolesPayloads[0].eventDirectors["race:r-sunday"]).toEqual([1, 2]);
 
-      // 3. Both enabled -> "Red5 · SlapRF Link", shows Goggles, Radio TX, OSD overrides, VTX push power, and Director
-      store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
+      // 3. Opened from global Pilots directory (no directorContext) -> Roles tab lists all Races & Practice sessions!
       openPilotElrsModal({
         slotIndex: 2,
         store,
         api,
-        directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
       });
       modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
-      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · SlapRF Link");
-      expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-ov-row]"))).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-ov-power]"))).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-director-line]"))).toBe(true);
-      modal.querySelector<HTMLButtonElement>("[data-elrs-cancel]")!.click();
+      modal.querySelector<HTMLButtonElement>('[data-elrs-tab="roles"]')!.click();
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      const roleRows = Array.from(modal.querySelectorAll<HTMLElement>("[data-elrs-role-event]"));
+      expect(roleRows.map((r) => r.dataset.elrsRoleEvent)).toEqual(["race:r-sunday", "practice:p-thurs"]);
+      modal.querySelector<HTMLButtonElement>('[data-elrs-event-dir="practice:p-thurs:true"]')!.click();
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      modal.querySelector<HTMLButtonElement>("[data-elrs-save]")!.click();
+      await settle();
+      expect(rolesPayloads.length).toBe(2);
+      expect(rolesPayloads[1].eventDirectors["practice:p-thurs"]).toEqual([2]);
 
-      // 4. Mobile pilot roster drawer button always reads "SlapRF Link" regardless of transport toggles
-      store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
-      store.setRadioLink({
-        ...store.radioLink,
-        config: { ...store.radioLink.config, enabled: false },
-      });
+      // 4. Mobile pilot roster drawer button always reads "SlapRF Link"
       const rosterRoot = mountHtml(`<div id="roster-host"></div>`);
       const editor = new PilotSlotsEditor(rosterRoot.querySelector("#roster-host")!, store, api);
       try {
@@ -444,22 +491,11 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
           '[data-mobile-pilot-drawer] [data-open-pilot-elrs="1"]'
         )!;
         expect(drawerLinkBtn.textContent?.trim()).toBe("SlapRF Link");
-
-        store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: false });
-        store.setRadioLink({
-          ...store.radioLink,
-          config: { ...store.radioLink.config, enabled: true },
-        });
-        expect(
-          rosterRoot
-            .querySelector<HTMLButtonElement>('[data-mobile-pilot-drawer] [data-open-pilot-elrs="1"]')
-            ?.textContent?.trim()
-        ).toBe("SlapRF Link");
       } finally {
         editor.destroy();
       }
     } finally {
-      document.querySelector<HTMLButtonElement>(".elrs-pilot-modal [data-elrs-cancel]")?.click();
+      document.querySelector<HTMLButtonElement>(".elrs-pilot-modal [data-elrs-close]")?.click();
     }
   });
 });

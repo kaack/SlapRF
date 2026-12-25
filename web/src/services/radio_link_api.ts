@@ -165,19 +165,44 @@ export async function messageRadioHandset(
   return applyActionReply(store, resp);
 }
 
-export async function logoutRadioHandset(
+export async function unpairRadioHandset(
   api: ApiClient,
   store: AppStore,
   target: string
 ): Promise<RadioActionResponse> {
+  const cleanTarget = target.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+  const slotMatch = /^slot:(\d+)$/i.exec(target.trim());
+  const targetSlot = slotMatch ? Number(slotMatch[1]) : 0;
+
+  const clearLocalPilotRadioUid = () => {
+    let changed = false;
+    const nextPilots = store.pilots.map((p) => {
+      const pUid = (p.elrsRadioUid ?? "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+      if ((targetSlot > 0 && p.slotIndex === targetSlot) || (cleanTarget.length === 12 && pUid === cleanTarget)) {
+        if (p.elrsRadioUid) {
+          changed = true;
+          return { ...p, elrsRadioUid: "" };
+        }
+      }
+      return p;
+    });
+    if (changed) {
+      store.applyConfig(nextPilots, store.nodes, store.detectedTimers);
+    }
+  };
+
   const transport = getTransport(api);
   if (!transport) {
+    clearLocalPilotRadioUid();
     return { queued: 0, snapshot: store.radioLink };
   }
   const resp = await transport.request<RawRadioActionReply>(
     "POST",
-    `/v1/radio-link/sessions/${encodeURIComponent(target)}:logout`,
+    `/v1/radio-link/sessions/${encodeURIComponent(target)}:unpair`,
     {}
   );
+  clearLocalPilotRadioUid();
   return applyActionReply(store, resp);
 }
+
+export const logoutRadioHandset = unpairRadioHandset;

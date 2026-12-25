@@ -186,7 +186,7 @@ func (s *Server) handlePutRadioLinkRoles(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, snap)
 }
 
-// handlePostRadioLinkSessionAction serves `POST /v1/radio-link/sessions/{target}:{buzz|message|logout}`.
+// handlePostRadioLinkSessionAction serves `POST /v1/radio-link/sessions/{target}:{buzz|message|unpair|logout}`.
 func (s *Server) handlePostRadioLinkSessionAction(w http.ResponseWriter, r *http.Request) {
 	seg := strings.TrimSpace(r.PathValue("target"))
 	sepIdx := strings.LastIndexByte(seg, ':')
@@ -202,6 +202,40 @@ func (s *Server) handlePostRadioLinkSessionAction(w http.ResponseWriter, r *http
 	}
 	if err := decodeOptionalJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if verb == "unpair" || verb == "logout" {
+		unpaired, clearedUIDs, snap, err := s.activeEngine().UnpairRadioHandset(rawTarget, body.Title, body.Message)
+		if err != nil {
+			writeErrorJSON(w, http.StatusConflict, err.Error())
+			return
+		}
+		if len(clearedUIDs) > 0 {
+			s.radioMu.Lock()
+			s.ensureRadioMapsLocked()
+			for _, u := range clearedUIDs {
+				wsKey := s.radioWorkspaceUIDKey(u)
+				delete(s.radioUidToSlot, u)
+				delete(s.radioUidToSlot, wsKey)
+				delete(s.radioClaimFilter, u)
+				delete(s.radioClaimFilter, wsKey)
+				delete(s.radioPilotAppByID, u)
+				delete(s.radioPilotAppByID, wsKey)
+			}
+			s.radioMu.Unlock()
+		}
+		if s.hooks.OnChannelsUpdated != nil {
+			s.hooks.OnChannelsUpdated()
+		}
+		if s.hooks.OnMutation != nil {
+			s.hooks.OnMutation()
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":        true,
+			"queued":    unpaired,
+			"radioLink": snap,
+		})
 		return
 	}
 
@@ -225,11 +259,6 @@ func (s *Server) handlePostRadioLinkSessionAction(w http.ResponseWriter, r *http
 		if strings.TrimSpace(body.Message) == "" {
 			writeErrorJSON(w, http.StatusBadRequest, "message text is required")
 			return
-		}
-	case "logout":
-		kind = domain.RadioNoticeLogout
-		if strings.TrimSpace(body.Message) == "" {
-			body.Message = "Signed out by Race Director"
 		}
 	default:
 		writeErrorJSON(w, http.StatusNotFound, fmt.Sprintf("unknown radio session custom action %q", verb))

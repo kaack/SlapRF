@@ -35161,6 +35161,48 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   overflow-y: auto;
 }
 
+.elrs-modal-tabs {
+  align-self: flex-start;
+}
+
+.elrs-tab-disabled-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.elrs-role-event-row {
+  min-height: 36px;
+}
+
+.elrs-role-event-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.elrs-role-event-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.elrs-role-event-name {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.elrs-role-event-sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
 .elrs-field-head {
   display: flex;
   align-items: baseline;

@@ -253,20 +253,25 @@ func TestRadioLinkConfigRolesAndArmedNoticeSafety(t *testing.T) {
 		t.Fatalf("expected normal Page 0x17 after 0x52 buzz ack, got 0x%02X", afterBuzzPkt[1])
 	}
 
-	// 6. Remote :logout refuses while armed (409 Conflict), and delivers kind=3 once disarmed.
+	// 6. Remote :unpair refuses while armed (409 Conflict), clears Pilot 1's ELRSRadioUID once disarmed,
+	//    and delivers Page 0x20 kind=3 kicking the handset back to Step 2 sign-in.
 	_ = radioPostPollBinary(t, h, "122233445501", 0x17, 0x20)
-	armedLogoutRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:logout", map[string]any{})
-	if armedLogoutRec.Code != http.StatusConflict {
-		t.Fatalf("expected 409 Conflict for :logout while armed, got %d: %s", armedLogoutRec.Code, armedLogoutRec.Body.String())
+	armedUnpairRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:unpair", map[string]any{})
+	if armedUnpairRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 Conflict for :unpair while armed, got %d: %s", armedUnpairRec.Code, armedUnpairRec.Body.String())
 	}
 	_ = radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
-	logoutRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:logout", map[string]any{})
-	if logoutRec.Code != http.StatusOK {
-		t.Fatalf("POST :logout = %d: %s", logoutRec.Code, logoutRec.Body.String())
+	unpairRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:unpair", map[string]any{})
+	if unpairRec.Code != http.StatusOK {
+		t.Fatalf("POST :unpair = %d: %s", unpairRec.Code, unpairRec.Body.String())
 	}
-	logoutPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
-	if logoutPkt[1] != 0x20 || logoutPkt[3] != uint8(domain.RadioNoticeLogout) {
-		t.Fatalf("expected logout Page 0x20, got page=0x%02X kind=%d", logoutPkt[1], logoutPkt[3])
+	stAfterUnpair := decodeState(t, reqJSON(t, h, http.MethodGet, "/v1/state", nil))
+	if stAfterUnpair.Pilots[0].ELRSRadioUID != "" {
+		t.Fatalf("expected Pilot 1 ELRSRadioUID to be cleared by :unpair, got %q", stAfterUnpair.Pilots[0].ELRSRadioUID)
 	}
-	_ = radioPostCmdBinary(t, h, "122233445501", 12, 0x52, logoutPkt[2], 0)
+	unpairPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
+	if unpairPkt[1] != 0x20 || unpairPkt[3] != uint8(domain.RadioNoticeLogout) {
+		t.Fatalf("expected unpair Page 0x20 kind=3, got page=0x%02X kind=%d", unpairPkt[1], unpairPkt[3])
+	}
+	_ = radioPostCmdBinary(t, h, "122233445501", 12, 0x52, unpairPkt[2], 0)
 }

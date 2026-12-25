@@ -5,8 +5,8 @@ import { ApiClient } from "../services/api_client";
 import {
   buzzRadioHandset,
   fetchRadioLinkSnapshot,
-  logoutRadioHandset,
   messageRadioHandset,
+  unpairRadioHandset,
 } from "../services/radio_link_api";
 import { AppStore } from "../state/store";
 import { PilotSlot } from "../types/models";
@@ -448,14 +448,16 @@ export class RadioLinkView extends Component {
       return;
     }
 
-    const logoutBtn = t.closest<HTMLButtonElement>("button[data-rl-logout]");
-    if (logoutBtn) {
-      const target = logoutBtn.dataset.rlLogout || "";
-      const label = logoutBtn.dataset.rlLabel || "handset";
+    const unpairBtn = t.closest<HTMLButtonElement>("button[data-rl-unpair]");
+    if (unpairBtn) {
+      const target = unpairBtn.dataset.rlUnpair || "";
+      const label = unpairBtn.dataset.rlLabel || "handset";
       if (!target) return;
-      void logoutRadioHandset(this.api, this.store, target)
+      void unpairRadioHandset(this.api, this.store, target)
         .then(() => {
-          showToast(`Queued remote sign-out for ${label}.`);
+          this.mobileSelectedRadioKey = null;
+          this.render();
+          showToast(`Unpaired ${label}.`);
         })
         .catch((err) => {
           showToast(err instanceof Error ? err.message : String(err), "error");
@@ -529,9 +531,9 @@ export class RadioLinkView extends Component {
     }
     const shouldAnimateEntry = this.lastOpenedRadioKey !== r.targetKey;
     this.lastOpenedRadioKey = r.targetKey;
-    const logoutTitle = r.armed
-      ? "Disarm CH5 before signing out handset"
-      : `Log out ${r.callsign}`;
+    const unpairTitle = r.armed
+      ? "Disarm CH5 before unpairing handset"
+      : `Unpair ${r.callsign}`;
 
     return `
       <div class="pilot-dir-mobile-drawer-overlay" data-rl-radio-drawer="${esc(r.targetKey)}" role="dialog" aria-modal="true" aria-label="${esc(r.callsign)} handset">
@@ -591,12 +593,12 @@ export class RadioLinkView extends Component {
             <button
               type="button"
               class="btn btn-ghost dir-mobile-drawer-btn"
-              data-rl-logout="${esc(r.targetKey)}"
+              data-rl-unpair="${esc(r.targetKey)}"
               data-rl-label="${esc(r.callsign)}"
-              title="${esc(logoutTitle)}"
-              aria-label="Log out ${esc(r.callsign)}"
+              title="${esc(unpairTitle)}"
+              aria-label="Unpair ${esc(r.callsign)}"
               ${r.armed || (r.slotIndex === 0 && !r.uidDisplay) ? "disabled" : ""}
-            >${icons.power(15)}<span>Log out</span></button>
+            >${icons.ban(15)}<span>Unpair</span></button>
           </div>
         </div>
       </div>`;
@@ -650,9 +652,9 @@ export class RadioLinkView extends Component {
               <tbody>
                 ${rows
                   .map((r) => {
-                    const logoutTitle = r.armed
-                      ? "Disarm CH5 before signing out handset"
-                      : `Log out ${r.callsign}`;
+                    const unpairTitle = r.armed
+                      ? "Disarm CH5 before unpairing handset"
+                      : `Unpair ${r.callsign}`;
                     return `
                       <tr data-rl-row="${esc(r.targetKey)}">
                         <td>
@@ -695,12 +697,12 @@ export class RadioLinkView extends Component {
                             <button
                               type="button"
                               class="btn btn-sm rl-act-btn"
-                              data-rl-logout="${esc(r.targetKey)}"
+                              data-rl-unpair="${esc(r.targetKey)}"
                               data-rl-label="${esc(r.callsign)}"
-                              title="${esc(logoutTitle)}"
-                              aria-label="Log out ${esc(r.callsign)}"
+                              title="${esc(unpairTitle)}"
+                              aria-label="Unpair ${esc(r.callsign)}"
                               ${r.armed || (r.slotIndex === 0 && !r.uidDisplay) ? "disabled" : ""}
-                            >${icons.power(14)}<span>Log out</span></button>
+                            >${icons.ban(14)}<span>Unpair</span></button>
                           </div>
                         </td>
                       </tr>`;

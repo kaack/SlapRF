@@ -545,6 +545,141 @@ func (e *Engine) EnqueueRadioNotice(target string, kind uint8, flags uint8, titl
 	return queued, snap, nil
 }
 
+// UnpairRadioHandset clears the paired `ELRSRadioUID` on matching pilot slot(s) and, if the handset
+// is currently online, queues a `RadioNoticeLogout` notice kicking it back to Step 2 sign-in.
+// Offline handset entries are pruned immediately. Refuses if any target handset is currently armed.
+func (e *Engine) UnpairRadioHandset(target, title, message string) (int, []string, domain.RadioLinkSnapshot, error) {
+	t := strings.TrimSpace(target)
+	if t == "" {
+		return 0, nil, domain.RadioLinkSnapshot{}, fmt.Errorf("target is required")
+	}
+	now := time.Now()
+
+	e.mu.Lock()
+	if e.radioHandsets == nil {
+		e.radioHandsets = make(map[string]*radioHandsetLiveEntry)
+	}
+
+	targetUIDs := e.resolveNoticeTargetUIDsLocked(t, now)
+	uidSet := make(map[string]bool, len(targetUIDs))
+	for _, u := range targetUIDs {
+		uidSet[u] = true
+	}
+
+	slotSet := make(map[int]bool)
+	low := strings.ToLower(t)
+	slotStr := strings.TrimPrefix(low, "slot:")
+	if slotNum, err := strconv.Atoi(slotStr); err == nil && slotNum > 0 && len(slotStr) <= 4 {
+		slotSet[slotNum] = true
+	}
+	for u := range uidSet {
+		if ent, ok := e.radioHandsets[u]; ok && ent.slotIndex > 0 {
+			slotSet[ent.slotIndex] = true
+		}
+	}
+	for _, p := range e.pilots {
+		pu := normalizeRadioLinkUID(p.ELRSRadioUID)
+		if slotSet[p.SlotIndex] || (pu != "" && uidSet[pu]) {
+			slotSet[p.SlotIndex] = true
+			if pu != "" && !uidSet[pu] {
+				uidSet[pu] = true
+				targetUIDs = append(targetUIDs, pu)
+			}
+		}
+	}
+	for u, ent := range e.radioHandsets {
+		if ent.slotIndex > 0 && slotSet[ent.slotIndex] && !uidSet[u] {
+			uidSet[u] = true
+			targetUIDs = append(targetUIDs, u)
+		}
+	}
+
+	if len(targetUIDs) == 0 && len(slotSet) == 0 {
+		snap := e.buildRadioLinkSnapshotLocked(now)
+		e.mu.Unlock()
+		return 0, nil, snap, fmt.Errorf("no matching handset found for %q", target)
+	}
+
+	for _, u := range targetUIDs {
+		if ent, ok := e.radioHandsets[u]; ok {
+			online := !ent.lastSeenWall.IsZero() && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout
+			if online && ent.armed {
+				snap := e.buildRadioLinkSnapshotLocked(now)
+				e.mu.Unlock()
+				return 0, nil, snap, fmt.Errorf("cannot unpair handset while pilot's quad is armed")
+			}
+		}
+	}
+
+	cleanTitle := strings.TrimSpace(title)
+	if cleanTitle == "" {
+		cleanTitle = "UNPAIRED"
+	}
+	if len(cleanTitle) > 12 {
+		cleanTitle = cleanTitle[:12]
+	}
+	cleanMsg := strings.TrimSpace(message)
+	if cleanMsg == "" {
+		cleanMsg = "Unpaired by Race Director"
+	}
+	if len(cleanMsg) > 40 {
+		cleanMsg = cleanMsg[:40]
+	}
+
+	var pilotsToClear []domain.PilotSlot
+	for _, p := range e.pilots {
+		if slotSet[p.SlotIndex] && strings.TrimSpace(p.ELRSRadioUID) != "" {
+			cp := p
+			cp.ELRSRadioUID = ""
+			pilotsToClear = append(pilotsToClear, cp)
+		}
+	}
+
+	unpairedCount := 0
+	for _, u := range targetUIDs {
+		ent, ok := e.radioHandsets[u]
+		if !ok {
+			unpairedCount++
+			continue
+		}
+		online := !ent.lastSeenWall.IsZero() && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout
+		if !online {
+			delete(e.radioHandsets, u)
+			unpairedCount++
+			continue
+		}
+		ent.slotIndex = 0
+		ent.loggedIn = false
+		ent.signedOutAdmin = true
+		ent.nextNoticeSeq = (ent.nextNoticeSeq % 250) + 1
+		ent.pendingNotice = &domain.RadioAdminNotice{
+			Seq:       ent.nextNoticeSeq,
+			Kind:      domain.RadioNoticeLogout,
+			Title:     cleanTitle,
+			Message:   cleanMsg,
+			HeldArmed: false,
+			CreatedAt: now.Format(time.RFC3339),
+		}
+		unpairedCount++
+	}
+	if unpairedCount == 0 && len(pilotsToClear) > 0 {
+		unpairedCount = len(pilotsToClear)
+	}
+	e.mu.Unlock()
+
+	for _, slot := range pilotsToClear {
+		_ = e.UpdatePilotSlot(slot)
+	}
+
+	e.mu.RLock()
+	snap := e.buildRadioLinkSnapshotLocked(time.Now())
+	subs := append([]EventSubscriber(nil), e.subscribers...)
+	e.mu.RUnlock()
+
+	e.notifyRadioLinkUpdated(snap, fmt.Sprintf("Unpaired %d handset(s)", unpairedCount), subs)
+	return unpairedCount, targetUIDs, snap, nil
+}
+
 func (e *Engine) resolveNoticeTargetUIDsLocked(target string, now time.Time) []string {
 	low := strings.ToLower(strings.TrimSpace(target))
 	seen := make(map[string]bool)
@@ -652,11 +787,6 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 		if u := normalizeRadioLinkUID(p.ELRSRadioUID); len(u) == 12 {
 			pilotByUID[u] = p
 		}
-		if u := normalizeRadioLinkUID(p.ELRSGogglesUID); len(u) == 12 {
-			if _, exists := pilotByUID[u]; !exists {
-				pilotByUID[u] = p
-			}
-		}
 	}
 
 	seenUID := make(map[string]bool)
@@ -740,9 +870,6 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 	// Append paired directory pilots whose handsets have not polled yet so admins can inspect roles & pairing.
 	for _, p := range e.pilots {
 		uid := normalizeRadioLinkUID(p.ELRSRadioUID)
-		if len(uid) != 12 {
-			uid = normalizeRadioLinkUID(p.ELRSGogglesUID)
-		}
 		if len(uid) != 12 || seenUID[uid] {
 			continue
 		}

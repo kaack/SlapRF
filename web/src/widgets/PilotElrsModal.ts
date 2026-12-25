@@ -40,6 +40,16 @@ export interface OpenPilotElrsModalOptions {
 }
 
 type BoolOverrideKey = "enabled" | "showStart" | "showLaps" | "showResults";
+type PilotLinkModalTab = "goggles" | "radio" | "roles";
+
+interface RoleEventRow {
+  key: string;
+  kind: "race" | "practice";
+  id: string;
+  name: string;
+  legacySlotIndex: number;
+  legacyRadioUid: string;
+}
 
 export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   if (activeElrsModalCleanup) {
@@ -52,67 +62,142 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     return;
   }
 
-  const globalCfg = opts.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
+  const getGlobalCfg = () => opts.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
   const getLinkScope = () =>
     resolvePilotLinkScope(
-      Boolean((opts.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG).enabled),
+      Boolean(getGlobalCfg().enabled),
       Boolean(opts.store.radioLink?.config?.enabled)
     );
   const initScope = getLinkScope();
+
+  let activeTab: PilotLinkModalTab =
+    !initScope.showGoggles && initScope.showRadio ? "radio" : "goggles";
   let gogglesInput = pilot.elrsGogglesUid ? formatElrsUidColon(pilot.elrsGogglesUid) : "";
-  const rawSavedRadio = pilot.elrsRadioUid || (!pilot.elrsGogglesUid ? pilot.elrsRadioUid : "") || "";
-  let separateRadio = Boolean(
-    pilot.elrsRadioUid && (!pilot.elrsGogglesUid || pilot.elrsRadioUid !== pilot.elrsGogglesUid)
-  );
-  let radioInput = separateRadio && rawSavedRadio ? formatElrsUidColon(rawSavedRadio) : "";
+  let radioInput = pilot.elrsRadioUid ? formatElrsUidColon(pilot.elrsRadioUid) : "";
   let overrides: ELRSBackpackOverrides = { ...(pilot.elrsOverrides ?? {}) };
   let saving = false;
   let testingOsd = false;
   let testingVtx = false;
   let revealGoggles = false;
   let revealRadio = false;
+  const roleDrafts = new Map<string, boolean>();
 
-  const readDirectorState = (): { slotIndex: number; radioUid: string; callsign: string } => {
-    const ctx = opts.directorContext;
-    if (!ctx) return { slotIndex: 0, radioUid: "", callsign: "" };
-    if (ctx.kind === "practice") {
-      const s = opts.store.practiceState?.sessions?.find((x) => x.sessionId === ctx.id) ?? opts.store.selectedPracticeSession;
-      return {
-        slotIndex: s?.directorSlotIndex ?? 0,
-        radioUid: s?.directorRadioUid ?? "",
-        callsign: s?.directorCallsign ?? "",
-      };
-    }
-    const r =
-      opts.store.eventState?.races?.find((x) => x.raceId === ctx.id) ??
-      (opts.store.raceState?.raceId === ctx.id ? opts.store.raceState : undefined);
-    return {
-      slotIndex: r?.directorSlotIndex ?? 0,
-      radioUid: r?.directorRadioUid ?? "",
-      callsign: r?.directorCallsign ?? "",
+  const buildOverridesSnapshot = (base: ELRSBackpackOverrides | undefined): ELRSBackpackOverrides => {
+    const nextOverrides: ELRSBackpackOverrides = {
+      ...(base ?? {}),
+      enabled: overrides.enabled,
+      osdRow: overrides.osdRow,
+      showStart: overrides.showStart,
+      showLaps: overrides.showLaps,
+      showResults: overrides.showResults,
+      vtxPowerMode: overrides.vtxPowerMode,
     };
+    for (const k of Object.keys(nextOverrides) as Array<keyof ELRSBackpackOverrides>) {
+      if (nextOverrides[k] === undefined) {
+        delete nextOverrides[k];
+      }
+    }
+    return nextOverrides;
   };
-  const initDir = readDirectorState();
-  const initialIsDirector =
-    Boolean(opts.directorContext) &&
-    isPilotEventDirector(
+
+  const collectRoleEvents = (): RoleEventRow[] => {
+    if (opts.directorContext) {
+      const ctx = opts.directorContext;
+      if (ctx.kind === "practice") {
+        const s =
+          opts.store.practiceState?.sessions?.find((x) => x.sessionId === ctx.id) ??
+          opts.store.selectedPracticeSession;
+        return [
+          {
+            key: `practice:${ctx.id}`,
+            kind: "practice",
+            id: ctx.id,
+            name: ctx.name || s?.name || "Practice session",
+            legacySlotIndex: s?.directorSlotIndex ?? 0,
+            legacyRadioUid: s?.directorRadioUid ?? "",
+          },
+        ];
+      }
+      const r =
+        opts.store.eventState?.races?.find((x) => x.raceId === ctx.id) ??
+        (opts.store.raceState?.raceId === ctx.id ? opts.store.raceState : undefined);
+      return [
+        {
+          key: `race:${ctx.id}`,
+          kind: "race",
+          id: ctx.id,
+          name: ctx.name || r?.config?.eventName || "Race event",
+          legacySlotIndex: r?.directorSlotIndex ?? 0,
+          legacyRadioUid: r?.directorRadioUid ?? "",
+        },
+      ];
+    }
+
+    const out: RoleEventRow[] = [];
+    const seenRaceIds = new Set<string>();
+    for (const r of opts.store.races) {
+      if (!r.raceId || seenRaceIds.has(r.raceId)) continue;
+      seenRaceIds.add(r.raceId);
+      out.push({
+        key: `race:${r.raceId}`,
+        kind: "race",
+        id: r.raceId,
+        name: r.config?.eventName || "Race event",
+        legacySlotIndex: r.directorSlotIndex ?? 0,
+        legacyRadioUid: r.directorRadioUid ?? "",
+      });
+    }
+    const activeRace = opts.store.raceState;
+    if (activeRace?.raceId && !seenRaceIds.has(activeRace.raceId)) {
+      seenRaceIds.add(activeRace.raceId);
+      out.push({
+        key: `race:${activeRace.raceId}`,
+        kind: "race",
+        id: activeRace.raceId,
+        name: activeRace.config?.eventName || "Race event",
+        legacySlotIndex: activeRace.directorSlotIndex ?? 0,
+        legacyRadioUid: activeRace.directorRadioUid ?? "",
+      });
+    }
+    for (const p of opts.store.practiceSessions) {
+      if (!p.sessionId) continue;
+      out.push({
+        key: `practice:${p.sessionId}`,
+        kind: "practice",
+        id: p.sessionId,
+        name: p.name || "Practice session",
+        legacySlotIndex: p.directorSlotIndex ?? 0,
+        legacyRadioUid: p.directorRadioUid ?? "",
+      });
+    }
+    return out;
+  };
+
+  const isStoredDirectorOnEvent = (ev: RoleEventRow): boolean => {
+    const latest = opts.store.pilot(opts.slotIndex) ?? pilot;
+    return isPilotEventDirector(
       opts.store.radioLink?.config?.eventDirectors,
-      opts.directorContext!.kind,
-      opts.directorContext!.id,
+      ev.kind,
+      ev.id,
       pilot.slotIndex,
-      initDir.slotIndex,
-      initDir.radioUid,
-      pilot.elrsRadioUid || pilot.elrsGogglesUid
+      ev.legacySlotIndex,
+      ev.legacyRadioUid,
+      latest.elrsRadioUid || latest.elrsGogglesUid
     );
-  let isDirectorVal = initialIsDirector;
+  };
+
+  const isDirectorOnEvent = (ev: RoleEventRow): boolean => {
+    if (roleDrafts.has(ev.key)) {
+      return Boolean(roleDrafts.get(ev.key));
+    }
+    return isStoredDirectorOnEvent(ev);
+  };
 
   const backdrop = document.createElement("div");
   backdrop.className = "slaprf-modal-backdrop";
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-modal", "true");
   backdrop.setAttribute("aria-label", `${initScope.title} for ${pilot.callsign}`);
-
-  const effectiveRadioText = (): string => (separateRadio ? radioInput : gogglesInput);
 
   const formatPreviewLabel = (rawInput: string, resolvedUid: string): string => {
     if (!resolvedUid) return "";
@@ -140,12 +225,14 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     </div>`;
 
   const renderModal = (): void => {
+    const globalCfg = getGlobalCfg();
     const scope = getLinkScope();
+    if (activeTab === "roles" && !scope.showRadio) {
+      activeTab = "goggles";
+    }
     backdrop.setAttribute("aria-label", `${scope.title} for ${pilot.callsign}`);
     const gRes = parseOrDeriveElrsUid(gogglesInput);
-    const rText = effectiveRadioText();
-    const rRes = parseOrDeriveElrsUid(rText);
-    const radioEditable = separateRadio;
+    const rRes = parseOrDeriveElrsUid(radioInput);
 
     const effEnabled = overrides.enabled ?? globalCfg.enabled;
     const effShowStart = overrides.showStart ?? globalCfg.showStart;
@@ -165,7 +252,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
     const defaultPowerLabel = globalCfg.vtxPowerMode === "keep" ? "Keep power" : "25 mW";
     const showGogglesClear = gogglesInput.length > 0;
-    const showRadioClear = rText.length > 0;
+    const showRadioClear = radioInput.length > 0;
 
     const hubConnected = hasConnectedElrsHub(opts.store);
     const osdTestTitle = !scope.showGoggles
@@ -179,115 +266,40 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
         ? "Connect a SlapRF timer before testing"
         : "Push a test VTX channel command to this Radio TX Backpack";
 
-    const gogglesFieldHtml = `
-          <div class="field">
-            <div class="elrs-field-head">
-              <span>Goggles</span>
-              <span class="elrs-uid-inline mono" data-elrs-goggles-preview>${esc(formatPreviewLabel(gogglesInput, gRes.uid))}</span>
-            </div>
-            <div class="elrs-input-row">
-              <div class="elrs-input-wrap ai-key-pass-wrap ${showGogglesClear ? "has-clear" : ""}" data-elrs-goggles-wrap>
-                <input
-                  type="text"
-                  class="input flasher-pass-input mono ${revealGoggles ? "" : "is-masked-key"}"
-                  data-elrs-goggles-input
-                  placeholder="Binding phrase or UID"
-                  value="${esc(gogglesInput)}"
-                  autocomplete="off"
-                  autocorrect="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                  data-lpignore="true"
-                  data-1p-ignore="true"
-                  data-bwignore="true"
-                  data-form-type="other"
-                />
-                <div class="ai-key-inline-actions">
-                  <button
-                    type="button"
-                    class="ai-key-inline-btn ai-key-clear-btn"
-                    data-elrs-clear-goggles
-                    title="Clear Goggles phrase or UID"
-                    aria-label="Clear Goggles phrase or UID"
-                    ${showGogglesClear ? "" : "hidden"}
-                  >${icons.close(14)}</button>
-                  <button
-                    type="button"
-                    class="ai-key-inline-btn"
-                    data-elrs-toggle-reveal-goggles
-                    title="${revealGoggles ? "Hide Goggles phrase or UID" : "Show Goggles phrase or UID"}"
-                    aria-label="${revealGoggles ? "Hide Goggles phrase or UID" : "Show Goggles phrase or UID"}"
-                  >${revealGoggles ? icons.eyeOff(15) : icons.eye(15)}</button>
-                </div>
-              </div>
-              <button
+    const tabsHtml = `
+      <div class="segmented elrs-modal-tabs" role="tablist" aria-label="SlapRF Link sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected="${activeTab === "goggles" ? "true" : "false"}"
+          class="${activeTab === "goggles" ? "is-active" : ""}"
+          data-elrs-tab="goggles"
+        >Goggles</button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected="${activeTab === "radio" ? "true" : "false"}"
+          class="${activeTab === "radio" ? "is-active" : ""}"
+          data-elrs-tab="radio"
+        >Radio</button>
+        ${
+          scope.showRadio
+            ? `<button
                 type="button"
-                class="btn"
-                data-elrs-test-osd
-                ${!scope.showGoggles || !gRes.uid || testingOsd || !hubConnected ? "disabled" : ""}
-                title="${esc(osdTestTitle)}"
-              >
-                <span>${testingOsd ? "Sending…" : "Test"}</span>
-              </button>
-            </div>
-          </div>`;
+                role="tab"
+                aria-selected="${activeTab === "roles" ? "true" : "false"}"
+                class="${activeTab === "roles" ? "is-active" : ""}"
+                data-elrs-tab="roles"
+              >Roles</button>`
+            : ""
+        }
+      </div>`;
 
-    const radioFieldHtml = `
-          <div class="field" data-elrs-radio-wrap>
-            <div class="elrs-field-head">
-              <span>Radio TX</span>
-              <span class="elrs-uid-inline mono" data-elrs-radio-preview>${esc(formatPreviewLabel(rText, rRes.uid))}</span>
-            </div>
-            <div class="elrs-input-row">
-              <div class="elrs-input-wrap ai-key-pass-wrap ${showRadioClear ? "has-clear" : ""}" data-elrs-radio-pass-wrap>
-                <input
-                  type="text"
-                  class="input flasher-pass-input mono ${!radioEditable ? "is-synced-radio" : ""} ${revealRadio ? "" : "is-masked-key"}"
-                  data-elrs-radio-input
-                  ${!radioEditable ? "readonly" : ""}
-                  placeholder="Binding phrase or UID"
-                  value="${esc(rText)}"
-                  autocomplete="off"
-                  autocorrect="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                  data-lpignore="true"
-                  data-1p-ignore="true"
-                  data-bwignore="true"
-                  data-form-type="other"
-                />
-                <div class="ai-key-inline-actions">
-                  <button
-                    type="button"
-                    class="ai-key-inline-btn ai-key-clear-btn"
-                    data-elrs-clear-radio
-                    title="${radioEditable ? "Clear Radio TX phrase or UID" : "Clear to enter a separate Radio TX phrase or UID"}"
-                    aria-label="Clear Radio TX phrase or UID"
-                    ${showRadioClear ? "" : "hidden"}
-                  >${icons.close(14)}</button>
-                  <button
-                    type="button"
-                    class="ai-key-inline-btn"
-                    data-elrs-toggle-reveal-radio
-                    title="${revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
-                    aria-label="${revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
-                  >${revealRadio ? icons.eyeOff(15) : icons.eye(15)}</button>
-                </div>
-              </div>
-              <button
-                type="button"
-                class="btn"
-                data-elrs-test-vtx
-                ${!scope.showRadio || !rRes.uid || testingVtx || !hubConnected ? "disabled" : ""}
-                title="${esc(vtxTestTitle)}"
-              >
-                <span>${testingVtx ? "Sending…" : "Test"}</span>
-              </button>
-            </div>
-          </div>`;
-
-    const gogglesOverridesHtml = scope.showGoggles
-      ? `
+    let tabBodyHtml = "";
+    if (activeTab === "goggles") {
+      const gogglesOverridesHtml = scope.showGoggles
+        ? `
+          <div class="elrs-overrides-grid" data-elrs-pilot-overrides>
             <div class="elrs-setting-line">
               <span>Goggles Link</span>
               ${renderSegToggle("enabled", effEnabled)}
@@ -317,11 +329,67 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
                 <span>Finish results</span>
                 ${renderSegToggle("showResults", effShowResults)}
               </div>
-            </div>`
-      : "";
+            </div>
+          </div>`
+        : `<p class="elrs-tab-disabled-note">Enable Goggles Link in Settings to configure HDZero OSD callouts.</p>`;
 
-    const vtxPowerHtml = scope.showRadio
-      ? `
+      tabBodyHtml = `
+        <div class="field">
+          <div class="elrs-field-head">
+            <span>Goggles UID</span>
+            <span class="elrs-uid-inline mono" data-elrs-goggles-preview>${esc(formatPreviewLabel(gogglesInput, gRes.uid))}</span>
+          </div>
+          <div class="elrs-input-row">
+            <div class="elrs-input-wrap ai-key-pass-wrap ${showGogglesClear ? "has-clear" : ""}" data-elrs-goggles-wrap>
+              <input
+                type="text"
+                class="input flasher-pass-input mono ${revealGoggles ? "" : "is-masked-key"}"
+                data-elrs-goggles-input
+                placeholder="Binding phrase or UID"
+                value="${esc(gogglesInput)}"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
+              />
+              <div class="ai-key-inline-actions">
+                <button
+                  type="button"
+                  class="ai-key-inline-btn ai-key-clear-btn"
+                  data-elrs-clear-goggles
+                  title="Clear Goggles phrase or UID"
+                  aria-label="Clear Goggles phrase or UID"
+                  ${showGogglesClear ? "" : "hidden"}
+                >${icons.close(14)}</button>
+                <button
+                  type="button"
+                  class="ai-key-inline-btn"
+                  data-elrs-toggle-reveal-goggles
+                  title="${revealGoggles ? "Hide Goggles phrase or UID" : "Show Goggles phrase or UID"}"
+                  aria-label="${revealGoggles ? "Hide Goggles phrase or UID" : "Show Goggles phrase or UID"}"
+                >${revealGoggles ? icons.eyeOff(15) : icons.eye(15)}</button>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn"
+              data-elrs-test-osd
+              ${!scope.showGoggles || !gRes.uid || testingOsd || !hubConnected ? "disabled" : ""}
+              title="${esc(osdTestTitle)}"
+            >
+              <span>${testingOsd ? "Sending…" : "Test"}</span>
+            </button>
+          </div>
+        </div>
+        ${gogglesOverridesHtml}`;
+    } else if (activeTab === "radio") {
+      const radioSettingsHtml = scope.showRadio
+        ? `
+          <div class="elrs-overrides-grid" data-elrs-pilot-overrides>
             <div class="elrs-setting-line" data-elrs-vtx-power-line>
               <span>VTX push power</span>
               <div class="elrs-setting-select">
@@ -331,25 +399,105 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
                   <option value="25mw" ${ovPower === "25mw" ? "selected" : ""}>Set 25 mW</option>
                 </select>
               </div>
-            </div>`
-      : "";
+            </div>
+          </div>`
+        : `<p class="elrs-tab-disabled-note">Enable Radio Link in Settings to configure VTX channel pushes and handset options.</p>`;
 
-    const directorHtml =
-      scope.showRadio && opts.directorContext
-        ? `
-            <div class="elrs-setting-line" data-elrs-director-line>
-              <span>Director</span>
-              <div class="scope-tune-seg elrs-seg" role="radiogroup" aria-label="Director role">
-                <button type="button" role="radio" aria-checked="${!isDirectorVal}" class="scope-tune-seg-btn ${!isDirectorVal ? "is-active" : ""}" data-elrs-dir-seg="false">Off</button>
-                <button type="button" role="radio" aria-checked="${isDirectorVal}" class="scope-tune-seg-btn ${isDirectorVal ? "is-active" : ""}" data-elrs-dir-seg="true">On</button>
+      tabBodyHtml = `
+        <div class="field" data-elrs-radio-wrap>
+          <div class="elrs-field-head">
+            <span>Radio TX UID</span>
+            <span class="elrs-uid-inline mono" data-elrs-radio-preview>${esc(formatPreviewLabel(radioInput, rRes.uid))}</span>
+          </div>
+          <div class="elrs-input-row">
+            <div class="elrs-input-wrap ai-key-pass-wrap ${showRadioClear ? "has-clear" : ""}" data-elrs-radio-pass-wrap>
+              <input
+                type="text"
+                class="input flasher-pass-input mono ${revealRadio ? "" : "is-masked-key"}"
+                data-elrs-radio-input
+                placeholder="Binding phrase or UID"
+                value="${esc(radioInput)}"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
+              />
+              <div class="ai-key-inline-actions">
+                <button
+                  type="button"
+                  class="ai-key-inline-btn ai-key-clear-btn"
+                  data-elrs-clear-radio
+                  title="Clear Radio TX phrase or UID"
+                  aria-label="Clear Radio TX phrase or UID"
+                  ${showRadioClear ? "" : "hidden"}
+                >${icons.close(14)}</button>
+                <button
+                  type="button"
+                  class="ai-key-inline-btn"
+                  data-elrs-toggle-reveal-radio
+                  title="${revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
+                  aria-label="${revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
+                >${revealRadio ? icons.eyeOff(15) : icons.eye(15)}</button>
               </div>
-            </div>`
-        : "";
-
-    const settingsGridHtml =
-      gogglesOverridesHtml || vtxPowerHtml || directorHtml
-        ? `<div class="elrs-overrides-grid" data-elrs-pilot-overrides>${gogglesOverridesHtml}${vtxPowerHtml}${directorHtml}</div>`
-        : "";
+            </div>
+            <button
+              type="button"
+              class="btn"
+              data-elrs-test-vtx
+              ${!scope.showRadio || !rRes.uid || testingVtx || !hubConnected ? "disabled" : ""}
+              title="${esc(vtxTestTitle)}"
+            >
+              <span>${testingVtx ? "Sending…" : "Test"}</span>
+            </button>
+          </div>
+        </div>
+        ${radioSettingsHtml}`;
+    } else {
+      const roleEvents = collectRoleEvents();
+      if (roleEvents.length === 0) {
+        tabBodyHtml = `<div class="empty" data-elrs-roles-panel>No races or practice sessions created yet.</div>`;
+      } else if (opts.directorContext) {
+        const ev = roleEvents[0];
+        const isDir = isDirectorOnEvent(ev);
+        tabBodyHtml = `
+          <div class="elrs-overrides-grid" data-elrs-roles-panel>
+            <div class="elrs-setting-line elrs-role-event-row" data-elrs-director-line data-elrs-role-event="${esc(ev.key)}">
+              <div class="elrs-role-event-meta">
+                <span class="elrs-role-event-name">Director</span>
+                <span class="elrs-role-event-sub">${esc(ev.name)}</span>
+              </div>
+              <div class="scope-tune-seg elrs-seg" role="radiogroup" aria-label="Director role">
+                <button type="button" role="radio" aria-checked="${!isDir}" class="scope-tune-seg-btn ${!isDir ? "is-active" : ""}" data-elrs-dir-seg="false" data-elrs-event-dir="${esc(ev.key)}:false">Off</button>
+                <button type="button" role="radio" aria-checked="${isDir}" class="scope-tune-seg-btn ${isDir ? "is-active" : ""}" data-elrs-dir-seg="true" data-elrs-event-dir="${esc(ev.key)}:true">On</button>
+              </div>
+            </div>
+          </div>`;
+      } else {
+        tabBodyHtml = `
+          <div class="elrs-overrides-grid" data-elrs-roles-panel>
+            ${roleEvents
+              .map((ev) => {
+                const isDir = isDirectorOnEvent(ev);
+                return `
+                  <div class="elrs-setting-line elrs-role-event-row" data-elrs-role-event="${esc(ev.key)}">
+                    <div class="elrs-role-event-title">
+                      <span class="elrs-role-event-name">${esc(ev.name)}</span>
+                      <span class="badge">${ev.kind === "race" ? "Race" : "Practice"}</span>
+                    </div>
+                    <div class="scope-tune-seg elrs-seg" role="radiogroup" aria-label="Director for ${esc(ev.name)}">
+                      <button type="button" role="radio" aria-checked="${!isDir}" class="scope-tune-seg-btn ${!isDir ? "is-active" : ""}" data-elrs-event-dir="${esc(ev.key)}:false">Off</button>
+                      <button type="button" role="radio" aria-checked="${isDir}" class="scope-tune-seg-btn ${isDir ? "is-active" : ""}" data-elrs-event-dir="${esc(ev.key)}:true">On</button>
+                    </div>
+                  </div>`;
+              })
+              .join("")}
+          </div>`;
+      }
+    }
 
     backdrop.innerHTML = `
       <div class="slaprf-modal card elrs-pilot-modal" role="document">
@@ -358,14 +506,13 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
             <span class="dot" style="--c:${esc(pilot.color)}"></span>
             <h3>${esc(pilot.callsign)} · ${esc(scope.title)}</h3>
           </div>
-          <button type="button" class="btn btn-ghost btn-xs" data-elrs-cancel aria-label="Close">
+          <button type="button" class="btn btn-ghost btn-xs" data-elrs-close data-elrs-cancel aria-label="Close" ${saving ? "disabled" : ""}>
             ${icons.close(15)}
           </button>
         </div>
         <div class="slaprf-modal-body elrs-modal-body">
-          ${gogglesFieldHtml}
-          ${radioFieldHtml}
-          ${settingsGridHtml}
+          ${tabsHtml}
+          ${tabBodyHtml}
         </div>
         <div class="slaprf-modal-foot elrs-clean-foot">
           <div class="elrs-modal-foot-right">
@@ -381,7 +528,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
   renderModal();
 
-  const unsubStore = opts.store.subscribe(["status", "config", "sim"], () => {
+  const unsubStore = opts.store.subscribe(["status", "config", "sim", "race", "practice"], () => {
     syncDomInputsAndPreviews();
   });
 
@@ -398,8 +545,73 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   };
   activeElrsModalCleanup = cleanup;
 
+  const doSave = async (): Promise<void> => {
+    if (saving) return;
+    const scope = getLinkScope();
+    const latest = opts.store.pilot(opts.slotIndex) ?? pilot;
+    const nextGoggles = parseOrDeriveElrsUid(gogglesInput).uid;
+    const nextRadio = parseOrDeriveElrsUid(radioInput).uid;
+    const nextOverrides = buildOverridesSnapshot(latest.elrsOverrides);
+
+    saving = true;
+    const saveBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-save]");
+    if (saveBtn) saveBtn.disabled = true;
+    try {
+      await opts.api.updatePilotSlot({
+        ...latest,
+        elrsGogglesUid: nextGoggles,
+        elrsRadioUid: nextRadio,
+        elrsOverrides: nextOverrides,
+      });
+
+      if (scope.showRadio && roleDrafts.size > 0) {
+        const allEvents = collectRoleEvents();
+        const curMap: Record<string, number[]> = {};
+        for (const [k, arr] of Object.entries(opts.store.radioLink?.config?.eventDirectors ?? {})) {
+          curMap[k] = [...arr];
+        }
+        const changedEvents: Array<{ ev: RoleEventRow; firstSlot: number }> = [];
+        for (const [evKey, nextEnabled] of roleDrafts.entries()) {
+          const ev = allEvents.find((x) => x.key === evKey);
+          if (!ev || isStoredDirectorOnEvent(ev) === nextEnabled) continue;
+          const slotsSet = new Set<number>(curMap[evKey] ?? []);
+          if (ev.legacySlotIndex > 0 && !(evKey in (opts.store.radioLink?.config?.eventDirectors ?? {}))) {
+            slotsSet.add(ev.legacySlotIndex);
+          }
+          if (nextEnabled) {
+            slotsSet.add(pilot.slotIndex);
+          } else {
+            slotsSet.delete(pilot.slotIndex);
+          }
+          const nextSlots = Array.from(slotsSet).sort((a, b) => a - b);
+          if (nextSlots.length > 0) {
+            curMap[evKey] = nextSlots;
+          } else {
+            delete curMap[evKey];
+          }
+          changedEvents.push({ ev, firstSlot: nextSlots[0] ?? 0 });
+        }
+        if (changedEvents.length > 0) {
+          await updateRadioLinkRoles(opts.api, opts.store, {
+            globalDirectorSlots: [],
+            eventDirectors: curMap,
+          });
+          for (const item of changedEvents) {
+            await opts.api.setSessionDirector(item.ev.kind, item.ev.id, item.firstSlot);
+          }
+        }
+      }
+      cleanup();
+    } catch (err) {
+      saving = false;
+      if (saveBtn) saveBtn.disabled = false;
+      showToast(err instanceof Error ? err.message : String(err), "error");
+    }
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === "Escape") {
+      if (saving) return;
       e.preventDefault();
       e.stopPropagation();
       cleanup();
@@ -452,20 +664,13 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       if (lbl) lbl.textContent = testingOsd ? "Sending…" : "Test";
     }
 
-    const rText = effectiveRadioText();
-    const rRes = parseOrDeriveElrsUid(rText);
-    const radioEditable = separateRadio;
-    if (rWrapEl) rWrapEl.classList.toggle("has-clear", rText.length > 0);
+    const rRes = parseOrDeriveElrsUid(radioInput);
+    if (rWrapEl) rWrapEl.classList.toggle("has-clear", radioInput.length > 0);
     if (rInpEl) {
-      if (!radioEditable && rInpEl.value !== rText) {
-        rInpEl.value = rText;
-      }
-      rInpEl.readOnly = !radioEditable;
-      rInpEl.classList.toggle("is-synced-radio", !radioEditable);
       rInpEl.classList.toggle("is-masked-key", !revealRadio);
     }
-    if (rPrevEl) rPrevEl.textContent = formatPreviewLabel(rText, rRes.uid);
-    if (rClearBtn) rClearBtn.hidden = rText.length === 0;
+    if (rPrevEl) rPrevEl.textContent = formatPreviewLabel(radioInput, rRes.uid);
+    if (rClearBtn) rClearBtn.hidden = radioInput.length === 0;
     if (rRevealBtn) {
       rRevealBtn.innerHTML = revealRadio ? icons.eyeOff(15) : icons.eye(15);
       const label = revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID";
@@ -481,94 +686,6 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
           : "Push a test VTX channel command to this Radio TX Backpack";
       const lbl = testVtxBtn.querySelector("span");
       if (lbl) lbl.textContent = testingVtx ? "Sending…" : "Test";
-    }
-  };
-
-  const unlockRadioInput = (clearValue: boolean): void => {
-    const rInpEl = backdrop.querySelector<HTMLInputElement>("[data-elrs-radio-input]");
-    separateRadio = true;
-    radioInput = clearValue ? "" : gogglesInput;
-    if (rInpEl) {
-      rInpEl.readOnly = false;
-      rInpEl.value = radioInput;
-      syncDomInputsAndPreviews();
-      rInpEl.focus();
-      if (!clearValue && radioInput.length > 0) {
-        rInpEl.select();
-      }
-    } else {
-      syncDomInputsAndPreviews();
-    }
-  };
-
-  const doSave = async (): Promise<void> => {
-    if (saving) return;
-    const scope = getLinkScope();
-    const latest = opts.store.pilot(opts.slotIndex) ?? pilot;
-    const nextGoggles = parseOrDeriveElrsUid(gogglesInput).uid;
-    let nextRadio = !separateRadio ? "" : parseOrDeriveElrsUid(radioInput).uid;
-    if (nextRadio && nextRadio === nextGoggles) {
-      nextRadio = "";
-    }
-    const nextOverrides: ELRSBackpackOverrides = { ...(latest.elrsOverrides ?? {}) };
-    if (scope.showGoggles) {
-      nextOverrides.enabled = overrides.enabled;
-      nextOverrides.osdRow = overrides.osdRow;
-      nextOverrides.showStart = overrides.showStart;
-      nextOverrides.showLaps = overrides.showLaps;
-      nextOverrides.showResults = overrides.showResults;
-    }
-    if (scope.showRadio) {
-      nextOverrides.vtxPowerMode = overrides.vtxPowerMode;
-    }
-    for (const k of Object.keys(nextOverrides) as Array<keyof ELRSBackpackOverrides>) {
-      if (nextOverrides[k] === undefined) {
-        delete nextOverrides[k];
-      }
-    }
-    saving = true;
-    const saveBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-save]");
-    if (saveBtn) saveBtn.disabled = true;
-    try {
-      await opts.api.updatePilotSlot({
-        ...latest,
-        elrsGogglesUid: nextGoggles,
-        elrsRadioUid: nextRadio,
-        elrsOverrides: nextOverrides,
-      });
-      if (scope.showRadio && opts.directorContext && isDirectorVal !== initialIsDirector) {
-        const ctx = opts.directorContext;
-        const evKey = `${ctx.kind}:${ctx.id}`;
-        const curMap: Record<string, number[]> = {};
-        for (const [k, arr] of Object.entries(opts.store.radioLink?.config?.eventDirectors ?? {})) {
-          curMap[k] = [...arr];
-        }
-        const slotsSet = new Set<number>(curMap[evKey] ?? []);
-        if (initDir.slotIndex > 0) {
-          slotsSet.add(initDir.slotIndex);
-        }
-        if (isDirectorVal) {
-          slotsSet.add(pilot.slotIndex);
-        } else {
-          slotsSet.delete(pilot.slotIndex);
-        }
-        const nextSlots = Array.from(slotsSet).sort((a, b) => a - b);
-        if (nextSlots.length > 0) {
-          curMap[evKey] = nextSlots;
-        } else {
-          delete curMap[evKey];
-        }
-        await updateRadioLinkRoles(opts.api, opts.store, {
-          globalDirectorSlots: [],
-          eventDirectors: curMap,
-        });
-        await opts.api.setSessionDirector(ctx.kind, ctx.id, nextSlots[0] ?? 0);
-      }
-      cleanup();
-    } catch (err) {
-      saving = false;
-      if (saveBtn) saveBtn.disabled = false;
-      showToast(err instanceof Error ? err.message : String(err), "error");
     }
   };
 
@@ -593,7 +710,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
   const doTestVtx = async (): Promise<void> => {
     if (testingVtx) return;
-    const rRes = parseOrDeriveElrsUid(effectiveRadioText());
+    const rRes = parseOrDeriveElrsUid(radioInput);
     if (!rRes.uid) return;
     testingVtx = true;
     syncDomInputsAndPreviews();
@@ -617,25 +734,8 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       gogglesInput = t.value;
       syncDomInputsAndPreviews();
     } else if (t.hasAttribute("data-elrs-radio-input")) {
-      separateRadio = true;
       radioInput = t.value;
       syncDomInputsAndPreviews();
-    }
-  });
-
-  backdrop.addEventListener("focusout", (e) => {
-    const t = e.target;
-    if (!(t instanceof HTMLInputElement) || !t.hasAttribute("data-elrs-radio-input")) return;
-    const related = (e as FocusEvent).relatedTarget as HTMLElement | null;
-    if (related && (related.closest("[data-elrs-clear-radio]") || related.closest("[data-elrs-toggle-reveal-radio]"))) return;
-    if (separateRadio) {
-      const trimmedRadio = radioInput.trim();
-      const trimmedGoggles = gogglesInput.trim();
-      if ((trimmedRadio === "" && trimmedGoggles !== "") || (trimmedRadio !== "" && trimmedRadio === trimmedGoggles)) {
-        separateRadio = false;
-        radioInput = "";
-        syncDomInputsAndPreviews();
-      }
     }
   });
 
@@ -663,8 +763,17 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   backdrop.addEventListener("click", (e) => {
     const t = e.target as HTMLElement | null;
     if (!t) return;
-    if (t === backdrop || t.closest("[data-elrs-cancel]")) {
+    if ((t === backdrop || t.closest("[data-elrs-cancel]")) && !saving) {
       cleanup();
+      return;
+    }
+    const tabBtn = t.closest<HTMLButtonElement>("[data-elrs-tab]");
+    if (tabBtn && tabBtn.dataset.elrsTab) {
+      const nextTab = tabBtn.dataset.elrsTab as PilotLinkModalTab;
+      if (nextTab !== activeTab) {
+        activeTab = nextTab;
+        renderModal();
+      }
       return;
     }
     if (t.closest("[data-elrs-toggle-reveal-goggles]")) {
@@ -688,15 +797,18 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       return;
     }
     if (t.closest("[data-elrs-clear-radio]")) {
-      unlockRadioInput(true);
-      return;
-    }
-    if (t.hasAttribute("data-elrs-radio-input") && !separateRadio) {
-      unlockRadioInput(false);
+      radioInput = "";
+      const rInp = backdrop.querySelector<HTMLInputElement>("[data-elrs-radio-input]");
+      if (rInp) {
+        rInp.value = "";
+        rInp.focus();
+      }
+      syncDomInputsAndPreviews();
       return;
     }
     const segBtn = t.closest<HTMLButtonElement>("[data-elrs-ov-seg]");
     if (segBtn && segBtn.dataset.elrsOvSeg) {
+      const globalCfg = getGlobalCfg();
       const [rawKey, rawVal] = segBtn.dataset.elrsOvSeg.split(":");
       const key = rawKey as BoolOverrideKey;
       const nextVal = rawVal === "true";
@@ -708,10 +820,16 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       renderModal();
       return;
     }
-    const dirSegBtn = t.closest<HTMLButtonElement>("[data-elrs-dir-seg]");
-    if (dirSegBtn && dirSegBtn.dataset.elrsDirSeg) {
-      isDirectorVal = dirSegBtn.dataset.elrsDirSeg === "true";
-      renderModal();
+    const evDirBtn = t.closest<HTMLButtonElement>("[data-elrs-event-dir]");
+    if (evDirBtn && evDirBtn.dataset.elrsEventDir) {
+      const raw = evDirBtn.dataset.elrsEventDir;
+      const sep = raw.lastIndexOf(":");
+      if (sep > 0) {
+        const evKey = raw.slice(0, sep);
+        const nextVal = raw.slice(sep + 1) === "true";
+        roleDrafts.set(evKey, nextVal);
+        renderModal();
+      }
       return;
     }
     if (t.closest("[data-elrs-save]")) {
@@ -732,7 +850,6 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     backdrop.querySelector<HTMLInputElement>("[data-elrs-goggles-input]") ??
     backdrop.querySelector<HTMLInputElement>("[data-elrs-radio-input]");
   firstInput?.focus();
-  firstInput?.select();
 }
 
 export interface PushVtxModalSeatItem {
