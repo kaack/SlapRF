@@ -625,28 +625,19 @@ func (s *Server) resolvePilotSlotByUID(uid string) int {
 }
 
 func (s *Server) isSeatReady(heatID string, slotIndex int) bool {
-	if heatID == "" || slotIndex <= 0 {
+	eng := s.activeEngine()
+	if eng == nil {
 		return false
 	}
-	s.radioMu.Lock()
-	defer s.radioMu.Unlock()
-	s.ensureRadioMapsLocked()
-	return s.radioReadyBySeat[fmt.Sprintf("%s:%d", heatID, slotIndex)]
+	return eng.IsPilotSeatReady(heatID, slotIndex)
 }
 
 func (s *Server) setSeatReady(heatID string, slotIndex int, ready bool) {
-	if heatID == "" || slotIndex <= 0 {
+	eng := s.activeEngine()
+	if eng == nil {
 		return
 	}
-	s.radioMu.Lock()
-	defer s.radioMu.Unlock()
-	s.ensureRadioMapsLocked()
-	key := fmt.Sprintf("%s:%d", heatID, slotIndex)
-	if ready {
-		s.radioReadyBySeat[key] = true
-	} else {
-		delete(s.radioReadyBySeat, key)
-	}
+	eng.SetPilotSeatReady(heatID, slotIndex, ready)
 }
 
 type radioCmdErrorRecorder struct {
@@ -916,6 +907,7 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 	eng := s.activeEngine()
 	mux := s.internalRadioMux()
 	var cmdErr radioCmdErrorRecorder
+	didMutate := false
 
 	dispatch := func(method, path string, payload any) int {
 		var body []byte
@@ -941,6 +933,8 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			}
 			t, d := formatRadioCmdError(cmd, rec.Code, rawMsg)
 			cmdErr.set(rec.Code, t, d)
+		} else if method != http.MethodGet && method != http.MethodHead {
+			didMutate = true
 		}
 		return rec.Code
 	}
@@ -2105,20 +2099,32 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		rs := eng.RaceSnapshot()
 		if isOQ, auto, away, queued := radioRaceQueueInfo(&rs, mySlot); isOQ || (rs.RaceID != "" && !rs.Generated) {
 			if wantLeave || (!wantJoin && queued != nil) {
+				leftHeatID := ""
 				if queued != nil {
+					leftHeatID = queued.ID
 					s.pilotLeaveUpcomingHeats(dispatch, mySlot)
 				}
 				if auto && !away {
 					// Step away so auto re-queue skips this pilot until they tap I'M READY again
 					dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", mySlot), map[string]any{"attendance": "away"})
 				}
+				if cmdErr.status == 0 {
+					eng.PublishRadioRaceEvent("pilot_unqueued", leftHeatID, mySlot, "")
+				}
 			} else {
 				// Queue up for the next open heat (re-activating the pilot if they had stepped away)
 				s.pilotQuickJoinUpcomingHeat(dispatch, &cmdErr, mySlot)
+				if cmdErr.status == 0 {
+					rsAfter := eng.RaceSnapshot()
+					_, _, _, qAfter := radioRaceQueueInfo(&rsAfter, mySlot)
+					qHeatID := ""
+					if qAfter != nil {
+						qHeatID = qAfter.ID
+					}
+					eng.PublishRadioRaceEvent("pilot_queued", qHeatID, mySlot, "")
+				}
 			}
-			if s.hooks.OnMutation != nil {
-				s.hooks.OnMutation()
-			}
+			didMutate = true
 			break
 		}
 		if h, _, _ := findPilotNextRaceHeat(&rs, mySlot); h != nil {
@@ -2129,9 +2135,7 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 				nowReady = false
 			}
 			s.setSeatReady(h.ID, mySlot, nowReady)
-			if s.hooks.OnMutation != nil {
-				s.hooks.OnMutation()
-			}
+			didMutate = true
 		} else {
 			cmdErr.set(http.StatusConflict, "NOT IN A HEAT", "The Race Director has not seated you in an upcoming heat yet")
 		}
@@ -2476,6 +2480,8 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			s.ensurePilotInPractice(dispatch, radioBFFDisplayPractice(&pm), mySlot)
 		} else {
 			s.checkInAndSeatRacePilot(mux, mySlot)
+			eng.PublishRadioRaceEvent("pilot_checked_in", "", mySlot, "")
+			didMutate = true
 		}
 
 	case 0x4F: // PILOT_PRAC_DELETE_OWN_LAP (arg0=lo, arg1=hi; uses director lap filter slot if set, else caller's own slot)
@@ -2533,6 +2539,10 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			curPage = radioPagePracPilotHist
 			curOff = 0x80
 		}
+	}
+
+	if didMutate && s.hooks.OnMutation != nil {
+		s.hooks.OnMutation()
 	}
 
 	return curPage, curOff, cmdErr.title, cmdErr.detail, cmdErr.status

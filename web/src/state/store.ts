@@ -3146,6 +3146,16 @@ export class AppStore {
     if (eventState) {
       this._eventState = normalizeEventState(eventState);
     }
+    if (announcement && announcement.heatId && (announcement.slotIndex ?? 0) > 0) {
+      const key = `${announcement.heatId}:${announcement.slotIndex}`;
+      if (announcement.kind === "pilot_ready") {
+        this._pilotReadySeats = { ...this._pilotReadySeats, [key]: true };
+      } else if (announcement.kind === "pilot_unready") {
+        const next = { ...this._pilotReadySeats };
+        delete next[key];
+        this._pilotReadySeats = next;
+      }
+    }
     this._lastRaceSyncPerfMs = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (serverTimestampUs && serverTimestampUs > 0) {
       if (serverTimestampUs > this._latestTimestampUs) {

@@ -157,6 +157,7 @@ type Engine struct {
 	elrsBackpack           domain.ELRSBackpackConfig
 	elrsDispatcher         *elrsosd.Dispatcher
 	radioPresence          map[int]radioPilotPresence
+	pilotReadyBySeat       map[string]bool
 	radioClaimSeq          uint64
 	liveSigRings           map[uint8]*gateLiveSignalRing
 	subscribers            []EventSubscriber

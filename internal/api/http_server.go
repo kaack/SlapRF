@@ -551,18 +551,11 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) snapshotPilotReadySeats() map[string]bool {
-	s.radioMu.Lock()
-	defer s.radioMu.Unlock()
-	if len(s.radioReadyBySeat) == 0 {
+	eng := s.activeEngine()
+	if eng == nil {
 		return nil
 	}
-	out := make(map[string]bool, len(s.radioReadyBySeat))
-	for k, v := range s.radioReadyBySeat {
-		if v {
-			out[k] = true
-		}
-	}
-	return out
+	return eng.PilotReadySeatsSnapshot()
 }
 
 func (s *Server) buildFullStateResponse() FullStateResponse {

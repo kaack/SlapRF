@@ -518,6 +518,33 @@ describe("views/RacesView — Directory, Per-Canvas Lock State & Race Control Hi
         `tr[data-seat-slot='${readySlot}'] .is-table-status-pill .rc-lbl-full`
       );
       expect(clearedPilotStatus?.textContent?.trim()).toBe("Staged");
+      // Direct real-time `/v1/ws/stream` "race" event (`pilot_ready` / `pilot_unready`) updates UI immediately without polling
+      store.ingestRace(readyTimerRace, store.eventState, {
+        kind: "pilot_ready" as never,
+        heatId: "Q1-H2",
+        slotIndex: readySlot,
+        callsign: "Pilot",
+      });
+      expect(
+        root
+          .querySelector<HTMLElement>(
+            `tr[data-seat-slot='${readySlot}'] .is-table-status-pill .rc-lbl-full`
+          )
+          ?.textContent?.trim()
+      ).toBe("Ready");
+      store.ingestRace(readyTimerRace, store.eventState, {
+        kind: "pilot_unready" as never,
+        heatId: "Q1-H2",
+        slotIndex: readySlot,
+        callsign: "Pilot",
+      });
+      expect(
+        root
+          .querySelector<HTMLElement>(
+            `tr[data-seat-slot='${readySlot}'] .is-table-status-pill .rc-lbl-full`
+          )
+          ?.textContent?.trim()
+      ).toBe("Staged");
       // Start Heat remains enabled even when only some pilots have marked themselves Ready
       cockpit().querySelector<HTMLButtonElement>("[data-ctrl='start']")!.click();
       await flushMicrotasks();

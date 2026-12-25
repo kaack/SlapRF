@@ -237,8 +237,10 @@ func (f *engineStreamForwarder) OnRaceUpdated(state domain.RaceTournamentState, 
 	f.stateMu.Lock()
 	defer f.stateMu.Unlock()
 	var serverTsUs uint64
+	var pilotReadySeats map[string]bool
 	if f.engine != nil {
 		state, eventState, serverTsUs = f.engine.LiveRaceStreamSnapshot()
+		pilotReadySeats = f.engine.PilotReadySeatsSnapshot()
 	}
 	if f.isAllowed() {
 		if announcement != nil && announcement.Kind != "countdown_prompt" {
@@ -246,10 +248,11 @@ func (f *engineStreamForwarder) OnRaceUpdated(state domain.RaceTournamentState, 
 				f.logPrefix(), announcement.Kind, state.Config.EventName, state.RaceID, announcement.HeatID, announcement.Callsign, announcement.Text)
 			if f.hub.mcpEvents != nil {
 				f.hub.mcpEvents.PublishEngineEvent(f.isSimEngine, "race", announcement.Text, map[string]any{
-					"raceId":       state.RaceID,
-					"activeHeatId": state.ActiveHeatID,
-					"lifecycle":    state.Lifecycle,
-					"announcement": announcement,
+					"raceId":          state.RaceID,
+					"activeHeatId":    state.ActiveHeatID,
+					"lifecycle":       state.Lifecycle,
+					"announcement":    announcement,
+					"pilotReadySeats": pilotReadySeats,
 				})
 			}
 		} else if f.hub.mcpEvents != nil {
@@ -261,6 +264,7 @@ func (f *engineStreamForwarder) OnRaceUpdated(state domain.RaceTournamentState, 
 		"raceState":         state,
 		"eventState":        eventState,
 		"announcement":      announcement,
+		"pilotReadySeats":   pilotReadySeats,
 	})
 }
 
