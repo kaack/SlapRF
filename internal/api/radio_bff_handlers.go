@@ -8123,9 +8123,21 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 		return pkt
 	}
 
-	// Pilot mode: return the single active event on the server (Race or Practice)
+	// Pilot mode: return the single active event on the server (Race or Practice).
+	// Prefer whichever event is actually LIVE (active) over a PAUSED/inactive event,
+	// even if OperatingMode has not been toggled yet (e.g., Practice was paused and a Race was started).
 	var activeRow *uRow
 	rs := eng.RaceSnapshot()
+	if rs.Lifecycle != domain.LifecycleActive {
+		// Check if another race in the event list is actively live.
+		races, _ := s.orderedDirectorRaces()
+		for _, item := range races {
+			if item.Lifecycle == domain.LifecycleActive && !item.IsComplete && !item.EmergencyStopped {
+				rs = item
+				break
+			}
+		}
+	}
 	pm := eng.PracticeSnapshot()
 	pracSess := radioBFFDisplayPractice(&pm)
 	hasRace := (rs.Lifecycle == domain.LifecycleActive || rs.Lifecycle == domain.LifecyclePaused || rs.Generated || len(rs.Heats) > 0)
@@ -8186,18 +8198,31 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 		}
 	}
 
-	if opRace && hasRace {
+	var raceRowPtr, pracRowPtr *uRow
+	if hasRace {
 		r := buildRaceRow()
-		activeRow = &r
-	} else if !opRace && hasPrac {
-		r := buildPracRow()
-		activeRow = &r
-	} else if hasRace {
-		r := buildRaceRow()
-		activeRow = &r
-	} else if hasPrac {
-		r := buildPracRow()
-		activeRow = &r
+		raceRowPtr = &r
+	}
+	if hasPrac {
+		p := buildPracRow()
+		pracRowPtr = &p
+	}
+
+	raceLive := raceRowPtr != nil && raceRowPtr.active
+	pracLive := pracRowPtr != nil && pracRowPtr.active
+
+	if raceLive && !pracLive {
+		activeRow = raceRowPtr
+	} else if pracLive && !raceLive {
+		activeRow = pracRowPtr
+	} else if opRace && raceRowPtr != nil {
+		activeRow = raceRowPtr
+	} else if !opRace && pracRowPtr != nil {
+		activeRow = pracRowPtr
+	} else if raceRowPtr != nil {
+		activeRow = raceRowPtr
+	} else if pracRowPtr != nil {
+		activeRow = pracRowPtr
 	}
 
 	if activeRow != nil {
