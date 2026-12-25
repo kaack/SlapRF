@@ -5249,6 +5249,24 @@ func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band
 	return s.encodePagePracPilotMainWithSnap(mySlot, viewBand, multiBand, ackSeq, &pm)
 }
 
+// isSimPilotAirborne returns true when SlapRF is running in Simulator workspace
+// and the given pilot's simulated quad is currently airborne (FLYING / AVOIDING / LANDING).
+// Packed into bit 7 (0x80) of pkt[4] on Page 0x15 and Page 0x17 so both physical EdgeTX
+// radios and the EdgeTX simulator automatically mirror the simulated quad's armed/flying state.
+func (s *Server) isSimPilotAirborne(slotIndex int) bool {
+	if slotIndex <= 0 || s.simulator == nil || !s.simulator.IsRunning() {
+		return false
+	}
+	snap := s.simulator.Snapshot()
+	for _, p := range snap.Pilots {
+		if p.SlotIndex == slotIndex {
+			return (p.Status == domain.SimStatusFlying || p.Status == domain.SimStatusAvoiding || p.Status == domain.SimStatusLanding) &&
+				(p.SpeedMph > 0.5 || p.AltitudeMeters > 0.3)
+		}
+	}
+	return false
+}
+
 func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Band, multiBand bool, ackSeq uint8, pm *domain.PracticeManagerState) [RadioDirectorFrameLen]byte {
 	if viewBand < domain.BandRaceband || viewBand > domain.BandBoscamB {
 		viewBand = domain.BandRaceband
@@ -5428,6 +5446,9 @@ func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Ban
 
 	pkt[2] = flags
 	pkt[4] = ((uint8(myBand) & 0x07) << 4) | (myCh & 0x0F)
+	if s.isSimPilotAirborne(mySlot) {
+		pkt[4] |= 0x80
+	}
 	radioPutFixedASCII(pkt[8:15], myCallsign)
 	return pkt
 }
@@ -5949,6 +5970,9 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 
 	pkt[2] = flags
 	pkt[4] = ((uint8(myBand) & 0x07) << 4) | (myCh & 0x0F)
+	if s.isSimPilotAirborne(mySlot) {
+		pkt[4] |= 0x80
+	}
 	radioPutFixedASCII(pkt[8:13], myCallsign)
 	radioPutFixedASCII(pkt[36:46], myCallsign)
 	binary.LittleEndian.PutUint16(pkt[30:32], myFreq)

@@ -250,6 +250,7 @@ local function isOfflineOverlayActive(now)
 end
 
 local function isQuadArmed()
+  if me and me.simFlying then return true end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150
 end
@@ -624,7 +625,9 @@ local function parseMainPage(d)
   me.qAway = bit32.btest(fl, 0x40)
   me.qQueued = bit32.btest(fl, 0x80)
   me.slot = d[6] or 0
-  me.ch = decodeCh(d[7] or 0)
+  local rawBc = d[7] or 0
+  me.simFlying = bit32.btest(rawBc, 0x80)
+  me.ch = decodeCh(rawBc)
 
   local aSeq = d[8] or 0
   handleAck(d[9] or 0)

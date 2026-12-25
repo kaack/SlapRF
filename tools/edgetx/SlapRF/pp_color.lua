@@ -246,6 +246,7 @@ local function setToast(msg, dur)
 end
 
 local function isQuadArmed()
+  if me and me.simFlying then return true end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150
 end
@@ -809,6 +810,7 @@ local function parseMainPage(d)
 
   me.slot = d[6] or 0
   local rawBc = d[7] or 0
+  me.simFlying = bit32.btest(rawBc, 0x80)
   me.ch = decodeCh(rawBc)
   local bIdx = bit32.band(bit32.rshift(rawBc, 4), 0x07)
   local cIdx = bit32.band(rawBc, 0x0F)

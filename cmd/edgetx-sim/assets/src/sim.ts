@@ -1010,16 +1010,97 @@ function renderStandalonePipStudio(): void {
   });
 }
 
+const lastSimAirborne: Record<string, boolean | null> = { A: null, B: null };
+let lastPilotsRefreshMs = 0;
+
+function syncSlotArmButtonDom(slotId: string, armed: boolean) {
+  const hwBtn = document.querySelector<HTMLElement>(`[data-hw="arm"][data-slot="${slotId}"]`);
+  if (!hwBtn) return;
+  hwBtn.classList.toggle("is-armed", armed);
+  const labelSpan = hwBtn.querySelector("span:last-child");
+  const btnDot = hwBtn.querySelector(".dot");
+  if (labelSpan) labelSpan.textContent = `CH5 ${armed ? "ARMED" : "SAFE"}`;
+  if (btnDot) {
+    btnDot.classList.toggle("is-live", armed);
+    btnDot.classList.toggle("is-hollow", !armed);
+    btnDot.setAttribute("style", armed ? "--c:var(--warn)" : "");
+  }
+}
+
+function startSimArmSync() {
+  window.setInterval(async () => {
+    if (document.hidden || state.paused) return;
+    try {
+      const hdrs = state.targetUrl ? { "X-EdgeTX-Target": state.targetUrl } : {};
+      const res = await fetch("/v1/sim", { headers: hdrs, cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.running || !data.simState || !Array.isArray(data.simState.pilots)) {
+        lastSimAirborne.A = null;
+        lastSimAirborne.B = null;
+        return;
+      }
+      const nowMs = Date.now();
+      const slotIds: Array<"A" | "B"> = state.dual ? ["A", "B"] : ["A"];
+      for (const slotId of slotIds) {
+        const slot = state.slots[slotId];
+        const vm = slot?.vm;
+        if (!slot || !vm) continue;
+        const normUid = String(slot.uidHex || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+        if (normUid.length !== 12) continue;
+        let pInfo = state.pilots.find((p) => {
+          const r = String(p.elrsRadioUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+          const g = String(p.elrsGogglesUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+          return r === normUid || g === normUid;
+        });
+        if (!pInfo && nowMs - lastPilotsRefreshMs > 4000) {
+          lastPilotsRefreshMs = nowMs;
+          try {
+            const stRes = await fetch("/v1/state", { headers: hdrs, cache: "no-store" });
+            if (stRes.ok) {
+              const st = await stRes.json();
+              state.pilots = st.pilots || [];
+              pInfo = state.pilots.find((p) => {
+                const r = String(p.elrsRadioUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+                const g = String(p.elrsGogglesUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+                return r === normUid || g === normUid;
+              });
+            }
+          } catch (_) {}
+        }
+        if (!pInfo) continue;
+        const sp = data.simState.pilots.find((x: { slotIndex?: number }) => x.slotIndex === pInfo.slotIndex);
+        if (!sp) continue;
+        const airborne =
+          (sp.status === "FLYING" || sp.status === "AVOIDING" || sp.status === "LANDING") &&
+          ((Number(sp.speedMph) || 0) > 0.5 || (Number(sp.altitudeMeters) || 0) > 0.3);
+        if (lastSimAirborne[slotId] !== airborne) {
+          lastSimAirborne[slotId] = airborne;
+          if (vm.ch5Armed !== airborne) {
+            vm.ch5Armed = airborne;
+            slot.ch5Armed = airborne;
+            syncSlotArmButtonDom(slotId, airborne);
+            vm.scheduleImmediateStep();
+          }
+        }
+      }
+    } catch (_) {}
+  }, 600);
+}
+
 (async () => {
   if (window.__SLAPRF_EDGETX_PIP_CONFIG) {
     await mountTx16sPipOverlay(pipDeps(), window.__SLAPRF_EDGETX_PIP_CONFIG);
+    startSimArmSync();
     return;
   }
   loadInitialConfig();
   await fetchMetaAndScripts();
   if (state.pipMode) {
     renderStandalonePipStudio();
+    startSimArmSync();
     return;
   }
   renderStudio();
+  startSimArmSync();
 })();
