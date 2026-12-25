@@ -15,6 +15,173 @@ local PAGE_CLAIM_UID  = 0x1A
 local PAGE_ERROR      = 0x1E
 local HB_OFFSET_BIT    = 0x40
 local ARMED_OFFSET_BIT = 0x20
+local lastNoticeSeq    = -1
+
+-- Lap Voice Announcer (shared /LOGS/slaprf_audio.txt with Color app)
+local LAP_AUDIO_PATH = "/LOGS/slaprf_audio.txt"
+local lapAudioCache = nil
+
+local function getLapAudioMode()
+  if lapAudioCache ~= nil then return lapAudioCache end
+  lapAudioCache = 2
+  if io and io.open then
+    pcall(function()
+      local f = io.open(LAP_AUDIO_PATH, "r")
+      if not f then return end
+      local raw = ""
+      if type(f) == "userdata" and type(f.read) == "function" then
+        raw = f:read(4) or ""; if type(f.close) == "function" then f:close() end
+      elseif io.read then
+        raw = io.read(f, 4) or ""; if io.close then io.close(f) end
+      end
+      local v = tonumber(string.match(raw, "(%d)"))
+      if v == 0 or v == 1 or v == 2 then lapAudioCache = v end
+    end)
+  end
+  return lapAudioCache
+end
+
+local function setLapAudioMode(mode)
+  local m = (mode == 0 or mode == 1 or mode == 2) and mode or 2
+  lapAudioCache = m
+  if io and io.open then
+    pcall(function()
+      local f = io.open(LAP_AUDIO_PATH, "w")
+      if not f then return end
+      local s = tostring(m)
+      if type(f) == "userdata" and type(f.write) == "function" then
+        f:write(s); if type(f.close) == "function" then f:close() end
+      elseif io.write then
+        io.write(f, s); if io.close then io.close(f) end
+      end
+    end)
+  end
+end
+
+local function beepCrossing()
+  if getLapAudioMode() == 0 then return end
+  if playTone then playTone(1860, 115, 0, PLAY_NOW or 0) end
+end
+
+local function announceHoleshot()
+  local mode = getLapAudioMode()
+  if mode == 0 then return end
+  if playTone then playTone(1860, 115, 0, PLAY_NOW or 0) end
+  if mode >= 2 and playFile then playFile("/SCRIPTS/TOOLS/SlapRF/snd/holeshot.wav") end
+end
+
+local function announceLap(lastCs, pbCs, laps, targetLaps)
+  local mode = getLapAudioMode()
+  if mode == 0 or not lastCs or lastCs <= 0 then return end
+  local isPb = (pbCs and pbCs > 0 and lastCs <= pbCs and (laps or 0) > 1)
+  if playTone then
+    if isPb then playTone(1560, 80, 25, PLAY_NOW or 0); playTone(2180, 120, 0)
+    else playTone(1860, 115, 0, PLAY_NOW or 0) end
+  end
+  if mode >= 2 then
+    if playNumber then
+      local sec = math.floor(lastCs / 100)
+      local rem = lastCs % 100
+      playNumber(sec, 0, 0)
+      if rem > 0 and rem < 10 then playNumber(0, 0, 0); playNumber(rem, 0, 0)
+      elseif rem >= 10 then playNumber(rem, 0, 0) end
+    end
+    if playFile and targetLaps and targetLaps > 0 and laps and laps > 0 then
+      if laps >= targetLaps then playFile("/SCRIPTS/TOOLS/SlapRF/snd/heat_done.wav")
+      elseif laps == targetLaps - 1 then playFile("/SCRIPTS/TOOLS/SlapRF/snd/last_lap.wav") end
+    end
+  end
+end
+
+-- Director physical & logical switch bindings for flying directors in Pilot view
+local DIR_SW_PATH = "/LOGS/slaprf_dir_sw.txt"
+local DIR_SW_NAMES = { "SH", "SF", "SA", "SB", "SC", "SD", "SE", "SG" }
+local DIR_LS_COUNT = 16
+local dirSwCache, dirEstopCache = nil, nil
+local dirSwState = { startPrev = nil, startCooldownUntil = 0, estopPrev = nil, estopCooldownUntil = 0 }
+
+local function normalizeDirSwitch(raw)
+  local s = string.upper(tostring(raw or ""))
+  s = string.gsub(s, "^%s+", ""); s = string.gsub(s, "%s+$", ""); s = string.gsub(s, "%s+", " ")
+  if s == "" or s == "OFF" then return "OFF" end
+  local lsNum = tonumber(string.match(s, "^LS?(%d+)$") or "")
+  if lsNum and lsNum >= 1 and lsNum <= DIR_LS_COUNT then return string.format("L%02d", lsNum) end
+  for i = 1, #DIR_SW_NAMES do if s == DIR_SW_NAMES[i] then return s .. " DN" end end
+  local swN, pN = string.match(s, "^(%a+)%s+(%a+)$")
+  if swN and (pN == "UP" or pN == "MID" or pN == "DN") then return swN .. " " .. pN end
+  return "OFF"
+end
+
+local function loadDirSwitches()
+  if dirSwCache ~= nil and dirEstopCache ~= nil then return end
+  dirSwCache, dirEstopCache = "OFF", "OFF"
+  if io and io.open then
+    pcall(function()
+      local f = io.open(DIR_SW_PATH, "r")
+      if not f then return end
+      local raw = ""
+      if type(f) == "userdata" and type(f.read) == "function" then
+        raw = f:read(48) or ""; if type(f.close) == "function" then f:close() end
+      elseif io.read then
+        raw = io.read(f, 48) or ""; if io.close then io.close(f) end
+      end
+      local a, b = string.match(raw, "^([^,\r\n]+),([^,\r\n]+)")
+      if a then dirSwCache = normalizeDirSwitch(a); dirEstopCache = normalizeDirSwitch(b)
+      else dirSwCache = normalizeDirSwitch(raw) end
+    end)
+  end
+end
+
+local function isDirSwitchActive(spec)
+  local norm = normalizeDirSwitch(spec)
+  if norm == "OFF" or not getValue then return false end
+  local lsNum = tonumber(string.match(norm, "^L(%d+)$") or "")
+  if lsNum then
+    local ok, v = pcall(getValue, "ls" .. lsNum)
+    return ok and type(v) == "number" and v > 200
+  end
+  local swName, pos = string.match(norm, "^(%a+)%s+(%a+)$")
+  if not swName or not pos then return false end
+  local ok, v = pcall(getValue, string.lower(swName))
+  if not ok or type(v) ~= "number" then return false end
+  if pos == "UP" then return v < -300 end
+  if pos == "MID" then return v >= -300 and v <= 300 end
+  return v > 300
+end
+
+local function stepDirHeatSwitchMono(now, allowStart, armed, modalOpen, hs, onStart, onStop, onEstop)
+  loadDirSwitches()
+  local eSw = dirEstopCache or "OFF"
+  if eSw ~= "OFF" then
+    local eAct = isDirSwitchActive(eSw)
+    local ePrev = dirSwState.estopPrev
+    dirSwState.estopPrev = eAct
+    if ePrev ~= nil and (not ePrev) and eAct and now >= (dirSwState.estopCooldownUntil or 0) then
+      dirSwState.estopCooldownUntil = now + 60
+      if playHaptic then playHaptic(220, 40, 0) end
+      if playTone then playTone(620, 90, 30, PLAY_NOW or 0); playTone(440, 160, 0) end
+      if onEstop then onEstop() end
+      return
+    end
+  else dirSwState.estopPrev = nil end
+  local sw = dirSwCache or "OFF"
+  if sw == "OFF" then dirSwState.startPrev = nil; return end
+  local act = isDirSwitchActive(sw)
+  local prev = dirSwState.startPrev
+  dirSwState.startPrev = act
+  if prev == nil or (not allowStart) or armed or modalOpen or prev or (not act) or now < (dirSwState.startCooldownUntil or 0) then return end
+  if hs == "staged" then
+    dirSwState.startCooldownUntil = now + 60
+    if playHaptic then playHaptic(120, 30, 0) end
+    if playTone then playTone(1320, 70, 25, PLAY_NOW or 0); playTone(1760, 110, 0) end
+    if onStart then onStart() end
+  elseif hs == "countdown" or hs == "running" then
+    dirSwState.startCooldownUntil = now + 60
+    if playHaptic then playHaptic(160, 35, 0) end
+    if playTone then playTone(880, 140, 0, PLAY_NOW or 0) end
+    if onStop then onStop() end
+  end
+end
 
 local CMD_POLL             = 0x01
 local CMD_BP_WIFI_SCAN     = 0x02
@@ -162,6 +329,7 @@ local function isOfflineOverlayActive(now)
 end
 
 local function isQuadArmed()
+  if me and me.simFlying then return true end
   local v = getValue and getValue("ch5")
   return type(v) == "number" and v > 150
 end
@@ -472,7 +640,9 @@ local function parseMainPage(d)
   me.qAway = bit32.btest(fl, 0x40)
   me.qQueued = bit32.btest(fl, 0x80)
   me.slot = d[6] or 0
-  me.ch = decodeCh(d[7] or 0)
+  local rawBc = d[7] or 0
+  me.simFlying = bit32.btest(rawBc, 0x80)
+  me.ch = decodeCh(rawBc)
   local aSeq = d[8] or 0
   handleAck(d[9] or 0)
   me.alertType = d[10] or 0
@@ -498,7 +668,35 @@ local function parseMainPage(d)
   lastVtxSeq = vSeq
   me.laps = d[36] or 0
   me.targetLaps = d[37] or 3
+  local crossCnt = d[49] or 0
+  local extFl = d[50] or 0
+  local wonHoleshot = bit32.btest(extFl, 0x01)
+  me.heatInReview  = bit32.btest(extFl, 0x02)
+  me.heatConfirmed = bit32.btest(extFl, 0x04)
+  me.seatFinished  = bit32.btest(extFl, 0x08)
+  me.isQualifier   = bit32.btest(extFl, 0x10) or me.isOpenQual
+  me.heatPos = d[51] or 0
+  me.heatPilots = d[52] or 0
+  local lapAnnounced = false
+  if me.lastAnnouncedLaps == nil or me.laps == 0 then
+    me.lastAnnouncedLaps = me.laps
+  elseif me.laps ~= me.lastAnnouncedLaps then
+    me.lastAnnouncedLaps = me.laps
+    if tab == 1 and me.raceConfirmed and not claimMode and me.lastCs > 0 then
+      announceLap(me.lastCs, me.pbCs, me.laps, me.targetLaps)
+      lapAnnounced = true
+    end
+  end
+  if me.lastCrossCount == nil or crossCnt == 0 then
+    me.lastCrossCount = crossCnt
+  elseif crossCnt ~= me.lastCrossCount then
+    me.lastCrossCount = crossCnt
+    if (not lapAnnounced) and tab == 1 and me.raceConfirmed and not claimMode then
+      if me.laps == 0 and wonHoleshot then announceHoleshot() else beepCrossing() end
+    end
+  end
   me.cutline = d[38] or 4
+  me.clockSec = (d[55] or 0) + (d[56] or 0) * 256
 end
 
 local function qEnsureSelVisible(q)
@@ -616,7 +814,11 @@ local function parseClaimPage(d)
   if #d < 55 then return end
   markLink()
   if me.raceConfirmed then claimMode = true end
-  me.claimCount = math.min(5, d[5] or 0)
+  local isWide = bit32.btest(d[8] or 0, 0x40)
+  local stride = isWide and 22 or 9
+  local nameLen = isWide and 20 or 7
+  local maxCnt = isWide and 2 or 5
+  me.claimCount = math.min(maxCnt, d[5] or 0)
   local respOff = d[6] or 0
   claimOffset = respOff
   local prevTotal = me.claimTotal or 0
@@ -628,10 +830,10 @@ local function parseClaimPage(d)
   end
   handleAck(d[9] or 0)
   for i = 1, me.claimCount do
-    local base = 11 + (i - 1) * 9
+    local base = 11 + (i - 1) * stride
     local slot = d[base] or 0
     if slot > 0 then
-      me.claimCache[respOff + i - 1] = { slot = slot, name = readAscii(d, base + 2, 7) }
+      me.claimCache[respOff + i - 1] = { slot = slot, name = readAscii(d, base + 2, nameLen) }
     end
   end
 end
@@ -862,17 +1064,22 @@ local function pollTelemetry()
       elseif pg == 0x20 and #d >= 20 then
         markLink()
         local ns, kd = d[5] or 0, d[6] or 0
+        handleAck(d[8] or 0)
         if ns ~= 0 then pushCRSF(0, 0x52, ns, 0) end
-        local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
-        if kd == 1 then
-          if playHaptic then playHaptic(160, 40, 0) end
-          if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
-          setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
-        elseif kd == 2 then showErrorModal((t ~= "" and t ~= "---") and t or "DIRECTOR", (m ~= "" and m ~= "---") and m or "Message", 1)
-        elseif kd == 3 then
-          me.identityConfirmed = false; me.raceConfirmed = false; tab = 0
-          setToast("Signed out", 180)
-          if unifiedMode then switchViewReq = "BACK_TO_PROFILE" end
+        if ns == 0 or ns ~= lastNoticeSeq then
+          lastNoticeSeq = ns
+          local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
+          local ttl = (t ~= "" and t ~= "---") and t or "Notification"
+          if kd == 1 then
+            if playHaptic then playHaptic(160, 40, 0) end
+            if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
+            setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
+          elseif kd == 2 then showErrorModal(ttl, (m ~= "" and m ~= "---") and m or "Message from Race Director", 1)
+          elseif kd == 3 then
+            me.identityConfirmed = false; me.raceConfirmed = false; tab = 0
+            setToast("Signed out", 180)
+            if unifiedMode then switchViewReq = "BACK_TO_PROFILE" end
+          end
         end
       elseif pg == PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif pg == PAGE_BP_LINK and #d >= 10 then parseBpLinkPage(d, now)
@@ -985,7 +1192,8 @@ local function pollTelemetry()
 
   -- Keep polling while the mono keyboard is open (wheel typing is slow; the link must not drop)
   local fastScan = (not hasEverConnected) or offlineNow
-  local pollPeriod = fastScan and 55 or 40
+  local flyingLive = (tab == 1 and me.raceConfirmed and not claimMode and getLapAudioMode() > 0 and (me.heatRunning or isQuadArmed()))
+  local pollPeriod = fastScan and 55 or (flyingLive and 12 or 40)
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     pushCRSF(0, CMD_POLL, activePageId(), composePollOffset(activeOffset(), now, fastScan))
@@ -1709,7 +1917,7 @@ end
 
 local function drawLandingMenu(now)
   drawToastOrTitle(now, "RACE PILOT", me.ch)
-  local stBadge = (me.seated and me.awayHeats == 0 and "UP NOW")
+  local stBadge = (me.seated and me.awayHeats == 0 and (me.heatInReview and "REVIEW" or (me.heatConfirmed and "CONF" or "UP NOW")))
     or (me.seated and me.awayHeats == 1 and "UP NEXT")
     or (me.qQueued and "QUEUED")
     or (me.ready and "READY")
@@ -1739,19 +1947,18 @@ local function drawLandingMenu(now)
   end
   local vis = 5
   local nRows = #rows
-  local sc = me.menuScroll or 0
-  if focusIdx >= 1 and focusIdx <= nRows then
-    if focusIdx <= sc then sc = focusIdx - 1
-    elseif focusIdx > sc + vis then sc = focusIdx - vis end
-  end
   local maxSc = math.max(0, nRows - vis)
-  if sc > maxSc then sc = maxSc end
+  local sc = math.min(maxSc, math.max(0, me.menuScroll or 0))
   me.menuScroll = sc
   local rw = (nRows > vis) and (LCD_W - 4) or LCD_W
   for i = 1, math.min(vis, nRows - sc) do
     local idx = sc + i
     local ry = 12 + (i - 1) * 10
     local foc = addMonoItem(rows[idx][3])
+    buttons[#buttons].isMenuRow = true
+    buttons[#buttons].rowPos = i
+    buttons[#buttons].menuVis = vis
+    buttons[#buttons].menuTot = nRows
     if foc then drawMonoChevron(3, ry + 4, 1, false) end
     lcd.drawText(8, ry + 1, rows[idx][1], SMLSIZE)
     lcd.drawText(rw - 3, ry + 1, rows[idx][2], SMLSIZE + RIGHT)
@@ -1765,7 +1972,15 @@ end
 
 local function drawPageHeader(now)
   if tab == 1 then
-    drawToastOrTitle(now, "MY RACE", me.ch)
+    local armedNow = isQuadArmed()
+    local isReview = me.seated and me.awayHeats == 0 and me.heatInReview
+    local isDone   = me.seated and me.awayHeats == 0 and me.heatConfirmed
+    local rTag = armedNow and ("FLY " .. me.ch)
+      or (me.eStop and "E-STOP")
+      or (isReview and ("REV " .. me.ch))
+      or (isDone and ("DONE " .. me.ch))
+      or me.ch
+    drawToastOrTitle(now, "MY RACE", rTag)
   elseif tab == 2 or tab == 5 then
     local q = activeQ()
     local isSchedTab = (tab == 5) or (not me.isOpenQual)
@@ -1796,13 +2011,46 @@ local function drawPageHeader(now)
 end
 
 local function drawMyRace(now)
-  local alerted = (now < alertFlashUntil) or (me.seated and me.awayHeats <= 1 and not me.ready)
+  local armedNow = isQuadArmed()
+  local isReview = me.seated and me.awayHeats == 0 and me.heatInReview
+  local isDone   = me.seated and me.awayHeats == 0 and me.heatConfirmed
+  local inFlight = armedNow or (me.heatRunning and me.seated and me.awayHeats == 0 and not me.seatFinished and not isReview and not isDone)
+  local isUpNow  = me.seated and me.awayHeats == 0 and not isReview and not isDone and not me.seatFinished
+  local isUpNext = me.seated and me.awayHeats == 1
   local shortLbl = qHeatDisp(me.heatLabel, me.isOpenQual)
   if shortLbl == "" then shortLbl = clipStr(me.heatLabel, 6) end
+
+  if inFlight then
+    local posStr = (me.heatPos and me.heatPos > 0)
+      and string.format("P%d/%d", me.heatPos, math.max(me.heatPos, me.heatPilots or 0))
+      or (me.rank > 0 and string.format("#%d/%d", me.rank, me.totalPilots) or me.ch)
+    lcd.drawText(2, 12, (armedNow and "IN FLIGHT " or "LIVE ") .. shortLbl, SMLSIZE)
+    lcd.drawText(LCD_W - 2, 12, posStr, SMLSIZE + RIGHT)
+    local bigTxt = (me.laps > 0 and me.lastCs > 0) and fmtCs(me.lastCs) or (me.heatRunning and "GO!" or "ARMED")
+    lcd.drawText(2, 22, bigTxt, DBLSIZE)
+    local lapStr = (me.targetLaps and me.targetLaps > 0) and string.format("L%d/%d", me.laps or 0, me.targetLaps) or ("L" .. tostring(me.laps or 0))
+    lcd.drawText(LCD_W - 2, 23, lapStr, SMLSIZE + RIGHT)
+    if me.clockSec and me.clockSec > 0 then
+      lcd.drawText(LCD_W - 2, 33, string.format("%d:%02d", math.floor(me.clockSec / 60), me.clockSec % 60), SMLSIZE + RIGHT)
+    end
+    lcd.drawFilledRectangle(0, 52, LCD_W, 12, SOLID)
+    lcd.drawText(64, 54, armedNow and "LOCKED - IN FLIGHT" or "HEAT LIVE - ARM TO FLY", SMLSIZE + CENTER + INVERS)
+    return
+  end
+
+  local alerted = (now < alertFlashUntil) or me.eStop or (isUpNow and not me.ready) or isUpNext
   local head
-  if me.seated then
-    if me.awayHeats == 0 then head = "UP NOW: " .. shortLbl
-    elseif me.awayHeats == 1 then head = "UP NEXT: " .. shortLbl
+  if me.eStop then
+    head = "E-STOP: HOLD ON PADS"
+  elseif me.seated then
+    if isReview then
+      head = (me.heatPos and me.heatPos > 0) and string.format("IN REVIEW: %s (P%d)", shortLbl, me.heatPos) or ("IN REVIEW: " .. shortLbl)
+    elseif isDone then
+      head = (me.heatPos and me.heatPos > 0) and string.format("CONFIRMED: %s (P%d)", shortLbl, me.heatPos) or ("CONFIRMED: " .. shortLbl)
+    elseif me.seatFinished and me.awayHeats == 0 then
+      head = (me.heatPos and me.heatPos > 0) and string.format("FINISHED P%d: %s", me.heatPos, shortLbl) or ("FINISHED: " .. shortLbl)
+    elseif isUpNow then head = "UP NOW: " .. shortLbl
+    elseif isUpNext then head = "UP NEXT: " .. shortLbl
     else head = string.format("UP IN %d HEATS (%s)", me.awayHeats, shortLbl) end
   elseif me.isOpenQual then
     head = me.qAway and "STEPPED AWAY" or "NOT QUEUED"
@@ -1818,17 +2066,23 @@ local function drawMyRace(now)
   end
 
   local rankVal = me.rank > 0 and string.format("#%d/%d", me.rank, me.totalPilots) or "--"
-  lcd.drawText(21,  26, "RANK",  SMLSIZE + CENTER)
-  lcd.drawText(21,  36, rankVal, SMLSIZE + CENTER)
+  local hasHeatPos = (me.heatPos and me.heatPos > 0)
+  local midTitle = me.isQualifier and "3-CON" or "POS"
+  local midVal   = me.isQualifier and fmtCs(me.metricCs) or (hasHeatPos and string.format("P%d/%d", me.heatPos, math.max(me.heatPos, me.heatPilots or 0)) or "--")
+  lcd.drawText(21,  26, "RANK",   SMLSIZE + CENTER)
+  lcd.drawText(21,  36, rankVal,  SMLSIZE + CENTER)
   lcd.drawLine(42,  26, 42, 46, DOTTED, 0)
-  lcd.drawText(64,  26, "BEST",  SMLSIZE + CENTER)
-  lcd.drawText(64,  36, fmtCs(me.pbCs), SMLSIZE + CENTER)
+  lcd.drawText(64,  26, midTitle, SMLSIZE + CENTER)
+  lcd.drawText(64,  36, midVal,   SMLSIZE + CENTER)
   lcd.drawLine(85,  26, 85, 46, DOTTED, 0)
-  lcd.drawText(107, 26, "3-CON", SMLSIZE + CENTER)
-  lcd.drawText(107, 36, fmtCs(me.metricCs), SMLSIZE + CENTER)
+  lcd.drawText(107, 26, "BEST",   SMLSIZE + CENTER)
+  lcd.drawText(107, 36, fmtCs(me.pbCs), SMLSIZE + CENTER)
 
   local rLbl, rFn
-  if me.isOpenQual then
+  if isUpNow then
+    rLbl = me.ready and "READY(STG)" or "READY UP"
+    rFn = function() sendCmd(CMD_PILOT_READY, me.ready and 2 or 1, 1, me.ready and "Cleared Ready" or "Marked Ready!") end
+  elseif me.isOpenQual then
     if me.qQueued then
       rLbl = "QUEUED (" .. shortLbl .. ")"
       rFn = function()
@@ -1836,14 +2090,30 @@ local function drawMyRace(now)
         sendCmd(CMD_PILOT_READY, 2, 0, me.qAuto and "Stepped away" or "Left queue")
       end
     else
-      rLbl = "I'M READY"
+      rLbl = "QUEUE UP"
       rFn = function() sendCmd(CMD_PILOT_READY, 1, 0, "Queuing for next heat...") end
     end
   else
-    rLbl = me.ready and "READY" or "I'M READY"
-    rFn = function() sendCmd(CMD_PILOT_READY, me.ready and 2 or 1, 0, me.ready and "Cleared Ready" or "Marked Ready!") end
+    rLbl = "READY UP"
+    rFn = nil
   end
-  drawMonoSoftkey(0, LCD_W, rLbl, rFn, 52)
+  local aOn = (getLapAudioMode() > 0)
+  local function toggleVoice()
+    local nxt = (getLapAudioMode() > 0) and 0 or 2
+    setLapAudioMode(nxt)
+    if playFile then playFile(nxt > 0 and "/SCRIPTS/TOOLS/SlapRF/snd/ann_on.wav" or "/SCRIPTS/TOOLS/SlapRF/snd/ann_off.wav")
+    elseif playTone then playTone(nxt > 0 and 1760 or 880, 55, 0, PLAY_NOW or 0) end
+    setToast(nxt > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+  end
+  local canSyncVtx = (me.seated and me.awayHeats == 0 and me.ch ~= "--")
+  if canSyncVtx then
+    drawMonoSoftkey(0,  62, rLbl, rFn, 52)
+    drawMonoSoftkey(64, 30, "VTX", function() sendCmd(CMD_PILOT_SYNC_VTX, 0, 0, "Sync VTX " .. me.ch) end, 52)
+    drawMonoSoftkey(96, 32, aOn and "V:ON" or "V:OFF", toggleVoice, 52)
+  else
+    drawMonoSoftkey(0,  86, rLbl, rFn, 52)
+    drawMonoSoftkey(88, 40, aOn and "V:ON" or "V:OFF", toggleVoice, 52)
+  end
 end
 
 local function drawQueue()
@@ -2060,9 +2330,18 @@ end
 -- ===================== KEY EVENTS =====================
 local function cycleButtons(event)
   if #buttons == 0 then return end
+  local cur = buttons[focusIdx]
   if event == EVT_VIRTUAL_NEXT then
+    if cur and cur.isMenuRow and cur.rowPos == cur.menuVis and ((me.menuScroll or 0) + cur.menuVis) < (cur.menuTot or 0) then
+      me.menuScroll = (me.menuScroll or 0) + 1
+      return
+    end
     focusIdx = (focusIdx % #buttons) + 1
   elseif event == EVT_VIRTUAL_PREV then
+    if cur and cur.isMenuRow and cur.rowPos == 1 and (me.menuScroll or 0) > 0 then
+      me.menuScroll = (me.menuScroll or 0) - 1
+      return
+    end
     focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1)
   elseif event == EVT_VIRTUAL_ENTER then
     local b = buttons[focusIdx > 0 and focusIdx or 1]
@@ -2087,6 +2366,10 @@ end
 
 local function handleEvents(event)
   local now = getTime()
+  if isQuadArmed() and not isOfflineOverlayActive(now) then
+    if event ~= 0 then setToast("LOCKED - IN FLIGHT", 110) end
+    return false
+  end
   if isOfflineOverlayActive(now) then
   if event == EVT_VIRTUAL_EXIT then return true end
   cycleButtons(event)
@@ -2342,6 +2625,15 @@ local function run(event)
   end
   if lastPollTick == 0 then pollTelemetry() end
   now = getTime()
+  if canDirect and me.raceConfirmed and not claimMode and not wifiMgr.open and not kbMode and not isOfflineOverlayActive(now) then
+    local hs = me.heatRunning and "running" or ((not me.heatInReview and not me.heatConfirmed) and "staged" or "")
+    stepDirHeatSwitchMono(
+      now, tab == 1, isQuadArmed(), (modal ~= nil or errModal ~= nil or unpairConfirm or me.dncConfirm ~= nil), hs,
+      function() sendCmd(0x10, 0, 0, "Heat Starting!") end,
+      function() sendCmd(0x11, 0, 0, "Heat Stopped") end,
+      function() sendCmd(0x12, 0, 0, "EMERGENCY STOP!") end
+    )
+  end
   uiDirty = false
   buttons = {}
   drawMonoUI(now)

@@ -15,6 +15,70 @@ local PAGE_ERROR      = 0x1E
 
 local HB_OFFSET_BIT    = 0x40
 local ARMED_OFFSET_BIT = 0x20
+local lastNoticeSeq    = -1
+
+-- Lap Voice Announcer (shared /LOGS/slaprf_audio.txt with Color app)
+local LAP_AUDIO_PATH = "/LOGS/slaprf_audio.txt"
+local lapAudioCache = nil
+
+local function getLapAudioMode()
+  if lapAudioCache ~= nil then return lapAudioCache end
+  lapAudioCache = 2
+  if io and io.open then
+    pcall(function()
+      local f = io.open(LAP_AUDIO_PATH, "r")
+      if not f then return end
+      local raw = ""
+      if type(f) == "userdata" and type(f.read) == "function" then
+        raw = f:read(4) or ""; if type(f.close) == "function" then f:close() end
+      elseif io.read then
+        raw = io.read(f, 4) or ""; if io.close then io.close(f) end
+      end
+      local v = tonumber(string.match(raw, "(%d)"))
+      if v == 0 or v == 1 or v == 2 then lapAudioCache = v end
+    end)
+  end
+  return lapAudioCache
+end
+
+local function setLapAudioMode(mode)
+  local m = (mode == 0 or mode == 1 or mode == 2) and mode or 2
+  lapAudioCache = m
+  if io and io.open then
+    pcall(function()
+      local f = io.open(LAP_AUDIO_PATH, "w")
+      if not f then return end
+      local s = tostring(m)
+      if type(f) == "userdata" and type(f.write) == "function" then
+        f:write(s); if type(f.close) == "function" then f:close() end
+      elseif io.write then
+        io.write(f, s); if io.close then io.close(f) end
+      end
+    end)
+  end
+end
+
+local function beepCrossing()
+  if getLapAudioMode() == 0 then return end
+  if playTone then playTone(1860, 115, 0, PLAY_NOW or 0) end
+end
+
+local function announceLap(lastCs, pbCs, laps)
+  local mode = getLapAudioMode()
+  if mode == 0 or not lastCs or lastCs <= 0 then return end
+  local isPb = (pbCs and pbCs > 0 and lastCs <= pbCs and (laps or 0) > 1)
+  if playTone then
+    if isPb then playTone(1560, 80, 25, PLAY_NOW or 0); playTone(2180, 120, 0)
+    else playTone(1860, 115, 0, PLAY_NOW or 0) end
+  end
+  if mode >= 2 and playNumber then
+    local sec = math.floor(lastCs / 100)
+    local rem = lastCs % 100
+    playNumber(sec, 0, 0)
+    if rem > 0 and rem < 10 then playNumber(0, 0, 0); playNumber(rem, 0, 0)
+    elseif rem >= 10 then playNumber(rem, 0, 0) end
+  end
+end
 
 local CMD_POLL             = 0x01
 local CMD_BP_WIFI_SCAN     = 0x02
@@ -150,6 +214,7 @@ local function setToast(msg, dur)
 end
 
 local function isQuadArmed()
+  if me and me.simFlying then return true end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150
 end
@@ -290,6 +355,7 @@ local function activeBaseOffset()
   if claimMode or (wizMode and wizStep == 1) then return nextClaimPollOffset() end
   if not me.identityConfirmed or not me.sessConfirmed then return 3 end
   if pendingStepAfterClaim > 0 then return 0 end
+  if not wizMode and not claimMode and tab == 1 then return 4 end
   if not wizMode and tab == 3 then return 0x80 + bit32.band(me.histScroll or 0, 0x1F) end
   if not wizMode and tab == 4 then return 2 end
   if wizMode or tab == 2 then
@@ -378,6 +444,7 @@ local function parseMainPage(d)
   end
 
   local fl = d[5] or 0
+  me.sessRunning = bit32.btest(fl, 0x01)
   me.onTrack    = bit32.btest(fl, 0x02)
   me.isNewPb    = bit32.btest(fl, 0x04)
   me.inSess     = bit32.btest(fl, 0x08)
@@ -386,6 +453,7 @@ local function parseMainPage(d)
   me.otherArmed = bit32.btest(fl, 0x80)
   me.slot = sub
   local rawBc = d[7] or 0
+  me.simFlying = bit32.btest(rawBc, 0x80)
   me.ch = decodeCh(rawBc)
   local ft = FREQ_TABLE[bit32.band(bit32.rshift(rawBc, 4), 0x07)]
   me.freq = (ft and ft[bit32.band(rawBc, 0x0F)]) or 0
@@ -399,14 +467,41 @@ local function parseMainPage(d)
   me.lastCs = (d[19] or 0) + (d[20] or 0) * 256
   me.pbCs = (d[21] or 0) + (d[22] or 0) * 256
   me.best3Cs = (d[23] or 0) + (d[24] or 0) * 256
-  for ch = 1, 8 do
-    local base = 25 + (ch - 1) * 4
-    local rawSt = d[base] or 0
-    local sl = me.rbSlots[ch]
-    sl.st = bit32.band(rawSt, 0x07)
-    sl.youArm = bit32.btest(rawSt, 0x40)
-    sl.othArm = bit32.btest(rawSt, 0x80)
-    sl.who = readAscii(d, base + 1, 3)
+  local crossCnt = nil
+  if (d[25] or 0) == 0xFD then
+    local laps16 = (d[40] or 0) + (d[41] or 0) * 256
+    if laps16 > 0 or me.laps == 0 then me.laps = laps16 end
+    crossCnt = d[56] or 0
+  else
+    for ch = 1, 8 do
+      local base = 25 + (ch - 1) * 4
+      local rawSt = d[base] or 0
+      local sl = me.rbSlots[ch]
+      sl.st = bit32.band(rawSt, 0x07)
+      sl.youArm = bit32.btest(rawSt, 0x40)
+      sl.othArm = bit32.btest(rawSt, 0x80)
+      sl.who = readAscii(d, base + 1, 3)
+    end
+  end
+  local lapAnnounced = false
+  if me.lastAnnouncedLaps == nil or me.laps == 0 then
+    me.lastAnnouncedLaps = me.laps
+  elseif me.laps ~= me.lastAnnouncedLaps then
+    me.lastAnnouncedLaps = me.laps
+    if tab == 1 and me.sessConfirmed and not claimMode and me.lastCs > 0 then
+      announceLap(me.lastCs, me.pbCs, me.laps)
+      lapAnnounced = true
+    end
+  end
+  if crossCnt ~= nil then
+    if me.lastCrossCount == nil or crossCnt == 0 then
+      me.lastCrossCount = crossCnt
+    elseif crossCnt ~= me.lastCrossCount then
+      me.lastCrossCount = crossCnt
+      if (not lapAnnounced) and tab == 1 and me.sessConfirmed and not claimMode then
+        beepCrossing()
+      end
+    end
   end
 
   if pendingStepAfterClaim > 0 then
@@ -484,7 +579,11 @@ local function parseClaimPage(d)
     wizStep = 1
     focusIdx = 1
   end
-  local cnt = math.min(5, d[5] or 0)
+  local isWide = bit32.btest(d[8] or 0, 0x40)
+  local stride = isWide and 22 or 9
+  local nameLen = isWide and 20 or 7
+  local maxCnt = isWide and 2 or 5
+  local cnt = math.min(maxCnt, d[5] or 0)
   local respOff = d[6] or 0
   local prevTotal = me.claimTotal
   me.claimTotal = d[7] or 0
@@ -496,10 +595,10 @@ local function parseClaimPage(d)
   end
   handleAck(d[9] or 0)
   for i = 1, cnt do
-    local base = 11 + (i - 1) * 9
+    local base = 11 + (i - 1) * stride
     local slot = d[base] or 0
     if slot > 0 then
-      me.claimCache[respOff + i - 1] = { slot = slot, name = readAscii(d, base + 2, 7) }
+      me.claimCache[respOff + i - 1] = { slot = slot, name = readAscii(d, base + 2, nameLen) }
     end
   end
 end
@@ -611,18 +710,24 @@ local function pollTelemetry()
       elseif pg == PAGE_CLAIM_UID then parseClaimPage(d)
       elseif pg == PAGE_ERROR then parseErrorPage(d)
       elseif pg == 0x20 and #d >= 20 then
+        markServer()
         local ns, kd = d[5] or 0, d[6] or 0
+        handleAck(d[8] or 0)
         if ns ~= 0 then pushCRSF(0, 0x52, ns, 0) end
-        local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
-        if kd == 1 then
-          if playHaptic then playHaptic(160, 40, 0) end
-          if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
-          setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
-        elseif kd == 2 then showErrorModal((t ~= "" and t ~= "---") and t or "DIRECTOR", (m ~= "" and m ~= "---") and m or "Message")
-        elseif kd == 3 then
-          me.identityConfirmed = false; me.sessConfirmed = false; tab = 0; wizMode = false
-          setToast("Signed out", 180)
-          if unifiedMode then switchViewReq = "BACK_TO_PROFILE" end
+        if ns == 0 or ns ~= lastNoticeSeq then
+          lastNoticeSeq = ns
+          local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
+          local ttl = (t ~= "" and t ~= "---") and t or "Notification"
+          if kd == 1 then
+            if playHaptic then playHaptic(160, 40, 0) end
+            if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
+            setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
+          elseif kd == 2 then showErrorModal(ttl, (m ~= "" and m ~= "---") and m or "Message from Race Director")
+          elseif kd == 3 then
+            me.identityConfirmed = false; me.sessConfirmed = false; tab = 0; wizMode = false
+            setToast("Signed out", 180)
+            if unifiedMode then switchViewReq = "BACK_TO_PROFILE" end
+          end
         end
       elseif pg == PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif pg == PAGE_BP_LINK and #d >= 10 then parseBpLinkPage(d, now)
@@ -746,7 +851,9 @@ local function pollTelemetry()
 
   -- Keep polling while typing (wheel typing is slow; skipping polls would trip the offline overlay)
   local fast = (not hasEverConnected) or offlineNow
-  if (now - lastPollTick) >= (fast and 55 or 40) then
+  local flyingLive = (tab == 1 and me.sessConfirmed and not claimMode and not wizMode and getLapAudioMode() > 0 and (me.sessRunning or isQuadArmed()))
+  local pollPeriod = fast and 55 or (flyingLive and 12 or 40)
+  if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     pushCRSF(0, CMD_POLL, activePageId(), composePollOffset(activeBaseOffset(), now, fast))
   end
@@ -1484,12 +1591,25 @@ local function drawProfile(now)
 end
 
 local function drawMyLaps(now, armed)
-  drawHeader("MY PRACTICE", me.ch ~= "PIT" and me.ch or "--", now)
-  lcd.drawText(2, 14, "LAST", SMLSIZE)
+  local hdrRight = armed and ("FLY " .. (me.ch ~= "PIT" and me.ch or "--")) or (me.ch ~= "PIT" and me.ch or "--")
+  drawHeader("MY PRACTICE", hdrRight, now)
+  lcd.drawText(2, 13, armed and "IN FLIGHT" or "LAST", SMLSIZE)
+  local aOn = (getLapAudioMode() > 0)
   if armed and me.otherArmed then
-    lcd.drawText(LCD_W - 2, 14, "DISARM!", SMLSIZE + RIGHT + INVERS)
-  elseif me.isNewPb then
-    lcd.drawText(LCD_W - 2, 14, "NEW PB!", SMLSIZE + RIGHT + INVERS)
+    lcd.drawText(LCD_W - 2, 13, "DISARM!", SMLSIZE + RIGHT + INVERS)
+  elseif armed then
+    lcd.drawText(LCD_W - 2, 13, "LOCKED", SMLSIZE + RIGHT + INVERS)
+  else
+    if me.isNewPb then
+      lcd.drawText(84, 13, "PB!", SMLSIZE + RIGHT + INVERS)
+    end
+    drawBtn(88, 11, 38, 11, aOn and "V:ON" or "V:OFF", function()
+      local nxt = (getLapAudioMode() > 0) and 0 or 2
+      setLapAudioMode(nxt)
+      if playFile then playFile(nxt > 0 and "/SCRIPTS/TOOLS/SlapRF/snd/ann_on.wav" or "/SCRIPTS/TOOLS/SlapRF/snd/ann_off.wav")
+      elseif playTone then playTone(nxt > 0 and 1760 or 880, 55, 0, PLAY_NOW or 0) end
+      setToast(nxt > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+    end)
   end
   lcd.drawText(2, 23, fmtCs(me.lastCs), DBLSIZE + (me.isNewPb and INVERS or 0))
   lcd.drawLine(0, 41, LCD_W - 1, 41, DOTTED, 0)
@@ -1618,6 +1738,10 @@ end
 
 local function handleEvents(event)
   local now = getTime()
+  if isQuadArmed() and not isOfflineOverlayActive(now) then
+    if event ~= 0 then setToast("LOCKED - IN FLIGHT", 110) end
+    return false
+  end
   local n = #buttons
   local overlay = isOfflineOverlayActive(now) or errModal or me.shareConfirm or unpairConfirm
 

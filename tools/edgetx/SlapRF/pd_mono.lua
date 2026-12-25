@@ -48,6 +48,7 @@ local K = {
 }
 local HB_OFFSET_BIT    = 0x40
 local ARMED_OFFSET_BIT = 0x20
+local lastNoticeSeq    = -1
 
 local BAND_CHARS = { [1]="R", [2]="F", [3]="E", [4]="A", [5]="I", [6]="B" }
 local KB_MODES = {
@@ -648,7 +649,11 @@ local function parseClaimPage(d)
   if #d < 55 then return end
   hasEverConnected = true
   lastServerTick = getTime()
-  wiz.claimCount = math.min(5, d[5] or 0)
+  local isWide = bit32.btest(d[8] or 0, 0x40)
+  local stride = isWide and 22 or 9
+  local nameLen = isWide and 20 or 7
+  local maxCnt = isWide and 2 or 5
+  wiz.claimCount = math.min(maxCnt, d[5] or 0)
   local respOff  = d[6] or 0
   claimOffset    = respOff
   local prevTot  = wiz.claimTotal
@@ -659,10 +664,10 @@ local function parseClaimPage(d)
   end
   handleAck(d[9] or 0)
   for i = 1, wiz.claimCount do
-    local base = 11 + (i - 1) * 9
+    local base = 11 + (i - 1) * stride
     local slot = d[base] or 0
     if slot > 0 then
-      wiz.claimCache[respOff + i - 1] = { slot = slot, name = readAscii(d, base + 2, 7) }
+      wiz.claimCache[respOff + i - 1] = { slot = slot, name = readAscii(d, base + 2, nameLen) }
     end
   end
 end
@@ -1071,17 +1076,23 @@ local function pollTelemetry()
       elseif pg == 0x15 and (d[6] or 0) == 0xFE then parseProfilePage(d)
       elseif pg == K.PAGE_ERROR then parseErrorPage(d)
       elseif pg == 0x20 and #d >= 20 then
+        hasEverConnected = true; lastServerTick = getTime()
         local ns, kd = d[5] or 0, d[6] or 0
+        handleAck(d[8] or 0)
         if ns ~= 0 then pushCRSF(0, 0x52, ns, 0) end
-        local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
-        if kd == 1 then
-          if playHaptic then playHaptic(160, 40, 0) end
-          if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
-          setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
-        elseif kd == 2 then showErrorModal((t ~= "" and t ~= "---") and t or "DIRECTOR", (m ~= "" and m ~= "---") and m or "Message", 1)
-        elseif kd == 3 then
-          tab = 0; setToast("Signed out", 180)
-          if unifiedMode then switchViewReq = "BACK_TO_PROFILE" else openWizard(1, false) end
+        if ns == 0 or ns ~= lastNoticeSeq then
+          lastNoticeSeq = ns
+          local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
+          local ttl = (t ~= "" and t ~= "---") and t or "Notification"
+          if kd == 1 then
+            if playHaptic then playHaptic(160, 40, 0) end
+            if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
+            setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
+          elseif kd == 2 then showErrorModal(ttl, (m ~= "" and m ~= "---") and m or "Message from Race Director", 1)
+          elseif kd == 3 then
+            tab = 0; setToast("Signed out", 180)
+            if unifiedMode then switchViewReq = "BACK_TO_PROFILE" else openWizard(1, false) end
+          end
         end
       elseif pg == K.PAGE_LIVE_SIGNALS then
         if st.sigMod and st.sig then

@@ -60,6 +60,7 @@ local bpTxRetry = nil
 local txRetry = nil
 local nextSeq = 1
 local lastErrSeq = 0
+local lastNoticeSeq = -1
 local errModal = nil
 local modal = nil
 local toastMsg = ""
@@ -120,6 +121,18 @@ end
 
 local function setToast(msg, ticks) toastMsg = msg or ""; toastUntil = getTime() + (ticks or 130) end
 local function showErrorModal(title, msg) errModal = { title = title or "ERROR", msg = msg or "Failed" }; focusIdx = 1 end
+
+local function splitModalLines(msg, maxChars)
+  if not msg or msg == "" then return "", nil end
+  if #msg <= maxChars then return msg, nil end
+  local cut = maxChars
+  for i = maxChars, math.max(1, maxChars - 8), -1 do
+    if string.sub(msg, i, i) == " " then cut = i - 1; break end
+  end
+  local l1 = string.gsub(string.sub(msg, 1, cut), "%s+$", "")
+  local l2 = string.gsub(string.sub(msg, cut + 1), "^%s+", "")
+  return l1, clipStr(l2, maxChars)
+end
 
 local function addItem(fn, meta)
   local idx = #buttons + 1
@@ -314,8 +327,10 @@ local function parseUnifiedEvents(d)
   local prevTot     = st.evTotal or 0
   st.evTotal        = d[10] or 0
   if st.evTotal ~= prevTot then st.evCache = {} end
-  local nm = readAscii(d, 11, 8)
-  if nm ~= "" then st.myName = nm end
+  if st.uidBound then
+    local nm = readAscii(d, 11, 8)
+    if nm ~= "" then st.myName = nm end
+  end
   local base = 19
   local idx1 = d[base] or 0
   if idx1 > 0 then
@@ -338,16 +353,20 @@ end
 local function parseClaimPage(d)
   if #d < 55 then return end
   hasEverConnected = true; lastServerTick = getTime()
-  local cnt = math.min(5, d[5] or 0)
+  local isWide = bit32.btest(d[8] or 0, 0x40)
+  local stride = isWide and 22 or 9
+  local nameLen = isWide and 20 or 7
+  local maxCnt = isWide and 2 or 5
+  local cnt = math.min(maxCnt, d[5] or 0)
   local respOff = d[6] or 0
   local prevTot = st.claimTotal or 0
   st.claimTotal = d[7] or 0
   if st.claimTotal ~= prevTot then st.claimCache = {} end
   handleAck(d[9] or 0)
   for i = 1, cnt do
-    local base = 11 + (i - 1) * 9
+    local base = 11 + (i - 1) * stride
     local slot = d[base] or 0
-    local nm = readAscii(d, base + 2, 7)
+    local nm = readAscii(d, base + 2, nameLen)
     if slot > 0 and nm ~= "" then st.claimCache[respOff + i - 1] = { slot = slot, name = nm } end
   end
 end
@@ -441,15 +460,31 @@ local function drainCRSF()
       elseif pg == PAGE_CLAIM_UID then parseClaimPage(d)
       elseif pg == PAGE_ERROR then parseErrorPage(d)
       elseif pg == 0x20 and #d >= 20 then
+        hasEverConnected = true; lastServerTick = getTime()
         local ns, kd = d[5] or 0, d[6] or 0
+        handleAck(d[8] or 0)
         if ns ~= 0 then pushCRSF(0, 0x52, ns, 0) end
-        local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
-        if kd == 1 then
-          if playHaptic then playHaptic(160, 40, 0) end
-          if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
-          setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
-        elseif kd == 2 then showErrorModal((t ~= "" and t ~= "---") and t or "DIRECTOR", (m ~= "" and m ~= "---") and m or "Message")
-        elseif kd == 3 then step = 1; pickingPilot = false; setToast("Signed out", 180) end
+        if ns == 0 or ns ~= lastNoticeSeq then
+          lastNoticeSeq = ns
+          local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
+          local ttl = (t ~= "" and t ~= "---") and t or "Notification"
+          if kd == 1 then
+            if playHaptic then playHaptic(160, 40, 0) end
+            if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
+            setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
+          elseif kd == 2 then
+            if playHaptic then playHaptic(180, 40, 0) end
+            if playTone then playTone(1320, 110, 30); playTone(1640, 140, 0) end
+            showErrorModal(ttl, (m ~= "" and m ~= "---") and m or "Message from Race Director")
+          elseif kd == 3 then
+            if playHaptic then playHaptic(120, 30, 0) end
+            if playTone then playTone(880, 120, 0) end
+            st.uidBound = false; st.mySlot = 0; st.myName = ""; st.pickingPilot = true
+            st.claimCache = {}; st.claimScroll = 0; st.evCache = {}
+            step = 2; listActive = nil; focusIdx = 1; lastPollTick = 0
+            setToast((m ~= "" and m ~= "---") and m or "Signed out by Director", 200)
+          end
+        end
       end
     end
   end
@@ -553,7 +588,7 @@ local function drawUI(now)
   lcd.clear()
   if not splashDone then
     lcd.drawText(64, 18, "SLAPRF", MIDSIZE + CENTER + BOLD)
-    lcd.drawText(64, 38, "LINK", SMLSIZE + CENTER)
+    lcd.drawText(64, 38, "LINK v1.0", SMLSIZE + CENTER)
     return
   end
   if kbMode then drawMonoKb(now); return end
@@ -700,13 +735,18 @@ local function drawUI(now)
       lcd.drawText(mx + 10, ry + 1, modal.items[i].lbl, SMLSIZE)
     end
   elseif errModal then
-    local mx, my, mw = 4, 10, LCD_W - 8
-    lcd.drawFilledRectangle(mx, my, mw, 44, ERASE)
-    lcd.drawRectangle(mx, my, mw, 44, SOLID)
+    buttons = {}
+    local l1, l2 = splitModalLines(errModal.msg, 19)
+    local mh = l2 and 52 or 44
+    local mx, my, mw = 4, math.floor((LCD_H - mh) / 2), LCD_W - 8
+    lcd.drawFilledRectangle(mx, my, mw, mh, ERASE)
+    lcd.drawRectangle(mx, my, mw, mh, SOLID)
     lcd.drawFilledRectangle(mx, my, mw, 10, SOLID)
     lcd.drawText(mx + 3, my + 2, clipStr(errModal.title, 18), SMLSIZE + INVERS)
-    lcd.drawText(mx + 4, my + 14, clipStr(errModal.msg, 18), SMLSIZE)
-    lcd.drawText(mx + 4, my + 32, "Press ENT/RTN", SMLSIZE)
+    lcd.drawText(mx + 4, my + 13, l1, SMLSIZE)
+    if l2 and l2 ~= "" then lcd.drawText(mx + 4, my + 22, l2, SMLSIZE) end
+    local by = my + mh - 14
+    drawBtn(mx + 4, by, mw - 8, 11, "DISMISS", function() errModal = nil; focusIdx = 1 end)
   end
 end
 

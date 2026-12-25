@@ -53,6 +53,197 @@ local K = {
 }
 local HB_OFFSET_BIT     = 0x40
 local ARMED_OFFSET_BIT  = 0x20
+local lastNoticeSeq     = -1
+
+-- Director physical & logical switch bindings (shared /LOGS/slaprf_dir_sw.txt with Color app)
+local DIR_SW_PATH = "/LOGS/slaprf_dir_sw.txt"
+local DIR_SW_NAMES = { "SH", "SF", "SA", "SB", "SC", "SD", "SE", "SG" }
+local DIR_LS_COUNT = 16
+local DIR_SWITCH_OPTS = {
+  "OFF", "SH DN", "SH UP", "SF DN", "SF UP",
+  "SA UP", "SA MID", "SA DN", "SB UP", "SB MID", "SB DN",
+  "SC UP", "SC MID", "SC DN", "SD UP", "SD MID", "SD DN",
+  "SE UP", "SE MID", "SE DN", "SG UP", "SG MID", "SG DN",
+}
+for _i = 1, DIR_LS_COUNT do DIR_SWITCH_OPTS[#DIR_SWITCH_OPTS + 1] = string.format("L%02d", _i) end
+local dirSwCache, dirEstopCache = nil, nil
+local dirSwState = { startPrev = nil, startCooldownUntil = 0, estopPrev = nil, estopCooldownUntil = 0 }
+local dirSwEdit = nil
+
+local function normalizeDirSwitch(raw)
+  local s = string.upper(tostring(raw or ""))
+  s = string.gsub(s, "^%s+", ""); s = string.gsub(s, "%s+$", ""); s = string.gsub(s, "%s+", " ")
+  if s == "" or s == "OFF" then return "OFF" end
+  local lsNum = tonumber(string.match(s, "^LS?(%d+)$") or "")
+  if lsNum and lsNum >= 1 and lsNum <= DIR_LS_COUNT then return string.format("L%02d", lsNum) end
+  for i = 1, #DIR_SW_NAMES do if s == DIR_SW_NAMES[i] then return s .. " DN" end end
+  for i = 1, #DIR_SWITCH_OPTS do if DIR_SWITCH_OPTS[i] == s then return s end end
+  return "OFF"
+end
+
+local function fmtDirSwitchMono(spec)
+  local swName, pos = string.match(tostring(spec or "OFF"), "^(%a+)%s+(%a+)$")
+  if not swName or not pos then return tostring(spec or "OFF") end
+  return swName .. ((pos == "UP") and "^" or ((pos == "MID") and "-" or "v"))
+end
+
+local function loadDirSwitches()
+  if dirSwCache ~= nil and dirEstopCache ~= nil then return end
+  dirSwCache, dirEstopCache = "OFF", "OFF"
+  if io and io.open then
+    pcall(function()
+      local f = io.open(DIR_SW_PATH, "r")
+      if not f then return end
+      local raw = ""
+      if type(f) == "userdata" and type(f.read) == "function" then
+        raw = f:read(48) or ""; if type(f.close) == "function" then f:close() end
+      elseif io.read then
+        raw = io.read(f, 48) or ""; if io.close then io.close(f) end
+      end
+      local a, b = string.match(raw, "^([^,\r\n]+),([^,\r\n]+)")
+      if a then dirSwCache = normalizeDirSwitch(a); dirEstopCache = normalizeDirSwitch(b)
+      else dirSwCache = normalizeDirSwitch(raw) end
+    end)
+  end
+end
+
+local function saveDirSwitches()
+  if io and io.open then
+    pcall(function()
+      local f = io.open(DIR_SW_PATH, "w")
+      if not f then return end
+      local payload = (dirSwCache or "OFF") .. "," .. (dirEstopCache or "OFF")
+      if type(f) == "userdata" and type(f.write) == "function" then
+        f:write(payload); if type(f.close) == "function" then f:close() end
+      elseif io.write then
+        io.write(f, payload); if io.close then io.close(f) end
+      end
+    end)
+  end
+end
+
+local function isDirSwitchActive(spec)
+  local norm = normalizeDirSwitch(spec)
+  if norm == "OFF" or not getValue then return false end
+  local lsNum = tonumber(string.match(norm, "^L(%d+)$") or "")
+  if lsNum then
+    local ok, v = pcall(getValue, "ls" .. lsNum)
+    return ok and type(v) == "number" and v > 200
+  end
+  local swName, pos = string.match(norm, "^(%a+)%s+(%a+)$")
+  if not swName or not pos then return false end
+  local ok, v = pcall(getValue, string.lower(swName))
+  if not ok or type(v) ~= "number" then return false end
+  if pos == "UP" then return v < -300 end
+  if pos == "MID" then return v >= -300 and v <= 300 end
+  return v > 300
+end
+
+local function setDirSwitch(which, sw)
+  loadDirSwitches()
+  local norm = normalizeDirSwitch(sw)
+  if which == "estop" then
+    dirEstopCache = norm
+    if norm ~= "OFF" and dirSwCache == norm then dirSwCache = "OFF" end
+    dirSwState.estopPrev = isDirSwitchActive(norm)
+  else
+    dirSwCache = norm
+    if norm ~= "OFF" and dirEstopCache == norm then dirEstopCache = "OFF" end
+    dirSwState.startPrev = isDirSwitchActive(norm)
+  end
+  saveDirSwitches()
+  return norm
+end
+
+local function beginDirSwitchEdit(which)
+  loadDirSwitches()
+  local cur = (which == "estop") and dirEstopCache or dirSwCache
+  local base, lsBase = {}, {}
+  if getValue then
+    for i = 1, #DIR_SW_NAMES do
+      local nm = DIR_SW_NAMES[i]
+      local ok, v = pcall(getValue, string.lower(nm))
+      base[nm] = (ok and type(v) == "number") and v or -1024
+    end
+    for i = 1, DIR_LS_COUNT do
+      local ok, v = pcall(getValue, "ls" .. i)
+      lsBase[i] = (ok and type(v) == "number" and v > 200)
+    end
+  end
+  dirSwEdit = { which = which, val = cur, base = base, lsBase = lsBase }
+  if playTone then playTone(1200, 30, 0, PLAY_NOW or 0) end
+end
+
+local function pollDirSwitchCapture()
+  if not dirSwEdit or not getValue then return false end
+  local lsBase = dirSwEdit.lsBase or {}
+  for i = 1, DIR_LS_COUNT do
+    local ok, v = pcall(getValue, "ls" .. i)
+    local act = (ok and type(v) == "number" and v > 200)
+    local was = (lsBase[i] == true)
+    lsBase[i] = act
+    if (not was) and act then
+      local cand = string.format("L%02d", i)
+      if cand ~= dirSwEdit.val then
+        dirSwEdit.val = cand
+        if playTone then playTone(1480, 30, 0, PLAY_NOW or 0) end
+        return true
+      end
+    end
+  end
+  for i = 1, #DIR_SW_NAMES do
+    local nm = DIR_SW_NAMES[i]
+    local ok, v = pcall(getValue, string.lower(nm))
+    if ok and type(v) == "number" then
+      local b = dirSwEdit.base[nm] or -1024
+      if math.abs(v - b) > 350 then
+        dirSwEdit.base[nm] = v
+        local pos = (v < -300) and "UP" or ((v > 300) and "DN" or "MID")
+        local cand = normalizeDirSwitch(nm .. " " .. pos)
+        if cand ~= dirSwEdit.val then
+          dirSwEdit.val = cand
+          if playTone then playTone(1360, 28, 0, PLAY_NOW or 0) end
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+local function stepDirHeatSwitchMono(now, allowStart, armed, modalOpen, hs, onStart, onStop, onEstop)
+  loadDirSwitches()
+  local eSw = dirEstopCache or "OFF"
+  if eSw ~= "OFF" then
+    local eAct = isDirSwitchActive(eSw)
+    local ePrev = dirSwState.estopPrev
+    dirSwState.estopPrev = eAct
+    if ePrev ~= nil and (not ePrev) and eAct and now >= (dirSwState.estopCooldownUntil or 0) then
+      dirSwState.estopCooldownUntil = now + 60
+      if playHaptic then playHaptic(220, 40, 0) end
+      if playTone then playTone(620, 90, 30, PLAY_NOW or 0); playTone(440, 160, 0) end
+      if onEstop then onEstop() end
+      return
+    end
+  else dirSwState.estopPrev = nil end
+  local sw = dirSwCache or "OFF"
+  if sw == "OFF" then dirSwState.startPrev = nil; return end
+  local act = isDirSwitchActive(sw)
+  local prev = dirSwState.startPrev
+  dirSwState.startPrev = act
+  if prev == nil or (not allowStart) or armed or modalOpen or prev or (not act) or now < (dirSwState.startCooldownUntil or 0) then return end
+  if hs == "staged" then
+    dirSwState.startCooldownUntil = now + 60
+    if playHaptic then playHaptic(120, 30, 0) end
+    if playTone then playTone(1320, 70, 25, PLAY_NOW or 0); playTone(1760, 110, 0) end
+    if onStart then onStart() end
+  elseif hs == "countdown" or hs == "running" then
+    dirSwState.startCooldownUntil = now + 60
+    if playHaptic then playHaptic(160, 35, 0) end
+    if playTone then playTone(880, 140, 0, PLAY_NOW or 0) end
+    if onStop then onStop(hs) end
+  end
+end
 
 local BAND_CHARS = { [1]="R", [2]="F", [3]="E", [4]="A", [5]="I", [6]="B" }
 local PHASE_NAMES = {
@@ -229,6 +420,7 @@ end
 
 local function navTo(nextTab)
   if nextTab ~= tab then
+    if tab == 0 and focusIdx > 0 then st.savedMenuFocus = focusIdx end
     tab = nextTab
     if nextTab == 3 then st.heatScrollInit = false end
   end
@@ -236,7 +428,7 @@ local function navTo(nextTab)
   heatDetailIdx = nil
   selPeakOrd = -1
   addLapMode = false
-  focusIdx = 0
+  focusIdx = (nextTab == 0 and st.savedMenuFocus and st.savedMenuFocus > 0) and st.savedMenuFocus or 0
   lastPollTick = 0
 end
 
@@ -635,7 +827,11 @@ end
 local function parseClaimPage(d)
   if #d < 55 then return end
   markOnline()
-  local cnt = math.min(5, d[5] or 0)
+  local isWide = bit32.btest(d[8] or 0, 0x40)
+  local stride = isWide and 22 or 9
+  local nameLen = isWide and 20 or 7
+  local maxCnt = isWide and 2 or 5
+  local cnt = math.min(maxCnt, d[5] or 0)
   local respOff = d[6] or 0
   local tot = d[7] or 0
   if tot ~= wiz.claimTotal then
@@ -644,10 +840,10 @@ local function parseClaimPage(d)
   end
   handleAck(d[9] or 0)
   for i = 1, cnt do
-    local base = 11 + (i - 1) * 9
+    local base = 11 + (i - 1) * stride
     local slot = d[base] or 0
     if slot > 0 then
-      wiz.claimCache[respOff + i - 1] = { slot = slot, name = readAscii(d, base + 2, 7) }
+      wiz.claimCache[respOff + i - 1] = { slot = slot, name = readAscii(d, base + 2, nameLen) }
     end
   end
 end
@@ -1280,16 +1476,21 @@ local function pollTelemetry()
       elseif p == 0x20 and #d >= 20 then
         markOnline()
         local ns, kd = d[5] or 0, d[6] or 0
+        handleAck(d[8] or 0)
         if ns ~= 0 then pushCRSF(0, 0x52, ns, 0) end
-        local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
-        if kd == 1 then
-          if playHaptic then playHaptic(160, 40, 0) end
-          if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
-          setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
-        elseif kd == 2 then showErrorModal((t ~= "" and t ~= "---") and t or "DIRECTOR", (m ~= "" and m ~= "---") and m or "Message", 1)
-        elseif kd == 3 then
-          tab = 0; setToast("Signed out", 180)
-          if unifiedMode then switchViewReq = "BACK_TO_PROFILE" else openWizard(1, false) end
+        if ns == 0 or ns ~= lastNoticeSeq then
+          lastNoticeSeq = ns
+          local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
+          local ttl = (t ~= "" and t ~= "---") and t or "Notification"
+          if kd == 1 then
+            if playHaptic then playHaptic(160, 40, 0) end
+            if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
+            setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
+          elseif kd == 2 then showErrorModal(ttl, (m ~= "" and m ~= "---") and m or "Message from Race Director", 1)
+          elseif kd == 3 then
+            tab = 0; setToast("Signed out", 180)
+            if unifiedMode then switchViewReq = "BACK_TO_PROFILE" else openWizard(1, false) end
+          end
         end
       elseif p == K.PAGE_LIVE_SIGNALS then
         if st.sigMod and st.sig then
@@ -1588,24 +1789,26 @@ local function drawLandingMenu()
       navTo(8)
     end }
   rows[#rows + 1] = { "Profile",  profBadge,                       function() navTo(4) end }
+  loadDirSwitches()
+  local swBadge = (dirSwCache ~= "OFF") and fmtDirSwitchMono(dirSwCache) or ((dirEstopCache ~= "OFF") and fmtDirSwitchMono(dirEstopCache) or "SW")
+  rows[#rows + 1] = { "Settings", swBadge,                         function() dirSwEdit = nil; navTo(10) end }
   if unifiedMode then
     rows[#rows + 1] = { "Pilot View", "PILOT", function() switchViewReq = "SWITCH_TO_PILOT" end }
   end
   local vis = 5
   local nRows = #rows
-  local sc = st.menuScroll or 0
-  if focusIdx >= 1 and focusIdx <= nRows then
-    if focusIdx <= sc then sc = focusIdx - 1
-    elseif focusIdx > sc + vis then sc = focusIdx - vis end
-  end
+  if not st.menuL then st.menuL = { sc = 0, vis = vis, n = nRows } end
+  st.menuL.vis = vis
+  st.menuL.n = nRows
   local maxSc = math.max(0, nRows - vis)
-  if sc > maxSc then sc = maxSc end
+  if st.menuL.sc > maxSc then st.menuL.sc = maxSc end
+  local sc = st.menuL.sc
   st.menuScroll = sc
   local rw = (nRows > vis) and (LCD_W - 4) or LCD_W
   for i = 1, math.min(vis, nRows - sc) do
     local idx = sc + i
     local ry = 12 + (i - 1) * 10
-    local foc = addItem(rows[idx][3])
+    local foc = addItem(rows[idx][3], st.menuL, i)
     if foc then drawChevron(2, ry + 4) end
     lcd.drawText(8, ry + 1, rows[idx][1], SML)
     lcd.drawText(rw - 3, ry + 1, rows[idx][2], SML + RIGHT)
@@ -1647,6 +1850,8 @@ local function drawPageHeader()
         drawHeaderBar("REV " .. clipStr(hLbl, 7), isConf and "CONF" or "REV")
       end
     end
+  elseif tab == 10 then
+    drawHeaderBar("SETTINGS", dirSwEdit and "FLIP SW" or "SW")
   elseif tab == 6 then
     local Q_B = { [0] = "ALL", [1] = "Q", [2] = "FLY", [3] = "AWY" }
     drawHeaderBar("QUEUE", Q_B[st.queueScope or 0] or "ALL")
@@ -2877,6 +3082,41 @@ local function drawUI(now)
         end
         drawScrollbar(22, 40, rosL)
       end
+    elseif tab == 10 then
+      loadDirSwitches()
+      local sRows = {
+        { which = "start", lbl = "Start/Stop", val = dirSwCache or "OFF" },
+        { which = "estop", lbl = "E-Stop",     val = dirEstopCache or "OFF" },
+      }
+      for i = 1, #sRows do
+        local sr = sRows[i]
+        local ry = 13 + (i - 1) * 13
+        local isEd = (dirSwEdit ~= nil and dirSwEdit.which == sr.which)
+        local disp = fmtDirSwitchMono(isEd and dirSwEdit.val or sr.val)
+        local foc = addItem(function()
+          if dirSwEdit and dirSwEdit.which == sr.which then
+            local picked = setDirSwitch(sr.which, dirSwEdit.val)
+            dirSwEdit = nil
+            if playTone then playTone(picked == "OFF" and 880 or 1560, 45, 0, PLAY_NOW or 0) end
+            setToast(sr.lbl .. " -> " .. fmtDirSwitchMono(picked), 130)
+          else
+            beginDirSwitchEdit(sr.which)
+          end
+        end)
+        if foc or isEd then drawChevron(2, ry + 4) end
+        lcd.drawText(8, ry + 1, sr.lbl, SML)
+        local vx, vw = LCD_W - 44, 42
+        if isEd then
+          lcd.drawFilledRectangle(vx, ry - 1, vw, 11, SOLID)
+          lcd.drawText(vx + 21, ry + 1, disp, SML + CENTER + INVERS)
+        else
+          lcd.drawRectangle(vx, ry - 1, vw, 11, SOLID)
+          lcd.drawText(vx + 21, ry + 1, disp, SML + CENTER)
+        end
+      end
+      lcd.drawLine(0, 41, LCD_W - 1, 41, DOTTED, 0)
+      lcd.drawText(2, 45, dirSwEdit and "Flip switch or turn wheel" or "Start/Stop: Run tab only", SML)
+      lcd.drawText(2, 54, dirSwEdit and "ENT: save   RTN: cancel" or "E-Stop: active anytime", SML)
     else drawHeatsTab() end
     drawToast(now)
   end
@@ -2931,6 +3171,27 @@ local function handleEvents(event)
     return false
   end
   if kbMode and handleMonoKbEvent(event) then uiDirty = true; return false end
+  if tab == 10 and dirSwEdit ~= nil and not kbMode and not wifiMgr.open and not wizMode then
+    if event == EVT_VIRTUAL_EXIT then
+      dirSwEdit = nil
+      return false
+    elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+      local delta = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+      local curIdx = 1
+      for i = 1, #DIR_SWITCH_OPTS do
+        if DIR_SWITCH_OPTS[i] == dirSwEdit.val then curIdx = i; break end
+      end
+      dirSwEdit.val = DIR_SWITCH_OPTS[((curIdx - 1 + delta) % #DIR_SWITCH_OPTS) + 1]
+      return false
+    elseif event == EVT_VIRTUAL_ENTER then
+      local ed = dirSwEdit
+      dirSwEdit = nil
+      local picked = setDirSwitch(ed.which, ed.val)
+      if playTone then playTone(picked == "OFF" and 880 or 1560, 45, 0, PLAY_NOW or 0) end
+      setToast(((ed.which == "estop") and "E-Stop" or "Start/Stop") .. " -> " .. fmtDirSwitchMono(picked), 130)
+      return false
+    end
+  end
   if event == EVT_VIRTUAL_EXIT then
     if kbMode then kbMode = nil; focusIdx = 0; return false end
     if listActive then
@@ -3128,6 +3389,17 @@ local function run(event)
   end
   if lastPollTick == 0 then pollTelemetry() end
   now = getTime()
+  if tab == 10 then
+    pollDirSwitchCapture()
+  elseif not wizMode and not wifiMgr.open and not kbMode and not isOfflineOverlayActive(now) then
+    local hs = (st.phase == 1 and "staged") or (st.phase == 2 and "countdown") or (st.phase == 3 and "running") or ""
+    stepDirHeatSwitchMono(
+      now, tab == 1, isQuadArmed(), (modal ~= nil or errModal ~= nil or unpairConfirm), hs,
+      function() sendCmd(K.CMD_RACE_START, 0, 0, "Heat Starting!", false) end,
+      function(curHs) sendCmd(K.CMD_RACE_STOP, 0, 0, curHs == "countdown" and "Cancelled" or "Heat Stopped", false) end,
+      function() sendCmd(K.CMD_RACE_ESTOP, 0, 0, "EMERGENCY STOP!", true) end
+    )
+  end
   lastDrawTick = now
   uiDirty = false
   buttons = {}
