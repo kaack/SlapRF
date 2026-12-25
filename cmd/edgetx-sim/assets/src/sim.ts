@@ -1032,15 +1032,28 @@ function startSimArmSync() {
     if (document.hidden || state.paused) return;
     try {
       const hdrs = state.targetUrl ? { "X-EdgeTX-Target": state.targetUrl } : {};
-      const res = await fetch("/v1/sim", { headers: hdrs, cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
+      const [simRes, stRes] = await Promise.all([
+        fetch("/v1/sim", { headers: hdrs, cache: "no-store" }),
+        fetch("/v1/state", { headers: hdrs, cache: "no-store" }),
+      ]);
+      if (!simRes.ok || !stRes.ok) return;
+      const data = await simRes.json();
+      const st = await stRes.json();
+      if (Array.isArray(st?.pilots)) state.pilots = st.pilots;
       if (!data || !data.running || !data.simState || !Array.isArray(data.simState.pilots)) {
         lastSimAirborne.A = null;
         lastSimAirborne.B = null;
         return;
       }
-      const nowMs = Date.now();
+      const rs = st?.raceState || null;
+      const pm = st?.practice || st?.practiceState || null;
+      const pracActive = Boolean(pm && pm.activeSessionId);
+      const activeHeat =
+        rs && rs.activeHeatId && Array.isArray(rs.heats)
+          ? rs.heats.find((h: { id?: string }) => h.id === rs.activeHeatId) || null
+          : null;
+      const raceLive = Boolean(rs && rs.lifecycle === "active" && !pracActive);
+
       const slotIds: Array<"A" | "B"> = state.dual ? ["A", "B"] : ["A"];
       for (const slotId of slotIds) {
         const slot = state.slots[slotId];
@@ -1048,32 +1061,34 @@ function startSimArmSync() {
         if (!slot || !vm) continue;
         const normUid = String(slot.uidHex || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
         if (normUid.length !== 12) continue;
-        let pInfo = state.pilots.find((p) => {
+        const pInfo = state.pilots.find((p) => {
           const r = String(p.elrsRadioUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
           const g = String(p.elrsGogglesUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
           return r === normUid || g === normUid;
         });
-        if (!pInfo && nowMs - lastPilotsRefreshMs > 4000) {
-          lastPilotsRefreshMs = nowMs;
-          try {
-            const stRes = await fetch("/v1/state", { headers: hdrs, cache: "no-store" });
-            if (stRes.ok) {
-              const st = await stRes.json();
-              state.pilots = st.pilots || [];
-              pInfo = state.pilots.find((p) => {
-                const r = String(p.elrsRadioUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
-                const g = String(p.elrsGogglesUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
-                return r === normUid || g === normUid;
-              });
-            }
-          } catch (_) {}
-        }
         if (!pInfo) continue;
-        const sp = data.simState.pilots.find((x: { slotIndex?: number }) => x.slotIndex === pInfo.slotIndex);
-        if (!sp) continue;
-        const airborne =
-          (sp.status === "FLYING" || sp.status === "AVOIDING" || sp.status === "LANDING") &&
-          ((Number(sp.speedMph) || 0) > 0.5 || (Number(sp.altitudeMeters) || 0) > 0.3);
+
+        let airborne = false;
+        if (raceLive) {
+          // In a Race, a pilot only arms when the announcer starts the countdown or the heat is running
+          // (and disarms once finished/DNF/DQ/DNS or while staged/ready/paused).
+          if (activeHeat && (activeHeat.state === "countdown" || activeHeat.state === "running")) {
+            const seat = (activeHeat.seats || []).find(
+              (s: { pilotSlotIndex?: number }) => s.pilotSlotIndex === pInfo.slotIndex
+            );
+            if (seat && seat.status !== "finished" && seat.status !== "dnf" && seat.status !== "dq" && seat.status !== "dns") {
+              airborne = true;
+            }
+          }
+        } else if (pracActive) {
+          const sp = data.simState.pilots.find((x: { slotIndex?: number }) => x.slotIndex === pInfo.slotIndex);
+          if (sp) {
+            airborne =
+              (sp.status === "FLYING" || sp.status === "AVOIDING" || sp.status === "LANDING") &&
+              (Number(sp.speedMph) || 0) > 0.5;
+          }
+        }
+
         if (lastSimAirborne[slotId] !== airborne) {
           lastSimAirborne[slotId] = airborne;
           if (vm.ch5Armed !== airborne) {

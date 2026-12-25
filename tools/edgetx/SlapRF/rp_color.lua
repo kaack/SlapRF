@@ -3110,6 +3110,9 @@ local function run(event, touch)
   local armedLive = isQuadArmed()
   if armedLive ~= lastArmedState then
     lastArmedState = armedLive
+    if armedLive and tab == 0 and me.raceConfirmed and not claimMode and me.heatRunning and me.seated and me.awayHeats == 0 then
+      navTo(1)
+    end
     lastPollTick = 0
     uiDirty = true
   end

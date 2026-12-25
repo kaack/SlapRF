@@ -5249,20 +5249,50 @@ func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band
 	return s.encodePagePracPilotMainWithSnap(mySlot, viewBand, multiBand, ackSeq, &pm)
 }
 
-// isSimPilotAirborne returns true when SlapRF is running in Simulator workspace
-// and the given pilot's simulated quad is currently airborne (FLYING / AVOIDING / LANDING).
-// Packed into bit 7 (0x80) of pkt[4] on Page 0x15 and Page 0x17 so both physical EdgeTX
-// radios and the EdgeTX simulator automatically mirror the simulated quad's armed/flying state.
-func (s *Server) isSimPilotAirborne(slotIndex int) bool {
-	if slotIndex <= 0 || s.simulator == nil || !s.simulator.IsRunning() {
+// isSimPracticePilotAirborne returns true when SlapRF is running in Simulator workspace
+// and the given pilot's simulated quad is actively moving in flight (SpeedMph > 0.5).
+func (s *Server) isSimPracticePilotAirborne(slotIndex int, pracLive bool) bool {
+	if !pracLive || slotIndex <= 0 || s.simulator == nil || !s.simulator.IsRunning() {
 		return false
 	}
 	snap := s.simulator.Snapshot()
 	for _, p := range snap.Pilots {
 		if p.SlotIndex == slotIndex {
 			return (p.Status == domain.SimStatusFlying || p.Status == domain.SimStatusAvoiding || p.Status == domain.SimStatusLanding) &&
-				(p.SpeedMph > 0.5 || p.AltitudeMeters > 0.3)
+				p.SpeedMph > 0.5
 		}
+	}
+	return false
+}
+
+// isSimRacePilotArmed returns true when SlapRF is running in Simulator workspace and
+// the active heat has started its announcer countdown or is actively running for this pilot
+// (never while staged/ready/paused/finished).
+func (s *Server) isSimRacePilotArmed(rs *domain.RaceTournamentState, slotIndex int) bool {
+	if rs == nil || slotIndex <= 0 || s.simulator == nil || !s.simulator.IsRunning() {
+		return false
+	}
+	activeID := strings.TrimSpace(rs.ActiveHeatID)
+	if activeID == "" {
+		return false
+	}
+	for i := range rs.Heats {
+		h := &rs.Heats[i]
+		if h.ID != activeID {
+			continue
+		}
+		if h.State != domain.HeatCountdown && h.State != domain.HeatRunning {
+			return false
+		}
+		for _, seat := range h.Seats {
+			if seat.PilotSlotIndex == slotIndex {
+				return seat.Status != domain.PilotHeatFinished &&
+					seat.Status != domain.PilotHeatDNF &&
+					seat.Status != domain.PilotHeatDQ &&
+					seat.Status != domain.PilotHeatDNS
+			}
+		}
+		return false
 	}
 	return false
 }
@@ -5446,7 +5476,8 @@ func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Ban
 
 	pkt[2] = flags
 	pkt[4] = ((uint8(myBand) & 0x07) << 4) | (myCh & 0x0F)
-	if s.isSimPilotAirborne(mySlot) {
+	pracLive := sess != nil && sess.Active && !sess.Paused
+	if s.isSimPracticePilotAirborne(mySlot, pracLive) {
 		pkt[4] |= 0x80
 	}
 	radioPutFixedASCII(pkt[8:15], myCallsign)
@@ -5970,7 +6001,7 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 
 	pkt[2] = flags
 	pkt[4] = ((uint8(myBand) & 0x07) << 4) | (myCh & 0x0F)
-	if s.isSimPilotAirborne(mySlot) {
+	if s.isSimRacePilotArmed(&rs, mySlot) {
 		pkt[4] |= 0x80
 	}
 	radioPutFixedASCII(pkt[8:13], myCallsign)
