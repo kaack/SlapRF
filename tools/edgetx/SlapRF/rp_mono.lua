@@ -2240,7 +2240,7 @@ local function drawStats()
   if (me.statScroll or 0) > maxSc then me.statScroll = maxSc end
   local hasBar = tot > 4
   local rw = hasBar and (LCD_W - 4) or LCD_W
-  local lapX = rw - 29
+  local lapX = rw - 35
   lcd.drawText(2, 11, "# PILOT", SMLSIZE)
   lcd.drawText(lapX, 11, "LAP", SMLSIZE + RIGHT)
   lcd.drawText(rw - 2, 11, "3C", SMLSIZE + RIGHT)
