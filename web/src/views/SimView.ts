@@ -1844,7 +1844,27 @@ export class SimView extends Component {
           const ch = p.channel > 0 ? p.channel : seat.channel;
           const band = p.channel > 0 ? p.band : seat.band;
           const freq = p.channel > 0 ? p.frequencyMhz : seat.frequencyMhz;
-          out.push({ ...p, enabled: true, band, channel: ch, frequencyMhz: freq });
+          const heatActiveForSeat =
+            (activeHeat.state === "countdown" || activeHeat.state === "running") &&
+            seat.status !== "finished" &&
+            seat.status !== "dnf" &&
+            seat.status !== "dq" &&
+            seat.status !== "dns";
+          const st: SimPilotStatus =
+            !heatActiveForSeat &&
+            (p.status === "FLYING" || p.status === "AVOIDING" || p.status === "LANDING")
+              ? "PAUSED"
+              : p.status;
+          out.push({
+            ...p,
+            enabled: true,
+            band,
+            channel: ch,
+            frequencyMhz: freq,
+            status: st,
+            speedMph: st === "PAUSED" ? 0 : p.speedMph,
+            altitudeMeters: st === "PAUSED" ? 0 : p.altitudeMeters,
+          });
         }
         if (out.length > 0) return out;
       }
