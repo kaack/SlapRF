@@ -60,7 +60,7 @@ export class RadioLinkView extends Component {
   private drawerClosing = false;
   private drawerCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private drawerDragStartY: number | null = null;
-  private modalTarget: { key: string; label: string } | null = null;
+  private modalTarget: { key: string; label: string; color?: string } | null = null;
   private modalTitle = "";
   private modalMessage = "";
   private modalSending = false;
@@ -427,9 +427,10 @@ export class RadioLinkView extends Component {
     if (msgBtn) {
       const key = msgBtn.dataset.rlMsg || "";
       const label = msgBtn.dataset.rlLabel || "Pilot";
+      const color = msgBtn.dataset.rlColor || undefined;
       if (!key) return;
       this.mobileSelectedRadioKey = null;
-      this.modalTarget = { key, label };
+      this.modalTarget = { key, label, color };
       this.modalTitle = "";
       this.modalMessage = "";
       this.render();
@@ -439,7 +440,7 @@ export class RadioLinkView extends Component {
     }
 
     if (t.closest("[data-rl-action='open-broadcast']")) {
-      this.modalTarget = { key: "all", label: "All online" };
+      this.modalTarget = { key: "all", label: "Broadcast" };
       this.modalTitle = "";
       this.modalMessage = "";
       this.render();
@@ -588,6 +589,7 @@ export class RadioLinkView extends Component {
               class="btn btn-ghost dir-mobile-drawer-btn"
               data-rl-msg="${esc(r.targetKey)}"
               data-rl-label="${esc(r.callsign)}"
+              data-rl-color="${esc(r.color)}"
               aria-label="Message ${esc(r.callsign)}"
             >${icons.chat(15)}<span>Message</span></button>
             <button
@@ -691,6 +693,7 @@ export class RadioLinkView extends Component {
                               class="btn btn-sm rl-act-btn"
                               data-rl-msg="${esc(r.targetKey)}"
                               data-rl-label="${esc(r.callsign)}"
+                              data-rl-color="${esc(r.color)}"
                               title="Message ${esc(r.callsign)}"
                               aria-label="Message ${esc(r.callsign)}"
                             >${icons.chat(14)}<span>Message</span></button>
@@ -734,14 +737,24 @@ export class RadioLinkView extends Component {
     const holdSafety = this.store.radioLink.config.holdAlertsWhenArmed;
     const hasSubject = this.modalTitle.length > 0;
     const hasBody = this.modalMessage.length > 0;
+    const headingText = `${this.modalTarget.label} · Priority Message`;
     return `
-      <div class="rl-modal-backdrop" data-rl-modal-backdrop>
-        <div class="rl-modal-dialog card" role="dialog" aria-modal="true" aria-label="Priority Message">
-          <form class="rl-modal-body" data-rl-msg-form>
-            <div class="rl-modal-head">
-              <h3 class="rl-modal-title">Priority Message</h3>
-              <span class="race-state-pill is-review">${esc(this.modalTarget.label)}</span>
+      <div class="slaprf-modal-backdrop is-entered" data-rl-modal-backdrop role="dialog" aria-modal="true" aria-label="${esc(headingText)}">
+        <form class="slaprf-modal card elrs-pilot-modal rl-modal-dialog" data-rl-msg-form>
+          <div class="slaprf-modal-head elrs-clean-head">
+            <div class="slaprf-modal-title-row">
+              ${this.modalTarget.color ? `<span class="dot" style="--c:${esc(this.modalTarget.color)}"></span>` : ""}
+              <h3 class="rl-modal-title">${esc(headingText)}</h3>
             </div>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              data-rl-modal-close="1"
+              aria-label="Close"
+              ${this.modalSending ? "disabled" : ""}
+            >${icons.close(15)}</button>
+          </div>
+          <div class="slaprf-modal-body elrs-modal-body">
             <label class="field">
               <span>Subject</span>
               <div class="flasher-pass-wrap ai-key-pass-wrap${hasSubject ? " has-clear" : ""}">
@@ -763,7 +776,7 @@ export class RadioLinkView extends Component {
                     title="Clear subject"
                     aria-label="Clear subject"
                     ${hasSubject ? "" : "hidden"}
-                  >${icons.close(18)}</button>
+                  >${icons.close(14)}</button>
                 </div>
               </div>
             </label>
@@ -788,7 +801,7 @@ export class RadioLinkView extends Component {
                     title="Clear body"
                     aria-label="Clear body"
                     ${hasBody ? "" : "hidden"}
-                  >${icons.close(18)}</button>
+                  >${icons.close(14)}</button>
                 </div>
               </div>
             </label>
@@ -799,21 +812,17 @@ export class RadioLinkView extends Component {
                   : "Delivers immediately to the handset screen with haptic buzz."
               }
             </p>
-            <div class="rl-modal-actions">
-              <button
-                type="button"
-                class="btn"
-                data-rl-modal-close="1"
-                ${this.modalSending ? "disabled" : ""}
-              >Cancel</button>
+          </div>
+          <div class="slaprf-modal-foot elrs-clean-foot">
+            <div class="elrs-modal-foot-right">
               <button
                 type="submit"
                 class="btn btn-armed"
                 ${this.modalSending ? "disabled" : ""}
               >${icons.send(14)}<span>${this.modalSending ? "Sending…" : "Send to radio"}</span></button>
             </div>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>`;
   }
 

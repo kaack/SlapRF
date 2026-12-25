@@ -281,9 +281,12 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       root.querySelector<HTMLButtonElement>('table.rl-fleet-table button[data-rl-msg="112233445566"]')!.click();
       const msgDialog = root.querySelector<HTMLElement>(".rl-modal-dialog")!;
       expect(Boolean(msgDialog)).toBe(true);
-      expect(msgDialog.querySelector(".rl-modal-title")?.textContent?.trim()).toBe("Priority Message");
+      expect(msgDialog.classList.contains("slaprf-modal")).toBe(true);
+      expect(msgDialog.querySelector(".rl-modal-title")?.textContent?.trim()).toBe("Red5 · Priority Message");
+      expect(Boolean(msgDialog.querySelector(".slaprf-modal-title-row > .dot"))).toBe(true);
       expect(msgDialog.querySelector(".rl-panel-head")).toBe(null);
-      expect(msgDialog.querySelector("button[aria-label='Close']")).toBe(null);
+      expect(Boolean(msgDialog.querySelector("button[aria-label='Close']"))).toBe(true);
+      expect(msgDialog.querySelector(".slaprf-modal-foot button[data-rl-modal-close]")).toBe(null);
       expect(msgDialog.querySelector("[data-rl-preset]")).toBe(null);
       const fieldSpans = Array.from(msgDialog.querySelectorAll("label.field > span")).map((el) =>
         el.textContent?.trim()
