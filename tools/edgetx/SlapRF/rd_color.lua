@@ -5670,11 +5670,16 @@ local function drawColorUI(now)
       buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
       drawBox = drawBox, drawPill = drawPill, onBack = goBack,
       addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, true, "BACK", true, 6, C_SURF) end,
-      addStepBtn = function(x, y, w, h, lbl, fn, tgt, hi)
-        addBtn(x, y, w, h, lbl, hi and C_SURF2 or C_SURF, hi and C_ACCENT or C_TEXT, hi and C_BORD_HI or C_BORDER, fn, true, tgt, true, 6, C_SURF)
+      addSwitchBtn = function(x, y, w, h, lbl, fn, tgt, isEd, isSet)
+        local bg = isEd and C_ACCENT or (isSet and C_SURF2 or C_SURF)
+        local fg = isEd and C_ACC_INK or (isSet and C_ACCENT or C_TEXT2)
+        local bd = isEd and C_ACCENT or (isSet and C_BORD_HI or C_BORDER)
+        addBtn(x, y, w, h, lbl, bg, fg, bd, fn, true, tgt, false, 6, C_SURF)
       end,
-      onChanged = function(sw)
-        setToast(sw == "OFF" and "Start/Stop switch disabled" or ("Heat switch set to " .. sw), 140)
+      onEditToggle = function() uiDirty = true end,
+      onChanged = function(which, sw)
+        local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
+        setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
         uiDirty = true
       end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD },
@@ -5683,7 +5688,7 @@ local function drawColorUI(now)
 
   if tab ~= 8 then
     local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-      or (tab == 10 and "Works in Director & Pilot views  |  Disabled while CH5 armed"
+      or (tab == 10 and (_P.isDirSwitchEditing() and "Flip any switch to bind  |  Wheel to pick  |  Enter to save" or "Press Enter to assign switch  |  Disabled while CH5 armed")
       or (tab == 9 and ((st.pilotAct and st.pilotAct.footerHint) or "Pilot actions  |  Back or RTN returns")
         or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
         or (tab == 2 and (reviewHeatIdx == nil and (reviewCount > 0 and "Select a completed heat to review or confirm" or "Completed heats appear here once finished")
@@ -5848,6 +5853,15 @@ local function handleEvents(event, touch)
     }, touch)
     if handled then
       if fastPainted then uiDirty = false else uiDirty = true end
+      return false
+    end
+  end
+  if tab == 10 and _P.isDirSwitchEditing() and not kbMode and not wifiMgr.open and not wizMode then
+    if _P.handleDirSwitchEditEvent(event, function(which, sw)
+      local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
+      setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
+    end) then
+      uiDirty = true
       return false
     end
   end
@@ -6637,9 +6651,10 @@ local function run(event, touch)
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   now = getTime()
   if tab == 10 then
-    local swLiveNow = _P.isDirSwitchActive()
-    if swLiveNow ~= (st.lastDirSwLive == true) then
-      st.lastDirSwLive = swLiveNow
+    if _P.pollDirSwitchCapture(function(which, sw)
+      local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
+      setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
+    end) then
       uiDirty = true
     end
   elseif not wizMode and not wifiMgr.open and not kbMode and not modal and not errModal and not isOfflineOverlayActive(now) then
@@ -6654,6 +6669,7 @@ local function run(event, touch)
       onStart = function() sendCmd(K.CMD_RACE_START, 0, 0, "Heat Starting!", false) end,
       onCancel = function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Cancelled Countdown", false) end,
       onStop = function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Heat Stopped", false) end,
+      onEstop = function() sendCmd(K.CMD_RACE_ESTOP, 0, 0, "EMERGENCY STOP!", false) end,
       onToast = setToast,
     })
     if swAct then uiDirty = true end

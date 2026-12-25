@@ -12,13 +12,15 @@ local function withMockSwitches(vals, fn)
   if not ok then error(err, 2) end
 end
 
-test("stepDirHeatSwitch gates on disarmed CH5, holds 0.4s to start, 0.15s to cancel, 1.5s to stop", function()
+test("stepDirHeatSwitch triggers immediately on rising edge for Start/Cancel/Stop and Emergency Stop, gated on disarmed CH5", function()
   prim.setDirHeatSwitch("SH")
+  prim.setDirEstopSwitch("SF")
   prim.resetDirHeatSwitchState()
-  assertEq(prim.getDirHeatSwitch(), "SH", "persisted switch should be SH")
+  assertEq(prim.getDirHeatSwitch(), "SH", "persisted start/stop switch should be SH")
+  assertEq(prim.getDirEstopSwitch(), "SF", "persisted estop switch should be SF")
 
   local events = {}
-  local swVals = { sh = -1024 }
+  local swVals = { sh = -1024, sf = -1024 }
   withMockSwitches(swVals, function()
     local function step(heatState, armed)
       return prim.stepDirHeatSwitch(nowTick, {
@@ -28,78 +30,79 @@ test("stepDirHeatSwitch gates on disarmed CH5, holds 0.4s to start, 0.15s to can
         onStart = function() events[#events + 1] = "start" end,
         onCancel = function() events[#events + 1] = "cancel" end,
         onStop = function() events[#events + 1] = "stop" end,
+        onEstop = function() events[#events + 1] = "estop" end,
       })
     end
 
-    -- 1. While ARMED (CH5 high), pulling SH must NEVER trigger start or stop
+    -- 1. While ARMED (CH5 high), pressing SH or SF must NEVER trigger
     swVals.sh = 1024
+    swVals.sf = 1024
     step("staged", true)
     nowTick = nowTick + 100
     step("staged", true)
-    assertEq(#events, 0, "armed pull must never start heat")
+    assertEq(#events, 0, "armed presses must never trigger start or estop")
 
-    -- Disarming while STILL holding SH must require release first (no misfire on disarm!)
+    -- Disarming while STILL holding SH/SF must require release first
     nowTick = nowTick + 60
     step("staged", false)
-    assertEq(#events, 0, "disarming while still holding SH must not misfire")
+    assertEq(#events, 0, "disarming while still holding switches must not misfire")
 
-    -- Release SH, then pull and hold 0.4s (40 ticks) while staged & disarmed -> fires START
+    -- Release both, then single momentary press of SH while staged -> immediately fires START
     swVals.sh = -1024
+    swVals.sf = -1024
     step("staged", false)
     swVals.sh = 1024
     step("staged", false)
-    nowTick = nowTick + 25
-    step("staged", false)
-    assertEq(#events, 0, "0.25s hold should not start yet")
-    nowTick = nowTick + 20
-    step("staged", false)
-    assertEq(#events, 1, "0.45s hold should fire start")
+    assertEq(#events, 1, "single momentary press while staged should immediately fire start")
     assertEq(events[1], "start", "event 1 should be start")
 
-    -- Continuing to hold SH without release must not double-fire
-    nowTick = nowTick + 50
+    -- Holding SH without release must not double-fire
+    nowTick = nowTick + 80
     step("countdown", false)
     assertEq(#events, 1, "must release before cancelling countdown")
 
-    -- Release then quick pull (0.15s = 15 ticks) during countdown -> fires CANCEL
+    -- Release and press SH again during countdown -> fires CANCEL
     swVals.sh = -1024
     step("countdown", false)
     swVals.sh = 1024
     step("countdown", false)
-    nowTick = nowTick + 16
-    step("countdown", false)
-    assertEq(#events, 2, "0.16s pull during countdown should cancel")
+    assertEq(#events, 2, "momentary press during countdown should immediately cancel")
     assertEq(events[2], "cancel", "event 2 should be cancel")
 
-    -- Release then short pull (0.5s) while running -> must NOT stop (needs 1.5s hold!)
+    -- Release, wait cooldown, press SH while running -> fires STOP
     swVals.sh = -1024
+    nowTick = nowTick + 70
     step("running", false)
     swVals.sh = 1024
     step("running", false)
-    nowTick = nowTick + 60
-    step("running", false)
-    assertEq(#events, 2, "0.6s hold must not stop a running heat")
-    nowTick = nowTick + 100
-    step("running", false)
-    assertEq(#events, 3, "1.6s hold while disarmed should stop heat")
+    assertEq(#events, 3, "momentary press while running should immediately stop heat")
     assertEq(events[3], "stop", "event 3 should be stop")
+
+    -- Press SF (Emergency Stop switch) while disarmed -> fires ESTOP
+    swVals.sh = -1024
+    swVals.sf = 1024
+    step("running", false)
+    assertEq(#events, 4, "momentary press of SF should immediately fire estop")
+    assertEq(events[4], "estop", "event 4 should be estop")
   end)
 
   prim.setDirHeatSwitch("OFF")
+  prim.setDirEstopSwitch("OFF")
   prim.resetDirHeatSwitchState()
 end)
 
-test("rd_color Settings page cycles Heat Start/Stop switch and fires CMD_RACE_START (0x10) when pulled", function()
+test("rd_color Director Settings uses enterable switch picker with wheel scroll and physical switch auto-capture", function()
   prim.setDirHeatSwitch("OFF")
+  prim.setDirEstopSwitch("OFF")
   prim.resetDirHeatSwitchState()
 
   local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
-  local swVals = { sh = -1024, ch5 = -1024 }
+  local swVals = { sh = -1024, sf = -1024, ch5 = -1024 }
 
   withMockSwitches(swVals, function()
     rd.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 1, myName = "OneEye" })
 
-    -- Inject Page 0x11 (Race Run: phase=1 READY/STAGED) so director is online and staged
+    -- Inject Page 0x11 (Race Run: phase=1 READY/STAGED)
     local d = {}
     for i = 1, 56 do d[i] = 0 end
     d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x11
@@ -109,66 +112,93 @@ test("rd_color Settings page cycles Heat Start/Stop switch and fires CMD_RACE_ST
     nowTick = nowTick + 20
     rd.run(0, nil)
 
-    -- Scroll down the Race Director menu to bring Settings (row > 5) into view
+    -- Scroll down Race Director menu to Settings and open it
     local setBtn = nil
-    local menuDrawn = {}
     for step = 1, 10 do
       nowTick = nowTick + 20
-      menuDrawn = captureDrawText(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+      rd.run(EVT_VIRTUAL_NEXT, nil)
       local hbs = rd.hitboxes()
       for i = 1, #hbs do
         if hbs[i].target == "MENU_SETTINGS" then setBtn = hbs[i]; break end
       end
       if setBtn then break end
     end
-    assertContains(menuDrawn, "Settings", "Race Director menu should show Settings row when scrolled")
     assertTrue(setBtn ~= nil, "MENU_SETTINGS hitbox should exist")
     nowTick = nowTick + 20
     local setDrawn = captureDrawText(function()
       rd.run(EVT_TOUCH_TAP, { x = setBtn.x + 20, y = setBtn.y + 10 })
     end)
     assertContains(setDrawn, "Director Settings", "Settings page title should render")
-    assertContains(setDrawn, "Heat Start / Stop Switch", "Switch label should render")
-    assertContains(setDrawn, "OFF", "Initial switch should be OFF")
+    assertContains(setDrawn, "Start / Stop Heat", "Start / Stop Heat row should render")
+    assertContains(setDrawn, "Emergency Stop", "Emergency Stop row should render")
 
-    -- Tap '>' button to select SH
-    hbs = rd.hitboxes()
-    local nextBtn = nil
+    -- Verify NO < / > chevrons, only enterable DIR_SW_START and DIR_SW_ESTOP selectors
+    local hbs = rd.hitboxes()
+    local startBtn, estopBtn = nil, nil
     for i = 1, #hbs do
-      if hbs[i].target == "DIR_SW_NEXT" then nextBtn = hbs[i]; break end
+      if hbs[i].target == "DIR_SW_START" then startBtn = hbs[i] end
+      if hbs[i].target == "DIR_SW_ESTOP" then estopBtn = hbs[i] end
+      assertFalse(hbs[i].target == "DIR_SW_PREV" or hbs[i].target == "DIR_SW_NEXT", "chevron buttons should be removed")
     end
-    assertTrue(nextBtn ~= nil, "DIR_SW_NEXT hitbox should exist")
-    nowTick = nowTick + 20
-    local afterNext = captureDrawText(function()
-      rd.run(EVT_TOUCH_TAP, { x = nextBtn.x + 10, y = nextBtn.y + 10 })
-    end)
-    assertContains(afterNext, "SH", "Switch should cycle to SH")
-    assertEq(prim.getDirHeatSwitch(), "SH", "Persisted switch should now be SH")
+    assertTrue(startBtn ~= nil and estopBtn ~= nil, "Both enterable switch buttons should exist")
 
-    -- Go back to menu so switch trigger is active, then pull SH for 0.45s while disarmed
+    -- 1. Enter Start / Stop Heat selector, scroll wheel once (OFF -> SH), press ENTER to save
+    nowTick = nowTick + 20
+    rd.run(EVT_TOUCH_TAP, { x = startBtn.x + 10, y = startBtn.y + 10 })
+    assertTrue(prim.isDirSwitchEditing(), "tapping Start/Stop selector should enter edit mode")
+    nowTick = nowTick + 20
+    rd.run(EVT_VIRTUAL_NEXT, nil)
+    nowTick = nowTick + 20
+    rd.run(EVT_VIRTUAL_ENTER, nil)
+    assertFalse(prim.isDirSwitchEditing(), "pressing ENTER should commit and exit edit mode")
+    assertEq(prim.getDirHeatSwitch(), "SH", "Start/Stop switch should be saved as SH")
+
+    -- 2. Enter Emergency Stop selector, then flip physical switch SF -> auto-captures SF immediately!
+    nowTick = nowTick + 20
+    rd.run(EVT_TOUCH_TAP, { x = estopBtn.x + 10, y = estopBtn.y + 10 })
+    assertTrue(prim.isDirSwitchEditing(), "tapping Emergency Stop selector should enter edit mode")
+    swVals.sf = 1024
+    nowTick = nowTick + 10
+    rd.run(0, nil)
+    assertFalse(prim.isDirSwitchEditing(), "flipping a physical switch should auto-capture and exit edit mode")
+    assertEq(prim.getDirEstopSwitch(), "SF", "Emergency Stop switch should auto-capture SF")
+    swVals.sf = -1024
+
+    -- 3. Go back to menu, press SH -> sends CMD_RACE_START (0x10), press SF -> sends CMD_RACE_ESTOP (0x12)
     rd.run(EVT_VIRTUAL_EXIT, nil)
     txLog = {}
     prim.resetDirHeatSwitchState()
     swVals.sh = 1024
     nowTick = nowTick + 5
     rd.run(0, nil)
-    nowTick = nowTick + 45
-    rd.run(0, nil)
-
     local sentStart = false
     for i = 1, #txLog do
       local pkt = txLog[i].data
       if pkt and pkt[6] == 0x10 then sentStart = true; break end
     end
-    assertTrue(sentStart, "Pulling SH while staged & disarmed should send CMD_RACE_START (0x10)")
+    assertTrue(sentStart, "Pressing SH while staged & disarmed should send CMD_RACE_START (0x10)")
+
+    txLog = {}
+    swVals.sh = -1024
+    swVals.sf = 1024
+    nowTick = nowTick + 5
+    rd.run(0, nil)
+    local sentEstop = false
+    for i = 1, #txLog do
+      local pkt = txLog[i].data
+      if pkt and pkt[6] == 0x12 then sentEstop = true; break end
+    end
+    assertTrue(sentEstop, "Pressing SF while disarmed should send CMD_RACE_ESTOP (0x12)")
   end)
 
   prim.setDirHeatSwitch("OFF")
+  prim.setDirEstopSwitch("OFF")
   prim.resetDirHeatSwitchState()
 end)
 
 test("rp_color triggers CMD_RACE_START (0x10) only when canDirect=true and disarmed", function()
   prim.setDirHeatSwitch("SH")
+  prim.setDirEstopSwitch("OFF")
   prim.resetDirHeatSwitchState()
 
   local swVals = { sh = -1024, ch5 = -1024 }
@@ -189,14 +219,12 @@ test("rp_color triggers CMD_RACE_START (0x10) only when canDirect=true and disar
     swVals.sh = 1024
     nowTick = nowTick + 5
     rp.run(0, nil)
-    nowTick = nowTick + 45
-    rp.run(0, nil)
     for i = 1, #txLog do
       local pkt = txLog[i].data
       assertFalse(pkt and pkt[6] == 0x10, "Non-director pilot must never trigger CMD_RACE_START")
     end
 
-    -- 2. Flying Director (canDirect=true) in Pilot view pulling SH while disarmed MUST send CMD_RACE_START
+    -- 2. Flying Director (canDirect=true) in Pilot view pressing SH while disarmed MUST send CMD_RACE_START
     swVals.sh = -1024
     prim.resetDirHeatSwitchState()
     local rpDir = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
@@ -210,16 +238,15 @@ test("rp_color triggers CMD_RACE_START (0x10) only when canDirect=true and disar
     swVals.sh = 1024
     nowTick = nowTick + 5
     rpDir.run(0, nil)
-    nowTick = nowTick + 45
-    rpDir.run(0, nil)
     local sentStart = false
     for i = 1, #txLog do
       local pkt = txLog[i].data
       if pkt and pkt[6] == 0x10 then sentStart = true; break end
     end
-    assertTrue(sentStart, "Flying director in rp_color pulling SH while disarmed should send CMD_RACE_START (0x10)")
+    assertTrue(sentStart, "Flying director in rp_color pressing SH while disarmed should send CMD_RACE_START (0x10)")
   end)
 
   prim.setDirHeatSwitch("OFF")
+  prim.setDirEstopSwitch("OFF")
   prim.resetDirHeatSwitchState()
 end)
