@@ -1647,10 +1647,10 @@ function M.announceLap(lastCs, pbCs, laps)
   local isPb = (pbCs and pbCs > 0 and lastCs <= pbCs and (laps or 0) > 1)
   if playTone then
     if isPb then
-      playTone(1560, 55, 25, PLAY_NOW or 0)
-      playTone(2090, 80, 0)
+      playTone(1560, 80, 25, PLAY_NOW or 0)
+      playTone(2180, 120, 0)
     else
-      playTone(1760, 65, 0, PLAY_NOW or 0)
+      playTone(1860, 115, 0, PLAY_NOW or 0)
     end
   end
   if mode >= 2 and playNumber then

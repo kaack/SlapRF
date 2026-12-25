@@ -266,7 +266,9 @@ export function playWebBeep(freqHz: number, durationMs: number, muted: boolean):
     gain.connect(sharedAudioCtx.destination);
     const now = sharedAudioCtx.currentTime;
     const dur = Math.max(0.02, Math.min(0.4, (durationMs || 50) / 1000));
-    gain.gain.setValueAtTime(0.05, now);
+    const peakGain = (durationMs || 50) >= 60 ? 0.22 : 0.07;
+    gain.gain.setValueAtTime(peakGain, now);
+    gain.gain.setValueAtTime(peakGain, now + dur * 0.65);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.start(now);
     osc.stop(now + dur);
