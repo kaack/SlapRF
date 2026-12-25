@@ -85,3 +85,107 @@ test("ui_sig hardware scales (dBm, RH/FPVGate, LapRF hides Exit handle) and drag
   sigMod.handleColorEvent(sig, EVT_VIRTUAL_PREV, { onNudgeThresh = function() end })
   sigMod.handleColorEvent(sig, EVT_VIRTUAL_ENTER, {})
 end)
+
+test("ui_sig Monochrome drawMono drains 10Hz pending samples via tick and supports pill editing", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  local sigMod = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua"))()
+  local sig = sigMod.newState()
+  sig.scope = 1
+
+  -- Initial solo frame (seq=20, enter=40 -> -58dBm, exit=30 -> -68dBm, 10 samples at level 20 -> -78dB)
+  local function makeSoloPkt(seq, enterLvl, exitLvl, sampleLvl)
+    local v = bit32.band(sampleLvl, 0x3F)
+    local b0 = bit32.bor(v, bit32.lshift(bit32.band(v, 0x03), 6))
+    local b1 = bit32.bor(bit32.rshift(v, 2), bit32.lshift(bit32.band(v, 0x0F), 4))
+    local b2 = bit32.bor(bit32.rshift(v, 4), bit32.lshift(v, 2))
+    local d = { 0xEA, 0xCE, 0x53, 0x1F, 1, 0x18 + 2, 2, bit32.band(seq, 0xFF), bit32.rshift(seq, 8), enterLvl, exitLvl, 12, 1, 0x11, 2, 0x13, 0, 0, 0, 0 }
+    for g = 0, 10 do
+      local s = 21 + g * 3
+      d[s], d[s + 1], d[s + 2] = b0, b1, b2
+    end
+    d[54], d[55], d[56] = 0, 0, 0x01
+    return d
+  end
+
+  sigMod.parseFrame(sig, makeSoloPkt(20, 40, 30, 20), function() end)
+  local initCount = sig.pilots[1].count
+  assertEq(initCount, 12, "initial solo sample count")
+
+  -- Queue 3 new incremental 10Hz samples at higher RSSI (level 48 -> -50dB)
+  sigMod.parseFrame(sig, makeSoloPkt(23, 40, 30, 48), function() end)
+  assertEq(#sig.pilots[1].pending, 3, "incremental samples queued in pending")
+
+  local monoCtx = {
+    LCD_W = 128, LCD_H = 64, SMLSIZE = SMLSIZE, INVERS = INVERS, RIGHT = RIGHT, CENTER = CENTER,
+    resolveName = function(slot) return (slot == 1) and "FAERRY" or "DIN" end,
+  }
+  -- First draw primes tick; advancing 15 ticks (150ms) must drain pending into ring and update live dB header!
+  sigMod.drawMono(sig, monoCtx)
+  nowTick = nowTick + 15
+  local drawn = captureDrawText(function() sigMod.drawMono(sig, monoCtx) end)
+  assertTrue(sig.pilots[1].count > initCount, "drawMono must call tick() to drain pending samples")
+  assertContains(drawn, "T2 R1 FAERRY", "clean timer + channel + callsign header")
+  assertContains(drawn, "-50dB", "live updated RSSI reading in header")
+  assertContains(drawn, "P1/2", "pilot selector pill")
+  assertContains(drawn, "*E:-58", "enter threshold pill with override marker")
+  assertContains(drawn, "X:-68", "exit threshold pill")
+
+  -- ENT cycles mode 0 (Pilot) -> mode 1 (Enter) -> wheel nudges optimistically even before BFF ACK
+  local nudges = {}
+  local evCtx = {
+    onNudgeThresh = function(slot, step, isExit) nudges[#nudges + 1] = { slot = slot, step = step, isExit = isExit } end,
+    onBack = function() error("RTN in edit mode must not exit Signals") end,
+  }
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
+  assertEq(sig.monoEditMode, 1, "ENT selects Enter threshold pill")
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
+  assertEq(sig.enterLvl, 41, "wheel CW optimistically increments enterLvl")
+  assertEq(#nudges, 1, "nudge callback fired")
+  assertFalse(nudges[1].isExit, "enter nudge flag")
+
+  -- In-flight stale frame must not snap optimistic enterLvl back during hold window
+  sigMod.parseFrame(sig, makeSoloPkt(24, 40, 30, 48), function() end)
+  assertEq(sig.enterLvl, 41, "optimistic enterLvl held against stale in-flight packet")
+
+  -- ENT advances to Exit pill; RTN cancels edit mode back to mode 0 without calling onBack
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
+  assertEq(sig.monoEditMode, 2, "ENT selects Exit threshold pill")
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_EXIT, evCtx)
+  assertEq(sig.monoEditMode, 0, "RTN returns to Pilot pill without leaving Signals")
+end)
+
+test("rd_mono Signals tab never renders SCHEDULE header over Signals header and RTN cancels edit first", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
+  rd.init({ unified = true, mySlot = 1, myName = "FAERRY" })
+  nowTick = nowTick + 20
+
+  -- Feed a Page 0x11 Race Run packet so Race Director is connected with staged heat W1-1
+  local runPkt = { 0xEA, 0xCE, 0x53, 0x11, 0x01, 0x31, 0, 0, 0, 1, 87, 49, 45, 49, 0, 2 }
+  for i = 17, 56 do runPkt[i] = 0 end
+  local nm = "FAERRY"
+  for c = 1, #nm do runPkt[16 + c] = string.byte(nm, c) end
+  runPkt[23] = 0x11 -- R1
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
+  rd.run(0)
+
+  -- Scroll Race Director landing menu down to "Signals" (row 6: Track, Pilots, Run, Schedule, Review, Signals)
+  for _ = 1, 5 do rd.run(EVT_VIRTUAL_NEXT) end
+  rd.run(EVT_VIRTUAL_ENTER)
+  pushLiveSigFrame(true)
+  nowTick = nowTick + 20
+  local drawn = captureDrawText(function() rd.run(0) end)
+  assertNotContains(drawn, "SCHEDULE", "rd_mono Signals tab must not draw SCHEDULE header underneath")
+  assertContains(drawn, "T1 R1 FAERRY", "rd_mono Signals resolves pilot callsign from active heat seats")
+
+  -- Enter threshold edit mode on Signals; pressing RTN must cancel edit mode (staying on Signals), second RTN returns to menu
+  rd.run(EVT_VIRTUAL_ENTER)
+  local afterFirstRtn = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT) end)
+  assertContains(afterFirstRtn, "T1 R1 FAERRY", "first RTN exits threshold edit mode but stays on Signals")
+  assertNotContains(afterFirstRtn, "RACE DIRECTOR", "first RTN must not jump back to menu")
+
+  local afterSecondRtn = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT) end)
+  assertContains(afterSecondRtn, "RACE DIRECTOR", "second RTN returns to Race Director landing menu")
+end)

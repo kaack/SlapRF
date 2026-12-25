@@ -2798,6 +2798,46 @@ local function drawUI(now)
       focusIdx = 1
     end)
     drawToast(now)
+  elseif tab == 8 then
+    if not st.sigMod then
+      local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+      if fn then st.sigMod = fn() end
+    end
+    if st.sigMod and not st.sig then st.sig = st.sigMod.newState(); st.sig.scope = 1 end
+    if st.sigMod and st.sig then
+      st.sigMod.drawMono(st.sig, {
+        LCD_W = LCD_W, LCD_H = LCD_H, SMLSIZE = SMLSIZE, INVERS = INVERS, RIGHT = RIGHT, CENTER = CENTER,
+        resolveName = function(slot, chTxt, seatIdx)
+          if st.rosterCache then
+            for _, r in pairs(st.rosterCache) do
+              if r and r.slot == slot and r.name and r.name ~= "" and r.name ~= "---" then return r.name end
+            end
+          end
+          local hc = st.heatCache and st.heatCache[(st.heatIdx or 1) - 1]
+          if hc and hc.seats then
+            for i = 1, 4 do
+              if hc.seats[i] and hc.seats[i].slot == slot and hc.seats[i].name and hc.seats[i].name ~= "" and hc.seats[i].name ~= "---" then
+                return hc.seats[i].name
+              end
+            end
+          end
+          if st.seats then
+            local s0 = seatIdx and st.seats[seatIdx]
+            if s0 and s0.name and s0.name ~= "" and s0.name ~= "---" and (not chTxt or chTxt == "--" or s0.ch == chTxt) then
+              return s0.name
+            end
+            if chTxt and chTxt ~= "--" then
+              for i = 1, 4 do
+                local s = st.seats[i]
+                if s and s.ch == chTxt and s.name and s.name ~= "" and s.name ~= "---" then return s.name end
+              end
+            end
+          end
+          return nil
+        end,
+      })
+    end
+    drawToast(now)
   else
     drawPageHeader()
     if tab == 1 then drawRunTab()
@@ -2993,25 +3033,6 @@ local function drawUI(now)
       end, tSub == 2 and "*RULES" or "RULES", function()
         if st.trackSubTab ~= 2 then st.trackSubTab = 2; focusIdx = 1; lastPollTick = 0 end
       end)
-    elseif tab == 8 then
-      if not st.sigMod then
-        local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
-        if fn then st.sigMod = fn() end
-      end
-      if st.sigMod and not st.sig then st.sig = st.sigMod.newState(); st.sig.scope = 1 end
-      if st.sigMod and st.sig then
-        st.sigMod.drawMono(st.sig, {
-          LCD_W = LCD_W, LCD_H = LCD_H, SMLSIZE = SMLSIZE, INVERS = INVERS,
-          resolveName = function(slot)
-            if st.rosterCache then
-              for _, r in pairs(st.rosterCache) do
-                if r and r.slot == slot and r.name and r.name ~= "" then return r.name end
-              end
-            end
-            return nil
-          end,
-        })
-      end
     elseif tab == 5 then
       local ATT_L = { [0] = "OUT", [1] = "IN", [2] = "AWAY", [3] = "DNC", [4] = "DQ", [5] = "FF" }
       local rScope = st.rosterScope or 0
@@ -3126,7 +3147,7 @@ end
 
 -- ===================== EVENTS =====================
 local function cycleTab(dir)
-  local RD_TABS = st.isOpenQual and { 7, 5, 6, 1, 3, 2, 4 } or { 7, 5, 1, 3, 2, 4 }
+  local RD_TABS = st.isOpenQual and { 7, 5, 6, 1, 3, 2, 8, 4, 10 } or { 7, 5, 1, 3, 2, 8, 4, 10 }
   local pos = 0
   for i = 1, #RD_TABS do if RD_TABS[i] == tab then pos = i; break end end
   local nxt = (pos == 0) and (dir > 0 and RD_TABS[1] or RD_TABS[#RD_TABS]) or RD_TABS[((pos - 1 + dir) % #RD_TABS) + 1]
@@ -3192,6 +3213,19 @@ local function handleEvents(event)
       return false
     end
   end
+  if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() and tab == 8 and st.sigMod and st.sig then
+    if st.sigMod.handleMonoEvent(st.sig, event, {
+      onBack = function() listActive = nil; navTo(0) end,
+      onScopeChange = function() lastPollTick = 0 end,
+      onNudgeThresh = function(slotIdx, delta, isExit)
+        local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
+        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, verb, "", false)
+      end,
+      onResetThresh = function(slotIdx)
+        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 11, "Reset to All", false)
+      end,
+    }) then return false end
+  end
   if event == EVT_VIRTUAL_EXIT then
     if kbMode then kbMode = nil; focusIdx = 0; return false end
     if listActive then
@@ -3255,16 +3289,6 @@ local function handleEvents(event)
     if tab > 0 then listActive = nil; navTo(0); return false end
     openWizard(2, false)
     return false
-  end
-  if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() and tab == 8 and st.sigMod and st.sig then
-    if st.sigMod.handleMonoEvent(st.sig, event, {
-      onBack = function() listActive = nil; navTo(0) end,
-      onScopeChange = function() lastPollTick = 0 end,
-      onNudgeThresh = function(slotIdx, delta, isExit)
-        local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
-        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, verb, (isExit and "EXT " or "ENT ") .. ((delta > 0) and "+1" or "-1"), false)
-      end,
-    }) then return false end
   end
   if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() then
     if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then cycleTab(1); return false end

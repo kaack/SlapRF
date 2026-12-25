@@ -2228,11 +2228,22 @@ local function drawMonoUI(now)
     if st.sigMod and not st.sig then st.sig = st.sigMod.newState(); st.sig.scope = 1 end
     if st.sigMod and st.sig then
       st.sigMod.drawMono(st.sig, {
-        LCD_W = LCD_W, LCD_H = LCD_H, SMLSIZE = SMLSIZE, INVERS = INVERS,
+        LCD_W = LCD_W, LCD_H = LCD_H, SMLSIZE = SMLSIZE, INVERS = INVERS, RIGHT = RIGHT, CENTER = CENTER,
         resolveName = function(slot)
           if st.rosterCache then
             for _, r in pairs(st.rosterCache) do
-              if r and r.slot == slot and r.name and r.name ~= "" then return r.name end
+              if r and r.slot == slot and r.name and r.name ~= "" and r.name ~= "---" then return r.name end
+            end
+          end
+          if st.pilotCache then
+            for _, r in pairs(st.pilotCache) do
+              if r and r.slot == slot and r.name and r.name ~= "" and r.name ~= "---" then return r.name end
+            end
+          end
+          if st.pilots then
+            for i = 1, 4 do
+              local p = st.pilots[i]
+              if p and p.slot == slot and p.name and p.name ~= "" and p.name ~= "---" then return p.name end
             end
           end
           return nil
@@ -2337,6 +2348,20 @@ local function handleEvents(event)
     return false
   end
 
+  if not wifiMgr.open and not kbMode and not wizMode and hasEverConnected and tab == 7 and st.sigMod and st.sig then
+    if st.sigMod.handleMonoEvent(st.sig, event, {
+      onBack = function() listActive = nil; navTo(0) end,
+      onScopeChange = function() lastPollTick = 0 end,
+      onNudgeThresh = function(slotIdx, delta, isExit)
+        local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
+        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + verb, "", false)
+      end,
+      onResetThresh = function(slotIdx)
+        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + 11, "Reset to All", false)
+      end,
+    }) then return false end
+  end
+
   if event == EVT_VIRTUAL_EXIT then
     if kbMode then kbMode = nil; focusIdx = 1; return false end
     if listActive then
@@ -2379,19 +2404,9 @@ local function handleEvents(event)
     openWizard(2, false)
     return false
   end
-  if not wifiMgr.open and not kbMode and not wizMode and hasEverConnected and tab == 7 and st.sigMod and st.sig then
-    if st.sigMod.handleMonoEvent(st.sig, event, {
-      onBack = function() listActive = nil; navTo(0) end,
-      onScopeChange = function() lastPollTick = 0 end,
-      onNudgeThresh = function(slotIdx, delta, isExit)
-        local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
-        sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, 0x80 + verb, (isExit and "EXT " or "ENT ") .. ((delta > 0) and "+1" or "-1"), false)
-      end,
-    }) then return false end
-  end
   if not wifiMgr.open and not kbMode and not wizMode and hasEverConnected then
-    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 6 or tab == 0) and 1 or (tab + 1)); return false end
-    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 6 or (tab - 1)); return false end
+    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 7 or tab == 0) and 1 or (tab + 1)); return false end
+    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 7 or (tab - 1)); return false end
   end
 
   if #buttons == 0 then return false end
