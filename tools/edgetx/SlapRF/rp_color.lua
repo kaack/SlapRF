@@ -1212,6 +1212,19 @@ local function pollTelemetry()
       elseif d[4] == PAGE_RACE_STATS then me.statsSeen = true; parseStatsPage(d)
       elseif d[4] == PAGE_CLAIM_UID then parseClaimPage(d)
       elseif d[4] == PAGE_ERROR then parseErrorPage(d)
+      elseif d[4] == _P.PAGE_ADMIN_NOTICE then
+        hasEverConnected = true; lastServerTick = now
+        _P.handleAdminNotice(d, {
+          readAscii = readAscii, onAck = handleAck,
+          sendAck = function(cmd, a0) pushCRSF(0, cmd, a0, 0) end,
+          onToast = setToast, onModal = showErrorModal,
+          onLogout = function(m)
+            me.identityConfirmed = false; me.raceConfirmed = false; tab = 0; focusIdx = 0
+            setToast(m, 220)
+            if unifiedMode then switchViewReq = "BACK_TO_PROFILE" end
+            uiDirty = true
+          end,
+        })
       elseif d[4] == PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif d[4] == 0x0E and #d >= 6 then
         handleBpAck(d[5] or 0)
@@ -3177,6 +3190,7 @@ local function run(event, touch)
     if not me.raceConfirmed then return "BACK_TO_EVENTS" end
   end
   if (now - bootTick) >= 12 then pollTelemetry() end
+  if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   now = getTime()
   local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
   if toastOn ~= (wifiMgr.wasToastOn == true) then

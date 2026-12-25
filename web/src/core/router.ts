@@ -10,6 +10,7 @@ export type RouteId =
   | "laprf-emulator"
   | "sim"
   | "network"
+  | "radio-link"
   | "poe"
   | "setup"
   | "flasher"
@@ -434,6 +435,7 @@ export interface RouteMeta {
   gatecamOnly?: boolean;
   laprfEmulatorOnly?: boolean;
   poeBridgeOnly?: boolean;
+  radioLinkOnly?: boolean;
   hiddenFromNav?: boolean;
 }
 
@@ -498,6 +500,14 @@ export const ROUTES: RouteMeta[] = [
     title: "Network",
     subtitle: "Connect to your Hub or Spoke timer over USB-C, inspect the 2.4 GHz network, and manage monitored 5.8 GHz channels",
     icon: () => icons.wifi(20),
+  },
+  {
+    id: "radio-link",
+    label: "Radio Link",
+    title: "Radio Link",
+    subtitle: "Live EdgeTX handsets on venue Wi-Fi, pilot messaging, and event director permissions",
+    icon: () => icons.signal(20),
+    radioLinkOnly: true,
   },
   {
     id: "poe",

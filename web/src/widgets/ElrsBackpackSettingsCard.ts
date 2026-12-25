@@ -54,7 +54,7 @@ export class ElrsBackpackSettingsCard extends Component {
   private computeKey(): string {
     const c = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     const configuredCount = this.store.pilots.filter(
-      (p) => Boolean(p.elrsGogglesUid || p.elrsRadioUid)
+      (p) => Boolean(p.elrsGogglesUid)
     ).length;
     return [
       c.enabled,
@@ -147,7 +147,7 @@ export class ElrsBackpackSettingsCard extends Component {
     const c = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     this.renderedKey = this.computeKey();
     const configuredPilots = this.store.pilots.filter(
-      (p) => Boolean(p.elrsGogglesUid || p.elrsRadioUid)
+      (p) => Boolean(p.elrsGogglesUid)
     ).length;
 
     const rowOptions: string[] = [];
@@ -255,9 +255,9 @@ export class ElrsBackpackSettingsCard extends Component {
       <div class="card">
         <div class="option-row">
           <div>
-            <div class="option-title">Enable ELRS Backpack</div>
+            <div class="option-title">Enable Goggles Link</div>
             <div class="option-sub">
-              Send HDZero Goggles OSD callouts and VTX channel changes directly from the SlapRF ESP32-C5 Hub to pilots configured on <a href="#/pilots" class="rc-inline-link">Pilots</a> (${configuredPilots} configured).
+              Push HDZero Goggles OSD callouts and VTX channel changes over stock ExpressLRS Backpack ESP-NOW from the SlapRF ESP32-C5 Hub to pilots configured on <a href="#/pilots" class="rc-inline-link">Pilots</a> (${configuredPilots} configured).
             </div>
           </div>
           <label class="switch switch-lg">

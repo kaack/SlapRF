@@ -1801,6 +1801,48 @@ function M.drawFlightLockBanner(x, y, w, h, C, isAlert, titleTxt, subTxt)
   lcd.drawText(x + 18, y + 32, subTxt or "Disarm CH5 to unlock controls", subCol + SMLSIZE)
 end
 
+-- Page 0x20 (`PAGE_ADMIN_NOTICE`): shared handler for remote Buzz (1), Priority Modal (2), and Force Logout (3).
+M.PAGE_ADMIN_NOTICE = 0x20
+M.CMD_ACK_NOTICE    = 0x52
+local _lastAdminNoticeSeq = 0
+
+function M.handleAdminNotice(d, opts)
+  if not d or #d < 20 or not opts then return end
+  local nSeq = d[5] or 0
+  local kind = d[6] or 0
+  local ack  = d[8] or 0
+  if opts.onAck and ack ~= 0 then opts.onAck(ack) end
+  if opts.sendAck and nSeq ~= 0 then opts.sendAck(M.CMD_ACK_NOTICE, nSeq) end
+  if nSeq ~= 0 and nSeq == _lastAdminNoticeSeq then return end
+  _lastAdminNoticeSeq = nSeq
+
+  local readFn = opts.readAscii
+  local rawTitle = readFn and readFn(d, 9, 12) or "RACE CONTROL"
+  local rawMsg   = readFn and readFn(d, 21, 36) or ""
+  local title = (rawTitle and rawTitle ~= "" and rawTitle ~= "---") and rawTitle or "RACE CONTROL"
+  local msg   = (rawMsg and rawMsg ~= "" and rawMsg ~= "---") and rawMsg or ""
+
+  if kind == 1 then
+    if playHaptic then playHaptic(180, 50, 0) end
+    if playTone then
+      playTone(1480, 120, 40)
+      playTone(1760, 150, 0)
+    end
+    if opts.onToast then opts.onToast(msg ~= "" and msg or "Race Director buzzed your radio", 300) end
+  elseif kind == 2 then
+    if playHaptic then playHaptic(160, 40, 0) end
+    if playTone then
+      playTone(1320, 110, 30)
+      playTone(1640, 140, 0)
+    end
+    if opts.onModal then opts.onModal(title, msg ~= "" and msg or "Message from Race Director", 1) end
+  elseif kind == 3 then
+    if playHaptic then playHaptic(120, 30, 0) end
+    if playTone then playTone(880, 120, 0) end
+    if opts.onLogout then opts.onLogout(msg ~= "" and msg or "Signed out by Race Director") end
+  end
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN

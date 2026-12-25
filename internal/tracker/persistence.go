@@ -65,6 +65,7 @@ type PersistedEngineState struct {
 	PracticeSnap       *domain.PracticeSnapshot     `json:"practiceSnap,omitempty"`
 	MLState            *domain.MLPersistedState     `json:"mlState,omitempty"`
 	ELRSBackpack       *domain.ELRSBackpackConfig   `json:"elrsBackpack,omitempty"`
+	RadioLink          *domain.RadioLinkConfig      `json:"radioLink,omitempty"`
 }
 
 // ExportState returns a deep copy of the engine's persistable configuration and session records.
@@ -162,7 +163,8 @@ func (e *Engine) ExportState() PersistedEngineState {
 	}
 
 	mlCopy := cloneMLPersistedState(e.mlState)
-	elrsCopy := e.elrsBackpack.Normalize()
+	elrsCopy := e.elrsBackpack
+	radioLinkCopy := e.radioLinkCfg.Normalize().Clone().Normalize()
 
 	return PersistedEngineState{
 		ElapsedUs:          elapsedUs,
@@ -215,6 +217,7 @@ func (e *Engine) ExportState() PersistedEngineState {
 		PracticeSnap:       practiceCopy,
 		MLState:            &mlCopy,
 		ELRSBackpack:       &elrsCopy,
+		RadioLink:          &radioLinkCopy,
 	}
 }
 
@@ -756,6 +759,11 @@ func (e *Engine) RestoreState(s PersistedEngineState, markTimersOnline bool) {
 	} else {
 		e.elrsBackpack = domain.DefaultELRSBackpackConfig()
 	}
+	if s.RadioLink != nil {
+		e.radioLinkCfg = s.RadioLink.Normalize()
+	} else {
+		e.radioLinkCfg = domain.DefaultRadioLinkConfig()
+	}
 	elrsCfg := e.elrsBackpack
 	pilotsCopy := append([]domain.PilotSlot(nil), e.pilots...)
 	disp := e.elrsDispatcher
@@ -801,6 +809,7 @@ func (e *Engine) ResetToFactoryDefaults(_ bool) {
 	}
 	e.practiceSnap = domain.PracticeSnapshot{}
 	e.elrsBackpack = domain.DefaultELRSBackpackConfig()
+	e.radioLinkCfg = domain.DefaultRadioLinkConfig()
 	elrsCfg := e.elrsBackpack
 	disp := e.elrsDispatcher
 

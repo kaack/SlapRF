@@ -827,6 +827,14 @@ local function drainCRSF()
       elseif pg == PAGE_DIR_SESSIONS then parseUnifiedEvents(d)
       elseif pg == PAGE_CLAIM_UID then parseClaimPage(d)
       elseif pg == PAGE_ERROR then parseErrorPage(d)
+      elseif pg == _P.PAGE_ADMIN_NOTICE then
+        _chg = true
+        _P.handleAdminNotice(d, {
+          readAscii = readAscii, onAck = handleAck,
+          sendAck = function(cmd, a0) sendCmd(cmd, a0, 0, "") end,
+          onToast = setToast, onModal = showErrorModal,
+          onLogout = function(m) step = 1; pickingPilot = false; focusIdx = 0; setToast(m, 220); uiDirty = true end,
+        })
       end
       if not _chg then uiDirty = _preDirty end
     end

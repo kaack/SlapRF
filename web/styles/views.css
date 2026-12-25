@@ -35373,3 +35373,241 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   flex-direction: column;
   gap: 14px;
 }
+
+/* ============================================================================
+   Radio Link View (#/radio-link)
+   ============================================================================ */
+.rl-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rl-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rl-stat-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .rl-stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.rl-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+}
+
+.rl-panel-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.rl-panel-head-title > svg {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.rl-panel-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.rl-fleet-table td,
+.rl-roles-table td {
+  vertical-align: middle;
+  min-height: 52px;
+}
+
+.rl-pilot-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rl-pilot-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.rl-pilot-name {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.rl-uid-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rl-uid-text {
+  font-size: 12px;
+  color: var(--text-2);
+  letter-spacing: 0.02em;
+}
+
+.rl-uid-eye {
+  width: 26px;
+  height: 26px;
+}
+
+.rl-screen-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rl-link-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rl-link-meta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.rl-col-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rl-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.rl-muted-note {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.rl-event-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rl-event-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.rl-event-chip:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.rl-event-chip.is-active {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+html[data-theme="light"] .rl-event-chip.is-active {
+  background: rgba(2, 132, 199, 0.1);
+  border-color: rgba(2, 132, 199, 0.32);
+  color: #0369a1;
+}
+
+.rl-event-chip-kind {
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+.rl-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 820;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.56);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.rl-modal-dialog {
+  width: 100%;
+  max-width: 460px;
+}
+
+.rl-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.rl-modal-target-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rl-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rl-modal-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.rl-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}

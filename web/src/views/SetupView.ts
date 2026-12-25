@@ -25,6 +25,7 @@ import { ElrsBackpackSettingsCard } from "../widgets/ElrsBackpackSettingsCard";
 import { GateCamSettingsCard } from "../widgets/GateCamSettingsCard";
 import { LapRFEmulatorCard } from "../widgets/LapRFEmulatorCard";
 import { AiAssistantSettingsCard, McpSettingsCard } from "../widgets/McpSettingsCard";
+import { RadioLinkSettingsCard } from "../widgets/RadioLinkSettingsCard";
 import {
   isDesktopBenchmarkSupported,
   TimerBenchmarkSettingsCard,
@@ -56,6 +57,7 @@ export class SetupView extends Component {
   private readonly aiSvc: AiAssistantService;
   private readonly mcpCard: McpSettingsCard;
   private readonly elrsCard: ElrsBackpackSettingsCard;
+  private readonly radioLinkCard: RadioLinkSettingsCard;
   private developerMode: boolean;
 
   constructor(
@@ -112,12 +114,20 @@ export class SetupView extends Component {
           <div class="settings-cards" data-slot="announcer"></div>
         </section>
 
-        <section class="settings-section" data-section-anchor="elrs-backpack" data-slot="elrs-backpack-section">
+        <section class="settings-section" data-section-anchor="goggles-link" data-slot="elrs-backpack-section">
           <div class="settings-intro">
-            <h2>ELRS Backpack</h2>
-            <p>Send HDZero Goggles OSD lap times and Race Marshal VTX channel changes directly from the SlapRF ESP32-C5 Hub.</p>
+            <h2>Goggles Link</h2>
+            <p>Push HDZero Goggles OSD lap callouts and Race Marshal VTX channel changes over stock ExpressLRS Backpack ESP-NOW from the SlapRF Hub timer.</p>
           </div>
           <div class="settings-cards" data-slot="elrs-backpack"></div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="radio-link" data-slot="radio-link-section">
+          <div class="settings-intro">
+            <h2>Radio Link</h2>
+            <p>Connect EdgeTX radios running SlapRF Link over venue Wi-Fi for live heat staging, spoken lap callouts, pilot alerts, and multi-director control.</p>
+          </div>
+          <div class="settings-cards" data-slot="radio-link"></div>
         </section>
 
         <section class="settings-section" data-section-anchor="authentication">
@@ -202,6 +212,7 @@ export class SetupView extends Component {
     this.adopt(new MultiGPSettingsCard(this.slot("multigp"), store, api));
     this.adopt(new AnnouncerSettings(this.slot("announcer"), announcer));
     this.elrsCard = this.adopt(new ElrsBackpackSettingsCard(this.slot("elrs-backpack"), store, api));
+    this.radioLinkCard = this.adopt(new RadioLinkSettingsCard(this.slot("radio-link"), store, api));
     this.adopt(new AuthenticationSettingsCard(this.slot("authentication")));
     this.adopt(new PersistenceSettings(this.slot("persistence"), api, announcer));
     this.adopt(new DiagnosticsSettings(this.slot("diagnostics"), api));
@@ -222,6 +233,7 @@ export class SetupView extends Component {
     void this.aiSvc.refreshNow(false);
     void this.mcpCard.refresh();
     void this.elrsCard.refreshStatus();
+    void this.radioLinkCard.refreshStatus();
   }
 
   private syncVisibility(): void {

@@ -43,6 +43,7 @@ type FullStateResponse struct {
 	PracticeState       domain.PracticeManagerState   `json:"practiceState"`
 	MLStatus            *domain.MLStatus              `json:"mlStatus,omitempty"`
 	ELRSBackpack        *domain.ELRSBackpackConfig    `json:"elrsBackpack,omitempty"`
+	RadioLink           *domain.RadioLinkSnapshot     `json:"radioLink,omitempty"`
 	Benchmark           *tracker.BenchmarkSnapshot    `json:"benchmark,omitempty"`
 	ImportSummary       *domain.PilotCSVImportSummary `json:"importSummary,omitempty"`
 	PilotReadySeats     map[string]bool               `json:"pilotReadySeats,omitempty"`
@@ -64,6 +65,7 @@ type StatusResponse struct {
 	EventState          *domain.EventManagerState     `json:"eventState,omitempty"`
 	PracticeState       *domain.PracticeManagerState  `json:"practiceState,omitempty"`
 	ELRSBackpack        *domain.ELRSBackpackConfig    `json:"elrsBackpack,omitempty"`
+	RadioLink           *domain.RadioLinkSnapshot     `json:"radioLink,omitempty"`
 	ImportSummary       *domain.PilotCSVImportSummary `json:"importSummary,omitempty"`
 	PilotReadySeats     map[string]bool               `json:"pilotReadySeats,omitempty"`
 }
@@ -430,6 +432,14 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/race/sessions/{sessionId}/multigp/sync-plan", s.handleMultiGPSyncPlan)
 	mux.HandleFunc("PUT /v1/race/sessions/{sessionId}/multigp/sync-state", wrap(s.handleMultiGPMarkSynced))
 
+	// Radio Link Admin & Multi-Director Roles (`/v1/radio-link/*`)
+	mux.HandleFunc("GET /v1/radio-link", s.handleGetRadioLink)
+	mux.HandleFunc("GET /v1/radio-link/sessions", s.handleGetRadioLink)
+	mux.HandleFunc("GET /v1/radio-link/config", s.handleGetRadioLinkConfig)
+	mux.HandleFunc("PATCH /v1/radio-link/config", wrap(s.handlePatchRadioLinkConfig))
+	mux.HandleFunc("PUT /v1/radio-link/roles", wrap(s.handlePutRadioLinkRoles))
+	mux.HandleFunc("POST /v1/radio-link/sessions/{target}", wrap(s.handlePostRadioLinkSessionAction))
+
 	// Hardware Mode Singleton & External Debug Stream Singletons
 	mux.HandleFunc("GET /v1/hardware/mode", s.handleGetHardwareMode)
 	mux.HandleFunc("PUT /v1/hardware/mode", wrap(s.handlePutHardwareMode))
@@ -578,6 +588,7 @@ func (s *Server) buildFullStateResponse() FullStateResponse {
 	}
 	mlStatus := eng.MLStatus()
 	elrsCfg := eng.ELRSBackpackConfig()
+	radioLinkSnap := eng.RadioLinkSnapshot()
 	benchSnap := s.activeBenchmark().Snapshot()
 	return FullStateResponse{
 		ServerTimestampUs:   eng.NowUs(),
@@ -600,6 +611,7 @@ func (s *Server) buildFullStateResponse() FullStateResponse {
 		PracticeState:       practiceState,
 		MLStatus:            &mlStatus,
 		ELRSBackpack:        &elrsCfg,
+		RadioLink:           &radioLinkSnap,
 		Benchmark:           &benchSnap,
 		PilotReadySeats:     s.snapshotPilotReadySeats(),
 	}
@@ -623,6 +635,7 @@ func (s *Server) buildStatusResponse(lite bool) StatusResponse {
 		mgpExp := s.simulator.MultiGPBackend().ExportState()
 		simMGP = &mgpExp
 	}
+	radioLinkSnap := eng.RadioLinkSnapshot()
 	resp := StatusResponse{
 		ServerTimestampUs:   eng.NowUs(),
 		TimingHardwareMode:  eng.TimingHardwareMode(),
@@ -633,6 +646,7 @@ func (s *Server) buildStatusResponse(lite bool) StatusResponse {
 		SimMultiGP:          simMGP,
 		RaceArmed:           eng.IsRaceArmed(),
 		LaprfEmulatorStatus: s.laprfServer.Status(),
+		RadioLink:           &radioLinkSnap,
 		PilotReadySeats:     s.snapshotPilotReadySeats(),
 	}
 	if !lite {

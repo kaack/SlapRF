@@ -23,6 +23,7 @@ import "./radio_schedule_chart.test";
 import "./timer_benchmark.test";
 import "./elrs_uid.test";
 import "./radio_flasher.test";
+import "./radio_link.test";
 
 let reported = false;
 

@@ -74,7 +74,7 @@ export class Sidebar extends Component {
       </div>
       <div class="sidebar-nav-shell">
         <nav class="nav nav-flat" data-sidebar-nav>
-          ${visibleRoutes.map((r) => `<a class="nav-item ${PRIMARY_MOBILE_ROUTES.has(r.id) ? "is-mobile-primary" : "is-mobile-secondary"}" href="${getRememberedRouteHash(r.id)}" data-route="${r.id}" ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}>${r.icon()}<span>${r.label}</span></a>`).join("")}
+          ${visibleRoutes.map((r) => `<a class="nav-item ${PRIMARY_MOBILE_ROUTES.has(r.id) ? "is-mobile-primary" : "is-mobile-secondary"}" href="${getRememberedRouteHash(r.id)}" data-route="${r.id}" ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}${r.radioLinkOnly ? 'data-radio-link-only="1"' : ""}>${r.icon()}<span>${r.label}</span></a>`).join("")}
           <button
             type="button"
             class="nav-item mobile-more-tab-btn"
@@ -121,7 +121,7 @@ export class Sidebar extends Component {
                 class="mobile-more-tile"
                 href="${getRememberedRouteHash(r.id)}"
                 data-route="${r.id}"
-                ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}
+                ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}${r.radioLinkOnly ? 'data-radio-link-only="1"' : ""}
               >
                 <span class="mobile-more-tile-icon">${r.icon()}</span>
                 <span class="mobile-more-tile-label">${r.label}</span>
@@ -611,6 +611,10 @@ export class Sidebar extends Component {
     const poeOn = !lockedOut && poeConnected;
     this.el.querySelectorAll<HTMLElement>("[data-poe-only]").forEach((a) => {
       a.style.display = poeOn ? "" : "none";
+    });
+    const radioLinkOn = !lockedOut && Boolean(this.store.radioLink?.config?.enabled);
+    this.el.querySelectorAll<HTMLElement>("[data-radio-link-only]").forEach((a) => {
+      a.style.display = radioLinkOn ? "" : "none";
     });
     const hideUsbFlasher = isPortable && !caps.nativeUsb;
     this.el.querySelectorAll<HTMLElement>('[data-route="flasher"]').forEach((a) => {

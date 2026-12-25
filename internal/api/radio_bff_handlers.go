@@ -329,6 +329,11 @@ func (s *Server) handleGetRadioFrame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if notice := s.recordRadioPollAndPopNotice(r, uid, page, rawOff, true); notice != nil {
+		writeRadioBinaryOrHex(w, r, encodePageAdminNotice(notice, ack))
+		return
+	}
+
 	pkt := s.buildRadioBinaryPage(page, off, uid, ack)
 	writeRadioBinaryOrHex(w, r, pkt)
 }
@@ -559,6 +564,14 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 
 	if r != nil && strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "json") {
 		writeJSON(w, http.StatusOK, s.buildRadioDirectorState(ack))
+		return
+	}
+	rawPollOff := curOff
+	if cmd == 0x01 {
+		rawPollOff = arg1
+	}
+	if notice := s.recordRadioPollAndPopNotice(r, uid, curPage, rawPollOff, cmd == 0x01); notice != nil && cmd == 0x01 {
+		writeRadioBinaryOrHex(w, r, encodePageAdminNotice(notice, ack))
 		return
 	}
 	pkt := s.buildRadioBinaryPage(curPage, curOff, uid, ack)
@@ -843,8 +856,12 @@ func (s *Server) claimOrVerifyRaceDirector(race *domain.RaceTournamentState, uid
 	if race == nil {
 		return true, ""
 	}
+	eng := s.activeEngine()
 	callerSlot := s.resolvePilotSlotByUID(uid)
-	auth, unclaimed := directorAuthState(race.DirectorRadioUID, race.DirectorSlotIndex, uid, callerSlot)
+	auth, unclaimed := eng.IsPilotAuthorizedDirector("race", race.RaceID, callerSlot, uid)
+	if !auth {
+		auth, unclaimed = directorAuthState(race.DirectorRadioUID, race.DirectorSlotIndex, uid, callerSlot)
+	}
 	if !auth {
 		if unclaimed {
 			return false, "Set Director on your pilot in app"
@@ -852,12 +869,12 @@ func (s *Server) claimOrVerifyRaceDirector(race *domain.RaceTournamentState, uid
 		return false, "Race managed by a different pilot"
 	}
 	normUID := normalizeRadioUIDHex(uid)
-	if normUID != "" && normalizeRadioUIDHex(race.DirectorRadioUID) == "" && race.DirectorSlotIndex > 0 {
+	if normUID != "" && normalizeRadioUIDHex(race.DirectorRadioUID) == "" && race.DirectorSlotIndex > 0 && race.DirectorSlotIndex == callerSlot {
 		dirName := strings.TrimSpace(race.DirectorCallsign)
 		if dirName == "" {
 			dirName = s.pilotCallsignBySlot(race.DirectorSlotIndex)
 		}
-		_, _ = s.activeEngine().EventAction(tracker.EventActionPayload{
+		_, _ = eng.EventAction(tracker.EventActionPayload{
 			Action:           "set_director",
 			RaceID:           race.RaceID,
 			SlotIndex:        race.DirectorSlotIndex,
@@ -875,8 +892,12 @@ func (s *Server) claimOrVerifyPracticeDirector(sess *domain.PracticeSession, uid
 	if sess == nil {
 		return true, ""
 	}
+	eng := s.activeEngine()
 	callerSlot := s.resolvePilotSlotByUID(uid)
-	auth, unclaimed := directorAuthState(sess.DirectorRadioUID, sess.DirectorSlotIndex, uid, callerSlot)
+	auth, unclaimed := eng.IsPilotAuthorizedDirector("practice", sess.SessionID, callerSlot, uid)
+	if !auth {
+		auth, unclaimed = directorAuthState(sess.DirectorRadioUID, sess.DirectorSlotIndex, uid, callerSlot)
+	}
 	if !auth {
 		if unclaimed {
 			return false, "Set Director on your pilot in app"
@@ -884,12 +905,12 @@ func (s *Server) claimOrVerifyPracticeDirector(sess *domain.PracticeSession, uid
 		return false, "Session managed by another pilot"
 	}
 	normUID := normalizeRadioUIDHex(uid)
-	if normUID != "" && normalizeRadioUIDHex(sess.DirectorRadioUID) == "" && sess.DirectorSlotIndex > 0 {
+	if normUID != "" && normalizeRadioUIDHex(sess.DirectorRadioUID) == "" && sess.DirectorSlotIndex > 0 && sess.DirectorSlotIndex == callerSlot {
 		dirName := strings.TrimSpace(sess.DirectorCallsign)
 		if dirName == "" {
 			dirName = s.pilotCallsignBySlot(sess.DirectorSlotIndex)
 		}
-		_, _ = s.activeEngine().PracticeAction(tracker.PracticeActionPayload{
+		_, _ = eng.PracticeAction(tracker.PracticeActionPayload{
 			Action:           "set_director",
 			SessionID:        sess.SessionID,
 			SlotIndex:        sess.DirectorSlotIndex,
@@ -1991,9 +2012,13 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 							cmdErr.set(http.StatusForbidden, "PILOT LOCKED", "Claimed by another radio's ELRS UID")
 							break
 						}
+					} else if !eng.RadioLinkConfig().AllowPilotSelfClaim {
+						cmdErr.set(http.StatusForbidden, "CLAIM DISABLED", "Pair your radio UID in SlapRF first")
+						break
 					}
 				}
 			}
+			eng.ClearRadioSignedOutByAdmin(uid)
 			s.bindRadioUIDToPilot(dispatch, uid, slot)
 			if isDirClaim {
 				if !pairOnly {
@@ -2476,9 +2501,11 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			break
 		}
 		if arg0 == 0 {
+			eng.ClearRadioSignedOutByAdmin(uid)
 			pm := eng.PracticeSnapshot()
 			s.ensurePilotInPractice(dispatch, radioBFFDisplayPractice(&pm), mySlot)
 		} else {
+			eng.ClearRadioSignedOutByAdmin(uid)
 			s.checkInAndSeatRacePilot(mux, mySlot)
 			eng.PublishRadioRaceEvent("pilot_checked_in", "", mySlot, "")
 			didMutate = true
@@ -2538,6 +2565,11 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			s.radioMu.Unlock()
 			curPage = radioPagePracPilotHist
 			curOff = 0x80
+		}
+
+	case 0x52: // ADMIN_ACK_NOTICE (arg0 = noticeSeq)
+		if eng.AckRadioNotice(uid, arg0) {
+			didMutate = true
 		}
 	}
 
@@ -7824,7 +7856,11 @@ func (s *Server) encodePageDirSessions(offset uint8, uid string, ackSeq uint8) [
 		visible := make([]visRace, 0, len(ordered))
 		visSelIdx1 := 0
 		for i, item := range ordered {
-			if auth, _ := directorAuthState(item.DirectorRadioUID, item.DirectorSlotIndex, uid, mySlot); !auth {
+			auth, _ := eng.IsPilotAuthorizedDirector("race", item.RaceID, mySlot, uid)
+			if !auth {
+				auth, _ = directorAuthState(item.DirectorRadioUID, item.DirectorSlotIndex, uid, mySlot)
+			}
+			if !auth {
 				continue
 			}
 			idx1 := i + 1
@@ -7917,7 +7953,11 @@ func (s *Server) encodePageDirSessions(offset uint8, uid string, ackSeq uint8) [
 	visible := make([]visPrac, 0, len(ordered))
 	visSelIdx1 := 0
 	for i, item := range ordered {
-		if auth, _ := directorAuthState(item.DirectorRadioUID, item.DirectorSlotIndex, uid, mySlot); !auth {
+		auth, _ := eng.IsPilotAuthorizedDirector("practice", item.SessionID, mySlot, uid)
+		if !auth {
+			auth, _ = directorAuthState(item.DirectorRadioUID, item.DirectorSlotIndex, uid, mySlot)
+		}
+		if !auth {
 			continue
 		}
 		idx1 := i + 1
@@ -8067,7 +8107,11 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 	if mySlot > 0 || uid != "" {
 		races, selRaceIdx1 := s.orderedDirectorRaces()
 		for i, item := range races {
-			if auth, _ := directorAuthState(item.DirectorRadioUID, item.DirectorSlotIndex, uid, mySlot); !auth {
+			auth, _ := eng.IsPilotAuthorizedDirector("race", item.RaceID, mySlot, uid)
+			if !auth {
+				auth, _ = directorAuthState(item.DirectorRadioUID, item.DirectorSlotIndex, uid, mySlot)
+			}
+			if !auth {
 				continue
 			}
 			idx1 := i + 1
@@ -8114,7 +8158,11 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 
 		pracs, selPracIdx1 := s.orderedDirectorPractices()
 		for i, item := range pracs {
-			if auth, _ := directorAuthState(item.DirectorRadioUID, item.DirectorSlotIndex, uid, mySlot); !auth {
+			auth, _ := eng.IsPilotAuthorizedDirector("practice", item.SessionID, mySlot, uid)
+			if !auth {
+				auth, _ = directorAuthState(item.DirectorRadioUID, item.DirectorSlotIndex, uid, mySlot)
+			}
+			if !auth {
 				continue
 			}
 			idx1 := i + 1

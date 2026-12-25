@@ -44,6 +44,7 @@ import { DebugView } from "../views/DebugView";
 import { FlasherView } from "../views/FlasherView";
 import { NetworkView } from "../views/NetworkView";
 import { PoeBridgeView } from "../views/PoeBridgeView";
+import { RadioLinkView } from "../views/RadioLinkView";
 import { SetupView } from "../views/SetupView";
 import { SimView } from "../views/SimView";
 import { TutorialsView } from "../views/TutorialsView";
@@ -197,6 +198,10 @@ export class AppShell extends Component {
           this.router.navigateSection("network");
           return;
         }
+        if (this.store.hasHydrated && !this.store.radioLink.config.enabled && this.router.route === "radio-link") {
+          this.router.navigateSection("setup");
+          return;
+        }
         if (this.store.hasHydrated) {
           this.scheduleIdleNeighborWarmup();
         }
@@ -272,6 +277,7 @@ export class AppShell extends Component {
         (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting) &&
         usbPool.mainConsole.transportLabel !== "Wi-Fi";
       if (r.poeBridgeOnly && !poeOn) continue;
+      if (r.radioLinkOnly && !this.store.radioLink.config.enabled) continue;
       visibleSet.add(r.id);
       if (!primarySet.has(r.id)) {
         secondary.push(r.id);
@@ -1292,6 +1298,8 @@ export class AppShell extends Component {
         return new SimView(host, this.store, this.api);
       case "network":
         return new NetworkView(host, this.store, this.api);
+      case "radio-link":
+        return new RadioLinkView(host, this.store, this.api);
       case "poe":
         return new PoeBridgeView(host, this.store, this.api);
       case "setup":

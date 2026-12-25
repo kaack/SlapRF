@@ -282,6 +282,12 @@ func GenerateUXSimAssets(outDir string) error {
 
 	// Switch operating mode to Race with Friday Open Qualifier active.
 	tmp.SetOperatingMode(domain.ModeRace)
+	enTrue := true
+	dirSlots := []int{dirSlot}
+	tmp.UpdateRadioLinkConfig(RadioLinkConfigPatch{
+		Enabled:             &enTrue,
+		GlobalDirectorSlots: &dirSlots,
+	})
 
 	st := tmp.ExportState()
 

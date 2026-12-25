@@ -1,0 +1,272 @@
+package api_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"slaprf/internal/api"
+	"slaprf/internal/domain"
+	"slaprf/internal/ingest"
+	"slaprf/internal/laprf"
+	"slaprf/internal/tracker"
+)
+
+func radioPostPollBinary(t *testing.T, h http.Handler, uid string, page, offset uint8) []byte {
+	t.Helper()
+	body, _ := json.Marshal(map[string]any{
+		"cmd":  0x01, // CMD_POLL
+		"arg":  page,
+		"arg1": offset,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if uid != "" {
+		req.Header.Set("X-SlapRF-UID", uid)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /v1/radio:frame poll = %d: %s", rec.Code, rec.Body.String())
+	}
+	pkt := rec.Body.Bytes()
+	if len(pkt) != api.RadioDirectorFrameLen {
+		t.Fatalf("expected %d-byte radio frame, got %d", api.RadioDirectorFrameLen, len(pkt))
+	}
+	return pkt
+}
+
+func radioPostCmdBinary(t *testing.T, h http.Handler, uid string, seq, cmd, arg0, arg1 uint8) []byte {
+	t.Helper()
+	body, _ := json.Marshal(map[string]any{
+		"seq":  seq,
+		"cmd":  cmd,
+		"arg":  arg0,
+		"arg1": arg1,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if uid != "" {
+		req.Header.Set("X-SlapRF-UID", uid)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /v1/radio:frame cmd 0x%02X = %d: %s", cmd, rec.Code, rec.Body.String())
+	}
+	return rec.Body.Bytes()
+}
+
+func TestRadioLinkConfigRolesAndArmedNoticeSafety(t *testing.T) {
+	simEng := tracker.NewRealEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	sim.SetRunning(false)
+	srv := api.NewServer(simEng, sim, laprf.NewServer(simEng), simEng)
+	h := srv.Handler()
+
+	// 1. Default GET /v1/radio-link/config returns RadioLinkSnapshot with enabled=false, holdAlertsWhenArmed=true & allowPilotSelfClaim=true.
+	cfgRec := reqJSON(t, h, http.MethodGet, "/v1/radio-link/config", nil)
+	if cfgRec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/radio-link/config = %d: %s", cfgRec.Code, cfgRec.Body.String())
+	}
+	var snap domain.RadioLinkSnapshot
+	if err := json.Unmarshal(cfgRec.Body.Bytes(), &snap); err != nil {
+		t.Fatalf("unmarshal RadioLinkSnapshot: %v", err)
+	}
+	if snap.Config.Enabled || !snap.Config.HoldAlertsWhenArmed || !snap.Config.AllowPilotSelfClaim {
+		t.Fatalf("unexpected default RadioLinkConfig: %+v", snap.Config)
+	}
+
+	// 2. PATCH /v1/radio-link/config enables Radio Link and disables handset self-claim.
+	patchRec := reqJSON(t, h, http.MethodPatch, "/v1/radio-link/config", map[string]any{
+		"enabled":             true,
+		"allowPilotSelfClaim": false,
+	})
+	if patchRec.Code != http.StatusOK {
+		t.Fatalf("PATCH /v1/radio-link/config = %d: %s", patchRec.Code, patchRec.Body.String())
+	}
+	if err := json.Unmarshal(patchRec.Body.Bytes(), &snap); err != nil {
+		t.Fatalf("unmarshal RadioLinkSnapshot: %v", err)
+	}
+	if !snap.Config.Enabled || snap.Config.AllowPilotSelfClaim {
+		t.Fatalf("unexpected patched snapshot config: %+v", snap.Config)
+	}
+
+	// Self-claim (0x40 PILOT_CLAIM_RADIO_UID) must return Page 0x1E error while allowPilotSelfClaim=false.
+	claimBlocked := radioPostCmdBinary(t, h, "AA11BB22CC33", 1, 0x40, 4, 0)
+	if claimBlocked[1] != 0x1E {
+		t.Fatalf("expected error page 0x1E when allowPilotSelfClaim=false, got 0x%02X", claimBlocked[1])
+	}
+
+	// Re-enable self-claim and verify Pilot 4 binds UID AA11BB22CC33 cleanly.
+	_ = reqJSON(t, h, http.MethodPatch, "/v1/radio-link/config", map[string]any{
+		"allowPilotSelfClaim": true,
+	})
+	_ = radioPostCmdBinary(t, h, "AA11BB22CC33", 2, 0x40, 4, 0)
+
+	// Pair Pilot 1, Pilot 2, and Pilot 3 with distinct radio UIDs.
+	st := decodeState(t, reqJSON(t, h, http.MethodGet, "/v1/state", nil))
+	bindUID := func(slot int, uidHex string) {
+		p := st.Pilots[slot-1]
+		res := reqJSON(t, h, http.MethodPut, "/v1/pilots/"+string(rune('0'+slot)), map[string]any{
+			"callsign":       p.Callsign,
+			"enabled":        true,
+			"band":           p.Band,
+			"channel":        p.Channel,
+			"enterThreshold": p.EnterThreshold,
+			"exitThreshold":  p.ExitThreshold,
+			"elrsRadioUid":   uidHex,
+		})
+		if res.Code != http.StatusOK {
+			t.Fatalf("bind UID on pilot %d failed: %d %s", slot, res.Code, res.Body.String())
+		}
+	}
+	bindUID(1, "12:22:33:44:55:01")
+	bindUID(2, "12:22:33:44:55:02")
+	bindUID(3, "12:22:33:44:55:03")
+	stAfterBind := decodeState(t, reqJSON(t, h, http.MethodGet, "/v1/state", nil))
+	if stAfterBind.Pilots[1].ELRSRadioUID != "122233445502" {
+		t.Fatalf("expected Pilot 2 ELRSRadioUID=122233445502, got %q (all pilots=%d)", stAfterBind.Pilots[1].ELRSRadioUID, len(stAfterBind.Pilots))
+	}
+
+	// 3. Create a Race + Practice session and test multi-director roles (PUT /v1/radio-link/roles).
+	simEng.ConfigureAndGenerateRace(domain.RaceSetupConfig{
+		EventName:     "Sunday Club Bracket",
+		Structure:     domain.StructureSingleStage,
+		MainFormat:    domain.FormatDoubleElimination,
+		PilotsPerHeat: 4,
+		TargetLaps:    3,
+		TimeLimitSec:  120,
+	}, true)
+	raceID := simEng.RaceSnapshot().RaceID
+	if raceID == "" {
+		t.Fatalf("expected generated RaceID")
+	}
+	pracRec := reqJSON(t, h, http.MethodPost, "/v1/practice/sessions", map[string]any{
+		"name": "Thursday Practice Night",
+	})
+	if pracRec.Code != http.StatusOK && pracRec.Code != http.StatusCreated {
+		t.Fatalf("POST /v1/practice/sessions = %d: %s", pracRec.Code, pracRec.Body.String())
+	}
+
+	// Grant Pilot 2 global director, and Pilot 3 per-event director ONLY on Sunday Club Bracket (not Practice).
+	rolesRec := reqJSON(t, h, http.MethodPut, "/v1/radio-link/roles", map[string]any{
+		"globalDirectorSlots": []int{2},
+		"eventDirectors": map[string][]int{
+			"race:" + raceID: {3},
+		},
+	})
+	if rolesRec.Code != http.StatusOK {
+		t.Fatalf("PUT /v1/radio-link/roles = %d: %s", rolesRec.Code, rolesRec.Body.String())
+	}
+
+	// Query unified onboarding Page 0x1C (offset 0x80) for Pilot 2 (global), Pilot 3 (race-only), and Pilot 1 (pilot-only).
+	p2Unified := radioPostPollBinary(t, h, "122233445502", 0x1C, 0x80)
+	if (p2Unified[2]&0x01) == 0 || p2Unified[7] < 2 {
+		t.Fatalf("expected Pilot 2 (global director) to see isDirector=1 & >=2 events, flags=0x%02X total=%d", p2Unified[2], p2Unified[7])
+	}
+	p3Unified := radioPostPollBinary(t, h, "122233445503", 0x1C, 0x80)
+	if (p3Unified[2]&0x01) == 0 || p3Unified[7] != 1 {
+		t.Fatalf("expected Pilot 3 (per-race director) to see isDirector=1 & exactly 1 directed event, flags=0x%02X total=%d", p3Unified[2], p3Unified[7])
+	}
+	evNameP3 := strings.TrimRight(string(p3Unified[21:35]), "\x00 ")
+	if !strings.HasPrefix("Sunday Club Bracket", evNameP3) || evNameP3 == "" {
+		t.Fatalf("expected Pilot 3 directed event to be Sunday Club Bracket, got %q", evNameP3)
+	}
+	p1Unified := radioPostPollBinary(t, h, "122233445501", 0x1C, 0x80)
+	if (p1Unified[2] & 0x01) != 0 {
+		t.Fatalf("expected Pilot 1 (non-director) to have isDirector=0, flags=0x%02X", p1Unified[2])
+	}
+
+	// 4. Armed flight safety deferral for Page 0x20 admin notices + 0x52 CMD_ACK_NOTICE.
+	// Pause the practice session so simulated aircraft are not auto-flying, letting handset CH5 (0x20) drive armed state.
+	_ = reqJSON(t, h, http.MethodPost, "/v1/practice/sessions/current:pause", map[string]any{})
+	// Pilot 1 polls Page 0x17 (My Race) with radioArmedOffBit (0x20) set -> handset is online & armed!
+	_ = radioPostPollBinary(t, h, "122233445501", 0x17, 0x20)
+
+	snapRec := reqJSON(t, h, http.MethodGet, "/v1/radio-link", nil)
+	if err := json.Unmarshal(snapRec.Body.Bytes(), &snap); err != nil {
+		t.Fatalf("GET /v1/radio-link decode: %v", err)
+	}
+	if snap.OnlineCount < 1 || snap.ArmedCount != 1 {
+		t.Fatalf("expected armedCount=1, got online=%d armed=%d sessions=%+v", snap.OnlineCount, snap.ArmedCount, snap.Sessions)
+	}
+
+	// Queue priority modal message for Pilot 1 while armed.
+	msgRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:message", map[string]any{
+		"title":   "Marshal",
+		"message": "Check VTX channel",
+	})
+	if msgRec.Code != http.StatusOK {
+		t.Fatalf("POST :message = %d: %s", msgRec.Code, msgRec.Body.String())
+	}
+
+	// Polling while still armed (offset 0x20) MUST hold the alert and return regular Page 0x17!
+	armedPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x20)
+	if armedPkt[1] == 0x20 {
+		t.Fatalf("expected Page 0x20 notice to be held while CH5 armed, but got delivered early")
+	}
+
+	// Pilot lands & disarms (offset 0x00) -> next poll immediately delivers Page 0x20!
+	disarmedPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
+	if disarmedPkt[1] != 0x20 {
+		t.Fatalf("expected Page 0x20 admin notice once disarmed, got page 0x%02X", disarmedPkt[1])
+	}
+	noticeSeq := disarmedPkt[2]
+	if disarmedPkt[3] != uint8(domain.RadioNoticeModal) {
+		t.Fatalf("expected kind=2 (modal), got kind=%d", disarmedPkt[3])
+	}
+	gotTitle := strings.TrimRight(string(disarmedPkt[6:18]), "\x00 ")
+	gotMsg := strings.TrimRight(string(disarmedPkt[18:54]), "\x00 ")
+	if gotTitle != "Marshal" || gotMsg != "Check VTX channel" {
+		t.Fatalf("unexpected Page 0x20 payload: title=%q msg=%q", gotTitle, gotMsg)
+	}
+
+	// Until acknowledged with 0x52, Page 0x20 continues to re-transmit against packet loss.
+	retryPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
+	if retryPkt[1] != 0x20 || retryPkt[2] != noticeSeq {
+		t.Fatalf("expected unacked Page 0x20 seq=%d to retransmit, got page=0x%02X seq=%d", noticeSeq, retryPkt[1], retryPkt[2])
+	}
+
+	// Handset sends CMD_ACK_NOTICE (0x52, arg0=noticeSeq) -> notice is cleared and normal Page 0x17 resumes!
+	_ = radioPostCmdBinary(t, h, "122233445501", 10, 0x52, noticeSeq, 0)
+	normalPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
+	if normalPkt[1] != 0x17 {
+		t.Fatalf("expected Page 0x17 after 0x52 ack, got 0x%02X", normalPkt[1])
+	}
+
+	// 5. :buzz delivers kind=1 and clears once acknowledged by 0x52.
+	buzzRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:buzz", map[string]any{})
+	if buzzRec.Code != http.StatusOK {
+		t.Fatalf("POST :buzz = %d: %s", buzzRec.Code, buzzRec.Body.String())
+	}
+	buzzPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
+	if buzzPkt[1] != 0x20 || buzzPkt[3] != uint8(domain.RadioNoticeBuzz) {
+		t.Fatalf("expected buzz Page 0x20, got page=0x%02X kind=%d", buzzPkt[1], buzzPkt[3])
+	}
+	_ = radioPostCmdBinary(t, h, "122233445501", 11, 0x52, buzzPkt[2], 0)
+	afterBuzzPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
+	if afterBuzzPkt[1] != 0x17 {
+		t.Fatalf("expected normal Page 0x17 after 0x52 buzz ack, got 0x%02X", afterBuzzPkt[1])
+	}
+
+	// 6. Remote :logout refuses while armed (409 Conflict), and delivers kind=3 once disarmed.
+	_ = radioPostPollBinary(t, h, "122233445501", 0x17, 0x20)
+	armedLogoutRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:logout", map[string]any{})
+	if armedLogoutRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 Conflict for :logout while armed, got %d: %s", armedLogoutRec.Code, armedLogoutRec.Body.String())
+	}
+	_ = radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
+	logoutRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:logout", map[string]any{})
+	if logoutRec.Code != http.StatusOK {
+		t.Fatalf("POST :logout = %d: %s", logoutRec.Code, logoutRec.Body.String())
+	}
+	logoutPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
+	if logoutPkt[1] != 0x20 || logoutPkt[3] != uint8(domain.RadioNoticeLogout) {
+		t.Fatalf("expected logout Page 0x20, got page=0x%02X kind=%d", logoutPkt[1], logoutPkt[3])
+	}
+	_ = radioPostCmdBinary(t, h, "122233445501", 12, 0x52, logoutPkt[2], 0)
+}

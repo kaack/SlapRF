@@ -156,6 +156,8 @@ type Engine struct {
 	mlTeacher              *ml.TeacherManager
 	elrsBackpack           domain.ELRSBackpackConfig
 	elrsDispatcher         *elrsosd.Dispatcher
+	radioLinkCfg           domain.RadioLinkConfig
+	radioHandsets          map[string]*radioHandsetLiveEntry
 	radioPresence          map[int]radioPilotPresence
 	pilotReadyBySeat       map[string]bool
 	radioClaimSeq          uint64
@@ -180,6 +182,7 @@ func NewEngine() *Engine {
 		passingNumbers: make(map[uint8]uint32),
 		raceState:      newDefaultRaceState(),
 		elrsBackpack:   domain.DefaultELRSBackpackConfig(),
+		radioLinkCfg:   domain.DefaultRadioLinkConfig(),
 		elrsDispatcher: disp,
 		subscribers:    []EventSubscriber{disp},
 	}
@@ -265,6 +268,7 @@ func NewRealEngine() *Engine {
 		passingNumbers: make(map[uint8]uint32),
 		raceState:      newDefaultRaceState(),
 		elrsBackpack:   domain.DefaultELRSBackpackConfig(),
+		radioLinkCfg:   domain.DefaultRadioLinkConfig(),
 		elrsDispatcher: disp,
 		subscribers:    []EventSubscriber{disp},
 	}

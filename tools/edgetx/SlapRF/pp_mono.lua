@@ -610,6 +610,20 @@ local function pollTelemetry()
       elseif pg == PAGE_PILOT_HIST then parseHistPage(d)
       elseif pg == PAGE_CLAIM_UID then parseClaimPage(d)
       elseif pg == PAGE_ERROR then parseErrorPage(d)
+      elseif pg == 0x20 and #d >= 20 then
+        local ns, kd = d[5] or 0, d[6] or 0
+        if ns ~= 0 then pushCRSF(0, 0x52, ns, 0) end
+        local t = readAscii(d, 9, 12); local m = readAscii(d, 21, 36)
+        if kd == 1 then
+          if playHaptic then playHaptic(160, 40, 0) end
+          if playTone then playTone(1480, 120, 40); playTone(1760, 140, 0) end
+          setToast((m ~= "" and m ~= "---") and m or "Buzzed by Director", 220)
+        elseif kd == 2 then showErrorModal((t ~= "" and t ~= "---") and t or "DIRECTOR", (m ~= "" and m ~= "---") and m or "Message")
+        elseif kd == 3 then
+          me.identityConfirmed = false; me.sessConfirmed = false; tab = 0; wizMode = false
+          setToast("Signed out", 180)
+          if unifiedMode then switchViewReq = "BACK_TO_PROFILE" end
+        end
       elseif pg == PAGE_BP_WIFI then parseWifiScanPage(d, now)
       elseif pg == PAGE_BP_LINK and #d >= 10 then parseBpLinkPage(d, now)
       elseif pg == PAGE_BP_PASS and #d >= 6 then

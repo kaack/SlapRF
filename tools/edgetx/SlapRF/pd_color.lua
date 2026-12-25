@@ -1378,6 +1378,18 @@ local function pollTelemetry()
         hasEverConnected = true
         lastServerTick = now
       elseif d[4] == K.PAGE_ERROR then parseErrorPage(d)
+      elseif d[4] == _P.PAGE_ADMIN_NOTICE then
+        _chg = true; hasEverConnected = true; lastServerTick = now
+        _P.handleAdminNotice(d, {
+          readAscii = readAscii, onAck = handleAck,
+          sendAck = function(cmd, a0) pushCRSF(0, cmd, a0, 0) end,
+          onToast = setToast, onModal = showErrorModal,
+          onLogout = function(m)
+            tab = 0; setToast(m, 220)
+            if unifiedMode then switchViewReq = "BACK_TO_PROFILE" else openWizard(1, false) end
+            uiDirty = true
+          end,
+        })
       elseif d[4] == K.PAGE_LIVE_SIGNALS then
         if st.sigMod and st.sig then
           local _, sigChromeChg = st.sigMod.parseFrame(st.sig, d, handleAck)
@@ -5071,6 +5083,7 @@ local function run(event, touch)
     return (wizStep == 1) and "BACK_TO_PROFILE" or "BACK_TO_EVENTS"
   end
   if (now - bootTick) >= 12 then pollTelemetry() end
+  if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   now = getTime()
   local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
   if toastOn ~= (wifiMgr.wasToastOn == true) then

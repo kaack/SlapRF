@@ -46,6 +46,11 @@ import {
   TrackNode,
 } from "../types/models";
 import { sharedLapRFEmulatorRelay } from "../services/laprf_emulator_relay";
+import {
+  DEFAULT_RADIO_LINK_SNAPSHOT,
+  normalizeRadioLinkSnapshot,
+  RadioLinkSnapshot,
+} from "../types/radio_link";
 
 /**
  * Change topics. Components subscribe only to what they render so that, for
@@ -500,6 +505,7 @@ export class AppStore {
   private _practiceState: PracticeManagerState = DEFAULT_PRACTICE_STATE;
   private _mlStatus: MLStatus = DEFAULT_ML_STATUS;
   private _elrsBackpack: ELRSBackpackConfig = { ...DEFAULT_ELRS_BACKPACK_CONFIG };
+  private _radioLink: RadioLinkSnapshot = normalizeRadioLinkSnapshot(DEFAULT_RADIO_LINK_SNAPSHOT);
   private _benchmark: BenchmarkSnapshot = { ...DEFAULT_BENCHMARK_SNAPSHOT };
   private readonly sessionTraces = new Map<
     string,
@@ -706,6 +712,15 @@ export class AppStore {
   public setElrsBackpack(cfg: ELRSBackpackConfig): void {
     this._elrsBackpack = { ...DEFAULT_ELRS_BACKPACK_CONFIG, ...cfg };
     this.emit("config");
+  }
+
+  public get radioLink(): RadioLinkSnapshot {
+    return this._radioLink;
+  }
+
+  public setRadioLink(snap: Partial<RadioLinkSnapshot> | null | undefined): void {
+    this._radioLink = normalizeRadioLinkSnapshot(snap);
+    this.emit("config", "status");
   }
 
   public ingestMLStatus(status: MLStatus): void {
@@ -2854,6 +2869,10 @@ export class AppStore {
     if (state.elrsBackpack) {
       this._elrsBackpack = { ...DEFAULT_ELRS_BACKPACK_CONFIG, ...state.elrsBackpack };
     }
+    const stateRadioLink = (state as unknown as { radioLink?: Partial<RadioLinkSnapshot> }).radioLink;
+    if (stateRadioLink) {
+      this._radioLink = normalizeRadioLinkSnapshot(stateRadioLink);
+    }
     if (modeChanged) {
       this._comparison = { lapId: null, reference: "best" };
       this._playheadUs = 0;
@@ -2903,6 +2922,14 @@ export class AppStore {
     if (status.elrsBackpack) {
       this._elrsBackpack = { ...DEFAULT_ELRS_BACKPACK_CONFIG, ...status.elrsBackpack };
     }
+    const statusRadioLink = (status as unknown as { radioLink?: Partial<RadioLinkSnapshot> }).radioLink;
+    let radioLinkConfigChanged = false;
+    if (statusRadioLink) {
+      const prevEnabled = this._radioLink.config.enabled;
+      const nextSnap = normalizeRadioLinkSnapshot(statusRadioLink);
+      radioLinkConfigChanged = prevEnabled !== nextSnap.config.enabled;
+      this._radioLink = nextSnap;
+    }
     if (status.timingHardwareMode) {
       const nextHw: TimingHardwareMode = normalizeTimingHardwareMode(status.timingHardwareMode);
       if (nextHw !== this._timingHardwareMode) {
@@ -2951,6 +2978,8 @@ export class AppStore {
     const topics: Topic[] = ["status"];
     if (gatesChanged) {
       this.ensureValidSelection();
+      topics.push("config");
+    } else if (radioLinkConfigChanged) {
       topics.push("config");
     }
     if (hadRace) {
