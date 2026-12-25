@@ -958,9 +958,9 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			}
 			t, d := formatRadioCmdError(cmd, rec.Code, rawMsg)
 			cmdErr.set(rec.Code, t, d)
-		} else if method != http.MethodGet && method != http.MethodHead {
-			didMutate = true
 		}
+		// Successful mutating sub-requests already notify ServerHooks.OnMutation through the
+		// RegisterRoutes wrap middleware, so do not set didMutate here (avoids double persist/broadcast).
 		return rec.Code
 	}
 

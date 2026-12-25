@@ -992,7 +992,7 @@ describe("views/TutorialsView — Simple Video Catalog & Click-to-Watch Player",
       const allPill = host.querySelector<HTMLButtonElement>('[data-tut-cat="all"]')!;
       allPill.click();
       const searchInput = host.querySelector<HTMLInputElement>("[data-tut-search]")!;
-      searchInput.value = "Open Qualifier";
+      searchInput.value = "Running an Open Qualifier";
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
       expect(host.querySelectorAll("[data-tut-select]").length).toBe(1);
       expect(host.textContent).toContain("Running an Open Qualifier");

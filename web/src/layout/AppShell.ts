@@ -277,7 +277,7 @@ export class AppShell extends Component {
         (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting) &&
         usbPool.mainConsole.transportLabel !== "Wi-Fi";
       if (r.poeBridgeOnly && !poeOn) continue;
-      if (r.radioLinkOnly && !this.store.radioLink.config.enabled) continue;
+      if (r.radioLinkOnly && !this.store.radioLink?.config?.enabled) continue;
       visibleSet.add(r.id);
       if (!primarySet.has(r.id)) {
         secondary.push(r.id);

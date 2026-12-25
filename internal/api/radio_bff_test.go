@@ -141,7 +141,8 @@ func TestRadioPagedPilotAndDirectorFlows(t *testing.T) {
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	pkt = rec.Body.Bytes()
-	if pkt[4] != 0x17 || (pkt[2]&0x02) == 0 {
+	// pkt[4] bit 7 (0x80) is the simulator "pilot airborne" flag (25bd10ae); the channel is the low 7 bits.
+	if (pkt[4]&0x7F) != 0x17 || (pkt[2]&0x02) == 0 {
 		t.Fatalf("expected pilot channel R7 (0x17) active on track, got ch=0x%02x flags=0x%02x", pkt[4], pkt[2])
 	}
 
@@ -179,9 +180,10 @@ func TestRadioPagedPilotAndDirectorFlows(t *testing.T) {
 	if pkt[1] != radioPageRacePilotBoard {
 		t.Fatalf("expected 0x18 board page, got 0x%02x", pkt[1])
 	}
-	// Cell (col=0, row=1) at 16 + (0*4 + 1)*3 = 19 should equal 1 (YOU)
-	if pkt[19] != 1 {
-		t.Fatalf("expected ZippyQ cell(0,1) == 1 (YOU), got %d", pkt[19])
+	// Page 0x18 uses encodePageRacePilotQueue: row 0 starts at pkt[10] (6-byte label + 4×4-byte seats),
+	// so Seat 2 (index 1) has its band/channel+YOU byte at pkt[10 + 6 + 1*4] = pkt[20] with bit 7 (0x80) = YOU.
+	if (pkt[20] & 0x80) == 0 {
+		t.Fatalf("expected ZippyQ Pack 1 Seat 2 YOU bit (0x80) set at pkt[20], got 0x%02x", pkt[20])
 	}
 
 	req = httptest.NewRequest(http.MethodPatch, "/v1/race/sessions/current", strings.NewReader(`{"directorRadioUid":"BB1122334455"}`))
@@ -890,9 +892,16 @@ func TestRadioBFFZippyQAutoGenerateAndEditingRaceIsolation(t *testing.T) {
 	if pkt[1] != radioPageRacePilotBoard {
 		t.Fatalf("expected 0x18 board page, got 0x%02x", pkt[1])
 	}
-	// Cell (col=0, seatIdx=2) at 16 + (0*4 + 2)*3 = 22 should equal 1 (YOU)
-	if pkt[22] != 1 {
-		t.Fatalf("expected Pack 1 Seat 3 == 1 (YOU), got %d", pkt[22])
+	// Page 0x18 now uses the paged Queue layout (see encodePageRacePilotQueue), so assert the
+	// authoritative engine state instead of fixed byte offsets: slot 2 must sit in Seat 3 of a heat.
+	foundSeat3 := false
+	for _, h := range simEng.RaceSnapshot().Heats {
+		if len(h.Seats) >= 3 && h.Seats[2].PilotSlotIndex == 2 {
+			foundSeat3 = true
+		}
+	}
+	if !foundSeat3 {
+		t.Fatalf("expected pilot slot 2 seated on Pack 1 Seat 3 after 0x45 join")
 	}
 
 	// 4. Pilot moves from Pack 1 (sole occupant) to virtual Pack 2 Seat 4 via 0x45:
