@@ -4131,9 +4131,10 @@ local function drawColorUI(now)
               focusIdx = rIdx
             end
             local hLbl = hObj and clipStr(hObj.lbl, 7) or ("H" .. tostring(idx1))
+            local isStagedOrLive = (not isDone) and (isSel or isLive)
             local function paintHeatBadgeAndFrame(foc)
-              local lblBg = isDone and C_DIS_BG or ((isSel or isLive) and C_GOOD_BG or (foc and C_SURF2 or C_SURF))
-              local lblCol = (isLive or isSel) and C_GOOD or (isDone and C_DIS_TEXT or (foc and C_TEXT or C_TEXT2))
+              local lblBg = isDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
+              local lblCol = isStagedOrLive and C_GOOD or (isDone and C_DIS_TEXT or (foc and C_TEXT or C_TEXT2))
               lcd.drawFilledRectangle(8, ry, 68, 24, lblBg)
               if foc then
                 lcd.drawFilledRectangle(8, ry + 3, 3, 18, C_ACCENT)
@@ -4153,8 +4154,8 @@ local function drawColorUI(now)
               local s = sList and sList[ch]
               local rawNm = (s and s.name and s.name ~= "---" and s.name ~= "") and s.name or "--"
               local isEmpty = (rawNm == "--")
-              local cBg = isDone and C_DIS_BG or C_SURF
-              local cFg = isDone and C_DIS_TEXT or (isEmpty and C_MUTED or C_TEXT2)
+              local cBg = isDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
+              local cFg = isDone and C_DIS_TEXT or (isEmpty and C_MUTED or (isStagedOrLive and C_TEXT or C_TEXT2))
               lcd.drawFilledRectangle(cx, ry, colW, 24, cBg)
               if not isEmpty then
                 _P.drawPilotBar(cx + 4, ry + 5, 14, _P.pilotColor(resolvePilotSlot(rawNm, ch)))

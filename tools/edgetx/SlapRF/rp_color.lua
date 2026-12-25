@@ -2418,7 +2418,8 @@ local function drawColorUI(now)
         local isCur = (rel == q.curRel)
         local isMine = (rel == q.myRel)
         local isDone = (st == 4 or st == 5 or st == 7)
-        local lblBg = isDone and C_DIS_BG or ((isLive or isMine) and C_GOOD_BG or C_SURF)
+        local isStagedOrLive = (not isDone) and (isCur or isLive)
+        local lblBg = isDone and C_DIS_BG or ((isStagedOrLive or isMine) and C_GOOD_BG or C_SURF)
         local lblCol = isLive and C_GOOD or (isCur and C_ACCENT or (isDone and C_DIS_TEXT or (isMine and C_GOOD or C_TEXT2)))
         lcd.drawFilledRectangle(8, ry, 68, 24, lblBg)
         if isCur then lcd.drawFilledRectangle(8, ry + 3, 3, 18, C_ACCENT) end
@@ -2433,7 +2434,7 @@ local function drawColorUI(now)
           local cx = 82 + (ch - 1) * colStep
           local seat = row and row.seats[ch]
           local txt = ""
-          local bg = isDone and C_DIS_BG or C_SURF
+          local bg = isDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
           local fg = isDone and C_DIS_TEXT or C_MUTED
           local bord = isDone and C_DIS_BORD or C_BORDER
           local canTap = false
@@ -2446,11 +2447,11 @@ local function drawColorUI(now)
               canTap = isOQ and row.joinable
             elseif seat.kind == 0 then
               txt = (seat.fullName and seat.fullName ~= "") and clipStr(seat.fullName, 10) or seat.txt
-              fg = isDone and C_DIS_TEXT or C_TEXT2
+              fg = isDone and C_DIS_TEXT or (isStagedOrLive and C_TEXT or C_TEXT2)
             elseif seat.kind == 1 then
               txt = "+ JOIN"
               if not isDone then
-                bg, fg, bord = C_SURF2, C_TEXT, C_BORD_HI
+                bg, fg, bord = isStagedOrLive and C_GOOD_BG or C_SURF2, C_TEXT, C_BORD_HI
               end
               canTap = isOQ and row.joinable
             elseif seat.kind == 3 then
@@ -2470,7 +2471,7 @@ local function drawColorUI(now)
             end
             local bIdx = #buttons + 1
             local function paintFlatCell(foc)
-              lcd.drawFilledRectangle(cx, ry, colW, 24, foc and C_SURF2 or bg)
+              lcd.drawFilledRectangle(cx, ry, colW, 24, bg)
               if foc then lcd.drawFilledRectangle(cx, ry + 3, 3, 18, C_ACCENT) end
               lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), txt, (foc and C_ACCENT or fg) + CENTER + SMLSIZE)
             end
