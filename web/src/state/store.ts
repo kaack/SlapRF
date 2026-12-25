@@ -494,6 +494,7 @@ export class AppStore {
   private _simState: SimState | null = null;
   private _simMultiGP: SimMultiGPState | null = null;
   private _raceArmed = true;
+  private _pilotReadySeats: Record<string, boolean> = {};
   private _raceState: RaceTournamentState = DEFAULT_RACE_STATE;
   private _eventState: EventManagerState = DEFAULT_EVENT_STATE;
   private _practiceState: PracticeManagerState = DEFAULT_PRACTICE_STATE;
@@ -2808,6 +2809,11 @@ export class AppStore {
     return this._hasHydrated;
   }
 
+  public isSeatPilotReady(heatId: string, slotIndex: number): boolean {
+    if (!heatId || slotIndex <= 0) return false;
+    return Boolean(this._pilotReadySeats[`${heatId}:${slotIndex}`]);
+  }
+
   public hydrate(state: FullStateResponse): void {
     const modeChanged = this._hasHydrated && this._simulatorRunning !== state.simulatorRunning;
     this._hasHydrated = true;
@@ -2830,6 +2836,8 @@ export class AppStore {
     this._simState = state.simState ?? null;
     this._simMultiGP = state.simMultiGP ?? null;
     this._raceArmed = state.raceArmed;
+    this._pilotReadySeats =
+      ((state as unknown as { pilotReadySeats?: Record<string, boolean> }).pilotReadySeats ?? {});
     this._laprfEmulator = state.laprfEmulatorStatus;
     if (state.raceState) {
       this._raceState = normalizeRaceState(state.raceState);
@@ -2914,8 +2922,17 @@ export class AppStore {
       this._simMultiGP = null;
     }
     this._raceArmed = status.raceArmed;
+    const nextReady =
+      ((status as unknown as { pilotReadySeats?: Record<string, boolean> }).pilotReadySeats ?? {});
+    const prevReadySig = Object.keys(this._pilotReadySeats).sort().join(",");
+    const nextReadySig = Object.keys(nextReady).sort().join(",");
+    const pilotReadyChanged = prevReadySig !== nextReadySig;
+    if (pilotReadyChanged) {
+      this._pilotReadySeats = nextReady;
+    }
     this._laprfEmulator = status.laprfEmulatorStatus;
-    const hadRace = status.raceState !== undefined || status.eventState !== undefined;
+    const hadRace =
+      status.raceState !== undefined || status.eventState !== undefined || pilotReadyChanged;
     const hadPractice = status.practiceState !== undefined;
     if (status.raceState) {
       this._raceState = normalizeRaceState(status.raceState);

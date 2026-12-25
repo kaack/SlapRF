@@ -45,6 +45,7 @@ type FullStateResponse struct {
 	ELRSBackpack        *domain.ELRSBackpackConfig    `json:"elrsBackpack,omitempty"`
 	Benchmark           *tracker.BenchmarkSnapshot    `json:"benchmark,omitempty"`
 	ImportSummary       *domain.PilotCSVImportSummary `json:"importSummary,omitempty"`
+	PilotReadySeats     map[string]bool               `json:"pilotReadySeats,omitempty"`
 }
 
 // StatusResponse is the lightweight payload polled by the SPA every few seconds
@@ -64,6 +65,7 @@ type StatusResponse struct {
 	PracticeState       *domain.PracticeManagerState  `json:"practiceState,omitempty"`
 	ELRSBackpack        *domain.ELRSBackpackConfig    `json:"elrsBackpack,omitempty"`
 	ImportSummary       *domain.PilotCSVImportSummary `json:"importSummary,omitempty"`
+	PilotReadySeats     map[string]bool               `json:"pilotReadySeats,omitempty"`
 }
 
 // RealBackendState is the real-world engine snapshot exchanged by `GET /v1/storage`
@@ -548,6 +550,21 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
+func (s *Server) snapshotPilotReadySeats() map[string]bool {
+	s.radioMu.Lock()
+	defer s.radioMu.Unlock()
+	if len(s.radioReadyBySeat) == 0 {
+		return nil
+	}
+	out := make(map[string]bool, len(s.radioReadyBySeat))
+	for k, v := range s.radioReadyBySeat {
+		if v {
+			out[k] = true
+		}
+	}
+	return out
+}
+
 func (s *Server) buildFullStateResponse() FullStateResponse {
 	eng := s.activeEngine()
 	raceState := eng.RaceSnapshot()
@@ -591,6 +608,7 @@ func (s *Server) buildFullStateResponse() FullStateResponse {
 		MLStatus:            &mlStatus,
 		ELRSBackpack:        &elrsCfg,
 		Benchmark:           &benchSnap,
+		PilotReadySeats:     s.snapshotPilotReadySeats(),
 	}
 }
 
@@ -622,6 +640,7 @@ func (s *Server) buildStatusResponse(lite bool) StatusResponse {
 		SimMultiGP:          simMGP,
 		RaceArmed:           eng.IsRaceArmed(),
 		LaprfEmulatorStatus: s.laprfServer.Status(),
+		PilotReadySeats:     s.snapshotPilotReadySeats(),
 	}
 	if !lite {
 		raceState := eng.RaceSnapshot()

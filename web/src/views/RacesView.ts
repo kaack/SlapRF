@@ -13020,6 +13020,10 @@ export class RacesView extends Component {
         ? `<span class="race-pen-chip mono" title="+${s.penaltySec}s time penalty">+${s.penaltySec}s</span>`
         : `<span class="note mono">—</span>`;
 
+    const isPilotReady =
+      s.status === "staged" &&
+      (heat.state === "staged" || heat.state === "ready" || heat.state === "waiting") &&
+      this.store.isSeatPilotReady(heat.id, s.pilotSlotIndex);
     const statusPillCls =
       s.status === "dq"
         ? "is-bad"
@@ -13033,7 +13037,9 @@ export class RacesView extends Component {
                 ? "is-done"
                 : s.status === "racing"
                   ? "is-live"
-                  : "is-staged";
+                  : isPilotReady
+                    ? "is-done"
+                    : "is-staged";
     const statusLabel =
       s.status === "dq"
         ? "Disqualified"
@@ -13049,7 +13055,9 @@ export class RacesView extends Component {
                 ? "Finished"
                 : s.status === "racing"
                   ? "Racing"
-                  : "Staged";
+                  : isPilotReady
+                    ? "Ready"
+                    : "Staged";
     const statusShortLabel =
       s.status === "dq"
         ? "DQ"
@@ -13061,7 +13069,9 @@ export class RacesView extends Component {
               ? "FIN"
               : s.status === "racing"
                 ? "AIR"
-                : "STG";
+                : isPilotReady
+                  ? "RDY"
+                  : "STG";
     const statusBadge = `<span class="race-state-pill is-table-status-pill ${statusPillCls}"><span class="rc-lbl-full">${statusLabel}</span><span class="rc-lbl-short">${statusShortLabel}</span></span>`;
 
     const isUnstartedHeat = heat.state === "ready" || heat.state === "staged";
