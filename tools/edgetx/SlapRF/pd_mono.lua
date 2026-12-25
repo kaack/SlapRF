@@ -311,6 +311,15 @@ local function activePollTarget()
     local off = rosterLookaheadOffset(st.rosterCache, st.rosterScroll, 4, st.rosterTotal, 4)
     return K.PAGE_PRAC_LIVE, 0x10 + bit32.band(math.floor(off / 4), 0x0F)
   end
+  if tab == 0 and (st.totalLaps or 0) >= 255 then
+    if not st.totalLapsExact then
+      return K.PAGE_PRAC_LAPS, 1
+    end
+    st.menuPollAlt = 1 - (st.menuPollAlt or 0)
+    if st.menuPollAlt == 1 then
+      return K.PAGE_PRAC_LAPS, 1
+    end
+  end
   local off = 0
   if tab == 1 then
     off = windowPollOffset(st.pilotCache, st.pilotScroll, 5, st.pilotTotal, 4)
@@ -441,7 +450,11 @@ local function parseLivePage(d)
   st.clockSec = (d[7] or 0) + (d[8] or 0) * 256
   handleAck(d[9] or 0)
   st.rbMask = d[10] or 0
-  st.totalLaps = d[12] or 0
+  local rawLaps = d[12] or 0
+  if rawLaps < 255 or not st.totalLapsExact then
+    st.totalLaps = rawLaps
+    if rawLaps < 255 then st.totalLapsExact = false end
+  end
   if isRoster then
     local prevRTot = st.rosterTotal
     st.rosterTotal = d[11] or 0
@@ -510,6 +523,13 @@ end
 local function parseLapsPage(d)
   if #d < 56 then return end
   hasEverConnected = true
+  if (d[5] or 0) == 0xFD then
+    handleAck(d[6] or 0)
+    st.totalLaps = (d[9] or 0) + (d[10] or 0) * 256
+    st.totalLapsExact = true
+    lastServerTick = getTime()
+    return
+  end
   st.minLapSec = bit32.band(d[5] or 10, 0x7F)
   st.rfSensPct = d[6] or 50
   local rawCnt = d[7] or 0
@@ -1809,7 +1829,7 @@ local function drawLandingMenu(now)
   local rows = {
     { "Track",     "MIN " .. st.minLapSec .. "s",   function() navTo(5) end },
     { "Pilots",    st.pilotTotal .. " PIL",         function() navTo(3) end },
-    { "Run",       st.running and "LIVE" or "PAUSED", function() navTo(1) end },
+    { "Run",       "",                              function() navTo(1) end, { active = st.running, paused = not st.running } },
     { "Laps",      st.totalLaps > 0 and (st.totalLaps .. "L") or "--", function() lapFilterSlot = nil; lapMenuScroll = 0; navTo(4) end },
     { "Signals",   "LIVE RF", function()
         if not st.sigMod then
@@ -1839,7 +1859,11 @@ local function drawLandingMenu(now)
       local foc = addItem(r[3], { menuSc = true, lv = vis, ln = #rows, rp = i })
       drawSel(ry, 9, foc, rw)
       lcd.drawText(8, ry + 1, r[1], SMLSIZE)
-      lcd.drawText(rw - 3, ry + 1, r[2], SMLSIZE + RIGHT)
+      if r[4] then
+        drawStatusIcon(rw - 8, ry + 2, r[4])
+      else
+        lcd.drawText(rw - 3, ry + 1, r[2], SMLSIZE + RIGHT)
+      end
     end
   end
   drawScrollbar(12, 50, menuScroll, vis, #rows)
@@ -1880,8 +1904,9 @@ local function drawOverviewTab()
       if p then
         lcd.drawText(8, ry + 1, p.ch, SMLSIZE)
         lcd.drawText(25, ry + 1, clipStr(p.name, 7) .. (p.armed and "*" or ""), SMLSIZE)
-        lcd.drawText(84, ry + 1, "L" .. p.laps, SMLSIZE + RIGHT)
-        lcd.drawText(rw - 2, ry + 1, fmtCs(p.lastCs), SMLSIZE + RIGHT)
+        lcd.drawText(91, ry + 1, "L" .. p.laps, SMLSIZE + RIGHT)
+        local tStr = (p.lastCs and p.lastCs > 0) and string.format("%.2f", p.lastCs / 100.0) or "--"
+        lcd.drawText(rw - 2, ry + 1, tStr, SMLSIZE + RIGHT)
       else
         lcd.drawText(8, ry + 1, "...", SMLSIZE)
       end

@@ -5570,8 +5570,10 @@ func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Ban
 		}
 		pkt[7] = radioClampU8(packNum)
 
+		foundSum := false
 		for _, sm := range sess.Summaries {
 			if sm.SlotIndex == mySlot {
+				foundSum = true
 				pkt[15] = radioClampU8(sm.LapsCompleted)
 				binary.LittleEndian.PutUint16(pkt[16:18], radioSecToCs(sm.LastLapSec))
 				binary.LittleEndian.PutUint16(pkt[18:20], radioSecToCs(sm.BestLapSec))
@@ -5579,6 +5581,30 @@ func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Ban
 					flags |= 1 << 2 // New PB!
 				}
 				break
+			}
+		}
+		if !foundSum && mySlot > 0 {
+			// Pilot checked out of the session after recording laps: derive stats directly from sess.Laps
+			// so My Practice still shows their Last Lap, Best Lap, and Lap Count.
+			lapsCnt := 0
+			var lastSec, bestSec float64
+			for _, lp := range sess.Laps {
+				if lp.SlotIndex != mySlot || lp.Invalidated || lp.LapTimeSec <= 0 {
+					continue
+				}
+				lapsCnt++
+				lastSec = lp.LapTimeSec
+				if bestSec == 0 || lp.LapTimeSec < bestSec {
+					bestSec = lp.LapTimeSec
+				}
+			}
+			if lapsCnt > 0 {
+				pkt[15] = radioClampU8(lapsCnt)
+				binary.LittleEndian.PutUint16(pkt[16:18], radioSecToCs(lastSec))
+				binary.LittleEndian.PutUint16(pkt[18:20], radioSecToCs(bestSec))
+				if lastSec > 0 && bestSec > 0 && math.Abs(lastSec-bestSec) < 0.005 {
+					flags |= 1 << 2 // New PB!
+				}
 			}
 		}
 		best3 := computePracticeBest3Consec(sess.Laps, mySlot)

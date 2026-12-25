@@ -551,6 +551,8 @@ test("pd_mono combines Run+Control, removes All Pilots from Laps, ACKs filter/sc
     local runDrawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER) end)
     assertContains(runDrawn, "PAUSE", "combined Run tab shows PAUSE softkey")
     assertContains(runDrawn, "CLEAR", "combined Run tab shows CLEAR softkey")
+    assertContains(runDrawn, "12.98", "pd_mono RUN formats lap time without 's' suffix to save space")
+    assertNotContains(runDrawn, "12.98s", "pd_mono RUN must omit 's' suffix after lap time")
 
     -- Test ARMED modal text has no CH5 and sim_unlock overrides lock
     swVals.ch5 = 1024
@@ -604,5 +606,19 @@ test("pd_mono combines Run+Control, removes All Pilots from Laps, ACKs filter/sc
     assertNotContains(scratchDrawn, "CMD TIMEOUT", "scratching lap must ACK cleanly")
     assertNotContains(scratchDrawn, "L3 SCR", "scratched lap must not render SCR suffix")
     assertTrue(linesDrawn >= 2, "scratched lap must draw horizontal strikethrough lines across lap number and time")
+
+    -- Verify >255 laps decodes exact 16-bit totalLaps from Page 0x14 0xFD summary (e.g. 312L instead of 255L)
+    pd.run(EVT_VIRTUAL_EXIT) -- back to Laps chooser
+    pd.run(EVT_VIRTUAL_EXIT) -- back to Landing Menu
+    local fdPkt = {}
+    for i = 1, 56 do fdPkt[i] = 0 end
+    fdPkt[1], fdPkt[2], fdPkt[3], fdPkt[4] = 0xEA, 0xCE, 0x53, 0x14
+    fdPkt[5] = 0xFD
+    fdPkt[9] = 312 % 256
+    fdPkt[10] = math.floor(312 / 256)
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = fdPkt }
+    nowTick = nowTick + 20
+    local exactMenu = captureDrawText(function() pd.run(0) end)
+    assertContains(exactMenu, "312L", "pd_mono Landing Menu Laps row must show exact 16-bit lap count > 255")
   end)
 end)

@@ -4,6 +4,9 @@ import (
 	"testing"
 
 	"slaprf/internal/domain"
+	"slaprf/internal/ingest"
+	"slaprf/internal/laprf"
+	"slaprf/internal/tracker"
 )
 
 func TestComputeRadioStandingsCutline(t *testing.T) {
@@ -114,5 +117,45 @@ func TestRadioFormatSeatFeederLabel(t *testing.T) {
 		Feeder: &domain.SeatFeeder{FromHeatID: "W1-1", FromRank: 4, IsBye: true},
 	}, 9); got != "" {
 		t.Fatalf("expected IsBye feeder to return empty string, got %q", got)
+	}
+}
+
+func TestEncodePagePracPilotMainCheckedOutPilotKeepsLapStats(t *testing.T) {
+	eng := tracker.NewEngine()
+	srv := NewServer(eng, ingest.NewTrackSimulator(eng), laprf.NewServer(eng))
+	pm := &domain.PracticeManagerState{
+		ActiveSessionID: "prac-1",
+		Sessions: []domain.PracticeSession{
+			{
+				SessionID: "prac-1",
+				Active:    true,
+				// Pilot slot 5 checked out: absent from Pilots and Summaries, but laps remain in Laps.
+				Pilots:    []domain.PracticeSessionPilot{},
+				Summaries: []domain.PilotTrackSummary{},
+				Laps: []domain.LapRecord{
+					{LapID: 1, SlotIndex: 5, Callsign: "Red5", LapNumber: 1, LapTimeSec: 14.20},
+					{LapID: 2, SlotIndex: 5, Callsign: "Red5", LapNumber: 2, LapTimeSec: 12.85},
+					{LapID: 3, SlotIndex: 5, Callsign: "Red5", LapNumber: 3, LapTimeSec: 13.40},
+					{LapID: 4, SlotIndex: 5, Callsign: "Red5", LapNumber: 4, LapTimeSec: 9.99, Invalidated: true},
+				},
+			},
+		},
+	}
+
+	pkt := srv.encodePagePracPilotMainWithSnap(5, domain.BandRaceband, false, 7, pm)
+	if pkt[15] != 3 {
+		t.Fatalf("expected checked-out pilot LapsCompleted=3, got %d", pkt[15])
+	}
+	lastCs := uint16(pkt[16]) | (uint16(pkt[17]) << 8)
+	bestCs := uint16(pkt[18]) | (uint16(pkt[19]) << 8)
+	best3Cs := uint16(pkt[20]) | (uint16(pkt[21]) << 8)
+	if lastCs != 1340 {
+		t.Fatalf("expected LastLapCs=1340 (13.40s), got %d", lastCs)
+	}
+	if bestCs != 1285 {
+		t.Fatalf("expected BestLapCs=1285 (12.85s), got %d", bestCs)
+	}
+	if best3Cs != 4045 {
+		t.Fatalf("expected Best3Cs=4045 (40.45s), got %d", best3Cs)
 	}
 }

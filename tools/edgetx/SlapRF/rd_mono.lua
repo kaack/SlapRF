@@ -1873,6 +1873,21 @@ local function drawHeaderBar(title, rightLbl, rightFn)
   end
 end
 
+local function drawStatusIcon(x, y, row)
+  if row.active then
+    lcd.drawLine(x, y, x, y + 4, SOLID, 0)
+    lcd.drawLine(x + 1, y, x + 1, y + 4, SOLID, 0)
+    lcd.drawLine(x + 2, y + 1, x + 2, y + 3, SOLID, 0)
+    lcd.drawLine(x + 3, y + 2, x + 3, y + 2, SOLID, 0)
+  elseif row.paused then
+    lcd.drawFilledRectangle(x, y, 2, 5, SOLID)
+    lcd.drawFilledRectangle(x + 3, y, 2, 5, SOLID)
+  elseif row.done then
+    lcd.drawLine(x, y + 2, x + 1, y + 4, SOLID, 0)
+    lcd.drawLine(x + 2, y + 3, x + 4, y + 1, SOLID, 0)
+  end
+end
+
 local function drawLandingMenu()
   drawHeaderBar("RACE DIRECTOR", clipStr(st.label, 8))
   local htBadge = (htL.n or 0) > 0 and (tostring(st.heatIdx or 0) .. "/" .. tostring(htL.n)) or "NONE"
@@ -1886,7 +1901,18 @@ local function drawLandingMenu()
     local qBadge = (st.queueQueued and st.queueQueued > 0) and (tostring(st.queueQueued) .. " Q") or "QUEUE"
     rows[#rows + 1] = { "Queue", qBadge, function() navTo(6) end }
   end
-  rows[#rows + 1] = { "Run",      PHASE_NAMES[st.phase] or "IDLE", function() navTo(1) end }
+  local runIcon = nil
+  local runTxt = PHASE_NAMES[st.phase] or "IDLE"
+  if st.phase == 7 then
+    runTxt = "E-STOP"
+  elseif st.phase == 4 or (st.raceLife or 1) == 2 then
+    runIcon = { paused = true }
+  elseif st.phase == 2 or st.phase == 3 then
+    runIcon = { active = true }
+  elseif st.phase == 1 then
+    runIcon = { done = true }
+  end
+  rows[#rows + 1] = { "Run", runTxt, function() navTo(1) end, nil, runIcon }
   rows[#rows + 1] = { "Schedule",  htBadge,                         function() navTo(3) end }
   rows[#rows + 1] = { "Review",    "HEATS",                         function() st.reviewHeatIdx = nil; st.reviewRssiOpen = false; navTo(2) end }
   rows[#rows + 1] = { "Standings", (st.statTotal and st.statTotal > 0) and (tostring(st.statTotal) .. " PIL") or "RANKS", function() st.statScroll = 0; navTo(11) end }
@@ -1925,6 +1951,7 @@ local function drawLandingMenu()
     if foc then drawChevron(2, ry + 4) end
     lcd.drawText(8, ry + 1, rows[idx][1], SML)
     local swSpec = rows[idx][4]
+    local stIcon = rows[idx][5]
     if swSpec then
       local swN, swP = splitDirSwitchMono(swSpec)
       if swP then
@@ -1934,6 +1961,8 @@ local function drawLandingMenu()
       else
         lcd.drawText(rw - 3, ry + 1, swN, SML + RIGHT)
       end
+    elseif stIcon then
+      drawStatusIcon(rw - 8, ry + 2, stIcon)
     else
       lcd.drawText(rw - 3, ry + 1, rows[idx][2], SML + RIGHT)
     end
@@ -2396,21 +2425,6 @@ local function drawDiscoveryScreen(now)
     authReq and "LOGIN" or "RETRY", function()
       if authReq then openKeyboard("server_auth", "") else lastPollTick = 0 end
     end)
-end
-
-local function drawStatusIcon(x, y, row)
-  if row.active then
-    lcd.drawLine(x, y, x, y + 4, SOLID, 0)
-    lcd.drawLine(x + 1, y, x + 1, y + 4, SOLID, 0)
-    lcd.drawLine(x + 2, y + 1, x + 2, y + 3, SOLID, 0)
-    lcd.drawLine(x + 3, y + 2, x + 3, y + 2, SOLID, 0)
-  elseif row.paused then
-    lcd.drawFilledRectangle(x, y, 2, 5, SOLID)
-    lcd.drawFilledRectangle(x + 3, y, 2, 5, SOLID)
-  elseif row.done then
-    lcd.drawLine(x, y + 2, x + 1, y + 4, SOLID, 0)
-    lcd.drawLine(x + 2, y + 3, x + 4, y + 1, SOLID, 0)
-  end
 end
 
 local function drawEventsStep()
