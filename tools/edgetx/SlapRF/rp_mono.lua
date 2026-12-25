@@ -2212,14 +2212,6 @@ local function drawQueue()
     drawScrollbar(20, QV * 9, tot, QV, q.scroll)
   end
 
-  if isOQ and q.away then
-    lcd.drawText(2, 47, q.auto and "Stepped away | auto ON" or "Stepped away", SMLSIZE)
-  elseif isOQ and q.auto and not q.queued then
-    lcd.drawText(2, 47, "Auto re-queue ON", SMLSIZE)
-  elseif not isOQ and tot > 0 and not me.seated then
-    lcd.drawText(2, 47, tostring(tot) .. " heats | set by Director", SMLSIZE)
-  end
-
   local na = #acts
   local w = math.floor((LCD_W - 2 * (na - 1)) / na)
   for i = 1, na do
