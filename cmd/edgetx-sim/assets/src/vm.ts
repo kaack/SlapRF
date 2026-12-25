@@ -1853,6 +1853,25 @@ export class VirtualEdgeTXHandsetVM {
         playWebBeep(Number(freq) || 1000, Number(durMs) || 50, this.soundMuted);
         if (this.onStatsChanged) this.onStatsChanged(this.stats);
       },
+      playNumber: (val) => {
+        if (this.soundMuted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+        const n = Math.round(Number(val) || 0);
+        const w = window as unknown as { __slaprfNumQ?: string[]; __slaprfNumT?: number };
+        if (!w.__slaprfNumQ) w.__slaprfNumQ = [];
+        w.__slaprfNumQ.push(String(n));
+        if (w.__slaprfNumT) window.clearTimeout(w.__slaprfNumT);
+        w.__slaprfNumT = window.setTimeout(() => {
+          const phrase = (w.__slaprfNumQ || []).join(" ");
+          w.__slaprfNumQ = [];
+          w.__slaprfNumT = 0;
+          if (!phrase) return;
+          try {
+            const utt = new SpeechSynthesisUtterance(phrase);
+            utt.rate = 1.18;
+            window.speechSynthesis.speak(utt);
+          } catch (_) { /* ignore autoplay restrictions */ }
+        }, 40);
+      },
       playHaptic: (durMs) => {
         this.stats.lastHapticAtMs = Date.now();
         playWebBeep(240, Math.min(180, Number(durMs) || 90), this.soundMuted);
@@ -2115,6 +2134,7 @@ export class VirtualEdgeTXHandsetVM {
         return load(src, "@" .. tostring(path))
       end
       function playTone(freq, dur, pause, flags) H:playTone(freq or 1000, dur or 50) end
+      function playNumber(val, unit, attr) H:playNumber(val or 0) end
       function playHaptic(dur, pause, flags) H:playHaptic(dur or 80) end
 
       io = {
