@@ -35549,16 +35549,24 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 .rl-act-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 0;
 }
 
-@media (max-width: 720px) {
+.rl-act-btn > svg {
+  display: none;
+}
+
+.rl-mobile-pills-view,
+.rl-mobile-drawer-wrap {
+  display: none;
+}
+
+@media (max-width: 900px) and (min-width: 769px) {
   .rl-act-btn {
     width: 30px;
     height: 28px;
     padding: 0;
     justify-content: center;
-    gap: 0;
   }
 
   .rl-act-btn > span {
@@ -35566,8 +35574,26 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   }
 
   .rl-act-btn > svg {
+    display: block;
     width: 16px;
     height: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .rl-desktop-table,
+  .card:has(.rl-mobile-pills-view) .table-scroll-shell:has(.rl-fleet-table),
+  .card:has(.rl-mobile-pills-view) .table-scroll-shell:has(.rl-roles-table) {
+    display: none !important;
+  }
+
+  .rl-mobile-pills-view,
+  .rl-mobile-drawer-wrap {
+    display: block;
+  }
+
+  .rl-mobile-drawer-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

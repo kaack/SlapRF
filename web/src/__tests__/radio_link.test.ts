@@ -83,6 +83,7 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
       const links = Array.from(root.querySelectorAll<HTMLElement>('[data-route="radio-link"]'));
       expect(links.length).toBeGreaterThan(0);
       expect(links.every((el) => el.style.display === "none")).toBe(true);
+      expect(Boolean(links[0].querySelector('svg[data-icon="handset"]'))).toBe(true);
 
       store.setRadioLink({
         ...store.radioLink,
@@ -250,21 +251,39 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
       expect(Boolean(broadcastBtn)).toBe(true);
       expect(broadcastBtn?.classList.contains("btn-armed")).toBe(false);
       expect(broadcastBtn?.querySelector("svg")).toBe(null);
-      expect(Boolean(root.querySelector('button[data-rl-buzz="112233445566"] svg'))).toBe(true);
-      expect(Boolean(root.querySelector('button[data-rl-msg="112233445566"] svg'))).toBe(true);
-      expect(Boolean(root.querySelector('button[data-rl-logout="002F6E73011E"] svg'))).toBe(true);
+      // On desktop, Buzz/Message/Log out buttons hide their inner SVGs (text-only), while mobile pills open the pilot drawer
+      const deskBuzzSvg = root.querySelector<SVGElement>('table.rl-fleet-table button[data-rl-buzz="112233445566"] svg')!;
+      expect(getComputedStyle(deskBuzzSvg).display).toBe("none");
+
+      const mobilePills = Array.from(root.querySelectorAll<HTMLButtonElement>("button[data-rl-mobile-radio]"));
+      expect(mobilePills.length).toBe(3);
+      mobilePills[0].click();
+      expect(Boolean(root.querySelector('[data-rl-radio-drawer="112233445566"]'))).toBe(true);
+      expect(
+        root.querySelectorAll('[data-rl-radio-drawer="112233445566"] .dir-mobile-drawer-btn').length
+      ).toBe(3);
+      root.querySelector<HTMLElement>("[data-rl-drawer-close]")!.click();
+      this_closeDrawer: {
+        const ov = root.querySelector<HTMLElement>("[data-rl-radio-drawer]");
+        if (ov) expect(ov.classList.contains("is-closing")).toBe(true);
+        break this_closeDrawer;
+      }
 
       // UIDs start masked without revealing hex separators, and revealing does not change UID column width
-      const uidTexts = Array.from(root.querySelectorAll(".rl-uid-text")).map((el) => el.textContent?.trim());
+      const uidTexts = Array.from(root.querySelectorAll("table.rl-fleet-table .rl-uid-text")).map((el) =>
+        el.textContent?.trim()
+      );
       expect(uidTexts).toEqual(["••••••••••••", "••••••••••••", "••••••••••••"]);
       const uidColBefore = root.querySelector<HTMLElement>("td.rl-col-uid")!.getBoundingClientRect().width;
 
       // Clicking Show UID on row 0 (armed pilot Red5) reveals formatted hex for that handset only
-      const firstEye = root.querySelector<HTMLButtonElement>("button[data-rl-toggle-uid]")!;
+      const firstEye = root.querySelector<HTMLButtonElement>("table.rl-fleet-table button[data-rl-toggle-uid]")!;
       firstEye.click();
       const uidColAfter = root.querySelector<HTMLElement>("td.rl-col-uid")!.getBoundingClientRect().width;
       expect(Math.round(uidColAfter)).toBe(Math.round(uidColBefore));
-      const afterReveal = Array.from(root.querySelectorAll(".rl-uid-text")).map((el) => el.textContent?.trim());
+      const afterReveal = Array.from(root.querySelectorAll("table.rl-fleet-table .rl-uid-text")).map((el) =>
+        el.textContent?.trim()
+      );
       expect(afterReveal[0]).toBe("11:22:33:44:55:66");
       expect(afterReveal[1]).toBe("••••••••••••");
 

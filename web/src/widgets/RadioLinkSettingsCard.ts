@@ -1,5 +1,4 @@
 import { Component } from "../core/component";
-import { icons } from "../core/icons";
 import { pushAppHash } from "../core/router";
 import { ApiClient } from "../services/api_client";
 import {
@@ -7,6 +6,7 @@ import {
   updateRadioLinkConfig,
 } from "../services/radio_link_api";
 import { AppStore } from "../state/store";
+import { handsetIcon } from "../types/radio_link";
 import { showToast } from "./Toast";
 
 /** Settings card for SlapRF Radio Link (EdgeTX handsets over venue Wi-Fi). */
@@ -161,7 +161,7 @@ export class RadioLinkSettingsCard extends Component {
           </div>
           <div class="option-actions">
             <button type="button" class="btn btn-sm" data-rl-nav="#/flasher">Open Flasher</button>
-            <button type="button" class="btn btn-sm btn-armed" data-rl-nav="#/radio-link">${icons.signal(14)}<span>Open Radio Link</span></button>
+            <button type="button" class="btn btn-sm btn-armed" data-rl-nav="#/radio-link">${handsetIcon(14)}<span>Open Radio Link</span></button>
           </div>
         </div>
       </div>`

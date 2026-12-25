@@ -12,6 +12,11 @@ export function formatBandChannelCode(band?: number, channel?: number): string {
   return `${BAND_LETTERS[band ?? 1] ?? "R"}${channel}`;
 }
 
+/** Lucide-style stroke SVG of an FPV RC radio transmitter handset (24x24 viewBox). */
+export function handsetIcon(size = 20): string {
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true" data-icon="handset"><path d="M12 2v4"/><rect x="3" y="6" width="18" height="15" rx="3"/><circle cx="8.25" cy="14" r="2.25"/><circle cx="15.75" cy="14" r="2.25"/><path d="M9.5 9h5"/></svg>`;
+}
+
 export interface RadioLinkConfig {
   enabled: boolean;
   holdAlertsWhenArmed: boolean;

@@ -1,4 +1,5 @@
 import { capabilitiesSnapshot } from "../services/capabilities";
+import { handsetIcon } from "../types/radio_link";
 import { icons } from "./icons";
 
 export type RouteId =
@@ -506,7 +507,7 @@ export const ROUTES: RouteMeta[] = [
     label: "Radio Link",
     title: "Radio Link",
     subtitle: "Live EdgeTX handsets on venue Wi-Fi, pilot messaging, and event director permissions",
-    icon: () => icons.signal(20),
+    icon: () => handsetIcon(20),
     radioLinkOnly: true,
   },
   {
