@@ -48,7 +48,7 @@ if [[ -d "${SRC_DIR}/SlapRF" ]]; then
   if [[ -d "${SRC_DIR}/SlapRF/img" ]]; then
     mkdir -p "${DEST_DIR}/SlapRF/img"
     if command -v rsync >/dev/null 2>&1; then
-      rsync -r --size-only --delete --no-perms --no-owner --no-group --no-times "${SRC_DIR}/SlapRF/img/" "${DEST_DIR}/SlapRF/img/"
+      rsync -r --checksum --delete --no-perms --no-owner --no-group --no-times "${SRC_DIR}/SlapRF/img/" "${DEST_DIR}/SlapRF/img/"
     else
       rm -f "${DEST_DIR}/SlapRF/img"/*.png
       for png in "${SRC_DIR}"/SlapRF/img/*.png; do

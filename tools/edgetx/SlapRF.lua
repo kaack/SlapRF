@@ -71,13 +71,13 @@ local function drawSplashCard(msg, stepNum, totSteps)
     return
   end
   local R = lcd.RGB
-  local cBg     = R and R(8, 9, 16) or 0
-  local cSurf   = R and R(18, 20, 28) or 0
-  local cSurf3  = R and R(42, 49, 63) or 0
-  local cBord   = R and R(45, 53, 66) or 0
-  local cBordHi = R and R(88, 102, 124) or 0
+  local cBg     = R and R(8, 8, 10) or 0
+  local cSurf   = R and R(16, 16, 18) or 0
+  local cSurf3  = R and R(40, 40, 43) or 0
+  local cBord   = R and R(48, 48, 52) or 0
+  local cBordHi = R and R(80, 80, 85) or 0
   local cText   = R and R(243, 246, 250) or 0
-  local cMuted  = R and R(116, 127, 145) or 0
+  local cMuted  = R and R(120, 122, 126) or 0
   local cAcc    = R and R(212, 255, 58) or 0
   local cAccBg  = R and R(38, 48, 22) or 0
   local cAccBd  = R and R(120, 150, 34) or 0
@@ -120,9 +120,9 @@ local function drawTransitionHint(msg, pct, partial)
     return
   end
   local R = lcd.RGB
-  local cBg    = R and R(8, 9, 16) or 0
-  local cSurf  = R and R(18, 20, 28) or 0
-  local cTrack = R and R(34, 40, 52) or 0
+  local cBg    = R and R(8, 8, 10) or 0
+  local cSurf  = R and R(16, 16, 18) or 0
+  local cTrack = R and R(32, 32, 35) or 0
   local cText  = R and R(243, 246, 250) or 0
   local cAcc   = R and R(212, 255, 58) or 0
   local p = math.max(0.15, math.min(1.0, pct or 0.35))

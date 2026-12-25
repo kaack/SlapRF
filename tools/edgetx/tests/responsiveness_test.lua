@@ -997,7 +997,7 @@ test("Color QWERTY partial-repaints typing/backspace in <=8 LVGL ops, unsticks j
     local stepWE = measureLcdOps(function() boot.run(EVT_VIRTUAL_NEXT, nil) end) -- KEY_w -> KEY_e
     lcd.drawFilledRectangle = oFill
     local cAccent = lcd.RGB(212, 255, 58)
-    local cSurf3  = lcd.RGB(42, 49, 63)
+    local cSurf3  = lcd.RGB(40, 40, 43)
     assertEq(#keyWFills, 1, "rolling off KEY_w must repaint KEY_w once")
     assertEq(keyWFills[1], cSurf3, "KEY_w must revert to matte C_SURF3 (never stuck neon C_ACCENT=" .. tostring(cAccent) .. ")")
     assertTrue(stepWE.lvgl > 0 and stepWE.lvgl <= 10, "rolling off pressed key must stay <= 10 LVGL ops")
@@ -1156,7 +1156,7 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
     assertContains(pillTexts, "PB", "PB pill text must draw via native lcd.drawText")
 
     -- Per-state semantic active colors on multi-option segmented togglers (AWY=warn, DQ=bad, DNC=pause; Confirmed=good, Review=sky)
-    local segC = { BG = lcd.RGB(8, 9, 16), SURF = lcd.RGB(18, 20, 28), SURF3 = lcd.RGB(42, 49, 63), BORDER = lcd.RGB(45, 53, 66), BORD_HI = lcd.RGB(88, 102, 124), ACCENT = lcd.RGB(212, 255, 58), TEXT = lcd.RGB(243, 246, 250), MUTED = lcd.RGB(116, 127, 145) }
+    local segC = { BG = lcd.RGB(8, 8, 10), SURF = lcd.RGB(16, 16, 18), SURF3 = lcd.RGB(40, 40, 43), BORDER = lcd.RGB(48, 48, 52), BORD_HI = lcd.RGB(80, 80, 85), ACCENT = lcd.RGB(212, 255, 58), TEXT = lcd.RGB(243, 246, 250), MUTED = lcd.RGB(120, 122, 126) }
     local fillCols = {}
     local origFill = lcd.drawFilledRectangle
     lcd.drawFilledRectangle = function(x, y, w, h, col)

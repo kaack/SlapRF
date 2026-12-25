@@ -186,25 +186,29 @@ test("Pilot and Director Settings cycle Menu Style (CAROUSEL/LIST) and Menu Them
   end
 end)
 
-test("Cool zero-green RGB565 carbon tokens quantize cleanly and draw 1px header/footer borders", function()
-  -- Verify 16-bit RGB565 quantization has G_8 <= B_8 (zero swamp-green bias)
-  local function rgb565To888(r, g, b)
+test("True neutral matte carbon RGB565 tokens have zero blue and zero green cast and draw 1px header/footer borders", function()
+  -- On physical backlit IPS RGB565 LCDs (R5=r>>3, G6=g>>2, B5=b>>3), any B5 > R5 turns navy blue
+  -- under a cold white LED backlight, and any odd G6 (G6 != 2*R5) turns swamp green.
+  -- Every matte carbon neutral token must satisfy R5 == B5 and G6 == 2*R5!
+  local function assertNeutral565(name, r, g, b)
     local r5 = math.floor(r / 8)
     local g6 = math.floor(g / 4)
     local b5 = math.floor(b / 8)
-    return r5 * 8 + math.floor(r5 / 4), g6 * 4 + math.floor(g6 / 16), b5 * 8 + math.floor(b5 / 4)
+    assertEq(b5, r5, name .. " RGB565 must have B5 == R5 (zero blue cast on backlit IPS LCD)")
+    assertEq(g6, 2 * r5, name .. " RGB565 must have G6 == 2*R5 (zero green cast on RGB565)")
   end
-  local bgR, bgG, bgB = rgb565To888(8, 9, 16)
-  assertTrue(bgG <= bgB and bgG == bgR, string.format("C_BG RGB565 (%d,%d,%d) must have zero green tint", bgR, bgG, bgB))
-  local sfR, sfG, sfB = rgb565To888(18, 20, 28)
-  assertTrue(sfG <= sfB, string.format("C_SURF RGB565 (%d,%d,%d) must stay cool slate (G <= B)", sfR, sfG, sfB))
-  local s2R, s2G, s2B = rgb565To888(26, 32, 42)
-  assertTrue(s2G <= s2B, string.format("C_SURF2 RGB565 (%d,%d,%d) must stay cool slate (G <= B)", s2R, s2G, s2B))
+  assertNeutral565("C_BG",      8,  8,  10)
+  assertNeutral565("C_SURF",   16, 16,  18)
+  assertNeutral565("C_SURF2",  24, 24,  27)
+  assertNeutral565("C_SURF3",  40, 40,  43)
+  assertNeutral565("C_BORDER", 48, 48,  52)
+  assertNeutral565("C_BORD_HI",80, 80,  85)
+  assertNeutral565("C_MUTED", 120,122, 126)
 
   -- Verify 1px C_BORDER lines are drawn at y=35 (header bottom) and y=248 (footer top)
   local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(prim, netUi)
   pp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 1, myName = "OneEye" })
-  local cBorder = lcd.RGB(45, 53, 66)
+  local cBorder = lcd.RGB(48, 48, 52)
   local sawHeaderBorder, sawFooterBorder = false, false
   local origFill = lcd.drawFilledRectangle
   lcd.drawFilledRectangle = function(x, y, w, h, col, op)
