@@ -18,7 +18,7 @@ export function handsetIcon(size = 20): string {
 }
 
 export interface PilotLinkScope {
-  title: "Goggles Link" | "Radio Link" | "Goggles & Radio Link";
+  title: "SlapRF Link";
   showGoggles: boolean;
   showRadio: boolean;
 }
@@ -27,16 +27,11 @@ export function resolvePilotLinkScope(
   gogglesEnabled: boolean,
   radioEnabled: boolean
 ): PilotLinkScope {
-  if (gogglesEnabled && radioEnabled) {
-    return { title: "Goggles & Radio Link", showGoggles: true, showRadio: true };
-  }
-  if (radioEnabled) {
-    return { title: "Radio Link", showGoggles: false, showRadio: true };
-  }
-  if (gogglesEnabled) {
-    return { title: "Goggles Link", showGoggles: true, showRadio: false };
-  }
-  return { title: "Goggles & Radio Link", showGoggles: true, showRadio: true };
+  return {
+    title: "SlapRF Link",
+    showGoggles: gogglesEnabled,
+    showRadio: radioEnabled,
+  };
 }
 
 export function isPilotEventDirector(

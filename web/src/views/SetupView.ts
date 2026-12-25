@@ -114,20 +114,15 @@ export class SetupView extends Component {
           <div class="settings-cards" data-slot="announcer"></div>
         </section>
 
-        <section class="settings-section" data-section-anchor="goggles-link" data-slot="elrs-backpack-section">
+        <section class="settings-section" data-section-anchor="slaprf-link" data-slot="slaprf-link-section">
           <div class="settings-intro">
-            <h2>Goggles Link</h2>
-            <p>Push HDZero Goggles OSD lap callouts and Race Marshal VTX channel changes over stock ExpressLRS Backpack ESP-NOW from the SlapRF Hub timer.</p>
+            <h2>SlapRF Link</h2>
+            <p>Deliver live OSD lap callouts to HDZero Goggles over ExpressLRS Backpack ESP-NOW, and connect EdgeTX radios over venue Wi-Fi for VTX channel pushes, voice callouts, pilot alerts, and director control.</p>
           </div>
-          <div class="settings-cards" data-slot="elrs-backpack"></div>
-        </section>
-
-        <section class="settings-section" data-section-anchor="radio-link" data-slot="radio-link-section">
-          <div class="settings-intro">
-            <h2>Radio Link</h2>
-            <p>Connect EdgeTX radios running SlapRF Link over venue Wi-Fi for live heat staging, spoken lap callouts, pilot alerts, and multi-director control.</p>
+          <div class="settings-cards">
+            <div class="settings-cards" data-slot="elrs-backpack"></div>
+            <div class="settings-cards" data-slot="radio-link"></div>
           </div>
-          <div class="settings-cards" data-slot="radio-link"></div>
         </section>
 
         <section class="settings-section" data-section-anchor="authentication">

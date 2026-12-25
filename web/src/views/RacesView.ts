@@ -12599,18 +12599,16 @@ export class RacesView extends Component {
           ${icons.play(16)}<span>Start Heat</span>
         </button>`
       );
-      const elrsEnabled =
-        Boolean(this.store.elrsBackpack?.enabled) ||
-        this.store.pilots.some((p) => p.elrsOverrides?.enabled === true);
+      const radioLinkEnabled = Boolean(this.store.radioLink?.config?.enabled);
       const slaprfCapable = this.store.simulatorRunning || isSlapRFMode(this.store.timingHardwareMode);
-      if (hasFilledPilot && slaprfCapable && elrsEnabled) {
+      if (hasFilledPilot && slaprfCapable && radioLinkEnabled) {
         buttons.push(
           `<button
             type="button"
             class="btn btn-ghost"
             data-elrs-push-heat="${hid}"
             ${anyOtherLive || raceBlocked || stageClosed ? "disabled" : ""}
-            title="${anyOtherLive ? "Cannot push VTX channels while another heat is live" : "Push assigned VTX channels over ExpressLRS Backpack"}"
+            title="${anyOtherLive ? "Cannot push VTX channels while another heat is live" : "Push assigned VTX channels over Radio Link"}"
           >
             ${icons.zap(15)}<span class="rc-lbl-full">Push Channels</span><span class="rc-lbl-short">Push VTX</span>
           </button>`

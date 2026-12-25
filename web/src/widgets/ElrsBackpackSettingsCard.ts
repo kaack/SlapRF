@@ -8,11 +8,10 @@ import {
   DEFAULT_ELRS_BACKPACK_CONFIG,
   ELRSBackpackConfig,
   ELRSHubLiveStatus,
-  ELRSVTXPowerMode,
 } from "../types/models";
 import { showToast } from "./Toast";
 
-/** Settings cards for ELRS Backpack HDZero OSD callouts and VTX channel pushes. */
+/** Settings card for Goggles Link (HDZero Goggles OSD callouts over stock ExpressLRS Backpack ESP-NOW). */
 export class ElrsBackpackSettingsCard extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
@@ -65,7 +64,6 @@ export class ElrsBackpackSettingsCard extends Component {
       c.showResults,
       c.showSectors,
       c.beepOnCross,
-      c.vtxPowerMode,
       configuredCount,
       this.hubStatus.connected,
       this.hubStatus.channelOk,
@@ -121,9 +119,6 @@ export class ElrsBackpackSettingsCard extends Component {
         break;
       case "elrs_beepOnCross":
         patch.beepOnCross = (t as HTMLInputElement).checked;
-        break;
-      case "elrs_vtxPowerMode":
-        patch.vtxPowerMode = (t.value as ELRSVTXPowerMode) || "25mw";
         break;
       default:
         return;
@@ -229,24 +224,6 @@ export class ElrsBackpackSettingsCard extends Component {
             </label>
           </div>
         </div>
-      </div>
-
-      <div class="card elrs-settings-group" data-elrs-vtx-subsection>
-        <div class="elrs-settings-group-head">
-          <div class="option-title">VTX channel push</div>
-          <div class="option-sub">
-            Default VTX power mode when pushing heat channels to pilot goggles and ExpressLRS radios.
-          </div>
-        </div>
-        <div class="form-grid">
-          <label class="field">
-            <span>Default VTX channel push power</span>
-            <select class="input" name="elrs_vtxPowerMode">
-              <option value="25mw" ${c.vtxPowerMode !== "keep" ? "selected" : ""}>Set 25 mW (power index 1)</option>
-              <option value="keep" ${c.vtxPowerMode === "keep" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
-            </select>
-          </label>
-        </div>
       </div>`
       : "";
 
@@ -257,7 +234,7 @@ export class ElrsBackpackSettingsCard extends Component {
           <div>
             <div class="option-title">Enable Goggles Link</div>
             <div class="option-sub">
-              Push HDZero Goggles OSD callouts and VTX channel changes over stock ExpressLRS Backpack ESP-NOW from the SlapRF ESP32-C5 Hub to pilots configured on <a href="#/pilots" class="rc-inline-link">Pilots</a> (${configuredPilots} configured).
+              Push HDZero Goggles OSD callouts over stock ExpressLRS Backpack ESP-NOW from the SlapRF ESP32-C5 Hub to pilots configured on <a href="#/pilots" class="rc-inline-link">Pilots</a> (${configuredPilots} configured).
             </div>
           </div>
           <label class="switch switch-lg">

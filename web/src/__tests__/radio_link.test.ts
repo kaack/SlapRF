@@ -24,9 +24,10 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 6; i++) await flushMicrotasks();
 }
 
-describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkView, and Pilot link modal", () => {
-  it("shows Goggles Link and Radio Link sections in Settings and auto-commits Enable Radio Link", async () => {
+describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioLinkView, and Pilot SlapRF Link modal", () => {
+  it("renders a single unified SlapRF Link section in Settings and only exposes VTX channel push when Radio Link is enabled", async () => {
     const store = makeStore();
+    store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
     const { api } = makeMockApiClient(store);
     const patchedBodies: Array<Record<string, unknown>> = [];
     (api as unknown as { transport: unknown }).transport = {
@@ -54,14 +55,18 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
     const view = new SetupView(root.querySelector("#setup-host")!, store, api, announcer);
     try {
       await settle();
-      const gogglesSec = root.querySelector<HTMLElement>('[data-section-anchor="goggles-link"]');
-      const radioSec = root.querySelector<HTMLElement>('[data-section-anchor="radio-link"]');
-      expect(Boolean(gogglesSec)).toBe(true);
-      expect(Boolean(radioSec)).toBe(true);
-      expect(gogglesSec?.querySelector("h2")?.textContent?.trim()).toBe("Goggles Link");
-      expect(radioSec?.querySelector("h2")?.textContent?.trim()).toBe("Radio Link");
+      const linkSec = root.querySelector<HTMLElement>('[data-section-anchor="slaprf-link"]');
+      expect(Boolean(linkSec)).toBe(true);
+      expect(linkSec?.querySelector("h2")?.textContent?.trim()).toBe("SlapRF Link");
+      expect(root.querySelector('[data-section-anchor="goggles-link"]')).toBe(null);
+      expect(root.querySelector('[data-section-anchor="radio-link"]')).toBe(null);
 
-      const enableToggle = radioSec!.querySelector<HTMLInputElement>("input[name='radio_link_enabled']")!;
+      // Goggles Link is ON while Radio Link is OFF: HDZero OSD options render, but VTX channel push is hidden
+      expect(Boolean(linkSec!.querySelector("input[name='elrs_enabled']"))).toBe(true);
+      expect(Boolean(linkSec!.querySelector("[data-elrs-subsections]"))).toBe(true);
+      expect(linkSec!.querySelector("[data-elrs-vtx-subsection]")).toBe(null);
+
+      const enableToggle = linkSec!.querySelector<HTMLInputElement>("input[name='radio_link_enabled']")!;
       expect(enableToggle.checked).toBe(false);
 
       enableToggle.checked = true;
@@ -71,7 +76,8 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
       expect(patchedBodies.length).toBe(1);
       expect(patchedBodies[0].enabled).toBe(true);
       expect(store.radioLink.config.enabled).toBe(true);
-      expect(Boolean(radioSec!.querySelector("[data-radio-link-options]"))).toBe(true);
+      expect(Boolean(linkSec!.querySelector("[data-radio-link-options]"))).toBe(true);
+      expect(Boolean(linkSec!.querySelector("[data-elrs-vtx-subsection]"))).toBe(true);
     } finally {
       view.destroy();
     }
@@ -320,7 +326,7 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
     }
   });
 
-  it("adapts PilotElrsModal title & fields to Goggles Link, Radio Link, or Goggles & Radio Link and supports multi-director per event", async () => {
+  it("always titles PilotElrsModal and roster button 'SlapRF Link', gates VTX push power & Director on Radio Link, and supports multi-director per event", async () => {
     const race = makeRaceState({ raceId: "r-sunday" });
     race.directorSlotIndex = 1;
     const pilots = [
@@ -353,7 +359,8 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
     };
 
     try {
-      // 1. Only Goggles Link enabled -> "Red5 · Goggles Link", no Radio TX or Director controls
+      // 1. Only Goggles Link enabled -> title is still "Red5 · SlapRF Link", both Goggles & Radio TX UIDs editable,
+      //    OSD overrides shown, while VTX push power, Radio TX Test VTX push, and Director toggle are gated off!
       store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
       store.setRadioLink({
         ...store.radioLink,
@@ -366,13 +373,17 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
         directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
       });
       let modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
-      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · Goggles Link");
+      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · SlapRF Link");
       expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
-      expect(modal.querySelector("[data-elrs-radio-input]")).toBe(null);
+      expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
+      expect(Boolean(modal.querySelector("[data-elrs-ov-row]"))).toBe(true);
+      expect(modal.querySelector("[data-elrs-ov-power]")).toBe(null);
+      expect(modal.querySelector<HTMLButtonElement>("[data-elrs-test-vtx]")?.disabled).toBe(true);
       expect(modal.querySelector("[data-elrs-director-line]")).toBe(null);
       modal.querySelector<HTMLButtonElement>("[data-elrs-cancel]")!.click();
 
-      // 2. Only Radio Link enabled -> "Red5 · Radio Link", editable Radio TX + per-race Director toggle (no Goggles/OSD)
+      // 2. Only Radio Link enabled -> title is "Red5 · SlapRF Link", both UIDs editable,
+      //    VTX push power & per-race Director toggle shown (OSD row hidden)
       store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: false });
       store.setRadioLink({
         ...store.radioLink,
@@ -385,11 +396,12 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
         directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
       });
       modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
-      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · Radio Link");
-      expect(modal.querySelector("[data-elrs-goggles-input]")).toBe(null);
+      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · SlapRF Link");
+      expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
+      expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
       expect(modal.querySelector("[data-elrs-ov-row]")).toBe(null);
-      const radioInp = modal.querySelector<HTMLInputElement>("[data-elrs-radio-input]")!;
-      expect(radioInp.readOnly).toBe(false);
+      expect(modal.querySelector<HTMLButtonElement>("[data-elrs-test-osd]")?.disabled).toBe(true);
+      expect(Boolean(modal.querySelector("[data-elrs-ov-power]"))).toBe(true);
       expect(Boolean(modal.querySelector("[data-elrs-director-line]"))).toBe(true);
 
       // Grant Red5 co-director on r-sunday alongside OneEye (slot 1)
@@ -401,7 +413,7 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
       expect(rolesPayloads[0].globalDirectorSlots).toEqual([]);
       expect(rolesPayloads[0].eventDirectors["race:r-sunday"]).toEqual([1, 2]);
 
-      // 3. Both enabled -> "Red5 · Goggles & Radio Link", shows Goggles, Radio TX, OSD overrides, and Director
+      // 3. Both enabled -> "Red5 · SlapRF Link", shows Goggles, Radio TX, OSD overrides, VTX push power, and Director
       store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
       openPilotElrsModal({
         slotIndex: 2,
@@ -410,14 +422,15 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
         directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
       });
       modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
-      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · Goggles & Radio Link");
+      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · SlapRF Link");
       expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
       expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
       expect(Boolean(modal.querySelector("[data-elrs-ov-row]"))).toBe(true);
+      expect(Boolean(modal.querySelector("[data-elrs-ov-power]"))).toBe(true);
       expect(Boolean(modal.querySelector("[data-elrs-director-line]"))).toBe(true);
       modal.querySelector<HTMLButtonElement>("[data-elrs-cancel]")!.click();
 
-      // 4. Mobile pilot roster drawer button updates label dynamically ("Goggles Link" / "Radio Link" / "Goggles & Radio Link")
+      // 4. Mobile pilot roster drawer button always reads "SlapRF Link" regardless of transport toggles
       store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
       store.setRadioLink({
         ...store.radioLink,
@@ -430,7 +443,7 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
         const drawerLinkBtn = rosterRoot.querySelector<HTMLButtonElement>(
           '[data-mobile-pilot-drawer] [data-open-pilot-elrs="1"]'
         )!;
-        expect(drawerLinkBtn.textContent?.trim()).toBe("Goggles Link");
+        expect(drawerLinkBtn.textContent?.trim()).toBe("SlapRF Link");
 
         store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: false });
         store.setRadioLink({
@@ -441,7 +454,7 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
           rosterRoot
             .querySelector<HTMLButtonElement>('[data-mobile-pilot-drawer] [data-open-pilot-elrs="1"]')
             ?.textContent?.trim()
-        ).toBe("Radio Link");
+        ).toBe("SlapRF Link");
       } finally {
         editor.destroy();
       }

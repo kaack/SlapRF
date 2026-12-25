@@ -1,4 +1,5 @@
 import { Component } from "../core/component";
+import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
 import { pushAppHash } from "../core/router";
 import { ApiClient } from "../services/api_client";
 import {
@@ -6,10 +7,14 @@ import {
   updateRadioLinkConfig,
 } from "../services/radio_link_api";
 import { AppStore } from "../state/store";
+import {
+  DEFAULT_ELRS_BACKPACK_CONFIG,
+  ELRSVTXPowerMode,
+} from "../types/models";
 import { handsetIcon } from "../types/radio_link";
 import { showToast } from "./Toast";
 
-/** Settings card for SlapRF Radio Link (EdgeTX handsets over venue Wi-Fi). */
+/** Settings card for Radio Link (EdgeTX handsets over venue Wi-Fi and Radio TX VTX channel pushes). */
 export class RadioLinkSettingsCard extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
@@ -24,7 +29,9 @@ export class RadioLinkSettingsCard extends Component {
     this.listen(el, "click", this.handleClick);
     this.onDispose(
       store.subscribe(["config", "status"], () => {
-        this.renderIfChanged();
+        if (!isCustomSelectOpenWithin(this.el)) {
+          this.renderIfChanged();
+        }
       })
     );
 
@@ -44,11 +51,13 @@ export class RadioLinkSettingsCard extends Component {
   private computeKey(): string {
     const snap = this.store.radioLink;
     const c = snap.config;
+    const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
     return [
       c.enabled,
       c.holdAlertsWhenArmed,
       c.allowPilotSelfClaim,
+      elrsCfg.vtxPowerMode,
       snap.onlineCount,
       pairedPilots,
     ].join("|");
@@ -62,6 +71,19 @@ export class RadioLinkSettingsCard extends Component {
 
   private handleChange = (e: Event): void => {
     const t = e.target;
+    if (t instanceof HTMLSelectElement && t.name === "elrs_vtxPowerMode") {
+      const vtxPowerMode: ELRSVTXPowerMode = (t.value as ELRSVTXPowerMode) || "25mw";
+      void this.api
+        .updateELRSBackpackConfig({ vtxPowerMode })
+        .then(() => {
+          this.renderIfChanged(true);
+        })
+        .catch((err) => {
+          showToast(err instanceof Error ? err.message : String(err), "error");
+          this.renderIfChanged(true);
+        });
+      return;
+    }
     if (!(t instanceof HTMLInputElement)) return;
     if (t.name === "radio_link_enabled") {
       void updateRadioLinkConfig(this.api, this.store, { enabled: t.checked })
@@ -111,10 +133,29 @@ export class RadioLinkSettingsCard extends Component {
     this.renderedKey = this.computeKey();
     const snap = this.store.radioLink;
     const c = snap.config;
+    const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
 
     const subCardHtml = c.enabled
       ? `
+      <div class="card elrs-settings-group" data-elrs-vtx-subsection>
+        <div class="elrs-settings-group-head">
+          <div class="option-title">VTX channel push</div>
+          <div class="option-sub">
+            Default VTX power mode when pushing heat channels to pilot Radio TX Backpacks and goggles.
+          </div>
+        </div>
+        <div class="form-grid">
+          <label class="field">
+            <span>Default VTX channel push power</span>
+            <select class="input" name="elrs_vtxPowerMode">
+              <option value="25mw" ${elrsCfg.vtxPowerMode !== "keep" ? "selected" : ""}>Set 25 mW (power index 1)</option>
+              <option value="keep" ${elrsCfg.vtxPowerMode === "keep" ? "selected" : ""}>Keep pilot VTX power (channel only)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
       <div class="card elrs-settings-group" data-radio-link-options>
         <div class="option-row">
           <div>
@@ -173,7 +214,7 @@ export class RadioLinkSettingsCard extends Component {
           <div>
             <div class="option-title">Enable Radio Link</div>
             <div class="option-sub">
-              Show the top-level Radio Link workspace to monitor EdgeTX handsets on venue Wi-Fi and send priority messages or buzz cues. Assign per-race or per-practice directors from each event's pilot roster.
+              Show the top-level Radio Link workspace for EdgeTX handsets on venue Wi-Fi, enable VTX channel pushes, and send priority messages or buzz cues. Assign per-race or per-practice directors from each event's pilot roster.
             </div>
           </div>
           <label class="switch switch-lg">
@@ -183,5 +224,7 @@ export class RadioLinkSettingsCard extends Component {
         </div>
       </div>
       ${subCardHtml}`;
+
+    scanCustomSelects(this.el);
   }
 }
