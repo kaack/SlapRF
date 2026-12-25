@@ -1697,11 +1697,9 @@ function M.addLapAudioBtn(buttons, focusIdx, x, y, C, onToggle)
   local idx = #buttons + 1
   local function paint(foc)
     local on = (M.getLapAudioMode() > 0)
-    local bg = on and C.SURF2 or C.SURF
-    local bdr = foc and C.ACCENT or bg
-    M.drawBox(x, y, w, h, bg, bdr, 6, C.BG, C.BG)
+    lcd.drawFilledRectangle(x, y, w, h, C.SURF)
     local kind = on and "megaphone" or "megaphone_off"
-    local col = foc and C.ACCENT or (on and C.TEXT or C.MUTED)
+    local col = on and C.TEXT or C.MUTED
     if not drawIconSprite(x + math.floor(w / 2), y + math.floor(h / 2), kind, col, true) then
       lcd.drawText(x + math.floor(w / 2), M.vcenter(y, h, FH_SML), on and "V" or "X", col + CENTER + SMLSIZE)
     end

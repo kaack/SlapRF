@@ -2138,8 +2138,7 @@ local function drawColorUI(now)
     lcd.drawText(armedNow and 14 or 50, vcenter(0, 36, FH_STD), "My Race", C_TEXT + BOLD)
     if armedNow then
       local aOn = _P.getLapAudioMode() > 0
-      drawBox(322, 5, 34, 26, C_SURF2, C_BORDER, 6, C_SURF)
-      _P.drawBtnIcon(339, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED, C_SURF2)
+      _P.drawBtnIcon(339, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED, C_SURF)
       drawPill(362, 6, 110, 24, "FLYING " .. me.ch, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
     elseif inFlight then
       _P.addLapAudioBtn(buttons, focusIdx, 322, 5, getNetCtx().C, function(m)
@@ -2243,7 +2242,7 @@ local function drawColorUI(now)
       or (isReview and "HEAT COMPLETE  |  IN REVIEW")
       or (isDone and "HEAT CONFIRMED  |  RESULTS FINAL")
       or (me.seatFinished and me.seated and me.awayHeats == 0 and "HEAT COMPLETE  |  WAITING FOR FINISHERS")
-      or (isUpNow and (me.ready and "UP NOW  |  STAGED ON FLIGHT LINE" or "UP NOW  |  PLUG IN & TAP READY"))
+      or (isUpNow and (me.ready and "UP NOW  |  STAGED ON FLIGHT LINE" or "UP NOW  |  PLUG IN & READY UP"))
       or (isUpNext and "UP NEXT  |  HEAD TO FLIGHT LINE")
       or "NEXT HEAT ASSIGNMENT"
     local head = me.isOpenQual
@@ -2291,23 +2290,26 @@ local function drawColorUI(now)
     end
 
     local canSyncVtx = (me.seated and me.awayHeats == 0 and me.ch ~= "--")
-    if me.isOpenQual then
-      -- Open Qualifier: I'M READY queues you for the next open heat (like a Race Director tapping your name);
-      -- tapping again leaves the queue (auto re-queue races: steps you away until you tap I'M READY again).
+    if isUpNow then
+      -- Heat is staged right now (both bracket & qualifier): pilot marks READY UP -> READY (STAGED)
+      addIconBtn(8, 183, 228, 56, me.ready and "READY (STAGED)" or "READY UP", "check", me.ready and C_GOOD or C_ACCENT, me.ready and C_GOOD_BG or C_SURF2, C_TEXT, me.ready and C_GOOD_BORD or C_BORD_HI, function()
+        sendCmd(CMD_PILOT_READY, me.ready and 2 or 1, 1, me.ready and "Cleared Ready" or "Marked Ready!")
+      end, "READY UP", false)
+    elseif me.isOpenQual then
+      -- Open Qualifier (not staged yet): QUEUE UP puts you in the next open heat; tapping again leaves the queue.
       if me.qQueued then
         addIconBtn(8, 183, 228, 56, "QUEUED: " .. clipStr(me.heatLabel, 8), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
           me.qQueued = false
           sendCmd(CMD_PILOT_READY, 2, 0, me.qAuto and "Stepped away from the queue" or "Left the queue")
-        end, "I'M READY", false)
+        end, "QUEUE UP", false)
       else
         addIconBtn(8, 183, 228, 56, "QUEUE UP", "check", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
           sendCmd(CMD_PILOT_READY, 1, 0, "Queuing you for the next heat...")
-        end, "I'M READY", false)
+        end, "QUEUE UP", false)
       end
     else
-    addIconBtn(8, 183, 228, 56, me.ready and "READY (STAGED)" or "I'M READY", "check", me.ready and C_GOOD or C_ACCENT, me.ready and C_GOOD_BG or C_SURF2, C_TEXT, me.ready and C_GOOD_BORD or C_BORD_HI, function()
-      sendCmd(CMD_PILOT_READY, me.ready and 2 or 1, 0, me.ready and "Cleared Ready" or "Marked I'M READY!")
-    end, "I'M READY", false)
+      -- Structured/bracket race while waiting for your heat to be staged
+      addIconBtn(8, 183, 228, 56, "READY UP", "check", C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, "READY UP", false)
     end
     if canSyncVtx then
       addIconBtn(244, 183, 228, 56, "SYNC VTX (" .. me.ch .. ")", "pulse", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()

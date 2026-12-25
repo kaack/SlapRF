@@ -2116,7 +2116,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			}
 		}
 
-	case 0x42: // PILOT_TOGGLE_READY (arg0: 0=toggle, 1=explicit join/ready, 2=explicit leave/away)
+	case 0x42: // PILOT_TOGGLE_READY (arg0: 0=toggle, 1=explicit join/ready, 2=explicit leave/away; arg1: 1=explicit staged-heat ready)
 		mySlot := s.resolvePilotSlotByUID(uid)
 		if mySlot <= 0 {
 			cmdErr.set(http.StatusBadRequest, "UNBOUND UID", "Claim your pilot callsign first")
@@ -2124,8 +2124,9 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 		wantJoin := arg0 == 1
 		wantLeave := arg0 == 2
+		explicitSeatReady := arg1 == 1
 		rs := eng.RaceSnapshot()
-		if isOQ, auto, away, queued := radioRaceQueueInfo(&rs, mySlot); isOQ || (rs.RaceID != "" && !rs.Generated) {
+		if isOQ, auto, away, queued := radioRaceQueueInfo(&rs, mySlot); !explicitSeatReady && (isOQ || (rs.RaceID != "" && !rs.Generated)) {
 			if wantLeave || (!wantJoin && queued != nil) {
 				leftHeatID := ""
 				if queued != nil {
