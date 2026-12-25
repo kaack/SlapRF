@@ -608,6 +608,7 @@ func (s *Server) radioWorkspaceUIDKey(uid string) string {
 }
 
 func (s *Server) resolvePilotSlotByUID(uid string) int {
+	uid = normalizeRadioUIDHex(uid)
 	if uid == "" {
 		return 0
 	}
@@ -2085,8 +2086,8 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			}
 		}
 
-	case 0x41: // PILOT_UNBIND_UID / SIGN OUT (arg0 = 1 director; arg1 bit1 (0x02) = sign-out keeping ELRS UID bind)
-		isDirUnbind := arg0 == 1 || (arg1&0x01) != 0 || curPage == radioPageDirSessions
+	case 0x41: // PILOT_UNBIND_UID / SIGN OUT (arg0: 1=director, 2=practice pilot, 3=race pilot, 0=auto; arg1 bit1 (0x02) = sign-out keeping ELRS UID bind)
+		isDirUnbind := arg0 == 1 || (arg1&0x01) != 0 || (arg0 == 0 && curPage == radioPageDirSessions)
 		keepElrsBind := (arg1 & 0x02) != 0
 		if uid != "" {
 			prevSlot := s.resolvePilotSlotByUID(uid)
@@ -2094,7 +2095,18 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			s.radioMu.Lock()
 			appPage := s.radioPilotAppByID[ck]
 			s.radioMu.Unlock()
-			isRaceCheckout := !isDirUnbind && (curPage == radioPageRacePilotMain || curPage == radioPageRacePilotBoard || curPage == radioPageRacePilotStats || (appPage == radioPageRacePilotMain && curPage != radioPagePracPilotMain && curPage != radioPagePracPilotHist))
+			var isRaceCheckout, isPracCheckout bool
+			if !isDirUnbind {
+				switch arg0 {
+				case 2:
+					isPracCheckout = true
+				case 3:
+					isRaceCheckout = true
+				default:
+					isRaceCheckout = curPage == radioPageRacePilotMain || curPage == radioPageRacePilotBoard || curPage == radioPageRacePilotStats || (appPage == radioPageRacePilotMain && curPage != radioPagePracPilotMain && curPage != radioPagePracPilotHist)
+					isPracCheckout = !isRaceCheckout
+				}
+			}
 
 			if !keepElrsBind {
 				s.unbindRadioUID(dispatch, uid)
@@ -2106,6 +2118,11 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 
 			if isRaceCheckout && prevSlot > 0 {
 				s.unseatAndCheckOutRacePilot(mux, prevSlot)
+				eng.PublishRadioRaceEvent("pilot_checked_out", "", prevSlot, "")
+				didMutate = true
+			} else if isPracCheckout && prevSlot > 0 {
+				s.checkOutPracticePilot(dispatch, prevSlot)
+				didMutate = true
 			}
 			if isDirUnbind {
 				if !isDirectorRadioPage(curPage) {
@@ -2523,13 +2540,30 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		if arg0 == 0 {
 			eng.ClearRadioSignedOutByAdmin(uid)
 			eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
+			if uid != "" {
+				s.radioMu.Lock()
+				s.ensureRadioMapsLocked()
+				s.radioPilotAppByID[uid] = radioPagePracPilotMain
+				s.radioMu.Unlock()
+			}
 			pm := eng.PracticeSnapshot()
 			s.ensurePilotInPractice(dispatch, radioBFFDisplayPractice(&pm), mySlot)
+			curPage = radioPagePracPilotMain
+			curOff = 0
+			didMutate = true
 		} else {
 			eng.ClearRadioSignedOutByAdmin(uid)
 			eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
+			if uid != "" {
+				s.radioMu.Lock()
+				s.ensureRadioMapsLocked()
+				s.radioPilotAppByID[uid] = radioPageRacePilotMain
+				s.radioMu.Unlock()
+			}
 			s.checkInAndSeatRacePilot(mux, mySlot)
 			eng.PublishRadioRaceEvent("pilot_checked_in", "", mySlot, "")
+			curPage = radioPageRacePilotMain
+			curOff = 0
 			didMutate = true
 		}
 
@@ -2825,6 +2859,24 @@ func (s *Server) unbindRadioUID(dispatch func(string, string, any) int, uid stri
 	}
 }
 
+func (s *Server) checkOutPracticePilot(dispatch func(string, string, any) int, slotIndex int) {
+	if slotIndex <= 0 {
+		return
+	}
+	pm := s.activeEngine().PracticeSnapshot()
+	if sess := radioBFFDisplayPractice(&pm); sess != nil {
+		for _, p := range sess.Pilots {
+			if p.SlotIndex == slotIndex {
+				dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/pilots/%d", slotIndex), nil)
+				break
+			}
+		}
+	}
+	s.radioMu.Lock()
+	delete(s.radioPitSavedCh, slotIndex)
+	s.radioMu.Unlock()
+}
+
 func (s *Server) ensurePilotInPractice(dispatch func(string, string, any) int, sess *domain.PracticeSession, slotIndex int) {
 	if sess == nil || slotIndex <= 0 {
 		return
@@ -3026,6 +3078,45 @@ func (s *Server) checkInAndSeatRacePilot(mux http.Handler, slot int) {
 	}
 }
 
+func raceHasStartedForCheckout(rs *domain.RaceTournamentState) bool {
+	if rs == nil {
+		return false
+	}
+	if rs.Lifecycle != "" && rs.Lifecycle != domain.LifecycleDraft {
+		return true
+	}
+	for _, h := range rs.Heats {
+		if h.State == domain.HeatCountdown || h.State == domain.HeatRunning ||
+			h.State == domain.HeatPaused || h.State == domain.HeatFinished ||
+			(h.State == domain.HeatConfirmed && h.Note != "Auto-advance (bye)") {
+			return true
+		}
+	}
+	return false
+}
+
+func pilotCheckoutMarksRaceDNC(rs *domain.RaceTournamentState, slotIndex int) bool {
+	if rs == nil || slotIndex <= 0 {
+		return false
+	}
+	if pilotHasCountedRaceHeat(rs, slotIndex) {
+		return true
+	}
+	if !raceHasStartedForCheckout(rs) {
+		return false
+	}
+	if rs.Lifecycle == domain.LifecycleCompleted || rs.Lifecycle == domain.LifecycleScrapped || rs.IsComplete {
+		return false
+	}
+	for _, rp := range rs.Roster {
+		if rp.SlotIndex == slotIndex {
+			att := domain.NormalizeAttendance(rp.Attendance)
+			return rp.CheckedIn && att != domain.AttendanceDNC && att != domain.AttendanceDQ
+		}
+	}
+	return false
+}
+
 func (s *Server) unseatAndCheckOutRacePilot(mux http.Handler, slot int) {
 	if slot <= 0 {
 		return
@@ -3045,9 +3136,12 @@ func (s *Server) unseatAndCheckOutRacePilot(mux http.Handler, slot int) {
 		mux.ServeHTTP(httptest.NewRecorder(), req)
 	}
 
-	if pilotHasCountedRaceHeat(&rs, slot) {
-		// Pilot already has a counted/confirmed heat: preserve heat history, scratch future seats, and mark DNC.
+	if pilotCheckoutMarksRaceDNC(&rs, slot) {
+		// Race has already started (or pilot already has a counted heat): preserve race history, scratch upcoming seats, and mark DNC.
 		silentCall(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), `{"checkedIn":true,"attendance":"dnc"}`)
+		for i := range rs.Heats {
+			s.setSeatReady(rs.Heats[i].ID, slot, false)
+		}
 		return
 	}
 
@@ -5167,8 +5261,8 @@ func (s *Server) encodePagePilotProfile(page uint8, mySlot int, ackSeq uint8) [R
 			}
 			if page == radioPageRacePilotMain {
 				rs := eng.RaceSnapshot()
-				if pilotHasCountedRaceHeat(&rs, mySlot) {
-					flags |= 1 << 2 // Bit 2: Pilot has heats run/confirmed in ongoing race (check-out will mark DNC)
+				if pilotCheckoutMarksRaceDNC(&rs, mySlot) {
+					flags |= 1 << 2 // Bit 2: Race has started (or pilot has counted heats) — sign-out will mark DNC
 				}
 			}
 			pkt[2] = flags
@@ -6061,8 +6155,8 @@ func (s *Server) encodePageRacePilotEventInfo(mySlot int, ackSeq uint8) [RadioDi
 	var flags uint8
 	if mySlot > 0 {
 		flags |= 1 << 4 // Bit 4: Radio UID already bound to a pilot
-		if pilotHasCountedRaceHeat(&rs, mySlot) {
-			flags |= 1 << 5 // Bit 5: Bound pilot already has heats run/confirmed (check-out marks DNC)
+		if pilotCheckoutMarksRaceDNC(&rs, mySlot) {
+			flags |= 1 << 5 // Bit 5: Race has started (or pilot has counted heats) — sign-out marks DNC
 		}
 	}
 	hasRace := rs.RaceID != "" || strings.TrimSpace(rs.Config.EventName) != "" || len(rs.Heats) > 0

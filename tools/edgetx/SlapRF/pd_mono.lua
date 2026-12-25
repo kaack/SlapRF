@@ -1424,7 +1424,8 @@ local function drawMonoOverlayModal(now)
     local dl = deleteLapConfirm
     if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
     lcd.drawText(mx + 3, my + 2, "DELETE LAP?", SMLSIZE + INVERS)
-    lcd.drawText(mx + 4, my + 14, clipStr("Delete L" .. tostring(dl.num or 0) .. " (" .. fmtCs(dl.cs) .. ")?", maxCh), SMLSIZE)
+    local dlTm = string.format("%d.%02d", math.floor((dl.cs or 0) / 100), (dl.cs or 0) % 100)
+    lcd.drawText(mx + 4, my + 14, clipStr("Delete L" .. tostring(dl.num or 0) .. " (" .. dlTm .. ")?", maxCh), SMLSIZE)
     lcd.drawText(mx + 4, my + 24, "Cannot be undone.", SMLSIZE)
     local bw = math.floor((mw - 12) / 2)
     drawModalButton(mx + 4, my + 37, bw, "CANCEL", function() deleteLapConfirm = nil; focusIdx = 1 end)
@@ -2370,6 +2371,9 @@ local function drawMonoUI(now)
     drawMonoSplashScreen(now)
     return
   end
+  local _ovOpen = (isOfflineOverlayActive(now) or unpairConfirm or deleteLapConfirm ~= nil or errModal ~= nil or modal ~= nil)
+  local _savedFocus = focusIdx
+  if _ovOpen then focusIdx = 0 end
   lcd.clear()
   if wifiMgr.open then
     drawMonoWifiManagerScreen(now)
@@ -2436,6 +2440,7 @@ local function drawMonoUI(now)
     else drawRulesTab() end
     drawMonoModal()
   end
+  if _ovOpen then focusIdx = _savedFocus end
   drawMonoOverlayModal(now)
 end
 
@@ -2444,8 +2449,8 @@ local function handleEvents(event)
   if isOfflineOverlayActive(now) or unpairConfirm or deleteLapConfirm or errModal then
     if deleteLapConfirm and not isOfflineOverlayActive(now) then
       if event == EVT_VIRTUAL_EXIT then deleteLapConfirm = nil; focusIdx = 1; return false end
-      if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1 end
-      if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1) end
+      if event == EVT_VIRTUAL_NEXT and focusIdx < #buttons then focusIdx = focusIdx + 1 end
+      if event == EVT_VIRTUAL_PREV and focusIdx > 1 then focusIdx = focusIdx - 1 end
       if event == EVT_VIRTUAL_ENTER then
         local b = buttons[focusIdx > 0 and focusIdx or 1]
         if b and b.action then b.action() end
@@ -2454,8 +2459,8 @@ local function handleEvents(event)
     end
     if unpairConfirm and not isOfflineOverlayActive(now) then
       if event == EVT_VIRTUAL_EXIT then unpairConfirm = false; focusIdx = 1; return false end
-      if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1 end
-      if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1) end
+      if event == EVT_VIRTUAL_NEXT and focusIdx < #buttons then focusIdx = focusIdx + 1 end
+      if event == EVT_VIRTUAL_PREV and focusIdx > 1 then focusIdx = focusIdx - 1 end
       if event == EVT_VIRTUAL_ENTER then
         local b = buttons[focusIdx > 0 and focusIdx or 1]
         if b and b.action then b.action() end
@@ -2467,9 +2472,9 @@ local function handleEvents(event)
       return false
     end
 
-  if event == EVT_VIRTUAL_EXIT then return true end
-    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1 end
-    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1) end
+    if event == EVT_VIRTUAL_EXIT then return true end
+    if event == EVT_VIRTUAL_NEXT and focusIdx < #buttons then focusIdx = focusIdx + 1 end
+    if event == EVT_VIRTUAL_PREV and focusIdx > 1 then focusIdx = focusIdx - 1 end
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
       if b and b.action then b.action() else lastPollTick = 0 end
@@ -2520,15 +2525,7 @@ local function handleEvents(event)
           ruleEdit.val = math.max(ruleEdit.min, ruleEdit.val - ruleEdit.step)
         end
       end
-    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
-    if tab == 4 and lapFilterSlot ~= nil then
-      b = buttons[focusIdx > 0 and focusIdx or 1]
-      if b and b.lap and b.lap.scratched then
-        deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
-        focusIdx = 1
-      end
-    end
-  elseif event == EVT_VIRTUAL_ENTER then
+    elseif event == EVT_VIRTUAL_ENTER then
       local re = ruleEdit
       ruleEdit = nil
       if re.commit then re.commit(re.val) end

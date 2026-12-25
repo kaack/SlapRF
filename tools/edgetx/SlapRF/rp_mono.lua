@@ -1225,9 +1225,9 @@ local function performRaceCheckout(goClaimAfter)
     me.claimScroll = 0
     me.cSel, me.cTop = 0, 0
     claimOffset = 0
-    sendCmd(CMD_PILOT_UNBIND, 0, 0, "Unpaired Radio")
+    sendCmd(CMD_PILOT_UNBIND, 3, 0, "Unpaired Radio")
   else
-    sendCmd(CMD_PILOT_UNBIND, 0, 2, "Signed Out")
+    sendCmd(CMD_PILOT_UNBIND, 3, 2, "Signed Out")
   end
   focusIdx = 1
   lastPollTick = 0
@@ -1349,7 +1349,7 @@ local function queueActions()
   elseif q.auto and q.away then
     return { { l = "I'M BACK: REJOIN QUEUE", fn = function() sendCmd(CMD_PILOT_READY, 1, 0, "Rejoining the queue...") end } }
   end
-  return { { l = "QUICK JOIN NEXT HEAT", fn = function() sendCmd(CMD_PILOT_QUICK_JOIN, 0, 0, "Joining next open heat...") end } }
+  return { { l = "QUEUE UP", fn = function() sendCmd(CMD_PILOT_QUICK_JOIN, 0, 0, "Joining next open heat...") end } }
 end
 
 -- ================= 128x64 MONOCHROME UI =================
@@ -2177,8 +2177,8 @@ local function drawQueue()
     lcd.drawText(4, 26, "Loading heats...", SMLSIZE)
   elseif tot == 0 then
     lcd.drawText(2, 14, isOQ and "No upcoming heats yet" or "No heats generated yet", SMLSIZE)
-    lcd.drawText(2, 24, isOQ and "Tap I'M READY or QUICK" or "The Race Director will", SMLSIZE)
-    lcd.drawText(2, 32, isOQ and "JOIN to start next heat" or "publish the schedule", SMLSIZE)
+    lcd.drawText(2, 24, isOQ and "Tap QUEUE UP below" or "The Race Director will", SMLSIZE)
+    lcd.drawText(2, 32, isOQ and "to start the next heat" or "publish the schedule", SMLSIZE)
   else
     local rw = (tot > QV) and (LCD_W - 4) or LCD_W
     local hdrRow = q.rows[q.scroll] or q.rows[0]
@@ -2355,6 +2355,9 @@ local function drawMonoUI(now)
     drawMonoSplashScreen(now)
     return
   end
+  local _ovOpen = (isOfflineOverlayActive(now) or errModal ~= nil or me.dncConfirm ~= nil or unpairConfirm or modal ~= nil)
+  local _savedFocus = focusIdx
+  if _ovOpen then focusIdx = 0 end
   lcd.clear()
   lcd.drawFilledRectangle(0, 0, LCD_W, 10, SOLID)
 
@@ -2399,6 +2402,7 @@ local function drawMonoUI(now)
       drawMonoModal()
     end
   end
+  if _ovOpen then focusIdx = _savedFocus end
   drawMonoOverlayModal(now)
 end
 

@@ -1045,7 +1045,7 @@ local function checkOut()
   wizMode = false
   claimMode = false
   focusIdx = 1
-  setToast("Signed Out", 120)
+  sendCmd(CMD_PILOT_UNBIND, 2, 2, "Signed Out")
   lastPollTick = 0
 end
 
@@ -1155,7 +1155,8 @@ local function drawOverlayModal(now)
     local dl = me.deleteLapConfirm
     if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
     local mx, my, mw = drawModalFrame("DELETE LAP?")
-    lcd.drawText(mx + 4, my + 13, clipStr("Delete L" .. tostring(dl.num or 0) .. " (" .. fmtCs(dl.cs) .. ")?", 19), SMLSIZE)
+    local dlTm = string.format("%d.%02d", math.floor((dl.cs or 0) / 100), (dl.cs or 0) % 100)
+    lcd.drawText(mx + 4, my + 13, clipStr("Delete L" .. tostring(dl.num or 0) .. " (" .. dlTm .. ")?", 19), SMLSIZE)
     lcd.drawText(mx + 4, my + 23, "Cannot be undone.", SMLSIZE)
     drawTwoBtns(mx, my, mw, "CANCEL", function() me.deleteLapConfirm = nil; focusIdx = 1 end, "DELETE", function()
       me.deleteLapConfirm = nil
@@ -1179,7 +1180,7 @@ local function drawOverlayModal(now)
       wizMode = false
       claimMode = true
       focusIdx = 1
-      sendCmd(CMD_PILOT_UNBIND, 0, 0, "Unpaired Radio")
+      sendCmd(CMD_PILOT_UNBIND, 2, 0, "Unpaired Radio")
       lastPollTick = 0
     end)
   elseif errModal then
@@ -1783,6 +1784,9 @@ end
 
 local function drawUI(now)
   if not splashDone then drawSplashScreen(now); return end
+  local _ovOpen = (isOfflineOverlayActive(now) or errModal ~= nil or me.shareConfirm ~= nil or unpairConfirm or me.deleteLapConfirm ~= nil)
+  local _savedFocus = focusIdx
+  if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 10, SOLID)
   if wifiMgr.open then
     drawWifiManagerScreen(now)
@@ -1816,6 +1820,7 @@ local function drawUI(now)
     tab = 1
     drawMyLaps(now, isQuadArmed())
   end
+  if _ovOpen then focusIdx = _savedFocus end
   drawOverlayModal(now)
 end
 
@@ -1867,7 +1872,27 @@ local function handleEvents(event)
   local n = #buttons
   local overlay = isOfflineOverlayActive(now) or errModal or me.shareConfirm or unpairConfirm or me.deleteLapConfirm
 
-  if kbMode and not overlay and handleMonoKbEvent(event) then return false end
+  if overlay then
+    if event == EVT_VIRTUAL_EXIT then
+      if isOfflineOverlayActive(now) then return true end
+      errModal = nil; me.deleteLapConfirm = nil; unpairConfirm = false; me.shareConfirm = nil
+      focusIdx = 1
+      return false
+    elseif event == EVT_VIRTUAL_NEXT then
+      if focusIdx < n then focusIdx = focusIdx + 1 end
+      return false
+    elseif event == EVT_VIRTUAL_PREV then
+      if focusIdx > 1 then focusIdx = focusIdx - 1 end
+      return false
+    elseif event == EVT_VIRTUAL_ENTER then
+      local b = buttons[(focusIdx >= 1 and focusIdx <= n) and focusIdx or 1]
+      if b and b.action then b.action() end
+      return false
+    end
+    return false
+  end
+
+  if kbMode and handleMonoKbEvent(event) then return false end
   if not overlay and not wifiMgr.open and not kbMode and not wizMode and not claimMode and tab == 5 and me.audioEdit ~= nil then
     if event == EVT_VIRTUAL_EXIT then
       me.audioEdit = nil

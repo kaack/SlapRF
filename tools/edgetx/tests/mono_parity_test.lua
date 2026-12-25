@@ -825,3 +825,112 @@ test("Pilot Settings page hosts Lap Audio (removed from Profile) on Color and Mo
   assertContains(mSet, "SETTINGS", "rp_mono Settings page opens")
   assertContains(mSet, "Lap Audio", "rp_mono Settings shows Lap Audio")
 end)
+
+test("Mono Queue button says QUEUE UP, modals isolate background focus, and Practice Sign Out sends checkout 0x41", function()
+  -- 1. Color Practice Pilot SIGN OUT sends CMD_PILOT_UNBIND (0x41, arg0=2, arg1=2)
+  local ppc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(prim, netUi)
+  ppc.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 2, myName = "FAERRY" })
+  nowTick = nowTick + 20
+  ppc.run(0, nil)
+  -- Menu (focusIdx starts at 1 = My Practice): Channels(2), Laps(3), Profile(4)
+  for _ = 1, 3 do ppc.run(EVT_VIRTUAL_NEXT, nil) end
+  ppc.run(EVT_VIRTUAL_ENTER, nil) -- opens Profile (drawProfile auto-focuses SIGN OUT!)
+  txLog = {}
+  local cRet = ppc.run(EVT_VIRTUAL_ENTER, nil)
+  assertEq(cRet, "BACK_TO_PROFILE", "pp_color SIGN OUT must return BACK_TO_PROFILE in unified mode")
+  local sawColorOut = false
+  for _, t in ipairs(txLog) do
+    if t.cmd == 0x2D and t.data and t.data[6] == 0x41 and t.data[7] == 2 and t.data[8] == 2 then
+      sawColorOut = true
+    end
+  end
+  assertTrue(sawColorOut, "pp_color SIGN OUT must send CMD_PILOT_UNBIND (0x41, arg0=2, arg1=2)")
+
+  -- 2. Mono Race Pilot Open Qualifier Queue button says "QUEUE UP"
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  local rpm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_mono.lua"))()
+  rpm.init({ unified = true, canDirect = false, mySlot = 2, myName = "FAERRY" })
+  -- Inject 0x17 main frame with Open Qualifier bit (0x04) so Landing Menu shows Queue at row 2,
+  -- then enter Queue and deliver 0x18 Open Qualifier Queue frame (bit 0x01 = isOQ).
+  local mainPkt = {}
+  for i = 1, 56 do mainPkt[i] = 0 end
+  mainPkt[1], mainPkt[2], mainPkt[3], mainPkt[4] = 0xEA, 0xCE, 0x53, 0x17
+  mainPkt[5], mainPkt[6] = 0x04, 2
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = mainPkt }
+  nowTick = nowTick + 20
+  rpm.run(0)
+  rpm.run(EVT_VIRTUAL_NEXT) -- Queue is row 2 in OQ mode
+  rpm.run(EVT_VIRTUAL_ENTER)
+  local qPkt = {}
+  for i = 1, 56 do qPkt[i] = 0 end
+  qPkt[1], qPkt[2], qPkt[3], qPkt[4] = 0xEA, 0xCE, 0x53, 0x18
+  qPkt[5], qPkt[6] = 0x81, 2
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = qPkt }
+  nowTick = nowTick + 20
+  local qDrawn = captureDrawText(function() rpm.run(0) end)
+  assertContains(qDrawn, "QUEUE UP", "rp_mono Open Qualifier Queue button must read QUEUE UP")
+  assertNotContains(qDrawn, "QUICK JOIN NEXT HEAT", "rp_mono Queue button must not say QUICK JOIN NEXT HEAT")
+
+  -- 3. Mono Practice Pilot modal focus isolation (DELETE LAP? and UNPAIR RADIO?) + SIGN OUT command
+  local ppm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_mono.lua"))()
+  ppm.init({ unified = true, mySlot = 2, myName = "FAERRY" })
+  nowTick = nowTick + 20
+  ppm.run(0)
+  -- Navigate to Laps (row 3)
+  ppm.run(EVT_VIRTUAL_NEXT); ppm.run(EVT_VIRTUAL_NEXT)
+  ppm.run(EVT_VIRTUAL_ENTER)
+  local hPkt = { 0xEA, 0xCE, 0x53, 0x16, 0x82, 0, 2, 0 }
+  hPkt[9] = 52; hPkt[10] = 0; hPkt[11] = 2; hPkt[12] = 0x00; hPkt[13] = 0x34; hPkt[14] = 0x05
+  hPkt[15] = 51; hPkt[16] = 0; hPkt[17] = 1; hPkt[18] = 0x01; hPkt[19] = 0x67; hPkt[20] = 0x05
+  for i = 21, 56 do hPkt[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = hPkt }
+  nowTick = nowTick + 20
+  ppm.run(0)
+  ppm.run(EVT_VIRTUAL_NEXT) -- focus scratched L1 (13.83)
+  local delDrawn = captureDrawText(function() ppm.run(EVT_VIRTUAL_ENTER_LONG) end)
+  assertContains(delDrawn, "Delete L1 (13.83)?", "DELETE LAP? modal formats lap time cleanly without trailing 's' overflow")
+
+  -- Track filled rectangles while rolling jog wheel inside modal: background lap rows (y=12..52, h=9) must NEVER highlight!
+  local origFill = lcd.drawFilledRectangle
+  local bgRowHighlights = 0
+  lcd.drawFilledRectangle = function(x, y, w, h, fl)
+    if x == 0 and h == 9 and y >= 12 then bgRowHighlights = bgRowHighlights + 1 end
+    return origFill(x, y, w, h, fl)
+  end
+  ppm.run(EVT_VIRTUAL_NEXT)
+  ppm.run(EVT_VIRTUAL_NEXT)
+  ppm.run(EVT_VIRTUAL_PREV)
+  lcd.drawFilledRectangle = origFill
+  assertEq(bgRowHighlights, 0, "background lap rows behind DELETE LAP? modal must not highlight when turning jog wheel")
+
+  -- Dismiss DELETE LAP?, navigate to Profile (row 4), test UNPAIR modal background isolation & SIGN OUT 0x41
+  ppm.run(EVT_VIRTUAL_EXIT) -- closes modal
+  ppm.run(EVT_VIRTUAL_EXIT) -- back to Landing Menu
+  ppm.run(EVT_VIRTUAL_NEXT); ppm.run(EVT_VIRTUAL_NEXT); ppm.run(EVT_VIRTUAL_NEXT) -- Profile (row 4)
+  ppm.run(EVT_VIRTUAL_ENTER)
+  ppm.run(EVT_VIRTUAL_NEXT) -- focus UNPAIR
+  ppm.run(EVT_VIRTUAL_ENTER) -- open UNPAIR RADIO? modal
+
+  local bgSoftkeyFills = 0
+  lcd.drawFilledRectangle = function(x, y, w, h, fl)
+    if y == 53 and h == 11 then bgSoftkeyFills = bgSoftkeyFills + 1 end
+    return origFill(x, y, w, h, fl)
+  end
+  ppm.run(EVT_VIRTUAL_NEXT)
+  ppm.run(EVT_VIRTUAL_PREV)
+  lcd.drawFilledRectangle = origFill
+  assertEq(bgSoftkeyFills, 0, "background SIGN OUT / UNPAIR softkeys must not highlight behind UNPAIR RADIO? modal")
+
+  ppm.run(EVT_VIRTUAL_EXIT) -- close UNPAIR RADIO? modal (focusIdx resets to 1 = SIGN OUT)
+  txLog = {}
+  local mRet = ppm.run(EVT_VIRTUAL_ENTER)
+  assertEq(mRet, "BACK_TO_PROFILE", "pp_mono SIGN OUT must return BACK_TO_PROFILE in unified mode")
+  local sawMonoOut = false
+  for _, t in ipairs(txLog) do
+    if t.cmd == 0x2D and t.data and t.data[6] == 0x41 and t.data[7] == 2 and t.data[8] == 2 then
+      sawMonoOut = true
+    end
+  end
+  assertTrue(sawMonoOut, "pp_mono SIGN OUT must send CMD_PILOT_UNBIND (0x41, arg0=2, arg1=2)")
+end)

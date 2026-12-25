@@ -1643,9 +1643,9 @@ local function drawColorUI(now)
       me.claimCache = {}
       me.claimScroll = 0
       claimOffset = 0
-      sendCmd(CMD_PILOT_UNBIND, 0, 0, "Unpaired Radio")
+      sendCmd(CMD_PILOT_UNBIND, 3, 0, "Unpaired Radio")
     else
-      sendCmd(CMD_PILOT_UNBIND, 0, 2, "Signed Out")
+      sendCmd(CMD_PILOT_UNBIND, 3, 2, "Signed Out")
     end
     focusIdx = 0
     lastPollTick = 0

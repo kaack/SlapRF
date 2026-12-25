@@ -992,13 +992,9 @@ func TestRadioBFFRaceCheckInOutUnseatAndRecheckIn(t *testing.T) {
 		t.Fatalf("expected Profile hasRunRaceHeat (bit 2) == false on unstarted HeatReady, got flags=0x%02x", rec.Body.Bytes()[2])
 	}
 
-	// 4. Start race lifecycle (no heat started yet), then Pilot 2 taps CHECK OUT (0x41):
+	// 4. Before the race starts (Draft lifecycle, no heats started), Pilot 2 signs out (0x41, arg0=3, arg1=2):
 	//    Must unseat Pilot 2 AND set checkedIn=false (NOT mark DNC!), and Slot 2 must reappear in 0x1A!
-	req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current:start", strings.NewReader(`{}`))
-	req.Header.Set("Content-Type", "application/json")
-	mux.ServeHTTP(httptest.NewRecorder(), req)
-
-	checkoutCmd := []byte{'S', 0x12, 2, 0x41, 0, 0}
+	checkoutCmd := []byte{'S', 0x12, 2, 0x41, 3, 2}
 	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x17", bytes.NewReader(checkoutCmd))
 	req.Header.Set("X-SlapRF-UID", pilotUID)
 	rec = httptest.NewRecorder()
@@ -1008,12 +1004,12 @@ func TestRadioBFFRaceCheckInOutUnseatAndRecheckIn(t *testing.T) {
 	for _, rp := range rs.Roster {
 		if rp.SlotIndex == 2 {
 			if rp.CheckedIn || rp.Attendance == domain.AttendanceDNC {
-				t.Fatalf("expected pre-heat checkout to uncheck pilot without DNC, got checkedIn=%v attendance=%q", rp.CheckedIn, rp.Attendance)
+				t.Fatalf("expected pre-start race sign-out to uncheck pilot without DNC, got checkedIn=%v attendance=%q", rp.CheckedIn, rp.Attendance)
 			}
 		}
 	}
 	if pilotIsSeatedInUpcomingOrLiveRaceHeat(&rs, 2) {
-		t.Fatalf("expected Pilot 2 to be completely unseated from unstarted heats after checkout")
+		t.Fatalf("expected Pilot 2 to be completely unseated from unstarted heats after pre-start sign-out")
 	}
 
 	// 5. Pilot 2 checks BACK IN via 0x40: must appear in 0x1A, become CheckedIn=true & Active, AND get seated back into the bracket!
@@ -1043,42 +1039,29 @@ func TestRadioBFFRaceCheckInOutUnseatAndRecheckIn(t *testing.T) {
 		t.Fatalf("expected Pilot 2 to be automatically re-seated into the bracket upon checking back in")
 	}
 
-	// 6. Run & confirm Pilot 2's heat, then check out -> marks DNC to preserve confirmed heat, AND still allows checking back in!
-	var p2HeatID string
-	for _, h := range rs.Heats {
-		for _, st := range h.Seats {
-			if st.PilotSlotIndex == 2 {
-				p2HeatID = h.ID
-				break
-			}
-		}
-		if p2HeatID != "" {
-			break
-		}
-	}
-	for _, verb := range []string{"select", "start", "stop", "confirm"} {
-		req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current/heats/"+p2HeatID+":"+verb, strings.NewReader(`{}`))
-		req.Header.Set("Content-Type", "application/json")
-		mux.ServeHTTP(httptest.NewRecorder(), req)
-	}
+	// 6. Start the race (:start -> LifecycleActive), even BEFORE Pilot 2's own heat runs:
+	//    Profile hasRunRaceHeat bit MUST be true and signing out MUST mark Pilot 2 as DNC!
+	req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current:start", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
 
 	req = httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x17&o=2", nil)
 	req.Header.Set("X-SlapRF-UID", pilotUID)
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if (rec.Body.Bytes()[2] & 0x04) == 0 {
-		t.Fatalf("expected Profile hasRunRaceHeat (bit 2) == true after heat confirmed")
+		t.Fatalf("expected Profile DNC flag (bit 2) == true once race has started")
 	}
 
-	checkoutAfterConfirm := []byte{'S', 0x12, 4, 0x41, 0, 0}
-	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x17", bytes.NewReader(checkoutAfterConfirm))
+	checkoutAfterStart := []byte{'S', 0x12, 4, 0x41, 3, 2}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x17", bytes.NewReader(checkoutAfterStart))
 	req.Header.Set("X-SlapRF-UID", pilotUID)
 	mux.ServeHTTP(httptest.NewRecorder(), req)
 
 	rs = simEng.RaceSnapshot()
 	for _, rp := range rs.Roster {
 		if rp.SlotIndex == 2 && rp.Attendance != domain.AttendanceDNC {
-			t.Fatalf("expected checkout after confirmed heat to mark attendance=dnc, got %q", rp.Attendance)
+			t.Fatalf("expected sign-out after race started to mark attendance=dnc, got %q", rp.Attendance)
 		}
 	}
 
@@ -1188,6 +1171,71 @@ func TestRadioBFFConfirmAndNextHeatAction(t *testing.T) {
 		t.Fatalf("expected standalone :nextHeat to advance from confirmed %s to %s, got %s", heat1ID, heat2ID, rs.ActiveHeatID)
 	}
 }
+
+func TestRadioBFFPracticePilotSignOutChecksOutOfRoster(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	lapSrv := laprf.NewServer(simEng)
+	srv := NewServer(simEng, sim, lapSrv)
+	mux := srv.Handler()
+
+	const pilotUID = "00:11:22:33:44:88"
+
+	// Create and start a practice session.
+	req := httptest.NewRequest(http.MethodPost, "/v1/practice/sessions", strings.NewReader(`{"name":"Evening Practice"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/practice/sessions/current:start", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	// Pair radio UID to Slot 2 (pairOnly=true: arg1=0x12).
+	pairCmd := []byte{'S', 0x12, 1, 0x40, 2, 0x12}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1C", bytes.NewReader(pairCmd))
+	req.Header.Set("X-SlapRF-UID", pilotUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	// Pilot joins practice from Step 3 via CMD_PILOT_JOIN_EVENT (0x4E, arg0=0).
+	joinCmd := []byte{'S', 0x12, 2, 0x4E, 0, 0}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1C", bytes.NewReader(joinCmd))
+	req.Header.Set("X-SlapRF-UID", pilotUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	pm := simEng.PracticeSnapshot()
+	sess := radioBFFDisplayPractice(&pm)
+	if sess == nil {
+		t.Fatalf("expected active practice session")
+	}
+	inPractice := false
+	for _, p := range sess.Pilots {
+		if p.SlotIndex == 2 {
+			inPractice = true
+			break
+		}
+	}
+	if !inPractice {
+		t.Fatalf("expected Slot 2 to be checked in to practice after 0x4E join")
+	}
+
+	// Pilot goes to Profile and taps SIGN OUT (0x41, arg0=2, arg1=2 -> keep ELRS UID bind, check out of practice).
+	signOutCmd := []byte{'S', 0x12, 3, 0x41, 2, 2}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15", bytes.NewReader(signOutCmd))
+	req.Header.Set("X-SlapRF-UID", pilotUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	pmAfter := simEng.PracticeSnapshot()
+	sessAfter := radioBFFDisplayPractice(&pmAfter)
+	for _, p := range sessAfter.Pilots {
+		if p.SlotIndex == 2 {
+			t.Fatalf("expected Slot 2 to be checked out of practice roster after SIGN OUT, still present: %+v", p)
+		}
+	}
+	if gotSlot := srv.resolvePilotSlotByUID(pilotUID); gotSlot != 2 {
+		t.Fatalf("expected SIGN OUT (arg1=2) to preserve ELRS UID pairing to Slot 2, got %d", gotSlot)
+	}
+}
+
 
 
 

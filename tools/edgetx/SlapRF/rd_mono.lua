@@ -2937,6 +2937,9 @@ end
 
 local function drawUI(now)
   if not splashDone then drawSplashScreen(now); return end
+  local _ovOpen = (isOfflineOverlayActive(now) or unpairConfirm or errModal ~= nil or modal ~= nil)
+  local _savedFocus = focusIdx
+  if _ovOpen then focusIdx = 0 end
   lcd.clear()
   defFocus = 1
   if wifiMgr.open then
@@ -3461,6 +3464,7 @@ local function drawUI(now)
     drawToast(now)
   end
   drawMenuModal()
+  if _ovOpen then focusIdx = _savedFocus end
   drawOverlay(now)
 end
 
@@ -3478,21 +3482,21 @@ local function handleEvents(event)
   if isOfflineOverlayActive(now) or unpairConfirm or errModal then
     if unpairConfirm and not isOfflineOverlayActive(now) then
       if event == EVT_VIRTUAL_EXIT then unpairConfirm = false; focusIdx = 0; return false end
-      if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
-      if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+      if event == EVT_VIRTUAL_NEXT and focusIdx < #buttons then focusIdx = focusIdx + 1; return false end
+      if event == EVT_VIRTUAL_PREV and focusIdx > 1 then focusIdx = focusIdx - 1; return false end
       if event == EVT_VIRTUAL_ENTER then
         local b = buttons[focusIdx > 0 and focusIdx or 1]
         if b and b.action then b.action() end
       end
       return false
     end
-  if event == EVT_VIRTUAL_EXIT then
+    if event == EVT_VIRTUAL_EXIT then
       if errModal then errModal = nil; focusIdx = 0; return false end
       return true
     end
     if errModal and event == EVT_VIRTUAL_ENTER then errModal = nil; focusIdx = 0; return false end
-    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
-    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+    if event == EVT_VIRTUAL_NEXT and focusIdx < #buttons then focusIdx = focusIdx + 1; return false end
+    if event == EVT_VIRTUAL_PREV and focusIdx > 1 then focusIdx = focusIdx - 1; return false end
     if event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
       if b and b.action then b.action() else lastPollTick = 0 end

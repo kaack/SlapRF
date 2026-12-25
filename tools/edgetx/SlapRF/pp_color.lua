@@ -2131,7 +2131,7 @@ local function drawColorUI(now)
         wizMode = false
         claimMode = true
         focusIdx = 0
-        sendCmd(CMD_PILOT_UNBIND, 0, 0, "Unpaired Radio")
+        sendCmd(CMD_PILOT_UNBIND, 2, 0, "Unpaired Radio")
         lastPollTick = 0
       end, "UNPAIR_CONFIRM", true, 6, C_SURF)
     elseif me.shareConfirm then
@@ -2354,7 +2354,8 @@ local function drawColorUI(now)
       onSignOut = function()
         me.switchingPilot = false; me.identityConfirmed = false; me.sessConfirmed = false
         tab = 0; wizMode = false; claimMode = false; focusIdx = 0
-        setToast("Signed Out", 120); lastPollTick = 0
+        sendCmd(CMD_PILOT_UNBIND, 2, 2, "Signed Out")
+        lastPollTick = 0
       end,
       onUnpair = function() unpairConfirm = true; focusIdx = 0; uiDirty = true end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD, CH_FG=C_SEM.revFg, CH_BG=C_SEM.revBg, CH_BD=C_SEM.revBd },

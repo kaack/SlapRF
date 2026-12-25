@@ -788,6 +788,9 @@ local function drawUI(now)
     lcd.drawText(64, 38, "LINK v1.0", SMLSIZE + CENTER)
     return
   end
+  local _ovOpen = (modal ~= nil or errModal ~= nil)
+  local _savedFocus = focusIdx
+  if _ovOpen then focusIdx = 0 end
   if kbMode then drawMonoKb(now); return end
   if reentry and reentry.active then drawMonoReentry(now); return end
   if wifiMgr.open then drawMonoWifi(now); return end
@@ -949,6 +952,7 @@ local function drawUI(now)
     end
   end
 
+  if _ovOpen then focusIdx = _savedFocus end
   if modal then
     local mx, my, mw = 4, 8, LCD_W - 8
     lcd.drawFilledRectangle(mx, my, mw, 48, ERASE)
