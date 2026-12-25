@@ -4890,8 +4890,8 @@ local function drawColorUI(now)
                 drawPill(8 + rowW - 140, ry + 5, 132, 22, fStr, C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
               else
                 if qs == 1 then
-                  local hStr = (pObj.heatNum and pObj.heatNum > 0) and ("H" .. tostring(pObj.heatNum)) or "Q"
-                  if pObj.ch and pObj.ch ~= "--" then hStr = hStr .. " · " .. pObj.ch end
+                  local hStr = (pObj.heatNum and pObj.heatNum > 0) and ("H" .. tostring(pObj.heatNum)) or "Queued"
+                  if pObj.heatNum and pObj.heatNum > 0 and pObj.ch and pObj.ch ~= "--" then hStr = hStr .. " · " .. pObj.ch end
                   drawPill(154, ry + 5, 76, 22, hStr, C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
                   local dx, dw = 8 + rowW - 170, 82
                   local dFoc = isEd and (queueEditSub == 1)
