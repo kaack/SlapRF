@@ -1865,7 +1865,10 @@ local dirSwState = {
 local dirSwEdit = nil -- { which="start"|"estop", val="SH DN", orig="OFF", base={...} }
 
 local function normalizeDirSwitch(raw)
-  local s = string.upper(tostring(raw or "")):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+  local s = string.upper(tostring(raw or ""))
+  s = string.gsub(s, "^%s+", "")
+  s = string.gsub(s, "%s+$", "")
+  s = string.gsub(s, "%s+", " ")
   if s == "" or s == "OFF" then return "OFF" end
   -- Legacy single-name format ("SH") defaults to "<SW> DN"
   for i = 1, #DIR_SW_NAMES do
