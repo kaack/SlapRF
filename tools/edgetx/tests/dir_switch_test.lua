@@ -83,6 +83,21 @@ test("stepDirHeatSwitch uses edge-only transitions for momentary, 2-way, and 3-w
     step("running", false)
     assertEq(#events, 4, "transition UP -> DN on SF DN should fire estop")
     assertEq(events[4], "estop", "event 4 should be estop")
+
+    -- 5. Logical switch L01 (e.g. EdgeTX AND combo) edge-triggered Emergency Stop
+    swVals.ls1 = -1024
+    prim.setDirEstopSwitch("L01")
+    assertEq(prim.getDirEstopSwitch(), "L01", "persisted estop switch should be L01")
+    nowTick = nowTick + 70
+    step("running", false)
+    assertEq(#events, 4, "inactive L01 must not fire")
+    swVals.ls1 = 1024
+    step("running", false)
+    assertEq(#events, 5, "rising edge on logical switch L01 should fire estop")
+    assertEq(events[5], "estop", "event 5 should be estop")
+    nowTick = nowTick + 70
+    step("running", false)
+    assertEq(#events, 5, "staying active on L01 must not re-fire")
   end)
 
   prim.setDirHeatSwitch("OFF")

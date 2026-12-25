@@ -1845,6 +1845,7 @@ end
 -- Each entry is "OFF" or "<SW> <POS>" where POS is UP (-1024), MID (0), or DN (+1024).
 local DIR_SW_PATH = "/LOGS/slaprf_dir_sw.txt"
 local DIR_SW_NAMES = { "SH", "SF", "SA", "SB", "SC", "SD", "SE", "SG" }
+local DIR_LS_COUNT = 16
 M.DIR_SWITCH_OPTS = {
   "OFF",
   "SH DN", "SH UP",
@@ -1856,6 +1857,9 @@ M.DIR_SWITCH_OPTS = {
   "SE UP", "SE MID", "SE DN",
   "SG UP", "SG MID", "SG DN",
 }
+for i = 1, DIR_LS_COUNT do
+  M.DIR_SWITCH_OPTS[#M.DIR_SWITCH_OPTS + 1] = string.format("L%02d", i)
+end
 local dirSwCache = nil
 local dirEstopCache = nil
 local dirSwState = {
@@ -1870,6 +1874,11 @@ local function normalizeDirSwitch(raw)
   s = string.gsub(s, "%s+$", "")
   s = string.gsub(s, "%s+", " ")
   if s == "" or s == "OFF" then return "OFF" end
+  -- Logical switches ("L01".."L16", "L1", "LS1")
+  local lsNum = tonumber(string.match(s, "^LS?(%d+)$") or "")
+  if lsNum and lsNum >= 1 and lsNum <= DIR_LS_COUNT then
+    return string.format("L%02d", lsNum)
+  end
   -- Legacy single-name format ("SH") defaults to "<SW> DN"
   for i = 1, #DIR_SW_NAMES do
     if s == DIR_SW_NAMES[i] then return s .. " DN" end
@@ -1968,6 +1977,11 @@ end
 function M.isDirSwitchActive(spec)
   local norm = normalizeDirSwitch(spec or M.getDirHeatSwitch())
   if norm == "OFF" or not getValue then return false end
+  local lsNum = tonumber(string.match(norm, "^L(%d+)$") or "")
+  if lsNum then
+    local ok, v = pcall(getValue, "ls" .. lsNum)
+    return ok and type(v) == "number" and v > 200
+  end
   local swName, pos = string.match(norm, "^(%a+)%s+(%a+)$")
   if not swName or not pos then return false end
   local ok, v = pcall(getValue, string.lower(swName))
@@ -1993,14 +2007,19 @@ function M.beginDirSwitchEdit(which)
   loadDirSwitches()
   local cur = (which == "estop") and dirEstopCache or dirSwCache
   local base = {}
+  local lsBase = {}
   if getValue then
     for i = 1, #DIR_SW_NAMES do
       local nm = DIR_SW_NAMES[i]
       local ok, v = pcall(getValue, string.lower(nm))
       base[nm] = (ok and type(v) == "number") and v or -1024
     end
+    for i = 1, DIR_LS_COUNT do
+      local ok, v = pcall(getValue, "ls" .. i)
+      lsBase[i] = (ok and type(v) == "number" and v > 200)
+    end
   end
-  dirSwEdit = { which = which, val = cur, orig = cur, base = base }
+  dirSwEdit = { which = which, val = cur, orig = cur, base = base, lsBase = lsBase }
   if playTone then playTone(1200, 30, 0, PLAY_NOW or 0) end
 end
 
@@ -2041,10 +2060,26 @@ function M.handleDirSwitchEditEvent(event, onChanged)
   return false
 end
 
--- Detects any physical switch movement while editing a Director switch row, updates the
--- selected "<SW> <POS>" live, and stays in edit mode until the user presses ENTER (or RTN).
+-- Detects any logical switch activation (L01..L16) or physical switch movement while editing
+-- a Director switch row, updates the selected value live, and stays in edit mode until ENTER.
 function M.pollDirSwitchCapture()
   if not dirSwEdit or not getValue then return false end
+  -- Check logical switches first so multi-switch combos (e.g. L01 = SH & SF) capture L01
+  local lsBase = dirSwEdit.lsBase or {}
+  for i = 1, DIR_LS_COUNT do
+    local ok, v = pcall(getValue, "ls" .. i)
+    local active = (ok and type(v) == "number" and v > 200)
+    local was = (lsBase[i] == true)
+    lsBase[i] = active
+    if (not was) and active then
+      local cand = string.format("L%02d", i)
+      if cand ~= dirSwEdit.val then
+        dirSwEdit.val = cand
+        if playTone then playTone(1480, 32, 0, PLAY_NOW or 0) end
+        return true
+      end
+    end
+  end
   for i = 1, #DIR_SW_NAMES do
     local nm = DIR_SW_NAMES[i]
     local ok, v = pcall(getValue, string.lower(nm))
