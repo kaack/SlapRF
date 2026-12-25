@@ -1,30 +1,20 @@
 import { Component } from "../core/component";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
-import {
-  getCurrentParsedHash,
-  onSectionAnchorChange,
-  pushAppHash,
-} from "../core/router";
 import { ApiClient } from "../services/api_client";
 import {
   buzzRadioHandset,
   fetchRadioLinkSnapshot,
   logoutRadioHandset,
   messageRadioHandset,
-  updateRadioLinkRoles,
 } from "../services/radio_link_api";
 import { AppStore } from "../state/store";
 import { PilotSlot } from "../types/models";
 import {
   formatBandChannelCode,
-  handsetIcon,
   RadioHandsetSession,
-  RadioLinkEventRoleSummary,
 } from "../types/radio_link";
 import { showToast } from "../widgets/Toast";
-
-type RadioLinkTab = "radios" | "roles";
 
 interface FleetRow {
   targetKey: string;
@@ -78,16 +68,13 @@ function formatUidColons(uid: string): string {
   return (uid || "").trim().toUpperCase();
 }
 
-/** Top-level Radio Link workspace (`#/radio-link`): connected EdgeTX handsets & event director permissions. */
+/** Top-level Radio Link workspace (`#/radio-link`): connected & paired EdgeTX handsets on venue Wi-Fi. */
 export class RadioLinkView extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
-  private activeTab: RadioLinkTab = "radios";
   private readonly revealedUids = new Set<string>();
   private mobileSelectedRadioKey: string | null = null;
   private lastOpenedRadioKey: string | null = null;
-  private mobileSelectedRoleSlot: number | null = null;
-  private lastOpenedRoleSlot: number | null = null;
   private drawerClosing = false;
   private drawerCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private drawerDragStartY: number | null = null;
@@ -105,7 +92,6 @@ export class RadioLinkView extends Component {
     this.api = api;
 
     this.listen(el, "click", this.handleClick);
-    this.listen(el, "change", this.handleChange);
     this.listen(el, "input", this.handleInput);
     this.listen(el, "submit", this.handleSubmit);
     this.listen(el, "pointerdown", this.handleDrawerPointerDown);
@@ -129,19 +115,6 @@ export class RadioLinkView extends Component {
         }
       })
     );
-    this.onDispose(
-      onSectionAnchorChange((anchor, route) => {
-        if (route !== "radio-link") return;
-        const clean = (anchor || "").trim().toLowerCase();
-        const nextTab: RadioLinkTab = clean === "roles" ? "roles" : "radios";
-        if (nextTab !== this.activeTab) {
-          this.activeTab = nextTab;
-          this.mobileSelectedRadioKey = null;
-          this.mobileSelectedRoleSlot = null;
-          this.render();
-        }
-      })
-    );
     this.onDispose(() => {
       this.stopPolling();
       if (this.drawerCloseTimer !== null) {
@@ -150,11 +123,6 @@ export class RadioLinkView extends Component {
       }
     });
 
-    const initParsed = getCurrentParsedHash();
-    if (initParsed.route === "radio-link" && (initParsed.sectionAnchor || "").trim().toLowerCase() === "roles") {
-      this.activeTab = "roles";
-    }
-
     this.render();
     this.startPolling();
     void this.refreshNow();
@@ -162,15 +130,6 @@ export class RadioLinkView extends Component {
 
   public onActivate(): void {
     this.isActiveView = true;
-    const parsed = getCurrentParsedHash();
-    if (parsed.route === "radio-link") {
-      const nextTab: RadioLinkTab =
-        (parsed.sectionAnchor || "").trim().toLowerCase() === "roles" ? "roles" : "radios";
-      if (nextTab !== this.activeTab) {
-        this.activeTab = nextTab;
-        this.render();
-      }
-    }
     this.startPolling();
     void this.refreshNow();
   }
@@ -198,7 +157,7 @@ export class RadioLinkView extends Component {
   private async refreshNow(): Promise<void> {
     try {
       await fetchRadioLinkSnapshot(this.api, this.store);
-      if (!this.modalTarget) {
+      if (!this.modalTarget && !this.drawerClosing) {
         this.renderIfChanged();
       }
     } catch {
@@ -206,48 +165,21 @@ export class RadioLinkView extends Component {
     }
   }
 
-  private buildEventsList(): RadioLinkEventRoleSummary[] {
-    const snapEvents = this.store.radioLink.events;
-    if (snapEvents.length > 0) {
-      return snapEvents;
-    }
+  private isPilotAnyEventDirector(slotIndex: number, cleanUid: string): boolean {
+    if (slotIndex <= 0 && !cleanUid) return false;
     const cfg = this.store.radioLink.config;
-    const out: RadioLinkEventRoleSummary[] = [];
-      for (const r of this.store.races) {
-        if (!r.raceId) continue;
-        const key = `race:${r.raceId}`;
-        out.push({
-          key,
-          kind: "race",
-          id: r.raceId,
-          name: r.config?.eventName || "Club Race",
-          active: r.lifecycle === "active",
-          directorSlots: cfg.eventDirectors[key] ?? [],
-        });
-      }
-      for (const p of this.store.practiceSessions) {
-        if (!p.sessionId) continue;
-        const key = `practice:${p.sessionId}`;
-        out.push({
-          key,
-          kind: "practice",
-          id: p.sessionId,
-          name: p.name || "Practice",
-          active: Boolean(p.active),
-          directorSlots: cfg.eventDirectors[key] ?? [],
-        });
-      }
-    return out;
-  }
-
-  private isPilotAnyDirector(slotIndex: number): boolean {
-    if (slotIndex <= 0) return false;
-    const cfg = this.store.radioLink.config;
-    if (cfg.globalDirectorSlots.includes(slotIndex)) return true;
     for (const slots of Object.values(cfg.eventDirectors)) {
-      if (Array.isArray(slots) && slots.includes(slotIndex)) {
+      if (slotIndex > 0 && Array.isArray(slots) && slots.includes(slotIndex)) {
         return true;
       }
+    }
+    for (const r of this.store.races) {
+      if (slotIndex > 0 && r.directorSlotIndex === slotIndex) return true;
+      if (cleanUid && stripUidSeparators(r.directorRadioUid ?? "") === cleanUid) return true;
+    }
+    for (const p of this.store.practiceSessions) {
+      if (slotIndex > 0 && p.directorSlotIndex === slotIndex) return true;
+      if (cleanUid && stripUidSeparators(p.directorRadioUid ?? "") === cleanUid) return true;
     }
     return false;
   }
@@ -280,13 +212,16 @@ export class RadioLinkView extends Component {
         targetKey,
         uidDisplay,
         slotIndex: slot,
-        callsign: s.callsign || pilot?.callsign || (slot > 0 ? `Pilot ${slot}` : "Unassigned handset"),
+        callsign:
+          s.callsign ||
+          pilot?.callsign ||
+          (slot > 0 ? `Pilot ${slot}` : "Unassigned handset"),
         color: s.color || pilot?.color || "#64748b",
         channelCode: formatChannelBadge(pilot, s.channelCode),
         online: Boolean(s.online),
         armed: Boolean(s.online && s.armed),
         cadenceLabel,
-        isDirector: Boolean(s.isDirector || this.isPilotAnyDirector(slot)),
+        isDirector: Boolean(s.isDirector || this.isPilotAnyEventDirector(slot, cleanUid)),
         remoteAddr: s.remoteIp || "",
         lastSeenAgoMs: s.lastSeenAgoMs || 0,
         hasSeen: Boolean(s.lastSeenAt || s.lastSeenAgoMs > 0 || s.online),
@@ -311,7 +246,7 @@ export class RadioLinkView extends Component {
         online: false,
         armed: false,
         cadenceLabel: "",
-        isDirector: this.isPilotAnyDirector(p.slotIndex),
+        isDirector: this.isPilotAnyEventDirector(p.slotIndex, cleanUid),
         remoteAddr: "",
         lastSeenAgoMs: 0,
         hasSeen: false,
@@ -334,15 +269,11 @@ export class RadioLinkView extends Component {
 
   private computeSig(): string {
     const snap = this.store.radioLink;
-    const events = this.buildEventsList();
     const rows = this.buildFleetRows();
     return [
-      this.activeTab,
       snap.onlineCount,
       snap.armedCount,
       snap.config.holdAlertsWhenArmed,
-      snap.config.globalDirectorSlots.join(","),
-      events.map((e) => `${e.key}:${e.active ? 1 : 0}:${e.directorSlots.join(".")}`).join("|"),
       rows
         .map(
           (r) =>
@@ -352,7 +283,6 @@ export class RadioLinkView extends Component {
       this.store.pilots.map((p) => `${p.slotIndex}:${p.callsign}:${p.elrsRadioUid ?? ""}`).join("|"),
       Array.from(this.revealedUids).sort().join(","),
       this.mobileSelectedRadioKey ?? "",
-      this.mobileSelectedRoleSlot ?? "",
       this.modalTarget ? `${this.modalTarget.key}:${this.modalSending ? 1 : 0}` : "",
     ].join("::");
   }
@@ -366,7 +296,6 @@ export class RadioLinkView extends Component {
       }
       this.drawerClosing = false;
       this.mobileSelectedRadioKey = null;
-      this.mobileSelectedRoleSlot = null;
       this.render();
       onClosed?.();
       return;
@@ -381,7 +310,6 @@ export class RadioLinkView extends Component {
       this.drawerCloseTimer = null;
       this.drawerClosing = false;
       this.mobileSelectedRadioKey = null;
-      this.mobileSelectedRoleSlot = null;
       this.render();
       onClosed?.();
     }, 195);
@@ -422,7 +350,7 @@ export class RadioLinkView extends Component {
         this.render();
         return;
       }
-      if (this.mobileSelectedRadioKey !== null || this.mobileSelectedRoleSlot !== null) {
+      if (this.mobileSelectedRadioKey !== null) {
         e.preventDefault();
         this.closeMobileDrawer();
       }
@@ -440,31 +368,6 @@ export class RadioLinkView extends Component {
       wrap?.classList.toggle("has-clear", this.modalMessage.length > 0);
     } else if (t.name === "rl_modal_title") {
       this.modalTitle = t.value;
-    }
-  };
-
-  private handleChange = (e: Event): void => {
-    const t = e.target;
-    if (!(t instanceof HTMLInputElement)) return;
-    const globalSlotAttr = t.dataset.rlGlobalDir;
-    if (globalSlotAttr) {
-      const slot = Number(globalSlotAttr);
-      if (!(slot > 0)) return;
-      const cur = new Set(this.store.radioLink.config.globalDirectorSlots);
-      if (t.checked) cur.add(slot);
-      else cur.delete(slot);
-      const nextGlobal = Array.from(cur).sort((a, b) => a - b);
-      void updateRadioLinkRoles(this.api, this.store, {
-        globalDirectorSlots: nextGlobal,
-        eventDirectors: this.store.radioLink.config.eventDirectors,
-      })
-        .then(() => {
-          this.renderIfChanged(true);
-        })
-        .catch((err) => {
-          showToast(err instanceof Error ? err.message : String(err), "error");
-          this.renderIfChanged(true);
-        });
     }
   };
 
@@ -505,35 +408,11 @@ export class RadioLinkView extends Component {
     const t = e.target as HTMLElement | null;
     if (!t) return;
 
-    const tabBtn = t.closest<HTMLButtonElement>("button[data-rl-tab]");
-    if (tabBtn) {
-      const next = tabBtn.dataset.rlTab as RadioLinkTab;
-      if (next && next !== this.activeTab) {
-        this.activeTab = next;
-        this.mobileSelectedRadioKey = null;
-        this.mobileSelectedRoleSlot = null;
-        if (getCurrentParsedHash().route === "radio-link") {
-          pushAppHash(next === "roles" ? "#/radio-link/roles" : "#/radio-link");
-        }
-        this.render();
-      }
-      return;
-    }
-
     const mobRadioPill = t.closest<HTMLButtonElement>("button[data-rl-mobile-radio]");
     if (mobRadioPill) {
       const key = mobRadioPill.dataset.rlMobileRadio || "";
       if (!key) return;
       this.mobileSelectedRadioKey = this.mobileSelectedRadioKey === key ? null : key;
-      this.render();
-      return;
-    }
-
-    const mobRolePill = t.closest<HTMLButtonElement>("button[data-rl-mobile-role]");
-    if (mobRolePill) {
-      const slot = Number(mobRolePill.dataset.rlMobileRole || 0);
-      if (!(slot > 0)) return;
-      this.mobileSelectedRoleSlot = this.mobileSelectedRoleSlot === slot ? null : slot;
       this.render();
       return;
     }
@@ -641,37 +520,6 @@ export class RadioLinkView extends Component {
     if (t.closest("[data-rl-modal-close]") && !this.modalSending) {
       this.modalTarget = null;
       this.render();
-      return;
-    }
-
-    const evChip = t.closest<HTMLButtonElement>("button[data-rl-event-key]");
-    if (evChip) {
-      const evKey = evChip.dataset.rlEventKey || "";
-      const slot = Number(evChip.dataset.rlPilotSlot || 0);
-      if (!evKey || !(slot > 0)) return;
-      const curMap: Record<string, number[]> = {};
-      for (const [k, arr] of Object.entries(this.store.radioLink.config.eventDirectors)) {
-        curMap[k] = [...arr];
-      }
-      const list = new Set(curMap[evKey] ?? []);
-      if (list.has(slot)) list.delete(slot);
-      else list.add(slot);
-      if (list.size > 0) {
-        curMap[evKey] = Array.from(list).sort((a, b) => a - b);
-      } else {
-        delete curMap[evKey];
-      }
-      void updateRadioLinkRoles(this.api, this.store, {
-        globalDirectorSlots: this.store.radioLink.config.globalDirectorSlots,
-        eventDirectors: curMap,
-      })
-        .then(() => {
-          this.renderIfChanged(true);
-        })
-        .catch((err) => {
-          showToast(err instanceof Error ? err.message : String(err), "error");
-          this.renderIfChanged(true);
-        });
     }
   };
 
@@ -916,249 +764,6 @@ export class RadioLinkView extends Component {
       <div class="pilot-dir-mobile-editor-wrap rl-mobile-drawer-wrap">${this.renderConnectedRadiosMobileDrawer(rows)}</div>`;
   }
 
-  private renderDirectorRolesMobileDrawer(
-    pilots: PilotSlot[],
-    events: RadioLinkEventRoleSummary[],
-    globalSet: Set<number>,
-    onlineSlots: Set<number>
-  ): string {
-    if (this.mobileSelectedRoleSlot === null) {
-      this.lastOpenedRoleSlot = null;
-      return "";
-    }
-    const p = pilots.find((x) => x.slotIndex === this.mobileSelectedRoleSlot);
-    if (!p) {
-      this.lastOpenedRoleSlot = null;
-      return "";
-    }
-    const shouldAnimateEntry = this.lastOpenedRoleSlot !== p.slotIndex;
-    this.lastOpenedRoleSlot = p.slotIndex;
-    const isGlobal = globalSet.has(p.slotIndex);
-    const isOnline = onlineSlots.has(p.slotIndex);
-    const uid = formatUidColons(p.elrsRadioUid || "");
-    const cfg = this.store.radioLink.config;
-
-    let eventsHtml = "";
-    if (isGlobal) {
-      eventsHtml = `<span class="race-state-pill is-review">All races &amp; practice sessions</span>`;
-    } else if (events.length === 0) {
-      eventsHtml = `<span class="rl-muted-note">No races or practice sessions created yet</span>`;
-    } else {
-      eventsHtml = `<div class="rl-event-chips">${events
-        .map((ev) => {
-          const assigned =
-            ev.directorSlots.includes(p.slotIndex) ||
-            (cfg.eventDirectors[ev.key] ?? []).includes(p.slotIndex);
-          const kindTag = ev.kind === "race" ? "Race" : "Practice";
-          return `
-            <button
-              type="button"
-              class="rl-event-chip${assigned ? " is-active" : ""}"
-              data-rl-event-key="${esc(ev.key)}"
-              data-rl-pilot-slot="${p.slotIndex}"
-              aria-pressed="${assigned ? "true" : "false"}"
-            >
-              ${assigned ? icons.check(13) : ""}
-              <span class="rl-event-chip-kind">${kindTag}</span>
-              <span>${esc(ev.name)}</span>
-            </button>`;
-        })
-        .join("")}</div>`;
-    }
-
-    return `
-      <div class="pilot-dir-mobile-drawer-overlay" data-rl-role-drawer="${p.slotIndex}" role="dialog" aria-modal="true" aria-label="Director roles for ${esc(p.callsign)}">
-        <div class="pilot-dir-mobile-drawer-backdrop" data-rl-drawer-close="1"></div>
-        <div class="pilot-dir-mobile-editor ${shouldAnimateEntry ? "is-entering" : ""}">
-          <div class="dir-mobile-drawer-top-bar" data-rl-drawer-handle="1">
-            <button
-              type="button"
-              class="pilot-dir-mobile-drawer-handle"
-              data-rl-drawer-handle="1"
-              data-rl-drawer-close="1"
-              aria-label="Dismiss director roles"
-              title="Pull down or tap to dismiss"
-            >
-              <span class="pilot-dir-mobile-drawer-grip" aria-hidden="true"></span>
-            </button>
-          </div>
-          <div class="pilot-dir-mobile-editor-head">
-            <div class="pilot-dir-mobile-editor-title">
-              <span
-                class="dot rl-pilot-led ${isOnline ? "is-live" : "is-flat"}"
-                style="--c:${esc(p.color || "#64748b")}"
-                title="${isOnline ? "Online" : "Offline"}"
-              ></span>
-              <strong class="rl-pilot-name">${esc(p.callsign)}</strong>
-            </div>
-          </div>
-          <div class="pilot-dir-mobile-grid">
-            <div class="field">
-              <span>Handset UID</span>
-              <div>${this.renderUidCell(uid, `role:${p.slotIndex}`)}</div>
-            </div>
-            <div class="option-row">
-              <div>
-                <div class="option-title">Global director</div>
-                <div class="option-sub">Direct all races and practice sessions on handset.</div>
-              </div>
-              <label class="switch" aria-label="Global director for ${esc(p.callsign)}">
-                <input
-                  type="checkbox"
-                  data-rl-global-dir="${p.slotIndex}"
-                  ${isGlobal ? "checked" : ""}
-                />
-                <span></span>
-              </label>
-            </div>
-            <div class="field">
-              <span>Event director access</span>
-              <div>${eventsHtml}</div>
-            </div>
-          </div>
-        </div>
-      </div>`;
-  }
-
-  private renderDirectorRolesPanel(events: RadioLinkEventRoleSummary[]): string {
-    const pilots = this.store.pilots;
-    const cfg = this.store.radioLink.config;
-    const globalSet = new Set(cfg.globalDirectorSlots);
-    const onlineSlots = new Set(
-      this.store.radioLink.sessions
-        .filter((s) => s.online && s.pilotSlotIndex > 0)
-        .map((s) => s.pilotSlotIndex)
-    );
-
-    const mobileRolesPillsHtml =
-      pilots.length === 0
-        ? ""
-        : `<div class="pilot-dir-mobile-view rl-mobile-pills-view">
-             <div class="pilot-dir-mobile-pills" role="listbox" aria-label="Director roles">
-               ${pilots
-                 .map((p) => {
-                   const isSelected = this.mobileSelectedRoleSlot === p.slotIndex;
-                   const isOnline = onlineSlots.has(p.slotIndex);
-                   const isGlobal = globalSet.has(p.slotIndex);
-                   const evCount = events.filter(
-                     (ev) =>
-                       ev.directorSlots.includes(p.slotIndex) ||
-                       (cfg.eventDirectors[ev.key] ?? []).includes(p.slotIndex)
-                   ).length;
-                   const roleBadge = isGlobal
-                     ? `<span class="badge pilot-elrs-badge mono">ALL</span>`
-                     : evCount > 0
-                       ? `<span class="badge pilot-elrs-badge mono">${evCount}</span>`
-                       : "";
-                   return `
-                     <button
-                       type="button"
-                       role="option"
-                       aria-selected="${isSelected ? "true" : "false"}"
-                       class="pilot-dir-mobile-pill ${isSelected ? "is-selected" : ""}"
-                       data-rl-mobile-role="${p.slotIndex}"
-                       title="${esc(p.callsign)}"
-                     >
-                       <span
-                         class="dot rl-pilot-led ${isOnline ? "is-live" : "is-flat"}"
-                         style="--c:${esc(p.color || "#64748b")}"
-                       ></span>
-                       <span class="pilot-dir-mobile-pill-name">${esc(p.callsign)}</span>
-                       ${roleBadge}
-                     </button>`;
-                 })
-                 .join("")}
-             </div>
-           </div>`;
-
-    const bodyHtml =
-      pilots.length === 0
-        ? `<div class="empty">No pilots in the directory yet. Add pilots in Pilots to assign event director permissions.</div>`
-        : `
-          <div class="table-scroll rl-desktop-table">
-            <table class="table rl-roles-table">
-              <thead>
-                <tr>
-                  <th>Pilot</th>
-                  <th class="rl-col-uid">Handset UID</th>
-                  <th>Global director</th>
-                  <th>Event director access</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${pilots
-                  .map((p) => {
-                    const isGlobal = globalSet.has(p.slotIndex);
-                    const uid = formatUidColons(p.elrsRadioUid || "");
-                    let eventsCellHtml = "";
-                    if (isGlobal) {
-                      eventsCellHtml = `<span class="race-state-pill is-review">All races &amp; practice sessions</span>`;
-                    } else if (events.length === 0) {
-                      eventsCellHtml = `<span class="rl-muted-note">No races or practice sessions created yet</span>`;
-                    } else {
-                      eventsCellHtml = `<div class="rl-event-chips">${events
-                        .map((ev) => {
-                          const assigned =
-                            ev.directorSlots.includes(p.slotIndex) ||
-                            (cfg.eventDirectors[ev.key] ?? []).includes(p.slotIndex);
-                          const kindTag = ev.kind === "race" ? "Race" : "Practice";
-                          return `
-                            <button
-                              type="button"
-                              class="rl-event-chip${assigned ? " is-active" : ""}"
-                              data-rl-event-key="${esc(ev.key)}"
-                              data-rl-pilot-slot="${p.slotIndex}"
-                              aria-pressed="${assigned ? "true" : "false"}"
-                              title="${assigned ? `Revoke director role on ${ev.name}` : `Grant director role on ${ev.name}`}"
-                            >
-                              ${assigned ? icons.check(13) : ""}
-                              <span class="rl-event-chip-kind">${kindTag}</span>
-                              <span>${esc(ev.name)}</span>
-                            </button>`;
-                        })
-                        .join("")}</div>`;
-                    }
-                    const isOnline = onlineSlots.has(p.slotIndex);
-                    return `
-                      <tr data-rl-role-pilot="${p.slotIndex}">
-                        <td>
-                          <div class="rl-pilot-cell">
-                            <span
-                              class="dot rl-pilot-led ${isOnline ? "is-live" : "is-flat"}"
-                              style="--c:${esc(p.color || "#64748b")}"
-                              title="${isOnline ? "Online" : "Offline"}"
-                              aria-label="${isOnline ? "Online" : "Offline"}"
-                            ></span>
-                            <strong class="rl-pilot-name">${esc(p.callsign)}</strong>
-                          </div>
-                        </td>
-                        <td class="rl-col-uid">${this.renderUidCell(uid, `role:${p.slotIndex}`)}</td>
-                        <td>
-                          <label class="switch" aria-label="Global director for ${esc(p.callsign)}">
-                            <input
-                              type="checkbox"
-                              data-rl-global-dir="${p.slotIndex}"
-                              ${isGlobal ? "checked" : ""}
-                            />
-                            <span></span>
-                          </label>
-                        </td>
-                        <td>${eventsCellHtml}</td>
-                      </tr>`;
-                  })
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
-          ${mobileRolesPillsHtml}`;
-
-    return `
-      <div class="card card-flush">
-        ${bodyHtml}
-      </div>
-      <div class="pilot-dir-mobile-editor-wrap rl-mobile-drawer-wrap">${this.renderDirectorRolesMobileDrawer(pilots, events, globalSet, onlineSlots)}</div>`;
-  }
-
   private renderMessageModal(): string {
     if (!this.modalTarget) return "";
     const holdSafety = this.store.radioLink.config.holdAlertsWhenArmed;
@@ -1263,53 +868,18 @@ export class RadioLinkView extends Component {
       }
       this.drawerClosing = false;
       this.mobileSelectedRadioKey = null;
-      this.mobileSelectedRoleSlot = null;
     }
     this.renderedSig = this.computeSig();
     const rows = this.buildFleetRows();
-    const events = this.buildEventsList();
-
-    const topBarHtml = `
-      <div class="races-page-topbar radiolink-page-topbar">
-        <div class="rc-topbar-side is-left" aria-hidden="true"></div>
-        <div class="rc-topleft-bar">
-          <div class="sched-lineup-wrap rc-topleft-scroll-wrap">
-            <div class="rc-topleft-seg sched-lineup" role="tablist" aria-label="Radio Link workspace mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected="${this.activeTab === "radios" ? "true" : "false"}"
-                class="rc-topleft-btn rc-mode-btn ${this.activeTab === "radios" ? "is-active" : ""}"
-                data-rl-tab="radios"
-              >
-                ${handsetIcon(15)}<span>Connected radios</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected="${this.activeTab === "roles" ? "true" : "false"}"
-                class="rc-topleft-btn rc-mode-btn ${this.activeTab === "roles" ? "is-active" : ""}"
-                data-rl-tab="roles"
-              >
-                ${icons.marshal(15)}<span>Director roles</span>
-              </button>
-            </div>
-          </div>
-        </div>
-        <div class="rc-topbar-side is-right" aria-hidden="true"></div>
-      </div>`;
 
     this.el.innerHTML = `
-      <div class="radiolink-page" data-rl-subtab="${this.activeTab}">
-        ${topBarHtml}
-        <div class="radiolink-stack">
-          ${
-            this.activeTab === "radios"
-              ? this.renderConnectedRadiosPanel(rows)
-              : this.renderDirectorRolesPanel(events)
-          }
-        </div>
-        ${this.renderMessageModal()}
+      <div class="settings">
+        <section class="settings-section is-single-col">
+          <div class="radiolink-stack">
+            ${this.renderConnectedRadiosPanel(rows)}
+          </div>
+          ${this.renderMessageModal()}
+        </section>
       </div>`;
   }
 }

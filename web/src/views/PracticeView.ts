@@ -53,6 +53,10 @@ import { openConfirmModal } from "../widgets/ConfirmModal";
 import { openConfirmPreemptModal } from "../widgets/ConfirmPreemptModal";
 import { openPilotElrsModal } from "../widgets/PilotElrsModal";
 import {
+  isPilotEventDirector,
+  resolvePilotLinkScope,
+} from "../types/radio_link";
+import {
   computePilotBestMetrics,
   renderEmpty,
   renderSectionCapsuleIcon,
@@ -1847,10 +1851,14 @@ export class PracticeView extends Component {
     if (elrsPilotBtn && !elrsPilotBtn.disabled) {
       const slotIndex = Number(elrsPilotBtn.dataset.openPilotElrs);
       if (slotIndex > 0) {
+        const sess = this.store.selectedPracticeSession;
         openPilotElrsModal({
           slotIndex,
           store: this.store,
           api: this.api,
+          directorContext: sess
+            ? { kind: "practice", id: sess.sessionId, name: sess.name || "Practice" }
+            : undefined,
         });
       }
       return;
@@ -3451,14 +3459,28 @@ export class PracticeView extends Component {
                             compact: true,
                           })
                         : "";
-                      const inactiveChLabel = formatBandChannelShort(gp.band, gp.channel) || "No ch";
+                      const inactiveChLabel = formatBandChannelShort(gp.band, gp.channel);
                       const hasElrs = Boolean(gp.elrsGogglesUid || gp.elrsRadioUid);
                       const hasDualElrs = Boolean(
                         gp.elrsGogglesUid && gp.elrsRadioUid && gp.elrsRadioUid !== gp.elrsGogglesUid
                       );
+                      const dirSess = this.store.selectedPracticeSession;
+                      const linkTitle = resolvePilotLinkScope(
+                        Boolean(this.store.elrsBackpack?.enabled ?? true),
+                        Boolean(this.store.radioLink?.config?.enabled)
+                      ).title;
+                      const isDirector = isPilotEventDirector(
+                        this.store.radioLink?.config?.eventDirectors,
+                        "practice",
+                        dirSess?.sessionId,
+                        gp.slotIndex,
+                        dirSess?.directorSlotIndex,
+                        dirSess?.directorRadioUid,
+                        gp.elrsRadioUid || gp.elrsGogglesUid
+                      );
                       const elrsTitle = hasElrs
-                        ? `ELRS Backpack (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
-                        : `Configure ELRS Backpack for ${callsign}`;
+                        ? `${linkTitle} (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
+                        : `Configure ${linkTitle} for ${callsign}`;
                       return `
                         <div
                           class="practice-pop-row practice-toggle-row ${isActiveInSession ? "is-active-pilot" : ""}"
@@ -3470,9 +3492,16 @@ export class PracticeView extends Component {
                             <span class="dot ${isActiveInSession && sess.active && !sess.paused && this.store.raceArmed ? "is-live" : "is-off"}" style="--c:${esc(color)}"></span>
                             <span class="practice-pop-name">${esc(callsign)}</span>
                             ${
+                              isActiveInSession && sp?.radioArmed
+                                ? `<span class="badge badge-good mono" title="Armed on EdgeTX Radio — receiving live RF lap attribution">ARMED</span>`
+                                : isActiveInSession && (sp?.sharedCount ?? 0) > 1
+                                  ? `<span class="badge mono" title="Sharing channel — arm radio CH5 to claim RF lap attribution">SHARED</span>`
+                                  : ""
+                            }
+                            ${
                               laps > 0
                                 ? `<span class="note mono">${laps} lap${laps === 1 ? "" : "s"}</span>`
-                                : !isActiveInSession
+                                : !isActiveInSession && inactiveChLabel
                                   ? `<span class="note mono">${inactiveChLabel}</span>`
                                   : ""
                             }
@@ -3480,12 +3509,12 @@ export class PracticeView extends Component {
                           <div class="practice-pop-row-actions">
                             <button
                               type="button"
-                              class="pilot-elrs-btn is-icon is-compact ${hasElrs ? "is-configured" : ""}"
+                              class="pilot-elrs-btn is-icon is-compact ${hasElrs ? "is-configured" : ""} ${isDirector ? "is-director" : ""}"
                               data-open-pilot-elrs="${gp.slotIndex}"
                               data-elrs-configured="${hasElrs ? "true" : "false"}"
                               data-elrs-dual="${hasDualElrs ? "true" : "false"}"
-                              title="${esc(elrsTitle)}"
-                              aria-label="Configure ELRS Backpack for ${esc(callsign)}"
+                              title="${esc(isDirector ? `Director · ${elrsTitle}` : elrsTitle)}"
+                              aria-label="Configure ${esc(linkTitle)} for ${esc(callsign)}${isDirector ? " (Director)" : ""}"
                             >${icons.elrs(19)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>
                             ${
                               isActiveInSession
@@ -3560,7 +3589,9 @@ export class PracticeView extends Component {
     const lapsKey = Array.from(lapCountsBySlot.entries())
       .map(([k, v]) => `${k}=${v}`)
       .join(",");
-    const fullSig = `${this.pilotPopoverOpen ? "open" : "closed"}:${sess.sessionId}:${assignedKey}:${globalKey}:${lapsKey}`;
+    const evDirKey = (this.store.radioLink?.config?.eventDirectors?.[`practice:${sess.sessionId}`] ?? []).join(".");
+    const linkCfgKey = `${this.store.elrsBackpack?.enabled ? 1 : 0}:${this.store.radioLink?.config?.enabled ? 1 : 0}`;
+    const fullSig = `${this.pilotPopoverOpen ? "open" : "closed"}:${sess.sessionId}:${sess.directorSlotIndex ?? 0}:${sess.directorRadioUid ?? ""}:${evDirKey}:${linkCfgKey}:${assignedKey}:${globalKey}:${lapsKey}`;
     if (fullSig === this.lastPopoverSig) return;
     this.lastPopoverSig = fullSig;
 
@@ -3657,7 +3688,9 @@ export class PracticeView extends Component {
     const lapsKey = Array.from(lapCountsBySlot.entries())
       .map(([k, v]) => `${k}=${v}`)
       .join(",");
-    const fullSig = `mobile-pilots:${sess.sessionId}:${assignedKey}:${globalKey}:${lapsKey}:${sess.active ? 1 : 0}:${sess.paused ? 1 : 0}:${this.store.raceArmed ? 1 : 0}`;
+    const evDirKey = (this.store.radioLink?.config?.eventDirectors?.[`practice:${sess.sessionId}`] ?? []).join(".");
+    const linkCfgKey = `${this.store.elrsBackpack?.enabled ? 1 : 0}:${this.store.radioLink?.config?.enabled ? 1 : 0}`;
+    const fullSig = `mobile-pilots:${sess.sessionId}:${sess.directorSlotIndex ?? 0}:${sess.directorRadioUid ?? ""}:${evDirKey}:${linkCfgKey}:${assignedKey}:${globalKey}:${lapsKey}:${sess.active ? 1 : 0}:${sess.paused ? 1 : 0}:${this.store.raceArmed ? 1 : 0}`;
     if (fullSig === this.lastMobilePilotsSig && host.querySelector(".practice-pilot-popover")) {
       return;
     }

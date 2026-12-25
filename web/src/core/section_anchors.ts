@@ -16,11 +16,10 @@ function slugifyHeading(text: string): string {
 }
 
 function isVerticalSectionRoute(route: RouteId): boolean {
-  return route !== "races" && route !== "practice" && route !== "gatecam" && route !== "radio-link";
+  return route !== "races" && route !== "practice" && route !== "gatecam";
 }
 
 const GATECAM_SUBTAB_SLUGS = new Set(["live", "passes", "review", "stats", "settings"]);
-const RADIOLINK_SUBTAB_SLUGS = new Set(["radios", "roles"]);
 
 const SECTION_ANCHOR_ALIASES: Readonly<Record<string, readonly string[]>> = {
   rules: ["timing-rules"],
@@ -107,9 +106,6 @@ const SECTION_ANCHOR_ALIASES: Readonly<Record<string, readonly string[]>> = {
 
 function isSubTabOnlyAnchor(route: RouteId, anchor: string): boolean {
   if (route === "gatecam" && GATECAM_SUBTAB_SLUGS.has(anchor.trim().toLowerCase())) {
-    return true;
-  }
-  if (route === "radio-link" && RADIOLINK_SUBTAB_SLUGS.has(anchor.trim().toLowerCase())) {
     return true;
   }
   if (route === "practice") {

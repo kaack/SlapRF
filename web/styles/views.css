@@ -35375,39 +35375,8 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 /* ============================================================================
-   Radio Link View (#/radio-link) — matches Practice & Races full-bleed top strip
+   Radio Link View (#/radio-link)
    ============================================================================ */
-@media (min-width: 861px) {
-  .outlet:has(> .view:not([hidden]) .radiolink-page) {
-    padding: 0 0 48px;
-  }
-
-  .outlet:has(> .view:not([hidden]) .radiolink-page) > .view:not([hidden]) {
-    max-width: none;
-    width: 100%;
-    margin: 0;
-  }
-
-  .radiolink-stack {
-    width: min(calc(100% - 36px), 960px);
-    max-width: 960px;
-    margin: 0 auto;
-    box-sizing: border-box;
-  }
-}
-
-.radiolink-page {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  min-width: 0;
-  gap: 16px;
-}
-
-.radiolink-page-topbar {
-  width: 100%;
-}
-
 .radiolink-stack {
   display: flex;
   flex-direction: column;
@@ -35420,24 +35389,6 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-}
-
-@media (max-width: 860px) {
-  .radiolink-page {
-    gap: 10px;
-  }
-
-  .radiolink-page-topbar {
-    width: 100%;
-    margin: 0;
-    justify-content: stretch;
-  }
-
-  .radiolink-page-topbar .rc-topleft-bar {
-    width: 100%;
-    margin: 0;
-    justify-content: stretch;
-  }
 }
 
 .rl-panel-head {

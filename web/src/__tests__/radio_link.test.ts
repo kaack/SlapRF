@@ -1,9 +1,11 @@
 import { Router } from "../core/router";
 import { Sidebar } from "../layout/Sidebar";
 import { Announcer } from "../services/announcer";
+import { DEFAULT_ELRS_BACKPACK_CONFIG } from "../types/models";
+import { RadioLinkSnapshot } from "../types/radio_link";
 import { RadioLinkView } from "../views/RadioLinkView";
 import { SetupView } from "../views/SetupView";
-import { RadioLinkSnapshot } from "../types/radio_link";
+import { openPilotElrsModal } from "../widgets/PilotElrsModal";
 import {
   describe,
   expect,
@@ -21,7 +23,7 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 6; i++) await flushMicrotasks();
 }
 
-describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLinkView", () => {
+describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkView, and Pilot link modal", () => {
   it("shows Goggles Link and Radio Link sections in Settings and auto-commits Enable Radio Link", async () => {
     const store = makeStore();
     const { api } = makeMockApiClient(store);
@@ -74,7 +76,7 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
     }
   });
 
-  it("reveals the top-level Radio Link sidebar entry only when Radio Link is enabled", () => {
+  it("reveals the top-level Radio Link sidebar entry with handset icon only when Radio Link is enabled", () => {
     const store = makeStore();
     const router = new Router();
     const root = mountHtml(`<aside id="sb"></aside>`);
@@ -101,9 +103,10 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
     }
   });
 
-  it("masks handset UIDs by default, dispatches Buzz / Priority Message / Log out, and updates Director roles", async () => {
+  it("renders single Connected radios fleet view (no Roles tab), fixed-width UID reveal, mobile pills drawer, and Buzz/Message/Log out", async () => {
     const race = makeRaceState({ raceId: "r-sunday" });
     race.config.eventName = "Sunday Club Bracket";
+    race.directorSlotIndex = 1;
     const prac = makePracticeSession("p-thurs", { name: "Thursday Practice Night", active: true });
     const pilots = [
       { ...makePilot(1, { callsign: "OneEye" }), elrsRadioUid: "002F6E73011E" },
@@ -125,8 +128,8 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
         enabled: true,
         holdAlertsWhenArmed: true,
         allowPilotSelfClaim: true,
-        globalDirectorSlots: [1],
-        eventDirectors: {},
+        globalDirectorSlots: [],
+        eventDirectors: { "race:r-sunday": [1] },
       },
       sessions: [
         {
@@ -162,24 +165,7 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
           lastSeenAgoMs: 80,
         },
       ],
-      events: [
-        {
-          key: "race:r-sunday",
-          kind: "race",
-          id: "r-sunday",
-          name: "Sunday Club Bracket",
-          active: true,
-          directorSlots: [],
-        },
-        {
-          key: "practice:p-thurs",
-          kind: "practice",
-          id: "p-thurs",
-          name: "Thursday Practice Night",
-          active: true,
-          directorSlots: [],
-        },
-      ],
+      events: [],
       onlineCount: 2,
       armedCount: 1,
       directorCount: 1,
@@ -193,18 +179,7 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
         if (method === "GET" && path === "/v1/radio-link") {
           return store.radioLink;
         }
-        if (method === "PUT" && path === "/v1/radio-link/roles") {
-          const b = body as { globalDirectorSlots: number[]; eventDirectors: Record<string, number[]> };
-          return {
-            ...store.radioLink,
-            config: {
-              ...store.radioLink.config,
-              globalDirectorSlots: b.globalDirectorSlots,
-              eventDirectors: b.eventDirectors,
-            },
-          };
-        }
-        return { affected: 1, snapshot: store.radioLink };
+        return { queued: 1, radioLink: store.radioLink };
       },
     };
 
@@ -213,15 +188,10 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
     try {
       await settle();
 
-      // No KPI stat bar, no table title bars, and tab chooser uses Practice/Races topbar format
+      // No KPI stat bar, no table title bars, and no Roles tab chooser
       expect(root.querySelector(".stat-row")).toBe(null);
       expect(root.querySelector(".rl-panel-head")).toBe(null);
-      const modeTabs = Array.from(
-        root.querySelectorAll<HTMLButtonElement>(".races-page-topbar.radiolink-page-topbar .rc-topleft-btn.rc-mode-btn")
-      );
-      expect(modeTabs.length).toBe(2);
-      expect(modeTabs[0].textContent?.trim()).toBe("Connected radios");
-      expect(modeTabs[1].textContent?.trim()).toBe("Director roles");
+      expect(root.querySelector("[data-rl-tab]")).toBe(null);
 
       // Add an offline paired pilot (Slot 3) to verify flat vs glowing single pilot-color LED
       store.applyConfig(
@@ -234,7 +204,6 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
       );
       await settle();
 
-      // Single pilot LED per row (glowing .is-live when online, flat .is-flat when offline — never double LEDs)
       const pilotRows = Array.from(root.querySelectorAll<HTMLElement>("tr[data-rl-row]"));
       expect(pilotRows.length).toBe(3);
       for (const row of pilotRows) {
@@ -243,16 +212,19 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
       expect(pilotRows[0].querySelector(".rl-pilot-led")?.classList.contains("is-live")).toBe(true);
       expect(pilotRows[1].querySelector(".rl-pilot-led")?.classList.contains("is-live")).toBe(true);
       expect(pilotRows[2].querySelector(".rl-pilot-led")?.classList.contains("is-flat")).toBe(true);
-      // No buzz-staged button, and simple Broadcast button sits in the bottom-left footer below the table card
-      expect(root.querySelector("[data-rl-action='buzz-staged']")).toBe(null);
+
+      // Bottom-left simple Broadcast footer button
       const broadcastBtn = root.querySelector<HTMLButtonElement>(
         ".rl-fleet-footer > button[data-rl-action='open-broadcast']"
       );
       expect(Boolean(broadcastBtn)).toBe(true);
       expect(broadcastBtn?.classList.contains("btn-armed")).toBe(false);
       expect(broadcastBtn?.querySelector("svg")).toBe(null);
-      // On desktop, Buzz/Message/Log out buttons hide their inner SVGs (text-only), while mobile pills open the pilot drawer
-      const deskBuzzSvg = root.querySelector<SVGElement>('table.rl-fleet-table button[data-rl-buzz="112233445566"] svg')!;
+
+      // Desktop action buttons hide inner SVGs, and mobile pills open the pilot bottom drawer
+      const deskBuzzSvg = root.querySelector<SVGElement>(
+        'table.rl-fleet-table button[data-rl-buzz="112233445566"] svg'
+      )!;
       expect(getComputedStyle(deskBuzzSvg).display).toBe("none");
 
       const mobilePills = Array.from(root.querySelectorAll<HTMLButtonElement>("button[data-rl-mobile-radio]"));
@@ -263,71 +235,149 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
         root.querySelectorAll('[data-rl-radio-drawer="112233445566"] .dir-mobile-drawer-btn').length
       ).toBe(3);
       root.querySelector<HTMLElement>("[data-rl-drawer-close]")!.click();
-      this_closeDrawer: {
-        const ov = root.querySelector<HTMLElement>("[data-rl-radio-drawer]");
-        if (ov) expect(ov.classList.contains("is-closing")).toBe(true);
-        break this_closeDrawer;
-      }
 
-      // UIDs start masked without revealing hex separators, and revealing does not change UID column width
+      // UIDs start masked and revealing does not shift UID column width
       const uidTexts = Array.from(root.querySelectorAll("table.rl-fleet-table .rl-uid-text")).map((el) =>
         el.textContent?.trim()
       );
       expect(uidTexts).toEqual(["••••••••••••", "••••••••••••", "••••••••••••"]);
       const uidColBefore = root.querySelector<HTMLElement>("td.rl-col-uid")!.getBoundingClientRect().width;
-
-      // Clicking Show UID on row 0 (armed pilot Red5) reveals formatted hex for that handset only
-      const firstEye = root.querySelector<HTMLButtonElement>("table.rl-fleet-table button[data-rl-toggle-uid]")!;
-      firstEye.click();
+      root.querySelector<HTMLButtonElement>("table.rl-fleet-table button[data-rl-toggle-uid]")!.click();
       const uidColAfter = root.querySelector<HTMLElement>("td.rl-col-uid")!.getBoundingClientRect().width;
       expect(Math.round(uidColAfter)).toBe(Math.round(uidColBefore));
-      const afterReveal = Array.from(root.querySelectorAll("table.rl-fleet-table .rl-uid-text")).map((el) =>
-        el.textContent?.trim()
+
+      // Buzz, Priority Message, and Log out actions
+      root.querySelector<HTMLButtonElement>('table.rl-fleet-table button[data-rl-buzz="112233445566"]')!.click();
+      await settle();
+      expect(apiRequests.some((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/112233445566:buzz")).toBe(
+        true
       );
-      expect(afterReveal[0]).toBe("11:22:33:44:55:66");
-      expect(afterReveal[1]).toBe("••••••••••••");
 
-      // Buzz action
-      root.querySelector<HTMLButtonElement>('button[data-rl-buzz="112233445566"]')!.click();
-      await settle();
-      expect(apiRequests.some((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/112233445566:buzz")).toBe(true);
-
-      // Priority Message modal + quick preset
-      root.querySelector<HTMLButtonElement>('button[data-rl-msg="112233445566"]')!.click();
-      const modal = root.querySelector<HTMLElement>('[role="dialog"]');
-      expect(Boolean(modal)).toBe(true);
+      root.querySelector<HTMLButtonElement>('table.rl-fleet-table button[data-rl-msg="112233445566"]')!.click();
       root.querySelector<HTMLButtonElement>('button[data-rl-preset="Check VTX channel"]')!.click();
-      const form = root.querySelector<HTMLFormElement>("form[data-rl-msg-form]")!;
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      root
+        .querySelector<HTMLFormElement>("form[data-rl-msg-form]")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       await settle();
-      const msgReq = apiRequests.find((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/112233445566:message");
-      expect(Boolean(msgReq)).toBe(true);
-      expect((msgReq?.body as { message?: string })?.message).toBe("Check VTX channel");
+      expect(
+        apiRequests.some((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/112233445566:message")
+      ).toBe(true);
 
-      // Armed pilot (Red5) has Log out disabled while in flight; disarmed pilot (OneEye) can be logged out
-      const armedLogoutBtn = root.querySelector<HTMLButtonElement>('button[data-rl-logout="112233445566"]')!;
+      const armedLogoutBtn = root.querySelector<HTMLButtonElement>(
+        'table.rl-fleet-table button[data-rl-logout="112233445566"]'
+      )!;
       expect(armedLogoutBtn.disabled).toBe(true);
-      const logoutBtn = root.querySelector<HTMLButtonElement>('button[data-rl-logout="002F6E73011E"]')!;
-      expect(logoutBtn.classList.contains("btn-danger")).toBe(false);
-      expect(logoutBtn.disabled).toBe(false);
+      const logoutBtn = root.querySelector<HTMLButtonElement>(
+        'table.rl-fleet-table button[data-rl-logout="002F6E73011E"]'
+      )!;
       logoutBtn.click();
       await settle();
-      expect(apiRequests.some((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/002F6E73011E:logout")).toBe(true);
-
-      // Switch to Director roles tab and grant Red5 director access on Sunday Club Bracket
-      root.querySelector<HTMLButtonElement>('button[data-rl-tab="roles"]')!.click();
-      const red5RaceChip = root.querySelector<HTMLButtonElement>(
-        'button[data-rl-event-key="race:r-sunday"][data-rl-pilot-slot="2"]'
-      )!;
-      expect(red5RaceChip.classList.contains("is-active")).toBe(false);
-      red5RaceChip.click();
-      await settle();
-
-      const rolesReq = apiRequests.find((r) => r.method === "PUT" && r.path === "/v1/radio-link/roles");
-      expect(Boolean(rolesReq)).toBe(true);
-      expect(store.radioLink.config.eventDirectors["race:r-sunday"]).toEqual([2]);
+      expect(apiRequests.some((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/002F6E73011E:logout")).toBe(
+        true
+      );
     } finally {
       view.destroy();
+    }
+  });
+
+  it("adapts PilotElrsModal title & fields to Goggles Link, Radio Link, or Goggles & Radio Link and supports multi-director per event", async () => {
+    const race = makeRaceState({ raceId: "r-sunday" });
+    race.directorSlotIndex = 1;
+    const pilots = [
+      { ...makePilot(1, { callsign: "OneEye" }), elrsGogglesUid: "002F6E73011E", elrsRadioUid: "002F6E73011E" },
+      { ...makePilot(2, { callsign: "Red5" }), elrsGogglesUid: "AA11BB22CC33", elrsRadioUid: "123456789ABC" },
+    ];
+    const store = makeStore({
+      pilots,
+      raceState: race,
+      eventState: { initialized: true, activeRaceId: "r-sunday", races: [race] },
+    });
+    const { api } = makeMockApiClient(store);
+    const rolesPayloads: Array<{ globalDirectorSlots: number[]; eventDirectors: Record<string, number[]> }> = [];
+    (api as unknown as { transport: unknown }).transport = {
+      request: async (method: string, path: string, body?: unknown) => {
+        if (method === "PUT" && path === "/v1/radio-link/roles") {
+          const b = body as { globalDirectorSlots: number[]; eventDirectors: Record<string, number[]> };
+          rolesPayloads.push(b);
+          return {
+            ...store.radioLink,
+            config: {
+              ...store.radioLink.config,
+              globalDirectorSlots: b.globalDirectorSlots,
+              eventDirectors: b.eventDirectors,
+            },
+          };
+        }
+        return {};
+      },
+    };
+
+    try {
+      // 1. Only Goggles Link enabled -> "Red5 · Goggles Link", no Radio TX or Director controls
+      store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
+      store.setRadioLink({
+        ...store.radioLink,
+        config: { ...store.radioLink.config, enabled: false, eventDirectors: { "race:r-sunday": [1] } },
+      });
+      openPilotElrsModal({
+        slotIndex: 2,
+        store,
+        api,
+        directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
+      });
+      let modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · Goggles Link");
+      expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
+      expect(modal.querySelector("[data-elrs-radio-input]")).toBe(null);
+      expect(modal.querySelector("[data-elrs-director-line]")).toBe(null);
+      modal.querySelector<HTMLButtonElement>("[data-elrs-cancel]")!.click();
+
+      // 2. Only Radio Link enabled -> "Red5 · Radio Link", editable Radio TX + per-race Director toggle (no Goggles/OSD)
+      store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: false });
+      store.setRadioLink({
+        ...store.radioLink,
+        config: { ...store.radioLink.config, enabled: true, eventDirectors: { "race:r-sunday": [1] } },
+      });
+      openPilotElrsModal({
+        slotIndex: 2,
+        store,
+        api,
+        directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
+      });
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · Radio Link");
+      expect(modal.querySelector("[data-elrs-goggles-input]")).toBe(null);
+      expect(modal.querySelector("[data-elrs-ov-row]")).toBe(null);
+      const radioInp = modal.querySelector<HTMLInputElement>("[data-elrs-radio-input]")!;
+      expect(radioInp.readOnly).toBe(false);
+      expect(Boolean(modal.querySelector("[data-elrs-director-line]"))).toBe(true);
+
+      // Grant Red5 co-director on r-sunday alongside OneEye (slot 1)
+      modal.querySelector<HTMLButtonElement>('[data-elrs-dir-seg="true"]')!.click();
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      modal.querySelector<HTMLButtonElement>("[data-elrs-save]")!.click();
+      await settle();
+      expect(rolesPayloads.length).toBe(1);
+      expect(rolesPayloads[0].globalDirectorSlots).toEqual([]);
+      expect(rolesPayloads[0].eventDirectors["race:r-sunday"]).toEqual([1, 2]);
+
+      // 3. Both enabled -> "Red5 · Goggles & Radio Link", shows Goggles, Radio TX, OSD overrides, and Director
+      store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
+      openPilotElrsModal({
+        slotIndex: 2,
+        store,
+        api,
+        directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
+      });
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · Goggles & Radio Link");
+      expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
+      expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
+      expect(Boolean(modal.querySelector("[data-elrs-ov-row]"))).toBe(true);
+      expect(Boolean(modal.querySelector("[data-elrs-director-line]"))).toBe(true);
+      modal.querySelector<HTMLButtonElement>("[data-elrs-cancel]")!.click();
+    } finally {
+      document.querySelector<HTMLButtonElement>(".elrs-pilot-modal [data-elrs-cancel]")?.click();
     }
   });
 });

@@ -12,7 +12,8 @@ import {
 import { ApiClient } from "../services/api_client";
 import { sharedMultiGPService } from "../services/multigp_service";
 import { AppStore } from "../state/store";
-import { PilotSlot } from "../types/models";
+import { DEFAULT_ELRS_BACKPACK_CONFIG, PilotSlot } from "../types/models";
+import { resolvePilotLinkScope } from "../types/radio_link";
 import { openMultiGPErrorModal } from "./MultiGPRaceModals";
 import { openPilotElrsModal } from "./PilotElrsModal";
 import { showToast } from "./Toast";
@@ -727,6 +728,11 @@ export class PilotSlotsEditor extends Component {
     const shouldAnimateEntry = this.lastOpenedDrawerSlot !== p.slotIndex;
     this.lastOpenedDrawerSlot = p.slotIndex;
 
+    const linkScope = resolvePilotLinkScope(
+      Boolean((this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG).enabled),
+      Boolean(this.store.radioLink?.config?.enabled)
+    );
+
     const options = renderMultiBandSelectOptionsHtml({
       selectedBand: p.band,
       selectedChannel: p.channel,
@@ -776,8 +782,8 @@ export class PilotSlotsEditor extends Component {
               class="btn btn-ghost dir-mobile-drawer-btn"
               data-open-pilot-elrs="${p.slotIndex}"
               data-elrs-configured="${p.elrsGogglesUid || p.elrsRadioUid ? "true" : "false"}"
-              aria-label="ELRS Backpack for ${esc(p.callsign)}"
-            >${icons.elrs(15)}<span>ELRS Backpack</span></button>
+              aria-label="${esc(linkScope.title)} for ${esc(p.callsign)}"
+            >${icons.elrs(15)}<span>${esc(linkScope.title)}</span></button>
             <button
               type="button"
               class="btn btn-ghost dir-mobile-drawer-btn"
@@ -838,8 +844,14 @@ export class PilotSlotsEditor extends Component {
 
     const elrsBtn = overlay.querySelector<HTMLButtonElement>("[data-open-pilot-elrs]");
     if (elrsBtn) {
+      const linkTitle = resolvePilotLinkScope(
+        Boolean((this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG).enabled),
+        Boolean(this.store.radioLink?.config?.enabled)
+      ).title;
       elrsBtn.dataset.elrsConfigured = p.elrsGogglesUid || p.elrsRadioUid ? "true" : "false";
-      elrsBtn.setAttribute("aria-label", `ELRS Backpack for ${p.callsign}`);
+      elrsBtn.setAttribute("aria-label", `${linkTitle} for ${p.callsign}`);
+      const lbl = elrsBtn.querySelector("span");
+      if (lbl) lbl.textContent = linkTitle;
     }
 
     const delBtn = overlay.querySelector<HTMLButtonElement>("[data-remove-pilot]");
@@ -857,6 +869,11 @@ export class PilotSlotsEditor extends Component {
     pilotLiveLocked: boolean,
     isExactMatch = false
   ): string {
+    const linkScope = resolvePilotLinkScope(
+      Boolean((this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG).enabled),
+      Boolean(this.store.radioLink?.config?.enabled)
+    );
+
     const options = renderMultiBandSelectOptionsHtml({
       selectedBand: p.band,
       selectedChannel: p.channel,
@@ -867,9 +884,13 @@ export class PilotSlotsEditor extends Component {
     const hasElrs = Boolean(p.elrsGogglesUid || p.elrsRadioUid);
     const hasDualElrs = Boolean(p.elrsGogglesUid && p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid);
     const hasOverrides = Boolean(p.elrsOverrides && Object.keys(p.elrsOverrides).length > 0);
+    const linkTitle = resolvePilotLinkScope(
+      Boolean((this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG).enabled),
+      Boolean(this.store.radioLink?.config?.enabled)
+    ).title;
     const elrsTitle = hasElrs
-      ? `ELRS Backpack (${p.elrsGogglesUid ? `Goggles ${formatElrsUidColon(p.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(p.elrsRadioUid)}` : ""}${hasOverrides ? " · Custom settings" : ""})`
-      : `Configure ELRS Backpack for ${p.callsign}`;
+      ? `${linkTitle} (${p.elrsGogglesUid ? `Goggles ${formatElrsUidColon(p.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(p.elrsRadioUid)}` : ""}${hasOverrides ? " · Custom settings" : ""})`
+      : `Configure ${linkTitle} for ${p.callsign}`;
 
     return `
       <form class="slot-row has-remove ${isExactMatch ? "is-exact-match" : ""}" data-pilot="${p.slotIndex}">

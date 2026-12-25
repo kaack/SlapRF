@@ -750,11 +750,7 @@ export class TopBar extends Component {
                                 ? "SlapRF PoE / Network Hub (:5480), LAN discovery, 2.4 GHz ESP-NOW Spokes, and live 5.8 GHz RSSI"
                               : meta.subtitle;
 
-    const hideTopLevelSubtitle =
-      meta.id === "races" ||
-      meta.id === "practice" ||
-      meta.id === "gatecam" ||
-      meta.id === "radio-link";
+    const hideTopLevelSubtitle = meta.id === "races" || meta.id === "practice" || meta.id === "gatecam";
     const titleMarkup =
       this.activeCrumbItems.length > 0
         ? `<nav class="${breadcrumbClass}" ${breadcrumbAttr} aria-label="${esc(breadcrumbAria)}">

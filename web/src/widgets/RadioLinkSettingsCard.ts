@@ -154,7 +154,7 @@ export class RadioLinkSettingsCard extends Component {
 
         <div class="option-row">
           <div>
-            <div class="option-title">Handset fleet &amp; director roles</div>
+            <div class="option-title">Connected handsets</div>
             <div class="option-sub">
               ${snap.onlineCount} online now · ${pairedPilots} paired in <a href="#/pilots" class="rc-inline-link">Pilots</a>. Flash custom ESP8285 TX Backpack firmware in Flasher.
             </div>
@@ -173,7 +173,7 @@ export class RadioLinkSettingsCard extends Component {
           <div>
             <div class="option-title">Enable Radio Link</div>
             <div class="option-sub">
-              Show the top-level Radio Link workspace to monitor EdgeTX handsets on venue Wi-Fi, send priority messages or buzz cues, and manage race &amp; practice director permissions.
+              Show the top-level Radio Link workspace to monitor EdgeTX handsets on venue Wi-Fi and send priority messages or buzz cues. Assign per-race or per-practice directors from each event's pilot roster.
             </div>
           </div>
           <label class="switch switch-lg">

@@ -100,6 +100,10 @@ import { openConfirmModal } from "../widgets/ConfirmModal";
 import { openConfirmPreemptModal } from "../widgets/ConfirmPreemptModal";
 import { openPilotElrsModal, openPushVtxModal } from "../widgets/PilotElrsModal";
 import {
+  isPilotEventDirector,
+  resolvePilotLinkScope,
+} from "../types/radio_link";
+import {
   bindFormatDragAndDrop,
   collectFormatStagePositions,
   drawFormatWires,
@@ -4273,6 +4277,9 @@ export class RacesView extends Component {
       race.config.stage2MaxSeeds ?? 0,
       race.totalStages,
       race.activeStageIndex,
+      this.store.elrsBackpack?.enabled ? 1 : 0,
+      this.store.radioLink?.config?.enabled ? 1 : 0,
+      (this.store.radioLink?.config?.eventDirectors?.[`race:${race.raceId ?? ""}`] ?? []).join("."),
       race.qualifyingComplete ? 1 : 0,
       race.stage2SeededEarly ? 1 : 0,
       race.canStartStage2 ? 1 : 0,
@@ -9635,11 +9642,18 @@ export class RacesView extends Component {
 
       const hasElrs = Boolean(gp?.elrsGogglesUid || gp?.elrsRadioUid);
       const hasDualElrs = Boolean(gp?.elrsGogglesUid && gp?.elrsRadioUid && gp.elrsRadioUid !== gp.elrsGogglesUid);
-      const dirUidHex = (race.directorRadioUid ?? "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
-      const gpUidHex = (gp?.elrsRadioUid || gp?.elrsGogglesUid || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
-      const isDirector = Boolean(
-        (race.directorSlotIndex && race.directorSlotIndex === pilot.slotIndex) ||
-          (dirUidHex && gpUidHex && dirUidHex === gpUidHex)
+      const linkTitle = resolvePilotLinkScope(
+        Boolean(this.store.elrsBackpack?.enabled ?? true),
+        Boolean(this.store.radioLink?.config?.enabled)
+      ).title;
+      const isDirector = isPilotEventDirector(
+        this.store.radioLink?.config?.eventDirectors,
+        "race",
+        race.raceId,
+        pilot.slotIndex,
+        race.directorSlotIndex,
+        race.directorRadioUid,
+        gp?.elrsRadioUid || gp?.elrsGogglesUid
       );
       const elrsBtnHtml = gp
         ? `<button
@@ -9651,11 +9665,11 @@ export class RacesView extends Component {
             title="${esc(
               `${isDirector ? "Director · " : ""}${
                 hasElrs
-                  ? `ELRS Backpack (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
-                  : `Configure ELRS Backpack for ${pilot.callsign}`
+                  ? `${linkTitle} (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
+                  : `Configure ${linkTitle} for ${pilot.callsign}`
               }`
             )}"
-            aria-label="Configure ELRS Backpack for ${esc(pilot.callsign)}${isDirector ? " (Director)" : ""}"
+            aria-label="Configure ${esc(linkTitle)} for ${esc(pilot.callsign)}${isDirector ? " (Director)" : ""}"
           >${icons.elrs(19)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>`
         : "";
 
