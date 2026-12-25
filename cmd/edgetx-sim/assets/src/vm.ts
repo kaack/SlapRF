@@ -1866,6 +1866,7 @@ export class VirtualEdgeTXHandsetVM {
           w.__slaprfNumT = 0;
           if (!phrase) return;
           try {
+            window.speechSynthesis.cancel();
             const utt = new SpeechSynthesisUtterance(phrase);
             utt.rate = 1.18;
             window.speechSynthesis.speak(utt);

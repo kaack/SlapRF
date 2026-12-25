@@ -653,9 +653,9 @@ local function parseMainPage(d)
   end
   lastVtxSeq = vSeq
   me.laps = d[36] or 0
-  if me.lastAnnouncedLaps == nil or me.laps < me.lastAnnouncedLaps then
+  if me.lastAnnouncedLaps == nil or me.laps == 0 then
     me.lastAnnouncedLaps = me.laps
-  elseif me.laps > me.lastAnnouncedLaps then
+  elseif me.laps ~= me.lastAnnouncedLaps then
     me.lastAnnouncedLaps = me.laps
     if tab == 1 and me.raceConfirmed and not claimMode and me.lastCs > 0 then
       _P.announceLap(me.lastCs, me.pbCs, me.laps)
@@ -1341,7 +1341,8 @@ local function pollTelemetry()
     end
   end
   local flyingLive = (tab == 1 and me.raceConfirmed and not claimMode and _P.getLapAudioMode() > 0 and (me.heatRunning or isQuadArmed()))
-  local pollPeriod = kbMode and 90 or (fastScan and 55 or (qUrgent and 6 or (warmPg and 10 or (flyingLive and 12 or 40))))
+  if flyingLive then warmPg = nil end
+  local pollPeriod = kbMode and 90 or (fastScan and 55 or (qUrgent and 6 or (flyingLive and 12 or (warmPg and 10 or 40))))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local pid, rawOff
