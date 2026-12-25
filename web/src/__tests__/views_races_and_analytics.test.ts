@@ -453,7 +453,7 @@ describe("views/RacesView — Directory, Per-Canvas Lock State & Race Control Hi
       const noTimerRace = {
         ...stagedRace,
         trackInitialized: true,
-        trackSnapshot: [{ ...store.nodes[0], role: "start_finish" as const, assignedTimerId: 0, online: false }],
+        trackSnapshot: [{ ...store.nodes[0], role: "START_FINISH" as const, assignedTimerId: 0, online: false }],
       };
       store.hydrate({
         ...storeSnapshotFrom(store),
@@ -472,6 +472,22 @@ describe("views/RacesView — Directory, Per-Canvas Lock State & Race Control Hi
       expect(calls.filter((c) => c.method === "raceControl" && c.args[0] === "start").length).toBe(prevStartCalls);
       modal!.querySelector<HTMLButtonElement>("[data-modal-cancel]")?.click();
       await flushMicrotasks();
+
+      // With an online timer mapped to the START_FINISH gate, clicking "Start Heat" proceeds without blocking
+      const readyTimerRace = {
+        ...stagedRace,
+        trackInitialized: true,
+        trackSnapshot: [{ ...store.nodes[0], role: "START_FINISH" as const, assignedTimerId: 1, online: true }],
+      };
+      store.hydrate({
+        ...storeSnapshotFrom(store),
+        raceState: readyTimerRace,
+        eventState: { initialized: true, activeRaceId: readyTimerRace.raceId!, races: [readyTimerRace] },
+      });
+      cockpit().querySelector<HTMLButtonElement>("[data-ctrl='start']")!.click();
+      await flushMicrotasks();
+      expect(document.querySelector(".slaprf-modal-backdrop")).toBeNull();
+      expect(calls.filter((c) => c.method === "raceControl" && c.args[0] === "start").length).toBe(prevStartCalls + 1);
 
       // Clicking the jump-to-editor arrow button focuses the heat in the Configure editor tab
       const jumpBtn = cockpit().querySelector<HTMLButtonElement>("[data-race-act='focus-heat-graph']")!;

@@ -4603,7 +4603,7 @@ export class RacesView extends Component {
     race: RaceTournamentState
   ): { title: string; messageHtml: string; warningHtml: string } | null {
     const gates = this.store.raceNodes(race).nodes;
-    const startGates = gates.filter((g) => g.role === "start_finish");
+    const startGates = gates.filter((g) => String(g.role ?? "").toUpperCase() === "START_FINISH");
     const hasMappedStartGate = startGates.some((g) => (g.assignedTimerId ?? 0) > 0);
     const hasOnlineStartGate = startGates.some((g) => {
       const tid = g.assignedTimerId ?? 0;
