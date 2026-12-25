@@ -10,7 +10,10 @@ import {
 } from "../services/radio_link_api";
 import { AppStore } from "../state/store";
 import { PilotSlot } from "../types/models";
-import { RadioHandsetSession } from "../types/radio_link";
+import {
+  formatBandChannelCode,
+  RadioHandsetSession,
+} from "../types/radio_link";
 import { showToast } from "../widgets/Toast";
 
 interface FleetRow {
@@ -19,24 +22,20 @@ interface FleetRow {
   slotIndex: number;
   callsign: string;
   color: string;
+  channelCode: string;
   online: boolean;
   armed: boolean;
-  cadenceLabel: string;
   isDirector: boolean;
   remoteAddr: string;
-  lastSeenAgoMs: number;
-  hasSeen: boolean;
 }
 
-function formatRelativeAge(lastSeenAgoMs: number, hasSeen: boolean): string {
-  if (!hasSeen) return "Never polled";
-  const sec = Math.max(0, Math.round(lastSeenAgoMs / 1000));
-  if (sec < 2) return "Just now";
-  if (sec < 60) return `${sec}s ago`;
-  const min = Math.round(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const hr = Math.round(min / 60);
-  return `${hr}h ago`;
+function resolveKnownChannelCode(pilot?: PilotSlot, fallbackCode?: string): string {
+  const trimmed = (fallbackCode ?? "").trim();
+  if (trimmed && trimmed !== "—" && trimmed.toUpperCase() !== "OFF") {
+    return trimmed;
+  }
+  if (!pilot || !pilot.channel || pilot.channel <= 0) return "";
+  return formatBandChannelCode(pilot.band, pilot.channel) || "";
 }
 
 function stripUidSeparators(uid: string): string {
@@ -186,11 +185,6 @@ export class RadioLinkView extends Component {
       if (slot > 0) seenSlots.add(slot);
       if (cleanUid) seenUids.add(cleanUid);
       const targetKey = cleanUid || `slot:${slot}`;
-      let cadenceLabel = "2 Hz";
-      if (s.pollIntervalMs && s.pollIntervalMs > 0) {
-        const hz = Math.max(1, Math.min(20, Math.round(1000 / s.pollIntervalMs)));
-        cadenceLabel = `${hz} Hz`;
-      }
       rows.push({
         targetKey,
         uidDisplay,
@@ -200,13 +194,11 @@ export class RadioLinkView extends Component {
           pilot?.callsign ||
           (slot > 0 ? `Pilot ${slot}` : "Unassigned handset"),
         color: s.color || pilot?.color || "#64748b",
+        channelCode: resolveKnownChannelCode(pilot, s.channelCode),
         online: Boolean(s.online),
         armed: Boolean(s.online && s.armed),
-        cadenceLabel,
         isDirector: Boolean(s.isDirector || this.isPilotAnyEventDirector(slot, cleanUid)),
-        remoteAddr: s.remoteIp || "",
-        lastSeenAgoMs: s.lastSeenAgoMs || 0,
-        hasSeen: Boolean(s.lastSeenAt || s.lastSeenAgoMs > 0 || s.online),
+        remoteAddr: (s.remoteIp || "").trim(),
       });
     };
 
@@ -224,13 +216,11 @@ export class RadioLinkView extends Component {
         slotIndex: p.slotIndex,
         callsign: p.callsign,
         color: p.color || "#64748b",
+        channelCode: resolveKnownChannelCode(p),
         online: false,
         armed: false,
-        cadenceLabel: "",
         isDirector: this.isPilotAnyEventDirector(p.slotIndex, cleanUid),
         remoteAddr: "",
-        lastSeenAgoMs: 0,
-        hasSeen: false,
       });
     }
 
@@ -258,7 +248,7 @@ export class RadioLinkView extends Component {
       rows
         .map(
           (r) =>
-            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.cadenceLabel}:${r.isDirector ? 1 : 0}`
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.channelCode}:${r.remoteAddr}:${r.isDirector ? 1 : 0}`
         )
         .join("|"),
       this.store.pilots.map((p) => `${p.slotIndex}:${p.callsign}:${p.elrsRadioUid ?? ""}`).join("|"),
@@ -539,13 +529,6 @@ export class RadioLinkView extends Component {
     }
     const shouldAnimateEntry = this.lastOpenedRadioKey !== r.targetKey;
     this.lastOpenedRadioKey = r.targetKey;
-    const linkFacts: string[] = [];
-    if (r.online) {
-      if (r.cadenceLabel) linkFacts.push(r.cadenceLabel);
-      if (r.remoteAddr) linkFacts.push(r.remoteAddr);
-    } else {
-      linkFacts.push(formatRelativeAge(r.lastSeenAgoMs, r.hasSeen));
-    }
     const logoutTitle = r.armed
       ? "Disarm CH5 before signing out handset"
       : `Log out ${r.callsign}`;
@@ -574,10 +557,11 @@ export class RadioLinkView extends Component {
                 title="${r.online ? "Online" : "Offline"}"
               ></span>
               <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
+              ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
               ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
             </div>
             <div class="pilot-dir-mobile-editor-head-actions">
-              <span class="rl-link-meta mono">${esc(linkFacts.join(" · "))}</span>
+              ${r.remoteAddr ? `<span class="rl-link-meta mono">${esc(r.remoteAddr)}</span>` : ""}
             </div>
           </div>
           <div class="pilot-dir-mobile-grid">
@@ -641,6 +625,7 @@ export class RadioLinkView extends Component {
                          style="--c:${esc(r.color)}"
                        ></span>
                        <span class="pilot-dir-mobile-pill-name">${esc(r.callsign)}</span>
+                       ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
                        ${r.isDirector ? `<span class="badge pilot-elrs-badge mono">DIR</span>` : ""}
                      </button>`;
                  })
@@ -665,13 +650,6 @@ export class RadioLinkView extends Component {
               <tbody>
                 ${rows
                   .map((r) => {
-                    const linkFacts: string[] = [];
-                    if (r.online) {
-                      if (r.cadenceLabel) linkFacts.push(r.cadenceLabel);
-                      if (r.remoteAddr) linkFacts.push(r.remoteAddr);
-                    } else {
-                      linkFacts.push(formatRelativeAge(r.lastSeenAgoMs, r.hasSeen));
-                    }
                     const logoutTitle = r.armed
                       ? "Disarm CH5 before signing out handset"
                       : `Log out ${r.callsign}`;
@@ -686,13 +664,14 @@ export class RadioLinkView extends Component {
                               aria-label="${r.online ? "Online" : "Offline"}"
                             ></span>
                             <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
+                            ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
                             ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
                           </div>
                         </td>
                         <td class="rl-col-uid">${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
                         <td>
                           <div class="rl-link-cell">
-                            <span class="rl-link-meta mono">${esc(linkFacts.join(" · "))}</span>
+                            <span class="rl-link-meta mono">${esc(r.remoteAddr || "—")}</span>
                           </div>
                         </td>
                         <td class="rl-col-actions">

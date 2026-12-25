@@ -194,11 +194,11 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
       expect(root.querySelector(".rl-panel-head")).toBe(null);
       expect(root.querySelector("[data-rl-tab]")).toBe(null);
 
-      // Add an offline paired pilot (Slot 3) to verify flat vs glowing single pilot-color LED
+      // Add an offline paired pilot (Slot 3) with no channel assigned (channel: 0)
       store.applyConfig(
         [
           ...pilots,
-          { ...makePilot(3, { callsign: "Viper" }), elrsRadioUid: "223344556677" },
+          { ...makePilot(3, { callsign: "Viper", channel: 0 }), elrsRadioUid: "223344556677" },
         ],
         store.nodes,
         store.detectedTimers
@@ -228,22 +228,26 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
       )!;
       expect(getComputedStyle(deskBuzzSvg).display).toBe("none");
 
-      // No VTX channel badges anywhere in Radio Link (table, mobile pills, or mobile drawer)
+      // Channel badge renders right after pilot name when known (omitted when unknown), and Link column shows IP only (no Hz / age)
       expect(
         Array.from(root.querySelectorAll("table.rl-fleet-table th")).map((th) => th.textContent?.trim())
       ).toEqual(["Pilot", "UID", "Link", "Actions"]);
-      expect(root.querySelector(".rl-link-cell .badge")).toBe(null);
+      expect(pilotRows[0].querySelector(".rl-pilot-cell .badge.mono")?.textContent?.trim()).toBe("R3");
+      expect(pilotRows[1].querySelector(".rl-pilot-cell .badge.mono")?.textContent?.trim()).toBe("R1");
+      expect(pilotRows[2].querySelector(".rl-pilot-cell .badge.mono")).toBe(null);
+      const linkCells = pilotRows.map((row) => row.querySelector(".rl-link-cell")?.textContent?.trim());
+      expect(linkCells).toEqual(["192.168.4.28", "192.168.4.21", "—"]);
 
       const mobilePills = Array.from(root.querySelectorAll<HTMLButtonElement>("button[data-rl-mobile-radio]"));
       expect(mobilePills.length).toBe(3);
-      for (const pill of mobilePills) {
-        expect(pill.textContent).not.toContain("R1");
-        expect(pill.textContent).not.toContain("R3");
-      }
+      expect(mobilePills[0].querySelector(".badge.mono")?.textContent?.trim()).toBe("R3");
+      expect(mobilePills[1].querySelector(".badge.mono")?.textContent?.trim()).toBe("R1");
+      expect(mobilePills[2].querySelector(".badge.mono")).toBe(null);
       mobilePills[0].click();
       const drawer = root.querySelector<HTMLElement>('[data-rl-radio-drawer="112233445566"]')!;
       expect(Boolean(drawer)).toBe(true);
-      expect(drawer.querySelector(".pilot-dir-mobile-editor-head-actions .badge")).toBe(null);
+      expect(drawer.querySelector(".pilot-dir-mobile-editor-title .badge.mono")?.textContent?.trim()).toBe("R3");
+      expect(drawer.querySelector(".pilot-dir-mobile-editor-head-actions")?.textContent?.trim()).toBe("192.168.4.28");
       // 2-column unmasked Handset UID row in mobile drawer (no eye button, plain formatted UID)
       expect(Boolean(drawer.querySelector("[data-rl-drawer-uid-row]"))).toBe(true);
       expect(drawer.querySelector("[data-rl-toggle-uid]")).toBe(null);
