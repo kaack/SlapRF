@@ -2263,8 +2263,8 @@ local function drawStats()
     local ry = curY
     if r.isMe then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
     local fl = SMLSIZE + (r.isMe and INVERS or 0)
-    local maxNm = (r.rank >= 10) and 6 or 7
-    lcd.drawText(2, ry + 1, string.format("#%d %s", r.rank, clipStr(r.name, maxNm)), fl)
+    local maxNm = (r.rank >= 10) and 7 or 8
+    lcd.drawText(2, ry + 1, string.format("%d %s", r.rank, clipStr(r.name, maxNm)), fl)
     lcd.drawText(lapX, ry + 1, fmtCs1(r.pbCs), fl + RIGHT)
     lcd.drawText(rw - 2, ry + 1, fmtCs1(r.metricCs), fl + RIGHT)
     curY = curY + 10
