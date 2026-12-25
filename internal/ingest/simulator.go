@@ -150,6 +150,7 @@ type TrackSimulator struct {
 	mu                  sync.Mutex
 	engine              *tracker.Engine
 	running             bool
+	loopStarted         bool
 	speedMultiplier     int
 	autoPracticeEvents  bool
 	prewarming          bool
@@ -725,7 +726,15 @@ func (s *TrackSimulator) Prewarm(d time.Duration) {
 }
 
 // Start launches the 50 Hz simulation loop (20 ms tick interval).
+// Calling Start multiple times is a safe no-op once the loop is running.
 func (s *TrackSimulator) Start() {
+	s.mu.Lock()
+	if s.loopStarted {
+		s.mu.Unlock()
+		return
+	}
+	s.loopStarted = true
+	s.mu.Unlock()
 	go s.loop()
 }
 

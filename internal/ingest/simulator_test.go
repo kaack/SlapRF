@@ -882,6 +882,47 @@ func TestSimDeleteTimersLeavingOneUnflashedSurvivesReloadAndRestoreDemo(t *testi
 	}
 }
 
+func TestSimulatorStartIsIdempotent(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := NewTrackSimulator(eng)
+	sim.SetRunning(true)
+	sim.SetSpeedMultiplier(1)
+
+	// Calling Start() multiple times (e.g. startup + POST /v1/sim:seedUx) must not spawn
+	// duplicate 50 Hz loop goroutines that double/triple real-time flight speed.
+	sim.Start()
+	sim.Start()
+	sim.Start()
+	defer sim.Stop()
+
+	// Measure how many steps advance over 300ms (~15 ticks at 50 Hz; 3 loops would run ~45 ticks).
+	sim.mu.Lock()
+	startPos := sim.pilotStates[0].trackPosMeters
+	sim.pilotStates[0].status = domain.SimStatusFlying
+	baseSpeed := sim.pilotStates[0].baseSpeedMps
+	sim.mu.Unlock()
+
+	time.Sleep(300 * time.Millisecond)
+
+	sim.mu.Lock()
+	endPos := sim.pilotStates[0].trackPosMeters
+	trackLen := sim.trackLengthMeters
+	sim.mu.Unlock()
+
+	dist := endPos - startPos
+	if dist < 0 {
+		dist += trackLen
+	}
+	// At 1x for 300ms, distance should be roughly 0.30 * baseSpeed (allow generous 0.10..0.55s window
+	// for speed variance and CI scheduling jitter, well below 2x = 0.60s or 3x = 0.90s).
+	maxExpected := baseSpeed * 0.55
+	if dist > maxExpected {
+		t.Fatalf("simulator advanced %.2fm in 300ms (baseSpeed=%.2fm/s, maxExpected=%.2fm) — duplicate loop goroutines likely running",
+			dist, baseSpeed, maxExpected)
+	}
+}
+
+
 
 
 

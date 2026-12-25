@@ -294,6 +294,7 @@ func (s *Server) handleSimSeedUx(w http.ResponseWriter, r *http.Request) {
 	if s.simulator != nil {
 		s.simulator.SetSpeedMultiplier(1)
 		s.simulator.Start()
+		s.simulator.SetRunning(true)
 	}
 	s.simEngine.SeedUXSimDataset()
 	s.logSimAction("", "Hydrated pre-generated UX verification simulator dataset")
