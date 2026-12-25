@@ -1442,7 +1442,7 @@ local function drawColorUI(now)
           local sub = r.isPractice
             and string.format("%s  |  %d pilots  |  %d laps", stTxt, r.pilots, r.metric)
             or (r.generated and string.format("%s  |  %d pilots  |  %d heats", stTxt, r.pilots, r.metric) or string.format("%s  |  %d pilots", stTxt, r.pilots))
-          lcd.drawText(38, cy + 30, sub, C_MUTED + SMLSIZE)
+          lcd.drawText(24, cy + 30, sub, C_MUTED + SMLSIZE)
           local kTxt = r.isPractice and "PRACTICE" or "RACE"
           local kCol = r.isPractice and C_PAUSE or C_ACCENT
           local kBg  = r.isPractice and C_PAUSE_BG or C_ACC_BG
