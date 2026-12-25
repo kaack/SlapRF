@@ -1873,8 +1873,17 @@ export class VirtualEdgeTXHandsetVM {
         }, 40);
       },
       playFile: (path) => {
-        if (this.soundMuted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+        if (this.soundMuted || typeof window === "undefined") return;
         const p = String(path || "");
+        const m = /([^/\\]+\.wav)$/i.exec(p);
+        if (m && typeof Audio !== "undefined") {
+          try {
+            const a = new Audio("/api/snd/" + encodeURIComponent(m[1]));
+            a.play().catch(() => {});
+            return;
+          } catch (_) { /* fall back below */ }
+        }
+        if (!("speechSynthesis" in window)) return;
         const phrase = p.indexOf("ann_on") >= 0 ? "Announcer on"
           : (p.indexOf("ann_off") >= 0 ? "Announcer off" : "");
         if (!phrase) return;
