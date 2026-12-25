@@ -1733,19 +1733,19 @@ function M.drawProfile(ctx)
   local uidStr = ctx.uid or ""
   ctx.drawPill(380, 6, 92, 24, paired and "PAIRED" or "UNPAIRED", paired and C.GOOD or C.TEXT2, paired and C.GOOD_BG or C.SURF2, paired and C.GOOD_BORD or C.BORDER, C.SURF)
 
-  ctx.drawBox(8, 42, LCD_W - 16, 92, C.SURF, C.BORDER, 8)
-  lcd.drawText(22, 48, ctx.name or "Pilot", C.TEXT + MIDSIZE)
+  ctx.drawBox(8, 46, LCD_W - 16, 122, C.SURF, C.BORDER, 8)
+  lcd.drawText(22, 58, ctx.name or "Pilot", C.TEXT + MIDSIZE)
   if paired then
     local ch = (ctx.ch and ctx.ch ~= "") and ctx.ch or "--"
     local hasCh = (ch ~= "--" and ch ~= "PIT")
-    ctx.drawPill(382, 49, 78, 22, ch, hasCh and C.CH_FG or C.MUTED, hasCh and C.CH_BG or C.SURF2, hasCh and C.CH_BD or C.BORDER, C.SURF)
+    ctx.drawPill(382, 57, 78, 24, ch, hasCh and C.CH_FG or C.MUTED, hasCh and C.CH_BG or C.SURF2, hasCh and C.CH_BD or C.BORDER, C.SURF)
   end
-  lcd.drawText(22, 84, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
-  lcd.drawText(22, 104, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
+  lcd.drawText(22, 102, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
+  lcd.drawText(22, 124, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
 
   if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
-  ctx.addActionBtn(8, 148, 228, 50, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
-  ctx.addActionBtn(244, 148, 228, 50, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
+  ctx.addActionBtn(8, 180, 228, 56, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
+  ctx.addActionBtn(244, 180, 228, 56, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
 end
 
 -- Non-interactive full-width bottom banner replacing action buttons while CH5 is ARMED.

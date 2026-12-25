@@ -2149,35 +2149,32 @@ local function drawColorUI(now)
         { "Settings",  _P.lapAudioLabel(),    function() _P.cancelPilotSettingsEdit(); navTo(6) end, "MENU_SETTINGS" },
       }
     end
-    local visMenu = 5
     local menuTotal = #menuRows
-    local maxMSc = math.max(0, menuTotal - visMenu)
-    me.menuScroll = math.max(0, math.min(maxMSc, me.menuScroll or 0))
+    me.menuScroll = 0
     me.menuTotal = menuTotal
-    local hasMBar = (menuTotal > visMenu)
-    local rowW = hasMBar and 454 or (LCD_W - 16)
+    local compact6 = (menuTotal >= 6)
+    local rowY0 = compact6 and 40 or 42
+    local rowH  = compact6 and 30 or 36
+    local stepY = compact6 and 34 or 41
+    local barPad = compact6 and 5 or 7
+    local barH  = compact6 and 20 or 22
+    local rowRad = compact6 and 6 or 7
+    local rowW = LCD_W - 16
     if focusIdx == 0 then focusIdx = #buttons + 1 end
-    for i = 1, math.min(visMenu, menuTotal - me.menuScroll) do
-      local mr = menuRows[me.menuScroll + i]
-      local ry = 42 + (i - 1) * 41
+    for i = 1, menuTotal do
+      local mr = menuRows[i]
+      local ry = rowY0 + (i - 1) * stepY
       local idx = #buttons + 1
       local actFn = mr[3]
       local titleTxt, badgeTxt = mr[1], mr[2]
       local function paintRow(foc)
-        drawBox(8, ry, rowW, 36, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 7)
-        lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_SURF2)
-        lcd.drawText(24, vcenter(ry, 36, FH_STD), titleTxt, C_TEXT + BOLD)
-        lcd.drawText(8 + rowW - 12, vcenter(ry, 36, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
+        drawBox(8, ry, rowW, rowH, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, rowRad)
+        lcd.drawFilledRectangle(14, ry + barPad, 3, barH, foc and C_ACCENT or C_SURF2)
+        lcd.drawText(24, vcenter(ry, rowH, FH_STD), titleTxt, C_TEXT + BOLD)
+        lcd.drawText(8 + rowW - 12, vcenter(ry, rowH, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
       end
-      buttons[idx] = { x = 8, y = ry, w = rowW, h = 36, label = titleTxt, target = mr[4], isMenuRow = true, rowPos = i, repaint = paintRow, action = function() savedMenuFocus = idx; actFn() end }
+      buttons[idx] = { x = 8, y = ry, w = rowW, h = rowH, label = titleTxt, target = mr[4], repaint = paintRow, action = function() savedMenuFocus = idx; actFn() end }
       paintRow(focusIdx == idx)
-    end
-    if hasMBar then
-      local bx, by, bw, bh = 467, 42, 4, 200
-      lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
-      local thumbH = math.max(24, math.floor((bh - 2) * visMenu / menuTotal))
-      local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * me.menuScroll / math.max(1, maxMSc))
-      lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C_BORD_HI)
     end
 
   elseif tab == 1 then
