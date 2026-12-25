@@ -8120,6 +8120,13 @@ html[data-theme="light"] .flasher-hub-link .segmented button.is-active {
   line-height: 1;
 }
 
+.sim-pilot-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .sim-status-badge {
   display: inline-flex;
   align-items: center;
@@ -15806,15 +15813,25 @@ button.bkt-port.is-out-bottom.is-active .bkt-port-handle {
   touch-action: none;
   background: var(--bg);
 }
-.races-canvas::before {
-  content: "";
+.races-canvas > .rc-grid-bg {
   position: absolute;
   inset: -24px;
   pointer-events: none;
   z-index: 0;
   background: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.055) 1.15px, transparent 0) 0 0 / 20px 20px;
-  transform: var(--rc-grid-tx, translate3d(0, 0, 0));
   will-change: transform;
+  contain: strict;
+}
+.races-canvas.is-zooming .rc-world,
+.races-canvas.is-panning .rc-world {
+  pointer-events: none;
+}
+.races-canvas.is-zooming [data-rc-hud],
+.races-canvas.is-zooming .rc-topleft-seg,
+.races-canvas.is-panning [data-rc-hud],
+.races-canvas.is-panning .rc-topleft-seg {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 .races-canvas.tool-pan,
 .races-canvas.is-space-pan {
@@ -15901,6 +15918,7 @@ button.bkt-port.is-out-bottom.is-active .bkt-port-handle {
   cursor: grab;
   box-sizing: border-box;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+  contain: layout style;
 }
 .bkt-round-node.is-rc-node.is-dragging-node {
   will-change: transform;
@@ -18310,6 +18328,27 @@ button.bkt-meta-pill.is-unconnected:hover {
   flex-direction: row;
   justify-content: flex-end;
   align-items: center;
+}
+.rc-setting-row .switch input:focus,
+.rc-setting-row .switch input:focus-visible {
+  outline: none;
+}
+.rc-setting-row .switch span::after {
+  background: var(--text-3);
+}
+.rc-setting-row .switch input:checked + span {
+  background: #3f4654;
+  border-color: #6b7280;
+}
+.rc-setting-row .switch input:checked + span::after {
+  background: var(--text);
+}
+html[data-theme="light"] .rc-setting-row .switch input:checked + span {
+  background: #4b5563;
+  border-color: #374151;
+}
+html[data-theme="light"] .rc-setting-row .switch input:checked + span::after {
+  background: #ffffff;
 }
 .rc-setting-control > .input {
   width: 100%;
@@ -35061,6 +35100,12 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   height: 27px;
   width: 27px;
   padding: 0;
+}
+
+.pilot-elrs-btn.is-icon.is-director,
+.pilot-elrs-btn.is-icon.is-director:hover {
+  opacity: 1;
+  color: var(--info);
 }
 
 .pilot-elrs-count {

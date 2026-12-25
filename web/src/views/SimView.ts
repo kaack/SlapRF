@@ -1513,7 +1513,7 @@ export class SimView extends Component {
   private renderCourse(simState: SimState | null): void {
     const walkerActive = simState?.trackWalkerActive ?? false;
     const walkerSec = simState?.trackWalkerSecLeft ?? 0;
-    const pilots = (simState?.pilots ?? []).filter((p) => p.enabled && p.channel > 0);
+    const pilots = this.resolveActiveSimPilots(simState).filter((p) => p.channel > 0);
     const nodes = this.orderedNodes;
     const isLapRF = isLapRFMode(this.store.timingHardwareMode);
     const isRH = isRotorHazardMode(this.store.timingHardwareMode);
@@ -1802,8 +1802,58 @@ export class SimView extends Component {
     }
   }
 
+  private isSimPilotArmed(p: SimPilotState): boolean {
+    const rs = this.store.raceState;
+    const pracActive = Boolean(this.store.activePracticeSession && !this.store.activePracticeSession.paused);
+    const raceLive = Boolean(rs && rs.lifecycle === "active" && !pracActive);
+    if (raceLive && rs) {
+      const activeHeat = rs.heats.find((h) => h.id === rs.activeHeatId);
+      if (!activeHeat || (activeHeat.state !== "countdown" && activeHeat.state !== "running")) {
+        return false;
+      }
+      const seat = activeHeat.seats.find((s) => s.pilotSlotIndex === p.slotIndex);
+      return Boolean(
+        seat &&
+          seat.status !== "finished" &&
+          seat.status !== "dnf" &&
+          seat.status !== "dq" &&
+          seat.status !== "dns"
+      );
+    }
+    return (
+      (p.status === "FLYING" || p.status === "AVOIDING" || p.status === "LANDING") &&
+      p.speedMph > 0.5
+    );
+  }
+
+  private resolveActiveSimPilots(simState: SimState | null): SimPilotState[] {
+    const all = simState?.pilots ?? [];
+    const rs = this.store.raceState;
+    const pracActive = Boolean(this.store.activePracticeSession && !this.store.activePracticeSession.paused);
+    const raceLive = Boolean(rs && rs.lifecycle === "active" && !pracActive);
+    if (raceLive && rs) {
+      const activeHeat = rs.heats.find((h) => h.id === rs.activeHeatId);
+      if (activeHeat && activeHeat.seats.length > 0) {
+        const bySlot = new Map<number, SimPilotState>();
+        for (const p of all) bySlot.set(p.slotIndex, p);
+        const out: SimPilotState[] = [];
+        for (const seat of activeHeat.seats) {
+          if (seat.pilotSlotIndex <= 0) continue;
+          const p = bySlot.get(seat.pilotSlotIndex);
+          if (!p) continue;
+          const ch = p.channel > 0 ? p.channel : seat.channel;
+          const band = p.channel > 0 ? p.band : seat.band;
+          const freq = p.channel > 0 ? p.frequencyMhz : seat.frequencyMhz;
+          out.push({ ...p, enabled: true, band, channel: ch, frequencyMhz: freq });
+        }
+        if (out.length > 0) return out;
+      }
+    }
+    return all.filter((p) => p.enabled);
+  }
+
   private renderPilots(simState: SimState | null): void {
-    const activePilots = (simState?.pilots ?? []).filter((p) => p.enabled);
+    const activePilots = this.resolveActiveSimPilots(simState);
 
     const structSig = activePilots
       .map((p) => `${p.slotIndex}:${p.callsign}:${p.color}:${p.band ?? 1}:${p.channel}`)
@@ -1815,6 +1865,7 @@ export class SimView extends Component {
       const cards = activePilots
         .map((p: SimPilotState) => {
           const meta = statusMeta(p);
+          const armed = this.isSimPilotArmed(p);
           const chBadge =
             p.channel > 0
               ? formatBandChannelWithFreq(p.band, p.channel, p.frequencyMhz)
@@ -1844,7 +1895,10 @@ export class SimView extends Component {
                   <span class="sim-pilot-name">${esc(p.callsign)}</span>
                   <span class="badge mono">${esc(chBadge)}</span>
                 </div>
-                <span class="sim-status-badge ${meta.badgeClass}" data-pilot-badge="${p.slotIndex}" title="${esc(meta.hint)}">${esc(meta.label)}</span>
+                <div class="sim-pilot-badges">
+                  <span class="sim-status-badge ${armed ? "sim-status-flying" : "sim-status-paused"}" data-pilot-arm="${p.slotIndex}" title="${armed ? "CH5 Armed (flying / countdown)" : "CH5 Disarmed (safe)"}">${armed ? "ARMED" : "DISARMED"}</span>
+                  <span class="sim-status-badge ${meta.badgeClass}" data-pilot-badge="${p.slotIndex}" title="${esc(meta.hint)}">${esc(meta.label)}</span>
+                </div>
               </div>
 
               <div class="sim-pilot-metrics">
@@ -1935,6 +1989,14 @@ export class SimView extends Component {
         setTextIfChanged(badge, meta.label);
         setClassIfChanged(badge, `sim-status-badge ${meta.badgeClass}`);
         if (badge.title !== meta.hint) badge.title = meta.hint;
+      }
+      const armBadge = this.el.querySelector<HTMLElement>(`[data-pilot-arm="${p.slotIndex}"]`);
+      if (armBadge) {
+        const armed = this.isSimPilotArmed(p);
+        const armTitle = armed ? "CH5 Armed (flying / countdown)" : "CH5 Disarmed (safe)";
+        setTextIfChanged(armBadge, armed ? "ARMED" : "DISARMED");
+        setClassIfChanged(armBadge, `sim-status-badge ${armed ? "sim-status-flying" : "sim-status-paused"}`);
+        if (armBadge.title !== armTitle) armBadge.title = armTitle;
       }
       for (const pk of p.packs ?? []) {
         const chip = formatPackStateChip(pk);
