@@ -81,10 +81,42 @@ local function normalizeDirSwitch(raw)
   return "OFF"
 end
 
-local function fmtDirSwitchMono(spec)
+local function splitDirSwitchMono(spec)
   local swName, pos = string.match(tostring(spec or "OFF"), "^(%a+)%s+(%a+)$")
-  if not swName or not pos then return tostring(spec or "OFF") end
-  return swName .. ((pos == "UP") and "^" or ((pos == "MID") and "-" or "v"))
+  if not swName or (pos ~= "UP" and pos ~= "MID" and pos ~= "DN") then
+    return tostring(spec or "OFF"), nil
+  end
+  return swName, pos
+end
+
+-- Draws a symmetric 5x7 switch-position glyph (UP arrow, MID bar, or DN arrow) matching SMLSIZE cap-height.
+local function drawDirSwitchArrowMono(gx, gy, pos, inv)
+  local fl = inv and ERASE or 0
+  if pos == "UP" then
+    lcd.drawLine(gx + 2, gy, gx + 2, gy + 6, SOLID, fl)
+    lcd.drawPoint(gx + 1, gy + 1, fl); lcd.drawPoint(gx + 3, gy + 1, fl)
+    lcd.drawPoint(gx, gy + 2, fl);     lcd.drawPoint(gx + 4, gy + 2, fl)
+  elseif pos == "DN" then
+    lcd.drawLine(gx + 2, gy, gx + 2, gy + 6, SOLID, fl)
+    lcd.drawPoint(gx, gy + 4, fl);     lcd.drawPoint(gx + 4, gy + 4, fl)
+    lcd.drawPoint(gx + 1, gy + 5, fl); lcd.drawPoint(gx + 3, gy + 5, fl)
+  else
+    lcd.drawLine(gx, gy + 3, gx + 4, gy + 3, SOLID, fl)
+  end
+end
+
+local function drawDirSwitchBoxValMono(vx, vw, ty, spec, inv)
+  local swName, pos = splitDirSwitchMono(spec)
+  local tFl = (SMLSIZE or 0) + (inv and INVERS or 0)
+  if not pos then
+    lcd.drawText(vx + math.floor(vw / 2), ty, swName, tFl + CENTER)
+    return
+  end
+  -- 5x7 SMLSIZE advance is 6px/char; swName + 1px gap + 5px arrow = (#swName + 1)*6 - 1 px wide
+  local totalW = (#swName + 1) * 6 - 1
+  local tx = vx + math.floor((vw - totalW) / 2)
+  lcd.drawText(tx, ty, swName, tFl)
+  drawDirSwitchArrowMono(tx + #swName * 6, ty, pos, inv)
 end
 
 local function loadDirSwitches()
@@ -1790,8 +1822,8 @@ local function drawLandingMenu()
     end }
   rows[#rows + 1] = { "Profile",  profBadge,                       function() navTo(4) end }
   loadDirSwitches()
-  local swBadge = (dirSwCache ~= "OFF") and fmtDirSwitchMono(dirSwCache) or ((dirEstopCache ~= "OFF") and fmtDirSwitchMono(dirEstopCache) or "SW")
-  rows[#rows + 1] = { "Settings", swBadge,                         function() dirSwEdit = nil; navTo(10) end }
+  local swRaw = (dirSwCache ~= "OFF") and dirSwCache or ((dirEstopCache ~= "OFF") and dirEstopCache or nil)
+  rows[#rows + 1] = { "Settings", "SW",                            function() dirSwEdit = nil; navTo(10) end, swRaw }
   if unifiedMode then
     rows[#rows + 1] = { "Pilot View", "PILOT", function() switchViewReq = "SWITCH_TO_PILOT" end }
   end
@@ -1811,7 +1843,19 @@ local function drawLandingMenu()
     local foc = addItem(rows[idx][3], st.menuL, i)
     if foc then drawChevron(2, ry + 4) end
     lcd.drawText(8, ry + 1, rows[idx][1], SML)
-    lcd.drawText(rw - 3, ry + 1, rows[idx][2], SML + RIGHT)
+    local swSpec = rows[idx][4]
+    if swSpec then
+      local swN, swP = splitDirSwitchMono(swSpec)
+      if swP then
+        local gx = rw - 8
+        lcd.drawText(gx - 1, ry + 1, swN, SML + RIGHT)
+        drawDirSwitchArrowMono(gx, ry + 1, swP, false)
+      else
+        lcd.drawText(rw - 3, ry + 1, swN, SML + RIGHT)
+      end
+    else
+      lcd.drawText(rw - 3, ry + 1, rows[idx][2], SML + RIGHT)
+    end
   end
   if nRows > vis then
     local th = math.max(8, math.floor(48 * vis / nRows))
@@ -1890,7 +1934,14 @@ end
 local function drawToast(now)
   if now < toastUntil and toastMsg ~= "" then
     lcd.drawFilledRectangle(0, 10, LCD_W, 9, SOLID)
-    lcd.drawText(2, 11, clipStr(toastMsg, 26), SML + INVERS)
+    local pre, swP = string.match(toastMsg, "^(.-%s+S[A-H])%s+(%u+)$")
+    if pre and (swP == "UP" or swP == "MID" or swP == "DN") then
+      local cPre = clipStr(pre, 24)
+      lcd.drawText(2, 11, cPre, SML + INVERS)
+      drawDirSwitchArrowMono(2 + #cPre * 6, 11, swP, true)
+    else
+      lcd.drawText(2, 11, clipStr(toastMsg, 26), SML + INVERS)
+    end
   end
 end
 
@@ -3113,13 +3164,13 @@ local function drawUI(now)
         local sr = sRows[i]
         local ry = 13 + (i - 1) * 13
         local isEd = (dirSwEdit ~= nil and dirSwEdit.which == sr.which)
-        local disp = fmtDirSwitchMono(isEd and dirSwEdit.val or sr.val)
+        local curSpec = isEd and dirSwEdit.val or sr.val
         local foc = addItem(function()
           if dirSwEdit and dirSwEdit.which == sr.which then
             local picked = setDirSwitch(sr.which, dirSwEdit.val)
             dirSwEdit = nil
             if playTone then playTone(picked == "OFF" and 880 or 1560, 45, 0, PLAY_NOW or 0) end
-            setToast(sr.lbl .. " -> " .. fmtDirSwitchMono(picked), 130)
+            setToast(sr.lbl .. " -> " .. picked, 130)
           else
             beginDirSwitchEdit(sr.which)
           end
@@ -3129,10 +3180,10 @@ local function drawUI(now)
         local vx, vw = LCD_W - 44, 42
         if isEd then
           lcd.drawFilledRectangle(vx, ry - 1, vw, 11, SOLID)
-          lcd.drawText(vx + 21, ry + 1, disp, SML + CENTER + INVERS)
+          drawDirSwitchBoxValMono(vx, vw, ry + 1, curSpec, true)
         else
           lcd.drawRectangle(vx, ry - 1, vw, 11, SOLID)
-          lcd.drawText(vx + 21, ry + 1, disp, SML + CENTER)
+          drawDirSwitchBoxValMono(vx, vw, ry + 1, curSpec, false)
         end
       end
       lcd.drawLine(0, 41, LCD_W - 1, 41, DOTTED, 0)
@@ -3209,7 +3260,7 @@ local function handleEvents(event)
       dirSwEdit = nil
       local picked = setDirSwitch(ed.which, ed.val)
       if playTone then playTone(picked == "OFF" and 880 or 1560, 45, 0, PLAY_NOW or 0) end
-      setToast(((ed.which == "estop") and "E-Stop" or "Start/Stop") .. " -> " .. fmtDirSwitchMono(picked), 130)
+      setToast(((ed.which == "estop") and "E-Stop" or "Start/Stop") .. " -> " .. picked, 130)
       return false
     end
   end

@@ -69,14 +69,40 @@ test("rd_mono scrolls past row 5 to Settings (switch bind + Run-only start) and 
 
     nowTick = nowTick + 10
     rd.run(EVT_VIRTUAL_ENTER) -- begin editing Start/Stop
+    local function captureMonoPrims(fn)
+      local pts, lns = {}, {}
+      local origPt, origLn = lcd.drawPoint, lcd.drawLine
+      lcd.drawPoint = function(x, y, fl) pts[#pts + 1] = { x = x, y = y, fl = fl }; return origPt(x, y, fl) end
+      lcd.drawLine = function(x1, y1, x2, y2, p, fl) lns[#lns + 1] = { x1 = x1, y1 = y1, x2 = x2, y2 = y2, fl = fl }; return origLn(x1, y1, x2, y2, p, fl) end
+      local drawn = captureDrawText(fn)
+      lcd.drawPoint, lcd.drawLine = origPt, origLn
+      return drawn, pts, lns
+    end
+
     swVals.sd = 0
     nowTick = nowTick + 10
-    local midScreen = captureDrawText(function() rd.run(0) end)
-    assertContains(midScreen, "SD-", "rd_mono should live-preview SD- without exiting edit mode")
+    local midScreen, midPts, midLns = captureMonoPrims(function() rd.run(0) end)
+    assertContains(midScreen, "SD", "rd_mono live-previews SD on mid flip without exiting edit mode")
+    assertNotContains(midScreen, "SD-", "rd_mono must draw pixel MID bar instead of ASCII -")
+    local sawMidBar = false
+    for _, ln in ipairs(midLns) do
+      if ln.y1 == ln.y2 and (ln.x2 - ln.x1) == 4 and ln.fl == ERASE then sawMidBar = true end
+    end
+    assertTrue(sawMidBar and #midPts == 0, "rd_mono MID switch position draws knocked-out 5px horizontal bar")
+
+    swVals.sd = -1024
+    nowTick = nowTick + 10
+    local upScreen, upPts = captureMonoPrims(function() rd.run(0) end)
+    assertContains(upScreen, "SD", "rd_mono renders switch base name SD without ASCII ^/v")
+    assertNotContains(upScreen, "SD^", "rd_mono must draw pixel UP arrow instead of ASCII ^")
+    assertTrue(#upPts >= 4, "rd_mono UP switch position draws symmetric pixel arrowhead")
+
     swVals.sd = 1024
     nowTick = nowTick + 10
-    local dnScreen = captureDrawText(function() rd.run(0) end)
-    assertContains(dnScreen, "SDv", "rd_mono should live-preview SDv without exiting edit mode")
+    local dnScreen, dnPts = captureMonoPrims(function() rd.run(0) end)
+    assertContains(dnScreen, "SD", "rd_mono live-previews SD on down flip without exiting edit mode")
+    assertNotContains(dnScreen, "SDv", "rd_mono must draw pixel DN arrow instead of ASCII v")
+    assertEq(#dnPts, #upPts, "UP and DN pixel arrowheads must have identical symmetric point counts")
 
     nowTick = nowTick + 10
     rd.run(EVT_VIRTUAL_ENTER) -- commit SD DN
