@@ -2471,13 +2471,13 @@ local function openRaceLifecycleModal()
     { lbl = (life == 0 and "* " or "  ") .. "Active",    fn = function() st.raceLife = 0; sendCmd(K.CMD_RACE_LIFECYCLE, 1, 0, "Race Active", false) end },
     { lbl = (life == 1 and "* " or "  ") .. "Paused",    fn = function() st.raceLife = 1; sendCmd(K.CMD_RACE_LIFECYCLE, 2, 0, "Race Paused", false) end },
     { lbl = (life == 2 and "* " or "  ") .. "Emergency", fn = function() st.raceLife = 2; sendCmd(K.CMD_RACE_LIFECYCLE, 3, 0, "EMERGENCY STOP!", true) end },
-    { lbl = (life == 3) and "Reopen Race" or "End Race", fn = function()
+    { lbl = (life == 3) and "  Reopen Race" or "  End Race", fn = function()
       local arg = (life == 3) and 1 or 4
       sendCmd(K.CMD_RACE_LIFECYCLE, arg, 0, (life == 3) and "Race Reopened" or "Race Completed", false)
     end },
   }
   if st.isOpenQual and life == 0 then
-    items[#items + 1] = { lbl = "End Qualifier", fn = function() sendCmd(K.CMD_RACE_LIFECYCLE, 5, 0, "Qualifier Ended", false) end }
+    items[#items + 1] = { lbl = "  End Qualifier", fn = function() sendCmd(K.CMD_RACE_LIFECYCLE, 5, 0, "Qualifier Ended", false) end }
   end
   modal = { title = "RACE STATUS", sel = math.min(3, life + 1), scroll = 0, items = items }
 end
