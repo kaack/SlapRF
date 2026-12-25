@@ -35415,10 +35415,10 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   min-width: 0;
 }
 
-.rl-fleet-toolbar {
+.rl-fleet-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
 }
 

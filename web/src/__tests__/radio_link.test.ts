@@ -242,6 +242,14 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
       expect(pilotRows[0].querySelector(".rl-pilot-led")?.classList.contains("is-live")).toBe(true);
       expect(pilotRows[1].querySelector(".rl-pilot-led")?.classList.contains("is-live")).toBe(true);
       expect(pilotRows[2].querySelector(".rl-pilot-led")?.classList.contains("is-flat")).toBe(true);
+      // No buzz-staged button, and simple Broadcast button sits in the bottom-left footer below the table card
+      expect(root.querySelector("[data-rl-action='buzz-staged']")).toBe(null);
+      const broadcastBtn = root.querySelector<HTMLButtonElement>(
+        ".rl-fleet-footer > button[data-rl-action='open-broadcast']"
+      );
+      expect(Boolean(broadcastBtn)).toBe(true);
+      expect(broadcastBtn?.classList.contains("btn-armed")).toBe(false);
+      expect(broadcastBtn?.querySelector("svg")).toBe(null);
       expect(Boolean(root.querySelector('button[data-rl-buzz="112233445566"] svg'))).toBe(true);
       expect(Boolean(root.querySelector('button[data-rl-msg="112233445566"] svg'))).toBe(true);
       expect(Boolean(root.querySelector('button[data-rl-logout="002F6E73011E"] svg'))).toBe(true);

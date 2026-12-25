@@ -306,22 +306,6 @@ export class RadioLinkView extends Component {
     return rows;
   }
 
-  private stagedHeatPilotSlots(): { heatLabel: string; slots: number[] } {
-    const race = this.store.ongoingRace ?? this.store.raceState;
-    if (!race || !Array.isArray(race.heats) || race.heats.length === 0) {
-      return { heatLabel: "", slots: [] };
-    }
-    const targetId = race.activeHeatId || race.nextReadyHeatId;
-    const heat =
-      race.heats.find((h) => h.id === targetId) ??
-      race.heats.find((h) => h.state === "pending" || h.state === "countdown" || h.state === "running");
-    if (!heat) return { heatLabel: "", slots: [] };
-    const slots = (heat.seats ?? [])
-      .map((s) => s.pilotSlotIndex)
-      .filter((n) => typeof n === "number" && n > 0);
-    return { heatLabel: heat.shortLabel || heat.name || heat.id, slots };
-  }
-
   private computeSig(): string {
     const snap = this.store.radioLink;
     const events = this.buildEventsList();
@@ -497,22 +481,6 @@ export class RadioLinkView extends Component {
       return;
     }
 
-    if (t.closest("[data-rl-action='buzz-staged']")) {
-      const staged = this.stagedHeatPilotSlots();
-      const target = staged.slots.length > 0 ? "staged" : "all";
-      const msg = staged.heatLabel ? `${staged.heatLabel} staged` : "Report to start line";
-      void buzzRadioHandset(this.api, this.store, target, msg)
-        .then((res) => {
-          showToast(
-            staged.slots.length > 0
-              ? `Buzzed ${res.queued} staged handset${res.queued === 1 ? "" : "s"}${staged.heatLabel ? ` (${staged.heatLabel})` : ""}.`
-              : `Buzzed ${res.queued} online handset${res.queued === 1 ? "" : "s"}.`
-          );
-        })
-        .catch((err) => showToast(err instanceof Error ? err.message : String(err), "error"));
-      return;
-    }
-
     const logoutBtn = t.closest<HTMLButtonElement>("button[data-rl-logout]");
     if (logoutBtn) {
       const target = logoutBtn.dataset.rlLogout || "";
@@ -615,11 +583,6 @@ export class RadioLinkView extends Component {
   }
 
   private renderConnectedRadiosPanel(rows: FleetRow[]): string {
-    const staged = this.stagedHeatPilotSlots();
-    const buzzTitle = staged.heatLabel
-      ? `Buzz staged pilots in ${staged.heatLabel}`
-      : "Buzz all online handsets";
-
     const bodyHtml =
       rows.length === 0
         ? `<div class="empty">No EdgeTX handsets have connected yet. Pair a pilot radio UID in Pilots or open SlapRF Link on venue Wi-Fi.</div>`
@@ -705,23 +668,17 @@ export class RadioLinkView extends Component {
           </div>`;
 
     return `
-      <div class="rl-fleet-toolbar">
-        <button
-          type="button"
-          class="btn btn-sm"
-          data-rl-action="buzz-staged"
-          title="${esc(buzzTitle)}"
-          ${rows.length === 0 ? "disabled" : ""}
-        >${icons.megaphone(14)}<span>Buzz staged heat</span></button>
-        <button
-          type="button"
-          class="btn btn-sm btn-armed"
-          data-rl-action="open-broadcast"
-          ${rows.length === 0 ? "disabled" : ""}
-        >${icons.send(14)}<span>Broadcast</span></button>
-      </div>
       <div class="card card-flush">
         ${bodyHtml}
+      </div>
+      <div class="pilot-dir-mobile-footer rl-fleet-footer">
+        <button
+          type="button"
+          class="btn btn-sm pilot-dir-mgp-btn"
+          data-rl-action="open-broadcast"
+          title="Broadcast priority message to all online handsets"
+          ${rows.length === 0 ? "disabled" : ""}
+        ><span>Broadcast</span></button>
       </div>`;
   }
 
