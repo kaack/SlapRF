@@ -3464,17 +3464,22 @@ local function drawColorUI(now)
       local swCol = hasSeatPilot and _P.pilotColor(resolvePilotSlot(s.name, i)) or C_BORDER
       lcd.drawFilledRectangle(x + 6, y + 8, 3, 28, swCol)
 
-      drawBox(x + 14, y + 8, 34, 28, C_SURF2, C_BORD_HI, 5, C_SURF)
-      lcd.drawText(x + 31, vcenter(y + 8, 28, FH_SML), s.ch, C_TEXT + CENTER + SMLSIZE)
+      drawBox(x + 12, y + 4, 46, 36, C_SURF2, C_BORD_HI, 6, C_SURF)
+      local chTxt = s.ch or "--"
+      if #chTxt <= 2 then
+        lcd.drawText(x + 35, vcenter(y + 4, 36, FH_MID), chTxt, C_TEXT + CENTER + MIDSIZE)
+      else
+        lcd.drawText(x + 35, vcenter(y + 4, 36, FH_STD), chTxt, C_TEXT + CENTER + BOLD)
+      end
 
       local dispNm = fullSeatName(s.name, (st.heatIdx or 1) - 1, i)
       local tTxt, tCol = seatTimeAndCol(s)
       local posVal = (hasSeatPilot and (s.pos or 0) > 0) and s.pos or 0
       local rightTopW = (posVal > 0) and 26 or _P.measureTextW(tTxt, SMLSIZE, false)
-      local nameMaxPx = math.max(56, (cw - 12 - rightTopW - 8) - 56)
-      lcd.drawText(x + 56, y + 5, dispNm == "---" and "---" or _P.clipToPx(dispNm, nameMaxPx, BOLD, true), (dispNm == "---" and C_MUTED or C_TEXT) + BOLD)
+      local nameMaxPx = math.max(52, (cw - 12 - rightTopW - 8) - 64)
+      lcd.drawText(x + 64, y + 5, dispNm == "---" and "---" or _P.clipToPx(dispNm, nameMaxPx, BOLD, true), (dispNm == "---" and C_MUTED or C_TEXT) + BOLD)
       local lapStr = st.targetLaps > 0 and string.format("L%d/%d", s.laps, st.targetLaps) or ("L" .. tostring(s.laps))
-      lcd.drawText(x + 56, y + 24, lapStr, C_MUTED + SMLSIZE)
+      lcd.drawText(x + 64, y + 24, lapStr, C_MUTED + SMLSIZE)
 
       if posVal > 0 then
         local posCol = (posVal == 1) and C_GOOD or C_TEXT
