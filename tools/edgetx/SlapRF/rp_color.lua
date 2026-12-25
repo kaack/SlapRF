@@ -396,7 +396,22 @@ local function activeOffset()
     local _, off = nextQueueTarget(tab == 5, false)
     return off
   end
-  if tab == 3 then return 0x80 + math.min(31, me.statScroll or 0) end
+  if tab == 3 then
+    local sc = me.statScroll or 0
+    local tot = me.totalPilots or 0
+    local cache = me.statCache
+    if cache and tot > 0 then
+      local lastVis = math.min(tot - 1, sc + 3)
+      for i = sc, lastVis do
+        if not cache[i] then return 0x80 + math.min(31, math.floor(i / 4) * 4) end
+      end
+      local ahead = (math.floor(lastVis / 4) + 1) * 4
+      if ahead < tot and not cache[ahead] then
+        return 0x80 + math.min(31, ahead)
+      end
+    end
+    return 0x80 + math.min(31, sc)
+  end
   return 0
 end
 
@@ -801,15 +816,25 @@ local function parseStatsPage(d)
   me.cutline = d[6] or 4
   me.rank = d[7] or 0
   handleAck(d[9] or 0)
+  local prevTot = me.totalPilots or 0
   me.totalPilots = d[10] or 0
+  if not me.statCache or me.totalPilots ~= prevTot then me.statCache = {} end
   for i = 1, 4 do
     local base = 11 + (i - 1) * 11
     local rf = d[base] or 0
-    me.stats[i].isMe = bit32.btest(rf, 0x80)
-    me.stats[i].rank = bit32.band(rf, 0x7F)
-    me.stats[i].name = readAscii(d, base + 1, 6)
-    me.stats[i].metricCs = (d[base + 7] or 0) + (d[base + 8] or 0) * 256
-    me.stats[i].pbCs = (d[base + 9] or 0) + (d[base + 10] or 0) * 256
+    local isMe = bit32.btest(rf, 0x80)
+    local rk = bit32.band(rf, 0x7F)
+    local nm = readAscii(d, base + 1, 6)
+    local mCs = (d[base + 7] or 0) + (d[base + 8] or 0) * 256
+    local pCs = (d[base + 9] or 0) + (d[base + 10] or 0) * 256
+    me.stats[i].isMe = isMe
+    me.stats[i].rank = rk
+    me.stats[i].name = nm
+    me.stats[i].metricCs = mCs
+    me.stats[i].pbCs = pCs
+    if i <= me.statCount and rk > 0 then
+      me.statCache[rk - 1] = { isMe = isMe, rank = rk, name = nm, metricCs = mCs, pbCs = pCs }
+    end
   end
   hasEverConnected = true
   lastServerTick = getTime()
@@ -2062,7 +2087,7 @@ local function drawColorUI(now)
 
     local sub = alerted and (me.awayHeats == 0 and "UP NOW  |  PLUG IN & TAP READY" or "UP NEXT  |  HEAD TO FLIGHT LINE") or "NEXT HEAT ASSIGNMENT"
     local head = me.isOpenQual
-      and (me.qAway and "STEPPED AWAY - tap I'M READY to rejoin" or "Not queued - tap I'M READY for the next heat")
+      and (me.qAway and "STEPPED AWAY - tap QUEUE UP to rejoin" or "Not queued - tap QUEUE UP for the next heat")
       or "Waiting for the Race Director to seat you"
     if me.seated then
       local hLbl = clipStr(me.heatLabel, 10)
@@ -2104,7 +2129,7 @@ local function drawColorUI(now)
           sendCmd(CMD_PILOT_READY, 2, 0, me.qAuto and "Stepped away from the queue" or "Left the queue")
         end, "I'M READY", false)
       else
-        addIconBtn(8, 183, 228, 56, "I'M READY", "check", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        addIconBtn(8, 183, 228, 56, "QUEUE UP", "check", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
           sendCmd(CMD_PILOT_READY, 1, 0, "Queuing you for the next heat...")
         end, "I'M READY", false)
       end
@@ -2181,7 +2206,7 @@ local function drawColorUI(now)
       if listActive == "queue" then listActive = nil end
       drawBox(8, 61, LCD_W - 16, 132, C_SURF, C_BORDER, 8)
       lcd.drawText(240, 111, isOQ and "No upcoming heats yet" or "No heats generated yet", C_TEXT2 + CENTER + SMLSIZE)
-      lcd.drawText(240, 131, isOQ and "Tap I'M READY or QUICK JOIN to start the next heat" or "The Race Director will publish the schedule", C_MUTED + CENTER + SMLSIZE)
+      lcd.drawText(240, 131, isOQ and "Tap QUEUE UP or QUICK JOIN to start the next heat" or "The Race Director will publish the schedule", C_MUTED + CENTER + SMLSIZE)
     else
       local inQueue = (listActive == "queue")
       local qBoxIdx = 0
@@ -2219,15 +2244,15 @@ local function drawColorUI(now)
         local isCur = (rel == q.curRel)
         local isMine = (rel == q.myRel)
         local isDone = (st == 4 or st == 5 or st == 7)
-        local lblBg = isDone and C_DIS_BG or C_SURF
-        local lblCol = isLive and C_GOOD or (isCur and C_ACCENT or (isDone and C_DIS_TEXT or C_TEXT2))
-        local lblBord = isLive and C_GOOD_BORD or (isCur and C_ACC_BORD or (isDone and C_DIS_BORD or (isMine and C_GOOD_BORD or C_BORDER)))
-        drawBox(8, ry, 68, 24, lblBg, lblBord, 5)
+        local lblBg = isDone and C_DIS_BG or ((isLive or isMine) and C_GOOD_BG or C_SURF)
+        local lblCol = isLive and C_GOOD or (isCur and C_ACCENT or (isDone and C_DIS_TEXT or (isMine and C_GOOD or C_TEXT2)))
+        lcd.drawFilledRectangle(8, ry, 68, 24, lblBg)
+        if isCur then lcd.drawFilledRectangle(8, ry + 3, 3, 18, C_ACCENT) end
         if isDone then
           _P.drawBtnIcon(17, ry + 12, "check", C_DIS_TEXT)
           lcd.drawText(48, vcenter(ry, 24, FH_SML), heatDisp(row and row.lbl), lblCol + CENTER + SMLSIZE)
         else
-          lcd.drawText(42, vcenter(ry, 24, FH_SML), heatDisp(row and row.lbl), lblCol + CENTER + SMLSIZE)
+          lcd.drawText(43, vcenter(ry, 24, FH_SML), heatDisp(row and row.lbl), lblCol + CENTER + SMLSIZE)
         end
 
         for ch = 1, 4 do
@@ -2269,38 +2294,47 @@ local function drawColorUI(now)
               listEnterFocus = false
               focusIdx = #buttons + 1
             end
-            addBtn(cx, ry, colW, 24, txt, bg, fg, bord, function()
-              -- Optimistic local update (kept until the server acks; the heat is addressed by label, not position)
-              for _, r in pairs(q.rows) do
-                for ci = 1, 4 do
-                  local s2 = r.seats and r.seats[ci]
-                  if s2 and s2.mine and r.joinable then s2.mine = false; s2.kind = 1 end
+            local bIdx = #buttons + 1
+            local function paintFlatCell(foc)
+              lcd.drawFilledRectangle(cx, ry, colW, 24, foc and C_SURF2 or bg)
+              if foc then lcd.drawFilledRectangle(cx, ry + 3, 3, 18, C_ACCENT) end
+              lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), txt, (foc and C_ACCENT or fg) + CENTER + SMLSIZE)
+            end
+            buttons[bIdx] = {
+              x = cx, y = ry, w = colW, h = 24,
+              label = txt, target = "Q_" .. tostring(refLbl) .. "_" .. tostring(seatNum),
+              bypass = true, isQueueCell = true, qRow = h,
+              touchOnly = not inQueue, inActiveList = inQueue,
+              repaint = paintFlatCell,
+              action = function()
+                -- Optimistic local update (kept until the server acks; the heat is addressed by label, not position)
+                for _, r in pairs(q.rows) do
+                  for ci = 1, 4 do
+                    local s2 = r.seats and r.seats[ci]
+                    if s2 and s2.mine and r.joinable then s2.mine = false; s2.kind = 1 end
+                  end
                 end
-              end
-              if not wasMine then
-                seat.mine = true
-                seat.kind = 0
-                seat.fullName = (me.name ~= "" and me.name ~= "---") and me.name or me.boundName
-                q.queued = true
-                q.myRel = rel
-              else
-                seat.mine = false
-                seat.kind = 1
-                seat.fullName = nil
-                q.queued = false
-                q.myRel = 255
-              end
-              sendCmd(CMD_PILOT_JOIN_CELL, 255, seatNum + (wasMine and 0x80 or 0x40), wasMine and ("Left " .. disp) or ("Joining " .. disp .. " " .. seat.ch), refLbl)
-            end, "Q_" .. tostring(refLbl) .. "_" .. tostring(seatNum), true, 5)
-            local bIdx = #buttons
+                if not wasMine then
+                  seat.mine = true
+                  seat.kind = 0
+                  seat.fullName = (me.name ~= "" and me.name ~= "---") and me.name or me.boundName
+                  q.queued = true
+                  q.myRel = rel
+                else
+                  seat.mine = false
+                  seat.kind = 1
+                  seat.fullName = nil
+                  q.queued = false
+                  q.myRel = 255
+                end
+                sendCmd(CMD_PILOT_JOIN_CELL, 255, seatNum + (wasMine and 0x80 or 0x40), wasMine and ("Left " .. disp) or ("Joining " .. disp .. " " .. seat.ch), refLbl)
+              end,
+            }
             if me.qCellFirstBtn == 0 then me.qCellFirstBtn = bIdx end
             me.qCellLastBtn = bIdx
-            buttons[bIdx].isQueueCell = true
-            buttons[bIdx].qRow = h
-            buttons[bIdx].touchOnly = not inQueue
-            buttons[bIdx].inActiveList = inQueue
+            paintFlatCell(inQueue and focusIdx == bIdx)
           else
-            drawBox(cx, ry, colW, 24, bg, bord, 5)
+            lcd.drawFilledRectangle(cx, ry, colW, 24, bg)
             local hasPilotBar = seat and (seat.mine or seat.kind == 0) and txt ~= "--"
             if hasPilotBar then
               local barSlot = (seat.mine and me.slot and me.slot > 0) and me.slot or ch
@@ -2396,24 +2430,46 @@ local function drawColorUI(now)
 
     lcd.drawText(12, 41, "STANDINGS", C_MUTED + SMLSIZE)
     lcd.drawText(8 + rowW - 8, 41, "FASTEST  |  3-CONSEC", C_TEXT2 + RIGHT + SMLSIZE)
-    if me.statCount == 0 then
-      drawBox(8, 64, LCD_W - 16, 60, C_SURF, C_BORDER, 8)
+    me.statListRepaint = nil
+    if me.statCount == 0 and tot == 0 then
+      lcd.drawFilledRectangle(8, 64, LCD_W - 16, 60, C_SURF)
       lcd.drawText(math.floor(LCD_W / 2), vcenter(64, 60, FH_STD), "No laps recorded in this stage yet", C_MUTED + CENTER)
     else
-      for i = 1, me.statCount do
-        local r = me.stats[i]
-        local ry = 60 + (i - 1) * 44
-        drawBox(8, ry, rowW, 38, r.isMe and C_SURF2 or C_SURF, r.isMe and C_ACC_BORD or C_BORDER, 6)
-        lcd.drawText(16, vcenter(ry, 38, FH_STD), string.format("#%d  %s%s", r.rank, clipStr(r.name, 10), r.isMe and " (YOU)" or ""), (r.isMe and C_ACCENT or C_TEXT) + BOLD)
-        lcd.drawText(8 + rowW - 14, vcenter(ry, 38, FH_SML), string.format("PB %s   |   %s", fmtCs(r.pbCs), fmtCs(r.metricCs)), C_TEXT2 + RIGHT + SMLSIZE)
+      local function paintStatListWindow()
+        local curSc = math.max(0, math.min(maxSc, me.statScroll or 0))
+        me.statScroll = curSc
+        local visN = math.min(4, math.max(me.statCount, tot - curSc))
+        for i = 1, 4 do
+          local ry = 60 + (i - 1) * 44
+          if i <= visN then
+            local absIdx = curSc + i - 1
+            local r = (me.statCache and me.statCache[absIdx]) or ((i <= me.statCount and curSc == 0) and me.stats[i] or nil)
+            if (not r) and i <= me.statCount and me.stats[i] and me.stats[i].rank == absIdx + 1 then
+              r = me.stats[i]
+            end
+            local isMe = r and r.isMe or false
+            lcd.drawFilledRectangle(8, ry, rowW, 38, isMe and C_SURF2 or C_SURF)
+            if isMe then lcd.drawFilledRectangle(8, ry + 6, 3, 26, C_ACCENT) end
+            if r then
+              lcd.drawText(16, vcenter(ry, 38, FH_STD), string.format("#%d  %s%s", r.rank, clipStr(r.name, 14), isMe and " (YOU)" or ""), (isMe and C_ACCENT or C_TEXT) + BOLD)
+              lcd.drawText(8 + rowW - 14, vcenter(ry, 38, FH_SML), string.format("PB %s   |   %s", fmtCs(r.pbCs), fmtCs(r.metricCs)), C_TEXT2 + RIGHT + SMLSIZE)
+            else
+              lcd.drawText(16, vcenter(ry, 38, FH_STD), string.format("#%d  ...", absIdx + 1), C_MUTED + BOLD)
+            end
+          else
+            lcd.drawFilledRectangle(8, ry, rowW, 38, C_BG)
+          end
+        end
+        if hasBar then
+          local bx, by, bw, bh = 467, 60, 4, 170
+          lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
+          local thumbH = math.max(22, math.floor((bh - 2) * 4 / tot))
+          local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * curSc / math.max(1, maxSc))
+          lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C_BORD_HI)
+        end
       end
-      if hasBar then
-        local bx, by, bw, bh = 467, 60, 4, 170
-        lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
-        local thumbH = math.max(22, math.floor((bh - 2) * 4 / tot))
-        local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * sc / math.max(1, maxSc))
-        lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C_BORD_HI)
-      end
+      paintStatListWindow()
+      me.statListRepaint = paintStatListWindow
     end
   end
 
@@ -2622,13 +2678,28 @@ local function handleEvents(event, touch)
     if claimMode and (me.claimTotal or 0) > 5 then
       curSc, maxSc, rH, minY, maxY = me.claimScroll or 0, math.max(0, (me.claimTotal or 0) - 5), 30, 76, 232
       applySc = function(n) me.claimScroll = n; lastPollTick = 0 end
-    elseif tab == 3 and me.raceConfirmed and (me.standTotal or 0) > 5 then
-      curSc, maxSc, rH, minY, maxY = me.standScroll or 0, math.max(0, (me.standTotal or 0) - 5), 32, 42, 242
-      applySc = function(n) me.standScroll = n; lastPollTick = 0 end
+    elseif (tab == 2 or tab == 5) and me.raceConfirmed and (activeQ().total or 0) > 5 then
+      local aq = activeQ()
+      curSc, maxSc, rH, minY, maxY = aq.scroll or 0, math.max(0, (aq.total or 0) - 5), 27, 58, 198
+      applySc = function(n)
+        aq.scroll = n
+        if not (aq.rows and aq.rows[n] and aq.rows[n + 4]) then lastPollTick = 0 end
+        uiDirty = true
+      end
+    elseif tab == 3 and me.raceConfirmed and (me.totalPilots or 0) > 4 then
+      curSc, maxSc, rH, minY, maxY = me.statScroll or 0, math.max(0, (me.totalPilots or 0) - 4), 44, 58, 236
+      applySc = function(n)
+        me.statScroll = n
+        if not (me.statCache and me.statCache[n] and me.statCache[n + 3]) then lastPollTick = 0 end
+        if me.statListRepaint then me.statListRepaint() else uiDirty = true end
+      end
     end
     if applySc then
       local consumed, newSc, changed = _P.handleTouchDrag(wifiMgr, event, touch, minY, maxY, curSc, maxSc, rH)
-      if changed then applySc(newSc); uiDirty = true end
+      if changed then
+        applySc(newSc)
+        if not (tab == 3 and me.statListRepaint) then uiDirty = true end
+      end
       if consumed then return false end
     end
   end
@@ -2752,8 +2823,8 @@ local function handleEvents(event, touch)
       local maxSc = math.max(0, (me.totalPilots or 0) - 4)
       if (me.statScroll or 0) < maxSc then
         me.statScroll = (me.statScroll or 0) + 1
-        lastPollTick = 0
-        uiDirty = true
+        if not (me.statCache and me.statCache[me.statScroll + 3]) then lastPollTick = 0 end
+        if me.statListRepaint then me.statListRepaint() else uiDirty = true end
       end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
@@ -2783,8 +2854,8 @@ local function handleEvents(event, touch)
     elseif tab == 3 and not claimMode and me.raceConfirmed then
       if (me.statScroll or 0) > 0 then
         me.statScroll = (me.statScroll or 0) - 1
-        lastPollTick = 0
-        uiDirty = true
+        if not (me.statCache and me.statCache[me.statScroll]) then lastPollTick = 0 end
+        if me.statListRepaint then me.statListRepaint() else uiDirty = true end
       end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)

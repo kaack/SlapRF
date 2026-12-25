@@ -440,7 +440,8 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
     schedScrollText = captureDrawText(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
   end)
   assertContains(schedScrollText, "H6", "Schedule jog-wheel scroll past row 5 must reveal Heat 6")
-  assertTrue(schedScrollOps.pixels < 95000, "Schedule scroll past row 5 must partial-repaint list window only (got px=" .. tostring(schedScrollOps.pixels) .. ")")
+  assertTrue(schedScrollOps.lvgl <= 75, "Flat borderless Schedule scroll must use <= 75 LVGL ops (got " .. tostring(schedScrollOps.lvgl) .. ")")
+  assertTrue(schedScrollOps.pixels < 65000, "Flat borderless Schedule scroll must paint < 65,000 px (got px=" .. tostring(schedScrollOps.pixels) .. ")")
 
   -- 2) Return to Menu and open Pilots Roster (tab == 5)
   nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
@@ -1544,4 +1545,69 @@ test("Find Existing Pilot parses 20-char wide callsigns on 0x1A without 7-char t
     local drawn = captureDrawText(function() boot.run(0, nil) end)
     assertContains(drawn, "SuperLongPilotX", "Find Existing Pilot must display full 15-char callsign without 7-char truncation")
   end
+end)
+
+test("Pilot Standings caches rows & partial-repaints on wheel, and Open Qualifier button says QUEUE UP", function()
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
+  rp.init({ unified = true, canDirect = true, mySlot = 9, myName = "OneEye" })
+  local main = {}
+  for i = 1, 56 do main[i] = 0 end
+  main[1], main[2], main[3], main[4] = 0xEA, 0xCE, 0x53, 0x17
+  main[5] = 0x04 -- isOpenQual (bit 2), not queued
+  main[6] = 9
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpLinkFrame() }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = main }
+  nowTick = nowTick + 20
+  rp.run(0, nil)
+
+  -- Open My Race (tab == 1) and verify action button says "QUEUE UP" when not queued
+  local myRaceRow
+  for _, b in ipairs(rp.hitboxes()) do if b.target == "MENU_MY_RACE" then myRaceRow = b; break end end
+  assertTrue(myRaceRow ~= nil, "expected MENU_MY_RACE")
+  nowTick = nowTick + 5
+  local myRaceTexts = captureDrawText(function()
+    rp.run(EVT_TOUCH_TAP, { x = myRaceRow.x + 20, y = myRaceRow.y + 10 })
+  end)
+  assertContains(myRaceTexts, "QUEUE UP", "Open Qualifier unqueued action button must say QUEUE UP")
+  assertNotContains(myRaceTexts, "I'M READY", "Open Qualifier unqueued button must not say I'M READY")
+
+  -- Return to Home Menu and open Standings (tab == 3)
+  nowTick = nowTick + 5
+  rp.run(EVT_VIRTUAL_EXIT, nil)
+  local stRow
+  for _, b in ipairs(rp.hitboxes()) do if b.target == "MENU_STATS" then stRow = b; break end end
+  assertTrue(stRow ~= nil, "expected MENU_STATS")
+  nowTick = nowTick + 5
+  rp.run(EVT_TOUCH_TAP, { x = stRow.x + 20, y = stRow.y + 10 })
+
+  local function makeStatChunk(startRank, total)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x19
+    d[5] = math.min(4, total - startRank + 1)
+    d[6] = 4; d[7] = 1; d[10] = total
+    for r = 0, d[5] - 1 do
+      local base = 11 + r * 11
+      local rk = startRank + r
+      d[base] = rk + (rk == 1 and 0x80 or 0)
+      local nm = "Pil" .. tostring(rk)
+      for c = 1, #nm do d[base + c] = string.byte(nm, c) end
+      d[base + 7] = 50; d[base + 9] = 20
+    end
+    return d
+  end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeStatChunk(1, 8) }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeStatChunk(5, 8) }
+  nowTick = nowTick + 10
+  rp.run(0, nil)
+
+  -- Jog-wheel NEXT on Standings must partial-repaint ONLY the 4 flat rows + scrollbar (<= 25 LVGL ops, < 80k px)!
+  nowTick = nowTick + 4
+  local stText = {}
+  local stOps = measureLcdOps(function()
+    stText = captureDrawText(function() rp.run(EVT_VIRTUAL_NEXT, nil) end)
+  end)
+  assertContains(stText, "#5  Pil5", "Standings wheel scroll must reveal cached rank #5 immediately")
+  assertTrue(stOps.lvgl > 0 and stOps.lvgl <= 25, "Standings wheel scroll must use <= 25 LVGL ops (got " .. tostring(stOps.lvgl) .. ")")
+  assertTrue(stOps.pixels < 80000, "Standings wheel scroll must partial-repaint rows only (got px=" .. tostring(stOps.pixels) .. ")")
 end)

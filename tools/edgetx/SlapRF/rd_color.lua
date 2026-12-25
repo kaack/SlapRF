@@ -4116,22 +4116,21 @@ local function drawColorUI(now)
               focusIdx = rIdx
             end
             local hLbl = hObj and clipStr(hObj.lbl, 7) or ("H" .. tostring(idx1))
-            local function paintHeatBadgeAndFrame(foc, drawFrame)
-              if drawFrame or foc then
-                lcd.drawRectangle(7, ry - 1, rowW + 2, 26, foc and C_ACCENT or C_BG)
-              end
+            local function paintHeatBadgeAndFrame(foc)
               local lblBg = isDone and C_DIS_BG or ((isSel or isLive) and C_GOOD_BG or (foc and C_SURF2 or C_SURF))
               local lblCol = (isLive or isSel) and C_GOOD or (isDone and C_DIS_TEXT or (foc and C_TEXT or C_TEXT2))
-              local lblBord = foc and C_ACCENT or ((isLive or isSel) and C_GOOD_BORD or (isDone and C_DIS_BORD or C_BORDER))
-              drawBox(8, ry, 68, 24, lblBg, lblBord, 5)
+              lcd.drawFilledRectangle(8, ry, 68, 24, lblBg)
+              if foc then
+                lcd.drawFilledRectangle(8, ry + 3, 3, 18, C_ACCENT)
+              end
               if isDone then
                 _P.drawBtnIcon(17, ry + 12, "check", C_DIS_TEXT)
                 lcd.drawText(48, vcenter(ry, 24, FH_SML), hLbl, lblCol + CENTER + SMLSIZE)
               else
-                lcd.drawText(42, vcenter(ry, 24, FH_SML), hLbl, lblCol + CENTER + SMLSIZE)
+                lcd.drawText(43, vcenter(ry, 24, FH_SML), hLbl, lblCol + CENTER + SMLSIZE)
               end
             end
-            buttons[rIdx].repaint = function(foc) paintHeatBadgeAndFrame(foc, true) end
+            buttons[rIdx].repaint = paintHeatBadgeAndFrame
 
             local sList = hObj and hObj.seats
             for ch = 1, 4 do
@@ -4141,8 +4140,7 @@ local function drawColorUI(now)
               local isEmpty = (rawNm == "--")
               local cBg = isDone and C_DIS_BG or C_SURF
               local cFg = isDone and C_DIS_TEXT or (isEmpty and C_MUTED or C_TEXT2)
-              local cBord = isDone and C_DIS_BORD or C_BORDER
-              drawBox(cx, ry, colW, 24, cBg, cBord, 5)
+              lcd.drawFilledRectangle(cx, ry, colW, 24, cBg)
               if not isEmpty then
                 _P.drawPilotBar(cx + 4, ry + 5, 14, _P.pilotColor(resolvePilotSlot(rawNm, ch)))
                 lcd.drawText(cx + 3 + math.floor((colW - 3) / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(rawNm, colW - 12, SMLSIZE, false), cFg + CENTER + SMLSIZE)
@@ -4150,7 +4148,7 @@ local function drawColorUI(now)
                 lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), "--", cFg + CENTER + SMLSIZE)
               end
             end
-            paintHeatBadgeAndFrame(inHeats and (focusIdx == rIdx), isScrollRepaint)
+            paintHeatBadgeAndFrame(inHeats and (focusIdx == rIdx))
           end
           if hasBar then
             local bx, by, bw, bh = 467, 61, 4, 132
