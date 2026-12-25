@@ -659,6 +659,8 @@ local function parseMainPage(d)
   me.targetLaps = d[37] or 3
   local crossCnt = d[49] or 0
   local wonHoleshot = bit32.btest(d[50] or 0, 0x01)
+  me.heatPos = d[51] or 0
+  me.heatPilots = d[52] or 0
   local lapAnnounced = false
   if me.lastAnnouncedLaps == nil or me.laps == 0 then
     me.lastAnnouncedLaps = me.laps
@@ -2160,11 +2162,15 @@ local function drawColorUI(now)
       local bigTxt = (me.laps > 0 and me.lastCs > 0) and fmtCs(me.lastCs) or (me.heatRunning and "GO!" or "ARMED")
       lcd.drawText(24, 67, bigTxt, C_TEXT + DBLSIZE)
 
-      local posStr = me.rank > 0 and string.format("P%d/%d", me.rank, me.totalPilots) or me.ch
-      lcd.drawText(LCD_W - 18, 50, posStr, C_TEXT + RIGHT + MIDSIZE)
+      local posStr = (me.heatPos and me.heatPos > 0)
+        and string.format("P%d/%d", me.heatPos, math.max(me.heatPos, me.heatPilots or 0))
+        or (me.rank > 0 and string.format("#%d/%d", me.rank, me.totalPilots) or me.ch)
+      local posCol = (me.heatPos == 1) and C_GOOD or C_TEXT
+      lcd.drawText(LCD_W - 18, 50, posStr, posCol + RIGHT + MIDSIZE)
+      local ovrPart = (me.rank and me.rank > 0) and string.format("OVR #%d/%d", me.rank, me.totalPilots) or ("VTX " .. me.ch)
       local clkStr = (me.clockSec and me.clockSec > 0)
-        and string.format("%d:%02d  |  %s", math.floor(me.clockSec / 60), me.clockSec % 60, me.ch)
-        or ("VTX " .. me.ch)
+        and string.format("%s  |  %d:%02d", ovrPart, math.floor(me.clockSec / 60), me.clockSec % 60)
+        or ovrPart
       lcd.drawText(LCD_W - 18, 82, clkStr, C_GOOD + RIGHT + SMLSIZE)
 
       local lapStr = (me.targetLaps and me.targetLaps > 0)
@@ -2232,8 +2238,10 @@ local function drawColorUI(now)
     lcd.drawText(429, 65, me.ch, vtxValC + CENTER + MIDSIZE)
 
     local rankStr = me.rank > 0 and string.format("#%d/%d", me.rank, me.totalPilots) or "--"
+    local hasHeatPos = (me.heatPos and me.heatPos > 0)
+    local heatPosStr = hasHeatPos and string.format("P%d/%d", me.heatPos, math.max(me.heatPos, me.heatPilots or 0)) or rankStr
     local cards = {
-      { t="SEED / RANK",   v=rankStr,            c=C_TEXT },
+      { t=hasHeatPos and "HEAT POS" or "OVERALL RANK", sub=hasHeatPos and ("OVR " .. rankStr) or nil, v=heatPosStr, c=(me.heatPos == 1) and C_GOOD or C_TEXT },
       { t="BEST 3-CONSEC", v=fmtCs(me.metricCs), c=C_TEXT },
       { t="FASTEST LAP",   v=fmtCs(me.pbCs),     c=C_GOOD },
     }
@@ -2241,6 +2249,9 @@ local function drawColorUI(now)
       local bx = 8 + (i - 1) * 157
       drawBox(bx, 110, 150, 64, C_SURF, C_BORDER, 8)
       lcd.drawText(bx + 12, 118, cards[i].t, C_MUTED + SMLSIZE)
+      if cards[i].sub then
+        lcd.drawText(bx + 138, 118, cards[i].sub, C_TEXT2 + RIGHT + SMLSIZE)
+      end
       lcd.drawText(bx + 12, 139, cards[i].v, cards[i].c + MIDSIZE)
     end
 

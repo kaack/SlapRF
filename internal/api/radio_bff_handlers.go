@@ -6006,6 +6006,15 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 				pkt[47] |= 0x01
 			}
 		}
+		// pkt[48..49]: live/finished heat position (1-based) and pilot count in this heat
+		heatPilotCnt := 0
+		for _, seat := range nextHeat.Seats {
+			if seat.PilotSlotIndex > 0 {
+				heatPilotCnt++
+			}
+		}
+		pkt[48] = radioClampU8(mySeat.Position)
+		pkt[49] = radioClampU8(heatPilotCnt)
 		if nextHeat.TimeLimitSec > 0 && nextHeat.State == domain.HeatRunning {
 			binary.LittleEndian.PutUint16(pkt[52:54], radioClampU16(int(math.Ceil(float64(nextHeat.TimeLimitSec)-nextHeat.ElapsedSec))))
 		} else {
