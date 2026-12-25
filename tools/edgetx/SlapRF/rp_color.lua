@@ -663,6 +663,7 @@ local function parseMainPage(d)
   me.heatInReview  = bit32.btest(extFl, 0x02)
   me.heatConfirmed = bit32.btest(extFl, 0x04)
   me.seatFinished  = bit32.btest(extFl, 0x08)
+  me.isQualifier   = bit32.btest(extFl, 0x10) or me.isOpenQual
   me.heatPos = d[51] or 0
   me.heatPilots = d[52] or 0
   local lapAnnounced = false
@@ -2273,19 +2274,19 @@ local function drawColorUI(now)
 
     local rankStr = me.rank > 0 and string.format("#%d/%d", me.rank, me.totalPilots) or "--"
     local hasHeatPos = (me.heatPos and me.heatPos > 0)
-    local heatPosStr = hasHeatPos and string.format("P%d/%d", me.heatPos, math.max(me.heatPos, me.heatPilots or 0)) or rankStr
+    local heatPosStr = hasHeatPos and string.format("P%d/%d", me.heatPos, math.max(me.heatPos, me.heatPilots or 0)) or "--"
+    local midCard = me.isQualifier
+      and { t="BEST 3-CONSEC", v=fmtCs(me.metricCs), c=C_TEXT }
+      or  { t="HEAT POS",      v=heatPosStr,         c=(me.heatPos == 1) and C_GOOD or C_TEXT }
     local cards = {
-      { t=hasHeatPos and "HEAT POS" or "OVERALL RANK", sub=hasHeatPos and ("OVR " .. rankStr) or nil, v=heatPosStr, c=(me.heatPos == 1) and C_GOOD or C_TEXT },
-      { t="BEST 3-CONSEC", v=fmtCs(me.metricCs), c=C_TEXT },
-      { t="FASTEST LAP",   v=fmtCs(me.pbCs),     c=C_GOOD },
+      { t="OVERALL RANK", v=rankStr,        c=C_TEXT },
+      midCard,
+      { t="FASTEST LAP",  v=fmtCs(me.pbCs), c=C_GOOD },
     }
     for i = 1, 3 do
       local bx = 8 + (i - 1) * 157
       drawBox(bx, 110, 150, 64, C_SURF, C_BORDER, 8)
       lcd.drawText(bx + 12, 118, cards[i].t, C_MUTED + SMLSIZE)
-      if cards[i].sub then
-        lcd.drawText(bx + 138, 118, cards[i].sub, C_TEXT2 + RIGHT + SMLSIZE)
-      end
       lcd.drawText(bx + 12, 139, cards[i].v, cards[i].c + MIDSIZE)
     end
 

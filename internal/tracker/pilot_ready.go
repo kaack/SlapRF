@@ -115,6 +115,19 @@ func (e *Engine) PublishRadioRaceEvent(kind, heatID string, slotIndex int, summa
 	e.notifyRaceUpdated(domain.RaceTournamentState{}, ann, subs)
 }
 
+func (e *Engine) clearPilotReadyForHeatLocked(heatID string) {
+	hid := strings.TrimSpace(heatID)
+	if hid == "" || len(e.pilotReadyBySeat) == 0 {
+		return
+	}
+	prefix := hid + ":"
+	for k := range e.pilotReadyBySeat {
+		if strings.HasPrefix(k, prefix) {
+			delete(e.pilotReadyBySeat, k)
+		}
+	}
+}
+
 func (e *Engine) pilotCallsignLocked(slotIndex int) string {
 	for _, p := range e.pilots {
 		if p.SlotIndex == slotIndex && strings.TrimSpace(p.Callsign) != "" {

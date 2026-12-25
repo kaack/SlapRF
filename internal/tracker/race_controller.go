@@ -3229,6 +3229,7 @@ func (e *Engine) resetSingleHeatToStagedLocked(h *domain.RaceHeat) {
 		return
 	}
 	_, att := e.activeEventRosterAndAttendanceLocked()
+	e.clearPilotReadyForHeatLocked(h.ID)
 	h.State = domain.HeatStaged
 	h.InOvertime = false
 	h.ElapsedSec = 0

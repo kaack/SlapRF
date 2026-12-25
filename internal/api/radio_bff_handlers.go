@@ -3107,6 +3107,55 @@ func isRaceOpenQualifier(rs *domain.RaceTournamentState) bool {
 	return false
 }
 
+func isRaceQualifierHeat(rs *domain.RaceTournamentState, h *domain.RaceHeat) bool {
+	if rs == nil {
+		return false
+	}
+	if h != nil {
+		if strings.EqualFold(strings.TrimSpace(h.BracketLane), "qualifying") {
+			return true
+		}
+		for _, r := range rs.Rounds {
+			if r.ID == h.RoundID {
+				if r.StageFormat == domain.FormatQualifying || r.StageFormat == domain.FormatOpenQualifier {
+					return true
+				}
+				if r.StageFormat != "" && r.StageFormat != domain.FormatCustom {
+					return false
+				}
+			}
+		}
+		for _, stg := range rs.Stages {
+			if stg.Index == h.StageIndex {
+				if stg.Format == domain.FormatQualifying || stg.Format == domain.FormatOpenQualifier {
+					return true
+				}
+				if stg.Format != "" && stg.Format != domain.FormatCustom {
+					return false
+				}
+			}
+		}
+	}
+	if isRaceOpenQualifier(rs) {
+		return true
+	}
+	activeStage := rs.ActiveStageIndex
+	if activeStage < 1 {
+		activeStage = 1
+	}
+	for _, stg := range rs.Stages {
+		if stg.Index == activeStage || len(rs.Stages) == 1 {
+			if stg.Format == domain.FormatQualifying || stg.Format == domain.FormatOpenQualifier {
+				return true
+			}
+			if stg.Format != "" && stg.Format != domain.FormatCustom {
+				return false
+			}
+		}
+	}
+	return rs.Config.MainFormat == domain.FormatQualifying || rs.Config.MainFormat == domain.FormatOpenQualifier
+}
+
 func findOpenQualRoundAndStage(rs *domain.RaceTournamentState) (string, int) {
 	if rs == nil {
 		return "", 1
@@ -6082,6 +6131,9 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 		radioPutFixedASCII(pkt[14:22], "UNSEATED")
 	}
 
+	if isRaceQualifierHeat(&rs, nextHeat) {
+		pkt[47] |= 0x10 // qualifier stage/heat (Best 3-Consec middle card instead of Heat Pos)
+	}
 	pkt[2] = flags
 	pkt[4] = ((uint8(myBand) & 0x07) << 4) | (myCh & 0x0F)
 	if s.isSimRacePilotArmed(&rs, mySlot) {

@@ -55,4 +55,18 @@ func TestPilotReadyAndRadioEventsPublishToEngineRaceStream(t *testing.T) {
 	if len(sub.events) != 3 || sub.events[2].Kind != "pilot_queued" || sub.events[2].HeatID != "OQ-3" {
 		t.Fatalf("expected pilot_queued stream event, got %+v", sub.events)
 	}
+
+	// Clearing ready state for a heat on Re-run (reset) removes only that heat's seats.
+	eng.SetPilotSeatReady("W1-1", 1, true)
+	eng.SetPilotSeatReady("W1-1", 2, true)
+	eng.SetPilotSeatReady("W1-2", 3, true)
+	eng.mu.Lock()
+	eng.clearPilotReadyForHeatLocked("W1-1")
+	eng.mu.Unlock()
+	if eng.IsPilotSeatReady("W1-1", 1) || eng.IsPilotSeatReady("W1-1", 2) {
+		t.Fatalf("expected W1-1 pilot ready flags cleared after heat reset")
+	}
+	if !eng.IsPilotSeatReady("W1-2", 3) {
+		t.Fatalf("expected W1-2 pilot ready flag preserved when clearing W1-1")
+	}
 }
