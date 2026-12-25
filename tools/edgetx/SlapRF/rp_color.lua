@@ -2104,6 +2104,8 @@ local function drawColorUI(now)
   elseif tab == 1 then
     local armedNow = isQuadArmed()
     local inFlight = armedNow or (me.heatRunning and me.seated and me.awayHeats == 0)
+    local isUpNow  = me.seated and me.awayHeats == 0
+    local isUpNext = me.seated and me.awayHeats == 1
     if armedNow then
       _P.drawFlightLockBadge(8, 5, 34, 26, getNetCtx().C)
     else
@@ -2120,6 +2122,21 @@ local function drawColorUI(now)
         setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
       end)
       drawPill(362, 6, 110, 24, "LIVE " .. me.ch, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
+    elseif me.eStop then
+      _P.addLapAudioBtn(buttons, focusIdx, 322, 5, getNetCtx().C, function(m)
+        setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+      end)
+      drawPill(362, 6, 110, 24, "E-STOP", C_BAD, C_BAD_BG, C_BAD_BORD, C_SURF)
+    elseif isUpNow then
+      _P.addLapAudioBtn(buttons, focusIdx, 314, 5, getNetCtx().C, function(m)
+        setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+      end)
+      drawPill(354, 6, 118, 24, "UP NOW " .. me.ch, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
+    elseif isUpNext then
+      _P.addLapAudioBtn(buttons, focusIdx, 314, 5, getNetCtx().C, function(m)
+        setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+      end)
+      drawPill(354, 6, 118, 24, "UP NEXT " .. me.ch, C_WARN, C_WARN_BG, C_BORD_SEC, C_SURF)
     else
       _P.addLapAudioBtn(buttons, focusIdx, 342, 5, getNetCtx().C, function(m)
         setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
@@ -2172,11 +2189,26 @@ local function drawColorUI(now)
         lcd.drawText(26, 215, "Controls automatically lock when CH5 is armed", C_TEXT2 + SMLSIZE)
       end
     else
-    local alerted = (now < alertFlashUntil) or (me.seated and me.awayHeats <= 1 and not me.ready)
-    drawBox(8, 42, LCD_W - 16, 60, alerted and C_WARN_BG or C_SURF, alerted and C_BORD_SEC or C_BORDER, 8)
-    lcd.drawFilledRectangle(14, 50, 3, 44, alerted and C_WARN or (me.ready and C_GOOD or C_ACCENT))
+    -- Glanceable traffic-light color coding on My Race:
+    --   RED   = Emergency Stop
+    --   GREEN = UP NOW (on the flight line / pads right now)
+    --   AMBER = UP NEXT (on deck — grab quad & head to flight line)
+    --   SLATE = 2+ heats away or waiting in pits
+    local heroBg   = me.eStop and C_BAD_BG   or (isUpNow and C_GOOD_BG   or (isUpNext and C_WARN_BG  or C_SURF))
+    local heroBd   = me.eStop and C_BAD_BORD or (isUpNow and C_GOOD_BORD or (isUpNext and C_BORD_SEC or C_BORDER))
+    local heroBar  = me.eStop and C_BAD      or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_MUTED))
+    local heroSubC = me.eStop and C_BAD      or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_MUTED))
+    local vtxBd    = me.eStop and C_BAD_BORD or (isUpNow and C_GOOD_BORD or (isUpNext and C_BORD_SEC or C_BORD_HI))
+    local vtxValC  = me.eStop and C_BAD      or (isUpNow and C_GOOD      or (isUpNext and C_WARN     or C_TEXT))
+    local barW     = (me.eStop or isUpNow or isUpNext) and 6 or 3
 
-    local sub = alerted and (me.awayHeats == 0 and "UP NOW  |  PLUG IN & TAP READY" or "UP NEXT  |  HEAD TO FLIGHT LINE") or "NEXT HEAT ASSIGNMENT"
+    drawBox(8, 42, LCD_W - 16, 60, heroBg, heroBd, 8)
+    lcd.drawFilledRectangle(14, 49, barW, 46, heroBar)
+
+    local sub = me.eStop and "EMERGENCY STOP  |  HOLD ON PADS"
+      or (isUpNow and (me.ready and "UP NOW  |  STAGED ON FLIGHT LINE" or "UP NOW  |  PLUG IN & TAP READY"))
+      or (isUpNext and "UP NEXT  |  HEAD TO FLIGHT LINE")
+      or "NEXT HEAT ASSIGNMENT"
     local head = me.isOpenQual
       and (me.qAway and "STEPPED AWAY - tap QUEUE UP to rejoin" or "Not queued - tap QUEUE UP for the next heat")
       or "Waiting for the Race Director to seat you"
@@ -2186,16 +2218,16 @@ local function drawColorUI(now)
         local hn = string.match(me.heatLabel or "", "H(%d+)$")
         if hn then hLbl = "HEAT " .. hn end
       end
-      if me.awayHeats == 0 then head = "UP NOW: " .. hLbl
-      elseif me.awayHeats == 1 then head = "UP NEXT: " .. hLbl
+      if isUpNow then head = "UP NOW: " .. hLbl
+      elseif isUpNext then head = "UP NEXT: " .. hLbl
       else head = string.format("UP IN %d HEATS (%s)", me.awayHeats, hLbl) end
     end
-    lcd.drawText(24, 50, sub, (alerted and C_WARN or C_MUTED) + SMLSIZE)
-    lcd.drawText(24, 70, head, C_TEXT + BOLD)
+    lcd.drawText(26, 50, sub, heroSubC + SMLSIZE)
+    lcd.drawText(26, 70, head, C_TEXT + BOLD)
 
-    drawBox(394, 48, 70, 48, C_SURF2, C_BORD_HI, 6, alerted and C_WARN_BG or C_SURF)
+    drawBox(394, 48, 70, 48, C_SURF2, vtxBd, 6, heroBg)
     lcd.drawText(429, 53, "VTX", C_MUTED + CENTER + SMLSIZE)
-    lcd.drawText(429, 65, me.ch, C_TEXT + CENTER + MIDSIZE)
+    lcd.drawText(429, 65, me.ch, vtxValC + CENTER + MIDSIZE)
 
     local rankStr = me.rank > 0 and string.format("#%d/%d", me.rank, me.totalPilots) or "--"
     local cards = {
