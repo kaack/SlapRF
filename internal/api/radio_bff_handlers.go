@@ -5490,10 +5490,19 @@ func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirec
 	}
 	// Exact 16-bit valid lap count at pkt[37..38] (avoids 255-lap cap on pkt[15])
 	binary.LittleEndian.PutUint16(pkt[37:39], radioClampU16(validCnt))
-	// Wrapping 8-bit crossing counter at pkt[53] so pack-start / post-break crossings trigger a gate beep
+	// Wrapping 8-bit Start/Finish crossing counter at pkt[53] (excludes split/sector gates!)
+	startGateID := uint8(1)
+	if gates, _, _, err := eng.PracticeTrackSnapshot(sess.SessionID); err == nil {
+		for _, g := range gates {
+			if g.Role == domain.GateRoleStartFinish && g.GateID > 0 {
+				startGateID = g.GateID
+				break
+			}
+		}
+	}
 	crossCnt := 0
 	for _, cx := range sess.Crossings {
-		if cx.SlotIndex == mySlot {
+		if cx.SlotIndex == mySlot && (cx.GateID == 0 || cx.GateID == startGateID) {
 			crossCnt++
 		}
 	}
