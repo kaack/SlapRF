@@ -707,8 +707,14 @@ test("Unified SlapRF.lua preloads shared UI + boot during splash and caches acti
     app.init()
     loadCalls = {}
 
-    -- Step through the inline LUA_HOOKCOUNT-safe splash preload pipeline (stages 0..8 + init tick)
-    for step = 0, 9 do
+    -- Tick 0 must wipe the stale SDRAM framebuffer immediately with ZERO blocking loadScript calls!
+    nowTick = nowTick + 4
+    local tick0 = measureLcdOps(function() app.run(0, nil) end)
+    assertEq(#loadCalls, 0, "Tick 0 (stage 0) must flush clean screen before any blocking SD loadScript()")
+    assertTrue(tick0.pixels >= 480 * 272, "Tick 0 (stage 0) must wipe full 480x272 framebuffer")
+
+    -- Step through the inline LUA_HOOKCOUNT-safe splash preload pipeline (stages 1..9 + init tick)
+    for step = 1, 10 do
       nowTick = nowTick + 4
       local m = measureLcdOps(function() app.run(0, nil) end)
       assertTrue(m.lvgl <= 135, "Splash batch-load frame " .. tostring(step) .. " exceeded watchdog LVGL budget: " .. tostring(m.lvgl))
@@ -1293,7 +1299,7 @@ test("Unified SlapRF.lua never replays the boot splash screen when switching men
   -- Drive a module transition and verify SLAPRF LINK splash badge is NOT redrawn during stage 20
   local app2 = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
   app2.init()
-  for _ = 1, 9 do nowTick = nowTick + 2; app2.run(0, nil) end
+  for _ = 1, 10 do nowTick = nowTick + 2; app2.run(0, nil) end
   -- Feed boot_color an event selection that returns { launch = "rd" } by stubbing boot_color
   loadScript = function(path, mode)
     if path == "/SCRIPTS/TOOLS/SlapRF/boot_color.lua" then
@@ -1315,7 +1321,7 @@ test("Unified SlapRF.lua never replays the boot splash screen when switching men
   end
   local app3 = assert(origLoad("/SCRIPTS/TOOLS/SlapRF.lua"))()
   app3.init()
-  for _ = 1, 9 do nowTick = nowTick + 2; app3.run(0, nil) end
+  for _ = 1, 10 do nowTick = nowTick + 2; app3.run(0, nil) end
   local switchTexts = captureDrawText(function()
     for _ = 1, 10 do nowTick = nowTick + 2; app3.run(0, nil) end
   end)

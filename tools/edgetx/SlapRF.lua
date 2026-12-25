@@ -185,11 +185,16 @@ local function switchTarget(target, opts)
 end
 
 local function clearOnExit()
-  -- Wipe EdgeTX StandaloneLuaWindow's persistent SDRAM canvas to dark Matte Carbon
-  -- before closing so reopening the tool never flashes the previous session's last frame.
-  if IS_COLOR and lcd and lcd.drawFilledRectangle then
+  -- Wipe EdgeTX StandaloneLuaWindow's persistent SDRAM canvas to neutral Matte Carbon
+  -- before closing (and on tick 0 of reopen before any blocking SD card loadScript)
+  -- so reopening the tool never flashes the previous session's last frame.
+  if IS_COLOR and lcd then
     local R = lcd.RGB
-    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, R and R(8, 9, 16) or 0)
+    local cBg = R and R(8, 8, 10) or 0
+    if lcd.clear then pcall(lcd.clear, cBg) end
+    if lcd.drawFilledRectangle then
+      lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, cBg)
+    end
   end
 end
 
@@ -312,53 +317,59 @@ local function run(event, touch)
   -- with ZERO function calls after loadScript() returns, and execute activeFn() on the next tick.
   if IS_COLOR then
     if stage == 0 then
-      drawSplashCard("", 1, COLOR_BOOT_TOTAL)
-      local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua", "btx")
-      if not fn then loadErr = "ERR prim: " .. tostring(err); return 0 end
-      activeFn = fn
+      -- Flush a clean Matte Carbon frame immediately (<1 ms, zero SD I/O) before loading
+      -- ui_prim.lua so EdgeTX never holds the previous session's stale SDRAM framebuffer
+      -- on screen during the initial loadScript() stall (especially after long-press RTN exit).
+      clearOnExit()
       stage = 1
       return 0
     elseif stage == 1 then
-      prim = activeFn()
-      activeFn = nil
-      drawSplashCard("Initializing CRSF Radio Link...", 1, COLOR_BOOT_TOTAL)
+      local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua", "btx")
+      if not fn then loadErr = "ERR prim: " .. tostring(err); return 0 end
+      activeFn = fn
       stage = 2
       return 0
     elseif stage == 2 then
+      prim = activeFn()
+      activeFn = nil
+      drawSplashCard("Initializing CRSF Radio Link...", 1, COLOR_BOOT_TOTAL)
+      stage = 3
+      return 0
+    elseif stage == 3 then
       drawSplashCard("Loading Wi-Fi & keyboard...", 2, COLOR_BOOT_TOTAL)
       local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_net.lua", "btx")
       if not fn then loadErr = "ERR net: " .. tostring(err); return 0 end
       activeFn = fn
-      stage = 3
+      stage = 4
       return 0
-    elseif stage == 3 then
+    elseif stage == 4 then
       netUi = activeFn()
       activeFn = nil
       drawSplashCard("Loading lap tables...", 3, COLOR_BOOT_TOTAL)
       local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_laps.lua", "btx")
       if not fn then loadErr = "ERR laps: " .. tostring(err); return 0 end
       activeFn = fn
-      stage = 4
+      stage = 5
       return 0
-    elseif stage == 4 then
+    elseif stage == 5 then
       prim._lapsMod = activeFn()
       activeFn = nil
       drawSplashCard("Loading RF oscilloscope...", 4, COLOR_BOOT_TOTAL)
       local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
       if not fn then loadErr = "ERR sig: " .. tostring(err); return 0 end
       activeFn = fn
-      stage = 5
+      stage = 6
       return 0
-    elseif stage == 5 then
+    elseif stage == 6 then
       prim._sigMod = activeFn()
       activeFn = nil
       drawSplashCard("Loading event launcher...", 5, COLOR_BOOT_TOTAL)
       local fn, err = loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua", "btx")
       if not fn then loadErr = "ERR boot: " .. tostring(err); return 0 end
       activeFn = fn
-      stage = 6
+      stage = 7
       return 0
-    elseif stage == 6 then
+    elseif stage == 7 then
       local fn = activeFn
       activeFn = nil
       local ok, mod = pcall(fn, prim, netUi)
@@ -367,9 +378,9 @@ local function run(event, touch)
         return 0
       end
       colorApps.boot = mod
-      stage = 7
+      stage = 8
       return 0
-    elseif stage == 7 then
+    elseif stage == 8 then
       drawSplashCard("Starting SlapRF Link...", 7, COLOR_BOOT_TOTAL)
       activeTarget = "boot"
       activeApp = colorApps.boot
@@ -377,7 +388,7 @@ local function run(event, touch)
       bootOpts.splashAlreadyShown = true
       nextOpts = nil
       pendingInitOpts = bootOpts
-      stage = 8
+      stage = 9
       return 0
     elseif stage == 20 then
       if collectgarbage then pcall(collectgarbage, "collect") end
