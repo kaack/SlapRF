@@ -501,3 +501,69 @@ test("boot_color Resume Session waits 12s for Wi-Fi and RETRY switches in-place 
   end)
   assertContains(cancelledDrawn, "RETRY", "tapping CANCEL RETRY must restore RETRY button")
 end)
+
+test("Race Director Run screen (Color & Mono) decodes and displays heat position P1..P4 alongside channel and lap time", function()
+  local function makeRunPktWithPos()
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x11
+    d[5] = 0x03 -- raceMode | running
+    d[6] = 0x33 -- phase=3 (LIVE), targetLaps=3
+    d[10] = 1; d[16] = 4
+    local lbl = "W1-H1"
+    for c = 1, #lbl do d[10 + c] = string.byte(lbl, c) end
+    local seats = {
+      { nm = "FAERRY", bc = 0x11, laps = 2, fin = false, pos = 2, code = 1345 }, -- P2, R1, 13.45s
+      { nm = "MeWo",   bc = 0x13, laps = 3, fin = true,  pos = 1, code = 1210 }, -- P1, R3, 12.10s (FIN)
+      { nm = "Din",    bc = 0x15, laps = 2, fin = false, pos = 3, code = 1480 }, -- P3, R5, 14.80s
+      { nm = "OneEye", bc = 0x18, laps = 1, fin = false, pos = 4, code = 1522 }, -- P4, R8, 15.22s
+    }
+    for i = 1, 4 do
+      local s = seats[i]
+      local base = 17 + (i - 1) * 10
+      for c = 1, #s.nm do d[base + c - 1] = string.byte(s.nm, c) end
+      d[base + 6] = s.bc
+      local lb = s.laps + ((s.pos % 2 == 1) and 0x40 or 0) + (s.fin and 0x80 or 0)
+      local code = s.code + math.floor(s.pos / 2) * 16384
+      d[base + 7] = lb
+      d[base + 8] = code % 256
+      d[base + 9] = math.floor(code / 256)
+    end
+    return d
+  end
+
+  -- 1) Color Race Director Run screen (480x272)
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRunPktWithPos() }
+  nowTick = nowTick + 20
+  rd.run(0, nil)
+  local runBtn
+  for _, b in ipairs(rd.hitboxes()) do if b.x and b.target == "MENU_RUN" then runBtn = b; break end end
+  assertTrue(runBtn ~= nil, "expected MENU_RUN tile on Color Race Director")
+  nowTick = nowTick + 5
+  local colDrawn = captureDrawText(function()
+    rd.run(EVT_TOUCH_TAP, { x = runBtn.x + 20, y = runBtn.y + 20 })
+  end)
+  for _, want in ipairs({ "P1", "P2", "P3", "P4", "R1", "R3", "R5", "R8", "13.45s", "14.80s", "15.22s" }) do
+    assertContains(colDrawn, want, "Color Race Director Run screen must display " .. want)
+  end
+
+  -- 2) Monochrome Race Director Run screen (128x64)
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  local rdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))(prim, netUi)
+  rdm.init({ unified = true, mySlot = 1, myName = "OneEye" })
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRunPktWithPos() }
+  nowTick = nowTick + 20
+  rdm.run(0, nil)
+  -- Navigate to Run tab (3rd item on menu: Track -> Pilots -> Run)
+  rdm.run(EVT_VIRTUAL_NEXT, nil)
+  rdm.run(EVT_VIRTUAL_NEXT, nil)
+  local monoDrawn = captureDrawText(function()
+    rdm.run(EVT_VIRTUAL_ENTER, nil)
+  end)
+  for _, want in ipairs({ "P1", "P2", "P3", "P4", "R1", "R3", "R5", "R8" }) do
+    assertContains(monoDrawn, want, "Mono Race Director Run screen must display " .. want)
+  end
+end)

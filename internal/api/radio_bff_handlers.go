@@ -94,6 +94,7 @@ type RadioDirectorSeatDTO struct {
 	Band  uint8  `json:"band"`
 	Ch    uint8  `json:"ch"`
 	Ready bool   `json:"ready"`
+	Pos   uint8  `json:"pos,omitempty"` // 1..4 live/final heat rank (0 = unranked/staged)
 	Laps  uint8  `json:"laps"`
 	Fin   bool   `json:"fin"`
 	Code  uint16 `json:"code"` // centiseconds (1..65530), 0=none, 65535=DNF, 65534=DQ, 65533=DNS
@@ -4207,12 +4208,23 @@ func (st RadioDirectorStateResponse) encodeBinaryFrame() [RadioDirectorFrameLen]
 			bc |= 0x80
 		}
 		pkt[base+6] = bc
+		code := s.Code
 		lapByte := s.Laps & 0x7F
+		if code < 0xFFFD && s.Pos > 0 && s.Pos <= 4 {
+			lapByte = s.Laps & 0x3F
+			if (s.Pos & 0x01) != 0 {
+				lapByte |= 0x40
+			}
+			if code > 0x3FFF {
+				code = 0x3FFF
+			}
+			code |= uint16((s.Pos>>1)&0x03) << 14
+		}
 		if s.Fin {
 			lapByte |= 0x80
 		}
 		pkt[base+7] = lapByte
-		binary.LittleEndian.PutUint16(pkt[base+8:base+10], s.Code)
+		binary.LittleEndian.PutUint16(pkt[base+8:base+10], code)
 	}
 	return pkt
 }
@@ -7227,12 +7239,17 @@ func (s *Server) buildRadioRaceBFF(rs *domain.RaceTournamentState) RadioDirector
 			}
 			code = radioSecToCs(sec)
 		}
+		pos := uint8(0)
+		if code < 0xFFFD && st.Position > 0 && st.Position <= 4 {
+			pos = uint8(st.Position)
+		}
 		out.Seats = append(out.Seats, RadioDirectorSeatDTO{
 			Slot:  st.PilotSlotIndex,
 			Name:  radioTruncASCII(name, 6),
 			Band:  uint8(st.Band),
 			Ch:    st.Channel,
 			Ready: s.isSeatReady(heat.ID, st.PilotSlotIndex),
+			Pos:   pos,
 			Laps:  uint8(laps),
 			Fin:   st.Status == domain.PilotHeatFinished,
 			Code:  code,

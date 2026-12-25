@@ -830,8 +830,18 @@ local function parseRunPage(d)
     s.ch, s.ready = decodeBandChReady(d[base + 6] or 0)
     local lb = d[base + 7] or 0
     s.fin = bit32.btest(lb, 0x80)
-    s.laps = bit32.band(lb, 0x7F)
-    s.code = (d[base + 8] or 0) + (d[base + 9] or 0) * 256
+    local rawCode = (d[base + 8] or 0) + (d[base + 9] or 0) * 256
+    if rawCode >= 0xFFFD then
+      s.laps = bit32.band(lb, 0x7F)
+      s.pos = 0
+      s.code = rawCode
+    else
+      local posLo = bit32.btest(lb, 0x40) and 1 or 0
+      local posHi = bit32.rshift(rawCode, 14)
+      s.pos = posLo + posHi * 2
+      s.laps = bit32.band(lb, 0x3F)
+      s.code = bit32.band(rawCode, 0x3FFF)
+    end
   end
   if not onboardingChecked then
     onboardingChecked = true
@@ -2613,9 +2623,17 @@ local function drawRunTab()
     end
     if foc then lcd.drawFilledRectangle(0, y, LCD_W, 9, SOLID) end
     local rFl = SML + (foc and INVERS or 0)
+    local posVal = (s.name and s.name ~= "---" and s.name ~= "" and (s.pos or 0) > 0) and s.pos or 0
+    local lapStr = st.targetLaps > 0 and string.format("L%d/%d", s.laps, st.targetLaps) or ("L" .. tostring(s.laps))
     lcd.drawText(2, y + 1, s.ch, rFl)
-    lcd.drawText(16, y + 1, clipStr(s.name, 7), rFl)
-    lcd.drawText(56, y + 1, st.targetLaps > 0 and string.format("L%d/%d", s.laps, st.targetLaps) or ("L" .. tostring(s.laps)), rFl)
+    if posVal > 0 then
+      lcd.drawText(16, y + 1, "P" .. tostring(posVal), rFl)
+      lcd.drawText(30, y + 1, clipStr(s.name, 6), rFl)
+      lcd.drawText(67, y + 1, lapStr, rFl)
+    else
+      lcd.drawText(16, y + 1, clipStr(s.name, 7), rFl)
+      lcd.drawText(56, y + 1, lapStr, rFl)
+    end
     lcd.drawText(LCD_W - 2, y + 1, seatTimeText(s), rFl + RIGHT)
   end
   if boxFoc then

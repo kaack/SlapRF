@@ -924,8 +924,18 @@ local function parseRunPage(d)
     s.ch, s.ready = decodeBandChReady(d[base + 6] or 0)
     local lb = d[base + 7] or 0
     s.fin = bit32.btest(lb, 0x80)
-    s.laps = bit32.band(lb, 0x7F)
-    s.code = (d[base + 8] or 0) + (d[base + 9] or 0) * 256
+    local rawCode = (d[base + 8] or 0) + (d[base + 9] or 0) * 256
+    if rawCode >= 0xFFFD then
+      s.laps = bit32.band(lb, 0x7F)
+      s.pos = 0
+      s.code = rawCode
+    else
+      local posLo = bit32.btest(lb, 0x40) and 1 or 0
+      local posHi = bit32.rshift(rawCode, 14)
+      s.pos = posLo + posHi * 2
+      s.laps = bit32.band(lb, 0x3F)
+      s.code = bit32.band(rawCode, 0x3FFF)
+    end
   end
   if not onboardingChecked then
     onboardingChecked = true
@@ -3459,13 +3469,20 @@ local function drawColorUI(now)
 
       local dispNm = fullSeatName(s.name, (st.heatIdx or 1) - 1, i)
       local tTxt, tCol = seatTimeAndCol(s)
-      local tW = _P.measureTextW(tTxt, SMLSIZE, false)
-      local nameMaxPx = math.max(56, (cw - 12 - tW - 8) - 56)
+      local posVal = (hasSeatPilot and (s.pos or 0) > 0) and s.pos or 0
+      local rightTopW = (posVal > 0) and 26 or _P.measureTextW(tTxt, SMLSIZE, false)
+      local nameMaxPx = math.max(56, (cw - 12 - rightTopW - 8) - 56)
       lcd.drawText(x + 56, y + 5, dispNm == "---" and "---" or _P.clipToPx(dispNm, nameMaxPx, BOLD, true), (dispNm == "---" and C_MUTED or C_TEXT) + BOLD)
       local lapStr = st.targetLaps > 0 and string.format("L%d/%d", s.laps, st.targetLaps) or ("L" .. tostring(s.laps))
       lcd.drawText(x + 56, y + 24, lapStr, C_MUTED + SMLSIZE)
 
-      lcd.drawText(x + cw - 12, vcenter(y, ch, FH_SML), tTxt, tCol + RIGHT + SMLSIZE)
+      if posVal > 0 then
+        local posCol = (posVal == 1) and C_GOOD or C_TEXT
+        lcd.drawText(x + cw - 12, y + 5, "P" .. tostring(posVal), posCol + RIGHT + BOLD)
+        lcd.drawText(x + cw - 12, y + 24, tTxt, tCol + RIGHT + SMLSIZE)
+      else
+        lcd.drawText(x + cw - 12, vcenter(y, ch, FH_SML), tTxt, tCol + RIGHT + SMLSIZE)
+      end
     end
 
     -- Primary Action Row (skip heavy vector icons when an overlay modal covers the screen to stay well below 135 LVGL ops)
