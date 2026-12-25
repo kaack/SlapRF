@@ -851,23 +851,27 @@ func main() {
 					keyhole := math.Hypot(x-12.0, y-15.6) <= 1.55
 					hit = (body && !keyhole) || shackle
 				case "megaphone", "megaphone_off":
-					// Lucide-style megaphone cone + handle + sound wave (or diagonal slash when off)
-					topEdge := distToSeg(x, y, 4.5, 9.5, 17.5, 5.2) <= h*1.05
-					botEdge := distToSeg(x, y, 4.5, 14.5, 17.5, 17.8) <= h*1.05
-					mouth := distToSeg(x, y, 17.5, 5.2, 17.5, 17.8) <= h*1.05
-					back := distToSeg(x, y, 4.5, 9.5, 4.5, 14.5) <= h*1.05
-					handle := distToSeg(x, y, 8.2, 15.2, 9.5, 20.2) <= h*1.15
-					wave := kind == "megaphone" && distToArcCW(x, y, 18.2, 11.5, 3.2, 315, 90) <= h*0.95
-					mega := topEdge || botEdge || mouth || back || handle || wave
-					if kind == "megaphone_off" {
-						slashD := distToSeg(x, y, 3.8, 3.8, 20.2, 20.2)
-						if slashD <= h*1.1 {
-							hit = true
-						} else if slashD > h*2.2 {
-							hit = mega
-						}
+					// Matches SlapRF web icons.ts megaphone / megaphoneOff exactly:
+					// rounded rear barrel + flared horn + pistol grip + twin waves (ON) or crisp X (OFF)
+					sw := h * 0.85
+					barrel := (distToSeg(x, y, 2.4, 9.2, 5.8, 9.2) <= sw) ||
+						(distToSeg(x, y, 2.4, 13.2, 5.8, 13.2) <= sw) ||
+						(distToSeg(x, y, 2.0, 9.8, 2.0, 12.6) <= sw)
+					horn := (distToSeg(x, y, 5.8, 9.2, 15.6, 4.4) <= sw) ||
+						(distToSeg(x, y, 15.6, 4.4, 15.6, 18.0) <= sw) ||
+						(distToSeg(x, y, 15.6, 18.0, 5.8, 13.2) <= sw) ||
+						(distToSeg(x, y, 5.8, 9.2, 5.8, 13.2) <= sw*0.85)
+					grip := (distToSeg(x, y, 5.5, 13.4, 6.8, 19.2) <= sw) ||
+						(distToSeg(x, y, 6.8, 19.2, 9.0, 18.8) <= sw) ||
+						(distToSeg(x, y, 9.0, 18.8, 8.0, 14.3) <= sw)
+					if kind == "megaphone" {
+						w1 := distToArcCW(x, y, 15.8, 11.2, 3.6, 318, 84) <= sw*0.9
+						w2 := distToArcCW(x, y, 15.8, 11.2, 6.6, 315, 90) <= sw*0.9
+						hit = barrel || horn || grip || w1 || w2
 					} else {
-						hit = mega
+						xMark := (distToSeg(x, y, 18.4, 8.8, 22.4, 13.2) <= sw) ||
+							(distToSeg(x, y, 22.4, 8.8, 18.4, 13.2) <= sw)
+						hit = barrel || horn || grip || xMark
 					}
 				}
 				if hit {

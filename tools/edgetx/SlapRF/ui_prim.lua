@@ -1687,7 +1687,11 @@ function M.addLapAudioBtn(buttons, focusIdx, x, y, C, onToggle)
     action = function()
       local nxt = (M.getLapAudioMode() > 0) and 0 or 2
       M.setLapAudioMode(nxt)
-      if nxt > 0 and playTone then playTone(1760, 55, 0, PLAY_NOW or 0) end
+      if playFile then
+        playFile(nxt > 0 and "/SCRIPTS/TOOLS/SlapRF/snd/ann_on.wav" or "/SCRIPTS/TOOLS/SlapRF/snd/ann_off.wav")
+      elseif playTone then
+        playTone(nxt > 0 and 1760 or 880, 55, 0, PLAY_NOW or 0)
+      end
       if onToggle then onToggle(nxt) end
     end,
   }

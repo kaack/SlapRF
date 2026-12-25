@@ -1872,6 +1872,18 @@ export class VirtualEdgeTXHandsetVM {
           } catch (_) { /* ignore autoplay restrictions */ }
         }, 40);
       },
+      playFile: (path) => {
+        if (this.soundMuted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+        const p = String(path || "");
+        const phrase = p.indexOf("ann_on") >= 0 ? "Announcer on"
+          : (p.indexOf("ann_off") >= 0 ? "Announcer off" : "");
+        if (!phrase) return;
+        try {
+          const utt = new SpeechSynthesisUtterance(phrase);
+          utt.rate = 1.15;
+          window.speechSynthesis.speak(utt);
+        } catch (_) { /* ignore autoplay restrictions */ }
+      },
       playHaptic: (durMs) => {
         this.stats.lastHapticAtMs = Date.now();
         playWebBeep(240, Math.min(180, Number(durMs) || 90), this.soundMuted);
@@ -2135,6 +2147,7 @@ export class VirtualEdgeTXHandsetVM {
       end
       function playTone(freq, dur, pause, flags) H:playTone(freq or 1000, dur or 50) end
       function playNumber(val, unit, attr) H:playNumber(val or 0) end
+      function playFile(path) H:playFile(tostring(path or "")) end
       function playHaptic(dur, pause, flags) H:playHaptic(dur or 80) end
 
       io = {
