@@ -1675,7 +1675,7 @@ function M.addLapAudioBtn(buttons, focusIdx, x, y, C, onToggle)
     local bdr = foc and C.ACCENT or bg
     M.drawBox(x, y, w, h, bg, bdr, 6, C.BG, C.BG)
     local kind = on and "megaphone" or "megaphone_off"
-    local col = foc and C.ACCENT or (on and C.ACCENT or C.MUTED)
+    local col = foc and C.ACCENT or (on and C.TEXT or C.MUTED)
     if not drawIconSprite(x + math.floor(w / 2), y + math.floor(h / 2), kind, col, true) then
       lcd.drawText(x + math.floor(w / 2), M.vcenter(y, h, FH_SML), on and "V" or "X", col + CENTER + SMLSIZE)
     end
