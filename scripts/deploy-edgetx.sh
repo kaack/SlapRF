@@ -56,6 +56,7 @@ if [[ -d "${SRC_DIR}/SlapRF" ]]; then
         cp -f "${png}" "${DEST_DIR}/SlapRF/img/$(basename "${png}")"
       done
     fi
+  fi
   if [[ -d "${SRC_DIR}/SlapRF/snd" ]]; then
     mkdir -p "${DEST_DIR}/SlapRF/snd"
     for wav in "${SRC_DIR}"/SlapRF/snd/*.wav; do
