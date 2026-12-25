@@ -7139,10 +7139,21 @@ func (s *Server) buildRadioRaceBFF(rs *domain.RaceTournamentState) RadioDirector
 		out.Flags |= radioBFFFlagHasNextHeat
 	}
 
+	setHeatClock := func() {
+		elapsed := math.Max(0, heat.ElapsedSec)
+		if heat.TimeLimitSec > 0 {
+			out.Flags |= radioBFFFlagClockCountdown
+			out.ClockSec = radioClampU16(int(math.Ceil(math.Max(0, float64(heat.TimeLimitSec)-elapsed))))
+		} else {
+			out.ClockSec = radioClampU16(int(math.Floor(elapsed)))
+		}
+	}
+
 	switch {
 	case rs.EmergencyStopped || heat.State == domain.HeatAborted:
 		out.Phase = radioBFFPhaseEStop
 		out.Flags |= radioBFFFlagCanStart
+		setHeatClock()
 	case heat.State == domain.HeatCountdown:
 		out.Phase = radioBFFPhaseCountdown
 		out.Flags |= radioBFFFlagClockCountdown | radioBFFFlagCanStop
@@ -7155,29 +7166,21 @@ func (s *Server) buildRadioRaceBFF(rs *domain.RaceTournamentState) RadioDirector
 	case heat.State == domain.HeatRunning:
 		out.Phase = radioBFFPhaseRunning
 		out.Flags |= radioBFFFlagClockRunning | radioBFFFlagCanStop
-		if heat.TimeLimitSec > 0 {
-			out.Flags |= radioBFFFlagClockCountdown
-			out.ClockSec = radioClampU16(int(math.Ceil(float64(heat.TimeLimitSec) - heat.ElapsedSec)))
-		} else {
-			out.ClockSec = radioClampU16(int(math.Floor(heat.ElapsedSec)))
-		}
+		setHeatClock()
 	case heat.State == domain.HeatPaused:
 		out.Phase = radioBFFPhasePaused
 		out.Flags |= radioBFFFlagCanStart | radioBFFFlagCanStop
-		if heat.TimeLimitSec > 0 {
-			out.Flags |= radioBFFFlagClockCountdown
-			out.ClockSec = radioClampU16(int(math.Ceil(float64(heat.TimeLimitSec) - heat.ElapsedSec)))
-		} else {
-			out.ClockSec = radioClampU16(int(math.Floor(heat.ElapsedSec)))
-		}
+		setHeatClock()
 	case heat.State == domain.HeatFinished:
 		out.Phase = radioBFFPhaseFinished
 		out.Flags |= radioBFFFlagCanConfirmNext | radioBFFFlagCanStart
+		setHeatClock()
 	case heat.State == domain.HeatConfirmed:
 		out.Phase = radioBFFPhaseConfirmed
 		if nextID != "" || rs.NextReadyHeatID != "" {
 			out.Flags |= radioBFFFlagCanConfirmNext
 		}
+		setHeatClock()
 	default:
 		out.Phase = radioBFFPhaseReady
 		out.Flags |= radioBFFFlagCanStart
