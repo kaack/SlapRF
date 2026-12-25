@@ -1995,14 +1995,14 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or me.clearLapsConfirm or unpairConfirm)
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or me.clearLapsConfirm or (me.deleteLapConfirm ~= nil) or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   local function renderColorOverlayModal()
-    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not me.clearLapsConfirm and not unpairConfirm then return end
+    if not isOfflineOverlayActive(now) and not errModal and not me.shareConfirm and not me.bandModal and not me.clearLapsConfirm and not me.deleteLapConfirm and not unpairConfirm then return end
     buttons = {}
     if me.bandModal and not isOfflineOverlayActive(now) then
       if focusIdx < 1 or focusIdx > #_P.VTX_BANDS then
@@ -2050,6 +2050,33 @@ local function drawColorUI(now)
       if retrying then
         drawDotsText(mx + 190 + 79, vcenter(my + 114, 36, FH_SML), "RETRYING", rPhase, C_TEXT, SMLSIZE, true)
       end
+    elseif me.deleteLapConfirm then
+      local dl = me.deleteLapConfirm
+      drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
+      lcd.drawText(mx + 16, my + 13, "DELETE LAP?", C_TEXT + BOLD)
+      drawPill(mx + mw - 88, my + 12, 76, 22, "CONFIRM", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+      lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
+      local tStr = ((dl.cs or 0) > 0) and string.format(" (%.2fs)", dl.cs / 100.0) or ""
+      lcd.drawText(mx + 16, my + 56, "Permanently delete Lap " .. tostring(dl.num or 0) .. tStr .. "?", C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 76, "This action cannot be undone.", C_TEXT + SMLSIZE)
+      if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
+      addBtn(mx + 16, my + 114, 160, 36, "CANCEL", C_SURF2, C_TEXT2, C_BORDER, function()
+        me.deleteLapConfirm = nil
+        focusIdx = 0
+        uiDirty = true
+      end, "DELETE_LAP_CANCEL", true, 6, C_SURF)
+      addBtn(mx + 186, my + 114, 166, 36, "DELETE LAP", C_SURF3, C_TEXT, C_BORD_HI, function()
+        me.deleteLapConfirm = nil
+        me.selLap = nil
+        me.lapCache = {}
+        me.splitCache = {}
+        listActive = "laps"
+        listEnterFocus = true
+        focusIdx = 0
+        sendCmd(CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted Lap " .. tostring(dl.num or 0))
+        lastPollTick = 0
+        uiDirty = true
+      end, "DELETE_LAP_CONFIRM", true, 6, C_SURF)
     elseif me.clearLapsConfirm then
       drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
       lcd.drawText(mx + 16, my + 13, "CLEAR YOUR LAPS?", C_TEXT + BOLD)
@@ -2529,10 +2556,9 @@ local function drawColorUI(now)
     local sc = me.histScroll or 0
 
     local inLaps = (listActive == "laps")
-    local hasDel = (me.selLap ~= nil and me.selLap.scratched == true and tot > 0)
-    local hasTop = (not hasDel and sc > 0 and tot > 0)
-    local hasClear = (not hasDel and not hasTop and tot > 0)
-    local pillCnt = (hasDel or hasTop or hasClear) and 1 or 0
+    local hasTop = (sc > 0 and tot > 0)
+    local hasClear = (not hasTop and tot > 0)
+    local pillCnt = (hasTop or hasClear) and 1 or 0
     local prevPillCnt = me.hadTopPills or 0
     if pillCnt ~= prevPillCnt and focusIdx >= 2 then
       focusIdx = math.max(2, focusIdx + (pillCnt - prevPillCnt))
@@ -2542,22 +2568,7 @@ local function drawColorUI(now)
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     buttons[#buttons].isBack = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Laps", C_TEXT + BOLD)
-    if hasDel then
-      local dl = me.selLap
-      local delLbl = "DELETE L" .. tostring(dl.num or 0)
-      addPillBtn(138, 6, 116, 24, delLbl, C_SURF2, C_TEXT, C_BORD_HI, function()
-        me.selLap = nil
-        me.lapCache = {}
-        me.splitCache = {}
-        listActive = "laps"
-        listEnterFocus = true
-        focusIdx = 0
-        sendCmd(CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted Lap " .. tostring(dl.num))
-        lastPollTick = 0
-        uiDirty = true
-      end, "LAPS_DEL_PILL", C_SURF, false, nil, "trash")
-      buttons[#buttons].touchOnly = inLaps
-    elseif hasTop then
+    if hasTop then
       addPillBtn(190, 6, 64, 24, "TOP", C_SURF2, C_TEXT, C_BORD_HI, function()
         me.histScroll = 0
         ensureHistBase(0)
@@ -2674,13 +2685,13 @@ local function drawColorUI(now)
         buttons[rIdx] = {
           x = 10, y = ry + 1, w = rowW - 4, h = 32,
           label = r and tostring(r.num) or "--", target = "MY_LAP_ROW_" .. tostring(i),
-          isHistRow = true, rowPos = i, visLimit = vis,
+          isHistRow = true, rowPos = i, visLimit = vis, lap = rObj,
           touchOnly = not inLaps, inActiveList = inLaps,
           action = function()
             if not rObj then return end
             rObj.scratched = not rObj.scratched
             me.selLap = { idLo = rObj.idLo, idHi = rObj.idHi, num = rObj.num, scratched = rObj.scratched }
-            sendCmd(CMD_PILOT_SCRATCH, rObj.idLo, rObj.idHi, rObj.scratched and ("Scratched " .. tostring(rObj.num)) or ("Restored " .. tostring(rObj.num)))
+            sendCmd(CMD_PILOT_SCRATCH, rObj.idLo, rObj.idHi, nil)
             uiDirty = true
           end,
         }
@@ -2795,13 +2806,16 @@ local function drawColorUI(now)
     end
   end
 
+  local focLap = (tab == 3 and listActive == "laps" and buttons[focusIdx] and buttons[focusIdx].lap) or nil
+  local scrHint = (not armedNow and focLap ~= nil and focLap.scratched == true)
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
     or (armedNow and (collisionNow and "DISARM IMMEDIATELY  |  Co-pilot active on " .. me.ch or "LOCKED (CH5 ARMED)  |  Disarm to unlock touchscreen & keys"))
+    or (scrHint and "Hold ENT to delete")
     or (tab == 0 and "Select a section above  |  Open Profile to sign out"
       or (me.chShared and "Practice Pilot  |  Arming CH5 claims shared-channel lap tracking"
         or ("Practice Pilot  |  Live lap timing on " .. me.ch)))
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-  lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or (armedNow and (collisionNow and C_BAD or C_ACCENT) or C_MUTED)) + SMLSIZE)
+  lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or scrHint) and C_ACCENT or (armedNow and (collisionNow and C_BAD or C_ACCENT) or C_MUTED)) + SMLSIZE)
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal()
 end
@@ -2885,6 +2899,33 @@ local function handleEvents(event, touch)
     end
     return false
   end
+  if me.deleteLapConfirm then
+    if event == EVT_VIRTUAL_EXIT then
+      me.deleteLapConfirm = nil
+      focusIdx = 0
+      uiDirty = true
+      return false
+    end
+    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
+    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+    if event == EVT_VIRTUAL_ENTER then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then _P.fire(b) end
+      return false
+    end
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then _P.fire(b, touch) end
+          return false
+        end
+      end
+    end
+    return false
+  end
   if me.clearLapsConfirm then
     if event == EVT_VIRTUAL_EXIT then
       me.clearLapsConfirm = false
@@ -2925,7 +2966,16 @@ local function handleEvents(event, touch)
     elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
       focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1)
       return false
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 3 and listActive == "laps" then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        me.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+        uiDirty = true
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
       if b and b.action then _P.fire(b) end
       return false
@@ -2956,7 +3006,16 @@ local function handleEvents(event, touch)
     elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
       focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1)
       return false
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 3 and listActive == "laps" then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        me.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+        uiDirty = true
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       local b = buttons[focusIdx > 0 and focusIdx or 1]
       if b and b.action then _P.fire(b) end
       return false
@@ -3228,6 +3287,15 @@ local function handleEvents(event, touch)
       end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    end
+  elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 3 and listActive == "laps" then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        me.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+        uiDirty = true
+      end
     end
   elseif event == EVT_VIRTUAL_ENTER then
     if kbMode then

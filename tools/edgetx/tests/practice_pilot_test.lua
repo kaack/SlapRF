@@ -132,15 +132,29 @@ test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and
   nowTick = nowTick + 20
   pp.run(0, nil)
 
-  -- Tap BEST pill, scratch directly via ENTER, verify single contextual pill becomes "DELETE L1", tap it
+  -- Tap BEST pill, scratch directly via ENTER, verify bottom footer shows "Hold ENT to delete"
   pp.run(EVT_TOUCH_TAP, { x = 325, y = 18 })
   nowTick = nowTick + 20
   pp.run(0, nil)
-  local drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_ENTER, nil) end)
-  assertContains(drawn, "DELETE L1", "contextual pill should show DELETE L1 when Lap 1 is scratched")
-  assertNotContains(drawn, "CLEAR ALL", "CLEAR ALL should not show alongside DELETE L1")
-  assertNotContains(drawn, "TOP", "TOP should not show alongside DELETE L1")
-  pp.run(EVT_TOUCH_TAP, { x = 200, y = 18 })
+  -- Hold ENTER on unscratched lap must NOT open delete modal
+  local drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_ENTER_LONG, nil) end)
+  assertNotContains(drawn, "DELETE LAP?", "Hold ENT on unscratched lap should not open delete modal")
+
+  drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertNotContains(drawn, "DELETE L1", "top bar should not show clunky DELETE pill")
+  assertContains(drawn, "Hold ENT to delete", "bottom footer should show Hold ENT to delete when Lap 1 is scratched")
+
+  -- Hold ENTER on scratched Lap 1 -> opens DELETE LAP? modal; confirming sends CMD_PILOT_DELETE_LAP (0x4F)
+  drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_ENTER_LONG, nil) end)
+  assertContains(drawn, "DELETE LAP?", "Hold ENT on scratched lap should open DELETE LAP? modal")
+  txLog = {}
+  pp.run(EVT_VIRTUAL_NEXT, nil) -- focus DELETE LAP
+  pp.run(EVT_VIRTUAL_ENTER, nil)
+  local sawDel = false
+  for _, t in ipairs(txLog) do
+    if t.cmd == 0x2D and t.data and t.data[6] == 0x4F and t.data[7] == 1 then sawDel = true end
+  end
+  assertTrue(sawDel, "confirming DELETE LAP? modal must send CMD_PILOT_DELETE_LAP (0x4F)")
   nowTick = nowTick + 20
   pp.run(0, nil)
 

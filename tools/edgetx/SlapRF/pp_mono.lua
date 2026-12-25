@@ -98,6 +98,7 @@ local CMD_PILOT_TOGGLE_PIT = 0x48
 local CMD_PILOT_SCRATCH    = 0x49
 local CMD_PILOT_CREATE     = 0x4A
 local CMD_PILOT_ARM_STATE  = 0x4C
+local CMD_PILOT_DELETE_LAP = 0x4F
 local CMD_PILOT_FILTER     = 0x4D
 local CMD_PILOT_JOIN_EVENT = 0x4E
 
@@ -1126,7 +1127,7 @@ end
 
 local function drawOverlayModal(now)
   local offline = isOfflineOverlayActive(now)
-  if not offline and not errModal and not me.shareConfirm and not unpairConfirm then return end
+  if not offline and not errModal and not me.shareConfirm and not unpairConfirm and not me.deleteLapConfirm then return end
   buttons = {}
   if offline then
     if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
@@ -1140,6 +1141,18 @@ local function drawOverlayModal(now)
     local retrying = now < wifiMgr.retryUntilTick
     drawTwoBtns(mx, my, mw, "WI-FI", openWifiManager, retrying and "RETRYING" or "RETRY", function()
       wifiMgr.retryUntilTick = getTime() + 240
+      lastPollTick = 0
+    end)
+  elseif me.deleteLapConfirm then
+    local dl = me.deleteLapConfirm
+    if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
+    local mx, my, mw = drawModalFrame("DELETE LAP?")
+    lcd.drawText(mx + 4, my + 13, clipStr("Delete L" .. tostring(dl.num or 0) .. " (" .. fmtCs(dl.cs) .. ")?", 19), SMLSIZE)
+    lcd.drawText(mx + 4, my + 23, "Cannot be undone.", SMLSIZE)
+    drawTwoBtns(mx, my, mw, "CANCEL", function() me.deleteLapConfirm = nil; focusIdx = 1 end, "DELETE", function()
+      me.deleteLapConfirm = nil
+      focusIdx = 1
+      sendCmd(CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted L" .. tostring(dl.num or 0))
       lastPollTick = 0
     end)
   elseif unpairConfirm then
@@ -1250,7 +1263,15 @@ local function handleMonoKbEvent(event)
         kbSetCharAt(kbCursor, string.sub(cs, idx, idx))
       end
       return true
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if not overlay and not wifiMgr.open and not kbMode and not wizMode and not claimMode and tab == 3 then
+      local b = buttons[(focusIdx >= 1 and focusIdx <= n) and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        me.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       kbEditing = false
       kbEditPrev = nil
       kbCursor = math.min(maxLen, math.min(#kbText + 1, kbCursor + 1))
@@ -1266,7 +1287,15 @@ local function handleMonoKbEvent(event)
     elseif event == EVT_VIRTUAL_PREV then
       if kbCursor > 1 then kbCursor = kbCursor - 1 else focusIdx = n end
       return true
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if not overlay and not wifiMgr.open and not kbMode and not wizMode and not claimMode and tab == 3 then
+      local b = buttons[(focusIdx >= 1 and focusIdx <= n) and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        me.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       kbBeginEdit()
       return true
     end
@@ -1629,12 +1658,17 @@ end
 
 local function drawHistory(now)
   local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
-  drawHeader("LAPS", tot > 0 and (tostring(tot) .. " LAPS") or nil, now)
+  local vis = math.min(5, me.myLapCount or 0)
+  local fl = (focusIdx >= 1 and focusIdx <= vis) and me.myLaps[focusIdx] or nil
+  if fl and fl.scratched then
+    drawHeader("Hold ENT to delete", nil, now)
+  else
+    drawHeader("LAPS", tot > 0 and (tostring(tot) .. " LAPS") or nil, now)
+  end
   if me.myLapCount == 0 then
     lcd.drawText(math.floor(LCD_W / 2), 32, "No laps recorded yet", SMLSIZE + CENTER)
     return
   end
-  local vis = math.min(5, me.myLapCount)
   local maxSc = math.max(0, tot - 5)
   if (me.histScroll or 0) > maxSc then me.histScroll = maxSc end
   local rw = (tot > 5) and (LCD_W - 4) or LCD_W
@@ -1643,12 +1677,19 @@ local function drawHistory(now)
     if r then
       local y = 12 + (i - 1) * 10
       local foc = addItem(function()
-        sendCmd(CMD_PILOT_SCRATCH, r.idLo, r.idHi, "Toggled scratch")
-      end, { lst = "hist", pos = i, vis = vis })
+        sendCmd(CMD_PILOT_SCRATCH, r.idLo, r.idHi, nil)
+      end, { lst = "hist", pos = i, vis = vis, lap = r })
       if foc then drawChevron(2, y + 4) end
-      local tag = r.scratched and "SCR" or (r.pb and "PB" or "")
-      lcd.drawText(8, y + 1, "L" .. tostring(r.num) .. (tag ~= "" and (" " .. tag) or ""), SMLSIZE)
-      lcd.drawText(rw - 2, y + 1, (r.scratched and "x" or "") .. fmtCs(r.cs), SMLSIZE + RIGHT)
+      local tag = (not r.scratched and r.pb) and " PB" or ""
+      local leftTxt = "L" .. tostring(r.num) .. tag
+      local timeTxt = fmtCs(r.cs)
+      lcd.drawText(8, y + 1, leftTxt, SMLSIZE)
+      lcd.drawText(rw - 2, y + 1, timeTxt, SMLSIZE + RIGHT)
+      if r.scratched then
+        local sy = y + 4
+        lcd.drawLine(8, sy, 8 + #leftTxt * 6 - 1, sy, SOLID, 0)
+        lcd.drawLine(rw - 2 - #timeTxt * 6, sy, rw - 2, sy, SOLID, 0)
+      end
     end
   end
   drawScrollbar(12, 50, me.histScroll or 0, 5, tot)
@@ -1747,13 +1788,14 @@ local function handleEvents(event)
     return false
   end
   local n = #buttons
-  local overlay = isOfflineOverlayActive(now) or errModal or me.shareConfirm or unpairConfirm
+  local overlay = isOfflineOverlayActive(now) or errModal or me.shareConfirm or unpairConfirm or me.deleteLapConfirm
 
   if kbMode and not overlay and handleMonoKbEvent(event) then return false end
 
   if event == EVT_VIRTUAL_EXIT then
     if isOfflineOverlayActive(now) then return true end
     if errModal then errModal = nil; focusIdx = 1; return false end
+    if me.deleteLapConfirm then me.deleteLapConfirm = nil; focusIdx = 1; return false end
     if unpairConfirm then unpairConfirm = false; focusIdx = 1; return false end
     if me.shareConfirm then me.shareConfirm = nil; focusIdx = 1; return false end
     if kbMode then kbMode = nil; focusIdx = 1; return false end
@@ -1856,6 +1898,14 @@ local function handleEvents(event)
     end
     if not (cur and cur.lst and cur.pos == 1 and listScroll(cur.lst, -1)) then
       focusIdx = focusIdx <= 1 and n or (focusIdx - 1)
+    end
+  elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if not overlay and not wifiMgr.open and not kbMode and not wizMode and not claimMode and tab == 3 then
+      local b = buttons[(focusIdx >= 1 and focusIdx <= n) and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        me.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+      end
     end
   elseif event == EVT_VIRTUAL_ENTER then
     local b = buttons[(focusIdx >= 1 and focusIdx <= n) and focusIdx or 1]

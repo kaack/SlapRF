@@ -622,3 +622,98 @@ test("pd_mono combines Run+Control, removes All Pilots from Laps, ACKs filter/sc
     assertContains(exactMenu, "312L", "pd_mono Landing Menu Laps row must show exact 16-bit lap count > 255")
   end)
 end)
+
+test("Mono Practice Director & Pilot Laps: Hold ENT to delete scratched lap with top hint and confirm modal", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+
+  -- 1. Monochrome Practice Director (pd_mono.lua)
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_mono.lua"))()
+  pd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+
+  -- Deliver live session with 1 pilot (slot 2 = FAERRY)
+  local livePkt = { 0xEA, 0xCE, 0x53, 0x13, 0x01, 0, 60, 0, 0, 0x01, 1, 2 }
+  local nm = "FAERRY"
+  for i = 1, 6 do livePkt[12 + i] = string.byte(nm, i) end
+  livePkt[19] = 0x91; livePkt[20] = 2; livePkt[21] = 2; livePkt[22] = 0x34; livePkt[23] = 0x05
+  for i = 24, 56 do livePkt[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = livePkt }
+  nowTick = nowTick + 20
+  pd.run(0)
+
+  -- Navigate landing menu to Laps (Track=1, Pilots=2, Run=3, Laps=4)
+  pd.run(EVT_VIRTUAL_NEXT); pd.run(EVT_VIRTUAL_NEXT); pd.run(EVT_VIRTUAL_NEXT)
+  pd.run(EVT_VIRTUAL_ENTER) -- opens Laps pilot chooser
+  nowTick = nowTick + 10
+  pd.run(EVT_VIRTUAL_ENTER) -- selects FAERRY (slot 2)
+
+  -- Deliver 2 laps: L2 unscratched (id=42), L1 scratched (id=41)
+  local lapPkt = { 0xEA, 0xCE, 0x53, 0x14, 4, 50, 2, 0 }
+  lapPkt[9] = 42; lapPkt[10] = 0
+  for i = 1, 6 do lapPkt[10 + i] = string.byte(nm, i) end
+  lapPkt[17] = 0x11; lapPkt[18] = 2; lapPkt[19] = 0x34; lapPkt[20] = 0x05
+  lapPkt[21] = 41; lapPkt[22] = 0
+  for i = 1, 6 do lapPkt[22 + i] = string.byte(nm, i) end
+  lapPkt[29] = 0x11; lapPkt[30] = 0x81; lapPkt[31] = 0x33; lapPkt[32] = 0x05
+  for i = 33, 56 do lapPkt[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = lapPkt }
+  nowTick = nowTick + 20
+  local drawn = captureDrawText(function() pd.run(0) end)
+  assertNotContains(drawn, "Hold ENT to delete", "unscratched focused lap must not show delete hint")
+
+  -- Hold ENT on unscratched L2 -> must NOT open delete modal
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER_LONG) end)
+  assertNotContains(drawn, "DELETE LAP?", "Hold ENT on unscratched lap must not open modal")
+
+  -- Move focus to scratched L1 -> top header shows "Hold ENT to delete"
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_NEXT) end)
+  assertContains(drawn, "Hold ENT to delete", "scratched focused lap must show Hold ENT to delete in top bar")
+
+  -- Hold ENT on scratched L1 -> opens DELETE LAP? modal; confirm sends 0x4F with idLo=41
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER_LONG) end)
+  assertContains(drawn, "DELETE LAP?", "Hold ENT on scratched lap must open DELETE LAP? modal")
+  txLog = {}
+  pd.run(EVT_VIRTUAL_NEXT) -- focus DELETE
+  pd.run(EVT_VIRTUAL_ENTER)
+  local sawDirDel = false
+  for _, t in ipairs(txLog) do
+    if t.cmd == 0x2D and t.data and t.data[6] == 0x4F and t.data[7] == 41 then sawDirDel = true end
+  end
+  assertTrue(sawDirDel, "pd_mono DELETE confirm must send CMD_PILOT_DELETE_LAP (0x4F) for idLo=41")
+
+  -- 2. Monochrome Practice Pilot (pp_mono.lua)
+  local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_mono.lua"))()
+  pp.init({ unified = true, mySlot = 2, myName = "FAERRY" })
+  nowTick = nowTick + 20
+  pp.run(0)
+  -- Landing menu: My Practice=1, Channels=2, Laps=3
+  pp.run(EVT_VIRTUAL_NEXT); pp.run(EVT_VIRTUAL_NEXT)
+  pp.run(EVT_VIRTUAL_ENTER)
+
+  -- Deliver 0x16 paged laps: L2 unscratched (id=52), L1 scratched (id=51)
+  local hPkt = { 0xEA, 0xCE, 0x53, 0x16, 0x82, 0, 2, 0 }
+  hPkt[9] = 52; hPkt[10] = 0; hPkt[11] = 2; hPkt[12] = 0x00; hPkt[13] = 0x34; hPkt[14] = 0x05
+  hPkt[15] = 51; hPkt[16] = 0; hPkt[17] = 1; hPkt[18] = 0x01; hPkt[19] = 0x33; hPkt[20] = 0x05
+  for i = 21, 56 do hPkt[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = hPkt }
+  nowTick = nowTick + 20
+  drawn = captureDrawText(function() pp.run(0) end)
+  assertNotContains(drawn, "Hold ENT to delete", "pp_mono unscratched lap must not show delete hint")
+  assertNotContains(drawn, "SCR", "pp_mono scratched lap should use strikethrough instead of SCR text")
+
+  -- Move focus to scratched L1 -> top header shows "Hold ENT to delete"
+  drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_NEXT) end)
+  assertContains(drawn, "Hold ENT to delete", "pp_mono scratched lap must show Hold ENT to delete at top")
+
+  -- Hold ENT -> opens DELETE LAP? modal; confirm sends 0x4F with idLo=51
+  drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_ENTER_LONG) end)
+  assertContains(drawn, "DELETE LAP?", "pp_mono Hold ENT on scratched lap must open DELETE LAP? modal")
+  txLog = {}
+  pp.run(EVT_VIRTUAL_NEXT) -- focus DELETE
+  pp.run(EVT_VIRTUAL_ENTER)
+  local sawPilDel = false
+  for _, t in ipairs(txLog) do
+    if t.cmd == 0x2D and t.data and t.data[6] == 0x4F and t.data[7] == 51 then sawPilDel = true end
+  end
+  assertTrue(sawPilDel, "pp_mono DELETE confirm must send CMD_PILOT_DELETE_LAP (0x4F) for idLo=51")
+end)

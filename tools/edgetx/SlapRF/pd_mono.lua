@@ -45,6 +45,7 @@ local K = {
   CMD_PILOT_CREATE = 0x4A,
   CMD_PILOT_ARM_STATE = 0x4C,
   CMD_PILOT_FILTER = 0x4D,
+  CMD_PILOT_DELETE_LAP = 0x4F,
 }
 local HB_OFFSET_BIT    = 0x40
 local ARMED_OFFSET_BIT = 0x20
@@ -81,6 +82,7 @@ local clearConfirmUntil = 0
 local modal = nil
 local errModal = nil
 local unpairConfirm = false
+local deleteLapConfirm = nil
 local lastErrSeq = 0
 
 local bootTick = 0
@@ -1383,7 +1385,7 @@ end
 
 local function drawMonoOverlayModal(now)
   local offline = isOfflineOverlayActive(now)
-  if not offline and not errModal and not unpairConfirm then return end
+  if not offline and not errModal and not unpairConfirm and not deleteLapConfirm then return end
   buttons = {}
   local mx, my, mw, mh = 4, 6, LCD_W - 8, 52
   local maxCh = math.floor((mw - 8) / 6)
@@ -1409,6 +1411,20 @@ local function drawMonoOverlayModal(now)
       openKeyboard(authReq and "server_auth" or "server_ip", authReq and "" or bpServerIp)
     end)
     drawModalButton(mx + 12 + bw * 2, my + 37, bw, "RETRY", function() lastPollTick = 0 end)
+  elseif deleteLapConfirm then
+    local dl = deleteLapConfirm
+    if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
+    lcd.drawText(mx + 3, my + 2, "DELETE LAP?", SMLSIZE + INVERS)
+    lcd.drawText(mx + 4, my + 14, clipStr("Delete L" .. tostring(dl.num or 0) .. " (" .. fmtCs(dl.cs) .. ")?", maxCh), SMLSIZE)
+    lcd.drawText(mx + 4, my + 24, "Cannot be undone.", SMLSIZE)
+    local bw = math.floor((mw - 12) / 2)
+    drawModalButton(mx + 4, my + 37, bw, "CANCEL", function() deleteLapConfirm = nil; focusIdx = 1 end)
+    drawModalButton(mx + 8 + bw, my + 37, bw, "DELETE", function()
+      deleteLapConfirm = nil
+      focusIdx = 1
+      sendCmd(K.CMD_PILOT_DELETE_LAP, dl.idLo, dl.idHi, "Deleted L" .. tostring(dl.num or 0), false)
+      lastPollTick = 0
+    end)
   elseif unpairConfirm then
     if focusIdx < 1 or focusIdx > 2 then focusIdx = 1 end
     lcd.drawText(mx + 3, my + 2, "UNPAIR RADIO?", SMLSIZE + INVERS)
@@ -1507,7 +1523,15 @@ local function handleMonoKbEvent(event)
         kbSetCharAt(kbCursor, string.sub(cs, idx, idx))
       end
       return true
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 4 and lapFilterSlot ~= nil then
+      b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       kbEditing = false
       kbEditPrev = nil
       kbCursor = math.min(maxLen, math.min(#kbText + 1, kbCursor + 1))
@@ -1523,7 +1547,15 @@ local function handleMonoKbEvent(event)
     elseif event == EVT_VIRTUAL_PREV then
       if kbCursor > 1 then kbCursor = kbCursor - 1 else focusIdx = n end
       return true
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 4 and lapFilterSlot ~= nil then
+      b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       kbBeginEdit()
       return true
     end
@@ -1878,7 +1910,12 @@ local function drawPageHeader(now)
     if lapFilterSlot == nil then
       drawHeader(now, "LAPS", st.totalLaps > 0 and (st.totalLaps .. "L") or "--")
     else
-      drawHeader(now, clipStr(lapFilterName, 14), nil)
+      local fl = (focusIdx >= 1 and focusIdx <= (st.lapCount or 0)) and st.recentLaps[focusIdx] or nil
+      if fl and fl.scratched then
+        drawHeader(now, "Hold ENT to delete", nil)
+      else
+        drawHeader(now, clipStr(lapFilterName, 14), nil)
+      end
     end
   else
     drawHeader(now, "TRACK", nil)
@@ -2049,8 +2086,8 @@ local function drawLapsTab()
     local ry = 12 + (i - 1) * 11
     local rr = r
     local foc = addItem(function()
-      sendCmd(K.CMD_PRAC_SCRATCH_LAP, rr.idLo, rr.idHi, "Toggled Lap Scratch", false)
-    end, { lt = st, lk = "lapScroll", lv = 4, ln = ln, rp = i })
+      sendCmd(K.CMD_PRAC_SCRATCH_LAP, rr.idLo, rr.idHi, nil, false)
+    end, { lt = st, lk = "lapScroll", lv = 4, ln = ln, rp = i, lap = rr })
     drawSel(ry, 10, foc, rw)
     local leftTxt = string.format("L%d", r.num)
     local timeTxt = fmtCs(r.cs)
@@ -2386,7 +2423,17 @@ end
 
 local function handleEvents(event)
   local now = getTime()
-  if isOfflineOverlayActive(now) or unpairConfirm or errModal then
+  if isOfflineOverlayActive(now) or unpairConfirm or deleteLapConfirm or errModal then
+    if deleteLapConfirm and not isOfflineOverlayActive(now) then
+      if event == EVT_VIRTUAL_EXIT then deleteLapConfirm = nil; focusIdx = 1; return false end
+      if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1 end
+      if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1) end
+      if event == EVT_VIRTUAL_ENTER then
+        local b = buttons[focusIdx > 0 and focusIdx or 1]
+        if b and b.action then b.action() end
+      end
+      return false
+    end
     if unpairConfirm and not isOfflineOverlayActive(now) then
       if event == EVT_VIRTUAL_EXIT then unpairConfirm = false; focusIdx = 1; return false end
       if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1 end
@@ -2416,7 +2463,15 @@ local function handleEvents(event)
   if event == EVT_VIRTUAL_EXIT then modal = nil
     elseif event == EVT_VIRTUAL_NEXT then modal.sel = (modal.sel % #modal.items) + 1
     elseif event == EVT_VIRTUAL_PREV then modal.sel = ((modal.sel - 2) % #modal.items) + 1
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 4 and lapFilterSlot ~= nil then
+      b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       local m = modal
       local it = m.items[m.sel]
       modal = nil
@@ -2456,7 +2511,15 @@ local function handleEvents(event)
           ruleEdit.val = math.max(ruleEdit.min, ruleEdit.val - ruleEdit.step)
         end
       end
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 4 and lapFilterSlot ~= nil then
+      b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       local re = ruleEdit
       ruleEdit = nil
       if re.commit then re.commit(re.val) end
@@ -2604,6 +2667,14 @@ local function handleEvents(event)
       return false
     end
     focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1)
+  elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 4 and lapFilterSlot ~= nil then
+      b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+      end
+    end
   elseif event == EVT_VIRTUAL_ENTER then
     b = buttons[focusIdx > 0 and focusIdx or 1]
     if b and b.action then b.action() end

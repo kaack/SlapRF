@@ -29,6 +29,7 @@ function M.newState()
     histRowLastBtn = 0,
     histDrawnRows = 5,
     clearLapsConfirm = false,
+    deleteLapConfirm = nil,
   }
 end
 
@@ -52,6 +53,7 @@ function M.reset(st)
   st.hadTopPills = 0
   st.histJumpRow = nil
   st.clearLapsConfirm = false
+  st.deleteLapConfirm = nil
 end
 
 local function trimCache(st, center)
@@ -285,10 +287,9 @@ function M.drawColor(st, ctx)
   if (st.histScroll or 0) > maxSc then st.histScroll = maxSc end
   local sc = st.histScroll or 0
 
-  local hasDel = (st.selLap ~= nil and st.selLap.scratched == true and tot > 0)
-  local hasTop = (not hasDel and sc > 0 and tot > 0)
-  local hasClear = (not hasDel and not hasTop and tot > 0)
-  local pillCnt = (hasDel or hasTop or hasClear) and 1 or 0
+  local hasTop = (sc > 0 and tot > 0)
+  local hasClear = (not hasTop and tot > 0)
+  local pillCnt = (hasTop or hasClear) and 1 or 0
   local prevPillCnt = st.hadTopPills or 0
   if pillCnt ~= prevPillCnt and focusIdx >= 2 then
     focusIdx = math.max(2, focusIdx + (pillCnt - prevPillCnt))
@@ -300,19 +301,7 @@ function M.drawColor(st, ctx)
   buttons[#buttons].isBack = true
   lcd.drawText(50, _P.vcenter(0, 36, _P.FH_STD), ctx.title or "Laps", C.TEXT + BOLD)
 
-  if hasDel then
-    local dl = st.selLap
-    local delLbl = "DELETE L" .. tostring(dl.num or 0)
-    ctx.addPillBtn(138, 6, 116, 24, delLbl, C.SURF2, C.TEXT, C.BORD_HI, function()
-      st.selLap = nil
-      st.lapCache = {}
-      st.splitCache = {}
-      ctx.setListActive("laps", true)
-      ctx.setFocusIdx(0)
-      ctx.onDeleteLap(dl)
-    end, "LAPS_DEL_PILL", C.SURF, "trash")
-    buttons[#buttons].touchOnly = inLaps
-  elseif hasTop then
+  if hasTop then
     ctx.addPillBtn(190, 6, 64, 24, "TOP", C.SURF2, C.TEXT, C.BORD_HI, function()
       st.histScroll = 0
       M.ensureBase(st, 0, ctx.onSeek)
@@ -414,7 +403,7 @@ function M.drawColor(st, ctx)
     buttons[rIdx] = {
       x = 10, y = ry + 1, w = rowW - 4, h = 32,
       label = r and tostring(r.num) or "--", target = "MY_LAP_ROW_" .. tostring(i),
-      isHistRow = true, rowPos = i, visLimit = vis,
+      isHistRow = true, rowPos = i, visLimit = vis, lap = rObj,
       touchOnly = not inLaps, inActiveList = inLaps,
       action = function()
         if not rObj then return end
@@ -545,6 +534,36 @@ function M.drawClearModal(st, ctx)
     ctx.setFocusIdx(0)
     ctx.onClearAllLaps()
   end, "CLEAR_LAPS_OK", true, 6, C.SURF)
+end
+
+function M.drawDeleteModal(st, ctx)
+  local dl = st.deleteLapConfirm
+  if not dl then return end
+  local C = ctx.C
+  local mx, my, mw, mh = 56, 56, 368, 160
+  ctx.drawBox(mx, my, mw, mh, C.SURF, C.BORD_HI, 8, C.BG)
+  lcd.drawText(mx + 16, my + 13, "DELETE LAP?", C.TEXT + BOLD)
+  ctx.drawPill(mx + mw - 88, my + 12, 76, 22, "CONFIRM", C.TEXT2, C.SURF2, C.BORD_HI, C.SURF)
+  lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C.BORDER)
+  local tStr = ((dl.cs or 0) > 0) and string.format(" (%.2fs)", dl.cs / 100.0) or ""
+  lcd.drawText(mx + 16, my + 56, "Permanently delete Lap " .. tostring(dl.num or 0) .. tStr .. "?", C.TEXT + SMLSIZE)
+  lcd.drawText(mx + 16, my + 76, "This action cannot be undone.", C.TEXT + SMLSIZE)
+  local focusIdx = ctx.getFocusIdx()
+  if focusIdx < 1 or focusIdx > 2 then ctx.setFocusIdx(1) end
+  ctx.addBtn(mx + 16, my + 114, 160, 36, "CANCEL", C.SURF2, C.TEXT2, C.BORDER, function()
+    st.deleteLapConfirm = nil
+    ctx.setFocusIdx(0)
+    ctx.markDirty()
+  end, "DELETE_LAP_CANCEL", true, 6, C.SURF)
+  ctx.addBtn(mx + 186, my + 114, 166, 36, "DELETE LAP", C.SURF3, C.TEXT, C.BORD_HI, function()
+    st.deleteLapConfirm = nil
+    st.selLap = nil
+    st.lapCache = {}
+    st.splitCache = {}
+    ctx.setListActive("laps", true)
+    ctx.setFocusIdx(0)
+    ctx.onDeleteLap(dl)
+  end, "DELETE_LAP_OK", true, 6, C.SURF)
 end
 
 return M

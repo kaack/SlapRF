@@ -2199,7 +2199,7 @@ local function makeLapsCtx()
     onBack = closePilotLaps,
     onSeek = onLapsSeek,
     onScratchLap = function(rObj)
-      sendCmd(K.CMD_PRAC_SCRATCH_LAP, rObj.idLo, rObj.idHi, rObj.scratched and ("Scratched " .. tostring(rObj.num)) or ("Restored " .. tostring(rObj.num)), false)
+      sendCmd(K.CMD_PRAC_SCRATCH_LAP, rObj.idLo, rObj.idHi, nil, false)
       uiDirty = true
     end,
     onDeleteLap = function(dl)
@@ -2228,7 +2228,8 @@ end
 
 local function renderColorOverlayModal(now)
   local clearConfirm = (st.lapsState and st.lapsState.clearLapsConfirm)
-  if not isOfflineOverlayActive(now) and not errModal and not unpairConfirm and not st.bandModal and not clearConfirm and not st.clearAllConfirm then return end
+  local delConfirm = (st.lapsState and st.lapsState.deleteLapConfirm)
+  if not isOfflineOverlayActive(now) and not errModal and not unpairConfirm and not st.bandModal and not clearConfirm and not delConfirm and not st.clearAllConfirm then return end
   buttons = {}
   if st.bandModal and not isOfflineOverlayActive(now) then
     local curB = (chanEditPilot and chanEditPilot.viewBand) or 1
@@ -2309,6 +2310,10 @@ local function renderColorOverlayModal(now)
       lastPollTick = 0
       uiDirty = true
     end, true, "CLEAR_ALL_OK", true, 6, C_SURF)
+  elseif delConfirm then
+    if st.lapsMod and st.lapsState then
+      st.lapsMod.drawDeleteModal(st.lapsState, makeLapsCtx())
+    end
   elseif clearConfirm then
     if st.lapsMod and st.lapsState then
       st.lapsMod.drawClearModal(st.lapsState, makeLapsCtx())
@@ -2363,7 +2368,7 @@ local function drawColorUI(now)
     drawColorSplashScreen(now)
     return
   end
-  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm or st.bandModal or st.clearAllConfirm or (st.lapsState and st.lapsState.clearLapsConfirm))
+  local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or unpairConfirm or st.bandModal or st.clearAllConfirm or (st.lapsState and (st.lapsState.clearLapsConfirm or st.lapsState.deleteLapConfirm ~= nil)))
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
@@ -4178,13 +4183,16 @@ local function drawColorUI(now)
   end
 
   if tab ~= 6 then
+    local focLap = (tab == 3 and lapFilterSlot ~= nil and listActive == "laps" and buttons[focusIdx] and buttons[focusIdx].lap) or nil
+    local scrHint = (focLap ~= nil and focLap.scratched == true)
     local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
       or (ruleEdit and "Roll jog wheel to adjust  |  ENTER saves  |  RTN cancels"
-        or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
-          or (tab == 5 and "Director Profile  |  Back chevron or RTN returns to menu"
-            or "Practice Director  |  Back chevron or RTN returns to menu")))
+        or (scrHint and "Hold ENT to delete"
+          or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
+            or (tab == 5 and "Director Profile  |  Back chevron or RTN returns to menu"
+              or "Practice Director  |  Back chevron or RTN returns to menu"))))
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or ruleEdit) and C_ACCENT or C_MUTED) + SMLSIZE)
+    lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or ruleEdit or scrHint) and C_ACCENT or C_MUTED) + SMLSIZE)
   end
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal(now)
@@ -4235,6 +4243,33 @@ local function handleEvents(event, touch)
   if st.clearAllConfirm then
     if event == EVT_VIRTUAL_EXIT then
       st.clearAllConfirm = false
+      focusIdx = 0
+      uiDirty = true
+      return false
+    end
+    if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
+    if event == EVT_VIRTUAL_PREV and #buttons > 0 then focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1); return false end
+    if event == EVT_VIRTUAL_ENTER then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.action then _P.fire(b) end
+      return false
+    end
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then _P.fire(b, touch) end
+          return false
+        end
+      end
+    end
+    return false
+  end
+  if st.lapsState and st.lapsState.deleteLapConfirm then
+    if event == EVT_VIRTUAL_EXIT then
+      st.lapsState.deleteLapConfirm = nil
       focusIdx = 0
       uiDirty = true
       return false
@@ -4415,7 +4450,16 @@ local function handleEvents(event, touch)
       end
       if IS_COLOR and ruleEdit.repaint then ruleEdit.repaint(ruleEdit.val) else uiDirty = true end
       return false
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 3 and lapFilterSlot ~= nil and listActive == "laps" and st.lapsState then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        st.lapsState.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+        uiDirty = true
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       local re = ruleEdit
       ruleEdit = nil
       uiDirty = true
@@ -4459,7 +4503,16 @@ local function handleEvents(event, touch)
       end
       if IS_COLOR and st.rosterEditRepaint then st.rosterEditRepaint() else uiDirty = true end
       return false
-    elseif event == EVT_VIRTUAL_ENTER then
+    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 3 and lapFilterSlot ~= nil and listActive == "laps" and st.lapsState then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        st.lapsState.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+        uiDirty = true
+      end
+    end
+  elseif event == EVT_VIRTUAL_ENTER then
       if pObj then
         if rosterEditSub == 2 and pObj.checkedIn then
           savedChanFocus = focusIdx
@@ -4922,6 +4975,15 @@ local function handleEvents(event, touch)
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+    end
+  elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
+    if tab == 3 and lapFilterSlot ~= nil and listActive == "laps" and st.lapsState then
+      local b = buttons[focusIdx > 0 and focusIdx or 1]
+      if b and b.lap and b.lap.scratched then
+        st.lapsState.deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
+        focusIdx = 1
+        uiDirty = true
+      end
     end
   elseif event == EVT_VIRTUAL_ENTER then
     if kbMode then

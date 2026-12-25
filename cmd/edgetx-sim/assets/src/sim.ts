@@ -849,7 +849,13 @@ document.addEventListener("click", async (ev) => {
     const hw = hwBtn.dataset.hw;
     if (hw === "prev") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV);
     else if (hw === "next") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_NEXT);
-    else if (hw === "enter") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER);
+    else if (hw === "enter") {
+      if (hwEnterLongFired) {
+        hwEnterLongFired = false;
+        return;
+      }
+      vm.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER);
+    }
     else if (hw === "exit") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_EXIT);
     else if (hw === "next_page") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_NEXT_PAGE);
     else if (hw === "prev_page") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV_PAGE);
@@ -1062,7 +1068,15 @@ document.addEventListener(
       ev.preventDefault();
       ev.stopPropagation();
       if (activeEl && activeEl.blur && tag !== "body") activeEl.blur();
-      vm.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER);
+      if (ev.repeat) return;
+      enterKeyLongFired = false;
+      enterKeySlot = slotId;
+      if (enterKeyTimer !== null) window.clearTimeout(enterKeyTimer);
+      enterKeyTimer = window.setTimeout(() => {
+        enterKeyTimer = null;
+        enterKeyLongFired = true;
+        state.slots[slotId].vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER_LONG);
+      }, 500);
     } else if (ev.key === "Backspace" || ev.key === "Escape") {
       ev.preventDefault();
       ev.stopPropagation();
@@ -1088,6 +1102,62 @@ document.addEventListener("visibilitychange", () => {
     state.slots.A.vm?.scheduleImmediateStep();
     state.slots.B.vm?.scheduleImmediateStep();
   }
+});
+
+let enterKeyTimer: number | null = null;
+let enterKeyLongFired = false;
+let enterKeySlot: "A" | "B" | null = null;
+let hwEnterTimer: number | null = null;
+let hwEnterLongFired = false;
+
+document.addEventListener(
+  "keyup",
+  (ev) => {
+    if (ev.key !== "Enter" || enterKeySlot === null) return;
+    if (enterKeyTimer !== null) {
+      window.clearTimeout(enterKeyTimer);
+      enterKeyTimer = null;
+    }
+    const slotId = enterKeySlot;
+    enterKeySlot = null;
+    if (!enterKeyLongFired) {
+      state.slots[slotId].vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER);
+    }
+    enterKeyLongFired = false;
+  },
+  true
+);
+
+document.addEventListener("mousedown", (ev) => {
+  const t = ev.target;
+  if (!(t instanceof Element)) return;
+  const hwBtn = t.closest("[data-hw='enter']") as HTMLElement | null;
+  if (!hwBtn) return;
+  const slotId = hwBtn.dataset.slot === "B" ? "B" : "A";
+  hwEnterLongFired = false;
+  if (hwEnterTimer !== null) window.clearTimeout(hwEnterTimer);
+  hwEnterTimer = window.setTimeout(() => {
+    hwEnterTimer = null;
+    hwEnterLongFired = true;
+    state.slots[slotId].vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER_LONG);
+  }, 500);
+});
+
+const cancelHwEnterTimer = (): void => {
+  if (hwEnterTimer !== null) {
+    window.clearTimeout(hwEnterTimer);
+    hwEnterTimer = null;
+  }
+};
+document.addEventListener("mouseup", cancelHwEnterTimer);
+window.addEventListener("blur", () => {
+  cancelHwEnterTimer();
+  if (enterKeyTimer !== null) {
+    window.clearTimeout(enterKeyTimer);
+    enterKeyTimer = null;
+  }
+  enterKeySlot = null;
+  enterKeyLongFired = false;
 });
 
 

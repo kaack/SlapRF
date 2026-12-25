@@ -107,14 +107,34 @@ test("Practice Director Laps pilot chooser removes All Pilots and opens shared u
   assertContains(drawn, "TIME", "tabular TIME column header")
   assertContains(drawn, "CLEAR ALL", "contextual CLEAR ALL pill at top")
 
-  -- Scratch focused Lap 2 via ENTER -> contextual pill morphs to DELETE L2
+  -- Scratch focused Lap 2 via ENTER -> bottom footer shows "Hold ENT to delete" (no top DELETE pill)
   nowTick = nowTick + 5
   drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
-  assertContains(drawn, "DELETE L2", "contextual pill should morph to DELETE L2 when scratched")
+  assertNotContains(drawn, "DELETE L2", "top bar should not show clunky DELETE pill")
+  assertContains(drawn, "Hold ENT to delete", "bottom footer should show Hold ENT to delete when scratched")
 
-  -- Unscratch Lap 2 via ENTER -> back to CLEAR ALL, tap CLEAR ALL -> opens CLEAR LAPS? modal
+  -- Hold ENTER on scratched Lap 2 -> opens DELETE LAP? confirmation modal; CANCEL closes it
+  nowTick = nowTick + 5
+  drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER_LONG, nil) end)
+  assertContains(drawn, "DELETE LAP?", "Hold ENT on scratched lap should open DELETE LAP? modal")
+  nowTick = nowTick + 5
+  pd.run(EVT_VIRTUAL_EXIT, nil)
+
+  -- Hold ENTER again and confirm DELETE LAP -> sends CMD_PILOT_DELETE_LAP (0x4F)
+  nowTick = nowTick + 5
+  pd.run(EVT_VIRTUAL_ENTER_LONG, nil)
+  txLog = {}
+  nowTick = nowTick + 5
+  pd.run(EVT_VIRTUAL_NEXT, nil) -- focus DELETE LAP
   nowTick = nowTick + 5
   pd.run(EVT_VIRTUAL_ENTER, nil)
+  local sawDel = false
+  for _, t in ipairs(txLog) do
+    if t.cmd == 0x2D and t.data and t.data[6] == 0x4F and t.data[7] == 2 then sawDel = true end
+  end
+  assertTrue(sawDel, "confirming DELETE LAP? modal must send CMD_PILOT_DELETE_LAP (0x4F)")
+
+  -- Tap CLEAR ALL -> opens CLEAR LAPS? modal
   nowTick = nowTick + 20
   drawn = captureDrawText(function() pd.run(EVT_TOUCH_TAP, { x = 208, y = 18 }) end)
   assertContains(drawn, "CLEAR LAPS?", "CLEAR ALL pill should open CLEAR LAPS? confirmation modal")
