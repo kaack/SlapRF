@@ -101,23 +101,42 @@ local function drawSplashCard(msg, stepNum, totSteps)
   lcd.drawText(240, 202, msg, cMuted + CENTER + SMLSIZE)
 end
 
-local function drawTransitionHint(msg)
+local TARGET_LABELS = {
+  rd = "Loading Race Director...",
+  rp = "Loading Race Pilot...",
+  pd = "Loading Practice Director...",
+  pp = "Loading Practice Pilot...",
+  boot = "Loading Events...",
+}
+
+local function drawTransitionHint(msg, pct, partial)
   if not IS_COLOR then
     lcd.clear()
     lcd.drawText(4, 28, msg, SMLSIZE)
     return
   end
   local R = lcd.RGB
-  local cBg   = R and R(11, 12, 15) or 0
-  local cSurf = R and R(21, 24, 31) or 0
-  local cMut  = R and R(116, 127, 145) or 0
-  lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, cBg)
-  if prim and prim.drawBox then
-    prim.drawBox(156, 118, 168, 36, cSurf, cSurf, 8, cBg, cBg)
-    lcd.drawText(240, prim.vcenter(118, 36, prim.FH_SML), msg, cMut + CENTER + SMLSIZE)
-  else
-    lcd.drawText(240, 128, msg, cMut + CENTER + SMLSIZE)
+  local cBg    = R and R(11, 12, 15) or 0
+  local cSurf  = R and R(21, 24, 31) or 0
+  local cTrack = R and R(34, 40, 52) or 0
+  local cText  = R and R(243, 246, 250) or 0
+  local cAcc   = R and R(212, 255, 58) or 0
+  local p = math.max(0.15, math.min(1.0, pct or 0.35))
+  local barW = 176
+  local fillW = math.max(12, math.floor(barW * p))
+  if not partial then
+    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, cBg)
+    if prim and prim.drawBox then
+      prim.drawBox(118, 102, 244, 68, cSurf, cSurf, 8, cBg, cBg)
+      lcd.drawFilledRectangle(196, 103, 88, 2, cAcc)
+      lcd.drawText(240, prim.vcenter(112, 26, prim.FH_SML), msg, cText + CENTER + SMLSIZE)
+      prim.drawBox(152, 146, barW, 6, cTrack, cTrack, 3, cSurf, cBg)
+    else
+      lcd.drawText(240, 124, msg, cText + CENTER + SMLSIZE)
+      lcd.drawFilledRectangle(152, 146, barW, 6, cTrack)
+    end
   end
+  lcd.drawFilledRectangle(152, 147, fillW, 4, cAcc)
 end
 
 -- Switch target without chaining heavy init+draw calls into the current tick
@@ -142,9 +161,9 @@ local function switchTarget(target, opts)
   activeApp = nil
   activeFn = nil
   splashCardDrawn = false
-  -- Paint "Loading..." IMMEDIATELY so EdgeTX flushes it to the LCD on this tick
+  -- Paint the transition card & Volt progress bar IMMEDIATELY so EdgeTX flushes it
   -- BEFORE collectgarbage() and SD-card loadScript() run on the next tick.
-  drawTransitionHint("Loading...")
+  drawTransitionHint(TARGET_LABELS[target] or "Loading...", 0.35, false)
   nextOpts = opts
   stage = 20
 end
@@ -296,6 +315,7 @@ local function run(event, touch)
       stage = 21
       return 0
     elseif stage == 21 then
+      drawTransitionHint(TARGET_LABELS[activeTarget] or "Loading...", 0.75, true)
       local fn = activeFn
       activeFn = nil
       local ok, mod = pcall(fn, prim, netUi)
@@ -303,6 +323,7 @@ local function run(event, touch)
         loadErr = "ERR init " .. activeTarget .. ": " .. tostring(mod)
         return 0
       end
+      drawTransitionHint(TARGET_LABELS[activeTarget] or "Loading...", 1.0, true)
       colorApps[activeTarget] = mod
       activeApp = mod
       pendingInitOpts = nextOpts or {}
