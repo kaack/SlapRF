@@ -171,8 +171,8 @@ test("rd_mono Signals tab never renders SCHEDULE header over Signals header and 
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
   rd.run(0)
 
-  -- Scroll Race Director landing menu down to "Signals" (row 6: Track, Pilots, Run, Schedule, Review, Signals)
-  for _ = 1, 5 do rd.run(EVT_VIRTUAL_NEXT) end
+  -- Scroll Race Director landing menu down to "Signals" (row 7: Track, Pilots, Run, Schedule, Review, Standings, Signals)
+  for _ = 1, 6 do rd.run(EVT_VIRTUAL_NEXT) end
   rd.run(EVT_VIRTUAL_ENTER)
   pushLiveSigFrame(true)
   nowTick = nowTick + 20

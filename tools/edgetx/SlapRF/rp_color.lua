@@ -402,7 +402,7 @@ local function activeOffset()
     local tot = me.totalPilots or 0
     local cache = me.statCache
     if cache and tot > 0 then
-      local lastVis = math.min(tot - 1, sc + 3)
+      local lastVis = math.min(tot - 1, sc + 4)
       for i = sc, lastVis do
         if not cache[i] then return 0x80 + math.min(31, math.floor(i / 4) * 4) end
       end
@@ -664,6 +664,7 @@ local function parseMainPage(d)
   me.heatConfirmed = bit32.btest(extFl, 0x04)
   me.seatFinished  = bit32.btest(extFl, 0x08)
   me.isQualifier   = bit32.btest(extFl, 0x10) or me.isOpenQual
+  me.eliminated    = bit32.btest(extFl, 0x20)
   me.heatPos = d[51] or 0
   me.heatPilots = d[52] or 0
   local lapAnnounced = false
@@ -847,12 +848,15 @@ local function parseStatsPage(d)
   end
   if not me.claimFromSignIn then claimMode = false end
   me.statCount = math.min(4, d[5] or 0)
-  me.cutline = d[6] or 4
+  local rawCut = d[6] or 0
+  me.cutline = bit32.band(rawCut, 0x7F)
+  me.isQualCut = bit32.btest(rawCut, 0x80)
   me.rank = d[7] or 0
   handleAck(d[9] or 0)
   local prevTot = me.totalPilots or 0
   me.totalPilots = d[10] or 0
   if not me.statCache or me.totalPilots ~= prevTot then me.statCache = {} end
+  local cB0, cB1 = d[55] or 0, d[56] or 0
   for i = 1, 4 do
     local base = 11 + (i - 1) * 11
     local rf = d[base] or 0
@@ -861,13 +865,16 @@ local function parseStatsPage(d)
     local nm = readAscii(d, base + 1, 6)
     local mCs = (d[base + 7] or 0) + (d[base + 8] or 0) * 256
     local pCs = (d[base + 9] or 0) + (d[base + 10] or 0) * 256
+    local cb = (i <= 2) and cB0 or cB1
+    local colIdx = ((i % 2) == 1) and bit32.band(cb, 0x0F) or bit32.rshift(cb, 4)
     me.stats[i].isMe = isMe
     me.stats[i].rank = rk
     me.stats[i].name = nm
     me.stats[i].metricCs = mCs
     me.stats[i].pbCs = pCs
+    me.stats[i].colIdx = colIdx
     if i <= me.statCount and rk > 0 then
-      me.statCache[rk - 1] = { isMe = isMe, rank = rk, name = nm, metricCs = mCs, pbCs = pCs }
+      me.statCache[rk - 1] = { isMe = isMe, rank = rk, name = nm, metricCs = mCs, pbCs = pCs, colIdx = colIdx }
     end
   end
   hasEverConnected = true
@@ -2244,10 +2251,11 @@ local function drawColorUI(now)
       or (me.seatFinished and me.seated and me.awayHeats == 0 and "HEAT COMPLETE  |  WAITING FOR FINISHERS")
       or (isUpNow and (me.ready and "UP NOW  |  STAGED ON FLIGHT LINE" or "UP NOW  |  PLUG IN & READY UP"))
       or (isUpNext and "UP NEXT  |  HEAD TO FLIGHT LINE")
+      or ((not me.seated and not me.isOpenQual and me.eliminated) and (me.isQualifier and "QUALIFYING COMPLETE" or "RACE STATUS"))
       or "NEXT HEAT ASSIGNMENT"
     local head = me.isOpenQual
       and (me.qAway and "STEPPED AWAY - tap QUEUE UP to rejoin" or "Not queued - tap QUEUE UP for the next heat")
-      or "Waiting for the Race Director to seat you"
+      or (me.eliminated and (me.isQualifier and "BELOW CUTOFF" or "ELIMINATED") or "Waiting for the Race Director to seat you")
     if me.seated then
       local hLbl = clipStr(me.heatLabel, 10)
       if me.isOpenQual then
@@ -2592,60 +2600,43 @@ local function drawColorUI(now)
 
   else
     local tot = me.totalPilots or 0
-    local maxSc = math.max(0, tot - 4)
+    local maxSc = math.max(0, tot - 5)
     if (me.statScroll or 0) > maxSc then me.statScroll = maxSc end
-    local sc = me.statScroll or 0
-    local hasBar = (tot > 4)
-    local rowW = hasBar and 452 or (LCD_W - 16)
 
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     buttons[#buttons].isBack = true
     lcd.drawText(50, vcenter(0, 36, FH_STD), "Standings", C_TEXT + BOLD)
     drawPill(358, 6, 114, 24, me.rank > 0 and string.format("RANK #%d/%d", me.rank, tot) or "--", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
 
-    lcd.drawText(12, 41, "STANDINGS", C_MUTED + SMLSIZE)
-    lcd.drawText(8 + rowW - 8, 41, "FASTEST  |  3-CONSEC", C_TEXT2 + RIGHT + SMLSIZE)
-    me.statListRepaint = nil
-    if me.statCount == 0 and tot == 0 then
-      lcd.drawFilledRectangle(8, 64, LCD_W - 16, 60, C_SURF)
-      lcd.drawText(math.floor(LCD_W / 2), vcenter(64, 60, FH_STD), "No laps recorded in this stage yet", C_MUTED + CENTER)
-    else
-      local function paintStatListWindow()
-        local curSc = math.max(0, math.min(maxSc, me.statScroll or 0))
-        me.statScroll = curSc
-        local visN = math.min(4, math.max(me.statCount, tot - curSc))
-        for i = 1, 4 do
-          local ry = 60 + (i - 1) * 44
-          if i <= visN then
-            local absIdx = curSc + i - 1
-            local r = (me.statCache and me.statCache[absIdx]) or ((i <= me.statCount and curSc == 0) and me.stats[i] or nil)
-            if (not r) and i <= me.statCount and me.stats[i] and me.stats[i].rank == absIdx + 1 then
-              r = me.stats[i]
-            end
-            local isMe = r and r.isMe or false
-            lcd.drawFilledRectangle(8, ry, rowW, 38, isMe and C_SURF2 or C_SURF)
-            if isMe then lcd.drawFilledRectangle(8, ry + 6, 3, 26, C_ACCENT) end
-            if r then
-              lcd.drawText(16, vcenter(ry, 38, FH_STD), string.format("#%d  %s%s", r.rank, clipStr(r.name, 14), isMe and " (YOU)" or ""), (isMe and C_ACCENT or C_TEXT) + BOLD)
-              lcd.drawText(8 + rowW - 14, vcenter(ry, 38, FH_SML), string.format("PB %s   |   %s", fmtCs(r.pbCs), fmtCs(r.metricCs)), C_TEXT2 + RIGHT + SMLSIZE)
-            else
-              lcd.drawText(16, vcenter(ry, 38, FH_STD), string.format("#%d  ...", absIdx + 1), C_MUTED + BOLD)
-            end
-          else
-            lcd.drawFilledRectangle(8, ry, rowW, 38, C_BG)
+    local function paintStatListWindow(isScroll)
+      local curSc = math.max(0, math.min(maxSc, me.statScroll or 0))
+      me.statScroll = curSc
+      _P.drawStandingsTable({
+        LCD_W = LCD_W,
+        totalPilots = tot,
+        scroll = curSc,
+        cutline = me.cutline or 0,
+        isQualCut = me.isQualCut == true,
+        isScrollRepaint = isScroll == true,
+        drawBox = drawBox,
+        drawPill = drawPill,
+        C = {
+          BG = C_BG, SURF = C_SURF, SURF2 = C_SURF2, SURF3 = C_SURF3,
+          BORDER = C_BORDER, BORD_HI = C_BORD_HI, TEXT = C_TEXT, TEXT2 = C_TEXT2, MUTED = C_MUTED,
+          ACCENT = C_ACCENT, ACC_BG = C_ACC_BG, ACC_BORD = C_ACC_BORD,
+          GOOD = C_GOOD, GOOD_BG = C_GOOD_BG, GOOD_BORD = C_GOOD_BORD,
+        },
+        getRow = function(absIdx, i)
+          local r = me.statCache and me.statCache[absIdx]
+          if (not r) and i <= me.statCount and me.stats[i] and me.stats[i].rank == absIdx + 1 then
+            r = me.stats[i]
           end
-        end
-        if hasBar then
-          local bx, by, bw, bh = 467, 60, 4, 170
-          lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
-          local thumbH = math.max(22, math.floor((bh - 2) * 4 / tot))
-          local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * curSc / math.max(1, maxSc))
-          lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C_BORD_HI)
-        end
-      end
-      paintStatListWindow()
-      me.statListRepaint = paintStatListWindow
+          return r
+        end,
+      })
     end
+    paintStatListWindow(false)
+    me.statListRepaint = function() paintStatListWindow(true) end
   end
 
   local armedFoot = isQuadArmed()
@@ -2871,11 +2862,11 @@ local function handleEvents(event, touch)
         if not (aq.rows and aq.rows[n] and aq.rows[n + 4]) then lastPollTick = 0 end
         uiDirty = true
       end
-    elseif tab == 3 and me.raceConfirmed and (me.totalPilots or 0) > 4 then
-      curSc, maxSc, rH, minY, maxY = me.statScroll or 0, math.max(0, (me.totalPilots or 0) - 4), 44, 58, 236
+    elseif tab == 3 and me.raceConfirmed and (me.totalPilots or 0) > 5 then
+      curSc, maxSc, rH, minY, maxY = me.statScroll or 0, math.max(0, (me.totalPilots or 0) - 5), 34, 70, 240
       applySc = function(n)
         me.statScroll = n
-        if not (me.statCache and me.statCache[n] and me.statCache[n + 3]) then lastPollTick = 0 end
+        if not (me.statCache and me.statCache[n] and me.statCache[n + 4]) then lastPollTick = 0 end
         if me.statListRepaint then me.statListRepaint() else uiDirty = true end
       end
     end
@@ -2945,7 +2936,7 @@ local function handleEvents(event, touch)
         return false
       end
     elseif tab == 3 then
-      local maxSc = math.max(0, (me.totalPilots or 0) - 4)
+      local maxSc = math.max(0, (me.totalPilots or 0) - 5)
       if touch.swipeUp and (me.statScroll or 0) < maxSc then
         me.statScroll = math.min(maxSc, (me.statScroll or 0) + 2)
         lastPollTick = 0
@@ -3010,10 +3001,10 @@ local function handleEvents(event, touch)
         focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
       end
     elseif tab == 3 and not claimMode and me.raceConfirmed then
-      local maxSc = math.max(0, (me.totalPilots or 0) - 4)
+      local maxSc = math.max(0, (me.totalPilots or 0) - 5)
       if (me.statScroll or 0) < maxSc then
         me.statScroll = (me.statScroll or 0) + 1
-        if not (me.statCache and me.statCache[me.statScroll + 3]) then lastPollTick = 0 end
+        if not (me.statCache and me.statCache[me.statScroll + 4]) then lastPollTick = 0 end
         if me.statListRepaint then me.statListRepaint() else uiDirty = true end
       end
     else

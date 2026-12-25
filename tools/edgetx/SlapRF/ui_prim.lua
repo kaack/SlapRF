@@ -2253,6 +2253,129 @@ function M.drawDirSwitchSettings(ctx)
   end
 end
 
+-- Shared Laps-style Standings table with zigzag cutoff line (used by Race Pilot & Race Director Color).
+function M.drawStandingsTable(ctx)
+  local C = ctx.C
+  local LCD_W = ctx.LCD_W or 480
+  local tot = ctx.totalPilots or 0
+  local vis = 5
+  local maxSc = mmax(0, tot - vis)
+  local sc = mmax(0, mmin(maxSc, ctx.scroll or 0))
+  local hasBar = (tot > vis)
+  local rowW = hasBar and 452 or (LCD_W - 16)
+  local cutline = ctx.cutline or 0
+  local isQualCut = (ctx.isQualCut == true)
+
+  if tot == 0 then
+    ctx.drawBox(8, 42, LCD_W - 16, 198, C.SURF, C.BORDER, 8)
+    lcd.drawText(240, M.vcenter(42, 198, FH_STD), "No laps recorded in this stage yet", C.MUTED + CENTER)
+    return 0
+  end
+
+  local function drawCutZigzag(x1, x2, cy, col)
+    local pt = lcd.drawPoint
+    if not pt then lcd.drawLine(x1, cy, x2, cy, DOTTED, col); return end
+    for x = x1, x2 do
+      local m = (x - x1) % 12
+      local dy = (m <= 3) and (-m) or ((m <= 9) and (m - 6) or (12 - m))
+      pt(x, cy + dy, col)
+    end
+  end
+
+  local function drawCsAligned(rightX, ry, cs, col)
+    local ty = M.vcenter(ry, 34, FH_SML)
+    if (cs or 0) > 0 then
+      lcd.drawText(rightX, ty, sfmt("%.2f", cs / 100.0), col + RIGHT + SMLSIZE)
+    else
+      lcd.drawText(rightX, ty, "--", C.MUTED + RIGHT + SMLSIZE)
+    end
+  end
+
+  if ctx.isScrollRepaint then
+    lcd.drawFilledRectangle(9, 70, rowW - 2, 169, C.SURF)
+  else
+    ctx.drawBox(8, 42, rowW, 198, C.SURF, C.BORDER, 8)
+    lcd.drawFilledRectangle(9, 43, rowW - 2, 26, C.BG)
+    lcd.drawLine(9, 69, 8 + rowW - 1, 69, SOLID, C.BORDER)
+    local hy = M.vcenter(43, 26, FH_SML)
+    lcd.drawText(24, hy, "#", C.MUTED + SMLSIZE)
+    lcd.drawText(62, hy, "PILOT", C.MUTED + SMLSIZE)
+    lcd.drawText(8 + rowW - 104, hy, "BEST", C.MUTED + RIGHT + SMLSIZE)
+    lcd.drawText(8 + rowW - 12, hy, "3-CON", C.MUTED + RIGHT + SMLSIZE)
+  end
+  local bestX = 8 + rowW - 104
+  local metricX = 8 + rowW - 12
+
+  local curY = 70
+  local drawnRows = 0
+  local prevHadCut = false
+  local cnt = mmin(vis, mmax(0, tot - sc))
+  for i = 1, cnt do
+    if curY + 34 > 240 then break end
+    drawnRows = i
+    local absIdx = sc + i - 1
+    local r = ctx.getRow(absIdx, i)
+    local ry = curY
+    local rank = (r and r.rank and r.rank > 0) and r.rank or (absIdx + 1)
+    local isMe = (r ~= nil and r.isMe == true)
+    local isElim = (cutline > 0 and rank > cutline)
+    local isLeader = (rank == 1 and not isElim)
+
+    local rowBg = isMe and C.SURF2 or (isLeader and C.GOOD_BG or C.SURF)
+    if isMe or isLeader then
+      lcd.drawFilledRectangle(9, ry, rowW - 2, 34, rowBg)
+    end
+    if isMe then
+      lcd.drawFilledRectangle(11, ry + 6, 3, 22, C.ACCENT)
+    elseif i > 1 and not prevHadCut then
+      lcd.drawLine(9, ry, 8 + rowW - 1, ry, SOLID, C.BORDER)
+    end
+    prevHadCut = false
+
+    local rankCol = isElim and C.MUTED or (isLeader and C.GOOD or (isMe and C.ACCENT or C.TEXT))
+    lcd.drawText(24, M.vcenter(ry, 34, FH_STD), tostring(rank), rankCol + BOLD)
+
+    if r then
+      local dotCol = isElim and C.MUTED or M.pilotColor((r.colIdx and r.colIdx > 0) and r.colIdx or rank)
+      M.drawSmallPilotDot(64, ry + 17, dotCol)
+      local nmCol = isElim and C.MUTED or (isMe and C.ACCENT or C.TEXT)
+      local nmStr = M.clipToPx(r.name or "---", isMe and 112 or 150, BOLD, true)
+      lcd.drawText(76, M.vcenter(ry, 34, FH_STD), nmStr, nmCol + BOLD)
+      if isMe and ctx.drawPill then
+        local pillX = 76 + M.measureTextW(nmStr, BOLD, false) + 8
+        ctx.drawPill(pillX, ry + 9, 34, 16, "YOU", C.ACCENT, C.ACC_BG or C.SURF3, C.ACC_BORD or C.ACCENT, rowBg, true)
+      end
+      local tCol = isElim and C.MUTED or (isLeader and C.GOOD or C.TEXT2)
+      drawCsAligned(bestX, ry, r.pbCs, tCol)
+      drawCsAligned(metricX, ry, r.metricCs, isElim and C.MUTED or C.TEXT)
+    else
+      lcd.drawText(62, M.vcenter(ry, 34, FH_SML), "...", C.MUTED + SMLSIZE)
+    end
+
+    curY = curY + 34
+    if cutline > 0 and rank == cutline and (absIdx + 1) < tot and curY + 20 <= 240 then
+      local cutLbl = isQualCut and "Below Cutoff" or "Eliminated"
+      local bw = mmax(92, M.measureTextW(cutLbl, SMLSIZE, false) + 18)
+      local bx = mfloor(8 + (rowW - bw) / 2)
+      local cy = curY + 10
+      drawCutZigzag(14, bx - 6, cy, C.BORD_HI)
+      drawCutZigzag(bx + bw + 6, 8 + rowW - 14, cy, C.BORD_HI)
+      lcd.drawText(bx + mfloor(bw / 2), M.vcenter(curY, 20, FH_SML), cutLbl, C.TEXT2 + CENTER + SMLSIZE)
+      curY = curY + 20
+      prevHadCut = true
+    end
+  end
+
+  if hasBar then
+    local bx, by, bw, bh = 467, 42, 4, 198
+    lcd.drawFilledRectangle(bx, by, bw, bh, C.SURF)
+    local thumbH = mmax(22, mfloor((bh - 2) * vis / tot))
+    local thumbY = by + 1 + mfloor(((bh - 2) - thumbH) * sc / mmax(1, maxSc))
+    lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C.BORD_HI)
+  end
+  return drawnRows
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN

@@ -12,6 +12,7 @@ local K = {
   PAGE_RACE_RUN = 0x11,
   PAGE_RACE_HEATS = 0x12,
   PAGE_CLAIM_UID = 0x1A,
+  PAGE_RACE_STATS = 0x19,
   PAGE_MARSHAL_RSSI = 0x1B,
   PAGE_DIR_SESSIONS = 0x1C,
   PAGE_ERROR = 0x1E,
@@ -541,6 +542,9 @@ local function activePollTarget()
     end
     return K.PAGE_DIR_SESSIONS, bit32.band(listPollOff(wiz.rowCache, evL.sc, evL.vis, evL.n, 2), 0x0F)
   end
+  if tab == 11 then
+    return K.PAGE_RACE_STATS, 0x80 + math.min(31, st.statScroll or 0)
+  end
   if tab == 8 then
     local sc = (st.sig and st.sig.scope) or 1
     if sc < 1 or sc > 4 then sc = 1 end
@@ -745,6 +749,30 @@ local function markOnline()
 end
 
 -- ===================== PAGE PARSERS =====================
+local function parseStatsPage(d)
+  if #d < 54 then return end
+  if (d[6] or 0) == 0xFC then return end
+  markOnline()
+  st.statCount = math.min(4, d[5] or 0)
+  local rawCut = d[6] or 0
+  st.cutline = bit32.band(rawCut, 0x7F)
+  st.isQualCut = bit32.btest(rawCut, 0x80)
+  handleAck(d[9] or 0)
+  st.statTotal = d[10] or 0
+  if not st.stats then st.stats = { {}, {}, {}, {} } end
+  for i = 1, 4 do
+    local base = 11 + (i - 1) * 11
+    local rf = d[base] or 0
+    st.stats[i] = {
+      isMe = bit32.btest(rf, 0x80),
+      rank = bit32.band(rf, 0x7F),
+      name = readAscii(d, base + 1, 6),
+      metricCs = (d[base + 7] or 0) + (d[base + 8] or 0) * 256,
+      pbCs = (d[base + 9] or 0) + (d[base + 10] or 0) * 256,
+    }
+  end
+end
+
 local function parseRunPage(d)
   if #d < 56 then return end
   markOnline()
@@ -1524,6 +1552,7 @@ local function pollTelemetry()
             if unifiedMode then switchViewReq = "BACK_TO_PROFILE" else openWizard(1, false) end
           end
         end
+      elseif p == K.PAGE_RACE_STATS then parseStatsPage(d)
       elseif p == K.PAGE_LIVE_SIGNALS then
         if st.sigMod and st.sig then
           st.sigMod.parseFrame(st.sig, d, handleAck)
@@ -1807,9 +1836,10 @@ local function drawLandingMenu()
     rows[#rows + 1] = { "Queue", qBadge, function() navTo(6) end }
   end
   rows[#rows + 1] = { "Run",      PHASE_NAMES[st.phase] or "IDLE", function() navTo(1) end }
-  rows[#rows + 1] = { "Schedule", htBadge,                         function() navTo(3) end }
-  rows[#rows + 1] = { "Review",   "HEATS",                         function() st.reviewHeatIdx = nil; st.reviewRssiOpen = false; navTo(2) end }
-  rows[#rows + 1] = { "Signals",  "LIVE RF", function()
+  rows[#rows + 1] = { "Schedule",  htBadge,                         function() navTo(3) end }
+  rows[#rows + 1] = { "Review",    "HEATS",                         function() st.reviewHeatIdx = nil; st.reviewRssiOpen = false; navTo(2) end }
+  rows[#rows + 1] = { "Standings", (st.statTotal and st.statTotal > 0) and (tostring(st.statTotal) .. " PIL") or "RANKS", function() st.statScroll = 0; navTo(11) end }
+  rows[#rows + 1] = { "Signals",   "LIVE RF", function()
       if not st.sigMod then
         local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
         if fn then st.sigMod = fn() end
@@ -1894,6 +1924,8 @@ local function drawPageHeader()
         drawHeaderBar("REV " .. clipStr(hLbl, 7), isConf and "CONF" or "REV")
       end
     end
+  elseif tab == 11 then
+    drawHeaderBar("STANDINGS", (st.statTotal and st.statTotal > 0) and (tostring(st.statTotal) .. " PIL") or "--")
   elseif tab == 10 then
     drawHeaderBar("SETTINGS", dirSwEdit and "FLIP SW" or "SW")
   elseif tab == 6 then
@@ -3196,6 +3228,47 @@ local function drawUI(now)
         end
         drawScrollbar(22, 40, rosL)
       end
+    elseif tab == 11 then
+      local tot = st.statTotal or 0
+      local maxSc = math.max(0, tot - 4)
+      if (st.statScroll or 0) > maxSc then st.statScroll = maxSc end
+      local hasBar = tot > 4
+      local rw = hasBar and (LCD_W - 4) or LCD_W
+      local lapX = rw - 35
+      lcd.drawText(2, 11, "# PILOT", SML)
+      lcd.drawText(lapX, 11, "LAP", SML + RIGHT)
+      lcd.drawText(rw - 2, 11, "3C", SML + RIGHT)
+      local sCnt = st.statCount or 0
+      if sCnt == 0 then
+        lcd.drawText(math.floor(LCD_W / 2), 34, "No laps recorded yet", SML + CENTER)
+      else
+        local cut = st.cutline or 0
+        local curY = 21
+        for i = 1, sCnt do
+          if curY + 9 > LCD_H then break end
+          local r = st.stats[i]
+          local ry = curY
+          if r.isMe then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
+          local fl = SML + (r.isMe and INVERS or 0)
+          local maxNm = (r.rank >= 10) and 6 or 7
+          lcd.drawText(2, ry + 1, string.format("#%d %s", r.rank, clipStr(r.name, maxNm)), fl)
+          lcd.drawText(lapX, ry + 1, (r.pbCs and r.pbCs > 0) and string.format("%.1f", r.pbCs / 100.0) or "--", fl + RIGHT)
+          lcd.drawText(rw - 2, ry + 1, (r.metricCs and r.metricCs > 0) and string.format("%.1f", r.metricCs / 100.0) or "--", fl + RIGHT)
+          curY = curY + 10
+          if cut > 0 and r.rank == cut and r.rank < tot and curY + 8 <= LCD_H then
+            local cLbl = st.isQualCut and "CUTOFF" or "ELIM"
+            local cw = #cLbl * 6 + 2
+            local cx0 = math.floor((rw - cw) / 2)
+            lcd.drawLine(0, curY + 3, cx0 - 2, curY + 3, DOT, 0)
+            lcd.drawLine(cx0 + cw + 1, curY + 3, rw - 1, curY + 3, DOT, 0)
+            lcd.drawText(math.floor(rw / 2), curY, cLbl, SML + CENTER)
+            curY = curY + 8
+          end
+        end
+        if hasBar then
+          drawScrollbar(21, 40, { n = tot, sc = st.statScroll or 0, vis = 4 })
+        end
+      end
     elseif tab == 10 then
       loadDirSwitches()
       local sRows = {
@@ -3237,7 +3310,7 @@ end
 
 -- ===================== EVENTS =====================
 local function cycleTab(dir)
-  local RD_TABS = st.isOpenQual and { 7, 5, 6, 1, 3, 2, 8, 4, 10 } or { 7, 5, 1, 3, 2, 8, 4, 10 }
+  local RD_TABS = st.isOpenQual and { 7, 5, 6, 1, 3, 2, 11, 8, 4, 10 } or { 7, 5, 1, 3, 2, 11, 8, 4, 10 }
   local pos = 0
   for i = 1, #RD_TABS do if RD_TABS[i] == tab then pos = i; break end end
   local nxt = (pos == 0) and (dir > 0 and RD_TABS[1] or RD_TABS[#RD_TABS]) or RD_TABS[((pos - 1 + dir) % #RD_TABS) + 1]
@@ -3383,6 +3456,18 @@ local function handleEvents(event)
   if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() then
     if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then cycleTab(1); return false end
     if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then cycleTab(-1); return false end
+  end
+  if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() and tab == 11 then
+    local maxSc = math.max(0, (st.statTotal or 0) - 4)
+    if event == EVT_VIRTUAL_NEXT and (st.statScroll or 0) < maxSc then
+      st.statScroll = (st.statScroll or 0) + 1
+      lastPollTick = 0
+      return false
+    elseif event == EVT_VIRTUAL_PREV and (st.statScroll or 0) > 0 then
+      st.statScroll = (st.statScroll or 0) - 1
+      lastPollTick = 0
+      return false
+    end
   end
   if #buttons == 0 then return false end
   local b = buttons[focusIdx]

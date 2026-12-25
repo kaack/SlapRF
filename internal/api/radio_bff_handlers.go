@@ -3568,6 +3568,11 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 	switch page {
 	case radioPagePilotClaimUID:
 		return s.encodePagePilotClaimUID(uid, offset, uid != "", ackSeq)
+	case radioPageRacePilotStats:
+		if (offset&0x80) == 0 && (offset&0x1F) >= 1 {
+			return s.encodePageRacePilotHeatDetail(0, (offset&0x1F)-1, true, ackSeq)
+		}
+		return s.encodePageRacePilotStats(0, offset, ackSeq)
 	case radioPageRaceDirHeats:
 		return s.encodePageRaceDirHeats(offset, uid, ackSeq)
 	case radioPagePracDirLive:
@@ -6145,10 +6150,17 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 	binary.LittleEndian.PutUint16(pkt[30:32], myFreq)
 
 	pkt[23] = radioClampU8(len(rs.Standings))
-	pkt[35] = 4 // Default A-Main cutline badge
+	cutline, isQualCut := computeRadioStandingsCutline(&rs)
+	pkt[35] = cutline
+	if isQualCut {
+		pkt[47] |= 0x10
+	}
 	for _, st := range rs.Standings {
 		if st.PilotSlotIndex == mySlot {
 			pkt[22] = radioClampU8(st.Rank)
+			if isStandingsEliminatedStatus(st.BracketStatus) {
+				pkt[47] |= 0x20 // eliminated / below cutoff
+			}
 			metricSec := st.BestConsecutive3Sec
 			if metricSec <= 0 {
 				metricSec = st.BestLapSec
@@ -6511,14 +6523,106 @@ func (s *Server) encodePageRacePilotQueue(mySlot int, pairIdx uint8, allHeats bo
 
 // encodePageRacePilotStats packs Page `0x19`: Race Pilot STATS (`54` bytes).
 // When `offset & 0x80` is set, returns up to 4 standings rows starting at `offset & 0x1F` for scrollable leaderboards.
+func isStandingsEliminatedStatus(bs string) bool {
+	s := strings.TrimSpace(bs)
+	return strings.HasPrefix(s, "Eliminated") || strings.HasPrefix(s, "Cut") || s == "DQ" || s == "DNC"
+}
+
+// computeRadioStandingsCutline returns (cutlineRank, isQualCut) matching the web Standings view:
+//   - Qualifier stages: returns the advancing cutoff (from Cut rows, outgoing StageConnections, or Stage2MaxSeeds) with isQualCut=true.
+//   - Bracket stages: returns the count of active (non-eliminated) pilots above the first Eliminated/Cut row (clamped to finalists once in Finals) with isQualCut=false.
+func computeRadioStandingsCutline(rs *domain.RaceTournamentState) (uint8, bool) {
+	if rs == nil || len(rs.Standings) == 0 {
+		return 0, false
+	}
+	isQual := isRaceQualifierHeat(rs, nil)
+	if isQual {
+		for i, st := range rs.Standings {
+			if strings.HasPrefix(strings.TrimSpace(st.BracketStatus), "Cut") {
+				if i > 0 {
+					return radioClampU8(i), true
+				}
+				return 0, true
+			}
+		}
+		cut := 0
+		activeIdx := rs.ActiveStageIndex
+		if activeIdx <= 0 {
+			activeIdx = 1
+		}
+		var activeStageID string
+		for _, stg := range rs.Stages {
+			if stg.Index == activeIdx {
+				activeStageID = stg.ID
+				break
+			}
+		}
+		for _, conn := range rs.StageConnections {
+			if conn.FromStageID != activeStageID {
+				continue
+			}
+			if conn.Mode == "top_n" && conn.Count > cut {
+				cut = conn.Count
+			} else if conn.Mode == "seed_range" && conn.SeedEnd > cut {
+				cut = conn.SeedEnd
+			}
+		}
+		if cut <= 0 && rs.Config.Stage2MaxSeeds > 0 {
+			cut = rs.Config.Stage2MaxSeeds
+		}
+		if cut > 0 && cut < len(rs.Standings) {
+			return radioClampU8(cut), true
+		}
+		return 0, true
+	}
+
+	firstElim := -1
+	for i, st := range rs.Standings {
+		if isStandingsEliminatedStatus(st.BracketStatus) {
+			firstElim = i
+			break
+		}
+	}
+	if firstElim <= 0 {
+		return 0, false
+	}
+	// Once the bracket reaches Finals (only Finals heats remain active/staged/completed), cap at finalist count (default 4).
+	inFinals := false
+	hasNonFinalsPending := false
+	for _, h := range rs.Heats {
+		if h.BracketLane == "finals" {
+			if h.State == domain.HeatStaged || h.State == domain.HeatCountdown || h.State == domain.HeatRunning || h.State == domain.HeatFinished || h.State == domain.HeatConfirmed {
+				inFinals = true
+			}
+		} else if h.State != domain.HeatConfirmed {
+			hasNonFinalsPending = true
+		}
+	}
+	if inFinals && !hasNonFinalsPending {
+		pph := rs.Config.PilotsPerHeat
+		if pph <= 0 {
+			pph = 4
+		}
+		if firstElim > pph {
+			firstElim = pph
+		}
+	}
+	return radioClampU8(firstElim), false
+}
+
 func (s *Server) encodePageRacePilotStats(mySlot int, offset, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPageRacePilotStats
-	pkt[3] = 4 // Cutline top 4
 	pkt[6] = ackSeq
 
 	rs := s.activeEngine().RaceSnapshot()
+	cutline, isQualCut := computeRadioStandingsCutline(&rs)
+	cutByte := cutline & 0x7F
+	if isQualCut {
+		cutByte |= 0x80
+	}
+	pkt[3] = cutByte
 	pkt[7] = radioClampU8(len(rs.Standings))
 
 	myIdx := -1
@@ -6559,7 +6663,7 @@ func (s *Server) encodePageRacePilotStats(mySlot int, offset, ackSeq uint8) [Rad
 		st := rs.Standings[idx]
 		base := 8 + row*11
 		rf := radioClampU8(st.Rank) & 0x7F
-		if st.PilotSlotIndex == mySlot {
+		if mySlot > 0 && st.PilotSlotIndex == mySlot {
 			rf |= 0x80
 		}
 		pkt[base] = rf
@@ -6570,6 +6674,15 @@ func (s *Server) encodePageRacePilotStats(mySlot int, offset, ackSeq uint8) [Rad
 		}
 		binary.LittleEndian.PutUint16(pkt[base+7:base+9], radioSecToCs(metric))
 		binary.LittleEndian.PutUint16(pkt[base+9:base+11], radioSecToCs(st.BestLapSec))
+		if st.PilotSlotIndex > 0 {
+			colIdx := uint8(((st.PilotSlotIndex - 1) % 8) + 1)
+			byteIdx := 52 + row/2
+			if row%2 == 0 {
+				pkt[byteIdx] |= colIdx & 0x0F
+			} else {
+				pkt[byteIdx] |= (colIdx & 0x0F) << 4
+			}
+		}
 	}
 	return pkt
 }

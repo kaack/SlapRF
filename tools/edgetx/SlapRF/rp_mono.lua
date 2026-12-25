@@ -675,6 +675,7 @@ local function parseMainPage(d)
   me.heatConfirmed = bit32.btest(extFl, 0x04)
   me.seatFinished  = bit32.btest(extFl, 0x08)
   me.isQualifier   = bit32.btest(extFl, 0x10) or me.isOpenQual
+  me.eliminated    = bit32.btest(extFl, 0x20)
   me.heatPos = d[51] or 0
   me.heatPilots = d[52] or 0
   local lapAnnounced = false
@@ -793,7 +794,9 @@ local function parseStatsPage(d)
   end
   if not me.claimFromSignIn then claimMode = false end
   me.statCount = math.min(4, d[5] or 0)
-  me.cutline = d[6] or 4
+  local rawCut = d[6] or 0
+  me.cutline = bit32.band(rawCut, 0x7F)
+  me.isQualCut = bit32.btest(rawCut, 0x80)
   me.rank = d[7] or 0
   handleAck(d[9] or 0)
   me.totalPilots = d[10] or 0
@@ -2054,6 +2057,8 @@ local function drawMyRace(now)
     else head = string.format("UP IN %d HEATS (%s)", me.awayHeats, shortLbl) end
   elseif me.isOpenQual then
     head = me.qAway and "STEPPED AWAY" or "NOT QUEUED"
+  elseif me.eliminated then
+    head = me.isQualifier and "BELOW CUTOFF" or "ELIMINATED"
   else
     head = "NOT SEATED YET"
   end
@@ -2248,15 +2253,28 @@ local function drawStats()
     lcd.drawText(math.floor(LCD_W / 2), 34, "No laps recorded yet", SMLSIZE + CENTER)
     return
   end
+  local cut = me.cutline or 0
+  local curY = 21
   for i = 1, me.statCount do
+    if curY + 9 > LCD_H then break end
     local r = me.stats[i]
-    local ry = 21 + (i - 1) * 10
+    local ry = curY
     if r.isMe then lcd.drawFilledRectangle(0, ry, rw, 9, SOLID) end
     local fl = SMLSIZE + (r.isMe and INVERS or 0)
     local maxNm = (r.rank >= 10) and 6 or 7
     lcd.drawText(2, ry + 1, string.format("#%d %s", r.rank, clipStr(r.name, maxNm)), fl)
     lcd.drawText(lapX, ry + 1, fmtCs1(r.pbCs), fl + RIGHT)
     lcd.drawText(rw - 2, ry + 1, fmtCs1(r.metricCs), fl + RIGHT)
+    curY = curY + 10
+    if cut > 0 and r.rank == cut and r.rank < tot and curY + 8 <= LCD_H then
+      local cLbl = me.isQualCut and "CUTOFF" or "ELIM"
+      local cw = #cLbl * 6 + 2
+      local cx0 = math.floor((rw - cw) / 2)
+      lcd.drawLine(0, curY + 3, cx0 - 2, curY + 3, DOTTED, 0)
+      lcd.drawLine(cx0 + cw + 1, curY + 3, rw - 1, curY + 3, DOTTED, 0)
+      lcd.drawText(math.floor(rw / 2), curY, cLbl, SMLSIZE + CENTER)
+      curY = curY + 8
+    end
   end
   drawScrollbar(21, 40, tot, 4, me.statScroll or 0)
 end

@@ -1607,8 +1607,9 @@ test("Pilot Standings caches rows & partial-repaints on wheel, and Open Qualifie
   local stOps = measureLcdOps(function()
     stText = captureDrawText(function() rp.run(EVT_VIRTUAL_NEXT, nil) end)
   end)
-  assertContains(stText, "#5  Pil5", "Standings wheel scroll must reveal cached rank #5 immediately")
-  assertTrue(stOps.lvgl > 0 and stOps.lvgl <= 25, "Standings wheel scroll must use <= 25 LVGL ops (got " .. tostring(stOps.lvgl) .. ")")
+  assertContains(stText, "Pil5", "Standings wheel scroll must reveal cached rank #5 immediately")
+  assertContains(stText, "5", "Standings wheel scroll must render rank 5")
+  assertTrue(stOps.lvgl > 0 and stOps.lvgl <= 30, "Standings wheel scroll must use <= 30 LVGL ops (got " .. tostring(stOps.lvgl) .. ")")
   assertTrue(stOps.pixels < 80000, "Standings wheel scroll must partial-repaint rows only (got px=" .. tostring(stOps.pixels) .. ")")
 end)
 

@@ -48,15 +48,15 @@ test("rd_mono scrolls past row 5 to Settings (switch bind + Run-only start) and 
     -- Scroll down past row 5 until "Settings" and "Pilot View" appear on screen!
     local sawSettings, sawPilotView = false, false
     local settingsFocused = false
-    for step = 1, 9 do
+    for step = 1, 10 do
       nowTick = nowTick + 10
       local drawn = captureDrawText(function() rd.run(EVT_VIRTUAL_NEXT) end)
       for _, s in ipairs(drawn) do
         if s == "Settings" then sawSettings = true end
         if s == "Pilot View" then sawPilotView = true end
       end
-      -- Row 7 is Settings (Track, Pilots, Run, Schedule, Review, Signals, Profile, Settings, Pilot View -> row 8!)
-      if step == 7 then settingsFocused = true; break end
+      -- Row 9 is Settings (Track, Pilots, Run, Schedule, Review, Standings, Signals, Profile, Settings, Pilot View -> step 8!)
+      if step == 8 then settingsFocused = true; break end
     end
     assertTrue(sawSettings, "rd_mono menu must scroll down to reveal Settings")
     assertTrue(settingsFocused, "reached Settings row")

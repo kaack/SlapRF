@@ -12,6 +12,7 @@ local K = {
   PAGE_RACE_RUN = 0x11,
   PAGE_RACE_HEATS = 0x12,
   PAGE_CLAIM_UID = 0x1A,
+  PAGE_RACE_STATS = 0x19,
   PAGE_MARSHAL_RSSI = 0x1B,
   PAGE_DIR_SESSIONS = 0x1C,
   PAGE_RACE_HEAT_FULL = 0x1D,
@@ -648,6 +649,22 @@ local function activePollTarget()
       return K.PAGE_DIR_SESSIONS, bit32.band(nextSessPollOffset(), 0x0F)
     end
     return K.PAGE_DIR_SESSIONS, bit32.band(nextSessPollOffset(), 0x0F)
+  end
+  if tab == 11 then
+    local sc = st.statScroll or 0
+    local tot = st.statTotal or 0
+    local cache = st.statCache
+    if cache and tot > 0 then
+      local lastVis = math.min(tot - 1, sc + 4)
+      for i = sc, lastVis do
+        if not cache[i] then return K.PAGE_RACE_STATS, 0x80 + math.min(31, math.floor(i / 4) * 4) end
+      end
+      local ahead = (math.floor(lastVis / 4) + 1) * 4
+      if ahead < tot and not cache[ahead] then
+        return K.PAGE_RACE_STATS, 0x80 + math.min(31, ahead)
+      end
+    end
+    return K.PAGE_RACE_STATS, 0x80 + math.min(31, sc)
   end
   if tab == 8 then
     return K.PAGE_RACE_RUN, (st.sigMod and st.sig and st.sigMod.pollOffset(st.sig)) or 0x18
@@ -1682,6 +1699,38 @@ local function selectWifiRow(slotPos, editPass)
   end
 end
 
+local function parseStatsPage(d)
+  if #d < 54 then return end
+  if (d[6] or 0) == 0xFC then return end
+  st.statCount = math.min(4, d[5] or 0)
+  local rawCut = d[6] or 0
+  st.cutline = bit32.band(rawCut, 0x7F)
+  st.isQualCut = bit32.btest(rawCut, 0x80)
+  handleAck(d[9] or 0)
+  local prevTot = st.statTotal or 0
+  st.statTotal = d[10] or 0
+  if not st.statCache or st.statTotal ~= prevTot then st.statCache = {} end
+  if not st.stats then st.stats = { {}, {}, {}, {} } end
+  local cB0, cB1 = d[55] or 0, d[56] or 0
+  for i = 1, 4 do
+    local base = 11 + (i - 1) * 11
+    local rf = d[base] or 0
+    local isMe = bit32.btest(rf, 0x80)
+    local rk = bit32.band(rf, 0x7F)
+    local nm = readAscii(d, base + 1, 6)
+    local mCs = (d[base + 7] or 0) + (d[base + 8] or 0) * 256
+    local pCs = (d[base + 9] or 0) + (d[base + 10] or 0) * 256
+    local cb = (i <= 2) and cB0 or cB1
+    local colIdx = ((i % 2) == 1) and bit32.band(cb, 0x0F) or bit32.rshift(cb, 4)
+    st.stats[i] = { isMe = isMe, rank = rk, name = nm, metricCs = mCs, pbCs = pCs, colIdx = colIdx }
+    if i <= st.statCount and rk > 0 then
+      st.statCache[rk - 1] = st.stats[i]
+    end
+  end
+  hasEverConnected = true
+  lastServerTick = getTime()
+end
+
 local function pollTelemetry()
   if not crossfireTelemetryPop then return end
   local now = getTime()
@@ -1697,6 +1746,7 @@ local function pollTelemetry()
       if d[4] == K.PAGE_RACE_RUN then parseRunPage(d)
       elseif d[4] == K.PAGE_RACE_HEATS then parseHeatsPage(d)
       elseif d[4] == K.PAGE_RACE_HEAT_FULL then parseHeatFullPage(d)
+      elseif d[4] == K.PAGE_RACE_STATS then parseStatsPage(d)
       elseif d[4] == K.PAGE_MARSHAL_RSSI then parseMarshalRssiPage(d)
       elseif d[4] == K.PAGE_DIR_SESSIONS then parseDirSessionsPage(d)
       elseif d[4] == K.PAGE_CLAIM_UID then parseClaimPage(d)
@@ -3240,9 +3290,10 @@ local function drawColorUI(now)
       menuRows[#menuRows + 1] = { "Queue", qBadge, function() navTo(6) end, "MENU_QUEUE" }
     end
     menuRows[#menuRows + 1] = { "Run",      pName,      function() navTo(1) end, "MENU_RUN" }
-    menuRows[#menuRows + 1] = { "Schedule", htBadge,    function() heatDetailIdx = nil; navTo(3) end, "MENU_HEATS" }
-    menuRows[#menuRows + 1] = { "Review",   "HEATS",    function() reviewHeatIdx = nil; navTo(2) end, "MENU_MARSHAL" }
-    menuRows[#menuRows + 1] = { "Signals",  "LIVE RF", function()
+    menuRows[#menuRows + 1] = { "Schedule",  htBadge,    function() heatDetailIdx = nil; navTo(3) end, "MENU_HEATS" }
+    menuRows[#menuRows + 1] = { "Review",    "HEATS",    function() reviewHeatIdx = nil; navTo(2) end, "MENU_MARSHAL" }
+    menuRows[#menuRows + 1] = { "Standings", (st.statTotal and st.statTotal > 0) and (tostring(st.statTotal) .. " PIL") or "RANKS", function() st.statScroll = 0; navTo(11) end, "MENU_STANDINGS" }
+    menuRows[#menuRows + 1] = { "Signals",   "LIVE RF", function()
         if not st.sigMod then
           local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
           if fn then st.sigMod = fn() end
@@ -5679,6 +5730,43 @@ local function drawColorUI(now)
       end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD },
     })
+  elseif tab == 11 then
+    local tot = st.statTotal or 0
+    local maxSc = math.max(0, tot - 5)
+    if (st.statScroll or 0) > maxSc then st.statScroll = maxSc end
+    addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
+    buttons[#buttons].isBack = true
+    lcd.drawText(50, vcenter(0, 36, FH_STD), "Standings", C_TEXT + BOLD)
+    drawPill(358, 6, 114, 24, tot > 0 and (tostring(tot) .. " PILOTS") or "--", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+    local function paintStatListWindow(isScroll)
+      local curSc = math.max(0, math.min(maxSc, st.statScroll or 0))
+      st.statScroll = curSc
+      _P.drawStandingsTable({
+        LCD_W = LCD_W,
+        totalPilots = tot,
+        scroll = curSc,
+        cutline = st.cutline or 0,
+        isQualCut = st.isQualCut == true,
+        isScrollRepaint = isScroll == true,
+        drawBox = drawBox,
+        drawPill = drawPill,
+        C = {
+          BG = C_BG, SURF = C_SURF, SURF2 = C_SURF2, SURF3 = C_SURF3,
+          BORDER = C_BORDER, BORD_HI = C_BORD_HI, TEXT = C_TEXT, TEXT2 = C_TEXT2, MUTED = C_MUTED,
+          ACCENT = C_ACCENT, ACC_BG = C_ACC_BG, ACC_BORD = C_ACC_BORD,
+          GOOD = C_GOOD, GOOD_BG = C_GOOD_BG, GOOD_BORD = C_GOOD_BORD,
+        },
+        getRow = function(absIdx, i)
+          local r = st.statCache and st.statCache[absIdx]
+          if (not r) and st.stats and i <= (st.statCount or 0) and st.stats[i] and st.stats[i].rank == absIdx + 1 then
+            r = st.stats[i]
+          end
+          return r
+        end,
+      })
+    end
+    paintStatListWindow(false)
+    st.statListRepaint = function() paintStatListWindow(true) end
   end
 
   if tab ~= 8 then
@@ -6404,6 +6492,13 @@ local function handleEvents(event, touch)
     elseif tab == 7 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
       st.trackFollowFocus = nil
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
+    elseif tab == 11 and not wizMode then
+      local maxSc = math.max(0, (st.statTotal or 0) - 5)
+      if (st.statScroll or 0) < maxSc then
+        st.statScroll = (st.statScroll or 0) + 1
+        if not (st.statCache and st.statCache[st.statScroll + 4]) then lastPollTick = 0 end
+        if st.statListRepaint then st.statListRepaint() else uiDirty = true end
+      end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
     end
@@ -6468,6 +6563,12 @@ local function handleEvents(event, touch)
     elseif tab == 7 and (listActive == "track_gates" or listActive == "track_rules") and not wizMode then
       st.trackFollowFocus = nil
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, true)
+    elseif tab == 11 and not wizMode then
+      if (st.statScroll or 0) > 0 then
+        st.statScroll = (st.statScroll or 0) - 1
+        if not (st.statCache and st.statCache[st.statScroll]) then lastPollTick = 0 end
+        if st.statListRepaint then st.statListRepaint() else uiDirty = true end
+      end
     else
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
     end
