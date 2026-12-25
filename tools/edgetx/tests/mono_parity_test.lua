@@ -226,6 +226,18 @@ test("rp_mono scrolls 6-row OpenQual menu to Director, shows Review/HeatPos/READ
     local revDrawn = captureDrawText(function() rp.run(0) end)
     assertContains(revDrawn, "IN REVIEW: W3-H1 (P2)", "finished unconfirmed heat should show IN REVIEW with position")
     assertContains(revDrawn, "P2/4", "POS column should show P2/4")
+    assertNotContains(revDrawn, "READY UP", "rp_mono must hide inactive READY UP softkey when heat is not UP NOW")
+
+    -- Unseated pilot (NOT SEATED YET) also hides inactive READY UP and shows full-width LAP VOICE toggle
+    local dUnseated = {}
+    for i = 1, 56 do dUnseated[i] = dRev[i] end
+    dUnseated[5] = 0x00
+    dUnseated[50] = 0x00
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dUnseated }
+    nowTick = nowTick + 20
+    local unseatedDrawn = captureDrawText(function() rp.run(0) end)
+    assertContains(unseatedDrawn, "NOT SEATED YET", "unseated pilot header")
+    assertNotContains(unseatedDrawn, "READY UP", "unseated pilot must not render dead unfocusable READY UP button")
 
     playNumber = origPlayNumber
   end)

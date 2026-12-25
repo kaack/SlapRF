@@ -2078,6 +2078,11 @@ local function drawMyRace(now)
   lcd.drawText(107, 26, "BEST",   SMLSIZE + CENTER)
   lcd.drawText(107, 36, fmtCs(me.pbCs), SMLSIZE + CENTER)
 
+  if isUpNow and not me._wasUpNow and not me.ready then
+    focusIdx = 1
+  end
+  me._wasUpNow = isUpNow
+
   local rLbl, rFn
   if isUpNow then
     rLbl = me.ready and "READY(STG)" or "READY UP"
@@ -2093,9 +2098,6 @@ local function drawMyRace(now)
       rLbl = "QUEUE UP"
       rFn = function() sendCmd(CMD_PILOT_READY, 1, 0, "Queuing for next heat...") end
     end
-  else
-    rLbl = "READY UP"
-    rFn = nil
   end
   local aOn = (getLapAudioMode() > 0)
   local function toggleVoice()
@@ -2105,8 +2107,10 @@ local function drawMyRace(now)
     elseif playTone then playTone(nxt > 0 and 1760 or 880, 55, 0, PLAY_NOW or 0) end
     setToast(nxt > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
   end
-  local canSyncVtx = (me.seated and me.awayHeats == 0 and me.ch ~= "--")
-  if canSyncVtx then
+  local canSyncVtx = (isUpNow and me.ch ~= "--")
+  if not rFn then
+    drawMonoSoftkey(0, LCD_W, aOn and "LAP VOICE: ON" or "LAP VOICE: OFF", toggleVoice, 52)
+  elseif canSyncVtx then
     drawMonoSoftkey(0,  62, rLbl, rFn, 52)
     drawMonoSoftkey(64, 30, "VTX", function() sendCmd(CMD_PILOT_SYNC_VTX, 0, 0, "Sync VTX " .. me.ch) end, 52)
     drawMonoSoftkey(96, 32, aOn and "V:ON" or "V:OFF", toggleVoice, 52)
