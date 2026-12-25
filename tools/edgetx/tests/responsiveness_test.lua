@@ -1293,7 +1293,7 @@ test("Unified SlapRF.lua never replays the boot splash screen when switching men
     for _ = 1, 10 do nowTick = nowTick + 2; app3.run(0, nil) end
   end)
   loadScript = origLoad
-  assertNotContains(switchTexts, "Link v1.0", "switching between views must never replay the Link v1.0 boot splash screen")
+  assertNotContains(switchTexts, "LINK v1.0", "switching between views must never replay the LINK v1.0 boot splash screen")
 end)
 
 test("Keyboard focused text field (caret & inline edit) partial-repaints on jog wheel, typing, and blink", function()

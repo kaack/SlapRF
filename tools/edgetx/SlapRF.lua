@@ -5,6 +5,7 @@
 
 local IS_COLOR = (lcd.RGB ~= nil and LCD_W >= 480 and LCD_H >= 272)
 local SUFFIX   = IS_COLOR and "_color.lua" or "_mono.lua"
+local LINK_VERSION = "LINK v1.0"
 local LAST_STATE_PATH = "/LOGS/slaprf_last.txt"
 
 local function readSavedTarget()
@@ -93,8 +94,8 @@ local function drawSplashCard(msg, stepNum, totSteps)
     lcd.drawFilledRectangle(192, 33, 96, 2, cAcc)
     prim.drawSlapRfLogo(240, 68, cAcc, cAccBd, colorApps)
     lcd.drawText(240, 102, "SlapRF", cText + CENTER + (DBLSIZE or MIDSIZE))
-    prim.drawBox(188, 146, 104, 24, cAccBg, cAccBd, 12, cSurf, cBg)
-    lcd.drawText(240, prim.vcenter(146, 24, prim.FH_SML), "Link v1.0", cAcc + CENTER + SMLSIZE)
+    prim.drawBox(186, 146, 108, 24, cAccBg, cAccBd, 12, cSurf, cBg)
+    lcd.drawText(240, prim.vcenter(146, 24, prim.FH_SML), LINK_VERSION, cAcc + CENTER + SMLSIZE)
     prim.drawBox(128, 184, 224, 8, cSurf3, cBord, 3, cSurf, cBg)
     splashCardDrawn = true
   else
