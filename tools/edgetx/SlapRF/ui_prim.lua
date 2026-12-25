@@ -2138,15 +2138,15 @@ end
 function M.drawDirSwitchBadge(x, y, w, h, spec, fgCol)
   local swName, pos = string.match(tostring(spec or "OFF"), "^(%a+)%s+(%a+)$")
   if not swName or not pos then
-    lcd.drawText(x + math.floor(w / 2), M.vcenter(y, h, FH_STD), tostring(spec or "OFF"), fgCol + CENTER + BOLD)
+    lcd.drawText(x + math.floor(w / 2), M.vcenter(y, h, FH_SML), tostring(spec or "OFF"), fgCol + CENTER + SMLSIZE)
     return
   end
   local kind = (pos == "UP") and "sw_up" or ((pos == "MID") and "sw_mid" or "sw_dn")
   local cx = x + math.floor(w / 2)
-  lcd.drawText(cx - 8, M.vcenter(y, h, FH_STD), swName, fgCol + CENTER + BOLD)
-  if not drawIconSprite(cx + 18, y + math.floor(h / 2), kind, fgCol, false) then
+  lcd.drawText(cx - 7, M.vcenter(y, h, FH_SML), swName, fgCol + CENTER + SMLSIZE)
+  if not drawIconSprite(cx + 14, y + math.floor(h / 2), kind, fgCol, false) then
     local fb = (pos == "UP") and "^" or ((pos == "MID") and "-" or "v")
-    lcd.drawText(cx + 18, M.vcenter(y, h, FH_STD), fb, fgCol + CENTER + BOLD)
+    lcd.drawText(cx + 14, M.vcenter(y, h, FH_SML), fb, fgCol + CENTER + SMLSIZE)
   end
 end
 
@@ -2164,33 +2164,56 @@ function M.drawDirSwitchSettings(ctx)
   local estopSw = M.getDirEstopSwitch()
   local anyOn = (startSw ~= "OFF") or (estopSw ~= "OFF")
   if dirSwEdit then
-    ctx.drawPill(358, 6, 114, 24, "FLIP SWITCH", C.ACCENT, C.SURF2, C.ACCENT, C.SURF)
+    ctx.drawPill(358, 6, 114, 24, "FLIP SWITCH", C.ACCENT, C.ACC_BG or C.SURF2, C.ACCENT, C.SURF)
   else
     ctx.drawPill(380, 6, 92, 24, anyOn and "ACTIVE" or "OFF", anyOn and C.GOOD or C.TEXT2, anyOn and C.GOOD_BG or C.SURF2, anyOn and C.GOOD_BORD or C.BORDER, C.SURF)
   end
 
   local rows = {
-    { which = "start", title = "Start / Stop Heat", desc = "Start, cancel countdown, or finish heat", val = startSw, tgt = "DIR_SW_START" },
-    { which = "estop", title = "Emergency Stop",    desc = "Immediate halt - pilots hold on pads",   val = estopSw, tgt = "DIR_SW_ESTOP" },
+    { which = "start", title = "Start / Stop Heat", val = startSw, tgt = "DIR_SW_START" },
+    { which = "estop", title = "Emergency Stop",    val = estopSw, tgt = "DIR_SW_ESTOP" },
   }
+
+  -- Single clean container card matching Track Rules (tab == 7)
+  local cardY, rowH = 44, 34
+  ctx.drawBox(8, cardY, LCD_W - 16, 12 + #rows * rowH, C.SURF, C.BORDER, 8)
   if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
   for i = 1, #rows do
     local r = rows[i]
-    local ry = 46 + (i - 1) * 76
+    local ry = cardY + 6 + (i - 1) * rowH
     local isEd = (dirSwEdit ~= nil and dirSwEdit.which == r.which)
     local dispVal = isEd and dirSwEdit.val or r.val
     local isSet = (dispVal ~= "OFF")
-    ctx.drawBox(8, ry, LCD_W - 16, 68, C.SURF, isEd and C.ACCENT or C.BORDER, 8)
-    lcd.drawText(20, ry + 11, r.title, C.TEXT + BOLD)
-    lcd.drawText(20, ry + 36, r.desc, C.MUTED + SMLSIZE)
-    ctx.addSwitchBtn(376, ry + 16, 84, 36, dispVal, function()
-      if dirSwEdit and dirSwEdit.which == r.which then
-        M.commitDirSwitchEdit(ctx.onChanged)
-      else
-        M.beginDirSwitchEdit(r.which)
-      end
-      if ctx.onEditToggle then ctx.onEditToggle() end
-    end, r.tgt, isEd, isSet)
+    local rIdx = #btns + 1
+    local function paintVal(valStr, editing, outerBg)
+      local vBg = editing and (C.ACC_BG or C.SURF2) or C.SURF2
+      local vBd = editing and C.ACCENT or (C.BORD_HI or C.BORDER)
+      local vFg = editing and C.ACCENT or (valStr ~= "OFF" and C.TEXT or C.MUTED)
+      ctx.drawBox(372, ry + 5, 86, 24, vBg, vBd, 5, outerBg)
+      M.drawDirSwitchBadge(372, ry + 5, 86, 24, valStr, vFg)
+    end
+    local function paintRow(foc)
+      local showFoc = foc and (dirSwEdit == nil)
+      local rBg = showFoc and C.SURF2 or C.SURF
+      lcd.drawFilledRectangle(9, ry, LCD_W - 18, rowH, rBg)
+      if isEd or showFoc then lcd.drawFilledRectangle(14, ry + 7, 3, rowH - 14, C.ACCENT) end
+      lcd.drawText(34, M.vcenter(ry, rowH, FH_STD), r.title, C.TEXT + BOLD)
+      paintVal(dispVal, isEd, rBg)
+    end
+    btns[rIdx] = {
+      x = 12, y = ry, w = LCD_W - 24, h = rowH,
+      label = r.title, target = r.tgt,
+      repaint = (dirSwEdit == nil) and paintRow or nil,
+      action = function()
+        if dirSwEdit and dirSwEdit.which == r.which then
+          M.commitDirSwitchEdit(ctx.onChanged)
+        else
+          M.beginDirSwitchEdit(r.which)
+        end
+        if ctx.onEditToggle then ctx.onEditToggle() end
+      end,
+    }
+    paintRow(ctx.getFocus() == rIdx)
   end
 end
 

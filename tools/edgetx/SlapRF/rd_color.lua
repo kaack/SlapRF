@@ -5670,25 +5670,13 @@ local function drawColorUI(now)
       buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
       drawBox = drawBox, drawPill = drawPill, onBack = goBack,
       addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, true, "BACK", true, 6, C_SURF) end,
-      addSwitchBtn = function(x, y, w, h, lbl, fn, tgt, isEd, isSet)
-        local bg = isEd and C_ACCENT or (isSet and C_SURF2 or C_SURF)
-        local fg = isEd and C_ACC_INK or (isSet and C_ACCENT or C_TEXT2)
-        local bd = isEd and C_ACCENT or (isSet and C_BORD_HI or C_BORDER)
-        local idx = #buttons + 1
-        local function paint(foc)
-          drawBox(x, y, w, h, bg, (foc and not isEd) and C_ACCENT or bd, 6, C_SURF)
-          _P.drawDirSwitchBadge(x, y, w, h, lbl, fg)
-        end
-        buttons[idx] = { x = x, y = y, w = w, h = h, label = lbl, target = tgt, repaint = paint, action = fn }
-        paint(focusIdx == idx)
-      end,
       onEditToggle = function() uiDirty = true end,
       onChanged = function(which, sw)
         local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
         setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
         uiDirty = true
       end,
-      C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD },
+      C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD },
     })
   end
 
