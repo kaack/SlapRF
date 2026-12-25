@@ -17,6 +17,7 @@ import (
 
 	"slaprf/internal/domain"
 	"slaprf/internal/elrsosd"
+	"slaprf/internal/race"
 	"slaprf/internal/tracker"
 	"slaprf/tools/edgetx"
 )
@@ -4130,6 +4131,81 @@ func heatScheduleRowStateCode(h *domain.RaceHeat, isSelected bool) uint8 {
 	}
 }
 
+// radioFormatSeatFeederLabel returns a compact bracket/seed feeder placeholder (<= maxLen ASCII bytes),
+// such as "W1-H1 #1", "L2-H3 #2", or "Seed #1", for an undetermined seat awaiting upstream results.
+func radioFormatSeatFeederLabel(rs *domain.RaceTournamentState, h *domain.RaceHeat, st *domain.HeatSeat, maxLen int) string {
+	if st == nil || st.PilotSlotIndex > 0 || st.Feeder == nil || st.Feeder.IsBye {
+		return ""
+	}
+	fd := st.Feeder
+	if strings.TrimSpace(fd.FromHeatID) != "" {
+		var srcH *domain.RaceHeat
+		if rs != nil {
+			for i := range rs.Heats {
+				if rs.Heats[i].ID == fd.FromHeatID {
+					srcH = &rs.Heats[i]
+					break
+				}
+			}
+		}
+		srcLbl := ""
+		if srcH != nil {
+			srcLbl = strings.TrimSpace(srcH.ShortLabel)
+		}
+		if srcLbl == "" || srcLbl == fd.FromHeatID {
+			srcLbl = race.FormatHeatShortLabel(fd.FromHeatID)
+		}
+		// Strip leading "S<N>-" stage prefix when within the same stage (or if needed to fit maxLen).
+		if len(srcLbl) >= 4 && (srcLbl[0] == 'S' || srcLbl[0] == 's') && srcLbl[1] >= '0' && srcLbl[1] <= '9' {
+			if dash := strings.IndexByte(srcLbl, '-'); dash >= 2 {
+				allDigits := true
+				for i := 1; i < dash; i++ {
+					if srcLbl[i] < '0' || srcLbl[i] > '9' {
+						allDigits = false
+						break
+					}
+				}
+				sameStage := srcH == nil || h == nil || srcH.StageIndex == h.StageIndex
+				if allDigits && (sameStage || (maxLen > 0 && len(srcLbl)+3 > maxLen)) {
+					srcLbl = srcLbl[dash+1:]
+				}
+			}
+		}
+		rank := fd.FromRank
+		if rank <= 0 {
+			rank = 1
+		}
+		suffix := fmt.Sprintf(" #%d", rank)
+		out := srcLbl + suffix
+		if maxLen > 0 && len(out) > maxLen {
+			compact := srcLbl + fmt.Sprintf("#%d", rank)
+			if len(compact) <= maxLen {
+				return compact
+			}
+			if maxLen > len(suffix) {
+				return srcLbl[:maxLen-len(suffix)] + suffix
+			}
+			return compact[:maxLen]
+		}
+		return out
+	}
+	rk := fd.FromStandingsRank
+	if rk <= 0 {
+		rk = fd.FromStageSeed
+	}
+	if rk > 0 {
+		out := fmt.Sprintf("Seed #%d", rk)
+		if maxLen > 0 && len(out) > maxLen {
+			out = fmt.Sprintf("S#%d", rk)
+			if len(out) > maxLen {
+				out = out[:maxLen]
+			}
+		}
+		return out
+	}
+	return ""
+}
+
 // encodePageRaceDirHeats packs Page `0x12`:
 //   - Legacy mode (`offset & 0x80 == 0`, used by 128x64 monochrome): Selected Heat + Up-Next preview (`54` bytes).
 //   - Scrollable schedule mode (`offset & 0x80 != 0`, `pairIdx = offset & 0x1F`): 2 consecutive heats at `start = pairIdx * 2` (`0..63`).
@@ -4177,7 +4253,7 @@ func (s *Server) encodePageRaceDirHeatFull(offset, ackSeq uint8) [RadioDirectorF
 	pkt[5] = radioClampU8(hi)
 	h := &heats[hi]
 	isSel := rs.ActiveHeatID != "" && h.ID == rs.ActiveHeatID
-	pkt[7] = heatScheduleRowStateCode(h, isSel) & 0x0F
+	var feederMask uint8
 
 	lbl := strings.TrimSpace(h.ShortLabel)
 	if lbl == "" {
@@ -4189,12 +4265,18 @@ func (s *Server) encodePageRaceDirHeatFull(offset, ackSeq uint8) [RadioDirectorF
 		st := h.Seats[i]
 		base := 14 + i*10
 		bc := ((uint8(st.Band) & 0x07) << 4) | (st.Channel & 0x0F)
-		if s.isSeatReady(h.ID, st.PilotSlotIndex) {
+		if st.PilotSlotIndex > 0 && s.isSeatReady(h.ID, st.PilotSlotIndex) {
 			bc |= 0x80
 		}
 		pkt[base] = bc
-		radioPutFixedASCII(pkt[base+1:base+10], st.Callsign)
+		if st.PilotSlotIndex > 0 {
+			radioPutFixedASCII(pkt[base+1:base+10], st.Callsign)
+		} else if fLbl := radioFormatSeatFeederLabel(&rs, h, &st, 9); fLbl != "" {
+			feederMask |= 1 << (4 + i)
+			radioPutFixedASCII(pkt[base+1:base+10], fLbl)
+		}
 	}
+	pkt[7] = (heatScheduleRowStateCode(h, isSel) & 0x0F) | feederMask
 	return pkt
 }
 
@@ -6360,9 +6442,10 @@ func (s *Server) encodePageRacePilotHeatDetail(mySlot int, rel uint8, allHeats b
 			if cs != "" {
 				radioPutFixedASCII(pkt[base+1:base+12], cs)
 			}
-		} else if st.Feeder != nil {
+		} else if fLbl := radioFormatSeatFeederLabel(&rs, h, &st, 9); fLbl != "" {
 			pkt[base+1] = 0
-			pkt[base+2] = 3 // TBD
+			pkt[base+2] = 3 // TBD (feeder label in base+3..base+11)
+			radioPutFixedASCII(pkt[base+3:base+12], fLbl)
 		} else if isOQ && (h.State == "" || h.State == domain.HeatReady || h.State == domain.HeatStaged || h.State == domain.HeatWaiting) {
 			pkt[base+1] = 0
 			pkt[base+2] = 1 // Open
@@ -6444,7 +6527,8 @@ func (s *Server) encodePageRacePilotQueue(mySlot int, pairIdx uint8, allHeats bo
 		}
 		fmt.Fprintf(hasher, "%s|%s|%s;", h.ID, h.ShortLabel, h.State)
 		for _, st := range h.Seats {
-			fmt.Fprintf(hasher, "%d,%d,%d,%s,%t;", st.PilotSlotIndex, st.Band, st.Channel, st.Callsign, st.Feeder != nil)
+			fLbl := radioFormatSeatFeederLabel(&rs, h, &st, 9)
+			fmt.Fprintf(hasher, "%d,%d,%d,%s,%s;", st.PilotSlotIndex, st.Band, st.Channel, st.Callsign, fLbl)
 		}
 	}
 	fmt.Fprintf(hasher, "#%d#%d", start, mySlot)
@@ -6508,7 +6592,7 @@ func (s *Server) encodePageRacePilotQueue(mySlot int, pairIdx uint8, allHeats bo
 					cs = "PIL"
 				}
 				radioPutFixedASCII(pkt[cb+1:cb+4], strings.ToUpper(cs))
-			case st.Feeder != nil:
+			case radioFormatSeatFeederLabel(&rs, h, &st, 9) != "":
 				pkt[cb+2] = 3 // TBD (awaiting upstream results)
 			case joinable:
 				pkt[cb+2] = 1 // OPEN

@@ -1043,13 +1043,15 @@ local function parseHeatFullPage(d)
   local absIdx = d[8] or 0
   handleAck(d[9] or 0)
   if absIdx < st.heatTotal then
-    local stCode = bit32.band(d[10] or 1, 0x0F)
+    local rawSt = d[10] or 1
+    local stCode = bit32.band(rawSt, 0x0F)
     local lbl = readAscii(d, 11, 6)
     local seats = {}
     for i = 1, 4 do
       local b = 17 + (i - 1) * 10
       local ch, rdy = decodeBandChReady(d[b] or 0)
-      seats[i] = { ch = ch, ready = rdy, name = readAscii(d, b + 1, 9) }
+      local isFeeder = bit32.btest(rawSt, bit32.lshift(1, 3 + i))
+      seats[i] = { ch = ch, ready = rdy, feeder = isFeeder, name = readAscii(d, b + 1, 9) }
     end
     st.heatCache[absIdx] = {
       idx1 = absIdx + 1,
@@ -3520,13 +3522,16 @@ local function drawColorUI(now)
         addIconBtn(8,   y, 228, h, "Confirm", "check", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() sendCmd(K.CMD_RACE_CONFIRM, 0, 0, "Confirm Heat", false) end, false, "CONFIRM")
         addBtn(244,     y, 228, h, "Re-run",  C_SURF,  C_TEXT2,  C_BORDER, function() sendCmd(K.CMD_RACE_RESTART, 0, 0, "Re-run Heat", false) end, false, "RERUN")
       elseif st.phase == 6 then
-        -- Confirmed
+        -- Confirmed (supports Next Heat + Re-run when an old confirmed heat is re-staged)
         local hasNext = bit32.btest(st.flags or 0, 0x20) or bit32.btest(st.flags or 0, 0x80)
         if focusIdx == 0 then focusIdx = #buttons + 1 end
         if hasNext then
-          addIconBtn(8, y, LCD_W - 16, h, "Next Heat", "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() sendCmd(K.CMD_RACE_CONFIRM, 0, 0, "Next Heat", false) end, false, "NEXT_HEAT")
-        else
+          addIconBtn(8,   y, 228, h, "Next Heat", "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() sendCmd(K.CMD_RACE_CONFIRM, 0, 0, "Next Heat", false) end, false, "NEXT_HEAT")
+          addBtn(244,     y, 228, h, "Re-run",    C_SURF, C_TEXT2,  C_BORDER, function() sendCmd(K.CMD_RACE_RESTART, 0, 0, "Re-run Heat", false) end, false, "RERUN")
+        elseif raceBlocked then
           addIconBtn(8, y, LCD_W - 16, h, "Confirmed", "check", C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, false, "CONFIRMED")
+        else
+          addIconBtn(8, y, LCD_W - 16, h, "Re-run Heat", "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() sendCmd(K.CMD_RACE_RESTART, 0, 0, "Re-run Heat", false) end, false, "RERUN")
         end
       elseif st.phase == 7 then
         -- Aborted / Emergency
@@ -4182,15 +4187,16 @@ local function drawColorUI(now)
               focusIdx = rIdx
             end
             local hLbl = hObj and clipStr(hObj.lbl, 7) or ("H" .. tostring(idx1))
-            local isStagedOrLive = (not isDone) and (isSel or isLive)
+            local isStagedOrLive = (isSel or isLive)
+            local showDone = isDone and (not isStagedOrLive)
             local function paintHeatBadgeAndFrame(foc)
-              local lblBg = isDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
-              local lblCol = isStagedOrLive and C_GOOD or (isDone and C_DIS_TEXT or (foc and C_TEXT or C_TEXT2))
+              local lblBg = showDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
+              local lblCol = isStagedOrLive and C_TEXT or (showDone and C_DIS_TEXT or (foc and C_TEXT or C_TEXT2))
               lcd.drawFilledRectangle(8, ry, 68, 24, lblBg)
               if foc then
                 lcd.drawFilledRectangle(8, ry + 3, 3, 18, C_ACCENT)
               end
-              if isDone then
+              if showDone then
                 _P.drawBtnIcon(17, ry + 12, "check", C_DIS_TEXT)
                 lcd.drawText(48, vcenter(ry, 24, FH_SML), hLbl, lblCol + CENTER + SMLSIZE)
               else
@@ -4203,16 +4209,17 @@ local function drawColorUI(now)
             for ch = 1, 4 do
               local cx = 82 + (ch - 1) * colStep
               local s = sList and sList[ch]
+              local isFeeder = (s and s.feeder == true)
               local rawNm = (s and s.name and s.name ~= "---" and s.name ~= "") and s.name or "--"
               local isEmpty = (rawNm == "--")
-              local cBg = isDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
-              local cFg = isDone and C_DIS_TEXT or (isEmpty and C_MUTED or (isStagedOrLive and C_TEXT or C_TEXT2))
+              local cBg = showDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
+              local cFg = showDone and C_DIS_TEXT or (isStagedOrLive and C_TEXT or ((isEmpty or isFeeder) and C_MUTED or C_TEXT2))
               lcd.drawFilledRectangle(cx, ry, colW, 24, cBg)
-              if not isEmpty then
+              if (not isEmpty) and (not isFeeder) then
                 _P.drawPilotBar(cx + 4, ry + 5, 14, _P.pilotColor(resolvePilotSlot(rawNm, ch)))
                 lcd.drawText(cx + 3 + math.floor((colW - 3) / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(rawNm, colW - 12, SMLSIZE, false), cFg + CENTER + SMLSIZE)
               else
-                lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), "--", cFg + CENTER + SMLSIZE)
+                lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(rawNm, colW - 6, SMLSIZE, false), cFg + CENTER + SMLSIZE)
               end
             end
             paintHeatBadgeAndFrame(inHeats and (focusIdx == rIdx))
@@ -4237,7 +4244,12 @@ local function drawColorUI(now)
 
       local hasNextHeat = (st.hasNextHeat == true)
       local hasStaged = (st.heatIdx or 0) > 0
-      local stagedLbl = (hasStaged and st.label and st.label ~= "" and st.label ~= "WAITING") and ("RUN STAGED (" .. clipStr(st.label, 8) .. ")") or "RUN STAGED HEAT"
+      local selObj = hasStaged and st.heatCache and st.heatCache[(st.heatIdx or 1) - 1] or nil
+      local isRerunStaged = hasStaged and ((selObj and (selObj.stCode == 4 or selObj.stCode == 5 or selObj.stCode == 7)) or st.phase == 5 or st.phase == 6 or st.phase == 7)
+      local runVerb = isRerunStaged and "RE-RUN STAGED" or "RUN STAGED"
+      local stagedLbl = (hasStaged and st.label and st.label ~= "" and st.label ~= "WAITING")
+        and (runVerb .. " (" .. clipStr(st.label, 8) .. ")")
+        or (runVerb .. " HEAT")
       if hasStaged then
         addIconBtn(8, 202, 232, 38, stagedLbl, "play", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
           navTo(1)

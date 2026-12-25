@@ -245,3 +245,267 @@ test("Queue tab holds steady-state pair offset, survives 3s Wi-Fi gap, and sends
   local idleAfter = captureDrawText(function() rp.run(0, nil) end)
   assertEq(#idleAfter, 0, "Queue tab must not redraw on idle tick once hydrated")
 end)
+
+test("Schedule tab matches bright white font on staged/re-staged rows, flips button to RE-RUN, and renders bracket feeder labels", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 1, myName = "FAERRY" })
+
+  local curHeatIdx = 2 -- Heat 2 (W1-H2) initially staged; Heat 1 (W1-H1) completed (stCode=5); Heat 3 (W2-H1) waiting on feeders
+  local curPhase = 1
+  local curLabel = "W1-H2"
+
+  local function makeRunPkt(ackSeq)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x11
+    d[5] = 0x21 -- raceMode + hasNextHeat
+    d[6] = curPhase
+    d[9] = ackSeq or 0
+    d[10] = curHeatIdx
+    putFixedAscii(d, 11, 6, curLabel)
+    d[17] = 3 -- heatTotal = 3
+    putFixedAscii(d, 18, 6, "FAERRY")
+    d[24] = 0x11
+    return d
+  end
+
+  local heatsData = {
+    [0] = { stCode = 5, lbl = "W1-H1", seats = { { nm = "FAERRY" }, { nm = "MeWo" }, { nm = "Din" }, { nm = "Red5" } } },
+    [1] = { stCode = 2, lbl = "W1-H2", seats = { { nm = "OneEye" }, { nm = "SwampD" }, { nm = "Kyosan" }, { nm = "BigMac" } } },
+    [2] = { stCode = 6, lbl = "W2-H1", seats = {
+      { nm = "W1-H1 #1", feeder = true },
+      { nm = "W1-H2 #1", feeder = true },
+      { nm = "L2-H3 #2", feeder = true },
+      { nm = "" },
+    } },
+  }
+
+  local function makeHeatFullPkt(hi, ackSeq)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x1D
+    d[5] = 0x02 -- hasNextHeat
+    d[6] = curHeatIdx
+    d[7] = 3 -- total = 3
+    d[8] = hi
+    d[9] = ackSeq or 0
+    local h = heatsData[hi] or heatsData[0]
+    local rawSt = h.stCode
+    for s = 1, 4 do
+      local stObj = h.seats[s]
+      if stObj and stObj.feeder then
+        rawSt = bit32.bor(rawSt, bit32.lshift(1, 3 + s))
+      end
+      local base = 17 + (s - 1) * 10
+      d[base] = 0x10 + (s * 2 - 1)
+      putFixedAscii(d, base + 1, 9, (stObj and stObj.nm) or "")
+    end
+    d[10] = rawSt
+    putFixedAscii(d, 11, 6, h.lbl)
+    return d
+  end
+
+  onTxPush = function(cmd, pkt)
+    if cmd ~= 0x2D then return end
+    local seq = pkt[5] or 0
+    local op = pkt[6] or 0
+    if op == 0x01 then
+      local pg = pkt[7] or 0x11
+      local off = bit32.band(pkt[8] or 0, 0x3F)
+      if pg == 0x1D then
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeHeatFullPkt(bit32.band(off, 0x1F), seq) }
+      else
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRunPkt(seq) }
+      end
+    elseif op == 0x16 then -- CMD_RACE_NEXT_HEAT (stage / re-stage)
+      curHeatIdx = pkt[7] or 1
+      local h = heatsData[curHeatIdx - 1]
+      curLabel = h and h.lbl or "W1-H1"
+      curPhase = (h and h.stCode == 5) and 6 or 1
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeHeatFullPkt(curHeatIdx - 1, seq) }
+    end
+  end
+
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRunPkt(0) }
+  nowTick = nowTick + 20
+  rd.run(0, nil)
+
+  -- Open Schedule card on Race Director landing menu
+  local schedCard = nil
+  for _, b in ipairs(rd.hitboxes()) do
+    if b.label == "Schedule" then schedCard = b; break end
+  end
+  assertTrue(schedCard ~= nil, "expected Schedule menu card")
+  nowTick = nowTick + 20
+  rd.run(EVT_TOUCH_TAP, { x = schedCard.x + 20, y = schedCard.y + 20 })
+  -- Capture text + color flags on Schedule during hydration & render:
+  local textFlags = {}
+  local function captureWithFlags(fn)
+    local orig = lcd.drawText
+    lcd.drawText = function(x, y, s, fl)
+      textFlags[tostring(s)] = fl or 0
+      return orig(x, y, s, fl)
+    end
+    local drawn = captureDrawText(fn)
+    lcd.drawText = orig
+    return drawn
+  end
+
+  local schedDrawn = {}
+  for _ = 1, 5 do
+    nowTick = nowTick + 20
+    local step = captureWithFlags(function() rd.run(0, nil) end)
+    for _, s in ipairs(step) do schedDrawn[#schedDrawn + 1] = s end
+  end
+  assertContains(schedDrawn, "W1-H1 #1", "bracket waiting seat 1 shows feeder label W1-H1 #1")
+  assertContains(schedDrawn, "L2-H3 #2", "bracket waiting seat 3 shows feeder label L2-H3 #2")
+  assertContains(schedDrawn, "RUN STAGED (W1-H2)", "unrun staged heat shows RUN STAGED button")
+
+  -- Verify staged row (W1-H2) uses identical bright white C_TEXT color on BOTH the heat label and pilot cells!
+  local colMask = bit32.band(textFlags["OneEye"] or 0, bit32.bxor(0xFFFFFFFF, CENTER + SMLSIZE + BOLD + RIGHT))
+  local heatColMask = bit32.band(textFlags["W1-H2"] or 0, bit32.bxor(0xFFFFFFFF, CENTER + SMLSIZE + BOLD + RIGHT))
+  assertEq(heatColMask, colMask, "staged row HEAT label color must match pilot cell bright white C_TEXT")
+
+  -- Now tap old completed heat row 1 (W1-H1, stCode=5) to RE-STAGE it!
+  local row1Btn = nil
+  for _, b in ipairs(rd.hitboxes()) do
+    if b.target == "HEAT_ROW_1" then row1Btn = b; break end
+  end
+  assertTrue(row1Btn ~= nil, "expected HEAT_ROW_1 button")
+  nowTick = nowTick + 25
+  local restagedDrawn = captureWithFlags(function() rd.run(EVT_TOUCH_TAP, { x = row1Btn.x + 20, y = row1Btn.y + 10 }) end)
+  assertContains(restagedDrawn, "RE-RUN STAGED (W1-H1)", "re-staging completed heat flips primary button to RE-RUN STAGED")
+  local restagedHeatCol = bit32.band(textFlags["W1-H1"] or 0, bit32.bxor(0xFFFFFFFF, CENTER + SMLSIZE + BOLD + RIGHT))
+  local restagedPilotCol = bit32.band(textFlags["FAERRY"] or 0, bit32.bxor(0xFFFFFFFF, CENTER + SMLSIZE + BOLD + RIGHT))
+  assertEq(restagedHeatCol, colMask, "re-staged old heat label gets bright white staged color treatment")
+  assertEq(restagedPilotCol, colMask, "re-staged old heat pilots get bright white staged color treatment")
+
+  -- Tap RE-RUN STAGED (W1-H1) to jump to Run tab on confirmed heat (phase=6): Run tab must expose Re-run button!
+  local runBtn = nil
+  for _, b in ipairs(rd.hitboxes()) do
+    if b.target == "RUN THIS HEAT" then runBtn = b; break end
+  end
+  assertTrue(runBtn ~= nil, "expected RUN THIS HEAT button")
+  nowTick = nowTick + 25
+  local runTabDrawn = captureDrawText(function() rd.run(EVT_TOUCH_TAP, { x = runBtn.x + 40, y = runBtn.y + 15 }) end)
+  assertContains(runTabDrawn, "Re-run", "Run tab on re-staged confirmed heat must expose Re-run button")
+end)
+
+test("Race Pilot bracket Schedule hydrates feeder labels via 0xFC detail and matches bright white staged row font", function()
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
+  rp.init({ unified = true, canDirect = false, mySlot = 1, myName = "FAERRY" })
+
+  local function makeBracketMain(ackSeq)
+    local d = makeMainFrame(ackSeq)
+    d[5] = 0x01 -- seated, fixed bracket (NOT Open Qualifier)
+    d[6] = 1
+    putFixedAscii(d, 17, 8, "W1-H1")
+    putFixedAscii(d, 39, 10, "FAERRY")
+    return d
+  end
+
+  local function makeBracketBoard(ackSeq)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x18
+    d[5] = 0x80 -- paged bracket schedule (not OpenQual)
+    d[6] = 2    -- 2 heats
+    d[7] = 0    -- curRel = 0 (W1-H1 re-staged even though st=5!)
+    d[8] = 0    -- myRel = 0
+    d[9] = ackSeq or 0
+    d[10] = 3   -- rev = 3
+    d[11] = 0   -- first = 0
+    d[12] = 5 + 6 * 16 -- row0 st=5 (re-staged confirmed!), row1 st=6 (waiting on feeders)
+    -- Row 0: W1-H1
+    putFixedAscii(d, 13, 6, "W1-H1")
+    d[19] = 0x91; putFixedAscii(d, 20, 3, "FAE") -- mine
+    d[23] = 0x13; putFixedAscii(d, 24, 3, "MEW")
+    d[27] = 0x15; d[28] = 0; d[29] = 2
+    d[31] = 0x17; d[32] = 0; d[33] = 2
+    -- Row 1: W2-H1 (kind=3 TBD feeders!)
+    putFixedAscii(d, 35, 6, "W2-H1")
+    for s = 1, 2 do
+      local cb = 41 + (s - 1) * 4
+      d[cb] = 0x10 + (s * 2 - 1)
+      d[cb + 1] = 0
+      d[cb + 2] = 3 -- TBD feeder
+    end
+    d[49] = 0x15; d[50] = 0; d[51] = 2
+    d[53] = 0x17; d[54] = 0; d[55] = 2
+    return d
+  end
+
+  local function makeBracketDetail(rel, ackSeq)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x17
+    d[5] = rel
+    d[6] = 0xFC
+    d[7] = ackSeq or 0
+    d[8] = 4
+    if rel == 0 then
+      d[9] = 0x91; putFixedAscii(d, 10, 11, "FAERRY")
+      d[21] = 0x13; putFixedAscii(d, 22, 11, "MeWo")
+      d[33] = 0x15; d[34] = 0; d[35] = 2
+      d[45] = 0x17; d[46] = 0; d[47] = 2
+    else
+      d[9] = 0x11; d[10] = 0; d[11] = 3; putFixedAscii(d, 12, 9, "W1-H1 #1")
+      d[21] = 0x13; d[22] = 0; d[23] = 3; putFixedAscii(d, 24, 9, "L2-H3 #2")
+      d[33] = 0x15; d[34] = 0; d[35] = 2
+      d[45] = 0x17; d[46] = 0; d[47] = 2
+    end
+    return d
+  end
+
+  onTxPush = function(cmd, pkt)
+    if cmd ~= 0x2D then return end
+    local seq = pkt[5] or 0
+    local op = pkt[6] or 0
+    if op == 0x01 then
+      local pg = pkt[7] or 0x17
+      local off = bit32.band(pkt[8] or 0, 0x9F)
+      if pg == 0x18 then
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeBracketBoard(seq) }
+      elseif pg == 0x17 and bit32.btest(off, 0x80) then
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeBracketDetail(bit32.band(off, 0x1F), seq) }
+      else
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeBracketMain(seq) }
+      end
+    end
+  end
+
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeBracketMain(0) }
+  nowTick = nowTick + 20
+  rp.run(0, nil)
+
+  -- Open Schedule card on Race Pilot menu
+  local schedBtn = nil
+  for _, b in ipairs(rp.hitboxes()) do
+    if b.label == "Schedule" then schedBtn = b; break end
+  end
+  assertTrue(schedBtn ~= nil, "expected Race Pilot Schedule card")
+  nowTick = nowTick + 20
+  rp.run(EVT_TOUCH_TAP, { x = schedBtn.x + 20, y = schedBtn.y + 20 })
+
+  local lastFlags = {}
+  local lastDrawn = {}
+  local origText = lcd.drawText
+  lcd.drawText = function(x, y, s, fl)
+    lastFlags[tostring(s)] = fl or 0
+    lastDrawn[#lastDrawn + 1] = tostring(s)
+    return origText(x, y, s, fl)
+  end
+  for _ = 1, 5 do
+    nowTick = nowTick + 20
+    rp.run(0, nil)
+  end
+  lcd.drawText = origText
+
+  assertContains(lastDrawn, "W1-H1 #1", "Race Pilot Schedule hydrates feeder label W1-H1 #1")
+  assertContains(lastDrawn, "L2-H3 #2", "Race Pilot Schedule hydrates feeder label L2-H3 #2")
+  local hCol = bit32.band(lastFlags["W1-H1"] or 0, bit32.bxor(0xFFFFFFFF, CENTER + SMLSIZE + BOLD + RIGHT))
+  local p1Col = bit32.band(lastFlags["FAERRY"] or 0, bit32.bxor(0xFFFFFFFF, CENTER + SMLSIZE + BOLD + RIGHT))
+  local p2Col = bit32.band(lastFlags["MeWo"] or 0, bit32.bxor(0xFFFFFFFF, CENTER + SMLSIZE + BOLD + RIGHT))
+  assertEq(hCol, p2Col, "re-staged row HEAT cell matches pilot bright white C_TEXT")
+  assertEq(p1Col, p2Col, "re-staged row pilot mine cell matches pilot bright white C_TEXT")
+end)

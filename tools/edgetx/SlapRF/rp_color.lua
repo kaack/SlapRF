@@ -548,9 +548,14 @@ local function parseHeatDetailPage(d, q)
   for i = 1, 4 do
     local base = 9 + (i - 1) * 12
     local seat = row.seats[i]
-    if seat and (d[base + 1] or 0) ~= 0 then
-      local full = readAscii(d, base + 1, 11)
-      if full ~= "" then seat.fullName = full end
+    if seat then
+      if (d[base + 1] or 0) ~= 0 then
+        local full = readAscii(d, base + 1, 11)
+        if full ~= "" and full ~= "---" then seat.fullName = full end
+      elseif (d[base + 2] or 0) == 3 then
+        local fLbl = readAscii(d, base + 3, 9)
+        if fLbl ~= "" and fLbl ~= "---" then seat.feederLbl = fLbl end
+      end
     end
   end
   row.fullLoaded = true
@@ -740,13 +745,15 @@ local function parseQueuePage(d)
             seat.txt = readAscii(d, cb + 1, 3)
           end
           local oldSeat = sameLbl and oldRow.seats and oldRow.seats[i] or nil
-          if oldSeat and oldSeat.kind == seat.kind and oldSeat.mine == seat.mine and oldSeat.txt == seat.txt and oldSeat.fullName and oldSeat.fullName ~= "" then
-            seat.fullName = oldSeat.fullName
+          if oldSeat and oldSeat.kind == seat.kind and oldSeat.mine == seat.mine and oldSeat.txt == seat.txt then
+            if oldSeat.fullName and oldSeat.fullName ~= "" then seat.fullName = oldSeat.fullName end
+            if oldSeat.feederLbl and oldSeat.feederLbl ~= "" then seat.feederLbl = oldSeat.feederLbl end
           elseif seat.mine then
             local myNm = (me.name ~= "" and me.name ~= "---") and me.name or me.boundName
             if myNm and myNm ~= "" then seat.fullName = myNm end
           end
-          if seat.kind == 0 and (not seat.fullName or seat.fullName == "") then
+          if (seat.kind == 0 and (not seat.fullName or seat.fullName == ""))
+            or (seat.kind == 3 and (not seat.feederLbl or seat.feederLbl == "")) then
             row.fullLoaded = false
           end
           row.seats[i] = seat
@@ -2426,12 +2433,12 @@ local function drawColorUI(now)
         local isCur = (rel == q.curRel)
         local isMine = (rel == q.myRel)
         local isDone = (st == 4 or st == 5 or st == 7)
-        local isStagedOrLive = (not isDone) and (isCur or isLive)
-        local lblBg = isDone and C_DIS_BG or ((isStagedOrLive or isMine) and C_GOOD_BG or C_SURF)
-        local lblCol = isLive and C_GOOD or (isCur and C_ACCENT or (isDone and C_DIS_TEXT or (isMine and C_GOOD or C_TEXT2)))
+        local isStagedOrLive = (isCur or isLive)
+        local showDone = isDone and (not isStagedOrLive)
+        local lblBg = showDone and C_DIS_BG or ((isStagedOrLive or isMine) and C_GOOD_BG or C_SURF)
+        local lblCol = isStagedOrLive and C_TEXT or (showDone and C_DIS_TEXT or (isMine and C_GOOD or C_TEXT2))
         lcd.drawFilledRectangle(8, ry, 68, 24, lblBg)
-        if isCur then lcd.drawFilledRectangle(8, ry + 3, 3, 18, C_ACCENT) end
-        if isDone then
+        if showDone then
           _P.drawBtnIcon(17, ry + 12, "check", C_DIS_TEXT)
           lcd.drawText(48, vcenter(ry, 24, FH_SML), heatDisp(row and row.lbl), lblCol + CENTER + SMLSIZE)
         else
@@ -2442,28 +2449,28 @@ local function drawColorUI(now)
           local cx = 82 + (ch - 1) * colStep
           local seat = row and row.seats[ch]
           local txt = ""
-          local bg = isDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
-          local fg = isDone and C_DIS_TEXT or C_MUTED
-          local bord = isDone and C_DIS_BORD or C_BORDER
+          local bg = showDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
+          local fg = showDone and C_DIS_TEXT or (isStagedOrLive and C_TEXT or C_MUTED)
+          local bord = showDone and C_DIS_BORD or C_BORDER
           local canTap = false
           if seat then
             if seat.mine then
               txt = (seat.fullName and seat.fullName ~= "" and not isOQ) and clipStr(seat.fullName, 10) or "YOU"
-              if not isDone then
-                bg, fg, bord = C_GOOD_BG, C_GOOD, C_GOOD_BORD
+              if not showDone then
+                bg, fg, bord = C_GOOD_BG, (isStagedOrLive and C_TEXT or C_GOOD), C_GOOD_BORD
               end
               canTap = isOQ and row.joinable
             elseif seat.kind == 0 then
               txt = (seat.fullName and seat.fullName ~= "") and clipStr(seat.fullName, 10) or seat.txt
-              fg = isDone and C_DIS_TEXT or (isStagedOrLive and C_TEXT or C_TEXT2)
+              fg = showDone and C_DIS_TEXT or (isStagedOrLive and C_TEXT or C_TEXT2)
             elseif seat.kind == 1 then
               txt = "+ JOIN"
-              if not isDone then
+              if not showDone then
                 bg, fg, bord = isStagedOrLive and C_GOOD_BG or C_SURF2, C_TEXT, C_BORD_HI
               end
               canTap = isOQ and row.joinable
             elseif seat.kind == 3 then
-              txt = "--"
+              txt = (seat.feederLbl and seat.feederLbl ~= "") and seat.feederLbl or "--"
             else
               txt = "--"
             end
@@ -2524,7 +2531,7 @@ local function drawColorUI(now)
               _P.drawPilotBar(cx + 4, ry + 5, 14, _P.pilotColor(barSlot))
               lcd.drawText(cx + 3 + math.floor((colW - 3) / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(txt, colW - 12, SMLSIZE, false), fg + CENTER + SMLSIZE)
             else
-              lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), txt, fg + CENTER + SMLSIZE)
+              lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(txt, colW - 6, SMLSIZE, false), fg + CENTER + SMLSIZE)
             end
           end
         end

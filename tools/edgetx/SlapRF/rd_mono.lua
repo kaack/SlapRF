@@ -15,6 +15,7 @@ local K = {
   PAGE_RACE_STATS = 0x19,
   PAGE_MARSHAL_RSSI = 0x1B,
   PAGE_DIR_SESSIONS = 0x1C,
+  PAGE_RACE_HEAT_FULL = 0x1D,
   PAGE_ERROR = 0x1E,
   PAGE_LIVE_SIGNALS = 0x1F,
   CMD_POLL = 0x01,
@@ -571,6 +572,9 @@ local function activePollTarget()
     return K.PAGE_RACE_HEATS, 0x10 + bit32.band(math.floor(off / 4), 0x0F)
   end
   if tab == 3 then
+    if heatDetailIdx ~= nil then
+      return K.PAGE_RACE_HEAT_FULL, bit32.band(heatDetailIdx, 0x1F) + (bit32.btest(heatDetailIdx, 0x20) and 0x80 or 0)
+    end
     local pair = math.min(31, math.floor(listPollOff(st.heatCache, htL.sc, htL.vis, htL.n, 2) / 2))
     return K.PAGE_RACE_HEATS, 0x80 + pair
   end
@@ -1076,13 +1080,41 @@ local function parseHeatsPage(d)
       for i = 1, 4 do
         seats[i] = readAscii(d, seatBase + (i - 1) * 4 + 1, 3)
       end
+      local prev = st.heatCache[absIdx]
       local lbl = readAscii(d, 11 + slot * 6, 6)
+      local newLbl = (lbl ~= "---") and lbl or ("H" .. tostring(absIdx + 1))
       st.heatCache[absIdx] = {
         stCode = (slot == 0) and bit32.band(stNibbles, 0x0F) or bit32.rshift(stNibbles, 4),
-        lbl = (lbl ~= "---") and lbl or ("H" .. tostring(absIdx + 1)),
+        lbl = newLbl,
         seats = seats,
+        fullSeats = (prev and prev.lbl == newLbl) and prev.fullSeats or nil,
       }
     end
+  end
+end
+
+local function parseHeatFullPage(d)
+  if #d < 56 then return end
+  markOnline()
+  st.hasNextHeat = bit32.btest(d[5] or 0, 0x02)
+  st.heatIdx = d[6] or 0
+  local tot = d[7] or 0
+  if tot ~= htL.n then htL.n = tot; st.heatCache = {}; clampList(htL) end
+  local absIdx = d[8] or 0
+  handleAck(d[9] or 0)
+  if absIdx < htL.n then
+    local stCode = bit32.band(d[10] or 1, 0x0F)
+    local lbl = readAscii(d, 11, 6)
+    local fullSeats = {}
+    for i = 1, 4 do
+      fullSeats[i] = readAscii(d, 17 + (i - 1) * 10 + 1, 9)
+    end
+    st.heatCache[absIdx] = {
+      stCode = stCode,
+      lbl = (lbl ~= "---" and lbl ~= "") and lbl or ("H" .. tostring(absIdx + 1)),
+      seats = fullSeats,
+      fullSeats = fullSeats,
+    }
   end
 end
 
@@ -1530,6 +1562,7 @@ local function pollTelemetry()
       local p = d[4]
       if p == K.PAGE_RACE_RUN then parseRunPage(d)
       elseif p == K.PAGE_RACE_HEATS then parseHeatsPage(d)
+      elseif p == K.PAGE_RACE_HEAT_FULL then parseHeatFullPage(d)
       elseif p == K.PAGE_MARSHAL_RSSI then parseMarshalRssiPage(d)
       elseif p == K.PAGE_DIR_SESSIONS then parseDirSessionsPage(d)
       elseif p == K.PAGE_CLAIM_UID then parseClaimPage(d)
@@ -2582,6 +2615,7 @@ local function drawRunTab()
       lifeLbl, openRaceLifecycleModal)
   elseif ph == 6 then
     drawSoftkeys("NEXT", function() sendCmd(K.CMD_RACE_CONFIRM, 0, 0, "Next Heat", false) end,
+      "RE-RUN", function() sendCmd(K.CMD_RACE_RESTART, 0, 0, "Re-run Heat", false) end,
       lifeLbl, openRaceLifecycleModal)
   elseif ph == 7 then
     drawSoftkeys("RE-RUN", function() sendCmd(K.CMD_RACE_RESTART, 0, 0, "Re-run Heat", false) end,
@@ -2805,8 +2839,8 @@ local function drawMarshalTab()
 end
 
 local function heatTag(stCode, isSel)
-  return (stCode == 3 and "LIVE") or (stCode == 4 and "REVIEW") or (stCode == 5 and "DONE")
-    or (stCode == 6 and "WAIT") or (isSel and "STAGE" or "READY")
+  return (stCode == 3 and "LIVE") or (isSel and "STAGE") or (stCode == 4 and "REVIEW")
+    or (stCode == 5 and "DONE") or (stCode == 6 and "WAIT") or "READY"
 end
 
 local function drawHeatsTab()
@@ -2815,10 +2849,12 @@ local function drawHeatsTab()
     local idx1 = heatDetailIdx + 1
     local isSel = (idx1 == st.heatIdx)
     local stCode = h and h.stCode or (isSel and 2 or 1)
+    local isRerun = (stCode == 4 or stCode == 5 or stCode == 7)
     local lbl = h and h.lbl or ("H" .. tostring(idx1))
+    local sArr = h and (h.fullSeats or h.seats)
     for i = 1, 4 do
       local y = 12 + (i - 1) * 9
-      local sn = (h and h.seats and h.seats[i] and h.seats[i] ~= "---" and h.seats[i] ~= "") and h.seats[i] or "(open)"
+      local sn = (sArr and sArr[i] and sArr[i] ~= "---" and sArr[i] ~= "") and sArr[i] or "--"
       lcd.drawText(3, y, tostring(i) .. ". " .. clipStr(sn, 18), SML)
     end
     if stCode == 6 then
@@ -2829,9 +2865,9 @@ local function drawHeatsTab()
         st.heatIdx = idx1
         sendCmd(K.CMD_RACE_NEXT_HEAT, idx1, 0, "Staged " .. lbl, false)
         lastPollTick = 0
-      end, "RUN HEAT", function()
+      end, isRerun and "RE-RUN" or "RUN HEAT", function()
         st.heatIdx = idx1
-        sendCmd(K.CMD_RACE_NEXT_HEAT, idx1, 0, "Running " .. lbl, false)
+        sendCmd(K.CMD_RACE_NEXT_HEAT, idx1, 0, (isRerun and "Re-running " or "Running ") .. lbl, false)
         navTo(1)
       end)
     end

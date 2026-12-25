@@ -78,3 +78,41 @@ func TestComputeRadioStandingsCutline(t *testing.T) {
 		}
 	})
 }
+
+func TestRadioFormatSeatFeederLabel(t *testing.T) {
+	rs := &domain.RaceTournamentState{
+		Heats: []domain.RaceHeat{
+			{ID: "W1-1", ShortLabel: "W1-H1", StageIndex: 1},
+			{ID: "L2-3", ShortLabel: "L2-H3", StageIndex: 1},
+			{ID: "S2-W1-1", ShortLabel: "S2-W1-H1", StageIndex: 2},
+			{ID: "W2-1", ShortLabel: "W2-H1", StageIndex: 1},
+			{ID: "S2-W2-1", ShortLabel: "S2-W2-H1", StageIndex: 2},
+		},
+	}
+
+	if got := radioFormatSeatFeederLabel(rs, &rs.Heats[3], &domain.HeatSeat{
+		Feeder: &domain.SeatFeeder{FromHeatID: "W1-1", FromRank: 1},
+	}, 9); got != "W1-H1 #1" {
+		t.Fatalf("expected W1-H1 #1, got %q", got)
+	}
+	if got := radioFormatSeatFeederLabel(rs, &rs.Heats[3], &domain.HeatSeat{
+		Feeder: &domain.SeatFeeder{FromHeatID: "L2-3", FromRank: 2},
+	}, 9); got != "L2-H3 #2" {
+		t.Fatalf("expected L2-H3 #2, got %q", got)
+	}
+	if got := radioFormatSeatFeederLabel(rs, &rs.Heats[4], &domain.HeatSeat{
+		Feeder: &domain.SeatFeeder{FromHeatID: "S2-W1-1", FromRank: 1},
+	}, 9); got != "W1-H1 #1" {
+		t.Fatalf("expected same-stage S2 prefix stripped to W1-H1 #1, got %q", got)
+	}
+	if got := radioFormatSeatFeederLabel(rs, &rs.Heats[3], &domain.HeatSeat{
+		Feeder: &domain.SeatFeeder{FromStandingsRank: 3},
+	}, 9); got != "Seed #3" {
+		t.Fatalf("expected Seed #3, got %q", got)
+	}
+	if got := radioFormatSeatFeederLabel(rs, &rs.Heats[3], &domain.HeatSeat{
+		Feeder: &domain.SeatFeeder{FromHeatID: "W1-1", FromRank: 4, IsBye: true},
+	}, 9); got != "" {
+		t.Fatalf("expected IsBye feeder to return empty string, got %q", got)
+	}
+}
