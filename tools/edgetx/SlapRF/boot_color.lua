@@ -1004,22 +1004,23 @@ local function drawColorUI(now)
       lcd.drawText(LCD_W - 18, vcenter(ry, 34, FH_SML), fitRightText(statusTxt, maxW), ((state == "ok" or state == "fail") and C_TEXT2 or C_MUTED) + RIGHT + SMLSIZE)
     end
 
-    local s1 = (ec == "wifi") and "fail" or ((p > 1) and "ok" or "busy")
+    local isCanc = (ec == "cancelled")
+    local s1 = (ec == "wifi") and "fail" or ((p > 1) and "ok" or (isCanc and "wait" or "busy"))
     local t1 = (s1 == "ok") and (bpSsid ~= "" and bpSsid or "Connected")
-      or ((s1 == "fail") and (reentry.errMsg or "Not connected") or ("Checking" .. dots))
+      or ((s1 == "fail") and (reentry.errMsg or "Not connected") or (isCanc and "Cancelled" or ("Checking" .. dots)))
     drawCheckCard(1, "Wi-Fi Connectivity", t1, s1)
 
-    local s2 = (ec == "server") and "fail" or ((p > 2) and "ok" or ((p == 2) and "busy" or "wait"))
+    local s2 = (ec == "server") and "fail" or ((p > 2) and "ok" or ((p == 2 and not isCanc) and "busy" or "wait"))
     local srvTxt = (bpServerIp and bpServerIp ~= "" and bpServerIp ~= "0.0.0.0") and bpServerIp
       or ((bpIp and bpIp ~= "" and bpIp ~= "0.0.0.0") and bpIp or "Connected")
     local t2 = (s2 == "ok") and srvTxt
-      or ((s2 == "fail") and (reentry.errMsg or "Server unreachable") or ((s2 == "busy") and ("Connecting" .. dots) or "Waiting"))
+      or ((s2 == "fail") and (reentry.errMsg or "Server unreachable") or ((s2 == "busy") and ("Connecting" .. dots) or (isCanc and p == 2 and "Cancelled" or "Waiting")))
     drawCheckCard(2, "SlapRF Server", t2, s2)
 
-    local profOk = (p > 3) or (p == 3 and ec ~= nil and ec ~= "profile")
-    local s3 = (ec == "profile") and "fail" or (profOk and "ok" or ((p == 3) and "busy" or "wait"))
+    local profOk = (p > 3) or (p == 3 and ec ~= nil and ec ~= "profile" and not isCanc)
+    local s3 = (ec == "profile") and "fail" or (profOk and "ok" or ((p == 3 and not isCanc) and "busy" or "wait"))
     local t3 = (s3 == "ok") and ((st.myName and st.myName ~= "") and st.myName or "Signed in")
-      or ((s3 == "fail") and (reentry.errMsg or "Not signed in") or ((s3 == "busy") and ("Verifying" .. dots) or "Waiting"))
+      or ((s3 == "fail") and (reentry.errMsg or "Not signed in") or ((s3 == "busy") and ("Verifying" .. dots) or (isCanc and p == 3 and "Cancelled" or "Waiting")))
     drawCheckCard(3, "Pilot Profile", t3, s3)
 
     local s4 = (ec == "event" or ec == "event_mismatch") and "fail" or ((p > 3) and "ok" or ((p == 3 and not ec) and "busy" or "wait"))
@@ -1058,6 +1059,22 @@ local function drawColorUI(now)
       if focusIdx == 0 then focusIdx = 1 end
       drawBox(8, by, 226, 40, C_DIS_BG or C_SURF, C_DIS_BORD or C_BORDER, 7, C_BG)
       lcd.drawText(8 + 113, vcenter(by, 40, FH_SML), "RESUME", (C_DIS_TEXT or C_MUTED) + CENTER + SMLSIZE)
+      addIconBtn(246, by, 226, 40, "CANCEL", "close", C_TEXT2, C_SURF2, C_TEXT, C_BORD_HI, function()
+        reentry.errCode = "cancelled"
+        reentry.errMsg = "Resume cancelled"
+        focusIdx = 2
+        uiDirty = true
+      end, "RE_CANCEL", true, 7, C_BG)
+    elseif ec == "cancelled" then
+      if focusIdx == 0 then focusIdx = 2 end
+      addIconBtn(8, by, 226, 40, "RETRY", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        reentry.errCode = nil
+        reentry.errMsg = nil
+        reentry.phaseTick = now
+        lastPollTick = 0
+        focusIdx = 1
+        uiDirty = true
+      end, "RE_RETRY", true, 7, C_BG)
       addIconBtn(246, by, 226, 40, "FULL WIZARD", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
       end, "RE_WIZ", true, 7, C_BG)
