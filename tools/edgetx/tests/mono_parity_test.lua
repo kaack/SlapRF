@@ -283,3 +283,68 @@ test("boot_mono wraps 2-line Notification modal, deduplicates seq, and handles r
     assertContains(unpairDrawn, "PILOT PROFILE", "after toast expires, header must show Step 2 PILOT PROFILE")
   end)
 end)
+
+test("rd_mono and pd_mono Track Rules list enters on ENT, scrolls down to RF Sens and back up to Scope, and exits on RTN", function()
+  withMonoEnv(nil, function()
+    -- 1. Race Director Monochrome (rd_mono)
+    local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
+    rd.init({ unified = true, skipSplash = true, mySlot = 1, myName = "FAERRY" })
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x11
+    d[5], d[6] = 0x01, 1
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+    nowTick = nowTick + 20
+    rd.run(0)
+
+    -- Row 1 of rd_mono Landing Menu is "Track" -> press ENT to open TRACK GATES
+    nowTick = nowTick + 10
+    local trkScreen = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(trkScreen, "TRACK GATES", "opening Track lands on TRACK GATES")
+
+    -- With 0 timers detected, buttons are [GATES] (1) and [RULES] (2); step NEXT -> ENT to switch to TRACK RULES
+    rd.run(EVT_VIRTUAL_NEXT)
+    local rulesBoxScreen = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(rulesBoxScreen, "TRACK RULES", "switched to TRACK RULES subtab")
+    assertContains(rulesBoxScreen, "Scope", "top row Scope initially visible")
+
+    -- Press ENT to enter the Track Rules list, then scroll all 5 steps down to RF Sens
+    rd.run(EVT_VIRTUAL_ENTER)
+    local bottomScreen
+    for _ = 1, 5 do
+      bottomScreen = captureDrawText(function() rd.run(EVT_VIRTUAL_NEXT) end)
+    end
+    assertContains(bottomScreen, "RF Sens", "scrolling down inside Track Rules reveals RF Sens at bottom")
+    assertNotContains(bottomScreen, "Scope", "Scope scrolled off top while at bottom")
+
+    -- Scroll all 5 steps back UP -> must smoothly scroll back to Scope at the top!
+    local topScreen
+    for _ = 1, 5 do
+      topScreen = captureDrawText(function() rd.run(EVT_VIRTUAL_PREV) end)
+    end
+    assertContains(topScreen, "Scope", "scrolling back up inside Track Rules must return to Scope at top")
+    assertContains(topScreen, "Min Lap", "Min Lap visible again after scrolling back up")
+
+    -- First RTN exits the Rules list box (stays on TRACK RULES); second RTN returns to RACE DIRECTOR menu
+    local exitListScreen = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT) end)
+    assertContains(exitListScreen, "TRACK RULES", "first RTN exits Track Rules list focus without leaving screen")
+    local backMenuScreen = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT) end)
+    assertContains(backMenuScreen, "RACE DIRECTOR", "second RTN returns to RACE DIRECTOR menu")
+
+    -- 2. Practice Director Monochrome (pd_mono): Row 1 is "Track"
+    local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_mono.lua"))()
+    pd.init({ unified = true, skipSplash = true, mySlot = 1, myName = "FAERRY" })
+    nowTick = nowTick + 20
+    pd.run(0)
+    pd.run(EVT_VIRTUAL_ENTER) -- opens Track (GATES)
+    pd.run(EVT_VIRTUAL_NEXT)  -- focus [RULES]
+    pd.run(EVT_VIRTUAL_ENTER) -- switch to RULES
+    pd.run(EVT_VIRTUAL_ENTER) -- enter Rules list
+    local pdBottom
+    for _ = 1, 5 do pdBottom = captureDrawText(function() pd.run(EVT_VIRTUAL_NEXT) end) end
+    assertContains(pdBottom, "RF Sens", "pd_mono Track Rules scrolls down to RF Sens")
+    local pdTop
+    for _ = 1, 5 do pdTop = captureDrawText(function() pd.run(EVT_VIRTUAL_PREV) end) end
+    assertContains(pdTop, "Scope", "pd_mono Track Rules scrolls all the way back up to Scope")
+  end)
+end)

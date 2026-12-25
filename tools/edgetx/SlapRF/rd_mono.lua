@@ -2980,48 +2980,69 @@ local function drawUI(now)
         end
         lcd.drawLine(0, 23, LCD_W - 1, 23, SOLID, 0)
 
-        -- Middle scrolling list of timers (y=24..51, 3 visible rows)
+        -- Middle scrolling list of timers (y=24..51, 3 visible rows, enterable via ENT / exitable via RTN)
         if not st.trkL then st.trkL = { n = 0, sc = 0, vis = 3 } end
         st.trkL.n = #tList
         st.trkL.vis = 3
+        clampList(st.trkL)
         if #tList == 0 then
+          if listActive == "trk_gates" then listActive = nil end
           lcd.drawText(math.floor(LCD_W / 2), 34, "NO TIMERS DETECTED", SML + CENTER)
         else
-          for i = 0, st.trkL.vis - 1 do
+          local visG = math.min(st.trkL.vis, #tList - st.trkL.sc)
+          local rwG = (#tList > st.trkL.vis) and (LCD_W - 4) or LCD_W
+          local inGates = (listActive == "trk_gates")
+          local boxFoc = false
+          if not inGates then
+            local idx = #buttons + 1
+            if listRefocus == "trk_gates" then listRefocus = nil; focusIdx = idx end
+            defFocus = idx
+            boxFoc = addItem(function() listActive = "trk_gates"; listEnterFocus = true end)
+          elseif listRefocus == "trk_gates" then
+            listRefocus = nil
+          end
+          for i = 0, visG - 1 do
             local r = st.trkL.sc + i + 1
-            if r > #tList then break end
             local tm = tList[r]
             local tid, tLbl = tm.tid, tm.label
             local isStart = tm.onTrack and tm.isSF
             local canUp = tm.onTrack and (tm.pos1 > 1)
             local canDn = tm.onTrack and (tm.pos1 > 0 and tm.pos1 < #onTrack)
             local ry = 25 + i * 9
-            local foc = addItem(function()
-              if tm.onTrack then
-                local items = {}
-                if not isStart then
-                  items[#items + 1] = { lbl = "Set Start/Finish", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 6, tLbl .. " Start/Finish", false) end }
+            if inGates and listEnterFocus and i == 0 then listEnterFocus = false; focusIdx = #buttons + 1 end
+            local foc = false
+            if inGates then
+              foc = addItem(function()
+                if tm.onTrack then
+                  local items = {}
+                  if not isStart then
+                    items[#items + 1] = { lbl = "Set Start/Finish", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 6, tLbl .. " Start/Finish", false) end }
+                  end
+                  if canUp then
+                    items[#items + 1] = { lbl = "Move Up", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 3, "Moved " .. tLbl .. " up", false) end }
+                  end
+                  if canDn then
+                    items[#items + 1] = { lbl = "Move Down", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 4, "Moved " .. tLbl .. " down", false) end }
+                  end
+                  items[#items + 1] = { lbl = "Remove (-)", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 2, "Removed " .. tLbl, false) end }
+                  modal = { title = tLbl .. " GATE", sel = 1, scroll = 0, items = items }
+                else
+                  sendCmd(K.CMD_TRACK_GATE_ACT, tid, 1, "Added " .. tLbl, false)
                 end
-                if canUp then
-                  items[#items + 1] = { lbl = "Move Up", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 3, "Moved " .. tLbl .. " up", false) end }
-                end
-                if canDn then
-                  items[#items + 1] = { lbl = "Move Down", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 4, "Moved " .. tLbl .. " down", false) end }
-                end
-                items[#items + 1] = { lbl = "Remove (-)", fn = function() sendCmd(K.CMD_TRACK_GATE_ACT, tid, 2, "Removed " .. tLbl, false) end }
-                modal = { title = tLbl .. " GATE", sel = 1, scroll = 0, items = items }
-              else
-                sendCmd(K.CMD_TRACK_GATE_ACT, tid, 1, "Added " .. tLbl, false)
-              end
-            end, st.trkL, r)
+              end, st.trkL, i + 1)
+              buttons[#buttons].lst = "trk_gates"
+            end
             local tag = tm.onTrack and string.format("[#%d -]", tm.pos1) or "[ + ]"
             local prefix = (isStart and "* " or "  ") .. clipStr(tLbl, 4) .. " " .. (tm.online and "ON" or "OFF")
             drawRow(ry, prefix, tag, foc, 9)
           end
+          if boxFoc then
+            lcd.drawRectangle(0, 25, rwG, visG * 9, SOLID)
+          end
           drawScrollbar(25, 27, st.trkL)
         end
       else
-        -- Rules scrolling list (y=11..51, 4 visible rows)
+        -- Rules scrolling list (y=11..50, 4 visible rows, enterable via ENT / exitable via RTN)
         local scopeTID = st.trackRuleScope or 0
         local ovMask = st.trackOvMask or 0
         local scopeShift = bit32.lshift(bit32.band(scopeTID, 0x07), 4)
@@ -3069,20 +3090,40 @@ local function drawUI(now)
         if not st.trkRL then st.trkRL = { n = 0, sc = 0, vis = 4 } end
         st.trkRL.n = #rows
         st.trkRL.vis = 4
-        for i = 0, st.trkRL.vis - 1 do
+        clampList(st.trkRL)
+        local visR = math.min(st.trkRL.vis, #rows - st.trkRL.sc)
+        local rwR = (#rows > st.trkRL.vis) and (LCD_W - 4) or LCD_W
+        local inRules = (listActive == "trk_rules")
+        local boxFoc = false
+        if not inRules then
+          local idx = #buttons + 1
+          if listRefocus == "trk_rules" then listRefocus = nil; focusIdx = idx end
+          defFocus = idx
+          boxFoc = addItem(function() listActive = "trk_rules"; listEnterFocus = true end)
+        elseif listRefocus == "trk_rules" then
+          listRefocus = nil
+        end
+        for i = 0, visR - 1 do
           local r = st.trkRL.sc + i + 1
-          if r > #rows then break end
-          local foc = addItem(rows[r][3], st.trkRL, r)
+          if inRules and listEnterFocus and i == 0 then listEnterFocus = false; focusIdx = #buttons + 1 end
+          local foc = false
+          if inRules then
+            foc = addItem(rows[r][3], st.trkRL, i + 1)
+            buttons[#buttons].lst = "trk_rules"
+          end
           drawRow(11 + i * 10, rows[r][1], rows[r][2], foc, 9)
+        end
+        if boxFoc then
+          lcd.drawRectangle(0, 11, rwR, visR * 10, SOLID)
         end
         drawScrollbar(11, 40, st.trkRL)
       end
 
       -- Bottom tab switcher buttons: [GATES] | [RULES]
       drawSoftkeys(tSub == 1 and "*GATES" or "GATES", function()
-        if st.trackSubTab ~= 1 then st.trackSubTab = 1; focusIdx = 1; lastPollTick = 0 end
+        if st.trackSubTab ~= 1 then st.trackSubTab = 1; listActive = nil; focusIdx = 1; lastPollTick = 0 end
       end, tSub == 2 and "*RULES" or "RULES", function()
-        if st.trackSubTab ~= 2 then st.trackSubTab = 2; focusIdx = 1; lastPollTick = 0 end
+        if st.trackSubTab ~= 2 then st.trackSubTab = 2; listActive = nil; focusIdx = 1; lastPollTick = 0 end
       end)
     elseif tab == 5 then
       local ATT_L = { [0] = "OUT", [1] = "IN", [2] = "AWAY", [3] = "DNC", [4] = "DQ", [5] = "FF" }
