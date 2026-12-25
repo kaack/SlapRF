@@ -105,6 +105,18 @@ func newSimulatorHandler(cfg serverConfig) (http.Handler, error) {
 		})
 	})
 
+	mux.HandleFunc("/api/snd/", func(w http.ResponseWriter, r *http.Request) {
+		name := filepath.Base(strings.TrimPrefix(r.URL.Path, "/api/snd/"))
+		if !strings.HasSuffix(name, ".wav") || strings.Contains(name, "..") {
+			http.NotFound(w, r)
+			return
+		}
+		full := filepath.Join(cfg.scriptsDir, "SlapRF", "snd", name)
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeFile(w, r, full)
+	})
+
 	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
 		proxyToSlapRF(w, r, httpClient, cfg)
 	})
