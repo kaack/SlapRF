@@ -2375,14 +2375,24 @@ local function drawColorUI(now)
     end
 
   elseif tab == 1 then
-    addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
+    if armedNow then
+      _P.drawFlightLockBadge(8, 5, 34, 26, getNetCtx().C)
+    else
+      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
+    end
     lcd.drawText(50, vcenter(0, 36, FH_STD), "My Practice", C_TEXT + BOLD)
-    _P.addLapAudioBtn(buttons, focusIdx, 318, 5, getNetCtx().C, function(m)
-      setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
-    end)
+    if armedNow then
+      local aOn = _P.getLapAudioMode() > 0
+      drawBox(318, 5, 34, 26, C_SURF2, C_BORDER, 6, C_SURF)
+      _P.drawIcon(335, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED)
+    else
+      _P.addLapAudioBtn(buttons, focusIdx, 318, 5, getNetCtx().C, function(m)
+        setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+      end)
+    end
     drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
-    drawBox(8, 42, LCD_W - 16, 66, collisionNow and C_BAD_BG or C_SURF, collisionNow and C_BAD_BORD or C_BORDER, 8)
+    drawBox(8, 42, LCD_W - 16, 66, collisionNow and C_BAD_BG or C_SURF, collisionNow and C_BAD_BORD or (armedNow and C_GOOD_BORD or C_BORDER), 8)
     lcd.drawFilledRectangle(14, 50, 3, 50, collisionNow and C_BAD or statusCol)
 
     lcd.drawText(24, 48, me.laps > 0 and string.format("LAST LAP  |  %d LAPS", me.laps) or "LAST LAP  |  --", C_MUTED + SMLSIZE)
@@ -2434,7 +2444,13 @@ local function drawColorUI(now)
       lcd.drawText(bx + 12, 140, boxes[i].v, boxes[i].c + MIDSIZE)
     end
 
-    if me.onTrack and me.ch ~= "PIT" then
+    if armedNow then
+      _P.drawFlightLockBanner(
+        8, 183, 464, 56, getNetCtx().C, collisionNow,
+        collisionNow and ("CO-PILOT IN AIR ON " .. me.ch .. "  -  DISARM!") or "SCREEN LOCKED  -  IN FLIGHT",
+        collisionNow and "Land immediately to avoid video interference" or "Disarm CH5 to unlock controls"
+      )
+    elseif me.onTrack and me.ch ~= "PIT" then
       addIconBtn(8, 183, 228, 56, "SYNC VTX (" .. me.ch .. ")", "pulse", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         if me.otherArmed then
           showErrorModal("CHANNEL IN AIR", me.ch .. " is active in air - wait to sync", 1)
@@ -2767,17 +2783,26 @@ local function drawColorUI(now)
   end
 
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
+    or (armedNow and (collisionNow and "DISARM IMMEDIATELY  |  Co-pilot active on " .. me.ch or "LOCKED (CH5 ARMED)  |  Disarm to unlock touchscreen & keys"))
     or (tab == 0 and "Select a section above  |  Open Profile to sign out"
       or (me.chShared and "Practice Pilot  |  Arming CH5 claims shared-channel lap tracking"
         or ("Practice Pilot  |  Live lap timing on " .. me.ch)))
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-  lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
+  lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or (armedNow and (collisionNow and C_BAD or C_ACCENT) or C_MUTED)) + SMLSIZE)
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal()
 end
 
 local function handleEvents(event, touch)
   local now = getTime()
+  if isQuadArmed() and not isOfflineOverlayActive(now) then
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap or event == EVT_VIRTUAL_ENTER or event == EVT_VIRTUAL_EXIT then
+      setToast("SCREEN LOCKED - Disarm CH5 to unlock", 120)
+    end
+    return false
+  end
   if isOfflineOverlayActive(now) then
     if event == EVT_VIRTUAL_EXIT then return true end
     if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
@@ -3300,6 +3325,12 @@ local function run(event, touch)
     uiDirty = true
   end
   local now = getTime()
+  local armedLive = isQuadArmed()
+  if armedLive ~= lastArmedState then
+    lastArmedState = armedLive
+    lastPollTick = 0
+    uiDirty = true
+  end
   if not splashDone then
     if (now - bootTick) >= SPLASH_TICKS then
       splashDone = true

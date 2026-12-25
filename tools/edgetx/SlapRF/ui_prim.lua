@@ -1788,6 +1788,27 @@ function M.drawProfile(ctx)
   ctx.addActionBtn(244, 188, 228, 50, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
 end
 
+-- Non-interactive header lock badge shown in place of Back chevron when CH5 is ARMED.
+function M.drawFlightLockBadge(x, y, w, h, C)
+  M.drawBox(x, y, w, h, C.SURF2, C.GOOD_BORD or C.BORD_HI, 6, C.SURF)
+  M.drawIcon(x + math.floor(w / 2), y + math.floor(h / 2), "lock", C.ACCENT)
+end
+
+-- Non-interactive full-width bottom banner replacing action buttons while CH5 is ARMED.
+function M.drawFlightLockBanner(x, y, w, h, C, isAlert, titleTxt, subTxt)
+  local bg = isAlert and C.BAD_BG or C.SURF
+  local bd = isAlert and C.BAD_BORD or (C.GOOD_BORD or C.BORD_HI)
+  local stripe = isAlert and C.BAD or C.GOOD
+  local icoCol = isAlert and C.BAD or C.ACCENT
+  local titCol = isAlert and C.BAD or C.TEXT
+  local subCol = isAlert and C.TEXT2 or C.MUTED
+  M.drawBox(x, y, w, h, bg, bd, 8)
+  lcd.drawFilledRectangle(x + 6, y + 8, 3, h - 16, stripe)
+  M.drawIcon(x + 28, y + math.floor(h / 2), "lock", icoCol)
+  lcd.drawText(x + 48, y + 10, titleTxt or "SCREEN LOCKED  -  IN FLIGHT", titCol + BOLD)
+  lcd.drawText(x + 48, y + 32, subTxt or "Disarm CH5 to unlock controls", subCol + SMLSIZE)
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN

@@ -2102,13 +2102,76 @@ local function drawColorUI(now)
     end
 
   elseif tab == 1 then
-    addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
+    local armedNow = isQuadArmed()
+    local inFlight = armedNow or (me.heatRunning and me.seated and me.awayHeats == 0)
+    if armedNow then
+      _P.drawFlightLockBadge(8, 5, 34, 26, getNetCtx().C)
+    else
+      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
+    end
     lcd.drawText(50, vcenter(0, 36, FH_STD), "My Race", C_TEXT + BOLD)
-    _P.addLapAudioBtn(buttons, focusIdx, 342, 5, getNetCtx().C, function(m)
-      setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
-    end)
-    drawPill(382, 6, 90, 24, me.ch, me.ch ~= "--" and C_SEM.revFg or C_MUTED, me.ch ~= "--" and C_SEM.revBg or C_SURF2, me.ch ~= "--" and C_SEM.revBd or C_BORDER, C_SURF)
+    if armedNow then
+      local aOn = _P.getLapAudioMode() > 0
+      drawBox(322, 5, 34, 26, C_SURF2, C_BORDER, 6, C_SURF)
+      _P.drawIcon(339, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED)
+      drawPill(362, 6, 110, 24, "FLYING " .. me.ch, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
+    elseif inFlight then
+      _P.addLapAudioBtn(buttons, focusIdx, 322, 5, getNetCtx().C, function(m)
+        setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+      end)
+      drawPill(362, 6, 110, 24, "LIVE " .. me.ch, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
+    else
+      _P.addLapAudioBtn(buttons, focusIdx, 342, 5, getNetCtx().C, function(m)
+        setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+      end)
+      drawPill(382, 6, 90, 24, me.ch, me.ch ~= "--" and C_SEM.revFg or C_MUTED, me.ch ~= "--" and C_SEM.revBg or C_SURF2, me.ch ~= "--" and C_SEM.revBd or C_BORDER, C_SURF)
+    end
 
+    if inFlight then
+      -- In-flight / Live Race HUD
+      local hLbl = clipStr((me.heatLabel and me.heatLabel ~= "" and me.heatLabel ~= "---") and me.heatLabel or "RACE", 10)
+      if me.isOpenQual then
+        local hn = string.match(me.heatLabel or "", "H(%d+)$")
+        if hn then hLbl = "HEAT " .. hn end
+      end
+      drawBox(8, 42, LCD_W - 16, 66, C_SURF, C_GOOD_BORD, 8)
+      lcd.drawFilledRectangle(14, 50, 3, 50, C_GOOD)
+      local topLbl = (armedNow and "IN FLIGHT  |  " or "HEAT LIVE  |  ") .. hLbl
+      lcd.drawText(24, 48, topLbl, C_GOOD + SMLSIZE)
+      local bigTxt = (me.laps > 0 and me.lastCs > 0) and fmtCs(me.lastCs) or (me.heatRunning and "GO!" or "ARMED")
+      lcd.drawText(24, 67, bigTxt, C_TEXT + DBLSIZE)
+
+      local posStr = me.rank > 0 and string.format("P%d/%d", me.rank, me.totalPilots) or me.ch
+      lcd.drawText(LCD_W - 18, 50, posStr, C_TEXT + RIGHT + MIDSIZE)
+      local clkStr = (me.clockSec and me.clockSec > 0)
+        and string.format("%d:%02d  |  %s", math.floor(me.clockSec / 60), me.clockSec % 60, me.ch)
+        or ("VTX " .. me.ch)
+      lcd.drawText(LCD_W - 18, 82, clkStr, C_GOOD + RIGHT + SMLSIZE)
+
+      local lapStr = (me.targetLaps and me.targetLaps > 0)
+        and string.format("%d / %d", me.laps or 0, me.targetLaps)
+        or tostring(me.laps or 0)
+      local cards = {
+        { t="LAP",           v=lapStr,             c=C_TEXT },
+        { t="FASTEST LAP",   v=fmtCs(me.pbCs),     c=C_GOOD },
+        { t="BEST 3-CONSEC", v=fmtCs(me.metricCs), c=C_TEXT },
+      }
+      for i = 1, 3 do
+        local bx = 8 + (i - 1) * 157
+        drawBox(bx, 114, 150, 60, C_SURF, C_BORDER, 8)
+        lcd.drawText(bx + 12, 121, cards[i].t, C_MUTED + SMLSIZE)
+        lcd.drawText(bx + 12, 140, cards[i].v, cards[i].c + MIDSIZE)
+      end
+
+      if armedNow then
+        _P.drawFlightLockBanner(8, 183, 464, 56, getNetCtx().C, false, "SCREEN LOCKED  -  IN FLIGHT", "Disarm CH5 to unlock controls")
+      else
+        drawBox(8, 183, 464, 56, C_GOOD_BG, C_GOOD_BORD, 8)
+        lcd.drawFilledRectangle(14, 191, 3, 40, C_GOOD)
+        lcd.drawText(26, 193, "HEAT IN PROGRESS  -  ARM TO FLY", C_GOOD + BOLD)
+        lcd.drawText(26, 215, "Controls automatically lock when CH5 is armed", C_TEXT2 + SMLSIZE)
+      end
+    else
     local alerted = (now < alertFlashUntil) or (me.seated and me.awayHeats <= 1 and not me.ready)
     drawBox(8, 42, LCD_W - 16, 60, alerted and C_WARN_BG or C_SURF, alerted and C_BORD_SEC or C_BORDER, 8)
     lcd.drawFilledRectangle(14, 50, 3, 44, alerted and C_WARN or (me.ready and C_GOOD or C_ACCENT))
@@ -2172,6 +2235,7 @@ local function drawColorUI(now)
       end, "SYNC VTX", true)
     else
       addIconBtn(244, 183, 228, 56, "SYNC VTX (" .. me.ch .. ")", "pulse", C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, "SYNC VTX", true)
+    end
     end
 
   elseif tab == 2 or tab == 5 then
@@ -2501,19 +2565,29 @@ local function drawColorUI(now)
     end
   end
 
+  local armedFoot = isQuadArmed()
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
+    or (armedFoot and "LOCKED (CH5 ARMED)  |  Disarm to unlock touchscreen & keys")
     or (tab == 2 and (not me.q.isOQ and "Heats are assigned by the Race Director  |  Scroll to browse"
       or (me.q.auto and "Auto re-queue ON  |  You're added back after each heat"
         or "Tap an open seat to join  |  Tap YOU to leave")))
     or "Race Pilot  |  Open Profile to sign out"
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-  lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
+  lcd.drawText(12, vcenter(248, 24, FH_SML), msg, (((now < toastUntil) or armedFoot) and C_ACCENT or C_MUTED) + SMLSIZE)
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal()
 end
 
 local function handleEvents(event, touch)
   local now = getTime()
+  if isQuadArmed() and not isOfflineOverlayActive(now) then
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap or event == EVT_VIRTUAL_ENTER or event == EVT_VIRTUAL_EXIT then
+      setToast("SCREEN LOCKED - Disarm CH5 to unlock", 120)
+    end
+    return false
+  end
   if isOfflineOverlayActive(now) then
     if event == EVT_VIRTUAL_EXIT then return true end
     if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
@@ -2998,6 +3072,12 @@ local function run(event, touch)
     uiDirty = true
   end
   local now = getTime()
+  local armedLive = isQuadArmed()
+  if armedLive ~= lastArmedState then
+    lastArmedState = armedLive
+    lastPollTick = 0
+    uiDirty = true
+  end
   if not splashDone and (now - bootTick) >= SPLASH_TICKS then
     splashDone = true
     wifiMgr.splashPts = nil

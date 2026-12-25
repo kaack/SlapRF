@@ -4179,6 +4179,24 @@ end
 
 local function handleEvents(event, touch)
   local now = getTime()
+  if isQuadArmed() and not armOverride and not isOfflineOverlayActive(now) then
+    local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
+      or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
+    if isTap and touch and touch.x then
+      for i = 1, #buttons do
+        local b = buttons[i]
+        if b.target == "ARM_LOCK" and b.x and touch.x >= b.x and touch.x <= b.x + b.w and touch.y >= b.y and touch.y <= b.y + b.h then
+          if b.action then _P.fire(b, touch) end
+          uiDirty = true
+          return false
+        end
+      end
+      setToast("SCREEN LOCKED - Disarm CH5 to unlock", 120)
+    elseif event == EVT_VIRTUAL_ENTER or event == EVT_VIRTUAL_EXIT then
+      setToast("SCREEN LOCKED - Disarm CH5 to unlock", 120)
+    end
+    return false
+  end
   if isOfflineOverlayActive(now) then
     if event == EVT_VIRTUAL_EXIT then return true end
     if event == EVT_VIRTUAL_NEXT and #buttons > 0 then focusIdx = (focusIdx % #buttons) + 1; return false end
@@ -5017,6 +5035,13 @@ local function run(event, touch)
     uiDirty = true
   end
   local now = getTime()
+  local armedLive = isQuadArmed()
+  if armedLive ~= lastArmedState then
+    lastArmedState = armedLive
+    if not armedLive then armOverride = false end
+    lastPollTick = 0
+    uiDirty = true
+  end
   if not splashDone and (now - bootTick) >= SPLASH_TICKS then
     splashDone = true
     wifiMgr.splashPts = nil
