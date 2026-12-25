@@ -1720,23 +1720,23 @@ test("Lap audio announces 'twelve forty-three' / 'eight ninety-five' ONLY inside
   playTone, playNumber = origTone, origNum
 end)
 
-test("Race Director Run live countdown clock partial-repaints in <=4 LVGL ops and suppresses 1Hz server clock redraws", function()
+test("Race Director Run live countdown clock partial-repaints in <=4 LVGL ops, suppresses 1Hz redraws, and snaps to exact tenths when heat ends", function()
   local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
   rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
-  local function makeLiveCountdownPkt(secLeft)
+  local function makeCountdownPkt(tenthsLeft, running, phase)
     local d = {}
     for i = 1, 56 do d[i] = 0 end
     d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x11
-    d[5] = 0x07 -- raceMode | running | countdown
-    d[6] = 0x33 -- phase=3 (LIVE), targetLaps=3
-    d[7] = secLeft % 256; d[8] = math.floor(secLeft / 256)
+    d[5] = 0x01 + (running and 0x02 or 0) + 0x04 -- raceMode | running? | countdown
+    d[6] = 0x30 + (phase or 3) -- targetLaps=3
+    d[7] = tenthsLeft % 256; d[8] = math.floor(tenthsLeft / 256)
     d[10] = 1; d[16] = 4
     d[11], d[12], d[13], d[14] = string.byte("W"), string.byte("1"), string.byte("-"), string.byte("1")
     d[17], d[18], d[19], d[20] = string.byte("D"), string.byte("i"), string.byte("n"), 0
     d[23] = 0x11
     return d
   end
-  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLiveCountdownPkt(120) }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeCountdownPkt(1200, true, 3) } -- 02:00.0
   nowTick = nowTick + 20
   rd.run(0, nil)
   local runBtn
@@ -1750,9 +1750,15 @@ test("Race Director Run live countdown clock partial-repaints in <=4 LVGL ops an
   local tickOps = measureLcdOps(function() rd.run(0, nil) end)
   assertTrue(tickOps.lvgl > 0 and tickOps.lvgl <= 4, "100ms live clock tick must partial-repaint in <= 4 LVGL ops (got " .. tostring(tickOps.lvgl) .. ")")
 
-  -- 2 seconds later, server sends matching countdown packet (118s): estClk must subtract elapsed so frameChanged suppresses full redraw!
+  -- 2 seconds later, server sends matching countdown packet (1180 tenths = 118.0s): estClk must subtract elapsed so frameChanged suppresses full redraw!
   nowTick = nowTick + 200
-  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLiveCountdownPkt(118) }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeCountdownPkt(1180, true, 3) }
   local syncOps = measureLcdOps(function() rd.run(0, nil) end)
   assertTrue(syncOps.lvgl <= 10, "Steady 1Hz countdown packet must not trigger full-screen redraw (got " .. tostring(syncOps.lvgl) .. " LVGL ops)")
+
+  -- Heat ends at 01:22.4 remaining (824 tenths, phase=5 FINISHED, running=false): radio must re-sync and display exact "01:22.4"!
+  nowTick = nowTick + 15
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeCountdownPkt(824, false, 5) }
+  local endDrawn = captureDrawText(function() rd.run(0, nil) end)
+  assertContains(endDrawn, "01:22.4", "Finished heat must re-sync and display exact remaining tenths (01:22.4)")
 end)

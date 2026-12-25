@@ -895,7 +895,7 @@ local function parseRunPage(d)
   st.targetLaps = bit32.rshift(pt, 4)
   local clkHi = d[8] or 0
   st.raceLife = bit32.rshift(clkHi, 6)
-  local srvClk = (d[7] or 0) + bit32.band(clkHi, 0x3F) * 256
+  local srvClk = ((d[7] or 0) + bit32.band(clkHi, 0x3F) * 256) / 10.0
   st.clockSec = srvClk
   handleAck(d[9] or 0)
   st.heatIdx = d[10] or 0
@@ -1750,7 +1750,8 @@ local function pollTelemetry()
   wifiMgr.hideClk = (wizMode or tab ~= 1)
   local _cBase = tonumber(st.clockAnchorSec or st.clockSec or 0)
   local _cElap = (bit32.btest(st.flags or 0, 0x02) and st.clockAnchorTick) and math.max(0, (now - st.clockAnchorTick) / 100.0) or 0
-  wifiMgr.estClk = math.floor(bit32.btest(st.flags or 0, 0x04) and math.max(0, _cBase - _cElap) or (_cBase + _cElap))
+  local _estSec = bit32.btest(st.flags or 0, 0x04) and math.max(0, _cBase - _cElap) or (_cBase + _cElap)
+  wifiMgr.estClk = math.floor(_estSec * 10 + 0.5)
   for _ = 1, 8 do
     local cmd, d = crossfireTelemetryPop()
     if cmd == nil then break end

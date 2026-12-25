@@ -263,7 +263,7 @@ function M.frameChanged(store, d)
     sub = d[8] or 0
   end
   local skipBpRssi = (pg == 0x10 and not store.open)
-  local skipP11Clk = (pg == 0x11) and (store.hideClk or (b5 % 4 >= 2 and b6 % 8 ~= 2 and store.estClk and mabs(((d[7] or 0) + ((d[8] or 0) % 64) * 256) - store.estClk) < 3))
+  local skipP11Clk = (pg == 0x11) and (store.hideClk or (b5 % 4 >= 2 and b6 % 8 ~= 2 and store.estClk and mabs(((d[7] or 0) + ((d[8] or 0) % 64) * 256) - store.estClk) < 25))
   local skipP13Clk = (pg == 0x13) and (store.hideClk or (b5 % 2 == 1 and store.estClk and mabs(((d[7] or 0) + (d[8] or 0) * 256) - store.estClk) < 3))
   local skipP17Clk = (pg == 0x17 and sub == 0 and store.hideP17Clk)
   local s = #d

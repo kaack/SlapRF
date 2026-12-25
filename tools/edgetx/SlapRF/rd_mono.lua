@@ -799,7 +799,7 @@ local function parseRunPage(d)
   st.targetLaps = bit32.rshift(pt, 4)
   local clkHi = d[8] or 0
   st.raceLife = bit32.rshift(clkHi, 6)
-  local srvClk = (d[7] or 0) + bit32.band(clkHi, 0x3F) * 256
+  local srvClk = ((d[7] or 0) + bit32.band(clkHi, 0x3F) * 256) / 10.0
   st.clockSec = srvClk
   handleAck(d[9] or 0)
   st.heatIdx = d[10] or 0

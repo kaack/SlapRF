@@ -105,7 +105,8 @@ type RadioDirectorStateResponse struct {
 	Mode       domain.OperatingMode   `json:"mode"`
 	Flags      uint8                  `json:"flags"`
 	Phase      uint8                  `json:"phase"`
-	ClockSec   uint16                 `json:"clockSec"`
+	ClockSec      uint16                 `json:"clockSec"`
+	ClockTenths   uint16                 `json:"clockTenths,omitempty"`
 	AckSeq     uint8                  `json:"ackSeq"`
 	TargetLaps uint8                  `json:"targetLaps"`
 	Label      string                 `json:"label"`
@@ -4184,6 +4185,9 @@ func (st RadioDirectorStateResponse) encodeBinaryFrame() [RadioDirectorFrameLen]
 	}
 	pkt[3] = phaseByte | ((st.TargetLaps & 0x0F) << 4)
 	clkWord := st.ClockSec
+	if (st.Flags & radioBFFFlagRaceMode) != 0 {
+		clkWord = st.ClockTenths
+	}
 	if clkWord > 0x3FFF {
 		clkWord = 0x3FFF
 	}
@@ -7143,9 +7147,12 @@ func (s *Server) buildRadioRaceBFF(rs *domain.RaceTournamentState) RadioDirector
 		elapsed := math.Max(0, heat.ElapsedSec)
 		if heat.TimeLimitSec > 0 {
 			out.Flags |= radioBFFFlagClockCountdown
-			out.ClockSec = radioClampU16(int(math.Ceil(math.Max(0, float64(heat.TimeLimitSec)-elapsed))))
+			rem := math.Max(0, float64(heat.TimeLimitSec)-elapsed)
+			out.ClockSec = radioClampU16(int(math.Ceil(rem)))
+			out.ClockTenths = radioClampU16(int(math.Floor(rem*10.0 + 1e-6)))
 		} else {
 			out.ClockSec = radioClampU16(int(math.Floor(elapsed)))
+			out.ClockTenths = radioClampU16(int(math.Floor(elapsed*10.0 + 1e-6)))
 		}
 	}
 
@@ -7162,7 +7169,9 @@ func (s *Server) buildRadioRaceBFF(rs *domain.RaceTournamentState) RadioDirector
 		if heat.CountdownArmRemainingSec <= 0 {
 			out.Flags |= radioBFFFlagClockRunning
 		}
-		out.ClockSec = radioClampU16(int(math.Ceil(heat.CountdownRemainingSec)))
+		rem := math.Max(0, heat.CountdownRemainingSec)
+		out.ClockSec = radioClampU16(int(math.Ceil(rem)))
+		out.ClockTenths = radioClampU16(int(math.Floor(rem*10.0 + 1e-6)))
 	case heat.State == domain.HeatRunning:
 		out.Phase = radioBFFPhaseRunning
 		out.Flags |= radioBFFFlagClockRunning | radioBFFFlagCanStop
@@ -7187,6 +7196,7 @@ func (s *Server) buildRadioRaceBFF(rs *domain.RaceTournamentState) RadioDirector
 		if heat.TimeLimitSec > 0 {
 			out.Flags |= radioBFFFlagClockCountdown
 			out.ClockSec = radioClampU16(heat.TimeLimitSec)
+			out.ClockTenths = radioClampU16(heat.TimeLimitSec * 10)
 		}
 	}
 
