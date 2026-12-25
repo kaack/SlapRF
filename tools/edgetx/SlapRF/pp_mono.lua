@@ -1886,7 +1886,7 @@ local function handleEvents(event)
       end
     end
     if not (cur and cur.lst and cur.pos == cur.vis and listScroll(cur.lst, 1)) then
-      focusIdx = (focusIdx % n) + 1
+      if focusIdx < n then focusIdx = focusIdx + 1 end
     end
   elseif event == EVT_VIRTUAL_PREV then
     if listActive then
@@ -1909,7 +1909,7 @@ local function handleEvents(event)
       end
     end
     if not (cur and cur.lst and cur.pos == 1 and listScroll(cur.lst, -1)) then
-      focusIdx = focusIdx <= 1 and n or (focusIdx - 1)
+      if focusIdx > 1 then focusIdx = focusIdx - 1 end
     end
   elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
     if not overlay and not wifiMgr.open and not kbMode and not wizMode and not claimMode and tab == 3 then

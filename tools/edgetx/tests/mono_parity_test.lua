@@ -717,3 +717,30 @@ test("Mono Practice Director & Pilot Laps: Hold ENT to delete scratched lap with
   end
   assertTrue(sawPilDel, "pp_mono DELETE confirm must send CMD_PILOT_DELETE_LAP (0x4F) for idLo=51")
 end)
+
+test("Mono menus, scrolling lists, and popup modals clamp at first and last items without wrap-around", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
+  rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+  local runPkt = {}
+  for i = 1, 56 do runPkt[i] = 0 end
+  runPkt[1], runPkt[2], runPkt[3], runPkt[4] = 0xEA, 0xCE, 0x53, 0x11
+  runPkt[5], runPkt[6] = 0x01, 1
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
+  nowTick = nowTick + 20
+  rd.run(0)
+
+  -- At top of Landing Menu (row 1 = Track), rolling PREV must stay on Track (never wrap to bottom)
+  rd.run(EVT_VIRTUAL_PREV)
+  rd.run(EVT_VIRTUAL_PREV)
+  local topEnter = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER) end)
+  assertContains(topEnter, "TRACK GATES", "PREV at top of mono menu must clamp at first item (Track)")
+  rd.run(EVT_VIRTUAL_EXIT)
+
+  -- Scroll all the way past the bottom of Landing Menu (20 NEXT rolls -> must clamp at last item Pilot View)
+  for _ = 1, 20 do rd.run(EVT_VIRTUAL_NEXT) end
+  local ret = rd.run(EVT_VIRTUAL_ENTER)
+  assertEq(ret, "SWITCH_TO_PILOT", "NEXT at bottom of mono menu must clamp at last item (Pilot View), not wrap")
+end)

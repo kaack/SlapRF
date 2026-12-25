@@ -3501,8 +3501,8 @@ local function handleEvents(event)
   end
   if modal then
   if event == EVT_VIRTUAL_EXIT then modal = nil; return false end
-    if event == EVT_VIRTUAL_NEXT then modal.sel = (modal.sel % #modal.items) + 1; return false end
-    if event == EVT_VIRTUAL_PREV then modal.sel = ((modal.sel - 2) % #modal.items) + 1; return false end
+    if event == EVT_VIRTUAL_NEXT then if modal.sel < #modal.items then modal.sel = modal.sel + 1 end; return false end
+    if event == EVT_VIRTUAL_PREV then if modal.sel > 1 then modal.sel = modal.sel - 1 end; return false end
     if event == EVT_VIRTUAL_ENTER then
       local it = modal.items[modal.sel]
       modal = nil
@@ -3689,8 +3689,8 @@ local function handleEvents(event)
     if L and b.pos == L.vis and L.sc + L.vis < L.n then
       L.sc = L.sc + 1
       lastPollTick = 0
-    else
-      focusIdx = (focusIdx % #buttons) + 1
+    elseif focusIdx < #buttons then
+      focusIdx = focusIdx + 1
     end
   elseif event == EVT_VIRTUAL_PREV then
     if listActive then
@@ -3720,8 +3720,8 @@ local function handleEvents(event)
     if L and b.pos == 1 and L.sc > 0 then
       L.sc = L.sc - 1
       lastPollTick = 0
-    else
-      focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1)
+    elseif focusIdx > 1 then
+      focusIdx = focusIdx - 1
     end
   elseif event == EVT_VIRTUAL_ENTER then
     local tb = buttons[focusIdx > 0 and focusIdx or 1]

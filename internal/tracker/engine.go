@@ -1385,6 +1385,7 @@ type SimStepInputs struct {
 	HWMode         domain.TimingHardwareMode
 	IsArmed        bool
 	Mode           domain.OperatingMode
+	PracticePaused bool
 	ActiveHeat     *SimActiveHeatSummary
 	RHSpecsByTimer map[uint8][domain.MaxPilotSlots]RHNodeHardwareSpec
 }
@@ -1456,30 +1457,35 @@ func (e *Engine) SimStepInputs() SimStepInputs {
 		e.raceState.Lifecycle != domain.LifecyclePaused &&
 		e.raceState.Lifecycle != domain.LifecycleCompleted &&
 		e.raceState.Lifecycle != domain.LifecycleScrapped &&
-		!e.raceState.EmergencyStopped
+		!e.raceState.EmergencyStopped &&
+		(e.raceState.Lifecycle == domain.LifecycleActive || (e.raceState.Mode == domain.ModeRace && (e.raceState.Generated || len(e.raceState.Heats) > 0)))
 	if !raceIsLiveOnTrack {
 		mode = domain.ModePractice
-	} else if e.raceState.ActiveHeatID != "" {
-		for i := range e.raceState.Heats {
-			if e.raceState.Heats[i].ID == e.raceState.ActiveHeatID {
-				h := &e.raceState.Heats[i]
-				seats := make([]SimSeatSummary, len(h.Seats))
-				for si, s := range h.Seats {
-					seats[si] = SimSeatSummary{
-						SeatIndex:      s.SeatIndex,
-						PilotSlotIndex: s.PilotSlotIndex,
-						Status:         s.Status,
+	} else {
+		mode = domain.ModeRace
+		if e.raceState.ActiveHeatID != "" {
+			for i := range e.raceState.Heats {
+				if e.raceState.Heats[i].ID == e.raceState.ActiveHeatID {
+					h := &e.raceState.Heats[i]
+					seats := make([]SimSeatSummary, len(h.Seats))
+					for si, s := range h.Seats {
+						seats[si] = SimSeatSummary{
+							SeatIndex:      s.SeatIndex,
+							PilotSlotIndex: s.PilotSlotIndex,
+							Status:         s.Status,
+						}
 					}
+					activeHeat = &SimActiveHeatSummary{
+						ID:    h.ID,
+						State: h.State,
+						Seats: seats,
+					}
+					break
 				}
-				activeHeat = &SimActiveHeatSummary{
-					ID:    h.ID,
-					State: h.State,
-					Seats: seats,
-				}
-				break
 			}
 		}
 	}
+	practicePaused := !raceIsLiveOnTrack && len(e.practiceState.Sessions) > 0 && e.practiceState.ActiveSessionID == ""
 	e.mu.Unlock()
 
 	if cfgChanged {
@@ -1499,6 +1505,7 @@ func (e *Engine) SimStepInputs() SimStepInputs {
 		HWMode:         hwMode,
 		IsArmed:        isArmed,
 		Mode:           mode,
+		PracticePaused: practicePaused,
 		ActiveHeat:     activeHeat,
 		RHSpecsByTimer: rhSpecs,
 	}

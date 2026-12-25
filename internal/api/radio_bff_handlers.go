@@ -1005,7 +1005,11 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 		flyCheckIn := (arg1 & 0x80) != 0
 		actMode := arg1 & 0x7F
-		dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": "race"})
+		pmNow := eng.PracticeSnapshot()
+		practiceIsLive := pmNow.ActiveSessionID != ""
+		if actMode == 2 || target.Lifecycle == domain.LifecycleActive || !practiceIsLive {
+			dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": "race"})
+		}
 		if target.RaceID != "" {
 			if dispatch(http.MethodPatch, "/v1/race/sessions/"+raceID, map[string]any{"selected": true}) >= 400 {
 				break
@@ -1110,7 +1114,11 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		eng.PromoteActiveRadioSession(uid, remoteIP, s.resolvePilotSlotByUID(uid))
 		flyCheckIn := (arg1 & 0x80) != 0
 		actMode := arg1 & 0x7F
-		dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": "practice"})
+		rsNow := eng.RaceSnapshot()
+		raceIsLive := rsNow.RaceID != "" && rsNow.Lifecycle == domain.LifecycleActive && !rsNow.EmergencyStopped
+		if actMode == 1 || (target.Active && !target.Paused) || !raceIsLive {
+			dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": "practice"})
+		}
 		if dispatch(http.MethodPatch, "/v1/practice/sessions/"+target.SessionID, map[string]any{"selected": true}) >= 400 {
 			break
 		}

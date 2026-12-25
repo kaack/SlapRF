@@ -813,3 +813,91 @@ func TestRadioTrackGatesAddReorderRemoveAndScopedRules(t *testing.T) {
 		t.Fatalf("expected T1 removed from track, got slot0=(%d,0x%02x) slot1=(%d,0x%02x)", pkt[14], pkt[14+1], pkt[20], pkt[20+1])
 	}
 }
+
+func TestDirectorOpenOnlyPausedPracticeDuringActiveRaceKeepsSimInRacePit(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	srv := NewServer(simEng, sim, laprf.NewServer(simEng))
+	mux := srv.Handler()
+
+	uid := "AA1122334455"
+
+	// 1. Create a Practice session, assign director UID, start it, then pause it.
+	req := httptest.NewRequest(http.MethodPost, "/v1/practice/sessions", strings.NewReader(`{"name":"Morning Practice"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPatch, "/v1/practice/sessions/current", strings.NewReader(`{"directorRadioUid":"`+uid+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPost, "/v1/practice/sessions/current:start", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPost, "/v1/practice/sessions/current:pause", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	// When Practice is paused and no Race is active, simulated pilots must stay PAUSED (not flying).
+	snapPaused := sim.Snapshot()
+	for _, p := range snapPaused.Pilots {
+		if p.Status != domain.SimStatusPaused {
+			t.Fatalf("expected sim pilot %d PAUSED while practice is paused, got %s", p.SlotIndex, p.Status)
+		}
+	}
+
+	// 2. Create, generate, and start an active Race (staged heat, not running yet).
+	req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions", strings.NewReader(`{"name":"Main Bracket"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPatch, "/v1/race/sessions/current", strings.NewReader(`{"directorRadioUid":"`+uid+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current/pilots:checkInAll", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current:applyTemplate", strings.NewReader(`{"templateId":"double_elimination","pilotsPerHeat":4}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPut, "/v1/timing/mode", strings.NewReader(`{"mode":"race"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current:start", strings.NewReader(`{"preemptOngoing":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	if simEng.OperatingMode() != domain.ModeRace {
+		t.Fatalf("expected OperatingMode=race after starting race, got %s", simEng.OperatingMode())
+	}
+
+	// 3. Director selects paused Practice #1 with OPEN ONLY (CMD_DIR_SELECT_PRAC 0x33, arg1=0).
+	queueTestSend(t, mux, uid, "0x1C", 1, 0x33, 1, 0, "")
+
+	if simEng.OperatingMode() != domain.ModeRace {
+		t.Fatalf("OPEN ONLY on paused practice must NOT hijack OperatingMode away from active race; got %s", simEng.OperatingMode())
+	}
+	snapOpenOnly := sim.Snapshot()
+	for _, p := range snapOpenOnly.Pilots {
+		if p.Status != domain.SimStatusPaused {
+			t.Fatalf("expected sim pilot %d to remain PAUSED in race pit after OPEN ONLY on paused practice, got %s", p.SlotIndex, p.Status)
+		}
+	}
+
+	// 4. Now Director explicitly resumes Practice #1 (CMD_PRAC_START 0x20) -> preempts race and launches practice flying.
+	queueTestSend(t, mux, uid, "0x13", 2, 0x20, 0, 0, "")
+	if simEng.OperatingMode() != domain.ModePractice {
+		t.Fatalf("expected OperatingMode=practice after resuming practice, got %s", simEng.OperatingMode())
+	}
+	rsAfter := simEng.RaceSnapshot()
+	if rsAfter.Lifecycle != domain.LifecyclePaused {
+		t.Fatalf("expected active race to be preempted to paused when practice resumed, got %s", rsAfter.Lifecycle)
+	}
+	snapResumed := sim.Snapshot()
+	flyingCount := 0
+	for _, p := range snapResumed.Pilots {
+		if p.Status == domain.SimStatusFlying {
+			flyingCount++
+		}
+	}
+	if flyingCount == 0 {
+		t.Fatalf("expected sim pilots to launch into FLYING once practice is resumed")
+	}
+}

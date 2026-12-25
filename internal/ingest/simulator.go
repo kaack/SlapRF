@@ -516,7 +516,7 @@ func (s *TrackSimulator) posBeforeStartMeters(gates []domain.TrackGate, backMete
 	return pos
 }
 
-func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot, gates []domain.TrackGate, mode domain.OperatingMode, activeHeat *tracker.SimActiveHeatSummary) {
+func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot, gates []domain.TrackGate, mode domain.OperatingMode, practicePaused bool, activeHeat *tracker.SimActiveHeatSummary) {
 	// 1. Align `s.pilotStates` with `pilots` by SlotIndex so added/removed pilots map 1:1.
 	existingBySlot := make(map[int]simPilotState, len(s.pilotStates))
 	for _, ps := range s.pilotStates {
@@ -571,6 +571,17 @@ func (s *TrackSimulator) syncPilotRosterAndRaceLocked(pilots []domain.PilotSlot,
 	if !heatIsLive && mode != domain.ModeRace {
 		s.wasInRaceMode = false
 		s.lastRaceRunKey = ""
+		if practicePaused {
+			for i := range s.pilotStates {
+				ps := &s.pilotStates[i]
+				ps.vtxStaged = false
+				ps.pausedByUser = false
+				ps.status = domain.SimStatusPaused
+				ps.currentSpeedMps = 0
+				ps.altitudeMeters = 0
+			}
+			return
+		}
 		for i := range s.pilotStates {
 			ps := &s.pilotStates[i]
 			ps.vtxStaged = false
@@ -1253,7 +1264,7 @@ func (s *TrackSimulator) Snapshot() domain.SimState {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.syncPilotRosterAndRaceLocked(pilots, gates, inp.Mode, inp.ActiveHeat)
+	s.syncPilotRosterAndRaceLocked(pilots, gates, inp.Mode, inp.PracticePaused, inp.ActiveHeat)
 
 	numGates := len(gates)
 	sectorLen := s.trackLengthMeters
@@ -1595,7 +1606,7 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		s.mu.Unlock()
 		return nil, nil
 	}
-	s.syncPilotRosterAndRaceLocked(pilots, gates, inp.Mode, inp.ActiveHeat)
+	s.syncPilotRosterAndRaceLocked(pilots, gates, inp.Mode, inp.PracticePaused, inp.ActiveHeat)
 	numGates := len(gates)
 	nowUs := s.clock()
 	s.seqCounter++

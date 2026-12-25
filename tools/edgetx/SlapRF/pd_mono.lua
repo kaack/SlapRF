@@ -2477,19 +2477,10 @@ local function handleEvents(event)
     return false
   end
   if modal then
-
-  if event == EVT_VIRTUAL_EXIT then modal = nil
-    elseif event == EVT_VIRTUAL_NEXT then modal.sel = (modal.sel % #modal.items) + 1
-    elseif event == EVT_VIRTUAL_PREV then modal.sel = ((modal.sel - 2) % #modal.items) + 1
-    elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
-    if tab == 4 and lapFilterSlot ~= nil then
-      b = buttons[focusIdx > 0 and focusIdx or 1]
-      if b and b.lap and b.lap.scratched then
-        deleteLapConfirm = { idLo = b.lap.idLo, idHi = b.lap.idHi, num = b.lap.num, cs = b.lap.cs }
-        focusIdx = 1
-      end
-    end
-  elseif event == EVT_VIRTUAL_ENTER then
+    if event == EVT_VIRTUAL_EXIT then modal = nil
+    elseif event == EVT_VIRTUAL_NEXT then if modal.sel < #modal.items then modal.sel = modal.sel + 1 end
+    elseif event == EVT_VIRTUAL_PREV then if modal.sel > 1 then modal.sel = modal.sel - 1 end
+    elseif event == EVT_VIRTUAL_ENTER then
       local m = modal
       local it = m.items[m.sel]
       modal = nil
@@ -2649,7 +2640,7 @@ local function handleEvents(event)
       lastPollTick = 0
       return false
     end
-    focusIdx = (focusIdx % #buttons) + 1
+    if focusIdx < #buttons then focusIdx = focusIdx + 1 end
   elseif event == EVT_VIRTUAL_PREV then
     if b and b.menuSc and b.rp == 1 and menuScroll > 0 then
       menuScroll = menuScroll - 1
@@ -2684,7 +2675,7 @@ local function handleEvents(event)
       lastPollTick = 0
       return false
     end
-    focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1)
+    if focusIdx > 1 then focusIdx = focusIdx - 1 end
   elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
     if tab == 4 and lapFilterSlot ~= nil then
       b = buttons[focusIdx > 0 and focusIdx or 1]

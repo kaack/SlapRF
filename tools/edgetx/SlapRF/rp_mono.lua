@@ -2358,13 +2358,13 @@ local function cycleButtons(event)
       me.menuScroll = (me.menuScroll or 0) + 1
       return
     end
-    focusIdx = (focusIdx % #buttons) + 1
+    if focusIdx < #buttons then focusIdx = focusIdx + 1 end
   elseif event == EVT_VIRTUAL_PREV then
     if cur and cur.isMenuRow and cur.rowPos == 1 and (me.menuScroll or 0) > 0 then
       me.menuScroll = (me.menuScroll or 0) - 1
       return
     end
-    focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1)
+    if focusIdx > 1 then focusIdx = focusIdx - 1 end
   elseif event == EVT_VIRTUAL_ENTER then
     local b = buttons[focusIdx > 0 and focusIdx or 1]
     if b and b.action then b.action() end
@@ -2417,8 +2417,8 @@ local function handleEvents(event)
   end
   if modal then
   if event == EVT_VIRTUAL_EXIT then modal = nil; return false end
-    if event == EVT_VIRTUAL_NEXT then modal.sel = (modal.sel % #modal.items) + 1; return false end
-    if event == EVT_VIRTUAL_PREV then modal.sel = ((modal.sel - 2) % #modal.items) + 1; return false end
+    if event == EVT_VIRTUAL_NEXT then if modal.sel < #modal.items then modal.sel = modal.sel + 1 end; return false end
+    if event == EVT_VIRTUAL_PREV then if modal.sel > 1 then modal.sel = modal.sel - 1 end; return false end
     if event == EVT_VIRTUAL_ENTER then
       local it = modal.items[modal.sel]
       modal = nil

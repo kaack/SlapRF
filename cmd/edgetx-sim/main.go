@@ -123,9 +123,23 @@ func newSimulatorHandler(cfg serverConfig) (http.Handler, error) {
 
 	registerBackpackSimRoutes(mux, cfg.backpackWebDir)
 
-	if cfg.webStylesDir != "" {
-		if info, statErr := os.Stat(cfg.webStylesDir); statErr == nil && info.IsDir() {
-			stylesFS := http.StripPrefix("/slaprf-styles/", http.FileServer(http.Dir(cfg.webStylesDir)))
+	webStylesDir := cfg.webStylesDir
+	if webStylesDir != "" {
+		if info, statErr := os.Stat(webStylesDir); statErr != nil || !info.IsDir() {
+			for _, cand := range []string{
+				filepath.Join(cfg.assetsDir, "..", "..", "web", "styles"),
+				filepath.Join(cfg.scriptsDir, "..", "..", "web", "styles"),
+			} {
+				if ci, cerr := os.Stat(cand); cerr == nil && ci.IsDir() {
+					webStylesDir = cand
+					break
+				}
+			}
+		}
+	}
+	if webStylesDir != "" {
+		if info, statErr := os.Stat(webStylesDir); statErr == nil && info.IsDir() {
+			stylesFS := http.StripPrefix("/slaprf-styles/", http.FileServer(http.Dir(webStylesDir)))
 			mux.HandleFunc("/slaprf-styles/", func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Cache-Control", "no-store")
 				stylesFS.ServeHTTP(w, r)

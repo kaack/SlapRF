@@ -812,8 +812,8 @@ local function handleEvents(event)
   end
   if modal then
     if event == EVT_VIRTUAL_EXIT then modal = nil; return false
-    elseif event == EVT_VIRTUAL_NEXT then modal.sel = (modal.sel % #modal.items) + 1; return false
-    elseif event == EVT_VIRTUAL_PREV then modal.sel = ((modal.sel - 2) % #modal.items) + 1; return false
+    elseif event == EVT_VIRTUAL_NEXT then if modal.sel < #modal.items then modal.sel = modal.sel + 1 end; return false
+    elseif event == EVT_VIRTUAL_PREV then if modal.sel > 1 then modal.sel = modal.sel - 1 end; return false
     elseif event == EVT_VIRTUAL_ENTER then
       local it = modal.items[modal.sel]; modal = nil; if it and it.fn then it.fn() end
       return false
@@ -838,21 +838,63 @@ local function handleEvents(event)
   if #buttons == 0 then return false end
   local cur = buttons[focusIdx]
   if event == EVT_VIRTUAL_NEXT then
-    if cur and cur.lst == "claim" and cur.pos == cur.vis and st.claimScroll + cur.vis < st.claimTotal then
-      st.claimScroll = st.claimScroll + 1; lastPollTick = 0
-    elseif cur and cur.lst == "wifi" and cur.pos == cur.vis and wifiMgr.offset + cur.vis < wifiMgr.total then
-      wifiMgr.offset = wifiMgr.offset + 1; lastPollTick = 0
-    elseif cur and cur.lst == "ev" and cur.pos == cur.vis and st.evScroll + cur.vis < st.evTotal then
+    if listActive then
+      local firstL, lastL = 0, 0
+      for i = 1, #buttons do
+        if buttons[i].lst == listActive then
+          if firstL == 0 then firstL = i end
+          lastL = i
+        end
+      end
+      if firstL > 0 then
+        if focusIdx >= lastL then
+          if listActive == "claim" and st.claimScroll + cur.vis < st.claimTotal then
+            st.claimScroll = st.claimScroll + 1; lastPollTick = 0
+          elseif listActive == "wifi" and wifiMgr.offset + cur.vis < wifiMgr.total then
+            wifiMgr.offset = wifiMgr.offset + 1; lastPollTick = 0
+          end
+        elseif focusIdx < firstL then
+          focusIdx = firstL
+        else
+          focusIdx = focusIdx + 1
+        end
+        return false
+      end
+    end
+    if cur and cur.lst == "ev" and cur.pos == cur.vis and st.evScroll + cur.vis < st.evTotal then
       st.evScroll = st.evScroll + 1; lastPollTick = 0
-    else focusIdx = (focusIdx % #buttons) + 1 end
+    elseif focusIdx < #buttons then
+      focusIdx = focusIdx + 1
+    end
   elseif event == EVT_VIRTUAL_PREV then
-    if cur and cur.lst == "claim" and cur.pos == 1 and st.claimScroll > 0 then
-      st.claimScroll = st.claimScroll - 1; lastPollTick = 0
-    elseif cur and cur.lst == "wifi" and cur.pos == 1 and wifiMgr.offset > 0 then
-      wifiMgr.offset = wifiMgr.offset - 1; lastPollTick = 0
-    elseif cur and cur.lst == "ev" and cur.pos == 1 and st.evScroll > 0 then
+    if listActive then
+      local firstL, lastL = 0, 0
+      for i = 1, #buttons do
+        if buttons[i].lst == listActive then
+          if firstL == 0 then firstL = i end
+          lastL = i
+        end
+      end
+      if firstL > 0 then
+        if focusIdx <= firstL then
+          if listActive == "claim" and st.claimScroll > 0 then
+            st.claimScroll = st.claimScroll - 1; lastPollTick = 0
+          elseif listActive == "wifi" and wifiMgr.offset > 0 then
+            wifiMgr.offset = wifiMgr.offset - 1; lastPollTick = 0
+          end
+        elseif focusIdx > lastL then
+          focusIdx = lastL
+        else
+          focusIdx = focusIdx - 1
+        end
+        return false
+      end
+    end
+    if cur and cur.lst == "ev" and cur.pos == 1 and st.evScroll > 0 then
       st.evScroll = st.evScroll - 1; lastPollTick = 0
-    else focusIdx = focusIdx <= 1 and #buttons or (focusIdx - 1) end
+    elseif focusIdx > 1 then
+      focusIdx = focusIdx - 1
+    end
   elseif event == EVT_VIRTUAL_ENTER then
     local b = buttons[focusIdx]; if b and b.action then b.action() end
   end

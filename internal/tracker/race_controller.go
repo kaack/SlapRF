@@ -595,8 +595,9 @@ func (e *Engine) SetOperatingMode(mode domain.OperatingMode) domain.RaceTourname
 }
 
 func (e *Engine) restorePracticeSnapshotLocked() {
+	hasPausedPracticeOnly := len(e.practiceState.Sessions) > 0 && e.practiceState.ActiveSessionID == ""
 	if !e.practiceSnap.Saved {
-		e.raceArmed = true
+		e.raceArmed = !hasPausedPracticeOnly
 		return
 	}
 	bySlot := make(map[int]domain.PilotSlot, len(e.practiceSnap.Pilots))
@@ -630,7 +631,11 @@ func (e *Engine) restorePracticeSnapshotLocked() {
 	}
 
 	e.resetSessionLocked()
-	e.raceArmed = e.practiceSnap.RaceArmed
+	if hasPausedPracticeOnly {
+		e.raceArmed = false
+	} else {
+		e.raceArmed = e.practiceSnap.RaceArmed
+	}
 	e.laps = cloneLaps(e.practiceSnap.Laps)
 	e.crossings = append([]domain.GateCrossingEvent(nil), e.practiceSnap.Crossings...)
 	e.filtered = append([]domain.FilteredDetection(nil), e.practiceSnap.Filtered...)
