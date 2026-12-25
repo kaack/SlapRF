@@ -474,8 +474,17 @@ describe("views/RacesView — Directory, Per-Canvas Lock State & Race Control Hi
       await flushMicrotasks();
 
       // With an online timer mapped to the START_FINISH gate, clicking "Start Heat" proceeds without blocking
+      const q1h2 = stagedRace.heats.find((h) => h.id === "Q1-H2")!;
+      const seatedSlots = q1h2.seats.filter((s) => s.pilotSlotIndex > 0).map((s) => s.pilotSlotIndex);
+      const readySlot = seatedSlots[0];
+      const stagedSlot = seatedSlots[1];
       const readyTimerRace = {
         ...stagedRace,
+        heats: stagedRace.heats.map((h) =>
+          h.id === "Q1-H2"
+            ? { ...h, seats: h.seats.map((s) => ({ ...s, status: "staged" as const })) }
+            : h
+        ),
         trackInitialized: true,
         trackSnapshot: [{ ...store.nodes[0], role: "START_FINISH" as const, assignedTimerId: 1, online: true }],
       };
@@ -483,7 +492,33 @@ describe("views/RacesView — Directory, Per-Canvas Lock State & Race Control Hi
         ...storeSnapshotFrom(store),
         raceState: readyTimerRace,
         eventState: { initialized: true, activeRaceId: readyTimerRace.raceId!, races: [readyTimerRace] },
-      });
+        pilotReadySeats: { [`Q1-H2:${readySlot}`]: true },
+      } as unknown as Parameters<typeof store.hydrate>[0]);
+      // Pilot who marked themselves ready -> Status pill shows "Ready", while other staged pilot remains "Staged"
+      const readyPilotStatus = root.querySelector<HTMLElement>(
+        `tr[data-seat-slot='${readySlot}'] .is-table-status-pill .rc-lbl-full`
+      );
+      const stagedPilotStatus = root.querySelector<HTMLElement>(
+        `tr[data-seat-slot='${stagedSlot}'] .is-table-status-pill .rc-lbl-full`
+      );
+      expect(readyPilotStatus?.textContent?.trim()).toBe("Ready");
+      expect(stagedPilotStatus?.textContent?.trim()).toBe("Staged");
+      // Live status poll clearing pilotReadySeats immediately flips the seat back from "Ready" -> "Staged"
+      store.applyStatus({
+        serverTimestampUs: Date.now() * 1000,
+        timingHardwareMode: "slaprf",
+        gates: store.nodes,
+        timers: store.detectedTimers,
+        simulatorRunning: true,
+        raceArmed: false,
+        laprfEmulatorStatus: store.laprfEmulator,
+        pilotReadySeats: {},
+      } as unknown as Parameters<typeof store.applyStatus>[0]);
+      const clearedPilotStatus = root.querySelector<HTMLElement>(
+        `tr[data-seat-slot='${readySlot}'] .is-table-status-pill .rc-lbl-full`
+      );
+      expect(clearedPilotStatus?.textContent?.trim()).toBe("Staged");
+      // Start Heat remains enabled even when only some pilots have marked themselves Ready
       cockpit().querySelector<HTMLButtonElement>("[data-ctrl='start']")!.click();
       await flushMicrotasks();
       expect(document.querySelector(".slaprf-modal-backdrop")).toBeNull();

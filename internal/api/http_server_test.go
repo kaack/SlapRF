@@ -182,3 +182,54 @@ func jsonNumber(v uint64) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+func TestPilotReadySeatsExposedInStateAndStatus(t *testing.T) {
+	engine := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(engine)
+	laprfSrv := laprf.NewServer(engine)
+	srv := NewServer(engine, sim, laprfSrv)
+	handler := srv.Handler()
+
+	// Mark pilot slot 2 ready in heat W1-1
+	srv.setSeatReady("W1-1", 2, true)
+
+	// GET /v1/state exposes pilotReadySeats["W1-1:2"] == true
+	recState := httptest.NewRecorder()
+	handler.ServeHTTP(recState, httptest.NewRequest(http.MethodGet, "/v1/state", nil))
+	if recState.Code != http.StatusOK {
+		t.Fatalf("GET /v1/state got %d", recState.Code)
+	}
+	var full FullStateResponse
+	if err := json.NewDecoder(recState.Body).Decode(&full); err != nil {
+		t.Fatalf("decode FullStateResponse: %v", err)
+	}
+	if !full.PilotReadySeats["W1-1:2"] {
+		t.Fatalf("expected pilotReadySeats[W1-1:2]=true in /v1/state, got %+v", full.PilotReadySeats)
+	}
+
+	// GET /v1/status?lite=1 also exposes pilotReadySeats
+	recStatus := httptest.NewRecorder()
+	handler.ServeHTTP(recStatus, httptest.NewRequest(http.MethodGet, "/v1/status?lite=1", nil))
+	if recStatus.Code != http.StatusOK {
+		t.Fatalf("GET /v1/status got %d", recStatus.Code)
+	}
+	var st StatusResponse
+	if err := json.NewDecoder(recStatus.Body).Decode(&st); err != nil {
+		t.Fatalf("decode StatusResponse: %v", err)
+	}
+	if !st.PilotReadySeats["W1-1:2"] {
+		t.Fatalf("expected pilotReadySeats[W1-1:2]=true in /v1/status, got %+v", st.PilotReadySeats)
+	}
+
+	// Clearing ready removes it from /v1/status
+	srv.setSeatReady("W1-1", 2, false)
+	recCleared := httptest.NewRecorder()
+	handler.ServeHTTP(recCleared, httptest.NewRequest(http.MethodGet, "/v1/status?lite=1", nil))
+	var stCleared StatusResponse
+	if err := json.NewDecoder(recCleared.Body).Decode(&stCleared); err != nil {
+		t.Fatalf("decode cleared StatusResponse: %v", err)
+	}
+	if stCleared.PilotReadySeats["W1-1:2"] {
+		t.Fatalf("expected pilotReadySeats[W1-1:2] cleared, got %+v", stCleared.PilotReadySeats)
+	}
+}

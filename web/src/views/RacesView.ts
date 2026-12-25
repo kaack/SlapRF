@@ -4150,7 +4150,7 @@ export class RacesView extends Component {
           heat.canUnlock ? 1 : 0,
           ...heat.seats.map(
             (s) =>
-              `${s.seatIndex}:${s.pilotSlotIndex}:${s.band ?? 1}:${s.channel}:${s.status}:${s.statusOverridden ? 1 : 0}:${s.position}:${s.manualPosition}:${s.lapsCompleted}:${s.totalTimeSec.toFixed(2)}:${s.penaltySec}:${s.advances ? 1 : 0}:${s.sourceLabel}:${s.manualLock ? 1 : 0}:${s.laps.map((l) => `${l.crossingId}${l.invalidated ? "x" : "v"}`).join(",")}`
+              `${s.seatIndex}:${s.pilotSlotIndex}:${s.band ?? 1}:${s.channel}:${s.status}:${this.store.isSeatPilotReady(heat.id, s.pilotSlotIndex) ? 1 : 0}:${s.statusOverridden ? 1 : 0}:${s.position}:${s.manualPosition}:${s.lapsCompleted}:${s.totalTimeSec.toFixed(2)}:${s.penaltySec}:${s.advances ? 1 : 0}:${s.sourceLabel}:${s.manualLock ? 1 : 0}:${s.laps.map((l) => `${l.crossingId}${l.invalidated ? "x" : "v"}`).join(",")}`
           ),
         ].join("|")
       : "none";
