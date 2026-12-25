@@ -33,28 +33,36 @@ test("stepDirHeatSwitch uses edge-only transitions for momentary, 2-way, and 3-w
       })
     end
 
-    -- 1. While ARMED (CH5 high), pressing SH or SF must NEVER trigger, nor on disarm while still held
+    -- 1. While ARMED (CH5 high), Start/Stop (SH) must NEVER trigger, nor on disarm while still held;
+    --    Emergency Stop (SF) MUST fire immediately even while armed!
     swVals.sh = 1024
-    swVals.sf = 1024
     step("staged", true)
     nowTick = nowTick + 100
     step("staged", true)
-    assertEq(#events, 0, "armed presses must never trigger")
+    assertEq(#events, 0, "armed Start/Stop press must never trigger")
     nowTick = nowTick + 60
     step("staged", false)
-    assertEq(#events, 0, "disarming while still active must not misfire")
+    assertEq(#events, 0, "disarming while still holding SH must not misfire")
+
+    -- Emergency Stop while ARMED -> fires immediately!
+    swVals.sf = 1024
+    step("running", true)
+    assertEq(#events, 1, "Emergency Stop MUST fire even while CH5 is armed")
+    assertEq(events[1], "estop", "event 1 should be armed estop")
+    swVals.sf = -1024
+    nowTick = nowTick + 70
+    step("staged", false)
 
     -- 2. Release SH, then press SH -> immediately fires START; staying active does NOT double-fire
     swVals.sh = -1024
-    swVals.sf = -1024
     step("staged", false)
     swVals.sh = 1024
     step("staged", false)
-    assertEq(#events, 1, "rising edge on SH DN while staged should fire start")
-    assertEq(events[1], "start", "event 1 should be start")
+    assertEq(#events, 2, "rising edge on SH DN while staged should fire start")
+    assertEq(events[2], "start", "event 2 should be start")
     nowTick = nowTick + 80
     step("countdown", false)
-    assertEq(#events, 1, "holding SH DN must not re-fire without leaving DN")
+    assertEq(#events, 2, "holding SH DN must not re-fire without leaving DN")
 
     -- 3. 3-way middle position (SD MID): fires on BOTH -1024 -> 0 AND +1024 -> 0 transitions!
     swVals.sd = -1024
@@ -63,41 +71,41 @@ test("stepDirHeatSwitch uses edge-only transitions for momentary, 2-way, and 3-w
     step("countdown", false)
     swVals.sd = 0
     step("countdown", false)
-    assertEq(#events, 2, "transition -1024 -> 0 on SD MID should cancel countdown")
-    assertEq(events[2], "cancel", "event 2 should be cancel")
+    assertEq(#events, 3, "transition -1024 -> 0 on SD MID should cancel countdown")
+    assertEq(events[3], "cancel", "event 3 should be cancel")
 
     -- Staying in MID does nothing; moving to DN (+1024) does nothing; returning +1024 -> 0 fires STOP!
     nowTick = nowTick + 70
     step("running", false)
-    assertEq(#events, 2, "staying at SD MID must not re-fire")
+    assertEq(#events, 3, "staying at SD MID must not re-fire")
     swVals.sd = 1024
     step("running", false)
-    assertEq(#events, 2, "moving SD MID -> DN must not fire")
+    assertEq(#events, 3, "moving SD MID -> DN must not fire")
     swVals.sd = 0
     step("running", false)
-    assertEq(#events, 3, "transition +1024 -> 0 on SD MID should stop running heat")
-    assertEq(events[3], "stop", "event 3 should be stop")
+    assertEq(#events, 4, "transition +1024 -> 0 on SD MID should stop running heat")
+    assertEq(events[4], "stop", "event 4 should be stop")
 
-    -- 4. 2-way SF DN Emergency Stop transition
+    -- 4. 2-way SF DN Emergency Stop transition while disarmed
     swVals.sf = 1024
     step("running", false)
-    assertEq(#events, 4, "transition UP -> DN on SF DN should fire estop")
-    assertEq(events[4], "estop", "event 4 should be estop")
+    assertEq(#events, 5, "transition UP -> DN on SF DN should fire estop")
+    assertEq(events[5], "estop", "event 5 should be estop")
 
-    -- 5. Logical switch L01 (e.g. EdgeTX AND combo) edge-triggered Emergency Stop
+    -- 5. Logical switch L01 (e.g. EdgeTX AND combo) edge-triggered Emergency Stop while armed
     swVals.ls1 = -1024
     prim.setDirEstopSwitch("L01")
     assertEq(prim.getDirEstopSwitch(), "L01", "persisted estop switch should be L01")
     nowTick = nowTick + 70
-    step("running", false)
-    assertEq(#events, 4, "inactive L01 must not fire")
+    step("running", true)
+    assertEq(#events, 5, "inactive L01 must not fire")
     swVals.ls1 = 1024
-    step("running", false)
-    assertEq(#events, 5, "rising edge on logical switch L01 should fire estop")
-    assertEq(events[5], "estop", "event 5 should be estop")
+    step("running", true)
+    assertEq(#events, 6, "rising edge on logical switch L01 while armed should fire estop")
+    assertEq(events[6], "estop", "event 6 should be estop")
     nowTick = nowTick + 70
-    step("running", false)
-    assertEq(#events, 5, "staying active on L01 must not re-fire")
+    step("running", true)
+    assertEq(#events, 6, "staying active on L01 must not re-fire")
   end)
 
   prim.setDirHeatSwitch("OFF")

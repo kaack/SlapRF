@@ -5682,7 +5682,7 @@ local function drawColorUI(now)
 
   if tab ~= 8 then
     local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-      or (tab == 10 and (_P.isDirSwitchEditing() and "Flip any switch to bind  |  Wheel to pick  |  Enter to save" or "Press Enter to assign switch  |  Disabled while CH5 armed")
+      or (tab == 10 and (_P.isDirSwitchEditing() and "Flip any switch to bind  |  Wheel to pick  |  Enter to save" or "Start/Stop disabled while armed  |  E-Stop active anytime")
       or (tab == 9 and ((st.pilotAct and st.pilotAct.footerHint) or "Pilot actions  |  Back or RTN returns")
         or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
         or (tab == 2 and (reviewHeatIdx == nil and (reviewCount > 0 and "Select a completed heat to review or confirm" or "Completed heats appear here once finished")
@@ -6648,7 +6648,7 @@ local function run(event, touch)
     if _P.pollDirSwitchCapture() then
       uiDirty = true
     end
-  elseif not wizMode and not wifiMgr.open and not kbMode and not modal and not errModal and not isOfflineOverlayActive(now) then
+  elseif not wizMode and not wifiMgr.open and not kbMode and not isOfflineOverlayActive(now) then
     local hs = (st.phase == 1 and "staged")
       or (st.phase == 2 and "countdown")
       or (st.phase == 3 and "running")
@@ -6656,6 +6656,7 @@ local function run(event, touch)
     local swAct = _P.stepDirHeatSwitch(now, {
       canDirect = true,
       isArmed = isQuadArmed(),
+      modalOpen = (modal ~= nil or errModal ~= nil),
       heatState = hs,
       onStart = function() sendCmd(K.CMD_RACE_START, 0, 0, "Heat Starting!", false) end,
       onCancel = function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Cancelled Countdown", false) end,

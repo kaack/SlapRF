@@ -2099,9 +2099,10 @@ function M.pollDirSwitchCapture()
   return false
 end
 
--- Evaluates the Director's configured physical switches on every tick using pure edge transitions
--- (inactive -> active). Works identically with momentary, 2-way, and 3-way (UP/MID/DN) switches.
--- Strictly disabled while CH5 is armed; tracks prev state while armed so disarming never misfires.
+-- Evaluates the Director's configured physical/logical switches on every tick using pure edge
+-- transitions (inactive -> active). Works with momentary, 2-way, 3-way (UP/MID/DN), and L01-L16.
+-- Emergency Stop fires anytime (even while CH5 armed or over modals); Start / Stop Heat is
+-- strictly disabled while CH5 is armed or a modal is open.
 -- Returns action string ("start" | "cancel" | "stop" | "estop") when triggered, else nil.
 function M.stepDirHeatSwitch(now, opts)
   if not opts or not opts.canDirect then
@@ -2109,13 +2110,13 @@ function M.stepDirHeatSwitch(now, opts)
   end
   loadDirSwitches()
 
-  -- 1. Emergency Stop switch (checked first)
+  -- 1. Emergency Stop switch (checked first; active even while armed or over modals)
   local eSw = dirEstopCache or "OFF"
   if eSw ~= "OFF" then
     local eActive = M.isDirSwitchActive(eSw)
     local ePrev = dirSwState.estopPrev
     dirSwState.estopPrev = eActive
-    if ePrev ~= nil and (not opts.isArmed) and (not ePrev) and eActive and now >= (dirSwState.estopCooldownUntil or 0) then
+    if ePrev ~= nil and (not ePrev) and eActive and now >= (dirSwState.estopCooldownUntil or 0) then
       dirSwState.estopCooldownUntil = now + 60
       if playHaptic then playHaptic(220, 40, 0) end
       if playTone then
@@ -2129,7 +2130,7 @@ function M.stepDirHeatSwitch(now, opts)
     dirSwState.estopPrev = nil
   end
 
-  -- 2. Start / Stop Heat switch
+  -- 2. Start / Stop Heat switch (strictly disabled while CH5 armed or modal open)
   local sw = dirSwCache or "OFF"
   if sw == "OFF" then
     dirSwState.startPrev = nil
@@ -2138,7 +2139,7 @@ function M.stepDirHeatSwitch(now, opts)
   local active = M.isDirSwitchActive(sw)
   local prev = dirSwState.startPrev
   dirSwState.startPrev = active
-  if prev == nil or opts.isArmed or prev or (not active) or now < (dirSwState.startCooldownUntil or 0) then
+  if prev == nil or opts.isArmed or opts.modalOpen or prev or (not active) or now < (dirSwState.startCooldownUntil or 0) then
     return nil
   end
   local hs = opts.heatState or ""
