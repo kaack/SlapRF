@@ -1843,6 +1843,208 @@ function M.handleAdminNotice(d, opts)
   end
 end
 
+-- Director Heat Start / Cancel / Stop physical switch preference (persisted to /LOGS/slaprf_dir_sw.txt)
+local DIR_SW_PATH = "/LOGS/slaprf_dir_sw.txt"
+M.DIR_SWITCH_OPTS = { "OFF", "SH", "SF", "SA", "SB", "SC", "SD", "SE", "SG" }
+local dirSwCache = nil
+local dirSwState = { holdStart = nil, fired = false, needRelease = false, stopHinted = false }
+
+local function normalizeDirSwitch(raw)
+  local s = string.upper(tostring(raw or "")):gsub("%s+", "")
+  for i = 1, #M.DIR_SWITCH_OPTS do
+    if M.DIR_SWITCH_OPTS[i] == s then return s end
+  end
+  return "OFF"
+end
+
+function M.getDirHeatSwitch()
+  if dirSwCache ~= nil then return dirSwCache end
+  dirSwCache = "OFF"
+  if io and io.open then
+    pcall(function()
+      local f = io.open(DIR_SW_PATH, "r")
+      if not f then return end
+      local raw = ""
+      if type(f) == "userdata" and type(f.read) == "function" then
+        raw = f:read(16) or ""
+        if type(f.close) == "function" then f:close() end
+      elseif io.read then
+        raw = io.read(f, 16) or ""
+        if io.close then io.close(f) end
+      end
+      dirSwCache = normalizeDirSwitch(raw)
+    end)
+  end
+  return dirSwCache
+end
+
+function M.setDirHeatSwitch(sw)
+  local norm = normalizeDirSwitch(sw)
+  dirSwCache = norm
+  dirSwState.holdStart = nil
+  dirSwState.fired = false
+  dirSwState.needRelease = true
+  dirSwState.stopHinted = false
+  if io and io.open then
+    pcall(function()
+      local f = io.open(DIR_SW_PATH, "w")
+      if not f then return end
+      if type(f) == "userdata" and type(f.write) == "function" then
+        f:write(norm)
+        if type(f.close) == "function" then f:close() end
+      elseif io.write then
+        io.write(f, norm)
+        if io.close then io.close(f) end
+      end
+    end)
+  end
+  return norm
+end
+
+function M.isDirSwitchActive(sw)
+  local name = sw or M.getDirHeatSwitch()
+  if not name or name == "OFF" or not getValue then return false end
+  local ok, v = pcall(getValue, string.lower(name))
+  return ok and type(v) == "number" and v > 200
+end
+
+function M.resetDirHeatSwitchState()
+  dirSwState.holdStart = nil
+  dirSwState.fired = false
+  dirSwState.needRelease = false
+  dirSwState.stopHinted = false
+end
+
+-- Evaluates the Director's configured physical momentary switch on every tick.
+-- Strictly guarded by: canDirect == true, switch ~= "OFF", and isArmed == false (CH5 disarmed).
+-- Returns action string ("start" | "cancel" | "stop") when triggered, else nil.
+function M.stepDirHeatSwitch(now, opts)
+  if not opts or not opts.canDirect then
+    dirSwState.holdStart = nil
+    dirSwState.stopHinted = false
+    return nil
+  end
+  local sw = M.getDirHeatSwitch()
+  if sw == "OFF" then
+    dirSwState.holdStart = nil
+    dirSwState.fired = false
+    dirSwState.needRelease = false
+    dirSwState.stopHinted = false
+    return nil
+  end
+  local active = M.isDirSwitchActive(sw)
+  if opts.isArmed then
+    dirSwState.holdStart = nil
+    dirSwState.stopHinted = false
+    if active then dirSwState.needRelease = true end
+    return nil
+  end
+  if not active then
+    dirSwState.holdStart = nil
+    dirSwState.fired = false
+    dirSwState.needRelease = false
+    dirSwState.stopHinted = false
+    return nil
+  end
+  if dirSwState.needRelease or dirSwState.fired then
+    return nil
+  end
+  if dirSwState.holdStart == nil then
+    dirSwState.holdStart = now
+    dirSwState.stopHinted = false
+    return nil
+  end
+  local dt = now - dirSwState.holdStart
+  local hs = opts.heatState or ""
+  if hs == "staged" and dt >= 40 then
+    dirSwState.fired = true
+    if playHaptic then playHaptic(120, 30, 0) end
+    if playTone then
+      playTone(1320, 70, 25, PLAY_NOW or 0)
+      playTone(1760, 110, 0)
+    end
+    if opts.onStart then opts.onStart() end
+    return "start"
+  elseif hs == "countdown" and dt >= 15 then
+    dirSwState.fired = true
+    if playHaptic then playHaptic(150, 30, 0) end
+    if playTone then
+      playTone(1100, 80, 25, PLAY_NOW or 0)
+      playTone(740, 130, 0)
+    end
+    if opts.onCancel then opts.onCancel() end
+    return "cancel"
+  elseif hs == "running" then
+    if dt >= 150 then
+      dirSwState.fired = true
+      if playHaptic then playHaptic(220, 40, 0) end
+      if playTone then playTone(880, 180, 0, PLAY_NOW or 0) end
+      if opts.onStop then opts.onStop() end
+      return "stop"
+    elseif dt >= 40 and not dirSwState.stopHinted then
+      dirSwState.stopHinted = true
+      if playTone then playTone(1040, 35, 0, PLAY_NOW or 0) end
+      if opts.onToast then opts.onToast("Hold " .. sw .. " to stop heat...", 130) end
+    end
+  end
+  return nil
+end
+
+function M.drawDirSwitchSettings(ctx)
+  local C = ctx.C
+  local btns = ctx.buttons
+  ctx.addBackBtn(8, 5, 34, 26, ctx.onBack)
+  if btns[#btns] then btns[#btns].isBack = true end
+  lcd.drawText(50, M.vcenter(0, 36, FH_STD), ctx.title or "Director Settings", C.TEXT + BOLD)
+
+  local curSw = M.getDirHeatSwitch()
+  local isOff = (curSw == "OFF")
+  local swLive = (not isOff) and M.isDirSwitchActive(curSw)
+  local pillTxt = isOff and "DISABLED" or (swLive and "PULLED" or "IDLE")
+  local pillFg  = isOff and C.TEXT2 or (swLive and C.GOOD or C.TEXT)
+  local pillBg  = isOff and C.SURF2 or (swLive and C.GOOD_BG or C.SURF2)
+  local pillBd  = isOff and C.BORDER or (swLive and C.GOOD_BORD or C.BORDER)
+  ctx.drawPill(380, 6, 92, 24, pillTxt, pillFg, pillBg, pillBd, C.SURF)
+
+  -- Switch selector card
+  ctx.drawBox(8, 44, LCD_W - 16, 68, C.SURF, C.BORDER, 8)
+  lcd.drawText(20, 52, "Heat Start / Stop Switch", C.TEXT + BOLD)
+  lcd.drawText(20, 76, "Momentary switch (e.g. SH) for goggles-on starts", C.MUTED + SMLSIZE)
+
+  local curIdx = 1
+  for i = 1, #M.DIR_SWITCH_OPTS do
+    if M.DIR_SWITCH_OPTS[i] == curSw then curIdx = i; break end
+  end
+  local function stepSw(delta)
+    local nxt = ((curIdx - 1 + delta) % #M.DIR_SWITCH_OPTS) + 1
+    local picked = M.setDirHeatSwitch(M.DIR_SWITCH_OPTS[nxt])
+    if playTone then playTone(picked == "OFF" and 880 or 1560, 45, 0, PLAY_NOW or 0) end
+    if ctx.onChanged then ctx.onChanged(picked) end
+  end
+
+  local bx, by = 326, 60
+  if ctx.getFocus() == 0 then ctx.setFocus(#btns + 2) end
+  ctx.addStepBtn(bx, by, 34, 34, "<", function() stepSw(-1) end, "DIR_SW_PREV")
+  ctx.addStepBtn(bx + 40, by, 56, 34, curSw, function() stepSw(1) end, "DIR_SW_VAL", not isOff)
+  ctx.addStepBtn(bx + 102, by, 34, 34, ">", function() stepSw(1) end, "DIR_SW_NEXT")
+
+  -- Behavior & safety summary card
+  ctx.drawBox(8, 120, LCD_W - 16, 120, C.SURF, C.BORDER, 8)
+  lcd.drawText(20, 129, "SWITCH ACTIONS  (ACTIVE ONLY WHILE DISARMED)", C.MUTED + SMLSIZE)
+  local rows = {
+    { "Staged",    "Hold 0.4s", "Start heat countdown",   C.GOOD },
+    { "Countdown", "Pull",      "Cancel countdown",       C.ACCENT },
+    { "Running",   "Hold 1.5s", "Stop heat (disarmed)",   C.TEXT },
+  }
+  for i = 1, #rows do
+    local ry = 152 + (i - 1) * 26
+    local r = rows[i]
+    lcd.drawText(20, ry, r[1], r[4] + BOLD)
+    lcd.drawText(132, ry, r[2], C.TEXT2 + SMLSIZE)
+    lcd.drawText(224, ry, r[3], C.TEXT + SMLSIZE)
+  end
+end
+
 M.FH_STD = FH_STD
 M.FH_SML = FH_SML
 M.FH_TIN = FH_TIN

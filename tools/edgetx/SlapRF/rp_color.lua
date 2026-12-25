@@ -3192,6 +3192,24 @@ local function run(event, touch)
   if (now - bootTick) >= 12 then pollTelemetry() end
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   now = getTime()
+  if canDirect and me.raceConfirmed and not claimMode and not wifiMgr.open and not kbMode and not modal and not errModal and not isOfflineOverlayActive(now) then
+    local hs = ""
+    if me.heatRunning then
+      hs = "running"
+    elseif not me.heatInReview and not me.heatConfirmed then
+      hs = "staged"
+    end
+    local swAct = _P.stepDirHeatSwitch(now, {
+      canDirect = true,
+      isArmed = isQuadArmed(),
+      heatState = hs,
+      onStart = function() sendCmd(0x10, 0, 0, "Heat Starting!") end,
+      onCancel = function() sendCmd(0x11, 0, 0, "Cancelled Countdown") end,
+      onStop = function() sendCmd(0x11, 0, 0, "Heat Stopped") end,
+      onToast = setToast,
+    })
+    if swAct then uiDirty = true end
+  end
   local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
   if toastOn ~= (wifiMgr.wasToastOn == true) then
     wifiMgr.wasToastOn = toastOn

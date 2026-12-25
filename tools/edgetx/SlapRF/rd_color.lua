@@ -3252,6 +3252,7 @@ local function drawColorUI(now)
         end
         navTo(8)
       end, "MENU_SIGNALS" }
+    menuRows[#menuRows + 1] = { "Settings", _P.getDirHeatSwitch(), function() navTo(10) end, "MENU_SETTINGS" }
     menuRows[#menuRows + 1] = { "Profile",  profBadge,  function() navTo(4) end, "MENU_PROFILE" }
 
     menuTotal = #menuRows
@@ -5663,10 +5664,26 @@ local function drawColorUI(now)
     end
   elseif tab == 9 then
     st.drawPilotActionsPage()
+  elseif tab == 10 then
+    _P.drawDirSwitchSettings({
+      title = "Director Settings",
+      buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox, drawPill = drawPill, onBack = goBack,
+      addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, true, "BACK", true, 6, C_SURF) end,
+      addStepBtn = function(x, y, w, h, lbl, fn, tgt, hi)
+        addBtn(x, y, w, h, lbl, hi and C_SURF2 or C_SURF, hi and C_ACCENT or C_TEXT, hi and C_BORD_HI or C_BORDER, fn, true, tgt, true, 6, C_SURF)
+      end,
+      onChanged = function(sw)
+        setToast(sw == "OFF" and "Start/Stop switch disabled" or ("Heat switch set to " .. sw), 140)
+        uiDirty = true
+      end,
+      C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD },
+    })
   end
 
   if tab ~= 8 then
     local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
+      or (tab == 10 and "Works in Director & Pilot views  |  Disabled while CH5 armed"
       or (tab == 9 and ((st.pilotAct and st.pilotAct.footerHint) or "Pilot actions  |  Back or RTN returns")
         or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
         or (tab == 2 and (reviewHeatIdx == nil and (reviewCount > 0 and "Select a completed heat to review or confirm" or "Completed heats appear here once finished")
@@ -5678,7 +5695,7 @@ local function drawColorUI(now)
           or (tab == 3 and (st.heatTotal > 0 and string.format("Showing %d-%d of %d heats  |  Select a heat to stage/unstage", (st.heatScroll or 0) + 1, math.min(st.heatTotal, (st.heatScroll or 0) + 5), st.heatTotal) or "No heats generated yet")
             or (tab == 4 and "Director Profile  |  Back chevron or RTN returns to menu"
               or (tab == 6 and (st.queueTotal > 0 and string.format("%d queued  |  Showing %d-%d of %d pilots", st.queueQueued or 0, (st.queueScroll or 0) + 1, math.min(st.queueTotal, (st.queueScroll or 0) + 5), st.queueTotal) or "Open Qualifier Flight Queue")
-                or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions"))))) )
+                or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions"))))) ))
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
     lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
   end
@@ -6619,6 +6636,28 @@ local function run(event, touch)
   if (now - bootTick) >= 12 then pollTelemetry() end
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   now = getTime()
+  if tab == 10 then
+    local swLiveNow = _P.isDirSwitchActive()
+    if swLiveNow ~= (st.lastDirSwLive == true) then
+      st.lastDirSwLive = swLiveNow
+      uiDirty = true
+    end
+  elseif not wizMode and not wifiMgr.open and not kbMode and not modal and not errModal and not isOfflineOverlayActive(now) then
+    local hs = (st.phase == 1 and "staged")
+      or (st.phase == 2 and "countdown")
+      or (st.phase == 3 and "running")
+      or ""
+    local swAct = _P.stepDirHeatSwitch(now, {
+      canDirect = true,
+      isArmed = isQuadArmed(),
+      heatState = hs,
+      onStart = function() sendCmd(K.CMD_RACE_START, 0, 0, "Heat Starting!", false) end,
+      onCancel = function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Cancelled Countdown", false) end,
+      onStop = function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Heat Stopped", false) end,
+      onToast = setToast,
+    })
+    if swAct then uiDirty = true end
+  end
   local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
   if toastOn ~= (wifiMgr.wasToastOn == true) then
     wifiMgr.wasToastOn = toastOn
