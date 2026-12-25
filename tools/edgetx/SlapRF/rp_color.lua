@@ -250,6 +250,7 @@ local function isOfflineOverlayActive(now)
 end
 
 local function isQuadArmed()
+  if getValue and (tonumber(getValue("sim_unlock")) or 0) > 150 then return false end
   if me and me.simFlying then return true end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150

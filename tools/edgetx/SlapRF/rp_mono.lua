@@ -329,6 +329,7 @@ local function isOfflineOverlayActive(now)
 end
 
 local function isQuadArmed()
+  if getValue and (tonumber(getValue("sim_unlock")) or 0) > 150 then return false end
   if me and me.simFlying then return true end
   local v = getValue and getValue("ch5")
   return type(v) == "number" and v > 150
@@ -1768,12 +1769,13 @@ local function drawMonoSplashScreen(now)
 end
 
 local function drawToastOrTitle(now, title, right)
+  lcd.drawFilledRectangle(0, 0, LCD_W, 10, SOLID)
   if now < toastUntil and toastMsg ~= "" then
-    lcd.drawText(2, 2, clipStr(toastMsg, 25), SMLSIZE + INVERS)
+    lcd.drawText(2, 1, clipStr(toastMsg, 22), SMLSIZE + INVERS)
     return true
   end
-  if title then lcd.drawText(2, 2, title, SMLSIZE + INVERS) end
-  if right then lcd.drawText(LCD_W - 2, 2, right, SMLSIZE + INVERS + RIGHT) end
+  if title then lcd.drawText(2, 1, title, SMLSIZE + INVERS) end
+  if right then lcd.drawText(LCD_W - 2, 1, right, SMLSIZE + INVERS + RIGHT) end
   return false
 end
 

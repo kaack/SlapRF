@@ -480,3 +480,129 @@ test("rd_mono and pd_mono Track Rules enter/wheel-adjust/ENT-confirm/RTN-cancel 
     assertTrue(sawPracCommit, "pd_mono Track Rules commits scoped CMD_PRAC_TRACK_RULE (0x3B) on second ENT")
   end)
 end)
+
+test("pd_mono combines Run+Control, removes All Pilots from Laps, ACKs filter/scratch without timeout, draws strikethrough, and isolates header toast", function()
+  local swVals = { ch5 = -1024, sim_unlock = -1024 }
+  withMonoEnv(swVals, function()
+    local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_mono.lua"))()
+    pd.init({ unified = true, skipSplash = true, mySlot = 1, myName = "FAERRY" })
+
+    local function makeLivePkt(ackSeq)
+      local d = {}
+      for i = 1, 56 do d[i] = 0 end
+      d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x13
+      d[5] = 0x01 -- running
+      d[6] = 0x00 -- live pilots offset 0
+      d[9] = ackSeq or 0
+      d[11] = 2   -- 2 pilots
+      d[12] = 5   -- 5 laps
+      -- Pilot 1: FAERRY (slot=1, R1, 3 laps)
+      local n1 = "FAERRY"
+      for c = 1, #n1 do d[12 + c] = string.byte(n1, c) end
+      d[19] = 0x91; d[20] = 1; d[21] = 3; d[22] = 0x12; d[23] = 0x05
+      -- Pilot 2: Red5 (slot=5, R3, 2 laps)
+      local n2 = "Red5"
+      for c = 1, #n2 do d[23 + c] = string.byte(n2, c) end
+      d[30] = 0x93; d[31] = 5; d[32] = 2; d[33] = 0x34; d[34] = 0x05
+      return d
+    end
+
+    local scratched = false
+    local function makeLapsPkt(ackSeq)
+      local d = {}
+      for i = 1, 56 do d[i] = 0 end
+      d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x14
+      d[5] = 4 -- minLap
+      d[6] = 50
+      d[7] = 1 -- 1 lap
+      d[8] = ackSeq or 0
+      d[9] = 0x2A; d[10] = 0x00 -- lapIdLo16 = 42
+      local n1 = "FAERRY"
+      for c = 1, #n1 do d[10 + c] = string.byte(n1, c) end
+      d[17] = 0x11
+      d[18] = 3 + (scratched and 0x80 or 0) -- L3 + scratched bit
+      d[19] = 0x30; d[20] = 0x05 -- 13.28s
+      return d
+    end
+
+    onTxPush = function(cmd, pkt)
+      if cmd ~= 0x2D then return end
+      local seq = pkt[5] or 0
+      local op = pkt[6] or 0
+      if op == 0x35 then -- CMD_PRAC_LAP_FILTER
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLapsPkt(seq) }
+      elseif op == 0x27 then -- CMD_PRAC_SCRATCH_LAP
+        scratched = not scratched
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLapsPkt(seq) }
+      elseif op == 0x01 and pkt[7] == 0x14 then
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLapsPkt(0) }
+      end
+    end
+
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeLivePkt(0) }
+    nowTick = nowTick + 20
+    local menuDrawn = captureDrawText(function() pd.run(0) end)
+    assertNotContains(menuDrawn, "Control", "pd_mono landing menu must combine Control into Run")
+    assertContains(menuDrawn, "Run", "pd_mono landing menu has Run")
+
+    -- Open Run (row 3: Track, Pilots, Run) -> must show PAUSE and CLEAR softkeys!
+    pd.run(EVT_VIRTUAL_NEXT) -- Pilots
+    pd.run(EVT_VIRTUAL_NEXT) -- Run
+    local runDrawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(runDrawn, "PAUSE", "combined Run tab shows PAUSE softkey")
+    assertContains(runDrawn, "CLEAR", "combined Run tab shows CLEAR softkey")
+
+    -- Test ARMED modal text has no CH5 and sim_unlock overrides lock
+    swVals.ch5 = 1024
+    pd.run(EVT_VIRTUAL_NEXT) -- focus pilot 2
+    pd.run(EVT_VIRTUAL_NEXT) -- focus PAUSE softkey
+    local lockedDrawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(lockedDrawn, "CONTROLS LOCKED", "armed radio shows CONTROLS LOCKED modal")
+    assertContains(lockedDrawn, "Radio is ARMED.", "armed modal uses concise non-CH5 wording")
+    assertNotContains(lockedDrawn, "CH5", "armed modal must not hardcode CH5")
+    pd.run(EVT_VIRTUAL_ENTER) -- dismiss modal
+
+    -- Enable simulator screen unlock while ch5 stays armed -> controls work without modal!
+    swVals.sim_unlock = 1024
+    pd.run(EVT_VIRTUAL_NEXT) -- focus pilot 2
+    pd.run(EVT_VIRTUAL_NEXT) -- focus PAUSE softkey
+    txLog = {}
+    local unlockedDrawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER) end)
+    assertNotContains(unlockedDrawn, "CONTROLS LOCKED", "sim_unlock must bypass arm lock while ch5 stays armed")
+    -- While toast is active, header must show ONLY toast and NOT mix clock text on top!
+    assertContains(unlockedDrawn, "Pause Practice", "toast renders in header")
+    assertNotContains(unlockedDrawn, "00:00", "header right clock must not draw over active toast")
+    swVals.ch5 = -1024
+    swVals.sim_unlock = -1024
+
+    -- Return to menu -> open Laps (row 4: Track, Pilots, Run, Laps)
+    pd.run(EVT_VIRTUAL_EXIT)
+    pd.run(EVT_VIRTUAL_NEXT) -- Pilots
+    pd.run(EVT_VIRTUAL_NEXT) -- Run
+    pd.run(EVT_VIRTUAL_NEXT) -- Laps
+    local lapsChooser = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER) end)
+    assertNotContains(lapsChooser, "All Pilots", "pd_mono Laps chooser must not show All Pilots")
+    assertContains(lapsChooser, "FAERRY", "pd_mono Laps chooser lists individual pilots")
+
+    -- Enter FAERRY's laps -> must ACK immediately (no CMD TIMEOUT) and scratch lap with strikethrough line (no SCR text)!
+    nowTick = nowTick + 20
+    local lapListDrawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER) end)
+    assertNotContains(lapListDrawn, "CMD TIMEOUT", "selecting pilot laps must ACK cleanly")
+    assertContains(lapListDrawn, "L3", "pilot lap L3 rendered")
+
+    nowTick = nowTick + 20
+    pd.run(EVT_VIRTUAL_ENTER) -- sends CMD_PRAC_SCRATCH_LAP (0x27)
+    local linesDrawn = 0
+    local origLine = lcd.drawLine
+    lcd.drawLine = function(x1, y1, x2, y2, p, fl)
+      if y1 == y2 and y1 >= 15 and y1 <= 22 then linesDrawn = linesDrawn + 1 end
+      return origLine(x1, y1, x2, y2, p, fl)
+    end
+    nowTick = nowTick + 10
+    local scratchDrawn = captureDrawText(function() pd.run(0) end)
+    lcd.drawLine = origLine
+    assertNotContains(scratchDrawn, "CMD TIMEOUT", "scratching lap must ACK cleanly")
+    assertNotContains(scratchDrawn, "L3 SCR", "scratched lap must not render SCR suffix")
+    assertTrue(linesDrawn >= 2, "scratched lap must draw horizontal strikethrough lines across lap number and time")
+  end)
+end)

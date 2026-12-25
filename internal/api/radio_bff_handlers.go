@@ -1162,8 +1162,13 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		s.radioHistBaseByID[ck] = 0
 		s.radioMu.Unlock()
 		if arg0 > 0 {
-			curPage = radioPagePracPilotHist
-			curOff = 0x80
+			if arg1 == 1 {
+				curPage = radioPagePracDirLaps
+				curOff = 0x80
+			} else {
+				curPage = radioPagePracPilotHist
+				curOff = 0x80
+			}
 		}
 
 	case 0x36: // RACE_QUEUE_ACT (arg0 = slotIndex or scope; arg1: 1=enqueue, 2=dequeue, 3=away, 4=ready, 5=setFilter/scope, 6=add+enqueue)
@@ -5071,7 +5076,7 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 	}
 
 	filterSlot := 0
-	if (offset & 0x40) != 0 {
+	if (offset&0x80) != 0 || (offset&0x40) != 0 {
 		ck := uid
 		if ck == "" {
 			ck = "_default"

@@ -437,6 +437,7 @@ local function isOfflineOverlayActive(now)
 end
 
 local function isQuadArmed()
+  if getValue and (tonumber(getValue("sim_unlock")) or 0) > 150 then return false end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150
 end
@@ -666,7 +667,7 @@ local function sendCmd(cmd, a0, a1, label, bypassLock, extraStr)
     return
   end
   if isQuadArmed() and not armOverride and not bypassLock then
-    showErrorModal("CONTROLS LOCKED", "CH5 is ARMED - disarm or MENU > UNLOCK", 1)
+    showErrorModal("CONTROLS LOCKED", "Radio is ARMED. Disarm to unlock", 1)
     return
   end
   local seq = nextSeq
@@ -2015,14 +2016,14 @@ end
 
 local function drawToast(now)
   if now < toastUntil and toastMsg ~= "" then
-    lcd.drawFilledRectangle(0, 10, LCD_W, 9, SOLID)
+    lcd.drawFilledRectangle(0, 0, LCD_W, 9, SOLID)
     local pre, swP = string.match(toastMsg, "^(.-%s+S[A-H])%s+(%u+)$")
     if pre and (swP == "UP" or swP == "MID" or swP == "DN") then
-      local cPre = clipStr(pre, 24)
-      lcd.drawText(2, 11, cPre, SML + INVERS)
-      drawDirSwitchArrowMono(2 + #cPre * 6, 11, swP, true)
+      local cPre = clipStr(pre, 20)
+      lcd.drawText(2, 1, cPre, SML + INVERS)
+      drawDirSwitchArrowMono(2 + #cPre * 6, 1, swP, true)
     else
-      lcd.drawText(2, 11, clipStr(toastMsg, 26), SML + INVERS)
+      lcd.drawText(2, 1, clipStr(toastMsg, 22), SML + INVERS)
     end
   end
 end

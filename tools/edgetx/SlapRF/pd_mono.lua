@@ -178,6 +178,7 @@ local function isOfflineOverlayActive(now)
 end
 
 local function isQuadArmed()
+  if getValue and (tonumber(getValue("sim_unlock")) or 0) > 150 then return false end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150
 end
@@ -297,8 +298,7 @@ local function activePollTarget()
     return 0x15, 2
   end
   if tab == 4 and lapFilterSlot ~= nil then
-    local fBit = (lapFilterSlot > 0) and 0x40 or 0
-    return K.PAGE_PRAC_LAPS, 0x80 + fBit + bit32.band(st.lapScroll, 0x1F)
+    return K.PAGE_PRAC_LAPS, 0x80 + bit32.band(st.lapScroll, 0x1F)
   end
   if tab == 5 then
     local sc = ((st.trackSubTab or 1) == 2) and (st.trackRuleScope or 0) or 0
@@ -315,7 +315,7 @@ local function activePollTarget()
   if tab == 1 then
     off = windowPollOffset(st.pilotCache, st.pilotScroll, 5, st.pilotTotal, 4)
   elseif tab == 4 and lapFilterSlot == nil then
-    off = windowPollOffset(st.pilotCache, math.max(0, lapMenuScroll - 1), 5, st.pilotTotal, 4)
+    off = windowPollOffset(st.pilotCache, lapMenuScroll, 5, st.pilotTotal, 4)
   end
   return K.PAGE_PRAC_LIVE, 0x80 + bit32.band(off, 0x1F)
 end
@@ -388,7 +388,7 @@ local function sendCmd(cmd, a0, a1, label, bypassLock, extraStr)
     return
   end
   if isQuadArmed() and not armOverride and not bypassLock then
-    showErrorModal("CONTROLS LOCKED", "CH5 is ARMED - disarm or press LOCKED", 1)
+    showErrorModal("CONTROLS LOCKED", "Radio is ARMED. Disarm to unlock", 1)
     return
   end
   local seq = nextSeq
@@ -1071,6 +1071,8 @@ local function pollTelemetry()
       local pg = d[4]
       if pg == K.PAGE_PRAC_LIVE then parseLivePage(d)
       elseif pg == K.PAGE_PRAC_LAPS then parseLapsPage(d)
+      elseif pg == 0x16 and #d >= 8 then
+        hasEverConnected = true; lastServerTick = now; handleAck(d[6] or 0)
       elseif pg == K.PAGE_DIR_SESSIONS then parseDirSessionsPage(d)
       elseif pg == K.PAGE_CLAIM_UID then parseClaimPage(d)
       elseif pg == 0x15 and (d[6] or 0) == 0xFE then parseProfilePage(d)
@@ -1298,13 +1300,18 @@ local function drawSoftkey(x, w, lbl, fn, font)
   lcd.drawText(x + math.floor(w / 2), 55, lbl, (font or SMLSIZE) + CENTER + fl(foc))
 end
 
--- header bar: title (or active toast) on the left, optional focusable item on the right
-local function drawHeader(now, title)
+-- header bar: title + right badge, or full-width toast replacing both so text never collides
+local function drawHeader(now, title, rightTxt)
   lcd.drawFilledRectangle(0, 0, LCD_W, 10, SOLID)
   if now < toastUntil and toastMsg ~= "" then
-    lcd.drawText(1, 1, clipStr(toastMsg, 18), SMLSIZE + INVERS)
-  elseif title then
-    lcd.drawText(1, 1, title, SMLSIZE + INVERS)
+    lcd.drawText(2, 1, clipStr(toastMsg, 22), SMLSIZE + INVERS)
+    return
+  end
+  if title then
+    lcd.drawText(2, 1, title, SMLSIZE + INVERS)
+  end
+  if rightTxt and rightTxt ~= "" then
+    lcd.drawText(LCD_W - 2, 1, rightTxt, SMLSIZE + INVERS + RIGHT)
   end
 end
 
@@ -1359,7 +1366,7 @@ local function drawMonoOverlayModal(now)
   if not offline and not errModal and not unpairConfirm then return end
   buttons = {}
   local mx, my, mw, mh = 4, 6, LCD_W - 8, 52
-  local maxCh = math.floor((mw - 8) / 5)
+  local maxCh = math.floor((mw - 8) / 6)
   lcd.drawFilledRectangle(mx, my, mw, mh, ERASE)
   lcd.drawRectangle(mx, my, mw, mh, SOLID)
   lcd.drawFilledRectangle(mx + 1, my + 1, mw - 2, 9, SOLID)
@@ -1768,8 +1775,7 @@ local function drawStatusIcon(x, y, r)
 end
 
 local function drawWizardStep2(now)
-  drawHeader(now, "PRACTICE SESSIONS")
-  if not wiz.fromMenu then lcd.drawText(LCD_W - 2, 1, "3/3", SMLSIZE + INVERS + RIGHT) end
+  drawHeader(now, "PRACTICE SESSIONS", (not wiz.fromMenu) and "3/3" or nil)
   local total = wiz.total
   local vis = 5
   local maxSc = math.max(0, total - vis)
@@ -1798,14 +1804,12 @@ local function drawWizardStep2(now)
 end
 
 local function drawLandingMenu(now)
-  drawHeader(now, "PRACTICE DIR")
-  lcd.drawText(LCD_W - 2, 1, st.running and "LIVE" or "PAUSED", SMLSIZE + INVERS + RIGHT)
+  drawHeader(now, "PRACTICE DIR", st.running and "LIVE" or "PAUSED")
   local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 7) or "DIR"
   local rows = {
     { "Track",     "MIN " .. st.minLapSec .. "s",   function() navTo(5) end },
     { "Pilots",    st.pilotTotal .. " PIL",         function() navTo(3) end },
-    { "Run",       st.totalLaps > 0 and (st.totalLaps .. " LAPS") or "--", function() navTo(1) end },
-    { "Control",   st.running and "LIVE" or "PAUSED", function() navTo(2) end },
+    { "Run",       st.running and "LIVE" or "PAUSED", function() navTo(1) end },
     { "Laps",      st.totalLaps > 0 and (st.totalLaps .. "L") or "--", function() lapFilterSlot = nil; lapMenuScroll = 0; navTo(4) end },
     { "Signals",   "LIVE RF", function()
         if not st.sigMod then
@@ -1843,74 +1847,61 @@ end
 
 local function drawPageHeader(now)
   if tab == 1 then
-    drawHeader(now, "RUN")
-    lcd.drawText(LCD_W - 2, 1, fmtClock(st.clockSec), SMLSIZE + INVERS + RIGHT)
-  elseif tab == 2 then
-    drawHeader(now, "CONTROL")
-    lcd.drawText(LCD_W - 2, 1, st.running and "LIVE" or "PAUSED", SMLSIZE + INVERS + RIGHT)
+    drawHeader(now, st.running and "RUN (LIVE)" or "RUN (PAUSE)", fmtClock(st.clockSec))
   elseif tab == 3 then
-    drawHeader(now, "PILOTS")
-    lcd.drawText(LCD_W - 2, 1, st.pilotTotal .. " PIL", SMLSIZE + INVERS + RIGHT)
+    drawHeader(now, "PILOTS", st.pilotTotal .. " PIL")
   elseif tab == 4 then
     if lapFilterSlot == nil then
-      drawHeader(now, "LAPS")
-      lcd.drawText(LCD_W - 2, 1, st.totalLaps > 0 and (st.totalLaps .. "L") or "--", SMLSIZE + INVERS + RIGHT)
+      drawHeader(now, "LAPS", st.totalLaps > 0 and (st.totalLaps .. "L") or "--")
     else
-      drawHeader(now, lapFilterSlot == 0 and "ALL LAPS" or clipStr(lapFilterName, 14))
+      drawHeader(now, clipStr(lapFilterName, 14), nil)
     end
   else
-    drawHeader(now, "TRACK")
+    drawHeader(now, "TRACK", nil)
   end
 end
 
 local function drawOverviewTab()
   local total = st.pilotTotal
-  local vis = 5
+  local vis = 4
   local maxSc = math.max(0, total - vis)
   if st.pilotScroll > maxSc then st.pilotScroll = maxSc end
   local sc = st.pilotScroll
   local rw = (total > vis) and (LCD_W - 4) or LCD_W
   if total == 0 then
-    lcd.drawText(2, 26, "No pilots in session", SMLSIZE)
-    return
-  end
-  for i = 1, math.min(vis, total - sc) do
-    local absIdx = sc + i - 1
-    local ry = 12 + (i - 1) * 10
-    local p = st.pilotCache[absIdx] or (absIdx < 4 and st.pilots[absIdx + 1].slot > 0 and st.pilots[absIdx + 1]) or nil
-    local foc = addItem(p and function() openPilotHubModal(p) end or nil, { lt = st, lk = "pilotScroll", lv = vis, ln = total, rp = i })
-    drawSel(ry, 9, foc, rw)
-    if p then
-      lcd.drawText(8, ry + 1, p.ch, SMLSIZE)
-      lcd.drawText(25, ry + 1, clipStr(p.name, 7) .. (p.armed and "*" or ""), SMLSIZE)
-      lcd.drawText(84, ry + 1, "L" .. p.laps, SMLSIZE + RIGHT)
-      lcd.drawText(rw - 2, ry + 1, fmtCs(p.lastCs), SMLSIZE + RIGHT)
-    else
-      lcd.drawText(8, ry + 1, "...", SMLSIZE)
+    lcd.drawText(2, 24, "No pilots in session", SMLSIZE)
+  else
+    for i = 1, math.min(vis, total - sc) do
+      local absIdx = sc + i - 1
+      local ry = 11 + (i - 1) * 10
+      local p = st.pilotCache[absIdx] or (absIdx < 4 and st.pilots[absIdx + 1].slot > 0 and st.pilots[absIdx + 1]) or nil
+      local foc = addItem(p and function() openPilotHubModal(p) end or nil, { lt = st, lk = "pilotScroll", lv = vis, ln = total, rp = i })
+      drawSel(ry, 9, foc, rw)
+      if p then
+        lcd.drawText(8, ry + 1, p.ch, SMLSIZE)
+        lcd.drawText(25, ry + 1, clipStr(p.name, 7) .. (p.armed and "*" or ""), SMLSIZE)
+        lcd.drawText(84, ry + 1, "L" .. p.laps, SMLSIZE + RIGHT)
+        lcd.drawText(rw - 2, ry + 1, fmtCs(p.lastCs), SMLSIZE + RIGHT)
+      else
+        lcd.drawText(8, ry + 1, "...", SMLSIZE)
+      end
     end
+    drawScrollbar(11, 40, sc, vis, total)
   end
-  drawScrollbar(12, 50, sc, vis, total)
-end
-
-local function drawControlTab()
-  local rows = {
-    { st.running and "Pause Practice" or "Start Practice", st.running and "LIVE" or "PAUSED", function()
-      sendCmd(st.running and K.CMD_PRAC_PAUSE or K.CMD_PRAC_START, 0, 0, st.running and "Pause Practice" or "Start Practice", false)
-    end },
-    { "Clear All Laps", st.totalLaps .. "L", triggerClearLaps },
-  }
+  local runLbl = st.running and "PAUSE" or "START"
+  local runFn = function()
+    sendCmd(st.running and K.CMD_PRAC_PAUSE or K.CMD_PRAC_START, 0, 0, st.running and "Pause Practice" or "Start Practice", false)
+  end
   if isQuadArmed() then
-    rows[#rows + 1] = { armOverride and "Lock Controls" or "Unlock Controls", armOverride and "UNLOCKED" or "LOCKED", function()
+    drawSoftkey(0, 42, runLbl, runFn)
+    drawSoftkey(44, 40, "CLEAR", triggerClearLaps)
+    drawSoftkey(86, 42, armOverride and "LOCK" or "UNLK", function()
       armOverride = not armOverride
-      setToast(armOverride and "Controls Unlocked" or "Locked (CH5 Armed)", 140)
-    end }
-  end
-  for i = 1, #rows do
-    local ry = 12 + (i - 1) * 11
-    local foc = addItem(rows[i][3])
-    drawSel(ry, 10, foc, LCD_W)
-    lcd.drawText(8, ry + 2, rows[i][1], SMLSIZE)
-    lcd.drawText(LCD_W - 3, ry + 2, rows[i][2], SMLSIZE + RIGHT)
+      setToast(armOverride and "Controls Unlocked" or "Controls Locked", 140)
+    end)
+  else
+    drawSoftkey(0, 63, runLbl, runFn)
+    drawSoftkey(65, 63, "CLEAR", triggerClearLaps)
   end
 end
 
@@ -1984,47 +1975,35 @@ end
 
 local function drawLapsTab()
   if lapFilterSlot == nil then
-    local total = 1 + (st.pilotTotal or 0)
+    local total = st.pilotTotal or 0
     local vis = 5
     local maxSc = math.max(0, total - vis)
     if lapMenuScroll > maxSc then lapMenuScroll = maxSc end
     local sc = lapMenuScroll
     local rw = (total > vis) and (LCD_W - 4) or LCD_W
+    if total == 0 then
+      lcd.drawText(2, 26, "No pilots in session", SMLSIZE)
+      return
+    end
     for i = 1, math.min(vis, total - sc) do
-      local absIdx = sc + i - 1
+      local pIdx = sc + i - 1
       local ry = 12 + (i - 1) * 10
-      if absIdx == 0 then
-        local foc = addItem(function()
-          lapFilterSlot = 0
-          lapFilterName = "All Pilots"
-          st.lapScroll = 0
-          listActive = nil
-          focusIdx = 1
-          sendCmd(K.CMD_PRAC_LAP_FILTER, 0, 0, nil, true)
-          lastPollTick = 0
-        end, { lapMenu = true, lv = vis, ln = total, rp = i })
-        drawSel(ry, 9, foc, rw)
-        lcd.drawText(8, ry + 1, "All Pilots", SMLSIZE)
-        lcd.drawText(rw - 2, ry + 1, st.totalLaps .. "L", SMLSIZE + RIGHT)
+      local p = st.pilotCache[pIdx] or (pIdx < 4 and st.pilots[pIdx + 1].slot > 0 and st.pilots[pIdx + 1]) or nil
+      local foc = addItem(p and function()
+        lapFilterSlot = p.slot
+        lapFilterName = p.name
+        st.lapScroll = 0
+        listActive = nil
+        focusIdx = 1
+        sendCmd(K.CMD_PRAC_LAP_FILTER, p.slot, 1, nil, true)
+        lastPollTick = 0
+      end or nil, { lapMenu = true, lv = vis, ln = total, rp = i })
+      drawSel(ry, 9, foc, rw)
+      if p then
+        lcd.drawText(8, ry + 1, clipStr(p.name, 14), SMLSIZE)
+        lcd.drawText(rw - 2, ry + 1, p.laps .. "L", SMLSIZE + RIGHT)
       else
-        local pIdx = absIdx - 1
-        local p = st.pilotCache[pIdx] or (pIdx < 4 and st.pilots[pIdx + 1].slot > 0 and st.pilots[pIdx + 1]) or nil
-        local foc = addItem(p and function()
-          lapFilterSlot = p.slot
-          lapFilterName = p.name
-          st.lapScroll = 0
-          listActive = nil
-          focusIdx = 1
-          sendCmd(K.CMD_PRAC_LAP_FILTER, p.slot, 0, nil, true)
-          lastPollTick = 0
-        end or nil, { lapMenu = true, lv = vis, ln = total, rp = i })
-        drawSel(ry, 9, foc, rw)
-        if p then
-          lcd.drawText(8, ry + 1, clipStr(p.name, 14), SMLSIZE)
-          lcd.drawText(rw - 2, ry + 1, p.laps .. "L", SMLSIZE + RIGHT)
-        else
-          lcd.drawText(8, ry + 1, "...", SMLSIZE)
-        end
+        lcd.drawText(8, ry + 1, "...", SMLSIZE)
       end
     end
     drawScrollbar(12, 50, sc, vis, total)
@@ -2048,11 +2027,15 @@ local function drawLapsTab()
       sendCmd(K.CMD_PRAC_SCRATCH_LAP, rr.idLo, rr.idHi, "Toggled Lap Scratch", false)
     end, { lt = st, lk = "lapScroll", lv = 4, ln = ln, rp = i })
     drawSel(ry, 10, foc, rw)
-    local leftTxt = (lapFilterSlot > 0)
-      and string.format("L%d%s", r.num, r.scratched and " SCR" or "")
-      or string.format("%s %s L%d", r.ch, clipStr(r.name, r.scratched and 5 or 6), r.num)
+    local leftTxt = string.format("L%d", r.num)
+    local timeTxt = fmtCs(r.cs)
     lcd.drawText(8, ry + 2, leftTxt, SMLSIZE)
-    lcd.drawText(rw - 2, ry + 2, (r.scratched and "x" or "") .. fmtCs(r.cs), SMLSIZE + RIGHT)
+    lcd.drawText(rw - 2, ry + 2, timeTxt, SMLSIZE + RIGHT)
+    if r.scratched then
+      local sy = ry + 5
+      lcd.drawLine(8, sy, 8 + #leftTxt * 6 - 1, sy, SOLID, 0)
+      lcd.drawLine(rw - 2 - #timeTxt * 6, sy, rw - 2, sy, SOLID, 0)
+    end
   end
   if hasBar then
     local estTot = math.max(5, sc + st.lapCount + (st.hasMoreLaps and 2 or 0))
@@ -2321,8 +2304,7 @@ local function drawMonoUI(now)
     drawMonoModal()
   elseif tab == 6 then
     local paired = wiz.hasElrs or (wiz.mySlot > 0 and wiz.myName ~= "")
-    drawHeader(now, "PROFILE")
-    lcd.drawText(LCD_W - 2, 1, paired and "PAIRED" or "UNPAIRED", SMLSIZE + INVERS + RIGHT)
+    drawHeader(now, "PROFILE", paired and "PAIRED" or "UNPAIRED")
     lcd.drawText(2, 12, clipStr((wiz.myName and wiz.myName ~= "") and wiz.myName or "Director", 14), BOLD)
     lcd.drawText(LCD_W - 2, 13, (wiz.myCh and wiz.myCh ~= "" and wiz.myCh ~= "PIT") and wiz.myCh or "--", SMLSIZE + RIGHT)
     lcd.drawText(2, 25, "ELRS UID", SMLSIZE)
@@ -2369,7 +2351,6 @@ local function drawMonoUI(now)
   else
     drawPageHeader(now)
     if tab == 1 then drawOverviewTab()
-    elseif tab == 2 then drawControlTab()
     elseif tab == 3 then drawChannelsTab()
     elseif tab == 4 then drawLapsTab()
     else drawRulesTab() end
@@ -2515,8 +2496,15 @@ local function handleEvents(event)
     return false
   end
   if not wifiMgr.open and not kbMode and not wizMode and hasEverConnected then
-    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 7 or tab == 0) and 1 or (tab + 1)); return false end
-    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 7 or (tab - 1)); return false end
+    local PD_TABS = { 5, 3, 1, 4, 7, 6 }
+    local function cyclePdTab(dir)
+      local pos = 0
+      for i = 1, #PD_TABS do if PD_TABS[i] == tab then pos = i; break end end
+      local nxt = (pos == 0) and (dir > 0 and PD_TABS[1] or PD_TABS[#PD_TABS]) or PD_TABS[((pos - 1 + dir) % #PD_TABS) + 1]
+      listActive = nil; navTo(nxt)
+    end
+    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then cyclePdTab(1); return false end
+    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then cyclePdTab(-1); return false end
   end
 
   if #buttons == 0 then return false end

@@ -214,6 +214,7 @@ local function setToast(msg, dur)
 end
 
 local function isQuadArmed()
+  if getValue and (tonumber(getValue("sim_unlock")) or 0) > 150 then return false end
   if me and me.simFlying then return true end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150
@@ -1091,9 +1092,12 @@ local function drawScrollbar(y, h, top, vis, total)
 end
 
 local function drawHeader(left, right, now)
+  lcd.drawFilledRectangle(0, 0, LCD_W, 10, SOLID)
+  if now and now < toastUntil and toastMsg ~= "" then
+    lcd.drawText(2, 1, clipStr(toastMsg, 22), SMLSIZE + INVERS)
+    return
+  end
   lcd.drawText(2, 1, left, SMLSIZE + INVERS)
-  local maxR = math.max(6, 24 - #left)
-  if now and now < toastUntil and toastMsg ~= "" then right = clipStr(toastMsg, maxR) end
   if right and right ~= "" then lcd.drawText(LCD_W - 2, 1, right, SMLSIZE + INVERS + RIGHT) end
 end
 

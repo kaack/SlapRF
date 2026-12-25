@@ -363,9 +363,13 @@ function renderHandsetCard(slot) {
 
         <div class="etx-state-bar" role="group" aria-label="Simulator State Controls">
           <div class="etx-key-cluster">
-            <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate CH5 Quad Arm Switch">
+            <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate Quad Arm Switch">
               <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
-              <span>CH5 ${armed ? "ARMED" : "SAFE"}</span>
+              <span>${armed ? "ARMED" : "SAFE"}</span>
+            </button>
+            <button type="button" class="etx-key ${slot.screenUnlocked ? "is-armed" : ""}" data-testid="etx-${slot.id}-unlock" data-hw="unlock" data-slot="${slot.id}" title="Override radio screen arm-lock while keeping the simulated drone armed" aria-label="Override Screen Arm Lock">
+              <span class="dot ${slot.screenUnlocked ? "is-live" : "is-hollow"}" style="${slot.screenUnlocked ? "--c:var(--good)" : ""}"></span>
+              <span>${slot.screenUnlocked ? "UNLOCKED" : "UNLOCK"}</span>
             </button>
             <button type="button" class="etx-key ${offline ? "is-offline" : ""}" data-testid="etx-${slot.id}-link" data-hw="link" data-slot="${slot.id}" aria-label="Simulate Server / Wi-Fi Link Drop">
               <span class="dot ${offline ? "is-live" : "is-hollow"}" style="${offline ? "--c:var(--bad)" : "--c:var(--good)" }"></span>
@@ -530,6 +534,7 @@ function bootSlot(slotId) {
     monoBacklight: slot.backlight,
     soundMuted: state.soundMuted,
     ch5Armed: slot.ch5Armed,
+    screenUnlocked: Boolean(slot.screenUnlocked),
     linkOffline: slot.linkOffline,
     onApModeChanged: (apOn) => {
       const btn = document.querySelector(`[data-testid="etx-${slot.id}-bp-ap"]`);
@@ -855,11 +860,24 @@ document.addEventListener("click", async (ev) => {
       hwBtn.classList.toggle("is-armed", vm.ch5Armed);
       const labelSpan = hwBtn.querySelector("span:last-child");
       const btnDot = hwBtn.querySelector(".dot");
-      if (labelSpan) labelSpan.textContent = `CH5 ${vm.ch5Armed ? "ARMED" : "SAFE"}`;
+      if (labelSpan) labelSpan.textContent = vm.ch5Armed ? "ARMED" : "SAFE";
       if (btnDot) {
         btnDot.classList.toggle("is-live", vm.ch5Armed);
         btnDot.classList.toggle("is-hollow", !vm.ch5Armed);
         btnDot.setAttribute("style", vm.ch5Armed ? "--c:var(--warn)" : "");
+      }
+      vm.scheduleImmediateStep();
+    } else if (hw === "unlock") {
+      vm.screenUnlocked = !Boolean(vm.screenUnlocked);
+      slot.screenUnlocked = vm.screenUnlocked;
+      hwBtn.classList.toggle("is-armed", vm.screenUnlocked);
+      const labelSpan = hwBtn.querySelector("span:last-child");
+      const btnDot = hwBtn.querySelector(".dot");
+      if (labelSpan) labelSpan.textContent = vm.screenUnlocked ? "UNLOCKED" : "UNLOCK";
+      if (btnDot) {
+        btnDot.classList.toggle("is-live", vm.screenUnlocked);
+        btnDot.classList.toggle("is-hollow", !vm.screenUnlocked);
+        btnDot.setAttribute("style", vm.screenUnlocked ? "--c:var(--good)" : "");
       }
       vm.scheduleImmediateStep();
     } else if (hw === "link") {
@@ -1107,7 +1125,7 @@ function syncSlotArmButtonDom(slotId: string, armed: boolean) {
   hwBtn.classList.toggle("is-armed", armed);
   const labelSpan = hwBtn.querySelector("span:last-child");
   const btnDot = hwBtn.querySelector(".dot");
-  if (labelSpan) labelSpan.textContent = `CH5 ${armed ? "ARMED" : "SAFE"}`;
+  if (labelSpan) labelSpan.textContent = armed ? "ARMED" : "SAFE";
   if (btnDot) {
     btnDot.classList.toggle("is-live", armed);
     btnDot.classList.toggle("is-hollow", !armed);

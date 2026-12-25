@@ -48,6 +48,7 @@ export interface VMOptions {
   bindingPhrase?: string;
   targetUrl?: string;
   ch5Armed?: boolean;
+  screenUnlocked?: boolean;
   linkOffline?: boolean;
   authRequired?: boolean;
   soundMuted?: boolean;
@@ -68,6 +69,7 @@ export interface HandsetSlot {
   uidHex: string;
   bindingPhrase: string;
   ch5Armed: boolean;
+  screenUnlocked?: boolean;
   linkOffline: boolean;
   authRequired: boolean;
   vm: VirtualEdgeTXHandsetVMInterface | null;
@@ -115,6 +117,7 @@ export interface VirtualEdgeTXHandsetVMInterface {
   uidHex: string;
   bindingPhrase: string;
   ch5Armed: boolean;
+  screenUnlocked: boolean;
   linkOffline: boolean;
   bpApActive: boolean;
   bpApSsid: string;

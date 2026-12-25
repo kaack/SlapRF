@@ -363,16 +363,11 @@ export class RadioLinkView extends Component {
     this.modalSending = true;
     this.render();
     void messageRadioHandset(this.api, this.store, target.key, msg, "Notification")
-      .then((res) => {
+      .then(() => {
         this.modalSending = false;
         this.modalTarget = null;
         this.modalMessage = "";
         this.render();
-        showToast(
-          target.key === "all"
-            ? `Queued priority message for ${res.queued} handset${res.queued === 1 ? "" : "s"}.`
-            : `Sent priority message to ${target.label}.`
-        );
       })
       .catch((err) => {
         this.modalSending = false;
@@ -422,15 +417,10 @@ export class RadioLinkView extends Component {
     const buzzBtn = t.closest<HTMLButtonElement>("button[data-rl-buzz]");
     if (buzzBtn) {
       const target = buzzBtn.dataset.rlBuzz || "";
-      const label = buzzBtn.dataset.rlLabel || "handset";
       if (!target) return;
-      void buzzRadioHandset(this.api, this.store, target)
-        .then(() => {
-          showToast(`Sent haptic buzz to ${label}.`);
-        })
-        .catch((err) => {
-          showToast(err instanceof Error ? err.message : String(err), "error");
-        });
+      void buzzRadioHandset(this.api, this.store, target).catch((err) => {
+        showToast(err instanceof Error ? err.message : String(err), "error");
+      });
       return;
     }
 

@@ -386,6 +386,7 @@ local function isOfflineOverlayActive(now)
 end
 
 local function isQuadArmed()
+  if getValue and (tonumber(getValue("sim_unlock")) or 0) > 150 then return false end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150
 end
@@ -787,7 +788,7 @@ local function sendCmd(cmd, a0, a1, label, bypassLock, extraStr)
     return
   end
   if isQuadArmed() and not armOverride and not bypassLock then
-    showErrorModal("CONTROLS LOCKED", "CH5 is ARMED - disarm or tap LOCKED", 1)
+    showErrorModal("CONTROLS LOCKED", "Radio is ARMED - disarm or tap LOCKED", 1)
     return
   end
   local seq = nextSeq
