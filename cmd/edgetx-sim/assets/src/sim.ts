@@ -899,7 +899,19 @@ document.addEventListener("click", async (ev) => {
     const cur = Number(vm.switches[swId] ?? -1024);
     let nxt = -1024;
     if (kind === "3pos") {
-      nxt = cur < 0 ? 0 : (cur === 0 ? 1024 : -1024);
+      if (!vm.switchDirs) vm.switchDirs = {};
+      let dir = Number(vm.switchDirs[swId] || 1);
+      if (cur < 0) {
+        nxt = 0;
+        dir = 1;
+      } else if (cur > 0) {
+        nxt = 0;
+        dir = -1;
+      } else {
+        nxt = dir > 0 ? 1024 : -1024;
+        dir = nxt > 0 ? -1 : 1;
+      }
+      vm.switchDirs[swId] = dir;
     } else {
       nxt = cur > 200 ? -1024 : 1024;
     }
