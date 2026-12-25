@@ -35487,11 +35487,25 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   min-width: 0;
 }
 
-.rl-pilot-swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.rl-pilot-led {
+  width: 9px;
+  height: 9px;
   flex-shrink: 0;
+}
+
+.rl-pilot-led.is-live {
+  background: var(--c, var(--good));
+  opacity: 1;
+  box-shadow:
+    0 0 0 2.5px color-mix(in srgb, var(--c, var(--good)) 25%, transparent),
+    0 0 10px var(--c, var(--good)),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+
+.rl-pilot-led.is-flat {
+  background: var(--c, var(--text-3));
+  box-shadow: none;
+  opacity: 0.46;
 }
 
 .rl-pilot-name {
@@ -35504,11 +35518,6 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   width: 196px;
   min-width: 196px;
   max-width: 196px;
-  white-space: nowrap;
-}
-
-.rl-col-status {
-  width: 96px;
   white-space: nowrap;
 }
 

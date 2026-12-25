@@ -630,7 +630,6 @@ export class RadioLinkView extends Component {
                 <tr>
                   <th>Pilot</th>
                   <th class="rl-col-uid">UID</th>
-                  <th class="rl-col-status">Status</th>
                   <th>Channel &amp; link</th>
                   <th class="rl-col-actions">Actions</th>
                 </tr>
@@ -652,15 +651,17 @@ export class RadioLinkView extends Component {
                       <tr data-rl-row="${esc(r.targetKey)}">
                         <td>
                           <div class="rl-pilot-cell">
-                            <span class="rl-pilot-swatch" style="background:${esc(r.color)}"></span>
+                            <span
+                              class="dot rl-pilot-led ${r.online ? "is-live" : "is-flat"}"
+                              style="--c:${esc(r.color)}"
+                              title="${r.online ? "Online" : "Offline"}"
+                              aria-label="${r.online ? "Online" : "Offline"}"
+                            ></span>
                             <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
                             ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
                           </div>
                         </td>
                         <td class="rl-col-uid">${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
-                        <td class="rl-col-status">
-                          <span class="race-state-pill ${r.online ? "is-live" : "is-waiting"}">${r.online ? "Online" : "Offline"}</span>
-                        </td>
                         <td>
                           <div class="rl-link-cell">
                             <span class="badge mono">${esc(r.channelCode)}</span>
@@ -728,6 +729,11 @@ export class RadioLinkView extends Component {
     const pilots = this.store.pilots;
     const cfg = this.store.radioLink.config;
     const globalSet = new Set(cfg.globalDirectorSlots);
+    const onlineSlots = new Set(
+      this.store.radioLink.sessions
+        .filter((s) => s.online && s.pilotSlotIndex > 0)
+        .map((s) => s.pilotSlotIndex)
+    );
 
     const bodyHtml =
       pilots.length === 0
@@ -776,11 +782,17 @@ export class RadioLinkView extends Component {
                         })
                         .join("")}</div>`;
                     }
+                    const isOnline = onlineSlots.has(p.slotIndex);
                     return `
                       <tr data-rl-role-pilot="${p.slotIndex}">
                         <td>
                           <div class="rl-pilot-cell">
-                            <span class="rl-pilot-swatch" style="background:${esc(p.color || "#64748b")}"></span>
+                            <span
+                              class="dot rl-pilot-led ${isOnline ? "is-live" : "is-flat"}"
+                              style="--c:${esc(p.color || "#64748b")}"
+                              title="${isOnline ? "Online" : "Offline"}"
+                              aria-label="${isOnline ? "Online" : "Offline"}"
+                            ></span>
                             <strong class="rl-pilot-name">${esc(p.callsign)}</strong>
                           </div>
                         </td>

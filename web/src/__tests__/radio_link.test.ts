@@ -222,18 +222,33 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
       expect(modeTabs[0].textContent?.trim()).toBe("Connected radios");
       expect(modeTabs[1].textContent?.trim()).toBe("Director roles");
 
-      // Status column shows Online/Offline (no screen labels), and row actions carry leading icons
-      const statusPills = Array.from(root.querySelectorAll("td.rl-col-status .race-state-pill")).map((el) =>
-        el.textContent?.trim()
+      // Add an offline paired pilot (Slot 3) to verify flat vs glowing single pilot-color LED
+      store.applyConfig(
+        [
+          ...pilots,
+          { ...makePilot(3, { callsign: "Viper" }), elrsRadioUid: "223344556677" },
+        ],
+        store.nodes,
+        store.detectedTimers
       );
-      expect(statusPills).toEqual(["Online", "Online"]);
+      await settle();
+
+      // Single pilot LED per row (glowing .is-live when online, flat .is-flat when offline — never double LEDs)
+      const pilotRows = Array.from(root.querySelectorAll<HTMLElement>("tr[data-rl-row]"));
+      expect(pilotRows.length).toBe(3);
+      for (const row of pilotRows) {
+        expect(row.querySelectorAll(".dot").length).toBe(1);
+      }
+      expect(pilotRows[0].querySelector(".rl-pilot-led")?.classList.contains("is-live")).toBe(true);
+      expect(pilotRows[1].querySelector(".rl-pilot-led")?.classList.contains("is-live")).toBe(true);
+      expect(pilotRows[2].querySelector(".rl-pilot-led")?.classList.contains("is-flat")).toBe(true);
       expect(Boolean(root.querySelector('button[data-rl-buzz="112233445566"] svg'))).toBe(true);
       expect(Boolean(root.querySelector('button[data-rl-msg="112233445566"] svg'))).toBe(true);
       expect(Boolean(root.querySelector('button[data-rl-logout="002F6E73011E"] svg'))).toBe(true);
 
       // UIDs start masked without revealing hex separators, and revealing does not change UID column width
       const uidTexts = Array.from(root.querySelectorAll(".rl-uid-text")).map((el) => el.textContent?.trim());
-      expect(uidTexts).toEqual(["••••••••••••", "••••••••••••"]);
+      expect(uidTexts).toEqual(["••••••••••••", "••••••••••••", "••••••••••••"]);
       const uidColBefore = root.querySelector<HTMLElement>("td.rl-col-uid")!.getBoundingClientRect().width;
 
       // Clicking Show UID on row 0 (armed pilot Red5) reveals formatted hex for that handset only
