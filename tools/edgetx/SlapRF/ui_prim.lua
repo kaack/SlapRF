@@ -358,7 +358,7 @@ local IC16_BAD  = { unlink = true, trash = true, strike = true, close = true, st
 local IC16_ALL  = {
   play = true, pause = true, stop = true, plus = true, check = true, close = true, zap = true, pulse = true,
   signal = true, gear = true, refresh = true, arrow = true, swap = true, steps = true, strike = true,
-  trash = true, signout = true, unlink = true, lock = true,
+  trash = true, signout = true, unlink = true, lock = true, megaphone = true, megaphone_off = true,
 }
 local IC12_GOOD = { check = true, play = true }
 local IC12_ALL  = {
@@ -1664,6 +1664,35 @@ function M.announceLap(lastCs, pbCs, laps)
       playNumber(rem, 0, 0)
     end
   end
+end
+
+function M.addLapAudioBtn(buttons, focusIdx, x, y, C, onToggle)
+  local w, h = 34, 26
+  local idx = #buttons + 1
+  local function paint(foc)
+    local on = (M.getLapAudioMode() > 0)
+    local bg = on and C.SURF2 or C.SURF
+    local bdr = foc and C.ACCENT or bg
+    M.drawBox(x, y, w, h, bg, bdr, 6, C.BG, C.BG)
+    local kind = on and "megaphone" or "megaphone_off"
+    local col = foc and C.ACCENT or (on and C.ACCENT or C.MUTED)
+    if not drawIconSprite(x + math.floor(w / 2), y + math.floor(h / 2), kind, col, true) then
+      lcd.drawText(x + math.floor(w / 2), M.vcenter(y, h, FH_SML), on and "V" or "X", col + CENTER + SMLSIZE)
+    end
+  end
+  buttons[idx] = {
+    x = x, y = y, w = w, h = h,
+    label = "Lap Audio", target = "LAP_AUDIO_TOGGLE", bypass = true,
+    repaint = paint,
+    action = function()
+      local nxt = (M.getLapAudioMode() > 0) and 0 or 2
+      M.setLapAudioMode(nxt)
+      if nxt > 0 and playTone then playTone(1760, 55, 0, PLAY_NOW or 0) end
+      if onToggle then onToggle(nxt) end
+    end,
+  }
+  paint(focusIdx == idx)
+  return idx
 end
 
 function M.drawProfile(ctx)

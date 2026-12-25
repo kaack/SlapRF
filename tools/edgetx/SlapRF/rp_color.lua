@@ -2088,6 +2088,9 @@ local function drawColorUI(now)
   elseif tab == 1 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "My Race", C_TEXT + BOLD)
+    _P.addLapAudioBtn(buttons, focusIdx, 342, 5, getNetCtx().C, function(m)
+      setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+    end)
     drawPill(382, 6, 90, 24, me.ch, me.ch ~= "--" and C_SEM.revFg or C_MUTED, me.ch ~= "--" and C_SEM.revBg or C_SURF2, me.ch ~= "--" and C_SEM.revBd or C_BORDER, C_SURF)
 
     local alerted = (now < alertFlashUntil) or (me.seated and me.awayHeats <= 1 and not me.ready)

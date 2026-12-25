@@ -850,6 +850,25 @@ func main() {
 						distToSeg(x, y, 16.3, 7.6, 16.3, 11.2) <= h*1.25
 					keyhole := math.Hypot(x-12.0, y-15.6) <= 1.55
 					hit = (body && !keyhole) || shackle
+				case "megaphone", "megaphone_off":
+					// Lucide-style megaphone cone + handle + sound wave (or diagonal slash when off)
+					topEdge := distToSeg(x, y, 4.5, 9.5, 17.5, 5.2) <= h*1.05
+					botEdge := distToSeg(x, y, 4.5, 14.5, 17.5, 17.8) <= h*1.05
+					mouth := distToSeg(x, y, 17.5, 5.2, 17.5, 17.8) <= h*1.05
+					back := distToSeg(x, y, 4.5, 9.5, 4.5, 14.5) <= h*1.05
+					handle := distToSeg(x, y, 8.2, 15.2, 9.5, 20.2) <= h*1.15
+					wave := kind == "megaphone" && distToArcCW(x, y, 18.2, 11.5, 3.2, 315, 90) <= h*0.95
+					mega := topEdge || botEdge || mouth || back || handle || wave
+					if kind == "megaphone_off" {
+						slashD := distToSeg(x, y, 3.8, 3.8, 20.2, 20.2)
+						if slashD <= h*1.1 {
+							hit = true
+						} else if slashD > h*2.2 {
+							hit = mega
+						}
+					} else {
+						hit = mega
+					}
 				}
 				if hit {
 					return premul(col, 1.0)
@@ -869,7 +888,7 @@ func main() {
 		kinds16 := []string{
 			"play", "pause", "stop", "plus", "check", "close", "zap", "pulse",
 			"signal", "gear", "refresh", "arrow", "swap", "steps", "strike",
-			"trash", "signout", "unlink", "lock",
+			"trash", "signout", "unlink", "lock", "megaphone", "megaphone_off",
 		}
 		for _, k := range kinds16 {
 			for _, tName := range []string{"acc", "txt", "sub", "ink", "good", "bad"} {

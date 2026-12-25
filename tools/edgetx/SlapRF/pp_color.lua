@@ -2364,6 +2364,9 @@ local function drawColorUI(now)
   elseif tab == 1 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     lcd.drawText(50, vcenter(0, 36, FH_STD), "My Practice", C_TEXT + BOLD)
+    _P.addLapAudioBtn(buttons, focusIdx, 318, 5, getNetCtx().C, function(m)
+      setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+    end)
     drawPill(358, 6, 114, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
     drawBox(8, 42, LCD_W - 16, 66, collisionNow and C_BAD_BG or C_SURF, collisionNow and C_BAD_BORD or C_BORDER, 8)
