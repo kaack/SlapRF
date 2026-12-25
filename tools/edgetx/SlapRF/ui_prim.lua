@@ -2426,7 +2426,7 @@ function M.drawMainMenu(ctx)
       end
     end
 
-    -- Pagination dots (y = 228)
+    -- Pagination dots (y = 228) — also clickable touch targets to jump straight to any card
     local activeDot = selItem or winStart
     local dotStep = 12
     local dotsW = (n - 1) * dotStep
@@ -2438,26 +2438,33 @@ function M.drawMainMenu(ctx)
       else
         lcd.drawFilledRectangle(dx - 2, 228, 4, 4, C.BORD_HI or C.BORDER)
       end
+      local pickItem = i
+      btns[#btns + 1] = {
+        x = dx - 6, y = 216, w = 12, h = 26,
+        label = "Page " .. tostring(i), target = "CAR_DOT_" .. tostring(i),
+        touchOnly = true, bypass = rows[i].bypass,
+        action = function()
+          stTbl.carouselStart = mmax(1, mmin(maxStart, pickItem - 1))
+          ctx.setFocus(firstIdx + pickItem - 1)
+        end,
+      }
     end
     return
   end
 
-  -- Single-screen List mode (1-column for <= 6 items; 2-column grid for 7..10 items)
-  local twoCol = (n >= 7)
-  local numRows = twoCol and mfloor((n + 1) / 2) or n
-  local compact6 = (not twoCol) and (numRows >= 6)
-  local rowY0 = compact6 and 40 or 42
-  local rowH  = compact6 and 30 or 36
-  local stepY = compact6 and 34 or 41
-  local barPad = compact6 and 5 or 7
-  local barH  = compact6 and 20 or 22
-  local rowRad = compact6 and 6 or 7
-  local colW  = twoCol and 228 or (LCD_W - 16)
+  -- Single-screen 2-column List mode across both Pilot and Director apps (zero scrolling)
+  local rowY0 = 42
+  local rowH  = 36
+  local stepY = 41
+  local barPad = 7
+  local barH  = 22
+  local rowRad = 7
+  local colW  = 228
 
   for i = 1, n do
     local mr = rows[i]
-    local col = twoCol and ((i - 1) % 2) or 0
-    local rIdx = twoCol and mfloor((i - 1) / 2) or (i - 1)
+    local col = (i - 1) % 2
+    local rIdx = mfloor((i - 1) / 2)
     local rx = 8 + col * 236
     local ry = rowY0 + rIdx * stepY
     local bIdx = firstIdx + i - 1
@@ -2469,12 +2476,9 @@ function M.drawMainMenu(ctx)
       ctx.drawBox(rx, ry, colW, rowH, foc and C.SURF2 or C.SURF, foc and C.SURF2 or C.SURF, rowRad)
       lcd.drawFilledRectangle(rx + 6, ry + barPad, 3, barH, foc and C.ACCENT or C.SURF2)
       lcd.drawText(rx + 16, M.vcenter(ry, rowH, FH_STD), titleTxt, C.TEXT + BOLD)
-      if monoInfo and not twoCol then
-        local my = M.vcenter(ry, rowH, FH_SML)
-        local cw = M.drawMonoText(rx + colW - 12, my, monoInfo.clock, 8, 5, bCol + SMLSIZE, true)
-        lcd.drawText(rx + colW - 12 - cw - 6, my, monoInfo.prefix, bCol + RIGHT + SMLSIZE)
-      elseif monoInfo then
-        lcd.drawText(rx + colW - 12, M.vcenter(ry, rowH, FH_SML), monoInfo.prefix or badgeTxt, bCol + RIGHT + SMLSIZE)
+      if monoInfo then
+        local txt = (monoInfo.prefix and monoInfo.prefix ~= "") and (monoInfo.prefix .. " " .. (monoInfo.clock or "")) or (monoInfo.clock or badgeTxt)
+        lcd.drawText(rx + colW - 12, M.vcenter(ry, rowH, FH_SML), txt, bCol + RIGHT + SMLSIZE)
       else
         lcd.drawText(rx + colW - 12, M.vcenter(ry, rowH, FH_SML), badgeTxt, bCol + RIGHT + SMLSIZE)
       end

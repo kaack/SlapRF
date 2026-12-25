@@ -645,12 +645,15 @@ function updateHitboxesDom(slotId, hitboxes) {
   layer.innerHTML = html;
 }
 
+let suppressHitClickUntilMs = 0;
+
 function bindCanvasEvents(surface, slotId, canvasEl) {
   if (surface.dataset.etxBound === slotId) return;
   surface.dataset.etxBound = slotId;
   const rectEl = canvasEl || surface;
   let downPt = null;
   let downOnHit = false;
+  let slideStarted = false;
   let wheelAccum = 0;
   let wheelResetAt = 0;
   const toLcd = (ev) => {
@@ -667,12 +670,31 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
     const vm = state.slots[slotId].vm;
     if (!vm || !vm.getDimensions().isColor) return;
     downPt = toLcd(ev);
+    slideStarted = false;
     downOnHit = Boolean(ev.target instanceof Element && ev.target.closest("[data-etx-hit]"));
     // When clicking a [data-etx-hit] DOM button inside touchSurface, let its click handler
     // dispatch TOUCH_FIRST + TOUCH_TAP once so OS mouse clicks never double-fire taps.
     if (!downOnHit) {
       vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, downPt);
     }
+  });
+
+  surface.addEventListener("mousemove", (ev) => {
+    if (!downPt) return;
+    const vm = state.slots[slotId].vm;
+    if (!vm || !vm.getDimensions().isColor) return;
+    const pt = toLcd(ev);
+    const dx = pt.x - downPt.x;
+    const dy = pt.y - downPt.y;
+    if (!slideStarted && Math.abs(dx) < 14 && Math.abs(dy) < 14) return;
+    if (!slideStarted) {
+      slideStarted = true;
+      if (downOnHit) {
+        vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, downPt);
+      }
+    }
+    suppressHitClickUntilMs = Date.now() + 260;
+    vm.pushEvent(EDGETX_EVENTS.TOUCH_SLIDE, pt);
   });
 
   surface.addEventListener("mouseup", (ev) => {
@@ -686,11 +708,14 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
     const dx = downPt ? pt.x - downPt.x : 0;
     const dy = downPt ? pt.y - downPt.y : 0;
     const wasHit = downOnHit || Boolean(ev.target instanceof Element && ev.target.closest("[data-etx-hit]"));
+    const wasSlide = slideStarted;
     const startPt = downPt || pt;
     downPt = null;
     downOnHit = false;
-    if (Math.abs(dx) > 36 || Math.abs(dy) > 36) {
-      if (wasHit) {
+    slideStarted = false;
+    if (wasSlide || Math.abs(dx) > 36 || Math.abs(dy) > 36) {
+      suppressHitClickUntilMs = Date.now() + 260;
+      if (wasHit && !wasSlide) {
         vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, startPt);
       }
       vm.pushEvent(EDGETX_EVENTS.TOUCH_BREAK, {
@@ -711,14 +736,15 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
     (ev) => {
       const vm = state.slots[slotId].vm;
       if (!vm) return;
-      if (ev.deltaY === 0) return;
+      const rawDelta = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+      if (rawDelta === 0) return;
       ev.preventDefault();
       const now = performance.now();
       if (now > wheelResetAt) wheelAccum = 0;
       wheelResetAt = now + 200;
-      // Discrete mouse wheel notches (deltaMode !== 0 or |deltaY| >= 40) step immediately;
-      // macOS trackpad smooth scroll accumulates fine pixel deltas into crisp roller detents.
-      const dy = ev.deltaMode === 1 ? ev.deltaY * 28 : ev.deltaMode === 2 ? ev.deltaY * 120 : ev.deltaY;
+      // Discrete mouse wheel notches (deltaMode !== 0 or |delta| >= 40) step immediately;
+      // macOS trackpad smooth vertical or horizontal scroll accumulates fine pixel deltas into crisp roller detents.
+      const dy = ev.deltaMode === 1 ? rawDelta * 28 : ev.deltaMode === 2 ? rawDelta * 120 : rawDelta;
       if (ev.deltaMode !== 0 || Math.abs(dy) >= 40) {
         wheelAccum = 0;
         vm.pushEvent(dy > 0 ? EDGETX_EVENTS.VIRTUAL_NEXT : EDGETX_EVENTS.VIRTUAL_PREV);
@@ -766,6 +792,10 @@ document.addEventListener("click", async (ev) => {
 
   const hitBtn = t.closest("[data-etx-hit]");
   if (hitBtn) {
+    if (Date.now() < suppressHitClickUntilMs) {
+      ev.preventDefault();
+      return;
+    }
     const slotId = hitBtn.dataset.etxHit === "B" ? "B" : "A";
     setActiveKeyboardSlot(slotId);
     const vm = state.slots[slotId].vm;

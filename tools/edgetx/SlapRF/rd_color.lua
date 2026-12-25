@@ -6213,12 +6213,12 @@ local function handleEvents(event, touch)
     return false
   end
   if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() then
-    local RD_TABS = st.isOpenQual and { 7, 5, 6, 1, 3, 2, 4 } or { 7, 5, 1, 3, 2, 4 }
+    local RD_TABS = st.isOpenQual and { 7, 5, 6, 1, 3, 2, 11, 8, 10, 4 } or { 7, 5, 1, 3, 2, 11, 8, 10, 4 }
     local function stepRdTab(dir)
       local pos = 0
       for i = 1, #RD_TABS do if RD_TABS[i] == tab then pos = i; break end end
       local nxt = (pos == 0) and (dir > 0 and RD_TABS[1] or RD_TABS[#RD_TABS]) or RD_TABS[((pos - 1 + dir) % #RD_TABS) + 1]
-      listActive = nil; selPeakOrd = -1; addLapMode = false; heatDetailIdx = nil; rosterChPilot = nil; rosterEditSlot = nil; queueEditSlot = nil; ruleEdit = nil
+      listActive = nil; selPeakOrd = -1; addLapMode = false; heatDetailIdx = nil; rosterChPilot = nil; rosterEditSlot = nil; queueEditSlot = nil; ruleEdit = nil; _P.cancelDirSwitchEdit()
       navTo(nxt, true)
     end
     if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then stepRdTab(1); return false end

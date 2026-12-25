@@ -157,7 +157,21 @@ test("Pilot and Director Settings cycle Menu Style (CAROUSEL/LIST) and Menu Them
     assertContains(pdListText, lbl, "Practice Director 2-col List mode must fit " .. lbl .. " on one screen")
   end
 
-  -- 3) Race Director Open Qualifier List mode fits all 10 items on 1 screen in 2x5 grid
+  -- 3) Pilot apps in List mode ALSO render in a 2-column grid (col 1 at x=8, col 2 at x=244, w=228)
+  local ppList = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(freshPrim, freshNet)
+  ppList.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 4, myName = "SwampDog" })
+  ppList.run(0, nil)
+  local ppCol1, ppCol2 = 0, 0
+  for _, b in ipairs(ppList.hitboxes()) do
+    if b.target and b.target ~= "MENU_BACK" and string.sub(b.target, 1, 5) == "MENU_" then
+      assertEq(b.w, 228, "Pilot List card width must be 228px (2-column grid)")
+      if b.x == 8 then ppCol1 = ppCol1 + 1 elseif b.x == 244 then ppCol2 = ppCol2 + 1 end
+    end
+  end
+  assertEq(ppCol1, 3, "Practice Pilot 5-item List mode must have 3 left-column cards")
+  assertEq(ppCol2, 2, "Practice Pilot 5-item List mode must have 2 right-column cards")
+
+  -- 4) Race Director Open Qualifier List mode fits all 10 items on 1 screen in 2x5 grid
   local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(freshPrim, freshNet)
   rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
   local oqPkt = {}
