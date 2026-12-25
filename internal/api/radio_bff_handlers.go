@@ -5245,6 +5245,11 @@ func (s *Server) encodePagePracPilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 // encodePagePracPilotMainForBand packs Page `0x15`. When multiBand is true, pkt[22..53] holds
 // up to 8 merged non-overlapping cells: [stCode, (band<<4)|ch, who0, who1] per cell.
 func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band, multiBand bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	pm := s.activeEngine().PracticeSnapshot()
+	return s.encodePagePracPilotMainWithSnap(mySlot, viewBand, multiBand, ackSeq, &pm)
+}
+
+func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Band, multiBand bool, ackSeq uint8, pm *domain.PracticeManagerState) [RadioDirectorFrameLen]byte {
 	if viewBand < domain.BandRaceband || viewBand > domain.BandBoscamB {
 		viewBand = domain.BandRaceband
 	}
@@ -5261,8 +5266,7 @@ func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band
 	pkt[5] = vtxSeq
 
 	eng := s.activeEngine()
-	pm := eng.PracticeSnapshot()
-	sess := radioBFFDisplayPractice(&pm)
+	sess := radioBFFDisplayPractice(pm)
 
 	myCallsign := "PILOT"
 	var myBand domain.Band = domain.BandRaceband
@@ -5436,14 +5440,14 @@ func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band
 //   - [37..38]: validCnt (uint16 LE, exact 16-bit valid lap count)
 //   - [39..53]: fullCallsign (15 bytes ASCII, space/null-padded) so Pilot Hub never truncates long names
 func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirectorFrameLen]byte {
-	pkt := s.encodePagePracPilotMain(mySlot, ackSeq)
+	eng := s.activeEngine()
+	pm := eng.PracticeSnapshot()
+	pkt := s.encodePagePracPilotMainWithSnap(mySlot, domain.BandRaceband, false, ackSeq, &pm)
 	for i := 22; i < RadioDirectorFrameLen; i++ {
 		pkt[i] = 0
 	}
 	pkt[22] = 0xFD
 
-	eng := s.activeEngine()
-	pm := eng.PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
 	fullName := ""
 	if sess != nil {
