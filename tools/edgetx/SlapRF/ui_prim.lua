@@ -363,7 +363,7 @@ local IC16_ALL  = {
 local IC12_GOOD = { check = true, play = true }
 local IC12_ALL  = {
   play = true, pause = true, stop = true, plus = true, check = true, close = true, zap = true, pulse = true,
-  gear = true, lock = true, trash = true, up = true,
+  gear = true, lock = true, trash = true, up = true, sw_up = true, sw_mid = true, sw_dn = true,
 }
 
 local function drawIconSprite(cx, cy, kind, col, is16)
@@ -2130,6 +2130,21 @@ function M.stepDirHeatSwitch(now, opts)
     return "stop"
   end
   return nil
+end
+
+function M.drawDirSwitchBadge(x, y, w, h, spec, fgCol)
+  local swName, pos = string.match(tostring(spec or "OFF"), "^(%a+)%s+(%a+)$")
+  if not swName or not pos then
+    lcd.drawText(x + math.floor(w / 2), M.vcenter(y, h, FH_STD), tostring(spec or "OFF"), fgCol + CENTER + BOLD)
+    return
+  end
+  local kind = (pos == "UP") and "sw_up" or ((pos == "MID") and "sw_mid" or "sw_dn")
+  local cx = x + math.floor(w / 2)
+  lcd.drawText(cx - 8, M.vcenter(y, h, FH_STD), swName, fgCol + CENTER + BOLD)
+  if not drawIconSprite(cx + 18, y + math.floor(h / 2), kind, fgCol, false) then
+    local fb = (pos == "UP") and "^" or ((pos == "MID") and "-" or "v")
+    lcd.drawText(cx + 18, M.vcenter(y, h, FH_STD), fb, fgCol + CENTER + BOLD)
+  end
 end
 
 function M.drawDirSwitchSettings(ctx)

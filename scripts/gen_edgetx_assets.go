@@ -873,6 +873,22 @@ func main() {
 							(distToSeg(x, y, 22.4, 8.8, 18.4, 13.2) <= sw)
 						hit = barrel || horn || grip || xMark
 					}
+				case "sw_up":
+					// Crisp EdgeTX switch UP arrow (vertical shaft + upward arrowhead)
+					sw := h * 1.15
+					hit = (distToSeg(x, y, 12.0, 4.5, 12.0, 19.5) <= sw) ||
+						(distToSeg(x, y, 12.0, 4.5, 6.2, 10.6) <= sw) ||
+						(distToSeg(x, y, 12.0, 4.5, 17.8, 10.6) <= sw)
+				case "sw_dn":
+					// Crisp EdgeTX switch DOWN arrow (vertical shaft + downward arrowhead)
+					sw := h * 1.15
+					hit = (distToSeg(x, y, 12.0, 4.5, 12.0, 19.5) <= sw) ||
+						(distToSeg(x, y, 12.0, 19.5, 6.2, 13.4) <= sw) ||
+						(distToSeg(x, y, 12.0, 19.5, 17.8, 13.4) <= sw)
+				case "sw_mid":
+					// Crisp EdgeTX switch MIDDLE position dash
+					sw := h * 1.25
+					hit = distToSeg(x, y, 5.5, 12.0, 18.5, 12.0) <= sw
 				}
 				if hit {
 					return premul(col, 1.0)
@@ -906,7 +922,7 @@ func main() {
 
 		kinds12 := []string{
 			"play", "pause", "stop", "plus", "check", "close", "zap", "pulse",
-			"gear", "lock", "trash", "up",
+			"gear", "lock", "trash", "up", "sw_up", "sw_mid", "sw_dn",
 		}
 		for _, k := range kinds12 {
 			for _, tName := range []string{"acc", "txt", "sub", "ink", "good"} {

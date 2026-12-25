@@ -5674,7 +5674,13 @@ local function drawColorUI(now)
         local bg = isEd and C_ACCENT or (isSet and C_SURF2 or C_SURF)
         local fg = isEd and C_ACC_INK or (isSet and C_ACCENT or C_TEXT2)
         local bd = isEd and C_ACCENT or (isSet and C_BORD_HI or C_BORDER)
-        addBtn(x, y, w, h, lbl, bg, fg, bd, fn, true, tgt, false, 6, C_SURF)
+        local idx = #buttons + 1
+        local function paint(foc)
+          drawBox(x, y, w, h, bg, (foc and not isEd) and C_ACCENT or bd, 6, C_SURF)
+          _P.drawDirSwitchBadge(x, y, w, h, lbl, fg)
+        end
+        buttons[idx] = { x = x, y = y, w = w, h = h, label = lbl, target = tgt, repaint = paint, action = fn }
+        paint(focusIdx == idx)
       end,
       onEditToggle = function() uiDirty = true end,
       onChanged = function(which, sw)

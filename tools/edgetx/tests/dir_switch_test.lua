@@ -141,19 +141,19 @@ test("rd_color Director Settings keeps switch box in edit mode across switch fli
     nowTick = nowTick + 10
     local midDrawn = captureDrawText(function() rd.run(0, nil) end)
     assertTrue(prim.isDirSwitchEditing(), "flipping SD to MID must stay in edit mode")
-    assertContains(midDrawn, "SD MID", "UI should preview SD MID live while editing")
+    assertContains(midDrawn, "SD", "UI should preview SD live while editing")
 
     swVals.sd = 1024
     nowTick = nowTick + 10
     local dnDrawn = captureDrawText(function() rd.run(0, nil) end)
     assertTrue(prim.isDirSwitchEditing(), "flipping SD to DN must stay in edit mode")
-    assertContains(dnDrawn, "SD DN", "UI should preview SD DN live while editing")
+    assertContains(dnDrawn, "SD", "UI should preview SD live while editing")
 
     swVals.sd = -1024
     nowTick = nowTick + 10
     local upDrawn = captureDrawText(function() rd.run(0, nil) end)
     assertTrue(prim.isDirSwitchEditing(), "flipping SD to UP must stay in edit mode")
-    assertContains(upDrawn, "SD UP", "UI should preview SD UP live while editing")
+    assertContains(upDrawn, "SD", "UI should preview SD live while editing")
 
     -- Press ENTER to confirm and exit edit mode
     nowTick = nowTick + 10
