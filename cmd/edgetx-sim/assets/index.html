@@ -888,6 +888,10 @@
       background: var(--bg);
     }
 
+    .tx16s-studio-lcd canvas {
+      filter: url(#etx-ips-lcd);
+    }
+
     .clean-stage-restore {
       position: fixed;
       right: 14px;
@@ -902,6 +906,18 @@
   </style>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+    <defs>
+      <!-- Emulates the physical TX16S backlit RGB565 IPS LCD optical response (lifted shadow gamma + subtle transmissive backlight floor + cool ~7600K white LED tint) -->
+      <filter id="etx-ips-lcd" color-interpolation-filters="sRGB">
+        <feComponentTransfer>
+          <feFuncR type="gamma" amplitude="0.96" exponent="0.86" offset="0.018"/>
+          <feFuncG type="gamma" amplitude="0.98" exponent="0.86" offset="0.020"/>
+          <feFuncB type="gamma" amplitude="1.03" exponent="0.85" offset="0.024"/>
+        </feComponentTransfer>
+      </filter>
+    </defs>
+  </svg>
   <div id="app"></div>
   <script src="/vendor/fengari/fengari-web.js"></script>
   <script src="/sim.js"></script>
