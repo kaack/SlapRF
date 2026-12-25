@@ -1,6 +1,6 @@
 import {
   STORAGE_KEY, THEME_KEY, EDGETX_EVENTS, PRESET_RADIO_UIDS, ICONS,
-  esc, slugify, deriveElrsUidHex,
+  esc, slugify, deriveElrsUidHex, getRadioSwitches,
 } from "./constants";
 import { VirtualEdgeTXHandsetVM, preloadModuleBitmaps } from "./vm";
 import { scanCustomSelects } from "./custom_select";
@@ -382,6 +382,24 @@ function renderHandsetCard(slot) {
               <span>BP WEB</span>
             </button>
           </div>
+        </div>
+
+        <div class="etx-switch-bar" role="group" aria-label="Simulated Physical Radio Switches">
+          ${getRadioSwitches(slot.formFactor).map((sw) => {
+            const val = Number(slot.vm?.switches?.[sw.id] ?? -1024);
+            const active = val > 200;
+            const mid = sw.kind === "3pos" && val === 0;
+            const posGlyph = sw.kind === "momentary" ? "●" : (active ? "↓" : (mid ? "–" : "↑"));
+            const title = sw.kind === "momentary"
+              ? `${sw.label} (Momentary — press & hold)`
+              : sw.kind === "2pos"
+                ? `${sw.label} (2-pos toggle)`
+                : `${sw.label} (3-pos toggle)`;
+            return `<button type="button" class="etx-key etx-sw-key ${sw.kind === "momentary" ? "is-mom" : ""} ${active ? "is-sw-active" : (mid ? "is-sw-mid" : "")}" data-testid="etx-${slot.id}-sw-${sw.id}" data-sw="${sw.id}" data-sw-kind="${sw.kind}" data-slot="${slot.id}" title="${title}" aria-label="${title}">
+              <span class="etx-sw-lbl">${sw.label}</span>
+              <span class="etx-sw-pos">${posGlyph}</span>
+            </button>`;
+          }).join("")}
         </div>
       </div>
 
@@ -866,7 +884,65 @@ document.addEventListener("click", async (ev) => {
     } else if (hw === "bp_web") {
       window.open("/backpack/", "_blank", "noopener");
     }
+    return;
   }
+
+  const swBtn = t.closest("[data-sw]");
+  if (swBtn instanceof HTMLElement) {
+    const slotId = swBtn.dataset.slot === "B" ? "B" : "A";
+    const swId = String(swBtn.dataset.sw || "").toLowerCase();
+    const kind = String(swBtn.dataset.swKind || "2pos");
+    if (kind === "momentary") return; // handled by pointerdown / pointerup
+    setActiveKeyboardSlot(slotId);
+    const vm = state.slots[slotId]?.vm;
+    if (!vm || !vm.switches) return;
+    const cur = Number(vm.switches[swId] ?? -1024);
+    let nxt = -1024;
+    if (kind === "3pos") {
+      nxt = cur < 0 ? 0 : (cur === 0 ? 1024 : -1024);
+    } else {
+      nxt = cur > 200 ? -1024 : 1024;
+    }
+    vm.switches[swId] = nxt;
+    syncSwitchButtonDom(swBtn, kind, nxt);
+    vm.scheduleImmediateStep();
+  }
+});
+
+function syncSwitchButtonDom(btn: HTMLElement, kind: string, val: number) {
+  const active = val > 200;
+  const mid = kind === "3pos" && val === 0;
+  btn.classList.toggle("is-sw-active", active);
+  btn.classList.toggle("is-sw-mid", mid);
+  const posEl = btn.querySelector(".etx-sw-pos");
+  if (posEl) {
+    posEl.textContent = kind === "momentary" ? "●" : (active ? "↓" : (mid ? "–" : "↑"));
+  }
+}
+
+document.addEventListener("pointerdown", (ev) => {
+  if (state.pipActive) return;
+  const t = ev.target;
+  if (!(t instanceof HTMLElement)) return;
+  const swBtn = t.closest("[data-sw][data-sw-kind='momentary']");
+  if (!(swBtn instanceof HTMLElement)) return;
+  const slotId = swBtn.dataset.slot === "B" ? "B" : "A";
+  const swId = String(swBtn.dataset.sw || "").toLowerCase();
+  setActiveKeyboardSlot(slotId);
+  const vm = state.slots[slotId]?.vm;
+  if (!vm || !vm.switches) return;
+  vm.switches[swId] = 1024;
+  syncSwitchButtonDom(swBtn, "momentary", 1024);
+  vm.scheduleImmediateStep();
+  const release = () => {
+    window.removeEventListener("pointerup", release);
+    window.removeEventListener("pointercancel", release);
+    if (vm.switches) vm.switches[swId] = -1024;
+    syncSwitchButtonDom(swBtn, "momentary", -1024);
+    vm.scheduleImmediateStep();
+  };
+  window.addEventListener("pointerup", release, { once: true });
+  window.addEventListener("pointercancel", release, { once: true });
 });
 
 document.addEventListener("change", (ev) => {

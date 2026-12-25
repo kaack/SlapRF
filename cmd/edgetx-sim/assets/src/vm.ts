@@ -103,6 +103,7 @@ export class VirtualEdgeTXHandsetVM {
     this.minBackingScale = Number(opts.minBackingScale) || 0;
     this.fluidCssSize = Boolean(opts.fluidCssSize);
     this.ch5Armed = Boolean(opts.ch5Armed);
+    this.switches = { sa: -1024, sb: -1024, sc: -1024, sd: -1024, se: -1024, sf: -1024, sg: -1024, sh: -1024 };
     this.linkOffline = Boolean(opts.linkOffline);
     this.paused = Boolean(opts.paused);
 
@@ -1795,7 +1796,10 @@ export class VirtualEdgeTXHandsetVM {
       getTime: () => Math.floor((performance.now() - this.startPerfMs) / 10),
       getValue: (src) => {
         const k = String(src || "").toLowerCase();
-        if (k === "ch5" || k === "sa" || k === "sf") return this.ch5Armed ? 1024 : -1024;
+        if (k === "ch5") return this.ch5Armed ? 1024 : -1024;
+        if (this.switches && Object.prototype.hasOwnProperty.call(this.switches, k)) {
+          return this.switches[k];
+        }
         return 0;
       },
       readScript: (path) => {

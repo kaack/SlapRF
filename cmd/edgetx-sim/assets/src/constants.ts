@@ -49,6 +49,47 @@ export const MONO_PALETTES = {
 
 export const BAND_LETTERS = { 1: "R", 2: "F", 3: "E", 4: "A", 5: "I", 6: "B" };
 
+export interface RadioSwitchDef {
+  id: string;
+  label: string;
+  kind: "momentary" | "2pos" | "3pos";
+}
+
+export const RADIO_SWITCHES: Record<string, RadioSwitchDef[]> = {
+  tx16s_color: [
+    { id: "sa", label: "SA", kind: "3pos" },
+    { id: "sb", label: "SB", kind: "3pos" },
+    { id: "sc", label: "SC", kind: "3pos" },
+    { id: "sd", label: "SD", kind: "3pos" },
+    { id: "se", label: "SE", kind: "3pos" },
+    { id: "sf", label: "SF", kind: "2pos" },
+    { id: "sg", label: "SG", kind: "3pos" },
+    { id: "sh", label: "SH", kind: "momentary" },
+  ],
+  boxer_mono: [
+    { id: "sa", label: "SA", kind: "2pos" },
+    { id: "sb", label: "SB", kind: "3pos" },
+    { id: "sc", label: "SC", kind: "3pos" },
+    { id: "sd", label: "SD", kind: "momentary" },
+    { id: "se", label: "SE", kind: "2pos" },
+    { id: "sf", label: "SF", kind: "momentary" },
+  ],
+  x9d_mono: [
+    { id: "sa", label: "SA", kind: "3pos" },
+    { id: "sb", label: "SB", kind: "3pos" },
+    { id: "sc", label: "SC", kind: "3pos" },
+    { id: "sd", label: "SD", kind: "3pos" },
+    { id: "se", label: "SE", kind: "3pos" },
+    { id: "sf", label: "SF", kind: "2pos" },
+    { id: "sg", label: "SG", kind: "3pos" },
+    { id: "sh", label: "SH", kind: "momentary" },
+  ],
+};
+
+export function getRadioSwitches(formFactor: string): RadioSwitchDef[] {
+  return RADIO_SWITCHES[formFactor] || RADIO_SWITCHES.tx16s_color;
+}
+
 export const PRESET_RADIO_UIDS = [
   { uid: "44F381E29B0D", label: "Radio #1 (44:F3:81:E2:9B:0D)" },
   { uid: "9A12C07741E2", label: "Radio #2 (9A:12:C0:77:41:E2)" },

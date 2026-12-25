@@ -618,6 +618,40 @@
       background: rgba(248, 113, 113, 0.1);
       color: var(--bad);
     }
+    .etx-switch-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .etx-sw-key {
+      height: 24px;
+      padding: 0 7px;
+      font-size: 10px;
+      gap: 4px;
+    }
+    .etx-sw-key .etx-sw-pos {
+      font-size: 9px;
+      opacity: 0.7;
+    }
+    .etx-sw-key.is-mom .etx-sw-pos {
+      font-size: 7px;
+    }
+    .etx-sw-key.is-sw-mid {
+      border-color: rgba(148, 163, 184, 0.45);
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text);
+    }
+    .etx-sw-key.is-sw-active {
+      border-color: rgba(212, 255, 0, 0.55);
+      background: rgba(212, 255, 0, 0.12);
+      color: var(--accent, #d4ff00);
+    }
+    .etx-sw-key.is-sw-active .etx-sw-pos {
+      opacity: 1;
+    }
     .status-dot.is-down {
       background: var(--bad);
       box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.16);
