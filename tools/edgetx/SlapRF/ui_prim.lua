@@ -1640,10 +1640,20 @@ function M.setLapAudioMode(mode)
   end
 end
 
--- Gate-detection beep ONLY (used for holeshot / first crossing after a pack break, no lap time spoken)
+-- Gate-detection beep ONLY (used in Practice for first crossing after a pack break, no voice)
 function M.beepCrossing()
   if M.getLapAudioMode() == 0 then return end
   if playTone then playTone(1860, 115, 0, PLAY_NOW or 0) end
+end
+
+-- Race holeshot crossing: crisp beep + Orus "Holeshot!" voice callout when Voice mode is ON
+function M.announceHoleshot()
+  local mode = M.getLapAudioMode()
+  if mode == 0 then return end
+  if playTone then playTone(1860, 115, 0, PLAY_NOW or 0) end
+  if mode >= 2 and playFile then
+    playFile("/SCRIPTS/TOOLS/SlapRF/snd/holeshot.wav")
+  end
 end
 
 -- Instant gate-crossing beep + concise race-announcer spoken lap time (no "point": e.g. "twelve forty-three", "eight ninety-five")

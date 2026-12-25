@@ -669,7 +669,11 @@ local function parseMainPage(d)
   elseif crossCnt ~= me.lastCrossCount then
     me.lastCrossCount = crossCnt
     if (not lapAnnounced) and tab == 1 and me.raceConfirmed and not claimMode then
-      _P.beepCrossing()
+      if me.laps == 0 then
+        _P.announceHoleshot()
+      else
+        _P.beepCrossing()
+      end
     end
   end
   me.targetLaps = d[37] or 3
