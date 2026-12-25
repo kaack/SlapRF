@@ -1128,7 +1128,9 @@ local function parseHeatsPage(d)
         }
       end
     end
-    st.trackTimers = tList
+    if not st.trackEdgeFlash then
+      st.trackTimers = tList
+    end
     if (st.trackRuleScope or 0) > 0 then
       local foundSc = false
       for _, tm in ipairs(tList) do
@@ -5191,22 +5193,34 @@ local function drawColorUI(now)
 
           if tm.onTrack then
             addTinyIconBtn(366, ry + 3, 28, 24, "up", "TRK_UP_" .. tostring(tid), function()
-              st.trackFollowFocus = { tid = tid, kind = "up", untilTick = getTime() + 150 }
-              st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
+              local nowT = getTime()
+              st.trackFollowFocus = { tid = tid, kind = "up", untilTick = nowT + 150 }
               if canUp then
-                swapLocalTrackOrder(listPos, listPos - 1)
+                -- Beat 1: flash source row (0..100ms), then swap & Beat 2: flash landing row (100..260ms)
+                st.trackEdgeFlash = {
+                  tid = tid, swapAt = nowT + 10, untilTick = nowT + 26,
+                  swapFn = function() swapLocalTrackOrder(listPos, listPos - 1) end,
+                }
                 sendCmd(K.CMD_TRACK_GATE_ACT, tid, 3, "Moved " .. tLbl .. " up", false)
+                uiDirty = true
               else
+                st.trackEdgeFlash = { tid = tid, untilTick = nowT + 20 }
                 uiDirty = true
               end
             end)
             addTinyIconBtn(399, ry + 3, 28, 24, "down", "TRK_DN_" .. tostring(tid), function()
-              st.trackFollowFocus = { tid = tid, kind = "down", untilTick = getTime() + 150 }
-              st.trackEdgeFlash = { tid = tid, untilTick = getTime() + 30 }
+              local nowT = getTime()
+              st.trackFollowFocus = { tid = tid, kind = "down", untilTick = nowT + 150 }
               if canDn then
-                swapLocalTrackOrder(listPos, listPos + 1)
+                -- Beat 1: flash source row (0..100ms), then swap & Beat 2: flash landing row (100..260ms)
+                st.trackEdgeFlash = {
+                  tid = tid, swapAt = nowT + 10, untilTick = nowT + 26,
+                  swapFn = function() swapLocalTrackOrder(listPos, listPos + 1) end,
+                }
                 sendCmd(K.CMD_TRACK_GATE_ACT, tid, 4, "Moved " .. tLbl .. " down", false)
+                uiDirty = true
               else
+                st.trackEdgeFlash = { tid = tid, untilTick = nowT + 20 }
                 uiDirty = true
               end
             end)
@@ -6565,9 +6579,16 @@ local function run(event, touch)
     wifiMgr.wasToastOn = toastOn
     uiDirty = true
   end
-  if st.trackEdgeFlash and now >= st.trackEdgeFlash.untilTick then
-    st.trackEdgeFlash = nil
-    uiDirty = true
+  if st.trackEdgeFlash then
+    if st.trackEdgeFlash.swapFn and now >= (st.trackEdgeFlash.swapAt or 0) then
+      local fn = st.trackEdgeFlash.swapFn
+      st.trackEdgeFlash.swapFn = nil
+      fn()
+      uiDirty = true
+    elseif now >= st.trackEdgeFlash.untilTick then
+      st.trackEdgeFlash = nil
+      uiDirty = true
+    end
   end
   if kbMode then
     if wifiMgr.kbEditing or wifiMgr.kbCaretMode then

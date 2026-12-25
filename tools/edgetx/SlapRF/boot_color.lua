@@ -503,13 +503,13 @@ local function nextClaimPollOffset()
   local sc = st.claimScroll or 0
   local tot = st.claimTotal or 0
   for i = sc, math.min(math.max(tot - 1, sc), sc + 4) do
-    if not st.claimCache[i] then return 0x40 + bit32.band(math.floor(i / 2) * 2, 0x3F) end
+    if not st.claimCache[i] then return 0x80 + bit32.band(math.floor(i / 2) * 2, 0x3F) end
   end
   if sc + 5 < tot then
     local ahead = math.floor((sc + 5) / 2) * 2
-    if not st.claimCache[ahead] then return 0x40 + bit32.band(ahead, 0x3F) end
+    if not st.claimCache[ahead] then return 0x80 + bit32.band(ahead, 0x3F) end
   end
-  return 0x40 + bit32.band(math.floor(sc / 2) * 2, 0x3F)
+  return 0x80 + bit32.band(math.floor(sc / 2) * 2, 0x3F)
 end
 
 local function nextEvPollOffset()

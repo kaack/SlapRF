@@ -6437,7 +6437,7 @@ func (s *Server) encodePagePilotClaimUID(uid string, offset uint8, hasUID bool, 
 		pilots = filtered
 	}
 	pkt[4] = radioClampU8(len(pilots))
-	wideMode := (offset & 0x40) != 0
+	wideMode := (offset & 0x80) != 0
 	start := int(offset & 0x3F)
 	if start >= len(pilots) {
 		start = 0
