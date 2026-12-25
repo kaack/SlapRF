@@ -1937,4 +1937,24 @@ local function run(event, touch)
   return 0
 end
 
-return { init = init, run = run, hitboxes = function() return buttons end }
+local function preloadHints()
+  if not splashDone or wifiMgr.open or kbMode or (lastDrawTick or 0) == 0 then return nil end
+  if reentry and reentry.active and reentry.target then
+    local t = reentry.target
+    if t == "rd" then return { "rd", "rp" }
+    elseif t == "pd" then return { "pd", "pp" }
+    elseif t == "rp" then return st.isDirector and { "rp", "rd" } or { "rp" }
+    elseif t == "pp" then return st.isDirector and { "pp", "pd" } or { "pp" }
+    end
+  end
+  if step == 3 and st.seen and st.evCache and st.evCache[0] then
+    if st.evCache[0].isRace then
+      return st.isDirector and { "rd", "rp" } or { "rp" }
+    else
+      return st.isDirector and { "pd", "pp" } or { "pp" }
+    end
+  end
+  return nil
+end
+
+return { init = init, run = run, hitboxes = function() return buttons end, preloadHints = preloadHints }

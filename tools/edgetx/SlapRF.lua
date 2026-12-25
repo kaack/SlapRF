@@ -57,6 +57,9 @@ local pendingInitOpts = nil
 local lastMeta = {}
 local loadErr = nil
 local splashCardDrawn = false
+local bgTarget = nil
+local bgFn = nil
+local bgQuietUntil = 0
 
 local COLOR_BOOT_TOTAL = 7
 
@@ -161,6 +164,18 @@ local function switchTarget(target, opts)
   activeApp = nil
   activeFn = nil
   splashCardDrawn = false
+  if IS_COLOR and bgTarget == target and bgFn ~= nil then
+    -- Background preloader already finished loadScript(); jump straight to stage 21!
+    activeFn = bgFn
+    bgFn = nil
+    bgTarget = nil
+    drawTransitionHint(TARGET_LABELS[target] or "Loading...", 0.75, false)
+    nextOpts = opts
+    stage = 21
+    return
+  end
+  bgFn = nil
+  bgTarget = nil
   -- Paint the transition card & Volt progress bar IMMEDIATELY so EdgeTX flushes it
   -- BEFORE collectgarbage() and SD-card loadScript() run on the next tick.
   drawTransitionHint(TARGET_LABELS[target] or "Loading...", 0.35, false)
@@ -187,6 +202,9 @@ local function init()
   activeTarget = "boot"
   pendingInitOpts = nil
   splashCardDrawn = false
+  bgTarget = nil
+  bgFn = nil
+  bgQuietUntil = 0
   local saved = readSavedTarget()
   nextOpts = saved and { savedTarget = saved } or nil
   loadErr = nil
@@ -236,6 +254,53 @@ local function run(event, touch)
       return 0
     end
     if r == 1 then clearOnExit() end
+    -- Silent background preloading on idle ticks (event == 0, >= 400ms after last user input)
+    -- so launching an event or toggling DIR <-> PILOT is instant with 0 loading screen!
+    if IS_COLOR and r == 0 then
+      local nowT = getTime and getTime() or 0
+      if event ~= 0 then
+        bgQuietUntil = nowT + 40
+      elseif nowT >= (bgQuietUntil or 0) and pendingInitOpts == nil then
+        if bgFn ~= nil and bgTarget ~= nil then
+          local t, fn = bgTarget, bgFn
+          bgTarget, bgFn = nil, nil
+          local ok, mod = pcall(fn, prim, netUi)
+          if ok and type(mod) == "table" then
+            colorApps[t] = mod
+          end
+          bgQuietUntil = nowT + 15
+        else
+          local hints = nil
+          if activeTarget == "boot" and activeApp.preloadHints then
+            hints = activeApp.preloadHints()
+          elseif lastMeta.canDirect then
+            if activeTarget == "rd" then hints = { "rp" }
+            elseif activeTarget == "rp" then hints = { "rd" }
+            elseif activeTarget == "pd" then hints = { "pp" }
+            elseif activeTarget == "pp" then hints = { "pd" }
+            end
+          end
+          if hints then
+            for i = 1, #hints do
+              local t = hints[i]
+              if t and not colorApps[t] then
+                -- Respect family memory budget: never preload opposite family if one is loaded
+                local isRaceT = (t == "rd" or t == "rp")
+                local hasOther = isRaceT and (colorApps.pd ~= nil or colorApps.pp ~= nil)
+                  or ((not isRaceT) and (colorApps.rd ~= nil or colorApps.rp ~= nil))
+                if not hasOther then
+                  bgTarget = t
+                  -- Inline loadScript at end of tick (EdgeTX 2.7 Lua 5.2.2 safe)
+                  local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/" .. t .. SUFFIX, "btx")
+                  if fn then bgFn = fn else bgTarget = nil end
+                  return 0
+                end
+              end
+            end
+          end
+        end
+      end
+    end
     return r
   end
 

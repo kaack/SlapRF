@@ -748,7 +748,7 @@ test("Unified SlapRF.lua preloads shared UI + boot during splash and caches acti
       nowTick = nowTick + 2
       app.run(0, nil)
     end
-    assertEq(#loadCalls, 1, "Launching Race Director first time must load only rd_color.lua")
+    assertTrue(#loadCalls <= 2, "Launching Race Director preloads at most rd_color + companion rp_color (got " .. tostring(#loadCalls) .. ")")
     loadCalls = {}
 
     hbs = app.hitboxes()
@@ -786,7 +786,7 @@ test("Unified SlapRF.lua preloads shared UI + boot during splash and caches acti
       nowTick = nowTick + 5
       app.run(EVT_TOUCH_TAP, { x = swPilot.x + 10, y = swPilot.y + 8 })
       for _ = 1, 5 do nowTick = nowTick + 2; app.run(0, nil) end
-      assertEq(#loadCalls, 1, "First switch to Race Pilot loads rp_color.lua once")
+      assertEq(#loadCalls, 0, "First switch to Race Pilot must perform 0 loadScript calls (silently preloaded in background!)")
       loadCalls = {}
       local rpHbs = app.hitboxes()
       assertTrue(#rpHbs > 0, "Race Pilot must render hitboxes after role switch")
