@@ -284,10 +284,11 @@ local function run(event, touch)
             for i = 1, #hints do
               local t = hints[i]
               if t and not colorApps[t] then
-                -- Respect family memory budget: never preload opposite family if one is loaded
+                -- On boot (Select Event), preload both Race & Practice families so whichever event
+                -- is picked opens instantly; once inside an event, switchTarget() evicts the unused family.
                 local isRaceT = (t == "rd" or t == "rp")
-                local hasOther = isRaceT and (colorApps.pd ~= nil or colorApps.pp ~= nil)
-                  or ((not isRaceT) and (colorApps.rd ~= nil or colorApps.rp ~= nil))
+                local hasOther = (activeTarget ~= "boot") and (isRaceT and (colorApps.pd ~= nil or colorApps.pp ~= nil)
+                  or ((not isRaceT) and (colorApps.rd ~= nil or colorApps.rp ~= nil)))
                 if not hasOther then
                   bgTarget = t
                   -- Inline loadScript at end of tick (EdgeTX 2.7 Lua 5.2.2 safe)

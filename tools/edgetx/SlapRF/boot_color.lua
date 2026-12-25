@@ -1964,11 +1964,12 @@ local function preloadHints()
     elseif t == "pp" then return st.isDirector and { "pp", "pd" } or { "pp" }
     end
   end
-  if step == 3 and st.seen and st.evCache and st.evCache[0] then
-    if st.evCache[0].isRace then
-      return st.isDirector and { "rd", "rp" } or { "rp" }
+  if step == 3 and st.seen then
+    local firstRace = (st.evCache and st.evCache[0] and st.evCache[0].isRace) == true
+    if st.isDirector then
+      return firstRace and { "rd", "rp", "pd", "pp" } or { "pd", "pp", "rd", "rp" }
     else
-      return st.isDirector and { "pd", "pp" } or { "pp" }
+      return firstRace and { "rp", "pp" } or { "pp", "rp" }
     end
   end
   return nil
