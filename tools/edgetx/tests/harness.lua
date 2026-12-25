@@ -164,6 +164,11 @@ function runTests()
     rxQueue = {}
     txLog = {}
     onTxPush = nil
+    if prim and prim.setMenuStyle then
+      prim.setMenuStyle("carousel")
+      prim.setMenuTheme(false, "drone")
+      prim.setMenuTheme(true, "chrono")
+    end
     local ok, err = xpcall(tc.fn, debug.traceback)
     if ok then
       passed = passed + 1

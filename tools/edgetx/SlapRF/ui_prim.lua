@@ -917,6 +917,7 @@ ensureColorMaps = function()
   colorToneMap = {
     [rgb(212, 255, 58)]  = "acc",
     [rgb(204, 255, 51)]  = "acc",
+    [rgb(8, 9, 16)]      = "ink",
     [rgb(11, 12, 15)]    = "ink",
     [rgb(243, 246, 250)] = "txt",
     [rgb(182, 192, 206)] = "sub",
@@ -932,9 +933,9 @@ ensureColorMaps = function()
     [rgb(248, 113, 113)] = "bad",
     [rgb(255, 82, 82)]   = "bad",
   }
-  cBgExact = rgb(11, 12, 15)
-  cSurfExact = rgb(21, 24, 31)
-  cSurf2Exact = rgb(31, 36, 46)
+  cBgExact = rgb(8, 9, 16)
+  cSurfExact = rgb(18, 20, 28)
+  cSurf2Exact = rgb(26, 32, 42)
   neutralBorderMap = {
     [rgb(45, 53, 66)]   = true, -- C_BORDER
     [rgb(88, 102, 124)] = true, -- C_BORD_HI
@@ -942,10 +943,11 @@ ensureColorMaps = function()
     [rgb(38, 43, 56)]   = true,
     [rgb(66, 75, 97)]   = true,
     [rgb(30, 35, 45)]   = true,
+    [rgb(26, 32, 42)]   = true,
   }
   c3Fills = {
-    trk   = rgb(11, 12, 15),
-    neu   = rgb(31, 36, 46),
+    trk   = rgb(8, 9, 16),
+    neu   = rgb(26, 32, 42),
     hi    = rgb(42, 49, 63),
     good  = rgb(18, 42, 34),
     sky   = rgb(18, 36, 48),
@@ -985,6 +987,7 @@ ensureColorMaps = function()
     [rgb(48, 20, 22)] = "bad",
     [rgb(48, 22, 26)] = "bad",
     [rgb(42, 49, 63)] = "hi",
+    [rgb(26, 32, 42)] = "neu",
     [rgb(31, 36, 46)] = "neu",
   }
   pillFgPalMap = {
@@ -1995,9 +1998,22 @@ function M.commitDirSwitchEdit(onChanged)
   if not dirSwEdit then return nil end
   local ed = dirSwEdit
   dirSwEdit = nil
-  local picked = (ed.which == "estop") and M.setDirEstopSwitch(ed.val) or M.setDirHeatSwitch(ed.val)
-  if playTone then playTone(picked == "OFF" and 880 or 1560, 45, 0, PLAY_NOW or 0) end
-  if onChanged then onChanged(ed.which, picked) end
+  local picked, toastTxt
+  if ed.which == "style" then
+    picked = M.setMenuStyle(ed.val)
+    toastTxt = "Menu Style -> " .. M.menuStyleLabel(picked)
+    if playTone then playTone(1560, 45, 0, PLAY_NOW or 0) end
+  elseif ed.which == "theme" then
+    picked = M.setMenuTheme(true, ed.val)
+    toastTxt = "Menu Theme -> " .. M.menuThemeLabel(true, picked)
+    if playTone then playTone(1560, 45, 0, PLAY_NOW or 0) end
+  else
+    picked = (ed.which == "estop") and M.setDirEstopSwitch(ed.val) or M.setDirHeatSwitch(ed.val)
+    local lbl = (ed.which == "estop") and "Emergency Stop" or "Start / Stop Heat"
+    toastTxt = (picked == "OFF") and (lbl .. " disabled") or (lbl .. " -> " .. picked)
+    if playTone then playTone(picked == "OFF" and 880 or 1560, 45, 0, PLAY_NOW or 0) end
+  end
+  if onChanged then onChanged(ed.which, picked, toastTxt) end
   return picked
 end
 
@@ -2008,12 +2024,15 @@ function M.handleDirSwitchEditEvent(event, onChanged)
     return true
   elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
     local delta = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+    local opts = (dirSwEdit.which == "style" and M.MENU_STYLE_OPTS)
+      or (dirSwEdit.which == "theme" and M.MENU_THEME_OPTS)
+      or M.DIR_SWITCH_OPTS
     local curIdx = 1
-    for i = 1, #M.DIR_SWITCH_OPTS do
-      if M.DIR_SWITCH_OPTS[i] == dirSwEdit.val then curIdx = i; break end
+    for i = 1, #opts do
+      if opts[i] == dirSwEdit.val then curIdx = i; break end
     end
-    local nxt = ((curIdx - 1 + delta) % #M.DIR_SWITCH_OPTS) + 1
-    dirSwEdit.val = M.DIR_SWITCH_OPTS[nxt]
+    local nxt = ((curIdx - 1 + delta) % #opts) + 1
+    dirSwEdit.val = opts[nxt]
     return true
   elseif event == EVT_VIRTUAL_ENTER then
     M.commitDirSwitchEdit(onChanged)
@@ -2025,7 +2044,7 @@ end
 -- Detects any logical switch activation (L01..L16) or physical switch movement while editing
 -- a Director switch row, updates the selected value live, and stays in edit mode until ENTER.
 function M.pollDirSwitchCapture()
-  if not dirSwEdit or not getValue then return false end
+  if not dirSwEdit or not getValue or (dirSwEdit.which ~= "start" and dirSwEdit.which ~= "estop") then return false end
   -- Check logical switches first so multi-switch combos (e.g. L01 = SH & SF) capture L01
   local lsBase = dirSwEdit.lsBase or {}
   for i = 1, DIR_LS_COUNT do
@@ -2148,7 +2167,331 @@ function M.drawDirSwitchBadge(x, y, w, h, spec, fgCol)
   end
 end
 
-local pilotAudioEdit = nil
+-- ================= MAIN MENU STYLE & WALLPAPER PREFERENCES =================
+local MENU_PREFS_PATH = "/LOGS/slaprf_menu.txt"
+M.MENU_STYLE_OPTS = { "carousel", "list" }
+M.MENU_THEME_OPTS = { "drone", "chrono", "waves" }
+local MENU_STYLE_LBLS = { carousel = "CAROUSEL", list = "LIST" }
+local MENU_THEME_LBLS = { drone = "DRONE", chrono = "CHRONO", waves = "WAVES" }
+local menuPrefsLoaded = false
+local menuStyleCache = "carousel"
+local menuPilotThemeCache = "drone"
+local menuDirThemeCache = "chrono"
+
+local function normMenuStyle(v)
+  return (v == "list") and "list" or "carousel"
+end
+
+local function normMenuTheme(v, def)
+  if v == "drone" or v == "chrono" or v == "waves" then return v end
+  return def or "drone"
+end
+
+local function loadMenuPrefs()
+  if menuPrefsLoaded then return end
+  menuPrefsLoaded = true
+  if not io or not io.open then return end
+  pcall(function()
+    local f = io.open(MENU_PREFS_PATH, "r")
+    if not f then return end
+    local raw = ""
+    if type(f) == "userdata" and type(f.read) == "function" then
+      raw = f:read(64) or ""
+      if type(f.close) == "function" then f:close() end
+    elseif io.read then
+      raw = io.read(f, 64) or ""
+      if io.close then io.close(f) end
+    end
+    local s, pt, dt = string.match(raw, "^%s*([%a]+)%s*,%s*([%a]+)%s*,%s*([%a]+)")
+    if s then
+      menuStyleCache = normMenuStyle(string.lower(s))
+      menuPilotThemeCache = normMenuTheme(string.lower(pt or ""), "drone")
+      menuDirThemeCache = normMenuTheme(string.lower(dt or ""), "chrono")
+    end
+  end)
+end
+
+local function saveMenuPrefs()
+  if not io or not io.open then return end
+  pcall(function()
+    local f = io.open(MENU_PREFS_PATH, "w")
+    if not f then return end
+    local out = menuStyleCache .. "," .. menuPilotThemeCache .. "," .. menuDirThemeCache
+    if type(f) == "userdata" and type(f.write) == "function" then
+      f:write(out)
+      if type(f.close) == "function" then f:close() end
+    elseif io.write then
+      io.write(f, out)
+      if io.close then io.close(f) end
+    end
+  end)
+end
+
+function M.getMenuStyle()
+  loadMenuPrefs()
+  return menuStyleCache
+end
+
+function M.setMenuStyle(val)
+  loadMenuPrefs()
+  menuStyleCache = normMenuStyle(string.lower(tostring(val or "carousel")))
+  saveMenuPrefs()
+  return menuStyleCache
+end
+
+function M.menuStyleLabel(val)
+  local v = (val ~= nil) and normMenuStyle(string.lower(tostring(val))) or M.getMenuStyle()
+  return MENU_STYLE_LBLS[v] or "CAROUSEL"
+end
+
+function M.getMenuTheme(isDirector)
+  loadMenuPrefs()
+  return isDirector and menuDirThemeCache or menuPilotThemeCache
+end
+
+function M.setMenuTheme(isDirector, val)
+  loadMenuPrefs()
+  local v = normMenuTheme(string.lower(tostring(val or "")), isDirector and "chrono" or "drone")
+  if isDirector then menuDirThemeCache = v else menuPilotThemeCache = v end
+  saveMenuPrefs()
+  return v
+end
+
+function M.menuThemeLabel(isDirector, val)
+  local v = (val ~= nil) and normMenuTheme(string.lower(tostring(val)), isDirector and "chrono" or "drone") or M.getMenuTheme(isDirector)
+  return MENU_THEME_LBLS[v] or (isDirector and "CHRONO" or "DRONE")
+end
+
+function M.drawHeroIcon(cx, cy, kind, focused, fallbackCol)
+  local suffix = focused and "_acc" or "_sub"
+  local spName = "hero_" .. tostring(kind or "flag") .. suffix
+  if M.drawSprite(spName, cx - 16, cy - 16) then return end
+  local col = fallbackCol or 0
+  lcd.drawRectangle(cx - 10, cy - 10, 20, 20, col)
+end
+
+function M.drawFloatingGlassTile(x, y, w, h, focused, C)
+  local fillCol = focused and C.SURF2 or C.SURF
+  local fillOp  = focused and 5 or 6
+  lcd.drawFilledRectangle(x + 2, y + 1, w - 4, h - 2, fillCol, fillOp)
+  lcd.drawFilledRectangle(x + 1, y + 2, 1, h - 4, fillCol, fillOp)
+  lcd.drawFilledRectangle(x + w - 2, y + 2, 1, h - 4, fillCol, fillOp)
+  local bCol = focused and C.ACCENT or (C.BORD_HI or C.BORDER)
+  local bOp  = focused and 0 or 8
+  lcd.drawFilledRectangle(x + 3, y, w - 6, 1, bCol, bOp)
+  lcd.drawFilledRectangle(x + 3, y + h - 1, w - 6, 1, bCol, bOp)
+  lcd.drawFilledRectangle(x, y + 3, 1, h - 6, bCol, bOp)
+  lcd.drawFilledRectangle(x + w - 1, y + 3, 1, h - 6, bCol, bOp)
+  local pt = lcd.drawPoint
+  if pt then
+    local cCol = focused and C.ACCENT or C.BORDER
+    pt(x + 2, y + 1, cCol); pt(x + 1, y + 2, cCol)
+    pt(x + w - 3, y + 1, cCol); pt(x + w - 2, y + 2, cCol)
+    pt(x + 2, y + h - 2, cCol); pt(x + 1, y + h - 3, cCol)
+    pt(x + w - 3, y + h - 2, cCol); pt(x + w - 2, y + h - 3, cCol)
+  end
+end
+
+-- Horizontal touch-swipe panning for Carousel Main Menu (`tab == 0`).
+-- Returns (consumed, changed) so caller can set `focusIdx = 0; uiDirty = true` on horizontal drag.
+function M.handleMainMenuTouch(stateTbl, event, touch, nItems)
+  if M.getMenuStyle() ~= "carousel" or not stateTbl or not touch or (nItems or 0) <= 3 then
+    return false, false
+  end
+  local maxStart = mmax(1, nItems - 2)
+  if EVT_TOUCH_FIRST and event == EVT_TOUCH_FIRST and touch.x and touch.y and touch.y >= 40 and touch.y <= 246 then
+    stateTbl._carDragX0 = touch.x
+    stateTbl._carDragStart0 = mmax(1, mmin(maxStart, stateTbl.carouselStart or 1))
+    stateTbl._carDragging = false
+    return false, false
+  elseif EVT_TOUCH_SLIDE and event == EVT_TOUCH_SLIDE and stateTbl._carDragX0 and touch.x then
+    local dx = touch.x - stateTbl._carDragX0
+    if mabs(dx) >= 18 then
+      stateTbl._carDragging = true
+      local delta = mfloor((-dx + (dx < 0 and 45 or -45)) / 90)
+      local nextSt = mmax(1, mmin(maxStart, (stateTbl._carDragStart0 or 1) + delta))
+      if nextSt ~= (stateTbl.carouselStart or 1) then
+        stateTbl.carouselStart = nextSt
+        stateTbl.menuTouchPanned = true
+        return true, true
+      end
+      return true, false
+    end
+  elseif (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK) or (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP) then
+    if stateTbl._carDragging then
+      stateTbl._carDragging = false
+      stateTbl._carDragX0 = nil
+      return true, false
+    end
+    stateTbl._carDragX0 = nil
+    if touch.swipeLeft or touch.swipeRight then
+      local cur = mmax(1, mmin(maxStart, stateTbl.carouselStart or 1))
+      local nxt = mmax(1, mmin(maxStart, cur + (touch.swipeLeft and 1 or -1)))
+      if nxt ~= cur then
+        stateTbl.carouselStart = nxt
+        stateTbl.menuTouchPanned = true
+        return true, true
+      end
+    end
+  end
+  return false, false
+end
+
+-- Shared Main Menu (`tab == 0`) for all 4 Color apps:
+--   - `Carousel`: 3 floating translucent glass panes over bg_{drone,chrono,waves}.png + pagination dots
+--   - `List`: single-screen overview (1-column for <=6 items; 2-column grid for 7..10 items)
+function M.drawMainMenu(ctx)
+  local C = ctx.C
+  local btns = ctx.buttons
+  local rows = ctx.rows or {}
+  local n = #rows
+  if n == 0 then return end
+  local LCD_W = ctx.LCD_W or 480
+  local stTbl = ctx.state or ctx
+  local firstIdx = #btns + 1
+  local curFoc = ctx.getFocus()
+  if curFoc == 0 and not stTbl.menuTouchPanned then
+    curFoc = firstIdx
+    ctx.setFocus(curFoc)
+  end
+  if curFoc > 0 then stTbl.menuTouchPanned = false end
+
+  if M.getMenuStyle() == "carousel" then
+    local thName = M.getMenuTheme(ctx.isDirector == true)
+    M.drawSprite("bg_" .. thName, 0, 36)
+
+    local maxStart = mmax(1, n - 2)
+    local selItem = (curFoc >= firstIdx and curFoc < firstIdx + n) and (curFoc - firstIdx + 1) or nil
+    local winStart
+    if selItem then
+      winStart = mmax(1, mmin(maxStart, selItem - 1))
+      stTbl.carouselStart = winStart
+    else
+      winStart = mmax(1, mmin(maxStart, stTbl.carouselStart or 1))
+      stTbl.carouselStart = winStart
+    end
+
+    for i = 1, n do
+      local mr = rows[i]
+      local bIdx = firstIdx + i - 1
+      local actFn = mr[3]
+      btns[bIdx] = {
+        label = mr[1],
+        bypass = mr.bypass,
+        action = function()
+          if ctx.onSelect then ctx.onSelect(bIdx, i) end
+          actFn()
+        end,
+      }
+    end
+
+    local vis = mmin(3, n)
+    local tileW = 144
+    local gap = 12
+    local totalW = vis * tileW + (vis - 1) * gap
+    local x0 = mfloor((LCD_W - totalW) / 2)
+
+    for slot = 1, vis do
+      local itemIdx = winStart + slot - 1
+      local mr = rows[itemIdx]
+      local bIdx = firstIdx + itemIdx - 1
+      local foc = (curFoc == bIdx)
+      local tx = x0 + (slot - 1) * (tileW + gap)
+      local ty = foc and 49 or 53
+      local th = foc and 164 or 156
+
+      btns[bIdx].x = tx
+      btns[bIdx].y = ty
+      btns[bIdx].w = tileW
+      btns[bIdx].h = th
+      btns[bIdx].target = mr[4]
+
+      M.drawFloatingGlassTile(tx, ty, tileW, th, foc, C)
+      local cx = tx + 72
+      M.drawHeroIcon(cx, ty + 43, mr.icon or mr[6] or "flag", foc, foc and C.ACCENT or C.TEXT2)
+      lcd.drawText(cx, ty + 84, mr[1], C.TEXT + BOLD + CENTER)
+
+      local tone = mr.tone or mr[7]
+      local mCol = (tone == "good" and C.GOOD)
+        or (tone == "accent" and C.ACCENT)
+        or (tone == "info" and (C.INFO or C.TEXT2))
+        or (tone == "pause" and (C.PAUSE or C.TEXT2))
+        or C.TEXT2
+      local monoInfo = mr[5]
+      if monoInfo then
+        local txt = (monoInfo.prefix and monoInfo.prefix ~= "") and (monoInfo.prefix .. " " .. (monoInfo.clock or "")) or (monoInfo.clock or "")
+        lcd.drawText(cx, ty + 118, txt, mCol + SMLSIZE + CENTER)
+      else
+        lcd.drawText(cx, ty + 118, tostring(mr[2] or "--"), mCol + SMLSIZE + CENTER)
+      end
+    end
+
+    -- Pagination dots (y = 228)
+    local activeDot = selItem or winStart
+    local dotStep = 12
+    local dotsW = (n - 1) * dotStep
+    local dx0 = mfloor(LCD_W / 2 - dotsW / 2)
+    for i = 1, n do
+      local dx = dx0 + (i - 1) * dotStep
+      if i == activeDot then
+        lcd.drawFilledRectangle(dx - 6, 228, 12, 4, C.ACCENT)
+      else
+        lcd.drawFilledRectangle(dx - 2, 228, 4, 4, C.BORD_HI or C.BORDER)
+      end
+    end
+    return
+  end
+
+  -- Single-screen List mode (1-column for <= 6 items; 2-column grid for 7..10 items)
+  local twoCol = (n >= 7)
+  local numRows = twoCol and mfloor((n + 1) / 2) or n
+  local compact6 = (not twoCol) and (numRows >= 6)
+  local rowY0 = compact6 and 40 or 42
+  local rowH  = compact6 and 30 or 36
+  local stepY = compact6 and 34 or 41
+  local barPad = compact6 and 5 or 7
+  local barH  = compact6 and 20 or 22
+  local rowRad = compact6 and 6 or 7
+  local colW  = twoCol and 228 or (LCD_W - 16)
+
+  for i = 1, n do
+    local mr = rows[i]
+    local col = twoCol and ((i - 1) % 2) or 0
+    local rIdx = twoCol and mfloor((i - 1) / 2) or (i - 1)
+    local rx = 8 + col * 236
+    local ry = rowY0 + rIdx * stepY
+    local bIdx = firstIdx + i - 1
+    local actFn = mr[3]
+    local titleTxt, badgeTxt, monoInfo = mr[1], mr[2], mr[5]
+    local tone = mr.tone or mr[7]
+    local bCol = (tone == "good" and C.GOOD) or C.TEXT2
+    local function paintRow(foc)
+      ctx.drawBox(rx, ry, colW, rowH, foc and C.SURF2 or C.SURF, foc and C.SURF2 or C.SURF, rowRad)
+      lcd.drawFilledRectangle(rx + 6, ry + barPad, 3, barH, foc and C.ACCENT or C.SURF2)
+      lcd.drawText(rx + 16, M.vcenter(ry, rowH, FH_STD), titleTxt, C.TEXT + BOLD)
+      if monoInfo and not twoCol then
+        local my = M.vcenter(ry, rowH, FH_SML)
+        local cw = M.drawMonoText(rx + colW - 12, my, monoInfo.clock, 8, 5, bCol + SMLSIZE, true)
+        lcd.drawText(rx + colW - 12 - cw - 6, my, monoInfo.prefix, bCol + RIGHT + SMLSIZE)
+      elseif monoInfo then
+        lcd.drawText(rx + colW - 12, M.vcenter(ry, rowH, FH_SML), monoInfo.prefix or badgeTxt, bCol + RIGHT + SMLSIZE)
+      else
+        lcd.drawText(rx + colW - 12, M.vcenter(ry, rowH, FH_SML), badgeTxt, bCol + RIGHT + SMLSIZE)
+      end
+    end
+    btns[bIdx] = {
+      x = rx, y = ry, w = colW, h = rowH,
+      label = titleTxt, target = mr[4], bypass = mr.bypass, repaint = paintRow,
+      action = function()
+        if ctx.onSelect then ctx.onSelect(bIdx, i) end
+        actFn()
+      end,
+    }
+    paintRow(curFoc == bIdx)
+  end
+end
+
+local pilotSetEdit = nil
 local LAP_AUDIO_LBLS = { [0] = "OFF", [1] = "BEEP", [2] = "VOICE" }
 
 function M.lapAudioLabel(mode)
@@ -2157,30 +2500,57 @@ function M.lapAudioLabel(mode)
 end
 
 function M.isPilotSettingsEditing()
-  return pilotAudioEdit ~= nil
+  return pilotSetEdit ~= nil
 end
 
 function M.cancelPilotSettingsEdit()
-  pilotAudioEdit = nil
+  pilotSetEdit = nil
+end
+
+local function commitPilotSettingEdit(onChanged)
+  if not pilotSetEdit then return end
+  local ed = pilotSetEdit
+  pilotSetEdit = nil
+  local toastTxt
+  if ed.which == "audio" then
+    local v = ed.val
+    M.setLapAudioMode(v)
+    if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
+    elseif v == 2 then M.announceLap(1243, 0, 1) end
+    toastTxt = "Lap Audio -> " .. M.lapAudioLabel(v)
+    if onChanged then onChanged(v, toastTxt, "audio") end
+  elseif ed.which == "style" then
+    local v = M.setMenuStyle(ed.val)
+    if playTone then playTone(1560, 45, 0, PLAY_NOW or 0) end
+    toastTxt = "Menu Style -> " .. M.menuStyleLabel(v)
+    if onChanged then onChanged(v, toastTxt, "style") end
+  elseif ed.which == "theme" then
+    local v = M.setMenuTheme(false, ed.val)
+    if playTone then playTone(1560, 45, 0, PLAY_NOW or 0) end
+    toastTxt = "Menu Theme -> " .. M.menuThemeLabel(false, v)
+    if onChanged then onChanged(v, toastTxt, "theme") end
+  end
 end
 
 function M.handlePilotSettingsEvent(event, onChanged, onClose)
-  if not pilotAudioEdit then return false end
+  if not pilotSetEdit then return false end
   if event == EVT_VIRTUAL_EXIT then
-    pilotAudioEdit = nil
+    pilotSetEdit = nil
     if onClose then onClose() end
     return true
   elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
     local dir = (event == EVT_VIRTUAL_NEXT) and 1 or -1
-    pilotAudioEdit.val = (pilotAudioEdit.val + dir) % 3
+    if pilotSetEdit.which == "audio" then
+      pilotSetEdit.val = (pilotSetEdit.val + dir) % 3
+    else
+      local opts = (pilotSetEdit.which == "style") and M.MENU_STYLE_OPTS or M.MENU_THEME_OPTS
+      local curIdx = 1
+      for i = 1, #opts do if opts[i] == pilotSetEdit.val then curIdx = i; break end end
+      pilotSetEdit.val = opts[((curIdx - 1 + dir) % #opts) + 1]
+    end
     return true
   elseif event == EVT_VIRTUAL_ENTER then
-    local v = pilotAudioEdit.val
-    pilotAudioEdit = nil
-    M.setLapAudioMode(v)
-    if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
-    elseif v == 2 then M.announceLap(1243, 0, 1) end
-    if onChanged then onChanged(v) end
+    commitPilotSettingEdit(onChanged)
     return true
   end
   return false
@@ -2190,59 +2560,63 @@ function M.drawPilotSettings(ctx)
   local C = ctx.C
   local btns = ctx.buttons
   ctx.addBackBtn(8, 5, 34, 26, function()
-    pilotAudioEdit = nil
+    pilotSetEdit = nil
     if ctx.onBack then ctx.onBack() end
   end)
   if btns[#btns] then btns[#btns].isBack = true end
   lcd.drawText(50, M.vcenter(0, 36, FH_STD), ctx.title or "Settings", C.TEXT + BOLD)
 
   local curMode = M.getLapAudioMode()
-  local isEd = (pilotAudioEdit ~= nil)
-  local dispMode = isEd and pilotAudioEdit.val or curMode
-  local dispLbl = M.lapAudioLabel(dispMode)
-  if isEd then
+  if pilotSetEdit then
     ctx.drawPill(358, 6, 114, 24, "ROLL WHEEL", C.ACCENT, C.ACC_BG or C.SURF2, C.ACCENT, C.SURF)
   else
     local active = (curMode > 0)
-    ctx.drawPill(380, 6, 92, 24, dispLbl, active and C.GOOD or C.TEXT2, active and C.GOOD_BG or C.SURF2, active and C.GOOD_BORD or C.BORDER, C.SURF)
+    ctx.drawPill(380, 6, 92, 24, M.lapAudioLabel(curMode), active and C.GOOD or C.TEXT2, active and C.GOOD_BG or C.SURF2, active and C.GOOD_BORD or C.BORDER, C.SURF)
   end
 
-  local cardY, rowH = 44, 34
-  ctx.drawBox(8, cardY, LCD_W - 16, 12 + rowH, C.SURF, C.BORDER, 8)
-  if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
-  local ry = cardY + 6
-  local rIdx = #btns + 1
-  local function paintRow(foc)
-    local showFoc = foc and (not isEd)
-    local rBg = showFoc and C.SURF2 or C.SURF
-    lcd.drawFilledRectangle(9, ry, LCD_W - 18, rowH, rBg)
-    if isEd or showFoc then lcd.drawFilledRectangle(14, ry + 7, 3, rowH - 14, C.ACCENT) end
-    lcd.drawText(34, M.vcenter(ry, rowH, FH_STD), "Lap Audio", C.TEXT + BOLD)
-    local vBg = isEd and (C.ACC_BG or C.SURF2) or C.SURF2
-    local vBd = isEd and C.ACCENT or (C.BORD_HI or C.BORDER)
-    local vFg = isEd and C.ACCENT or (dispMode > 0 and C.TEXT or C.MUTED)
-    ctx.drawBox(372, ry + 5, 86, 24, vBg, vBd, 5, rBg)
-    lcd.drawText(372 + 43, M.vcenter(ry + 5, 24, FH_SML), dispLbl, vFg + CENTER + SMLSIZE)
-  end
-  btns[rIdx] = {
-    x = 12, y = ry, w = LCD_W - 24, h = rowH,
-    label = "Lap Audio", target = "PILOT_SET_AUDIO",
-    repaint = (not isEd) and paintRow or nil,
-    action = function()
-      if pilotAudioEdit then
-        local v = pilotAudioEdit.val
-        pilotAudioEdit = nil
-        M.setLapAudioMode(v)
-        if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
-        elseif v == 2 then M.announceLap(1243, 0, 1) end
-        if ctx.onChanged then ctx.onChanged(v) end
-      else
-        pilotAudioEdit = { val = M.getLapAudioMode() }
-      end
-      if ctx.onEditToggle then ctx.onEditToggle() end
-    end,
+  local rows = {
+    { which = "audio", title = "Lap Audio",  cur = curMode,                 fmt = function(v) return M.lapAudioLabel(v) end,         active = function(v) return v > 0 end, tgt = "PILOT_SET_AUDIO" },
+    { which = "style", title = "Menu Style", cur = M.getMenuStyle(),        fmt = function(v) return M.menuStyleLabel(v) end,        active = function() return true end,   tgt = "PILOT_SET_STYLE" },
+    { which = "theme", title = "Menu Theme", cur = M.getMenuTheme(false),   fmt = function(v) return M.menuThemeLabel(false, v) end, active = function() return true end,   tgt = "PILOT_SET_THEME" },
   }
-  paintRow(ctx.getFocus() == rIdx)
+
+  local cardY, rowH = 44, 34
+  ctx.drawBox(8, cardY, LCD_W - 16, 12 + #rows * rowH, C.SURF, C.BORDER, 8)
+  if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
+  for i = 1, #rows do
+    local r = rows[i]
+    local ry = cardY + 6 + (i - 1) * rowH
+    local isEd = (pilotSetEdit ~= nil and pilotSetEdit.which == r.which)
+    local dispVal = isEd and pilotSetEdit.val or r.cur
+    local dispLbl = r.fmt(dispVal)
+    local rIdx = #btns + 1
+    local function paintRow(foc)
+      local showFoc = foc and (pilotSetEdit == nil)
+      local rBg = showFoc and C.SURF2 or C.SURF
+      lcd.drawFilledRectangle(9, ry, LCD_W - 18, rowH, rBg)
+      if isEd or showFoc then lcd.drawFilledRectangle(14, ry + 7, 3, rowH - 14, C.ACCENT) end
+      lcd.drawText(34, M.vcenter(ry, rowH, FH_STD), r.title, C.TEXT + BOLD)
+      local vBg = isEd and (C.ACC_BG or C.SURF2) or C.SURF2
+      local vBd = isEd and C.ACCENT or (C.BORD_HI or C.BORDER)
+      local vFg = isEd and C.ACCENT or (r.active(dispVal) and C.TEXT or C.MUTED)
+      ctx.drawBox(358, ry + 5, 100, 24, vBg, vBd, 5, rBg)
+      lcd.drawText(358 + 50, M.vcenter(ry + 5, 24, FH_SML), dispLbl, vFg + CENTER + SMLSIZE)
+    end
+    btns[rIdx] = {
+      x = 12, y = ry, w = LCD_W - 24, h = rowH,
+      label = r.title, target = r.tgt,
+      repaint = (pilotSetEdit == nil) and paintRow or nil,
+      action = function()
+        if pilotSetEdit and pilotSetEdit.which == r.which then
+          commitPilotSettingEdit(ctx.onChanged)
+        else
+          pilotSetEdit = { which = r.which, val = r.cur }
+        end
+        if ctx.onEditToggle then ctx.onEditToggle() end
+      end,
+    }
+    paintRow(ctx.getFocus() == rIdx)
+  end
 end
 
 function M.drawDirSwitchSettings(ctx)
@@ -2255,19 +2629,26 @@ function M.drawDirSwitchSettings(ctx)
   if btns[#btns] then btns[#btns].isBack = true end
   lcd.drawText(50, M.vcenter(0, 36, FH_STD), ctx.title or "Director Settings", C.TEXT + BOLD)
 
+  local hideSw = (ctx.hideSwitches == true)
   local startSw = M.getDirHeatSwitch()
   local estopSw = M.getDirEstopSwitch()
-  local anyOn = (startSw ~= "OFF") or (estopSw ~= "OFF")
+  local anyOn = (not hideSw) and ((startSw ~= "OFF") or (estopSw ~= "OFF"))
   if dirSwEdit then
-    ctx.drawPill(358, 6, 114, 24, "FLIP SWITCH", C.ACCENT, C.ACC_BG or C.SURF2, C.ACCENT, C.SURF)
+    local edPill = (dirSwEdit.which == "start" or dirSwEdit.which == "estop") and "FLIP SWITCH" or "ROLL WHEEL"
+    ctx.drawPill(358, 6, 114, 24, edPill, C.ACCENT, C.ACC_BG or C.SURF2, C.ACCENT, C.SURF)
+  elseif hideSw then
+    ctx.drawPill(372, 6, 100, 24, M.menuStyleLabel(), C.TEXT2, C.SURF2, C.BORDER, C.SURF)
   else
     ctx.drawPill(380, 6, 92, 24, anyOn and "ACTIVE" or "OFF", anyOn and C.GOOD or C.TEXT2, anyOn and C.GOOD_BG or C.SURF2, anyOn and C.GOOD_BORD or C.BORDER, C.SURF)
   end
 
-  local rows = {
-    { which = "start", title = "Start / Stop Heat", val = startSw, tgt = "DIR_SW_START" },
-    { which = "estop", title = "Emergency Stop",    val = estopSw, tgt = "DIR_SW_ESTOP" },
-  }
+  local rows = {}
+  if not hideSw then
+    rows[#rows + 1] = { which = "start", title = "Start / Stop Heat", val = startSw, tgt = "DIR_SW_START", isSw = true }
+    rows[#rows + 1] = { which = "estop", title = "Emergency Stop",    val = estopSw, tgt = "DIR_SW_ESTOP", isSw = true }
+  end
+  rows[#rows + 1] = { which = "style", title = "Menu Style", val = M.getMenuStyle(),    tgt = "DIR_SET_STYLE", fmt = function(v) return M.menuStyleLabel(v) end }
+  rows[#rows + 1] = { which = "theme", title = "Menu Theme", val = M.getMenuTheme(true), tgt = "DIR_SET_THEME", fmt = function(v) return M.menuThemeLabel(true, v) end }
 
   -- Single clean container card matching Track Rules (tab == 7)
   local cardY, rowH = 44, 34
@@ -2278,14 +2659,17 @@ function M.drawDirSwitchSettings(ctx)
     local ry = cardY + 6 + (i - 1) * rowH
     local isEd = (dirSwEdit ~= nil and dirSwEdit.which == r.which)
     local dispVal = isEd and dirSwEdit.val or r.val
-    local isSet = (dispVal ~= "OFF")
     local rIdx = #btns + 1
     local function paintVal(valStr, editing, outerBg)
       local vBg = editing and (C.ACC_BG or C.SURF2) or C.SURF2
       local vBd = editing and C.ACCENT or (C.BORD_HI or C.BORDER)
-      local vFg = editing and C.ACCENT or (valStr ~= "OFF" and C.TEXT or C.MUTED)
-      ctx.drawBox(372, ry + 5, 86, 24, vBg, vBd, 5, outerBg)
-      M.drawDirSwitchBadge(372, ry + 5, 86, 24, valStr, vFg)
+      local vFg = editing and C.ACCENT or ((not r.isSw or valStr ~= "OFF") and C.TEXT or C.MUTED)
+      ctx.drawBox(358, ry + 5, 100, 24, vBg, vBd, 5, outerBg)
+      if r.isSw then
+        M.drawDirSwitchBadge(358, ry + 5, 100, 24, valStr, vFg)
+      else
+        lcd.drawText(358 + 50, M.vcenter(ry + 5, 24, FH_SML), r.fmt(valStr), vFg + CENTER + SMLSIZE)
+      end
     end
     local function paintRow(foc)
       local showFoc = foc and (dirSwEdit == nil)
@@ -2302,8 +2686,10 @@ function M.drawDirSwitchSettings(ctx)
       action = function()
         if dirSwEdit and dirSwEdit.which == r.which then
           M.commitDirSwitchEdit(ctx.onChanged)
-        else
+        elseif r.isSw then
           M.beginDirSwitchEdit(r.which)
+        else
+          dirSwEdit = { which = r.which, val = r.val }
         end
         if ctx.onEditToggle then ctx.onEditToggle() end
       end,

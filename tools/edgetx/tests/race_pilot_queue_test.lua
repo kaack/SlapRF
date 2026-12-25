@@ -330,10 +330,15 @@ test("Schedule tab matches bright white font on staged/re-staged rows, flips but
   nowTick = nowTick + 20
   rd.run(0, nil)
 
-  -- Open Schedule card on Race Director landing menu
+  -- Open Schedule card on Race Director landing menu (scroll carousel until Schedule tile is visible)
   local schedCard = nil
-  for _, b in ipairs(rd.hitboxes()) do
-    if b.label == "Schedule" then schedCard = b; break end
+  for _ = 1, 6 do
+    for _, b in ipairs(rd.hitboxes()) do
+      if b.x and b.label == "Schedule" then schedCard = b; break end
+    end
+    if schedCard then break end
+    nowTick = nowTick + 2
+    rd.run(EVT_VIRTUAL_NEXT, nil)
   end
   assertTrue(schedCard ~= nil, "expected Schedule menu card")
   nowTick = nowTick + 20

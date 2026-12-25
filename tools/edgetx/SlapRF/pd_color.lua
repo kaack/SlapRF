@@ -96,6 +96,7 @@ local function navTo(nextTab, replace)
     tab = nextTab
     listActive = nil
     ruleEdit = nil
+    _P.cancelDirSwitchEdit()
     if nextTab ~= 2 then
       chanEditPilot = nil
       rosterEditSlot = nil
@@ -126,6 +127,7 @@ local function goBack()
   lapReturnPilot = nil
   rosterEditSlot = nil
   ruleEdit = nil
+  _P.cancelDirSwitchEdit()
   if tab == 0 then
     focusIdx = (savedMenuFocus and savedMenuFocus > 0) and savedMenuFocus or (IS_COLOR and 0 or 1)
   else
@@ -1962,6 +1964,7 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+    lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     local foot = total > 0
       and string.format("Showing %d-%d of %d sessions  |  Roll wheel to browse  |  ENTER selects", sc + 1, math.min(total, sc + 3), total)
       or "Enable Director on your pilot in the SlapRF app to manage a session"
@@ -2011,6 +2014,7 @@ local function drawColorWizardScreen(now)
       end, true, "DIR_NOT_ME", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+      lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 1: Confirm your pilot identity or switch pilot", C_MUTED + SMLSIZE)
       return
     end
@@ -2132,6 +2136,7 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+    lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     local foot = total > 0
       and string.format("Showing %d-%d of %d pilots  |  %s", sc + 1, sc + visCount, total, (listActive == "claim") and "ENTER select  |  RTN exit list" or "ENTER list to scroll")
       or "Step 2: Select your pilot slot if flying, or tap Director Only"
@@ -2372,6 +2377,7 @@ local function drawColorUI(now)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
+  lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
   lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   if wifiMgr.open then
@@ -2437,11 +2443,12 @@ local function drawColorUI(now)
 
     local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 10) or "DIR ONLY"
     local runMono = (st.running or st.paused or (st.clockSec or 0) > 0) and { prefix = st.running and "LIVE" or "PAUSED", clock = fmtClockLive(now) } or nil
+    local runTone = st.running and "good" or (st.paused and "pause" or nil)
     local menuRows = {
-      { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec, st.rfSensPct), function() ruleEdit = nil; navTo(4) end, "MENU_TRACK" },
-      { "Pilots",   tostring(st.pilotTotal or 0) .. " PILOTS",                        function() navTo(2) end, "MENU_PILOTS" },
-      { "Run",      runMono and "" or "READY",                                        function() navTo(1) end, "MENU_RUN", runMono },
-      { "Laps",     st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() lapReturnPilot = nil; lapFilterSlot = nil; lapMenuScroll = 0; navTo(3) end, "MENU_LAPS" },
+      { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec, st.rfSensPct), function() ruleEdit = nil; navTo(4) end, "MENU_TRACK", nil, "track", nil, bypass = true },
+      { "Pilots",   tostring(st.pilotTotal or 0) .. " PILOTS",                        function() navTo(2) end, "MENU_PILOTS", nil, "pilots", nil, bypass = true },
+      { "Run",      runMono and "" or "READY",                                        function() navTo(1) end, "MENU_RUN", runMono, "stopwatch", runTone, bypass = true },
+      { "Laps",     st.totalLaps > 0 and (tostring(st.totalLaps) .. " LAPS") or "--", function() lapReturnPilot = nil; lapFilterSlot = nil; lapMenuScroll = 0; navTo(3) end, "MENU_LAPS", nil, "laps", nil, bypass = true },
       { "Signals",  "LIVE RF", function()
           if not st.sigMod then
             local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
@@ -2451,31 +2458,17 @@ local function drawColorUI(now)
             if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
           end
           navTo(6)
-        end, "MENU_SIGNALS" },
-      { "Profile",  profBadge,                                                        function() navTo(5) end, "MENU_PROFILE" },
+        end, "MENU_SIGNALS", nil, "signals", "accent", bypass = true },
+      { "Settings", _P.menuStyleLabel(),                                              function() _P.cancelDirSwitchEdit(); navTo(7) end, "MENU_SETTINGS", nil, "sliders", nil, bypass = true },
+      { "Profile",  profBadge,                                                        function() navTo(5) end, "MENU_PROFILE", nil, "profile", nil, bypass = true },
     }
-    if focusIdx == 0 then focusIdx = #buttons + 1 end
-    for i = 1, #menuRows do
-      local mr = menuRows[i]
-      local ry = 40 + (i - 1) * 34
-      local idx = #buttons + 1
-      local actFn = mr[3]
-      local titleTxt, badgeTxt, monoInfo = mr[1], mr[2], mr[5]
-      local function paintRow(foc)
-        drawBox(8, ry, LCD_W - 16, 30, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 6)
-        lcd.drawFilledRectangle(14, ry + 5, 3, 20, foc and C_ACCENT or C_SURF2)
-        lcd.drawText(24, vcenter(ry, 30, FH_STD), titleTxt, C_TEXT + BOLD)
-        if monoInfo then
-          local my = vcenter(ry, 30, FH_SML)
-          local cw = _P.drawMonoText(LCD_W - 20, my, monoInfo.clock, 8, 5, C_TEXT2 + SMLSIZE, true)
-          lcd.drawText(LCD_W - 20 - cw - 6, my, monoInfo.prefix, C_TEXT2 + RIGHT + SMLSIZE)
-        else
-          lcd.drawText(LCD_W - 20, vcenter(ry, 30, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
-        end
-      end
-      buttons[idx] = { x = 8, y = ry, w = LCD_W - 16, h = 30, label = titleTxt, target = mr[4], action = function() savedMenuFocus = idx; actFn() end, bypass = true, repaint = paintRow }
-      paintRow(focusIdx == idx)
-    end
+    st.menuTotal = #menuRows
+    _P.drawMainMenu({
+      LCD_W = LCD_W, isDirector = true, state = st, rows = menuRows,
+      buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox, onSelect = function(bIdx) savedMenuFocus = bIdx end,
+      C = { BG=C_BG, SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, PAUSE=C_PAUSE, INFO=C_SEM.revFg },
+    })
 
   elseif tab == 1 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
@@ -4180,19 +4173,37 @@ local function drawColorUI(now)
         end,
       })
     end
+  elseif tab == 7 then
+    _P.drawDirSwitchSettings({
+      title = "Settings",
+      hideSwitches = true,
+      buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox, drawPill = drawPill, onBack = goBack,
+      addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, true, "BACK", true, 6, C_SURF) end,
+      onEditToggle = function() uiDirty = true end,
+      onChanged = function(which, sw, toastTxt)
+        if toastTxt then setToast(toastTxt, 140) end
+        uiDirty = true
+      end,
+      C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD },
+    })
   end
 
   if tab ~= 6 then
     local focLap = (tab == 3 and lapFilterSlot ~= nil and listActive == "laps" and buttons[focusIdx] and buttons[focusIdx].lap) or nil
     local scrHint = (focLap ~= nil and focLap.scratched == true)
+    local dirSwEditing = (tab == 7 and _P.isDirSwitchEditing())
     local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
       or (ruleEdit and "Roll jog wheel to adjust  |  ENTER saves  |  RTN cancels"
-        or (scrHint and "Hold ENT to delete"
-          or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
-            or (tab == 5 and "Director Profile  |  Back chevron or RTN returns to menu"
-              or "Practice Director  |  Back chevron or RTN returns to menu"))))
+        or (dirSwEditing and "Roll jog wheel to adjust  |  ENTER saves  |  RTN cancels"
+          or (scrHint and "Hold ENT to delete"
+            or (tab == 0 and "Select a section above  |  Back or RTN returns to Events"
+              or (tab == 5 and "Director Profile  |  Back chevron or RTN returns to menu"
+                or (tab == 7 and "Settings  |  Back chevron or RTN returns to menu"
+                  or "Practice Director  |  Back chevron or RTN returns to menu"))))))
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
-    lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or ruleEdit or scrHint) and C_ACCENT or C_MUTED) + SMLSIZE)
+    lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
+    lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or ruleEdit or dirSwEditing or scrHint) and C_ACCENT or C_MUTED) + SMLSIZE)
   end
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal(now)
@@ -4429,6 +4440,15 @@ local function handleEvents(event, touch)
       return false
     end
   end
+  if tab == 7 and _P.isDirSwitchEditing() and not kbMode and not wifiMgr.open and not wizMode then
+    if _P.handleDirSwitchEditEvent(event, function(which, sw, toastTxt)
+      if toastTxt then setToast(toastTxt, 140) end
+      uiDirty = true
+    end) then
+      uiDirty = true
+      return false
+    end
+  end
   if ruleEdit then
     if event == EVT_VIRTUAL_EXIT then
       ruleEdit = nil
@@ -4627,8 +4647,16 @@ local function handleEvents(event, touch)
     return false
   end
   if not wifiMgr.open and not kbMode and not wizMode and not isDiscoveringInitial() then
-    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then listActive = nil; navTo((tab >= 5 or tab == 0) and 1 or (tab + 1), true); return false end
-    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then listActive = nil; navTo((tab <= 1) and 5 or (tab - 1), true); return false end
+    local PD_TABS = { 4, 2, 1, 3, 6, 7, 5 }
+    local function stepPdTab(dir)
+      local pos = 0
+      for i = 1, #PD_TABS do if PD_TABS[i] == tab then pos = i; break end end
+      local nxt = (pos == 0) and (dir > 0 and PD_TABS[1] or PD_TABS[#PD_TABS]) or PD_TABS[((pos - 1 + dir) % #PD_TABS) + 1]
+      listActive = nil; chanEditPilot = nil; rosterEditSlot = nil; ruleEdit = nil; _P.cancelDirSwitchEdit()
+      navTo(nxt, true)
+    end
+    if EVT_VIRTUAL_NEXT_PAGE and event == EVT_VIRTUAL_NEXT_PAGE then stepPdTab(1); return false end
+    if EVT_VIRTUAL_PREV_PAGE and event == EVT_VIRTUAL_PREV_PAGE then stepPdTab(-1); return false end
   end
 
   -- Live finger-drag swipe scrolling for all scrollable Practice Director lists
@@ -4642,6 +4670,10 @@ local function handleEvents(event, touch)
         curSc, maxSc, rH, minY, maxY = wiz.claimScroll or 0, math.max(0, (wiz.claimTotal or 0) - 5), 29, 72, 228
         applySc = function(n) wiz.claimScroll = n; lastPollTick = 0 end
       end
+    elseif tab == 0 then
+      local consumed, changed = _P.handleMainMenuTouch(st, event, touch, st.menuTotal or 7)
+      if changed then focusIdx = 0; uiDirty = true end
+      if consumed then return false end
     elseif tab == 1 then
       curSc, maxSc, rH, minY, maxY = st.pilotScroll or 0, math.max(0, (st.pilotTotal or 0) - 6), 28, 72, 242
       applySc = function(n) st.pilotScroll = n; lastPollTick = 0 end
@@ -5003,11 +5035,11 @@ end
 
 local function init(opts)
   if IS_COLOR then
-    C_BG        = rgb(11, 12, 15)
-    C_SURF      = rgb(21, 24, 31)
-    C_SURF2     = rgb(31, 36, 46)
+    C_BG        = rgb(8, 9, 16)
+    C_SURF      = rgb(18, 20, 28)
+    C_SURF2     = rgb(26, 32, 42)
     C_SURF3     = rgb(42, 49, 63)
-    C_ACT_SEC   = rgb(31, 36, 46)
+    C_ACT_SEC   = rgb(26, 32, 42)
     C_BORDER    = rgb(45, 53, 66)
     C_BORD_HI   = rgb(88, 102, 124)
     C_BORD_SEC  = rgb(88, 102, 124)
@@ -5016,7 +5048,7 @@ local function init(opts)
     C_TEXT2     = rgb(182, 192, 206)
     C_MUTED     = rgb(116, 127, 145)
     C_ACCENT    = rgb(212, 255, 58)
-    C_ACC_INK   = rgb(11, 12, 15)
+    C_ACC_INK   = rgb(8, 9, 16)
     C_ACC_BG    = rgb(38, 48, 22)
     C_ACC_BORD  = rgb(120, 150, 34)
     C_GOOD      = rgb(52, 211, 153)
@@ -5026,12 +5058,12 @@ local function init(opts)
     C_PAUSE_BG  = rgb(28, 30, 52)
     C_PAUSE_BORD = rgb(78, 84, 148)
     C_WARN      = rgb(251, 191, 36)
-    C_WARN_BG   = rgb(31, 36, 46)
+    C_WARN_BG   = rgb(26, 32, 42)
     C_BAD       = rgb(248, 113, 113)
     C_BAD_BG    = rgb(48, 22, 26)
     C_BAD_BORD  = rgb(138, 52, 60)
     C_DIS_BG    = rgb(16, 18, 23)
-    C_DIS_BORD  = rgb(31, 36, 46)
+    C_DIS_BORD  = rgb(26, 32, 42)
     C_DIS_TEXT  = rgb(72, 80, 94)
     C_SEM.revFg = rgb(125, 211, 252)
     C_SEM.revBg = rgb(18, 36, 48)

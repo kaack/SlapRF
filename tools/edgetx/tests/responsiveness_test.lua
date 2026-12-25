@@ -114,10 +114,14 @@ test("Button activation plays a click and Back is reachable with the jog wheel",
   local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
   rp.init({ unified = true, canDirect = true, mySlot = 9, myName = "OneEye" })
   rp.run(0, nil)
-  -- Open the Profile row from the landing menu via the wheel
-  local hb = rp.hitboxes()
+  -- Open the Profile tile from the landing menu (scroll carousel until MENU_PROFILE is visible)
   local prof
-  for _, b in ipairs(hb) do if b.target == "MENU_PROFILE" then prof = b end end
+  for _ = 1, 6 do
+    for _, b in ipairs(rp.hitboxes()) do if b.x and b.target == "MENU_PROFILE" then prof = b; break end end
+    if prof then break end
+    nowTick = nowTick + 2
+    rp.run(EVT_VIRTUAL_NEXT, nil)
+  end
   assertTrue(prof ~= nil, "MENU_PROFILE row expected")
   tones = 0
   nowTick = nowTick + 5
@@ -237,13 +241,20 @@ test("Track Gates & Rules render within tight pixel budget and use <10 LVGL ops 
   rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
   rd.run(0, nil)
 
-  -- Main Menu jog-wheel step must use partial repaint (<= 10 LVGL ops, no full 480x272 wipe)
+  -- Carousel Main Menu step stays well inside 135 LVGL watchdog budget; List mode step partial-repaints in <= 10 LVGL ops
+  nowTick = nowTick + 5
+  local carStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
+  assertTrue(carStep.lvgl > 0 and carStep.lvgl <= 90, "carousel wheel step must stay well inside 135 LVGL budget (got lvgl=" .. tostring(carStep.lvgl) .. ")")
+  prim.setMenuStyle("list")
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  rd.run(0, nil)
   nowTick = nowTick + 5
   local menuStep = measureLcdOps(function() rd.run(EVT_VIRTUAL_NEXT, nil) end)
-  assertTrue(menuStep.lvgl > 0 and menuStep.lvgl <= 10, "menu wheel step must partial-repaint (got lvgl=" .. tostring(menuStep.lvgl) .. ")")
-  assertTrue(menuStep.pixels < 80000, "menu wheel step must only repaint 2 rows, not full 480x272 screen (got px=" .. tostring(menuStep.pixels) .. ")")
-  nowTick = nowTick + 5
-  rd.run(EVT_VIRTUAL_PREV, nil) -- back to Track row
+  assertTrue(menuStep.lvgl > 0 and menuStep.lvgl <= 10, "list menu wheel step must partial-repaint (got lvgl=" .. tostring(menuStep.lvgl) .. ")")
+  assertTrue(menuStep.pixels < 80000, "list menu wheel step must only repaint 2 rows, not full 480x272 screen (got px=" .. tostring(menuStep.pixels) .. ")")
+  prim.setMenuStyle("carousel")
+  rd.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  rd.run(0, nil)
 
   -- Enter Track BEFORE Track telemetry arrives (#tList == 0 on frame 1), then deliver 4 timers on frame 2
   nowTick = nowTick + 5
@@ -403,9 +414,13 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
   rd.run(0, nil)
 
   -- 1) Navigate to Schedule (MENU_HEATS)
-  local hbs = rd.hitboxes()
   local schedRow
-  for _, b in ipairs(hbs) do if b.target == "MENU_HEATS" then schedRow = b; break end end
+  for _ = 1, 6 do
+    for _, b in ipairs(rd.hitboxes()) do if b.x and b.target == "MENU_HEATS" then schedRow = b; break end end
+    if schedRow then break end
+    nowTick = nowTick + 2
+    rd.run(EVT_VIRTUAL_NEXT, nil)
+  end
   assertTrue(schedRow ~= nil, "expected MENU_HEATS on Open Qualifier RD menu")
   nowTick = nowTick + 5
   rd.run(EVT_TOUCH_TAP, { x = schedRow.x + 30, y = schedRow.y + 12 })
@@ -446,9 +461,13 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
   -- 2) Return to Menu and open Pilots Roster (tab == 5)
   nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
   nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
-  hbs = rd.hitboxes()
   local pilRow
-  for _, b in ipairs(hbs) do if b.target == "MENU_PILOTS" then pilRow = b; break end end
+  for _ = 1, 6 do
+    for _, b in ipairs(rd.hitboxes()) do if b.x and b.target == "MENU_PILOTS" then pilRow = b; break end end
+    if pilRow then break end
+    nowTick = nowTick + 2
+    rd.run(EVT_VIRTUAL_PREV, nil)
+  end
   assertTrue(pilRow ~= nil, "expected MENU_PILOTS")
   nowTick = nowTick + 5
   rd.run(EVT_TOUCH_TAP, { x = pilRow.x + 30, y = pilRow.y + 12 })
@@ -486,9 +505,13 @@ test("RD Schedule, Pilots Roster, and Queue do 0 idle redraws across multi-chunk
   nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
   nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
   nowTick = nowTick + 4; rd.run(EVT_VIRTUAL_EXIT, nil)
-  hbs = rd.hitboxes()
   local qRow
-  for _, b in ipairs(hbs) do if b.target == "MENU_QUEUE" then qRow = b; break end end
+  for _ = 1, 6 do
+    for _, b in ipairs(rd.hitboxes()) do if b.x and b.target == "MENU_QUEUE" then qRow = b; break end end
+    if qRow then break end
+    nowTick = nowTick + 2
+    rd.run(EVT_VIRTUAL_NEXT, nil)
+  end
   assertTrue(qRow ~= nil, "expected MENU_QUEUE")
   nowTick = nowTick + 5
   rd.run(EVT_TOUCH_TAP, { x = qRow.x + 30, y = qRow.y + 12 })
@@ -884,9 +907,13 @@ test("RD Home Menu background pre-warms Track, Roster, Queue, and Schedule cache
   assertTrue(polledTargets["1D:01"] == true, "Home menu must pre-warm Schedule heat 1 (1D:01)")
 
   -- Now tap Schedule: heats OQ1 and OQ2 must render on Frame 1 with zero network wait!
-  local hbs = rd.hitboxes()
   local schedRow
-  for _, b in ipairs(hbs) do if b.target == "MENU_HEATS" then schedRow = b; break end end
+  for _ = 1, 6 do
+    for _, b in ipairs(rd.hitboxes()) do if b.x and b.target == "MENU_HEATS" then schedRow = b; break end end
+    if schedRow then break end
+    nowTick = nowTick + 2
+    rd.run(EVT_VIRTUAL_NEXT, nil)
+  end
   assertTrue(schedRow ~= nil, "expected MENU_HEATS")
   nowTick = nowTick + 5
   local drawn = captureDrawText(function()
@@ -1129,7 +1156,7 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
     assertContains(pillTexts, "PB", "PB pill text must draw via native lcd.drawText")
 
     -- Per-state semantic active colors on multi-option segmented togglers (AWY=warn, DQ=bad, DNC=pause; Confirmed=good, Review=sky)
-    local segC = { BG = lcd.RGB(11, 12, 15), SURF = lcd.RGB(21, 24, 31), SURF3 = lcd.RGB(42, 49, 63), BORDER = lcd.RGB(45, 53, 66), BORD_HI = lcd.RGB(88, 102, 124), ACCENT = lcd.RGB(212, 255, 58), TEXT = lcd.RGB(243, 246, 250), MUTED = lcd.RGB(116, 127, 145) }
+    local segC = { BG = lcd.RGB(8, 9, 16), SURF = lcd.RGB(18, 20, 28), SURF3 = lcd.RGB(42, 49, 63), BORDER = lcd.RGB(45, 53, 66), BORD_HI = lcd.RGB(88, 102, 124), ACCENT = lcd.RGB(212, 255, 58), TEXT = lcd.RGB(243, 246, 250), MUTED = lcd.RGB(116, 127, 145) }
     local fillCols = {}
     local origFill = lcd.drawFilledRectangle
     lcd.drawFilledRectangle = function(x, y, w, h, col)
@@ -1575,7 +1602,12 @@ test("Pilot Standings caches rows & partial-repaints on wheel, and Open Qualifie
   nowTick = nowTick + 5
   rp.run(EVT_VIRTUAL_EXIT, nil)
   local stRow
-  for _, b in ipairs(rp.hitboxes()) do if b.target == "MENU_STATS" then stRow = b; break end end
+  for _ = 1, 6 do
+    for _, b in ipairs(rp.hitboxes()) do if b.x and b.target == "MENU_STATS" then stRow = b; break end end
+    if stRow then break end
+    nowTick = nowTick + 2
+    rp.run(EVT_VIRTUAL_NEXT, nil)
+  end
   assertTrue(stRow ~= nil, "expected MENU_STATS")
   nowTick = nowTick + 5
   rp.run(EVT_TOUCH_TAP, { x = stRow.x + 20, y = stRow.y + 10 })

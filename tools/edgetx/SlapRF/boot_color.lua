@@ -139,9 +139,9 @@ local FH_STD = 20
 local function initColors()
   local R = lcd.RGB
   if not R then return end
-  C_BG        = R(11, 12, 15)
-  C_SURF      = R(21, 24, 31)
-  C_SURF2     = R(31, 36, 46)
+  C_BG        = R(8, 9, 16)
+  C_SURF      = R(18, 20, 28)
+  C_SURF2     = R(26, 32, 42)
   C_SURF3     = R(42, 49, 63)
   C_BORDER    = R(45, 53, 66)
   C_BORD_HI   = R(88, 102, 124)
@@ -149,7 +149,7 @@ local function initColors()
   C_TEXT2     = R(182, 192, 206)
   C_MUTED     = R(116, 127, 145)
   C_DIS_BG    = R(16, 18, 23)
-  C_DIS_BORD  = R(31, 36, 46)
+  C_DIS_BORD  = R(26, 32, 42)
   C_DIS_TEXT  = R(72, 80, 94)
   C_ACCENT    = R(212, 255, 58)
   C_ACC_BG    = R(38, 48, 22)
@@ -161,8 +161,8 @@ local function initColors()
   C_PAUSE_BG  = R(28, 30, 52)
   C_PAUSE_BORD = R(78, 84, 148)
   C_WARN      = R(251, 191, 36)
-  C_WARN_BG   = R(31, 36, 46)
-  C_ACT_SEC   = R(31, 36, 46)
+  C_WARN_BG   = R(26, 32, 42)
+  C_ACT_SEC   = R(26, 32, 42)
   C_BORD_SEC  = R(88, 102, 124)
   C_BAD       = R(255, 82, 82)
   C_BAD_BG    = R(48, 20, 22)
@@ -911,6 +911,7 @@ local function drawColorUI(now)
   if _ovOpen then focusIdx = 0 end
 
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
+  lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
   lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   local function renderOverlay()
@@ -1139,6 +1140,7 @@ local function drawColorUI(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     local footMsg = reentry.ready and "All checks passed  |  Press ENTER to resume or RTN for wizard"
       or (ec and "Select an option above or press RTN for full wizard" or "Fast Re-Entry  |  RTN opens full setup wizard")
     lcd.drawText(12, vcenter(248, 24, FH_SML), footMsg, C_MUTED + SMLSIZE)
@@ -1269,6 +1271,7 @@ local function drawColorUI(now)
         end
       end
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Select your callsign to pair  |  RTN returns to Step 2", C_MUTED + SMLSIZE)
     elseif ((not st.elrsUidSynced) and (not st.uidBound)) or st.elrsSyncAckPending then
       -- Step 2a-sync: Required one-time ELRS UID sync (stays on screen after sync until user taps CONTINUE)
@@ -1313,6 +1316,7 @@ local function drawColorUI(now)
       end
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), syncedDone and "ELRS UID saved  |  Press ENTER or tap CONTINUE" or "Step 2: Sync ELRS UID from radio or enter binding phrase", C_MUTED + SMLSIZE)
     elseif st.uidBound and st.myName ~= "" then
       -- Step 2a: ELRS-matched Sign-In
@@ -1349,6 +1353,7 @@ local function drawColorUI(now)
       end, "NOT_ME", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
     else
       -- Step 2b: First-time / Unpaired Sign-In (no profile matched on server yet)
@@ -1384,6 +1389,7 @@ local function drawColorUI(now)
       end, "FIND_PROF", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Create a profile or pick an existing pilot", C_MUTED + SMLSIZE)
     end
   else
@@ -1475,6 +1481,7 @@ local function drawColorUI(now)
         lcd.drawFilledRectangle(bx, ty, bw, th, C_BORD_HI)
       end
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Select an event to open as Director  |  RTN goes back", C_MUTED + SMLSIZE)
     else
       -- Pilot mode: single active event
@@ -1510,6 +1517,7 @@ local function drawColorUI(now)
       end
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 3: Confirm and join the active event", C_MUTED + SMLSIZE)
     end
   end

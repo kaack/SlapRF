@@ -2564,6 +2564,7 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     local foot = total > 0
       and string.format("Showing %d-%d of %d races  |  Roll wheel to browse  |  ENTER selects", sc + 1, math.min(total, sc + 3), total)
       or "Enable Director on your pilot in the SlapRF app to manage a race"
@@ -2613,6 +2614,7 @@ local function drawColorWizardScreen(now)
       end, true, "DIR_NOT_ME", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 1: Confirm your pilot identity or switch pilot", C_MUTED + SMLSIZE)
       return
     end
@@ -2734,6 +2736,7 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     local foot = total > 0
       and string.format("Showing %d-%d of %d pilots  |  %s", sc + 1, sc + visCount, total, (listActive == "claim") and "ENTER select  |  RTN exit list" or "ENTER list to scroll")
       or "Step 2: Select your pilot slot if flying, or tap Director Only"
@@ -3214,6 +3217,7 @@ local function drawColorUI(now)
   st.rosterListRepaint = nil
   st.queueListRepaint = nil
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
+  lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
   lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   if wifiMgr.open then
@@ -3284,18 +3288,19 @@ local function drawColorUI(now)
     local htBadge = (st.heatTotal or 0) > 0 and (tostring(st.heatIdx or 0) .. "/" .. tostring(st.heatTotal)) or "NONE"
     local profBadge = (wiz.mySlot > 0 and wiz.myName ~= "") and clipStr(wiz.myName, 10) or "DIR ONLY"
     local rosBadge = (st.rosterCheckedIn and st.rosterCheckedIn > 0) and (tostring(st.rosterCheckedIn) .. " IN") or "ROSTER"
+    local runTone = (st.phase == 2 or st.phase == 3 or st.phase == 1) and "good" or (st.phase == 5 and "info" or nil)
     local menuRows = {
-      { "Track",    string.format("MIN %ds  |  RF %d%%", st.minLapSec or 4, st.rfSensPct or 50), function() ruleEdit = nil; navTo(7) end, "MENU_TRACK" },
-      { "Pilots",   rosBadge, function() navTo(5) end, "MENU_PILOTS" },
+      { "Track",    string.format("MIN %ds  |  %d%%", st.minLapSec or 4, st.rfSensPct or 50), function() ruleEdit = nil; navTo(7) end, "MENU_TRACK", nil, "track", nil, bypass = true },
+      { "Pilots",   rosBadge, function() navTo(5) end, "MENU_PILOTS", nil, "pilots", nil, bypass = true },
     }
     if st.isOpenQual then
       local qBadge = (st.queueQueued and st.queueQueued > 0) and (tostring(st.queueQueued) .. " Q") or "QUEUE"
-      menuRows[#menuRows + 1] = { "Queue", qBadge, function() navTo(6) end, "MENU_QUEUE" }
+      menuRows[#menuRows + 1] = { "Queue", qBadge, function() navTo(6) end, "MENU_QUEUE", nil, "queue", nil, bypass = true }
     end
-    menuRows[#menuRows + 1] = { "Run",      pName,      function() navTo(1) end, "MENU_RUN" }
-    menuRows[#menuRows + 1] = { "Schedule",  htBadge,    function() heatDetailIdx = nil; navTo(3) end, "MENU_HEATS" }
-    menuRows[#menuRows + 1] = { "Review",    "HEATS",    function() reviewHeatIdx = nil; navTo(2) end, "MENU_MARSHAL" }
-    menuRows[#menuRows + 1] = { "Standings", (st.statTotal and st.statTotal > 0) and (tostring(st.statTotal) .. " PIL") or "RANKS", function() st.statScroll = 0; navTo(11) end, "MENU_STANDINGS" }
+    menuRows[#menuRows + 1] = { "Run",       pName,      function() navTo(1) end, "MENU_RUN", nil, "stopwatch", runTone, bypass = true }
+    menuRows[#menuRows + 1] = { "Schedule",  htBadge,    function() heatDetailIdx = nil; navTo(3) end, "MENU_HEATS", nil, "grid", nil, bypass = true }
+    menuRows[#menuRows + 1] = { "Review",    "HEATS",    function() reviewHeatIdx = nil; navTo(2) end, "MENU_MARSHAL", nil, "review", "info", bypass = true }
+    menuRows[#menuRows + 1] = { "Standings", (st.statTotal and st.statTotal > 0) and (tostring(st.statTotal) .. " PIL") or "RANKS", function() st.statScroll = 0; navTo(11) end, "MENU_STANDINGS", nil, "trophy", nil, bypass = true }
     menuRows[#menuRows + 1] = { "Signals",   "LIVE RF", function()
         if not st.sigMod then
           local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
@@ -3305,45 +3310,18 @@ local function drawColorUI(now)
           if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
         end
         navTo(8)
-      end, "MENU_SIGNALS" }
-    menuRows[#menuRows + 1] = { "Settings", _P.getDirHeatSwitch(), function() navTo(10) end, "MENU_SETTINGS" }
-    menuRows[#menuRows + 1] = { "Profile",  profBadge,  function() navTo(4) end, "MENU_PROFILE" }
+      end, "MENU_SIGNALS", nil, "signals", "accent", bypass = true }
+    menuRows[#menuRows + 1] = { "Settings", _P.getDirHeatSwitch(), function() navTo(10) end, "MENU_SETTINGS", nil, "sliders", nil, bypass = true }
+    menuRows[#menuRows + 1] = { "Profile",  profBadge,  function() navTo(4) end, "MENU_PROFILE", nil, "profile", nil, bypass = true }
 
     menuTotal = #menuRows
-    local visMenu = 5
-    local maxMSc = math.max(0, menuTotal - visMenu)
-    if menuScroll > maxMSc then menuScroll = maxMSc end
-    if menuScroll < 0 then menuScroll = 0 end
-    local hasMBar = (menuTotal > visMenu)
-    local cardW = hasMBar and (LCD_W - 24) or (LCD_W - 16)
-
-    if focusIdx == 0 then focusIdx = #buttons + 1 end
-    for i = 1, math.min(visMenu, menuTotal - menuScroll) do
-      local mr = menuRows[menuScroll + i]
-      local ry = 42 + (i - 1) * 41
-      local idx = #buttons + 1
-      local actFn = mr[3]
-      local titleTxt, badgeTxt = mr[1], mr[2]
-      local function paintRow(foc)
-        drawBox(8, ry, cardW, 36, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 7)
-        lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_SURF2)
-        lcd.drawText(24, vcenter(ry, 36, FH_STD), titleTxt, C_TEXT + BOLD)
-        lcd.drawText(8 + cardW - 12, vcenter(ry, 36, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
-      end
-      buttons[idx] = {
-        x = 8, y = ry, w = cardW, h = 36,
-        label = titleTxt, target = mr[4], isMenuRow = true, rowPos = i,
-        action = function() savedMenuFocus = idx; actFn() end, bypass = true, repaint = paintRow,
-      }
-      paintRow(focusIdx == idx)
-    end
-    if hasMBar then
-      local bx, by, bw, bh = LCD_W - 11, 42, 4, 200
-      lcd.drawFilledRectangle(bx, by, bw, bh, C_SURF)
-      local thumbH = math.max(24, math.floor((bh - 2) * visMenu / menuTotal))
-      local thumbY = by + 1 + math.floor(((bh - 2) - thumbH) * menuScroll / math.max(1, maxMSc))
-      lcd.drawFilledRectangle(bx, thumbY, bw, thumbH, C_BORD_HI)
-    end
+    menuScroll = 0
+    _P.drawMainMenu({
+      LCD_W = LCD_W, isDirector = true, state = st, rows = menuRows,
+      buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox, onSelect = function(bIdx) savedMenuFocus = bIdx end,
+      C = { BG=C_BG, SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, INFO=C_SEM.INFO },
+    })
 
   elseif tab == 1 then
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, true, "BACK", true, 6, C_SURF)
@@ -5736,9 +5714,13 @@ local function drawColorUI(now)
       drawBox = drawBox, drawPill = drawPill, onBack = goBack,
       addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, true, "BACK", true, 6, C_SURF) end,
       onEditToggle = function() uiDirty = true end,
-      onChanged = function(which, sw)
-        local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
-        setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
+      onChanged = function(which, sw, toastTxt)
+        if toastTxt then
+          setToast(toastTxt, 140)
+        else
+          local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
+          setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
+        end
         uiDirty = true
       end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD },
@@ -5798,6 +5780,7 @@ local function drawColorUI(now)
               or (tab == 6 and (st.queueTotal > 0 and string.format("%d queued  |  Showing %d-%d of %d pilots", st.queueQueued or 0, (st.queueScroll or 0) + 1, math.min(st.queueTotal, (st.queueScroll or 0) + 5), st.queueTotal) or "Open Qualifier Flight Queue")
                 or "Race Director  |  Select any pilot seat for Ready Up & Marshal actions"))))) ))
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
   end
   if _ovOpen then focusIdx = _savedFocus end
@@ -5953,9 +5936,13 @@ local function handleEvents(event, touch)
     end
   end
   if tab == 10 and _P.isDirSwitchEditing() and not kbMode and not wifiMgr.open and not wizMode then
-    if _P.handleDirSwitchEditEvent(event, function(which, sw)
-      local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
-      setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
+    if _P.handleDirSwitchEditEvent(event, function(which, sw, toastTxt)
+      if toastTxt then
+        setToast(toastTxt, 140)
+      else
+        local lbl = (which == "estop") and "Emergency Stop" or "Start / Stop Heat"
+        setToast(sw == "OFF" and (lbl .. " disabled") or (lbl .. " -> " .. sw), 140)
+      end
     end) then
       uiDirty = true
       return false
@@ -6250,8 +6237,9 @@ local function handleEvents(event, touch)
         applySc = function(n) wiz.claimScroll = n; lastPollTick = 0 end
       end
     elseif tab == 0 then
-      curSc, maxSc, rH, minY, maxY = menuScroll or 0, math.max(0, (menuTotal or 0) - 5), 41, 40, 244
-      applySc = function(n) menuScroll = n end
+      local consumed, changed = _P.handleMainMenuTouch(st, event, touch, menuTotal or 9)
+      if changed then focusIdx = 0; uiDirty = true end
+      if consumed then return false end
     elseif tab == 2 and reviewHeatIdx == nil then
       curSc, maxSc, rH, minY, maxY = reviewScroll or 0, math.max(0, (reviewCount or 0) - 5), 38, 42, 242
       applySc = function(n) reviewScroll = n end
@@ -6604,11 +6592,11 @@ end
 
 local function init(opts)
   if IS_COLOR then
-    C_BG        = rgb(11, 12, 15)
-    C_SURF      = rgb(21, 24, 31)
-    C_SURF2     = rgb(31, 36, 46)
+    C_BG        = rgb(8, 9, 16)
+    C_SURF      = rgb(18, 20, 28)
+    C_SURF2     = rgb(26, 32, 42)
     C_SURF3     = rgb(42, 49, 63)
-    C_ACT_SEC   = rgb(31, 36, 46)
+    C_ACT_SEC   = rgb(26, 32, 42)
     C_BORDER    = rgb(45, 53, 66)
     C_BORD_HI   = rgb(88, 102, 124)
     C_BORD_SEC  = rgb(88, 102, 124)
@@ -6616,7 +6604,7 @@ local function init(opts)
     C_TEXT2     = rgb(182, 192, 206)
     C_MUTED     = rgb(116, 127, 145)
     C_ACCENT    = rgb(212, 255, 58)
-    C_ACC_INK   = rgb(11, 12, 15)
+    C_ACC_INK   = rgb(8, 9, 16)
     C_ACC_BG    = rgb(38, 48, 22)
     C_ACC_BORD  = rgb(120, 150, 34)
     C_GOOD      = rgb(52, 211, 153)
@@ -6633,12 +6621,12 @@ local function init(opts)
     C_SEM.PAUSE_BG   = rgb(28, 30, 52)
     C_SEM.PAUSE_BORD = rgb(78, 84, 148)
     C_WARN      = rgb(251, 191, 36)
-    C_WARN_BG   = rgb(31, 36, 46)
+    C_WARN_BG   = rgb(26, 32, 42)
     C_BAD       = rgb(248, 113, 113)
     C_BAD_BG    = rgb(48, 22, 26)
     C_BAD_BORD  = rgb(138, 52, 60)
     C_DIS_BG    = rgb(16, 18, 23)
-    C_DIS_BORD  = rgb(31, 36, 46)
+    C_DIS_BORD  = rgb(26, 32, 42)
     C_DIS_TEXT  = rgb(72, 80, 94)
   end
   bootTick = getTime()

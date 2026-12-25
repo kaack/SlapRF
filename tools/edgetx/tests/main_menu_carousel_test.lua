@@ -1,0 +1,205 @@
+-- EdgeTX Color Main Menu Carousel, Wallpaper Themes, Single-Screen List Mode & Cool Carbon Palette Tests
+
+local function captureSprites(fn)
+  local blits = {}
+  local origOpen = Bitmap and Bitmap.open
+  local origDraw = lcd.drawBitmap
+  if Bitmap then
+    Bitmap.open = function(path)
+      return { _path = path }
+    end
+  end
+  lcd.drawBitmap = function(bmp, x, y, sc)
+    if type(bmp) == "table" and bmp._path then
+      blits[#blits + 1] = { path = bmp._path, x = x, y = y }
+    end
+    if origDraw then return origDraw(bmp, x, y, sc) end
+  end
+  prim._clearSpriteCache = nil
+  local ok, err = pcall(fn)
+  if Bitmap then Bitmap.open = origOpen end
+  lcd.drawBitmap = origDraw
+  if not ok then error(err, 2) end
+  return blits
+end
+
+local function hasSprite(blits, suffix)
+  for i = 1, #blits do
+    local p = tostring(blits[i].path or "")
+    if string.sub(p, -#suffix) == suffix then return true end
+  end
+  return false
+end
+
+test("Pilot defaults to CAROUSEL + DRONE wallpaper and Director defaults to CAROUSEL + CHRONO wallpaper", function()
+  -- Fresh load of ui_prim to exercise uncached Bitmap.open paths
+  local freshPrim = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua"))()
+  local freshNet = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_net.lua"))()
+  assertEq(freshPrim.getMenuStyle(), "carousel", "default Menu Style must be carousel")
+  assertEq(freshPrim.getMenuTheme(false), "drone", "Pilot default Menu Theme must be drone")
+  assertEq(freshPrim.getMenuTheme(true), "chrono", "Director default Menu Theme must be chrono")
+
+  local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(freshPrim, freshNet)
+  pp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 2, myName = "Falcon" })
+  local ppBlits = captureSprites(function() pp.run(0, nil) end)
+  assertTrue(hasSprite(ppBlits, "/img/bg_drone.png"), "Practice Pilot carousel must blit bg_drone.png by default")
+  assertTrue(hasSprite(ppBlits, "/img/hero_flag_acc.png"), "focused My Practice hero tile must blit hero_flag_acc.png")
+  assertTrue(hasSprite(ppBlits, "/img/hero_channels_sub.png"), "unfocused Channel hero tile must blit hero_channels_sub.png")
+
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(freshPrim, freshNet)
+  rd.init({ unified = true, mySlot = 2, myName = "Falcon" })
+  local rdBlits = captureSprites(function() rd.run(0, nil) end)
+  assertTrue(hasSprite(rdBlits, "/img/bg_chrono.png"), "Race Director carousel must blit bg_chrono.png by default")
+  assertTrue(hasSprite(rdBlits, "/img/hero_track_acc.png"), "focused Track hero tile must blit hero_track_acc.png")
+  assertTrue(hasSprite(rdBlits, "/img/hero_pilots_sub.png"), "unfocused Pilots hero tile must blit hero_pilots_sub.png")
+end)
+
+test("Carousel exposes hitboxes only for 3 visible glass tiles and slides smoothly with wheel and touch swipe", function()
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+  rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+  rd.run(0, nil)
+
+  local function visibleMenuTargets()
+    local out = {}
+    for _, b in ipairs(rd.hitboxes()) do
+      if b.x and b.target and string.sub(b.target, 1, 5) == "MENU_" then
+        out[#out + 1] = b.target
+      end
+    end
+    return out
+  end
+
+  local vis1 = visibleMenuTargets()
+  assertEq(#vis1, 3, "carousel must expose exactly 3 visible menu tile hitboxes")
+  assertEq(vis1[1], "MENU_TRACK", "slot 1 initially MENU_TRACK")
+  assertEq(vis1[2], "MENU_PILOTS", "slot 2 initially MENU_PILOTS")
+  assertEq(vis1[3], "MENU_RUN", "slot 3 initially MENU_RUN")
+
+  -- Scroll 3 steps right (Track -> Pilots -> Run -> Schedule): window slides so Schedule is visible
+  for _ = 1, 3 do
+    nowTick = nowTick + 2
+    rd.run(EVT_VIRTUAL_NEXT, nil)
+  end
+  local vis2 = visibleMenuTargets()
+  assertEq(#vis2, 3, "carousel must still expose 3 visible menu tiles after scrolling")
+  assertEq(vis2[2], "MENU_HEATS", "focused Schedule tile centered in slot 2")
+
+  -- Touch-swipe left pans the carousel window further right
+  nowTick = nowTick + 5
+  rd.run(EVT_TOUCH_FIRST, { x = 380, y = 130 })
+  rd.run(EVT_TOUCH_SLIDE, { x = 160, y = 130 })
+  rd.run(EVT_TOUCH_BREAK, { x = 160, y = 130 })
+  local vis3 = visibleMenuTargets()
+  assertEq(#vis3, 3, "touch drag must preserve 3 visible tiles")
+  assertTrue(vis3[1] ~= "MENU_TRACK" and vis3[1] ~= "MENU_PILOTS", "touch drag left must advance carousel window right")
+end)
+
+test("Pilot and Director Settings cycle Menu Style (CAROUSEL/LIST) and Menu Theme (DRONE/CHRONO/WAVES)", function()
+  local freshPrim = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua"))()
+  local freshNet = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_net.lua"))()
+
+  -- 1) Race Pilot Settings: switch Menu Theme DRONE -> CHRONO -> WAVES
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(freshPrim, freshNet)
+  rp.init({ unified = true, canDirect = false, mySlot = 4, myName = "SwampDog" })
+  rp.run(0, nil)
+  for _ = 1, 5 do
+    local setTile
+    for _, b in ipairs(rp.hitboxes()) do if b.x and b.target == "MENU_SETTINGS" then setTile = b; break end end
+    if setTile then
+      nowTick = nowTick + 3
+      rp.run(EVT_TOUCH_TAP, { x = setTile.x + 20, y = setTile.y + 20 })
+      break
+    end
+    nowTick = nowTick + 2
+    rp.run(EVT_VIRTUAL_NEXT, nil)
+  end
+  local themeRow
+  for _, b in ipairs(rp.hitboxes()) do if b.target == "PILOT_SET_THEME" then themeRow = b; break end end
+  assertTrue(themeRow ~= nil, "Pilot Settings must render Menu Theme row")
+  nowTick = nowTick + 3
+  rp.run(EVT_TOUCH_TAP, { x = themeRow.x + 40, y = themeRow.y + 12 }) -- enter edit
+  rp.run(EVT_VIRTUAL_NEXT, nil) -- drone -> chrono
+  rp.run(EVT_VIRTUAL_NEXT, nil) -- chrono -> waves
+  rp.run(EVT_VIRTUAL_ENTER, nil) -- commit WAVES
+  assertEq(freshPrim.getMenuTheme(false), "waves", "Pilot Menu Theme must update to waves")
+
+  nowTick = nowTick + 5
+  local rpBlits = captureSprites(function() rp.run(EVT_VIRTUAL_EXIT, nil) end)
+  assertTrue(hasSprite(rpBlits, "/img/bg_waves.png"), "Race Pilot carousel must blit bg_waves.png after selecting WAVES")
+
+  -- 2) Practice Director Settings: switch Menu Style CAROUSEL -> LIST (renders all 7 items on 1 screen in 2 columns)
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(freshPrim, freshNet)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  pd.run(0, nil)
+  for _ = 1, 6 do
+    local setTile
+    for _, b in ipairs(pd.hitboxes()) do if b.x and b.target == "MENU_SETTINGS" then setTile = b; break end end
+    if setTile then
+      nowTick = nowTick + 3
+      pd.run(EVT_TOUCH_TAP, { x = setTile.x + 20, y = setTile.y + 20 })
+      break
+    end
+    nowTick = nowTick + 2
+    pd.run(EVT_VIRTUAL_NEXT, nil)
+  end
+  local styleRow
+  for _, b in ipairs(pd.hitboxes()) do if b.target == "DIR_SET_STYLE" then styleRow = b; break end end
+  assertTrue(styleRow ~= nil, "Practice Director Settings must render Menu Style row")
+  nowTick = nowTick + 3
+  pd.run(EVT_TOUCH_TAP, { x = styleRow.x + 40, y = styleRow.y + 12 })
+  pd.run(EVT_VIRTUAL_NEXT, nil) -- carousel -> list
+  pd.run(EVT_VIRTUAL_ENTER, nil) -- commit LIST
+  assertEq(freshPrim.getMenuStyle(), "list", "Menu Style must update to list")
+
+  nowTick = nowTick + 5
+  local pdListText = captureDrawText(function() pd.run(EVT_VIRTUAL_EXIT, nil) end)
+  for _, lbl in ipairs({ "Track", "Pilots", "Run", "Laps", "Signals", "Settings", "Profile" }) do
+    assertContains(pdListText, lbl, "Practice Director 2-col List mode must fit " .. lbl .. " on one screen")
+  end
+
+  -- 3) Race Director Open Qualifier List mode fits all 10 items on 1 screen in 2x5 grid
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(freshPrim, freshNet)
+  rd.init({ unified = true, mySlot = 1, myName = "OneEye" })
+  local oqPkt = {}
+  for i = 1, 56 do oqPkt[i] = 0 end
+  oqPkt[1], oqPkt[2], oqPkt[3], oqPkt[4] = 0xEA, 0xCE, 0x53, 0x11
+  oqPkt[5] = 0x01; oqPkt[6] = 0x08 + 1
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = oqPkt }
+  nowTick = nowTick + 20
+  local rdListText = captureDrawText(function() rd.run(0, nil) end)
+  for _, lbl in ipairs({ "Track", "Pilots", "Queue", "Run", "Schedule", "Review", "Standings", "Signals", "Settings", "Profile" }) do
+    assertContains(rdListText, lbl, "Race Director 2-col List mode must fit all 10 items including " .. lbl)
+  end
+end)
+
+test("Cool zero-green RGB565 carbon tokens quantize cleanly and draw 1px header/footer borders", function()
+  -- Verify 16-bit RGB565 quantization has G_8 <= B_8 (zero swamp-green bias)
+  local function rgb565To888(r, g, b)
+    local r5 = math.floor(r / 8)
+    local g6 = math.floor(g / 4)
+    local b5 = math.floor(b / 8)
+    return r5 * 8 + math.floor(r5 / 4), g6 * 4 + math.floor(g6 / 16), b5 * 8 + math.floor(b5 / 4)
+  end
+  local bgR, bgG, bgB = rgb565To888(8, 9, 16)
+  assertTrue(bgG <= bgB and bgG == bgR, string.format("C_BG RGB565 (%d,%d,%d) must have zero green tint", bgR, bgG, bgB))
+  local sfR, sfG, sfB = rgb565To888(18, 20, 28)
+  assertTrue(sfG <= sfB, string.format("C_SURF RGB565 (%d,%d,%d) must stay cool slate (G <= B)", sfR, sfG, sfB))
+  local s2R, s2G, s2B = rgb565To888(26, 32, 42)
+  assertTrue(s2G <= s2B, string.format("C_SURF2 RGB565 (%d,%d,%d) must stay cool slate (G <= B)", s2R, s2G, s2B))
+
+  -- Verify 1px C_BORDER lines are drawn at y=35 (header bottom) and y=248 (footer top)
+  local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(prim, netUi)
+  pp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 1, myName = "OneEye" })
+  local cBorder = lcd.RGB(45, 53, 66)
+  local sawHeaderBorder, sawFooterBorder = false, false
+  local origFill = lcd.drawFilledRectangle
+  lcd.drawFilledRectangle = function(x, y, w, h, col, op)
+    if x == 0 and y == 35 and w == 480 and h == 1 and col == cBorder then sawHeaderBorder = true end
+    if x == 0 and y == 248 and w == 480 and h == 1 and col == cBorder then sawFooterBorder = true end
+    return origFill(x, y, w, h, col, op)
+  end
+  pp.run(0, nil)
+  lcd.drawFilledRectangle = origFill
+  assertTrue(sawHeaderBorder, "top header ribbon must draw 1px C_BORDER separator at y=35")
+  assertTrue(sawFooterBorder, "bottom footer ribbon must draw 1px C_BORDER separator at y=248")
+end)

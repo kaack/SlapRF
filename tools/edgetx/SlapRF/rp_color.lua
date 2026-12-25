@@ -1626,6 +1626,7 @@ local function drawColorUI(now)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
+  lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
   lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   local function performRaceCheckout(goClaimAfter)
@@ -1808,6 +1809,7 @@ local function drawColorUI(now)
     end, "CONFIRM_UNPAIR", true, 8)
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -1877,6 +1879,7 @@ local function drawColorUI(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 3: Confirm and check into this race event", C_MUTED + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2043,6 +2046,7 @@ local function drawColorUI(now)
 
     lcd.drawText(12, 234, total > 0 and string.format("Showing %d-%d of %d pilots  |  %s", sc + 1, sc + visCount, total, (listActive == "claim") and "ENTER select  |  RTN exit list" or "ENTER list to scroll") or "Select your pilot profile", C_MUTED + SMLSIZE)
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Radio ExpressLRS UID binds automatically after selection", C_MUTED + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2070,6 +2074,7 @@ local function drawColorUI(now)
     })
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), (toastMsg ~= "" and now < toastUntil) and toastMsg or "Pilot Profile  |  Back chevron or RTN returns to menu", ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2095,10 +2100,11 @@ local function drawColorUI(now)
       onBack = goBack,
       addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, "BACK", true, 6, C_SURF) end,
       onEditToggle = function() uiDirty = true end,
-      onChanged = function(v) setToast("Lap Audio -> " .. _P.lapAudioLabel(v), 120); uiDirty = true end,
+      onChanged = function(v, toastTxt) setToast(toastTxt or ("Lap Audio -> " .. _P.lapAudioLabel(v)), 120); uiDirty = true end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD },
     })
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     local foot = (toastMsg ~= "" and now < toastUntil) and toastMsg
       or (_P.isPilotSettingsEditing() and "Roll jog wheel to choose  |  ENTER saves  |  RTN cancels"
         or "Settings  |  Press ENTER on a row to edit")
@@ -2130,52 +2136,34 @@ local function drawColorUI(now)
 
     local rankBadge = me.rank > 0 and string.format("#%d/%d", me.rank, me.totalPilots) or "--"
     local schedBadge = me.heatCount > 0 and (tostring(me.heatCount) .. " HEATS") or "--"
+    local stTone = (stBadge == "UP NOW" or stBadge == "READY") and "good" or (stBadge == "REVIEW" and "info" or nil)
     local menuRows
     if me.isOpenQual then
       menuRows = {
-        { "My Race",   stBadge,               function() navTo(1) end, "MENU_MY_RACE" },
-        { "Queue",     qBadge,                function() me.q.scrollInit = false; navTo(2) end, "MENU_QUEUE" },
-        { "Schedule",  schedBadge,            function() me.sched.scrollInit = false; navTo(5) end, "MENU_SCHED" },
-        { "Standings", rankBadge,             function() me.statScroll = 0; navTo(3) end, "MENU_STATS" },
-        { "Profile",   clipStr(me.name, 12),  function() navTo(4) end, "MENU_PROFILE" },
-        { "Settings",  _P.lapAudioLabel(),    function() _P.cancelPilotSettingsEdit(); navTo(6) end, "MENU_SETTINGS" },
+        { "My Race",   stBadge,               function() navTo(1) end, "MENU_MY_RACE",  nil, "flag",    stTone },
+        { "Queue",     qBadge,                function() me.q.scrollInit = false; navTo(2) end, "MENU_QUEUE",   nil, "queue",   nil },
+        { "Schedule",  schedBadge,            function() me.sched.scrollInit = false; navTo(5) end, "MENU_SCHED",   nil, "grid",    nil },
+        { "Standings", rankBadge,             function() me.statScroll = 0; navTo(3) end, "MENU_STATS",   nil, "trophy",  me.rank > 0 and "accent" or nil },
+        { "Profile",   clipStr(me.name, 12),  function() navTo(4) end, "MENU_PROFILE",  nil, "profile", nil },
+        { "Settings",  _P.lapAudioLabel(),    function() _P.cancelPilotSettingsEdit(); navTo(6) end, "MENU_SETTINGS", nil, "sliders", nil },
       }
     else
       menuRows = {
-        { "My Race",   stBadge,               function() navTo(1) end, "MENU_MY_RACE" },
-        { "Schedule",  schedBadge,            function() me.q.scrollInit = false; navTo(2) end, "MENU_QUEUE" },
-        { "Standings", rankBadge,             function() me.statScroll = 0; navTo(3) end, "MENU_STATS" },
-        { "Profile",   clipStr(me.name, 12),  function() navTo(4) end, "MENU_PROFILE" },
-        { "Settings",  _P.lapAudioLabel(),    function() _P.cancelPilotSettingsEdit(); navTo(6) end, "MENU_SETTINGS" },
+        { "My Race",   stBadge,               function() navTo(1) end, "MENU_MY_RACE",  nil, "flag",    stTone },
+        { "Schedule",  schedBadge,            function() me.q.scrollInit = false; navTo(2) end, "MENU_QUEUE",   nil, "grid",    nil },
+        { "Standings", rankBadge,             function() me.statScroll = 0; navTo(3) end, "MENU_STATS",   nil, "trophy",  me.rank > 0 and "accent" or nil },
+        { "Profile",   clipStr(me.name, 12),  function() navTo(4) end, "MENU_PROFILE",  nil, "profile", nil },
+        { "Settings",  _P.lapAudioLabel(),    function() _P.cancelPilotSettingsEdit(); navTo(6) end, "MENU_SETTINGS", nil, "sliders", nil },
       }
     end
-    local menuTotal = #menuRows
     me.menuScroll = 0
-    me.menuTotal = menuTotal
-    local compact6 = (menuTotal >= 6)
-    local rowY0 = compact6 and 40 or 42
-    local rowH  = compact6 and 30 or 36
-    local stepY = compact6 and 34 or 41
-    local barPad = compact6 and 5 or 7
-    local barH  = compact6 and 20 or 22
-    local rowRad = compact6 and 6 or 7
-    local rowW = LCD_W - 16
-    if focusIdx == 0 then focusIdx = #buttons + 1 end
-    for i = 1, menuTotal do
-      local mr = menuRows[i]
-      local ry = rowY0 + (i - 1) * stepY
-      local idx = #buttons + 1
-      local actFn = mr[3]
-      local titleTxt, badgeTxt = mr[1], mr[2]
-      local function paintRow(foc)
-        drawBox(8, ry, rowW, rowH, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, rowRad)
-        lcd.drawFilledRectangle(14, ry + barPad, 3, barH, foc and C_ACCENT or C_SURF2)
-        lcd.drawText(24, vcenter(ry, rowH, FH_STD), titleTxt, C_TEXT + BOLD)
-        lcd.drawText(8 + rowW - 12, vcenter(ry, rowH, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
-      end
-      buttons[idx] = { x = 8, y = ry, w = rowW, h = rowH, label = titleTxt, target = mr[4], repaint = paintRow, action = function() savedMenuFocus = idx; actFn() end }
-      paintRow(focusIdx == idx)
-    end
+    me.menuTotal = #menuRows
+    _P.drawMainMenu({
+      LCD_W = LCD_W, isDirector = false, state = me, rows = menuRows,
+      buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox, onSelect = function(bIdx) savedMenuFocus = bIdx end,
+      C = { BG=C_BG, SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, INFO=C_SEM.revFg },
+    })
 
   elseif tab == 1 then
     local armedNow = isQuadArmed()
@@ -2725,6 +2713,7 @@ local function drawColorUI(now)
         or "Tap an open seat to join  |  Tap YOU to leave")))
     or "Race Pilot  |  Open Profile to sign out"
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
   lcd.drawText(12, vcenter(248, 24, FH_SML), msg, (((now < toastUntil) or armedFoot) and C_ACCENT or C_MUTED) + SMLSIZE)
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal()
@@ -2862,7 +2851,7 @@ local function handleEvents(event, touch)
   end
 
   if tab == 6 and _P.isPilotSettingsEditing() then
-    if _P.handlePilotSettingsEvent(event, function(v) setToast("Lap Audio -> " .. _P.lapAudioLabel(v), 120); uiDirty = true end, function() uiDirty = true end) then
+    if _P.handlePilotSettingsEvent(event, function(v, toastTxt) setToast(toastTxt or ("Lap Audio -> " .. _P.lapAudioLabel(v)), 120); uiDirty = true end, function() uiDirty = true end) then
       uiDirty = true
       return false
     end
@@ -2947,6 +2936,10 @@ local function handleEvents(event, touch)
     if claimMode and (me.claimTotal or 0) > 5 then
       curSc, maxSc, rH, minY, maxY = me.claimScroll or 0, math.max(0, (me.claimTotal or 0) - 5), 30, 76, 232
       applySc = function(n) me.claimScroll = n; lastPollTick = 0 end
+    elseif tab == 0 and me.raceConfirmed and not claimMode then
+      local consumed, changed = _P.handleMainMenuTouch(me, event, touch, me.menuTotal or 5)
+      if changed then focusIdx = 0; uiDirty = true end
+      if consumed then return false end
     elseif (tab == 2 or tab == 5) and me.raceConfirmed and (activeQ().total or 0) > 5 then
       local aq = activeQ()
       curSc, maxSc, rH, minY, maxY = aq.scroll or 0, math.max(0, (aq.total or 0) - 5), 27, 58, 198
@@ -3184,11 +3177,11 @@ end
 
 local function init(opts)
   if IS_COLOR then
-    C_BG        = rgb(11, 12, 15)
-    C_SURF      = rgb(21, 24, 31)
-    C_SURF2     = rgb(31, 36, 46)
+    C_BG        = rgb(8, 9, 16)
+    C_SURF      = rgb(18, 20, 28)
+    C_SURF2     = rgb(26, 32, 42)
     C_SURF3     = rgb(42, 49, 63)
-    C_ACT_SEC   = rgb(31, 36, 46)
+    C_ACT_SEC   = rgb(26, 32, 42)
     C_BORDER    = rgb(45, 53, 66)
     C_BORD_HI   = rgb(88, 102, 124)
     C_BORD_SEC  = rgb(88, 102, 124)
@@ -3196,19 +3189,19 @@ local function init(opts)
     C_TEXT2     = rgb(182, 192, 206)
     C_MUTED     = rgb(116, 127, 145)
     C_ACCENT    = rgb(212, 255, 58)
-    C_ACC_INK   = rgb(11, 12, 15)
+    C_ACC_INK   = rgb(8, 9, 16)
     C_ACC_BG    = rgb(38, 48, 22)
     C_ACC_BORD  = rgb(120, 150, 34)
     C_GOOD      = rgb(46, 213, 115)
     C_GOOD_BG   = rgb(18, 42, 30)
     C_GOOD_BORD = rgb(32, 118, 70)
     C_WARN      = rgb(255, 165, 2)
-    C_WARN_BG   = rgb(31, 36, 46)
+    C_WARN_BG   = rgb(26, 32, 42)
     C_BAD       = rgb(255, 82, 82)
     C_BAD_BG    = rgb(48, 20, 22)
     C_BAD_BORD  = rgb(132, 46, 52)
     C_DIS_BG    = rgb(16, 18, 23)
-    C_DIS_BORD  = rgb(31, 36, 46)
+    C_DIS_BORD  = rgb(26, 32, 42)
     C_DIS_TEXT  = rgb(72, 80, 94)
     C_SEM.revFg = rgb(125, 211, 252)
     C_SEM.revBg = rgb(18, 36, 48)
@@ -3254,6 +3247,7 @@ local function init(opts)
     claimMode = false
     me.identityConfirmed = true
     me.raceConfirmed = true
+    if opts.mySlot and opts.mySlot > 0 then me.slot = opts.mySlot end
     if opts.myName and opts.myName ~= "" then me.boundName = opts.myName; me.name = opts.myName; me.uidBound = true end
     tab = 0
   end

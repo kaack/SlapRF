@@ -71,8 +71,8 @@ local function drawSplashCard(msg, stepNum, totSteps)
     return
   end
   local R = lcd.RGB
-  local cBg     = R and R(11, 12, 15) or 0
-  local cSurf   = R and R(21, 24, 31) or 0
+  local cBg     = R and R(8, 9, 16) or 0
+  local cSurf   = R and R(18, 20, 28) or 0
   local cSurf3  = R and R(42, 49, 63) or 0
   local cBord   = R and R(45, 53, 66) or 0
   local cBordHi = R and R(88, 102, 124) or 0
@@ -120,8 +120,8 @@ local function drawTransitionHint(msg, pct, partial)
     return
   end
   local R = lcd.RGB
-  local cBg    = R and R(11, 12, 15) or 0
-  local cSurf  = R and R(21, 24, 31) or 0
+  local cBg    = R and R(8, 9, 16) or 0
+  local cSurf  = R and R(18, 20, 28) or 0
   local cTrack = R and R(34, 40, 52) or 0
   local cText  = R and R(243, 246, 250) or 0
   local cAcc   = R and R(212, 255, 58) or 0
@@ -189,7 +189,7 @@ local function clearOnExit()
   -- before closing so reopening the tool never flashes the previous session's last frame.
   if IS_COLOR and lcd and lcd.drawFilledRectangle then
     local R = lcd.RGB
-    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, R and R(11, 12, 15) or 0)
+    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, R and R(8, 9, 16) or 0)
   end
 end
 

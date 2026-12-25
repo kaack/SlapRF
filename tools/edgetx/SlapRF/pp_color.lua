@@ -1945,6 +1945,7 @@ local function drawColorWizardScreen(now)
     lcd.drawText(12, 234, total > 0 and string.format("Showing %d-%d of %d pilots  |  %s", sc + 1, sc + visCount, total, (listActive == "claim") and "ENTER select  |  RTN exit list" or "ENTER list to scroll") or "Step 2: Pair your radio to your pilot profile", C_MUTED + SMLSIZE)
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Pair your radio to your pilot profile", C_MUTED + SMLSIZE)
 
   else
@@ -1984,6 +1985,7 @@ local function drawColorWizardScreen(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 3: Pick an open green channel to start flying right away", C_MUTED + SMLSIZE)
   end
 end
@@ -1999,6 +2001,7 @@ local function drawColorUI(now)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
+  lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
   lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
 
   local function renderColorOverlayModal()
@@ -2242,6 +2245,7 @@ local function drawColorUI(now)
     end, "CONFIRM_UNPAIR", true, 8)
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 1: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2301,6 +2305,7 @@ local function drawColorUI(now)
     end
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm and check into this practice session", C_MUTED + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2329,10 +2334,11 @@ local function drawColorUI(now)
       onBack = goBack,
       addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, "BACK", true, 6, C_SURF) end,
       onEditToggle = function() uiDirty = true end,
-      onChanged = function(v) setToast("Lap Audio -> " .. _P.lapAudioLabel(v), 120); uiDirty = true end,
+      onChanged = function(v, toastTxt) setToast(toastTxt or ("Lap Audio -> " .. _P.lapAudioLabel(v)), 120); uiDirty = true end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD },
     })
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     local foot = (toastMsg ~= "" and now < toastUntil) and toastMsg
       or (_P.isPilotSettingsEditing() and "Roll jog wheel to choose  |  ENTER saves  |  RTN cancels"
         or "Settings  |  Press ENTER on a row to edit")
@@ -2362,6 +2368,7 @@ local function drawColorUI(now)
     })
 
     lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
     lcd.drawText(12, vcenter(248, 24, FH_SML), (toastMsg ~= "" and now < toastUntil) and toastMsg or "Pilot Profile  |  Back chevron or RTN returns to menu", ((now < toastUntil) and C_ACCENT or C_MUTED) + SMLSIZE)
     if _ovOpen then focusIdx = _savedFocus end
     renderColorOverlayModal()
@@ -2419,29 +2426,21 @@ local function drawColorUI(now)
     end
     drawPill(366, 6, 106, 24, statusTxt, statusCol, statusBg, statusBrd, C_SURF)
 
+    local chTone = (me.onTrack and not collisionNow and not me.otherArmed and not me.chShared) and "good" or nil
     local menuRows = {
-      { "My Practice", me.laps > 0 and (tostring(me.laps) .. " LAPS") or "--", function() navTo(1) end, "MENU_MY_LAPS" },
-      { "Channels", statusTxt,                           function() navTo(2) end, "MENU_CHANNELS" },
-      { "Laps",     "PB " .. fmtCs(me.pbCs),             function() me.histScroll = 0; navTo(3) end, "MENU_HISTORY" },
-      { "Profile",  clipStr(me.name, 12),                function() navTo(4) end, "MENU_PROFILE" },
-      { "Settings", _P.lapAudioLabel(),                  function() _P.cancelPilotSettingsEdit(); navTo(5) end, "MENU_SETTINGS" },
+      { "My Practice", me.laps > 0 and (tostring(me.laps) .. " LAPS") or "--", function() navTo(1) end, "MENU_MY_LAPS",  nil, "flag",     me.laps > 0 and "good" or nil },
+      { "Channels",    statusTxt,                                              function() navTo(2) end, "MENU_CHANNELS", nil, "channels", chTone },
+      { "Laps",        "PB " .. fmtCs(me.pbCs),                                function() me.histScroll = 0; navTo(3) end, "MENU_HISTORY", nil, "laps", me.pbCs > 0 and "accent" or nil },
+      { "Profile",     clipStr(me.name, 12),                                   function() navTo(4) end, "MENU_PROFILE",  nil, "profile",  nil },
+      { "Settings",    _P.lapAudioLabel(),                                     function() _P.cancelPilotSettingsEdit(); navTo(5) end, "MENU_SETTINGS", nil, "sliders", nil },
     }
-    if focusIdx == 0 then focusIdx = #buttons + 1 end
-    for i = 1, #menuRows do
-      local mr = menuRows[i]
-      local ry = 42 + (i - 1) * 41
-      local idx = #buttons + 1
-      local actFn = mr[3]
-      local titleTxt, badgeTxt = mr[1], mr[2]
-      local function paintRow(foc)
-        drawBox(8, ry, LCD_W - 16, 36, foc and C_SURF2 or C_SURF, foc and C_SURF2 or C_SURF, 7)
-        lcd.drawFilledRectangle(14, ry + 7, 3, 22, foc and C_ACCENT or C_SURF2)
-        lcd.drawText(24, vcenter(ry, 36, FH_STD), titleTxt, C_TEXT + BOLD)
-        lcd.drawText(LCD_W - 20, vcenter(ry, 36, FH_SML), badgeTxt, C_TEXT2 + RIGHT + SMLSIZE)
-      end
-      buttons[idx] = { x = 8, y = ry, w = LCD_W - 16, h = 36, label = titleTxt, target = mr[4], repaint = paintRow, action = function() savedMenuFocus = idx; actFn() end }
-      paintRow(focusIdx == idx)
-    end
+    me.menuTotal = #menuRows
+    _P.drawMainMenu({
+      LCD_W = LCD_W, isDirector = false, state = me, rows = menuRows,
+      buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
+      drawBox = drawBox, onSelect = function(bIdx) savedMenuFocus = bIdx end,
+      C = { BG=C_BG, SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, BORD_HI=C_BORD_HI, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, INFO=C_SEM.revFg },
+    })
 
   elseif tab == 1 then
     if not armedNow then
@@ -2841,6 +2840,7 @@ local function drawColorUI(now)
       or (me.chShared and "Practice Pilot  |  Arming CH5 claims shared-channel lap tracking"
         or ("Practice Pilot  |  Live lap timing on " .. me.ch)))
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+  lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
   lcd.drawText(12, vcenter(248, 24, FH_SML), msg, ((now < toastUntil or scrHint) and C_ACCENT or (armedNow and (collisionNow and C_BAD or C_ACCENT) or C_MUTED)) + SMLSIZE)
   if _ovOpen then focusIdx = _savedFocus end
   renderColorOverlayModal()
@@ -3083,7 +3083,7 @@ local function handleEvents(event, touch)
   end
 
   if tab == 5 and _P.isPilotSettingsEditing() then
-    if _P.handlePilotSettingsEvent(event, function(v) setToast("Lap Audio -> " .. _P.lapAudioLabel(v), 120); uiDirty = true end, function() uiDirty = true end) then
+    if _P.handlePilotSettingsEvent(event, function(v, toastTxt) setToast(toastTxt or ("Lap Audio -> " .. _P.lapAudioLabel(v)), 120); uiDirty = true end, function() uiDirty = true end) then
       uiDirty = true
       return false
     end
@@ -3158,6 +3158,10 @@ local function handleEvents(event, touch)
     if (wizMode or claimMode) and (me.claimTotal or 0) > 5 then
       curSc, maxSc, rH, minY, maxY = me.claimScroll or 0, math.max(0, (me.claimTotal or 0) - 5), 30, 76, 232
       applySc = function(n) me.claimScroll = n; lastPollTick = 0 end
+    elseif tab == 0 and me.sessConfirmed and not claimMode and not wizMode then
+      local consumed, changed = _P.handleMainMenuTouch(me, event, touch, me.menuTotal or 5)
+      if changed then focusIdx = 0; uiDirty = true end
+      if consumed then return false end
     elseif tab == 3 and me.sessConfirmed then
       local tot = math.max(me.histTotal or 0, me.myLapCount or 0)
       curSc, maxSc, rH, minY, maxY = me.histScroll or 0, math.max(0, tot - 5), 34, 42, 242
@@ -3348,11 +3352,11 @@ end
 
 local function init(opts)
   if IS_COLOR then
-    C_BG        = rgb(11, 12, 15)
-    C_SURF      = rgb(21, 24, 31)
-    C_SURF2     = rgb(31, 36, 46)
+    C_BG        = rgb(8, 9, 16)
+    C_SURF      = rgb(18, 20, 28)
+    C_SURF2     = rgb(26, 32, 42)
     C_SURF3     = rgb(42, 49, 63)
-    C_ACT_SEC   = rgb(31, 36, 46)
+    C_ACT_SEC   = rgb(26, 32, 42)
     C_BORDER    = rgb(45, 53, 66)
     C_BORD_HI   = rgb(88, 102, 124)
     C_BORD_SEC  = rgb(88, 102, 124)
@@ -3361,19 +3365,19 @@ local function init(opts)
     C_TEXT2     = rgb(182, 192, 206)
     C_MUTED     = rgb(116, 127, 145)
     C_ACCENT    = rgb(212, 255, 58)
-    C_ACC_INK   = rgb(11, 12, 15)
+    C_ACC_INK   = rgb(8, 9, 16)
     C_ACC_BG    = rgb(38, 48, 22)
     C_ACC_BORD  = rgb(120, 150, 34)
     C_GOOD      = rgb(46, 213, 115)
     C_GOOD_BG   = rgb(18, 42, 30)
     C_GOOD_BORD = rgb(32, 118, 70)
     C_WARN      = rgb(255, 165, 2)
-    C_WARN_BG   = rgb(31, 36, 46)
+    C_WARN_BG   = rgb(26, 32, 42)
     C_BAD       = rgb(255, 82, 82)
     C_BAD_BG    = rgb(48, 20, 22)
     C_BAD_BORD  = rgb(132, 46, 52)
     C_DIS_BG    = rgb(16, 18, 23)
-    C_DIS_BORD  = rgb(31, 36, 46)
+    C_DIS_BORD  = rgb(26, 32, 42)
     C_DIS_TEXT  = rgb(72, 80, 94)
     C_SEM.revFg = rgb(125, 211, 252)
     C_SEM.revBg = rgb(18, 36, 48)
@@ -3422,6 +3426,7 @@ local function init(opts)
     onboardingChecked = true
     me.identityConfirmed = true
     me.sessConfirmed = true
+    if opts.mySlot and opts.mySlot > 0 then me.slot = opts.mySlot end
     if opts.myName and opts.myName ~= "" then me.boundName = opts.myName; me.name = opts.myName; me.uidBound = true end
     tab = 0
   end
