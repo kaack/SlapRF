@@ -474,6 +474,7 @@ local function submitKeyboardInput()
     kbMode = nil
     focusIdx = 0
     st.elrsUidSynced = true
+    st.elrsUidSyncedLocal = true
     st.elrsSyncAckPending = true
     st.seen = false
     sendBpCmd(CMD_BP_SET_PHRASE, 0, 0, "ELRS UID saved", trimmed)
@@ -625,7 +626,11 @@ local function parseBackpackStatus(d)
   bpIp = string.format("%d.%d.%d.%d", d[7] or 0, d[8] or 0, d[9] or 0, d[10] or 0)
   if #d >= 16 then
     bpFlags = d[11] or 0
-    st.elrsUidSynced = bit32.btest(bpFlags, 0x80)
+    if bit32.btest(bpFlags, 0x80) then
+      st.elrsUidSynced = true
+    elseif (not st.elrsUidSyncedLocal) and (not st.uidBound) then
+      st.elrsUidSynced = false
+    end
     handleBpAck(d[12] or 0)
     local s = readAscii(d, 15, math.min(18, #d - 14))
     bpSsid = (s ~= "---") and s or ""
@@ -757,6 +762,7 @@ local function stepElrsUidSync(now)
       st.elrsSyncPhase = 0
       st.elrsBindId = 0
       st.elrsUidSynced = true
+      st.elrsUidSyncedLocal = true
       st.elrsSyncAckPending = true
       st.seen = false
       focusIdx = 0
@@ -1256,7 +1262,7 @@ local function drawColorUI(now)
       end
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Select your callsign to pair  |  RTN returns to Step 2", C_MUTED + SMLSIZE)
-    elseif (not st.elrsUidSynced) or st.elrsSyncAckPending then
+    elseif ((not st.elrsUidSynced) and (not st.uidBound)) or st.elrsSyncAckPending then
       -- Step 2a-sync: Required one-time ELRS UID sync (stays on screen after sync until user taps CONTINUE)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() st.elrsSyncAckPending = false; openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
       buttons[#buttons].isBack = true
