@@ -6130,6 +6130,13 @@ local function handleEvents(event, touch)
     if applySc then
       local consumed, newSc, changed = _P.handleTouchDrag(wifiMgr, event, touch, minY, maxY, curSc, maxSc, rH)
       if changed then
+        local prevFoc = focusIdx
+        focusIdx = 0
+        rosterEditSlot = nil
+        queueEditSlot = nil
+        if prevFoc > 0 and buttons[prevFoc] and buttons[prevFoc].repaint then
+          buttons[prevFoc].repaint(false)
+        end
         applySc(newSc)
         if not (tab == 3 and (st.heatSubTab or 1) == 1 and st.heatListRepaint)
           and not (tab == 5 and rosterChPilot == nil and st.rosterListRepaint)

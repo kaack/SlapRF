@@ -3005,7 +3005,7 @@ local function handleEvents(event, touch)
     end
     if applySc then
       local consumed, newSc, changed = _P.handleTouchDrag(wifiMgr, event, touch, minY, maxY, curSc, maxSc, rH)
-      if changed then applySc(newSc); uiDirty = true end
+      if changed then focusIdx = 0; applySc(newSc); uiDirty = true end
       if consumed then return false end
     end
   end
