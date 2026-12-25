@@ -26,9 +26,8 @@ Your bindings are saved on the radio's SD card at `/LOGS/slaprf_dir_sw.txt` and 
 | **Start / Stop Heat** | Running | Finishes / stops the heat | No (blocked in flight) | No |
 | **Emergency Stop** | Any | Immediately triggers Emergency Stop (pilots hold on pads) | **Yes** | **Yes** |
 
-{{< callout type="info" >}}
-Both switches are paused while you are inside **Director Settings**, so flipping switches to bind them will never accidentally start or stop a heat.
-{{< /callout >}}
+> [!NOTE]
+> Both switches are paused while you are inside **Director Settings**, so flipping switches to bind them will never accidentally start or stop a heat.
 
 ## Supported Switch Types (Edge-Triggered)
 
