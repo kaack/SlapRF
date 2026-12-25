@@ -6,6 +6,7 @@ import { RadioLinkSnapshot } from "../types/radio_link";
 import { RadioLinkView } from "../views/RadioLinkView";
 import { SetupView } from "../views/SetupView";
 import { openPilotElrsModal } from "../widgets/PilotElrsModal";
+import { PilotSlotsEditor } from "../widgets/PilotSlotsEditor";
 import {
   describe,
   expect,
@@ -376,6 +377,35 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
       expect(Boolean(modal.querySelector("[data-elrs-ov-row]"))).toBe(true);
       expect(Boolean(modal.querySelector("[data-elrs-director-line]"))).toBe(true);
       modal.querySelector<HTMLButtonElement>("[data-elrs-cancel]")!.click();
+
+      // 4. Mobile pilot roster drawer button updates label dynamically ("Goggles Link" / "Radio Link" / "Goggles & Radio Link")
+      store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
+      store.setRadioLink({
+        ...store.radioLink,
+        config: { ...store.radioLink.config, enabled: false },
+      });
+      const rosterRoot = mountHtml(`<div id="roster-host"></div>`);
+      const editor = new PilotSlotsEditor(rosterRoot.querySelector("#roster-host")!, store, api);
+      try {
+        rosterRoot.querySelector<HTMLButtonElement>('[data-mobile-pilot-select="1"]')!.click();
+        const drawerLinkBtn = rosterRoot.querySelector<HTMLButtonElement>(
+          '[data-mobile-pilot-drawer] [data-open-pilot-elrs="1"]'
+        )!;
+        expect(drawerLinkBtn.textContent?.trim()).toBe("Goggles Link");
+
+        store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: false });
+        store.setRadioLink({
+          ...store.radioLink,
+          config: { ...store.radioLink.config, enabled: true },
+        });
+        expect(
+          rosterRoot
+            .querySelector<HTMLButtonElement>('[data-mobile-pilot-drawer] [data-open-pilot-elrs="1"]')
+            ?.textContent?.trim()
+        ).toBe("Radio Link");
+      } finally {
+        editor.destroy();
+      }
     } finally {
       document.querySelector<HTMLButtonElement>(".elrs-pilot-modal [data-elrs-cancel]")?.click();
     }

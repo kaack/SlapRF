@@ -689,6 +689,10 @@ export class PilotSlotsEditor extends Component {
     if (shown.length === 0) {
       return `<div class="pilot-dir-empty note">No pilots match “${esc(emptyFilterLabel)}”.</div>`;
     }
+    const linkTitle = resolvePilotLinkScope(
+      Boolean((this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG).enabled),
+      Boolean(this.store.radioLink?.config?.enabled)
+    ).title;
     return `
       <div class="pilot-dir-mobile-pills" role="listbox" aria-label="Pilots">
         ${shown
@@ -706,7 +710,7 @@ export class PilotSlotsEditor extends Component {
               >
                 <span class="dot" style="--c:${esc(p.color)}"></span>
                 <span class="pilot-dir-mobile-pill-name">${esc(p.callsign)}</span>
-                ${p.elrsGogglesUid || p.elrsRadioUid ? `<span class="badge pilot-elrs-badge mono" title="ELRS Backpack configured">ELRS</span>` : ""}
+                ${p.elrsGogglesUid || p.elrsRadioUid ? `<span class="badge pilot-elrs-badge mono" title="${esc(linkTitle)} configured">ELRS</span>` : ""}
                 ${p.mgpPilotId ? `<span class="badge pilot-mgp-badge mono" title="Linked MultiGP Pilot #${p.mgpPilotId}">MGP</span>` : ""}
               </button>`;
           })
