@@ -3186,9 +3186,6 @@ local function drawUI(now)
           drawDirSwitchBoxValMono(vx, vw, ry + 1, curSpec, false)
         end
       end
-      lcd.drawLine(0, 41, LCD_W - 1, 41, DOTTED, 0)
-      lcd.drawText(2, 45, dirSwEdit and "Flip switch or turn wheel" or "Start/Stop: Run tab only", SML)
-      lcd.drawText(2, 54, dirSwEdit and "ENT: save   RTN: cancel" or "E-Stop: active anytime", SML)
     else drawHeatsTab() end
     drawToast(now)
   end
