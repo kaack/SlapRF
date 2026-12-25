@@ -10,10 +10,7 @@ import {
 } from "../services/radio_link_api";
 import { AppStore } from "../state/store";
 import { PilotSlot } from "../types/models";
-import {
-  formatBandChannelCode,
-  RadioHandsetSession,
-} from "../types/radio_link";
+import { RadioHandsetSession } from "../types/radio_link";
 import { showToast } from "../widgets/Toast";
 
 interface FleetRow {
@@ -22,7 +19,6 @@ interface FleetRow {
   slotIndex: number;
   callsign: string;
   color: string;
-  channelCode: string;
   online: boolean;
   armed: boolean;
   cadenceLabel: string;
@@ -30,19 +26,6 @@ interface FleetRow {
   remoteAddr: string;
   lastSeenAgoMs: number;
   hasSeen: boolean;
-}
-
-const QUICK_MESSAGE_PRESETS: readonly string[] = [
-  "Report to start line",
-  "Check VTX channel",
-  "Swap battery pack now",
-  "Report to race director",
-];
-
-function formatChannelBadge(pilot?: PilotSlot, fallbackCode?: string): string {
-  if (fallbackCode && fallbackCode.trim() !== "") return fallbackCode.trim();
-  if (!pilot || !pilot.channel || pilot.channel <= 0) return "—";
-  return formatBandChannelCode(pilot.band, pilot.channel) || "—";
 }
 
 function formatRelativeAge(lastSeenAgoMs: number, hasSeen: boolean): string {
@@ -79,7 +62,7 @@ export class RadioLinkView extends Component {
   private drawerCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private drawerDragStartY: number | null = null;
   private modalTarget: { key: string; label: string } | null = null;
-  private modalTitle = "Race control";
+  private modalTitle = "";
   private modalMessage = "";
   private modalSending = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -217,7 +200,6 @@ export class RadioLinkView extends Component {
           pilot?.callsign ||
           (slot > 0 ? `Pilot ${slot}` : "Unassigned handset"),
         color: s.color || pilot?.color || "#64748b",
-        channelCode: formatChannelBadge(pilot, s.channelCode),
         online: Boolean(s.online),
         armed: Boolean(s.online && s.armed),
         cadenceLabel,
@@ -242,7 +224,6 @@ export class RadioLinkView extends Component {
         slotIndex: p.slotIndex,
         callsign: p.callsign,
         color: p.color || "#64748b",
-        channelCode: formatChannelBadge(p),
         online: false,
         armed: false,
         cadenceLabel: "",
@@ -277,7 +258,7 @@ export class RadioLinkView extends Component {
       rows
         .map(
           (r) =>
-            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.cadenceLabel}:${r.isDirector ? 1 : 0}:${r.channelCode}`
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.cadenceLabel}:${r.isDirector ? 1 : 0}`
         )
         .join("|"),
       this.store.pilots.map((p) => `${p.slotIndex}:${p.callsign}:${p.elrsRadioUid ?? ""}`).join("|"),
@@ -368,6 +349,10 @@ export class RadioLinkView extends Component {
       wrap?.classList.toggle("has-clear", this.modalMessage.length > 0);
     } else if (t.name === "rl_modal_title") {
       this.modalTitle = t.value;
+      const clearBtn = this.el.querySelector<HTMLElement>("[data-rl-clear-title]");
+      const wrap = t.closest<HTMLElement>(".ai-key-pass-wrap");
+      if (clearBtn) clearBtn.hidden = this.modalTitle.length === 0;
+      wrap?.classList.toggle("has-clear", this.modalTitle.length > 0);
     }
   };
 
@@ -455,20 +440,20 @@ export class RadioLinkView extends Component {
       if (!key) return;
       this.mobileSelectedRadioKey = null;
       this.modalTarget = { key, label };
-      this.modalTitle = "Race control";
+      this.modalTitle = "";
       this.modalMessage = "";
       this.render();
-      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_message']");
+      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_title']");
       input?.focus();
       return;
     }
 
     if (t.closest("[data-rl-action='open-broadcast']")) {
-      this.modalTarget = { key: "all", label: "all online handsets" };
-      this.modalTitle = "Race control";
+      this.modalTarget = { key: "all", label: "All online" };
+      this.modalTitle = "";
       this.modalMessage = "";
       this.render();
-      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_message']");
+      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_title']");
       input?.focus();
       return;
     }
@@ -488,18 +473,17 @@ export class RadioLinkView extends Component {
       return;
     }
 
-    const presetBtn = t.closest<HTMLButtonElement>("button[data-rl-preset]");
-    if (presetBtn && this.modalTarget) {
-      this.modalMessage = presetBtn.dataset.rlPreset || "";
-      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_message']");
+    if (t.closest("[data-rl-clear-title]") && this.modalTarget) {
+      this.modalTitle = "";
+      const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_title']");
       if (input) {
-        input.value = this.modalMessage;
+        input.value = "";
         input.focus();
       }
-      const clearBtn = this.el.querySelector<HTMLElement>("[data-rl-clear-msg]");
+      const clearBtn = this.el.querySelector<HTMLElement>("[data-rl-clear-title]");
       const wrap = input?.closest<HTMLElement>(".ai-key-pass-wrap");
-      if (clearBtn) clearBtn.hidden = this.modalMessage.length === 0;
-      wrap?.classList.toggle("has-clear", this.modalMessage.length > 0);
+      if (clearBtn) clearBtn.hidden = true;
+      wrap?.classList.remove("has-clear");
       return;
     }
 
@@ -517,7 +501,7 @@ export class RadioLinkView extends Component {
       return;
     }
 
-    if (t.closest("[data-rl-modal-close]") && !this.modalSending) {
+    if ((t.hasAttribute("data-rl-modal-backdrop") || t.closest("[data-rl-modal-close]")) && !this.modalSending) {
       this.modalTarget = null;
       this.render();
     }
@@ -593,14 +577,16 @@ export class RadioLinkView extends Component {
               ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
             </div>
             <div class="pilot-dir-mobile-editor-head-actions">
-              <span class="badge mono">${esc(r.channelCode)}</span>
               <span class="rl-link-meta mono">${esc(linkFacts.join(" · "))}</span>
             </div>
           </div>
           <div class="pilot-dir-mobile-grid">
-            <div class="field">
-              <span>Handset UID</span>
-              <div>${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</div>
+            <div class="rl-drawer-uid-row" data-rl-drawer-uid-row>
+              <div class="rl-drawer-uid-meta">
+                <div class="rl-drawer-uid-label">Handset UID</div>
+                <div class="rl-drawer-uid-desc">ExpressLRS TX address</div>
+              </div>
+              <span class="mono rl-drawer-uid-val" data-rl-drawer-uid>${esc(r.uidDisplay || "—")}</span>
             </div>
           </div>
           <div class="dir-mobile-drawer-actions rl-mobile-drawer-actions">
@@ -655,7 +641,6 @@ export class RadioLinkView extends Component {
                          style="--c:${esc(r.color)}"
                        ></span>
                        <span class="pilot-dir-mobile-pill-name">${esc(r.callsign)}</span>
-                       ${r.channelCode !== "—" ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
                        ${r.isDirector ? `<span class="badge pilot-elrs-badge mono">DIR</span>` : ""}
                      </button>`;
                  })
@@ -673,7 +658,7 @@ export class RadioLinkView extends Component {
                 <tr>
                   <th>Pilot</th>
                   <th class="rl-col-uid">UID</th>
-                  <th>Channel &amp; link</th>
+                  <th>Link</th>
                   <th class="rl-col-actions">Actions</th>
                 </tr>
               </thead>
@@ -707,7 +692,6 @@ export class RadioLinkView extends Component {
                         <td class="rl-col-uid">${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
                         <td>
                           <div class="rl-link-cell">
-                            <span class="badge mono">${esc(r.channelCode)}</span>
                             <span class="rl-link-meta mono">${esc(linkFacts.join(" · "))}</span>
                           </div>
                         </td>
@@ -767,45 +751,50 @@ export class RadioLinkView extends Component {
   private renderMessageModal(): string {
     if (!this.modalTarget) return "";
     const holdSafety = this.store.radioLink.config.holdAlertsWhenArmed;
-    const hasVal = this.modalMessage.length > 0;
+    const hasSubject = this.modalTitle.length > 0;
+    const hasBody = this.modalMessage.length > 0;
     return `
       <div class="rl-modal-backdrop" data-rl-modal-backdrop>
-        <div class="rl-modal-dialog card card-flush" role="dialog" aria-modal="true" aria-label="Send priority message">
-          <div class="rl-panel-head">
-            <div class="rl-panel-head-title">
-              <strong>Send priority message</strong>
-            </div>
-            <div class="rl-panel-head-actions">
-              <button
-                type="button"
-                class="btn btn-sm btn-icon btn-ghost"
-                data-rl-modal-close="1"
-                title="Close"
-                aria-label="Close"
-                ${this.modalSending ? "disabled" : ""}
-              >${icons.close(17)}</button>
-            </div>
-          </div>
+        <div class="rl-modal-dialog card" role="dialog" aria-modal="true" aria-label="Priority Message">
           <form class="rl-modal-body" data-rl-msg-form>
-            <div class="rl-modal-target-row">
-              <span class="rl-muted-note">Recipient</span>
+            <div class="rl-modal-head">
+              <h3 class="rl-modal-title">Priority Message</h3>
               <span class="race-state-pill is-review">${esc(this.modalTarget.label)}</span>
             </div>
-            <div class="rl-preset-row">
-              ${QUICK_MESSAGE_PRESETS.map(
-                (preset) =>
-                  `<button type="button" class="btn btn-sm" data-rl-preset="${esc(preset)}">${esc(preset)}</button>`
-              ).join("")}
-            </div>
             <label class="field">
-              <span>Message on handset screen (36 characters max)</span>
-              <div class="flasher-pass-wrap ai-key-pass-wrap${hasVal ? " has-clear" : ""}">
+              <span>Subject</span>
+              <div class="flasher-pass-wrap ai-key-pass-wrap${hasSubject ? " has-clear" : ""}">
+                <input
+                  type="text"
+                  class="input flasher-pass-input"
+                  name="rl_modal_title"
+                  maxlength="12"
+                  placeholder="Race control"
+                  value="${esc(this.modalTitle)}"
+                  autocomplete="off"
+                  ${this.modalSending ? "disabled" : ""}
+                />
+                <div class="ai-key-inline-actions">
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn ai-key-clear-btn"
+                    data-rl-clear-title="1"
+                    title="Clear subject"
+                    aria-label="Clear subject"
+                    ${hasSubject ? "" : "hidden"}
+                  >${icons.close(18)}</button>
+                </div>
+              </div>
+            </label>
+            <label class="field">
+              <span>Body</span>
+              <div class="flasher-pass-wrap ai-key-pass-wrap${hasBody ? " has-clear" : ""}">
                 <input
                   type="text"
                   class="input flasher-pass-input"
                   name="rl_modal_message"
                   maxlength="36"
-                  placeholder="Type a short instruction"
+                  placeholder="Short message (36 chars max)"
                   value="${esc(this.modalMessage)}"
                   autocomplete="off"
                   ${this.modalSending ? "disabled" : ""}
@@ -815,25 +804,12 @@ export class RadioLinkView extends Component {
                     type="button"
                     class="ai-key-inline-btn ai-key-clear-btn"
                     data-rl-clear-msg="1"
-                    title="Clear message"
-                    aria-label="Clear message"
-                    ${hasVal ? "" : "hidden"}
+                    title="Clear body"
+                    aria-label="Clear body"
+                    ${hasBody ? "" : "hidden"}
                   >${icons.close(18)}</button>
                 </div>
               </div>
-            </label>
-            <label class="field">
-              <span>Modal heading (12 characters max)</span>
-              <input
-                type="text"
-                class="input"
-                name="rl_modal_title"
-                maxlength="12"
-                placeholder="Race control"
-                value="${esc(this.modalTitle)}"
-                autocomplete="off"
-                ${this.modalSending ? "disabled" : ""}
-              />
             </label>
             <p class="rl-modal-hint">
               ${

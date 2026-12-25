@@ -228,13 +228,27 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
       )!;
       expect(getComputedStyle(deskBuzzSvg).display).toBe("none");
 
+      // No VTX channel badges anywhere in Radio Link (table, mobile pills, or mobile drawer)
+      expect(
+        Array.from(root.querySelectorAll("table.rl-fleet-table th")).map((th) => th.textContent?.trim())
+      ).toEqual(["Pilot", "UID", "Link", "Actions"]);
+      expect(root.querySelector(".rl-link-cell .badge")).toBe(null);
+
       const mobilePills = Array.from(root.querySelectorAll<HTMLButtonElement>("button[data-rl-mobile-radio]"));
       expect(mobilePills.length).toBe(3);
+      for (const pill of mobilePills) {
+        expect(pill.textContent).not.toContain("R1");
+        expect(pill.textContent).not.toContain("R3");
+      }
       mobilePills[0].click();
-      expect(Boolean(root.querySelector('[data-rl-radio-drawer="112233445566"]'))).toBe(true);
-      expect(
-        root.querySelectorAll('[data-rl-radio-drawer="112233445566"] .dir-mobile-drawer-btn').length
-      ).toBe(3);
+      const drawer = root.querySelector<HTMLElement>('[data-rl-radio-drawer="112233445566"]')!;
+      expect(Boolean(drawer)).toBe(true);
+      expect(drawer.querySelector(".pilot-dir-mobile-editor-head-actions .badge")).toBe(null);
+      // 2-column unmasked Handset UID row in mobile drawer (no eye button, plain formatted UID)
+      expect(Boolean(drawer.querySelector("[data-rl-drawer-uid-row]"))).toBe(true);
+      expect(drawer.querySelector("[data-rl-toggle-uid]")).toBe(null);
+      expect(drawer.querySelector("[data-rl-drawer-uid]")?.textContent?.trim()).toBe("11:22:33:44:55:66");
+      expect(drawer.querySelectorAll(".dir-mobile-drawer-btn").length).toBe(3);
       root.querySelector<HTMLElement>("[data-rl-drawer-close]")!.click();
 
       // UIDs start masked and revealing does not shift UID column width
@@ -255,13 +269,34 @@ describe("Goggles Link & Radio Link settings split, conditional nav, RadioLinkVi
       );
 
       root.querySelector<HTMLButtonElement>('table.rl-fleet-table button[data-rl-msg="112233445566"]')!.click();
-      root.querySelector<HTMLButtonElement>('button[data-rl-preset="Check VTX channel"]')!.click();
+      const msgDialog = root.querySelector<HTMLElement>(".rl-modal-dialog")!;
+      expect(Boolean(msgDialog)).toBe(true);
+      expect(msgDialog.querySelector(".rl-modal-title")?.textContent?.trim()).toBe("Priority Message");
+      expect(msgDialog.querySelector(".rl-panel-head")).toBe(null);
+      expect(msgDialog.querySelector("button[aria-label='Close']")).toBe(null);
+      expect(msgDialog.querySelector("[data-rl-preset]")).toBe(null);
+      const fieldSpans = Array.from(msgDialog.querySelectorAll("label.field > span")).map((el) =>
+        el.textContent?.trim()
+      );
+      expect(fieldSpans).toEqual(["Subject", "Body"]);
+      const subjectInput = msgDialog.querySelector<HTMLInputElement>("input[name='rl_modal_title']")!;
+      const bodyInput = msgDialog.querySelector<HTMLInputElement>("input[name='rl_modal_message']")!;
+      subjectInput.value = "Staging";
+      subjectInput.dispatchEvent(new Event("input", { bubbles: true }));
+      bodyInput.value = "Report to start line";
+      bodyInput.dispatchEvent(new Event("input", { bubbles: true }));
       root
         .querySelector<HTMLFormElement>("form[data-rl-msg-form]")!
         .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       await settle();
       expect(
-        apiRequests.some((r) => r.method === "POST" && r.path === "/v1/radio-link/sessions/112233445566:message")
+        apiRequests.some(
+          (r) =>
+            r.method === "POST" &&
+            r.path === "/v1/radio-link/sessions/112233445566:message" &&
+            (r.body as { title?: string; message?: string })?.title === "Staging" &&
+            (r.body as { title?: string; message?: string })?.message === "Report to start line"
+        )
       ).toBe(true);
 
       const armedLogoutBtn = root.querySelector<HTMLButtonElement>(
