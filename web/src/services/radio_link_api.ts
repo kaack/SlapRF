@@ -16,6 +16,27 @@ function getTransport(api: ApiClient): TransportBearingClient["transport"] {
   return (api as unknown as TransportBearingClient).transport;
 }
 
+function radioLinkSnapshotKey(s: RadioLinkSnapshot): string {
+  return JSON.stringify({
+    c: s.config,
+    o: s.onlineCount,
+    a: s.armedCount,
+    d: s.directorCount,
+    s: s.sessions.map((x) => [
+      x.uid,
+      x.pilotSlotIndex,
+      x.callsign,
+      x.color,
+      x.channelCode,
+      x.online,
+      x.loggedIn,
+      x.armed,
+      x.isDirector,
+      x.remoteIp,
+    ]),
+  });
+}
+
 export async function fetchRadioLinkSnapshot(
   api: ApiClient,
   store: AppStore
@@ -29,7 +50,9 @@ export async function fetchRadioLinkSnapshot(
     return store.radioLink;
   }
   const snap = normalizeRadioLinkSnapshot(resp);
-  store.setRadioLink(snap);
+  if (radioLinkSnapshotKey(snap) !== radioLinkSnapshotKey(store.radioLink)) {
+    store.setRadioLink(snap);
+  }
   return snap;
 }
 

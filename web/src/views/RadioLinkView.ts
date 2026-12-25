@@ -67,6 +67,9 @@ export class RadioLinkView extends Component {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private isActiveView = true;
   private renderedSig = "";
+  private renderedDesktopSig = "";
+  private renderedMobilePillsSig = "";
+  private renderedModalSig = "";
 
   constructor(el: HTMLElement, store: AppStore, api: ApiClient) {
     super(el);
@@ -267,23 +270,30 @@ export class RadioLinkView extends Component {
       }
       this.drawerClosing = false;
       this.mobileSelectedRadioKey = null;
+      this.lastOpenedRadioKey = null;
       this.render();
       onClosed?.();
       return;
     }
-    if (this.drawerClosing) return;
+    if (this.mobileSelectedRadioKey === null || this.drawerClosing) return;
     this.drawerClosing = true;
     overlay.classList.add("is-closing");
+    this.el.querySelectorAll<HTMLElement>(".pilot-dir-mobile-pill.is-selected").forEach((pill) => {
+      pill.classList.remove("is-selected");
+      pill.setAttribute("aria-selected", "false");
+    });
     if (this.drawerCloseTimer !== null) {
       clearTimeout(this.drawerCloseTimer);
     }
     this.drawerCloseTimer = setTimeout(() => {
       this.drawerCloseTimer = null;
+      if (!this.drawerClosing) return;
       this.drawerClosing = false;
       this.mobileSelectedRadioKey = null;
+      this.lastOpenedRadioKey = null;
       this.render();
       onClosed?.();
-    }, 195);
+    }, 305);
   }
 
   private handleDrawerPointerDown = (e: Event): void => {
@@ -387,7 +397,16 @@ export class RadioLinkView extends Component {
     if (mobRadioPill) {
       const key = mobRadioPill.dataset.rlMobileRadio || "";
       if (!key) return;
-      this.mobileSelectedRadioKey = this.mobileSelectedRadioKey === key ? null : key;
+      if (this.mobileSelectedRadioKey === key && !this.drawerClosing) {
+        this.closeMobileDrawer();
+        return;
+      }
+      if (this.drawerCloseTimer !== null) {
+        clearTimeout(this.drawerCloseTimer);
+        this.drawerCloseTimer = null;
+      }
+      this.drawerClosing = false;
+      this.mobileSelectedRadioKey = key;
       this.render();
       return;
     }
@@ -429,7 +448,13 @@ export class RadioLinkView extends Component {
       const label = msgBtn.dataset.rlLabel || "Pilot";
       const color = msgBtn.dataset.rlColor || undefined;
       if (!key) return;
+      if (this.drawerCloseTimer !== null) {
+        clearTimeout(this.drawerCloseTimer);
+        this.drawerCloseTimer = null;
+      }
+      this.drawerClosing = false;
       this.mobileSelectedRadioKey = null;
+      this.lastOpenedRadioKey = null;
       this.modalTarget = { key, label, color };
       this.modalTitle = "";
       this.modalMessage = "";
@@ -456,7 +481,13 @@ export class RadioLinkView extends Component {
       if (!target) return;
       void unpairRadioHandset(this.api, this.store, target)
         .then(() => {
+          if (this.drawerCloseTimer !== null) {
+            clearTimeout(this.drawerCloseTimer);
+            this.drawerCloseTimer = null;
+          }
+          this.drawerClosing = false;
           this.mobileSelectedRadioKey = null;
+          this.lastOpenedRadioKey = null;
           this.render();
           showToast(`Unpaired ${label}.`);
         })
@@ -606,130 +637,184 @@ export class RadioLinkView extends Component {
       </div>`;
   }
 
-  private renderConnectedRadiosPanel(rows: FleetRow[]): string {
-    const mobilePillsHtml =
-      rows.length === 0
-        ? ""
-        : `<div class="pilot-dir-mobile-view rl-mobile-pills-view">
-             <div class="pilot-dir-mobile-pills" role="listbox" aria-label="Connected radios">
-               ${rows
-                 .map((r) => {
-                   const isSelected = this.mobileSelectedRadioKey === r.targetKey;
-                   return `
-                     <button
-                       type="button"
-                       role="option"
-                       aria-selected="${isSelected ? "true" : "false"}"
-                       class="pilot-dir-mobile-pill ${isSelected ? "is-selected" : ""}"
-                       data-rl-mobile-radio="${esc(r.targetKey)}"
-                       title="${esc(r.callsign)}"
-                     >
-                       <span
-                         class="dot rl-pilot-led ${r.online ? "is-live" : "is-flat"}"
-                         style="--c:${esc(r.color)}"
-                       ></span>
-                       <span class="pilot-dir-mobile-pill-name">${esc(r.callsign)}</span>
-                       ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
-                       ${r.isDirector ? `<span class="badge pilot-elrs-badge mono">DIR</span>` : ""}
-                     </button>`;
-                 })
-                 .join("")}
-             </div>
-           </div>`;
+  private patchOpenMobileRadioDrawer(
+    overlay: HTMLElement,
+    slotHost: HTMLElement,
+    rows: FleetRow[]
+  ): void {
+    const r =
+      this.mobileSelectedRadioKey !== null
+        ? rows.find((x) => x.targetKey === this.mobileSelectedRadioKey)
+        : undefined;
+    if (!r) {
+      this.mobileSelectedRadioKey = null;
+      this.lastOpenedRadioKey = null;
+      slotHost.innerHTML = "";
+      return;
+    }
 
-    const bodyHtml =
-      rows.length === 0
-        ? `<div class="empty">No EdgeTX handsets have connected yet. Pair a pilot radio UID in Pilots or open SlapRF Link on venue Wi-Fi.</div>`
-        : `
-          <div class="table-scroll rl-desktop-table">
-            <table class="table rl-fleet-table">
-              <thead>
-                <tr>
-                  <th>Pilot</th>
-                  <th class="rl-col-uid">UID</th>
-                  <th>Link</th>
-                  <th class="rl-col-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${rows
-                  .map((r) => {
-                    const unpairTitle = r.armed
-                      ? "Disarm CH5 before unpairing handset"
-                      : `Unpair ${r.callsign}`;
-                    return `
-                      <tr data-rl-row="${esc(r.targetKey)}">
-                        <td>
-                          <div class="rl-pilot-cell">
-                            <span
-                              class="dot rl-pilot-led ${r.online ? "is-live" : "is-flat"}"
-                              style="--c:${esc(r.color)}"
-                              title="${r.online ? "Online" : "Offline"}"
-                              aria-label="${r.online ? "Online" : "Offline"}"
-                            ></span>
-                            <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
-                            ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
-                            ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
-                          </div>
-                        </td>
-                        <td class="rl-col-uid">${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
-                        <td>
-                          <div class="rl-link-cell">
-                            <span class="rl-link-meta mono">${esc(r.remoteAddr || "—")}</span>
-                          </div>
-                        </td>
-                        <td class="rl-col-actions">
-                          <div class="rl-row-actions">
-                            <button
-                              type="button"
-                              class="btn btn-sm rl-act-btn"
-                              data-rl-buzz="${esc(r.targetKey)}"
-                              data-rl-label="${esc(r.callsign)}"
-                              title="Buzz ${esc(r.callsign)}"
-                              aria-label="Buzz ${esc(r.callsign)}"
-                            >${icons.megaphone(14)}<span>Buzz</span></button>
-                            <button
-                              type="button"
-                              class="btn btn-sm rl-act-btn"
-                              data-rl-msg="${esc(r.targetKey)}"
-                              data-rl-label="${esc(r.callsign)}"
-                              data-rl-color="${esc(r.color)}"
-                              title="Message ${esc(r.callsign)}"
-                              aria-label="Message ${esc(r.callsign)}"
-                            >${icons.chat(14)}<span>Message</span></button>
-                            <button
-                              type="button"
-                              class="btn btn-sm rl-act-btn"
-                              data-rl-unpair="${esc(r.targetKey)}"
-                              data-rl-label="${esc(r.callsign)}"
-                              title="${esc(unpairTitle)}"
-                              aria-label="Unpair ${esc(r.callsign)}"
-                              ${r.armed || (r.slotIndex === 0 && !r.uidDisplay) ? "disabled" : ""}
-                            >${icons.ban(14)}<span>Unpair</span></button>
-                          </div>
-                        </td>
-                      </tr>`;
-                  })
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
-          ${mobilePillsHtml}`;
+    overlay.setAttribute("aria-label", `${r.callsign} handset`);
+    const titleWrap = overlay.querySelector<HTMLElement>(".pilot-dir-mobile-editor-title");
+    if (titleWrap) {
+      const titleHtml = `
+        <span
+          class="dot rl-pilot-led ${r.online ? "is-live" : "is-flat"}"
+          style="--c:${esc(r.color)}"
+          title="${r.online ? "Online" : "Offline"}"
+        ></span>
+        <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
+        ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
+        ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}`;
+      if (titleWrap.dataset.rlTitleSig !== `${r.online}:${r.color}:${r.callsign}:${r.channelCode}:${r.isDirector}`) {
+        titleWrap.dataset.rlTitleSig = `${r.online}:${r.color}:${r.callsign}:${r.channelCode}:${r.isDirector}`;
+        titleWrap.innerHTML = titleHtml;
+      }
+    }
 
+    const headActions = overlay.querySelector<HTMLElement>(".pilot-dir-mobile-editor-head-actions");
+    if (headActions) {
+      const nextIpHtml = r.remoteAddr ? `<span class="rl-link-meta mono">${esc(r.remoteAddr)}</span>` : "";
+      if (headActions.dataset.rlIp !== r.remoteAddr) {
+        headActions.dataset.rlIp = r.remoteAddr;
+        headActions.innerHTML = nextIpHtml;
+      }
+    }
+
+    const uidEl = overlay.querySelector<HTMLElement>("[data-rl-drawer-uid]");
+    const nextUid = r.uidDisplay || "—";
+    if (uidEl && uidEl.textContent !== nextUid) {
+      uidEl.textContent = nextUid;
+    }
+
+    const buzzBtn = overlay.querySelector<HTMLButtonElement>("button[data-rl-buzz]");
+    if (buzzBtn) {
+      buzzBtn.dataset.rlLabel = r.callsign;
+      buzzBtn.setAttribute("aria-label", `Buzz ${r.callsign}`);
+    }
+    const msgBtn = overlay.querySelector<HTMLButtonElement>("button[data-rl-msg]");
+    if (msgBtn) {
+      msgBtn.dataset.rlLabel = r.callsign;
+      msgBtn.dataset.rlColor = r.color;
+      msgBtn.setAttribute("aria-label", `Message ${r.callsign}`);
+    }
+    const unpairBtn = overlay.querySelector<HTMLButtonElement>("button[data-rl-unpair]");
+    if (unpairBtn) {
+      const unpairDisabled = r.armed || (r.slotIndex === 0 && !r.uidDisplay);
+      const unpairTitle = r.armed ? "Disarm CH5 before unpairing handset" : `Unpair ${r.callsign}`;
+      unpairBtn.disabled = unpairDisabled;
+      unpairBtn.title = unpairTitle;
+      unpairBtn.dataset.rlLabel = r.callsign;
+      unpairBtn.setAttribute("aria-label", `Unpair ${r.callsign}`);
+    }
+  }
+
+  private renderMobilePillsInner(rows: FleetRow[]): string {
+    if (rows.length === 0) return "";
     return `
-      <div class="card card-flush">
-        ${bodyHtml}
-      </div>
-      <div class="pilot-dir-mobile-footer rl-fleet-footer">
-        <button
-          type="button"
-          class="btn btn-sm pilot-dir-mgp-btn"
-          data-rl-action="open-broadcast"
-          title="Broadcast priority message to all online handsets"
-          ${rows.length === 0 ? "disabled" : ""}
-        ><span>Broadcast</span></button>
-      </div>
-      <div class="pilot-dir-mobile-editor-wrap rl-mobile-drawer-wrap">${this.renderConnectedRadiosMobileDrawer(rows)}</div>`;
+      <div class="pilot-dir-mobile-pills" role="listbox" aria-label="Connected radios">
+        ${rows
+          .map((r) => {
+            const isSelected = !this.drawerClosing && this.mobileSelectedRadioKey === r.targetKey;
+            return `
+              <button
+                type="button"
+                role="option"
+                aria-selected="${isSelected ? "true" : "false"}"
+                class="pilot-dir-mobile-pill ${isSelected ? "is-selected" : ""}"
+                data-rl-mobile-radio="${esc(r.targetKey)}"
+                title="${esc(r.callsign)}"
+              >
+                <span
+                  class="dot rl-pilot-led ${r.online ? "is-live" : "is-flat"}"
+                  style="--c:${esc(r.color)}"
+                ></span>
+                <span class="pilot-dir-mobile-pill-name">${esc(r.callsign)}</span>
+                ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
+                ${r.isDirector ? `<span class="badge pilot-elrs-badge mono">DIR</span>` : ""}
+              </button>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  private renderDesktopTableInner(rows: FleetRow[]): string {
+    if (rows.length === 0) {
+      return `<div class="empty">No EdgeTX handsets have connected yet. Pair a pilot radio UID in Pilots or open SlapRF Link on venue Wi-Fi.</div>`;
+    }
+    return `
+      <div class="table-scroll rl-desktop-table">
+        <table class="table rl-fleet-table">
+          <thead>
+            <tr>
+              <th>Pilot</th>
+              <th class="rl-col-uid">UID</th>
+              <th>Link</th>
+              <th class="rl-col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows
+              .map((r) => {
+                const unpairTitle = r.armed
+                  ? "Disarm CH5 before unpairing handset"
+                  : `Unpair ${r.callsign}`;
+                return `
+                  <tr data-rl-row="${esc(r.targetKey)}">
+                    <td>
+                      <div class="rl-pilot-cell">
+                        <span
+                          class="dot rl-pilot-led ${r.online ? "is-live" : "is-flat"}"
+                          style="--c:${esc(r.color)}"
+                          title="${r.online ? "Online" : "Offline"}"
+                          aria-label="${r.online ? "Online" : "Offline"}"
+                        ></span>
+                        <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
+                        ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
+                        ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
+                      </div>
+                    </td>
+                    <td class="rl-col-uid">${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
+                    <td>
+                      <div class="rl-link-cell">
+                        <span class="rl-link-meta mono">${esc(r.remoteAddr || "—")}</span>
+                      </div>
+                    </td>
+                    <td class="rl-col-actions">
+                      <div class="rl-row-actions">
+                        <button
+                          type="button"
+                          class="btn btn-sm rl-act-btn"
+                          data-rl-buzz="${esc(r.targetKey)}"
+                          data-rl-label="${esc(r.callsign)}"
+                          title="Buzz ${esc(r.callsign)}"
+                          aria-label="Buzz ${esc(r.callsign)}"
+                        >${icons.megaphone(14)}<span>Buzz</span></button>
+                        <button
+                          type="button"
+                          class="btn btn-sm rl-act-btn"
+                          data-rl-msg="${esc(r.targetKey)}"
+                          data-rl-label="${esc(r.callsign)}"
+                          data-rl-color="${esc(r.color)}"
+                          title="Message ${esc(r.callsign)}"
+                          aria-label="Message ${esc(r.callsign)}"
+                        >${icons.chat(14)}<span>Message</span></button>
+                        <button
+                          type="button"
+                          class="btn btn-sm rl-act-btn"
+                          data-rl-unpair="${esc(r.targetKey)}"
+                          data-rl-label="${esc(r.callsign)}"
+                          title="${esc(unpairTitle)}"
+                          aria-label="Unpair ${esc(r.callsign)}"
+                          ${r.armed || (r.slotIndex === 0 && !r.uidDisplay) ? "disabled" : ""}
+                        >${icons.ban(14)}<span>Unpair</span></button>
+                      </div>
+                    </td>
+                  </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>`;
   }
 
   private renderMessageModal(): string {
@@ -827,24 +912,103 @@ export class RadioLinkView extends Component {
   }
 
   public render(): void {
-    if (this.drawerClosing) {
-      if (this.drawerCloseTimer !== null) {
-        clearTimeout(this.drawerCloseTimer);
-        this.drawerCloseTimer = null;
-      }
-      this.drawerClosing = false;
-      this.mobileSelectedRadioKey = null;
-    }
     this.renderedSig = this.computeSig();
     const rows = this.buildFleetRows();
+
+    const desktopSig = [
+      rows
+        .map(
+          (r) =>
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.callsign}:${r.color}:${r.channelCode}:${r.remoteAddr}:${r.isDirector ? 1 : 0}:${r.uidDisplay}`
+        )
+        .join("|"),
+      Array.from(this.revealedUids).sort().join(","),
+    ].join("::");
+
+    const mobilePillsSig = [
+      rows
+        .map(
+          (r) =>
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.callsign}:${r.color}:${r.channelCode}:${r.isDirector ? 1 : 0}`
+        )
+        .join("|"),
+      this.drawerClosing ? "" : (this.mobileSelectedRadioKey ?? ""),
+    ].join("::");
+
+    const modalSig = this.modalTarget
+      ? `${this.modalTarget.key}:${this.modalTarget.label}:${this.modalTarget.color ?? ""}:${this.modalSending ? 1 : 0}:${this.store.radioLink.config.holdAlertsWhenArmed ? 1 : 0}`
+      : "";
+
+    const existingDesktopSlot = this.el.querySelector<HTMLElement>("[data-rl-desktop-slot]");
+    const existingMobilePillsSlot = this.el.querySelector<HTMLElement>("[data-rl-mobile-pills-slot]");
+    const existingBroadcastBtn = this.el.querySelector<HTMLButtonElement>("button[data-rl-action='open-broadcast']");
+    const existingDrawerSlot = this.el.querySelector<HTMLElement>("[data-rl-mobile-drawer-slot]");
+    const existingModalSlot = this.el.querySelector<HTMLElement>("[data-rl-modal-slot]");
+
+    if (
+      existingDesktopSlot &&
+      existingMobilePillsSlot &&
+      existingBroadcastBtn &&
+      existingDrawerSlot &&
+      existingModalSlot
+    ) {
+      if (desktopSig !== this.renderedDesktopSig) {
+        this.renderedDesktopSig = desktopSig;
+        existingDesktopSlot.innerHTML = this.renderDesktopTableInner(rows);
+      }
+      if (mobilePillsSig !== this.renderedMobilePillsSig) {
+        this.renderedMobilePillsSig = mobilePillsSig;
+        existingMobilePillsSlot.innerHTML = this.renderMobilePillsInner(rows);
+        existingMobilePillsSlot.hidden = rows.length === 0;
+      }
+      existingBroadcastBtn.disabled = rows.length === 0;
+
+      if (!this.drawerClosing) {
+        const existingOverlay = existingDrawerSlot.querySelector<HTMLElement>(
+          ".pilot-dir-mobile-drawer-overlay"
+        );
+        if (
+          this.mobileSelectedRadioKey !== null &&
+          existingOverlay &&
+          existingOverlay.dataset.rlRadioDrawer === this.mobileSelectedRadioKey
+        ) {
+          this.patchOpenMobileRadioDrawer(existingOverlay, existingDrawerSlot, rows);
+        } else {
+          existingDrawerSlot.innerHTML = this.renderConnectedRadiosMobileDrawer(rows);
+        }
+      }
+
+      if (modalSig !== this.renderedModalSig) {
+        this.renderedModalSig = modalSig;
+        existingModalSlot.innerHTML = this.renderMessageModal();
+      }
+      return;
+    }
+
+    this.renderedDesktopSig = desktopSig;
+    this.renderedMobilePillsSig = mobilePillsSig;
+    this.renderedModalSig = modalSig;
 
     this.el.innerHTML = `
       <div class="settings">
         <section class="settings-section is-single-col">
           <div class="radiolink-stack">
-            ${this.renderConnectedRadiosPanel(rows)}
+            <div class="card card-flush">
+              <div data-rl-desktop-slot>${this.renderDesktopTableInner(rows)}</div>
+              <div class="pilot-dir-mobile-view rl-mobile-pills-view" data-rl-mobile-pills-slot ${rows.length === 0 ? "hidden" : ""}>${this.renderMobilePillsInner(rows)}</div>
+            </div>
+            <div class="pilot-dir-mobile-footer rl-fleet-footer">
+              <button
+                type="button"
+                class="btn btn-sm pilot-dir-mgp-btn"
+                data-rl-action="open-broadcast"
+                title="Broadcast priority message to all online handsets"
+                ${rows.length === 0 ? "disabled" : ""}
+              ><span>Broadcast</span></button>
+            </div>
+            <div class="pilot-dir-mobile-editor-wrap rl-mobile-drawer-wrap" data-rl-mobile-drawer-slot>${this.renderConnectedRadiosMobileDrawer(rows)}</div>
           </div>
-          ${this.renderMessageModal()}
+          <div data-rl-modal-slot>${this.renderMessageModal()}</div>
         </section>
       </div>`;
   }

@@ -274,4 +274,83 @@ func TestRadioLinkConfigRolesAndArmedNoticeSafety(t *testing.T) {
 		t.Fatalf("expected unpair Page 0x20 kind=3, got page=0x%02X kind=%d", unpairPkt[1], unpairPkt[3])
 	}
 	_ = radioPostCmdBinary(t, h, "122233445501", 12, 0x52, unpairPkt[2], 0)
+
+	// 7. Last sign-in wins: signing in from a second IP (e.g. 127.0.0.1 edgetx-sim vs 192.168.1.28 physical radio)
+	//    promotes the new IP and kicks the previous IP back to Step 2 sign-in via Page 0x20 kind=3.
+	pollFromIP := func(uid, remoteAddr string, page uint8) []byte {
+		body, _ := json.Marshal(map[string]any{"cmd": 0x01, "arg": page, "arg1": 0x00})
+		req := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-SlapRF-UID", uid)
+		req.RemoteAddr = remoteAddr
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("pollFromIP(%s) = %d", remoteAddr, rec.Code)
+		}
+		return rec.Body.Bytes()
+	}
+	cmdFromIP := func(uid, remoteAddr string, seq, cmd, arg0, arg1 uint8) []byte {
+		body, _ := json.Marshal(map[string]any{"seq": seq, "cmd": cmd, "arg": arg0, "arg1": arg1})
+		req := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-SlapRF-UID", uid)
+		req.RemoteAddr = remoteAddr
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("cmdFromIP(%s, 0x%02X) = %d", remoteAddr, cmd, rec.Code)
+		}
+		return rec.Body.Bytes()
+	}
+	getP2IP := func() string {
+		r := reqJSON(t, h, http.MethodGet, "/v1/radio-link", nil)
+		var s domain.RadioLinkSnapshot
+		if err := json.Unmarshal(r.Body.Bytes(), &s); err != nil {
+			t.Fatalf("decode /v1/radio-link: %v", err)
+		}
+		for _, sess := range s.Sessions {
+			if sess.UID == "122233445502" {
+				return sess.RemoteIP
+			}
+		}
+		return ""
+	}
+
+	// Physical radio (192.168.1.28) signs in / joins event first -> owns the session.
+	_ = cmdFromIP("122233445502", "192.168.1.28:54120", 20, 0x4E, 1, 0)
+	_ = pollFromIP("122233445502", "192.168.1.28:54120", 0x17)
+	if got := getP2IP(); got != "192.168.1.28" {
+		t.Fatalf("expected active IP 192.168.1.28, got %q", got)
+	}
+
+	// Simulator (127.0.0.1) now signs in last via CMD_PILOT_JOIN_EVENT (0x4E) -> takes over 127.0.0.1 and kicks 192.168.1.28!
+	_ = cmdFromIP("122233445502", "127.0.0.1:59100", 21, 0x4E, 1, 0)
+	_ = pollFromIP("122233445502", "127.0.0.1:59100", 0x17)
+	if got := getP2IP(); got != "127.0.0.1" {
+		t.Fatalf("expected 127.0.0.1 (last sign-in) to take over active IP, got %q", got)
+	}
+
+	// Physical radio (192.168.1.28) polls 0x17 -> receives Page 0x20 kind=3 kick-out notice!
+	kickedPkt := pollFromIP("122233445502", "192.168.1.28:54120", 0x17)
+	if kickedPkt[1] != 0x20 || kickedPkt[3] != uint8(domain.RadioNoticeLogout) {
+		t.Fatalf("expected displaced physical radio to receive Page 0x20 kind=3 kick-out, got page=0x%02X kind=%d", kickedPkt[1], kickedPkt[3])
+	}
+	_ = cmdFromIP("122233445502", "192.168.1.28:54120", 22, 0x52, kickedPkt[2], 0)
+
+	// Displaced physical radio sitting on Step 2 Sign In (0x1C) must NOT steal active IP back from 127.0.0.1.
+	_ = pollFromIP("122233445502", "192.168.1.28:54120", 0x1C)
+	if got := getP2IP(); got != "127.0.0.1" {
+		t.Fatalf("expected displaced 0x1C poll not to overwrite 127.0.0.1, got %q", got)
+	}
+
+	// Physical radio now signs back in (0x4E) -> takes back ownership (192.168.1.28) and kicks 127.0.0.1!
+	_ = cmdFromIP("122233445502", "192.168.1.28:54120", 23, 0x4E, 1, 0)
+	if got := getP2IP(); got != "192.168.1.28" {
+		t.Fatalf("expected physical radio re-sign-in to take back 192.168.1.28, got %q", got)
+	}
+	simKickedPkt := pollFromIP("122233445502", "127.0.0.1:59100", 0x17)
+	if simKickedPkt[1] != 0x20 || simKickedPkt[3] != uint8(domain.RadioNoticeLogout) {
+		t.Fatalf("expected displaced 127.0.0.1 sim to receive Page 0x20 kind=3 kick-out, got page=0x%02X kind=%d", simKickedPkt[1], simKickedPkt[3])
+	}
 }

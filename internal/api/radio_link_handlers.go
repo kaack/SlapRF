@@ -134,13 +134,14 @@ func (s *Server) recordRadioPollAndPopNotice(r *http.Request, uid string, page, 
 		return nil
 	}
 	eng := s.activeEngine()
+	remoteIP := extractRadioRemoteIP(r)
 	mySlot := s.resolvePilotSlotByUID(normUID)
 	isPilotFlightPage := page >= radioPagePracPilotMain && page <= radioPageRacePilotStats
 	isInEventPage := page != radioPagePilotClaimUID && page != radioPageDirSessions
 	armed := (isPoll && isPilotFlightPage && (rawOff&radioArmedOffBit) != 0) || (isInEventPage && s.isSimPilotCurrentlyArmed(mySlot))
 	screen, loggedIn := describeRadioScreen(eng, page, rawOff, mySlot)
-	eng.RecordRadioHandsetPoll(normUID, mySlot, page, screen, extractRadioRemoteIP(r), armed, loggedIn)
-	return eng.PopDeliverableRadioNotice(normUID, armed)
+	eng.RecordRadioHandsetPoll(normUID, mySlot, page, screen, remoteIP, armed, loggedIn)
+	return eng.PopDeliverableRadioNotice(normUID, remoteIP, armed)
 }
 
 // --- REST Handlers (`/v1/radio-link/*`) ---

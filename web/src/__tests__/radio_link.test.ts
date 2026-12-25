@@ -259,6 +259,24 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       expect(drawer.querySelector("[data-rl-toggle-uid]")).toBe(null);
       expect(drawer.querySelector("[data-rl-drawer-uid]")?.textContent?.trim()).toBe("11:22:33:44:55:66");
       expect(drawer.querySelectorAll(".dir-mobile-drawer-btn").length).toBe(3);
+
+      // Live snapshot updates while the mobile drawer is open MUST patch in place without remounting the backdrop (no blur flash!)
+      const backdropBefore = drawer.querySelector<HTMLElement>(".pilot-dir-mobile-drawer-backdrop")!;
+      store.setRadioLink({
+        ...store.radioLink,
+        sessions: store.radioLink.sessions.map((s) =>
+          s.uid === "11:22:33:44:55:66" ? { ...s, remoteIp: "192.168.1.99" } : s
+        ),
+      });
+      await settle();
+      const backdropAfter = root.querySelector<HTMLElement>(
+        '[data-rl-radio-drawer="112233445566"] .pilot-dir-mobile-drawer-backdrop'
+      )!;
+      expect(backdropAfter === backdropBefore).toBe(true);
+      expect(
+        root.querySelector('[data-rl-radio-drawer="112233445566"] .pilot-dir-mobile-editor-head-actions')?.textContent?.trim()
+      ).toBe("192.168.1.99");
+
       root.querySelector<HTMLElement>("[data-rl-drawer-close]")!.click();
 
       // UIDs start masked and revealing does not shift UID column width

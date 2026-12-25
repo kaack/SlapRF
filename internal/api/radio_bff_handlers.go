@@ -468,7 +468,7 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 		s.radioMu.Unlock()
 	} else {
 		prevPage := curPage
-		nextPage, nextOff, errTitle, errDetail, errStatus := s.executeRadioDirectorCmd(uid, curPage, curOff, cmd, arg0, arg1, extra)
+		nextPage, nextOff, errTitle, errDetail, errStatus := s.executeRadioDirectorCmd(uid, extractRadioRemoteIP(r), curPage, curOff, cmd, arg0, arg1, extra)
 		pageChangedByCmd = nextPage != prevPage
 		var errPkt [RadioDirectorFrameLen]byte
 		hasErr := errDetail != ""
@@ -924,7 +924,7 @@ func (s *Server) claimOrVerifyPracticeDirector(sess *domain.PracticeSession, uid
 	return true, ""
 }
 
-func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0, arg1 uint8, extra []byte) (uint8, uint8, string, string, int) {
+func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, cmd, arg0, arg1 uint8, extra []byte) (uint8, uint8, string, string, int) {
 	eng := s.activeEngine()
 	mux := s.internalRadioMux()
 	var cmdErr radioCmdErrorRecorder
@@ -997,6 +997,7 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			cmdErr.set(http.StatusForbidden, "DIR LOCKED", reason)
 			break
 		}
+		eng.PromoteActiveRadioSession(uid, remoteIP, s.resolvePilotSlotByUID(uid))
 		raceID := strings.TrimSpace(target.RaceID)
 		if raceID == "" {
 			raceID = "current"
@@ -1105,6 +1106,7 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 			cmdErr.set(http.StatusForbidden, "DIR LOCKED", reason)
 			break
 		}
+		eng.PromoteActiveRadioSession(uid, remoteIP, s.resolvePilotSlotByUID(uid))
 		flyCheckIn := (arg1 & 0x80) != 0
 		actMode := arg1 & 0x7F
 		dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": "practice"})
@@ -2019,6 +2021,7 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 				}
 			}
 			eng.ClearRadioSignedOutByAdmin(uid)
+			eng.PromoteActiveRadioSession(uid, remoteIP, slot)
 			s.bindRadioUIDToPilot(dispatch, uid, slot)
 			if isDirClaim {
 				if !pairOnly {
@@ -2413,6 +2416,8 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		}
 		if targetSlot > 0 {
 			if uid != "" {
+				eng.ClearRadioSignedOutByAdmin(uid)
+				eng.PromoteActiveRadioSession(uid, remoteIP, targetSlot)
 				s.bindRadioUIDToPilot(dispatch, uid, targetSlot)
 			}
 			if (arg1&0x02) != 0 || curPage == radioPageDirSessions {
@@ -2502,10 +2507,12 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		}
 		if arg0 == 0 {
 			eng.ClearRadioSignedOutByAdmin(uid)
+			eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
 			pm := eng.PracticeSnapshot()
 			s.ensurePilotInPractice(dispatch, radioBFFDisplayPractice(&pm), mySlot)
 		} else {
 			eng.ClearRadioSignedOutByAdmin(uid)
+			eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
 			s.checkInAndSeatRacePilot(mux, mySlot)
 			eng.PublishRadioRaceEvent("pilot_checked_in", "", mySlot, "")
 			didMutate = true
@@ -2568,7 +2575,7 @@ func (s *Server) executeRadioDirectorCmd(uid string, curPage, curOff, cmd, arg0,
 		}
 
 	case 0x52: // ADMIN_ACK_NOTICE (arg0 = noticeSeq)
-		if eng.AckRadioNotice(uid, arg0) {
+		if eng.AckRadioNotice(uid, remoteIP, arg0) {
 			didMutate = true
 		}
 	}

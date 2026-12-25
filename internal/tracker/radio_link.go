@@ -28,19 +28,30 @@ type RadioLinkConfigPatch struct {
 }
 
 type radioHandsetLiveEntry struct {
-	uid            string
-	slotIndex      int
-	page           uint8
-	screen         string
-	remoteIP       string
-	armed          bool
-	loggedIn       bool
-	signedOutAdmin bool
-	lastSeenWall   time.Time
-	prevSeenWall   time.Time
-	pollIntervalMs int
-	nextNoticeSeq  uint8
-	pendingNotice  *domain.RadioAdminNotice
+	uid             string
+	slotIndex       int
+	page            uint8
+	screen          string
+	remoteIP        string
+	armed           bool
+	loggedIn        bool
+	signedOutAdmin  bool
+	lastSeenWall    time.Time
+	prevSeenWall    time.Time
+	pollIntervalMs  int
+	nextNoticeSeq   uint8
+	pendingNotice   *domain.RadioAdminNotice
+	lastPageByIP    map[string]uint8
+	displacedIPs    map[string]bool
+	kickedIPNotices map[string]*domain.RadioAdminNotice
+}
+
+func isRadioOnboardingPage(page uint8) bool {
+	return page == 0x0F || page == 0x10 || page == 0x1A || page == 0x1C
+}
+
+func isRadioActiveEventPage(page uint8) bool {
+	return page != 0 && !isRadioOnboardingPage(page) && page != 0x1E && page != 0x20
 }
 
 func normalizeRadioLinkUID(raw string) string {
@@ -312,6 +323,113 @@ func (e *Engine) isPilotAnyDirectorLocked(slotIndex int, radioUID string) bool {
 	return false
 }
 
+func (e *Engine) ensureHandsetMapsLocked(ent *radioHandsetLiveEntry) {
+	if ent.lastPageByIP == nil {
+		ent.lastPageByIP = make(map[string]uint8)
+	}
+	if ent.displacedIPs == nil {
+		ent.displacedIPs = make(map[string]bool)
+	}
+	if ent.kickedIPNotices == nil {
+		ent.kickedIPNotices = make(map[string]*domain.RadioAdminNotice)
+	}
+}
+
+func (e *Engine) queueDisplacedIPKickLocked(ent *radioHandsetLiveEntry, oldIP string, now time.Time) {
+	if oldIP == "" {
+		return
+	}
+	e.ensureHandsetMapsLocked(ent)
+	ent.displacedIPs[oldIP] = true
+	ent.nextNoticeSeq = (ent.nextNoticeSeq % 250) + 1
+	ent.kickedIPNotices[oldIP] = &domain.RadioAdminNotice{
+		Seq:       ent.nextNoticeSeq,
+		Kind:      domain.RadioNoticeLogout,
+		Title:     "SIGNED OUT",
+		Message:   "Signed in on another radio",
+		CreatedAt: now.Format(time.RFC3339),
+	}
+}
+
+// PromoteActiveRadioSession makes `(uid, remoteIP)` the active session owner ("last sign-in wins"),
+// kicking out any previously active IP on the same UID (or another active handset on the same `slotIndex`)
+// back to Step 2 sign-in via a Page 0x20 `RadioNoticeLogout` notice.
+func (e *Engine) PromoteActiveRadioSession(uid, remoteIP string, slotIndex int) {
+	normUID := normalizeRadioLinkUID(uid)
+	ip := strings.TrimSpace(remoteIP)
+	if normUID == "" {
+		return
+	}
+	now := time.Now()
+	e.mu.Lock()
+	if e.radioHandsets == nil {
+		e.radioHandsets = make(map[string]*radioHandsetLiveEntry)
+	}
+	ent, ok := e.radioHandsets[normUID]
+	if !ok {
+		ent = &radioHandsetLiveEntry{uid: normUID}
+		e.radioHandsets[normUID] = ent
+	}
+	e.ensureHandsetMapsLocked(ent)
+
+	changed := false
+	if ip != "" && ent.remoteIP != "" && ent.remoteIP != ip {
+		e.queueDisplacedIPKickLocked(ent, ent.remoteIP, now)
+		changed = true
+	}
+	if ip != "" {
+		delete(ent.displacedIPs, ip)
+		delete(ent.kickedIPNotices, ip)
+		if ent.remoteIP != ip {
+			ent.remoteIP = ip
+			changed = true
+		}
+	}
+	if ent.signedOutAdmin || !ent.loggedIn {
+		ent.signedOutAdmin = false
+		ent.loggedIn = true
+		changed = true
+	}
+	if slotIndex > 0 && ent.slotIndex != slotIndex {
+		ent.slotIndex = slotIndex
+		changed = true
+	}
+
+	// Also kick out any other distinct handset UID currently logged in on the same pilot slot.
+	if slotIndex > 0 {
+		for otherUID, otherEnt := range e.radioHandsets {
+			if otherUID == normUID || otherEnt.slotIndex != slotIndex {
+				continue
+			}
+			online := !otherEnt.lastSeenWall.IsZero() && now.Sub(otherEnt.lastSeenWall) <= radioHandsetOnlineTimeout
+			if online && !otherEnt.signedOutAdmin {
+				otherEnt.loggedIn = false
+				otherEnt.signedOutAdmin = true
+				otherEnt.nextNoticeSeq = (otherEnt.nextNoticeSeq % 250) + 1
+				otherEnt.pendingNotice = &domain.RadioAdminNotice{
+					Seq:       otherEnt.nextNoticeSeq,
+					Kind:      domain.RadioNoticeLogout,
+					Title:     "SIGNED OUT",
+					Message:   "Signed in on another radio",
+					HeldArmed: otherEnt.armed,
+					CreatedAt: now.Format(time.RFC3339),
+				}
+				changed = true
+			}
+		}
+	}
+
+	if !changed {
+		e.mu.Unlock()
+		return
+	}
+	snap := e.buildRadioLinkSnapshotLocked(now)
+	subs := append([]EventSubscriber(nil), e.subscribers...)
+	e.mu.Unlock()
+
+	e.notifyRadioLinkUpdated(snap, "", subs)
+}
+
 // RecordRadioHandsetPoll updates live telemetry for an EdgeTX handset polling `/v1/radio/frame`
 // and emits a debounced stream update only when visible session state changes.
 func (e *Engine) RecordRadioHandsetPoll(uid string, slotIndex int, page uint8, screen, remoteIP string, armed, loggedIn bool) {
@@ -319,6 +437,7 @@ func (e *Engine) RecordRadioHandsetPoll(uid string, slotIndex int, page uint8, s
 	if normUID == "" {
 		return
 	}
+	ip := strings.TrimSpace(remoteIP)
 	now := time.Now()
 	e.mu.Lock()
 	if e.radioHandsets == nil {
@@ -329,6 +448,51 @@ func (e *Engine) RecordRadioHandsetPoll(uid string, slotIndex int, page uint8, s
 	if !ok {
 		ent = &radioHandsetLiveEntry{uid: normUID}
 		e.radioHandsets[normUID] = ent
+	}
+	e.ensureHandsetMapsLocked(ent)
+	prevPageForIP := ent.lastPageByIP[ip]
+	if ip != "" && page != 0 {
+		ent.lastPageByIP[ip] = page
+	}
+
+	// Handle multi-IP contention on the same UID (e.g. edgetx-sim on 127.0.0.1 + physical radio on LAN):
+	// whoever signs in / enters an event last wins and kicks the previous IP back to Step 2 sign-in.
+	if ip != "" && wasOnline && ent.remoteIP != "" && ent.remoteIP != ip {
+		if isRadioOnboardingPage(prevPageForIP) && isRadioActiveEventPage(page) {
+			// This IP just transitioned from onboarding (Step 2/3 or Fast Re-Entry) into an active event -> last sign-in wins!
+			e.queueDisplacedIPKickLocked(ent, ent.remoteIP, now)
+			delete(ent.displacedIPs, ip)
+			delete(ent.kickedIPNotices, ip)
+			ent.remoteIP = ip
+			ent.signedOutAdmin = false
+		} else {
+			// Another IP already owns the active session; mark this competing IP displaced.
+			if !ent.displacedIPs[ip] {
+				e.queueDisplacedIPKickLocked(ent, ip, now)
+			} else if isRadioActiveEventPage(page) && ent.kickedIPNotices[ip] == nil {
+				e.queueDisplacedIPKickLocked(ent, ip, now)
+			}
+			e.mu.Unlock()
+			return
+		}
+	} else if ip != "" && ent.displacedIPs[ip] {
+		if !wasOnline {
+			// Previous owner went offline; allow this handset to take over cleanly.
+			delete(ent.displacedIPs, ip)
+			delete(ent.kickedIPNotices, ip)
+		} else if isRadioOnboardingPage(prevPageForIP) && isRadioActiveEventPage(page) {
+			e.queueDisplacedIPKickLocked(ent, ent.remoteIP, now)
+			delete(ent.displacedIPs, ip)
+			delete(ent.kickedIPNotices, ip)
+			ent.remoteIP = ip
+			ent.signedOutAdmin = false
+		} else {
+			if isRadioActiveEventPage(page) && ent.kickedIPNotices[ip] == nil {
+				e.queueDisplacedIPKickLocked(ent, ip, now)
+			}
+			e.mu.Unlock()
+			return
+		}
 	}
 	// If admin forced sign-out, keep loggedIn=false until the handset leaves active app pages back to onboarding (0x10/0x11/0x1A/0x1C) or explicitly signs in again.
 	if ent.signedOutAdmin {
@@ -405,17 +569,35 @@ func (e *Engine) ClearRadioSignedOutByAdmin(uid string) {
 	e.mu.Unlock()
 }
 
-// PopDeliverableRadioNotice returns the pending Page 0x1F admin notice for `uid` if ready for delivery.
+// PopDeliverableRadioNotice returns the pending Page 0x20 admin notice for `(uid, remoteIP)` if ready for delivery.
 // When `HoldAlertsWhenArmed` is enabled (or for `RadioNoticeLogout`), notices are safely held while `currentlyArmed`.
-func (e *Engine) PopDeliverableRadioNotice(uid string, currentlyArmed bool) *domain.RadioAdminNotice {
+func (e *Engine) PopDeliverableRadioNotice(uid, remoteIP string, currentlyArmed bool) *domain.RadioAdminNotice {
 	normUID := normalizeRadioLinkUID(uid)
 	if normUID == "" {
 		return nil
 	}
+	ip := strings.TrimSpace(remoteIP)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	ent, ok := e.radioHandsets[normUID]
-	if !ok || ent.pendingNotice == nil {
+	if !ok {
+		return nil
+	}
+	if ip != "" && ent.kickedIPNotices != nil {
+		if kn, hasKick := ent.kickedIPNotices[ip]; hasKick && kn != nil {
+			if currentlyArmed {
+				kn.HeldArmed = true
+				return nil
+			}
+			kn.HeldArmed = false
+			cp := *kn
+			return &cp
+		}
+	}
+	if ip != "" && ent.displacedIPs != nil && ent.displacedIPs[ip] {
+		return nil
+	}
+	if ent.pendingNotice == nil {
 		return nil
 	}
 	n := ent.pendingNotice
@@ -429,15 +611,27 @@ func (e *Engine) PopDeliverableRadioNotice(uid string, currentlyArmed bool) *dom
 	return &cp
 }
 
-// AckRadioNotice acknowledges receipt of Page 0x1F `seq` from handset `uid`.
-func (e *Engine) AckRadioNotice(uid string, seq uint8) bool {
+// AckRadioNotice acknowledges receipt of Page 0x20 `seq` from handset `(uid, remoteIP)`.
+func (e *Engine) AckRadioNotice(uid, remoteIP string, seq uint8) bool {
 	normUID := normalizeRadioLinkUID(uid)
 	if normUID == "" || seq == 0 {
 		return false
 	}
+	ip := strings.TrimSpace(remoteIP)
 	e.mu.Lock()
 	ent, ok := e.radioHandsets[normUID]
-	if !ok || ent.pendingNotice == nil || ent.pendingNotice.Seq != seq {
+	if !ok {
+		e.mu.Unlock()
+		return false
+	}
+	if ip != "" && ent.kickedIPNotices != nil {
+		if kn, hasKick := ent.kickedIPNotices[ip]; hasKick && kn != nil && kn.Seq == seq {
+			delete(ent.kickedIPNotices, ip)
+			e.mu.Unlock()
+			return true
+		}
+	}
+	if ent.pendingNotice == nil || ent.pendingNotice.Seq != seq {
 		e.mu.Unlock()
 		return false
 	}
