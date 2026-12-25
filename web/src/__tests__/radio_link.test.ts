@@ -212,8 +212,9 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
     try {
       await settle();
 
-      // No KPI stat bar, and tab chooser uses the standard Practice/Races topbar format
+      // No KPI stat bar, no table title bars, and tab chooser uses Practice/Races topbar format
       expect(root.querySelector(".stat-row")).toBe(null);
+      expect(root.querySelector(".rl-panel-head")).toBe(null);
       const modeTabs = Array.from(
         root.querySelectorAll<HTMLButtonElement>(".races-page-topbar.radiolink-page-topbar .rc-topleft-btn.rc-mode-btn")
       );
@@ -221,13 +222,25 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
       expect(modeTabs[0].textContent?.trim()).toBe("Connected radios");
       expect(modeTabs[1].textContent?.trim()).toBe("Director roles");
 
-      // UIDs start masked without revealing hex separators
+      // Status column shows Online/Offline (no screen labels), and row actions carry leading icons
+      const statusPills = Array.from(root.querySelectorAll("td.rl-col-status .race-state-pill")).map((el) =>
+        el.textContent?.trim()
+      );
+      expect(statusPills).toEqual(["Online", "Online"]);
+      expect(Boolean(root.querySelector('button[data-rl-buzz="112233445566"] svg'))).toBe(true);
+      expect(Boolean(root.querySelector('button[data-rl-msg="112233445566"] svg'))).toBe(true);
+      expect(Boolean(root.querySelector('button[data-rl-logout="002F6E73011E"] svg'))).toBe(true);
+
+      // UIDs start masked without revealing hex separators, and revealing does not change UID column width
       const uidTexts = Array.from(root.querySelectorAll(".rl-uid-text")).map((el) => el.textContent?.trim());
       expect(uidTexts).toEqual(["••••••••••••", "••••••••••••"]);
+      const uidColBefore = root.querySelector<HTMLElement>("td.rl-col-uid")!.getBoundingClientRect().width;
 
       // Clicking Show UID on row 0 (armed pilot Red5) reveals formatted hex for that handset only
       const firstEye = root.querySelector<HTMLButtonElement>("button[data-rl-toggle-uid]")!;
       firstEye.click();
+      const uidColAfter = root.querySelector<HTMLElement>("td.rl-col-uid")!.getBoundingClientRect().width;
+      expect(Math.round(uidColAfter)).toBe(Math.round(uidColBefore));
       const afterReveal = Array.from(root.querySelectorAll(".rl-uid-text")).map((el) => el.textContent?.trim());
       expect(afterReveal[0]).toBe("11:22:33:44:55:66");
       expect(afterReveal[1]).toBe("••••••••••••");

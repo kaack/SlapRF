@@ -36,11 +36,9 @@ interface FleetRow {
   armed: boolean;
   cadenceLabel: string;
   isDirector: boolean;
-  pageLabel: string;
   remoteAddr: string;
   lastSeenAgoMs: number;
   hasSeen: boolean;
-  pendingNoticeKind: string;
 }
 
 const QUICK_MESSAGE_PRESETS: readonly string[] = [
@@ -263,11 +261,9 @@ export class RadioLinkView extends Component {
         armed: Boolean(s.online && s.armed),
         cadenceLabel,
         isDirector: Boolean(s.isDirector || this.isPilotAnyDirector(slot)),
-        pageLabel: s.online ? s.screen || "Connected" : s.screen ? `Last: ${s.screen}` : "Paired",
         remoteAddr: s.remoteIp || "",
         lastSeenAgoMs: s.lastSeenAgoMs || 0,
         hasSeen: Boolean(s.lastSeenAt || s.lastSeenAgoMs > 0 || s.online),
-        pendingNoticeKind: s.pendingNotice?.kind || "",
       });
     };
 
@@ -290,11 +286,9 @@ export class RadioLinkView extends Component {
         armed: false,
         cadenceLabel: "",
         isDirector: this.isPilotAnyDirector(p.slotIndex),
-        pageLabel: "Paired",
         remoteAddr: "",
         lastSeenAgoMs: 0,
         hasSeen: false,
-        pendingNoticeKind: "",
       });
     }
 
@@ -342,7 +336,7 @@ export class RadioLinkView extends Component {
       rows
         .map(
           (r) =>
-            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.cadenceLabel}:${r.isDirector ? 1 : 0}:${r.pageLabel}:${r.channelCode}:${r.pendingNoticeKind}`
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.cadenceLabel}:${r.isDirector ? 1 : 0}:${r.channelCode}`
         )
         .join("|"),
       this.store.pilots.map((p) => `${p.slotIndex}:${p.callsign}:${p.elrsRadioUid ?? ""}`).join("|"),
@@ -621,7 +615,6 @@ export class RadioLinkView extends Component {
   }
 
   private renderConnectedRadiosPanel(rows: FleetRow[]): string {
-    const snap = this.store.radioLink;
     const staged = this.stagedHeatPilotSlots();
     const buzzTitle = staged.heatLabel
       ? `Buzz staged pilots in ${staged.heatLabel}`
@@ -635,9 +628,9 @@ export class RadioLinkView extends Component {
             <table class="table rl-fleet-table">
               <thead>
                 <tr>
-                  <th>Pilot &amp; handset</th>
-                  <th>UID</th>
-                  <th>Radio screen</th>
+                  <th>Pilot</th>
+                  <th class="rl-col-uid">UID</th>
+                  <th class="rl-col-status">Status</th>
                   <th>Channel &amp; link</th>
                   <th class="rl-col-actions">Actions</th>
                 </tr>
@@ -652,29 +645,21 @@ export class RadioLinkView extends Component {
                     } else {
                       linkFacts.push(formatRelativeAge(r.lastSeenAgoMs, r.hasSeen));
                     }
-                    const screenTone =
-                      r.online && r.pageLabel.startsWith("Director") ? "is-review" : "is-waiting";
+                    const logoutTitle = r.armed
+                      ? "Disarm CH5 before signing out handset"
+                      : `Log out ${r.callsign}`;
                     return `
                       <tr data-rl-row="${esc(r.targetKey)}">
                         <td>
                           <div class="rl-pilot-cell">
-                            <span
-                              class="dot${r.online ? " is-live" : ""}"
-                              style="--c: ${r.online ? "var(--good)" : "var(--text-3)"}"
-                              title="${r.online ? "Handset polling live" : "Handset idle"}"
-                            ></span>
                             <span class="rl-pilot-swatch" style="background:${esc(r.color)}"></span>
                             <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
                             ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
                           </div>
                         </td>
-                        <td>${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
-                        <td>
-                          <div class="rl-screen-pills">
-                            <span class="race-state-pill ${screenTone}">${esc(r.pageLabel)}</span>
-                            ${r.armed ? `<span class="race-state-pill is-live">Armed</span>` : ""}
-                            ${r.pendingNoticeKind ? `<span class="race-state-pill is-paused" title="Queued until CH5 disarms">Held ${esc(r.pendingNoticeKind)}</span>` : ""}
-                          </div>
+                        <td class="rl-col-uid">${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
+                        <td class="rl-col-status">
+                          <span class="race-state-pill ${r.online ? "is-live" : "is-waiting"}">${r.online ? "Online" : "Offline"}</span>
                         </td>
                         <td>
                           <div class="rl-link-cell">
@@ -686,24 +671,29 @@ export class RadioLinkView extends Component {
                           <div class="rl-row-actions">
                             <button
                               type="button"
-                              class="btn btn-sm"
+                              class="btn btn-sm rl-act-btn"
                               data-rl-buzz="${esc(r.targetKey)}"
                               data-rl-label="${esc(r.callsign)}"
-                            >Buzz</button>
+                              title="Buzz ${esc(r.callsign)}"
+                              aria-label="Buzz ${esc(r.callsign)}"
+                            >${icons.megaphone(14)}<span>Buzz</span></button>
                             <button
                               type="button"
-                              class="btn btn-sm"
+                              class="btn btn-sm rl-act-btn"
                               data-rl-msg="${esc(r.targetKey)}"
                               data-rl-label="${esc(r.callsign)}"
-                            >Message</button>
+                              title="Message ${esc(r.callsign)}"
+                              aria-label="Message ${esc(r.callsign)}"
+                            >${icons.chat(14)}<span>Message</span></button>
                             <button
                               type="button"
-                              class="btn btn-sm"
+                              class="btn btn-sm rl-act-btn"
                               data-rl-logout="${esc(r.targetKey)}"
                               data-rl-label="${esc(r.callsign)}"
+                              title="${esc(logoutTitle)}"
+                              aria-label="Log out ${esc(r.callsign)}"
                               ${r.armed || (r.slotIndex === 0 && !r.uidDisplay) ? "disabled" : ""}
-                              ${r.armed ? 'title="Disarm CH5 before signing out handset"' : ""}
-                            >Log out</button>
+                            >${icons.power(14)}<span>Log out</span></button>
                           </div>
                         </td>
                       </tr>`;
@@ -713,33 +703,23 @@ export class RadioLinkView extends Component {
             </table>
           </div>`;
 
-    const onlineCount = rows.filter((r) => r.online).length;
-    const countLabel = rows.length > 0 ? `${onlineCount}/${rows.length} online` : "0";
-
     return `
+      <div class="rl-fleet-toolbar">
+        <button
+          type="button"
+          class="btn btn-sm"
+          data-rl-action="buzz-staged"
+          title="${esc(buzzTitle)}"
+          ${rows.length === 0 ? "disabled" : ""}
+        >${icons.megaphone(14)}<span>Buzz staged heat</span></button>
+        <button
+          type="button"
+          class="btn btn-sm btn-armed"
+          data-rl-action="open-broadcast"
+          ${rows.length === 0 ? "disabled" : ""}
+        >${icons.send(14)}<span>Broadcast</span></button>
+      </div>
       <div class="card card-flush">
-        <div class="rl-panel-head">
-          <div class="rl-panel-head-title">
-            ${icons.signal(14)}
-            <strong>Handset fleet</strong>
-            <span class="badge mono">${esc(countLabel)}</span>
-          </div>
-          <div class="rl-panel-head-actions">
-            <button
-              type="button"
-              class="btn btn-sm"
-              data-rl-action="buzz-staged"
-              title="${esc(buzzTitle)}"
-              ${rows.length === 0 ? "disabled" : ""}
-            >${icons.megaphone(14)}<span>Buzz staged heat</span></button>
-            <button
-              type="button"
-              class="btn btn-sm btn-armed"
-              data-rl-action="open-broadcast"
-              ${rows.length === 0 ? "disabled" : ""}
-            >${icons.send(14)}<span>Broadcast</span></button>
-          </div>
-        </div>
         ${bodyHtml}
       </div>`;
   }
@@ -758,7 +738,7 @@ export class RadioLinkView extends Component {
               <thead>
                 <tr>
                   <th>Pilot</th>
-                  <th>Handset UID</th>
+                  <th class="rl-col-uid">Handset UID</th>
                   <th>Global director</th>
                   <th>Event director access</th>
                 </tr>
@@ -804,7 +784,7 @@ export class RadioLinkView extends Component {
                             <strong class="rl-pilot-name">${esc(p.callsign)}</strong>
                           </div>
                         </td>
-                        <td>${this.renderUidCell(uid, `role:${p.slotIndex}`)}</td>
+                        <td class="rl-col-uid">${this.renderUidCell(uid, `role:${p.slotIndex}`)}</td>
                         <td>
                           <label class="switch" aria-label="Global director for ${esc(p.callsign)}">
                             <input
@@ -825,13 +805,6 @@ export class RadioLinkView extends Component {
 
     return `
       <div class="card card-flush">
-        <div class="rl-panel-head">
-          <div class="rl-panel-head-title">
-            ${icons.marshal(14)}
-            <strong>Director permissions by pilot</strong>
-            <span class="badge mono">${pilots.length}</span>
-          </div>
-        </div>
         ${bodyHtml}
       </div>`;
   }
@@ -845,7 +818,6 @@ export class RadioLinkView extends Component {
         <div class="rl-modal-dialog card card-flush" role="dialog" aria-modal="true" aria-label="Send priority message">
           <div class="rl-panel-head">
             <div class="rl-panel-head-title">
-              ${icons.send(14)}
               <strong>Send priority message</strong>
             </div>
             <div class="rl-panel-head-actions">

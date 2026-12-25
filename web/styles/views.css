@@ -35411,8 +35411,15 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 .radiolink-stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
+}
+
+.rl-fleet-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 @media (max-width: 860px) {
@@ -35493,28 +35500,66 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   white-space: nowrap;
 }
 
+.rl-col-uid {
+  width: 196px;
+  min-width: 196px;
+  max-width: 196px;
+  white-space: nowrap;
+}
+
+.rl-col-status {
+  width: 96px;
+  white-space: nowrap;
+}
+
 .rl-uid-cell {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  width: 174px;
 }
 
 .rl-uid-text {
+  display: inline-block;
+  width: 140px;
+  min-width: 140px;
+  max-width: 140px;
   font-size: 12px;
   color: var(--text-2);
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .rl-uid-eye {
   width: 26px;
   height: 26px;
+  flex-shrink: 0;
 }
 
-.rl-screen-pills {
+.rl-act-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .rl-act-btn {
+    width: 30px;
+    height: 28px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .rl-act-btn > span {
+    display: none;
+  }
+
+  .rl-act-btn > svg {
+    width: 16px;
+    height: 16px;
+  }
 }
 
 .rl-link-cell {
