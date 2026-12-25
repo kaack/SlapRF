@@ -2384,7 +2384,7 @@ local function drawColorUI(now)
     if armedNow then
       local aOn = _P.getLapAudioMode() > 0
       drawBox(318, 5, 34, 26, C_SURF2, C_BORDER, 6, C_SURF)
-      _P.drawIcon(335, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED)
+      _P.drawBtnIcon(335, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED, C_SURF2)
     else
       _P.addLapAudioBtn(buttons, focusIdx, 318, 5, getNetCtx().C, function(m)
         setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)

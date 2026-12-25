@@ -2115,7 +2115,7 @@ local function drawColorUI(now)
     if armedNow then
       local aOn = _P.getLapAudioMode() > 0
       drawBox(322, 5, 34, 26, C_SURF2, C_BORDER, 6, C_SURF)
-      _P.drawIcon(339, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED)
+      _P.drawBtnIcon(339, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED, C_SURF2)
       drawPill(362, 6, 110, 24, "FLYING " .. me.ch, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
     elseif inFlight then
       _P.addLapAudioBtn(buttons, focusIdx, 322, 5, getNetCtx().C, function(m)
