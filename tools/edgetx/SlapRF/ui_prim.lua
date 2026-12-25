@@ -1596,6 +1596,76 @@ function M.drawMonoText(x, y, txt, dW, cW, flags, rightAlign)
 end
 
 -- Shared Profile screen (Practice/Race Pilot & Director) so all 4 color apps render identically.
+local LAP_AUDIO_PATH = "/LOGS/slaprf_audio.txt"
+local lapAudioCache = nil -- 0=off, 1=beep, 2=voice (default)
+
+function M.getLapAudioMode()
+  if lapAudioCache ~= nil then return lapAudioCache end
+  lapAudioCache = 2
+  if io and io.open then
+    pcall(function()
+      local f = io.open(LAP_AUDIO_PATH, "r")
+      if not f then return end
+      local raw = ""
+      if type(f) == "userdata" and type(f.read) == "function" then
+        raw = f:read(16) or ""
+        if type(f.close) == "function" then f:close() end
+      elseif io.read then
+        raw = io.read(f, 16) or ""
+        if io.close then io.close(f) end
+      end
+      local tok = string.match(raw, "^%s*([0-2])")
+      if tok then lapAudioCache = tonumber(tok) or 2 end
+    end)
+  end
+  return lapAudioCache
+end
+
+function M.setLapAudioMode(mode)
+  local m = (mode == 0 or mode == 1 or mode == 2) and mode or 2
+  lapAudioCache = m
+  if io and io.open then
+    pcall(function()
+      local f = io.open(LAP_AUDIO_PATH, "w")
+      if not f then return end
+      local s = tostring(m)
+      if type(f) == "userdata" and type(f.write) == "function" then
+        f:write(s)
+        if type(f.close) == "function" then f:close() end
+      elseif io.write then
+        io.write(f, s)
+        if io.close then io.close(f) end
+      end
+    end)
+  end
+end
+
+-- Instant gate-crossing beep + concise race-announcer spoken lap time (no "point": e.g. "twelve forty-three", "eight ninety-five")
+function M.announceLap(lastCs, pbCs, laps)
+  local mode = M.getLapAudioMode()
+  if mode == 0 or not lastCs or lastCs <= 0 then return end
+  local isPb = (pbCs and pbCs > 0 and lastCs <= pbCs and (laps or 0) > 1)
+  if playTone then
+    if isPb then
+      playTone(1560, 55, 25, PLAY_NOW or 0)
+      playTone(2090, 80, 0)
+    else
+      playTone(1760, 65, 0, PLAY_NOW or 0)
+    end
+  end
+  if mode >= 2 and playNumber then
+    local sec = math.floor(lastCs / 100)
+    local rem = lastCs % 100
+    playNumber(sec, 0, 0)
+    if rem > 0 and rem < 10 then
+      playNumber(0, 0, 0)
+      playNumber(rem, 0, 0)
+    elseif rem >= 10 then
+      playNumber(rem, 0, 0)
+    end
+  end
+end
+
 function M.drawProfile(ctx)
   local C = ctx.C
   local btns = ctx.buttons
@@ -1606,20 +1676,57 @@ function M.drawProfile(ctx)
   local uidStr = ctx.uid or ""
   ctx.drawPill(380, 6, 92, 24, paired and "PAIRED" or "UNPAIRED", paired and C.GOOD or C.TEXT2, paired and C.GOOD_BG or C.SURF2, paired and C.GOOD_BORD or C.BORDER, C.SURF)
 
-  ctx.drawBox(8, 44, LCD_W - 16, 126, C.SURF, C.BORDER, 8)
-  lcd.drawText(22, 52, ctx.name or "Pilot", C.TEXT + MIDSIZE)
+  ctx.drawBox(8, 42, LCD_W - 16, 92, C.SURF, C.BORDER, 8)
+  lcd.drawText(22, 48, ctx.name or "Pilot", C.TEXT + MIDSIZE)
   if paired then
     local ch = (ctx.ch and ctx.ch ~= "") and ctx.ch or "--"
     local hasCh = (ch ~= "--" and ch ~= "PIT")
-    ctx.drawPill(382, 52, 78, 22, ch, hasCh and C.CH_FG or C.MUTED, hasCh and C.CH_BG or C.SURF2, hasCh and C.CH_BD or C.BORDER, C.SURF)
+    ctx.drawPill(382, 49, 78, 22, ch, hasCh and C.CH_FG or C.MUTED, hasCh and C.CH_BG or C.SURF2, hasCh and C.CH_BD or C.BORDER, C.SURF)
   end
-  lcd.drawText(22, 92, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
-  lcd.drawText(22, 114, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
-  lcd.drawText(22, 144, "Sign out keeps your ELRS bind; Unpair clears it from this pilot", C.MUTED + SMLSIZE)
+  lcd.drawText(22, 84, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
+  lcd.drawText(22, 104, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
+
+  -- Lap Audio preference row: OFF | BEEP | VOICE (persisted to /LOGS/slaprf_audio.txt)
+  local ay = 140
+  ctx.drawBox(8, ay, LCD_W - 16, 40, C.SURF, C.BORDER, 8)
+  lcd.drawText(22, M.vcenter(ay, 40, FH_STD), "Lap Audio", C.TEXT + BOLD)
+  local aMode = M.getLapAudioMode()
+  local segDefs = {
+    { m = 0, lbl = "OFF",   tgt = "PROF_AUDIO_OFF",   theme = "muted" },
+    { m = 1, lbl = "BEEP",  tgt = "PROF_AUDIO_BEEP",  theme = "info"  },
+    { m = 2, lbl = "VOICE", tgt = "PROF_AUDIO_VOICE", theme = "good"  },
+  }
+  local swX, swY, segW = LCD_W - 16 - 180, ay + 8, 58
+  local firstA = #btns + 1
+  local function paintAudioSeg(fIdx)
+    local items = {}
+    for i = 1, 3 do
+      local sd = segDefs[i]
+      items[i] = { lbl = sd.lbl, w = segW, active = (aMode == sd.m), focused = (fIdx == firstA + i - 1), theme = sd.theme }
+    end
+    M.drawMiniSegmented(swX, swY, segW * 3, items, false, C, C.SURF)
+  end
+  for i = 1, 3 do
+    local sd = segDefs[i]
+    local bIdx = #btns + 1
+    btns[bIdx] = {
+      x = swX + (i - 1) * segW, y = ay + 4, w = segW, h = 32,
+      label = sd.lbl, target = sd.tgt, bypass = true,
+      action = function()
+        M.setLapAudioMode(sd.m)
+        aMode = sd.m
+        if sd.m == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
+        elseif sd.m == 2 then M.announceLap(1243, 0, 1) end
+        paintAudioSeg(ctx.getFocus())
+      end,
+      repaint = function(foc) paintAudioSeg(foc and bIdx or -1) end,
+    }
+  end
+  paintAudioSeg(ctx.getFocus())
 
   if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
-  ctx.addActionBtn(8, 182, 228, 54, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
-  ctx.addActionBtn(244, 182, 228, 54, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
+  ctx.addActionBtn(8, 188, 228, 50, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
+  ctx.addActionBtn(244, 188, 228, 50, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
 end
 
 M.FH_STD = FH_STD

@@ -825,6 +825,19 @@ local function parseMainPage(d)
   me.lastCs = (d[19] or 0) + (d[20] or 0) * 256
   me.pbCs = (d[21] or 0) + (d[22] or 0) * 256
   me.best3Cs = (d[23] or 0) + (d[24] or 0) * 256
+  local finalLaps = me.laps
+  if (d[25] or 0) == 0xFD then
+    local laps16 = (d[40] or 0) + (d[41] or 0) * 256
+    if laps16 > 0 or finalLaps == 0 then finalLaps = laps16 end
+  end
+  if me.lastAnnouncedLaps == nil or finalLaps < me.lastAnnouncedLaps then
+    me.lastAnnouncedLaps = finalLaps
+  elseif finalLaps > me.lastAnnouncedLaps then
+    me.lastAnnouncedLaps = finalLaps
+    if tab == 1 and me.sessConfirmed and not claimMode and me.lastCs > 0 then
+      _P.announceLap(me.lastCs, me.pbCs, finalLaps)
+    end
+  end
 
   if (d[25] or 0) == 0xFD then
     me.avgCs = (d[26] or 0) + (d[27] or 0) * 256
@@ -1295,7 +1308,8 @@ local function pollTelemetry()
   local inHistTab = (not wizMode and not claimMode and tab == 3)
   local histVis = (inHistTab and me.histNeedVis)
   local histWarm = (inHistTab and me.histPrefetching)
-  local pollPeriod = kbMode and 90 or (histVis and 2 or (histWarm and 4 or (fastScan and 55 or 40)))
+  local flyingLive = (tab == 1 and me.sessConfirmed and not claimMode and (me.running or isQuadArmed()))
+  local pollPeriod = kbMode and 90 or (histVis and 2 or (histWarm and 4 or (fastScan and 55 or (flyingLive and 12 or 40))))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
     local poff = composePollOffset(activeBaseOffset(), now, fastScan)

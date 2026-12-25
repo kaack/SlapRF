@@ -1611,3 +1611,72 @@ test("Pilot Standings caches rows & partial-repaints on wheel, and Open Qualifie
   assertTrue(stOps.lvgl > 0 and stOps.lvgl <= 25, "Standings wheel scroll must use <= 25 LVGL ops (got " .. tostring(stOps.lvgl) .. ")")
   assertTrue(stOps.pixels < 80000, "Standings wheel scroll must partial-repaint rows only (got px=" .. tostring(stOps.pixels) .. ")")
 end)
+
+test("Lap audio announces 'twelve forty-three' / 'eight ninety-five' ONLY inside My Race & My Practice", function()
+  local tones, nums = {}, {}
+  local origTone, origNum = playTone, playNumber
+  playTone = function(f, d) tones[#tones + 1] = f end
+  playNumber = function(v) nums[#nums + 1] = v end
+
+  prim.setLapAudioMode(2) -- VOICE
+  prim.announceLap(1243, 0, 1)
+  assertEq(#tones, 1, "single crossing beep for regular lap")
+  assertEq(table.concat(nums, ","), "12,43", "12.43s must speak 'twelve forty-three' without 'point'")
+
+  tones, nums = {}, {}
+  prim.announceLap(895, 895, 2) -- PB on lap 2 -> ascending double chirp + "eight ninety-five"
+  assertEq(#tones, 2, "PB lap must play ascending double chirp")
+  assertEq(table.concat(nums, ","), "8,95", "8.95s must speak 'eight ninety-five'")
+
+  tones, nums = {}, {}
+  prim.announceLap(1105, 895, 3) -- 11.05s -> "eleven zero five"
+  assertEq(table.concat(nums, ","), "11,0,5", "11.05s must speak 'eleven zero five'")
+
+  -- Verify Race Pilot ONLY announces when inside My Race (tab == 1), NOT on Home Menu (tab == 0)
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
+  rp.init({ unified = true, canDirect = true, mySlot = 9, myName = "OneEye" })
+  local function makeMain(laps, lastCs, pbCs)
+    local m = {}
+    for i = 1, 56 do m[i] = 0 end
+    m[1], m[2], m[3], m[4] = 0xEA, 0xCE, 0x53, 0x17
+    m[5] = 0x09 -- seated + heatRunning
+    m[6] = 9
+    m[29] = pbCs % 256; m[30] = math.floor(pbCs / 256)
+    m[31] = lastCs % 256; m[32] = math.floor(lastCs / 256)
+    m[36] = laps
+    return m
+  end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpLinkFrame() }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeMain(1, 1300, 1300) }
+  nowTick = nowTick + 20; rp.run(0, nil)
+
+  -- Lap 2 arrives while still on Home Menu (tab == 0): must NOT speak!
+  tones, nums = {}, {}
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeMain(2, 1243, 1243) }
+  nowTick = nowTick + 45; rp.run(0, nil)
+  assertEq(#tones, 0, "must not beep lap while on Home Menu")
+  assertEq(#nums, 0, "must not speak lap while on Home Menu")
+
+  -- Enter My Race (tab == 1) and receive Lap 3 (8.95s): MUST beep + speak "eight ninety-five"!
+  local myRaceRow
+  for _, b in ipairs(rp.hitboxes()) do if b.target == "MENU_MY_RACE" then myRaceRow = b; break end end
+  assertTrue(myRaceRow ~= nil, "expected MENU_MY_RACE")
+  nowTick = nowTick + 5
+  rp.run(EVT_TOUCH_TAP, { x = myRaceRow.x + 20, y = myRaceRow.y + 10 })
+  tones, nums = {}, {}
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeMain(3, 895, 895) }
+  nowTick = nowTick + 15; rp.run(0, nil)
+  assertTrue(#tones >= 1, "new lap inside My Race must beep immediately")
+  assertEq(table.concat(nums, ","), "8,95", "new lap inside My Race must speak 'eight ninety-five'")
+
+  -- OFF mode suppresses all lap audio
+  prim.setLapAudioMode(0)
+  tones, nums = {}, {}
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeMain(4, 880, 880) }
+  nowTick = nowTick + 15; rp.run(0, nil)
+  assertEq(#tones, 0, "OFF mode must suppress lap beep")
+  assertEq(#nums, 0, "OFF mode must suppress lap voice")
+
+  prim.setLapAudioMode(2)
+  playTone, playNumber = origTone, origNum
+end)
