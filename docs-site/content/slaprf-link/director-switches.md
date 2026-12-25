@@ -19,12 +19,12 @@ Your bindings are saved on the radio's SD card at `/LOGS/slaprf_dir_sw.txt` and 
 
 ## Switch Actions & Safety Rules
 
-| Binding | Heat State | Action on Trigger | Active While CH5 Armed? | Active Over Modals? |
-| :--- | :--- | :--- | :--- | :--- |
-| **Start / Stop Heat** | Staged | Starts the heat countdown | No (blocked in flight) | No |
-| **Start / Stop Heat** | Countdown | Cancels the countdown | No (blocked in flight) | No |
-| **Start / Stop Heat** | Running | Finishes / stops the heat | No (blocked in flight) | No |
-| **Emergency Stop** | Any | Immediately triggers Emergency Stop (pilots hold on pads) | **Yes** | **Yes** |
+| Binding | Heat State | Action on Trigger | Active While Armed? |
+| :--- | :--- | :--- | :--- |
+| **Start / Stop Heat** | Staged | Starts the heat countdown | No (blocked in flight) |
+| **Start / Stop Heat** | Countdown | Cancels the countdown | No (blocked in flight) |
+| **Start / Stop Heat** | Running | Finishes / stops the heat | No (blocked in flight) |
+| **Emergency Stop** | Any | Immediately triggers Emergency Stop (pilots hold on pads) | **Yes** |
 
 > [!NOTE]
 > Both switches are paused while you are inside **Director Settings**, so flipping switches to bind them will never accidentally start or stop a heat.
