@@ -131,16 +131,39 @@ test("ui_sig Monochrome drawMono drains 10Hz pending samples via tick and suppor
   assertContains(drawn, "*E:-58", "enter threshold pill with override marker")
   assertContains(drawn, "X:-68", "exit threshold pill")
 
-  -- ENT cycles mode 0 (Pilot) -> mode 1 (Enter) -> wheel nudges optimistically even before BFF ACK
+  -- Default load state: focused on Pilot pill (monoFocus == 1), NOT entered (monoEntered == false)
+  assertEq(sig.monoFocus, 1, "default focus on Pilot switcher pill")
+  assertFalse(sig.monoEntered, "default not entered into any pill on load")
+
+  -- 1) While not entered: wheel moves focus across pills [P1/2] -> [*E:-58] -> [X:-68] without changing pilot or thresholds
   local nudges = {}
+  local scopeChanges = 0
   local evCtx = {
+    onScopeChange = function() scopeChanges = scopeChanges + 1 end,
     onNudgeThresh = function(slot, step, isExit) nudges[#nudges + 1] = { slot = slot, step = step, isExit = isExit } end,
-    onBack = function() error("RTN in edit mode must not exit Signals") end,
+    onBack = function() error("RTN while entered must not exit Signals") end,
   }
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
-  assertEq(sig.monoEditMode, 1, "ENT selects Enter threshold pill")
   sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
-  assertEq(sig.enterLvl, 41, "wheel CW optimistically increments enterLvl")
+  assertEq(sig.monoFocus, 2, "wheel CW while not entered moves focus to Enter pill")
+  assertFalse(sig.monoEntered, "moving focus does not enter pill")
+  assertEq(sig.scope, 1, "pilot unchanged when moving pill focus")
+  assertEq(#nudges, 0, "threshold unchanged when moving pill focus")
+
+  -- 2) ENT enters focused Enter pill (monoEntered == true) with dotted 1px ERASE border; wheel nudges threshold; ENT confirms & exits pill!
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
+  assertTrue(sig.monoEntered, "first ENT enters Enter threshold pill")
+  local erasePts = 0
+  local origPt = lcd.drawPoint
+  lcd.drawPoint = function(x, y, c)
+    if c == ERASE and y >= 53 then erasePts = erasePts + 1 end
+    return origPt(x, y, c)
+  end
+  sigMod.drawMono(sig, monoCtx)
+  lcd.drawPoint = origPt
+  assertTrue(erasePts >= 10, "entered pill renders knocked-out dotted 1px border")
+
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
+  assertEq(sig.enterLvl, 41, "wheel CW while entered optimistically increments enterLvl")
   assertEq(#nudges, 1, "nudge callback fired")
   assertFalse(nudges[1].isExit, "enter nudge flag")
 
@@ -148,11 +171,31 @@ test("ui_sig Monochrome drawMono drains 10Hz pending samples via tick and suppor
   sigMod.parseFrame(sig, makeSoloPkt(24, 40, 30, 48), function() end)
   assertEq(sig.enterLvl, 41, "optimistic enterLvl held against stale in-flight packet")
 
-  -- ENT advances to Exit pill; RTN cancels edit mode back to mode 0 without calling onBack
+  -- Pressing ENT again confirms & exits Enter pill back to focused-not-entered (monoFocus stays 2)
   sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
-  assertEq(sig.monoEditMode, 2, "ENT selects Exit threshold pill")
+  assertFalse(sig.monoEntered, "second ENT confirms and exits Enter pill")
+  assertEq(sig.monoFocus, 2, "focus stays on Enter pill after exiting edit")
+
+  -- 3) Wheel CW moves focus to Exit pill (3); ENT enters; RTN exits pill without calling onBack!
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
+  assertEq(sig.monoFocus, 3, "wheel CW moves focus to Exit pill")
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
+  assertTrue(sig.monoEntered, "ENT enters Exit pill")
   sigMod.handleMonoEvent(sig, EVT_VIRTUAL_EXIT, evCtx)
-  assertEq(sig.monoEditMode, 0, "RTN returns to Pilot pill without leaving Signals")
+  assertFalse(sig.monoEntered, "RTN exits Exit pill without leaving Signals")
+  assertEq(sig.monoFocus, 3, "focus remains on Exit pill after RTN")
+
+  -- 4) Wheel CW wraps focus to Pilot pill (1); ENT enters; wheel switches pilot while staying entered!
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
+  assertEq(sig.monoFocus, 1, "wheel CW wraps focus to Pilot pill")
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
+  assertTrue(sig.monoEntered, "ENT enters Pilot switcher pill")
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
+  assertEq(sig.scope, 2, "wheel CW inside Pilot pill switches to Pilot 2")
+  assertEq(scopeChanges, 1, "onScopeChange fired")
+  assertTrue(sig.monoEntered, "Pilot pill stays entered across wheel turns so multiple pilots can be scrolled")
+  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
+  assertFalse(sig.monoEntered, "second ENT confirms pilot selection and exits Pilot pill")
 end)
 
 test("rd_mono Signals tab never renders SCHEDULE header over Signals header and RTN cancels edit first", function()

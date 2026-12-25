@@ -302,6 +302,7 @@ local focusIdx = 0 -- 0 = "use screen default" (resolved after each draw)
 local listActive = nil
 local listEnterFocus = false
 local listRefocus = nil
+local ruleEdit = nil
 local heatDetailIdx = nil -- 0-based heat index when viewing a heat's pilots & actions
 local defFocus = 1
 local buttons = {}
@@ -458,6 +459,7 @@ local function navTo(nextTab)
     if nextTab == 3 then st.heatScrollInit = false end
   end
   listActive = nil
+  ruleEdit = nil
   heatDetailIdx = nil
   selPeakOrd = -1
   addLapMode = false
@@ -1754,6 +1756,21 @@ local function drawWifiIcons(rightX, y, connected, connecting, secured)
     lcd.drawLine(cx + 1, y + 5, cx + 4, y + 2, SOLID, 0)
   elseif connecting then
     lcd.drawText(x, y + 1, "..", SML + RIGHT)
+  end
+end
+
+local function drawDottedEditBoxMono(bx, by, bw, bh)
+  lcd.drawFilledRectangle(bx, by, bw, bh, SOLID)
+  if lcd.drawPoint then
+    local ers = ERASE or 0
+    for px = bx, bx + bw - 1, 2 do
+      lcd.drawPoint(px, by, ers)
+      lcd.drawPoint(px, by + bh - 1, ers)
+    end
+    for py = by, by + bh - 1, 2 do
+      lcd.drawPoint(bx, py, ers)
+      lcd.drawPoint(bx + bw - 1, py, ers)
+    end
   end
 end
 
@@ -3075,50 +3092,109 @@ local function drawUI(now)
           drawScrollbar(25, 27, st.trkL)
         end
       else
-        -- Rules scrolling list (y=11..50, 4 visible rows, enterable via ENT / exitable via RTN)
+        -- Rules scrolling list (y=11..50, 4 visible rows; each non-binary setting is enterable via ENT, wheel-adjusted, confirmed via ENT, cancelled via RTN)
         local scopeTID = st.trackRuleScope or 0
         local ovMask = st.trackOvMask or 0
         local scopeShift = bit32.lshift(bit32.band(scopeTID, 0x07), 4)
-        local scLbl = "All Timers"
-        if scopeTID > 0 then
+        local scopes = { 0 }
+        for _, tm in ipairs(onTrack) do scopes[#scopes + 1] = tm.tid end
+        local function fmtScopeLbl(tid)
+          if tid <= 0 then return "All Timers" end
           for _, tm in ipairs(onTrack) do
-            if tm.tid == scopeTID then scLbl = tm.label .. " (Gate)"; break end
+            if tm.tid == tid then return tm.label .. " (Gate)" end
           end
+          return "T" .. tostring(tid) .. " (Gate)"
         end
-        local bLbl = st.beepSimple and (((st.beepMode or 1) == 0) and "OFF" or "ON")
-          or (({ [0]="OFF", [1]="ENT", [2]="PK", [3]="EXT" })[st.beepMode or 1] or "ENT")
+        local BEEP_MODES = { [0] = "OFF", [1] = "ENT", [2] = "PK", [3] = "EXT" }
+        local BEEP_TOAST = { [0] = "OFF", [1] = "ENTER", [2] = "PEAK", [3] = "EXIT" }
+        local function ovPre(bit)
+          return (scopeTID > 0 and bit32.btest(ovMask, bit)) and "*" or ""
+        end
+        local scVal = (ruleEdit and ruleEdit.key == "scope") and ruleEdit.val or scopeTID
+        local minLapVal = (ruleEdit and ruleEdit.key == "minLap") and ruleEdit.val or (st.minLapSec or 4)
+        local maxLapVal = (ruleEdit and ruleEdit.key == "maxLap") and ruleEdit.val or (st.maxLapSec or 0)
+        local minCrossVal = (ruleEdit and ruleEdit.key == "minCross") and ruleEdit.val or (st.minCrossCs or 10)
+        local beepVal = (ruleEdit and ruleEdit.key == "beepMode") and ruleEdit.val or (st.beepMode or 1)
+        local bLbl = st.beepSimple and ((beepVal == 0) and "OFF" or "ON") or (BEEP_MODES[beepVal] or "ENT")
         local rows = {
-          { "Scope", scLbl, function()
-            local scopes = { 0 }
-            for _, tm in ipairs(onTrack) do scopes[#scopes + 1] = tm.tid end
-            local curIdx = 1
-            for si, sv in ipairs(scopes) do if sv == scopeTID then curIdx = si; break end end
-            st.trackRuleScope = scopes[(curIdx % #scopes) + 1]
-            lastPollTick = 0
-          end },
-          { "Min Lap", ((scopeTID > 0 and bit32.btest(ovMask, 0x01)) and "*" or "") .. tostring(st.minLapSec or 4) .. "s", function()
-            local v = ((st.minLapSec or 4) % 15) + 1
-            st.minLapSec = v; sendCmd(K.CMD_RACE_TRACK_RULE, v, scopeShift + 1, "Min Lap " .. v .. "s", false)
-          end },
-          { "Max Lap", ((scopeTID > 0 and bit32.btest(ovMask, 0x02)) and "*" or "") .. ((st.maxLapSec or 0) > 0 and (tostring(st.maxLapSec) .. "s") or "OFF"), function()
-            local cur = st.maxLapSec or 0
-            local nxt = (cur == 0) and 60 or ((cur >= 300) and 0 or (cur + 30))
-            st.maxLapSec = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, math.floor(nxt / 5), scopeShift + 3, nxt > 0 and ("Max Lap " .. nxt .. "s") or "Max Lap OFF", false)
-          end },
-          { "Min Cross", ((scopeTID > 0 and bit32.btest(ovMask, 0x04)) and "*" or "") .. string.format("%.1fs", (st.minCrossCs or 10) / 10.0), function()
-            local nxt = ((st.minCrossCs or 10) >= 30) and 5 or ((st.minCrossCs or 10) + 5)
-            st.minCrossCs = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, scopeShift + 4, string.format("Min Cross %.1fs", nxt / 10.0), false)
-          end },
-          { "Beep", ((scopeTID > 0 and bit32.btest(ovMask, 0x08)) and "*" or "") .. bLbl, function()
-            local nxt = st.beepSimple and (((st.beepMode or 1) == 0) and 1 or 0) or (((st.beepMode or 1) + 1) % 4)
-            st.beepMode = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, scopeShift + 5, "Beep updated", false)
-          end },
+          {
+            key = "scope", lbl = "Scope", valTxt = fmtScopeLbl(scVal),
+            act = function()
+              ruleEdit = {
+                key = "scope", val = scopeTID, scopes = scopes,
+                commit = function(v) st.trackRuleScope = v; lastPollTick = 0 end,
+              }
+            end,
+          },
+          {
+            key = "minLap", lbl = "Min Lap", valTxt = ovPre(0x01) .. tostring(minLapVal) .. "s",
+            act = function()
+              ruleEdit = {
+                key = "minLap", val = st.minLapSec or 4, min = 2, max = 120, step = 1,
+                commit = function(v)
+                  st.minLapSec = v
+                  sendCmd(K.CMD_RACE_TRACK_RULE, v, scopeShift + 1, "Min Lap " .. v .. "s", false)
+                end,
+              }
+            end,
+          },
+          {
+            key = "maxLap", lbl = "Max Lap", valTxt = ovPre(0x02) .. ((maxLapVal > 0) and (tostring(maxLapVal) .. "s") or "OFF"),
+            act = function()
+              ruleEdit = {
+                key = "maxLap", val = st.maxLapSec or 0, min = 0, max = 300, step = 5,
+                commit = function(v)
+                  st.maxLapSec = v
+                  sendCmd(K.CMD_RACE_TRACK_RULE, math.floor(v / 5), scopeShift + 3, v > 0 and ("Max Lap " .. v .. "s") or "Max Lap OFF", false)
+                end,
+              }
+            end,
+          },
+          {
+            key = "minCross", lbl = "Min Cross", valTxt = ovPre(0x04) .. string.format("%.2fs", minCrossVal / 100.0),
+            act = function()
+              ruleEdit = {
+                key = "minCross", val = st.minCrossCs or 10, min = 0, max = 200, step = 5,
+                commit = function(v)
+                  st.minCrossCs = v
+                  sendCmd(K.CMD_RACE_TRACK_RULE, v, scopeShift + 4, string.format("Min Cross %.2fs", v / 100.0), false)
+                end,
+              }
+            end,
+          },
+          {
+            key = "beepMode", lbl = "Beep", valTxt = ovPre(0x08) .. bLbl,
+            act = function()
+              if st.beepSimple then
+                local nxt = ((st.beepMode or 1) == 0) and 2 or 0
+                st.beepMode = nxt
+                sendCmd(K.CMD_RACE_TRACK_RULE, nxt, scopeShift + 5, nxt == 0 and "Beep OFF" or "Beep ON", false)
+              else
+                ruleEdit = {
+                  key = "beepMode", val = st.beepMode or 1, min = 0, max = 3, step = 1,
+                  commit = function(v)
+                    st.beepMode = v
+                    sendCmd(K.CMD_RACE_TRACK_RULE, v, scopeShift + 5, "Beep " .. (BEEP_TOAST[v] or "ENTER"), false)
+                  end,
+                }
+              end
+            end,
+          },
         }
         if st.hasRfSens ~= false then
-          rows[#rows + 1] = { "RF Sens", ((scopeTID > 0 and bit32.btest(ovMask, 0x10)) and "*" or "") .. tostring(st.rfSensPct or 50) .. "%", function()
-            local nxt = ((st.rfSensPct or 50) >= 100) and 10 or ((st.rfSensPct or 50) + 10)
-            st.rfSensPct = nxt; sendCmd(K.CMD_RACE_TRACK_RULE, nxt, scopeShift + 2, "RF Sens " .. nxt .. "%", false)
-          end }
+          local rfVal = (ruleEdit and ruleEdit.key == "rfSens") and ruleEdit.val or (st.rfSensPct or 50)
+          rows[#rows + 1] = {
+            key = "rfSens", lbl = "RF Sens", valTxt = ovPre(0x10) .. tostring(rfVal) .. "%",
+            act = function()
+              ruleEdit = {
+                key = "rfSens", val = st.rfSensPct or 50, min = 0, max = 100, step = 5,
+                commit = function(v)
+                  st.rfSensPct = v
+                  sendCmd(K.CMD_RACE_TRACK_RULE, v, scopeShift + 2, "RF Sens " .. v .. "%", false)
+                end,
+              }
+            end,
+          }
         end
         if not st.trkRL then st.trkRL = { n = 0, sc = 0, vis = 4 } end
         st.trkRL.n = #rows
@@ -3137,14 +3213,25 @@ local function drawUI(now)
           listRefocus = nil
         end
         for i = 0, visR - 1 do
-          local r = st.trkRL.sc + i + 1
+          local row = rows[st.trkRL.sc + i + 1]
+          local ry = 11 + i * 10
           if inRules and listEnterFocus and i == 0 then listEnterFocus = false; focusIdx = #buttons + 1 end
           local foc = false
           if inRules then
-            foc = addItem(rows[r][3], st.trkRL, i + 1)
+            foc = addItem(row.act, st.trkRL, i + 1)
             buttons[#buttons].lst = "trk_rules"
           end
-          drawRow(11 + i * 10, rows[r][1], rows[r][2], foc, 9)
+          local isEd = (ruleEdit ~= nil and ruleEdit.key == row.key)
+          if foc or isEd then drawChevron(2, ry + 4) end
+          lcd.drawText(8, ry + 1, row.lbl, SML)
+          if isEd then
+            local vw = math.max(28, #row.valTxt * 5 + 8)
+            local vx = rwR - 1 - vw
+            drawDottedEditBoxMono(vx, ry - 1, vw, 11)
+            lcd.drawText(vx + math.floor(vw / 2), ry + 1, row.valTxt, SML + CENTER + INVERS)
+          else
+            lcd.drawText(rwR - 2, ry + 1, row.valTxt, SML + RIGHT)
+          end
         end
         if boxFoc then
           lcd.drawRectangle(0, 11, rwR, visR * 10, SOLID)
@@ -3154,9 +3241,9 @@ local function drawUI(now)
 
       -- Bottom tab switcher buttons: [GATES] | [RULES]
       drawSoftkeys(tSub == 1 and "*GATES" or "GATES", function()
-        if st.trackSubTab ~= 1 then st.trackSubTab = 1; listActive = nil; focusIdx = 1; lastPollTick = 0 end
+        if st.trackSubTab ~= 1 then st.trackSubTab = 1; listActive = nil; ruleEdit = nil; focusIdx = 1; lastPollTick = 0 end
       end, tSub == 2 and "*RULES" or "RULES", function()
-        if st.trackSubTab ~= 2 then st.trackSubTab = 2; listActive = nil; focusIdx = 1; lastPollTick = 0 end
+        if st.trackSubTab ~= 2 then st.trackSubTab = 2; listActive = nil; ruleEdit = nil; focusIdx = 1; lastPollTick = 0 end
       end)
     elseif tab == 5 then
       local ATT_L = { [0] = "OUT", [1] = "IN", [2] = "AWAY", [3] = "DNC", [4] = "DQ", [5] = "FF" }
@@ -3294,7 +3381,7 @@ local function drawUI(now)
         lcd.drawText(8, ry + 1, sr.lbl, SML)
         local vx, vw = LCD_W - 44, 42
         if isEd then
-          lcd.drawFilledRectangle(vx, ry - 1, vw, 11, SOLID)
+          drawDottedEditBoxMono(vx, ry - 1, vw, 11)
           drawDirSwitchBoxValMono(vx, vw, ry + 1, curSpec, true)
         else
           lcd.drawRectangle(vx, ry - 1, vw, 11, SOLID)
@@ -3355,6 +3442,40 @@ local function handleEvents(event)
     return false
   end
   if kbMode and handleMonoKbEvent(event) then uiDirty = true; return false end
+  if tab == 7 and ruleEdit ~= nil and not kbMode and not wifiMgr.open and not wizMode then
+    if event == EVT_VIRTUAL_EXIT then
+      ruleEdit = nil
+      return false
+    elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+      local dir = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+      if ruleEdit.scopes then
+        local scs = ruleEdit.scopes
+        if #scs > 1 then
+          local curIdx = 1
+          for si = 1, #scs do if scs[si] == ruleEdit.val then curIdx = si; break end end
+          ruleEdit.val = scs[((curIdx - 1 + dir) % #scs) + 1]
+        end
+      elseif dir > 0 then
+        if ruleEdit.key == "maxLap" and ruleEdit.val <= 0 then
+          ruleEdit.val = 10
+        else
+          ruleEdit.val = math.min(ruleEdit.max, ruleEdit.val + ruleEdit.step)
+        end
+      else
+        if ruleEdit.key == "maxLap" and ruleEdit.val <= 10 then
+          ruleEdit.val = 0
+        else
+          ruleEdit.val = math.max(ruleEdit.min, ruleEdit.val - ruleEdit.step)
+        end
+      end
+      return false
+    elseif event == EVT_VIRTUAL_ENTER then
+      local re = ruleEdit
+      ruleEdit = nil
+      if re.commit then re.commit(re.val) end
+      return false
+    end
+  end
   if tab == 10 and dirSwEdit ~= nil and not kbMode and not wifiMgr.open and not wizMode then
     if event == EVT_VIRTUAL_EXIT then
       dirSwEdit = nil

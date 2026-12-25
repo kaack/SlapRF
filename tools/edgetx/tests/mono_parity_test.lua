@@ -70,18 +70,25 @@ test("rd_mono scrolls past row 5 to Settings (switch bind + Run-only start) and 
     nowTick = nowTick + 10
     rd.run(EVT_VIRTUAL_ENTER) -- begin editing Start/Stop
     local function captureMonoPrims(fn)
-      local pts, lns = {}, {}
+      local innerPts, borderPts, lns = {}, {}, {}
       local origPt, origLn = lcd.drawPoint, lcd.drawLine
-      lcd.drawPoint = function(x, y, fl) pts[#pts + 1] = { x = x, y = y, fl = fl }; return origPt(x, y, fl) end
+      lcd.drawPoint = function(x, y, fl)
+        if y == 12 or y == 22 or x == 84 or x == 125 then
+          borderPts[#borderPts + 1] = { x = x, y = y, fl = fl }
+        else
+          innerPts[#innerPts + 1] = { x = x, y = y, fl = fl }
+        end
+        return origPt(x, y, fl)
+      end
       lcd.drawLine = function(x1, y1, x2, y2, p, fl) lns[#lns + 1] = { x1 = x1, y1 = y1, x2 = x2, y2 = y2, fl = fl }; return origLn(x1, y1, x2, y2, p, fl) end
       local drawn = captureDrawText(fn)
       lcd.drawPoint, lcd.drawLine = origPt, origLn
-      return drawn, pts, lns
+      return drawn, innerPts, lns, borderPts
     end
 
     swVals.sd = 0
     nowTick = nowTick + 10
-    local midScreen, midPts, midLns = captureMonoPrims(function() rd.run(0) end)
+    local midScreen, midPts, midLns, midBdr = captureMonoPrims(function() rd.run(0) end)
     assertContains(midScreen, "SD", "rd_mono live-previews SD on mid flip without exiting edit mode")
     assertNotContains(midScreen, "SD-", "rd_mono must draw pixel MID bar instead of ASCII -")
     local sawMidBar = false
@@ -89,6 +96,7 @@ test("rd_mono scrolls past row 5 to Settings (switch bind + Run-only start) and 
       if ln.y1 == ln.y2 and (ln.x2 - ln.x1) == 4 and ln.fl == ERASE then sawMidBar = true end
     end
     assertTrue(sawMidBar and #midPts == 0, "rd_mono MID switch position draws knocked-out 5px horizontal bar")
+    assertTrue(#midBdr >= 16, "rd_mono Director Settings active edit box renders knocked-out dotted 1px border")
 
     swVals.sd = -1024
     nowTick = nowTick + 10
@@ -346,5 +354,129 @@ test("rd_mono and pd_mono Track Rules list enters on ENT, scrolls down to RF Sen
     local pdTop
     for _ = 1, 5 do pdTop = captureDrawText(function() pd.run(EVT_VIRTUAL_PREV) end) end
     assertContains(pdTop, "Scope", "pd_mono Track Rules scrolls all the way back up to Scope")
+  end)
+end)
+
+test("rd_mono and pd_mono Track Rules enter/wheel-adjust/ENT-confirm/RTN-cancel single fields and toggle binary ON/OFF directly", function()
+  withMonoEnv(nil, function()
+    local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
+    rd.init({ unified = true, skipSplash = true, mySlot = 1, myName = "FAERRY" })
+
+    -- Feed Race Run (0x11) + Race Track Rules (0x12 flags 0x10): minLap=4, rfSens=50, maxLap=120, minCross=50 (0.50s), 4-mode Beep=1 (ENT)
+    local runPkt = {}
+    for i = 1, 56 do runPkt[i] = 0 end
+    runPkt[1], runPkt[2], runPkt[3], runPkt[4] = 0xEA, 0xCE, 0x53, 0x11
+    runPkt[5], runPkt[6] = 0x01, 1
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
+
+    local trkPkt = {}
+    for i = 1, 56 do trkPkt[i] = 0 end
+    trkPkt[1], trkPkt[2], trkPkt[3], trkPkt[4] = 0xEA, 0xCE, 0x53, 0x12
+    trkPkt[5] = 0x10 -- Track Rules frame
+    trkPkt[6] = 4    -- minLapSec = 4s
+    trkPkt[7] = 50   -- rfSensPct = 50%
+    trkPkt[8] = 120  -- maxLapSec = 120s
+    trkPkt[11] = 50  -- minCrossCs = 50 (0.50s)
+    trkPkt[12] = 0x61 -- caps valid (0x40) + hasRfSens (0x20) + 4-mode beep (beepSimple=false) + ENT (1)
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = trkPkt }
+    nowTick = nowTick + 20
+    rd.run(0)
+
+    -- Open Track -> switch to [RULES] -> enter Rules list (focus lands on row 1: Scope)
+    rd.run(EVT_VIRTUAL_ENTER)
+    rd.run(EVT_VIRTUAL_NEXT)
+    rd.run(EVT_VIRTUAL_ENTER)
+    local rulesDrawn = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(rulesDrawn, "4s", "initial Min Lap 4s")
+    assertContains(rulesDrawn, "0.50s", "Min Cross centiseconds rendered as 0.50s")
+
+    -- Step down to Min Lap (row 2)
+    rd.run(EVT_VIRTUAL_NEXT)
+    txLog = {}
+    -- 1) First ENT enters Min Lap edit mode WITHOUT changing value or sending a command!
+    local enterDrawn = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(enterDrawn, "4s", "first ENT enters Min Lap edit mode without mutating 4s")
+    for _, e in ipairs(txLog) do
+      assertFalse(e.data and e.data[6] == 0x37, "first ENT must not send CMD_RACE_TRACK_RULE")
+    end
+
+    -- 2) Wheel CW increments 4s -> 5s -> 6s locally; RTN cancels back to 4s without leaving trk_rules!
+    rd.run(EVT_VIRTUAL_NEXT)
+    local preview6 = captureDrawText(function() rd.run(EVT_VIRTUAL_NEXT) end)
+    assertContains(preview6, "6s", "wheel CW previews 6s inside Min Lap edit box")
+    local cancelDrawn = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT) end)
+    assertContains(cancelDrawn, "4s", "RTN cancels uncommitted Min Lap edit back to 4s")
+
+    -- 3) ENT enters Min Lap again -> wheel CW to 5s -> second ENT confirms & commits CMD_RACE_TRACK_RULE (0x37, arg0=5, arg1=1)!
+    rd.run(EVT_VIRTUAL_ENTER)
+    rd.run(EVT_VIRTUAL_NEXT)
+    txLog = {}
+    local commitDrawn = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(commitDrawn, "5s", "second ENT commits 5s and exits edit mode")
+    local sawMinLapCommit = false
+    for _, e in ipairs(txLog) do
+      if e.data and e.data[6] == 0x37 and e.data[7] == 5 and e.data[8] == 1 then sawMinLapCommit = true end
+    end
+    assertTrue(sawMinLapCommit, "second ENT sends CMD_RACE_TRACK_RULE with value=5, field=1")
+
+    -- 4) Step down to 4-state Beep (Max Lap -> Min Cross -> Beep): ENT enters edit mode, wheel selects PK (2), ENT commits!
+    rd.run(EVT_VIRTUAL_NEXT) -- Max Lap
+    rd.run(EVT_VIRTUAL_NEXT) -- Min Cross
+    rd.run(EVT_VIRTUAL_NEXT) -- Beep (ENT)
+    txLog = {}
+    rd.run(EVT_VIRTUAL_ENTER) -- enters 4-mode Beep edit (does NOT immediately cycle!)
+    for _, e in ipairs(txLog) do
+      assertFalse(e.data and e.data[6] == 0x37, "4-mode Beep must enter edit mode on ENT rather than cycling")
+    end
+    local beepPreview = captureDrawText(function() rd.run(EVT_VIRTUAL_NEXT) end)
+    assertContains(beepPreview, "PK", "wheel CW selects PK in 4-mode Beep")
+    rd.run(EVT_VIRTUAL_ENTER)
+    local sawBeepCommit = false
+    for _, e in ipairs(txLog) do
+      if e.data and e.data[6] == 0x37 and e.data[7] == 2 and e.data[8] == 5 then sawBeepCommit = true end
+    end
+    assertTrue(sawBeepCommit, "second ENT commits 4-mode Beep PK (2)")
+
+    -- 5) Binary ON/OFF Beep exception (beepSimple = true): pressing ENT directly toggles OFF <-> ON without entering edit mode!
+    local simplePkt = {}
+    for i = 1, 56 do simplePkt[i] = trkPkt[i] end
+    simplePkt[12] = 0x70 -- caps valid (0x40) + hasRfSens (0x20) + beepSimple (0x10) + OFF (0)
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = simplePkt }
+    nowTick = nowTick + 20
+    rd.run(0)
+    txLog = {}
+    local toggledDrawn = captureDrawText(function() rd.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(toggledDrawn, "ON", "2-state ON/OFF Beep toggles directly on ENT without entering edit mode")
+    local sawDirectToggle = false
+    for _, e in ipairs(txLog) do
+      if e.data and e.data[6] == 0x37 and e.data[7] == 2 and e.data[8] == 5 then sawDirectToggle = true end
+    end
+    assertTrue(sawDirectToggle, "2-state Beep sends toggle command immediately on single ENT")
+
+    -- 6) Practice Director Monochrome (pd_mono): verify scoped CMD_PRAC_TRACK_RULE (0x3B) commit on second ENT
+    local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_mono.lua"))()
+    pd.init({ unified = true, skipSplash = true, mySlot = 1, myName = "FAERRY" })
+    local pLaps = {}
+    for i = 1, 56 do pLaps[i] = 0 end
+    pLaps[1], pLaps[2], pLaps[3], pLaps[4] = 0xEA, 0xCE, 0x53, 0x14
+    pLaps[5], pLaps[6], pLaps[7] = 6, 50, 0x20
+    pLaps[9], pLaps[11], pLaps[13] = 120, 40, 0x61
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = pLaps }
+    nowTick = nowTick + 20
+    pd.run(0)
+    pd.run(EVT_VIRTUAL_ENTER) -- Track (GATES)
+    pd.run(EVT_VIRTUAL_NEXT)  -- [RULES]
+    pd.run(EVT_VIRTUAL_ENTER) -- switch to RULES
+    pd.run(EVT_VIRTUAL_ENTER) -- enter Rules list (Scope)
+    pd.run(EVT_VIRTUAL_NEXT)  -- Min Lap (6s)
+    txLog = {}
+    pd.run(EVT_VIRTUAL_ENTER) -- enter Min Lap edit
+    pd.run(EVT_VIRTUAL_NEXT)  -- 6s -> 7s
+    pd.run(EVT_VIRTUAL_ENTER) -- confirm & commit 7s
+    local sawPracCommit = false
+    for _, e in ipairs(txLog) do
+      if e.data and e.data[6] == 0x3B and e.data[7] == 7 and e.data[8] == 1 then sawPracCommit = true end
+    end
+    assertTrue(sawPracCommit, "pd_mono Track Rules commits scoped CMD_PRAC_TRACK_RULE (0x3B) on second ENT")
   end)
 end)

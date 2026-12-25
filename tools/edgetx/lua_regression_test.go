@@ -298,6 +298,26 @@ func TestLuaDirectorRegressions(t *testing.T) {
 			t.Errorf("%s missing role switcher token %q", tc.file, tc.tok)
 		}
 	}
+
+	// Regression: Monochrome Signals and Monochrome Track Rules must use enterable/exitable editing
+	// (never ENTER-cycling monoEditMode or legacy unscoped CMD_PRAC_MIN_LAP commits).
+	sigRaw, err := os.ReadFile("SlapRF/ui_sig.lua")
+	if err != nil {
+		t.Fatalf("read SlapRF/ui_sig.lua: %v", err)
+	}
+	if strings.Contains(string(sigRaw), "monoEditMode") || !strings.Contains(string(sigRaw), "monoEntered") {
+		t.Errorf("ui_sig.lua must use monoFocus + monoEntered enterable/exitable pills instead of ENTER-cycling monoEditMode")
+	}
+	for _, fname := range []string{"SlapRF/rd_mono.lua", "SlapRF/pd_mono.lua"} {
+		b, err := os.ReadFile(fname)
+		if err != nil {
+			t.Fatalf("read %s: %v", fname, err)
+		}
+		s := string(b)
+		if !strings.Contains(s, "drawDottedEditBoxMono") || strings.Contains(s, "sendCmd(K.CMD_PRAC_MIN_LAP") {
+			t.Errorf("%s must use enterable/exitable scoped ruleEdit with drawDottedEditBoxMono", fname)
+		}
+	}
 }
 
 // TestLuaRuntimeTestsWithFengari dynamically discovers every tools/edgetx/tests/*_test.lua

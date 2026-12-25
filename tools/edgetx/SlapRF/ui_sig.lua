@@ -62,7 +62,8 @@ function M.newState()
     exitLvl = 26,     -- -72 dBm
     pilotCount = 0,
     pilots = { newPilotTrace(), newPilotTrace(), newPilotTrace(), newPilotTrace() },
-    monoEditMode = 0,
+    monoFocus = 1,    -- 1 = Pilot switcher, 2 = Enter (or T), 3 = Exit
+    monoEntered = false,
     dragMode = nil,   -- nil | "ent" | "ext" (Color chart jog-wheel drag handle)
     paused = false,   -- freeze waveform to inspect & tune Enter/Exit on past crossings
     panBack = 0,      -- samples panned backward from newest when paused (0..RING_MAX-VIEW_LEN)
@@ -76,7 +77,7 @@ function M.newState()
   }
 end
 
-function M.resetBuffers(sig)
+function M.resetBuffers(sig, keepMonoNav)
   if not sig then return end
   sig.seq = nil
   sig.lastModeKey = -1
@@ -85,7 +86,10 @@ function M.resetBuffers(sig)
   sig.paused = false
   sig.panBack = 0
   sig.passIdx = 0
-  sig.monoEditMode = 0
+  if not keepMonoNav then
+    sig.monoFocus = 1
+    sig.monoEntered = false
+  end
   sig._nudgeHoldUntil = 0
   sig._plotCtx = nil
   sig._hadAnyCross = false
@@ -1027,13 +1031,22 @@ function M.drawMono(sig, ctx)
   local resolveName = ctx.resolveName
 
   -- Mono always displays 1 pilot at a time (auto-select pilot 1 if scope==0)
+  local ERS = ctx.ERASE or ERASE or 0
   local pCount = sig.pilotCount or 0
   local idx = sig.scope or 1
   if idx < 1 or idx > pCount then idx = (pCount > 0) and 1 or 0 end
   local p = (idx >= 1) and sig.pilots[idx] or nil
   local scM = sig.scaleMode or 0
-  local mode = sig.monoEditMode or 0
-  if scM == 2 and mode == 2 then mode = 0; sig.monoEditMode = 0 end
+  local maxPills = (scM == 2) and 2 or 3
+  local foc = sig.monoFocus or 1
+  if foc < 1 or foc > maxPills then
+    foc = 1
+    sig.monoFocus = 1
+    sig.monoEntered = false
+  end
+  local entered = (sig.monoEntered == true)
+  local editEnt = entered and (foc == 2)
+  local editExt = entered and (foc == 3)
 
   -- Full-width 10px inverted top header bar (matches all other Monochrome tabs)
   lcd.drawFilledRectangle(0, 0, LCD_W, 10, SOLID)
@@ -1078,16 +1091,16 @@ function M.drawMono(sig, ctx)
   elseif p and p.count >= 2 then
     if scM ~= 2 then
       local exitY = lvlToY(sig.exitLvl)
-      local xStep = (mode == 2) and 2 or 4
+      local xStep = editExt and 2 or 4
       for gx = cx, cx + cw - 1, xStep do lcd.drawPoint(gx, exitY) end
-      if mode == 2 then drawThreshPtr(exitY) end
+      if editExt then drawThreshPtr(exitY) end
     end
     local enterY = lvlToY(sig.enterLvl)
     for gx = cx, cx + cw - 1, 2 do
       lcd.drawPoint(gx, enterY)
-      if mode == 1 and gx + 1 < cx + cw then lcd.drawPoint(gx + 1, enterY) end
+      if editEnt and gx + 1 < cx + cw then lcd.drawPoint(gx + 1, enterY) end
     end
-    if mode == 1 then drawThreshPtr(enterY) end
+    if editEnt then drawThreshPtr(enterY) end
 
     -- 2px per 10 Hz sample (~6.1s window on 128px, ~10.3s on 212px) for legible gate bell curves
     local stepX = 2
@@ -1114,11 +1127,24 @@ function M.drawMono(sig, ctx)
     lcd.drawText(math.floor(LCD_W / 2), cy + 16, (pCount == 0) and "No active pilots" or "Waiting for RF...", SML + CTR)
   end
 
-  -- Bottom softkey selector pills (ENT cycles [P1/N] -> [E:..] -> [X:..]; wheel adjusts focused pill)
+  -- Bottom enterable/exitable selector pills:
+  --   Unfocused           = white text on black with 1px white outline
+  --   Focused (not enter) = black text on solid white fill
+  --   Focused + entered   = black text on white fill with knocked-out dotted 1px border
   local by, bh = LCD_H - 11, 11
-  local function drawPillBox(bx, bw, lbl, active)
-    if active then
+  local function drawPillBox(bx, bw, lbl, isFoc, isEnt)
+    if isFoc then
       lcd.drawFilledRectangle(bx, by, bw, bh, SOLID)
+      if isEnt and lcd.drawPoint then
+        for px = bx, bx + bw - 1, 2 do
+          lcd.drawPoint(px, by, ERS)
+          lcd.drawPoint(px, by + bh - 1, ERS)
+        end
+        for py = by, by + bh - 1, 2 do
+          lcd.drawPoint(bx, py, ERS)
+          lcd.drawPoint(bx + bw - 1, py, ERS)
+        end
+      end
       lcd.drawText(bx + math.floor(bw / 2), by + 2, lbl, SML + CTR + INV)
     else
       lcd.drawRectangle(bx, by, bw, bh, SOLID)
@@ -1131,15 +1157,15 @@ function M.drawMono(sig, ctx)
   if scM == 2 then
     local w1 = math.floor((LCD_W - 2) * 0.38)
     local w2 = LCD_W - 2 - w1
-    drawPillBox(0, w1, pLbl, mode == 0)
-    drawPillBox(w1 + 2, w2, ovPre .. "T:" .. formatLevel(scM, sig.enterLvl, false), mode == 1)
+    drawPillBox(0, w1, pLbl, foc == 1, entered and foc == 1)
+    drawPillBox(w1 + 2, w2, ovPre .. "T:" .. formatLevel(scM, sig.enterLvl, false), foc == 2, entered and foc == 2)
   else
     local w1 = math.floor((LCD_W - 4) * 0.29)
     local w2 = math.floor((LCD_W - 4 - w1) / 2)
     local w3 = LCD_W - 4 - w1 - w2
-    drawPillBox(0, w1, pLbl, mode == 0)
-    drawPillBox(w1 + 2, w2, ovPre .. "E:" .. formatLevel(scM, sig.enterLvl, false), mode == 1)
-    drawPillBox(w1 + w2 + 4, w3, "X:" .. formatLevel(scM, sig.exitLvl, false), mode == 2)
+    drawPillBox(0, w1, pLbl, foc == 1, entered and foc == 1)
+    drawPillBox(w1 + 2, w2, ovPre .. "E:" .. formatLevel(scM, sig.enterLvl, false), foc == 2, entered and foc == 2)
+    drawPillBox(w1 + w2 + 4, w3, "X:" .. formatLevel(scM, sig.exitLvl, false), foc == 3, entered and foc == 3)
   end
 end
 
@@ -1148,21 +1174,25 @@ function M.handleMonoEvent(sig, event, ctx)
   local pCount = sig.pilotCount or 0
   if sig.scope < 1 or sig.scope > pCount then sig.scope = (pCount > 0) and 1 or 0 end
   local scM = sig.scaleMode or 0
-  local maxModes = (scM == 2) and 2 or 3
-  local mode = sig.monoEditMode or 0
-  if mode >= maxModes then mode = 0; sig.monoEditMode = 0 end
+  local maxPills = (scM == 2) and 2 or 3
+  local foc = sig.monoFocus or 1
+  if foc < 1 or foc > maxPills then
+    foc = 1
+    sig.monoFocus = 1
+    sig.monoEntered = false
+  end
+  local entered = (sig.monoEntered == true)
 
   if event == EVT_VIRTUAL_EXIT then
-    if mode > 0 then
-      sig.monoEditMode = 0
-      sig._nudgeHoldUntil = 0
+    if entered then
+      sig.monoEntered = false
       return true
     end
     M.resetBuffers(sig)
     if ctx and ctx.onBack then ctx.onBack() end
     return true
   elseif EVT_VIRTUAL_ENTER_LONG and event == EVT_VIRTUAL_ENTER_LONG then
-    if mode > 0 and sig.scope >= 1 and sig.scope <= 4 then
+    if foc >= 2 and sig.scope >= 1 and sig.scope <= 4 then
       local hasOv = bit32.btest(sig.customMask or 0, bit32.lshift(1, sig.scope - 1))
       local p = sig.pilots[sig.scope]
       if hasOv and p and (p.slot or 0) > 0 and ctx and ctx.onResetThresh then
@@ -1172,14 +1202,28 @@ function M.handleMonoEvent(sig, event, ctx)
     end
     return true
   elseif event == EVT_VIRTUAL_ENTER then
-    if (sig.gateTimerId or 0) > 0 then
-      sig.monoEditMode = (mode + 1) % maxModes
+    if entered then
+      sig.monoEntered = false
+    elseif foc == 1 then
+      if pCount > 0 then sig.monoEntered = true end
+    elseif (sig.gateTimerId or 0) > 0 then
+      sig.monoEntered = true
     end
     return true
   elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
     local step = (event == EVT_VIRTUAL_NEXT) and 1 or -1
-    if mode > 0 then
-      local isExit = (mode == 2)
+    if not entered then
+      sig.monoFocus = ((foc - 1 + step) % maxPills) + 1
+      return true
+    end
+    if foc == 1 then
+      if pCount > 1 then
+        sig.scope = ((sig.scope - 1 + step) % pCount) + 1
+        M.resetBuffers(sig, true)
+        if ctx and ctx.onScopeChange then ctx.onScopeChange(sig.scope) end
+      end
+    else
+      local isExit = (foc == 3)
       if isExit then
         sig.exitLvl = math.max(0, math.min((sig.enterLvl or 36) - 2, (sig.exitLvl or 26) + step))
       else
@@ -1192,10 +1236,6 @@ function M.handleMonoEvent(sig, event, ctx)
       sig._nudgeHoldUntil = (getTime and getTime() or 0) + 120
       local p = (sig.scope >= 1 and sig.scope <= 4) and sig.pilots[sig.scope] or nil
       if ctx and ctx.onNudgeThresh then ctx.onNudgeThresh((p and p.slot) or 0, step, isExit) end
-    elseif pCount > 1 then
-      sig.scope = ((sig.scope - 1 + step) % pCount) + 1
-      M.resetBuffers(sig)
-      if ctx and ctx.onScopeChange then ctx.onScopeChange(sig.scope) end
     end
     return true
   end
