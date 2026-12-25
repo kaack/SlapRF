@@ -2377,12 +2377,10 @@ local function drawColorUI(now)
     end
 
   elseif tab == 1 then
-    if armedNow then
-      _P.drawFlightLockBadge(8, 5, 34, 26, getNetCtx().C)
-    else
+    if not armedNow then
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     end
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "My Practice", C_TEXT + BOLD)
+    lcd.drawText(armedNow and 14 or 50, vcenter(0, 36, FH_STD), "My Practice", C_TEXT + BOLD)
     if armedNow then
       local aOn = _P.getLapAudioMode() > 0
       drawBox(318, 5, 34, 26, C_SURF2, C_BORDER, 6, C_SURF)

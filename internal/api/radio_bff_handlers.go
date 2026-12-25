@@ -5989,6 +5989,23 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 			}
 		}
 		pkt[46] = uint8(crossCnt & 0xFF)
+		// pkt[47] bit 0 (0x01): this pilot won the Holeshot (first across Start/Finish in this heat)
+		if mySeat.HoleshotSec > 0 && mySeat.Status != domain.PilotHeatDQ && mySeat.Status != domain.PilotHeatDNS {
+			bestHs := mySeat.HoleshotSec
+			wonHs := true
+			for _, other := range nextHeat.Seats {
+				if other.PilotSlotIndex <= 0 || other.PilotSlotIndex == mySlot || other.Status == domain.PilotHeatDQ || other.Status == domain.PilotHeatDNS {
+					continue
+				}
+				if other.HoleshotSec > 0 && other.HoleshotSec < bestHs-1e-6 {
+					wonHs = false
+					break
+				}
+			}
+			if wonHs {
+				pkt[47] |= 0x01
+			}
+		}
 		if nextHeat.TimeLimitSec > 0 && nextHeat.State == domain.HeatRunning {
 			binary.LittleEndian.PutUint16(pkt[52:54], radioClampU16(int(math.Ceil(float64(nextHeat.TimeLimitSec)-nextHeat.ElapsedSec))))
 		} else {

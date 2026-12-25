@@ -658,6 +658,7 @@ local function parseMainPage(d)
   me.laps = d[36] or 0
   me.targetLaps = d[37] or 3
   local crossCnt = d[49] or 0
+  local wonHoleshot = bit32.btest(d[50] or 0, 0x01)
   local lapAnnounced = false
   if me.lastAnnouncedLaps == nil or me.laps == 0 then
     me.lastAnnouncedLaps = me.laps
@@ -673,7 +674,7 @@ local function parseMainPage(d)
   elseif crossCnt ~= me.lastCrossCount then
     me.lastCrossCount = crossCnt
     if (not lapAnnounced) and tab == 1 and me.raceConfirmed and not claimMode then
-      if me.laps == 0 then
+      if me.laps == 0 and wonHoleshot then
         _P.announceHoleshot()
       else
         _P.beepCrossing()
@@ -2109,12 +2110,10 @@ local function drawColorUI(now)
     local inFlight = armedNow or (me.heatRunning and me.seated and me.awayHeats == 0)
     local isUpNow  = me.seated and me.awayHeats == 0
     local isUpNext = me.seated and me.awayHeats == 1
-    if armedNow then
-      _P.drawFlightLockBadge(8, 5, 34, 26, getNetCtx().C)
-    else
+    if not armedNow then
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     end
-    lcd.drawText(50, vcenter(0, 36, FH_STD), "My Race", C_TEXT + BOLD)
+    lcd.drawText(armedNow and 14 or 50, vcenter(0, 36, FH_STD), "My Race", C_TEXT + BOLD)
     if armedNow then
       local aOn = _P.getLapAudioMode() > 0
       drawBox(322, 5, 34, 26, C_SURF2, C_BORDER, 6, C_SURF)
