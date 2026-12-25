@@ -1657,7 +1657,8 @@ function M.announceHoleshot()
 end
 
 -- Instant gate-crossing beep + concise race-announcer spoken lap time (no "point": e.g. "twelve forty-three", "eight ninety-five")
-function M.announceLap(lastCs, pbCs, laps)
+-- In a race with targetLaps > 0, queues Orus "Last lap!" on lap N-1 and "Heat complete, land now." on lap N.
+function M.announceLap(lastCs, pbCs, laps, targetLaps)
   local mode = M.getLapAudioMode()
   if mode == 0 or not lastCs or lastCs <= 0 then return end
   local isPb = (pbCs and pbCs > 0 and lastCs <= pbCs and (laps or 0) > 1)
@@ -1669,15 +1670,24 @@ function M.announceLap(lastCs, pbCs, laps)
       playTone(1860, 115, 0, PLAY_NOW or 0)
     end
   end
-  if mode >= 2 and playNumber then
-    local sec = math.floor(lastCs / 100)
-    local rem = lastCs % 100
-    playNumber(sec, 0, 0)
-    if rem > 0 and rem < 10 then
-      playNumber(0, 0, 0)
-      playNumber(rem, 0, 0)
-    elseif rem >= 10 then
-      playNumber(rem, 0, 0)
+  if mode >= 2 then
+    if playNumber then
+      local sec = math.floor(lastCs / 100)
+      local rem = lastCs % 100
+      playNumber(sec, 0, 0)
+      if rem > 0 and rem < 10 then
+        playNumber(0, 0, 0)
+        playNumber(rem, 0, 0)
+      elseif rem >= 10 then
+        playNumber(rem, 0, 0)
+      end
+    end
+    if playFile and targetLaps and targetLaps > 0 and laps and laps > 0 then
+      if laps >= targetLaps then
+        playFile("/SCRIPTS/TOOLS/SlapRF/snd/heat_done.wav")
+      elseif laps == targetLaps - 1 then
+        playFile("/SCRIPTS/TOOLS/SlapRF/snd/last_lap.wav")
+      end
     end
   end
 end

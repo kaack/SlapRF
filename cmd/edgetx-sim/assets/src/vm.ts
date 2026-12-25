@@ -1856,19 +1856,29 @@ export class VirtualEdgeTXHandsetVM {
       playNumber: (val) => {
         if (this.soundMuted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
         const n = Math.round(Number(val) || 0);
-        const w = window as unknown as { __slaprfNumQ?: string[]; __slaprfNumT?: number };
+        const w = window as unknown as { __slaprfNumQ?: string[]; __slaprfNumT?: number; __slaprfAfterNum?: string[] };
         if (!w.__slaprfNumQ) w.__slaprfNumQ = [];
         w.__slaprfNumQ.push(String(n));
         if (w.__slaprfNumT) window.clearTimeout(w.__slaprfNumT);
         w.__slaprfNumT = window.setTimeout(() => {
           const phrase = (w.__slaprfNumQ || []).join(" ");
+          const followFiles = (w.__slaprfAfterNum || []).slice();
           w.__slaprfNumQ = [];
+          w.__slaprfAfterNum = [];
           w.__slaprfNumT = 0;
           if (!phrase) return;
           try {
             window.speechSynthesis.cancel();
             const utt = new SpeechSynthesisUtterance(phrase);
             utt.rate = 1.18;
+            if (followFiles.length > 0 && typeof Audio !== "undefined") {
+              utt.onend = () => {
+                const fn = followFiles.shift();
+                if (fn) {
+                  try { new Audio("/api/snd/" + encodeURIComponent(fn)).play().catch(() => {}); } catch (_) {}
+                }
+              };
+            }
             window.speechSynthesis.speak(utt);
           } catch (_) { /* ignore autoplay restrictions */ }
         }, 40);
@@ -1878,6 +1888,12 @@ export class VirtualEdgeTXHandsetVM {
         const p = String(path || "");
         const m = /([^/\\]+\.wav)$/i.exec(p);
         if (m && typeof Audio !== "undefined") {
+          const w = window as unknown as { __slaprfNumT?: number; __slaprfAfterNum?: string[] };
+          if (w.__slaprfNumT) {
+            if (!w.__slaprfAfterNum) w.__slaprfAfterNum = [];
+            w.__slaprfAfterNum.push(m[1]);
+            return;
+          }
           try {
             const a = new Audio("/api/snd/" + encodeURIComponent(m[1]));
             a.play().catch(() => {});

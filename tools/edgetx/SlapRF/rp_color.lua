@@ -653,6 +653,7 @@ local function parseMainPage(d)
   end
   lastVtxSeq = vSeq
   me.laps = d[36] or 0
+  me.targetLaps = d[37] or 3
   local crossCnt = d[49] or 0
   local lapAnnounced = false
   if me.lastAnnouncedLaps == nil or me.laps == 0 then
@@ -660,7 +661,7 @@ local function parseMainPage(d)
   elseif me.laps ~= me.lastAnnouncedLaps then
     me.lastAnnouncedLaps = me.laps
     if tab == 1 and me.raceConfirmed and not claimMode and me.lastCs > 0 then
-      _P.announceLap(me.lastCs, me.pbCs, me.laps)
+      _P.announceLap(me.lastCs, me.pbCs, me.laps, me.targetLaps)
       lapAnnounced = true
     end
   end
@@ -676,7 +677,6 @@ local function parseMainPage(d)
       end
     end
   end
-  me.targetLaps = d[37] or 3
   me.cutline = d[38] or 4
   me.clockSec = (d[55] or 0) + (d[56] or 0) * 256
   hasEverConnected = true
