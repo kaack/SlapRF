@@ -212,6 +212,15 @@ describe("Goggles Link & Radio Link settings split, conditional nav, and RadioLi
     try {
       await settle();
 
+      // No KPI stat bar, and tab chooser uses the standard Practice/Races topbar format
+      expect(root.querySelector(".stat-row")).toBe(null);
+      const modeTabs = Array.from(
+        root.querySelectorAll<HTMLButtonElement>(".races-page-topbar.radiolink-page-topbar .rc-topleft-btn.rc-mode-btn")
+      );
+      expect(modeTabs.length).toBe(2);
+      expect(modeTabs[0].textContent?.trim()).toBe("Connected radios");
+      expect(modeTabs[1].textContent?.trim()).toBe("Director roles");
+
       // UIDs start masked without revealing hex separators
       const uidTexts = Array.from(root.querySelectorAll(".rl-uid-text")).map((el) => el.textContent?.trim());
       expect(uidTexts).toEqual(["••••••••••••", "••••••••••••"]);

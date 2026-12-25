@@ -35375,29 +35375,61 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
 }
 
 /* ============================================================================
-   Radio Link View (#/radio-link)
+   Radio Link View (#/radio-link) — matches Practice & Races full-bleed top strip
    ============================================================================ */
-.rl-view {
+@media (min-width: 861px) {
+  .outlet:has(> .view:not([hidden]) .radiolink-page) {
+    padding: 0 0 48px;
+  }
+
+  .outlet:has(> .view:not([hidden]) .radiolink-page) > .view:not([hidden]) {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+  }
+
+  .radiolink-stack {
+    width: min(calc(100% - 36px), 960px);
+    max-width: 960px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+}
+
+.radiolink-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  gap: 16px;
+}
+
+.radiolink-page-topbar {
+  width: 100%;
+}
+
+.radiolink-stack {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
-.rl-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
+@media (max-width: 860px) {
+  .radiolink-page {
+    gap: 10px;
+  }
 
-.rl-stat-row {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
+  .radiolink-page-topbar {
+    width: 100%;
+    margin: 0;
+    justify-content: stretch;
+  }
 
-@media (max-width: 720px) {
-  .rl-stat-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .radiolink-page-topbar .rc-topleft-bar {
+    width: 100%;
+    margin: 0;
+    justify-content: stretch;
   }
 }
 
@@ -35406,11 +35438,12 @@ html[data-theme="light"] .net-benchmark-role-badge.is-reference {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 42px;
-  padding: 8px 14px;
+  min-height: 46px;
+  padding: 0 12px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
   border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+  box-sizing: border-box;
 }
 
 .rl-panel-head-title {

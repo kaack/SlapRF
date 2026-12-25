@@ -1,6 +1,11 @@
 import { Component } from "../core/component";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
+import {
+  getCurrentParsedHash,
+  onSectionAnchorChange,
+  pushAppHash,
+} from "../core/router";
 import { ApiClient } from "../services/api_client";
 import {
   buzzRadioHandset,
@@ -108,7 +113,23 @@ export class RadioLinkView extends Component {
         }
       })
     );
+    this.onDispose(
+      onSectionAnchorChange((anchor, route) => {
+        if (route !== "radio-link") return;
+        const clean = (anchor || "").trim().toLowerCase();
+        const nextTab: RadioLinkTab = clean === "roles" ? "roles" : "radios";
+        if (nextTab !== this.activeTab) {
+          this.activeTab = nextTab;
+          this.render();
+        }
+      })
+    );
     this.onDispose(() => this.stopPolling());
+
+    const initParsed = getCurrentParsedHash();
+    if (initParsed.route === "radio-link" && (initParsed.sectionAnchor || "").trim().toLowerCase() === "roles") {
+      this.activeTab = "roles";
+    }
 
     this.render();
     this.startPolling();
@@ -117,6 +138,15 @@ export class RadioLinkView extends Component {
 
   public onActivate(): void {
     this.isActiveView = true;
+    const parsed = getCurrentParsedHash();
+    if (parsed.route === "radio-link") {
+      const nextTab: RadioLinkTab =
+        (parsed.sectionAnchor || "").trim().toLowerCase() === "roles" ? "roles" : "radios";
+      if (nextTab !== this.activeTab) {
+        this.activeTab = nextTab;
+        this.render();
+      }
+    }
     this.startPolling();
     void this.refreshNow();
   }
@@ -416,6 +446,9 @@ export class RadioLinkView extends Component {
       const next = tabBtn.dataset.rlTab as RadioLinkTab;
       if (next && next !== this.activeTab) {
         this.activeTab = next;
+        if (getCurrentParsedHash().route === "radio-link") {
+          pushAppHash(next === "roles" ? "#/radio-link/roles" : "#/radio-link");
+        }
         this.render();
       }
       return;
@@ -680,13 +713,16 @@ export class RadioLinkView extends Component {
             </table>
           </div>`;
 
+    const onlineCount = rows.filter((r) => r.online).length;
+    const countLabel = rows.length > 0 ? `${onlineCount}/${rows.length} online` : "0";
+
     return `
       <div class="card card-flush">
         <div class="rl-panel-head">
           <div class="rl-panel-head-title">
             ${icons.signal(14)}
             <strong>Handset fleet</strong>
-            <span class="badge mono">${rows.length}</span>
+            <span class="badge mono">${esc(countLabel)}</span>
           </div>
           <div class="rl-panel-head-actions">
             <button
@@ -899,73 +935,49 @@ export class RadioLinkView extends Component {
 
   public render(): void {
     this.renderedSig = this.computeSig();
-    const snap = this.store.radioLink;
     const rows = this.buildFleetRows();
     const events = this.buildEventsList();
-    const onlineCount = rows.filter((r) => r.online).length;
-    const armedCount = rows.filter((r) => r.online && r.armed).length;
-    const pairedCount = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
-    const directorSet = new Set<number>(snap.config.globalDirectorSlots);
-    for (const slots of Object.values(snap.config.eventDirectors)) {
-      for (const s of slots) {
-        if (s > 0) directorSet.add(s);
-      }
-    }
+
+    const topBarHtml = `
+      <div class="races-page-topbar radiolink-page-topbar">
+        <div class="rc-topbar-side is-left" aria-hidden="true"></div>
+        <div class="rc-topleft-bar">
+          <div class="sched-lineup-wrap rc-topleft-scroll-wrap">
+            <div class="rc-topleft-seg sched-lineup" role="tablist" aria-label="Radio Link workspace mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${this.activeTab === "radios" ? "true" : "false"}"
+                class="rc-topleft-btn rc-mode-btn ${this.activeTab === "radios" ? "is-active" : ""}"
+                data-rl-tab="radios"
+              >
+                ${icons.signal(15)}<span>Connected radios</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${this.activeTab === "roles" ? "true" : "false"}"
+                class="rc-topleft-btn rc-mode-btn ${this.activeTab === "roles" ? "is-active" : ""}"
+                data-rl-tab="roles"
+              >
+                ${icons.marshal(15)}<span>Director roles</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="rc-topbar-side is-right" aria-hidden="true"></div>
+      </div>`;
 
     this.el.innerHTML = `
-      <div class="rl-view">
-        <div class="rl-toolbar">
-          <div class="segmented" role="tablist" aria-label="Radio Link sections">
-            <button
-              type="button"
-              role="tab"
-              aria-selected="${this.activeTab === "radios" ? "true" : "false"}"
-              class="${this.activeTab === "radios" ? "is-active" : ""}"
-              data-rl-tab="radios"
-            >Connected radios</button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected="${this.activeTab === "roles" ? "true" : "false"}"
-              class="${this.activeTab === "roles" ? "is-active" : ""}"
-              data-rl-tab="roles"
-            >Director roles</button>
-          </div>
-          <div class="pill" data-rl-online-pill>
-            <span
-              class="dot${onlineCount > 0 ? " is-live" : ""}"
-              style="--c: ${onlineCount > 0 ? "var(--good)" : "var(--text-3)"}"
-            ></span>
-            <span class="mono">${onlineCount} online</span>
-          </div>
+      <div class="radiolink-page" data-rl-subtab="${this.activeTab}">
+        ${topBarHtml}
+        <div class="radiolink-stack">
+          ${
+            this.activeTab === "radios"
+              ? this.renderConnectedRadiosPanel(rows)
+              : this.renderDirectorRolesPanel(events)
+          }
         </div>
-
-        <div class="card card-flush rl-stats-card">
-          <div class="stat-row rl-stat-row">
-            <div class="stat">
-              <div class="stat-label">Online handsets</div>
-              <div class="stat-value mono">${onlineCount}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">In flight (CH5)</div>
-              <div class="stat-value mono">${armedCount}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">Event directors</div>
-              <div class="stat-value mono">${directorSet.size}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">Paired pilots</div>
-              <div class="stat-value mono">${pairedCount}</div>
-            </div>
-          </div>
-        </div>
-
-        ${
-          this.activeTab === "radios"
-            ? this.renderConnectedRadiosPanel(rows)
-            : this.renderDirectorRolesPanel(events)
-        }
         ${this.renderMessageModal()}
       </div>`;
   }
