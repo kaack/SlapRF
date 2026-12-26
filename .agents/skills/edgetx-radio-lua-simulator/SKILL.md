@@ -104,7 +104,10 @@ Simulator Path (cmd/edgetx-sim on :8095):
    go test -v -count=1 ./internal/api -run "TestRadio|TestComputeMarshalRssiWindowPaged"
 
    # EdgeTX simulator HTTP/proxy tests
-   go test -v -count=1 ./cmd/edgetx-sim
+   go test -v -count=1 ./internal/edgetxsim/... ./cmd/edgetx-sim
+
+   # Playwright-driven EdgeTX E2E User Journeys (J1-J10 across TX16S Color, Split-Screen Web+Radio, and Boxer 128x64 Mono)
+   bash ./scripts/test-e2e.sh --edgetx-only --skip-build
    ```
 
 ---

@@ -1544,8 +1544,16 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 	case 0x18: // RACE_PAUSE
 		dispatch(http.MethodPost, "/v1/race/sessions/current/heats/current:pause", map[string]any{})
 
-	case 0x11: // RACE_STOP
-		dispatch(http.MethodPost, "/v1/race/sessions/current/heats/current:stop", map[string]any{})
+	case 0x11: // RACE_STOP (cancels countdown back to staged if heat is still in countdown)
+		rs := eng.RaceSnapshot()
+		heat := radioBFFDisplayHeat(&rs)
+		if heat != nil && heat.State == domain.HeatCountdown {
+			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:cancel", heat.ID), map[string]any{})
+		} else if heat != nil {
+			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:stop", heat.ID), map[string]any{})
+		} else {
+			dispatch(http.MethodPost, "/v1/race/sessions/current/heats/current:stop", map[string]any{})
+		}
 
 	case 0x12: // RACE_ESTOP
 		dispatch(http.MethodPost, "/v1/race/sessions/current/heats/current:emergencyStop", map[string]any{})

@@ -514,3 +514,41 @@ test("Race Pilot bracket Schedule hydrates feeder labels via 0xFC detail and mat
   assertEq(hCol, p2Col, "re-staged row HEAT cell matches pilot bright white C_TEXT")
   assertEq(p1Col, p2Col, "re-staged row pilot mine cell matches pilot bright white C_TEXT")
 end)
+
+test("Race Pilot preserves structured Q1-H1 / Q2-H1 round labels while formatting OQ-H1 as HEAT 1", function()
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
+  rp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 2, myName = "MeWo" })
+
+  -- Push Open Qualifier Queue frame containing both an OQ-H1 row and a Q2-H1 row
+  local qFrame = makeQueueFrame({
+    total = 2,
+    curRel = 0,
+    myRel = 255,
+    first = 0,
+    rows = {
+      [0] = { lbl = "OQ-H1", st = 1, joinable = true },
+      [1] = { lbl = "Q2-H1", st = 1, joinable = true },
+    },
+  })
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = qFrame }
+  local dMain = {}
+  for i = 1, 56 do dMain[i] = 0 end
+  dMain[1], dMain[2], dMain[3], dMain[4] = 0xEA, 0xCE, 0x53, 0x17
+  dMain[5] = 0x10 -- isOpenQual=true so Queue tile is visible
+  dMain[17] = 2
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dMain }
+  nowTick = nowTick + 20
+  rp.run(0, nil)
+
+  -- Open Queue tile
+  local qBtn = nil
+  for _, b in ipairs(rp.hitboxes()) do
+    if b.target == "MENU_QUEUE" then qBtn = b; break end
+  end
+  assertTrue(qBtn ~= nil, "expected MENU_QUEUE tile")
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = qFrame }
+  nowTick = nowTick + 20
+  local drawn = captureDrawText(function() rp.run(EVT_TOUCH_TAP, { x = qBtn.x + 20, y = qBtn.y + 20 }) end)
+  assertContains(drawn, "HEAT 1", "OQ-H1 must format as HEAT 1")
+  assertContains(drawn, "Q2-H1", "Structured Q2-H1 must keep its Q2-H1 round prefix instead of collapsing to HEAT 1")
+end)

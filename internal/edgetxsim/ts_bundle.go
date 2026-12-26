@@ -1,4 +1,4 @@
-package main
+package edgetxsim
 
 import (
 	"fmt"
@@ -17,7 +17,7 @@ type simBundleCache struct {
 	embedded []byte
 }
 
-func bundleSimTypeScriptFromDisk(assetsDir string) ([]byte, error) {
+func BundleSimTypeScriptFromDisk(assetsDir string) ([]byte, error) {
 	entry := filepath.Join(assetsDir, "src", "sim.ts")
 	res := api.Build(api.BuildOptions{
 		EntryPoints: []string{entry},
@@ -37,7 +37,7 @@ func bundleSimTypeScriptFromDisk(assetsDir string) ([]byte, error) {
 	return res.OutputFiles[0].Contents, nil
 }
 
-func bundleSimTypeScriptFromEmbed(subFS fs.FS) ([]byte, error) {
+func BundleSimTypeScriptFromEmbed(subFS fs.FS) ([]byte, error) {
 	embedPlugin := api.Plugin{
 		Name: "edgetx-sim-embed-fs",
 		Setup: func(build api.PluginBuild) {
@@ -95,7 +95,7 @@ func formatEsbuildErrors(errs []api.Message) error {
 	return fmt.Errorf("%s", sb.String())
 }
 
-func makeSimJSHandler(assetsDir string, subFS fs.FS) http.HandlerFunc {
+func MakeSimJSHandler(assetsDir string, subFS fs.FS) http.HandlerFunc {
 	cache := &simBundleCache{}
 	return func(w http.ResponseWriter, r *http.Request) {
 		var js []byte
@@ -103,13 +103,13 @@ func makeSimJSHandler(assetsDir string, subFS fs.FS) http.HandlerFunc {
 
 		if assetsDir != "" {
 			if info, statErr := os.Stat(filepath.Join(assetsDir, "src", "sim.ts")); statErr == nil && !info.IsDir() {
-				js, err = bundleSimTypeScriptFromDisk(assetsDir)
+				js, err = BundleSimTypeScriptFromDisk(assetsDir)
 			}
 		}
-		if js == nil && err == nil {
+		if js == nil && err == nil && subFS != nil {
 			cache.mu.Lock()
 			if cache.embedded == nil {
-				cache.embedded, err = bundleSimTypeScriptFromEmbed(subFS)
+				cache.embedded, err = BundleSimTypeScriptFromEmbed(subFS)
 			}
 			js = cache.embedded
 			cache.mu.Unlock()

@@ -44,6 +44,12 @@ jobs:
             const fullReportArt = artifactsResp.data.artifacts.find(
               (a) => a.name === "slaprf-e2e-report" && !a.expired
             );
+            const edgetxSummaryArt = artifactsResp.data.artifacts.find(
+              (a) => a.name === "slaprf-edgetx-e2e-pr-summary" && !a.expired
+            );
+            const edgetxFullReportArt = artifactsResp.data.artifacts.find(
+              (a) => a.name === "slaprf-edgetx-e2e-report" && !a.expired
+            );
 
             fs.mkdirSync("/tmp/e2e-summary", { recursive: true });
             if (summaryArt) {
@@ -56,14 +62,33 @@ jobs:
               fs.writeFileSync("/tmp/e2e-summary/summary.zip", Buffer.from(dl.data));
               execFileSync("unzip", ["-o", "/tmp/e2e-summary/summary.zip", "-d", "/tmp/e2e-summary"]);
             }
+            fs.mkdirSync("/tmp/edgetx-e2e-summary", { recursive: true });
+            if (edgetxSummaryArt) {
+              const dl = await github.rest.actions.downloadArtifact({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                artifact_id: edgetxSummaryArt.id,
+                archive_format: "zip",
+              });
+              fs.writeFileSync("/tmp/edgetx-e2e-summary/summary.zip", Buffer.from(dl.data));
+              execFileSync("unzip", ["-o", "/tmp/edgetx-e2e-summary/summary.zip", "-d", "/tmp/edgetx-e2e-summary"]);
+            }
 
             const readIfExists = (p) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "");
             const metaRaw =
               readIfExists("/tmp/e2e-summary/ci-meta.json") ||
-              readIfExists("/tmp/e2e-summary/test-results/ci-meta.json");
+              readIfExists("/tmp/e2e-summary/test-results/ci-meta.json") ||
+              readIfExists("/tmp/edgetx-e2e-summary/ci-meta.json") ||
+              readIfExists("/tmp/edgetx-e2e-summary/test-results/ci-meta.json");
             const summaryMd =
               readIfExists("/tmp/e2e-summary/summary.md") ||
               readIfExists("/tmp/e2e-summary/test-results/summary.md");
+            const edgetxMetaRaw =
+              readIfExists("/tmp/edgetx-e2e-summary/ci-meta.json") ||
+              readIfExists("/tmp/edgetx-e2e-summary/test-results/ci-meta.json");
+            const edgetxSummaryMd =
+              readIfExists("/tmp/edgetx-e2e-summary/summary.md") ||
+              readIfExists("/tmp/edgetx-e2e-summary/test-results/summary.md");
 
             let ciMeta = {};
             try {
@@ -71,12 +96,18 @@ jobs:
             } catch (_) {
               ciMeta = {};
             }
+            let edgetxCiMeta = {};
+            try {
+              edgetxCiMeta = edgetxMetaRaw ? JSON.parse(edgetxMetaRaw) : {};
+            } catch (_) {
+              edgetxCiMeta = {};
+            }
 
             let prNumber =
               (context.payload.workflow_run.pull_requests &&
                 context.payload.workflow_run.pull_requests[0] &&
                 context.payload.workflow_run.pull_requests[0].number) ||
-              Number(ciMeta.prNumber || 0);
+              Number(ciMeta.prNumber || edgetxCiMeta.prNumber || 0);
 
             if (!prNumber) {
               core.info("No matching PR number found for workflow_run; skipping comment.");
@@ -101,6 +132,10 @@ jobs:
               ? `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${runId}/artifacts/${fullReportArt.id}`
               : "";
             const artifactUrl = ciMeta.artifactUrl || fallbackArtifactUrl;
+            const fallbackEdgeTXArtifactUrl = edgetxFullReportArt
+              ? `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${runId}/artifacts/${edgetxFullReportArt.id}`
+              : "";
+            const edgetxArtifactUrl = edgetxCiMeta.artifactUrl || fallbackEdgeTXArtifactUrl;
             const shortSha = headSha.slice(0, 7);
 
             const marker = "<!-- slaprf-e2e-report -->";
@@ -109,14 +144,23 @@ jobs:
             ];
             if (artifactUrl) {
               linksLines.push(
-                `> **📦 Interactive HTML Report + Videos + Traces:** **[Download \`slaprf-e2e-report.zip\`](${artifactUrl})** *(unzip & open \`latest.html\` to watch recordings, or drop any \`trace.zip\` onto [trace.playwright.dev](https://trace.playwright.dev))*`
+                `> **📦 Web E2E Report + Videos + Traces:** **[Download \`slaprf-e2e-report.zip\`](${artifactUrl})**`
+              );
+            }
+            if (edgetxArtifactUrl) {
+              linksLines.push(
+                `> **📻 EdgeTX Radio E2E Report + Videos + Traces:** **[Download \`slaprf-edgetx-e2e-report.zip\`](${edgetxArtifactUrl})** *(unzip & open \`latest.html\` to watch TX16S Color, Split-Screen Web+Radio & Boxer 128×64 Monochrome recordings)*`
               );
             }
 
             const bodyParts = [marker];
             if (summaryMd.trim()) {
               bodyParts.push(summaryMd.trim());
-            } else {
+            }
+            if (edgetxSummaryMd.trim()) {
+              bodyParts.push("### 📻 EdgeTX Radio E2E Suite\n\n" + edgetxSummaryMd.trim());
+            }
+            if (!summaryMd.trim() && !edgetxSummaryMd.trim()) {
               const badge = conclusion === "success" ? "✅ PASSED" : `❌ ${String(conclusion || "COMPLETED").toUpperCase()}`;
               bodyParts.push(`## SlapRF Verification — ${badge}\n\n*(E2E suite did not produce \`summary.md\` — check unit test / build steps in workflow logs.)*`);
             }

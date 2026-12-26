@@ -318,6 +318,45 @@ func TestLuaDirectorRegressions(t *testing.T) {
 			t.Errorf("%s must use enterable/exitable scoped ruleEdit with drawDottedEditBoxMono", fname)
 		}
 	}
+
+	// Regression: Open Qualifier heat number extraction in rp_color.lua and rp_mono.lua must match
+	// "^OQ%-H(%d+)$" (never bare "H(%d+)$", which rewrites structured Q1-H1 / Q2-H1 labels to HEAT 1).
+	for _, fname := range []string{"SlapRF/rp_color.lua", "SlapRF/rp_mono.lua"} {
+		b, err := os.ReadFile(fname)
+		if err != nil {
+			t.Fatalf("read %s: %v", fname, err)
+		}
+		s := string(b)
+		if strings.Contains(s, `"H(%d+)$"`) || !strings.Contains(s, `"^OQ%-H(%d+)$"`) {
+			t.Errorf("%s must match Open Qualifier heats via ^OQ%%-H(%%d+)$ instead of bare H(%%d+)$", fname)
+		}
+	}
+
+	// Regression: Emergency Stop switch callback in rd_color.lua and rd_mono.lua must pass bypassLock=true
+	// so physical/logical E-Stop switches always fire even while CH5 is armed.
+	for _, fname := range []string{"SlapRF/rd_color.lua", "SlapRF/rd_mono.lua"} {
+		b, err := os.ReadFile(fname)
+		if err != nil {
+			t.Fatalf("read %s: %v", fname, err)
+		}
+		s := string(b)
+		if strings.Contains(s, `sendCmd(K.CMD_RACE_ESTOP, 0, 0, "EMERGENCY STOP!", false)`) {
+			t.Errorf("%s passes bypassLock=false on CMD_RACE_ESTOP (blocks Emergency Stop switch while armed!)", fname)
+		}
+		if !strings.Contains(s, `sendCmd(K.CMD_RACE_ESTOP, 0, 0, "EMERGENCY STOP!", true)`) {
+			t.Errorf("%s missing bypassLock=true on CMD_RACE_ESTOP switch handler", fname)
+		}
+	}
+
+	// Regression: ui_laps.lua pillCnt must count hasBest alongside hasTop/hasClear so async 0xFE split
+	// packets inserting LAPS_BEST_PILL do not shift focusIdx off the active lap row onto LAPS_TABLE.
+	lapsRaw, err := os.ReadFile("SlapRF/ui_laps.lua")
+	if err != nil {
+		t.Fatalf("read SlapRF/ui_laps.lua: %v", err)
+	}
+	if !strings.Contains(string(lapsRaw), "(hasBest and 1 or 0)") {
+		t.Errorf("ui_laps.lua pillCnt must include (hasBest and 1 or 0) to preserve lap row focus when BEST pill appears")
+	}
 }
 
 // TestLuaRuntimeTestsWithFengari dynamically discovers every tools/edgetx/tests/*_test.lua

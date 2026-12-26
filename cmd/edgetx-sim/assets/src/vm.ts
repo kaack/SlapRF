@@ -83,6 +83,7 @@ export async function preloadModuleBitmaps(modules: Record<string, string> | und
 export class VirtualEdgeTXHandsetVM {
     [key: string]: any;
   constructor(opts: VMOptions) {
+    this.slotId = opts.slotId || "A";
     this.uidHex = opts.uidHex;
     this.formFactor = opts.formFactor;
     this.monoBacklight = opts.monoBacklight || "white_oled";
@@ -103,8 +104,12 @@ export class VirtualEdgeTXHandsetVM {
     this.minBackingScale = Number(opts.minBackingScale) || 0;
     this.fluidCssSize = Boolean(opts.fluidCssSize);
     this.ch5Armed = Boolean(opts.ch5Armed);
+    this.freshBoot = Boolean(opts.freshBoot);
     this.screenUnlocked = Boolean(opts.screenUnlocked);
     this.switches = { sa: -1024, sb: -1024, sc: -1024, sd: -1024, se: -1024, sf: -1024, sg: -1024, sh: -1024 };
+    for (let i = 1; i <= 16; i++) {
+      this.switches[`ls${i}`] = -1024;
+    }
     this.linkOffline = Boolean(opts.linkOffline);
     this.paused = Boolean(opts.paused);
 
@@ -115,17 +120,20 @@ export class VirtualEdgeTXHandsetVM {
       { ssid: "ClubOpen-2.4G", rssi: 63, secured: false },
       { ssid: "HomeBench-WiFi", rssi: 74, secured: true },
     ];
-    this.bpSavedNets = [
-      { ssid: "SlapRF-Field", pass: "slaprf123" },
-      { ssid: "HomeBench-WiFi", pass: "ancientchair899" },
-    ];
-    this.bpActiveSsid = this.linkOffline ? "" : "SlapRF-Field";
+    this.bpSavedNets = this.freshBoot
+      ? []
+      : [
+          { ssid: "SlapRF-Field", pass: "slaprf123" },
+          { ssid: "HomeBench-WiFi", pass: "ancientchair899" },
+        ];
+    this.bpActiveSsid = this.linkOffline || this.freshBoot ? "" : "SlapRF-Field";
     this.bpTargetSsid = "";
     this.bpStagedManualSsid = "";
     this.bpApActive = false;
     this.bpApSsid = "SlapRF Link " + String(this.uidHex || "B607").slice(-4).toUpperCase();
     this.onApModeChanged = opts.onApModeChanged || null;
-    this.bpWifiState = this.linkOffline ? 0 : 1; // 0=idle/joining, 1=connected, 2=ap_active, 3=auth_failed
+    this.bpWifiState = this.linkOffline || this.freshBoot ? 0 : 1; // 0=idle/joining, 1=connected, 2=ap_active, 3=auth_failed
+    this.bpElrsUidSynced = false;
     this.bpScanning = false;
     this.bpSavedView = false;
     this.bpConnecting = false;
@@ -139,7 +147,9 @@ export class VirtualEdgeTXHandsetVM {
     this.bpScanTimer = null;
     this.bpJoinTimer = null;
 
-    this.startPerfMs = performance.now();
+    this.clockOffsetMs = 0;
+    this.frozenNowMs = null;
+    this.startPerfMs = this.nowMs();
     this.eventQueue = [];
     this.crsfRxQueue = [];
     this.requestedPageId = 0x11;
@@ -147,10 +157,14 @@ export class VirtualEdgeTXHandsetVM {
     this.cachedServerFrame = null;
     this.lastHttpOkMs = 0;
     this.httpInFlight = false;
+    this.pendingActionPromise = Promise.resolve();
     this.lastSeenVtxSeq = -1;
     this.scriptLoaded = false;
     this.currentSource = "";
     this.lastHitboxSig = "";
+    this.currentHitboxes = [];
+    this.textLayer = [];
+    this.textSeq = 0;
 
     this.rafPending = false;
     this.idleTimer = null;
@@ -162,9 +176,13 @@ export class VirtualEdgeTXHandsetVM {
       framesTx: 0,
       renders: 0,
       lvglCalls: 0,
+      maxLvglCalls: 0,
+      crsfDrops: 0,
       lastPageId: 0x11,
       lastByteLen: 0,
       lastVtxPush: "none",
+      vtxPushes: [],
+      tones: [],
       lastHapticAtMs: 0,
       lastToneHz: 0,
       crsfError: "",
@@ -184,6 +202,171 @@ export class VirtualEdgeTXHandsetVM {
     this.osButtons = [];
     this.toolsSelIdx = 0;
     this.prewarmBitmaps();
+  }
+
+  nowMs() {
+    return this.frozenNowMs !== null ? this.frozenNowMs : performance.now() + this.clockOffsetMs;
+  }
+
+  setVirtualClock(enabled) {
+    const on = Boolean(enabled);
+    if (on && this.frozenNowMs === null) {
+      this.frozenNowMs = performance.now() + this.clockOffsetMs;
+    } else if (!on && this.frozenNowMs !== null) {
+      this.clockOffsetMs = this.frozenNowMs - performance.now();
+      this.frozenNowMs = null;
+    }
+  }
+
+  advanceClockMs(deltaMs) {
+    const d = Number(deltaMs) || 0;
+    if (this.frozenNowMs !== null) {
+      this.frozenNowMs += d;
+    } else {
+      this.clockOffsetMs += d;
+    }
+    this.stepFrame();
+  }
+
+  evictTextInRect(rx, ry, rw, rh) {
+    if (!this.textLayer || this.textLayer.length === 0) return;
+    if (rw <= 2 || rh <= 2) return;
+    const rx1 = rx + rw;
+    const ry1 = ry + rh;
+    this.textLayer = this.textLayer.filter((e) => {
+      const cx = e.x + e.w * 0.5;
+      const cy = e.y + e.h * 0.5;
+      if (cx >= rx && cx <= rx1 && cy >= ry && cy <= ry1) return false;
+      const ix = Math.max(0, Math.min(e.x + e.w, rx1) - Math.max(e.x, rx));
+      const iy = Math.max(0, Math.min(e.y + e.h, ry1) - Math.max(e.y, ry));
+      if (ix * iy >= 0.55 * Math.max(1, e.w * e.h)) return false;
+      return true;
+    });
+  }
+
+  invertTextInRect(rx, ry, rw, rh) {
+    if (!this.textLayer || this.textLayer.length === 0) return;
+    if (rw <= 2 || rh <= 2) return;
+    const rx1 = rx + rw;
+    const ry1 = ry + rh;
+    for (const e of this.textLayer) {
+      const cx = e.x + e.w * 0.5;
+      const cy = e.y + e.h * 0.5;
+      if (cx >= rx && cx <= rx1 && cy >= ry && cy <= ry1) {
+        e.inverted = !e.inverted;
+      }
+    }
+  }
+
+  recordTextEntry(bx, by, bw, bh, text, flags, inverted) {
+    const str = String(text ?? "");
+    const w = Math.max(1, Math.round(bw));
+    const h = Math.max(1, Math.round(bh));
+    const x = Math.round(bx);
+    const y = Math.round(by);
+    if (this.textLayer && this.textLayer.length > 0) {
+      this.textLayer = this.textLayer.filter((e) => {
+        if (Math.abs(e.x - x) <= 1 && Math.abs(e.y - y) <= 1 && Math.abs(e.w - w) <= 2) return false;
+        const ix = Math.max(0, Math.min(e.x + e.w, x + w) - Math.max(e.x, x));
+        const iy = Math.max(0, Math.min(e.y + e.h, y + h) - Math.max(e.y, y));
+        if (ix * iy >= 0.75 * Math.max(1, Math.min(e.w * e.h, w * h))) return false;
+        return true;
+      });
+    }
+    if (!str.trim()) return;
+    this.textLayer.push({
+      x,
+      y,
+      w,
+      h,
+      text: str,
+      flags: Number(flags) || 0,
+      inverted: Boolean(inverted),
+      seq: ++this.textSeq,
+    });
+  }
+
+  getScreenTextSnapshot() {
+    const raw = Array.isArray(this.textLayer) ? this.textLayer.slice() : [];
+    raw.sort((a, b) => (Math.abs(a.y - b.y) <= 3 ? a.x - b.x : a.y - b.y));
+
+    const merged = [];
+    for (const item of raw) {
+      const prev = merged.length > 0 ? merged[merged.length - 1] : null;
+      if (
+        prev &&
+        Math.abs(prev.y - item.y) <= 3 &&
+        prev.inverted === item.inverted &&
+        (prev.flags & FLAG_FONT_MASK) === (item.flags & FLAG_FONT_MASK) &&
+        prev._singleCharRun &&
+        item.text.length === 1 &&
+        item.x - (prev.x + prev.w) >= -2 &&
+        item.x - (prev.x + prev.w) <= 10
+      ) {
+        const right = Math.max(prev.x + prev.w, item.x + item.w);
+        prev.text += item.text;
+        prev.w = right - prev.x;
+        prev.h = Math.max(prev.h, item.h);
+      } else {
+        merged.push({
+          x: item.x,
+          y: item.y,
+          w: item.w,
+          h: item.h,
+          text: item.text,
+          flags: item.flags,
+          inverted: item.inverted,
+          _singleCharRun: item.text.length === 1,
+        });
+      }
+    }
+
+    const entries = merged.map(({ _singleCharRun, ...rest }) => rest);
+    const rowTolerance = this.getDimensions().isColor ? 6 : 3;
+    const rows = [];
+    for (const e of entries) {
+      let row = null;
+      for (const r of rows) {
+        if (Math.abs(r.y - e.y) <= rowTolerance) {
+          row = r;
+          break;
+        }
+      }
+      if (!row) {
+        row = { y: e.y, items: [e] };
+        rows.push(row);
+      } else {
+        row.items.push(e);
+      }
+    }
+    rows.sort((a, b) => a.y - b.y);
+    const lines = rows.map((r) => {
+      r.items.sort((a, b) => a.x - b.x);
+      return r.items.map((it) => it.text).join(" ");
+    });
+    const invertedRows = [];
+    for (const e of entries) {
+      if (!e.inverted) continue;
+      let row = null;
+      for (const r of invertedRows) {
+        if (Math.abs(r.y - e.y) <= rowTolerance) {
+          row = r;
+          break;
+        }
+      }
+      if (!row) {
+        row = { y: e.y, items: [e] };
+        invertedRows.push(row);
+      } else {
+        row.items.push(e);
+      }
+    }
+    invertedRows.sort((a, b) => a.y - b.y);
+    const invertedTexts = invertedRows.map((r) => {
+      r.items.sort((a, b) => a.x - b.x);
+      return r.items.map((it) => it.text).join(" ");
+    });
+    return { entries, lines, invertedTexts };
   }
 
   prewarmBitmaps() {
@@ -387,13 +570,22 @@ export class VirtualEdgeTXHandsetVM {
     return 1;
   }
 
-  monoFillRect(x, y, w, h, flags) {
+  monoFillRect(x, y, w, h, flags, skipTextTrack = false) {
     if (!this.monoFb) return;
     const mode = this.monoModeFromFlags(flags);
     const x0 = Math.round(x);
     const y0 = Math.round(y);
-    const x1 = x0 + Math.round(w);
-    const y1 = y0 + Math.round(h);
+    const rw = Math.round(w);
+    const rh = Math.round(h);
+    const x1 = x0 + rw;
+    const y1 = y0 + rh;
+    if (!skipTextTrack) {
+      if (mode === 2) {
+        this.invertTextInRect(x0, y0, rw, rh);
+      } else {
+        this.evictTextInRect(x0, y0, rw, rh);
+      }
+    }
     for (let py = y0; py < y1; py++) {
       for (let px = x0; px < x1; px++) {
         this.monoSetPixel(px, py, mode);
@@ -484,7 +676,7 @@ export class VirtualEdgeTXHandsetVM {
         pixelMode = 0;
       } else {
         // Standalone INVERS badge -> fill tight 1px padded backing box with 1, then punch out 0!
-        this.monoFillRect(bx - 1, by - 1, totalW + 2, glyphH + 2, 0);
+        this.monoFillRect(bx - 1, by - 1, totalW + 2, glyphH + 2, 0, true);
         for (let py = by - 1; py < by + glyphH + 1; py++) {
           for (let px = bx - 1; px < bx + totalW + 1; px++) {
             this.monoSetPixel(px, py, 1);
@@ -495,6 +687,8 @@ export class VirtualEdgeTXHandsetVM {
     } else if ((fl & FLAG_ERASE) !== 0) {
       pixelMode = 0;
     }
+
+    this.recordTextEntry(bx, by, Math.max(1, totalW), glyphH, str, fl, isInvers);
 
     for (let i = 0; i < str.length; i++) {
       let code = str.charCodeAt(i);
@@ -596,7 +790,7 @@ export class VirtualEdgeTXHandsetVM {
     playWebBeep(1380, 42, this.soundMuted);
     this.bootScreen = "app";
     this.pendingScriptName = item.name;
-    this.startPerfMs = performance.now();
+    this.startPerfMs = this.nowMs();
     if (this.onScriptSelected) this.onScriptSelected(item);
     this.loadScript(item.source);
   }
@@ -626,7 +820,7 @@ export class VirtualEdgeTXHandsetVM {
       // Monochrome fallback: boot straight into app if mono
       if (this.pendingScriptSource) {
         this.bootScreen = "app";
-        this.startPerfMs = performance.now();
+        this.startPerfMs = this.nowMs();
         this.loadScript(this.pendingScriptSource);
       }
       return;
@@ -870,6 +1064,7 @@ export class VirtualEdgeTXHandsetVM {
 
     ctx.restore();
     this.osButtons = hbs;
+    this.currentHitboxes = hbs;
     const sig = hbs.map((b) => `${b.target}:${b.x},${b.y}`).join("|") + `@${this.bootScreen}:${this.toolsSelIdx}`;
     if (sig !== this.lastHitboxSig) {
       this.lastHitboxSig = sig;
@@ -952,9 +1147,16 @@ export class VirtualEdgeTXHandsetVM {
     this.scriptLoaded = false;
     this.stats.luaError = "";
     this.stats.crsfError = "";
+    this.stats.maxLvglCalls = 0;
+    this.stats.crsfDrops = 0;
+    this.stats.vtxPushes = [];
+    this.stats.tones = [];
     this.eventQueue.length = 0;
     this.crsfRxQueue.length = 0;
     this.lastHitboxSig = "";
+    this.currentHitboxes = [];
+    this.textLayer = [];
+    this.textSeq = 0;
     if (this.onHitboxesChanged) this.onHitboxesChanged([]);
 
     const lintErr = lintEdgeTXLua52Compatibility(luaSource);
@@ -1085,6 +1287,9 @@ export class VirtualEdgeTXHandsetVM {
       this.frameLvglCalls = 0;
       const status = lua.lua_pcall(this.L, 4, 1, 0);
       this.stats.lvglCalls = this.frameLvglCalls;
+      if (this.frameLvglCalls > (this.stats.maxLvglCalls || 0)) {
+        this.stats.maxLvglCalls = this.frameLvglCalls;
+      }
       if (isColor && this.frameLvglCalls > 135) {
         const wdgErr = `STM32 IWDG watchdog overflow: ${this.frameLvglCalls} LVGL canvas ops in one frame (max 135; >170 exceeds 500ms WDG_DURATION and triggers EdgeTX Emergency Mode). Use lcd.drawPoint for corner pixels instead of many 1px drawFilledRectangle calls.`;
         lua.lua_pop(this.L, 1);
@@ -1138,8 +1343,9 @@ export class VirtualEdgeTXHandsetVM {
 
       if (hbStr !== this.lastHitboxSig) {
         this.lastHitboxSig = hbStr;
+        this.currentHitboxes = this.parseHitboxes(hbStr);
         if (this.onHitboxesChanged) {
-          this.onHitboxesChanged(this.parseHitboxes(hbStr));
+          this.onHitboxesChanged(this.currentHitboxes);
         }
       }
     } while (this.eventQueue.length > 0);
@@ -1258,7 +1464,10 @@ export class VirtualEdgeTXHandsetVM {
   enqueueLocalCrsfPayload(payload) {
     const luaData = [0xea, 0xce];
     for (let i = 0; i < payload.length; i++) luaData.push(payload[i]);
-    if (this.crsfRxQueue.length >= 24) this.crsfRxQueue.shift();
+    if (this.crsfRxQueue.length >= 24) {
+      this.crsfRxQueue.shift();
+      this.stats.crsfDrops = (this.stats.crsfDrops || 0) + 1;
+    }
     this.crsfRxQueue.push({ cmd: 0x2d, data: luaData });
     this.stats.framesRx++;
     this.stats.lastPageId = payload[1] || 0;
@@ -1279,7 +1488,7 @@ export class VirtualEdgeTXHandsetVM {
     } else if (connected) {
       pkt[4] = 192; pkt[5] = 168; pkt[6] = 1; pkt[7] = 28;
     }
-    const serverKnown = connected && !this.bpServerAuthRequired && this.lastHttpOkMs > 0 && performance.now() - this.lastHttpOkMs < 5000;
+    const serverKnown = connected && !this.bpServerAuthRequired && this.lastHttpOkMs > 0 && this.nowMs() - this.lastHttpOkMs < 5000;
     let flags = 0x04; // SlapRF-Link 1.1+ capable
     if (serverKnown) flags |= 0x01;
     if (this.bpScanning) flags |= 0x02;
@@ -1580,7 +1789,7 @@ export class VirtualEdgeTXHandsetVM {
     }
 
     this.cachedServerFrame = payload;
-    this.lastHttpOkMs = performance.now();
+    this.lastHttpOkMs = this.nowMs();
     this.stats.framesRx++;
     this.stats.lastPageId = payload[1] || 0;
     this.stats.lastByteLen = payload.length;
@@ -1591,14 +1800,21 @@ export class VirtualEdgeTXHandsetVM {
       const band = (bc >>> 4) & 0x07;
       const ch = bc & 0x0f;
       if (this.lastSeenVtxSeq >= 0 && vtxSeq !== this.lastSeenVtxSeq && ch > 0 && BAND_LETTERS[band]) {
-        this.stats.lastVtxPush = `${BAND_LETTERS[band]}${ch} (MSP 0x59)`;
+        const pushLabel = `${BAND_LETTERS[band]}${ch} (MSP 0x59)`;
+        this.stats.lastVtxPush = pushLabel;
+        if (Array.isArray(this.stats.vtxPushes) && this.stats.vtxPushes.length < 64) {
+          this.stats.vtxPushes.push(pushLabel);
+        }
       }
       this.lastSeenVtxSeq = vtxSeq;
     }
 
     const luaData = [0xea, 0xce];
     for (let i = 0; i < payload.length; i++) luaData.push(payload[i]);
-    if (this.crsfRxQueue.length >= 24) this.crsfRxQueue.shift();
+    if (this.crsfRxQueue.length >= 24) {
+      this.crsfRxQueue.shift();
+      this.stats.crsfDrops = (this.stats.crsfDrops || 0) + 1;
+    }
     this.crsfRxQueue.push({ cmd: 0x2d, data: luaData });
 
     if (this.onStatsChanged) this.onStatsChanged(this.stats);
@@ -1667,7 +1883,7 @@ export class VirtualEdgeTXHandsetVM {
         this.enqueueLocalLinkPacket();
       } else if (pageChanged) {
         void this.pollBackendFrame();
-      } else if (this.cachedServerFrame && performance.now() - this.lastHttpOkMs < 1800) {
+      } else if (this.cachedServerFrame && this.nowMs() - this.lastHttpOkMs < 1800) {
         this.enqueueCrsfDownlinkFromBFF(this.cachedServerFrame);
       } else {
         this.enqueueLocalLinkPacket();
@@ -1676,7 +1892,9 @@ export class VirtualEdgeTXHandsetVM {
     }
 
     if (!this.linkOffline) {
-      void this.postActionFrame(payload);
+      const prev = this.pendingActionPromise || Promise.resolve();
+      const next = prev.catch(() => {}).then(() => this.postActionFrame(payload));
+      this.pendingActionPromise = next;
     }
     return true;
   }
@@ -1794,7 +2012,7 @@ export class VirtualEdgeTXHandsetVM {
 
   createHostBridge() {
     return {
-      getTime: () => Math.floor((performance.now() - this.startPerfMs) / 10),
+      getTime: () => Math.floor((this.nowMs() - this.startPerfMs) / 10),
       getValue: (src) => {
         const k = String(src || "").toLowerCase();
         if (k === "sim_unlock") return this.screenUnlocked ? 1024 : -1024;
@@ -1852,10 +2070,19 @@ export class VirtualEdgeTXHandsetVM {
         if (!entry || !entry.img || !entry.ready) return;
         this.frameLvglCalls++;
         const sc = (Number(scalePct) > 0 ? Number(scalePct) : 100) / 100;
-        this.ctx.drawImage(entry.img, Math.round(Number(x) || 0), Math.round(Number(y) || 0), Math.round(entry.w * sc), Math.round(entry.h * sc));
+        const bx = Math.round(Number(x) || 0);
+        const by = Math.round(Number(y) || 0);
+        const bw = Math.round(entry.w * sc);
+        const bh = Math.round(entry.h * sc);
+        this.evictTextInRect(bx, by, bw, bh);
+        this.ctx.drawImage(entry.img, bx, by, bw, bh);
       },
       playTone: (freq, durMs) => {
-        this.stats.lastToneHz = Math.round(Number(freq) || 0);
+        const hz = Math.round(Number(freq) || 0);
+        this.stats.lastToneHz = hz;
+        if (Array.isArray(this.stats.tones) && this.stats.tones.length < 128) {
+          this.stats.tones.push(hz);
+        }
         playWebBeep(Number(freq) || 1000, Number(durMs) || 50, this.soundMuted);
         if (this.onStatsChanged) this.onStatsChanged(this.stats);
       },
@@ -1929,6 +2156,7 @@ export class VirtualEdgeTXHandsetVM {
         return rgb565 * 65536 + FLAG_CUSTOM_COLOR;
       },
       clear: (flags) => {
+        this.textLayer = [];
         const { width, height, isColor } = this.getDimensions();
         if (!isColor) {
           if (this.monoFb) this.monoFb.fill(0);
@@ -1961,14 +2189,21 @@ export class VirtualEdgeTXHandsetVM {
           return;
         }
         this.frameLvglCalls++;
-        if (!this.ctx) return;
         const op = Math.max(0, Math.min(15, Math.round(Number(opacity) || 0)));
+        const rx = Math.round(x);
+        const ry = Math.round(y);
+        const rw = Math.round(w);
+        const rh = Math.round(h);
+        if (op <= 10) {
+          this.evictTextInRect(rx, ry, rw, rh);
+        }
+        if (!this.ctx) return;
         if (op > 0) {
           this.ctx.save();
           this.ctx.globalAlpha = (15 - op) / 15;
         }
         this.ctx.fillStyle = decodeFlagsToRgbCss(Number(flags) || 0);
-        this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+        this.ctx.fillRect(rx, ry, rw, rh);
         if (op > 0) this.ctx.restore();
       },
       drawRect: (x, y, w, h, flags = 0, thickness = 1) => {
@@ -2051,10 +2286,22 @@ export class VirtualEdgeTXHandsetVM {
           return;
         }
         this.frameLvglCalls++;
-        if (!this.ctx) return;
         const fl = Number(flags) || 0;
         const str = String(text ?? "");
         const spec = this.resolveColorFontSpec(fl);
+        let measuredW = Math.max(4, str.length * 7);
+        if (this.ctx && str.length > 0) {
+          this.ctx.save();
+          this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+          this.ctx.font = spec.cssFont;
+          measuredW = Math.max(1, Math.ceil(this.ctx.measureText(str).width));
+          this.ctx.restore();
+        }
+        let bx = Math.round(x);
+        if ((fl & FLAG_CENTER) !== 0) bx -= Math.floor(measuredW / 2);
+        else if ((fl & FLAG_RIGHT) !== 0) bx -= measuredW;
+        this.recordTextEntry(bx, Math.round(y), measuredW, spec.lineHeight, str, fl, false);
+        if (!this.ctx) return;
         const capH = this.measureCapHeight(spec.cssFont);
         this.ctx.save();
         this.ctx.font = spec.cssFont;
@@ -2080,18 +2327,21 @@ export class VirtualEdgeTXHandsetVM {
       },
       readSdFile: (path) => {
         try {
-          const v = window.localStorage.getItem("slaprf_etx_sd:" + String(path || ""));
+          const pfx = this.slotId === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
+          const v = window.localStorage.getItem(pfx + String(path || ""));
           return v === null ? "" : v;
         } catch (_) { return ""; }
       },
       hasSdFile: (path) => {
         try {
-          return window.localStorage.getItem("slaprf_etx_sd:" + String(path || "")) !== null;
+          const pfx = this.slotId === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
+          return window.localStorage.getItem(pfx + String(path || "")) !== null;
         } catch (_) { return false; }
       },
       writeSdFile: (path, data, append) => {
         try {
-          const key = "slaprf_etx_sd:" + String(path || "");
+          const pfx = this.slotId === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
+          const key = pfx + String(path || "");
           const prev = append ? (window.localStorage.getItem(key) || "") : "";
           window.localStorage.setItem(key, prev + String(data || ""));
           return true;

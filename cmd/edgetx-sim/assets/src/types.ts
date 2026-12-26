@@ -48,6 +48,7 @@ export interface VMOptions {
   bindingPhrase?: string;
   targetUrl?: string;
   ch5Armed?: boolean;
+  freshBoot?: boolean;
   screenUnlocked?: boolean;
   linkOffline?: boolean;
   authRequired?: boolean;
@@ -69,6 +70,8 @@ export interface HandsetSlot {
   uidHex: string;
   bindingPhrase: string;
   ch5Armed: boolean;
+  manualArmOverride?: boolean;
+  freshBoot?: boolean;
   screenUnlocked?: boolean;
   linkOffline: boolean;
   authRequired: boolean;
@@ -162,6 +165,7 @@ declare global {
     __SLAPRF_EDGETX_PIP_CONFIG?: PipOverlayConfig;
     __slaprfRadioOverlay?: Record<string, any>;
     __edgetxSim?: Record<string, any>;
+    __etxE2E?: Record<string, any>;
     webkitAudioContext?: typeof AudioContext;
   }
 }

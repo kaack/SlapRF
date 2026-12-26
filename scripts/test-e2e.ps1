@@ -1,8 +1,10 @@
 param(
     [string]$Run = "",
+    [string]$Skip = "",
     [switch]$ComponentOnly,
     [switch]$WorkflowOnly,
     [switch]$ApiOnly,
+    [switch]$EdgeTXOnly,
     [switch]$RegenSnapshots,
     [switch]$Headed,
     [switch]$SkipBuild,
@@ -45,8 +47,13 @@ try {
         $goArgs += @("-run", "^TestComponent_")
     } elseif ($ApiOnly) {
         $goArgs += @("-run", "^TestAPI_")
+    } elseif ($EdgeTXOnly) {
+        $goArgs += @("-run", "^TestEdgeTX_")
     } elseif ($WorkflowOnly) {
-        $goArgs += @("-skip", "^(TestComponent_|TestAPI_)")
+        $goArgs += @("-skip", "^(TestComponent_|TestAPI_|TestEdgeTX_)")
+    }
+    if ($Skip -ne "") {
+        $goArgs += @("-skip", $Skip)
     }
     $goArgs += "./e2e/..."
 

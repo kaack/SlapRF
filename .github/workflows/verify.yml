@@ -60,8 +60,8 @@ jobs:
           test -s ./dist/slaprf-ci
           GOOS=ios GOARCH=arm64 CGO_ENABLED=0 go build ./internal/portable ./internal/serialport ./internal/slaprf/...
 
-      - name: Run SlapRF E2E Verification Suite
-        run: bash ./scripts/test-e2e.sh --skip-build
+      - name: Run SlapRF Web E2E Verification Suite
+        run: bash ./scripts/test-e2e.sh --skip-build --skip "^TestEdgeTX_"
 
       - name: Upload E2E verification report, videos & traces
         id: upload-report
@@ -104,6 +104,86 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: slaprf-e2e-pr-summary
+          path: |
+            test-results/summary.md
+            test-results/report.json
+            test-results/ci-meta.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  verify-edgetx-e2e:
+    name: EdgeTX Radio E2E User Journeys (Color + Boxer Mono)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: "go.mod"
+
+      - name: Cache Playwright runtime & Chromium
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/ms-playwright-go
+          key: ${{ runner.os }}-playwright-${{ hashFiles('go.sum') }}
+
+      - name: Install Playwright Chromium & OS dependencies
+        run: go run github.com/mxschmitt/playwright-go/cmd/playwright install --with-deps chromium
+
+      - name: Build static web UI bundle for Split-Screen Radio + Web parity tests
+        run: |
+          go run ./cmd/build-web -web ./web -out ./_site -skip-docs
+          cp -r ./_site/. ./cmd/slaprf/site/
+
+      - name: Run EdgeTX Radio E2E User Journey Suite (J1-J10)
+        run: bash ./scripts/test-e2e.sh --edgetx-only --skip-build
+
+      - name: Upload EdgeTX E2E report, videos, screenshots & Playwright traces
+        id: upload-edgetx-report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slaprf-edgetx-e2e-report
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish EdgeTX artifact link to Job Summary & prepare PR comment metadata
+        if: always()
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number || 0 }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARTIFACT_URL: ${{ steps.upload-edgetx-report.outputs.artifact-url }}
+        run: |
+          mkdir -p test-results
+          if [ -n "${ARTIFACT_URL}" ]; then
+            {
+              echo "### 📻 EdgeTX Radio E2E Report, Videos & Playwright Traces"
+              echo ""
+              echo "- **[Download \`slaprf-edgetx-e2e-report.zip\`](${ARTIFACT_URL})** — extract and open \`latest.html\` in any browser to watch every recorded TX16S Color, Split-Screen Web+Radio, and Boxer 128×64 Monochrome \`.webm\` video, or drag \`trace.zip\` onto **[trace.playwright.dev](https://trace.playwright.dev)**."
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          jq -n \
+            --argjson prNumber "${PR_NUMBER:-0}" \
+            --arg headSha "${HEAD_SHA}" \
+            --arg runId "${GITHUB_RUN_ID}" \
+            --arg runUrl "${RUN_URL}" \
+            --arg artifactUrl "${ARTIFACT_URL}" \
+            '{prNumber: $prNumber, headSha: $headSha, runId: $runId, runUrl: $runUrl, artifactUrl: $artifactUrl}' \
+            > test-results/ci-meta.json
+
+      - name: Upload lightweight EdgeTX PR summary metadata
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: slaprf-edgetx-e2e-pr-summary
           path: |
             test-results/summary.md
             test-results/report.json

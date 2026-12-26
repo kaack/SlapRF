@@ -316,3 +316,40 @@ test("rp_color triggers CMD_RACE_START (0x10) on My Race only when canDirect=tru
   prim.setDirEstopSwitch("OFF")
   prim.resetDirHeatSwitchState()
 end)
+
+test("rd_color triggers CMD_RACE_ESTOP (0x12) via logical switch L01 even while CH5 is ARMED", function()
+  local swVals = { sh = -1024, ch5 = 1024, ls1 = 0 }
+  withMockSwitches(swVals, function()
+    prim.setDirHeatSwitch("SH DN")
+    prim.setDirEstopSwitch("L01")
+    prim.resetDirHeatSwitchState()
+
+    local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_color.lua"))(prim, netUi)
+    rd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x11
+    d[5] = 0x03 -- phase=3 (running)
+    d[7] = 1    -- heatIdx=1
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+    nowTick = nowTick + 20
+    rd.run(0, nil) -- primes estopPrev = false while armed
+
+    txLog = {}
+    swVals.ls1 = 1024
+    nowTick = nowTick + 20
+    local drawn = captureDrawText(function() rd.run(0, nil) end)
+    local sentEstop = false
+    for i = 1, #txLog do
+      local pkt = txLog[i].data
+      if pkt and pkt[6] == 0x12 then sentEstop = true; break end
+    end
+    assertTrue(sentEstop, "Emergency Stop logical switch L01 must bypass CH5 arm lock and send CMD_RACE_ESTOP (0x12)")
+    assertNotContains(drawn, "CONTROLS LOCKED", "Emergency Stop must not be blocked by CONTROLS LOCKED modal while armed")
+  end)
+
+  prim.setDirHeatSwitch("OFF")
+  prim.setDirEstopSwitch("OFF")
+  prim.resetDirHeatSwitchState()
+end)

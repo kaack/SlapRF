@@ -8,14 +8,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"slaprf/internal/edgetxsim"
 )
 
 func TestBackpackSimPortalAndAuth(t *testing.T) {
 	mux := http.NewServeMux()
 	webDir := filepath.Join("..", "..", "firmware", "slaprf_radio_link_backpack", "web")
-	registerBackpackSimRoutes(mux, webDir)
+	edgetxsim.RegisterBackpackSimRoutes(mux, webDir)
 
-	// 1. Serves split web files from disk
 	for _, path := range []string{"/backpack/", "/backpack/styles.css", "/backpack/app.js"} {
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -24,7 +25,6 @@ func TestBackpackSimPortalAndAuth(t *testing.T) {
 		}
 	}
 
-	// 2. Locked in STA mode: /backpack/trace returns 401, /backpack/status omits uid
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/backpack/trace", nil))
 	if rec.Code != http.StatusUnauthorized {
@@ -39,7 +39,6 @@ func TestBackpackSimPortalAndAuth(t *testing.T) {
 		t.Fatalf("expected unauth /backpack/status to omit uid")
 	}
 
-	// 3. Switching into AP mode via /backpack/sim/state unlocks portal & exposes uid
 	req := httptest.NewRequest(http.MethodPost, "/backpack/sim/state", strings.NewReader(`{"apActive":true,"apSsid":"SlapRF Link B607"}`))
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -55,7 +54,6 @@ func TestBackpackSimPortalAndAuth(t *testing.T) {
 		t.Fatalf("unexpected AP status: %+v", st)
 	}
 
-	// 4. Setting binding phrase derives exact ELRS MD5 UID
 	form := url.Values{"phrase": {"oneeyefpv"}}
 	req = httptest.NewRequest(http.MethodPost, "/backpack/set-phrase", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

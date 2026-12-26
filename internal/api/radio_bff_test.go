@@ -1245,6 +1245,53 @@ func TestRadioBFFPracticePilotSignOutChecksOutOfRoster(t *testing.T) {
 	}
 }
 
+func TestRadioBFF_RaceStopCancelsCountdownToStaged(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	lapSrv := laprf.NewServer(simEng)
+	srv := NewServer(simEng, sim, lapSrv)
+	mux := srv.Handler()
+
+	const dirUID = "44F381E29B0D"
+
+	// Configure a 4-pilot heads-up race with a 5s start countdown on the default session.
+	req := httptest.NewRequest(http.MethodPut, "/v1/race/sessions/current/config", strings.NewReader(`{"checkInAll":true,"generate":true,"templateId":"single_elimination","config":{"pilotsPerHeat":4,"targetLaps":2,"timeLimitSec":120,"startMode":"heads_up","countdownSec":5}}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	req = httptest.NewRequest(http.MethodPatch, "/v1/race/sessions/current", strings.NewReader(`{"directorRadioUid":"`+dirUID+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/race/sessions/current:start", strings.NewReader(`{"preemptOngoing":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	// Send CMD_RACE_START (0x10) -> heat transitions to HeatCountdown.
+	startCmd := []byte{'S', 0x12, 1, 0x10, 0, 0}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x11", bytes.NewReader(startCmd))
+	req.Header.Set("X-SlapRF-UID", dirUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	rs := simEng.RaceSnapshot()
+	h := radioBFFDisplayHeat(&rs)
+	if h == nil || h.State != domain.HeatCountdown {
+		t.Fatalf("expected heat in HeatCountdown after CMD_RACE_START, got %+v", h)
+	}
+
+	// Send CMD_RACE_STOP (0x11) during countdown -> MUST cancel back to HeatStaged (never HeatFinished)!
+	stopCmd := []byte{'S', 0x12, 2, 0x11, 0, 0}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x11", bytes.NewReader(stopCmd))
+	req.Header.Set("X-SlapRF-UID", dirUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	rsAfter := simEng.RaceSnapshot()
+	hAfter := radioBFFDisplayHeat(&rsAfter)
+	if hAfter == nil || hAfter.State != domain.HeatStaged {
+		t.Fatalf("expected CMD_RACE_STOP during countdown to return heat to HeatStaged, got %+v", hAfter)
+	}
+}
+
 
 
 

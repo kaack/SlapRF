@@ -289,7 +289,8 @@ function M.drawColor(st, ctx)
 
   local hasTop = (sc > 0 and tot > 0)
   local hasClear = (not hasTop and tot > 0)
-  local pillCnt = (hasTop or hasClear) and 1 or 0
+  local hasBest = ((st.pbLapIdx or 4095) < 4095 and tot > 0)
+  local pillCnt = ((hasTop or hasClear) and 1 or 0) + (hasBest and 1 or 0)
   local prevPillCnt = st.hadTopPills or 0
   if pillCnt ~= prevPillCnt and focusIdx >= 2 then
     focusIdx = math.max(2, focusIdx + (pillCnt - prevPillCnt))

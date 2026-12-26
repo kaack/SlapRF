@@ -376,3 +376,57 @@ test("Practice Director main menu shows live clock for Run and exact >255 Laps c
   assertTrue(string.find(table.concat(drawn, " "), "LIVE 02:2", 1, true) ~= nil, "Run menu tile must show LIVE prefix and live clock 02:2x")
   assertNotContains(drawn, "255 LAPS", "main menu must never show clamped 255 LAPS once 0xFD hydrated")
 end)
+
+test("ui_laps keeps focus locked on scratched row 1 when 0xFE split packet inserts BEST pill", function()
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 9, myName = "OneEye" })
+  pushLivePilotsFrame()
+  nowTick = nowTick + 20
+  pd.run(0, nil)
+
+  -- Navigate menu: Track (1) -> Pilots (2) -> Run (3) -> Laps (4) and press ENTER
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  pd.run(EVT_VIRTUAL_NEXT, nil)
+  local sumPkt = { 0xEA, 0xCE, 0x53, 0x14, 0xFD, 0, 0, 2, 2, 0, 2 }
+  for i = 12, 56 do sumPkt[i] = 0 end
+  sumPkt[12] = 1
+  local n1 = "FAERRY  "
+  for i = 1, 8 do sumPkt[12 + i] = string.byte(n1, i) end
+  sumPkt[21] = 2
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = sumPkt }
+  nowTick = nowTick + 20
+  pd.run(EVT_VIRTUAL_ENTER, nil)
+
+  -- Select first pilot (FAERRY) via ENTER -> ACK 0x35/0x50 with ONLY 0x80 lap list first (before 0xFE split packet arrives!)
+  local lastTxSeq = 0
+  onTxPush = function(cmd, pkt)
+    if cmd == 0x2D and pkt and pkt[3] == 0x53 and pkt[4] == 0x12 then
+      if (pkt[5] or 0) > 0 then lastTxSeq = pkt[5] end
+      if pkt[6] == 0x35 or pkt[6] == 0x50 then
+        local h80 = { 0xEA, 0xCE, 0x53, 0x16, 0x82, lastTxSeq, 2, 0 }
+        for i = 9, 56 do h80[i] = 0 end
+        h80[9], h80[10], h80[11], h80[12], h80[13], h80[14] = 2, 0, 2, 0x00, 0x3D, 0x04
+        h80[15], h80[16], h80[17], h80[18], h80[19], h80[20] = 1, 0, 1, 0x02, 0x74, 0x04
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = h80 }
+      end
+    end
+  end
+  nowTick = nowTick + 20
+  pd.run(EVT_VIRTUAL_ENTER, nil)
+
+  -- Press ENTER to scratch Row 1 while BEST pill is not yet present
+  nowTick = nowTick + 20
+  local drawnBefore = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(drawnBefore, "Hold ENT to delete", "scratched row 1 shows Hold ENT to delete before 0xFE arrives")
+
+  -- Frame 2: 0xFE split packet arrives with ACK for the scratch cmd + pbLapIdx = 1 and pbCs = 1140, inserting BEST 11.40 pill!
+  local hFE = { 0xEA, 0xCE, 0x53, 0x16, 0xFE, lastTxSeq, 0x01, 0 }
+  for i = 9, 56 do hFE[i] = 0 end
+  hFE[49], hFE[50], hFE[51] = 0x74, 0x04, 1
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = hFE }
+  nowTick = nowTick + 25
+  local drawn = captureDrawText(function() pd.run(0, nil) end)
+  assertContains(drawn, "BEST 11.40", "0xFE frame must render BEST 11.40 pill")
+  assertContains(drawn, "Hold ENT to delete", "focusIdx must shift with BEST pill insertion so scratched row 1 stays focused")
+end)

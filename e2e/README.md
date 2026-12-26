@@ -1,6 +1,6 @@
 # SlapRF E2E Verification Suite (`e2e/`)
 
-Pure-Go end-to-end verification & regression harness covering **84 tests** (**22 in-browser WASM HTTP API & E2E race format tests** + **52 single-component UI unit tests** + **10 full-stack workflow scenarios**) using `github.com/mxschmitt/playwright-go` (`v0.6401.0`, zero Node.js / npm dependencies).
+Pure-Go end-to-end verification & regression harness covering **94 tests** (**22 in-browser WASM HTTP API & E2E race format tests** + **52 single-component UI unit tests** + **10 full-stack web workflow scenarios** + **10 EdgeTX Radio Lua 5.2 user journeys across TX16S `480×272` Color, Split-Screen Web+Radio, and Boxer `128×64` Monochrome**) using `github.com/mxschmitt/playwright-go` (`v0.6401.0`, zero Node.js / npm dependencies).
 
 Runs automatically in GitHub Actions ([`.github/workflows/verify.yml`](../.github/workflows/verify.yml)) on pushes/PRs to `main` and as a mandatory release gate in [`.github/workflows/release.yml`](../.github/workflows/release.yml) and [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) before any Portable binary or GitHub Pages update (`slaprf.app`) is published.
 
@@ -49,6 +49,9 @@ Runs automatically in GitHub Actions ([`.github/workflows/verify.yml`](../.githu
 # Run only the 10 end-to-end workflow tests
 .\scripts\test-e2e.ps1 -WorkflowOnly -SkipBuild
 
+# Run only the 10 EdgeTX Radio Lua 5.2 user journey tests (Color + Split-Screen + Boxer Monochrome)
+.\scripts\test-e2e.ps1 -EdgeTXOnly -SkipBuild
+
 # Run a single test by name
 .\scripts\test-e2e.ps1 -Run TestAPI_RaceE2E_DoubleEliminationWinnersRedemptionAndChaseTheAceFinals -SkipBuild
 
@@ -62,6 +65,7 @@ Runs automatically in GitHub Actions ([`.github/workflows/verify.yml`](../.githu
 ./scripts/test-e2e.sh --api-only --skip-build
 ./scripts/test-e2e.sh --component-only --skip-build
 ./scripts/test-e2e.sh --workflow-only --skip-build
+./scripts/test-e2e.sh --edgetx-only --skip-build
 ./scripts/test-e2e.sh --run TestAPI_MultiGPE2E_ControlledScheduleImportScoreSyncPlanCaptureAndMarkSynced --skip-build
 ```
 
@@ -93,3 +97,12 @@ go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6401.0 show-trace .\
 - **`practice_pilots_test.go`** — `TestPilotsDirectoryAddEditAndPersist`, `TestPracticeSessionFastSimLapsAndSectors`
 - **`tournaments_control_test.go`** — `TestTournamentSetupBracketGraphAndStageJumpLink`, `TestFullRaceControlExecutionAndChampion`
 - **`multigp_e2e_test.go`** — `TestMultiGPControlledRaceCreateImportFlyAndUpload`, `TestMultiGPZippyQCheckInPullAndRun`
+
+### EdgeTX Radio Lua 5.2 User Journeys (`TestEdgeTX_*` · 10 Tests)
+Drives the real `tools/edgetx/SlapRF.lua` + sub-modules inside `internal/edgetxsim` against an isolated in-process `portable.Server` (`54`-byte CRSF binary BFF `/v1/radio:frame` + Flight Simulator) with automatic STM32 `<= 135` LVGL-op watchdog, zero-Lua/CRSF-error, and recorded `video.webm` + `trace.zip` guardrails:
+- **`edgetx_onboarding_test.go` (`J1`)** — `TestEdgeTX_OnboardingSignInAndResume`: cold boot, WPA2 Wi-Fi join, ELRS UID sync (`AB:12:CD:34:EF:56`), new pilot creation, `ReopenApp` no-stale-screen & 4-check `Resuming Session`, `Profile` Sign-Out practice checkout, and `NOT ME` callsign search & pairing.
+- **`edgetx_web_parity_test.go` (`J2`)** — `TestEdgeTX_RadioMatchesWebAppDuringHeat`: Split-Screen live SlapRF Web App + TX16S Color Race Director verifying exact `MM:SS.t` tenths-of-a-second post-heat remaining clock parity, `P1`–`P4` placements, and live radio-to-web confirmation.
+- **`edgetx_practice_journeys_test.go` (`J3`)** — `TestEdgeTX_PracticeDirectorAndPilotSession`: Dual Color Practice Director + Pilot shared-channel confirmation, MSP VTX push, armed flight lock, Page `0x20` admin `:buzz` & `:message` priority notice modal, lap scratch (`Hold ENT to delete`) & long-press `DELETE LAP?` deletion, and Sign-Out practice checkout.
+- **`edgetx_race_journeys_test.go` (`J4`, `J5`, `J7`)** — `TestEdgeTX_OpenQualifierQueueToStandings` (Open Qualifier `Queue` quick-join/leave/cell-tap, `READY UP`, 3-consecutive scoring, and Top-2 `"Below Cutoff"` standings), `TestEdgeTX_BracketReviewRerunAndLifecycle` (Double Elimination upstream feeder labels `W1-H2 #1`, `DNF` marshal ruling, 3-level `Review` & `RSSI Editor` manual crossing insertion, Schedule `RE-RUN STAGED`, and `End Race` lifecycle), `TestEdgeTX_RacePilotStatesAndSignOut` (`UP NEXT` -> `UP NOW` -> `IN REVIEW` -> `ELIMINATED`, pre-race Sign-Out checkout vs mid-race `FORFEIT & SIGN OUT?` `DNC`).
+- **`edgetx_switches_link_test.go` (`J6`, `J8`)** — `TestEdgeTX_DirectorFliesWithHeatSwitches` (`DIR <-> PILOT` role switch, `SH DN` & logical switch `L01` binding, `CAROUSEL -> LIST` 2-column menu, countdown start & cancel via `SH`, armed `SH` lockout, and armed `L01` Emergency Stop), `TestEdgeTX_LinkLossAndRecovery` (dual-radio Wi-Fi link loss `CONNECTION LOST` overlay & post-heat state recovery).
+- **`edgetx_mono_journeys_test.go` (`J9`, `J10`)** — `TestEdgeTX_MonochromePilotJourneys` and `TestEdgeTX_MonochromeDirectorJourneys`: hardware-key-only Boxer `128×64` Monochrome Practice/Race Pilot & Director journeys (`RESUMING`, strikethrough scratch + modal focus isolation, `QUEUE UP` & `PICK SEAT`, no-`#` standings with `CUTOFF`, enterable Track Rules bottom-to-top scroll & edit, enterable `Signals` pills, switch binding with drawn arrows, Monochrome role switching, and unitless Practice Director `Run` times).

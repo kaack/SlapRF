@@ -207,6 +207,9 @@ func sanitizeTestName(name string) string {
 }
 
 func classifyTestCategory(name string) string {
+	if strings.HasPrefix(name, "TestEdgeTX_") || strings.Contains(name, "/EdgeTX_") {
+		return "edgetx"
+	}
 	if strings.HasPrefix(name, "TestAPI_") || strings.Contains(name, "/API_") {
 		return "api"
 	}
@@ -1330,7 +1333,7 @@ func writeSuiteHTMLReports(totalDuration time.Duration) error {
 }
 
 func renderSuiteJSONSummary(records []testRunRecord, totalDuration time.Duration) ([]byte, error) {
-	passCount, failCount, compCount, wfCount, apiCount := 0, 0, 0, 0, 0
+	passCount, failCount, compCount, wfCount, apiCount, edgetxCount := 0, 0, 0, 0, 0, 0
 	var failedNames []string
 	for _, r := range records {
 		if r.Passed {
@@ -1344,6 +1347,8 @@ func renderSuiteJSONSummary(records []testRunRecord, totalDuration time.Duration
 			compCount++
 		case "api":
 			apiCount++
+		case "edgetx":
+			edgetxCount++
 		default:
 			wfCount++
 		}
@@ -1357,6 +1362,7 @@ func renderSuiteJSONSummary(records []testRunRecord, totalDuration time.Duration
 		"apiCount":       apiCount,
 		"componentCount": compCount,
 		"workflowCount":  wfCount,
+		"edgetxCount":    edgetxCount,
 		"wallTime":       totalDuration.Round(10 * time.Millisecond).String(),
 		"failedTests":    failedNames,
 	}
@@ -1364,7 +1370,7 @@ func renderSuiteJSONSummary(records []testRunRecord, totalDuration time.Duration
 }
 
 func renderGitHubStepSummary(records []testRunRecord, totalDuration time.Duration) string {
-	passCount, failCount, compCount, wfCount, apiCount := 0, 0, 0, 0, 0
+	passCount, failCount, compCount, wfCount, apiCount, edgetxCount := 0, 0, 0, 0, 0, 0
 	for _, r := range records {
 		if r.Passed {
 			passCount++
@@ -1376,6 +1382,8 @@ func renderGitHubStepSummary(records []testRunRecord, totalDuration time.Duratio
 			compCount++
 		case "api":
 			apiCount++
+		case "edgetx":
+			edgetxCount++
 		default:
 			wfCount++
 		}
@@ -1392,6 +1400,7 @@ func renderGitHubStepSummary(records []testRunRecord, totalDuration time.Duratio
 	fmt.Fprintf(&b, "| **WASM API Tests (`TestAPI_*`)** | %d |\n", apiCount)
 	fmt.Fprintf(&b, "| **Component UI Tests (`TestComponent_*`)** | %d |\n", compCount)
 	fmt.Fprintf(&b, "| **Workflow E2E Tests** | %d |\n", wfCount)
+	fmt.Fprintf(&b, "| **EdgeTX Radio Tests (`TestEdgeTX_*`)** | %d |\n", edgetxCount)
 	fmt.Fprintf(&b, "| **Total Passed / Total** | **%d / %d** |\n", passCount, len(records))
 	fmt.Fprintf(&b, "| **Failed** | %d |\n", failCount)
 	fmt.Fprintf(&b, "| **Wall Time** | `%s` |\n\n", totalDuration.Round(10*time.Millisecond).String())
@@ -1427,6 +1436,8 @@ func renderGitHubStepSummary(records []testRunRecord, totalDuration time.Duratio
 				catLabel = "WASM API"
 			case "component":
 				catLabel = "Component"
+			case "edgetx":
+				catLabel = "EdgeTX Radio"
 			}
 			fmt.Fprintf(&b, "| %s | %s | `%s` | `%s` |\n", icon, catLabel, r.Name, r.Duration.Round(10*time.Millisecond).String())
 		}
@@ -1441,6 +1452,7 @@ func renderSuiteHTML(records []testRunRecord, totalDuration time.Duration, relPr
 	compCount := 0
 	wfCount := 0
 	apiCount := 0
+	edgetxCount := 0
 	for _, r := range records {
 		if r.Passed {
 			passCount++
@@ -1452,6 +1464,8 @@ func renderSuiteHTML(records []testRunRecord, totalDuration time.Duration, relPr
 			compCount++
 		case "api":
 			apiCount++
+		case "edgetx":
+			edgetxCount++
 		default:
 			wfCount++
 		}
@@ -1471,6 +1485,8 @@ func renderSuiteHTML(records []testRunRecord, totalDuration time.Duration, relPr
 			catLabel = "COMPONENT"
 		case "api":
 			catLabel = "WASM API"
+		case "edgetx":
+			catLabel = "EDGETX RADIO"
 		}
 		catBadge := fmt.Sprintf(`<span class="badge cat">%s</span>`, catLabel)
 
@@ -1766,6 +1782,7 @@ func renderSuiteHTML(records []testRunRecord, totalDuration time.Duration, relPr
         <span class="pill">Total: <strong>%d</strong></span>
         <span class="pill">Component: <strong>%d</strong></span>
         <span class="pill">Workflow: <strong>%d</strong></span>
+        <span class="pill">EdgeTX Radio: <strong>%d</strong></span>
         <span class="pill">WASM API: <strong>%d</strong></span>
         <span class="pill">Passed: <strong>%d</strong></span>
         <span class="pill">Failed: <strong>%d</strong></span>
@@ -1776,6 +1793,7 @@ func renderSuiteHTML(records []testRunRecord, totalDuration time.Duration, relPr
         <button type="button" class="filter-btn is-active" data-filter="all">All (%d)</button>
         <button type="button" class="filter-btn" data-filter="component">Component Tests (%d)</button>
         <button type="button" class="filter-btn" data-filter="workflow">Workflow Tests (%d)</button>
+        <button type="button" class="filter-btn" data-filter="edgetx">EdgeTX Radio (%d)</button>
         <button type="button" class="filter-btn" data-filter="api">WASM API Tests (%d)</button>
         <button type="button" class="filter-btn" data-filter="fail">Failed (%d)</button>
       </div>
@@ -1814,12 +1832,14 @@ func renderSuiteHTML(records []testRunRecord, totalDuration time.Duration, relPr
 		len(records),
 		compCount,
 		wfCount,
+		edgetxCount,
 		apiCount,
 		passCount,
 		failCount,
 		len(records),
 		compCount,
 		wfCount,
+		edgetxCount,
 		apiCount,
 		failCount,
 		cards.String(),

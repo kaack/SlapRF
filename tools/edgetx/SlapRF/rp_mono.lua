@@ -1246,7 +1246,7 @@ end
 local function qHeatDisp(lbl, isOQ)
   if not lbl or lbl == "---" then return "" end
   if isOQ then
-    local n = string.match(lbl, "H(%d+)$")
+    local n = string.match(lbl, "^OQ%-H(%d+)$")
     if n then return "H" .. n end
   end
   return clipStr(lbl, 6)

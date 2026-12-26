@@ -6821,7 +6821,7 @@ local function run(event, touch)
       onStart = function() sendCmd(K.CMD_RACE_START, 0, 0, "Heat Starting!", false) end,
       onCancel = function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Cancelled Countdown", false) end,
       onStop = function() sendCmd(K.CMD_RACE_STOP, 0, 0, "Heat Stopped", false) end,
-      onEstop = function() sendCmd(K.CMD_RACE_ESTOP, 0, 0, "EMERGENCY STOP!", false) end,
+      onEstop = function() sendCmd(K.CMD_RACE_ESTOP, 0, 0, "EMERGENCY STOP!", true) end,
       onToast = setToast,
     })
     if swAct then uiDirty = true end

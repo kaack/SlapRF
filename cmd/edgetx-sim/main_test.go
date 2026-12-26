@@ -6,10 +6,13 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"slaprf/internal/edgetxsim"
 )
 
 func TestSimulatorScriptsAndBinaryFrameProxy(t *testing.T) {
@@ -26,18 +29,19 @@ func TestSimulatorScriptsAndBinaryFrameProxy(t *testing.T) {
 	}))
 	defer fakeSlapRF.Close()
 
-	h, err := newSimulatorHandler(serverConfig{
-		targetURL:  fakeSlapRF.URL,
-		scriptsDir: "../../tools/edgetx",
-		assetsDir:  "./assets",
+	subFS, _ := fs.Sub(embeddedAssets, "assets")
+	h, err := edgetxsim.NewHandler(edgetxsim.Config{
+		TargetURL:  fakeSlapRF.URL,
+		ScriptsDir: "../../tools/edgetx",
+		AssetsDir:  "./assets",
+		AssetsFS:   subFS,
 	})
 	if err != nil {
-		t.Fatalf("newSimulatorHandler: %v", err)
+		t.Fatalf("NewHandler: %v", err)
 	}
 	simSrv := httptest.NewServer(h)
 	defer simSrv.Close()
 
-	// 1. Verify /api/scripts loads unified SlapRF.lua + @3x Retina PNG sprites
 	resp, err := http.Get(simSrv.URL + "/api/scripts")
 	if err != nil {
 		t.Fatalf("GET /api/scripts: %v", err)
@@ -89,7 +93,6 @@ func TestSimulatorScriptsAndBinaryFrameProxy(t *testing.T) {
 		}
 	}
 
-	// 2. Verify /v1/radio/frame proxies binary 54-byte CRSF payload and X-SlapRF-UID header
 	req, _ := http.NewRequest(http.MethodPost, simSrv.URL+"/v1/radio:frame?p=0x11&o=0", bytes.NewReader([]byte{'S', 0x12, 1, 0x01, 0x11, 0}))
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("X-SlapRF-UID", "44F381E29B0D")

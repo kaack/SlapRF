@@ -131,6 +131,10 @@ go test -v -count=1 ./tools/edgetx -run TestLuaRuntimeTestsWithFengari/practice_
 
 # Run Go binary BFF protocol tests
 go test -v -count=1 ./internal/api -run "TestRadio|TestComputeMarshalRssiWindowPaged"
+
+# Run full Playwright + EdgeTX Studio E2E User Journeys (J1-J10: Color, Split-Screen Web+Radio, and Boxer 128x64 Mono)
+# Records video.webm, trace.zip, and screenshots to test-results/latest.html
+bash ./scripts/test-e2e.sh --edgetx-only --skip-build
 ```
 
 ---

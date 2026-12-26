@@ -12,6 +12,10 @@ while [[ $# -gt 0 ]]; do
       RUN_PATTERN="${2:-}"
       shift 2
       ;;
+    -skip|--skip)
+      SKIP_PATTERN="${2:-}"
+      shift 2
+      ;;
     --component-only)
       RUN_PATTERN="^TestComponent_"
       shift
@@ -20,8 +24,12 @@ while [[ $# -gt 0 ]]; do
       RUN_PATTERN="^TestAPI_"
       shift
       ;;
+    --edgetx-only)
+      RUN_PATTERN="^TestEdgeTX_"
+      shift
+      ;;
     --workflow-only)
-      SKIP_PATTERN="^(TestComponent_|TestAPI_)"
+      SKIP_PATTERN="^(TestComponent_|TestAPI_|TestEdgeTX_)"
       shift
       ;;
     --regen-snapshots)
@@ -50,7 +58,8 @@ done
 GO_ARGS=(test -v -count=1 -tags=e2e -timeout=35m)
 if [[ -n "$RUN_PATTERN" ]]; then
   GO_ARGS+=(-run "$RUN_PATTERN")
-elif [[ -n "$SKIP_PATTERN" ]]; then
+fi
+if [[ -n "$SKIP_PATTERN" ]]; then
   GO_ARGS+=(-skip "$SKIP_PATTERN")
 fi
 GO_ARGS+=(./e2e/...)

@@ -121,6 +121,7 @@ function applyQuerySlot(q, prefix, slot) {
   if (q.has(prefix + "Label")) slot.label = q.get(prefix + "Label");
   if (q.has(prefix + "Offline")) slot.linkOffline = q.get(prefix + "Offline") === "1" || q.get(prefix + "Offline") === "true";
   if (q.has(prefix + "Auth")) slot.authRequired = q.get(prefix + "Auth") === "1" || q.get(prefix + "Auth") === "true";
+  if (q.has(prefix + "Fresh")) slot.freshBoot = q.get(prefix + "Fresh") === "1" || q.get(prefix + "Fresh") === "true";
 }
 
 function saveConfig() {
@@ -501,7 +502,7 @@ function renderStudio() {
                     <button type="button" class="${state.appRouteHash === "/pilots" ? "is-active" : ""}" data-app-route="/pilots">Pilots</button>
                   </div>
                 </header>
-                <iframe src="${esc(iframeSrc)}" title="SlapRF Live Workspace"></iframe>
+                <iframe src="${esc(iframeSrc)}" title="SlapRF Live Workspace" allow="screen-wake-lock; clipboard-read; clipboard-write"></iframe>
               </section>`
             : ""
         }
@@ -529,11 +530,13 @@ function bootSlot(slotId) {
 
   slot.vm?.dispose();
   const vm = new VirtualEdgeTXHandsetVM({
+    slotId: slot.id,
     uidHex: slot.uidHex,
     formFactor: slot.formFactor,
     monoBacklight: slot.backlight,
     soundMuted: state.soundMuted,
     ch5Armed: slot.ch5Armed,
+    freshBoot: Boolean(slot.freshBoot),
     screenUnlocked: Boolean(slot.screenUnlocked),
     linkOffline: slot.linkOffline,
     onApModeChanged: (apOn) => {
@@ -646,6 +649,7 @@ function updateHitboxesDom(slotId, hitboxes) {
 }
 
 let suppressHitClickUntilMs = 0;
+let lastMouseUpHitAtMs = 0;
 
 function bindCanvasEvents(surface, slotId, canvasEl) {
   if (surface.dataset.etxBound === slotId) return;
@@ -653,6 +657,7 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
   const rectEl = canvasEl || surface;
   let downPt = null;
   let downOnHit = false;
+  let downHitPt = null;
   let slideStarted = false;
   let wheelAccum = 0;
   let wheelResetAt = 0;
@@ -671,9 +676,13 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
     if (!vm || !vm.getDimensions().isColor) return;
     downPt = toLcd(ev);
     slideStarted = false;
-    downOnHit = Boolean(ev.target instanceof Element && ev.target.closest("[data-etx-hit]"));
-    // When clicking a [data-etx-hit] DOM button inside touchSurface, let its click handler
-    // dispatch TOUCH_FIRST + TOUCH_TAP once so OS mouse clicks never double-fire taps.
+    const hitEl = ev.target instanceof Element ? ev.target.closest("[data-etx-hit]") : null;
+    downOnHit = Boolean(hitEl);
+    downHitPt = hitEl instanceof HTMLElement
+      ? { x: Number(hitEl.dataset.etxCx), y: Number(hitEl.dataset.etxCy) }
+      : null;
+    // When clicking a [data-etx-hit] DOM button inside touchSurface, mouseup dispatches
+    // TOUCH_FIRST + TOUCH_TAP once (even if updateHitboxesDom replaced innerHTML mid-click).
     if (!downOnHit) {
       vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, downPt);
     }
@@ -708,10 +717,12 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
     const dx = downPt ? pt.x - downPt.x : 0;
     const dy = downPt ? pt.y - downPt.y : 0;
     const wasHit = downOnHit || Boolean(ev.target instanceof Element && ev.target.closest("[data-etx-hit]"));
+    const hitPt = downHitPt;
     const wasSlide = slideStarted;
     const startPt = downPt || pt;
     downPt = null;
     downOnHit = false;
+    downHitPt = null;
     slideStarted = false;
     if (wasSlide || Math.abs(dx) > 36 || Math.abs(dy) > 36) {
       suppressHitClickUntilMs = Date.now() + 260;
@@ -726,7 +737,12 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
         swipeUp: dy < -36,
         swipeDown: dy > 36,
       });
-    } else if (!wasHit) {
+    } else if (wasHit) {
+      const tapPt = hitPt && Number.isFinite(hitPt.x) && Number.isFinite(hitPt.y) ? hitPt : pt;
+      lastMouseUpHitAtMs = Date.now();
+      vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, tapPt);
+      vm.pushEvent(EDGETX_EVENTS.TOUCH_TAP, tapPt);
+    } else {
       vm.pushEvent(EDGETX_EVENTS.TOUCH_TAP, pt);
     }
   });
@@ -792,7 +808,7 @@ document.addEventListener("click", async (ev) => {
 
   const hitBtn = t.closest("[data-etx-hit]");
   if (hitBtn) {
-    if (Date.now() < suppressHitClickUntilMs) {
+    if (Date.now() < suppressHitClickUntilMs || Date.now() - lastMouseUpHitAtMs < 120) {
       ev.preventDefault();
       return;
     }
@@ -1201,7 +1217,7 @@ function renderStandalonePipStudio(): void {
   const iframeSrc = `${targetDisplay}/#${state.appRouteHash.startsWith("/") ? state.appRouteHash : "/" + state.appRouteHash}`;
   document.body.style.margin = "0";
   document.body.style.overflow = "hidden";
-  appEl.innerHTML = `<iframe src="${esc(iframeSrc)}" title="SlapRF Live Workspace" style="position:fixed;inset:0;width:100vw;height:100vh;border:0;background:#0b0c0f;"></iframe>`;
+  appEl.innerHTML = `<iframe src="${esc(iframeSrc)}" title="SlapRF Live Workspace" allow="screen-wake-lock; clipboard-read; clipboard-write" style="position:fixed;inset:0;width:100vw;height:100vh;border:0;background:#0b0c0f;"></iframe>`;
   void mountTx16sPipOverlay(pipDeps(), {
     script: state.slots.A.scriptName,
     uidHex: state.slots.A.uidHex,
@@ -1260,11 +1276,11 @@ function startSimArmSync() {
           : null;
       const raceLive = Boolean(rs && rs.lifecycle === "active" && !pracActive);
 
-      const slotIds: Array<"A" | "B"> = state.dual ? ["A", "B"] : ["A"];
+      const slotIds: Array<"A" | "B"> = state.dualHandsets ? ["A", "B"] : ["A"];
       for (const slotId of slotIds) {
         const slot = state.slots[slotId];
         const vm = slot?.vm;
-        if (!slot || !vm) continue;
+        if (!slot || !vm || slot.manualArmOverride) continue;
         const normUid = String(slot.uidHex || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
         if (normUid.length !== 12) continue;
         const pInfo = state.pilots.find((p) => {
@@ -1309,7 +1325,199 @@ function startSimArmSync() {
   }, 600);
 }
 
+function installE2EBridge(): void {
+  const resolveSlot = (slotId?: string) => (slotId === "B" ? state.slots.B : state.slots.A);
+  const EVENT_MAP: Record<string, number> = {
+    NEXT: EDGETX_EVENTS.VIRTUAL_NEXT,
+    PREV: EDGETX_EVENTS.VIRTUAL_PREV,
+    ENTER: EDGETX_EVENTS.VIRTUAL_ENTER,
+    ENTER_LONG: EDGETX_EVENTS.VIRTUAL_ENTER_LONG,
+    EXIT: EDGETX_EVENTS.VIRTUAL_EXIT,
+    NEXT_PAGE: EDGETX_EVENTS.VIRTUAL_NEXT_PAGE,
+    PREV_PAGE: EDGETX_EVENTS.VIRTUAL_PREV_PAGE,
+    TOUCH_FIRST: EDGETX_EVENTS.TOUCH_FIRST,
+    TOUCH_SLIDE: EDGETX_EVENTS.TOUCH_SLIDE,
+    TOUCH_BREAK: EDGETX_EVENTS.TOUCH_BREAK,
+    TOUCH_TAP: EDGETX_EVENTS.TOUCH_TAP,
+  };
+
+  window.__etxE2E = {
+    isReady: (slotId?: string) => {
+      const vm = resolveSlot(slotId)?.vm as any;
+      return Boolean(vm && vm.scriptLoaded);
+    },
+    screenText: (slotId?: string) => {
+      const vm = resolveSlot(slotId)?.vm as any;
+      if (!vm || typeof vm.getScreenTextSnapshot !== "function") {
+        return { entries: [], lines: [], invertedTexts: [] };
+      }
+      return vm.getScreenTextSnapshot();
+    },
+    hitboxes: (slotId?: string) => {
+      const vm = resolveSlot(slotId)?.vm as any;
+      return Array.isArray(vm?.currentHitboxes) ? vm.currentHitboxes : [];
+    },
+    metrics: (slotId?: string) => {
+      const slot = resolveSlot(slotId);
+      const vm = slot?.vm as any;
+      const st = vm?.stats || {};
+      return {
+        scriptLoaded: Boolean(vm?.scriptLoaded),
+        scriptName: slot?.scriptName || "",
+        formFactor: slot?.formFactor || "",
+        uidHex: vm?.uidHex || slot?.uidHex || "",
+        ch5Armed: Boolean(vm ? vm.ch5Armed : slot?.ch5Armed),
+        linkOffline: Boolean(vm ? vm.linkOffline : slot?.linkOffline),
+        renders: Number(st.renders || 0),
+        framesRx: Number(st.framesRx || 0),
+        framesTx: Number(st.framesTx || 0),
+        lastLvglOps: Number(st.lvglCalls || 0),
+        maxLvglOps: Number(st.maxLvglCalls || 0),
+        crsfDrops: Number(st.crsfDrops || 0),
+        luaError: String(st.luaError || ""),
+        crsfError: String(st.crsfError || ""),
+        lastVtxPush: String(st.lastVtxPush || "none"),
+        vtxPushes: Array.isArray(st.vtxPushes) ? st.vtxPushes.slice() : [],
+        tones: Array.isArray(st.tones) ? st.tones.slice() : [],
+      };
+    },
+    pushEvent: (slotId: string, evNameOrCode: string | number, touch?: Record<string, any> | null) => {
+      const vm = resolveSlot(slotId)?.vm as any;
+      if (!vm) return false;
+      const code = typeof evNameOrCode === "number" ? evNameOrCode : (EVENT_MAP[String(evNameOrCode).toUpperCase()] || 0);
+      vm.pushEvent(code, touch || undefined);
+      vm.stepFrame();
+      return true;
+    },
+    setSwitch: (slotId: string, swId: string, value: number | boolean) => {
+      const slot = resolveSlot(slotId);
+      const vm = slot?.vm as any;
+      if (!vm || !vm.switches) return false;
+      const key = String(swId || "").toLowerCase();
+      const numVal = typeof value === "boolean" ? (value ? 1024 : -1024) : Number(value);
+      vm.switches[key] = numVal;
+      const btn = document.querySelector<HTMLElement>(`[data-testid="etx-${slot.id}-sw-${key}"]`);
+      if (btn) {
+        btn.classList.toggle("is-sw-active", numVal > 300);
+        btn.classList.toggle("is-sw-mid", numVal >= -300 && numVal <= 300);
+      }
+      vm.stepFrame();
+      return true;
+    },
+    setLogicalSwitch: (slotId: string, lsNum: number, on: boolean) => {
+      const n = Math.max(1, Math.min(16, Math.round(Number(lsNum) || 1)));
+      return window.__etxE2E!.setSwitch(slotId, `ls${n}`, Boolean(on));
+    },
+    setArmed: (slotId: string, armed: boolean | null) => {
+      const slot = resolveSlot(slotId);
+      const vm = slot?.vm as any;
+      if (!slot || !vm) return false;
+      if (armed === null) {
+        slot.manualArmOverride = false;
+        slot.screenUnlocked = false;
+        vm.screenUnlocked = false;
+        return true;
+      }
+      slot.manualArmOverride = true;
+      const next = Boolean(armed);
+      slot.ch5Armed = next;
+      vm.ch5Armed = next;
+      slot.screenUnlocked = !next;
+      vm.screenUnlocked = !next;
+      syncSlotArmButtonDom(slot.id, next);
+      vm.stepFrame();
+      return true;
+    },
+    setLinkOffline: (slotId: string, offline: boolean) => {
+      const slot = resolveSlot(slotId);
+      const vm = slot?.vm as any;
+      if (!slot || !vm) return false;
+      vm.setLinkOffline(Boolean(offline));
+      vm.stepFrame();
+      return true;
+    },
+    reopenApp: (slotId?: string) => {
+      const sid = slotId === "B" ? "B" : "A";
+      const slot = state.slots[sid];
+      slot.freshBoot = false;
+      bootSlot(sid);
+      const vm = slot.vm as any;
+      const firstFrameSnap = vm && typeof vm.getScreenTextSnapshot === "function" ? vm.getScreenTextSnapshot() : { lines: [] };
+      return {
+        reopened: Boolean(vm?.scriptLoaded),
+        firstFrameLines: firstFrameSnap.lines || [],
+      };
+    },
+    setVirtualClock: (slotId: string, enabled: boolean) => {
+      const vm = resolveSlot(slotId)?.vm as any;
+      if (!vm) return false;
+      vm.setVirtualClock(Boolean(enabled));
+      return true;
+    },
+    advanceClockMs: (slotId: string, deltaMs: number) => {
+      const vm = resolveSlot(slotId)?.vm as any;
+      if (!vm) return false;
+      vm.advanceClockMs(Number(deltaMs) || 0);
+      return true;
+    },
+    pollNow: async (slotId?: string) => {
+      const vm = resolveSlot(slotId)?.vm as any;
+      if (!vm) return false;
+      if (vm.pendingActionPromise) {
+        try { await vm.pendingActionPromise; } catch (_) {}
+      }
+      vm.stepFrame();
+      if (vm.pendingActionPromise) {
+        try { await vm.pendingActionPromise; } catch (_) {}
+      }
+      vm.lastHttpOkMs = 0;
+      await vm.pollBackendFrame();
+      vm.stepFrame();
+      return true;
+    },
+    readSdFile: (slotOrPath: string, maybePath?: string) => {
+      try {
+        const isSlot = (slotOrPath === "A" || slotOrPath === "B") && typeof maybePath === "string";
+        const pfx = isSlot && slotOrPath === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
+        const path = isSlot ? maybePath! : slotOrPath;
+        return window.localStorage.getItem(pfx + String(path || "")) ?? "";
+      } catch (_) {
+        return "";
+      }
+    },
+    writeSdFile: (slotOrPath: string, pathOrContent: string, maybeContent?: string) => {
+      try {
+        const isSlot = (slotOrPath === "A" || slotOrPath === "B") && typeof maybeContent === "string";
+        const pfx = isSlot && slotOrPath === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
+        const path = isSlot ? pathOrContent : slotOrPath;
+        const content = isSlot ? maybeContent! : pathOrContent;
+        window.localStorage.setItem(pfx + String(path || ""), String(content ?? ""));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    },
+    clearSdFiles: (slotId?: string) => {
+      try {
+        const keys: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          if (!k) continue;
+          if (slotId === "A" && k.startsWith("slaprf_etx_sd:")) keys.push(k);
+          else if (slotId === "B" && k.startsWith("slaprf_etx_sd_B:")) keys.push(k);
+          else if (!slotId && (k.startsWith("slaprf_etx_sd:") || k.startsWith("slaprf_etx_sd_B:"))) keys.push(k);
+        }
+        for (const k of keys) window.localStorage.removeItem(k);
+        return keys.length;
+      } catch (_) {
+        return 0;
+      }
+    },
+  };
+}
+
 (async () => {
+  installE2EBridge();
   if (window.__SLAPRF_EDGETX_PIP_CONFIG) {
     await mountTx16sPipOverlay(pipDeps(), window.__SLAPRF_EDGETX_PIP_CONFIG);
     startSimArmSync();

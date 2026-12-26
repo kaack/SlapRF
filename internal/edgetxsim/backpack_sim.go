@@ -1,4 +1,4 @@
-package main
+package edgetxsim
 
 import (
 	"crypto/md5"
@@ -26,7 +26,7 @@ type simScanNet struct {
 	Secured bool   `json:"secured"`
 }
 
-type simBackpack struct {
+type SimBackpack struct {
 	mu             sync.Mutex
 	apActive       bool
 	adminUnlocked  bool
@@ -47,8 +47,8 @@ type simBackpack struct {
 	traces         []string
 }
 
-func newSimBackpack() *simBackpack {
-	return &simBackpack{
+func newSimBackpack() *SimBackpack {
+	return &SimBackpack{
 		apActive:       false,
 		adminUnlocked:  false,
 		apSsid:         "SlapRF Link 9B0D",
@@ -66,7 +66,7 @@ func newSimBackpack() *simBackpack {
 	}
 }
 
-func (b *simBackpack) logf(format string, args ...any) {
+func (b *SimBackpack) logf(format string, args ...any) {
 	line := fmt.Sprintf("#%d @%ds %s", len(b.traces)+1, int(time.Now().Unix()%10000), fmt.Sprintf(format, args...))
 	b.traces = append(b.traces, line)
 	if len(b.traces) > 16 {
@@ -74,7 +74,7 @@ func (b *simBackpack) logf(format string, args ...any) {
 	}
 }
 
-func (b *simBackpack) isAuthedLocked(r *http.Request) bool {
+func (b *SimBackpack) isAuthedLocked(r *http.Request) bool {
 	if b.apActive || b.adminUnlocked || !b.uidSynced {
 		return true
 	}
@@ -82,7 +82,7 @@ func (b *simBackpack) isAuthedLocked(r *http.Request) bool {
 	return key != "" && strings.EqualFold(key, b.uidHex)
 }
 
-func (b *simBackpack) statusMapLocked(authed bool) map[string]any {
+func (b *SimBackpack) statusMapLocked(authed bool) map[string]any {
 	ip := "192.168.1.28"
 	rssi := -62
 	ssid := b.ssid
@@ -127,7 +127,7 @@ func deriveElrsUIDHex(phrase string) string {
 	return fmt.Sprintf("%02X%02X%02X%02X%02X%02X", u0, sum[1], sum[2], sum[3], sum[4], sum[5])
 }
 
-func registerBackpackSimRoutes(mux *http.ServeMux, webDir string) *simBackpack {
+func RegisterBackpackSimRoutes(mux *http.ServeMux, webDir string) *SimBackpack {
 	bp := newSimBackpack()
 
 	var staticHandler http.Handler
@@ -398,7 +398,6 @@ func registerBackpackSimRoutes(mux *http.ServeMux, webDir string) *simBackpack {
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "msg": "Factory reset complete. Rebooting..."})
 	})
 
-	// Simulator sync endpoint so sim.js AP toggle & CMD_BP_STOP_AP stay in sync with /backpack/ web UI
 	mux.HandleFunc("/backpack/sim/state", func(w http.ResponseWriter, r *http.Request) {
 		bp.mu.Lock()
 		defer bp.mu.Unlock()
@@ -425,7 +424,6 @@ func registerBackpackSimRoutes(mux *http.ServeMux, webDir string) *simBackpack {
 		writeJSON(w, http.StatusOK, bp.statusMapLocked(true))
 	})
 
-	// app.js imports shared web/src helpers, so serve it bundled (live from disk on every request).
 	mux.HandleFunc("/backpack/app.js", func(w http.ResponseWriter, r *http.Request) {
 		js, err := backpackweb.BundleAppJS(webDir, false)
 		if err != nil {

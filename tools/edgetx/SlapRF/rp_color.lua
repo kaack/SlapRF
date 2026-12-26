@@ -2219,7 +2219,7 @@ local function drawColorUI(now)
       -- In-flight / Live Race HUD
       local hLbl = clipStr((me.heatLabel and me.heatLabel ~= "" and me.heatLabel ~= "---") and me.heatLabel or "RACE", 10)
       if me.isOpenQual then
-        local hn = string.match(me.heatLabel or "", "H(%d+)$")
+        local hn = string.match(me.heatLabel or "", "^OQ%-H(%d+)$")
         if hn then hLbl = "HEAT " .. hn end
       end
       drawBox(8, 42, LCD_W - 16, 66, C_SURF, C_GOOD_BORD, 8)
@@ -2295,7 +2295,7 @@ local function drawColorUI(now)
     if me.seated then
       local hLbl = clipStr(me.heatLabel, 10)
       if me.isOpenQual then
-        local hn = string.match(me.heatLabel or "", "H(%d+)$")
+        local hn = string.match(me.heatLabel or "", "^OQ%-H(%d+)$")
         if hn then hLbl = "HEAT " .. hn end
       end
       if isReview then
@@ -2393,7 +2393,7 @@ local function drawColorUI(now)
     local function heatDisp(lbl)
       if not lbl or lbl == "---" then return "..." end
       if isOQ then
-        local n = string.match(lbl, "H(%d+)$")
+        local n = string.match(lbl, "^OQ%-H(%d+)$")
         if n then return "HEAT " .. n end
       end
       return clipStr(lbl, 7)
