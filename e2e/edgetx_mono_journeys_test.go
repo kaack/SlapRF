@@ -446,6 +446,29 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	} else {
 		rh.Tap("A", "NEXT_HEAT")
 	}
+	rh.WaitUntil("OQ-H1 confirmed with ranked standings before Pilot B opens Standings", 8*time.Second, func() bool {
+		rh.PollNow("A")
+		if _, c1 := rh.HasHitbox("A", "CONFIRM"); c1 {
+			rh.Tap("A", "CONFIRM")
+		}
+		var st struct {
+			RaceState *struct {
+				Heats []struct {
+					State string `json:"state"`
+				} `json:"heats"`
+			} `json:"raceState"`
+		}
+		rh.APIJSON(http.MethodGet, "/v1/state", nil, &st)
+		if st.RaceState == nil {
+			return false
+		}
+		for _, ht := range st.RaceState.Heats {
+			if ht.State == "confirmed" {
+				return true
+			}
+		}
+		return false
+	})
 
 	// 5. Boxer Pilot B opens Standings (Card 4): verify rank rows have NO "#" prefix ("1 MeWo", NOT "#1") + "CUTOFF" line!
 	for i := 0; i < 6; i++ {
