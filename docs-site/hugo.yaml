@@ -1,5 +1,7 @@
 baseURL: "https://slaprf.app/docs/"
 title: "SlapRF Docs"
+defaultContentLanguage: en
+defaultContentLanguageInSubdir: false
 enableGitInfo: true
 enableRobotsTXT: false
 disableHugoGeneratorInject: true
@@ -24,53 +26,126 @@ markup:
 
 enableInlineShortcodes: true
 
-menu:
-  main:
-    - name: Search
-      weight: 1
-      params:
-        type: search
-    - name: Discord
-      weight: 2
-      url: "https://discord.gg/zNrV3auRss"
-      params:
-        icon: discord
-    - name: GitHub
-      weight: 3
-      url: "https://github.com/kaack/SlapRF"
-      params:
-        icon: github
-    - name: Theme Toggle
-      weight: 4
-      params:
-        type: theme-toggle
+languages:
+  en:
+    languageName: English
+    languageCode: en
+    contentDir: content/en
+    weight: 1
+    title: "SlapRF Docs"
+    params:
+      description: "Documentation for the SlapRF FPV timing application and DIY XIAO ESP32-C5 5.8 GHz gate hardware."
+    menu:
+      main:
+        - name: Search
+          weight: 1
+          params:
+            type: search
+        - name: Discord
+          weight: 2
+          url: "https://discord.gg/zNrV3auRss"
+          params:
+            icon: discord
+        - name: GitHub
+          weight: 3
+          url: "https://github.com/kaack/SlapRF"
+          params:
+            icon: github
+        - name: Language
+          weight: 4
+          params:
+            type: language-switch
+            icon: globe-alt
+        - name: Theme Toggle
+          weight: 5
+          params:
+            type: theme-toggle
+      sidebar:
+        - identifier: community
+          name: Community & Downloads
+          params:
+            type: separator
+          weight: 100
+        - identifier: releases
+          name: "Download Releases"
+          pageRef: /downloads
+          weight: 101
+        - identifier: discord
+          name: "Join Discord"
+          url: "https://discord.gg/zNrV3auRss"
+          weight: 102
+        - identifier: youtube
+          name: "YouTube Tutorials"
+          url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
+          weight: 103
+        - identifier: demo
+          name: "Browser Demo"
+          url: "https://slaprf.app"
+          weight: 104
+        - identifier: link-demo
+          name: "SlapRF Link Demo"
+          url: "https://slaprf.link"
+          weight: 105
 
-  sidebar:
-    - identifier: community
-      name: Community & Downloads
-      params:
-        type: separator
-      weight: 100
-    - identifier: releases
-      name: "Download Releases"
-      pageRef: /downloads
-      weight: 101
-    - identifier: discord
-      name: "Join Discord"
-      url: "https://discord.gg/zNrV3auRss"
-      weight: 102
-    - identifier: youtube
-      name: "YouTube Tutorials"
-      url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
-      weight: 103
-    - identifier: demo
-      name: "Browser Demo"
-      url: "https://slaprf.app"
-      weight: 104
-    - identifier: link-demo
-      name: "SlapRF Link Demo"
-      url: "https://slaprf.link"
-      weight: 105
+  es:
+    languageName: Español
+    languageCode: es
+    contentDir: content/es
+    weight: 2
+    title: "Docs de SlapRF"
+    params:
+      description: "Documentación de la aplicación de cronometraje FPV SlapRF y timers DIY ESP32-C5 de 5.8 GHz."
+    menu:
+      main:
+        - name: Buscar
+          weight: 1
+          params:
+            type: search
+        - name: Discord
+          weight: 2
+          url: "https://discord.gg/zNrV3auRss"
+          params:
+            icon: discord
+        - name: GitHub
+          weight: 3
+          url: "https://github.com/kaack/SlapRF"
+          params:
+            icon: github
+        - name: Idioma
+          weight: 4
+          params:
+            type: language-switch
+            icon: globe-alt
+        - name: Tema
+          weight: 5
+          params:
+            type: theme-toggle
+      sidebar:
+        - identifier: community
+          name: Comunidad y Descargas
+          params:
+            type: separator
+          weight: 100
+        - identifier: releases
+          name: "Descargar versiones"
+          pageRef: /downloads
+          weight: 101
+        - identifier: discord
+          name: "Unirse a Discord"
+          url: "https://discord.gg/zNrV3auRss"
+          weight: 102
+        - identifier: youtube
+          name: "Tutoriales en YouTube"
+          url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
+          weight: 103
+        - identifier: demo
+          name: "Demo en navegador"
+          url: "https://slaprf.app"
+          weight: 104
+        - identifier: link-demo
+          name: "Demo de SlapRF Link"
+          url: "https://slaprf.link"
+          weight: 105
 
 params:
   description: "Documentation for the SlapRF FPV timing application and DIY XIAO ESP32-C5 5.8 GHz gate hardware."

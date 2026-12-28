@@ -1,26 +1,29 @@
-{{- $installUrl := "getting-started/installation/" | relURL -}}
+{{- $installUrl := "getting-started/installation/" | relLangURL -}}
 {{- $relBase := "https://github.com/kaack/SlapRF/releases/latest/download/" -}}
-<div class="doc-dl-app-hub not-prose" data-doc-app-downloads="1" data-rel-base="{{ $relBase }}">
+{{- $isEs := eq site.Language.Lang "es" -}}
+{{- $dlLabel := cond $isEs "Descargar" "Download" -}}
+{{- $unavailLabel := cond $isEs "No disponible" "Unavailable" -}}
+<div class="doc-dl-app-hub not-prose" data-doc-app-downloads="1" data-rel-base="{{ $relBase }}" data-lang="{{ site.Language.Lang }}">
   <!-- Primary OS-Detected Hero Card -->
   <div class="doc-dl-hero">
     <div class="doc-dl-hero-main">
       <div class="doc-dl-release-row">
-        <select class="doc-dl-version-select" data-dl-version-select aria-label="Select SlapRF release version">
-          <option value="latest">Latest Release</option>
+        <select class="doc-dl-version-select" data-dl-version-select aria-label="{{ (T "dlSelectVersion") | default "Select SlapRF release version" }}">
+          <option value="latest">{{ (T "dlLatestRelease") | default "Latest Release" }}</option>
         </select>
       </div>
-      <div class="doc-dl-hero-title" data-dl-hero-title>SlapRF for Windows (x86_64)</div>
-      <div class="doc-dl-hero-desc" data-dl-hero-desc>Single-file desktop timing app with Bluetooth LE, USB Serial, firmware flasher, and offline database.</div>
+      <div class="doc-dl-hero-title" data-dl-hero-title>{{ cond $isEs "SlapRF para Windows (x86_64)" "SlapRF for Windows (x86_64)" }}</div>
+      <div class="doc-dl-hero-desc" data-dl-hero-desc>{{ cond $isEs "Aplicación portátil de escritorio en un solo archivo con Bluetooth LE, USB serie, flasheador de firmware y base de datos sin conexión." "Single-file desktop timing app with Bluetooth LE, USB Serial, firmware flasher, and offline database." }}</div>
       <div class="doc-dl-hero-meta">
-        <a href="{{ $installUrl }}" class="doc-dl-inline-link">Installation steps</a>
+        <a href="{{ $installUrl }}" class="doc-dl-inline-link">{{ (T "dlInstallSteps") | default "Installation steps" }}</a>
         <span>&middot;</span>
-        <a href="https://github.com/kaack/SlapRF/releases/latest" target="_blank" rel="noopener" class="doc-dl-inline-link" data-dl-notes-link>Release notes</a>
+        <a href="https://github.com/kaack/SlapRF/releases/latest" target="_blank" rel="noopener" class="doc-dl-inline-link" data-dl-notes-link>{{ (T "dlReleaseNotes") | default "Release notes" }}</a>
       </div>
     </div>
     <div class="doc-dl-hero-cta">
       <a href="{{ $relBase }}slaprf-windows-amd64.exe" class="doc-dl-primary-btn" data-dl-hero-btn>
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg>
-        <span data-dl-hero-btn-label>Download for Windows</span>
+        <span data-dl-hero-btn-label>{{ cond $isEs "Descargar para Windows" "Download for Windows" }}</span>
       </a>
     </div>
   </div>
@@ -30,7 +33,7 @@
     <summary class="doc-dl-all-summary">
       <span class="doc-dl-all-summary-left">
         <svg class="doc-dl-all-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 4 10 8 6 12"/></svg>
-        <span>All operating systems</span>
+        <span>{{ (T "dlAllOs") | default "All operating systems" }}</span>
       </span>
       <span class="doc-dl-all-summary-hint">Windows, macOS, Linux, Raspberry Pi, Android, iOS</span>
     </summary>
@@ -39,57 +42,57 @@
         <div class="doc-dl-os-card" data-os-id="android" data-os-file="slaprf-android-arm64.apk">
           <div class="doc-dl-os-top">
             <span class="doc-dl-os-name">Android <small>ARM64 APK</small></span>
-            <a href="{{ $relBase }}slaprf-android-arm64.apk" class="doc-dl-sm-btn" data-os-dl-btn>Download</a>
+            <a href="{{ $relBase }}slaprf-android-arm64.apk" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">Phones &amp; tablets. Supports Bluetooth LE, USB-C OTG, in-app Flasher, and 240 FPS GateCam.</div>
+          <div class="doc-dl-os-desc">{{ cond $isEs "Teléfonos y tabletas. Compatible con Bluetooth LE, USB-C OTG, flasheador integrado y GateCam a 240 FPS." "Phones & tablets. Supports Bluetooth LE, USB-C OTG, in-app Flasher, and 240 FPS GateCam." }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="ios" data-os-file="slaprf-ios-arm64.ipa">
           <div class="doc-dl-os-top">
             <span class="doc-dl-os-name">iOS &amp; iPadOS <small>ARM64 IPA</small></span>
-            <a href="{{ $relBase }}slaprf-ios-arm64.ipa" class="doc-dl-sm-btn" data-os-dl-btn>Download</a>
+            <a href="{{ $relBase }}slaprf-ios-arm64.ipa" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">iPhone &amp; iPad (16.0+). Free sideload via Sideloadly or SideStore with Bluetooth LE &amp; PoE LAN.</div>
+          <div class="doc-dl-os-desc">{{ cond $isEs "iPhone y iPad (16.0+). Instalación gratuita mediante Sideloadly o SideStore con Bluetooth LE y LAN PoE." "iPhone & iPad (16.0+). Free sideload via Sideloadly or SideStore with Bluetooth LE & PoE LAN." }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="windows" data-os-file="slaprf-windows-amd64.exe">
           <div class="doc-dl-os-top">
             <span class="doc-dl-os-name">Windows <small>x86_64</small></span>
-            <a href="{{ $relBase }}slaprf-windows-amd64.exe" class="doc-dl-sm-btn" data-os-dl-btn>Download</a>
+            <a href="{{ $relBase }}slaprf-windows-amd64.exe" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">Windows 10 &amp; 11 portable executable with WinRT Bluetooth LE and USB Serial support.</div>
+          <div class="doc-dl-os-desc">{{ cond $isEs "Ejecutable portátil para Windows 10 y 11 con soporte WinRT Bluetooth LE y USB serie." "Windows 10 & 11 portable executable with WinRT Bluetooth LE and USB Serial support." }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="macos-arm64" data-os-file="slaprf-macos-arm64">
           <div class="doc-dl-os-top">
             <span class="doc-dl-os-name">macOS <small>Apple Silicon</small></span>
-            <a href="{{ $relBase }}slaprf-macos-arm64" class="doc-dl-sm-btn" data-os-dl-btn>Download</a>
+            <a href="{{ $relBase }}slaprf-macos-arm64" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">Native M1 / M2 / M3 / M4 Mac build with CoreBluetooth and USB Serial support.</div>
+          <div class="doc-dl-os-desc">{{ cond $isEs "Binario nativo para Mac M1 / M2 / M3 / M4 con soporte CoreBluetooth y USB serie." "Native M1 / M2 / M3 / M4 Mac build with CoreBluetooth and USB Serial support." }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="macos-amd64" data-os-file="slaprf-macos-amd64">
           <div class="doc-dl-os-top">
             <span class="doc-dl-os-name">macOS <small>Intel x86_64</small></span>
-            <a href="{{ $relBase }}slaprf-macos-amd64" class="doc-dl-sm-btn" data-os-dl-btn>Download</a>
+            <a href="{{ $relBase }}slaprf-macos-amd64" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">Intel Mac build with CoreBluetooth and USB Serial support.</div>
+          <div class="doc-dl-os-desc">{{ cond $isEs "Binario para Mac Intel con soporte CoreBluetooth y USB serie." "Intel Mac build with CoreBluetooth and USB Serial support." }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="linux-amd64" data-os-file="slaprf-linux-amd64">
           <div class="doc-dl-os-top">
             <span class="doc-dl-os-name">Linux <small>x86_64</small></span>
-            <a href="{{ $relBase }}slaprf-linux-amd64" class="doc-dl-sm-btn" data-os-dl-btn>Download</a>
+            <a href="{{ $relBase }}slaprf-linux-amd64" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">Ubuntu, Debian, Fedora, and Arch PCs with BlueZ Bluetooth LE and USB Serial support.</div>
+          <div class="doc-dl-os-desc">{{ cond $isEs "PC con Ubuntu, Debian, Fedora y Arch con soporte BlueZ Bluetooth LE y USB serie." "Ubuntu, Debian, Fedora, and Arch PCs with BlueZ Bluetooth LE and USB Serial support." }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="linux-arm64" data-os-file="slaprf-linux-arm64">
           <div class="doc-dl-os-top">
             <span class="doc-dl-os-name">Raspberry Pi &amp; Linux <small>ARM64</small></span>
-            <a href="{{ $relBase }}slaprf-linux-arm64" class="doc-dl-sm-btn" data-os-dl-btn>Download</a>
+            <a href="{{ $relBase }}slaprf-linux-arm64" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">Raspberry Pi 4 / 5 (64-bit OS) and ARM64 Linux boards for headless or field timing.</div>
+          <div class="doc-dl-os-desc">{{ cond $isEs "Raspberry Pi 4 / 5 (SO de 64 bits) y placas Linux ARM64 para cronometraje en pista o sin pantalla." "Raspberry Pi 4 / 5 (64-bit OS) and ARM64 Linux boards for headless or field timing." }}</div>
         </div>
       </div>
     </div>
@@ -101,8 +104,52 @@
   var hub = document.querySelector("[data-doc-app-downloads='1']");
   if (!hub) return;
   var defaultBase = hub.getAttribute("data-rel-base") || "https://github.com/kaack/SlapRF/releases/latest/download/";
+  var isEs = (hub.getAttribute("data-lang") || "") === "es";
 
-  var targets = {
+  var targets = isEs ? {
+    "android": {
+      title: "SlapRF para Android (ARM64 APK)",
+      desc: "App nativa para Android con base de datos sin conexión, anuncios de voz, Bluetooth LE, flasheador USB-C OTG y GateCam a 240 FPS.",
+      file: "slaprf-android-arm64.apk",
+      btn: "Descargar APK de Android"
+    },
+    "ios": {
+      title: "SlapRF para iPhone y iPad (IPA)",
+      desc: "App nativa para iOS y iPadOS 16.0+ con CoreBluetooth y LAN PoE Ethernet. Instalación gratuita mediante Sideloadly o SideStore.",
+      file: "slaprf-ios-arm64.ipa",
+      btn: "Descargar IPA para iOS / iPadOS"
+    },
+    "windows": {
+      title: "SlapRF para Windows (x86_64)",
+      desc: "Ejecutable portátil en un solo archivo para Windows 10 y 11 con WinRT Bluetooth LE, USB serie y flasheador de firmware integrado.",
+      file: "slaprf-windows-amd64.exe",
+      btn: "Descargar para Windows"
+    },
+    "macos-arm64": {
+      title: "SlapRF para macOS (Apple Silicon)",
+      desc: "Binario nativo en un solo archivo para Mac M1, M2, M3 y M4 con CoreBluetooth, USB serie y almacenamiento sin conexión.",
+      file: "slaprf-macos-arm64",
+      btn: "Descargar para macOS (Apple Silicon)"
+    },
+    "macos-amd64": {
+      title: "SlapRF para macOS (Intel x86_64)",
+      desc: "Binario nativo en un solo archivo para Mac Intel con CoreBluetooth, USB serie y almacenamiento sin conexión.",
+      file: "slaprf-macos-amd64",
+      btn: "Descargar para macOS (Intel)"
+    },
+    "linux-amd64": {
+      title: "SlapRF para Linux (x86_64)",
+      desc: "Binario nativo en un solo archivo para equipos Linux x86_64 con BlueZ Bluetooth LE, USB serie y flasheador de firmware integrado.",
+      file: "slaprf-linux-amd64",
+      btn: "Descargar para Linux (x86_64)"
+    },
+    "linux-arm64": {
+      title: "SlapRF para Raspberry Pi y Linux (ARM64)",
+      desc: "Binario nativo en un solo archivo para Raspberry Pi OS de 64 bits y sistemas Linux ARM64 con BlueZ Bluetooth LE y USB serie.",
+      file: "slaprf-linux-arm64",
+      btn: "Descargar para Raspberry Pi (ARM64)"
+    }
+  } : {
     "android": {
       title: "SlapRF for Android (ARM64 APK)",
       desc: "Native Android app with offline database, spoken lap callouts, Bluetooth LE, USB-C OTG flasher, and 240 FPS GateCam.",
@@ -197,7 +244,7 @@
       }
     }
     if (btnLblEl) {
-      btnLblEl.textContent = heroAvailable ? t.btn : ("Not included in " + rel.tag);
+      btnLblEl.textContent = heroAvailable ? t.btn : ((isEs ? "No incluido en " : "Not included in ") + rel.tag);
     }
 
     var cards = hub.querySelectorAll("[data-os-id]");
@@ -209,12 +256,12 @@
       var avail = !rel.assets || rel.assets.length === 0 || rel.assets.indexOf(file) >= 0;
       if (avail) {
         dlBtn.setAttribute("href", rel.base + file);
-        dlBtn.textContent = "Download";
+        dlBtn.textContent = isEs ? "Descargar" : "Download";
         dlBtn.classList.remove("is-disabled");
         dlBtn.removeAttribute("aria-disabled");
       } else {
         dlBtn.removeAttribute("href");
-        dlBtn.textContent = "Unavailable";
+        dlBtn.textContent = isEs ? "No disponible" : "Unavailable";
         dlBtn.classList.add("is-disabled");
         dlBtn.setAttribute("aria-disabled", "true");
       }
@@ -332,7 +379,7 @@
           };
           var opt = document.createElement("option");
           opt.value = v.tag;
-          opt.textContent = isLatest ? ("Latest Release (" + v.tag + ")") : v.tag;
+          opt.textContent = isLatest ? ((isEs ? "Última versión (" : "Latest Release (") + v.tag + ")") : v.tag;
           if (isLatest) opt.selected = true;
           selEl.appendChild(opt);
         }

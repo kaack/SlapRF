@@ -1,13 +1,13 @@
 {{- $runs := hugo.Data.benchmarks.fieldRuns -}}
-{{- $inspectorBase := "timing-accuracy/gatecam-inspector/" | relURL -}}
+{{- $inspectorBase := "timing-accuracy/gatecam-inspector/" | relLangURL -}}
 {{- if and $runs (gt (len $runs) 0) -}}
 <table>
   <thead>
     <tr>
-      <th>Session</th>
-      <th>Mean Error</th>
-      <th>Jitter (<code>1 SD</code>)</th>
-      <th>Evidence</th>
+      <th>{{ (T "benchSession") | default "Session" }}</th>
+      <th>{{ (T "benchMeanError") | default "Mean Error" }}</th>
+      <th>{{ (T "benchJitter") | default "Jitter" }} (<code>1 SD</code>)</th>
+      <th>{{ (T "benchEvidence") | default "Evidence" }}</th>
     </tr>
   </thead>
   <tbody>
@@ -19,8 +19,8 @@
       <td>
         {{- $dlUrl := cond (or (hasPrefix .src "http://") (hasPrefix .src "https://")) .src (.src | relURL) -}}
         {{- $slug := strings.TrimSuffix ".zip" .file -}}
-        <a href="{{ $inspectorBase }}#{{ $slug }}">Inspect</a>
-        <a href="{{ $dlUrl }}" download="{{ .file }}">Download .zip</a>
+        <a href="{{ $inspectorBase }}#{{ $slug }}">{{ (T "benchInspect") | default "Inspect" }}</a>
+        <a href="{{ $dlUrl }}" download="{{ .file }}">{{ (T "benchDownloadZip") | default "Download .zip" }}</a>
       </td>
     </tr>
     {{- end -}}

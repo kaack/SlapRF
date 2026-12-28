@@ -4,12 +4,12 @@
       <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
     </span>
     <div class="doc-board-selector-text">
-      <span class="doc-board-selector-label">Timer Board</span>
-      <span class="doc-board-selector-hint">Choose the gate timer board you are using</span>
+      <span class="doc-board-selector-label">{{ (T "timerBoard") | default "Timer Board" }}</span>
+      <span class="doc-board-selector-hint">{{ (T "timerBoardHint") | default "Choose the gate timer board you are using" }}</span>
     </div>
   </div>
   <div class="doc-board-select-wrap" data-doc-board-dropdown="1">
-    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="Select Gate Timer Board">
+    <button type="button" class="doc-board-select-trigger" data-doc-board-trigger="1" aria-haspopup="listbox" aria-expanded="false" aria-label="{{ (T "selectTimerBoard") | default "Select Gate Timer Board" }}">
       <span class="doc-board-select-trigger-label">
         <span data-board-label="xiao_c5">Seeed Studio XIAO ESP32-C5</span>
         <span data-board-label="waveshare_c5_zero">Waveshare ESP32-C5-Zero</span>

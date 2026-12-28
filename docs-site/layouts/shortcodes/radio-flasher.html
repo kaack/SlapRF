@@ -1,5 +1,5 @@
 {{- $target := .Get "target" | default "" -}}
-{{- $label := .Get "label" | default "Open Radio Flasher" -}}
+{{- $label := .Get "label" | default ((T "openRadioFlasher") | default "Open Radio Flasher") -}}
 <div class="doc-flasher-inline-action not-prose">
   <button type="button" class="doc-flasher-launch-btn" data-open-docs-radio-flasher="1"{{ with $target }} data-radio-target="{{ . }}"{{ end }}>
     <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor" aria-hidden="true">

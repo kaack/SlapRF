@@ -19,6 +19,45 @@
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
       }
+      var LOCALE_KEY = "slaprf.ui.locale.v1";
+      var curDocLang = (document.documentElement.getAttribute("lang") || "en").toLowerCase().split("-")[0];
+      var qLang = new URLSearchParams(location.search).get("lang");
+      if (qLang === "en" || qLang === "es") {
+        localStorage.setItem(LOCALE_KEY, qLang);
+      }
+      var savedPref = localStorage.getItem(LOCALE_KEY) || "auto";
+      var targetLang = savedPref === "en" || savedPref === "es" ? savedPref : "";
+      if (!targetLang) {
+        var navList = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"];
+        for (var li = 0; li < navList.length; li++) {
+          var b = String(navList[li] || "").toLowerCase().split(/[-_]/)[0];
+          if (b === "es" || b === "en") { targetLang = b; break; }
+        }
+      }
+      var sameDocsReferrer = false;
+      try {
+        if (document.referrer) {
+          var refUrl = new URL(document.referrer);
+          sameDocsReferrer = refUrl.origin === location.origin && refUrl.pathname.indexOf("/docs/") === 0;
+        }
+      } catch (_) {}
+      if (targetLang && targetLang !== curDocLang && (savedPref === targetLang || !sameDocsReferrer)) {
+        var alt = document.querySelector('link[rel="alternate"][hreflang="' + targetLang + '"]');
+        var dest = alt ? alt.getAttribute("href") : "";
+        if (!dest && curDocLang === "en" && targetLang === "es" && location.pathname.indexOf("/docs/") === 0 && location.pathname.indexOf("/docs/es/") !== 0) {
+          dest = "/docs/es/" + location.pathname.slice("/docs/".length) + location.search + location.hash;
+        }
+        if (dest) {
+          location.replace(dest);
+        }
+      }
+      document.addEventListener("click", function (ev) {
+        var a = ev.target && ev.target.closest ? ev.target.closest(".hextra-language-options a[href]") : null;
+        if (!a) return;
+        var href = a.getAttribute("href") || "";
+        var picked = href.indexOf("/docs/es/") !== -1 || href.indexOf("/es/") === 0 ? "es" : "en";
+        try { localStorage.setItem(LOCALE_KEY, picked); } catch (_) {}
+      }, true);
     } catch (_) {
       document.documentElement.dataset.docThemeMode = "system";
       document.documentElement.dataset.docBoard = "xiao_c5";

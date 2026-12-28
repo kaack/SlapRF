@@ -95,4 +95,5 @@ slaprf.log*
 /docs-site/static/specs/
 /docs-site/static/skills/
 /docs-site/static/benchmarks/
+/docs-site/static/i18n/
 /docs-site/data/benchmarks.json

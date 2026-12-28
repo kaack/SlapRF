@@ -1,5 +1,5 @@
 <template id="slaprf-docs-flasher-template">
-  <div class="df-modal-backdrop" data-open="false" role="dialog" aria-modal="true" aria-label="SlapRF Firmware Flasher">
+  <div class="df-modal-backdrop" data-open="false" role="dialog" aria-modal="true" aria-label="{{ (T "firmwareFlasherTitle") | default "SlapRF Firmware Flasher" }}">
     <div class="df-modal-dialog">
       <div class="df-modal-accent-bar" aria-hidden="true"></div>
       <div class="df-modal-header">
@@ -7,12 +7,12 @@
           <div class="df-modal-icon" data-df-icon="1" aria-hidden="true"></div>
           <div class="df-modal-heading">
             <div class="df-modal-title-row">
-              <span class="df-modal-title">SlapRF Firmware Flasher</span>
+              <span class="df-modal-title">{{ (T "firmwareFlasherTitle") | default "SlapRF Firmware Flasher" }}</span>
             </div>
-            <div class="df-modal-subtitle">ESP32-C5 &amp; ESP32-P4 + C5 Boards</div>
+            <div class="df-modal-subtitle">{{ (T "firmwareFlasherSubtitle") | default "ESP32-C5 & ESP32-P4 + C5 Boards" }}</div>
           </div>
         </div>
-        <button type="button" class="btn btn-sm btn-ghost df-modal-close" data-df-close="1" aria-label="Close flasher"></button>
+        <button type="button" class="btn btn-sm btn-ghost df-modal-close" data-df-close="1" aria-label="{{ (T "closeFlasher") | default "Close flasher" }}"></button>
       </div>
       <div class="df-modal-body">
         <div data-slot="flasher"></div>

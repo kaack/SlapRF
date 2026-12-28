@@ -1,5 +1,5 @@
 <template id="slaprf-docs-radio-flasher-template">
-  <div class="df-modal-backdrop" data-open="false" role="dialog" aria-modal="true" aria-label="SlapRF Link Radio Flasher">
+  <div class="df-modal-backdrop" data-open="false" role="dialog" aria-modal="true" aria-label="{{ (T "radioFlasherTitle") | default "SlapRF Link Radio Flasher" }}">
     <div class="df-modal-dialog">
       <div class="df-modal-accent-bar" aria-hidden="true"></div>
       <div class="df-modal-header">
@@ -7,12 +7,12 @@
           <div class="df-modal-icon" data-df-icon="1" aria-hidden="true"></div>
           <div class="df-modal-heading">
             <div class="df-modal-title-row">
-              <span class="df-modal-title">SlapRF Link Radio Flasher</span>
+              <span class="df-modal-title">{{ (T "radioFlasherTitle") | default "SlapRF Link Radio Flasher" }}</span>
             </div>
-            <div class="df-modal-subtitle">ExpressLRS TX Backpack &amp; EdgeTX Lua App</div>
+            <div class="df-modal-subtitle">{{ (T "radioFlasherSubtitle") | default "ExpressLRS TX Backpack & EdgeTX Lua App" }}</div>
           </div>
         </div>
-        <button type="button" class="btn btn-sm btn-ghost df-modal-close" data-df-close="1" aria-label="Close radio flasher"></button>
+        <button type="button" class="btn btn-sm btn-ghost df-modal-close" data-df-close="1" aria-label="{{ (T "closeRadioFlasher") | default "Close radio flasher" }}"></button>
       </div>
       <div class="df-modal-body">
         <div data-slot="radio-flasher"></div>

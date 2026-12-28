@@ -24,7 +24,7 @@
 {{- end -}}
 
 {{- if or $prev $next -}}
-  <nav class="doc-pager hx:print:hidden" aria-label="Page navigation">
+  <nav class="doc-pager hx:print:hidden" aria-label="{{ (T "pageNavigation") | default "Page navigation" }}">
     {{- if $prev -}}
       {{- $linkTitle := partial "utils/title" $prev -}}
       <a href="{{ $prev.RelPermalink }}" class="doc-pager-link is-prev">
@@ -32,7 +32,7 @@
           <path d="M12.5 15L7.5 10L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span class="doc-pager-text">
-          <span class="doc-pager-label">Previous</span>
+          <span class="doc-pager-label">{{ (T "previous") | default "Previous" }}</span>
           <span class="doc-pager-title">{{- $linkTitle -}}</span>
         </span>
       </a>
@@ -43,7 +43,7 @@
       {{- $linkTitle := partial "utils/title" $next -}}
       <a href="{{ $next.RelPermalink }}" class="doc-pager-link is-next">
         <span class="doc-pager-text">
-          <span class="doc-pager-label">Next</span>
+          <span class="doc-pager-label">{{ (T "next") | default "Next" }}</span>
           <span class="doc-pager-title">{{- $linkTitle -}}</span>
         </span>
         <svg class="doc-pager-arrow" viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">

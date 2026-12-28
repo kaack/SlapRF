@@ -141,16 +141,17 @@
     <div class="sdt-toolbar-top">
       <div class="sdt-search-wrap">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-        <input type="search" class="sdt-search-input" data-sdt-search placeholder="Search videos..." autocomplete="off" aria-label="Search tutorials" />
+        <input type="search" class="sdt-search-input" data-sdt-search placeholder="{{ (T "searchVideos") | default "Search videos..." }}" autocomplete="off" aria-label="{{ (T "searchTutorialsAria") | default "Search tutorials" }}" />
       </div>
-      <a class="sdt-yt-btn" href="{{ $playlistHref }}" target="_blank" rel="noopener noreferrer" title="Open SlapRF Tutorials playlist on YouTube" aria-label="Open SlapRF Tutorials playlist on YouTube">
+      <a class="sdt-yt-btn" href="{{ $playlistHref }}" target="_blank" rel="noopener noreferrer" title="{{ (T "openYoutubePlaylist") | default "Open SlapRF Tutorials playlist on YouTube" }}" aria-label="{{ (T "openYoutubePlaylist") | default "Open SlapRF Tutorials playlist on YouTube" }}">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" shape-rendering="geometricPrecision" aria-hidden="true"><rect x="1.75" y="4.25" width="20.5" height="15.5" rx="4.2" stroke="currentColor" stroke-width="1.85"/><polygon points="10,8.6 16.2,12 10,15.4" fill="currentColor"/></svg>
       </a>
     </div>
-    <div class="sdt-pills" role="tablist" aria-label="Filter tutorials">
+    <div class="sdt-pills" role="tablist" aria-label="{{ (T "filterTutorials") | default "Filter tutorials" }}">
       {{- range $idx, $c := $cat.categories }}
         {{- if index $usedCats $c.id }}
-        <button type="button" class="sdt-pill{{ if eq $c.id "all" }} is-active{{ end }}" data-sdt-cat="{{ $c.id }}">{{ $c.label }}</button>
+        {{- $catKey := printf "tutCat_%s" $c.id -}}
+        <button type="button" class="sdt-pill{{ if eq $c.id "all" }} is-active{{ end }}" data-sdt-cat="{{ $c.id }}">{{ (T $catKey) | default $c.label }}</button>
         {{- end }}
       {{- end }}
     </div>
@@ -175,7 +176,7 @@
     </article>
     {{- end }}
   </div>
-  <div class="sdt-empty" data-sdt-empty>No tutorials match your search.</div>
+  <div class="sdt-empty" data-sdt-empty>{{ (T "noTutorialsMatch") | default "No tutorials match your search." }}</div>
 
   <script>
     (function () {
