@@ -258,12 +258,41 @@ type sitemapURLSet struct {
 	URLs    []sitemapEntry `xml:"url"`
 }
 
+type sitemapIndex struct {
+	XMLName  xml.Name       `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 sitemapindex"`
+	Sitemaps []sitemapEntry `xml:"sitemap"`
+}
+
 type sitemapEntry struct {
 	Loc     string `xml:"loc"`
 	LastMod string `xml:"lastmod,omitempty"`
 }
 
-// WriteRootRobotsTXT validates Hugo's `<docs>/sitemap.xml` (ensuring only `/docs/` URLs are indexed),
+func validateSitemapURLSetFile(path, docsPrefix string) (int, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", path, err)
+	}
+	var parsed sitemapURLSet
+	if err := xml.Unmarshal(raw, &parsed); err != nil {
+		return 0, fmt.Errorf("parse %s: %w", path, err)
+	}
+	count := 0
+	for _, e := range parsed.URLs {
+		loc := strings.TrimSpace(e.Loc)
+		if loc == "" {
+			continue
+		}
+		if !strings.HasPrefix(loc, docsPrefix) {
+			return 0, fmt.Errorf("docs sitemap entry %q in %s is outside %s", loc, path, docsPrefix)
+		}
+		count++
+	}
+	return count, nil
+}
+
+// WriteRootRobotsTXT validates Hugo's `<docs>/sitemap.xml` (supporting both single-language `<urlset>`
+// and multilingual `<sitemapindex>` files, ensuring only `/docs/` URLs are indexed),
 // removes any legacy `<siteRoot>/sitemap.xml`, and writes `<siteRoot>/robots.txt` pointing solely to `/docs/sitemap.xml`.
 func WriteRootRobotsTXT(siteRoot, docsSitemapPath, origin string) (int, error) {
 	origin = strings.TrimRight(strings.TrimSpace(origin), "/")
@@ -276,22 +305,36 @@ func WriteRootRobotsTXT(siteRoot, docsSitemapPath, origin string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", docsSitemapPath, err)
 	}
-	var parsed sitemapURLSet
-	if err := xml.Unmarshal(raw, &parsed); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", docsSitemapPath, err)
-	}
 	docsPrefix := origin + "/docs/"
 	count := 0
-	for _, e := range parsed.URLs {
-		loc := strings.TrimSpace(e.Loc)
-		if loc == "" {
-			continue
+
+	var idx sitemapIndex
+	if idxErr := xml.Unmarshal(raw, &idx); idxErr == nil && len(idx.Sitemaps) > 0 {
+		docsDir := filepath.Dir(docsSitemapPath)
+		for _, sm := range idx.Sitemaps {
+			loc := strings.TrimSpace(sm.Loc)
+			if loc == "" {
+				continue
+			}
+			if !strings.HasPrefix(loc, docsPrefix) {
+				return 0, fmt.Errorf("docs sitemapindex entry %q is outside %s", loc, docsPrefix)
+			}
+			rel := strings.TrimPrefix(loc, docsPrefix)
+			childPath := filepath.Join(docsDir, filepath.FromSlash(rel))
+			n, cErr := validateSitemapURLSetFile(childPath, docsPrefix)
+			if cErr != nil {
+				return 0, cErr
+			}
+			count += n
 		}
-		if !strings.HasPrefix(loc, docsPrefix) {
-			return 0, fmt.Errorf("docs sitemap entry %q is outside %s", loc, docsPrefix)
+	} else {
+		n, uErr := validateSitemapURLSetFile(docsSitemapPath, docsPrefix)
+		if uErr != nil {
+			return 0, uErr
 		}
-		count++
+		count = n
 	}
+
 	if count == 0 {
 		return 0, fmt.Errorf("docs sitemap %s contains 0 URLs", docsSitemapPath)
 	}

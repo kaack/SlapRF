@@ -55,6 +55,11 @@ const LINK_EN_FALLBACK: Record<string, string> = {
   "link_sim.unpaired_custom": "Unpaired / Custom",
   "link_sim.tag_director": "director",
   "link_sim.tag_unpaired": "unpaired",
+  "link_sim.kb_shortcuts": "Keyboard shortcuts",
+  "link_sim.kb_jog_wheel": "Jog wheel",
+  "link_sim.kb_jog_enter": "Jog enter",
+  "link_sim.kb_page_prev_next": "Page prev / next",
+  "link_sim.kb_return": "Return",
 };
 
 let linkLocalePref: LinkLocalePref = "auto";
@@ -112,6 +117,13 @@ async function loadLinkLocaleCatalog(locale: LinkLocaleCode): Promise<void> {
 
 async function initLinkI18n(): Promise<void> {
   try {
+    const ql = new URLSearchParams(window.location.search).get("lang");
+    if (ql) {
+      const b = ql.trim().toLowerCase().split(/[-_]/)[0];
+      if (b === "es" || b === "en") {
+        localStorage.setItem(LOCALE_STORAGE_KEY, b);
+      }
+    }
     const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
     if (saved === "en" || saved === "es" || saved === "auto") {
       linkLocalePref = saved;
@@ -897,11 +909,11 @@ function renderHandsetCard(slot) {
       <div class="etx-error-banner" data-testid="etx-${slot.id}-error" data-err="${slot.id}" hidden></div>
 
       <footer class="handset-foot ${IS_LINK_DEMO ? "is-kb-only" : ""}">
-        <div class="etx-kb-hints" data-testid="etx-${slot.id}-kb-hints" aria-label="Keyboard shortcuts">
-          <span class="etx-kb-hint"><kbd class="etx-kbd">↑</kbd><kbd class="etx-kbd">↓</kbd><span>Jog wheel</span></span>
-          <span class="etx-kb-hint"><kbd class="etx-kbd">Enter</kbd><span>Jog enter</span></span>
-          <span class="etx-kb-hint"><kbd class="etx-kbd">←</kbd><kbd class="etx-kbd">→</kbd><span>Page prev / next</span></span>
-          <span class="etx-kb-hint"><kbd class="etx-kbd">Backspace</kbd><span>Return</span></span>
+        <div class="etx-kb-hints" data-testid="etx-${slot.id}-kb-hints" aria-label="${esc(lt("link_sim.kb_shortcuts"))}">
+          <span class="etx-kb-hint"><kbd class="etx-kbd">↑</kbd><kbd class="etx-kbd">↓</kbd><span>${esc(lt("link_sim.kb_jog_wheel"))}</span></span>
+          <span class="etx-kb-hint"><kbd class="etx-kbd">Enter</kbd><span>${esc(lt("link_sim.kb_jog_enter"))}</span></span>
+          <span class="etx-kb-hint"><kbd class="etx-kbd">←</kbd><kbd class="etx-kbd">→</kbd><span>${esc(lt("link_sim.kb_page_prev_next"))}</span></span>
+          <span class="etx-kb-hint"><kbd class="etx-kbd">Backspace</kbd><span>${esc(lt("link_sim.kb_return"))}</span></span>
         </div>
         ${
           IS_LINK_DEMO

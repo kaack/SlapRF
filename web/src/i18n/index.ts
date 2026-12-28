@@ -33,6 +33,7 @@ interface CompiledPhrasePattern {
   re: RegExp;
   varNames: string[];
   targetTemplate: string;
+  staticAnchorLen: number;
 }
 
 let currentPreference: LocalePreference = "auto";
@@ -164,9 +165,13 @@ function compilePhraseLookup(phrases?: Record<string, string>): {
       exact.set(en, tr);
       continue;
     }
-    // Compile parameterized phrase template (e.g. "Heat {n}" -> /^Heat (.+?)$/) when it contains static anchor text.
-    const staticText = en.replace(/\{[a-zA-Z0-9_]+\}/g, "").trim();
-    if (staticText.length < 3) continue;
+    // Compile parameterized phrase template (e.g. "Heat {n}" -> /^Heat (.+?)$/) only when it has
+    // distinctive static anchor text so generic glue like "{p0} for {p1}" never hijacks unrelated sentences.
+    const staticText = en.replace(/\{[a-zA-Z0-9_]+\}/g, "").replace(/\s+/g, " ").trim();
+    const startsWithVar = /^\{[a-zA-Z0-9_]+\}/.test(en);
+    const endsWithVar = /\{[a-zA-Z0-9_]+\}$/.test(en);
+    if (staticText.length < 4) continue;
+    if (startsWithVar && endsWithVar && staticText.length < 10) continue;
     const varNames: string[] = [];
     let regexStr = "^";
     let cursor = 0;
@@ -185,13 +190,14 @@ function compilePhraseLookup(phrases?: Record<string, string>): {
         re: new RegExp(regexStr),
         varNames,
         targetTemplate: tr,
+        staticAnchorLen: staticText.length,
       });
     } catch {
       // Ignore malformed pattern
     }
   }
-  // Prefer longer/more specific templates first.
-  patterns.sort((a, b) => b.targetTemplate.length - a.targetTemplate.length);
+  // Prefer templates with longer static anchor text first.
+  patterns.sort((a, b) => b.staticAnchorLen - a.staticAnchorLen);
   return { exact, patterns };
 }
 
@@ -246,7 +252,17 @@ export async function initI18n(opts?: {
   if (opts?.baseUrl) {
     bundleBaseUrl = opts.baseUrl;
   }
-  currentPreference = readStoredPreference();
+  const urlOverride = !opts?.respectDocLang ? readUrlLocaleOverride() : null;
+  if (urlOverride) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(LOCALE_STORAGE_KEY, urlOverride);
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  }
+  currentPreference = urlOverride ?? readStoredPreference();
   const docLang =
     opts?.respectDocLang && typeof document !== "undefined"
       ? document.documentElement.getAttribute("lang")
@@ -426,28 +442,52 @@ export function docsUrl(slugPath = ""): string {
   return `/docs/${meta.code}/${clean}`;
 }
 
-function translateKnownPhraseString(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length < 2) return null;
-  const exact = activePhraseMap.get(trimmed);
-  if (exact) {
-    const startIdx = raw.indexOf(trimmed);
-    const endIdx = startIdx + trimmed.length;
-    return raw.slice(0, startIdx) + exact + raw.slice(endIdx);
-  }
+function matchSinglePhrase(norm: string, depth = 0): string | null {
+  if (!norm || norm.length < 2) return null;
+  const exact = activePhraseMap.get(norm);
+  if (exact) return exact;
   for (const pat of activePhrasePatterns) {
-    const m = pat.re.exec(trimmed);
+    const m = pat.re.exec(norm);
     if (m) {
       let rendered = pat.targetTemplate;
       for (let i = 0; i < pat.varNames.length; i++) {
-        let argVal = m[i + 1] ?? "";
-        const subTr = activePhraseMap.get(argVal.trim());
+        let argVal = (m[i + 1] ?? "").trim();
+        const subTr = depth < 1 ? matchSinglePhrase(argVal, depth + 1) : activePhraseMap.get(argVal);
         if (subTr) argVal = subTr;
         rendered = rendered.split(`{${pat.varNames[i]}}`).join(argVal);
       }
+      return rendered;
+    }
+  }
+  return null;
+}
+
+function translateKnownPhraseString(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length < 2) return null;
+  const norm = trimmed.replace(/\s+/g, " ");
+  const direct = matchSinglePhrase(norm);
+  if (direct) {
+    const startIdx = raw.indexOf(trimmed);
+    const endIdx = startIdx + trimmed.length;
+    return raw.slice(0, startIdx) + direct + raw.slice(endIdx);
+  }
+  if (norm.includes(" · ")) {
+    const parts = norm.split(" · ");
+    let anyChanged = false;
+    const mapped = parts.map((seg) => {
+      const s = seg.trim();
+      const tr = matchSinglePhrase(s);
+      if (tr && tr !== s) {
+        anyChanged = true;
+        return tr;
+      }
+      return s;
+    });
+    if (anyChanged) {
       const startIdx = raw.indexOf(trimmed);
       const endIdx = startIdx + trimmed.length;
-      return raw.slice(0, startIdx) + rendered + raw.slice(endIdx);
+      return raw.slice(0, startIdx) + mapped.join(" · ") + raw.slice(endIdx);
     }
   }
   return null;

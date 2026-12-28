@@ -61,6 +61,7 @@ type testRunRecord struct {
 // Video, trace, and screenshot recording are always active for every UI test.
 type HarnessOptions struct {
 	Viewport          *playwright.Size
+	Locale            string
 	FullBootAnimation bool
 	StaticDemoMode    bool // Serves static _site (with slaprf.wasm + IndexedDB, no /v1/* Go backend)
 	DefaultRealMode   bool // Keep Portable server's factory default (Simulation OFF) instead of pre-enabling Simulation for test fixtures
@@ -335,13 +336,17 @@ func NewHarnessWithOptions(t *testing.T, opts HarnessOptions) *Harness {
 		Size: viewport,
 	}
 
-	ctx, err := suiteBrowser.NewContext(playwright.BrowserNewContextOptions{
+	ctxOpts := playwright.BrowserNewContextOptions{
 		BaseURL:     playwright.String(baseURL),
 		Viewport:    viewport,
 		ColorScheme: playwright.ColorSchemeDark,
 		RecordVideo: videoOpt,
 		Permissions: []string{"clipboard-read", "clipboard-write"},
-	})
+	}
+	if opts.Locale != "" {
+		ctxOpts.Locale = playwright.String(opts.Locale)
+	}
+	ctx, err := suiteBrowser.NewContext(ctxOpts)
 	if err != nil {
 		httpSrv.Close()
 		if pSrv != nil {

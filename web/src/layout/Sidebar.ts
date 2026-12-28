@@ -604,8 +604,8 @@ export class Sidebar extends Component {
     }
     if (demoDisclaimerBody) {
       demoDisclaimerBody.textContent = caps.localDetectedUrl
-        ? `Simulated in browser (${caps.localDetectedUrl} detected). Click to connect Server.`
-        : "Simulated in your browser. Click to connect a SlapRF Server for real hardware.";
+        ? t("nav.browser_demo_detected", { url: caps.localDetectedUrl })
+        : t("nav.browser_demo_for_real");
     }
 
     this.el.querySelectorAll<HTMLElement>("[data-sim-only]").forEach((a) => {

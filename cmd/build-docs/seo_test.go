@@ -64,3 +64,46 @@ func TestWriteRootRobotsTXT(t *testing.T) {
 		t.Fatalf("robots.txt must not advertise a root sitemap.xml:\n%s", robots)
 	}
 }
+
+func TestWriteRootRobotsTXT_MultilingualSitemapIndex(t *testing.T) {
+	dir := t.TempDir()
+	docsDir := filepath.Join(dir, "docs")
+	for _, lang := range []string{"en", "es"} {
+		if err := os.MkdirAll(filepath.Join(docsDir, lang), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enRaw := `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://slaprf.app/docs/</loc></url>
+  <url><loc>https://slaprf.app/docs/slaprf-link/</loc></url>
+</urlset>`
+	esRaw := `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://slaprf.app/docs/es/</loc></url>
+  <url><loc>https://slaprf.app/docs/es/slaprf-link/</loc></url>
+</urlset>`
+	idxRaw := `<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://slaprf.app/docs/en/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://slaprf.app/docs/es/sitemap.xml</loc></sitemap>
+</sitemapindex>`
+	if err := os.WriteFile(filepath.Join(docsDir, "en", "sitemap.xml"), []byte(enRaw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(docsDir, "es", "sitemap.xml"), []byte(esRaw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	docsSitemap := filepath.Join(docsDir, "sitemap.xml")
+	if err := os.WriteFile(docsSitemap, []byte(idxRaw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := WriteRootRobotsTXT(dir, docsSitemap, "https://slaprf.app")
+	if err != nil {
+		t.Fatalf("WriteRootRobotsTXT multilingual failed: %v", err)
+	}
+	if n != 4 {
+		t.Fatalf("expected 4 multilingual docs URLs, got %d", n)
+	}
+}
