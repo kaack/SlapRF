@@ -830,5 +830,19 @@ describe("core/theme, Sidebar & TopBar theme toggler, icons, and neutral control
       expect(Math.abs(normRect.left - peekRect.left) < 0.1).toBe(true);
       expect(Math.abs(normRect.right - peekRect.right) < 0.1).toBe(true);
     }
+
+    // Regression: drawers inside hidden cached views (.view[hidden]) must NOT lock document scrolling
+    const hiddenViewProbe = mountHtml(`
+      <div>
+        <div class="view view-pilots" hidden style="display:none">
+          <div class="pilot-dir-mobile-drawer-overlay">
+            <div class="pilot-dir-mobile-editor"></div>
+          </div>
+        </div>
+      </div>
+    `);
+    expect(getComputedStyle(document.documentElement).overflowY !== "hidden").toBe(true);
+    expect(getComputedStyle(document.body).overflowY !== "hidden").toBe(true);
+    hiddenViewProbe.remove();
   });
 });

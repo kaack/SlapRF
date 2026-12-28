@@ -584,8 +584,25 @@ export class AppShell extends Component {
       }
     };
 
+    const findVisibleBlockingOverlay = (selector: string): HTMLElement | null => {
+      const candidates = document.querySelectorAll<HTMLElement>(selector);
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (el.hidden || el.closest("[hidden]")) continue;
+        const st = window.getComputedStyle(el);
+        if (st.display === "none" || st.visibility === "hidden") continue;
+        return el;
+      }
+      return null;
+    };
+
     const onOutletPointerDown = (e: PointerEvent) => {
       this.finishSwipeSettleImmediately();
+      if (dragLock === "x" || dragStagePrepared || outlet.classList.contains("is-swipe-stage")) {
+        cleanupInteractiveDrag(true);
+      } else {
+        dragLock = "none";
+      }
       if (multiTouchTainted || activePointers.size > 1) {
         ignoredSwipe = true;
         activePointerId = null;
@@ -601,7 +618,7 @@ export class AppShell extends Component {
         return;
       }
       if (
-        document.querySelector(
+        findVisibleBlockingOverlay(
           ".modal-backdrop:not([hidden]), .slaprf-modal-backdrop:not([hidden]), .confirm-modal-backdrop:not([hidden]), .mobile-more-drawer-overlay:not([hidden]):not(.is-closing), .pilot-dir-mobile-drawer-overlay:not([hidden])"
         )
       ) {
@@ -998,7 +1015,7 @@ export class AppShell extends Component {
     };
 
     const onWindowTouchMove = (e: TouchEvent) => {
-      const openModalBackdrop = document.querySelector<HTMLElement>(
+      const openModalBackdrop = findVisibleBlockingOverlay(
         ".slaprf-modal-backdrop:not([hidden]):not(.is-closing), .confirm-modal-backdrop:not([hidden]):not(.is-closing), .modal-backdrop:not([hidden]):not(.is-closing), .mobile-more-drawer-overlay:not([hidden]):not(.is-closing), .pilot-dir-mobile-drawer-overlay:not([hidden]):not(.is-closing), .practice-pilot-drawer-overlay:not([hidden]):not(.is-closing), .device-conn-drawer-overlay:not([hidden]):not(.is-closing)"
       );
       if (
@@ -1064,10 +1081,27 @@ export class AppShell extends Component {
       }
     };
 
+    const onHostInterruptOrResume = () => {
+      twoFingerScrollState = null;
+      if (dragLock === "x" || dragStagePrepared || outlet.classList.contains("is-swipe-stage")) {
+        cleanupInteractiveDrag(true);
+      }
+      this.resetSwipeGestureState?.();
+      this.finishSwipeSettleImmediately();
+      this.scheduleIdleNeighborWarmup();
+    };
+
+    const onVisibilityChange = () => {
+      onHostInterruptOrResume();
+    };
+
     window.addEventListener("touchstart", onWindowTouchStart, { capture: true, passive: true });
     window.addEventListener("touchmove", onWindowTouchMove, { capture: true, passive: false });
     window.addEventListener("touchend", onWindowTouchEnd, { capture: true, passive: true });
     window.addEventListener("touchcancel", onWindowTouchEnd, { capture: true, passive: true });
+    window.addEventListener("blur", onHostInterruptOrResume);
+    window.addEventListener("slaprf:host-resume", onHostInterruptOrResume);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     this.onDispose(() => {
       window.removeEventListener("pointerdown", onWindowPointerDown, true);
@@ -1080,6 +1114,9 @@ export class AppShell extends Component {
       window.removeEventListener("touchmove", onWindowTouchMove, true);
       window.removeEventListener("touchend", onWindowTouchEnd, true);
       window.removeEventListener("touchcancel", onWindowTouchEnd, true);
+      window.removeEventListener("blur", onHostInterruptOrResume);
+      window.removeEventListener("slaprf:host-resume", onHostInterruptOrResume);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     });
   }
 

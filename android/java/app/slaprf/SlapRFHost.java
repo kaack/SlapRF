@@ -162,7 +162,7 @@ public final class SlapRFHost extends Activity {
     private TextureView gateCamPreviewView;
     private boolean gateCamUnderlayVisible = false;
     private boolean currentThemeDark = true;
-    private WebView webView;
+    private KeepAliveWebView webView;
     private View customVideoView;
     private WebChromeClient.CustomViewCallback customVideoCallback;
     private ValueCallback<Uri[]> pendingFileChooser;
@@ -180,6 +180,78 @@ public final class SlapRFHost extends Activity {
     private int latestTargetKbPx = 0;
     private boolean latestImeVisible = false;
     private int lastSysBarsBottom = 0;
+
+    /**
+     * WebView subclass that keeps background WebSocket & WASM announcer timers alive while occluded,
+     * while cleanly cancelling interrupted gesture-bar touches and pulsing a real INVISIBLE -> VISIBLE
+     * compositor surface re-bind on return so Chromium scroll/fling input never locks up on Android 16/17 / HyperOS.
+     */
+    private static final class KeepAliveWebView extends WebView {
+        private boolean spoofedVisibleWhileHidden = false;
+
+        KeepAliveWebView(Context context) {
+            super(context);
+        }
+
+        void cancelActiveTouchStream() {
+            try {
+                long now = SystemClock.uptimeMillis();
+                MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+                try {
+                    super.dispatchTouchEvent(cancel);
+                } finally {
+                    cancel.recycle();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            if (visibility == View.GONE || visibility == View.INVISIBLE) {
+                cancelActiveTouchStream();
+                spoofedVisibleWhileHidden = true;
+                // Keep WebAudio AudioContext (Piper neural announcer voices) and WS
+                // callbacks alive while SlapRF runs in the background or screen is off.
+                super.onWindowVisibilityChanged(View.VISIBLE);
+                return;
+            }
+            if (spoofedVisibleWhileHidden) {
+                spoofedVisibleWhileHidden = false;
+                // Force Chromium AwContents to see a real false -> true window visibility edge
+                // so SynchronousCompositor & GestureListenerManager re-bind to the recreated Surface.
+                super.onWindowVisibilityChanged(View.INVISIBLE);
+            }
+            super.onWindowVisibilityChanged(visibility);
+        }
+
+        void resyncTouchAndSurfaceOnResume() {
+            cancelActiveTouchStream();
+            if (spoofedVisibleWhileHidden) {
+                spoofedVisibleWhileHidden = false;
+                super.onWindowVisibilityChanged(View.INVISIBLE);
+                super.onWindowVisibilityChanged(View.VISIBLE);
+            }
+            try {
+                onResume();
+                resumeTimers();
+            } catch (Throwable ignored) {
+            }
+            setFocusable(true);
+            setFocusableInTouchMode(true);
+            requestFocus();
+            requestLayout();
+            invalidate();
+            post(() -> {
+                try {
+                    requestLayout();
+                    invalidate();
+                    evaluateJavascript("window.dispatchEvent(new CustomEvent('slaprf:host-resume'));", null);
+                } catch (Throwable ignored) {
+                }
+            });
+        }
+    }
 
     private float physicalToCssPx(int kbPhysicalPx) {
         if (kbPhysicalPx <= 0) {
@@ -994,18 +1066,7 @@ public final class SlapRFHost extends Activity {
 
         try {
             SlapRFApp.step(this, "BEFORE new WebView");
-            webView = new WebView(this) {
-                @Override
-                protected void onWindowVisibilityChanged(int visibility) {
-                    if (visibility != View.GONE && visibility != View.INVISIBLE) {
-                        super.onWindowVisibilityChanged(visibility);
-                    } else {
-                        // Keep WebAudio AudioContext (Piper neural announcer voices) and WS
-                        // callbacks alive while SlapRF runs in the background or screen is off.
-                        super.onWindowVisibilityChanged(View.VISIBLE);
-                    }
-                }
-            };
+            webView = new KeepAliveWebView(this);
             webView.setBackgroundColor(DARK_BG);
             if (Build.VERSION.SDK_INT >= 26) {
                 // Keep WASM neural VITS worker & WebSocket dispatcher on top-app performance cores even when occluded
@@ -1017,7 +1078,7 @@ public final class SlapRFHost extends Activity {
             ws.setDatabaseEnabled(true);
             ws.setMediaPlaybackRequiresUserGesture(false);
             ws.setAllowFileAccess(false);
-            ws.setAllowContentAccess(false);
+            ws.setAllowContentAccess(true);
             ws.setSupportZoom(false);
             ws.setBuiltInZoomControls(false);
             ws.setDisplayZoomControls(false);
@@ -1394,15 +1455,39 @@ public final class SlapRFHost extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        activeImeAnimations = 0;
+        compositorDrivenImeAnim = false;
+        if (webView != null) {
+            webView.cancelActiveTouchStream();
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         activeActivity = this;
+        if (webView != null) {
+            webView.resyncTouchAndSurfaceOnResume();
+        }
+        if (rootLayout != null && Build.VERSION.SDK_INT >= 20) {
+            rootLayout.requestApplyInsets();
+        }
         try {
             GateCamShim.setActivity(this);
             if (gateCamDesiredEnabled && hasGateCamPermission()) {
                 GateCamShim.startCameraIfReady();
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && webView != null) {
+            webView.resyncTouchAndSurfaceOnResume();
         }
     }
 
