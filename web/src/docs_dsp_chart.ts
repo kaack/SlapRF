@@ -1,8 +1,11 @@
+import { initI18n, installDomI18nObserver, translateDomSubtree } from "./i18n";
 import { DspFilterChart } from "./widgets/DspFilterChart";
 import { RadioScheduleChart, TdmaSlotChart } from "./widgets/RadioScheduleChart";
 import { SweepPingPongChart } from "./widgets/SweepPingPongChart";
 
-function mountDocsDspCharts(): void {
+async function mountDocsDspCharts(): Promise<void> {
+  await initI18n({ baseUrl: "/docs/i18n", respectDocLang: true });
+  installDomI18nObserver(document.body);
   const hosts = document.querySelectorAll<HTMLElement>("[data-slaprf-dsp-chart]");
   hosts.forEach((host) => {
     if (host.dataset.mounted === "1") return;
@@ -10,6 +13,7 @@ function mountDocsDspCharts(): void {
     new DspFilterChart(host, {
       title: host.dataset.chartTitle || "How SlapRF Times a Gate Pass",
     });
+    translateDomSubtree(host);
   });
 
   const radioHosts = document.querySelectorAll<HTMLElement>("[data-slaprf-radio-chart]");
@@ -25,6 +29,7 @@ function mountDocsDspCharts(): void {
       title: host.dataset.chartTitle || "One Radio Taking Turns: 20 ms Cycle",
       fixedMode,
     });
+    translateDomSubtree(host);
   });
 
   const tdmaHosts = document.querySelectorAll<HTMLElement>("[data-slaprf-tdma-chart]");
@@ -34,6 +39,7 @@ function mountDocsDspCharts(): void {
     new TdmaSlotChart(host, {
       title: host.dataset.chartTitle || "Zoomed In: 3.0 ms Spoke TDMA Window (7.0 to 10.0 ms)",
     });
+    translateDomSubtree(host);
   });
 
   const sweepHosts = document.querySelectorAll<HTMLElement>("[data-slaprf-sweep-chart]");
@@ -43,11 +49,12 @@ function mountDocsDspCharts(): void {
     new SweepPingPongChart(host, {
       title: host.dataset.chartTitle || "4-Pilot Heat: Inside One 7.0 ms 5.8 GHz Sweep",
     });
+    translateDomSubtree(host);
   });
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", mountDocsDspCharts);
+  document.addEventListener("DOMContentLoaded", () => void mountDocsDspCharts());
 } else {
-  mountDocsDspCharts();
+  void mountDocsDspCharts();
 }

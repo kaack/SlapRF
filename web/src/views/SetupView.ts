@@ -1,4 +1,6 @@
 import { Component } from "../core/component";
+import { th } from "../i18n";
+import { handleLocaleSelectChange, renderLocaleSelectOptionsHtml } from "../i18n/switcher";
 import { Announcer } from "../services/announcer";
 import {
   AiAssistantService,
@@ -74,10 +76,30 @@ export class SetupView extends Component {
 
     el.innerHTML = `
       <div class="settings">
+        <section class="settings-section" data-section-anchor="language">
+          <div class="settings-intro">
+            <h2>${th("common.language")}</h2>
+            <p>${th("setup.language.section_desc")}</p>
+          </div>
+          <div class="card" data-slot="language-card">
+            <div class="option-row">
+              <div>
+                <div class="option-title">${th("setup.language.card_title")}</div>
+                <div class="option-sub">${th("setup.language.card_desc")}</div>
+              </div>
+              <div class="option-actions">
+                <select class="input" data-locale-select="full" data-testid="setup-locale-select" aria-label="${th("setup.language.card_title")}">
+                  ${renderLocaleSelectOptionsHtml("full")}
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="settings-section" data-section-anchor="datasource">
           <div class="settings-intro">
-            <h2>Datasource</h2>
-            <p data-datasource-intro-copy>Choose between standalone Demo mode and a SlapRF Server backend, or toggle track simulation.</p>
+            <h2>${th("setup.datasource.title")}</h2>
+            <p data-datasource-intro-copy>${th("setup.datasource.desc")}</p>
           </div>
           <div class="settings-cards" data-slot="source"></div>
         </section>
@@ -193,6 +215,9 @@ export class SetupView extends Component {
       </div>`;
 
     this.listen(el, "change", (e) => {
+      if (handleLocaleSelectChange(e.target)) {
+        return;
+      }
       const input = (e.target as HTMLElement).closest<HTMLInputElement>("input[data-action='toggle-developer-mode']");
       if (input) {
         this.developerMode = input.checked;
@@ -294,7 +319,7 @@ export class SetupView extends Component {
     }
 
     this.el.querySelectorAll<HTMLElement>(".settings-section").forEach((sec) => {
-      if (sec.dataset.sectionAnchor === "datasource") return;
+      if (sec.dataset.sectionAnchor === "datasource" || sec.dataset.sectionAnchor === "language") return;
       sec.classList.toggle("is-server-locked", lockedOut);
       (sec as HTMLElement & { inert?: boolean }).inert = lockedOut;
       if (lockedOut) {

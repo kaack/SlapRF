@@ -35,23 +35,41 @@ common:
   change_language: Cambiar idioma
 
 boot:
+  subtitle: Cronómetro FPV de sectores 5.8 GHz
+  loading_bundle: Cargando paquete de la aplicación…
   initializing: Inicializando SlapRF...
+  initializing_ui: Inicializando componentes de la interfaz…
   starting_engine: Iniciando motor de cronometraje...
   loading_workspace: Cargando espacio de trabajo...
-  sign_in_title: Iniciar sesión en SlapRF
-  sign_in_subtitle: Introduce tus credenciales para acceder a este servidor de cronometraje.
+  calibrating_channels: Calibrando canales Raceband R1-R8 de 5.8 GHz…
+  syncing_telemetry: Sincronizando telemetría de portales Hub + Spoke…
+  track_armed_ready: Pista armada · Listo
+  reclaiming_session: Recuperando sesión activa…
+  tab_conflict_title: SlapRF ya está abierto en otra pestaña
+  tab_conflict_desc: Cambia a tu pestaña abierta de SlapRF para continuar, o continúa en esta pestaña (la otra se pausará).
+  session_moved_title: La sesión se movió a otra pestaña de SlapRF
+  session_moved_desc: SlapRF está activo en otra pestaña. Cambia a esa pestaña para continuar, o continúa aquí para desactivar la otra.
+  continue_here_btn: Continuar en esta pestaña
+  try_reconnecting_btn: Intentar reconectar
+  go_to_settings_btn: Ir a Ajustes
+  sign_in_title: Autenticación requerida
+  sign_in_subtitle: Introduce tu usuario y contraseña para iniciar sesión en SlapRF.
   username: Usuario
   password: Contraseña
-  remember_me: Recordar en este dispositivo
+  remember_me: Recordarme en este dispositivo
   sign_in_btn: Iniciar sesión
-  disable_demo_auth: Desactivar bloqueo con contraseña de demostración
+  signing_in_btn: Iniciando sesión…
+  disable_demo_auth: Desactivar autenticación (demo)
+  enter_both_error: Introduce usuario y contraseña.
+  saved_creds_expired: Las credenciales guardadas ya no son válidas. Inicia sesión de nuevo.
   invalid_credentials: Usuario o contraseña incorrectos.
   connection_lost_title: Se perdió la conexión con el servidor SlapRF
-  connection_lost_body: Reconectando automáticamente, o vuelve al modo Demo en el navegador.
+  connection_lost_body: "No es posible conectar con el servidor SlapRF ({url}). Verifica que esté en ejecución y vuelve a intentarlo o abre Ajustes."
 
 nav:
   collapse_sidebar: Contraer navegación lateral
   expand_sidebar: Expandir navegación lateral
+  show_main_navigation: Mostrar navegación principal
   main_navigation: Navegación principal
   more: Más
   more_navigation: Más opciones de navegación
@@ -60,21 +78,37 @@ nav:
   browser_demo_body: Simulado en tu navegador. Conecta un servidor SlapRF en Origen de datos para cronometrar hardware real.
   browser_demo_short: Simulado en tu navegador. Haz clic para conectar un servidor SlapRF.
   routes:
-    races: Carreras
+    races: Carrera
+    races_sub: Crea y etiqueta carreras, personaliza rondas y brackets, y opera Control de Carrera
     practice: Práctica
+    practice_sub: Crea y etiqueta sesiones de práctica, asigna pilotos y revisa vueltas y parciales
     pilots: Pilotos
-    pilot: Analítica de piloto
-    network: Timers y Red
-    radio_link: SlapRF Link
+    pilots_sub: Directorio maestro de pilotos, pronunciación fonética, canales predeterminados y umbrales RF
+    pilot: Analítica
+    pilot_sub: Selecciona vueltas y analiza dónde se ganó o perdió tiempo
+    network: Red
+    network_sub: Conecta tu timer Hub o Spoke por USB-C, inspecciona la red de 2.4 GHz y gestiona los canales de 5.8 GHz
+    radio_link: Radio Link
+    radio_link_sub: Radios EdgeTX conectadas por Wi-Fi local, alertas hápticas y mensajes prioritarios a pilotos
     poe: Puente PoE
-    flasher: Flasheador Web
+    poe_sub: Inspecciona el enlace Ethernet, configura DHCP o IPv4 estática, velocidad USB-A y reinicia tu Puente PoE ESP32-P4
+    flasher: Flasheador
+    flasher_sub: Flashea o lee timers Seeed XIAO ESP32-C5 por USB directamente desde el navegador
     sim: Simulador
-    debug: Señales e IA
+    sim_sub: Pilotos simulados, baterías 6S, accidentes, caminatas de recuperación en pista y timers XIAO
+    debug: Depuración
+    debug_sub: "Diagnósticos SDR 5.8 GHz: autoprueba de hardware, grabador de señal a 50 Hz, analizador de espectro, cascada y consola serie"
     gatecam: GateCam
-    laprf_emulator: Emulador LapRF
+    gatecam_sub: Verificación óptica de alta velocidad en meta, seguimiento de trayectorias y precisión sincronizada RF vs video
+    laprf_emulator: LapRF
+    laprf_emulator_title: Emulador LapRF
+    laprf_emulator_sub: Emula un timer ImmersionRC LapRF 8-Way sobre TCP :5403 para clientes externos de cronometraje
     tutorials: Tutoriales
+    tutorials_sub: Guías en video de menos de 5 minutos para aprender a usar SlapRF
     setup: Ajustes
+    setup_sub: Reglas de cronometraje, locutor, emulador LapRF, origen de datos y persistencia
     about: Acerca de
+    about_sub: Información de versión, autor, repositorio en GitHub, soporte y términos de doble licencia
 
 setup:
   language:

@@ -22,6 +22,7 @@ import {
 import { SectionAnchorTracker } from "../core/section_anchors";
 import { scanSettingsIntroCollapse } from "../core/settings_intro";
 import { scanTableScrollIndicators } from "../core/table_scroll";
+import { subscribeLocale, translateDomSubtree } from "../i18n";
 import { Announcer } from "../services/announcer";
 import { ApiClient } from "../services/api_client";
 import {
@@ -125,6 +126,25 @@ export class AppShell extends Component {
     this.onDispose(onSidebarCollapsedChange(syncSidebarCollapsed));
 
     this.onDispose(router.subscribe((route) => this.show(route)));
+    this.onDispose(
+      subscribeLocale(() => {
+        this.cancelIdleNeighborWarmup();
+        this.finishSwipeSettleImmediately();
+        const savedY = typeof window !== "undefined" ? window.scrollY : 0;
+        const curRoute = this.activeRouteId ?? this.router.route;
+        for (const entry of this.mountedViews.values()) {
+          entry.view.destroy();
+          entry.host.remove();
+        }
+        this.mountedViews.clear();
+        this.activeRouteId = null;
+        this.show(curRoute);
+        translateDomSubtree(this.el);
+        if (typeof window !== "undefined") {
+          window.scrollTo(0, savedY);
+        }
+      })
+    );
     this.onDispose(
       onRacesTopBarContextChange(() => {
         const nextTab = getRacesTopBarContext().tab;

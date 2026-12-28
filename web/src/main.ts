@@ -5,6 +5,14 @@ import { installSettingsIntroCollapse } from "./core/settings_intro";
 import { installTableScrollIndicators } from "./core/table_scroll";
 import { getAppTheme, initAppTheme, setAppTheme, subscribeAppTheme } from "./core/theme";
 import { installWakeLock } from "./core/wake_lock";
+import {
+  initI18n,
+  installDomI18nObserver,
+  subscribeLocale,
+  t,
+  translateDomSubtree,
+} from "./i18n";
+import { handleLocaleSelectChange, syncLocaleSelectsInRoot } from "./i18n/switcher";
 import { AppShell } from "./layout/AppShell";
 import { Announcer } from "./services/announcer";
 import { sharedAiAssistantService } from "./services/ai_assistant_service";
@@ -124,6 +132,7 @@ async function waitForBootAuthentication(caps: RuntimeCapabilities): Promise<voi
     const tpl = document.getElementById("slaprf-boot-auth-tpl") as HTMLTemplateElement | null;
     if (form && tpl && !form.querySelector("#slaprf-boot-auth-user")) {
       form.replaceChildren(tpl.content.cloneNode(true));
+      translateDomSubtree(form);
     }
     const userIn = document.getElementById("slaprf-boot-auth-user") as HTMLInputElement | null;
     const passIn = document.getElementById("slaprf-boot-auth-pass") as HTMLInputElement | null;
@@ -161,9 +170,21 @@ async function waitForBootAuthentication(caps: RuntimeCapabilities): Promise<voi
     }
     const syncThemeLabel = () => {
       if (!themeToggleBtn) return;
-      themeToggleBtn.textContent = getAppTheme() === "light" ? "Dark theme" : "Light theme";
+      themeToggleBtn.textContent =
+        getAppTheme() === "light" ? t("common.dark_theme") : t("common.light_theme");
     };
     syncThemeLabel();
+    syncLocaleSelectsInRoot(loader);
+    const bootLangSel = document.getElementById("slaprf-boot-auth-lang") as HTMLSelectElement | null;
+    const onBootLangChange = (ev: Event) => {
+      handleLocaleSelectChange(ev.target);
+    };
+    bootLangSel?.addEventListener("change", onBootLangChange);
+    const unsubBootLocale = subscribeLocale(() => {
+      translateDomSubtree(loader);
+      syncThemeLabel();
+      syncLocaleSelectsInRoot(loader);
+    });
     const onThemeToggle = () => {
       const next = getAppTheme() === "light" ? "dark" : "light";
       setAppTheme(next);
@@ -239,6 +260,8 @@ async function waitForBootAuthentication(caps: RuntimeCapabilities): Promise<voi
         if (themeToggleBtn) {
           themeToggleBtn.removeEventListener("click", onThemeToggle);
         }
+        bootLangSel?.removeEventListener("change", onBootLangChange);
+        unsubBootLocale();
         deactivateBootAuthForm();
         loader.classList.remove("is-auth-required");
         resolve();
@@ -374,6 +397,10 @@ async function bootstrap(): Promise<void> {
   if (!root) throw new Error("Missing #app root element");
   root.hidden = true;
 
+  await initI18n({ baseUrl: "./i18n" });
+  installDomI18nObserver(document.body);
+  syncLocaleSelectsInRoot(document);
+
   let displacedCleanup: (() => void) | null = null;
 
   setBootStatus("Detecting SlapRF engine…", 12);
@@ -448,7 +475,7 @@ async function bootstrap(): Promise<void> {
   }
 
   root.hidden = false;
-  setBootStatus("Initializing UI components…", 18);
+  setBootStatus(t("boot.initializing_ui"), 18);
   installCustomSelects();
   installMobileKeyboardShift();
   installTableScrollIndicators();
@@ -529,14 +556,14 @@ async function bootstrap(): Promise<void> {
   const remainingMs = fastBoot ? 0 : Math.max(0, MIN_BOOT_LOADER_MS - elapsedMs);
   if (remainingMs > 0) {
     const stepMs = remainingMs / 3;
-    setBootStatus("Calibrating 5.8 GHz Raceband R1–R8 channels…", 86);
+    setBootStatus(t("boot.calibrating_channels"), 86);
     await sleep(stepMs);
-    setBootStatus("Synchronizing Hub + Spoke gate telemetry…", 94);
+    setBootStatus(t("boot.syncing_telemetry"), 94);
     await sleep(stepMs);
-    setBootStatus("Track armed · Ready", 100);
+    setBootStatus(t("boot.track_armed_ready"), 100);
     await sleep(stepMs);
   } else {
-    setBootStatus("Track armed · Ready", 100);
+    setBootStatus(t("boot.track_armed_ready"), 100);
     if (!fastBoot) {
       await sleep(260);
     }

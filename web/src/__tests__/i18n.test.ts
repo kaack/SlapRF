@@ -55,14 +55,14 @@ describe("i18n YAML runtime & DOM localization", () => {
     expect(getLocalePreference()).toBe("es");
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("es");
     expect(document.documentElement.lang).toBe("es");
-    expect(t("nav.routes.races")).toBe("Carreras");
+    expect(t("nav.routes.races")).toBe("Carrera");
     expect(t("nav.routes.setup")).toBe("Ajustes");
     expect(docsUrl("slaprf-link/")).toBe("/docs/es/slaprf-link/");
 
     await setLocale("en");
     expect(getActiveLocale()).toBe("en");
     expect(document.documentElement.lang).toBe("en");
-    expect(t("nav.routes.races")).toBe("Races");
+    expect(t("nav.routes.races")).toBe("Race");
     expect(docsUrl("slaprf-link/")).toBe("/docs/slaprf-link/");
   });
 

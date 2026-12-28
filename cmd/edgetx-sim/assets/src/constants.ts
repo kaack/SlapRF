@@ -130,6 +130,7 @@ export const ICONS = {
   trash:        (s = 14) => svgIcon(`<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/>`, s),
   pencil:       (s = 15) => svgIcon(`<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>`, s),
   check:        (s = 15) => svgIcon(`<path d="M20 6 9 17l-5-5"/>`, s),
+  globe:        (s = 14) => svgIcon(`<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>`, s),
 };
 
 // Authentic hardware 5x7 SSD1306 / ST7565 / EdgeTX 1-bit pixel font (ASCII 32..126, 5 columns x 7 rows, bit 0 = top row)

@@ -1,3 +1,4 @@
+import { t, TranslationKey } from "../i18n";
 import { capabilitiesSnapshot } from "../services/capabilities";
 import { handsetIcon } from "../types/radio_link";
 import { icons } from "./icons";
@@ -440,119 +441,47 @@ export interface RouteMeta {
   hiddenFromNav?: boolean;
 }
 
+function defRoute(
+  id: RouteId,
+  labelKey: TranslationKey,
+  titleKey: TranslationKey,
+  subKey: TranslationKey,
+  icon: () => string,
+  flags?: Partial<Pick<RouteMeta, "simOnly" | "gatecamOnly" | "laprfEmulatorOnly" | "poeBridgeOnly" | "radioLinkOnly" | "hiddenFromNav">>
+): RouteMeta {
+  return {
+    id,
+    get label() {
+      return t(labelKey);
+    },
+    get title() {
+      return t(titleKey);
+    },
+    get subtitle() {
+      return t(subKey);
+    },
+    icon,
+    ...flags,
+  };
+}
+
 /** One flat level: each section of the app is a single page. */
 export const ROUTES: RouteMeta[] = [
-  {
-    id: "races",
-    label: "Race",
-    title: "Race",
-    subtitle: "Create & tag races, customize rounds & brackets, and run Race Control",
-    icon: () => icons.trophy(20),
-  },
-  {
-    id: "practice",
-    label: "Practice",
-    title: "Practice",
-    subtitle: "Create & tag practice sessions, assign pilots, and review recorded laps & section splits",
-    icon: () => icons.flag(20),
-  },
-  {
-    id: "pilots",
-    label: "Pilots",
-    title: "Pilots",
-    subtitle: "Master directory of known pilots, phonetic callouts, default channels, and RF thresholds",
-    icon: () => icons.pilot(20),
-  },
-  {
-    id: "gatecam",
-    label: "GateCam",
-    title: "GateCam",
-    subtitle: "High-speed optical start-gate verification, trajectory tracking, and synchronized RF-vs-video accuracy",
-    icon: () => icons.camera(20),
-    gatecamOnly: true,
-  },
-  {
-    id: "pilot",
-    label: "Analytics",
-    title: "Analytics",
-    subtitle: "Pick laps and see where time was won and lost",
-    icon: () => icons.chart(20),
-    hiddenFromNav: true,
-  },
-  {
-    id: "laprf-emulator",
-    label: "LapRF",
-    title: "LapRF Emulator",
-    subtitle: "Emulate an ImmersionRC LapRF 8-Way timer over TCP :5403 for external race timing clients",
-    icon: () => icons.timer(20),
-    laprfEmulatorOnly: true,
-  },
-  {
-    id: "sim",
-    label: "Simulator",
-    title: "Simulator",
-    subtitle: "Simulated pilots, 6S flight packs, crashes, track recovery walks, and XIAO timers",
-    icon: () => icons.zap(20),
-    simOnly: true,
-  },
-  {
-    id: "network",
-    label: "Network",
-    title: "Network",
-    subtitle: "Connect to your Hub or Spoke timer over USB-C, inspect the 2.4 GHz network, and manage monitored 5.8 GHz channels",
-    icon: () => icons.wifi(20),
-  },
-  {
-    id: "radio-link",
-    label: "Radio Link",
-    title: "Radio Link",
-    subtitle: "Live EdgeTX handsets on local Wi-Fi, haptic buzz cues, and priority pilot messaging",
-    icon: () => handsetIcon(20),
-    radioLinkOnly: true,
-  },
-  {
-    id: "poe",
-    label: "PoE Bridge",
-    title: "PoE Bridge",
-    subtitle: "Inspect Ethernet link status, configure DHCP or static IPv4, set USB-A baud rate & control lines, and reboot your ESP32-P4 PoE Bridge",
-    icon: () => icons.plug(20),
-    poeBridgeOnly: true,
-  },
-  {
-    id: "flasher",
-    label: "Flasher",
-    title: "Flasher",
-    subtitle: "Flash or read Seeed XIAO ESP32-C5 timers over USB directly from the browser",
-    icon: () => icons.cpu(20),
-  },
-  {
-    id: "debug",
-    label: "Debug",
-    title: "Debug",
-    subtitle: "5.8 GHz SDR diagnostics: hardware self-test, 50 Hz signal recorder, spectrum analyzer, waterfall, and serial console",
-    icon: () => icons.bug(20),
-  },
-  {
-    id: "setup",
-    label: "Settings",
-    title: "Settings",
-    subtitle: "Timing rules, announcer, LapRF emulator, data source, and persistence",
-    icon: () => icons.sliders(20),
-  },
-  {
-    id: "tutorials",
-    label: "Tutorials",
-    title: "Tutorials",
-    subtitle: "Short under-5-minute video guides for learning how to use SlapRF",
-    icon: () => icons.video(20),
-  },
-  {
-    id: "about",
-    label: "About",
-    title: "About",
-    subtitle: "Version info, author, GitHub repository, support, and dual-license terms",
-    icon: () => icons.about(20),
-  },
+  defRoute("races", "nav.routes.races", "nav.routes.races", "nav.routes.races_sub", () => icons.trophy(20)),
+  defRoute("practice", "nav.routes.practice", "nav.routes.practice", "nav.routes.practice_sub", () => icons.flag(20)),
+  defRoute("pilots", "nav.routes.pilots", "nav.routes.pilots", "nav.routes.pilots_sub", () => icons.pilot(20)),
+  defRoute("gatecam", "nav.routes.gatecam", "nav.routes.gatecam", "nav.routes.gatecam_sub", () => icons.camera(20), { gatecamOnly: true }),
+  defRoute("pilot", "nav.routes.pilot", "nav.routes.pilot", "nav.routes.pilot_sub", () => icons.chart(20), { hiddenFromNav: true }),
+  defRoute("laprf-emulator", "nav.routes.laprf_emulator", "nav.routes.laprf_emulator_title", "nav.routes.laprf_emulator_sub", () => icons.timer(20), { laprfEmulatorOnly: true }),
+  defRoute("sim", "nav.routes.sim", "nav.routes.sim", "nav.routes.sim_sub", () => icons.zap(20), { simOnly: true }),
+  defRoute("network", "nav.routes.network", "nav.routes.network", "nav.routes.network_sub", () => icons.wifi(20)),
+  defRoute("radio-link", "nav.routes.radio_link", "nav.routes.radio_link", "nav.routes.radio_link_sub", () => handsetIcon(20), { radioLinkOnly: true }),
+  defRoute("poe", "nav.routes.poe", "nav.routes.poe", "nav.routes.poe_sub", () => icons.plug(20), { poeBridgeOnly: true }),
+  defRoute("flasher", "nav.routes.flasher", "nav.routes.flasher", "nav.routes.flasher_sub", () => icons.cpu(20)),
+  defRoute("debug", "nav.routes.debug", "nav.routes.debug", "nav.routes.debug_sub", () => icons.bug(20)),
+  defRoute("setup", "nav.routes.setup", "nav.routes.setup", "nav.routes.setup_sub", () => icons.sliders(20)),
+  defRoute("tutorials", "nav.routes.tutorials", "nav.routes.tutorials", "nav.routes.tutorials_sub", () => icons.video(20)),
+  defRoute("about", "nav.routes.about", "nav.routes.about", "nav.routes.about_sub", () => icons.about(20)),
 ];
 
 const ROUTE_STORAGE_KEY = "slaprf.ui.route.v1";

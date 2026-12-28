@@ -25,6 +25,136 @@ import type { SimState, SlotId, ThemeMode } from "./types";
 // ===================== Studio Application Controller =====================
 
 const IS_LINK_DEMO = isLinkDemoRoute();
+const LOCALE_STORAGE_KEY = "slaprf.ui.locale.v1";
+const LINK_SUPPORTED_LOCALES = [
+  { code: "en", nativeName: "English", shortCode: "EN" },
+  { code: "es", nativeName: "Español", shortCode: "ES" },
+] as const;
+type LinkLocaleCode = "en" | "es";
+type LinkLocalePref = "auto" | LinkLocaleCode;
+
+const LINK_EN_FALLBACK: Record<string, string> = {
+  "common.change_language": "Change language",
+  "link_sim.page_title": "SlapRF Link · Interactive Radio Demo",
+  "link_sim.demo_engine_active": "Demo engine active",
+  "link_sim.synced_slaprf_tab": "Synced · SlapRF tab",
+  "link_sim.connected_local_server": "Local SlapRF server",
+  "link_sim.starting_demo_engine": "Starting demo engine…",
+  "link_sim.open_slaprf": "Open SlapRF",
+  "link_sim.beeps": "Beeps",
+  "link_sim.muted": "Muted",
+  "link_sim.toggle_beeps": "Toggle WebAudio radio beeps",
+  "link_sim.restart": "Restart",
+  "link_sim.restart_title": "Restart SlapRF Link Lua app",
+  "link_sim.switch_theme": "Switch Dark / Light theme",
+  "link_sim.wipe_radio": "Wipe radio",
+  "link_sim.wipe_radio_title": "Wipe saved Wi-Fi, synced ExpressLRS UID, SD card state, and pilot pairing on this radio",
+  "link_sim.transmitter": "Transmitter",
+  "link_sim.pilot": "Pilot",
+  "link_sim.elrs_binding_phrase": "ELRS Binding Phrase",
+  "link_sim.unpaired_custom": "Unpaired / Custom",
+  "link_sim.tag_director": "director",
+  "link_sim.tag_unpaired": "unpaired",
+};
+
+let linkLocalePref: LinkLocalePref = "auto";
+let linkActiveLocale: LinkLocaleCode = "en";
+const linkLoadedCatalogs = new Map<LinkLocaleCode, Record<string, string>>();
+
+function detectLinkBrowserLocale(): LinkLocaleCode {
+  const list =
+    typeof navigator !== "undefined"
+      ? navigator.languages && navigator.languages.length > 0
+        ? navigator.languages
+        : navigator.language
+          ? [navigator.language]
+          : []
+      : [];
+  for (const tag of list) {
+    const base = String(tag || "").trim().toLowerCase().split(/[-_]/)[0];
+    if (base === "es") return "es";
+    if (base === "en") return "en";
+  }
+  return "en";
+}
+
+function resolveLinkLocale(pref: LinkLocalePref): LinkLocaleCode {
+  try {
+    const ql = new URLSearchParams(window.location.search).get("lang");
+    if (ql) {
+      const b = ql.trim().toLowerCase().split(/[-_]/)[0];
+      if (b === "es") return "es";
+      if (b === "en") return "en";
+    }
+  } catch (_) {}
+  if (pref === "en" || pref === "es") return pref;
+  return detectLinkBrowserLocale();
+}
+
+async function loadLinkLocaleCatalog(locale: LinkLocaleCode): Promise<void> {
+  if (locale === "en" || linkLoadedCatalogs.has(locale)) return;
+  for (const candidate of [`./i18n/${locale}.json`, `/i18n/${locale}.json`]) {
+    try {
+      const res = await fetch(candidate, { cache: "no-cache" });
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data && typeof data.messages === "object") {
+        const flat: Record<string, string> = {};
+        for (const [k, v] of Object.entries(data.messages)) {
+          if (typeof v === "string") flat[k] = v;
+        }
+        linkLoadedCatalogs.set(locale, flat);
+        return;
+      }
+    } catch (_) {}
+  }
+}
+
+async function initLinkI18n(): Promise<void> {
+  try {
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (saved === "en" || saved === "es" || saved === "auto") {
+      linkLocalePref = saved;
+    }
+  } catch (_) {}
+  linkActiveLocale = resolveLinkLocale(linkLocalePref);
+  await loadLinkLocaleCatalog(linkActiveLocale);
+  document.documentElement.lang = linkActiveLocale;
+  if (IS_LINK_DEMO) {
+    document.title = lt("link_sim.page_title");
+  }
+}
+
+async function setLinkLocale(pref: LinkLocalePref): Promise<void> {
+  linkLocalePref = pref;
+  try {
+    localStorage.setItem(LOCALE_STORAGE_KEY, pref);
+  } catch (_) {}
+  linkActiveLocale = resolveLinkLocale(pref);
+  await loadLinkLocaleCatalog(linkActiveLocale);
+  document.documentElement.lang = linkActiveLocale;
+  if (IS_LINK_DEMO) {
+    document.title = lt("link_sim.page_title");
+  }
+}
+
+function lt(key: string): string {
+  if (linkActiveLocale !== "en") {
+    const hit = linkLoadedCatalogs.get(linkActiveLocale)?.[key];
+    if (hit) return hit;
+  }
+  return LINK_EN_FALLBACK[key] ?? key;
+}
+
+function renderLinkLocaleOptionsHtml(): string {
+  const det = detectLinkBrowserLocale().toUpperCase();
+  const autoLbl = `Auto (${det})`;
+  const opts = [`<option value="auto" ${linkLocalePref === "auto" ? "selected" : ""}>${esc(autoLbl)}</option>`];
+  for (const l of LINK_SUPPORTED_LOCALES) {
+    opts.push(`<option value="${l.code}" ${linkLocalePref === l.code ? "selected" : ""}>${esc(l.nativeName)}</option>`);
+  }
+  return opts.join("");
+}
 
 const state: SimState = {
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
@@ -351,14 +481,14 @@ function resolveSlotPilotValue(slot: SimState["slots"]["A"]): string {
 function renderPilotOptionsHtml(slot: SimState["slots"]["A"]): string {
   const selectedVal = resolveSlotPilotValue(slot);
   const opts: string[] = [
-    `<option value="" ${selectedVal === "" ? "selected" : ""}>Unpaired / Custom</option>`,
+    `<option value="" ${selectedVal === "" ? "selected" : ""}>${esc(lt("link_sim.unpaired_custom"))}</option>`,
   ];
   for (const p of state.pilots) {
     const val = String(p.slotIndex);
     const hasUid = resolvePilotUid(p).length === 12;
     const tags: string[] = [];
-    if (p.isDirector) tags.push("director");
-    if (!hasUid) tags.push("unpaired");
+    if (p.isDirector) tags.push(lt("link_sim.tag_director"));
+    if (!hasUid) tags.push(lt("link_sim.tag_unpaired"));
     const lbl = tags.length > 0 ? `${p.callsign} (${tags.join(", ")})` : p.callsign;
     opts.push(`<option value="${esc(val)}" ${selectedVal === val ? "selected" : ""}>${esc(lbl)}</option>`);
   }
@@ -406,13 +536,13 @@ async function refreshRosterPilotsInPlace(): Promise<void> {
 function formatLinkEngineBadge(mode: LinkEngineMode): { text: string; live: boolean } {
   switch (mode) {
     case "synced_app_tab":
-      return { text: "Synced · SlapRF tab", live: true };
+      return { text: lt("link_sim.synced_slaprf_tab"), live: true };
     case "self_wasm":
-      return { text: "Demo engine active", live: true };
+      return { text: lt("link_sim.demo_engine_active"), live: true };
     case "native_server":
-      return { text: "Local SlapRF server", live: true };
+      return { text: lt("link_sim.connected_local_server"), live: true };
     case "booting_wasm":
-      return { text: "Starting demo engine…", live: false };
+      return { text: lt("link_sim.starting_demo_engine"), live: false };
     default:
       return { text: "Studio connected", live: true };
   }
@@ -500,11 +630,11 @@ function renderHandsetCard(slot) {
             data-testid="etx-${slot.id}-wipe"
             data-act="wipe-radio"
             data-slot="${slot.id}"
-            title="Wipe saved Wi-Fi, synced ExpressLRS UID, SD card state, and pilot pairing on this radio"
-            aria-label="Wipe radio"
+            title="${esc(lt("link_sim.wipe_radio_title"))}"
+            aria-label="${esc(lt("link_sim.wipe_radio"))}"
           >
             ${ICONS.trash(13)}
-            <span>Wipe radio</span>
+            <span>${esc(lt("link_sim.wipe_radio"))}</span>
           </button>
         </div>
       </header>
@@ -521,7 +651,7 @@ function renderHandsetCard(slot) {
               </label>`
         }
         <label class="cfg-field">
-          <span>Transmitter</span>
+          <span>${esc(lt("link_sim.transmitter"))}</span>
           <select class="input" data-testid="etx-${slot.id}-form" data-field="form" data-slot="${slot.id}">
             <option value="tx16s_color" ${slot.formFactor === "tx16s_color" ? "selected" : ""}>RadioMaster TX16S (480×272 Touch)</option>
             <option value="boxer_mono" ${slot.formFactor === "boxer_mono" ? "selected" : ""}>RadioMaster Boxer (128×64)</option>
@@ -533,13 +663,13 @@ function renderHandsetCard(slot) {
           </select>
         </label>
         <label class="cfg-field">
-          <span>Pilot</span>
+          <span>${esc(lt("link_sim.pilot"))}</span>
           <select class="input" data-testid="etx-${slot.id}-pilot" data-field="pilot" data-slot="${slot.id}">
             ${renderPilotOptionsHtml(slot)}
           </select>
         </label>
         <label class="cfg-field">
-          <span>ELRS Binding Phrase</span>
+          <span>${esc(lt("link_sim.elrs_binding_phrase"))}</span>
           <div class="etx-phrase-wrap ${slot.phraseEditing ? "is-editing" : "is-locked"}">
             <input
               type="text"
@@ -827,9 +957,9 @@ function renderStudio() {
       <div class="topbar-right">
         ${
           IS_LINK_DEMO
-            ? `<a class="btn btn-sm" href="${esc(targetDisplay)}/#/races" target="_blank" rel="noopener" data-testid="etx-open-main-app" title="Open SlapRF Race Control in another tab">
+            ? `<a class="btn btn-sm" href="${esc(targetDisplay)}/#/races" target="_blank" rel="noopener" data-testid="etx-open-main-app" title="${esc(lt("link_sim.open_slaprf"))}">
                 ${ICONS.externalLink(13)}
-                <span class="topbar-btn-label-desktop">Open SlapRF</span>
+                <span class="topbar-btn-label-desktop">${esc(lt("link_sim.open_slaprf"))}</span>
                 <span class="topbar-btn-label-mobile">SlapRF</span>
               </a>`
             : `<div class="segmented" role="group" aria-label="Studio layout">
@@ -844,9 +974,9 @@ function renderStudio() {
               </div>`
         }
 
-        <button type="button" class="btn btn-sm btn-collapse-icon ${!state.soundMuted ? "btn-armed" : "btn-ghost"}" data-testid="etx-toggle-sound" data-act="toggle-sound" title="Toggle WebAudio radio beeps" aria-label="Toggle radio beeps">
+        <button type="button" class="btn btn-sm btn-collapse-icon ${!state.soundMuted ? "btn-armed" : "btn-ghost"}" data-testid="etx-toggle-sound" data-act="toggle-sound" title="${esc(lt("link_sim.toggle_beeps"))}" aria-label="${esc(lt("link_sim.toggle_beeps"))}">
           ${state.soundMuted ? ICONS.volumeOff(14) : ICONS.volumeOn(14)}
-          <span>${state.soundMuted ? "Muted" : "Beeps"}</span>
+          <span>${esc(state.soundMuted ? lt("link_sim.muted") : lt("link_sim.beeps"))}</span>
         </button>
 
         ${
@@ -858,12 +988,19 @@ function renderStudio() {
               </button>`
         }
 
-        <button type="button" class="btn btn-sm btn-collapse-icon" data-testid="etx-reload-scripts" data-act="reload" title="${IS_LINK_DEMO ? "Restart SlapRF Link Lua app" : "Reload tools/edgetx/*.lua from disk"}" aria-label="Restart Lua app">
+        <button type="button" class="btn btn-sm btn-collapse-icon" data-testid="etx-reload-scripts" data-act="reload" title="${esc(IS_LINK_DEMO ? lt("link_sim.restart_title") : "Reload tools/edgetx/*.lua from disk")}" aria-label="${esc(lt("link_sim.restart"))}">
           ${ICONS.reset(13)}
-          <span>${IS_LINK_DEMO ? "Restart" : "Reload .lua"}</span>
+          <span>${esc(IS_LINK_DEMO ? lt("link_sim.restart") : "Reload .lua")}</span>
         </button>
 
-        <button type="button" class="btn btn-sm btn-icon btn-ghost" data-act="toggle-theme" title="Switch Dark / Light theme" aria-label="Switch theme">
+        <div class="etx-lang-pill" title="${esc(lt("common.change_language"))}">
+          ${ICONS.globe(13)}
+          <select class="etx-lang-select" data-testid="etx-select-locale" aria-label="${esc(lt("common.change_language"))}">
+            ${renderLinkLocaleOptionsHtml()}
+          </select>
+        </div>
+
+        <button type="button" class="btn btn-sm btn-icon btn-ghost" data-act="toggle-theme" title="${esc(lt("link_sim.switch_theme"))}" aria-label="${esc(lt("link_sim.switch_theme"))}">
           ${state.theme === "light" ? ICONS.moon(14) : ICONS.sun(14)}
         </button>
       </div>
@@ -1805,6 +1942,11 @@ document.addEventListener("change", (ev) => {
   if (state.pipActive) return;
   const t = ev.target;
   if (!(t instanceof HTMLElement)) return;
+  if (t.matches("[data-testid='etx-select-locale']") && t instanceof HTMLSelectElement) {
+    const val = (t.value === "en" || t.value === "es" ? t.value : "auto") as LinkLocalePref;
+    void setLinkLocale(val).then(() => renderStudio());
+    return;
+  }
   if (t.matches("[data-testid='etx-target-input']")) {
     state.targetUrl = t.value.trim();
     saveConfig();
@@ -2567,6 +2709,7 @@ async function wipeHandsetSlot(slotId: SlotId): Promise<void> {
     await mountTx16sPipOverlay(pipDeps(), window.__SLAPRF_EDGETX_PIP_CONFIG);
     return;
   }
+  await initLinkI18n();
   loadInitialConfig();
   installSimAudioGestureUnlock(() => state.soundMuted);
   await ensureDistinctLinkTabHandsets();

@@ -17,6 +17,12 @@ import {
   toggleSidebarCollapsed,
 } from "../core/router";
 import { AppTheme, getAppTheme, setAppTheme, subscribeAppTheme } from "../core/theme";
+import { subscribeLocale, t, th } from "../i18n";
+import {
+  handleLocaleSelectChange,
+  renderCompactLanguagePillHtml,
+  syncLocaleSelectsInRoot,
+} from "../i18n/switcher";
 import { AiAssistantService, sharedAiAssistantService } from "../services/ai_assistant_service";
 import {
   capabilitiesSnapshot,
@@ -68,30 +74,34 @@ export class Sidebar extends Component {
         <div class="brand-copy" data-brand-copy>
           <div class="brand-name">SlapRF</div>
         </div>
-        <button type="button" class="btn btn-ghost sidebar-collapse-btn" data-action="collapse-sidebar" title="Collapse left navigation" aria-label="Collapse left navigation">
+        <button type="button" class="btn btn-ghost sidebar-collapse-btn" data-action="collapse-sidebar" title="${th("nav.collapse_sidebar")}" aria-label="${th("nav.collapse_sidebar")}">
           ${icons.sidebarToggle(16)}
         </button>
       </div>
       <div class="sidebar-nav-shell">
         <nav class="nav nav-flat" data-sidebar-nav>
-          ${visibleRoutes.map((r) => `<a class="nav-item ${PRIMARY_MOBILE_ROUTES.has(r.id) ? "is-mobile-primary" : "is-mobile-secondary"}" href="${getRememberedRouteHash(r.id)}" data-route="${r.id}" ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}${r.radioLinkOnly ? 'data-radio-link-only="1"' : ""}>${r.icon()}<span>${r.label}</span></a>`).join("")}
+          ${visibleRoutes.map((r) => `<a class="nav-item ${PRIMARY_MOBILE_ROUTES.has(r.id) ? "is-mobile-primary" : "is-mobile-secondary"}" href="${getRememberedRouteHash(r.id)}" data-route="${r.id}" ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}${r.radioLinkOnly ? 'data-radio-link-only="1"' : ""}>${r.icon()}<span data-route-label="${r.id}">${r.label}</span></a>`).join("")}
           <button
             type="button"
             class="nav-item mobile-more-tab-btn"
             data-action="toggle-mobile-more"
             aria-expanded="false"
-            aria-label="More navigation"
+            aria-label="${th("nav.more_navigation")}"
           >
             ${icons.moreHorizontal(20)}
-            <span>More</span>
+            <span>${th("nav.more")}</span>
           </button>
+          <div class="sidebar-lang-row" data-lang-toggler-row>
+            <span class="sidebar-theme-label" data-sidebar-lang-label>${th("common.language")}</span>
+            ${renderCompactLanguagePillHtml("sidebar-locale-select")}
+          </div>
           <div class="sidebar-theme-row" data-theme-toggler-row>
-            <span class="sidebar-theme-label">Theme</span>
-            <div class="sidebar-theme-toggler" role="group" aria-label="Color theme">
-              <button type="button" class="sidebar-theme-btn" data-set-theme="dark" title="Dark theme" aria-label="Dark theme" aria-pressed="true">
+            <span class="sidebar-theme-label" data-sidebar-theme-label>${th("common.theme")}</span>
+            <div class="sidebar-theme-toggler" role="group" aria-label="${th("common.color_theme")}">
+              <button type="button" class="sidebar-theme-btn" data-set-theme="dark" title="${th("common.dark_theme")}" aria-label="${th("common.dark_theme")}" aria-pressed="true">
                 ${icons.moon(15)}
               </button>
-              <button type="button" class="sidebar-theme-btn" data-set-theme="light" title="Light theme" aria-label="Light theme" aria-pressed="false">
+              <button type="button" class="sidebar-theme-btn" data-set-theme="light" title="${th("common.light_theme")}" aria-label="${th("common.light_theme")}" aria-pressed="false">
                 ${icons.sun(15)}
               </button>
             </div>
@@ -100,15 +110,15 @@ export class Sidebar extends Component {
       </div>
       <div class="mobile-more-drawer-overlay" data-mobile-more-overlay hidden>
         <div class="pilot-dir-mobile-drawer-backdrop" data-mobile-more-close="1"></div>
-        <div class="pilot-dir-mobile-editor mobile-more-drawer-sheet" role="dialog" aria-label="More navigation">
+        <div class="pilot-dir-mobile-editor mobile-more-drawer-sheet" role="dialog" aria-label="${th("nav.more_navigation")}">
           <div class="dir-mobile-drawer-top-bar">
             <button
               type="button"
               class="pilot-dir-mobile-drawer-handle"
               data-mobile-more-handle="1"
               data-mobile-more-close="1"
-              aria-label="Drag down or tap to close"
-              title="Close"
+              aria-label="${th("nav.drag_or_tap_close")}"
+              title="${th("common.close")}"
             >
               <span class="pilot-dir-mobile-drawer-grip"></span>
             </button>
@@ -124,26 +134,27 @@ export class Sidebar extends Component {
                 ${r.simOnly ? 'data-sim-only="1"' : ""}${r.gatecamOnly ? 'data-gatecam-only="1"' : ""}${r.laprfEmulatorOnly ? 'data-laprf-emulator-only="1"' : ""}${r.poeBridgeOnly ? 'data-poe-only="1"' : ""}${r.radioLinkOnly ? 'data-radio-link-only="1"' : ""}
               >
                 <span class="mobile-more-tile-icon">${r.icon()}</span>
-                <span class="mobile-more-tile-label">${r.label}</span>
+                <span class="mobile-more-tile-label" data-route-label="${r.id}">${r.label}</span>
               </a>`
               )
               .join("")}
           </div>
           <div class="mobile-more-theme-bar">
-            <div class="sidebar-theme-toggler" role="group" aria-label="Color theme">
-              <button type="button" class="sidebar-theme-btn" data-set-theme="dark" title="Dark theme" aria-label="Dark theme" aria-pressed="true">
-                ${icons.moon(15)}<span>Dark</span>
+            <div class="sidebar-theme-toggler" role="group" aria-label="${th("common.color_theme")}">
+              <button type="button" class="sidebar-theme-btn" data-set-theme="dark" title="${th("common.dark_theme")}" aria-label="${th("common.dark_theme")}" aria-pressed="true">
+                ${icons.moon(15)}<span data-mobile-dark-label>${th("common.dark")}</span>
               </button>
-              <button type="button" class="sidebar-theme-btn" data-set-theme="light" title="Light theme" aria-label="Light theme" aria-pressed="false">
-                ${icons.sun(15)}<span>Light</span>
+              <button type="button" class="sidebar-theme-btn" data-set-theme="light" title="${th("common.light_theme")}" aria-label="${th("common.light_theme")}" aria-pressed="false">
+                ${icons.sun(15)}<span data-mobile-light-label>${th("common.light")}</span>
               </button>
             </div>
+            ${renderCompactLanguagePillHtml("mobile-more-locale-select")}
           </div>
         </div>
       </div>
-      <button type="button" class="sidebar-demo-disclaimer" data-demo-disclaimer="1" hidden aria-label="Browser Demo — open Datasource settings">
-        <span class="sidebar-demo-disclaimer-title">Browser Demo</span>
-        <span class="sidebar-demo-disclaimer-body" data-demo-disclaimer-body>Simulated in your browser. Connect a SlapRF Server in Datasource to time real hardware.</span>
+      <button type="button" class="sidebar-demo-disclaimer" data-demo-disclaimer="1" hidden aria-label="${th("nav.browser_demo_title")}">
+        <span class="sidebar-demo-disclaimer-title" data-demo-disclaimer-title>${th("nav.browser_demo_title")}</span>
+        <span class="sidebar-demo-disclaimer-body" data-demo-disclaimer-body>${th("nav.browser_demo_body")}</span>
       </button>`;
 
     const collapseBtn = el.querySelector<HTMLButtonElement>("[data-action=collapse-sidebar]");
@@ -331,8 +342,12 @@ export class Sidebar extends Component {
 
     this.highlight(router.route);
     this.syncRememberedHrefs();
+    this.listen(el, "change", (ev) => {
+      handleLocaleSelectChange(ev.target);
+    });
     this.syncThemeToggler();
     this.onDispose(subscribeAppTheme(() => this.syncThemeToggler()));
+    this.onDispose(subscribeLocale(() => this.syncLocaleChrome()));
     this.onDispose(
       router.subscribe((route) => {
         if (this.moreDrawerOpen && !this.moreDrawerClosing) {
@@ -652,6 +667,29 @@ export class Sidebar extends Component {
     });
   }
 
+  private syncLocaleChrome(): void {
+    syncLocaleSelectsInRoot(this.el);
+    for (const r of ROUTES) {
+      this.el.querySelectorAll<HTMLElement>(`[data-route-label="${r.id}"]`).forEach((span) => {
+        span.textContent = r.label;
+      });
+    }
+    const langLbl = this.el.querySelector<HTMLElement>("[data-sidebar-lang-label]");
+    if (langLbl) langLbl.textContent = t("common.language");
+    const themeLbl = this.el.querySelector<HTMLElement>("[data-sidebar-theme-label]");
+    if (themeLbl) themeLbl.textContent = t("common.theme");
+    const darkLbl = this.el.querySelector<HTMLElement>("[data-mobile-dark-label]");
+    if (darkLbl) darkLbl.textContent = t("common.dark");
+    const lightLbl = this.el.querySelector<HTMLElement>("[data-mobile-light-label]");
+    if (lightLbl) lightLbl.textContent = t("common.light");
+    const demoTitle = this.el.querySelector<HTMLElement>("[data-demo-disclaimer-title]");
+    if (demoTitle) demoTitle.textContent = t("nav.browser_demo_title");
+    const demoBody = this.el.querySelector<HTMLElement>("[data-demo-disclaimer-body]");
+    if (demoBody) demoBody.textContent = t("nav.browser_demo_body");
+    this.lastMoreBtnKey = "";
+    this.highlight(this.router.route);
+  }
+
   private highlight(route: RouteId): void {
     this.el.querySelectorAll<HTMLElement>("[data-route]").forEach((a) => {
       const active = a.dataset.route === route;
@@ -663,15 +701,15 @@ export class Sidebar extends Component {
     if (moreBtn) {
       const isSecondaryRoute = !PRIMARY_MOBILE_ROUTES.has(route);
       const secMeta = isSecondaryRoute ? ROUTES.find((r) => r.id === route) : undefined;
-      const nextKey = secMeta ? `sec:${secMeta.id}` : "more";
+      const nextKey = `${secMeta ? `sec:${secMeta.id}:${secMeta.label}` : `more:${t("nav.more")}`}`;
       if (this.lastMoreBtnKey !== nextKey) {
         this.lastMoreBtnKey = nextKey;
         if (secMeta) {
           moreBtn.innerHTML = `${secMeta.icon()}<span>${secMeta.label}</span><span class="mobile-more-edge-cue" aria-hidden="true">${icons.moreVertical(20)}</span>`;
-          moreBtn.setAttribute("aria-label", `${secMeta.label} — More navigation`);
+          moreBtn.setAttribute("aria-label", `${secMeta.label} - ${t("nav.more_navigation")}`);
         } else {
-          moreBtn.innerHTML = `${icons.moreHorizontal(20)}<span>More</span>`;
-          moreBtn.setAttribute("aria-label", "More navigation");
+          moreBtn.innerHTML = `${icons.moreHorizontal(20)}<span>${th("nav.more")}</span>`;
+          moreBtn.setAttribute("aria-label", t("nav.more_navigation"));
         }
       }
       moreBtn.classList.toggle("has-secondary-route", Boolean(secMeta));

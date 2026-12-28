@@ -1,3 +1,4 @@
+import { initI18n, installDomI18nObserver, translateDomSubtree } from "./i18n";
 import { GateCamBenchmarkViewer, GateCamDatasetOption } from "./widgets/GateCamBenchmarkViewer";
 
 function parseDatasetsAttr(raw: string | undefined): GateCamDatasetOption[] | undefined {
@@ -13,7 +14,9 @@ function parseDatasetsAttr(raw: string | undefined): GateCamDatasetOption[] | un
   return out.length > 0 ? out : undefined;
 }
 
-function mountDocsGateCamViewers(): void {
+async function mountDocsGateCamViewers(): Promise<void> {
+  await initI18n({ baseUrl: "/docs/i18n", respectDocLang: true });
+  installDomI18nObserver(document.body);
   const hosts = document.querySelectorAll<HTMLElement>("[data-slaprf-gatecam-viewer]");
   hosts.forEach((host) => {
     if (host.dataset.mounted === "1") return;
@@ -26,11 +29,12 @@ function mountDocsGateCamViewers(): void {
       bundleUrl: bundleUrl || datasets![0].src,
       datasets,
     });
+    translateDomSubtree(host);
   });
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", mountDocsGateCamViewers);
+  document.addEventListener("DOMContentLoaded", () => void mountDocsGateCamViewers());
 } else {
-  mountDocsGateCamViewers();
+  void mountDocsGateCamViewers();
 }

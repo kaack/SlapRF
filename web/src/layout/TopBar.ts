@@ -33,6 +33,8 @@ import {
   toggleSidebarCollapsed,
 } from "../core/router";
 import { AppTheme, getAppTheme, setAppTheme, subscribeAppTheme } from "../core/theme";
+import { getActiveLocale, getLocalePreference, subscribeLocale, th } from "../i18n";
+import { handleLocaleSelectChange, renderCompactLanguagePillHtml } from "../i18n/switcher";
 import { Announcer } from "../services/announcer";
 import { sharedAiAssistantService } from "../services/ai_assistant_service";
 import { ApiClient } from "../services/api_client";
@@ -155,6 +157,10 @@ export class TopBar extends Component {
     this.onDispose(onAnalyticsTopBarContextChange(() => this.render()));
     this.onDispose(onSidebarCollapsedChange(() => this.render()));
     this.onDispose(subscribeAppTheme(() => this.render()));
+    this.onDispose(subscribeLocale(() => this.render()));
+    this.listen(el, "change", (ev) => {
+      handleLocaleSelectChange(ev.target);
+    });
     this.render();
   }
 
@@ -484,7 +490,7 @@ export class TopBar extends Component {
     const isWifiMode = hwMode === "slaprf_wifi";
     const isNetMode = hwMode === "slaprf_net";
     const pairedBleHub = isBleMode ? getPairedBluetoothHub() : null;
-    const sig = `${meta.id}:${appTheme}:${hwMode}:${sim ? 1 : 0}:${caps.demoMode ? 1 : 0}:${caps.portable ? 1 : 0}:${lockedOut ? 1 : 0}:${caps.remoteBackend ? 1 : 0}:${caps.backendBaseUrl}:${caps.localDetectedUrl ?? ""}:${emulEnabled ? 1 : 0}:${voiceOn ? 1 : 0}:${emulConnected ? 1 : 0}:${showPopoverAi ? 1 : 0}:${aiSnap.busy ? 1 : 0}:${aiSnap.listening ? 1 : 0}:${aiSnap.voiceSupported ? 1 : 0}:${this.scopeMenuOpen ? 1 : 0}:${this.crumbMenuOpen ? 1 : 0}:${usbOn ? 1 : 0}:${activeLabel}:${usbFp}:${usbBusy}:${pairedBleHub?.fp ?? ""}:${led.color}:${led.shortLabel}:${led.detail}:${sbCollapsed ? 1 : 0}:${rCtx.tab}:${rCtx.raceId ?? ""}:${rCtx.raceName}:${rCtx.activeStage}:${rCtx.totalStages}:${rCtx.stageTitle}:${rCtx.live ? 1 : 0}:${rCtx.inRun ? 1 : 0}:${rCtx.liveHeatLabel ?? ""}:${pCtx.tab}:${pCtx.sessionId ?? ""}:${pCtx.sessionName}:${pCtx.active ? 1 : 0}:${pCtx.pane ?? ""}:${tCtx.watching ? 1 : 0}:${tCtx.videoId}:${tCtx.videoTitle}:${aTopCtx.mode}:${aScope ? `${aScope.kind}:${aScope.id}:${aScope.name}:${aScope.live ? 1 : 0}` : ""}:${scopePopoverCounts}`;
+    const sig = `${meta.id}:${getActiveLocale()}:${getLocalePreference()}:${appTheme}:${hwMode}:${sim ? 1 : 0}:${caps.demoMode ? 1 : 0}:${caps.portable ? 1 : 0}:${lockedOut ? 1 : 0}:${caps.remoteBackend ? 1 : 0}:${caps.backendBaseUrl}:${caps.localDetectedUrl ?? ""}:${emulEnabled ? 1 : 0}:${voiceOn ? 1 : 0}:${emulConnected ? 1 : 0}:${showPopoverAi ? 1 : 0}:${aiSnap.busy ? 1 : 0}:${aiSnap.listening ? 1 : 0}:${aiSnap.voiceSupported ? 1 : 0}:${this.scopeMenuOpen ? 1 : 0}:${this.crumbMenuOpen ? 1 : 0}:${usbOn ? 1 : 0}:${activeLabel}:${usbFp}:${usbBusy}:${pairedBleHub?.fp ?? ""}:${led.color}:${led.shortLabel}:${led.detail}:${sbCollapsed ? 1 : 0}:${rCtx.tab}:${rCtx.raceId ?? ""}:${rCtx.raceName}:${rCtx.activeStage}:${rCtx.totalStages}:${rCtx.stageTitle}:${rCtx.live ? 1 : 0}:${rCtx.inRun ? 1 : 0}:${rCtx.liveHeatLabel ?? ""}:${pCtx.tab}:${pCtx.sessionId ?? ""}:${pCtx.sessionName}:${pCtx.active ? 1 : 0}:${pCtx.pane ?? ""}:${tCtx.watching ? 1 : 0}:${tCtx.videoId}:${tCtx.videoTitle}:${aTopCtx.mode}:${aScope ? `${aScope.kind}:${aScope.id}:${aScope.name}:${aScope.live ? 1 : 0}` : ""}:${scopePopoverCounts}`;
     this.el.classList.toggle("has-subpage-back", isSubPage);
     this.el.closest(".app")?.classList.toggle("is-mobile-subpage", isSubPage);
     if (sig === this.lastSig) return;
@@ -1025,13 +1031,17 @@ export class TopBar extends Component {
       </div>
       <nav class="nav">
         ${navItems}
+        <div class="sidebar-lang-row" data-lang-toggler-row>
+          <span class="sidebar-theme-label">${th("common.language")}</span>
+          ${renderCompactLanguagePillHtml("topbar-popover-locale-select")}
+        </div>
         <div class="sidebar-theme-row" data-theme-toggler-row>
-          <span class="sidebar-theme-label">Theme</span>
-          <div class="sidebar-theme-toggler" role="group" aria-label="Color theme">
-            <button type="button" class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}" data-set-theme="dark" title="Dark theme" aria-label="Dark theme" aria-pressed="${appTheme === "dark" ? "true" : "false"}">
+          <span class="sidebar-theme-label">${th("common.theme")}</span>
+          <div class="sidebar-theme-toggler" role="group" aria-label="${th("common.color_theme")}">
+            <button type="button" class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}" data-set-theme="dark" title="${th("common.dark_theme")}" aria-label="${th("common.dark_theme")}" aria-pressed="${appTheme === "dark" ? "true" : "false"}">
               ${icons.moon(15)}
             </button>
-            <button type="button" class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}" data-set-theme="light" title="Light theme" aria-label="Light theme" aria-pressed="${appTheme === "light" ? "true" : "false"}">
+            <button type="button" class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}" data-set-theme="light" title="${th("common.light_theme")}" aria-label="${th("common.light_theme")}" aria-pressed="${appTheme === "light" ? "true" : "false"}">
               ${icons.sun(15)}
             </button>
           </div>
@@ -1040,8 +1050,8 @@ export class TopBar extends Component {
       ${
         caps.demoMode && !lockedOut
           ? `<button type="button" class="sidebar-demo-disclaimer" data-action="go-datasource">
-               <span class="sidebar-demo-disclaimer-title">Browser Demo</span>
-               <span class="sidebar-demo-disclaimer-body">Simulated in your browser. Click to connect a SlapRF Server.</span>
+               <span class="sidebar-demo-disclaimer-title">${th("nav.browser_demo_title")}</span>
+               <span class="sidebar-demo-disclaimer-body">${th("nav.browser_demo_short")}</span>
              </button>`
           : ""
       }

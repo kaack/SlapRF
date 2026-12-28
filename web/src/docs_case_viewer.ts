@@ -1,3 +1,4 @@
+import { initI18n, installDomI18nObserver, translateDomSubtree } from "./i18n";
 import { CaseVariantOption, CaseViewer3D } from "./widgets/CaseViewer3D";
 
 function parseVariantsAttr(raw: string | undefined): CaseVariantOption[] | undefined {
@@ -14,7 +15,9 @@ function parseVariantsAttr(raw: string | undefined): CaseVariantOption[] | undef
   return out.length > 0 ? out : undefined;
 }
 
-function mountDocsCaseViewers(): void {
+async function mountDocsCaseViewers(): Promise<void> {
+  await initI18n({ baseUrl: "/docs/i18n", respectDocLang: true });
+  installDomI18nObserver(document.body);
   const hosts = document.querySelectorAll<HTMLElement>("[data-slaprf-case-viewer]");
   hosts.forEach((host) => {
     if (host.dataset.mounted === "1") return;
@@ -28,11 +31,12 @@ function mountDocsCaseViewers(): void {
       makerworldUrl: host.dataset.makerworldUrl || undefined,
       variants: parseVariantsAttr(host.dataset.variants),
     });
+    translateDomSubtree(host);
   });
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", mountDocsCaseViewers);
+  document.addEventListener("DOMContentLoaded", () => void mountDocsCaseViewers());
 } else {
-  mountDocsCaseViewers();
+  void mountDocsCaseViewers();
 }

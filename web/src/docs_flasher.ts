@@ -1,5 +1,6 @@
 import { closeCustomSelect, installCustomSelectsInRoot } from "./core/custom_select";
 import { icons } from "./core/icons";
+import { initI18n, installDomI18nObserver, translateDomSubtree } from "./i18n";
 import { ApiClient } from "./services/api_client";
 import {
   AntennaMode,
@@ -71,6 +72,8 @@ class DocsFlasherModal {
 
     shadow.appendChild(wrap);
     installCustomSelectsInRoot(shadow, wrap);
+    installDomI18nObserver(wrap);
+    translateDomSubtree(wrap);
 
     this.backdrop = wrap.querySelector<HTMLElement>(".df-modal-backdrop")!;
     this.bodyEl = wrap.querySelector<HTMLElement>(".df-modal-body")!;
@@ -164,8 +167,10 @@ class DocsFlasherModal {
   }
 
   public async open(initialRole?: "hub" | "spoke" | "poe_timer" | "poe_bridge"): Promise<void> {
+    await initI18n({ baseUrl: "/docs/i18n", respectDocLang: true });
     await this.cssReady;
     this.ensureMounted();
+    translateDomSubtree(this.backdrop);
     this.flasher?.syncStoredPrefs();
     if (initialRole && this.flasher) {
       this.flasher.selectRole(initialRole);

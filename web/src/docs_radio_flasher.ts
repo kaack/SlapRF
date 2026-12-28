@@ -4,6 +4,7 @@
  * completely separate from the ESP32-C5 Gate Timer Flasher.
  */
 import { icons } from "./core/icons";
+import { initI18n, installDomI18nObserver, translateDomSubtree } from "./i18n";
 import { setFirmwareBaseDir } from "./services/esp_flasher";
 import { RadioFlashTarget, RadioFlasher } from "./widgets/RadioFlasher";
 
@@ -378,6 +379,8 @@ class DocsRadioFlasherModal {
     if (closeBtn) closeBtn.innerHTML = icons.close(16);
 
     shadow.appendChild(wrap);
+    installDomI18nObserver(wrap);
+    translateDomSubtree(wrap);
 
     this.backdrop = wrap.querySelector<HTMLElement>(".df-modal-backdrop")!;
     this.bodyEl = wrap.querySelector<HTMLElement>(".df-modal-body")!;
@@ -452,8 +455,10 @@ class DocsRadioFlasherModal {
   }
 
   public async open(initialTarget?: RadioFlashTarget): Promise<void> {
+    await initI18n({ baseUrl: "/docs/i18n", respectDocLang: true });
     await this.cssReady;
     this.ensureMounted();
+    translateDomSubtree(this.backdrop);
     this.flasher?.setTarget(initialTarget);
     this.isOpen = true;
     this.backdrop.dataset.open = "true";
