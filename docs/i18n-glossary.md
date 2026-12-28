@@ -58,3 +58,89 @@ Use neutral, natural trackside FPV Spanish understood across Spain and Latin Ame
 | **Armed / Disarmed** | `Armado` / `Desarmado` | `Arm` / `Disarm` -> `Armar` / `Desarmar` |
 | **Settings** | `Ajustes` | |
 | **Datasource** | `Origen de datos` | |
+
+---
+
+## 3. French (`fr`) Canonical FPV Terminology & Mobile Budgets
+
+Use natural, concise trackside FPV French:
+
+| English Term | Canonical French (`fr`) | Mobile / Compact Budget (`<= 360px`) |
+| :--- | :--- | :--- |
+| **Race / Races** | `Course` / `Courses` | `Course` (6 ch) |
+| **Practice (session)** | `Entraînement` (`Session d'entraînement`) | `Pratique` or `Entraîn.` in tight tabs; `Pratique` (8 ch) for bottom 5-tab bar! |
+| **Heat** | `Manche` | Never translate as `"chaleur"`. |
+| **Round** | `Tour` (or `Série` when disambiguating from lap) | `Tour` |
+| **Stage** | `Phase` | `Phase` |
+| **Bracket** | `Tableau` / `Bracket` | `Winners` -> `Tableau principal`, `Losers` -> `Repêchage` |
+| **Mains / Finals** | `Finales` | `Chase the Ace` -> `Chase the Ace` |
+| **Open Qualifier** | `Qualification ouverte` | `Qualifying` -> `Qualification` (`Qualif.`) |
+| **Club Night (Continuous)** | `Soirée club (Continue)` | |
+| **Standings / Leaderboard** | `Classement` | `Classement` |
+| **Seed / Seeding** | `Tête de série` / `Placement` | |
+| **Seat (in a heat)** | `Place` | `+ Place` |
+| **Flight line / Queue** | `Ligne de vol` / `File` | `Ready Up` -> `Prêt` |
+| **Lap** | `Tour` | `Target laps` -> `Tours cibles` |
+| **Holeshot** | `Holeshot` | |
+| **Section split** | `Partiel` / `Secteur` | `Split gate` -> `Porte partielle` |
+| **Gate** | `Porte` | `Start / Finish gate` -> `Porte départ / arrivée` |
+| **Pass / Crossing** | `Passage` | |
+| **Pack (battery flight)** | `Batterie` / `Pack` | `Auto-Pack Loop` -> `Découpe auto des packs` |
+| **Gate timer / Timer** | `Timer` / `Chrono de porte` | Keep `Hub` and `Spoke` invariant. |
+| **PoE Bridge** | `Pont PoE` | |
+| **Threshold (Enter / Exit)** | `Seuil` (`Seuil d'entrée` / `Seuil de sortie`) | |
+| **Calibration / Calibrate** | `Calibrage` / `Calibrer` | |
+| **Signals / Waveform** | `Signaux` / `Onde` | `Spectrum` -> `Spectre`, `Waterfall` -> `Cascade` |
+| **Scratch / Invalidate lap** | `Annuler le tour` / `Invalider` | `Annuler` |
+| **Marshal** | `Commissaire` / `Arbitrer` | |
+| **Callsign** | `Pseudo` (or `Indicatif`) | `Pseudo` |
+| **Binding phrase** | `Phrase d'appairage` | |
+| **Flasher / Flash** | `Flasheur` / `Flasher` | `Flasher le firmware` |
+| **Announcer** | `Annonceur` | `Voice callouts` -> `Annonces vocales` |
+| **Armed / Disarmed** | `Armé` / `Désarmé` | `Arm` / `Disarm` -> `Armer` / `Désarmer` |
+| **Settings** | `Réglages` | `Réglages` (8 ch) |
+| **Datasource** | `Source de données` | |
+| **Mobile Critical Labels** | `Setup` tab -> `Format`; Lifecycle -> `Active \| Pause \| Arrêt`; `End` -> `Terminer`; `Reopen` -> `Rouvrir`; `Re-run` -> `Relancer`; Roster filter -> `Tous \| Libres \| Placés \| Hors`; `Elapsed` -> `Total`; `Auto (Navigateur : {lang})` | |
+
+---
+
+## 4. German (`de`) Canonical FPV Terminology & Mobile Budgets
+
+Use natural, concise trackside FPV German (German compound words expand rapidly; strictly obey mobile budgets on buttons, tabs, and segmented pills!):
+
+| English Term | Canonical German (`de`) | Mobile / Compact Budget (`<= 360px`) |
+| :--- | :--- | :--- |
+| **Race / Races** | `Rennen` | `Rennen` (6 ch) |
+| **Practice (session)** | `Training` (`Trainingssession`) | `Training` (8 ch) |
+| **Heat** | `Lauf` (or `Heat` in codes) | `Lauf` (4 ch — never `"Hitze"`!) |
+| **Round** | `Runde` | `Runde` |
+| **Stage** | `Phase` | `Phase` |
+| **Bracket** | `Turnierbaum` / `Bracket` | `Winners Bracket` -> `Winners-Bracket`, `Losers Bracket` -> `Losers-Bracket` |
+| **Mains / Finals** | `Finale` | `Chase the Ace` -> `Chase the Ace` |
+| **Open Qualifier** | `Offene Qualifikation` | `Qualifying` -> `Qualifikation` (`Quali`) |
+| **Club Night (Continuous)** | `Clubabend (Fortlaufend)` | |
+| **Standings / Leaderboard** | `Rangliste` | `Rangliste` |
+| **Seed / Seeding** | `Setzplatz` / `Setzung` | |
+| **Seat (in a heat)** | `Platz` | `+ Platz` |
+| **Flight line / Queue** | `Startlinie` / `Warteschlange` | `Queue` tab -> `Warteliste` / `Reihe`; `Ready Up` -> `Bereit` |
+| **Lap** | `Runde` | `Target laps` -> `Zielrunden` |
+| **Holeshot** | `Holeshot` | |
+| **Section split** | `Sektorzeit` / `Split` | `Split gate` -> `Sektor-Gate` |
+| **Gate** | `Gate` (or `Tor`) | `Start / Finish gate` -> `Start-/Ziel-Gate` |
+| **Pass / Crossing** | `Durchflug` | |
+| **Pack (battery flight)** | `Akku` / `Pack` | `Auto-Pack Loop` -> `Auto-Pack-Trennung` |
+| **Gate timer / Timer** | `Timer` / `Gate-Timer` | Keep `Hub` and `Spoke` invariant. |
+| **PoE Bridge** | `PoE-Bridge` | |
+| **Threshold (Enter / Exit)** | `Schwelle` (`Eintrittsschwelle` / `Austrittsschwelle`) | |
+| **Calibration / Calibrate** | `Kalibrierung` / `Kalibrieren` | |
+| **Signals / Waveform** | `Signale` / `Signalverlauf` | `Spectrum` -> `Spektrum`, `Waterfall` -> `Wasserfall` |
+| **Scratch / Invalidate lap** | `Runde streichen` / `Ungültig` | `Streichen` |
+| **Marshal** | `Marshal` / `Werten` | |
+| **Callsign** | `Callsign` (or `Pilotenname`) | `Callsign` |
+| **Binding phrase** | `Bindephrase` | |
+| **Flasher / Flash** | `Flasher` / `Flashen` | `Firmware flashen` |
+| **Announcer** | `Ansager` | `Voice callouts` -> `Sprachansagen` |
+| **Armed / Disarmed** | `Armed` / `Disarmed` (or `Scharf` / `Entsichert`) | `Armen` / `Disarmen` |
+| **Settings** | `Optionen` (nav/mobile tab, 8 ch!) / `Einstellungen` (page prose) | Use **`Optionen`** in `nav.routes.setup` so the 5-tab mobile bottom bar never clips `"Einstellungen"` (13 ch)! |
+| **Datasource** | `Datenquelle` | |
+| **Mobile Critical Labels** | `Setup` tab -> `Format`; Lifecycle -> `Aktiv \| Pause \| Stopp`; `End` -> `Beenden`; `Reopen` -> `Öffnen`; `Re-run` -> `Neu`; Roster filter -> `Alle \| Frei \| Gesetzt \| Raus`; `Elapsed` -> `Gesamt`; `Auto (Browser: {lang})` | |

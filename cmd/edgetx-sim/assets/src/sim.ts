@@ -29,8 +29,10 @@ const LOCALE_STORAGE_KEY = "slaprf.ui.locale.v1";
 const LINK_SUPPORTED_LOCALES = [
   { code: "en", nativeName: "English", shortCode: "EN" },
   { code: "es", nativeName: "Español", shortCode: "ES" },
+  { code: "fr", nativeName: "Français", shortCode: "FR" },
+  { code: "de", nativeName: "Deutsch", shortCode: "DE" },
 ] as const;
-type LinkLocaleCode = "en" | "es";
+type LinkLocaleCode = "en" | "es" | "fr" | "de";
 type LinkLocalePref = "auto" | LinkLocaleCode;
 
 const LINK_EN_FALLBACK: Record<string, string> = {
@@ -66,6 +68,10 @@ let linkLocalePref: LinkLocalePref = "auto";
 let linkActiveLocale: LinkLocaleCode = "en";
 const linkLoadedCatalogs = new Map<LinkLocaleCode, Record<string, string>>();
 
+function isLinkLocaleCode(v: string): v is LinkLocaleCode {
+  return v === "en" || v === "es" || v === "fr" || v === "de";
+}
+
 function detectLinkBrowserLocale(): LinkLocaleCode {
   const list =
     typeof navigator !== "undefined"
@@ -77,8 +83,7 @@ function detectLinkBrowserLocale(): LinkLocaleCode {
       : [];
   for (const tag of list) {
     const base = String(tag || "").trim().toLowerCase().split(/[-_]/)[0];
-    if (base === "es") return "es";
-    if (base === "en") return "en";
+    if (isLinkLocaleCode(base)) return base;
   }
   return "en";
 }
@@ -88,11 +93,10 @@ function resolveLinkLocale(pref: LinkLocalePref): LinkLocaleCode {
     const ql = new URLSearchParams(window.location.search).get("lang");
     if (ql) {
       const b = ql.trim().toLowerCase().split(/[-_]/)[0];
-      if (b === "es") return "es";
-      if (b === "en") return "en";
+      if (isLinkLocaleCode(b)) return b;
     }
   } catch (_) {}
-  if (pref === "en" || pref === "es") return pref;
+  if (isLinkLocaleCode(pref)) return pref;
   return detectLinkBrowserLocale();
 }
 
@@ -120,13 +124,13 @@ async function initLinkI18n(): Promise<void> {
     const ql = new URLSearchParams(window.location.search).get("lang");
     if (ql) {
       const b = ql.trim().toLowerCase().split(/[-_]/)[0];
-      if (b === "es" || b === "en") {
+      if (isLinkLocaleCode(b)) {
         localStorage.setItem(LOCALE_STORAGE_KEY, b);
       }
     }
     const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (saved === "en" || saved === "es" || saved === "auto") {
-      linkLocalePref = saved;
+    if (saved === "auto" || (saved && isLinkLocaleCode(saved))) {
+      linkLocalePref = saved as LinkLocalePref;
     }
   } catch (_) {}
   linkActiveLocale = resolveLinkLocale(linkLocalePref);

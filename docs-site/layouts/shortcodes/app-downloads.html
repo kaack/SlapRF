@@ -1,9 +1,52 @@
 {{- $installUrl := "getting-started/installation/" | relLangURL -}}
 {{- $relBase := "https://github.com/kaack/SlapRF/releases/latest/download/" -}}
-{{- $isEs := eq site.Language.Lang "es" -}}
-{{- $dlLabel := cond $isEs "Descargar" "Download" -}}
-{{- $unavailLabel := cond $isEs "No disponible" "Unavailable" -}}
-<div class="doc-dl-app-hub not-prose" data-doc-app-downloads="1" data-rel-base="{{ $relBase }}" data-lang="{{ site.Language.Lang }}">
+{{- $lang := site.Language.Lang -}}
+{{- $dlLabel := (T "dlDownloadBtn") | default "Download" -}}
+{{- $heroTitle := "SlapRF for Windows (x86_64)" -}}
+{{- $heroDesc := "Single-file desktop timing app with Bluetooth LE, USB Serial, firmware flasher, and offline database." -}}
+{{- $heroBtn := "Download for Windows" -}}
+{{- $descAndroid := "Phones & tablets. Supports Bluetooth LE, USB-C OTG, in-app Flasher, and 240 FPS GateCam." -}}
+{{- $descIos := "iPhone & iPad (16.0+). Free sideload via Sideloadly or SideStore with Bluetooth LE & PoE LAN." -}}
+{{- $descWin := "Windows 10 & 11 portable executable with WinRT Bluetooth LE and USB Serial support." -}}
+{{- $descMacArm := "Native M1 / M2 / M3 / M4 Mac build with CoreBluetooth and USB Serial support." -}}
+{{- $descMacIntel := "Intel Mac build with CoreBluetooth and USB Serial support." -}}
+{{- $descLinuxX64 := "Ubuntu, Debian, Fedora, and Arch PCs with BlueZ Bluetooth LE and USB Serial support." -}}
+{{- $descLinuxArm := "Raspberry Pi 4 / 5 (64-bit OS) and ARM64 Linux boards for headless or field timing." -}}
+{{- if eq $lang "es" -}}
+  {{- $heroTitle = "SlapRF para Windows (x86_64)" -}}
+  {{- $heroDesc = "Aplicación portátil de escritorio en un solo archivo con Bluetooth LE, USB serie, flasheador de firmware y base de datos sin conexión." -}}
+  {{- $heroBtn = "Descargar para Windows" -}}
+  {{- $descAndroid = "Teléfonos y tabletas. Compatible con Bluetooth LE, USB-C OTG, flasheador integrado y GateCam a 240 FPS." -}}
+  {{- $descIos = "iPhone y iPad (16.0+). Instalación gratuita mediante Sideloadly o SideStore con Bluetooth LE y LAN PoE." -}}
+  {{- $descWin = "Ejecutable portátil para Windows 10 y 11 con soporte WinRT Bluetooth LE y USB serie." -}}
+  {{- $descMacArm = "Binario nativo para Mac M1 / M2 / M3 / M4 con soporte CoreBluetooth y USB serie." -}}
+  {{- $descMacIntel = "Binario para Mac Intel con soporte CoreBluetooth y USB serie." -}}
+  {{- $descLinuxX64 = "PC con Ubuntu, Debian, Fedora y Arch con soporte BlueZ Bluetooth LE y USB serie." -}}
+  {{- $descLinuxArm = "Raspberry Pi 4 / 5 (SO de 64 bits) y placas Linux ARM64 para cronometraje en pista o sin pantalla." -}}
+{{- else if eq $lang "fr" -}}
+  {{- $heroTitle = "SlapRF pour Windows (x86_64)" -}}
+  {{- $heroDesc = "Application de bureau portable en un seul fichier avec Bluetooth LE, USB série, flasheur de firmware et base de données hors ligne." -}}
+  {{- $heroBtn = "Télécharger pour Windows" -}}
+  {{- $descAndroid = "Téléphones et tablettes. Compatible Bluetooth LE, USB-C OTG, flasheur intégré et GateCam 240 FPS." -}}
+  {{- $descIos = "iPhone et iPad (16.0+). Installation gratuite via Sideloadly ou SideStore avec Bluetooth LE et LAN PoE." -}}
+  {{- $descWin = "Exécutable portable Windows 10 et 11 avec support WinRT Bluetooth LE et USB série." -}}
+  {{- $descMacArm = "Binaire natif Mac M1 / M2 / M3 / M4 avec support CoreBluetooth et USB série." -}}
+  {{- $descMacIntel = "Binaire Mac Intel avec support CoreBluetooth et USB série." -}}
+  {{- $descLinuxX64 = "PC Ubuntu, Debian, Fedora et Arch avec support BlueZ Bluetooth LE et USB série." -}}
+  {{- $descLinuxArm = "Raspberry Pi 4 / 5 (OS 64 bits) et cartes Linux ARM64 pour le chronométrage sur le terrain." -}}
+{{- else if eq $lang "de" -}}
+  {{- $heroTitle = "SlapRF für Windows (x86_64)" -}}
+  {{- $heroDesc = "Portable Einzeldatei-Desktop-App mit Bluetooth LE, USB-Seriell, Firmware-Flasher und Offline-Datenbank." -}}
+  {{- $heroBtn = "Für Windows herunterladen" -}}
+  {{- $descAndroid = "Smartphones und Tablets. Unterstützt Bluetooth LE, USB-C OTG, integrierten Flasher und 240 FPS GateCam." -}}
+  {{- $descIos = "iPhone und iPad (16.0+). Kostenloses Sideloading über Sideloadly oder SideStore mit Bluetooth LE und PoE-LAN." -}}
+  {{- $descWin = "Portable EXE für Windows 10 und 11 mit WinRT Bluetooth LE und USB-Seriell." -}}
+  {{- $descMacArm = "Native Mac-Binary für M1 / M2 / M3 / M4 mit CoreBluetooth und USB-Seriell." -}}
+  {{- $descMacIntel = "Intel-Mac-Binary mit CoreBluetooth und USB-Seriell." -}}
+  {{- $descLinuxX64 = "Ubuntu-, Debian-, Fedora- und Arch-PCs mit BlueZ Bluetooth LE und USB-Seriell." -}}
+  {{- $descLinuxArm = "Raspberry Pi 4 / 5 (64-Bit-OS) und ARM64-Linux-Boards für den Feldeinsatz." -}}
+{{- end -}}
+<div class="doc-dl-app-hub not-prose" data-doc-app-downloads="1" data-rel-base="{{ $relBase }}" data-lang="{{ $lang }}">
   <!-- Primary OS-Detected Hero Card -->
   <div class="doc-dl-hero">
     <div class="doc-dl-hero-main">
@@ -12,8 +55,8 @@
           <option value="latest">{{ (T "dlLatestRelease") | default "Latest Release" }}</option>
         </select>
       </div>
-      <div class="doc-dl-hero-title" data-dl-hero-title>{{ cond $isEs "SlapRF para Windows (x86_64)" "SlapRF for Windows (x86_64)" }}</div>
-      <div class="doc-dl-hero-desc" data-dl-hero-desc>{{ cond $isEs "Aplicación portátil de escritorio en un solo archivo con Bluetooth LE, USB serie, flasheador de firmware y base de datos sin conexión." "Single-file desktop timing app with Bluetooth LE, USB Serial, firmware flasher, and offline database." }}</div>
+      <div class="doc-dl-hero-title" data-dl-hero-title>{{ $heroTitle }}</div>
+      <div class="doc-dl-hero-desc" data-dl-hero-desc>{{ $heroDesc }}</div>
       <div class="doc-dl-hero-meta">
         <a href="{{ $installUrl }}" class="doc-dl-inline-link">{{ (T "dlInstallSteps") | default "Installation steps" }}</a>
         <span>&middot;</span>
@@ -23,7 +66,7 @@
     <div class="doc-dl-hero-cta">
       <a href="{{ $relBase }}slaprf-windows-amd64.exe" class="doc-dl-primary-btn" data-dl-hero-btn>
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10"/><polyline points="6 9.5 10 13.5 14 9.5"/><line x1="4" y1="16.5" x2="16" y2="16.5"/></svg>
-        <span data-dl-hero-btn-label>{{ cond $isEs "Descargar para Windows" "Download for Windows" }}</span>
+        <span data-dl-hero-btn-label>{{ $heroBtn }}</span>
       </a>
     </div>
   </div>
@@ -44,7 +87,7 @@
             <span class="doc-dl-os-name">Android <small>ARM64 APK</small></span>
             <a href="{{ $relBase }}slaprf-android-arm64.apk" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">{{ cond $isEs "Teléfonos y tabletas. Compatible con Bluetooth LE, USB-C OTG, flasheador integrado y GateCam a 240 FPS." "Phones & tablets. Supports Bluetooth LE, USB-C OTG, in-app Flasher, and 240 FPS GateCam." }}</div>
+          <div class="doc-dl-os-desc">{{ $descAndroid }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="ios" data-os-file="slaprf-ios-arm64.ipa">
@@ -52,7 +95,7 @@
             <span class="doc-dl-os-name">iOS &amp; iPadOS <small>ARM64 IPA</small></span>
             <a href="{{ $relBase }}slaprf-ios-arm64.ipa" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">{{ cond $isEs "iPhone y iPad (16.0+). Instalación gratuita mediante Sideloadly o SideStore con Bluetooth LE y LAN PoE." "iPhone & iPad (16.0+). Free sideload via Sideloadly or SideStore with Bluetooth LE & PoE LAN." }}</div>
+          <div class="doc-dl-os-desc">{{ $descIos }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="windows" data-os-file="slaprf-windows-amd64.exe">
@@ -60,7 +103,7 @@
             <span class="doc-dl-os-name">Windows <small>x86_64</small></span>
             <a href="{{ $relBase }}slaprf-windows-amd64.exe" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">{{ cond $isEs "Ejecutable portátil para Windows 10 y 11 con soporte WinRT Bluetooth LE y USB serie." "Windows 10 & 11 portable executable with WinRT Bluetooth LE and USB Serial support." }}</div>
+          <div class="doc-dl-os-desc">{{ $descWin }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="macos-arm64" data-os-file="slaprf-macos-arm64">
@@ -68,7 +111,7 @@
             <span class="doc-dl-os-name">macOS <small>Apple Silicon</small></span>
             <a href="{{ $relBase }}slaprf-macos-arm64" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">{{ cond $isEs "Binario nativo para Mac M1 / M2 / M3 / M4 con soporte CoreBluetooth y USB serie." "Native M1 / M2 / M3 / M4 Mac build with CoreBluetooth and USB Serial support." }}</div>
+          <div class="doc-dl-os-desc">{{ $descMacArm }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="macos-amd64" data-os-file="slaprf-macos-amd64">
@@ -76,7 +119,7 @@
             <span class="doc-dl-os-name">macOS <small>Intel x86_64</small></span>
             <a href="{{ $relBase }}slaprf-macos-amd64" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">{{ cond $isEs "Binario para Mac Intel con soporte CoreBluetooth y USB serie." "Intel Mac build with CoreBluetooth and USB Serial support." }}</div>
+          <div class="doc-dl-os-desc">{{ $descMacIntel }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="linux-amd64" data-os-file="slaprf-linux-amd64">
@@ -84,7 +127,7 @@
             <span class="doc-dl-os-name">Linux <small>x86_64</small></span>
             <a href="{{ $relBase }}slaprf-linux-amd64" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">{{ cond $isEs "PC con Ubuntu, Debian, Fedora y Arch con soporte BlueZ Bluetooth LE y USB serie." "Ubuntu, Debian, Fedora, and Arch PCs with BlueZ Bluetooth LE and USB Serial support." }}</div>
+          <div class="doc-dl-os-desc">{{ $descLinuxX64 }}</div>
         </div>
 
         <div class="doc-dl-os-card" data-os-id="linux-arm64" data-os-file="slaprf-linux-arm64">
@@ -92,7 +135,7 @@
             <span class="doc-dl-os-name">Raspberry Pi &amp; Linux <small>ARM64</small></span>
             <a href="{{ $relBase }}slaprf-linux-arm64" class="doc-dl-sm-btn" data-os-dl-btn>{{ $dlLabel }}</a>
           </div>
-          <div class="doc-dl-os-desc">{{ cond $isEs "Raspberry Pi 4 / 5 (SO de 64 bits) y placas Linux ARM64 para cronometraje en pista o sin pantalla." "Raspberry Pi 4 / 5 (64-bit OS) and ARM64 Linux boards for headless or field timing." }}</div>
+          <div class="doc-dl-os-desc">{{ $descLinuxArm }}</div>
         </div>
       </div>
     </div>
@@ -104,95 +147,55 @@
   var hub = document.querySelector("[data-doc-app-downloads='1']");
   if (!hub) return;
   var defaultBase = hub.getAttribute("data-rel-base") || "https://github.com/kaack/SlapRF/releases/latest/download/";
-  var isEs = (hub.getAttribute("data-lang") || "") === "es";
+  var lang = hub.getAttribute("data-lang") || "en";
 
-  var targets = isEs ? {
-    "android": {
-      title: "SlapRF para Android (ARM64 APK)",
-      desc: "App nativa para Android con base de datos sin conexión, anuncios de voz, Bluetooth LE, flasheador USB-C OTG y GateCam a 240 FPS.",
-      file: "slaprf-android-arm64.apk",
-      btn: "Descargar APK de Android"
+  var uiByLang = {
+    en: { dl: "Download", unavail: "Unavailable", notIn: "Not included in ", latest: "Latest Release (" },
+    es: { dl: "Descargar", unavail: "No disponible", notIn: "No incluido en ", latest: "Última versión (" },
+    fr: { dl: "Télécharger", unavail: "Indisponible", notIn: "Non inclus dans ", latest: "Dernière version (" },
+    de: { dl: "Herunterladen", unavail: "Nicht verfügbar", notIn: "Nicht enthalten in ", latest: "Neueste Version (" }
+  };
+  var ui = uiByLang[lang] || uiByLang.en;
+
+  var targetsByLang = {
+    en: {
+      "android": { title: "SlapRF for Android (ARM64 APK)", desc: "Native Android app with offline database, spoken lap callouts, Bluetooth LE, USB-C OTG flasher, and 240 FPS GateCam.", file: "slaprf-android-arm64.apk", btn: "Download Android APK" },
+      "ios": { title: "SlapRF for iPhone & iPad (IPA)", desc: "Native iOS & iPadOS 16.0+ app with CoreBluetooth and PoE Ethernet LAN support. Free sideload via Sideloadly or SideStore.", file: "slaprf-ios-arm64.ipa", btn: "Download iOS / iPadOS IPA" },
+      "windows": { title: "SlapRF for Windows (x86_64)", desc: "Single-file portable executable for Windows 10 & 11 with WinRT Bluetooth LE, USB Serial, and built-in firmware flasher.", file: "slaprf-windows-amd64.exe", btn: "Download for Windows" },
+      "macos-arm64": { title: "SlapRF for macOS (Apple Silicon)", desc: "Single-file native binary for M1, M2, M3, and M4 Macs with CoreBluetooth, USB Serial, and offline race storage.", file: "slaprf-macos-arm64", btn: "Download for macOS (Apple Silicon)" },
+      "macos-amd64": { title: "SlapRF for macOS (Intel x86_64)", desc: "Single-file native binary for Intel Macs with CoreBluetooth, USB Serial, and offline race storage.", file: "slaprf-macos-amd64", btn: "Download for macOS (Intel)" },
+      "linux-amd64": { title: "SlapRF for Linux (x86_64)", desc: "Single-file native binary for x86_64 Linux desktops with BlueZ Bluetooth LE, USB Serial, and built-in firmware flasher.", file: "slaprf-linux-amd64", btn: "Download for Linux (x86_64)" },
+      "linux-arm64": { title: "SlapRF for Raspberry Pi & Linux (ARM64)", desc: "Single-file native binary for 64-bit Raspberry Pi OS and ARM64 Linux systems with BlueZ Bluetooth LE and USB Serial.", file: "slaprf-linux-arm64", btn: "Download for Raspberry Pi (ARM64)" }
     },
-    "ios": {
-      title: "SlapRF para iPhone y iPad (IPA)",
-      desc: "App nativa para iOS y iPadOS 16.0+ con CoreBluetooth y LAN PoE Ethernet. Instalación gratuita mediante Sideloadly o SideStore.",
-      file: "slaprf-ios-arm64.ipa",
-      btn: "Descargar IPA para iOS / iPadOS"
+    es: {
+      "android": { title: "SlapRF para Android (ARM64 APK)", desc: "App nativa para Android con base de datos sin conexión, anuncios de voz, Bluetooth LE, flasheador USB-C OTG y GateCam a 240 FPS.", file: "slaprf-android-arm64.apk", btn: "Descargar APK de Android" },
+      "ios": { title: "SlapRF para iPhone y iPad (IPA)", desc: "App nativa para iOS y iPadOS 16.0+ con CoreBluetooth y LAN PoE Ethernet. Instalación gratuita mediante Sideloadly o SideStore.", file: "slaprf-ios-arm64.ipa", btn: "Descargar IPA para iOS / iPadOS" },
+      "windows": { title: "SlapRF para Windows (x86_64)", desc: "Ejecutable portátil en un solo archivo para Windows 10 y 11 con WinRT Bluetooth LE, USB serie y flasheador de firmware integrado.", file: "slaprf-windows-amd64.exe", btn: "Descargar para Windows" },
+      "macos-arm64": { title: "SlapRF para macOS (Apple Silicon)", desc: "Binario nativo en un solo archivo para Mac M1, M2, M3 y M4 con CoreBluetooth, USB serie y almacenamiento sin conexión.", file: "slaprf-macos-arm64", btn: "Descargar para macOS (Apple Silicon)" },
+      "macos-amd64": { title: "SlapRF para macOS (Intel x86_64)", desc: "Binario nativo en un solo archivo para Mac Intel con CoreBluetooth, USB serie y almacenamiento sin conexión.", file: "slaprf-macos-amd64", btn: "Descargar para macOS (Intel)" },
+      "linux-amd64": { title: "SlapRF para Linux (x86_64)", desc: "Binario nativo en un solo archivo para equipos Linux x86_64 con BlueZ Bluetooth LE, USB serie y flasheador de firmware integrado.", file: "slaprf-linux-amd64", btn: "Descargar para Linux (x86_64)" },
+      "linux-arm64": { title: "SlapRF para Raspberry Pi y Linux (ARM64)", desc: "Binario nativo en un solo archivo para Raspberry Pi OS de 64 bits y sistemas Linux ARM64 con BlueZ Bluetooth LE y USB serie.", file: "slaprf-linux-arm64", btn: "Descargar para Raspberry Pi (ARM64)" }
     },
-    "windows": {
-      title: "SlapRF para Windows (x86_64)",
-      desc: "Ejecutable portátil en un solo archivo para Windows 10 y 11 con WinRT Bluetooth LE, USB serie y flasheador de firmware integrado.",
-      file: "slaprf-windows-amd64.exe",
-      btn: "Descargar para Windows"
+    fr: {
+      "android": { title: "SlapRF pour Android (APK ARM64)", desc: "Application Android native avec base hors ligne, annonces vocales, Bluetooth LE, flasheur USB-C OTG et GateCam 240 FPS.", file: "slaprf-android-arm64.apk", btn: "Télécharger l'APK Android" },
+      "ios": { title: "SlapRF pour iPhone et iPad (IPA)", desc: "Application native iOS et iPadOS 16.0+ avec CoreBluetooth et LAN PoE Ethernet. Installation gratuite via Sideloadly ou SideStore.", file: "slaprf-ios-arm64.ipa", btn: "Télécharger l'IPA iOS / iPadOS" },
+      "windows": { title: "SlapRF pour Windows (x86_64)", desc: "Exécutable portable en un seul fichier pour Windows 10 et 11 avec WinRT Bluetooth LE, USB série et flasheur de firmware intégré.", file: "slaprf-windows-amd64.exe", btn: "Télécharger pour Windows" },
+      "macos-arm64": { title: "SlapRF pour macOS (Apple Silicon)", desc: "Binaire natif en un seul fichier pour Mac M1, M2, M3 et M4 avec CoreBluetooth, USB série et stockage hors ligne.", file: "slaprf-macos-arm64", btn: "Télécharger pour macOS (Apple Silicon)" },
+      "macos-amd64": { title: "SlapRF pour macOS (Intel x86_64)", desc: "Binaire natif en un seul fichier pour Mac Intel avec CoreBluetooth, USB série et stockage hors ligne.", file: "slaprf-macos-amd64", btn: "Télécharger pour macOS (Intel)" },
+      "linux-amd64": { title: "SlapRF pour Linux (x86_64)", desc: "Binaire natif en un seul fichier pour PC Linux x86_64 avec BlueZ Bluetooth LE, USB série et flasheur intégré.", file: "slaprf-linux-amd64", btn: "Télécharger pour Linux (x86_64)" },
+      "linux-arm64": { title: "SlapRF pour Raspberry Pi et Linux (ARM64)", desc: "Binaire natif en un seul fichier pour Raspberry Pi OS 64 bits et systèmes Linux ARM64 avec BlueZ Bluetooth LE et USB série.", file: "slaprf-linux-arm64", btn: "Télécharger pour Raspberry Pi (ARM64)" }
     },
-    "macos-arm64": {
-      title: "SlapRF para macOS (Apple Silicon)",
-      desc: "Binario nativo en un solo archivo para Mac M1, M2, M3 y M4 con CoreBluetooth, USB serie y almacenamiento sin conexión.",
-      file: "slaprf-macos-arm64",
-      btn: "Descargar para macOS (Apple Silicon)"
-    },
-    "macos-amd64": {
-      title: "SlapRF para macOS (Intel x86_64)",
-      desc: "Binario nativo en un solo archivo para Mac Intel con CoreBluetooth, USB serie y almacenamiento sin conexión.",
-      file: "slaprf-macos-amd64",
-      btn: "Descargar para macOS (Intel)"
-    },
-    "linux-amd64": {
-      title: "SlapRF para Linux (x86_64)",
-      desc: "Binario nativo en un solo archivo para equipos Linux x86_64 con BlueZ Bluetooth LE, USB serie y flasheador de firmware integrado.",
-      file: "slaprf-linux-amd64",
-      btn: "Descargar para Linux (x86_64)"
-    },
-    "linux-arm64": {
-      title: "SlapRF para Raspberry Pi y Linux (ARM64)",
-      desc: "Binario nativo en un solo archivo para Raspberry Pi OS de 64 bits y sistemas Linux ARM64 con BlueZ Bluetooth LE y USB serie.",
-      file: "slaprf-linux-arm64",
-      btn: "Descargar para Raspberry Pi (ARM64)"
-    }
-  } : {
-    "android": {
-      title: "SlapRF for Android (ARM64 APK)",
-      desc: "Native Android app with offline database, spoken lap callouts, Bluetooth LE, USB-C OTG flasher, and 240 FPS GateCam.",
-      file: "slaprf-android-arm64.apk",
-      btn: "Download Android APK"
-    },
-    "ios": {
-      title: "SlapRF for iPhone & iPad (IPA)",
-      desc: "Native iOS & iPadOS 16.0+ app with CoreBluetooth and PoE Ethernet LAN support. Free sideload via Sideloadly or SideStore.",
-      file: "slaprf-ios-arm64.ipa",
-      btn: "Download iOS / iPadOS IPA"
-    },
-    "windows": {
-      title: "SlapRF for Windows (x86_64)",
-      desc: "Single-file portable executable for Windows 10 & 11 with WinRT Bluetooth LE, USB Serial, and built-in firmware flasher.",
-      file: "slaprf-windows-amd64.exe",
-      btn: "Download for Windows"
-    },
-    "macos-arm64": {
-      title: "SlapRF for macOS (Apple Silicon)",
-      desc: "Single-file native binary for M1, M2, M3, and M4 Macs with CoreBluetooth, USB Serial, and offline race storage.",
-      file: "slaprf-macos-arm64",
-      btn: "Download for macOS (Apple Silicon)"
-    },
-    "macos-amd64": {
-      title: "SlapRF for macOS (Intel x86_64)",
-      desc: "Single-file native binary for Intel Macs with CoreBluetooth, USB Serial, and offline race storage.",
-      file: "slaprf-macos-amd64",
-      btn: "Download for macOS (Intel)"
-    },
-    "linux-amd64": {
-      title: "SlapRF for Linux (x86_64)",
-      desc: "Single-file native binary for x86_64 Linux desktops with BlueZ Bluetooth LE, USB Serial, and built-in firmware flasher.",
-      file: "slaprf-linux-amd64",
-      btn: "Download for Linux (x86_64)"
-    },
-    "linux-arm64": {
-      title: "SlapRF for Raspberry Pi & Linux (ARM64)",
-      desc: "Single-file native binary for 64-bit Raspberry Pi OS and ARM64 Linux systems with BlueZ Bluetooth LE and USB Serial.",
-      file: "slaprf-linux-arm64",
-      btn: "Download for Raspberry Pi (ARM64)"
+    de: {
+      "android": { title: "SlapRF für Android (ARM64 APK)", desc: "Native Android-App mit Offline-Datenbank, Sprachansagen, Bluetooth LE, USB-C-OTG-Flasher und 240 FPS GateCam.", file: "slaprf-android-arm64.apk", btn: "Android-APK herunterladen" },
+      "ios": { title: "SlapRF für iPhone & iPad (IPA)", desc: "Native iOS- & iPadOS-16.0+-App mit CoreBluetooth und PoE-Ethernet-LAN. Kostenloses Sideloading über Sideloadly oder SideStore.", file: "slaprf-ios-arm64.ipa", btn: "iOS / iPadOS IPA herunterladen" },
+      "windows": { title: "SlapRF für Windows (x86_64)", desc: "Portable Einzeldatei-EXE für Windows 10 & 11 mit WinRT Bluetooth LE, USB-Seriell und integriertem Firmware-Flasher.", file: "slaprf-windows-amd64.exe", btn: "Für Windows herunterladen" },
+      "macos-arm64": { title: "SlapRF für macOS (Apple Silicon)", desc: "Native Einzeldatei-Binary für M1-, M2-, M3- und M4-Macs mit CoreBluetooth, USB-Seriell und Offline-Speicher.", file: "slaprf-macos-arm64", btn: "Für macOS herunterladen (Apple Silicon)" },
+      "macos-amd64": { title: "SlapRF für macOS (Intel x86_64)", desc: "Native Einzeldatei-Binary für Intel-Macs mit CoreBluetooth, USB-Seriell und Offline-Speicher.", file: "slaprf-macos-amd64", btn: "Für macOS herunterladen (Intel)" },
+      "linux-amd64": { title: "SlapRF für Linux (x86_64)", desc: "Native Einzeldatei-Binary für x86_64-Linux-Desktops mit BlueZ Bluetooth LE, USB-Seriell und integriertem Firmware-Flasher.", file: "slaprf-linux-amd64", btn: "Für Linux herunterladen (x86_64)" },
+      "linux-arm64": { title: "SlapRF für Raspberry Pi & Linux (ARM64)", desc: "Native Einzeldatei-Binary für 64-Bit Raspberry Pi OS und ARM64-Linux-Systeme mit BlueZ Bluetooth LE und USB-Seriell.", file: "slaprf-linux-arm64", btn: "Für Raspberry Pi herunterladen (ARM64)" }
     }
   };
+  var targets = targetsByLang[lang] || targetsByLang.en;
 
   var currentOsId = "windows";
   var selectedTag = "latest";
@@ -244,7 +247,7 @@
       }
     }
     if (btnLblEl) {
-      btnLblEl.textContent = heroAvailable ? t.btn : ((isEs ? "No incluido en " : "Not included in ") + rel.tag);
+      btnLblEl.textContent = heroAvailable ? t.btn : (ui.notIn + rel.tag);
     }
 
     var cards = hub.querySelectorAll("[data-os-id]");
@@ -256,12 +259,12 @@
       var avail = !rel.assets || rel.assets.length === 0 || rel.assets.indexOf(file) >= 0;
       if (avail) {
         dlBtn.setAttribute("href", rel.base + file);
-        dlBtn.textContent = isEs ? "Descargar" : "Download";
+        dlBtn.textContent = ui.dl;
         dlBtn.classList.remove("is-disabled");
         dlBtn.removeAttribute("aria-disabled");
       } else {
         dlBtn.removeAttribute("href");
-        dlBtn.textContent = isEs ? "No disponible" : "Unavailable";
+        dlBtn.textContent = ui.unavail;
         dlBtn.classList.add("is-disabled");
         dlBtn.setAttribute("aria-disabled", "true");
       }
@@ -379,7 +382,7 @@
           };
           var opt = document.createElement("option");
           opt.value = v.tag;
-          opt.textContent = isLatest ? ((isEs ? "Última versión (" : "Latest Release (") + v.tag + ")") : v.tag;
+          opt.textContent = isLatest ? (ui.latest + v.tag + ")") : v.tag;
           if (isLatest) opt.selected = true;
           selEl.appendChild(opt);
         }

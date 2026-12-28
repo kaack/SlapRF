@@ -23,18 +23,20 @@
         localStorage.setItem("slaprf.flasher.board", qb);
       }
       var LOCALE_KEY = "slaprf.ui.locale.v1";
+      var DOC_LANGS = ["en", "es", "fr", "de"];
       var curDocLang = (document.documentElement.getAttribute("lang") || "en").toLowerCase().split("-")[0];
-      var qLang = new URLSearchParams(location.search).get("lang");
-      if (qLang === "en" || qLang === "es") {
+      var qLangRaw = (new URLSearchParams(location.search).get("lang") || "").toLowerCase().split("-")[0];
+      var qLang = DOC_LANGS.indexOf(qLangRaw) >= 0 ? qLangRaw : "";
+      if (qLang) {
         localStorage.setItem(LOCALE_KEY, qLang);
       }
-      var savedPref = localStorage.getItem(LOCALE_KEY) || "auto";
-      var targetLang = savedPref === "en" || savedPref === "es" ? savedPref : "";
+      var savedPref = (localStorage.getItem(LOCALE_KEY) || "auto").toLowerCase().split("-")[0];
+      var targetLang = DOC_LANGS.indexOf(savedPref) >= 0 ? savedPref : "";
       if (!targetLang) {
         var navList = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"];
         for (var li = 0; li < navList.length; li++) {
           var b = String(navList[li] || "").toLowerCase().split(/[-_]/)[0];
-          if (b === "es" || b === "en") { targetLang = b; break; }
+          if (DOC_LANGS.indexOf(b) >= 0) { targetLang = b; break; }
         }
       }
       var sameDocsReferrer = false;
@@ -47,12 +49,12 @@
       if (targetLang && targetLang !== curDocLang && (savedPref === targetLang || !sameDocsReferrer)) {
         var alt = document.querySelector('link[rel="alternate"][hreflang="' + targetLang + '"]');
         var destPath = alt ? alt.getAttribute("href") : "";
-        if (!destPath) {
-          if (curDocLang === "en" && targetLang === "es" && location.pathname.indexOf("/docs/") === 0 && location.pathname.indexOf("/docs/es/") !== 0) {
-            destPath = "/docs/es/" + location.pathname.slice("/docs/".length);
-          } else if (curDocLang === "es" && targetLang === "en" && location.pathname.indexOf("/docs/es/") === 0) {
-            destPath = "/docs/" + location.pathname.slice("/docs/es/".length);
+        if (!destPath && location.pathname.indexOf("/docs/") === 0) {
+          var relSlug = location.pathname.slice("/docs/".length);
+          if (curDocLang !== "en" && relSlug.indexOf(curDocLang + "/") === 0) {
+            relSlug = relSlug.slice((curDocLang + "/").length);
           }
+          destPath = targetLang === "en" ? ("/docs/" + relSlug) : ("/docs/" + targetLang + "/" + relSlug);
         }
         if (destPath) {
           var cleanSearch = location.search;
@@ -69,7 +71,14 @@
         var a = ev.target && ev.target.closest ? ev.target.closest(".hextra-language-options a[href]") : null;
         if (!a) return;
         var href = a.getAttribute("href") || "";
-        var picked = href.indexOf("/docs/es/") !== -1 || href.indexOf("/es/") === 0 ? "es" : "en";
+        var picked = "en";
+        for (var di = 1; di < DOC_LANGS.length; di++) {
+          var lc = DOC_LANGS[di];
+          if (href.indexOf("/docs/" + lc + "/") !== -1 || href.indexOf("/" + lc + "/") === 0) {
+            picked = lc;
+            break;
+          }
+        }
         try { localStorage.setItem(LOCALE_KEY, picked); } catch (_) {}
       }, true);
     } catch (_) {

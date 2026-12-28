@@ -147,6 +147,126 @@ languages:
           url: "https://slaprf.link"
           weight: 105
 
+  fr:
+    languageName: Français
+    languageCode: fr
+    contentDir: content/fr
+    weight: 3
+    title: "Docs SlapRF"
+    params:
+      description: "Documentation de l'application de chronométrage FPV SlapRF et des timers DIY ESP32-C5 5.8 GHz."
+    menu:
+      main:
+        - name: Rechercher
+          weight: 1
+          params:
+            type: search
+        - name: Discord
+          weight: 2
+          url: "https://discord.gg/zNrV3auRss"
+          params:
+            icon: discord
+        - name: GitHub
+          weight: 3
+          url: "https://github.com/kaack/SlapRF"
+          params:
+            icon: github
+        - name: Langue
+          weight: 4
+          params:
+            type: language-switch
+            icon: globe-alt
+        - name: Thème
+          weight: 5
+          params:
+            type: theme-toggle
+      sidebar:
+        - identifier: community
+          name: Communauté et Téléchargements
+          params:
+            type: separator
+          weight: 100
+        - identifier: releases
+          name: "Télécharger les versions"
+          pageRef: /downloads
+          weight: 101
+        - identifier: discord
+          name: "Rejoindre Discord"
+          url: "https://discord.gg/zNrV3auRss"
+          weight: 102
+        - identifier: youtube
+          name: "Tutoriels YouTube"
+          url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
+          weight: 103
+        - identifier: demo
+          name: "Démo navigateur"
+          url: "https://slaprf.app"
+          weight: 104
+        - identifier: link-demo
+          name: "Démo SlapRF Link"
+          url: "https://slaprf.link"
+          weight: 105
+
+  de:
+    languageName: Deutsch
+    languageCode: de
+    contentDir: content/de
+    weight: 4
+    title: "SlapRF-Doku"
+    params:
+      description: "Dokumentation für die SlapRF FPV-Zeitmess-App und DIY ESP32-C5 5.8 GHz Gate-Timer."
+    menu:
+      main:
+        - name: Suchen
+          weight: 1
+          params:
+            type: search
+        - name: Discord
+          weight: 2
+          url: "https://discord.gg/zNrV3auRss"
+          params:
+            icon: discord
+        - name: GitHub
+          weight: 3
+          url: "https://github.com/kaack/SlapRF"
+          params:
+            icon: github
+        - name: Sprache
+          weight: 4
+          params:
+            type: language-switch
+            icon: globe-alt
+        - name: Design
+          weight: 5
+          params:
+            type: theme-toggle
+      sidebar:
+        - identifier: community
+          name: Community & Downloads
+          params:
+            type: separator
+          weight: 100
+        - identifier: releases
+          name: "Releases herunterladen"
+          pageRef: /downloads
+          weight: 101
+        - identifier: discord
+          name: "Discord beitreten"
+          url: "https://discord.gg/zNrV3auRss"
+          weight: 102
+        - identifier: youtube
+          name: "YouTube-Tutorials"
+          url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
+          weight: 103
+        - identifier: demo
+          name: "Browser-Demo"
+          url: "https://slaprf.app"
+          weight: 104
+        - identifier: link-demo
+          name: "SlapRF Link Demo"
+          url: "https://slaprf.link"
+          weight: 105
+
 params:
   description: "Documentation for the SlapRF FPV timing application and DIY XIAO ESP32-C5 5.8 GHz gate hardware."
   externalLinkDecoration: true

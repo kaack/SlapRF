@@ -1,4 +1,4 @@
-export type LocaleCode = "en" | "es";
+export type LocaleCode = "en" | "es" | "fr" | "de";
 export type LocalePreference = "auto" | LocaleCode;
 
 export interface LocaleMeta {
@@ -32,6 +32,24 @@ export const SUPPORTED_LOCALES: readonly LocaleMeta[] = [
     englishName: "Spanish",
     shortCode: "ES",
     countryCode: "ES",
+    dir: "ltr",
+    docsAvailable: true,
+  },
+  {
+    code: "fr",
+    nativeName: "Français",
+    englishName: "French",
+    shortCode: "FR",
+    countryCode: "FR",
+    dir: "ltr",
+    docsAvailable: true,
+  },
+  {
+    code: "de",
+    nativeName: "Deutsch",
+    englishName: "German",
+    shortCode: "DE",
+    countryCode: "DE",
     dir: "ltr",
     docsAvailable: true,
   },
