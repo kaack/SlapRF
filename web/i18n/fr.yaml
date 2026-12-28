@@ -227,8 +227,10 @@ mobile_fit:
   no_pilots_roster_emdash: "Aucun pilote · saisissez un pseudo ci-dessus."
   rl_server_ip_address: "Adresse IP du serveur"
   rl_copy_ip: "Copier l'IP"
-  rl_radios_discover_auto: "Les radios sur le même Wi-Fi ou partage de connexion détectent ce serveur automatiquement. IP manuelle :"
+  rl_radios_discover_auto: "Les radios en Wi-Fi ou partage de connexion se connectent automatiquement."
   rl_connect_wifi_or_hotspot: "Connectez-vous au Wi-Fi ou activez le partage de connexion pour rendre cet appareil accessible aux radios EdgeTX."
+  net_recent_timer_ips: "IP récentes des timers"
+  net_remove_saved_ip: "Supprimer l'IP enregistrée"
 ui_general:
   scroll_sections_left: "Faire défiler les sections à gauche"
   scroll_sections_right: "Faire défiler les sections à droite"

@@ -227,8 +227,10 @@ mobile_fit:
   no_pilots_roster_emdash: "Keine Piloten in Liste · oben Callsign eingeben."
   rl_server_ip_address: "Server-IP-Adresse"
   rl_copy_ip: "IP kopieren"
-  rl_radios_discover_auto: "Fernsteuerungen im selben WLAN oder Smartphone-Hotspot erkennen diesen Server automatisch. Manuelle IP:"
+  rl_radios_discover_auto: "Fernsteuerungen im WLAN oder Hotspot verbinden sich automatisch."
   rl_connect_wifi_or_hotspot: "Mit WLAN verbinden oder Smartphone-Hotspot aktivieren, damit EdgeTX-Fernsteuerungen dieses Gerät erreichen."
+  net_recent_timer_ips: "Zuletzt verwendete Timer-IPs"
+  net_remove_saved_ip: "Gespeicherte IP entfernen"
 ui_general:
   scroll_sections_left: "Abschnitte nach links scrollen"
   scroll_sections_right: "Abschnitte nach rechts scrollen"

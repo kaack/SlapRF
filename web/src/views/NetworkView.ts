@@ -1,3 +1,4 @@
+import { getAndroidBridge } from "../core/android_bridge";
 import { Component } from "../core/component";
 import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
@@ -51,6 +52,13 @@ import { isDesktopBenchmarkSupported } from "../widgets/TimerBenchmarkSettingsCa
 import { channelColor, DBM_MAX, DBM_MIN, formatHardwareFreq, RACEBAND, racebandName } from "./debug/charts";
 
 const NETWORK_PREFS_KEY = "slaprf.ui.network_prefs.v1";
+
+type NetworkHostKind = "slaprf-net" | "laprf" | "rh" | "fpvgate";
+
+interface SavedNetworkEndpoint {
+  host: string;
+  port: number;
+}
 
 function fmtCompactFrameCount(n: number): string {
   const v = Math.max(0, Math.round(n));
@@ -210,6 +218,13 @@ export class NetworkView extends Component {
   private modeSwitchBusy = false;
   private slaprfNetHost = "192.168.1.110";
   private slaprfNetPort = 5480;
+  private recentEndpoints: Record<NetworkHostKind, SavedNetworkEndpoint[]> = {
+    "slaprf-net": [],
+    laprf: [],
+    rh: [],
+    fpvgate: [],
+  };
+  private openRecentIpMenu: NetworkHostKind | null = null;
   private lastSlaprfNetFieldsSig = "";
   private lastModeSelectorSig = "";
   private lastSlaprfConnSig = "";
@@ -548,6 +563,17 @@ export class NetworkView extends Component {
     });
     this.listen(el, "click", (e) => void this.onClick(e));
     this.listen(el, "dblclick", (e) => this.onDblClick(e));
+    if (typeof document !== "undefined") {
+      this.listen(document, "pointerdown", (e) => {
+        if (!this.openRecentIpMenu) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest("[data-net-ip-combobox]")) return;
+        const closingKind = this.openRecentIpMenu;
+        this.openRecentIpMenu = null;
+        this.invalidateHostConnSig(closingKind);
+        this.renderAll();
+      });
+    }
     this.listen(el, "input", (e) => {
       const t = e.target as HTMLInputElement;
       if (t.dataset.field === "slaprf-net-host") {
@@ -561,19 +587,31 @@ export class NetworkView extends Component {
         }
       } else if (t.dataset.field === "laprf-host") {
         this.laprfHost = t.value;
+        this.savePrefs();
       } else if (t.dataset.field === "laprf-port") {
         const p = Number(t.value);
-        if (Number.isFinite(p) && p > 0) this.laprfPort = p;
+        if (Number.isFinite(p) && p > 0) {
+          this.laprfPort = p;
+          this.savePrefs();
+        }
       } else if (t.dataset.field === "rh-host") {
         this.rhHost = t.value;
+        this.savePrefs();
       } else if (t.dataset.field === "rh-port") {
         const p = Number(t.value);
-        if (Number.isFinite(p) && p > 0) this.rhPort = p;
+        if (Number.isFinite(p) && p > 0) {
+          this.rhPort = p;
+          this.savePrefs();
+        }
       } else if (t.dataset.field === "fpvgate-host") {
         this.fpvgateHost = t.value;
+        this.savePrefs();
       } else if (t.dataset.field === "fpvgate-port") {
         const p = Number(t.value);
-        if (Number.isFinite(p) && p > 0) this.fpvgatePort = p;
+        if (Number.isFinite(p) && p > 0) {
+          this.fpvgatePort = p;
+          this.savePrefs();
+        }
       } else if (t.dataset.field === "rh-cred-user") {
         this.rhUser = t.value;
       } else if (t.dataset.field === "rh-cred-pass") {
@@ -582,6 +620,14 @@ export class NetworkView extends Component {
     });
     this.listen(el, "keydown", (e) => {
       const ke = e as KeyboardEvent;
+      if (ke.key === "Escape" && this.openRecentIpMenu) {
+        ke.preventDefault();
+        const closingKind = this.openRecentIpMenu;
+        this.openRecentIpMenu = null;
+        this.invalidateHostConnSig(closingKind);
+        this.renderAll();
+        return;
+      }
       const rowBtn = (ke.target as HTMLElement | null)?.closest<HTMLElement>('[data-action="net-signal-ch"]');
       if (rowBtn && (ke.key === "Enter" || ke.key === " ")) {
         ke.preventDefault();
@@ -719,20 +765,87 @@ export class NetworkView extends Component {
 
   private loadPrefs(): void {
     try {
-      const raw = window.localStorage.getItem(NETWORK_PREFS_KEY);
-      if (!raw) return;
-      const p = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof p.showAllPorts === "boolean") {
-        this.showAllPorts = p.showAllPorts;
+      const localRaw = window.localStorage.getItem(NETWORK_PREFS_KEY);
+      const raw = localRaw || getAndroidBridge()?.getStringPref?.(NETWORK_PREFS_KEY) || "";
+      let hasExplicitRhHost = false;
+      if (raw) {
+        if (!localRaw) {
+          try {
+            window.localStorage.setItem(NETWORK_PREFS_KEY, raw);
+          } catch {
+            // ignore
+          }
+        }
+        const p = JSON.parse(raw) as Record<string, unknown>;
+        if (typeof p.showAllPorts === "boolean") {
+          this.showAllPorts = p.showAllPorts;
+        }
+        if (typeof p.slaprfNetHost === "string" && p.slaprfNetHost.trim()) {
+          this.slaprfNetHost = p.slaprfNetHost.trim();
+        }
+        if (typeof p.slaprfNetPort === "number" && Number.isFinite(p.slaprfNetPort) && p.slaprfNetPort > 0) {
+          this.slaprfNetPort = Math.round(p.slaprfNetPort);
+        }
+        if (typeof p.laprfHost === "string" && p.laprfHost.trim()) {
+          this.laprfHost = p.laprfHost.trim();
+        }
+        if (typeof p.laprfPort === "number" && Number.isFinite(p.laprfPort) && p.laprfPort > 0) {
+          this.laprfPort = Math.round(p.laprfPort);
+        }
+        if (typeof p.rhHost === "string" && p.rhHost.trim()) {
+          this.rhHost = p.rhHost.trim();
+          hasExplicitRhHost = true;
+        }
+        if (typeof p.rhPort === "number" && Number.isFinite(p.rhPort) && p.rhPort > 0) {
+          this.rhPort = Math.round(p.rhPort);
+        }
+        if (typeof p.fpvgateHost === "string" && p.fpvgateHost.trim()) {
+          this.fpvgateHost = p.fpvgateHost.trim();
+        }
+        if (typeof p.fpvgatePort === "number" && Number.isFinite(p.fpvgatePort) && p.fpvgatePort > 0) {
+          this.fpvgatePort = Math.round(p.fpvgatePort);
+        }
+        if (p.recentEndpoints && typeof p.recentEndpoints === "object") {
+          const rec = p.recentEndpoints as Record<string, unknown>;
+          for (const k of ["slaprf-net", "laprf", "rh", "fpvgate"] as const) {
+            const arr = rec[k];
+            if (!Array.isArray(arr)) continue;
+            const parsed: SavedNetworkEndpoint[] = [];
+            for (const item of arr) {
+              if (!item || typeof item !== "object") continue;
+              const obj = item as Record<string, unknown>;
+              const h = typeof obj.host === "string" ? obj.host.trim() : "";
+              const prt = typeof obj.port === "number" && Number.isFinite(obj.port) && obj.port > 0 ? Math.round(obj.port) : 0;
+              if (!h || prt <= 0) continue;
+              if (!parsed.some((x) => x.host.toLowerCase() === h.toLowerCase() && x.port === prt)) {
+                parsed.push({ host: h, port: prt });
+              }
+              if (parsed.length >= 6) break;
+            }
+            this.recentEndpoints[k] = parsed;
+          }
+        }
+        if (Array.isArray(p.signalEnabledCh) && p.signalEnabledCh.length === 8) {
+          this.signalEnabledCh = p.signalEnabledCh.map(Boolean);
+        }
       }
-      if (typeof p.slaprfNetHost === "string" && p.slaprfNetHost.trim()) {
-        this.slaprfNetHost = p.slaprfNetHost.trim();
-      }
-      if (typeof p.slaprfNetPort === "number" && Number.isFinite(p.slaprfNetPort) && p.slaprfNetPort > 0) {
-        this.slaprfNetPort = Math.round(p.slaprfNetPort);
-      }
-      if (Array.isArray(p.signalEnabledCh) && p.signalEnabledCh.length === 8) {
-        this.signalEnabledCh = p.signalEnabledCh.map(Boolean);
+      const savedRh = sharedRHLink.loadSavedTargets();
+      if (savedRh.length > 0) {
+        for (let i = savedRh.length - 1; i >= 0; i--) {
+          const t = savedRh[i];
+          const h = (t.host || "").trim();
+          const prt = t.port && t.port > 0 ? Math.round(t.port) : DEFAULT_RH_PORT;
+          if (!h) continue;
+          if (!this.recentEndpoints.rh.some((x) => x.host.toLowerCase() === h.toLowerCase() && x.port === prt)) {
+            if (this.recentEndpoints.rh.length < 6) {
+              this.recentEndpoints.rh.push({ host: h, port: prt });
+            }
+          }
+        }
+        if (!hasExplicitRhHost && this.recentEndpoints.rh.length > 0) {
+          this.rhHost = this.recentEndpoints.rh[0].host;
+          this.rhPort = this.recentEndpoints.rh[0].port;
+        }
       }
     } catch {
       // ignore
@@ -741,18 +854,153 @@ export class NetworkView extends Component {
 
   private savePrefs(): void {
     try {
-      window.localStorage.setItem(
-        NETWORK_PREFS_KEY,
-        JSON.stringify({
-          showAllPorts: this.showAllPorts,
-          slaprfNetHost: this.slaprfNetHost,
-          slaprfNetPort: this.slaprfNetPort,
-          signalEnabledCh: this.signalEnabledCh,
-        })
-      );
+      const serialized = JSON.stringify({
+        showAllPorts: this.showAllPorts,
+        slaprfNetHost: this.slaprfNetHost,
+        slaprfNetPort: this.slaprfNetPort,
+        laprfHost: this.laprfHost,
+        laprfPort: this.laprfPort,
+        rhHost: this.rhHost,
+        rhPort: this.rhPort,
+        fpvgateHost: this.fpvgateHost,
+        fpvgatePort: this.fpvgatePort,
+        recentEndpoints: this.recentEndpoints,
+        signalEnabledCh: this.signalEnabledCh,
+      });
+      window.localStorage.setItem(NETWORK_PREFS_KEY, serialized);
+      getAndroidBridge()?.setStringPref?.(NETWORK_PREFS_KEY, serialized);
     } catch {
       // ignore
     }
+  }
+
+  private invalidateHostConnSig(kind: NetworkHostKind): void {
+    if (kind === "slaprf-net") this.lastSlaprfNetFieldsSig = "";
+    else if (kind === "laprf") this.lastLaprfConnSig = "";
+    else if (kind === "rh") this.lastRhConnSig = "";
+    else if (kind === "fpvgate") this.lastFpvgateConnSig = "";
+  }
+
+  private recordRecentEndpoint(kind: NetworkHostKind, host: string, port: number): void {
+    const cleanHost = (host || "").trim();
+    const cleanPort = Number.isFinite(port) && port > 0 ? Math.round(port) : 0;
+    if (!cleanHost || cleanPort <= 0) return;
+    if (kind === "slaprf-net") {
+      this.slaprfNetHost = cleanHost;
+      this.slaprfNetPort = cleanPort;
+    } else if (kind === "laprf") {
+      this.laprfHost = cleanHost;
+      this.laprfPort = cleanPort;
+    } else if (kind === "rh") {
+      this.rhHost = cleanHost;
+      this.rhPort = cleanPort;
+    } else if (kind === "fpvgate") {
+      this.fpvgateHost = cleanHost;
+      this.fpvgatePort = cleanPort;
+    }
+    const next = this.recentEndpoints[kind].filter(
+      (x) => !(x.host.toLowerCase() === cleanHost.toLowerCase() && x.port === cleanPort)
+    );
+    next.unshift({ host: cleanHost, port: cleanPort });
+    this.recentEndpoints[kind] = next.slice(0, 6);
+    this.openRecentIpMenu = null;
+    this.invalidateHostConnSig(kind);
+    this.savePrefs();
+  }
+
+  private renderHostIpComboboxHtml(opts: {
+    kind: NetworkHostKind;
+    field: string;
+    value: string;
+    port: number;
+    placeholder: string;
+    ariaLabel: string;
+    title: string;
+    disabledAttr: string;
+  }): string {
+    const recents = this.recentEndpoints[opts.kind];
+    if (recents.length === 0) {
+      return `
+        <input
+          class="input mono net-conn-input"
+          type="text"
+          value="${esc(opts.value)}"
+          data-field="${esc(opts.field)}"
+          placeholder="${esc(opts.placeholder)}"
+          aria-label="${esc(opts.ariaLabel)}"
+          title="${esc(opts.title)}"
+          ${opts.disabledAttr}
+        />`;
+    }
+    const isOpen = !opts.disabledAttr && this.openRecentIpMenu === opts.kind;
+    const trimmedVal = opts.value.trim().toLowerCase();
+    const itemsHtml = recents
+      .map((item) => {
+        const selected = item.host.toLowerCase() === trimmedVal && item.port === opts.port;
+        return `
+          <div class="net-ip-history-row${selected ? " is-selected" : ""}">
+            <button
+              type="button"
+              role="option"
+              aria-selected="${selected}"
+              class="flasher-wifi-menu-item${selected ? " is-selected" : ""}"
+              data-action="pick-net-ip"
+              data-ip-kind="${opts.kind}"
+              data-host="${esc(item.host)}"
+              data-port="${item.port}"
+            >
+              <span class="flasher-wifi-menu-ssid mono">${esc(item.host)}</span>
+              <span class="flasher-wifi-menu-meta mono">:${item.port}</span>
+            </button>
+            <button
+              type="button"
+              class="flasher-pass-toggle net-ip-history-remove"
+              data-action="remove-net-ip"
+              data-ip-kind="${opts.kind}"
+              data-host="${esc(item.host)}"
+              data-port="${item.port}"
+              title="Remove saved IP"
+              aria-label="Remove saved IP"
+            >${icons.close(13)}</button>
+          </div>`;
+      })
+      .join("");
+
+    return `
+      <div class="flasher-wifi-combobox net-ip-combobox" data-net-ip-combobox="${opts.kind}">
+        <div class="flasher-pass-wrap">
+          <input
+            class="input flasher-pass-input mono net-conn-input"
+            type="text"
+            value="${esc(opts.value)}"
+            data-field="${esc(opts.field)}"
+            placeholder="${esc(opts.placeholder)}"
+            aria-label="${esc(opts.ariaLabel)}"
+            title="${esc(opts.title)}"
+            autocomplete="off"
+            ${opts.disabledAttr}
+          />
+          <div class="flasher-inline-actions">
+            <button
+              type="button"
+              class="flasher-pass-toggle"
+              data-action="toggle-net-ip-menu"
+              data-ip-kind="${opts.kind}"
+              aria-expanded="${isOpen}"
+              title="Recent timer IPs"
+              aria-label="Recent timer IPs"
+              ${opts.disabledAttr}
+            >${icons.chevronDown(14)}</button>
+          </div>
+        </div>
+        ${
+          isOpen
+            ? `<div class="flasher-wifi-menu net-ip-history-menu" role="listbox" aria-label="Recent timer IPs" data-net-ip-menu="${opts.kind}">
+                <div class="flasher-wifi-menu-list">${itemsHtml}</div>
+              </div>`
+            : ""
+        }
+      </div>`;
   }
 
   /**
@@ -1228,6 +1476,61 @@ export class NetworkView extends Component {
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
     if (!t) return;
     switch (t.dataset.action) {
+      case "toggle-net-ip-menu": {
+        const kind = t.dataset.ipKind as NetworkHostKind | undefined;
+        if (!kind) break;
+        if (document.activeElement instanceof HTMLInputElement) {
+          document.activeElement.blur();
+        }
+        this.openRecentIpMenu = this.openRecentIpMenu === kind ? null : kind;
+        this.invalidateHostConnSig(kind);
+        this.renderAll();
+        break;
+      }
+      case "pick-net-ip": {
+        const kind = t.dataset.ipKind as NetworkHostKind | undefined;
+        const host = (t.dataset.host || "").trim();
+        const port = Number(t.dataset.port);
+        if (!kind || !host) break;
+        if (document.activeElement instanceof HTMLInputElement) {
+          document.activeElement.blur();
+        }
+        if (kind === "slaprf-net") {
+          this.slaprfNetHost = host;
+          if (Number.isFinite(port) && port > 0) this.slaprfNetPort = Math.round(port);
+        } else if (kind === "laprf") {
+          this.laprfHost = host;
+          if (Number.isFinite(port) && port > 0) this.laprfPort = Math.round(port);
+        } else if (kind === "rh") {
+          this.rhHost = host;
+          if (Number.isFinite(port) && port > 0) this.rhPort = Math.round(port);
+        } else if (kind === "fpvgate") {
+          this.fpvgateHost = host;
+          if (Number.isFinite(port) && port > 0) this.fpvgatePort = Math.round(port);
+        }
+        this.openRecentIpMenu = null;
+        this.savePrefs();
+        this.invalidateHostConnSig(kind);
+        this.renderAll();
+        break;
+      }
+      case "remove-net-ip": {
+        e.stopPropagation();
+        const kind = t.dataset.ipKind as NetworkHostKind | undefined;
+        const host = (t.dataset.host || "").trim();
+        const port = Number(t.dataset.port);
+        if (!kind || !host) break;
+        this.recentEndpoints[kind] = this.recentEndpoints[kind].filter(
+          (x) => !(x.host.toLowerCase() === host.toLowerCase() && x.port === port)
+        );
+        if (this.recentEndpoints[kind].length === 0 && this.openRecentIpMenu === kind) {
+          this.openRecentIpMenu = null;
+        }
+        this.savePrefs();
+        this.invalidateHostConnSig(kind);
+        this.renderAll();
+        break;
+      }
       case "select-topology-slot":
         this.selectTopologySlot(Number(t.dataset.slotNum));
         break;
@@ -1302,16 +1605,14 @@ export class NetworkView extends Component {
         this.connError = null;
         try {
           const s = await usbPool.connectNetworkEndpoint(this.slaprfNetHost, this.slaprfNetPort || 5480);
+          this.recordRecentEndpoint("slaprf-net", this.slaprfNetHost, this.slaprfNetPort || 5480);
           const resolvedEp = usbPool.mainConsole.portName;
           if (resolvedEp && resolvedEp.includes(":")) {
             const lastColon = resolvedEp.lastIndexOf(":");
             const rHost = resolvedEp.slice(0, lastColon).trim();
             const rPort = Number(resolvedEp.slice(lastColon + 1));
             if (rHost && Number.isFinite(rPort) && rPort >= 1 && rPort <= 65535) {
-              this.slaprfNetHost = rHost;
-              this.slaprfNetPort = rPort;
-              this.savePrefs();
-              this.lastSlaprfNetFieldsSig = "";
+              this.recordRecentEndpoint("slaprf-net", rHost, rPort);
             }
           }
           if (s?.role === 1) {
@@ -1421,16 +1722,14 @@ export class NetworkView extends Component {
             await usbPool.mainConsole.disconnectCleanly();
           }
           const s = await usbPool.connectNetworkEndpoint(this.slaprfNetHost, this.slaprfNetPort);
+          this.recordRecentEndpoint("slaprf-net", this.slaprfNetHost, this.slaprfNetPort);
           const resolvedEp = usbPool.mainConsole.portName;
           if (resolvedEp && resolvedEp.includes(":")) {
             const lastColon = resolvedEp.lastIndexOf(":");
             const rHost = resolvedEp.slice(0, lastColon).trim();
             const rPort = Number(resolvedEp.slice(lastColon + 1));
             if (rHost && Number.isFinite(rPort) && rPort >= 1 && rPort <= 65535) {
-              this.slaprfNetHost = rHost;
-              this.slaprfNetPort = rPort;
-              this.savePrefs();
-              this.lastSlaprfNetFieldsSig = "";
+              this.recordRecentEndpoint("slaprf-net", rHost, rPort);
             }
           }
           if (s?.role === 1) {
@@ -1462,6 +1761,7 @@ export class NetworkView extends Component {
             this.laprfHost,
             this.laprfPort
           );
+          this.recordRecentEndpoint("laprf", this.laprfHost, this.laprfPort || 5403);
         } catch (err) {
           this.laprfError = err instanceof Error ? err.message : String(err);
         } finally {
@@ -1519,6 +1819,7 @@ export class NetworkView extends Component {
             this.laprfPort,
             chosen.label || ""
           );
+          this.recordRecentEndpoint("laprf", this.laprfHost, this.laprfPort || 5403);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           if (!/No device selected|No port selected|aborted|cancelled|cancel/i.test(msg)) {
@@ -1739,6 +2040,7 @@ export class NetworkView extends Component {
             host: this.fpvgateHost,
             port: this.fpvgatePort,
           });
+          this.recordRecentEndpoint("fpvgate", this.fpvgateHost, this.fpvgatePort || DEFAULT_FPVGATE_PORT);
         } catch (err) {
           this.fpvgateError = err instanceof Error ? err.message : String(err);
         } finally {
@@ -1795,6 +2097,7 @@ export class NetworkView extends Component {
             preferredLabel: chosen.label,
             preferredTimerId: chosen.timerId,
           });
+          this.recordRecentEndpoint("fpvgate", this.fpvgateHost, this.fpvgatePort || DEFAULT_FPVGATE_PORT);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           if (!/No device selected|No port selected|aborted|cancelled|cancel/i.test(msg)) {
@@ -2802,22 +3105,22 @@ export class NetworkView extends Component {
     if (isNetMode && slaprfNetConnHost) {
       const activeEl = document.activeElement as HTMLElement | null;
       const focusedInside = Boolean(activeEl && slaprfNetConnHost.contains(activeEl) && activeEl.tagName === "INPUT");
-      const netSig = `${lock.locked ? 1 : 0}|${this.slaprfNetHost}|${this.slaprfNetPort}`;
+      const netSig = `${lock.locked ? 1 : 0}|${this.slaprfNetHost}|${this.slaprfNetPort}|${this.openRecentIpMenu === "slaprf-net" ? 1 : 0}|${JSON.stringify(this.recentEndpoints["slaprf-net"])}`;
       if (!focusedInside && netSig !== this.lastSlaprfNetFieldsSig) {
         this.lastSlaprfNetFieldsSig = netSig;
         const disAttr = lock.locked ? "disabled" : "";
         slaprfNetConnHost.innerHTML = `
           <div class="net-conn-field is-ip">
-            <input
-              class="input mono net-conn-input"
-              type="text"
-              value="${esc(this.slaprfNetHost)}"
-              data-field="slaprf-net-host"
-              placeholder="192.168.1.110"
-              aria-label="SlapRF PoE / Network Hub IP"
-              title="SlapRF PoE Hub or PoE Bridge IP / hostname"
-              ${disAttr}
-            />
+            ${this.renderHostIpComboboxHtml({
+              kind: "slaprf-net",
+              field: "slaprf-net-host",
+              value: this.slaprfNetHost,
+              port: this.slaprfNetPort,
+              placeholder: "192.168.1.110",
+              ariaLabel: "SlapRF PoE / Network Hub IP",
+              title: "SlapRF PoE Hub or PoE Bridge IP / hostname",
+              disabledAttr: disAttr,
+            })}
           </div>
           <div class="net-conn-field is-port-num">
             <input
@@ -3086,6 +3389,10 @@ export class NetworkView extends Component {
 
       const connSig = JSON.stringify({
         busy: this.laprfBusy,
+        host: this.laprfHost,
+        port: this.laprfPort,
+        menuOpen: this.openRecentIpMenu === "laprf",
+        recents: this.recentEndpoints.laprf,
         scanning: this.laprfScanning,
         subnet: this.laprfScannedSubnet,
         discovered: this.laprfDiscovered,
@@ -3097,16 +3404,16 @@ export class NetworkView extends Component {
         const laprfLockAttr = this.laprfBusy ? "disabled" : "";
         connHost.innerHTML = `
           <div class="net-conn-field is-ip">
-            <input
-              class="input mono net-conn-input"
-              type="text"
-              value="${esc(this.laprfHost)}"
-              data-field="laprf-host"
-              placeholder="192.168.1.2"
-              aria-label="LapRF Ethernet IP"
-              title="LapRF Ethernet IP"
-              ${laprfLockAttr}
-            />
+            ${this.renderHostIpComboboxHtml({
+              kind: "laprf",
+              field: "laprf-host",
+              value: this.laprfHost,
+              port: this.laprfPort,
+              placeholder: "192.168.1.2",
+              ariaLabel: "LapRF Ethernet IP",
+              title: "LapRF Ethernet IP",
+              disabledAttr: laprfLockAttr,
+            })}
           </div>
           <div class="net-conn-field is-port-num">
             <input
@@ -3410,6 +3717,7 @@ export class NetworkView extends Component {
         preferredLabel: target.label !== ep ? target.label : undefined,
         preferredTimerId: target.timerId,
       });
+      this.recordRecentEndpoint("rh", target.host, target.port || DEFAULT_RH_PORT);
       this.rhCredPrompt = null;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -3476,6 +3784,7 @@ export class NetworkView extends Component {
         preferredTimerId: target.timerId,
       });
       this.rhCredsByEndpoint.set(ep, { user: this.rhUser, pass: this.rhPass });
+      this.recordRecentEndpoint("rh", target.host, target.port || DEFAULT_RH_PORT);
       this.rhCredPrompt = null;
     } catch (err) {
       this.rhError = err instanceof Error ? err.message : String(err);
@@ -3603,6 +3912,8 @@ export class NetworkView extends Component {
       busy: this.rhBusy,
       host: this.rhHost,
       port: this.rhPort,
+      menuOpen: this.openRecentIpMenu === "rh",
+      recents: this.recentEndpoints.rh,
       err: errText,
       connectedEndpoints: snaps.filter((s) => s.connected).map((s) => s.endpoint),
     });
@@ -3620,16 +3931,16 @@ export class NetworkView extends Component {
       const rhLockAttr = this.rhBusy ? "disabled" : "";
       connHost.innerHTML = `
         <div class="net-conn-field is-ip">
-          <input
-            class="input mono net-conn-input"
-            type="text"
-            value="${esc(this.rhHost)}"
-            data-field="rh-host"
-            placeholder="192.168.1.101"
-            aria-label="RotorHazard Host IP"
-            title="RotorHazard Host IP"
-            ${rhLockAttr}
-          />
+          ${this.renderHostIpComboboxHtml({
+            kind: "rh",
+            field: "rh-host",
+            value: this.rhHost,
+            port: this.rhPort,
+            placeholder: "192.168.1.101",
+            ariaLabel: "RotorHazard Host IP",
+            title: "RotorHazard Host IP",
+            disabledAttr: rhLockAttr,
+          })}
         </div>
         <div class="net-conn-field is-port-num">
           <input
@@ -4226,6 +4537,8 @@ export class NetworkView extends Component {
         busy: this.fpvgateBusy,
         host: this.fpvgateHost,
         port: this.fpvgatePort,
+        menuOpen: this.openRecentIpMenu === "fpvgate",
+        recents: this.recentEndpoints.fpvgate,
         connectedEndpoints: snaps.filter((s) => s.connected).map((s) => s.endpoint),
       });
 
@@ -4234,16 +4547,16 @@ export class NetworkView extends Component {
         const disAttr = this.fpvgateBusy ? "disabled" : "";
         connHost.innerHTML = `
           <div class="net-conn-field is-ip">
-            <input
-              class="input mono net-conn-input"
-              type="text"
-              value="${esc(this.fpvgateHost)}"
-              data-field="fpvgate-host"
-              placeholder="192.168.4.1"
-              aria-label="FPVGate Host IP"
-              title="FPVGate S3 IP or hostname (192.168.4.1 Timer Wi-Fi AP, fpvgate.local, router LAN IP, or 169.254.x.x on direct Ethernet)"
-              ${disAttr}
-            />
+            ${this.renderHostIpComboboxHtml({
+              kind: "fpvgate",
+              field: "fpvgate-host",
+              value: this.fpvgateHost,
+              port: this.fpvgatePort,
+              placeholder: "192.168.4.1",
+              ariaLabel: "FPVGate Host IP",
+              title: "FPVGate S3 IP or hostname (192.168.4.1 Timer Wi-Fi AP, fpvgate.local, router LAN IP, or 169.254.x.x on direct Ethernet)",
+              disabledAttr: disAttr,
+            })}
           </div>
           <div class="net-conn-field is-port-num">
             <input

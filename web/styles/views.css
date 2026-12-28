@@ -32053,6 +32053,7 @@ html[data-theme="light"] .ws-standby-bar.is-emergency .ws-standby-text {
 /* Network page unified Connection panel (consistent across all 6 timing modes) */
 .net-conn-card {
   min-width: 0;
+  overflow: visible;
 }
 
 .net-conn-main {
@@ -32095,8 +32096,36 @@ html[data-theme="light"] .ws-standby-bar.is-emergency .ws-standby-text {
 }
 
 .net-conn-field.is-ip {
-  width: 128px;
+  width: 158px;
   flex: 0 0 auto;
+}
+
+.net-ip-combobox .net-ip-history-menu {
+  min-width: 214px;
+}
+
+.net-ip-history-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.net-ip-history-row .flasher-wifi-menu-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.net-ip-history-remove {
+  position: static;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  color: var(--text-3);
+}
+
+.net-ip-history-remove:hover {
+  color: var(--text);
+  background: var(--surface-3);
 }
 
 .net-conn-field.is-port-num {

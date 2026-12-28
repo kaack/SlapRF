@@ -4735,8 +4735,10 @@ export const EN_MESSAGES = {
   "mobile_fit.no_pilots_roster_emdash": "No pilots in roster yet — type a callsign above to add.",
   "mobile_fit.rl_server_ip_address": "Server IP address",
   "mobile_fit.rl_copy_ip": "Copy IP",
-  "mobile_fit.rl_radios_discover_auto": "Radios on the same Wi-Fi or phone Hotspot discover this server automatically. Manual IP:",
+  "mobile_fit.rl_radios_discover_auto": "Radios on Wi-Fi or Hotspot connect automatically.",
   "mobile_fit.rl_connect_wifi_or_hotspot": "Connect to Wi-Fi or turn on your phone Hotspot so EdgeTX radios can reach this device.",
+  "mobile_fit.net_recent_timer_ips": "Recent timer IPs",
+  "mobile_fit.net_remove_saved_ip": "Remove saved IP",
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

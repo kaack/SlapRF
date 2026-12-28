@@ -978,4 +978,80 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
       calls.some((c) => c.method === "setFPVGateDebugStream" && c.args[0] === 0 && c.args[1] === false)
     ).toBe(true);
   });
+
+  it("remembers recently connected RotorHazard IPs across restarts and provides a saved-IP combobox dropdown", async () => {
+    const store = makeStore({
+      simulatorRunning: true,
+      timingHardwareMode: "rotorhazard",
+      simState: {
+        running: true,
+        speedMultiplier: 1,
+        trackWalker: false,
+        pilots: [],
+        rotorhazardUnits: [
+          {
+            timerId: 2,
+            label: "R1",
+            host: "192.168.1.101",
+            port: 5000,
+            nodeCount: 8,
+            serverVersion: "4.6.0-beta.1",
+            poweredOn: true,
+            connected: false,
+          },
+          {
+            timerId: 3,
+            label: "R2",
+            host: "10.251.0.217",
+            port: 5000,
+            nodeCount: 8,
+            serverVersion: "4.6.0-beta.1",
+            poweredOn: true,
+            connected: false,
+          },
+        ],
+      },
+    });
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="net-recent-rh"></div>`);
+    let netView = new NetworkView(root.querySelector("#net-recent-rh")!, store, api);
+    try {
+      await flushMicrotasks();
+      // Initially no saved history -> no combobox chevron
+      expect(root.querySelector('[data-action="toggle-net-ip-menu"]')).toBeNull();
+
+      // Connect to 192.168.1.101 first
+      root.querySelector<HTMLButtonElement>('button[data-action="rh-open-manual-creds"]')!.click();
+      await flushMicrotasks();
+
+      // Now type 10.251.0.217 and connect
+      const hostInput = root.querySelector<HTMLInputElement>('[data-field="rh-host"]')!;
+      hostInput.value = "10.251.0.217";
+      hostInput.dispatchEvent(new Event("input", { bubbles: true }));
+      root.querySelector<HTMLButtonElement>('button[data-action="rh-open-manual-creds"]')!.click();
+      await flushMicrotasks();
+
+      // Simulate restarting / remounting NetworkView
+      netView.destroy();
+      root.innerHTML = `<div id="net-recent-rh-2"></div>`;
+      netView = new NetworkView(root.querySelector("#net-recent-rh-2")!, store, api);
+      await flushMicrotasks();
+
+      // Last connected IP (10.251.0.217) is restored automatically
+      expect(root.querySelector<HTMLInputElement>('[data-field="rh-host"]')?.value).toBe("10.251.0.217");
+
+      // Combobox dropdown lists both recent IPs (most recent first) and allows picking 192.168.1.101
+      const toggleBtn = root.querySelector<HTMLButtonElement>('button[data-action="toggle-net-ip-menu"][data-ip-kind="rh"]')!;
+      expect(Boolean(toggleBtn)).toBe(true);
+      toggleBtn.click();
+      const options = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-action="pick-net-ip"]'));
+      expect(options.map((b) => b.dataset.host)).toEqual(["10.251.0.217", "192.168.1.101"]);
+
+      options[1].click();
+      expect(root.querySelector<HTMLInputElement>('[data-field="rh-host"]')?.value).toBe("192.168.1.101");
+      expect(root.querySelector('[data-net-ip-menu="rh"]')).toBeNull();
+    } finally {
+      netView.destroy();
+    }
+  });
 });

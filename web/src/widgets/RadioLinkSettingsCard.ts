@@ -250,13 +250,13 @@ export class RadioLinkSettingsCard extends Component {
         <div class="option-row" data-rl-server-ip-row>
           <div>
             <div class="option-title">Server IP address</div>
-            <div class="option-sub">
+            <div class="option-sub" data-no-sub-collapse>
               ${
                 ep.ips.length > 0
-                  ? `Radios on the same Wi-Fi or phone Hotspot discover this server automatically. Manual IP: ${ep.ips
+                  ? `${ep.ips
                       .map((ip) => `<span class="mono" data-rl-server-ip>${esc(ip)}</span>`)
-                      .join(", ")} <span class="mono">(:${ep.port})</span>`
-                  : `Connect to Wi-Fi or turn on your phone Hotspot so EdgeTX radios can reach this device. <span class="mono">:${ep.port}</span>`
+                      .join(", ")} <span class="mono">(:${ep.port})</span> · <span>Radios on Wi-Fi or Hotspot connect automatically.</span>`
+                  : `<span>Connect to Wi-Fi or turn on your phone Hotspot so EdgeTX radios can reach this device.</span> <span class="mono">:${ep.port}</span>`
               }
             </div>
           </div>
