@@ -102,4 +102,15 @@ func TestSimTypeScriptBundleDiskAndEmbed(t *testing.T) {
 	if !strings.Contains(string(simSrc), "hydratePilotsFromFullState(") || !strings.Contains(string(simSrc), "link_sim.tag_director") || !strings.Contains(string(simSrc), "etx-select-locale") {
 		t.Fatalf("assets/src/sim.ts must label director profiles in the Pilot dropdown and expose etx-select-locale")
 	}
+	if !strings.Contains(string(simSrc), "const val: LinkLocalePref = isLinkLocaleCode(t.value) ? t.value : \"auto\";") || !strings.Contains(string(simSrc), "syncCustomSelect(sel)") {
+		t.Fatalf("assets/src/sim.ts must support all Link locales in etx-select-locale and sync pilot options in place without tearing down sibling dropdowns")
+	}
+
+	customSelectSrc, err := fs.ReadFile(subFS, "src/custom_select.ts")
+	if err != nil {
+		t.Fatalf("read assets/src/custom_select.ts: %v", err)
+	}
+	if !strings.Contains(string(customSelectSrc), "if (activeTrigger && !activeTrigger.isConnected)") || !strings.Contains(string(customSelectSrc), "wrap.append(trigger, selectEl)") {
+		t.Fatalf("assets/src/custom_select.ts must preserve open popovers when scanning connected DOM and place trigger before selectEl inside <label>")
+	}
 }

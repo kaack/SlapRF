@@ -547,3 +547,81 @@ func runMobileCopyFittingAuditForLocale(t *testing.T, langCode, browserLocale st
 	checkRoute("settings", "#/setup")
 }
 
+func TestComponent_LinkSimulatorDropdownStaysOpenAndSwitchesRadio(t *testing.T) {
+	h := NewHarnessWithOptions(t, HarnessOptions{
+		StaticDemoMode: true,
+	})
+
+	if _, err := h.Page.Goto(h.BaseURL + "/link/?aForm=tx16s_color"); err != nil {
+		t.Fatalf("goto /link/?aForm=tx16s_color: %v", err)
+	}
+
+	// Wait for the simulator to boot and finish hydrating the WASM demo engine + pilot dropdown.
+	h.WaitUntil("slaprf.link TX16S handset and Transmitter custom select ready", 15*time.Second, func() (bool, error) {
+		ok, err := h.Page.Evaluate(`() => {
+			const sel = document.querySelector('select[data-testid="etx-A-form"]');
+			const wrap = sel ? sel.closest('.custom-select-wrap') : null;
+			const trig = wrap ? wrap.querySelector('.custom-select-trigger') : null;
+			const rig = document.querySelector('.tx16s-studio-rig');
+			return Boolean(trig && rig);
+		}`)
+		if err != nil {
+			return false, nil
+		}
+		b, _ := ok.(bool)
+		return b, nil
+	})
+
+	// Click the Transmitter custom-select trigger button.
+	txTrigger := h.Page.Locator(`label.cfg-field:has(select[data-testid="etx-A-form"]) .custom-select-trigger`).First()
+	if err := txTrigger.Click(); err != nil {
+		t.Fatalf("click Transmitter radio dropdown: %v", err)
+	}
+
+	popover := h.Page.Locator(`.custom-select-popover`).First()
+	h.MustBeVisible(popover, "Transmitter dropdown popover opens")
+
+	// Regression check: wait across multiple 600ms startSimArmSync()/syncPilotDropdownDomInPlace() ticks
+	// and verify the open Transmitter dropdown does NOT dismiss itself!
+	time.Sleep(1500 * time.Millisecond)
+	stillVisible, err := popover.IsVisible()
+	if err != nil || !stillVisible {
+		t.Fatalf("expected Transmitter .custom-select-popover to remain open across 600ms background sync ticks (visible=%v, err=%v)", stillVisible, err)
+	}
+
+	// Select "RadioMaster Boxer" from the open popover and verify the handset switches cleanly.
+	boxerOpt := h.Page.Locator(`.custom-select-popover .custom-select-option[data-opt-value="boxer_mono"]`).First()
+	if err := boxerOpt.Click(); err != nil {
+		t.Fatalf("click RadioMaster Boxer option: %v", err)
+	}
+
+	h.WaitUntil("handset rig switched to RadioMaster Boxer and popover closed", 10*time.Second, func() (bool, error) {
+		popVis, _ := popover.IsVisible()
+		if popVis {
+			return false, nil
+		}
+		rigVis, _ := h.Page.Locator(`.boxer-studio-rig`).First().IsVisible()
+		return rigVis, nil
+	})
+
+	// Also verify selecting French ("fr") and German ("de") via the etx-select-locale dropdown works (not falling back to auto).
+	localeSel := h.Page.Locator(`select[data-testid="etx-select-locale"]`).First()
+	if _, err := localeSel.SelectOption(playwright.SelectOptionValues{Values: &[]string{"fr"}}); err != nil {
+		t.Fatalf("select fr in etx-select-locale: %v", err)
+	}
+	h.WaitUntil("slaprf.link switched to French via etx-select-locale", 10*time.Second, func() (bool, error) {
+		lang, _ := h.Page.Evaluate(`() => document.documentElement.getAttribute("lang")`)
+		pref, _ := h.Page.Evaluate(`() => localStorage.getItem("slaprf.ui.locale.v1")`)
+		return lang == "fr" && pref == "fr", nil
+	})
+	if _, err := localeSel.SelectOption(playwright.SelectOptionValues{Values: &[]string{"de"}}); err != nil {
+		t.Fatalf("select de in etx-select-locale: %v", err)
+	}
+	h.WaitUntil("slaprf.link switched to German via etx-select-locale", 10*time.Second, func() (bool, error) {
+		lang, _ := h.Page.Evaluate(`() => document.documentElement.getAttribute("lang")`)
+		pref, _ := h.Page.Evaluate(`() => localStorage.getItem("slaprf.ui.locale.v1")`)
+		return lang == "de" && pref == "de", nil
+	})
+	h.MilestoneScreenshot("link-sim-radio-dropdown-switched-boxer-de")
+}
+

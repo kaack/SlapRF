@@ -6,7 +6,7 @@ import {
   installSimAudioGestureUnlock, playWebBeep,
 } from "./constants";
 import { VirtualEdgeTXHandsetVM, preloadModuleBitmaps } from "./vm";
-import { scanCustomSelects } from "./custom_select";
+import { scanCustomSelects, syncCustomSelect } from "./custom_select";
 import { getBoxerConsoleSvg } from "./boxer_svg";
 import { getTx16sConsoleSvg, mountTx16sPipOverlay, type PipOverlayDeps } from "./pip";
 import {
@@ -494,10 +494,13 @@ function resolveSlotPilotValue(slot: SimState["slots"]["A"]): string {
   return "";
 }
 
-function renderPilotOptionsHtml(slot: SimState["slots"]["A"]): string {
+function buildPilotOptionEntries(slot: SimState["slots"]["A"]): {
+  selectedVal: string;
+  options: Array<{ value: string; label: string }>;
+} {
   const selectedVal = resolveSlotPilotValue(slot);
-  const opts: string[] = [
-    `<option value="" ${selectedVal === "" ? "selected" : ""}>${esc(lt("link_sim.unpaired_custom"))}</option>`,
+  const options: Array<{ value: string; label: string }> = [
+    { value: "", label: lt("link_sim.unpaired_custom") },
   ];
   for (const p of state.pilots) {
     const val = String(p.slotIndex);
@@ -506,9 +509,19 @@ function renderPilotOptionsHtml(slot: SimState["slots"]["A"]): string {
     if (p.isDirector) tags.push(lt("link_sim.tag_director"));
     if (!hasUid) tags.push(lt("link_sim.tag_unpaired"));
     const lbl = tags.length > 0 ? `${p.callsign} (${tags.join(", ")})` : p.callsign;
-    opts.push(`<option value="${esc(val)}" ${selectedVal === val ? "selected" : ""}>${esc(lbl)}</option>`);
+    options.push({ value: val, label: lbl });
   }
-  return opts.join("");
+  return { selectedVal, options };
+}
+
+function renderPilotOptionsHtml(slot: SimState["slots"]["A"]): string {
+  const { selectedVal, options } = buildPilotOptionEntries(slot);
+  return options
+    .map(
+      (opt) =>
+        `<option value="${esc(opt.value)}"${selectedVal === opt.value ? " selected" : ""}>${esc(opt.label)}</option>`
+    )
+    .join("");
 }
 
 function syncPilotDropdownDomInPlace(): void {
@@ -516,21 +529,30 @@ function syncPilotDropdownDomInPlace(): void {
     if (sid === "B" && !state.dualHandsets) continue;
     const slot = state.slots[sid];
     const sel = document.querySelector<HTMLSelectElement>(`select[data-testid="etx-${sid}-pilot"]`);
-    if (sel) {
-      const wrap = sel.closest(".custom-select-wrap");
-      if (wrap?.querySelector(".is-custom-select-open")) continue;
-      const html = renderPilotOptionsHtml(slot);
-      if (sel.innerHTML === html) continue;
-      if (wrap && wrap.parentElement) {
-        const parent = wrap.parentElement;
-        sel.classList.remove("is-custom-upgraded");
-        sel.innerHTML = html;
-        wrap.replaceWith(sel);
-        scanCustomSelects(parent);
-      } else {
-        sel.innerHTML = html;
+    if (!sel) continue;
+    const wrap = sel.closest(".custom-select-wrap");
+    if (wrap?.querySelector(".is-custom-select-open")) continue;
+
+    const { selectedVal, options } = buildPilotOptionEntries(slot);
+    let optionsIdentical = sel.options.length === options.length;
+    if (optionsIdentical) {
+      for (let i = 0; i < options.length; i++) {
+        const cur = sel.options[i];
+        if (cur.value !== options[i].value || (cur.textContent || "") !== options[i].label) {
+          optionsIdentical = false;
+          break;
+        }
       }
     }
+    if (optionsIdentical && sel.value === selectedVal) continue;
+
+    if (!optionsIdentical) {
+      sel.innerHTML = renderPilotOptionsHtml(slot);
+    }
+    if (sel.value !== selectedVal) {
+      sel.value = selectedVal;
+    }
+    syncCustomSelect(sel);
   }
 }
 
@@ -1054,7 +1076,7 @@ function renderStudio() {
     </main>
   `;
 
-  scanCustomSelects(app);
+  scanCustomSelects(appEl || document);
   bootSlot("A");
   if (state.dualHandsets) bootSlot("B");
 }
@@ -1959,7 +1981,7 @@ document.addEventListener("change", (ev) => {
   const t = ev.target;
   if (!(t instanceof HTMLElement)) return;
   if (t.matches("[data-testid='etx-select-locale']") && t instanceof HTMLSelectElement) {
-    const val = (t.value === "en" || t.value === "es" ? t.value : "auto") as LinkLocalePref;
+    const val: LinkLocalePref = isLinkLocaleCode(t.value) ? t.value : "auto";
     void setLinkLocale(val).then(() => renderStudio());
     return;
   }

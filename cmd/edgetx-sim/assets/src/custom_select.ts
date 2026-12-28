@@ -4,6 +4,20 @@ let activePopover: HTMLElement | null = null;
 let activeTrigger: HTMLButtonElement | null = null;
 let cleanupDocListeners: (() => void) | null = null;
 
+// Guards against a single pointer gesture closing on `pointerdown` (e.g. clicking an open trigger
+// or its wrapping `<label>`) and immediately reopening on the subsequent `click`.
+let closedOnPointerDownTrigger: HTMLButtonElement | null = null;
+let closedOnPointerDownAt = 0;
+
+const upgradedSelects = new WeakMap<
+  HTMLSelectElement,
+  {
+    wrap: HTMLElement;
+    trigger: HTMLButtonElement;
+    sync: () => void;
+  }
+>();
+
 export function closeCustomSelect(): void {
   if (cleanupDocListeners) {
     cleanupDocListeners();
@@ -18,6 +32,10 @@ export function closeCustomSelect(): void {
     activeTrigger.setAttribute("aria-expanded", "false");
     activeTrigger = null;
   }
+}
+
+export function syncCustomSelect(selectEl: HTMLSelectElement): void {
+  upgradedSelects.get(selectEl)?.sync();
 }
 
 function positionPopover(anchor: HTMLElement, popover: HTMLElement): void {
@@ -54,12 +72,30 @@ function positionPopover(anchor: HTMLElement, popover: HTMLElement): void {
   }
 }
 
+function nowMs(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
 function openCustomSelect(selectEl: HTMLSelectElement, trigger: HTMLButtonElement, sync: () => void): void {
   if (selectEl.disabled) return;
   if (activeTrigger === trigger) {
     closeCustomSelect();
     return;
   }
+
+  const now = nowMs();
+  if (
+    closedOnPointerDownAt > 0 &&
+    now - closedOnPointerDownAt < 350 &&
+    closedOnPointerDownTrigger === trigger
+  ) {
+    closedOnPointerDownTrigger = null;
+    closedOnPointerDownAt = 0;
+    return;
+  }
+  closedOnPointerDownTrigger = null;
+  closedOnPointerDownAt = 0;
+
   closeCustomSelect();
 
   const popover = document.createElement("div");
@@ -73,6 +109,7 @@ function openCustomSelect(selectEl: HTMLSelectElement, trigger: HTMLButtonElemen
     btn.className = "custom-select-option" + (opt.value === selectEl.value ? " is-selected" : "");
     btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", String(opt.value === selectEl.value));
+    btn.dataset.optValue = opt.value;
     if (opt.disabled) btn.disabled = true;
     btn.innerHTML = `<span class="custom-select-opt-main">${esc(opt.textContent || "")}</span>`;
     btn.addEventListener("click", (ev) => {
@@ -100,20 +137,32 @@ function openCustomSelect(selectEl: HTMLSelectElement, trigger: HTMLButtonElemen
   const onPointerDown = (ev: PointerEvent) => {
     const t = ev.target;
     if (!(t instanceof Node)) return;
-    if (popover.contains(t) || trigger.contains(t)) return;
+    if (popover.contains(t)) return;
     const lbl = trigger.closest("label");
-    if (lbl && lbl.contains(t)) return;
+    if (trigger.contains(t) || (lbl && lbl.contains(t))) {
+      closedOnPointerDownTrigger = trigger;
+      closedOnPointerDownAt = nowMs();
+      closeCustomSelect();
+      return;
+    }
     closeCustomSelect();
   };
   const onKeyDown = (ev: KeyboardEvent) => {
     if (ev.key === "Escape") {
       ev.preventDefault();
+      ev.stopPropagation();
       closeCustomSelect();
       trigger.focus();
     }
   };
   const onRelayout = () => {
-    if (activePopover && activeTrigger) positionPopover(activeTrigger, activePopover);
+    if (activePopover && activeTrigger) {
+      if (!activeTrigger.isConnected) {
+        closeCustomSelect();
+        return;
+      }
+      positionPopover(activeTrigger, activePopover);
+    }
   };
 
   document.addEventListener("pointerdown", onPointerDown, true);
@@ -129,19 +178,25 @@ function openCustomSelect(selectEl: HTMLSelectElement, trigger: HTMLButtonElemen
 }
 
 export function scanCustomSelects(root: ParentNode = document): void {
-  closeCustomSelect();
+  // Only close an open popover if its trigger was removed from the live DOM (e.g. full studio re-render).
+  // Scanning a sibling container or refreshing another dropdown in place must never dismiss an active menu.
+  if (activeTrigger && !activeTrigger.isConnected) {
+    closeCustomSelect();
+  }
+
   const selects = Array.from(root.querySelectorAll<HTMLSelectElement>("select.input"));
   for (const selectEl of selects) {
+    const existing = upgradedSelects.get(selectEl);
+    if (existing) {
+      existing.sync();
+      continue;
+    }
     if (selectEl.classList.contains("is-custom-upgraded")) continue;
     const parent = selectEl.parentElement;
     if (!parent) continue;
 
     const wrap = document.createElement("div");
     wrap.className = "custom-select-wrap";
-    parent.insertBefore(wrap, selectEl);
-    wrap.appendChild(selectEl);
-    selectEl.classList.add("is-custom-upgraded");
-    selectEl.tabIndex = -1;
 
     const trigger = document.createElement("button");
     trigger.type = "button";
@@ -156,12 +211,21 @@ export function scanCustomSelects(root: ParentNode = document): void {
     caretSpan.className = "custom-select-trigger-caret";
     caretSpan.setAttribute("aria-hidden", "true");
     trigger.append(labelSpan, caretSpan);
-    wrap.appendChild(trigger);
+
+    // Place `trigger` BEFORE `selectEl` so any enclosing `<label>` associates with `trigger`
+    // rather than targeting the hidden `<select>`.
+    parent.insertBefore(wrap, selectEl);
+    wrap.append(trigger, selectEl);
+    selectEl.classList.add("is-custom-upgraded");
+    selectEl.setAttribute("aria-hidden", "true");
+    selectEl.tabIndex = -1;
 
     const sync = () => {
       const selOpt = selectEl.selectedOptions[0] || selectEl.options[selectEl.selectedIndex];
       const text = selOpt ? (selOpt.textContent || "").trim() : "";
-      labelSpan.textContent = text;
+      if (labelSpan.textContent !== text) {
+        labelSpan.textContent = text;
+      }
       trigger.title = text;
       trigger.disabled = selectEl.disabled;
     };
@@ -173,5 +237,15 @@ export function scanCustomSelects(root: ParentNode = document): void {
       openCustomSelect(selectEl, trigger, sync);
     });
     selectEl.addEventListener("change", sync);
+
+    const mo = new MutationObserver(sync);
+    mo.observe(selectEl, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "class", "title", "value"],
+    });
+
+    upgradedSelects.set(selectEl, { wrap, trigger, sync });
   }
 }
