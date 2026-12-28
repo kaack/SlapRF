@@ -607,54 +607,61 @@
         </span>
       </div>
       <div class="slaprf-boot-title">SlapRF</div>
-      <div class="slaprf-boot-sub">5.8 GHz FPV Sector Timer</div>
+      <div class="slaprf-boot-sub" data-i18n="boot.subtitle">5.8 GHz FPV Sector Timer</div>
       <div class="slaprf-boot-bar">
         <div id="slaprf-boot-fill" class="slaprf-boot-fill"></div>
       </div>
-      <div id="slaprf-boot-status" class="slaprf-boot-status">Loading application bundle…</div>
+      <div id="slaprf-boot-status" class="slaprf-boot-status" data-i18n="boot.loading_bundle">Loading application bundle…</div>
       <div id="slaprf-boot-conflict" class="slaprf-boot-conflict">
-        <div id="slaprf-boot-conflict-title" class="slaprf-boot-conflict-title">SlapRF is already open in another tab</div>
-        <div id="slaprf-boot-conflict-desc" class="slaprf-boot-conflict-desc">
+        <div id="slaprf-boot-conflict-title" class="slaprf-boot-conflict-title" data-i18n="boot.tab_conflict_title">SlapRF is already open in another tab</div>
+        <div id="slaprf-boot-conflict-desc" class="slaprf-boot-conflict-desc" data-i18n="boot.tab_conflict_desc">
           Switch to your open SlapRF tab to continue, or continue in this tab — the other tab will switch to this screen.
         </div>
-        <button id="slaprf-boot-takeover-btn" type="button" class="slaprf-boot-takeover-btn" data-boot-takeover>
+        <button id="slaprf-boot-takeover-btn" type="button" class="slaprf-boot-takeover-btn" data-boot-takeover data-i18n="boot.continue_here_btn">
           Continue in This Tab
         </button>
         <div class="slaprf-boot-conn-actions" data-boot-conn-actions>
-          <button id="slaprf-boot-reconnect-btn" type="button" class="slaprf-boot-reconnect-btn" data-boot-reconnect>
+          <button id="slaprf-boot-reconnect-btn" type="button" class="slaprf-boot-reconnect-btn" data-boot-reconnect data-i18n="boot.try_reconnecting_btn">
             Try Reconnecting
           </button>
-          <button id="slaprf-boot-settings-btn" type="button" class="slaprf-boot-settings-btn" data-boot-go-settings>
+          <button id="slaprf-boot-settings-btn" type="button" class="slaprf-boot-settings-btn" data-boot-go-settings data-i18n="boot.go_to_settings_btn">
             Go to Settings
           </button>
         </div>
       </div>
       <form id="slaprf-boot-auth" class="slaprf-boot-auth" data-boot-auth-form novalidate hidden inert></form>
       <template id="slaprf-boot-auth-tpl">
-        <div class="slaprf-boot-auth-title">Authentication required</div>
-        <div id="slaprf-boot-auth-desc" class="slaprf-boot-auth-desc">Enter your username and password to sign in to SlapRF.</div>
+        <div class="slaprf-boot-auth-title" data-i18n="boot.sign_in_title">Authentication required</div>
+        <div id="slaprf-boot-auth-desc" class="slaprf-boot-auth-desc" data-i18n="boot.sign_in_subtitle">Enter your username and password to sign in to SlapRF.</div>
         <label class="slaprf-boot-auth-field">
-          <span class="slaprf-boot-auth-label">Username</span>
+          <span class="slaprf-boot-auth-label" data-i18n="boot.username">Username</span>
           <input id="slaprf-boot-auth-user" type="text" class="slaprf-boot-auth-input" data-boot-auth-user autocomplete="username" required />
         </label>
         <label class="slaprf-boot-auth-field">
-          <span class="slaprf-boot-auth-label">Password</span>
+          <span class="slaprf-boot-auth-label" data-i18n="boot.password">Password</span>
           <input id="slaprf-boot-auth-pass" type="password" class="slaprf-boot-auth-input" data-boot-auth-pass autocomplete="current-password" required />
         </label>
         <div id="slaprf-boot-auth-error" class="slaprf-boot-auth-error" data-boot-auth-error role="alert"></div>
         <label class="slaprf-boot-auth-remember">
           <input id="slaprf-boot-auth-remember" type="checkbox" data-boot-auth-remember checked />
-          <span>Remember me on this device</span>
+          <span data-i18n="boot.remember_me">Remember me on this device</span>
         </label>
-        <button id="slaprf-boot-auth-submit" type="submit" class="slaprf-boot-auth-submit" data-boot-auth-submit>
+        <button id="slaprf-boot-auth-submit" type="submit" class="slaprf-boot-auth-submit" data-boot-auth-submit data-i18n="boot.sign_in_btn">
           Sign In
         </button>
       </template>
       <div id="slaprf-boot-auth-footer" class="slaprf-boot-auth-footer">
+        <select id="slaprf-boot-auth-lang" class="slaprf-boot-auth-theme" data-locale-select="compact" data-testid="boot-locale-select" aria-label="Change language" style="background:transparent;border:0;cursor:pointer;font:inherit;">
+          <option value="auto">Auto</option>
+          <option value="en">English</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+        </select>
         <button id="slaprf-boot-auth-theme" type="button" class="slaprf-boot-auth-theme" data-boot-auth-theme-toggle>
           Light theme
         </button>
-        <button id="slaprf-boot-auth-demo-disable" type="button" class="slaprf-boot-auth-demo-disable" data-boot-auth-demo-disable hidden>
+        <button id="slaprf-boot-auth-demo-disable" type="button" class="slaprf-boot-auth-demo-disable" data-boot-auth-demo-disable data-i18n="boot.disable_demo_auth" hidden>
           Disable authentication (demo)
         </button>
       </div>

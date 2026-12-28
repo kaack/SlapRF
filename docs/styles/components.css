@@ -1061,6 +1061,11 @@ select.input.is-custom-upgraded {
 .custom-select-dot {
   flex-shrink: 0;
 }
+.custom-select-flag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
 .custom-select-main-text {
   min-width: 0;
   overflow: hidden;
@@ -1294,49 +1299,49 @@ select.input.is-custom-select-open {
   }
 }
 html:has(
-  .slaprf-modal-backdrop:not([hidden]):not(.is-closing),
-  .confirm-modal-backdrop:not([hidden]):not(.is-closing),
-  .modal-backdrop:not([hidden]):not(.is-closing),
-  .pilot-dir-mobile-drawer-overlay:not([hidden]):not(.is-closing),
-  .practice-pilot-drawer-overlay:not([hidden]):not(.is-closing),
-  .device-conn-drawer-overlay:not([hidden]):not(.is-closing),
-  .mre-sheet-overlay:not([hidden]):not(.is-closing)
+  .slaprf-modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .confirm-modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .pilot-dir-mobile-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .practice-pilot-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .device-conn-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .mre-sheet-overlay:not([hidden]):not([hidden] *):not(.is-closing)
 ),
 body:has(
-  .slaprf-modal-backdrop:not([hidden]):not(.is-closing),
-  .confirm-modal-backdrop:not([hidden]):not(.is-closing),
-  .modal-backdrop:not([hidden]):not(.is-closing),
-  .pilot-dir-mobile-drawer-overlay:not([hidden]):not(.is-closing),
-  .practice-pilot-drawer-overlay:not([hidden]):not(.is-closing),
-  .device-conn-drawer-overlay:not([hidden]):not(.is-closing),
-  .mre-sheet-overlay:not([hidden]):not(.is-closing)
+  .slaprf-modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .confirm-modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .pilot-dir-mobile-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .practice-pilot-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .device-conn-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .mre-sheet-overlay:not([hidden]):not([hidden] *):not(.is-closing)
 ),
 body:has(
-  .slaprf-modal-backdrop:not([hidden]):not(.is-closing),
-  .confirm-modal-backdrop:not([hidden]):not(.is-closing),
-  .modal-backdrop:not([hidden]):not(.is-closing),
-  .pilot-dir-mobile-drawer-overlay:not([hidden]):not(.is-closing),
-  .practice-pilot-drawer-overlay:not([hidden]):not(.is-closing),
-  .device-conn-drawer-overlay:not([hidden]):not(.is-closing),
-  .mre-sheet-overlay:not([hidden]):not(.is-closing)
+  .slaprf-modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .confirm-modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .pilot-dir-mobile-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .practice-pilot-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .device-conn-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .mre-sheet-overlay:not([hidden]):not([hidden] *):not(.is-closing)
 ) .app,
 body:has(
-  .slaprf-modal-backdrop:not([hidden]):not(.is-closing),
-  .confirm-modal-backdrop:not([hidden]):not(.is-closing),
-  .modal-backdrop:not([hidden]):not(.is-closing),
-  .pilot-dir-mobile-drawer-overlay:not([hidden]):not(.is-closing),
-  .practice-pilot-drawer-overlay:not([hidden]):not(.is-closing),
-  .device-conn-drawer-overlay:not([hidden]):not(.is-closing),
-  .mre-sheet-overlay:not([hidden]):not(.is-closing)
+  .slaprf-modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .confirm-modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .modal-backdrop:not([hidden]):not([hidden] *):not(.is-closing),
+  .pilot-dir-mobile-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .practice-pilot-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .device-conn-drawer-overlay:not([hidden]):not([hidden] *):not(.is-closing),
+  .mre-sheet-overlay:not([hidden]):not([hidden] *):not(.is-closing)
 ) .main {
   overflow: hidden !important;
   overscroll-behavior: none !important;
 }
 @media (max-width: 860px) {
-  html:has(.scope-tune-drawer:not([hidden]):not(.is-mobile-closed):not(.is-closing)),
-  body:has(.scope-tune-drawer:not([hidden]):not(.is-mobile-closed):not(.is-closing)),
-  body:has(.scope-tune-drawer:not([hidden]):not(.is-mobile-closed):not(.is-closing)) .app,
-  body:has(.scope-tune-drawer:not([hidden]):not(.is-mobile-closed):not(.is-closing)) .main {
+  html:has(.scope-tune-drawer:not([hidden]):not([hidden] *):not(.is-mobile-closed):not(.is-closing)),
+  body:has(.scope-tune-drawer:not([hidden]):not([hidden] *):not(.is-mobile-closed):not(.is-closing)),
+  body:has(.scope-tune-drawer:not([hidden]):not([hidden] *):not(.is-mobile-closed):not(.is-closing)) .app,
+  body:has(.scope-tune-drawer:not([hidden]):not([hidden] *):not(.is-mobile-closed):not(.is-closing)) .main {
     overflow: hidden !important;
     overscroll-behavior: none !important;
   }
