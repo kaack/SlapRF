@@ -23,16 +23,25 @@ export class AnnouncerSettings extends Component {
   private renderedDownloadingURI: string | null = null;
   private renderedSettingsKey = "";
   private ttsMobileExpanded = false;
+  private pointerDownInEl = false;
+  private pendingRenderAfterPointer = false;
+  private pointerFlushTimer: number | null = null;
 
   constructor(el: HTMLElement, announcer: Announcer) {
     super(el);
     this.announcer = announcer;
+    el.addEventListener("pointerdown", this.handlePointerDown);
     el.addEventListener("change", this.handleChange);
     el.addEventListener("input", this.handleInput);
     el.addEventListener("click", this.handleClick);
     el.addEventListener("keydown", this.handleKeyDown);
     this.onDispose(() => {
       closeVoiceLicenseModal();
+      if (this.pointerFlushTimer !== null) {
+        window.clearTimeout(this.pointerFlushTimer);
+        this.pointerFlushTimer = null;
+      }
+      el.removeEventListener("pointerdown", this.handlePointerDown);
       el.removeEventListener("change", this.handleChange);
       el.removeEventListener("input", this.handleInput);
       el.removeEventListener("click", this.handleClick);
@@ -40,33 +49,15 @@ export class AnnouncerSettings extends Component {
     });
     this.onDispose(
       announcer.subscribe(() => {
-        const testBtn = this.el.querySelector<HTMLButtonElement>('[data-action="test"]');
-        if (testBtn) {
-          testBtn.disabled = this.isDownloadingActiveVoice();
-        }
-        const active = document.activeElement;
-        if (active instanceof HTMLInputElement && active.name === "testPhrase" && this.el.contains(active)) {
-          return;
-        }
-        const activeURI = this.announcer.activeVoiceURI();
-        const trackedURI = isPiperVoiceURI(activeURI) ? activeURI : DEFAULT_PIPER_VOICE_URI;
-        const dlPct = this.announcer.piper.getDownloadProgress(trackedURI);
-        if (
-          dlPct !== null &&
-          this.renderedDownloadingURI === trackedURI &&
-          this.settingsKey() === this.renderedSettingsKey
-        ) {
-          const pctEl = this.el.querySelector<HTMLElement>("[data-neural-pct]");
-          if (pctEl) {
-            pctEl.textContent = `${dlPct}%`;
-            return;
-          }
-        }
-        this.render();
+        this.handleSubscriberUpdate();
       })
     );
     this.onDispose(
       sharedAiAssistantService.audioOutput.subscribe(() => {
+        if (this.pointerDownInEl) {
+          this.pendingRenderAfterPointer = true;
+          return;
+        }
         const active = document.activeElement;
         if (active instanceof HTMLInputElement && active.name === "testPhrase" && this.el.contains(active)) {
           return;
@@ -75,6 +66,59 @@ export class AnnouncerSettings extends Component {
       })
     );
     void sharedAiAssistantService.audioOutput.refreshDevices(false);
+    this.render();
+  }
+
+  private handlePointerDown = (): void => {
+    this.pointerDownInEl = true;
+    const onRelease = () => {
+      window.removeEventListener("pointerup", onRelease, true);
+      window.removeEventListener("pointercancel", onRelease, true);
+      // Defer releasing pointer guard until after `mouseup` + `click` finish in this turn,
+      // so background voice download progress ticks never detach a button mid-click.
+      if (this.pointerFlushTimer !== null) {
+        window.clearTimeout(this.pointerFlushTimer);
+      }
+      this.pointerFlushTimer = window.setTimeout(() => {
+        this.pointerFlushTimer = null;
+        this.pointerDownInEl = false;
+        if (this.pendingRenderAfterPointer) {
+          this.pendingRenderAfterPointer = false;
+          this.handleSubscriberUpdate();
+        }
+      }, 0);
+    };
+    window.addEventListener("pointerup", onRelease, true);
+    window.addEventListener("pointercancel", onRelease, true);
+  };
+
+  private handleSubscriberUpdate(): void {
+    const testBtn = this.el.querySelector<HTMLButtonElement>('[data-action="test"]');
+    if (testBtn) {
+      testBtn.disabled = this.isDownloadingActiveVoice();
+    }
+    if (this.pointerDownInEl) {
+      this.pendingRenderAfterPointer = true;
+      return;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && active.name === "testPhrase" && this.el.contains(active)) {
+      return;
+    }
+    const activeURI = this.announcer.activeVoiceURI();
+    const trackedURI = isPiperVoiceURI(activeURI) ? activeURI : DEFAULT_PIPER_VOICE_URI;
+    const dlPct = this.announcer.piper.getDownloadProgress(trackedURI);
+    if (
+      dlPct !== null &&
+      this.renderedDownloadingURI === trackedURI &&
+      this.settingsKey() === this.renderedSettingsKey
+    ) {
+      const pctEl = this.el.querySelector<HTMLElement>("[data-neural-pct]");
+      if (pctEl) {
+        pctEl.textContent = `${dlPct}%`;
+        return;
+      }
+    }
     this.render();
   }
 
@@ -257,11 +301,22 @@ export class AnnouncerSettings extends Component {
         }
       }
     } else if (target.closest("[data-action=reset-rate]")) {
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      this.pointerDownInEl = false;
+      this.pendingRenderAfterPointer = false;
       this.announcer.update({ rate: 1.0 });
     } else if (target.closest("[data-action=reset-volume]")) {
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      this.pointerDownInEl = false;
+      this.pendingRenderAfterPointer = false;
       this.announcer.update({ volume: 1.0 });
     } else if (target.closest("[data-action=reset-phrase]")) {
+      e.preventDefault();
       (document.activeElement as HTMLElement | null)?.blur?.();
+      this.pointerDownInEl = false;
+      this.pendingRenderAfterPointer = false;
       this.announcer.update({ testPhrase: "" });
     }
   };

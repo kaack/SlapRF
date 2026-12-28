@@ -2264,6 +2264,53 @@ You must not use this voice model inside SlapRF at any commercial event without 
       ann.stop();
     }
   });
+
+  it("resets announcer rate and volume cleanly even when testPhrase is focused or a background update fires mid-click", () => {
+    const store = makeStore();
+    const ann = new Announcer(store);
+    ann.update({ enabled: true, rate: 1.35, volume: 0.65, testPhrase: "Maverick lap one" });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const settingsCard = new AnnouncerSettings(host, ann);
+
+    try {
+      const expandBtn = host.querySelector<HTMLButtonElement>('button[data-action="toggle-tts-mobile"]')!;
+      expect(expandBtn !== null).toBe(true);
+      expandBtn.click();
+
+      const phraseInput = host.querySelector<HTMLInputElement>('input[name="testPhrase"]')!;
+      expect(phraseInput !== null).toBe(true);
+      phraseInput.focus();
+      expect(document.activeElement === phraseInput).toBe(true);
+
+      // 1. Clicking reset-rate while testPhrase is focused blurs testPhrase and immediately re-renders 1.00×.
+      const resetRateBtn = host.querySelector<HTMLButtonElement>('button[data-action="reset-rate"]')!;
+      expect(resetRateBtn !== null).toBe(true);
+      resetRateBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      // Simulate a background subscriber notification (e.g. Piper model download progress) between pointerdown and click:
+      // resetRateBtn must stay connected so the subsequent click is never lost!
+      ann.update({ volume: 0.6 });
+      expect(resetRateBtn.isConnected).toBe(true);
+      resetRateBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      resetRateBtn.click();
+
+      expect(ann.settings.rate).toBe(1.0);
+      expect(host.querySelector('[data-out="rate"]')?.textContent).toBe("1.00×");
+
+      // 2. Clicking reset-volume while testPhrase is focused also resets and re-renders 100%.
+      const phraseInput2 = host.querySelector<HTMLInputElement>('input[name="testPhrase"]')!;
+      phraseInput2.focus();
+      const resetVolBtn = host.querySelector<HTMLButtonElement>('button[data-action="reset-volume"]')!;
+      expect(resetVolBtn !== null).toBe(true);
+      resetVolBtn.click();
+      expect(ann.settings.volume).toBe(1.0);
+      expect(host.querySelector('[data-out="volume"]')?.textContent).toBe("100%");
+    } finally {
+      settingsCard.destroy();
+      host.remove();
+      ann.stop();
+    }
+  });
 });
 
 function storeSnapshotMinimal(store: ReturnType<typeof makeStore>) {

@@ -434,16 +434,21 @@ export class VoiceTester extends Component {
       return;
     }
     if (target.closest("[data-action=reset-rate]")) {
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
       this.rate = 1.0;
       this.renderTtsCard();
       return;
     }
     if (target.closest("[data-action=reset-volume]")) {
+      e.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
       this.volume = 1.0;
       this.renderTtsCard();
       return;
     }
     if (target.closest("[data-action=reset-phrase]")) {
+      e.preventDefault();
       (document.activeElement as HTMLElement | null)?.blur?.();
       this.testPhrase = "";
       this.renderTtsCard();
