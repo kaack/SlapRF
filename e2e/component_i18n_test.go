@@ -324,6 +324,32 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 	}
 	time.Sleep(450 * time.Millisecond)
 	h.MilestoneScreenshot("i18n-docs-mobile-360-de-drawer")
+
+	// 7. Verify wide tables on mobile Docs display the right/left scroll chevron (.doc-table-edge-nav) and scroll smoothly on tap.
+	if _, err := h.Page.Goto(h.BaseURL + "/docs/de/getting-started/supported-hardware/"); err != nil {
+		t.Fatalf("goto /docs/de/getting-started/supported-hardware/ on mobile: %v", err)
+	}
+	rightChevron := h.Page.Locator(`.doc-table-scroll-shell.has-overflow .doc-table-edge-nav.is-right.is-visible`).First()
+	h.MustBeVisible(rightChevron, "Mobile Docs wide-table right side-scroll chevron")
+	h.MilestoneScreenshot("i18n-docs-mobile-360-table-chevron-right")
+	if err := rightChevron.Click(); err != nil {
+		t.Fatalf("click mobile Docs wide-table right chevron: %v", err)
+	}
+	h.WaitUntil("tapping right chevron scrolls mobile Docs table horizontally and reveals left chevron", 5*time.Second, func() (bool, error) {
+		okVal, evalErr := h.Page.Evaluate(`() => {
+			const shell = document.querySelector(".doc-table-scroll-shell.has-overflow");
+			if (!shell) return false;
+			const vp = shell.querySelector(".doc-table-scroll-viewport");
+			const leftBtn = shell.querySelector(".doc-table-edge-nav.is-left");
+			return Boolean(vp && leftBtn && vp.scrollLeft > 40 && leftBtn.classList.contains("is-visible"));
+		}`)
+		if evalErr != nil {
+			return false, nil
+		}
+		b, _ := okVal.(bool)
+		return b, nil
+	})
+	h.MilestoneScreenshot("i18n-docs-mobile-360-table-chevron-scrolled")
 }
 
 func TestComponent_I18nMobileCopyFittingAudit(t *testing.T) {

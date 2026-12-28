@@ -866,11 +866,137 @@ html.dark .content img.doc-theme-img-light {
 }
 
 @media (max-width: 1023px) {
-  .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) {
+  .content :where(table):not(:where(.doc-table-scroll-viewport > table, .hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) {
     display: block !important;
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
   }
+}
+
+.doc-table-scroll-shell {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  margin: 1.35rem 0;
+  border: 1px solid var(--doc-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: var(--doc-surface);
+  box-shadow: var(--doc-shadow-sm);
+}
+
+.doc-table-scroll-viewport {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.doc-table-scroll-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.content .doc-table-scroll-viewport > table {
+  display: table !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+@media (max-width: 767.98px) {
+  /* Prevent prose/notes columns in multi-column mobile tables from collapsing into 1-word-wide vertical towers. */
+  .content .doc-table-scroll-viewport > table td:not(:first-child):not([style*="center"]):not([align="center"]):not([style*="right"]):not([align="right"]) {
+    min-width: 12rem;
+  }
+}
+
+.content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+.doc-table-edge-nav {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 15;
+  width: 26px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--doc-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.doc-table-edge-nav.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.doc-table-edge-nav.is-left {
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--doc-surface) 95%, transparent) 25%,
+    color-mix(in srgb, var(--doc-surface) 68%, transparent) 72%,
+    transparent 100%
+  );
+  border-right: 1px solid var(--doc-border);
+}
+
+.doc-table-edge-nav.is-right {
+  right: 0;
+  background: linear-gradient(
+    270deg,
+    color-mix(in srgb, var(--doc-surface) 95%, transparent) 25%,
+    color-mix(in srgb, var(--doc-surface) 68%, transparent) 72%,
+    transparent 100%
+  );
+  border-left: 1px solid var(--doc-border);
+}
+
+.doc-table-edge-nav:hover {
+  background-color: var(--doc-surface-2);
+  color: var(--doc-text-strong);
+}
+
+.doc-table-edge-arrow {
+  position: absolute;
+  top: var(--doc-edge-arrow-y, 50%);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--doc-surface-2);
+  border: 1px solid var(--doc-border-strong);
+  color: inherit;
+  line-height: 0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+html.dark .doc-table-edge-arrow {
+  background: #1a1f29;
+  border-color: #343c4d;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.48);
+}
+
+.doc-table-edge-arrow svg {
+  display: block;
+  flex-shrink: 0;
 }
 
 .content :where(table):not(:where(.hextra-code-block table, [class~="not-prose"], [class~="not-prose"] *)) thead {

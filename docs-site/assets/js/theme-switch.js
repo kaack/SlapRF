@@ -127,6 +127,7 @@
       el.setAttribute("aria-selected", active ? "true" : "false");
       el.classList.toggle("is-selected", active);
     });
+    requestAnimationFrame(refreshDocTableScrollShells);
   };
 
   const normalizeTabSlug = (raw) =>
@@ -292,6 +293,7 @@
         panel.removeAttribute("tabindex");
       }
     });
+    requestAnimationFrame(refreshDocTableScrollShells);
   };
 
   let suppressScrollSpyUntil = window.location.hash ? Date.now() + 700 : 0;
@@ -1092,16 +1094,160 @@
     { passive: true }
   );
 
+  let docTableScrollRaf = 0;
+  const scheduleDocTableArrowSync = () => {
+    if (docTableScrollRaf || !docTableShellUpdaters.length) return;
+    docTableScrollRaf = requestAnimationFrame(() => {
+      docTableScrollRaf = 0;
+      refreshDocTableScrollShells();
+    });
+  };
+
   window.addEventListener(
     "scroll",
     () => {
       scheduleScrollSpy();
       scheduleSpotlightRect();
+      scheduleDocTableArrowSync();
     },
     { passive: true }
   );
 
-  window.addEventListener("resize", scheduleSpotlightRect, { passive: true });
+  const docTableShellUpdaters = [];
+  let docTableRo = null;
+
+  const docTableLabels = () => {
+    const lang = (document.documentElement.getAttribute("lang") || "en")
+      .toLowerCase()
+      .split("-")[0];
+    if (lang === "es") return { left: "Desplazar tabla a la izquierda", right: "Desplazar tabla a la derecha" };
+    if (lang === "fr") return { left: "Faire défiler le tableau à gauche", right: "Faire défiler le tableau à droite" };
+    if (lang === "de") return { left: "Tabelle nach links scrollen", right: "Tabelle nach rechts scrollen" };
+    return { left: "Scroll table left", right: "Scroll table right" };
+  };
+
+  const refreshDocTableScrollShells = () => {
+    for (let i = 0; i < docTableShellUpdaters.length; i += 1) {
+      docTableShellUpdaters[i]();
+    }
+  };
+
+  const enhanceDocTables = () => {
+    const tables = document.querySelectorAll(".content table");
+    if (!tables.length) return;
+    const labels = docTableLabels();
+    if (!docTableRo && typeof ResizeObserver === "function") {
+      docTableRo = new ResizeObserver(() => {
+        refreshDocTableScrollShells();
+      });
+    }
+    tables.forEach((table) => {
+      if (
+        table.closest(
+          ".doc-table-scroll-shell, .hextra-code-block, .not-prose"
+        ) ||
+        table.classList.contains("not-prose")
+      ) {
+        return;
+      }
+      const parent = table.parentElement;
+      if (!parent) return;
+
+      const shell = document.createElement("div");
+      shell.className = "doc-table-scroll-shell";
+      const viewport = document.createElement("div");
+      viewport.className = "doc-table-scroll-viewport";
+
+      parent.insertBefore(shell, table);
+      viewport.appendChild(table);
+      shell.appendChild(viewport);
+
+      const leftBtn = document.createElement("button");
+      leftBtn.type = "button";
+      leftBtn.className = "doc-table-edge-nav is-left";
+      leftBtn.setAttribute("aria-label", labels.left);
+      leftBtn.title = labels.left;
+      leftBtn.innerHTML =
+        '<span class="doc-table-edge-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M7.5 2.5L4 6L7.5 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+
+      const rightBtn = document.createElement("button");
+      rightBtn.type = "button";
+      rightBtn.className = "doc-table-edge-nav is-right";
+      rightBtn.setAttribute("aria-label", labels.right);
+      rightBtn.title = labels.right;
+      rightBtn.innerHTML =
+        '<span class="doc-table-edge-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 2.5L8 6L4.5 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+
+      shell.appendChild(leftBtn);
+      shell.appendChild(rightBtn);
+
+      const update = () => {
+        const maxScroll = viewport.scrollWidth - viewport.clientWidth;
+        const hasOverflow = maxScroll > 4;
+        const canLeft = hasOverflow && viewport.scrollLeft > 4;
+        const canRight = hasOverflow && maxScroll - viewport.scrollLeft > 4;
+        shell.classList.toggle("has-overflow", hasOverflow);
+        leftBtn.classList.toggle("is-visible", canLeft);
+        rightBtn.classList.toggle("is-visible", canRight);
+        if (hasOverflow) {
+          const rect = shell.getBoundingClientRect();
+          if (rect.height > 0) {
+            const navEl = document.querySelector(".hextra-nav-container");
+            const navBottom = navEl ? Math.max(0, navEl.getBoundingClientRect().bottom) : 64;
+            const visTop = Math.max(navBottom + 6, rect.top + 6);
+            const visBot = Math.min(window.innerHeight - 6, rect.bottom - 6);
+            const rawMid = visBot > visTop ? (visTop + visBot) * 0.5 - rect.top : rect.height * 0.5;
+            const pad = Math.min(24, rect.height * 0.5);
+            const clampedY = Math.max(pad, Math.min(rect.height - pad, rawMid));
+            shell.style.setProperty("--doc-edge-arrow-y", `${clampedY.toFixed(1)}px`);
+          }
+        }
+      };
+
+      const scrollStep = (dir) => {
+        const step = Math.max(160, Math.round(viewport.clientWidth * 0.65));
+        viewport.scrollBy({ left: dir * step, behavior: "smooth" });
+      };
+
+      leftBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        scrollStep(-1);
+      });
+      rightBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        scrollStep(1);
+      });
+
+      leftBtn.style.transition = "none";
+      rightBtn.style.transition = "none";
+
+      viewport.addEventListener("scroll", update, { passive: true });
+      if (docTableRo) {
+        docTableRo.observe(viewport);
+        docTableRo.observe(table);
+      }
+      docTableShellUpdaters.push(update);
+      update();
+      requestAnimationFrame(() => {
+        update();
+        requestAnimationFrame(() => {
+          leftBtn.style.transition = "";
+          rightBtn.style.transition = "";
+        });
+      });
+    });
+  };
+
+  window.addEventListener(
+    "resize",
+    () => {
+      scheduleSpotlightRect();
+      refreshDocTableScrollShells();
+    },
+    { passive: true }
+  );
 
   window.addEventListener("popstate", () => {
     suppressScrollSpyUntil = Date.now() + 700;
@@ -1122,7 +1268,9 @@
 
   const init = () => {
     applyMode(getStoredMode(), false);
+    enhanceDocTables();
     applyBoard(getStoredBoard(), false);
+    refreshDocTableScrollShells();
     decorateSubheadingAnchors();
     restoreTabsFromUrl({ resetMissing: false, scrollHash: true });
     if (window.location.hash) {
