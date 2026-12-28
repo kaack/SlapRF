@@ -18277,7 +18277,8 @@ html[data-theme="light"] .rc-review-exec-row.is-selected-row .rc-exec-sel-strip 
   .rc-pilot-row.has-pref-ch {
     display: flex;
   }
-  .rc-pilot-row-mid {
+  .rc-pilot-row-mid,
+  .rc-pilot-seat-badge {
     display: none;
   }
 }

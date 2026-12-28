@@ -338,6 +338,27 @@ func TestComponent_I18nMobileCopyFittingAudit(t *testing.T) {
 
 	// 2. Other Race mobile tabs
 	checkRoute("race-pilots", "#/races/sunday-qualifier/pilots")
+	callsignFit, csErr := h.Page.Evaluate(`() => {
+		const badges = Array.from(document.querySelectorAll(".rc-pilot-seat-badge"));
+		const anyBadgeVisible = badges.some((b) => getComputedStyle(b).display !== "none");
+		const names = Array.from(document.querySelectorAll(".rc-pilot-row .rc-pilot-name"));
+		if (names.length === 0) return { ok: false, reason: "missing .rc-pilot-name" };
+		const truncated = names
+			.filter((n) => n.scrollWidth > n.clientWidth + 1)
+			.map((n) => n.textContent);
+		return {
+			ok: !anyBadgeVisible && truncated.length === 0,
+			anyBadgeVisible,
+			count: names.length,
+			truncated,
+		};
+	}`)
+	if csErr != nil {
+		t.Fatalf("evaluate mobile roster callsign fit: %v", csErr)
+	}
+	if m, _ := callsignFit.(map[string]any); m == nil || m["ok"] != true {
+		t.Fatalf("expected mobile race roster to hide .rc-pilot-seat-badge and show full pilot callsign width, got %v", callsignFit)
+	}
 	checkRoute("race-track", "#/races/sunday-qualifier/track")
 	checkRoute("race-stage1", "#/races/sunday-qualifier/stage-1")
 	checkRoute("race-standings", "#/races/sunday-qualifier/standings")
