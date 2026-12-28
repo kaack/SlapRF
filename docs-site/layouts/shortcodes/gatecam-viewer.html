@@ -30,6 +30,12 @@
   {{- if $bundle }} data-bundle-url="{{ $bundleUrl }}"{{- end }}
   {{- if gt (len $resolvedDatasets) 0 }} data-datasets="{{ delimit $resolvedDatasets "|" }}"{{- end }}
 >
+  {{- with hugo.Data.benchmarks.fieldRuns -}}
+    {{- range . -}}
+      {{- $runSlug := strings.TrimSuffix ".zip" .file -}}
+      {{- if $runSlug }}<span id="{{ $runSlug }}" hidden></span>{{- end -}}
+    {{- end -}}
+  {{- end -}}
   <div class="doc-gc-card">
     <div class="doc-gc-body">
       <div class="doc-gc-loading" role="status" aria-live="polite">

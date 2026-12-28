@@ -140,15 +140,19 @@ Keep the following tokens **verbatim** across every language in both `web/i18n/<
   - Why it fails: The physical EdgeTX Lua firmware displays `My Practice` and `Sync VTX` in English; a pilot looking for `"Mi Práctica"` on their radio screen will not find that button.
 - **Good (`es`)**: ``Abre `My Practice` en tu radio y toca `Sync VTX` para enviar el canal asignado a tu dron.``
 
-### 4.4 Hugo Shortcodes, Internal Links & Static Asset Paths
+### 4.4 Hugo Shortcodes, Internal Links, Page Slugs vs. `#anchor` Slugs & Static Asset Paths
+- **Page slugs vs. heading `#anchor` slugs**:
+  - **Never translate page folder or `.md` filename slugs** (`hardware/flashing/`, `hardware/poe-ethernet/`): every language keeps identical page path slugs under `docs-site/content/<lang>/` so `/docs/<lang>/<slug>/` maps 1-to-1 across languages.
+  - **DO localize `#anchor` heading fragments** (`#recommended-cases` -> `#carcasas-recomendadas` / `#boîtiers-recommandés` / `#empfohlene-gehäuse`, `../poe-ethernet/#setup` -> `../poe-ethernet/#einrichtung`) to match the exact Hugo-generated `id` of the translated target heading!
+  - `docs-site/layouts/_markup/render-link.html` automatically resolves `/docs/<slug>` page links to the active language's `/docs/<lang>/<slug>/` without double-prefixing root static assets (`/docs/models/...`, `/docs/specs/...`, `/docs/skills/...`), `head-end.html` (`ordered-heading-ids.html`) maps cross-language heading `#anchor` slugs by 1-to-1 document-order `.Fragments.Headings` index when redirecting or switching languages, and `cmd/build-docs` (`ValidateBuiltDocsLinks`) fails the build if any internal link, page slug, static asset link, or localized `#anchor` is broken.
 - **Bad (`es`)**:
   ```markdown
   {{< board-only id="waveshare_c5_cero" >}}
-  Consulta la [guía de flasheo](/docs/hardware/flashing/) y descarga [el modelo](/docs/es/models/slaprf-case-seeed-xiao-esp32c5-fpc.3mf).
+  Consulta la [guía de flasheo](/docs/hardware/flasheo/#configuracion) y descarga [el modelo](/docs/es/models/slaprf-case-seeed-xiao-esp32c5-fpc.3mf).
   {{< themed-image light="/docs/es/images/xiao-c5.jpg" dark="/docs/es/images/xiao-c5-dark.jpg" alt="Placa XIAO" >}}
   {{< /board-only >}}
   ```
-  - Why it fails: Translated board ID `waveshare_c5_zero` -> `waveshare_c5_cero` (breaks `data-doc-board` selector!), left internal doc link pointing to English `/docs/hardware/flashing/` instead of `/docs/es/hardware/flashing/`, and broke static asset paths by adding `/es/` to `/docs/models/...` and `images/...` (static files live once under `docs-site/static/` -> `/docs/images/...` and `/docs/models/...`).
+  - Why it fails: Translated board ID `waveshare_c5_zero` -> `waveshare_c5_cero` (breaks `data-doc-board` selector!), translated the page slug `flashing` -> `flasheo` (404!) and left `/docs/` without `/es/`, and broke static asset paths by adding `/es/` to `/docs/models/...` and `images/...`.
 - **Good (`es`)**:
   ```markdown
   {{< board-only id="waveshare_c5_zero" >}}

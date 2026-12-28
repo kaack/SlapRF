@@ -1,0 +1,62 @@
+{{- $dest := .Destination -}}
+{{- $url := urls.Parse "" -}}
+{{- $parsedURL := false -}}
+{{- with try (urls.Parse $dest) -}}
+  {{- with .Err -}}
+  {{- else -}}
+    {{- $url = .Value -}}
+    {{- $parsedURL = true -}}
+  {{- end -}}
+{{- end -}}
+{{- $query := cond $url.RawQuery (printf "?%s" $url.RawQuery) "" -}}
+{{- $fragment := cond $url.Fragment (printf "#%s" $url.Fragment) "" -}}
+{{- $resolvedPage := false -}}
+{{- $rootBase := relURL "" -}}
+
+{{/* 1. Resolve local .md links to Hugo clean URLs in the current language site. */}}
+{{- if and $parsedURL $dest (not $url.IsAbs) $url.Path (strings.HasSuffix $url.Path ".md") -}}
+  {{- $pagePath := strings.TrimSuffix ".md" $url.Path -}}
+  {{- if hasPrefix $pagePath "/" -}}
+    {{- $pagePath = strings.TrimPrefix "/" $pagePath -}}
+  {{- else -}}
+    {{- $pagePath = path.Join .PageInner.File.Dir $pagePath -}}
+  {{- end -}}
+  {{- with .PageInner.GetPage $pagePath -}}
+    {{- $dest = printf "%s%s%s" .RelPermalink $query $fragment -}}
+    {{- $resolvedPage = true -}}
+  {{- end -}}
+{{- end -}}
+
+{{/* 2. Resolve root-relative links (/docs/... or /...) without double-prefixing /docs/docs/ in non-default languages. */}}
+{{- if and $parsedURL (not $resolvedPage) $dest (hasPrefix $dest "/") -}}
+  {{- $lookupPath := $url.Path -}}
+  {{- if and (ne $rootBase "/") (hasPrefix $lookupPath $rootBase) -}}
+    {{- $lookupPath = printf "/%s" (strings.TrimPrefix $rootBase $lookupPath) -}}
+  {{- end -}}
+  {{- range hugo.Sites -}}
+    {{- $langPrefix := printf "/%s/" .Language.Lang -}}
+    {{- if hasPrefix $lookupPath $langPrefix -}}
+      {{- $lookupPath = printf "/%s" (strings.TrimPrefix $langPrefix $lookupPath) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $cleanLookup := strings.TrimSuffix "/" $lookupPath -}}
+  {{- with or (.PageInner.GetPage $url.Path) (cond (ne $cleanLookup "") (.PageInner.Site.GetPage $cleanLookup) nil) (.PageInner.Resources.Get $url.Path) (resources.Get $url.Path) -}}
+    {{- $dest = printf "%s%s%s" .RelPermalink $query $fragment -}}
+  {{- else -}}
+    {{- $hasLangBase := and (ne site.Home.RelPermalink "/") (hasPrefix $dest site.Home.RelPermalink) -}}
+    {{- $hasRootBase := and (ne $rootBase "/") (hasPrefix $dest $rootBase) -}}
+    {{- if not (or $hasLangBase $hasRootBase) -}}
+      {{- $dest = printf "%s%s%s" (relURL (strings.TrimPrefix "/" $url.Path)) $query $fragment -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+{{- with . -}}
+  {{- $isExternal := strings.HasPrefix .Destination "http" -}}
+  <a href="{{ $dest | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if $isExternal }} target="_blank" rel="noopener"{{ end }}>
+    {{- .Text | safeHTML -}}
+    {{- if and .Page.Site.Params.externalLinkDecoration $isExternal -}}
+      {{- partial "utils/icon.html" (dict "name" "arrow-up-right" "attributes" `class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true"`) -}}
+    {{- end -}}
+  </a>
+{{- end -}}

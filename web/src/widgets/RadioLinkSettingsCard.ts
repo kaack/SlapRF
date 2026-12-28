@@ -9,6 +9,7 @@ import { Component } from "../core/component";
 import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { pushAppHash } from "../core/router";
+import { docsUrl } from "../i18n";
 import { ApiClient } from "../services/api_client";
 import { capabilitiesSnapshot, subscribeCapabilities } from "../services/capabilities";
 import {
@@ -122,10 +123,11 @@ export class RadioLinkSettingsCard extends Component {
     const c = snap.config;
     const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
+    const localFlasherPath = docsUrl("slaprf-link/flashing-and-installation/");
     const docsFlasherHref =
       typeof window !== "undefined" && window.location.hostname === "slaprf.app"
-        ? "/docs/slaprf-link/flashing-and-installation/"
-        : "https://slaprf.app/docs/slaprf-link/flashing-and-installation/";
+        ? localFlasherPath
+        : `https://slaprf.app${localFlasherPath}`;
     const ep = this.resolveServerEndpointInfo();
     return [
       c.enabled,
@@ -234,10 +236,11 @@ export class RadioLinkSettingsCard extends Component {
     const c = snap.config;
     const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
+    const localFlasherPath = docsUrl("slaprf-link/flashing-and-installation/");
     const docsFlasherHref =
       typeof window !== "undefined" && window.location.hostname === "slaprf.app"
-        ? "/docs/slaprf-link/flashing-and-installation/"
-        : "https://slaprf.app/docs/slaprf-link/flashing-and-installation/";
+        ? localFlasherPath
+        : `https://slaprf.app${localFlasherPath}`;
 
     const ep = this.resolveServerEndpointInfo();
     const primaryIp = ep.ips[0] || "";

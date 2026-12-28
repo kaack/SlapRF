@@ -241,6 +241,12 @@ func main() {
 		}
 		_ = os.Remove(filepath.Join(absOut, "categories"))
 		_ = os.Remove(filepath.Join(absOut, "tags"))
+		i18nLocales, _ := i18ncatalog.DiscoverLocales(filepath.Join(*webDir, "i18n"))
+		linkCount, linkErr := ValidateBuiltDocsLinks(absOut, i18nLocales)
+		if linkErr != nil {
+			log.Fatalf("[build-docs] Internal docs link & localized anchor check failed:\n%v", linkErr)
+		}
+		log.Printf("[build-docs] Verified %d internal docs links & localized #anchors across %d locales", linkCount, len(i18nLocales))
 		log.Printf("[build-docs] Built Hugo docs into %s", absOut)
 
 		if strings.TrimSpace(*siteRoot) != "" {

@@ -107,3 +107,50 @@ func TestWriteRootRobotsTXT_MultilingualSitemapIndex(t *testing.T) {
 		t.Fatalf("expected 4 multilingual docs URLs, got %d", n)
 	}
 }
+
+func TestValidateBuiltDocsLinks_CatchesBrokenSlugsAnchorsAndLanguageEscapes(t *testing.T) {
+	docsOut := t.TempDir()
+	mustWrite := func(rel, content string) {
+		t.Helper()
+		dst := filepath.Join(docsOut, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	mustWrite("models/case.3mf", "3mf-bytes")
+	mustWrite("hardware/poe-ethernet/index.html", `<html><body><article><span id="setup"></span><a href="/docs/models/case.3mf">3MF</a></article></body></html>`)
+	mustWrite("de/hardware/poe-ethernet/index.html", `<html><body><nav><a href="/docs/hardware/poe-ethernet/">English</a></nav><article><span id="einrichtung"></span><a href="/docs/models/case.3mf">3MF</a></article></body></html>`)
+	mustWrite("de/hardware/parts-and-assembly/index.html", `<html><body><article><span id="empfohlene-gehäuse"></span><a href="#empfohlene-geh%C3%A4use">Self</a><a href="../poe-ethernet/#einrichtung">PoE</a></article></body></html>`)
+
+	if n, err := ValidateBuiltDocsLinks(docsOut, []string{"de"}); err != nil || n == 0 {
+		t.Fatalf("expected valid localized docs links to pass, got n=%d err=%v", n, err)
+	}
+
+	// 1. Accidentally translated page slug (../poe-netzwerk/) + stale English #setup anchor + escaped /docs/hardware/... link
+	mustWrite("de/hardware/broken/index.html", `<html><body><article>
+		<a href="../poe-netzwerk/">Translated page slug</a>
+		<a href="../poe-ethernet/#setup">Stale English anchor</a>
+		<a href="/docs/hardware/poe-ethernet/">Escaped to English</a>
+		<a href="/docs/docs/models/case.3mf">Double prefix</a>
+	</article></body></html>`)
+
+	_, err := ValidateBuiltDocsLinks(docsOut, []string{"de"})
+	if err == nil {
+		t.Fatalf("expected ValidateBuiltDocsLinks to fail on broken slug, stale anchor, language escape, and double /docs/docs/")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"broken internal link \"../poe-netzwerk/\"",
+		"broken #anchor in \"../poe-ethernet/#setup\"",
+		"escaped /docs/de/ to /docs/hardware/poe-ethernet/",
+		"double /docs/docs/ prefix",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("expected error output to contain %q, got:\n%s", want, msg)
+		}
+	}
+}

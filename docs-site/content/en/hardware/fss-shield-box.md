@@ -48,8 +48,8 @@ Drag to rotate the assembled 5-PCB box, switch between **Assembled**, **Exploded
 
 | Item | Quantity | Notes & Settings |
 | :--- | :--- | :--- |
-| **FSS PCB 5-Pack** | `1` pack (`5` identical `62 x 62 mm` boards) | Upload [`jlcpcb-slaprf-fss-5g8-panel.zip`](../models/jlcpcb-slaprf-fss-5g8-panel.zip) to JLCPCB or any PCB fab: `2 Layers`, `1.6 mm` FR-4 thickness, `1 oz` copper weight, `HASL` finish, `Qty = 5`. One standard promotional 5-pack builds one complete box (`1` floor + `4` walls). |
-| **3D-Printed Frame** | `1` plate (`9` parts, `~22 g`) | Print [`slaprf-fss-pcb-frame.3mf`](../models/slaprf-fss-pcb-frame.3mf) in `PLA` or `PETG` at `0.20 mm` layer height, `15%` infill, **no supports**. Includes `1` `Flat Base` (`USB`), `4` Bottom Corner Caps (`B`), and `4` Top Corner Caps (`T`). |
+| **FSS PCB 5-Pack** | `1` pack (`5` identical `62 x 62 mm` boards) | Upload [`jlcpcb-slaprf-fss-5g8-panel.zip`](/docs/models/jlcpcb-slaprf-fss-5g8-panel.zip) to JLCPCB or any PCB fab: `2 Layers`, `1.6 mm` FR-4 thickness, `1 oz` copper weight, `HASL` finish, `Qty = 5`. One standard promotional 5-pack builds one complete box (`1` floor + `4` walls). |
+| **3D-Printed Frame** | `1` plate (`9` parts, `~22 g`) | Print [`slaprf-fss-pcb-frame.3mf`](/docs/models/slaprf-fss-pcb-frame.3mf) in `PLA` or `PETG` at `0.20 mm` layer height, `15%` infill, **no supports**. Includes `1` `Flat Base` (`USB`), `4` Bottom Corner Caps (`B`), and `4` Top Corner Caps (`T`). |
 | **Double-Sided Velcro** | `1` short strip (`~20 x 30 mm`) | Secures an encased **WS C5 Zero**, **XIAO ESP32-C5**, or **WS C5 Mini Kit** timer flat onto the `Flat Base` (longer `WS C5 Pico` and `WS C5 WiFi6 Kit` boards do not fit inside the `62 x 62 mm` bay). |
 
 ## Assembly Steps

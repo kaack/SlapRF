@@ -1,0 +1,11 @@
+{{- $ids := slice -}}
+{{- range . -}}
+  {{- if .ID -}}
+    {{- $ids = $ids | append .ID -}}
+  {{- end -}}
+  {{- if .Headings -}}
+    {{- $childIds := partial "custom/ordered-heading-ids.html" .Headings -}}
+    {{- $ids = $ids | append $childIds -}}
+  {{- end -}}
+{{- end -}}
+{{- return $ids -}}

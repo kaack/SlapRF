@@ -1,4 +1,16 @@
 {{- $fwBase := cond hugo.IsServer ("firmware" | relURL) "/firmware" -}}
+{{- $anchorMap := dict -}}
+{{- if gt (len .AllTranslations) 1 -}}
+  {{- range .AllTranslations -}}
+    {{- $tLang := .Language.Lang -}}
+    {{- with .Fragments -}}
+      {{- $ordered := partial "custom/ordered-heading-ids.html" .Headings -}}
+      {{- if gt (len $ordered) 0 -}}
+        {{- $anchorMap = merge $anchorMap (dict $tLang $ordered) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- range .AllTranslations -}}
 <link rel="alternate" hreflang="{{ .Language.Lang }}" href="{{ .RelPermalink }}" />
 {{- end -}}
@@ -24,6 +36,31 @@
       }
       var LOCALE_KEY = "slaprf.ui.locale.v1";
       var DOC_LANGS = ["en", "es", "fr", "de"];
+      var ANCHOR_MAP = {{ $anchorMap | jsonify | safeJS }};
+      function translateHeadingHash(rawHash, fromLang, toLang) {
+        if (!rawHash || rawHash.length < 2 || !ANCHOR_MAP || !toLang) return rawHash || "";
+        var targetList = ANCHOR_MAP[toLang];
+        if (!Array.isArray(targetList) || !targetList.length) return rawHash;
+        var slug = rawHash.slice(1);
+        try { slug = decodeURIComponent(slug); } catch (_) {}
+        if (targetList.indexOf(slug) >= 0) return "#" + slug;
+        var idx = -1;
+        if (fromLang && Array.isArray(ANCHOR_MAP[fromLang])) {
+          idx = ANCHOR_MAP[fromLang].indexOf(slug);
+        }
+        if (idx < 0) {
+          for (var k in ANCHOR_MAP) {
+            if (Object.prototype.hasOwnProperty.call(ANCHOR_MAP, k) && Array.isArray(ANCHOR_MAP[k])) {
+              var found = ANCHOR_MAP[k].indexOf(slug);
+              if (found >= 0) { idx = found; break; }
+            }
+          }
+        }
+        if (idx >= 0 && idx < targetList.length && targetList[idx]) {
+          return "#" + targetList[idx];
+        }
+        return rawHash;
+      }
       var curDocLang = (document.documentElement.getAttribute("lang") || "en").toLowerCase().split("-")[0];
       var qLangRaw = (new URLSearchParams(location.search).get("lang") || "").toLowerCase().split("-")[0];
       var qLang = DOC_LANGS.indexOf(qLangRaw) >= 0 ? qLangRaw : "";
@@ -64,8 +101,25 @@
             var qs = sp.toString();
             cleanSearch = qs ? ("?" + qs) : "";
           }
-          location.replace(destPath + cleanSearch + location.hash);
+          var nextHash = translateHeadingHash(location.hash, curDocLang, targetLang);
+          location.replace(destPath + cleanSearch + nextHash);
         }
+      }
+      if (location.hash && location.hash.length > 1) {
+        document.addEventListener("DOMContentLoaded", function () {
+          var curSlug = location.hash.slice(1);
+          try { curSlug = decodeURIComponent(curSlug); } catch (_) {}
+          if (!document.getElementById(curSlug)) {
+            var mapped = translateHeadingHash(location.hash, "", curDocLang);
+            if (mapped && mapped !== location.hash) {
+              var mappedEl = document.getElementById(mapped.slice(1));
+              if (mappedEl) {
+                try { history.replaceState(null, "", location.pathname + location.search + mapped); } catch (_) {}
+                mappedEl.scrollIntoView();
+              }
+            }
+          }
+        });
       }
       document.addEventListener("click", function (ev) {
         var a = ev.target && ev.target.closest ? ev.target.closest(".hextra-language-options a[href]") : null;
@@ -80,6 +134,11 @@
           }
         }
         try { localStorage.setItem(LOCALE_KEY, picked); } catch (_) {}
+        if (location.hash && location.hash.length > 1 && href.indexOf("#") === -1) {
+          var mappedSwitchHash = translateHeadingHash(location.hash, curDocLang, picked);
+          ev.preventDefault();
+          location.assign(href + location.search + mappedSwitchHash);
+        }
       }, true);
     } catch (_) {
       document.documentElement.dataset.docThemeMode = "system";

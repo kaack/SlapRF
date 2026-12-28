@@ -225,7 +225,33 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 		h.MilestoneScreenshot("i18n-docs-" + tc.code + "-slaprf-link")
 	}
 
-	// 4. Use Hextra's top navbar language switcher to switch back to English and verify localStorage["slaprf.ui.locale.v1"] updates to "en".
+	// 4. Verify cross-language localized #anchor resolution:
+	//    a) Visiting an English deep-link (/docs/hardware/poe-ethernet/#setup) while preference is "de"
+	//       redirects to /docs/de/hardware/poe-ethernet/#einrichtung.
+	//    b) Switching language via Hextra's top navbar to Français translates #einrichtung -> #installation.
+	if _, err := h.Page.Goto(h.BaseURL + "/docs/hardware/poe-ethernet/#setup"); err != nil {
+		t.Fatalf("goto /docs/hardware/poe-ethernet/#setup: %v", err)
+	}
+	h.WaitUntil("English #setup deep-link redirects to German /docs/de/hardware/poe-ethernet/#einrichtung", 10*time.Second, func() (bool, error) {
+		u := h.Page.URL()
+		return strings.Contains(u, "/docs/de/hardware/poe-ethernet/") && strings.HasSuffix(u, "#einrichtung"), nil
+	})
+	langBtnDe := h.Page.Locator(`.hextra-language-switcher[data-location="top"]`).First()
+	h.MustBeVisible(langBtnDe, "Hextra top navbar language switcher on German page")
+	if err := langBtnDe.Click(); err != nil {
+		t.Fatalf("click Hextra language switcher on German page: %v", err)
+	}
+	frLink := h.Page.Locator(`.hextra-language-options a`, pageHasText("Français")).First()
+	h.MustBeVisible(frLink, "Français option in Hextra language dropdown")
+	if err := frLink.Click(); err != nil {
+		t.Fatalf("click Français in Hextra language dropdown: %v", err)
+	}
+	h.WaitUntil("switching German -> French translates #einrichtung -> /docs/fr/hardware/poe-ethernet/#installation", 10*time.Second, func() (bool, error) {
+		u := h.Page.URL()
+		return strings.Contains(u, "/docs/fr/hardware/poe-ethernet/") && strings.HasSuffix(u, "#installation"), nil
+	})
+
+	// 5. Use Hextra's top navbar language switcher to switch back to English and verify #installation -> #setup + localStorage["slaprf.ui.locale.v1"] = "en".
 	langBtn := h.Page.Locator(`.hextra-language-switcher[data-location="top"]`).First()
 	h.MustBeVisible(langBtn, "Hextra top navbar language switcher")
 	if err := langBtn.Click(); err != nil {
@@ -236,9 +262,9 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 	if err := enLink.Click(); err != nil {
 		t.Fatalf("click English in Hextra language dropdown: %v", err)
 	}
-	h.WaitUntil("docs navigates back to English /docs/slaprf-link/flashing-and-installation/ and persists 'en'", 10*time.Second, func() (bool, error) {
+	h.WaitUntil("docs navigates back to English /docs/hardware/poe-ethernet/#setup and persists 'en'", 10*time.Second, func() (bool, error) {
 		u := h.Page.URL()
-		if strings.Contains(u, "/docs/es/") || strings.Contains(u, "/docs/fr/") || strings.Contains(u, "/docs/de/") || !strings.Contains(u, "/docs/slaprf-link/flashing-and-installation/") {
+		if strings.Contains(u, "/docs/es/") || strings.Contains(u, "/docs/fr/") || strings.Contains(u, "/docs/de/") || !strings.Contains(u, "/docs/hardware/poe-ethernet/") || !strings.HasSuffix(u, "#setup") {
 			return false, nil
 		}
 		pref, err := h.Page.Evaluate(`() => localStorage.getItem("slaprf.ui.locale.v1")`)
