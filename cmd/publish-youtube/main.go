@@ -133,9 +133,12 @@ func main() {
 		videoTitle      = flag.String("title", "", "YouTube video title when using -video")
 		descFile        = flag.String("description-file", "", "Path to UTF-8 text file containing the YouTube description when using -video")
 		thumbFile       = flag.String("thumbnail", "", "Optional custom thumbnail image (.jpg or .png, < 2 MB) when using -video or -set-thumbnail-video")
-		playlistName    = flag.String("playlist", "", "Optional YouTube playlist title to add the standalone -video to")
-		setThumbVideoID = flag.String("set-thumbnail-video", "", "Update custom thumbnail (-thumbnail) on an existing 11-char YouTube videoId over -cdp")
-		privacy         = flag.String("privacy", "public", "Privacy status for newly uploaded videos (public, unlisted, private)")
+		playlistName         = flag.String("playlist", "", "Optional YouTube playlist title to add the standalone -video to")
+		setThumbVideoID      = flag.String("set-thumbnail-video", "", "Update custom thumbnail (-thumbnail) on an existing 11-char YouTube videoId over -cdp")
+		setDescVideoID       = flag.String("set-description-video", "", "Update description (-description-file) on an existing 11-char YouTube videoId over -cdp")
+		setPrivacyVideoID    = flag.String("set-privacy-video", "", "Update visibility (-privacy public|unlisted|private) on an existing 11-char YouTube videoId over -cdp")
+		syncDescriptions     = flag.Bool("sync-descriptions", false, "Update YouTube descriptions on already-published catalog tutorials over -cdp (filter with -id)")
+		privacy              = flag.String("privacy", "public", "Privacy status for newly uploaded videos (public, unlisted, private)")
 		dryRun          = flag.Bool("dry-run", false, "Print planned YouTube API operations and chapter descriptions without calling YouTube")
 	)
 	flag.Parse()
@@ -160,6 +163,33 @@ func main() {
 		return
 	}
 
+	if strings.TrimSpace(*setPrivacyVideoID) != "" {
+		if strings.TrimSpace(*cdpEndpoint) == "" {
+			fatalf("-set-privacy-video requires -cdp (e.g. -cdp http://127.0.0.1:9223)")
+		}
+		if err := ExecuteSetVideoPrivacyOverCDP(strings.TrimSpace(*cdpEndpoint), strings.TrimSpace(*setPrivacyVideoID), strings.TrimSpace(*privacy), *expectHandle); err != nil {
+			fatalf("%v", err)
+		}
+		return
+	}
+
+	if strings.TrimSpace(*setDescVideoID) != "" {
+		if strings.TrimSpace(*cdpEndpoint) == "" {
+			fatalf("-set-description-video requires -cdp (e.g. -cdp http://127.0.0.1:9223)")
+		}
+		if strings.TrimSpace(*descFile) == "" {
+			fatalf("-set-description-video requires -description-file <path>")
+		}
+		rawDesc, err := os.ReadFile(strings.TrimSpace(*descFile))
+		if err != nil {
+			fatalf("read -description-file %s: %v", *descFile, err)
+		}
+		if err := ExecuteUpdateDescriptionOverCDP(strings.TrimSpace(*cdpEndpoint), strings.TrimSpace(*setDescVideoID), sanitizeYouTubeMetadataText(string(rawDesc)), *expectHandle); err != nil {
+			fatalf("%v", err)
+		}
+		return
+	}
+
 	if strings.TrimSpace(*videoFile) != "" {
 		if err := executeStandaloneVideo(*cdpEndpoint, *videoFile, *videoTitle, *descFile, *thumbFile, *playlistName, *privacy, *expectHandle, *dryRun); err != nil {
 			fatalf("%v", err)
@@ -170,6 +200,29 @@ func main() {
 	suite, err := tutorialspec.LoadSuite(*tutorialsDir)
 	if err != nil {
 		fatalf("load tutorials suite: %v", err)
+	}
+
+	if *syncDescriptions {
+		if *dryRun {
+			for idx, v := range suite.Videos {
+				if strings.TrimSpace(*onlyID) != "" && v.ID != strings.TrimSpace(*onlyID) {
+					continue
+				}
+				if strings.TrimSpace(v.YouTubeVideoID) == "" {
+					continue
+				}
+				fmt.Printf("=== [%d/%d] SYNC DESCRIPTION %s (https://youtu.be/%s) ===\n%s\n\n",
+					idx+1, len(suite.Videos), v.ID, v.YouTubeVideoID, BuildYouTubeDescription(v))
+			}
+			return
+		}
+		if strings.TrimSpace(*cdpEndpoint) == "" {
+			fatalf("-sync-descriptions requires -cdp (e.g. -cdp http://127.0.0.1:9223)")
+		}
+		if err := ExecuteSyncCatalogDescriptionsOverCDP(strings.TrimSpace(*cdpEndpoint), suite, strings.TrimSpace(*onlyID), *expectHandle); err != nil {
+			fatalf("%v", err)
+		}
+		return
 	}
 
 	if *dryRun {
@@ -299,6 +352,12 @@ func verifyHandle(ch channelSummary, expect string) error {
 // BuildYouTubeTitle formats a <= 100 character STE-clean YouTube video title.
 func BuildYouTubeTitle(v tutorialspec.VideoSpec) string {
 	raw := strings.TrimSpace(strings.ReplaceAll(v.Title, "\u2014", "-"))
+	if strings.HasPrefix(strings.ToLower(raw), "slaprf") {
+		if len(raw) <= 100 {
+			return raw
+		}
+		return strings.TrimSpace(raw[:100])
+	}
 	prefixed := "SlapRF: " + raw
 	if len(prefixed) <= 100 {
 		return prefixed
@@ -309,13 +368,20 @@ func BuildYouTubeTitle(v tutorialspec.VideoSpec) string {
 	return strings.TrimSpace(raw[:100])
 }
 
+const (
+	slaprfDocsURL     = "https://slaprf.app/docs/"
+	slaprfGitHubURL   = "https://github.com/kaack/SlapRF"
+	slaprfDiscordURL  = "https://discord.gg/zNrV3auRss"
+	slaprfAppDemoURL  = "https://slaprf.app"
+	slaprfLinkDemoURL = "https://slaprf.link"
+)
+
 // BuildYouTubeDescription generates a YouTube-compliant description (<= 4800 chars, no `<` or `>`,
-// and `0:00 Overview` chapters; omits external `https://` URLs by default so new channels without
-// YouTube Advanced Features verification never show a red external-link warning).
+// official Documentation / GitHub / Discord links, and `0:00 Overview` chapters).
 func BuildYouTubeDescription(v tutorialspec.VideoSpec) string {
 	chapters := make([]string, 0, len(v.Steps)+1)
 	chapters = append(chapters, "0:00 Overview")
-	acronyms := []string{"Rssi", "Vtx", "Ai", "Dsp", "Usb", "Poe", "Rf", "1D", "Cnn", "Pa", "Dnc", "Dns"}
+	acronyms := []string{"Rssi", "Vtx", "Ai", "Dsp", "Usb", "Poe", "Rf", "1D", "Cnn", "Pa", "Dnc", "Dns", "Elrs"}
 	sanitize := func(s string) string {
 		s = strings.ReplaceAll(s, "\u2014", "-")
 		s = strings.ReplaceAll(s, "<", "")
@@ -332,8 +398,13 @@ func BuildYouTubeDescription(v tutorialspec.VideoSpec) string {
 			badge = strings.ReplaceAll(badge, acr, strings.ToUpper(acr))
 		}
 		badge = strings.ReplaceAll(badge, "Fpvgate", "FPVGate")
+		badge = strings.ReplaceAll(badge, "Rotorhazard", "RotorHazard")
 		badge = strings.ReplaceAll(badge, "Laprf", "LapRF")
 		badge = strings.ReplaceAll(badge, "Slaprf", "SlapRF")
+		badge = strings.ReplaceAll(badge, "Edgetx", "EdgeTX")
+		badge = strings.ReplaceAll(badge, "Expresslrs", "ExpressLRS")
+		badge = strings.ReplaceAll(badge, "Wi-Fi", "Wi-Fi")
+		badge = strings.ReplaceAll(badge, "Wifi", "Wi-Fi")
 		badge = strings.ReplaceAll(badge, "Vs ", "vs. ")
 		capClean := sanitize(st.Caption)
 		badge = sanitize(badge)
@@ -342,7 +413,16 @@ func BuildYouTubeDescription(v tutorialspec.VideoSpec) string {
 		chapters = append(chapters, fmt.Sprintf("%d:%02d %s: %s", m, s, badge, capClean))
 	}
 	summary := sanitize(tutorialspec.StripPronunciationHints(v.Summary))
-	desc := fmt.Sprintf("%s\n\nChapters:\n%s", summary, strings.Join(chapters, "\n"))
+	linksLines := []string{
+		"Documentation: " + slaprfDocsURL,
+		"GitHub Project: " + slaprfGitHubURL,
+		"Discord Community: " + slaprfDiscordURL,
+		"Try the Live Browser Demo: " + slaprfAppDemoURL,
+	}
+	if strings.EqualFold(strings.TrimSpace(v.Category), "slaprf-link") || strings.HasPrefix(strings.ToLower(strings.TrimSpace(v.ID)), "slaprf-link") {
+		linksLines = append(linksLines, "Try the SlapRF Link Radio Simulator: "+slaprfLinkDemoURL)
+	}
+	desc := fmt.Sprintf("%s\n\n%s\n\nChapters:\n%s", summary, strings.Join(linksLines, "\n"), strings.Join(chapters, "\n"))
 	if len(desc) > 4800 {
 		desc = strings.TrimSpace(desc[:4800])
 	}

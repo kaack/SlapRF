@@ -2828,8 +2828,41 @@ func (e *Engine) stageHeatLocked(heatID string, promoteReadyToStaged bool) {
 
 // UnstageHeat clears the staged/active selection on an unstarted heat, returning it to HeatReady.
 func (e *Engine) UnstageHeat(heatID string) error {
+	return e.UnstageRaceHeat("", heatID)
+}
+
+// UnstageRaceHeat clears the staged/active selection on an unstarted heat in `raceID` (or the active race when empty).
+func (e *Engine) UnstageRaceHeat(raceID, heatID string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	trimmedRace := strings.TrimSpace(raceID)
+	if trimmedRace != "" && trimmedRace != e.raceState.RaceID {
+		e.syncActiveRaceToEventLocked()
+		for ri := range e.eventState.Races {
+			if e.eventState.Races[ri].RaceID != trimmedRace {
+				continue
+			}
+			rs := &e.eventState.Races[ri]
+			for hi := range rs.Heats {
+				if rs.Heats[hi].ID != heatID {
+					continue
+				}
+				target := &rs.Heats[hi]
+				if target.State == domain.HeatRunning || target.State == domain.HeatCountdown || target.State == domain.HeatPaused {
+					return fmt.Errorf("cannot unstage an active heat")
+				}
+				if target.State == domain.HeatStaged {
+					target.State = domain.HeatReady
+				}
+				if rs.ActiveHeatID == target.ID {
+					rs.ActiveHeatID = ""
+				}
+				return nil
+			}
+			return fmt.Errorf("heat %q not found", heatID)
+		}
+		return fmt.Errorf("race %q not found", trimmedRace)
+	}
 	target := e.findHeatLocked(heatID)
 	if target == nil {
 		return fmt.Errorf("heat %q not found", heatID)

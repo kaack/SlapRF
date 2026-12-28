@@ -447,3 +447,84 @@ func TestBLEHubSingleAndCoalescedSpokeFrames(t *testing.T) {
 		t.Fatalf("expected 3-timer BLE binary rate <= 3800 B/s, got %d B/s", wireBytes)
 	}
 }
+
+func TestDecodePacketInitializesUnmappedExtendedPilotSlotsToNoiseFloor(t *testing.T) {
+	eng := tracker.NewRealEngine()
+	// Disable default 8 slots, then add slot 9 ("OneEye", pos 8, idle/off-RF) and
+	// slot 10 ("FreeLove", pos 9, actively flying on R3 = 5732 MHz, claiming hw slot ch=0).
+	for slot := 1; slot <= 8; slot++ {
+		if err := eng.UpdatePilotSlot(domain.PilotSlot{
+			SlotIndex:      slot,
+			Callsign:       "P" + string(rune('0'+slot)),
+			Band:           domain.BandRaceband,
+			Channel:        0,
+			Enabled:        false,
+			EnterThreshold: -58,
+			ExitThreshold:  -68,
+		}); err != nil {
+			t.Fatalf("disable slot %d: %v", slot, err)
+		}
+	}
+	if err := eng.AddPilot("OneEye", ""); err != nil {
+		t.Fatalf("add OneEye: %v", err)
+	}
+	if err := eng.AddPilot("FreeLove", ""); err != nil {
+		t.Fatalf("add FreeLove: %v", err)
+	}
+	if err := eng.UpdatePilotSlot(domain.PilotSlot{
+		SlotIndex:      9,
+		Callsign:       "OneEye",
+		Band:           domain.BandRaceband,
+		Channel:        0,
+		Enabled:        false,
+		EnterThreshold: -58,
+		ExitThreshold:  -68,
+	}); err != nil {
+		t.Fatalf("update OneEye: %v", err)
+	}
+	if err := eng.UpdatePilotSlot(domain.PilotSlot{
+		SlotIndex:      10,
+		Callsign:       "FreeLove",
+		Band:           domain.BandRaceband,
+		Channel:        3,
+		FrequencyMHz:   5732,
+		Enabled:        true,
+		EnterThreshold: -58,
+		ExitThreshold:  -68,
+	}); err != nil {
+		t.Fatalf("update FreeLove: %v", err)
+	}
+
+	rx := NewHubFrameDecoder(eng)
+	rx.IngestPacket(EncodeHelloFrame(2, 2, 0x00000099, firmware.SweepHz, "T1"), 0)
+
+	var hwSample domain.TimerTelemetryFrame
+	hwSample.SeqNum = 1
+	hwSample.RSSI[0] = -29.0 // FreeLove flying through gate on hw ch=0
+	for ch := 1; ch < domain.MaxPilotSlots; ch++ {
+		hwSample.RSSI[ch] = -92.0
+	}
+
+	winPkt := EncodeWindowFrame(2, 4120, -92, []domain.TimerTelemetryFrame{hwSample})
+	winOut := rx.DecodePacket(winPkt, 100_000)
+	if len(winOut) != 1 {
+		t.Fatalf("expected 1 decoded window frame, got %d", len(winOut))
+	}
+	if winOut[0].RSSI[8] != -92.0 {
+		t.Fatalf("idle extended pilot OneEye (pos 8 / slot 9) must sit at -92 dBm noise floor (not 0 dBm -> -35 dBm!), got %.1f", winOut[0].RSSI[8])
+	}
+	if winOut[0].RSSI[9] != -29.0 {
+		t.Fatalf("active extended pilot FreeLove (pos 9 / slot 10) must receive hw ch=0 signal -29 dBm, got %.1f", winOut[0].RSSI[9])
+	}
+	if winOut[0].RSSI[0] != -92.0 {
+		t.Fatalf("displaced idle pilot at pos 0 must stay at -92 dBm noise floor instead of mirroring FreeLove's hw ch=0 peak, got %.1f", winOut[0].RSSI[0])
+	}
+
+	hwSample.SeqNum = 2
+	sngPkt := EncodeSingleFrame(2, 4120, -92, hwSample)
+	sngOut := rx.DecodePacket(sngPkt, 120_000)
+	if len(sngOut) != 1 || sngOut[0].RSSI[8] != -92.0 || sngOut[0].RSSI[9] != -29.0 || sngOut[0].RSSI[0] != -92.0 {
+		t.Fatalf("single-frame extended pilot mapping mismatch: pos0=%.1f pos8=%.1f pos9=%.1f",
+			sngOut[0].RSSI[0], sngOut[0].RSSI[8], sngOut[0].RSSI[9])
+	}
+}

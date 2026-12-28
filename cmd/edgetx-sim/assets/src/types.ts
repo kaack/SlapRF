@@ -1,5 +1,5 @@
 export type FormFactor = "tx16s_color" | "boxer_mono";
-export type MonoBacklight = "white_oled" | "green_lcd" | "amber_lcd";
+export type MonoBacklight = "boxer_lcd" | "white_oled" | "classic_lcd" | "ice_blue" | "amber";
 export type SlotId = "A" | "B";
 export type ThemeMode = "dark" | "light";
 
@@ -49,6 +49,7 @@ export interface VMOptions {
   targetUrl?: string;
   ch5Armed?: boolean;
   freshBoot?: boolean;
+  elrsUidSynced?: boolean;
   screenUnlocked?: boolean;
   linkOffline?: boolean;
   authRequired?: boolean;
@@ -57,6 +58,8 @@ export interface VMOptions {
   onHitboxesChanged?: (hitboxes: VirtualHitbox[]) => void;
   onLinkOfflineChanged?: (offline: boolean) => void;
   onApModeChanged?: (apActive: boolean) => void;
+  onBackpackStateChanged?: (bp: { wifiConnected: boolean; elrsUidSynced: boolean; uidHex: string; phrase?: string }) => void;
+  onRosterMaybeChanged?: () => void;
   getModules?: () => Record<string, string>;
   onError?: (msg: string) => void;
 }
@@ -69,9 +72,12 @@ export interface HandsetSlot {
   backlight: MonoBacklight;
   uidHex: string;
   bindingPhrase: string;
+  selectedPilotSlot?: number;
+  phraseEditing?: boolean;
   ch5Armed: boolean;
   manualArmOverride?: boolean;
   freshBoot?: boolean;
+  elrsUidSynced?: boolean;
   screenUnlocked?: boolean;
   linkOffline: boolean;
   authRequired: boolean;
@@ -143,13 +149,21 @@ export interface PipOverlayConfig {
   script?: string;
   uidHex?: string;
   label?: string;
+  modelName?: string;
+  formFactor?: FormFactor;
   corner?: string;
   initialState?: string;
+  bootToHome?: boolean;
+  hideSimHud?: boolean;
+  freshBoot?: boolean;
+  elrsUidSynced?: boolean;
   linkOffline?: boolean;
   authRequired?: boolean;
   ch5Armed?: boolean;
   soundMuted?: boolean;
   targetUrl?: string;
+  scriptsUrl?: string;
+  scripts?: ScriptEntry[];
 }
 
 declare global {

@@ -487,9 +487,13 @@ func ExecutePublishOverCDP(
 
 		title := BuildYouTubeTitle(v)
 		desc := BuildYouTubeDescription(v)
-		fmt.Printf("[publish-youtube/cdp] [%d/%d] Uploading %s (%s)...\n", idx+1, len(suite.Videos), v.ID, filepath.Base(absMP4))
+		fmt.Printf("[publish-youtube/cdp] [%d/%d] Uploading %s (%s, privacy=%s)...\n", idx+1, len(suite.Videos), v.ID, filepath.Base(absMP4), privacyUpper)
 
-		newVideoID, thumbOK, err := uploadSingleVideoDirectCDP(ctx, cdp, absMP4, absThumb, title, desc, defaultPlaylistTitle, privacyUpper)
+		plTitle := defaultPlaylistTitle
+		if privacyUpper != "PUBLIC" {
+			plTitle = ""
+		}
+		newVideoID, thumbOK, err := uploadSingleVideoDirectCDP(ctx, cdp, absMP4, absThumb, title, desc, plTitle, privacyUpper)
 		if err != nil {
 			return fmt.Errorf("upload %s: %w", v.ID, err)
 		}
@@ -539,29 +543,46 @@ func uploadSingleVideoDirectCDP(
 ) (string, bool, error) {
 	dismissOpenStudioDialogs(ctx, cdp)
 
-	// 1. Open Upload videos dialog (retrying up to 3 times if a Studio menu/dialog intercepted the first click).
+	// 1. Open Upload videos dialog (using `?d=ud` direct upload URL + Create -> Upload videos fallback).
 	fileSel := `ytcp-uploads-file-picker input[type="file"], input[name="Filedata"]`
 	var setErr error
 	for openTry := 0; openTry < 3; openTry++ {
 		hasFileInput := cdp.evalBool(ctx, `Boolean(document.querySelector("ytcp-uploads-file-picker input[type='file'], input[name='Filedata']"))`)
 		if !hasFileInput {
-			if openTry > 0 {
-				_, _ = cdp.call(ctx, "Page.navigate", map[string]any{"url": "https://studio.youtube.com"})
-				time.Sleep(2800 * time.Millisecond)
+			curURL, _ := cdp.evalString(ctx, `location.href`)
+			chMatch := ""
+			if idx := strings.Index(curURL, "/channel/"); idx >= 0 {
+				rest := curURL[idx+len("/channel/"):]
+				if slash := strings.IndexByte(rest, '/'); slash >= 0 {
+					chMatch = rest[:slash]
+				} else if q := strings.IndexByte(rest, '?'); q >= 0 {
+					chMatch = rest[:q]
+				} else {
+					chMatch = rest
+				}
 			}
-			_ = cdp.evalBool(ctx, `(() => {
-				const direct = document.querySelector("button[aria-label='Upload videos'], ytcp-button#upload-button button, ytcp-button#upload-button");
-				if (direct && direct.offsetParent !== null) { direct.click(); return true; }
-				const create = document.querySelector("button[aria-label='Create'], #create-icon");
-				if (create) { create.click(); return true; }
-				return false;
-			})()`)
-			time.Sleep(650 * time.Millisecond)
-			_, _ = cdp.evalValue(ctx, `(() => {
-				const items = Array.from(document.querySelectorAll("tp-yt-paper-item, [role='menuitem'], #text-item-0"));
-				const up = items.find(el => el.offsetParent !== null && /upload video/i.test(el.innerText || ''));
-				if (up) up.click();
-			})()`)
+			if chMatch == "" {
+				chMatch = "UCjarMkKGSPgd39sAWKGQvLw"
+			}
+			uploadNavURL := fmt.Sprintf("https://studio.youtube.com/channel/%s/videos/upload?d=ud", chMatch)
+			_, _ = cdp.call(ctx, "Page.navigate", map[string]any{"url": uploadNavURL})
+			time.Sleep(3200 * time.Millisecond)
+
+			if !cdp.evalBool(ctx, `Boolean(document.querySelector("ytcp-uploads-file-picker input[type='file'], input[name='Filedata']"))`) {
+				_ = cdp.evalBool(ctx, `(() => {
+					const direct = document.querySelector("button[aria-label='Upload videos'], ytcp-button#upload-icon button, ytcp-button#upload-icon, ytcp-button#upload-button button, ytcp-button#upload-button");
+					if (direct && direct.offsetParent !== null) { direct.click(); return true; }
+					const create = document.querySelector("button[aria-label='Create'], ytcp-button#create-icon button, #create-icon");
+					if (create) { create.click(); return true; }
+					return false;
+				})()`)
+				time.Sleep(700 * time.Millisecond)
+				_, _ = cdp.evalValue(ctx, `(() => {
+					const items = Array.from(document.querySelectorAll("tp-yt-paper-item, ytcp-text-menu-item, [role='menuitem'], #text-item-0"));
+					const up = items.find(el => el.offsetParent !== null && /upload video/i.test(el.innerText || ''));
+					if (up) up.click();
+				})()`)
+			}
 		}
 		for attempt := 0; attempt < 15; attempt++ {
 			if err := cdp.setFileInputBySelector(ctx, fileSel, absMP4); err == nil {
@@ -710,25 +731,17 @@ func uploadSingleVideoDirectCDP(
 
 	selectedVis := false
 	for attempt := 0; attempt < 5; attempt++ {
+		_ = clickRadioBulletViaTrustedMouse(ctx, cdp, `document.querySelector("ytcp-uploads-dialog tp-yt-paper-radio-button[name='SAVE_OR_PUBLISH']")`)
+		time.Sleep(220 * time.Millisecond)
+		_ = clickRadioBulletViaTrustedMouse(ctx, cdp, fmt.Sprintf(`document.querySelector('ytcp-uploads-dialog tp-yt-paper-radio-button[name=' + %s + ']')`, string(privJSON)))
+		time.Sleep(300 * time.Millisecond)
 		selectedVis = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
-			const saveOrPub = document.querySelector("ytcp-uploads-dialog tp-yt-paper-radio-button[name='SAVE_OR_PUBLISH']");
-			if (saveOrPub && saveOrPub.getAttribute('aria-checked') !== 'true') {
-				saveOrPub.click();
-			}
 			const r = document.querySelector('ytcp-uploads-dialog tp-yt-paper-radio-button[name=' + %s + ']');
-			if (!r || r.offsetParent === null) return false;
-			r.scrollIntoView({ block: 'center' });
-			r.click();
-			if (r.shadowRoot) {
-				const rc = r.shadowRoot.querySelector('#radioContainer');
-				if (rc && r.getAttribute('aria-checked') !== 'true') rc.click();
-			}
-			return r.getAttribute('aria-checked') === 'true' || r.checked === true;
+			return Boolean(r && (r.getAttribute('aria-checked') === 'true' || r.checked === true));
 		})()`, string(privJSON)))
 		if selectedVis {
 			break
 		}
-		time.Sleep(400 * time.Millisecond)
 	}
 	if !selectedVis {
 		return "", thumbOK, fmt.Errorf("visibility radio %s did not become checked in upload dialog", privacyUpper)
@@ -758,15 +771,26 @@ func uploadSingleVideoDirectCDP(
 		time.Sleep(1000 * time.Millisecond)
 	}
 
-	clickedPublish := cdp.evalBool(ctx, `(() => {
+	doneRectRaw, _ := cdp.evalString(ctx, `JSON.stringify((() => {
 		const btn = document.querySelector('ytcp-uploads-dialog #done-button button') || document.querySelector('ytcp-uploads-dialog #done-button');
-		if (!btn) return false;
-		btn.click();
-		return true;
-	})()`)
-	if !clickedPublish {
+		if (!btn) return {ok: false};
+		const r = btn.getBoundingClientRect();
+		return {ok: r.width > 0, x: r.left + r.width / 2, y: r.top + r.height / 2};
+	})())`)
+	var doneRect struct {
+		OK bool    `json:"ok"`
+		X  float64 `json:"x"`
+		Y  float64 `json:"y"`
+	}
+	_ = json.Unmarshal([]byte(doneRectRaw), &doneRect)
+	if !doneRect.OK {
 		return "", thumbOK, errors.New("could not click Publish (#done-button)")
 	}
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": doneRect.X, "y": doneRect.Y})
+	time.Sleep(40 * time.Millisecond)
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "x": doneRect.X, "y": doneRect.Y, "button": "left", "clickCount": 1})
+	time.Sleep(60 * time.Millisecond)
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "x": doneRect.X, "y": doneRect.Y, "button": "left", "clickCount": 1})
 
 	// Wait for "Video published" (`ytcp-video-share-dialog`) or "Video processing" confirmation dialog,
 	// plus public oEmbed 200 verification when publishing as PUBLIC so Studio's XHR finishes before exit.
@@ -792,21 +816,33 @@ func uploadSingleVideoDirectCDP(
 		}
 		time.Sleep(700 * time.Millisecond)
 	}
-	if privacyUpper == "PUBLIC" {
-		oembedURL := "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=" + videoID + "&format=json"
-		for i := 0; i < 15; i++ {
-			if resp, err := http.Get(oembedURL); err == nil {
-				resp.Body.Close()
-				if resp.StatusCode == http.StatusOK {
-					break
-				}
+	if privacyUpper == "PUBLIC" || privacyUpper == "UNLISTED" {
+		oembedOK := waitVideoOEmbedOK(videoID, 12*time.Second)
+		if !oembedOK {
+			fmt.Printf("[publish-youtube/cdp] Video %s still in Draft after dialog close; finalizing %s visibility on /video/%s/edit...\n", videoID, privacyUpper, videoID)
+			if err := setVideoVisibilityDirectCDP(ctx, cdp, videoID, privacyUpper); err != nil {
+				return videoID, thumbOK, fmt.Errorf("finalize %s visibility for %s: %w", privacyUpper, videoID, err)
 			}
-			time.Sleep(1000 * time.Millisecond)
 		}
 	}
-	time.Sleep(1200 * time.Millisecond)
+	time.Sleep(1000 * time.Millisecond)
 	dismissOpenStudioDialogs(ctx, cdp)
 	return videoID, thumbOK, nil
+}
+
+func waitVideoOEmbedOK(videoID string, timeout time.Duration) bool {
+	oembedURL := "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=" + videoID + "&format=json"
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if resp, err := http.Get(oembedURL); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return true
+			}
+		}
+		time.Sleep(900 * time.Millisecond)
+	}
+	return false
 }
 
 func waitExtractVideoIDDirectCDP(ctx context.Context, cdp *cdpPageClient, timeout time.Duration) string {
@@ -833,42 +869,176 @@ func waitExtractVideoIDDirectCDP(ctx context.Context, cdp *cdpPageClient, timeou
 }
 
 func markVideoUnlistedDirectCDP(ctx context.Context, cdp *cdpPageClient, oldVideoID string) error {
-	editURL := fmt.Sprintf("https://studio.youtube.com/video/%s/edit", oldVideoID)
+	return setVideoVisibilityDirectCDP(ctx, cdp, oldVideoID, "UNLISTED")
+}
+
+// ExecuteSetVideoPrivacyOverCDP updates visibility (PUBLIC, UNLISTED, PRIVATE) or finalizes a Studio Draft
+// on an existing YouTube video over CDP and verifies oEmbed HTTP 200 for PUBLIC/UNLISTED.
+func ExecuteSetVideoPrivacyOverCDP(cdpEndpoint, videoID, privacy, expectHandle string) error {
+	privacyUpper := strings.ToUpper(strings.TrimSpace(privacy))
+	if privacyUpper != "PUBLIC" && privacyUpper != "UNLISTED" && privacyUpper != "PRIVATE" {
+		return fmt.Errorf("invalid -privacy %q (expected public, unlisted, or private)", privacy)
+	}
+	ctx := context.Background()
+	cdp, _, err := connectStudioCDPPage(ctx, strings.TrimSpace(cdpEndpoint))
+	if err != nil {
+		return err
+	}
+	defer cdp.close()
+	if err := setVideoVisibilityDirectCDP(ctx, cdp, strings.TrimSpace(videoID), privacyUpper); err != nil {
+		return err
+	}
+	fmt.Printf("[publish-youtube/cdp] Set https://youtu.be/%s visibility -> %s\n", strings.TrimSpace(videoID), privacyUpper)
+	return nil
+}
+
+func clickSelectorViaTrustedMouse(ctx context.Context, cdp *cdpPageClient, selectorJS string) bool {
+	raw, err := cdp.evalString(ctx, fmt.Sprintf(`JSON.stringify((() => {
+		const el = (%s);
+		if (!el) return {ok: false};
+		el.scrollIntoView({ block: 'center' });
+		const r = el.getBoundingClientRect();
+		return {ok: r.width > 0 && r.height > 0, x: r.left + r.width / 2, y: r.top + r.height / 2};
+	})())`, selectorJS))
+	if err != nil {
+		return false
+	}
+	var pt struct {
+		OK bool    `json:"ok"`
+		X  float64 `json:"x"`
+		Y  float64 `json:"y"`
+	}
+	_ = json.Unmarshal([]byte(raw), &pt)
+	if !pt.OK {
+		return false
+	}
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": pt.X, "y": pt.Y})
+	time.Sleep(40 * time.Millisecond)
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "x": pt.X, "y": pt.Y, "button": "left", "clickCount": 1})
+	time.Sleep(60 * time.Millisecond)
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "x": pt.X, "y": pt.Y, "button": "left", "clickCount": 1})
+	return true
+}
+
+func clickRadioBulletViaTrustedMouse(ctx context.Context, cdp *cdpPageClient, selectorJS string) bool {
+	raw, err := cdp.evalString(ctx, fmt.Sprintf(`JSON.stringify((() => {
+		const el = (%s);
+		if (!el || el.offsetParent === null) return {ok: false};
+		el.scrollIntoView({ block: 'center' });
+		const r = el.getBoundingClientRect();
+		return {ok: r.width > 0 && r.height > 0, x: r.left + 16, y: r.top + r.height / 2};
+	})())`, selectorJS))
+	if err != nil {
+		return false
+	}
+	var pt struct {
+		OK bool    `json:"ok"`
+		X  float64 `json:"x"`
+		Y  float64 `json:"y"`
+	}
+	_ = json.Unmarshal([]byte(raw), &pt)
+	if !pt.OK {
+		return false
+	}
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": pt.X, "y": pt.Y})
+	time.Sleep(40 * time.Millisecond)
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "x": pt.X, "y": pt.Y, "button": "left", "clickCount": 1})
+	time.Sleep(60 * time.Millisecond)
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "x": pt.X, "y": pt.Y, "button": "left", "clickCount": 1})
+	return true
+}
+
+func setVideoVisibilityDirectCDP(ctx context.Context, cdp *cdpPageClient, videoID, privacyUpper string) error {
+	editURL := fmt.Sprintf("https://studio.youtube.com/video/%s/edit", strings.TrimSpace(videoID))
 	if _, err := cdp.call(ctx, "Page.navigate", map[string]any{"url": editURL}); err != nil {
 		return err
 	}
-	for i := 0; i < 40; i++ {
-		if cdp.evalBool(ctx, `Boolean(document.querySelector('ytcp-video-metadata-visibility'))`) {
+	for i := 0; i < 45; i++ {
+		if cdp.evalBool(ctx, `Boolean(
+			document.querySelector('ytcp-video-metadata-visibility') ||
+			document.querySelector('ytcp-uploads-dialog') ||
+			Array.from(document.querySelectorAll('ytcp-button#action-1 button, button')).some(el => el.offsetParent !== null && /edit draft/i.test((el.innerText || '').trim()))
+		)`) {
 			break
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	_, _ = cdp.evalValue(ctx, `(() => {
-		const trig = document.querySelector('ytcp-video-metadata-visibility #container, ytcp-video-metadata-visibility #select-button, ytcp-video-metadata-visibility ytcp-text-dropdown-trigger');
-		if (trig) trig.click();
-	})()`)
-	time.Sleep(700 * time.Millisecond)
-	_, _ = cdp.evalValue(ctx, `(() => {
-		const saveOrPub = document.querySelector("tp-yt-paper-radio-button[name='SAVE_OR_PUBLISH']");
-		if (saveOrPub && saveOrPub.getAttribute('aria-checked') !== 'true') saveOrPub.click();
-		const r = document.querySelector("tp-yt-paper-radio-button[name='UNLISTED']");
-		if (r) {
-			r.click();
-			const rc = r.shadowRoot ? r.shadowRoot.querySelector('#radioContainer') : null;
-			if (rc && r.getAttribute('aria-checked') !== 'true') rc.click();
+	time.Sleep(900 * time.Millisecond)
+
+	// Case A: video is a Draft on /video/<id>/edit -> click "Edit draft" to open ytcp-uploads-dialog!
+	clickedEditDraft := clickSelectorViaTrustedMouse(ctx, cdp, `Array.from(document.querySelectorAll('ytcp-button#action-1 button, button')).find(el => el.offsetParent !== null && /edit draft/i.test((el.innerText || '').trim()))`)
+	if clickedEditDraft {
+		time.Sleep(2000 * time.Millisecond)
+	} else {
+		// Case B: already published/unlisted/private video -> open visibility dropdown trigger.
+		_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-video-metadata-visibility #select-button, ytcp-video-metadata-visibility ytcp-text-dropdown-trigger, ytcp-video-metadata-visibility #container')`)
+		time.Sleep(900 * time.Millisecond)
+	}
+
+	privJSON, _ := json.Marshal(privacyUpper)
+	if cdp.evalBool(ctx, `Boolean(document.querySelector('ytcp-uploads-dialog') && document.querySelector('ytcp-uploads-dialog').offsetParent !== null)`) {
+		for step := 0; step < 5; step++ {
+			if cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+				const r = document.querySelector('ytcp-uploads-dialog tp-yt-paper-radio-button[name=' + %s + ']');
+				return Boolean(r && r.offsetParent !== null);
+			})()`, string(privJSON))) {
+				break
+			}
+			_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-uploads-dialog #next-button button, ytcp-uploads-dialog #next-button')`)
+			time.Sleep(700 * time.Millisecond)
 		}
-		const visBtns = Array.from(document.querySelectorAll('tp-yt-paper-dialog button, ytcp-dialog button')).filter(b => b.offsetParent !== null);
-		const done = visBtns.find(b => /^done$/i.test((b.innerText || '').trim()));
-		if (done) done.click();
-	})()`)
-	time.Sleep(800 * time.Millisecond)
-	_, _ = cdp.evalValue(ctx, `(() => {
-		const s = document.querySelector('ytcp-button#save');
-		if (s && s.getAttribute('aria-disabled') !== 'true') {
-			(s.querySelector('button') || s).click();
+	}
+
+	checked := false
+	for attempt := 0; attempt < 5; attempt++ {
+		_ = clickRadioBulletViaTrustedMouse(ctx, cdp, `document.querySelector("tp-yt-paper-radio-button[name='SAVE_OR_PUBLISH']")`)
+		time.Sleep(250 * time.Millisecond)
+		_ = clickRadioBulletViaTrustedMouse(ctx, cdp, fmt.Sprintf(`document.querySelector('tp-yt-paper-radio-button[name=' + %s + ']')`, string(privJSON)))
+		time.Sleep(350 * time.Millisecond)
+		checked = cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+			const r = document.querySelector('tp-yt-paper-radio-button[name=' + %s + ']');
+			return Boolean(r && (r.getAttribute('aria-checked') === 'true' || r.checked === true));
+		})()`, string(privJSON)))
+		if checked {
+			break
 		}
-	})()`)
-	time.Sleep(2200 * time.Millisecond)
+	}
+	if !checked {
+		return fmt.Errorf("visibility radio %s did not become checked on %s", privacyUpper, videoID)
+	}
+	time.Sleep(450 * time.Millisecond)
+
+	if cdp.evalBool(ctx, `Boolean(document.querySelector('ytcp-uploads-dialog #done-button') && document.querySelector('ytcp-uploads-dialog #done-button').offsetParent !== null)`) {
+		_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-uploads-dialog #done-button button') || document.querySelector('ytcp-uploads-dialog #done-button')`)
+	} else {
+		_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-video-visibility-select #save-button button, ytcp-video-visibility-select #save-button') || Array.from(document.querySelectorAll('tp-yt-paper-dialog button, ytcp-dialog button')).find(b => b.offsetParent !== null && /^done$/i.test((b.innerText || '').trim()))`)
+		time.Sleep(700 * time.Millisecond)
+		if cdp.evalBool(ctx, `(() => { const s = document.querySelector('ytcp-button#save'); return Boolean(s && s.getAttribute('aria-disabled') !== 'true' && !s.hasAttribute('disabled')); })()`) {
+			_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-button#save button') || document.querySelector('ytcp-button#save')`)
+		}
+	}
+
+	if privacyUpper == "PUBLIC" || privacyUpper == "UNLISTED" {
+		ok200 := false
+		for w := 0; w < 25; w++ {
+			time.Sleep(800 * time.Millisecond)
+			_ = clickSelectorViaTrustedMouse(ctx, cdp, `(() => {
+				const warnDlg = document.querySelector('ytcp-prechecks-warning-dialog tp-yt-paper-dialog[opened], ytcp-prechecks-warning-dialog #dialog[opened]');
+				if (warnDlg && warnDlg.offsetParent !== null) {
+					return warnDlg.querySelector('#secondary-action-button button, #secondary-action-button');
+				}
+				return null;
+			})()`)
+			if waitVideoOEmbedOK(videoID, 900*time.Millisecond) {
+				ok200 = true
+				break
+			}
+		}
+		if !ok200 {
+			return fmt.Errorf("oEmbed still did not return HTTP 200 for %s after setting %s", videoID, privacyUpper)
+		}
+	}
+	dismissOpenStudioDialogs(ctx, cdp)
 	return nil
 }
 
@@ -1073,5 +1243,155 @@ func ExecuteUpdateThumbnailOverCDP(cdpEndpoint, videoID, thumbFile, expectHandle
 		}
 	}
 	fmt.Printf("[publish-youtube/cdp] Updated custom thumbnail for https://youtu.be/%s (%s)\n", videoID, filepath.Base(absThumb))
+	return nil
+}
+
+// ExecuteUpdateDescriptionOverCDP updates the description on an existing YouTube video via YouTube Studio CDP
+// without altering its visibility (Unlisted stays Unlisted, Public stays Public).
+func ExecuteUpdateDescriptionOverCDP(cdpEndpoint, videoID, description, expectHandle string) error {
+	cleanDesc := sanitizeYouTubeMetadataText(description)
+	if len(cleanDesc) > 4950 {
+		return fmt.Errorf("description length %d exceeds YouTube's 5000-character limit", len(cleanDesc))
+	}
+	ctx := context.Background()
+	cdp, _, err := connectStudioCDPPage(ctx, strings.TrimSpace(cdpEndpoint))
+	if err != nil {
+		return err
+	}
+	defer cdp.close()
+
+	return updateSingleVideoDescriptionDirectCDP(ctx, cdp, strings.TrimSpace(videoID), cleanDesc, expectHandle)
+}
+
+// ExecuteSyncCatalogDescriptionsOverCDP updates the YouTube descriptions for published catalog tutorials over CDP.
+func ExecuteSyncCatalogDescriptionsOverCDP(cdpEndpoint string, suite *tutorialspec.Suite, onlyID, expectHandle string) error {
+	ctx := context.Background()
+	cdp, _, err := connectStudioCDPPage(ctx, strings.TrimSpace(cdpEndpoint))
+	if err != nil {
+		return err
+	}
+	defer cdp.close()
+
+	updated := 0
+	for idx, v := range suite.Videos {
+		if onlyID != "" && v.ID != onlyID {
+			continue
+		}
+		ytID := strings.TrimSpace(v.YouTubeVideoID)
+		if ytID == "" {
+			continue
+		}
+		desc := BuildYouTubeDescription(v)
+		fmt.Printf("[publish-youtube/cdp] [%d/%d] Syncing description for %s (https://youtu.be/%s)...\n",
+			idx+1, len(suite.Videos), v.ID, ytID)
+		if err := updateSingleVideoDescriptionDirectCDP(ctx, cdp, ytID, desc, expectHandle); err != nil {
+			return fmt.Errorf("sync description for %s (%s): %w", v.ID, ytID, err)
+		}
+		updated++
+	}
+	fmt.Printf("[publish-youtube/cdp] Synced descriptions on %d video(s)\n", updated)
+	return nil
+}
+
+func updateSingleVideoDescriptionDirectCDP(ctx context.Context, cdp *cdpPageClient, videoID, cleanDesc, expectHandle string) error {
+	editURL := fmt.Sprintf("https://studio.youtube.com/video/%s/edit", strings.TrimSpace(videoID))
+	if _, err := cdp.call(ctx, "Page.navigate", map[string]any{"url": editURL}); err != nil {
+		return err
+	}
+	descSel := `#description-textarea #textbox, ytcp-video-description #textbox`
+	ready := false
+	for i := 0; i < 45; i++ {
+		if cdp.evalBool(ctx, fmt.Sprintf(`(() => {
+			const el = document.querySelector(%q);
+			return Boolean(el && el.offsetParent !== null);
+		})()`, descSel)) {
+			ready = true
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if !ready {
+		return fmt.Errorf("description editor did not load at %s", editURL)
+	}
+	time.Sleep(600 * time.Millisecond)
+
+	if want := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(expectHandle)), "@"); want != "" {
+		curURL, _ := cdp.evalString(ctx, `location.href`)
+		bodyLower, _ := cdp.evalString(ctx, `(document.body ? document.body.innerText : '').toLowerCase()`)
+		if !strings.Contains(bodyLower, want) && !strings.Contains(curURL, "UCjarMkKGSPgd39sAWKGQvLw") {
+			return fmt.Errorf("active YouTube Studio tab (%s) does not appear to be channel %s", curURL, expectHandle)
+		}
+	}
+
+	dJSON, _ := json.Marshal(cleanDesc)
+	status, err := cdp.evalString(ctx, fmt.Sprintf(`(() => {
+		const box = document.querySelector('#description-textarea #textbox') || document.querySelector('ytcp-video-description #textbox');
+		if (!box) return 'missing';
+		const norm = s => (s || '').replace(/\r\n/g, '\n').trim();
+		const target = %s;
+		if (norm(box.innerText || box.textContent) === norm(target)) {
+			return 'unchanged';
+		}
+		box.focus();
+		box.textContent = target;
+		box.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, inputType: 'insertText' }));
+		box.dispatchEvent(new Event('change', { bubbles: true }));
+		return 'dirty';
+	})()`, string(dJSON)))
+	if err != nil {
+		return err
+	}
+	if status == "missing" {
+		return fmt.Errorf("missing #description-textarea #textbox on %s", videoID)
+	}
+	if status == "unchanged" {
+		fmt.Printf("[publish-youtube/cdp] Description already up to date for https://youtu.be/%s\n", videoID)
+		return nil
+	}
+
+	var saveRect struct {
+		OK bool    `json:"ok"`
+		X  float64 `json:"x"`
+		Y  float64 `json:"y"`
+	}
+	for i := 0; i < 20; i++ {
+		time.Sleep(350 * time.Millisecond)
+		raw, _ := cdp.evalString(ctx, `JSON.stringify((() => {
+			const s = document.querySelector('ytcp-button#save');
+			if (!s || s.hasAttribute('disabled') || s.getAttribute('aria-disabled') === 'true') return {ok: false};
+			const btn = s.querySelector('button') || s;
+			const r = btn.getBoundingClientRect();
+			return {ok: r.width > 0, x: r.left + r.width / 2, y: r.top + r.height / 2};
+		})())`)
+		_ = json.Unmarshal([]byte(raw), &saveRect)
+		if saveRect.OK {
+			break
+		}
+	}
+	if !saveRect.OK {
+		return fmt.Errorf("ytcp-button#save did not become enabled on %s", videoID)
+	}
+
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": saveRect.X, "y": saveRect.Y})
+	time.Sleep(40 * time.Millisecond)
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mousePressed", "x": saveRect.X, "y": saveRect.Y, "button": "left", "clickCount": 1})
+	time.Sleep(60 * time.Millisecond)
+	_, _ = cdp.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": "mouseReleased", "x": saveRect.X, "y": saveRect.Y, "button": "left", "clickCount": 1})
+
+	savedOK := false
+	for i := 0; i < 30; i++ {
+		time.Sleep(400 * time.Millisecond)
+		if cdp.evalBool(ctx, `(() => {
+			const s = document.querySelector('ytcp-button#save');
+			return Boolean(s && (s.hasAttribute('disabled') || s.getAttribute('aria-disabled') === 'true'));
+		})()`) {
+			savedOK = true
+			break
+		}
+	}
+	if !savedOK {
+		return fmt.Errorf("timed out waiting for ytcp-button#save completion on %s", videoID)
+	}
+	time.Sleep(400 * time.Millisecond)
 	return nil
 }

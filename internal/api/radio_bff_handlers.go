@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"slaprf/internal/domain"
 	"slaprf/internal/elrsosd"
@@ -44,9 +45,10 @@ const (
 	radioPageRaceMarshalRssi   uint8 = 0x1B // SlapRF_RaceDir.lua: MARSHAL 52-bin RSSI Waveform & Peak Pins
 	radioPageDirSessions       uint8 = 0x1C // Director Setup Wizard: Race Event & Practice Session Directory
 	radioPageRaceDirHeatFull   uint8 = 0x1D // SlapRF_RaceDir.lua (Color): Full 9-char callsign 4-seat single-heat card
-	radioPageMax               uint8 = 0x1D
 	radioPageError             uint8 = 0x1E // Downlink modal error frame returned when an action fails
 	radioPageLiveSignals       uint8 = 0x1F // Downlink live Start/Finish gate 10 Hz RSSI oscilloscope frame
+	radioPageStandingsNames    uint8 = 0x21 // Full 11-char Standings callsign hydration (4 rows x 12 bytes)
+	radioPageMax               uint8 = 0x21
 
 	// radioHeartbeatOffBit is toggled by EdgeTX Lua handsets on CMD_POLL offset every 1.0s
 	// to force SlapRF-Link 1.0 backpacks to bypass their RAM frame cache and perform a live
@@ -197,6 +199,106 @@ func (s *Server) ensureRadioMapsLocked() {
 	if s.radioReviewWinPage == nil {
 		s.radioReviewWinPage = make(map[string]uint8)
 	}
+	if s.radioDirRaceByID == nil {
+		s.radioDirRaceByID = make(map[string]string)
+	}
+	if s.radioDirPracByID == nil {
+		s.radioDirPracByID = make(map[string]string)
+	}
+	if s.radioInDirView == nil {
+		s.radioInDirView = make(map[string]bool)
+	}
+	if s.radioPracReviewSlot == nil {
+		s.radioPracReviewSlot = make(map[string]int)
+	}
+	if s.radioPracReviewWinPage == nil {
+		s.radioPracReviewWinPage = make(map[string]uint8)
+	}
+	if s.radioPracReviewWinCrossIDs == nil {
+		s.radioPracReviewWinCrossIDs = make(map[string][]uint64)
+	}
+}
+
+func radioClientKey(uid string) string {
+	if uid == "" {
+		return "_default"
+	}
+	return uid
+}
+
+func (s *Server) setRadioInDirView(uid string, inDir bool) {
+	ck := radioClientKey(uid)
+	s.radioMu.Lock()
+	s.ensureRadioMapsLocked()
+	s.radioInDirView[ck] = inDir
+	s.radioMu.Unlock()
+}
+
+func (s *Server) isRadioInDirView(uid string) bool {
+	ck := radioClientKey(uid)
+	s.radioMu.Lock()
+	inDir := s.radioInDirView[ck]
+	s.radioMu.Unlock()
+	return inDir
+}
+
+func (s *Server) radioDirectorRaceSnapshot(uid string) domain.RaceTournamentState {
+	eng := s.activeEngine()
+	rs := eng.RaceSnapshot()
+	ck := radioClientKey(uid)
+	s.radioMu.Lock()
+	wantID := s.radioDirRaceByID[ck]
+	s.radioMu.Unlock()
+	if wantID == "" || rs.RaceID == wantID {
+		return rs
+	}
+	ev := eng.EventSnapshot()
+	for i := range ev.Races {
+		if ev.Races[i].RaceID == wantID {
+			return ev.Races[i]
+		}
+	}
+	s.radioMu.Lock()
+	delete(s.radioDirRaceByID, ck)
+	s.radioMu.Unlock()
+	return rs
+}
+
+func (s *Server) radioDirectorRacePath(uid string) string {
+	rs := s.radioDirectorRaceSnapshot(uid)
+	if strings.TrimSpace(rs.RaceID) != "" {
+		return "/v1/race/sessions/" + strings.TrimSpace(rs.RaceID)
+	}
+	return "/v1/race/sessions/current"
+}
+
+func (s *Server) radioDirectorPracticeSession(pm *domain.PracticeManagerState, uid string) *domain.PracticeSession {
+	if pm == nil || len(pm.Sessions) == 0 {
+		return nil
+	}
+	ck := radioClientKey(uid)
+	s.radioMu.Lock()
+	wantID := s.radioDirPracByID[ck]
+	s.radioMu.Unlock()
+	if wantID != "" {
+		for i := range pm.Sessions {
+			if pm.Sessions[i].SessionID == wantID {
+				return &pm.Sessions[i]
+			}
+		}
+		s.radioMu.Lock()
+		delete(s.radioDirPracByID, ck)
+		s.radioMu.Unlock()
+	}
+	return radioBFFDisplayPractice(pm)
+}
+
+func (s *Server) radioDirectorPracticePath(pm *domain.PracticeManagerState, uid string) string {
+	sess := s.radioDirectorPracticeSession(pm, uid)
+	if sess != nil && strings.TrimSpace(sess.SessionID) != "" {
+		return "/v1/practice/sessions/" + strings.TrimSpace(sess.SessionID)
+	}
+	return "/v1/practice/sessions/current"
 }
 
 func (s *Server) internalRadioMux() *http.ServeMux {
@@ -239,6 +341,18 @@ func normalizeRadioClientUID(r *http.Request) string {
 	return strings.ToUpper(raw)
 }
 
+func isRadioPageOffsetArmedBit(page, rawOffset uint8) bool {
+	if page < 0x11 || page > radioPageMax {
+		return false
+	}
+	// Page 0x1B (Marshal RSSI / Live Signals) never uses bit 0x20 as armedBit on any Color or Mono client;
+	// 0x20..0x3F selects Monochrome fine-marker Race RSSI and >= 0x80 selects Signals / Practice sub-pages.
+	if page == radioPageRaceMarshalRssi {
+		return false
+	}
+	return true
+}
+
 func parseRequestedRadioPageWithRaw(r *http.Request, fallback uint8) (page uint8, offset uint8, explicit bool, rawOffset uint8, hasOffset bool) {
 	if r == nil {
 		return fallback, 0, false, 0, false
@@ -264,7 +378,7 @@ func parseRequestedRadioPageWithRaw(r *http.Request, fallback uint8) (page uint8
 			explicit = true
 		}
 	}
-	if page >= 0x11 && page <= radioPageMax {
+	if isRadioPageOffsetArmedBit(page, rawOffset) {
 		offset &^= radioArmedOffBit
 	}
 	return page, offset, explicit, rawOffset, hasOffset
@@ -313,7 +427,7 @@ func (s *Server) handleGetRadioFrame(w http.ResponseWriter, r *http.Request) {
 		s.radioPageByID[clientKey] = page
 		if page == radioPagePracPilotMain || page == radioPagePracPilotHist {
 			s.radioPilotAppByID[clientKey] = radioPagePracPilotMain
-		} else if page == radioPageRacePilotMain || page == radioPageRacePilotBoard || page == radioPageRacePilotStats {
+		} else if page == radioPageRacePilotMain || page == radioPageRacePilotBoard || page == radioPageRacePilotStats || page == radioPageStandingsNames {
 			s.radioPilotAppByID[clientKey] = radioPageRacePilotMain
 		} else if page == radioPageDirSessions || page == radioPageRaceDirRun || page == radioPagePracDirLive {
 			s.radioPilotAppByID[clientKey] = radioPageDirSessions
@@ -321,7 +435,7 @@ func (s *Server) handleGetRadioFrame(w http.ResponseWriter, r *http.Request) {
 		s.radioOffsetByID[clientKey] = off
 		s.radioMu.Unlock()
 	}
-	if hasOff && page >= 0x11 && page <= radioPageMax {
+	if hasOff && isRadioPageOffsetArmedBit(page, rawOff) {
 		if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
 			s.activeEngine().SetPilotRadioHeartbeat(mySlot, (rawOff&radioArmedOffBit) != 0)
 		}
@@ -422,7 +536,7 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 		s.radioPageByID[clientKey] = curPage
 		if reqPage == radioPagePracPilotMain || reqPage == radioPagePracPilotHist {
 			s.radioPilotAppByID[clientKey] = radioPagePracPilotMain
-		} else if reqPage == radioPageRacePilotMain || reqPage == radioPageRacePilotBoard || reqPage == radioPageRacePilotStats {
+		} else if reqPage == radioPageRacePilotMain || reqPage == radioPageRacePilotBoard || reqPage == radioPageRacePilotStats || reqPage == radioPageStandingsNames {
 			s.radioPilotAppByID[clientKey] = radioPageRacePilotMain
 		} else if reqPage == radioPageDirSessions || reqPage == radioPageRaceDirRun || reqPage == radioPagePracDirLive {
 			s.radioPilotAppByID[clientKey] = radioPageDirSessions
@@ -437,9 +551,12 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 		// CMD_POLL carries (arg0=pageId, arg1=pageOffset) so any Lua app can switch pages cleanly!
 		if arg0 >= 0x11 && arg0 <= radioPageMax {
 			curPage = arg0
-			mask := radioHeartbeatOffBit | radioArmedOffBit
-			if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
-				s.activeEngine().SetPilotRadioHeartbeat(mySlot, (arg1&radioArmedOffBit) != 0)
+			mask := radioHeartbeatOffBit
+			if isRadioPageOffsetArmedBit(curPage, arg1) {
+				mask |= radioArmedOffBit
+				if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
+					s.activeEngine().SetPilotRadioHeartbeat(mySlot, (arg1&radioArmedOffBit) != 0)
+				}
 			}
 			curOff = arg1 &^ mask
 			s.radioMu.Lock()
@@ -447,7 +564,7 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 			s.radioPageByID[clientKey] = curPage
 			if curPage == radioPagePracPilotMain || curPage == radioPagePracPilotHist {
 				s.radioPilotAppByID[clientKey] = radioPagePracPilotMain
-			} else if curPage == radioPageRacePilotMain || curPage == radioPageRacePilotBoard || curPage == radioPageRacePilotStats {
+			} else if curPage == radioPageRacePilotMain || curPage == radioPageRacePilotBoard || curPage == radioPageRacePilotStats || curPage == radioPageStandingsNames {
 				s.radioPilotAppByID[clientKey] = radioPageRacePilotMain
 			} else if curPage == radioPageDirSessions || curPage == radioPageRaceDirRun || curPage == radioPagePracDirLive {
 				s.radioPilotAppByID[clientKey] = radioPageDirSessions
@@ -479,8 +596,13 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 		s.ensureRadioMapsLocked()
 		curPage = nextPage
 		curOff = nextOff &^ radioHeartbeatOffBit
-		s.radioPageByID[clientKey] = curPage
-		s.radioOffsetByID[clientKey] = curOff
+		if cmd == 0x41 && (arg1&0x04) != 0 {
+			delete(s.radioPageByID, clientKey)
+			delete(s.radioOffsetByID, clientKey)
+		} else {
+			s.radioPageByID[clientKey] = curPage
+			s.radioOffsetByID[clientKey] = curOff
+		}
 		if seq != 0 {
 			s.radioLastExecByID[clientKey] = seq
 			s.radioLastAckByID[clientKey] = seq
@@ -539,10 +661,11 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 			curPage = radioPageRacePilotBoard
 			if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
 				rsNow := s.activeEngine().RaceSnapshot()
+				heatsNow := orderedRadioRaceHeats(&rsNow)
 				isOQ, _, _, _ := radioRaceQueueInfo(&rsNow, mySlot)
-				start := radioPilotQueueListStart(&rsNow, isOQ)
-				for rel := 0; start+rel < len(rsNow.Heats) && rel < 64; rel++ {
-					h := &rsNow.Heats[start+rel]
+				start := radioPilotQueueListStart(&rsNow, heatsNow, isOQ)
+				for rel := 0; start+rel < len(heatsNow) && rel < 64; rel++ {
+					h := &heatsNow[start+rel]
 					if h.State == domain.HeatConfirmed || h.State == domain.HeatAborted {
 						continue
 					}
@@ -967,14 +1090,15 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 	// Enforce per-Race and per-Practice explicit Director authorization on all control opcodes.
 	isRaceTrackGateCmd := cmd == 0x3A && (arg1&0x80) == 0
 	isPracTrackGateCmd := (cmd == 0x3A && (arg1&0x80) != 0) || cmd == 0x3B
-	if (cmd >= 0x10 && cmd <= 0x1F) || cmd == 0x36 || cmd == 0x37 || cmd == 0x38 || cmd == 0x39 || isRaceTrackGateCmd {
-		rs := eng.RaceSnapshot()
+	isPracMarshalCmd := cmd == 0x1B && (arg0&0x08) != 0
+	if !isPracMarshalCmd && ((cmd >= 0x10 && cmd <= 0x1F) || cmd == 0x36 || cmd == 0x37 || cmd == 0x38 || cmd == 0x39 || isRaceTrackGateCmd) {
+		rs := s.radioDirectorRaceSnapshot(uid)
 		if ok, reason := s.claimOrVerifyRaceDirector(&rs, uid); !ok {
 			return curPage, curOff, "DIR LOCKED", reason, http.StatusForbidden
 		}
-	} else if (cmd >= 0x20 && cmd <= 0x2F) || cmd == 0x35 || isPracTrackGateCmd {
+	} else if isPracMarshalCmd || (cmd >= 0x20 && cmd <= 0x2F) || cmd == 0x35 || isPracTrackGateCmd {
 		pm := eng.PracticeSnapshot()
-		if cur := radioBFFDisplayPractice(&pm); cur != nil {
+		if cur := s.radioDirectorPracticeSession(&pm, uid); cur != nil {
 			if ok, reason := s.claimOrVerifyPracticeDirector(cur, uid); !ok {
 				return curPage, curOff, "DIR LOCKED", reason, http.StatusForbidden
 			}
@@ -989,7 +1113,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 		dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": mode})
 
-	case 0x31: // DIR_SELECT_RACE (arg0 = 1-based index in orderedDirectorRaces; arg1 low 7 bits: 0=select only, 1=select+auto-gen if empty, 2=select+activate/resume; bit 7 (0x80) = check in flying director)
+	case 0x31: // DIR_SELECT_RACE (arg0 = 1-based index in orderedDirectorRaces; arg1 low 7 bits: 0=select only, 1=select+auto-gen if empty, 2=select+activate/resume, 3=pause; bit 7 (0x80) = check in flying director)
 		ordered, _ := s.orderedDirectorRaces()
 		idx := int(arg0) - 1
 		if idx < 0 || idx >= len(ordered) {
@@ -1006,8 +1130,21 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		if raceID == "" {
 			raceID = "current"
 		}
+		ck := radioClientKey(uid)
+		s.radioMu.Lock()
+		s.ensureRadioMapsLocked()
+		if target.RaceID != "" {
+			s.radioDirRaceByID[ck] = target.RaceID
+		}
+		s.radioInDirView[ck] = true
+		delete(s.radioReviewHeatByID, ck)
+		s.radioMu.Unlock()
 		flyCheckIn := (arg1 & 0x80) != 0
 		actMode := arg1 & 0x7F
+		if actMode == 3 {
+			dispatch(http.MethodPost, "/v1/race/sessions/"+raceID+":pause", map[string]any{})
+			break
+		}
 		pmNow := eng.PracticeSnapshot()
 		practiceIsLive := pmNow.ActiveSessionID != ""
 		if actMode == 2 || target.Lifecycle == domain.LifecycleActive || !practiceIsLive {
@@ -1032,7 +1169,6 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				}
 			}
 		}
-		// Only activate/resume the race when explicitly requested (actMode == 2), NOT on plain selection!
 		if actMode == 2 && target.Lifecycle != domain.LifecycleCompleted && target.Lifecycle != domain.LifecycleScrapped && !target.IsComplete {
 			verb := "start"
 			if target.Lifecycle == domain.LifecyclePaused {
@@ -1042,7 +1178,16 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 		if flyCheckIn {
 			if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
-				s.checkInAndSeatRacePilot(mux, mySlot)
+				if target.RaceID != "" && target.RaceID != eng.RaceSnapshot().RaceID {
+					if dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/%s/pilots/%d", raceID, mySlot), map[string]any{
+						"checkedIn":  true,
+						"attendance": "active",
+					}) >= 400 {
+						dispatch(http.MethodPost, "/v1/race/sessions/"+raceID+"/pilots", map[string]any{"slotIndex": mySlot})
+					}
+				} else {
+					s.checkInAndSeatRacePilot(mux, mySlot)
+				}
 			}
 		}
 
@@ -1100,9 +1245,17 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				}
 				dispatch(http.MethodPost, "/v1/race/sessions/"+newRaceID+":start", map[string]any{"preemptOngoing": true})
 			}
+			ck := radioClientKey(uid)
+			s.radioMu.Lock()
+			s.ensureRadioMapsLocked()
+			if newRaceID != "" && newRaceID != "current" {
+				s.radioDirRaceByID[ck] = newRaceID
+			}
+			s.radioInDirView[ck] = true
+			s.radioMu.Unlock()
 		}
 
-	case 0x33: // DIR_SELECT_PRAC (arg0 = 1-based index in orderedDirectorPractices; arg1 low 7 bits = 1 to start/resume immediately; bit 7 (0x80) = check in flying director)
+	case 0x33: // DIR_SELECT_PRAC (arg0 = 1-based index in orderedDirectorPractices; arg1 low 7 bits: 0=select only, 1=start/resume, 2=pause; bit 7 (0x80) = check in flying director)
 		ordered, _ := s.orderedDirectorPractices()
 		idx := int(arg0) - 1
 		if idx < 0 || idx >= len(ordered) {
@@ -1115,8 +1268,20 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			break
 		}
 		eng.PromoteActiveRadioSession(uid, remoteIP, s.resolvePilotSlotByUID(uid))
+		ck := radioClientKey(uid)
+		s.radioMu.Lock()
+		s.ensureRadioMapsLocked()
+		if target.SessionID != "" {
+			s.radioDirPracByID[ck] = target.SessionID
+		}
+		s.radioInDirView[ck] = true
+		s.radioMu.Unlock()
 		flyCheckIn := (arg1 & 0x80) != 0
 		actMode := arg1 & 0x7F
+		if actMode == 2 {
+			dispatch(http.MethodPost, "/v1/practice/sessions/"+target.SessionID+":pause", map[string]any{})
+			break
+		}
 		rsNow := eng.RaceSnapshot()
 		raceIsLive := rsNow.RaceID != "" && rsNow.Lifecycle == domain.LifecycleActive && !rsNow.EmergencyStopped
 		if actMode == 1 || (target.Active && !target.Paused) || !raceIsLive {
@@ -1135,7 +1300,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		if flyCheckIn {
 			if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
 				pm := eng.PracticeSnapshot()
-				s.ensurePilotInPractice(dispatch, radioBFFDisplayPractice(&pm), mySlot)
+				s.ensurePilotInPractice(dispatch, s.radioDirectorPracticeSession(&pm, uid), mySlot)
 			}
 		}
 
@@ -1153,27 +1318,45 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				}
 			}
 			dispatch(http.MethodPost, "/v1/practice/sessions/current:start", map[string]any{"preemptOngoing": true})
+			pmAfter := eng.PracticeSnapshot()
+			if cur := radioBFFDisplayPractice(&pmAfter); cur != nil && cur.SessionID != "" {
+				ck := radioClientKey(uid)
+				s.radioMu.Lock()
+				s.ensureRadioMapsLocked()
+				s.radioDirPracByID[ck] = cur.SessionID
+				s.radioInDirView[ck] = true
+				s.radioMu.Unlock()
+			}
 		}
 
-	case 0x35: // DIR_PRAC_LAP_FILTER (arg0 = pilot slotIndex, 0 = clear filter)
-		ck := uid
-		if ck == "" {
-			ck = "_default"
-		}
+	case 0x35: // DIR_PRAC_LAP_FILTER (arg0 = pilot slotIndex, 0 = clear filter; arg1: 0=0x16 hist, 1=0x14 laps, 2=0x1B practice RSSI review)
+		ck := radioClientKey(uid)
 		s.radioMu.Lock()
 		s.ensureRadioMapsLocked()
 		if s.radioPracLapPilot == nil {
 			s.radioPracLapPilot = make(map[string]int)
 		}
-		if arg0 == 0 {
-			delete(s.radioPracLapPilot, ck)
+		if arg1 == 2 {
+			if arg0 == 0 {
+				delete(s.radioPracReviewSlot, ck)
+			} else {
+				s.radioPracReviewSlot[ck] = int(arg0)
+			}
+			s.radioPracReviewWinPage[ck] = 7
 		} else {
-			s.radioPracLapPilot[ck] = int(arg0)
+			if arg0 == 0 {
+				delete(s.radioPracLapPilot, ck)
+			} else {
+				s.radioPracLapPilot[ck] = int(arg0)
+			}
+			s.radioHistBaseByID[ck] = 0
 		}
-		s.radioHistBaseByID[ck] = 0
 		s.radioMu.Unlock()
 		if arg0 > 0 {
-			if arg1 == 1 {
+			if arg1 == 2 {
+				curPage = radioPageRaceMarshalRssi
+				curOff = 0xB7
+			} else if arg1 == 1 {
 				curPage = radioPagePracDirLaps
 				curOff = 0x80
 			} else {
@@ -1183,7 +1366,8 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 
 	case 0x36: // RACE_QUEUE_ACT (arg0 = slotIndex or scope; arg1: 1=enqueue, 2=dequeue, 3=away, 4=ready, 5=setFilter/scope, 6=add+enqueue)
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		stgIdx := rs.ActiveStageIndex
 		if stgIdx <= 0 {
 			stgIdx = 1
@@ -1192,7 +1376,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		case 1: // Enqueue pilot
 			slot := int(arg0)
 			if slot > 0 {
-				if dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/stages/%d/queue:enqueue", stgIdx), map[string]any{
+				if dispatch(http.MethodPost, fmt.Sprintf("%s/stages/%d/queue:enqueue", racePath, stgIdx), map[string]any{
 					"pilotSlotIndex": slot,
 				}) >= 400 {
 					cmdErr.set(http.StatusBadRequest, "QUEUE FAILED", "Could not enqueue pilot")
@@ -1201,7 +1385,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		case 2: // Dequeue pilot
 			slot := int(arg0)
 			if slot > 0 {
-				dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/stages/%d/queue:dequeue", stgIdx), map[string]any{
+				dispatch(http.MethodPost, fmt.Sprintf("%s/stages/%d/queue:dequeue", racePath, stgIdx), map[string]any{
 					"pilotSlotIndex": slot,
 				})
 			}
@@ -1228,11 +1412,11 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 					}
 				}
 				if isQueued {
-					dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/stages/%d/queue:dequeue", stgIdx), map[string]any{
+					dispatch(http.MethodPost, fmt.Sprintf("%s/stages/%d/queue:dequeue", racePath, stgIdx), map[string]any{
 						"pilotSlotIndex": slot,
 					})
 				}
-				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"checkedIn":  true,
 					"attendance": "away",
 				})
@@ -1240,7 +1424,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		case 4: // Mark Ready (Active)
 			slot := int(arg0)
 			if slot > 0 {
-				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"checkedIn":  true,
 					"attendance": "active",
 				})
@@ -1278,12 +1462,12 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				}
 			}
 			if slot > 0 {
-				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"checkedIn":  true,
 					"attendance": "active",
 				})
 			} else {
-				dispatch(http.MethodPost, "/v1/race/sessions/current/pilots", map[string]any{
+				dispatch(http.MethodPost, racePath+"/pilots", map[string]any{
 					"callsign": name,
 				})
 				for _, dp := range radioEnginePilots(eng) {
@@ -1294,7 +1478,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				}
 			}
 			if slot > 0 {
-				dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/stages/%d/queue:enqueue", stgIdx), map[string]any{
+				dispatch(http.MethodPost, fmt.Sprintf("%s/stages/%d/queue:enqueue", racePath, stgIdx), map[string]any{
 					"pilotSlotIndex": slot,
 				})
 			}
@@ -1303,7 +1487,8 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 	case 0x37: // RACE_TRACK_RULE (arg1 low nibble: 1=minLapSec, 2=rfSensPct, 3=maxLap5sSteps, 4=minCrossCs, 5=beepMode; high nibble: scopeTimerID 0=All, 1..7=per-gate)
 		scopeTID := (arg1 >> 4) & 0x07
 		field := arg1 & 0x0F
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		if scopeTID > 0 {
 			gates, _, _, err := eng.RaceTrackSnapshot(rs.RaceID)
 			if err == nil {
@@ -1317,7 +1502,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				if targetGate != nil {
 					ov := targetGate.RuleOverrides
 					applyRadioTrackRuleOverride(&ov, field, arg0)
-					dispatch(http.MethodPut, fmt.Sprintf("/v1/race/sessions/current/track/gates/%d/rules", targetGate.GateID), ov)
+					dispatch(http.MethodPut, fmt.Sprintf("%s/track/gates/%d/rules", racePath, targetGate.GateID), ov)
 				}
 			}
 		} else {
@@ -1326,24 +1511,24 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				rules = rs.Rules.Normalized()
 			}
 			applyRadioTrackRule(&rules, field, arg0)
-			dispatch(http.MethodPut, "/v1/race/sessions/current/track/rules", rules)
+			dispatch(http.MethodPut, racePath+"/track/rules", rules)
 		}
 
 	case 0x3A: // TRACK_GATE_ACT (arg0 = timerID 1..7; arg1 bit7: 0=race, 1=practice; arg1 bits0..3: 1=add, 2=remove, 3=moveUp, 4=moveDown, 5=resetGateRules)
 		isPrac := (arg1 & 0x80) != 0
 		verb := arg1 & 0x0F
 		tid := arg0
-		basePath := "/v1/race/sessions/current/track"
+		basePath := s.radioDirectorRacePath(uid) + "/track"
 		var gates []domain.TrackGate
 		var timers []domain.DetectedTimer
 		if isPrac {
-			basePath = "/v1/practice/sessions/current/track"
 			pm := eng.PracticeSnapshot()
-			if sess := radioBFFDisplayPractice(&pm); sess != nil {
+			basePath = s.radioDirectorPracticePath(&pm, uid) + "/track"
+			if sess := s.radioDirectorPracticeSession(&pm, uid); sess != nil {
 				gates, timers, _, _ = eng.PracticeTrackSnapshot(sess.SessionID)
 			}
 		} else {
-			rs := eng.RaceSnapshot()
+			rs := s.radioDirectorRaceSnapshot(uid)
 			if rs.RaceID != "" {
 				gates, timers, _, _ = eng.RaceTrackSnapshot(rs.RaceID)
 			}
@@ -1431,7 +1616,8 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		scopeTID := (arg1 >> 4) & 0x07
 		field := arg1 & 0x0F
 		pm := eng.PracticeSnapshot()
-		sess := radioBFFDisplayPractice(&pm)
+		sess := s.radioDirectorPracticeSession(&pm, uid)
+		pracPath := s.radioDirectorPracticePath(&pm, uid)
 		if scopeTID > 0 && sess != nil {
 			gates, _, _, err := eng.PracticeTrackSnapshot(sess.SessionID)
 			if err == nil {
@@ -1445,7 +1631,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				if targetGate != nil {
 					ov := targetGate.RuleOverrides
 					applyRadioTrackRuleOverride(&ov, field, arg0)
-					dispatch(http.MethodPut, fmt.Sprintf("/v1/practice/sessions/current/track/gates/%d/rules", targetGate.GateID), ov)
+					dispatch(http.MethodPut, fmt.Sprintf("%s/track/gates/%d/rules", pracPath, targetGate.GateID), ov)
 				}
 			}
 		} else {
@@ -1454,16 +1640,14 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				rules = sess.Rules.Normalized()
 			}
 			applyRadioTrackRule(&rules, field, arg0)
-			dispatch(http.MethodPut, "/v1/practice/sessions/current/track/rules", rules)
+			dispatch(http.MethodPut, pracPath+"/track/rules", rules)
 		}
 
 	case 0x38: // RACE_REVIEW_ACT (arg0 = 1-based ordered heatIdx or 0=clear; arg1: 0=select review heat, 1=confirm, 2=unlock/review)
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		heats := orderedRadioRaceHeats(&rs)
-		ck := uid
-		if ck == "" {
-			ck = "_default"
-		}
+		ck := radioClientKey(uid)
 		hIdx1 := int(arg0)
 		var targetHeat *domain.RaceHeat
 		if hIdx1 >= 1 && hIdx1 <= len(heats) {
@@ -1471,7 +1655,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			targetHeat = &h
 		}
 		switch arg1 {
-		case 0: // Select (or clear) review heat for Marshal/Review RSSI + rulings
+		case 0:
 			s.radioMu.Lock()
 			s.ensureRadioMapsLocked()
 			if targetHeat != nil {
@@ -1480,19 +1664,19 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				delete(s.radioReviewHeatByID, ck)
 			}
 			s.radioMu.Unlock()
-		case 1: // Confirm heat
+		case 1:
 			if targetHeat == nil {
 				targetHeat = s.radioMarshalTargetHeat(&rs, uid)
 			}
 			if targetHeat != nil {
-				dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:confirm", targetHeat.ID), map[string]any{})
+				dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:confirm", racePath, targetHeat.ID), map[string]any{})
 			}
-		case 2: // Unlock confirmed heat into Review mode
+		case 2:
 			if targetHeat == nil {
 				targetHeat = s.radioMarshalTargetHeat(&rs, uid)
 			}
 			if targetHeat != nil {
-				dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:unlock", targetHeat.ID), map[string]any{})
+				dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:unlock", racePath, targetHeat.ID), map[string]any{})
 			}
 		}
 
@@ -1500,30 +1684,31 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		if eng.OperatingMode() != domain.ModeRace {
 			dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": "race"})
 		}
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		switch arg0 {
-		case 1: // Active
+		case 1:
 			switch {
 			case rs.Lifecycle == domain.LifecycleCompleted || rs.Lifecycle == domain.LifecycleScrapped:
-				dispatch(http.MethodPost, "/v1/race/sessions/current:reopen", map[string]any{})
-				dispatch(http.MethodPost, "/v1/race/sessions/current:resume", map[string]any{"preemptOngoing": true})
+				dispatch(http.MethodPost, racePath+":reopen", map[string]any{})
+				dispatch(http.MethodPost, racePath+":resume", map[string]any{"preemptOngoing": true})
 			case rs.Lifecycle == domain.LifecyclePaused || rs.EmergencyStopped:
-				dispatch(http.MethodPost, "/v1/race/sessions/current:resume", map[string]any{"preemptOngoing": true})
+				dispatch(http.MethodPost, racePath+":resume", map[string]any{"preemptOngoing": true})
 			case rs.Lifecycle == domain.LifecycleDraft || rs.Lifecycle == "":
-				dispatch(http.MethodPost, "/v1/race/sessions/current:start", map[string]any{"preemptOngoing": true})
+				dispatch(http.MethodPost, racePath+":start", map[string]any{"preemptOngoing": true})
 			}
-		case 2: // Paused
-			dispatch(http.MethodPost, "/v1/race/sessions/current:pause", map[string]any{})
-		case 3: // Emergency Stop
-			dispatch(http.MethodPost, "/v1/race/sessions/current:stop", map[string]any{"reason": "Radio Director Emergency Stop"})
+		case 2:
+			dispatch(http.MethodPost, racePath+":pause", map[string]any{})
+		case 3:
+			dispatch(http.MethodPost, racePath+":stop", map[string]any{"reason": "Radio Director Emergency Stop"})
 			s.radioMu.Lock()
 			s.radioAlertSeq++
 			s.radioAlertType = radioAlertEStop
 			s.radioMu.Unlock()
-		case 4: // End Race (Complete)
-			dispatch(http.MethodPost, "/v1/race/sessions/current:complete", map[string]any{})
-		case 5: // Complete current Open Qualifier stage
-			dispatch(http.MethodPost, "/v1/race/sessions/current/stages/current:complete", map[string]any{})
+		case 4:
+			dispatch(http.MethodPost, racePath+":complete", map[string]any{})
+		case 5:
+			dispatch(http.MethodPost, racePath+"/stages/current:complete", map[string]any{})
 		}
 
 	// ---------------- Race Director Opcodes (0x10..0x1F) ----------------
@@ -1531,32 +1716,34 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		if eng.OperatingMode() != domain.ModeRace {
 			dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": "race"})
 		}
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		heat := radioBFFDisplayHeat(&rs)
 		if heat != nil && heat.State == domain.HeatPaused {
-			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:resume", heat.ID), map[string]any{"preemptOngoing": true})
+			dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:resume", racePath, heat.ID), map[string]any{"preemptOngoing": true})
 		} else if heat != nil {
-			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:start", heat.ID), map[string]any{"preemptOngoing": true})
+			dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:start", racePath, heat.ID), map[string]any{"preemptOngoing": true})
 		} else {
-			dispatch(http.MethodPost, "/v1/race/sessions/current/heats/current:start", map[string]any{"preemptOngoing": true})
+			dispatch(http.MethodPost, racePath+"/heats/current:start", map[string]any{"preemptOngoing": true})
 		}
 
 	case 0x18: // RACE_PAUSE
-		dispatch(http.MethodPost, "/v1/race/sessions/current/heats/current:pause", map[string]any{})
+		dispatch(http.MethodPost, s.radioDirectorRacePath(uid)+"/heats/current:pause", map[string]any{})
 
 	case 0x11: // RACE_STOP (cancels countdown back to staged if heat is still in countdown)
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		heat := radioBFFDisplayHeat(&rs)
 		if heat != nil && heat.State == domain.HeatCountdown {
-			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:cancel", heat.ID), map[string]any{})
+			dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:cancel", racePath, heat.ID), map[string]any{})
 		} else if heat != nil {
-			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:stop", heat.ID), map[string]any{})
+			dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:stop", racePath, heat.ID), map[string]any{})
 		} else {
-			dispatch(http.MethodPost, "/v1/race/sessions/current/heats/current:stop", map[string]any{})
+			dispatch(http.MethodPost, racePath+"/heats/current:stop", map[string]any{})
 		}
 
 	case 0x12: // RACE_ESTOP
-		dispatch(http.MethodPost, "/v1/race/sessions/current/heats/current:emergencyStop", map[string]any{})
+		dispatch(http.MethodPost, s.radioDirectorRacePath(uid)+"/heats/current:emergencyStop", map[string]any{})
 		s.radioMu.Lock()
 		s.radioAlertSeq++
 		s.radioAlertType = radioAlertEStop
@@ -1568,9 +1755,10 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			cmdErr.set(http.StatusConflict, t, d)
 			break
 		}
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		if rs.EmergencyStopped {
-			dispatch(http.MethodPost, "/v1/race/sessions/current:resume", map[string]any{"preemptOngoing": true})
+			dispatch(http.MethodPost, racePath+":resume", map[string]any{"preemptOngoing": true})
 		}
 		heat := radioBFFDisplayHeat(&rs)
 		target := "current"
@@ -1578,14 +1766,14 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			target = heat.ID
 		}
 		if heat != nil && heat.State == domain.HeatConfirmed {
-			// RE-RUN on a locked (confirmed) heat: unlock it before resetting
-			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:unlock", target), map[string]any{})
+			dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:unlock", racePath, target), map[string]any{})
 		}
-		dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:reset", target), map[string]any{})
-		dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:start", target), map[string]any{"preemptOngoing": true})
+		dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:reset", racePath, target), map[string]any{})
+		dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:start", racePath, target), map[string]any{"preemptOngoing": true})
 
 	case 0x14: // RACE_CONFIRM_NEXT
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		heat := radioBFFDisplayHeat(&rs)
 		target := "current"
 		wasFinished := false
@@ -1593,33 +1781,32 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			target = heat.ID
 			if heat.State == domain.HeatFinished {
 				wasFinished = true
-				if dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:confirm", target), map[string]any{}) >= 400 {
+				if dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:confirm", racePath, target), map[string]any{}) >= 400 {
 					break
 				}
 			}
 		}
 		if wasFinished {
-			// `:confirm` already auto-stages NextReadyHeatID when the race is active.
-			// Only invoke `:nextHeat` if a ready heat still needs staging (avoiding an error after confirming the final heat).
-			rsAfter := eng.RaceSnapshot()
+			rsAfter := s.radioDirectorRaceSnapshot(uid)
 			curAfter := radioBFFDisplayHeat(&rsAfter)
 			alreadyStagedNext := curAfter != nil && curAfter.ID != target && (curAfter.State == domain.HeatReady || curAfter.State == domain.HeatStaged)
 			if !alreadyStagedNext && !rsAfter.IsComplete && rsAfter.NextReadyHeatID != "" {
-				dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:nextHeat", target), map[string]any{})
+				dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:nextHeat", racePath, target), map[string]any{})
 			}
 		} else {
-			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:nextHeat", target), map[string]any{})
+			dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:nextHeat", racePath, target), map[string]any{})
 		}
 
 	case 0x15, 0x16: // RACE_PREV_HEAT / RACE_NEXT_HEAT (or direct 1-based heat index when cmd==0x16 && arg0>=1; arg1==1 unstages)
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
+		racePath := s.radioDirectorRacePath(uid)
 		heats := orderedRadioRaceHeats(&rs)
 		targetID := ""
 		if cmd == 0x16 && arg0 >= 1 {
 			idx := int(arg0) - 1
 			if idx >= 0 && idx < len(heats) {
 				if arg1 == 1 {
-					if err := eng.UnstageHeat(heats[idx].ID); err != nil {
+					if err := eng.UnstageRaceHeat(rs.RaceID, heats[idx].ID); err != nil {
 						cmdErr.set(http.StatusConflict, "CANNOT UNSTAGE", err.Error())
 					} else if s.hooks.OnMutation != nil {
 						s.hooks.OnMutation()
@@ -1640,14 +1827,14 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			}
 		}
 		if targetID != "" {
-			dispatch(http.MethodPost, fmt.Sprintf("/v1/race/sessions/current/heats/%s:select", targetID), map[string]any{})
+			dispatch(http.MethodPost, fmt.Sprintf("%s/heats/%s:select", racePath, targetID), map[string]any{})
 		}
 
 	case 0x17: // RACE_TOGGLE_DNF (arg0 = 1..4 seat index)
 		s.marshalRaceSeat(dispatch, &cmdErr, uid, int(arg0), 1)
 
 	case 0x19: // RACE_ALERT_AND_PUSH_VTX (arg0: 0=alert+push current/on-deck, 1=buzz on-deck only)
-		rs := eng.RaceSnapshot()
+		rs := s.radioDirectorRaceSnapshot(uid)
 		heat := radioBFFDisplayHeat(&rs)
 		if heat == nil {
 			cmdErr.set(http.StatusConflict, "NO HEAT", "Select or generate a heat first")
@@ -1678,36 +1865,41 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 	case 0x1A: // RACE_MARSHAL_SEAT (arg0 = seatIndex 1..4, arg1 = ruling code 1..6 or 0x80|cxOrd)
 		s.marshalRaceSeat(dispatch, &cmdErr, uid, int(arg0), int(arg1))
 
-	case 0x1B: // RACE_MARSHAL_WAVE (arg0 = (op<<4)|(winMode<<2)|seatZero, arg1 = cxOrd or bin1)
-		s.marshalRaceWaveformAction(dispatch, &cmdErr, uid, arg0, arg1)
+	case 0x1B: // RACE_MARSHAL_WAVE (arg0 = (op<<4)|(isPrac<<3)|(winMode<<2)|seatZero, arg1 = cxOrd or bin1, extra[0] = target bin1 for op=5)
+		if (arg0 & 0x08) != 0 {
+			s.marshalPracticeWaveformAction(dispatch, &cmdErr, uid, arg0, arg1, extra)
+		} else {
+			s.marshalRaceWaveformAction(dispatch, &cmdErr, uid, arg0, arg1, extra)
+		}
 
 	case 0x1C: // RACE_SET_PILOT_ATT (arg0 = slotIndex, arg1: 0=OUT/check-out, 1=IN/active, 2=away, 3=dnc, 4=dq)
 		slot := int(arg0)
+		racePath := s.radioDirectorRacePath(uid)
 		if slot > 0 {
 			switch arg1 {
 			case 0:
-				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"checkedIn": false,
 				})
 			case 1:
-				if dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				if dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"checkedIn":  true,
 					"attendance": "active",
 				}) >= 400 {
-					dispatch(http.MethodPost, "/v1/race/sessions/current/pilots", map[string]any{"slotIndex": slot})
+					dispatch(http.MethodPost, racePath+"/pilots", map[string]any{"slotIndex": slot})
 				}
 			case 2:
-				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"checkedIn":  true,
 					"attendance": "away",
 				})
 			case 3:
-				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"checkedIn":  true,
 					"attendance": "dnc",
 				})
 			case 4:
-				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"checkedIn":  true,
 					"attendance": "dq",
 				})
@@ -1716,9 +1908,10 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 
 	case 0x1D: // RACE_SET_PILOT_CH / RACE_AUTO_SEAT (arg0 = slotIndex; arg1 == 0xFF -> auto-assign seat, else (band<<4)|ch)
 		slot := int(arg0)
+		racePath := s.radioDirectorRacePath(uid)
 		if slot > 0 {
 			if arg1 == 0xFF {
-				if dispatch(http.MethodPost, "/v1/race/sessions/current/seats:autoAssign", map[string]any{
+				if dispatch(http.MethodPost, racePath+"/seats:autoAssign", map[string]any{
 					"pilotSlotIndex": slot,
 				}) >= 400 {
 					cmdErr.set(http.StatusBadRequest, "NO OPEN SEAT", "No open heat seat available")
@@ -1729,7 +1922,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				if band == 0 {
 					band = 1
 				}
-				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", slot), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, slot), map[string]any{
 					"band":    band,
 					"channel": ch,
 				})
@@ -1769,15 +1962,16 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				break
 			}
 		}
+		racePath := s.radioDirectorRacePath(uid)
 		if existingSlot > 0 {
-			if dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/pilots/%d", existingSlot), map[string]any{
+			if dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", racePath, existingSlot), map[string]any{
 				"checkedIn":  true,
 				"attendance": "active",
 			}) >= 400 {
-				dispatch(http.MethodPost, "/v1/race/sessions/current/pilots", map[string]any{"slotIndex": existingSlot})
+				dispatch(http.MethodPost, racePath+"/pilots", map[string]any{"slotIndex": existingSlot})
 			}
 		} else {
-			dispatch(http.MethodPost, "/v1/race/sessions/current/pilots", map[string]any{"callsign": name})
+			dispatch(http.MethodPost, racePath+"/pilots", map[string]any{"callsign": name})
 		}
 		ck := uid
 		if ck == "" {
@@ -1794,21 +1988,24 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			dispatch(http.MethodPut, "/v1/timing/mode", map[string]any{"mode": "practice"})
 		}
 		pm := eng.PracticeSnapshot()
-		sess := radioBFFDisplayPractice(&pm)
+		sess := s.radioDirectorPracticeSession(&pm, uid)
+		pracPath := s.radioDirectorPracticePath(&pm, uid)
 		verb := "start"
 		if sess != nil && sess.Active && sess.Paused {
 			verb = "resume"
 		}
-		dispatch(http.MethodPost, "/v1/practice/sessions/current:"+verb, map[string]any{"preemptOngoing": true})
+		dispatch(http.MethodPost, pracPath+":"+verb, map[string]any{"preemptOngoing": true})
 
 	case 0x21: // PRAC_PAUSE
-		dispatch(http.MethodPost, "/v1/practice/sessions/current:pause", map[string]any{})
+		pm := eng.PracticeSnapshot()
+		dispatch(http.MethodPost, s.radioDirectorPracticePath(&pm, uid)+":pause", map[string]any{})
 
 	case 0x22: // PRAC_SPLIT_PACK
 		dispatch(http.MethodPost, "/v1/practice/pack-loop:split", map[string]any{})
 
 	case 0x23: // PRAC_CLEAR_LAPS
-		dispatch(http.MethodPost, "/v1/practice/sessions/current:clearLaps", map[string]any{})
+		pm := eng.PracticeSnapshot()
+		dispatch(http.MethodPost, s.radioDirectorPracticePath(&pm, uid)+":clearLaps", map[string]any{})
 
 	case 0x24: // PRAC_TOGGLE_AUTOPACK
 		pm := eng.PracticeSnapshot()
@@ -1834,7 +2031,9 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			band = 1
 		}
 		if slot > 0 {
-			code := dispatch(http.MethodPatch, fmt.Sprintf("/v1/practice/sessions/current/pilots/%d", slot), map[string]any{
+			pm := eng.PracticeSnapshot()
+			pracPath := s.radioDirectorPracticePath(&pm, uid)
+			code := dispatch(http.MethodPatch, fmt.Sprintf("%s/pilots/%d", pracPath, slot), map[string]any{
 				"band":    band,
 				"channel": ch,
 			})
@@ -1864,10 +2063,15 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 
 	case 0x27: // PRAC_TOGGLE_SCRATCH_LAP (arg0=lo, arg1=hi of lapIdLo16)
 		targetLo16 := uint16(arg0) | (uint16(arg1) << 8)
-		s.togglePracticeLapByLo16(dispatch, &cmdErr, targetLo16, 0)
+		s.togglePracticeLapByLo16ForUID(dispatch, &cmdErr, targetLo16, 0, uid, true)
 
 	case 0x28: // PRAC_NUDGE_MIN_LAP (arg1==1: exact seconds arg0 2..120; arg1==0: 0=-1s, 1=+1s)
+		pm := eng.PracticeSnapshot()
+		sess := s.radioDirectorPracticeSession(&pm, uid)
 		rules := eng.Rules()
+		if sess != nil && sess.Rules != nil {
+			rules = sess.Rules.Normalized()
+		}
 		cur := math.Round(rules.MinLapSec)
 		if arg1 == 1 || arg0 >= 2 {
 			cur = math.Max(2, math.Min(120, float64(arg0)))
@@ -1877,10 +2081,15 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			cur = math.Min(120, cur+1)
 		}
 		rules.MinLapSec = cur
-		dispatch(http.MethodPut, "/v1/practice/sessions/current/track/rules", rules)
+		dispatch(http.MethodPut, s.radioDirectorPracticePath(&pm, uid)+"/track/rules", rules)
 
 	case 0x29: // PRAC_NUDGE_RF_SENS (arg1==1: exact percent arg0 0..100; arg1==0: 0=-5%, 1=+5%)
+		pm := eng.PracticeSnapshot()
+		sess := s.radioDirectorPracticeSession(&pm, uid)
 		rules := eng.Rules()
+		if sess != nil && sess.Rules != nil {
+			rules = sess.Rules.Normalized()
+		}
 		cur := rules.RfSensitivityPct
 		if arg1 == 1 || arg0 >= 2 {
 			cur = int(arg0)
@@ -1903,10 +2112,15 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			}
 		}
 		rules.RfSensitivityPct = cur
-		dispatch(http.MethodPut, "/v1/practice/sessions/current/track/rules", rules)
+		dispatch(http.MethodPut, s.radioDirectorPracticePath(&pm, uid)+"/track/rules", rules)
 
 	case 0x2A: // PRAC_SET_MAX_LAP (uint16 seconds: arg0=lo, arg1=hi; 0=Off, 10..600s)
+		pm := eng.PracticeSnapshot()
+		sess := s.radioDirectorPracticeSession(&pm, uid)
 		rules := eng.Rules()
+		if sess != nil && sess.Rules != nil {
+			rules = sess.Rules.Normalized()
+		}
 		sec := int(uint16(arg0) | (uint16(arg1) << 8))
 		if sec <= 0 {
 			rules.MaxLapSec = 0
@@ -1918,10 +2132,15 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			}
 			rules.MaxLapSec = float64(sec)
 		}
-		dispatch(http.MethodPut, "/v1/practice/sessions/current/track/rules", rules)
+		dispatch(http.MethodPut, s.radioDirectorPracticePath(&pm, uid)+"/track/rules", rules)
 
 	case 0x2B: // PRAC_SET_MIN_CROSS (arg0 = centiseconds 0..200 => 0.00s..2.00s)
+		pm := eng.PracticeSnapshot()
+		sess := s.radioDirectorPracticeSession(&pm, uid)
 		rules := eng.Rules()
+		if sess != nil && sess.Rules != nil {
+			rules = sess.Rules.Normalized()
+		}
 		cs := int(arg0)
 		if cs < 0 {
 			cs = 0
@@ -1929,10 +2148,15 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			cs = 200
 		}
 		rules.MinCrossingSec = float64(cs) / 100.0
-		dispatch(http.MethodPut, "/v1/practice/sessions/current/track/rules", rules)
+		dispatch(http.MethodPut, s.radioDirectorPracticePath(&pm, uid)+"/track/rules", rules)
 
 	case 0x2C: // PRAC_SET_BEEP_MODE (arg0: 0=off, 1=enter, 2=peak, 3=exit)
+		pm := eng.PracticeSnapshot()
+		sess := s.radioDirectorPracticeSession(&pm, uid)
 		rules := eng.Rules()
+		if sess != nil && sess.Rules != nil {
+			rules = sess.Rules.Normalized()
+		}
 		switch arg0 {
 		case 0:
 			rules.BeepMode = domain.BeepModeOff
@@ -1947,15 +2171,17 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			rules.BeepMode = domain.BeepModeExit
 			rules.BeepOnCross = true
 		}
-		dispatch(http.MethodPut, "/v1/practice/sessions/current/track/rules", rules)
+		dispatch(http.MethodPut, s.radioDirectorPracticePath(&pm, uid)+"/track/rules", rules)
 
 	case 0x2D: // PRAC_SET_PILOT_CHECKIN (arg0 = slotIndex, arg1 = 1 check in / 0 check out)
 		slot := int(arg0)
 		if slot > 0 {
+			pm := eng.PracticeSnapshot()
+			pracPath := s.radioDirectorPracticePath(&pm, uid)
 			if arg1 != 0 {
-				dispatch(http.MethodPost, "/v1/practice/sessions/current/pilots", map[string]any{"slotIndex": slot})
+				dispatch(http.MethodPost, pracPath+"/pilots", map[string]any{"slotIndex": slot})
 			} else {
-				dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/pilots/%d", slot), nil)
+				dispatch(http.MethodDelete, fmt.Sprintf("%s/pilots/%d", pracPath, slot), nil)
 			}
 		}
 
@@ -1988,10 +2214,12 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 				break
 			}
 		}
+		pm := eng.PracticeSnapshot()
+		pracPath := s.radioDirectorPracticePath(&pm, uid)
 		if existingSlot > 0 {
-			dispatch(http.MethodPost, "/v1/practice/sessions/current/pilots", map[string]any{"slotIndex": existingSlot})
+			dispatch(http.MethodPost, pracPath+"/pilots", map[string]any{"slotIndex": existingSlot})
 		} else {
-			dispatch(http.MethodPost, "/v1/practice/sessions/current/pilots", map[string]any{"callsign": name})
+			dispatch(http.MethodPost, pracPath+"/pilots", map[string]any{"callsign": name})
 		}
 		ck := uid
 		if ck == "" {
@@ -2096,9 +2324,10 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			}
 		}
 
-	case 0x41: // PILOT_UNBIND_UID / SIGN OUT (arg0: 1=director, 2=practice pilot, 3=race pilot, 0=auto; arg1 bit1 (0x02) = sign-out keeping ELRS UID bind)
-		isDirUnbind := arg0 == 1 || (arg1&0x01) != 0 || (arg0 == 0 && curPage == radioPageDirSessions)
-		keepElrsBind := (arg1 & 0x02) != 0
+	case 0x41: // PILOT_UNBIND_UID / SIGN OUT (arg0: 1=director, 2=practice pilot, 3=race pilot, 0=auto; arg1 bit1 (0x02) = sign-out keeping ELRS UID bind; arg1 bit2 (0x04) = full radio factory wipe)
+		factoryWipe := (arg1 & 0x04) != 0
+		isDirUnbind := !factoryWipe && (arg0 == 1 || (arg1&0x01) != 0 || (arg0 == 0 && curPage == radioPageDirSessions))
+		keepElrsBind := !factoryWipe && (arg1&0x02) != 0
 		if uid != "" {
 			prevSlot := s.resolvePilotSlotByUID(uid)
 			ck := uid
@@ -2106,7 +2335,10 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			appPage := s.radioPilotAppByID[ck]
 			s.radioMu.Unlock()
 			var isRaceCheckout, isPracCheckout bool
-			if !isDirUnbind {
+			if factoryWipe {
+				isRaceCheckout = true
+				isPracCheckout = true
+			} else if !isDirUnbind {
 				switch arg0 {
 				case 2:
 					isPracCheckout = true
@@ -2124,9 +2356,78 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			s.radioMu.Lock()
 			s.ensureRadioMapsLocked()
 			delete(s.radioClaimFilter, ck) // never carry a stale pilot filter into the next check-in
+			if factoryWipe {
+				delete(s.radioLastExecByID, ck)
+				delete(s.radioLastAckByID, ck)
+				delete(s.radioErrSeqByID, ck)
+				delete(s.radioHistBaseByID, ck)
+				delete(s.radioLastErrSeqByID, ck)
+				delete(s.radioLastErrPktByID, ck)
+				delete(s.radioPageByID, ck)
+				delete(s.radioPilotAppByID, ck)
+				delete(s.radioOffsetByID, ck)
+				delete(s.radioRosterFilter, ck)
+				delete(s.radioRosterActiveOnly, ck)
+				delete(s.radioRaceRosterFilter, ck)
+				delete(s.radioRaceRosterScope, ck)
+				delete(s.radioRaceQueueFilter, ck)
+				delete(s.radioRaceQueueScope, ck)
+				delete(s.radioReviewHeatByID, ck)
+				delete(s.radioReviewWinPage, ck)
+				delete(s.radioDirRaceByID, ck)
+				delete(s.radioDirPracByID, ck)
+				delete(s.radioInDirView, ck)
+				delete(s.radioPracReviewSlot, ck)
+				delete(s.radioPracReviewWinPage, ck)
+				delete(s.radioPracReviewWinCrossIDs, ck)
+			}
 			s.radioMu.Unlock()
 
-			if isRaceCheckout && prevSlot > 0 {
+			if factoryWipe {
+				normUID := normalizeRadioUIDHex(uid)
+				if normUID != "" {
+					clearedRaceIDs := make(map[string]bool)
+					for _, rc := range eng.EventSnapshot().Races {
+						if normalizeRadioUIDHex(rc.DirectorRadioUID) == normUID {
+							clearedRaceIDs[rc.RaceID] = true
+							_, _ = eng.EventAction(tracker.EventActionPayload{
+								Action:           "set_director",
+								RaceID:           rc.RaceID,
+								SlotIndex:        rc.DirectorSlotIndex,
+								Callsign:         rc.DirectorCallsign,
+								DirectorRadioUID: "",
+							})
+							didMutate = true
+						}
+					}
+					if curRs := eng.RaceSnapshot(); normalizeRadioUIDHex(curRs.DirectorRadioUID) == normUID && !clearedRaceIDs[curRs.RaceID] {
+						dispatch(http.MethodPatch, "/v1/race/sessions/current", map[string]any{
+							"directorSlotIndex": curRs.DirectorSlotIndex,
+							"directorRadioUid":  "",
+						})
+						didMutate = true
+					}
+					pm := eng.PracticeSnapshot()
+					for _, ps := range pm.Sessions {
+						if normalizeRadioUIDHex(ps.DirectorRadioUID) == normUID {
+							_, _ = eng.PracticeAction(tracker.PracticeActionPayload{
+								Action:           "set_director",
+								SessionID:        ps.SessionID,
+								SlotIndex:        ps.DirectorSlotIndex,
+								Callsign:         ps.DirectorCallsign,
+								DirectorRadioUID: "",
+							})
+							didMutate = true
+						}
+					}
+				}
+				if prevSlot > 0 {
+					s.unseatAndCheckOutRacePilot(mux, prevSlot)
+					eng.PublishRadioRaceEvent("pilot_checked_out", "", prevSlot, "")
+					s.checkOutPracticePilot(dispatch, prevSlot)
+					didMutate = true
+				}
+			} else if isRaceCheckout && prevSlot > 0 {
 				s.unseatAndCheckOutRacePilot(mux, prevSlot)
 				eng.PublishRadioRaceEvent("pilot_checked_out", "", prevSlot, "")
 				didMutate = true
@@ -2288,6 +2589,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		if mySlot <= 0 {
 			cmdErr.set(http.StatusBadRequest, "UNBOUND UID", "Claim your pilot callsign first")
 		} else if ch >= 1 && ch <= 8 {
+			eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
 			pm := eng.PracticeSnapshot()
 			sess := radioBFFDisplayPractice(&pm)
 			if sess == nil {
@@ -2547,9 +2849,11 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			cmdErr.set(http.StatusBadRequest, "UNBOUND UID", "Pair your radio to a pilot first")
 			break
 		}
+		s.setRadioInDirView(uid, false)
 		if arg0 == 0 {
 			eng.ClearRadioSignedOutByAdmin(uid)
 			eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
+			eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
 			if uid != "" {
 				s.radioMu.Lock()
 				s.ensureRadioMapsLocked()
@@ -2578,19 +2882,17 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 
 	case 0x4F: // PILOT_PRAC_DELETE_OWN_LAP (arg0=lo, arg1=hi; uses director lap filter slot if set, else caller's own slot)
-		ck := uid
-		if ck == "" {
-			ck = "_default"
-		}
+		ck := radioClientKey(uid)
 		s.radioMu.Lock()
-		targetSlot := s.radioPracLapPilot[ck]
+		dirSlot := s.radioPracLapPilot[ck]
 		s.radioMu.Unlock()
+		targetSlot := dirSlot
 		if targetSlot <= 0 {
 			targetSlot = s.resolvePilotSlotByUID(uid)
 		}
 		if targetSlot > 0 {
 			targetLo16 := uint16(arg0) | (uint16(arg1) << 8)
-			s.deletePracticeLapByLo16(dispatch, &cmdErr, targetLo16, targetSlot)
+			s.deletePracticeLapByLo16ForUID(dispatch, &cmdErr, targetLo16, targetSlot, uid, dirSlot > 0)
 			curPage = radioPagePracPilotHist
 			curOff = 0x80
 		}
@@ -2613,18 +2915,21 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		curOff = 0x80 | relVis
 
 	case 0x51: // PILOT_PRAC_CLEAR_OWN_LAPS (deletes all laps for director-filtered pilot if set, else calling pilot's slot only)
-		ck := uid
-		if ck == "" {
-			ck = "_default"
-		}
+		ck := radioClientKey(uid)
 		s.radioMu.Lock()
-		targetSlot := s.radioPracLapPilot[ck]
+		dirSlot := s.radioPracLapPilot[ck]
 		s.radioMu.Unlock()
+		targetSlot := dirSlot
 		if targetSlot <= 0 {
 			targetSlot = s.resolvePilotSlotByUID(uid)
 		}
 		if targetSlot > 0 {
-			dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/laps?slotIndex=%d", targetSlot), nil)
+			pracPath := "/v1/practice/sessions/current"
+			if dirSlot > 0 {
+				pm := eng.PracticeSnapshot()
+				pracPath = s.radioDirectorPracticePath(&pm, uid)
+			}
+			dispatch(http.MethodDelete, fmt.Sprintf("%s/laps?slotIndex=%d", pracPath, targetSlot), nil)
 			s.radioMu.Lock()
 			s.ensureRadioMapsLocked()
 			s.radioHistBaseByID[ck] = 0
@@ -2671,7 +2976,8 @@ func (s *Server) radioMarshalTargetHeat(rs *domain.RaceTournamentState, uid stri
 }
 
 func (s *Server) marshalRaceSeat(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, uid string, seatIdx int, ruling int) {
-	rs := s.activeEngine().RaceSnapshot()
+	rs := s.radioDirectorRaceSnapshot(uid)
+	racePath := s.radioDirectorRacePath(uid)
 	heat := s.radioMarshalTargetHeat(&rs, uid)
 	if heat == nil {
 		cmdErr.set(http.StatusConflict, "NO HEAT", "Select or generate a heat first")
@@ -2690,7 +2996,7 @@ func (s *Server) marshalRaceSeat(dispatch func(string, string, any) int, cmdErr 
 		cmdErr.set(http.StatusConflict, "EMPTY SEAT", "No pilot assigned to this seat")
 		return
 	}
-	path := fmt.Sprintf("/v1/race/sessions/current/heats/%s/pilots/%d:marshal", heat.ID, seat.PilotSlotIndex)
+	path := fmt.Sprintf("%s/heats/%s/pilots/%d:marshal", racePath, heat.ID, seat.PilotSlotIndex)
 	switch ruling {
 	case 1:
 		dispatch(http.MethodPost, path, map[string]any{"action": "toggle_dnf"})
@@ -2738,8 +3044,19 @@ func (s *Server) marshalRaceSeat(dispatch func(string, string, any) int, cmdErr 
 }
 
 func (s *Server) togglePracticeLapByLo16(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, targetLo16 uint16, restrictSlot int) {
+	s.togglePracticeLapByLo16ForUID(dispatch, cmdErr, targetLo16, restrictSlot, "", false)
+}
+
+func (s *Server) togglePracticeLapByLo16ForUID(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, targetLo16 uint16, restrictSlot int, uid string, asDir bool) {
 	pm := s.activeEngine().PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
+	pracPath := "/v1/practice/sessions/current"
+	if asDir {
+		sess = s.radioDirectorPracticeSession(&pm, uid)
+		pracPath = s.radioDirectorPracticePath(&pm, uid)
+	} else if sess != nil && sess.SessionID != "" {
+		pracPath = "/v1/practice/sessions/" + sess.SessionID
+	}
 	if sess == nil {
 		cmdErr.set(http.StatusConflict, "NO SESSION", "Create a practice session first")
 		return
@@ -2751,7 +3068,7 @@ func (s *Server) togglePracticeLapByLo16(dispatch func(string, string, any) int,
 				cmdErr.set(http.StatusForbidden, "NOT YOUR LAP", "You can only scratch your own laps")
 				return
 			}
-			dispatch(http.MethodPatch, fmt.Sprintf("/v1/practice/sessions/current/laps/%d", lp.LapID), map[string]any{
+			dispatch(http.MethodPatch, fmt.Sprintf("%s/laps/%d", pracPath, lp.LapID), map[string]any{
 				"invalidated": !lp.Invalidated,
 			})
 			return
@@ -2761,8 +3078,19 @@ func (s *Server) togglePracticeLapByLo16(dispatch func(string, string, any) int,
 }
 
 func (s *Server) deletePracticeLapByLo16(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, targetLo16 uint16, restrictSlot int) {
+	s.deletePracticeLapByLo16ForUID(dispatch, cmdErr, targetLo16, restrictSlot, "", false)
+}
+
+func (s *Server) deletePracticeLapByLo16ForUID(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, targetLo16 uint16, restrictSlot int, uid string, asDir bool) {
 	pm := s.activeEngine().PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
+	pracPath := "/v1/practice/sessions/current"
+	if asDir {
+		sess = s.radioDirectorPracticeSession(&pm, uid)
+		pracPath = s.radioDirectorPracticePath(&pm, uid)
+	} else if sess != nil && sess.SessionID != "" {
+		pracPath = "/v1/practice/sessions/" + sess.SessionID
+	}
 	if sess == nil {
 		cmdErr.set(http.StatusConflict, "NO SESSION", "Create a practice session first")
 		return
@@ -2774,7 +3102,7 @@ func (s *Server) deletePracticeLapByLo16(dispatch func(string, string, any) int,
 				cmdErr.set(http.StatusForbidden, "NOT YOUR LAP", "You can only delete your own laps")
 				return
 			}
-			dispatch(http.MethodDelete, fmt.Sprintf("/v1/practice/sessions/current/laps/%d", lp.LapID), nil)
+			dispatch(http.MethodDelete, fmt.Sprintf("%s/laps/%d", pracPath, lp.LapID), nil)
 			return
 		}
 	}
@@ -2899,6 +3227,7 @@ func (s *Server) ensurePilotInPractice(dispatch func(string, string, any) int, s
 	dispatch(http.MethodPost, "/v1/practice/sessions/current/pilots", map[string]any{
 		"slotIndex":          slotIndex,
 		"allowSharedChannel": true,
+		"leaveUnassigned":    true,
 	})
 }
 
@@ -3463,9 +3792,8 @@ func (s *Server) pilotQuickJoinUpcomingHeat(dispatch func(string, string, any) i
 		return
 	}
 	rs = s.ensureRaceGeneratedForPilotJoin(dispatch, mySlot)
-	// If the pilot is already seated in an upcoming editable heat, just mark ready instead of spawning duplicate heats.
+	// If the pilot is already seated in an upcoming editable heat, keep their existing seat without spawning duplicate heats.
 	if h, _, _ := findPilotNextRaceHeat(&rs, mySlot); h != nil && isHeatEditableForSelfSlot(h) {
-		s.setSeatReady(h.ID, mySlot, true)
 		return
 	}
 	// If active stage is Open Qualifier, try native open_qual_enqueue first (spawns a new heat automatically if full!)
@@ -3475,10 +3803,6 @@ func (s *Server) pilotQuickJoinUpcomingHeat(dispatch func(string, string, any) i
 			"pilotSlotIndex": mySlot,
 		})
 		if code >= 200 && code < 300 {
-			rsAfter := s.activeEngine().RaceSnapshot()
-			if h, _, _ := findPilotNextRaceHeat(&rsAfter, mySlot); h != nil {
-				s.setSeatReady(h.ID, mySlot, true)
-			}
 			return
 		}
 	}
@@ -3494,17 +3818,14 @@ func (s *Server) pilotQuickJoinUpcomingHeat(dispatch func(string, string, any) i
 		}
 		for _, st := range h.Seats {
 			if st.PilotSlotIndex == mySlot {
-				s.setSeatReady(h.ID, mySlot, true)
 				return
 			}
 		}
 		for si, st := range h.Seats {
 			if st.PilotSlotIndex == 0 && st.Feeder == nil {
-				if dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/heats/%s/seats/%d", h.ID, si+1), map[string]any{
+				dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/heats/%s/seats/%d", h.ID, si+1), map[string]any{
 					"pilotSlotIndex": mySlot,
-				}) < 400 {
-					s.setSeatReady(h.ID, mySlot, true)
-				}
+				})
 				return
 			}
 		}
@@ -3559,7 +3880,6 @@ func (s *Server) pilotToggleZippyCell(dispatch func(string, string, any) int, cm
 	targetSeat := targetHeat.Seats[seatNumber-1]
 	if targetSeat.PilotSlotIndex == mySlot {
 		if wantJoin {
-			s.setSeatReady(targetHeatID, mySlot, true)
 			return
 		}
 		s.pilotLeaveUpcomingHeats(dispatch, mySlot)
@@ -3582,7 +3902,7 @@ func (s *Server) pilotToggleZippyCell(dispatch func(string, string, any) int, cm
 	if dispatch(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/current/heats/%s/seats/%d", targetHeatID, seatNumber), map[string]any{
 		"pilotSlotIndex": mySlot,
 	}) < 400 {
-		s.setSeatReady(targetHeatID, mySlot, true)
+		s.setSeatReady(targetHeatID, mySlot, false)
 		s.radioMu.Lock()
 		s.radioVtxPushSeq++
 		s.radioMu.Unlock()
@@ -3606,27 +3926,21 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 			return s.encodePagePracPilotEventInfo(mySlot, ackSeq)
 		}
 		if page == radioPagePracPilotMain && (offset&0x80) == 0 && (offset&0x0F) == 5 {
-			ck := uid
-			if ck == "" {
-				ck = "_default"
-			}
+			ck := radioClientKey(uid)
 			s.radioMu.Lock()
 			dirSlot := s.radioPracLapPilot[ck]
 			s.radioMu.Unlock()
 			if dirSlot > 0 {
-				return s.encodePagePracPilotMyLaps(dirSlot, ackSeq)
+				return s.encodePagePracPilotMyLapsForUID(dirSlot, uid, true, ackSeq)
 			}
 		}
 		if page == radioPagePracPilotHist {
-			ck := uid
-			if ck == "" {
-				ck = "_default"
-			}
+			ck := radioClientKey(uid)
 			s.radioMu.Lock()
 			dirSlot := s.radioPracLapPilot[ck]
 			s.radioMu.Unlock()
 			if dirSlot > 0 {
-				return s.encodePagePracPilotHist(dirSlot, offset, uid, ackSeq)
+				return s.encodePagePracPilotHistForUID(dirSlot, offset, uid, true, ackSeq)
 			}
 		}
 		if mySlot <= 0 {
@@ -3634,10 +3948,8 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 		}
 		switch page {
 		case radioPagePracPilotMain:
-			ck := uid
-			if ck == "" {
-				ck = "_default"
-			}
+			s.setRadioInDirView(uid, false)
+			ck := radioClientKey(uid)
 			s.radioMu.Lock()
 			if s.radioPracLapPilot != nil {
 				delete(s.radioPracLapPilot, ck)
@@ -3647,6 +3959,9 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 				reqBand := domain.Band((offset >> 1) & 0x07)
 				if reqBand < domain.BandRaceband || reqBand > domain.BandBoscamB {
 					reqBand = domain.BandRaceband
+				}
+				if (offset & 0x10) != 0 {
+					return s.encodePagePracPilotChNames12(mySlot, reqBand, int(offset&0x01), ackSeq)
 				}
 				if (offset & 0x01) != 0 {
 					return s.encodePagePracPilotChNames(mySlot, reqBand, true, ackSeq)
@@ -3664,8 +3979,10 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 			}
 			return s.encodePagePracPilotMain(mySlot, ackSeq)
 		case radioPagePracPilotHist:
+			s.setRadioInDirView(uid, false)
 			return s.encodePagePracPilotHist(mySlot, offset, uid, ackSeq)
 		case radioPageRacePilotMain:
+			s.setRadioInDirView(uid, false)
 			if (offset & 0x80) != 0 {
 				return s.encodePageRacePilotHeatDetail(mySlot, offset&0x1F, false, ackSeq)
 			}
@@ -3674,56 +3991,104 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 			}
 			return s.encodePageRacePilotMain(mySlot, ackSeq)
 		case radioPageRacePilotBoard:
+			s.setRadioInDirView(uid, false)
 			return s.encodePageRacePilotBoard(mySlot, offset, ackSeq)
 		case radioPageRacePilotStats:
 			if (offset&0x80) == 0 && (offset&0x1F) >= 1 {
+				s.setRadioInDirView(uid, false)
 				return s.encodePageRacePilotHeatDetail(mySlot, (offset&0x1F)-1, true, ackSeq)
 			}
-			return s.encodePageRacePilotStats(mySlot, offset, ackSeq)
+			return s.encodePageRacePilotStatsForUID(mySlot, offset, uid, ackSeq)
+		case radioPageStandingsNames:
+			if (offset & 0x80) != 0 {
+				s.setRadioInDirView(uid, true)
+				return s.encodePageRaceDirQueue(int(offset&0x1F)*2, true, uid, ackSeq)
+			}
+			return s.encodePageRaceStandingsNamesForUID(offset, uid, ackSeq)
 		}
 	}
 
 	switch page {
+	case radioPageStandingsNames:
+		if (offset & 0x80) != 0 {
+			s.setRadioInDirView(uid, true)
+			return s.encodePageRaceDirQueue(int(offset&0x1F)*2, true, uid, ackSeq)
+		}
+		return s.encodePageRaceStandingsNamesForUID(offset, uid, ackSeq)
 	case radioPagePilotClaimUID:
 		return s.encodePagePilotClaimUID(uid, offset, uid != "", ackSeq)
 	case radioPageRacePilotStats:
 		if (offset&0x80) == 0 && (offset&0x1F) >= 1 {
 			return s.encodePageRacePilotHeatDetail(0, (offset&0x1F)-1, true, ackSeq)
 		}
-		return s.encodePageRacePilotStats(0, offset, ackSeq)
+		return s.encodePageRacePilotStatsForUID(0, offset, uid, ackSeq)
 	case radioPageRaceDirHeats:
+		s.setRadioInDirView(uid, true)
 		return s.encodePageRaceDirHeats(offset, uid, ackSeq)
 	case radioPagePracDirLive:
+		s.setRadioInDirView(uid, true)
 		return s.encodePagePracDirLive(offset, uid, ackSeq)
 	case radioPagePracDirLaps:
+		s.setRadioInDirView(uid, true)
 		return s.encodePagePracDirLaps(offset, uid, ackSeq)
 	case radioPageRaceMarshalRssi:
-		return s.encodePageRaceMarshalRssi(offset&0x7F, uid, ackSeq)
+		s.setRadioInDirView(uid, true)
+		offClean := offset &^ radioHeartbeatOffBit
+		if (offClean & 0xF0) == 0xA0 {
+			return s.encodePagePracDirPilotNamesForUID(offClean&0x0F, uid, ackSeq)
+		}
+		if (offClean & 0xF0) == 0xB0 {
+			return s.encodePagePracticeMarshalRssi(offClean&0x0F, uid, ackSeq)
+		}
+		if (offClean & 0x80) != 0 {
+			isRace := (offClean & 0x10) == 0
+			return s.encodePageLiveSignals(isRace, int(offClean&0x07), ackSeq)
+		}
+		s.setRadioInDirView(uid, true)
+		return s.encodePageRaceMarshalRssi(offClean&0x3F, uid, ackSeq)
 	case radioPageDirSessions:
 		return s.encodePageDirSessions(offset, uid, ackSeq)
 	case radioPageRaceDirHeatFull:
-		return s.encodePageRaceDirHeatFull(offset, ackSeq)
+		s.setRadioInDirView(uid, true)
+		return s.encodePageRaceDirHeatFullForUID(offset, uid, ackSeq)
 	default:
-		// Zero-reflash compatibility: polling page 0x11 with offset bit7 (0x80 | sel) also streams
-		// page 0x1B Marshal RSSI through SlapRF-Link 1.0 backpacks whose page whitelist ends at 0x1A!
+		if page == radioPageRaceDirRun {
+			s.setRadioInDirView(uid, true)
+		}
 		if page == radioPageRaceDirRun && (offset&0x80) != 0 {
 			return s.encodePageRaceMarshalRssi(offset&0x7F, uid, ackSeq)
 		}
 		if page == radioPageRaceDirRun && (offset&0x1F) >= 0x18 && (offset&0x1F) <= 0x1C {
-			soloIdx := int(offset&0x1F) - 0x19 // 0x18 -> -1 (All), 0x19..0x1C -> 0..3 (Solo)
+			soloIdx := int(offset&0x1F) - 0x19
 			return s.encodePageLiveSignals(true, soloIdx, ackSeq)
 		}
+		if page == radioPageRaceDirRun && (offset&0x1F) == 0x1E {
+			return s.encodePageLiveSpectrum(true, ackSeq)
+		}
+		if page == radioPageRaceDirRun && ((offset&0x1F) == 0x1D || (offset&0x1F) == 0x10) {
+			startIdx := 0
+			if (offset & 0x1F) == 0x10 {
+				startIdx = 4
+			}
+			return s.encodePageLiveSignalsNames(true, startIdx, ackSeq)
+		}
 		if page == radioPageRaceDirRun && (offset&0x18) == 0x10 && (offset&0x07) > 0 {
-			return s.encodePageRaceTrackRules(offset&0x07, ackSeq)
+			return s.encodePageRaceTrackRulesForUID(offset&0x07, uid, ackSeq)
 		}
 		if page == radioPageRaceDirRun && (offset&0x1F) == 1 {
-			return s.encodePageRaceTrackRules(0, ackSeq)
+			return s.encodePageRaceTrackRulesForUID(0, uid, ackSeq)
 		}
 		if page == radioPageRaceDirRun && (offset&0x1F) == 2 {
 			return s.encodePageRaceReviewSummary(uid, ackSeq)
 		}
+		if page == radioPageRaceDirRun && (offset&0x1F) == 0x1F {
+			return s.encodePageRaceReviewNames(uid, ackSeq)
+		}
+		if page == radioPageRaceDirRun && (offset&0x1F) >= 3 && (offset&0x1F) <= 0x0F {
+			return s.encodePageRaceDirRoster(int((offset&0x1F)-3)*2, true, uid, ackSeq)
+		}
 		if page == radioPageRaceDirRun {
-			rs := s.activeEngine().RaceSnapshot()
+			rs := s.radioDirectorRaceSnapshot(uid)
 			if rs.RaceID != "" {
 				st := s.buildRadioRaceBFF(&rs)
 				st.AckSeq = ackSeq
@@ -4025,6 +4390,10 @@ func radioPackTrackTimers(eng *tracker.Engine, gates []domain.TrackGate, timers 
 }
 
 func (s *Server) encodePageRaceTrackRules(scopeTimerID uint8, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePageRaceTrackRulesForUID(scopeTimerID, "", ackSeq)
+}
+
+func (s *Server) encodePageRaceTrackRulesForUID(scopeTimerID uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPageRaceDirHeats
@@ -4032,7 +4401,7 @@ func (s *Server) encodePageRaceTrackRules(scopeTimerID uint8, ackSeq uint8) [Rad
 	pkt[6] = ackSeq
 
 	eng := s.activeEngine()
-	rs := eng.RaceSnapshot()
+	rs := s.radioDirectorRaceSnapshot(uid)
 	gates, timers, baseRules, err := eng.RaceTrackSnapshot(rs.RaceID)
 	if err != nil {
 		baseRules = eng.Rules()
@@ -4103,8 +4472,7 @@ func (s *Server) encodePageRaceReviewSummary(uid string, ackSeq uint8) [RadioDir
 	pkt[1] = radioPageRaceDirHeats
 	pkt[4] = ackSeq
 
-	eng := s.activeEngine()
-	rs := eng.RaceSnapshot()
+	rs := s.radioDirectorRaceSnapshot(uid)
 	heat := s.radioMarshalTargetHeat(&rs, uid)
 	var flags uint8 = 0x08 // Bit 3 marks Race Review Heat Summary frame
 	if heat == nil {
@@ -4177,6 +4545,64 @@ func (s *Server) encodePageRaceReviewSummary(uid string, ackSeq uint8) [RadioDir
 		}
 		binary.LittleEndian.PutUint16(pkt[base+8:base+10], code)
 		binary.LittleEndian.PutUint16(pkt[base+10:base+12], bestLapCs)
+	}
+	return pkt
+}
+
+// encodePageRaceReviewNames packs full 12-char callsigns for the 4 seats of the selected Review heat
+// (polled via Page 0x11 offset 0x1F; returns Page 0x12 sub-marker 0x0C).
+func (s *Server) encodePageRaceReviewNames(uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPageRaceDirHeats
+	pkt[2] = 0x0C
+	pkt[4] = ackSeq
+
+	rs := s.radioDirectorRaceSnapshot(uid)
+	heat := s.radioMarshalTargetHeat(&rs, uid)
+	if heat == nil {
+		return pkt
+	}
+	for i := 0; i < 4 && i < len(heat.Seats); i++ {
+		st := heat.Seats[i]
+		base := 6 + i*12
+		if st.PilotSlotIndex > 0 {
+			radioPutFixedASCII(pkt[base:base+12], st.Callsign)
+		}
+	}
+	return pkt
+}
+
+// encodePagePracDirPilotNames packs 3 checked-in Practice session pilots × 16 bytes ([+0]=slot, [+1..+15]=15-char callsign)
+// (polled via Page 0x1B offsets 0xA0..0xBF; returns Page 0x14 sub-marker 0xFC).
+func (s *Server) encodePagePracDirPilotNames(chunk, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePagePracDirPilotNamesForUID(chunk, "", ackSeq)
+}
+
+func (s *Server) encodePagePracDirPilotNamesForUID(chunk uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPagePracDirLaps
+	pkt[2] = 0xFC
+	pkt[3] = ackSeq
+
+	eng := s.activeEngine()
+	pm := eng.PracticeSnapshot()
+	sess := s.radioDirectorPracticeSession(&pm, uid)
+	if sess == nil {
+		return pkt
+	}
+	start := int(chunk) * 3
+	if start >= len(sess.Pilots) {
+		start = 0
+	}
+	pkt[4] = radioClampU8(start)
+	pkt[5] = radioClampU8(len(sess.Pilots))
+	for c := 0; c < 3 && (start+c) < len(sess.Pilots); c++ {
+		p := sess.Pilots[start+c]
+		base := 6 + c*16
+		pkt[base] = radioClampU8(p.SlotIndex)
+		radioPutFixedASCII(pkt[base+1:base+16], p.Callsign)
 	}
 	return pkt
 }
@@ -4342,12 +4768,16 @@ func radioFormatSeatFeederLabel(rs *domain.RaceTournamentState, h *domain.RaceHe
 //   - Scrollable schedule mode (`offset & 0x80 != 0`, `pairIdx = offset & 0x1F`): 2 consecutive heats at `start = pairIdx * 2` (`0..63`).
 // encodePageRaceDirHeatFull packs Page `0x1D`: single heat with full 9-char callsigns (`54` bytes).
 func (s *Server) encodePageRaceDirHeatFull(offset, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePageRaceDirHeatFullForUID(offset, "", ackSeq)
+}
+
+func (s *Server) encodePageRaceDirHeatFullForUID(offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPageRaceDirHeatFull
 	pkt[6] = ackSeq
 
-	rs := s.activeEngine().RaceSnapshot()
+	rs := s.radioDirectorRaceSnapshot(uid)
 	heats := orderedRadioRaceHeats(&rs)
 	prevID, nextID := radioBFFAdjacentHeats(&rs)
 	var flags uint8
@@ -4411,309 +4841,183 @@ func (s *Server) encodePageRaceDirHeatFull(offset, ackSeq uint8) [RadioDirectorF
 	return pkt
 }
 
+func (s *Server) encodePageRaceDirQueue(start int, wide bool, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPageRaceDirHeats
+	pkt[6] = ackSeq
+
+	rs := s.radioDirectorRaceSnapshot(uid)
+	ck := uid
+	if ck == "" {
+		ck = "_default"
+	}
+	s.radioMu.Lock()
+	s.ensureRadioMapsLocked()
+	filterQ := strings.ToLower(strings.TrimSpace(s.radioRaceQueueFilter[ck]))
+	scope := s.radioRaceQueueScope[ck] // 0=all, 1=queued, 2=flying, 3=away
+	s.radioMu.Unlock()
+
+	curStage := rs.ActiveStageIndex
+	if curStage <= 0 {
+		curStage = 1
+	}
+	type qStat struct {
+		qState  uint8 // 0=ready, 1=queued, 2=flying, 3=away
+		heatNum uint8
+		bc      uint8
+		packs   uint8
+	}
+	statsBySlot := make(map[int]*qStat, len(rs.Roster))
+	for hIdx, h := range rs.Heats {
+		inStage := (h.StageIndex == curStage) || (curStage == 1 && h.StageIndex == 0)
+		if !inStage {
+			continue
+		}
+		hNum := radioClampU8(hIdx + 1)
+		isLive := (h.State == domain.HeatCountdown || h.State == domain.HeatRunning || h.State == domain.HeatPaused)
+		isQueued := (h.State == "" || h.State == domain.HeatReady || h.State == domain.HeatStaged || h.State == domain.HeatWaiting)
+		isDone := (h.State == domain.HeatFinished || h.State == domain.HeatConfirmed)
+		for _, seat := range h.Seats {
+			if seat.PilotSlotIndex <= 0 || seat.Status == domain.PilotHeatDNS {
+				continue
+			}
+			qs := statsBySlot[seat.PilotSlotIndex]
+			if qs == nil {
+				qs = &qStat{}
+				statsBySlot[seat.PilotSlotIndex] = qs
+			}
+			bc := ((uint8(seat.Band) & 0x07) << 4) | (seat.Channel & 0x0F)
+			if isDone {
+				qs.packs++
+			} else if isLive {
+				qs.qState = 2
+				qs.heatNum = hNum
+				qs.bc = bc
+			} else if isQueued && qs.qState == 0 {
+				qs.qState = 1
+				qs.heatNum = hNum
+				qs.bc = bc
+			}
+		}
+	}
+
+	type qRow struct {
+		slot     int
+		callsign string
+		bc       uint8
+		qState   uint8
+		heatNum  uint8
+		packs    uint8
+	}
+	rows := make([]qRow, 0, len(rs.Roster))
+	queuedCnt := 0
+	for _, ep := range rs.Roster {
+		if !ep.CheckedIn {
+			continue
+		}
+		if ep.Attendance == domain.AttendanceDQ || ep.Attendance == domain.AttendanceDNC || ep.Attendance == domain.AttendanceForfeit {
+			continue
+		}
+		qs := statsBySlot[ep.SlotIndex]
+		var stCode, hNum, bc, packs uint8
+		if qs != nil {
+			stCode, hNum, bc, packs = qs.qState, qs.heatNum, qs.bc, qs.packs
+		}
+		if bc == 0 && ep.PreferredChannel > 0 {
+			bc = ((uint8(ep.PreferredBand) & 0x07) << 4) | (ep.PreferredChannel & 0x0F)
+		}
+		if ep.Attendance == domain.AttendanceAway {
+			stCode = 3
+		}
+		if stCode == 1 {
+			queuedCnt++
+		}
+		if filterQ != "" && !strings.Contains(strings.ToLower(ep.Callsign), filterQ) {
+			continue
+		}
+		switch scope {
+		case 1: // Queued
+			if stCode != 1 {
+				continue
+			}
+		case 2: // Flying
+			if stCode != 2 {
+				continue
+			}
+		case 3: // Away
+			if stCode != 3 {
+				continue
+			}
+		}
+		rows = append(rows, qRow{
+			slot:     ep.SlotIndex,
+			callsign: ep.Callsign,
+			bc:       bc,
+			qState:   stCode,
+			heatNum:  hNum,
+			packs:    packs,
+		})
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].slot < rows[j].slot })
+
+	if start < 0 || start >= len(rows) {
+		start = 0
+	}
+	var flags uint8 = 0x20 // Bit 5 marks Director Flight Queue frame
+	if rs.Lifecycle == domain.LifecycleActive {
+		flags |= 0x01
+	}
+	if wide {
+		flags |= 0x08
+	}
+	pkt[2] = flags
+	pkt[3] = 0x80 | (radioClampU8(start) & 0x7F)
+	pkt[4] = radioClampU8(queuedCnt)
+	pkt[5] = radioClampU8(len(rows))
+	pkt[7] = radioClampU8(curStage)
+	if wide {
+		for r := 0; r < 2 && (start+r) < len(rows); r++ {
+			it := rows[start+r]
+			base := 8 + r*22
+			radioPutFixedASCII(pkt[base:base+16], it.callsign)
+			pkt[base+16] = it.bc
+			pkt[base+17] = radioClampU8(it.slot)
+			pkt[base+18] = it.qState
+			pkt[base+19] = it.heatNum
+			pkt[base+20] = it.packs
+		}
+		return pkt
+	}
+	for r := 0; r < 4 && (start+r) < len(rows); r++ {
+		it := rows[start+r]
+		base := 8 + r*11
+		radioPutFixedASCII(pkt[base:base+6], it.callsign)
+		pkt[base+6] = it.bc
+		pkt[base+7] = radioClampU8(it.slot)
+		pkt[base+8] = it.qState
+		pkt[base+9] = it.heatNum
+		pkt[base+10] = it.packs
+	}
+	return pkt
+}
+
 func (s *Server) encodePageRaceDirHeats(offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPageRaceDirHeats
 	pkt[6] = ackSeq
 
-	eng := s.activeEngine()
-	rs := eng.RaceSnapshot()
 	if (offset&0x80) == 0 && (offset&0x10) == 0 && (offset&0x0F) >= 1 {
 		// Race Director Flight Queue mode (offset = 0x01 + chunkIdx, 4 pilots per frame, up to 60 pilots).
-		ck := uid
-		if ck == "" {
-			ck = "_default"
-		}
-		s.radioMu.Lock()
-		s.ensureRadioMapsLocked()
-		filterQ := strings.ToLower(strings.TrimSpace(s.radioRaceQueueFilter[ck]))
-		scope := s.radioRaceQueueScope[ck] // 0=all, 1=queued, 2=flying, 3=away
-		s.radioMu.Unlock()
-
-		curStage := rs.ActiveStageIndex
-		if curStage <= 0 {
-			curStage = 1
-		}
-		type qStat struct {
-			qState  uint8 // 0=ready, 1=queued, 2=flying, 3=away
-			heatNum uint8
-			bc      uint8
-			packs   uint8
-		}
-		statsBySlot := make(map[int]*qStat, len(rs.Roster))
-		for hIdx, h := range rs.Heats {
-			inStage := (h.StageIndex == curStage) || (curStage == 1 && h.StageIndex == 0)
-			if !inStage {
-				continue
-			}
-			hNum := radioClampU8(hIdx + 1)
-			isLive := (h.State == domain.HeatCountdown || h.State == domain.HeatRunning || h.State == domain.HeatPaused)
-			isQueued := (h.State == "" || h.State == domain.HeatReady || h.State == domain.HeatStaged || h.State == domain.HeatWaiting)
-			isDone := (h.State == domain.HeatFinished || h.State == domain.HeatConfirmed)
-			for _, seat := range h.Seats {
-				if seat.PilotSlotIndex <= 0 || seat.Status == domain.PilotHeatDNS {
-					continue
-				}
-				qs := statsBySlot[seat.PilotSlotIndex]
-				if qs == nil {
-					qs = &qStat{}
-					statsBySlot[seat.PilotSlotIndex] = qs
-				}
-				bc := ((uint8(seat.Band) & 0x07) << 4) | (seat.Channel & 0x0F)
-				if isDone {
-					qs.packs++
-				} else if isLive {
-					qs.qState = 2
-					qs.heatNum = hNum
-					qs.bc = bc
-				} else if isQueued && qs.qState == 0 {
-					qs.qState = 1
-					qs.heatNum = hNum
-					qs.bc = bc
-				}
-			}
-		}
-
-		type qRow struct {
-			slot     int
-			callsign string
-			bc       uint8
-			qState   uint8
-			heatNum  uint8
-			packs    uint8
-		}
-		rows := make([]qRow, 0, len(rs.Roster))
-		queuedCnt := 0
-		for _, ep := range rs.Roster {
-			if !ep.CheckedIn {
-				continue
-			}
-			if ep.Attendance == domain.AttendanceDQ || ep.Attendance == domain.AttendanceDNC || ep.Attendance == domain.AttendanceForfeit {
-				continue
-			}
-			qs := statsBySlot[ep.SlotIndex]
-			var stCode, hNum, bc, packs uint8
-			if qs != nil {
-				stCode, hNum, bc, packs = qs.qState, qs.heatNum, qs.bc, qs.packs
-			}
-			if bc == 0 && ep.PreferredChannel > 0 {
-				bc = ((uint8(ep.PreferredBand) & 0x07) << 4) | (ep.PreferredChannel & 0x0F)
-			}
-			if ep.Attendance == domain.AttendanceAway {
-				stCode = 3
-			}
-			if stCode == 1 {
-				queuedCnt++
-			}
-			if filterQ != "" && !strings.Contains(strings.ToLower(ep.Callsign), filterQ) {
-				continue
-			}
-			switch scope {
-			case 1: // Queued
-				if stCode != 1 {
-					continue
-				}
-			case 2: // Flying
-				if stCode != 2 {
-					continue
-				}
-			case 3: // Away
-				if stCode != 3 {
-					continue
-				}
-			}
-			rows = append(rows, qRow{
-				slot:     ep.SlotIndex,
-				callsign: ep.Callsign,
-				bc:       bc,
-				qState:   stCode,
-				heatNum:  hNum,
-				packs:    packs,
-			})
-		}
-		sort.SliceStable(rows, func(i, j int) bool { return rows[i].slot < rows[j].slot })
-
-		chunkIdx := int((offset & 0x0F) - 1)
-		start := chunkIdx * 4
-		if start >= len(rows) {
-			start = 0
-		}
-		var flags uint8 = 0x20 // Bit 5 marks Director Flight Queue frame
-		if rs.Lifecycle == domain.LifecycleActive {
-			flags |= 0x01
-		}
-		pkt[2] = flags
-		pkt[3] = 0x80 | (radioClampU8(start) & 0x7F)
-		pkt[4] = radioClampU8(queuedCnt)
-		pkt[5] = radioClampU8(len(rows))
-		pkt[7] = radioClampU8(curStage)
-		for r := 0; r < 4 && (start+r) < len(rows); r++ {
-			it := rows[start+r]
-			base := 8 + r*11
-			radioPutFixedASCII(pkt[base:base+6], it.callsign)
-			pkt[base+6] = it.bc
-			pkt[base+7] = radioClampU8(it.slot)
-			pkt[base+8] = it.qState
-			pkt[base+9] = it.heatNum
-			pkt[base+10] = it.packs
-		}
-		return pkt
+		return s.encodePageRaceDirQueue(int((offset&0x0F)-1)*4, false, uid, ackSeq)
 	}
+
+	rs := s.radioDirectorRaceSnapshot(uid)
 
 	if (offset&0x80) == 0 && (offset&0x10) != 0 {
 		// Race Roster mode (offset = 0x10 | chunkIdx, 4 pilots per frame, up to 64 pilots).
-		ck := uid
-		if ck == "" {
-			ck = "_default"
-		}
-		s.radioMu.Lock()
-		s.ensureRadioMapsLocked()
-		filterQ := strings.ToLower(strings.TrimSpace(s.radioRaceRosterFilter[ck]))
-		scope := s.radioRaceRosterScope[ck] // 0=all, 1=unassigned, 2=seated, 3=out
-		s.radioMu.Unlock()
-
-		type raceRosterRow struct {
-			slot     int
-			callsign string
-			band     uint8
-			channel  uint8
-			attCode  uint8 // bits 0..3: 0=OUT, 1=IN, 2=AWAY, 3=DNC, 4=DQ, 5=FORFEIT; bit 7 (0x80): check-out locked (has counted heat)
-		}
-		curStage := rs.ActiveStageIndex
-		if curStage <= 0 {
-			curStage = 1
-		}
-		seatedInStage := make(map[int]bool, len(rs.Roster))
-		hasCountedHeat := make(map[int]bool, len(rs.Roster))
-		for _, h := range rs.Heats {
-			inCurStage := (h.StageIndex == curStage) || (curStage == 1 && h.StageIndex == 0)
-			if inCurStage {
-				for _, seat := range h.Seats {
-					if seat.PilotSlotIndex > 0 && seat.Status != domain.PilotHeatDNS {
-						seatedInStage[seat.PilotSlotIndex] = true
-					}
-				}
-			}
-			if h.State == "" || h.State == domain.HeatWaiting || h.State == domain.HeatReady || h.State == domain.HeatStaged || h.State == domain.HeatAborted || h.Note == "Auto-advance (bye)" {
-				continue
-			}
-			for _, seat := range h.Seats {
-				if seat.PilotSlotIndex > 0 && seat.Status != domain.PilotHeatDNS {
-					hasCountedHeat[seat.PilotSlotIndex] = true
-				}
-			}
-		}
-		checkedInCnt := 0
-		inRows := make([]raceRosterRow, 0, len(rs.Roster))
-		outRows := make([]raceRosterRow, 0, len(rs.Roster)+8)
-		seen := make(map[int]bool, len(rs.Roster))
-		for _, ep := range rs.Roster {
-			seen[ep.SlotIndex] = true
-			if ep.CheckedIn {
-				checkedInCnt++
-			}
-			if filterQ != "" && !strings.Contains(strings.ToLower(ep.Callsign), filterQ) {
-				continue
-			}
-			isActive := ep.CheckedIn && (ep.Attendance == "" || ep.Attendance == domain.AttendanceActive)
-			isSeated := seatedInStage[ep.SlotIndex]
-			switch scope {
-			case 1: // In: all checked-in pilots
-				if !ep.CheckedIn {
-					continue
-				}
-			case 2: // Free: checked-in active pilots not seated in current stage
-				if !isActive || isSeated {
-					continue
-				}
-			case 3: // Out: not checked in or attendance != active
-				if isActive {
-					continue
-				}
-			}
-			if ep.CheckedIn {
-				var att uint8 = 1
-				switch ep.Attendance {
-				case domain.AttendanceAway:
-					att = 2
-				case domain.AttendanceDNC:
-					att = 3
-				case domain.AttendanceDQ:
-					att = 4
-				case domain.AttendanceForfeit:
-					att = 5
-				}
-				if hasCountedHeat[ep.SlotIndex] {
-					att |= 0x80
-				}
-				if isSeated {
-					att |= 0x40
-				}
-				inRows = append(inRows, raceRosterRow{
-					slot:     ep.SlotIndex,
-					callsign: ep.Callsign,
-					band:     uint8(ep.PreferredBand),
-					channel:  ep.PreferredChannel,
-					attCode:  att,
-				})
-			} else {
-				outRows = append(outRows, raceRosterRow{
-					slot:     ep.SlotIndex,
-					callsign: ep.Callsign,
-					attCode:  0,
-				})
-			}
-		}
-		if scope == 0 || scope == 3 {
-			for _, dp := range radioEnginePilots(eng) {
-				if seen[dp.SlotIndex] {
-					continue
-				}
-				if filterQ != "" && !strings.Contains(strings.ToLower(dp.Callsign), filterQ) {
-					continue
-				}
-				outRows = append(outRows, raceRosterRow{
-					slot:     dp.SlotIndex,
-					callsign: dp.Callsign,
-					attCode:  0,
-				})
-			}
-		}
-		roster := append(inRows, outRows...)
-		if scope == 0 {
-			sort.SliceStable(roster, func(i, j int) bool {
-				return roster[i].slot < roster[j].slot
-			})
-		}
-		start := int(offset&0x0F) * 4
-		if start >= len(roster) {
-			start = 0
-		}
-		var flags uint8 = 0x40 // Bit 6 marks Race Roster frame (never collides with bit 7 paged heats)
-		if rs.Lifecycle == domain.LifecycleActive {
-			flags |= 0x01
-		}
-		if isRaceOpenQualifier(&rs) {
-			flags |= 0x02
-		}
-		pkt[2] = flags
-		pkt[3] = 0x80 | (radioClampU8(start) & 0x7F)
-		pkt[4] = radioClampU8(checkedInCnt)
-		pkt[5] = radioClampU8(len(roster))
-		for row := 0; row < 4 && (start+row) < len(roster); row++ {
-			r := roster[start+row]
-			base := 8 + row*11
-			radioPutFixedASCII(pkt[base:base+6], r.callsign)
-			var bc uint8
-			if r.attCode > 0 && r.channel > 0 {
-				bc = ((r.band & 0x07) << 4) | (r.channel & 0x0F)
-			}
-			pkt[base+6] = bc
-			pkt[base+7] = radioClampU8(r.slot)
-			pkt[base+8] = r.attCode
-		}
-		return pkt
+		return s.encodePageRaceDirRoster(int(offset&0x0F)*4, false, uid, ackSeq)
 	}
 
 	heats := orderedRadioRaceHeats(&rs)
@@ -4855,7 +5159,7 @@ func (s *Server) encodePagePracDirLive(offset uint8, uid string, ackSeq uint8) [
 
 	eng := s.activeEngine()
 	pm := eng.PracticeSnapshot()
-	sess := radioBFFDisplayPractice(&pm)
+	sess := s.radioDirectorPracticeSession(&pm, uid)
 	if sess == nil {
 		return pkt
 	}
@@ -4886,7 +5190,8 @@ func (s *Server) encodePagePracDirLive(offset uint8, uid string, ackSeq uint8) [
 	}
 	pkt[9] = radioClampU8(totalLaps)
 
-	if (offset&0x80) == 0 && (offset&0x10) != 0 {
+	if (offset&0x80) == 0 && ((offset&0x10) != 0 || (offset&0x0F) >= 1) {
+		wideRoster := (offset & 0x10) == 0
 		ck := uid
 		if ck == "" {
 			ck = "_default"
@@ -4938,8 +5243,31 @@ func (s *Server) encodePagePracDirLive(offset uint8, uid string, ackSeq uint8) [
 			})
 		}
 		start := int(offset&0x0F) * 4
+		if wideRoster {
+			start = int((offset&0x0F)-1) * 2
+		}
 		if start >= len(roster) {
 			start = 0
+		}
+		if wideRoster {
+			pkt[2] = flags | 0x08
+			pkt[3] = 0x80 | (radioClampU8(start) & 0x7F)
+			pkt[8] = radioClampU8(len(roster))
+			for row := 0; row < 2 && (start+row) < len(roster); row++ {
+				r := roster[start+row]
+				sm := sumBySlot[r.slot]
+				base := 10 + row*21
+				radioPutFixedASCII(pkt[base:base+16], r.callsign)
+				var bc uint8
+				if r.checkedIn {
+					bc = 0x80 | ((uint8(r.band) & 0x07) << 4) | (r.channel & 0x0F)
+				}
+				pkt[base+16] = bc
+				pkt[base+17] = radioClampU8(r.slot)
+				pkt[base+18] = radioClampU8(sm.LapsCompleted)
+				binary.LittleEndian.PutUint16(pkt[base+19:base+21], radioSecToCs(sm.LastLapSec))
+			}
+			return pkt
 		}
 		pkt[2] = flags
 		pkt[3] = 0x80 | (radioClampU8(start) & 0x7F)
@@ -5016,6 +5344,16 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 		soloIdx := int(offset&0x1F) - 0x19 // 0x18 -> -1 (All), 0x19..0x1C -> 0..3 (Solo)
 		return s.encodePageLiveSignals(false, soloIdx, ackSeq)
 	}
+	if (offset&0x80) == 0 && (offset&0x1F) == 0x1E {
+		return s.encodePageLiveSpectrum(false, ackSeq)
+	}
+	if (offset&0x80) == 0 && ((offset&0x1F) == 0x1D || (offset&0x1F) == 0x10) {
+		startIdx := 0
+		if (offset & 0x1F) == 0x10 {
+			startIdx = 4
+		}
+		return s.encodePageLiveSignalsNames(false, startIdx, ackSeq)
+	}
 	rules := eng.Rules()
 	minLapU8 := radioClampU8(int(math.Round(rules.MinLapSec))) & 0x7F
 	pkt[2] = minLapU8
@@ -5027,7 +5365,7 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 		pkt[2] = 0xFD
 		pkt[3] = ackSeq
 		pm := eng.PracticeSnapshot()
-		sess := radioBFFDisplayPractice(&pm)
+		sess := s.radioDirectorPracticeSession(&pm, uid)
 		if sess == nil {
 			return pkt
 		}
@@ -5134,7 +5472,7 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 			scopeTID = offset & 0x07
 		}
 		pm := eng.PracticeSnapshot()
-		sess := radioBFFDisplayPractice(&pm)
+		sess := s.radioDirectorPracticeSession(&pm, uid)
 		var gates []domain.TrackGate
 		var timers []domain.DetectedTimer
 		baseRules := rules
@@ -5191,7 +5529,7 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 	}
 
 	pm := eng.PracticeSnapshot()
-	sess := radioBFFDisplayPractice(&pm)
+	sess := s.radioDirectorPracticeSession(&pm, uid)
 	if sess == nil {
 		return pkt
 	}
@@ -5233,14 +5571,35 @@ func (s *Server) encodePagePracDirLaps(offset uint8, uid string, ackSeq uint8) [
 		}
 	}
 
+	if paged {
+		pkt[2] = 0x40 // bit 6 marks extended 11-bit per-lap numbers (0..2047)
+		pkt[3] = 0
+	}
 	count := 0
 	for i := len(laps) - 1 - start; i >= 0 && count < 4; i-- {
 		lp := laps[i]
 		base := 6 + count*12
 		binary.LittleEndian.PutUint16(pkt[base:base+2], uint16(lp.LapID&0xFFFF))
 		radioPutFixedASCII(pkt[base+2:base+8], lp.Callsign)
-		pkt[base+8] = pilotCh[lp.SlotIndex]
-		ln := radioClampU8(lp.LapNumber) & 0x7F
+		chB := pilotCh[lp.SlotIndex] & 0x7F
+		var ln uint8
+		if paged {
+			n := lp.LapNumber
+			if n < 0 {
+				n = 0
+			} else if n > 2047 {
+				n = 2047
+			}
+			ln = uint8(n & 0x7F)
+			if (n & 0x80) != 0 {
+				chB |= 0x80
+			}
+			pkt[3] |= uint8((n>>8)&0x03) << (count * 2)
+			pkt[2] |= uint8((n>>10)&0x01) << count
+		} else {
+			ln = radioClampU8(lp.LapNumber) & 0x7F
+		}
+		pkt[base+8] = chB
 		if lp.Invalidated {
 			ln |= 0x80
 		}
@@ -5501,6 +5860,40 @@ func buildPracticeBandCells(sess *domain.PracticeSession, mySlot int, viewBand d
 	return grid
 }
 
+// encodePagePracPilotChNames12 packs Page `0x15` sub-page `0xFC`:
+// 4 channel owner full 12-character callsigns per half (`half=0` -> cells 0..3, `half=1` -> cells 4..7,
+// 4 x 12 = 48 bytes total at pkt[6..53]) so Color LCD 112px channel boxes display full callsigns.
+func (s *Server) encodePagePracPilotChNames12(mySlot int, band domain.Band, half int, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	if band < domain.BandRaceband || band > domain.BandBoscamB {
+		band = domain.BandRaceband
+	}
+	if half < 0 || half > 1 {
+		half = 0
+	}
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPagePracPilotMain
+	pkt[2] = 0x01
+	pkt[3] = 0xFC
+	pkt[4] = ackSeq
+	pkt[5] = uint8(band) | (uint8(half) << 7)
+	eng := s.activeEngine()
+	pm := eng.PracticeSnapshot()
+	sess := radioBFFDisplayPractice(&pm)
+	if sess == nil {
+		return pkt
+	}
+	cells := buildPracticeBandCells(sess, mySlot, band)
+	baseIdx := half * 4
+	for i := 0; i < 4; i++ {
+		ci := baseIdx + i
+		if ci < len(cells) && cells[ci].whoFull != "" {
+			radioPutFixedASCII(pkt[6+i*12:6+(i+1)*12], cells[ci].whoFull)
+		}
+	}
+	return pkt
+}
+
 // encodePagePracPilotChNames packs Page `0x15` sub-page `0xFF`:
 // 8 channel owner full callsigns (6 ASCII chars each, 48 bytes total at pkt[6..53]).
 // When multiBand is true, cell indices 0..7 match buildPracticeBandCells(sess, mySlot, band).
@@ -5563,7 +5956,7 @@ func (s *Server) encodePagePracPilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 // up to 8 merged non-overlapping cells: [stCode, (band<<4)|ch, who0, who1] per cell.
 func (s *Server) encodePagePracPilotMainForBand(mySlot int, viewBand domain.Band, multiBand bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	pm := s.activeEngine().PracticeSnapshot()
-	return s.encodePagePracPilotMainWithSnap(mySlot, viewBand, multiBand, ackSeq, &pm)
+	return s.encodePagePracPilotMainWithSnap(mySlot, viewBand, multiBand, ackSeq, &pm, nil)
 }
 
 // isSimPracticePilotAirborne returns true when SlapRF is running in Simulator workspace
@@ -5614,7 +6007,7 @@ func (s *Server) isSimRacePilotArmed(rs *domain.RaceTournamentState, slotIndex i
 	return false
 }
 
-func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Band, multiBand bool, ackSeq uint8, pm *domain.PracticeManagerState) [RadioDirectorFrameLen]byte {
+func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Band, multiBand bool, ackSeq uint8, pm *domain.PracticeManagerState, overrideSess *domain.PracticeSession) [RadioDirectorFrameLen]byte {
 	if viewBand < domain.BandRaceband || viewBand > domain.BandBoscamB {
 		viewBand = domain.BandRaceband
 	}
@@ -5631,7 +6024,10 @@ func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Ban
 	pkt[5] = vtxSeq
 
 	eng := s.activeEngine()
-	sess := radioBFFDisplayPractice(pm)
+	sess := overrideSess
+	if sess == nil {
+		sess = radioBFFDisplayPractice(pm)
+	}
 
 	myCallsign := "PILOT"
 	var myBand domain.Band = domain.BandRaceband
@@ -5835,15 +6231,21 @@ func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Ban
 //   - [37..38]: validCnt (uint16 LE, exact 16-bit valid lap count)
 //   - [39..53]: fullCallsign (15 bytes ASCII, space/null-padded) so Pilot Hub never truncates long names
 func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePagePracPilotMyLapsForUID(mySlot, "", false, ackSeq)
+}
+
+func (s *Server) encodePagePracPilotMyLapsForUID(mySlot int, uid string, asDir bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	eng := s.activeEngine()
 	pm := eng.PracticeSnapshot()
-	pkt := s.encodePagePracPilotMainWithSnap(mySlot, domain.BandRaceband, false, ackSeq, &pm)
+	sess := radioBFFDisplayPractice(&pm)
+	if asDir {
+		sess = s.radioDirectorPracticeSession(&pm, uid)
+	}
+	pkt := s.encodePagePracPilotMainWithSnap(mySlot, domain.BandRaceband, false, ackSeq, &pm, sess)
 	for i := 22; i < RadioDirectorFrameLen; i++ {
 		pkt[i] = 0
 	}
 	pkt[22] = 0xFD
-
-	sess := radioBFFDisplayPractice(&pm)
 	fullName := ""
 	if sess != nil {
 		for _, sp := range sess.Pilots {
@@ -5914,6 +6316,10 @@ func (s *Server) encodePagePracPilotMyLaps(mySlot int, ackSeq uint8) [RadioDirec
 // starting at offset & 0x7F (newest first) with total lap count at pkt[4] and start at pkt[5].
 // Otherwise packs the legacy 3 recent + top 4 fastest layout for color.
 func (s *Server) encodePagePracPilotHist(mySlot int, offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePagePracPilotHistForUID(mySlot, offset, uid, false, ackSeq)
+}
+
+func (s *Server) encodePagePracPilotHistForUID(mySlot int, offset uint8, uid string, asDir bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPagePracPilotHist
@@ -5930,6 +6336,9 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset uint8, uid string, a
 
 	pm := s.activeEngine().PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
+	if asDir {
+		sess = s.radioDirectorPracticeSession(&pm, uid)
+	}
 	if sess == nil {
 		if (offset & 0x80) != 0 {
 			pkt[2] = 0x80
@@ -6024,6 +6433,19 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset uint8, uid string, a
 		return pkt
 	}
 
+	var pbLapID uint64
+	var pbBestSec float64
+	for i := len(sess.Laps) - 1; i >= 0; i-- {
+		lp := sess.Laps[i]
+		if lp.SlotIndex != mySlot || lp.Invalidated || lp.LapTimeSec <= 0 {
+			continue
+		}
+		if pbLapID == 0 || lp.LapTimeSec < pbBestSec {
+			pbBestSec = lp.LapTimeSec
+			pbLapID = lp.LapID
+		}
+	}
+
 	if (offset & 0x80) != 0 {
 		myLaps := sess.Laps[:0:0]
 		for i := len(sess.Laps) - 1; i >= 0; i-- {
@@ -6046,7 +6468,7 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset uint8, uid string, a
 			if lp.Invalidated {
 				lf |= 1 << 0
 			}
-			if lp.IsBestLap {
+			if pbLapID > 0 && lp.LapID == pbLapID {
 				lf |= 1 << 1
 			}
 			pkt[base+3] = lf
@@ -6077,7 +6499,7 @@ func (s *Server) encodePagePracPilotHist(mySlot int, offset uint8, uid string, a
 		if lp.Invalidated {
 			lf |= 1 << 0
 		}
-		if lp.IsBestLap {
+		if pbLapID > 0 && lp.LapID == pbLapID {
 			lf |= 1 << 1
 		}
 		pkt[base+3] = lf
@@ -6349,7 +6771,9 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 				pkt[47] |= 0x01
 			}
 		}
-		if nextHeat.State == domain.HeatFinished {
+		if nextHeat.State == domain.HeatCountdown {
+			pkt[47] |= 0x40 // heatCountdown (pre-horn countdown before start tone)
+		} else if nextHeat.State == domain.HeatFinished {
 			pkt[47] |= 0x02 // heatInReview (provisional results awaiting confirmation)
 		} else if nextHeat.State == domain.HeatConfirmed {
 			pkt[47] |= 0x04 // heatConfirmed (results final)
@@ -6366,7 +6790,10 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 		}
 		pkt[48] = radioClampU8(mySeat.Position)
 		pkt[49] = radioClampU8(heatPilotCnt)
-		if nextHeat.TimeLimitSec > 0 && nextHeat.State == domain.HeatRunning {
+		if nextHeat.State == domain.HeatCountdown {
+			rem := int(math.Ceil(math.Max(0, nextHeat.CountdownRemainingSec)))
+			binary.LittleEndian.PutUint16(pkt[52:54], radioClampU16(rem))
+		} else if nextHeat.TimeLimitSec > 0 && nextHeat.State == domain.HeatRunning {
 			binary.LittleEndian.PutUint16(pkt[52:54], radioClampU16(int(math.Ceil(float64(nextHeat.TimeLimitSec)-nextHeat.ElapsedSec))))
 		} else {
 			binary.LittleEndian.PutUint16(pkt[52:54], radioClampU16(nextHeat.TimeLimitSec))
@@ -6394,21 +6821,32 @@ func (s *Server) encodePageRacePilotMain(mySlot int, ackSeq uint8) [RadioDirecto
 	if isQualCut {
 		pkt[47] |= 0x10
 	}
+	var bestLapSec, best3Sec float64
 	for _, st := range rs.Standings {
 		if st.PilotSlotIndex == mySlot {
 			pkt[22] = radioClampU8(st.Rank)
 			if isStandingsEliminatedStatus(st.BracketStatus) {
 				pkt[47] |= 0x20 // eliminated / below cutoff
 			}
-			metricSec := st.BestConsecutive3Sec
-			if metricSec <= 0 {
-				metricSec = st.BestLapSec
-			}
-			binary.LittleEndian.PutUint16(pkt[24:26], radioSecToCs(metricSec))
-			binary.LittleEndian.PutUint16(pkt[26:28], radioSecToCs(st.BestLapSec))
+			bestLapSec = st.BestLapSec
+			best3Sec = st.BestConsecutive3Sec
 			break
 		}
 	}
+	if mySeat != nil && away == 0 {
+		if mySeat.BestLapSec > 0 && (bestLapSec <= 0 || mySeat.BestLapSec < bestLapSec) {
+			bestLapSec = mySeat.BestLapSec
+		}
+		if mySeat.BestConsecutive3Sec > 0 && (best3Sec <= 0 || mySeat.BestConsecutive3Sec < best3Sec) {
+			best3Sec = mySeat.BestConsecutive3Sec
+		}
+	}
+	metricSec := best3Sec
+	if metricSec <= 0 && !isRaceQualifierHeat(&rs, nextHeat) {
+		metricSec = bestLapSec
+	}
+	binary.LittleEndian.PutUint16(pkt[24:26], radioSecToCs(metricSec))
+	binary.LittleEndian.PutUint16(pkt[26:28], radioSecToCs(bestLapSec))
 	return pkt
 }
 
@@ -6528,15 +6966,23 @@ func (s *Server) encodePageRacePilotBoardLegacyUnused(mySlot int, offset, ackSeq
 
 // radioPilotQueueListStart returns the first `rs.Heats` index shown on the Race Pilot QUEUE / HEATS
 // tab: fixed brackets show the whole schedule (0); Open Qualifiers hide finished heats and start at
-// the live / current heat (or the earliest upcoming heat, whichever comes first).
-func radioPilotQueueListStart(rs *domain.RaceTournamentState, isOQ bool) int {
-	if !isOQ || len(rs.Heats) == 0 {
+// the live / current heat (if not yet confirmed/aborted) or the earliest upcoming heat, whichever comes first.
+func radioPilotQueueListStart(rs *domain.RaceTournamentState, heats []domain.RaceHeat, isOQ bool) int {
+	if !isOQ || len(heats) == 0 {
 		return 0
 	}
-	_, curIdx := radioZippyWindowHeats(rs)
-	start := curIdx
-	for i := range rs.Heats {
-		st := rs.Heats[i].State
+	cur := radioBFFDisplayHeat(rs)
+	start := len(heats)
+	if cur != nil && cur.State != domain.HeatConfirmed && cur.State != domain.HeatAborted {
+		for i := range heats {
+			if heats[i].ID == cur.ID {
+				start = i
+				break
+			}
+		}
+	}
+	for i := range heats {
+		st := heats[i].State
 		if st == domain.HeatReady || st == domain.HeatStaged || st == domain.HeatCountdown || st == domain.HeatRunning || st == domain.HeatPaused || st == domain.HeatWaiting || st == "" {
 			if i < start {
 				start = i
@@ -6566,18 +7012,19 @@ func (s *Server) encodePageRacePilotHeatDetail(mySlot int, rel uint8, allHeats b
 	pkt[5] = 4
 
 	rs := s.activeEngine().RaceSnapshot()
+	heats := orderedRadioRaceHeats(&rs)
 	isOQ, _, _, _ := radioRaceQueueInfo(&rs, mySlot)
 	start := 0
 	if !allHeats {
-		start = radioPilotQueueListStart(&rs, isOQ)
+		start = radioPilotQueueListStart(&rs, heats, isOQ)
 	} else {
 		isOQ = false
 	}
 	idx := start + int(rel)
-	if idx < 0 || idx >= len(rs.Heats) {
+	if idx < 0 || idx >= len(heats) {
 		return pkt
 	}
-	h := &rs.Heats[idx]
+	h := &heats[idx]
 	for si := 0; si < 4; si++ {
 		base := 6 + si*12
 		if si >= len(h.Seats) {
@@ -6632,6 +7079,7 @@ func (s *Server) encodePageRacePilotQueue(mySlot int, pairIdx uint8, allHeats bo
 	pkt[6] = ackSeq
 
 	rs := s.activeEngine().RaceSnapshot()
+	heats := orderedRadioRaceHeats(&rs)
 	isOQ, auto, away, queued := radioRaceQueueInfo(&rs, mySlot)
 	var flags uint8 = 1 << 7
 	if allHeats {
@@ -6655,9 +7103,9 @@ func (s *Server) encodePageRacePilotQueue(mySlot int, pairIdx uint8, allHeats bo
 
 	start := 0
 	if !allHeats {
-		start = radioPilotQueueListStart(&rs, isOQ)
+		start = radioPilotQueueListStart(&rs, heats, isOQ)
 	}
-	total := len(rs.Heats) - start
+	total := len(heats) - start
 	if total < 0 {
 		total = 0
 	}
@@ -6667,11 +7115,16 @@ func (s *Server) encodePageRacePilotQueue(mySlot int, pairIdx uint8, allHeats bo
 	pkt[3] = uint8(total)
 
 	cur := radioBFFDisplayHeat(&rs)
+	if cur != nil && (cur.State == domain.HeatConfirmed || cur.State == domain.HeatAborted) {
+		cur = nil
+	}
 	curRel, myRel := 255, 255
 	hasher := fnv.New32a()
 	for rel := 0; rel < total; rel++ {
-		h := &rs.Heats[start+rel]
+		h := &heats[start+rel]
 		if cur != nil && h.ID == cur.ID {
+			curRel = rel
+		} else if cur == nil && curRel == 255 && (h.State == domain.HeatRunning || h.State == domain.HeatCountdown || h.State == domain.HeatPaused || h.State == domain.HeatStaged || h.State == domain.HeatReady) {
 			curRel = rel
 		}
 		if myRel == 255 && mySlot > 0 && h.State != domain.HeatConfirmed && h.State != domain.HeatAborted {
@@ -6710,7 +7163,7 @@ func (s *Server) encodePageRacePilotQueue(mySlot int, pairIdx uint8, allHeats bo
 		if rel >= total {
 			continue
 		}
-		h := &rs.Heats[start+rel]
+		h := &heats[start+rel]
 		code := heatScheduleRowStateCode(h, cur != nil && h.ID == cur.ID && isHeatEditableForSelfSlot(h))
 		if h.State == domain.HeatAborted {
 			code = 7
@@ -6852,12 +7305,19 @@ func computeRadioStandingsCutline(rs *domain.RaceTournamentState) (uint8, bool) 
 }
 
 func (s *Server) encodePageRacePilotStats(mySlot int, offset, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePageRacePilotStatsForUID(mySlot, offset, "", ackSeq)
+}
+
+func (s *Server) encodePageRacePilotStatsForUID(mySlot int, offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPageRacePilotStats
 	pkt[6] = ackSeq
 
 	rs := s.activeEngine().RaceSnapshot()
+	if s.isRadioInDirView(uid) {
+		rs = s.radioDirectorRaceSnapshot(uid)
+	}
 	cutline, isQualCut := computeRadioStandingsCutline(&rs)
 	cutByte := cutline & 0x7F
 	if isQualCut {
@@ -6925,6 +7385,46 @@ func (s *Server) encodePageRacePilotStats(mySlot int, offset, ackSeq uint8) [Rad
 			}
 		}
 	}
+	return pkt
+}
+
+// encodePageRaceStandingsNames packs Page `0x21`: full 11-character Standings callsigns
+// for up to 4 rows starting at `offset & 0x1F` (`54` bytes).
+func (s *Server) encodePageRaceStandingsNames(offset, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePageRaceStandingsNamesForUID(offset, "", ackSeq)
+}
+
+func (s *Server) encodePageRaceStandingsNamesForUID(offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPageStandingsNames
+	pkt[5] = ackSeq
+
+	rs := s.activeEngine().RaceSnapshot()
+	if s.isRadioInDirView(uid) {
+		rs = s.radioDirectorRaceSnapshot(uid)
+	}
+	tot := len(rs.Standings)
+	start := int(offset & 0x1F)
+	maxStart := tot - 4
+	if maxStart < 0 {
+		maxStart = 0
+	}
+	if start > maxStart {
+		start = maxStart
+	}
+	pkt[2] = radioClampU8(start)
+	pkt[4] = radioClampU8(tot)
+
+	cnt := 0
+	for row := 0; row < 4 && (start+row) < tot; row++ {
+		st := rs.Standings[start+row]
+		base := 6 + row*12
+		pkt[base] = radioClampU8(st.Rank) & 0x7F
+		radioPutFixedASCII(pkt[base+1:base+12], st.Callsign)
+		cnt++
+	}
+	pkt[3] = uint8(cnt)
 	return pkt
 }
 
@@ -7066,9 +7566,12 @@ func findPilotNextRaceHeat(rs *domain.RaceTournamentState, slotIndex int) (*doma
 		return nil, nil, -1
 	}
 	heats, curIdx := radioZippyWindowHeats(rs)
+	for curIdx < len(heats) && (heats[curIdx].State == domain.HeatConfirmed || heats[curIdx].State == domain.HeatAborted) {
+		curIdx++
+	}
 	for i := curIdx; i < len(heats); i++ {
 		h := &heats[i]
-		if h.State == domain.HeatConfirmed {
+		if h.State == domain.HeatConfirmed || h.State == domain.HeatAborted {
 			continue
 		}
 		for si := range h.Seats {
@@ -7118,6 +7621,22 @@ func (s *Server) buildRadioDirectorState(ackSeq uint8) RadioDirectorStateRespons
 	return st
 }
 
+func isRaceActiveStagePaused(rs *domain.RaceTournamentState) bool {
+	if rs == nil || len(rs.Stages) == 0 {
+		return false
+	}
+	cur := rs.ActiveStageIndex
+	if cur <= 0 {
+		cur = 1
+	}
+	for i := range rs.Stages {
+		if rs.Stages[i].Index == cur {
+			return rs.Stages[i].PausedByUser
+		}
+	}
+	return false
+}
+
 func (s *Server) buildRadioRaceBFF(rs *domain.RaceTournamentState) RadioDirectorStateResponse {
 	out := RadioDirectorStateResponse{
 		Mode:       domain.ModeRace,
@@ -7130,9 +7649,9 @@ func (s *Server) buildRadioRaceBFF(rs *domain.RaceTournamentState) RadioDirector
 	switch {
 	case rs.EmergencyStopped:
 		out.RaceLifecycle = 2
-	case rs.Lifecycle == domain.LifecyclePaused:
+	case rs.Lifecycle == domain.LifecyclePaused || isRaceActiveStagePaused(rs):
 		out.RaceLifecycle = 1
-	case rs.Lifecycle == domain.LifecycleCompleted || rs.Lifecycle == domain.LifecycleScrapped:
+	case rs.Lifecycle == domain.LifecycleCompleted || rs.Lifecycle == domain.LifecycleScrapped || rs.IsComplete:
 		out.RaceLifecycle = 3
 	default:
 		out.RaceLifecycle = 0
@@ -7721,12 +8240,12 @@ func computeMarshalRssiWindowPaged(heat *domain.RaceHeat, seat domain.HeatSeat, 
 //   - op 2: nudge crossing cxOrd right (+1 bin / >=250 ms)
 //   - op 3: delete crossing cxOrd permanently
 //   - op 4: add manual crossing at 1-based waveform bin1 (snapping to local RF peak when present)
-func (s *Server) marshalRaceWaveformAction(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, uid string, arg0, arg1 uint8) {
+func (s *Server) marshalRaceWaveformAction(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, uid string, arg0, arg1 uint8, extra []byte) {
 	op := (arg0 >> 4) & 0x0F
 	winMode := (arg0 >> 2) & 0x01
 	seatZero := int(arg0 & 0x03)
 
-	rs := s.activeEngine().RaceSnapshot()
+	rs := s.radioDirectorRaceSnapshot(uid)
 	heat := s.radioMarshalTargetHeat(&rs, uid)
 	if heat == nil {
 		cmdErr.set(http.StatusConflict, "NO HEAT", "Select or generate a heat first")
@@ -7745,7 +8264,7 @@ func (s *Server) marshalRaceWaveformAction(dispatch func(string, string, any) in
 		cmdErr.set(http.StatusConflict, "EMPTY SEAT", "No pilot assigned to this seat")
 		return
 	}
-	path := fmt.Sprintf("/v1/race/sessions/current/heats/%s/pilots/%d:marshal", heat.ID, seat.PilotSlotIndex)
+	path := fmt.Sprintf("%s/heats/%s/pilots/%d:marshal", s.radioDirectorRacePath(uid), heat.ID, seat.PilotSlotIndex)
 	ck := uid
 	if ck == "" {
 		ck = "_default"
@@ -7800,32 +8319,43 @@ func (s *Server) marshalRaceWaveformAction(dispatch func(string, string, any) in
 			"crossingId": seat.Crossings[cxIdx].CrossingID,
 		})
 
-	case 4: // Add manual crossing at 1-based waveform bin1 (1..52), snapping to local RF peak
-		bin1 := int(arg1)
-		if bin1 < 1 {
-			bin1 = 1
-		} else if bin1 > 52 {
-			bin1 = 52
-		}
-		centerMs := int64(winStartMs) + (int64(bin1-1)*int64(spanMs))/51
-		if centerMs < 0 {
-			centerMs = 0
-		}
-		targetMs := centerMs
-		// Snap to highest RF sample within +-1.2 bins when trace data is available
-		snapRadius := int64(spanMs) / 42
-		if snapRadius < 300 {
-			snapRadius = 300
-		}
-		bestDbm := int16(-999)
-		for _, pt := range seat.RssiTrace {
-			d := int64(pt.OffsetMs) - centerMs
-			if d < 0 {
-				d = -d
+	case 4: // Add manual crossing at 1-based waveform bin1 (1..52) or fine 0..408 sub-bin position in extra[0:2]
+		var targetMs int64
+		if len(extra) >= 2 {
+			pos408 := int(binary.LittleEndian.Uint16(extra[0:2]))
+			if pos408 < 0 {
+				pos408 = 0
+			} else if pos408 > 408 {
+				pos408 = 408
 			}
-			if d <= snapRadius && pt.Dbm > bestDbm {
-				bestDbm = pt.Dbm
-				targetMs = int64(pt.OffsetMs)
+			targetMs = int64(winStartMs) + (int64(pos408)*int64(spanMs)+204)/408
+		} else {
+			bin1 := int(arg1)
+			if bin1 < 1 {
+				bin1 = 1
+			} else if bin1 > 52 {
+				bin1 = 52
+			}
+			centerMs := int64(winStartMs) + (int64(bin1-1)*int64(spanMs))/51
+			if centerMs < 0 {
+				centerMs = 0
+			}
+			targetMs = centerMs
+			// Snap to highest RF sample within +-1.2 bins when legacy 1..52 bin is sent without fine cursor
+			snapRadius := int64(spanMs) / 42
+			if snapRadius < 300 {
+				snapRadius = 300
+			}
+			bestDbm := int16(-999)
+			for _, pt := range seat.RssiTrace {
+				d := int64(pt.OffsetMs) - centerMs
+				if d < 0 {
+					d = -d
+				}
+				if d <= snapRadius && pt.Dbm > bestDbm {
+					bestDbm = pt.Dbm
+					targetMs = int64(pt.OffsetMs)
+				}
 			}
 		}
 		if targetMs < 0 {
@@ -7834,6 +8364,37 @@ func (s *Server) marshalRaceWaveformAction(dispatch func(string, string, any) in
 		dispatch(http.MethodPost, path, map[string]any{
 			"action":   "add_crossing",
 			"offsetMs": targetMs,
+		})
+
+	case 5: // Move crossing cxOrd directly to 1-based waveform bin1 (extra[0]) or fine 0..408 sub-bin position (extra[1:3])
+		cxIdx := int(arg1 & 0x7F)
+		if cxIdx < 0 || cxIdx >= len(seat.Crossings) {
+			cmdErr.set(http.StatusBadRequest, "NO CROSSING", "Select a crossing marker first")
+			return
+		}
+		var newMs int64
+		if len(extra) >= 3 {
+			pos408 := int(binary.LittleEndian.Uint16(extra[1:3]))
+			if pos408 < 0 {
+				pos408 = 0
+			} else if pos408 > 408 {
+				pos408 = 408
+			}
+			newMs = int64(winStartMs) + (int64(pos408)*int64(spanMs)+204)/408
+		} else {
+			bin1 := 26
+			if len(extra) > 0 && extra[0] >= 1 && extra[0] <= 52 {
+				bin1 = int(extra[0])
+			}
+			newMs = int64(winStartMs) + (int64(bin1-1)*int64(spanMs))/51
+		}
+		if newMs < 0 {
+			newMs = 0
+		}
+		dispatch(http.MethodPost, path, map[string]any{
+			"action":     "move_crossing",
+			"crossingId": seat.Crossings[cxIdx].CrossingID,
+			"offsetMs":   newMs,
 		})
 	}
 }
@@ -7855,6 +8416,7 @@ func (s *Server) encodePageRaceMarshalRssi(sel uint8, uid string, ackSeq uint8) 
 	pkt[1] = radioPageRaceMarshalRssi
 	pkt[3] = ackSeq
 
+	fine := (sel & 0x20) != 0
 	seatZero := int(sel & 0x03)
 	winPage := int((sel >> 2) & 0x07)
 	flags := uint8(seatZero) | (uint8(winPage&0x01) << 2)
@@ -7868,7 +8430,7 @@ func (s *Server) encodePageRaceMarshalRssi(sel uint8, uid string, ackSeq uint8) 
 	s.radioMu.Unlock()
 
 	eng := s.activeEngine()
-	rs := eng.RaceSnapshot()
+	rs := s.radioDirectorRaceSnapshot(uid)
 	heat := s.radioMarshalTargetHeat(&rs, uid)
 	if heat != nil && heat.State == domain.HeatConfirmed {
 		flags |= 0x40 // Bit 6 = heat is Confirmed (marshal controls locked until switched to Review)
@@ -7994,8 +8556,23 @@ func (s *Server) encodePageRaceMarshalRssi(sel uint8, uid string, ackSeq uint8) 
 	spanSec := int((spanMs + 500) / 1000)
 	if spanSec < 1 {
 		spanSec = 1
+	} else if spanSec > 63 && maxPage > 0 {
+		spanSec = 63
 	}
-	pkt[8] = radioClampU8(spanSec)
+	nExtra := maxPage
+	if nExtra < 0 {
+		nExtra = 0
+	} else if nExtra > 7 {
+		nExtra = 7
+	}
+	if nExtra > 0 {
+		pkt[8] = uint8(spanSec&0x3F) | uint8((nExtra&0x03)<<6)
+		if (nExtra & 0x04) != 0 {
+			pkt[5] |= 0x80
+		}
+	} else {
+		pkt[8] = radioClampU8(spanSec)
+	}
 
 	var rawDbm [52]int16
 	var hasBin [52]bool
@@ -8072,13 +8649,20 @@ func (s *Server) encodePageRaceMarshalRssi(sel uint8, uid string, ackSeq uint8) 
 	}
 	pkt[14] = (uint8(firstValidLap&0x0F) << 4) | uint8(firstOrd&0x0F)
 
+	var sub15 uint16
 	for mIdx, m := range inWin {
-		b := int((int64(m.offsetMs-winStartMs) * 52) / int64(spanMs))
-		if b < 0 {
-			b = 0
-		} else if b > 51 {
-			b = 51
+		pos408 := 0
+		if spanMs > 0 {
+			pos408 = int(((int64(m.offsetMs-winStartMs) * 408) + int64(spanMs)/2) / int64(spanMs))
 		}
+		if pos408 < 0 {
+			pos408 = 0
+		} else if pos408 > 408 {
+			pos408 = 408
+		}
+		b := pos408 / 8
+		sub := pos408 % 8
+		sub15 |= uint16(sub&0x07) << (mIdx * 3)
 		peakDbm := m.peakDbm
 		if peakDbm == 0 && m.scratched {
 			peakDbm = float32(enterDbm + 4)
@@ -8097,9 +8681,781 @@ func (s *Server) encodePageRaceMarshalRssi(sel uint8, uid string, ackSeq uint8) 
 		}
 		pkt[9+mIdx] = mb
 	}
+	if fine {
+		pkt[2] |= 0x80
+		binary.LittleEndian.PutUint16(pkt[6:8], sub15)
+	}
 
 	packRssiBins6(pkt[15:54], bins)
 	return pkt
+}
+
+type practiceTracePt struct {
+	tsUs uint64
+	dbm  int16
+}
+
+type practiceSessionTraceCache struct {
+	eng         *tracker.Engine
+	sessionID   string
+	updatedAt   string
+	crossingCnt int
+	lapCnt      int
+	startGateID uint8
+	liveBucket  int64
+	bySlot      map[int][]practiceTracePt
+}
+
+type practiceRssiWindowData struct {
+	startGateID  uint8
+	startTimerID uint8
+	enterDbm     float64
+	baseUs       uint64
+	winStartMs   int64
+	winEndMs     int64
+	spanMs       int64
+	clampedPage  int
+	minPage      int
+	maxPage      int
+	hasAnyData   bool
+	trace        []domain.HeatRssiSample
+	markers      []practiceCxMarker
+}
+
+type practiceCxMarker struct {
+	eventID   uint64
+	lapID     uint64
+	tsUs      uint64
+	offsetMs  int64
+	peakDbm   float32
+	scratched bool
+	isHS      bool
+	lapNum    int
+}
+
+func (s *Server) getCachedPracticeStartGateTraces(
+	eng *tracker.Engine,
+	sess *domain.PracticeSession,
+	startGateID uint8,
+) map[int][]practiceTracePt {
+	if eng == nil || sess == nil || sess.SessionID == "" {
+		return nil
+	}
+	var liveBucket int64
+	if sess.Active && !sess.Paused {
+		liveBucket = time.Now().UnixMilli() / 1000
+	}
+	updAt := sess.UpdatedAt
+	cxCnt := len(sess.Crossings)
+	lapCnt := len(sess.Laps)
+
+	s.pracTraceMu.Lock()
+	if c := s.pracTraceCache; c != nil &&
+		c.eng == eng &&
+		c.sessionID == sess.SessionID &&
+		c.updatedAt == updAt &&
+		c.crossingCnt == cxCnt &&
+		c.lapCnt == lapCnt &&
+		c.startGateID == startGateID &&
+		c.liveBucket == liveBucket {
+		res := c.bySlot
+		s.pracTraceMu.Unlock()
+		return res
+	}
+	s.pracTraceMu.Unlock()
+
+	frames, replayPilots, _ := eng.SessionTraceFramesWithPilots(sess.SessionID)
+	if len(frames) == 0 {
+		return nil
+	}
+	matchStartGate := startGateID != 0
+	if matchStartGate {
+		anyGateMatch := false
+		for i := range frames {
+			tid := frames[i].TimerID
+			if tid == 0 || tid == startGateID {
+				anyGateMatch = true
+				break
+			}
+		}
+		if !anyGateMatch {
+			matchStartGate = false
+		}
+	}
+
+	bySlot := make(map[int][]practiceTracePt, len(replayPilots))
+	for i := range frames {
+		fr := &frames[i]
+		if matchStartGate && fr.TimerID != 0 && fr.TimerID != startGateID {
+			continue
+		}
+		if fr.TimestampUs == 0 {
+			continue
+		}
+		for idx, rp := range replayPilots {
+			if idx >= domain.MaxPilotPoolSize || rp.SlotIndex <= 0 {
+				continue
+			}
+			v := fr.RSSI[idx]
+			if v == 0 || v <= -126.5 {
+				continue
+			}
+			bySlot[rp.SlotIndex] = append(bySlot[rp.SlotIndex], practiceTracePt{
+				tsUs: fr.TimestampUs,
+				dbm:  int16(math.Round(float64(v))),
+			})
+		}
+	}
+
+	s.pracTraceMu.Lock()
+	s.pracTraceCache = &practiceSessionTraceCache{
+		eng:         eng,
+		sessionID:   sess.SessionID,
+		updatedAt:   updAt,
+		crossingCnt: cxCnt,
+		lapCnt:      lapCnt,
+		startGateID: startGateID,
+		liveBucket:  liveBucket,
+		bySlot:      bySlot,
+	}
+	s.pracTraceMu.Unlock()
+	return bySlot
+}
+
+func (s *Server) buildPracticeRssiWindow(sess *domain.PracticeSession, targetSlot int, winPage int) practiceRssiWindowData {
+	eng := s.activeEngine()
+	out := practiceRssiWindowData{
+		startGateID: 1,
+		enterDbm:    -62.0,
+		spanMs:      20000,
+		minPage:     7,
+		maxPage:     7,
+		clampedPage: 7,
+	}
+	for _, p := range radioEnginePilots(eng) {
+		if p.SlotIndex == targetSlot && p.EnterThreshold != 0 {
+			out.enterDbm = float64(p.EnterThreshold)
+			break
+		}
+	}
+	if sess == nil || targetSlot <= 0 {
+		return out
+	}
+	if gates, _, _, err := eng.PracticeTrackSnapshot(sess.SessionID); err == nil {
+		for _, g := range gates {
+			if g.Role == domain.GateRoleStartFinish && g.GateID > 0 {
+				out.startGateID = g.GateID
+				out.startTimerID = g.AssignedTimerID
+				break
+			}
+		}
+	}
+
+	cxs := make([]domain.GateCrossingEvent, 0, 16)
+	for _, cx := range sess.Crossings {
+		if cx.SlotIndex == targetSlot && (cx.GateID == 0 || cx.GateID == out.startGateID || cx.IsStartFinish) {
+			cxs = append(cxs, cx)
+		}
+	}
+	sort.SliceStable(cxs, func(i, j int) bool {
+		return cxs[i].TimestampUs < cxs[j].TimestampUs
+	})
+
+	var pLaps []domain.LapRecord
+	for _, lp := range sess.Laps {
+		if lp.SlotIndex == targetSlot {
+			pLaps = append(pLaps, lp)
+		}
+	}
+
+	bySlot := s.getCachedPracticeStartGateTraces(eng, sess, out.startGateID)
+	pts := bySlot[targetSlot]
+
+	var minUs, lastCxUs, sustainedRfMaxUs, anyMaxUs uint64
+	noteAny := func(ts uint64) {
+		if ts == 0 {
+			return
+		}
+		if minUs == 0 || ts < minUs {
+			minUs = ts
+		}
+		if ts > anyMaxUs {
+			anyMaxUs = ts
+		}
+	}
+	noteCx := func(ts uint64) {
+		if ts == 0 {
+			return
+		}
+		noteAny(ts)
+		if ts > lastCxUs {
+			lastCxUs = ts
+		}
+	}
+	for _, cx := range cxs {
+		noteCx(cx.TimestampUs)
+	}
+	for _, flt := range sess.Filtered {
+		if flt.SlotIndex != targetSlot || (flt.GateID != 0 && flt.GateID != out.startGateID) {
+			continue
+		}
+		if strings.EqualFold(string(flt.Reason), "SPIKE") || strings.EqualFold(string(flt.Reason), "OUT_OF_ORDER") {
+			continue
+		}
+		noteCx(flt.TimestampUs)
+	}
+	activityFloorDbm := math.Max(-85.0, math.Min(-72.0, out.enterDbm-22.0))
+	var activeRing [12]uint64
+	activeCnt := 0
+	for i := range pts {
+		ts := pts[i].tsUs
+		noteAny(ts)
+		if float64(pts[i].dbm) >= activityFloorDbm {
+			if activeCnt >= len(activeRing) {
+				oldest := activeRing[activeCnt%len(activeRing)]
+				if ts >= oldest && (ts-oldest) <= 1_000_000 && ts > sustainedRfMaxUs {
+					sustainedRfMaxUs = ts
+				}
+			}
+			activeRing[activeCnt%len(activeRing)] = ts
+			activeCnt++
+		}
+	}
+	activeMaxUs := lastCxUs
+	if sustainedRfMaxUs > activeMaxUs {
+		isLiveNow := sess.Active && !sess.Paused && sustainedRfMaxUs+30_000_000 >= anyMaxUs
+		if lastCxUs == 0 || sustainedRfMaxUs <= lastCxUs+45_000_000 || isLiveNow {
+			activeMaxUs = sustainedRfMaxUs
+		}
+	}
+	maxUs := activeMaxUs
+	if maxUs == 0 {
+		maxUs = anyMaxUs
+	}
+	if minUs == 0 || maxUs == 0 {
+		out.baseUs = eng.NowUs()
+		if out.baseUs > 20_000_000 {
+			out.baseUs -= 20_000_000
+		}
+		out.winStartMs = 0
+		out.winEndMs = 20000
+		return out
+	}
+	out.hasAnyData = true
+	if minUs > maxUs {
+		minUs = maxUs
+	}
+	if minUs > 2_000_000 {
+		out.baseUs = minUs - 2_000_000
+	} else {
+		out.baseUs = minUs
+	}
+	endUs := maxUs + 2_000_000
+	totalMs := int64(endUs-out.baseUs) / 1000
+	if totalMs < 20000 {
+		totalMs = 20000
+	}
+
+	// Right-anchored 20s windows: page 7 is ALWAYS this pilot's latest 20s of activity,
+	// and pages (7-nBack)..6 step backward in 16s strides (4s overlap) through earlier laps.
+	const winSpanMs int64 = 20000
+	const strideMs int64 = 16000
+	nBack := 0
+	if totalMs > winSpanMs {
+		nBack = int((totalMs - winSpanMs + strideMs - 1) / strideMs)
+		if nBack > 7 {
+			nBack = 7
+		}
+	}
+	minPg := 7 - nBack
+	pg := winPage
+	if pg < minPg {
+		pg = minPg
+	} else if pg > 7 {
+		pg = 7
+	}
+	backSteps := 7 - pg
+	wEnd := totalMs - int64(backSteps)*strideMs
+	wStart := wEnd - winSpanMs
+	if wStart < 0 {
+		wStart = 0
+		wEnd = winSpanMs
+	}
+	out.winStartMs = wStart
+	out.winEndMs = wEnd
+	out.spanMs = winSpanMs
+	out.clampedPage = pg
+	out.minPage = minPg
+	out.maxPage = 7
+
+	for i := range pts {
+		pt := &pts[i]
+		if pt.tsUs < out.baseUs {
+			continue
+		}
+		offMs := int64(pt.tsUs-out.baseUs) / 1000
+		if offMs < wStart-1000 || offMs > wEnd+1000 {
+			continue
+		}
+		out.trace = append(out.trace, domain.HeatRssiSample{
+			OffsetMs: int32(offMs),
+			Dbm:      pt.dbm,
+		})
+	}
+
+	usedLap := make(map[uint64]bool, len(pLaps))
+	for i, cx := range cxs {
+		if cx.TimestampUs < out.baseUs {
+			continue
+		}
+		offMs := int64(cx.TimestampUs-out.baseUs) / 1000
+		var matchedLap *domain.LapRecord
+		for li := range pLaps {
+			lp := &pLaps[li]
+			if usedLap[lp.LapID] {
+				continue
+			}
+			var diff uint64
+			if lp.CompletedAtUs >= cx.TimestampUs {
+				diff = lp.CompletedAtUs - cx.TimestampUs
+			} else {
+				diff = cx.TimestampUs - lp.CompletedAtUs
+			}
+			if diff <= 25_000 {
+				matchedLap = lp
+				usedLap[lp.LapID] = true
+				break
+			}
+		}
+		isHS := cx.StartedLap || (matchedLap == nil && cx.InvalidReason == "" && i == 0)
+		scratched := cx.InvalidReason != ""
+		lapNum := 0
+		var lapID uint64
+		if matchedLap != nil {
+			lapID = matchedLap.LapID
+			lapNum = matchedLap.LapNumber
+			if matchedLap.Invalidated {
+				scratched = true
+			}
+			isHS = false
+		} else if !isHS {
+			scratched = true
+		}
+		out.markers = append(out.markers, practiceCxMarker{
+			eventID:   cx.EventID,
+			lapID:     lapID,
+			tsUs:      cx.TimestampUs,
+			offsetMs:  offMs,
+			peakDbm:   cx.PeakRSSIDbm,
+			scratched: scratched,
+			isHS:      isHS,
+			lapNum:    lapNum,
+		})
+	}
+	return out
+}
+
+func (s *Server) encodePagePracticeMarshalRssi(winPageArg uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPageRaceMarshalRssi
+	pkt[3] = ackSeq
+
+	ck := radioClientKey(uid)
+	pm := s.activeEngine().PracticeSnapshot()
+	sess := s.radioDirectorPracticeSession(&pm, uid)
+
+	s.radioMu.Lock()
+	s.ensureRadioMapsLocked()
+	targetSlot := s.radioPracReviewSlot[ck]
+	if targetSlot <= 0 {
+		targetSlot = s.radioPracLapPilot[ck]
+	}
+	s.radioMu.Unlock()
+	if targetSlot <= 0 && sess != nil && len(sess.Pilots) > 0 {
+		targetSlot = sess.Pilots[0].SlotIndex
+	}
+
+	fine := (winPageArg & 0x08) != 0
+	win := s.buildPracticeRssiWindow(sess, targetSlot, int(winPageArg&0x07))
+
+	var flags uint8 = (uint8(win.clampedPage&0x01) << 2)
+	if sess != nil && sess.Active && !sess.Paused {
+		flags |= 1 << 4
+	}
+	pkt[4] = dbmToRssiLevel6(win.enterDbm)
+	if win.clampedPage > win.minPage {
+		pkt[4] |= 0x80
+	}
+	if win.clampedPage < win.maxPage {
+		pkt[4] |= 0x40
+	}
+
+	validLaps := 0
+	var bestSec, lastSec float64
+	if sess != nil && targetSlot > 0 {
+		for _, lp := range sess.Laps {
+			if lp.SlotIndex != targetSlot || lp.Invalidated || lp.LapTimeSec <= 0 {
+				continue
+			}
+			validLaps++
+			lastSec = lp.LapTimeSec
+			if bestSec == 0 || lp.LapTimeSec < bestSec {
+				bestSec = lp.LapTimeSec
+			}
+		}
+	}
+	if validLaps > 127 {
+		pkt[5] = 127
+	} else {
+		pkt[5] = uint8(validLaps)
+	}
+	dispSec := bestSec
+	if dispSec <= 0 {
+		dispSec = lastSec
+	}
+	binary.LittleEndian.PutUint16(pkt[6:8], radioSecToCs(dispSec))
+	spanSec := int((win.spanMs + 500) / 1000)
+	if spanSec < 1 {
+		spanSec = 1
+	} else if spanSec > 63 {
+		spanSec = 63
+	}
+	nExtra := win.maxPage - win.minPage
+	if nExtra < 0 {
+		nExtra = 0
+	} else if nExtra > 7 {
+		nExtra = 7
+	}
+	pkt[8] = uint8(spanSec&0x3F) | uint8((nExtra&0x03)<<6)
+	if (nExtra & 0x04) != 0 {
+		pkt[5] |= 0x80
+	}
+
+	var bins [52]uint8
+	noiseLvl := dbmToRssiLevel6(-93.0)
+	for i := range bins {
+		bins[i] = noiseLvl
+	}
+
+	inWin := make([]practiceCxMarker, 0, len(win.markers))
+	for _, m := range win.markers {
+		if m.offsetMs >= win.winStartMs && m.offsetMs <= win.winEndMs {
+			inWin = append(inWin, m)
+		}
+	}
+	if len(inWin) > 5 {
+		inWin = inWin[len(inWin)-5:]
+	}
+
+	crossIDs := make([]uint64, len(inWin))
+	for i := range inWin {
+		crossIDs[i] = inWin[i].eventID
+	}
+	s.radioMu.Lock()
+	s.ensureRadioMapsLocked()
+	s.radioPracReviewWinPage[ck] = uint8(win.clampedPage)
+	s.radioPracReviewWinCrossIDs[ck] = crossIDs
+	s.radioMu.Unlock()
+
+	if len(win.trace) == 0 && len(inWin) == 0 && !win.hasAnyData {
+		pkt[2] = flags
+		packRssiBins6(pkt[15:54], bins)
+		return pkt
+	}
+	flags |= 1 << 3
+	pkt[2] = flags
+
+	var rawDbm [52]int16
+	var hasBin [52]bool
+	carryDbm := int16(-93)
+	maxPopBin := -1
+	for _, pt := range win.trace {
+		offMs := int64(pt.OffsetMs)
+		if offMs < win.winStartMs {
+			carryDbm = pt.Dbm
+			continue
+		}
+		if offMs > win.winEndMs {
+			continue
+		}
+		b := int(((offMs - win.winStartMs) * 52) / win.spanMs)
+		if b < 0 {
+			b = 0
+		} else if b > 51 {
+			b = 51
+		}
+		if !hasBin[b] || pt.Dbm > rawDbm[b] {
+			rawDbm[b] = pt.Dbm
+			hasBin[b] = true
+		}
+		if b > maxPopBin {
+			maxPopBin = b
+		}
+	}
+	lastVal := carryDbm
+	for b := 0; b <= maxPopBin; b++ {
+		if hasBin[b] {
+			lastVal = rawDbm[b]
+			bins[b] = dbmToRssiLevel6(float64(rawDbm[b]))
+			continue
+		}
+		nextB := -1
+		for nb := b + 1; nb <= maxPopBin; nb++ {
+			if hasBin[nb] {
+				nextB = nb
+				break
+			}
+		}
+		if nextB > b {
+			frac := 1.0 / float64(nextB-(b-1))
+			interp := float64(lastVal) + frac*float64(rawDbm[nextB]-lastVal)
+			lastVal = int16(math.Round(interp))
+			bins[b] = dbmToRssiLevel6(interp)
+		} else {
+			bins[b] = dbmToRssiLevel6(float64(lastVal))
+		}
+	}
+
+	firstValidLap := 1
+	for _, m := range inWin {
+		if !m.scratched && !m.isHS && m.lapNum > 0 {
+			firstValidLap = m.lapNum
+			break
+		}
+	}
+	pkt[14] = uint8((firstValidLap & 0x0F) << 4)
+
+	var sub15 uint16
+	for mIdx, m := range inWin {
+		pos408 := 0
+		if win.spanMs > 0 {
+			pos408 = int((((m.offsetMs - win.winStartMs) * 408) + win.spanMs/2) / win.spanMs)
+		}
+		if pos408 < 0 {
+			pos408 = 0
+		} else if pos408 > 408 {
+			pos408 = 408
+		}
+		b := pos408 / 8
+		sub := pos408 % 8
+		sub15 |= uint16(sub&0x07) << (mIdx * 3)
+		peakDbm := m.peakDbm
+		if peakDbm == 0 {
+			peakDbm = float32(win.enterDbm + 10)
+		}
+		if pkLvl := dbmToRssiLevel6(float64(peakDbm)); pkLvl > bins[b] {
+			bins[b] = pkLvl
+		}
+		if len(win.trace) == 0 {
+			midLvl := dbmToRssiLevel6(win.enterDbm + 2)
+			if b > 0 && midLvl > bins[b-1] {
+				bins[b-1] = midLvl
+			}
+			if b < 51 && midLvl > bins[b+1] {
+				bins[b+1] = midLvl
+			}
+		}
+		mb := uint8(b + 1)
+		if m.scratched {
+			mb |= 0x40
+		}
+		if m.isHS {
+			mb |= 0x80
+		}
+		pkt[9+mIdx] = mb
+	}
+	if fine {
+		pkt[2] |= 0x80
+		binary.LittleEndian.PutUint16(pkt[6:8], sub15)
+	}
+
+	packRssiBins6(pkt[15:54], bins)
+	return pkt
+}
+
+func (s *Server) marshalPracticeWaveformAction(dispatch func(string, string, any) int, cmdErr *radioCmdErrorRecorder, uid string, arg0, arg1 uint8, extra []byte) {
+	op := (arg0 >> 4) & 0x0F
+	ck := radioClientKey(uid)
+	pm := s.activeEngine().PracticeSnapshot()
+	sess := s.radioDirectorPracticeSession(&pm, uid)
+	if sess == nil {
+		cmdErr.set(http.StatusConflict, "NO SESSION", "Select a practice session first")
+		return
+	}
+	pracPath := s.radioDirectorPracticePath(&pm, uid)
+
+	s.radioMu.Lock()
+	targetSlot := s.radioPracReviewSlot[ck]
+	if targetSlot <= 0 {
+		targetSlot = s.radioPracLapPilot[ck]
+	}
+	winPage := int(s.radioPracReviewWinPage[ck])
+	winCrossIDs := append([]uint64(nil), s.radioPracReviewWinCrossIDs[ck]...)
+	s.radioMu.Unlock()
+	if targetSlot <= 0 && len(sess.Pilots) > 0 {
+		targetSlot = sess.Pilots[0].SlotIndex
+	}
+	if targetSlot <= 0 {
+		cmdErr.set(http.StatusConflict, "NO PILOT", "Select a pilot to review first")
+		return
+	}
+
+	win := s.buildPracticeRssiWindow(sess, targetSlot, winPage)
+	resolveMarker := func(ord int) *practiceCxMarker {
+		if ord >= 0 && ord < len(winCrossIDs) {
+			wantID := winCrossIDs[ord]
+			for i := range win.markers {
+				if win.markers[i].eventID == wantID {
+					return &win.markers[i]
+				}
+			}
+		}
+		if ord >= 0 && ord < len(win.markers) {
+			return &win.markers[ord]
+		}
+		return nil
+	}
+
+	switch op {
+	case 1, 2:
+		mk := resolveMarker(int(arg1 & 0x7F))
+		if mk == nil {
+			cmdErr.set(http.StatusBadRequest, "NO CROSSING", "Select a crossing marker first")
+			return
+		}
+		stepUs := uint64(win.spanMs*1000) / 51
+		if stepUs < 250_000 {
+			stepUs = 250_000
+		}
+		newUs := mk.tsUs + stepUs
+		if op == 1 {
+			if mk.tsUs > stepUs+1000 {
+				newUs = mk.tsUs - stepUs
+			} else {
+				newUs = 1000
+			}
+		}
+		dispatch(http.MethodPatch, fmt.Sprintf("%s/crossings/%d", pracPath, mk.eventID), map[string]any{
+			"timestampUs": newUs,
+		})
+
+	case 3:
+		mk := resolveMarker(int(arg1 & 0x7F))
+		if mk == nil {
+			cmdErr.set(http.StatusBadRequest, "NO CROSSING", "Select a crossing marker first")
+			return
+		}
+		dispatch(http.MethodDelete, fmt.Sprintf("%s/crossings/%d", pracPath, mk.eventID), nil)
+
+	case 4:
+		snapRadius := win.spanMs / 42
+		if snapRadius < 300 {
+			snapRadius = 300
+		}
+		bestDbm := int16(-999)
+		var targetMs int64
+		if len(extra) >= 2 {
+			pos408 := int(binary.LittleEndian.Uint16(extra[0:2]))
+			if pos408 < 0 {
+				pos408 = 0
+			} else if pos408 > 408 {
+				pos408 = 408
+			}
+			targetMs = win.winStartMs + (int64(pos408)*win.spanMs+204)/408
+			for _, pt := range win.trace {
+				d := int64(pt.OffsetMs) - targetMs
+				if d < 0 {
+					d = -d
+				}
+				if d <= snapRadius && pt.Dbm > bestDbm {
+					bestDbm = pt.Dbm
+				}
+			}
+		} else {
+			bin1 := int(arg1)
+			if bin1 < 1 {
+				bin1 = 1
+			} else if bin1 > 52 {
+				bin1 = 52
+			}
+			centerMs := win.winStartMs + (int64(bin1-1)*win.spanMs)/51
+			targetMs = centerMs
+			for _, pt := range win.trace {
+				d := int64(pt.OffsetMs) - centerMs
+				if d < 0 {
+					d = -d
+				}
+				if d <= snapRadius && pt.Dbm > bestDbm {
+					bestDbm = pt.Dbm
+					targetMs = int64(pt.OffsetMs)
+				}
+			}
+		}
+		if targetMs < 0 {
+			targetMs = 0
+		}
+		targetUs := win.baseUs + uint64(targetMs)*1000
+		if targetUs == 0 {
+			targetUs = 1000
+		}
+		payload := map[string]any{
+			"gateId":      win.startGateID,
+			"slotIndex":   targetSlot,
+			"timestampUs": targetUs,
+		}
+		if bestDbm > -900 {
+			payload["peakRssiDbm"] = float32(bestDbm)
+		}
+		dispatch(http.MethodPost, pracPath+"/crossings", payload)
+
+	case 5:
+		mk := resolveMarker(int(arg1 & 0x7F))
+		if mk == nil {
+			cmdErr.set(http.StatusBadRequest, "NO CROSSING", "Select a crossing marker first")
+			return
+		}
+		var newMs int64
+		if len(extra) >= 3 {
+			pos408 := int(binary.LittleEndian.Uint16(extra[1:3]))
+			if pos408 < 0 {
+				pos408 = 0
+			} else if pos408 > 408 {
+				pos408 = 408
+			}
+			newMs = win.winStartMs + (int64(pos408)*win.spanMs+204)/408
+		} else {
+			bin1 := 26
+			if len(extra) > 0 && extra[0] >= 1 && extra[0] <= 52 {
+				bin1 = int(extra[0])
+			}
+			newMs = win.winStartMs + (int64(bin1-1)*win.spanMs)/51
+		}
+		if newMs < 0 {
+			newMs = 0
+		}
+		newUs := win.baseUs + uint64(newMs)*1000
+		if newUs == 0 {
+			newUs = 1000
+		}
+		dispatch(http.MethodPatch, fmt.Sprintf("%s/crossings/%d", pracPath, mk.eventID), map[string]any{
+			"timestampUs": newUs,
+		})
+
+	case 6:
+		mk := resolveMarker(int(arg1 & 0x7F))
+		if mk == nil {
+			cmdErr.set(http.StatusBadRequest, "NO CROSSING", "Select a crossing marker first")
+			return
+		}
+		if mk.lapID == 0 {
+			cmdErr.set(http.StatusConflict, "HOLESHOT", "First crossing has no lap to scratch")
+			return
+		}
+		dispatch(http.MethodPatch, fmt.Sprintf("%s/laps/%d", pracPath, mk.lapID), map[string]any{
+			"invalidated": !mk.scratched,
+		})
+	}
 }
 
 func packRssiBins6(dst []byte, bins [52]uint8) {
@@ -8325,7 +9681,7 @@ func (s *Server) encodePageDirSessions(offset uint8, uid string, ackSeq uint8) [
 			}
 			if item.IsComplete || item.Lifecycle == domain.LifecycleCompleted || item.Lifecycle == domain.LifecycleScrapped {
 				rf |= 0x08
-			} else if item.EmergencyStopped || item.Lifecycle == domain.LifecyclePaused {
+			} else if item.EmergencyStopped || item.Lifecycle == domain.LifecyclePaused || isRaceActiveStagePaused(&item) {
 				rf |= 0x04
 			} else if item.Lifecycle == domain.LifecycleActive {
 				rf |= 0x02
@@ -8530,10 +9886,36 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 		name       string
 	}
 
-	// Collect all events this pilot directs (active/selected first).
+	// Collect all events this pilot directs (active/selected first), and detect any active server event for preemption prompts.
 	var dirRows []uRow
+	anyActiveRaceID := ""
+	anyActivePracID := ""
+	racesAll, selRaceIdx1 := s.orderedDirectorRaces()
+	for _, item := range racesAll {
+		done := item.IsComplete || item.Lifecycle == domain.LifecycleCompleted || item.Lifecycle == domain.LifecycleScrapped
+		paused := !done && (item.EmergencyStopped || item.Lifecycle == domain.LifecyclePaused || isRaceActiveStagePaused(&item))
+		active := !done && !paused && item.Lifecycle == domain.LifecycleActive
+		if !done && !paused && !active {
+			for _, h := range item.Heats {
+				if h.State == domain.HeatCountdown || h.State == domain.HeatRunning {
+					active = true
+					break
+				}
+			}
+		}
+		if active && anyActiveRaceID == "" {
+			anyActiveRaceID = item.RaceID
+		}
+	}
+	pracsAll, selPracIdx1 := s.orderedDirectorPractices()
+	for _, item := range pracsAll {
+		if item.Active && !item.Paused && anyActivePracID == "" {
+			anyActivePracID = item.SessionID
+		}
+	}
+
 	if mySlot > 0 || uid != "" {
-		races, selRaceIdx1 := s.orderedDirectorRaces()
+		races := racesAll
 		for i, item := range races {
 			auth, _ := eng.IsPilotAuthorizedDirector("race", item.RaceID, mySlot, uid)
 			if !auth {
@@ -8584,7 +9966,7 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 			})
 		}
 
-		pracs, selPracIdx1 := s.orderedDirectorPractices()
+		pracs := pracsAll
 		for i, item := range pracs {
 			auth, _ := eng.IsPilotAuthorizedDirector("practice", item.SessionID, mySlot, uid)
 			if !auth {
@@ -8640,6 +10022,21 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 		}
 		if r.isPractice {
 			rf |= 0x20
+			curID := ""
+			if r.idx1 >= 1 && r.idx1 <= len(pracsAll) {
+				curID = pracsAll[r.idx1-1].SessionID
+			}
+			if anyActiveRaceID != "" || (anyActivePracID != "" && anyActivePracID != curID) {
+				rf |= 0x40
+			}
+		} else {
+			curID := ""
+			if r.idx1 >= 1 && r.idx1 <= len(racesAll) {
+				curID = racesAll[r.idx1-1].RaceID
+			}
+			if anyActivePracID != "" || (anyActiveRaceID != "" && anyActiveRaceID != curID) {
+				rf |= 0x40
+			}
 		}
 		pkt[base+1] = rf
 		m := r.metric
@@ -8839,23 +10236,34 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 	eng := s.activeEngine()
 	snap := eng.LiveStartGateSignals(isRace, soloIdx)
 
-	pCount := len(snap.Pilots)
-	if pCount > 4 {
+	totalPilots := len(snap.Pilots)
+	if totalPilots > 8 {
+		totalPilots = 8
+	}
+	pCount := totalPilots
+	if !snap.IsSolo && pCount > 4 {
 		pCount = 4
 	}
 	var flags uint8 = uint8(pCount & 0x07)
 	if snap.GateOnline {
 		flags |= 0x08
 	}
+	var gtHi uint8
 	if snap.IsSolo {
 		flags |= 0x10
 		flags |= uint8(snap.SoloIdx&0x03) << 5
+		if snap.SoloIdx >= 4 {
+			gtHi |= 0x40
+		}
+		if totalPilots >= 8 {
+			gtHi |= 0x80
+		}
 	}
 	if isRace {
 		flags |= 0x80
 	}
 	pkt[3] = flags
-	pkt[4] = (snap.TimerID & 0x0F) | ((snap.ScaleMode & 0x03) << 4)
+	pkt[4] = (snap.TimerID & 0x0F) | ((snap.ScaleMode & 0x03) << 4) | gtHi
 	binary.LittleEndian.PutUint16(pkt[5:7], snap.Seq)
 
 	valToLevel6 := func(v float32) uint8 {
@@ -8886,17 +10294,23 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 	pkt[9] = uint8(snap.SampleCount)
 
 	var customMask uint8
-	for i := 0; i < pCount; i++ {
-		p := snap.Pilots[i]
-		pkt[10+i*2] = uint8(p.SlotIndex & 0xFF)
+	for i := 0; i < totalPilots; i++ {
+		if snap.Pilots[i].Custom {
+			customMask |= 1 << i
+		}
+	}
+	metaBase := 0
+	if snap.IsSolo && snap.SoloIdx >= 4 {
+		metaBase = 4
+	}
+	for w := 0; w < 4 && metaBase+w < totalPilots; w++ {
+		p := snap.Pilots[metaBase+w]
+		pkt[10+w*2] = uint8(p.SlotIndex & 0xFF)
 		bc := (uint8(p.Band&0x07) << 4) | uint8(p.Channel&0x0F)
 		if p.Above {
 			bc |= 0x80
 		}
-		pkt[11+i*2] = bc
-		if p.Custom {
-			customMask |= 1 << i
-		}
+		pkt[11+w*2] = bc
 	}
 	pkt[53] = customMask
 
@@ -8911,7 +10325,7 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 		raw[i] = noiseLvl
 	}
 	if snap.IsSolo {
-		if snap.SoloIdx >= 0 && snap.SoloIdx < pCount {
+		if snap.SoloIdx >= 0 && snap.SoloIdx < totalPilots {
 			smps := snap.Pilots[snap.SoloIdx].Samples
 			cxs := snap.Pilots[snap.SoloIdx].Crossings
 			for k := 0; k < len(smps) && k < 44; k++ {
@@ -8957,6 +10371,359 @@ func (s *Server) encodePageLiveSignals(isRace bool, soloIdx int, ackSeq uint8) [
 		pkt[dst+0] = b0 | ((b1 & 0x03) << 6)
 		pkt[dst+1] = (b1 >> 2) | ((b2 & 0x0F) << 4)
 		pkt[dst+2] = (b2 >> 4) | (b3 << 2)
+	}
+	return pkt
+}
+
+func (s *Server) encodePageRaceDirRoster(start int, wide bool, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPageRaceDirHeats
+	pkt[6] = ackSeq
+
+	eng := s.activeEngine()
+	rs := s.radioDirectorRaceSnapshot(uid)
+	ck := uid
+	if ck == "" {
+		ck = "_default"
+	}
+	s.radioMu.Lock()
+	s.ensureRadioMapsLocked()
+	filterQ := strings.ToLower(strings.TrimSpace(s.radioRaceRosterFilter[ck]))
+	scope := s.radioRaceRosterScope[ck]
+	s.radioMu.Unlock()
+
+	type raceRosterRow struct {
+		slot     int
+		callsign string
+		band     uint8
+		channel  uint8
+		attCode  uint8
+	}
+	curStage := rs.ActiveStageIndex
+	if curStage <= 0 {
+		curStage = 1
+	}
+	seatedInStage := make(map[int]bool, len(rs.Roster))
+	hasCountedHeat := make(map[int]bool, len(rs.Roster))
+	for _, h := range rs.Heats {
+		inCurStage := (h.StageIndex == curStage) || (curStage == 1 && h.StageIndex == 0)
+		if inCurStage {
+			for _, seat := range h.Seats {
+				if seat.PilotSlotIndex > 0 && seat.Status != domain.PilotHeatDNS {
+					seatedInStage[seat.PilotSlotIndex] = true
+				}
+			}
+		}
+		if h.State == "" || h.State == domain.HeatWaiting || h.State == domain.HeatReady || h.State == domain.HeatStaged || h.State == domain.HeatAborted || h.Note == "Auto-advance (bye)" {
+			continue
+		}
+		for _, seat := range h.Seats {
+			if seat.PilotSlotIndex > 0 && seat.Status != domain.PilotHeatDNS {
+				hasCountedHeat[seat.PilotSlotIndex] = true
+			}
+		}
+	}
+	checkedInCnt := 0
+	inRows := make([]raceRosterRow, 0, len(rs.Roster))
+	outRows := make([]raceRosterRow, 0, len(rs.Roster)+8)
+	seen := make(map[int]bool, len(rs.Roster))
+	for _, ep := range rs.Roster {
+		seen[ep.SlotIndex] = true
+		if ep.CheckedIn {
+			checkedInCnt++
+		}
+		if filterQ != "" && !strings.Contains(strings.ToLower(ep.Callsign), filterQ) {
+			continue
+		}
+		isActive := ep.CheckedIn && (ep.Attendance == "" || ep.Attendance == domain.AttendanceActive)
+		isSeated := seatedInStage[ep.SlotIndex]
+		switch scope {
+		case 1:
+			if !ep.CheckedIn {
+				continue
+			}
+		case 2:
+			if !isActive || isSeated {
+				continue
+			}
+		case 3:
+			if isActive {
+				continue
+			}
+		}
+		if ep.CheckedIn {
+			var att uint8 = 1
+			switch ep.Attendance {
+			case domain.AttendanceAway:
+				att = 2
+			case domain.AttendanceDNC:
+				att = 3
+			case domain.AttendanceDQ:
+				att = 4
+			case domain.AttendanceForfeit:
+				att = 5
+			}
+			if hasCountedHeat[ep.SlotIndex] {
+				att |= 0x80
+			}
+			if isSeated {
+				att |= 0x40
+			}
+			inRows = append(inRows, raceRosterRow{
+				slot:     ep.SlotIndex,
+				callsign: ep.Callsign,
+				band:     uint8(ep.PreferredBand),
+				channel:  ep.PreferredChannel,
+				attCode:  att,
+			})
+		} else {
+			outRows = append(outRows, raceRosterRow{
+				slot:     ep.SlotIndex,
+				callsign: ep.Callsign,
+				attCode:  0,
+			})
+		}
+	}
+	if scope == 0 || scope == 3 {
+		for _, dp := range radioEnginePilots(eng) {
+			if seen[dp.SlotIndex] {
+				continue
+			}
+			if filterQ != "" && !strings.Contains(strings.ToLower(dp.Callsign), filterQ) {
+				continue
+			}
+			outRows = append(outRows, raceRosterRow{
+				slot:     dp.SlotIndex,
+				callsign: dp.Callsign,
+				attCode:  0,
+			})
+		}
+	}
+	roster := append(inRows, outRows...)
+	if scope == 0 {
+		sort.SliceStable(roster, func(i, j int) bool {
+			return roster[i].slot < roster[j].slot
+		})
+	}
+	if start < 0 || start >= len(roster) {
+		start = 0
+	}
+	var flags uint8 = 0x40
+	if rs.Lifecycle == domain.LifecycleActive {
+		flags |= 0x01
+	}
+	if isRaceOpenQualifier(&rs) {
+		flags |= 0x02
+	}
+	if wide {
+		flags |= 0x08
+	}
+	pkt[2] = flags
+	pkt[3] = 0x80 | (radioClampU8(start) & 0x7F)
+	pkt[4] = radioClampU8(checkedInCnt)
+	pkt[5] = radioClampU8(len(roster))
+	if wide {
+		for row := 0; row < 2 && (start+row) < len(roster); row++ {
+			r := roster[start+row]
+			base := 8 + row*22
+			radioPutFixedASCII(pkt[base:base+16], r.callsign)
+			var bc uint8
+			if r.attCode > 0 && r.channel > 0 {
+				bc = ((r.band & 0x07) << 4) | (r.channel & 0x0F)
+			}
+			pkt[base+16] = bc
+			pkt[base+17] = radioClampU8(r.slot)
+			pkt[base+18] = r.attCode
+		}
+		return pkt
+	}
+	for row := 0; row < 4 && (start+row) < len(roster); row++ {
+		r := roster[start+row]
+		base := 8 + row*11
+		radioPutFixedASCII(pkt[base:base+6], r.callsign)
+		var bc uint8
+		if r.attCode > 0 && r.channel > 0 {
+			bc = ((r.band & 0x07) << 4) | (r.channel & 0x0F)
+		}
+		pkt[base+6] = bc
+		pkt[base+7] = radioClampU8(r.slot)
+		pkt[base+8] = r.attCode
+	}
+	return pkt
+}
+
+func (s *Server) encodePageLiveSpectrum(isRace bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPageLiveSignals
+	pkt[2] = ackSeq
+
+	eng := s.activeEngine()
+	snap := eng.LiveStartGateSignals(isRace, -2)
+	pCount := len(snap.Pilots)
+	if pCount > 8 {
+		pCount = 8
+	}
+	flags := uint8(pCount&0x0F) | 0x20 // 0x20 marks 3-sample 10 Hz burst (s0, s1, curLvl) + seq8 in pkt[50..53]
+	if snap.GateOnline {
+		flags |= 0x10
+	}
+	if isRace {
+		flags |= 0x80
+	}
+	pkt[3] = flags
+	pkt[4] = (snap.TimerID & 0x0F) | ((snap.ScaleMode & 0x03) << 4)
+
+	valToLevel6 := func(v float32) uint8 {
+		switch snap.ScaleMode {
+		case tracker.SignalScaleNode255:
+			lvl := int(math.Round(float64(v) / 4.0))
+			if lvl < 0 {
+				return 0
+			} else if lvl > 63 {
+				return 63
+			}
+			return uint8(lvl)
+		case tracker.SignalScaleLapRF:
+			lvl := int(math.Round(float64(v) / 50.0))
+			if lvl < 0 {
+				return 0
+			} else if lvl > 63 {
+				return 63
+			}
+			return uint8(lvl)
+		default:
+			return dbmToRssiLevel6(float64(v))
+		}
+	}
+
+	noiseLvl := valToLevel6(-93.0)
+	if snap.ScaleMode == tracker.SignalScaleNode255 {
+		noiseLvl = valToLevel6(30.0)
+	} else if snap.ScaleMode == tracker.SignalScaleLapRF {
+		noiseLvl = valToLevel6(100.0)
+	}
+	pkt[5] = valToLevel6(snap.EnterDbm)
+	pkt[6] = valToLevel6(snap.ExitDbm)
+	pkt[9] = 0xFE
+
+	var customMask, crossMask uint8
+	var hi24 uint32
+	for i := 0; i < pCount; i++ {
+		p := snap.Pilots[i]
+		if p.Custom {
+			customMask |= 1 << i
+		}
+		curLvl := noiseLvl
+		s0Lvl := noiseLvl
+		s1Lvl := noiseLvl
+		peakLvl := noiseLvl
+		if n := len(p.Samples); n > 0 {
+			curLvl = valToLevel6(p.Samples[n-1])
+			s0Lvl, s1Lvl, peakLvl = curLvl, curLvl, curLvl
+			if n >= 2 {
+				s1Lvl = valToLevel6(p.Samples[n-2])
+			}
+			if n >= 3 {
+				if lv := valToLevel6(p.Samples[n-3]); lv > s1Lvl {
+					s1Lvl = lv
+				}
+				s0Lvl = valToLevel6(p.Samples[n-3])
+			}
+			if n >= 4 {
+				s0Lvl = valToLevel6(p.Samples[n-4])
+			}
+			for k := 0; k < n; k++ {
+				if lv := valToLevel6(p.Samples[k]); lv > peakLvl {
+					peakLvl = lv
+				}
+			}
+		}
+		if nc := len(p.Crossings); nc > 0 {
+			startC := nc - 10
+			if startC < 0 {
+				startC = 0
+			}
+			for k := startC; k < nc; k++ {
+				if p.Crossings[k] {
+					crossMask |= 1 << i
+					break
+				}
+			}
+		}
+		base := 10 + i*5
+		pkt[base] = radioClampU8(p.SlotIndex)
+		bc := (uint8(p.Band&0x07) << 4) | uint8(p.Channel&0x0F)
+		if p.Above {
+			bc |= 0x80
+		}
+		s1q := (s1Lvl >> 1) & 0x1F
+		pkt[base+1] = bc
+		pkt[base+2] = curLvl
+		pkt[base+3] = peakLvl
+		pkt[base+4] = (s0Lvl & 0x3F) | ((s1q & 0x03) << 6)
+		hi24 |= uint32((s1q>>2)&0x07) << uint(i*3)
+	}
+	pkt[7] = customMask
+	pkt[8] = crossMask
+	pkt[50] = uint8(snap.Seq & 0xFF)
+	pkt[51] = uint8(hi24 & 0xFF)
+	pkt[52] = uint8((hi24 >> 8) & 0xFF)
+	pkt[53] = uint8((hi24 >> 16) & 0xFF)
+	return pkt
+}
+
+func (s *Server) encodePageLiveSignalsNames(isRace bool, startIdx int, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	var pkt [RadioDirectorFrameLen]byte
+	pkt[0] = radioBFFMagic0
+	pkt[1] = radioPageLiveSignals
+	pkt[2] = ackSeq
+	pkt[9] = 0xFD // Companion sub-page: active Start-gate pilot callsigns (4 x [slot 1B, callsign 10B])
+
+	eng := s.activeEngine()
+	snap := eng.LiveStartGateSignals(isRace, -1)
+	total := len(snap.Pilots)
+	if total > 8 {
+		total = 8
+	}
+	if startIdx < 0 || startIdx >= total {
+		startIdx = 0
+	}
+	cnt := total - startIdx
+	if cnt > 4 {
+		cnt = 4
+	}
+	pkt[3] = uint8(cnt & 0x07)
+	pkt[8] = uint8(startIdx)
+	nameBySlot := make(map[int]string, 16)
+	for _, dp := range radioEnginePilots(eng) {
+		if dp.Callsign != "" {
+			nameBySlot[dp.SlotIndex] = dp.Callsign
+		}
+	}
+	if isRace {
+		rs := eng.RaceSnapshot()
+		for _, rp := range rs.Roster {
+			if rp.Callsign != "" {
+				nameBySlot[rp.SlotIndex] = rp.Callsign
+			}
+		}
+	} else {
+		pm := eng.PracticeSnapshot()
+		if sess := radioBFFDisplayPractice(&pm); sess != nil {
+			for _, pp := range sess.Pilots {
+				if pp.Callsign != "" {
+					nameBySlot[pp.SlotIndex] = pp.Callsign
+				}
+			}
+		}
+	}
+	for i := 0; i < cnt; i++ {
+		sl := snap.Pilots[startIdx+i].SlotIndex
+		base := 10 + i*11
+		pkt[base] = radioClampU8(sl)
+		radioPutFixedASCII(pkt[base+1:base+11], nameBySlot[sl])
 	}
 	return pkt
 }

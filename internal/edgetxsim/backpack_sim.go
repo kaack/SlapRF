@@ -62,7 +62,7 @@ func newSimBackpack() *SimBackpack {
 		serverPort:     8090,
 		connected:      true,
 		mode:           "practice",
-		traces:         []string{"#1 @2s SIM_BOOT SlapRF-Link 1.10", "#2 @3s WIFI_OK SlapRF-Field"},
+		traces:         []string{"#1 @2s SIM_BOOT SlapRF-Link v0.1.0", "#2 @3s WIFI_OK SlapRF-Field"},
 	}
 }
 
@@ -82,6 +82,33 @@ func (b *SimBackpack) isAuthedLocked(r *http.Request) bool {
 	return key != "" && strings.EqualFold(key, b.uidHex)
 }
 
+func (b *SimBackpack) mdnsHostLocked() string {
+	suf := ""
+	if len(b.apSsid) >= 4 {
+		tail := strings.TrimSpace(b.apSsid[len(b.apSsid)-4:])
+		if len(tail) == 4 {
+			ok := true
+			for i := 0; i < 4; i++ {
+				c := tail[i]
+				if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				suf = strings.ToLower(tail)
+			}
+		}
+	}
+	if suf == "" && len(b.uidHex) >= 4 {
+		suf = strings.ToLower(b.uidHex[len(b.uidHex)-4:])
+	}
+	if suf == "" {
+		suf = "9b0d"
+	}
+	return "slaprf-link-" + suf + ".local"
+}
+
 func (b *SimBackpack) statusMapLocked(authed bool) map[string]any {
 	ip := "192.168.1.28"
 	rssi := -62
@@ -92,13 +119,14 @@ func (b *SimBackpack) statusMapLocked(authed bool) map[string]any {
 		ssid = ""
 	}
 	out := map[string]any{
-		"version":        "SlapRF-Link 1.10 (Sim)",
+		"version":        "SlapRF-Link v0.1.0 (Sim)",
 		"uidSynced":      b.uidSynced,
 		"bindSeq":        b.bindSeq,
 		"syncPending":    false,
 		"adminUnlocked":  authed,
 		"apActive":       b.apActive,
 		"apSsid":         b.apSsid,
+		"mdnsHost":       b.mdnsHostLocked(),
 		"hasAuth":        b.authB64 != "",
 		"ssid":           ssid,
 		"savedCount":     len(b.savedNets),
@@ -418,6 +446,9 @@ func RegisterBackpackSimRoutes(mux *http.ServeMux, webDir string) *SimBackpack {
 				}
 				if body.UidHex != nil && len(*body.UidHex) == 12 {
 					bp.uidHex = strings.ToUpper(*body.UidHex)
+					if body.ApSsid == nil || *body.ApSsid == "" {
+						bp.apSsid = "SlapRF Link " + bp.uidHex[8:]
+					}
 				}
 			}
 		}

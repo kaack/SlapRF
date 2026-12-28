@@ -54,6 +54,23 @@ If you already built a WASM-free site directory, pass `-site <dir>` to skip rebu
 python3 .agents/skills/doc-screenshots/scripts/render_gatecam_reading_guide.py
 ```
 
+### Regenerate the SlapRF Link TX16S Radio Overlay Screenshots & Navigation Media
+
+`docs-site/static/images/slaprf-link-{pilot,director}-screen{,-dark}.jpg` renders live `3x` Retina EdgeTX Lua canvases inside the theme-matched vector TX16S consoles (`tx16s-console-light.svg` for Light, `tx16s-console.svg` for Dark):
+```bash
+go run .agents/skills/doc-screenshots/scripts/render_link_radio_screens.go
+```
+
+`docs-site/static/images/slaprf-link-navigation{,-dark}.gif` and `docs-site/static/images/slaprf-link-mono-navigation{,-dark}.png` render the animated TX16S two-level list navigation walkthrough and stacked `2x` Retina RadioMaster Boxer `128x64` focus comparison:
+```bash
+go run .agents/skills/doc-screenshots/scripts/render_link_navigation_media.go
+```
+
+`docs-site/static/images/slaprf-link-director-role-switch{,-dark}.gif` and `docs-site/static/images/slaprf-link-director-mono-switch{,-dark}.png` render the animated TX16S `DIR | PILOT` role-switching walkthrough and stacked `2x` Retina Boxer `DIR` vs `PILOT` comparison:
+```bash
+go run .agents/skills/doc-screenshots/scripts/render_link_director_media.go
+```
+
 ### Regenerate the Animated `README.md` Showcase GIFs
 
 All four Dark/Light `README.md` GIF pairs are generated deterministically at `2x` Retina and encoded with two-pass `ffmpeg` (`palettegen` + `paletteuse`), staying well below GitHub Camo's `10 MB` image proxy limit:

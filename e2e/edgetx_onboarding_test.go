@@ -84,10 +84,13 @@ func TestEdgeTX_OnboardingSignInAndResume(t *testing.T) {
 	rh.MilestoneScreenshot("j1-04-elrs-sync-complete")
 	rh.Tap("A", "SYNC_CONTINUE")
 
-	// 3. Step 2b: First-time unbound sign-in -> Create new pilot profile "Nova".
+	// 3. Step 2b: First-time unbound sign-in -> Create new pilot profile "Nova" -> confirm on Step 2.
 	rh.WaitForText("A", "No pilot profile linked yet")
 	rh.Tap("A", "CREATE_PROF")
 	rh.TypeKeyboard("A", "Nova")
+	rh.WaitForText("A", "Choose pilot profile (2/3)")
+	rh.AssertText("A", "CONTINUE AS NOVA")
+	rh.Tap("A", "CONTINUE")
 
 	// 4. Step 3: Auto-Role Event Picker shows active Practice for newly paired pilot Nova.
 	rh.WaitForText("A", "Friday Open Practice")
@@ -98,9 +101,10 @@ func TestEdgeTX_OnboardingSignInAndResume(t *testing.T) {
 	rh.WaitForHitbox("A", "MENU_MY_LAPS")
 	rh.MilestoneScreenshot("j1-06-practice-carousel-menu")
 
-	// Navigate into "My Practice" sub-screen, then reopen SlapRF.lua to guard against stale-screen flash!
+	// Navigate into "My Practice" sub-screen (header shows pilot callsign Nova), then reopen SlapRF.lua to guard against stale-screen flash!
 	rh.TapMenu("A", "MENU_MY_LAPS")
-	rh.WaitForText("A", "My Practice")
+	rh.WaitForText("A", "Nova")
+	rh.AssertText("A", "LAST LAP")
 
 	reopen := rh.ReopenApp("A")
 	if !reopen.Reopened {

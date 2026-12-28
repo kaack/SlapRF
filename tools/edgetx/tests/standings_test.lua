@@ -98,7 +98,7 @@ test("Color Standings renders Laps-style columns and Eliminated / Below Cutoff z
   assertNotContains(rdStdDrawn, "YOU", "rd_color Standings must not highlight self with YOU pill")
 end)
 
-test("Monochrome rp_mono and rd_mono show ELIMINATED on My Race and ELIM/CUTOFF cutline on Standings", function()
+test("Monochrome mr_run/mr_qst and mrd_cfg show ELIMINATED on My Race and ELIM/CUTOFF cutline on Standings", function()
   LCD_W, LCD_H = 128, 64
   lcd.RGB = nil
   local sampleRows = {
@@ -108,8 +108,9 @@ test("Monochrome rp_mono and rd_mono show ELIMINATED on My Race and ELIM/CUTOFF 
     { rank = 6, name = "Din",    pbCs = 1380, metricCs = 4200 },
   }
 
-  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_mono.lua"))()
-  rp.init({ unified = true, mySlot = 9, myName = "OneEye" })
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  rp.init({ page = "mr_run", mySlot = 9, myName = "OneEye" })
+  for _ = 1, 4 do nowTick = nowTick + 5; rp.run(0) end
   local mainPkt = {}
   for i = 1, 56 do mainPkt[i] = 0 end
   mainPkt[1], mainPkt[2], mainPkt[3], mainPkt[4] = 0xEA, 0xCE, 0x53, 0x17
@@ -118,14 +119,15 @@ test("Monochrome rp_mono and rd_mono show ELIMINATED on My Race and ELIM/CUTOFF 
   nowTick = nowTick + 20
   rp.run(0)
   local myRaceMono = captureDrawText(function() rp.run(EVT_VIRTUAL_ENTER) end)
-  assertContains(myRaceMono, "ELIMINATED", "rp_mono My Race must show ELIMINATED instead of NOT SEATED YET")
-  assertNotContains(myRaceMono, "NOT SEATED YET", "rp_mono My Race must not show NOT SEATED YET when eliminated")
+  assertContains(myRaceMono, "ELIMINATED", "mr_run My Race must show ELIMINATED instead of NOT SEATED YET")
+  assertNotContains(myRaceMono, "NOT SEATED YET", "mr_run My Race must not show NOT SEATED YET when eliminated")
 
-  -- Back to menu -> Standings (row 3)
+  -- Back to menu -> Standings (row 3 -> transitions to mr_qst)
   rp.run(EVT_VIRTUAL_EXIT)
   rp.run(EVT_VIRTUAL_NEXT)
   rp.run(EVT_VIRTUAL_NEXT)
   rp.run(EVT_VIRTUAL_ENTER)
+  for _ = 1, 4 do nowTick = nowTick + 5; rp.run(0) end
   rxQueue[#rxQueue + 1] = makeStatsFrame(4, false, 10, 3, sampleRows)
   nowTick = nowTick + 20
   local invTextCount = 0
@@ -136,17 +138,18 @@ test("Monochrome rp_mono and rd_mono show ELIMINATED on My Race and ELIM/CUTOFF 
   end
   local monoElim = captureDrawText(function() rp.run(0) end)
   lcd.drawText = origDrawText
-  assertContains(monoElim, "ELIM", "rp_mono Bracket Standings must draw ELIM cutline")
-  assertEq(invTextCount, 0, "rp_mono Standings must not invert self row")
+  assertContains(monoElim, "ELIM", "mr_qst Bracket Standings must draw ELIM cutline")
+  assertEq(invTextCount, 0, "mr_qst Standings must not invert self row")
 
   rxQueue[#rxQueue + 1] = makeStatsFrame(4, true, 10, 3, sampleRows)
   nowTick = nowTick + 20
   local monoCut = captureDrawText(function() rp.run(0) end)
-  assertContains(monoCut, "CUTOFF", "rp_mono Qualifier Standings must draw CUTOFF cutline")
+  assertContains(monoCut, "CUTOFF", "mr_qst Qualifier Standings must draw CUTOFF cutline")
 
-  -- Race Director Mono (rd_mono) Standings (row 6: Track, Pilots, Run, Schedule, Review, Standings)
-  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
-  rd.init({ unified = true, mySlot = 1, myName = "FAERRY" })
+  -- Race Director Mono (mrd_menu -> mrd_cfg tab 11) Standings
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  rd.init({ page = "mrd_menu", mySlot = 1, myName = "FAERRY", canDirect = true })
+  for _ = 1, 4 do nowTick = nowTick + 5; rd.run(0) end
   local runPkt = {}
   for i = 1, 56 do runPkt[i] = 0 end
   runPkt[1], runPkt[2], runPkt[3], runPkt[4] = 0xEA, 0xCE, 0x53, 0x11
@@ -154,11 +157,12 @@ test("Monochrome rp_mono and rd_mono show ELIMINATED on My Race and ELIM/CUTOFF 
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
   nowTick = nowTick + 20
   rd.run(0)
-  for _ = 1, 5 do rd.run(EVT_VIRTUAL_NEXT) end
+  for _ = 1, 6 do rd.run(EVT_VIRTUAL_NEXT) end
   rd.run(EVT_VIRTUAL_ENTER)
+  for _ = 1, 4 do nowTick = nowTick + 5; rd.run(0) end
   rxQueue[#rxQueue + 1] = makeStatsFrame(4, false, 10, 3, sampleRows)
   nowTick = nowTick + 20
   local rdMonoStd = captureDrawText(function() rd.run(0) end)
-  assertContains(rdMonoStd, "STANDINGS", "rd_mono must have STANDINGS page")
-  assertContains(rdMonoStd, "ELIM", "rd_mono Standings must draw ELIM cutline")
+  assertContains(rdMonoStd, "STANDINGS", "mrd_cfg must have STANDINGS page")
+  assertContains(rdMonoStd, "ELIM", "mrd_cfg Standings must draw ELIM cutline")
 end)

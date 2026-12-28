@@ -155,9 +155,18 @@ type Server struct {
 	radioRaceRosterScope  map[string]uint8 // 0=all, 1=in, 2=free, 3=out
 	radioRaceQueueFilter  map[string]string
 	radioRaceQueueScope   map[string]uint8 // 0=all, 1=queued, 2=flying, 3=away
-	radioReviewHeatByID   map[string]string
-	radioReviewWinPage    map[string]uint8
-	radioPracLapPilot     map[string]int
+	radioReviewHeatByID        map[string]string
+	radioReviewWinPage         map[string]uint8
+	radioPracLapPilot          map[string]int
+	radioDirRaceByID           map[string]string
+	radioDirPracByID           map[string]string
+	radioInDirView             map[string]bool
+	radioPracReviewSlot        map[string]int
+	radioPracReviewWinPage     map[string]uint8
+	radioPracReviewWinCrossIDs map[string][]uint64
+
+	pracTraceMu    sync.Mutex
+	pracTraceCache *practiceSessionTraceCache
 }
 
 // NewServer creates the request router with separate simulation and real-world engines.

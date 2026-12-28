@@ -354,3 +354,43 @@ func TestRadioLinkConfigRolesAndArmedNoticeSafety(t *testing.T) {
 		t.Fatalf("expected displaced 127.0.0.1 sim to receive Page 0x20 kind=3 kick-out, got page=0x%02X kind=%d", simKickedPkt[1], simKickedPkt[3])
 	}
 }
+
+func TestRadioLinkRecordsMdnsHostFromHeader(t *testing.T) {
+	simEng := tracker.NewRealEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	sim.SetRunning(false)
+	srv := api.NewServer(simEng, sim, laprf.NewServer(simEng), simEng)
+	h := srv.Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x11&o=0", nil)
+	req.RemoteAddr = "192.168.1.44:51234"
+	req.Header.Set("X-SlapRF-UID", "44F381E29B0D")
+	req.Header.Set("X-SlapRF-Host", "SLAPRF-LINK-9B0D.LOCAL")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/radio/frame = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	snapRec := reqJSON(t, h, http.MethodGet, "/v1/radio-link", nil)
+	var snap domain.RadioLinkSnapshot
+	if err := json.Unmarshal(snapRec.Body.Bytes(), &snap); err != nil {
+		t.Fatalf("decode /v1/radio-link: %v", err)
+	}
+	var found *domain.RadioHandsetSession
+	for i := range snap.Sessions {
+		if snap.Sessions[i].UID == "44F381E29B0D" {
+			found = &snap.Sessions[i]
+			break
+		}
+	}
+	if found == nil {
+		t.Fatalf("expected session 44F381E29B0D in RadioLinkSnapshot")
+	}
+	if found.MdnsHost != "slaprf-link-9b0d.local" {
+		t.Fatalf("expected mdnsHost %q, got %q", "slaprf-link-9b0d.local", found.MdnsHost)
+	}
+	if found.RemoteIP != "192.168.1.44" {
+		t.Fatalf("expected remoteIp %q, got %q", "192.168.1.44", found.RemoteIP)
+	}
+}

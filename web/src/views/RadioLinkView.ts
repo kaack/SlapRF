@@ -27,6 +27,27 @@ interface FleetRow {
   armed: boolean;
   isDirector: boolean;
   remoteAddr: string;
+  mdnsHost: string;
+}
+
+function formatPortalHref(hostOrIp: string): string {
+  const clean = (hostOrIp || "").trim();
+  if (!clean || clean === "—" || clean.toLowerCase() === "sim") return "";
+  if (!/^[a-z0-9.:-]+$/i.test(clean)) return "";
+  if (clean.includes(":") && !clean.startsWith("[")) {
+    return `http://[${clean}]`;
+  }
+  return `http://${clean}`;
+}
+
+function renderPortalEndpointHtml(hostOrIp: string, online: boolean): string {
+  const clean = (hostOrIp || "").trim();
+  if (!clean) return "";
+  const href = online ? formatPortalHref(clean) : "";
+  if (!href) {
+    return `<span class="rl-link-meta mono">${esc(clean)}</span>`;
+  }
+  return `<a class="rl-link-anchor mono" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(clean)} web portal">${esc(clean)}</a>`;
 }
 
 function resolveKnownChannelCode(pilot?: PilotSlot, fallbackCode?: string): string {
@@ -201,6 +222,7 @@ export class RadioLinkView extends Component {
         armed: Boolean(s.online && s.armed),
         isDirector: Boolean(s.isDirector || this.isPilotAnyEventDirector(slot, cleanUid)),
         remoteAddr: (s.remoteIp || "").trim(),
+        mdnsHost: (s.mdnsHost || "").trim().toLowerCase(),
       });
     };
 
@@ -223,6 +245,7 @@ export class RadioLinkView extends Component {
         armed: false,
         isDirector: this.isPilotAnyEventDirector(p.slotIndex, cleanUid),
         remoteAddr: "",
+        mdnsHost: "",
       });
     }
 
@@ -250,7 +273,7 @@ export class RadioLinkView extends Component {
       rows
         .map(
           (r) =>
-            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.channelCode}:${r.remoteAddr}:${r.isDirector ? 1 : 0}`
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.channelCode}:${r.remoteAddr}:${r.mdnsHost}:${r.isDirector ? 1 : 0}`
         )
         .join("|"),
       this.store.pilots.map((p) => `${p.slotIndex}:${p.callsign}:${p.elrsRadioUid ?? ""}`).join("|"),
@@ -560,11 +583,20 @@ export class RadioLinkView extends Component {
               ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
               ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
             </div>
-            <div class="pilot-dir-mobile-editor-head-actions">
-              ${r.remoteAddr ? `<span class="rl-link-meta mono">${esc(r.remoteAddr)}</span>` : ""}
+            <div class="pilot-dir-mobile-editor-head-actions" data-rl-ip="${esc(`${r.online ? 1 : 0}:${r.remoteAddr}`)}">
+              ${r.remoteAddr ? renderPortalEndpointHtml(r.remoteAddr, r.online) : ""}
             </div>
           </div>
           <div class="pilot-dir-mobile-grid">
+            <div class="rl-drawer-uid-row" data-rl-drawer-portal-row ${r.mdnsHost ? "" : "hidden"}>
+              <div class="rl-drawer-uid-meta">
+                <div class="rl-drawer-uid-label">Web portal</div>
+                <div class="rl-drawer-uid-desc">Backpack Wi-Fi settings</div>
+              </div>
+              <span class="rl-drawer-uid-val" data-rl-drawer-portal>${
+                r.mdnsHost ? renderPortalEndpointHtml(r.mdnsHost, r.online) : "—"
+              }</span>
+            </div>
             <div class="rl-drawer-uid-row" data-rl-drawer-uid-row>
               <div class="rl-drawer-uid-meta">
                 <div class="rl-drawer-uid-label">Handset UID</div>
@@ -639,10 +671,22 @@ export class RadioLinkView extends Component {
 
     const headActions = overlay.querySelector<HTMLElement>(".pilot-dir-mobile-editor-head-actions");
     if (headActions) {
-      const nextIpHtml = r.remoteAddr ? `<span class="rl-link-meta mono">${esc(r.remoteAddr)}</span>` : "";
-      if (headActions.dataset.rlIp !== r.remoteAddr) {
-        headActions.dataset.rlIp = r.remoteAddr;
+      const nextIpSig = `${r.online ? 1 : 0}:${r.remoteAddr}`;
+      const nextIpHtml = r.remoteAddr ? renderPortalEndpointHtml(r.remoteAddr, r.online) : "";
+      if (headActions.dataset.rlIp !== nextIpSig) {
+        headActions.dataset.rlIp = nextIpSig;
         headActions.innerHTML = nextIpHtml;
+      }
+    }
+
+    const portalRow = overlay.querySelector<HTMLElement>("[data-rl-drawer-portal-row]");
+    const portalVal = overlay.querySelector<HTMLElement>("[data-rl-drawer-portal]");
+    if (portalRow && portalVal) {
+      portalRow.hidden = !r.mdnsHost;
+      const nextPortalSig = `${r.online ? 1 : 0}:${r.mdnsHost}`;
+      if (portalVal.dataset.rlPortalSig !== nextPortalSig) {
+        portalVal.dataset.rlPortalSig = nextPortalSig;
+        portalVal.innerHTML = r.mdnsHost ? renderPortalEndpointHtml(r.mdnsHost, r.online) : "—";
       }
     }
 
@@ -703,9 +747,23 @@ export class RadioLinkView extends Component {
       </div>`;
   }
 
+  private renderDesktopLinkCell(r: FleetRow): string {
+    const parts: string[] = [];
+    if (r.mdnsHost) {
+      parts.push(renderPortalEndpointHtml(r.mdnsHost, r.online));
+    }
+    if (r.remoteAddr && r.remoteAddr.toLowerCase() !== r.mdnsHost) {
+      parts.push(renderPortalEndpointHtml(r.remoteAddr, r.online));
+    }
+    if (parts.length === 0) {
+      return `<span class="rl-link-meta mono">—</span>`;
+    }
+    return parts.join(`<span class="rl-link-sep" aria-hidden="true">·</span>`);
+  }
+
   private renderDesktopTableInner(rows: FleetRow[]): string {
     if (rows.length === 0) {
-      return `<div class="empty">No EdgeTX handsets have connected yet. Pair a pilot radio UID in Pilots or open SlapRF Link on venue Wi-Fi.</div>`;
+      return `<div class="empty">No EdgeTX handsets have connected yet. Pair a pilot radio UID in Pilots or open SlapRF Link on local Wi-Fi.</div>`;
     }
     return `
       <div class="table-scroll rl-desktop-table">
@@ -741,9 +799,7 @@ export class RadioLinkView extends Component {
                     </td>
                     <td class="rl-col-uid">${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
                     <td>
-                      <div class="rl-link-cell">
-                        <span class="rl-link-meta mono">${esc(r.remoteAddr || "—")}</span>
-                      </div>
+                      <div class="rl-link-cell">${this.renderDesktopLinkCell(r)}</div>
                     </td>
                     <td class="rl-col-actions">
                       <div class="rl-row-actions">

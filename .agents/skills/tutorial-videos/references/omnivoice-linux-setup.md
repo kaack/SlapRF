@@ -89,7 +89,9 @@ for name, info in manifest["voices"].items():
         voice_clone_prompt=vcp,
         normalize_text=False,
     )
-    arr = out[0].squeeze().cpu().numpy()
+    arr = out[0].squeeze()
+    if hasattr(arr, "cpu"):
+        arr = arr.cpu().numpy()
     sf.write(f"/tmp/verify-{name}.wav", arr, getattr(model, "sampling_rate", 24000))
     print(f"Verified character '{name}' -> /tmp/verify-{name}.wav ({len(arr)/24000:.2f}s)")
 PY
@@ -115,18 +117,33 @@ To guarantee **100% consistent timbre from video to video**:
      go run ./cmd/build-tutorials -out ./_tutorials -id open-qualifier -tts-provider omnivoice -omnivoice-character fola -update-timestamps
      ```
    - **Solo `orus` video**: Pass `-omnivoice-character orus` on the CLI, or set `"voice": "orus"` at the top level of `tutorials/<id>/video.json`.
-   - **Two-host dialogue in one video**: Set `"voice": "fola"` and `"voice": "orus"` on alternating objects in `steps[].beats[]` inside `video.json` — the daemon switches preloaded `voice_clone_prompt`s per beat with zero reload latency.
-4. **Inline Pronunciation Hints (`{word|spoken}`)**:
-   - Author pronunciation hints in `video.json` as `{word|spoken}` using a phonetic respelling (for example `{live|lyve}` so real-time *"live on-device"* is pronounced `/laɪv/` rather than *"leave"*, `{read|red}`, or `{SlapRF|Slap R F}`) or CMU ARPAbet (`{bass|B EY1 S}`).
-   - `prepareNarrationForOmniVoice` expands `{word|spoken}` before hashing `/tmp/slaprf-tts-cache/` keys (and automatically maps standalone `live` -> `lyve` and `on-device` -> `on device`), while `tutorialspec.StripPronunciationHints` preserves clean human display text (`word`) in `web/src/data/tutorials.json`, `docs-site/data/tutorials.json`, and `edge-tts`.
+   - **Two-host dialogue in one video**: Set `"voice": "fola"` and `"voice": "orus"` on alternating objects in `steps[].beats[]` inside `video.json`; the daemon switches preloaded `voice_clone_prompt`s per beat with zero reload latency.
+4. **FPV Technical Pronunciation Cookbook (CMU ARPAbet & Respelling Rules)**:
+   - OmniVoice supports two complementary ways to control pronunciation:
+     1. **Single-bracket CMU ARPAbet (`[PHONEME1 PHONEME2 ...]`)**: Forces exact phonemes as **one continuous prosodic word** with stress digits (`1` = primary stress, `2` = secondary stress, `0` = unstressed/reduced vowel so rapid acronyms glide together instead of sounding spelled out). Use a single `[...]` bracket when two morphemes join cleanly across consonants (like `EdgeTX` -> `[EH1 JH T IY2 EH2 K S]`), and keep a stem outside `[...]` when a final `S` + initial vowel inside one bracket would resyllabify (like `Express` + `LRS` -> `Express [EH1 L AA1 R EH1 S]` on studio voices, or `Express-L-R-S` / `E-L-R-S` on human voice clones).
+     2. **Hyphenated / spaced letter respellings or inline `{word|spoken}` hints**: Use `{word|spoken}` in `video.json` so `tutorialspec.StripPronunciationHints` keeps clean display spelling (`word`) in `web/src/data/tutorials.json` and `docs-site/data/tutorials.json` while `prepareNarrationForOmniVoice` feeds `spoken` (or `[ARPAbet]`) to OmniVoice.
+   - **Canonical Pronunciations Built Into `cmd/build-tutorials` (`prepareNarrationForOmniVoice` & `clean_for_speech`)**:
+
+     | Term in `video.json` | Raw TTS Failure Mode | Exact OmniVoice Expansion | Why It Works |
+     | :--- | :--- | :--- | :--- |
+     | `ELRS` *(always prefer `ELRS` over `ExpressLRS` in scripts)* | Raw `ELRS` slurs as *"elmers"*, `E-L-R-S` sounds choppy on studio voices, and `[EH1 L ...]` omits the `"EE"` (`IY`) vowel and says *"L-R-S"* | `[IY2 EH0 L AA0 R EH1 S]` *(studio `fola`/`orus`)* / `E-L-R-S` *(human voice clone `-omnivoice-ref`)* | Letter `E` is `IY2` (not `EH`); `[IY2 EH0 L AA0 R EH1 S]` fuses `"ee-el-ar-ESS"` into one smooth natural acronym word (`ExpressLRS` also maps here automatically) |
+     | `EdgeTX` | Says *"Edge Tee Text"* (`"Edge T X"`) or three separate words (`"Edge Tee Ex"`) | `[EH1 JH T IY2 EH2 K S]` | Single `[...]` span fuses `Edge` + `TX` (`JH + T` has no vowel resyllabification) into one crisp word without trailing *"Text"* |
+     | `RSSI` | Reads as word *"rissy"* (`rssi`) or slow spaced letters | `R-S-S-I` | Hyphenated uppercase `R-S-S-I` cues fast natural acronym prosody (`"ar-ess-ess-eye"`) without word-boundary gaps |
+     | `SlapRF Link` | Unnatural mid-brand pause when comma-separated | `Slap R F Link` | Keep `Slap R F` and `Link` adjacent with zero punctuation so they flow together like *"Google Chrome"* |
+     | `{SYS\|system}` | Raw `SYS` sounds like *"U-wise"* or *"sis"* | `system` | Always author `{SYS\|system} button` in `video.json` |
+     | `live` / `{live\|lyve}` | Heteronym misread as verb *"leave"* | `lyve` | Built-in regex rewrites standalone `live` -> `lyve` |
+
+   - **Important ARPAbet Adjacency Rule**: Never place two `[...]` ARPAbet blocks directly adjacent with only whitespace between them (for example `"[EH0 K S ...] [EH1 JH ...]"` from `"ExpressLRS EdgeTX"`), which can cause zero-shot voice clones to stutter at the bracket boundary. Always keep at least one plain English word between them (for example, *"your EdgeTX radio running ExpressLRS"*).
 
 ---
 
-## 5. Cloning / Adding a New Character Voice Sample
+## 5. Cloning / Adding a New Character or Human Voice Clone (`-omnivoice-ref`)
 
-If you ever want to add another narrator character (or replace a reference clip from a clean recording):
+If you ever want to add another narrator character or narrate a video with a real human voice clone (`-omnivoice-ref` + `-omnivoice-ref-text`):
 
-1. **Capture or extract a clean 5–10 second solo speech sample** free of background music, room echo, clipping, or crosstalk.
+1. **Use an authentic conversational speech sample (never warm-up pangrams!)**:
+   - Capture or slice an **8-12 second** natural conversational intro clip (for example, *"Hey everyone, in this video I want to show you..."*) free of background music, echo, or clipping.
+   - **Critical pitfall**: Never include stiff pangrams (*"The quick brown fox jumps over the lazy dog"*) in the reference WAV, and **never pass a mismatched or approximate `-omnivoice-ref-text`**. Even a minor transcript mismatch causes OmniVoice to distort the speaker's accent or hallucinate garbled syllables at the start of generated clips.
 2. **Normalize to `24 kHz` 16-bit mono PCM WAV** with gentle leading/trailing silence trim using `ffmpeg`:
    ```bash
    ffmpeg -y -i raw_sample.wav \
@@ -134,7 +151,6 @@ If you ever want to add another narrator character (or replace a reference clip 
      -ar 24000 -ac 1 -c:a pcm_s16le \
      assets/voices/<character>.wav
    ```
-   *(Optional Consistency Anchor Trick: Once you find a take you love, have OmniVoice speak the canonical `manifest.json` `refText` once using that `voice_clone_prompt` with `torch.manual_seed(42)` and save that clean 6–7s output as `assets/voices/<character>.wav` so all characters share identical recording level, sample rate, and `refText` alignment.)*
-3. **Register the character in `assets/voices/manifest.json`**:
-   - Add an entry under `"voices"` with `"file": "<character>.wav"`, `"gender"`, `"description"`, and `"refText"` (if different from the top-level `refText`, write the **exact verbatim transcript** spoken in `<character>.wav`, spelling `"SlapRF"` as `"Slap R F"` if pronounced letter-by-letter).
-4. **Test a quick preview** with `-omnivoice-character <character>` (or one-off `-omnivoice-ref-audio /path/to/sample.wav -omnivoice-ref-text "Exact transcript..."` before committing to `assets/voices/`).
+3. **Register in `assets/voices/manifest.json` or pass via `-omnivoice-ref`**:
+   - For a reusable character, add an entry under `"voices"` in `assets/voices/manifest.json` with `"file"`, `"gender"`, `"description"`, and exact `"refText"`.
+   - For a standalone video narrated with a human voice clone, pass `-omnivoice-ref /path/to/ref_11s.wav -omnivoice-ref-text "Exact verbatim transcript..."` (note the flag name is `-omnivoice-ref`, not `-omnivoice-ref-audio`).

@@ -15,7 +15,7 @@ func TestLingeringIndoorPassFlashesOpcodeCrossImmediatelyBeforeLapCompletes(t *t
 		return true
 	})
 
-	// Bind the Start/Finish gate to Timer 1 and configure Pilot #4 (Tomy) with 0% Indoor Whoop thresholds.
+	// Bind the Start/Finish gate to Timer 1 and configure Pilot #4 (Tony) with 0% Indoor Whoop thresholds.
 	pilots, gates, _, _, _ := e.StateSnapshot()
 	var sfGate domain.TrackGate
 	for _, g := range gates {
@@ -38,7 +38,7 @@ func TestLingeringIndoorPassFlashesOpcodeCrossImmediatelyBeforeLapCompletes(t *t
 
 	for _, p := range pilots {
 		if p.SlotIndex == 4 {
-			p.Callsign = "Tomy"
+			p.Callsign = "Tony"
 			p.Enabled = true
 			p.Band = domain.BandRaceband
 			p.Channel = 7

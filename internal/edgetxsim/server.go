@@ -97,10 +97,16 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	}
 	if webStylesDir != "" {
 		if info, statErr := os.Stat(webStylesDir); statErr == nil && info.IsDir() {
-			stylesFS := http.StripPrefix("/slaprf-styles/", http.FileServer(http.Dir(webStylesDir)))
+			rawStyles := http.FileServer(http.Dir(webStylesDir))
+			slaprfStylesFS := http.StripPrefix("/slaprf-styles/", rawStyles)
 			mux.HandleFunc("/slaprf-styles/", func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Cache-Control", "no-store")
-				stylesFS.ServeHTTP(w, r)
+				slaprfStylesFS.ServeHTTP(w, r)
+			})
+			rootStylesFS := http.StripPrefix("/styles/", rawStyles)
+			mux.HandleFunc("/styles/", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "no-store")
+				rootStylesFS.ServeHTTP(w, r)
 			})
 		}
 	}
@@ -144,7 +150,7 @@ func proxyToSlapRF(w http.ResponseWriter, r *http.Request, client *http.Client, 
 		return
 	}
 
-	for _, hdr := range []string{"Accept", "Content-Type", "X-SlapRF-UID", "Authorization"} {
+	for _, hdr := range []string{"Accept", "Content-Type", "X-SlapRF-UID", "X-SlapRF-Host", "Authorization"} {
 		if v := r.Header.Get(hdr); v != "" {
 			req.Header.Set(hdr, v)
 		}
@@ -199,6 +205,12 @@ func loadScriptsFromDirOrEmbed(dir string) ([]edgetx.ScriptAsset, error) {
 		}
 	}
 	return edgetx.LoadScripts(), nil
+}
+
+// LoadSupportModulesWithHires loads all EdgeTX support Lua modules and PNG bitmaps,
+// overlaying 3x Retina PNG sprites from assetsDir/hires_img (or subFS/hires_img) when present.
+func LoadSupportModulesWithHires(dir, assetsDir string, subFS fs.FS) map[string]string {
+	return loadSupportModulesFromDirOrEmbed(dir, assetsDir, subFS)
 }
 
 func loadSupportModulesFromDirOrEmbed(dir, assetsDir string, subFS fs.FS) map[string]string {

@@ -152,7 +152,7 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 	snap := LiveStartGateSignalsSnapshot{
 		ScaleMode: scaleMode,
 		IsRace:    isRace,
-		IsSolo:    soloIdx >= 0 && soloIdx < 4,
+		IsSolo:    soloIdx >= 0 && soloIdx < 8,
 		SoloIdx:   soloIdx,
 		EnterDbm:  -62.0,
 		ExitDbm:   -72.0,
@@ -181,15 +181,15 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 		}
 	}
 
-	// Resolve up to 4 displayed pilots (ordered for stable trace colors & scope pills).
+	// Resolve up to 8 displayed pilots (active heat seats in Race, checked-in on-track pilots in Practice).
 	pilotBySlot := make(map[int]int, len(e.pilots))
 	for i, p := range e.pilots {
 		pilotBySlot[p.SlotIndex] = i
 	}
 	var chosenPos []int
-	seenSlot := make(map[int]bool, 4)
+	seenSlot := make(map[int]bool, 8)
 	addSlot := func(slotIdx int) {
-		if len(chosenPos) >= 4 || slotIdx <= 0 || seenSlot[slotIdx] {
+		if len(chosenPos) >= 8 || slotIdx <= 0 || seenSlot[slotIdx] {
 			return
 		}
 		if pos, ok := pilotBySlot[slotIdx]; ok {
@@ -220,25 +220,33 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 				}
 			}
 		}
-	} else if !isRace && e.practiceState.ActiveSessionID != "" {
-		for _, sess := range e.practiceState.Sessions {
-			if sess.SessionID == e.practiceState.ActiveSessionID {
-				for _, p := range sess.Pilots {
-					if p.Channel > 0 {
-						addSlot(p.SlotIndex)
+	} else if !isRace {
+		targetSessID := e.practiceState.ActiveSessionID
+		if targetSessID == "" {
+			targetSessID = e.practiceState.SelectedSessionID
+		}
+		if targetSessID != "" {
+			for _, sess := range e.practiceState.Sessions {
+				if sess.SessionID == targetSessID {
+					for _, p := range sess.Pilots {
+						if p.Channel > 0 {
+							addSlot(p.SlotIndex)
+						}
 					}
+					break
 				}
-				break
 			}
 		}
 	}
-	// Fallback: fill remaining slots with enabled directory pilots on active channels.
-	for _, p := range e.pilots {
-		if len(chosenPos) >= 4 {
-			break
-		}
-		if p.Enabled && p.Channel > 0 {
-			addSlot(p.SlotIndex)
+	// Fallback only when no active/selected Race heat or Practice session has active pilots.
+	if len(chosenPos) == 0 {
+		for _, p := range e.pilots {
+			if len(chosenPos) >= 8 {
+				break
+			}
+			if p.Enabled && p.Channel > 0 {
+				addSlot(p.SlotIndex)
+			}
 		}
 	}
 
@@ -250,6 +258,8 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 	maxPerPilot := 11
 	if snap.IsSolo {
 		maxPerPilot = 44
+	} else if soloIdx == -2 {
+		maxPerPilot = 25 // 2.5s window for Spectrum live level + peak-hold
 	}
 	avail := 0
 	if ring != nil {
@@ -296,8 +306,11 @@ func (e *Engine) LiveStartGateSignals(isRace bool, soloIdx int) LiveStartGateSig
 			ExitDbm:   exit,
 			Custom:    isCustom,
 		}
-		if sfGate != nil && pos < domain.MaxPilotPoolSize && sfGate.LastRSSI[pos] >= enter {
-			lp.Above = true
+		if sfGate != nil && pos < domain.MaxPilotPoolSize {
+			last := sfGate.LastRSSI[pos]
+			if (scaleMode != SignalScaleDbm || last < 0) && last >= enter {
+				lp.Above = true
+			}
 		}
 		wantSamples := !snap.IsSolo || idx == snap.SoloIdx
 		if wantSamples && ring != nil && avail > 0 && pos < domain.MaxPilotPoolSize {

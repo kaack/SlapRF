@@ -148,6 +148,13 @@ func TestPreSetupInterpolationAndPublicCatalogStripping(t *testing.T) {
 				ID:      "cta-demo",
 				Title:   "Chase the Ace",
 				Summary: "Run {live|L AY1 V} heats in under one {millisecond|M IH1 L IH0 S EH2 K AH0 N D}.",
+				RadioOverlay: &tutorialspec.RadioOverlaySpec{
+					Script:       "SlapRF_RaceDir.lua",
+					UID:          "44F381E29B0D",
+					Label:        "TX16S · Race Director",
+					Corner:       "bottom-right",
+					InitialState: "docked",
+				},
 				PreSetup: &tutorialspec.PreSetupSpec{
 					StartHash: "#/races",
 					APICalls: []tutorialspec.PreSetupAPICall{
@@ -173,8 +180,8 @@ func TestPreSetupInterpolationAndPublicCatalogStripping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MarshalPrettyJSON(pub): %v", err)
 	}
-	if bytes.Contains(pubBytes, []byte("preSetup")) || bytes.Contains(pubBytes, []byte("Valkyrie")) {
-		t.Fatalf("expected preSetup to be stripped from PublicCatalog, got:\n%s", string(pubBytes))
+	if bytes.Contains(pubBytes, []byte("preSetup")) || bytes.Contains(pubBytes, []byte("Valkyrie")) || bytes.Contains(pubBytes, []byte("radioOverlay")) || bytes.Contains(pubBytes, []byte("SlapRF_RaceDir.lua")) {
+		t.Fatalf("expected preSetup and radioOverlay to be stripped from PublicCatalog, got:\n%s", string(pubBytes))
 	}
 }
 

@@ -68,6 +68,18 @@ func main() {
 	if err := os.MkdirAll(fwDir, 0o755); err != nil {
 		log.Fatalf("[build-docs] mkdir %s: %v", fwDir, err)
 	}
+	elrsTargetsSrc := filepath.Join(*webDir, "firmware", firmware.ElrsTxTargetsFilename)
+	if _, err := os.Stat(elrsTargetsSrc); err == nil {
+		mustCopy(elrsTargetsSrc, filepath.Join(fwDir, firmware.ElrsTxTargetsFilename))
+	}
+	edgetxDir := filepath.Join(filepath.Dir(*webDir), "tools", "edgetx")
+	if luaJSON, err := firmware.BuildEdgeTXLuaBundleJSON(edgetxDir); err == nil {
+		luaDst := filepath.Join(fwDir, firmware.EdgeTXLuaBundleFilename)
+		if err := os.WriteFile(luaDst, luaJSON, 0o644); err != nil {
+			log.Fatalf("[build-docs] write %s: %v", luaDst, err)
+		}
+		log.Printf("[build-docs] Staged %s (%d bytes)", firmware.EdgeTXLuaBundleFilename, len(luaJSON))
+	}
 	_ = os.RemoveAll(modelsDir)
 	if err := os.MkdirAll(modelsDir, 0o755); err != nil {
 		log.Fatalf("[build-docs] mkdir %s: %v", modelsDir, err)
@@ -192,15 +204,6 @@ func main() {
 				mustCopy(optSrc, filepath.Join(fwDir, optName))
 				log.Printf("[build-docs] Staged %s", optName)
 			}
-		}
-
-		edgetxDir := filepath.Join(filepath.Dir(*webDir), "tools", "edgetx")
-		if luaJSON, err := firmware.BuildEdgeTXLuaBundleJSON(edgetxDir); err == nil {
-			luaDst := filepath.Join(fwDir, firmware.EdgeTXLuaBundleFilename)
-			if err := os.WriteFile(luaDst, luaJSON, 0o644); err != nil {
-				log.Fatalf("[build-docs] write %s: %v", luaDst, err)
-			}
-			log.Printf("[build-docs] Staged %s (%d bytes)", firmware.EdgeTXLuaBundleFilename, len(luaJSON))
 		}
 	}
 

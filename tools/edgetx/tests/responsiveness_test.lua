@@ -713,15 +713,15 @@ test("Unified SlapRF.lua preloads shared UI + boot during splash and caches acti
     assertEq(#loadCalls, 0, "Tick 0 (stage 0) must flush clean screen before any blocking SD loadScript()")
     assertTrue(tick0.pixels >= 480 * 272, "Tick 0 (stage 0) must wipe full 480x272 framebuffer")
 
-    -- Step through the inline LUA_HOOKCOUNT-safe splash preload pipeline (stages 1..9 + init tick)
-    for step = 1, 10 do
-      nowTick = nowTick + 4
+    -- Step through the inline LUA_HOOKCOUNT-safe splash preload pipeline (ldr_color + stages 1..14 + init tick)
+    for step = 1, 18 do
+      nowTick = nowTick + 12
       local m = measureLcdOps(function() app.run(0, nil) end)
       assertTrue(m.lvgl <= 135, "Splash batch-load frame " .. tostring(step) .. " exceeded watchdog LVGL budget: " .. tostring(m.lvgl))
     end
 
-    -- Shared UI modules (ui_prim, ui_net, ui_laps, ui_sig) + boot_color = 5 modules preloaded at splash (keeps GC lean!)
-    assertEq(#loadCalls, 5, "Expected 5 shared+boot Color modules preloaded during splash, got " .. tostring(#loadCalls))
+    -- Color loader (ldr_color) + shared UI modules (ui_prim, ui_net, ui_laps, ui_sig) + boot_color = 6 modules preloaded at splash
+    assertEq(#loadCalls, 6, "Expected 6 ldr+shared+boot Color modules preloaded during splash, got " .. tostring(#loadCalls))
     loadCalls = {}
 
     -- Feed connected BP Wi-Fi ("OpenTrack") -> join -> BP link (flags 0x81 = serverKnown + elrsUidSynced) -> CONTINUE
@@ -732,6 +732,8 @@ test("Unified SlapRF.lua preloads shared UI + boot during splash and caches acti
     rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = wf }
     nowTick = nowTick + 10
     app.run(0, nil)
+    nowTick = nowTick + 5
+    app.run(EVT_VIRTUAL_ENTER, nil) -- enter pre-focused WIFI_LIST container
     nowTick = nowTick + 5
     app.run(EVT_VIRTUAL_ENTER, nil) -- select OpenTrack -> joinPhase=1
 
@@ -764,10 +766,10 @@ test("Unified SlapRF.lua preloads shared UI + boot during splash and caches acti
     nowTick = nowTick + 5
     app.run(EVT_TOUCH_TAP, { x = evBtn.x + 20, y = evBtn.y + 12 }) -- Open EV_1!
 
-    -- Confirm modal if presented; stages 20->21->init->render load rd_color once
+    -- Event Confirmation screen presents single DET_OPEN button; tap DET_OPEN to launch rd_color
     hbs = app.hitboxes()
     for _, b in ipairs(hbs) do
-      if b.target == "M_IT_1" then
+      if b.target == "DET_OPEN" then
         nowTick = nowTick + 5
         app.run(EVT_TOUCH_TAP, { x = b.x + 20, y = b.y + 12 })
         break
@@ -946,11 +948,20 @@ test("Color QWERTY partial-repaints typing/backspace in <=8 LVGL ops, unsticks j
     nowTick = nowTick + 20
     boot.run(0, nil)
 
-    -- Tap HIDDEN / MANUAL SSID to open wifi_ssid QWERTY keyboard
+    -- Tap MORE -> Hidden / Manual SSID to open wifi_ssid QWERTY keyboard
     local hbs = boot.hitboxes()
+    local moreBtn
+    for _, b in ipairs(hbs) do if b.target == "WIFI_MORE" then moreBtn = b; break end end
+    assertTrue(moreBtn ~= nil, "expected WIFI_MORE button")
+    nowTick = nowTick + 5
+    local moreOps = measureLcdOps(function()
+      boot.run(EVT_TOUCH_TAP, { x = moreBtn.x + 20, y = moreBtn.y + 12 })
+    end)
+    assertTrue(moreOps.lvgl <= 135, "Wi-Fi MORE popup must stay <= 135 LVGL ops (got " .. tostring(moreOps.lvgl) .. ")")
+    hbs = boot.hitboxes()
     local manBtn
     for _, b in ipairs(hbs) do if b.target == "WIFI_MANUAL" then manBtn = b; break end end
-    assertTrue(manBtn ~= nil, "expected WIFI_MANUAL button")
+    assertTrue(manBtn ~= nil, "expected WIFI_MANUAL button inside MORE popup")
     nowTick = nowTick + 5
     boot.run(EVT_TOUCH_TAP, { x = manBtn.x + 20, y = manBtn.y + 12 })
 
@@ -1121,8 +1132,8 @@ test("PNG Bitmap sprites render logo, Track timer nodes, LEDs & chevrons, and Li
     rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeSigPkt(10) }
     nowTick = nowTick + 5
     rd.run(0, nil)
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/led_all.png"] or 0) >= 1, "Signals All scope pill must blit led_all.png")
-    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/led_1.png"] or 0) >= 1, "Signals pilot pill must blit led_1.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/led_1.png"] or 0) >= 1, "Signals channel legend pill 1 must blit led_1.png")
+    assertTrue((drawnBitmaps["/SCRIPTS/TOOLS/SlapRF/img/led_2.png"] or 0) >= 1, "Signals channel legend pill 2 must blit led_2.png")
 
     -- Subsequent 10 Hz packet (seq = 13, same pilots/thresholds) + 25 FPS animation glide ticks must use <= 4 LVGL ops!
     rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeSigPkt(13) }
@@ -1270,9 +1281,9 @@ end)
 test("Unified SlapRF.lua never replays the boot splash screen when switching menus/views", function()
   local app = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
   app.init()
-  -- Complete initial boot stages (0..7)
-  for _ = 1, 10 do
-    nowTick = nowTick + 2
+  -- Complete initial boot stages (0..14)
+  for _ = 1, 16 do
+    nowTick = nowTick + 12
     app.run(0, nil)
   end
   -- Simulate launching Race Director from boot_color, then switching DIR -> PILOT (stage 20)
@@ -1299,7 +1310,7 @@ test("Unified SlapRF.lua never replays the boot splash screen when switching men
   -- Drive a module transition and verify SLAPRF LINK splash badge is NOT redrawn during stage 20
   local app2 = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
   app2.init()
-  for _ = 1, 10 do nowTick = nowTick + 2; app2.run(0, nil) end
+  for _ = 1, 16 do nowTick = nowTick + 12; app2.run(0, nil) end
   -- Feed boot_color an event selection that returns { launch = "rd" } by stubbing boot_color
   loadScript = function(path, mode)
     if path == "/SCRIPTS/TOOLS/SlapRF/boot_color.lua" then
@@ -1321,12 +1332,80 @@ test("Unified SlapRF.lua never replays the boot splash screen when switching men
   end
   local app3 = assert(origLoad("/SCRIPTS/TOOLS/SlapRF.lua"))()
   app3.init()
-  for _ = 1, 10 do nowTick = nowTick + 2; app3.run(0, nil) end
+  for _ = 1, 16 do nowTick = nowTick + 12; app3.run(0, nil) end
   local switchTexts = captureDrawText(function()
     for _ = 1, 10 do nowTick = nowTick + 2; app3.run(0, nil) end
   end)
   loadScript = origLoad
-  assertNotContains(switchTexts, "LINK v1.0", "switching between views must never replay the LINK v1.0 boot splash screen")
+  assertNotContains(switchTexts, "LINK v0.1.0", "switching between views must never replay the LINK v0.1.0 boot splash screen")
+end)
+
+test("Color SlapRF.lua precompiles all 10 .luac modules one-per-tick on first boot and paces splash smoothly on warm/sim boots", function()
+  local origFstat, origLoad = fstat, loadScript
+  local luacSet = {}
+  local loadCalls = {}
+  local loadModes = {}
+
+  local okTest, errTest = pcall(function()
+    fstat = function(p) return luacSet[p] and { size = 128 } or nil end
+    loadScript = function(p, mode)
+      loadCalls[#loadCalls + 1] = p
+      loadModes[p] = mode
+      local fn, err = origLoad(p, mode)
+      if fn and mode == "bt" then
+        luacSet[(string.gsub(p, "%.lua$", ".luac"))] = true
+      end
+      return fn, err
+    end
+
+    -- 1) Cold first boot: all 10 Color .lua scripts must be compiled with "bt" into .luac one tick at a time
+    local coldApp = assert(origLoad("/SCRIPTS/TOOLS/SlapRF.lua"))()
+    coldApp.init()
+    loadCalls = {}
+    loadModes = {}
+    for step = 1, 30 do
+      nowTick = nowTick + 8
+      local m = measureLcdOps(function() coldApp.run(0, nil) end)
+      assertTrue(m.lvgl <= 135, "Cold Color precompile frame " .. tostring(step) .. " exceeded LVGL budget: " .. tostring(m.lvgl))
+    end
+    for _, modName in ipairs({
+      "ldr_color", "ui_prim", "ui_net", "ui_laps", "ui_sig", "boot_color",
+      "pp_color", "rp_color", "pd_color", "rd_color", "qr",
+    }) do
+      local luaPath = "/SCRIPTS/TOOLS/SlapRF/" .. modName .. ".lua"
+      local luacPath = "/SCRIPTS/TOOLS/SlapRF/" .. modName .. ".luac"
+      assertTrue(luacSet[luacPath] == true, "First boot must precompile " .. luacPath)
+      assertEq(loadModes[luaPath], "bt", modName .. " must load with 'bt' so EdgeTX writes/loads .luac")
+    end
+
+    -- 2) Warm second boot (and simulator): skips recompiling pp/rp/pd/rd, holds splash smoothly across ~1.6s
+    local warmApp = assert(origLoad("/SCRIPTS/TOOLS/SlapRF.lua"))()
+    warmApp.init()
+    loadCalls = {}
+    -- Advance only 60 ticks (0.60s < 1.60s SPLASH_MIN_TICKS): modules loaded, but still holding on splash screen!
+    for _ = 1, 15 do
+      nowTick = nowTick + 4
+      warmApp.run(0, nil)
+    end
+    assertEq(#loadCalls, 6, "Warm boot loads only 6 cached ldr+shared+boot .luac modules during splash")
+    local midTexts = captureDrawText(function()
+      nowTick = nowTick + 4
+      warmApp.run(0, nil)
+    end)
+    assertNotContains(midTexts, "Connect to Wi-Fi (1/3)", "Warm/sim boot must hold on splash screen at 0.64s instead of flashing past in 0.2s")
+
+    -- Advance past 160 ticks (1.60s) + pendingInitOpts tick: transitions cleanly into Step 1 Wi-Fi!
+    local readyTexts = captureDrawText(function()
+      for _ = 1, 14 do
+        nowTick = nowTick + 10
+        warmApp.run(0, nil)
+      end
+    end)
+    assertContains(readyTexts, "Connect to Wi-Fi (1/3)", "Warm/sim boot transitions cleanly into Wi-Fi setup after 1.6s splash glide")
+  end)
+
+  fstat, loadScript = origFstat, origLoad
+  if not okTest then error(errTest) end
 end)
 
 test("Keyboard focused text field (caret & inline edit) partial-repaints on jog wheel, typing, and blink", function()

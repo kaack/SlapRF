@@ -4,11 +4,11 @@
 
 local _P, _N = ...
 if not _P then
-  local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua", "btx")
+  local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_prim.lua", "bt")
   if fn then _P = fn() end
 end
 if not _N then
-  local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_net.lua", "btx")
+  local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_net.lua", "bt")
   if fn then _N = fn() end
 end
 
@@ -34,6 +34,7 @@ local CMD_BP_SET_SERVER_IP = 0x08
 local CMD_BP_WIFI_RECALL   = 0x09
 local CMD_BP_SET_PHRASE    = 0x0C
 local CMD_BP_STOP_AP       = 0x0D
+local CMD_BP_START_AP      = 0x0E
 
 local CMD_DIR_SELECT_RACE  = 0x31
 local CMD_DIR_SELECT_PRAC  = 0x33
@@ -63,6 +64,7 @@ local discoveryAckPending = false
 local bpWifiState = 0
 local bpIp = "0.0.0.0"
 local bpSsid = ""
+local bpMdns = ""
 local bpFlags = 0
 local bpServerIp = ""
 local bpServerPort = 8090
@@ -120,6 +122,9 @@ local st = {
   elrsBindId = 0,
   elrsSyncTick = 0,
   elrsNextScanTick = 0,
+  elrs4GotUid = false,
+  elrs4ProbeCnt = 0,
+  elrs4NextTick = 0,
 }
 
 local buttons = {}
@@ -141,7 +146,7 @@ local function initColors()
   if not R then return end
   C_BG        = R(8, 8, 10)
   C_SURF      = R(16, 16, 18)
-  C_SURF2     = R(24, 24, 27)
+  C_SURF2     = R(32, 32, 35)
   C_SURF3     = R(40, 40, 43)
   C_BORDER    = R(48, 48, 52)
   C_BORD_HI   = R(80, 80, 85)
@@ -149,7 +154,7 @@ local function initColors()
   C_TEXT2     = R(182, 192, 206)
   C_MUTED     = R(120, 122, 126)
   C_DIS_BG    = R(16, 16, 18)
-  C_DIS_BORD  = R(24, 24, 27)
+  C_DIS_BORD  = R(32, 32, 35)
   C_DIS_TEXT  = R(72, 74, 78)
   C_ACCENT    = R(212, 255, 58)
   C_ACC_BG    = R(38, 48, 22)
@@ -161,8 +166,8 @@ local function initColors()
   C_PAUSE_BG  = R(28, 30, 52)
   C_PAUSE_BORD = R(78, 84, 148)
   C_WARN      = R(251, 191, 36)
-  C_WARN_BG   = R(24, 24, 27)
-  C_ACT_SEC   = R(24, 24, 27)
+  C_WARN_BG   = R(46, 35, 16)
+  C_ACT_SEC   = R(32, 32, 35)
   C_BORD_SEC  = R(80, 80, 85)
   C_BAD       = R(255, 82, 82)
   C_BAD_BG    = R(48, 20, 22)
@@ -305,6 +310,7 @@ local function isOfflineOverlayActive(now)
   -- The Resuming Session screen shows its own connection checks; never stack the offline
   -- overlay on top of it (that reset jog-wheel focus every frame and froze button selection).
   if reentry and reentry.active then return false end
+  if bpWifiState == 2 then return false end
   return hasEverConnected and (not isLinkOnline(now)) and (not wifiMgr.open) and (not kbMode)
 end
 
@@ -353,6 +359,10 @@ end
 local function openWifiManager(isStartup)
   wifiMgr.open = true
   wifiMgr.startup = (isStartup == true)
+  wifiMgr.moreOpen = false
+  wifiMgr.portalOpen = false
+  wifiMgr.qrOpen = false
+  wifiMgr.qrMat = nil
   wifiMgr.autoClose = false
   wifiMgr.savedView = false
   wifiMgr.offset = 0
@@ -481,14 +491,13 @@ local function submitKeyboardInput()
     lastPollTick = 0
   elseif kbMode == "callsign" then
     if trimmed == "" then showErrorModal("EMPTY CALLSIGN", "Type at least 1 character", 1); return end
-    local fromSignIn = st.pickingPilot and st.mySlot > 0
     kbMode = nil
     st.pickingPilot = false
     st.myName = clipStr(trimmed, 14)
     st.uidBound = true
     st.evCache = {}
     st.seen = false
-    step = fromSignIn and 2 or 3
+    step = 2
     listActive = nil
     focusIdx = 0
     sendCmd(CMD_PILOT_CREATE, 0, 0x10, "Paired " .. clipStr(trimmed, 12), trimmed)
@@ -514,6 +523,9 @@ local function nextClaimPollOffset()
 end
 
 local function nextEvPollOffset()
+  if step == 3 and st.isDirector and st.detEv and st.detSlot ~= nil then
+    return 0x80 + math.min(31, st.detSlot)
+  end
   local sc = st.evScroll or 0
   local tot = st.evTotal or 0
   if tot <= 1 then return 0x80 end
@@ -540,19 +552,25 @@ local function parseUnifiedEvents(d)
   if not bit32.btest(fl, 0x80) then return end
   hasEverConnected = true
   lastServerTick = getTime()
+  handleAck(d[9] or 0)
+  local pendingPair = txRetry and (txRetry.cmd == CMD_PILOT_CREATE or txRetry.cmd == CMD_PILOT_CLAIM)
   st.seen = true
   st.isDirector     = bit32.btest(fl, 0x01)
-  st.uidBound       = bit32.btest(fl, 0x04)
+  if not pendingPair then
+    st.uidBound     = bit32.btest(fl, 0x04)
+    st.mySlot       = d[6] or 0
+  elseif bit32.btest(fl, 0x04) then
+    st.uidBound     = true
+    st.mySlot       = d[6] or 0
+  end
   st.hasActiveEvent = bit32.btest(fl, 0x10)
-  st.mySlot         = d[6] or 0
   local start       = d[8] or 0
-  handleAck(d[9] or 0)
   local prevTot     = st.evTotal or 0
   st.evTotal        = d[10] or 0
   if st.evTotal ~= prevTot then st.evCache = {} end
-  if st.uidBound then
+  if bit32.btest(fl, 0x04) then
     local nm = readAscii(d, 11, 8)
-    if nm ~= "" then st.myName = nm end
+    if nm ~= "" and not pendingPair then st.myName = nm end
     local c332 = d[56] or 0
     if c332 > 0 and lcd.RGB then
       st.myColor = lcd.RGB(
@@ -568,7 +586,7 @@ local function parseUnifiedEvents(d)
   local idx1 = d[base] or 0
   if idx1 > 0 then
     local rf = d[base + 1] or 0
-    st.evCache[start] = {
+    local ev = {
       idx1       = idx1,
       selected   = bit32.btest(rf, 0x01),
       active     = bit32.btest(rf, 0x02),
@@ -576,10 +594,15 @@ local function parseUnifiedEvents(d)
       done       = bit32.btest(rf, 0x08),
       generated  = bit32.btest(rf, 0x10),
       isPractice = bit32.btest(rf, 0x20),
+      otherAct   = bit32.btest(rf, 0x40),
       metric     = (d[base + 2] or 0) + (d[base + 3] or 0) * 256,
       pilots     = d[base + 4] or 0,
       name       = readAscii(d, base + 5, 32),
     }
+    st.evCache[start] = ev
+    if st.detEv and st.detEv.isPractice == ev.isPractice and st.detEv.idx1 == idx1 then
+      st.detEv = ev
+    end
   end
   uiDirty = true
 end
@@ -647,8 +670,23 @@ local function parseBackpackStatus(d)
   if #d >= 45 and (d[45] or 0) == 0x55 then
     st.radioUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", d[39] or 0, d[40] or 0, d[41] or 0, d[42] or 0, d[43] or 0, d[44] or 0)
   end
+  if crossfireTelemetryPush and (not st.elrs4GotUid) and (st.elrs4ProbeCnt or 0) < 4 and now >= (st.elrs4NextTick or 0) then
+    st.elrs4ProbeCnt = (st.elrs4ProbeCnt or 0) + 1
+    st.elrs4NextTick = now + 50
+    -- Official ExpressLRS 4.1+ passive UID read (MSP_ELRS_RXTX_CONFIG 0x2D subcmd UID 0x00) without entering Bind mode
+    crossfireTelemetryPush(0x7A, { 0xEE, 0xEA, 0x30, 0x01, 0x2D, 0x00, 0x2C })
+  end
   if #d >= 46 and bit32.btest(d[46] or 0, 0x01) then
     st.webSyncRequested = true
+  end
+  if #d >= 49 and (d[49] or 0) == 0xA5 then
+    bpMdns = string.format("slaprf-link-%02x%02x.local", d[47] or 0, d[48] or 0)
+  end
+  if (not reentry) and (not hasEverConnected) and (not wifiMgr.open) and (not kbMode)
+    and not bit32.btest(bpFlags, 0x10)
+    and ((bpWifiState == 0 and bpSsid == "" and not wifiMgr.connecting) or bpWifiState == 3) then
+    openWifiManager(true)
+    return
   end
   if wifiMgr.open and wifiMgr.joinPhase == 1 then
     if bpWifiState == 3 and (now - (wifiMgr.joinStartTick or 0)) >= 150 then
@@ -726,7 +764,8 @@ local function startElrsUidSync()
   st.elrsSyncTick = getTime()
   st.elrsNextScanTick = 0
   setToast("Syncing UID from ELRS TX...", 250)
-  -- Ping CRSF devices (0x28) so 0x29 tells us exact fields_count; also start scanning 0x2C immediately
+  -- Query ExpressLRS 4.1+ passive MSP_ELRS_RXTX_CONFIG::UID (0x7A) first; also start 3.x CRSF 0x28/0x2C discovery
+  crossfireTelemetryPush(0x7A, { 0xEE, 0xEA, 0x30, 0x01, 0x2D, 0x00, 0x2C })
   crossfireTelemetryPush(0x28, { 0x00, 0xEA })
   crossfireTelemetryPush(0x2C, { 0xEE, 0xEA, 1, 0 })
   st.elrsScanIdx = 2
@@ -779,7 +818,30 @@ local function drainCRSF()
   for _ = 1, 16 do
     local cmd, d = crossfireTelemetryPop()
     if not cmd then break end
-    if cmd == 0x29 and st.elrsSyncPhase == 1 and d and #d >= 6 and d[1] == 0xEA and d[2] == 0xEE then
+    if cmd == 0x7B and d and #d >= 12 and d[1] == 0xEA and d[2] == 0xEE and (d[4] or 0) >= 7 and d[5] == 0x2D and d[6] == 0x00 then
+      local u0 = bit32.band(d[7] or 0, 0xFE)
+      local u1, u2, u3, u4, u5 = d[8] or 0, d[9] or 0, d[10] or 0, d[11] or 0, d[12] or 0
+      local hex12 = string.format("%02X%02X%02X%02X%02X%02X", u0, u1, u2, u3, u4, u5)
+      local colUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", u0, u1, u2, u3, u4, u5)
+      st.elrs4GotUid = true
+      local manual = (st.elrsSyncPhase or 0) > 0
+      local needSave = (not st.elrsUidSynced) or (st.radioUid ~= "" and st.radioUid ~= colUid) or manual
+      st.radioUid = colUid
+      st.elrsUidSynced = true
+      st.elrsUidSyncedLocal = true
+      if manual then
+        st.elrsSyncPhase = 0
+        st.elrsBindId = 0
+        st.elrsSyncAckPending = true
+        setToast("ELRS UID synced", 180)
+      end
+      if needSave then
+        st.seen = false
+        lastPollTick = 0
+        sendBpCmd(CMD_BP_SET_PHRASE, 1, 0, nil, hex12, nil, true)
+      end
+      uiDirty = true
+    elseif cmd == 0x29 and st.elrsSyncPhase == 1 and d and #d >= 6 and d[1] == 0xEA and d[2] == 0xEE then
       -- CRSF Device Info from Main ELRS TX: fields_count is d[#d - 1]; scan backwards since "Bind" is near the end!
       local fc = d[#d - 1] or 0
       if fc >= 1 and fc <= 60 then
@@ -848,8 +910,8 @@ local function getNetCtx()
       C = { BG=C_BG, SURF=C_SURF, SURF2=C_SURF2, SURF3=C_SURF3, ACT_SEC=C_ACT_SEC, BORDER=C_BORDER, BORD_HI=C_BORD_HI, BORD_SEC=C_BORD_SEC, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, ACC_BORD=C_ACC_BORD, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, WARN=C_WARN, WARN_BG=C_WARN_BG, BAD=C_BAD, BAD_BG=C_BAD_BG, BAD_BORD=C_BAD_BORD, DIS_BG=C_DIS_BG, DIS_BORD=C_DIS_BORD, DIS_TEXT=C_DIS_TEXT },
       drawBox = drawBox, drawPill = drawPill, drawDotsPill = drawDotsPill, clipStr = clipStr,
       addBtn = addBtn, addIconBtn = addIconBtn, addNavBtn = addNavBtn, addPillBtn = addPillBtn,
-      CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET, CMD_BP_STOP_AP = CMD_BP_STOP_AP,
-      appTitle = "SlapRF Link", splashBadge = "LINK v1.0", splashPillW = 108,
+      CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET, CMD_BP_STOP_AP = CMD_BP_STOP_AP, CMD_BP_START_AP = CMD_BP_START_AP,
+      appTitle = "SlapRF Link", splashBadge = "LINK v0.1.0", splashPillW = 118,
       srvLabel = "3. SlapRF Server", discoverTitle = "DISCOVERING SLAPRF SERVER",
       discoverSub = "Automatic LAN discovery via mDNS (_slaprf._tcp) & UDP :5489",
       discoverFooter = "Opens automatically as soon as SlapRF responds  |  RTN exits",
@@ -866,7 +928,7 @@ local function getNetCtx()
       isDiscoveryReady = function() return hasEverConnected end,
       onDiscoveryContinue = function() discoveryAckPending = false; focusIdx = 0; uiDirty = true end,
       triggerPoll = function() lastPollTick = 0; uiDirty = true end,
-      getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
+      getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpMdns=bpMdns, bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
       getKbMeta = function(m)
         if m == "filter" then
           return { maxLen=12, title="Find Existing Pilot", pill="SEARCH", placeholder="Type part of your callsign...", submit="SEARCH", footer="Tap keys or roll wheel  |  RTN cancels" }
@@ -888,16 +950,16 @@ local function getNetCtx()
   return wifiMgr._ctx
 end
 
-local function launchDirectorEvent(row, activate)
-  if row.isPractice then
-    local flags = (activate and 1 or 0) + 0x80
-    sendCmd(CMD_DIR_SELECT_PRAC, row.idx1, flags, "Opening " .. clipStr(row.name, 12))
-    pendingLaunch = { launch = "pd", mySlot = st.mySlot, myName = st.myName, canDirect = true }
-  else
-    local flags = (activate and 2 or 0) + 0x80
-    sendCmd(CMD_DIR_SELECT_RACE, row.idx1, flags, "Opening " .. clipStr(row.name, 12))
-    pendingLaunch = { launch = "rd", mySlot = st.mySlot, myName = st.myName, canDirect = true }
-  end
+local function makeLaunchPayload(tgt, canDir)
+  return {
+    launch = tgt, mySlot = st.mySlot, myName = st.myName, canDirect = canDir,
+    bpMdns = bpMdns, bpIp = bpIp, bpSsid = bpSsid, bpWifiState = bpWifiState, bpServerIp = bpServerIp,
+  }
+end
+
+local function launchDirectorEvent(row)
+  sendCmd(row.isPractice and CMD_DIR_SELECT_PRAC or CMD_DIR_SELECT_RACE, row.idx1, 0x80, "Opening " .. clipStr(row.name, 12))
+  pendingLaunch = makeLaunchPayload(row.isPractice and "pd" or "rd", true)
 end
 
 local function drawColorUI(now)
@@ -1050,7 +1112,7 @@ local function drawColorUI(now)
       addIconBtn(8, by, 226, 40, "RESUME", "arrow", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         local tgt = reentry.target
         reentry = nil
-        pendingLaunch = { launch = tgt, mySlot = st.mySlot, myName = st.myName, canDirect = st.isDirector or (tgt == "rd" or tgt == "pd") }
+        pendingLaunch = makeLaunchPayload(tgt, st.isDirector or (tgt == "rd" or tgt == "pd"))
       end, "RE_RESUME", true, 7, C_BG)
       addIconBtn(246, by, 226, 40, "FULL WIZARD", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry = nil; focusIdx = 0; openWifiManager(true)
@@ -1086,6 +1148,10 @@ local function drawColorUI(now)
         reentry.errCode = nil
         reentry.errMsg = nil
         reentry.phaseTick = now
+        if reentry.phase == 1 and bpWifiState ~= 1 and bpWifiState ~= 2 then
+          reentry.lastRoamTick = now
+          pushCRSF(0, CMD_BP_WIFI_SCAN, 2, 0)
+        end
         lastPollTick = 0
         focusIdx = 1
         uiDirty = true
@@ -1100,7 +1166,12 @@ local function drawColorUI(now)
       end, "RE_WIFI", true, 7, C_BG)
       addIconBtn(246, by, 226, 40, "RETRY", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         reentry.retrying = true; reentry.retryErr = "wifi"; reentry.retryErrMsg = reentry.errMsg
-        reentry.phase = 1; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil; lastPollTick = 0; focusIdx = 2; uiDirty = true
+        reentry.phase = 1; reentry.phaseTick = now; reentry.errCode = nil; reentry.errMsg = nil
+        if bpWifiState ~= 1 and bpWifiState ~= 2 then
+          reentry.lastRoamTick = now
+          pushCRSF(0, CMD_BP_WIFI_SCAN, 2, 0)
+        end
+        lastPollTick = 0; focusIdx = 2; uiDirty = true
       end, "RE_RETRY", true, 7, C_BG)
     elseif ec == "server" then
       if focusIdx == 0 then focusIdx = 1 end
@@ -1135,7 +1206,7 @@ local function drawColorUI(now)
       addIconBtn(246, by, 226, 40, "RESUME ACTIVE", "arrow", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
         local alt = reentry.altTarget
         reentry = nil
-        if alt then pendingLaunch = { launch = alt, mySlot = st.mySlot, myName = st.myName, canDirect = st.isDirector or (alt == "rd" or alt == "pd") } else step = 3 end
+        if alt then pendingLaunch = makeLaunchPayload(alt, st.isDirector or (alt == "rd" or alt == "pd")) else step = 3 end
       end, "RE_ALT", true, 7, C_BG)
     end
 
@@ -1175,6 +1246,7 @@ local function drawColorUI(now)
       local flt = st.claimFilter or ""
       local fltW = (flt ~= "") and (LCD_W - 86) or (LCD_W - 16)
       local fltIdx = #buttons + 1
+      if focusIdx == 0 and listRefocus ~= "claim" then focusIdx = fltIdx end
       local fltDefBord = (flt ~= "") and C_ACC_BORD or C_BORDER
       buttons[fltIdx] = {
         x=8, y=42, w=fltW, h=30, label=flt ~= "" and ("Search: "..flt) or "Search by callsign...", target="FLT",
@@ -1209,7 +1281,6 @@ local function drawColorUI(now)
         local boxIdx = 0
         if not inClaim then
           boxIdx = #buttons + 1
-          if focusIdx == 0 and listRefocus ~= "claim" then listActive = "claim"; listEnterFocus = true; inClaim = true end
         end
         if not inClaim then
           buttons[boxIdx] = {
@@ -1252,7 +1323,7 @@ local function drawColorUI(now)
                 st.uidBound = true
                 st.evCache = {}
                 st.seen = false
-                step = fromSignIn and 2 or 3
+                step = 2
                 focusIdx = 0
                 sendCmd(CMD_PILOT_CLAIM, picked.slot, 0x13, "Paired " .. picked.name)
                 lastPollTick = 0
@@ -1393,13 +1464,53 @@ local function drawColorUI(now)
       lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Create a profile or pick an existing pilot", C_MUTED + SMLSIZE)
     end
   else
-    -- Step 3: Unified Auto-Role Event Picker
+    -- Step 3: Unified Auto-Role Event Picker & Director Event Details
     addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
-      step = 2; st.pickingPilot = false; listActive = nil; focusIdx = 0; lastPollTick = 0
+      if st.isDirector and st.detEv then
+        st.detEv = nil; st.detSlot = nil; focusIdx = 0; lastPollTick = 0; uiDirty = true
+      else
+        step = 2; st.pickingPilot = false; listActive = nil; focusIdx = 0; lastPollTick = 0
+      end
     end, "BACK_2", true, 6, C_SURF)
     buttons[#buttons].isBack = true
 
-    if st.isDirector then
+    if st.isDirector and st.detEv then
+      local ev = st.detEv
+      local isPrac = ev.isPractice
+      lcd.drawText(50, vcenter(0, 36, FH_STD), isPrac and "Practice details" or "Race details", C_TEXT + BOLD)
+      local stTxt = ev.done and "DONE" or (ev.active and "LIVE" or (ev.paused and "PAUSED" or (ev.generated and "READY" or (isPrac and "READY" or "DRAFT"))))
+      local stCol = ev.active and C_GOOD or (ev.paused and C_PAUSE or (ev.done and C_MUTED or C_TEXT))
+      local stBg  = ev.active and C_GOOD_BG or (ev.paused and C_PAUSE_BG or C_SURF2)
+      local stBrd = ev.active and C_GOOD_BORD or (ev.paused and C_PAUSE_BORD or (ev.done and C_BORDER or C_BORD_HI))
+      drawPill(368, 6, 104, 24, stTxt, stCol, stBg, stBrd, C_SURF)
+
+      drawBox(8, 46, LCD_W - 16, 120, C_SURF, ev.active and C_GOOD_BORD or C_BORD_HI, 8)
+      lcd.drawFilledRectangle(16, 56, 3, 100, ev.active and C_GOOD or (ev.paused and C_PAUSE or C_ACCENT))
+      lcd.drawText(28, 56, isPrac and "PRACTICE SESSION" or "RACE TOURNAMENT", C_MUTED + SMLSIZE)
+      local fullNm = (ev.name and ev.name ~= "") and ev.name or "Event"
+      if _P.measureTextW(fullNm, MIDSIZE, false) <= 424 then
+        lcd.drawText(28, 82, fullNm, C_TEXT + MIDSIZE)
+      else
+        local l1, l2 = splitModalLines(fullNm, 28)
+        lcd.drawText(28, 78, l1, C_TEXT + BOLD)
+        if l2 ~= "" then lcd.drawText(28, 99, l2, C_TEXT + BOLD) end
+      end
+      local stSub = ev.done and "Completed" or (ev.active and "Active on server" or (ev.paused and "Paused" or "Idle"))
+      local meta = isPrac
+        and string.format("%s  |  %d Pilots  |  %d Laps", stSub, ev.pilots, ev.metric)
+        or string.format("%s  |  %d Pilots  |  %d Heats", stSub, ev.pilots, ev.metric)
+      lcd.drawText(28, 122, meta, C_TEXT2 + SMLSIZE)
+      lcd.drawText(28, 141, "Signed in as " .. clipStr(st.myName ~= "" and st.myName or "Director", 18), C_MUTED + SMLSIZE)
+
+      if focusIdx == 0 then focusIdx = #buttons + 1 end
+      addIconBtn(8, 178, 464, 54, isPrac and "OPEN PRACTICE" or "OPEN RACE", "arrow", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
+        launchDirectorEvent(ev)
+      end, "DET_OPEN", false, 8)
+
+      lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+      lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
+      lcd.drawText(12, vcenter(248, 24, FH_SML), "Confirm event to open as Director  |  RTN goes back", C_MUTED + SMLSIZE)
+    elseif st.isDirector then
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Select event (3/3)", C_TEXT + BOLD)
       drawPill(368, 6, 104, 24, "DIRECTOR", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       lcd.drawText(12, 41, "YOUR DIRECTED EVENTS  |  SIGNED IN AS " .. string.upper(clipStr(st.myName, 12)), C_MUTED + SMLSIZE)
@@ -1429,25 +1540,11 @@ local function drawColorUI(now)
               lcd.drawFilledRectangle(14, cy + 10, 3, 34, foc and C_ACCENT or defBarCol)
             end,
             action=function()
-              if (not rowObj.active) and (not rowObj.done) and (rowObj.isPractice or rowObj.paused or rowObj.generated) then
-                local isP = rowObj.paused
-                local kindU = rowObj.isPractice and "PRACTICE" or "RACE"
-                local kindL = rowObj.isPractice and "practice" or "race"
-                modal = {
-                  title = (isP and "RESUME " or "START ") .. kindU .. "?",
-                  badge = isP and "PAUSED" or "READY",
-                  line1 = clipStr(rowObj.name, 26),
-                  line2 = isP and ("Resume this paused " .. kindL .. " now?") or ("Start this " .. kindL .. " now?"),
-                  items = {
-                    { lbl = isP and "RESUME" or "START", fn = function() launchDirectorEvent(rowObj, true) end },
-                    { lbl = isP and "KEEP PAUSED" or "OPEN ONLY", fn = function() launchDirectorEvent(rowObj, false) end },
-                  },
-                }
-                focusIdx = 1
-                uiDirty = true
-              else
-                launchDirectorEvent(rowObj, false)
-              end
+              st.detEv = rowObj
+              st.detSlot = sc + s - 1
+              focusIdx = 0
+              lastPollTick = 0
+              uiDirty = true
             end,
           }
           local foc = (focusIdx == idx)
@@ -1509,7 +1606,7 @@ local function drawColorUI(now)
       if hasEv then
         addIconBtn(8, 178, 464, 54, isPrac and "JOIN PRACTICE" or "JOIN RACE", "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
           sendCmd(CMD_PILOT_JOIN_EVENT, isPrac and 0 or 1, 0, isPrac and "Joined Practice" or "Checked In to Race")
-          pendingLaunch = { launch = isPrac and "pp" or "rp", mySlot = st.mySlot, myName = st.myName, canDirect = st.isDirector }
+          pendingLaunch = makeLaunchPayload(isPrac and "pp" or "rp", st.isDirector)
         end, "JOIN_EV", false, 8)
       else
         addIconBtn(8, 178, 304, 54, "REFRESH", "refresh", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function() lastPollTick = 0; uiDirty = true end, "REFRESH", false, 8)
@@ -1557,10 +1654,10 @@ local function handleEvents(event, touch)
     if not wifiMgr.kbFastPainted then uiDirty = true end
     return false
   end
-  if bpWifiState ~= 2 and wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then return false end
+  if bpWifiState == 2 then return _N.handleApEvent(getNetCtx(), event, touch) end
+  if wifiMgr.open and _N.handleWifiEvent(getNetCtx(), event, touch) then return false end
 
   if event == EVT_VIRTUAL_EXIT then
-    if bpWifiState == 2 then return true end
     if reentry and reentry.active then
       reentry = nil; focusIdx = 0; openWifiManager(true); return false
     end
@@ -1572,6 +1669,9 @@ local function handleEvents(event, touch)
     if listActive then listRefocus = listActive; listActive = nil; uiDirty = true; return false end
     if isDiscoveringInitial() then return true end
     if step == 3 then
+      if st.isDirector and st.detEv then
+        st.detEv = nil; st.detSlot = nil; focusIdx = 0; lastPollTick = 0; uiDirty = true; return false
+      end
       step = 2; st.pickingPilot = false; focusIdx = 0; lastPollTick = 0; return false
     end
     if isPickingPilot() then
@@ -1709,7 +1809,36 @@ local function pollTick(now)
     return
   end
   if reentry and reentry.active then
-    if reentry.errCode or reentry.ready then
+    if reentry.errCode then
+      local ec = reentry.errCode
+      local ev0 = st.evCache[0]
+      local hasEv0 = (st.isDirector and (st.evTotal or 0) > 0 and ev0 ~= nil and (not ev0.done)) or (st.hasActiveEvent and ev0 ~= nil)
+      if (ec == "wifi" and ((lastBpTick > 0 and bpWifiState == 1) or st.seen))
+        or (ec == "server" and st.seen)
+        or (ec == "profile" and st.uidBound and (st.mySlot or 0) > 0 and (st.isDirector or (reentry.target ~= "rd" and reentry.target ~= "pd")))
+        or (ec == "event" and hasEv0) then
+        reentry.errCode = nil
+        reentry.errMsg = nil
+        reentry.retrying = false
+        reentry.retryErr = nil
+        reentry.retryErrMsg = nil
+        reentry.phaseTick = now
+        focusIdx = 0
+        lastPollTick = 0
+        uiDirty = true
+      else
+        if (now - lastPollTick) >= 45 then
+          lastPollTick = now
+          if ec == "wifi" then
+            pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+          else
+            local hb = (math.floor(now / 45) % 2 == 1) and 0x40 or 0
+            pushCRSF(0, CMD_POLL, PAGE_DIR_SESSIONS, bit32.bor(0x80, hb))
+          end
+        end
+        return
+      end
+    elseif reentry.ready then
       -- Keep the server link and event list fresh while the user picks an option
       if (now - lastPollTick) >= 50 then
         lastPollTick = now
@@ -1736,6 +1865,15 @@ local function pollTick(now)
         reentry.errMsg = (lastBpTick == 0) and "No backpack link" or (bpWifiState == 3 and "Wi-Fi auth failed" or "Not connected")
         focusIdx = 0; uiDirty = true
         return
+      end
+      if lastBpTick > 0 and bpWifiState ~= 1 and bpWifiState ~= 2 then
+        local needRoam = ((not reentry.lastRoamTick) and (bpSsid == "" or bpWifiState == 3 or elapsed >= 450))
+          or (reentry.retrying and (now - (reentry.lastRoamTick or 0)) >= 900)
+        if needRoam then
+          reentry.lastRoamTick = now
+          pushCRSF(0, CMD_BP_WIFI_SCAN, 2, 0)
+          return
+        end
       end
       if (now - lastPollTick) >= 20 then
         lastPollTick = now
@@ -1805,14 +1943,25 @@ local function pollTick(now)
       return
     end
   end
+  if bpWifiState == 2 then
+    if (now - lastPollTick) >= 35 then
+      lastPollTick = now
+      pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+    end
+    return
+  end
   if wifiMgr.open then
     if (now - lastPollTick) >= 35 then
       lastPollTick = now
-      wifiMgr.pollAlt = 1 - (wifiMgr.pollAlt or 0)
-      if wifiMgr.pollAlt == 0 then
+      if wifiMgr.portalOpen then
         pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
       else
-        pushCRSF(0, CMD_POLL, PAGE_BP_WIFI, bit32.band(wifiMgr.offset or 0, 0x1F))
+        wifiMgr.pollAlt = 1 - (wifiMgr.pollAlt or 0)
+        if wifiMgr.pollAlt == 0 then
+          pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+        else
+          pushCRSF(0, CMD_POLL, PAGE_BP_WIFI, bit32.band(wifiMgr.offset or 0, 0x1F))
+        end
       end
     end
     return
@@ -1821,6 +1970,13 @@ local function pollTick(now)
   local period = kbMode and 90 or (evMissing and 10 or 35)
   if (now - lastPollTick) >= period then
     lastPollTick = now
+    if (not hasEverConnected) or (not isLinkOnline(now)) then
+      wifiMgr.offAlt = 1 - (wifiMgr.offAlt or 0)
+      if wifiMgr.offAlt == 1 then
+        pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+        return
+      end
+    end
     local pg, off = activePageAndOffset()
     local hb = (math.floor(now / 100) % 2 == 1) and 0x40 or 0
     pushCRSF(0, CMD_POLL, pg, bit32.bor(bit32.band(off, 0xBF), hb))
@@ -1849,6 +2005,16 @@ local function init(opts)
   st.pickingPilot = false
   st.evCache = {}
   st.claimCache = {}
+  st.elrs4GotUid = false
+  st.elrs4ProbeCnt = 0
+  st.elrs4NextTick = 0
+  if opts then
+    if opts.bpMdns and opts.bpMdns ~= "" then bpMdns = opts.bpMdns end
+    if opts.bpIp and opts.bpIp ~= "" then bpIp = opts.bpIp end
+    if opts.bpSsid and opts.bpSsid ~= "" then bpSsid = opts.bpSsid end
+    if opts.bpWifiState ~= nil then bpWifiState = opts.bpWifiState end
+    if opts.bpServerIp and opts.bpServerIp ~= "" then bpServerIp = opts.bpServerIp end
+  end
   if opts and opts.skipSplash then
     reentry = nil
     splashDone = true
@@ -1920,6 +2086,7 @@ local function run(event, touch)
     return out
   end
   pollTick(now)
+  if event == 0 and wifiMgr.portalOpen and wifiMgr._qrWarm then _N.warmPortalQr(wifiMgr) end
   local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
   if toastOn ~= (wifiMgr.wasToastOn == true) then
     wifiMgr.wasToastOn = toastOn

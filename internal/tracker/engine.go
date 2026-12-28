@@ -203,15 +203,14 @@ func (e *Engine) seedSimTimersLocked() {
 		defaultRSSI[i] = -92.0
 	}
 	for i := range e.gates {
-		hasNeg := false
-		for _, v := range e.gates[i].LastRSSI {
-			if v < 0 {
-				hasNeg = true
-				break
-			}
+		floor := e.gates[i].NoiseFloorDbm
+		if floor >= 0 {
+			floor = -92.0
 		}
-		if !hasNeg {
-			e.gates[i].LastRSSI = defaultRSSI
+		for k, v := range e.gates[i].LastRSSI {
+			if v == 0 {
+				e.gates[i].LastRSSI[k] = floor
+			}
 		}
 	}
 	e.detected = make(map[uint8]*domain.DetectedTimer)
@@ -1378,16 +1377,18 @@ type SimActiveHeatSummary struct {
 // SimStepInputs bundles the lightweight configuration and active-heat state read by TrackSimulator
 // on each 20 ms step under a single lock, avoiding full lap/crossing/summary/tournament clones.
 type SimStepInputs struct {
-	Pilots         []domain.PilotSlot
-	Gates          []domain.TrackGate
-	Detected       []domain.DetectedTimer
-	Rules          domain.TimingRules
-	HWMode         domain.TimingHardwareMode
-	IsArmed        bool
-	Mode           domain.OperatingMode
-	PracticePaused bool
-	ActiveHeat     *SimActiveHeatSummary
-	RHSpecsByTimer map[uint8][domain.MaxPilotSlots]RHNodeHardwareSpec
+	Pilots            []domain.PilotSlot
+	Gates             []domain.TrackGate
+	Detected          []domain.DetectedTimer
+	Rules             domain.TimingRules
+	HWMode            domain.TimingHardwareMode
+	IsArmed           bool
+	Mode              domain.OperatingMode
+	PracticePaused    bool
+	ActiveHeat        *SimActiveHeatSummary
+	RHSpecsByTimer    map[uint8][domain.MaxPilotSlots]RHNodeHardwareSpec
+	RadioOnlineBySlot map[int]bool
+	RadioArmedBySlot  map[int]bool
 }
 
 // SimStepInputs advances any live heat clock, snapshots pilots/gates/timers, and extracts minimal
@@ -1485,6 +1486,20 @@ func (e *Engine) SimStepInputs() SimStepInputs {
 			}
 		}
 	}
+	var radioOnline map[int]bool
+	var radioArmed map[int]bool
+	for _, p := range pilots {
+		if e.isPilotRadioOnlineLocked(p.SlotIndex, nowUs) && !e.isPilotRadioInDirectorPageLocked(p.SlotIndex, now) {
+			if radioOnline == nil {
+				radioOnline = make(map[int]bool, len(pilots))
+				radioArmed = make(map[int]bool, len(pilots))
+			}
+			radioOnline[p.SlotIndex] = true
+			if e.isPilotRadioArmedLocked(p.SlotIndex, nowUs) {
+				radioArmed[p.SlotIndex] = true
+			}
+		}
+	}
 	practicePaused := !raceIsLiveOnTrack && len(e.practiceState.Sessions) > 0 && e.practiceState.ActiveSessionID == ""
 	e.mu.Unlock()
 
@@ -1498,15 +1513,17 @@ func (e *Engine) SimStepInputs() SimStepInputs {
 	}
 
 	return SimStepInputs{
-		Pilots:         pilots,
-		Gates:          gates,
-		Detected:       detected,
-		Rules:          rulesSnap,
-		HWMode:         hwMode,
-		IsArmed:        isArmed,
-		Mode:           mode,
-		PracticePaused: practicePaused,
-		ActiveHeat:     activeHeat,
-		RHSpecsByTimer: rhSpecs,
+		Pilots:            pilots,
+		Gates:             gates,
+		Detected:          detected,
+		Rules:             rulesSnap,
+		HWMode:            hwMode,
+		IsArmed:           isArmed,
+		Mode:              mode,
+		PracticePaused:    practicePaused,
+		ActiveHeat:        activeHeat,
+		RHSpecsByTimer:    rhSpecs,
+		RadioOnlineBySlot: radioOnline,
+		RadioArmedBySlot:  radioArmed,
 	}
 }

@@ -24,6 +24,12 @@ export interface SlaprfWasmBridge {
     body?: string,
     headers?: Record<string, string>
   ): { status: number; headers?: Record<string, string>; body: string };
+  requestBytes?(
+    method: string,
+    url: string,
+    body?: Uint8Array | null,
+    headers?: Record<string, string>
+  ): { status: number; headers?: Record<string, string>; bodyBytes: Uint8Array };
   onStream(cb: ((envelopeJson: string) => void) | null): void;
   /** Binary telemetry batches (see `decodeTelemetryBatch`); when set, telemetry skips `onStream`. */
   onTelemetry?(cb: ((batch: Uint8Array) => void) | null): void;
@@ -124,6 +130,146 @@ export function decodeTelemetryBatch(bytes: Uint8Array): TimerTelemetryFrame[] {
   return out;
 }
 
+/** BroadcastChannel topic connecting `/link` simulated EdgeTX handsets to a live `slaprf.wasm` engine tab. */
+export const SLAPRF_LINK_RPC_CHANNEL = "slaprf.link.wasm_rpc.v1";
+
+export class WasmLinkRpcHost {
+  public readonly hostId: string;
+  private channel: BroadcastChannel | null = null;
+  private readonly wasm: SlaprfWasmBridge;
+  private readonly onExternalMutation?: (method: string, url: string) => void;
+  private readonly pageHideHandler: () => void;
+
+  constructor(
+    wasm: SlaprfWasmBridge,
+    opts?: {
+      channelName?: string;
+      hostId?: string;
+      onExternalMutation?: (method: string, url: string) => void;
+    }
+  ) {
+    this.wasm = wasm;
+    this.hostId = opts?.hostId ?? `app-${Math.random().toString(36).slice(2, 10)}`;
+    this.onExternalMutation = opts?.onExternalMutation;
+    this.pageHideHandler = () => {
+      try {
+        this.channel?.postMessage({ type: "host_bye", hostId: this.hostId });
+      } catch {
+        // Ignore teardown errors
+      }
+    };
+    if (typeof BroadcastChannel !== "undefined") {
+      this.channel = new BroadcastChannel(opts?.channelName ?? SLAPRF_LINK_RPC_CHANNEL);
+      this.channel.onmessage = (ev: MessageEvent) => this.handleMessage(ev.data);
+      if (typeof window !== "undefined") {
+        window.addEventListener("pagehide", this.pageHideHandler);
+      }
+      this.announceReady();
+    }
+  }
+
+  public announceReady(): void {
+    try {
+      this.channel?.postMessage({ type: "host_ready", hostId: this.hostId, hostRole: "app" });
+    } catch {
+      // Ignore closed channel
+    }
+  }
+
+  public close(): void {
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", this.pageHideHandler);
+    }
+    if (this.channel) {
+      try {
+        this.channel.postMessage({ type: "host_bye", hostId: this.hostId });
+        this.channel.close();
+      } catch {
+        // Ignore
+      }
+      this.channel = null;
+    }
+  }
+
+  private handleMessage(raw: unknown): void {
+    if (!raw || typeof raw !== "object" || !this.channel) return;
+    const msg = raw as Record<string, unknown>;
+    if (msg.type === "discover") {
+      this.announceReady();
+      return;
+    }
+    if (msg.type === "handoff_sim_state") {
+      if (msg.targetHostId && msg.targetHostId !== this.hostId) return;
+      const simJson = typeof msg.simStateJson === "string" ? msg.simStateJson : "";
+      if (simJson && typeof this.wasm.restoreSimState === "function") {
+        const ok = this.wasm.restoreSimState(simJson);
+        if (ok) {
+          enginePersistence.notePost();
+          void enginePersistence.reconcileNow();
+          this.onExternalMutation?.("POST", "/v1/sim:handoff");
+        }
+      }
+      return;
+    }
+    if (msg.type === "rpc_req") {
+      if (msg.targetHostId && msg.targetHostId !== this.hostId) return;
+      const reqId = typeof msg.reqId === "string" ? msg.reqId : "";
+      if (!reqId) return;
+      const method = typeof msg.method === "string" ? msg.method.toUpperCase() : "GET";
+      const url = typeof msg.url === "string" ? msg.url : "/v1/state";
+      const headers =
+        msg.headers && typeof msg.headers === "object" ? (msg.headers as Record<string, string>) : undefined;
+      const bodyBytes =
+        msg.body instanceof Uint8Array
+          ? msg.body
+          : ArrayBuffer.isView(msg.body)
+            ? new Uint8Array(msg.body.buffer, msg.body.byteOffset, msg.body.byteLength)
+            : null;
+
+      try {
+        let status = 200;
+        let outHeaders: Record<string, string> = {};
+        let outBytes: Uint8Array;
+        if (typeof this.wasm.requestBytes === "function") {
+          const res = this.wasm.requestBytes(method, url, bodyBytes, headers);
+          status = res.status;
+          outHeaders = res.headers ?? {};
+          outBytes =
+            res.bodyBytes instanceof Uint8Array ? new Uint8Array(res.bodyBytes) : new Uint8Array(0);
+        } else {
+          const reqStr = bodyBytes ? new TextDecoder().decode(bodyBytes) : "";
+          const res = this.wasm.request(method, url, reqStr, headers);
+          status = res.status;
+          outHeaders = res.headers ?? {};
+          outBytes = new TextEncoder().encode(res.body ?? "");
+        }
+        if (method !== "GET" && method !== "HEAD" && status >= 200 && status < 300) {
+          enginePersistence.notePost();
+          this.onExternalMutation?.(method, url);
+        }
+        this.channel.postMessage({
+          type: "rpc_res",
+          reqId,
+          hostId: this.hostId,
+          status,
+          headers: outHeaders,
+          body: outBytes,
+        });
+      } catch (err) {
+        const errMsg = JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+        this.channel.postMessage({
+          type: "rpc_res",
+          reqId,
+          hostId: this.hostId,
+          status: 500,
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode(errMsg),
+        });
+      }
+    }
+  }
+}
+
 /**
  * In-browser WebAssembly transport backed by `cmd/slaprf-wasm` (`slaprf.wasm`).
  * Shares the exact same Go `internal/domain`, `internal/dsp`, `internal/tracker`,
@@ -134,6 +280,7 @@ export class WasmSimTransport implements ApiTransport {
   private streamCallback: ((msg: StreamEnvelope) => void) | null = null;
   private hubCommandCallback: ((pkt: Uint8Array) => void) | null = null;
   private hubTextCommandCallback: ((cmd: string) => void) | null = null;
+  private linkRpcHost: WasmLinkRpcHost | null = null;
   private simRunning = true;
 
   public setSimRunning(running: boolean): void {
@@ -260,6 +407,19 @@ export class WasmSimTransport implements ApiTransport {
     delete window.__slaprfBootState;
     // Writes start only now: the engines hold the restored state, never the empty defaults.
     enginePersistence.attach(window.slaprfWasm);
+    if (!this.linkRpcHost) {
+      this.linkRpcHost = new WasmLinkRpcHost(window.slaprfWasm, {
+        onExternalMutation: (method, url) => {
+          // If `requestBytes` already emitted `state_sync` via `simStreamSub`, `api_client` coalesces duplicates;
+          // for `/v1/sim:handoff` (when taking over from an earlier `/link` tab), this triggers immediate hydration.
+          if (url === "/v1/sim:handoff") {
+            this.streamCallback?.({ type: "state_sync", payload: { method, path: url } });
+          }
+        },
+      });
+    } else {
+      this.linkRpcHost.announceReady();
+    }
     if (this.hubCommandCallback) {
       window.slaprfWasm.onHubCommand?.(this.hubCommandCallback);
     }

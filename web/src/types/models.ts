@@ -605,11 +605,13 @@ export interface RaceSetupConfig {
   structure: TournamentStructure;
   hasQualifying?: boolean;
   qualifyingRounds: number;
+  continuousRounds?: boolean;
   qualifyingMetric: QualifyingMetric;
   qualifyingLineupMode?: QualifyingLineupMode;
   qualifyingTimeLimitSec: number;
   qualifyingTargetLaps: number;
   maxPacksPerPilot?: number;
+  autoRequeue?: boolean;
   stage2MaxSeeds?: number;
   mainFormat: StageFormat;
   finalsFormat: FinalsFormat;
@@ -869,9 +871,11 @@ export interface StageSettings {
   targetLaps: number;
   timeLimitSec: number;
   qualifyingRounds?: number;
+  continuousRounds?: boolean;
   qualifyingMetric?: QualifyingMetric;
   qualifyingLineupMode?: QualifyingLineupMode;
   maxPacksPerPilot?: number;
+  autoRequeue?: boolean;
   pointsRounds?: number;
   finalsFormat?: FinalsFormat;
   aceWinsRequired?: number;
@@ -984,6 +988,9 @@ export interface RaceTournamentState {
   edges: BracketEdge[];
   standings: TournamentStanding[];
   qualStandings?: TournamentStanding[];
+  directorRadioUid?: string;
+  directorSlotIndex?: number;
+  directorCallsign?: string;
 }
 
 export interface EventPilot {
@@ -1007,6 +1014,11 @@ export interface PracticeSessionPilot {
   band: number;
   channel: number;
   frequencyMhz: number;
+  allowShared?: boolean;
+  radioOnline?: boolean;
+  radioArmed?: boolean;
+  activeOnRf?: boolean;
+  sharedCount?: number;
 }
 
 export interface ManualDeletedCrossing {
@@ -1055,6 +1067,9 @@ export interface PracticeSession {
   manualDeletedCrossings?: ManualDeletedCrossing[];
   traceSampleCount?: number;
   traceDurationSec?: number;
+  directorRadioUid?: string;
+  directorSlotIndex?: number;
+  directorCallsign?: string;
 }
 
 export interface PracticeManagerState {
@@ -1100,6 +1115,7 @@ export interface PracticeActionPayload {
   phoneticName?: string;
   band?: number;
   channel?: number;
+  allowSharedChannel?: boolean;
   preemptOngoing?: boolean;
   lapId?: number;
   packLoopEnabled?: boolean;
@@ -1359,9 +1375,11 @@ export interface BracketEditPayload {
   targetLaps?: number;
   timeLimitSec?: number;
   qualifyingRounds?: number;
+  continuousRounds?: boolean;
   qualifyingMetric?: QualifyingMetric;
   qualifyingLineupMode?: QualifyingLineupMode;
   maxPacksPerPilot?: number;
+  autoRequeue?: boolean;
   forceImmediate?: boolean;
   stage2MaxSeeds?: number;
   seedStart?: number;

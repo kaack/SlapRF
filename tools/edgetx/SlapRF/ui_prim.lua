@@ -26,6 +26,7 @@ local c3Fgs = nil
 local cBgExact = nil
 local cSurfExact = nil
 local cSurf2Exact = nil
+local cSurf3Exact = nil
 local neutralBorderMap = nil
 local ensureColorMaps
 
@@ -169,7 +170,12 @@ function M.repaintBoxBorder(x, y, w, h, bCol, outCol, bgCol, keepBorder)
   local x1, y1 = x + w - 1, y + h - 1
   local out = outCol or cBgExact or 0
   local isNeutral = (not keepBorder) and neutralBorderMap and bCol and neutralBorderMap[bCol]
-  local fillCol = bgCol or ((out == cSurfExact) and cSurf2Exact or cSurfExact)
+  local fillCol = bgCol
+  if isNeutral and (out == cSurfExact or out == cSurf2Exact) and (not fillCol or fillCol == cSurfExact or fillCol == cSurf2Exact) then
+    fillCol = cSurf3Exact or cSurf2Exact
+  elseif not fillCol then
+    fillCol = cSurfExact
+  end
   local effRim = isNeutral and (fillCol or bCol) or bCol
   local pt = lcd.drawPoint
   if not pt then
@@ -240,7 +246,7 @@ function M.frameChanged(store, d)
     else sub = mfloor((d[7] or 0) / 8)
     end
   elseif pg == 0x15 then
-    if b6 == 0xFF then sub = 0xFF00 + (d[8] or 0)
+    if b6 == 0xFF or b6 == 0xFC then sub = b6 * 256 + (d[8] or 0)
     elseif b6 == 0xFE or b6 == 0xFD then sub = b6 * 256
     elseif (d[25] or 0) == 0xFD then sub = 0xFD01
     else sub = mfloor(((d[25] or 0) % 64) / 8)
@@ -256,11 +262,13 @@ function M.frameChanged(store, d)
   elseif pg == 0x1A then
     sub = b6
   elseif pg == 0x1B then
-    sub = (b5 % 8) * 256 + (d[17] or 0)
+    sub = 0
   elseif pg == 0x1C then
     sub = ((b5 >= 128) and 0x8000 or 0) + (d[8] or 0)
   elseif pg == 0x1D or pg == 0x0F then
     sub = d[8] or 0
+  elseif pg == 0x21 then
+    sub = b5
   end
   local skipBpRssi = (pg == 0x10 and not store.open)
   local skipP11Clk = (pg == 0x11) and (store.hideClk or (b5 % 4 >= 2 and b6 % 8 ~= 2 and store.estClk and mabs(((d[7] or 0) + ((d[8] or 0) % 64) * 256) - store.estClk) < 25))
@@ -297,9 +305,9 @@ function M.drawBox(x, y, w, h, bg, bord, r, outerBg, defaultOuter, keepBorder)
   local rad = r or 7
   local bCol = bord or bg
   local isNeutral = (not keepBorder) and neutralBorderMap and bCol and neutralBorderMap[bCol]
-  -- If a C_SURF button sits directly on a C_SURF bar (e.g. Back '<' button in header), elevate it to C_SURF2 keycap!
-  if isNeutral and bg == out and bg == cSurfExact and cSurf2Exact then
-    bg = cSurf2Exact
+  -- Elevate neutral buttons/controls sitting inside a C_SURF bar/card or focused C_SURF2 row to C_SURF3 (40,40,43) keycap!
+  if isNeutral and (out == cSurfExact or out == cSurf2Exact) and (bg == cSurfExact or bg == cSurf2Exact) and cSurf3Exact then
+    bg = cSurf3Exact
   end
   local effRim = (isNeutral and bg ~= out) and bg or bCol
   if rad <= 1 or w < 8 or h < 8 then
@@ -785,13 +793,8 @@ local function writeLogLine(line)
   pcall(function()
     local f = io.open(LOG_PATH, "a")
     if not f then return end
-    if type(f) == "userdata" and type(f.write) == "function" then
-      f:write(line)
-      f:close()
-    elseif io.write and io.close then
-      io.write(f, line)
-      io.close(f)
-    end
+    if io.write then io.write(f, line) end
+    if io.close then io.close(f) end
   end)
 end
 
@@ -802,10 +805,7 @@ function M.logInit(tag)
       local st = fstat(LOG_PATH)
       if st and st.size and st.size > 65536 then
         local f = io.open(LOG_PATH, "w")
-        if f then
-          if type(f) == "userdata" and type(f.close) == "function" then f:close()
-          elseif io.close then io.close(f) end
-        end
+        if f and io.close then io.close(f) end
       end
     end
   end)
@@ -935,6 +935,7 @@ ensureColorMaps = function()
     [rgb(165, 180, 252)] = "pause",
     [rgb(251, 191, 36)]  = "warn",
     [rgb(245, 158, 11)]  = "warn",
+    [rgb(255, 165, 2)]   = "warn",
     [rgb(56, 189, 248)]  = "blu",
     [rgb(125, 211, 252)] = "sky",
     [rgb(248, 113, 113)] = "bad",
@@ -942,11 +943,13 @@ ensureColorMaps = function()
   }
   cBgExact = rgb(8, 8, 10)
   cSurfExact = rgb(16, 16, 18)
-  cSurf2Exact = rgb(24, 24, 27)
+  cSurf2Exact = rgb(32, 32, 35)
+  cSurf3Exact = rgb(40, 40, 43)
   neutralBorderMap = {
     [rgb(48, 48, 52)]   = true, -- C_BORDER (RGB565 neutral 48,48,48)
     [rgb(80, 80, 85)]   = true, -- C_BORD_HI (RGB565 neutral 80,80,80)
-    [rgb(24, 24, 27)]   = true, -- C_DIS_BORD (RGB565 neutral 24,24,24)
+    [rgb(32, 32, 35)]   = true, -- C_DIS_BORD (RGB565 neutral 32,32,32)
+    [rgb(24, 24, 27)]   = true,
     [rgb(45, 53, 66)]   = true,
     [rgb(88, 102, 124)] = true,
     [rgb(36, 42, 54)]   = true,
@@ -957,7 +960,7 @@ ensureColorMaps = function()
   }
   c3Fills = {
     trk   = rgb(8, 8, 10),
-    neu   = rgb(24, 24, 27),
+    neu   = rgb(40, 40, 43),
     hi    = rgb(40, 40, 43),
     good  = rgb(18, 42, 34),
     sky   = rgb(18, 36, 48),
@@ -998,6 +1001,7 @@ ensureColorMaps = function()
     [rgb(48, 22, 26)] = "bad",
     [rgb(40, 40, 43)] = "hi",
     [rgb(42, 49, 63)] = "hi",
+    [rgb(32, 32, 35)] = "neu",
     [rgb(24, 24, 27)] = "neu",
     [rgb(26, 32, 42)] = "neu",
     [rgb(31, 36, 46)] = "neu",
@@ -1024,6 +1028,19 @@ function M.pilotColor(slotIdx)
   local n = #PILOT_COLORS
   local idx = ((math.max(1, math.floor(slotIdx or 1)) - 1) % n) + 1
   return PILOT_COLORS[idx]
+end
+
+function M.pilotTint(slotIdx)
+  ensureColorMaps()
+  local rgb = lcd.RGB
+  if not rgb or not PILOT_PALETTE_RGB then return 0, 0, 0 end
+  local n = #PILOT_PALETTE_RGB
+  local idx = ((math.max(1, math.floor(slotIdx or 1)) - 1) % n) + 1
+  local c = PILOT_PALETTE_RGB[idx]
+  local fg = (PILOT_COLORS and PILOT_COLORS[idx]) or rgb(c[1], c[2], c[3])
+  local bg = rgb(14 + mfloor(c[1] * 0.18), 14 + mfloor(c[2] * 0.18), 16 + mfloor(c[3] * 0.18))
+  local bord = rgb(24 + mfloor(c[1] * 0.56), 24 + mfloor(c[2] * 0.56), 28 + mfloor(c[3] * 0.56))
+  return fg, bg, bord
 end
 
 local function drawLedForColor(cx, cy, col)
@@ -1508,13 +1525,26 @@ function M.drawRoleSwitcher(buttons, focusIdx, sx, sy, sw, isPilotActive, C, onS
     lcd.drawText(rightX + mfloor(halfW * 0.5), ty, "PILOT", pilCol + CENTER + SMLSIZE)
   end
   buttons[idx] = {
+    x = leftX, y = sy, w = halfW, h = 24,
+    label = "DIRECTOR VIEW", target = "ROLE_DIR",
+    touchOnly = true, bypass = (bypass ~= false),
+    action = function() if isPilotActive then onSwitch() end end,
+  }
+  buttons[idx + 1] = {
+    x = rightX, y = sy, w = halfW, h = 24,
+    label = "PILOT VIEW", target = "ROLE_PILOT",
+    touchOnly = true, bypass = (bypass ~= false),
+    action = function() if not isPilotActive then onSwitch() end end,
+  }
+  local mainIdx = idx + 2
+  buttons[mainIdx] = {
     x = sx, y = sy, w = sw, h = 24,
     label = isPilotActive and "DIRECTOR VIEW" or "PILOT VIEW",
     target = "ROLE_SWITCH", bypass = (bypass ~= false),
     repaint = paintRole, action = onSwitch,
   }
-  paintRole(focusIdx == idx)
-  return idx
+  paintRole(focusIdx == mainIdx)
+  return mainIdx
 end
 
 -- Dynamic-width zero-banding RGB565 compact inline row segmented control (h=22, per-item semantic theme!)
@@ -1621,14 +1651,8 @@ function M.getLapAudioMode()
     pcall(function()
       local f = io.open(LAP_AUDIO_PATH, "r")
       if not f then return end
-      local raw = ""
-      if type(f) == "userdata" and type(f.read) == "function" then
-        raw = f:read(16) or ""
-        if type(f.close) == "function" then f:close() end
-      elseif io.read then
-        raw = io.read(f, 16) or ""
-        if io.close then io.close(f) end
-      end
+      local raw = io.read and (io.read(f, 16) or "") or ""
+      if io.close then io.close(f) end
       local tok = string.match(raw, "^%s*([0-2])")
       if tok then lapAudioCache = tonumber(tok) or 2 end
     end)
@@ -1644,13 +1668,8 @@ function M.setLapAudioMode(mode)
       local f = io.open(LAP_AUDIO_PATH, "w")
       if not f then return end
       local s = tostring(m)
-      if type(f) == "userdata" and type(f.write) == "function" then
-        f:write(s)
-        if type(f.close) == "function" then f:close() end
-      elseif io.write then
-        io.write(f, s)
-        if io.close then io.close(f) end
-      end
+      if io.write then io.write(f, s) end
+      if io.close then io.close(f) end
     end)
   end
 end
@@ -1773,7 +1792,7 @@ function M.drawFlightLockBanner(x, y, w, h, C, isAlert, titleTxt, subTxt)
   M.drawBox(x, y, w, h, bg, bd, 8)
   lcd.drawFilledRectangle(x + 6, y + 8, 3, h - 16, stripe)
   lcd.drawText(x + 18, y + 10, titleTxt or "SCREEN LOCKED  -  IN FLIGHT", titCol + BOLD)
-  lcd.drawText(x + 18, y + 32, subTxt or "Disarm CH5 to unlock controls", subCol + SMLSIZE)
+  lcd.drawText(x + 18, y + 32, subTxt or "Disarm to unlock controls", subCol + SMLSIZE)
 end
 
 -- Page 0x20 (`PAGE_ADMIN_NOTICE`): shared handler for remote Buzz (1), Priority Modal (2), and Force Logout (3).
@@ -1880,15 +1899,9 @@ local function loadDirSwitches()
     pcall(function()
       local f = io.open(DIR_SW_PATH, "r")
       if not f then return end
-      local raw = ""
-      if type(f) == "userdata" and type(f.read) == "function" then
-        raw = f:read(48) or ""
-        if type(f.close) == "function" then f:close() end
-      elseif io.read then
-        raw = io.read(f, 48) or ""
-        if io.close then io.close(f) end
-      end
-      local a, b = string.match(raw, "^([^,\r\n]+),([^,\r\n]+)")
+      local raw = io.read and (io.read(f, 48) or "") or ""
+      if io.close then io.close(f) end
+      local a, b = string.match(raw, "^%s*([^,\r\n]+)[,\r\n]+([^,\r\n]+)")
       if a then
         dirSwCache = normalizeDirSwitch(a)
         dirEstopCache = normalizeDirSwitch(b)
@@ -1906,13 +1919,8 @@ local function saveDirSwitches()
       local f = io.open(DIR_SW_PATH, "w")
       if not f then return end
       local payload = (dirSwCache or "OFF") .. "," .. (dirEstopCache or "OFF")
-      if type(f) == "userdata" and type(f.write) == "function" then
-        f:write(payload)
-        if type(f.close) == "function" then f:close() end
-      elseif io.write then
-        io.write(f, payload)
-        if io.close then io.close(f) end
-      end
+      if io.write then io.write(f, payload) end
+      if io.close then io.close(f) end
     end)
   end
 end
@@ -2218,14 +2226,8 @@ local function loadMenuPrefs()
   pcall(function()
     local f = io.open(MENU_PREFS_PATH, "r")
     if not f then return end
-    local raw = ""
-    if type(f) == "userdata" and type(f.read) == "function" then
-      raw = f:read(64) or ""
-      if type(f.close) == "function" then f:close() end
-    elseif io.read then
-      raw = io.read(f, 64) or ""
-      if io.close then io.close(f) end
-    end
+    local raw = io.read and (io.read(f, 64) or "") or ""
+    if io.close then io.close(f) end
     local s, pt, dt = string.match(raw, "^%s*([%a]+)%s*,%s*([%a]+)%s*,%s*([%a]+)")
     if s then
       menuStyleCache = normMenuStyle(string.lower(s))
@@ -2241,13 +2243,8 @@ local function saveMenuPrefs()
     local f = io.open(MENU_PREFS_PATH, "w")
     if not f then return end
     local out = menuStyleCache .. "," .. menuPilotThemeCache .. "," .. menuDirThemeCache
-    if type(f) == "userdata" and type(f.write) == "function" then
-      f:write(out)
-      if type(f.close) == "function" then f:close() end
-    elseif io.write then
-      io.write(f, out)
-      if io.close then io.close(f) end
-    end
+    if io.write then io.write(f, out) end
+    if io.close then io.close(f) end
   end)
 end
 
@@ -2592,10 +2589,18 @@ local function commitPilotSettingEdit(onChanged)
   pilotSetEdit = nil
   local toastTxt
   if ed.which == "audio" then
+    local prev = M.getLapAudioMode()
     local v = ed.val
     M.setLapAudioMode(v)
-    if v == 1 and playTone then playTone(1760, 65, 0, PLAY_NOW or 0)
-    elseif v == 2 then M.announceLap(1243, 0, 1) end
+    if v == 2 and prev ~= 2 then
+      if playFile then playFile("/SCRIPTS/TOOLS/SlapRF/snd/ann_on.wav")
+      elseif playTone then playTone(1760, 55, 0, PLAY_NOW or 0) end
+    elseif prev == 2 and v ~= 2 then
+      if playFile then playFile("/SCRIPTS/TOOLS/SlapRF/snd/ann_off.wav")
+      elseif playTone then playTone(880, 55, 0, PLAY_NOW or 0) end
+    elseif v == 1 and prev ~= 1 and playTone then
+      playTone(1760, 65, 0, PLAY_NOW or 0)
+    end
     toastTxt = "Lap Audio -> " .. M.lapAudioLabel(v)
     if onChanged then onChanged(v, toastTxt, "audio") end
   elseif ed.which == "style" then

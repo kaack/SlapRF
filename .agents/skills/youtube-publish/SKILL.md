@@ -67,6 +67,23 @@ go run ./cmd/publish-youtube \
   -cdp http://127.0.0.1:9223 \
   -set-thumbnail-video <11-char-videoId> \
   -thumbnail /path/to/thumbnail.jpg
+
+# Update the description on an existing standalone YouTube videoId (preserves Public/Unlisted visibility):
+go run ./cmd/publish-youtube \
+  -cdp http://127.0.0.1:9223 \
+  -set-description-video <11-char-videoId> \
+  -description-file /path/to/description.txt
+
+# Update visibility (public, unlisted, private) or finalize a Draft on an existing YouTube videoId:
+go run ./cmd/publish-youtube \
+  -cdp http://127.0.0.1:9223 \
+  -set-privacy-video <11-char-videoId> \
+  -privacy unlisted
+
+# Sync BuildYouTubeDescription (Docs, GitHub, Discord links + chapters) across published catalog tutorials:
+go run ./cmd/publish-youtube \
+  -cdp http://127.0.0.1:9223 \
+  -sync-descriptions
 ```
 
 ---

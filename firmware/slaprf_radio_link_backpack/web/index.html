@@ -43,7 +43,7 @@
     <div class="admin-area" id="adminArea" hidden>
       <nav class="segmented" role="tablist" aria-label="Sections">
       <button class="tab is-active" type="button" role="tab" data-tab="wifi">Wi-Fi</button>
-      <button class="tab" type="button" role="tab" data-tab="elrs">ELRS &amp; server</button>
+      <button class="tab" type="button" role="tab" data-tab="server">Server</button>
       <button class="tab" type="button" role="tab" data-tab="tools">Firmware</button>
     </nav>
 
@@ -78,22 +78,7 @@
       </div>
     </section>
 
-    <section class="pane" id="pane-elrs">
-      <div class="card">
-        <header class="card-head">
-          <h2>Radio identity</h2>
-          <span class="badge" id="uidPill">—</span>
-        </header>
-        <div class="card-body">
-          <p class="card-desc">Type the same binding phrase you use in ExpressLRS, or sync it from your radio. It saves when you leave the field or press Enter.</p>
-          <label class="field"><span>Binding phrase</span><div class="field-wrap"><input class="input mono" id="phraseIn" type="password" placeholder="Your ELRS binding phrase" autocomplete="off" spellcheck="false" data-clearable data-revealable /></div></label>
-          <div class="actions">
-            <button class="btn" id="resetUidBtn" type="button">Clear synced UID</button>
-            <button class="btn btn-armed" id="syncUidBtn" type="button" data-icon="reset"><span>Sync from radio</span></button>
-          </div>
-        </div>
-      </div>
-
+    <section class="pane" id="pane-server">
       <div class="card">
         <header class="card-head"><h2>SlapRF server</h2></header>
         <div class="card-body">

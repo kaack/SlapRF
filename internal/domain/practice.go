@@ -12,6 +12,11 @@ type PracticeSessionPilot struct {
 	Band         Band   `json:"band"`
 	Channel      uint8  `json:"channel"`
 	FrequencyMHz uint16 `json:"frequencyMhz"`
+	AllowShared  bool   `json:"allowShared,omitempty"`
+	RadioOnline  bool   `json:"radioOnline,omitempty"`
+	RadioArmed   bool   `json:"radioArmed,omitempty"`
+	ActiveOnRF   bool   `json:"activeOnRf,omitempty"`
+	SharedCount  int    `json:"sharedCount,omitempty"`
 }
 
 // ChannelLabel returns a human-readable channel code matching PilotSlot.ChannelLabel().
@@ -79,6 +84,9 @@ type PracticeSession struct {
 	ManualDeletedCrossings []ManualDeletedCrossing `json:"manualDeletedCrossings,omitempty"`
 	TraceSampleCount       int                     `json:"traceSampleCount,omitempty"`
 	TraceDurationSec       float64                 `json:"traceDurationSec,omitempty"`
+	DirectorRadioUID       string                  `json:"directorRadioUid,omitempty"`
+	DirectorSlotIndex      int                     `json:"directorSlotIndex,omitempty"`
+	DirectorCallsign       string                  `json:"directorCallsign,omitempty"`
 }
 
 // PracticeManagerState holds the full list of Practice Sessions, which session (at most one) is

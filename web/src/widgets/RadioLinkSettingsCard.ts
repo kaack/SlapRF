@@ -53,6 +53,10 @@ export class RadioLinkSettingsCard extends Component {
     const c = snap.config;
     const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
+    const docsFlasherHref =
+      typeof window !== "undefined" && window.location.hostname === "slaprf.app"
+        ? "/docs/slaprf-link/flashing-and-installation/"
+        : "https://slaprf.app/docs/slaprf-link/flashing-and-installation/";
     return [
       c.enabled,
       c.holdAlertsWhenArmed,
@@ -135,6 +139,10 @@ export class RadioLinkSettingsCard extends Component {
     const c = snap.config;
     const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
+    const docsFlasherHref =
+      typeof window !== "undefined" && window.location.hostname === "slaprf.app"
+        ? "/docs/slaprf-link/flashing-and-installation/"
+        : "https://slaprf.app/docs/slaprf-link/flashing-and-installation/";
 
     const subCardHtml = c.enabled
       ? `
@@ -197,11 +205,11 @@ export class RadioLinkSettingsCard extends Component {
           <div>
             <div class="option-title">Connected handsets</div>
             <div class="option-sub">
-              ${snap.onlineCount} online now · ${pairedPilots} paired in <a href="#/pilots" class="rc-inline-link">Pilots</a>. Flash custom ESP8285 TX Backpack firmware in Flasher.
+              ${snap.onlineCount} online now · ${pairedPilots} paired in <a href="#/pilots" class="rc-inline-link">Pilots</a>. Flash radios in a web browser from the SlapRF Link docs.
             </div>
           </div>
           <div class="option-actions">
-            <button type="button" class="btn btn-sm" data-rl-nav="#/flasher">Open Flasher</button>
+            <a class="btn btn-sm" style="text-decoration:none" href="${docsFlasherHref}" target="_blank" rel="noopener noreferrer" data-rl-docs-flasher>Radio Flasher</a>
             <button type="button" class="btn btn-sm btn-armed" data-rl-nav="#/radio-link">${handsetIcon(14)}<span>Open Radio Link</span></button>
           </div>
         </div>
@@ -214,7 +222,7 @@ export class RadioLinkSettingsCard extends Component {
           <div>
             <div class="option-title">Enable Radio Link</div>
             <div class="option-sub">
-              Show the top-level Radio Link workspace for EdgeTX handsets on venue Wi-Fi, enable VTX channel pushes, and send priority messages or buzz cues. Assign per-race or per-practice directors from each event's pilot roster.
+              Show the top-level Radio Link workspace for EdgeTX handsets on local Wi-Fi, enable VTX channel pushes, and send priority messages or buzz cues. Assign per-race or per-practice directors from each event's pilot roster.
             </div>
           </div>
           <label class="switch switch-lg">

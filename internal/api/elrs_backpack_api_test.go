@@ -81,18 +81,20 @@ func TestELRSBackpackRESTContractAndSafetyGuards(t *testing.T) {
 		t.Fatalf("expected derived & normalized ELRS UIDs on pilot 1, got %+v", st.Pilots[0])
 	}
 
-	// Update channel without mentioning ELRS fields -> must preserve saved UIDs!
+	// Update channel without mentioning ELRS fields or thresholds -> must preserve saved UIDs and Enter/Exit thresholds!
 	putNoELRS := map[string]any{
-		"callsign":       p1.Callsign,
-		"enabled":        true,
-		"band":           p1.Band,
-		"channel":        3,
-		"enterThreshold": p1.EnterThreshold,
-		"exitThreshold":  p1.ExitThreshold,
+		"callsign": p1.Callsign,
+		"enabled":  true,
+		"band":     p1.Band,
+		"channel":  3,
 	}
 	st = decodeState(t, reqJSON(t, h, http.MethodPut, "/v1/pilots/1", putNoELRS))
 	if st.Pilots[0].ELRSGogglesUID != "002F6E73011E" || st.Pilots[0].ELRSRadioUID != "123456789ABC" {
 		t.Fatalf("expected omitted ELRS keys to preserve saved UIDs, got %+v", st.Pilots[0])
+	}
+	if st.Pilots[0].EnterThreshold != p1.EnterThreshold || st.Pilots[0].ExitThreshold != p1.ExitThreshold {
+		t.Fatalf("expected omitted enterThreshold/exitThreshold to preserve (%v, %v), got (%v, %v)",
+			p1.EnterThreshold, p1.ExitThreshold, st.Pilots[0].EnterThreshold, st.Pilots[0].ExitThreshold)
 	}
 
 	// 5. POST /v1/elrs-backpack:test-osd succeeds against simulated Hub.

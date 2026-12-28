@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -30,10 +31,30 @@ func newRandomSID() string {
 	return hex.EncodeToString(b[:])
 }
 
+func formatSimEIOOpenPacket(sid string, upgrades []string) []byte {
+	upBytes, _ := json.Marshal(upgrades)
+	if upBytes == nil {
+		upBytes = []byte("[]")
+	}
+	// Match upstream RotorHazard `SocketIO(..., max_http_buffer_size=5e7)` where `python-engineio`
+	// serializes `"maxPayload":50000000.0` as a JSON floating-point literal.
+	return []byte(fmt.Sprintf(
+		`0{"sid":%q,"upgrades":%s,"pingTimeout":20000,"pingInterval":25000,"maxPayload":50000000.0}`,
+		sid,
+		string(upBytes),
+	))
+}
+
 // HTTPHandler exposes a real Engine.IO v4 / Socket.IO v4 `/socket.io/` HTTP Polling + WebSocket
 // endpoint for `SimServer`, reproducing `python-engineio`'s exact CORS preflight headers and
 // `AdminAuth.py`'s polling-to-WebSocket HTTP Basic Auth session caching.
 func (s *SimServer) HTTPHandler() http.Handler {
+	return s.HTTPHandlerWithOptions(false)
+}
+
+// HTTPHandlerWithOptions exposes `SimServer` over Engine.IO v4 HTTP Polling and (unless
+// `disableWSUpgrade` is true) WebSocket upgrade, enabling tests for polling-only environments.
+func (s *SimServer) HTTPHandlerWithOptions(disableWSUpgrade bool) http.Handler {
 	var mu sync.Mutex
 	sessions := make(map[string]*httpPollSession)
 
@@ -83,6 +104,10 @@ func (s *SimServer) HTTPHandler() http.Handler {
 		user, pass, hasBasic := r.BasicAuth()
 
 		if transport == "websocket" {
+			if disableWSUpgrade {
+				http.Error(w, "websocket transport disabled", http.StatusBadRequest)
+				return
+			}
 			var ps *httpPollSession
 			if sid != "" {
 				mu.Lock()
@@ -106,15 +131,8 @@ func (s *SimServer) HTTPHandler() http.Handler {
 				s.AttachSession(sid, user, pass, func(pkt string) {
 					enqueue(ps, pkt)
 				})
-				openBytes, _ := json.Marshal(EIOOpenPayload{
-					SID:          sid,
-					Upgrades:     []string{},
-					PingInterval: 25000,
-					PingTimeout:  20000,
-					MaxPayload:   1000000,
-				})
 				ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-				_ = ws.Write(ctx, websocket.MessageText, append([]byte{EIOPacketOpen}, openBytes...))
+				_ = ws.Write(ctx, websocket.MessageText, formatSimEIOOpenPacket(sid, []string{}))
 				cancel()
 				ps.mu.Lock()
 				ps.ws = ws
@@ -147,6 +165,13 @@ func (s *SimServer) HTTPHandler() http.Handler {
 					wCtx, wCancel := context.WithTimeout(r.Context(), 3*time.Second)
 					_ = ws.Write(wCtx, websocket.MessageText, []byte(pong))
 					wCancel()
+					if msg == "2probe" {
+						ps.mu.Lock()
+						if !ps.upgraded {
+							ps.queue = append(ps.queue, string(EIOPacketNoop))
+						}
+						ps.mu.Unlock()
+					}
 				case EIOPacketUpgrade:
 					// `5` upgrade complete: flush any queued packets over WS
 					ps.mu.Lock()
@@ -189,15 +214,12 @@ func (s *SimServer) HTTPHandler() http.Handler {
 			s.AttachSession(sid, user, pass, func(pkt string) {
 				enqueue(ps, pkt)
 			})
-			openBytes, _ := json.Marshal(EIOOpenPayload{
-				SID:          sid,
-				Upgrades:     []string{"websocket"},
-				PingInterval: 25000,
-				PingTimeout:  20000,
-				MaxPayload:   1000000,
-			})
+			upgrades := []string{"websocket"}
+			if disableWSUpgrade {
+				upgrades = []string{}
+			}
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(append([]byte{EIOPacketOpen}, openBytes...))
+			_, _ = w.Write(formatSimEIOOpenPacket(sid, upgrades))
 			return
 		}
 

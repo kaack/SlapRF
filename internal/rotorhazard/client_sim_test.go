@@ -52,6 +52,20 @@ func TestEIOAndSIOCodec(t *testing.T) {
 	if len(parts3) != 2 || parts3[0] != `40{"sid":"abc"}` {
 		t.Fatalf("SplitEIOPayload EIO v3 failed: %v", parts3)
 	}
+
+	// Verbatim Engine.IO v4 open packet from official RotorHazard v4.5.2 (`max_http_buffer_size=5e7` -> float `50000000.0`)
+	realRHOpen := `0{"sid":"Ad0lV7jxcozetX1CAAAA","upgrades":["websocket"],"pingTimeout":20000,"pingInterval":25000,"maxPayload":50000000.0}`
+	op, err := DecodeEIOOpen(realRHOpen)
+	if err != nil {
+		t.Fatalf("DecodeEIOOpen failed on official RH float maxPayload: %v", err)
+	}
+	if op.SID != "Ad0lV7jxcozetX1CAAAA" || !op.HasWebSocketUpgrade() || op.MaxPayload != 50000000 {
+		t.Fatalf("unexpected decoded RH open payload: %+v", op)
+	}
+
+	if pktType, errMsg := InspectSIOPacket(`44{"message":"unauthorized"}`); pktType != SIOPacketConnectError || errMsg != "unauthorized" {
+		t.Fatalf("unexpected InspectSIOPacket connect_error result: type=%c msg=%q", pktType, errMsg)
+	}
 }
 
 func TestClientAndSimServerInMemorySplitLifecycle(t *testing.T) {
@@ -184,6 +198,68 @@ func TestClientAndSimServerInMemorySplitLifecycle(t *testing.T) {
 	client.SyncNodesAndArm(nodes, true)
 	if simSrv.RaceStatus() != RHRaceStatusRacing {
 		t.Fatalf("expected re-armed RH server in RACING(1), got %d", simSrv.RaceStatus())
+	}
+}
+
+func TestClientRealRHFrequencyKeyStageCooldownAndPassDedup(t *testing.T) {
+	var nowUs uint64 = 1_000_000
+	var sent []string
+	var passCount int
+	c := NewClient(ClientHooks{
+		NowUs:   func() uint64 { return nowUs },
+		SendSIO: func(f string) { sent = append(sent, f) },
+		OnPass:  func(ClientPassEvent) { passCount++ },
+	})
+	c.OnConnected()
+	var nodes [domain.MaxPilotSlots]NodeConfig
+	nodes[0] = NodeConfig{Enabled: true, Band: domain.BandRaceband, Channel: 1, FrequencyMHz: 5658, EnterAtLevel: 90, ExitAtLevel: 70}
+	c.SyncNodesAndArm(nodes, true)
+
+	// Feed real RH v4.5.2 join_cluster_response (without hostname/node_count, with node_api_best=36)
+	c.FeedSIOFrame(`42["join_cluster_response",{"server_info":"{\"release_version\": \"4.5.2\", \"server_api\": 49, \"node_api_best\": 36}","auth_ok":true}]`)
+	// Feed real RH v4.5.2 frequency_data using `"frequency"` key
+	c.FeedSIOFrame(`42["frequency_data",{"fdata":[{"band":"R","channel":1,"frequency":5658},{"band":"R","channel":2,"frequency":5695}]}]`)
+	// Feed real RH v4.5.2 MockInterface heartbeat where `crossing_flag` mixes 0/1 ints with booleans
+	c.FeedSIOFrame(`42["heartbeat",{"current_rssi":[34,118],"frequency":[5658,5695],"crossing_flag":[0,1]}]`)
+
+	st := c.Snapshot()
+	if st.APILevel != 36 || st.NodeCount != 2 || st.NodeFreqsMHz[0] != 5658 || st.NodeFreqsMHz[1] != 5695 {
+		t.Fatalf("unexpected real-RH metadata/frequencies: %+v", st)
+	}
+	if st.HeartbeatsRx != 1 || st.CrossingFlag[0] || !st.CrossingFlag[1] {
+		t.Fatalf("expected mixed int/bool crossing_flag heartbeat to decode cleanly, got %+v", st)
+	}
+
+	countStageEvents := func() int {
+		n := 0
+		for _, f := range sent {
+			if strings.Contains(f, `"stage_race"`) {
+				n++
+			}
+		}
+		return n
+	}
+	if got := countStageEvents(); got != 1 {
+		t.Fatalf("expected 1 initial stage_race, got %d", got)
+	}
+
+	// Simulate real RH v4.5.2 emitting intermediate race_status=0 at +52ms before race_status=3 -> 1
+	nowUs += 52_000
+	c.FeedSIOFrame(`42["race_status",{"race_status":0}]`)
+	if got := countStageEvents(); got != 1 {
+		t.Fatalf("expected intermediate race_status=0 during staging cooldown NOT to re-send stage_race, got %d", got)
+	}
+	nowUs += 15_000
+	c.FeedSIOFrame(`42["race_status",{"race_status":3}]`)
+	nowUs += 900_000
+	c.FeedSIOFrame(`42["race_status",{"race_status":1}]`)
+
+	// Simulate SendAckQueue retrying an identical pass_record -> acked twice, but only 1 crossing emitted!
+	passFrame := `42["pass_record",{"node":0,"frequency":5658,"timestamp":1797887735123.4}]`
+	c.FeedSIOFrame(passFrame)
+	c.FeedSIOFrame(passFrame)
+	if passCount != 1 {
+		t.Fatalf("expected duplicate SendAckQueue pass_record retry to be deduplicated to 1 pass, got %d", passCount)
 	}
 }
 

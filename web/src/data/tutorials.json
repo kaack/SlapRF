@@ -31,6 +31,10 @@
     {
       "id": "hardware",
       "label": "Hardware & Flashing"
+    },
+    {
+      "id": "slaprf-link",
+      "label": "SlapRF Link"
     }
   ],
   "videos": [
@@ -297,6 +301,48 @@
           "badge": "STEP 4 · SEEDING & SINGLE ELIMINATION",
           "caption": "Fast-forward remaining qualifying heats, inspect Top 6 Snake seeding, and fast-forward Single Elimination",
           "narration": "Fast-forward the remaining qualifying heats, inspect how the Top 6 qualifiers snake-seed into Single Elimination, and fast-forward through the bracket."
+        }
+      ]
+    },
+    {
+      "id": "club-heats",
+      "title": "Running Continuous Club Heats",
+      "category": "qualifying",
+      "categoryLabel": "Qualifying",
+      "tryHash": "#/races",
+      "tryLabel": "Open Race Workspace",
+      "summary": "Split 8 pilots into 2 fixed heat groups on their VTX channels, fly consecutive rounds automatically with Club Night (Continuous) without touching the bracket editor, and view final rankings when you end the session.",
+      "youtubeVideoId": "MB7uhh-XjPI",
+      "durationSec": 215,
+      "durationLabel": "3:35",
+      "steps": [
+        {
+          "id": "create-club-night-race",
+          "startSec": 15,
+          "badge": "STEP 1 · CLUB NIGHT (CONTINUOUS)",
+          "caption": "Create a race with Club Night (Continuous) and check in 8 pilots into fixed groups",
+          "narration": "Create a new race, pick Club Night Continuous, and check in eight pilots to split them into two fixed four-pilot heats on their VTX channels."
+        },
+        {
+          "id": "fly-round-one-show-round-two",
+          "startSec": 72,
+          "badge": "STEP 2 · ROUND 1 -> AUTO-ADDED ROUND 2",
+          "caption": "Run Round 1 heats, then return to Setup to inspect Round 2 added automatically with identical groups",
+          "narration": "Fly Round 1 in Race Control and then return to Setup to see Round 2 and its two heats automatically added with identical pilot groups."
+        },
+        {
+          "id": "fly-round-two-show-round-three",
+          "startSec": 161,
+          "badge": "STEP 3 · AUTO-ADDED HEATS -> ROUND 3",
+          "caption": "Return to Run to fly the auto-added Round 2 heats, then verify Round 3 appears automatically in Setup",
+          "narration": "Return to Run to fly the newly added Round 2 heats, speed up through both heats, and return to Setup to confirm Round 3 was automatically added."
+        },
+        {
+          "id": "end-race-and-standings",
+          "startSec": 194,
+          "badge": "STEP 4 · END RACE & FINAL RANKINGS",
+          "caption": "End the club night when you are done flying and review final Standings",
+          "narration": "When the club night wraps up, click End Race and open Standings to view the final rankings across every completed round."
         }
       ]
     },
@@ -584,6 +630,216 @@
           "badge": "STEP 4 · FAST-FORWARD & INSPECT SPLIT TIMINGS",
           "caption": "Fast-forward through a few more laps, then open the Laps table to inspect S1 and S2 section split timings for a pilot",
           "narration": "Fast-forward through several more practice laps, then open Laps to review each lap's S1 and S2 section split times."
+        }
+      ]
+    },
+    {
+      "id": "rotorhazard-quickstart",
+      "title": "RotorHazard Timer Setup & Practice Quickstart",
+      "category": "hardware",
+      "categoryLabel": "Hardware & Flashing",
+      "tryHash": "#/network",
+      "tryLabel": "Open Network",
+      "summary": "Connect SlapRF to your RotorHazard timer over Wi-Fi or Ethernet without installing any plugins on the timer, run a single-timer Practice session, adjust live 0-255 RSSI crossings in Signals, and review recorded lap times.",
+      "youtubeVideoId": "QfhlrQ9faAs",
+      "durationSec": 183,
+      "durationLabel": "3:03",
+      "steps": [
+        {
+          "id": "select-rotorhazard-and-connect",
+          "startSec": 13,
+          "badge": "STEP 1 · CONNECT SLAPRF TO ROTORHAZARD",
+          "caption": "Select RotorHazard (Network), discover your RotorHazard timer on the network, and sign in with admin credentials",
+          "narration": "Open Network, select RotorHazard Network, discover your RotorHazard timer on the local network, and sign in with your admin password."
+        },
+        {
+          "id": "create-single-timer-practice",
+          "startSec": 90,
+          "badge": "STEP 2 · CREATE SINGLE-TIMER PRACTICE",
+          "caption": "Create a Practice session and confirm R1 binds automatically as your Start / Finish gate",
+          "narration": "Create a new practice session and confirm that Single Timer mode binds R1 to your Start and Finish gate automatically."
+        },
+        {
+          "id": "enable-pilots-and-fly-live",
+          "startSec": 110,
+          "badge": "STEP 3 · ENABLE PILOTS & TIME LIVE LAPS",
+          "caption": "Toggle on active pilots to push VTX channels and thresholds to RotorHazard, then start live practice",
+          "narration": "Enable the pilots flying in this session so SlapRF pushes their frequencies and thresholds to R1, then start timing live laps."
+        },
+        {
+          "id": "inspect-signals-and-laps",
+          "startSec": 140,
+          "badge": "STEP 4 · LIVE SIGNALS, CROSSING EDITS & LAPS",
+          "caption": "Watch live 0-255 RSSI traces in Signals, step back to adjust crossings, and inspect recorded laps",
+          "narration": "Open Signals to watch live 0-255 RSSI waveforms and fine-tune crossings, then review recorded lap times in Laps."
+        }
+      ]
+    },
+    {
+      "id": "slaprf-link-practice-pilot",
+      "title": "SlapRF Link: Setup & Practice Pilot",
+      "category": "slaprf-link",
+      "categoryLabel": "SlapRF Link",
+      "tryHash": "#/practice",
+      "tryLabel": "Open Practice",
+      "summary": "Enable Radio Link in Settings as the session host, start a Practice session, then follow an arriving pilot on an EdgeTX radio joining local 2.4 GHz Wi-Fi, creating a pilot profile, claiming an open Raceband channel, syncing VTX, and tracking live practice laps.",
+      "youtubeVideoId": "pVug83IPSLk",
+      "durationSec": 201,
+      "durationLabel": "3:21",
+      "steps": [
+        {
+          "id": "enable-radio-link-and-start-practice",
+          "startSec": 12,
+          "badge": "STEP 1 · HOST SETUP & START PRACTICE",
+          "caption": "As the session host, enable Radio Link in Settings and start a Practice session",
+          "narration": "As the session host, turn on Enable Radio Link in Settings and start a Practice session with active pilots on Raceband."
+        },
+        {
+          "id": "launch-slaprf-link-and-join-local-wifi",
+          "startSec": 45,
+          "badge": "STEP 2 · ARRIVING PILOT: LAUNCH & JOIN WI-FI",
+          "caption": "Follow an arriving pilot on their EdgeTX radio launching SlapRF Link and joining local 2.4 GHz Wi-Fi",
+          "narration": "Follow an arriving pilot on their EdgeTX radio pressing the SYS button to open Tools, launching SlapRF Link, and joining local 2.4 GHz Wi-Fi."
+        },
+        {
+          "id": "pair-pilot-profile-and-claim-open-channel",
+          "startSec": 93,
+          "badge": "STEP 3 · CREATE PROFILE & CLAIM OPEN CHANNEL",
+          "caption": "Create a pilot profile with automatic ExpressLRS pairing, join Practice, and claim open Raceband 4",
+          "narration": "Create a pilot profile with automatic ELRS pairing, join the active Practice session, and claim open Raceband 4."
+        },
+        {
+          "id": "sync-vtx-fly-laps-and-review",
+          "startSec": 136,
+          "badge": "STEP 4 · VTX SYNC, LIVE LAPS & HOST REVIEW",
+          "caption": "Sync Raceband 4 to VTX, fly a pack of laps, inspect Laps on the radio, and verify the host's screen",
+          "narration": "Open My Practice to sync VTX to R4, fly a pack of laps, inspect Laps on the radio, and verify the host's screen in SlapRF Practice."
+        }
+      ]
+    },
+    {
+      "id": "slaprf-link-practice-director",
+      "title": "SlapRF Link: Practice Director & Live Signals",
+      "category": "slaprf-link",
+      "categoryLabel": "SlapRF Link",
+      "tryHash": "#/radio-link",
+      "tryLabel": "Open SlapRF Link",
+      "summary": "Grant Practice Director access to a pilot in SlapRF, then follow that director on an EdgeTX radio controlling live practice runs, reassigning Raceband channels, inspecting live 5.8 GHz Start-gate RSSI in Signals, switching between Director and Pilot views, and viewing connected radios on the timing computer.",
+      "youtubeVideoId": "-xfSS7OcnUk",
+      "durationSec": 182,
+      "durationLabel": "3:02",
+      "steps": [
+        {
+          "id": "assign-practice-director-role",
+          "startSec": 13,
+          "badge": "STEP 1 · GRANT PRACTICE DIRECTOR ROLE",
+          "caption": "On the timing computer, open a pilot's SlapRF Link settings in Pilots and enable Director access",
+          "narration": "On the timing computer in Pilots, open the pilot's SlapRF Link settings, switch to Roles, and turn on Director access for the practice session."
+        },
+        {
+          "id": "open-practice-as-director-on-radio",
+          "startSec": 34,
+          "badge": "STEP 2 · PRACTICE DIRECTOR ON THE RADIO",
+          "caption": "Follow the Practice Director on the flight line launching SlapRF Link and opening the session",
+          "narration": "Follow the Practice Director on the flight line pressing the SYS button, launching SlapRF Link, and opening the practice session."
+        },
+        {
+          "id": "run-control-channels-live-signals-and-role-switch",
+          "startSec": 85,
+          "badge": "STEP 3 · RUN CONTROL, CHANNELS & LIVE SIGNALS",
+          "caption": "Monitor live pilot tiles on Run, reassign Raceband channels, inspect 5.8 GHz Start-gate RSSI, and flip to Pilot view",
+          "narration": "Monitor live pilot tiles on Run, reassign a pilot's Raceband channel in Pilots, inspect live 5.8 GHz Start-gate RSSI in Signals, and flip between Director and Pilot views."
+        },
+        {
+          "id": "fleet-workspace-and-synced-practice",
+          "startSec": 167,
+          "badge": "STEP 4 · TIMING COMPUTER FLEET & SYNCED PRACTICE",
+          "caption": "Look back at the timing computer to inspect connected radios in Radio Link and verify synced channel assignments",
+          "narration": "Look back at the timing computer to inspect online radios in Radio Link and verify that channel assignments stayed synced in Practice."
+        }
+      ]
+    },
+    {
+      "id": "slaprf-link-race-pilot",
+      "title": "SlapRF Link: Race Pilot Queue & Standings",
+      "category": "slaprf-link",
+      "categoryLabel": "SlapRF Link",
+      "tryHash": "#/races",
+      "tryLabel": "Open Race Workspace",
+      "summary": "Follow a race pilot on an EdgeTX radio during a live Open Qualifier confirming their matched ExpressLRS profile, picking an open Raceband seat on Queue, syncing VTX and marking Ready Up on the start pad, tracking live laps on the radio during Heat 1, and checking qualifier standings.",
+      "youtubeVideoId": "nswJk7OLh68",
+      "durationSec": 230,
+      "durationLabel": "3:50",
+      "steps": [
+        {
+          "id": "claim-existing-pilot-and-join-race",
+          "startSec": 19,
+          "badge": "STEP 1 · PILOT ARRIVAL & PROFILE MATCH",
+          "caption": "Follow an arriving race pilot on an EdgeTX radio confirming their matched ELRS profile and joining the Open Qualifier",
+          "narration": "Follow an arriving race pilot on an EdgeTX radio confirming their matched ELRS profile and tapping Join Race."
+        },
+        {
+          "id": "self-slot-on-queue-sync-vtx-and-ready-up",
+          "startSec": 89,
+          "badge": "STEP 2 · SELF-SLOT ON QUEUE, VTX SYNC & READY UP",
+          "caption": "Open Queue to claim Heat 1 on Raceband 5, then open My Race to sync VTX and mark Ready Up",
+          "narration": "Open Queue to claim Heat 1 on Raceband 5, then open My Race to sync VTX and mark Ready Up."
+        },
+        {
+          "id": "run-qualifier-heat-with-live-telemetry",
+          "startSec": 119,
+          "badge": "STEP 3 · LIVE HEAT ON RADIO & DIRECTOR CONFIRM",
+          "caption": "Verify Ready status on the Race Director's screen, watch live laps on the pilot's radio during Heat 1, and confirm results",
+          "narration": "Switch to the Race Director's screen to verify Ready status and start Heat 1, watch live laps update on the pilot's radio during flight, then confirm the heat."
+        },
+        {
+          "id": "inspect-standings-and-requeue",
+          "startSec": 196,
+          "badge": "STEP 4 · CONFIRMED TIMES, STANDINGS & NEXT HEAT",
+          "caption": "Return to the pilot's radio to see finalized rank after confirmation, check qualifier standings, and join the next open heat",
+          "narration": "Return to the pilot's radio to see finalized rank on My Race, check qualifier Standings, and join the next open heat on Queue."
+        }
+      ]
+    },
+    {
+      "id": "slaprf-link-race-director",
+      "title": "SlapRF Link: Race Director, Switches & RSSI Review",
+      "category": "slaprf-link",
+      "categoryLabel": "SlapRF Link",
+      "tryHash": "#/races",
+      "tryLabel": "Open Race Workspace",
+      "summary": "Follow the Race Director on an EdgeTX radio opening a Double Elimination tournament, binding a physical switch to Start and Stop Heat, pushing VTX frequencies, running Heat 1 from the flight line, reviewing 5.8 GHz RSSI pass waveforms on the touchscreen, confirming results, and sending fleet broadcasts.",
+      "youtubeVideoId": "9xPEvrCDWQ0",
+      "durationSec": 188,
+      "durationLabel": "3:08",
+      "steps": [
+        {
+          "id": "open-race-and-bind-director-switch",
+          "startSec": 16,
+          "badge": "STEP 1 · OPEN RACE & BIND DIRECTOR SWITCH",
+          "caption": "Follow the Race Director out to the flight line, open the tournament on the radio, and bind switch SH",
+          "narration": "Follow the Race Director out to the flight line, press the SYS button to open SlapRF Link, open the tournament, and bind switch SH in Settings."
+        },
+        {
+          "id": "push-vtx-and-run-heat-on-radio",
+          "startSec": 81,
+          "badge": "STEP 2 · PUSH VTX & RUN HEAT FROM FLIGHT LINE",
+          "caption": "Open Run on the director's radio, push VTX frequencies to Heat 1 pilots, and trigger the 5-second countdown",
+          "narration": "Open Run on the director's radio, push assigned VTX frequencies to Heat 1 pilots, and start the heat countdown from the flight line."
+        },
+        {
+          "id": "rssi-waveform-review-and-confirm",
+          "startSec": 126,
+          "badge": "STEP 3 · 52-BIN RSSI WAVEFORM REVIEW & CONFIRM",
+          "caption": "Open Review on the director's radio to inspect 5.8 GHz RSSI pass waveforms and crossing pins, then confirm Heat 1",
+          "narration": "Open Review on the director's radio to inspect a pilot's 5.8 GHz RSSI pass waveform and crossing pins, then return to Run and confirm Heat 1."
+        },
+        {
+          "id": "verify-race-control-and-fleet-broadcast",
+          "startSec": 169,
+          "badge": "STEP 4 · TIMING COMPUTER SYNC & FLEET BROADCAST",
+          "caption": "Look back at the timing computer to see Heat 2 staged automatically and inspect Buzz and Broadcast controls",
+          "narration": "Look back at the timing computer in SlapRF Race Control to see Heat 2 staged automatically, then open Radio Link to buzz radios or broadcast a message."
         }
       ]
     }

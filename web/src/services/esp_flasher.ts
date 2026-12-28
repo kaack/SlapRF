@@ -9,9 +9,17 @@ import { capabilitiesSnapshot } from "./capabilities";
 import { isSimulatedUsbMode } from "./sim_serial_port";
 
 export interface FlashProgress {
-  stage: "connecting" | "bootloader" | "reading" | "erasing" | "writing" | "rebooting" | "done";
+  stage: "connecting" | "bootloader" | "reading" | "erasing" | "writing" | "verifying" | "rebooting" | "done";
   percent: number;
   detail: string;
+  /** Optional step ID for multi-bar per-step progress UIs (e.g. RadioFlasher). */
+  stepId?: string;
+  /** Optional 0..100 progress within `stepId`. */
+  stepPercent?: number;
+  /** Optional 0..100 ceiling within `stepId` for smooth UI micro-creep during blocking hardware operations. */
+  stepCreepMax?: number;
+  /** Optional compact status label for `stepId` once completed/skipped (e.g. `"Up to date"`). */
+  stepBadge?: string;
 }
 
 export interface TimerStatusSnapshot {

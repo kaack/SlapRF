@@ -477,6 +477,54 @@ func (e *Engine) ActiveLapRFSlotSpecs(timerID uint8) [domain.MaxPilotSlots]LapRF
 			Gain:         gain,
 		}
 	}
+
+	// When `#/network` or `#/debug` Stream is active and no live race heat is running, backfill any
+	// unoccupied slots with the remaining Raceband R1..R8 frequencies so connected LapRF 8-Way timers
+	// immediately show all 8 Raceband channels on `#/network` before pilots are enabled in Practice/Race.
+	debugStreamActive := e.rhDebugStreamAll || (e.rhDebugStreamTimers != nil && e.rhDebugStreamTimers[timerID])
+	if debugStreamActive && e.findLiveRunningHeatLocked() == nil {
+		usedFreqs := make(map[uint16]bool, domain.MaxPilotSlots)
+		for ch := 0; ch < domain.MaxPilotSlots; ch++ {
+			if out[ch].FrequencyMHz > 0 {
+				usedFreqs[out[ch].FrequencyMHz] = true
+			}
+		}
+		for ch := 0; ch < domain.MaxPilotSlots; ch++ {
+			if out[ch].FrequencyMHz == 0 {
+				rbIdx := ch
+				if usedFreqs[domain.RacebandFrequenciesMHz[rbIdx]] {
+					for k := 0; k < domain.MaxPilotSlots; k++ {
+						if !usedFreqs[domain.RacebandFrequenciesMHz[k]] {
+							rbIdx = k
+							break
+						}
+					}
+				}
+				rbCh := uint8(rbIdx + 1)
+				rbFreq := domain.RacebandFrequenciesMHz[rbIdx]
+				usedFreqs[rbFreq] = true
+				thr := float32(domain.DefaultLapRFThreshold)
+				gain := uint16(domain.DefaultLapRFGain)
+				for pIdx, p := range e.pilots {
+					if p.Band == domain.BandRaceband && p.Channel == rbCh {
+						thr = laprfThresholdFor(boundGate, pIdx, p)
+						if p.AttenuationGain > 0 && p.AttenuationGain <= 63 {
+							gain = p.AttenuationGain
+						}
+						break
+					}
+				}
+				out[ch] = LapRFSlotHardwareSpec{
+					Enabled:      true,
+					Band:         domain.BandRaceband,
+					Channel:      rbCh,
+					FrequencyMHz: rbFreq,
+					Threshold:    thr,
+					Gain:         gain,
+				}
+			}
+		}
+	}
 	return out
 }
 

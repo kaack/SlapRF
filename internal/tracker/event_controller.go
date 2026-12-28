@@ -32,8 +32,9 @@ type EventActionPayload struct {
 	Reason          string                 `json:"reason,omitempty"`
 	StageIndex      int                    `json:"stageIndex,omitempty"`
 	StageID         string                 `json:"stageId,omitempty"`
-	StageAction     string                 `json:"stageAction,omitempty"` // "activate_stage" | "pause_stage" | "resume_stage" | "complete_stage_early" | "reopen_stage_early"
-	PreemptOngoing  bool                   `json:"preemptOngoing,omitempty"`
+	StageAction      string                 `json:"stageAction,omitempty"` // "activate_stage" | "pause_stage" | "resume_stage" | "complete_stage_early" | "reopen_stage_early"
+	PreemptOngoing   bool                   `json:"preemptOngoing,omitempty"`
+	DirectorRadioUID string                 `json:"directorRadioUid,omitempty"`
 }
 
 // RoundPositionUpdate records a canvas (PosX, PosY) position for a single Round node.
@@ -58,9 +59,11 @@ type BracketEditPayload struct {
 	TargetLaps          int                     `json:"targetLaps,omitempty"`
 	TimeLimitSec        int                     `json:"timeLimitSec,omitempty"`
 	QualifyingRounds     int                         `json:"qualifyingRounds,omitempty"`
+	ContinuousRounds     *bool                       `json:"continuousRounds,omitempty"`
 	QualifyingMetric     domain.QualifyingMetric     `json:"qualifyingMetric,omitempty"`
 	QualifyingLineupMode domain.QualifyingLineupMode `json:"qualifyingLineupMode,omitempty"`
-	MaxPacksPerPilot    *int                    `json:"maxPacksPerPilot,omitempty"`
+	MaxPacksPerPilot     *int                        `json:"maxPacksPerPilot,omitempty"`
+	AutoRequeue          *bool                       `json:"autoRequeue,omitempty"`
 	ForceImmediate      bool                    `json:"forceImmediate,omitempty"`
 	Stage2MaxSeeds      *int                    `json:"stage2MaxSeeds,omitempty"`
 	StageIndex          int                     `json:"stageIndex,omitempty"`
@@ -932,7 +935,7 @@ func pilotHasCountedHeatInRace(st *domain.RaceTournamentState, slotIndex int) bo
 		return false
 	}
 	for _, h := range st.Heats {
-		if isUnstartedHeatState(h.State) || h.State == domain.HeatAborted {
+		if isUnstartedHeatState(h.State) || h.State == domain.HeatAborted || h.Note == "Auto-advance (bye)" {
 			continue
 		}
 		for _, s := range h.Seats {
@@ -1404,6 +1407,37 @@ func (e *Engine) eventActionBodyLocked(
 			return cloneRaceState(e.raceState), fmt.Errorf("race not found")
 		}
 
+	case "set_director":
+		e.syncActiveRaceToEventLocked()
+		targetRaceID := strings.TrimSpace(req.RaceID)
+		if targetRaceID == "" {
+			targetRaceID = e.raceState.RaceID
+		}
+		dirUID := strings.ToUpper(strings.TrimSpace(req.DirectorRadioUID))
+		dirSlot := req.SlotIndex
+		dirCallsign := strings.TrimSpace(req.Callsign)
+		foundRace := false
+		for i := range e.eventState.Races {
+			if e.eventState.Races[i].RaceID == targetRaceID {
+				e.eventState.Races[i].DirectorRadioUID = dirUID
+				e.eventState.Races[i].DirectorSlotIndex = dirSlot
+				e.eventState.Races[i].DirectorCallsign = dirCallsign
+				e.eventState.Races[i].UpdatedAt = now
+				foundRace = true
+				break
+			}
+		}
+		if e.raceState.RaceID == targetRaceID {
+			e.raceState.DirectorRadioUID = dirUID
+			e.raceState.DirectorSlotIndex = dirSlot
+			e.raceState.DirectorCallsign = dirCallsign
+			e.raceState.UpdatedAt = now
+			foundRace = true
+		}
+		if !foundRace {
+			return cloneRaceState(e.raceState), fmt.Errorf("race not found")
+		}
+
 	case "rename_race":
 		e.syncActiveRaceToEventLocked()
 		targetRaceID := strings.TrimSpace(req.RaceID)
@@ -1590,6 +1624,11 @@ func (e *Engine) eventActionBodyLocked(
 				e.refreshUnstartedPilotsInRoundsLocked()
 			}
 			e.resolveActiveTournamentLocked()
+			if ep.CheckedIn && ep.Attendance == domain.AttendanceActive {
+				if e.maybeAutoRequeueOpenQualLocked(e.raceState.ActiveStageIndex) {
+					e.resolveActiveTournamentLocked()
+				}
+			}
 			e.autoStageOpenQualIfIdleLocked(e.raceState.ActiveStageIndex)
 			if e.isLiveRaceHeatActiveLocked() || e.raceState.Mode == domain.ModeRace {
 				if ah := e.findHeatLocked(e.raceState.ActiveHeatID); ah != nil && (ah.State == domain.HeatCountdown || ah.State == domain.HeatRunning || ah.State == domain.HeatPaused) {
@@ -1639,6 +1678,9 @@ func (e *Engine) eventActionBodyLocked(
 			e.resolveActiveTournamentLocked()
 		} else if e.raceState.Generated {
 			e.refreshUnstartedPilotsInRoundsLocked()
+			e.resolveActiveTournamentLocked()
+		}
+		if e.raceState.Generated && e.maybeAutoRequeueOpenQualLocked(e.raceState.ActiveStageIndex) {
 			e.resolveActiveTournamentLocked()
 		}
 		if e.raceState.Mode == domain.ModeRace {
@@ -2085,6 +2127,11 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 		if req.QualifyingRounds >= 1 {
 			cfg.QualifyingRounds = req.QualifyingRounds
 		}
+		if req.ContinuousRounds != nil {
+			cfg.ContinuousRounds = *req.ContinuousRounds
+		} else {
+			cfg.ContinuousRounds = false
+		}
 		if req.QualifyingMetric != "" {
 			cfg.QualifyingMetric = req.QualifyingMetric
 		}
@@ -2095,6 +2142,11 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			cfg.MaxPacksPerPilot = *req.MaxPacksPerPilot
 		} else {
 			cfg.MaxPacksPerPilot = 0
+		}
+		if req.AutoRequeue != nil {
+			cfg.AutoRequeue = *req.AutoRequeue
+		} else {
+			cfg.AutoRequeue = false
 		}
 		if req.Stage2MaxSeeds != nil {
 			cfg.Stage2MaxSeeds = *req.Stage2MaxSeeds
@@ -2185,6 +2237,19 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			if req.QualifyingRounds < 1 && cfg.QualifyingRounds < 3 {
 				cfg.QualifyingRounds = 3
 			}
+			cfg.Stage2MaxSeeds = 0
+		case "club_heats":
+			tpl = "club_heats"
+			cfg.Structure = domain.StructureSingleStage
+			cfg.MainFormat = domain.FormatQualifying
+			cfg.QualifyingLineupMode = domain.QualLineupFixed
+			if req.ContinuousRounds == nil {
+				cfg.ContinuousRounds = true
+			}
+			if req.QualifyingRounds < 1 {
+				cfg.QualifyingRounds = 1
+			}
+			cfg.QualifyingTargetLaps = 0
 			cfg.Stage2MaxSeeds = 0
 		case "open_qualifier":
 			cfg.Structure = domain.StructureSingleStage
@@ -2288,6 +2353,9 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			e.raceState.Stages = nil
 			e.raceState.StageConnections = nil
 			e.regenerateTournamentLocked()
+			if e.maybeAutoRequeueOpenQualLocked(1) {
+				e.resolveActiveTournamentLocked()
+			}
 		}
 		cfgChanged = true
 
@@ -2538,6 +2606,9 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 			e.raceState.Stages = nil
 			e.raceState.StageConnections = nil
 			e.regenerateTournamentLocked()
+			if e.maybeAutoRequeueOpenQualLocked(1) {
+				e.resolveActiveTournamentLocked()
+			}
 		}
 		cfgChanged = true
 
@@ -2865,6 +2936,10 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 		race.RebuildEdgesFromFeeders(&e.raceState)
 		finalizeEditedHeatState(h, e.raceState.Config.QualifyingMetric)
 		e.cascadeBalancedRoundsFromLocked(h.StageIndex, h.RoundID)
+		if h.StageFormat == domain.FormatOpenQualifier {
+			e.resolveActiveTournamentLocked()
+			e.autoStageOpenQualIfIdleLocked(h.StageIndex)
+		}
 		cfgChanged = true
 
 	case "add_round":
@@ -3636,6 +3711,10 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 		race.RebuildEdgesFromFeeders(&e.raceState)
 		finalizeEditedHeatState(h, e.raceState.Config.QualifyingMetric)
 		e.cascadeBalancedRoundsFromLocked(h.StageIndex, h.RoundID)
+		if h.StageFormat == domain.FormatOpenQualifier {
+			e.resolveActiveTournamentLocked()
+			e.autoStageOpenQualIfIdleLocked(h.StageIndex)
+		}
 		cfgChanged = true
 
 	case "regenerate_upcoming":
@@ -3819,6 +3898,10 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 		}
 		finalizeEditedHeatState(h, e.raceState.Config.QualifyingMetric)
 		e.cascadeBalancedRoundsFromLocked(h.StageIndex, h.RoundID)
+		if h.StageFormat == domain.FormatOpenQualifier {
+			e.resolveActiveTournamentLocked()
+			e.autoStageOpenQualIfIdleLocked(h.StageIndex)
+		}
 		cfgChanged = true
 
 	case "clear_seat":
@@ -3886,6 +3969,10 @@ func (e *Engine) bracketEditBodyLocked(req BracketEditPayload, cfgChangedOut *bo
 		}
 		finalizeEditedHeatState(h, e.raceState.Config.QualifyingMetric)
 		e.cascadeBalancedRoundsFromLocked(h.StageIndex, h.RoundID)
+		if h.StageFormat == domain.FormatOpenQualifier {
+			e.resolveActiveTournamentLocked()
+			e.autoStageOpenQualIfIdleLocked(h.StageIndex)
+		}
 		cfgChanged = true
 
 	case "set_seat_channel":

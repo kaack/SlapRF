@@ -92,6 +92,7 @@ export interface RadioHandsetSession {
   screen: string;
   page: number;
   remoteIp?: string;
+  mdnsHost?: string;
   pollIntervalMs?: number;
   lastSeenAgoMs: number;
   lastSeenAt?: string;
@@ -218,6 +219,10 @@ export function normalizeRadioLinkSnapshot(
           screen: String(s.screen ?? anyS.pageLabel ?? ""),
           page: typeof s.page === "number" ? s.page : Number(anyS.pageId) || 0,
           remoteIp: String(s.remoteIp ?? anyS.remoteAddr ?? ""),
+          mdnsHost:
+            typeof s.mdnsHost === "string" && s.mdnsHost.trim()
+              ? s.mdnsHost.trim().toLowerCase()
+              : undefined,
           pollIntervalMs:
             typeof s.pollIntervalMs === "number"
               ? s.pollIntervalMs

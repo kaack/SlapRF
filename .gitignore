@@ -33,8 +33,11 @@ _tutorials/
 web/wasm/*.wasm
 web/wasm/*.js
 
-# Compiled firmware image (built by CI from firmware/slaprf/; web/firmware/slaprf-xiao-c5.bin is force-added)
+# Compiled firmware image (built by CI from firmware/slaprf/; Radio Link & reference images are tracked)
 web/firmware/*.bin
+!web/firmware/slaprf-radio-link-backpack-esp8285.bin
+!web/firmware/slaprf-radio-link-backpack-c3.bin
+!web/firmware/slaprf-elrs-tx-*.bin
 # Local / staged neural TTS voice models (served on-demand from slaprf.app/voices/ in production)
 web/voices/*.onnx
 web/voices/*.onnx.json
@@ -82,6 +85,7 @@ slaprf.log*
 /docs-site/.hugo_build.lock
 /docs-site/static/js/docs-flasher.js
 /docs-site/static/js/docs-flasher.css
+/docs-site/static/js/docs-radio-flasher.js
 /docs-site/static/js/docs-voice-tester.js
 /docs-site/static/js/docs-case-viewer.js
 /docs-site/static/js/docs-gatecam-viewer.js

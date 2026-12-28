@@ -1,0 +1,495 @@
+{
+  "id": "rotorhazard-quickstart",
+  "title": "RotorHazard Timer Setup & Practice Quickstart",
+  "category": "hardware",
+  "categoryLabel": "Hardware & Flashing",
+  "tryHash": "#/network",
+  "tryLabel": "Open Network",
+  "summary": "Connect SlapRF to your RotorHazard timer over Wi-Fi or Ethernet without installing any plugins on the timer, run a single-timer Practice session, adjust live 0-255 RSSI crossings in Signals, and review recorded lap times.",
+  "youtubeVideoId": "QfhlrQ9faAs",
+  "outputFile": "rotorhazard-quickstart-tutorial.mp4",
+  "thumbnailFile": "rotorhazard-quickstart-thumbnail.png",
+  "introTitle": "RotorHazard Setup &\nPractice Quickstart",
+  "introNarration": "In this tutorial, I will show you how to connect SlapRF to your RotorHazard timer, set up a practice session, adjust {live|lyve} {RSSI|R-S-S-I} crossings, and review your recorded lap times.",
+  "durationSec": 183,
+  "durationLabel": "3:03",
+  "maxDurationSec": 340,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 8,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "apiCalls": [
+      {
+        "method": "PUT",
+        "path": "/v1/sim/slaprf/hub-usb",
+        "body": {
+          "connected": false
+        }
+      }
+    ],
+    "startHash": "#/network",
+    "actions": [
+      {
+        "type": "clickIfVisible",
+        "selector": "button[data-action=\"disconnect-usb-slot\"]",
+        "pauseAfterMs": 320
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "select-rotorhazard-and-connect",
+      "startSec": 13,
+      "badge": "STEP 1 · CONNECT SLAPRF TO ROTORHAZARD",
+      "caption": "Select RotorHazard (Network), discover your RotorHazard timer on the network, and sign in with admin credentials",
+      "narration": "Open Network, select RotorHazard Network, discover your RotorHazard timer on the local network, and sign in with your admin password.",
+      "beats": [
+        {
+          "stageDirection": "On Network in disconnected state, open the Timing system dropdown and hover RotorHazard (Network) while explaining how SlapRF connects over Wi-Fi or Ethernet to an existing RotorHazard server with zero plugins.",
+          "narration": "In Network, open the timing system menu to see the two options for connecting SlapRF to a RotorHazard timer. RotorHazard Network connects SlapRF over Wi-Fi or Ethernet to an existing RotorHazard server on a Raspberry Pi or PC, without installing any plugins on the timer.",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-slot=\"net-conn-card\"] .custom-select-trigger",
+              "atMs": 250,
+              "glideMs": 560,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "scrollContainer",
+              "selector": ".custom-select-popover",
+              "atMs": 1100,
+              "glideMs": 550,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "hover",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"rotorhazard\"]",
+              "atMs": 2400,
+              "glideMs": 560,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Move down to hover RotorHazard (USB) in the open dropdown and explain connecting SlapRF directly to a RotorHazard USB node board without a RotorHazard server.",
+          "narration": "Right below it is RotorHazard USB. That mode connects SlapRF directly to a RotorHazard node board over USB when you are not running a RotorHazard server.",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"rotorhazard_usb\"]",
+              "atMs": 220,
+              "glideMs": 560,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Glide back up to RotorHazard (Network) while explaining connecting SlapRF to the simulated single-timer setup, then click RotorHazard (Network) after narration finishes.",
+          "narration": "For this tutorial, I will connect SlapRF using RotorHazard Network to a single simulated RotorHazard timer on my network.",
+          "actionTiming": "after_narration",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".custom-select-popover .custom-select-option[data-opt-value=\"rotorhazard\"]",
+              "glideMs": 640,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the RotorHazard IP and port 5000 inputs, then click Discover to scan the local network for RotorHazard servers.",
+          "narration": "You can type your timer IP and port 5000 directly, or click Discover to find powered-on RotorHazard servers on your network.",
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "input[data-field=\"rh-host\"]",
+              "atMs": 350,
+              "glideMs": 520,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "hover",
+              "selector": "input[data-field=\"rh-port\"]",
+              "atMs": 1700,
+              "glideMs": 420,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "click",
+              "selector": "button[data-action=\"rh-scan-lan\"]",
+              "atMs": 3800,
+              "glideMs": 540,
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Select discovered RotorHazard server R1 (192.168.1.101:5000) in the picker modal and click Connect after narration ends, opening the RotorHazard Authentication modal.",
+          "narration": "Select your RotorHazard timer R1 and click Connect.",
+          "actionTiming": "after_narration",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".sim-usb-dialog [data-pick-port-id=\"rh-192.168.1.101:5000\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": ".sim-usb-dialog button[data-modal=\"connect\"]:not([disabled])",
+              "glideMs": 460,
+              "pauseAfterMs": 500
+            }
+          ]
+        },
+        {
+          "stageDirection": "In the RotorHazard Authentication dialog, hover the pre-filled admin username and password fields, then click Authenticate after narration finishes.",
+          "narration": "SlapRF prompts for your RotorHazard admin login so it can tune channels and arm the gate. Keep the default admin credentials or enter your custom password, then click Authenticate.",
+          "actionTiming": "after_narration",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-rh-creds-prompt=\"1\"] button[data-action=\"rh-cred-submit\"]:not([disabled])",
+              "glideMs": 520,
+              "pauseAfterMs": 550
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the connected R1 card, Auth OK badge, Clock sync KPI, and 8-node 0-255 RSSI bars with yellow Exit and green Enter threshold ticks.",
+          "narration": "R1 connects with Auth OK, network clock sync, and all eight receiver nodes showing {live|lyve} zero to 255 {RSSI|R-S-S-I} bars alongside their yellow Exit and green Enter threshold ticks.",
+          "holdMs": 700,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[data-rh-card=\"2\"] .badge-good",
+              "atMs": 400,
+              "glideMs": 520,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "hover",
+              "selector": "[data-rh-card=\"2\"] [data-rh-kpi=\"clock\"]",
+              "atMs": 2300,
+              "glideMs": 480,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "hover",
+              "selector": "[data-rh-card=\"2\"] .debug-net-inspector-bars",
+              "atMs": 4900,
+              "glideMs": 560,
+              "pauseAfterMs": 320
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "create-single-timer-practice",
+      "startSec": 90,
+      "badge": "STEP 2 · CREATE SINGLE-TIMER PRACTICE",
+      "caption": "Create a Practice session and confirm R1 binds automatically as your Start / Finish gate",
+      "narration": "Create a new practice session and confirm that Single Timer mode binds R1 to your Start and Finish gate automatically.",
+      "beats": [
+        {
+          "stageDirection": "Click Practice in the left sidebar, type 'RotorHazard Practice', and click Add.",
+          "narration": "Next, switch to Practice in the sidebar, enter a session name, and click Add.",
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[href=\"#/practice\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "fill",
+              "selector": "[data-session-dir-search]",
+              "value": "RotorHazard Practice",
+              "typeDelayMs": 48,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"create-session-inline\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Open on the newly created practice row while narrator speaks, then click Open after narration ends.",
+          "narration": "Click Open to enter the practice workspace.",
+          "actionTiming": "after_narration",
+          "holdMs": 400,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"open-session\"]",
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Track and hover Single Timer mode and the R1 Start/Finish gate node on the track line.",
+          "narration": "In Track, Single Timer mode is selected by default and binds R1 to your start and finish gate automatically, so there is nothing extra to wire up.",
+          "holdMs": 600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"track\"]",
+              "atMs": 250,
+              "glideMs": 480,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-track-mode=\"single\"]",
+              "atMs": 1700,
+              "glideMs": 460,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "hover",
+              "selector": ".gate-line-item[data-gate]:nth-of-type(1) .gate-node-circle",
+              "atMs": 4100,
+              "glideMs": 540,
+              "pauseAfterMs": 320
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "enable-pilots-and-fly-live",
+      "startSec": 110,
+      "badge": "STEP 3 · ENABLE PILOTS & TIME LIVE LAPS",
+      "caption": "Toggle on active pilots to push VTX channels and thresholds to RotorHazard, then start live practice",
+      "narration": "Enable the pilots flying in this session so SlapRF pushes their frequencies and thresholds to R1, then start timing live laps.",
+      "beats": [
+        {
+          "stageDirection": "Click Pilots in the workspace bar and toggle ON slots 1, 2, and 3.",
+          "narration": "Open Pilots and toggle on each pilot flying today. SlapRF syncs their VTX frequencies and Enter and Exit thresholds straight to your RotorHazard nodes.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"pilots\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"1\"]",
+              "glideMs": 500,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"2\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 150
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"3\"]",
+              "glideMs": 340,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to Run, pre-hover Start, click Start after narration ends so R1 arms automatically, and wait for 2 completed laps with announcer callouts.",
+          "narration": "Switch to Run and click Start. SlapRF arms R1 automatically and announces each lap as pilots cross the gate.",
+          "actionTiming": "after_narration",
+          "holdMs": 500,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "glideMs": 480,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"start-session\"]",
+              "glideMs": 480,
+              "pauseAfterMs": 350
+            },
+            {
+              "type": "waitPracticeLaps",
+              "value": "2",
+              "pauseAfterMs": 300
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspect-signals-and-laps",
+      "startSec": 140,
+      "badge": "STEP 4 · LIVE SIGNALS, CROSSING EDITS & LAPS",
+      "caption": "Watch live 0-255 RSSI traces in Signals, step back to adjust crossings, and inspect recorded laps",
+      "narration": "Open Signals to watch live 0-255 RSSI waveforms and fine-tune crossings, then review recorded lap times in Laps.",
+      "beats": [
+        {
+          "stageDirection": "Mute the announcer in the top bar, open Signals while practice keeps running, and hover the live 0-255 RSSI chart.",
+          "narration": "I will mute the announcer and open Signals while practice keeps running. You can watch the {live|lyve} zero to 255 {RSSI|R-S-S-I} traces stream in real time while actual pass timestamps come directly from the RotorHazard timer.",
+          "holdMs": 1200,
+          "actions": [
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "speedMultiplier": 2
+              },
+              "atMs": 50
+            },
+            {
+              "type": "click",
+              "selector": "button[data-action=\"announcer\"]",
+              "atMs": 200,
+              "glideMs": 500,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"signals\"]",
+              "atMs": 1500,
+              "glideMs": 520,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "hover",
+              "selector": "[data-practice-signals-chart] [data-slot=\"chart\"]",
+              "atMs": 3400,
+              "glideMs": 560,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Prev pass twice to step back onto an earlier pass, click Unlock, drag the centered crossing marker slightly, and hover the + Add crossing button.",
+          "narration": "Click Prev pass to step back onto any pass, unlock the chart, and drag a crossing line to fine-tune its timing, or click the plus button to add a missed pass.",
+          "holdMs": 1200,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-practice-signals-chart] button[data-act=\"prev\"]",
+              "atMs": 400,
+              "glideMs": 500,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "[data-practice-signals-chart] button[data-act=\"prev\"]",
+              "atMs": 1500,
+              "glideMs": 320,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "[data-practice-signals-chart] button[data-act=\"toggle-chart-lock\"]",
+              "atMs": 3100,
+              "glideMs": 520,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "dragTo",
+              "selector": "[data-practice-signals-chart] [data-slot=\"chart\"]",
+              "fromSelector": "[data-practice-signals-chart] [data-slot=\"chart\"]",
+              "fromDx": 15,
+              "dx": 22,
+              "atMs": 5000,
+              "glideMs": 850,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "hover",
+              "selector": "[data-practice-signals-chart] button[data-act=\"add-crossing\"]",
+              "atMs": 8000,
+              "glideMs": 500,
+              "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Return to Run and fast-forward at 4x speed so the three pilots complete several more practice laps on R1.",
+          "narration": "I will switch back to Run and fast-forward for a few seconds so the pilots log a full pack of laps.",
+          "speedrunMultiplier": 4,
+          "holdMs": 350,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "speedMultiplier": 5
+              }
+            },
+            {
+              "type": "wait",
+              "ms": 18000
+            },
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "speedMultiplier": 1
+              }
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Laps to inspect the selected pilot's completed lap times and fastest-lap highlights.",
+          "narration": "Finally, open Laps to review each pilot's lap history, personal bests, and pack consistency while RotorHazard keeps timing in the background.",
+          "holdMs": 1600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"laps\"]",
+              "atMs": 250,
+              "glideMs": 480,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "button.pilot-chip[data-pilot=\"1\"]",
+              "atMs": 2000,
+              "glideMs": 480,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "hover",
+              "selector": "table.practice-laps-table thead th.col-lap-time",
+              "atMs": 5200,
+              "glideMs": 520,
+              "pauseAfterMs": 450
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

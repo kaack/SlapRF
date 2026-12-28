@@ -19,6 +19,8 @@ export const FLAG_DBLSIZE = 0x0500;
 export const FLAG_XXLSIZE = 0x0600;
 export const FLAG_FONT_MASK = 0x0700;
 export const FLAG_CENTER = 0x0800;
+export const FLAG_FIXEDWIDTH = 0x1000;
+export const FLAG_FORCE = 0x4000;
 export const FLAG_CUSTOM_COLOR = 0x8000;
 // Separate SOLID sentinel (0x10000) so passing SOLID to fillRect/drawRect never collides with ERASE (0x08) or INVERS (0x02)!
 export const PATTERN_SOLID = 0x10000;
@@ -39,12 +41,14 @@ export const EDGETX_EVENTS = {
   TOUCH_SLIDE: 0x0204,
 };
 
-// Authentic physical OLED & reflective STN LCD palettes (pixelOff provides realistic inactive LCD matrix texture)
+// Authentic physical OLED & transmissive/transflective FSTN LCD palettes
+// (boxer_lcd calibrated directly from physical RadioMaster Boxer 128x64 backlit FSTN LCD measurements)
 export const MONO_PALETTES = {
-  white_oled:  { bg: "#090b0f", fg: "#f1f5f9", pixelOff: "rgba(255,255,255,0.02)" },
-  ice_blue:    { bg: "#08131f", fg: "#8be0ff", pixelOff: "rgba(139,224,255,0.025)" },
-  amber:       { bg: "#140d04", fg: "#ffb82e", pixelOff: "rgba(255,184,46,0.025)" },
-  classic_lcd: { bg: "#96a888", fg: "#141d11", pixelOff: "rgba(20,29,17,0.06)" },
+  boxer_lcd:   { bg: "#f0efe6", fg: "#354196", pixelOff: "rgba(53,65,150,0.035)", seamOn: "rgba(240,239,230,0.13)" },
+  white_oled:  { bg: "#090b0f", fg: "#f1f5f9", pixelOff: "rgba(255,255,255,0.02)", seamOn: "rgba(9,11,15,0.14)" },
+  ice_blue:    { bg: "#08131f", fg: "#8be0ff", pixelOff: "rgba(139,224,255,0.025)", seamOn: "rgba(8,19,31,0.14)" },
+  amber:       { bg: "#140d04", fg: "#ffb82e", pixelOff: "rgba(255,184,46,0.025)", seamOn: "rgba(20,13,4,0.14)" },
+  classic_lcd: { bg: "#96a888", fg: "#141d11", pixelOff: "rgba(20,29,17,0.05)", seamOn: "rgba(150,168,136,0.13)" },
 };
 
 export const BAND_LETTERS = { 1: "R", 2: "F", 3: "E", 4: "A", 5: "I", 6: "B" };
@@ -94,7 +98,9 @@ export const PRESET_RADIO_UIDS = [
   { uid: "44F381E29B0D", label: "Radio #1 (44:F3:81:E2:9B:0D)" },
   { uid: "9A12C07741E2", label: "Radio #2 (9A:12:C0:77:41:E2)" },
   { uid: "18E455B9021C", label: "Radio #3 (18:E4:55:B9:02:1C)" },
-  { uid: "7C00FF31A844", label: "Unpaired Radio (7C:00:FF:31:A8:44)" },
+  { uid: "7C00FF31A844", label: "Radio #4 (7C:00:FF:31:A8:44)" },
+  { uid: "62A8D1045F10", label: "Radio #5 (62:A8:D1:04:5F:10)" },
+  { uid: "2CE94088B732", label: "Radio #6 (2C:E9:40:88:B7:32)" },
 ];
 
 // Crisp SlapRF SVG icons (2px geometric stroke matching web/src/core/icons.ts)
@@ -119,6 +125,11 @@ export const ICONS = {
   volumeOff:    (s = 14) => svgIcon(`<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>`, s),
   moon:         (s = 14) => svgIcon(`<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`, s),
   sun:          (s = 14) => svgIcon(`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>`, s),
+  externalLink: (s = 13) => svgIcon(`<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>`, s),
+  plus:         (s = 13) => svgIcon(`<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>`, s),
+  trash:        (s = 14) => svgIcon(`<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/>`, s),
+  pencil:       (s = 15) => svgIcon(`<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>`, s),
+  check:        (s = 15) => svgIcon(`<path d="M20 6 9 17l-5-5"/>`, s),
 };
 
 // Authentic hardware 5x7 SSD1306 / ST7565 / EdgeTX 1-bit pixel font (ASCII 32..126, 5 columns x 7 rows, bit 0 = top row)
@@ -290,22 +301,84 @@ export function decodeFlagsToRgbCss(flags: number): string {
   return "#f1f5f9";
 }
 
-let sharedAudioCtx = null;
+let sharedAudioCtx: AudioContext | null = null;
+const decodedAudioBufCache = new Map<string, Promise<AudioBuffer | null>>();
+
+export function getSimAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    if (!sharedAudioCtx) sharedAudioCtx = new Ctor();
+    if (sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function playWebAudioUrl(url: string, muted: boolean): Promise<void> {
+  if (muted || !url || typeof window === "undefined") return;
+  const ctx = getSimAudioContext();
+  if (!ctx || typeof fetch !== "function") {
+    if (typeof Audio !== "undefined") {
+      await new Promise<void>((resolve) => {
+        try {
+          const a = new Audio(url);
+          a.onended = () => resolve();
+          a.onerror = () => resolve();
+          a.play().catch(() => resolve());
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+    return;
+  }
+  let bufPromise = decodedAudioBufCache.get(url);
+  if (!bufPromise) {
+    bufPromise = fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((raw) => ctx.decodeAudioData(raw))
+      .catch(() => null);
+    decodedAudioBufCache.set(url, bufPromise);
+  }
+  const audioBuf = await bufPromise;
+  if (!audioBuf) {
+    decodedAudioBufCache.delete(url);
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    try {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.95;
+      src.buffer = audioBuf;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.onended = () => resolve();
+      src.start();
+    } catch (_) {
+      resolve();
+    }
+  });
+}
+
 export function playWebBeep(freqHz: number, durationMs: number, muted: boolean): void {
   if (muted || typeof window === "undefined") return;
   try {
-    const Ctor = window.AudioContext || window.webkitAudioContext;
-    if (!Ctor) return;
-    if (!sharedAudioCtx) sharedAudioCtx = new Ctor();
-    if (sharedAudioCtx.state === "suspended") sharedAudioCtx.resume();
-    const osc = sharedAudioCtx.createOscillator();
-    const gain = sharedAudioCtx.createGain();
+    const ctx = getSimAudioContext();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
     osc.type = "triangle";
     osc.frequency.value = Math.max(120, Math.min(4000, freqHz || 1000));
     gain.gain.value = 0.05;
     osc.connect(gain);
-    gain.connect(sharedAudioCtx.destination);
-    const now = sharedAudioCtx.currentTime;
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
     const dur = Math.max(0.02, Math.min(0.4, (durationMs || 50) / 1000));
     const peakGain = (durationMs || 50) >= 60 ? 0.22 : 0.07;
     gain.gain.setValueAtTime(peakGain, now);
@@ -373,5 +446,73 @@ export function deriveElrsUidHex(phrase: string): string {
   let hex = "";
   for (let i = 0; i < 6; i++) hex += out[i].toString(16).toUpperCase().padStart(2, "0");
   return hex;
+}
+
+export const DEMO_PILOT_PHRASES: Record<string, string> = {
+  FAERRY: "faerryfpv",
+  MeWo: "mewofpv",
+  Din: "dinfpv",
+  BigRamon: "bigramonfpv",
+  Red5: "red5fpv",
+  SwampDog: "swampdogfpv",
+  Morbid: "morbidfpv",
+  OneEye: "oneeyefpv",
+};
+
+const KNOWN_PHRASES_STORAGE_KEY = "slaprf_etx_known_phrases_v1";
+const BUILTIN_UID_TO_PHRASE: Record<string, string> = (() => {
+  const m: Record<string, string> = {};
+  for (const ph of [
+    ...Object.values(DEMO_PILOT_PHRASES),
+    "kyosanymfpv",
+    "freelovefpv",
+    "slaprf-test",
+  ]) {
+    m[deriveElrsUidHex(ph)] = ph;
+  }
+  return m;
+})();
+
+export function normalizeElrsUidHex(raw?: string): string {
+  return String(raw || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+}
+
+export function formatElrsUidColon(raw?: string): string {
+  const clean = normalizeElrsUidHex(raw);
+  if (clean.length !== 12) return clean;
+  return clean.match(/.{2}/g)!.join(":");
+}
+
+export function defaultDemoPhraseForCallsign(callsign: string): string {
+  if (DEMO_PILOT_PHRASES[callsign]) return DEMO_PILOT_PHRASES[callsign];
+  const base = String(callsign || "pilot").toLowerCase().replace(/[^a-z0-9]/g, "") || "pilot";
+  return `${base}fpv`;
+}
+
+export function rememberPhraseForUid(uidHex: string, phrase: string): void {
+  const uid = normalizeElrsUidHex(uidHex);
+  const ph = String(phrase || "").trim();
+  if (uid.length !== 12 || !ph) return;
+  BUILTIN_UID_TO_PHRASE[uid] = ph;
+  try {
+    const raw = localStorage.getItem(KNOWN_PHRASES_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    parsed[uid] = ph;
+    localStorage.setItem(KNOWN_PHRASES_STORAGE_KEY, JSON.stringify(parsed));
+  } catch (_) {}
+}
+
+export function lookupKnownPhraseForUid(uidHex: string): string {
+  const uid = normalizeElrsUidHex(uidHex);
+  if (uid.length !== 12) return "";
+  if (BUILTIN_UID_TO_PHRASE[uid]) return BUILTIN_UID_TO_PHRASE[uid];
+  try {
+    const raw = localStorage.getItem(KNOWN_PHRASES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed?.[uid] === "string") return parsed[uid];
+    }
+  } catch (_) {}
+  return "";
 }
 

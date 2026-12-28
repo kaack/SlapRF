@@ -1,13 +1,13 @@
 ---
 title: Director Radio Switches
-weight: 6
+weight: 8
 ---
 
 Map physical switches or EdgeTX logical switches on your radio to start, cancel, finish, or emergency-stop a race heat with your hands on the sticks.
 
 ## Configure Switches
 
-1. Open **SlapRF Link** on your radio and join a race as a Director.
+1. Assign your pilot profile the [Director role](../running-events-as-director/) and open the race in **SlapRF Link** on your radio.
 2. Open **Settings** from the Race Director menu.
 3. Select **Start / Stop Heat** or **Emergency Stop** and press **Enter** to edit the binding.
 4. Choose a switch using either method:

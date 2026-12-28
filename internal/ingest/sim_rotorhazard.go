@@ -215,7 +215,7 @@ func (u *simRHUnitState) initProtocolObjectsLocked() {
 		u.Port = 5000
 	}
 	if u.ServerVersion == "" {
-		u.ServerVersion = "4.5.1"
+		u.ServerVersion = "4.5.2"
 	}
 	if u.server == nil {
 		u.server = rotorhazard.NewSimServer(rotorhazard.SimServerConfig{
@@ -344,7 +344,7 @@ func defaultSimRHUnits() []*simRHUnitState {
 				NodeCount:     8,
 				AdminUser:     "admin",
 				AdminPass:     "rotorhazard",
-				ServerVersion: "4.5.1",
+				ServerVersion: "4.5.2",
 				Color:         domain.DefaultGateColors[0],
 				PoweredOn:     true,
 				Connected:     false,
@@ -364,7 +364,7 @@ func defaultSimRHUnits() []*simRHUnitState {
 				NodeCount:     8,
 				AdminUser:     "admin",
 				AdminPass:     "rotorhazard",
-				ServerVersion: "4.5.1",
+				ServerVersion: "4.5.2",
 				Color:         domain.DefaultGateColors[1],
 				PoweredOn:     true,
 				Connected:     false,

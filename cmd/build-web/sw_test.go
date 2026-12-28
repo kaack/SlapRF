@@ -35,6 +35,9 @@ func TestBuildPrecacheExcludesAndVersionsByContent(t *testing.T) {
 		"firmware/x.bin":       "bin",
 		"docs/index.html":      "<html>docs</html>",
 		"docs/js/flasher.js":   "console.log(1)",
+		"link/index.html":      "<html>link demo</html>",
+		"link/sim.js":          "console.log('sim')",
+		"link/scripts.json":    "{}",
 		"manifest.webmanifest": "{}",
 	})
 	entries, v1, err := buildPrecache(dir)
@@ -82,6 +85,9 @@ func TestRenderServiceWorkerTemplate(t *testing.T) {
 	}
 	if !strings.Contains(s, `"url": "index.html"`) || !strings.Contains(s, `"v123"`) {
 		t.Fatalf("rendered sw.js missing manifest/version:\n%s", s[:400])
+	}
+	if !strings.Contains(s, `url.pathname === "/link" || url.pathname.startsWith("/link/")`) {
+		t.Fatal("rendered sw.js must bypass /link and /link/* so the root SPA shell never intercepts /link/index.html")
 	}
 }
 

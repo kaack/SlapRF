@@ -939,4 +939,43 @@ describe("widgets & views — RotorHazard UI & LapRF 8-Way Rename", () => {
       window.localStorage.removeItem("slaprf.ui.debug_prefs.v1");
     }
   });
+
+  it("automatically enables all-Raceband R1..R8 node streaming while NetworkView is open and releases on deactivate", async () => {
+    const store = makeStore({
+      simulatorRunning: true,
+      timingHardwareMode: "rotorhazard",
+    });
+    const { api, calls } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="net-stream-host"></div>`);
+    const netView = new NetworkView(root.querySelector("#net-stream-host")!, store, api);
+    try {
+      await flushMicrotasks();
+      expect(
+        calls.some((c) => c.method === "setRHDebugStream" && c.args[0] === 0 && c.args[1] === true)
+      ).toBe(true);
+
+      netView.onDeactivate();
+      await flushMicrotasks();
+      expect(
+        calls.some((c) => c.method === "setRHDebugStream" && c.args[0] === 0 && c.args[1] === false)
+      ).toBe(true);
+
+      calls.length = 0;
+      store.hydrate(
+        makeFullState({
+          timingHardwareMode: "fpvgate",
+        })
+      );
+      netView.onActivate();
+      await flushMicrotasks();
+      expect(
+        calls.some((c) => c.method === "setFPVGateDebugStream" && c.args[0] === 0 && c.args[1] === true)
+      ).toBe(true);
+    } finally {
+      netView.destroy();
+    }
+    expect(
+      calls.some((c) => c.method === "setFPVGateDebugStream" && c.args[0] === 0 && c.args[1] === false)
+    ).toBe(true);
+  });
 });

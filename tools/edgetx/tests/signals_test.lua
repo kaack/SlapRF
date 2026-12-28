@@ -86,14 +86,127 @@ test("ui_sig hardware scales (dBm, RH/FPVGate, LapRF hides Exit handle) and drag
   sigMod.handleColorEvent(sig, EVT_VIRTUAL_ENTER, {})
 end)
 
-test("ui_sig Monochrome drawMono drains 10Hz pending samples via tick and supports pill editing", function()
-  LCD_W, LCD_H = 128, 64
-  lcd.RGB = nil
+test("ui_sig Color Spectrum page omits All pill & channel prefix on bars, drills into dedicated RSSI (Pilot) page, and unwinds back to Spectrum", function()
   local sigMod = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua"))()
   local sig = sigMod.newState()
-  sig.scope = 1
+  assertEq(sig.scope, 0, "default scope is Spectrum (0)")
+  local pg0, off0 = sigMod.pollTarget(sig, false)
+  assertEq(pg0, 0x14, "Practice Spectrum polls page 0x14")
+  assertEq(off0, 0x1E, "Spectrum scope polls 0x1E Spectrum endpoint")
 
-  -- Initial solo frame (seq=20, enter=40 -> -58dBm, exit=30 -> -68dBm, 10 samples at level 20 -> -78dB)
+  -- Feed 0xFE 5-pilot multi-band Spectrum frame (R1, F2, E3, A4, I5)
+  local spec = { 0xEA, 0xCE, 0x53, 0x1F, 1, 0x20 + 0x10 + 5, 1, 36, 26, 0x01, 0x10, 0xFE }
+  local recs = {
+    { 1, 0x11, 40, 48, 36 },
+    { 2, 0x22, 32, 36, 30 },
+    { 3, 0x33, 25, 30, 24 },
+    { 4, 0x44, 20, 28, 18 },
+    { 5, 0x80 + 0x55, 50, 56, 44 },
+  }
+  for i = 1, 5 do
+    local b = 13 + (i - 1) * 5
+    local r = recs[i]
+    spec[b], spec[b + 1], spec[b + 2], spec[b + 3], spec[b + 4] = r[1], r[2], r[3], r[4], r[5]
+  end
+  for i = 38, 56 do spec[i] = 0 end
+  spec[53] = 7
+  sigMod.parseFrame(sig, spec, function() end)
+  assertEq(sig.pilotCount, 5, "decoded 5 active spectrum pilots")
+
+  local namesBySlot = { [1] = "Red5", [2] = "Din", [3] = "MeWo", [4] = "Vanover", [5] = "Headsup" }
+  local btns = {}
+  local fIdx = 0
+  local backToMenuCount = 0
+  local function renderNow()
+    btns = {}
+    return captureDrawText(function()
+      sigMod.drawColor(sig, {
+        _P = prim, LCD_W = 480, BOLD = BOLD, SMLSIZE = SMLSIZE,
+        C = {
+          BG = 1, SURF = 2, SURF2 = 3, BORDER = 4, BORD_HI = 5, TEXT = 6, TEXT2 = 7, MUTED = 8,
+          ACCENT = 9, GREEN = 10, GREEN_BG = 11, RED = 12, RED_BG = 13, BLUE = 14, AMBER = 15,
+        },
+        drawBox = function() end,
+        drawPill = function(x, y, w, h, txt) lcd.drawText(x, y, txt, 0) end,
+        addBtn = function() end,
+        addNavBtn = function(x, y, w, h, lbl, dir, bg, fg, bd, act, en, tgt)
+          btns[#btns + 1] = { target = tgt, action = act }
+        end,
+        buttons = btns, getFocusIdx = function() return fIdx end, setFocusIdx = function(v) fIdx = v end,
+        resolveName = function(sl) return namesBySlot[sl] end,
+        onBack = function() backToMenuCount = backToMenuCount + 1 end,
+      })
+    end)
+  end
+
+  local drawn = renderNow()
+  assertContains(drawn, "LIVE SPECTRUM", "Spectrum page renders LIVE SPECTRUM header pill")
+  assertNotContains(drawn, "All", "Spectrum page omits redundant All pill")
+  assertContains(drawn, "R1", "Spectrum page top header shows R1 channel legend pill")
+  assertContains(drawn, "I5", "Spectrum page top header shows I5 channel legend pill")
+  assertContains(drawn, "Red5", "Spectrum bottom X-axis shows pilot name without channel prefix")
+  assertNotContains(drawn, "R1 Red5", "Spectrum bottom X-axis does not repeat channel prefix before pilot name")
+  assertTrue(findBtn(btns, "SIG_PAN_L") == nil, "Spectrum page hides solo pass scrubber")
+
+  local bar5 = findBtn(btns, "SIG_BAR_5")
+  assertTrue(bar5 ~= nil, "Spectrum page creates clickable bar hitbox for 5th pilot I5")
+  assertEq(bar5.label, "Headsup", "bar hitbox label is pilot callsign without channel prefix")
+  bar5.action()
+  assertEq(sig.scope, 5, "clicking 5th spectrum bar drills into solo scope 5")
+  local pg5, off5 = sigMod.pollTarget(sig, false)
+  assertEq(pg5, 0x1B, "5th solo pilot polls hi-bank page 0x1B")
+  assertEq(off5, 0x94, "Practice 5th solo pilot polls offset 0x94")
+
+  -- Dedicated solo page renders "RSSI (Headsup)" title without top switcher pills, and Back/RTN unwinds to Spectrum (scope 0)!
+  local soloDrawn = renderNow()
+  assertContains(soloDrawn, "RSSI (Headsup)", "dedicated solo RSSI page displays RSSI (<Pilot>) in title bar")
+  assertTrue(findBtn(btns, "SIG_SCOPE_1") == nil, "dedicated solo RSSI page hides top spectrum channel switcher pills")
+  local handled = sigMod.handleColorEvent(sig, EVT_VIRTUAL_EXIT, {})
+  assertTrue(handled, "RTN on dedicated solo RSSI page is handled by ui_sig")
+  assertEq(sig.scope, 0, "RTN unwinds solo RSSI page back to Spectrum page")
+  assertEq(backToMenuCount, 0, "unwinding from solo RSSI page does not exit Signals to main menu")
+end)
+
+test("m_spec -> m_sig Monochrome Spectrum & Solo oscilloscope supports channel navigation and enterable threshold pills", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  local app = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  app.init({ page = "mrd_menu", mySlot = 1, myName = "FAERRY", canDirect = true })
+  for _ = 1, 4 do nowTick = nowTick + 5; app.run(0) end
+  local runPkt = { 0xEA, 0xCE, 0x53, 0x11, 0x01, 0x31, 0, 0, 0, 1, 87, 49, 45, 49, 0, 2 }
+  for i = 17, 56 do runPkt[i] = 0 end
+  for c = 1, 6 do runPkt[16 + c] = string.byte("FAERRY", c) end
+  runPkt[23] = 0x11
+  for c = 1, 3 do runPkt[26 + c] = string.byte("DIN", c) end
+  runPkt[33] = 0x13
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
+  app.run(0)
+  for _ = 1, 7 do app.run(EVT_VIRTUAL_NEXT) end
+  app.run(EVT_VIRTUAL_ENTER) -- opens m_spec!
+  for _ = 1, 4 do nowTick = nowTick + 5; app.run(0) end
+
+  -- Feed 0xFE 2-pilot Spectrum packet (R1 FAERRY at -50dB, R3 DIN at -62dB)
+  local spec = { 0xEA, 0xCE, 0x53, 0x1F, 1, 0x80 + 0x10 + 2, 2, 40, 30, 0x03, 0, 0xFE,
+    1, 0x80 + 0x11, 48, 52, 0,
+    2, 0x13, 36, 42, 0 }
+  for i = 23, 56 do spec[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = spec }
+  local specDrawn1 = captureDrawText(function() app.run(0) end)
+  assertContains(specDrawn1, "T2 R1 FAERRY", "m_spec header shows focused column 1 pilot name")
+  assertContains(specDrawn1, "-50dB", "m_spec header shows focused column 1 live dBm")
+  assertContains(specDrawn1, "R1", "m_spec bottom X-axis shows R1 column")
+  assertContains(specDrawn1, "R3", "m_spec bottom X-axis shows R3 column")
+
+  -- Scroll CW to R3 column -> title bar updates immediately to DIN!
+  local specDrawn2 = captureDrawText(function() app.run(EVT_VIRTUAL_NEXT) end)
+  assertContains(specDrawn2, "T2 R3 DIN", "scrolling m_spec columns updates pilot name in title bar")
+  assertContains(specDrawn2, "-62dB", "scrolling m_spec columns updates live dBm in title bar")
+
+  -- Scroll CCW back to R1 and press ENT -> opens solo m_sig for R1 FAERRY!
+  app.run(EVT_VIRTUAL_PREV)
+  app.run(EVT_VIRTUAL_ENTER)
+  for _ = 1, 4 do nowTick = nowTick + 5; app.run(0) end
+
   local function makeSoloPkt(seq, enterLvl, exitLvl, sampleLvl)
     local v = bit32.band(sampleLvl, 0x3F)
     local b0 = bit32.bor(v, bit32.lshift(bit32.band(v, 0x03), 6))
@@ -108,104 +221,55 @@ test("ui_sig Monochrome drawMono drains 10Hz pending samples via tick and suppor
     return d
   end
 
-  sigMod.parseFrame(sig, makeSoloPkt(20, 40, 30, 20), function() end)
-  local initCount = sig.pilots[1].count
-  assertEq(initCount, 12, "initial solo sample count")
-
-  -- Queue 3 new incremental 10Hz samples at higher RSSI (level 48 -> -50dB)
-  sigMod.parseFrame(sig, makeSoloPkt(23, 40, 30, 48), function() end)
-  assertEq(#sig.pilots[1].pending, 3, "incremental samples queued in pending")
-
-  local monoCtx = {
-    LCD_W = 128, LCD_H = 64, SMLSIZE = SMLSIZE, INVERS = INVERS, RIGHT = RIGHT, CENTER = CENTER,
-    resolveName = function(slot) return (slot == 1) and "FAERRY" or "DIN" end,
-  }
-  -- First draw primes tick; advancing 15 ticks (150ms) must drain pending into ring and update live dB header!
-  sigMod.drawMono(sig, monoCtx)
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeSoloPkt(20, 40, 30, 20) }
+  app.run(0)
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeSoloPkt(23, 40, 30, 48) }
+  app.run(0)
   nowTick = nowTick + 15
-  local drawn = captureDrawText(function() sigMod.drawMono(sig, monoCtx) end)
-  assertTrue(sig.pilots[1].count > initCount, "drawMono must call tick() to drain pending samples")
-  assertContains(drawn, "T2 R1 FAERRY", "clean timer + channel + callsign header")
+  local drawn = captureDrawText(function() app.run(0) end)
+  assertContains(drawn, "T2 R1 FAERRY", "clean timer + channel + callsign header in solo m_sig")
   assertContains(drawn, "-50dB", "live updated RSSI reading in header")
-  assertContains(drawn, "P1/2", "pilot selector pill")
+  assertNotContains(drawn, "P1/2", "solo m_sig omits redundant P1/2 switcher pill")
   assertContains(drawn, "*E:-58", "enter threshold pill with override marker")
   assertContains(drawn, "X:-68", "exit threshold pill")
 
-  -- Default load state: focused on Pilot pill (monoFocus == 1), NOT entered (monoEntered == false)
-  assertEq(sig.monoFocus, 1, "default focus on Pilot switcher pill")
-  assertFalse(sig.monoEntered, "default not entered into any pill on load")
+  -- 1) Wheel CW while not entered moves focus between Enter and Exit pills without sending threshold nudge
+  txLog = {}
+  app.run(EVT_VIRTUAL_NEXT)
+  for _, e in ipairs(txLog) do assertFalse(e.data and e.data[6] == 0x3A, "moving pill focus must not send threshold nudge") end
+  app.run(EVT_VIRTUAL_PREV) -- back to Enter pill (foc=1)
 
-  -- 1) While not entered: wheel moves focus across pills [P1/2] -> [*E:-58] -> [X:-68] without changing pilot or thresholds
-  local nudges = {}
-  local scopeChanges = 0
-  local evCtx = {
-    onScopeChange = function() scopeChanges = scopeChanges + 1 end,
-    onNudgeThresh = function(slot, step, isExit) nudges[#nudges + 1] = { slot = slot, step = step, isExit = isExit } end,
-    onBack = function() error("RTN while entered must not exit Signals") end,
-  }
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
-  assertEq(sig.monoFocus, 2, "wheel CW while not entered moves focus to Enter pill")
-  assertFalse(sig.monoEntered, "moving focus does not enter pill")
-  assertEq(sig.scope, 1, "pilot unchanged when moving pill focus")
-  assertEq(#nudges, 0, "threshold unchanged when moving pill focus")
-
-  -- 2) ENT enters focused Enter pill (monoEntered == true) with dotted 1px ERASE border; wheel nudges threshold; ENT confirms & exits pill!
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
-  assertTrue(sig.monoEntered, "first ENT enters Enter threshold pill")
+  -- 2) ENT enters Enter pill with dotted 1px ERASE border; wheel nudges threshold; ENT confirms & exits
+  app.run(EVT_VIRTUAL_ENTER)
   local erasePts = 0
   local origPt = lcd.drawPoint
   lcd.drawPoint = function(x, y, c)
-    if c == ERASE and y >= 53 then erasePts = erasePts + 1 end
+    if c == ERASE and y >= 52 then erasePts = erasePts + 1 end
     return origPt(x, y, c)
   end
-  sigMod.drawMono(sig, monoCtx)
+  app.run(0)
   lcd.drawPoint = origPt
   assertTrue(erasePts >= 10, "entered pill renders knocked-out dotted 1px border")
 
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
-  assertEq(sig.enterLvl, 41, "wheel CW while entered optimistically increments enterLvl")
-  assertEq(#nudges, 1, "nudge callback fired")
-  assertFalse(nudges[1].isExit, "enter nudge flag")
+  local nudged = captureDrawText(function() app.run(EVT_VIRTUAL_NEXT) end)
+  assertContains(nudged, "*E:-57", "wheel CW while entered optimistically increments enter threshold")
+  app.run(EVT_VIRTUAL_ENTER) -- confirms & exits Enter pill
 
-  -- In-flight stale frame must not snap optimistic enterLvl back during hold window
-  sigMod.parseFrame(sig, makeSoloPkt(24, 40, 30, 48), function() end)
-  assertEq(sig.enterLvl, 41, "optimistic enterLvl held against stale in-flight packet")
-
-  -- Pressing ENT again confirms & exits Enter pill back to focused-not-entered (monoFocus stays 2)
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
-  assertFalse(sig.monoEntered, "second ENT confirms and exits Enter pill")
-  assertEq(sig.monoFocus, 2, "focus stays on Enter pill after exiting edit")
-
-  -- 3) Wheel CW moves focus to Exit pill (3); ENT enters; RTN exits pill without calling onBack!
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
-  assertEq(sig.monoFocus, 3, "wheel CW moves focus to Exit pill")
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
-  assertTrue(sig.monoEntered, "ENT enters Exit pill")
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_EXIT, evCtx)
-  assertFalse(sig.monoEntered, "RTN exits Exit pill without leaving Signals")
-  assertEq(sig.monoFocus, 3, "focus remains on Exit pill after RTN")
-
-  -- 4) Wheel CW wraps focus to Pilot pill (1); ENT enters; wheel switches pilot while staying entered!
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
-  assertEq(sig.monoFocus, 1, "wheel CW wraps focus to Pilot pill")
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
-  assertTrue(sig.monoEntered, "ENT enters Pilot switcher pill")
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_NEXT, evCtx)
-  assertEq(sig.scope, 2, "wheel CW inside Pilot pill switches to Pilot 2")
-  assertEq(scopeChanges, 1, "onScopeChange fired")
-  assertTrue(sig.monoEntered, "Pilot pill stays entered across wheel turns so multiple pilots can be scrolled")
-  sigMod.handleMonoEvent(sig, EVT_VIRTUAL_ENTER, evCtx)
-  assertFalse(sig.monoEntered, "second ENT confirms pilot selection and exits Pilot pill")
+  -- 3) Wheel CW moves to Exit pill; ENT enters; RTN exits pill without leaving m_sig
+  app.run(EVT_VIRTUAL_NEXT)
+  app.run(EVT_VIRTUAL_ENTER)
+  local afterRtn = captureDrawText(function() app.run(EVT_VIRTUAL_EXIT) end)
+  assertContains(afterRtn, "T2 R1 FAERRY", "RTN exits Exit pill without leaving m_sig")
 end)
 
-test("rd_mono Signals tab never renders SCHEDULE header over Signals header and RTN cancels edit first", function()
+test("mrd_menu + m_spec + m_sig never renders SCHEDULE header and RTN unwinds edit -> m_spec -> mrd_menu", function()
   LCD_W, LCD_H = 128, 64
   lcd.RGB = nil
-  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
-  rd.init({ unified = true, mySlot = 1, myName = "FAERRY" })
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  rd.init({ page = "mrd_menu", mySlot = 1, myName = "FAERRY", canDirect = true })
+  for _ = 1, 4 do nowTick = nowTick + 5; rd.run(0) end
   nowTick = nowTick + 20
 
-  -- Feed a Page 0x11 Race Run packet so Race Director is connected with staged heat W1-1
   local runPkt = { 0xEA, 0xCE, 0x53, 0x11, 0x01, 0x31, 0, 0, 0, 1, 87, 49, 45, 49, 0, 2 }
   for i = 17, 56 do runPkt[i] = 0 end
   local nm = "FAERRY"
@@ -214,21 +278,130 @@ test("rd_mono Signals tab never renders SCHEDULE header over Signals header and 
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = runPkt }
   rd.run(0)
 
-  -- Scroll Race Director landing menu down to "Signals" (row 7: Track, Pilots, Run, Schedule, Review, Standings, Signals)
-  for _ = 1, 6 do rd.run(EVT_VIRTUAL_NEXT) end
+  -- Scroll Race Director landing menu down to "Signals" (row 8) -> opens m_spec
+  for _ = 1, 7 do rd.run(EVT_VIRTUAL_NEXT) end
   rd.run(EVT_VIRTUAL_ENTER)
+  for _ = 1, 4 do nowTick = nowTick + 5; rd.run(0) end
   pushLiveSigFrame(true)
   nowTick = nowTick + 20
-  local drawn = captureDrawText(function() rd.run(0) end)
-  assertNotContains(drawn, "SCHEDULE", "rd_mono Signals tab must not draw SCHEDULE header underneath")
-  assertContains(drawn, "T1 R1 FAERRY", "rd_mono Signals resolves pilot callsign from active heat seats")
+  local specDrawn = captureDrawText(function() rd.run(0) end)
+  assertNotContains(specDrawn, "SCHEDULE", "m_spec must not draw SCHEDULE header underneath")
+  assertContains(specDrawn, "T1 R1 FAERRY", "m_spec resolves pilot callsign from active heat seats")
 
-  -- Enter threshold edit mode on Signals; pressing RTN must cancel edit mode (staying on Signals), second RTN returns to menu
+  -- ENT drills into solo m_sig for R1 FAERRY
+  rd.run(EVT_VIRTUAL_ENTER)
+  for _ = 1, 4 do nowTick = nowTick + 5; rd.run(0) end
+  pushLiveSigFrame(true)
+  rd.run(0)
+
+  -- Enter threshold edit mode on m_sig; 1st RTN cancels edit, 2nd RTN returns to m_spec, 3rd RTN returns to mrd_menu
   rd.run(EVT_VIRTUAL_ENTER)
   local afterFirstRtn = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT) end)
-  assertContains(afterFirstRtn, "T1 R1 FAERRY", "first RTN exits threshold edit mode but stays on Signals")
-  assertNotContains(afterFirstRtn, "RACE DIRECTOR", "first RTN must not jump back to menu")
+  assertContains(afterFirstRtn, "T1 R1 FAERRY", "first RTN exits threshold edit mode but stays on m_sig")
 
-  local afterSecondRtn = captureDrawText(function() rd.run(EVT_VIRTUAL_EXIT) end)
-  assertContains(afterSecondRtn, "RACE DIRECTOR", "second RTN returns to Race Director landing menu")
+  rd.run(EVT_VIRTUAL_EXIT)
+  for _ = 1, 4 do nowTick = nowTick + 5; rd.run(0) end
+  pushLiveSigFrame(true)
+  local afterSecondRtn = captureDrawText(function() rd.run(0) end)
+  assertContains(afterSecondRtn, "R1", "second RTN returns to m_spec Spectrum channel view")
+
+  rd.run(EVT_VIRTUAL_EXIT)
+  for _ = 1, 4 do nowTick = nowTick + 5; rd.run(0) end
+  local afterThirdRtn = captureDrawText(function() rd.run(0) end)
+  assertContains(afterThirdRtn, "RACE DIRECTOR", "third RTN returns to Race Director landing menu")
+end)
+
+test("m_sig monochrome drains >20 queued samples without Lua table stdlib (_G.table == nil)", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  local rd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  assertTrue(table == nil, "Monochrome Boxer sandbox must have _G.table == nil")
+  rd.init({ page = "m_sig", opts = { isRace = false, ret = "mpd_run" }, mySlot = 1, myName = "FAERRY", canDirect = true })
+  for _ = 1, 3 do nowTick = nowTick + 5; rd.run(0) end
+
+  -- Push an initial reset frame (seq=1) followed by 3 consecutive delta=11 frames (33 pending samples > 20 cap)
+  -- to exercise both multi-pilot p.pend overflow clamping (>20) and per-frame paced draining without table.remove.
+  for step = 0, 3 do
+    local seq = 1 + step * 11
+    local d = { 0xEA, 0xCE, 0x53, 0x1F, 0, 0x08 + 2, 1, seq % 256, math.floor(seq / 256), 36, 26, 11, 1, 0x11, 2, 0x13, 0, 0, 0, 0 }
+    for i = 21, 56 do d[i] = 0x55 end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+    nowTick = nowTick + 12
+    rd.run(0)
+  end
+
+  -- Solo-mode burst (solo=0x10, 44 samples, delta=30 > 20 cap) also exercises solo shift1 path
+  for step = 0, 1 do
+    local seq = 100 + step * 30
+    local d = { 0xEA, 0xCE, 0x53, 0x1F, 0, 0x10 + 0x08 + 1, 1, seq % 256, math.floor(seq / 256), 36, 26, 44, 1, 0x11, 0, 0, 0, 0, 0, 0 }
+    for i = 21, 56 do d[i] = 0x66 end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+    nowTick = nowTick + 15
+    local drawn = captureDrawText(function() rd.run(0) end)
+    assertContains(drawn, "T1 R1 P1", "m_sig renders solo oscilloscope trace cleanly with table == nil")
+  end
+end)
+
+test("Color rd_color & pd_color Signals solo drill-in for pilots 5..8 preserves 0x1B 0x84..0x87 / 0x94..0x97 even when armed and renders Practice Director Review tab", function()
+  local pd = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  local livePkt = { 0xEA, 0xCE, 0x53, 0x13, 0x01, 0, 12, 0, 1, 10, 1, 0 }
+  local p1 = "OneEye"; for i = 1, 6 do livePkt[12 + i] = string.byte(p1, i) end
+  livePkt[19] = 0x91; livePkt[20] = 1; livePkt[21] = 4; livePkt[22] = 0x34; livePkt[23] = 0x05
+  for i = 24, 56 do livePkt[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = livePkt }
+  nowTick = nowTick + 20
+  pd.run(0, nil)
+
+  -- Navigate main menu while unarmed: Track(1) -> Pilots(2) -> Run(3) -> Laps(4) -> Review(5) -> Signals(6)
+  for _ = 1, 5 do pd.run(EVT_VIRTUAL_NEXT, nil) end
+  local spec6 = { 0xEA, 0xCE, 0x53, 0x1F, 0, 0x10 + 6, 1, 36, 26, 0, 0, 0xFE,
+    1, 0x11, 30, 35, 0, 2, 0x22, 28, 32, 0, 3, 0x33, 25, 30, 0,
+    4, 0x44, 22, 28, 0, 5, 0x55, 48, 54, 0, 6, 0x66, 42, 50, 0 }
+  for i = #spec6 + 1, 56 do spec6[i] = 0 end
+  pd.run(EVT_VIRTUAL_ENTER, nil) -- enter Signals Spectrum!
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = spec6 }
+  nowTick = nowTick + 25
+  pd.run(0, nil)
+  local clickedBar6 = false
+  for _, b in ipairs(pd.hitboxes()) do
+    if b.target == "SIG_SCOPE_6" and b.action then b.action(); clickedBar6 = true; break end
+  end
+  assertTrue(clickedBar6, "6-pilot Color Spectrum renders clickable SIG_SCOPE_6 pill for 6th pilot")
+
+  -- Now arm ch5 = 1000 and verify background solo poll preserves 0x1B 0x95 without setting 0x20 ARMED_OFFSET_BIT!
+  local origGetVal = getValue
+  getValue = function(src)
+    local s = string.lower(tostring(src or ""))
+    return (s == "ch5" or src == 5) and 1000 or 0
+  end
+  txLog = {}
+  nowTick = nowTick + 35; pd.run(0, nil)
+  local sawClean95, sawCorruptB5 = false, false
+  for _, f in ipairs(txLog) do
+    if f.data and f.data[6] == 1 and f.data[7] == 0x1B then
+      local off = bit32.band(f.data[8] or 0, 0xBF)
+      if off == 0x95 then sawClean95 = true end
+      if off == 0xB5 then sawCorruptB5 = true end
+    end
+  end
+  assertTrue(sawClean95, "pd_color armed solo poll for 6th pilot preserves Page 0x1B offset 0x95")
+  assertFalse(sawCorruptB5, "pd_color never sets ARMED_OFFSET_BIT 0x20 on Page 0x1B (would collide with 0xB0 Practice Waveform)")
+  getValue = origGetVal
+
+  -- Also verify Practice Director Color Review tab (5th row on menu: Track->Pilots->Run->Laps->Review)
+  local pd2 = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_color.lua"))(prim, netUi)
+  pd2.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = livePkt }
+  nowTick = nowTick + 20; pd2.run(0, nil)
+  for _ = 1, 4 do pd2.run(EVT_VIRTUAL_NEXT, nil) end -- Track(1)->Pilots(2)->Run(3)->Laps(4)->Review(5)
+  local sumPkt = { 0xEA, 0xCE, 0x53, 0x14, 0xFD, 0, 0, 1, 12, 0, 1, 1 }
+  local n1 = "MinChan "; for i = 1, 8 do sumPkt[12 + i] = string.byte(n1, i) end
+  sumPkt[21] = 12; sumPkt[22] = 0; sumPkt[23] = 95; sumPkt[24] = 4
+  for i = 25, 56 do sumPkt[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = sumPkt }
+  nowTick = nowTick + 25
+  local revDrawn = captureDrawText(function() pd2.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(revDrawn, "Review", "pd_color Review tab renders Review header")
+  assertContains(revDrawn, "MinChan", "pd_color Review tab lists recorded pilot MinChan")
 end)

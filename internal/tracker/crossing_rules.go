@@ -667,17 +667,27 @@ func (e *Engine) buildLapLocked(pilot domain.PilotSlot, prog *pilotProgress, lap
 	if bestLap > 0 {
 		delta = round3(lapSec - bestLap)
 	}
+	isNewBest := bestLap == 0 || lapSec < bestLap
+	roundedLap := round3(lapSec)
+	if isNewBest && bestLap > 0 {
+		for i := range e.laps {
+			if e.laps[i].SlotIndex == pilot.SlotIndex && !e.laps[i].Invalidated {
+				e.laps[i].IsBestLap = false
+				e.laps[i].DeltaToBest = round3(e.laps[i].LapTimeSec - roundedLap)
+			}
+		}
+	}
 	e.nextLapID++
 	return &domain.LapRecord{
 		LapID:         e.nextLapID,
 		SlotIndex:     pilot.SlotIndex,
 		Callsign:      pilot.Callsign,
 		LapNumber:     lapNum,
-		LapTimeSec:    round3(lapSec),
+		LapTimeSec:    roundedLap,
 		DeltaToBest:   delta,
 		Sectors:       append([]domain.SectorSplit{}, prog.currentSectors...),
 		CompletedAtUs: completedAtUs,
 		CompletedAtMs: e.wallClockMsForTimestampLocked(completedAtUs),
-		IsBestLap:     bestLap == 0 || lapSec < bestLap,
+		IsBestLap:     isNewBest,
 	}
 }

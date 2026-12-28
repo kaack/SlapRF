@@ -92,15 +92,15 @@ test("rd_color enters every menu tab cleanly", function()
   end
 end)
 
-test("pd_mono and rd_mono boot and render on 128x64 monochrome LCD", function()
+test("mpd_run and mrd_menu boot and render on 128x64 monochrome LCD", function()
   LCD_W, LCD_H = 128, 64
   lcd.RGB = nil
-  local pdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pd_mono.lua"))()
-  pdm.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
-  pdm.run(0, nil)
-  local rdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))()
-  rdm.init({ unified = true, skipSplash = true, skipWizard = true, canDirect = true, mySlot = 1, myName = "OneEye" })
-  rdm.run(0, nil)
+  local pdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  pdm.init({ page = "mpd_run", canDirect = true, mySlot = 1, myName = "OneEye" })
+  for _ = 1, 5 do nowTick = nowTick + 5; pdm.run(0, nil) end
+  local rdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  rdm.init({ page = "mrd_menu", canDirect = true, mySlot = 1, myName = "OneEye" })
+  for _ = 1, 5 do nowTick = nowTick + 5; rdm.run(0, nil) end
 end)
 
 test("ui_prim.drawBox uses 1 filled rect (1 LVGL op) and <=32 corner drawPoints on borderless tiles", function()
@@ -371,6 +371,8 @@ test("boot_color Wi-Fi connected screen waits for user CONTINUE instead of auto-
   nowTick = nowTick + 10
   bc.run(0, nil)
   nowTick = nowTick + 5
+  bc.run(EVT_VIRTUAL_ENTER, nil) -- enter pre-focused WIFI_LIST container
+  nowTick = nowTick + 5
   bc.run(EVT_VIRTUAL_ENTER, nil) -- join open network -> joinPhase=1
   -- Server/backpack reports bpWifiState=1 (connected) after 130 ticks -> transitions to joinPhase=2 (WI-FI CONNECTED)
   local bp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 55, 0x01, 0, 0, 192, 168, 1, 26, 0x9A, 0x1F }
@@ -478,18 +480,38 @@ test("boot_color Resume Session waits 12s for Wi-Fi and RETRY switches in-place 
   for _, b in ipairs(bc.hitboxes()) do if b.target == "RE_RETRY" then retryBtn = b; break end end
   assertTrue(retryBtn ~= nil, "expected RE_RETRY button")
 
-  -- Tap RETRY: right button must become CANCEL RETRY in-place (NEVER morph into FULL WIZARD!)
+  -- Tap RETRY: right button must become CANCEL RETRY in-place AND kick CMD_BP_WIFI_SCAN(arg0=2) auto-roam!
+  txLog = {}
   nowTick = nowTick + 5
   local retryDrawn = captureDrawText(function()
     bc.run(EVT_TOUCH_TAP, { x = retryBtn.x + 20, y = retryBtn.y + 10 })
   end)
   assertContains(retryDrawn, "CANCEL RETRY", "tapping RETRY must switch right button to CANCEL RETRY")
   assertNotContains(retryDrawn, "FULL WIZARD", "tapping RETRY must NOT morph button into FULL WIZARD")
+  local sawRoamScan = false
+  for _, m in ipairs(txLog) do
+    local p = m.data
+    if m.cmd == 0x2D and p and p[3] == 0x53 and p[4] == 0x12 and p[6] == 0x02 and p[7] == 2 then
+      sawRoamScan = true
+      break
+    end
+  end
+  assertTrue(sawRoamScan, "tapping RETRY on Resume Wi-Fi must send CMD_BP_WIFI_SCAN (0x02, arg0=2) to wake & auto-roam saved Wi-Fi")
 
-  -- Even after 20s (2000 ticks), manual retry must keep running until user cancels or Wi-Fi connects
+  -- Even after 20s (2000 ticks), manual retry must keep running and re-kick auto-roam scan across retry cycles
+  txLog = {}
   nowTick = nowTick + 2000
   local stillRetrying = captureDrawText(function() bc.run(0, nil) end)
   assertContains(stillRetrying, "CANCEL RETRY", "manual retry must stay active until cancelled or connected")
+  local sawCycleRoam = false
+  for _, m in ipairs(txLog) do
+    local p = m.data
+    if m.cmd == 0x2D and p and p[3] == 0x53 and p[4] == 0x12 and p[6] == 0x02 and p[7] == 2 then
+      sawCycleRoam = true
+      break
+    end
+  end
+  assertTrue(sawCycleRoam, "manual retry cycles must periodically re-send CMD_BP_WIFI_SCAN (0x02, arg0=2)")
 
   -- Tap CANCEL RETRY: cleanly restores RETRY button
   local cancelBtn
@@ -500,6 +522,19 @@ test("boot_color Resume Session waits 12s for Wi-Fi and RETRY switches in-place 
     bc.run(EVT_TOUCH_TAP, { x = cancelBtn.x + 20, y = cancelBtn.y + 10 })
   end)
   assertContains(cancelledDrawn, "RETRY", "tapping CANCEL RETRY must restore RETRY button")
+
+  -- When Wi-Fi finishes connecting in the background while sitting on the Resume Wi-Fi error state,
+  -- receiving PAGE_BP_LINK (bpWifiState == 1) must automatically trigger Resume progression without tapping RETRY!
+  local bpUp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 28, 0x81, 0, 0, 0 }
+  local upSsid = "Home-2.4G"
+  for i = 1, #upSsid do bpUp[14 + i] = string.byte(upSsid, i) end
+  for i = #bpUp + 1, 56 do bpUp[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpUp }
+  nowTick = nowTick + 10
+  local autoRecoveredDrawn = captureDrawText(function() bc.run(0, nil) end)
+  assertContains(autoRecoveredDrawn, "Home-2.4G", "Resume Session automatically updates Wi-Fi Connectivity row when Wi-Fi connects in background")
+  assertNotContains(autoRecoveredDrawn, "Not connected", "Resume Session clears stale Not connected error automatically on Wi-Fi reconnect")
+  assertNotContains(autoRecoveredDrawn, "RETRY", "Resume Session automatically resumes Phase 2 server check without requiring manual RETRY tap")
 end)
 
 test("Race Director Run screen (Color & Mono) decodes and displays heat position P1..P4 alongside channel and lap time", function()
@@ -549,21 +584,181 @@ test("Race Director Run screen (Color & Mono) decodes and displays heat position
     assertContains(colDrawn, want, "Color Race Director Run screen must display " .. want)
   end
 
-  -- 2) Monochrome Race Director Run screen (128x64)
+  -- 2) Monochrome Race Director Run screen (128x64 via flat SlapRF.lua router)
   LCD_W, LCD_H = 128, 64
   lcd.RGB = nil
-  local rdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rd_mono.lua"))(prim, netUi)
-  rdm.init({ unified = true, mySlot = 1, myName = "OneEye" })
+  local rdm = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  rdm.init({ page = "mrd_run", mySlot = 1, myName = "OneEye", canDirect = true })
+  for _ = 1, 4 do nowTick = nowTick + 5; rdm.run(0, nil) end
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = makeRunPktWithPos() }
   nowTick = nowTick + 20
-  rdm.run(0, nil)
-  -- Navigate to Run tab (3rd item on menu: Track -> Pilots -> Run)
-  rdm.run(EVT_VIRTUAL_NEXT, nil)
-  rdm.run(EVT_VIRTUAL_NEXT, nil)
   local monoDrawn = captureDrawText(function()
-    rdm.run(EVT_VIRTUAL_ENTER, nil)
+    rdm.run(0, nil)
   end)
-  for _, want in ipairs({ "P1", "P2", "P3", "P4", "R1", "R3", "R5", "R8" }) do
+  for _, want in ipairs({ "1", "2", "3", "4", "R1", "R3", "R5", "R8", "3/3", "13.45", "14.80", "15.22" }) do
     assertContains(monoDrawn, want, "Mono Race Director Run screen must display " .. want)
   end
+end)
+
+test("ELRS 4.1+ passive MSP_ELRS_RXTX_CONFIG::UID (0x7A/0x7B) auto-reads UID without Bind mode or Sync prompt on Color & Mono", function()
+  -- 1) Color boot_color.lua: unsynced backpack (bpFlags bit7=0), ELRS 4.1+ TX answers 0x7A with 0x7B UID 18:E4:55:B9:02:1C
+  local bc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  bc.init({ skipSplash = true, startStep = 2 })
+  local sawMspReq, sawBindTrigger, savedHexUid = false, false, nil
+  onTxPush = function(cmd, pkt)
+    if cmd == 0x7A and pkt[1] == 0xEE and pkt[2] == 0xEA and pkt[3] == 0x30 and pkt[4] == 0x01 and pkt[5] == 0x2D and pkt[6] == 0x00 and pkt[7] == 0x2C then
+      sawMspReq = true
+      -- ELRS 4.1+ responds immediately with CRSF_FRAMETYPE_MSP_RESP (0x7B), subcmd 0x00, 6-byte UID (with bit0=1 to verify unicast mask!)
+      rxQueue[#rxQueue + 1] = { cmd = 0x7B, data = { 0xEA, 0xEE, 0x30, 0x07, 0x2D, 0x00, 0x19, 0xE4, 0x55, 0xB9, 0x02, 0x1C, 0x00 } }
+    elseif cmd == 0x2D and pkt[1] == 0xEE then
+      sawBindTrigger = true
+    elseif cmd == 0x2D and pkt[1] == 0xCE and pkt[6] == 0x0C and pkt[7] == 1 then
+      local s = ""
+      for i = 9, math.min(#pkt, 20) do s = s .. string.char(pkt[i]) end
+      savedHexUid = s
+    end
+  end
+
+  local bp = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 28, 0x01, 0, 0, 192, 168, 1, 26, 0x9A, 0x1F }
+  for i = 20, 56 do bp[i] = 0 end
+  local ev = { 0xEA, 0xCE, 0x53, 0x1C, 0x80, 0, 0, 0, 0, 0 }
+  for i = 11, 56 do ev[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev }
+
+  nowTick = nowTick + 20
+  -- First bc.run pops PAGE_BP_LINK -> pushes 0x7A -> onTxPush queues 0x7B -> pops 0x7B in same drainCRSF loop and renders!
+  local colDrawn = captureDrawText(function() bc.run(0, nil) end)
+  assertTrue(sawMspReq, "boot_color must query ELRS 4.1+ passive UID via CRSF 0x7A MSP_ELRS_RXTX_CONFIG (0x2D)")
+  assertFalse(sawBindTrigger, "ELRS 4.1+ UID read must NEVER trigger CRSF 0x2D RF Bind mode")
+  assertEq(savedHexUid, "18E455B9021C", "boot_color must clear multicast bit0 and push 12-char hex UID via CMD_BP_SET_PHRASE arg0=1")
+  assertNotContains(colDrawn, "Sync ELRS Radio (2/3)", "ELRS 4.1+ auto-read must skip the Sync ELRS Radio prompt completely")
+  assertContains(colDrawn, "Sign in to SlapRF (2/3)", "must advance straight to Sign in to SlapRF card")
+  assertContains(colDrawn, "UID 18:E4:55:B9:02:1C", "must display the auto-read 6-byte ELRS UID pill")
+
+  -- 2) Monochrome Boxer (128x64 SlapRF.lua -> mb_claim): unsynced backpack auto-syncs via 0x7A/0x7B without showing SYNC ELRS UID
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+  sawMspReq, sawBindTrigger, savedHexUid = false, false, nil
+  local mono = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  mono.init({ page = "mb_claim" })
+  for _ = 1, 4 do nowTick = nowTick + 5; mono.run(0) end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bp }
+  nowTick = nowTick + 20
+  mono.run(0) -- pops PAGE_BP_LINK -> marks unsynced -> pushes 0x7A (onTxPush queues 0x7B)
+  nowTick = nowTick + 5
+  local monoDrawn = captureDrawText(function() mono.run(0) end) -- pops 0x7B -> saves hex UID -> renders PILOT PROFILE!
+  assertTrue(sawMspReq, "Monochrome must query ELRS 4.1+ passive UID via CRSF 0x7A")
+  assertFalse(sawBindTrigger, "Monochrome ELRS 4.1+ UID read must NEVER trigger RF Bind mode")
+  assertEq(savedHexUid, "18E455B9021C", "Monochrome must push 12-char hex UID to backpack via CMD_BP_SET_PHRASE arg0=1")
+  assertNotContains(monoDrawn, "SYNC ELRS UID", "Monochrome must skip SYNC ELRS UID prompt once 0x7B responds")
+  assertContains(monoDrawn, "PILOT PROFILE", "Monochrome must advance straight to PILOT PROFILE picker")
+end)
+
+test("Monochrome Boxer mb_claim SYNC RADIO scans CRSF 0x2B Bind fieldType at d[6] (ELRS 3.x) and word-wraps 2-line error modals", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+
+  local bpUnsynced = { 0xEA, 0xCE, 0x53, 0x10, 1, 0, 192, 168, 1, 28, 0x01, 0, 0, 192, 168, 1, 26, 0x9A, 0x1F }
+  for i = 20, 56 do bpUnsynced[i] = 0 end
+  local bpSynced = {}
+  for i = 1, 56 do bpSynced[i] = bpUnsynced[i] end
+  bpSynced[11] = 0x81 -- bit7 = elrsUidSynced
+
+  local mono = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua"))()
+  mono.init({ page = "mb_claim" })
+  for _ = 1, 4 do nowTick = nowTick + 5; mono.run(0) end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpUnsynced }
+  nowTick = nowTick + 20
+
+  -- 1) First verify 2-line word-wrapped error modal when ELRS TX module is disabled (no 0x2B reply):
+  --    "Enable ELRS TX or type PHRASE" must wrap cleanly onto "Enable ELRS TX or" + "type PHRASE" (never "Enable ELRS TX or ty").
+  onTxPush = nil
+  local initDrawn = captureDrawText(function() mono.run(0) end)
+  assertContains(initDrawn, "SYNC ELRS UID", "unsynced ELRS 3.x radio renders SYNC ELRS UID screen")
+  assertContains(initDrawn, "SYNC RADIO", "SYNC RADIO button rendered")
+  nowTick = nowTick + 5
+  mono.run(EVT_VIRTUAL_ENTER) -- click SYNC RADIO -> enters syncPh = 1
+  local errDrawn = {}
+  for _ = 1, 52 do
+    nowTick = nowTick + 10
+    errDrawn = captureDrawText(function() mono.run(0) end)
+  end
+  assertContains(errDrawn, "SYNC FAILED", "exhausted scan without ELRS TX shows SYNC FAILED modal")
+  assertContains(errDrawn, "Enable ELRS TX or", "line 1 word-wraps cleanly before 'type'")
+  assertContains(errDrawn, "type PHRASE", "line 2 renders remainder without mid-word clipping")
+  assertNotContains(errDrawn, "Enable ELRS TX or ty", "must never truncate mid-word at 20 chars")
+  nowTick = nowTick + 5
+  mono.run(EVT_VIRTUAL_ENTER) -- DISMISS modal
+
+  -- 2) Now enable simulated ELRS 3.x TX responder (no 0x7B MSP reply, answers 0x2C fieldId=14 with 0x2B Bind command at d[6]=13)
+  local sawField14Read, sawBindTrigger = false, false
+  onTxPush = function(cmd, pkt)
+    if cmd == 0x2C and pkt[1] == 0xEE and pkt[2] == 0xEA then
+      if pkt[3] == 14 then
+        sawField14Read = true
+        -- Exact CRSF 0x2B PARAMETER_SETTINGS_ENTRY: d[3]=14 (fieldId), d[4]=0 (chunks), d[5]=0 (parentFolder), d[6]=13 (COMMAND), d[7..]="Bind\0"
+        rxQueue[#rxQueue + 1] = { cmd = 0x2B, data = { 0xEA, 0xEE, 14, 0, 0, 13, 66, 105, 110, 100, 0 } }
+      end
+    elseif cmd == 0x2D and pkt[1] == 0xEE and pkt[2] == 0xEA and pkt[3] == 14 and pkt[4] == 0x01 then
+      sawBindTrigger = true
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpSynced }
+    end
+  end
+
+  nowTick = nowTick + 5
+  mono.run(EVT_VIRTUAL_ENTER) -- click SYNC RADIO again
+  local syncedDrawn = {}
+  for _ = 1, 20 do
+    nowTick = nowTick + 10
+    syncedDrawn = captureDrawText(function() mono.run(0) end)
+    if sawBindTrigger then break end
+  end
+  assertTrue(sawField14Read, "SYNC RADIO must scan CRSF 0x2C up to fieldId=14")
+  assertTrue(sawBindTrigger, "mb_claim must recognize d[6]=13 'Bind' in CRSF 0x2B and push 0x2D {0xEE,0xEA,14,0x01}")
+  nowTick = nowTick + 40
+  syncedDrawn = captureDrawText(function() mono.run(0) end)
+  assertNotContains(syncedDrawn, "SYNC FAILED", "ELRS 3.x SYNC RADIO must succeed without SYNC FAILED")
+  assertContains(syncedDrawn, "ELRS UID Synced!", "shows confirmation toast in top bar")
+  assertContains(syncedDrawn, "Filter: All Pilots", "immediately renders Pilot Profile picker controls")
+  nowTick = nowTick + 150
+  syncedDrawn = captureDrawText(function() mono.run(0) end)
+  assertContains(syncedDrawn, "PILOT PROFILE", "once toast expires, header displays PILOT PROFILE (2/3)")
+end)
+
+test("boot_color Director Event Confirmation renders single OPEN RACE / OPEN PRACTICE confirmation button (open-only 0x80, no START/PAUSE)", function()
+  local bc = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  bc.init({ skipSplash = true, startStep = 3, mySlot = 1, myName = "OneEye" })
+  local ev = {}
+  for i = 1, 56 do ev[i] = 0 end
+  ev[1], ev[2], ev[3], ev[4] = 0xEA, 0xCE, 0x53, 0x1C
+  ev[5] = 0x80 + 0x01 + 0x04 + 0x10; ev[6] = 1; ev[8] = 0; ev[10] = 1
+  for i = 1, 6 do ev[10 + i] = string.byte("OneEye", i) end
+  ev[19] = 3; ev[20] = 0x04; ev[21] = 6; ev[22] = 0; ev[23] = 8 -- paused race idx1=3, 6 heats, 8 pilots
+  local nm = "Friday Open Qualifier"
+  for i = 1, #nm do ev[23 + i] = string.byte(nm, i) end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = ev }
+  nowTick = nowTick + 20
+  bc.run(0, nil)
+  -- Enter EV_1 -> opens Race details confirmation screen with single OPEN RACE button
+  nowTick = nowTick + 5
+  local detDrawn = captureDrawText(function() bc.run(EVT_VIRTUAL_ENTER, nil) end)
+  assertContains(detDrawn, "Race details", "Color Event Confirmation shows Race details header")
+  assertContains(detDrawn, "Friday Open Qualifier", "Color Event Confirmation displays event name")
+  assertContains(detDrawn, "OPEN RACE", "Color Event Confirmation shows single OPEN RACE button")
+  assertNotContains(detDrawn, "START", "Color Event Confirmation does not show START button")
+  assertNotContains(detDrawn, "PAUSE", "Color Event Confirmation does not show PAUSE button")
+  for _, b in ipairs(bc.hitboxes()) do
+    assertTrue(b.target ~= "DET_START" and b.target ~= "DET_PAUSE", "no DET_START or DET_PAUSE hitbox on confirmation card")
+  end
+  -- Pressing ENTER confirms open-only (0x31 with flags=0x80, preserving paused state) and returns launch="rd"
+  txLog = {}
+  nowTick = nowTick + 5
+  local out = bc.run(EVT_VIRTUAL_ENTER, nil)
+  local sawOpenOnly = false
+  for _, f in ipairs(txLog) do
+    if f.data and f.data[6] == 0x31 and f.data[7] == 3 and f.data[8] == 0x80 then sawOpenOnly = true end
+  end
+  assertTrue(sawOpenOnly, "OPEN RACE sends CMD_DIR_SELECT_RACE (0x31) with idx1=3 and flags=0x80 (open-only)")
+  assertTrue(type(out) == "table" and out.launch == "rd", "OPEN RACE hands off to rd_color")
 end)

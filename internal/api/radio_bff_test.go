@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"slaprf/internal/domain"
 	"slaprf/internal/elrsosd"
@@ -189,6 +191,16 @@ func TestRadioPagedPilotAndDirectorFlows(t *testing.T) {
 	req = httptest.NewRequest(http.MethodPatch, "/v1/race/sessions/current", strings.NewReader(`{"directorRadioUid":"BB1122334455"}`))
 	req.Header.Set("Content-Type", "application/json")
 	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	// Joining a queue seat does not prematurely mark the pilot staged Ready on the pads until they tap READY UP (0x42).
+	readyCmd := []byte{'S', 0x12, 5, 0x42, 1, 1}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x17", bytes.NewReader(readyCmd))
+	req.Header.Set("X-SlapRF-UID", pilotUID)
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if (rec.Body.Bytes()[2] & 0x02) == 0 {
+		t.Fatalf("expected pilot Ready bit (0x02) set on 0x17 after 0x42 READY UP, got flags=0x%02x", rec.Body.Bytes()[2])
+	}
 
 	alertCmd := []byte{'S', 0x12, 12, 0x19, 0, 0}
 	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x11", bytes.NewReader(alertCmd))
@@ -1240,6 +1252,55 @@ func TestRadioBFFPracticePilotSignOutChecksOutOfRoster(t *testing.T) {
 			t.Fatalf("expected Slot 2 to be checked out of practice roster after SIGN OUT, still present: %+v", p)
 		}
 	}
+
+	// Newly created profile (channel=0) joining practice via 0x4E must start unassigned (channel=0),
+	// and once a channel is claimed via 0x47, TrackSimulator must hold the quad disarmed (0 laps) until CH5 arms!
+	newUID := "7C00FF31A844"
+	createCmd := append([]byte{'S', 0x12, 10, 0x4A, 0, 0x11}, []byte("NewArriver")...)
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1C", bytes.NewReader(createCmd))
+	req.Header.Set("X-SlapRF-UID", newUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	joinNew := []byte{'S', 0x12, 11, 0x4E, 0, 0}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1C", bytes.NewReader(joinNew))
+	req.Header.Set("X-SlapRF-UID", newUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	newSlot := srv.resolvePilotSlotByUID(newUID)
+	if newSlot <= 0 {
+		t.Fatalf("expected NewArriver bound to a valid slot")
+	}
+	pmNew := simEng.PracticeSnapshot()
+	sessNew := radioBFFDisplayPractice(&pmNew)
+	for _, p := range sessNew.Pilots {
+		if p.SlotIndex == newSlot && p.Channel != 0 {
+			t.Fatalf("expected newly created pilot joining practice via 0x4E to start unassigned (channel=0), got ch=%d", p.Channel)
+		}
+	}
+
+	// Claim R4 (0x14) while CH5 is disarmed -> step simulator -> must record 0 laps while disarmed!
+	claimR4 := []byte{'S', 0x12, 12, 0x47, 0x14, 0}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=4", bytes.NewReader(claimR4))
+	req.Header.Set("X-SlapRF-UID", newUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	sim.Prewarm(25 * time.Second)
+	pmDisarmed := simEng.PracticeSnapshot()
+	sessDisarmed := radioBFFDisplayPractice(&pmDisarmed)
+	for _, lp := range sessDisarmed.Laps {
+		if lp.SlotIndex == newSlot {
+			t.Fatalf("expected 0 simulated laps while live Practice Pilot radio has CH5 disarmed, got lap=%+v", lp)
+		}
+	}
+
+	// Arm CH5 (0x4C, arg0=1) -> simulator launches quad!
+	armCmd := []byte{'S', 0x12, 13, 0x4C, 1, 0}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=36", bytes.NewReader(armCmd))
+	req.Header.Set("X-SlapRF-UID", newUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	if !simEng.IsPilotRadioArmed(newSlot) {
+		t.Fatalf("expected slot %d marked RadioArmed after 0x4C arm", newSlot)
+	}
 	if gotSlot := srv.resolvePilotSlotByUID(pilotUID); gotSlot != 2 {
 		t.Fatalf("expected SIGN OUT (arg1=2) to preserve ELRS UID pairing to Slot 2, got %d", gotSlot)
 	}
@@ -1291,6 +1352,152 @@ func TestRadioBFF_RaceStopCancelsCountdownToStaged(t *testing.T) {
 		t.Fatalf("expected CMD_RACE_STOP during countdown to return heat to HeatStaged, got %+v", hAfter)
 	}
 }
+
+func TestRadioBFF_FactoryWipeResetsPairingDirectorAndSeqState(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	lapSrv := laprf.NewServer(simEng)
+	srv := NewServer(simEng, sim, lapSrv)
+	mux := srv.Handler()
+
+	const radioUID = "9A12C07741E2"
+
+	// 1. Pair radioUID to Slot 1 using seq=1 (CMD_PILOT_CLAIM_UID = 0x40, arg0=1).
+	claimCmd := []byte{'S', 0x12, 1, 0x40, 1, 0}
+	req := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1A", bytes.NewReader(claimCmd))
+	req.Header.Set("X-SlapRF-UID", radioUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	if got := srv.resolvePilotSlotByUID(radioUID); got != 1 {
+		t.Fatalf("expected radioUID paired to Slot 1, got %d", got)
+	}
+
+	// Stamp DirectorRadioUID on the current race session for Slot 1 + radioUID.
+	req = httptest.NewRequest(http.MethodPatch, "/v1/race/sessions/current", strings.NewReader(`{"directorSlotIndex":1,"directorRadioUid":"`+radioUID+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	// 2. Trigger full radio factory wipe: seq=0, cmd=0x41, arg0=0, arg1=0x04.
+	wipeCmd := []byte{'S', 0x12, 0, 0x41, 0, 0x04}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(wipeCmd))
+	req.Header.Set("X-SlapRF-UID", radioUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	if got := srv.resolvePilotSlotByUID(radioUID); got != 0 {
+		t.Fatalf("expected radioUID unpaired after factory wipe, got slot %d", got)
+	}
+	rs := simEng.RaceSnapshot()
+	if rs.DirectorRadioUID != "" {
+		t.Fatalf("expected race DirectorRadioUID cleared after factory wipe, got %q", rs.DirectorRadioUID)
+	}
+	if rs.DirectorSlotIndex != 1 {
+		t.Fatalf("expected race DirectorSlotIndex=1 preserved on the pilot profile, got %d", rs.DirectorSlotIndex)
+	}
+
+	// 3. Poll PAGE_BOOT_EVENTS (0x1C) and confirm neither uidBound (0x04) nor isDirector (0x01) is set.
+	pollReq := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x1C&o=0x80", nil)
+	pollReq.Header.Set("X-SlapRF-UID", radioUID)
+	pollRec := httptest.NewRecorder()
+	mux.ServeHTTP(pollRec, pollReq)
+	pkt := pollRec.Body.Bytes()
+	if len(pkt) < 6 || pkt[1] != 0x1C {
+		t.Fatalf("expected 0x1C boot events packet, len=%d page=0x%02X", len(pkt), pkt[1])
+	}
+	if (pkt[2]&0x04) != 0 || (pkt[2]&0x01) != 0 {
+		t.Fatalf("expected wiped radio to report uidBound=false and isDirector=false, flags=0x%02X", pkt[2])
+	}
+
+	// 4. Fresh boot starts at seq=1 again — verify seq=1 is NOT ignored as a duplicate!
+	reclaimSlot2 := []byte{'S', 0x12, 1, 0x40, 2, 0}
+	req = httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1A", bytes.NewReader(reclaimSlot2))
+	req.Header.Set("X-SlapRF-UID", radioUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	if got := srv.resolvePilotSlotByUID(radioUID); got != 2 {
+		t.Fatalf("expected fresh seq=1 claim after factory wipe to pair Slot 2 (not dropped as duplicate seq=1), got %d", got)
+	}
+}
+
+func TestRadioBFFPracticeHistoryMarksOnlySingleFastestLapAsPB(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	lapSrv := laprf.NewServer(eng)
+	srv := NewServer(eng, sim, lapSrv)
+	mux := srv.Handler()
+	const radioUID = "B400DB169319"
+
+	// Pair Slot 1 to radioUID and start a single-gate Practice session.
+	claim := []byte{'S', 0x12, 1, 0x40, 1, 0}
+	req := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1A", bytes.NewReader(claim))
+	req.Header.Set("X-SlapRF-UID", radioUID)
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	call := func(method, path, body string) {
+		t.Helper()
+		var r *bytes.Reader
+		if body != "" {
+			r = bytes.NewReader([]byte(body))
+		} else {
+			r = bytes.NewReader(nil)
+		}
+		req := httptest.NewRequest(method, path, r)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code >= 400 {
+			t.Fatalf("%s %s -> %d: %s", method, path, rec.Code, rec.Body.String())
+		}
+	}
+
+	ps, err := eng.PracticeAction(tracker.PracticeActionPayload{
+		Action: "create_session",
+		Name:   "PB Uniqueness Practice",
+	})
+	if err != nil {
+		t.Fatalf("create_session: %v", err)
+	}
+	sid := ps.SelectedSessionID
+	for _, gid := range []string{"4", "3", "2"} {
+		call(http.MethodDelete, "/v1/practice/sessions/"+sid+"/track/gates/"+gid, "")
+	}
+	call(http.MethodPost, "/v1/practice/sessions/"+sid+"/pilots", `{"slotIndex":1}`)
+	call(http.MethodPost, "/v1/practice/sessions/"+sid+":start", `{"preemptOngoing":true}`)
+
+	// Fly 3 progressively faster laps (L1=16.2s, L2=15.4s, L3=14.8s):
+	// Previously, every progressive improvement kept IsBestLap=true so ALL rows rendered green with PB!
+	baseUs := eng.NowUs() + 2_000_000
+	for _, offUs := range []uint64{0, 16_200_000, 31_600_000, 46_400_000} {
+		call(http.MethodPost, "/v1/practice/sessions/"+sid+"/crossings",
+			`{"gateId":1,"slotIndex":1,"timestampUs":`+strings.TrimSpace(strconv.FormatUint(baseUs+offUs, 10))+`,"peakRssiDbm":-54}`)
+	}
+
+	pollReq := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x16&o=128", nil)
+	pollReq.Header.Set("X-SlapRF-UID", radioUID)
+	pollRec := httptest.NewRecorder()
+	mux.ServeHTTP(pollRec, pollReq)
+	pkt := pollRec.Body.Bytes()
+	if len(pkt) < 54 || pkt[1] != 0x16 {
+		t.Fatalf("expected 54-byte 0x16 history packet, len=%d", len(pkt))
+	}
+	cnt := int(pkt[2] & 0x0F)
+	if cnt != 3 {
+		t.Fatalf("expected 3 recorded laps, got %d (pkt[2]=0x%02X)", cnt, pkt[2])
+	}
+	pbRows := 0
+	var pbLapNum uint8
+	for i := 0; i < cnt; i++ {
+		base := 6 + i*6
+		lapNum := pkt[base+2]
+		lf := pkt[base+3]
+		if (lf & 0x02) != 0 {
+			pbRows++
+			pbLapNum = lapNum
+		}
+	}
+	if pbRows != 1 || pbLapNum != 3 {
+		t.Fatalf("expected ONLY Lap 3 (14.8s) marked PB, got pbRows=%d pbLapNum=%d", pbRows, pbLapNum)
+	}
+}
+
 
 
 

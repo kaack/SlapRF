@@ -1,23 +1,37 @@
 import { Component } from "../core/component";
-import { formatElrsUidColon, parseOrDeriveElrsUid } from "../core/elrs_uid";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { FlashProgress } from "../services/esp_flasher";
-import { FLASHER_NEEDS_WEBSERIAL, hasBrowserWebSerial } from "../services/esptool_flasher";
+import { FLASHER_NEEDS_WEBSERIAL, WebSerialPort, hasBrowserWebSerial } from "../services/esptool_flasher";
 import {
   DirectoryHandleLike,
+  ElrsMajorTrack,
+  RadioFlashAttemptMemory,
+  RadioFlashDiagnostics,
+  RadioFlashRecoveryPlan,
+  RadioFlashStepDef,
+  RadioFlashStepSnapshot,
+  RadioFlashStepStatus,
+  SLAPRF_DISCORD_INVITE_URL,
   SUPPORTED_BACKPACK_RADIOS,
   SupportedBackpackRadio,
   SupportedRadioId,
   appendBackpackConfigTail,
   buildEdgeTXLuaZip,
+  buildRadioFlashBugReportUrl,
+  buildRadioFlashRecoveryPlan,
+  classifyRadioFlashError,
+  computeWeightedStepOverallPercent,
   extractBackpackOtaAppImage,
   fetchEdgeTXLuaBundle,
   fetchRadioBackpackBin,
+  filterEdgeTXLuaBundleForScreen,
   filterSupportedBackpackRadios,
-  flashRadioBackpackWithEsptool,
+  flashRadioOneShotWithEsptool,
+  getRadioFlashStepDefs,
   getSupportedBackpackRadio,
   installEdgeTXLuaToDirectory,
+  isUserCancelRadioFlashError,
   supportsDirectoryPicker,
 } from "../services/radio_flasher";
 
@@ -52,27 +66,238 @@ export class RadioFlasher extends Component {
   private radioId: SupportedRadioId = "tx16s_mk2";
   private radioFilter = "";
   private radioCarouselPage = 0;
-  private bindingPhrase = "";
-  private showPhrase = false;
+  private saveMainTxBackup = false;
+  private forceFlashMainTx = false;
+  private fallbackElrsMajor: ElrsMajorTrack = "auto";
 
   private busy = false;
   private progress: FlashProgress | null = null;
   private errorMsg: string | null = null;
+  private recoveryPlan: RadioFlashRecoveryPlan | null = null;
+  private lastRawError = "";
+  private lastDiagnostics: RadioFlashDiagnostics | null = null;
+  private attemptMemory: RadioFlashAttemptMemory;
+  private lastFailedRawPort: WebSerialPort | null = null;
+  private usbDisconnectedSinceFailure = false;
+  private luaFailureCount = 0;
+  private copiedLogTimer: number | null = null;
+  private creepTimer: number | null = null;
+  private activeCreepTarget: { stepId: string; maxPercent: number } | null = null;
+  private stepStates: Map<string, { status: RadioFlashStepStatus; percent: number; badge: string | null }> = new Map();
+  private serialDisconnectHandler: ((ev: Event) => void) | null = null;
   private lastSuccessMsg: string | null = null;
   private onFinish?: () => void;
 
   constructor(el: HTMLElement, initialTarget?: RadioFlashTarget, onFinish?: () => void) {
     super(el);
     this.onFinish = onFinish;
+    this.attemptMemory = this.emptyAttemptMemory(this.radioId);
     if (initialTarget === "backpack") {
       this.target = "backpack";
       this.step = "radio";
     } else if (initialTarget === "lua") {
       this.target = "lua";
-      this.step = "prepare";
+      this.step = "radio";
     }
+    this.bindSerialDisconnectWatcher();
     this.bindDelegatedEvents();
     this.render();
+  }
+
+  private emptyAttemptMemory(radioId: SupportedRadioId): RadioFlashAttemptMemory {
+    return {
+      radioId,
+      consecutiveFailures: 0,
+      samePhaseFailures: 0,
+      lastPhase: null,
+      mainTxReady: false,
+      lastFailedAtMs: 0,
+    };
+  }
+
+  private resetAttemptState(): void {
+    this.attemptMemory = this.emptyAttemptMemory(this.radioId);
+    this.recoveryPlan = null;
+    this.lastDiagnostics = null;
+    this.lastRawError = "";
+    this.lastFailedRawPort = null;
+    this.usbDisconnectedSinceFailure = false;
+    this.luaFailureCount = 0;
+    this.errorMsg = null;
+  }
+
+  private stopCreepTimer(): void {
+    this.activeCreepTarget = null;
+    if (this.creepTimer !== null) {
+      window.clearInterval(this.creepTimer);
+      this.creepTimer = null;
+    }
+  }
+
+  private resetStepStates(): void {
+    this.stopCreepTimer();
+    this.stepStates.clear();
+  }
+
+  private currentStepDefs(): RadioFlashStepDef[] {
+    return getRadioFlashStepDefs(this.target, { saveMainTxBackup: this.saveMainTxBackup });
+  }
+
+  private startCreepTimer(): void {
+    if (this.creepTimer !== null) return;
+    this.creepTimer = window.setInterval(() => {
+      if (!this.busy || !this.activeCreepTarget || !this.progress) {
+        this.stopCreepTimer();
+        return;
+      }
+      const { stepId, maxPercent } = this.activeCreepTarget;
+      const cur = this.stepStates.get(stepId);
+      if (!cur || cur.status !== "active" || cur.percent >= maxPercent - 0.15) {
+        this.stopCreepTimer();
+        return;
+      }
+      const nextStepPct = Math.min(maxPercent, cur.percent + Math.max(0.45, (maxPercent - cur.percent) * 0.15));
+      this.stepStates.set(stepId, { ...cur, percent: nextStepPct });
+      const overall = computeWeightedStepOverallPercent(this.currentStepDefs(), stepId, nextStepPct);
+      if (overall > this.progress.percent) {
+        this.progress = { ...this.progress, percent: overall, stepPercent: nextStepPct };
+      }
+      this.updateProgressDom();
+    }, 120);
+  }
+
+  private syncStepStatesFromProgress(p: FlashProgress): void {
+    const defs = this.currentStepDefs();
+    if (p.stage === "done" && p.stepId) {
+      this.stopCreepTimer();
+      for (const d of defs) {
+        const prev = this.stepStates.get(d.id);
+        this.stepStates.set(d.id, {
+          status: "done",
+          percent: 100,
+          badge: d.id === p.stepId ? p.stepBadge ?? prev?.badge ?? null : prev?.badge ?? null,
+        });
+      }
+      return;
+    }
+    if (!p.stepId) {
+      this.stopCreepTimer();
+      return;
+    }
+    const targetIdx = defs.findIndex((d) => d.id === p.stepId);
+    if (targetIdx < 0) return;
+
+    for (let i = 0; i < defs.length; i++) {
+      const id = defs[i].id;
+      const prev = this.stepStates.get(id);
+      if (i < targetIdx) {
+        this.stepStates.set(id, {
+          status: "done",
+          percent: 100,
+          badge: prev?.badge ?? null,
+        });
+      } else if (i === targetIdx) {
+        const rawPct = Math.max(0, Math.min(100, p.stepPercent ?? 0));
+        const monotonicPct = prev && prev.status === "active" ? Math.max(prev.percent, rawPct) : rawPct;
+        const isDone = monotonicPct >= 100;
+        this.stepStates.set(id, {
+          status: isDone ? "done" : "active",
+          percent: isDone ? 100 : monotonicPct,
+          badge: p.stepBadge ?? prev?.badge ?? null,
+        });
+      } else {
+        this.stepStates.set(id, {
+          status: "upcoming",
+          percent: 0,
+          badge: null,
+        });
+      }
+    }
+
+    const activeCur = this.stepStates.get(p.stepId);
+    if (
+      this.busy &&
+      activeCur &&
+      activeCur.status === "active" &&
+      typeof p.stepCreepMax === "number" &&
+      p.stepCreepMax > activeCur.percent
+    ) {
+      this.activeCreepTarget = { stepId: p.stepId, maxPercent: Math.min(99, p.stepCreepMax) };
+      this.startCreepTimer();
+    } else {
+      this.stopCreepTimer();
+    }
+  }
+
+  private markActiveStepsPausedOnFailure(): void {
+    this.stopCreepTimer();
+    for (const [id, st] of this.stepStates.entries()) {
+      if (st.status === "active") {
+        this.stepStates.set(id, { ...st, status: "paused" });
+      }
+    }
+  }
+
+  private buildStepSnapshots(): RadioFlashStepSnapshot[] {
+    return this.currentStepDefs().map((def) => {
+      const st = this.stepStates.get(def.id);
+      return {
+        id: def.id,
+        label: def.label,
+        weight: def.weight,
+        status: st?.status ?? "upcoming",
+        percent: st?.percent ?? 0,
+        badge: st?.badge ?? null,
+      };
+    });
+  }
+
+  public override destroy(): void {
+    this.stopCreepTimer();
+    if (this.copiedLogTimer !== null) {
+      window.clearTimeout(this.copiedLogTimer);
+      this.copiedLogTimer = null;
+    }
+    this.unbindSerialDisconnectWatcher();
+    super.destroy();
+  }
+
+  private bindSerialDisconnectWatcher(): void {
+    const serial = (navigator as unknown as {
+      serial?: {
+        addEventListener?: (type: string, cb: (ev: Event) => void) => void;
+      };
+    }).serial;
+    if (!serial || typeof serial.addEventListener !== "function" || this.serialDisconnectHandler) {
+      return;
+    }
+    this.serialDisconnectHandler = (ev: Event) => {
+      const targetPort = (ev as unknown as { target?: unknown }).target;
+      if (
+        this.lastFailedRawPort &&
+        (!targetPort || targetPort === this.lastFailedRawPort) &&
+        !this.usbDisconnectedSinceFailure
+      ) {
+        this.usbDisconnectedSinceFailure = true;
+        this.lastFailedRawPort = null;
+        if (!this.busy && this.recoveryPlan) {
+          this.slideDir = "none";
+          this.render();
+        }
+      }
+    };
+    serial.addEventListener("disconnect", this.serialDisconnectHandler);
+  }
+
+  private unbindSerialDisconnectWatcher(): void {
+    if (!this.serialDisconnectHandler) return;
+    const serial = (navigator as unknown as {
+      serial?: {
+        removeEventListener?: (type: string, cb: (ev: Event) => void) => void;
+      };
+    }).serial;
+    serial?.removeEventListener?.("disconnect", this.serialDisconnectHandler);
+    this.serialDisconnectHandler = null;
   }
 
   public isBusy(): boolean {
@@ -81,7 +306,8 @@ export class RadioFlasher extends Component {
 
   public setTarget(target?: RadioFlashTarget): void {
     if (this.busy) return;
-    this.errorMsg = null;
+    this.resetAttemptState();
+    this.resetStepStates();
     this.lastSuccessMsg = null;
     this.progress = null;
     this.slideDir = "none";
@@ -90,7 +316,7 @@ export class RadioFlasher extends Component {
       this.step = "radio";
     } else if (target === "lua") {
       this.target = "lua";
-      this.step = "prepare";
+      this.step = "radio";
     } else {
       this.step = "choose";
     }
@@ -107,6 +333,7 @@ export class RadioFlasher extends Component {
         ]
       : [
           { id: "choose", title: "Target", short: "Target" },
+          { id: "radio", title: "Radio", short: "Radio" },
           { id: "prepare", title: "Connect SD", short: "Connect" },
           { id: "execute", title: "Install", short: "Install" },
         ];
@@ -120,7 +347,9 @@ export class RadioFlasher extends Component {
     const nextIdx = steps.indexOf(next);
     this.slideDir = nextIdx > curIdx ? "next" : "prev";
     this.step = next;
+    this.resetStepStates();
     this.errorMsg = null;
+    this.recoveryPlan = null;
     this.lastSuccessMsg = null;
     this.progress = null;
     this.render();
@@ -159,7 +388,7 @@ export class RadioFlasher extends Component {
         if ((next === "backpack" || next === "lua") && next !== this.target) {
           this.target = next;
           this.slideDir = "none";
-          this.errorMsg = null;
+          this.resetAttemptState();
           this.lastSuccessMsg = null;
           this.progress = null;
           this.render();
@@ -170,8 +399,17 @@ export class RadioFlasher extends Component {
         const id = targetEl.dataset.rfRadio as SupportedRadioId;
         if (SUPPORTED_BACKPACK_RADIOS.some((r) => r.id === id)) {
           this.radioId = id;
+          this.resetAttemptState();
           this.goToStep("prepare");
         }
+        return;
+      }
+      if (action === "change-radio") {
+        this.goToStep("radio");
+        return;
+      }
+      if (action === "copy-error-log") {
+        void this.copyTerminalErrorLog(targetEl);
         return;
       }
       if (action === "radio-page-prev") {
@@ -209,37 +447,6 @@ export class RadioFlasher extends Component {
       }
       if (action === "next") {
         this.stepForward();
-        return;
-      }
-      if (action === "toggle-phrase") {
-        this.showPhrase = !this.showPhrase;
-        const input = this.el.querySelector<HTMLInputElement>('[data-rf-field="phrase"]');
-        const btn = this.el.querySelector<HTMLButtonElement>('[data-rf-action="toggle-phrase"]');
-        if (input && btn) {
-          input.classList.toggle("is-masked-key", !this.showPhrase);
-          btn.innerHTML = this.showPhrase ? icons.eyeOff(15) : icons.eye(15);
-          const lbl = this.showPhrase ? "Hide" : "Show";
-          btn.title = lbl;
-          btn.setAttribute("aria-label", lbl);
-        } else {
-          this.slideDir = "none";
-          this.render();
-        }
-        return;
-      }
-      if (action === "clear-phrase") {
-        this.bindingPhrase = "";
-        const input = this.el.querySelector<HTMLInputElement>('[data-rf-field="phrase"]');
-        const wrap = input?.closest<HTMLElement>(".ai-key-pass-wrap");
-        if (input) {
-          input.value = "";
-          wrap?.classList.remove("has-clear", "has-two-actions");
-          this.syncInlinePhrasePreview();
-          input.focus();
-        } else {
-          this.slideDir = "none";
-          this.render();
-        }
         return;
       }
       if (action === "flash-backpack") {
@@ -280,15 +487,28 @@ export class RadioFlasher extends Component {
     this.listen(this.el, "input", (ev) => {
       const input = ev.target as HTMLInputElement | null;
       if (!input) return;
-      if (input.dataset.rfField === "phrase") {
-        this.bindingPhrase = input.value;
-        this.syncInlinePhrasePreview();
-        return;
-      }
       if (input.dataset.rfField === "radio-filter") {
         this.radioFilter = input.value;
         this.radioCarouselPage = 0;
         this.syncRadioFilterDom();
+      }
+    });
+
+    this.listen(this.el, "change", (ev) => {
+      const target = ev.target as HTMLInputElement | HTMLSelectElement | null;
+      if (!target) return;
+      if (target.dataset.rfField === "save-backup" && target instanceof HTMLInputElement) {
+        this.saveMainTxBackup = target.checked;
+        this.resetStepStates();
+        return;
+      }
+      if (target.dataset.rfField === "force-main-tx" && target instanceof HTMLInputElement) {
+        this.forceFlashMainTx = target.checked;
+        return;
+      }
+      if (target.dataset.rfField === "fallback-elrs-major") {
+        const val = target.value;
+        this.fallbackElrsMajor = val === "4" ? "4" : val === "3" ? "3" : "auto";
       }
     });
   }
@@ -356,49 +576,121 @@ export class RadioFlasher extends Component {
     }
   }
 
-  private syncInlinePhrasePreview(): void {
-    const clr = this.el.querySelector<HTMLElement>('[data-rf-action="clear-phrase"]');
-    if (clr) {
-      clr.hidden = !this.bindingPhrase;
-      const wrap = clr.closest<HTMLElement>(".ai-key-pass-wrap");
-      wrap?.classList.toggle("has-clear", Boolean(this.bindingPhrase));
-      wrap?.classList.toggle("has-two-actions", Boolean(this.bindingPhrase));
-    }
-    const hint = this.el.querySelector<HTMLElement>("[data-rf-uid-hint]");
-    if (!hint) return;
-    const trimmed = this.bindingPhrase.trim();
-    if (!trimmed) {
-      hint.textContent = "Leave blank to sync from your radio later.";
-      return;
-    }
-    const derived = parseOrDeriveElrsUid(trimmed);
-    hint.textContent = derived.uid
-      ? `Derived UID: ${formatElrsUidColon(derived.uid)} · Written to flash on first boot.`
-      : "Enter your ExpressLRS binding phrase or 12-character hex UID.";
-  }
-
   private async runFlashBackpack(): Promise<void> {
     const spec = getSupportedBackpackRadio(this.radioId);
     this.busy = true;
     this.slideDir = "none";
     this.errorMsg = null;
+    this.recoveryPlan = null;
     this.lastSuccessMsg = null;
-    this.progress = { stage: "connecting", percent: 2, detail: `Preparing ${spec.chipLabel} backpack flasher…` };
+    this.resetStepStates();
+    const initProgress: FlashProgress = {
+      stage: "connecting",
+      percent: 1,
+      detail: `Preparing ${spec.name} one-shot flasher…`,
+      stepId: "inspect",
+      stepPercent: 4,
+      stepCreepMax: 12,
+    };
+    this.progress = initProgress;
+    this.syncStepStatesFromProgress(initProgress);
     this.render();
+
+    let selectedRawPort: WebSerialPort | null = null;
+    let retriedWithoutUsbReplug = false;
+    let mainTxCompletedThisRun = false;
+    const prevDiag = this.lastDiagnostics?.radioId === this.radioId ? this.lastDiagnostics : null;
+    const runDiag: RadioFlashDiagnostics = {
+      target: "backpack",
+      radioId: this.radioId,
+      saveMainTxBackup: this.saveMainTxBackup,
+      forceFlashMainTx: this.forceFlashMainTx,
+      fallbackElrsMajor: this.fallbackElrsMajor,
+      // Carry forward previously detected Main TX metadata if a retry later fails before reaching Stage 1 readFlash
+      detectedMainChip: prevDiag?.detectedMainChip ?? null,
+      activeAppAddrHex: prevDiag?.activeAppAddrHex ?? null,
+      spiffsAddrHex: prevDiag?.spiffsAddrHex ?? null,
+      firmwareEndHex: prevDiag?.firmwareEndHex ?? null,
+      detectedElrsVersion: prevDiag?.detectedElrsVersion ?? null,
+      detectedElrsMajor: prevDiag?.detectedElrsMajor ?? null,
+      detectedElrsTarget: prevDiag?.detectedElrsTarget ?? null,
+      hadBridgeMarkerBefore: prevDiag?.hadBridgeMarkerBefore ?? null,
+      preservedOptionsSource: prevDiag?.preservedOptionsSource ?? null,
+      hasExplicitUid: prevDiag?.hasExplicitUid ?? null,
+      flashedElrsRelease: prevDiag?.flashedElrsRelease ?? null,
+    };
+
     try {
-      const res = await flashRadioBackpackWithEsptool(
+      const res = await flashRadioOneShotWithEsptool(
         {
           radioId: this.radioId,
-          bindingPhrase: this.bindingPhrase,
+          fallbackElrsMajor: this.fallbackElrsMajor,
+          forceFlashMainTx: this.forceFlashMainTx,
+          downloadMainTxBackup: this.saveMainTxBackup,
+          diagnostics: runDiag,
+          onPortSelected: (rawPort) => {
+            selectedRawPort = rawPort;
+            retriedWithoutUsbReplug =
+              this.lastFailedRawPort !== null &&
+              rawPort === this.lastFailedRawPort &&
+              !this.usbDisconnectedSinceFailure;
+            runDiag.retriedWithoutUsbReplug = retriedWithoutUsbReplug;
+            runDiag.usbDisconnectedSinceFailure = this.usbDisconnectedSinceFailure;
+          },
+          onMainTxReady: () => {
+            mainTxCompletedThisRun = true;
+          },
+          onBackupReady: (filename, bytes) => {
+            triggerBrowserDownload(bytes, filename);
+          },
         },
         (p) => {
           this.progress = p;
+          this.syncStepStatesFromProgress(p);
           this.updateProgressDom();
         }
       );
-      this.lastSuccessMsg = `Flashed ${Math.round(res.bytesWritten / 1024)} KB to ${res.chipName}. Unplug USB and reboot your radio.`;
+      this.stopCreepTimer();
+      this.resetAttemptState();
+
+      const bpKb = Math.round(res.bytesWritten / 1024);
+      this.lastSuccessMsg =
+        res.mainTxAction === "flashed"
+          ? `Updated Main ExpressLRS TX to ${res.flashedElrsVersion} (binding phrase preserved) and flashed ${bpKb} KB to ${res.chipName} backpack. Unplug USB and reboot your radio.`
+          : `Main ExpressLRS TX already bridged; flashed ${bpKb} KB to ${res.chipName} backpack. Unplug USB and reboot your radio.`;
     } catch (err) {
-      this.errorMsg = err instanceof Error ? err.message : String(err);
+      if (isUserCancelRadioFlashError(err)) {
+        this.resetStepStates();
+        this.progress = null;
+      } else {
+        this.markActiveStepsPausedOnFailure();
+        const priorMem = this.attemptMemory;
+        const mainTxReady = mainTxCompletedThisRun || (!this.forceFlashMainTx && priorMem.mainTxReady);
+        const { phase, rawMessage } = classifyRadioFlashError(err, { mainTxReady });
+        this.attemptMemory = {
+          radioId: this.radioId,
+          consecutiveFailures: priorMem.consecutiveFailures + 1,
+          samePhaseFailures: priorMem.lastPhase === phase ? priorMem.samePhaseFailures + 1 : 1,
+          lastPhase: phase,
+          mainTxReady,
+          lastFailedAtMs: Date.now(),
+        };
+        this.lastDiagnostics = runDiag;
+        this.lastRawError = rawMessage;
+        if (selectedRawPort) {
+          this.lastFailedRawPort = selectedRawPort;
+          this.usbDisconnectedSinceFailure = false;
+        }
+        this.recoveryPlan = buildRadioFlashRecoveryPlan({
+          radio: spec,
+          memory: this.attemptMemory,
+          phase,
+          rawMessage,
+          retriedWithoutUsbReplug,
+          brownoutDetected: Boolean(runDiag.stage1CliSummary?.toLowerCase().includes("brownout")),
+        });
+        this.errorMsg = null;
+      }
     } finally {
       this.busy = false;
       this.render();
@@ -411,16 +703,16 @@ export class RadioFlasher extends Component {
     this.slideDir = "none";
     this.errorMsg = null;
     this.lastSuccessMsg = null;
-    this.progress = { stage: "connecting", percent: 25, detail: `Building ${spec.chipLabel} backpack image…` };
+    this.progress = { stage: "connecting", percent: 25, detail: `Building ${spec.chipLabel} backpack OTA image…` };
     this.render();
     try {
       const base = await fetchRadioBackpackBin(this.radioId);
       const otaApp = extractBackpackOtaAppImage(base, spec.chip);
-      const image = appendBackpackConfigTail(otaApp, { bindingPhrase: this.bindingPhrase });
+      const image = appendBackpackConfigTail(otaApp, {});
       const dlName = spec.chip === "esp32c3" ? "slaprf-radio-link-backpack-c3-ota.bin" : spec.imageName;
       triggerBrowserDownload(image, dlName);
       this.progress = { stage: "done", percent: 100, detail: `Downloaded ${dlName}.` };
-      this.lastSuccessMsg = `Downloaded ${dlName} (${Math.round(image.length / 1024)} KB). Upload it in the backpack web portal at http://10.0.0.1 or http://elrs_txbp.local.`;
+      this.lastSuccessMsg = `Downloaded ${dlName} (${Math.round(image.length / 1024)} KB) for wireless backpack OTA updates at http://10.0.0.1 or http://slaprf-link-xxxx.local.`;
     } catch (err) {
       this.errorMsg = err instanceof Error ? err.message : String(err);
     } finally {
@@ -430,36 +722,69 @@ export class RadioFlasher extends Component {
   }
 
   private async runInstallLuaToSd(): Promise<void> {
+    const picker = (window as unknown as {
+      showDirectoryPicker: (opts?: { id?: string; mode?: "read" | "readwrite" }) => Promise<DirectoryHandleLike>;
+    }).showDirectoryPicker;
+    // Kick off bundle fetch and OS folder picker concurrently in the click gesture tick
+    // so the picker opens with zero network delay and the bundle downloads while the user picks NO NAME.
+    const bundlePromise = fetchEdgeTXLuaBundle();
+    bundlePromise.catch(() => undefined);
+    const pickerPromise = picker({ id: "slaprf-edgetx-sd", mode: "readwrite" });
+
     this.busy = true;
     this.slideDir = "none";
     this.errorMsg = null;
     this.lastSuccessMsg = null;
-    this.progress = { stage: "connecting", percent: 3, detail: "Downloading SlapRF.lua bundle…" };
+    this.resetStepStates();
+    const pickProg: FlashProgress = {
+      stage: "connecting",
+      percent: 4,
+      detail: "Select your radio SD card drive (NO NAME or EDGETX)…",
+      stepId: "verify_sd",
+      stepPercent: 24,
+    };
+    this.progress = pickProg;
+    this.syncStepStatesFromProgress(pickProg);
     this.render();
     try {
-      const bundle = await fetchEdgeTXLuaBundle();
-      this.progress = { stage: "connecting", percent: 10, detail: "Select your radio SD card drive (NO NAME or EDGETX)…" };
-      this.updateProgressDom();
-      const picker = (window as unknown as {
-        showDirectoryPicker: (opts?: { id?: string; mode?: "read" | "readwrite" }) => Promise<DirectoryHandleLike>;
-      }).showDirectoryPicker;
-      const dirHandle = await picker({ id: "slaprf-edgetx-sd", mode: "readwrite" });
-      const res = await installEdgeTXLuaToDirectory(dirHandle, bundle, (p) => {
-        this.progress = p;
-        this.updateProgressDom();
-      });
+      const radioSpec = getSupportedBackpackRadio(this.radioId);
+      const dirHandle = await pickerPromise;
+      const bundle = await bundlePromise;
+      const res = await installEdgeTXLuaToDirectory(
+        dirHandle,
+        bundle,
+        (p) => {
+          this.progress = p;
+          this.syncStepStatesFromProgress(p);
+          this.updateProgressDom();
+        },
+        radioSpec.screen
+      );
+      this.stopCreepTimer();
       const cleanedNote =
         res.staleRemoved > 0
-          ? ` Removed ${res.staleRemoved} stale .luac/._* file${res.staleRemoved === 1 ? "" : "s"}.`
+          ? ` Removed ${res.staleRemoved} stale file${res.staleRemoved === 1 ? "" : "s"}.`
           : "";
-      this.lastSuccessMsg = `Installed ${res.filesWritten} Lua files to ${res.targetPath}.${cleanedNote}`;
+      const screenLabel = radioSpec.screen === "mono" ? "Monochrome" : "Color";
+      const deltaNote =
+        res.filesUnchanged && res.filesUnchanged > 0
+          ? res.filesUpdated === 0
+            ? " (all files already up to date)"
+            : ` (${res.filesUpdated} updated, ${res.filesUnchanged} unchanged)`
+          : "";
+      this.luaFailureCount = 0;
+      this.lastSuccessMsg = `Installed ${res.filesWritten} ${screenLabel} files to ${res.targetPath}${deltaNote}.${cleanedNote}`;
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {
+        this.resetStepStates();
         this.progress = null;
       } else {
+        this.markActiveStepsPausedOnFailure();
+        this.luaFailureCount += 1;
         this.errorMsg = err instanceof Error ? err.message : String(err);
       }
     } finally {
+      this.stopCreepTimer();
       this.busy = false;
       this.render();
     }
@@ -473,11 +798,13 @@ export class RadioFlasher extends Component {
     this.progress = { stage: "connecting", percent: 30, detail: "Packaging SlapRF-EdgeTX.zip…" };
     this.render();
     try {
-      const bundle = await fetchEdgeTXLuaBundle();
+      const radioSpec = getSupportedBackpackRadio(this.radioId);
+      const bundle = filterEdgeTXLuaBundleForScreen(await fetchEdgeTXLuaBundle(), radioSpec.screen);
+      const zipName = radioSpec.screen === "mono" ? "SlapRF-EdgeTX-Mono.zip" : "SlapRF-EdgeTX-Color.zip";
       const zipBytes = buildEdgeTXLuaZip(bundle);
-      triggerBrowserDownload(zipBytes, "SlapRF-EdgeTX.zip", "application/zip");
-      this.progress = { stage: "done", percent: 100, detail: "Downloaded SlapRF-EdgeTX.zip." };
-      this.lastSuccessMsg = `Downloaded SlapRF-EdgeTX.zip (${bundle.files.length} files). Extract it to the root of your radio SD card and delete any old SlapRF*.luac files.`;
+      triggerBrowserDownload(zipBytes, zipName, "application/zip");
+      this.progress = { stage: "done", percent: 100, detail: `Downloaded ${zipName}.` };
+      this.lastSuccessMsg = `Downloaded ${zipName} (${bundle.files.length} files). Extract it to the root of your radio SD card and delete any old SlapRF*.luac files.`;
     } catch (err) {
       this.errorMsg = err instanceof Error ? err.message : String(err);
     } finally {
@@ -486,14 +813,84 @@ export class RadioFlasher extends Component {
     }
   }
 
+  private renderStepIndicatorHtml(status: RadioFlashStepStatus): string {
+    if (status === "done") {
+      return `<span class="rf-step-check" aria-hidden="true">${icons.check(12)}</span>`;
+    }
+    const liveCls = status === "active" && this.busy ? "is-live" : "";
+    return `<span class="dot rf-step-dot ${liveCls}" aria-hidden="true"></span>`;
+  }
+
+  private formatStepValueText(snap: RadioFlashStepSnapshot): string {
+    if (snap.status === "done") {
+      return snap.badge || "100%";
+    }
+    if (snap.status === "active" || snap.status === "paused") {
+      return `${Math.max(0, Math.min(100, Math.round(snap.percent)))}%`;
+    }
+    return "—";
+  }
+
+  private renderStepProgressRows(): string {
+    const snapshots = this.buildStepSnapshots();
+    return `
+      <div class="rf-step-bars" data-rf-step-bars="1">
+        ${snapshots
+          .map((snap) => {
+            const pctRound = Math.max(0, Math.min(100, Math.round(snap.percent)));
+            const valText = this.formatStepValueText(snap);
+            return `
+              <div class="rf-step-row is-${snap.status}" data-rf-step-row="${snap.id}" data-rf-step-status="${snap.status}">
+                <div class="rf-step-label-wrap">
+                  <span class="rf-step-ind" data-rf-step-ind="${snap.id}">${this.renderStepIndicatorHtml(snap.status)}</span>
+                  <span class="rf-step-label">${esc(snap.label)}</span>
+                </div>
+                <div
+                  class="meter rf-step-meter"
+                  role="progressbar"
+                  aria-label="${esc(snap.label)}"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="${pctRound}"
+                  data-rf-step-meter="${snap.id}"
+                >
+                  <span class="meter-fill rf-step-fill" data-rf-step-fill="${snap.id}" style="width:${Math.max(0, Math.min(100, snap.percent)).toFixed(1)}%"></span>
+                </div>
+                <span class="mono rf-step-val" data-rf-step-val="${snap.id}">${esc(valText)}</span>
+              </div>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
   private updateProgressDom(): void {
     if (!this.progress) return;
+    const pct = Math.max(0, Math.min(100, Math.round(this.progress.percent)));
     const statusEl = this.el.querySelector<HTMLElement>("[data-rf-prog-status]");
     const pctEl = this.el.querySelector<HTMLElement>("[data-rf-prog-pct]");
-    const barEl = this.el.querySelector<HTMLElement>("[data-rf-prog-bar]");
+    const btnLabelEl = this.el.querySelector<HTMLElement>("[data-rf-flash-btn-label]");
     if (statusEl) statusEl.textContent = this.progress.detail;
-    if (pctEl) pctEl.textContent = `${Math.round(this.progress.percent)}%`;
-    if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, this.progress.percent))}%`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (btnLabelEl && this.busy) {
+      btnLabelEl.textContent = this.target === "lua" ? `Installing… (${pct}%)` : `Flashing… (${pct}%)`;
+    }
+
+    for (const snap of this.buildStepSnapshots()) {
+      const rowEl = this.el.querySelector<HTMLElement>(`[data-rf-step-row="${snap.id}"]`);
+      const indEl = this.el.querySelector<HTMLElement>(`[data-rf-step-ind="${snap.id}"]`);
+      const meterEl = this.el.querySelector<HTMLElement>(`[data-rf-step-meter="${snap.id}"]`);
+      const fillEl = this.el.querySelector<HTMLElement>(`[data-rf-step-fill="${snap.id}"]`);
+      const valEl = this.el.querySelector<HTMLElement>(`[data-rf-step-val="${snap.id}"]`);
+      const pctRound = Math.max(0, Math.min(100, Math.round(snap.percent)));
+      if (rowEl && rowEl.dataset.rfStepStatus !== snap.status) {
+        rowEl.className = `rf-step-row is-${snap.status}`;
+        rowEl.dataset.rfStepStatus = snap.status;
+        if (indEl) indEl.innerHTML = this.renderStepIndicatorHtml(snap.status);
+      }
+      if (meterEl) meterEl.setAttribute("aria-valuenow", String(pctRound));
+      if (fillEl) fillEl.style.width = `${Math.max(0, Math.min(100, snap.percent)).toFixed(1)}%`;
+      if (valEl) valEl.textContent = this.formatStepValueText(snap);
+    }
   }
 
   private renderStepper(): string {
@@ -624,7 +1021,7 @@ export class RadioFlasher extends Component {
             <h3 class="flasher-pane-title">What are you flashing?</h3>
             <span class="note flasher-step-count">Step 1 of ${total}</span>
           </div>
-          <p>Select whether you want to flash your radio's built-in <strong>ExpressLRS TX Backpack</strong> or install the <strong>EdgeTX Lua App</strong> onto your radio SD card.</p>
+          <p>Select whether you want to flash <strong>SlapRF Link radio firmware</strong> or install the <strong>EdgeTX Lua App</strong> onto your radio SD card.</p>
         </div>
 
         <div class="flasher-pictorial-grid" role="radiogroup" aria-label="Radio flash target">
@@ -638,14 +1035,14 @@ export class RadioFlasher extends Component {
             ${this.busy ? "disabled" : ""}
           >
             <div class="flasher-pictorial-head">
-              <span class="flasher-pictorial-title">1. TX Backpack</span>
+              <span class="flasher-pictorial-title">1. Radio Firmware</span>
               <span class="badge ${isBp ? "tone-good" : ""}">Built-in ELRS</span>
             </div>
             <div class="flasher-pictorial-art">
               ${this.renderPictorialBackpack()}
             </div>
             <p class="flasher-pictorial-desc">
-              Flashes SlapRF Link firmware onto your radio's built-in ExpressLRS Wi-Fi backpack over USB.
+              Auto-detects your ExpressLRS version (<span class="mono">3.x</span> or <span class="mono">4.x</span>), preserves your binding phrase &amp; settings, and flashes SlapRF Link over USB.
             </p>
           </button>
 
@@ -848,22 +1245,28 @@ export class RadioFlasher extends Component {
   }
 
   private renderPrepareStep(): string {
+    const spec = getSupportedBackpackRadio(this.radioId);
+    const portHint =
+      spec.vendor === "RadioMaster"
+        ? " (the top USB-C port on RadioMaster radios)"
+        : " (use the USB-C data port, not a charge-only port)";
+
     if (this.target === "lua") {
       return `
         <div class="flasher-wizard-body">
           <div class="flasher-wizard-intro">
             <div class="flasher-wizard-head">
-              <h3 class="flasher-pane-title">Connect radio in USB Storage (SD) mode</h3>
-              <span class="note flasher-step-count">Step 2 of 3</span>
+              <h3 class="flasher-pane-title">Connect ${esc(spec.name)} in USB Storage (SD) mode</h3>
+              <span class="note flasher-step-count">Step 3 of 4</span>
             </div>
-            <p>Mount your EdgeTX radio's SD card so the browser can copy <span class="mono">SlapRF.lua</span> and its modules directly to <span class="mono">SCRIPTS/TOOLS/</span>.</p>
+            <p>Mount your EdgeTX radio's SD card so the browser can copy the ${spec.screen === "mono" ? "Monochrome" : "Color"} <span class="mono">SlapRF.lua</span> app to <span class="mono">SCRIPTS/TOOLS/</span>.</p>
           </div>
 
           <div class="flasher-tips" role="note" aria-label="SD card preparation steps">
             <div class="flasher-tips-head">${icons.info(14)}<span>Before continuing</span></div>
             <ul class="flasher-tips-list">
               <li><strong>Power on your EdgeTX radio.</strong></li>
-              <li><strong>Connect your computer to the radio's USB-C data port</strong> (use the data port, not a charge-only port).</li>
+              <li><strong>Connect your computer to the radio's USB-C data port</strong>${esc(portHint)}.</li>
               <li><strong>Select USB Storage (SD)</strong> on the radio screen and wait for <span class="mono">NO NAME</span> or <span class="mono">EDGETX</span> to mount.</li>
             </ul>
           </div>
@@ -881,17 +1284,6 @@ export class RadioFlasher extends Component {
         </div>`;
     }
 
-    const spec = getSupportedBackpackRadio(this.radioId);
-    const derived = this.bindingPhrase.trim() ? parseOrDeriveElrsUid(this.bindingPhrase.trim()) : null;
-    const uidHint = derived?.uid
-      ? `Derived UID: ${formatElrsUidColon(derived.uid)} · Written to flash on first boot.`
-      : "Leave blank to sync from your radio later.";
-
-    const portHint =
-      spec.vendor === "RadioMaster"
-        ? " (the top USB-C port on RadioMaster radios)"
-        : " (use the USB-C data port, not a charge-only port)";
-
     return `
       <div class="flasher-wizard-body">
         <div class="flasher-wizard-intro">
@@ -899,7 +1291,7 @@ export class RadioFlasher extends Component {
             <h3 class="flasher-pane-title">Connect ${esc(spec.name)}</h3>
             <span class="note flasher-step-count">Step 3 of 4</span>
           </div>
-          <p>Connect your radio in <strong>USB Serial (VCP)</strong> mode and optionally enter your ExpressLRS binding phrase.</p>
+          <p>Connect your radio in <strong>USB Serial (VCP)</strong> mode. Your existing ExpressLRS binding phrase, model settings, and <span class="mono">3.x</span> / <span class="mono">4.x</span> receiver compatibility are preserved automatically.</p>
         </div>
 
         <div class="flasher-tips" role="note" aria-label="USB Serial preparation steps">
@@ -911,29 +1303,25 @@ export class RadioFlasher extends Component {
           </ul>
         </div>
 
-        <div class="flasher-field">
-          <label class="flasher-field-label" for="rfPhraseIn">ExpressLRS binding phrase (optional)</label>
-          <div class="flasher-pass-wrap ai-key-pass-wrap ${this.bindingPhrase ? "has-clear has-two-actions" : ""}">
+        <div class="flasher-device-more-row rf-flash-options">
+          <label class="flasher-show-other-toggle">
             <input
-              id="rfPhraseIn"
-              type="text"
-              class="input flasher-pass-input mono${!this.showPhrase ? " is-masked-key" : ""}"
-              placeholder="Your ELRS binding phrase"
-              autocomplete="off"
-              autocapitalize="off"
-              autocorrect="off"
-              spellcheck="false"
-              data-lpignore="true"
-              data-1p-ignore="true"
-              value="${esc(this.bindingPhrase)}"
-              data-rf-field="phrase"
+              type="checkbox"
+              data-rf-field="save-backup"
+              ${this.saveMainTxBackup ? "checked" : ""}
+              ${this.busy ? "disabled" : ""}
             />
-            <div class="ai-key-inline-actions">
-              <button type="button" class="ai-key-inline-btn ai-key-clear-btn" data-rf-action="clear-phrase" title="Clear" aria-label="Clear" ${this.bindingPhrase ? "" : "hidden"}>${icons.close(14)}</button>
-              <button type="button" class="ai-key-inline-btn" data-rf-action="toggle-phrase" title="${this.showPhrase ? "Hide" : "Show"}" aria-label="${this.showPhrase ? "Hide" : "Show"}">${this.showPhrase ? icons.eyeOff(15) : icons.eye(15)}</button>
-            </div>
-          </div>
-          <span class="flasher-field-help mono" data-rf-uid-hint="1">${esc(uidHint)}</span>
+            <span>Save a backup copy of current ExpressLRS TX firmware (.bin) before updating</span>
+          </label>
+          <label class="flasher-show-other-toggle">
+            <input
+              type="checkbox"
+              data-rf-field="force-main-tx"
+              ${this.forceFlashMainTx ? "checked" : ""}
+              ${this.busy ? "disabled" : ""}
+            />
+            <span>Re-flash ExpressLRS TX firmware even if already up to date</span>
+          </label>
         </div>
 
         <div class="flasher-wizard-nav">
@@ -949,27 +1337,207 @@ export class RadioFlasher extends Component {
       </div>`;
   }
 
+  private async copyTerminalErrorLog(btn: HTMLElement): Promise<void> {
+    const termWrap = btn.closest(".rf-recovery-term");
+    const pre = termWrap?.querySelector<HTMLElement>("[data-rf-error-log]");
+    const text = (pre?.textContent || this.lastRawError || this.errorMsg || "").trim();
+    if (!text) return;
+
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      } catch {
+        // Ignore clipboard fallback errors.
+      }
+    }
+
+    btn.classList.add("is-copied");
+    btn.innerHTML = `${icons.check(12)}<span>Copied</span>`;
+    if (this.copiedLogTimer !== null) {
+      window.clearTimeout(this.copiedLogTimer);
+    }
+    this.copiedLogTimer = window.setTimeout(() => {
+      this.copiedLogTimer = null;
+      if (btn.isConnected) {
+        btn.classList.remove("is-copied");
+        btn.innerHTML = `${icons.copy(12)}<span>Copy</span>`;
+      }
+    }, 1800);
+  }
+
+  private renderTerminalErrorBox(logText: string): string {
+    return `
+      <div class="rf-recovery-term">
+        <button
+          type="button"
+          class="rf-recovery-term-copy"
+          data-rf-action="copy-error-log"
+          title="Copy error log"
+          aria-label="Copy error log"
+        >
+          ${icons.copy(12)}
+          <span>Copy</span>
+        </button>
+        <pre class="rf-recovery-term-pre" data-rf-error-log="1">${esc(logText)}</pre>
+      </div>`;
+  }
+
+  private buildFirmwareTerminalLog(plan: RadioFlashRecoveryPlan, spec: SupportedBackpackRadio, diag: Partial<RadioFlashDiagnostics>): string {
+    const lines: string[] = [];
+    const metaParts = [`radio=${spec.id}`, `phase=${plan.phase}`, `attempt=${plan.attemptNumber}`];
+    if (diag.usbVidPid) metaParts.push(`usb=${diag.usbVidPid}`);
+    if (diag.detectedElrsVersion) metaParts.push(`elrs=${diag.detectedElrsVersion}`);
+    if (diag.stage2TransitionMethod && diag.stage2TransitionMethod !== "not_reached") {
+      metaParts.push(`stage2=${diag.stage2TransitionMethod}`);
+    }
+    lines.push(`[flasher] ${metaParts.join(" ")}`);
+    lines.push(`[error] ${(this.lastRawError || plan.technicalNote).trim()}`);
+    if (diag.stage1CliSummary) {
+      lines.push(`[cli] ${diag.stage1CliSummary}`);
+    }
+    return lines.join("\n");
+  }
+
+  private renderRecoveryCard(): string {
+    const plan = this.recoveryPlan;
+    if (!plan || this.busy || this.lastSuccessMsg) return "";
+
+    const showUsbBadge = plan.needsUsbReplug && (this.lastFailedRawPort !== null || this.usbDisconnectedSinceFailure);
+    const usbBadgeHtml = showUsbBadge
+      ? this.usbDisconnectedSinceFailure
+        ? `<span class="badge" data-rf-usb-state="unplugged">${icons.check(12)}<span>USB unplugged</span></span>`
+        : `<span class="badge" data-rf-usb-state="connected">${icons.plugOff(12)}<span>Unplug USB first</span></span>`
+      : "";
+
+    const mainReadyHtml = plan.mainTxReadyBadge
+      ? `<span class="badge" data-rf-main-tx-ready="1">${icons.check(12)}<span>Main TX updated</span></span>`
+      : "";
+
+    const spec = getSupportedBackpackRadio(this.radioId);
+    const diagSnapshot: Partial<RadioFlashDiagnostics> = {
+      ...(this.lastDiagnostics ?? {
+        target: "backpack",
+        radioId: this.radioId,
+        saveMainTxBackup: this.saveMainTxBackup,
+        forceFlashMainTx: this.forceFlashMainTx,
+        fallbackElrsMajor: this.fallbackElrsMajor,
+      }),
+      usbDisconnectedSinceFailure: this.usbDisconnectedSinceFailure,
+    };
+    const bugReportUrl = plan.recommendBugReport
+      ? buildRadioFlashBugReportUrl({
+          radio: spec,
+          diagnostics: diagSnapshot,
+          memory: this.attemptMemory,
+          phase: plan.phase,
+          rawError: this.lastRawError || plan.technicalNote,
+        })
+      : "";
+
+    return `
+      <div class="rf-recovery-card is-${plan.tone}" role="alert" data-rf-recovery="1" data-rf-phase="${plan.phase}" data-rf-attempt="${plan.attemptNumber}">
+        <div class="rf-recovery-head">
+          <div class="rf-recovery-title-wrap">
+            <span class="rf-recovery-icon" aria-hidden="true">${icons.info(15)}</span>
+            <strong class="rf-recovery-title">${esc(plan.headline)}</strong>
+          </div>
+          <div class="rf-recovery-badges">
+            ${mainReadyHtml}
+            ${usbBadgeHtml}
+            <span class="badge">Attempt ${plan.attemptNumber}</span>
+          </div>
+        </div>
+
+        <ol class="rf-recovery-steps">
+          ${plan.steps.map((s) => `<li>${esc(s)}</li>`).join("")}
+        </ol>
+
+        ${this.renderTerminalErrorBox(this.buildFirmwareTerminalLog(plan, spec, diagSnapshot))}
+
+        ${
+          plan.recommendWifiOta || plan.recommendChangeRadio || plan.recommendBugReport
+            ? `<div class="rf-recovery-actions">
+                 ${
+                   plan.recommendChangeRadio
+                     ? `<button type="button" class="btn btn-sm" data-rf-action="change-radio">
+                          <span>Change Radio</span>
+                        </button>`
+                     : ""
+                 }
+                 ${
+                   plan.recommendWifiOta
+                     ? `<button type="button" class="btn btn-sm" data-rf-action="download-backpack-bin">
+                          ${icons.wifi(13)}
+                          <span>Download Backpack .bin</span>
+                        </button>`
+                     : ""
+                 }
+                 ${
+                   plan.recommendBugReport
+                     ? `<a class="btn btn-sm" href="${esc(SLAPRF_DISCORD_INVITE_URL)}" target="_blank" rel="noopener noreferrer" data-rf-discord="1">
+                          ${icons.discord(13)}
+                          <span>Join Discord</span>
+                        </a>
+                        <a class="btn btn-sm" href="${esc(bugReportUrl)}" target="_blank" rel="noopener noreferrer" data-rf-bug-report="1">
+                          ${icons.bug(13)}
+                          <span>Report Bug</span>
+                        </a>`
+                     : ""
+                 }
+               </div>`
+            : ""
+        }
+      </div>`;
+  }
+
   private renderExecuteStep(): string {
     const pct = this.progress ? Math.max(0, Math.min(100, Math.round(this.progress.percent))) : 0;
 
     if (this.target === "backpack") {
       const spec = getSupportedBackpackRadio(this.radioId);
       const webSerialOk = hasBrowserWebSerial();
-      const derived = this.bindingPhrase.trim() ? parseOrDeriveElrsUid(this.bindingPhrase.trim()) : null;
+      const mem = this.attemptMemory;
+      const prevMainReady = !this.forceFlashMainTx && (mem.mainTxReady || this.recoveryPlan?.mainTxReadyBadge);
+      const txSummaryLabel = this.forceFlashMainTx
+        ? "Force re-flash (3.x / 4.x)"
+        : prevMainReady
+          ? "Ready (auto-skip)"
+          : "Auto-detect 3.x / 4.x";
+      const hasPriorFailure = Boolean(this.recoveryPlan) || mem.consecutiveFailures > 0;
       const statusText = this.busy
-        ? this.progress?.detail || `Flashing ${spec.chipLabel} backpack…`
+        ? this.progress?.detail || `Flashing ${spec.name}…`
         : this.lastSuccessMsg
           ? this.lastSuccessMsg
-          : `Ready to flash ${spec.chipLabel} TX Backpack on ${spec.name}.`;
+          : this.recoveryPlan
+            ? `Attempt ${this.recoveryPlan.attemptNumber} paused. Follow the steps below, then click Retry Flash.`
+            : prevMainReady
+              ? `Main ExpressLRS TX already updated. Ready to flash ${spec.chipLabel} backpack on ${spec.name}.`
+              : `Ready to flash SlapRF Link on ${spec.name}.`;
 
       return `
         <div class="flasher-wizard-body">
           <div class="flasher-wizard-intro">
             <div class="flasher-wizard-head">
-              <h3 class="flasher-pane-title">Flash TX Backpack</h3>
+              <h3 class="flasher-pane-title">Flash SlapRF Link</h3>
               <span class="note flasher-step-count">Step 4 of 4</span>
             </div>
-            <p>Review your settings below, then click <strong>Flash TX Backpack</strong> to select your radio's USB port.</p>
+            <p>Click <strong>${hasPriorFailure ? "Retry Flash" : "Flash Radio"}</strong> below and select your radio's USB Serial port. SlapRF updates both your built-in ExpressLRS TX and <span class="mono">${esc(spec.chipLabel)}</span> backpack chips in one pass while preserving your binding phrase and settings.</p>
           </div>
 
           <div class="flasher-summary-grid">
@@ -982,12 +1550,12 @@ export class RadioFlasher extends Component {
               <span class="flasher-summary-value"><span class="badge tone-good">${esc(spec.chipLabel)}</span></span>
             </div>
             <div class="flasher-summary-cell">
-              <span class="flasher-summary-label">Connection</span>
-              <span class="flasher-summary-value">USB Serial (VCP)</span>
+              <span class="flasher-summary-label">ExpressLRS TX</span>
+              <span class="flasher-summary-value" data-rf-tx-summary="1">${esc(txSummaryLabel)}</span>
             </div>
             <div class="flasher-summary-cell">
-              <span class="flasher-summary-label">ELRS UID</span>
-              <span class="flasher-summary-value">${derived?.uid ? "Baked in on boot" : "Sync on radio later"}</span>
+              <span class="flasher-summary-label">Binding Phrase</span>
+              <span class="flasher-summary-value">Preserved automatically</span>
             </div>
           </div>
 
@@ -996,11 +1564,9 @@ export class RadioFlasher extends Component {
               <span class="flasher-progress-status" data-rf-prog-status="1">${esc(statusText)}</span>
               <span class="mono flasher-progress-pct" data-rf-prog-pct="1">${pct}%</span>
             </div>
-            <div class="meter flasher-meter">
-              <span class="meter-fill ${this.lastSuccessMsg && !this.busy ? "tone-good" : ""}" data-rf-prog-bar="1" style="width:${pct}%"></span>
-            </div>
+            ${this.renderStepProgressRows()}
             <div class="flasher-progress-foot">
-              <span class="note">Flashes over USB Serial (VCP), or download the .bin image for wireless OTA</span>
+              <span class="note">One-shot USB flash, or download backpack .bin to update an existing install over Wi-Fi</span>
               <div class="flasher-progress-foot-actions">
                 <button
                   type="button"
@@ -1013,6 +1579,8 @@ export class RadioFlasher extends Component {
               </div>
             </div>
           </div>
+
+          ${this.renderRecoveryCard()}
 
           ${!webSerialOk ? `<p class="note">${FLASHER_NEEDS_WEBSERIAL}</p>` : ""}
 
@@ -1028,27 +1596,28 @@ export class RadioFlasher extends Component {
                      <span>Finish</span>
                    </button>`
                 : `<button type="button" class="btn flasher-btn-flash" data-rf-action="flash-backpack" ${this.busy || !webSerialOk ? "disabled" : ""}>
-                     <span class="flasher-zap-icon">${icons.zap(15)}</span>
-                     <span>${this.busy ? `Flashing… (${pct}%)` : "Flash TX Backpack"}</span>
+                     <span class="flasher-zap-icon">${hasPriorFailure ? icons.reset(15) : icons.zap(15)}</span>
+                     <span data-rf-flash-btn-label="1">${this.busy ? `Flashing… (${pct}%)` : hasPriorFailure ? "Retry Flash" : "Flash Radio"}</span>
                    </button>`
             }
           </div>
         </div>`;
     }
 
+    const spec = getSupportedBackpackRadio(this.radioId);
     const canPickDir = supportsDirectoryPicker();
     const statusText = this.busy
       ? this.progress?.detail || "Installing EdgeTX Lua scripts…"
       : this.lastSuccessMsg
         ? this.lastSuccessMsg
-        : "Ready to install SlapRF.lua onto your radio SD card.";
+        : `Ready to install ${spec.screen === "mono" ? "Monochrome" : "Color"} SlapRF.lua onto ${spec.name}.`;
 
     return `
       <div class="flasher-wizard-body">
         <div class="flasher-wizard-intro">
           <div class="flasher-wizard-head">
             <h3 class="flasher-pane-title">Install Lua App</h3>
-            <span class="note flasher-step-count">Step 3 of 3</span>
+            <span class="note flasher-step-count">Step 4 of 4</span>
           </div>
           <p>Click <strong>Install Lua App</strong> below and select your radio's mounted SD card drive.</p>
         </div>
@@ -1077,9 +1646,7 @@ export class RadioFlasher extends Component {
             <span class="flasher-progress-status" data-rf-prog-status="1">${esc(statusText)}</span>
             <span class="mono flasher-progress-pct" data-rf-prog-pct="1">${pct}%</span>
           </div>
-          <div class="meter flasher-meter">
-            <span class="meter-fill ${this.lastSuccessMsg && !this.busy ? "tone-good" : ""}" data-rf-prog-bar="1" style="width:${pct}%"></span>
-          </div>
+          ${this.renderStepProgressRows()}
           <div class="flasher-progress-foot">
             <span class="note">Copies straight to your SD card, or download a .zip archive to extract manually</span>
             <div class="flasher-progress-foot-actions">
@@ -1108,6 +1675,55 @@ export class RadioFlasher extends Component {
             : ""
         }
 
+        ${
+          this.errorMsg && !this.busy && this.target === "lua" && this.luaFailureCount >= 2
+            ? (() => {
+                const luaBugUrl = buildRadioFlashBugReportUrl({
+                  radio: spec,
+                  diagnostics: {
+                    target: "lua",
+                    radioId: this.radioId,
+                    lastProgressPercent: pct,
+                    lastProgressDetail: this.progress?.detail ?? null,
+                  },
+                  memory: { consecutiveFailures: this.luaFailureCount, samePhaseFailures: this.luaFailureCount },
+                  phase: "lua_sd_install",
+                  rawError: this.errorMsg,
+                });
+                return `<div class="rf-recovery-card is-warn" role="alert" data-rf-lua-recovery="1">
+                 <div class="rf-recovery-head">
+                   <div class="rf-recovery-title-wrap">
+                     <span class="rf-recovery-icon" aria-hidden="true">${icons.info(15)}</span>
+                     <strong class="rf-recovery-title">SD folder write failed ${this.luaFailureCount} times: use the .zip archive instead</strong>
+                   </div>
+                   <div class="rf-recovery-badges">
+                     <span class="badge">Attempt ${this.luaFailureCount}</span>
+                   </div>
+                 </div>
+                 <ol class="rf-recovery-steps">
+                   <li>Make sure you selected the SD card drive (<span class="mono">NO NAME</span> or <span class="mono">EDGETX</span>), not the radio's read-only firmware drive (<span class="mono">RM TX16S</span>).</li>
+                   <li>Or click <strong>Download .zip</strong> below and extract it directly onto the root of your SD card.</li>
+                 </ol>
+                 ${this.renderTerminalErrorBox(`[flasher] radio=${spec.id} target=lua_sd attempt=${this.luaFailureCount}\n[error] ${this.errorMsg}`)}
+                 <div class="rf-recovery-actions">
+                   <button type="button" class="btn btn-sm" data-rf-action="download-lua-zip">
+                     ${icons.download(13)}
+                     <span>Download .zip</span>
+                   </button>
+                   <a class="btn btn-sm" href="${esc(SLAPRF_DISCORD_INVITE_URL)}" target="_blank" rel="noopener noreferrer" data-rf-discord="1">
+                     ${icons.discord(13)}
+                     <span>Join Discord</span>
+                   </a>
+                   <a class="btn btn-sm" href="${esc(luaBugUrl)}" target="_blank" rel="noopener noreferrer" data-rf-bug-report="1">
+                     ${icons.bug(13)}
+                     <span>Report Bug</span>
+                   </a>
+                 </div>
+               </div>`;
+              })()
+            : ""
+        }
+
         <div class="flasher-wizard-nav">
           <button type="button" class="btn" data-wizard-prev="1" data-rf-action="back" ${this.busy ? "disabled" : ""}>
             ${icons.chevronLeft(15)}
@@ -1122,7 +1738,7 @@ export class RadioFlasher extends Component {
               : canPickDir
                 ? `<button type="button" class="btn flasher-btn-flash" data-rf-action="install-lua-sd" ${this.busy ? "disabled" : ""}>
                      <span class="flasher-zap-icon">${icons.download(15)}</span>
-                     <span>${this.busy ? `Installing… (${pct}%)` : "Install Lua App"}</span>
+                     <span data-rf-flash-btn-label="1">${this.busy ? `Installing… (${pct}%)` : "Install Lua App"}</span>
                    </button>`
                 : `<button type="button" class="btn flasher-btn-flash" data-rf-action="download-lua-zip" ${this.busy ? "disabled" : ""}>
                      <span class="flasher-zap-icon">${icons.download(15)}</span>
@@ -1167,7 +1783,7 @@ export class RadioFlasher extends Component {
           </div>
         </div>
 
-        ${this.errorMsg && !this.busy ? `<div class="flasher-banner is-err">${esc(this.errorMsg)}</div>` : ""}
+        ${this.errorMsg && !this.busy && !(this.target === "lua" && this.luaFailureCount >= 2) ? `<div class="flasher-banner is-err">${esc(this.errorMsg)}</div>` : ""}
       </div>`;
   }
 }

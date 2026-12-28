@@ -3,35 +3,38 @@ title: Flashing & Installation
 weight: 3
 ---
 
-Install SlapRF Link in two steps: flash the SlapRF Link firmware onto your radio's built-in ExpressLRS Backpack chip, and load the Lua app onto your radio SD card. Both steps run directly in your browser below.
+Install SlapRF Link in two steps: flash the SlapRF Link radio firmware onto your radio's built-in **ExpressLRS TX** and **ELRS Backpack** chips over USB, and load the Lua app onto your radio SD card. Both steps run directly in your browser below.
 
 {{< radio-flasher >}}
 
 > [!IMPORTANT]
-> SlapRF Link uses its own TX Backpack firmware, which is different from the official ExpressLRS Backpack firmware. Flash the SlapRF Link backpack firmware even if your radio already has ExpressLRS Backpack firmware installed.
+> SlapRF Link uses both built-in chips on your radio: the **ExpressLRS TX** chip and the **ELRS Backpack** chip. Run **1. Radio Firmware** once over USB even if your radio already has official ExpressLRS firmware installed. Your existing binding phrase, model settings, and `3.x` / `4.x` receiver compatibility stay intact.
 
 ## Before You Start
 
-- A [supported EdgeTX radio](../supported-radios/) with a built-in ExpressLRS module and TX Backpack. External ExpressLRS modules are not supported.
+- A [supported EdgeTX radio](../supported-radios/) with a built-in ExpressLRS module and ELRS Backpack chip. External ExpressLRS modules are not supported.
 - A USB data cable connected to your radio's **USB-C data port** (not a charge-only port).
 - An active model on your radio that uses the built-in ExpressLRS module.
 
-## Step 1: Flash the TX Backpack
+## Step 1: Flash Radio Firmware over USB
 
-### Option A: Flash over USB (Recommended)
+### Option A: One-Shot USB Flash (Recommended)
 
 1. Power on your radio.
 2. Connect your computer to the radio's **USB-C data port** and select **USB Serial (VCP)** on the radio screen.
-3. Click **Open Radio Flasher** above, choose **1. TX Backpack**, and pick your radio model.
-4. Enter your ExpressLRS binding phrase if you want it saved during flashing, or leave it blank to sync from your radio later.
-5. Click **Flash TX Backpack** and select your radio's USB port when prompted.
+3. Click **Open Radio Flasher** above, choose **1. Radio Firmware**, and pick your radio model.
+4. Click **Flash Radio** and select your radio's USB port. The flasher updates both built-in chips in one pass:
+   - **ExpressLRS TX chip**: Detects ExpressLRS `3.x` or `4.x`, updates the chip for SlapRF Link, and preserves your existing binding phrase and settings. Later updates skip this step automatically once the chip is ready.
+   - **ELRS Backpack chip**: Installs the SlapRF Link Wi-Fi firmware and links your preserved binding phrase automatically.
 
-### Option B: Flash Wirelessly over Backpack Wi-Fi
+### Option B: Wireless Backpack Update (Existing SlapRF Link Installs)
 
-1. In the **Radio Flasher** above, choose **1. TX Backpack**, pick your radio model, and click **Download .bin** on the final step.
-2. On your radio, open **ExpressLRS Lua -> WiFi Connectivity -> Enable Backpack WiFi**.
-3. Connect your computer or phone to the backpack's Wi-Fi hotspot (`ExpressLRS TX Backpack` on stock firmware, or `SlapRF Link XXXX` with password `slaprflink` if updating an existing SlapRF Link install).
-4. Open `http://10.0.0.1` in your browser, upload the `.bin` file, and wait a few seconds for the backpack to reboot.
+After you flash a radio over USB once, you can install future **ELRS Backpack** updates over Wi-Fi:
+
+1. Open the **Radio Flasher** above, choose **1. Radio Firmware**, pick your radio model, and click **Download .bin** on the final step.
+2. Open the **SlapRF Link** Lua app on your radio and select **More -> Web Portal -> Start Hotspot** on the Wi-Fi screen.
+3. Connect your computer or phone to the backpack's Wi-Fi hotspot (`SlapRF Link XXXX`, password `slaprflink`).
+4. In the portal that opens automatically (or at `http://10.0.0.1` / `http://slaprf-link-xxxx.local`), go to the **Firmware** tab, upload the `.bin` file, and wait a few seconds for the backpack to reboot.
 
 > [!NOTE]
 > The backpack keeps its Wi-Fi hotspot turned off during normal startup so race venues stay clear of extra `2.4 GHz` hotspots.

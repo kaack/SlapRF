@@ -3,26 +3,26 @@ title: First-Time Setup
 weight: 4
 ---
 
-Once you flash the backpack and load the Lua app onto your SD card, open **SYS -> Tools -> SlapRF Link** on your radio to join the venue Wi-Fi and link your pilot profile.
+Once you flash your radio firmware and load the Lua app onto your SD card, open the **SlapRF Link** Lua app on your radio to connect to local Wi-Fi and link your pilot profile.
 
-## Step 1: Join the Venue Wi-Fi
+## Step 1: Connect to Local Wi-Fi
 
-Connect your radio to the same `2.4 GHz` Wi-Fi network as the phone, tablet, or laptop running the SlapRF app.
+Connect your radio to the same `2.4 GHz` Wi-Fi network as the phone, tablet, or laptop running the SlapRF app, such as a phone hotspot, laptop hotspot, home Wi-Fi, or event Wi-Fi.
 
 {{< tabs >}}
 
 {{< tab name="On the Radio" >}}
-1. Open **SYS -> Tools -> SlapRF Link** on your radio.
-2. If the backpack hotspot is on, tap **Turn off Hotspot & Continue**.
-3. Pick your venue Wi-Fi network from the scan list.
+1. Open the **SlapRF Link** Lua app on your radio.
+2. If the backpack hotspot is on, select **Turn Off Hotspot**.
+3. Pick your `2.4 GHz` Wi-Fi network from the scan list, or select **More -> Hidden SSID** for a hidden network. To scroll the list with the jog wheel, press **ENTER** on the highlighted list box first. See [Controls & Navigation](../controls-and-navigation/).
 4. Enter the Wi-Fi password and confirm.
 {{< /tab >}}
 
 {{< tab name="From a Phone or Laptop" >}}
-1. On your radio, open **ExpressLRS Lua -> WiFi Connectivity -> Enable Backpack WiFi**.
-2. On your phone or laptop, connect to the **`SlapRF Link XXXX`** Wi-Fi hotspot using password **`slaprflink`**.
-3. Open **`http://10.0.0.1`** in your browser.
-4. Pick your venue `2.4 GHz` Wi-Fi network, enter its password, and click **Save & connect**.
+1. Open the **SlapRF Link** Lua app on your radio and select **More -> Web Portal -> Start Hotspot** on the Wi-Fi screen.
+2. On your phone or laptop, connect to the **`SlapRF Link XXXX`** Wi-Fi hotspot shown on your radio using password **`slaprflink`**.
+3. Wait for the portal to open automatically, or open **`http://10.0.0.1`** (`http://slaprf-link-xxxx.local`) in your browser.
+4. Pick your `2.4 GHz` Wi-Fi network, enter its password, and click **Save & connect**.
 5. Reconnect your phone or laptop to your normal Wi-Fi network.
 {{< /tab >}}
 
@@ -36,9 +36,8 @@ SlapRF uses your ExpressLRS binding phrase to recognize your radio and sign you 
 
 | How you flashed | What to do |
 | :--- | :--- |
-| Entered binding phrase in the Radio Flasher | Nothing else needed. Your radio is already linked. |
-| Left binding phrase blank | Tap **Sync from Radio** when prompted inside the Lua app. |
-| Setting up from the Web Portal | Open **ELRS & server -> Radio identity** and type your binding phrase, or click **Sync from radio** while the Lua app is open. |
+| Flashed over USB with the Radio Flasher | Nothing else needed. The flasher automatically preserves your existing ExpressLRS binding phrase and links your backpack during flashing. |
+| Updated wirelessly (`.bin`) or changed your binding phrase later | ExpressLRS `4.1+` syncs automatically when you open the Lua app; on ExpressLRS `3.x`, tap **Sync from Radio** if prompted. |
 
 ## Step 3: Pick Your Pilot Profile
 
@@ -46,4 +45,4 @@ SlapRF uses your ExpressLRS binding phrase to recognize your radio and sign you 
 2. The Lua app finds the SlapRF app on the Wi-Fi network automatically.
 3. If your binding phrase is already saved on your SlapRF pilot profile, the Lua app signs you right in. Tap **Continue** to jump into the active practice or race.
 4. If this is your first time at the track, select your callsign from the pilot list (or create one) to link this radio to your profile.
-5. If a venue router blocks automatic discovery, open the Backpack Web Portal and enter the SlapRF computer's IP address under **ELRS & server -> SlapRF server**.
+5. If a router blocks automatic discovery, select **More -> Server IP** on the radio's Wi-Fi screen (or open the [Backpack Web Portal](../backpack-web-portal/) under **Server -> SlapRF server**) and enter the SlapRF computer's IP address.

@@ -31,6 +31,10 @@
     {
       "id": "hardware",
       "label": "Hardware & Flashing"
+    },
+    {
+      "id": "slaprf-link",
+      "label": "SlapRF Link"
     }
   ],
   "videoIds": [
@@ -40,12 +44,18 @@
     "debug-and-spectrum",
     "open-qualifier",
     "managed-qualifier",
+    "club-heats",
     "single-elimination",
     "double-elimination",
     "ladder-mains",
     "chase-the-ace",
     "vtx-channel-changes",
     "heat-rssi-review",
-    "fpvgate-quickstart"
+    "fpvgate-quickstart",
+    "rotorhazard-quickstart",
+    "slaprf-link-practice-pilot",
+    "slaprf-link-practice-director",
+    "slaprf-link-race-pilot",
+    "slaprf-link-race-director"
   ]
 }

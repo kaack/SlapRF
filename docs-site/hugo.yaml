@@ -67,6 +67,10 @@ menu:
       name: "Browser Demo"
       url: "https://slaprf.app"
       weight: 104
+    - identifier: link-demo
+      name: "SlapRF Link Demo"
+      url: "https://slaprf.link"
+      weight: 105
 
 params:
   description: "Documentation for the SlapRF FPV timing application and DIY XIAO ESP32-C5 5.8 GHz gate hardware."

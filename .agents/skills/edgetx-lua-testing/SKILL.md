@@ -42,7 +42,7 @@ SlapRF tests its EdgeTX Lua 5.2 apps without requiring physical radio hardware o
   1. **Pure logic unit tests**: Directly call exported functions on `prim` (`ui_prim.lua`), `netUi` (`ui_net.lua`), or `ui_sig.lua` (e.g. `prim.buildMergedBandCells(...)` slot-stability tests).
   2. **UI state & navigation tests**: Drive an app's `init()` + `run(event, touch)` with `EVT_VIRTUAL_NEXT/PREV/ENTER/EXIT` and `EVT_TOUCH_TAP` / `EVT_TOUCH_BREAK`, asserting rendered strings via `captureDrawText(...)`.
   3. **Simulated BFF round-trip tests**: Attach an `onTxPush(cmd, pkt)` callback that acts as a miniature Go BFF server, decoding outgoing `0x2D` CRSF frames and pushing synthetic binary replies onto `rxQueue` to verify polling, prefetching, seeking, ACK handling, and zero-stall scrolling.
-  4. **Monochrome `128x64` tests**: Set `LCD_W, LCD_H = 128, 64` and `lcd.RGB = nil` inside a `test(...)` block to verify `*_mono.lua` scripts. (The harness automatically restores `480x272` and `lcd.RGB` before the next test.)
+  4. **Monochrome `128x64` tests**: Set `LCD_W, LCD_H = 128, 64` and `lcd.RGB = nil` inside a `test(...)` block to verify `m*.lua` scripts. (The harness automatically restores `480x272` and `lcd.RGB` before the next test.) Whenever editing Monochrome scripts or hitting `TestMonoScriptsFitBoxerRAMBudget` / `"not enough memory"` ceilings, also read [edgetx-mono-sram-optimization](../edgetx-mono-sram-optimization/SKILL.md).
 
 ### Type 4: Go Binary BFF Protocol Tests (`internal/api/radio_bff*_test.go`)
 - **Where**: [internal/api/radio_bff_signals_test.go](../../internal/api/radio_bff_signals_test.go) or a dedicated `radio_bff_<area>_test.go`.

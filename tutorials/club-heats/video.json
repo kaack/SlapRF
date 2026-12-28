@@ -1,0 +1,522 @@
+{
+  "id": "club-heats",
+  "title": "Running Continuous Club Heats",
+  "category": "qualifying",
+  "categoryLabel": "Qualifying",
+  "tryHash": "#/races",
+  "tryLabel": "Open Race Workspace",
+  "summary": "Split 8 pilots into 2 fixed heat groups on their VTX channels, fly consecutive rounds automatically with Club Night (Continuous) without touching the bracket editor, and view final rankings when you end the session.",
+  "youtubeVideoId": "MB7uhh-XjPI",
+  "outputFile": "club-heats-tutorial.mp4",
+  "thumbnailFile": "club-heats-thumbnail.png",
+  "introTitle": "Running Continuous\nClub Heats",
+  "introNarration": "In this tutorial, I will show you how to split eight pilots into two fixed heat groups and fly consecutive rounds automatically with Club Night Continuous, then end the session and review your final standings.",
+  "durationSec": 215,
+  "durationLabel": "3:35",
+  "maxDurationSec": 360,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 10,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "preSetup": {
+    "localStorage": {
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1"
+    },
+    "startHash": "#/races"
+  },
+  "steps": [
+    {
+      "id": "create-club-night-race",
+      "startSec": 15,
+      "badge": "STEP 1 · CLUB NIGHT (CONTINUOUS)",
+      "caption": "Create a race with Club Night (Continuous) and check in 8 pilots into fixed groups",
+      "narration": "Create a new race, pick Club Night Continuous, and check in eight pilots to split them into two fixed four-pilot heats on their VTX channels.",
+      "beats": [
+        {
+          "stageDirection": "On the clean Race directory, type 'Friday Club Night' into the race name input.",
+          "narration": "Starting in the Race tab, enter a name for your club night event.",
+          "holdMs": 360,
+          "actions": [
+            {
+              "type": "fill",
+              "selector": "[data-race-dir-search]",
+              "value": "Friday Club Night",
+              "typeDelayMs": 52,
+              "pauseAfterMs": 160
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Add to create the new Friday Club Night row.",
+          "narration": "Click Add to create the race.",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-race-act=\"create-race-inline\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Setup while narrator speaks, then click Setup after narration finishes.",
+          "narration": "Then click Setup to choose your race format.",
+          "actionTiming": "after_narration",
+          "holdMs": 340,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-race-act=\"open-race-format\"]",
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click the Club Night (Continuous) card in the Choose Race Format dialog.",
+          "narration": "Select Club Night Continuous. This preset keeps pilots in fixed heat groups on their assigned VTX channels and adds new rounds automatically.",
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal-pick-tpl=\"club_heats\"]",
+              "pauseBeforeMs": 220,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Continue while narrator speaks, then click Continue after narration ends.",
+          "narration": "Click Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-tpl-confirm]",
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Visual Nodes in the layout chooser.",
+          "narration": "Choose Visual Nodes in the layout dialog.",
+          "holdMs": 300,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-pick-setup-view=\"graph\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Continue with Visual Nodes while narrator speaks, then click after narration finishes and Fit View.",
+          "narration": "And click Continue with Visual Nodes.",
+          "actionTiming": "after_narration",
+          "holdMs": 340,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-setup-view-confirm]",
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Directly on the Pilots Roster card in Graph view, check in all 8 pilots so Round 1 splits them into two fixed 4-pilot heats.",
+          "narration": "On the Pilots Roster card, check in all eight pilots. SlapRF splits them into two fixed four-pilot heats for Round 1.",
+          "holdMs": 460,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"1\"]",
+              "atMs": 250,
+              "glideMs": 780
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"1\"]",
+              "atMs": 1350,
+              "glideMs": 240,
+              "pauseAfterMs": 60
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"2\"]",
+              "glideMs": 220,
+              "pauseAfterMs": 60
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"3\"]",
+              "glideMs": 220,
+              "pauseAfterMs": 60
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"4\"]",
+              "glideMs": 220,
+              "pauseAfterMs": 60
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"5\"]",
+              "glideMs": 220,
+              "pauseAfterMs": 60
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"6\"]",
+              "glideMs": 220,
+              "pauseAfterMs": 60
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"7\"]",
+              "glideMs": 220,
+              "pauseAfterMs": 60
+            },
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"pilot_checkin_toggle\"][data-slot-index=\"8\"]",
+              "glideMs": 220,
+              "pauseAfterMs": 140
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover the Qualifying Round 1 pill while narrator speaks, then click to open Qualifying settings.",
+          "narration": "If you open the Round 1 settings pill, you can see everything is already configured under the hood.",
+          "actionTiming": "after_narration",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-bkt-action=\"open_qual_stage_settings\"]",
+              "pauseAfterMs": 320
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover the Continuous rounds switch and the Keep Same Heats & VTX Channels lineup mode inside the modal.",
+          "narration": "Continuous rounds is switched on, and Heat lineups across rounds is set to Keep Same Heats and VTX Channels. You do not have to change a thing.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": ".slaprf-modal-backdrop label.switch:has(input[data-stg-continuous-rounds])",
+              "atMs": 250,
+              "glideMs": 480,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": ".slaprf-modal-backdrop [data-stg-qual-lineup-wrap]",
+              "atMs": 2500,
+              "glideMs": 520,
+              "pauseAfterMs": 400
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Save while narrator speaks, then click Save after narration finishes.",
+          "narration": "Click Save to close settings.",
+          "actionTiming": "after_narration",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-stg-save]",
+              "pauseAfterMs": 320
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fly-round-one-show-round-two",
+      "startSec": 72,
+      "badge": "STEP 2 · ROUND 1 -> AUTO-ADDED ROUND 2",
+      "caption": "Run Round 1 heats, then return to Setup to inspect Round 2 added automatically with identical groups",
+      "narration": "Fly Round 1 in Race Control and then return to Setup to see Round 2 and its two heats automatically added with identical pilot groups.",
+      "beats": [
+        {
+          "stageDirection": "Click the Run tab to open Race Control with Round 1, Heat 1 staged.",
+          "narration": "Switch to the Run tab, where Round 1, Heat 1 is staged and ready to fly.",
+          "holdMs": 340,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Mute simulated lap-time announcements next to the clock.",
+          "narration": "Because this demo runs at accelerated speed, let's mute lap announcements.",
+          "actionTiming": "after_narration",
+          "holdMs": 280,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-toggle-race-lap-callouts]",
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat while narrator speaks, then start Round 1, Heat 1.",
+          "narration": "Click Start Heat to launch Round 1, Heat 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 260,
+          "actions": [
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Finish Heat while narrator speaks, then stop Round 1, Heat 1.",
+          "narration": "Click Finish Heat once the pilots finish their laps.",
+          "actionTiming": "after_narration",
+          "holdMs": 260,
+          "actions": [
+            {
+              "type": "stopHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Confirm Heat while narrator speaks, then click Confirm Heat right after narration finishes to record Round 1, Heat 1.",
+          "narration": "Click Confirm Heat to record Round 1, Heat 1.",
+          "actionTiming": "after_narration",
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "confirmHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "At normal speed, point out that Round 1, Heat 2 just staged automatically, then announce that we will fast-forward through Heat 2 before starting the speedrun.",
+          "narration": "Notice that Heat 2 of Round 1 just staged automatically on the line with the second group of four pilots. Next, we will fast-forward through Heat 2 so Round 1 finishes.",
+          "holdMs": 360,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "button[data-ctrl=\"start\"]",
+              "atMs": 2600,
+              "glideMs": 520,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Fast-forward (5x speedrun) through Round 1, Heat 2 flight and stop the heat, leaving Confirm Heat for normal speed.",
+          "narration": "Speeding up through Round 1, Heat 2.",
+          "speedrunMultiplier": 5,
+          "holdMs": 320,
+          "actions": [
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2000
+            },
+            {
+              "type": "stopHeat"
+            }
+          ]
+        },
+        {
+          "stageDirection": "Back at normal 1x speed, pre-hover Confirm Heat while narrator speaks, then click Confirm Heat so Round 2 generates automatically on screen.",
+          "narration": "Now click Confirm Heat to finish the final heat of Round 1. As soon as you confirm it, Round 2 is automatically generated and Round 2, Heat 1 stages on the line.",
+          "actionTiming": "after_narration",
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "confirmHeat",
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch back to Setup, Fit View, and hover the newly auto-created Round 2 card and its heats.",
+          "narration": "Let's jump back to Setup to see what just happened. Round 1 is confirmed, and SlapRF automatically added Round 2 with two new heats containing the exact same pilot groups on their exact same VTX channels.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "atMs": 200,
+              "glideMs": 420,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "[data-round-col=\"2\"]",
+              "atMs": 4800,
+              "glideMs": 560,
+              "pauseAfterMs": 420
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fly-round-two-show-round-three",
+      "startSec": 161,
+      "badge": "STEP 3 · AUTO-ADDED HEATS -> ROUND 3",
+      "caption": "Return to Run to fly the auto-added Round 2 heats, then verify Round 3 appears automatically in Setup",
+      "narration": "Return to Run to fly the newly added Round 2 heats, speed up through both heats, and return to Setup to confirm Round 3 was automatically added.",
+      "beats": [
+        {
+          "stageDirection": "Click Run and clearly present Round 2, Heat 1 before starting the fast-forward.",
+          "narration": "Back in Run, notice that Round 2, Heat 1 is already staged on the line. This is the heat that was just added automatically when Round 1 finished.",
+          "holdMs": 450,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "atMs": 180,
+              "glideMs": 420,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-ctrl=\"start\"]",
+              "atMs": 3200,
+              "glideMs": 480,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Fast-forward (5x speedrun) through both auto-added heats of Round 2 so Round 2 finishes and triggers Round 3.",
+          "narration": "We are going to speed up through Heat 1 and Heat 2 of Round 2 so both heats finish.",
+          "speedrunMultiplier": 5,
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2000
+            },
+            {
+              "type": "stopHeat"
+            },
+            {
+              "type": "confirmHeat",
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "startHeat",
+              "minElapsedMs": 2000
+            },
+            {
+              "type": "stopHeat"
+            },
+            {
+              "type": "confirmHeat",
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch back to Setup, Fit View, and hover the newly auto-created Round 3 card.",
+          "narration": "Back in Setup, Round 1 and Round 2 are both confirmed, and Round 3 was just added automatically with the same two groups. You can keep flying round after round without ever editing the bracket.",
+          "holdMs": 550,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg [data-race-tab=\"edit\"]",
+              "atMs": 200,
+              "glideMs": 420,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-rc-ui=\"fit-view\"]",
+              "pauseBeforeMs": 140,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "[data-round-col=\"3\"]",
+              "atMs": 4200,
+              "glideMs": 560,
+              "pauseAfterMs": 460
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "end-race-and-standings",
+      "startSec": 194,
+      "badge": "STEP 4 · END RACE & FINAL RANKINGS",
+      "caption": "End the club night when you are done flying and review final Standings",
+      "narration": "When the club night wraps up, click End Race and open Standings to view the final rankings across every completed round.",
+      "beats": [
+        {
+          "stageDirection": "Switch back to Run, click End Race, and confirm the modal to wrap up the club night.",
+          "narration": "When everyone is done flying for the night, return to Run, click End Race, and confirm to wrap up the session.",
+          "actionTiming": "after_narration",
+          "holdMs": 380,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"live\"]",
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "button[data-race-act=\"close-stage-modal\"]",
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "click",
+              "selector": ".slaprf-modal-backdrop button[data-modal-confirm]",
+              "pauseBeforeMs": 200,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click the Standings tab to display the final ranked leaderboard across all completed rounds.",
+          "narration": "Open the Standings tab to view the final leaderboard ranked by each pilot's best three consecutive laps across every round they flew.",
+          "holdMs": 900,
+          "actions": [
+            {
+              "type": "click",
+              "selector": ".rc-topleft-seg button[data-mobile-ctrl-nav=\"standings\"]",
+              "pauseBeforeMs": 180,
+              "pauseAfterMs": 600
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

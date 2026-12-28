@@ -1146,6 +1146,7 @@ export class ApiClient {
             phoneticName: payload.phoneticName,
             band: payload.band,
             channel: payload.channel,
+            allowSharedChannel: payload.allowSharedChannel,
           }
         );
         break;
@@ -1156,6 +1157,7 @@ export class ApiClient {
           {
             band: payload.band,
             channel: payload.channel ?? 0,
+            allowSharedChannel: payload.allowSharedChannel,
           }
         );
         break;
@@ -2823,6 +2825,21 @@ export class ApiClient {
     powerMode?: ELRSVTXPowerMode;
   }): Promise<ELRSVTXPushResult> {
     return this.transport.request<ELRSVTXPushResult>("POST", "/v1/elrs-backpack:push-vtx", params);
+  }
+
+  public async setSessionDirector(
+    kind: "practice" | "race",
+    id: string,
+    slotIndex: number
+  ): Promise<void> {
+    const sid = encodeURIComponent(id || "current");
+    const path = kind === "practice" ? `/v1/practice/sessions/${sid}` : `/v1/race/sessions/${sid}`;
+    const payload = slotIndex > 0 ? { directorSlotIndex: slotIndex } : { clearDirector: true };
+    const state = await this.transport.request<FullStateResponse>("PATCH", path, payload);
+    this.store.hydrate(state);
+    if (!this.backendMode) {
+      await this.persistBrowserEnginesIfDemo();
+    }
   }
 
   /**

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"slaprf/internal/domain"
+	"slaprf/internal/elrsosd"
 	"slaprf/internal/tracestore"
 )
 
@@ -582,6 +583,17 @@ func GenerateShowcaseDemoAssets(outDir string) error {
 	tmp.mu.Lock()
 	tmp.timingHardwareMode = domain.HardwareModeSlapRF
 	tmp.pilots = domain.DefaultPilotSlots()
+	oneEyeSlot := 0
+	for i := range tmp.pilots {
+		if tmp.pilots[i].Callsign == "OneEye" {
+			oneEyeSlot = tmp.pilots[i].SlotIndex
+		}
+		if phrase, ok := ShowcaseDemoPilotPhrases[tmp.pilots[i].Callsign]; ok {
+			uid := elrsosd.DeriveUIDHex(phrase)
+			tmp.pilots[i].ELRSRadioUID = uid
+			tmp.pilots[i].ELRSGogglesUID = uid
+		}
+	}
 	tmp.gates = domain.DemoTrackGates()
 	tmp.detected = make(map[uint8]*domain.DetectedTimer)
 	tmp.seedSimTimersLocked()
@@ -1042,6 +1054,27 @@ func GenerateShowcaseDemoAssets(outDir string) error {
 				Filtered:         tuneFiltered,
 			},
 		},
+	}
+
+	// Stamp OneEye as default showcase Director on demo races and practice sessions so picking
+	// OneEye in `/link` unlocks both Director and Pilot radio modes out of the box.
+	if oneEyeSlot > 0 {
+		if st.RaceState != nil {
+			st.RaceState.DirectorSlotIndex = oneEyeSlot
+			st.RaceState.DirectorCallsign = "OneEye"
+		}
+		if st.EventState != nil {
+			for i := range st.EventState.Races {
+				st.EventState.Races[i].DirectorSlotIndex = oneEyeSlot
+				st.EventState.Races[i].DirectorCallsign = "OneEye"
+			}
+		}
+		if st.PracticeState != nil {
+			for i := range st.PracticeState.Sessions {
+				st.PracticeState.Sessions[i].DirectorSlotIndex = oneEyeSlot
+				st.PracticeState.Sessions[i].DirectorCallsign = "OneEye"
+			}
+		}
 	}
 
 	// Pre-encode `.rfbin` traces for all 3 showcase Practice sessions and stamp their summaries into `st`.

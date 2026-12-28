@@ -7,11 +7,13 @@ At most practice sessions and club races, pilots fly a pack, pull off their gogg
 
 **SlapRF Link** puts SlapRF right on the screen of the EdgeTX radio already in your hands. Your radio connects over Wi-Fi to the SlapRF app at the bench so pilots can check in, queue up, and read their laps from their chair, and race directors can run the entire event from the flight line.
 
+You can try the Lua app directly in your browser at [slaprf.link](https://slaprf.link) alongside [slaprf.app](https://slaprf.app) in another tab, or open extra [slaprf.link](https://slaprf.link) tabs to simulate several pilots at once.
+
 {{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="SlapRF Link Radio Control Setup" >}}
 
 ## How Everything Fits Together
 
-Most ExpressLRS radios already have a small built-in Wi-Fi chip inside the transmitter called the **ELRS Backpack**. Once you flash the SlapRF Link firmware onto that ELRS Backpack chip and load the Lua app onto your radio, the Lua app talks straight to the SlapRF timing app over the venue Wi-Fi.
+Supported ExpressLRS radios have two built-in chips: the **ExpressLRS TX** chip and the **ELRS Backpack** chip. SlapRF Link uses both chips together. The Radio Flasher updates both chips in one USB pass while keeping your existing binding phrase and ExpressLRS settings intact. Load the Lua app onto your SD card, and your radio connects straight to the SlapRF app over local Wi-Fi.
 
 ```mermaid
 flowchart LR
@@ -27,11 +29,11 @@ flowchart LR
         Gates["<b>Gate Timers</b><br/>Start / Finish &amp; Splits"]
     end
 
-    Radio <-->|"Venue Wi-Fi"| App
+    Radio <-->|"Local Wi-Fi"| App
     App <-->|"BLE, Wi-Fi, USB, or PoE"| Gates
 ```
 
-## For Pilots: Your Radio Is Your Pit Pass
+## For Pilots: Check In and Track Laps
 
 Every pilot brings their radio to the track. The Lua app turns that radio into a personal pit display and self-service check-in screen:
 
@@ -57,15 +59,17 @@ Running a race usually traps one person behind a laptop table all day. With the 
 
 | Requirement | Details |
 | :--- | :--- |
-| Radio | A [supported EdgeTX radio](../supported-radios/) with a built-in ExpressLRS Wi-Fi backpack (`480 × 272` or higher Color Touch, or `128 × 64` Monochrome). |
-| Venue Wi-Fi | Any standard `2.4 GHz` Wi-Fi router or phone hotspot shared with the device running the SlapRF app. |
+| Radio | A [supported EdgeTX radio](../supported-radios/) with built-in ExpressLRS, including newer radios with large color screens and monochrome radios with a large enough screen such as the RadioMaster Boxer. |
+| Local Wi-Fi | Any `2.4 GHz` Wi-Fi network shared with the device running the SlapRF app, such as a phone hotspot, laptop hotspot, home Wi-Fi, or event Wi-Fi. |
 | First-Time Install | About 3 minutes in your web browser using the [Radio Flasher](../flashing-and-installation/) and a USB-C data cable. |
 
 ## Next Steps
 
 {{< cards cols="2" >}}
-  {{< card link="../supported-radios" title="Supported Radios" icon="device-mobile" subtitle="Check verified EdgeTX radios, backpack chips, screen sizes, and resolutions." >}}
-  {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's ELRS Backpack chip and load the Lua app from your browser." >}}
-  {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Join the venue Wi-Fi and link your radio to your pilot profile." >}}
-  {{< card link="../web-portal-and-security" title="Web Portal & Security" icon="shield-check" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}
+  {{< card link="../supported-radios" title="Supported Radios" icon="device-mobile" subtitle="Check which color touch and monochrome EdgeTX radios work with SlapRF Link." >}}
+  {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's ExpressLRS TX & Backpack chips and load the Lua app from your browser." >}}
+  {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Connect to local Wi-Fi and link your radio to your pilot profile." >}}
+  {{< card link="../controls-and-navigation" title="Controls & Navigation" icon="cursor-click" subtitle="Learn how the neon focus border, jog wheel, and ENTER / RTN list navigation work." >}}
+  {{< card link="../backpack-web-portal" title="Backpack Web Portal" icon="globe-alt" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}
+  {{< card link="../running-events-as-director" title="Running Events as a Director" icon="flag" subtitle="Assign directors, open sessions from the flight line, and flip between Director and Pilot views." >}}
 {{< /cards >}}

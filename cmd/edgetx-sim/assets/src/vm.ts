@@ -1,10 +1,16 @@
 import {
   FLAG_BLINK, FLAG_INVERS, FLAG_RIGHT, FLAG_ERASE, FLAG_MONO_BOLD, FLAG_COLOR_BOLD,
   FLAG_TINSIZE, FLAG_SMLSIZE, FLAG_MIDSIZE, FLAG_DBLSIZE, FLAG_XXLSIZE, FLAG_FONT_MASK,
-  FLAG_CENTER, FLAG_CUSTOM_COLOR, PATTERN_SOLID, PATTERN_DOTTED, EDGETX_EVENTS,
-  MONO_PALETTES, BAND_LETTERS, FONT_5X7, crc8DvbS2, decodeFlagsToRgbCss,
-  deriveElrsUidHex, lintEdgeTXLua52Compatibility, playWebBeep,
+  FLAG_CENTER, FLAG_FIXEDWIDTH, FLAG_FORCE, FLAG_CUSTOM_COLOR, PATTERN_SOLID, PATTERN_DOTTED, EDGETX_EVENTS,
+  MONO_PALETTES, BAND_LETTERS, crc8DvbS2, decodeFlagsToRgbCss,
+  deriveElrsUidHex, lintEdgeTXLua52Compatibility, playWebAudioUrl, playWebBeep,
 } from "./constants";
+import {
+  ETX_FONT_4X6, ETX_FONT_5X7, ETX_FONT_5X7_B, ETX_FONT_8X10, ETX_FONT_10X14_C,
+} from "./etx_std_fonts";
+import {
+  getSimSdStorage, isLinkDemoRoute, resolveSimSoundUrl, simFetch,
+} from "./demo_bridge";
 import type { VMOptions } from "./types";
 
 interface SharedDecodedBitmap {
@@ -18,6 +24,42 @@ interface SharedDecodedBitmap {
 }
 
 const sharedDecodedImages = new Map<string, SharedDecodedBitmap>();
+
+function decodeBmp24ToCanvas(bytes: Uint8Array): { w: number; h: number; canvas: HTMLCanvasElement } | null {
+  if (typeof document === "undefined" || bytes.length < 54 || bytes[0] !== 0x42 || bytes[1] !== 0x4d) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const dataOffset = dv.getUint32(10, true);
+  const w = dv.getInt32(18, true);
+  const rawH = dv.getInt32(22, true);
+  const bpp = dv.getUint16(28, true);
+  const comp = dv.getUint32(30, true);
+  const topDown = rawH < 0;
+  const h = Math.abs(rawH);
+  if (w <= 0 || h <= 0 || w > 512 || h > 512 || bpp !== 24 || comp !== 0) return null;
+  const stride = (w * 3 + 3) & ~3;
+  if (dataOffset + stride * h > bytes.length) return null;
+  const cv = document.createElement("canvas");
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return null;
+  const imgData = ctx.createImageData(w, h);
+  const dst = imgData.data;
+  for (let y = 0; y < h; y++) {
+    const srcRow = dataOffset + (topDown ? y : h - 1 - y) * stride;
+    const dstRow = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      const si = srcRow + x * 3;
+      const di = dstRow + x * 4;
+      dst[di] = bytes[si + 2];
+      dst[di + 1] = bytes[si + 1];
+      dst[di + 2] = bytes[si];
+      dst[di + 3] = 255;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return { w, h, canvas: cv };
+}
 
 function parsePngLogicalDims(rawUri: string): { dataUri: string; density: number; w: number; h: number } {
   let density = 1;
@@ -86,7 +128,7 @@ export class VirtualEdgeTXHandsetVM {
     this.slotId = opts.slotId || "A";
     this.uidHex = opts.uidHex;
     this.formFactor = opts.formFactor;
-    this.monoBacklight = opts.monoBacklight || "white_oled";
+    this.monoBacklight = opts.monoBacklight || "boxer_lcd";
     this.soundMuted = Boolean(opts.soundMuted);
     this.getTargetHeader = opts.getTargetHeader;
     this.getModules = opts.getModules || (() => ({}));
@@ -130,10 +172,12 @@ export class VirtualEdgeTXHandsetVM {
     this.bpTargetSsid = "";
     this.bpStagedManualSsid = "";
     this.bpApActive = false;
-    this.bpApSsid = "SlapRF Link " + String(this.uidHex || "B607").slice(-4).toUpperCase();
+    this.bpApSsid = "SlapRF Link " + this.getBpMacSuffixHex();
     this.onApModeChanged = opts.onApModeChanged || null;
+    this.onBackpackStateChanged = opts.onBackpackStateChanged || null;
+    this.onRosterMaybeChanged = opts.onRosterMaybeChanged || null;
     this.bpWifiState = this.linkOffline || this.freshBoot ? 0 : 1; // 0=idle/joining, 1=connected, 2=ap_active, 3=auth_failed
-    this.bpElrsUidSynced = false;
+    this.bpElrsUidSynced = Boolean(opts.elrsUidSynced);
     this.bpScanning = false;
     this.bpSavedView = false;
     this.bpConnecting = false;
@@ -167,6 +211,7 @@ export class VirtualEdgeTXHandsetVM {
     this.textSeq = 0;
 
     this.rafPending = false;
+    this.transitionUntilMs = 0;
     this.idleTimer = null;
     this.pollTimer = null;
     this.linkTimer = null;
@@ -191,16 +236,22 @@ export class VirtualEdgeTXHandsetVM {
     this.frameLvglCalls = 0;
     this.bitmapByPath = new Map();
     this.bitmapById = [null];
+    this.binarySdFiles = new Map();
 
     // EdgeTX OS Home -> SYS -> Tools launcher state
     this.bootScreen = opts.bootToHome ? "home" : "app";
-    this.modelName = opts.modelName || "65MM WHOOP";
+    this.modelName = opts.modelName || "DD OZR-5X";
     this.availableScripts = Array.isArray(opts.availableScripts) ? opts.availableScripts : [];
     this.pendingScriptName = opts.initialScriptName || "";
     this.pendingScriptSource = "";
     this.onScriptSelected = opts.onScriptSelected || null;
     this.osButtons = [];
     this.toolsSelIdx = 0;
+    this.toolsMonoScroll = 0;
+    this.toolsColorScrollRow = 0;
+    this.toolsNotice = "";
+    this.toolsNoticeTimer = null;
+    this.exitedToOs = false;
     this.prewarmBitmaps();
   }
 
@@ -471,19 +522,31 @@ export class VirtualEdgeTXHandsetVM {
     this.scheduleImmediateStep();
   }
 
+  getBpMacSuffixHex() {
+    const uHex = String(this.uidHex || "").replace(/[^0-9a-fA-F]/g, "");
+    const suf = (uHex.length >= 4 ? uHex.slice(-4) : "B607").toUpperCase();
+    return suf.padStart(4, "0");
+  }
+
+  getBpMdnsHost() {
+    return `slaprf-link-${this.getBpMacSuffixHex().toLowerCase()}.local`;
+  }
+
   setBackpackApMode(on) {
     this.bpApActive = Boolean(on);
-    this.bpApSsid = "SlapRF Link " + String(this.uidHex || "B607").slice(-4).toUpperCase();
+    this.bpApSsid = "SlapRF Link " + this.getBpMacSuffixHex();
     if (this.bpApActive) {
       this.bpConnecting = false;
       this.bpWifiState = 2;
+      this.cachedServerFrame = null;
+      this.lastHttpOkMs = 0;
     } else {
       this.bpWifiState = this.linkOffline ? 0 : 1;
       if (!this.linkOffline && !this.bpActiveSsid) {
         this.bpActiveSsid = this.bpSavedNets[0]?.ssid || "SlapRF-Field";
       }
     }
-    if (typeof fetch === "function") {
+    if (typeof fetch === "function" && !isLinkDemoRoute()) {
       void fetch("/backpack/sim/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -506,6 +569,7 @@ export class VirtualEdgeTXHandsetVM {
   setUidHex(uid) {
     if (this.uidHex === uid) return;
     this.uidHex = uid;
+    this.bpApSsid = "SlapRF Link " + this.getBpMacSuffixHex();
     this.cachedServerFrame = null;
     this.lastSeenVtxSeq = -1;
     void this.pollBackendFrame();
@@ -520,7 +584,7 @@ export class VirtualEdgeTXHandsetVM {
     if (!this.canvas) return;
     const { width, height, isColor, scale } = this.getDimensions();
     const rawDpr = Math.max(1, Math.min(3, Math.round(window.devicePixelRatio || 1)));
-    const dpr = Math.max(rawDpr, Math.min(3, Math.round(this.minBackingScale || 0)));
+    const dpr = isColor ? Math.max(rawDpr, Math.min(3, Math.round(this.minBackingScale || 0))) : 4;
     this.dpr = dpr;
     const cssW = width * scale;
     const cssH = height * scale;
@@ -566,13 +630,17 @@ export class VirtualEdgeTXHandsetVM {
   monoModeFromFlags(flags) {
     const fl = Number(flags) || 0;
     if ((fl & FLAG_ERASE) !== 0) return 0;
-    if ((fl & FLAG_INVERS) !== 0) return 2;
-    return 1;
+    if ((fl & (FLAG_FORCE | PATTERN_SOLID)) !== 0) return 1;
+    return 2;
   }
 
   monoFillRect(x, y, w, h, flags, skipTextTrack = false) {
     if (!this.monoFb) return;
-    const mode = this.monoModeFromFlags(flags);
+    const fl = Number(flags) || 0;
+    const mode = this.monoModeFromFlags(fl);
+    // On EdgeTX 128x64 stdlcd, SOLID = 0xFF includes ROUND, shaving 1px off the 4 corners of drawFilledRectangle(..., SOLID);
+    // FORCE sets only bit 0x02 (sharp corners).
+    const round = (fl & PATTERN_SOLID) !== 0 && !skipTextTrack;
     const x0 = Math.round(x);
     const y0 = Math.round(y);
     const rw = Math.round(w);
@@ -587,7 +655,8 @@ export class VirtualEdgeTXHandsetVM {
       }
     }
     for (let py = y0; py < y1; py++) {
-      for (let px = x0; px < x1; px++) {
+      const inset = round && (py === y0 || py === y1 - 1) ? 1 : 0;
+      for (let px = x0 + inset; px < x1 - inset; px++) {
         this.monoSetPixel(px, py, mode);
       }
     }
@@ -604,11 +673,11 @@ export class VirtualEdgeTXHandsetVM {
       const cw = rw - k * 2;
       const ch = rh - k * 2;
       if (cw <= 0 || ch <= 0) break;
-      this.monoFillRect(x0, y0, cw, 1, flags);
-      if (ch > 1) this.monoFillRect(x0, y0 + ch - 1, cw, 1, flags);
+      this.monoFillRect(x0, y0, cw, 1, flags, true);
+      if (ch > 1) this.monoFillRect(x0, y0 + ch - 1, cw, 1, flags, true);
       if (ch > 2) {
-        this.monoFillRect(x0, y0 + 1, 1, ch - 2, flags);
-        if (cw > 1) this.monoFillRect(x0 + cw - 1, y0 + 1, 1, ch - 2, flags);
+        this.monoFillRect(x0, y0 + 1, 1, ch - 2, flags, true);
+        if (cw > 1) this.monoFillRect(x0 + cw - 1, y0 + 1, 1, ch - 2, flags, true);
       }
     }
   }
@@ -638,115 +707,212 @@ export class VirtualEdgeTXHandsetVM {
     }
   }
 
+  monoGetCharPattern(code: number, flags: number): { data: Uint8Array; off: number; width: number; height: number; lines: number; effFlags: number } {
+    let fl = flags | 0;
+    const sz = fl & FLAG_FONT_MASK;
+    let c = code >= 32 && code <= 127 ? code : 63;
+    let remapped = 0;
+    if (sz === FLAG_DBLSIZE || (fl & FLAG_MONO_BOLD) !== 0) {
+      if (c >= 44 && c <= 58) remapped = c - 44 + 1;       // ','..':'
+      else if (c >= 65 && c <= 90) remapped = c - 65 + 16; // 'A'..'Z'
+      else if (c >= 97 && c <= 122) remapped = c - 97 + 42;// 'a'..'z'
+      else if (c === 95) remapped = 4;                     // '_'
+      else if (c !== 32) fl &= ~FLAG_MONO_BOLD;            // fallback to standard 5x7 for non-bold glyphs
+    }
+    if (sz === FLAG_SMLSIZE) {
+      return { data: ETX_FONT_4X6, off: (c - 32) * 5, width: 5, height: 6, lines: 1, effFlags: fl };
+    }
+    if (sz === FLAG_MIDSIZE) {
+      return { data: ETX_FONT_8X10, off: (c - 32) * 16, width: 8, height: 12, lines: 2, effFlags: fl };
+    }
+    if (sz === FLAG_DBLSIZE || sz === FLAG_XXLSIZE) {
+      return { data: ETX_FONT_10X14_C, off: remapped * 20, width: 10, height: 16, lines: 2, effFlags: fl };
+    }
+    if ((fl & FLAG_MONO_BOLD) !== 0) {
+      return { data: ETX_FONT_5X7_B, off: remapped * 5, width: 5, height: 7, lines: 1, effFlags: fl };
+    }
+    return { data: ETX_FONT_5X7, off: (c - 32) * 5, width: 5, height: 7, lines: 1, effFlags: fl };
+  }
+
+  monoGetCharWidth(code: number, flags: number): number {
+    const pat = this.monoGetCharPattern(code, flags);
+    if ((pat.effFlags & FLAG_FIXEDWIDTH) !== 0) return pat.width;
+    let result = 0;
+    let p = pat.off;
+    for (let i = 0; i < pat.width; i++) {
+      for (let j = 0; j < pat.lines; j++) {
+        if (pat.data[p + j] !== 0xff) {
+          result += 1;
+          break;
+        }
+      }
+      p += pat.lines;
+    }
+    return result;
+  }
+
+  monoGetTextWidth(str: string, flags: number): number {
+    let width = 0;
+    for (let i = 0; i < str.length; i++) {
+      width += this.monoGetCharWidth(str.charCodeAt(i), flags) + 1;
+    }
+    return width;
+  }
+
   monoDrawText(x, y, text, flags) {
     if (!this.monoFb) return;
     const fl = Number(flags) || 0;
     const str = String(text ?? "");
-    if (!str) return;
-    const sz = fl & FLAG_FONT_MASK;
-    const mul = sz === FLAG_DBLSIZE ? 2 : 1;
-    const glyphW = 5 * mul;
-    const glyphH = 7 * mul;
-    const gap = 1 * mul;
-    const adv = glyphW + gap;
-    const totalW = str.length * adv - gap;
-
-    let bx = Math.round(x);
-    if ((fl & FLAG_CENTER) !== 0) bx -= Math.floor(totalW / 2);
-    else if ((fl & FLAG_RIGHT) !== 0) bx -= totalW;
+    const origX = Math.round(x);
+    let curX = origX;
+    let textW = 0;
+    if (str.length > 0) {
+      textW = this.monoGetTextWidth(str, fl);
+      if ((fl & FLAG_RIGHT) !== 0) curX -= textW;
+      else if ((fl & FLAG_CENTER) !== 0) curX -= Math.floor(textW / 2);
+    }
     const by = Math.round(y);
-
+    const sz = fl & FLAG_FONT_MASK;
+    const glyphH = sz === FLAG_SMLSIZE ? 6 : sz === FLAG_MIDSIZE ? 12 : (sz === FLAG_DBLSIZE || sz === FLAG_XXLSIZE) ? 16 : 7;
     const isInvers = (fl & FLAG_INVERS) !== 0;
-    let pixelMode = 1;
-    if (isInvers) {
-      // Check if text is already sitting inside a SOLID filled bar (majority of sample pixels under box are 1)
-      const { width, height } = this.getDimensions();
-      let litUnder = 0;
-      let checked = 0;
-      for (let py = by; py < by + glyphH; py += 2) {
-        if (py < 0 || py >= height) continue;
-        for (let px = bx; px < bx + totalW; px += 2) {
-          if (px < 0 || px >= width) continue;
-          checked++;
-          if (this.monoFb[py * width + px] === 1) litUnder++;
-        }
-      }
-      if (checked > 0 && litUnder * 2 >= checked) {
-        // Drawn over an existing SOLID header/selection bar -> punch out 0 (background) pixels!
-        pixelMode = 0;
-      } else {
-        // Standalone INVERS badge -> fill tight 1px padded backing box with 1, then punch out 0!
-        this.monoFillRect(bx - 1, by - 1, totalW + 2, glyphH + 2, 0, true);
-        for (let py = by - 1; py < by + glyphH + 1; py++) {
-          for (let px = bx - 1; px < bx + totalW + 1; px++) {
-            this.monoSetPixel(px, py, 1);
-          }
-        }
-        pixelMode = 0;
-      }
-    } else if ((fl & FLAG_ERASE) !== 0) {
-      pixelMode = 0;
+    const isEraseOnly = !isInvers && (fl & FLAG_ERASE) !== 0;
+
+    if (str.length > 0) {
+      this.recordTextEntry(curX, by, Math.max(1, textW), glyphH, str, fl, isInvers);
     }
 
-    this.recordTextEntry(bx, by, Math.max(1, totalW), glyphH, str, fl, isInvers);
+    const { width: lcdW } = this.getDimensions();
+    let drawX = curX;
+    for (let chIdx = 0; chIdx < str.length; chIdx++) {
+      const code = str.charCodeAt(chIdx);
+      if (code < 32) continue;
+      const pat = this.monoGetCharPattern(code, fl);
+      const inv = (pat.effFlags & FLAG_INVERS) !== 0;
+      const fixedW = (pat.effFlags & FLAG_FIXEDWIDTH) !== 0;
+      const isSml = (pat.effFlags & FLAG_FONT_MASK) === FLAG_SMLSIZE;
+      let px = drawX;
+      let nextPos = drawX - 1;
+      let pOff = pat.off;
 
-    for (let i = 0; i < str.length; i++) {
-      let code = str.charCodeAt(i);
-      if (code < 32 || code > 126) code = 63; // '?'
-      const base = (code - 32) * 5;
-      const gx = bx + i * adv;
-      for (let col = 0; col < 5; col++) {
-        const bits = FONT_5X7[base + col];
-        if (bits === 0) continue;
-        for (let row = 0; row < 7; row++) {
-          if ((bits & (1 << row)) !== 0) {
-            if (mul === 1) {
-              this.monoSetPixel(gx + col, by + row, pixelMode);
+      // Exact port of EdgeTX radio/src/gui/common/stdlcd/lcd_common.cpp lcdPutPattern()
+      for (let i = 0; i < pat.width + 2; i++) {
+        if (px >= 0 && px < lcdW) {
+          let b0 = 0, b1 = 0;
+          if (i === 0) {
+            if (px === 0 || !inv) {
+              nextPos++;
+              continue;
             } else {
-              for (let dy = 0; dy < mul; dy++) {
-                for (let dx = 0; dx < mul; dx++) {
-                  this.monoSetPixel(gx + col * mul + dx, by + row * mul + dy, pixelMode);
-                }
+              px--;
+            }
+          } else if (i <= pat.width) {
+            b0 = pat.data[pOff++];
+            if (pat.lines > 1) b1 = pat.data[pOff++];
+            const skip = pat.lines > 1 ? (b0 === 0xff && b1 === 0xff) : (b0 === 0xff);
+            if (skip) {
+              if (fixedW) {
+                b0 = 0;
+                b1 = 0;
+              } else {
+                continue;
               }
             }
+          } else {
+            // Trailing 1px inter-character spacing column (i === pat.width + 1)
           }
+
+          for (let j = -1; j <= pat.height; j++) {
+            let plot = false;
+            if (j < 0 || (j === pat.height && !isSml)) {
+              plot = false;
+              if (pat.height >= 12) continue;
+              if (j < 0 && !inv) continue;
+              if (by + j < 0) continue;
+            } else {
+              const byteVal = (j >> 3) === 0 ? b0 : b1;
+              plot = (byteVal & (1 << (j & 7))) !== 0;
+            }
+            if (inv) plot = !plot;
+            if (isEraseOnly) {
+              if (plot) this.monoSetPixel(px, by + j, 0);
+            } else if (inv) {
+              this.monoSetPixel(px, by + j, plot ? 1 : 0);
+            } else {
+              if (plot) this.monoSetPixel(px, by + j, 1);
+            }
+          }
+        } else if (i >= 1 && i <= pat.width) {
+          const skip = pat.lines > 1
+            ? (pat.data[pOff] === 0xff && pat.data[pOff + 1] === 0xff)
+            : (pat.data[pOff] === 0xff);
+          pOff += pat.lines;
+          if (skip && !fixedW) continue;
         }
+        px++;
+        nextPos++;
       }
+      drawX = nextPos;
+    }
+
+    let lastR = drawX;
+    if (sz === FLAG_MIDSIZE) lastR += 1;
+    if ((fl & FLAG_RIGHT) !== 0) {
+      this.monoLastLeftPos = lastR - textW;
+      this.monoLastRightPos = origX;
+    } else {
+      this.monoLastLeftPos = origX;
+      this.monoLastRightPos = lastR;
     }
   }
 
   flushMonoFramebuffer() {
     if (!this.ctx || !this.monoFb) return;
     const { width, height, scale } = this.getDimensions();
-    const pal = MONO_PALETTES[this.monoBacklight] || MONO_PALETTES.white_oled;
-    const cell = scale * this.dpr; // e.g. 2 * 2 = 4 physical Retina pixels per LCD dot
-    const dot = cell >= 4 ? cell - 0.45 : cell; // Crisp sub-pixel matrix pitch on HiDPI without losing brightness
+    const pal = MONO_PALETTES[this.monoBacklight] || MONO_PALETTES.boxer_lcd;
+    const cell = Math.max(1, Math.round(scale * this.dpr)); // 8x supersampled backing grid (1024x512 for 128x64) -> zero moire at any CSS width
+    const inner = cell >= 4 ? cell - 1 : cell;
     const fullW = width * cell;
     const fullH = height * cell;
 
     this.ctx.fillStyle = pal.bg;
     this.ctx.fillRect(0, 0, fullW, fullH);
 
-    // Faint unlit LCD dot matrix on reflective STN LCD / OLED
-    if (cell >= 3 && pal.pixelOff) {
+    // Subtle unlit FSTN matrix texture on background pixels
+    if (cell >= 4 && pal.pixelOff) {
       this.ctx.fillStyle = pal.pixelOff;
       for (let py = 0; py < height; py++) {
         const yPx = py * cell;
+        const rowOff = py * width;
         for (let px = 0; px < width; px++) {
-          if (this.monoFb[py * width + px] === 0) {
-            this.ctx.fillRect(px * cell, yPx, dot, dot);
+          if (this.monoFb[rowOff + px] === 0) {
+            this.ctx.fillRect(px * cell, yPx, inner, inner);
           }
         }
       }
     }
 
+    // Fill active pixels edge-to-edge first so solid bars & glyph stems never alias into uneven plaid stripes,
+    // then overlay a subtle low-alpha inter-pixel LCD seam.
     this.ctx.fillStyle = pal.fg;
     for (let py = 0; py < height; py++) {
       const yPx = py * cell;
       const rowOff = py * width;
       for (let px = 0; px < width; px++) {
         if (this.monoFb[rowOff + px] === 1) {
-          this.ctx.fillRect(px * cell, yPx, dot, dot);
+          this.ctx.fillRect(px * cell, yPx, cell, cell);
+        }
+      }
+    }
+    if (cell >= 6 && pal.seamOn) {
+      this.ctx.fillStyle = pal.seamOn;
+      for (let py = 0; py < height; py++) {
+        const yPx = py * cell;
+        const rowOff = py * width;
+        for (let px = 0; px < width; px++) {
+          if (this.monoFb[rowOff + px] === 1) {
+            this.ctx.fillRect(px * cell + inner, yPx, 1, cell);
+            this.ctx.fillRect(px * cell, yPx + inner, inner, 1);
+          }
         }
       }
     }
@@ -755,47 +921,123 @@ export class VirtualEdgeTXHandsetVM {
   // ---------------- Lifecycle & Execution ----------------
 
   getToolsCatalog() {
-    const items = [
-      { name: "ExpressLRS.lua", title: "ExpressLRS", source: "" },
+    const byName = new Map<string, { name: string; title: string; source: string }>();
+    const defaults = [
+      { name: "bf.lua", title: "Betaflight CMS", source: "" },
+      { name: "crossfire.lua", title: "Crossfire Configure", source: "" },
+      { name: "elrsV3.lua", title: "ExpressLRS", source: "" },
+      { name: "Model Locator.lua", title: "Model Locator", source: "" },
+      { name: "Spectrum.int", title: "Spectrum (int)", source: "" },
+      { name: "Wizard Loader.lua", title: "Wizard Loader", source: "" },
     ];
-    for (const s of this.availableScripts) {
-      items.push({ name: s.name, title: s.title || s.name, source: s.source || "" });
+    for (const d of defaults) {
+      byName.set(d.name.toLowerCase(), { ...d });
     }
-    return items;
+    if (Array.isArray(this.availableScripts) && this.availableScripts.length > 0) {
+      for (const s of this.availableScripts) {
+        if (!s || !s.name) continue;
+        const rawTitle = String(s.title || s.label || s.name).trim();
+        const title = s.name === "SlapRF.lua" && (!rawTitle || rawTitle === "SlapRF.lua") ? "SlapRF Link" : rawTitle;
+        byName.set(String(s.name).toLowerCase(), {
+          name: String(s.name),
+          title,
+          source: String(s.source || ""),
+        });
+      }
+    } else if (this.pendingScriptSource || this.currentSource) {
+      const fallbackName = this.pendingScriptName || "SlapRF.lua";
+      byName.set(fallbackName.toLowerCase(), {
+        name: fallbackName,
+        title: fallbackName === "SlapRF.lua" ? "SlapRF Link" : fallbackName.replace(/\.lua$/i, ""),
+        source: this.pendingScriptSource || this.currentSource,
+      });
+    }
+    return Array.from(byName.values()).sort((a, b) =>
+      a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+    );
   }
 
   pressSysKey() {
+    // Real EdgeTX hardware behavior: pressing SYS while inside a running StandaloneLuaWindow / Tool app is a no-op.
+    if (this.bootScreen === "app") {
+      return;
+    }
     if (this.bootScreen === "home") {
       playWebBeep(1240, 34, this.soundMuted);
       this.bootScreen = "tools";
-      const items = this.getToolsCatalog();
-      const matchIdx = items.findIndex((it) => it.name === this.pendingScriptName);
-      this.toolsSelIdx = matchIdx >= 0 ? matchIdx : 0;
+      this.toolsSelIdx = 0;
+      this.toolsMonoScroll = 0;
+      this.toolsColorScrollRow = 0;
+      this.toolsNotice = "";
       this.renderOsScreen();
       return;
     }
-    if (this.bootScreen === "tools") {
-      playWebBeep(1120, 28, this.soundMuted);
-      this.renderOsScreen();
-      return;
+    // Already in SYS -> Tools: no-op
+  }
+
+  exitAppToTools() {
+    playWebBeep(960, 28, this.soundMuted);
+    this.stopTimers();
+    if (this.L && this.fg) {
+      try {
+        this.fg.lua.lua_close(this.L);
+      } catch (_) {}
     }
-    this.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV_PAGE);
+    this.L = null;
+    this.scriptLoaded = false;
+    this.eventQueue.length = 0;
+    if (this.currentSource) {
+      this.pendingScriptSource = this.currentSource;
+    }
+    this.bootScreen = "tools";
+    const items = this.getToolsCatalog();
+    let matchIdx = items.findIndex((it) => it.name === this.pendingScriptName);
+    if (matchIdx < 0) {
+      matchIdx = items.findIndex((it) => Boolean(it.source));
+    }
+    this.toolsSelIdx = matchIdx >= 0 ? matchIdx : 0;
+    this.toolsNotice = "";
+    this.renderOsScreen();
+  }
+
+  showToolsNotice(msg: string) {
+    this.toolsNotice = msg;
+    if (this.toolsNoticeTimer !== null) {
+      clearTimeout(this.toolsNoticeTimer);
+    }
+    this.toolsNoticeTimer = window.setTimeout(() => {
+      this.toolsNoticeTimer = null;
+      this.toolsNotice = "";
+      if (this.bootScreen === "tools") {
+        this.renderOsScreen();
+      }
+    }, 1600);
+    this.renderOsScreen();
   }
 
   launchToolFromMenu(item) {
     if (!item || !item.source) {
       playWebBeep(480, 70, this.soundMuted);
+      if (item && item.title) {
+        this.showToolsNotice(`${item.title}: not installed in sim`);
+      }
       return;
     }
+    if (this.toolsNoticeTimer !== null) {
+      clearTimeout(this.toolsNoticeTimer);
+      this.toolsNoticeTimer = null;
+    }
+    this.toolsNotice = "";
     playWebBeep(1380, 42, this.soundMuted);
     this.bootScreen = "app";
     this.pendingScriptName = item.name;
+    this.pendingScriptSource = item.source;
     this.startPerfMs = this.nowMs();
     if (this.onScriptSelected) this.onScriptSelected(item);
     this.loadScript(item.source);
   }
 
-  drawRoundedOsBox(ctx, x, y, w, h, r, fill, stroke) {
+  drawRoundedOsBox(ctx, x, y, w, h, r, fill, stroke, lineWidth = 1) {
     ctx.beginPath();
     if (ctx.roundRect) {
       ctx.roundRect(x, y, w, h, r);
@@ -808,264 +1050,699 @@ export class VirtualEdgeTXHandsetVM {
     }
     if (stroke) {
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = lineWidth;
       ctx.stroke();
     }
   }
 
-  renderOsScreen() {
-    if (!this.ctx || !this.canvas) return;
-    const { isColor } = this.getDimensions();
-    if (!isColor) {
-      // Monochrome fallback: boot straight into app if mono
-      if (this.pendingScriptSource) {
-        this.bootScreen = "app";
-        this.startPerfMs = this.nowMs();
-        this.loadScript(this.pendingScriptSource);
-      }
-      return;
-    }
-    const ctx = this.ctx;
-    const hbs = [];
+  drawEdgeTxTopCorner(ctx, h, showBackChevron) {
+    // Authentic EdgeTX 2.10 angled top-left header button (#0C3F66 PRIMARY3 wedge)
     ctx.save();
-    ctx.fillStyle = "#0e1116";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(52, 0);
+    ctx.lineTo(40, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fillStyle = "#0C3F66";
+    ctx.fill();
+
+    ctx.strokeStyle = "#1974BA";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(52, 0);
+    ctx.lineTo(40, h);
+    ctx.stroke();
+
+    const cy = h * 0.5;
+    if (showBackChevron) {
+      // Back chevron + subtle radio menu glyph
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(14, cy - 6);
+      ctx.lineTo(8, cy);
+      ctx.lineTo(14, cy + 6);
+      ctx.stroke();
+
+      this.drawRoundedOsBox(ctx, 19, cy - 7, 16, 14, 2.5, null, "#FFFFFF", 1.6);
+      ctx.beginPath();
+      ctx.moveTo(27, cy - 7);
+      ctx.lineTo(27, cy - 11);
+      ctx.stroke();
+      ctx.fillStyle = "#FFDE00";
+      ctx.beginPath();
+      ctx.arc(23.5, cy + 1, 1.8, 0, Math.PI * 2);
+      ctx.arc(30.5, cy + 1, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // EdgeTX stylized wing / delta emblem
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.moveTo(11, cy + 7);
+      ctx.lineTo(23, cy - 9);
+      ctx.lineTo(27, cy - 9);
+      ctx.lineTo(18, cy + 7);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#FFDE00";
+      ctx.beginPath();
+      ctx.moveTo(21, cy + 7);
+      ctx.lineTo(29, cy - 5);
+      ctx.lineTo(35, cy + 7);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawEdgeTxClockRight(ctx, barH) {
+    ctx.save();
+    ctx.fillStyle = "#CFE8F7";
+    ctx.font = "600 10px Inter, system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText("Dec 27", 471, Math.round(barH * 0.41));
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "700 13.5px Inter, system-ui, sans-serif";
+    ctx.fillText("19:15", 471, Math.round(barH * 0.81));
+    ctx.restore();
+  }
+
+  drawEdgeTxRadioTabIcon(ctx, idx, cx, cy, active) {
+    ctx.save();
+    ctx.strokeStyle = active ? "#FFFFFF" : "rgba(255, 255, 255, 0.78)";
+    ctx.fillStyle = active ? "#FFFFFF" : "rgba(255, 255, 255, 0.78)";
+    ctx.lineWidth = 1.75;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (idx === 0) {
+      // 1. Tools (crossed wrench / screwdriver)
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, cy + 6);
+      ctx.lineTo(cx + 3, cy - 3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + 5, cy - 5, 3.6, 0.4, Math.PI * 1.65);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, cy - 6);
+      ctx.lineTo(cx + 6, cy + 6);
+      ctx.stroke();
+    } else if (idx === 1) {
+      // 2. SD Card
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, cy - 8);
+      ctx.lineTo(cx + 2, cy - 8);
+      ctx.lineTo(cx + 6, cy - 4);
+      ctx.lineTo(cx + 6, cy + 8);
+      ctx.lineTo(cx - 6, cy + 8);
+      ctx.closePath();
+      ctx.stroke();
+      for (let p = -3; p <= 1; p += 2) {
+        ctx.fillRect(cx + p - 0.6, cy - 6, 1.2, 3.5);
+      }
+    } else if (idx === 2) {
+      // 3. Radio Setup (transmitter silhouette)
+      this.drawRoundedOsBox(ctx, cx - 7, cy - 5, 14, 12, 2.2, null, ctx.strokeStyle, 1.6);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 5);
+      ctx.lineTo(cx, cy - 9);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx - 3.2, cy + 1, 1.7, 0, Math.PI * 2);
+      ctx.arc(cx + 3.2, cy + 1, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (idx === 3) {
+      // 4. Themes (2x2 color palette tiles)
+      this.drawRoundedOsBox(ctx, cx - 7, cy - 7, 6, 6, 1.2, null, ctx.strokeStyle, 1.5);
+      this.drawRoundedOsBox(ctx, cx + 1, cy - 7, 6, 6, 1.2, ctx.fillStyle, null);
+      this.drawRoundedOsBox(ctx, cx - 7, cy + 1, 6, 6, 1.2, null, ctx.strokeStyle, 1.5);
+      this.drawRoundedOsBox(ctx, cx + 1, cy + 1, 6, 6, 1.2, null, ctx.strokeStyle, 1.5);
+    } else if (idx === 4) {
+      // 5. Global Functions (sliders)
+      for (const [ry, kx] of [[-5, -2], [0, 3], [5, -3]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, cy + ry);
+        ctx.lineTo(cx + 7, cy + ry);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx + kx, cy + ry, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (idx === 5) {
+      // 6. Trainer (bidirectional link arrows)
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, cy - 3);
+      ctx.lineTo(cx + 6, cy - 3);
+      ctx.lineTo(cx + 3, cy - 6);
+      ctx.moveTo(cx + 7, cy + 3);
+      ctx.lineTo(cx - 6, cy + 3);
+      ctx.lineTo(cx - 3, cy + 6);
+      ctx.stroke();
+    } else if (idx === 6) {
+      // 7. Hardware (CPU / gear chip)
+      this.drawRoundedOsBox(ctx, cx - 5, cy - 5, 10, 10, 1.8, null, ctx.strokeStyle, 1.6);
+      for (const d of [-2.5, 2.5]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + d, cy - 8); ctx.lineTo(cx + d, cy - 5);
+        ctx.moveTo(cx + d, cy + 5); ctx.lineTo(cx + d, cy + 8);
+        ctx.moveTo(cx - 8, cy + d); ctx.lineTo(cx - 5, cy + d);
+        ctx.moveTo(cx + 5, cy + d); ctx.lineTo(cx + 8, cy + d);
+        ctx.stroke();
+      }
+    } else {
+      // 8. Version ('i' info circle)
+      ctx.beginPath();
+      ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillRect(cx - 1, cy - 1, 2, 5.5);
+      ctx.beginPath();
+      ctx.arc(cx, cy - 4, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  renderColorOsScreen(hbs) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+
+    // Official EdgeTX 2.10 Default Theme backdrop (COLOR_THEME_SECONDARY3)
+    ctx.fillStyle = "#E4EEF2";
     ctx.fillRect(0, 0, 480, 272);
 
     if (this.bootScreen === "home") {
-      // EdgeTX 2.11 Top Status Bar
-      ctx.fillStyle = "#171b22";
-      ctx.fillRect(0, 0, 480, 34);
-      ctx.fillStyle = "#262c37";
-      ctx.fillRect(0, 33, 480, 1);
+      // ---- Top Bar (#125E99 COLOR_THEME_SECONDARY1, 40px tall) ----
+      const barH = 40;
+      ctx.fillStyle = "#125E99";
+      ctx.fillRect(0, 0, 480, barH);
+      this.drawEdgeTxTopCorner(ctx, barH, false);
+      hbs.push({ index: 1, x: 0, y: 0, w: 52, h: barH, label: "SYS", target: "ETX_OPEN_TOOLS" });
 
-      // EdgeTX Menu / SYS badge
-      this.drawRoundedOsBox(ctx, 8, 5, 68, 24, 5, "#212733", "#384152");
-      ctx.fillStyle = "#d4ff3a";
-      ctx.font = "700 12px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("EdgeTX", 42, 17);
-      hbs.push({ index: 1, x: 8, y: 5, w: 68, h: 24, label: "SYS", target: "ETX_OPEN_TOOLS" });
-
-      // TX Battery + Voltage
-      this.drawRoundedOsBox(ctx, 88, 7, 86, 20, 4, "#13171d", "#2a313e");
-      this.drawRoundedOsBox(ctx, 93, 11, 24, 12, 2, "#0f241c", "#34d399");
-      ctx.fillStyle = "#34d399";
-      ctx.fillRect(95, 13, 18, 8);
-      ctx.fillRect(117, 14, 2, 6);
-      ctx.fillStyle = "#e5e7eb";
-      ctx.font = "600 11px Inter, system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("8.1V", 125, 17);
-
-      // Internal ELRS RF Pill
-      this.drawRoundedOsBox(ctx, 184, 7, 102, 20, 4, "#13221c", "#265c47");
-      ctx.fillStyle = "#34d399";
-      ctx.font = "700 11px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("ELRS 250Hz", 235, 17);
-
-      // Signal bars + Clock
-      for (let b = 0; b < 4; b++) {
-        const bh = 5 + b * 3;
-        ctx.fillStyle = b < 3 ? "#34d399" : "#3b4352";
-        ctx.fillRect(392 + b * 5, 23 - bh, 3, bh);
-      }
-      ctx.fillStyle = "#cbd5e1";
-      ctx.font = "600 12px ui-monospace, SFMono-Regular, monospace";
-      ctx.textAlign = "right";
-      ctx.fillText("19:15", 470, 17);
-
-      // Left Model Hero Card
-      this.drawRoundedOsBox(ctx, 14, 46, 258, 174, 8, "#151920", "#262c38");
-      ctx.fillStyle = "#d4ff3a";
-      ctx.fillRect(22, 56, 3, 28);
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "600 10px Inter, system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("ACTIVE MODEL", 32, 62);
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "700 20px Inter, system-ui, sans-serif";
-      ctx.fillText(this.modelName, 32, 80);
-
-      // Minimalist FPV Quad Silhouette Icon
-      const qx = 216, qy = 84;
-      ctx.strokeStyle = "#384252";
-      ctx.lineWidth = 2.2;
+      // Speaker volume widget
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.fillStyle = "#FFFFFF";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(qx - 18, qy - 16); ctx.lineTo(qx + 18, qy + 16);
-      ctx.moveTo(qx + 18, qy - 16); ctx.lineTo(qx - 18, qy + 16);
-      ctx.stroke();
-      for (const [dx, dy] of [[-18, -16], [18, -16], [-18, 16], [18, 16]]) {
+      ctx.moveTo(64, 17);
+      ctx.lineTo(68, 17);
+      ctx.lineTo(73, 13);
+      ctx.lineTo(73, 27);
+      ctx.lineTo(68, 23);
+      ctx.lineTo(64, 23);
+      ctx.closePath();
+      ctx.fill();
+      for (let a = 1; a <= 2; a++) {
         ctx.beginPath();
-        ctx.arc(qx + dx, qy + dy, 9, 0, Math.PI * 2);
-        ctx.strokeStyle = "#4b5568";
-        ctx.lineWidth = 1.6;
+        ctx.arc(73, 20, a * 3.8, -0.65, 0.65);
         ctx.stroke();
       }
-      this.drawRoundedOsBox(ctx, qx - 6, qy - 9, 12, 18, 3, "#262e3b", "#64748b");
 
-      // Flight Mode & Switch States
-      this.drawRoundedOsBox(ctx, 26, 108, 126, 24, 5, "#1b212b", "#323b4b");
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "600 11px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("ACRO  |  AIRMODE", 89, 120);
-
-      const swList = [
-        { k: "SA", v: "UP", ok: true },
-        { k: "SB", v: "MID", ok: false },
-        { k: "SC", v: "DN", ok: false },
-        { k: "SF", v: this.ch5Armed ? "ARM" : "SAFE", ok: !this.ch5Armed },
-      ];
-      swList.forEach((sw, i) => {
-        const sx = 26 + i * 59;
-        this.drawRoundedOsBox(ctx, sx, 146, 53, 36, 5, "#12151b", "#262c37");
-        ctx.fillStyle = "#64748b";
-        ctx.font = "700 10px Inter, system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(sw.k, sx + 26, 157);
-        ctx.fillStyle = sw.k === "SF" && this.ch5Armed ? "#fbbf24" : (sw.ok ? "#34d399" : "#cbd5e1");
-        ctx.font = "700 11px Inter, system-ui, sans-serif";
-        ctx.fillText(sw.v, sx + 26, 173);
-      });
-
-      ctx.fillStyle = "#64748b";
-      ctx.font = "500 11px Inter, system-ui, sans-serif";
+      // TX Battery widget + voltage
+      this.drawRoundedOsBox(ctx, 98, 13, 28, 14, 2, "rgba(12, 63, 102, 0.45)", "#FFFFFF", 1.5);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(126, 17, 2.2, 6);
+      ctx.fillStyle = "#41C353";
+      for (let c = 0; c < 4; c++) {
+        ctx.fillRect(101 + c * 5.8, 15.5, 4.4, 9);
+      }
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "700 12.5px Inter, system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText("Press SYS button to open EdgeTX Tools", 26, 204);
-
-      // Right Timers Card
-      this.drawRoundedOsBox(ctx, 282, 46, 184, 174, 8, "#151920", "#262c38");
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "600 10px Inter, system-ui, sans-serif";
-      ctx.fillText("FLIGHT TIMER 1", 296, 64);
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "700 34px ui-monospace, SFMono-Regular, monospace";
-      ctx.fillText("00:00", 296, 95);
-
-      ctx.fillStyle = "#242a35";
-      ctx.fillRect(296, 122, 156, 1);
-
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "600 10px Inter, system-ui, sans-serif";
-      ctx.fillText("SESSION TIMER 2", 296, 140);
-      ctx.fillStyle = "#cbd5e1";
-      ctx.font = "700 22px ui-monospace, SFMono-Regular, monospace";
-      ctx.fillText("00:00", 296, 165);
-
-      this.drawRoundedOsBox(ctx, 296, 186, 156, 22, 5, "#11181f", "#273242");
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "600 10px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(this.linkOffline ? "BP WI-FI: STANDBY" : "BP WI-FI: LINKED", 374, 197);
-
-      // Bottom Gimbal Trim Bars
-      const trims = ["RUD", "ELE", "THR", "AIL"];
-      trims.forEach((tr, i) => {
-        const tx = 14 + i * 116;
-        this.drawRoundedOsBox(ctx, tx, 232, 106, 26, 5, "#14181f", "#232934");
-        ctx.fillStyle = "#64748b";
-        ctx.font = "700 9px Inter, system-ui, sans-serif";
-        ctx.textAlign = "left";
-        ctx.fillText(tr, tx + 8, 245);
-        ctx.fillStyle = "#262d3a";
-        ctx.fillRect(tx + 34, 244, 62, 3);
-        ctx.fillStyle = "#d4ff3a";
-        ctx.fillRect(tx + 63, 240, 4, 11);
-      });
-    } else if (this.bootScreen === "tools") {
-      // EdgeTX 2.11 SYS -> TOOLS Menu
-      ctx.fillStyle = "#171b22";
-      ctx.fillRect(0, 0, 480, 36);
-      ctx.fillStyle = "#262c37";
-      ctx.fillRect(0, 35, 480, 1);
-
-      this.drawRoundedOsBox(ctx, 10, 6, 32, 24, 5, "#242b38", "#4b5568");
-      ctx.fillStyle = "#d4ff3a";
-      ctx.font = "700 12px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("SYS", 26, 18);
+      ctx.fillText("8.1V", 134, 20.5);
+      this.recordTextEntry(134, 13, 34, 14, "8.1V", 0, false);
 
-      ctx.fillStyle = "#f8fafc";
-      ctx.font = "700 16px Inter, system-ui, sans-serif";
+      // Internal RF / RSSI stepped bars widget
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(190, 27);
+      ctx.lineTo(190, 14);
+      ctx.moveTo(186, 15);
+      ctx.lineTo(190, 19);
+      ctx.lineTo(194, 15);
+      ctx.stroke();
+      for (let b = 0; b < 5; b++) {
+        const bh = 4 + b * 2.6;
+        ctx.fillStyle = !this.linkOffline || b < 3 ? "#FFFFFF" : "rgba(255, 255, 255, 0.32)";
+        ctx.fillRect(198 + b * 4.5, 27 - bh, 3, bh);
+      }
+
+      this.drawEdgeTxClockRight(ctx, barH);
+
+      // ---- EdgeTX Main View Sliders & Gimbal Trim Bars ----
+      // Outer vertical LS & RS sliders
+      for (const sx of [5, 472]) {
+        ctx.fillStyle = "#B8CCD9";
+        ctx.fillRect(sx, 54, 3, 162);
+        ctx.fillStyle = "#125E99";
+        ctx.fillRect(sx - 1, 134, 5, 2);
+        this.drawRoundedOsBox(ctx, sx - 2, 130, 7, 10, 2, "#125E99", "#0C3F66", 1);
+      }
+      // Vertical Ele (left) & Thr (right) trims
+      for (const tx of [16, 456]) {
+        this.drawRoundedOsBox(ctx, tx, 52, 8, 166, 3, "#C6D8E4", "#A4BDCE", 1);
+        ctx.fillStyle = "#7D9CB2";
+        ctx.fillRect(tx + 1, 134.5, 6, 1);
+        this.drawRoundedOsBox(ctx, tx - 2, 126, 12, 18, 3, "#125E99", "#0C3F66", 1);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(tx + 1, 134.5, 6, 1.5);
+      }
+      // Horizontal Rud (bottom-left) & Ail (bottom-right) trims
+      for (const hx of [34, 304]) {
+        this.drawRoundedOsBox(ctx, hx, 254, 142, 8, 3, "#C6D8E4", "#A4BDCE", 1);
+        const midX = hx + 71;
+        ctx.fillStyle = "#7D9CB2";
+        ctx.fillRect(midX - 0.5, 255, 1, 6);
+        this.drawRoundedOsBox(ctx, midX - 9, 252, 18, 12, 3, "#125E99", "#0C3F66", 1);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(midX - 0.75, 255, 1.5, 6);
+      }
+      // Center S1 / S2 pot tracks + main view page indicator dot
+      for (const px of [192, 248]) {
+        ctx.fillStyle = "#B8CCD9";
+        ctx.fillRect(px, 256.5, 40, 3);
+        this.drawRoundedOsBox(ctx, px + 16, 254, 8, 8, 2, "#125E99", null);
+      }
+      ctx.fillStyle = "#125E99";
+      ctx.beginPath();
+      ctx.arc(235, 245, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#A7C0D0";
+      ctx.beginPath();
+      ctx.arc(245, 245, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ---- Left Column: Model Header, Quad Graphic & 8-Switch Grid ----
+      ctx.fillStyle = "#000000";
+      ctx.font = "700 19px Inter, system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText("TOOLS", 52, 19);
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(this.modelName, 38, 66);
+      this.recordTextEntry(38, 49, 175, 20, this.modelName, 0, false);
 
-      this.drawRoundedOsBox(ctx, 412, 7, 56, 22, 5, "#1e2430", "#333c4d");
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "700 11px ui-monospace, SFMono-Regular, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText("1 / 7", 440, 18);
+      ctx.fillStyle = "#125E99";
+      ctx.font = "700 11.5px Inter, system-ui, sans-serif";
+      ctx.fillText("FM0: ACRO", 38, 82);
+      this.recordTextEntry(38, 71, 90, 13, "FM0: ACRO", 0, false);
 
-      const items = this.getToolsCatalog();
-      if (this.toolsSelIdx >= items.length) this.toolsSelIdx = 0;
-      items.slice(0, 5).forEach((item, idx) => {
-        const ry = 44 + idx * 41;
-        const sel = idx === this.toolsSelIdx;
-        const isSlap = item.name.startsWith("SlapRF_");
-        this.drawRoundedOsBox(
-          ctx,
-          12,
-          ry,
-          456,
-          36,
-          6,
-          sel ? "#202733" : "#151920",
-          sel ? "#d4ff3a" : "#262c38"
-        );
-        if (sel) {
-          ctx.fillStyle = "#d4ff3a";
-          ctx.fillRect(18, ry + 7, 3, 22);
+      // Model preview card (/IMAGES/whoop.png style)
+      this.drawRoundedOsBox(ctx, 38, 90, 190, 84, 5, "rgba(255, 255, 255, 0.72)", "#BBD0DE", 1);
+      const qx = 133;
+      const qy = 132;
+      ctx.save();
+      ctx.strokeStyle = "#48657A";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(qx - 23, qy - 19); ctx.lineTo(qx + 23, qy + 19);
+      ctx.moveTo(qx + 23, qy - 19); ctx.lineTo(qx - 23, qy + 19);
+      ctx.stroke();
+      for (const [dx, dy] of [[-24, -19], [24, -19], [-24, 19], [24, 19]]) {
+        ctx.beginPath();
+        ctx.arc(qx + dx, qy + dy, 15, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(18, 94, 153, 0.08)";
+        ctx.fill();
+        ctx.strokeStyle = "#125E99";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(qx + dx, qy + dy, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = "#0C3F66";
+        ctx.fill();
+      }
+      this.drawRoundedOsBox(ctx, qx - 9, qy - 13, 18, 26, 6, "#125E99", "#0C3F66", 1.4);
+      ctx.fillStyle = "#FFDE00";
+      ctx.beginPath();
+      ctx.moveTo(qx, qy - 9);
+      ctx.lineTo(qx - 4, qy - 2);
+      ctx.lineTo(qx + 4, qy - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 8-Switch state matrix (SA..SH) reflecting live SF CH5 Arm state
+      this.drawRoundedOsBox(ctx, 38, 180, 190, 56, 5, "rgba(255, 255, 255, 0.72)", "#BBD0DE", 1);
+      const swStates = [
+        { k: "SA", dir: "\u2191", hi: false },
+        { k: "SB", dir: "-", hi: false },
+        { k: "SC", dir: "\u2193", hi: false },
+        { k: "SD", dir: "\u2191", hi: false },
+        { k: "SE", dir: "\u2191", hi: false },
+        { k: "SF", dir: this.ch5Armed ? "\u2193" : "\u2191", hi: Boolean(this.ch5Armed) },
+        { k: "SG", dir: "-", hi: false },
+        { k: "SH", dir: "\u2191", hi: false },
+      ];
+      swStates.forEach((sw, i) => {
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const sx = 45 + col * 45;
+        const sy = 186 + row * 24;
+        if (sw.hi) {
+          this.drawRoundedOsBox(ctx, sx - 2, sy - 1, 40, 20, 3, "#125E99", null);
         }
-        // Lua script badge
-        this.drawRoundedOsBox(
-          ctx,
-          28,
-          ry + 8,
-          38,
-          20,
-          4,
-          isSlap ? "#182112" : "#1c222d",
-          isSlap ? "#6e8529" : "#323b4b"
-        );
-        ctx.fillStyle = isSlap ? "#d4ff3a" : "#94a3b8";
-        ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
+        ctx.fillStyle = sw.hi ? "#FFDE00" : "#1D3647";
+        ctx.font = "700 11.5px Inter, system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("LUA", 47, ry + 18);
-
-        ctx.fillStyle = sel ? "#ffffff" : "#e2e8f0";
-        ctx.font = `${sel ? "700" : "600"} 14px Inter, system-ui, sans-serif`;
-        ctx.textAlign = "left";
-        ctx.fillText(item.title, 78, ry + 18);
-
-        hbs.push({
-          index: idx + 1,
-          x: 12,
-          y: ry,
-          w: 456,
-          h: 36,
-          label: item.title,
-          target: `TOOL_${item.name}`,
-          item,
-        });
+        ctx.textBaseline = "middle";
+        ctx.fillText(`${sw.k}${sw.dir}`, sx + 18, sy + 9);
       });
 
-      ctx.fillStyle = "#161a21";
-      ctx.fillRect(0, 250, 480, 22);
-      ctx.fillStyle = "#252b36";
-      ctx.fillRect(0, 250, 480, 1);
-      ctx.fillStyle = "#7c8698";
-      ctx.font = "500 11px Inter, system-ui, sans-serif";
+      // ---- Right Column: Authentic EdgeTX Timer 1, Timer 2 & Telemetry Widgets ----
+      const drawTimerCard = (y, h, title, valStr, valFont) => {
+        this.drawRoundedOsBox(ctx, 240, y, 202, h, 5, "#FFFFFF", "#BBD0DE", 1);
+        ctx.save();
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(240, y, 202, 20, [5, 5, 0, 0]);
+        } else {
+          ctx.rect(240, y, 202, 20);
+        }
+        ctx.fillStyle = "#125E99";
+        ctx.fill();
+        ctx.restore();
+
+        // Stopwatch glyph
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(252, y + 10.5, 5, 0, Math.PI * 2);
+        ctx.moveTo(252, y + 10.5);
+        ctx.lineTo(252, y + 7.5);
+        ctx.moveTo(252, y + 10.5);
+        ctx.lineTo(254.5, y + 10.5);
+        ctx.stroke();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "700 11px Inter, system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(title, 262, y + 10.5);
+
+        ctx.fillStyle = "#000000";
+        ctx.font = valFont;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(valStr, 432, y + 20 + (h - 20) * 0.52);
+      };
+
+      drawTimerCard(50, 72, "TMR1  Flight", "00:00", "700 31px ui-monospace, SFMono-Regular, Menlo, monospace");
+      drawTimerCard(130, 66, "TMR2  Session", "00:00", "700 26px ui-monospace, SFMono-Regular, Menlo, monospace");
+
+      // Bottom-right ELRS Telemetry Widget
+      this.drawRoundedOsBox(ctx, 240, 204, 202, 32, 5, "rgba(255, 255, 255, 0.78)", "#BBD0DE", 1);
+      ctx.fillStyle = "#125E99";
+      ctx.font = "700 10.5px Inter, system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText("Select a radio tool to launch  |  RTN returns to Model screen", 12, 261);
+      ctx.textBaseline = "middle";
+      ctx.fillText("ELRS 250Hz", 250, 220);
+      ctx.fillStyle = "#000000";
+      ctx.font = "700 11.5px Inter, system-ui, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(this.ch5Armed ? "ARMED · 100%" : "RQly 100%", 432, 220);
+      return;
     }
 
-    ctx.restore();
+    // ---- EdgeTX 2.10 SYS -> Tools Screen (TabsGroupHeader + 3-Column ToolButton Grid) ----
+    const hdrH = 44;
+    ctx.fillStyle = "#125E99";
+    ctx.fillRect(0, 0, 480, hdrH);
+    this.drawEdgeTxTopCorner(ctx, hdrH, true);
+    hbs.push({ index: 1, x: 0, y: 0, w: 52, h: hdrH, label: "BACK", target: "ETX_TOOLS_BACK" });
+
+    // 8 Radio Menu Icon Tabs (Tools active at tab 0 with #FFDE00 underline)
+    const tabStart = 54;
+    const tabW = 42;
+    for (let t = 0; t < 8; t++) {
+      const tx = tabStart + t * tabW;
+      const isAct = t === 0;
+      if (isAct) {
+        ctx.fillStyle = "#1A70B5";
+        ctx.fillRect(tx, 0, tabW, hdrH);
+        ctx.fillStyle = "#FFDE00";
+        ctx.fillRect(tx, hdrH - 3, tabW, 3);
+      }
+      this.drawEdgeTxRadioTabIcon(ctx, t, tx + tabW * 0.5, hdrH * 0.5 - 1, isAct);
+    }
+
+    this.drawEdgeTxClockRight(ctx, hdrH);
+
+    // Sub-header title strip ("Tools")
+    ctx.fillStyle = "#D5E3EC";
+    ctx.fillRect(0, hdrH, 480, 24);
+    ctx.fillStyle = "#BCCFDB";
+    ctx.fillRect(0, hdrH + 23, 480, 1);
+    ctx.fillStyle = "#000000";
+    ctx.font = "700 13px Inter, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Tools", 12, hdrH + 12);
+    this.recordTextEntry(12, hdrH + 4, 48, 16, "Tools", 0, false);
+
+    if (this.toolsNotice) {
+      ctx.fillStyle = "#0C3F66";
+      ctx.font = "600 11.5px Inter, system-ui, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(this.toolsNotice, 468, hdrH + 12);
+    }
+
+    // 3-Column ToolButton Grid (radio/src/gui/colorlcd/radio_tools.cpp)
+    const items = this.getToolsCatalog();
+    if (this.toolsSelIdx >= items.length) this.toolsSelIdx = 0;
+    if (this.toolsSelIdx < 0) this.toolsSelIdx = 0;
+
+    const cols = 3;
+    const visRows = 3;
+    const selRow = Math.floor(this.toolsSelIdx / cols);
+    const totalRows = Math.max(1, Math.ceil(items.length / cols));
+    if (selRow < this.toolsColorScrollRow) this.toolsColorScrollRow = selRow;
+    if (selRow >= this.toolsColorScrollRow + visRows) this.toolsColorScrollRow = selRow - visRows + 1;
+    this.toolsColorScrollRow = Math.max(0, Math.min(this.toolsColorScrollRow, Math.max(0, totalRows - visRows)));
+
+    const padX = 10;
+    const gapX = 11;
+    const colW = 146; // 10 + 146 + 11 + 146 + 11 + 146 = 470
+    const startY = 77;
+    const rowH = 54;
+    const gapY = 10;
+
+    for (let r = 0; r < visRows; r++) {
+      const absRow = this.toolsColorScrollRow + r;
+      for (let c = 0; c < cols; c++) {
+        const idx = absRow * cols + c;
+        if (idx >= items.length) break;
+        const item = items[idx];
+        const bx = padX + c * (colW + gapX);
+        const by = startY + r * (rowH + gapY);
+        const sel = idx === this.toolsSelIdx;
+
+        // Subtle button drop shadow
+        this.drawRoundedOsBox(ctx, bx, by + 1.5, colW, rowH, 6, "rgba(12, 63, 102, 0.10)", null);
+        // ToolButton card (#FFFFFF unfocused vs #14A1E5 COLOR_THEME_FOCUS focused)
+        this.drawRoundedOsBox(
+          ctx,
+          bx,
+          by,
+          colW,
+          rowH,
+          6,
+          sel ? "#14A1E5" : "#FFFFFF",
+          sel ? "#0C3F66" : "#BDCDDA",
+          sel ? 2 : 1.25
+        );
+
+        ctx.fillStyle = sel ? "#FFFFFF" : "#000000";
+        ctx.font = `${sel ? "700" : "500"} 13.5px Inter, system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        // Wrap onto 2 centered lines if wider than button interior
+        const maxTextW = colW - 16;
+        const fullW = ctx.measureText(item.title).width;
+        if (fullW <= maxTextW || !item.title.includes(" ")) {
+          ctx.fillText(item.title, bx + colW * 0.5, by + rowH * 0.5);
+        } else {
+          const words = item.title.split(/\s+/);
+          let line1 = words[0];
+          let splitAt = 1;
+          for (let wIdx = 1; wIdx < words.length; wIdx++) {
+            const cand = `${line1} ${words[wIdx]}`;
+            if (ctx.measureText(cand).width <= maxTextW) {
+              line1 = cand;
+              splitAt = wIdx + 1;
+            } else {
+              break;
+            }
+          }
+          const line2 = words.slice(splitAt).join(" ");
+          if (line2) {
+            ctx.fillText(line1, bx + colW * 0.5, by + rowH * 0.5 - 8.5);
+            ctx.fillText(line2, bx + colW * 0.5, by + rowH * 0.5 + 8.5);
+          } else {
+            ctx.fillText(line1, bx + colW * 0.5, by + rowH * 0.5);
+          }
+        }
+
+        this.recordTextEntry(bx + 6, by + 18, colW - 12, 18, item.title, 0, sel);
+        hbs.push({
+          index: idx + 2,
+          x: bx,
+          y: by,
+          w: colW,
+          h: rowH,
+          label: item.title,
+          target: `TOOL_${item.name}`,
+          toolIdx: idx,
+          item,
+        });
+      }
+    }
+
+    // Right scrollbar if > 9 tools
+    if (totalRows > visRows) {
+      const trackY = startY;
+      const trackH = visRows * rowH + (visRows - 1) * gapY;
+      this.drawRoundedOsBox(ctx, 474, trackY, 3, trackH, 1.5, "#C5D6E2", null);
+      const th = Math.max(18, Math.round((trackH * visRows) / totalRows));
+      const ty = trackY + Math.round(((trackH - th) * this.toolsColorScrollRow) / (totalRows - visRows));
+      this.drawRoundedOsBox(ctx, 474, ty, 3, th, 1.5, "#125E99", null);
+    }
+  }
+
+  renderMonoOsScreen() {
+    const { width } = this.getDimensions();
+    if (!this.monoFb) {
+      this.monoFb = new Uint8Array(width * 64);
+    }
+    this.monoFb.fill(0);
+
+    if (this.bootScreen === "home") {
+      // ---- EdgeTX 128x64 / 212x64 Main View (radio/src/gui/128x64/view_main.cpp) ----
+      this.monoDrawText(10, 1, this.modelName, FLAG_MONO_BOLD);
+
+      // TX Battery outline + fill + voltage + stepped RSSI antenna bars
+      const bx = width - 42;
+      this.monoDrawRect(bx, 1, 14, 7, FLAG_FORCE, 1);
+      this.monoFillRect(bx + 14, 3, 1, 3, FLAG_FORCE, true);
+      this.monoFillRect(bx + 2, 3, 9, 3, FLAG_FORCE, true);
+      this.monoDrawText(bx + 17, 2, "8.1V", FLAG_SMLSIZE);
+      for (let b = 0; b < 4; b++) {
+        const bh = 2 + b * 2;
+        if (!this.linkOffline || b < 2) {
+          this.monoFillRect(width - 9 + b * 2, 8 - bh, 1, bh, FLAG_FORCE, true);
+        }
+      }
+      this.monoDrawLine(10, 9, width - 11, 9, PATTERN_DOTTED, FLAG_FORCE);
+
+      // Vertical Ele (left) & Thr (right) gimbal trim bars
+      for (const vx of [3, width - 4]) {
+        this.monoDrawLine(vx, 12, vx, 53, PATTERN_SOLID, FLAG_FORCE);
+        this.monoDrawLine(vx - 2, 32, vx + 2, 32, PATTERN_SOLID, FLAG_FORCE);
+        this.monoFillRect(vx - 2, 31, 5, 3, FLAG_FORCE, true);
+        this.monoSetPixel(vx, 32, 0);
+      }
+
+      // Horizontal Rud (bottom-left) & Ail (bottom-right) gimbal trim bars + bottom clock
+      const hSpan = Math.min(44, Math.floor((width - 48) / 2));
+      for (const hx of [10, width - 10 - hSpan]) {
+        const midX = hx + Math.floor(hSpan / 2);
+        this.monoDrawLine(hx, 60, hx + hSpan, 60, PATTERN_SOLID, FLAG_FORCE);
+        this.monoDrawLine(midX, 58, midX, 62, PATTERN_SOLID, FLAG_FORCE);
+        this.monoFillRect(midX - 1, 58, 3, 5, FLAG_FORCE, true);
+        this.monoSetPixel(midX, 60, 0);
+      }
+      this.monoDrawText(Math.floor(width / 2), 57, "19:15", FLAG_SMLSIZE | FLAG_CENTER);
+
+      // Switch state rows (SA..SF) + Flight Mode
+      this.monoDrawText(11, 13, "SA^", FLAG_SMLSIZE);
+      this.monoDrawText(30, 13, "SB-", FLAG_SMLSIZE);
+      this.monoDrawText(49, 13, "SCv", FLAG_SMLSIZE);
+      this.monoDrawText(11, 22, "SD^", FLAG_SMLSIZE);
+      this.monoDrawText(30, 22, "SE^", FLAG_SMLSIZE);
+      this.monoDrawText(49, 22, this.ch5Armed ? "SFv" : "SF^", FLAG_SMLSIZE | (this.ch5Armed ? FLAG_INVERS : 0));
+
+      this.monoDrawText(11, 33, "FM0 ACRO", FLAG_SMLSIZE);
+      this.monoDrawText(11, 43, "ELRS 250Hz", FLAG_SMLSIZE);
+
+      // Right Timer 1 (authentic 10x14 DBLSIZE digits) + Timer 2
+      this.monoDrawText(width - 11, 12, "TMR1", FLAG_SMLSIZE | FLAG_RIGHT);
+      this.monoDrawText(width - 10, 20, "00:00", FLAG_DBLSIZE | FLAG_RIGHT);
+      this.monoDrawText(width - 11, 43, "TMR2 00:00", FLAG_SMLSIZE | FLAG_RIGHT);
+
+      this.flushMonoFramebuffer();
+      return;
+    }
+
+    // ---- EdgeTX 128x64 / 212x64 SYS -> TOOLS Menu (radio/src/gui/128x64/menu_radio_tools.cpp) ----
+    const items = this.getToolsCatalog();
+    if (this.toolsSelIdx >= items.length) this.toolsSelIdx = 0;
+    if (this.toolsSelIdx < 0) this.toolsSelIdx = 0;
+
+    // 9px inverted top header bar: TOOLS on left, 1/7 on right
+    this.monoFillRect(0, 0, width, 9, FLAG_FORCE, true);
+    if (this.toolsNotice) {
+      this.monoDrawText(2, 2, this.toolsNotice.slice(0, Math.floor((width - 4) / 5)), FLAG_SMLSIZE | FLAG_INVERS);
+    } else {
+      this.monoDrawText(1, 1, "TOOLS", FLAG_INVERS);
+      this.monoDrawText(width - 2, 2, "1/7", FLAG_SMLSIZE | FLAG_INVERS | FLAG_RIGHT);
+    }
+
+    const visRows = 6;
+    if (this.toolsSelIdx < this.toolsMonoScroll) {
+      this.toolsMonoScroll = this.toolsSelIdx;
+    } else if (this.toolsSelIdx >= this.toolsMonoScroll + visRows) {
+      this.toolsMonoScroll = this.toolsSelIdx - visRows + 1;
+    }
+    const maxScroll = Math.max(0, items.length - visRows);
+    this.toolsMonoScroll = Math.max(0, Math.min(this.toolsMonoScroll, maxScroll));
+
+    const rowRightPad = items.length > visRows ? 5 : 1;
+    for (let r = 0; r < Math.min(visRows, items.length); r++) {
+      const idx = this.toolsMonoScroll + r;
+      const item = items[idx];
+      if (!item) break;
+      const ry = 10 + r * 9;
+      const sel = idx === this.toolsSelIdx;
+      if (sel) {
+        this.monoFillRect(0, ry, width - rowRightPad, 9, FLAG_FORCE, true);
+      }
+      this.monoDrawText(2, ry + 1, item.title, sel ? FLAG_INVERS : 0);
+    }
+
+    // Right-edge dotted EdgeTX scrollbar
+    if (items.length > visRows) {
+      const sbX = width - 2;
+      this.monoDrawLine(sbX, 10, sbX, 62, PATTERN_DOTTED, FLAG_FORCE);
+      const trackH = 53;
+      const th = Math.max(7, Math.floor((trackH * visRows) / items.length));
+      const ty = 10 + Math.floor(((trackH - th) * this.toolsMonoScroll) / maxScroll);
+      this.monoFillRect(sbX - 1, ty, 2, th, FLAG_FORCE, true);
+    }
+
+    this.flushMonoFramebuffer();
+  }
+
+  renderOsScreen() {
+    if (!this.ctx || !this.canvas) return;
+    this.textLayer = [];
+    this.textSeq = 0;
+    const { isColor } = this.getDimensions();
+    const hbs = [];
+    if (isColor) {
+      this.ctx.save();
+      this.renderColorOsScreen(hbs);
+      this.ctx.restore();
+    } else {
+      this.renderMonoOsScreen();
+    }
     this.osButtons = hbs;
     this.currentHitboxes = hbs;
-    const sig = hbs.map((b) => `${b.target}:${b.x},${b.y}`).join("|") + `@${this.bootScreen}:${this.toolsSelIdx}`;
+    const sig = hbs.map((b) => `${b.target}:${b.x},${b.y}`).join("|") + `@${this.bootScreen}:${this.toolsSelIdx}:${isColor ? "c" : "m"}`;
     if (sig !== this.lastHitboxSig) {
       this.lastHitboxSig = sig;
       if (this.onHitboxesChanged) this.onHitboxesChanged(hbs);
@@ -1080,8 +1757,12 @@ export class VirtualEdgeTXHandsetVM {
           if (touch.x >= b.x && touch.x <= b.x + b.w && touch.y >= b.y && touch.y <= b.y + b.h) {
             if (b.target === "ETX_OPEN_TOOLS") {
               this.pressSysKey();
+            } else if (b.target === "ETX_TOOLS_BACK") {
+              playWebBeep(960, 28, this.soundMuted);
+              this.bootScreen = "home";
+              this.renderOsScreen();
             } else if (b.item) {
-              this.toolsSelIdx = i;
+              this.toolsSelIdx = typeof b.toolIdx === "number" ? b.toolIdx : 0;
               this.renderOsScreen();
               this.launchToolFromMenu(b.item);
             }
@@ -1090,12 +1771,12 @@ export class VirtualEdgeTXHandsetVM {
         }
       } else if (this.bootScreen === "tools") {
         const items = this.getToolsCatalog();
-        if (event === EDGETX_EVENTS.VIRTUAL_NEXT && items.length > 0) {
-          this.toolsSelIdx = (this.toolsSelIdx + 1) % Math.min(5, items.length);
+        const n = items.length;
+        if (event === EDGETX_EVENTS.VIRTUAL_NEXT && n > 0) {
+          this.toolsSelIdx = (this.toolsSelIdx + 1) % n;
           playWebBeep(1100, 18, this.soundMuted);
           this.renderOsScreen();
-        } else if (event === EDGETX_EVENTS.VIRTUAL_PREV && items.length > 0) {
-          const n = Math.min(5, items.length);
+        } else if (event === EDGETX_EVENTS.VIRTUAL_PREV && n > 0) {
           this.toolsSelIdx = (this.toolsSelIdx - 1 + n) % n;
           playWebBeep(1100, 18, this.soundMuted);
           this.renderOsScreen();
@@ -1106,8 +1787,6 @@ export class VirtualEdgeTXHandsetVM {
           this.bootScreen = "home";
           this.renderOsScreen();
         }
-      } else if (this.bootScreen === "home" && event === EDGETX_EVENTS.VIRTUAL_ENTER) {
-        this.pressSysKey();
       }
       return;
     }
@@ -1251,6 +1930,7 @@ export class VirtualEdgeTXHandsetVM {
     if (this.linkTimer !== null) { window.clearInterval(this.linkTimer); this.linkTimer = null; }
     if (this.bpScanTimer !== null) { clearTimeout(this.bpScanTimer); this.bpScanTimer = null; }
     if (this.bpJoinTimer !== null) { clearTimeout(this.bpJoinTimer); this.bpJoinTimer = null; }
+    if (this.toolsNoticeTimer !== null) { clearTimeout(this.toolsNoticeTimer); this.toolsNoticeTimer = null; }
   }
 
   dispose() {
@@ -1261,8 +1941,21 @@ export class VirtualEdgeTXHandsetVM {
     this.L = null;
   }
 
+  suspendRenderFor(ms: number) {
+    const dur = Math.max(0, Number(ms) || 0);
+    if (dur <= 0) return;
+    this.transitionUntilMs = this.nowMs() + dur;
+    window.setTimeout(() => {
+      if (this.nowMs() >= this.transitionUntilMs) {
+        this.transitionUntilMs = 0;
+        this.scheduleImmediateStep();
+      }
+    }, dur + 16);
+  }
+
   stepFrame() {
     if (!this.scriptLoaded || !this.L || !this.fg || this.paused) return;
+    if (this.transitionUntilMs > 0 && this.nowMs() < this.transitionUntilMs && this.eventQueue.length === 0) return;
     const { lua, to_jsstring } = this.fg;
     const { isColor } = this.getDimensions();
 
@@ -1335,6 +2028,11 @@ export class VirtualEdgeTXHandsetVM {
       const rawHb = lua.lua_tostring(this.L, -1);
       const hbStr = isColor && rawHb ? to_jsstring(rawHb) : "";
       lua.lua_pop(this.L, 1);
+      if (this.exitedToOs) {
+        this.exitedToOs = false;
+        this.exitAppToTools();
+        return;
+      }
       this.stats.renders++;
 
       if (!isColor) {
@@ -1454,6 +2152,13 @@ export class VirtualEdgeTXHandsetVM {
         this.linkOffline = false;
         if (this.onLinkStateChanged) this.onLinkStateChanged(false);
       }
+      if (this.onBackpackStateChanged) {
+        this.onBackpackStateChanged({
+          wifiConnected: true,
+          elrsUidSynced: Boolean(this.bpElrsUidSynced),
+          uidHex: String(this.uidHex || ""),
+        });
+      }
       void this.pollBackendFrame().then(() => {
         this.enqueueWifiScanPacket(0);
         this.enqueueLocalLinkPacket();
@@ -1477,7 +2182,7 @@ export class VirtualEdgeTXHandsetVM {
   }
 
   enqueueLocalLinkPacket() {
-    const pkt = new Uint8Array(43);
+    const pkt = new Uint8Array(47);
     pkt[0] = 0x53; // 'S'
     pkt[1] = 0x10; // PAGE_BP_LINK
     pkt[2] = this.bpApActive ? 2 : this.bpWifiState;
@@ -1514,6 +2219,10 @@ export class VirtualEdgeTXHandsetVM {
       }
       pkt[42] = 0x55;
     }
+    const suf = this.getBpMacSuffixHex();
+    pkt[44] = parseInt(suf.slice(0, 2), 16) & 0xff;
+    pkt[45] = parseInt(suf.slice(2, 4), 16) & 0xff;
+    pkt[46] = 0xa5;
     this.enqueueLocalCrsfPayload(pkt);
   }
 
@@ -1582,6 +2291,25 @@ export class VirtualEdgeTXHandsetVM {
       if (arg0 === 1) {
         this.bpSavedView = !this.bpSavedView;
         this.enqueueWifiScanPacket(0);
+      } else if (arg0 === 2) {
+        this.bpSavedView = false;
+        if (!this.bpApActive && this.bpWifiState !== 1 && !this.bpConnecting && !this.linkOffline) {
+          this.bpScanning = true;
+          this.enqueueLocalLinkPacket();
+          if (this.bpScanTimer) clearTimeout(this.bpScanTimer);
+          this.bpScanTimer = setTimeout(() => {
+            this.bpScanning = false;
+            const match = this.bpWifiCatalog.find((c) => this.bpSavedNets.some((s) => s.ssid === c.ssid));
+            if (match && !this.bpApActive && this.bpWifiState !== 1 && !this.linkOffline) {
+              const sv = this.bpSavedNets.find((s) => s.ssid === match.ssid);
+              this.simulateBackpackWifiConnect(match.ssid, sv ? sv.pass || "" : "", Boolean(match.secured), false);
+            } else {
+              this.enqueueLocalLinkPacket();
+            }
+          }, 450);
+        } else {
+          this.enqueueLocalLinkPacket();
+        }
       } else {
         this.bpSavedView = false;
         this.bpScanning = true;
@@ -1745,15 +2473,28 @@ export class VirtualEdgeTXHandsetVM {
       return true;
     }
     if (cmd === 0x0c) {
-      // CMD_BP_SET_PHRASE: hash ELRS binding phrase locally via MD5 and mark UID synced
+      // CMD_BP_SET_PHRASE: arg0=1 sets raw 12-char hex UID (from ELRS 4.1 MSP 0x7A/0x7B), arg0=0 hashes binding phrase via MD5
       this.bpAckSeq = seq;
       const phrase = this.extractAsciiFromPayload(payload, 6).trim();
-      if (phrase) {
+      if (arg0 === 1 && /^[0-9a-fA-F]{12}$/.test(phrase)) {
+        const b0 = (parseInt(phrase.slice(0, 2), 16) & 0xfe).toString(16).padStart(2, "0").toUpperCase();
+        this.uidHex = b0 + phrase.slice(2, 12).toUpperCase();
+        this.bpElrsUidSynced = true;
+        this.cachedServerFrame = null;
+      } else if (arg0 !== 1 && phrase) {
         this.uidHex = deriveElrsUidHex(phrase);
         this.bpElrsUidSynced = true;
         this.cachedServerFrame = null;
       }
       this.enqueueLocalLinkPacket();
+      if (this.onBackpackStateChanged) {
+        this.onBackpackStateChanged({
+          wifiConnected: this.bpWifiState === 1,
+          elrsUidSynced: Boolean(this.bpElrsUidSynced),
+          uidHex: String(this.uidHex || ""),
+          phrase: arg0 !== 1 && phrase ? phrase : undefined,
+        });
+      }
       if (!this.linkOffline) {
         void this.pollBackendFrame();
       }
@@ -1763,6 +2504,12 @@ export class VirtualEdgeTXHandsetVM {
       // CMD_BP_STOP_AP: turn off SoftAP mode and resume normal STA connection
       this.bpAckSeq = seq;
       this.setBackpackApMode(false);
+      return true;
+    }
+    if (cmd === 0x0e) {
+      // CMD_BP_START_AP: start SoftAP hotspot mode directly from SlapRF Link Lua
+      this.bpAckSeq = seq;
+      this.setBackpackApMode(true);
       return true;
     }
     return false;
@@ -1822,11 +2569,25 @@ export class VirtualEdgeTXHandsetVM {
   }
 
   handleLuaCrsfPush(cmdType, bytes) {
+    // Emulate ExpressLRS 4.1+ official passive UID query (CRSF_FRAMETYPE_MSP_REQ 0x7A -> MSP_ELRS_RXTX_CONFIG 0x2D subcmd 0x00)
+    if (cmdType === 0x7a && bytes.length >= 6 && bytes[0] === 0xee && bytes[4] === 0x2d && bytes[5] === 0x00) {
+      if (this.simElrs4UidHex && /^[0-9a-fA-F]{12}$/.test(this.simElrs4UidHex)) {
+        const u = [];
+        for (let i = 0; i < 6; i++) u.push(parseInt(this.simElrs4UidHex.slice(i * 2, i * 2 + 2), 16));
+        u[0] &= 0xfe;
+        let mspCrc = 7 ^ 0x2d ^ 0x00;
+        for (let i = 0; i < 6; i++) mspCrc ^= u[i];
+        this.crsfRxQueue.push({ cmd: 0x7b, data: [0xea, 0xee, 0x30, 7, 0x2d, 0x00, ...u, mspCrc] });
+        this.scheduleImmediateStep();
+      }
+      return true;
+    }
     // Emulate Main ELRS TX (0xEE) CRSF parameter discovery + Bind trigger for SYNC FROM RADIO
     if (cmdType === 0x2c && bytes.length >= 4 && bytes[0] === 0xee) {
       const fieldId = bytes[2];
       if (fieldId === 14) {
         this.crsfRxQueue.push({ cmd: 0x2b, data: [0xea, 0xee, 14, 0, 0, 13, 66, 105, 110, 100, 0] });
+        this.scheduleImmediateStep();
       }
       return true;
     }
@@ -1836,6 +2597,13 @@ export class VirtualEdgeTXHandsetVM {
         this.bpElrsUidSynced = true;
         this.cachedServerFrame = null;
         this.enqueueLocalLinkPacket();
+        if (this.onBackpackStateChanged) {
+          this.onBackpackStateChanged({
+            wifiConnected: this.bpWifiState === 1,
+            elrsUidSynced: true,
+            uidHex: String(this.uidHex || ""),
+          });
+        }
         if (!this.linkOffline) {
           void this.pollBackendFrame();
         }
@@ -1879,7 +2647,7 @@ export class VirtualEdgeTXHandsetVM {
           pageChanged = true;
         }
       }
-      if (this.linkOffline || this.bpServerAuthRequired) {
+      if (this.linkOffline || this.bpApActive || this.bpServerAuthRequired) {
         this.enqueueLocalLinkPacket();
       } else if (pageChanged) {
         void this.pollBackendFrame();
@@ -1891,7 +2659,7 @@ export class VirtualEdgeTXHandsetVM {
       return true;
     }
 
-    if (!this.linkOffline) {
+    if (!this.linkOffline && !this.bpApActive) {
       const prev = this.pendingActionPromise || Promise.resolve();
       const next = prev.catch(() => {}).then(() => this.postActionFrame(payload));
       this.pendingActionPromise = next;
@@ -1902,6 +2670,7 @@ export class VirtualEdgeTXHandsetVM {
   buildHeaders(extra) {
     const h = Object.assign({}, extra || {});
     if (this.uidHex) h["X-SlapRF-UID"] = this.uidHex;
+    h["X-SlapRF-Host"] = this.getBpMdnsHost();
     if (this.bpAuthB64) h["Authorization"] = `Basic ${this.bpAuthB64}`;
     if (this.bpManualHost) {
       h["X-EdgeTX-Target"] = `http://${this.bpManualHost}:${this.bpServerPort}`;
@@ -1913,7 +2682,7 @@ export class VirtualEdgeTXHandsetVM {
   }
 
   async pollBackendFrame() {
-    if (this.httpInFlight || this.linkOffline) return;
+    if (this.httpInFlight || this.linkOffline || this.bpApActive) return;
     if (this.bpSimRequireAuth && !this.bpAuthB64) {
       this.bpServerAuthRequired = true;
       this.enqueueLocalLinkPacket();
@@ -1922,7 +2691,7 @@ export class VirtualEdgeTXHandsetVM {
     this.httpInFlight = true;
     try {
       const q = `p=0x${this.requestedPageId.toString(16)}&o=${this.requestedPageOffset}`;
-      const resp = await fetch(`/v1/radio/frame?${q}`, {
+      const resp = await simFetch(`/v1/radio/frame?${q}`, {
         method: "GET",
         headers: this.buildHeaders({ Accept: "application/octet-stream" }),
         cache: "no-store",
@@ -1945,7 +2714,7 @@ export class VirtualEdgeTXHandsetVM {
   }
 
   async postActionFrame(payload) {
-    if (this.linkOffline) return;
+    if (this.linkOffline || this.bpApActive) return;
     if (this.bpSimRequireAuth && !this.bpAuthB64) {
       this.bpServerAuthRequired = true;
       this.enqueueLocalLinkPacket();
@@ -1953,7 +2722,7 @@ export class VirtualEdgeTXHandsetVM {
     }
     try {
       const q = `p=0x${this.requestedPageId.toString(16)}&o=${this.requestedPageOffset}`;
-      const resp = await fetch(`/v1/radio:frame?${q}`, {
+      const resp = await simFetch(`/v1/radio:frame?${q}`, {
         method: "POST",
         headers: this.buildHeaders({
           "Content-Type": "application/octet-stream",
@@ -1976,6 +2745,10 @@ export class VirtualEdgeTXHandsetVM {
           this.requestedPageOffset = 0;
         }
         this.enqueueCrsfDownlinkFromBFF(buf);
+        const sentCmd = payload && payload.length >= 4 ? payload[3] : 0;
+        if ((sentCmd === 0x40 || sentCmd === 0x41 || sentCmd === 0x4a) && this.onRosterMaybeChanged) {
+          this.onRosterMaybeChanged();
+        }
       }
     } catch (_) {}
   }
@@ -2035,6 +2808,15 @@ export class VirtualEdgeTXHandsetVM {
       bitmapOpen: (path) => {
         const p = String(path || "").trim();
         let entry = this.bitmapByPath.get(p);
+        if (!entry && this.binarySdFiles && this.binarySdFiles.has(p)) {
+          const decoded = decodeBmp24ToCanvas(this.binarySdFiles.get(p));
+          if (decoded) {
+            const id = this.bitmapById.length;
+            entry = { id, path: p, w: decoded.w, h: decoded.h, density: 1, img: decoded.canvas, ready: true };
+            this.bitmapByPath.set(p, entry);
+            this.bitmapById.push(entry);
+          }
+        }
         if (!entry) {
           const mods = (this.getModules ? this.getModules() : {}) || {};
           let uri = mods[p] || "";
@@ -2075,7 +2857,12 @@ export class VirtualEdgeTXHandsetVM {
         const bw = Math.round(entry.w * sc);
         const bh = Math.round(entry.h * sc);
         this.evictTextInRect(bx, by, bw, bh);
+        const prevSmooth = this.ctx.imageSmoothingEnabled;
+        if (sc > 1 && Math.abs(sc - Math.round(sc)) < 0.01) {
+          this.ctx.imageSmoothingEnabled = false;
+        }
         this.ctx.drawImage(entry.img, bx, by, bw, bh);
+        this.ctx.imageSmoothingEnabled = prevSmooth;
       },
       playTone: (freq, durMs) => {
         const hz = Math.round(Number(freq) || 0);
@@ -2087,29 +2874,70 @@ export class VirtualEdgeTXHandsetVM {
         if (this.onStatsChanged) this.onStatsChanged(this.stats);
       },
       playNumber: (val) => {
-        if (this.soundMuted || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+        if (this.soundMuted || typeof window === "undefined") return;
         const n = Math.round(Number(val) || 0);
-        const w = window as unknown as { __slaprfNumQ?: string[]; __slaprfNumT?: number; __slaprfAfterNum?: string[] };
+        const w = window as unknown as {
+          __slaprfNumQ?: number[];
+          __slaprfNumT?: number;
+          __slaprfAfterNum?: string[];
+          __slaprfRadioAudioChain?: Promise<void>;
+          __slaprfSpokenLapCount?: number;
+          __SLAPRF_EDGETX_PIP_CONFIG?: unknown;
+        };
         if (!w.__slaprfNumQ) w.__slaprfNumQ = [];
-        w.__slaprfNumQ.push(String(n));
+        w.__slaprfNumQ.push(n);
         if (w.__slaprfNumT) window.clearTimeout(w.__slaprfNumT);
         w.__slaprfNumT = window.setTimeout(() => {
-          const phrase = (w.__slaprfNumQ || []).join(" ");
+          const nums = (w.__slaprfNumQ || []).slice();
           const followFiles = (w.__slaprfAfterNum || []).slice();
           w.__slaprfNumQ = [];
           w.__slaprfAfterNum = [];
           w.__slaprfNumT = 0;
-          if (!phrase) return;
+          if (nums.length === 0) return;
+          const ones = [
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+            "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+          ];
+          const tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+          const toWords = (v: number): string => {
+            if (v >= 0 && v < 20) return ones[v];
+            if (v >= 20 && v < 100) {
+              const t = Math.floor(v / 10);
+              const r = v % 10;
+              return r > 0 ? `${tens[t]}-${ones[r]}` : tens[t];
+            }
+            return String(v);
+          };
+          const spokenWords = nums.map(toWords).join(" ");
+          const pipCfg = w.__SLAPRF_EDGETX_PIP_CONFIG as { speakLapCallouts?: boolean } | undefined;
+          if (pipCfg) {
+            if (!pipCfg.speakLapCallouts) return;
+            const ttsUrl = `/__edgetx_sim/tts.wav?text=${encodeURIComponent(spokenWords + ".")}`;
+            w.__slaprfRadioAudioChain = (w.__slaprfRadioAudioChain || Promise.resolve())
+              .catch(() => {})
+              .then(async () => {
+                await playWebAudioUrl(ttsUrl, this.soundMuted);
+                w.__slaprfSpokenLapCount = (w.__slaprfSpokenLapCount || 0) + 1;
+                for (const fn of followFiles) {
+                  await playWebAudioUrl(resolveSimSoundUrl(fn), this.soundMuted);
+                }
+              });
+            return;
+          }
+          if (!("speechSynthesis" in window)) return;
           try {
             window.speechSynthesis.cancel();
-            const utt = new SpeechSynthesisUtterance(phrase);
+            const utt = new SpeechSynthesisUtterance(spokenWords);
             utt.rate = 1.18;
-            if (followFiles.length > 0 && typeof Audio !== "undefined") {
+            if (followFiles.length > 0) {
               utt.onend = () => {
-                const fn = followFiles.shift();
-                if (fn) {
-                  try { new Audio("/api/snd/" + encodeURIComponent(fn)).play().catch(() => {}); } catch (_) {}
-                }
+                w.__slaprfRadioAudioChain = (w.__slaprfRadioAudioChain || Promise.resolve())
+                  .catch(() => {})
+                  .then(async () => {
+                    for (const fn of followFiles) {
+                      await playWebAudioUrl(resolveSimSoundUrl(fn), this.soundMuted);
+                    }
+                  });
               };
             }
             window.speechSynthesis.speak(utt);
@@ -2120,18 +2948,22 @@ export class VirtualEdgeTXHandsetVM {
         if (this.soundMuted || typeof window === "undefined") return;
         const p = String(path || "");
         const m = /([^/\\]+\.wav)$/i.exec(p);
-        if (m && typeof Audio !== "undefined") {
-          const w = window as unknown as { __slaprfNumT?: number; __slaprfAfterNum?: string[] };
+        if (m) {
+          const w = window as unknown as {
+            __slaprfNumT?: number;
+            __slaprfAfterNum?: string[];
+            __slaprfRadioAudioChain?: Promise<void>;
+          };
           if (w.__slaprfNumT) {
             if (!w.__slaprfAfterNum) w.__slaprfAfterNum = [];
             w.__slaprfAfterNum.push(m[1]);
             return;
           }
-          try {
-            const a = new Audio("/api/snd/" + encodeURIComponent(m[1]));
-            a.play().catch(() => {});
-            return;
-          } catch (_) { /* fall back below */ }
+          const wavUrl = resolveSimSoundUrl(m[1]);
+          w.__slaprfRadioAudioChain = (w.__slaprfRadioAudioChain || Promise.resolve())
+            .catch(() => {})
+            .then(() => playWebAudioUrl(wavUrl, this.soundMuted));
+          return;
         }
         if (!("speechSynthesis" in window)) return;
         const phrase = p.indexOf("ann_on") >= 0 ? "Announcer on"
@@ -2267,8 +3099,7 @@ export class VirtualEdgeTXHandsetVM {
         const str = String(text ?? "");
         const { isColor } = this.getDimensions();
         if (!isColor) {
-          const mul = (Number(flags) & FLAG_FONT_MASK) === FLAG_DBLSIZE ? 2 : 1;
-          return str.length > 0 ? str.length * 6 * mul - mul : 0;
+          return this.monoGetTextWidth(str, Number(flags) || 0);
         }
         if (!this.ctx) return str.length * 7;
         const spec = this.resolveColorFontSpec(Number(flags) || 0);
@@ -2316,6 +3147,8 @@ export class VirtualEdgeTXHandsetVM {
         this.ctx.fillText(str, Math.round(x), baselineY);
         this.ctx.restore();
       },
+      getLastRightPos: () => this.monoLastRightPos || 0,
+      getLastLeftPos: () => this.monoLastLeftPos || 0,
       pushCrsf: (cmd, csvBytes) => {
         const arr = csvBytes.split(",").filter((s) => s.length > 0).map((s) => Number(s) & 0xff);
         return this.handleLuaCrsfPush(Number(cmd) & 0xff, arr);
@@ -2328,24 +3161,45 @@ export class VirtualEdgeTXHandsetVM {
       readSdFile: (path) => {
         try {
           const pfx = this.slotId === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
-          const v = window.localStorage.getItem(pfx + String(path || ""));
+          const v = getSimSdStorage().getItem(pfx + String(path || ""));
           return v === null ? "" : v;
         } catch (_) { return ""; }
       },
       hasSdFile: (path) => {
         try {
           const pfx = this.slotId === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
-          return window.localStorage.getItem(pfx + String(path || "")) !== null;
+          return getSimSdStorage().getItem(pfx + String(path || "")) !== null;
         } catch (_) { return false; }
       },
       writeSdFile: (path, data, append) => {
         try {
+          const p = String(path || "").trim();
+          if (!append && this.bitmapByPath) this.bitmapByPath.delete(p);
           const pfx = this.slotId === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
-          const key = pfx + String(path || "");
-          const prev = append ? (window.localStorage.getItem(key) || "") : "";
-          window.localStorage.setItem(key, prev + String(data || ""));
+          const key = pfx + p;
+          const store = getSimSdStorage();
+          const prev = append ? (store.getItem(key) || "") : "";
+          store.setItem(key, prev + String(data || ""));
           return true;
         } catch (_) { return false; }
+      },
+      writeSdBinaryHex: (path, hexData) => {
+        try {
+          const p = String(path || "").trim();
+          const hex = String(hexData || "");
+          const len = hex.length >> 1;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16) & 0xff;
+          }
+          if (!this.binarySdFiles) this.binarySdFiles = new Map();
+          this.binarySdFiles.set(p, bytes);
+          if (this.bitmapByPath) this.bitmapByPath.delete(p);
+          return true;
+        } catch (_) { return false; }
+      },
+      onScriptExit: () => {
+        this.exitedToOs = true;
       },
     };
   }
@@ -2360,7 +3214,7 @@ export class VirtualEdgeTXHandsetVM {
       INVERS  = ${FLAG_INVERS}
       RIGHT   = ${FLAG_RIGHT}
       ERASE   = ${FLAG_ERASE}
-      FORCE   = 0
+      FORCE   = ${FLAG_FORCE}
       BOLD    = ${isColor ? FLAG_COLOR_BOLD : FLAG_MONO_BOLD}
       TINSIZE = ${FLAG_TINSIZE}
       SMLSIZE = ${FLAG_SMLSIZE}
@@ -2368,6 +3222,7 @@ export class VirtualEdgeTXHandsetVM {
       DBLSIZE = ${FLAG_DBLSIZE}
       XXLSIZE = ${FLAG_XXLSIZE}
       CENTER  = ${FLAG_CENTER}
+      FIXEDWIDTH = ${FLAG_FIXEDWIDTH}
       CUSTOM_COLOR = ${FLAG_CUSTOM_COLOR}
       SOLID   = ${PATTERN_SOLID}
       DOTTED  = ${PATTERN_DOTTED}
@@ -2422,45 +3277,90 @@ export class VirtualEdgeTXHandsetVM {
       function getTime() return H:getTime() end
       function getValue(src) return H:getValue(tostring(src or "")) end
       function collectgarbage() return 0 end
-      function loadScript(path, mode)
-        local src = H:readScript(tostring(path or ""))
-        if not src or src == "" then return nil, "loadScript: not found: " .. tostring(path) end
-        return load(src, "@" .. tostring(path))
+      do
+        local _strDump = string.dump
+        function loadScript(path, mode)
+          local src = H:readScript(tostring(path or ""))
+          if not src or src == "" then return nil, "loadScript: not found: " .. tostring(path) end
+          ${!isColor ? `if #src > 16500 then return nil, "not enough memory" end` : ""}
+          local fn, err = load(src, "@" .. tostring(path))
+          ${!isColor ? `if fn and _strDump then
+            local pStr = tostring(path or "")
+            local isLauncher = (string.find(pStr, "SlapRF%.lua$") ~= nil or string.find(pStr, "m_core%.lua$") ~= nil)
+            local fullSz, stripSz = #_strDump(fn, false), #_strDump(fn, true)
+            if fullSz > (isLauncher and 26000 or 21200) or stripSz > (isLauncher and 14500 or 12500) then return nil, "not enough memory" end
+          end` : ""}
+          return fn, err
+        end
       end
       function playTone(freq, dur, pause, flags) H:playTone(freq or 1000, dur or 50) end
       function playNumber(val, unit, attr) H:playNumber(val or 0) end
       function playFile(path) H:playFile(tostring(path or "")) end
       function playHaptic(dur, pause, flags) H:playHaptic(dur or 80) end
 
-      io = {
-        open = function(path, mode)
-          local p = tostring(path or "")
-          local m = tostring(mode or "r")
-          if m == "r" then
-            if not H:hasSdFile(p) then return nil end
-            return { path = p, mode = "r", data = H:readSdFile(p) or "", pos = 1 }
-          elseif m == "w" then
-            H:writeSdFile(p, "", false)
-            return { path = p, mode = "w" }
-          elseif m == "a" then
-            return { path = p, mode = "a" }
-          end
-          return nil
-        end,
-        read = function(f, n)
-          if type(f) ~= "table" or f.mode ~= "r" then return "" end
-          local len = tonumber(n) or 256
-          if f.pos > #f.data then return "" end
-          local chunk = string.sub(f.data, f.pos, f.pos + len - 1)
-          f.pos = f.pos + #chunk
-          return chunk
-        end,
-        write = function(f, s)
-          if type(f) ~= "table" then return end
-          H:writeSdFile(f.path, tostring(s or ""), true)
-        end,
-        close = function(f) end,
-      }
+      do
+        local _ioHandles = {}
+        local _ioMt = {
+          __index = function() error("attempt to index a userdata value", 2) end,
+          __newindex = function() error("attempt to index a userdata value", 2) end,
+        }
+        io = {
+          open = function(path, mode)
+            local p = tostring(path or "")
+            local m = tostring(mode or "r")
+            if m == "r" or m == "rb" then
+              if not H:hasSdFile(p) then return nil end
+              local h = setmetatable({}, _ioMt)
+              _ioHandles[h] = { path = p, mode = "r", data = H:readSdFile(p) or "", pos = 1 }
+              return h
+            elseif m == "wb" then
+              local h = setmetatable({}, _ioMt)
+              _ioHandles[h] = { path = p, mode = "wb", chunks = {} }
+              return h
+            elseif m == "w" then
+              H:writeSdFile(p, "", false)
+              local h = setmetatable({}, _ioMt)
+              _ioHandles[h] = { path = p, mode = "w" }
+              return h
+            elseif m == "a" or m == "ab" then
+              local h = setmetatable({}, _ioMt)
+              _ioHandles[h] = { path = p, mode = "a" }
+              return h
+            end
+            return nil
+          end,
+          read = function(h, n)
+            local st = _ioHandles[h]
+            if not st or st.mode ~= "r" then return "" end
+            local len = tonumber(n) or 256
+            if st.pos > #st.data then return "" end
+            local chunk = string.sub(st.data, st.pos, st.pos + len - 1)
+            st.pos = st.pos + #chunk
+            return chunk
+          end,
+          write = function(h, s)
+            local st = _ioHandles[h]
+            if not st or st.mode == "r" then return end
+            if st.mode == "wb" then
+              st.chunks[#st.chunks + 1] = s or ""
+              return
+            end
+            H:writeSdFile(st.path, tostring(s or ""), true)
+          end,
+          close = function(h)
+            local st = _ioHandles[h]
+            if st and st.mode == "wb" then
+              local raw = table.concat(st.chunks)
+              local hex = {}
+              for i = 1, #raw do
+                hex[i] = string.format("%02x", string.byte(raw, i))
+              end
+              H:writeSdBinaryHex(st.path, table.concat(hex))
+            end
+            _ioHandles[h] = nil
+          end,
+        }
+      end
 
       lcd = {
         clear = function(col) H:clear(col or 0) end,
@@ -2469,7 +3369,6 @@ export class VirtualEdgeTXHandsetVM {
         drawRectangle = function(x, y, w, h, flags, t) H:drawRect(x or 0, y or 0, w or 0, h or 0, flags or 0, t or 1) end,
         drawLine = function(x1, y1, x2, y2, pat, flags) H:drawLine(x1 or 0, y1 or 0, x2 or 0, y2 or 0, pat or ${PATTERN_SOLID}, flags or 0) end,
         drawText = function(x, y, txt, flags) H:drawText(x or 0, y or 0, tostring(txt or ""), flags or 0) end,
-        sizeText = function(txt, flags) return H:sizeText(tostring(txt or ""), flags or 0), 16 end,
         drawNumber = function(x, y, val, flags) H:drawText(x or 0, y or 0, tostring(val or 0), flags or 0) end,
       }
       ${isColor ? `Bitmap = {
@@ -2482,17 +3381,21 @@ export class VirtualEdgeTXHandsetVM {
           return H:bitmapWidth(id or 0), H:bitmapHeight(id or 0)
         end,
       }
+      lcd.sizeText = function(txt, flags) return H:sizeText(tostring(txt or ""), flags or 0), 16 end
       lcd.RGB = function(r, g, b) return H:rgb(r or 0, g or 0, b or 0) end
       lcd.drawBitmap = function(bmp, x, y, scale) if bmp then H:drawBitmap(bmp, x or 0, y or 0, scale or 100) end end
       lcd.drawFilledCircle = function(x, y, r, flags) H:fillCircle(x or 0, y or 0, r or 0, flags or 0) end
-      lcd.drawCircle = function(x, y, r, flags) H:drawCircle(x or 0, y or 0, r or 0, flags or 0) end` : ""}
+      lcd.drawCircle = function(x, y, r, flags) H:drawCircle(x or 0, y or 0, r or 0, flags or 0) end` : `lcd.getLastPos = function() return H:getLastRightPos() end
+      lcd.getLastRightPos = function() return H:getLastRightPos() end
+      lcd.getLastLeftPos = function() return H:getLastLeftPos() end`}
 
+      local _tblConcat = table.concat
       function crossfireTelemetryPush(cmd, payload)
         if cmd == nil then return true end
         if type(payload) ~= "table" then return false end
         local parts = {}
         for i = 1, #payload do parts[i] = tostring(math.floor(payload[i] or 0) & 0xFF) end
-        return H:pushCrsf(cmd, table.concat(parts, ","))
+        return H:pushCrsf(cmd, _tblConcat(parts, ","))
       end
 
       function crossfireTelemetryPop()
@@ -2514,14 +3417,14 @@ export class VirtualEdgeTXHandsetVM {
         local out = {}
         for i = 1, #list do
           local b = list[i]
-          if type(b) == "table" and b.x and b.y and b.w and b.h then
+          if type(b) == "table" and not b.wheelOnly and b.x and b.y and b.w and b.h then
             local lbl = string.gsub(tostring(b.label or ("BTN_" .. tostring(i))), "[\\t\\r\\n]", " ")
             local tgt = string.gsub(tostring(b.target or lbl), "[\\t\\r\\n]", " ")
             out[#out + 1] = string.format("%d\\t%d\\t%d\\t%d\\t%d\\t%s\\t%s",
               i, math.floor(b.x), math.floor(b.y), math.floor(b.w), math.floor(b.h), lbl, tgt)
           end
         end
-        return table.concat(out, "\\n")
+        return _tblConcat(out, "\\n")
       end
 
       function __ETX_STEP(ev, tx, ty, swMask)
@@ -2538,9 +3441,14 @@ export class VirtualEdgeTXHandsetVM {
             swipeDown  = (swMask & 8) ~= 0,
           }
         end
-        __ETX_TOOL.run(ev, touch)
+        local rc = __ETX_TOOL.run(ev, touch)
+        if type(rc) == "number" and rc ~= 0 then
+          H:onScriptExit()
+          return ""
+        end
         return serializeHitboxes()
       end
+      ${!isColor ? `table, package, os, coroutine, utf8 = nil, nil, nil, nil, nil` : ""}
     `;
   }
 }

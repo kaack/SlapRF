@@ -117,7 +117,7 @@ export class SetupView extends Component {
         <section class="settings-section" data-section-anchor="slaprf-link" data-slot="slaprf-link-section">
           <div class="settings-intro">
             <h2>SlapRF Link</h2>
-            <p>Deliver live OSD lap callouts to HDZero Goggles over ExpressLRS Backpack ESP-NOW, and connect EdgeTX radios over venue Wi-Fi for VTX channel pushes, voice callouts, pilot alerts, and director control.</p>
+            <p>Deliver live OSD lap callouts to HDZero Goggles over ExpressLRS Backpack ESP-NOW, and connect EdgeTX radios over local Wi-Fi for VTX channel pushes, voice callouts, pilot alerts, and director control.</p>
           </div>
           <div class="settings-cards">
             <div class="settings-cards" data-slot="elrs-backpack"></div>

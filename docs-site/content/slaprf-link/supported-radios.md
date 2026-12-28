@@ -3,7 +3,7 @@ title: Supported Radios
 weight: 2
 ---
 
-SlapRF Link runs on EdgeTX radios with a built-in ExpressLRS TX module and an internal `ESP8285` or `ESP32-C3` Wi-Fi backpack. The Lua app provides a full-color touch interface on `480 × 272` and higher displays, and a compact 1-bit interface on `128 × 64` monochrome LCD and OLED displays.
+SlapRF Link runs on EdgeTX radios with built-in ExpressLRS and an ELRS Backpack chip. It includes a touch interface for newer radios with large color screens, and a compact jog-wheel interface for monochrome radios with a large enough screen, such as the RadioMaster Boxer.
 
 ## Color Touch Radios
 
@@ -24,7 +24,7 @@ SlapRF Link runs on EdgeTX radios with a built-in ExpressLRS TX module and an in
 
 | Radio | Status | Backpack Chip | Display | Screen Size | Resolution |
 | :--- | :---: | :--- | :--- | :--- | :--- |
-| RadioMaster Boxer | {{< unverified >}} | `ESP8285` | LCD | `2.0"` | `128 × 64` |
+| RadioMaster Boxer | {{< yes >}} | `ESP8285` | LCD | `2.0"` | `128 × 64` |
 | RadioMaster GX12 | {{< unverified >}} | `ESP32-C3` | OLED | `2.4"` | `128 × 64` |
 | RadioMaster Zorro | {{< unverified >}} | `ESP8285` | LCD | `1.8"` | `128 × 64` |
 | RadioMaster Pocket | {{< unverified >}} | `ESP8285` | LCD | `1.7"` | `128 × 64` |
@@ -40,6 +40,6 @@ SlapRF Link runs on EdgeTX radios with a built-in ExpressLRS TX module and an in
 
 ## Hardware Requirements
 
-- **Built-in ExpressLRS with TX Backpack**: The radio must use an internal ExpressLRS module with an `ESP8285` or `ESP32-C3` TX Backpack. External ExpressLRS modules and 4-in-1 multi-protocol versions are not supported.
-- **Display resolution**: Color radios require at least `480 × 272` pixels. Monochrome radios require `128 × 64` pixels on a `1.7"` or larger screen. Screenless transmitters and `1.3"` micro-OLED panels are not supported.
+- **Built-in ExpressLRS**: The radio must have a built-in ExpressLRS module with an ELRS Backpack chip. External ExpressLRS modules and 4-in-1 multi-protocol versions are not supported.
+- **Screen**: Works on newer EdgeTX radios with large color touch screens and on monochrome LCD or OLED radios with a screen the size of the RadioMaster Pocket, Boxer, or larger. Radios without a screen or with tiny status-strip displays are not supported.
 - **EdgeTX `2.10` or newer** installed on the radio.

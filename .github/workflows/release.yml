@@ -614,6 +614,14 @@ jobs:
             web/firmware/slaprf-waveshare-p4-nano-wifi6-db-wifi.bin
             web/firmware/slaprf-p4-poe-bridge.bin
             web/firmware/slaprf-s3-eth-poe-bridge.bin
+            web/firmware/slaprf-radio-link-backpack-esp8285.bin
+            web/firmware/slaprf-radio-link-backpack-c3.bin
+            web/firmware/slaprf-elrs-tx-3.6.4-esp32-2400.bin
+            web/firmware/slaprf-elrs-tx-3.6.4-esp32-lr1121.bin
+            web/firmware/slaprf-elrs-tx-3.6.4-esp32s3-2400.bin
+            web/firmware/slaprf-elrs-tx-4.1.0-esp32-2400.bin
+            web/firmware/slaprf-elrs-tx-4.1.0-esp32-lr1121.bin
+            web/firmware/slaprf-elrs-tx-4.1.0-esp32s3-2400.bin
             cases/*/slaprf-case-*.3mf
             cases/fss_pcb_shield/slaprf-fss-pcb-frame.3mf
             cases/fss_pcb_shield/pcb/jlcpcb-slaprf-fss-5g8-panel.zip

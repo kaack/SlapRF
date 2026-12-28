@@ -138,6 +138,183 @@ const RADIO_FLASHER_EXTRA_CSS = `
 .df-modal-body .flasher-tips-list strong {
   color: var(--text);
 }
+.df-modal-body .flasher-device-more-row.rf-flash-options,
+.flasher-device-more-row.rf-flash-options {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.rf-recovery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 11px;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.08);
+  color: var(--text);
+}
+.rf-recovery-card.is-err {
+  border-color: rgba(251, 113, 133, 0.42);
+  background: rgba(251, 113, 133, 0.09);
+}
+.docs-flasher-theme-root[data-theme="light"] .rf-recovery-card {
+  background: #fffbeb;
+  border-color: #f59e0b;
+}
+.docs-flasher-theme-root[data-theme="light"] .rf-recovery-card.is-err {
+  background: #fff1f2;
+  border-color: #fb7185;
+}
+.rf-recovery-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rf-recovery-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.rf-recovery-icon {
+  display: inline-flex;
+  color: var(--warn, #f59e0b);
+  flex-shrink: 0;
+}
+.rf-recovery-card.is-err .rf-recovery-icon {
+  color: var(--bad, #fb7185);
+}
+.rf-recovery-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.rf-recovery-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rf-recovery-badges .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rf-recovery-steps {
+  margin: 0;
+  padding-left: 19px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.rf-recovery-term {
+  position: relative;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(13, 17, 23, 0.72);
+  color: #dbe4f0;
+  overflow: hidden;
+}
+.docs-flasher-theme-root[data-theme="light"] .rf-recovery-term {
+  border-color: rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.88);
+  color: #1e293b;
+}
+.rf-recovery-term-pre {
+  margin: 0;
+  padding: 9px 78px 9px 12px;
+  font-family: var(--font-mono);
+  font-size: 11.25px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 112px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rf-recovery-term-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.88);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+.rf-recovery-term-copy:hover {
+  border-color: rgba(226, 232, 240, 0.55);
+  background: rgba(51, 65, 85, 0.95);
+  color: #ffffff;
+}
+.rf-recovery-term-copy.is-copied {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #34d399;
+}
+.docs-flasher-theme-root[data-theme="light"] .rf-recovery-term-copy {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+}
+.docs-flasher-theme-root[data-theme="light"] .rf-recovery-term-copy:hover {
+  border-color: #94a3b8;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.docs-flasher-theme-root[data-theme="light"] .rf-recovery-term-copy.is-copied {
+  border-color: #10b981;
+  background: #ecfdf5;
+  color: #059669;
+}
+.rf-recovery-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+.rf-recovery-actions a.btn {
+  text-decoration: none;
+}
+.docs-flasher-theme-root[data-theme="light"] .rf-step-meter {
+  background: rgba(15, 23, 42, 0.09);
+}
+.docs-flasher-theme-root[data-theme="light"] .flasher-progress .rf-step-fill {
+  background: rgba(16, 185, 129, 0.78);
+}
+.docs-flasher-theme-root[data-theme="light"] .flasher-progress.is-flashing .rf-step-row.is-active .rf-step-fill {
+  background-color: rgba(16, 185, 129, 0.84);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background-size: 180% 100%;
+}
+.docs-flasher-theme-root[data-theme="light"] .flasher-progress .rf-step-row.is-paused .rf-step-fill {
+  background: rgba(245, 158, 11, 0.78);
+}
+.docs-flasher-theme-root[data-theme="light"] .rf-step-row.is-done .rf-step-val,
+.docs-flasher-theme-root[data-theme="light"] .rf-step-check {
+  color: #059669;
+}
 @media (max-width: 640px) {
   .rf-radio-grid { grid-template-columns: 1fr; }
 }
@@ -225,6 +402,22 @@ class DocsRadioFlasherModal {
         if (!path.includes(this.bodyEl)) {
           e.preventDefault();
           return;
+        }
+        // Allow nested scrollable panels (such as `.rf-recovery-term-pre`) to scroll smoothly
+        for (const node of path) {
+          if (node === this.bodyEl) break;
+          if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight + 1) {
+            const style = window.getComputedStyle(node);
+            if (style.overflowY === "auto" || style.overflowY === "scroll") {
+              const innerTop = node.scrollTop <= 0 && e.deltaY < 0;
+              const innerBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1 && e.deltaY > 0;
+              if (!innerTop && !innerBottom) {
+                return;
+              }
+              e.preventDefault();
+              return;
+            }
+          }
         }
         const { scrollTop, scrollHeight, clientHeight } = this.bodyEl;
         const atTop = scrollTop <= 0 && e.deltaY < 0;

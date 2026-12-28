@@ -576,6 +576,8 @@ func (rh *RadioHarness) BootColorIntoEvent(slot string) {
 	})
 	if _, ok := rh.HasHitbox(slot, "EV_1"); ok {
 		rh.Tap(slot, "EV_1")
+		rh.WaitForHitbox(slot, "DET_OPEN")
+		rh.Tap(slot, "DET_OPEN")
 	} else {
 		rh.Tap(slot, "JOIN_EV")
 	}
@@ -641,9 +643,9 @@ func (rh *RadioHarness) BootMonoIntoEvent(slot string, eventQuery ...string) {
 	// Press ENTER on JOIN PRACTICE / JOIN RACE (Pilot) or the selected event row (Director).
 	rh.Enter(slot)
 	rh.PollNow(slot)
-	// If the event was paused/unstarted, Director opens a START/RESUME & OPEN modal where item 1 is focused.
+	// Director Event Confirmation card renders a single OPEN PRACTICE / OPEN RACE confirmation button.
 	txt := strings.Join(rh.ScreenLines(slot), "\n")
-	if strings.Contains(txt, "START & OPEN") || strings.Contains(txt, "RESUME & OPEN") {
+	if strings.Contains(txt, "OPEN PRACTICE") || strings.Contains(txt, "OPEN RACE") {
 		rh.Enter(slot)
 		rh.PollNow(slot)
 	}

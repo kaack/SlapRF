@@ -506,7 +506,7 @@ export const ROUTES: RouteMeta[] = [
     id: "radio-link",
     label: "Radio Link",
     title: "Radio Link",
-    subtitle: "Live EdgeTX handsets on venue Wi-Fi, haptic buzz cues, and priority pilot messaging",
+    subtitle: "Live EdgeTX handsets on local Wi-Fi, haptic buzz cues, and priority pilot messaging",
     icon: () => handsetIcon(20),
     radioLinkOnly: true,
   },

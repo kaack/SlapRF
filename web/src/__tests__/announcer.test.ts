@@ -234,10 +234,10 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
     expect(lapCallout("VANOVER", 14.8)).toBe("Vanover, 14.8");
     expect(lapCallout("VANOVER", 14.08)).toBe("Vanover, 14.08");
     expect(lapCallout("MCK", 11.4, "MinChan")).toBe("MinChan, 11.4");
-    expect(lapCallout("Tomy", 6.395)).toBe("Tomy, 6.39");
-    expect(lapCallout("Tomy", 8.995)).toBe("Tomy, 8.99");
-    expect(lapCallout("Tomy", 13.245)).toBe("Tomy, 13.24");
-    expect(lapCallout("Tomy", 14.326)).toBe("Tomy, 14.33");
+    expect(lapCallout("Tony", 6.395)).toBe("Tony, 6.39");
+    expect(lapCallout("Tony", 8.995)).toBe("Tony, 8.99");
+    expect(lapCallout("Tony", 13.245)).toBe("Tony, 13.24");
+    expect(lapCallout("Tony", 14.326)).toBe("Tony, 14.33");
   });
 
   it("sanitizes out-of-range or corrupt localStorage preferences back to safe bounds", () => {
@@ -1253,6 +1253,82 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       store.ingestTelemetry({ timerId: 1, seqNum: 33, timestampUs: 24_560_000, rssi: [-42.0] });
       store.ingestTelemetry({ timerId: 1, seqNum: 34, timestampUs: 24_700_000, rssi: [-74] });
       expect(nonKeepAwake().length).toBe(3);
+    } finally {
+      ann.stop();
+    }
+  });
+
+  it("mutes crossing beeps and start-pass callouts in Race mode whenever no heat is actively running", () => {
+    const rig = installFakeSpeechAndAudio();
+    const raceRules = {
+      minLapSec: 5,
+      maxLapSec: 120,
+      minCrossingSec: 0.12,
+      beepOnCross: true,
+      beepMode: "enter" as const,
+    };
+    const makeHeatWithState = (state: "ready" | "countdown" | "running" | "finished") =>
+      makeRaceState({
+        mode: "race",
+        lifecycle: "active",
+        activeHeatId: "W1-H1",
+        rules: raceRules,
+        heats: [
+          makeHeat("W1-H1", {
+            state,
+            seats: [makeSeat(0, 1, { status: state === "running" ? "racing" : "staged" })],
+          }),
+        ],
+      });
+
+    const store = makeStore({
+      pilots: [
+        makePilot(1, {
+          callsign: "VANOVER",
+          enabled: true,
+          channel: 1,
+          enterThreshold: -58,
+          exitThreshold: -68,
+        }),
+      ],
+      gates: [makeGate(1, { role: "START_FINISH", trackOrder: 1, assignedTimerId: 1 })],
+      rules: raceRules,
+      raceState: makeHeatWithState("ready"),
+    });
+    const ann = new Announcer(store);
+    try {
+      const startIdx = rig.oscillatorsStarted.length;
+      const nonKeepAwake = () => rig.oscillatorsStarted.slice(startIdx).filter((hz) => hz !== 440);
+
+      // 1. Heat is "ready" (not running): RSSI gate pass + crossing event stay completely silent!
+      store.ingestTelemetry({ timerId: 1, seqNum: 1, timestampUs: 1_000_000, rssi: [-85] });
+      store.ingestTelemetry({ timerId: 1, seqNum: 2, timestampUs: 1_050_000, rssi: [-40] });
+      store.ingestTelemetry({ timerId: 1, seqNum: 3, timestampUs: 1_200_000, rssi: [-75] });
+      store.ingestCrossing(makeCrossing(1, 1, 1, 1_060_000, { isStartFinish: true, startedLap: true }));
+      expect(nonKeepAwake()).toEqual([]);
+      expect(rig.spokenTexts).toEqual([]);
+
+      // 2. Heat is in pre-horn "countdown": still silent!
+      store.ingestRace(makeHeatWithState("countdown"));
+      store.ingestTelemetry({ timerId: 1, seqNum: 4, timestampUs: 8_000_000, rssi: [-40] });
+      store.ingestTelemetry({ timerId: 1, seqNum: 5, timestampUs: 8_150_000, rssi: [-75] });
+      store.ingestCrossing(makeCrossing(2, 1, 1, 8_020_000, { isStartFinish: true, startedLap: true }));
+      expect(nonKeepAwake()).toEqual([]);
+      expect(rig.spokenTexts).toEqual([]);
+
+      // 3. Heat starts ("running"): crossing beep now fires normally!
+      store.ingestRace(makeHeatWithState("running"));
+      store.ingestTelemetry({ timerId: 1, seqNum: 6, timestampUs: 15_000_000, rssi: [-40] });
+      store.ingestTelemetry({ timerId: 1, seqNum: 7, timestampUs: 15_150_000, rssi: [-75] });
+      expect(nonKeepAwake().length).toBe(1);
+
+      // 4. Heat finishes ("finished"): subsequent passes are silent again!
+      store.ingestRace(makeHeatWithState("finished"));
+      store.ingestTelemetry({ timerId: 1, seqNum: 8, timestampUs: 25_000_000, rssi: [-40] });
+      store.ingestTelemetry({ timerId: 1, seqNum: 9, timestampUs: 25_150_000, rssi: [-75] });
+      store.ingestCrossing(makeCrossing(3, 1, 1, 25_020_000, { isStartFinish: true, startedLap: true }));
+      expect(nonKeepAwake().length).toBe(1);
+      expect(rig.spokenTexts).toEqual([]);
     } finally {
       ann.stop();
     }

@@ -112,6 +112,92 @@ func TestActiveRHNodeSpecsAndPerGateThresholds(t *testing.T) {
 	}
 }
 
+func TestNetworkAndDebugStreamAllBackfillsRacebandR1ToR8OnExternalTimers(t *testing.T) {
+	eng := NewRealEngine()
+	eng.SetTimingHardwareMode(domain.HardwareModeRotorHazard, false)
+	eng.EnsureRHTimerRegistered(2, "R1", true)
+
+	// Disable all pilots (matching fresh connect on `#/network` before configuring Practice/Race)
+	pilots, _, _, _, _ := eng.StateSnapshot()
+	for _, p := range pilots {
+		p.Enabled = false
+		if err := eng.UpdatePilotSlot(p); err != nil {
+			t.Fatalf("UpdatePilotSlot disable failed: %v", err)
+		}
+	}
+
+	// While off `#/network` & `#/debug` (`SetRHDebugStream` inactive), idle nodes stay disabled (0 MHz)
+	idleSpecs := eng.ActiveRHNodeSpecs(2)
+	for i := 0; i < domain.MaxPilotSlots; i++ {
+		if idleSpecs[i].Enabled || idleSpecs[i].FrequencyMHz != 0 {
+			t.Fatalf("expected idle node %d disabled when stream inactive, got %+v", i, idleSpecs[i])
+		}
+	}
+
+	// Opening `#/network` enables `SetRHDebugStream(0, true)` so all 8 nodes populate with R1..R8 (5658..5917 MHz)
+	// immediately — even before a timer connects or when only 0/1 pilots are enabled in Practice.
+	eng.SetRHDebugStream(0, true)
+	rhSpecs := eng.ActiveRHNodeSpecs(2)
+	for i := 0; i < domain.MaxPilotSlots; i++ {
+		wantFreq := domain.RacebandFrequenciesMHz[i]
+		if !rhSpecs[i].Enabled || rhSpecs[i].Band != domain.BandRaceband || rhSpecs[i].Channel != uint8(i+1) || rhSpecs[i].FrequencyMHz != wantFreq {
+			t.Fatalf("network stream node %d expected R%d (%d MHz), got %+v", i, i+1, wantFreq, rhSpecs[i])
+		}
+	}
+
+	// Newly connected second timer (`R2`, timerID=3) also inherits R1..R8 immediately on frame 1
+	eng.EnsureRHTimerRegistered(3, "R2", false)
+	rh2Specs := eng.ActiveRHNodeSpecs(3)
+	for i := 0; i < domain.MaxPilotSlots; i++ {
+		if !rh2Specs[i].Enabled || rh2Specs[i].FrequencyMHz != domain.RacebandFrequenciesMHz[i] {
+			t.Fatalf("newly registered timer R2 node %d expected R%d, got %+v", i, i+1, rh2Specs[i])
+		}
+	}
+
+	// Enable only Pilot 1 on R1 and leave `#/network` (`SetRHDebugStream(0, false)`): unused nodes 2..8 power down
+	if len(pilots) > 0 {
+		p0 := pilots[0]
+		p0.Enabled = true
+		p0.Band = domain.BandRaceband
+		p0.Channel = 1
+		p0.FrequencyMHz = domain.RacebandFrequenciesMHz[0]
+		if err := eng.UpdatePilotSlot(p0); err != nil {
+			t.Fatalf("UpdatePilotSlot enable R1 failed: %v", err)
+		}
+	}
+	eng.SetRHDebugStream(0, false)
+	practiceSpecs := eng.ActiveRHNodeSpecs(2)
+	if !practiceSpecs[0].Enabled || practiceSpecs[0].FrequencyMHz != domain.RacebandFrequenciesMHz[0] {
+		t.Fatalf("expected node 0 active on R1, got %+v", practiceSpecs[0])
+	}
+	for i := 1; i < domain.MaxPilotSlots; i++ {
+		if practiceSpecs[i].Enabled || practiceSpecs[i].FrequencyMHz != 0 {
+			t.Fatalf("expected unused node %d disabled after leaving Network, got %+v", i, practiceSpecs[i])
+		}
+	}
+
+	// Verify LapRF 8-Way `#/network` R1..R8 backfill and release as well
+	eng.SetTimingHardwareMode(domain.HardwareModeLapRF, false)
+	eng.EnsureLapRFTimerRegistered(2, "L1", 12200, true)
+	eng.SetRHDebugStream(0, true)
+	lapSpecs := eng.ActiveLapRFSlotSpecs(2)
+	for i := 0; i < domain.MaxPilotSlots; i++ {
+		if !lapSpecs[i].Enabled || lapSpecs[i].FrequencyMHz != domain.RacebandFrequenciesMHz[i] {
+			t.Fatalf("expected network stream LapRF slot %d on R%d, got %+v", i, i+1, lapSpecs[i])
+		}
+	}
+	eng.SetRHDebugStream(0, false)
+	lapPracticeSpecs := eng.ActiveLapRFSlotSpecs(2)
+	if !lapPracticeSpecs[0].Enabled || lapPracticeSpecs[0].FrequencyMHz != domain.RacebandFrequenciesMHz[0] {
+		t.Fatalf("expected LapRF slot 0 active on R1, got %+v", lapPracticeSpecs[0])
+	}
+	for i := 1; i < domain.MaxPilotSlots; i++ {
+		if lapPracticeSpecs[i].Enabled || lapPracticeSpecs[i].FrequencyMHz != 0 {
+			t.Fatalf("expected unused LapRF slot %d disabled off Network, got %+v", i, lapPracticeSpecs[i])
+		}
+	}
+}
+
 func TestRotorHazardMultiGateLapAndHeatScoring(t *testing.T) {
 	eng := NewRealEngine()
 	eng.SetTimingHardwareMode(domain.HardwareModeRotorHazard, false)

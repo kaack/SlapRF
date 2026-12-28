@@ -42,10 +42,18 @@ Follow this exact sequence whenever creating or updating tutorial videos:
      - `"stageDirection"`: Concrete visual/audible direction describing what happens on screen and in app audio during the cue.
      - `"narration"`: Concise, natural spoken copy following `technical-writing-ste` (zero AI slop, zero em-dashes, accurate FPV race-director terminology).
    - **Dual-Character Local OmniVoice Narrators (`fola` & `orus`) + `edge-tts` Fallback**:
-     - Two reference narrator anchors live in `assets/voices/`: **`fola`** (`assets/voices/fola.wav` — primary female narrator, used by default across all tutorials) and **`orus`** (`assets/voices/orus.wav` — male counterpart narrator).
+     - Two reference narrator anchors live in `assets/voices/`: **`fola`** (`assets/voices/fola.wav`, primary female narrator, used by default across all tutorials) and **`orus`** (`assets/voices/orus.wav`, male counterpart narrator).
      - When `~/.cache/slaprf-omnivoice-venv` (`k2-fsa/OmniVoice` on local CUDA) is present, `cmd/build-tutorials` uses OmniVoice automatically (`-tts-provider auto`) and preloads **both** `fola` and `orus` into VRAM. Set `"voice": "orus"` at the video level (`VideoSpec.Voice`) or pass `-omnivoice-character orus` for a solo male-narrated video, or set `"voice": "fola"` / `"voice": "orus"` per beat (`BeatSpec.Voice`) for two-host back-and-forth dialogue.
      - On machines without local OmniVoice, `-tts-provider auto` falls back automatically to Python `edge-tts` (see [omnivoice-linux-setup.md](./references/omnivoice-linux-setup.md) to install OmniVoice locally on Ubuntu/Linux).
-     - **Inline Pronunciation Hints (`{word|spoken}`)**: When a heteronym or technical compound could be mispronounced by TTS (for example real-time `"live"` vs `"leave"`, `"read"`, or `"bass"`), wrap it in `{word|spoken}` inside `narration` using a phonetic respelling (`{live|lyve}`, `{read|red}`, `{SlapRF|Slap R F}`) or CMU ARPAbet (`{bass|B EY1 S}`). `cmd/build-tutorials` expands `{word|spoken}` for OmniVoice before hashing `/tmp/slaprf-tts-cache/` keys (and automatically rewrites standalone `live` -> `lyve` and `on-device` -> `on device`), while `tutorialspec.StripPronunciationHints` strips the markup back to plain `word` for public catalogs and `edge-tts`.
+     - **Inline Pronunciation Hints (`{word|spoken}`) & Built-In Technical Pronunciations**:
+       - `cmd/build-tutorials` automatically pronounces `SlapRF Link` smoothly without a mid-name pause (`"Slap R F Link"`, never comma-separated), `ELRS` (and `ExpressLRS`, which scripts should always write as `ELRS`) using single-word `[IY2 EH0 L AA0 R EH1 S]` on studio voices (`fola`/`orus`) and `"E-L-R-S"` on `-omnivoice-ref` human voice clones, `EdgeTX` as a single continuous word (`[EH1 JH T IY2 EH2 K S]`), `RSSI` as `"R-S-S-I"`, standalone `live` as `"lyve"`, and `on-device` as `"on device"`.
+       - Always write `{SYS|system} button` when referring to the EdgeTX `SYS` key (raw `SYS` can be mispronounced by TTS). For other heteronyms or acronyms, wrap `{word|spoken}` using a phonetic respelling (`{R4|R four}`, `{TX16S|T X sixteen S}`, `{slaprf.link|Slap R F dot link}`) or CMU ARPAbet (`{bass|B EY1 S}`). `tutorialspec.StripPronunciationHints` strips the markup back to plain `word` for public catalogs and `edge-tts`.
+     - **Clear Third-Person Persona Framing & Pacing Across Transitions**:
+       - In multi-persona tutorials (for example, a Race Director or session host on the SlapRF computer and an arriving pilot on an EdgeTX radio), always introduce every persona switch explicitly in third person (for example, *"Now let's pretend we are a race pilot who just arrived at the flight line, and bring up that pilot's EdgeTX radio"* or *"Now let's switch to the Race Director's screen in SlapRF Race Control"*). Never use ambiguous first-person shifts (*"Now I switch to here"*), and focus narration on the **action** (*"The pilot enters their callsign"*, *"Enable a couple of pilots who are already flying"*) rather than treating fixture callsigns as mandatory inputs (only name a specific callsign when pointing out a concrete example on screen, such as *"For example, let's switch MeWo to R4"*).
+       - Never write fast run-on sentences across screen transitions. End sentences cleanly with a period or split screen transitions into separate beats so each page has natural breathing room.
+     - **Terminology & Product Boundaries**:
+       - Always say **"local Wi-Fi"** (never *"venue Wi-Fi"*), **"channel switcher"** (never *"channel chooser"*), and never hardcode `"CH5"` or `"SF"` when describing quad arming (arming switches and channels are user-configurable).
+       - Remember that the SlapRF Link radio flasher is **browser-based in the docs** (`/docs/slaprf-link/flashing-and-installation/`), never inside the portable/desktop SlapRF timing app.
    - Call out deliberate demo shortcuts explicitly in narration (for example: wiring `Open Qualifier` straight to `Finals` for a short video instead of inserting `Multiple Mains`, `Single Elimination`, or `Double Elimination`; or muting qualifier lap-time announcements next to the clock only because simulated laps are accelerated, whereas real qualifiers keep lap-time callouts on and head-to-head brackets/mains/Finals keep them optional/off so crossings play beeps only).
 
 2. **Enforce Synchronized Clicks, Pointers, Pre-Setup & Speedruns**:
@@ -55,7 +63,10 @@ Follow this exact sequence whenever creating or updating tutorial videos:
    - **Use `"speedrunMultiplier": 5` on repetitive middle heats.** Instead of forcing viewers to sit through multiple routine heats in real time, group repetitive middle heats (`startHeatUntilFinished`, `confirmHeat`, ...) into a beat with `"speedrunMultiplier": 5` and a voiceover explaining that we are speeding up through those heats; post-editing accelerates that segment (`setpts`), mutes chipmunk app audio during the fast-forward, and remaps all subsequent timestamps with sub-millisecond accuracy.
    - **Deterministic Simulation (`"simSeed": 42`) & Crisp HiDPI Framing (`"uiScale": 1.4`).** Every video seeds `PATCH /v1/sim` deterministically (`simSeed`, default `42`) so heat winners are 100% reproducible, and renders Chrome at `1.4x` HiDPI (`1371x771` logical desktop viewport) inside `1920x1080` so Race Control fills the frame cleanly without tiny text or wide empty margins.
    - **Explicitly click option cards before clicking Continue.** For example, in `"How would you like to configure this race?"`, use one beat to click `button[data-pick-setup-view="graph"]` (`Visual Nodes`) or `"table"` (`Table Format`), and a separate `"after_narration"` beat to click `button[data-setup-view-confirm]`.
-   - **Point the cursor at visual landmarks and zoom into nodes when 4+ nodes are on screen (`zoomNode`).**
+   - **Eliminate dead air on navigation transitions and point the cursor at visual landmarks**:
+     - Never leave the screen static during a long 7-10 second sentence waiting for `"after_narration"`. Keep `"after_narration"` transition beats concise (*"Next, let's head over to the Run tab"*, clicking right after the short sentence and explaining the tab in the next beat), OR start moving/clicking on the transition phrase using `"atMs"` (*"Returning to the menu, the director opens Signals..."* with `BACK` at the start of the sentence).
+     - Whenever narration calls out passive UI controls or status badges without clicking them (for example Practice `Pause`/`Stop` buttons, a pilot's green `Ready` pill in the Flight Line `Status` column `tr[data-seat-slot="<slot>"] .is-table-status-pill`, or the radio's `LAP_AUDIO_TOGGLE` button), add `"type": "hover"` timed with `"atMs"` so the cursor guides the viewer's eye in sync with the voiceover.
+     - For non-interactive cards drawn on the `480x272` EdgeTX LCD canvas (such as `PERSONAL BEST`, `BEST 3-CONSEC`, and `AVG LAP` on `My Practice`), use `"type": "hover"` on `"[data-testid=\"etx-A-canvas\"]"` with `"optionId": "lcd:<x>,<y>"` (for example `"lcd:83,144"`, `"lcd:240,144"`, `"lcd:397,144"`).
      - When `< 4` nodes are on screen, or when demonstrating structural graph changes where the whole bracket must stay visible for context (checking in batches of pilots to watch rounds/lanes appear, wiring rounds, or appending a new round), keep the full `Fit View` (`button[data-rc-ui="fit-view"]`).
      - Whenever `>= 4` nodes are on screen and the narrator describes or interacts with details inside a specific node (seats, bump-up slots, round pills, manual heat edits, late check-ins, or Finals settings), use `"type": "zoomNode"` on that node/card first: with `4` nodes it pans and zooms in slightly (`~0.80x`), and with `5+` nodes it glides the cursor onto that node and zooms in (`~1.0x`) to center it legibly on screen, then click `Fit View` (`button[data-rc-ui="fit-view"]`) when zooming back out.
      - On Visual Nodes (`graph`) tutorials, manage pilot check-in, `AWY`, and `DNC` directly on the **Pilots Roster** card (`[data-round-node="stage1-pilots-in"]`) in `Setup` rather than switching to the `Pilots` tab (which is primarily for Table view).
@@ -77,7 +88,7 @@ Follow this exact sequence whenever creating or updating tutorial videos:
 
 5. **Strict User Approval Gate Before YouTube Upload (`youtube-publish` Skill)**:
    - **Never upload to YouTube until the user has reviewed and approved the local `.mp4` file(s) in `./_tutorials/`.**
-   - Once approved, use `go run ./cmd/publish-youtube` (see [SKILL.md](../youtube-publish/SKILL.md)) to upload new tutorials (`-media-dir ./_tutorials`) or replace an updated tutorial (`-media-dir ./_tutorials -replace <id>`, which uploads the new MP4 + thumbnail, swaps its slot in the `SlapRF Tutorials` playlist, marks the old video `Unlisted`, updates `youtubeVideoId` in `tutorials/<id>/video.json`, and syncs `web/src/data/tutorials.json` and `docs-site/data/tutorials.json`), then run `go test ./...`.
+   - When uploading ahead of a software release so videos can be flipped public at launch time, pass `-privacy unlisted` to `cmd/publish-youtube` (see [SKILL.md](../youtube-publish/SKILL.md)). For live replacements of already-public catalog tutorials, use `go run ./cmd/publish-youtube -media-dir ./_tutorials -replace <id>`, then run `go test ./...`.
 
 ---
 
@@ -87,7 +98,7 @@ Follow this exact sequence whenever creating or updating tutorial videos:
 1. Create `tutorials/<new-id>/video.json` and `tutorials/<new-id>/assets/.keep`, then append `"<new-id>"` to `"videoIds"` in [catalog.json](../../tutorials/catalog.json).
 2. Populate `tutorials/<new-id>/video.json` with `id` (matching the directory name), `title`, `category` (`getting-started`, `practice`, `qualifying`, `race-setup`, or `hardware`), `categoryLabel`, `tryHash`, `summary`, `outputFile` (`<new-id>-tutorial.mp4`), `thumbnailFile` (`<new-id>-thumbnail.png`), optional `backdropFile` (`assets/<file>.png` if overriding the default backdrop), 2-line `introTitle`, `introNarration`, `maxDurationSec` (`300`–`360`), `voice` (`en-US-AndrewNeural`), `voiceRate` (`-5%`), and `simSpeedMultiplier` (`8`).
 3. Break the workflow into `4`–`7` logical `steps[]`, each containing short, single-thought `beats[]` with `stageDirection`, `narration`, optional `actionTiming: "after_narration"`, and `1`–`3` `actions[]` (see [harness-and-recipes.md](./references/harness-and-recipes.md) for all action types and selectors).
-4. Remember that newly created races in SlapRF start with **zero checked-in pilots (`checkedIn: false`)** — include checking in arriving pilots via `button[data-pilots-checkin-toggle="<slot>"]` in `Pilots`!
+4. Remember that newly created races in SlapRF start with **zero checked-in pilots (`checkedIn: false`)**, so include checking in arriving pilots via `button[data-pilots-checkin-toggle="<slot>"]` in `Pilots`!
 5. Run `go run ./cmd/build-tutorials -out ./_tutorials -id <new-id> -update-timestamps`, which writes measured `durationSec`, `durationLabel`, and per-step `startSec` back to `tutorials/<new-id>/video.json` only, syncs the slim public catalogs in `web/src/data/tutorials.json` and `docs-site/data/tutorials.json`, and reverts `internal/api/generated/version.json`.
 
 ### Recipe B: Edit or Re-Time an Existing Tutorial Video
@@ -112,7 +123,47 @@ asyncio.run(main())
 '
 ```
 
-### Recipe D: Post-Render Verification Commands
+### Recipe D: Record Dual SlapRF App + EdgeTX Radio (TX16S PiP) Tutorials
+When a tutorial demonstrates both the SlapRF App and SlapRF Link on an EdgeTX transmitter (`tools/edgetx/SlapRF.lua`), mount the interactive **RadioMaster TX16S Picture-in-Picture (PiP) Overlay** directly in `video.json`:
+1. Add `"radioOverlay"` at the top level of `tutorials/<id>/video.json` with `"script": "SlapRF.lua"`, `"bootToHome": true`, and `"linkOffline": true` so the radio starts on the realistic EdgeTX Model Home screen and walks through the genuine connection wizard:
+   ```json
+   "radioOverlay": {
+     "script": "SlapRF.lua",
+     "uid": "B400DB169319",
+     "label": "TX16S · Race Pilot",
+     "modelName": "5IN RACER",
+     "corner": "bottom-left",
+     "initialState": "docked",
+     "bootToHome": true,
+     "linkOffline": true
+   }
+   ```
+   - `cmd/build-tutorials` mounts the PiP overlay with `hideHud: true` (hiding floating `Quad Arm` / `Dock Radio` chrome so fourth-wall controls never appear on camera) and shares a dedicated non-ducking radio audio bus or muted background announcer when needed so radio UI beeps and spoken EdgeTX lap callouts never fight background Race Announcer speech.
+   - Choose `"corner": "bottom-left"` (or call `"type": "setRadioCorner", "value": "bottom-left"`) whenever the docked PiP would otherwise cover right-hand table columns like the Flight Line `Status` (`Ready` / `Staged`) pill.
+2. **Cue `expandRadio` strictly at the end of the persona-introduction beat**:
+   - Set `"actionTiming": "after_narration"` on the beat ending with *"...and bring up their EdgeTX radio."* `expandRadio` does not move the OS cursor prematurely while the narrator speaks and smoothly zooms the TX16S into center focus right as the sentence finishes.
+3. **Show every real EdgeTX launch, Wi-Fi list selection, and Server Connected screen**:
+   - Press `[data-testid="etx-A-sys"]` to open EdgeTX `TOOLS` (note: pressing `SYS` while already inside a running Lua app is intentionally a no-op, matching real EdgeTX) and tap `[data-etx-hit="A"][data-etx-target="TOOL_SlapRF.lua"]`.
+   - **Never single-tap a Wi-Fi row in 1 frame**: first press `[data-testid="etx-A-enter"]` to enter `WIFI_LIST`, press `[data-testid="etx-A-next"]` (if selecting row 2, e.g. `SlapRF-Field | SAVED`) and hold `~750-850ms` so the yellow selection border clearly shows the network selected in the list, then press `[data-testid="etx-A-enter"]` (or tap the row) so `CONNECTING TO WI-FI` -> `WI-FI CONNECTED` (`WIFI_CONTINUE`) -> `SLAPRF SERVER CONNECTED` (`DISCOVER_CONTINUE`) -> Step 2 Profile confirmation (`CONTINUE AS <CALLSIGN>`, `CONTINUE`) each display legibly.
+   - When confirming the on-screen keyboard (`"type": "radioType"` or `KB_SUBMIT`), say *"tap confirm"* (matching the checkmark key, not *"tap Join Wi-Fi"*).
+   - Toggle simulated quad arming via `"type": "setRadioArmed"` (`"value": "true"` / `"false"`), never by clicking `[data-testid="etx-A-arm"]` (which is hidden under `hideHud: true`).
+4. **Live Heat Countdown -> `GO!` -> `IN REVIEW` Choreography (`startHeat` with `optionId: "expand_radio_live"`)**:
+   - On Race Pilot live heat tutorials, pass `"optionId": "expand_radio_live"` on `startHeat`: right after clicking `Start Heat`, the harness parks the OS cursor outside the bezel (`x=84, y=620` so it never covers the live Lap counter), arms the quad, and expands the pilot's radio **before** the start horn so viewers watch the 5-second countdown (`STARTING SOON` / `IN 5s..1s`) flip live to **`GO!`** on the horn, track live laps in flight, and see `My Race` enter **`IN REVIEW`** (with provisional Fastest Lap and Best 3-Consecutive) before docking back to the Race Director screen to click `Confirm Heat`.
+5. **Simulator Pacing, Background Announcer Muting & Default Track Hygiene**:
+   - On Practice Pilot and Practice Promo videos where other pilots are already flying laps in the background from `0:00`, always mute the host computer's web Race/Practice Announcer in `preSetup.localStorage` (`"gate-timer.announcer": { "enabled": false, "keepScreenAwake": true, "qualifierLapCallouts": false, "raceLapCallouts": false, "rate": 1, "testPhrase": "", "voiceURI": "piper:en_US-lessac-medium", "volume": 0.95 }`) so background host announcer chatter never interrupts the narrator while keeping the EdgeTX radio's own speaker (`playTone` / `playNumber` / `playFile`) audible.
+   - Connected Practice Pilot radios with `setRadioArmed: "false"` hold their simulated quad on the pad (`0` laps) so `My Practice` always opens clean before takeoff.
+   - Note that `seedServerViaPage` creates a 1-gate `Start / Finish` track (`timerId: 2` = `T1`, while `timerId: 1` is USB Hub `H1`, and `timerId: 3, 4` are `T2, T3`), whereas default simulation has 3 gates unless reset; never assign `assignedTimerId: 2` to a new `SECTOR_GATE` (which steals `T1` from `Start / Finish`! Use `3` and `4` if adding split gates to a 1-gate track).
+   - When demonstrating live `Signals` / `RSSI` graphs on the radio, temporarily set `/v1/sim` `speedMultiplier` back to `1` via `"type": "apiCall"` (`PATCH /v1/sim {"speedMultiplier": 1}`) so the RF bar and scrolling trace move at realistic human speed.
+
+### Recipe F: Record Standalone Social Promotional Videos & `https://slaprf.link` Browser Finale
+For social demo videos (`r/fpv`, Facebook, YouTube) narrated with a human voice clone (`-omnivoice-ref`):
+1. Store the standalone spec in an isolated suite directory with `-skip-title-card` and pass `-omnivoice-ref <clean_conversational_10s.wav> -omnivoice-ref-text "<exact verbatim transcript>"` so public tutorial catalogs remain untouched.
+2. Open with a warm conversational introduction that states what the system is and frames the specific workflow being demoed (never open abruptly mid-action, and never call out competing timing systems).
+3. For the `https://slaprf.link` browser simulator call-to-action ending, use the two-stage GPU-composited transition:
+   - Beat A (`"type": "showLinkCallout"`, `"url": "https://slaprf.link"`): Fades to `#05070c` black with the **`https://slaprf.link`** badge large and centered (`scale(1.62)`) right when calling out the URL, while pre-loading `/link/?aPhrase=morbidfpv&aForm=tx16s_color&aFresh=0` (with `slaprf_etx_sd:/LOGS/slaprf_last.txt = "pp"`) onto the Color TX16S **Resuming Session** screen underneath.
+   - Beat B (`"type": "revealLinkSimulator"` + `linkSim:` actions): Fades the live browser simulator in underneath while `https://slaprf.link` smoothly glides out of the way to the bottom-right corner, clicks `linkSim:[data-etx-hit="A"][data-etx-target="RE_RESUME"]` (`RESUME`), and scrolls across the Color TX16S **SlapRF Carousel Menu** (`linkSim:[data-testid="etx-A-next"]`) as the hero ending.
+
+### Recipe E: Post-Render Verification Commands
 ```bash
 # 1. Verify 1920x1080 @ 60/1 FPS H.264 + AAC streams and total duration:
 ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate -show_entries format=duration -of compact ./_tutorials/<id>-tutorial.mp4

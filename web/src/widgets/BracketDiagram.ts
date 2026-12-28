@@ -251,6 +251,16 @@ export function clampZoom(z: number): number {
   return Math.max(0.22, Math.min(2.0, Math.round(z * 100) / 100));
 }
 
+/**
+ * Unrounded clamp for continuous wheel / trackpad / pinch gestures. `clampZoom` snaps to 0.01,
+ * which silently swallows small per-event factors at low zoom (e.g. 0.22 * 1.01 = 0.2222 -> 0.22),
+ * making fine trackpad adjustments appear dead when zoomed all the way out.
+ */
+export function clampZoomFine(z: number): number {
+  if (!Number.isFinite(z)) return 1;
+  return Math.max(0.22, Math.min(2.0, z));
+}
+
 export function raceLifecycleBadge(lifecycle?: RaceLifecycle): { label: string; cls: string } {
   switch (lifecycle) {
     case "active":
@@ -1440,22 +1450,35 @@ export function fitCanvasToControlDashboard(root: HTMLElement, ui: BracketEditor
   applyCanvasCameraDom(rc, ui);
 }
 
-export function applyCanvasCameraDom(rc: HTMLElement, ui: BracketEditorUiState): void {
-  if (rc.scrollLeft !== 0) rc.scrollLeft = 0;
-  if (rc.scrollTop !== 0) rc.scrollTop = 0;
-  const world = rc.querySelector<HTMLElement>("[data-rc-world]");
-  if (world) {
-    world.style.transform = `translate3d(${ui.panX}px, ${ui.panY}px, 0) scale(${ui.zoom})`;
-  }
-  const gx = ((ui.panX % 20) + 20) % 20;
-  const gy = ((ui.panY % 20) + 20) % 20;
-  rc.style.setProperty("--rc-grid-tx", `translate3d(${gx}px, ${gy}px, 0)`);
+const cameraDomCache = new WeakMap<
+  HTMLElement,
+  { world: HTMLElement | null; grid: HTMLElement | null; zoomLabel: HTMLElement | null; lastPct: string }
+>();
 
-  const zoomLabel = rc.querySelector<HTMLElement>("[data-rc-zoom-readout]");
-  if (zoomLabel) {
+export function applyCanvasCameraDom(rc: HTMLElement, ui: BracketEditorUiState): void {
+  let cached = cameraDomCache.get(rc);
+  if (!cached || (cached.world && !cached.world.isConnected)) {
+    cached = {
+      world: rc.querySelector<HTMLElement>("[data-rc-world]"),
+      grid: rc.querySelector<HTMLElement>("[data-rc-grid]"),
+      zoomLabel: rc.querySelector<HTMLElement>("[data-rc-zoom-readout]"),
+      lastPct: "",
+    };
+    cameraDomCache.set(rc, cached);
+  }
+  if (cached.world) {
+    cached.world.style.transform = `translate3d(${ui.panX}px, ${ui.panY}px, 0) scale(${ui.zoom})`;
+  }
+  if (cached.grid) {
+    const gx = ((ui.panX % 20) + 20) % 20;
+    const gy = ((ui.panY % 20) + 20) % 20;
+    cached.grid.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
+  }
+  if (cached.zoomLabel) {
     const pctText = `${Math.round(ui.zoom * 100)}%`;
-    if (zoomLabel.textContent !== pctText) {
-      zoomLabel.textContent = pctText;
+    if (cached.lastPct !== pctText) {
+      cached.lastPct = pctText;
+      cached.zoomLabel.textContent = pctText;
     }
   }
 }
@@ -4353,6 +4376,7 @@ export function renderBracketMarkup(
         : "";
 
     return `
+      <div class="rc-grid-bg" data-rc-grid aria-hidden="true"></div>
       <div
         class="rc-world"
         data-rc-world
@@ -6094,80 +6118,131 @@ export function bindBracketDragAndDrop(
   // 1. Cursor-anchored wheel / trackpad zoom across Format, Stage Edit, Control, and Review boards!
   //    Whenever the pointer is over any scrollable list/table inside a canvas panel or popover,
   //    mouse-wheel events NEVER leak through to zoom the canvas — even at the top or bottom scroll boundary.
+  let cachedVpEl: HTMLElement | null = null;
+  let cachedVpRect: DOMRect | null = null;
+  let cachedVpRectUntil = 0;
+  let zoomActiveTimer = 0;
+  let zoomActiveVp: HTMLElement | null = null;
+  let cameraFlushRaf = 0;
+  let cameraFlushVp: HTMLElement | null = null;
+
+  const getCachedVpRect = (viewport: HTMLElement): DOMRect => {
+    const now = performance.now();
+    if (cachedVpEl === viewport && cachedVpRect && now < cachedVpRectUntil) {
+      return cachedVpRect;
+    }
+    cachedVpEl = viewport;
+    cachedVpRect = viewport.getBoundingClientRect();
+    cachedVpRectUntil = now + 250;
+    return cachedVpRect;
+  };
+
+  // NOTE: Intentionally does NOT toggle a class on the viewport. Toggling `.is-zooming` on the
+  // ancestor of 1,000+ node elements forced a full-subtree style recalc (plus hover/pointer-events
+  // and backdrop-filter repaint churn) at the start AND end of every gesture, which made short,
+  // fine trackpad adjustments stutter while long swipes amortized the hitch.
+  const markZoomActive = (_viewport: HTMLElement): void => {};
+
+  // Trackpad vs. mouse-wheel stream classification. Once any trackpad-like event is seen, the
+  // whole stream stays on the direct (1:1, zero-smoothing) path until 350 ms of silence, so a
+  // gesture never flip-flops between the direct path and the eased mouse-wheel glide.
+  let trackpadStreamUntil = 0;
+  const isTrackpadLikeWheel = (e: WheelEvent): boolean => {
+    if (e.deltaMode !== 0) return false;
+    if (e.deltaX !== 0) return true;
+    const ady = Math.abs(e.deltaY);
+    if (!Number.isInteger(e.deltaY)) return true;
+    return ady < 40;
+  };
+
+  const scheduleCameraFlush = (viewport: HTMLElement): void => {
+    cameraFlushVp = viewport;
+    if (cameraFlushRaf) return;
+    cameraFlushRaf = window.requestAnimationFrame(() => {
+      cameraFlushRaf = 0;
+      if (ui && cameraFlushVp && cameraFlushVp.isConnected) {
+        applyCanvasCameraDom(cameraFlushVp, ui);
+      }
+    });
+  };
+
   const onWheel = (e: WheelEvent): void => {
     if (!ui) return;
     const targetEl = e.target as Element | null;
     const viewport = targetEl?.closest<HTMLElement>("[data-rc-viewport]");
     if (!viewport) return;
     if (
+      !e.ctrlKey &&
+      !e.metaKey &&
       targetEl?.closest(
-        "[data-rc-hud], .bkt-node-menu, .bkt-wire-menu, .race-marshal-popover, .rc-pill-swapper-popover, .canvas-select-menu"
+        "[data-rc-hud], .bkt-node-menu, .bkt-wire-menu, .race-marshal-popover, .rc-pilots-popover, .rc-pill-swapper-popover, .canvas-select-menu"
       )
     ) {
+      // Plain two-finger scroll over floating HUD panels / menus scrolls them natively; a pinch
+      // (ctrlKey) over them still zooms the canvas instead of silently doing nothing.
       return;
     }
     if (!e.ctrlKey && !e.metaKey) {
-      let cur: HTMLElement | null =
-        targetEl instanceof HTMLElement ? targetEl : targetEl?.parentElement ?? null;
-      while (cur && cur !== viewport) {
-        const isKnownScrollBox = cur.matches(
-          ".table-scroll, .oq-flightline-list, .rc-pilots-popover, .bkt-pilots-list, .rc-panel-body, [data-preserve-scroll]"
-        );
-        const hasVertOverflow = cur.scrollHeight > cur.clientHeight + 1;
-        const hasHorizOverflow = cur.scrollWidth > cur.clientWidth + 1;
-        if (hasVertOverflow || hasHorizOverflow) {
-          const style = window.getComputedStyle(cur);
-          const oy = style.overflowY;
-          const ox = style.overflowX;
-          const vertScrollable =
-            hasVertOverflow &&
-            (isKnownScrollBox || oy === "auto" || oy === "scroll" || oy === "overlay");
-          const horizScrollable =
-            hasHorizOverflow &&
-            Math.abs(e.deltaX) > Math.abs(e.deltaY) &&
-            (isKnownScrollBox || ox === "auto" || ox === "scroll" || ox === "overlay");
-          if (vertScrollable) {
-            const canScrollDown =
-              e.deltaY > 0 && cur.scrollTop + cur.clientHeight < cur.scrollHeight - 0.5;
-            const canScrollUp = e.deltaY < 0 && cur.scrollTop > 0.5;
-            if (!canScrollDown && !canScrollUp) {
-              // Clamp at top/bottom boundary without letting the wheel event fall through to canvas zoom
-              e.preventDefault();
-            }
-            return;
+      // Fast-path: only check known scrollable containers (avoids walking all ancestors + getComputedStyle on every 120Hz wheel tick!)
+      const scrollBox = targetEl?.closest<HTMLElement>(
+        ".table-scroll, .oq-flightline-list, .rc-pilots-popover, .bkt-pilots-list, .rc-panel-body, [data-preserve-scroll]"
+      );
+      if (scrollBox && viewport.contains(scrollBox)) {
+        const hasVertOverflow = scrollBox.scrollHeight > scrollBox.clientHeight + 1;
+        const hasHorizOverflow = scrollBox.scrollWidth > scrollBox.clientWidth + 1;
+        if (hasVertOverflow) {
+          const canScrollDown =
+            e.deltaY > 0 && scrollBox.scrollTop + scrollBox.clientHeight < scrollBox.scrollHeight - 0.5;
+          const canScrollUp = e.deltaY < 0 && scrollBox.scrollTop > 0.5;
+          if (!canScrollDown && !canScrollUp) {
+            e.preventDefault();
           }
-          if (horizScrollable) {
-            const canScrollRight =
-              e.deltaX > 0 && cur.scrollLeft + cur.clientWidth < cur.scrollWidth - 0.5;
-            const canScrollLeft = e.deltaX < 0 && cur.scrollLeft > 0.5;
-            if (!canScrollRight && !canScrollLeft) {
-              e.preventDefault();
-            }
-            return;
-          }
+          return;
         }
-        cur = cur.parentElement;
+        if (hasHorizOverflow && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+          const canScrollRight =
+            e.deltaX > 0 && scrollBox.scrollLeft + scrollBox.clientWidth < scrollBox.scrollWidth - 0.5;
+          const canScrollLeft = e.deltaX < 0 && scrollBox.scrollLeft > 0.5;
+          if (!canScrollRight && !canScrollLeft) {
+            e.preventDefault();
+          }
+          return;
+        }
       }
     }
     e.preventDefault();
-    const vpRect = viewport.getBoundingClientRect();
+    markZoomActive(viewport);
+    const vpRect = getCachedVpRect(viewport);
     const cursorX = e.clientX - vpRect.left;
     const cursorY = e.clientY - vpRect.top;
 
     const lineScale = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 120 : 1;
-    const dy = e.deltaY * lineScale;
-    const factor = Math.exp(-dy * 0.0014);
+    const rawDy = e.deltaY * lineScale;
+    const isPinch = e.ctrlKey || e.metaKey;
+    // Safari fires BOTH `gesturechange` and ctrlKey wheel events for a pinch; let the gesture
+    // handler own it so the two paths don't fight each other.
+    if (isPinch && safariGestureViewport) return;
+    const nowTs = performance.now();
+    if (isPinch || isTrackpadLikeWheel(e)) {
+      trackpadStreamUntil = nowTs + 350;
+    }
+    const inTrackpadStream = nowTs < trackpadStreamUntil;
+    // macOS trackpad pinch sends small ctrlKey wheel deltas (~1-8px per event, ~60-100px total);
+    // use ~7x higher sensitivity for pinch (matching Figma/Maps) and snappier 0.0026 for wheel/scroll.
+    const dy = isPinch ? Math.max(-120, Math.min(120, rawDy)) : rawDy;
+    const sensitivity = isPinch ? 0.01 : inTrackpadStream ? 0.0042 : 0.0026;
+    const factor = Math.exp(-dy * sensitivity);
 
-    // Trackpad pinch (`e.ctrlKey`) and fine sub-pixel trackpad streams update immediately;
+    // Trackpad pinch (`e.ctrlKey`) and fine sub-pixel trackpad streams update via 1 rAF per vsync;
     // discrete mouse wheel notches smoothly glide via 60-120 Hz exponential interpolation.
-    const isDiscreteWheel = !e.ctrlKey && !e.metaKey && (e.deltaMode !== 0 || Math.abs(dy) >= 40);
+    const isDiscreteWheel = !isPinch && !inTrackpadStream;
     if (!isDiscreteWheel) {
       if (wheelZoomRaf) {
         window.cancelAnimationFrame(wheelZoomRaf);
         wheelZoomRaf = 0;
       }
       const oldZoom = ui.zoom || 1;
-      const nextZoom = clampZoom(oldZoom * factor);
+      const nextZoom = clampZoomFine(oldZoom * factor);
       if (nextZoom === oldZoom) return;
       const worldX = (cursorX - ui.panX) / oldZoom;
       const worldY = (cursorY - ui.panY) / oldZoom;
@@ -6175,13 +6250,13 @@ export function bindBracketDragAndDrop(
       ui.panX = cursorX - worldX * nextZoom;
       ui.panY = cursorY - worldY * nextZoom;
       wheelTargetZoom = nextZoom;
-      applyCanvasCameraDom(viewport, ui);
+      scheduleCameraFlush(viewport);
       scheduleWheelPersist();
       return;
     }
 
     const baseZoom = wheelZoomRaf ? wheelTargetZoom : (ui.zoom || 1);
-    const nextTarget = clampZoom(baseZoom * factor);
+    const nextTarget = clampZoomFine(baseZoom * factor);
     if (Math.abs(nextTarget - (ui.zoom || 1)) < 0.0005) return;
     wheelTargetZoom = nextTarget;
     wheelCursorX = cursorX;
@@ -6304,7 +6379,7 @@ export function bindBracketDragAndDrop(
     const midY = (p1.y + p2.y) / 2;
     const vpRect = pinchViewport.getBoundingClientRect();
 
-    const nextZoom = clampZoom(pinchBaseZoom * (dist / pinchBaseDist));
+    const nextZoom = clampZoomFine(pinchBaseZoom * (dist / pinchBaseDist));
     ui.zoom = nextZoom;
     ui.panX = midX - vpRect.left - pinchWorldX * nextZoom;
     ui.panY = midY - vpRect.top - pinchWorldY * nextZoom;
@@ -6608,6 +6683,16 @@ export function bindBracketDragAndDrop(
       window.cancelAnimationFrame(wheelZoomRaf);
       wheelZoomRaf = 0;
     }
+    if (cameraFlushRaf) {
+      window.cancelAnimationFrame(cameraFlushRaf);
+      cameraFlushRaf = 0;
+    }
+    if (zoomActiveTimer) {
+      window.clearTimeout(zoomActiveTimer);
+      zoomActiveTimer = 0;
+    }
+    zoomActiveVp?.classList.remove("is-zooming");
+    zoomActiveVp = null;
     if (wheelPersistTimer) {
       window.clearTimeout(wheelPersistTimer);
       wheelPersistTimer = 0;
@@ -6768,6 +6853,16 @@ export function bindBracketDragAndDrop(
       window.cancelAnimationFrame(wheelZoomRaf);
       wheelZoomRaf = 0;
     }
+    if (cameraFlushRaf) {
+      window.cancelAnimationFrame(cameraFlushRaf);
+      cameraFlushRaf = 0;
+    }
+    if (zoomActiveTimer) {
+      window.clearTimeout(zoomActiveTimer);
+      zoomActiveTimer = 0;
+    }
+    zoomActiveVp?.classList.remove("is-zooming");
+    zoomActiveVp = null;
     if (wheelPersistTimer) {
       window.clearTimeout(wheelPersistTimer);
       wheelPersistTimer = 0;
@@ -6890,6 +6985,16 @@ export function bindBracketDragAndDrop(
       window.cancelAnimationFrame(wheelZoomRaf);
       wheelZoomRaf = 0;
     }
+    if (cameraFlushRaf) {
+      window.cancelAnimationFrame(cameraFlushRaf);
+      cameraFlushRaf = 0;
+    }
+    if (zoomActiveTimer) {
+      window.clearTimeout(zoomActiveTimer);
+      zoomActiveTimer = 0;
+    }
+    zoomActiveVp?.classList.remove("is-zooming");
+    zoomActiveVp = null;
     if (wheelPersistTimer) {
       window.clearTimeout(wheelPersistTimer);
       wheelPersistTimer = 0;
@@ -7054,6 +7159,16 @@ export function bindBracketDragAndDrop(
       window.cancelAnimationFrame(wheelZoomRaf);
       wheelZoomRaf = 0;
     }
+    if (cameraFlushRaf) {
+      window.cancelAnimationFrame(cameraFlushRaf);
+      cameraFlushRaf = 0;
+    }
+    if (zoomActiveTimer) {
+      window.clearTimeout(zoomActiveTimer);
+      zoomActiveTimer = 0;
+    }
+    zoomActiveVp?.classList.remove("is-zooming");
+    zoomActiveVp = null;
     if (wheelPersistTimer) {
       window.clearTimeout(wheelPersistTimer);
       wheelPersistTimer = 0;
@@ -8604,7 +8719,65 @@ function buildRoundWireDropOptions(
     }
   };
 
+  // Safari / macOS WKWebView native trackpad pinch gestures (`gesturestart` / `gesturechange` / `gestureend`)
+  type SafariGestureEvent = Event & { scale?: number; clientX?: number; clientY?: number };
+  let safariGestureBaseZoom = 1;
+  let safariGestureViewport: HTMLElement | null = null;
+  let safariGestureWorldX = 0;
+  let safariGestureWorldY = 0;
+
+  const onGestureStart = (rawEvt: Event): void => {
+    if (!ui) return;
+    const e = rawEvt as SafariGestureEvent;
+    const targetEl = e.target as Element | null;
+    const viewport = targetEl?.closest<HTMLElement>("[data-rc-viewport]");
+    if (!viewport) return;
+    e.preventDefault();
+    if (wheelZoomRaf) {
+      window.cancelAnimationFrame(wheelZoomRaf);
+      wheelZoomRaf = 0;
+    }
+    if (cameraFlushRaf) {
+      window.cancelAnimationFrame(cameraFlushRaf);
+      cameraFlushRaf = 0;
+    }
+    const vpRect = viewport.getBoundingClientRect();
+    const cx = typeof e.clientX === "number" ? e.clientX - vpRect.left : vpRect.width / 2;
+    const cy = typeof e.clientY === "number" ? e.clientY - vpRect.top : vpRect.height / 2;
+    safariGestureBaseZoom = ui.zoom || 1;
+    safariGestureViewport = viewport;
+    safariGestureWorldX = (cx - ui.panX) / safariGestureBaseZoom;
+    safariGestureWorldY = (cy - ui.panY) / safariGestureBaseZoom;
+  };
+
+  const onGestureChange = (rawEvt: Event): void => {
+    if (!ui || !safariGestureViewport) return;
+    const e = rawEvt as SafariGestureEvent;
+    e.preventDefault();
+    const scale = typeof e.scale === "number" && Number.isFinite(e.scale) && e.scale > 0 ? e.scale : 1;
+    const nextZoom = clampZoomFine(safariGestureBaseZoom * scale);
+    markZoomActive(safariGestureViewport);
+    const vpRect = getCachedVpRect(safariGestureViewport);
+    const cx = typeof e.clientX === "number" ? e.clientX - vpRect.left : vpRect.width / 2;
+    const cy = typeof e.clientY === "number" ? e.clientY - vpRect.top : vpRect.height / 2;
+    ui.zoom = nextZoom;
+    ui.panX = cx - safariGestureWorldX * nextZoom;
+    ui.panY = cy - safariGestureWorldY * nextZoom;
+    wheelTargetZoom = nextZoom;
+    scheduleCameraFlush(safariGestureViewport);
+    scheduleWheelPersist();
+  };
+
+  const onGestureEnd = (rawEvt: Event): void => {
+    if (!safariGestureViewport) return;
+    rawEvt.preventDefault();
+    safariGestureViewport = null;
+  };
+
   root.addEventListener("wheel", onWheel, { passive: false });
+  root.addEventListener("gesturestart", onGestureStart, { passive: false });
+  root.addEventListener("gesturechange", onGestureChange, { passive: false });
+  root.addEventListener("gestureend", onGestureEnd, { passive: false });
   root.addEventListener("contextmenu", onContextMenu);
   root.addEventListener("click", onClickCaptureGuard, true);
   root.addEventListener("pointerdown", onTouchPointerDownCapture, true);
@@ -8635,6 +8808,16 @@ function buildRoundWireDropOptions(
       window.cancelAnimationFrame(wheelZoomRaf);
       wheelZoomRaf = 0;
     }
+    if (cameraFlushRaf) {
+      window.cancelAnimationFrame(cameraFlushRaf);
+      cameraFlushRaf = 0;
+    }
+    if (zoomActiveTimer) {
+      window.clearTimeout(zoomActiveTimer);
+      zoomActiveTimer = 0;
+    }
+    zoomActiveVp?.classList.remove("is-zooming");
+    zoomActiveVp = null;
     if (wheelPersistTimer) {
       window.clearTimeout(wheelPersistTimer);
       wheelPersistTimer = 0;
@@ -8648,6 +8831,9 @@ function buildRoundWireDropOptions(
     wireHoverLeaveTimers.clear();
     root.removeEventListener("canvas-select-change", onCanvasSelectChange);
     root.removeEventListener("wheel", onWheel);
+    root.removeEventListener("gesturestart", onGestureStart);
+    root.removeEventListener("gesturechange", onGestureChange);
+    root.removeEventListener("gestureend", onGestureEnd);
     root.removeEventListener("contextmenu", onContextMenu);
     root.removeEventListener("click", onClickCaptureGuard, true);
     root.removeEventListener("pointerdown", onTouchPointerDownCapture, true);

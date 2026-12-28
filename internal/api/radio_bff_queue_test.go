@@ -2,6 +2,8 @@ package api
 
 import (
 	"bytes"
+	"encoding/binary"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -304,7 +306,173 @@ func TestRadioBFFOpenQualQueueHidesOldUnconfirmedFinishedHeats(t *testing.T) {
 			{ID: "OQ-7", ShortLabel: "OQ-H7", StageIndex: 1, StageFormat: domain.FormatOpenQualifier, State: domain.HeatReady},
 		},
 	}
-	if start := radioPilotQueueListStart(&rs, true); start != 5 {
+	heats := orderedRadioRaceHeats(&rs)
+	if start := radioPilotQueueListStart(&rs, heats, true); start != 5 {
 		t.Fatalf("expected Open Qualifier Queue tab to start at active OQ-6 (index 5), not old finished OQ-2; got %d", start)
+	}
+}
+
+func TestRadioBFFOpenQualQueueHidesConfirmedHeatWhenNextIsEmptyWaiting(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	lapSrv := laprf.NewServer(simEng)
+	srv := NewServer(simEng, sim, lapSrv)
+	mux := srv.Handler()
+
+	uid := "B4:00:DB:16:93:19"
+	call := func(method, path, body string) {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code >= 400 {
+			t.Fatalf("%s %s failed: %d %s", method, path, rec.Code, rec.Body.String())
+		}
+	}
+	call(http.MethodPut, "/v1/timing/mode", `{"mode":"race"}`)
+	call(http.MethodPost, "/v1/race/sessions", `{"name":"OQ Confirmed Filter"}`)
+	call(http.MethodPost, "/v1/race/sessions/current/pilots:checkInAll", `{}`)
+	call(http.MethodPost, "/v1/race/sessions/current:applyTemplate", `{"templateId":"open_qualifier","pilotsPerHeat":4}`)
+	call(http.MethodPost, "/v1/race/sessions/current/rounds/stage1-open-qual/heats", `{}`)
+	call(http.MethodPost, "/v1/race/sessions/current/rounds/stage1-open-qual/heats", `{}`)
+	call(http.MethodPost, "/v1/race/sessions/current/rounds/stage1-open-qual/heats", `{}`)
+	queueTestSend(t, mux, uid, "0x1A", 1, 0x40, 1, 3, "")
+
+	// Join Heat 1 Seat 3 via 0x45: must NOT mark pilot Ready until explicit 0x42 READY UP.
+	rs0 := simEng.RaceSnapshot()
+	h1Label := rs0.Heats[0].ShortLabel
+	h2Label := rs0.Heats[1].ShortLabel
+	queueTestSend(t, mux, uid, "0x18&o=128", 2, 0x45, 255, 0x40|3, h1Label)
+	if srv.isSeatReady(rs0.Heats[0].ID, 1) {
+		t.Fatalf("expected 0x45 seat claim to leave pilot unready until explicit READY UP")
+	}
+	queueTestSend(t, mux, uid, "0x17", 3, 0x42, 1, 1, "")
+	if !srv.isSeatReady(rs0.Heats[0].ID, 1) {
+		t.Fatalf("expected 0x42 READY UP (arg0=1,arg1=1) to mark pilot Ready on staged heat")
+	}
+
+	// Start, record 3 laps in Heat 1, and stop Heat 1 (into Review, BEFORE Confirm!):
+	// Page 0x17 must already report Best 3-Consecutive (pkt[24:26]) and Fastest Lap (pkt[26:28]) while In Review!
+	call(http.MethodPost, "/v1/race/sessions/current:start", `{"preemptOngoing":true}`)
+	call(http.MethodPost, "/v1/race/sessions/current/heats/"+rs0.Heats[0].ID+":start", `{}`)
+	call(http.MethodPost, "/v1/race/sessions/current/heats/"+rs0.Heats[0].ID+":stop", `{}`)
+	baseUs := simEng.NowUs() + 2_000_000
+	for _, offUs := range []uint64{0, 14_200_000, 28_900_000, 43_400_000} {
+		call(http.MethodPost, "/v1/race/sessions/current/crossings", fmt.Sprintf(`{"gateId":1,"slotIndex":1,"timestampUs":%d,"peakRssiDbm":-45}`, baseUs+offUs))
+	}
+	revMain := queueTestGet(t, mux, uid, "p=0x17")
+	if (revMain[47] & 0x02) == 0 {
+		t.Fatalf("expected heatInReview bit (0x02) set on Page 0x17 before Confirm, got extFl=0x%02x", revMain[47])
+	}
+	got3Cs := binary.LittleEndian.Uint16(revMain[24:26])
+	gotPbCs := binary.LittleEndian.Uint16(revMain[26:28])
+	if gotPbCs == 0 || got3Cs == 0 {
+		t.Fatalf("expected provisional Fastest Lap (%d cs) and Best 3-Consecutive (%d cs) populated on Page 0x17 while heat is In Review", gotPbCs, got3Cs)
+	}
+	call(http.MethodPost, "/v1/race/sessions/current/heats/"+rs0.Heats[0].ID+":confirm", `{}`)
+
+	// Open Qualifier Queue (p=0x18&o=128) must hide confirmed Heat 1 and start at Heat 2 with curRel=255 (not green!).
+	qFrame := queueTestGet(t, mux, uid, "p=0x18&o=128")
+	if gotTot := int(qFrame[3]); gotTot != 2 {
+		t.Fatalf("expected 2 upcoming heats (H2, H3) after H1 confirmed, got total=%d", gotTot)
+	}
+	if gotCur := qFrame[4]; gotCur != 255 {
+		t.Fatalf("expected curRel=255 when remaining heats are empty HeatWaiting, got %d", gotCur)
+	}
+	row0Lbl := strings.TrimRight(string(qFrame[10:16]), "\x00 ")
+	if row0Lbl != h2Label {
+		t.Fatalf("expected first Queue row to be %q (not confirmed %q), got %q", h2Label, h1Label, row0Lbl)
+	}
+}
+
+func TestRadioBFFStandingsFullNamesPage21(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	lapSrv := laprf.NewServer(simEng)
+	srv := NewServer(simEng, sim, lapSrv)
+	mux := srv.Handler()
+
+	uid := "AA:BB:CC:DD:EE:01"
+	post := func(method, path, body string) {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		mux.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	post(http.MethodPost, "/v1/pilots", `{"callsign":"CaptainVanover","channelCode":"R2"}`)
+	queueTestSend(t, mux, uid, "0x1A", 1, 0x40, 1, 0, "")
+	post(http.MethodPost, "/v1/race/sessions", `{"name":"Standings Test"}`)
+	post(http.MethodPost, "/v1/race/sessions/current/pilots:checkInAll", `{}`)
+	post(http.MethodPut, "/v1/race/sessions/current/config", `{"generate":true,"config":{"eventName":"Standings Test","mainFormat":"double_elimination","pilotsPerHeat":4}}`)
+
+	var gotNames []string
+	for _, off := range []string{"0", "4", "8"} {
+		frame := queueTestGet(t, mux, uid, "p=0x21&o="+off)
+		if len(frame) != RadioDirectorFrameLen || frame[0] != 'S' || frame[1] != radioPageStandingsNames {
+			t.Fatalf("expected 54-byte Page 0x21 frame, got len=%d p=0x%02x", len(frame), frame[1])
+		}
+		for r := 0; r < int(frame[3]); r++ {
+			base := 6 + r*12
+			gotNames = append(gotNames, strings.TrimRight(string(frame[base+1:base+12]), "\x00 "))
+		}
+	}
+	foundLong, foundSwamp := false, false
+	for _, n := range gotNames {
+		if n == "CaptainVano" {
+			foundLong = true
+		}
+		if n == "SwampDog" {
+			foundSwamp = true
+		}
+	}
+	if !foundLong || !foundSwamp {
+		t.Fatalf("expected Page 0x21 to hydrate 11-char callsigns (CaptainVano, SwampDog), got %v", gotNames)
+	}
+}
+
+func TestRadioBFFRacePilotMainDistinguishesPreHornCountdownFromRunningGo(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	lapSrv := laprf.NewServer(simEng)
+	srv := NewServer(simEng, sim, lapSrv)
+	mux := srv.Handler()
+
+	uid := "AA:BB:CC:DD:EE:99"
+	call := func(method, path, body string) {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code >= 300 {
+			t.Fatalf("%s %s failed (%d): %s", method, path, rec.Code, rec.Body.String())
+		}
+	}
+	call(http.MethodPut, "/v1/timing/mode", `{"mode":"race"}`)
+	call(http.MethodPost, "/v1/race/sessions", `{"name":"Countdown Test"}`)
+	call(http.MethodPost, "/v1/race/sessions/current/pilots:checkInAll", `{}`)
+	call(http.MethodPut, "/v1/race/sessions/current/config", `{"generate":true,"config":{"eventName":"Countdown Test","mainFormat":"open_qualifier","pilotsPerHeat":4,"countdownSec":5}}`)
+	queueTestSend(t, mux, uid, "0x1A", 1, 0x40, 1, 0, "")
+	call(http.MethodPost, "/v1/race/sessions/current/stages/stage1/queue:enqueue", `{"pilotSlotIndex":1}`)
+	call(http.MethodPost, "/v1/race/sessions/current:start", `{"preemptOngoing":true}`)
+
+	rs0 := simEng.RaceSnapshot()
+	if len(rs0.Heats) == 0 {
+		t.Fatalf("expected generated heat")
+	}
+	call(http.MethodPost, "/v1/race/sessions/current/heats/"+rs0.Heats[0].ID+":start", `{}`)
+
+	rsCount := simEng.RaceSnapshot()
+	if rsCount.Heats[0].State != domain.HeatCountdown {
+		t.Fatalf("expected HeatCountdown immediately after :start, got %s", rsCount.Heats[0].State)
+	}
+	cntFrame := queueTestGet(t, mux, uid, "p=0x17")
+	if (cntFrame[2] & (1 << 3)) == 0 {
+		t.Fatalf("expected live polling flag (bit 3) during HeatCountdown, got flags=0x%02x", cntFrame[2])
+	}
+	if (cntFrame[47] & 0x40) == 0 {
+		t.Fatalf("expected extFl bit 0x40 (heatCountdown) set during pre-horn countdown, got extFl=0x%02x", cntFrame[47])
+	}
+	cntRem := binary.LittleEndian.Uint16(cntFrame[52:54])
+	if cntRem == 0 || cntRem > 15 {
+		t.Fatalf("expected countdown remaining seconds (1..15) in pkt[52:54], got %d", cntRem)
 	}
 }

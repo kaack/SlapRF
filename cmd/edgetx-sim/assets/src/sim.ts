@@ -1,22 +1,37 @@
 import {
   STORAGE_KEY, THEME_KEY, EDGETX_EVENTS, PRESET_RADIO_UIDS, ICONS,
   esc, slugify, deriveElrsUidHex, getRadioSwitches,
+  defaultDemoPhraseForCallsign, formatElrsUidColon, lookupKnownPhraseForUid,
+  normalizeElrsUidHex, rememberPhraseForUid,
 } from "./constants";
 import { VirtualEdgeTXHandsetVM, preloadModuleBitmaps } from "./vm";
 import { scanCustomSelects } from "./custom_select";
-import { BOXER_CONSOLE_SVG } from "./boxer_svg";
-import { TX16S_CONSOLE_SVG, mountTx16sPipOverlay, type PipOverlayDeps } from "./pip";
+import { getBoxerConsoleSvg } from "./boxer_svg";
+import { getTx16sConsoleSvg, mountTx16sPipOverlay, type PipOverlayDeps } from "./pip";
+import {
+  getSimConfigStorage,
+  getSimConfigStorageKey,
+  getSimSdStorage,
+  isLinkDemoRoute,
+  linkDemoRuntime,
+  resolveDefaultSlaprfAppUrl,
+  resolveSimScriptsUrl,
+  simFetch,
+  type LinkEngineMode,
+} from "./demo_bridge";
 import type { SimState, SlotId, ThemeMode } from "./types";
 
 // ===================== Studio Application Controller =====================
 
+const IS_LINK_DEMO = isLinkDemoRoute();
+
 const state: SimState = {
   theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
   targetUrl: "",
-  defaultTargetUrl: "http://127.0.0.1:8090",
+  defaultTargetUrl: resolveDefaultSlaprfAppUrl(),
   scripts: [],
   pilots: [],
-  dualHandsets: true,
+  dualHandsets: !IS_LINK_DEMO,
   stageMode: false,
   hideTopBarInStage: false,
   splitApp: false,
@@ -34,7 +49,7 @@ const state: SimState = {
       label: "Handset A · Director",
       scriptName: "SlapRF.lua",
       formFactor: "tx16s_color",
-      backlight: "white_oled",
+      backlight: "boxer_lcd",
       bindingPhrase: "oneeyefpv",
       uidHex: "44F381E29B0D",
       ch5Armed: false,
@@ -46,8 +61,9 @@ const state: SimState = {
       label: "Handset B · Pilot",
       scriptName: "SlapRF.lua",
       formFactor: "boxer_mono",
-      backlight: "white_oled",
-      uidHex: "9A12C07741E2",
+      backlight: "boxer_lcd",
+      bindingPhrase: "faerryfpv",
+      uidHex: deriveElrsUidHex("faerryfpv"),
       ch5Armed: false,
       linkOffline: false,
       vm: null,
@@ -63,10 +79,13 @@ function setTheme(mode) {
   try { localStorage.setItem(THEME_KEY, state.theme); } catch (_) {}
 }
 
+let hasSavedTabConfig = false;
+
 function loadInitialConfig() {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = getSimConfigStorage().getItem(getSimConfigStorageKey(STORAGE_KEY));
     if (raw) {
+      hasSavedTabConfig = true;
       const p = JSON.parse(raw);
       if (typeof p.targetUrl === "string") state.targetUrl = p.targetUrl;
       if (typeof p.dualHandsets === "boolean") state.dualHandsets = p.dualHandsets;
@@ -74,8 +93,8 @@ function loadInitialConfig() {
       if (typeof p.splitApp === "boolean") state.splitApp = p.splitApp;
       if (typeof p.appRouteHash === "string") state.appRouteHash = p.appRouteHash;
       if (typeof p.soundMuted === "boolean") state.soundMuted = p.soundMuted;
-      applySlotPatch(state.slots.A, p.slotA);
-      applySlotPatch(state.slots.B, p.slotB);
+      applySlotPatch(state.slots.A, p.slotA, p.backlightVersion);
+      applySlotPatch(state.slots.B, p.slotB, p.backlightVersion);
     }
   } catch (_) {}
 
@@ -94,18 +113,50 @@ function loadInitialConfig() {
 
   applyQuerySlot(q, "a", state.slots.A);
   applyQuerySlot(q, "b", state.slots.B);
+
+  if (IS_LINK_DEMO) {
+    // Public `/link` demo is strictly one focused handset per browser tab with zero dev/fault-injection chrome.
+    state.dualHandsets = false;
+    state.splitApp = false;
+    state.stageMode = false;
+    state.hideTopBarInStage = false;
+    state.slots.A.ch5Armed = false;
+    state.slots.A.linkOffline = false;
+    state.slots.A.backlight = "boxer_lcd";
+    if (state.slots.A.formFactor === "x9d_mono") {
+      state.slots.A.formFactor = "boxer_mono";
+    }
+  }
+}
+
+async function ensureDistinctLinkTabHandsets() {
+  if (!IS_LINK_DEMO) return;
+  const q = new URLSearchParams(window.location.search);
+  await linkDemoRuntime.allocateFreshTabSlots(state.slots.A, {
+    hasSavedTabConfig,
+    pinnedA: q.has("aUid") || q.has("aPhrase"),
+    pinnedFormA: q.has("aForm"),
+  });
+  state.dualHandsets = false;
+  state.splitApp = false;
+  saveConfig();
 }
 
 // ExpressLRS Backpack 6-byte UID derivation (matches internal/elrsosd & web/src/core/elrs_uid.ts)
-function applySlotPatch(slot, patch) {
+function applySlotPatch(slot, patch, blVer) {
   if (!patch) return;
   if (patch.label) slot.label = String(patch.label);
   if (patch.scriptName) slot.scriptName = String(patch.scriptName);
   if (patch.formFactor) slot.formFactor = String(patch.formFactor);
   if (patch.backlight) slot.backlight = String(patch.backlight);
+  if ((!blVer || blVer < 2) && slot.formFactor === "boxer_mono") {
+    slot.backlight = "boxer_lcd";
+  }
   if (typeof patch.bindingPhrase === "string") slot.bindingPhrase = patch.bindingPhrase;
   if (patch.uidHex) slot.uidHex = String(patch.uidHex).replace(/[^0-9a-fA-F]/g, "").toUpperCase();
   if (typeof patch.ch5Armed === "boolean") slot.ch5Armed = patch.ch5Armed;
+  if (typeof patch.freshBoot === "boolean") slot.freshBoot = patch.freshBoot;
+  if (typeof patch.elrsUidSynced === "boolean") slot.elrsUidSynced = patch.elrsUidSynced;
 }
 
 function applyQuerySlot(q, prefix, slot) {
@@ -121,13 +172,19 @@ function applyQuerySlot(q, prefix, slot) {
   if (q.has(prefix + "Label")) slot.label = q.get(prefix + "Label");
   if (q.has(prefix + "Offline")) slot.linkOffline = q.get(prefix + "Offline") === "1" || q.get(prefix + "Offline") === "true";
   if (q.has(prefix + "Auth")) slot.authRequired = q.get(prefix + "Auth") === "1" || q.get(prefix + "Auth") === "true";
-  if (q.has(prefix + "Fresh")) slot.freshBoot = q.get(prefix + "Fresh") === "1" || q.get(prefix + "Fresh") === "true";
+  if (q.has(prefix + "Fresh")) {
+    slot.freshBoot = q.get(prefix + "Fresh") === "1" || q.get(prefix + "Fresh") === "true";
+    if (slot.freshBoot) slot.elrsUidSynced = false;
+  }
+  if (q.has(prefix + "Unsynced")) {
+    slot.elrsUidSynced = !(q.get(prefix + "Unsynced") === "1" || q.get(prefix + "Unsynced") === "true");
+  }
 }
 
 function saveConfig() {
   try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
+    getSimConfigStorage().setItem(
+      getSimConfigStorageKey(STORAGE_KEY),
       JSON.stringify({
         targetUrl: state.targetUrl,
         dualHandsets: state.dualHandsets,
@@ -137,6 +194,7 @@ function saveConfig() {
         soundMuted: state.soundMuted,
         slotA: serializeSlot(state.slots.A),
         slotB: serializeSlot(state.slots.B),
+        backlightVersion: 2,
       })
     );
   } catch (_) {}
@@ -151,20 +209,27 @@ function serializeSlot(s) {
     bindingPhrase: s.bindingPhrase || "",
     uidHex: s.uidHex,
     ch5Armed: Boolean(s.vm ? s.vm.ch5Armed : s.ch5Armed),
+    freshBoot: Boolean(s.freshBoot),
+    elrsUidSynced: typeof s.elrsUidSynced === "boolean" ? s.elrsUidSynced : undefined,
   };
 }
 
 async function fetchMetaAndScripts() {
-  try {
-    const metaRes = await fetch("/api/sim-meta");
-    if (metaRes.ok) {
-      const meta = await metaRes.json();
-      if (meta.target) state.defaultTargetUrl = meta.target;
-    }
-  } catch (_) {}
+  if (!IS_LINK_DEMO) {
+    try {
+      const metaRes = await fetch("/api/sim-meta");
+      if (metaRes.ok) {
+        const meta = await metaRes.json();
+        if (meta.target) state.defaultTargetUrl = meta.target;
+      }
+    } catch (_) {}
+  }
 
-  const scrRes = await fetch("/api/scripts", { cache: "no-store" });
-  if (scrRes.ok) {
+  let scrRes = await fetch(resolveSimScriptsUrl(), { cache: "no-store" }).catch(() => null);
+  if ((!scrRes || !scrRes.ok) && IS_LINK_DEMO) {
+    scrRes = await fetch("/api/scripts", { cache: "no-store" }).catch(() => null);
+  }
+  if (scrRes && scrRes.ok) {
     const data = await scrRes.json();
     state.scripts = data.scripts || [];
     state.modules = data.modules || {};
@@ -172,15 +237,129 @@ async function fetchMetaAndScripts() {
   }
 
   try {
-    const stRes = await fetch("/v1/state", {
+    const stRes = await simFetch("/v1/state", {
       headers: state.targetUrl ? { "X-EdgeTX-Target": state.targetUrl } : {},
       cache: "no-store",
     });
     if (stRes.ok) {
       const st = await stRes.json();
       state.pilots = st.pilots || [];
+      hydrateKnownSlotPhrases();
     }
   } catch (_) {}
+}
+
+function hydrateKnownSlotPhrases(): void {
+  for (const sid of ["A", "B"] as SlotId[]) {
+    const slot = state.slots[sid];
+    if (!slot) continue;
+    if (slot.bindingPhrase && slot.uidHex) {
+      rememberPhraseForUid(slot.uidHex, slot.bindingPhrase);
+    } else if (!slot.bindingPhrase && slot.uidHex && !slot.freshBoot) {
+      const known = lookupKnownPhraseForUid(slot.uidHex);
+      if (known) slot.bindingPhrase = known;
+    }
+  }
+}
+
+function resolvePilotUid(p: { elrsRadioUid?: string; elrsGogglesUid?: string }): string {
+  const r = normalizeElrsUidHex(p.elrsRadioUid);
+  if (r.length === 12) return r;
+  const g = normalizeElrsUidHex(p.elrsGogglesUid);
+  return g.length === 12 ? g : "";
+}
+
+function resolveSlotPilotValue(slot: SimState["slots"]["A"]): string {
+  const normSlotUid = normalizeElrsUidHex(slot.uidHex);
+  if (!slot.freshBoot && normSlotUid.length === 12) {
+    for (const p of state.pilots) {
+      if (resolvePilotUid(p) === normSlotUid) {
+        return String(p.slotIndex);
+      }
+    }
+    if (typeof slot.selectedPilotSlot === "number" && slot.selectedPilotSlot > 0) {
+      const cand = state.pilots.find((p) => p.slotIndex === slot.selectedPilotSlot);
+      if (cand && !resolvePilotUid(cand)) {
+        const expectedUid = deriveElrsUidHex(defaultDemoPhraseForCallsign(cand.callsign));
+        if (expectedUid === normSlotUid) return String(cand.slotIndex);
+      }
+    }
+  }
+  return "";
+}
+
+function renderPilotOptionsHtml(slot: SimState["slots"]["A"]): string {
+  const selectedVal = resolveSlotPilotValue(slot);
+  const opts: string[] = [
+    `<option value="" ${selectedVal === "" ? "selected" : ""}>Unpaired / Custom</option>`,
+  ];
+  for (const p of state.pilots) {
+    const val = String(p.slotIndex);
+    const hasUid = resolvePilotUid(p).length === 12;
+    const lbl = hasUid ? p.callsign : `${p.callsign} (unpaired)`;
+    opts.push(`<option value="${esc(val)}" ${selectedVal === val ? "selected" : ""}>${esc(lbl)}</option>`);
+  }
+  return opts.join("");
+}
+
+async function refreshRosterPilotsInPlace(): Promise<void> {
+  try {
+    const targetHdr = state.targetUrl.trim();
+    const stRes = await simFetch("/v1/state", {
+      headers: targetHdr ? { "X-EdgeTX-Target": targetHdr } : {},
+      cache: "no-store",
+    });
+    if (!stRes.ok) return;
+    const st = await stRes.json();
+    state.pilots = st.pilots || [];
+    hydrateKnownSlotPhrases();
+    for (const sid of ["A", "B"] as SlotId[]) {
+      if (sid === "B" && !state.dualHandsets) continue;
+      const slot = state.slots[sid];
+      const sel = document.querySelector<HTMLSelectElement>(`select[data-testid="etx-${sid}-pilot"]`);
+      if (sel) {
+        const wrap = sel.closest(".custom-select-wrap");
+        const html = renderPilotOptionsHtml(slot);
+        if (wrap && wrap.parentElement) {
+          const parent = wrap.parentElement;
+          sel.classList.remove("is-custom-upgraded");
+          sel.innerHTML = html;
+          wrap.replaceWith(sel);
+          scanCustomSelects(parent);
+        } else {
+          sel.innerHTML = html;
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+function formatLinkEngineBadge(mode: LinkEngineMode): { text: string; live: boolean } {
+  switch (mode) {
+    case "synced_app_tab":
+      return { text: "Synced · SlapRF tab", live: true };
+    case "self_wasm":
+      return { text: "Demo engine active", live: true };
+    case "native_server":
+      return { text: "Local SlapRF server", live: true };
+    case "booting_wasm":
+      return { text: "Starting demo engine…", live: false };
+    default:
+      return { text: "Studio connected", live: true };
+  }
+}
+
+function syncLinkEnginePillDom() {
+  const pill = document.querySelector<HTMLElement>('[data-testid="etx-link-engine-pill"]');
+  if (!pill) return;
+  const info = formatLinkEngineBadge(linkDemoRuntime.getMode());
+  const dot = pill.querySelector<HTMLElement>(".dot");
+  const txt = pill.querySelector<HTMLElement>("[data-link-engine-text]");
+  if (dot) {
+    dot.classList.toggle("is-live", info.live);
+    dot.setAttribute("style", info.live ? "--c:var(--good)" : "--c:var(--text-3)");
+  }
+  if (txt) txt.textContent = info.text;
 }
 
 function effectiveSlaprfUrl() {
@@ -224,50 +403,117 @@ function renderHandsetCard(slot) {
     uidOpts.unshift({ uid: slot.uidHex, label: lbl });
   }
 
+  const publicRadioTitle =
+    slot.formFactor === "boxer_mono"
+      ? "RadioMaster Boxer"
+      : slot.formFactor === "x9d_mono"
+        ? "FrSky Taranis X9D"
+        : "RadioMaster TX16S";
+
   return `
     <section class="handset-card ${state.activeSlot === slot.id ? "is-kb-target" : ""}" data-handset-card="${slot.id}" data-testid="sim-edgetx-handset-${slot.id}">
       <header class="handset-head">
         <div class="handset-head-left">
           <span class="status-dot ${offline ? "is-down" : "is-up"}" data-link-dot="${slot.id}"></span>
-          <span class="handset-name">${esc(slot.label)}</span>
-          ${activeAsset ? `<span class="handset-script-tag mono">${esc(activeAsset.name)}</span>` : ""}
+          <span class="handset-name">${esc(IS_LINK_DEMO ? publicRadioTitle : slot.label)}</span>
+          ${!IS_LINK_DEMO && activeAsset ? `<span class="handset-script-tag mono">${esc(activeAsset.name)}</span>` : ""}
         </div>
         <div class="handset-head-right">
-          <span class="kb-pill mono" title="Click handset to direct keyboard controls (Left/Right: Jog, Enter: Select, Backspace/Esc: Return)">${state.activeSlot === slot.id ? "KEYS ACTIVE" : "KEYS"}</span>
-          <span class="badge mono">${modelTag}</span>
+          ${
+            IS_LINK_DEMO
+              ? ""
+              : `<span class="kb-pill mono" title="Click handset to direct keyboard controls (Up/Down: Jog wheel, Enter: Jog enter, Left/Right: Page prev/next, Backspace/Esc: Return)">${state.activeSlot === slot.id ? "KEYS ACTIVE" : "KEYS"}</span>
+                 <span class="badge mono handset-res-badge">${modelTag}</span>`
+          }
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-testid="etx-${slot.id}-wipe"
+            data-act="wipe-radio"
+            data-slot="${slot.id}"
+            title="Wipe saved Wi-Fi, synced ExpressLRS UID, SD card state, and pilot pairing on this radio"
+            aria-label="Wipe radio"
+          >
+            ${ICONS.trash(13)}
+            <span>Wipe radio</span>
+          </button>
         </div>
       </header>
 
       <div class="handset-config-bar">
-        <label class="cfg-field">
-          <span>Lua Tool</span>
-          <select class="input" data-testid="etx-${slot.id}-script" data-field="script" data-slot="${slot.id}">
-            ${state.scripts.map((s) => `<option value="${esc(s.name)}" ${s.name === slot.scriptName ? "selected" : ""}>${esc(s.title)}</option>`).join("")}
-          </select>
-        </label>
+        ${
+          IS_LINK_DEMO
+            ? ""
+            : `<label class="cfg-field">
+                <span>Lua Tool</span>
+                <select class="input" data-testid="etx-${slot.id}-script" data-field="script" data-slot="${slot.id}">
+                  ${state.scripts.map((s) => `<option value="${esc(s.name)}" ${s.name === slot.scriptName ? "selected" : ""}>${esc(s.title)}</option>`).join("")}
+                </select>
+              </label>`
+        }
         <label class="cfg-field">
           <span>Transmitter</span>
           <select class="input" data-testid="etx-${slot.id}-form" data-field="form" data-slot="${slot.id}">
-            <option value="tx16s_color" ${slot.formFactor === "tx16s_color" ? "selected" : ""}>TX16S (480×272 Touch)</option>
+            <option value="tx16s_color" ${slot.formFactor === "tx16s_color" ? "selected" : ""}>RadioMaster TX16S (480×272 Touch)</option>
             <option value="boxer_mono" ${slot.formFactor === "boxer_mono" ? "selected" : ""}>RadioMaster Boxer (128×64)</option>
-            <option value="x9d_mono" ${slot.formFactor === "x9d_mono" ? "selected" : ""}>Taranis X9D (212×64)</option>
+            ${
+              IS_LINK_DEMO
+                ? ""
+                : `<option value="x9d_mono" ${slot.formFactor === "x9d_mono" ? "selected" : ""}>Taranis X9D (212×64)</option>`
+            }
+          </select>
+        </label>
+        <label class="cfg-field">
+          <span>Pilot</span>
+          <select class="input" data-testid="etx-${slot.id}-pilot" data-field="pilot" data-slot="${slot.id}">
+            ${renderPilotOptionsHtml(slot)}
           </select>
         </label>
         <label class="cfg-field">
           <span>ELRS Binding Phrase</span>
-          <input type="text" class="input" data-testid="etx-${slot.id}-phrase" data-field="phrase" data-slot="${slot.id}" value="${esc(slot.bindingPhrase || "")}" placeholder="Binding phrase" autocomplete="off" spellcheck="false" />
-        </label>
-        <label class="cfg-field">
-          <span>ExpressLRS UID</span>
-          <select class="input mono" data-testid="etx-${slot.id}-uid" data-field="uid" data-slot="${slot.id}">
-            ${uidOpts.map((u) => `<option value="${esc(u.uid)}" ${u.uid === slot.uidHex ? "selected" : ""}>${esc(u.label)}</option>`).join("")}
-          </select>
+          <div class="etx-phrase-wrap ${slot.phraseEditing ? "is-editing" : "is-locked"}">
+            <input
+              type="text"
+              class="input etx-phrase-input ${slot.phraseEditing ? "" : "is-readonly"}"
+              data-testid="etx-${slot.id}-phrase"
+              data-field="phrase"
+              data-slot="${slot.id}"
+              data-original-value="${esc(slot.bindingPhrase || "")}"
+              value="${esc(slot.bindingPhrase || "")}"
+              placeholder="${slot.uidHex && !slot.bindingPhrase ? `UID ${esc(formatElrsUidColon(slot.uidHex))}` : "Not set"}"
+              ${slot.phraseEditing ? "" : "readonly"}
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button
+              type="button"
+              class="etx-inline-field-btn"
+              data-testid="etx-${slot.id}-edit-phrase"
+              data-act="${slot.phraseEditing ? "commit-phrase" : "edit-phrase"}"
+              data-slot="${slot.id}"
+              title="${slot.phraseEditing ? "Apply binding phrase" : "Edit binding phrase"}"
+              aria-label="${slot.phraseEditing ? "Apply binding phrase" : "Edit binding phrase"}"
+            >
+              ${slot.phraseEditing ? ICONS.check(15) : ICONS.pencil(14)}
+            </button>
+          </div>
         </label>
         ${
-          isMono
+          IS_LINK_DEMO
+            ? ""
+            : `<label class="cfg-field">
+                <span>ExpressLRS UID</span>
+                <select class="input mono" data-testid="etx-${slot.id}-uid" data-field="uid" data-slot="${slot.id}">
+                  ${uidOpts.map((u) => `<option value="${esc(u.uid)}" ${u.uid === slot.uidHex ? "selected" : ""}>${esc(u.label)}</option>`).join("")}
+                </select>
+              </label>`
+        }
+        ${
+          !IS_LINK_DEMO && isMono
             ? `<label class="cfg-field">
                 <span>Display Panel</span>
                 <select class="input" data-testid="etx-${slot.id}-backlight" data-field="backlight" data-slot="${slot.id}">
+                  <option value="boxer_lcd" ${slot.backlight === "boxer_lcd" ? "selected" : ""}>Boxer FSTN LCD</option>
                   <option value="white_oled" ${slot.backlight === "white_oled" ? "selected" : ""}>White OLED</option>
                   <option value="classic_lcd" ${slot.backlight === "classic_lcd" ? "selected" : ""}>Reflective STN LCD</option>
                   <option value="ice_blue" ${slot.backlight === "ice_blue" ? "selected" : ""}>Ice-Blue Backlight</option>
@@ -286,43 +532,46 @@ function renderHandsetCard(slot) {
                   <div class="tx16s-studio-lcd">
                     <canvas data-testid="etx-${slot.id}-canvas" data-canvas="${slot.id}"></canvas>
                   </div>
-                  <div class="tx16s-studio-svg" aria-hidden="true">${TX16S_CONSOLE_SVG}</div>
+                  <div class="tx16s-studio-svg" aria-hidden="true">${getTx16sConsoleSvg(state.theme)}</div>
                   <div class="tx16s-studio-sheen" aria-hidden="true"></div>
                   <div class="tx16s-studio-touch" data-touch-surface="${slot.id}">
                     <div class="etx-hitbox-layer" data-hitlayer="${slot.id}"></div>
                   </div>
                   <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-sys" data-hw="sys" data-slot="${slot.id}" title="SYS" aria-label="SYS Key" style="left:3.37%;top:5.44%;width:14.08%;height:10.89%"></button>
-                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" title="RETURN (Escape)" aria-label="Return / Back (Escape)" style="left:6.73%;top:22.18%;width:9.18%;height:8.47%"></button>
-                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" title="PAGE > (Next Page)" aria-label="Next Page (ArrowRight / PageDown)" style="left:6.73%;top:35.28%;width:9.18%;height:8.47%"></button>
-                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" title="PAGE < (Previous Page)" aria-label="Previous Page (ArrowLeft / PageUp)" style="left:6.73%;top:48.39%;width:9.18%;height:8.47%"></button>
-                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-tele" data-hw="link" data-slot="${slot.id}" title="TELE (Toggle Link)" aria-label="TELE (Toggle Simulated Wi-Fi Link)" style="left:6.73%;top:61.49%;width:9.18%;height:8.47%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" title="RETURN (Backspace / Esc)" aria-label="Return / Back (Backspace or Escape)" style="left:6.73%;top:22.18%;width:9.18%;height:8.47%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" title="PAGE > (Right Arrow)" aria-label="Next Page (Right Arrow)" style="left:6.73%;top:35.28%;width:9.18%;height:8.47%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" title="PAGE < (Left Arrow)" aria-label="Previous Page (Left Arrow)" style="left:6.73%;top:48.39%;width:9.18%;height:8.47%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-tele" data-hw="${IS_LINK_DEMO ? "exit" : "link"}" data-slot="${slot.id}" title="${IS_LINK_DEMO ? "TELE" : "TELE (Toggle Link)"}" aria-label="TELE Key" style="left:6.73%;top:61.49%;width:9.18%;height:8.47%"></button>
                   <button type="button" class="tx16s-studio-hotspot" data-hw="next_page" data-slot="${slot.id}" title="MDL" aria-label="MDL Key" style="left:82.55%;top:5.65%;width:14.08%;height:10.89%"></button>
-                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" title="Roll Left (Previous)" aria-label="Scroll Roller Left / Previous" style="left:81.4%;top:27.02%;width:4.5%;height:35.08%"></button>
-                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" title="Press Roller (ENTER)" aria-label="Roller Press (Enter)" style="left:85.9%;top:27.02%;width:4.7%;height:35.08%"></button>
-                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" title="Roll Right (Next)" aria-label="Scroll Roller Right / Next" style="left:90.6%;top:27.02%;width:4.5%;height:35.08%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" title="Jog Up / Previous (Up Arrow)" aria-label="Scroll Roller Previous (Up Arrow)" style="left:81.4%;top:27.02%;width:4.5%;height:35.08%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" title="Jog Enter (Enter)" aria-label="Roller Press (Enter)" style="left:85.9%;top:27.02%;width:4.7%;height:35.08%"></button>
+                  <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" title="Jog Down / Next (Down Arrow)" aria-label="Scroll Roller Next (Down Arrow)" style="left:90.6%;top:27.02%;width:4.5%;height:35.08%"></button>
                 </div>`
               : slot.formFactor === "boxer_mono"
                 ? `<div class="boxer-studio-rig">
                     <div class="boxer-studio-lcd">
                       <canvas data-testid="etx-${slot.id}-canvas" data-canvas="${slot.id}"></canvas>
                     </div>
-                    <div class="tx16s-studio-svg" aria-hidden="true">${BOXER_CONSOLE_SVG}</div>
+                    <div class="tx16s-studio-svg" aria-hidden="true">${getBoxerConsoleSvg(state.theme)}</div>
                     <div class="boxer-studio-sheen" aria-hidden="true"></div>
                     <div class="boxer-studio-touch" data-touch-surface="${slot.id}">
                       <div class="etx-hitbox-layer" data-hitlayer="${slot.id}"></div>
                     </div>
                     <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-sys" data-hw="sys" data-slot="${slot.id}" title="SYS" aria-label="SYS Key" style="left:2.36%;top:5.71%;width:10.66%;height:14.40%"></button>
-                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" title="RETURN (Escape)" aria-label="Return / Back (Escape)" style="left:10.66%;top:21.20%;width:10.25%;height:10.87%"></button>
-                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" title="PAGE > (Next Page)" aria-label="Next Page (ArrowRight / PageDown)" style="left:10.66%;top:36.14%;width:10.25%;height:10.87%"></button>
-                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" title="PAGE < (Previous Page)" aria-label="Previous Page (ArrowLeft / PageUp)" style="left:10.66%;top:51.09%;width:10.25%;height:10.87%"></button>
-                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-tele" data-hw="link" data-slot="${slot.id}" title="TELE (Toggle Link)" aria-label="TELE (Toggle Simulated Wi-Fi Link)" style="left:10.66%;top:66.03%;width:10.25%;height:10.87%"></button>
+                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" title="RETURN (Backspace / Esc)" aria-label="Return / Back (Backspace or Escape)" style="left:10.66%;top:21.20%;width:10.25%;height:10.87%"></button>
+                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-next-page" data-hw="next_page" data-slot="${slot.id}" title="PAGE > (Right Arrow)" aria-label="Next Page (Right Arrow)" style="left:10.66%;top:36.14%;width:10.25%;height:10.87%"></button>
+                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-prev-page" data-hw="prev_page" data-slot="${slot.id}" title="PAGE < (Left Arrow)" aria-label="Previous Page (Left Arrow)" style="left:10.66%;top:51.09%;width:10.25%;height:10.87%"></button>
+                    <button type="button" class="tx16s-studio-hotspot is-pill" data-testid="etx-${slot.id}-tele" data-hw="${IS_LINK_DEMO ? "exit" : "link"}" data-slot="${slot.id}" title="${IS_LINK_DEMO ? "TELE" : "TELE (Toggle Link)"}" aria-label="TELE Key" style="left:10.66%;top:66.03%;width:10.25%;height:10.87%"></button>
                     <button type="button" class="tx16s-studio-hotspot" data-hw="next_page" data-slot="${slot.id}" title="MDL" aria-label="MDL Key" style="left:86.99%;top:5.71%;width:10.66%;height:14.40%"></button>
-                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" title="Roll Left (Previous)" aria-label="Scroll Roller Left / Previous" style="left:77.2%;top:28.26%;width:4.6%;height:42.39%"></button>
-                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" title="Press Roller (ENTER)" aria-label="Roller Press (Enter)" style="left:81.8%;top:28.26%;width:4.3%;height:42.39%"></button>
-                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" title="Roll Right (Next)" aria-label="Scroll Roller Right / Next" style="left:86.1%;top:28.26%;width:4.6%;height:42.39%"></button>
+                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-prev" data-hw="prev" data-slot="${slot.id}" title="Jog Up / Previous (Up Arrow)" aria-label="Scroll Roller Previous (Up Arrow)" style="left:77.2%;top:28.26%;width:4.6%;height:42.39%"></button>
+                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-enter" data-hw="enter" data-slot="${slot.id}" title="Jog Enter (Enter)" aria-label="Roller Press (Enter)" style="left:81.8%;top:28.26%;width:4.3%;height:42.39%"></button>
+                    <button type="button" class="tx16s-studio-hotspot" data-testid="etx-${slot.id}-next" data-hw="next" data-slot="${slot.id}" title="Jog Down / Next (Down Arrow)" aria-label="Scroll Roller Next (Down Arrow)" style="left:86.1%;top:28.26%;width:4.6%;height:42.39%"></button>
                   </div>`
                 : `<div class="etx-radio-faceplate">
                   <div class="etx-side-bank etx-side-left" role="group" aria-label="Navigation Keys">
+                    <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-sys" data-hw="sys" data-slot="${slot.id}" aria-label="SYS Menu">
+                      <span>SYS</span>
+                    </button>
                     <button type="button" class="etx-key etx-side-btn" data-testid="etx-${slot.id}-exit" data-hw="exit" data-slot="${slot.id}" aria-label="Return / Back (Escape)">
                       <span>RETURN</span>
                     </button>
@@ -362,57 +611,107 @@ function renderHandsetCard(slot) {
           }
         </div>
 
-        <div class="etx-state-bar" role="group" aria-label="Simulator State Controls">
-          <div class="etx-key-cluster">
-            <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate Quad Arm Switch">
-              <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
-              <span>${armed ? "ARMED" : "SAFE"}</span>
-            </button>
-            <button type="button" class="etx-key ${slot.screenUnlocked ? "is-armed" : ""}" data-testid="etx-${slot.id}-unlock" data-hw="unlock" data-slot="${slot.id}" title="Override radio screen arm-lock while keeping the simulated drone armed" aria-label="Override Screen Arm Lock">
-              <span class="dot ${slot.screenUnlocked ? "is-live" : "is-hollow"}" style="${slot.screenUnlocked ? "--c:var(--good)" : ""}"></span>
-              <span>${slot.screenUnlocked ? "UNLOCKED" : "UNLOCK"}</span>
-            </button>
-            <button type="button" class="etx-key ${offline ? "is-offline" : ""}" data-testid="etx-${slot.id}-link" data-hw="link" data-slot="${slot.id}" aria-label="Simulate Server / Wi-Fi Link Drop">
-              <span class="dot ${offline ? "is-live" : "is-hollow"}" style="${offline ? "--c:var(--bad)" : "--c:var(--good)" }"></span>
-              <span>${offline ? "LINK OFF" : "LINK ON"}</span>
-            </button>
+        <div class="etx-mobile-deck" role="group" aria-label="Mobile Radio Navigation & Touch Jog Wheel">
+          <button type="button" class="etx-mdeck-btn" data-testid="etx-${slot.id}-m-sys" data-hw="sys" data-slot="${slot.id}" title="EdgeTX System Menu (SYS)" aria-label="EdgeTX System Menu (SYS)">
+            <span>SYS</span>
+          </button>
+          <button type="button" class="etx-mdeck-btn" data-testid="etx-${slot.id}-m-exit" data-hw="exit" data-slot="${slot.id}" title="Return / Back" aria-label="Return / Back">
+            <span>RTN</span>
+          </button>
+          <button type="button" class="etx-mdeck-btn" data-testid="etx-${slot.id}-m-prev-page" data-hw="prev_page" data-slot="${slot.id}" title="Previous Page" aria-label="Previous Page">
+            ${ICONS.chevronLeft(12)}<span>PG</span>
+          </button>
+          <div
+            class="etx-mobile-jog"
+            role="slider"
+            tabindex="0"
+            aria-label="Swipe left or right to roll jog wheel, tap to press Enter, hold for Long Enter"
+            data-testid="etx-${slot.id}-mobile-jog"
+            data-mobile-jog="${slot.id}"
+          >
+            <span class="etx-mobile-jog-arrow" aria-hidden="true">${ICONS.chevronLeft(13)}</span>
+            <span class="etx-mobile-jog-hint">${isMono ? "SWIPE JOG · TAP ENT" : "SWIPE JOG · ENT"}</span>
+            <span class="etx-mobile-jog-arrow" aria-hidden="true">${ICONS.chevronRight(13)}</span>
           </div>
-          <span class="etx-state-sep" aria-hidden="true"></span>
-          <div class="etx-key-cluster">
-            <button type="button" class="etx-key ${slot.vm?.bpApActive ? "is-armed" : ""}" data-testid="etx-${slot.id}-bp-ap" data-hw="bp_ap" data-slot="${slot.id}" aria-label="Toggle Backpack Hotspot Mode">
-              <span class="dot ${slot.vm?.bpApActive ? "is-live" : "is-hollow"}" style="${slot.vm?.bpApActive ? "--c:var(--warn)" : ""}"></span>
-              <span>${slot.vm?.bpApActive ? "HOTSPOT ON" : "HOTSPOT"}</span>
-            </button>
-            <button type="button" class="etx-key" data-testid="etx-${slot.id}-bp-web" data-hw="bp_web" data-slot="${slot.id}" aria-label="Open Simulated Backpack Config Portal">
-              <span>BP WEB</span>
-            </button>
-          </div>
+          <button type="button" class="etx-mdeck-btn" data-testid="etx-${slot.id}-m-next-page" data-hw="next_page" data-slot="${slot.id}" title="Next Page" aria-label="Next Page">
+            <span>PG</span>${ICONS.chevronRight(12)}
+          </button>
         </div>
 
-        <div class="etx-switch-bar" role="group" aria-label="Simulated Physical Radio Switches">
-          ${getRadioSwitches(slot.formFactor).map((sw) => {
-            const val = Number(slot.vm?.switches?.[sw.id] ?? -1024);
-            const active = val > 200;
-            const mid = sw.kind === "3pos" && val === 0;
-            const posGlyph = sw.kind === "momentary" ? "●" : (active ? "↓" : (mid ? "–" : "↑"));
-            const title = sw.kind === "momentary"
-              ? `${sw.label} (Momentary — press & hold)`
-              : sw.kind === "2pos"
-                ? `${sw.label} (2-pos toggle)`
-                : `${sw.label} (3-pos toggle)`;
-            return `<button type="button" class="etx-key etx-sw-key ${sw.kind === "momentary" ? "is-mom" : ""} ${active ? "is-sw-active" : (mid ? "is-sw-mid" : "")}" data-testid="etx-${slot.id}-sw-${sw.id}" data-sw="${sw.id}" data-sw-kind="${sw.kind}" data-slot="${slot.id}" title="${title}" aria-label="${title}">
-              <span class="etx-sw-lbl">${sw.label}</span>
-              <span class="etx-sw-pos">${posGlyph}</span>
-            </button>`;
-          }).join("")}
-        </div>
+        ${
+          IS_LINK_DEMO
+            ? ""
+            : `<div class="etx-state-bar" role="group" aria-label="Simulator State Controls">
+                <div class="etx-key-cluster">
+                  <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate Quad Arm Switch">
+                    <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
+                    <span>${armed ? "ARMED" : "SAFE"}</span>
+                  </button>
+                  <button type="button" class="etx-key ${slot.screenUnlocked ? "is-armed" : ""}" data-testid="etx-${slot.id}-unlock" data-hw="unlock" data-slot="${slot.id}" title="Override radio screen arm-lock while keeping the simulated drone armed" aria-label="Override Screen Arm Lock">
+                    <span class="dot ${slot.screenUnlocked ? "is-live" : "is-hollow"}" style="${slot.screenUnlocked ? "--c:var(--good)" : ""}"></span>
+                    <span>${slot.screenUnlocked ? "UNLOCKED" : "UNLOCK"}</span>
+                  </button>
+                  <button type="button" class="etx-key ${offline ? "is-offline" : ""}" data-testid="etx-${slot.id}-link" data-hw="link" data-slot="${slot.id}" aria-label="Simulate Server / Wi-Fi Link Drop">
+                    <span class="dot ${offline ? "is-live" : "is-hollow"}" style="${offline ? "--c:var(--bad)" : "--c:var(--good)" }"></span>
+                    <span>${offline ? "LINK OFF" : "LINK ON"}</span>
+                  </button>
+                </div>
+                <span class="etx-state-sep" aria-hidden="true"></span>
+                <div class="etx-key-cluster">
+                  <button type="button" class="etx-key ${slot.vm?.bpApActive ? "is-armed" : ""}" data-testid="etx-${slot.id}-bp-ap" data-hw="bp_ap" data-slot="${slot.id}" aria-label="Toggle Backpack Hotspot Mode">
+                    <span class="dot ${slot.vm?.bpApActive ? "is-live" : "is-hollow"}" style="${slot.vm?.bpApActive ? "--c:var(--warn)" : ""}"></span>
+                    <span>${slot.vm?.bpApActive ? "HOTSPOT ON" : "HOTSPOT"}</span>
+                  </button>
+                  <button type="button" class="etx-key" data-testid="etx-${slot.id}-bp-web" data-hw="bp_web" data-slot="${slot.id}" title="Open simulated Backpack Web Portal (${esc(`${window.location.origin}/backpack/`)})" aria-label="Open Simulated Backpack Config Portal">
+                    <span>BP WEB</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="etx-hotspot-bar" data-testid="etx-${slot.id}-hotspot-bar" ${slot.vm?.bpApActive ? "" : "hidden"}>
+                <span class="dot is-live" style="--c:var(--warn)" aria-hidden="true"></span>
+                <span>Hotspot <span class="mono" data-testid="etx-${slot.id}-hotspot-ssid">${esc(slot.vm?.bpApSsid || `SlapRF Link ${String(slot.uidHex || "B607").slice(-4).toUpperCase()}`)}</span></span>
+                <span class="etx-hotspot-sep" aria-hidden="true">·</span>
+                <span>Portal: <a class="etx-hotspot-link mono" data-testid="etx-${slot.id}-hotspot-url" href="/backpack/" target="_blank" rel="noopener noreferrer">${esc(`${window.location.origin}/backpack/`)}</a></span>
+              </div>
+
+              <div class="etx-switch-bar" role="group" aria-label="Simulated Physical Radio Switches">
+                ${getRadioSwitches(slot.formFactor).map((sw) => {
+                  const val = Number(slot.vm?.switches?.[sw.id] ?? -1024);
+                  const active = val > 200;
+                  const mid = sw.kind === "3pos" && val === 0;
+                  const posGlyph = sw.kind === "momentary" ? "●" : (active ? "↓" : (mid ? "–" : "↑"));
+                  const title = sw.kind === "momentary"
+                    ? `${sw.label} (Momentary — press & hold)`
+                    : sw.kind === "2pos"
+                      ? `${sw.label} (2-pos toggle)`
+                      : `${sw.label} (3-pos toggle)`;
+                  return `<button type="button" class="etx-key etx-sw-key ${sw.kind === "momentary" ? "is-mom" : ""} ${active ? "is-sw-active" : (mid ? "is-sw-mid" : "")}" data-testid="etx-${slot.id}-sw-${sw.id}" data-sw="${sw.id}" data-sw-kind="${sw.kind}" data-slot="${slot.id}" title="${title}" aria-label="${title}">
+                    <span class="etx-sw-lbl">${sw.label}</span>
+                    <span class="etx-sw-pos">${posGlyph}</span>
+                  </button>`;
+                }).join("")}
+              </div>`
+        }
       </div>
 
       <div class="etx-error-banner" data-testid="etx-${slot.id}-error" data-err="${slot.id}" hidden></div>
 
-      <footer class="handset-foot">
-        <span class="mono" data-testid="etx-${slot.id}-stats" data-stats="${slot.id}">CRSF 0xCE · Initializing Lua 5.2 VM…</span>
-        <span class="mono">UID ${esc(slot.uidHex.slice(0, 6))}</span>
+      <footer class="handset-foot ${IS_LINK_DEMO ? "is-kb-only" : ""}">
+        <div class="etx-kb-hints" data-testid="etx-${slot.id}-kb-hints" aria-label="Keyboard shortcuts">
+          <span class="etx-kb-hint"><kbd class="etx-kbd">↑</kbd><kbd class="etx-kbd">↓</kbd><span>Jog wheel</span></span>
+          <span class="etx-kb-hint"><kbd class="etx-kbd">Enter</kbd><span>Jog enter</span></span>
+          <span class="etx-kb-hint"><kbd class="etx-kbd">←</kbd><kbd class="etx-kbd">→</kbd><span>Page prev / next</span></span>
+          <span class="etx-kb-hint"><kbd class="etx-kbd">Backspace</kbd><span>Return</span></span>
+        </div>
+        ${
+          IS_LINK_DEMO
+            ? ""
+            : `<div class="handset-foot-telemetry">
+                <span class="mono" data-testid="etx-${slot.id}-stats" data-stats="${slot.id}">CRSF 0xCE · Initializing Lua 5.2 VM…</span>
+                <span class="mono">UID ${esc(slot.uidHex.slice(0, 6))}</span>
+              </div>`
+        }
       </footer>
     </section>
   `;
@@ -430,51 +729,69 @@ function renderStudio() {
   const appEl = document.getElementById("app");
   const targetDisplay = effectiveSlaprfUrl();
   const iframeSrc = `${targetDisplay}/#${state.appRouteHash.startsWith("/") ? state.appRouteHash : "/" + state.appRouteHash}`;
+  const linkInfo = formatLinkEngineBadge(linkDemoRuntime.getMode());
 
   appEl.innerHTML = `
     <header class="studio-topbar" data-testid="etx-workbench-toolbar">
       <div class="topbar-left">
-        <div class="brand-lockup">
+        <a class="brand-lockup" href="${esc(targetDisplay)}/#/races" style="text-decoration:none" title="Open SlapRF">
           <span class="brand-mark">${ICONS.slaprf(22)}</span>
           <span>SlapRF</span>
-        </div>
+        </a>
         <span class="crumb-sep">/</span>
-        <span class="crumb-current">EdgeTX Radio Studio</span>
+        <span class="crumb-current">${IS_LINK_DEMO ? "Link" : "EdgeTX Radio Studio"}</span>
         ${
           state.stageMode
             ? ""
-            : `<label class="target-input-wrap" title="Upstream SlapRF Server URL">
-                <span class="status-dot is-up"></span>
-                <input type="text" data-testid="etx-target-input" placeholder="${esc(state.defaultTargetUrl)}" value="${esc(state.targetUrl)}" />
-              </label>`
+            : IS_LINK_DEMO
+              ? `<span class="pill" data-testid="etx-link-engine-pill" title="Simulated EdgeTX handsets share the live SlapRF timing engine across open tabs">
+                  <span class="dot ${linkInfo.live ? "is-live" : ""}" style="${linkInfo.live ? "--c:var(--good)" : "--c:var(--text-3)"}"></span>
+                  <span data-link-engine-text="1">${esc(linkInfo.text)}</span>
+                </span>`
+              : `<label class="target-input-wrap" title="Upstream SlapRF Server URL">
+                  <span class="status-dot is-up"></span>
+                  <input type="text" data-testid="etx-target-input" placeholder="${esc(state.defaultTargetUrl)}" value="${esc(state.targetUrl)}" />
+                </label>`
         }
       </div>
 
       <div class="topbar-right">
-        <div class="segmented" role="group" aria-label="Studio layout">
-          <button type="button" class="${!state.stageMode && !state.splitApp ? "is-active" : ""}" data-act="mode-workbench">Workbench</button>
-          <button type="button" class="${state.stageMode && !state.splitApp ? "is-active" : ""}" data-testid="etx-toggle-stage" data-act="toggle-stage">Stage</button>
-          <button type="button" class="${state.splitApp ? "is-active" : ""}" data-testid="etx-toggle-split" data-act="toggle-split">Split App</button>
-        </div>
+        ${
+          IS_LINK_DEMO
+            ? `<a class="btn btn-sm" href="${esc(targetDisplay)}/#/races" target="_blank" rel="noopener" data-testid="etx-open-main-app" title="Open SlapRF Race Control in another tab">
+                ${ICONS.externalLink(13)}
+                <span class="topbar-btn-label-desktop">Open SlapRF</span>
+                <span class="topbar-btn-label-mobile">SlapRF</span>
+              </a>`
+            : `<div class="segmented" role="group" aria-label="Studio layout">
+                <button type="button" class="${!state.stageMode && !state.splitApp ? "is-active" : ""}" data-act="mode-workbench">Workbench</button>
+                <button type="button" class="${state.stageMode && !state.splitApp ? "is-active" : ""}" data-testid="etx-toggle-stage" data-act="toggle-stage">Stage</button>
+                <button type="button" class="${state.splitApp ? "is-active" : ""}" data-testid="etx-toggle-split" data-act="toggle-split">Split App</button>
+              </div>
 
-        <div class="segmented" role="group" aria-label="Handset count">
-          <button type="button" class="${!state.dualHandsets ? "is-active" : ""}" data-act="set-single">1 Radio</button>
-          <button type="button" class="${state.dualHandsets ? "is-active" : ""}" data-testid="etx-toggle-dual" data-act="set-dual">2 Radios</button>
-        </div>
+              <div class="segmented" role="group" aria-label="Handset count">
+                <button type="button" class="${!state.dualHandsets ? "is-active" : ""}" data-act="set-single">1 Radio</button>
+                <button type="button" class="${state.dualHandsets ? "is-active" : ""}" data-testid="etx-toggle-dual" data-act="set-dual">2 Radios</button>
+              </div>`
+        }
 
-        <button type="button" class="btn btn-sm ${!state.soundMuted ? "btn-armed" : "btn-ghost"}" data-testid="etx-toggle-sound" data-act="toggle-sound" title="Toggle WebAudio radio beeps">
+        <button type="button" class="btn btn-sm btn-collapse-icon ${!state.soundMuted ? "btn-armed" : "btn-ghost"}" data-testid="etx-toggle-sound" data-act="toggle-sound" title="Toggle WebAudio radio beeps" aria-label="Toggle radio beeps">
           ${state.soundMuted ? ICONS.volumeOff(14) : ICONS.volumeOn(14)}
           <span>${state.soundMuted ? "Muted" : "Beeps"}</span>
         </button>
 
-        <button type="button" class="btn btn-sm ${state.paused ? "btn-armed" : "btn-ghost"}" data-testid="etx-toggle-pause" data-act="toggle-pause" title="Pause or resume Lua VMs">
-          ${state.paused ? ICONS.play(13) : ICONS.pause(13)}
-          <span>${state.paused ? "Resume" : "Pause"}</span>
-        </button>
+        ${
+          IS_LINK_DEMO
+            ? ""
+            : `<button type="button" class="btn btn-sm btn-collapse-icon ${state.paused ? "btn-armed" : "btn-ghost"}" data-testid="etx-toggle-pause" data-act="toggle-pause" title="Pause or resume Lua VMs">
+                ${state.paused ? ICONS.play(13) : ICONS.pause(13)}
+                <span>${state.paused ? "Resume" : "Pause"}</span>
+              </button>`
+        }
 
-        <button type="button" class="btn btn-sm" data-testid="etx-reload-scripts" data-act="reload" title="Reload tools/edgetx/*.lua from disk">
+        <button type="button" class="btn btn-sm btn-collapse-icon" data-testid="etx-reload-scripts" data-act="reload" title="${IS_LINK_DEMO ? "Restart SlapRF Link Lua app" : "Reload tools/edgetx/*.lua from disk"}" aria-label="Restart Lua app">
           ${ICONS.reset(13)}
-          <span>Reload .lua</span>
+          <span>${IS_LINK_DEMO ? "Restart" : "Reload .lua"}</span>
         </button>
 
         <button type="button" class="btn btn-sm btn-icon btn-ghost" data-act="toggle-theme" title="Switch Dark / Light theme" aria-label="Switch theme">
@@ -507,7 +824,7 @@ function renderStudio() {
             : ""
         }
 
-        <div class="workbench-grid ${state.dualHandsets ? "is-dual" : ""} ${state.splitApp ? "is-stacked" : ""}" data-testid="etx-workbench-grid">
+        <div class="workbench-grid ${state.dualHandsets ? "is-dual" : "is-single-hero"} ${state.splitApp ? "is-stacked" : ""}" data-testid="etx-workbench-grid">
           ${renderHandsetCard(state.slots.A)}
           ${state.dualHandsets ? renderHandsetCard(state.slots.B) : ""}
         </div>
@@ -537,8 +854,48 @@ function bootSlot(slotId) {
     soundMuted: state.soundMuted,
     ch5Armed: slot.ch5Armed,
     freshBoot: Boolean(slot.freshBoot),
+    elrsUidSynced:
+      typeof slot.elrsUidSynced === "boolean"
+        ? slot.elrsUidSynced
+        : !slot.freshBoot && IS_LINK_DEMO && !new URLSearchParams(window.location.search).has("aUnsynced"),
     screenUnlocked: Boolean(slot.screenUnlocked),
     linkOffline: slot.linkOffline,
+    onBackpackStateChanged: (bp) => {
+      let dirty = false;
+      if (bp.wifiConnected && slot.freshBoot) {
+        slot.freshBoot = false;
+        dirty = true;
+      }
+      if (slot.elrsUidSynced !== bp.elrsUidSynced) {
+        slot.elrsUidSynced = bp.elrsUidSynced;
+        dirty = true;
+      }
+      if (bp.phrase) {
+        slot.bindingPhrase = bp.phrase;
+        if (bp.uidHex && bp.uidHex.length === 12) {
+          rememberPhraseForUid(bp.uidHex, bp.phrase);
+        }
+        const phraseInput = document.querySelector<HTMLInputElement>(`input[data-testid="etx-${slot.id}-phrase"]`);
+        if (phraseInput && !slot.phraseEditing) {
+          phraseInput.value = bp.phrase;
+          phraseInput.dataset.originalValue = bp.phrase;
+        }
+        dirty = true;
+      }
+      if (bp.uidHex && bp.uidHex.length === 12 && slot.uidHex !== bp.uidHex) {
+        slot.uidHex = bp.uidHex;
+        const known = lookupKnownPhraseForUid(bp.uidHex);
+        if (known && !bp.phrase) slot.bindingPhrase = known;
+        dirty = true;
+      }
+      if (dirty) {
+        saveConfig();
+        void refreshRosterPilotsInPlace();
+      }
+    },
+    onRosterMaybeChanged: () => {
+      void refreshRosterPilotsInPlace();
+    },
     onApModeChanged: (apOn) => {
       const btn = document.querySelector(`[data-testid="etx-${slot.id}-bp-ap"]`);
       if (btn) {
@@ -552,11 +909,27 @@ function bootSlot(slotId) {
         const sp = btn.querySelector("span:last-child");
         if (sp) sp.textContent = apOn ? "HOTSPOT ON" : "HOTSPOT";
       }
+      const bar = document.querySelector<HTMLElement>(`[data-testid="etx-${slot.id}-hotspot-bar"]`);
+      if (bar) {
+        bar.hidden = !apOn;
+        const ssidEl = bar.querySelector<HTMLElement>(`[data-testid="etx-${slot.id}-hotspot-ssid"]`);
+        if (ssidEl) {
+          ssidEl.textContent =
+            slot.vm?.bpApSsid || `SlapRF Link ${String(slot.uidHex || "B607").slice(-4).toUpperCase()}`;
+        }
+      }
     },
     authRequired: Boolean(slot.authRequired),
+    bootToHome: new URLSearchParams(window.location.search).get("boot") === "home",
+    modelName: "DD OZR-5X",
+    availableScripts: state.scripts,
+    initialScriptName: asset.name,
+    onScriptSelected: (picked) => {
+      slot.scriptName = picked.name;
+    },
     paused: state.paused,
     fluidCssSize: slot.formFactor === "tx16s_color" || slot.formFactor === "boxer_mono",
-    minBackingScale: slot.formFactor === "tx16s_color" ? 3 : slot.formFactor === "boxer_mono" ? 2 : 0,
+    minBackingScale: 3,
     getTargetHeader: () => state.targetUrl.trim(),
     getModules: () => state.modules,
     onStatsChanged: (st) => updateStatsDom(slotId, st),
@@ -619,7 +992,7 @@ function updateHitboxesDom(slotId, hitboxes) {
     return;
   }
   const html = hitboxes
-    .map((b) => {
+    .map((b, idx) => {
       const left = ((b.x / dims.width) * 100).toFixed(3);
       const top = ((b.y / dims.height) * 100).toFixed(3);
       const w = ((b.w / dims.width) * 100).toFixed(3);
@@ -627,6 +1000,7 @@ function updateHitboxesDom(slotId, hitboxes) {
       const cx = Math.round(b.x + b.w / 2);
       const cy = Math.round(b.y + b.h / 2);
       const slug = slugify(b.target || b.label || `btn-${b.index}`);
+      const z = Math.max(1, 1000 - idx);
       return `<button
         type="button"
         class="etx-touch-hitbox"
@@ -637,7 +1011,7 @@ function updateHitboxesDom(slotId, hitboxes) {
         data-etx-cx="${cx}"
         data-etx-cy="${cy}"
         aria-label="${esc(`Handset ${slotId}: ${b.target}`)}"
-        style="left:${left}%;top:${top}%;width:${w}%;height:${h}%"
+        style="left:${left}%;top:${top}%;width:${w}%;height:${h}%;z-index:${z}"
       >${esc(b.label)}</button>`;
     })
     .join("");
@@ -650,6 +1024,7 @@ function updateHitboxesDom(slotId, hitboxes) {
 
 let suppressHitClickUntilMs = 0;
 let lastMouseUpHitAtMs = 0;
+let lastTouchInteractionAtMs = 0;
 
 function bindCanvasEvents(surface, slotId, canvasEl) {
   if (surface.dataset.etxBound === slotId) return;
@@ -661,16 +1036,196 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
   let slideStarted = false;
   let wheelAccum = 0;
   let wheelResetAt = 0;
-  const toLcd = (ev) => {
+  const toLcd = (ptLike: { clientX: number; clientY: number }) => {
     const dims = state.slots[slotId].vm?.getDimensions() || { width: 480, height: 272 };
     const rect = rectEl.getBoundingClientRect();
     return {
-      x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * dims.width,
-      y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * dims.height,
+      x: ((ptLike.clientX - rect.left) / Math.max(1, rect.width)) * dims.width,
+      y: ((ptLike.clientY - rect.top) / Math.max(1, rect.height)) * dims.height,
     };
   };
 
+  // Native mobile touch handling:
+  // - On Color LCD (480x272): dispatches EdgeTX TOUCH_FIRST -> TOUCH_SLIDE -> TOUCH_BREAK/TAP, AND
+  //   also maps vertical/horizontal swipes into jog-wheel steps when dragging on non-scrollable screens
+  //   only if requested — native TOUCH_SLIDE already drives Color lists & carousels 1:1 with hardware.
+  // - On Monochrome LCD (128x64 Boxer / 212x64 X9D): swiping directly on the screen rolls the jog
+  //   wheel (VIRTUAL_NEXT / VIRTUAL_PREV every 18px), tapping presses VIRTUAL_ENTER, and holding
+  //   480ms fires VIRTUAL_ENTER_LONG!
+  let touchStartClient: { x: number; y: number } | null = null;
+  let touchLastClient: { x: number; y: number } | null = null;
+  let touchMonoAccum = 0;
+  let touchLongFired = false;
+  let touchLongTimer: number | null = null;
+
+  const clearTouchLongTimer = () => {
+    if (touchLongTimer !== null) {
+      window.clearTimeout(touchLongTimer);
+      touchLongTimer = null;
+    }
+  };
+
+  surface.addEventListener(
+    "touchstart",
+    (ev: TouchEvent) => {
+      if (ev.touches.length !== 1) return;
+      lastTouchInteractionAtMs = Date.now();
+      state.activeSlot = slotId;
+      const vm = state.slots[slotId].vm;
+      if (!vm) return;
+      const t0 = ev.touches[0];
+      touchStartClient = { x: t0.clientX, y: t0.clientY };
+      touchLastClient = { x: t0.clientX, y: t0.clientY };
+      touchMonoAccum = 0;
+      touchLongFired = false;
+      slideStarted = false;
+      clearTouchLongTimer();
+
+      if (!vm.getDimensions().isColor) {
+        touchLongTimer = window.setTimeout(() => {
+          touchLongTimer = null;
+          touchLongFired = true;
+          try { navigator.vibrate?.(12); } catch (_) {}
+          state.slots[slotId].vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER_LONG);
+        }, 480);
+        return;
+      }
+
+      downPt = toLcd(t0);
+      const targetEl = document.elementFromPoint(t0.clientX, t0.clientY) || (ev.target instanceof Element ? ev.target : null);
+      const hitEl = targetEl ? targetEl.closest("[data-etx-hit]") : null;
+      downOnHit = Boolean(hitEl);
+      downHitPt =
+        hitEl instanceof HTMLElement
+          ? { x: Number(hitEl.dataset.etxCx), y: Number(hitEl.dataset.etxCy) }
+          : null;
+      if (!downOnHit) {
+        vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, downPt);
+      }
+    },
+    { passive: true }
+  );
+
+  surface.addEventListener(
+    "touchmove",
+    (ev: TouchEvent) => {
+      if (!touchStartClient || !touchLastClient || ev.touches.length !== 1) return;
+      lastTouchInteractionAtMs = Date.now();
+      const vm = state.slots[slotId].vm;
+      if (!vm) return;
+      const t0 = ev.touches[0];
+      const totalDx = t0.clientX - touchStartClient.x;
+      const totalDy = t0.clientY - touchStartClient.y;
+      const stepDx = t0.clientX - touchLastClient.x;
+      const stepDy = t0.clientY - touchLastClient.y;
+      touchLastClient = { x: t0.clientX, y: t0.clientY };
+
+      if (ev.cancelable) ev.preventDefault();
+
+      if (!vm.getDimensions().isColor) {
+        if (!slideStarted && Math.abs(totalDx) < 9 && Math.abs(totalDy) < 9) return;
+        if (!slideStarted) {
+          slideStarted = true;
+          clearTouchLongTimer();
+          touchMonoAccum = Math.abs(totalDy) >= Math.abs(totalDx) ? totalDy : totalDx;
+        } else {
+          touchMonoAccum += Math.abs(totalDy) >= Math.abs(totalDx) ? stepDy : stepDx;
+        }
+        const DETENT_PX = 18;
+        while (touchMonoAccum >= DETENT_PX) {
+          touchMonoAccum -= DETENT_PX;
+          vm.pushEvent(EDGETX_EVENTS.VIRTUAL_NEXT);
+        }
+        while (touchMonoAccum <= -DETENT_PX) {
+          touchMonoAccum += DETENT_PX;
+          vm.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV);
+        }
+        return;
+      }
+
+      if (!downPt) return;
+      const pt = toLcd(t0);
+      const dx = pt.x - downPt.x;
+      const dy = pt.y - downPt.y;
+      if (!slideStarted && Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      if (!slideStarted) {
+        slideStarted = true;
+        if (downOnHit) {
+          vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, downPt);
+        }
+      }
+      suppressHitClickUntilMs = Date.now() + 450;
+      vm.pushEvent(EDGETX_EVENTS.TOUCH_SLIDE, pt);
+    },
+    { passive: false }
+  );
+
+  const finishTouch = (ev: TouchEvent, cancelled: boolean) => {
+    if (!touchStartClient) return;
+    lastTouchInteractionAtMs = Date.now();
+    suppressHitClickUntilMs = Date.now() + 450;
+    clearTouchLongTimer();
+    const vm = state.slots[slotId].vm;
+    const endTouch = (ev.changedTouches && ev.changedTouches[0]) || null;
+    const endClient = endTouch ? { clientX: endTouch.clientX, clientY: endTouch.clientY } : { clientX: touchLastClient?.x || touchStartClient.x, clientY: touchLastClient?.y || touchStartClient.y };
+    const wasSlide = slideStarted;
+    const wasLong = touchLongFired;
+    touchStartClient = null;
+    touchLastClient = null;
+    slideStarted = false;
+    touchLongFired = false;
+
+    if (!vm || cancelled) {
+      downPt = null;
+      downOnHit = false;
+      downHitPt = null;
+      return;
+    }
+
+    if (!vm.getDimensions().isColor) {
+      if (!wasSlide && !wasLong) {
+        vm.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER);
+      }
+      return;
+    }
+
+    const pt = toLcd(endClient);
+    const dx = downPt ? pt.x - downPt.x : 0;
+    const dy = downPt ? pt.y - downPt.y : 0;
+    const wasHit = downOnHit;
+    const hitPt = downHitPt;
+    const startPt = downPt || pt;
+    downPt = null;
+    downOnHit = false;
+    downHitPt = null;
+
+    if (wasSlide || Math.abs(dx) > 34 || Math.abs(dy) > 34) {
+      if (wasHit && !wasSlide) {
+        vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, startPt);
+      }
+      vm.pushEvent(EDGETX_EVENTS.TOUCH_BREAK, {
+        x: pt.x,
+        y: pt.y,
+        swipeLeft: dx < -34,
+        swipeRight: dx > 34,
+        swipeUp: dy < -34,
+        swipeDown: dy > 34,
+      });
+    } else if (wasHit) {
+      const tapPt = hitPt && Number.isFinite(hitPt.x) && Number.isFinite(hitPt.y) ? hitPt : pt;
+      lastMouseUpHitAtMs = Date.now();
+      vm.pushEvent(EDGETX_EVENTS.TOUCH_FIRST, tapPt);
+      vm.pushEvent(EDGETX_EVENTS.TOUCH_TAP, tapPt);
+    } else {
+      vm.pushEvent(EDGETX_EVENTS.TOUCH_TAP, pt);
+    }
+  };
+
+  surface.addEventListener("touchend", (ev: TouchEvent) => finishTouch(ev, false));
+  surface.addEventListener("touchcancel", (ev: TouchEvent) => finishTouch(ev, true));
+
   surface.addEventListener("mousedown", (ev) => {
+    if (Date.now() - lastTouchInteractionAtMs < 500) return;
     state.activeSlot = slotId;
     const vm = state.slots[slotId].vm;
     if (!vm || !vm.getDimensions().isColor) return;
@@ -689,6 +1244,7 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
   });
 
   surface.addEventListener("mousemove", (ev) => {
+    if (Date.now() - lastTouchInteractionAtMs < 500) return;
     if (!downPt) return;
     const vm = state.slots[slotId].vm;
     if (!vm || !vm.getDimensions().isColor) return;
@@ -707,6 +1263,7 @@ function bindCanvasEvents(surface, slotId, canvasEl) {
   });
 
   surface.addEventListener("mouseup", (ev) => {
+    if (Date.now() - lastTouchInteractionAtMs < 500) return;
     const vm = state.slots[slotId].vm;
     if (!vm) return;
     if (!vm.getDimensions().isColor) {
@@ -879,8 +1436,49 @@ document.addEventListener("click", async (ev) => {
       renderStudio();
     } else if (act === "toggle-theme") {
       setTheme(state.theme === "light" ? "dark" : "light");
-      renderStudio();
+      actBtn.innerHTML = state.theme === "light" ? ICONS.moon(14) : ICONS.sun(14);
+      for (const sid of ["A", "B"] as SlotId[]) {
+        if (sid === "B" && !state.dualHandsets) continue;
+        const slot = state.slots[sid];
+        const card = document.querySelector(`[data-handset-card="${sid}"]`);
+        const svgHost = card?.querySelector(".tx16s-studio-svg");
+        if (svgHost) {
+          svgHost.innerHTML =
+            slot.formFactor === "tx16s_color"
+              ? getTx16sConsoleSvg(state.theme)
+              : slot.formFactor === "boxer_mono"
+                ? getBoxerConsoleSvg(state.theme)
+                : svgHost.innerHTML;
+        }
+      }
+    } else if (act === "wipe-radio") {
+      const slotId: SlotId = actBtn.dataset.slot === "B" ? "B" : "A";
+      openWipeRadioModal(slotId);
+    } else if (act === "edit-phrase") {
+      const slotId: SlotId = actBtn.dataset.slot === "B" ? "B" : "A";
+      setPhraseEditingMode(slotId, true);
+    } else if (act === "commit-phrase") {
+      const slotId: SlotId = actBtn.dataset.slot === "B" ? "B" : "A";
+      commitPhraseInput(slotId);
     }
+    return;
+  }
+
+  const wipeCancelBtn = t.closest("[data-wipe-cancel]");
+  if (wipeCancelBtn) {
+    closeWipeRadioModal();
+    return;
+  }
+  const wipeConfirmBtn = t.closest("[data-wipe-confirm]") as HTMLElement | null;
+  if (wipeConfirmBtn) {
+    const slotId: SlotId = wipeConfirmBtn.dataset.wipeConfirm === "B" ? "B" : "A";
+    closeWipeRadioModal();
+    await wipeHandsetSlot(slotId);
+    return;
+  }
+  const wipeBackdrop = t.closest("[data-wipe-backdrop]");
+  if (wipeBackdrop && t === wipeBackdrop) {
+    closeWipeRadioModal();
     return;
   }
 
@@ -893,7 +1491,8 @@ document.addEventListener("click", async (ev) => {
     hwBtn.blur();
     if (!vm) return;
     const hw = hwBtn.dataset.hw;
-    if (hw === "prev") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV);
+    if (hw === "sys") vm.pressSysKey();
+    else if (hw === "prev") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV);
     else if (hw === "next") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_NEXT);
     else if (hw === "enter") {
       if (hwEnterLongFired) {
@@ -952,7 +1551,9 @@ document.addEventListener("click", async (ev) => {
     } else if (hw === "bp_ap") {
       vm.setBackpackApMode(!Boolean(vm.bpApActive));
     } else if (hw === "bp_web") {
-      window.open("/backpack/", "_blank", "noopener");
+      if (!IS_LINK_DEMO) {
+        window.open("/backpack/", "_blank", "noopener");
+      }
     }
     return;
   }
@@ -1027,6 +1628,107 @@ document.addEventListener("pointerdown", (ev) => {
   window.addEventListener("pointercancel", release, { once: true });
 });
 
+// Interactive Knurled Mobile Touch Jog Wheel (`[data-mobile-jog]`)
+// Drag left/right to roll jog wheel (`VIRTUAL_PREV` / `VIRTUAL_NEXT`), tap center for `VIRTUAL_ENTER`
+// (or left/right edge arrows for -1/+1 step), and hold 480ms for `VIRTUAL_ENTER_LONG`.
+document.addEventListener("pointerdown", (ev: PointerEvent) => {
+  if (state.pipActive) return;
+  const t = ev.target;
+  if (!(t instanceof Element)) return;
+  const jogEl = t.closest<HTMLElement>("[data-mobile-jog]");
+  if (!jogEl) return;
+  if (ev.button !== 0 && ev.pointerType === "mouse") return;
+
+  const slotId = jogEl.dataset.mobileJog === "B" ? "B" : "A";
+  setActiveKeyboardSlot(slotId);
+  const vm = state.slots[slotId]?.vm;
+  if (!vm) return;
+
+  ev.preventDefault();
+  try { jogEl.setPointerCapture(ev.pointerId); } catch (_) {}
+  jogEl.classList.add("is-pressing");
+
+  const startX = ev.clientX;
+  let lastX = ev.clientX;
+  let accum = 0;
+  let visualOffset = Number(jogEl.dataset.jogOffset || "0") || 0;
+  let dragged = false;
+  let longFired = false;
+
+  let longTimer: number | null = window.setTimeout(() => {
+    longTimer = null;
+    if (!dragged) {
+      longFired = true;
+      try { navigator.vibrate?.(12); } catch (_) {}
+      state.slots[slotId]?.vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER_LONG);
+    }
+  }, 480);
+
+  const clearLong = () => {
+    if (longTimer !== null) {
+      window.clearTimeout(longTimer);
+      longTimer = null;
+    }
+  };
+
+  const onMove = (mev: PointerEvent) => {
+    if (mev.pointerId !== ev.pointerId) return;
+    const totalDx = mev.clientX - startX;
+    const stepDx = mev.clientX - lastX;
+    lastX = mev.clientX;
+    if (!dragged && Math.abs(totalDx) < 7) return;
+    if (!dragged) {
+      dragged = true;
+      clearLong();
+      accum = totalDx;
+    } else {
+      accum += stepDx;
+    }
+    visualOffset = (visualOffset + stepDx) % 60;
+    jogEl.dataset.jogOffset = String(visualOffset);
+    jogEl.style.setProperty("--jog-x", `${visualOffset.toFixed(1)}px`);
+
+    const DETENT_PX = 18;
+    while (accum >= DETENT_PX) {
+      accum -= DETENT_PX;
+      try { navigator.vibrate?.(5); } catch (_) {}
+      state.slots[slotId]?.vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_NEXT);
+    }
+    while (accum <= -DETENT_PX) {
+      accum += DETENT_PX;
+      try { navigator.vibrate?.(5); } catch (_) {}
+      state.slots[slotId]?.vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV);
+    }
+  };
+
+  const onEnd = (eev: PointerEvent, cancelled: boolean) => {
+    if (eev.pointerId !== ev.pointerId) return;
+    clearLong();
+    jogEl.classList.remove("is-pressing");
+    jogEl.removeEventListener("pointermove", onMove);
+    jogEl.removeEventListener("pointerup", onUp);
+    jogEl.removeEventListener("pointercancel", onCancel);
+    try { jogEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+
+    if (cancelled || dragged || longFired) return;
+    const rect = jogEl.getBoundingClientRect();
+    const relRatio = (eev.clientX - rect.left) / Math.max(1, rect.width);
+    if (relRatio < 0.16) {
+      state.slots[slotId]?.vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV);
+    } else if (relRatio > 0.84) {
+      state.slots[slotId]?.vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_NEXT);
+    } else {
+      state.slots[slotId]?.vm?.pushEvent(EDGETX_EVENTS.VIRTUAL_ENTER);
+    }
+  };
+  const onUp = (eev: PointerEvent) => onEnd(eev, false);
+  const onCancel = (eev: PointerEvent) => onEnd(eev, true);
+
+  jogEl.addEventListener("pointermove", onMove);
+  jogEl.addEventListener("pointerup", onUp);
+  jogEl.addEventListener("pointercancel", onCancel);
+});
+
 document.addEventListener("change", (ev) => {
   if (state.pipActive) return;
   const t = ev.target;
@@ -1038,18 +1740,8 @@ document.addEventListener("change", (ev) => {
     return;
   }
   if (t instanceof HTMLInputElement && t.dataset.field === "phrase") {
-    const slotId = t.dataset.slot === "B" ? "B" : "A";
-    setActiveKeyboardSlot(slotId);
-    const slot = state.slots[slotId];
-    const phrase = t.value.trim();
-    slot.bindingPhrase = phrase;
-    if (phrase) {
-      slot.uidHex = deriveElrsUidHex(phrase);
-      slot.vm?.setUidHex(slot.uidHex);
-    }
-    t.blur();
-    saveConfig();
-    renderStudio();
+    const slotId: SlotId = t.dataset.slot === "B" ? "B" : "A";
+    commitPhraseInput(slotId);
     return;
   }
   if (t instanceof HTMLSelectElement && t.dataset.field) {
@@ -1063,19 +1755,163 @@ document.addEventListener("change", (ev) => {
       saveConfig();
       renderStudio();
     } else if (f === "form") {
-      slot.formFactor = t.value;
+      slot.formFactor = t.value as any;
       saveConfig();
       renderStudio();
+    } else if (f === "pilot") {
+      applySelectedPilotToSlot(slotId, t.value);
     } else if (f === "uid") {
       slot.uidHex = t.value;
-      slot.bindingPhrase = "";
+      slot.bindingPhrase = lookupKnownPhraseForUid(slot.uidHex);
+      slot.selectedPilotSlot = undefined;
+      slot.phraseEditing = false;
       slot.vm?.setUidHex(slot.uidHex);
       saveConfig();
       renderStudio();
     } else if (f === "backlight") {
-      slot.backlight = t.value;
+      slot.backlight = t.value as any;
       slot.vm?.setMonoBacklight(slot.backlight);
       saveConfig();
+    }
+  }
+});
+
+function setPhraseEditingMode(slotId: SlotId, editing: boolean): void {
+  const slot = state.slots[slotId];
+  if (!slot) return;
+  slot.phraseEditing = editing;
+  const input = document.querySelector<HTMLInputElement>(`input[data-testid="etx-${slotId}-phrase"]`);
+  const wrap = input?.closest(".etx-phrase-wrap");
+  const btn = document.querySelector<HTMLButtonElement>(`button[data-testid="etx-${slotId}-edit-phrase"]`);
+  if (input) {
+    input.readOnly = !editing;
+    input.classList.toggle("is-readonly", !editing);
+    if (editing) {
+      input.dataset.originalValue = slot.bindingPhrase || "";
+      input.focus();
+      input.select();
+    }
+  }
+  if (wrap) {
+    wrap.classList.toggle("is-editing", editing);
+    wrap.classList.toggle("is-locked", !editing);
+  }
+  if (btn) {
+    btn.dataset.act = editing ? "commit-phrase" : "edit-phrase";
+    btn.title = editing ? "Apply binding phrase" : "Edit binding phrase";
+    btn.setAttribute("aria-label", editing ? "Apply binding phrase" : "Edit binding phrase");
+    btn.innerHTML = editing ? ICONS.check(15) : ICONS.pencil(14);
+  }
+}
+
+function commitPhraseInput(slotId: SlotId): void {
+  const slot = state.slots[slotId];
+  if (!slot) return;
+  const input = document.querySelector<HTMLInputElement>(`input[data-testid="etx-${slotId}-phrase"]`);
+  const prevPhrase = slot.bindingPhrase || "";
+  const nextPhrase = input ? input.value.trim() : prevPhrase;
+  setPhraseEditingMode(slotId, false);
+  if (input) input.blur();
+
+  if (nextPhrase === prevPhrase) {
+    if (input) input.value = prevPhrase;
+    return;
+  }
+
+  slot.bindingPhrase = nextPhrase;
+  slot.selectedPilotSlot = undefined;
+  if (nextPhrase) {
+    slot.uidHex = deriveElrsUidHex(nextPhrase);
+    rememberPhraseForUid(slot.uidHex, nextPhrase);
+    if (IS_LINK_DEMO && !slot.freshBoot) {
+      slot.elrsUidSynced = true;
+    }
+  }
+  clearHandsetSdFiles(slotId);
+  saveConfig();
+  renderStudio();
+}
+
+function applySelectedPilotToSlot(slotId: SlotId, rawVal: string): void {
+  const slot = state.slots[slotId];
+  if (!slot) return;
+  slot.phraseEditing = false;
+
+  if (!rawVal) {
+    // Switch to a clean unpaired/custom phrase so user can pair or edit freely
+    const guestPhrase = `pilot${slotId === "B" ? "2" : "1"}custom`;
+    slot.selectedPilotSlot = undefined;
+    slot.bindingPhrase = guestPhrase;
+    slot.uidHex = deriveElrsUidHex(guestPhrase);
+    rememberPhraseForUid(slot.uidHex, guestPhrase);
+    if (IS_LINK_DEMO) {
+      slot.freshBoot = false;
+      slot.elrsUidSynced = true;
+    }
+    clearHandsetSdFiles(slotId);
+    saveConfig();
+    renderStudio();
+    return;
+  }
+
+  const slotIdx = Number(rawVal) || 0;
+  const pilot = state.pilots.find((p) => p.slotIndex === slotIdx);
+  if (!pilot) return;
+
+  slot.selectedPilotSlot = pilot.slotIndex;
+  const pairedUid = resolvePilotUid(pilot);
+  if (pairedUid.length === 12) {
+    slot.uidHex = pairedUid;
+    slot.bindingPhrase = lookupKnownPhraseForUid(pairedUid);
+  } else {
+    const defPhrase = defaultDemoPhraseForCallsign(pilot.callsign);
+    slot.bindingPhrase = defPhrase;
+    slot.uidHex = deriveElrsUidHex(defPhrase);
+    rememberPhraseForUid(slot.uidHex, defPhrase);
+  }
+  slot.freshBoot = false;
+  if (IS_LINK_DEMO || pairedUid.length === 12) {
+    slot.elrsUidSynced = true;
+  }
+  clearHandsetSdFiles(slotId);
+  saveConfig();
+  renderStudio();
+}
+
+document.addEventListener("pointerdown", (ev) => {
+  const t = ev.target;
+  if (!(t instanceof Element)) return;
+  const commitBtn = t.closest("[data-act='commit-phrase']");
+  if (commitBtn) {
+    // Prevent input focusout from firing before the click handler commits cleanly
+    ev.preventDefault();
+  }
+});
+
+document.addEventListener("focusout", (ev) => {
+  if (state.pipActive) return;
+  const t = ev.target;
+  if (t instanceof HTMLInputElement && t.dataset.field === "phrase" && !t.readOnly) {
+    const slotId: SlotId = t.dataset.slot === "B" ? "B" : "A";
+    commitPhraseInput(slotId);
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (state.pipActive) return;
+  const t = ev.target;
+  if (t instanceof HTMLInputElement && t.dataset.field === "phrase" && !t.readOnly) {
+    const slotId: SlotId = t.dataset.slot === "B" ? "B" : "A";
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      commitPhraseInput(slotId);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      t.value = state.slots[slotId]?.bindingPhrase || "";
+      setPhraseEditingMode(slotId, false);
+      t.blur();
     }
   }
 });
@@ -1088,7 +1924,7 @@ document.addEventListener(
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     const activeEl = document.activeElement;
     const tag = (activeEl && activeEl.tagName ? activeEl.tagName : "").toLowerCase();
-    if (tag === "input" || tag === "textarea") return;
+    if ((tag === "input" && !(activeEl as HTMLInputElement).readOnly) || tag === "textarea") return;
 
     const card = activeEl && activeEl.closest ? activeEl.closest("[data-handset-card]") : null;
     const slotId =
@@ -1208,7 +2044,13 @@ window.addEventListener("blur", () => {
 
 
 function pipDeps(): PipOverlayDeps {
-  return { state, effectiveSlaprfUrl, bindCanvasEvents, updateHitboxesDom };
+  return {
+    state,
+    effectiveSlaprfUrl,
+    bindCanvasEvents,
+    updateHitboxesDom,
+    shouldIgnoreHitClick: () => Date.now() < suppressHitClickUntilMs || Date.now() - lastMouseUpHitAtMs < 120,
+  };
 }
 
 function renderStandalonePipStudio(): void {
@@ -1255,8 +2097,8 @@ function startSimArmSync() {
     try {
       const hdrs = state.targetUrl ? { "X-EdgeTX-Target": state.targetUrl } : {};
       const [simRes, stRes] = await Promise.all([
-        fetch("/v1/sim", { headers: hdrs, cache: "no-store" }),
-        fetch("/v1/state", { headers: hdrs, cache: "no-store" }),
+        simFetch("/v1/sim", { headers: hdrs, cache: "no-store" }),
+        simFetch("/v1/state", { headers: hdrs, cache: "no-store" }),
       ]);
       if (!simRes.ok || !stRes.ok) return;
       const data = await simRes.json();
@@ -1277,6 +2119,7 @@ function startSimArmSync() {
       const raceLive = Boolean(rs && rs.lifecycle === "active" && !pracActive);
 
       const slotIds: Array<"A" | "B"> = state.dualHandsets ? ["A", "B"] : ["A"];
+      if (IS_LINK_DEMO) return;
       for (const slotId of slotIds) {
         const slot = state.slots[slotId];
         const vm = slot?.vm;
@@ -1480,7 +2323,7 @@ function installE2EBridge(): void {
         const isSlot = (slotOrPath === "A" || slotOrPath === "B") && typeof maybePath === "string";
         const pfx = isSlot && slotOrPath === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
         const path = isSlot ? maybePath! : slotOrPath;
-        return window.localStorage.getItem(pfx + String(path || "")) ?? "";
+        return getSimSdStorage().getItem(pfx + String(path || "")) ?? "";
       } catch (_) {
         return "";
       }
@@ -1491,39 +2334,166 @@ function installE2EBridge(): void {
         const pfx = isSlot && slotOrPath === "B" ? "slaprf_etx_sd_B:" : "slaprf_etx_sd:";
         const path = isSlot ? pathOrContent : slotOrPath;
         const content = isSlot ? maybeContent! : pathOrContent;
-        window.localStorage.setItem(pfx + String(path || ""), String(content ?? ""));
+        getSimSdStorage().setItem(pfx + String(path || ""), String(content ?? ""));
         return true;
       } catch (_) {
         return false;
       }
     },
     clearSdFiles: (slotId?: string) => {
-      try {
-        const keys: string[] = [];
-        for (let i = 0; i < window.localStorage.length; i++) {
-          const k = window.localStorage.key(i);
-          if (!k) continue;
-          if (slotId === "A" && k.startsWith("slaprf_etx_sd:")) keys.push(k);
-          else if (slotId === "B" && k.startsWith("slaprf_etx_sd_B:")) keys.push(k);
-          else if (!slotId && (k.startsWith("slaprf_etx_sd:") || k.startsWith("slaprf_etx_sd_B:"))) keys.push(k);
-        }
-        for (const k of keys) window.localStorage.removeItem(k);
-        return keys.length;
-      } catch (_) {
-        return 0;
-      }
+      return clearHandsetSdFiles(slotId === "A" || slotId === "B" ? slotId : undefined);
+    },
+    wipeRadio: async (slotId?: string) => {
+      const sid: SlotId = slotId === "B" ? "B" : "A";
+      await wipeHandsetSlot(sid);
+      return true;
     },
   };
 }
 
+function clearHandsetSdFiles(slotId?: SlotId): number {
+  try {
+    const store = getSimSdStorage();
+    const keys: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (!k) continue;
+      if (slotId === "A" && k.startsWith("slaprf_etx_sd:")) keys.push(k);
+      else if (slotId === "B" && k.startsWith("slaprf_etx_sd_B:")) keys.push(k);
+      else if (!slotId && (k.startsWith("slaprf_etx_sd:") || k.startsWith("slaprf_etx_sd_B:"))) keys.push(k);
+    }
+    for (const k of keys) store.removeItem(k);
+    return keys.length;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function closeWipeRadioModal(): void {
+  const el = document.querySelector("[data-wipe-backdrop]");
+  if (el) el.remove();
+}
+
+function openWipeRadioModal(slotId: SlotId): void {
+  closeWipeRadioModal();
+  const slot = state.slots[slotId];
+  const radioName = IS_LINK_DEMO
+    ? slot.formFactor === "boxer_mono"
+      ? "RadioMaster Boxer"
+      : "RadioMaster TX16S"
+    : slot.label;
+
+  const backdrop = document.createElement("div");
+  backdrop.className = "etx-modal-backdrop";
+  backdrop.setAttribute("data-wipe-backdrop", "1");
+  backdrop.setAttribute("data-testid", "etx-wipe-modal");
+  backdrop.innerHTML = `
+    <div class="etx-modal-card" role="dialog" aria-modal="true" aria-labelledby="etx-wipe-title">
+      <div class="etx-modal-title" id="etx-wipe-title">Wipe ${esc(radioName)}?</div>
+      <p class="etx-modal-body">Clears saved Wi-Fi networks, synced ExpressLRS UID, SD card files, and unpairs this radio from its pilot profile so you can set it up from scratch.</p>
+      <div class="etx-modal-actions">
+        <button type="button" class="btn" data-testid="etx-wipe-cancel" data-wipe-cancel="1">Cancel</button>
+        <button type="button" class="btn btn-armed" data-testid="etx-wipe-confirm" data-wipe-confirm="${slot.id}">
+          ${ICONS.trash(14)}
+          <span>Wipe radio</span>
+        </button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(backdrop);
+
+  const onKeyDown = (ev: KeyboardEvent) => {
+    if (!document.body.contains(backdrop)) {
+      window.removeEventListener("keydown", onKeyDown, true);
+      return;
+    }
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      window.removeEventListener("keydown", onKeyDown, true);
+      closeWipeRadioModal();
+    }
+  };
+  window.addEventListener("keydown", onKeyDown, true);
+}
+
+async function wipeHandsetSlot(slotId: SlotId): Promise<void> {
+  const slot = state.slots[slotId];
+  if (!slot) return;
+
+  const uidsToUnbind = new Set<string>();
+  if (slot.uidHex) uidsToUnbind.add(slot.uidHex.toUpperCase());
+  if (slot.vm?.uidHex) uidsToUnbind.add(String(slot.vm.uidHex).toUpperCase());
+
+  slot.vm?.dispose();
+  slot.vm = null;
+
+  clearHandsetSdFiles(slotId);
+
+  // Factory-wipe frame: seq=0, cmd=0x41 (PILOT_UNBIND_UID), arg0=0, arg1=0x04 (full radio factory wipe).
+  const wipeFrame = new Uint8Array([0x53, 0x12, 0x00, 0x41, 0x00, 0x04]);
+  const targetHdr = state.targetUrl.trim();
+  for (const uid of uidsToUnbind) {
+    if (!uid) continue;
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/octet-stream",
+        Accept: "application/octet-stream",
+        "X-SlapRF-UID": uid,
+      };
+      if (targetHdr) headers["X-EdgeTX-Target"] = targetHdr;
+      await simFetch("/v1/radio:frame", {
+        method: "POST",
+        headers,
+        body: wipeFrame,
+        cache: "no-store",
+      });
+    } catch (_) {}
+  }
+
+  slot.freshBoot = true;
+  slot.elrsUidSynced = false;
+  slot.selectedPilotSlot = undefined;
+  slot.phraseEditing = false;
+  slot.ch5Armed = false;
+  slot.manualArmOverride = false;
+  slot.screenUnlocked = false;
+  slot.linkOffline = false;
+  saveConfig();
+
+  try {
+    const stRes = await simFetch("/v1/state", {
+      headers: targetHdr ? { "X-EdgeTX-Target": targetHdr } : {},
+      cache: "no-store",
+    });
+    if (stRes.ok) {
+      const st = await stRes.json();
+      state.pilots = st.pilots || [];
+    }
+  } catch (_) {}
+
+  renderStudio();
+}
+
 (async () => {
+  if (IS_LINK_DEMO) {
+    document.title = "SlapRF Link · Interactive Radio Demo";
+  }
+  linkDemoRuntime.setSlotUidsProvider(() => {
+    const out: string[] = [];
+    if (state.slots.A.uidHex) out.push(state.slots.A.uidHex);
+    if (state.dualHandsets && state.slots.B.uidHex) out.push(state.slots.B.uidHex);
+    return out;
+  });
+  linkDemoRuntime.onModeChange(() => syncLinkEnginePillDom());
+
   installE2EBridge();
   if (window.__SLAPRF_EDGETX_PIP_CONFIG) {
     await mountTx16sPipOverlay(pipDeps(), window.__SLAPRF_EDGETX_PIP_CONFIG);
-    startSimArmSync();
     return;
   }
   loadInitialConfig();
+  await ensureDistinctLinkTabHandsets();
   await fetchMetaAndScripts();
   if (state.pipMode) {
     renderStandalonePipStudio();

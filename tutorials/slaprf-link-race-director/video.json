@@ -1,0 +1,672 @@
+{
+  "id": "slaprf-link-race-director",
+  "title": "SlapRF Link: Race Director, Switches & RSSI Review",
+  "category": "slaprf-link",
+  "categoryLabel": "SlapRF Link",
+  "tryHash": "#/races",
+  "tryLabel": "Open Race Workspace",
+  "summary": "Follow the Race Director on an EdgeTX radio opening a Double Elimination tournament, binding a physical switch to Start and Stop Heat, pushing VTX frequencies, running Heat 1 from the flight line, reviewing 5.8 GHz RSSI pass waveforms on the touchscreen, confirming results, and sending fleet broadcasts.",
+  "youtubeVideoId": "9xPEvrCDWQ0",
+  "outputFile": "slaprf-link-race-director-tutorial.mp4",
+  "thumbnailFile": "slaprf-link-race-director-thumbnail.png",
+  "introTitle": "SlapRF Link:\nRace Director",
+  "introNarration": "In this tutorial, we will follow the Race Director running a Double Elimination heat directly from an EdgeTX radio on the flight line, from switch setup and VTX push to RSSI waveform review.",
+  "durationSec": 188,
+  "durationLabel": "3:08",
+  "maxDurationSec": 360,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 5,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "radioOverlay": {
+    "script": "SlapRF.lua",
+    "uid": "3A14015B7B4D",
+    "label": "TX16S · Race Director",
+    "modelName": "DD OZR-5X",
+    "corner": "bottom-left",
+    "initialState": "docked",
+    "bootToHome": true,
+    "linkOffline": true
+  },
+  "preSetup": {
+    "localStorage": {
+      "slaprf.races.setup_view.v1": "graph",
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1",
+      "slaprf.rc.setupView.v1": "graph",
+      "slaprf.rc.setupViewIntroSeen.v1": "1",
+      "slaprf.rc.setupViewRemembered.v1": "1"
+    },
+    "apiCalls": [
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/1",
+        "body": {
+          "band": 1,
+          "callsign": "FAERRY",
+          "channel": 1,
+          "elrsGogglesUid": "3A14015B7B4D",
+          "elrsRadioUid": "3A14015B7B4D",
+          "enabled": true
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/radio-link/config",
+        "body": {
+          "enabled": true,
+          "globalDirectorSlots": [
+            1
+          ]
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/timing/mode",
+        "body": {
+          "mode": "race"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions",
+        "body": {
+          "name": "Sunday Double Elimination"
+        },
+        "saveAs": "created"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots:checkInAll",
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}:applyTemplate",
+        "body": {
+          "pilotsPerHeat": 4,
+          "targetLaps": 2,
+          "templateId": "double_elimination"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}:start",
+        "body": {
+          "preemptOngoing": true
+        }
+      }
+    ],
+    "startHash": "#/races",
+    "actions": [
+      {
+        "type": "click",
+        "selector": "button[data-race-act=\"open-race-control\"]",
+        "pauseAfterMs": 320
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "open-race-and-bind-director-switch",
+      "startSec": 16,
+      "badge": "STEP 1 · OPEN RACE & BIND DIRECTOR SWITCH",
+      "caption": "Follow the Race Director out to the flight line, open the tournament on the radio, and bind switch SH",
+      "narration": "Follow the Race Director out to the flight line, press the {SYS|system} button to open SlapRF Link, open the tournament, and bind switch SH in Settings.",
+      "beats": [
+        {
+          "stageDirection": "Hold on the timing computer showing the eight-pilot Double Elimination bracket staged on Winners Round 1 Heat 1 with the director's radio docked in the bottom-left corner.",
+          "narration": "On the timing computer, an eight-pilot Double Elimination bracket is staged on Winners Round 1 Heat 1.",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "wait",
+              "ms": 600
+            }
+          ]
+        },
+        {
+          "stageDirection": "Introduce the Race Director on the flight line first, and bring up their TX16S right when the narrator finishes saying bring up their EdgeTX radio.",
+          "narration": "Now let's follow the Race Director out to the flight line, and bring up their EdgeTX radio.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "expandRadio",
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Press SYS to open EdgeTX Tools and tap SlapRF Link after speech ends.",
+          "narration": "The director presses the {SYS|system} button to open Tools, and launches SlapRF Link.",
+          "actionTiming": "after_narration",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-sys\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"TOOL_SlapRF.lua\"]",
+              "glideMs": 420,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_ROW_2\"]",
+              "ms": 8000,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Enter the Wi-Fi list, scroll onto saved SlapRF-Field (WIFI_ROW_2) so its yellow selection highlight is clearly visible, and press Enter to connect so CONNECTING TO WI-FI transitions visibly into WI-FI CONNECTED.",
+          "narration": "First, the director selects the saved local Wi-Fi network from the list to connect.",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-enter\"]",
+              "atMs": 850,
+              "glideMs": 420,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-next\"]",
+              "atMs": 1750,
+              "glideMs": 240,
+              "pauseAfterMs": 850
+            },
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-enter\"]",
+              "atMs": 3400,
+              "glideMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "On WI-FI CONNECTED, pre-hover Continue (WIFI_CONTINUE) and tap after narration to advance to SlapRF Server Connected.",
+          "narration": "Once the Wi-Fi connection is established, the director taps Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 540,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_CONTINUE\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DISCOVER_CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "On SLAPRF SERVER CONNECTED showing all three connection checks green, pre-hover Continue (DISCOVER_CONTINUE) and tap after narration.",
+          "narration": "Next, the radio confirms the connection to the SlapRF server, and the director taps Continue again.",
+          "actionTiming": "after_narration",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DISCOVER_CONTINUE\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "Tap CONTINUE on Step 2 paired profile after narration.",
+          "narration": "Next, the director continues with their paired profile.",
+          "actionTiming": "after_narration",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONTINUE\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"EV_1\"]",
+              "ms": 6000,
+              "pauseAfterMs": 180
+            }
+          ]
+        },
+        {
+          "stageDirection": "Select Sunday Double Elimination (EV_1) and tap OPEN RACE (DET_OPEN) after narration.",
+          "narration": "Selecting the tournament and tapping Open Race loads the Race Director controls.",
+          "actionTiming": "after_narration",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"EV_1\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DET_OPEN\"]",
+              "ms": 4000,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DET_OPEN\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 480
+            }
+          ]
+        },
+        {
+          "stageDirection": "Slide the Main Menu Carousel to Settings (CAR_DOT_8 -> MENU_SETTINGS), tap Start / Stop Heat (DIR_SW_START), step the scroll roller right to select SH DN, commit it, and tap Back.",
+          "narration": "In Settings, the director can bind a physical radio switch, such as momentary switch SH, to Start and Stop Heat.",
+          "holdMs": 860,
+          "actions": [
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CAR_DOT_8\"]",
+              "ms": 6000,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CAR_DOT_8\"]",
+              "atMs": 300,
+              "glideMs": 400,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_SETTINGS\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 400
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DIR_SW_START\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-next\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DIR_SW_START\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 550
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "glideMs": 380,
+              "pauseAfterMs": 320
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "push-vtx-and-run-heat-on-radio",
+      "startSec": 81,
+      "badge": "STEP 2 · PUSH VTX & RUN HEAT FROM FLIGHT LINE",
+      "caption": "Open Run on the director's radio, push VTX frequencies to Heat 1 pilots, and trigger the 5-second countdown",
+      "narration": "Open Run on the director's radio, push assigned VTX frequencies to Heat 1 pilots, and start the heat countdown from the flight line.",
+      "beats": [
+        {
+          "stageDirection": "Short transition beat: say let's head over to Run, then immediately scroll the carousel to Run and open it.",
+          "narration": "Next, let's head over to Run.",
+          "actionTiming": "after_narration",
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CAR_DOT_3\"]",
+              "glideMs": 360,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_RUN\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"PUSH VTX\"]",
+              "ms": 5000,
+              "pauseAfterMs": 160
+            }
+          ]
+        },
+        {
+          "stageDirection": "With Run now open on screen showing all four pilot cards and VTX badges, pre-hover Push VTX and click right after narration ends.",
+          "narration": "Here in Run, the director can verify all four pilots and their assigned channels, then tap Push VTX to set each pilot's video transmitter.",
+          "actionTiming": "after_narration",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"PUSH VTX\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 620
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Start Heat (START HEAT); after narration ends, run the uncut 1x 5-second countdown and start horn, accelerate laps at 5x while P1-P4 positions update live on the TX16S, and wait for CONFIRM to appear.",
+          "narration": "Next, the director taps Start Heat to trigger the five-second countdown and monitor {live|lyve} P1 through P4 positions on the radio.",
+          "actionTiming": "after_narration",
+          "holdMs": 900,
+          "actions": [
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "running": true,
+                "speedMultiplier": 1
+              }
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"START HEAT\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 6000
+            },
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "running": true,
+                "speedMultiplier": 5
+              }
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONFIRM\"]",
+              "ms": 28000,
+              "pauseAfterMs": 1800
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rssi-waveform-review-and-confirm",
+      "startSec": 126,
+      "badge": "STEP 3 · 52-BIN RSSI WAVEFORM REVIEW & CONFIRM",
+      "caption": "Open Review on the director's radio to inspect 5.8 GHz RSSI pass waveforms and crossing pins, then confirm Heat 1",
+      "narration": "Open Review on the director's radio to inspect a pilot's 5.8 GHz RSSI pass waveform and crossing pins, then return to Run and confirm Heat 1.",
+      "beats": [
+        {
+          "stageDirection": "Tap Back to the Main Menu Carousel, slide to Review (CAR_DOT_5 -> MENU_MARSHAL), select completed Heat 1 (REV_HEAT_1), and open Seat 1's RSSI Editor (REV_SEAT_1).",
+          "narration": "Before confirming Heat 1, the director opens Review, selects Heat 1, and taps a pilot to inspect the 5.8 gigahertz RSSI pass waveform.",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "atMs": 300,
+              "glideMs": 380,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CAR_DOT_5\"]",
+              "glideMs": 380,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_MARSHAL\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 440
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"REV_HEAT_1\"]",
+              "ms": 5000,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"REV_HEAT_1\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 400
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"REV_SEAT_1\"]",
+              "ms": 5000,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"REV_SEAT_1\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 520
+            }
+          ]
+        },
+        {
+          "stageDirection": "Select crossing pin PEAK_2 on the 52-bin RSSI trace and nudge left and right (CX_NUDGE_L / CX_NUDGE_R) in sync with narration.",
+          "narration": "Tapping a crossing pin opens the pass controls, where the director can nudge its timestamp left or right.",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"PEAK_2\"]",
+              "ms": 5000,
+              "pauseAfterMs": 120
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"PEAK_2\"]",
+              "atMs": 450,
+              "glideMs": 400,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CX_NUDGE_L\"]",
+              "atMs": 3800,
+              "glideMs": 380,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CX_NUDGE_R\"]",
+              "atMs": 4800,
+              "glideMs": 280,
+              "pauseAfterMs": 320
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click SCRATCH (CX_TOGGLE) right as the narrator says taps Scratch, and hold so the viewer clearly sees what a scratched lap looks like on the RSSI waveform.",
+          "narration": "To invalidate a false trigger, the director taps Scratch, marking that lap scratched on the waveform.",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CX_TOGGLE\"]",
+              "atMs": 2400,
+              "glideMs": 420,
+              "pauseAfterMs": 1100
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click RESTORE (CX_TOGGLE) right as the narrator says Tapping Restore to unscratch the lap, then click DONE (CX_DONE) right as the narrator says tapping Done.",
+          "narration": "Tapping Restore brings the lap right back, and tapping Done finishes editing that pass.",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CX_TOGGLE\"]",
+              "atMs": 600,
+              "glideMs": 380,
+              "pauseAfterMs": 900
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CX_DONE\"]",
+              "atMs": 3300,
+              "glideMs": 400,
+              "pauseAfterMs": 480
+            }
+          ]
+        },
+        {
+          "stageDirection": "Navigate back from RSSI Editor -> Heat Review -> Main Menu -> Run WHILE the narrator says let's head back over to Run so there is zero dead screen.",
+          "narration": "Now let's head back over to Run.",
+          "holdMs": 360,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"RSSI_BACK\"]",
+              "atMs": 150,
+              "glideMs": 340,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"REVIEW_BACK\"]",
+              "glideMs": 240,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "glideMs": 240,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CAR_DOT_3\"]",
+              "glideMs": 360,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_RUN\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONFIRM\"]",
+              "ms": 5000,
+              "pauseAfterMs": 160
+            }
+          ]
+        },
+        {
+          "stageDirection": "Now on Run, tap Confirm (CONFIRM) in sync with narration to lock in Heat 1 and load Heat 2 onto the flight line ready to start.",
+          "narration": "Now let's confirm Heat 1 to continue the race and load Heat 2 onto the flight line, ready to start the next heat.",
+          "holdMs": 900,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONFIRM\"]",
+              "atMs": 700,
+              "glideMs": 420,
+              "pauseAfterMs": 700
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"START HEAT\"]",
+              "ms": 5000,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "hover",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"START HEAT\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "verify-race-control-and-fleet-broadcast",
+      "startSec": 169,
+      "badge": "STEP 4 · TIMING COMPUTER SYNC & FLEET BROADCAST",
+      "caption": "Look back at the timing computer to see Heat 2 staged automatically and inspect Buzz and Broadcast controls",
+      "narration": "Look back at the timing computer in SlapRF Race Control to see Heat 2 staged automatically, then open Radio Link to buzz radios or broadcast a message.",
+      "beats": [
+        {
+          "stageDirection": "Dock the radio into the bottom-left sidebar pocket to show Winners Round 1 Heat 2 staged automatically on the timing computer.",
+          "narration": "Back on the timing computer in SlapRF Race Control, Winners Round 1 Heat 2 is already staged on the flight line.",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "dockRadio",
+              "atMs": 500,
+              "pauseAfterMs": 950
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Radio Link (#/radio-link) in the sidebar and hover Buzz and Broadcast.",
+          "narration": "And from Radio Link in the sidebar, the Race Director can buzz any pilot's radio or broadcast an announcement to every connected handset.",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"radio-link\"]",
+              "atMs": 300,
+              "glideMs": 500,
+              "pauseAfterMs": 680
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-rl-buzz]",
+              "glideMs": 460,
+              "pauseAfterMs": 600
+            },
+            {
+              "type": "hover",
+              "selector": "button[data-rl-action=\"open-broadcast\"]",
+              "glideMs": 480,
+              "pauseAfterMs": 700
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

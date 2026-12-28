@@ -111,7 +111,7 @@ test("Practice Director Laps pilot chooser removes All Pilots and opens shared u
   nowTick = nowTick + 5
   drawn = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
   assertNotContains(drawn, "DELETE L2", "top bar should not show clunky DELETE pill")
-  assertContains(drawn, "Hold ENT to delete", "bottom footer should show Hold ENT to delete when scratched")
+  assertContains(drawn, "Hold ENTER to delete", "bottom footer should show Hold ENTER to delete when scratched")
 
   -- Hold ENTER on scratched Lap 2 -> opens DELETE LAP? confirmation modal; CANCEL closes it
   nowTick = nowTick + 5
@@ -418,7 +418,7 @@ test("ui_laps keeps focus locked on scratched row 1 when 0xFE split packet inser
   -- Press ENTER to scratch Row 1 while BEST pill is not yet present
   nowTick = nowTick + 20
   local drawnBefore = captureDrawText(function() pd.run(EVT_VIRTUAL_ENTER, nil) end)
-  assertContains(drawnBefore, "Hold ENT to delete", "scratched row 1 shows Hold ENT to delete before 0xFE arrives")
+  assertContains(drawnBefore, "Hold ENTER to delete", "scratched row 1 shows Hold ENTER to delete before 0xFE arrives")
 
   -- Frame 2: 0xFE split packet arrives with ACK for the scratch cmd + pbLapIdx = 1 and pbCs = 1140, inserting BEST 11.40 pill!
   local hFE = { 0xEA, 0xCE, 0x53, 0x16, 0xFE, lastTxSeq, 0x01, 0 }
@@ -428,5 +428,5 @@ test("ui_laps keeps focus locked on scratched row 1 when 0xFE split packet inser
   nowTick = nowTick + 25
   local drawn = captureDrawText(function() pd.run(0, nil) end)
   assertContains(drawn, "BEST 11.40", "0xFE frame must render BEST 11.40 pill")
-  assertContains(drawn, "Hold ENT to delete", "focusIdx must shift with BEST pill insertion so scratched row 1 stays focused")
+  assertContains(drawn, "Hold ENTER to delete", "focusIdx must shift with BEST pill insertion so scratched row 1 stays focused")
 end)

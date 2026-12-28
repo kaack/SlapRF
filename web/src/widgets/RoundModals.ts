@@ -2256,6 +2256,10 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
     Math.min(20, qualRoundsInStage.length || stgSettings.qualifyingRounds || 2)
   );
   let curMaxPacks = Math.max(0, Math.min(50, stgSettings.maxPacksPerPilot ?? 0));
+  const curContinuousRounds = Boolean(
+    stgSettings.continuousRounds ?? initRace.config.continuousRounds
+  );
+  const curAutoRequeue = Boolean(stgSettings.autoRequeue ?? initRace.config.autoRequeue);
 
   const pphOptions: CanvasSelectOption[] = [2, 3, 4, 5, 6, 8].map((n) => ({
     value: String(n),
@@ -2270,7 +2274,7 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
   ];
 
   const qualLineupOptions: CanvasSelectOption[] = [
-    { value: "fixed", label: "Keep Same Heats & VTX Channels (Club Style)" },
+    { value: "fixed", label: "Keep Same Heats & VTX Channels" },
     { value: "balanced", label: "Balanced Opponent Rotation" },
   ];
 
@@ -2462,6 +2466,18 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
             </div>
             <div class="rc-setting-row">
               <div class="rc-setting-info">
+                <span class="rc-setting-title">Auto-requeue active pilots</span>
+                <span class="rc-setting-desc">Automatically queue checked-in active pilots into the next pack after each heat confirms (skips pilots marked Away).</span>
+              </div>
+              <div class="rc-setting-control is-end">
+                <label class="switch">
+                  <input type="checkbox" data-stg-auto-requeue ${curAutoRequeue ? "checked" : ""} />
+                  <span></span>
+                </label>
+              </div>
+            </div>
+            <div class="rc-setting-row">
+              <div class="rc-setting-info">
                 <span class="rc-setting-title">Ranking metric</span>
                 <span class="rc-setting-desc">How lap times rank pilots on the Open Qualifier leaderboard.</span>
               </div>
@@ -2492,6 +2508,18 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
                     value="${curQualRounds}"
                   />
                   <span class="note" data-stg-qual-rounds-note style="display:block;margin-top:4px;text-align:right">${curQualRounds} ${curQualRounds === 1 ? "round" : "rounds"}</span>
+                </div>
+              </div>
+              <div class="rc-setting-row">
+                <div class="rc-setting-info">
+                  <span class="rc-setting-title">Continuous rounds</span>
+                  <span class="rc-setting-desc">Automatically append the next round with the same heat groups when the last heat of a round is confirmed.</span>
+                </div>
+                <div class="rc-setting-control is-end">
+                  <label class="switch">
+                    <input type="checkbox" data-stg-continuous-rounds ${curContinuousRounds ? "checked" : ""} />
+                    <span></span>
+                  </label>
                 </div>
               </div>
               <div class="rc-setting-row is-top-aligned">
@@ -2824,6 +2852,12 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
       const winnersAdvantageAce =
         backdrop.querySelector<HTMLInputElement>("[data-stg-winners-adv]")?.checked ??
         !!stgSettings.winnersAdvantageAce;
+      const continuousRounds =
+        backdrop.querySelector<HTMLInputElement>("[data-stg-continuous-rounds]")?.checked ??
+        curContinuousRounds;
+      const autoRequeue =
+        backdrop.querySelector<HTMLInputElement>("[data-stg-auto-requeue]")?.checked ??
+        curAutoRequeue;
 
       void api
         .bracketEdit({
@@ -2836,9 +2870,11 @@ export function openStageSettingsModal(opts: StageSettingsModalOptions): void {
           targetLaps,
           timeLimitSec,
           qualifyingRounds,
+          continuousRounds,
           qualifyingMetric: curQualMetric,
           qualifyingLineupMode: curQualLineup,
           maxPacksPerPilot,
+          autoRequeue,
           pointsRounds,
           finalsFormat: curFinalsFmt,
           aceWinsRequired,
@@ -3182,6 +3218,7 @@ export function openOpenQualifierSettingsModal(opts: StageSettingsModalOptions):
   );
   let curMetric: QualifyingMetric =
     stgSettings.qualifyingMetric || initRace.config.qualifyingMetric || "consecutive_3";
+  const curAutoRequeue = Boolean(stgSettings.autoRequeue ?? initRace.config.autoRequeue);
 
   const metricOptions: CanvasSelectOption[] = [
     { value: "consecutive_3", label: "Fastest 3 Consecutive Laps (MultiGP Default)" },
@@ -3251,6 +3288,19 @@ export function openOpenQualifierSettingsModal(opts: StageSettingsModalOptions):
             value="${curTimeSec}"
             aria-label="Heat length in seconds"
           />
+        </div>
+      </div>
+
+      <div class="rc-setting-row">
+        <div class="rc-setting-info">
+          <span class="rc-setting-title">Auto-requeue active pilots</span>
+          <span class="rc-setting-desc">Automatically queue checked-in active pilots into the next pack after each heat confirms (skips pilots marked Away).</span>
+        </div>
+        <div class="rc-setting-control is-end">
+          <label class="switch">
+            <input type="checkbox" data-oq-auto-requeue ${curAutoRequeue ? "checked" : ""} />
+            <span></span>
+          </label>
         </div>
       </div>
 
@@ -3362,6 +3412,10 @@ export function openOpenQualifierSettingsModal(opts: StageSettingsModalOptions):
           ? stgSettings.seatChannels
           : defaultChannelsForCount(pph);
 
+      const autoRequeue =
+        backdrop.querySelector<HTMLInputElement>("[data-oq-auto-requeue]")?.checked ??
+        curAutoRequeue;
+
       void api
         .bracketEdit({
           action: "update_stage_settings",
@@ -3375,6 +3429,7 @@ export function openOpenQualifierSettingsModal(opts: StageSettingsModalOptions):
           qualifyingRounds: stgSettings.qualifyingRounds || 1,
           qualifyingMetric: curMetric,
           maxPacksPerPilot,
+          autoRequeue,
           pointsRounds: stgSettings.pointsRounds || 3,
           finalsFormat: stgSettings.finalsFormat || "single_final",
           aceWinsRequired: stgSettings.aceWinsRequired || 2,

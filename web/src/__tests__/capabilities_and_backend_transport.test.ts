@@ -23,7 +23,7 @@ import { Sidebar } from "../layout/Sidebar";
 import { TopBar } from "../layout/TopBar";
 import { Announcer } from "../services/announcer";
 import { BackendHttpTransport } from "../services/backend_transport";
-import { decodeTelemetryBatch } from "../services/wasm_transport";
+import { SlaprfWasmBridge, WasmLinkRpcHost, decodeTelemetryBatch } from "../services/wasm_transport";
 import { AppStore } from "../state/store";
 import { NetworkView } from "../views/NetworkView";
 import { SetupView } from "../views/SetupView";
@@ -586,6 +586,107 @@ describe("services/backend_transport & BackendConnectModal — Wire Telemetry & 
       router.clearListeners();
       fetchSpy.restore();
       await probeCapabilities();
+    }
+  });
+
+  it("bridges raw 54-byte binary BFF frames, discovery, and simulator state handoff across BroadcastChannel via WasmLinkRpcHost", async () => {
+    const channelName = `slaprf-test-link-rpc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const mutations: Array<{ method: string; url: string }> = [];
+    let restoredSimJson = "";
+    const lastReq: {
+      method?: string;
+      url?: string;
+      headers?: Record<string, string>;
+      bodyBytes?: Uint8Array | null;
+    } = {};
+
+    // Synthetic 54-byte binary Radio BFF frame containing arbitrary high bytes (0x80..0xFF) that UTF-8 string conversion would corrupt
+    const rawDownlinkFrame = new Uint8Array(54);
+    rawDownlinkFrame[0] = 0x53; // 'S'
+    rawDownlinkFrame[1] = 0x1a; // PAGE_CLAIM_UID
+    for (let i = 2; i < 54; i++) rawDownlinkFrame[i] = (0x80 + i * 7) & 0xff;
+
+    const mockWasm: SlaprfWasmBridge = {
+      request() {
+        return { status: 200, body: "{}" };
+      },
+      requestBytes(method, url, body, headers) {
+        lastReq.method = method;
+        lastReq.url = url;
+        lastReq.headers = headers;
+        lastReq.bodyBytes = body ? new Uint8Array(body) : null;
+        return {
+          status: 200,
+          headers: { "content-type": "application/octet-stream", "x-slaprf-page": "0x1a" },
+          bodyBytes: rawDownlinkFrame,
+        };
+      },
+      onStream() {},
+      setRunning() {},
+      restoreSimState(jsonStr: string) {
+        restoredSimJson = jsonStr;
+        return true;
+      },
+    };
+
+    const host = new WasmLinkRpcHost(mockWasm, {
+      channelName,
+      hostId: "app-test-1",
+      onExternalMutation: (method, url) => mutations.push({ method, url }),
+    });
+    const peer = new BroadcastChannel(channelName);
+    const inbox: Array<Record<string, unknown>> = [];
+    peer.onmessage = (ev: MessageEvent) => {
+      if (ev.data && typeof ev.data === "object") {
+        inbox.push(ev.data as Record<string, unknown>);
+      }
+    };
+
+    const waitForMsg = async (pred: (m: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> => {
+      const deadline = Date.now() + 1500;
+      while (Date.now() < deadline) {
+        const hit = inbox.find(pred);
+        if (hit) return hit;
+        await new Promise((r) => window.setTimeout(r, 10));
+      }
+      throw new Error("Timed out waiting for BroadcastChannel message");
+    };
+
+    try {
+      // 1. Discovery
+      peer.postMessage({ type: "discover", clientId: "link-tab-2" });
+      const readyMsg = await waitForMsg((m) => m.type === "host_ready" && m.hostId === "app-test-1");
+      expect(readyMsg.hostRole).toBe("app");
+
+      // 2. Binary 54-byte POST /v1/radio:frame round-trip (zero UTF-8 corruption!)
+      const actionPayload = new Uint8Array([0x53, 0x01, 0xff, 0xfe, 0x81, 0x00, 0x9b, 0x0d]);
+      peer.postMessage({
+        type: "rpc_req",
+        reqId: "req-42",
+        targetHostId: "app-test-1",
+        method: "POST",
+        url: "/v1/radio:frame?p=0x1a&o=0",
+        headers: { "X-SlapRF-UID": "44F381E29B0D", "Content-Type": "application/octet-stream" },
+        body: actionPayload,
+      });
+      const rpcRes = await waitForMsg((m) => m.type === "rpc_res" && m.reqId === "req-42");
+      expect(rpcRes.status).toBe(200);
+      expect(Array.from(lastReq.bodyBytes ?? [])).toEqual(Array.from(actionPayload));
+      expect(lastReq.headers?.["X-SlapRF-UID"]).toBe("44F381E29B0D");
+      expect(Array.from(rpcRes.body as Uint8Array)).toEqual(Array.from(rawDownlinkFrame));
+      expect(mutations).toEqual([{ method: "POST", url: "/v1/radio:frame?p=0x1a&o=0" }]);
+
+      // 3. Cold-open `/link` -> `slaprf.app` simulator state handoff
+      peer.postMessage({
+        type: "handoff_sim_state",
+        targetHostId: "app-test-1",
+        simStateJson: '{"engine":{"elapsedUs":12345},"options":{}}',
+      });
+      await new Promise((r) => window.setTimeout(r, 35));
+      expect(restoredSimJson).toContain("12345");
+    } finally {
+      peer.close();
+      host.close();
     }
   });
 });

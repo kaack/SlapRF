@@ -153,6 +153,7 @@ export class NetworkView extends Component {
   private surveyLeaseTimer: number | null = null;
   private didResetTempHubChannels = false;
   private isViewActive = true;
+  private activeExternalNetStreamMode: TimingHardwareMode | null = null;
 
   private laprfHost = "192.168.1.2";
   private laprfPort = 5403;
@@ -651,10 +652,16 @@ export class NetworkView extends Component {
 
     const onBeforeUnload = () => {
       this.releaseSurveyOnLeave();
+      this.releaseExternalNetStream();
     };
     const onVisibilityChange = () => {
-      if (document.hidden && this.surveyAllRaceband) {
-        this.releaseSurveyOnLeave();
+      if (document.hidden) {
+        if (this.surveyAllRaceband) {
+          this.releaseSurveyOnLeave();
+        }
+        this.releaseExternalNetStream();
+        this.renderAll();
+      } else if (this.isViewActive) {
         this.renderAll();
       }
     };
@@ -665,6 +672,7 @@ export class NetworkView extends Component {
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       this.releaseSurveyOnLeave();
+      this.releaseExternalNetStream();
       if (this.rafId !== 0) {
         window.cancelAnimationFrame(this.rafId);
         this.rafId = 0;
@@ -696,6 +704,7 @@ export class NetworkView extends Component {
 
   public override onDeactivate(): void {
     this.isViewActive = false;
+    this.releaseExternalNetStream();
     if (this.surveyAllRaceband) {
       this.releaseSurveyOnLeave();
       this.renderAll();
@@ -983,6 +992,61 @@ export class NetworkView extends Component {
         const freqs = this.computeCourseChannelTable().slotMhz;
         void hub.send(`CHANNELS RESET\nRF 1\nNETCHANNELS ${freqs.join(",")}`).catch(() => undefined);
       }
+    }
+  }
+
+  /**
+   * While `#/network` is open (and no live race heat is running), automatically enables all 8
+   * Raceband channels (`R1..R8`) on connected external timers (RotorHazard, FPVGate, and LapRF)
+   * so users immediately see live RSSI across all 8 Raceband channels without first enabling 8
+   * pilots in Practice or Race. Leaving `#/network` releases the stream so unused receiver nodes
+   * power down during timing.
+   */
+  private syncExternalNetStream(mode: TimingHardwareMode): void {
+    if (this.modeSwitchBusy) return;
+    const canStream =
+      this.isViewActive &&
+      !this.el.hidden &&
+      this.el.style.visibility !== "hidden" &&
+      !document.hidden &&
+      !this.isLiveRaceHeatActive();
+    const wantMode =
+      canStream && (isRotorHazardMode(mode) || isFPVGateMode(mode) || isLapRFMode(mode))
+        ? mode
+        : null;
+    if (wantMode === this.activeExternalNetStreamMode) return;
+    if (wantMode === null) {
+      this.releaseExternalNetStream();
+      return;
+    }
+    this.activeExternalNetStreamMode = wantMode;
+    const req = isFPVGateMode(wantMode)
+      ? this.api.setFPVGateDebugStream?.(0, true)
+      : this.api.setRHDebugStream?.(0, true);
+    void Promise.resolve(req)
+      .then(() => {
+        if (this.activeExternalNetStreamMode !== wantMode) return;
+        if (this.store.simulatorRunning) {
+          void this.api.pollStatusNow?.().catch(() => undefined);
+        } else if (isFPVGateMode(wantMode)) {
+          void sharedFPVGateLink.refreshStatus();
+        } else if (isLapRFMode(wantMode)) {
+          void sharedLapRFLink.refreshStatus();
+        } else {
+          void sharedRHLink.refreshStatus();
+        }
+      })
+      .catch(() => undefined);
+  }
+
+  private releaseExternalNetStream(): void {
+    const prev = this.activeExternalNetStreamMode;
+    if (!prev) return;
+    this.activeExternalNetStreamMode = null;
+    if (isFPVGateMode(prev)) {
+      void this.api.setFPVGateDebugStream?.(0, false)?.catch(() => undefined);
+    } else {
+      void this.api.setRHDebugStream?.(0, false)?.catch(() => undefined);
     }
   }
 
@@ -2259,6 +2323,7 @@ export class NetworkView extends Component {
     this.rhUsbLoadedOnce = false;
     this.fpvgateError = null;
     this.releaseSurveyOnLeave();
+    this.releaseExternalNetStream();
     this.modeSwitchBusy = true;
     this.renderAll();
     try {
@@ -2905,6 +2970,7 @@ export class NetworkView extends Component {
 
   private renderAll(): void {
     const mode = this.store.timingHardwareMode;
+    this.syncExternalNetStream(mode);
     const benchActive = Boolean(this.store.benchmark.enabled && isDesktopBenchmarkSupported());
     this.lastRenderedHardwareMode = mode;
     this.lastRenderedBenchmarkEnabled = this.store.benchmark.enabled;

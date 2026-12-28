@@ -186,9 +186,9 @@ func TestEdgeTX_PracticeDirectorAndPilotSession(t *testing.T) {
 
 	// openPilotLaps starts focused on row 1 inside Laps; press ENTER once to scratch row 1 while keeping wheel focus!
 	rh.Enter("A")
-	rh.WaitUntil("Scratched lap shows Hold ENT to delete hint", 5*time.Second, func() bool {
+	rh.WaitUntil("Scratched lap shows Hold ENTER to delete hint", 5*time.Second, func() bool {
 		rh.PollNow("A")
-		return strings.Contains(strings.Join(rh.ScreenLines("A"), "\n"), "Hold ENT to delete")
+		return strings.Contains(strings.Join(rh.ScreenLines("A"), "\n"), "Hold ENTER to delete")
 	})
 	rh.MilestoneScreenshot("j3-05-director-scratched-lap-hint")
 

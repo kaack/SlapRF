@@ -552,3 +552,122 @@ test("Race Pilot preserves structured Q1-H1 / Q2-H1 round labels while formattin
   assertContains(drawn, "HEAT 1", "OQ-H1 must format as HEAT 1")
   assertContains(drawn, "Q2-H1", "Structured Q2-H1 must keep its Q2-H1 round prefix instead of collapsing to HEAT 1")
 end)
+
+test("Color Race Pilot Schedule CURRENT HEAT and JUMP TO MY HEAT move the row indicator onto the target heat", function()
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
+  rp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 2, myName = "MeWo" })
+
+  local dMain = {}
+  for i = 1, 56 do dMain[i] = 0 end
+  dMain[1], dMain[2], dMain[3], dMain[4] = 0xEA, 0xCE, 0x53, 0x17
+  dMain[5] = 0x01; dMain[17] = 2
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = dMain }
+  nowTick = nowTick + 20
+  rp.run(0, nil)
+
+  local qFrame0 = makeQueueFrame({
+    total = 4,
+    curRel = 2,
+    myRel = 3,
+    first = 0,
+    rows = {
+      [0] = { lbl = "W1-H1", st = 5, joinable = false },
+      [1] = { lbl = "W1-H2", st = 5, joinable = false },
+    },
+  })
+  local qFrame2 = makeQueueFrame({
+    total = 4,
+    curRel = 2,
+    myRel = 3,
+    first = 2,
+    rows = {
+      [2] = { lbl = "W2-H1", st = 2, joinable = false },
+      [3] = { lbl = "W2-H2", st = 1, joinable = false },
+    },
+  })
+  qFrame0[5] = bit32.band(qFrame0[5], 0xFE) -- non-OQ Schedule mode
+  qFrame2[5] = bit32.band(qFrame2[5], 0xFE)
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = qFrame0 }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = qFrame2 }
+
+  -- Open Schedule tile
+  local qBtn = nil
+  for _, b in ipairs(rp.hitboxes()) do
+    if b.target == "MENU_QUEUE" then qBtn = b; break end
+  end
+  assertTrue(qBtn ~= nil, "expected MENU_QUEUE (Schedule) tile")
+  nowTick = nowTick + 20
+  rp.run(EVT_TOUCH_TAP, { x = qBtn.x + 20, y = qBtn.y + 20 })
+  nowTick = nowTick + 20
+  rp.run(0, nil)
+
+  local function tapAndMeasureIndicator(targetId)
+    local btn = nil
+    for _, b in ipairs(rp.hitboxes()) do
+      if b.target == targetId then btn = b; break end
+    end
+    assertTrue(btn ~= nil, "expected button " .. targetId)
+    local indY = nil
+    local oFl = lcd.drawFilledRectangle
+    lcd.drawFilledRectangle = function(x, y, w, h, col)
+      if x == 8 and w == 3 and h == 18 then indY = y end
+      return oFl(x, y, w, h, col)
+    end
+    nowTick = nowTick + 25
+    rp.run(EVT_TOUCH_TAP, { x = btn.x + 20, y = btn.y + 15 })
+    lcd.drawFilledRectangle = oFl
+    return indY
+  end
+
+  -- With total=4 and visRows=5, q.scroll stays 0: row rel=2 (CURRENT) is at ry=61+2*27=115 (indY=118); row rel=3 (MY HEAT) is at ry=61+3*27=142 (indY=145)!
+  local curIndY = tapAndMeasureIndicator("Q_JUMP_CUR")
+  assertEq(curIndY, 118, "tapping CURRENT HEAT switches row indicator onto current heat row (rel=2, y=118)")
+  local myIndY = tapAndMeasureIndicator("Q_JUMP_MINE")
+  assertEq(myIndY, 145, "tapping JUMP TO MY HEAT switches row indicator onto pilot's heat row (rel=3, y=145)")
+end)
+
+test("Color Race Pilot My Race shows countdown before start horn and GO! only after horn sounds", function()
+  local rp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/rp_color.lua"))(prim, netUi)
+  rp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 2, myName = "Morbid" })
+
+  local function buildMainFrame(isCountdown, remSec)
+    local d = {}
+    for i = 1, 56 do d[i] = 0 end
+    d[1], d[2], d[3], d[4] = 0xEA, 0xCE, 0x53, 0x17
+    d[5] = 0x0D -- seated (0x01) + isOpenQual (0x04) + heatRunning/countdown (0x08)
+    d[7] = 0x15 -- R5
+    d[16] = 0   -- awayHeats = 0
+    local lbl = "OQ-H1"
+    for c = 1, 8 do d[16 + c] = (c <= #lbl) and string.byte(lbl, c) or 32 end
+    d[17] = string.byte("O")
+    d[37] = 3
+    d[50] = isCountdown and 0x50 or 0x10 -- 0x40 = heatCountdown, 0x10 = isQualifier
+    d[55] = remSec % 256
+    d[56] = math.floor(remSec / 256)
+    return d
+  end
+
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = buildMainFrame(true, 4) }
+  nowTick = nowTick + 20
+  rp.run(0, nil)
+
+  -- Open My Race
+  local myBtn = nil
+  for _, b in ipairs(rp.hitboxes()) do
+    if b.target == "MENU_MY_RACE" then myBtn = b; break end
+  end
+  assertTrue(myBtn ~= nil, "expected MENU_MY_RACE tile")
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = buildMainFrame(true, 4) }
+  nowTick = nowTick + 20
+  local countDrawn = captureDrawText(function() rp.run(EVT_TOUCH_TAP, { x = myBtn.x + 20, y = myBtn.y + 20 }) end)
+  assertContains(countDrawn, "STARTING SOON  |  HEAT 1", "pre-horn countdown must show STARTING SOON")
+  assertContains(countDrawn, "IN 4s", "pre-horn countdown must show remaining countdown seconds")
+  assertNotContains(countDrawn, "GO!", "pre-horn countdown must NOT show GO! before the start horn")
+
+  -- Horn sounds: heatCountdown (0x40) clears while heatRunning remains active with 0 laps completed
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = buildMainFrame(false, 120) }
+  nowTick = nowTick + 25
+  local goDrawn = captureDrawText(function() rp.run(0, nil) end)
+  assertContains(goDrawn, "GO!", "My Race must switch to GO! once the start horn sounds")
+  assertNotContains(goDrawn, "STARTING SOON  |  HEAT 1", "STARTING SOON must clear once heat is live")
+end)

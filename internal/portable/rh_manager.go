@@ -652,25 +652,34 @@ func (m *rhManager) runEIOv4SessionOnce(ctx context.Context, sess *rhManagedSess
 		return fmt.Errorf("RotorHazard handshake HTTP %d", openResp.StatusCode)
 	}
 
-	var sid string
+	var openPkt rotorhazard.EIOOpenPayload
+	var openDecErr error
 	var initialSIOFrames []string
 	for _, pkt := range rotorhazard.SplitEIOPayload(string(openBody)) {
 		if strings.HasPrefix(pkt, "0") {
 			if op, decErr := rotorhazard.DecodeEIOOpen(pkt); decErr == nil && op.SID != "" {
-				sid = op.SID
+				openPkt = op
+			} else if decErr != nil {
+				openDecErr = decErr
 			}
 		} else if strings.HasPrefix(pkt, "4") {
 			initialSIOFrames = append(initialSIOFrames, pkt)
 		}
 	}
-	if sid == "" {
+	if openPkt.SID == "" {
+		if openDecErr != nil {
+			return fmt.Errorf("RotorHazard Engine.IO handshake decode failed: %w", openDecErr)
+		}
 		return errors.New("RotorHazard did not return an Engine.IO v4 session ID")
 	}
+	sid := openPkt.SID
 
 	sioConnected := false
 	for _, f := range initialSIOFrames {
-		if strings.HasPrefix(f, "40") {
+		if t, errMsg := rotorhazard.InspectSIOPacket(f); t == rotorhazard.SIOPacketConnect {
 			sioConnected = true
+		} else if t == rotorhazard.SIOPacketConnectError {
+			return fmt.Errorf("RotorHazard Socket.IO connect rejected: %s", errMsg)
 		}
 	}
 	pollURL := fmt.Sprintf("%s&sid=%s", baseHTTP, url.QueryEscape(sid))
@@ -689,8 +698,62 @@ func (m *rhManager) runEIOv4SessionOnce(ctx context.Context, sess *rhManagedSess
 		}
 		_, _ = io.Copy(io.Discard, postResp.Body)
 		_ = postResp.Body.Close()
+		if postResp.StatusCode == http.StatusUnauthorized || postResp.StatusCode == http.StatusForbidden {
+			return fmt.Errorf("RotorHazard authentication failed (HTTP %d)", postResp.StatusCode)
+		}
+		if postResp.StatusCode < 200 || postResp.StatusCode >= 300 {
+			return fmt.Errorf("RotorHazard Socket.IO connect HTTP %d", postResp.StatusCode)
+		}
 	}
 
+	if openPkt.HasWebSocketUpgrade() {
+		upgraded, wsErr := m.runEIOWebSocketSession(ctx, sess, sid, authHeader, jar, initialSIOFrames, reportFirst)
+		if upgraded || ctx.Err() != nil {
+			return wsErr
+		}
+		m.logf("[RotorHazard] WebSocket upgrade unavailable on %s (%v); falling back to HTTP polling", sess.endpoint, wsErr)
+	}
+	return m.runEIOPollingSession(ctx, sess, hc, jar, pollURL, authHeader, initialSIOFrames, reportFirst)
+}
+
+func handleInboundRHFrame(sess *rhManagedSession, msg string, replyPong func() error) error {
+	switch {
+	case msg == "" || msg == "6":
+		return nil
+	case msg == "2":
+		_ = replyPong()
+		return nil
+	case msg == "1":
+		return errors.New("RotorHazard closed Engine.IO session")
+	case strings.HasPrefix(msg, "4"):
+		pktType, errMsg := rotorhazard.InspectSIOPacket(msg)
+		switch pktType {
+		case rotorhazard.SIOPacketConnectError:
+			return fmt.Errorf("RotorHazard Socket.IO connect rejected: %s", errMsg)
+		case rotorhazard.SIOPacketDisconnect:
+			return errors.New("RotorHazard disconnected Socket.IO namespace")
+		case rotorhazard.SIOPacketEvent:
+			sess.client.FeedSIOFrame(msg)
+		}
+	}
+	return nil
+}
+
+// runEIOWebSocketSession upgrades an existing Engine.IO v4 polling session (`sid`) to WebSocket
+// and drives the full session lifecycle using a single dedicated reader goroutine so `ws.Read`
+// never receives a short per-call `context.WithTimeout` (which in `coder/websocket` permanently
+// closes the underlying WebSocket connection when the context deadline expires).
+// `upgraded` is false only if the dial or `2probe`/`3probe`/`5` handshake failed before `OnConnected()`,
+// allowing the caller to fall back cleanly to HTTP long-polling on that same `sid`.
+func (m *rhManager) runEIOWebSocketSession(
+	ctx context.Context,
+	sess *rhManagedSession,
+	sid string,
+	authHeader string,
+	jar http.CookieJar,
+	initialSIOFrames []string,
+	reportFirst func(error),
+) (upgraded bool, err error) {
 	wsURL := fmt.Sprintf("ws://%s/socket.io/?EIO=4&transport=websocket&sid=%s", sess.endpoint, url.QueryEscape(sid))
 	hdr := http.Header{}
 	if authHeader != "" {
@@ -707,53 +770,80 @@ func (m *rhManager) runEIOv4SessionOnce(ctx context.Context, sess *rhManagedSess
 	}
 
 	dialCtx, dialCancel := context.WithTimeout(ctx, 4*time.Second)
-	ws, _, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{
+	ws, _, dialErr := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{
 		HTTPHeader: hdr,
 	})
 	dialCancel()
-	if err != nil {
-		return err
+	if dialErr != nil {
+		return false, dialErr
 	}
 	ws.SetReadLimit(1 << 20)
-	defer func() { _ = ws.CloseNow() }()
+
+	wsCtx, wsCancel := context.WithCancel(ctx)
+	defer func() {
+		wsCancel()
+		_ = ws.CloseNow()
+	}()
+
+	rxCh := make(chan string, 128)
+	errCh := make(chan error, 1)
+	go func() {
+		for {
+			_, raw, rErr := ws.Read(wsCtx)
+			if rErr != nil {
+				select {
+				case errCh <- rErr:
+				default:
+				}
+				return
+			}
+			select {
+			case rxCh <- string(raw):
+			case <-wsCtx.Done():
+				return
+			}
+		}
+	}()
 
 	var writeMu sync.Mutex
 	writeWS := func(frame string) error {
 		writeMu.Lock()
 		defer writeMu.Unlock()
-		wCtx, wCancel := context.WithTimeout(ctx, wsWriteTimeout)
+		wCtx, wCancel := context.WithTimeout(wsCtx, wsWriteTimeout)
 		defer wCancel()
 		return ws.Write(wCtx, websocket.MessageText, []byte(frame))
 	}
 
-	if err := writeWS("2probe"); err != nil {
-		return err
+	if wErr := writeWS("2probe"); wErr != nil {
+		return false, wErr
 	}
-	upgraded := false
-	upgradeDeadline := time.Now().Add(3 * time.Second)
+	probeTimer := time.NewTimer(3 * time.Second)
 	var bufferedFrames []string
-	for !upgraded && time.Now().Before(upgradeDeadline) {
-		rCtx, rCancel := context.WithTimeout(ctx, 2*time.Second)
-		_, raw, rErr := ws.Read(rCtx)
-		rCancel()
-		if rErr != nil {
-			return rErr
-		}
-		txt := string(raw)
-		if txt == "3probe" {
-			if err := writeWS("5"); err != nil {
-				return err
+	for !upgraded {
+		select {
+		case <-ctx.Done():
+			probeTimer.Stop()
+			return false, ctx.Err()
+		case rErr := <-errCh:
+			probeTimer.Stop()
+			return false, rErr
+		case <-probeTimer.C:
+			return false, errors.New("RotorHazard Engine.IO WebSocket upgrade did not complete")
+		case txt := <-rxCh:
+			if txt == "3probe" {
+				if wErr := writeWS("5"); wErr != nil {
+					probeTimer.Stop()
+					return false, wErr
+				}
+				upgraded = true
+			} else if txt == "2" {
+				_ = writeWS("3")
+			} else if strings.HasPrefix(txt, "4") {
+				bufferedFrames = append(bufferedFrames, txt)
 			}
-			upgraded = true
-			break
-		}
-		if strings.HasPrefix(txt, "4") {
-			bufferedFrames = append(bufferedFrames, txt)
 		}
 	}
-	if !upgraded {
-		return errors.New("RotorHazard Engine.IO WebSocket upgrade did not complete")
-	}
+	probeTimer.Stop()
 
 	sess.mu.Lock()
 	sess.sendFn = func(sioFrame string) {
@@ -763,32 +853,41 @@ func (m *rhManager) runEIOv4SessionOnce(ctx context.Context, sess *rhManagedSess
 
 	sess.client.OnConnected()
 	for _, f := range initialSIOFrames {
-		sess.client.FeedSIOFrame(f)
+		if fErr := handleInboundRHFrame(sess, f, func() error { return writeWS("3") }); fErr != nil {
+			return true, fErr
+		}
 	}
 	for _, f := range bufferedFrames {
-		sess.client.FeedSIOFrame(f)
+		if fErr := handleInboundRHFrame(sess, f, func() error { return writeWS("3") }); fErr != nil {
+			return true, fErr
+		}
 	}
 
-	authDeadline := time.Now().Add(1200 * time.Millisecond)
-	for !sess.client.Snapshot().AuthKnown && time.Now().Before(authDeadline) {
-		rCtx, rCancel := context.WithTimeout(ctx, 300*time.Millisecond)
-		_, raw, rErr := ws.Read(rCtx)
-		rCancel()
-		if rErr != nil {
-			break
-		}
-		msg := string(raw)
-		switch {
-		case msg == "2":
-			_ = writeWS("3")
-		case msg == "1":
-			return errors.New("RotorHazard closed Engine.IO session")
-		case strings.HasPrefix(msg, "4"):
-			sess.client.FeedSIOFrame(msg)
+	// Wait up to 2.5s for `join_cluster_response` (`AuthKnown`) without cancelling `ws.Read`.
+	// On a Raspberry Pi SD card, the first `join_cluster_ex` can back up the RH SQLite database
+	// before emitting `join_cluster_response`.
+	authTimer := time.NewTimer(2500 * time.Millisecond)
+	for !sess.client.Snapshot().AuthKnown {
+		select {
+		case <-ctx.Done():
+			authTimer.Stop()
+			return true, ctx.Err()
+		case rErr := <-errCh:
+			authTimer.Stop()
+			return true, rErr
+		case <-authTimer.C:
+			goto authWaitDone
+		case msg := <-rxCh:
+			if fErr := handleInboundRHFrame(sess, msg, func() error { return writeWS("3") }); fErr != nil {
+				authTimer.Stop()
+				return true, fErr
+			}
 		}
 	}
+authWaitDone:
+	authTimer.Stop()
 	if st := sess.client.Snapshot(); st.AuthKnown && !st.AuthOK {
-		return fmt.Errorf("RotorHazard authentication rejected on %s (check Admin Username & Password)", sess.endpoint)
+		return true, fmt.Errorf("RotorHazard authentication rejected on %s (check Admin Username & Password)", sess.endpoint)
 	}
 
 	sess.mu.Lock()
@@ -802,18 +901,215 @@ func (m *rhManager) runEIOv4SessionOnce(ctx context.Context, sess *rhManagedSess
 	reportFirst(nil)
 
 	for {
-		_, raw, rErr := ws.Read(ctx)
-		if rErr != nil {
-			return rErr
+		select {
+		case <-ctx.Done():
+			return true, ctx.Err()
+		case rErr := <-errCh:
+			return true, rErr
+		case msg := <-rxCh:
+			if fErr := handleInboundRHFrame(sess, msg, func() error { return writeWS("3") }); fErr != nil {
+				return true, fErr
+			}
 		}
-		msg := string(raw)
-		switch {
-		case msg == "2":
-			_ = writeWS("3")
-		case msg == "1":
-			return errors.New("RotorHazard closed Engine.IO session")
-		case strings.HasPrefix(msg, "4"):
-			sess.client.FeedSIOFrame(msg)
+	}
+}
+
+func (m *rhManager) runEIOPollingSession(
+	ctx context.Context,
+	sess *rhManagedSession,
+	postHC *http.Client,
+	jar http.CookieJar,
+	pollURL string,
+	authHeader string,
+	initialSIOFrames []string,
+	reportFirst func(error),
+) error {
+	pollHC := &http.Client{
+		Timeout: 35 * time.Second,
+		Jar:     jar,
+	}
+
+	var postMu sync.Mutex
+	postPackets := func(pkts ...string) error {
+		payload := rotorhazard.JoinEIOPayload(pkts...)
+		if payload == "" {
+			return nil
+		}
+		postMu.Lock()
+		defer postMu.Unlock()
+		pCtx, pCancel := context.WithTimeout(ctx, 4*time.Second)
+		defer pCancel()
+		req, pErr := http.NewRequestWithContext(pCtx, http.MethodPost, pollURL, bytes.NewBufferString(payload))
+		if pErr != nil {
+			return pErr
+		}
+		if authHeader != "" {
+			req.Header.Set("Authorization", authHeader)
+		}
+		req.Header.Set("Content-Type", "text/plain;charset=UTF-8")
+		resp, pErr := postHC.Do(req)
+		if pErr != nil {
+			return pErr
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return fmt.Errorf("RotorHazard polling POST HTTP %d", resp.StatusCode)
+		}
+		return nil
+	}
+
+	txCh := make(chan string, 128)
+	pollCtx, pollCancel := context.WithCancel(ctx)
+	defer pollCancel()
+
+	go func() {
+		for {
+			select {
+			case <-pollCtx.Done():
+				return
+			case first := <-txCh:
+				batch := []string{first}
+			drainLoop:
+				for len(batch) < 16 {
+					select {
+					case nxt := <-txCh:
+						batch = append(batch, nxt)
+					default:
+						break drainLoop
+					}
+				}
+				_ = postPackets(batch...)
+			}
+		}
+	}()
+
+	enqueueTx := func(pkt string) {
+		select {
+		case txCh <- pkt:
+		default:
+		}
+	}
+
+	sess.mu.Lock()
+	sess.sendFn = enqueueTx
+	sess.mu.Unlock()
+
+	sess.client.OnConnected()
+	for _, f := range initialSIOFrames {
+		if fErr := handleInboundRHFrame(sess, f, func() error { enqueueTx("3"); return nil }); fErr != nil {
+			return fErr
+		}
+	}
+
+	rxCh := make(chan string, 128)
+	errCh := make(chan error, 1)
+	go func() {
+		for {
+			if pollCtx.Err() != nil {
+				return
+			}
+			req, rErr := http.NewRequestWithContext(pollCtx, http.MethodGet, pollURL, nil)
+			if rErr != nil {
+				select {
+				case errCh <- rErr:
+				default:
+				}
+				return
+			}
+			if authHeader != "" {
+				req.Header.Set("Authorization", authHeader)
+			}
+			resp, rErr := pollHC.Do(req)
+			if rErr != nil {
+				select {
+				case errCh <- rErr:
+				default:
+				}
+				return
+			}
+			bodyBytes, rErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+			_ = resp.Body.Close()
+			if rErr != nil {
+				select {
+				case errCh <- rErr:
+				default:
+				}
+				return
+			}
+			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+				select {
+				case errCh <- fmt.Errorf("RotorHazard polling GET HTTP %d", resp.StatusCode):
+				default:
+				}
+				return
+			}
+			pkts := rotorhazard.SplitEIOPayload(string(bodyBytes))
+			hasMessage := false
+			for _, p := range pkts {
+				if p != "" && p != "6" {
+					hasMessage = true
+				}
+				select {
+				case rxCh <- p:
+				case <-pollCtx.Done():
+					return
+				}
+			}
+			if !hasMessage {
+				select {
+				case <-pollCtx.Done():
+					return
+				case <-time.After(25 * time.Millisecond):
+				}
+			}
+		}
+	}()
+
+	authTimer := time.NewTimer(2500 * time.Millisecond)
+	for !sess.client.Snapshot().AuthKnown {
+		select {
+		case <-ctx.Done():
+			authTimer.Stop()
+			return ctx.Err()
+		case rErr := <-errCh:
+			authTimer.Stop()
+			return rErr
+		case <-authTimer.C:
+			goto pollAuthDone
+		case msg := <-rxCh:
+			if fErr := handleInboundRHFrame(sess, msg, func() error { enqueueTx("3"); return nil }); fErr != nil {
+				authTimer.Stop()
+				return fErr
+			}
+		}
+	}
+pollAuthDone:
+	authTimer.Stop()
+	if st := sess.client.Snapshot(); st.AuthKnown && !st.AuthOK {
+		return fmt.Errorf("RotorHazard authentication rejected on %s (check Admin Username & Password)", sess.endpoint)
+	}
+
+	sess.mu.Lock()
+	sess.connected = true
+	sess.lastErr = ""
+	sess.mu.Unlock()
+	m.eng().SetDetectedTimerOnline(sess.target.TimerID, true)
+	m.logf("[RotorHazard] Connected to %s (%s · HTTP polling)", sess.endpoint, sess.target.Label)
+
+	m.syncOne(sess)
+	reportFirst(nil)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case rErr := <-errCh:
+			return rErr
+		case msg := <-rxCh:
+			if fErr := handleInboundRHFrame(sess, msg, func() error { enqueueTx("3"); return nil }); fErr != nil {
+				return fErr
+			}
 		}
 	}
 }

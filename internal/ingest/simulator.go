@@ -59,6 +59,8 @@ type simPilotState struct {
 	wantPitAtFinish     bool       // true when battery is low and pilot will pit upon crossing Gate 1
 	crashesCount        int
 	packsFlown          int
+	lastJitterSector    int
+	sectorPaceMult      float64
 	// vtxStaged is true while the pilot waits on the start line for a staged or counting-down
 	// heat. Real pilots power their VTX on long before the start horn, so the gate timers hear
 	// a warm carrier (not thermal noise) by the time the pilot launches.
@@ -1681,11 +1683,42 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 
 	waitingRecoveryCount := 0
 	flyingCount := 0
+	heatIsLive := inp.ActiveHeat != nil && (inp.ActiveHeat.State == domain.HeatCountdown ||
+		inp.ActiveHeat.State == domain.HeatRunning ||
+		inp.ActiveHeat.State == domain.HeatPaused)
 
 	for i := range s.pilotStates {
 		ps := &s.pilotStates[i]
 		if i < len(pilots) && (!pilots[i].Enabled || pilots[i].Channel == 0) {
 			continue
+		}
+
+		slotIdx := ps.slotIndex
+		if i < len(pilots) {
+			slotIdx = pilots[i].SlotIndex
+		}
+		if !heatIsLive && inp.Mode != domain.ModeRace && inp.RadioOnlineBySlot[slotIdx] {
+			if !inp.RadioArmedBySlot[slotIdx] {
+				// Pilot is actively connected on an EdgeTX Practice Pilot radio with CH5 disarmed:
+				// hold their simulated quad on the pad so no laps record until CH5 is armed.
+				ps.currentSpeedMps = 0
+				ps.altitudeMeters = 0
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0)
+				continue
+			}
+			if ps.status != domain.SimStatusFlying || ps.altitudeMeters <= 0.1 || ps.activePackIdx < 0 || ps.batteryPct <= 5.0 {
+				ps.status = domain.SimStatusFlying
+				if ps.activePackIdx < 0 || ps.batteryPct <= 5.0 {
+					ps.packPct = [3]float64{100.0, 100.0, 100.0}
+					ps.activePackIdx = 0
+					ps.batteryPct = 100.0
+				}
+				ps.wantPitAtFinish = false
+				ps.stateTimerSec = 0
+				ps.altitudeMeters = 1.25
+				ps.currentSpeedMps = ps.baseSpeedMps
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0)
+			}
 		}
 
 		// Continuously charge any bench packs that are not currently plugged into the quad (~0.14%/s)
@@ -1952,14 +1985,23 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 			speed *= 0.83
 		}
 
-		// Apply pilot-specific bottleneck & lap-to-lap line variation
-		if currentSector == ps.weakSectorIdx {
-			jitter := 1.0 + (s.rng.Float64()-0.5)*0.22
-			speed *= ps.weaknessPenalty * jitter
-		} else {
-			jitter := 1.0 + (s.rng.Float64()-0.5)*0.06
-			speed *= jitter
+		// Apply pilot-specific bottleneck & realistic per-sector / per-lap line variation
+		// (held across the entire sector pass rather than re-rolled at 50 Hz so Central Limit
+		// averaging does not collapse lap times to within 20 ms of each other).
+		if ps.sectorPaceMult <= 0 || currentSector != ps.lastJitterSector {
+			ps.lastJitterSector = currentSector
+			if currentSector == ps.weakSectorIdx {
+				// Technical bottleneck corner: wider line spread + occasional blown apex
+				bobble := 1.0
+				if s.rng.Float64() < 0.22 {
+					bobble = 0.88 + s.rng.Float64()*0.06
+				}
+				ps.sectorPaceMult = ps.weaknessPenalty * (0.91 + s.rng.Float64()*0.18) * bobble
+			} else {
+				ps.sectorPaceMult = 0.94 + s.rng.Float64()*0.12
+			}
 		}
+		speed *= ps.sectorPaceMult
 
 		if ps.currentSpeedMps <= 0 {
 			ps.currentSpeedMps = speed
@@ -2064,6 +2106,9 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		rt.lastRSSI = rssi
 		rt.hasRSSI = true
 		var hwRSSI [domain.MaxPilotPoolSize]float32
+		for i := range hwRSSI {
+			hwRSSI[i] = floor
+		}
 		mask := uint8(0xFF)
 		if rt.customMaskSet {
 			mask = rt.chanMask
@@ -2110,6 +2155,9 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		if floor == 0 {
 			floor = -92.0
 		}
+		for i := range rssi {
+			rssi[i] = floor
+		}
 		battMv := gate.BatteryMv
 		if battMv == 0 {
 			battMv = 4100
@@ -2120,9 +2168,12 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		for slotIdx := 0; slotIdx < len(pilots) && slotIdx < domain.MaxPilotPoolSize && slotIdx < len(s.pilotStates); slotIdx++ {
 			noise := float32((s.rng.Float64() - 0.5) * 2.2)
 			ps := s.pilotStates[slotIdx]
+			pSlot := pilots[slotIdx].SlotIndex
+			radioDisarmedInPits := !heatIsLive && inp.Mode != domain.ModeRace && inp.RadioOnlineBySlot[pSlot] && !inp.RadioArmedBySlot[pSlot]
 			vtxOn := pilots[slotIdx].Enabled &&
 				pilots[slotIdx].Channel > 0 &&
-				ps.vtxTransmitting()
+				ps.vtxTransmitting() &&
+				!radioDisarmedInPits
 
 			if !vtxOn {
 				rssi[slotIdx] = floor + noise
@@ -2178,12 +2229,18 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		if floor == 0 {
 			floor = -92.0
 		}
+		for i := range rssi {
+			rssi[i] = floor
+		}
 		for slotIdx := 0; slotIdx < len(pilots) && slotIdx < domain.MaxPilotPoolSize && slotIdx < len(s.pilotStates); slotIdx++ {
 			noise := float32((s.rng.Float64() - 0.5) * 2.2)
 			ps := s.pilotStates[slotIdx]
+			pSlot := pilots[slotIdx].SlotIndex
+			radioDisarmedInPits := !heatIsLive && inp.Mode != domain.ModeRace && inp.RadioOnlineBySlot[pSlot] && !inp.RadioArmedBySlot[pSlot]
 			vtxOn := pilots[slotIdx].Enabled &&
 				pilots[slotIdx].Channel > 0 &&
-				ps.vtxTransmitting()
+				ps.vtxTransmitting() &&
+				!radioDisarmedInPits
 			if !vtxOn {
 				rssi[slotIdx] = floor + noise
 				continue

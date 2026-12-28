@@ -242,6 +242,13 @@ func samePilotRFChannel(desc *tracestore.PilotDescriptor, sp domain.PracticeSess
 // SessionTraceFrames returns the saved raw telemetry frames for `sessionID` (decoded from `.rfbin`)
 // so past Practice sessions render interactive `Signals` curves even after app restarts or roster changes.
 func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFrame, error) {
+	frames, _, err := e.SessionTraceFramesWithPilots(sessionID)
+	return frames, err
+}
+
+// SessionTraceFramesWithPilots returns the decoded `.rfbin` telemetry frames along with the exact
+// `replayPilots` slice whose 0-based indices correspond to `frame.RSSI[idx]`.
+func (e *Engine) SessionTraceFramesWithPilots(sessionID string) ([]domain.TimerTelemetryFrame, []domain.PracticeSessionPilot, error) {
 	trimmedID := strings.TrimSpace(sessionID)
 	e.mu.RLock()
 	ts := e.traceStore
@@ -253,12 +260,12 @@ func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFr
 	globalPilots := append([]domain.PilotSlot(nil), e.pilots...)
 	e.mu.RUnlock()
 	if ts == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	ts.FlushSession(trimmedID)
 	samples, err := ts.ReadSession(trimmedID)
 	if err != nil || len(samples) == 0 {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Smooth raw `.rfbin` ADC readings through the exact same 70 ms spike-rejecting trimmed-mean +
@@ -340,7 +347,7 @@ func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFr
 		return -1
 	}
 
-	return tracestore.ToTelemetryFramesWithResolver(samples, resolvePos), nil
+	return tracestore.ToTelemetryFramesWithResolver(samples, resolvePos), replayPilots, nil
 }
 
 func stripBenchmarkRefSamples(samples []tracestore.Sample) []tracestore.Sample {

@@ -1815,6 +1815,7 @@ func (s *Server) handleRotorHazardDiscover(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
+	isDefaultScan := false
 	var candidates []string
 	if explicitHosts := strings.TrimSpace(r.URL.Query().Get("hosts")); explicitHosts != "" {
 		for _, raw := range strings.Split(explicitHosts, ",") {
@@ -1834,6 +1835,8 @@ func (s *Server) handleRotorHazardDiscover(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	} else {
+		isDefaultScan = true
+		candidates = append(candidates, "127.0.0.1")
 		seenPrefix := make(map[string]bool)
 		for _, ipStr := range LanIPs() {
 			ip := net.ParseIP(ipStr).To4()
@@ -1851,7 +1854,15 @@ func (s *Server) handleRotorHazardDiscover(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	found := ProbeRotorHazardHosts(r.Context(), candidates, port, 300*time.Millisecond)
+	found := ProbeRotorHazardHosts(r.Context(), candidates, port, 450*time.Millisecond)
+	// On macOS, AirPlay Receiver occupies port 5000, so local RotorHazard instances often run on
+	// an alternate port (5050, 5001, 8000). Probe localhost fallback ports automatically on default scans.
+	if isDefaultScan && port == DefaultRotorHazardPort {
+		for _, altPort := range []int{5050, 5001, 8000} {
+			altFound := ProbeRotorHazardHosts(r.Context(), []string{"127.0.0.1"}, altPort, 200*time.Millisecond)
+			found = append(found, altFound...)
+		}
+	}
 	writeJSONNoStore(w, http.StatusOK, map[string]any{
 		"devices": found,
 	})

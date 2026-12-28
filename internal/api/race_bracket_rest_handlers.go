@@ -183,9 +183,11 @@ func (s *Server) handlePatchRaceSessionStage(w http.ResponseWriter, r *http.Requ
 		TargetLaps           int                         `json:"targetLaps,omitempty"`
 		TimeLimitSec         int                         `json:"timeLimitSec,omitempty"`
 		QualifyingRounds     int                         `json:"qualifyingRounds,omitempty"`
+		ContinuousRounds     *bool                       `json:"continuousRounds,omitempty"`
 		QualifyingMetric     domain.QualifyingMetric     `json:"qualifyingMetric,omitempty"`
 		QualifyingLineupMode domain.QualifyingLineupMode `json:"qualifyingLineupMode,omitempty"`
 		MaxPacksPerPilot     *int                        `json:"maxPacksPerPilot,omitempty"`
+		AutoRequeue          *bool                       `json:"autoRequeue,omitempty"`
 		FinalsFormat         domain.FinalsFormat         `json:"finalsFormat,omitempty"`
 		AceWinsRequired      int                         `json:"aceWinsRequired,omitempty"`
 		WinnersAdvantageAce  *bool                       `json:"winnersAdvantageAce,omitempty"`
@@ -216,7 +218,8 @@ func (s *Server) handlePatchRaceSessionStage(w http.ResponseWriter, r *http.Requ
 
 	hasSettingsUpdate := body.StageFormat != "" || body.StartMode != "" || body.PilotsPerHeat > 0 ||
 		body.TargetLaps > 0 || body.TimeLimitSec > 0 || body.QualifyingRounds > 0 ||
-		body.QualifyingMetric != "" || body.QualifyingLineupMode != "" || body.MaxPacksPerPilot != nil ||
+		body.ContinuousRounds != nil || body.QualifyingMetric != "" || body.QualifyingLineupMode != "" ||
+		body.MaxPacksPerPilot != nil || body.AutoRequeue != nil ||
 		body.FinalsFormat != "" || body.AceWinsRequired > 0 || body.WinnersAdvantageAce != nil ||
 		body.FinalsHeats > 0 || body.PointsRounds > 0 || len(body.SeatChannels) > 0
 	if hasSettingsUpdate {
@@ -231,9 +234,11 @@ func (s *Server) handlePatchRaceSessionStage(w http.ResponseWriter, r *http.Requ
 			TargetLaps:           body.TargetLaps,
 			TimeLimitSec:         body.TimeLimitSec,
 			QualifyingRounds:     body.QualifyingRounds,
+			ContinuousRounds:     body.ContinuousRounds,
 			QualifyingMetric:     body.QualifyingMetric,
 			QualifyingLineupMode: body.QualifyingLineupMode,
 			MaxPacksPerPilot:     body.MaxPacksPerPilot,
+			AutoRequeue:          body.AutoRequeue,
 			FinalsFormat:         body.FinalsFormat,
 			AceWinsRequired:      body.AceWinsRequired,
 			WinnersAdvantageAce:  body.WinnersAdvantageAce,

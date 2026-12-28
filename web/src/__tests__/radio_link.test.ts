@@ -78,6 +78,14 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       expect(store.radioLink.config.enabled).toBe(true);
       expect(Boolean(linkSec!.querySelector("[data-radio-link-options]"))).toBe(true);
       expect(Boolean(linkSec!.querySelector("[data-elrs-vtx-subsection]"))).toBe(true);
+      expect(linkSec!.querySelector('[data-rl-nav="#/flasher"]')).toBe(null);
+      const docsFlasherLink = linkSec!.querySelector<HTMLAnchorElement>("a[data-rl-docs-flasher]");
+      expect(Boolean(docsFlasherLink)).toBe(true);
+      expect(docsFlasherLink?.textContent?.trim()).toBe("Radio Flasher");
+      expect(docsFlasherLink?.getAttribute("target")).toBe("_blank");
+      expect(docsFlasherLink?.getAttribute("href")?.endsWith("/docs/slaprf-link/flashing-and-installation/")).toBe(
+        true
+      );
     } finally {
       view.destroy();
     }
@@ -516,6 +524,71 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       }
     } finally {
       document.querySelector<HTMLButtonElement>(".elrs-pilot-modal [data-elrs-close]")?.click();
+    }
+  });
+
+  it("renders clickable slaprf-link-xxxx.local mDNS and IP portal links for online handsets in desktop table and mobile drawer", async () => {
+    const pilots = [{ ...makePilot(1, { callsign: "OneEye" }), elrsRadioUid: "44F381E29B0D" }];
+    const store = makeStore({ pilots });
+    store.setRadioLink({
+      config: {
+        enabled: true,
+        holdAlertsWhenArmed: true,
+        allowPilotSelfClaim: true,
+        globalDirectorSlots: [],
+        eventDirectors: {},
+      },
+      sessions: [
+        {
+          uid: "44:F3:81:E2:9B:0D",
+          pilotSlotIndex: 1,
+          callsign: "OneEye",
+          color: "#a3e635",
+          channelCode: "R1",
+          remoteIp: "192.168.1.44",
+          mdnsHost: "slaprf-link-9b0d.local",
+          page: 0x17,
+          screen: "My Race",
+          armed: false,
+          loggedIn: true,
+          isDirector: false,
+          online: true,
+          lastSeenAgoMs: 50,
+        },
+      ],
+      events: [],
+      onlineCount: 1,
+      armedCount: 0,
+      directorCount: 0,
+    });
+
+    const { api } = makeMockApiClient(store);
+    (api as unknown as { transport: unknown }).transport = {
+      request: async () => store.radioLink,
+    };
+
+    const root = mountHtml(`<div id="rl-mdns-host"></div>`);
+    const view = new RadioLinkView(root.querySelector("#rl-mdns-host")!, store, api);
+    try {
+      await settle();
+      const anchors = Array.from(root.querySelectorAll<HTMLAnchorElement>("table.rl-fleet-table .rl-link-cell a.rl-link-anchor"));
+      expect(anchors.map((a) => a.getAttribute("href"))).toEqual([
+        "http://slaprf-link-9b0d.local",
+        "http://192.168.1.44",
+      ]);
+      expect(anchors.map((a) => a.textContent?.trim())).toEqual([
+        "slaprf-link-9b0d.local",
+        "192.168.1.44",
+      ]);
+
+      root.querySelector<HTMLButtonElement>("button[data-rl-mobile-radio]")!.click();
+      const portalRow = root.querySelector<HTMLElement>("[data-rl-drawer-portal-row]")!;
+      expect(portalRow.hidden).toBe(false);
+      const drawerAnchor = portalRow.querySelector<HTMLAnchorElement>("a.rl-link-anchor")!;
+      expect(drawerAnchor.getAttribute("href")).toBe("http://slaprf-link-9b0d.local");
+      expect(drawerAnchor.textContent?.trim()).toBe("slaprf-link-9b0d.local");
+    } finally {
+      view.destroy();
     }
   });
 });

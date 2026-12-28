@@ -4,7 +4,7 @@
 nowTick = 100
 LCD_W, LCD_H = 480, 272
 BLINK, INVERS, RIGHT, ERASE, FORCE, BOLD, TINSIZE, SMLSIZE, MIDSIZE, DBLSIZE, XXLSIZE, CENTER, CUSTOM_COLOR =
-  1, 2, 4, 8, 0, 16, 32, 64, 128, 256, 512, 1024, 2048
+  1, 2, 4, 8, 4096, 16, 32, 64, 128, 256, 512, 1024, 2048
 SOLID, DOTTED = 0, 1
 EVT_VIRTUAL_NEXT, EVT_VIRTUAL_PREV, EVT_VIRTUAL_ENTER, EVT_VIRTUAL_ENTER_LONG, EVT_VIRTUAL_EXIT = 101, 102, 103, 104, 105
 EVT_VIRTUAL_NEXT_PAGE, EVT_VIRTUAL_PREV_PAGE = 106, 107
@@ -23,10 +23,78 @@ function getTime() return nowTick end
 function getValue() return 0 end
 function playTone() end
 function playHaptic() end
+killedEventsLog = {}
+function killEvents(ev) killedEventsLog[#killedEventsLog + 1] = ev end
+local _origTable, _origPackage, _origOs, _origCoroutine, _origUtf8 = table, package, os, coroutine, utf8
+local _tblRemove, _tblConcat = table.remove, table.concat
+local _strDump = string.dump
+__HOST_MOCK_SCRIPTS = {}
+__HOST_SD_FILES = {}
+
+do
+  local _ioHandles = {}
+  local _ioMt = {
+    __index = function() error("attempt to index a userdata value", 2) end,
+    __newindex = function() error("attempt to index a userdata value", 2) end,
+  }
+  io = {
+    open = function(path, mode)
+      local p, m = tostring(path or ""), tostring(mode or "r")
+      if m == "r" or m == "rb" then
+        local data = __HOST_SD_FILES[p]
+        if data == nil then return nil end
+        local h = setmetatable({}, _ioMt)
+        _ioHandles[h] = { path = p, mode = "r", data = data, pos = 1 }
+        return h
+      elseif m == "w" or m == "wb" then
+        __HOST_SD_FILES[p] = ""
+        local h = setmetatable({}, _ioMt)
+        _ioHandles[h] = { path = p, mode = "w" }
+        return h
+      elseif m == "a" or m == "ab" then
+        __HOST_SD_FILES[p] = __HOST_SD_FILES[p] or ""
+        local h = setmetatable({}, _ioMt)
+        _ioHandles[h] = { path = p, mode = "a" }
+        return h
+      end
+      return nil
+    end,
+    read = function(h, n)
+      local st = _ioHandles[h]
+      if not st or st.mode ~= "r" then return "" end
+      local len = tonumber(n) or 256
+      if st.pos > #st.data then return "" end
+      local chunk = string.sub(st.data, st.pos, st.pos + len - 1)
+      st.pos = st.pos + #chunk
+      return chunk
+    end,
+    write = function(h, s)
+      local st = _ioHandles[h]
+      if not st or st.mode == "r" then return end
+      __HOST_SD_FILES[st.path] = (__HOST_SD_FILES[st.path] or "") .. tostring(s or "")
+    end,
+    close = function(h)
+      _ioHandles[h] = nil
+    end,
+  }
+end
+
 function loadScript(p)
-  local src = __HOST_READ(p)
+  local src = (__HOST_MOCK_SCRIPTS and __HOST_MOCK_SCRIPTS[p]) or __HOST_READ(p)
   if not src then return nil, "not found: " .. tostring(p) end
-  return load(src, "@" .. p)
+  local isMono = (lcd and lcd.RGB == nil and (LCD_W or 480) < 320)
+  if isMono then
+    -- Monochrome EdgeTX (radio/src/thirdparty/Lua/src/linit.c) omits table, package, os, coroutine, utf8.
+    table, package, os, coroutine, utf8 = nil, nil, nil, nil, nil
+    if #src > 16500 then return nil, "not enough memory" end
+  end
+  local fn, err = load(src, "@" .. p)
+  if isMono and fn and _strDump then
+    local isLauncher = (string.find(p, "SlapRF%.lua$") ~= nil or string.find(p, "m_core%.lua$") ~= nil)
+    local fullSz, stripSz = #_strDump(fn, false), #_strDump(fn, true)
+    if fullSz > (isLauncher and 26000 or 21200) or stripSz > (isLauncher and 14500 or 12500) then return nil, "not enough memory" end
+  end
+  return fn, err
 end
 
 rxQueue = {}
@@ -41,7 +109,7 @@ end
 
 function crossfireTelemetryPop()
   if #rxQueue == 0 then return nil, nil end
-  local it = table.remove(rxQueue, 1)
+  local it = _tblRemove(rxQueue, 1)
   return it.cmd, it.data
 end
 
@@ -58,14 +126,25 @@ end
 Bitmap = {
   open = function(p)
     if not lcd.RGB then return nil end
-    if __HOST_BITMAP_SIZE then
-      local w, h = __HOST_BITMAP_SIZE(tostring(p or ""))
-      if not w then
-        error("Bitmap.open missing or invalid PNG on disk: " .. tostring(p), 2)
+    local pathStr = tostring(p or "")
+    local sdRaw = __HOST_SD_FILES and __HOST_SD_FILES[pathStr]
+    if type(sdRaw) == "string" and #sdRaw >= 54 and string.sub(sdRaw, 1, 2) == "BM" then
+      local function r32(idx)
+        local b0, b1, b2, b3 = string.byte(sdRaw, idx, idx + 3)
+        local u = b0 + b1 * 256 + b2 * 65536 + b3 * 16777216
+        if u >= 2147483648 then u = u - 4294967296 end
+        return u
       end
-      return { path = tostring(p), w = w, h = h }
+      return { path = pathStr, w = r32(19), h = math.abs(r32(23)) }
     end
-    return { path = tostring(p), w = 16, h = 16 }
+    if __HOST_BITMAP_SIZE then
+      local w, h = __HOST_BITMAP_SIZE(pathStr)
+      if not w then
+        error("Bitmap.open missing or invalid PNG on disk: " .. pathStr, 2)
+      end
+      return { path = pathStr, w = w, h = h }
+    end
+    return { path = pathStr, w = 16, h = 16 }
   end,
   getSize = function(bmp)
     if type(bmp) == "table" then return bmp.w or 16, bmp.h or 16 end
@@ -158,18 +237,22 @@ function runTests()
   local passed, failures = 0, {}
   for _, tc in ipairs(_tests) do
     -- Reset host state between test cases for clean isolation
+    table, package, os, coroutine, utf8 = _origTable, _origPackage, _origOs, _origCoroutine, _origUtf8
     nowTick = 100
     LCD_W, LCD_H = 480, 272
     lcd.RGB = defaultRgb
     rxQueue = {}
     txLog = {}
     onTxPush = nil
+    __HOST_MOCK_SCRIPTS = {}
+    __HOST_SD_FILES = {}
     if prim and prim.setMenuStyle then
       prim.setMenuStyle("carousel")
       prim.setMenuTheme(false, "drone")
       prim.setMenuTheme(true, "chrono")
     end
     local ok, err = xpcall(tc.fn, debug.traceback)
+    table, package, os, coroutine, utf8 = _origTable, _origPackage, _origOs, _origCoroutine, _origUtf8
     if ok then
       passed = passed + 1
     else
@@ -177,7 +260,7 @@ function runTests()
     end
   end
   if #failures > 0 then
-    error(string.format("%d/%d Lua test(s) failed:\n\n%s", #failures, #_tests, table.concat(failures, "\n\n")), 0)
+    error(string.format("%d/%d Lua test(s) failed:\n\n%s", #failures, #_tests, _tblConcat(failures, "\n\n")), 0)
   end
 end
 

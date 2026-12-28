@@ -102,9 +102,11 @@ type Client struct {
 	authOK         bool
 	serverVersion  string
 	serverHostname string
+	apiLevel       int
 	nodeCount      int
 	raceStatus     int
 	desiredArmed   bool
+	lastStageSentUs uint64
 
 	// Clock sync (`check_secondary_query` <-> `check_secondary_response`)
 	pendingQuerySentUs uint64
@@ -122,6 +124,7 @@ type Client struct {
 	reportedFreqs  [domain.MaxPilotSlots]uint16
 	lastPassPeak   [domain.MaxPilotSlots]float32
 	lastPassNadir  [domain.MaxPilotSlots]float32
+	lastPassEpoch  [domain.MaxPilotSlots]float64
 	slotRSSI       [domain.MaxPilotSlots]float32
 	crossingFlags  [domain.MaxPilotSlots]bool
 	heartbeatsRx   uint64
@@ -146,7 +149,9 @@ func (c *Client) resetAppliedLocked() {
 		c.appliedFreqs[i] = -1
 		c.appliedEnter[i] = -1
 		c.appliedExit[i] = -1
+		c.lastPassEpoch[i] = 0
 	}
+	c.lastStageSentUs = 0
 }
 
 func (c *Client) nowUsLocked() uint64 {
@@ -297,17 +302,26 @@ func (c *Client) buildSyncFramesLocked() []string {
 
 	if c.desiredArmed {
 		if c.raceStatus != RHRaceStatusRacing && c.raceStatus != RHRaceStatusStaging {
-			if c.raceStatus == RHRaceStatusDone {
-				if f, err := EncodeSIOEvent("discard_laps", nil, false); err == nil {
-					out = append(out, f)
+			nowUs := c.nowUsLocked()
+			// Upstream RotorHazard briefly emits an intermediate `race_status: 0` (`READY`) ~50ms after
+			// receiving `stage_race` while initializing the heat before transitioning `0 -> 3 -> 1`.
+			// Guard against re-sending `stage_race` during that in-flight staging window.
+			stagingInFlight := c.lastStageSentUs > 0 && nowUs > c.lastStageSentUs && (nowUs-c.lastStageSentUs) < 2_500_000
+			if !stagingInFlight {
+				if c.raceStatus == RHRaceStatusDone {
+					if f, err := EncodeSIOEvent("discard_laps", nil, false); err == nil {
+						out = append(out, f)
+					}
 				}
-			}
-			if f, err := EncodeSIOEvent("stage_race", map[string]any{"secondary_format": true}, true); err == nil {
-				out = append(out, f)
-				c.raceStatus = RHRaceStatusStaging
+				if f, err := EncodeSIOEvent("stage_race", map[string]any{"secondary_format": true}, true); err == nil {
+					out = append(out, f)
+					c.raceStatus = RHRaceStatusStaging
+					c.lastStageSentUs = nowUs
+				}
 			}
 		}
 	} else {
+		c.lastStageSentUs = 0
 		if c.raceStatus == RHRaceStatusRacing || c.raceStatus == RHRaceStatusStaging {
 			if f, err := EncodeSIOEvent("stop_race", nil, false); err == nil {
 				out = append(out, f)
@@ -361,6 +375,8 @@ func (c *Client) FeedSIOFrame(frame string) {
 					ReleaseVersion string `json:"release_version"`
 					Hostname       string `json:"hostname"`
 					NodeCount      int    `json:"node_count"`
+					NodeAPILowest  int    `json:"node_api_lowest"`
+					NodeAPIBest    int    `json:"node_api_best"`
 				}
 				if json.Unmarshal([]byte(body.ServerInfo), &info) == nil {
 					if info.ReleaseVersion != "" {
@@ -372,7 +388,19 @@ func (c *Client) FeedSIOFrame(frame string) {
 					if info.NodeCount >= 1 && info.NodeCount <= domain.MaxPilotSlots {
 						c.nodeCount = info.NodeCount
 					}
+					if info.NodeAPILowest > 0 {
+						c.apiLevel = info.NodeAPILowest
+					} else if info.NodeAPIBest > 0 {
+						c.apiLevel = info.NodeAPIBest
+					}
 				}
+			}
+			// Prime RotorHazard's `SendAckQueue` (`ClusterNodeSet.py` line 766) so even the first
+			// `pass_record` is queued with reliable retry-until-ack semantics.
+			if ackJoin, ackErr := EncodeSIOEvent("cluster_message_ack", map[string]any{
+				"messageType": "join_cluster_response",
+			}, true); ackErr == nil {
+				outFrames = append(outFrames, ackJoin)
 			}
 			outFrames = append(outFrames, c.buildSyncFramesLocked()...)
 			snap := c.snapshotLocked()
@@ -414,9 +442,9 @@ func (c *Client) FeedSIOFrame(frame string) {
 
 	case "heartbeat":
 		var body struct {
-			CurrentRSSI  []float32 `json:"current_rssi"`
-			Frequency    []uint16  `json:"frequency"`
-			CrossingFlag []bool    `json:"crossing_flag"`
+			CurrentRSSI  []float32    `json:"current_rssi"`
+			Frequency    []uint16     `json:"frequency"`
+			CrossingFlag []rhFlexBool `json:"crossing_flag"`
 		}
 		if ev.HasArg && json.Unmarshal(ev.RawArg, &body) == nil && len(body.CurrentRSSI) > 0 {
 			c.heartbeatsRx++
@@ -437,8 +465,9 @@ func (c *Client) FeedSIOFrame(frame string) {
 				c.slotRSSI[i] = v
 				hb.SlotRSSI[i] = v
 				if i < len(body.CrossingFlag) {
-					c.crossingFlags[i] = body.CrossingFlag[i]
-					hb.CrossingFlag[i] = body.CrossingFlag[i]
+					cf := bool(body.CrossingFlag[i])
+					c.crossingFlags[i] = cf
+					hb.CrossingFlag[i] = cf
 				}
 				if i < len(body.Frequency) {
 					c.reportedFreqs[i] = body.Frequency[i]
@@ -513,7 +542,8 @@ func (c *Client) FeedSIOFrame(frame string) {
 	case "frequency_data":
 		var body struct {
 			Fdata []struct {
-				Freq int `json:"freq"`
+				Frequency *int `json:"frequency"`
+				Freq      *int `json:"freq"`
 			} `json:"fdata"`
 		}
 		if ev.HasArg && json.Unmarshal(ev.RawArg, &body) == nil && len(body.Fdata) > 0 {
@@ -523,8 +553,14 @@ func (c *Client) FeedSIOFrame(frame string) {
 			}
 			c.nodeCount = n
 			for i := 0; i < n; i++ {
-				if body.Fdata[i].Freq >= 0 && body.Fdata[i].Freq <= 65535 {
-					c.reportedFreqs[i] = uint16(body.Fdata[i].Freq)
+				freq := -1
+				if body.Fdata[i].Frequency != nil {
+					freq = *body.Fdata[i].Frequency
+				} else if body.Fdata[i].Freq != nil {
+					freq = *body.Fdata[i].Freq
+				}
+				if freq >= 0 && freq <= 65535 {
+					c.reportedFreqs[i] = uint16(freq)
 				}
 			}
 		}
@@ -535,6 +571,9 @@ func (c *Client) FeedSIOFrame(frame string) {
 		}
 		if ev.HasArg && json.Unmarshal(ev.RawArg, &body) == nil {
 			c.raceStatus = body.RaceStatus
+			if body.RaceStatus == RHRaceStatusRacing || body.RaceStatus == RHRaceStatusDone {
+				c.lastStageSentUs = 0
+			}
 			// Re-reconcile if RH finished/stopped while SlapRF still wants pass streaming armed (or vice versa)
 			if c.joinedSplit {
 				outFrames = append(outFrames, c.buildSyncFramesLocked()...)
@@ -555,34 +594,8 @@ func (c *Client) FeedSIOFrame(frame string) {
 			Timestamp float64 `json:"timestamp"` // RH server epoch_ms
 		}
 		if ev.HasArg && json.Unmarshal(ev.RawArg, &body) == nil && body.Node >= 0 && body.Node < domain.MaxPilotSlots {
-			c.passesRx++
-			c.passingCounter++
-			var hostTimeUs uint64
-			if c.clockSynced && body.Timestamp > 0 {
-				mapped := int64(math.Round(body.Timestamp*1000.0)) + c.clockOffsetUs
-				if mapped > 0 {
-					hostTimeUs = uint64(mapped)
-				}
-			}
-			if hostTimeUs == 0 {
-				hostTimeUs = nowUs
-			}
-			peak := c.lastPassPeak[body.Node]
-			if peak <= 0 {
-				peak = c.slotRSSI[body.Node]
-			}
-			if peak < float32(c.desiredNodes[body.Node].EnterAtLevel) {
-				peak = float32(math.Max(float64(peak), float64(c.desiredNodes[body.Node].EnterAtLevel)+18))
-			}
-			passOut = &ClientPassEvent{
-				SlotIndex:     body.Node + 1,
-				FrequencyMHz:  uint16(maxInt(0, body.Frequency)),
-				HostTimeUs:    hostTimeUs,
-				PeakRSSI:      peak,
-				NadirRSSI:     c.lastPassNadir[body.Node],
-				PassingNumber: c.passingCounter,
-			}
 			// Acknowledge reliable delivery to RotorHazard's SendAckQueue (`ClusterNodeSet.py`)
+			// even if this frame is a 3s retry of an already-processed pass.
 			var rawPayload any
 			_ = json.Unmarshal(ev.RawArg, &rawPayload)
 			if ackFrame, ackErr := EncodeSIOEvent("cluster_message_ack", map[string]any{
@@ -590,6 +603,39 @@ func (c *Client) FeedSIOFrame(frame string) {
 				"messagePayload": rawPayload,
 			}, true); ackErr == nil {
 				outFrames = append(outFrames, ackFrame)
+			}
+			isDupRetry := body.Timestamp > 0 && c.lastPassEpoch[body.Node] == body.Timestamp
+			if !isDupRetry {
+				if body.Timestamp > 0 {
+					c.lastPassEpoch[body.Node] = body.Timestamp
+				}
+				c.passesRx++
+				c.passingCounter++
+				var hostTimeUs uint64
+				if c.clockSynced && body.Timestamp > 0 {
+					mapped := int64(math.Round(body.Timestamp*1000.0)) + c.clockOffsetUs
+					if mapped > 0 {
+						hostTimeUs = uint64(mapped)
+					}
+				}
+				if hostTimeUs == 0 {
+					hostTimeUs = nowUs
+				}
+				peak := c.lastPassPeak[body.Node]
+				if peak <= 0 {
+					peak = c.slotRSSI[body.Node]
+				}
+				if peak < float32(c.desiredNodes[body.Node].EnterAtLevel) {
+					peak = float32(math.Max(float64(peak), float64(c.desiredNodes[body.Node].EnterAtLevel)+18))
+				}
+				passOut = &ClientPassEvent{
+					SlotIndex:     body.Node + 1,
+					FrequencyMHz:  uint16(maxInt(0, body.Frequency)),
+					HostTimeUs:    hostTimeUs,
+					PeakRSSI:      peak,
+					NadirRSSI:     c.lastPassNadir[body.Node],
+					PassingNumber: c.passingCounter,
+				}
 			}
 		}
 	}
@@ -631,6 +677,7 @@ func (c *Client) snapshotLocked() ClientStatusSnapshot {
 		AuthKnown:       c.authKnown,
 		ServerVersion:   c.serverVersion,
 		ServerHostname:  c.serverHostname,
+		APILevel:        c.apiLevel,
 		NodeCount:       c.nodeCount,
 		RaceStatus:      c.raceStatus,
 		GateArmed:       c.raceStatus == RHRaceStatusRacing || c.raceStatus == RHRaceStatusStaging,
@@ -708,4 +755,26 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// rhFlexBool unmarshals both JSON booleans (`true`/`false`) and Python numeric flags (`0`/`1`,
+// emitted by RotorHazard's `MockInterface.py` and custom hardware interfaces in `heartbeat.crossing_flag`).
+type rhFlexBool bool
+
+func (b *rhFlexBool) UnmarshalJSON(data []byte) error {
+	s := strings.TrimSpace(string(data))
+	switch s {
+	case "true":
+		*b = true
+		return nil
+	case "false", "null":
+		*b = false
+		return nil
+	}
+	var num float64
+	if err := json.Unmarshal(data, &num); err == nil {
+		*b = num != 0
+		return nil
+	}
+	return fmt.Errorf("invalid boolean/numeric flag: %s", s)
 }

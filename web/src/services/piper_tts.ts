@@ -1281,7 +1281,7 @@ export class PiperNeuralTts {
 
     let audioBuffer = this.audioCache.get(cacheKey);
     if (!audioBuffer) {
-      // Zero-wait streaming path: if Clause 0 (e.g. "Tomy,") is already pre-cached in RAM,
+      // Zero-wait streaming path: if Clause 0 (e.g. "Tony,") is already pre-cached in RAM,
       // begin speaking Clause 0 in ~0 ms immediately (either on Android's streaming AudioTrack or
       // Desktop/iOS WebAudio!) while Clause 1 (the lap time) synthesizes in parallel in the worker!
       const bridge = getAndroidBridge();

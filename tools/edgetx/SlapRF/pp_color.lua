@@ -24,6 +24,8 @@ local CMD_BP_WIFI_JOIN_MAN = 0x05
 local CMD_BP_WIFI_FORGET   = 0x06
 local CMD_BP_SET_AUTH      = 0x07
 local CMD_BP_SET_SERVER_IP = 0x08
+local CMD_BP_STOP_AP       = 0x0D
+local CMD_BP_START_AP      = 0x0E
 local CMD_PRAC_SPLIT       = 0x22
 local CMD_PILOT_CLAIM      = 0x40
 local CMD_PILOT_UNBIND     = 0x41
@@ -88,6 +90,7 @@ local lastServerTick = 0
 local lastBpTick = 0
 local bpWifiState = 0
 local bpIp = "0.0.0.0"
+local bpMdns = ""
 local bpSsid = ""
 local bpFlags = 0
 local bpServerIp = ""
@@ -261,7 +264,7 @@ local function isDiscoveringInitial()
 end
 
 local function isOfflineOverlayActive(now)
-  if wifiMgr.open then return false end
+  if wifiMgr.open or bpWifiState == 2 then return false end
   if not hasEverConnected then return false end
   return not isLinkOnline(now)
 end
@@ -294,6 +297,8 @@ local function setViewBand(b)
     me.viewBand = nb
     clearChannelSlots()
   end
+  me.chNamePhase = 2
+  me.chWarmLeft = 3
   me.bandModal = false
   focusIdx = 0
   lastPollTick = 0
@@ -309,8 +314,12 @@ local function navTo(nextTab, replace)
       navStack[#navStack + 1] = { tab = tab, focus = focusIdx }
     end
     tab = nextTab
-    if nextTab == 2 and not me.viewBand then
-      me.viewBand = _P.vtxBandFromCh(me.ch)
+    if nextTab == 2 then
+      if not me.viewBand then
+        me.viewBand = _P.vtxBandFromCh(me.ch)
+      end
+      me.chNamePhase = 2
+      me.chWarmLeft = 3
     end
     listActive = (nextTab == 3) and "laps" or nil
     listEnterFocus = (nextTab == 3)
@@ -380,6 +389,10 @@ end
 
 local function openWifiManager(triggerScan)
   wifiMgr.open = true
+  wifiMgr.moreOpen = false
+  wifiMgr.portalOpen = false
+  wifiMgr.qrOpen = false
+  wifiMgr.qrMat = nil
   wifiMgr.offset = 0
   wifiMgr.listActive = false
   wifiMgr.autoClose = false
@@ -616,9 +629,14 @@ local function activeBaseOffset()
   if not wizMode and not claimMode and tab == 3 then return nextHistPollOffset() end
   if not wizMode and not claimMode and tab == 4 then return 2 end
   if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
-    me.chNameAlt = 1 - (me.chNameAlt or 0)
+    local ph = ((me.chNamePhase or 2) + 1) % 3
+    me.chNamePhase = ph
+    if (me.chWarmLeft or 0) > 0 then me.chWarmLeft = me.chWarmLeft - 1 end
     local vb = me.viewBand or 1
-    return 0x80 + bit32.lshift(bit32.band(vb, 0x07), 1) + me.chNameAlt
+    if ph == 0 then
+      return 0x80 + bit32.lshift(bit32.band(vb, 0x07), 1)
+    end
+    return 0x90 + bit32.lshift(bit32.band(vb, 0x07), 1) + (ph - 1)
   end
   return 0
 end
@@ -723,7 +741,8 @@ local function handleAck(ack)
       end
       txRetry = nil
       if (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2) then
-        me.chNameAlt = 1
+        me.chNamePhase = 2
+        me.chWarmLeft = 3
         lastPollTick = 0
       end
     end
@@ -787,6 +806,25 @@ local function parseMainPage(d)
     return
   end
 
+  -- Companion sub-page 0xFC: 4x12 full 12-char channel owner callsigns per half (Color Pick Channel cards)
+  if (d[6] or 0) == 0xFC then
+    handleAck(d[7] or 0)
+    local rawBand = d[8] or 0
+    local respBand = bit32.band(rawBand, 0x7F)
+    local half = bit32.btest(rawBand, 0x80) and 1 or 0
+    if respBand == 0 or respBand == (me.viewBand or 1) then
+      local baseSlot = half * 4
+      for i = 1, 4 do
+        local sl = me.rbSlots[baseSlot + i]
+        if sl then
+          local full = readAscii(d, 9 + (i - 1) * 12, 12)
+          sl.whoFull = (full ~= "---") and full or ""
+        end
+      end
+    end
+    return
+  end
+
   -- Companion sub-page 0xFF: 8x6 full channel owner callsigns for Pick Channel cards
   if (d[6] or 0) == 0xFF then
     handleAck(d[7] or 0)
@@ -823,7 +861,20 @@ local function parseMainPage(d)
   lastVtxSeq = vSeq
   handleAck(d[9] or 0)
   me.packNum = d[10] or 1
-  me.name = readAscii(d, 11, 7)
+  local shortNm = readAscii(d, 11, 7)
+  if (d[25] or 0) == 0xFD then
+    local fullNm = readAscii(d, 42, 14)
+    if fullNm ~= "" and fullNm ~= "---" then
+      me.name = fullNm
+      me.boundName = fullNm
+    elseif shortNm ~= "" and shortNm ~= "---" then
+      me.name = shortNm
+    end
+  elseif shortNm ~= "" and shortNm ~= "---" then
+    if not me.name or me.name == "" or me.name == "---" or string.sub(me.name, 1, #shortNm) ~= shortNm then
+      me.name = shortNm
+    end
+  end
   me.laps = d[18] or 0
   me.lastCs = (d[19] or 0) + (d[20] or 0) * 256
   me.pbCs = (d[21] or 0) + (d[22] or 0) * 256
@@ -1079,7 +1130,11 @@ local function handleBpAck(ack)
 end
 
 local function parseBpLinkPage(d, now)
+  local prevWifiState = bpWifiState
   bpWifiState = d[5] or 0
+  if (prevWifiState == 2) ~= (bpWifiState == 2) then
+    focusIdx = 0; modal = nil; errModal = nil; uiDirty = true
+  end
   bpIp = string.format("%d.%d.%d.%d", d[7] or 0, d[8] or 0, d[9] or 0, d[10] or 0)
   if #d >= 16 then
     bpFlags = d[11] or 0
@@ -1097,6 +1152,9 @@ local function parseBpLinkPage(d, now)
     bpServerIp = (sip ~= "0.0.0.0") and sip or ""
     local sp = (d[37] or 0) + (d[38] or 0) * 256
     if sp > 0 then bpServerPort = sp end
+  end
+  if #d >= 49 and (d[49] or 0) == 0xA5 then
+    bpMdns = string.format("slaprf-link-%02x%02x.local", d[47] or 0, d[48] or 0)
   end
   if wifiMgr.open and wifiMgr.joinPhase == 1 then
     if bpWifiState == 3 and (now - (wifiMgr.joinStartTick or 0)) >= 150 then
@@ -1119,7 +1177,11 @@ end
 local function parseWifiScanPage(d, now)
   if #d < 54 then return end
   lastBpTick = now
+  local prevWifiState = bpWifiState
   bpWifiState = d[5] or 0
+  if (prevWifiState == 2) ~= (bpWifiState == 2) then
+    focusIdx = 0; modal = nil; errModal = nil; uiDirty = true
+  end
   local fl = d[6] or 0
   wifiMgr.serverKnown = bit32.btest(fl, 0x01)
   wifiMgr.scanning    = bit32.btest(fl, 0x02)
@@ -1294,19 +1356,23 @@ local function pollTelemetry()
       local wpPeriod = (wifiMgr.joinPhase > 0) and 20 or 35
       if (now - lastPollTick) >= wpPeriod then
         lastPollTick = now
-        if wifiMgr.joinPhase > 0 then
-          wifiMgr.pollAlt = 1 - (wifiMgr.pollAlt or 0)
-          if wifiMgr.pollAlt == 1 then
-            pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
-          else
-            pushCRSF(0, CMD_POLL, PAGE_BP_WIFI, bit32.band(wifiMgr.offset, 0x1F))
-          end
+        wifiMgr.pollAlt = 1 - (wifiMgr.pollAlt or 0)
+        if wifiMgr.pollAlt == 1 then
+          pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
         else
           pushCRSF(0, CMD_POLL, PAGE_BP_WIFI, bit32.band(wifiMgr.offset, 0x1F))
         end
       end
       return
     end
+  end
+
+  if bpWifiState == 2 then
+    if (now - lastPollTick) >= 35 then
+      lastPollTick = now
+      pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+    end
+    return
   end
 
   if txRetry then
@@ -1337,10 +1403,32 @@ local function pollTelemetry()
   local inHistTab = (not wizMode and not claimMode and tab == 3)
   local histVis = (inHistTab and me.histNeedVis)
   local histWarm = (inHistTab and me.histPrefetching)
+  local inChTab = (wizMode and wizStep == 3) or (not wizMode and not claimMode and tab == 2)
+  local chWarm = false
+  if inChTab then
+    if (me.chWarmLeft or 0) > 0 then
+      chWarm = true
+    else
+      for i = 1, 8 do
+        local sl = me.rbSlots[i]
+        if sl and (sl.st == 2 or sl.st == 3 or sl.st == 4) and (not sl.whoFull or sl.whoFull == "") then
+          chWarm = true
+          break
+        end
+      end
+    end
+  end
   local flyingLive = (tab == 1 and me.sessConfirmed and not claimMode and _P.getLapAudioMode() > 0 and (me.sessRunning or isQuadArmed()))
-  local pollPeriod = kbMode and 90 or (histVis and 2 or (histWarm and 4 or (fastScan and 55 or (flyingLive and 12 or 40))))
-  if (now - lastPollTick) >= pollPeriod then
+  local pollPeriod = kbMode and 90 or ((histVis or chWarm) and 2 or (histWarm and 4 or (fastScan and 35 or (flyingLive and 12 or 40))))
+  if (now - lastPollTick) >= pollPeriod and wifiMgr.lastPushTick ~= now then
     lastPollTick = now
+    if fastScan then
+      wifiMgr.offAlt = 1 - (wifiMgr.offAlt or 0)
+      if wifiMgr.offAlt == 1 then
+        pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+        return
+      end
+    end
     local poff = composePollOffset(activeBaseOffset(), now, fastScan)
     pushCRSF(0, CMD_POLL, activePageId(), poff)
   end
@@ -1718,16 +1806,18 @@ local function channelCardAppearance(sl, isWizard)
   -- sl.st: 0=OPEN, 1=SOLO_YOU, 2=1_OTHER, 3=SHARED_YOU, 4=MULTI_OTHERS
   local nm = slotDisplayWho(sl)
   if sl.othArm then
-    return clipStr(nm ~= "" and nm or "IN AIR", 9), C_BAD_BG, C_BAD, C_BAD_BORD, C_BAD
+    local lbl = nm ~= "" and _P.clipToPx(nm, 100, SMLSIZE, false) or "IN AIR"
+    return lbl, C_BAD_BG, C_BAD, C_BAD_BORD, C_BAD
   elseif sl.st == 1 then
     return sl.youArm and "FLYING" or "RELEASE", C_GOOD_BG, C_GOOD, C_GOOD_BORD, C_GOOD
   elseif sl.st == 3 then
-    local sub = sl.youArm and "FLYING" or (nm ~= "" and ("+ " .. clipStr(nm, 7)) or "SHARED")
+    local sub = sl.youArm and "FLYING" or (nm ~= "" and _P.clipToPx("+ " .. nm, 100, SMLSIZE, false) or "SHARED")
     return sub, C_GOOD_BG, C_GOOD, C_GOOD_BORD, C_GOOD
   elseif sl.st == 0 then
     return "--", C_BG, C_TEXT, C_BORD_HI, C_MUTED
   else
-    return clipStr(nm ~= "" and nm or "IN USE", 9), C_SURF, C_MUTED, C_BORDER, C_MUTED
+    local lbl = nm ~= "" and _P.clipToPx(nm, 100, SMLSIZE, false) or "IN USE"
+    return lbl, C_SURF, C_MUTED, C_BORDER, C_MUTED
   end
 end
 
@@ -1753,7 +1843,7 @@ local function getNetCtx()
       C = { BG=C_BG, SURF=C_SURF, SURF2=C_SURF2, SURF3=C_SURF3, ACT_SEC=C_ACT_SEC, BORDER=C_BORDER, BORD_HI=C_BORD_HI, BORD_SEC=C_BORD_SEC, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, ACC_BORD=C_ACC_BORD, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, WARN=C_WARN, WARN_BG=C_WARN_BG, BAD=C_BAD, BAD_BG=C_BAD_BG, BAD_BORD=C_BAD_BORD, DIS_BG=C_DIS_BG, DIS_BORD=C_DIS_BORD, DIS_TEXT=C_DIS_TEXT },
       drawBox = drawBox, drawPill = drawPill, drawDotsPill = drawDotsPill, clipStr = clipStr,
       addBtn = addBtn, addIconBtn = addIconBtn, addNavBtn = addNavBtn, addPillBtn = addPillBtn,
-      CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET,
+      CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET, CMD_BP_STOP_AP = CMD_BP_STOP_AP, CMD_BP_START_AP = CMD_BP_START_AP,
       appTitle = "SlapRF  |  Practice Pilot", splashBadge = "PRACTICE  |  PILOT", splashPillW = 168,
       srvLabel = "3. SlapRF Practice Server", discoverTitle = "DISCOVERING SLAPRF SERVER", discoverSub = "Automatic LAN discovery via mDNS (_slaprf._tcp) & UDP :5489", discoverFooter = "Wizard opens automatically as soon as SlapRF responds  |  RTN exits",
       getButtons = function() return buttons end,
@@ -1767,7 +1857,7 @@ local function getNetCtx()
       openWifi = openWifiManager, selectWifiRow = selectWifiRow, sendBpCmd = sendBpCmd,
       onWifiStartupDone = function() me.identityConfirmed = false; me.sessConfirmed = false end,
       triggerPoll = function() lastPollTick = 0; uiDirty = true end,
-      getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
+      getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpMdns=bpMdns, bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
       getKbMeta = function(m)
         if m == "filter" then
           return { maxLen=12, title="Search or Add Pilot", pill="SEARCH", placeholder="Type part of your callsign...", submit="SEARCH", footer="Type part of your callsign  |  RTN cancels" }
@@ -2000,7 +2090,7 @@ local function drawColorUI(now)
   local _ovOpen = (isOfflineOverlayActive(now) or (errModal ~= nil) or (me.shareConfirm ~= nil) or me.bandModal or me.clearLapsConfirm or (me.deleteLapConfirm ~= nil) or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
-  local _skipCarouselBg = (not wifiMgr.open and not isDiscoveringInitial() and not claimMode and not wizMode and me.identityConfirmed and me.sessConfirmed and not kbMode and tab == 0 and _P.getMenuStyle() == "carousel")
+  local _skipCarouselBg = (bpWifiState ~= 2 and not wifiMgr.open and not isDiscoveringInitial() and not claimMode and not wizMode and me.identityConfirmed and me.sessConfirmed and not kbMode and tab == 0 and _P.getMenuStyle() == "carousel")
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
   if not _skipCarouselBg then
@@ -2190,6 +2280,11 @@ local function drawColorUI(now)
         uiDirty = true
       end, "MODAL_DISMISS", true, 6, C_SURF)
     end
+  end
+
+  if bpWifiState == 2 then
+    _N.drawApMode(getNetCtx(), now)
+    return
   end
 
   if wifiMgr.open then
@@ -2449,7 +2544,9 @@ local function drawColorUI(now)
     if not armedNow then
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     end
-    lcd.drawText(armedNow and 14 or 50, vcenter(0, 36, FH_STD), "My Practice", C_TEXT + BOLD)
+    local myRaw = (me.name and me.name ~= "" and me.name ~= "---") and me.name or me.boundName
+    local myHdr = (myRaw and myRaw ~= "" and myRaw ~= "---") and _P.clipToPx(myRaw, 240, BOLD, true) or "My Practice"
+    lcd.drawText(armedNow and 14 or 50, vcenter(0, 36, FH_STD), myHdr, C_TEXT + BOLD)
     if armedNow then
       local aOn = _P.getLapAudioMode() > 0
       _P.drawBtnIcon(335, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED, C_SURF)
@@ -2516,7 +2613,7 @@ local function drawColorUI(now)
       _P.drawFlightLockBanner(
         8, 183, 464, 56, getNetCtx().C, collisionNow,
         collisionNow and ("CO-PILOT IN AIR ON " .. me.ch .. "  -  DISARM!") or "SCREEN LOCKED  -  IN FLIGHT",
-        collisionNow and "Land immediately to avoid video interference" or "Disarm CH5 to unlock controls"
+        collisionNow and "Land immediately to avoid video interference" or "Disarm to unlock controls"
       )
     elseif me.onTrack and me.ch ~= "PIT" then
       addIconBtn(8, 183, 228, 56, "SYNC VTX (" .. me.ch .. ")", "pulse", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
@@ -2837,10 +2934,10 @@ local function drawColorUI(now)
   local focLap = (tab == 3 and listActive == "laps" and buttons[focusIdx] and buttons[focusIdx].lap) or nil
   local scrHint = (not armedNow and focLap ~= nil and focLap.scratched == true)
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-    or (armedNow and (collisionNow and "DISARM IMMEDIATELY  |  Co-pilot active on " .. me.ch or "LOCKED (CH5 ARMED)  |  Disarm to unlock touchscreen & keys"))
-    or (scrHint and "Hold ENT to delete")
+    or (armedNow and (collisionNow and "DISARM IMMEDIATELY  |  Co-pilot active on " .. me.ch or "LOCKED (ARMED)  |  Disarm to unlock touchscreen & keys"))
+    or (scrHint and "Hold ENTER to delete")
     or (tab == 0 and "Select a section above  |  Open Profile to sign out"
-      or (me.chShared and "Practice Pilot  |  Arming CH5 claims shared-channel lap tracking"
+      or (me.chShared and "Practice Pilot  |  Arming claims shared-channel lap tracking"
         or ("Practice Pilot  |  Live lap timing on " .. me.ch)))
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
   lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
@@ -2851,11 +2948,14 @@ end
 
 local function handleEvents(event, touch)
   local now = getTime()
+  if bpWifiState == 2 then
+    return _N.handleApEvent(getNetCtx(), event, touch)
+  end
   if isQuadArmed() and not isOfflineOverlayActive(now) then
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
       or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
     if isTap or event == EVT_VIRTUAL_ENTER or event == EVT_VIRTUAL_EXIT then
-      setToast("SCREEN LOCKED - Disarm CH5 to unlock", 120)
+      setToast("SCREEN LOCKED - Disarm to unlock", 120)
     end
     return false
   end
@@ -3365,9 +3465,9 @@ local function init(opts)
   if IS_COLOR then
     C_BG        = rgb(8, 8, 10)
     C_SURF      = rgb(16, 16, 18)
-    C_SURF2     = rgb(24, 24, 27)
+    C_SURF2     = rgb(32, 32, 35)
     C_SURF3     = rgb(40, 40, 43)
-    C_ACT_SEC   = rgb(24, 24, 27)
+    C_ACT_SEC   = rgb(32, 32, 35)
     C_BORDER    = rgb(48, 48, 52)
     C_BORD_HI   = rgb(80, 80, 85)
     C_BORD_SEC  = rgb(80, 80, 85)
@@ -3383,12 +3483,12 @@ local function init(opts)
     C_GOOD_BG   = rgb(18, 42, 30)
     C_GOOD_BORD = rgb(32, 118, 70)
     C_WARN      = rgb(255, 165, 2)
-    C_WARN_BG   = rgb(24, 24, 27)
+    C_WARN_BG   = rgb(46, 35, 16)
     C_BAD       = rgb(255, 82, 82)
     C_BAD_BG    = rgb(48, 20, 22)
     C_BAD_BORD  = rgb(132, 46, 52)
     C_DIS_BG    = rgb(16, 16, 18)
-    C_DIS_BORD  = rgb(24, 24, 27)
+    C_DIS_BORD  = rgb(32, 32, 35)
     C_DIS_TEXT  = rgb(72, 74, 78)
     C_SEM.revFg = rgb(125, 211, 252)
     C_SEM.revBg = rgb(18, 36, 48)
@@ -3414,6 +3514,13 @@ local function init(opts)
   lastPollTick = 0
   lastDrawTick = -100
   uiDirty = true
+  if opts then
+    if opts.bpMdns and opts.bpMdns ~= "" then bpMdns = opts.bpMdns end
+    if opts.bpIp and opts.bpIp ~= "" then bpIp = opts.bpIp end
+    if opts.bpSsid and opts.bpSsid ~= "" then bpSsid = opts.bpSsid end
+    if opts.bpWifiState ~= nil then bpWifiState = opts.bpWifiState end
+    if opts.bpServerIp and opts.bpServerIp ~= "" then bpServerIp = opts.bpServerIp end
+  end
   unifiedMode = (opts and opts.unified) and true or false
   canDirect = (opts and opts.canDirect) and true or false
   if opts and opts.resetCaches then
@@ -3497,6 +3604,7 @@ local function run(event, touch)
   if (now - bootTick) >= 12 then pollTelemetry() end
   if switchViewReq then local s = switchViewReq; switchViewReq = nil; return s end
   now = getTime()
+  if event == 0 and wifiMgr.portalOpen and wifiMgr._qrWarm then _N.warmPortalQr(wifiMgr) end
   local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
   if toastOn ~= (wifiMgr.wasToastOn == true) then
     wifiMgr.wasToastOn = toastOn

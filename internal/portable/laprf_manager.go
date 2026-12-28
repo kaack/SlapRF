@@ -122,10 +122,13 @@ func (s *laprfEngineSub) OnTelemetryFrame(domain.TimerTelemetryFrame)           
 func (s *laprfEngineSub) OnGateCrossing(domain.GateCrossingEvent)                         {}
 func (s *laprfEngineSub) OnDetectionFiltered(domain.FilteredDetection)                    {}
 func (s *laprfEngineSub) OnLapCompleted(domain.LapRecord, []domain.PilotTrackSummary)     {}
-func (s *laprfEngineSub) OnPracticeUpdated(domain.PracticeManagerState)                   {}
+func (s *laprfEngineSub) OnPracticeUpdated(domain.PracticeManagerState) { s.trigger() }
 func (s *laprfEngineSub) OnRaceUpdated(domain.RaceTournamentState, domain.EventManagerState, *domain.RaceAnnouncement) {
+	s.trigger()
 }
-func (s *laprfEngineSub) OnConfigUpdated([]domain.PilotSlot, []domain.TrackGate) {
+func (s *laprfEngineSub) OnConfigUpdated([]domain.PilotSlot, []domain.TrackGate) { s.trigger() }
+func (s *laprfEngineSub) OnArmChanged(bool)                                      { s.trigger() }
+func (s *laprfEngineSub) trigger() {
 	if s.onSync != nil {
 		s.onSync()
 	}

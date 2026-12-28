@@ -212,6 +212,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if !pureBrowser {
+		stopBeacon := portable.StartLANDiscoveryBeacon(ctx, boundAddr, logger)
+		defer stopBeacon()
+	}
+
 	serveErr := make(chan error, 1)
 	go func() {
 		serveErr <- httpSrv.Serve(ln)

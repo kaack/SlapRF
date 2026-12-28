@@ -1,0 +1,587 @@
+{
+  "id": "slaprf-link-practice-pilot",
+  "title": "SlapRF Link: Setup & Practice Pilot",
+  "category": "slaprf-link",
+  "categoryLabel": "SlapRF Link",
+  "tryHash": "#/practice",
+  "tryLabel": "Open Practice",
+  "summary": "Enable Radio Link in Settings as the session host, start a Practice session, then follow an arriving pilot on an EdgeTX radio joining local 2.4 GHz Wi-Fi, creating a pilot profile, claiming an open Raceband channel, syncing VTX, and tracking live practice laps.",
+  "youtubeVideoId": "pVug83IPSLk",
+  "outputFile": "slaprf-link-practice-pilot-tutorial.mp4",
+  "thumbnailFile": "slaprf-link-practice-pilot-thumbnail.png",
+  "introTitle": "SlapRF Link:\nPractice Pilot",
+  "introNarration": "In this tutorial, we will set up SlapRF Link as the session host, and then follow a pilot arriving at the field with an EdgeTX radio.",
+  "durationSec": 201,
+  "durationLabel": "3:21",
+  "maxDurationSec": 360,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 8,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "radioOverlay": {
+    "script": "SlapRF.lua",
+    "uid": "7C00FF31A844",
+    "label": "TX16S · Practice Pilot",
+    "modelName": "DD OZR-5X",
+    "corner": "bottom-left",
+    "initialState": "docked",
+    "bootToHome": true,
+    "linkOffline": true
+  },
+  "preSetup": {
+    "localStorage": {
+      "gate-timer.announcer": {
+        "enabled": false,
+        "keepScreenAwake": true,
+        "qualifierLapCallouts": false,
+        "raceLapCallouts": false,
+        "rate": 1,
+        "testPhrase": "",
+        "voiceURI": "piper:en_US-lessac-medium",
+        "volume": 0.95
+      }
+    },
+    "apiCalls": [
+      {
+        "method": "DELETE",
+        "path": "/v1/pilots/5"
+      }
+    ],
+    "startHash": "#/setup"
+  },
+  "steps": [
+    {
+      "id": "enable-radio-link-and-start-practice",
+      "startSec": 12,
+      "badge": "STEP 1 · HOST SETUP & START PRACTICE",
+      "caption": "As the session host, enable Radio Link in Settings and start a Practice session",
+      "narration": "As the session host, turn on Enable Radio Link in Settings and start a Practice session with active pilots on Raceband.",
+      "beats": [
+        {
+          "stageDirection": "On #/setup as the session host, scroll smoothly to the SlapRF Link section and toggle Enable Radio Link ON after narration.",
+          "narration": "Let's start as the session host in Settings. Scroll to SlapRF Link and turn on Enable Radio Link.",
+          "actionTiming": "after_narration",
+          "holdMs": 680,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-slot=\"radio-link\"] label.switch:has(input[name=\"radio_link_enabled\"])",
+              "glideMs": 620,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hover Radio Flasher to point out the web-based Radio Flasher in the SlapRF Link docs before leaving Settings.",
+          "narration": "Pilots flash their radios once in a web browser using the Radio Flasher in the SlapRF Link docs.",
+          "holdMs": 880,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "a[data-rl-docs-flasher]",
+              "atMs": 300,
+              "glideMs": 480,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Practice in the left sidebar, type 'Evening Whoop Practice', and click Add.",
+          "narration": "Next, open Practice, enter a session name, and click Add.",
+          "holdMs": 760,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"practice\"]",
+              "atMs": 180,
+              "glideMs": 520,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "fill",
+              "selector": "[data-session-dir-search]",
+              "value": "Evening Whoop Practice",
+              "typeDelayMs": 42,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"create-session-inline\"]",
+              "glideMs": 420,
+              "pauseBeforeMs": 100,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open the session, switch to Pilots, and enable two pilots who are already flying in practice.",
+          "narration": "Open the session, switch to Pilots, and enable a couple of pilots who are already flying in practice.",
+          "holdMs": 760,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"open-session\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"pilots\"]",
+              "glideMs": 420,
+              "pauseBeforeMs": 100,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"1\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"2\"]",
+              "glideMs": 360,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 260
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to Run and click Start after narration so the practice session is active.",
+          "narration": "Switch to Run and click Start so the practice session is active.",
+          "actionTiming": "after_narration",
+          "holdMs": 920,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "glideMs": 380,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"start-session\"]",
+              "glideMs": 420,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 420
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "launch-slaprf-link-and-join-local-wifi",
+      "startSec": 45,
+      "badge": "STEP 2 · ARRIVING PILOT: LAUNCH & JOIN WI-FI",
+      "caption": "Follow an arriving pilot on their EdgeTX radio launching SlapRF Link and joining local 2.4 GHz Wi-Fi",
+      "narration": "Follow an arriving pilot on their EdgeTX radio pressing the {SYS|system} button to open Tools, launching SlapRF Link, and joining local 2.4 GHz Wi-Fi.",
+      "beats": [
+        {
+          "stageDirection": "Introduce the arriving pilot persona first, and bring up their TX16S right when the narrator finishes saying bring up their EdgeTX radio.",
+          "narration": "Now let's pretend we are a pilot who just arrived at the field, and bring up their EdgeTX radio.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "expandRadio",
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Press the physical SYS button to open EdgeTX Tools and tap SlapRF Link after speech ends so Connect to Wi-Fi (1/3) opens cleanly.",
+          "narration": "The pilot presses the {SYS|system} button to open Tools, and launches SlapRF Link.",
+          "actionTiming": "after_narration",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-sys\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"TOOL_SlapRF.lua\"]",
+              "glideMs": 420,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_ROW_1\"]",
+              "ms": 8000,
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "Enter the Wi-Fi list so WhoopNight-2G (WIFI_ROW_1) is highlighted in yellow in the list, then open the WPA2 password keyboard.",
+          "narration": "Because this radio is not connected yet, the pilot selects the local 2.4 gigahertz Wi-Fi network from the list.",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-enter\"]",
+              "atMs": 2000,
+              "glideMs": 420,
+              "pauseAfterMs": 950
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_ROW_1\"]",
+              "atMs": 4300,
+              "glideMs": 380,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Type 'whoop123' on the on-screen keyboard and tap the confirm checkmark.",
+          "narration": "Next, the pilot enters the Wi-Fi password and taps confirm.",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "radioType",
+              "value": "whoop123",
+              "atMs": 260,
+              "typeDelayMs": 165,
+              "confirm": true,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "On WI-FI CONNECTED, pre-hover Continue (WIFI_CONTINUE) and tap right after speech ends to advance to SlapRF Server Connected.",
+          "narration": "Once the Wi-Fi connection is established, the pilot taps Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_CONTINUE\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DISCOVER_CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "On SLAPRF SERVER CONNECTED showing all three connection checks green, pre-hover Continue (DISCOVER_CONTINUE) and tap after narration.",
+          "narration": "Next, the radio confirms the connection to the SlapRF server automatically, and the pilot taps Continue again.",
+          "actionTiming": "after_narration",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DISCOVER_CONTINUE\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CREATE_PROF\"]",
+              "ms": 5000,
+              "pauseAfterMs": 180
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pair-pilot-profile-and-claim-open-channel",
+      "startSec": 93,
+      "badge": "STEP 3 · CREATE PROFILE & CLAIM OPEN CHANNEL",
+      "caption": "Create a pilot profile with automatic ExpressLRS pairing, join Practice, and claim open Raceband 4",
+      "narration": "Create a pilot profile with automatic ELRS pairing, join the active Practice session, and claim open Raceband 4.",
+      "beats": [
+        {
+          "stageDirection": "On Sign in to SlapRF (2/3), pre-hover CREATE PROFILE and tap after speech ends.",
+          "narration": "SlapRF Link reads the radio's ELRS identity automatically. For a new profile, the pilot taps Create Profile.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CREATE_PROF\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Type 'Red5' on the callsign keyboard and tap the confirm checkmark to return to Choose pilot profile (2/3).",
+          "narration": "The pilot enters their callsign and taps confirm.",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "radioType",
+              "value": "Red5",
+              "atMs": 260,
+              "typeDelayMs": 175,
+              "confirm": true,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Choose pilot profile (2/3) showing RADIO PAIRED | Red5 and CONTINUE AS RED5, pre-hover Continue and tap right after speech ends.",
+          "narration": "That returns to the profile screen showing the paired callsign, where the pilot taps Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 580,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONTINUE\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"JOIN_EV\"]",
+              "ms": 6000,
+              "pauseAfterMs": 200
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Join practice (3/3), pre-hover JOIN PRACTICE (JOIN_EV) and tap after narration.",
+          "narration": "On the next screen, the pilot taps Join Practice to enter the active session.",
+          "actionTiming": "after_narration",
+          "holdMs": 680,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"JOIN_EV\"]",
+              "glideMs": 460,
+              "pauseAfterMs": 460
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_CHANNELS\"]",
+              "ms": 6000,
+              "pauseAfterMs": 160
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Channels (MENU_CHANNELS) and tap right after speech ends so the Channels grid opens with full pilot callsigns hydrated on R1 and R3.",
+          "narration": "From the main menu, the pilot opens Channels to check which frequencies are in use.",
+          "actionTiming": "after_narration",
+          "holdMs": 640,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_CHANNELS\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 620
+            }
+          ]
+        },
+        {
+          "stageDirection": "With Channels clearly open showing R1 and R3 occupied with full callsigns, pre-hover open R4 (CH_R4) and tap after narration.",
+          "narration": "{R1|R one} and {R3|R three} are already taken, so the pilot taps an open channel to claim Raceband 4.",
+          "actionTiming": "after_narration",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CH_R4\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 560
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sync-vtx-fly-laps-and-review",
+      "startSec": 136,
+      "badge": "STEP 4 · VTX SYNC, LIVE LAPS & HOST REVIEW",
+      "caption": "Sync Raceband 4 to VTX, fly a pack of laps, inspect Laps on the radio, and verify the host's screen",
+      "narration": "Open My Practice to sync VTX to R4, fly a pack of laps, inspect Laps on the radio, and verify the host's screen in SlapRF Practice.",
+      "beats": [
+        {
+          "stageDirection": "Return from Channels to the main menu and open My Practice (MENU_MY_LAPS) after narration.",
+          "narration": "Returning to the menu, the pilot opens My Practice.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "glideMs": 360,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_MY_LAPS\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 400
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover SYNC VTX (R4) on the clean 0-lap My Practice screen and tap after narration so the VTX Synced -> R4 toast appears right on cue.",
+          "narration": "Notice My Practice starts clean with zero laps while the quad is disarmed. Tapping Sync VTX switches the quad and goggles to Raceband 4.",
+          "actionTiming": "after_narration",
+          "holdMs": 680,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"SYNC VTX\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 560
+            }
+          ]
+        },
+        {
+          "stageDirection": "Set CH5 Arm ON (setRadioArmed=true) after narration so SCREEN LOCKED - IN FLIGHT engages and launches the simulated pack.",
+          "narration": "When the pilot arms their quad to take off, the touchscreen locks automatically.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "setRadioArmed",
+              "value": "true",
+              "pauseAfterMs": 460
+            }
+          ]
+        },
+        {
+          "stageDirection": "Fast-forward at 5x while Red5 flies practice laps on R4 and Last Lap, Personal Best, and Best 3-Consecutive update live on the TX16S, then disarm CH5 after landing.",
+          "narration": "Let's fast-forward as the pilot flies a pack and watch Last Lap, Personal Best, and Best Three-Consecutive update {live|lyve} on the radio.",
+          "speedrunMultiplier": 5,
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "wait",
+              "ms": 16000
+            }
+          ]
+        },
+        {
+          "stageDirection": "Disarm immediately at the start of the beat (setRadioArmed=false) right as the narrator says After landing and disarming, then move the cursor across My Practice to highlight the unlocked summary stats and controls.",
+          "narration": "After landing and disarming, the touchscreen unlocks on My Practice, showing the pilot's last lap, personal best, best three-consecutive, and average lap.",
+          "holdMs": 860,
+          "actions": [
+            {
+              "type": "setRadioArmed",
+              "value": "false",
+              "atMs": 180,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": "[data-testid=\"etx-A-canvas\"]",
+              "optionId": "lcd:83,144",
+              "atMs": 3200,
+              "glideMs": 520,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "[data-testid=\"etx-A-canvas\"]",
+              "optionId": "lcd:240,144",
+              "atMs": 4900,
+              "glideMs": 480,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "hover",
+              "selector": "[data-testid=\"etx-A-canvas\"]",
+              "optionId": "lcd:397,144",
+              "atMs": 6600,
+              "glideMs": 480,
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Navigate Back to the Main Menu Carousel and open Laps (MENU_HISTORY) in sync with narration, showing only the single fastest lap highlighted green with PB and tapping a lap row to demonstrate scratching a crash lap.",
+          "narration": "Now suppose the pilot wants to review and manage individual laps. Returning to the menu and opening Laps displays every recorded pass, where tapping any row scratches or restores a crash lap.",
+          "holdMs": 1100,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "atMs": 3200,
+              "glideMs": 380,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_HISTORY\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 950
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MY_LAP_ROW_1\"]",
+              "ms": 4000,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MY_LAP_ROW_1\"]",
+              "atMs": 8600,
+              "glideMs": 440,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MY_LAP_ROW_1\"]",
+              "glideMs": 160,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 850
+            }
+          ]
+        },
+        {
+          "stageDirection": "Dock the radio into the bottom-left sidebar pocket to return to the session host's timing computer in SlapRF Practice, open Review, and select Red5 to inspect recorded laps on R4.",
+          "narration": "Meanwhile, back on the session host's screen in SlapRF Practice, opening Review shows the new pilot profile and every lap synced on Raceband 4.",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "dockRadio",
+              "atMs": 500,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"review\"]",
+              "atMs": 2200,
+              "glideMs": 460,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": ".practice-picker-row button:has-text(\"Red5\")",
+              "glideMs": 400,
+              "pauseBeforeMs": 100,
+              "pauseAfterMs": 750
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

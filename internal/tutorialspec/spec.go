@@ -60,9 +60,31 @@ type VideoSpec struct {
 	VoiceRate          string        `json:"voiceRate"`
 	SimSpeedMultiplier float64       `json:"simSpeedMultiplier"`
 	SimSeed            int64         `json:"simSeed,omitempty"`
-	UIScale            float64       `json:"uiScale,omitempty"`
-	PreSetup           *PreSetupSpec `json:"preSetup,omitempty"`
-	Steps              []StepSpec    `json:"steps"`
+	UIScale            float64           `json:"uiScale,omitempty"`
+	RadioOverlay       *RadioOverlaySpec `json:"radioOverlay,omitempty"`
+	PreSetup           *PreSetupSpec     `json:"preSetup,omitempty"`
+	Steps              []StepSpec        `json:"steps"`
+}
+
+// RadioOverlaySpec configures an interactive RadioMaster TX16S Picture-in-Picture transmitter
+// overlay mounted over the live SlapRF workspace during dual App + Radio tutorial recordings.
+type RadioOverlaySpec struct {
+	Script       string `json:"script"`                 // Lua script filename in tools/edgetx/ (for example "SlapRF_PracPilot.lua")
+	UID          string `json:"uid,omitempty"`          // 12-hex ExpressLRS UID sent in X-SlapRF-UID (defaults to "44F381E29B0D")
+	Label        string `json:"label,omitempty"`        // Dock pill badge label (for example "TX16S · Practice Pilot")
+	ModelName    string `json:"modelName,omitempty"`    // Model name shown on EdgeTX Home screen when BootToHome is true (defaults to "DD OZR-5X")
+	FormFactor   string `json:"formFactor,omitempty"`   // Defaults to "tx16s_color"
+	Corner       string `json:"corner,omitempty"`       // "bottom-right" (default), "bottom-left", or "top-right"
+	InitialState string `json:"initialState,omitempty"` // "docked" (default), "expanded", or "hidden"
+	BootToHome   bool   `json:"bootToHome,omitempty"`   // Start TX16S on EdgeTX Model Home screen so tutorial shows SYS -> Tools -> SlapRF launch
+	ShowSimHud   bool   `json:"showSimHud,omitempty"`   // Show floating simulator HUD pills (CH5 switch / Dock Radio) when expanded
+	LinkOffline   bool   `json:"linkOffline,omitempty"`   // Start offline before joining 2.4 GHz Wi-Fi
+	FreshBoot     bool   `json:"freshBoot,omitempty"`     // Clear pre-seeded saved Wi-Fi networks for first-time setup tutorials
+	ElrsUIDSynced *bool  `json:"elrsUidSynced,omitempty"` // Whether ELRS UID is already synced in backpack EEPROM (defaults to !FreshBoot)
+	AuthRequired     bool   `json:"authRequired,omitempty"`     // Start with server HTTP Basic Auth required
+	Ch5Armed         bool   `json:"ch5Armed,omitempty"`         // Initial CH5 SF arm switch position
+	Sound            *bool  `json:"sound,omitempty"`            // Defaults to true so radio beeps/haptics record into WebAudio
+	SpeakLapCallouts bool   `json:"speakLapCallouts,omitempty"` // Synthesize EdgeTX playNumber spoken lap times into WebAudio (for promo/radio-voice demos)
 }
 
 // PreSetupSpec configures server state, browser storage, route hash, and silent UI setup

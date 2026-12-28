@@ -70,6 +70,16 @@ Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutori
   - `localStorage` / `localStorageRemove` / `sessionStorage` / `sessionStorageRemove`: Storage state applied before reload.
   - `startHash`: Target route (e.g. `"#/races"`, `"#/network"`, `"#/practice"`) loaded and settled before frame 0.
   - `actions[]`: Silent UI `ActionSpec` steps (e.g. `startHeatUntilFinished`) completed before recording starts.
+- `radioOverlay` (`object`, optional): Mounts the interactive photo-realistic RadioMaster TX16S PiP overlay (`#slaprf-tx16s-pip-root`, `hideHud: true` during recordings) over the live SlapRF workspace before Title Card mount (stripped from public catalogs):
+  - `script`: Unified Lua entrypoint `"SlapRF.lua"` in `tools/edgetx/`.
+  - `uid`: 12-hex ExpressLRS 6-byte UID sent in `X-SlapRF-UID` (defaults to `"44F381E29B0D"`).
+  - `label`: Docked badge label (for example `"TX16S · Race Pilot"`).
+  - `modelName`: EdgeTX Model Home screen title when `bootToHome: true` (for example `"5IN RACER"`).
+  - `corner`: `"bottom-right"` (default), `"bottom-left"`, or `"top-right"`.
+  - `initialState`: `"docked"` (default corner PiP), `"expanded"` (center hero stage), or `"hidden"`.
+  - `bootToHome`: Start on the EdgeTX Model Home screen (`true`, recommended) so the video shows pressing `SYS` -> `TOOLS` -> `SlapRF Link`.
+  - `speakLapCallouts`: **Set `true` whenever demonstrating spoken EdgeTX radio lap-time callouts (`playNumber` / `playFile`)**; without `"speakLapCallouts": true`, `vm.ts` suppresses `/__edgetx_sim/tts.wav` WebAudio synthesis for `playNumber`!
+  - `linkOffline` / `authRequired` / `ch5Armed`: Start offline on the `Connect to Wi-Fi (1/3)` step (`true`), require HTTP Basic Auth (`true`), or start armed (`true`). Note: `locators` prefixed with `linkSim:` resolve inside `#slaprf-link-sim-frame` when interacting with the embedded `/link/` browser simulator.
 
 ### Action Types (`actions[].type`)
 | `type` | Key Fields | Behavior |
@@ -77,16 +87,26 @@ Deep reference for the recording pipeline in [main.go](../../../cmd/build-tutori
 | `fill` | `selector`, `value`, `typeDelayMs` (`56`), `pauseAfterMs` | Glides to input, clicks, clears, and types character-by-character. |
 | `click` | `selector`, `glideMs`, `pauseBeforeMs`, `pauseAfterMs`, `atMs` | Waits for visible selector, scrolls into view if needed, glides, hovers, and clicks. |
 | `clickIfVisible` | `selector`, `pauseBeforeMs`, `pauseAfterMs` | Clicks if visible within `1600ms`; no-ops cleanly otherwise. |
-| `hover` | `selector`, `glideMs`, `pauseAfterMs`, `atMs` | Glides onto element center (revealing `:hover` states and tooltips) without clicking. |
+| `hover` | `selector`, `optionId` (`"lcd:<x>,<y>"`), `dx`, `dy`, `glideMs`, `pauseAfterMs`, `atMs` | Glides onto element center (or exact `480x272` LCD coordinate `(x,y)` when `selector` is `[data-testid="etx-A-canvas"]` and `optionId` is `"lcd:x,y"`) without clicking. |
+| `apiCall` | `method`, `path`, `body`, `atMs`, `pauseAfterMs` | Executes an in-page `fetch(path, {method, body})` mid-video (e.g. `PATCH /v1/sim {"speedMultiplier": 1}` before live RSSI view, or `POST /v1/sim/pilots/<slot>:action`). |
 | `openTemplates` | *(none)* | Opens the Race Setup Format Picker modal (`[data-dte-open-templates]` or `[data-rc-ui="open-templates"]`). |
 | `wireDrop` | `fromSelector`, `optionId`, `dx` (`180`), `dy` (`-165`) | Presses mouse down on output port, drags wire onto canvas, releases, and clicks `[data-wire-drop-opt="<optionId>"]`. |
-| `startHeat` | `minElapsedMs` (`3000`) | Runs `5s` countdown + start horn at `1x` real-time speed, then switches to `simSpeedMultiplier` for `minElapsedMs`. |
+| `startHeat` | `minElapsedMs` (`3000`), `optionId` (`"expand_radio_live"`) | Runs `5s` countdown + start horn at `1x` real-time speed, then switches to `simSpeedMultiplier` for `minElapsedMs`. When `optionId` is `"expand_radio_live"`, immediately parks cursor, arms quad, and expands the pilot's radio right after clicking `Start Heat` so viewers watch the pre-horn countdown flip to `GO!` on the horn and end in `IN REVIEW`. |
 | `startHeatUntilFinished` | *(none)* | Runs `5s` countdown + start horn at `1x`, accelerates head-to-head heat (`<= 5x`) until `Confirm Heat` is enabled, and waits for *"Race complete, land safely"* to finish. |
 | `waitHeatFinished` | *(none)* | Waits until `button[data-ctrl="confirm"]:not([disabled])` is visible. |
 | `stopHeat` | *(none)* | Clicks `Finish Heat` (`button[data-ctrl="stop"]`) and waits for *"Race complete, land safely"* to finish. |
 | `confirmHeat` | `pauseAfterMs` | Captures `targetHeatID`, clicks `Confirm Heat`, verifies `targetHeatID` reached `"confirmed"`, and waits for any champion/stage callout to finish. |
 | `panCanvas` | `dx`, `dy`, `selector`, `glideMs` | Smoothly middle-mouse pans `[data-rc-viewport]` by `(dx, dy)` CSS px or centers `selector` inside `[data-rc-viewport]`. |
 | `scrollContainer` | `selector`, `glideMs` (`2200`), `pauseBeforeMs`, `pauseAfterMs` | Glides cursor inside a scrollable container and animates `scrollTop` smoothly to the bottom at 60 FPS (`10u^3 - 15u^4 + 6u^5`). |
+| `expandRadio` | `optionId` (`"park_cursor"`), `pauseBeforeMs`, `pauseAfterMs`, `atMs` | Programmatically expands the TX16S PiP (`window.__slaprfRadioOverlay.expand()`) at 60 FPS GPU transform without breaking the fourth wall or moving the cursor early (unless `optionId: "park_cursor"`). |
+| `dockRadio` | `pauseBeforeMs`, `pauseAfterMs`, `atMs` | Programmatically docks the TX16S PiP (`window.__slaprfRadioOverlay.dock()`) back into its configured corner without breaking the fourth wall. |
+| `setRadioArmed` | `value` (`"true"` / `"false"`), `atMs`, `pauseAfterMs` | Arms or disarms the simulated EdgeTX radio (parking the cursor off-bezel when arming so live HUD stats stay unobstructed, and sending CRSF `0x4C` `PILOT_ARM_STATE`). Always use this instead of clicking `[data-testid="etx-A-arm"]`. |
+| `waitRadioLaps` | `optionId` (pilot `slotIndex`, e.g. `"7"`), `ms` (target lap count, e.g. `3`), `pauseAfterMs` | Waits until the active practice session records `ms` valid laps for `optionId`, immediately restores `/v1/sim` to `1x` so no extra lap fires, and awaits `window.__slaprfRadioAudioChain` (`__slaprfSpokenLapCount >= ms`) so all spoken radio lap callouts finish cleanly. |
+| `showLinkCallout` | `url`, `value` (subtitle), `atMs`, `pauseAfterMs` | Fades to `#05070c` black with the `https://slaprf.link` callout large and centered (`scale(1.62)`) while pre-warming `/link/` onto Color TX16S `Resuming Session` underneath. |
+| `revealLinkSimulator` | `atMs`, `pauseAfterMs` | Fades the pre-warmed `/link/` iframe in underneath while gliding the `https://slaprf.link` callout badge smoothly to the bottom-right corner. |
+| `radioType` | `value`, `confirm`, `typeDelayMs` (`210`), `optionId` (`"clear"`) | Taps each character on the EdgeTX Lua on-screen keyboard (`KEY_<ch>` / `KB_SPACE`), auto-cycling `KB_CAPS` (`abc` / `ABC` / `#+=`) when needed, and taps `KB_SUBMIT` when `confirm: true`. |
+| `setRadioCorner` | `value` (`"bottom-right"`, `"bottom-left"`, `"top-right"`) | Slides the docked TX16S PiP to a different screen corner. |
+| `switchRadio` | `value` (script), `optionId` (UID), `selector` (label) | Reconfigures the mounted TX16S PiP overlay mid-video to a different `.lua` script or pilot UID. |
 | `waitVisible` | `selector`, `ms` (`45000`), `pauseAfterMs` | Waits until `selector` is visible (up to `ms` timeout) before continuing. |
 | `goto` / `wait` | `url` / `ms` | Navigates to URL or sleeps `ms` milliseconds. |
 

@@ -1,0 +1,644 @@
+{
+  "id": "slaprf-link-practice-director",
+  "title": "SlapRF Link: Practice Director & Live Signals",
+  "category": "slaprf-link",
+  "categoryLabel": "SlapRF Link",
+  "tryHash": "#/radio-link",
+  "tryLabel": "Open SlapRF Link",
+  "summary": "Grant Practice Director access to a pilot in SlapRF, then follow that director on an EdgeTX radio controlling live practice runs, reassigning Raceband channels, inspecting live 5.8 GHz Start-gate RSSI in Signals, switching between Director and Pilot views, and viewing connected radios on the timing computer.",
+  "youtubeVideoId": "-xfSS7OcnUk",
+  "outputFile": "slaprf-link-practice-director-tutorial.mp4",
+  "thumbnailFile": "slaprf-link-practice-director-thumbnail.png",
+  "introTitle": "SlapRF Link:\nPractice Director",
+  "introNarration": "In this tutorial, we will grant Practice Director access to a pilot in SlapRF, and then follow that director running a {live|lyve} practice session from an EdgeTX radio.",
+  "durationSec": 182,
+  "durationLabel": "3:02",
+  "maxDurationSec": 360,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 6,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "radioOverlay": {
+    "script": "SlapRF.lua",
+    "uid": "3A14015B7B4D",
+    "label": "TX16S · Practice Director",
+    "modelName": "DD OZR-5X",
+    "corner": "bottom-left",
+    "initialState": "docked",
+    "bootToHome": true,
+    "linkOffline": true
+  },
+  "preSetup": {
+    "localStorage": {
+      "gate-timer.announcer": {
+        "enabled": false,
+        "keepScreenAwake": true,
+        "qualifierLapCallouts": false,
+        "raceLapCallouts": false,
+        "rate": 1,
+        "testPhrase": "",
+        "voiceURI": "piper:en_US-lessac-medium",
+        "volume": 0.95
+      }
+    },
+    "apiCalls": [
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/1",
+        "body": {
+          "band": 1,
+          "callsign": "FAERRY",
+          "channel": 1,
+          "elrsGogglesUid": "3A14015B7B4D",
+          "elrsRadioUid": "3A14015B7B4D",
+          "enabled": true,
+          "enterThreshold": -58,
+          "exitThreshold": -68
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/v1/radio-link/config",
+        "body": {
+          "enabled": true
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions",
+        "body": {
+          "name": "Club Practice"
+        },
+        "saveAs": "prac"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}/pilots",
+        "body": {
+          "slotIndex": 1
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}/pilots",
+        "body": {
+          "slotIndex": 2
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}/pilots",
+        "body": {
+          "slotIndex": 3
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/practice/sessions/{{prac.practiceState.selectedSessionId}}:start",
+        "body": {}
+      }
+    ],
+    "startHash": "#/pilots"
+  },
+  "steps": [
+    {
+      "id": "assign-practice-director-role",
+      "startSec": 13,
+      "badge": "STEP 1 · GRANT PRACTICE DIRECTOR ROLE",
+      "caption": "On the timing computer, open a pilot's SlapRF Link settings in Pilots and enable Director access",
+      "narration": "On the timing computer in Pilots, open the pilot's SlapRF Link settings, switch to Roles, and turn on Director access for the practice session.",
+      "beats": [
+        {
+          "stageDirection": "On #/pilots as the event host, click the first pilot's SlapRF Link icon after narration.",
+          "narration": "Starting on the timing computer in Pilots, the host opens SlapRF Link on the pilot who will direct practice.",
+          "actionTiming": "after_narration",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "form.slot-row[data-pilot=\"1\"] button[data-open-pilot-elrs=\"1\"]",
+              "glideMs": 500,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open the Roles tab and toggle Club Practice Director to On after narration.",
+          "narration": "Under Roles, turn on Director access for the practice session.",
+          "actionTiming": "after_narration",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-elrs-tab=\"roles\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "click",
+              "selector": "button[data-elrs-event-dir$=\":true\"]",
+              "glideMs": 400,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 320
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Save while explaining director permissions, then click Save after speech ends.",
+          "narration": "Click Save so that pilot's paired radio receives Practice Director controls.",
+          "actionTiming": "after_narration",
+          "holdMs": 860,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-elrs-save]",
+              "glideMs": 420,
+              "pauseAfterMs": 380
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "open-practice-as-director-on-radio",
+      "startSec": 34,
+      "badge": "STEP 2 · PRACTICE DIRECTOR ON THE RADIO",
+      "caption": "Follow the Practice Director on the flight line launching SlapRF Link and opening the session",
+      "narration": "Follow the Practice Director on the flight line pressing the {SYS|system} button, launching SlapRF Link, and opening the practice session.",
+      "beats": [
+        {
+          "stageDirection": "Introduce the Practice Director persona on the flight line first, and bring up their TX16S right as the narrator finishes saying bring up their EdgeTX radio (zero premature cursor movement).",
+          "narration": "Now let's follow that Practice Director out to the flight line, and bring up their EdgeTX radio.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "expandRadio",
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Press SYS to open EdgeTX Tools and tap SlapRF Link after speech ends.",
+          "narration": "The director presses the {SYS|system} button to open Tools, and launches SlapRF Link.",
+          "actionTiming": "after_narration",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-sys\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"TOOL_SlapRF.lua\"]",
+              "glideMs": 420,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_ROW_2\"]",
+              "ms": 8000,
+              "pauseAfterMs": 300
+            }
+          ]
+        },
+        {
+          "stageDirection": "Enter the Wi-Fi list, scroll onto saved SlapRF-Field (WIFI_ROW_2) so its yellow selection highlight is clearly visible, and press Enter to connect so CONNECTING TO WI-FI transitions visibly into WI-FI CONNECTED.",
+          "narration": "First, the director selects the saved local Wi-Fi network from the list to connect.",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-enter\"]",
+              "atMs": 850,
+              "glideMs": 420,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-next\"]",
+              "atMs": 1750,
+              "glideMs": 240,
+              "pauseAfterMs": 850
+            },
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-enter\"]",
+              "atMs": 3400,
+              "glideMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "On WI-FI CONNECTED, pre-hover Continue (WIFI_CONTINUE) and tap after narration to advance to SlapRF Server Connected.",
+          "narration": "Once the Wi-Fi connection is established, the director taps Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 540,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_CONTINUE\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DISCOVER_CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "On SLAPRF SERVER CONNECTED showing all three connection checks green, pre-hover Continue (DISCOVER_CONTINUE) and tap after narration.",
+          "narration": "Next, the radio confirms the connection to the SlapRF server, and the director taps Continue again.",
+          "actionTiming": "after_narration",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DISCOVER_CONTINUE\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "Tap CONTINUE on Step 2 paired profile after narration.",
+          "narration": "With their profile already paired, the director taps Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONTINUE\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"EV_1\"]",
+              "ms": 6000,
+              "pauseAfterMs": 180
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Select event (3/3) showing the DIRECTOR pill, tap Club Practice (EV_1) and tap OPEN PRACTICE (DET_OPEN) after narration.",
+          "narration": "The event list displays the Director badge. The director selects the session and taps Open Practice.",
+          "actionTiming": "after_narration",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"EV_1\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DET_OPEN\"]",
+              "ms": 4000,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DET_OPEN\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run-control-channels-live-signals-and-role-switch",
+      "startSec": 85,
+      "badge": "STEP 3 · RUN CONTROL, CHANNELS & LIVE SIGNALS",
+      "caption": "Monitor live pilot tiles on Run, reassign Raceband channels, inspect 5.8 GHz Start-gate RSSI, and flip to Pilot view",
+      "narration": "Monitor live pilot tiles on Run, reassign a pilot's Raceband channel in Pilots, inspect live 5.8 GHz Start-gate RSSI in Signals, and flip between Director and Pilot views.",
+      "beats": [
+        {
+          "stageDirection": "On Practice Director Main Menu Carousel, open Run (MENU_RUN) and smoothly hover over PAUSE (TOGGLE_RUN) and CLEAR (CLEAR) in sync with the narrator without clicking them, holding on Run.",
+          "narration": "From the menu, opening Run displays every active pilot's last lap and personal best, along with header controls to pause or resume timing and clear laps from the flight line.",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_RUN\"]",
+              "ms": 6000,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_RUN\"]",
+              "atMs": 550,
+              "glideMs": 440,
+              "pauseAfterMs": 600
+            },
+            {
+              "type": "hover",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"TOGGLE_RUN\"]",
+              "atMs": 5300,
+              "glideMs": 480,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CLEAR\"]",
+              "atMs": 7400,
+              "glideMs": 420,
+              "pauseAfterMs": 480
+            }
+          ]
+        },
+        {
+          "stageDirection": "Start moving the cursor and clicking Back right as the narrator says returns to the menu, then open Pilots (MENU_PILOTS) on opens Pilots.",
+          "narration": "Next, to move a pilot onto a clean frequency, the director returns to the menu and opens Pilots.",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "atMs": 2700,
+              "glideMs": 380,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_PILOTS\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 460
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"PILOT_CH_2\"]",
+              "ms": 5000,
+              "pauseAfterMs": 180
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click MeWo's R3 channel badge (PILOT_CH_2) timed so the channel switcher opens right as the narrator says opens the channel switcher.",
+          "narration": "Tapping a pilot's channel badge opens the channel switcher, where as the director you can switch the channel any pilot is on.",
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"PILOT_CH_2\"]",
+              "atMs": 1400,
+              "glideMs": 440,
+              "pauseAfterMs": 480
+            }
+          ]
+        },
+        {
+          "stageDirection": "Assign R4 (ASSIGN_R4) to MeWo in sync with speech, then move the cursor left onto MeWo's callsign so the updated R4 badge on the right is completely unobstructed.",
+          "narration": "For example, let's switch {MeWo|Mee Woh} to {R4|R four}.",
+          "holdMs": 1050,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"ASSIGN_R4\"]",
+              "atMs": 1350,
+              "glideMs": 420,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "hover",
+              "selector": "[data-testid=\"etx-A-canvas\"]",
+              "optionId": "lcd:125,118",
+              "glideMs": 360,
+              "pauseAfterMs": 1150
+            }
+          ]
+        },
+        {
+          "stageDirection": "Brief spoken lead-in before navigating to Signals, setting simulation speed back to 1x real time.",
+          "narration": "Next, let's see how a Practice Director can inspect {live|lyve} 5.8 gigahertz signals.",
+          "holdMs": 220,
+          "actions": [
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "running": true,
+                "speedMultiplier": 1
+              }
+            }
+          ]
+        },
+        {
+          "stageDirection": "Start clicking Back immediately as the narrator says Returning to the menu, then scroll to Signals (CAR_DOT_6) and open Signals (MENU_SIGNALS) while speaking.",
+          "narration": "Returning to the menu, the director scrolls to Signals and opens it.",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "atMs": 150,
+              "glideMs": 380,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CAR_DOT_6\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_SIGNALS\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 650
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hold at 1x normal simulation speed on the multi-pilot Signals RSSI bar chart with clean -58 dBm Enter and -68 dBm Exit thresholds while FAERRY and MeWo fly through the start gate.",
+          "narration": "On the Signals screen, each bar displays the {live|lyve} start-gate RSSI level for the pilots currently flying on track, plotted against the Enter and Exit thresholds.",
+          "holdMs": 1100,
+          "actions": [
+            {
+              "type": "apiCall",
+              "method": "POST",
+              "path": "/v1/sim/pilots/1:action",
+              "body": {
+                "action": "launch"
+              },
+              "atMs": 200
+            },
+            {
+              "type": "apiCall",
+              "method": "POST",
+              "path": "/v1/sim/pilots/2:action",
+              "body": {
+                "action": "launch"
+              },
+              "atMs": 2400
+            },
+            {
+              "type": "wait",
+              "ms": 1400
+            }
+          ]
+        },
+        {
+          "stageDirection": "Tap FAERRY's RSSI bar (SIG_BAR_1), move the cursor clear of the plot, and hold at 1x speed while FAERRY flies passes through the start gate so clear RSSI peaks sweep across the -58 dBm Enter and -68 dBm Exit lines.",
+          "narration": "Tapping any pilot's bar dives into their {live|lyve} RSSI graph over time, where you can watch each gate-crossing peak rise above the Enter threshold and drop cleanly below Exit.",
+          "holdMs": 1600,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"SIG_BAR_1\"]",
+              "atMs": 550,
+              "glideMs": 440,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "hover",
+              "selector": "[data-testid=\"etx-A-canvas\"]",
+              "optionId": "lcd:445,252",
+              "glideMs": 320
+            },
+            {
+              "type": "apiCall",
+              "method": "POST",
+              "path": "/v1/sim/pilots/1:action",
+              "body": {
+                "action": "launch"
+              },
+              "atMs": 1200
+            },
+            {
+              "type": "apiCall",
+              "method": "POST",
+              "path": "/v1/sim/pilots/1:action",
+              "body": {
+                "action": "launch"
+              },
+              "atMs": 6400
+            },
+            {
+              "type": "wait",
+              "ms": 2200
+            }
+          ]
+        },
+        {
+          "stageDirection": "Frame the practical scenario where the director wants to fly some laps themselves, clicking Back twice back to the main menu right as the narrator says go back to the main menu.",
+          "narration": "Now suppose as the director, you want to fly some laps yourself and monitor them. To do that, let's go back to the main menu.",
+          "holdMs": 420,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "atMs": 4600,
+              "glideMs": 380,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "glideMs": 260,
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click the Pilot toggle (ROLE_PILOT) in sync with clicking on the Pilot toggle to load the pilot's view, then visibly glide left onto Dir (ROLE_DIR) to switch back to director controls.",
+          "narration": "From here, we can switch roles by clicking on the Pilot toggle to load the pilot's view, and tap {Dir|Director} anytime to switch right back to director controls.",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"ROLE_PILOT\"]",
+              "atMs": 2100,
+              "glideMs": 440,
+              "pauseAfterMs": 1800
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"ROLE_DIR\"]",
+              "atMs": 6200,
+              "glideMs": 440,
+              "pauseAfterMs": 800
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fleet-workspace-and-synced-practice",
+      "startSec": 167,
+      "badge": "STEP 4 · TIMING COMPUTER FLEET & SYNCED PRACTICE",
+      "caption": "Look back at the timing computer to inspect connected radios in Radio Link and verify synced channel assignments",
+      "narration": "Look back at the timing computer to inspect online radios in Radio Link and verify that channel assignments stayed synced in Practice.",
+      "beats": [
+        {
+          "stageDirection": "Dock the radio into the bottom-left sidebar pocket to shift perspective back to the timing computer, and click Radio Link in the left sidebar (#/radio-link) showing the connected director radio with Buzz and Message actions.",
+          "narration": "Meanwhile, back on the timing computer, Radio Link in the sidebar lists every connected radio with Buzz and Message controls.",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "dockRadio",
+              "atMs": 500,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "a[data-route=\"radio-link\"]",
+              "atMs": 1400,
+              "glideMs": 500,
+              "pauseAfterMs": 1400
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Practice in the sidebar, open Club Practice, and move the cursor right onto MeWo's R4 · 5769 MHz channel row in sync with narration.",
+          "narration": "And back in Practice, {MeWo|Mee Woh}'s channel is already updated to {R4|R four}.",
+          "holdMs": 1050,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"practice\"]",
+              "atMs": 300,
+              "glideMs": 480,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"open-session\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 340
+            },
+            {
+              "type": "hover",
+              "selector": "tr[data-pilot=\"2\"] .pilot-meta",
+              "glideMs": 520,
+              "pauseAfterMs": 1000
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

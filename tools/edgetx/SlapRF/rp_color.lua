@@ -24,6 +24,8 @@ local CMD_BP_WIFI_JOIN_MAN = 0x05
 local CMD_BP_WIFI_FORGET   = 0x06
 local CMD_BP_SET_AUTH      = 0x07
 local CMD_BP_SET_SERVER_IP = 0x08
+local CMD_BP_STOP_AP       = 0x0D
+local CMD_BP_START_AP      = 0x0E
 local CMD_PILOT_CLAIM      = 0x40
 local CMD_PILOT_UNBIND     = 0x41
 local CMD_PILOT_READY      = 0x42
@@ -95,6 +97,7 @@ local lastServerTick = 0
 local lastBpTick = 0
 local bpWifiState = 0
 local bpIp = "0.0.0.0"
+local bpMdns = ""
 local bpSsid = ""
 local bpFlags = 0
 local bpServerIp = ""
@@ -139,6 +142,7 @@ local me = {
   ready = false,
   isOpenQual = false,
   heatRunning = false,
+  heatCountdown = false,
   eStop = false,
   slot = 0,
   ch = "R1",
@@ -244,7 +248,7 @@ local function isDiscoveringInitial()
 end
 
 local function isOfflineOverlayActive(now)
-  if wifiMgr.open then return false end
+  if wifiMgr.open or bpWifiState == 2 then return false end
   if not hasEverConnected then return false end
   return not isLinkOnline(now)
 end
@@ -364,7 +368,21 @@ local function activePageId()
     local pg = nextQueueTarget(tab == 5, false)
     return pg
   end
-  if tab == 3 then return PAGE_RACE_STATS end
+  if tab == 3 then
+    local sc = me.statScroll or 0
+    local tot = me.totalPilots or 0
+    local cache = me.statCache
+    if cache and tot > 0 then
+      local lastVis = math.min(tot - 1, sc + 4)
+      for i = sc, lastVis do
+        if not cache[i] then return PAGE_RACE_STATS end
+      end
+      for i = sc, lastVis do
+        if not (me.statFull and me.statFull[i + 1]) then return 0x21 end
+      end
+    end
+    return PAGE_RACE_STATS
+  end
   return PAGE_RACE_MAIN
 end
 
@@ -406,6 +424,9 @@ local function activeOffset()
       local lastVis = math.min(tot - 1, sc + 4)
       for i = sc, lastVis do
         if not cache[i] then return 0x80 + math.min(31, math.floor(i / 4) * 4) end
+      end
+      for i = sc, lastVis do
+        if not (me.statFull and me.statFull[i + 1]) then return math.min(31, math.floor(i / 4) * 4) end
       end
       local ahead = (math.floor(lastVis / 4) + 1) * 4
       if ahead < tot and not cache[ahead] then
@@ -462,6 +483,10 @@ end
 
 local function openWifiManager(triggerScan)
   wifiMgr.open = true
+  wifiMgr.moreOpen = false
+  wifiMgr.portalOpen = false
+  wifiMgr.qrOpen = false
+  wifiMgr.qrMat = nil
   wifiMgr.offset = 0
   wifiMgr.listActive = false
   wifiMgr.autoClose = false
@@ -621,9 +646,12 @@ local function parseMainPage(d)
     return
   end
   if not me.claimFromSignIn then claimMode = false end
+  handleAck(d[9] or 0)
   local fl = d[5] or 0
   me.seated = bit32.btest(fl, 0x01)
-  me.ready = bit32.btest(fl, 0x02)
+  if not (txRetry and txRetry.cmd == CMD_PILOT_READY and txRetry.a1 == 1) then
+    me.ready = bit32.btest(fl, 0x02)
+  end
   me.isOpenQual = bit32.btest(fl, 0x04)
   me.heatRunning = bit32.btest(fl, 0x08)
   me.eStop = bit32.btest(fl, 0x10)
@@ -636,7 +664,6 @@ local function parseMainPage(d)
   me.ch = decodeCh(rawBc)
 
   local aSeq = d[8] or 0
-  handleAck(d[9] or 0)
   me.alertType = d[10] or 0
   if lastAlertSeq >= 0 and aSeq ~= lastAlertSeq then
     alertFlashUntil = getTime() + 450
@@ -671,6 +698,7 @@ local function parseMainPage(d)
   me.seatFinished  = bit32.btest(extFl, 0x08)
   me.isQualifier   = bit32.btest(extFl, 0x10) or me.isOpenQual
   me.eliminated    = bit32.btest(extFl, 0x20)
+  me.heatCountdown = bit32.btest(extFl, 0x40)
   me.heatPos = d[51] or 0
   me.heatPilots = d[52] or 0
   local lapAnnounced = false
@@ -863,14 +891,15 @@ local function parseStatsPage(d)
   handleAck(d[9] or 0)
   local prevTot = me.totalPilots or 0
   me.totalPilots = d[10] or 0
-  if not me.statCache or me.totalPilots ~= prevTot then me.statCache = {} end
+  if not me.statCache or me.totalPilots ~= prevTot then me.statCache, me.statFull = {}, {} end
+  me.statFull = me.statFull or {}
   local cB0, cB1 = d[55] or 0, d[56] or 0
   for i = 1, 4 do
     local base = 11 + (i - 1) * 11
     local rf = d[base] or 0
     local isMe = bit32.btest(rf, 0x80)
     local rk = bit32.band(rf, 0x7F)
-    local nm = readAscii(d, base + 1, 6)
+    local nm = me.statFull[rk] or readAscii(d, base + 1, 6)
     local mCs = (d[base + 7] or 0) + (d[base + 8] or 0) * 256
     local pCs = (d[base + 9] or 0) + (d[base + 10] or 0) * 256
     local cb = (i <= 2) and cB0 or cB1
@@ -951,7 +980,11 @@ local function handleBpAck(ack)
 end
 
 local function parseBpLinkPage(d, now)
+  local prevWifiState = bpWifiState
   bpWifiState = d[5] or 0
+  if (prevWifiState == 2) ~= (bpWifiState == 2) then
+    focusIdx = 0; modal = nil; errModal = nil; uiDirty = true
+  end
   bpIp = string.format("%d.%d.%d.%d", d[7] or 0, d[8] or 0, d[9] or 0, d[10] or 0)
   if #d >= 16 then
     bpFlags = d[11] or 0
@@ -968,6 +1001,9 @@ local function parseBpLinkPage(d, now)
     bpServerIp = (sip ~= "0.0.0.0") and sip or ""
     local sp = (d[37] or 0) + (d[38] or 0) * 256
     if sp > 0 then bpServerPort = sp end
+  end
+  if #d >= 49 and (d[49] or 0) == 0xA5 then
+    bpMdns = string.format("slaprf-link-%02x%02x.local", d[47] or 0, d[48] or 0)
   end
   if wifiMgr.open and wifiMgr.joinPhase == 1 then
     if bpWifiState == 3 and (now - (wifiMgr.joinStartTick or 0)) >= 150 then
@@ -990,7 +1026,11 @@ end
 local function parseWifiScanPage(d, now)
   if #d < 54 then return end
   lastBpTick = now
+  local prevWifiState = bpWifiState
   bpWifiState = d[5] or 0
+  if (prevWifiState == 2) ~= (bpWifiState == 2) then
+    focusIdx = 0; modal = nil; errModal = nil; uiDirty = true
+  end
   local fl = d[6] or 0
   wifiMgr.serverKnown = bit32.btest(fl, 0x01)
   wifiMgr.scanning    = bit32.btest(fl, 0x02)
@@ -1226,6 +1266,17 @@ local function pollTelemetry()
       if d[4] == PAGE_RACE_MAIN then parseMainPage(d)
       elseif d[4] == PAGE_RACE_BOARD then parseBoardPage(d)
       elseif d[4] == PAGE_RACE_STATS then me.statsSeen = true; parseStatsPage(d)
+      elseif d[4] == 0x21 and #d >= 54 then
+        handleAck(d[8] or 0); me.statFull = me.statFull or {}
+        for i = 1, math.min(4, d[6] or 0) do
+          local b = 9 + (i - 1) * 12; local rk, nm = bit32.band(d[b] or 0, 0x7F), readAscii(d, b + 1, 11)
+          if rk > 0 and nm ~= "" and nm ~= "---" then
+            me.statFull[rk] = nm
+            if me.statCache and me.statCache[rk - 1] then me.statCache[rk - 1].name = nm end
+            for j = 1, 4 do if me.stats[j] and me.stats[j].rank == rk then me.stats[j].name = nm end end
+          end
+        end
+        hasEverConnected = true; lastServerTick = now
       elseif d[4] == PAGE_CLAIM_UID then parseClaimPage(d)
       elseif d[4] == PAGE_ERROR then parseErrorPage(d)
       elseif d[4] == _P.PAGE_ADMIN_NOTICE then
@@ -1339,19 +1390,23 @@ local function pollTelemetry()
       local wpPeriod = (wifiMgr.joinPhase > 0) and 20 or 35
       if (now - lastPollTick) >= wpPeriod then
         lastPollTick = now
-        if wifiMgr.joinPhase > 0 then
-          wifiMgr.pollAlt = 1 - (wifiMgr.pollAlt or 0)
-          if wifiMgr.pollAlt == 1 then
-            pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
-          else
-            pushCRSF(0, CMD_POLL, PAGE_BP_WIFI, bit32.band(wifiMgr.offset, 0x1F))
-          end
+        wifiMgr.pollAlt = 1 - (wifiMgr.pollAlt or 0)
+        if wifiMgr.pollAlt == 1 then
+          pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
         else
           pushCRSF(0, CMD_POLL, PAGE_BP_WIFI, bit32.band(wifiMgr.offset, 0x1F))
         end
       end
       return
     end
+  end
+
+  if bpWifiState == 2 then
+    if (now - lastPollTick) >= 35 then
+      lastPollTick = now
+      pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+    end
+    return
   end
 
   if txRetry then
@@ -1396,9 +1451,16 @@ local function pollTelemetry()
   end
   local flyingLive = (tab == 1 and me.raceConfirmed and not claimMode and _P.getLapAudioMode() > 0 and (me.heatRunning or isQuadArmed()))
   if flyingLive then warmPg = nil end
-  local pollPeriod = kbMode and 90 or (fastScan and 55 or (qUrgent and 6 or (flyingLive and 12 or (warmPg and 10 or 40))))
+  local pollPeriod = kbMode and 90 or (fastScan and 35 or (qUrgent and 6 or (flyingLive and 12 or (warmPg and 10 or 40))))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
+    if fastScan then
+      wifiMgr.offAlt = 1 - (wifiMgr.offAlt or 0)
+      if wifiMgr.offAlt == 1 then
+        pushCRSF(0, CMD_POLL, PAGE_BP_LINK, 0)
+        return
+      end
+    end
     local pid, rawOff
     if qPg ~= nil then
       pid, rawOff = nextQueueTarget(tab == 5, true)
@@ -1572,7 +1634,7 @@ local function getNetCtx()
       C = { BG=C_BG, SURF=C_SURF, SURF2=C_SURF2, SURF3=C_SURF3, ACT_SEC=C_ACT_SEC, BORDER=C_BORDER, BORD_HI=C_BORD_HI, BORD_SEC=C_BORD_SEC, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, ACC_BG=C_ACC_BG, ACC_BORD=C_ACC_BORD, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, WARN=C_WARN, WARN_BG=C_WARN_BG, BAD=C_BAD, BAD_BG=C_BAD_BG, BAD_BORD=C_BAD_BORD, DIS_BG=C_DIS_BG, DIS_BORD=C_DIS_BORD, DIS_TEXT=C_DIS_TEXT },
       drawBox = drawBox, drawPill = drawPill, drawDotsPill = drawDotsPill, clipStr = clipStr,
       addBtn = addBtn, addIconBtn = addIconBtn, addNavBtn = addNavBtn, addPillBtn = addPillBtn,
-      CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET,
+      CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET, CMD_BP_STOP_AP = CMD_BP_STOP_AP, CMD_BP_START_AP = CMD_BP_START_AP,
       appTitle = "SlapRF  |  Race Pilot", splashBadge = "RACE  |  PILOT", splashPillW = 156,
       srvLabel = "3. SlapRF Race Server", discoverTitle = "DISCOVERING SLAPRF SERVER", discoverSub = "Automatic LAN discovery via mDNS (_slaprf._tcp) & UDP :5489", discoverFooter = "Pilot screen opens automatically as soon as SlapRF responds  |  RTN exits",
       getButtons = function() return buttons end,
@@ -1586,7 +1648,7 @@ local function getNetCtx()
       openWifi = openWifiManager, selectWifiRow = selectWifiRow, sendBpCmd = sendBpCmd,
       onWifiStartupDone = function() me.identityConfirmed = false; me.raceConfirmed = false end,
       triggerPoll = function() lastPollTick = 0; uiDirty = true end,
-      getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
+      getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpMdns=bpMdns, bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
       getKbMeta = function(m)
         if m == "filter" then
           return { maxLen=12, title="Search or Add Pilot", pill="SEARCH", placeholder="Type part of your callsign...", submit="SEARCH", footer="Tap keys or roll wheel  |  RTN cancels" }
@@ -1625,7 +1687,7 @@ local function drawColorUI(now)
   local _ovOpen = (isOfflineOverlayActive(now) or (me.dncConfirm ~= nil) or (errModal ~= nil) or unpairConfirm)
   local _savedFocus = focusIdx
   if _ovOpen then focusIdx = 0 end
-  local _skipCarouselBg = (not wifiMgr.open and not isDiscoveringInitial() and not kbMode and not claimMode and me.identityConfirmed and me.raceConfirmed and tab == 0 and _P.getMenuStyle() == "carousel")
+  local _skipCarouselBg = (bpWifiState ~= 2 and not wifiMgr.open and not isDiscoveringInitial() and not kbMode and not claimMode and me.identityConfirmed and me.raceConfirmed and tab == 0 and _P.getMenuStyle() == "carousel")
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
   if not _skipCarouselBg then
@@ -1754,6 +1816,11 @@ local function drawColorUI(now)
         uiDirty = true
       end, "MODAL_DISMISS", true, 6, C_SURF)
     end
+  end
+
+  if bpWifiState == 2 then
+    _N.drawApMode(getNetCtx(), now)
+    return
   end
 
   if wifiMgr.open then
@@ -2172,6 +2239,7 @@ local function drawColorUI(now)
     local armedNow = isQuadArmed()
     local isReview = me.seated and me.awayHeats == 0 and me.heatInReview
     local isDone   = me.seated and me.awayHeats == 0 and me.heatConfirmed
+    local isCount  = me.seated and me.awayHeats == 0 and me.heatCountdown and not isReview and not isDone and not me.seatFinished
     local inFlight = armedNow or (me.heatRunning and me.seated and me.awayHeats == 0 and not me.seatFinished and not isReview and not isDone)
     local isUpNow  = me.seated and me.awayHeats == 0 and not isReview and not isDone and not me.seatFinished
     local isUpNext = me.seated and me.awayHeats == 1
@@ -2179,7 +2247,17 @@ local function drawColorUI(now)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, goBack, "BACK", true, 6, C_SURF)
     end
     lcd.drawText(armedNow and 14 or 50, vcenter(0, 36, FH_STD), "My Race", C_TEXT + BOLD)
-    if armedNow then
+    if isCount then
+      if armedNow then
+        local aOn = _P.getLapAudioMode() > 0
+        _P.drawBtnIcon(339, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED, C_SURF)
+      else
+        _P.addLapAudioBtn(buttons, focusIdx, 322, 5, getNetCtx().C, function(m)
+          setToast(m > 0 and "Lap Voice: ON" or "Lap Voice: OFF", 120)
+        end)
+      end
+      drawPill(362, 6, 110, 24, "COUNT " .. me.ch, C_WARN, C_WARN_BG, C_BORD_SEC, C_SURF)
+    elseif armedNow then
       local aOn = _P.getLapAudioMode() > 0
       _P.drawBtnIcon(339, 18, aOn and "megaphone" or "megaphone_off", aOn and C_TEXT or C_MUTED, C_SURF)
       drawPill(362, 6, 110, 24, "FLYING " .. me.ch, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
@@ -2222,12 +2300,13 @@ local function drawColorUI(now)
         local hn = string.match(me.heatLabel or "", "^OQ%-H(%d+)$")
         if hn then hLbl = "HEAT " .. hn end
       end
-      drawBox(8, 42, LCD_W - 16, 66, C_SURF, C_GOOD_BORD, 8)
-      lcd.drawFilledRectangle(14, 50, 3, 50, C_GOOD)
-      local topLbl = (armedNow and "IN FLIGHT  |  " or "HEAT LIVE  |  ") .. hLbl
-      lcd.drawText(24, 48, topLbl, C_GOOD + SMLSIZE)
-      local bigTxt = (me.laps > 0 and me.lastCs > 0) and fmtCs(me.lastCs) or (me.heatRunning and "GO!" or "ARMED")
-      lcd.drawText(24, 67, bigTxt, C_TEXT + DBLSIZE)
+      drawBox(8, 42, LCD_W - 16, 66, C_SURF, isCount and C_BORD_SEC or C_GOOD_BORD, 8)
+      lcd.drawFilledRectangle(14, 50, 3, 50, isCount and C_WARN or C_GOOD)
+      local topLbl = (isCount and "STARTING SOON  |  " or (armedNow and "IN FLIGHT  |  " or "HEAT LIVE  |  ")) .. hLbl
+      lcd.drawText(24, 48, topLbl, (isCount and C_WARN or C_GOOD) + SMLSIZE)
+      local cntTxt = (me.clockSec and me.clockSec > 0) and ("IN " .. tostring(me.clockSec) .. "s") or "GET READY"
+      local bigTxt = (me.laps > 0 and me.lastCs > 0) and fmtCs(me.lastCs) or (isCount and cntTxt or (me.heatRunning and "GO!" or "ARMED"))
+      lcd.drawText(24, 67, bigTxt, (isCount and C_WARN or C_TEXT) + DBLSIZE)
 
       local posStr = (me.heatPos and me.heatPos > 0)
         and string.format("P%d/%d", me.heatPos, math.max(me.heatPos, me.heatPilots or 0))
@@ -2235,10 +2314,12 @@ local function drawColorUI(now)
       local posCol = (me.heatPos == 1) and C_GOOD or C_TEXT
       lcd.drawText(LCD_W - 18, 50, posStr, posCol + RIGHT + MIDSIZE)
       local ovrPart = (me.rank and me.rank > 0) and string.format("OVR #%d/%d", me.rank, me.totalPilots) or ("VTX " .. me.ch)
-      local clkStr = (me.clockSec and me.clockSec > 0)
-        and string.format("%s  |  %d:%02d", ovrPart, math.floor(me.clockSec / 60), me.clockSec % 60)
-        or ovrPart
-      lcd.drawText(LCD_W - 18, 82, clkStr, C_GOOD + RIGHT + SMLSIZE)
+      local clkStr = isCount
+        and ((me.clockSec and me.clockSec > 0) and string.format("%s  |  T-%ds", ovrPart, me.clockSec) or ovrPart)
+        or ((me.clockSec and me.clockSec > 0)
+          and string.format("%s  |  %d:%02d", ovrPart, math.floor(me.clockSec / 60), me.clockSec % 60)
+          or ovrPart)
+      lcd.drawText(LCD_W - 18, 82, clkStr, (isCount and C_WARN or C_GOOD) + RIGHT + SMLSIZE)
 
       local lapStr = (me.targetLaps and me.targetLaps > 0)
         and string.format("%d / %d", me.laps or 0, me.targetLaps)
@@ -2256,12 +2337,17 @@ local function drawColorUI(now)
       end
 
       if armedNow then
-        _P.drawFlightLockBanner(8, 183, 464, 56, getNetCtx().C, false, "SCREEN LOCKED  -  IN FLIGHT", "Disarm CH5 to unlock controls")
+        _P.drawFlightLockBanner(8, 183, 464, 56, getNetCtx().C, false, "SCREEN LOCKED  -  IN FLIGHT", "Disarm to unlock controls")
+      elseif isCount then
+        drawBox(8, 183, 464, 56, C_WARN_BG, C_BORD_SEC, 8)
+        lcd.drawFilledRectangle(14, 191, 3, 40, C_WARN)
+        lcd.drawText(26, 193, "STARTING SOON  -  ARM ON PAD", C_WARN + BOLD)
+        lcd.drawText(26, 215, "Wait for the start tone to launch", C_TEXT2 + SMLSIZE)
       else
         drawBox(8, 183, 464, 56, C_GOOD_BG, C_GOOD_BORD, 8)
         lcd.drawFilledRectangle(14, 191, 3, 40, C_GOOD)
         lcd.drawText(26, 193, "HEAT IN PROGRESS  -  ARM TO FLY", C_GOOD + BOLD)
-        lcd.drawText(26, 215, "Controls automatically lock when CH5 is armed", C_TEXT2 + SMLSIZE)
+        lcd.drawText(26, 215, "Controls automatically lock when armed", C_TEXT2 + SMLSIZE)
       end
     else
     -- Glanceable color coding on My Race:
@@ -2337,7 +2423,10 @@ local function drawColorUI(now)
     if isUpNow then
       -- Heat is staged right now (both bracket & qualifier): pilot marks READY UP -> READY (STAGED)
       addIconBtn(8, 183, 228, 56, me.ready and "READY (STAGED)" or "READY UP", "check", me.ready and C_GOOD or C_ACCENT, me.ready and C_GOOD_BG or C_SURF2, C_TEXT, me.ready and C_GOOD_BORD or C_BORD_HI, function()
-        sendCmd(CMD_PILOT_READY, me.ready and 2 or 1, 1, me.ready and "Cleared Ready" or "Marked Ready!")
+        local nextReady = not me.ready
+        me.ready = nextReady
+        uiDirty = true
+        sendCmd(CMD_PILOT_READY, nextReady and 1 or 2, 1, nextReady and "Marked Ready!" or "Cleared Ready")
       end, "READY UP", false)
     elseif me.isOpenQual then
       -- Open Qualifier (not staged yet): QUEUE UP puts you in the next open heat; tapping again leaves the queue.
@@ -2464,6 +2553,12 @@ local function drawColorUI(now)
         listRefocus = nil
       end
 
+      local myCol, myBg, myBord = C_ACCENT, C_ACC_BG, C_ACC_BORD
+      if _P.pilotTint and me.slot and me.slot > 0 then
+        local pFg, pBg, pBd = _P.pilotTint(me.slot)
+        if pFg and pFg ~= 0 then myCol, myBg, myBord = pFg, pBg, pBd end
+      end
+
       for h = 1, math.min(visRows, tot - q.scroll) do
         local rel = q.scroll + h - 1
         local row = q.rows[rel]
@@ -2473,10 +2568,10 @@ local function drawColorUI(now)
         local isCur = (rel == q.curRel)
         local isMine = (rel == q.myRel)
         local isDone = (st == 4 or st == 5 or st == 7)
-        local isStagedOrLive = (isCur or isLive)
+        local isStagedOrLive = (isCur or isLive) and (not isDone)
         local showDone = isDone and (not isStagedOrLive)
-        local lblBg = showDone and C_DIS_BG or ((isStagedOrLive or isMine) and C_GOOD_BG or C_SURF)
-        local lblCol = isStagedOrLive and C_TEXT or (showDone and C_DIS_TEXT or (isMine and C_GOOD or C_TEXT2))
+        local lblBg = showDone and C_DIS_BG or (isStagedOrLive and C_GOOD_BG or C_SURF)
+        local lblCol = isStagedOrLive and C_TEXT or (showDone and C_DIS_TEXT or (isMine and myCol or C_TEXT2))
         lcd.drawFilledRectangle(8, ry, 68, 24, lblBg)
         if inQueue and rel == q.selRow then
           lcd.drawFilledRectangle(8, ry + 3, 3, 18, C_ACCENT)
@@ -2496,11 +2591,12 @@ local function drawColorUI(now)
           local fg = showDone and C_DIS_TEXT or (isStagedOrLive and C_TEXT or C_MUTED)
           local bord = showDone and C_DIS_BORD or C_BORDER
           local canTap = false
+          local isMineCell = (seat and seat.mine == true)
           if seat then
-            if seat.mine then
+            if isMineCell then
               txt = (seat.fullName and seat.fullName ~= "" and not isOQ) and clipStr(seat.fullName, 10) or "YOU"
               if not showDone then
-                bg, fg, bord = C_GOOD_BG, (isStagedOrLive and C_TEXT or C_GOOD), C_GOOD_BORD
+                bg, fg, bord = myBg, C_TEXT, myBord
               end
               canTap = isOQ and row.joinable
             elseif seat.kind == 0 then
@@ -2521,7 +2617,7 @@ local function drawColorUI(now)
           if canTap then
             local refLbl = row.lbl
             local seatNum = ch
-            local wasMine = seat.mine
+            local wasMine = isMineCell
             local disp = heatDisp(refLbl)
             local inThisRow = inQueueRow and (rel == q.editRow)
             if inThisRow and listEnterFocus and me.qCellFirstBtn == 0 then
@@ -2531,8 +2627,14 @@ local function drawColorUI(now)
             local bIdx = #buttons + 1
             local function paintFlatCell(foc)
               lcd.drawFilledRectangle(cx, ry, colW, 24, bg)
-              if foc then lcd.drawFilledRectangle(cx, ry + 3, 3, 18, C_ACCENT) end
-              lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), txt, (foc and C_ACCENT or fg) + CENTER + SMLSIZE)
+              if wasMine and not showDone then
+                lcd.drawRectangle(cx, ry, colW, 24, foc and C_ACCENT or bord)
+                _P.drawPilotBar(cx + 4, ry + 5, 14, myCol)
+                lcd.drawText(cx + 3 + math.floor((colW - 3) / 2), vcenter(ry, 24, FH_SML), txt, (foc and C_ACCENT or fg) + CENTER + SMLSIZE)
+              else
+                if foc then lcd.drawFilledRectangle(cx, ry + 3, 3, 18, C_ACCENT) end
+                lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), txt, (foc and C_ACCENT or fg) + CENTER + SMLSIZE)
+              end
             end
             buttons[bIdx] = {
               x = cx, y = ry, w = colW, h = 24,
@@ -2554,12 +2656,21 @@ local function drawColorUI(now)
                   seat.fullName = (me.name ~= "" and me.name ~= "---") and me.name or me.boundName
                   q.queued = true
                   q.myRel = rel
+                  me.seated = true
+                  me.qQueued = true
+                  me.ready = false
+                  me.heatLabel = refLbl
+                  if seat.ch and seat.ch ~= "" then me.ch = seat.ch end
+                  me.awayHeats = (q.curRel ~= 255 and rel >= q.curRel) and (rel - q.curRel) or rel
                 else
                   seat.mine = false
                   seat.kind = 1
                   seat.fullName = nil
                   q.queued = false
                   q.myRel = 255
+                  me.seated = false
+                  me.qQueued = false
+                  me.ready = false
                 end
                 if listActive == "queue_row" then
                   listActive = "queue"
@@ -2577,10 +2688,13 @@ local function drawColorUI(now)
             paintFlatCell(inThisRow and focusIdx == bIdx)
           else
             lcd.drawFilledRectangle(cx, ry, colW, 24, bg)
-            local hasPilotBar = seat and (seat.mine or seat.kind == 0) and txt ~= "--"
+            if isMineCell and not showDone then
+              lcd.drawRectangle(cx, ry, colW, 24, bord)
+            end
+            local hasPilotBar = seat and (isMineCell or seat.kind == 0) and txt ~= "--"
             if hasPilotBar then
-              local barSlot = (seat.mine and me.slot and me.slot > 0) and me.slot or ch
-              _P.drawPilotBar(cx + 4, ry + 5, 14, _P.pilotColor(barSlot))
+              local barSlot = (isMineCell and me.slot and me.slot > 0) and me.slot or ch
+              _P.drawPilotBar(cx + 4, ry + 5, 14, isMineCell and myCol or _P.pilotColor(barSlot))
               lcd.drawText(cx + 3 + math.floor((colW - 3) / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(txt, colW - 12, SMLSIZE, false), fg + CENTER + SMLSIZE)
             else
               lcd.drawText(cx + math.floor(colW / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(txt, colW - 6, SMLSIZE, false), fg + CENTER + SMLSIZE)
@@ -2618,6 +2732,10 @@ local function drawColorUI(now)
     local function jumpTo(rel)
       if rel and rel ~= 255 then
         q.scroll = math.max(0, math.min(maxSc, rel - 1))
+        q.selRow = rel
+        q.editRow = nil
+        listActive = "queue"
+        focusIdx = 0
         lastPollTick = 0
       end
     end
@@ -2708,7 +2826,7 @@ local function drawColorUI(now)
 
   local armedFoot = isQuadArmed()
   local msg = (toastMsg ~= "" and now < toastUntil) and toastMsg
-    or (armedFoot and "LOCKED (CH5 ARMED)  |  Disarm to unlock touchscreen & keys")
+    or (armedFoot and "LOCKED (ARMED)  |  Disarm to unlock touchscreen & keys")
     or ((tab == 2 or tab == 5) and listActive == "queue_row" and "Wheel: pick seat  |  ENTER: join/leave  |  RTN: back to heats")
     or ((tab == 2 or tab == 5) and listActive == "queue" and (activeQ().isOQ and "Wheel: select heat  |  ENTER: pick seat  |  RTN: exit list" or "Wheel: scroll heats  |  RTN: exit list"))
     or (tab == 2 and (not me.q.isOQ and "Heats are assigned by the Race Director  |  Scroll to browse"
@@ -2724,11 +2842,14 @@ end
 
 local function handleEvents(event, touch)
   local now = getTime()
+  if bpWifiState == 2 then
+    return _N.handleApEvent(getNetCtx(), event, touch)
+  end
   if isQuadArmed() and not isOfflineOverlayActive(now) then
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
       or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
     if isTap or event == EVT_VIRTUAL_ENTER or event == EVT_VIRTUAL_EXIT then
-      setToast("SCREEN LOCKED - Disarm CH5 to unlock", 120)
+      setToast("SCREEN LOCKED - Disarm to unlock", 120)
     end
     return false
   end
@@ -3190,9 +3311,9 @@ local function init(opts)
   if IS_COLOR then
     C_BG        = rgb(8, 8, 10)
     C_SURF      = rgb(16, 16, 18)
-    C_SURF2     = rgb(24, 24, 27)
+    C_SURF2     = rgb(32, 32, 35)
     C_SURF3     = rgb(40, 40, 43)
-    C_ACT_SEC   = rgb(24, 24, 27)
+    C_ACT_SEC   = rgb(32, 32, 35)
     C_BORDER    = rgb(48, 48, 52)
     C_BORD_HI   = rgb(80, 80, 85)
     C_BORD_SEC  = rgb(80, 80, 85)
@@ -3207,12 +3328,12 @@ local function init(opts)
     C_GOOD_BG   = rgb(18, 42, 30)
     C_GOOD_BORD = rgb(32, 118, 70)
     C_WARN      = rgb(255, 165, 2)
-    C_WARN_BG   = rgb(24, 24, 27)
+    C_WARN_BG   = rgb(46, 35, 16)
     C_BAD       = rgb(255, 82, 82)
     C_BAD_BG    = rgb(48, 20, 22)
     C_BAD_BORD  = rgb(132, 46, 52)
     C_DIS_BG    = rgb(16, 16, 18)
-    C_DIS_BORD  = rgb(24, 24, 27)
+    C_DIS_BORD  = rgb(32, 32, 35)
     C_DIS_TEXT  = rgb(72, 74, 78)
     C_SEM.revFg = rgb(125, 211, 252)
     C_SEM.revBg = rgb(18, 36, 48)
@@ -3239,6 +3360,13 @@ local function init(opts)
   lastPollTick = 0
   lastDrawTick = -100
   uiDirty = true
+  if opts then
+    if opts.bpMdns and opts.bpMdns ~= "" then bpMdns = opts.bpMdns end
+    if opts.bpIp and opts.bpIp ~= "" then bpIp = opts.bpIp end
+    if opts.bpSsid and opts.bpSsid ~= "" then bpSsid = opts.bpSsid end
+    if opts.bpWifiState ~= nil then bpWifiState = opts.bpWifiState end
+    if opts.bpServerIp and opts.bpServerIp ~= "" then bpServerIp = opts.bpServerIp end
+  end
   unifiedMode = (opts and opts.unified) and true or false
   canDirect = (opts and opts.canDirect) and true or false
   if opts and opts.resetCaches then
@@ -3339,6 +3467,7 @@ local function run(event, touch)
     if swAct then uiDirty = true end
   end
   local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
+  if event == 0 and wifiMgr.portalOpen and wifiMgr._qrWarm then _N.warmPortalQr(wifiMgr) end
   if toastOn ~= (wifiMgr.wasToastOn == true) then
     wifiMgr.wasToastOn = toastOn
     uiDirty = true

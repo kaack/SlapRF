@@ -20,7 +20,8 @@ test("boot_color shows Backpack AP Mode screen when bpWifiState == 2 and sends C
   assertContains(drawn, "SlapRF Link B607", "should show unique SoftAP SSID")
   assertContains(drawn, "slaprflink", "should show SoftAP password")
   assertContains(drawn, "http://10.0.0.1", "should show portal URL")
-  assertContains(drawn, "TURN OFF HOTSPOT & CONTINUE", "should offer action button to disable hotspot")
+  assertContains(drawn, "TURN OFF HOTSPOT", "should offer action button to disable hotspot")
+  assertContains(drawn, "QR CODE", "should offer QR CODE button alongside TURN OFF HOTSPOT")
 
   -- Press ENTER to trigger TURN OFF AP & CONTINUE
   txLog = {}

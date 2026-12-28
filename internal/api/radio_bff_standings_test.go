@@ -142,7 +142,7 @@ func TestEncodePagePracPilotMainCheckedOutPilotKeepsLapStats(t *testing.T) {
 		},
 	}
 
-	pkt := srv.encodePagePracPilotMainWithSnap(5, domain.BandRaceband, false, 7, pm)
+	pkt := srv.encodePagePracPilotMainWithSnap(5, domain.BandRaceband, false, 7, pm, nil)
 	if pkt[15] != 3 {
 		t.Fatalf("expected checked-out pilot LapsCompleted=3, got %d", pkt[15])
 	}

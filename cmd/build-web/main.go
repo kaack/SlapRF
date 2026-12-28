@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"slaprf/internal/devbundle"
+	"slaprf/internal/edgetxsim"
 	"slaprf/internal/firmware"
 	"slaprf/internal/tutorialspec"
 )
@@ -77,6 +78,22 @@ func main() {
 		if err := os.WriteFile(manifestDst, append(manifestJSON, '\n'), 0o644); err != nil {
 			log.Fatalf("failed to write %s: %v", manifestDst, err)
 		}
+	}
+	elrsTargetsSrc := filepath.Join(*webDir, "firmware", firmware.ElrsTxTargetsFilename)
+	if _, err := os.Stat(elrsTargetsSrc); err == nil {
+		mustCopyFile(elrsTargetsSrc, filepath.Join(*outDir, "firmware", firmware.ElrsTxTargetsFilename))
+	}
+	edgetxDir := filepath.Join(filepath.Dir(*webDir), "tools", "edgetx")
+	if _, err := os.Stat(filepath.Join(edgetxDir, "SlapRF.lua")); err == nil {
+		luaJSON, bErr := firmware.BuildEdgeTXLuaBundleJSON(edgetxDir)
+		if bErr != nil {
+			log.Fatalf("[build-web] build %s: %v", firmware.EdgeTXLuaBundleFilename, bErr)
+		}
+		luaDst := filepath.Join(*outDir, "firmware", firmware.EdgeTXLuaBundleFilename)
+		if err := os.WriteFile(luaDst, luaJSON, 0o644); err != nil {
+			log.Fatalf("[build-web] write %s: %v", luaDst, err)
+		}
+		log.Printf("[build-web] Staged %s (%d bytes)", firmware.EdgeTXLuaBundleFilename, len(luaJSON))
 	}
 	if *skipFirmware {
 		log.Printf("[build-web] Firmware: omitted .bin blobs (-skip-firmware); wrote manifest.json (%d images)", len(fwManifest.Images))
@@ -162,6 +179,13 @@ func main() {
 				}
 			}
 		}
+		// 5b. Build interactive SlapRF Link EdgeTX Radio Demo at <outDir>/link/ (https://slaprf.app/link)
+		repoRoot := filepath.Dir(*webDir)
+		linkOutDir := filepath.Join(*outDir, "link")
+		if err := edgetxsim.BuildStaticLinkSite(repoRoot, linkOutDir); err != nil {
+			log.Fatalf("[build-web] build /link demo failed: %v", err)
+		}
+		log.Printf("[build-web] Built interactive EdgeTX demo at %s", linkOutDir)
 	}
 
 	// 6. Build static Hugo documentation into <outDir>/docs when docs-site exists.

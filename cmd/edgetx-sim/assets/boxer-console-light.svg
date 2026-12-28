@@ -1,0 +1,226 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="976" height="368" viewBox="24 608 976 368">
+  <defs>
+    <!-- Main Frost-White Polycarbonate Shell: bright crown + side wrap + lower curvature falloff -->
+    <linearGradient id="bxCaseL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfcfe"/>
+      <stop offset="0.22" stop-color="#f2f5fa"/>
+      <stop offset="0.68" stop-color="#e3e9f2"/>
+      <stop offset="0.90" stop-color="#cfd8e6"/>
+      <stop offset="1" stop-color="#bcc7d8"/>
+    </linearGradient>
+    <!-- Cylindrical horizontal wrap-around shading so left/right flanks curve away in 3D -->
+    <linearGradient id="bxSideWrapL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8e9cb2" stop-opacity="0.34"/>
+      <stop offset="0.09" stop-color="#b8c4d6" stop-opacity="0.10"/>
+      <stop offset="0.22" stop-color="#ffffff" stop-opacity="0.25"/>
+      <stop offset="0.50" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="0.78" stop-color="#ffffff" stop-opacity="0.25"/>
+      <stop offset="0.91" stop-color="#b8c4d6" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#8e9cb2" stop-opacity="0.36"/>
+    </linearGradient>
+    <!-- Raised Upper Quick-Select Deck (catches overhead studio light) -->
+    <linearGradient id="bxUpperDeckL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.65" stop-color="#f3f6fb"/>
+      <stop offset="1" stop-color="#dfe6f0"/>
+    </linearGradient>
+    <!-- Sculpted Outer Chamfer Rim -->
+    <linearGradient id="bxOuterRimL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.38" stop-color="#dce3ee"/>
+      <stop offset="0.78" stop-color="#b4c0d2"/>
+      <stop offset="1" stop-color="#8f9db2"/>
+    </linearGradient>
+    <!-- Lower Dark-Slate Base / Chin Stand -->
+    <linearGradient id="bxChinL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9aa7ba"/>
+      <stop offset="0.35" stop-color="#bcc7d7"/>
+      <stop offset="1" stop-color="#8694a8"/>
+    </linearGradient>
+    <!-- Recessed Dark Charcoal Display Bezel with 3D Top-to-Bottom Sheen -->
+    <linearGradient id="bxBezelOuterL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#353a45"/>
+      <stop offset="0.12" stop-color="#282c35"/>
+      <stop offset="0.78" stop-color="#1e2229"/>
+      <stop offset="1" stop-color="#14171c"/>
+    </linearGradient>
+    <linearGradient id="bxBezelInnerWallL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a0c0f"/>
+      <stop offset="0.5" stop-color="#15181f"/>
+      <stop offset="1" stop-color="#2c313b"/>
+    </linearGradient>
+    <!-- Domed Charcoal Physical Keys -->
+    <linearGradient id="bxShoulderBtnL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3c424e"/>
+      <stop offset="0.18" stop-color="#2d323b"/>
+      <stop offset="0.85" stop-color="#1d2027"/>
+      <stop offset="1" stop-color="#13161b"/>
+    </linearGradient>
+    <linearGradient id="bxPillKeyL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b414d"/>
+      <stop offset="0.22" stop-color="#292d36"/>
+      <stop offset="0.85" stop-color="#1b1e25"/>
+      <stop offset="1" stop-color="#121419"/>
+    </linearGradient>
+    <!-- Translucent Frosted 6-Pos LED Lenses -->
+    <linearGradient id="bxQuickPillL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dce2ec"/>
+      <stop offset="0.35" stop-color="#bcc5d4"/>
+      <stop offset="1" stop-color="#96a2b4"/>
+    </linearGradient>
+    <!-- Deep Concave 3D Scroll-Roller Finger Basin -->
+    <linearGradient id="bxRollerWellVertL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9eabbe"/>
+      <stop offset="0.18" stop-color="#cfd7e4"/>
+      <stop offset="0.52" stop-color="#eef3f9"/>
+      <stop offset="0.84" stop-color="#d4dce8"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="bxRollerWellHorizL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#95a3b8" stop-opacity="0.55"/>
+      <stop offset="0.28" stop-color="#ced7e5" stop-opacity="0.12"/>
+      <stop offset="0.72" stop-color="#ffffff" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#9aa8bc" stop-opacity="0.45"/>
+    </linearGradient>
+    <!-- Cylindrical Anodized Metal Scroll Roller -->
+    <linearGradient id="bxRollerBarrelL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0d0f13"/>
+      <stop offset="0.18" stop-color="#22262e"/>
+      <stop offset="0.44" stop-color="#454b57"/>
+      <stop offset="0.56" stop-color="#353a44"/>
+      <stop offset="0.82" stop-color="#1d2027"/>
+      <stop offset="1" stop-color="#0c0e12"/>
+    </linearGradient>
+    <pattern id="bxKnurlL" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="none"/>
+      <line x1="0" y1="1.8" x2="6" y2="1.8" stroke="#07080b" stroke-width="1.8"/>
+      <line x1="0" y1="3.5" x2="6" y2="3.5" stroke="#737b8c" stroke-opacity="0.48" stroke-width="0.95"/>
+    </pattern>
+    <filter id="bxKeyDropL" x="-12%" y="-12%" width="124%" height="132%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="1.8" flood-color="#64748b" flood-opacity="0.34"/>
+    </filter>
+    <g id="bxNavKeyL">
+      <!-- Molded sunken socket in white shell -->
+      <rect x="-52" y="-22" width="104" height="44" rx="22" fill="#aebacc"/>
+      <rect x="-51" y="-20.5" width="102" height="42.5" rx="21.2" fill="#f8fafc" fill-opacity="0.72"/>
+      <rect x="-50" y="-20" width="100" height="40" rx="20" fill="#181b21" stroke="#8e9bb0" stroke-width="1"/>
+      <!-- Raised domed charcoal pill cap -->
+      <rect x="-47" y="-17.5" width="94" height="35" rx="17.5" fill="url(#bxPillKeyL)" stroke="#111318" stroke-width="1.1"/>
+      <path d="M-32 -15.2H32" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M-30 15.5H30" stroke="#000000" stroke-opacity="0.45" stroke-width="1" stroke-linecap="round"/>
+    </g>
+    <g id="bxNumPillL">
+      <!-- Recessed pill socket -->
+      <rect x="-26" y="-12.5" width="52" height="25" rx="12.5" fill="#b4bfd0"/>
+      <rect x="-25" y="-11" width="50" height="23.5" rx="11.7" fill="#ffffff" fill-opacity="0.8"/>
+      <rect x="-23.5" y="-10" width="47" height="20" rx="10" fill="url(#bxQuickPillL)" stroke="#7d899c" stroke-width="1.1"/>
+      <path d="M-14 -7.8H14" stroke="#ffffff" stroke-opacity="0.78" stroke-width="1.1" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <!-- Lower Sculpted Chin Stand -->
+  <path d="M168 944Q512 962 856 944L840 966Q834 971 822 972 512 980 202 972 190 971 184 966Z" fill="url(#bxChinL)" stroke="#8896aa" stroke-width="1.5"/>
+  <path d="M174 947Q512 964 850 947" fill="none" stroke="#6f7d92" stroke-width="2.6"/>
+
+  <!-- Outer 3D Chamfered Rim + Main Frost-White Body -->
+  <path fill-rule="evenodd" d="M58 612H966Q990 612 990 636L984 808Q981 874 926 912 872 946 734 958H290Q152 946 98 912 43 874 40 808L34 636Q34 612 58 612Z M349 735H677V899H349Z" fill="url(#bxOuterRimL)" stroke="#95a2b6" stroke-width="1.6"/>
+  <path fill-rule="evenodd" d="M60 616H964Q984 616 984 637L978 807Q975 870 922 907 869 940 733 952H291Q155 940 102 907 49 870 46 807L40 637Q40 616 60 616Z M349 735H677V899H349Z" fill="url(#bxCaseL)"/>
+  <path fill-rule="evenodd" d="M60 616H964Q984 616 984 637L978 807Q975 870 922 907 869 940 733 952H291Q155 940 102 907 49 870 46 807L40 637Q40 616 60 616Z M349 735H677V899H349Z" fill="url(#bxSideWrapL)"/>
+
+  <!-- Raised Upper 6-LED Deck Plane + Boxer Crush Angled Cheek Facets -->
+  <path d="M161 616H863L748 686H276Z" fill="url(#bxUpperDeckL)"/>
+  <!-- Subtle 3D angled cheek facet planes visible on physical Boxer shell -->
+  <path d="M276 686L108 898Q62 864 49 807L42 682L161 622Z" fill="#cfd8e6" fill-opacity="0.24"/>
+  <path d="M748 686L916 898Q962 864 975 807L982 682L863 622Z" fill="#c7d1e1" fill-opacity="0.28"/>
+  <line x1="276" y1="686" x2="116" y2="892" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2"/>
+  <line x1="748" y1="686" x2="908" y2="892" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2"/>
+
+  <!-- Crisp Top Edge Specular Highlight & Lower Rim Inner Bounce -->
+  <path d="M58 616.8H966Q982 616.8 983 635" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+  <path d="M54 812Q58 868 108 902 158 935 292 947H732Q866 935 916 902 966 868 970 812" fill="none" stroke="#96a4b8" stroke-opacity="0.55" stroke-width="2"/>
+
+  <!-- Deep Molded V-Panel Seam Line (dark groove + bright lower bevel catch-light) -->
+  <path d="M40 622H161L276 686H748L863 622H984" fill="none" stroke="#9ba7ba" stroke-width="2.6"/>
+  <path d="M40 624.2H160.5L275.5 688.2H748.5L863.5 624.2H984" fill="none" stroke="#ffffff" stroke-opacity="0.95" stroke-width="1.5"/>
+
+  <!-- Quick-Select 1..6 Molded Numbers & Frosted LED Pills -->
+  <g id="quick-select-row">
+    <g font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="13.5" font-weight="700" text-anchor="middle">
+      <g fill="#ffffff" opacity="0.85" transform="translate(0 1)">
+        <text x="323" y="643">1</text><text x="399" y="643">2</text><text x="475" y="643">3</text>
+        <text x="551" y="643">4</text><text x="627" y="643">5</text><text x="703" y="643">6</text>
+      </g>
+      <g fill="#7b8699">
+        <text x="323" y="643">1</text><text x="399" y="643">2</text><text x="475" y="643">3</text>
+        <text x="551" y="643">4</text><text x="627" y="643">5</text><text x="703" y="643">6</text>
+      </g>
+    </g>
+    <use href="#bxNumPillL" transform="translate(323 662)"/>
+    <use href="#bxNumPillL" transform="translate(399 662)"/>
+    <use href="#bxNumPillL" transform="translate(475 662)"/>
+    <use href="#bxNumPillL" transform="translate(551 662)"/>
+    <use href="#bxNumPillL" transform="translate(627 662)"/>
+    <use href="#bxNumPillL" transform="translate(703 662)"/>
+  </g>
+
+  <!-- Sculpted SYS & MDL Shoulder Keys in Recessed Sockets -->
+  <g id="shoulder-buttons" filter="url(#bxKeyDropL)">
+    <path d="M44.5 626.5H153.5L129.5 679Q126 684.5 118.5 684.5H53.5Q44.5 684.5 44.5 675.5Z" fill="#9aa7ba"/>
+    <path d="M47 629H151L128 677Q125 682 118 682H54Q47 682 47 675Z" fill="url(#bxShoulderBtnL)" stroke="#111318" stroke-width="1.5"/>
+    <path d="M50 631H147" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.2" stroke-linecap="round"/>
+
+    <path d="M870.5 626.5H979.5V675.5Q979.5 684.5 970.5 684.5H905.5Q898 684.5 894.5 679Z" fill="#9aa7ba"/>
+    <path d="M873 629H977V675Q977 682 970 682H906Q899 682 896 677Z" fill="url(#bxShoulderBtnL)" stroke="#111318" stroke-width="1.5"/>
+    <path d="M877 631H974" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.2" stroke-linecap="round"/>
+
+    <g fill="#eef2f7" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="21" font-weight="700" letter-spacing="1.4" text-anchor="middle">
+      <text x="93" y="663">SYS</text>
+      <text x="931" y="663">MDL</text>
+    </g>
+  </g>
+
+  <!-- Left Function Pill Buttons -->
+  <g id="left-function-keys" filter="url(#bxKeyDropL)">
+    <use href="#bxNavKeyL" transform="translate(178 706)"/>
+    <use href="#bxNavKeyL" transform="translate(178 761)"/>
+    <use href="#bxNavKeyL" transform="translate(178 816)"/>
+    <use href="#bxNavKeyL" transform="translate(178 871)"/>
+    <g fill="#d5dce7" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="12.5" font-weight="700" letter-spacing="0.7" text-anchor="middle">
+      <text x="178" y="710.5">RTN</text>
+      <text x="178" y="765.5">PAGE&gt;</text>
+      <text x="178" y="820.5">PAGE&lt;</text>
+      <text x="178" y="875.5">TELE</text>
+    </g>
+  </g>
+
+  <!-- Recessed Dark Charcoal Display Bezel -->
+  <g id="display-bezel">
+    <!-- Outer sunken groove in white shell + white lower catch-light -->
+    <path d="M292 703.5H734Q744 703.5 744 713.5V915Q744 923.5 734 926L701 934H325L292 926Q282 923.5 282 915V713.5Q282 703.5 292 703.5Z" fill="none" stroke="#9aa6b8" stroke-width="2.2"/>
+    <path d="M285 922Q295 928 326 934.5H700Q731 928 741 922" fill="none" stroke="#ffffff" stroke-opacity="0.92" stroke-width="1.6"/>
+    <!-- Dark Charcoal Bezel Plate -->
+    <path fill-rule="evenodd" d="M293 706H733Q741 706 741 714V914Q741 921 733 923L700 931H326L293 923Q285 921 285 914V714Q285 706 293 706Z M349 735H677V899H349Z" fill="url(#bxBezelOuterL)" stroke="#12151a" stroke-width="1.6"/>
+    <path d="M293 708H733" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.1"/>
+    <!-- Inner Chamfered Step Around LCD Glass -->
+    <rect x="346.5" y="732.5" width="333" height="169" rx="3" fill="none" stroke="url(#bxBezelInnerWallL)" stroke-width="3.2"/>
+    <rect x="348" y="734" width="330" height="166" rx="2" fill="none" stroke="#07080b" stroke-width="1.8"/>
+    <path d="M347 901.5H679" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.1"/>
+  </g>
+
+  <!-- Deep Sculpted 3D Scroll-Roller Basin & Cylindrical Knurled Wheel -->
+  <g id="scroll-roller">
+    <!-- Outer sculpted stadium basin -->
+    <rect x="796" y="686" width="94" height="212" rx="44" fill="url(#bxRollerWellVertL)" stroke="#b3bfd1" stroke-width="1.5"/>
+    <rect x="796" y="686" width="94" height="212" rx="44" fill="url(#bxRollerWellHorizL)"/>
+    <!-- Inner shadow cavity directly around the wheel -->
+    <rect x="807" y="705" width="72" height="170" rx="14" fill="#8b98ad" fill-opacity="0.55"/>
+    <path d="M804 888Q843 906 882 888" fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="1.6" stroke-linecap="round"/>
+    <!-- Cast drop shadow to the right/bottom of the barrel -->
+    <rect x="815" y="716" width="62" height="156" rx="6" fill="#1e293b" fill-opacity="0.28"/>
+    <!-- 3D Cylindrical Black Knurled Roller -->
+    <rect x="812" y="712" width="62" height="156" rx="5.5" fill="url(#bxRollerBarrelL)" stroke="#090b0e" stroke-width="1.5"/>
+    <rect x="814" y="714" width="58" height="152" rx="3.5" fill="url(#bxKnurlL)"/>
+    <line x1="836" y1="714" x2="836" y2="866" stroke="#ffffff" stroke-opacity="0.14" stroke-width="3"/>
+    <rect x="812" y="712" width="62" height="156" rx="5.5" fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
+  </g>
+</svg>

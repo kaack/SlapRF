@@ -18,9 +18,9 @@
     })();
   </script>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cstyle%3E.m{stroke:%232b2f36}.d{fill:%232b2f36}.a{stroke:%237a9a12}@media (prefers-color-scheme:dark){.m{stroke:%23d5d9df}.d{fill:%23d5d9df}.a{stroke:%23b8d94a}}%3C/style%3E%3Cg transform='translate(0.6 -1.1)' fill='none' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath class='m' d='M18.21 16.30A8.2 8.2 0 1 1 13.30 5.79'/%3E%3Ccircle class='d' cx='10.5' cy='13.5' r='2'/%3E%3Cpath class='m' d='M10.5 13.5L15.2 9.8'/%3E%3Cpath class='a' d='M15.77 7.22A8.2 8.2 0 0 1 18.70 13.50' opacity='0.9'/%3E%3Cpath class='a' d='M17.64 4.36A11.6 11.6 0 0 1 22.09 13.90' opacity='0.9'/%3E%3C/g%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/slaprf-styles/tokens.css" />
-  <link rel="stylesheet" href="/slaprf-styles/base.css" />
-  <link rel="stylesheet" href="/slaprf-styles/components.css" />
+  <link rel="stylesheet" href="../styles/tokens.css" />
+  <link rel="stylesheet" href="../styles/base.css" />
+  <link rel="stylesheet" href="../styles/components.css" />
   <style>
     /* Fallback SlapRF tokens if run outside repo root without ./web/styles */
     :root {
@@ -98,16 +98,17 @@
       position: sticky;
       top: 0;
       z-index: 30;
-      height: var(--topbar-h);
-      padding: 0 24px;
+      min-height: var(--topbar-h);
+      padding: 8px 20px;
       background: var(--topbar-bg);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 10px 14px;
     }
     body.is-clean-stage .studio-topbar {
       display: none;
@@ -126,6 +127,8 @@
       font-size: 15px;
       letter-spacing: -0.02em;
       color: var(--text);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .brand-mark {
       display: inline-flex;
@@ -143,11 +146,17 @@
       font-weight: 600;
       color: var(--text);
       letter-spacing: -0.01em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .studio-topbar .pill {
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       flex-wrap: wrap;
     }
     .target-input-wrap {
@@ -191,9 +200,10 @@
 
     .workspace-layout {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 16px;
       align-items: start;
+      min-width: 0;
     }
     .workspace-layout.is-split {
       grid-template-columns: minmax(480px, 1.08fr) minmax(520px, 0.92fr);
@@ -201,9 +211,15 @@
 
     .workbench-grid {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 16px;
       align-items: stretch;
+      min-width: 0;
+    }
+    .workbench-grid.is-single-hero {
+      max-width: 860px;
+      width: 100%;
+      margin: 0 auto;
     }
     @media (min-width: 1020px) {
       .workbench-grid.is-dual:not(.is-stacked) {
@@ -237,6 +253,8 @@
     .handset-card {
       display: flex;
       flex-direction: column;
+      min-width: 0;
+      max-width: 100%;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
@@ -303,6 +321,55 @@
     .cfg-field .input {
       height: 29px;
       font-size: 12px;
+    }
+    .etx-phrase-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-width: 0;
+    }
+    .etx-phrase-wrap .etx-phrase-input {
+      width: 100%;
+      padding-right: 32px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+    .etx-phrase-wrap.is-locked .etx-phrase-input.is-readonly {
+      background: var(--surface-2);
+      color: var(--text-2);
+      border-color: var(--border-strong);
+      cursor: default;
+    }
+    .etx-phrase-wrap.is-editing .etx-phrase-input {
+      border-color: var(--accent-line);
+      background: var(--bg);
+      color: var(--text);
+    }
+    .etx-inline-field-btn {
+      position: absolute;
+      right: 3px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 23px;
+      height: 23px;
+      padding: 0;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-3);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .etx-inline-field-btn:hover {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .etx-phrase-wrap.is-editing .etx-inline-field-btn {
+      color: var(--accent);
     }
     .cfg-field select.input {
       -webkit-appearance: none;
@@ -481,6 +548,7 @@
       align-items: center;
       justify-content: center;
       max-width: 100%;
+      touch-action: none;
     }
     .etx-canvas-frame canvas {
       display: block;
@@ -546,6 +614,9 @@
       pointer-events: none;
       filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.42));
     }
+    html[data-theme="light"] .tx16s-studio-svg {
+      filter: drop-shadow(0 10px 24px rgba(15, 23, 42, 0.14));
+    }
     .tx16s-studio-svg svg {
       width: 100%;
       height: 100%;
@@ -570,6 +641,7 @@
       height: 60.887%;
       z-index: 4;
       cursor: pointer;
+      touch-action: none;
     }
     .tx16s-studio-hotspot {
       position: absolute;
@@ -595,6 +667,15 @@
       background: rgba(212, 255, 58, 0.22);
       border-color: rgba(212, 255, 58, 0.75);
     }
+    html[data-theme="light"] .tx16s-studio-hotspot:hover,
+    html[data-theme="light"] .tx16s-studio-hotspot:focus-visible {
+      background: rgba(37, 99, 235, 0.10);
+      border-color: rgba(37, 99, 235, 0.42);
+    }
+    html[data-theme="light"] .tx16s-studio-hotspot:active {
+      background: rgba(37, 99, 235, 0.20);
+      border-color: rgba(37, 99, 235, 0.70);
+    }
 
     /* RadioMaster Boxer Vector Console Overlay Rig (mapped directly to boxer-console.svg, viewBox 24 608 976 368) */
     .boxer-studio-rig {
@@ -618,7 +699,7 @@
       width: 100%;
       height: 100%;
       display: block;
-      image-rendering: pixelated;
+      image-rendering: auto;
     }
     .boxer-studio-sheen {
       position: absolute;
@@ -638,6 +719,245 @@
       width: 33.607%;
       height: 44.565%;
       z-index: 4;
+      touch-action: none;
+    }
+
+    /* Mobile / Narrow-Viewport Tactile Deck (hidden on wide desktop where full SVG radio rig is shown) */
+    .etx-mobile-deck {
+      display: none;
+      width: 100%;
+      align-items: stretch;
+      gap: 6px;
+      user-select: none;
+    }
+    .etx-mdeck-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 40px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      flex-shrink: 0;
+      touch-action: manipulation;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .etx-mdeck-btn:active {
+      background: var(--surface-3);
+      color: var(--text);
+      border-color: var(--accent-line);
+    }
+    .etx-mobile-jog {
+      --jog-x: 0px;
+      --jog-bg: #14181f;
+      --jog-border: var(--border-strong);
+      --jog-edge: rgba(8, 10, 13, 0.82);
+      --jog-mid: rgba(20, 24, 31, 0.08);
+      --jog-ridge: rgba(255, 255, 255, 0.075);
+      --jog-groove: rgba(0, 0, 0, 0.42);
+      --jog-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.62);
+      --jog-pill-bg: rgba(13, 16, 21, 0.82);
+      --jog-pill-border: rgba(255, 255, 255, 0.09);
+      --jog-ink: var(--text-2);
+      --jog-arrow: var(--text-3);
+      position: relative;
+      flex: 1;
+      min-width: 116px;
+      height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--jog-border);
+      background-color: var(--jog-bg);
+      background-image:
+        linear-gradient(90deg, var(--jog-edge) 0%, var(--jog-mid) 22%, var(--jog-mid) 78%, var(--jog-edge) 100%),
+        repeating-linear-gradient(
+          90deg,
+          var(--jog-ridge) 0px,
+          var(--jog-ridge) 2px,
+          var(--jog-groove) 2px,
+          var(--jog-groove) 6px
+        );
+      background-position: 0 0, var(--jog-x) 0;
+      box-shadow: var(--jog-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 9px;
+      color: var(--jog-ink);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      cursor: ew-resize;
+      touch-action: none;
+      overflow: hidden;
+    }
+    html[data-theme="light"] .etx-mobile-jog {
+      --jog-bg: #e7ecf3;
+      --jog-border: var(--border-strong);
+      --jog-edge: rgba(188, 198, 214, 0.62);
+      --jog-mid: rgba(255, 255, 255, 0.28);
+      --jog-ridge: rgba(255, 255, 255, 0.72);
+      --jog-groove: rgba(100, 116, 139, 0.22);
+      --jog-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.09);
+      --jog-pill-bg: rgba(255, 255, 255, 0.88);
+      --jog-pill-border: rgba(15, 23, 42, 0.12);
+      --jog-ink: var(--text-2);
+      --jog-arrow: var(--text-3);
+    }
+    .etx-mobile-jog.is-pressing {
+      border-color: var(--accent-line);
+    }
+    .etx-mobile-jog-hint {
+      pointer-events: none;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--jog-pill-bg);
+      border: 1px solid var(--jog-pill-border);
+      color: var(--jog-ink);
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    .etx-mobile-jog-arrow {
+      pointer-events: none;
+      display: inline-flex;
+      color: var(--jog-arrow);
+    }
+
+    /* Responsive Mobile & Narrow-Screen Console Layout (frameless full-width LCD + tactile swipe jog bar) */
+    @media (max-width: 720px) {
+      .studio-topbar {
+        min-height: 52px;
+        padding: 7px 12px;
+        gap: 8px;
+      }
+      .topbar-left {
+        gap: 8px;
+      }
+      .topbar-right {
+        gap: 5px;
+      }
+      .studio-outlet {
+        padding: 10px 10px 18px;
+        gap: 12px;
+      }
+      .handset-head {
+        padding: 10px 13px;
+      }
+      .handset-config-bar {
+        padding: 9px 12px 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .handset-config-bar .cfg-field:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
+      .handset-stage-well {
+        padding: 10px 10px 12px;
+        gap: 10px;
+      }
+      /* Strip decorative plastic radio chassis SVG & tiny bezel hotspots so the screen itself fills 100% width */
+      .tx16s-studio-svg,
+      .tx16s-studio-hotspot {
+        display: none !important;
+      }
+      .tx16s-studio-rig {
+        max-width: 100%;
+        aspect-ratio: 480 / 272;
+        border-radius: 9px;
+        border: 1.5px solid #262b35;
+        background: #050608;
+        overflow: hidden;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+      }
+      .tx16s-studio-lcd,
+      .tx16s-studio-sheen,
+      .tx16s-studio-touch {
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .boxer-studio-rig {
+        max-width: 100%;
+        aspect-ratio: 128 / 64;
+        border-radius: 9px;
+        border: 1.5px solid #262b35;
+        background: #050608;
+        overflow: hidden;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+      }
+      .boxer-studio-lcd,
+      .boxer-studio-sheen,
+      .boxer-studio-touch {
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .etx-radio-faceplate {
+        width: 100%;
+      }
+      .etx-side-bank {
+        display: none !important;
+      }
+      .etx-screen-housing.is-mono-housing {
+        width: 100%;
+        padding: 10px 10px 9px;
+      }
+      .etx-canvas-frame,
+      .etx-canvas-frame canvas {
+        width: 100%;
+        height: auto;
+      }
+      .etx-mobile-deck {
+        display: flex;
+      }
+      .etx-switch-bar,
+      .handset-foot {
+        display: none;
+      }
+      .etx-state-bar {
+        gap: 6px;
+      }
+      .etx-key {
+        height: 27px;
+        padding: 0 8px;
+        font-size: 10.5px;
+      }
+    }
+
+    @media (max-width: 540px) {
+      .topbar-btn-label-desktop {
+        display: none;
+      }
+      .topbar-btn-label-mobile {
+        display: inline;
+      }
+      .studio-topbar .btn-collapse-icon {
+        padding: 0 8px;
+      }
+      .studio-topbar .btn-collapse-icon > span {
+        display: none;
+      }
+    }
+    @media (min-width: 541px) {
+      .topbar-btn-label-mobile {
+        display: none;
+      }
+    }
+    @media (max-width: 640px) and (hover: none) {
+      /* Prevent iOS Safari from auto-zooming the viewport when tapping the binding phrase input */
+      .cfg-field input.input {
+        font-size: 16px;
+      }
     }
 
     /* Physical TX16S-style faceplate: Nav left, Screen center, Scroll wheel right, State bar below */
@@ -673,6 +993,37 @@
       width: 1px;
       height: 18px;
       background: var(--border);
+    }
+    .etx-hotspot-bar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-size: 11.5px;
+      line-height: 1.35;
+    }
+    .etx-hotspot-bar[hidden] {
+      display: none !important;
+    }
+    .etx-hotspot-sep {
+      color: var(--text-3);
+      user-select: none;
+    }
+    .etx-hotspot-link {
+      color: var(--text);
+      text-decoration: none;
+      border-bottom: 1px dotted var(--border-strong);
+      transition: color 0.12s ease, border-color 0.12s ease;
+    }
+    .etx-hotspot-link:hover {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
     }
     .etx-key-cluster {
       display: inline-flex;
@@ -837,16 +1188,69 @@
 
     /* Card Footer (SlapRF rules-foot parity) */
     .handset-foot {
-      padding: 10px 18px;
+      padding: 9px 18px;
       border-top: 1px solid var(--border);
       background: var(--surface);
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 8px 16px;
       font-size: 11.5px;
       color: var(--text-3);
+    }
+    .handset-foot.is-kb-only {
+      justify-content: center;
+      background: var(--surface-2);
+    }
+    .handset-foot-telemetry {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-left: auto;
+    }
+    .etx-kb-hints {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 16px;
+      color: var(--text-3);
+      font-size: 11.5px;
+    }
+    .etx-kb-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .etx-kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 19px;
+      padding: 0 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-2);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1;
+    }
+    .handset-foot:not(.is-kb-only) .etx-kbd {
+      background: var(--surface-2);
+    }
+    @media (max-width: 720px), (hover: none) and (pointer: coarse) {
+      .etx-kb-hints {
+        display: none;
+      }
+      .handset-foot.is-kb-only {
+        display: none;
+      }
     }
     .etx-error-banner {
       margin: 0 18px 12px;
@@ -903,6 +1307,56 @@
     .clean-stage-restore:hover {
       opacity: 1;
     }
+
+    /* SlapRF quiet instrument-panel confirmation modal */
+    .etx-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(6, 7, 10, 0.62);
+      backdrop-filter: blur(3px);
+    }
+    html[data-theme="light"] .etx-modal-backdrop {
+      background: rgba(15, 23, 42, 0.34);
+    }
+    .etx-modal-card {
+      width: 92vw;
+      max-width: 392px;
+      padding: 18px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--panel-shadow, 0 20px 50px rgba(0, 0, 0, 0.55));
+    }
+    .etx-modal-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.01em;
+      margin: 0 0 8px;
+    }
+    .etx-modal-body {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--text-2);
+      margin: 0 0 16px;
+    }
+    .etx-modal-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    @media (max-width: 480px) {
+      .handset-res-badge {
+        display: none;
+      }
+    }
   </style>
 </head>
 <body>
@@ -919,7 +1373,7 @@
     </defs>
   </svg>
   <div id="app"></div>
-  <script src="/vendor/fengari/fengari-web.js"></script>
-  <script src="/sim.js"></script>
+  <script src="./vendor/fengari/fengari-web.js"></script>
+  <script src="./sim.js"></script>
 </body>
 </html>

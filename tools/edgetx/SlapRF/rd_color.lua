@@ -26,6 +26,8 @@ local K = {
   CMD_BP_WIFI_FORGET = 0x06,
   CMD_BP_SET_AUTH = 0x07,
   CMD_BP_SET_SERVER_IP = 0x08,
+  CMD_BP_STOP_AP = 0x0D,
+  CMD_BP_START_AP = 0x0E,
   CMD_RACE_START = 0x10,
   CMD_RACE_STOP = 0x11,
   CMD_RACE_ESTOP = 0x12,
@@ -155,6 +157,7 @@ local function navTo(nextTab, replace)
       reviewRssiOpen = false
       selPeakOrd = -1
       addLapMode = false
+      if st.resetRssiNav then st.resetRssiNav() end
     end
     focusIdx = IS_COLOR and 0 or 1
     lastPollTick = 0
@@ -175,6 +178,7 @@ local function goBack()
   reviewRssiOpen = false
   selPeakOrd = -1
   addLapMode = false
+  if st.resetRssiNav then st.resetRssiNav() end
   if tab == 0 then
     focusIdx = (savedMenuFocus and savedMenuFocus > 0) and savedMenuFocus or (IS_COLOR and 0 or 1)
   else
@@ -325,9 +329,48 @@ st = {
     firstLap = 1,
     markers = {},
     bins = {},
+    chartActive = false,
+    chartOrd = -1,
+    edgeSeek = nil,
+    refocusChart = false,
+    returnToChart = false,
   },
 }
 for i = 1, 52 do st.rssi.bins[i] = 5 end
+st.resetRssiNav = function()
+  local r = st.rssi
+  r.chartActive = false
+  r.chartOrd = -1
+  r.edgeSeek = nil
+  r.refocusChart = false
+  r.returnToChart = false
+  st.rssiKeepKey = nil
+end
+st.syncRssiChart = function()
+  local r = st.rssi
+  local ms = r.markers or {}
+  if r.confirmed or (not r.chartActive) or r.seat ~= marshalSeat or (not r.hasSamples) or #ms == 0 then
+    if #ms == 0 and r.seat == marshalSeat and r.hasSamples and r.zoom == bit32.band(marshalZoom or 0, 1) then
+      r.edgeSeek = nil
+    end
+    r.chartOrd = -1
+    return 0, nil
+  end
+  if r.edgeSeek == "last" then
+    r.chartOrd = ms[#ms].ord
+    r.edgeSeek = nil
+    return #ms, ms[#ms]
+  elseif r.edgeSeek == "first" then
+    r.chartOrd = ms[1].ord
+    r.edgeSeek = nil
+    return 1, ms[1]
+  end
+  for i = 1, #ms do
+    if ms[i].ord == r.chartOrd then return i, ms[i] end
+  end
+  r.chartOrd = ms[1].ord
+  return 1, ms[1]
+end
 
 local nextSeq = 1
 local txRetry = nil
@@ -380,7 +423,7 @@ local function isDiscoveringInitial()
 end
 
 local function isOfflineOverlayActive(now)
-  if wifiMgr.open then return false end
+  if wifiMgr.open or bpWifiState == 2 then return false end
   if not hasEverConnected then return false end
   return not isLinkOnline(now)
 end
@@ -660,6 +703,9 @@ local function activePollTarget()
       for i = sc, lastVis do
         if not cache[i] then return K.PAGE_RACE_STATS, 0x80 + math.min(31, math.floor(i / 4) * 4) end
       end
+      for i = sc, lastVis do
+        if not (st.statFull and st.statFull[i + 1]) then return 0x21, math.min(31, math.floor(i / 4) * 4) end
+      end
       local ahead = (math.floor(lastVis / 4) + 1) * 4
       if ahead < tot and not cache[ahead] then
         return K.PAGE_RACE_STATS, 0x80 + math.min(31, ahead)
@@ -668,7 +714,10 @@ local function activePollTarget()
     return K.PAGE_RACE_STATS, 0x80 + math.min(31, sc)
   end
   if tab == 8 then
-    return K.PAGE_RACE_RUN, (st.sigMod and st.sig and st.sigMod.pollOffset(st.sig)) or 0x18
+    if st.sigMod and st.sig and st.sigMod.pollTarget then
+      return st.sigMod.pollTarget(st.sig, true)
+    end
+    return K.PAGE_RACE_RUN, 0x1E
   end
   if tab == 7 then
     local sc = ((st.trackSubTab or 1) == 2) and (st.trackRuleScope or 0) or 0
@@ -681,6 +730,20 @@ local function activePollTarget()
     return 0x15, 2
   end
   if tab == 6 then
+    local qTot, sc = st.queueTotal or 0, st.queueScroll or 0
+    if st.queueSeen and st.queueCache and qTot > 0 then
+      local need4 = nil
+      for i = sc, math.min(qTot - 1, sc + 4) do
+        if not st.queueCache[i] then need4 = i; break end
+      end
+      if need4 == nil then
+        for i = sc, math.min(qTot - 1, sc + 4) do
+          if not st.queueCache[i].full then
+            return 0x21, 0x80 + bit32.band(math.floor(i / 2), 0x1F)
+          end
+        end
+      end
+    end
     return K.PAGE_RACE_HEATS, 0x01 + math.min(14, math.floor(nextRaceQueuePollOffset() / 4))
   end
   if tab == 5 then
@@ -758,6 +821,10 @@ end
 
 local function openWifiManager(triggerScan)
   wifiMgr.open = true
+  wifiMgr.moreOpen = false
+  wifiMgr.portalOpen = false
+  wifiMgr.qrOpen = false
+  wifiMgr.qrMat = nil
   wifiMgr.offset = 0
   wifiMgr.listActive = false
   wifiMgr.autoClose = false
@@ -805,7 +872,7 @@ local function sendCmd(cmd, a0, a1, label, bypassLock, extraStr)
 end
 
 local function sendWaveOp(op, arg1, label)
-  local a0 = op * 16 + marshalZoom * 4 + ((marshalSeat - 1) % 4)
+  local a0 = op * 16 + bit32.band(marshalZoom or 0, 1) * 4 + ((marshalSeat - 1) % 4)
   sendCmd(K.CMD_RACE_MARSHAL_WAVE, a0, arg1 or 0, label, false)
   lastPollTick = 0
 end
@@ -1173,9 +1240,10 @@ local function parseHeatsPage(d)
     return
   end
   if bit32.btest(fl, 0x20) then
-    -- Open Qualifier Director Flight Queue frame (Page 0x12 with flags bit 0x20)
+    -- Open Qualifier Director Flight Queue frame (Page 0x12 with flags bit 0x20; bit 0x08 = wide 16-char 2-row mode)
     st.queueSeen = true
     local respOff = bit32.band(d[6] or 0, 0x7F)
+    local wide = bit32.btest(fl, 0x08)
     st.queueQueued = d[7] or 0
     local prevQTot = st.queueTotal or 0
     st.queueTotal = d[8] or 0
@@ -1186,18 +1254,22 @@ local function parseHeatsPage(d)
         st.queueScroll = math.max(0, st.queueTotal - 5)
       end
     end
-    for i = 1, 4 do
-      local base = 11 + (i - 1) * 11
-      local nm = readAscii(d, base, 6)
-      local bc = d[base + 6] or 0
-      local slot = d[base + 7] or 0
-      local qState = d[base + 8] or 0
-      local heatNum = d[base + 9] or 0
-      local packs = d[base + 10] or 0
+    local cnt, stp, nL = wide and 2 or 4, wide and 22 or 11, wide and 16 or 6
+    for i = 1, cnt do
+      local base = 11 + (i - 1) * stp
+      local nm = readAscii(d, base, nL)
+      local bc = d[base + nL] or 0
+      local slot = d[base + nL + 1] or 0
+      local qState = d[base + nL + 2] or 0
+      local heatNum = d[base + nL + 3] or 0
+      local packs = d[base + nL + 4] or 0
       local ch = (bc > 0) and decodeBandChReady(bc) or "--"
       if slot > 0 and nm ~= "" and nm ~= "---" then
+        local ex = st.queueCache[respOff + i - 1]
+        local isFull = wide or (ex and ex.slot == slot and ex.full) or false
+        if not wide and ex and ex.slot == slot and ex.full then nm = ex.name end
         st.queueCache[respOff + i - 1] = {
-          slot = slot, name = nm, ch = ch, qState = qState, heatNum = heatNum, packs = packs,
+          slot = slot, name = nm, full = isFull, ch = ch, qState = qState, heatNum = heatNum, packs = packs,
         }
         if not st.pilotSlots then st.pilotSlots = {} end
         st.pilotSlots[string.sub(nm, 1, 6)] = slot
@@ -1347,7 +1419,9 @@ local function parseMarshalRssiPage(d)
     s.laps = bit32.band(d[8] or 0, 0x7F)
     s.code = (d[9] or 0) + (d[10] or 0) * 256
   end
-  r.spanSec = math.max(1, d[11] or 20)
+  local d11 = d[11] or 20
+  r.spanSec = math.max(1, bit32.band(d11, 0x3F))
+  r.nExtra = bit32.rshift(d11, 6) + (bit32.btest(d[8] or 0, 0x80) and 4 or 0)
   local ordByte = d[17] or 0x10
   r.firstOrd = bit32.band(ordByte, 0x0F)
   r.firstLap = math.max(1, bit32.rshift(ordByte, 4))
@@ -1379,6 +1453,14 @@ local function parseMarshalRssiPage(d)
     end
   end
   r.markers = mList
+  if r.chartActive then
+    if #mList > 0 and not r.confirmed then
+      st.syncRssiChart()
+    elseif r.zoom == bit32.band(marshalZoom or 0, 1) then
+      r.edgeSeek = nil
+      r.chartOrd = -1
+    end
+  end
 
   local bins = r.bins
   for g = 0, 12 do
@@ -1423,7 +1505,11 @@ local function handleBpAck(ack)
 end
 
 local function parseBpLinkPage(d, now)
+  local prevWifiState = bpWifiState
   bpWifiState = d[5] or 0
+  if (prevWifiState == 2) ~= (bpWifiState == 2) then
+    focusIdx = 0; modal = nil; errModal = nil; uiDirty = true
+  end
   bpIp = string.format("%d.%d.%d.%d", d[7] or 0, d[8] or 0, d[9] or 0, d[10] or 0)
   if #d >= 16 then
     bpFlags = d[11] or 0
@@ -1440,6 +1526,9 @@ local function parseBpLinkPage(d, now)
     bpServerIp = (sip ~= "0.0.0.0") and sip or ""
     local sp = (d[37] or 0) + (d[38] or 0) * 256
     if sp > 0 then bpServerPort = sp end
+  end
+  if #d >= 49 and (d[49] or 0) == 0xA5 then
+    wifiMgr.bpMdns = string.format("slaprf-link-%02x%02x.local", d[47] or 0, d[48] or 0)
   end
   if wifiMgr.open and wifiMgr.joinPhase == 1 then
     if bpWifiState == 3 and (now - (wifiMgr.joinStartTick or 0)) >= 150 then
@@ -1462,7 +1551,11 @@ end
 local function parseWifiScanPage(d, now)
   if #d < 54 then return end
   lastBpTick = now
+  local prevWifiState = bpWifiState
   bpWifiState = d[5] or 0
+  if (prevWifiState == 2) ~= (bpWifiState == 2) then
+    focusIdx = 0; modal = nil; errModal = nil; uiDirty = true
+  end
   local fl = d[6] or 0
   wifiMgr.serverKnown = bit32.btest(fl, 0x01)
   wifiMgr.scanning    = bit32.btest(fl, 0x02)
@@ -1722,7 +1815,8 @@ local function parseStatsPage(d)
   handleAck(d[9] or 0)
   local prevTot = st.statTotal or 0
   st.statTotal = d[10] or 0
-  if not st.statCache or st.statTotal ~= prevTot then st.statCache = {} end
+  if not st.statCache or st.statTotal ~= prevTot then st.statCache, st.statFull = {}, {} end
+  st.statFull = st.statFull or {}
   if not st.stats then st.stats = { {}, {}, {}, {} } end
   local cB0, cB1 = d[55] or 0, d[56] or 0
   for i = 1, 4 do
@@ -1730,7 +1824,7 @@ local function parseStatsPage(d)
     local rf = d[base] or 0
     local isMe = bit32.btest(rf, 0x80)
     local rk = bit32.band(rf, 0x7F)
-    local nm = readAscii(d, base + 1, 6)
+    local nm = st.statFull[rk] or readAscii(d, base + 1, 6)
     local mCs = (d[base + 7] or 0) + (d[base + 8] or 0) * 256
     local pCs = (d[base + 9] or 0) + (d[base + 10] or 0) * 256
     local cb = (i <= 2) and cB0 or cB1
@@ -1763,6 +1857,18 @@ local function pollTelemetry()
       elseif d[4] == K.PAGE_RACE_HEATS then parseHeatsPage(d)
       elseif d[4] == K.PAGE_RACE_HEAT_FULL then parseHeatFullPage(d)
       elseif d[4] == K.PAGE_RACE_STATS then parseStatsPage(d)
+      elseif d[4] == 0x21 and #d >= 54 then
+        handleAck(d[8] or 0); st.statFull = st.statFull or {}
+        for i = 1, math.min(4, d[6] or 0) do
+          local b = 9 + (i - 1) * 12; local rk, nm = bit32.band(d[b] or 0, 0x7F), readAscii(d, b + 1, 11)
+          if rk > 0 and nm ~= "" and nm ~= "---" then
+            st.statFull[rk] = nm
+            if st.statCache and st.statCache[rk - 1] then st.statCache[rk - 1].name = nm end
+            if st.stats then for j = 1, 4 do if st.stats[j] and st.stats[j].rank == rk then st.stats[j].name = nm end end end
+          end
+        end
+        hasEverConnected = true; lastServerTick = now
+        if st.statListRepaint then st.statListRepaint() end
       elseif d[4] == K.PAGE_MARSHAL_RSSI then parseMarshalRssiPage(d)
       elseif d[4] == K.PAGE_DIR_SESSIONS then parseDirSessionsPage(d)
       elseif d[4] == K.PAGE_CLAIM_UID then parseClaimPage(d)
@@ -1916,19 +2022,23 @@ local function pollTelemetry()
       local wpPeriod = (wifiMgr.joinPhase > 0) and 20 or 35
       if (now - lastPollTick) >= wpPeriod then
         lastPollTick = now
-        if wifiMgr.joinPhase > 0 then
-          wifiMgr.pollAlt = 1 - (wifiMgr.pollAlt or 0)
-          if wifiMgr.pollAlt == 1 then
-            pushCRSF(0, K.CMD_POLL, K.PAGE_BP_LINK, 0)
-          else
-            pushCRSF(0, K.CMD_POLL, K.PAGE_BP_WIFI, bit32.band(wifiMgr.offset, 0x1F))
-          end
+        wifiMgr.pollAlt = 1 - (wifiMgr.pollAlt or 0)
+        if wifiMgr.pollAlt == 1 then
+          pushCRSF(0, K.CMD_POLL, K.PAGE_BP_LINK, 0)
         else
           pushCRSF(0, K.CMD_POLL, K.PAGE_BP_WIFI, bit32.band(wifiMgr.offset, 0x1F))
         end
       end
       return
     end
+  end
+
+  if bpWifiState == 2 then
+    if (now - lastPollTick) >= 35 then
+      lastPollTick = now
+      pushCRSF(0, K.CMD_POLL, K.PAGE_BP_LINK, 0)
+    end
+    return
   end
 
   if txRetry then
@@ -1958,14 +2068,22 @@ local function pollTelemetry()
   local fastScan = (not hasEverConnected) or offlineNow
   local isSigTab = (not wizMode) and (not wifiMgr.open) and (tab == 8)
   local fastHydrate = (not fastScan) and st.needsFastHydrate()
-  local pollPeriod = kbMode and 90 or (isSigTab and 10 or (fastHydrate and ((tab == 0) and 8 or 6) or (fastScan and 55 or 35)))
+  local pollPeriod = kbMode and 90 or (isSigTab and 10 or (fastHydrate and ((tab == 0) and 8 or 6) or (fastScan and 35 or 35)))
   if (now - lastPollTick) >= pollPeriod then
     lastPollTick = now
+    if fastScan then
+      wifiMgr.offAlt = 1 - (wifiMgr.offAlt or 0)
+      if wifiMgr.offAlt == 1 then
+        pushCRSF(0, K.CMD_POLL, K.PAGE_BP_LINK, 0)
+        return
+      end
+    end
     local pid, poff = activePollTarget()
     local sendOff = composePollOffset(poff, now, fastScan)
     if isSigTab then
       st.sigHb = 1 - (st.sigHb or 0)
-      sendOff = bit32.band(poff, 0x1F) + (st.sigHb == 1 and HB_OFFSET_BIT or 0) + (isQuadArmed() and ARMED_OFFSET_BIT or 0)
+      local armBit = (pid ~= 0x1B and isQuadArmed()) and ARMED_OFFSET_BIT or 0
+      sendOff = bit32.band(poff, 0x9F) + (st.sigHb == 1 and HB_OFFSET_BIT or 0) + armBit
     end
     pushCRSF(0, K.CMD_POLL, pid, sendOff)
   end
@@ -2070,8 +2188,10 @@ local function addNavBtn(x, y, w, h, lbl, chevDir, bg, fg, bord, fn, bypass, hit
   local defBord = disabled and C_DIS_BORD or (bord or C_BORD_HI)
   local tFg = disabled and C_DIS_TEXT or fg
   local cy = y + math.floor(h / 2)
+  local key = hitKey or lbl
+  local sticky = (y >= 36)
   local function paint(foc)
-    drawBox(x, y, w, h, bBg, (foc and not disabled) and C_ACCENT or defBord, rad, outerBg)
+    drawBox(x, y, w, h, bBg, (foc and ((not disabled) or sticky)) and C_ACCENT or defBord, rad, outerBg)
     if lbl == "" then
       drawChevron(x + math.floor(w / 2), cy, chevDir, 5, tFg)
     else
@@ -2082,10 +2202,22 @@ local function addNavBtn(x, y, w, h, lbl, chevDir, bg, fg, bord, fn, bypass, hit
       drawChevron(chevX, cy, chevDir, smallFont and 4 or 5, tFg)
     end
   end
-  if not disabled then
+  if (not disabled) or sticky then
     local idx = #buttons + 1
-    buttons[idx] = { x=x, y=y, w=w, h=h, label=lbl, target=hitKey or lbl, action=fn, bypass=bypass, repaint=paint }
-    if lbl == "" and chevDir < 0 then buttons[idx].isBack = true end
+    local isKept = sticky and (st.rssiKeepKey == key)
+    if isKept then focusIdx = idx end
+    buttons[idx] = {
+      x=x, y=y, w=w, h=h, label=lbl, target=key,
+      action = sticky and function()
+        st.rssiKeepKey = key
+        if not disabled and fn then fn() end
+      end or fn,
+      bypass=bypass, repaint=paint,
+      keepFocus = sticky or nil,
+      isDisabled = disabled and true or false,
+      touchOnly = (disabled and not isKept) and true or nil,
+    }
+    if lbl == "" and chevDir < 0 and y < 36 then buttons[idx].isBack = true end
     paint(focusIdx == idx)
   else
     paint(false)
@@ -2149,6 +2281,11 @@ local function drawColorMarshalRssiCard(target, cardH)
   local r = st.rssi
   local selMk = findSelectedMarker()
   if selPeakOrd >= 0 and not selMk then selPeakOrd = -1 end
+  local seatMatched = (r.seat == marshalSeat)
+  local chartIdx, chartMk = 0, nil
+  if r.chartActive then
+    chartIdx, chartMk = st.syncRssiChart()
+  end
 
   local tTxt, tCol = seatTimeAndCol(target)
   local lapStr = st.targetLaps > 0 and string.format("L%d/%d", target.laps, st.targetLaps) or ("L" .. tostring(target.laps))
@@ -2157,6 +2294,11 @@ local function drawColorMarshalRssiCard(target, cardH)
     lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), "ADD MANUAL LAP  |  TAP OR NUDGE CURSOR", C_ACCENT + SMLSIZE)
   elseif selMk then
     lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), string.format("EDIT %s  |  %s %s (%s)", selMk.lbl, hTxt, target.ch, lapStr), C_ACCENT + SMLSIZE)
+  elseif r.chartActive then
+    local cHdr = chartMk
+      and string.format("CROSSING %s (%d/%d)  |  %s (%s)", chartMk.lbl, chartIdx, #r.markers, target.ch, lapStr)
+      or  "CHART ACTIVE  |  ROLL WHEEL TO SCROLL"
+    lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), cHdr, C_ACCENT + SMLSIZE)
   else
     local leftTxt = (hTxt ~= "" and (hTxt .. "  |  ") or "") .. target.ch .. "  |  " .. lapStr
     lcd.drawText(cx + 10, vcenter(cy + 2, 19, FH_SML), leftTxt, C_TEXT + SMLSIZE)
@@ -2172,7 +2314,44 @@ local function drawColorMarshalRssiCard(target, cardH)
 
   -- Expanded Recessed Oscilloscope Viewport (137 px tall!)
   local gx, gy, gw, gh = cx + 8, cy + 22, cw - 16, ch - 28
-  drawBox(gx, gy, gw, gh, C_BG, addLapMode and C_ACC_BORD or C_BORDER, 6, C_SURF)
+  local chartBtnIdx = 0
+  if (not r.chartActive) and (not addLapMode) and (selMk == nil) then
+    chartBtnIdx = #buttons + 1
+    if r.refocusChart or focusIdx == 0 then
+      r.refocusChart = false
+      st.rssiKeepKey = nil
+      focusIdx = chartBtnIdx
+    end
+    buttons[chartBtnIdx] = {
+      x = gx, y = gy, w = gw, h = gh,
+      label = "RSSI CHART", target = "RSSI_CHART", bypass = true,
+      wheelOnly = true,
+      repaint = function(foc)
+        _P.repaintBoxBorder(gx, gy, gw, gh, foc and C_ACCENT or C_BORDER, C_SURF)
+        lcd.drawRectangle(gx + 1, gy + 1, gw - 2, gh - 2, foc and C_ACCENT or C_BG)
+      end,
+      action = function()
+        if (not seatMatched) or (not r.hasSamples) then
+          setToast(target.name == "---" and "Empty seat" or "Waiting for RSSI trace...", 110)
+          r.refocusChart = true
+          return
+        end
+        st.rssiKeepKey = nil
+        r.chartActive = true
+        r.edgeSeek = nil
+        st.syncRssiChart()
+        focusIdx = 0
+        uiDirty = true
+      end,
+    }
+  else
+    r.refocusChart = false
+  end
+  local chartFoc = (chartBtnIdx > 0 and focusIdx == chartBtnIdx)
+  drawBox(gx, gy, gw, gh, C_BG, chartFoc and C_ACCENT or ((addLapMode or r.chartActive) and C_ACC_BORD or C_BORDER), 6, C_SURF)
+  if chartFoc then
+    lcd.drawRectangle(gx + 1, gy + 1, gw - 2, gh - 2, C_ACCENT)
+  end
 
   local plotX0 = gx + 6
   local plotW  = gw - 12
@@ -2223,7 +2402,6 @@ local function drawColorMarshalRssiCard(target, cardH)
     lcd.drawLine(plotX0, thrY, plotX0 + plotW, thrY, 0x55, C_BORD_HI)
   end
 
-  local seatMatched = (r.seat == marshalSeat)
   local baseLineY = plotY0 + plotH
 
   if seatMatched and r.hasSamples then
@@ -2245,7 +2423,16 @@ local function drawColorMarshalRssiCard(target, cardH)
       local lCol = (above1 or v2 >= r.enterLvl) and C_GOOD or C_TEXT2
       drawPixelLine(x1, y1, x2, y2, lCol)
     end
-    lcd.drawText(gx + gw - 6, gy + gh - 14, tostring(r.spanSec) .. "s", C_TEXT2 + RIGHT + SMLSIZE)
+    local hasHBar = (r.canPrev or r.canNext) or ((r.nExtra or 0) > 0)
+    lcd.drawText(gx + gw - 6, gy + gh - (hasHBar and 18 or 14), tostring(r.spanSec) .. "s", C_TEXT2 + RIGHT + SMLSIZE)
+    if hasHBar then
+      local nE = ((r.nExtra or 0) > 0) and r.nExtra or ((r.canPrev and r.canNext) and 2 or 1)
+      local cI = math.max(0, math.min(nE, marshalZoom or 0))
+      local sbY = gy + gh - 5
+      local tw = math.max(24, math.floor(plotW * 40 / (40 + nE * 35)))
+      lcd.drawFilledRectangle(plotX0, sbY, plotW, 3, C_SURF2)
+      lcd.drawFilledRectangle(plotX0 + math.floor((plotW - tw) * cI / nE), sbY, tw, 3, C_BORD_HI)
+    end
   elseif not addLapMode then
     lcd.drawText(gx + math.floor(gw / 2), vcenter(plotY0, plotH, FH_SML),
       target.name == "---" and "Empty seat" or "Waiting for heat 5.8 GHz RSSI trace...", C_MUTED + CENTER + SMLSIZE)
@@ -2267,7 +2454,7 @@ local function drawColorMarshalRssiCard(target, cardH)
       end
       prevPinX = bx
       local by = gy + 4 + stagger * 17
-      local isSel = (selPeakOrd == mk.ord)
+      local isSel = (selPeakOrd == mk.ord) or (r.chartActive and not r.confirmed and r.chartOrd == mk.ord)
       local stemCol = isSel and C_ACCENT or (mk.scratched and C_BORD_SEC or C_GOOD_BORD)
       if lcd.drawPoint then
         local step = isSel and 1 or 3
@@ -2283,17 +2470,22 @@ local function drawColorMarshalRssiCard(target, cardH)
       local bg   = isSel and C_SURF3   or (mk.scratched and C_ACT_SEC  or C_GOOD_BG)
       local fg   = isSel and C_ACCENT  or (mk.scratched and C_WARN     or C_GOOD)
       local defBord = isSel and C_ACCENT or (mk.scratched and C_BORD_SEC or C_GOOD_BORD)
-      local pIdx = #buttons + 1
-      buttons[pIdx] = {
-        x = bx, y = by, w = pw, h = 16, label = pLbl, target = "PEAK_" .. tostring(m), bypass = true,
-        repaint = function(foc) lcd.drawRectangle(bx, by, pw, 16, foc and C_ACCENT or defBord) end,
-        action = function()
-          addLapMode = false
-          if selPeakOrd == cxOrd then selPeakOrd = -1 else selPeakOrd = cxOrd end
-        end,
-      }
+      if not r.confirmed then
+        local pIdx = #buttons + 1
+        buttons[pIdx] = {
+          x = bx, y = by, w = pw, h = 16, label = pLbl, target = "PEAK_" .. tostring(m), bypass = true,
+          touchOnly = true,
+          action = function()
+            addLapMode = false
+            r.chartActive = false
+            r.returnToChart = false
+            st.rssiKeepKey = nil
+            if selPeakOrd == cxOrd then selPeakOrd = -1 else selPeakOrd = cxOrd end
+          end,
+        }
+      end
       lcd.drawFilledRectangle(bx, by, pw, 16, bg)
-      lcd.drawRectangle(bx, by, pw, 16, (focusIdx == pIdx) and C_ACCENT or defBord)
+      lcd.drawRectangle(bx, by, pw, 16, defBord)
       lcd.drawText(bx + math.floor(pw / 2), vcenter(by, 16, FH_SML), pLbl, fg + CENTER + SMLSIZE)
     end
   end
@@ -2315,10 +2507,28 @@ local function drawColorMarshalRssiCard(target, cardH)
     buttons[idx] = {
       x = gx, y = gy, w = gw, h = gh,
       label = "WAVEFORM", target = "RSSI_CANVAS", bypass = true,
+      touchOnly = true,
       action = function(touch)
         if touch and touch.x then
           local nb = math.floor(((touch.x - plotX0) * 51) / plotW + 0.5) + 1
           addLapBin = math.max(1, math.min(52, nb))
+        end
+      end,
+    }
+  elseif seatMatched and r.hasSamples and not r.chartActive then
+    buttons[#buttons + 1] = {
+      x = gx, y = gy, w = gw, h = gh,
+      label = "RSSI CHART", target = "RSSI_TAP_BG", bypass = true,
+      touchOnly = true,
+      action = function()
+        if selPeakOrd >= 0 then
+          selPeakOrd = -1
+        else
+          st.rssiKeepKey = nil
+          r.chartActive = true
+          r.edgeSeek = nil
+          st.syncRssiChart()
+          focusIdx = 0
         end
       end,
     }
@@ -2367,7 +2577,7 @@ local function keyboardMeta()
       "Checks in roster pilots and opens flight-line Open Qualifier heats"
   else
     return 12, "Flying Director Callsign", "STEP 2 OF 2", "Type your pilot callsign...", "PAIR RADIO",
-      "Pairs your radio for ELRS Goggles OSD, VTX push & CH5 arm lock"
+      "Pairs your radio for ELRS Goggles OSD, VTX push & arm lock"
   end
 end
 
@@ -2381,7 +2591,7 @@ local function getNetCtx()
       addIconBtn = function(x,y,w,h,l,ik,ic,bg,fg,bd,fn,hk,sf,r,ob) addIconBtn(x,y,w,h,l,ik,ic,bg,fg,bd,fn,true,hk,sf,r,ob) end,
       addNavBtn = function(x,y,w,h,l,cd,bg,fg,bd,fn,hk,sf,r,ob,dis) addNavBtn(x,y,w,h,l,cd,bg,fg,bd,fn,true,hk,sf,r,ob,dis) end,
       addPillBtn = function(x,y,w,h,l,bg,fg,bd,fn,hk,ob,tn,dp) addPillBtn(x,y,w,h,l,bg,fg,bd,fn,true,hk,ob,tn,dp) end,
-      CMD_BP_WIFI_SCAN = K.CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = K.CMD_BP_WIFI_FORGET,
+      CMD_BP_WIFI_SCAN = K.CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = K.CMD_BP_WIFI_FORGET, CMD_BP_STOP_AP = K.CMD_BP_STOP_AP, CMD_BP_START_AP = K.CMD_BP_START_AP,
       appTitle = "SlapRF  |  Race Director", splashBadge = "RACE  |  DIRECTOR", splashPillW = 168,
       srvLabel = "3. SlapRF Race Server", discoverTitle = "CONNECTING TO SLAPRF RACE SERVER", discoverSub = "Auto-discovers via mDNS & UDP :5489, or set manual Server IP", discoverFooter = "Director Setup Wizard opens automatically on connect  |  RTN exits",
       getButtons = function() return buttons end,
@@ -2395,7 +2605,7 @@ local function getNetCtx()
       openWifi = openWifiManager, selectWifiRow = selectWifiRow, sendBpCmd = sendBpCmd,
       onWifiStartupDone = function() onboardingChecked = true; openWizard(1, false) end,
       triggerPoll = function() lastPollTick = 0; uiDirty = true end,
-      getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
+      getNet = function() return { bpWifiState=bpWifiState, bpIp=bpIp, bpSsid=bpSsid, bpMdns=wifiMgr.bpMdns or "", bpFlags=bpFlags, bpServerIp=bpServerIp, bpServerPort=bpServerPort, lastBpTick=lastBpTick, toastMsg=toastMsg, toastUntil=toastUntil, bootTick=bootTick, splashTicks=SPLASH_TICKS } end,
       getKbMeta = function(m)
         if m == "roster_filter" then
           return { maxLen=16, title="Search or Add Pilot", pill="ROSTER", placeholder="Type callsign letters...", submit="SEARCH", footer="Search race roster by callsign  |  Submit empty to show all" }
@@ -2868,6 +3078,7 @@ local function openRunPilotActions(seatIdx)
           marshalZoom = 0
           selPeakOrd = -1
           addLapMode = false
+          st.resetRssiNav()
           st.rssi.confirmed = (st.phase == 6)
           st.reviewSummary.confirmed = (st.phase == 6)
           st.reviewSummary.label = (st.label and st.label ~= "" and st.label ~= "---") and st.label or ("H" .. tostring(hi + 1))
@@ -3238,11 +3449,16 @@ local function drawColorUI(now)
   st.rosterListRepaint = nil
   st.queueListRepaint = nil
   st.repaintRunClock = nil
-  local _skipCarouselBg = (not wifiMgr.open and not kbMode and not isDiscoveringInitial() and not wizMode and tab == 0 and _P.getMenuStyle() == "carousel")
+  local _skipCarouselBg = (bpWifiState ~= 2 and not wifiMgr.open and not kbMode and not isDiscoveringInitial() and not wizMode and tab == 0 and _P.getMenuStyle() == "carousel")
   lcd.drawFilledRectangle(0, 0, LCD_W, 36, C_SURF)
   lcd.drawFilledRectangle(0, 35, LCD_W, 1, C_BORDER)
   if not _skipCarouselBg then
     lcd.drawFilledRectangle(0, 36, LCD_W, LCD_H - 36, C_BG)
+  end
+
+  if bpWifiState == 2 then
+    _N.drawApMode(getNetCtx(), now)
+    return
   end
 
   if wifiMgr.open then
@@ -3287,7 +3503,7 @@ local function drawColorUI(now)
     local locked = not armOverride
     addPillBtn(rx, 6, 70, 24, locked and "LOCKED" or "UNLOCK", locked and C_ACT_SEC or C_SURF2, locked and C_WARN or C_TEXT2, locked and C_BORD_SEC or C_BORDER, function()
       armOverride = not armOverride
-      setToast(armOverride and "Touchscreen Unlocked" or "Touchscreen Locked (CH5 Armed)", 140)
+      setToast(armOverride and "Touchscreen Unlocked" or "Touchscreen Locked (Armed)", 140)
     end, true, "ARM_LOCK", C_SURF)
   end
 
@@ -3328,11 +3544,11 @@ local function drawColorUI(now)
     menuRows[#menuRows + 1] = { "Standings", (st.statTotal and st.statTotal > 0) and (tostring(st.statTotal) .. " PIL") or "RANKS", function() st.statScroll = 0; navTo(11) end, "MENU_STANDINGS", nil, "trophy", nil, bypass = true }
     menuRows[#menuRows + 1] = { "Signals",   "LIVE RF", function()
         if not st.sigMod then
-          local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+          local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "bt")
           if fn then st.sigMod = fn() end
         end
         if st.sigMod then
-          if not st.sig then st.sig = st.sigMod.newState() else st.sigMod.resetBuffers(st.sig) end
+          if not st.sig then st.sig = st.sigMod.newState() else st.sig.scope = 0; st.sigMod.resetBuffers(st.sig) end
         end
         navTo(8)
       end, "MENU_SIGNALS", nil, "signals", "accent", bypass = true }
@@ -3837,6 +4053,7 @@ local function drawColorUI(now)
               reviewRssiOpen = true
               selPeakOrd = -1
               addLapMode = false
+              st.resetRssiNav()
               focusIdx = 0
               lastPollTick = 0
               uiDirty = true
@@ -3904,6 +4121,7 @@ local function drawColorUI(now)
         reviewRssiOpen = false
         selPeakOrd = -1
         addLapMode = false
+        st.resetRssiNav()
         if st.rssiReturnTab ~= nil then
           local ret = st.rssiReturnTab
           st.rssiReturnTab = nil
@@ -3950,17 +4168,46 @@ local function drawColorUI(now)
         addLapMode = false
       end
       local canScroll = (st.rssi.canPrev == true or st.rssi.canNext == true)
-      drawColorMarshalRssiCard(target, (isConfirmed and not canScroll) and 200 or 165)
+      drawColorMarshalRssiCard(target, (isConfirmed and not canScroll and not st.rssi.chartActive) and 200 or 165)
 
       local by, bh = 212, 31
-      if isConfirmed then
+      if st.rssi.chartActive then
+        local cIdx, cMk = st.syncRssiChart()
+        drawBox(8, by, LCD_W - 16, bh, C_SURF, C_ACC_BORD, 6)
+        local lHint = isConfirmed and "ROLL: Scroll timeline"
+          or (cMk and string.format("%s (%d/%d)  |  ROLL: Prev / Next", cMk.lbl, cIdx, #st.rssi.markers) or "ROLL: Scroll timeline")
+        local rHint = isConfirmed and "RTN: Exit chart"
+          or (cMk and "ENTER: Edit  |  RTN: Exit" or "ENTER: Add  |  RTN: Exit")
+        lcd.drawText(18, vcenter(by, bh, FH_SML), lHint, (isConfirmed and C_TEXT or C_ACCENT) + SMLSIZE)
+        lcd.drawText(LCD_W - 18, vcenter(by, bh, FH_SML), rHint, C_TEXT2 + RIGHT + SMLSIZE)
+        buttons[#buttons + 1] = {
+          x = 8, y = by, w = LCD_W - 16, h = bh, label = "EXIT CHART", target = "RSSI_CHART_EXIT", bypass = true,
+          touchOnly = true,
+          action = function()
+            st.rssi.chartActive = false
+            st.rssi.chartOrd = -1
+            st.rssi.edgeSeek = nil
+            st.rssi.refocusChart = true
+          end,
+        }
+      elseif isConfirmed then
         if canScroll then
+          local maxZ = ((st.rssi.nExtra or 0) > 0) and st.rssi.nExtra or 7
           addNavBtn(8,   by, 54, bh, "", -1, C_SURF2, C_TEXT, C_BORD_HI, function()
-            if st.rssi.canPrev and marshalZoom > 0 then marshalZoom = marshalZoom - 1; lastPollTick = 0 end
+            if st.rssi.canPrev and marshalZoom > 0 then
+              marshalZoom = marshalZoom - 1
+              st.rssi.markers = {}; st.rssi.canPrev = (marshalZoom > 0); st.rssi.canNext = true
+              lastPollTick = 0
+            end
           end, true, "RSSI_PG_PREV", true, 6, nil, not st.rssi.canPrev)
           lcd.drawText(LCD_W / 2, vcenter(by, bh, FH_SML), "Page " .. tostring((marshalZoom or 0) + 1) .. "  |  Read-Only", C_MUTED + CENTER + SMLSIZE)
           addNavBtn(418, by, 54, bh, "",  1, C_SURF2, C_TEXT, C_BORD_HI, function()
-            if st.rssi.canNext and marshalZoom < 7 then marshalZoom = marshalZoom + 1; lastPollTick = 0 end
+            if st.rssi.canNext and marshalZoom < maxZ then
+              marshalZoom = marshalZoom + 1
+              st.rssi.markers = {}; st.rssi.canPrev = true
+              if (st.rssi.nExtra or 0) > 0 then st.rssi.canNext = (marshalZoom < maxZ) end
+              lastPollTick = 0
+            end
           end, true, "RSSI_PG_NEXT", true, 6, nil, not st.rssi.canNext)
         end
       else
@@ -3972,12 +4219,25 @@ local function drawColorUI(now)
           addNavBtn(68,   by, 54,  bh, "",  1, C_SURF2, C_TEXT, C_BORD_HI, function()
             addLapBin = math.min(52, addLapBin + 1)
           end, true, "ADD_RIGHT", true, 6, nil, addLapBin >= 52)
+          if focusIdx == 0 then focusIdx = #buttons + 1 end
           addIconBtn(128, by, 224, bh, "PLACE LAP HERE", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
             sendWaveOp(4, addLapBin, "Added Manual Crossing")
             addLapMode = false
+            st.rssiKeepKey = nil
+            if st.rssi.returnToChart then
+              st.rssi.returnToChart = false
+              st.rssi.chartActive = true
+              focusIdx = 0
+            end
           end, false, "ADD_CONFIRM", true, 6)
           addBtn(358,     by, 114, bh, "CANCEL", C_SURF, C_TEXT2, C_BORDER, function()
             addLapMode = false
+            st.rssiKeepKey = nil
+            if st.rssi.returnToChart then
+              st.rssi.returnToChart = false
+              st.rssi.chartActive = true
+              focusIdx = 0
+            end
           end, true, "ADD_CANCEL", true, 6)
         elseif selMk then
           local cxOrd = selMk.ord
@@ -3988,26 +4248,56 @@ local function drawColorUI(now)
           addNavBtn(62,   by, 48,  bh, "",  1, C_SURF2, C_TEXT, C_BORD_HI, function()
             sendWaveOp(2, cxOrd, "Moved " .. pLbl .. " Right")
           end, false, "CX_NUDGE_R", true, 6)
+          if focusIdx == 0 then focusIdx = #buttons + 1 end
           addIconBtn(116, by, 126, bh, selMk.scratched and "RESTORE" or "SCRATCH", selMk.scratched and "check" or "close",
             selMk.scratched and C_GOOD or C_WARN, selMk.scratched and C_GOOD_BG or C_ACT_SEC, C_TEXT, selMk.scratched and C_GOOD_BORD or C_BORD_SEC,
             function()
+              st.rssiKeepKey = nil
               sendCmd(K.CMD_RACE_MARSHAL, marshalSeat, 0x80 + cxOrd, (selMk.scratched and "Restored " or "Scratched ") .. pLbl, false)
               lastPollTick = 0
             end, false, "CX_TOGGLE", true, 6)
           addIconBtn(248, by, 118, bh, "REMOVE", "close", C_BAD, C_SURF2, C_TEXT, C_BORD_HI, function()
             sendWaveOp(3, cxOrd, "Removed " .. pLbl)
             selPeakOrd = -1
+            st.rssiKeepKey = nil
+            if st.rssi.returnToChart then
+              st.rssi.returnToChart = false
+              st.rssi.chartActive = true
+              st.rssi.chartOrd = -1
+              focusIdx = 0
+            end
           end, false, "CX_DELETE", true, 6)
           addBtn(372,     by, 100, bh, "DONE", C_SURF2, C_TEXT, C_BORD_HI, function()
             selPeakOrd = -1
+            st.rssiKeepKey = nil
+            if st.rssi.returnToChart then
+              st.rssi.returnToChart = false
+              st.rssi.chartActive = true
+              st.rssi.chartOrd = cxOrd
+              focusIdx = 0
+            end
           end, true, "CX_DONE", true, 6)
         else
+          local maxZ = ((st.rssi.nExtra or 0) > 0) and st.rssi.nExtra or 7
           addNavBtn(8,   by, 54,  bh, "", -1, C_SURF2, C_TEXT, C_BORD_HI, function()
-            if st.rssi.canPrev and marshalZoom > 0 then marshalZoom = marshalZoom - 1; selPeakOrd = -1; lastPollTick = 0 end
+            if st.rssi.canPrev and marshalZoom > 0 then
+              marshalZoom = marshalZoom - 1; selPeakOrd = -1
+              st.rssi.markers = {}; st.rssi.canPrev = (marshalZoom > 0); st.rssi.canNext = true
+              lastPollTick = 0
+            end
           end, true, "RSSI_PG_PREV", true, 6, nil, not st.rssi.canPrev)
-          addIconBtn(68, by, 344, bh, "ADD CROSSING", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, enterAddLapMode, true, "+1 MANUAL LAP", true, 6)
+          addIconBtn(68, by, 344, bh, "ADD CROSSING", "plus", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+            st.rssiKeepKey = nil
+            st.rssi.returnToChart = false
+            enterAddLapMode()
+          end, true, "+1 MANUAL LAP", true, 6)
           addNavBtn(418, by, 54,  bh, "",  1, C_SURF2, C_TEXT, C_BORD_HI, function()
-            if st.rssi.canNext and marshalZoom < 7 then marshalZoom = marshalZoom + 1; selPeakOrd = -1; lastPollTick = 0 end
+            if st.rssi.canNext and marshalZoom < maxZ then
+              marshalZoom = marshalZoom + 1; selPeakOrd = -1
+              st.rssi.markers = {}; st.rssi.canPrev = true
+              if (st.rssi.nExtra or 0) > 0 then st.rssi.canNext = (marshalZoom < maxZ) end
+              lastPollTick = 0
+            end
           end, true, "RSSI_PG_NEXT", true, 6, nil, not st.rssi.canNext)
         end
       end
@@ -4436,7 +4726,7 @@ local function drawColorUI(now)
         local bord = foc and C_ACCENT or defBord
         drawBox(cx, cy, cw, chH, bg, bord, 8)
         if foc then lcd.drawRectangle(cx + 1, cy + 1, cw - 2, chH - 2, C_ACCENT) end
-        lcd.drawText(cx + math.floor(cw / 2), vcenter(cy + 12, 32, FH_MID), chName, (isCur and C_ACCENT or C_TEXT) + MIDSIZE + BOLD + CENTER)
+        lcd.drawText(cx + math.floor(cw / 2), vcenter(cy + 12, 32, FH_MID), chName, (isCur and C_ACCENT or C_TEXT) + MIDSIZE + CENTER)
         lcd.drawText(cx + math.floor(cw / 2), vcenter(cy + 50, 20, FH_SML), isCur and "CLEAR" or "SELECT", (isCur and C_ACCENT or C_MUTED) + SMLSIZE + CENTER)
       end
     else
@@ -4747,15 +5037,15 @@ local function drawColorUI(now)
       uiDirty = true
     end
     drawSegmentedTabs(
-      { "All", "Queued", "Flying", "Away" },
+      { "All Pilots", "Queued", "Flying", "Away" },
       qScope + 1,
       function(idx, stgt)
         setQueueScope(idx - 1, stgt)
       end,
-      204, 268,
+      180, 292,
       { "QUEUE_SCOPE_ALL", "QUEUE_SCOPE_QUEUED", "QUEUE_SCOPE_FLYING", "QUEUE_SCOPE_AWAY" },
       { "hi", "sky", "good", "warn" },
-      { 48, 72, 68, 68 },
+      { 80, 70, 66, 64 },
       5, 26,
       true
     )
@@ -4984,8 +5274,10 @@ local function drawColorUI(now)
               local isEd = (queueEditSlot == pObj.slot)
               local qs = pObj.qState or 0
               local nmCol = (qs == 3) and C_MUTED or C_TEXT
+              local badgeX = 8 + rowW - 252
+              local nmMaxPx = (qs == 2) and (8 + rowW - 148 - 40) or (badgeX - 46)
               _P.drawPilotDot(30, ry + 16, _P.pilotColor(pObj.slot))
-              lcd.drawText(40, vcenter(ry, 32, FH_STD), clipStr(pObj.name, 10), nmCol + BOLD)
+              lcd.drawText(40, vcenter(ry, 32, FH_STD), _P.clipToPx(pObj.name, math.max(96, nmMaxPx), BOLD, true), nmCol + BOLD)
               if qs == 2 then
                 local fStr = (pObj.heatNum and pObj.heatNum > 0) and ("Flying · H" .. tostring(pObj.heatNum)) or "Flying"
                 if pObj.ch and pObj.ch ~= "--" then fStr = fStr .. " · " .. pObj.ch end
@@ -4994,14 +5286,14 @@ local function drawColorUI(now)
                 if qs == 1 then
                   local hStr = (pObj.heatNum and pObj.heatNum > 0) and ("H" .. tostring(pObj.heatNum)) or "Queued"
                   if pObj.heatNum and pObj.heatNum > 0 and pObj.ch and pObj.ch ~= "--" then hStr = hStr .. " · " .. pObj.ch end
-                  drawPill(154, ry + 5, 76, 22, hStr, C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
+                  drawPill(badgeX, ry + 5, 76, 22, hStr, C_GOOD, C_GOOD_BG, C_GOOD_BORD, rowBg, true)
                   local dx, dw = 8 + rowW - 170, 82
                   local dFoc = isEd and (queueEditSub == 1)
                   drawBox(dx, ry + 5, dw, 22, C_SURF2, dFoc and C_ACCENT or C_BORD_HI, 5, rowBg)
                   lcd.drawText(dx + math.floor(dw / 2), vcenter(ry + 5, 22, FH_SML), "- Dequeue", C_TEXT + CENTER + SMLSIZE)
                 else
                   local pTxt = tostring(pObj.packs or 0) .. ((pObj.packs == 1) and " pack" or " packs")
-                  lcd.drawText(154, vcenter(ry, 32, FH_SML), pTxt, C_MUTED + SMLSIZE)
+                  lcd.drawText(badgeX + 74, vcenter(ry, 32, FH_SML), pTxt, C_MUTED + RIGHT + SMLSIZE)
                   if qs == 0 then
                     local qx, qw = 8 + rowW - 170, 82
                     local qFoc = isEd and (queueEditSub == 1)
@@ -5702,13 +5994,14 @@ local function drawColorUI(now)
     end
   elseif tab == 8 then
     if not st.sigMod then
-      local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "btx")
+      local fn = loadScript("/SCRIPTS/TOOLS/SlapRF/ui_sig.lua", "bt")
       if fn then st.sigMod = fn() end
     end
     if st.sigMod and not st.sig then st.sig = st.sigMod.newState() end
     if st.sigMod and st.sig then
       st.sigMod.drawColor(st.sig, {
-        _P = _P, LCD_W = LCD_W, BOLD = BOLD, SMLSIZE = SMLSIZE,
+        _P = _P, LCD_W = LCD_W, BOLD = BOLD,
+        SMLSIZE = SMLSIZE,
         C = {
           BG = C_BG, SURF = C_SURF, SURF2 = C_SURF2, BORDER = C_BORDER, BORD_HI = C_BORD_HI,
           TEXT = C_TEXT, TEXT2 = C_TEXT2, MUTED = C_MUTED, ACCENT = C_ACCENT,
@@ -5740,7 +6033,7 @@ local function drawColorUI(now)
           if st.sigMod and st.sig then st.sigMod.resetBuffers(st.sig) end
           goBack()
         end,
-        onScopeChange = function() lastPollTick = 0; uiDirty = true end,
+        onScopeChange = function() focusIdx = 0; lastPollTick = 0; uiDirty = true end,
         onNudgeThresh = function(slotIdx, delta, isExit)
           local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
           local lbl = (isExit and "Exit " or "Enter ") .. ((delta > 0) and "+1 dBm" or "-1 dBm")
@@ -5836,6 +6129,9 @@ end
 
 local function handleEvents(event, touch)
   local now = getTime()
+  if bpWifiState == 2 then
+    return _N.handleApEvent(getNetCtx(), event, touch)
+  end
   if isQuadArmed() and not armOverride and not isOfflineOverlayActive(now) then
     local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
       or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight)
@@ -5848,9 +6144,9 @@ local function handleEvents(event, touch)
           return false
         end
       end
-      setToast("SCREEN LOCKED - Disarm CH5 to unlock", 120)
+      setToast("SCREEN LOCKED - Disarm to unlock", 120)
     elseif event == EVT_VIRTUAL_ENTER or event == EVT_VIRTUAL_EXIT then
-      setToast("SCREEN LOCKED - Disarm CH5 to unlock", 120)
+      setToast("SCREEN LOCKED - Disarm to unlock", 120)
     end
     return false
   end
@@ -5971,6 +6267,7 @@ local function handleEvents(event, touch)
 
   if tab == 8 and st.sigMod and st.sig and not kbMode and not wifiMgr.open and not wizMode then
     local handled, fastPainted = st.sigMod.handleColorEvent(st.sig, event, {
+      onScopeChange = function() focusIdx = 0; lastPollTick = 0; uiDirty = true end,
       onNudgeThresh = function(slotIdx, delta, isExit)
         local verb = isExit and ((delta > 0) and 10 or 9) or ((delta > 0) and 8 or 7)
         sendCmd(K.CMD_TRACK_GATE_ACT, slotIdx or 0, verb, "", false)
@@ -6209,10 +6506,41 @@ local function handleEvents(event, touch)
       openWifiManager(true)
       return false
     end
-    if tab == 2 and addLapMode then addLapMode = false; return false end
-    if tab == 2 and selPeakOrd >= 0 then selPeakOrd = -1; return false end
+    if tab == 2 and reviewRssiOpen and st.rssi.chartActive then
+      st.rssi.chartActive = false
+      st.rssi.chartOrd = -1
+      st.rssi.edgeSeek = nil
+      st.rssi.refocusChart = true
+      uiDirty = true
+      return false
+    end
+    if tab == 2 and addLapMode then
+      addLapMode = false
+      st.rssiKeepKey = nil
+      if st.rssi.returnToChart then
+        st.rssi.returnToChart = false
+        st.rssi.chartActive = true
+        focusIdx = 0
+      end
+      uiDirty = true
+      return false
+    end
+    if tab == 2 and selPeakOrd >= 0 then
+      local prevOrd = selPeakOrd
+      selPeakOrd = -1
+      st.rssiKeepKey = nil
+      if st.rssi.returnToChart then
+        st.rssi.returnToChart = false
+        st.rssi.chartActive = true
+        st.rssi.chartOrd = prevOrd
+        focusIdx = 0
+      end
+      uiDirty = true
+      return false
+    end
     if tab == 2 and reviewRssiOpen then
       reviewRssiOpen = false
+      st.resetRssiNav()
       if st.rssiReturnTab ~= nil then
         local ret = st.rssiReturnTab
         st.rssiReturnTab = nil
@@ -6459,6 +6787,63 @@ local function handleEvents(event, touch)
     end
   end
 
+  if tab == 2 and reviewRssiOpen and st.rssi.chartActive and not kbMode and not wifiMgr.open and not wizMode then
+    local r = st.rssi
+    if event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+      local dir = (event == EVT_VIRTUAL_NEXT) and 1 or -1
+      local ms = (r.seat == marshalSeat and r.hasSamples and not r.confirmed) and (r.markers or {}) or {}
+      if #ms > 0 then
+        local idx = st.syncRssiChart()
+        local nxt = idx + dir
+        if nxt >= 1 and nxt <= #ms then
+          r.chartOrd = ms[nxt].ord
+          uiDirty = true
+          return false
+        end
+      end
+      local nE = r.nExtra or 0
+      local maxZ = (nE > 0) and nE or 7
+      local curZ = marshalZoom or 0
+      if dir < 0 and (r.canPrev or (nE > 0 and curZ > 0)) and curZ > 0 then
+        marshalZoom = curZ - 1
+        r.chartOrd = -1
+        r.markers = {}
+        r.edgeSeek = "last"
+        r.canPrev = (marshalZoom > 0)
+        r.canNext = true
+        lastPollTick = 0
+        uiDirty = true
+      elseif dir > 0 and (r.canNext or (nE > 0 and curZ < maxZ)) and curZ < maxZ then
+        marshalZoom = curZ + 1
+        r.chartOrd = -1
+        r.markers = {}
+        r.edgeSeek = "first"
+        r.canPrev = true
+        if nE > 0 then r.canNext = (marshalZoom < maxZ) end
+        lastPollTick = 0
+        uiDirty = true
+      end
+      return false
+    elseif event == EVT_VIRTUAL_ENTER then
+      if r.confirmed then
+        setToast("Unlock heat to edit", 110)
+        return false
+      end
+      local _, mk = st.syncRssiChart()
+      st.rssiKeepKey = nil
+      r.chartActive = false
+      r.returnToChart = true
+      focusIdx = 0
+      if mk then
+        selPeakOrd = mk.ord
+      else
+        enterAddLapMode()
+      end
+      uiDirty = true
+      return false
+    end
+  end
+
   local isTap = (EVT_TOUCH_TAP and event == EVT_TOUCH_TAP)
     or (EVT_TOUCH_BREAK and event == EVT_TOUCH_BREAK and touch and not touch.swipeLeft and not touch.swipeRight and not touch.swipeUp and not touch.swipeDown)
   if isTap then
@@ -6556,7 +6941,9 @@ local function handleEvents(event, touch)
         if st.statListRepaint then st.statListRepaint() else uiDirty = true end
       end
     else
+      st.rssiKeepKey = nil
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+      if curB and curB.isDisabled then curB.touchOnly = true end
     end
   elseif event == EVT_VIRTUAL_PREV and #buttons > 0 then
     local curB = buttons[focusIdx]
@@ -6626,7 +7013,9 @@ local function handleEvents(event, touch)
         if st.statListRepaint then st.statListRepaint() else uiDirty = true end
       end
     else
+      st.rssiKeepKey = nil
       focusIdx = _N.cycleWheel(buttons, focusIdx, event, false)
+      if curB and curB.isDisabled then curB.touchOnly = true end
     end
   elseif event == EVT_VIRTUAL_ENTER then
     if kbMode then
@@ -6649,9 +7038,9 @@ local function init(opts)
   if IS_COLOR then
     C_BG        = rgb(8, 8, 10)
     C_SURF      = rgb(16, 16, 18)
-    C_SURF2     = rgb(24, 24, 27)
+    C_SURF2     = rgb(32, 32, 35)
     C_SURF3     = rgb(40, 40, 43)
-    C_ACT_SEC   = rgb(24, 24, 27)
+    C_ACT_SEC   = rgb(32, 32, 35)
     C_BORDER    = rgb(48, 48, 52)
     C_BORD_HI   = rgb(80, 80, 85)
     C_BORD_SEC  = rgb(80, 80, 85)
@@ -6676,12 +7065,12 @@ local function init(opts)
     C_SEM.PAUSE_BG   = rgb(28, 30, 52)
     C_SEM.PAUSE_BORD = rgb(78, 84, 148)
     C_WARN      = rgb(251, 191, 36)
-    C_WARN_BG   = rgb(24, 24, 27)
+    C_WARN_BG   = rgb(46, 35, 16)
     C_BAD       = rgb(248, 113, 113)
     C_BAD_BG    = rgb(48, 22, 26)
     C_BAD_BORD  = rgb(138, 52, 60)
     C_DIS_BG    = rgb(16, 16, 18)
-    C_DIS_BORD  = rgb(24, 24, 27)
+    C_DIS_BORD  = rgb(32, 32, 35)
     C_DIS_TEXT  = rgb(72, 74, 78)
   end
   bootTick = getTime()
@@ -6707,6 +7096,7 @@ local function init(opts)
   reviewAutoFocus = false
   selPeakOrd = -1
   addLapMode = false
+  st.resetRssiNav()
   modal = nil
   errModal = nil
   unpairConfirm = false
@@ -6718,6 +7108,13 @@ local function init(opts)
   lastPollTick = 0
   lastDrawTick = -100
   uiDirty = true
+  if opts then
+    if opts.bpMdns and opts.bpMdns ~= "" then wifiMgr.bpMdns = opts.bpMdns end
+    if opts.bpIp and opts.bpIp ~= "" then bpIp = opts.bpIp end
+    if opts.bpSsid and opts.bpSsid ~= "" then bpSsid = opts.bpSsid end
+    if opts.bpWifiState ~= nil then bpWifiState = opts.bpWifiState end
+    if opts.bpServerIp and opts.bpServerIp ~= "" then bpServerIp = opts.bpServerIp end
+  end
   unifiedMode = (opts and opts.unified) and true or false
   if opts and opts.resetCaches then
     st.runSeen = false
@@ -6827,6 +7224,7 @@ local function run(event, touch)
     if swAct then uiDirty = true end
   end
   local toastOn = (toastMsg ~= "" and now < (toastUntil or 0))
+  if event == 0 and wifiMgr.portalOpen and wifiMgr._qrWarm then _N.warmPortalQr(wifiMgr) end
   if toastOn ~= (wifiMgr.wasToastOn == true) then
     wifiMgr.wasToastOn = toastOn
     uiDirty = true

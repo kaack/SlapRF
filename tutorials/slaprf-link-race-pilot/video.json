@@ -1,0 +1,652 @@
+{
+  "id": "slaprf-link-race-pilot",
+  "title": "SlapRF Link: Race Pilot Queue & Standings",
+  "category": "slaprf-link",
+  "categoryLabel": "SlapRF Link",
+  "tryHash": "#/races",
+  "tryLabel": "Open Race Workspace",
+  "summary": "Follow a race pilot on an EdgeTX radio during a live Open Qualifier confirming their matched ExpressLRS profile, picking an open Raceband seat on Queue, syncing VTX and marking Ready Up on the start pad, tracking live laps on the radio during Heat 1, and checking qualifier standings.",
+  "youtubeVideoId": "nswJk7OLh68",
+  "outputFile": "slaprf-link-race-pilot-tutorial.mp4",
+  "thumbnailFile": "slaprf-link-race-pilot-thumbnail.png",
+  "introTitle": "SlapRF Link:\nRace Pilot Queue",
+  "introNarration": "In this tutorial, an Open Qualifier is already running, and we will follow a race pilot using an EdgeTX radio to confirm their matched profile, pick an open heat, mark ready on the flight line, watch {live|lyve} laps on the radio, and check qualifier standings.",
+  "durationSec": 230,
+  "durationLabel": "3:50",
+  "maxDurationSec": 360,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 7,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "radioOverlay": {
+    "script": "SlapRF.lua",
+    "uid": "B400DB169319",
+    "label": "TX16S · Race Pilot",
+    "modelName": "DD OZR-5X",
+    "corner": "bottom-left",
+    "initialState": "docked",
+    "bootToHome": true,
+    "linkOffline": true,
+    "speakLapCallouts": true
+  },
+  "preSetup": {
+    "localStorage": {
+      "slaprf.races.setup_view.v1": "graph",
+      "slaprf.rc.setupSwitcherBubbleSeen.v2": "1",
+      "slaprf.rc.setupView.v1": "graph",
+      "slaprf.rc.setupViewIntroSeen.v1": "1",
+      "slaprf.rc.setupViewRemembered.v1": "1"
+    },
+    "apiCalls": [
+      {
+        "method": "PATCH",
+        "path": "/v1/radio-link/config",
+        "body": {
+          "enabled": true
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/1",
+        "body": {
+          "band": 1,
+          "callsign": "FAERRY",
+          "channel": 1,
+          "elrsRadioUid": "3A14015B7B4D",
+          "enabled": true
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/2",
+        "body": {
+          "band": 1,
+          "callsign": "MeWo",
+          "channel": 3,
+          "elrsRadioUid": "2214015B7B02",
+          "enabled": true
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/3",
+        "body": {
+          "band": 1,
+          "callsign": "Din",
+          "channel": 5,
+          "elrsRadioUid": "2214015B7B03",
+          "enabled": true
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/4",
+        "body": {
+          "band": 1,
+          "callsign": "BigRamon",
+          "channel": 8,
+          "elrsRadioUid": "2214015B7B04",
+          "enabled": true
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/5",
+        "body": {
+          "band": 1,
+          "callsign": "Red5",
+          "channel": 0,
+          "elrsRadioUid": "2214015B7B05",
+          "enabled": false
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/6",
+        "body": {
+          "band": 1,
+          "callsign": "SwampDog",
+          "channel": 0,
+          "elrsRadioUid": "2214015B7B06",
+          "enabled": false
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/7",
+        "body": {
+          "band": 1,
+          "callsign": "Morbid",
+          "channel": 0,
+          "elrsGogglesUid": "B400DB169319",
+          "elrsRadioUid": "B400DB169319",
+          "enabled": true
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/timing/mode",
+        "body": {
+          "mode": "race"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions",
+        "body": {
+          "name": "Friday ZippyQ Qualifier"
+        },
+        "saveAs": "created"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/pilots:checkInAll",
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}:applyTemplate",
+        "body": {
+          "pilotsPerHeat": 4,
+          "templateId": "open_qualifier"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/rounds/stage1-open-qual/heats",
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/rounds/stage1-open-qual/heats",
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/stages/stage1/queue:enqueue",
+        "body": {
+          "pilotSlotIndex": 1
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}/stages/stage1/queue:enqueue",
+        "body": {
+          "pilotSlotIndex": 2
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/race/sessions/{{created.raceState.raceId}}:start",
+        "body": {
+          "preemptOngoing": true
+        }
+      }
+    ],
+    "startHash": "#/races",
+    "actions": [
+      {
+        "type": "click",
+        "selector": "button[data-race-act=\"open-race-control\"]",
+        "pauseAfterMs": 320
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "claim-existing-pilot-and-join-race",
+      "startSec": 19,
+      "badge": "STEP 1 · PILOT ARRIVAL & PROFILE MATCH",
+      "caption": "Follow an arriving race pilot on an EdgeTX radio confirming their matched ELRS profile and joining the Open Qualifier",
+      "narration": "Follow an arriving race pilot on an EdgeTX radio confirming their matched ELRS profile and tapping Join Race.",
+      "beats": [
+        {
+          "stageDirection": "Hold on the Race Director's Open Qualifier screen showing Heat 1 staged with two open seats while the pilot's radio sits docked in the bottom-left sidebar pocket.",
+          "narration": "On the Race Director's screen, an Open Qualifier is live on Heat 1 with two open seats available.",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "wait",
+              "ms": 600
+            }
+          ]
+        },
+        {
+          "stageDirection": "Introduce the arriving pilot persona first, and bring up the pilot's TX16S right when the narrator finishes saying bring up that pilot's EdgeTX radio.",
+          "narration": "Now let's pretend we are a race pilot who just arrived at the flight line, and bring up that pilot's EdgeTX radio.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "expandRadio",
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Press the physical SYS button to open EdgeTX Tools, then tap SlapRF Link after speech ends so Connect to Wi-Fi (1/3) opens cleanly.",
+          "narration": "The pilot presses the {SYS|system} button to open Tools, and launches SlapRF Link.",
+          "actionTiming": "after_narration",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-sys\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"TOOL_SlapRF.lua\"]",
+              "glideMs": 420,
+              "pauseBeforeMs": 90,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_ROW_2\"]",
+              "ms": 8000,
+              "pauseAfterMs": 280
+            }
+          ]
+        },
+        {
+          "stageDirection": "Enter the Wi-Fi list, scroll onto saved SlapRF-Field (WIFI_ROW_2) so its yellow selection highlight is clearly visible, and press Enter to connect so CONNECTING TO WI-FI transitions visibly into WI-FI CONNECTED.",
+          "narration": "First, the pilot selects the saved local Wi-Fi network from the list to connect.",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-enter\"]",
+              "atMs": 850,
+              "glideMs": 420,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-next\"]",
+              "atMs": 1750,
+              "glideMs": 240,
+              "pauseAfterMs": 850
+            },
+            {
+              "type": "click",
+              "selector": "[data-testid=\"etx-A-enter\"]",
+              "atMs": 3400,
+              "glideMs": 220,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "On WI-FI CONNECTED, pre-hover Continue (WIFI_CONTINUE) and tap after narration to advance to SlapRF Server Connected.",
+          "narration": "Once the Wi-Fi connection is established, the pilot taps Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 540,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"WIFI_CONTINUE\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DISCOVER_CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 360
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover Continue on Server Connected (DISCOVER_CONTINUE) and click only after the narrator says tap Continue again.",
+          "narration": "Next, the radio confirms the connection to the SlapRF server, and the pilot taps Continue again.",
+          "actionTiming": "after_narration",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"DISCOVER_CONTINUE\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONTINUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 220
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Step 2 showing RADIO PAIRED | WELCOME BACK - Morbid (ELRS MATCH), hover NOT ME briefly while explaining switching to an unclaimed profile if needed, then hold on the screen.",
+          "narration": "Because this pilot's ELRS binding phrase is already saved on their profile, SlapRF matches the radio automatically. If needed, they could tap Not Me to pair with a different unclaimed profile.",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "hover",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"NOT_ME\"]",
+              "atMs": 5800,
+              "glideMs": 460,
+              "pauseAfterMs": 450
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover CONTINUE AS MORBID (CONTINUE) and tap after speech ends to advance to Join race (3/3).",
+          "narration": "To confirm this matched profile, the pilot taps Continue.",
+          "actionTiming": "after_narration",
+          "holdMs": 580,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CONTINUE\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"JOIN_EV\"]",
+              "ms": 6000,
+              "pauseAfterMs": 180
+            }
+          ]
+        },
+        {
+          "stageDirection": "On Join race (3/3), pre-hover JOIN RACE (JOIN_EV) and tap right after speech ends.",
+          "narration": "Finally, the pilot taps Join Race to enter the Open Qualifier.",
+          "actionTiming": "after_narration",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"JOIN_EV\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 460
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_QUEUE\"]",
+              "ms": 6000,
+              "pauseAfterMs": 160
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "self-slot-on-queue-sync-vtx-and-ready-up",
+      "startSec": 89,
+      "badge": "STEP 2 · SELF-SLOT ON QUEUE, VTX SYNC & READY UP",
+      "caption": "Open Queue to claim Heat 1 on Raceband 5, then open My Race to sync VTX and mark Ready Up",
+      "narration": "Open Queue to claim Heat 1 on Raceband 5, then open My Race to sync VTX and mark Ready Up.",
+      "beats": [
+        {
+          "stageDirection": "Pre-hover Queue (MENU_QUEUE) on the main menu and click right after the narrator says opens Queue.",
+          "narration": "From the main menu, the pilot opens Queue to browse upcoming heats by channel.",
+          "actionTiming": "after_narration",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_QUEUE\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 550
+            },
+            {
+              "type": "waitVisible",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"Q_R1-H1_3\"]",
+              "ms": 5000,
+              "pauseAfterMs": 160
+            }
+          ]
+        },
+        {
+          "stageDirection": "With Queue open showing Heat 1 Seat 3 R5 available, pre-hover + JOIN (Q_R1-H1_3) and click after narration.",
+          "narration": "Seeing an open seat on Raceband 5 in Heat 1, the pilot taps Join to claim that spot.",
+          "actionTiming": "after_narration",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"Q_R1-H1_3\"]",
+              "glideMs": 440,
+              "pauseAfterMs": 680
+            }
+          ]
+        },
+        {
+          "stageDirection": "Start clicking Back immediately as the narrator says the pilot goes back, then open My Race (MENU_MY_RACE) right on opens My Race.",
+          "narration": "Next, the pilot goes back to the menu and opens My Race.",
+          "holdMs": 560,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "atMs": 550,
+              "glideMs": 360,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_MY_RACE\"]",
+              "atMs": 1750,
+              "glideMs": 400,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover SYNC VTX (R5) on My Race and click right after the narrator says taps Sync VTX so the VTX Synced -> R5 toast appears right on cue.",
+          "narration": "On My Race, the pilot taps Sync VTX to switch their video frequency to Raceband 5.",
+          "actionTiming": "after_narration",
+          "holdMs": 640,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"SYNC VTX\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 620
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover READY UP on My Race and tap right after speech ends so READY UP visibly turns green READY (STAGED) and the banner updates to UP NOW | STAGED ON FLIGHT LINE.",
+          "narration": "Once their quad is placed on the start pad, the pilot taps Ready Up.",
+          "actionTiming": "after_narration",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"READY UP\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 900
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run-qualifier-heat-with-live-telemetry",
+      "startSec": 119,
+      "badge": "STEP 3 · LIVE HEAT ON RADIO & DIRECTOR CONFIRM",
+      "caption": "Verify Ready status on the Race Director's screen, watch live laps on the pilot's radio during Heat 1, and confirm results",
+      "narration": "Switch to the Race Director's screen to verify Ready status and start Heat 1, watch live laps update on the pilot's radio during flight, then confirm the heat.",
+      "beats": [
+        {
+          "stageDirection": "Dock the radio into the bottom-left sidebar pocket while keeping the cursor still away from the table, then glide the cursor onto the pilot's green Ready pill only when the narrator says appears seated and marked Ready so it lands right on marked Ready.",
+          "narration": "Now let's switch to the Race Director's screen in SlapRF Race Control, where the pilot appears seated and marked Ready in the Status column on Raceband 5.",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "setRadioCorner",
+              "value": "bottom-left",
+              "pauseAfterMs": 40
+            },
+            {
+              "type": "dockRadio",
+              "atMs": 900,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "hover",
+              "selector": "tr[data-seat-slot=\"7\"] .is-table-status-pill",
+              "atMs": 5250,
+              "glideMs": 560,
+              "pauseAfterMs": 650
+            }
+          ]
+        },
+        {
+          "stageDirection": "Begin gliding the cursor toward the room announcer megaphone icon right as the narrator says We will mute, leaving the pilot's own radio speaker enabled so viewers hear the pilot's radio call out their laps.",
+          "narration": "We will mute room-wide per-lap callouts on the computer here since simulated laps run accelerated.",
+          "holdMs": 620,
+          "actions": [
+            {
+              "type": "clickIfVisible",
+              "selector": "button[data-toggle-race-lap-callouts]",
+              "atMs": 220,
+              "glideMs": 520,
+              "pauseBeforeMs": 120,
+              "pauseAfterMs": 340
+            }
+          ]
+        },
+        {
+          "stageDirection": "After narration ends, click Start Heat and immediately bring up the pilot's TX16S so viewers watch the 5-second pre-horn countdown tick down (IN 5s..1s), flip to GO! right when the start horn beeps, and update Lap count, Fastest Lap, and Best 3-Consecutive live in flight before transitioning into blue HEAT COMPLETE | IN REVIEW.",
+          "narration": "The Race Director clicks Start Heat, and on the pilot's radio we see the countdown tick down and switch to Go when the horn sounds, followed by each lap, fastest lap, and best three-consecutive updating {live|lyve}.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "startHeat",
+              "optionId": "expand_radio_live",
+              "minElapsedMs": 3600
+            }
+          ]
+        },
+        {
+          "stageDirection": "Hold on the pilot's expanded TX16S showing blue HEAT COMPLETE | IN REVIEW (IN REVIEW: R1-H1) with provisional Best 3-Consecutive and Fastest Lap clearly displayed before confirmation.",
+          "narration": "When the heat finishes, the pilot's radio immediately switches to In Review, showing their provisional Best Three-Consecutive and Fastest Lap before the results are confirmed.",
+          "holdMs": 880,
+          "actions": [
+            {
+              "type": "wait",
+              "ms": 900
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to the Race Director's screen and click Confirm Heat after narration to lock in the official qualifier times.",
+          "narration": "Now let's switch to the Race Director's screen and click Confirm Heat to lock in the official results.",
+          "actionTiming": "after_narration",
+          "holdMs": 860,
+          "actions": [
+            {
+              "type": "dockRadio",
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "confirmHeat",
+              "pauseAfterMs": 550
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inspect-standings-and-requeue",
+      "startSec": 196,
+      "badge": "STEP 4 · CONFIRMED TIMES, STANDINGS & NEXT HEAT",
+      "caption": "Return to the pilot's radio to see finalized rank after confirmation, check qualifier standings, and join the next open heat",
+      "narration": "Return to the pilot's radio to see finalized rank on My Race, check qualifier Standings, and join the next open heat on Queue.",
+      "beats": [
+        {
+          "stageDirection": "Bring back the pilot's TX16S (cursor parked outside the bezel) showing In Review cleared, Overall Rank updated with official confirmed times, and Queue Up ready for the next heat.",
+          "narration": "Bringing the pilot's radio back up after confirmation, In Review has cleared, Overall Rank reflects the official times, and Queue Up is ready for another pack.",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "expandRadio",
+              "atMs": 500,
+              "pauseAfterMs": 1250
+            }
+          ]
+        },
+        {
+          "stageDirection": "Start clicking Back right as the narrator says the pilot returns to the menu, then scroll to Standings (CAR_DOT_4) and click MENU_STATS right as she says opens Standings.",
+          "narration": "To compare times against the rest of the field, the pilot returns to the menu and opens Standings.",
+          "holdMs": 1200,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "atMs": 2650,
+              "glideMs": 360,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CAR_DOT_4\"]",
+              "glideMs": 320,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_STATS\"]",
+              "glideMs": 360,
+              "pauseAfterMs": 1350
+            }
+          ]
+        },
+        {
+          "stageDirection": "Start clicking Back right as the narrator says the pilot goes back, then select CAR_DOT_2 and open Queue (MENU_QUEUE) in sync with opens Queue.",
+          "narration": "To line up for another pack, the pilot goes back to the menu and opens Queue, which now shows the upcoming open heats.",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"BACK\"]",
+              "atMs": 1750,
+              "glideMs": 360,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"CAR_DOT_2\"]",
+              "glideMs": 320,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"MENU_QUEUE\"]",
+              "glideMs": 360,
+              "pauseAfterMs": 900
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover QUICK JOIN NEXT OPEN HEAT (Q_QUICK_JOIN) and tap right after speech ends to claim a seat in Heat 2.",
+          "narration": "Tapping Quick Join Next Open Heat places the pilot into Heat 2.",
+          "actionTiming": "after_narration",
+          "holdMs": 950,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-etx-hit=\"A\"][data-etx-target=\"Q_QUICK_JOIN\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 900
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

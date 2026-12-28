@@ -11,8 +11,23 @@ import (
 	"sync"
 
 	"slaprf/internal/domain"
+	"slaprf/internal/elrsosd"
 	"slaprf/internal/tracestore"
 )
+
+// ShowcaseDemoPilotPhrases defines the pre-populated ExpressLRS binding phrases for 8 of the 10
+// showcase demo pilots (leaving Kyosanym and FreeLove unpaired so users can also test pairing
+// an unpaired pilot on a fresh or wiped radio).
+var ShowcaseDemoPilotPhrases = map[string]string{
+	"FAERRY":   "faerryfpv",
+	"MeWo":     "mewofpv",
+	"Din":      "dinfpv",
+	"BigRamon": "bigramonfpv",
+	"Red5":     "red5fpv",
+	"SwampDog": "swampdogfpv",
+	"Morbid":   "morbidfpv",
+	"OneEye":   "oneeyefpv",
+}
 
 //go:embed all:demo_assets
 var embeddedDemoAssetsFS embed.FS
@@ -74,6 +89,67 @@ func isShowcaseDemoPracticeSession(sess domain.PracticeSession) bool {
 	}
 }
 
+// hydrateShowcaseDemoPilotELRSLocked backfills pre-populated demo ExpressLRS UIDs and the OneEye
+// default director role onto legacy cached browser `sim.state` snapshots that predate demo ELRS seeding.
+// When >= 3 pilots already have ELRS UIDs configured, it leaves the roster untouched so intentional
+// `Wipe radio` unpairings persist across reloads.
+func (e *Engine) hydrateShowcaseDemoPilotELRSLocked() {
+	configured := 0
+	usedUIDs := make(map[string]bool, len(e.pilots))
+	oneEyeSlot := 0
+	for _, p := range e.pilots {
+		if p.Callsign == "OneEye" {
+			oneEyeSlot = p.SlotIndex
+		}
+		if p.ELRSRadioUID != "" || p.ELRSGogglesUID != "" {
+			configured++
+			if p.ELRSRadioUID != "" {
+				usedUIDs[p.ELRSRadioUID] = true
+			}
+			if p.ELRSGogglesUID != "" {
+				usedUIDs[p.ELRSGogglesUID] = true
+			}
+		}
+	}
+	if configured >= 3 {
+		return
+	}
+	for i := range e.pilots {
+		phrase, ok := ShowcaseDemoPilotPhrases[e.pilots[i].Callsign]
+		if !ok || e.pilots[i].ELRSRadioUID != "" || e.pilots[i].ELRSGogglesUID != "" {
+			continue
+		}
+		uid := elrsosd.DeriveUIDHex(phrase)
+		if usedUIDs[uid] {
+			continue
+		}
+		usedUIDs[uid] = true
+		e.pilots[i].ELRSRadioUID = uid
+		e.pilots[i].ELRSGogglesUID = uid
+	}
+	if e.practiceSnap.Saved {
+		e.practiceSnap.Pilots = append([]domain.PilotSlot(nil), e.pilots...)
+	}
+	if oneEyeSlot > 0 {
+		if e.raceState.RaceID != "" && e.raceState.DirectorSlotIndex == 0 && e.raceState.DirectorRadioUID == "" {
+			e.raceState.DirectorSlotIndex = oneEyeSlot
+			e.raceState.DirectorCallsign = "OneEye"
+		}
+		for i := range e.eventState.Races {
+			if e.eventState.Races[i].DirectorSlotIndex == 0 && e.eventState.Races[i].DirectorRadioUID == "" {
+				e.eventState.Races[i].DirectorSlotIndex = oneEyeSlot
+				e.eventState.Races[i].DirectorCallsign = "OneEye"
+			}
+		}
+		for i := range e.practiceState.Sessions {
+			if e.practiceState.Sessions[i].DirectorSlotIndex == 0 && e.practiceState.Sessions[i].DirectorRadioUID == "" {
+				e.practiceState.Sessions[i].DirectorSlotIndex = oneEyeSlot
+				e.practiceState.Sessions[i].DirectorCallsign = "OneEye"
+			}
+		}
+	}
+}
+
 // hydrateShowcasePracticeTracesLocked copies pre-generated `.rfbin` demo traces directly from
 // `embeddedDemoAssetsFS` into `e.traceStore` (with zero runtime waveform generation).
 func (e *Engine) hydrateShowcasePracticeTracesLocked(_ uint64) {
@@ -90,6 +166,7 @@ func (e *Engine) hydrateShowcasePracticeTracesLocked(_ uint64) {
 	if !hasDemo {
 		return
 	}
+	e.hydrateShowcaseDemoPilotELRSLocked()
 	ensureEmbeddedDemoAssetsLoaded()
 	ts := e.ensureTraceStoreLocked()
 

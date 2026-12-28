@@ -497,11 +497,17 @@ func (e *Engine) addStageLocked(req BracketEditPayload) error {
 	if req.QualifyingRounds >= 1 {
 		settings.QualifyingRounds = req.QualifyingRounds
 	}
+	if req.ContinuousRounds != nil {
+		settings.ContinuousRounds = *req.ContinuousRounds
+	}
 	if req.QualifyingMetric != "" {
 		settings.QualifyingMetric = req.QualifyingMetric
 	}
 	if req.MaxPacksPerPilot != nil {
 		settings.MaxPacksPerPilot = *req.MaxPacksPerPilot
+	}
+	if req.AutoRequeue != nil {
+		settings.AutoRequeue = *req.AutoRequeue
 	}
 	if req.PointsRounds >= 1 {
 		settings.PointsRounds = req.PointsRounds
@@ -804,6 +810,9 @@ func (e *Engine) updateStageSettingsLocked(req BracketEditPayload) error {
 	if req.QualifyingRounds >= 1 {
 		next.QualifyingRounds = req.QualifyingRounds
 	}
+	if req.ContinuousRounds != nil {
+		next.ContinuousRounds = *req.ContinuousRounds
+	}
 	if req.QualifyingMetric != "" {
 		next.QualifyingMetric = req.QualifyingMetric
 	}
@@ -817,6 +826,9 @@ func (e *Engine) updateStageSettingsLocked(req BracketEditPayload) error {
 		}
 		next.MaxPacksPerPilot = mp
 		cfg.MaxPacksPerPilot = mp
+	}
+	if req.AutoRequeue != nil {
+		next.AutoRequeue = *req.AutoRequeue
 	}
 	if req.PointsRounds >= 1 {
 		next.PointsRounds = req.PointsRounds
@@ -836,6 +848,8 @@ func (e *Engine) updateStageSettingsLocked(req BracketEditPayload) error {
 	// Keep legacy top-level Config fields aligned when editing Stage 1 of a 1-stage race
 	if stg.Index == 1 && (stg.Format == domain.FormatQualifying || stg.Format == domain.FormatOpenQualifier) {
 		e.raceState.Config.MaxPacksPerPilot = next.MaxPacksPerPilot
+		e.raceState.Config.ContinuousRounds = next.ContinuousRounds
+		e.raceState.Config.AutoRequeue = next.AutoRequeue
 	}
 	if len(e.raceState.Stages) == 1 && stg.Index == 1 {
 		e.raceState.Config.PilotsPerHeat = next.PilotsPerHeat
@@ -843,9 +857,11 @@ func (e *Engine) updateStageSettingsLocked(req BracketEditPayload) error {
 		e.raceState.Config.TargetLaps = next.TargetLaps
 		e.raceState.Config.TimeLimitSec = next.TimeLimitSec
 		e.raceState.Config.QualifyingRounds = next.QualifyingRounds
+		e.raceState.Config.ContinuousRounds = next.ContinuousRounds
 		e.raceState.Config.QualifyingMetric = next.QualifyingMetric
 		e.raceState.Config.QualifyingLineupMode = next.QualifyingLineupMode
 		e.raceState.Config.MaxPacksPerPilot = next.MaxPacksPerPilot
+		e.raceState.Config.AutoRequeue = next.AutoRequeue
 		e.raceState.Config.PointsRounds = next.PointsRounds
 		e.raceState.Config.FinalsFormat = next.FinalsFormat
 		e.raceState.Config.AceWinsRequired = next.AceWinsRequired
@@ -871,6 +887,9 @@ func (e *Engine) updateStageSettingsLocked(req BracketEditPayload) error {
 	}
 	if hasOpenQualRound && next.MaxPacksPerPilot > 0 && next.MaxPacksPerPilot != prev.MaxPacksPerPilot {
 		e.reconcileOpenQualifierMaxPacksLocked(stg.Index, next.MaxPacksPerPilot, next.QualifyingMetric)
+	}
+	if hasOpenQualRound && next.AutoRequeue && !prev.AutoRequeue {
+		e.maybeAutoRequeueOpenQualLocked(stg.Index)
 	}
 
 	pphChanged := prev.PilotsPerHeat != next.PilotsPerHeat
@@ -2100,4 +2119,117 @@ func (e *Engine) disconnectStagesLocked(connID, fromStageID, toStageID string) e
 	}
 	race.SyncRoundsMetadata(&e.raceState)
 	return nil
+}
+
+// maybeAutoAppendContinuousQualifyingRoundLocked appends the next qualifying round automatically
+// when `ContinuousRounds` is enabled on a Qualifying stage and all existing heats in the stage
+// have been confirmed (unless the stage was explicitly ended early, downstream stages have started,
+// the 20-round ceiling was reached, or all active pilots hit `MaxPacksPerPilot`).
+func (e *Engine) maybeAutoAppendContinuousQualifyingRoundLocked(stageIdx int) bool {
+	if stageIdx <= 0 {
+		stageIdx = e.raceState.ActiveStageIndex
+	}
+	if stageIdx <= 0 {
+		stageIdx = 1
+	}
+	stg := e.findStageByIndexLocked(stageIdx)
+	if stg == nil || stg.Format != domain.FormatQualifying || !stg.Settings.ContinuousRounds {
+		return false
+	}
+	if stg.CompletedEarly || e.raceState.Lifecycle == domain.LifecyclePaused || e.raceState.Lifecycle == domain.LifecycleScrapped {
+		return false
+	}
+
+	confirmedCount := 0
+	for _, h := range e.raceState.Heats {
+		if h.StageIndex != stageIdx || h.State == domain.HeatAborted {
+			continue
+		}
+		if h.State == domain.HeatConfirmed {
+			confirmedCount++
+			continue
+		}
+		return false
+	}
+	if confirmedCount == 0 {
+		return false
+	}
+
+	for _, h := range e.raceState.Heats {
+		if !isUnstartedHeatState(h.State) && h.Note != "Auto-advance (bye)" {
+			if h.StageIndex > stageIdx || (h.StageIndex == stageIdx && h.StageFormat != domain.FormatQualifying && h.StageFormat != domain.FormatOpenQualifier) {
+				return false
+			}
+		}
+	}
+
+	curQualCount := 0
+	for _, r := range e.raceState.Rounds {
+		if r.StageIndex == stageIdx && r.StageFormat == domain.FormatQualifying && !domain.IsStagePortalRoundID(r.ID) && !domain.IsOpenQualRoundID(r.ID) {
+			curQualCount++
+		}
+	}
+	if curQualCount >= 20 {
+		return false
+	}
+
+	if maxPacks := e.qualifyingMaxPacksLocked(stageIdx); maxPacks > 0 {
+		activePilots := e.activeEventPilotsForGenerationLocked()
+		if len(activePilots) > 0 {
+			curPacks := e.countQualifyingPacksOutsideRoundLocked(stageIdx, "", 0)
+			hasUnderCap := false
+			for _, ap := range activePilots {
+				if curPacks[ap.SlotIndex] < maxPacks {
+					hasUnderCap = true
+					break
+				}
+			}
+			if !hasUnderCap {
+				return false
+			}
+		}
+	}
+
+	nextRounds := curQualCount + 1
+	if nextRounds < 1 {
+		nextRounds = 1
+	}
+	stg.Settings.QualifyingRounds = nextRounds
+	if len(e.raceState.Stages) == 1 && stageIdx == 1 {
+		e.raceState.Config.QualifyingRounds = nextRounds
+	}
+	if stg.Status == domain.StageStatusCompleted {
+		stg.Status = domain.StageStatusActive
+	}
+	if e.raceState.IsComplete {
+		e.raceState.IsComplete = false
+		e.raceState.ChampionSlotIndex = 0
+		e.raceState.ChampionCallsign = ""
+		if e.raceState.Lifecycle == domain.LifecycleCompleted {
+			e.raceState.Lifecycle = domain.LifecycleActive
+		}
+	}
+	e.reconcileQualifyingStageLocked(stageIdx)
+	return true
+}
+
+// maybeAutoRequeueOpenQualLocked automatically enqueues all checked-in active pilots who are not
+// currently flying or already queued into an Open Qualifier stage when `AutoRequeue` is enabled.
+func (e *Engine) maybeAutoRequeueOpenQualLocked(stageIdx int) bool {
+	if stageIdx <= 0 {
+		stageIdx = e.raceState.ActiveStageIndex
+	}
+	if stageIdx <= 0 {
+		stageIdx = 1
+	}
+	stg := e.findStageByIndexLocked(stageIdx)
+	if stg == nil || stg.Format != domain.FormatOpenQualifier || !stg.Settings.AutoRequeue {
+		return false
+	}
+	if stg.CompletedEarly || stg.Status == domain.StageStatusCompleted ||
+		e.raceState.Lifecycle == domain.LifecycleCompleted || e.raceState.Lifecycle == domain.LifecycleScrapped {
+		return false
+	}
+	n, err := e.openQualEnqueueAllReadyLocked(stageIdx)
+	return err == nil && n > 0
 }

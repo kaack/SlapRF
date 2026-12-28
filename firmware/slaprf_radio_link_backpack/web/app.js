@@ -174,7 +174,10 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
       $('wifiMenuList').innerHTML = '<div class="combo-menu-empty">Unlock to scan for networks.</div>';
     }
     $('stWifi').textContent = d.ssid || (d.apActive ? (d.apSsid || 'SlapRF Link') : 'Not connected');
-    $('stWifiSub').textContent = d.ip + (d.rssi ? ' · ' + d.rssi + ' dBm' : '');
+    $('stWifiSub').textContent =
+      (!d.apActive && d.mdnsHost ? d.mdnsHost + ' · ' : '') +
+      d.ip +
+      (d.rssi ? ' · ' + d.rssi + ' dBm' : '');
     $('stSrv').textContent = d.connected
       ? d.discoveredIp + ':' + d.serverPort
       : (d.configuredHost || 'Searching…');
@@ -182,11 +185,6 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     // ELRS UID stays masked even when unlocked until the user toggles the eye button.
     renderUidTile();
     $('stUidSub').textContent = d.uidSynced ? 'From radio' : 'From backpack MAC';
-    const up = $('uidPill');
-    up.textContent = d.uidSynced ? 'Synced' : 'Not synced';
-    up.className = 'badge' + (d.uidSynced ? ' badge-good' : '');
-    const resetBtn = $('resetUidBtn');
-    if (resetBtn) resetBtn.disabled = !d.uidSynced;
     $('stHeap').textContent = Math.round((d.freeHeap || 0) / 1024) + ' KB';
     $('stSaved').textContent = (d.savedCount || 0) + ' saved network' + (d.savedCount === 1 ? '' : 's');
     const ap = $('authPill');
@@ -365,101 +363,6 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     toast('Forgot ' + ssid + '.');
     loadSaved();
     refreshStatus();
-  }
-
-  async function applyPhrase() {
-    const input = $('phraseIn');
-    const phrase = input.value.trim();
-    if (!phrase || phrase === input.dataset.originalValue) return false;
-    const r = await api('./set-phrase', { method: 'POST', body: new URLSearchParams({ phrase }) });
-    const d = await r.json();
-    input.dataset.originalValue = phrase;
-    if (d.uid) {
-      bpKey = d.uid;
-      try {
-        sessionStorage.setItem('bpKey', bpKey);
-      } catch (_) {}
-      $('keyIn').value = bpKey;
-    }
-    toast('UID set to ' + fmtUid(d.uid) + '.');
-    refreshStatus();
-    return true;
-  }
-
-  async function resetUid() {
-    if (!confirm('Clear the synced ELRS UID?')) return;
-    await api('./reset-uid', { method: 'POST' });
-    toast('UID cleared.');
-    refreshStatus();
-  }
-
-  let syncPollTimer = null;
-
-  function stopSyncUi() {
-    if (syncPollTimer) {
-      clearTimeout(syncPollTimer);
-      syncPollTimer = null;
-    }
-    const btn = $('syncUidBtn');
-    if (btn) {
-      btn.disabled = false;
-      btn.classList.remove('is-spinning');
-      setBtnLabel(btn, 'Sync from radio');
-    }
-  }
-
-  async function syncUidFromRadio() {
-    const btn = $('syncUidBtn');
-    stopSyncUi();
-    if (btn) {
-      btn.disabled = true;
-      btn.classList.add('is-spinning');
-      setBtnLabel(btn, 'Syncing…');
-    }
-    try {
-      const r = await api('./sync-uid', { method: 'POST' });
-      const d = await r.json();
-      if (d.status === 'ok' && d.uid) {
-        bpKey = d.uid;
-        try {
-          sessionStorage.setItem('bpKey', bpKey);
-        } catch (_) {}
-        if ($('keyIn')) $('keyIn').value = bpKey;
-        stopSyncUi();
-        toast('UID synced: ' + fmtUid(d.uid) + '.');
-        await refreshStatus();
-        return d;
-      }
-      const startSeq = Number(d.bindSeq || 0);
-      const deadline = Date.now() + 30000;
-      toast('Waiting for radio… Open SlapRF on the radio or tap Bind in ExpressLRS.');
-      const poll = async () => {
-        try {
-          const st = await refreshStatus();
-          if (st && Number(st.bindSeq || 0) > startSeq && st.uid) {
-            bpKey = st.uid;
-            try {
-              sessionStorage.setItem('bpKey', bpKey);
-            } catch (_) {}
-            if ($('keyIn')) $('keyIn').value = bpKey;
-            stopSyncUi();
-            toast('UID synced: ' + fmtUid(st.uid) + '.');
-            return;
-          }
-        } catch (_) {}
-        if (Date.now() >= deadline) {
-          stopSyncUi();
-          toast('No radio bind received. Open SlapRF on the radio or tap Bind in ExpressLRS.');
-          return;
-        }
-        syncPollTimer = setTimeout(poll, 750);
-      };
-      syncPollTimer = setTimeout(poll, 750);
-      return d;
-    } catch (e) {
-      stopSyncUi();
-      throw e;
-    }
   }
 
   async function saveServer() {
@@ -724,21 +627,6 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => requestAnimationFrame(rerender)));
   }
 
-  // Auto-commit: binding phrase applies on focusout or Enter, only when changed (web TimingRulesEditor pattern).
-  function bindPhraseAutoCommit() {
-    const input = $('phraseIn');
-    if (!input || !input.addEventListener) return;
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        input.blur();
-      }
-    });
-    input.addEventListener('focusout', () => {
-      applyPhrase().catch(() => {});
-    });
-  }
-
   function bindEvents() {
     if (bpKey && $('keyIn')) $('keyIn').value = bpKey;
     document.querySelectorAll('[data-icon]').forEach((btn) => {
@@ -752,8 +640,6 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
       uidToggleBtn: toggleUidReveal,
       joinWifiBtn: joinWifi,
       refreshSavedBtn: loadSaved,
-      resetUidBtn: resetUid,
-      syncUidBtn: () => syncUidFromRadio().catch(() => {}),
       saveServerBtn: saveServer,
       saveAuthBtn: saveAuth,
       otaBtn: uploadOta,
@@ -797,7 +683,6 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
         if (combo && combo.contains && !combo.contains(e.target)) setMenuOpen(false);
       });
     }
-    bindPhraseAutoCommit();
   }
 
   const portalApi = {
@@ -814,9 +699,6 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from '../../../web/src/core/
     joinWifi,
     connectSaved,
     forgetWifi,
-    applyPhrase,
-    resetUid,
-    syncUidFromRadio,
     saveServer,
     saveAuth,
     clearAuth,

@@ -148,6 +148,8 @@ func TestEdgeTX_RadioMatchesWebAppDuringHeat(t *testing.T) {
 	rh.Tap("A", "CONTINUE")
 	rh.WaitForText("A", "Championship Split Parity")
 	rh.Tap("A", "EV_1")
+	rh.WaitForHitbox("A", "DET_OPEN")
+	rh.Tap("A", "DET_OPEN")
 
 	rh.WaitForHitbox("A", "MENU_RUN")
 	rh.TapMenu("A", "MENU_RUN")

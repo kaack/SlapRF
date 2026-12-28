@@ -305,7 +305,7 @@ func TestPerPilotOSDRowOverrideDoesNotPingPongRowOnEveryLap(t *testing.T) {
 	row3 := uint8(3)
 	d.SyncPilots([]domain.PilotSlot{{
 		SlotIndex:      4,
-		Callsign:       "Tomy",
+		Callsign:       "Tony",
 		Enabled:        true,
 		ELRSGogglesUID: "44F381E29B0D",
 		ELRSOverrides:  &domain.ELRSBackpackOverrides{OSDRow: &row3},
@@ -335,7 +335,7 @@ func TestEarlyGatePassDroneFlashDeduplicatesStartAndSingleBeepOnLap(t *testing.T
 	d.SetConfig(cfg)
 	d.SyncPilots([]domain.PilotSlot{{
 		SlotIndex:      4,
-		Callsign:       "Tomy",
+		Callsign:       "Tony",
 		Enabled:        true,
 		ELRSGogglesUID: "44F381E29B0D",
 	}})

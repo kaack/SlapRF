@@ -467,6 +467,30 @@ func (s *Server) handleStaticFirmwareAsset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if filename == firmware.ElrsTxTargetsFilename {
+		var raw []byte
+		var err error
+		if diskRaw, diskErr := os.ReadFile(filepath.Join("web", "firmware", firmware.ElrsTxTargetsFilename)); diskErr == nil {
+			raw = diskRaw
+		} else if s.cfg.StaticFS != nil {
+			raw, err = fs.ReadFile(s.cfg.StaticFS, "firmware/"+firmware.ElrsTxTargetsFilename)
+		} else {
+			err = diskErr
+		}
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodGet {
+			_, _ = w.Write(raw)
+		}
+		return
+	}
+
 	if !firmware.IsKnownImageName(filename) {
 		http.NotFound(w, r)
 		return

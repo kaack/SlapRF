@@ -1,0 +1,248 @@
+diff --git a/src/lib/Backpack/devBackpack.cpp b/src/lib/Backpack/devBackpack.cpp
+--- a/src/lib/Backpack/devBackpack.cpp
++++ b/src/lib/Backpack/devBackpack.cpp
+@@ -34,6 +34,8 @@
+ #define GPIO_PIN_BOOT0 0
+ 
+ #include "hwTimer.h"
++#include <soc/soc.h>
++#include <soc/uart_reg.h>
+ 
+ [[noreturn]] static void startPassthrough(const bool useUSBSerial)
+ {
+@@ -56,19 +58,28 @@
+     else
+ #endif
+     {
+-        CRSFHandset::Port.begin(baud, SERIAL_8N1, U0RXD_GPIO_NUM, U0TXD_GPIO_NUM);
++        CRSFHandset::Port.end();
++#if defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3)
++        REG_CLR_BIT(UART_CONF0_REG(0), UART_AUTOBAUD_EN);
++        REG_CLR_BIT(UART_RX_FILT_REG(0), UART_GLITCH_FILT_EN);
++#elif defined(PLATFORM_ESP32)
++        REG_CLR_BIT(UART_AUTOBAUD_REG(0), UART_AUTOBAUD_EN);
++#endif
++        const int8_t rxPin = (GPIO_PIN_RCSIGNAL_RX != UNDEF_PIN && GPIO_PIN_RCSIGNAL_RX != GPIO_PIN_RCSIGNAL_TX) ? GPIO_PIN_RCSIGNAL_RX : U0RXD_GPIO_NUM;
++        const int8_t txPin = (GPIO_PIN_RCSIGNAL_TX != UNDEF_PIN && GPIO_PIN_RCSIGNAL_RX != GPIO_PIN_RCSIGNAL_TX) ? GPIO_PIN_RCSIGNAL_TX : U0TXD_GPIO_NUM;
+         CRSFHandset::Port.setTxBufferSize(1024);
+         CRSFHandset::Port.setRxBufferSize(16384);
++        CRSFHandset::Port.begin(baud, SERIAL_8N2, rxPin, txPin);
++        CRSFHandset::Port.setTimeout(0);
+     }
+     disableLoopWDT();
+ 
+     const auto backpack = (HardwareSerial *)BackpackOrLogStrm;
+-    if (baud != BACKPACK_LOGGING_BAUD)
+-    {
+-        backpack->begin(PASSTHROUGH_BAUD, SERIAL_8N1, GPIO_PIN_DEBUG_RX, GPIO_PIN_DEBUG_TX);
+-    }
+-    backpack->setRxBufferSize(1024);
++    backpack->end();
++    backpack->setRxBufferSize(4096);
+     backpack->setTxBufferSize(16384);
++    backpack->begin(baud, SERIAL_8N2, GPIO_PIN_DEBUG_RX, GPIO_PIN_DEBUG_TX);
++    backpack->setTimeout(0);
+ 
+     // reset ESP8285 into bootloader mode
+     digitalWrite(GPIO_PIN_BACKPACK_BOOT, HIGH);
+@@ -82,6 +93,10 @@
+     backpack->flush();
+ 
+     uint8_t buf[64];
++    while (uplink->available())
++    {
++        uplink->readBytes(buf, sizeof(buf));
++    }
+     while (backpack->available())
+     {
+         backpack->readBytes(buf, sizeof(buf));
+@@ -131,11 +146,13 @@
+     return -1;
+ }
+ 
++volatile bool slaprfEnterBackpackBootloader = false;
++
+ void checkBackpackUpdate()
+ {
+     if (OPT_USE_TX_BACKPACK)
+     {
+-        if (GPIO_PIN_BACKPACK_EN != UNDEF_PIN && debouncedRead(GPIO_PIN_BOOT0) == 0)
++        if (GPIO_PIN_BACKPACK_EN != UNDEF_PIN && (debouncedRead(GPIO_PIN_BOOT0) == 0 || slaprfEnterBackpackBootloader))
+         {
+             startPassthrough(false);
+         }
+diff --git a/src/lib/OPTIONS/options.cpp b/src/lib/OPTIONS/options.cpp
+index 42aca47..c35fb61 100644
+--- a/src/lib/OPTIONS/options.cpp
++++ b/src/lib/OPTIONS/options.cpp
+@@ -6,6 +6,7 @@
+ #define STR(macro) QUOTE(macro)
+ const unsigned char target_name[] = "\xBE\xEF\xCA\xFE" STR(TARGET_NAME);
+ const uint8_t target_name_size = sizeof(target_name);
++const unsigned char slaprf_bridge_marker[] = "\xBE\xEF\x53\x52SLAPRF_CRSF_0XCE_V1";
+ const char commit[] {LATEST_COMMIT, 0};
+ #if defined(UNIT_TEST)
+ const char version[] = "1.2.3";
+@@ -256,6 +257,7 @@ static bool options_LoadProductAndDeviceName(EspFlashStream &strmFlash)
+ 
+ bool options_init()
+ {
++    (void)*(volatile const unsigned char *)slaprf_bridge_marker;
+     debugCreateInitLogger();
+ 
+     uint32_t baseAddr = 0;
+diff --git a/src/lib/tx-crsf/TXOTAConnector.cpp b/src/lib/tx-crsf/TXOTAConnector.cpp
+index 1b5d879..11a7437 100644
+--- a/src/lib/tx-crsf/TXOTAConnector.cpp
++++ b/src/lib/tx-crsf/TXOTAConnector.cpp
+@@ -59,6 +59,14 @@ void TXOTAConnector::unlockMessage()
+ 
+ void TXOTAConnector::forwardMessage(const crsf_header_t *message)
+ {
++    if (message->type >= CRSF_FRAMETYPE_DEVICE_PING)
++    {
++        const auto *ext = (const crsf_ext_header_t *)message;
++        if (ext->dest_addr == (crsf_addr_e)0xCE || ext->orig_addr == (crsf_addr_e)0xCE)
++        {
++            return;
++        }
++    }
+     if (connectionState == connected)
+     {
+         const uint8_t length = message->frame_size + 2;
+diff --git a/src/src/tx_main.cpp b/src/src/tx_main.cpp
+index 34e9065..1066e31 100644
+--- a/src/src/tx_main.cpp
++++ b/src/src/tx_main.cpp
+@@ -97,6 +97,51 @@ TXOTAConnector otaConnector;
+ TXUSBConnector usbConnector;
+ CRSFParser crsfParser;
+ 
++class TXBackpackConnector final : public CRSFConnector
++{
++public:
++  TXBackpackConnector()
++  {
++    addDevice((crsf_addr_e)0xCE);
++  }
++  void forwardMessage(const crsf_header_t *message) override
++  {
++    if (message->type < CRSF_FRAMETYPE_DEVICE_PING)
++    {
++      return;
++    }
++    const auto *ext = (const crsf_ext_header_t *)message;
++    if (ext->dest_addr != (crsf_addr_e)0xCE)
++    {
++      return;
++    }
++    if (message->type == CRSF_FRAMETYPE_PARAMETER_WRITE &&
++        message->frame_size == 8 &&
++        ext->orig_addr == CRSF_ADDRESS_RADIO_TRANSMITTER &&
++        ext->payload[0] == 'S' && ext->payload[1] == 'B' &&
++        ext->payload[2] == 'L' && ext->payload[3] == 'P' &&
++        connectionState != ::connected)
++    {
++#if defined(PLATFORM_ESP32)
++      extern volatile bool slaprfEnterBackpackBootloader;
++      slaprfEnterBackpackBootloader = true;
++#endif
++      return;
++    }
++    if (BackpackOrLogStrm == nullptr || config.GetLinkMode() == TX_MAVLINK_MODE)
++    {
++      return;
++    }
++    const size_t length = message->frame_size + CRSF_FRAME_NOT_COUNTED_BYTES;
++    if (length > CRSF_MAX_PACKET_LEN)
++    {
++      return;
++    }
++    BackpackOrLogStrm->write((const uint8_t *)message, length);
++  }
++};
++static TXBackpackConnector backpackConnector;
++
+ device_affinity_t ui_devices[] = {
+   {&Handset_device, 1},
+   {&LED_device, 0},
+@@ -1100,10 +1145,71 @@ void ProcessMSPPacket(uint32_t now, mspPacket_t *packet)
+ #endif
+ }
+ 
++static bool ParseBackpackCRSFByte(uint8_t b)
++{
++  static uint8_t rxBuf[CRSF_MAX_PACKET_LEN];
++  static uint8_t rxPos = 0;
++  static uint32_t lastByteMs = 0;
++  const uint32_t now = millis();
++
++  if (rxPos > 0 && (now - lastByteMs) > 25)
++  {
++    rxPos = 0;
++  }
++  lastByteMs = now;
++
++  if (rxPos == 0)
++  {
++    if (b == CRSF_ADDRESS_RADIO_TRANSMITTER)
++    {
++      rxBuf[rxPos++] = b;
++      return true;
++    }
++    return false;
++  }
++
++  rxBuf[rxPos++] = b;
++  if (rxPos == 2)
++  {
++    const uint8_t totalLen = b + 2;
++    if (totalLen < 6 || totalLen > CRSF_MAX_PACKET_LEN)
++    {
++      rxPos = 0;
++      return false;
++    }
++    return true;
++  }
++  if (rxPos == 5)
++  {
++    if (rxBuf[2] != CRSF_FRAMETYPE_PARAMETER_WRITE ||
++        rxBuf[3] != CRSF_ADDRESS_RADIO_TRANSMITTER ||
++        rxBuf[4] != 0xCE)
++    {
++      rxPos = 0;
++      return false;
++    }
++  }
++  const uint8_t totalLen = rxBuf[1] + 2;
++  if (rxPos >= totalLen)
++  {
++    const uint8_t crc = crsfRouter.crsf_crc.calc(&rxBuf[2], totalLen - 3);
++    if (crc == rxBuf[totalLen - 1] && connectionState != noCrossfire)
++    {
++      crsfRouter.processMessage(&backpackConnector, (const crsf_header_t *)rxBuf);
++    }
++    rxPos = 0;
++  }
++  return true;
++}
++
+ void ParseMSPData(uint8_t *buf, uint8_t size)
+ {
+   for (uint8_t i = 0; i < size; ++i)
+   {
++    if (ParseBackpackCRSFByte(buf[i]))
++    {
++      continue;
++    }
+     if (msp.processReceivedByte(buf[i]))
+     {
+       ProcessMSPPacket(millis(), msp.getReceivedPacket());
+@@ -1426,6 +1532,7 @@ void setup()
+     crsfRouter.addConnector(&otaConnector);
+     crsfRouter.addEndpoint(&crsfTransmitter);
+     crsfRouter.addConnector(&usbConnector);
++    crsfRouter.addConnector(&backpackConnector);
+     // When a CRSF handset is detected, it will add itself to the router
+ 
+     handset->registerCallbacks(UARTconnected, firmwareOptions.is_airport ? nullptr : UARTdisconnected);

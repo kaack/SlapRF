@@ -121,6 +121,7 @@ type RadioHandsetSession struct {
 	Screen         string            `json:"screen"`
 	Page           uint8             `json:"page"`
 	RemoteIP       string            `json:"remoteIp,omitempty"`
+	MdnsHost       string            `json:"mdnsHost,omitempty"`
 	PollIntervalMs int               `json:"pollIntervalMs,omitempty"`
 	LastSeenAgoMs  int64             `json:"lastSeenAgoMs"`
 	LastSeenAt     string            `json:"lastSeenAt,omitempty"`

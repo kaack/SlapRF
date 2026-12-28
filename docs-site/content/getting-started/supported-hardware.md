@@ -35,11 +35,11 @@ Every board below uses an `ESP32-C5` `5.8 GHz` radio, either standalone or built
 
 SlapRF also connects directly to existing club timing hardware without changing your timer firmware. See [Third-Party Timers](../../journeys/third-party-timers/) for connection steps.
 
-| Timing System | Multi-Gate Splits | Max Pilots | Host Transport | Notes |
-| :--- | :---: | :---: | :--- | :--- |
-| [FPVGate](https://fpvgate.xyz/shop) | {{< unverified >}} | 1 or 8 | Wi-Fi / LAN, USB Net, or USB Serial | Supports [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), and [C5MK Standalone](https://fpvgate.xyz/c5.html). Pending physical verification. |
-| RotorHazard | {{< yes >}} | Up to 8 | USB Serial or Wi-Fi / Ethernet | Streams live RSSI and pass events from RotorHazard servers or serial nodes. |
-| ImmersionRC LapRF 8-Way | {{< no >}} | 8 | Ethernet or USB | Connects directly to the LapRF 8-Way unit for single-gate Practice and Races. |
+| Timing System | Status | Multi-Gate Splits | Max Pilots | Host Transport | Notes |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| RotorHazard | {{< yes >}} | {{< yes >}} | Up to 8 | USB Serial or Wi-Fi / Ethernet | Streams live RSSI and pass events from RotorHazard servers or serial nodes. |
+| ImmersionRC LapRF 8-Way | {{< yes >}} | {{< unverified >}} | 8 | Ethernet or USB | Connects directly to LapRF 8-Way units for Practice and Races. |
+| [FPVGate](https://fpvgate.xyz/shop) | {{< unverified >}} | {{< unverified >}} | 1 or 8 | Wi-Fi / LAN, USB Net, or USB Serial | Supports [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), and [C5MK Standalone](https://fpvgate.xyz/c5.html). |
 
 <div class="doc-status-legend not-prose" aria-label="Hardware support legend">
   <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>

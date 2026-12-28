@@ -11,6 +11,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -491,6 +492,78 @@ func main() {
 		res.Set("status", rec.Code)
 		res.Set("headers", hdrObj)
 		res.Set("body", rec.Body.String())
+		return res
+	}))
+
+	// Binary HTTP bridge used by simulated SlapRF Link EdgeTX handsets (`/link`, `BroadcastChannel` RPC,
+	// or split-screen iframes) to exchange raw 54-byte `application/octet-stream` `/v1/radio/frame` and
+	// `/v1/radio:frame` payloads without UTF-8 string mangling, while broadcasting `state_sync` on
+	// mutating actions so any open `slaprf.app` tab updates in real time.
+	apiObj.Set("requestBytes", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		method := http.MethodGet
+		if len(args) > 0 && args[0].Type() == js.TypeString && args[0].String() != "" {
+			method = strings.ToUpper(strings.TrimSpace(args[0].String()))
+		}
+		url := "/v1/state"
+		if len(args) > 1 && args[1].Type() == js.TypeString && args[1].String() != "" {
+			url = args[1].String()
+		}
+		var reqBytes []byte
+		if len(args) > 2 && !args[2].IsUndefined() && !args[2].IsNull() {
+			if args[2].Type() == js.TypeString {
+				reqBytes = []byte(args[2].String())
+			} else if byteLenVal := args[2].Get("byteLength"); byteLenVal.Type() == js.TypeNumber {
+				n := byteLenVal.Int()
+				if n > 0 {
+					reqBytes = make([]byte, n)
+					js.CopyBytesToGo(reqBytes, args[2])
+				}
+			}
+		}
+
+		req := httptest.NewRequest(method, url, bytes.NewReader(reqBytes))
+		if len(args) > 3 && args[3].Type() == js.TypeObject && !args[3].IsNull() {
+			keys := js.Global().Get("Object").Call("keys", args[3])
+			for i := 0; i < keys.Length(); i++ {
+				k := keys.Index(i).String()
+				v := args[3].Get(k)
+				if v.Type() == js.TypeString {
+					req.Header.Set(k, v.String())
+				}
+			}
+		}
+		if len(reqBytes) > 0 && req.Header.Get("Content-Type") == "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if method != http.MethodGet && method != http.MethodHead && rec.Code >= 200 && rec.Code < 300 {
+			if req.URL.Path != "/v1/ui/command" && !strings.HasPrefix(req.URL.Path, "/v1/logs") {
+				simStreamSub.send("state_sync", map[string]string{
+					"method": method,
+					"path":   req.URL.Path,
+				})
+			}
+		}
+
+		hdrObj := js.Global().Get("Object").New()
+		for k, vals := range rec.Header() {
+			if len(vals) > 0 {
+				hdrObj.Set(strings.ToLower(k), strings.Join(vals, ", "))
+			}
+		}
+		rawOut := rec.Body.Bytes()
+		u8 := js.Global().Get("Uint8Array").New(len(rawOut))
+		if len(rawOut) > 0 {
+			js.CopyBytesToJS(u8, rawOut)
+		}
+
+		res := js.Global().Get("Object").New()
+		res.Set("status", rec.Code)
+		res.Set("headers", hdrObj)
+		res.Set("bodyBytes", u8)
 		return res
 	}))
 

@@ -12,8 +12,9 @@ import (
 )
 
 var (
-	previewStyleHrefRe = regexp.MustCompile(`href="\./styles/([A-Za-z0-9_-]+)\.css(?:\?[^"]*)?"`)
-	previewAppSrcRe    = regexp.MustCompile(`<script src="\./dist/app\.js(?:\?[^"]*)?"></script>`)
+	previewStyleHrefRe     = regexp.MustCompile(`href="\./styles/([A-Za-z0-9_-]+)\.css(?:\?[^"]*)?"`)
+	previewLinkStyleHrefRe = regexp.MustCompile(`href="\.\./styles/([A-Za-z0-9_-]+)\.css(?:\?[^"]*)?"`)
+	previewAppSrcRe        = regexp.MustCompile(`<script src="\./dist/app\.js(?:\?[^"]*)?"></script>`)
 )
 
 // finalizePreviewBundle renames CSS, JS, WASM, and manifest assets inside outDir to `.preview.*`
@@ -103,6 +104,16 @@ func finalizePreviewBundle(outDir string) (string, error) {
 	}
 	for _, target := range []string{"index.html", "404.html"} {
 		if err := os.WriteFile(filepath.Join(outDir, target), []byte(rewritten), 0o644); err != nil {
+			return "", err
+		}
+	}
+	linkIndexPath := filepath.Join(outDir, "link", "index.html")
+	if linkHTML, err := os.ReadFile(linkIndexPath); err == nil {
+		linkRewritten := previewLinkStyleHrefRe.ReplaceAllString(
+			string(linkHTML),
+			fmt.Sprintf(`href="../styles/$1.preview.css?v=%s"`, rev),
+		)
+		if err := os.WriteFile(linkIndexPath, []byte(linkRewritten), 0o644); err != nil {
 			return "", err
 		}
 	}

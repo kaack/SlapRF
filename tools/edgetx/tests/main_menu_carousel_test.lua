@@ -199,7 +199,7 @@ test("True neutral matte carbon RGB565 tokens have zero blue and zero green cast
   end
   assertNeutral565("C_BG",      8,  8,  10)
   assertNeutral565("C_SURF",   16, 16,  18)
-  assertNeutral565("C_SURF2",  24, 24,  27)
+  assertNeutral565("C_SURF2",  32, 32,  35)
   assertNeutral565("C_SURF3",  40, 40,  43)
   assertNeutral565("C_BORDER", 48, 48,  52)
   assertNeutral565("C_BORD_HI",80, 80,  85)
@@ -220,6 +220,31 @@ test("True neutral matte carbon RGB565 tokens have zero blue and zero green cast
   lcd.drawFilledRectangle = origFill
   assertTrue(sawHeaderBorder, "top header ribbon must draw 1px C_BORDER separator at y=35")
   assertTrue(sawFooterBorder, "bottom footer ribbon must draw 1px C_BORDER separator at y=248")
+
+  -- Regression: neutral pills (RESCAN, SAVED (1), WAITING) must fill with C_SURF3 (40,40,43) matching SCAN LIST,
+  -- and Pilot warning pills (RGB 255,165,2) must map to amber warn fill (46,35,16) rather than blending into C_SURF!
+  local pillFills = {}
+  lcd.drawFilledRectangle = function(x, y, w, h, col, op)
+    pillFills[#pillFills + 1] = col
+    return origFill(x, y, w, h, col, op)
+  end
+  local cSurf = lcd.RGB(16, 16, 18)
+  local cSurf2 = lcd.RGB(32, 32, 35)
+  local cSurf3 = lcd.RGB(40, 40, 43)
+  local cBord = lcd.RGB(48, 48, 52)
+  local cText = lcd.RGB(243, 246, 250)
+  local cMuted = lcd.RGB(120, 122, 126)
+  local cPilotWarn = lcd.RGB(255, 165, 2)
+  local cWarnFill = lcd.RGB(46, 35, 16)
+  prim.drawStadiumPill(276, 6, 92, 24, "SAVED (1)", cText, cSurf2, cBord, cSurf, false)
+  prim.drawStadiumPill(374, 6, 98, 24, "RESCAN", cText, cSurf2, cBord, cSurf, false)
+  prim.drawStadiumPill(350, 160, 102, 22, "WAITING", cMuted, cSurf3, cBord, cSurf, false)
+  prim.drawStadiumPill(350, 104, 102, 22, "WAITING", cPilotWarn, cWarnFill, cBord, cSurf, false)
+  lcd.drawFilledRectangle = origFill
+  assertEq(pillFills[1], cSurf3, "SAVED (1) pill must fill with C_SURF3 (40,40,43) matching SCAN LIST")
+  assertEq(pillFills[2], cSurf3, "RESCAN pill must fill with C_SURF3 (40,40,43) matching SCAN LIST")
+  assertEq(pillFills[3], cSurf3, "neutral WAITING pill must fill with C_SURF3 (40,40,43) matching SCAN LIST")
+  assertEq(pillFills[4], cWarnFill, "Pilot warning pill (255,165,2) must fill with amber (46,35,16)")
 end)
 
 test("Carousel jog-wheel & swipe partial-repaint in <=14 LVGL ops with 0 mid-scroll SD Bitmap.open calls, and Settings wheel edits use <=5 LVGL ops", function()

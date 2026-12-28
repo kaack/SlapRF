@@ -1289,6 +1289,15 @@ export class Announcer {
     return this.store;
   }
 
+  private isIdleRaceMode(
+    liveHit: ReturnType<Announcer["getLiveRunningRaceHeatContext"]>
+  ): boolean {
+    if (liveHit) {
+      return liveHit.heat.state !== "running";
+    }
+    return !this.store.practiceState?.activeSessionId && this.store.operatingMode === "race";
+  }
+
   private resolveBeepScope() {
     this.syncScopeResetIfNeeded();
     if (!this.beepConfigDirty && this.cachedBeepScope) {
@@ -1312,10 +1321,14 @@ export class Announcer {
       }
     >();
 
-    // In Simulator mode, mute telemetry beeps when "Timing off" (!raceArmed). On real hardware,
-    // keep crossing beeps active during Practice walk-tests whenever beepMode is enabled.
+    // In Race mode, mute crossing beeps whenever no heat is actively running (idle, ready,
+    // countdown, paused, finished, or confirmed). In Simulator Practice mode, mute when "Timing off".
+    // On real hardware in Practice mode, keep crossing beeps active for walk-tests whenever enabled.
     const liveHit = this.getLiveRunningRaceHeatContext();
-    if (!liveHit && this.store.simulatorRunning && !this.store.raceArmed) {
+    if (
+      this.isIdleRaceMode(liveHit) ||
+      (!liveHit && this.store.simulatorRunning && !this.store.raceArmed)
+    ) {
       this.cachedBeepScope = { active: false, scopedStore, gatesByFrameTimerId };
       return this.cachedBeepScope;
     }
@@ -1722,6 +1735,9 @@ export class Announcer {
       }
     }
     const liveHit = this.getLiveRunningRaceHeatContext();
+    if (this.isIdleRaceMode(liveHit)) {
+      return;
+    }
     if (liveHit) {
       const inHeat = liveHit.heat.seats.some(
         (s) => s.pilotSlotIndex === ev.slotIndex && s.status !== "dns" && s.status !== "dq"
@@ -1765,6 +1781,9 @@ export class Announcer {
     }
 
     const liveHit = this.getLiveRunningRaceHeatContext();
+    if (this.isIdleRaceMode(liveHit)) {
+      return;
+    }
     if (liveHit) {
       if (!this.prefs.enabled) return;
       // Avoid double-beeping if `beepOnCross` already played the high-priority synthetic beep.

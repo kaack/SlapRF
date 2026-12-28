@@ -168,9 +168,15 @@ func (s *Server) handleUpdatePilot(w http.ResponseWriter, r *http.Request) {
 			slot.FrequencyMHz = freq
 		}
 	}
+	if _, hasEnter := rawMap["enterThreshold"]; !hasEnter && slot.EnterThreshold == 0 {
+		slot.EnterThreshold = existing.EnterThreshold
+	}
+	if _, hasExit := rawMap["exitThreshold"]; !hasExit && slot.ExitThreshold == 0 {
+		slot.ExitThreshold = existing.ExitThreshold
+	}
 	if slot.ExitThreshold == 0 {
 		slot.ExitThreshold = slot.EnterThreshold - 10.0
-	} else if slot.ExitThreshold > slot.EnterThreshold-domain.MinHysteresisGapDb {
+	} else if slot.EnterThreshold != 0 && slot.ExitThreshold > slot.EnterThreshold-domain.MinHysteresisGapDb {
 		slot.ExitThreshold = slot.EnterThreshold - domain.MinHysteresisGapDb
 	}
 	if err := eng.UpdatePilotSlot(slot); err != nil {
@@ -528,6 +534,7 @@ func (s *Server) handleAddPracticeSessionPilot(w http.ResponseWriter, r *http.Re
 		Band               domain.Band `json:"band,omitempty"`
 		Channel            uint8       `json:"channel,omitempty"`
 		AllowSharedChannel bool        `json:"allowSharedChannel,omitempty"`
+		LeaveUnassigned    bool        `json:"leaveUnassigned,omitempty"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		writeErrorJSON(w, http.StatusBadRequest, err.Error())
@@ -542,6 +549,7 @@ func (s *Server) handleAddPracticeSessionPilot(w http.ResponseWriter, r *http.Re
 		Band:               body.Band,
 		Channel:            body.Channel,
 		AllowSharedChannel: body.AllowSharedChannel,
+		LeaveUnassigned:    body.LeaveUnassigned,
 	})
 	if err != nil {
 		writeEngineError(w, err)

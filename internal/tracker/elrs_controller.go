@@ -66,6 +66,96 @@ func (e *Engine) NotifyELRSHubConnected() {
 	e.elrsDispatcher.ForceResync()
 }
 
+// SetPilotELRSUIDs updates a pilot's ExpressLRS Goggles and Radio Backpack 6-byte UIDs in place
+// without disturbing active Practice shared-channel assignments, and syncs the Hub OSD dispatcher.
+func (e *Engine) SetPilotELRSUIDs(slotIndex int, gogglesUID, radioUID string, autoEnableOSD bool) error {
+	var normGoggles, normRadio string
+	var err error
+	if strings.TrimSpace(gogglesUID) != "" {
+		normGoggles, err = elrsosd.ParseOrDeriveUID(gogglesUID)
+		if err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(radioUID) != "" {
+		normRadio, err = elrsosd.ParseOrDeriveUID(radioUID)
+		if err != nil {
+			return err
+		}
+	}
+
+	e.mu.Lock()
+	targetIdx := -1
+	for i := range e.pilots {
+		if e.pilots[i].SlotIndex == slotIndex {
+			targetIdx = i
+			break
+		}
+	}
+	if targetIdx < 0 {
+		e.mu.Unlock()
+		return fmt.Errorf("pilot slot %d not found", slotIndex)
+	}
+	if normGoggles != "" {
+		e.pilots[targetIdx].ELRSGogglesUID = normGoggles
+		for i := range e.pilots {
+			if i != targetIdx && strings.EqualFold(e.pilots[i].ELRSGogglesUID, normGoggles) {
+				e.pilots[i].ELRSGogglesUID = ""
+			}
+		}
+		for i := range e.practiceSnap.Pilots {
+			if e.practiceSnap.Pilots[i].SlotIndex == slotIndex {
+				e.practiceSnap.Pilots[i].ELRSGogglesUID = normGoggles
+			} else if strings.EqualFold(e.practiceSnap.Pilots[i].ELRSGogglesUID, normGoggles) {
+				e.practiceSnap.Pilots[i].ELRSGogglesUID = ""
+			}
+		}
+	}
+	if normRadio != "" {
+		e.pilots[targetIdx].ELRSRadioUID = normRadio
+		for i := range e.pilots {
+			if i != targetIdx {
+				if strings.EqualFold(e.pilots[i].ELRSRadioUID, normRadio) {
+					e.pilots[i].ELRSRadioUID = ""
+				}
+				if strings.EqualFold(e.pilots[i].ELRSGogglesUID, normRadio) {
+					e.pilots[i].ELRSGogglesUID = ""
+				}
+			}
+		}
+		for i := range e.practiceSnap.Pilots {
+			if e.practiceSnap.Pilots[i].SlotIndex == slotIndex {
+				e.practiceSnap.Pilots[i].ELRSRadioUID = normRadio
+			} else {
+				if strings.EqualFold(e.practiceSnap.Pilots[i].ELRSRadioUID, normRadio) {
+					e.practiceSnap.Pilots[i].ELRSRadioUID = ""
+				}
+				if strings.EqualFold(e.practiceSnap.Pilots[i].ELRSGogglesUID, normRadio) {
+					e.practiceSnap.Pilots[i].ELRSGogglesUID = ""
+				}
+			}
+		}
+	}
+	if autoEnableOSD && !e.elrsBackpack.Enabled {
+		e.elrsBackpack.Enabled = true
+	}
+	cfg := e.elrsBackpack
+	disp := e.elrsDispatcher
+	pilotsCopy := append([]domain.PilotSlot(nil), e.pilots...)
+	gatesCopy := append([]domain.TrackGate(nil), e.gates...)
+	subs := append([]EventSubscriber(nil), e.subscribers...)
+	e.mu.Unlock()
+
+	if disp != nil {
+		disp.SetConfig(cfg)
+		disp.SyncPilots(pilotsCopy)
+	}
+	for _, s := range subs {
+		s.OnConfigUpdated(pilotsCopy, gatesCopy)
+	}
+	return nil
+}
+
 // SendELRSTestOSD sends a live verification OSD banner to a pilot's Goggles Backpack UID.
 // Optional `overrideUID` allows testing an unsaved phrase/UID directly from the Pilot editor UI.
 func (e *Engine) SendELRSTestOSD(slotIndex int, overrideUID string, customText string) (bool, error) {
@@ -257,17 +347,28 @@ func (e *Engine) PushELRSVTXChannels(
 		}
 
 	case "practice":
+		sess := e.targetPracticeSessionForRFSlotsLocked()
+		sessBySlot := make(map[int]domain.PracticeSessionPilot)
+		if sess != nil {
+			for _, sp := range sess.Pilots {
+				sessBySlot[sp.SlotIndex] = sp
+			}
+		}
 		if slotIndex > 0 {
 			p, ok := pilotBySlot[slotIndex]
 			if !ok {
 				e.mu.RUnlock()
 				return elrsosd.VTXPushResult{}, fmt.Errorf("pilot slot %d not found", slotIndex)
 			}
+			band, ch := p.Band, p.Channel
+			if sp, inSess := sessBySlot[slotIndex]; inSess && sp.Channel > 0 {
+				band, ch = sp.Band, sp.Channel
+			}
 			targets = append(targets, elrsosd.VTXPushTarget{
 				PilotSlotIndex: p.SlotIndex,
 				Callsign:       p.Callsign,
-				Band:           p.Band,
-				Channel:        p.Channel,
+				Band:           band,
+				Channel:        ch,
 				GogglesUID:     p.ELRSGogglesUID,
 				RadioUID:       p.ELRSRadioUID,
 			})

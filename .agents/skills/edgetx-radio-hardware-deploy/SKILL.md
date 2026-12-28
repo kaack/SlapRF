@@ -12,7 +12,7 @@ description: >-
 
 # Physical EdgeTX Radio Deployment, Flashing & Hardware Testing
 
-Use this skill when testing `tools/edgetx/SlapRF_*.lua` or `firmware/slaprf_radio_link_backpack` on a physical EdgeTX transmitter. For fast desktop iteration and automated multi-radio video/screenshot capture before pushing to hardware, pair this workflow with [edgetx-radio-lua-simulator](../edgetx-radio-lua-simulator/SKILL.md).
+Use this skill when testing `tools/edgetx/SlapRF_*.lua` or `firmware/slaprf_radio_link_backpack` on a physical EdgeTX transmitter. For fast desktop iteration and automated multi-radio video/screenshot capture before pushing to hardware, pair this workflow with [edgetx-radio-lua-simulator](../edgetx-radio-lua-simulator/SKILL.md). When editing Monochrome (`128x64` / `212x64`) scripts (`SlapRF.lua` or `SlapRF/m*.lua`) or debugging Boxer SRAM / bytecode limits, also read [edgetx-mono-sram-optimization](../edgetx-mono-sram-optimization/SKILL.md).
 
 ---
 
@@ -118,12 +118,12 @@ PIO=$(command -v pio || echo "$HOME/.slaprf/py-bench/bin/pio")
 gzip -9 -c .pio/build/slaprf_txbp_esp8285/firmware.bin > .pio/build/slaprf_txbp_esp8285/firmware.bin.gz
 ```
 
-### Recipe A: LAN Wireless OTA (`elrs_txbp.local` or `<backpack-ip>`)
+### Recipe A: LAN Wireless OTA (`slaprf-link-xxxx.local` or `<backpack-ip>`)
 
 When the Backpack is already connected to the local 2.4 GHz Wi-Fi network, inspect live diagnostics (`/status` and `/trace`) and push `firmware.bin.gz` directly over LAN without changing the host computer's Wi-Fi:
 
 ```bash
-BP_HOST="elrs_txbp.local" # or explicit LAN IP such as 192.168.1.28
+BP_HOST="slaprf-link-9b0d.local" # replace 9b0d with radio's 4-hex suffix, or use LAN IP such as 192.168.1.28
 BP_KEY="44F381E29B0D"     # radio's 12-hex ELRS UID (or enable Backpack Wi-Fi Mode in elrsV3.lua)
 curl -s -H "X-Backpack-Key: ${BP_KEY}" "http://${BP_HOST}/status"
 curl -s -H "X-Backpack-Key: ${BP_KEY}" "http://${BP_HOST}/trace"
@@ -194,8 +194,8 @@ Every rule below was root-caused on physical TX16S Color LCD hardware and is enf
    - Use `SMLSIZE` (`13 pt` Roboto) rather than microscopic `TINSIZE` (`9 pt`) for UI pills and IP/callsign chips.
    - Use physical TX16S optical cap-box heights in `vcenter(y, h, fh)` (`FH_TIN = 9`, `FH_SML = 17`, `FH_STD = 20`, `FH_MID = 29`, `FH_DBL = 36`).
    - In icon action buttons (`addIconBtn`), measure label width via `lcd.sizeText(lbl, szFl)` and draw the label **left-aligned** (`fg + szFl`, without `CENTER`) after a `10 px` gap so wide uppercase Roboto glyphs never expand leftward into the icon.
-5. **EdgeTX `2.7.1` `loadScript("btx")` & Post-USB-Storage Reboot Rule**:
-   - Always load modules with `loadScript(path, "btx")` staggered across ticks (never `"bt"`, which triggers `luaDumpState` SD `.luac` writes on first boot), and keep `.metadata_never_index` on the SD root so macOS Spotlight (`mds`) does not block `diskutil unmount`.
+5. **Staggered `loadScript("bt")` Precompilation & Post-USB-Storage Reboot Rule**:
+   - Load modules with `loadScript(path, "bt")` staggered one module per tick (with draw frames separated from `loadScript` frames and zero post-`loadScript` calls in the same tick) so EdgeTX compiles and caches stripped `.luac` bytecode during the boot splash screen on both Color and Monochrome radios, and keep `.metadata_never_index` on the SD root so macOS Spotlight (`mds`) does not block `diskutil unmount`.
    - On EdgeTX `2.7.1`, always power-cycle the radio after unplugging from `USB Storage (SD)` before launching Tools scripts (avoids EdgeTX `2.7.1`'s FatFs SDIO remount crash).
 6. **EdgeTX `54`-Byte CRSF Limit, `outputTelemetryBuffer` Contention & ESP8285 Scan Deferral**:
    - Backpack-to-radio CRSF payloads (`sendCrsfToRadio`) must be **at most `54` bytes** (`60` wire bytes total); `56`-byte payloads are silently dropped by EdgeTX's Lua CRSF FIFO.

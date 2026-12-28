@@ -688,12 +688,13 @@ func (r *HubFrameDecoder) DecodePacket(raw []byte, nowUs uint64) []domain.TimerT
 		return nil
 	}
 
+	var freqs [domain.MaxPilotSlots]uint16
 	var slotToPilot [domain.MaxPilotSlots]int
 	for ch := 0; ch < domain.MaxPilotSlots; ch++ {
 		slotToPilot[ch] = ch
 	}
 	if r.engine != nil {
-		_, slotToPilot = r.engine.ActivePilotChannels()
+		freqs, slotToPilot = r.engine.ActivePilotChannels()
 	}
 
 	switch raw[1] {
@@ -731,12 +732,22 @@ func (r *HubFrameDecoder) DecodePacket(raw []byte, nowUs uint64) []domain.TimerT
 			r.seenSeq[timerID] = seq
 			r.hasSeq[timerID] = true
 
+			idleFloor := noiseFloor
+			if idleFloor >= 0 {
+				idleFloor = -92.0
+			}
 			var rssi [domain.MaxPilotPoolSize]float32
+			for i := range rssi {
+				rssi[i] = idleFloor
+			}
 			for ch := 0; ch < domain.MaxPilotSlots; ch++ {
 				val := DecodeHalfDbm(raw[off+1+ch])
-				rssi[ch] = val
-				if pIdx := slotToPilot[ch]; pIdx >= 0 && pIdx < domain.MaxPilotPoolSize {
-					rssi[pIdx] = val
+				if freqs[ch] > 0 || r.engine == nil {
+					if pIdx := slotToPilot[ch]; pIdx >= 0 && pIdx < domain.MaxPilotPoolSize {
+						rssi[pIdx] = val
+					}
+				} else if ch < domain.MaxPilotPoolSize {
+					rssi[ch] = val
 				}
 			}
 			if survey {
@@ -787,12 +798,22 @@ func (r *HubFrameDecoder) DecodePacket(raw []byte, nowUs uint64) []domain.TimerT
 		survey := r.survey
 		r.mu.Unlock()
 
+		idleFloor := noiseFloor
+		if idleFloor >= 0 {
+			idleFloor = -92.0
+		}
 		var rssi [domain.MaxPilotPoolSize]float32
+		for i := range rssi {
+			rssi[i] = idleFloor
+		}
 		for ch := 0; ch < domain.MaxPilotSlots; ch++ {
 			val := DecodeHalfDbm(raw[7+ch])
-			rssi[ch] = val
-			if pIdx := slotToPilot[ch]; pIdx >= 0 && pIdx < domain.MaxPilotPoolSize {
-				rssi[pIdx] = val
+			if freqs[ch] > 0 || r.engine == nil {
+				if pIdx := slotToPilot[ch]; pIdx >= 0 && pIdx < domain.MaxPilotPoolSize {
+					rssi[pIdx] = val
+				}
+			} else if ch < domain.MaxPilotPoolSize {
+				rssi[ch] = val
 			}
 		}
 		if survey {

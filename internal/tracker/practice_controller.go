@@ -9,6 +9,7 @@ import (
 
 	"slaprf/internal/domain"
 	"slaprf/internal/dsp"
+	"slaprf/internal/elrsosd"
 )
 
 // PracticeEventSubscriber is an optional interface implemented by EventSubscribers (such as the
@@ -28,12 +29,15 @@ type PracticeActionPayload struct {
 	SlotIndex        int         `json:"slotIndex,omitempty"`
 	Callsign         string      `json:"callsign,omitempty"`
 	PhoneticName     string      `json:"phoneticName,omitempty"`
-	Band             domain.Band `json:"band,omitempty"`
-	Channel          uint8       `json:"channel,omitempty"`
-	LapID            uint64      `json:"lapId,omitempty"`
+	Band               domain.Band `json:"band,omitempty"`
+	Channel            uint8       `json:"channel,omitempty"`
+	AllowSharedChannel bool        `json:"allowSharedChannel,omitempty"`
+	LeaveUnassigned    bool        `json:"leaveUnassigned,omitempty"`
+	LapID              uint64      `json:"lapId,omitempty"`
 	PackLoopEnabled  *bool       `json:"packLoopEnabled,omitempty"`
 	PackLoopQuietSec *int        `json:"packLoopQuietSec,omitempty"`
 	TrainingVerified *bool       `json:"trainingVerified,omitempty"`
+	DirectorRadioUID string      `json:"directorRadioUid,omitempty"`
 }
 
 func clonePracticeSession(s domain.PracticeSession) domain.PracticeSession {
@@ -761,11 +765,18 @@ func (e *Engine) syncActivePracticePilotsFromEngineLocked() {
 	if sess == nil {
 		return
 	}
-	nextPilots := make([]domain.PracticeSessionPilot, 0, domain.MaxPilotSlots)
+	prevBySlot := make(map[int]domain.PracticeSessionPilot, len(sess.Pilots))
+	for _, sp := range sess.Pilots {
+		prevBySlot[sp.SlotIndex] = sp
+	}
+	nextPilots := make([]domain.PracticeSessionPilot, 0, len(e.pilots))
+	seenSlot := make(map[int]bool, len(e.pilots))
+	enabledCount := 0
 	for _, p := range e.pilots {
-		if !p.Enabled || len(nextPilots) >= domain.MaxPilotSlots {
+		if !p.Enabled || enabledCount >= domain.MaxPilotSlots {
 			continue
 		}
+		enabledCount++
 		band := p.Band
 		if band == 0 {
 			band = domain.BandRaceband
@@ -774,6 +785,8 @@ func (e *Engine) syncActivePracticePilotsFromEngineLocked() {
 		if freq == 0 && p.Channel > 0 {
 			freq = domain.FrequencyForBandChannel(band, p.Channel)
 		}
+		prev := prevBySlot[p.SlotIndex]
+		seenSlot[p.SlotIndex] = true
 		nextPilots = append(nextPilots, domain.PracticeSessionPilot{
 			SlotIndex:    p.SlotIndex,
 			Callsign:     p.Callsign,
@@ -782,7 +795,32 @@ func (e *Engine) syncActivePracticePilotsFromEngineLocked() {
 			Band:         band,
 			Channel:      p.Channel,
 			FrequencyMHz: freq,
+			AllowShared:  prev.AllowShared,
 		})
+	}
+	// Preserve session pilots who are sharing a channel (currently waiting on bench) or muted in pits!
+	globalBySlot := make(map[int]domain.PilotSlot, len(e.pilots))
+	for _, p := range e.pilots {
+		globalBySlot[p.SlotIndex] = p
+	}
+	for _, prev := range sess.Pilots {
+		if seenSlot[prev.SlotIndex] {
+			continue
+		}
+		if !prev.AllowShared && prev.Channel != 0 {
+			continue
+		}
+		gp, ok := globalBySlot[prev.SlotIndex]
+		if !ok {
+			continue
+		}
+		cp := prev
+		cp.Callsign = gp.Callsign
+		cp.PhoneticName = gp.PhoneticName
+		if gp.Color != "" {
+			cp.Color = gp.Color
+		}
+		nextPilots = append(nextPilots, cp)
 	}
 	sess.Pilots = nextPilots
 	sess.UpdatedAt = nowISO()
@@ -912,6 +950,8 @@ func (e *Engine) shouldSyncPracticeSessionRFSlotsLocked(sess *domain.PracticeSes
 
 // syncPracticeSessionRFSlotsLocked tunes `e.pilots` RF slots to `sess.Pilots` (disabling non-session
 // pilots while keeping their global default channels untouched on `#/pilots`).
+// When multiple pilots share the same 5.8 GHz frequency in `sess.Pilots`, the pilot whose EdgeTX radio
+// is currently ARMED (or most recently armed, breaking ties by claim order) receives `Enabled = true`.
 func (e *Engine) syncPracticeSessionRFSlotsLocked(sess *domain.PracticeSession) {
 	if sess == nil {
 		for i := range e.pilots {
@@ -919,44 +959,87 @@ func (e *Engine) syncPracticeSessionRFSlotsLocked(sess *domain.PracticeSession) 
 		}
 		return
 	}
+	nowUs := e.NowUs()
 	bySlot := make(map[int]domain.PracticeSessionPilot, len(sess.Pilots))
+	var orderedFreqs []uint16
+	pilotsByFreq := make(map[uint16][]domain.PracticeSessionPilot)
 	for _, sp := range sess.Pilots {
 		bySlot[sp.SlotIndex] = sp
+		fk := practiceChannelFreqKey(sp.Band, sp.Channel, sp.FrequencyMHz)
+		if fk == 0 {
+			continue
+		}
+		if _, exists := pilotsByFreq[fk]; !exists {
+			orderedFreqs = append(orderedFreqs, fk)
+		}
+		pilotsByFreq[fk] = append(pilotsByFreq[fk], sp)
 	}
-		enabledCount := 0
-		usedCh := make(map[uint16]bool)
-		for i := range e.pilots {
-			if sp, ok := bySlot[e.pilots[i].SlotIndex]; ok {
-				band := sp.Band
-				if band == 0 {
-					band = domain.BandRaceband
+
+	winnerBySlot := make(map[int]bool, domain.MaxPilotSlots)
+	for fi, fk := range orderedFreqs {
+		if fi >= domain.MaxPilotSlots {
+			break
+		}
+		group := pilotsByFreq[fk]
+		bestSlot := group[0].SlotIndex
+		bestArmed := e.isPilotRadioArmedLocked(bestSlot, nowUs)
+		var bestPres radioPilotPresence
+		if e.radioPresence != nil {
+			bestPres = e.radioPresence[bestSlot]
+		}
+		for gi := 1; gi < len(group); gi++ {
+			candSlot := group[gi].SlotIndex
+			candArmed := e.isPilotRadioArmedLocked(candSlot, nowUs)
+			var candPres radioPilotPresence
+			if e.radioPresence != nil {
+				candPres = e.radioPresence[candSlot]
+			}
+			better := false
+			if candArmed != bestArmed {
+				better = candArmed
+			} else if candArmed && bestArmed {
+				// Both armed simultaneously on a shared channel: keep the pilot who armed FIRST on RF!
+				if candPres.lastArmedAtUs > 0 && (bestPres.lastArmedAtUs == 0 || candPres.lastArmedAtUs < bestPres.lastArmedAtUs) {
+					better = true
 				}
-				ch := sp.Channel
-				freq := sp.FrequencyMHz
-				if ch == 0 {
-					freq = 0
-				} else if freq == 0 {
-					freq = domain.FrequencyForBandChannel(band, ch)
-				}
-				chKey := freq
-				if chKey == 0 && ch > 0 {
-					chKey = (uint16(band) << 8) | uint16(ch)
-				}
-				if ch > 0 && (usedCh[chKey] || enabledCount >= domain.MaxPilotSlots) {
-					ch = 0
-					freq = 0
-				} else if ch > 0 {
-					usedCh[chKey] = true
-					enabledCount++
-				}
-				e.pilots[i].Enabled = ch > 0
-				e.pilots[i].Band = band
-				e.pilots[i].Channel = ch
-				e.pilots[i].FrequencyMHz = freq
 			} else {
-				e.pilots[i].Enabled = false
+				// Neither currently armed: prefer most recently armed (supports coasting across finish after disarm), then latest claim.
+				if candPres.lastArmedAtUs != bestPres.lastArmedAtUs {
+					better = candPres.lastArmedAtUs > bestPres.lastArmedAtUs
+				} else if candPres.claimOrderSeq != bestPres.claimOrderSeq {
+					better = candPres.claimOrderSeq > bestPres.claimOrderSeq
+				}
+			}
+			if better {
+				bestSlot = candSlot
+				bestArmed = candArmed
+				bestPres = candPres
 			}
 		}
+		winnerBySlot[bestSlot] = true
+	}
+
+	for i := range e.pilots {
+		if sp, ok := bySlot[e.pilots[i].SlotIndex]; ok {
+			band := sp.Band
+			if band == 0 {
+				band = domain.BandRaceband
+			}
+			ch := sp.Channel
+			freq := sp.FrequencyMHz
+			if ch == 0 {
+				freq = 0
+			} else if freq == 0 {
+				freq = domain.FrequencyForBandChannel(band, ch)
+			}
+			e.pilots[i].Band = band
+			e.pilots[i].Channel = ch
+			e.pilots[i].FrequencyMHz = freq
+			e.pilots[i].Enabled = ch > 0 && winnerBySlot[e.pilots[i].SlotIndex]
+		} else {
+			e.pilots[i].Enabled = false
+		}
+	}
 }
 
 // applyPracticeSessionToEngineLocked loads `sess`'s pilots and recorded laps/crossings into the
@@ -1066,12 +1149,199 @@ func (e *Engine) deactivateActivePracticeSessionLocked(markPaused bool) bool {
 	return true
 }
 
+func (e *Engine) ensureRadioPresenceLocked() {
+	if e.radioPresence == nil {
+		e.radioPresence = make(map[int]radioPilotPresence)
+	}
+}
+
+func (e *Engine) isPilotRadioOnlineLocked(slotIndex int, nowUs uint64) bool {
+	if slotIndex <= 0 || e.radioPresence == nil {
+		return false
+	}
+	p, ok := e.radioPresence[slotIndex]
+	if !ok || p.lastSeenAtUs == 0 {
+		return false
+	}
+	if nowUs < p.lastSeenAtUs {
+		return true
+	}
+	return (nowUs - p.lastSeenAtUs) <= radioPilotPresenceTimeoutUs
+}
+
+func (e *Engine) isPilotRadioArmedLocked(slotIndex int, nowUs uint64) bool {
+	if !e.isPilotRadioOnlineLocked(slotIndex, nowUs) {
+		return false
+	}
+	return e.radioPresence[slotIndex].armed
+}
+
+func (e *Engine) targetPracticeSessionForRFSlotsLocked() *domain.PracticeSession {
+	if e.practiceState.ActiveSessionID != "" {
+		if s := e.findPracticeSessionLocked(e.practiceState.ActiveSessionID); s != nil {
+			return s
+		}
+	}
+	if e.practiceState.SelectedSessionID != "" {
+		return e.findPracticeSessionLocked(e.practiceState.SelectedSessionID)
+	}
+	return nil
+}
+
+func practiceChannelFreqKey(band domain.Band, ch uint8, freq uint16) uint16 {
+	if ch == 0 {
+		return 0
+	}
+	if band == 0 {
+		band = domain.BandRaceband
+	}
+	if freq == 0 {
+		freq = domain.FrequencyForBandChannel(band, ch)
+	}
+	if freq > 0 {
+		return freq
+	}
+	return (uint16(band) << 8) | uint16(ch)
+}
+
+func (e *Engine) snapshotPracticeManagerWithRadioLocked() domain.PracticeManagerState {
+	snap := clonePracticeManagerState(e.practiceState)
+	nowUs := e.NowUs()
+	enabledBySlot := make(map[int]bool, len(e.pilots))
+	for _, p := range e.pilots {
+		if p.Enabled && p.Channel > 0 {
+			enabledBySlot[p.SlotIndex] = true
+		}
+	}
+	targetID := snap.ActiveSessionID
+	if targetID == "" {
+		targetID = snap.SelectedSessionID
+	}
+	for si := range snap.Sessions {
+		s := &snap.Sessions[si]
+		isLiveTarget := s.SessionID == targetID && !e.isLiveRaceHeatActiveLocked()
+		freqCounts := make(map[uint16]int, len(s.Pilots))
+		for _, sp := range s.Pilots {
+			if fk := practiceChannelFreqKey(sp.Band, sp.Channel, sp.FrequencyMHz); fk != 0 {
+				freqCounts[fk]++
+			}
+		}
+		for pi := range s.Pilots {
+			sp := &s.Pilots[pi]
+			fk := practiceChannelFreqKey(sp.Band, sp.Channel, sp.FrequencyMHz)
+			if fk != 0 {
+				sp.SharedCount = freqCounts[fk]
+			} else {
+				sp.SharedCount = 0
+			}
+			if isLiveTarget {
+				sp.RadioOnline = e.isPilotRadioOnlineLocked(sp.SlotIndex, nowUs)
+				sp.RadioArmed = e.isPilotRadioArmedLocked(sp.SlotIndex, nowUs)
+				sp.ActiveOnRF = fk != 0 && enabledBySlot[sp.SlotIndex]
+			} else {
+				sp.RadioOnline = false
+				sp.RadioArmed = false
+				sp.ActiveOnRF = false
+			}
+		}
+	}
+	return snap
+}
+
+// SetPilotRadioHeartbeat records a live heartbeat and CH5 arm switch state from an EdgeTX pilot radio.
+// When multiple pilots share a Practice channel, arming automatically routes live 5.8 GHz lap attribution
+// and ExpressLRS Goggles OSD callouts to the currently armed pilot.
+func (e *Engine) SetPilotRadioHeartbeat(slotIndex int, armed bool) bool {
+	if slotIndex <= 0 {
+		return false
+	}
+	e.mu.Lock()
+	e.ensureRadioPresenceLocked()
+	nowUs := e.NowUs()
+	wasOnline := e.isPilotRadioOnlineLocked(slotIndex, nowUs)
+	wasArmed := e.isPilotRadioArmedLocked(slotIndex, nowUs)
+
+	pres := e.radioPresence[slotIndex]
+	pres.lastSeenAtUs = nowUs
+	if armed != wasArmed || (armed && pres.lastArmedAtUs == 0) {
+		pres.lastArmedAtUs = nowUs
+	}
+	pres.armed = armed
+	e.radioPresence[slotIndex] = pres
+
+	stateChanged := (!wasOnline) || (wasArmed != armed)
+	rfSwitched := false
+	var pilotsCopy []domain.PilotSlot
+	var gatesCopy []domain.TrackGate
+	var subs []EventSubscriber
+	var disp *elrsosd.Dispatcher
+
+	targetSess := e.targetPracticeSessionForRFSlotsLocked()
+	if e.shouldSyncPracticeSessionRFSlotsLocked(targetSess) {
+		prevEnabled := make(map[int]bool, len(e.pilots))
+		for _, p := range e.pilots {
+			if p.Enabled && p.Channel > 0 {
+				prevEnabled[p.SlotIndex] = true
+			}
+		}
+		e.syncPracticeSessionRFSlotsLocked(targetSess)
+		for _, p := range e.pilots {
+			nowEn := p.Enabled && p.Channel > 0
+			if nowEn != prevEnabled[p.SlotIndex] {
+				rfSwitched = true
+				if nowEn {
+					// Start a clean lap stint when shared-channel ownership hands off to a newly armed pilot.
+					delete(e.progress, p.SlotIndex)
+					delete(e.earlyPassStates, detKey{1, p.SlotIndex})
+				}
+			}
+		}
+	}
+
+	if rfSwitched || stateChanged {
+		subs = append([]EventSubscriber(nil), e.subscribers...)
+		if rfSwitched {
+			pilotsCopy = append([]domain.PilotSlot(nil), e.pilots...)
+			gatesCopy = append([]domain.TrackGate(nil), e.gates...)
+			disp = e.elrsDispatcher
+		}
+	}
+	e.mu.Unlock()
+
+	if rfSwitched {
+		if disp != nil {
+			disp.SyncPilots(pilotsCopy)
+		}
+		for _, s := range subs {
+			s.OnConfigUpdated(pilotsCopy, gatesCopy)
+		}
+	}
+	if (rfSwitched || stateChanged) && len(subs) > 0 {
+		e.notifyPracticeUpdated(domain.PracticeManagerState{}, subs)
+	}
+	return rfSwitched || stateChanged
+}
+
+// IsPilotRadioOnline reports whether a pilot's EdgeTX Practice Pilot radio has sent a heartbeat within 6s.
+func (e *Engine) IsPilotRadioOnline(slotIndex int) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.isPilotRadioOnlineLocked(slotIndex, e.NowUs())
+}
+
+// IsPilotRadioArmed reports whether a pilot's EdgeTX radio has sent an active armed heartbeat within 6s.
+func (e *Engine) IsPilotRadioArmed(slotIndex int) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.isPilotRadioArmedLocked(slotIndex, e.NowUs())
+}
+
 func (e *Engine) notifyPracticeUpdated(_ domain.PracticeManagerState, subs []EventSubscriber) {
 	if len(subs) == 0 {
 		return
 	}
 	e.mu.RLock()
-	latestSnap := clonePracticeManagerState(e.practiceState)
+	latestSnap := e.snapshotPracticeManagerWithRadioLocked()
 	e.mu.RUnlock()
 	for _, s := range subs {
 		if ps, ok := s.(PracticeEventSubscriber); ok {
@@ -1084,7 +1354,7 @@ func (e *Engine) notifyPracticeUpdated(_ domain.PracticeManagerState, subs []Eve
 // for serialized real-time WebSocket broadcasting.
 func (e *Engine) LivePracticeStreamSnapshot() domain.PracticeManagerState {
 	e.mu.RLock()
-	snap := clonePracticeManagerState(e.practiceState)
+	snap := e.snapshotPracticeManagerWithRadioLocked()
 	e.mu.RUnlock()
 	return snap
 }
@@ -1097,7 +1367,7 @@ func (e *Engine) PracticeSnapshot() domain.PracticeManagerState {
 	if !e.isLiveRaceHeatActiveLocked() && e.practiceState.ActiveSessionID != "" {
 		e.syncActivePracticeRecordsLocked()
 	}
-	snap := clonePracticeManagerState(e.practiceState)
+	snap := e.snapshotPracticeManagerWithRadioLocked()
 	e.mu.Unlock()
 	return snap
 }
@@ -1206,6 +1476,18 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 			return snap, fmt.Errorf("practice session not found")
 		}
 		target.Tags = domain.NormalizeRaceTags(req.Tags)
+		target.UpdatedAt = now
+
+	case "set_director":
+		target := e.findPracticeSessionLocked(resolveTargetID())
+		if target == nil {
+			snap := clonePracticeManagerState(e.practiceState)
+			e.mu.Unlock()
+			return snap, fmt.Errorf("practice session not found")
+		}
+		target.DirectorRadioUID = strings.ToUpper(strings.TrimSpace(req.DirectorRadioUID))
+		target.DirectorSlotIndex = req.SlotIndex
+		target.DirectorCallsign = strings.TrimSpace(req.Callsign)
 		target.UpdatedAt = now
 
 	case "delete_session":
@@ -1458,7 +1740,7 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 				band = gpBand
 				chosenCh = gp.Channel
 				freq = gpFreq
-			} else {
+			} else if !req.LeaveUnassigned {
 				band = domain.BandRaceband
 				for ch := uint8(1); ch <= 8; ch++ {
 					rf := domain.RacebandFrequenciesMHz[ch-1]
@@ -1469,8 +1751,8 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 					}
 				}
 			}
-		} else if freq > 0 && usedFreq[freq] {
-			// Explicit channel chosen: blank out the other session pilot holding this RF frequency
+		} else if freq > 0 && usedFreq[freq] && !req.AllowSharedChannel {
+			// Explicit channel chosen without sharing: blank out the other session pilot holding this RF frequency
 			for i := range target.Pilots {
 				if target.Pilots[i].SlotIndex == slotIdx || target.Pilots[i].Channel == 0 {
 					continue
@@ -1482,12 +1764,29 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 				if otherFreq == freq {
 					target.Pilots[i].Channel = 0
 					target.Pilots[i].FrequencyMHz = 0
+					target.Pilots[i].AllowShared = false
+				}
+			}
+		} else if freq > 0 && usedFreq[freq] && req.AllowSharedChannel {
+			for i := range target.Pilots {
+				otherFreq := target.Pilots[i].FrequencyMHz
+				if otherFreq == 0 && target.Pilots[i].Channel > 0 {
+					otherFreq = domain.FrequencyForBandChannel(target.Pilots[i].Band, target.Pilots[i].Channel)
+				}
+				if otherFreq == freq {
+					target.Pilots[i].AllowShared = true
 				}
 			}
 		}
 		if band == 0 {
 			band = domain.BandRaceband
 		}
+		e.ensureRadioPresenceLocked()
+		e.radioClaimSeq++
+		pres := e.radioPresence[gp.SlotIndex]
+		pres.claimOrderSeq = e.radioClaimSeq
+		e.radioPresence[gp.SlotIndex] = pres
+
 		entry := domain.PracticeSessionPilot{
 			SlotIndex:    gp.SlotIndex,
 			Callsign:     gp.Callsign,
@@ -1496,6 +1795,7 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 			Band:         band,
 			Channel:      chosenCh,
 			FrequencyMHz: freq,
+			AllowShared:  req.AllowSharedChannel,
 		}
 		if existingIdx >= 0 {
 			target.Pilots[existingIdx] = entry
@@ -1570,19 +1870,40 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 			}
 		}
 		if ch >= 1 && freq > 0 {
-			for i := range target.Pilots {
-				if i == pIdx || target.Pilots[i].Channel == 0 {
-					continue
+			if !req.AllowSharedChannel {
+				for i := range target.Pilots {
+					if i == pIdx || target.Pilots[i].Channel == 0 {
+						continue
+					}
+					otherFreq := target.Pilots[i].FrequencyMHz
+					if otherFreq == 0 {
+						otherFreq = domain.FrequencyForBandChannel(target.Pilots[i].Band, target.Pilots[i].Channel)
+					}
+					if otherFreq == freq || (target.Pilots[i].Band == band && target.Pilots[i].Channel == ch) {
+						target.Pilots[i].Channel = 0
+						target.Pilots[i].FrequencyMHz = 0
+						target.Pilots[i].AllowShared = false
+					}
 				}
-				otherFreq := target.Pilots[i].FrequencyMHz
-				if otherFreq == 0 {
-					otherFreq = domain.FrequencyForBandChannel(target.Pilots[i].Band, target.Pilots[i].Channel)
-				}
-				if otherFreq == freq || (target.Pilots[i].Band == band && target.Pilots[i].Channel == ch) {
-					target.Pilots[i].Channel = 0
-					target.Pilots[i].FrequencyMHz = 0
+			} else {
+				for i := range target.Pilots {
+					if i == pIdx || target.Pilots[i].Channel == 0 {
+						continue
+					}
+					otherFreq := target.Pilots[i].FrequencyMHz
+					if otherFreq == 0 {
+						otherFreq = domain.FrequencyForBandChannel(target.Pilots[i].Band, target.Pilots[i].Channel)
+					}
+					if otherFreq == freq || (target.Pilots[i].Band == band && target.Pilots[i].Channel == ch) {
+						target.Pilots[i].AllowShared = true
+					}
 				}
 			}
+			e.ensureRadioPresenceLocked()
+			e.radioClaimSeq++
+			pres := e.radioPresence[req.SlotIndex]
+			pres.claimOrderSeq = e.radioClaimSeq
+			e.radioPresence[req.SlotIndex] = pres
 		} else {
 			ch = 0
 			freq = 0
@@ -1590,6 +1911,11 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 		target.Pilots[pIdx].Band = band
 		target.Pilots[pIdx].Channel = ch
 		target.Pilots[pIdx].FrequencyMHz = freq
+		if req.AllowSharedChannel && ch > 0 {
+			target.Pilots[pIdx].AllowShared = true
+		} else if ch == 0 {
+			target.Pilots[pIdx].AllowShared = false
+		}
 		target.UpdatedAt = now
 		if e.shouldSyncPracticeSessionRFSlotsLocked(target) {
 			e.syncPracticeSessionRFSlotsLocked(target)
@@ -1935,7 +2261,7 @@ func (e *Engine) PracticeAction(req PracticeActionPayload) (domain.PracticeManag
 	// Ensure dsp detectors exist if new pilot added
 	_ = dsp.NewChannelDetector
 
-	practiceSnap := clonePracticeManagerState(e.practiceState)
+	practiceSnap := e.snapshotPracticeManagerWithRadioLocked()
 	var pilotsCopy []domain.PilotSlot
 	var gatesCopy []domain.TrackGate
 	var raceSnap domain.RaceTournamentState

@@ -36,8 +36,10 @@ import (
 
 	"github.com/mxschmitt/playwright-go"
 
+	"slaprf/internal/edgetxsim"
 	"slaprf/internal/portable"
 	"slaprf/internal/tutorialspec"
+	"slaprf/tools/edgetx"
 )
 
 type VideoSpec = tutorialspec.VideoSpec
@@ -324,6 +326,10 @@ func main() {
 	needsNarratorTTS := !*skipTitleCard
 	if !needsNarratorTTS {
 		for _, vi := range targets {
+			if suite.Videos[vi].RadioOverlay != nil {
+				needsNarratorTTS = true
+				break
+			}
 			for _, st := range suite.Videos[vi].Steps {
 				for _, bt := range effectiveBeats(st) {
 					if strings.TrimSpace(bt.Narration) != "" {
@@ -380,6 +386,9 @@ func main() {
 	buildCmd.Stderr = os.Stderr
 	if err := buildCmd.Run(); err != nil {
 		log.Fatalf("[build-tutorials] build-web failed: %v", err)
+	}
+	if err := edgetxsim.BuildStaticLinkSite(".", filepath.Join(tmpSite, "link")); err != nil {
+		log.Fatalf("[build-tutorials] build /link demo failed: %v", err)
 	}
 	_ = exec.Command("git", "checkout", "--", "internal/api/generated/version.json").Run()
 
@@ -553,9 +562,19 @@ vcps = {}
 anchor_labels = []
 
 if ref_audio:
+    manifest_path = os.path.join(voices_dir, "manifest.json")
+    shared_ref_txt = "Welcome to Slap R F. In this tutorial, I will walk you through setting up and running your race timing system."
+    if os.path.exists(manifest_path):
+        mdata = json.load(open(manifest_path, "r", encoding="utf-8"))
+        shared_ref_txt = mdata.get("refText") or shared_ref_txt
+        for cname, cinfo in (mdata.get("voices") or {}).items():
+            wav_p = os.path.join(voices_dir, cinfo.get("file", f"{cname}.wav"))
+            if os.path.exists(wav_p) and os.path.getsize(wav_p) > 1024:
+                vcps[cname.lower()] = model.create_voice_clone_prompt(ref_audio=wav_p, ref_text=cinfo.get("refText") or shared_ref_txt)
     vcps["custom"] = model.create_voice_clone_prompt(ref_audio=ref_audio, ref_text=ref_text or None)
     default_char = "custom"
-    anchor_labels.append("ref:" + os.path.basename(ref_audio))
+    ref_sig = hashlib.sha256(f"{os.path.getsize(ref_audio)}|{ref_text}".encode()).hexdigest()[:10]
+    anchor_labels.append(f"ref:{os.path.basename(ref_audio)}:{ref_sig}")
 else:
     manifest_path = os.path.join(voices_dir, "manifest.json")
     shared_ref_txt = "Welcome to Slap R F. In this tutorial, I will walk you through setting up and running your race timing system."
@@ -585,11 +604,18 @@ else:
 if default_char not in vcps:
     default_char = next(iter(vcps.keys()))
 
-def clean_for_speech(t: str) -> str:
+def clean_for_speech(t: str, char_key: str = "") -> str:
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*GHz\b", r"\1 gigahertz", t)
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*MHz\b", r"\1 megahertz", t)
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*Hz\b", r"\1 hertz", t)
     t = re.sub(r"-(\d+)\s*dBm\b", r"minus \1 d B m", t)
+    if char_key == "custom":
+        t = re.sub(r"\bExpressLRS\b", "E-L-R-S", t)
+        t = re.sub(r"\bELRS\b", "E-L-R-S", t)
+    else:
+        t = re.sub(r"\bExpressLRS\b", "[IY2 EH0 L AA0 R EH1 S]", t)
+        t = re.sub(r"\bELRS\b", "[IY2 EH0 L AA0 R EH1 S]", t)
+    t = re.sub(r"\bEdgeTX\b", "[EH1 JH T IY2 EH2 K S]", t)
     t = re.sub(r"\bSlapRF\b", "Slap R F", t)
     return t
 
@@ -608,7 +634,7 @@ for raw_line in sys.stdin:
         char_key = (req.get("character") or default_char).strip().lower()
         vcp = vcps.get(char_key) or vcps[default_char]
         torch.manual_seed(seed + (hash(char_key + "|" + req["text"]) & 0xFFFF))
-        spoken = clean_for_speech(req["text"])
+        spoken = clean_for_speech(req["text"], char_key)
         out_wavs = model.generate(text=spoken, language="en", voice_clone_prompt=vcp, normalize_text=False)
         arr = out_wavs[0].squeeze()
         if hasattr(arr, "cpu"):
@@ -637,7 +663,9 @@ func resolveOmniVoicePython() string {
 }
 
 func startOmniVoiceDaemon(pyBin, defaultChar, voicesDir, instruct, refAudio, refText string, seed int) *omniVoiceDaemon {
-	if defaultChar == "" {
+	if strings.TrimSpace(refAudio) != "" {
+		defaultChar = "custom"
+	} else if defaultChar == "" {
 		defaultChar = "fola"
 	}
 	cfgBytes, _ := json.Marshal(map[string]any{
@@ -685,7 +713,7 @@ func startOmniVoiceDaemon(pyBin, defaultChar, voicesDir, instruct, refAudio, ref
 func (d *omniVoiceDaemon) resolveCharacter(voiceSpec string) string {
 	v := strings.ToLower(strings.TrimSpace(voiceSpec))
 	switch v {
-	case "fola", "orus":
+	case "fola", "orus", "custom":
 		return v
 	default:
 		if d.defaultChar != "" {
@@ -770,6 +798,10 @@ var (
 	omniArpabetHintRE       = regexp.MustCompile(`^[A-Z][A-Z0-9 ]*[0-2][A-Z0-9 ]*$`)
 	omniBracketSpanRE       = regexp.MustCompile(`\[[^\[\]]*\]`)
 	omniWordLiveRE          = regexp.MustCompile(`\b[Ll]ive\b`)
+	omniWordRssiRE          = regexp.MustCompile(`(?i)\brssi\b`)
+	omniWordEdgeTxRE        = regexp.MustCompile(`(?i)\bedgetx\b`)
+	omniWordExpressLrsRE    = regexp.MustCompile(`(?i)\bexpresslrs\b`)
+	omniWordElrsRE          = regexp.MustCompile(`(?i)\belrs\b`)
 	omniOnDeviceHyphenRE    = regexp.MustCompile(`(?i)\bon-device\b`)
 	omniSubMillisecRE       = regexp.MustCompile(`(?i)\bsub-milliseconds?\b`)
 )
@@ -778,7 +810,11 @@ var (
 // phonetic respellings like `{live|lyve}` and CMU ARPAbet overrides like `{bass|B EY1 S}`) and
 // applies default heteronym/compound fixes outside existing `[...]` spans (for example real-time
 // `"live"` -> `"lyve"` instead of `"leave"`, and `"on-device"` -> `"on device"`).
-func prepareNarrationForOmniVoice(text string) string {
+func prepareNarrationForOmniVoice(text string, charKeyOpt ...string) string {
+	charKey := ""
+	if len(charKeyOpt) > 0 {
+		charKey = strings.ToLower(strings.TrimSpace(charKeyOpt[0]))
+	}
 	expanded := omniPronunciationHintRE.ReplaceAllStringFunc(text, func(m string) string {
 		sub := omniPronunciationHintRE.FindStringSubmatch(m)
 		if len(sub) < 3 {
@@ -807,6 +843,15 @@ func prepareNarrationForOmniVoice(text string) string {
 			}
 			return "lyve"
 		})
+		seg = omniWordRssiRE.ReplaceAllString(seg, "R-S-S-I")
+		seg = omniWordEdgeTxRE.ReplaceAllString(seg, "[EH1 JH T IY2 EH2 K S]")
+		if charKey == "custom" {
+			seg = omniWordExpressLrsRE.ReplaceAllString(seg, "E-L-R-S")
+			seg = omniWordElrsRE.ReplaceAllString(seg, "E-L-R-S")
+		} else {
+			seg = omniWordExpressLrsRE.ReplaceAllString(seg, "[IY2 EH0 L AA0 R EH1 S]")
+			seg = omniWordElrsRE.ReplaceAllString(seg, "[IY2 EH0 L AA0 R EH1 S]")
+		}
 		seg = omniSubMillisecRE.ReplaceAllString(seg, "under one millisecond")
 		return seg
 	}
@@ -846,9 +891,9 @@ func synthesizeTrimmedStereoWAV(tts ttsEngine, voice, rate, _stageDirection, tex
 	}
 
 	if tts.omniWorker != nil {
-		omniText := prepareNarrationForOmniVoice(text)
 		charKey := tts.omniWorker.resolveCharacter(voice)
-		candWAV := cachePathFor("omnivoice|" + tts.omniWorker.anchorID + "|" + charKey + "|" + omniText)
+		omniText := prepareNarrationForOmniVoice(text, charKey)
+		candWAV := cachePathFor("omnivoice_v3|" + tts.omniWorker.anchorID + "|" + charKey + "|" + omniText)
 		if info, err := os.Stat(candWAV); err == nil && info.Size() > 256 {
 			if data, rErr := os.ReadFile(candWAV); rErr == nil {
 				if wErr := os.WriteFile(outWAV, data, 0o644); wErr == nil {
@@ -1044,6 +1089,10 @@ func renderTutorialVideoXvfb(
 			http.NotFound(w, r)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/__edgetx_sim/") {
+			serveTutorialEdgeTXSimAsset(w, r, tts)
+			return
+		}
 		baseHandler.ServeHTTP(w, r)
 	}))
 	defer httpSrv.Close()
@@ -1093,6 +1142,11 @@ func renderTutorialVideoXvfb(
 		fmt.Sprintf("--remote-debugging-port=%d", cdpPort),
 		"--window-position=0,0",
 		fmt.Sprintf("--window-size=%d,%d", dipW, dipH),
+	}
+	if _, err := os.Stat("/dev/dri/renderD128"); err == nil {
+		chromeArgs = append(chromeArgs, "--use-gl=angle", "--use-angle=gl-egl", "--enable-zero-copy")
+	} else if _, err := os.Stat("/dev/dri/renderD129"); err == nil {
+		chromeArgs = append(chromeArgs, "--use-gl=angle", "--use-angle=gl-egl", "--enable-zero-copy")
 	}
 	if !includeDocs {
 		chromeArgs = append(chromeArgs, "--force-dark-mode")
@@ -1170,6 +1224,9 @@ func renderTutorialVideoXvfb(
 	// before mounting the Title Card or starting X11/WebAudio capture so frame 0 opens on the exact target state.
 	runPreSetup(page, mouse, httpSrv.URL, v, speedMult)
 
+	// Mount optional RadioMaster TX16S PiP overlay on top of the SlapRF workspace before Title Card & X11 capture start.
+	mountTutorialRadioOverlay(page, v)
+
 	if !skipTitleCard {
 		// Mount full-screen 1920x1080 custom Title Card over the 100% loaded target screen, hide cursor, and export YouTube thumbnail PNG
 		injectTitleCardAndCaptureThumbnail(page, mouse, backdropDataURI, v, thumbPNG)
@@ -1177,8 +1234,8 @@ func renderTutorialVideoXvfb(
 		mouse.warpCSS(260.0/mouse.scaleX, 260.0/mouse.scaleY)
 	}
 
-	appAudioStartWall := time.Now()
 	_, _ = page.Evaluate(`() => window.__startSlaprfAudioCapture ? window.__startSlaprfAudioCapture() : null`)
+	appAudioStartWall := time.Now()
 
 	rawVideoMKV := filepath.Join(workDir, v.ID+"_raw_x11.mkv")
 	ffStdin, ffDone, ffStartWall := startFFmpegX11Grab(disp, xEnv, rawVideoMKV)
@@ -1296,8 +1353,8 @@ func renderTutorialVideoXvfb(
 	qSentWall := time.Now()
 	_, _ = ffStdin.Write([]byte("q\n"))
 	_ = ffStdin.Close()
-	<-ffDone
 	appAudioWAV := stopAndDecodeWebAudioCapture(page, workDir, v.ID, appAudioStartWall, qSentWall)
+	<-ffDone
 
 	rawDurSec := probeDurationSec(rawVideoMKV)
 	rawDurMs := int64(math.Round(rawDurSec * 1000.0))
@@ -1877,50 +1934,93 @@ const webAudioCaptureInitJS = `
   if (!OrigAudioContext || window.__slaprfAudioHookInstalled) return;
   window.__slaprfAudioHookInstalled = true;
 
+  const origConnect = AudioNode.prototype.connect;
   let sharedCtx = null;
-  let tapDest = null;
   let appBus = null;
-  let analyser = null;
-  let sampleBuf = null;
-  let recorder = null;
-  let chunks = [];
+  let procNode = null;
+  let silentSink = null;
+  let capturing = false;
+  let captureStartPerfMs = 0;
+  let lastActivePerfMs = -1000;
+  let nextContigFrame = 0;
+  let pcmSegments = [];
   window.__slaprfLastAudibleMs = 0;
+
+  function toBase64(bytes) {
+    let bin = "";
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    }
+    return btoa(bin);
+  }
 
   function ensureMasterCtx() {
     if (!sharedCtx) {
       sharedCtx = new OrigAudioContext({ sampleRate: 48000, latencyHint: "interactive" });
-      tapDest = sharedCtx.createMediaStreamDestination();
       appBus = sharedCtx.createGain();
       appBus.gain.value = 1.0;
-      analyser = sharedCtx.createAnalyser();
-      analyser.fftSize = 1024;
-      sampleBuf = new Float32Array(analyser.fftSize);
-      appBus.connect(tapDest);
-      appBus.connect(analyser);
       sharedCtx.__slaprfTapBus = appBus;
 
-      // Inaudible 20 Hz -90 dBFS pilot tone keeps MediaRecorder stream continuous from sample 0
-      const pilotOsc = sharedCtx.createOscillator();
-      const pilotGain = sharedCtx.createGain();
-      pilotOsc.frequency.value = 20;
-      pilotGain.gain.value = 0.00003;
-      pilotOsc.connect(pilotGain);
-      pilotGain.connect(tapDest);
-      pilotOsc.start();
+      procNode = sharedCtx.createScriptProcessor(1024, 2, 2);
+      silentSink = sharedCtx.createGain();
+      silentSink.gain.value = 0.0;
+      origConnect.call(appBus, procNode);
+      origConnect.call(procNode, silentSink);
+      origConnect.call(silentSink, sharedCtx.destination);
 
-      window.setInterval(() => {
-        if (!analyser || !sampleBuf) return;
-        analyser.getFloatTimeDomainData(sampleBuf);
+      procNode.onaudioprocess = (ev) => {
+        const nowPerf = performance.now();
+        const inBuf = ev.inputBuffer;
+        const ch0 = inBuf.getChannelData(0);
+        const ch1 = inBuf.numberOfChannels > 1 ? inBuf.getChannelData(1) : ch0;
+        const n = ch0.length;
         let peak = 0;
-        for (let i = 0; i < sampleBuf.length; i++) {
-          const a = Math.abs(sampleBuf[i]);
-          if (a > peak) peak = a;
+        for (let i = 0; i < n; i++) {
+          const a0 = Math.abs(ch0[i]);
+          const a1 = Math.abs(ch1[i]);
+          if (a0 > peak) peak = a0;
+          if (a1 > peak) peak = a1;
         }
-        // Keep-awake tone is 0.0001 (-80 dBFS); real speech/horns/beeps exceed 0.005
         if (peak > 0.0045) {
-          window.__slaprfLastAudibleMs = performance.now();
+          window.__slaprfLastAudibleMs = nowPerf;
         }
-      }, 45);
+        if (!capturing || peak < 0.00018) {
+          return;
+        }
+        const sr = sharedCtx.sampleRate || 48000;
+        const outFrames = sr === 48000 ? n : Math.max(1, Math.round((n * 48000) / sr));
+        let startFrame = 0;
+        if (nowPerf - lastActivePerfMs < 130) {
+          startFrame = nextContigFrame;
+        } else {
+          const onsetMs = Math.max(0, (nowPerf - captureStartPerfMs) - (n * 1000) / sr);
+          startFrame = Math.max(nextContigFrame, Math.round(onsetMs * 48));
+        }
+        const pcm = new Int16Array(outFrames * 2);
+        if (sr === 48000) {
+          for (let i = 0; i < outFrames; i++) {
+            const s0 = Math.max(-1, Math.min(1, ch0[i]));
+            const s1 = Math.max(-1, Math.min(1, ch1[i]));
+            pcm[i * 2] = s0 < 0 ? Math.round(s0 * 32768) : Math.round(s0 * 32767);
+            pcm[i * 2 + 1] = s1 < 0 ? Math.round(s1 * 32768) : Math.round(s1 * 32767);
+          }
+        } else {
+          for (let i = 0; i < outFrames; i++) {
+            const srcIdx = Math.min(n - 1, Math.floor((i * sr) / 48000));
+            const s0 = Math.max(-1, Math.min(1, ch0[srcIdx]));
+            const s1 = Math.max(-1, Math.min(1, ch1[srcIdx]));
+            pcm[i * 2] = s0 < 0 ? Math.round(s0 * 32768) : Math.round(s0 * 32767);
+            pcm[i * 2 + 1] = s1 < 0 ? Math.round(s1 * 32768) : Math.round(s1 * 32767);
+          }
+        }
+        pcmSegments.push({
+          startFrame,
+          b64: toBase64(new Uint8Array(pcm.buffer)),
+        });
+        nextContigFrame = startFrame + outFrames;
+        lastActivePerfMs = nowPerf;
+      };
 
       sharedCtx.close = () => Promise.resolve();
     }
@@ -1930,11 +2030,10 @@ const webAudioCaptureInitJS = `
     return sharedCtx;
   }
 
-  const origConnect = AudioNode.prototype.connect;
   AudioNode.prototype.connect = function(dest, ...rest) {
     const res = origConnect.call(this, dest, ...rest);
     try {
-      if (dest && this.context && dest === this.context.destination && this.context.__slaprfTapBus) {
+      if (dest && this.context && dest === this.context.destination && this !== silentSink && this.context.__slaprfTapBus) {
         origConnect.call(this, this.context.__slaprfTapBus);
       }
     } catch {}
@@ -1963,41 +2062,31 @@ const webAudioCaptureInitJS = `
     if (ctx.state === "suspended") {
       await ctx.resume().catch(() => {});
     }
-    chunks = [];
-    const mime =
-      typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : "audio/webm";
-    recorder = new MediaRecorder(tapDest.stream, {
-      mimeType: mime,
-      audioBitsPerSecond: 192000,
-    });
-    recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-    };
-    recorder.start(100);
+    pcmSegments = [];
+    nextContigFrame = 0;
+    lastActivePerfMs = -1000;
+    captureStartPerfMs = performance.now();
+    capturing = true;
     return true;
   };
 
-  window.__stopSlaprfAudioCapture = () =>
-    new Promise((resolve) => {
-      if (!recorder || recorder.state === "inactive") {
-        resolve("");
-        return;
-      }
-      recorder.onstop = async () => {
-        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-        const buf = await blob.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let bin = "";
-        const step = 0x8000;
-        for (let i = 0; i < bytes.length; i += step) {
-          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
-        }
-        resolve(btoa(bin));
-      };
-      recorder.stop();
+  window.__stopSlaprfAudioCapture = () => {
+    if (!capturing) {
+      return "";
+    }
+    capturing = false;
+    const elapsedMs = Math.max(0, performance.now() - captureStartPerfMs);
+    const totalFrames = Math.max(nextContigFrame, Math.round(elapsedMs * 48));
+    if (pcmSegments.length === 0 || totalFrames <= 0) {
+      return "";
+    }
+    const payload = JSON.stringify({
+      totalFrames,
+      segments: pcmSegments,
     });
+    pcmSegments = [];
+    return payload;
+  };
 })();
 `
 
@@ -2193,29 +2282,68 @@ func stopAndDecodeWebAudioCapture(
 		log.Printf("[build-tutorials] [%s] warn: stop WebAudio capture failed: %v", videoID, err)
 		return ""
 	}
-	b64, _ := raw.(string)
-	if len(b64) == 0 {
+	payloadStr, _ := raw.(string)
+	if len(payloadStr) == 0 {
 		return ""
 	}
-	webmBytes, err := base64.StdEncoding.DecodeString(b64)
-	if err != nil || len(webmBytes) == 0 {
+	var payload struct {
+		TotalFrames int `json:"totalFrames"`
+		Segments    []struct {
+			StartFrame int    `json:"startFrame"`
+			B64        string `json:"b64"`
+		} `json:"segments"`
+	}
+	if jErr := json.Unmarshal([]byte(payloadStr), &payload); jErr != nil || payload.TotalFrames <= 0 || len(payload.Segments) == 0 {
 		return ""
 	}
-	webmPath := filepath.Join(workDir, videoID+"_app_audio.webm")
+	wallFrames := int(math.Round(stoppedWall.Sub(startedWall).Seconds() * 48000.0))
+	totalFrames := payload.TotalFrames
+	if wallFrames > totalFrames {
+		totalFrames = wallFrames
+	}
+	dataSize := totalFrames * 4
+	wavBuf := make([]byte, 44+dataSize)
+	copy(wavBuf[0:4], "RIFF")
+	putLE32 := func(off int, v uint32) {
+		wavBuf[off] = byte(v)
+		wavBuf[off+1] = byte(v >> 8)
+		wavBuf[off+2] = byte(v >> 16)
+		wavBuf[off+3] = byte(v >> 24)
+	}
+	putLE16 := func(off int, v uint16) {
+		wavBuf[off] = byte(v)
+		wavBuf[off+1] = byte(v >> 8)
+	}
+	putLE32(4, uint32(36+dataSize))
+	copy(wavBuf[8:12], "WAVE")
+	copy(wavBuf[12:16], "fmt ")
+	putLE32(16, 16)
+	putLE16(20, 1)
+	putLE16(22, 2)
+	putLE32(24, 48000)
+	putLE32(28, 48000*4)
+	putLE16(32, 4)
+	putLE16(34, 16)
+	copy(wavBuf[36:40], "data")
+	putLE32(40, uint32(dataSize))
+
+	pcmOut := wavBuf[44:]
+	for _, seg := range payload.Segments {
+		if seg.StartFrame < 0 || seg.B64 == "" {
+			continue
+		}
+		segBytes, dErr := base64.StdEncoding.DecodeString(seg.B64)
+		if dErr != nil || len(segBytes) == 0 {
+			continue
+		}
+		off := seg.StartFrame * 4
+		if off >= len(pcmOut) {
+			continue
+		}
+		copy(pcmOut[off:], segBytes)
+	}
 	wavPath := filepath.Join(workDir, videoID+"_app_audio.wav")
-	if err := os.WriteFile(webmPath, webmBytes, 0o644); err != nil {
-		return ""
-	}
-	decCmd := exec.Command(
-		"ffmpeg", "-y",
-		"-i", webmPath,
-		"-ar", "48000",
-		"-ac", "2",
-		"-c:a", "pcm_s16le",
-		wavPath,
-	)
-	if out, err := decCmd.CombinedOutput(); err != nil {
-		log.Printf("[build-tutorials] [%s] warn: decode app audio failed: %v\n%s", videoID, err, string(out))
+	if err := os.WriteFile(wavPath, wavBuf, 0o644); err != nil {
 		return ""
 	}
 	volOut, _ := exec.Command("ffmpeg", "-i", wavPath, "-af", "volumedetect", "-f", "null", "-").CombinedOutput()
@@ -2227,10 +2355,11 @@ func stopAndDecodeWebAudioCapture(
 		}
 	}
 	log.Printf(
-		"[build-tutorials] [%s] captured live app Announcer audio: %.2fs (wall %.2fs) | %s",
+		"[build-tutorials] [%s] captured live app Announcer audio: %.2fs (wall %.2fs, %d bursts) | %s",
 		videoID,
 		probeDurationSec(wavPath),
 		stoppedWall.Sub(startedWall).Seconds(),
+		len(payload.Segments),
 		maxVolLine,
 	)
 	return wavPath
@@ -2361,6 +2490,7 @@ func seedServerViaPage(page playwright.Page, baseURL string, speedMult float64, 
 func scrollLocatorIntoClearView(mouse *xtestClient, loc playwright.Locator) {
 	planRaw, err := loc.Evaluate(`(el) => {
 		if (!el || typeof el.scrollIntoView !== "function") return null;
+		if (el.closest("#slaprf-tx16s-pip-root")) return null;
 		const row = el.closest(".rc-setting-row, .rc-pilot-row, .bkt-pilot-item, tr, [data-heat-card]") || el;
 		let cur = row.parentElement;
 		let bestRect = null;
@@ -2583,6 +2713,13 @@ func waitUntilAnnouncerQuiet(page playwright.Page, quietForMs int, timeout time.
 }
 
 func resolveTutorialLocator(page playwright.Page, sel string) playwright.Locator {
+	if strings.HasPrefix(sel, "linkSim:") {
+		inner := strings.TrimPrefix(sel, "linkSim:")
+		if strings.HasSuffix(inner, ":last") {
+			return page.FrameLocator("#slaprf-link-sim-frame").Locator(strings.TrimSuffix(inner, ":last")).Last()
+		}
+		return page.FrameLocator("#slaprf-link-sim-frame").Locator(inner).First()
+	}
 	if strings.HasSuffix(sel, ":last") {
 		return page.Locator(strings.TrimSuffix(sel, ":last")).Last()
 	}
@@ -2761,7 +2898,16 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		scrollLocatorIntoClearView(mouse, loc)
 		if box, err := loc.BoundingBox(); err == nil && box != nil {
-			mouse.glide(box.X+box.Width*0.5+act.DX, box.Y+box.Height*0.5+act.DY, act.GlideMS)
+			tx := box.X + box.Width*0.5 + act.DX
+			ty := box.Y + box.Height*0.5 + act.DY
+			if strings.HasPrefix(act.OptionID, "lcd:") {
+				var lx, ly float64
+				if n, _ := fmt.Sscanf(strings.TrimPrefix(act.OptionID, "lcd:"), "%f,%f", &lx, &ly); n == 2 {
+					tx = box.X + box.Width*(lx/480.0)
+					ty = box.Y + box.Height*(ly/272.0)
+				}
+			}
+			mouse.glide(tx, ty, act.GlideMS)
 		}
 		if after > 0 {
 			time.Sleep(after)
@@ -2799,12 +2945,19 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		loc := resolveTutorialLocator(page, act.Selector)
 		if err := glideAndClickOS(mouse, loc, act.GlideMS, before, after); err != nil {
-			workerFatalf("[build-tutorials] click %s: %v", act.Selector, err)
+			etxDump, _ := page.Evaluate(`() => Array.from(document.querySelectorAll("[data-etx-target]")).map((e) => e.getAttribute("data-etx-target")).join(",")`, nil)
+			workerFatalf("[build-tutorials] click %s (etxTargets=%v): %v", act.Selector, etxDump, err)
 		}
 		if prevAriaChecked != "" {
 			if curAria, aErr := loc.GetAttribute("aria-checked"); aErr == nil && curAria == prevAriaChecked {
 				_ = loc.Click(playwright.LocatorClickOptions{Force: playwright.Bool(true)})
 				time.Sleep(240 * time.Millisecond)
+			}
+		}
+		if strings.Contains(act.Selector, `data-open-pilot-elrs`) {
+			if vis, _ := page.Locator(`.slaprf-modal-backdrop`).First().IsVisible(); !vis {
+				_ = loc.Click(playwright.LocatorClickOptions{Force: playwright.Bool(true)})
+				time.Sleep(260 * time.Millisecond)
 			}
 		}
 		if strings.Contains(act.Selector, `a[data-route=`) {
@@ -3106,9 +3259,23 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}); err == nil {
 			_ = glideAndClickOS(mouse, preemptBtn, 680, 220*time.Millisecond, 260*time.Millisecond)
 		}
+		liveRadio := strings.TrimSpace(act.OptionID) == "expand_radio_live"
+		if liveRadio {
+			mouse.glide(84, 620, 220)
+			_, _ = page.Evaluate(`() => {
+				if (window.__slaprfRadioOverlay) {
+					window.__slaprfRadioOverlay.setArmed(true);
+					window.__slaprfRadioOverlay.expand();
+				}
+			}`)
+		}
 		waitUntilActiveHeatRunning(page, 15*time.Second)
-		// Let the 0.95s start horn ring out cleanly before accelerating lap passes
-		time.Sleep(850 * time.Millisecond)
+		// Let the 0.95s start horn ring out cleanly (and hold GO! visibly on the expanded radio) before accelerating lap passes
+		if liveRadio {
+			time.Sleep(1350 * time.Millisecond)
+		} else {
+			time.Sleep(850 * time.Millisecond)
+		}
 		setSimSpeed(page, speedMult)
 		waitMs := act.MinElapsedMS
 		if waitMs <= 0 {
@@ -3138,6 +3305,33 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 				}
 			}
 			time.Sleep(180 * time.Millisecond)
+		}
+		if liveRadio {
+			time.Sleep(1100 * time.Millisecond)
+			setSimSpeed(page, 1.0)
+			time.Sleep(350 * time.Millisecond)
+			_, _ = page.Evaluate(`async () => {
+				if (window.__slaprfRadioAudioChain) {
+					try { await window.__slaprfRadioAudioChain; } catch (_) {}
+				}
+			}`)
+			_, _ = page.Evaluate(`async () => {
+				if (window.__slaprfRadioOverlay) {
+					window.__slaprfRadioOverlay.setArmed(false);
+				}
+				const res = await fetch("/v1/state");
+				const st = await res.json();
+				const r = st?.raceState;
+				if (r && r.raceId && r.activeHeatId) {
+					await fetch("/v1/race/sessions/" + encodeURIComponent(r.raceId) + "/heats/" + encodeURIComponent(r.activeHeatId) + ":stop", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: "{}"
+					}).catch(() => {});
+				}
+			}`)
+			time.Sleep(750 * time.Millisecond)
+			waitUntilAnnouncerQuiet(page, 800, 10*time.Second)
 		}
 
 	case "startHeatUntilFinished":
@@ -3272,7 +3466,8 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			State:   playwright.WaitForSelectorStateVisible,
 			Timeout: playwright.Float(timeoutMs),
 		}); err != nil {
-			workerFatalf("[build-tutorials] waitVisible %s: %v", act.Selector, err)
+			etxDump, _ := page.Evaluate(`() => Array.from(document.querySelectorAll("[data-etx-target]")).map((e) => e.getAttribute("data-etx-target")).join(",")`, nil)
+			workerFatalf("[build-tutorials] waitVisible %s (etxTargets=%v): %v", act.Selector, etxDump, err)
 		}
 		if after > 0 {
 			time.Sleep(after)
@@ -3372,7 +3567,16 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		scrollLocatorIntoClearView(mouse, loc)
 		if box, err := loc.BoundingBox(); err == nil && box != nil {
-			mouse.glide(box.X+box.Width*0.5+act.DX, box.Y+box.Height*0.5+act.DY, act.GlideMS)
+			tx := box.X + box.Width*0.5 + act.DX
+			ty := box.Y + box.Height*0.5 + act.DY
+			if strings.HasPrefix(act.OptionID, "lcd:") {
+				var lx, ly float64
+				if n, _ := fmt.Sscanf(strings.TrimPrefix(act.OptionID, "lcd:"), "%f,%f", &lx, &ly); n == 2 {
+					tx = box.X + box.Width*(lx/480.0)
+					ty = box.Y + box.Height*(ly/272.0)
+				}
+			}
+			mouse.glide(tx, ty, act.GlideMS)
 		}
 		if before > 0 {
 			time.Sleep(before)
@@ -3612,6 +3816,386 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			time.Sleep(after)
 		} else {
 			time.Sleep(650 * time.Millisecond)
+		}
+
+	case "expandRadio":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		isExp, _ := page.Evaluate(`() => Boolean(window.__slaprfRadioOverlay && window.__slaprfRadioOverlay.isExpanded())`)
+		if expBool, _ := isExp.(bool); !expBool {
+			if strings.TrimSpace(act.OptionID) == "park_cursor" {
+				mouse.glide(84, 620, 220)
+			}
+			if _, err := page.Evaluate(`() => { if (window.__slaprfRadioOverlay) window.__slaprfRadioOverlay.expand(); }`); err != nil {
+				workerFatalf("[build-tutorials] expandRadio: %v", err)
+			}
+			waitAfter := after
+			if waitAfter < 580*time.Millisecond {
+				waitAfter = 580 * time.Millisecond
+			}
+			time.Sleep(waitAfter)
+		} else if after > 0 {
+			time.Sleep(after)
+		}
+
+	case "dockRadio", "collapseRadio":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		isExp, _ := page.Evaluate(`() => Boolean(window.__slaprfRadioOverlay && window.__slaprfRadioOverlay.isExpanded())`)
+		if expBool, _ := isExp.(bool); expBool {
+			if _, err := page.Evaluate(`() => { if (window.__slaprfRadioOverlay) window.__slaprfRadioOverlay.dock(); }`); err != nil {
+				workerFatalf("[build-tutorials] dockRadio: %v", err)
+			}
+			waitAfter := after
+			if waitAfter < 540*time.Millisecond {
+				waitAfter = 540 * time.Millisecond
+			}
+			time.Sleep(waitAfter)
+		} else if after > 0 {
+			time.Sleep(after)
+		}
+
+	case "setRadioCorner":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		_, _ = page.Evaluate(`(c) => { if (window.__slaprfRadioOverlay) window.__slaprfRadioOverlay.setCorner(c); }`, strings.TrimSpace(act.Value))
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(380 * time.Millisecond)
+		}
+
+	case "setRadioArmed":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		armOn := strings.EqualFold(strings.TrimSpace(act.Value), "true") || strings.TrimSpace(act.Value) == "1"
+		if armOn {
+			mouse.glide(84, 620, 200)
+		}
+		_, _ = page.Evaluate(`(a) => { if (window.__slaprfRadioOverlay) window.__slaprfRadioOverlay.setArmed(Boolean(a)); }`, armOn)
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(360 * time.Millisecond)
+		}
+
+	case "waitRadioLaps":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		slotIdx, _ := strconv.Atoi(strings.TrimSpace(act.OptionID))
+		if slotIdx <= 0 {
+			slotIdx = 7
+		}
+		wantLaps := act.MS
+		if wantLaps <= 0 {
+			wantLaps = 3
+		}
+		deadline := time.Now().Add(35 * time.Second)
+		for time.Now().Before(deadline) {
+			gotRaw, _ := page.Evaluate(`async (slot) => {
+				const r = await fetch("/v1/state");
+				const st = await r.json();
+				const ps = st.practiceState || {};
+				const sid = ps.activeSessionId || ps.selectedSessionId || "";
+				const sess = (ps.sessions || []).find((s) => s.sessionId === sid) || (ps.sessions || [])[0];
+				const laps = ((sess && sess.laps) || []).filter((l) => l.slotIndex === slot && !l.invalidated).length;
+				return { laps, spoken: Number(window.__slaprfSpokenLapCount || 0) };
+			}`, slotIdx)
+			if m, ok := gotRaw.(map[string]any); ok {
+				laps := 0
+				switch v := m["laps"].(type) {
+				case float64:
+					laps = int(v)
+				case int:
+					laps = v
+				}
+				if laps >= wantLaps {
+					break
+				}
+			}
+			time.Sleep(90 * time.Millisecond)
+		}
+		// Immediately restore 1x simulation speed so an extra lap does not cross while the last lap finishes speaking.
+		setSimSpeed(page, 1)
+		time.Sleep(320 * time.Millisecond)
+		spokenDeadline := time.Now().Add(12 * time.Second)
+		for time.Now().Before(spokenDeadline) {
+			spRaw, _ := page.Evaluate(`() => Number(window.__slaprfSpokenLapCount || 0)`)
+			spoken := 0
+			switch v := spRaw.(type) {
+			case float64:
+				spoken = int(v)
+			case int:
+				spoken = v
+			}
+			if spoken >= wantLaps {
+				break
+			}
+			time.Sleep(90 * time.Millisecond)
+		}
+		_, _ = page.Evaluate(`async () => {
+			if (window.__slaprfRadioAudioChain) {
+				try { await window.__slaprfRadioAudioChain; } catch (_) {}
+			}
+		}`)
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(340 * time.Millisecond)
+		}
+
+	case "showLinkCallout", "openLinkSimulator":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		displayURL := strings.TrimSpace(act.URL)
+		if displayURL == "" {
+			displayURL = "https://slaprf.link"
+		}
+		subtitle := strings.TrimSpace(act.Value)
+		if subtitle == "" {
+			subtitle = "Try the interactive simulator in your browser · No radio install required"
+		}
+		startCenteredOnBlack := (act.Type == "showLinkCallout")
+		if startCenteredOnBlack {
+			mouse.glide(56, 730, 220)
+		}
+		if _, err := page.Evaluate(`(cfg) => {
+			if (window.__slaprfRadioOverlay) {
+				try { window.__slaprfRadioOverlay.dock(); } catch (_) {}
+			}
+			const pipRoot = document.getElementById("slaprf-tx16s-pip-root");
+			if (pipRoot) {
+				pipRoot.style.transition = "opacity 240ms ease-out";
+				pipRoot.style.opacity = "0";
+				pipRoot.style.pointerEvents = "none";
+			}
+			const existing = document.getElementById("slaprf-link-sim-overlay");
+			if (existing) existing.remove();
+
+			const host = document.createElement("div");
+			host.id = "slaprf-link-sim-overlay";
+			host.style.cssText = [
+				"position:fixed",
+				"inset:0",
+				"z-index:99998",
+				"background:#05070c",
+				"opacity:0",
+				"transition:opacity 320ms ease-out",
+				"pointer-events:auto"
+			].join(";");
+
+			const frame = document.createElement("iframe");
+			frame.id = "slaprf-link-sim-frame";
+			frame.allow = "autoplay";
+			frame.style.cssText = [
+				"width:100%",
+				"height:100%",
+				"border:0",
+				"display:block",
+				"background:#0b0e14",
+				cfg.centered ? "opacity:0" : "opacity:1",
+				cfg.centered ? "pointer-events:none" : "pointer-events:auto",
+				"will-change:opacity",
+				"transition:opacity 580ms ease-out"
+			].join(";");
+			host.appendChild(frame);
+
+			const badge = document.createElement("div");
+			badge.id = "slaprf-link-url-callout";
+			badge.style.cssText = [
+				"position:fixed",
+				"right:26px",
+				"bottom:22px",
+				"z-index:99999",
+				"display:flex",
+				"flex-direction:column",
+				"gap:6px",
+				"padding:16px 26px",
+				"border-radius:16px",
+				"background:rgba(13, 18, 28, 0.96)",
+				"border:1.5px solid rgba(56, 189, 248, 0.72)",
+				"box-shadow:0 24px 64px rgba(0, 0, 0, 0.74), 0 0 0 1px rgba(56, 189, 248, 0.18)",
+				"font-family:Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+				"transform-origin:center center",
+				"will-change:transform",
+				"pointer-events:none"
+			].join(";");
+
+			const topRow = document.createElement("div");
+			topRow.style.cssText = "display:flex;align-items:center;gap:11px;";
+			const dot = document.createElement("span");
+			dot.style.cssText = "width:11px;height:11px;border-radius:999px;background:#22c55e;box-shadow:0 0 0 4px rgba(34, 197, 94, 0.24);flex:none;";
+			const urlSpan = document.createElement("span");
+			urlSpan.textContent = cfg.displayURL;
+			urlSpan.style.cssText = "font-family:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;font-size:22px;font-weight:700;letter-spacing:0.01em;color:#f8fafc;";
+			topRow.appendChild(dot);
+			topRow.appendChild(urlSpan);
+
+			const subSpan = document.createElement("div");
+			subSpan.textContent = cfg.subtitle;
+			subSpan.style.cssText = "font-size:13.5px;font-weight:500;color:#cbd5e1;padding-left:22px;";
+
+			badge.appendChild(topRow);
+			badge.appendChild(subSpan);
+			host.appendChild(badge);
+			document.body.appendChild(host);
+			try {
+				if (frame.contentWindow && frame.contentWindow.sessionStorage) {
+					frame.contentWindow.sessionStorage.setItem("slaprf_etx_sd:/LOGS/slaprf_last.txt", "pp");
+				}
+			} catch (_) {}
+			frame.src = "/link/?aPhrase=morbidfpv&aForm=tx16s_color&aFresh=0";
+
+			if (cfg.centered) {
+				const rect = badge.getBoundingClientRect();
+				const cx = rect.left + rect.width * 0.5;
+				const cy = rect.top + rect.height * 0.5;
+				const dx = window.innerWidth * 0.5 - cx;
+				const dy = window.innerHeight * 0.5 - cy;
+				badge.style.transform = "translate3d(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px,0) scale(1.62)";
+			}
+			requestAnimationFrame(() => {
+				badge.style.transition = "transform 720ms cubic-bezier(0.22, 1, 0.36, 1)";
+				requestAnimationFrame(() => {
+					host.style.opacity = "1";
+				});
+			});
+		}`, map[string]any{
+			"displayURL": displayURL,
+			"subtitle":   subtitle,
+			"centered":   startCenteredOnBlack,
+		}); err != nil {
+			workerFatalf("[build-tutorials] %s: %v", act.Type, err)
+		}
+		cardLoc := page.FrameLocator("#slaprf-link-sim-frame").Locator(`[data-handset-card="A"]`).First()
+		if err := cardLoc.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateAttached,
+			Timeout: playwright.Float(10000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] %s wait handset: %v", act.Type, err)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(700 * time.Millisecond)
+		}
+
+	case "revealLinkSimulator":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		if _, err := page.Evaluate(`() => {
+			const frame = document.getElementById("slaprf-link-sim-frame");
+			const badge = document.getElementById("slaprf-link-url-callout");
+			requestAnimationFrame(() => {
+				if (frame) {
+					frame.style.opacity = "1";
+					frame.style.pointerEvents = "auto";
+				}
+				if (badge) {
+					badge.style.transform = "translate3d(0px, 0px, 0) scale(1)";
+				}
+			});
+		}`); err != nil {
+			workerFatalf("[build-tutorials] revealLinkSimulator: %v", err)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(820 * time.Millisecond)
+		}
+
+	case "switchRadio":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		patch := map[string]any{}
+		if strings.TrimSpace(act.Value) != "" {
+			patch["script"] = strings.TrimSpace(act.Value)
+		}
+		if strings.TrimSpace(act.OptionID) != "" {
+			patch["uidHex"] = strings.TrimSpace(act.OptionID)
+		}
+		if strings.TrimSpace(act.Selector) != "" {
+			patch["label"] = strings.TrimSpace(act.Selector)
+		}
+		if _, err := page.Evaluate(`async (p) => { if (window.__slaprfRadioOverlay) await window.__slaprfRadioOverlay.configure(p); }`, patch); err != nil {
+			workerFatalf("[build-tutorials] switchRadio: %v", err)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(420 * time.Millisecond)
+		}
+
+	case "radioType":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		tapGlide := act.TypeDelayMS
+		if tapGlide <= 0 {
+			tapGlide = 210
+		}
+		if act.OptionID == "clear" {
+			for k := 0; k < 16; k++ {
+				bkLoc := page.Locator(`[data-etx-hit="A"][data-etx-target="KB_BKSP"]`).First()
+				if vis, _ := bkLoc.IsVisible(); vis {
+					_ = glideAndClickOS(mouse, bkLoc, 140, 35*time.Millisecond, 35*time.Millisecond)
+				}
+			}
+		}
+		for _, r := range act.Value {
+			ch := string(r)
+			if ch == " " {
+				spLoc := page.Locator(`[data-etx-hit="A"][data-etx-target="KB_SPACE"]`).First()
+				if err := glideAndClickOS(mouse, spLoc, tapGlide, 55*time.Millisecond, 65*time.Millisecond); err != nil {
+					workerFatalf("[build-tutorials] radioType space: %v", err)
+				}
+				continue
+			}
+			keySel := fmt.Sprintf(`[data-etx-hit="A"][data-etx-target=%q]`, "KEY_"+ch)
+			keyLoc := page.Locator(keySel).First()
+			isAlpha := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
+			for tries := 0; tries < 3; tries++ {
+				if vis, _ := keyLoc.IsVisible(); vis {
+					break
+				}
+				modTarget := "KB_CAPS"
+				if !isAlpha {
+					modTarget = "KB_SYM"
+				} else if tries == 1 {
+					// If we were on layer 3 (1#) and need lowercase ('a'..'z'), KB_CAPS went 3->2; next KB_CAPS goes 2->1.
+					modTarget = "KB_CAPS"
+				}
+				modLoc := page.Locator(fmt.Sprintf(`[data-etx-hit="A"][data-etx-target=%q]`, modTarget)).First()
+				if vis, _ := modLoc.IsVisible(); !vis && modTarget == "KB_SYM" {
+					modLoc = page.Locator(`[data-etx-hit="A"][data-etx-target="KB_CAPS"]`).First()
+				}
+				if err := glideAndClickOS(mouse, modLoc, 190, 55*time.Millisecond, 80*time.Millisecond); err != nil {
+					workerFatalf("[build-tutorials] radioType cycle %s for %q: %v", modTarget, ch, err)
+				}
+			}
+			if err := glideAndClickOS(mouse, keyLoc, tapGlide, 55*time.Millisecond, 65*time.Millisecond); err != nil {
+				workerFatalf("[build-tutorials] radioType key %q: %v", ch, err)
+			}
+		}
+		if act.Confirm {
+			subLoc := page.Locator(`[data-etx-hit="A"][data-etx-target="KB_SUBMIT"]`).First()
+			submitPause := after
+			if submitPause < 380*time.Millisecond {
+				submitPause = 380 * time.Millisecond
+			}
+			if err := glideAndClickOS(mouse, subLoc, 380, 90*time.Millisecond, submitPause); err != nil {
+				workerFatalf("[build-tutorials] radioType KB_SUBMIT: %v", err)
+			}
+		} else if after > 0 {
+			time.Sleep(after)
 		}
 
 	default:
@@ -4001,4 +4585,160 @@ func formatMMSS(sec int) string {
 		sec = 0
 	}
 	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
+}
+
+func serveTutorialEdgeTXSimAsset(w http.ResponseWriter, r *http.Request, tts ttsEngine) {
+	rel := strings.TrimPrefix(r.URL.Path, "/__edgetx_sim/")
+	w.Header().Set("Cache-Control", "no-store")
+	assetsDir := filepath.Join("cmd", "edgetx-sim", "assets")
+	if rel == "tts.wav" {
+		phrase := strings.TrimSpace(r.URL.Query().Get("text"))
+		if phrase == "" || len(phrase) > 120 {
+			http.Error(w, "invalid text", http.StatusBadRequest)
+			return
+		}
+		tmpWAV, err := os.CreateTemp("", "slaprf-radio-tts-*.wav")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		tmpPath := tmpWAV.Name()
+		_ = tmpWAV.Close()
+		defer os.Remove(tmpPath)
+		radioVoice := "orus"
+		if tts.omniWorker == nil {
+			radioVoice = "en-US-AndrewNeural"
+		}
+		_ = synthesizeTrimmedStereoWAV(tts, radioVoice, "+8%", "EdgeTX radio speaker lap callout", phrase, tmpPath)
+		data, err := os.ReadFile(tmpPath)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data)
+		return
+	}
+	if strings.HasPrefix(rel, "snd/") {
+		name := filepath.Base(strings.TrimPrefix(rel, "snd/"))
+		if !strings.HasSuffix(name, ".wav") || strings.Contains(name, "..") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "audio/wav")
+		http.ServeFile(w, r, filepath.Join("tools", "edgetx", "SlapRF", "snd", name))
+		return
+	}
+	switch rel {
+	case "api/scripts":
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"scripts": edgetx.LoadScripts(),
+			"modules": edgetxsim.LoadSupportModulesWithHires(filepath.Join("tools", "edgetx"), assetsDir, nil),
+		})
+	case "sim.js":
+		js, err := edgetxsim.BundleSimTypeScriptFromDisk(assetsDir)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Content-Length", strconv.Itoa(len(js)))
+		_, _ = w.Write(js)
+	case "vendor/fengari/fengari-web.js",
+		"tx16s-console.svg", "tx16s-console-light.svg", "tx16s-full.svg", "tx16s-full-light.svg",
+		"boxer-console.svg", "boxer-console-light.svg", "boxer-full.svg", "boxer-full-light.svg":
+		diskPath := filepath.Join(assetsDir, filepath.FromSlash(rel))
+		data, err := os.ReadFile(diskPath)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		if strings.HasSuffix(rel, ".svg") {
+			w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
+		} else {
+			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func mountTutorialRadioOverlay(page playwright.Page, v VideoSpec) {
+	if v.RadioOverlay == nil || strings.TrimSpace(v.RadioOverlay.Script) == "" {
+		return
+	}
+	ro := v.RadioOverlay
+	uid := strings.TrimSpace(ro.UID)
+	if uid == "" {
+		uid = "44F381E29B0D"
+	}
+	corner := strings.TrimSpace(ro.Corner)
+	if corner == "" {
+		corner = "bottom-right"
+	}
+	initState := strings.TrimSpace(ro.InitialState)
+	if initState == "" {
+		initState = "docked"
+	}
+	soundMuted := false
+	if ro.Sound != nil && !*ro.Sound {
+		soundMuted = true
+	}
+	cfg := map[string]any{
+		"script":       strings.TrimSpace(ro.Script),
+		"uidHex":       uid,
+		"label":        strings.TrimSpace(ro.Label),
+		"modelName":    strings.TrimSpace(ro.ModelName),
+		"formFactor":   strings.TrimSpace(ro.FormFactor),
+		"corner":       corner,
+		"initialState": initState,
+		"bootToHome":   ro.BootToHome,
+		"hideSimHud":   !ro.ShowSimHud,
+		"linkOffline":  ro.LinkOffline,
+		"freshBoot":    ro.FreshBoot,
+		"authRequired": ro.AuthRequired,
+		"ch5Armed":         ro.Ch5Armed,
+		"soundMuted":       soundMuted,
+		"speakLapCallouts": ro.SpeakLapCallouts,
+		"targetUrl":        "",
+		"scriptsUrl":       "/__edgetx_sim/api/scripts",
+	}
+	if ro.ElrsUIDSynced != nil {
+		cfg["elrsUidSynced"] = *ro.ElrsUIDSynced
+	}
+	_, err := page.Evaluate(`async (cfg) => {
+		window.__SLAPRF_EDGETX_PIP_CONFIG = cfg;
+		const loadScriptOnce = (id, src) => new Promise((resolve, reject) => {
+			const existing = document.getElementById(id);
+			if (existing) {
+				resolve(true);
+				return;
+			}
+			const s = document.createElement("script");
+			s.id = id;
+			s.src = src;
+			s.onload = () => resolve(true);
+			s.onerror = () => reject(new Error("failed to load " + src));
+			document.head.appendChild(s);
+		});
+		await loadScriptOnce("slaprf-pip-fengari", "/__edgetx_sim/vendor/fengari/fengari-web.js");
+		await loadScriptOnce("slaprf-pip-sim", "/__edgetx_sim/sim.js");
+		const deadline = performance.now() + 5000;
+		while (performance.now() < deadline) {
+			const root = document.getElementById("slaprf-tx16s-pip-root");
+			if (root && root.dataset.vmReady === "1") return true;
+			await new Promise((r) => setTimeout(r, 40));
+		}
+		throw new Error("TX16S PiP overlay VM did not report vmReady=1");
+	}`, cfg)
+	if err != nil {
+		workerFatalf("[build-tutorials] [%s] mountTutorialRadioOverlay failed: %v", v.ID, err)
+	}
+	// Let the initial CRSF poll + Lua frame render cleanly before Title Card / X11 capture starts
+	time.Sleep(420 * time.Millisecond)
+	log.Printf("[build-tutorials] [%s] mounted TX16S PiP overlay (%s, corner=%s, state=%s, uid=%s)", v.ID, ro.Script, corner, initState, uid)
 }

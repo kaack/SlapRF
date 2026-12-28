@@ -18,6 +18,10 @@
         location.replace("/docs/" + location.search + location.hash);
         return;
       }
+      if (location.pathname === "/link") {
+        location.replace("/link/" + location.search + location.hash);
+        return;
+      }
       if (location.pathname === "/preview") {
         location.replace("/preview/" + location.search + location.hash);
         return;

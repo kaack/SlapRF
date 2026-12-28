@@ -237,10 +237,13 @@ func (s *SimServer) HandleClientFrame(sid string, frame string) {
 		}
 		s.secondaryMode = mode
 		infoBytes, _ := json.Marshal(map[string]any{
-			"api_version":     50,
+			"server_api":      49,
+			"json_api":        3,
 			"release_version": s.releaseVer,
 			"hostname":        s.hostname,
 			"node_count":      s.nodeCount,
+			"node_api_match":  true,
+			"node_api_best":   36,
 		})
 		replySelf("race_status", s.raceStatusPayloadLocked())
 		replySelf("join_cluster_response", map[string]any{
@@ -327,6 +330,7 @@ func (s *SimServer) HandleClientFrame(sid string, frame string) {
 				"node":  body.Node,
 				"level": int(lvl),
 			})
+			broadcast("enter_and_exit_at_levels", s.enterExitPayloadLocked())
 		}
 
 	case "set_exit_at_level":
@@ -348,6 +352,7 @@ func (s *SimServer) HandleClientFrame(sid string, frame string) {
 				"node":  body.Node,
 				"level": int(lvl),
 			})
+			broadcast("enter_and_exit_at_levels", s.enterExitPayloadLocked())
 		}
 
 	case "stage_race":
@@ -388,9 +393,17 @@ func (s *SimServer) HandleClientFrame(sid string, frame string) {
 		}
 
 	case "cluster_message_ack":
-		s.ackedPasses++
-		if s.unackedPasses > 0 {
-			s.unackedPasses--
+		var ackBody struct {
+			MessageType string `json:"messageType"`
+		}
+		if ev.HasArg {
+			_ = json.Unmarshal(ev.RawArg, &ackBody)
+		}
+		if ackBody.MessageType == "" || ackBody.MessageType == "pass_record" {
+			s.ackedPasses++
+			if s.unackedPasses > 0 {
+				s.unackedPasses--
+			}
 		}
 	}
 	s.mu.Unlock()
@@ -604,16 +617,16 @@ func (s *SimServer) enterExitPayloadLocked() map[string]any {
 
 func (s *SimServer) frequencyDataPayloadLocked() map[string]any {
 	type fitem struct {
-		Band    string `json:"band"`
-		Channel int    `json:"channel"`
-		Freq    int    `json:"freq"`
+		Band      string `json:"band"`
+		Channel   int    `json:"channel"`
+		Frequency int    `json:"frequency"`
 	}
 	fdata := make([]fitem, s.nodeCount)
 	for i := 0; i < s.nodeCount; i++ {
 		fdata[i] = fitem{
-			Band:    s.nodes[i].Band,
-			Channel: s.nodes[i].Channel,
-			Freq:    int(s.nodes[i].FrequencyMHz),
+			Band:      s.nodes[i].Band,
+			Channel:   s.nodes[i].Channel,
+			Frequency: int(s.nodes[i].FrequencyMHz),
 		}
 	}
 	return map[string]any{"fdata": fdata}

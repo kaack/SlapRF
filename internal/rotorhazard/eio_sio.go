@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -41,6 +42,38 @@ type EIOOpenPayload struct {
 	PingInterval int      `json:"pingInterval"`
 	PingTimeout  int      `json:"pingTimeout"`
 	MaxPayload   int      `json:"maxPayload,omitempty"`
+}
+
+// UnmarshalJSON accepts both integer and floating-point numeric fields in Engine.IO `0{...}`
+// handshake packets. Upstream RotorHazard configures `SocketIO(..., max_http_buffer_size=5e7)`,
+// which `python-engineio` serializes as `"maxPayload":50000000.0`.
+func (p *EIOOpenPayload) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		SID          string   `json:"sid"`
+		Upgrades     []string `json:"upgrades"`
+		PingInterval float64  `json:"pingInterval"`
+		PingTimeout  float64  `json:"pingTimeout"`
+		MaxPayload   float64  `json:"maxPayload"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	p.SID = raw.SID
+	p.Upgrades = raw.Upgrades
+	p.PingInterval = int(math.Round(raw.PingInterval))
+	p.PingTimeout = int(math.Round(raw.PingTimeout))
+	p.MaxPayload = int(math.Round(raw.MaxPayload))
+	return nil
+}
+
+// HasWebSocketUpgrade reports whether the Engine.IO server advertised `"websocket"` in `upgrades`.
+func (p EIOOpenPayload) HasWebSocketUpgrade() bool {
+	for _, u := range p.Upgrades {
+		if strings.EqualFold(strings.TrimSpace(u), "websocket") {
+			return true
+		}
+	}
+	return false
 }
 
 // SplitEIOPayload splits an Engine.IO HTTP polling body (supporting both EIO v4 `\x1e`-delimited
@@ -198,4 +231,39 @@ func DecodeSIOEvent(frame string) (DecodedSIOEvent, error) {
 		out.HasArg = true
 	}
 	return out, nil
+}
+
+// InspectSIOPacket returns the Socket.IO packet type (`'0'`..`'4'`) of an Engine.IO `'4'` message
+// frame (or bare Socket.IO frame) and extracts any error message from a `44{...}` CONNECT_ERROR frame.
+func InspectSIOPacket(frame string) (pktType byte, errMsg string) {
+	s := strings.TrimSpace(frame)
+	if len(s) == 0 {
+		return 0, ""
+	}
+	if s[0] == EIOPacketMessage {
+		s = s[1:]
+	}
+	if len(s) == 0 {
+		return 0, ""
+	}
+	pktType = s[0]
+	if pktType == SIOPacketConnectError {
+		rest := strings.TrimSpace(s[1:])
+		if strings.HasPrefix(rest, "/") {
+			if comma := strings.IndexByte(rest, ','); comma >= 0 {
+				rest = strings.TrimSpace(rest[comma+1:])
+			}
+		}
+		var body struct {
+			Message string `json:"message"`
+		}
+		if strings.HasPrefix(rest, "{") && json.Unmarshal([]byte(rest), &body) == nil && strings.TrimSpace(body.Message) != "" {
+			errMsg = strings.TrimSpace(body.Message)
+		} else if rest != "" {
+			errMsg = rest
+		} else {
+			errMsg = "Socket.IO connect error"
+		}
+	}
+	return pktType, errMsg
 }

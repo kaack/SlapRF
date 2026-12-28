@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -77,5 +78,81 @@ func TestNewHandlerServesScriptsBundleAndProxiesBFF(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Body.Len() != 4 || rec.Body.Bytes()[1] != 0x1C {
 		t.Fatalf("unexpected proxied /v1/radio/frame response: status=%d len=%d", rec.Code, rec.Body.Len())
+	}
+}
+
+func TestBuildStaticLinkSiteAndDevRoutes(t *testing.T) {
+	repoRoot := filepath.Join("..", "..")
+	outDir := filepath.Join(t.TempDir(), "link")
+	if err := edgetxsim.BuildStaticLinkSite(repoRoot, outDir); err != nil {
+		t.Fatalf("BuildStaticLinkSite: %v", err)
+	}
+
+	for _, rel := range []string{
+		"index.html",
+		"sim.js",
+		"scripts.json",
+		"vendor/fengari/fengari-web.js",
+	} {
+		info, err := os.Stat(filepath.Join(outDir, filepath.FromSlash(rel)))
+		if err != nil || info.Size() == 0 {
+			t.Fatalf("expected non-empty %s in static /link bundle (err=%v)", rel, err)
+		}
+	}
+
+	scriptsBytes, err := os.ReadFile(filepath.Join(outDir, "scripts.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bundle struct {
+		Scripts []struct {
+			Name string `json:"name"`
+		} `json:"scripts"`
+		Modules map[string]string `json:"modules"`
+	}
+	if err := json.Unmarshal(scriptsBytes, &bundle); err != nil {
+		t.Fatalf("decode scripts.json: %v", err)
+	}
+	if len(bundle.Scripts) == 0 || bundle.Modules["/SCRIPTS/TOOLS/SlapRF/boot_color.lua"] == "" {
+		t.Fatalf("expected SlapRF.lua and boot_color.lua in /link/scripts.json")
+	}
+
+	linkIndexHTML, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wantMeta := range []string{
+		"<title>SlapRF Link · EdgeTX Radio Simulator</title>",
+		`property="og:url" content="https://slaprf.link/"`,
+		`src="./sim.js?v=`,
+		"boxer-console-light.svg",
+	} {
+		if wantMeta == "boxer-console-light.svg" {
+			if _, statErr := os.Stat(filepath.Join(outDir, wantMeta)); statErr != nil {
+				t.Fatalf("expected %s copied into /link bundle: %v", wantMeta, statErr)
+			}
+			continue
+		}
+		if !strings.Contains(string(linkIndexHTML), wantMeta) {
+			t.Fatalf("expected /link/index.html to contain %q", wantMeta)
+		}
+	}
+
+	// Verify devserver /link routes
+	mux := http.NewServeMux()
+	edgetxsim.RegisterDevLinkRoutes(mux, repoRoot)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/link?dual=0", nil))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/link/?dual=0" {
+		t.Fatalf("expected /link?dual=0 -> 302 /link/?dual=0, got %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	for _, path := range []string{"/link/", "/link/sim.js", "/link/scripts.json"} {
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+			t.Fatalf("GET %s: got status=%d len=%d", path, rec.Code, rec.Body.Len())
+		}
 	}
 }

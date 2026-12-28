@@ -77,7 +77,7 @@ func describeRadioScreen(eng *tracker.Engine, page, off uint8, mySlot int) (scre
 		return "My Race", true
 	case radioPageRacePilotBoard:
 		return "Race · Schedule", true
-	case radioPageRacePilotStats:
+	case radioPageRacePilotStats, radioPageStandingsNames:
 		return "Race · Standings", true
 	case radioPagePracPilotMain:
 		if (off & 0x0F) == 4 || (off & 0x0F) == 5 {
@@ -135,12 +135,16 @@ func (s *Server) recordRadioPollAndPopNotice(r *http.Request, uid string, page, 
 	}
 	eng := s.activeEngine()
 	remoteIP := extractRadioRemoteIP(r)
+	var mdnsHost string
+	if r != nil {
+		mdnsHost = strings.TrimSpace(r.Header.Get("X-SlapRF-Host"))
+	}
 	mySlot := s.resolvePilotSlotByUID(normUID)
 	isPilotFlightPage := page >= radioPagePracPilotMain && page <= radioPageRacePilotStats
 	isInEventPage := page != radioPagePilotClaimUID && page != radioPageDirSessions
 	armed := (isPoll && isPilotFlightPage && (rawOff&radioArmedOffBit) != 0) || (isInEventPage && s.isSimPilotCurrentlyArmed(mySlot))
 	screen, loggedIn := describeRadioScreen(eng, page, rawOff, mySlot)
-	eng.RecordRadioHandsetPoll(normUID, mySlot, page, screen, remoteIP, armed, loggedIn)
+	eng.RecordRadioHandsetPollHost(normUID, mySlot, page, screen, remoteIP, mdnsHost, armed, loggedIn)
 	return eng.PopDeliverableRadioNotice(normUID, remoteIP, armed)
 }
 

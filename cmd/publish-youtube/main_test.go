@@ -71,8 +71,25 @@ func TestPublishAndReplaceUnlistsOldVideo(t *testing.T) {
 	if !strings.Contains(desc, "0:00 Overview\n0:14 Setup & RSSI: Create race") {
 		t.Fatalf("unexpected chapter formatting:\n%s", desc)
 	}
+	for _, wantLink := range []string{
+		"Documentation: https://slaprf.app/docs/",
+		"GitHub Project: https://github.com/kaack/SlapRF",
+		"Discord Community: https://discord.gg/zNrV3auRss",
+	} {
+		if !strings.Contains(desc, wantLink) {
+			t.Fatalf("expected %q in description:\n%s", wantLink, desc)
+		}
+	}
 	if strings.Contains(desc, "{live|lyve}") {
 		t.Fatalf("expected pronunciation hints stripped in description:\n%s", desc)
+	}
+
+	linkVid := vid
+	linkVid.ID = "slaprf-link-practice-pilot"
+	linkVid.Category = "slaprf-link"
+	linkDesc := BuildYouTubeDescription(linkVid)
+	if !strings.Contains(linkDesc, "Try the SlapRF Link Radio Simulator: https://slaprf.link") {
+		t.Fatalf("expected slaprf.link simulator link in slaprf-link description:\n%s", linkDesc)
 	}
 
 	var (

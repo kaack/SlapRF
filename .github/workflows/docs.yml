@@ -8,6 +8,7 @@ on:
       - "docs-site/**"
       - "cmd/build-docs/**"
       - "web/src/docs_*.ts"
+      - "web/src/widgets/RadioFlasher.ts"
       - "web/src/widgets/CaseViewer3D.ts"
       - "web/src/widgets/GateCamBenchmarkViewer.ts"
       - "web/src/widgets/DspFilterChart.ts"

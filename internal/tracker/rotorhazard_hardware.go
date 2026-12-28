@@ -212,7 +212,13 @@ func (e *Engine) SetRHDebugStreamWithMask(timerID uint8, active bool, chanMask *
 	}
 	changed := false
 	if timerID == 0 {
-		if !active && (len(e.rhDebugStreamTimers) > 0 || len(e.rhDebugStreamMasks) > 0) {
+		if active {
+			if !e.rhDebugStreamAll {
+				e.rhDebugStreamAll = true
+				changed = true
+			}
+		} else if e.rhDebugStreamAll || len(e.rhDebugStreamTimers) > 0 || len(e.rhDebugStreamMasks) > 0 {
+			e.rhDebugStreamAll = false
 			clear(e.rhDebugStreamTimers)
 			clear(e.rhDebugStreamMasks)
 			changed = true
@@ -236,6 +242,10 @@ func (e *Engine) SetRHDebugStreamWithMask(timerID uint8, active bool, chanMask *
 				changed = true
 			}
 		} else {
+			if e.rhDebugStreamAll {
+				e.rhDebugStreamAll = false
+				changed = true
+			}
 			if prev {
 				delete(e.rhDebugStreamTimers, timerID)
 				changed = true
@@ -315,10 +325,12 @@ func (e *Engine) activeRHNodeSpecsLocked(timerID uint8) [domain.MaxPilotSlots]RH
 		}
 	}
 
-	// When `#/debug` Stream is active and no live race heat is running, populate any unoccupied
-	// nodes with the remaining Raceband R1..R8 frequencies and honor the `#/debug` channel mask
-	// so operators can inspect and toggle all 8 nodes directly on `#/debug` without editing Practice.
-	if e.rhDebugStreamTimers != nil && e.rhDebugStreamTimers[timerID] && e.findLiveRunningHeatLocked() == nil {
+	// When `#/network` (`e.rhDebugStreamAll`) or `#/debug` Stream (`e.rhDebugStreamTimers[timerID]`)
+	// is active and no live race heat is running, populate any unoccupied nodes with the remaining
+	// Raceband R1..R8 frequencies and honor the optional `#/debug` channel mask so users immediately
+	// see all 8 Raceband channels (R1..R8) on `#/network` and `#/debug` without editing Practice/Race.
+	debugStreamActive := e.rhDebugStreamAll || (e.rhDebugStreamTimers != nil && e.rhDebugStreamTimers[timerID])
+	if debugStreamActive && e.findLiveRunningHeatLocked() == nil {
 		usedFreqs := make(map[uint16]bool, domain.MaxPilotSlots)
 		for ch := 0; ch < domain.MaxPilotSlots; ch++ {
 			if out[ch].FrequencyMHz > 0 {

@@ -225,17 +225,10 @@ func (s *TrackSimulator) SyncHardwareMode() {
 
 func (s *TrackSimulator) snapshotLapRFUnitsLocked(
 	gateByTimer map[uint8]string,
-	pilots []domain.PilotSlot,
-	gates []domain.TrackGate,
+	_ []domain.PilotSlot,
+	_ []domain.TrackGate,
 ) []domain.SimLapRFUnit {
 	s.ensureLapRFAndMultiGPLocked()
-	freqs, slotToPilot := tracker.ComputeActivePilotChannels(pilots)
-	boundGateByTimer := make(map[uint8]*domain.TrackGate, len(gates))
-	for idx := range gates {
-		if gates[idx].AssignedTimerID > 0 {
-			boundGateByTimer[gates[idx].AssignedTimerID] = &gates[idx]
-		}
-	}
 
 	out := make([]domain.SimLapRFUnit, len(s.laprfUnits))
 	for i, u := range s.laprfUnits {
@@ -246,25 +239,13 @@ func (s *TrackSimulator) snapshotLapRFUnitsLocked(
 			cp.SlotRSSI = [domain.MaxPilotSlots]float32{}
 		}
 		if cp.PoweredOn && cp.Connected {
-			boundGate := boundGateByTimer[cp.TimerID]
+			specs := s.engine.ActiveLapRFSlotSpecs(cp.TimerID)
 			for ch := 0; ch < domain.MaxPilotSlots; ch++ {
-				pIdx := slotToPilot[ch]
-				if freqs[ch] == 0 || pIdx < 0 || pIdx >= len(pilots) {
+				if !specs[ch].Enabled || specs[ch].FrequencyMHz == 0 {
 					continue
 				}
-				p := pilots[pIdx]
-				thr := p.LapRFThreshold
-				if thr < domain.MinLapRFThreshold || thr > domain.MaxLapRFThreshold {
-					thr = domain.DefaultLapRFThreshold
-				}
-				if boundGate != nil && pIdx < len(boundGate.LapRFThresholds) {
-					gThr := boundGate.LapRFThresholds[pIdx]
-					if gThr >= domain.MinLapRFThreshold && gThr <= domain.MaxLapRFThreshold {
-						thr = gThr
-					}
-				}
-				cp.SlotFreqsMHz[ch] = freqs[ch]
-				cp.SlotThresholds[ch] = thr
+				cp.SlotFreqsMHz[ch] = specs[ch].FrequencyMHz
+				cp.SlotThresholds[ch] = specs[ch].Threshold
 			}
 		}
 		out[i] = cp

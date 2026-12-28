@@ -39,7 +39,8 @@ test("My Practice renders 0xFD AVG LAP and last 3 laps", function()
   rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
   nowTick = nowTick + 20
   local drawn = captureDrawText(function() pp.run(0, nil) end)
-  assertContains(drawn, "My Practice", "My Practice title")
+  assertContains(drawn, "OneEye", "My Practice header shows pilot callsign instead of generic My Practice")
+  assertNotContains(drawn, "My Practice", "generic My Practice title replaced by pilot callsign")
   assertContains(drawn, "AVG LAP", "AVG LAP card")
   assertContains(drawn, "LAST LAP  |  483 LAPS", "My Practice must display exact 16-bit lap count (>255)")
 end)
@@ -106,7 +107,8 @@ test("Channels Band Picker modal and navStack return from Channels -> My Practic
   local drawn = captureDrawText(function() pp.run(EVT_TOUCH_TAP, { x = 350, y = 210 }) end) -- PICK CHANNEL
   assertContains(drawn, "Channels", "PICK CHANNEL should navigate to Channels immediately")
   drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_EXIT, nil) end)
-  assertContains(drawn, "My Practice", "RTN from Channels should pop back to My Practice immediately")
+  assertContains(drawn, "OneEye", "RTN from Channels should pop back to pilot My Practice screen immediately")
+  assertContains(drawn, "LAST LAP  |  --", "My Practice lap card rendered after RTN from Channels")
 end)
 
 test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and CLEAR modal", function()
@@ -142,7 +144,7 @@ test("Laps table scratch, DELETE pill, Break row navigation, RTN table exit, and
 
   drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_ENTER, nil) end)
   assertNotContains(drawn, "DELETE L1", "top bar should not show clunky DELETE pill")
-  assertContains(drawn, "Hold ENT to delete", "bottom footer should show Hold ENT to delete when Lap 1 is scratched")
+  assertContains(drawn, "Hold ENTER to delete", "bottom footer should show Hold ENTER to delete when Lap 1 is scratched")
 
   -- Hold ENTER on scratched Lap 1 -> opens DELETE LAP? modal; confirming sends CMD_PILOT_DELETE_LAP (0x4F)
   drawn = captureDrawText(function() pp.run(EVT_VIRTUAL_ENTER_LONG, nil) end)
@@ -287,4 +289,114 @@ test("240-lap PB jump + fast scroll down & back up never shows '...' loading", f
   assertNotContains(drawn, "TOP", "TOP pill should hide after jumping back to top")
   assertContains(drawn, "CLEAR ALL", "contextual pill should morph back to CLEAR ALL at top")
   assertNotContains(drawn, "...", "visible top rows should hydrate immediately")
+end)
+
+test("Channels tab hydrates full 12-char pilot callsigns via 0xFC without 2-char or 6-char truncation", function()
+  local pp = newPracticePilot()
+  local polledOffsets = {}
+  local function putFixed(pkt, start1, width, txt)
+    for i = 1, width do
+      pkt[start1 + i - 1] = (i <= #txt) and string.byte(txt, i) or 32
+    end
+  end
+  onTxPush = function(cmd, pkt)
+    if cmd ~= 0x2D or not pkt or pkt[3] ~= 0x53 or pkt[4] ~= 0x12 then return end
+    local op, a0, a1 = pkt[6], pkt[7] or 0, pkt[8] or 0
+    if op == 0x01 and a0 == 0x15 then
+      local cleanOff = bit32.band(a1, 0x9F)
+      polledOffsets[#polledOffsets + 1] = cleanOff
+      if cleanOff == 0x82 then
+        -- Multi-band status frame for Raceband (band=1): R1=SwampDog (2-char "SW"), R5=BigRamonFPV (2-char "BI")
+        local d = { 0xEA, 0xCE, 0x53, 0x15, 0x09, 1, 0x18, 0, 0, 1 }
+        for i = 11, 56 do d[i] = 0 end
+        d[25] = bit32.bor(bit32.lshift(1, 3), 2); d[26] = 0x11; d[27] = string.byte("S"); d[28] = string.byte("W")
+        for ch = 2, 8 do
+          local base = 25 + (ch - 1) * 4
+          d[base] = (ch == 5) and 2 or 0
+          d[base + 1] = 0x10 + ch
+          d[base + 2] = (ch == 5) and string.byte("B") or 45
+          d[base + 3] = (ch == 5) and string.byte("I") or 45
+        end
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+      elseif cleanOff == 0x92 then
+        -- 0xFC half 0 (cells 1..4): R1 = "SwampDog" (8 chars > old 6-char limit)
+        local d = { 0xEA, 0xCE, 0x53, 0x15, 0x01, 0xFC, 0, 1 }
+        for i = 9, 56 do d[i] = 32 end
+        putFixed(d, 9, 12, "SwampDog")
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+      elseif cleanOff == 0x93 then
+        -- 0xFC half 1 (cells 5..8): R5 = "BigRamonFPV" (11 chars > old 6/9-char limits)
+        local d = { 0xEA, 0xCE, 0x53, 0x15, 0x01, 0xFC, 0, 0x81 }
+        for i = 9, 56 do d[i] = 32 end
+        putFixed(d, 9, 12, "BigRamonFPV")
+        rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = d }
+      end
+    end
+  end
+
+  -- Enter Channels tab: advance past 12-tick boot gate, then fast 2-tick warm-up hydrates status + both 12-char halves within 60 ms
+  nowTick = nowTick + 15
+  pp.run(EVT_VIRTUAL_NEXT, nil)
+  nowTick = nowTick + 1
+  pp.run(EVT_VIRTUAL_ENTER, nil)
+  for _ = 1, 2 do
+    nowTick = nowTick + 2
+    pp.run(0, nil)
+  end
+  nowTick = nowTick + 2
+  local drawn = captureDrawText(function() pp.run(0, nil) end)
+  assertContains(drawn, "SwampDog", "Channel R1 card must display full 8-char callsign SwampDog")
+  assertContains(drawn, "BigRamonFPV", "Channel R5 card must display full 11-char callsign BigRamonFPV")
+  assertNotContains(drawn, "SW", "Channel R1 must not stay stuck on 2-letter short prefix SW")
+end)
+
+test("Practice Pilot armed screen lock banner never hardcodes CH5", function()
+  local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(prim, netUi)
+  pp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 1, myName = "Morbid" })
+  local origGetValue = getValue
+  getValue = function(src)
+    if src == "ch5" then return 1024 end
+    return origGetValue and origGetValue(src) or 0
+  end
+  rxQueue[#rxQueue + 1] = {
+    cmd = 0x2D,
+    data = { 0xEA, 0xCE, 0x53, 0x15, 0x05, 1, 0, 0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+  }
+  pp.run(0, nil)
+  nowTick = nowTick + 20
+  local drawn = captureDrawText(function()
+    pp.run(EVT_VIRTUAL_ENTER, nil) -- enter My Practice
+  end)
+  getValue = origGetValue
+  local joined = table.concat(drawn, " | ")
+  assertTrue(string.find(joined, "SCREEN LOCKED", 1, true) ~= nil, "armed My Practice must show SCREEN LOCKED")
+  assertTrue(string.find(joined, "CH5", 1, true) == nil, "armed My Practice must not hardcode CH5: " .. joined)
+end)
+
+test("boot_color Create Profile returns to Step 2 Choose pilot profile (CONTINUE AS <CALLSIGN>)", function()
+  local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  boot.init({ skipSplash = true, startStep = 2 })
+  local unboundPkt = { 0xEA, 0xCE, 0x53, 0x1C, 0x80, 0, 0, 0, 0, 1 }
+  for i = 11, 56 do unboundPkt[i] = 0 end
+  -- Simulate ELRS UID synced via backpack status (flag 0x80)
+  local bpPkt = { 0xEA, 0xCE, 0x53, 0x10, 1, 48, 192, 168, 1, 28, 0x85, 0, 1, 2 }
+  for i = 15, 49 do bpPkt[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpPkt }
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = unboundPkt }
+  local signDrawn = captureDrawText(function() boot.run(0, nil) end)
+  assertContains(signDrawn, "CREATE PROFILE", "Step 2 unbound screen must render CREATE PROFILE: " .. table.concat(signDrawn, " | "))
+
+  -- Tap CREATE PROFILE (focusIdx defaults to CREATE PROFILE -> press ENTER)
+  nowTick = nowTick + 5
+  boot.run(EVT_VIRTUAL_ENTER, nil) -- opens callsign keyboard
+  -- Tap 'R' key on uppercase keyboard and tap green confirm checkmark (x=435, y=224)
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = 165, y = 104 })
+  nowTick = nowTick + 5
+  local afterConfirm = captureDrawText(function()
+    boot.run(EVT_TOUCH_TAP, { x = 435, y = 224 })
+  end)
+  local joined = table.concat(afterConfirm, " | ")
+  assertTrue(string.find(joined, "Choose pilot profile (2/3)", 1, true) ~= nil, "creating profile must return to Choose pilot profile (2/3): " .. joined)
+  assertTrue(string.find(joined, "CONTINUE AS ", 1, true) ~= nil, "Step 2 must show CONTINUE AS <CALLSIGN> confirmation button: " .. joined)
 end)

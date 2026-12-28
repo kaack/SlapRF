@@ -33,6 +33,7 @@ type radioHandsetLiveEntry struct {
 	page            uint8
 	screen          string
 	remoteIP        string
+	mdnsHost        string
 	armed           bool
 	loggedIn        bool
 	signedOutAdmin  bool
@@ -54,6 +55,25 @@ func isRadioActiveEventPage(page uint8) bool {
 	return page != 0 && !isRadioOnboardingPage(page) && page != 0x1E && page != 0x20
 }
 
+func isRadioDirectorEventPage(page uint8) bool {
+	return page == 0x11 || page == 0x12 || page == 0x13 || page == 0x14 || page == 0x1B || page == 0x1D || page == 0x1F
+}
+
+func (e *Engine) isPilotRadioInDirectorPageLocked(slotIndex int, now time.Time) bool {
+	if slotIndex <= 0 || len(e.radioHandsets) == 0 {
+		return false
+	}
+	for _, h := range e.radioHandsets {
+		if h == nil || h.slotIndex != slotIndex || h.signedOutAdmin {
+			continue
+		}
+		if !h.lastSeenWall.IsZero() && now.Sub(h.lastSeenWall) <= radioHandsetOnlineTimeout && isRadioDirectorEventPage(h.page) {
+			return true
+		}
+	}
+	return false
+}
+
 func normalizeRadioLinkUID(raw string) string {
 	var b strings.Builder
 	for i := 0; i < len(raw); i++ {
@@ -72,6 +92,29 @@ func normalizeRadioLinkUID(raw string) string {
 		return s
 	}
 	return strings.ToUpper(strings.TrimSpace(raw))
+}
+
+func normalizeRadioMdnsHost(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" {
+		return ""
+	}
+	s = strings.TrimPrefix(s, "http://")
+	s = strings.TrimPrefix(s, "https://")
+	if idx := strings.IndexAny(s, "/:"); idx >= 0 {
+		s = s[:idx]
+	}
+	s = strings.TrimSuffix(s, ".")
+	if len(s) < 4 || len(s) > 64 || !strings.Contains(s, ".") {
+		return ""
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.') {
+			return ""
+		}
+	}
+	return s
 }
 
 // RadioLinkConfig returns the current Radio Link settings and director role assignments.
@@ -433,11 +476,18 @@ func (e *Engine) PromoteActiveRadioSession(uid, remoteIP string, slotIndex int) 
 // RecordRadioHandsetPoll updates live telemetry for an EdgeTX handset polling `/v1/radio/frame`
 // and emits a debounced stream update only when visible session state changes.
 func (e *Engine) RecordRadioHandsetPoll(uid string, slotIndex int, page uint8, screen, remoteIP string, armed, loggedIn bool) {
+	e.RecordRadioHandsetPollHost(uid, slotIndex, page, screen, remoteIP, "", armed, loggedIn)
+}
+
+// RecordRadioHandsetPollHost updates live telemetry (including optional mDNS hostname from `X-SlapRF-Host`)
+// for an EdgeTX handset polling `/v1/radio/frame`.
+func (e *Engine) RecordRadioHandsetPollHost(uid string, slotIndex int, page uint8, screen, remoteIP, mdnsHost string, armed, loggedIn bool) {
 	normUID := normalizeRadioLinkUID(uid)
 	if normUID == "" {
 		return
 	}
 	ip := strings.TrimSpace(remoteIP)
+	host := normalizeRadioMdnsHost(mdnsHost)
 	now := time.Now()
 	e.mu.Lock()
 	if e.radioHandsets == nil {
@@ -507,7 +557,8 @@ func (e *Engine) RecordRadioHandsetPoll(uid string, slotIndex int, page uint8, s
 		ent.screen != screen ||
 		ent.armed != armed ||
 		ent.loggedIn != loggedIn ||
-		(remoteIP != "" && ent.remoteIP != remoteIP)
+		(remoteIP != "" && ent.remoteIP != remoteIP) ||
+		(host != "" && ent.mdnsHost != host)
 
 	if !ent.lastSeenWall.IsZero() {
 		dtMs := int(now.Sub(ent.lastSeenWall).Milliseconds())
@@ -526,6 +577,9 @@ func (e *Engine) RecordRadioHandsetPoll(uid string, slotIndex int, page uint8, s
 	ent.screen = screen
 	if remoteIP != "" {
 		ent.remoteIP = remoteIP
+	}
+	if host != "" {
+		ent.mdnsHost = host
 	}
 	ent.armed = armed
 	ent.loggedIn = loggedIn
@@ -1054,6 +1108,7 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 			Screen:         scr,
 			Page:           ent.page,
 			RemoteIP:       ent.remoteIP,
+			MdnsHost:       ent.mdnsHost,
 			PollIntervalMs: ent.pollIntervalMs,
 			LastSeenAgoMs:  agoMs,
 			LastSeenAt:     lastSeenStr,

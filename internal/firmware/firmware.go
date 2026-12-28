@@ -95,11 +95,23 @@ const (
 
 	// RadioLinkBackpackImageName is the ESP8285 ExpressLRS TX Backpack image built from
 	// firmware/slaprf_radio_link_backpack and served as web/firmware/<RadioLinkBackpackImageName>.
-	RadioLinkBackpackImageName = "slaprf-radio-link-backpack.bin"
+	RadioLinkBackpackImageName = "slaprf-radio-link-backpack-esp8285.bin"
 
 	// RadioLinkBackpackC3ImageName is the merged ESP32-C3 ExpressLRS TX Backpack image built from
 	// firmware/slaprf_radio_link_backpack and served as web/firmware/<RadioLinkBackpackC3ImageName>.
 	RadioLinkBackpackC3ImageName = "slaprf-radio-link-backpack-c3.bin"
+
+	// Patched ExpressLRS 3.6.4 & 4.1.0 Unified TX images with CRSF 0xCE TX Backpack bridging,
+	// built reproducibly via firmware/tools/elrs_tx_bridge/build_elrs_tx_bridge.sh.
+	ElrsTx364Esp322400ImageName   = "slaprf-elrs-tx-3.6.4-esp32-2400.bin"
+	ElrsTx364Esp32Lr1121ImageName = "slaprf-elrs-tx-3.6.4-esp32-lr1121.bin"
+	ElrsTx364Esp32S32400ImageName = "slaprf-elrs-tx-3.6.4-esp32s3-2400.bin"
+	ElrsTx410Esp322400ImageName   = "slaprf-elrs-tx-4.1.0-esp32-2400.bin"
+	ElrsTx410Esp32Lr1121ImageName = "slaprf-elrs-tx-4.1.0-esp32-lr1121.bin"
+	ElrsTx410Esp32S32400ImageName = "slaprf-elrs-tx-4.1.0-esp32s3-2400.bin"
+
+	// ElrsTxTargetsFilename maps SupportedRadioIds to Unified ExpressLRS TX pin layouts and metadata.
+	ElrsTxTargetsFilename = "slaprf-elrs-tx-targets.json"
 
 	// EdgeTXLuaBundleFilename is the JSON bundle of SlapRF.lua and SlapRF/*.lua modules
 	// served as /firmware/<EdgeTXLuaBundleFilename> for the browser SD card installer.
@@ -234,6 +246,12 @@ func ImageNames() []string {
 		S3PoEBridgeImageName,
 		RadioLinkBackpackImageName,
 		RadioLinkBackpackC3ImageName,
+		ElrsTx364Esp322400ImageName,
+		ElrsTx364Esp32Lr1121ImageName,
+		ElrsTx364Esp32S32400ImageName,
+		ElrsTx410Esp322400ImageName,
+		ElrsTx410Esp32Lr1121ImageName,
+		ElrsTx410Esp32S32400ImageName,
 	}
 }
 
@@ -256,6 +274,21 @@ func IsPoEBridgeImageName(name string) bool {
 // IsRadioLinkBackpackImageName reports whether name is a SlapRF Link TX Backpack image (ESP8285 or ESP32-C3).
 func IsRadioLinkBackpackImageName(name string) bool {
 	return name == RadioLinkBackpackImageName || name == RadioLinkBackpackC3ImageName
+}
+
+// IsRadioElrsTxBridgeImageName reports whether name is a CRSF 0xCE-bridged ExpressLRS Unified TX image.
+func IsRadioElrsTxBridgeImageName(name string) bool {
+	switch name {
+	case ElrsTx364Esp322400ImageName,
+		ElrsTx364Esp32Lr1121ImageName,
+		ElrsTx364Esp32S32400ImageName,
+		ElrsTx410Esp322400ImageName,
+		ElrsTx410Esp32Lr1121ImageName,
+		ElrsTx410Esp32S32400ImageName:
+		return true
+	default:
+		return false
+	}
 }
 
 // ManifestEntry records build-time metadata for a single compiled firmware .bin asset.
@@ -281,11 +314,12 @@ func ValidateBinaryImage(filename string, raw []byte) error {
 	}
 	hasMagic := raw[0] == 0xE9 ||
 		(len(raw) > 0x1000 && raw[0x1000] == 0xE9) ||
-		(len(raw) > 0x2000 && raw[0x2000] == 0xE9)
+		(len(raw) > 0x2000 && raw[0x2000] == 0xE9) ||
+		(len(raw) > 0x10000 && raw[0x10000] == 0xE9)
 	if !hasMagic {
 		return fmt.Errorf("firmware image %q is missing Espressif 0xE9 image header", filename)
 	}
-	if !IsPoEBridgeImageName(filename) && !IsRadioLinkBackpackImageName(filename) {
+	if !IsPoEBridgeImageName(filename) && !IsRadioLinkBackpackImageName(filename) && !IsRadioElrsTxBridgeImageName(filename) {
 		off := bytes.Index(raw, []byte(ConfigMagic))
 		if off < 0 || off+configLen > len(raw) {
 			return fmt.Errorf("firmware image %q is missing SLAPRF02 config block", filename)
@@ -319,6 +353,12 @@ func OptionalImageNames() []string {
 		S3PoEBridgeImageName,
 		RadioLinkBackpackImageName,
 		RadioLinkBackpackC3ImageName,
+		ElrsTx364Esp322400ImageName,
+		ElrsTx364Esp32Lr1121ImageName,
+		ElrsTx364Esp32S32400ImageName,
+		ElrsTx410Esp322400ImageName,
+		ElrsTx410Esp32Lr1121ImageName,
+		ElrsTx410Esp32S32400ImageName,
 	}
 }
 

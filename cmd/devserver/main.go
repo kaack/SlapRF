@@ -12,6 +12,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -24,6 +25,7 @@ import (
 
 	"slaprf/internal/applog"
 	"slaprf/internal/devbundle"
+	"slaprf/internal/edgetxsim"
 	"slaprf/internal/portable"
 )
 
@@ -105,6 +107,7 @@ func main() {
 		}
 		serveBytes(w, "application/wasm", b)
 	})
+	edgetxsim.RegisterDevLinkRoutes(mux, repoRoot)
 	files := http.FileServer(http.Dir(absWeb))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -114,6 +117,10 @@ func main() {
 	url := "http://" + *addr
 	if strings.HasPrefix(*addr, ":") || strings.HasPrefix(*addr, "0.0.0.0:") {
 		url = "http://localhost:" + (*addr)[strings.LastIndex(*addr, ":")+1:]
+	}
+	if *portableMode {
+		stopBeacon := portable.StartLANDiscoveryBeacon(context.Background(), *addr, log.Default())
+		defer stopBeacon()
 	}
 	log.Printf("[devserver] DEV ONLY - serving %s at %s", absWeb, url)
 	if *openBrowser {

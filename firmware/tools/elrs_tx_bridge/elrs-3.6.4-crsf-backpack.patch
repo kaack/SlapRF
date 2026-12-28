@@ -1,0 +1,217 @@
+diff --git a/src/lib/Backpack/devBackpack.cpp b/src/lib/Backpack/devBackpack.cpp
+--- a/src/lib/Backpack/devBackpack.cpp
++++ b/src/lib/Backpack/devBackpack.cpp
+@@ -30,6 +30,10 @@
+ 
+ #include "CRSF.h"
+ #include "hwTimer.h"
++#if defined(PLATFORM_ESP32)
++#include <soc/soc.h>
++#include <soc/uart_reg.h>
++#endif
+ 
+ [[noreturn]] void startPassthrough(const bool useUSB = false)
+ {
+@@ -52,20 +56,29 @@
+     }
+     else
+     {
+-        CRSFHandset::Port.begin(baud, SERIAL_8N1, U0RXD_GPIO_NUM, U0TXD_GPIO_NUM);
++        CRSFHandset::Port.end();
++#if defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3)
++        REG_CLR_BIT(UART_CONF0_REG(0), UART_AUTOBAUD_EN);
++        REG_CLR_BIT(UART_RX_FILT_REG(0), UART_GLITCH_FILT_EN);
++#elif defined(PLATFORM_ESP32)
++        REG_CLR_BIT(UART_AUTOBAUD_REG(0), UART_AUTOBAUD_EN);
++#endif
++        const int8_t rxPin = (GPIO_PIN_RCSIGNAL_RX != UNDEF_PIN && GPIO_PIN_RCSIGNAL_RX != GPIO_PIN_RCSIGNAL_TX) ? GPIO_PIN_RCSIGNAL_RX : U0RXD_GPIO_NUM;
++        const int8_t txPin = (GPIO_PIN_RCSIGNAL_TX != UNDEF_PIN && GPIO_PIN_RCSIGNAL_RX != GPIO_PIN_RCSIGNAL_TX) ? GPIO_PIN_RCSIGNAL_TX : U0TXD_GPIO_NUM;
+         CRSFHandset::Port.setTxBufferSize(1024);
+         CRSFHandset::Port.setRxBufferSize(16384);
++        CRSFHandset::Port.begin(baud, SERIAL_8N2, rxPin, txPin);
++        CRSFHandset::Port.setTimeout(0);
+     }
+ 
+     disableLoopWDT();
+ 
+     const auto backpack = (HardwareSerial*)TxBackpack;
+-    if (baud != BACKPACK_LOGGING_BAUD)
+-    {
+-        backpack->begin(PASSTHROUGH_BAUD, SERIAL_8N1, GPIO_PIN_DEBUG_RX, GPIO_PIN_DEBUG_TX);
+-    }
+-    backpack->setRxBufferSize(1024);
++    backpack->end();
++    backpack->setRxBufferSize(4096);
+     backpack->setTxBufferSize(16384);
++    backpack->begin(baud, SERIAL_8N2, GPIO_PIN_DEBUG_RX, GPIO_PIN_DEBUG_TX);
++    backpack->setTimeout(0);
+ 
+     // reset ESP8285 into bootloader mode
+     digitalWrite(GPIO_PIN_BACKPACK_BOOT, HIGH);
+@@ -79,6 +92,10 @@
+     backpack->flush();
+ 
+     uint8_t buf[64];
++    while (uplink->available())
++    {
++        uplink->readBytes(buf, sizeof(buf));
++    }
+     while (backpack->available())
+     {
+         backpack->readBytes(buf, sizeof(buf));
+@@ -133,12 +150,14 @@
+ }
+ #endif
+ 
++volatile bool slaprfEnterBackpackBootloader = false;
++
+ void checkBackpackUpdate()
+ {
+ #if defined(GPIO_PIN_BACKPACK_EN)
+     if (GPIO_PIN_BACKPACK_EN != UNDEF_PIN)
+     {
+-        if (debouncedRead(GPIO_PIN_BOOT0) == 0)
++        if (debouncedRead(GPIO_PIN_BOOT0) == 0 || slaprfEnterBackpackBootloader)
+         {
+             startPassthrough();
+         }
+diff --git a/src/lib/Handset/CRSFHandset.cpp b/src/lib/Handset/CRSFHandset.cpp
+index d9c5a3c..a41e8c2 100644
+--- a/src/lib/Handset/CRSFHandset.cpp
++++ b/src/lib/Handset/CRSFHandset.cpp
+@@ -393,6 +393,31 @@ bool CRSFHandset::ProcessPacket()
+         }
+         packetReceived = true;
+     }
++    // Forward SlapRF Lua extended CRSF frames (dest_addr == 0xCE) directly to internal TX Backpack UART
++    else if (packetType >= CRSF_FRAMETYPE_DEVICE_PING && SerialInBuffer[3] == 0xCE)
++    {
++        if (packetType == CRSF_FRAMETYPE_PARAMETER_WRITE &&
++            inBuffer.asRCPacket_t.header.frame_size == 8 &&
++            SerialInBuffer[4] == CRSF_ADDRESS_RADIO_TRANSMITTER &&
++            SerialInBuffer[5] == 'S' && SerialInBuffer[6] == 'B' &&
++            SerialInBuffer[7] == 'L' && SerialInBuffer[8] == 'P' &&
++            connectionState != ::connected)
++        {
++            extern volatile bool slaprfEnterBackpackBootloader;
++            slaprfEnterBackpackBootloader = true;
++            return true;
++        }
++        extern Stream *TxBackpack;
++        if (TxBackpack != nullptr)
++        {
++            const uint8_t length = inBuffer.asRCPacket_t.header.frame_size + 2;
++            if (length <= CRSF_MAX_PACKET_LEN)
++            {
++                TxBackpack->write(SerialInBuffer, length);
++            }
++        }
++        packetReceived = true;
++    }
+ 
+     packetReceived |= processInternalCrsfPackage(SerialInBuffer);
+ 
+diff --git a/src/lib/OPTIONS/options.cpp b/src/lib/OPTIONS/options.cpp
+index 56b0e34..7500e2c 100644
+--- a/src/lib/OPTIONS/options.cpp
++++ b/src/lib/OPTIONS/options.cpp
+@@ -7,6 +7,7 @@
+ #define STR(macro) QUOTE(macro)
+ const unsigned char target_name[] = "\xBE\xEF\xCA\xFE" STR(TARGET_NAME);
+ const uint8_t target_name_size = sizeof(target_name);
++const unsigned char slaprf_bridge_marker[] = "\xBE\xEF\x53\x52SLAPRF_CRSF_0XCE_V1";
+ const char commit[] {LATEST_COMMIT, 0};
+ #if defined(UNIT_TEST)
+ const char version[] = "1.2.3";
+@@ -174,6 +175,7 @@ __attribute__ ((used)) static firmware_options_t flashedOptions = {
+ firmware_options_t firmwareOptions;
+ bool options_init()
+ {
++    (void)*(volatile const unsigned char *)slaprf_bridge_marker;
+     firmwareOptions = flashedOptions;
+     return true;
+ }
+@@ -403,6 +405,7 @@ static bool options_LoadProductAndDeviceName(EspFlashStream &strmFlash)
+ 
+ bool options_init()
+ {
++    (void)*(volatile const unsigned char *)slaprf_bridge_marker;
+     debugCreateInitLogger();
+ 
+     uint32_t baseAddr = 0;
+diff --git a/src/src/tx_main.cpp b/src/src/tx_main.cpp
+index fc95a71..14584ff 100644
+--- a/src/src/tx_main.cpp
++++ b/src/src/tx_main.cpp
+@@ -1107,10 +1107,71 @@ void ProcessMSPPacket(uint32_t now, mspPacket_t *packet)
+   }
+ }
+ 
++static bool ParseBackpackCRSFByte(uint8_t b)
++{
++  static uint8_t rxBuf[CRSF_MAX_PACKET_LEN];
++  static uint8_t rxPos = 0;
++  static uint32_t lastByteMs = 0;
++  const uint32_t now = millis();
++
++  if (rxPos > 0 && (now - lastByteMs) > 25)
++  {
++    rxPos = 0;
++  }
++  lastByteMs = now;
++
++  if (rxPos == 0)
++  {
++    if (b == CRSF_ADDRESS_RADIO_TRANSMITTER)
++    {
++      rxBuf[rxPos++] = b;
++      return true;
++    }
++    return false;
++  }
++
++  rxBuf[rxPos++] = b;
++  if (rxPos == 2)
++  {
++    const uint8_t totalLen = b + 2;
++    if (totalLen < 6 || totalLen > CRSF_MAX_PACKET_LEN)
++    {
++      rxPos = 0;
++      return false;
++    }
++    return true;
++  }
++  if (rxPos == 5)
++  {
++    if (rxBuf[2] != CRSF_FRAMETYPE_PARAMETER_WRITE ||
++        rxBuf[3] != CRSF_ADDRESS_RADIO_TRANSMITTER ||
++        rxBuf[4] != 0xCE)
++    {
++      rxPos = 0;
++      return false;
++    }
++  }
++  const uint8_t totalLen = rxBuf[1] + 2;
++  if (rxPos >= totalLen)
++  {
++    const uint8_t crc = crsf_crc.calc(&rxBuf[2], totalLen - 3);
++    if (crc == rxBuf[totalLen - 1] && handset != nullptr)
++    {
++      handset->sendTelemetryToTX(rxBuf);
++    }
++    rxPos = 0;
++  }
++  return true;
++}
++
+ void ParseMSPData(uint8_t *buf, uint8_t size)
+ {
+   for (uint8_t i = 0; i < size; ++i)
+   {
++    if (ParseBackpackCRSFByte(buf[i]))
++    {
++      continue;
++    }
+     if (msp.processReceivedByte(buf[i]))
+     {
+       ProcessMSPPacket(millis(), msp.getReceivedPacket());

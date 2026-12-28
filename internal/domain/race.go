@@ -242,11 +242,13 @@ type RaceSetupConfig struct {
 	EventName              string               `json:"eventName"`
 	Structure              TournamentStructure  `json:"structure"`
 	QualifyingRounds       int                  `json:"qualifyingRounds"`
+	ContinuousRounds       bool                 `json:"continuousRounds,omitempty"` // Auto-append next qualifying round when the last heat of a round is confirmed
 	QualifyingMetric       QualifyingMetric     `json:"qualifyingMetric"`
 	QualifyingLineupMode   QualifyingLineupMode `json:"qualifyingLineupMode,omitempty"`
 	QualifyingTimeLimitSec int                  `json:"qualifyingTimeLimitSec"`
-	QualifyingTargetLaps   int                 `json:"qualifyingTargetLaps"`
-	MaxPacksPerPilot       int                 `json:"maxPacksPerPilot,omitempty"` // 0 = Unlimited packs (Open Qualifier), 1..50 = per-pilot cap
+	QualifyingTargetLaps   int                  `json:"qualifyingTargetLaps"`
+	MaxPacksPerPilot       int                  `json:"maxPacksPerPilot,omitempty"` // 0 = Unlimited packs (Open Qualifier), 1..50 = per-pilot cap
+	AutoRequeue            bool                 `json:"autoRequeue,omitempty"`      // Open Qualifier: auto-enqueue active checked-in pilots after each pack confirms (skips Away)
 	Stage2MaxSeeds         int                 `json:"stage2MaxSeeds,omitempty"`   // 0 = All qualified pilots; >0 = Top N seeds advance to Stage 2
 	MainFormat             StageFormat         `json:"mainFormat"`
 	FinalsFormat           FinalsFormat        `json:"finalsFormat"`
@@ -700,9 +702,11 @@ type StageSettings struct {
 	TargetLaps           int                  `json:"targetLaps"` // 0 allowed for Qualifying timed rounds
 	TimeLimitSec         int                  `json:"timeLimitSec"`
 	QualifyingRounds     int                  `json:"qualifyingRounds"`
+	ContinuousRounds     bool                 `json:"continuousRounds,omitempty"` // Auto-append next qualifying round when the last heat of a round is confirmed
 	QualifyingMetric     QualifyingMetric     `json:"qualifyingMetric"`
 	QualifyingLineupMode QualifyingLineupMode `json:"qualifyingLineupMode,omitempty"`
 	MaxPacksPerPilot     int                  `json:"maxPacksPerPilot,omitempty"` // 0 = Unlimited packs (Open Qualifier), 1..50 = per-pilot cap
+	AutoRequeue          bool                 `json:"autoRequeue,omitempty"`      // Open Qualifier: auto-enqueue active checked-in pilots after each pack confirms (skips Away)
 	PointsRounds        int              `json:"pointsRounds"`
 	FinalsFormat        FinalsFormat     `json:"finalsFormat"`
 	AceWinsRequired     int              `json:"aceWinsRequired"`
@@ -724,9 +728,11 @@ func DefaultStageSettingsFromConfig(cfg RaceSetupConfig, format StageFormat) Sta
 		TargetLaps:          laps,
 		TimeLimitSec:        tSec,
 		QualifyingRounds:     cfg.QualifyingRounds,
+		ContinuousRounds:     cfg.ContinuousRounds,
 		QualifyingMetric:     cfg.QualifyingMetric,
 		QualifyingLineupMode: cfg.QualifyingLineupMode,
 		MaxPacksPerPilot:     cfg.MaxPacksPerPilot,
+		AutoRequeue:          cfg.AutoRequeue,
 		PointsRounds:        cfg.PointsRounds,
 		FinalsFormat:        cfg.FinalsFormat,
 		AceWinsRequired:     cfg.AceWinsRequired,
@@ -810,8 +816,11 @@ func (s StageSettings) ToRaceSetupConfig(base RaceSetupConfig, format StageForma
 	out.PilotsPerHeat = norm.PilotsPerHeat
 	out.SeatChannels = append([]uint8(nil), norm.SeatChannels...)
 	out.QualifyingRounds = norm.QualifyingRounds
+	out.ContinuousRounds = norm.ContinuousRounds
 	out.QualifyingMetric = norm.QualifyingMetric
+	out.QualifyingLineupMode = norm.QualifyingLineupMode
 	out.MaxPacksPerPilot = norm.MaxPacksPerPilot
+	out.AutoRequeue = norm.AutoRequeue
 	out.PointsRounds = norm.PointsRounds
 	out.FinalsFormat = norm.FinalsFormat
 	out.AceWinsRequired = norm.AceWinsRequired
@@ -925,4 +934,7 @@ type RaceTournamentState struct {
 	Edges               []BracketEdge        `json:"edges"`
 	Standings           []TournamentStanding `json:"standings"`
 	QualStandings       []TournamentStanding `json:"qualStandings,omitempty"`
+	DirectorRadioUID    string               `json:"directorRadioUid,omitempty"`
+	DirectorSlotIndex   int                  `json:"directorSlotIndex,omitempty"`
+	DirectorCallsign    string               `json:"directorCallsign,omitempty"`
 }
