@@ -103,6 +103,7 @@ params:
     flexsearch:
       index: content
       tokenize: forward
+      js: js/flexsearch.bundle.min.js
 
   imageZoom:
     enable: true

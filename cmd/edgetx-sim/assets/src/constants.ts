@@ -302,6 +302,7 @@ export function decodeFlagsToRgbCss(flags: number): string {
 }
 
 let sharedAudioCtx: AudioContext | null = null;
+let audioGestureUnlockInstalled = false;
 const decodedAudioBufCache = new Map<string, Promise<AudioBuffer | null>>();
 
 export function getSimAudioContext(): AudioContext | null {
@@ -317,6 +318,23 @@ export function getSimAudioContext(): AudioContext | null {
   } catch (_) {
     return null;
   }
+}
+
+export function installSimAudioGestureUnlock(isMuted: () => boolean): void {
+  if (audioGestureUnlockInstalled || typeof window === "undefined") return;
+  audioGestureUnlockInstalled = true;
+  const unlock = () => {
+    if (isMuted()) return;
+    const ctx = getSimAudioContext();
+    if (ctx && ctx.state === "running") {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+      window.removeEventListener("touchstart", unlock, true);
+    }
+  };
+  window.addEventListener("pointerdown", unlock, true);
+  window.addEventListener("keydown", unlock, true);
+  window.addEventListener("touchstart", unlock, true);
 }
 
 export async function playWebAudioUrl(url: string, muted: boolean): Promise<void> {

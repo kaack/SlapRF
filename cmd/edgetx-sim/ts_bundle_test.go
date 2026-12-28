@@ -90,4 +90,13 @@ func TestSimTypeScriptBundleDiskAndEmbed(t *testing.T) {
 			t.Fatalf("etx_std_fonts.ts missing 7-row descender byte sequence %q (row 6 bit 0x40 clipped)", wantSeq)
 		}
 	}
+
+	// Regression: interactive SlapRF Link simulator (slaprf.link) must have radio audio/beeps unmuted by default.
+	simSrc, err := fs.ReadFile(subFS, "src/sim.ts")
+	if err != nil {
+		t.Fatalf("read assets/src/sim.ts: %v", err)
+	}
+	if !strings.Contains(string(simSrc), "soundMuted: false,") || !strings.Contains(string(simSrc), "soundVersion: 2,") || !strings.Contains(string(simSrc), "installSimAudioGestureUnlock(") {
+		t.Fatalf("assets/src/sim.ts must default soundMuted to false with gesture WebAudio unlock")
+	}
 }

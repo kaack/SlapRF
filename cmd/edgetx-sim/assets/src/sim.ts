@@ -3,6 +3,7 @@ import {
   esc, slugify, deriveElrsUidHex, getRadioSwitches,
   defaultDemoPhraseForCallsign, formatElrsUidColon, lookupKnownPhraseForUid,
   normalizeElrsUidHex, rememberPhraseForUid,
+  installSimAudioGestureUnlock, playWebBeep,
 } from "./constants";
 import { VirtualEdgeTXHandsetVM, preloadModuleBitmaps } from "./vm";
 import { scanCustomSelects } from "./custom_select";
@@ -41,7 +42,7 @@ const state: SimState = {
   pipInitialState: "docked",
   appRouteHash: "/races",
   paused: false,
-  soundMuted: true,
+  soundMuted: false,
   activeSlot: "A",
   slots: {
     A: {
@@ -92,7 +93,7 @@ function loadInitialConfig() {
       if (typeof p.stageMode === "boolean") state.stageMode = p.stageMode;
       if (typeof p.splitApp === "boolean") state.splitApp = p.splitApp;
       if (typeof p.appRouteHash === "string") state.appRouteHash = p.appRouteHash;
-      if (typeof p.soundMuted === "boolean") state.soundMuted = p.soundMuted;
+      if (p.soundVersion >= 2 && typeof p.soundMuted === "boolean") state.soundMuted = p.soundMuted;
       applySlotPatch(state.slots.A, p.slotA, p.backlightVersion);
       applySlotPatch(state.slots.B, p.slotB, p.backlightVersion);
     }
@@ -192,6 +193,7 @@ function saveConfig() {
         splitApp: state.splitApp,
         appRouteHash: state.appRouteHash,
         soundMuted: state.soundMuted,
+        soundVersion: 2,
         slotA: serializeSlot(state.slots.A),
         slotB: serializeSlot(state.slots.B),
         backlightVersion: 2,
@@ -1432,6 +1434,9 @@ document.addEventListener("click", async (ev) => {
       state.soundMuted = !state.soundMuted;
       state.slots.A.vm?.setSoundMuted(state.soundMuted);
       state.slots.B.vm?.setSoundMuted(state.soundMuted);
+      if (!state.soundMuted) {
+        playWebBeep(1160, 26, false);
+      }
       saveConfig();
       renderStudio();
     } else if (act === "toggle-theme") {
@@ -2493,6 +2498,7 @@ async function wipeHandsetSlot(slotId: SlotId): Promise<void> {
     return;
   }
   loadInitialConfig();
+  installSimAudioGestureUnlock(() => state.soundMuted);
   await ensureDistinctLinkTabHandsets();
   await fetchMetaAndScripts();
   if (state.pipMode) {
