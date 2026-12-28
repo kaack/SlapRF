@@ -4,6 +4,8 @@
  * (`@media (max-width: 1260px)`), expanding to the full description on click.
  */
 
+import { subscribeLocale, translateDomSubtree } from "../i18n";
+
 interface IntroState {
   intro: HTMLElement;
   key: string;
@@ -72,6 +74,7 @@ function updateIntro(state: IntroState): void {
 }
 
 function enhanceIntro(intro: HTMLElement, ro: ResizeObserver): void {
+  translateDomSubtree(intro);
   if (managedIntros.has(intro)) {
     const existing = managedIntros.get(intro)!;
     if (intro.contains(existing.snippetEl)) {
@@ -180,10 +183,22 @@ function ensureIntroResizeObserver(): ResizeObserver {
 
 const OPTION_SUB_COLLAPSE_MIN_CHARS = 72;
 
+function extractOptionSubText(wrap: HTMLElement): string {
+  let raw = "";
+  wrap.childNodes.forEach((node) => {
+    if (node instanceof HTMLElement && node.classList.contains("option-sub-less")) {
+      return;
+    }
+    raw += node.textContent ?? "";
+  });
+  return raw.replace(/\s+/g, " ").trim();
+}
+
 function enhanceOptionSub(sub: HTMLElement): void {
   if (managedOptionSubs.has(sub) || sub.classList.contains("has-sub-collapse")) return;
   if (!sub.closest(".settings")) return;
   if (sub.querySelector("button, input, select, textarea, code.ai-key-url")) return;
+  translateDomSubtree(sub);
   const fullText = (sub.textContent ?? "").replace(/\s+/g, " ").trim();
   if (fullText.length < OPTION_SUB_COLLAPSE_MIN_CHARS) return;
 
@@ -211,7 +226,7 @@ function enhanceOptionSub(sub: HTMLElement): void {
 
   const snippetTextEl = document.createElement("span");
   snippetTextEl.className = "option-sub-snippet-text";
-  snippetTextEl.textContent = fullText;
+  snippetTextEl.textContent = extractOptionSubText(fullWrap);
 
   const moreBtn = document.createElement("button");
   moreBtn.type = "button";
@@ -231,6 +246,16 @@ function enhanceOptionSub(sub: HTMLElement): void {
   sub.appendChild(snippetEl);
   sub.appendChild(fullWrap);
   sub.classList.add("has-sub-collapse");
+  translateDomSubtree(sub);
+
+  const syncSubSnippet = () => {
+    const next = extractOptionSubText(fullWrap);
+    if (next && snippetTextEl.textContent !== next) {
+      snippetTextEl.textContent = next;
+    }
+  };
+  const subMo = new MutationObserver(syncSubSnippet);
+  subMo.observe(fullWrap, { childList: true, characterData: true, subtree: true });
 }
 
 export function scanSettingsIntroCollapse(root: ParentNode = document): void {
@@ -251,6 +276,22 @@ export function scanSettingsIntroCollapse(root: ParentNode = document): void {
 
 export function installSettingsIntroCollapse(): void {
   scanSettingsIntroCollapse(document);
+
+  subscribeLocale(() => {
+    document.querySelectorAll<HTMLElement>(".settings-intro").forEach((el) => {
+      translateDomSubtree(el);
+      managedIntros.get(el)?.update();
+    });
+    document.querySelectorAll<HTMLElement>(".settings .option-sub.has-sub-collapse").forEach((el) => {
+      translateDomSubtree(el);
+      const fullWrap = el.querySelector<HTMLElement>(".option-sub-full");
+      const snippetTextEl = el.querySelector<HTMLElement>(".option-sub-snippet-text");
+      if (fullWrap && snippetTextEl) {
+        const next = extractOptionSubText(fullWrap);
+        if (next) snippetTextEl.textContent = next;
+      }
+    });
+  });
 
   const mo = new MutationObserver((mutations) => {
     for (const m of mutations) {

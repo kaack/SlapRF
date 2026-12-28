@@ -20658,6 +20658,7 @@ button.rc-cselect-trigger.is-open .rc-cselect-caret {
     box-sizing: border-box;
   }
   .pilot-dir-mobile-footer {
+    flex-wrap: wrap;
     gap: 6px;
   }
   .pilot-dir-mobile-footer .pilot-dir-mgp-btn {
@@ -25897,9 +25898,15 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
   .races-page .is-cockpit-panel > .rc-panel-header > .rc-panel-actions > .rc-lifecycle-seg {
     order: 1;
   }
+  .races-page .is-cockpit-panel > .rc-panel-header > .rc-panel-actions > .rc-lifecycle-seg .rc-lifecycle-btn {
+    padding: 0 8px;
+    font-size: 12px;
+  }
   .races-page .is-cockpit-panel > .rc-panel-header > .rc-panel-actions > .rc-close-stage-btn {
     order: 2;
     margin-left: auto;
+    padding: 0 9px;
+    font-size: 12px;
   }
   .races-page .rc-panel-body.is-cockpit-body {
     padding: 12px 14px;
@@ -27207,11 +27214,13 @@ html[data-theme="light"] .races-page .rc-canvas-panel.rc-page-card.is-standings-
     justify-content: flex-start !important;
   }
 
+  .races-page .rc-close-stage-btn .rc-lbl-full,
   .races-page .rc-review-heat-badge .rc-lbl-full,
   .races-page .race-heat-table .is-table-status-pill .rc-lbl-full {
     display: none;
   }
 
+  .races-page .rc-close-stage-btn .rc-lbl-short,
   .races-page .rc-review-heat-badge .rc-lbl-short,
   .races-page .race-heat-table .is-table-status-pill .rc-lbl-short {
     display: inline;

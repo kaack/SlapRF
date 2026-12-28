@@ -10917,7 +10917,7 @@ export class RacesView extends Component {
             ${closeDisabled ? "disabled" : ""}
             title="${esc(closeStageTitle)}"
           >
-            <span>End Race</span>
+            <span class="rc-lbl-full">End Race</span><span class="rc-lbl-short">End</span>
           </button>`
         : canReopenStage
           ? `<button
@@ -10928,7 +10928,7 @@ export class RacesView extends Component {
               data-stage-id="${esc(curStage?.id || "")}"
               title="Reopen ${esc(race.config.eventName || "race")} to continue running heats"
             >
-              ${icons.unlock(15)}<span>Reopen Race</span>
+              ${icons.unlock(15)}<span class="rc-lbl-full">Reopen Race</span><span class="rc-lbl-short">Reopen</span>
             </button>`
           : "";
       return `

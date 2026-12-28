@@ -3,6 +3,7 @@
 package e2e_test
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -201,3 +202,154 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 	})
 	h.MilestoneScreenshot("i18n-docs-switched-back-to-en")
 }
+
+func TestComponent_I18nMobileCopyFittingAudit(t *testing.T) {
+	h := NewHarnessWithOptions(t, HarnessOptions{
+		Viewport: &playwright.Size{Width: 360, Height: 800},
+		Locale:   "es-ES",
+	})
+	h.BootWithSnapshot(SnapshotRaceActiveControl, "#/races/sunday-qualifier/run", nil)
+	// Ensure simulator timers are online after snapshot import and boot splash is fully gone.
+	_ = h.WasmMethodJSON("PATCH", "/v1/sim", map[string]any{"running": true}, nil)
+	_, _ = h.Page.Evaluate(`() => { const b = document.getElementById("slaprf-boot-loader"); if (b) b.remove(); }`)
+	time.Sleep(350 * time.Millisecond)
+
+	auditJS := `() => {
+		const vw = window.innerWidth;
+		const issues = [];
+		const isScrollableParent = (el) => {
+			let cur = el.parentElement;
+			while (cur && cur !== document.body) {
+				const st = getComputedStyle(cur);
+				if (st.overflowX === "auto" || st.overflowX === "scroll") return true;
+				cur = cur.parentElement;
+			}
+			return false;
+		};
+		const targets = document.querySelectorAll(
+			"button, .btn, .rc-lifecycle-btn, .rc-lifecycle-seg, .rc-panel-header, .rc-panel-actions, .race-transport-bar, .race-cockpit-top, .race-controller-strip, .race-state-pill, .badge, .pill, .segmented button, .nav-item, [role='tab'], .topbar"
+		);
+		for (const el of targets) {
+			if (!(el instanceof HTMLElement)) continue;
+			const st = getComputedStyle(el);
+			if (st.display === "none" || st.visibility === "hidden") continue;
+			const r = el.getBoundingClientRect();
+			if (r.width === 0 || r.height === 0) continue;
+			const txt = (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60);
+			const cls = (el.className || "").toString().slice(0, 60);
+			if (!isScrollableParent(el) && (r.right > vw + 1.5 || r.left < -1.5)) {
+				issues.push("OUT_OF_VIEWPORT [" + el.tagName + "." + cls + "] left=" + Math.round(r.left) + " right=" + Math.round(r.right) + " vw=" + vw + " text=" + JSON.stringify(txt));
+			}
+			const isIntentionalIconOverflow =
+				el.classList.contains("gate-node-circle") ||
+				el.classList.contains("mobile-more-tab-btn");
+			if (!isIntentionalIconOverflow && st.overflowX !== "auto" && st.overflowX !== "scroll" && el.scrollWidth > el.clientWidth + 2) {
+				issues.push("OVERFLOW_CLIP [" + el.tagName + "." + cls + "] scrollW=" + el.scrollWidth + " clientW=" + el.clientWidth + " text=" + JSON.stringify(txt));
+			}
+			const isTallControl =
+				el.classList.contains("sidebar-demo-disclaimer") ||
+				el.classList.contains("mobile-more-tile") ||
+				el.classList.contains("nav-item") ||
+				el.classList.contains("mre-heat-ghost-card") ||
+				el.classList.contains("table-edge-nav") ||
+				el.classList.contains("sched-lineup-cue");
+			if (!isTallControl && el.matches("button, .btn, .rc-lifecycle-btn, .race-state-pill, .badge, [role='tab']") && r.height > 46) {
+				issues.push("MULTI_LINE_WRAP [" + el.tagName + "." + cls + "] w=" + Math.round(r.width) + " h=" + Math.round(r.height) + " text=" + JSON.stringify(txt));
+			}
+		}
+		if (document.documentElement.scrollWidth > vw + 1) {
+			issues.push("DOC_HORIZONTAL_SCROLL docScrollW=" + document.documentElement.scrollWidth + " vw=" + vw);
+		}
+		return issues;
+	}`
+
+	checkRoute := func(label, hash string) {
+		if hash != "" {
+			if _, err := h.Page.Evaluate(`(next) => { location.hash = next; }`, hash); err != nil {
+				t.Fatalf("navigate %s: %v", hash, err)
+			}
+			time.Sleep(350 * time.Millisecond)
+		}
+		h.MilestoneScreenshot("mobile-es-" + label)
+		res, err := h.Page.Evaluate(auditJS)
+		if err != nil {
+			t.Fatalf("audit %s: %v", label, err)
+		}
+		if list, ok := res.([]any); ok && len(list) > 0 {
+			for _, item := range list {
+				t.Errorf("[MOBILE COPY-FIT %s] %v", label, item)
+			}
+		}
+	}
+
+	// 1. Race Run tab — Staged / Ready -> Live Running -> Paused -> Review -> Confirmed (via Portable REST API)
+	checkRoute("race-run-ready", "")
+
+	doPost := func(path, body string) {
+		resp, pErr := http.Post(h.BaseURL+path, "application/json", strings.NewReader(body))
+		if pErr == nil && resp != nil {
+			_ = resp.Body.Close()
+		}
+	}
+	doPatch := func(path, body string) {
+		req, _ := http.NewRequest(http.MethodPatch, h.BaseURL+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if resp, pErr := http.DefaultClient.Do(req); pErr == nil && resp != nil {
+			_ = resp.Body.Close()
+		}
+	}
+	doPatch("/v1/sim", `{"running":true}`)
+	raceID := h.APIState().RaceState.RaceID
+	curHeatID := ""
+	for _, ht := range h.APIState().RaceState.Heats {
+		if ht.State == "ready" || ht.State == "staged" {
+			curHeatID = ht.ID
+			break
+		}
+	}
+	if raceID != "" && curHeatID != "" {
+		doPatch("/v1/race/sessions/"+raceID+"/track/gates/1", `{"assignedTimerId":1}`)
+		doPost("/v1/race/sessions/"+raceID+":start", `{"preemptOngoing":true}`)
+		doPost("/v1/race/sessions/"+raceID+"/heats/"+curHeatID+":start", `{"preemptOngoing":true}`)
+		time.Sleep(400 * time.Millisecond)
+		checkRoute("race-run-countdown", "")
+
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if c, _ := h.Page.Locator(`button[data-ctrl="pause"]`).Count(); c > 0 {
+				break
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+		checkRoute("race-run-running", "")
+
+		doPost("/v1/race/sessions/"+raceID+"/heats/"+curHeatID+":pause", `{}`)
+		time.Sleep(300 * time.Millisecond)
+		checkRoute("race-run-paused", "")
+
+		doPost("/v1/race/sessions/"+raceID+"/heats/"+curHeatID+":stop", `{}`)
+		time.Sleep(300 * time.Millisecond)
+		checkRoute("race-run-review", "")
+
+		doPost("/v1/race/sessions/"+raceID+"/heats/"+curHeatID+":confirm", `{}`)
+		time.Sleep(300 * time.Millisecond)
+		checkRoute("race-run-confirmed", "")
+	}
+
+	// 2. Other Race mobile tabs
+	checkRoute("race-pilots", "#/races/sunday-qualifier/pilots")
+	checkRoute("race-track", "#/races/sunday-qualifier/track")
+	checkRoute("race-stage1", "#/races/sunday-qualifier/stage-1")
+	checkRoute("race-standings", "#/races/sunday-qualifier/standings")
+	checkRoute("races-dir", "#/races")
+
+	// 3. Practice, Pilots, Network, Settings
+	h.BootWithSnapshot(SnapshotPracticePopulated, "#/practice/evening-lap-lab", nil)
+	_, _ = h.Page.Evaluate(`() => { const b = document.getElementById("slaprf-boot-loader"); if (b) b.remove(); }`)
+	time.Sleep(300 * time.Millisecond)
+	checkRoute("practice-session", "")
+	checkRoute("pilots-dir", "#/pilots")
+	checkRoute("network", "#/network")
+	checkRoute("settings", "#/setup")
+}
+

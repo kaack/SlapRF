@@ -157,8 +157,24 @@ Keep the following tokens **verbatim** across every language in both `web/i18n/<
   {{< /board-only >}}
   ```
 
-### 4.5 UI Layout & Compact Control Budgets
-- Keep navigation labels, table column headers, status pills, and toolbar buttons close in character length to English (`Race` -> `Carrera`, `Settings` -> `Ajustes`, `Flasher` -> `Flasheador`, `Restart` -> `Reiniciar`) so compact sidebars, mobile bottom tabs, and title bars never wrap or clip.
+### 4.5 Mobile Copy-Fitting & Narrow Viewport Budgets (`360×800`)
+Localization is **UI copy-fitting**, never word-for-word translation. Romance and Germanic languages routinely expand 25%–45% if translated literally, causing mobile headers, segmented filters, ribbon tabs, and footer bars to overflow or collide on `360px` phones.
+
+1. **Match English's Mobile Character Budget**:
+   - **Ribbon & bottom navigation tabs** (`5–8` chars max): Translate Race `Setup` as `"Formato"` (7 chars) rather than `"Configuración"` (13 chars, which pushes `Control` off-screen on `360px` phones).
+   - **Multi-way `.segmented` bars** (`5–8` chars per segment):
+     - Race lifecycle header (`Active | Paused | Emergency`): Use `"Activa | Pausa | Parada"` (17 chars total) rather than `"Activa | En pausa | Emergencia"` (24 chars, which pushes the adjacent End button off-screen).
+     - 4-way roster filter (`All | Unseated | Seated | Out`): Use `"Todos | Libres | Puestos | Fuera"` rather than `"Todas | Sin puesto | Con puesto | Fuera"` (which collides inside a `300px` segmented pill).
+   - **Dual Desktop/Mobile Labels (`.rc-lbl-full` + `.rc-lbl-short`)**:
+     - SlapRF pairs full desktop labels with compact mobile labels (`Confirm Heat` / `Confirm`, `Re-run Heat` / `Re-run`, `End Race` / `End`, `Reopen Race` / `Reopen`, `Complete Qualifier` / `End Qualifier`).
+     - Always translate `.rc-lbl-short` entries to a **single short verb or noun** (`"Confirmar"`, `"Repetir"`, `"Terminar"`, `"Reabrir"`, `"Cerrar clasif."`), never a multi-word phrase!
+   - **Single-line mobile banners, table headers & dropdown options**:
+     - Inactive status banners (`<= 38` chars): `"Carrera inactiva · sin contar vueltas"` (fits `360px` untruncated) instead of `"La carrera está inactiva: las vueltas no se cuentan"`.
+     - 4-column mobile lap feed headers (`Pilot | Lap | Time | Elapsed`): Use `"Total"` (5 chars) instead of `"Transcurrido"` (12 chars).
+     - Mobile Settings `Auto` option (`<= 26` chars): `"Auto (Navegador: {lang})"` instead of `"Automático (Idioma del navegador: {lang})"`.
+     - Action button bars (such as `Import from MultiGP` / `Import from CSV` / `Export as CSV`): Use `"Importar MultiGP"` / `"Importar CSV"` / `"Exportar CSV"` and ensure mobile action containers allow `flex-wrap: wrap`.
+2. **Mandatory `360×800` Mobile E2E Verification (`TestComponent_I18nMobileCopyFittingAudit`)**:
+   - Every onboarded language must run `TestComponent_I18nMobileCopyFittingAudit` (`e2e/component_i18n_test.go`) at `360×800` portrait across Race `Run` (Ready, Countdown, Running, Paused, Review, Confirmed), `Pilots`, `Track`, `Format`, `Standings`, `Practice`, `Pilots Directory`, `Network`, and `Settings`, asserting **zero** `OUT_OF_VIEWPORT`, `OVERFLOW_CLIP`, `MULTI_LINE_WRAP`, or `DOC_HORIZONTAL_SCROLL` violations and inspecting the captured mobile screenshots visually.
 
 ---
 
