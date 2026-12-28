@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"slaprf/internal/i18ncatalog"
 	"slaprf/tools/edgetx"
 )
 
@@ -108,6 +109,10 @@ func NewHandler(cfg Config) (http.Handler, error) {
 				w.Header().Set("Cache-Control", "no-store")
 				rootStylesFS.ServeHTTP(w, r)
 			})
+		}
+		webI18nDir := filepath.Join(filepath.Dir(webStylesDir), "i18n")
+		if info, statErr := os.Stat(webI18nDir); statErr == nil && info.IsDir() {
+			mux.Handle("/i18n/", i18ncatalog.ServeHTTPHandler(webI18nDir))
 		}
 	}
 
