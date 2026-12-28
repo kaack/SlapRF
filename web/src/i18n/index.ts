@@ -202,8 +202,15 @@ function compilePhraseLookup(phrases?: Record<string, string>): {
 }
 
 function activateLoadedLocale(locale: LocaleCode): void {
-  activeLocale = locale;
   const payload = loadedPayloads.get(locale);
+  if (locale !== "en" && !payload) {
+    activeLocale = "en";
+    activePhraseMap = new Map();
+    activePhrasePatterns = [];
+    applyDocumentLangAttributes("en");
+    return;
+  }
+  activeLocale = locale;
   const compiled = locale === "en" ? { exact: new Map(), patterns: [] } : compilePhraseLookup(payload?.phrases);
   activePhraseMap = compiled.exact;
   activePhrasePatterns = compiled.patterns;
@@ -224,7 +231,10 @@ async function fetchLocalePayload(locale: LocaleCode): Promise<RuntimeLocalePayl
     try {
       if (typeof fetch !== "function") return null;
       const res = await fetch(url, { cache: "no-cache" });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        console.warn(`[i18n] Failed to load locale bundle ${url} (HTTP ${res.status})`);
+        return null;
+      }
       const data = (await res.json()) as RuntimeLocalePayload;
       if (data && typeof data === "object" && data.messages) {
         loadedPayloads.set(locale, data);
