@@ -5,12 +5,13 @@
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Video Tutorials – SlapRF Docs</title>
   <meta name="description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, AI crossing detection, qualifiers, and tournament brackets.
-All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
+All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing SlapRF Link 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
 2:11 Practice Quickstart &amp; Multi-Timer Track Setup Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.
 3:30 AI Crossing Detection, Auto-Labeling &amp; Model Training Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.
 1:45 Debug View &amp; 5.8 GHz Spectrum Analyzer Inspect live pilot VTX signals across timers while practice runs, then open Debug View on your connected timer to check hardware health, 50 Hz channel noise, Spectrum Scan, and Waterfall Spectrogram views.
 5:02 Running an Open Qualifier Set up and run an Open Qualifier, manage walk-up pilot queuing and re-queuing on sticky VTX channels, configure top-seed cutlines and snake seeding into Single Elimination, fast-forward to Finals, and crown the winner.
 3:56 Running a Managed Qualifier Set up and run a Managed Qualifier, check in pilots directly on the graph, cap maximum heats per pilot, add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.
+3:35 Running Continuous Club Heats Split 8 pilots into 2 fixed heat groups on their VTX channels, fly consecutive rounds automatically with Club Night (Continuous) without touching the bracket editor, and view final rankings when you end the session.
 4:20 Single Elimination &amp; Mid-Race Check-In Set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, handle mid-race walk-up entry, lock entry after Round 1, mark an early-departing pilot DNC, and crown the champion.
 4:57 Double Elimination &amp; Redemption Bracket Configure a Double Elimination bracket, watch Upper and Redemption rounds reshape as pilots check in, seat a mid-race walk-up before Winners R1 closes, and crown the champion.
 2:37 Chapter Ladder Mains &amp; Bump-Up Progression Pick up right after Qualifying in a Chapter Bump-Up Ladder Mains race, inspect how C-Main, B-Main, and A-Main are seeded, watch top finishers bump up into the next Main, and crown the A-Main champion.
@@ -18,6 +19,11 @@ All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware 
 2:01 VTX Channel Changes &amp; Pre-Heat PA Callouts See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.
 1:39 Pre-Confirm Heat Review &amp; RSSI Lap Editing Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.
 3:25 FPVGate Timer Setup &amp; Practice Session Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.
+3:03 RotorHazard Timer Setup &amp; Practice Quickstart Connect SlapRF to your RotorHazard timer over Wi-Fi or Ethernet without installing any plugins on the timer, run a single-timer Practice session, adjust live 0-255 RSSI crossings in Signals, and review recorded lap times.
+3:21 SlapRF Link: Setup &amp; Practice Pilot Enable Radio Link in Settings as the session host, start a Practice session, then follow an arriving pilot on an EdgeTX radio joining local 2.4 GHz Wi-Fi, creating a pilot profile, claiming an open Raceband channel, syncing VTX, and tracking live practice laps.
+3:02 SlapRF Link: Practice Director &amp; Live Signals Grant Practice Director access to a pilot in SlapRF, then follow that director on an EdgeTX radio controlling live practice runs, reassigning Raceband channels, inspecting live 5.8 GHz Start-gate RSSI in Signals, switching between Director and Pilot views, and viewing connected radios on the timing computer.
+3:50 SlapRF Link: Race Pilot Queue &amp; Standings Follow a race pilot on an EdgeTX radio during a live Open Qualifier confirming their matched ExpressLRS profile, picking an open Raceband seat on Queue, syncing VTX and marking Ready Up on the start pad, tracking live laps on the radio during Heat 1, and checking qualifier standings.
+3:08 SlapRF Link: Race Director, Switches &amp; RSSI Review Follow the Race Director on an EdgeTX radio opening a Double Elimination tournament, binding a physical switch to Start and Stop Heat, pushing VTX frequencies, running Heat 1 from the flight line, reviewing 5.8 GHz RSSI pass waveforms on the touchscreen, confirming results, and sending fleet broadcasts.
 No tutorials match your search. " /><link rel="canonical" href="https://slaprf.app/docs/tutorials/" itemprop="url" />
 
 <meta property="og:title" content="Video Tutorials">
@@ -38,12 +44,13 @@ No tutorials match your search. " /><link rel="canonical" href="https://slaprf.a
 
 	<meta itemprop="name" content="Video Tutorials">
 	<meta itemprop="description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, AI crossing detection, qualifiers, and tournament brackets.
-All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
+All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing SlapRF Link 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
 2:11 Practice Quickstart &amp; Multi-Timer Track Setup Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.
 3:30 AI Crossing Detection, Auto-Labeling &amp; Model Training Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.
 1:45 Debug View &amp; 5.8 GHz Spectrum Analyzer Inspect live pilot VTX signals across timers while practice runs, then open Debug View on your connected timer to check hardware health, 50 Hz channel noise, Spectrum Scan, and Waterfall Spectrogram views.
 5:02 Running an Open Qualifier Set up and run an Open Qualifier, manage walk-up pilot queuing and re-queuing on sticky VTX channels, configure top-seed cutlines and snake seeding into Single Elimination, fast-forward to Finals, and crown the winner.
 3:56 Running a Managed Qualifier Set up and run a Managed Qualifier, check in pilots directly on the graph, cap maximum heats per pilot, add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.
+3:35 Running Continuous Club Heats Split 8 pilots into 2 fixed heat groups on their VTX channels, fly consecutive rounds automatically with Club Night (Continuous) without touching the bracket editor, and view final rankings when you end the session.
 4:20 Single Elimination &amp; Mid-Race Check-In Set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, handle mid-race walk-up entry, lock entry after Round 1, mark an early-departing pilot DNC, and crown the champion.
 4:57 Double Elimination &amp; Redemption Bracket Configure a Double Elimination bracket, watch Upper and Redemption rounds reshape as pilots check in, seat a mid-race walk-up before Winners R1 closes, and crown the champion.
 2:37 Chapter Ladder Mains &amp; Bump-Up Progression Pick up right after Qualifying in a Chapter Bump-Up Ladder Mains race, inspect how C-Main, B-Main, and A-Main are seeded, watch top finishers bump up into the next Main, and crown the A-Main champion.
@@ -51,18 +58,24 @@ All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware 
 2:01 VTX Channel Changes &amp; Pre-Heat PA Callouts See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.
 1:39 Pre-Confirm Heat Review &amp; RSSI Lap Editing Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.
 3:25 FPVGate Timer Setup &amp; Practice Session Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.
+3:03 RotorHazard Timer Setup &amp; Practice Quickstart Connect SlapRF to your RotorHazard timer over Wi-Fi or Ethernet without installing any plugins on the timer, run a single-timer Practice session, adjust live 0-255 RSSI crossings in Signals, and review recorded lap times.
+3:21 SlapRF Link: Setup &amp; Practice Pilot Enable Radio Link in Settings as the session host, start a Practice session, then follow an arriving pilot on an EdgeTX radio joining local 2.4 GHz Wi-Fi, creating a pilot profile, claiming an open Raceband channel, syncing VTX, and tracking live practice laps.
+3:02 SlapRF Link: Practice Director &amp; Live Signals Grant Practice Director access to a pilot in SlapRF, then follow that director on an EdgeTX radio controlling live practice runs, reassigning Raceband channels, inspecting live 5.8 GHz Start-gate RSSI in Signals, switching between Director and Pilot views, and viewing connected radios on the timing computer.
+3:50 SlapRF Link: Race Pilot Queue &amp; Standings Follow a race pilot on an EdgeTX radio during a live Open Qualifier confirming their matched ExpressLRS profile, picking an open Raceband seat on Queue, syncing VTX and marking Ready Up on the start pad, tracking live laps on the radio during Heat 1, and checking qualifier standings.
+3:08 SlapRF Link: Race Director, Switches &amp; RSSI Review Follow the Race Director on an EdgeTX radio opening a Double Elimination tournament, binding a physical switch to Start and Stop Heat, pushing VTX frequencies, running Heat 1 from the flight line, reviewing 5.8 GHz RSSI pass waveforms on the touchscreen, confirming results, and sending fleet broadcasts.
 No tutorials match your search.">
-	<meta itemprop="dateModified" content="2026-12-05T18:07:36-08:00">
-	<meta itemprop="wordCount" content="569">
+	<meta itemprop="dateModified" content="2026-12-24T02:41:27-08:00">
+	<meta itemprop="wordCount" content="867">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Video Tutorials">
 	<meta name="twitter:description" content="Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, AI crossing detection, qualifiers, and tournament brackets.
-All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
+All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware &amp; Flashing SlapRF Link 3:07 Flashing Firmware &amp; Wireless Timer Network Flash Hub H1 onto a blank C5 timer, connect H1 in Network with zero spokes, flash two wireless Spokes (T1 and T2), verify wireless topology and course placement across USB, Bluetooth, and Power over Ethernet, drag timers onto a Practice track, and see disconnection alerts.
 2:11 Practice Quickstart &amp; Multi-Timer Track Setup Connect to your Hub timer in Network to discover all wireless timers, create a practice session, drag timers onto the Track in physical course order, mark the start gate timer, enable pilots, and review laps while practice stays live.
 3:30 AI Crossing Detection, Auto-Labeling &amp; Model Training Switch between classic DSP signal processing and live on-device AI crossing detection, step through laps in Review, auto-label missed crossings via local model distillation, and fine-tune or train custom 1D CNN models.
 1:45 Debug View &amp; 5.8 GHz Spectrum Analyzer Inspect live pilot VTX signals across timers while practice runs, then open Debug View on your connected timer to check hardware health, 50 Hz channel noise, Spectrum Scan, and Waterfall Spectrogram views.
 5:02 Running an Open Qualifier Set up and run an Open Qualifier, manage walk-up pilot queuing and re-queuing on sticky VTX channels, configure top-seed cutlines and snake seeding into Single Elimination, fast-forward to Finals, and crown the winner.
 3:56 Running a Managed Qualifier Set up and run a Managed Qualifier, check in pilots directly on the graph, cap maximum heats per pilot, add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.
+3:35 Running Continuous Club Heats Split 8 pilots into 2 fixed heat groups on their VTX channels, fly consecutive rounds automatically with Club Night (Continuous) without touching the bracket editor, and view final rankings when you end the session.
 4:20 Single Elimination &amp; Mid-Race Check-In Set up a Single Elimination bracket across Quarterfinals, Semifinals, and Finals, handle mid-race walk-up entry, lock entry after Round 1, mark an early-departing pilot DNC, and crown the champion.
 4:57 Double Elimination &amp; Redemption Bracket Configure a Double Elimination bracket, watch Upper and Redemption rounds reshape as pilots check in, seat a mid-race walk-up before Winners R1 closes, and crown the champion.
 2:37 Chapter Ladder Mains &amp; Bump-Up Progression Pick up right after Qualifying in a Chapter Bump-Up Ladder Mains race, inspect how C-Main, B-Main, and A-Main are seeded, watch top finishers bump up into the next Main, and crown the A-Main champion.
@@ -70,6 +83,11 @@ All Tutorials Practice &amp; Splits Qualifying Race Setup &amp; Finals Hardware 
 2:01 VTX Channel Changes &amp; Pre-Heat PA Callouts See how SlapRF flags VTX channel changes across Setup, Schedule, and the Flight Line whenever upcoming heats are seeded, and manually play the pre-heat channel-switch announcement before starting the heat.
 1:39 Pre-Confirm Heat Review &amp; RSSI Lap Editing Review recorded 5.8 GHz RSSI traces after a heat finishes, drag crossing pins under signal peaks, invalidate or delete false triggers, add missed crossings, and lock verified results.
 3:25 FPVGate Timer Setup &amp; Practice Session Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.
+3:03 RotorHazard Timer Setup &amp; Practice Quickstart Connect SlapRF to your RotorHazard timer over Wi-Fi or Ethernet without installing any plugins on the timer, run a single-timer Practice session, adjust live 0-255 RSSI crossings in Signals, and review recorded lap times.
+3:21 SlapRF Link: Setup &amp; Practice Pilot Enable Radio Link in Settings as the session host, start a Practice session, then follow an arriving pilot on an EdgeTX radio joining local 2.4 GHz Wi-Fi, creating a pilot profile, claiming an open Raceband channel, syncing VTX, and tracking live practice laps.
+3:02 SlapRF Link: Practice Director &amp; Live Signals Grant Practice Director access to a pilot in SlapRF, then follow that director on an EdgeTX radio controlling live practice runs, reassigning Raceband channels, inspecting live 5.8 GHz Start-gate RSSI in Signals, switching between Director and Pilot views, and viewing connected radios on the timing computer.
+3:50 SlapRF Link: Race Pilot Queue &amp; Standings Follow a race pilot on an EdgeTX radio during a live Open Qualifier confirming their matched ExpressLRS profile, picking an open Raceband seat on Queue, syncing VTX and marking Ready Up on the start pad, tracking live laps on the radio during Heat 1, and checking qualifier standings.
+3:08 SlapRF Link: Race Director, Switches &amp; RSSI Review Follow the Race Director on an EdgeTX radio opening a Double Elimination tournament, binding a physical switch to Start and Stop Heat, pushing VTX frequencies, running Heat 1 from the flight line, reviewing 5.8 GHz RSSI pass waveforms on the touchscreen, confirming results, and sending fleet broadcasts.
 No tutorials match your search.">
 
     <link rel="preload" href="/docs/css/compiled/main.min.6f33429a9391b48c6b6ba9629c32ca16b4d5f729d6340dcb8c57775da87eaf6b.css" as="style" integrity="sha256-bzNCmpORtIxra6linDLKFrTV9ynWNA3LjFd3Xah&#43;r2s=" />
@@ -486,6 +504,98 @@ No tutorials match your search.">
               
             </li></ul>
       </div></li>
+            <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:ltr:pr-8 hx:rtl:pl-8 hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link</span>
+    </a>
+      <button type="button" class="hextra-sidebar-collapsible-button hx:absolute hx:top-1/2 hx:-translate-y-1/2 hx:ltr:right-2 hx:rtl:left-2 hx:shrink-0 hx:cursor-pointer hx:p-0 hx:text-gray-500 hx:dark:text-neutral-400 hx:group-hover:text-gray-900 hx:dark:group-hover:text-gray-50 hx:group-data-[active=true]:text-primary-800 hx:group-data-[active=true]:dark:text-primary-600 hx:hextra-focus-visible-inset" aria-label="Toggle section" aria-expanded="true"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true" focusable="false" class="hx:h-[18px] hx:min-w-[18px] hx:rounded-xs hx:p-0.5 hx:hover:bg-gray-800/5 hx:dark:hover:bg-gray-100/5"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" class="hx:origin-center hx:transition-transform hx:rtl:-rotate-180"></path></svg></button>
+  </div><div class="hextra-sidebar-children hx:ltr:pr-0 hx:rtl:pl-0 hx:overflow-hidden">
+        <ul class='hx:relative hx:flex hx:flex-col hx:gap-1 hx:before:absolute hx:before:inset-y-1 hx:before:w-px hx:before:bg-gray-200 hx:before:content-[""] hx:ltr:ml-3 hx:ltr:pl-3 hx:ltr:before:left-0 hx:rtl:mr-3 hx:rtl:pr-3 hx:rtl:before:right-0 hx:dark:before:bg-neutral-800'><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/overview/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Overview</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/supported-radios/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Supported Radios</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/flashing-and-installation/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Flashing &amp; Installation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/first-time-setup/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">First-Time Setup</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/controls-and-navigation/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Controls &amp; Navigation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/backpack-web-portal/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Backpack Web Portal</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/running-events-as-director/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Running Events as a Director</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/director-switches/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Director Radio Switches</span>
+    </a>
+  </div>
+              
+            </li></ul>
+      </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="true">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hextra-sidebar-active-item hx:bg-primary-100 hx:font-semibold hx:text-primary-800 hx:contrast-more:border hx:contrast-more:border-primary-500 hx:dark:bg-primary-400/10 hx:dark:text-primary-600 hx:contrast-more:dark:border-primary-500"
@@ -600,6 +710,15 @@ No tutorials match your search.">
       target="_blank" rel="noreferrer"
     >
       <span class="hx:min-w-0 [word-break:break-word]">Browser Demo</span>
+    </a>
+  </div></li>
+    <li><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="https://slaprf.link"
+      target="_blank" rel="noreferrer"
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Demo</span>
     </a>
   </div></li>
     
@@ -895,6 +1014,98 @@ No tutorials match your search.">
               
             </li></ul>
       </div></li>
+            <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:ltr:pr-8 hx:rtl:pl-8 hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link</span>
+    </a>
+      <button type="button" class="hextra-sidebar-collapsible-button hx:absolute hx:top-1/2 hx:-translate-y-1/2 hx:ltr:right-2 hx:rtl:left-2 hx:shrink-0 hx:cursor-pointer hx:p-0 hx:text-gray-500 hx:dark:text-neutral-400 hx:group-hover:text-gray-900 hx:dark:group-hover:text-gray-50 hx:group-data-[active=true]:text-primary-800 hx:group-data-[active=true]:dark:text-primary-600 hx:hextra-focus-visible-inset" aria-label="Toggle section" aria-expanded="true"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true" focusable="false" class="hx:h-[18px] hx:min-w-[18px] hx:rounded-xs hx:p-0.5 hx:hover:bg-gray-800/5 hx:dark:hover:bg-gray-100/5"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" class="hx:origin-center hx:transition-transform hx:rtl:-rotate-180"></path></svg></button>
+  </div><div class="hextra-sidebar-children hx:ltr:pr-0 hx:rtl:pl-0 hx:overflow-hidden">
+        <ul class='hx:relative hx:flex hx:flex-col hx:gap-1 hx:before:absolute hx:before:inset-y-1 hx:before:w-px hx:before:bg-gray-200 hx:before:content-[""] hx:ltr:ml-3 hx:ltr:pl-3 hx:ltr:before:left-0 hx:rtl:mr-3 hx:rtl:pr-3 hx:rtl:before:right-0 hx:dark:before:bg-neutral-800'><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/overview/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Overview</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/supported-radios/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Supported Radios</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/flashing-and-installation/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Flashing &amp; Installation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/first-time-setup/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">First-Time Setup</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/controls-and-navigation/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Controls &amp; Navigation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/backpack-web-portal/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Backpack Web Portal</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/running-events-as-director/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Running Events as a Director</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/slaprf-link/director-switches/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Director Radio Switches</span>
+    </a>
+  </div>
+              
+            </li></ul>
+      </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="true">
     <a
       class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hextra-sidebar-active-item hx:bg-primary-100 hx:font-semibold hx:text-primary-800 hx:contrast-more:border hx:contrast-more:border-primary-500 hx:dark:bg-primary-400/10 hx:dark:text-primary-600 hx:contrast-more:dark:border-primary-500"
@@ -1007,6 +1218,15 @@ No tutorials match your search.">
       target="_blank" rel="noreferrer"
     >
       <span class="hx:min-w-0 [word-break:break-word]">Browser Demo</span>
+    </a>
+  </div></li>
+    <li><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="https://slaprf.link"
+      target="_blank" rel="noreferrer"
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Demo</span>
     </a>
   </div></li>
     
@@ -1179,6 +1399,7 @@ No tutorials match your search.">
         <button type="button" class="sdt-pill" data-sdt-cat="qualifying">Qualifying</button>
         <button type="button" class="sdt-pill" data-sdt-cat="race-setup">Race Setup &amp; Finals</button>
         <button type="button" class="sdt-pill" data-sdt-cat="hardware">Hardware &amp; Flashing</button>
+        <button type="button" class="sdt-pill" data-sdt-cat="slaprf-link">SlapRF Link</button>
     </div>
   </div>
 
@@ -1259,6 +1480,19 @@ No tutorials match your search.">
       <div class="sdt-body">
         <h3>Running a Managed Qualifier</h3>
         <p class="sdt-summary">Set up and run a Managed Qualifier, check in pilots directly on the graph, cap maximum heats per pilot, add heats and qualifying rounds before and during a live race, and seed top qualifiers into Single Elimination.</p>
+      </div>
+    </article>
+    <article class="sdt-card" id="club-heats" data-sdt-video-cat="qualifying" data-sdt-hay="running continuous club heats qualifying split 8 pilots into 2 fixed heat groups on their vtx channels, fly consecutive rounds automatically with club night (continuous) without touching the bracket editor, and view final rankings when you end the session.">
+      <button type="button" class="sdt-thumb-btn" data-sdt-play="MB7uhh-XjPI" data-sdt-title="Running Continuous Club Heats" aria-label="Play Running Continuous Club Heats">
+        <img src="https://i.ytimg.com/vi/MB7uhh-XjPI/maxresdefault.jpg" data-sdt-thumb="MB7uhh-XjPI" alt="" loading="lazy" />
+        <span class="sdt-play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg>
+        </span>
+        <span class="sdt-dur">3:35</span>
+      </button>
+      <div class="sdt-body">
+        <h3>Running Continuous Club Heats</h3>
+        <p class="sdt-summary">Split 8 pilots into 2 fixed heat groups on their VTX channels, fly consecutive rounds automatically with Club Night (Continuous) without touching the bracket editor, and view final rankings when you end the session.</p>
       </div>
     </article>
     <article class="sdt-card" id="single-elimination" data-sdt-video-cat="race-setup" data-sdt-hay="single elimination &amp; mid-race check-in race setup &amp; finals set up a single elimination bracket across quarterfinals, semifinals, and finals, handle mid-race walk-up entry, lock entry after round 1, mark an early-departing pilot dnc, and crown the champion.">
@@ -1350,6 +1584,71 @@ No tutorials match your search.">
       <div class="sdt-body">
         <h3>FPVGate Timer Setup &amp; Practice Session</h3>
         <p class="sdt-summary">Review the three FPVGate connectivity options (Network, USB Net, and USB Serial), connect simulated FPVGate C5MK AIO timers over Wi-Fi, set up a multi-timer Practice track, watch live 0-255 RSSI signals and adjust crossings, and inspect per-lap section split timings.</p>
+      </div>
+    </article>
+    <article class="sdt-card" id="rotorhazard-quickstart" data-sdt-video-cat="hardware" data-sdt-hay="rotorhazard timer setup &amp; practice quickstart hardware &amp; flashing connect slaprf to your rotorhazard timer over wi-fi or ethernet without installing any plugins on the timer, run a single-timer practice session, adjust live 0-255 rssi crossings in signals, and review recorded lap times.">
+      <button type="button" class="sdt-thumb-btn" data-sdt-play="QfhlrQ9faAs" data-sdt-title="RotorHazard Timer Setup &amp; Practice Quickstart" aria-label="Play RotorHazard Timer Setup &amp; Practice Quickstart">
+        <img src="https://i.ytimg.com/vi/QfhlrQ9faAs/maxresdefault.jpg" data-sdt-thumb="QfhlrQ9faAs" alt="" loading="lazy" />
+        <span class="sdt-play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg>
+        </span>
+        <span class="sdt-dur">3:03</span>
+      </button>
+      <div class="sdt-body">
+        <h3>RotorHazard Timer Setup &amp; Practice Quickstart</h3>
+        <p class="sdt-summary">Connect SlapRF to your RotorHazard timer over Wi-Fi or Ethernet without installing any plugins on the timer, run a single-timer Practice session, adjust live 0-255 RSSI crossings in Signals, and review recorded lap times.</p>
+      </div>
+    </article>
+    <article class="sdt-card" id="slaprf-link-practice-pilot" data-sdt-video-cat="slaprf-link" data-sdt-hay="slaprf link: setup &amp; practice pilot slaprf link enable radio link in settings as the session host, start a practice session, then follow an arriving pilot on an edgetx radio joining local 2.4 ghz wi-fi, creating a pilot profile, claiming an open raceband channel, syncing vtx, and tracking live practice laps.">
+      <button type="button" class="sdt-thumb-btn" data-sdt-play="pVug83IPSLk" data-sdt-title="SlapRF Link: Setup &amp; Practice Pilot" aria-label="Play SlapRF Link: Setup &amp; Practice Pilot">
+        <img src="https://i.ytimg.com/vi/pVug83IPSLk/maxresdefault.jpg" data-sdt-thumb="pVug83IPSLk" alt="" loading="lazy" />
+        <span class="sdt-play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg>
+        </span>
+        <span class="sdt-dur">3:21</span>
+      </button>
+      <div class="sdt-body">
+        <h3>SlapRF Link: Setup &amp; Practice Pilot</h3>
+        <p class="sdt-summary">Enable Radio Link in Settings as the session host, start a Practice session, then follow an arriving pilot on an EdgeTX radio joining local 2.4 GHz Wi-Fi, creating a pilot profile, claiming an open Raceband channel, syncing VTX, and tracking live practice laps.</p>
+      </div>
+    </article>
+    <article class="sdt-card" id="slaprf-link-practice-director" data-sdt-video-cat="slaprf-link" data-sdt-hay="slaprf link: practice director &amp; live signals slaprf link grant practice director access to a pilot in slaprf, then follow that director on an edgetx radio controlling live practice runs, reassigning raceband channels, inspecting live 5.8 ghz start-gate rssi in signals, switching between director and pilot views, and viewing connected radios on the timing computer.">
+      <button type="button" class="sdt-thumb-btn" data-sdt-play="-xfSS7OcnUk" data-sdt-title="SlapRF Link: Practice Director &amp; Live Signals" aria-label="Play SlapRF Link: Practice Director &amp; Live Signals">
+        <img src="https://i.ytimg.com/vi/-xfSS7OcnUk/maxresdefault.jpg" data-sdt-thumb="-xfSS7OcnUk" alt="" loading="lazy" />
+        <span class="sdt-play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg>
+        </span>
+        <span class="sdt-dur">3:02</span>
+      </button>
+      <div class="sdt-body">
+        <h3>SlapRF Link: Practice Director &amp; Live Signals</h3>
+        <p class="sdt-summary">Grant Practice Director access to a pilot in SlapRF, then follow that director on an EdgeTX radio controlling live practice runs, reassigning Raceband channels, inspecting live 5.8 GHz Start-gate RSSI in Signals, switching between Director and Pilot views, and viewing connected radios on the timing computer.</p>
+      </div>
+    </article>
+    <article class="sdt-card" id="slaprf-link-race-pilot" data-sdt-video-cat="slaprf-link" data-sdt-hay="slaprf link: race pilot queue &amp; standings slaprf link follow a race pilot on an edgetx radio during a live open qualifier confirming their matched expresslrs profile, picking an open raceband seat on queue, syncing vtx and marking ready up on the start pad, tracking live laps on the radio during heat 1, and checking qualifier standings.">
+      <button type="button" class="sdt-thumb-btn" data-sdt-play="nswJk7OLh68" data-sdt-title="SlapRF Link: Race Pilot Queue &amp; Standings" aria-label="Play SlapRF Link: Race Pilot Queue &amp; Standings">
+        <img src="https://i.ytimg.com/vi/nswJk7OLh68/maxresdefault.jpg" data-sdt-thumb="nswJk7OLh68" alt="" loading="lazy" />
+        <span class="sdt-play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg>
+        </span>
+        <span class="sdt-dur">3:50</span>
+      </button>
+      <div class="sdt-body">
+        <h3>SlapRF Link: Race Pilot Queue &amp; Standings</h3>
+        <p class="sdt-summary">Follow a race pilot on an EdgeTX radio during a live Open Qualifier confirming their matched ExpressLRS profile, picking an open Raceband seat on Queue, syncing VTX and marking Ready Up on the start pad, tracking live laps on the radio during Heat 1, and checking qualifier standings.</p>
+      </div>
+    </article>
+    <article class="sdt-card" id="slaprf-link-race-director" data-sdt-video-cat="slaprf-link" data-sdt-hay="slaprf link: race director, switches &amp; rssi review slaprf link follow the race director on an edgetx radio opening a double elimination tournament, binding a physical switch to start and stop heat, pushing vtx frequencies, running heat 1 from the flight line, reviewing 5.8 ghz rssi pass waveforms on the touchscreen, confirming results, and sending fleet broadcasts.">
+      <button type="button" class="sdt-thumb-btn" data-sdt-play="9xPEvrCDWQ0" data-sdt-title="SlapRF Link: Race Director, Switches &amp; RSSI Review" aria-label="Play SlapRF Link: Race Director, Switches &amp; RSSI Review">
+        <img src="https://i.ytimg.com/vi/9xPEvrCDWQ0/maxresdefault.jpg" data-sdt-thumb="9xPEvrCDWQ0" alt="" loading="lazy" />
+        <span class="sdt-play-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg>
+        </span>
+        <span class="sdt-dur">3:08</span>
+      </button>
+      <div class="sdt-body">
+        <h3>SlapRF Link: Race Director, Switches &amp; RSSI Review</h3>
+        <p class="sdt-summary">Follow the Race Director on an EdgeTX radio opening a Double Elimination tournament, binding a physical switch to Start and Stop Heat, pushing VTX frequencies, running Heat 1 from the flight line, reviewing 5.8 GHz RSSI pass waveforms on the touchscreen, confirming results, and sending fleet broadcasts.</p>
       </div>
     </article>
   </div>
@@ -1473,7 +1772,7 @@ No tutorials match your search.">
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.47973534914ff6af34b41b96ccab7d1fc3cd5054f2897f084438b002c2f6aadd.js" integrity="sha256-R5c1NJFP9q80tBuWzKt9H8PNUFTyiX8IRDiwAsL2qt0="></script>
+<script defer src="/docs/js/flexsearch.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/en.search.min.138c6e0581836633945277fc4b53abf2844cf6fe3867c1086af2d79264f42f51.js" integrity="sha256-E4xuBYGDZjOUUnf8S1Or8oRM9v44Z8EIavLXkmT0L1E="></script>
     <script defer src="/docs/en.search-dialog.min.fda123910557b5b3a328696105af51f85abc3cfc6784387c49b11b5b857b256f.js" integrity="sha256-/aEjkQVXtbOjKGlhBa9R&#43;Fq8PPxnhDh8SbEbW4V7JW8="></script>
   </body>
 </html>

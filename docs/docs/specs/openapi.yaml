@@ -11817,7 +11817,7 @@ components:
       properties:
         templateId:
           type: string
-          enum: [double_elimination, single_elimination, qualifying, open_qualifier, qual_double_elim, qual_chase_the_ace, qual_ladder_mains, qual_multigp_mains, round_robin, custom]
+          enum: [double_elimination, single_elimination, qualifying, club_heats, open_qualifier, qual_double_elim, qual_chase_the_ace, qual_ladder_mains, qual_multigp_mains, round_robin, custom]
           description: Tournament format template ID.
         pilotsPerHeat:
           type: integer
@@ -11849,6 +11849,9 @@ components:
           type: integer
         qualifyingRounds:
           type: integer
+        continuousRounds:
+          type: boolean
+          description: Auto-append the next qualifying round when the last heat of a round is confirmed.
         qualifyingMetric:
           type: string
           enum: [fastest_3_consecutive, fastest_2_consecutive, fastest_lap, total_laps_time]
@@ -11857,6 +11860,9 @@ components:
           enum: [balanced, fixed]
         maxPacksPerPilot:
           type: integer
+        autoRequeue:
+          type: boolean
+          description: "Open Qualifier: automatically re-enqueue active checked-in pilots after each pack confirms (skips pilots marked away)."
         finalsFormat:
           type: string
           enum: [chase_the_ace, single_final, points_final]
