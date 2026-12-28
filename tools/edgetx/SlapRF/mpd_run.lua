@@ -10,8 +10,8 @@ local band, bor, bt = bit32.band, bit32.bor, bit32.btest
 local function ensurePD()
   local pd = S.pd
   if not pd then pd = {}; S.pd = pd end
-  if pd.totLaps == nil then
-    pd.running, pd.paused, pd.clockSec, pd.rbMask, pd.totLaps, pd.totExact, pd.menuAlt = false, false, 0, 0, 0, false, 0
+  if pd.clockSec == nil then
+    pd.running, pd.paused, pd.clockSec, pd.rbMask, pd.totLaps, pd.totExact, pd.menuAlt = pd.running or false, pd.paused or false, 0, pd.rbMask or 0, pd.totLaps or 0, pd.totExact or false, 0
     pd.pTot, pd.pSc, pd.menuSc, pd.minLap = pd.pTot or 0, pd.pSc or 0, pd.menuSc or 0, pd.minLap or 10
   end
   pd.pCache = pd.pCache or {}

@@ -487,3 +487,40 @@ test("Color and Monochrome Practice Pilot send 0x4C arm=0 on CH5 disarm even whi
   getValue = origGetValue
   if not ok then error(err) end
 end)
+
+test("Monochrome Carousel partial telemetry on S.rd and S.pd never causes nil comparisons when opening mrd_run or mpd_run", function()
+  LCD_W, LCD_H = 128, 64
+  lcd.RGB = nil
+
+  -- 1. Race Director Carousel (m_car) receives Page 0x11 (sets S.rd.phase without S.rd.targetLaps), then enters Run (mrd_run)
+  local coreRD = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/m_core.lua"))()
+  coreRD.init({ page = "m_car", app = "rd", canDirect = true, splashDone = true })
+  coreRD.run(0); coreRD.run(0); coreRD.run(0)
+  local pkt11 = { 0xEA, 0xCE, 0x53, 0x11, 1, 0x31, 0, 0, 0, 1 }
+  for i = 11, 56 do pkt11[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = pkt11 }
+  coreRD.run(0)
+  -- Card 3 (after Role toggle 1, Track 2, Pilots 3 -> focus 4) is RUN -> step NEXT twice then press ENTER to load mrd_run with empty rxQueue!
+  coreRD.run(EVT_VIRTUAL_NEXT); coreRD.run(EVT_VIRTUAL_NEXT)
+  coreRD.run(EVT_VIRTUAL_ENTER)
+  coreRD.run(0); coreRD.run(0); coreRD.run(0)
+  local drawnRD = captureDrawText(function() coreRD.run(0) end)
+  local jRD = ""; for i = 1, #drawnRD do jRD = jRD .. (i > 1 and " | " or "") .. tostring(drawnRD[i]) end
+  assertContains(drawnRD, "START", "mrd_run must render START after m_car, got: " .. jRD)
+
+  -- 2. Practice Director Carousel (m_car) receives Page 0x13 (sets S.pd.totLaps without S.pd.clockSec), then enters Run (mpd_run)
+  local corePD = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/m_core.lua"))()
+  corePD.init({ page = "m_car", app = "pd", canDirect = true, splashDone = true })
+  corePD.run(0); corePD.run(0); corePD.run(0)
+  local pkt13 = { 0xEA, 0xCE, 0x53, 0x13, 1, 0, 0, 0, 0, 0, 2, 5 }
+  for i = 13, 56 do pkt13[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = pkt13 }
+  corePD.run(0)
+  corePD.run(EVT_VIRTUAL_NEXT); corePD.run(EVT_VIRTUAL_NEXT)
+  corePD.run(EVT_VIRTUAL_ENTER)
+  corePD.run(0); corePD.run(0); corePD.run(0)
+  local drawnPD = captureDrawText(function() corePD.run(0) end)
+  local jPD = ""; for i = 1, #drawnPD do jPD = jPD .. (i > 1 and " | " or "") .. tostring(drawnPD[i]) end
+  assertContains(drawnPD, "00:00", "mpd_run must render clock 00:00 cleanly after m_car partial 0x13 hydration, got: " .. jPD)
+  assertContains(drawnPD, "CLEAR", "mpd_run must render CLEAR softkey cleanly after m_car partial 0x13 hydration, got: " .. jPD)
+end)

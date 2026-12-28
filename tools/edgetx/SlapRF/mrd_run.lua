@@ -23,9 +23,9 @@ local PH_SK = {
 local function ensureRD()
   local rd = S.rd
   if not rd then rd = {}; S.rd = rd end
-  if rd.phase == nil then
-    rd.isRace, rd.flags, rd.phase, rd.raceLife, rd.isOQ, rd.targetLaps, rd.clockSec = true, 0, 1, 0, false, 3, 0
-    rd.label, rd.heatIdx, rd.heatTot = "WAITING", 0, 0
+  if rd.targetLaps == nil then
+    rd.isRace, rd.flags, rd.phase, rd.raceLife, rd.isOQ, rd.targetLaps, rd.clockSec = true, rd.flags or 0, rd.phase or 1, rd.raceLife or 0, rd.isOQ or false, 3, rd.clockSec or 0
+    rd.label, rd.heatIdx, rd.heatTot = rd.label or "WAITING", rd.heatIdx or 0, rd.heatTot or 0
   end
   if not rd.seats then
     local st = {}

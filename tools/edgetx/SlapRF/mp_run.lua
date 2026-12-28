@@ -20,6 +20,10 @@ local function ensurePP()
     S.pp = pp
   end
   if pp.lastVtx == nil then
+    if not pp.rbSlots then
+      local rb = {}; for i = 1, 8 do rb[i] = { st = 0, who = "", whoFull = "", youArm = false, othArm = false } end; pp.rbSlots = rb
+    end
+    pp.ch, pp.histTot, pp.histSc, pp.chTop = pp.ch or "PIT", pp.histTot or 0, pp.histSc or 0, pp.chTop or 0
     pp.laps, pp.lastCs, pp.pbCs, pp.best3Cs, pp.lastVtx, pp.colTick, pp.menuSc = pp.laps or 0, pp.lastCs or 0, pp.pbCs or 0, pp.best3Cs or 0, -1, 0, pp.menuSc or 0
   end
   return pp

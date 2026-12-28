@@ -36,9 +36,9 @@ local PH_NM = { [0] = "IDLE", [1] = "READY", [2] = "COUNT", [3] = "RACING", [4] 
 local function ensureRD()
   local rd = S.rd
   if not rd then rd = {}; S.rd = rd end
-  if rd.phase == nil then
-    rd.isRace, rd.flags, rd.phase, rd.raceLife, rd.isOQ, rd.targetLaps, rd.clockSec = true, 0, 1, 0, false, 3, 0
-    rd.label, rd.heatIdx, rd.heatTot, rd.minLap, rd.menuSc, rd.savedMenu = "WAITING", 0, 0, rd.minLap or 4, rd.menuSc or 0, rd.savedMenu or 1
+  if rd.targetLaps == nil then
+    rd.isRace, rd.flags, rd.phase, rd.raceLife, rd.isOQ, rd.targetLaps, rd.clockSec = true, rd.flags or 0, rd.phase or 1, rd.raceLife or 0, rd.isOQ or false, 3, rd.clockSec or 0
+    rd.label, rd.heatIdx, rd.heatTot, rd.minLap, rd.menuSc, rd.savedMenu = rd.label or "WAITING", rd.heatIdx or 0, rd.heatTot or 0, rd.minLap or 4, rd.menuSc or 0, rd.savedMenu or 1
   end
   if not rd.seats then
     rd.seats = { { name = "---", ch = "--", laps = 0, pos = 0, code = 0 }, { name = "---", ch = "--", laps = 0, pos = 0, code = 0 },

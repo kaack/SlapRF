@@ -1358,11 +1358,16 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
       });
     const storeTabA = makeTabStore();
     const storeTabB = makeTabStore();
+    const waitLeader = async (pred: () => boolean) => {
+      for (let i = 0; i < 60 && !pred(); i++) {
+        await new Promise((r) => window.setTimeout(r, 10));
+      }
+    };
     const annTabA = new Announcer(storeTabA);
     annTabA.update({ enabled: true, voiceURI: "system", voiceExplicit: true });
     const annTabB = new Announcer(storeTabB);
     // Allow BroadcastChannel claim message from Tab B to deliver to Tab A
-    await new Promise((r) => window.setTimeout(r, 15));
+    await waitLeader(() => annTabB.isPassiveAudioLeader() && !annTabA.isPassiveAudioLeader());
     rig.spokenTexts.length = 0;
     try {
       expect(annTabB.isPassiveAudioLeader()).toBe(true);
@@ -1390,7 +1395,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
 
       // Focusing/clicking Tab A transfers leadership to Tab A; completed lap delivered to both tabs speaks ONCE!
       annTabA.claimAudioLeadership(true);
-      await new Promise((r) => window.setTimeout(r, 15));
+      await waitLeader(() => annTabA.isPassiveAudioLeader() && !annTabB.isPassiveAudioLeader());
       expect(annTabA.isPassiveAudioLeader()).toBe(true);
       expect(annTabB.isPassiveAudioLeader()).toBe(false);
 
@@ -1403,7 +1408,7 @@ describe("services/announcer — Phonetic Names, Lap Formatting, Queue Dedup & W
 
       // Closing Tab A releases its lease so Tab B automatically resumes audio leadership!
       annTabA.stop();
-      await new Promise((r) => window.setTimeout(r, 15));
+      await waitLeader(() => annTabB.isPassiveAudioLeader());
       expect(annTabB.isPassiveAudioLeader()).toBe(true);
       storeTabB.ingestCrossing(
         makeCrossing(9, 1, 4, 40_000_000, { isStartFinish: true, startedLap: true })
