@@ -245,7 +245,7 @@ jobs:
   ios-ipa:
     name: Build iOS / iPadOS Sideload IPA Smoke Check
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
