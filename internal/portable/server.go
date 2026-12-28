@@ -107,8 +107,9 @@ type Config struct {
 	USBListPorts     serialport.Lister
 	BLEOpenPort      firmware.SerialOpener
 	BLEListPorts     serialport.Lister
-	GateCamCamera    gatecam.CameraProvider // Optional native Camera2 + OpenCV provider (defaults to SimCameraProvider)
-	OnGateCamEnabled func(enabled bool)     // Optional native hook invoked when GateCam is enabled/disabled
+	GateCamCamera      gatecam.CameraProvider // Optional native Camera2 + OpenCV provider (defaults to SimCameraProvider)
+	OnGateCamEnabled   func(enabled bool)     // Optional native hook invoked when GateCam is enabled/disabled
+	OnRadioLinkEnabled func(enabled bool)     // Optional native hook invoked when Radio Link is enabled/disabled
 	DisableUSB          bool                   // When true (e.g. native iOS/iPadOS host), reports nativeUsb=false and omits direct USB serial links
 	DisableAuth         bool                   // When true (-no-auth), clears persisted Basic Auth on startup
 	DisableHostAIProbes bool                   // When true (e.g. hermetic E2E tests), skips probing host AI CLIs and user MCP config files
@@ -438,6 +439,7 @@ func NewServer(cfg Config) *Server {
 	s.gatecamSrv = gcSrv
 
 	s.stream = newStreamHub(simEngine, realEngine, sim.IsRunning, appLogger, gcSrv)
+	s.stream.onRadioLinkEnabled = cfg.OnRadioLinkEnabled
 	s.aiMgr = newAIAssistantManagerWithConfig(aiManagerInitConfig{
 		Store:             store,
 		AppLog:            appLogger,
@@ -1935,6 +1937,20 @@ func isVirtualBridgeInterface(name string) bool {
 		if strings.HasPrefix(lower, pfx) {
 			return true
 		}
+	}
+	return false
+}
+
+// IsRadioLinkEnabled reports whether Radio Link is currently enabled in either the real or simulator workspace.
+func (s *Server) IsRadioLinkEnabled() bool {
+	if s == nil {
+		return false
+	}
+	if s.realEngine != nil && s.realEngine.RadioLinkConfig().Enabled {
+		return true
+	}
+	if s.simEngine != nil && s.simEngine.RadioLinkConfig().Enabled {
+		return true
 	}
 	return false
 }

@@ -1,3 +1,8 @@
+import {
+  getAndroidLanStatus,
+  isNativeHostApp,
+  setAndroidLanEnabled,
+} from "./core/android_bridge";
 import { installCustomSelects } from "./core/custom_select";
 import { installMobileKeyboardShift } from "./core/mobile_keyboard";
 import { navigateToRouteSection, Router } from "./core/router";
@@ -528,6 +533,15 @@ async function bootstrap(): Promise<void> {
   const connLostOverlay = bindConnectionLostOverlay(api);
 
   await api.initialize();
+  const syncNativeLanForRadioLink = () => {
+    if (!store.radioLink.config.enabled || !isNativeHostApp()) return;
+    const lan = getAndroidLanStatus();
+    if (lan && !lan.enabled) {
+      setAndroidLanEnabled(true);
+    }
+  };
+  syncNativeLanForRadioLink();
+  store.subscribe(["config", "status"], syncNativeLanForRadioLink);
   webMcpBridge.start();
   await Promise.allSettled([
     sharedLapRFLink.refreshStatus(),

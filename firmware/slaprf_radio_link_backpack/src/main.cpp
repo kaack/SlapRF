@@ -2039,7 +2039,7 @@ static void probeForSlapRFServer(uint32_t now)
     return;
   }
 
-  // Fast subnet UDP broadcast probe ("SLAPRF?" on port 5489) works even on hotspots blocking mDNS multicast
+  // Fast subnet UDP broadcast + gateway probe ("SLAPRF?" on port 5489) works on Wi-Fi routers and phone hotspots blocking mDNS multicast
   {
     WiFiUDP udp;
     if (udp.begin(0))
@@ -2048,6 +2048,33 @@ static void probeForSlapRFServer(uint32_t now)
       udp.beginPacket(bcast, 5489);
       udp.write((const uint8_t *)"SLAPRF?", 7);
       udp.endPacket();
+
+      IPAddress lip = WiFi.localIP();
+      IPAddress mask = WiFi.subnetMask();
+      if (lip[0] != 0 && mask[0] != 0)
+      {
+        IPAddress subBcast(
+          (uint8_t)(lip[0] | (uint8_t)(~mask[0])),
+          (uint8_t)(lip[1] | (uint8_t)(~mask[1])),
+          (uint8_t)(lip[2] | (uint8_t)(~mask[2])),
+          (uint8_t)(lip[3] | (uint8_t)(~mask[3]))
+        );
+        if (subBcast != bcast)
+        {
+          udp.beginPacket(subBcast, 5489);
+          udp.write((const uint8_t *)"SLAPRF?", 7);
+          udp.endPacket();
+        }
+      }
+
+      IPAddress gw = WiFi.gatewayIP();
+      if (gw[0] != 0)
+      {
+        udp.beginPacket(gw, 5489);
+        udp.write((const uint8_t *)"SLAPRF?", 7);
+        udp.endPacket();
+      }
+
       uint32_t t0 = millis();
       while ((millis() - t0) < 90)
       {
@@ -2090,6 +2117,15 @@ static void probeForSlapRFServer(uint32_t now)
       {
         return;
       }
+    }
+  }
+
+  // Phone Hotspot fallback: when SlapRF runs on the phone acting as Wi-Fi Hotspot, its IP is the DHCP gateway
+  {
+    IPAddress gw = WiFi.gatewayIP();
+    if (gw[0] != 0 && (verifyServerCandidate(gw, port) || gServerAuthRequired))
+    {
+      return;
     }
   }
 }

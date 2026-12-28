@@ -13,7 +13,31 @@ export interface AndroidLanStatus {
   enabled: boolean;
   port: number;
   urls: string[];
+  ips: string[];
   error?: string;
+}
+
+export const ANDROID_LAN_CHANGED_EVENT = "slaprf:android-lan-changed";
+
+function parseLanIpsFromStatus(parsed: Partial<AndroidLanStatus>, urls: string[]): string[] {
+  const out: string[] = [];
+  if (Array.isArray(parsed.ips)) {
+    for (const raw of parsed.ips) {
+      if (typeof raw === "string") {
+        const ip = raw.trim();
+        if (ip && !out.includes(ip)) out.push(ip);
+      }
+    }
+  }
+  for (const u of urls) {
+    try {
+      const host = new URL(u).hostname.trim();
+      if (host && !out.includes(host)) out.push(host);
+    } catch {
+      // Ignore malformed URL
+    }
+  }
+  return out;
 }
 
 export interface SlapRFAndroidBridge {
@@ -176,35 +200,51 @@ export function getAndroidLanStatus(): AndroidLanStatus | null {
   if (!b) return null;
   try {
     const raw = b.getLanStatusJson();
-    if (!raw) return { enabled: false, port: 0, urls: [] };
+    if (!raw) return { enabled: false, port: 0, urls: [], ips: [] };
     const parsed = JSON.parse(raw) as Partial<AndroidLanStatus>;
+    const urls = Array.isArray(parsed.urls) ? parsed.urls.filter((u): u is string => typeof u === "string") : [];
     return {
       enabled: Boolean(parsed.enabled),
       port: typeof parsed.port === "number" ? parsed.port : 0,
-      urls: Array.isArray(parsed.urls) ? parsed.urls.filter((u): u is string => typeof u === "string") : [],
+      urls,
+      ips: parseLanIpsFromStatus(parsed, urls),
       error: typeof parsed.error === "string" ? parsed.error : undefined,
     };
   } catch {
-    return { enabled: false, port: 0, urls: [] };
+    return { enabled: false, port: 0, urls: [], ips: [] };
   }
 }
 
 export function setAndroidLanEnabled(enabled: boolean): AndroidLanStatus | null {
   const b = getAndroidBridge();
   if (!b) return null;
+  let result: AndroidLanStatus | null = null;
   try {
     const raw = b.setLanEnabled(enabled);
-    if (!raw) return getAndroidLanStatus();
-    const parsed = JSON.parse(raw) as Partial<AndroidLanStatus>;
-    return {
-      enabled: Boolean(parsed.enabled),
-      port: typeof parsed.port === "number" ? parsed.port : 0,
-      urls: Array.isArray(parsed.urls) ? parsed.urls.filter((u): u is string => typeof u === "string") : [],
-      error: typeof parsed.error === "string" ? parsed.error : undefined,
-    };
+    if (!raw) {
+      result = getAndroidLanStatus();
+    } else {
+      const parsed = JSON.parse(raw) as Partial<AndroidLanStatus>;
+      const urls = Array.isArray(parsed.urls) ? parsed.urls.filter((u): u is string => typeof u === "string") : [];
+      result = {
+        enabled: Boolean(parsed.enabled),
+        port: typeof parsed.port === "number" ? parsed.port : 0,
+        urls,
+        ips: parseLanIpsFromStatus(parsed, urls),
+        error: typeof parsed.error === "string" ? parsed.error : undefined,
+      };
+    }
   } catch {
-    return getAndroidLanStatus();
+    result = getAndroidLanStatus();
   }
+  if (typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent(ANDROID_LAN_CHANGED_EVENT, { detail: result }));
+    } catch {
+      // Ignore event dispatch errors
+    }
+  }
+  return result;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

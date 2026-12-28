@@ -4770,3 +4770,7 @@ mobile_fit:
   empty_seat_emdash: "— Empty seat —"
   no_checked_in_emdash: "No checked-in active pilots yet — check pilots in or add a pilot above."
   no_pilots_roster_emdash: "No pilots in roster yet — type a callsign above to add."
+  rl_server_ip_address: "Server IP address"
+  rl_copy_ip: "Copy IP"
+  rl_radios_discover_auto: "Radios on the same Wi-Fi or phone Hotspot discover this server automatically. Manual IP:"
+  rl_connect_wifi_or_hotspot: "Connect to Wi-Fi or turn on your phone Hotspot so EdgeTX radios can reach this device."

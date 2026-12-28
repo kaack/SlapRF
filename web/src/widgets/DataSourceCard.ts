@@ -1,4 +1,5 @@
 import {
+  ANDROID_LAN_CHANGED_EVENT,
   copyTextToClipboard,
   downloadTextFile,
   getAndroidLanStatus,
@@ -166,6 +167,11 @@ export class DataSourceCard extends Component {
       }
     });
     this.onDispose(store.subscribe(["status", "config", "sim"], () => this.render()));
+    if (typeof window !== "undefined") {
+      const onLanChanged = () => this.forceRender();
+      window.addEventListener(ANDROID_LAN_CHANGED_EVENT, onLanChanged);
+      this.onDispose(() => window.removeEventListener(ANDROID_LAN_CHANGED_EVENT, onLanChanged));
+    }
     this.onDispose(
       subscribeCapabilities((caps) => {
         if (caps.portable) {

@@ -4733,6 +4733,10 @@ export const EN_MESSAGES = {
   "mobile_fit.empty_seat_emdash": "— Empty seat —",
   "mobile_fit.no_checked_in_emdash": "No checked-in active pilots yet — check pilots in or add a pilot above.",
   "mobile_fit.no_pilots_roster_emdash": "No pilots in roster yet — type a callsign above to add.",
+  "mobile_fit.rl_server_ip_address": "Server IP address",
+  "mobile_fit.rl_copy_ip": "Copy IP",
+  "mobile_fit.rl_radios_discover_auto": "Radios on the same Wi-Fi or phone Hotspot discover this server automatically. Manual IP:",
+  "mobile_fit.rl_connect_wifi_or_hotspot": "Connect to Wi-Fi or turn on your phone Hotspot so EdgeTX radios can reach this device.",
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

@@ -1,7 +1,16 @@
+import {
+  ANDROID_LAN_CHANGED_EVENT,
+  copyTextToClipboard,
+  getAndroidLanStatus,
+  isNativeHostApp,
+  setAndroidLanEnabled,
+} from "../core/android_bridge";
 import { Component } from "../core/component";
 import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
+import { esc } from "../core/format";
 import { pushAppHash } from "../core/router";
 import { ApiClient } from "../services/api_client";
+import { capabilitiesSnapshot, subscribeCapabilities } from "../services/capabilities";
 import {
   fetchRadioLinkSnapshot,
   updateRadioLinkConfig,
@@ -29,14 +38,74 @@ export class RadioLinkSettingsCard extends Component {
     this.listen(el, "click", this.handleClick);
     this.onDispose(
       store.subscribe(["config", "status"], () => {
+        this.ensureNativeLanEnabledIfRadioLinkActive();
         if (!isCustomSelectOpenWithin(this.el)) {
           this.renderIfChanged();
         }
       })
     );
+    this.onDispose(
+      subscribeCapabilities(() => {
+        if (!isCustomSelectOpenWithin(this.el)) {
+          this.renderIfChanged();
+        }
+      })
+    );
+    if (typeof window !== "undefined") {
+      const onLanChanged = () => {
+        if (!isCustomSelectOpenWithin(this.el)) {
+          this.renderIfChanged(true);
+        }
+      };
+      window.addEventListener(ANDROID_LAN_CHANGED_EVENT, onLanChanged);
+      this.onDispose(() => window.removeEventListener(ANDROID_LAN_CHANGED_EVENT, onLanChanged));
+    }
 
+    this.ensureNativeLanEnabledIfRadioLinkActive();
     this.render();
     void this.refreshStatus();
+  }
+
+  private ensureNativeLanEnabledIfRadioLinkActive(): void {
+    if (!this.store.radioLink.config.enabled || !isNativeHostApp()) return;
+    const lan = getAndroidLanStatus();
+    if (lan && !lan.enabled) {
+      setAndroidLanEnabled(true);
+    }
+  }
+
+  private resolveServerEndpointInfo(): { ips: string[]; port: number; showRow: boolean } {
+    const caps = capabilitiesSnapshot();
+    if (isNativeHostApp()) {
+      const lan = getAndroidLanStatus();
+      const port = lan?.port && lan.port > 0 ? lan.port : 8090;
+      return {
+        ips: lan?.ips ?? [],
+        port,
+        showRow: true,
+      };
+    }
+    if (caps.portable) {
+      let port = 8090;
+      try {
+        const rawOrigin = caps.backendBaseUrl || (typeof window !== "undefined" ? window.location.origin : "");
+        if (rawOrigin) {
+          const u = new URL(rawOrigin);
+          if (u.port) {
+            const p = Number(u.port);
+            if (Number.isFinite(p) && p > 0) port = p;
+          }
+        }
+      } catch {
+        // Default 8090
+      }
+      return {
+        ips: caps.lanIPs ?? [],
+        port,
+        showRow: true,
+      };
+    }
+    return { ips: [], port: 8090, showRow: false };
   }
 
   public async refreshStatus(): Promise<void> {
@@ -57,6 +126,7 @@ export class RadioLinkSettingsCard extends Component {
       typeof window !== "undefined" && window.location.hostname === "slaprf.app"
         ? "/docs/slaprf-link/flashing-and-installation/"
         : "https://slaprf.app/docs/slaprf-link/flashing-and-installation/";
+    const ep = this.resolveServerEndpointInfo();
     return [
       c.enabled,
       c.holdAlertsWhenArmed,
@@ -64,6 +134,9 @@ export class RadioLinkSettingsCard extends Component {
       elrsCfg.vtxPowerMode,
       snap.onlineCount,
       pairedPilots,
+      ep.showRow ? "1" : "0",
+      ep.port,
+      ep.ips.join(","),
     ].join("|");
   }
 
@@ -90,8 +163,15 @@ export class RadioLinkSettingsCard extends Component {
     }
     if (!(t instanceof HTMLInputElement)) return;
     if (t.name === "radio_link_enabled") {
-      void updateRadioLinkConfig(this.api, this.store, { enabled: t.checked })
+      const wantEnabled = t.checked;
+      if (wantEnabled && isNativeHostApp()) {
+        setAndroidLanEnabled(true);
+      }
+      void updateRadioLinkConfig(this.api, this.store, { enabled: wantEnabled })
         .then(() => {
+          if (wantEnabled && isNativeHostApp()) {
+            setAndroidLanEnabled(true);
+          }
           this.renderIfChanged(true);
         })
         .catch((err) => {
@@ -127,6 +207,21 @@ export class RadioLinkSettingsCard extends Component {
         });
       return;
     }
+    const copyIpBtn = t.closest<HTMLButtonElement>("button[data-rl-copy-ip]");
+    if (copyIpBtn) {
+      const ipVal = (copyIpBtn.dataset.rlCopyIp || "").trim();
+      if (ipVal) {
+        void copyTextToClipboard(ipVal).then((ok) => {
+          if (!ok) return;
+          copyIpBtn.textContent = "Copied";
+          window.setTimeout(() => {
+            if (!copyIpBtn.isConnected) return;
+            copyIpBtn.textContent = "Copy IP";
+          }, 1500);
+        });
+      }
+      return;
+    }
     const navBtn = t.closest<HTMLButtonElement>("button[data-rl-nav]");
     if (navBtn?.dataset.rlNav) {
       pushAppHash(navBtn.dataset.rlNav);
@@ -143,6 +238,34 @@ export class RadioLinkSettingsCard extends Component {
       typeof window !== "undefined" && window.location.hostname === "slaprf.app"
         ? "/docs/slaprf-link/flashing-and-installation/"
         : "https://slaprf.app/docs/slaprf-link/flashing-and-installation/";
+
+    const ep = this.resolveServerEndpointInfo();
+    const primaryIp = ep.ips[0] || "";
+    const copyValue = primaryIp ? (ep.port !== 8090 ? `${primaryIp}:${ep.port}` : primaryIp) : "";
+    const serverIpRowHtml = ep.showRow
+      ? `
+        <div class="option-row" data-rl-server-ip-row>
+          <div>
+            <div class="option-title">Server IP address</div>
+            <div class="option-sub">
+              ${
+                ep.ips.length > 0
+                  ? `Radios on the same Wi-Fi or phone Hotspot discover this server automatically. Manual IP: ${ep.ips
+                      .map((ip) => `<span class="mono" data-rl-server-ip>${esc(ip)}</span>`)
+                      .join(", ")} <span class="mono">(:${ep.port})</span>`
+                  : `Connect to Wi-Fi or turn on your phone Hotspot so EdgeTX radios can reach this device. <span class="mono">:${ep.port}</span>`
+              }
+            </div>
+          </div>
+          ${
+            copyValue
+              ? `<div class="option-actions">
+                  <button type="button" class="btn btn-sm" data-rl-copy-ip="${esc(copyValue)}">Copy IP</button>
+                </div>`
+              : ""
+          }
+        </div>`
+      : "";
 
     const subCardHtml = c.enabled
       ? `
@@ -165,6 +288,7 @@ export class RadioLinkSettingsCard extends Component {
       </div>
 
       <div class="card elrs-settings-group" data-radio-link-options>
+        ${serverIpRowHtml}
         <div class="option-row">
           <div>
             <div class="option-title">In-flight alert safety</div>

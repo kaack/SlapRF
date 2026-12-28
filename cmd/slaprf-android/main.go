@@ -45,10 +45,11 @@ var (
 	loopbackSrv *http.Server
 	loopbackURL string
 
-	lanLn      net.Listener
-	lanHttpSrv *http.Server
-	lanPort    int
-	lanErrMsg  string
+	lanLn         net.Listener
+	lanHttpSrv    *http.Server
+	lanPort       int
+	lanErrMsg     string
+	stopLanBeacon func()
 )
 
 func goStringFromJString(env *C.JNIEnv, js C.jstring) string {
@@ -92,12 +93,17 @@ func startLanLocked(handler http.Handler) {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	lanHttpSrv = srv
+	stopLanBeacon = portable.StartLANDiscoveryBeacon(context.Background(), "0.0.0.0:"+portStr, log.Default())
 	go func() {
 		_ = srv.Serve(ln)
 	}()
 }
 
 func stopLanLocked() {
+	if stopLanBeacon != nil {
+		stopLanBeacon()
+		stopLanBeacon = nil
+	}
 	if lanHttpSrv != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 		_ = lanHttpSrv.Shutdown(ctx)
@@ -190,6 +196,16 @@ func Java_app_slaprf_SlapRFHost_nativeStartServer(env *C.JNIEnv, clazz C.jclass,
 		BLEOpenPort:      jniOpenBLEPort,
 		GateCamCamera:    resolveAndroidGateCamProvider(),
 		OnGateCamEnabled: notifyAndroidGateCamEnabled,
+		OnRadioLinkEnabled: func(enabled bool) {
+			if !enabled {
+				return
+			}
+			srvMu.Lock()
+			defer srvMu.Unlock()
+			if activeSrv != nil && lanLn == nil {
+				startLanLocked(activeSrv.Handler())
+			}
+		},
 	})
 	log.SetFlags(0)
 	log.SetOutput(pSrv.AppLog().StdLogger().Writer())
@@ -209,7 +225,7 @@ func Java_app_slaprf_SlapRFHost_nativeStartServer(env *C.JNIEnv, clazz C.jclass,
 	loopbackSrv = hSrv
 	loopbackURL = "http://" + ln.Addr().String()
 
-	if wantLan {
+	if wantLan || pSrv.IsRadioLinkEnabled() {
 		startLanLocked(handler)
 	}
 	pSrv.AppLog().Infof("[Android] Bound loopback server %s (lan=%v lanPort=%d)", loopbackURL, lanLn != nil, lanPort)

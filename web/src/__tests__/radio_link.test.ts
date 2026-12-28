@@ -91,6 +91,89 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
     }
   });
 
+  it("auto-enables Android Wi-Fi / Hotspot LAN sharing when Radio Link is turned on and shows the phone IP in Settings", async () => {
+    const store = makeStore();
+    const { api } = makeMockApiClient(store);
+    (api as unknown as { transport: unknown }).transport = {
+      request: async (method: string, path: string, body?: unknown) => {
+        if (method === "PATCH" && path === "/v1/radio-link/config") {
+          const b = (body ?? {}) as Record<string, unknown>;
+          return {
+            ...store.radioLink,
+            config: {
+              ...store.radioLink.config,
+              ...b,
+            },
+          } satisfies RadioLinkSnapshot;
+        }
+        if (method === "GET" && path === "/v1/radio-link") {
+          return store.radioLink;
+        }
+        return {};
+      },
+    };
+
+    let lanEnabled = false;
+    const setLanCalls: boolean[] = [];
+    const w = window as unknown as { SlapRFAndroid?: Record<string, unknown> };
+    const prevBridge = w.SlapRFAndroid;
+    w.SlapRFAndroid = {
+      isAndroidApp: () => true,
+      getLanStatusJson: () =>
+        JSON.stringify({
+          enabled: lanEnabled,
+          port: lanEnabled ? 8090 : 0,
+          ips: ["10.251.0.1"],
+          urls: lanEnabled ? ["http://10.251.0.1:8090"] : [],
+        }),
+      setLanEnabled: (en: boolean) => {
+        lanEnabled = Boolean(en);
+        setLanCalls.push(lanEnabled);
+        return JSON.stringify({
+          enabled: lanEnabled,
+          port: lanEnabled ? 8090 : 0,
+          ips: ["10.251.0.1"],
+          urls: lanEnabled ? ["http://10.251.0.1:8090"] : [],
+        });
+      },
+      speak: () => undefined,
+      stopSpeech: () => undefined,
+      isSpeaking: () => false,
+      setKeepScreenOn: () => undefined,
+      setThemeMode: () => undefined,
+      saveBase64File: () => undefined,
+    };
+
+    const announcer = new Announcer(store);
+    const root = mountHtml(`<div id="setup-host"></div>`);
+    const view = new SetupView(root.querySelector("#setup-host")!, store, api, announcer);
+    try {
+      await settle();
+      expect(lanEnabled).toBe(false);
+
+      const linkSec = root.querySelector<HTMLElement>('[data-section-anchor="slaprf-link"]')!;
+      const enableToggle = linkSec.querySelector<HTMLInputElement>("input[name='radio_link_enabled']")!;
+      enableToggle.checked = true;
+      enableToggle.dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+
+      expect(lanEnabled).toBe(true);
+      expect(setLanCalls.includes(true)).toBe(true);
+
+      const ipEl = linkSec.querySelector<HTMLElement>("[data-rl-server-ip]");
+      expect(ipEl?.textContent?.trim()).toBe("10.251.0.1");
+      const copyBtn = linkSec.querySelector<HTMLButtonElement>("button[data-rl-copy-ip]");
+      expect(copyBtn?.dataset.rlCopyIp).toBe("10.251.0.1");
+    } finally {
+      view.destroy();
+      if (prevBridge === undefined) {
+        delete w.SlapRFAndroid;
+      } else {
+        w.SlapRFAndroid = prevBridge;
+      }
+    }
+  });
+
   it("reveals the top-level Radio Link sidebar entry with handset icon only when Radio Link is enabled", () => {
     const store = makeStore();
     const router = new Router();

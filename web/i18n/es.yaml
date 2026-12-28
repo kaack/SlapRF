@@ -4770,3 +4770,7 @@ mobile_fit:
   empty_seat_emdash: "- Puesto libre -"
   no_checked_in_emdash: "Sin pilotos activos · registra o añade pilotos arriba."
   no_pilots_roster_emdash: "Sin pilotos en lista · escribe un indicativo arriba."
+  rl_server_ip_address: "Dirección IP del servidor"
+  rl_copy_ip: "Copiar IP"
+  rl_radios_discover_auto: "Las radios en la misma red Wi-Fi o punto de acceso detectan este servidor automáticamente. IP manual:"
+  rl_connect_wifi_or_hotspot: "Conéctate a una red Wi-Fi o activa el punto de acceso del teléfono para conectar radios EdgeTX."

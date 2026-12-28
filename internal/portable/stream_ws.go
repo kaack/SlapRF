@@ -289,6 +289,9 @@ func (f *engineStreamForwarder) OnMLUpdated(status domain.MLStatus) {
 }
 
 func (f *engineStreamForwarder) OnRadioLinkUpdated(snap domain.RadioLinkSnapshot, summary string) {
+	if snap.Config.Enabled && f.hub != nil && f.hub.onRadioLinkEnabled != nil {
+		go f.hub.onRadioLinkEnabled(true)
+	}
 	if f.isAllowed() && summary != "" && f.hub.mcpEvents != nil {
 		f.hub.mcpEvents.PublishEngineEvent(f.isSimEngine, "radio_link", summary, snap)
 	}
@@ -299,18 +302,19 @@ func (f *engineStreamForwarder) OnRadioLinkUpdated(snap domain.RadioLinkSnapshot
 }
 
 type streamHub struct {
-	mu            sync.RWMutex
-	clients       map[*wsStreamClient]struct{}
-	nextClientSeq uint64
-	rpcMu         sync.Mutex
-	nextRPCSeq    uint64
-	pendingRPCs   map[string]pendingUIRPC
-	simFwd        *engineStreamForwarder
-	realFwd       *engineStreamForwarder
-	gatecam       *gatecam.Server
-	mcpEvents     *mcp.EventBroker
-	stopCh        chan struct{}
-	stopOnce      sync.Once
+	mu                 sync.RWMutex
+	clients            map[*wsStreamClient]struct{}
+	nextClientSeq      uint64
+	rpcMu              sync.Mutex
+	nextRPCSeq         uint64
+	pendingRPCs        map[string]pendingUIRPC
+	simFwd             *engineStreamForwarder
+	realFwd            *engineStreamForwarder
+	gatecam            *gatecam.Server
+	mcpEvents          *mcp.EventBroker
+	onRadioLinkEnabled func(bool)
+	stopCh             chan struct{}
+	stopOnce           sync.Once
 }
 
 func newStreamHub(simEngine, realEngine *tracker.Engine, isSim func() bool, appLog *applog.Logger, gc *gatecam.Server) *streamHub {

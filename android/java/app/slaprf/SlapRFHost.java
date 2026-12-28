@@ -24,6 +24,8 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.net.Uri;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -72,8 +74,12 @@ import org.opencv.android.OpenCVLoader;
 import app.slaprf.gatecam.GateCamShim;
 
 import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -146,6 +152,10 @@ public final class SlapRFHost extends Activity {
     private static final AtomicInteger utteranceSeq = new AtomicInteger(1);
     private static volatile SlapRFHost activeActivity;
     private static volatile boolean gateCamDesiredEnabled = false;
+    private static final Object nsdLock = new Object();
+    private static NsdManager.RegistrationListener activeNsdListener = null;
+    private static int activeNsdPort = 0;
+    private static WifiManager.MulticastLock activeMulticastLock = null;
 
     private FrameLayout rootLayout;
     private FrameLayout gateCamPreviewBox;
@@ -675,6 +685,186 @@ public final class SlapRFHost extends Activity {
                 .apply();
     }
 
+    private static boolean isCellularOrTunnelInterface(String name) {
+        if (name == null) return true;
+        String n = name.toLowerCase(Locale.US);
+        return n.startsWith("rmnet")
+                || n.startsWith("v4-rmnet")
+                || n.startsWith("ccmni")
+                || n.startsWith("pdp")
+                || n.startsWith("clat")
+                || n.startsWith("tun")
+                || n.startsWith("ppp")
+                || n.startsWith("epdg")
+                || n.startsWith("dummy")
+                || n.startsWith("lo");
+    }
+
+    private static boolean isPreferredHotspotOrWifiInterface(String name) {
+        if (name == null) return false;
+        String n = name.toLowerCase(Locale.US);
+        return n.startsWith("ap")
+                || n.startsWith("softap")
+                || n.startsWith("swlan")
+                || n.startsWith("wlan")
+                || n.startsWith("wifi")
+                || n.startsWith("rndis")
+                || n.startsWith("usb")
+                || n.startsWith("eth");
+    }
+
+    private static boolean isPrivateIPv4(byte[] raw) {
+        if (raw == null || raw.length != 4) return false;
+        int b0 = raw[0] & 0xFF;
+        int b1 = raw[1] & 0xFF;
+        if (b0 == 10) return true;
+        if (b0 == 192 && b1 == 168) return true;
+        return b0 == 172 && b1 >= 16 && b1 <= 31;
+    }
+
+    /**
+     * Enumerates active Wi-Fi, Personal Hotspot (ap0/swlan0/wlan1), USB tether, and Ethernet IPv4
+     * addresses while excluding cellular data interfaces (rmnet/ccmni) so 4G/5G never masks Hotspot IPs.
+     */
+    static List<String> resolveAndroidLanIPs() {
+        List<String> preferred = new ArrayList<>();
+        List<String> fallback = new ArrayList<>();
+        try {
+            List<NetworkInterface> ifaces = Collections.list(NetworkInterface.getNetworkInterfaces());
+            for (NetworkInterface nif : ifaces) {
+                if (nif == null || !nif.isUp() || nif.isLoopback()) continue;
+                String name = nif.getName();
+                if (isCellularOrTunnelInterface(name)) continue;
+                boolean isPref = isPreferredHotspotOrWifiInterface(name);
+                List<InetAddress> addrs = Collections.list(nif.getInetAddresses());
+                for (InetAddress addr : addrs) {
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) {
+                        continue;
+                    }
+                    String ip = addr.getHostAddress();
+                    if (ip == null || ip.isEmpty()) continue;
+                    if (isPref) {
+                        if (!preferred.contains(ip)) preferred.add(ip);
+                    } else if (isPrivateIPv4(addr.getAddress())) {
+                        if (!fallback.contains(ip)) fallback.add(ip);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        List<String> out = new ArrayList<>(preferred);
+        for (String ip : fallback) {
+            if (!out.contains(ip)) out.add(ip);
+        }
+        return out;
+    }
+
+    static void syncNsdRegistration(Context ctx, boolean enabled, int port) {
+        if (ctx == null) return;
+        synchronized (nsdLock) {
+            Context appCtx = ctx.getApplicationContext();
+            if (!enabled || port <= 0) {
+                if (activeMulticastLock != null) {
+                    try {
+                        if (activeMulticastLock.isHeld()) {
+                            activeMulticastLock.release();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    activeMulticastLock = null;
+                }
+                NsdManager nsd = (NsdManager) appCtx.getSystemService(Context.NSD_SERVICE);
+                if (nsd != null && activeNsdListener != null) {
+                    try {
+                        nsd.unregisterService(activeNsdListener);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                activeNsdListener = null;
+                activeNsdPort = 0;
+                return;
+            }
+            try {
+                WifiManager wm = (WifiManager) appCtx.getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    if (activeMulticastLock == null) {
+                        activeMulticastLock = wm.createMulticastLock("SlapRF::LanDiscoveryMulticastLock");
+                        activeMulticastLock.setReferenceCounted(false);
+                    }
+                    if (!activeMulticastLock.isHeld()) {
+                        activeMulticastLock.acquire();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            NsdManager nsd = (NsdManager) appCtx.getSystemService(Context.NSD_SERVICE);
+            if (nsd == null) return;
+            if (activeNsdListener != null && activeNsdPort == port) {
+                return;
+            }
+            if (activeNsdListener != null) {
+                try {
+                    nsd.unregisterService(activeNsdListener);
+                } catch (Throwable ignored) {
+                }
+                activeNsdListener = null;
+                activeNsdPort = 0;
+            }
+            try {
+                NsdServiceInfo info = new NsdServiceInfo();
+                info.setServiceName("SlapRF");
+                info.setServiceType("_slaprf._tcp.");
+                info.setPort(port);
+                NsdManager.RegistrationListener listener = new NsdManager.RegistrationListener() {
+                    @Override
+                    public void onRegistrationFailed(NsdServiceInfo serviceInfo, int errorCode) {}
+                    @Override
+                    public void onUnregistrationFailed(NsdServiceInfo serviceInfo, int errorCode) {}
+                    @Override
+                    public void onServiceRegistered(NsdServiceInfo serviceInfo) {}
+                    @Override
+                    public void onServiceUnregistered(NsdServiceInfo serviceInfo) {}
+                };
+                nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener);
+                activeNsdListener = listener;
+                activeNsdPort = port;
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    static String enrichLanStatusJson(Context ctx, String rawGoJson) {
+        List<String> ips = resolveAndroidLanIPs();
+        try {
+            JSONObject obj = (rawGoJson != null && !rawGoJson.isEmpty())
+                    ? new JSONObject(rawGoJson)
+                    : new JSONObject();
+            boolean enabled = obj.optBoolean("enabled", false);
+            int port = obj.optInt("port", 0);
+            if (enabled && ctx != null && !isLanPrefEnabled(ctx)) {
+                saveLanPref(ctx, true);
+            }
+            syncNsdRegistration(ctx, enabled, port);
+
+            JSONArray ipsArr = new JSONArray();
+            for (String ip : ips) {
+                ipsArr.put(ip);
+            }
+            obj.put("ips", ipsArr);
+
+            if (enabled && port > 0 && !ips.isEmpty()) {
+                JSONArray urlsArr = new JSONArray();
+                for (String ip : ips) {
+                    urlsArr.put("http://" + ip + ":" + port);
+                }
+                obj.put("urls", urlsArr);
+            }
+            return obj.toString();
+        } catch (Throwable t) {
+            return rawGoJson != null ? rawGoJson : "{\"enabled\":false,\"port\":0,\"urls\":[],\"ips\":[]}";
+        }
+    }
+
     @Override
     @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle savedInstanceState) {
@@ -788,6 +978,7 @@ public final class SlapRFHost extends Activity {
                     getFilesDir().getAbsolutePath(),
                     resolveVersionName(this),
                     isLanPrefEnabled(this));
+            enrichLanStatusJson(this, nativeGetLanStatusJson());
             SlapRFApp.step(this, "AFTER nativeStartServer -> " + serverUrl);
         } catch (Throwable srvErr) {
             SlapRFApp.recordError(this, "nativeStartServer threw", srvErr, true);
@@ -1826,18 +2017,18 @@ public final class SlapRFHost extends Activity {
         @JavascriptInterface
         public String getLanStatusJson() {
             if (ensureNativeLoaded(SlapRFHost.this) != null) {
-                return "{\"enabled\":false,\"port\":0,\"urls\":[]}";
+                return "{\"enabled\":false,\"port\":0,\"urls\":[],\"ips\":[]}";
             }
-            return nativeGetLanStatusJson();
+            return enrichLanStatusJson(SlapRFHost.this, nativeGetLanStatusJson());
         }
 
         @JavascriptInterface
         public String setLanEnabled(boolean enabled) {
             saveLanPref(SlapRFHost.this, enabled);
             if (ensureNativeLoaded(SlapRFHost.this) != null) {
-                return "{\"enabled\":false,\"port\":0,\"urls\":[]}";
+                return "{\"enabled\":false,\"port\":0,\"urls\":[],\"ips\":[]}";
             }
-            String res = nativeSetLanEnabled(enabled);
+            String res = enrichLanStatusJson(SlapRFHost.this, nativeSetLanEnabled(enabled));
             EngineService.refreshNotification(SlapRFHost.this);
             return res;
         }
@@ -2035,6 +2226,7 @@ public final class SlapRFHost extends Activity {
                 stopNativePcmSpeech();
                 shutdownSharedBeepTrack();
                 shutdownSharedTts();
+                syncNsdRegistration(this, false, 0);
                 releaseLocks();
                 try {
                     stopForeground(STOP_FOREGROUND_REMOVE);
@@ -2077,6 +2269,7 @@ public final class SlapRFHost extends Activity {
                         getFilesDir().getAbsolutePath(),
                         resolveVersionName(this),
                         isLanPrefEnabled(this));
+                enrichLanStatusJson(this, nativeGetLanStatusJson());
             } catch (Throwable srvErr) {
                 SlapRFApp.recordError(this, "EngineService.nativeStartServer", srvErr, false);
             }
