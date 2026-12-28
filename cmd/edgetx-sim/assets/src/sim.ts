@@ -245,7 +245,7 @@ async function fetchMetaAndScripts() {
     });
     if (stRes.ok) {
       const st = await stRes.json();
-      state.pilots = st.pilots || [];
+      hydratePilotsFromFullState(st);
       hydrateKnownSlotPhrases();
     }
   } catch (_) {}
@@ -269,6 +269,64 @@ function resolvePilotUid(p: { elrsRadioUid?: string; elrsGogglesUid?: string }):
   if (r.length === 12) return r;
   const g = normalizeElrsUidHex(p.elrsGogglesUid);
   return g.length === 12 ? g : "";
+}
+
+function hydratePilotsFromFullState(st: Record<string, any> | null | undefined): void {
+  const rawPilots: PilotEntry[] = Array.isArray(st?.pilots) ? st!.pilots : [];
+  const dirSlots = new Set<number>();
+  const dirUids = new Set<string>();
+  const addSlot = (v: unknown) => {
+    const n = Number(v);
+    if (Number.isInteger(n) && n > 0) dirSlots.add(n);
+  };
+  const addSlots = (arr: unknown) => {
+    if (Array.isArray(arr)) for (const x of arr) addSlot(x);
+  };
+  const addUid = (u: unknown) => {
+    if (typeof u === "string") {
+      const norm = normalizeElrsUidHex(u);
+      if (norm.length === 12) dirUids.add(norm);
+    }
+  };
+
+  const rl = st?.radioLink;
+  addSlots(rl?.config?.globalDirectorSlots);
+  if (rl?.config?.eventDirectors && typeof rl.config.eventDirectors === "object") {
+    for (const slots of Object.values(rl.config.eventDirectors)) addSlots(slots);
+  }
+  if (Array.isArray(rl?.events)) {
+    for (const ev of rl.events) addSlots(ev?.directorSlots);
+  }
+  if (Array.isArray(rl?.sessions)) {
+    for (const hs of rl.sessions) {
+      if (hs?.isDirector) {
+        addSlot(hs.pilotSlotIndex);
+        addUid(hs.uid);
+      }
+    }
+  }
+
+  addSlot(st?.raceState?.directorSlotIndex);
+  addUid(st?.raceState?.directorRadioUid);
+  if (Array.isArray(st?.eventState?.races)) {
+    for (const r of st.eventState.races) {
+      addSlot(r?.directorSlotIndex);
+      addUid(r?.directorRadioUid);
+    }
+  }
+  const pm = st?.practiceState || st?.practice;
+  if (Array.isArray(pm?.sessions)) {
+    for (const ps of pm.sessions) {
+      addSlot(ps?.directorSlotIndex);
+      addUid(ps?.directorRadioUid);
+    }
+  }
+
+  state.pilots = rawPilots.map((p) => {
+    const uid = resolvePilotUid(p);
+    const isDir = dirSlots.has(p.slotIndex) || (uid.length === 12 && dirUids.has(uid));
+    return { ...p, isDirector: isDir };
+  });
 }
 
 function resolveSlotPilotValue(slot: SimState["slots"]["A"]): string {
@@ -298,10 +356,36 @@ function renderPilotOptionsHtml(slot: SimState["slots"]["A"]): string {
   for (const p of state.pilots) {
     const val = String(p.slotIndex);
     const hasUid = resolvePilotUid(p).length === 12;
-    const lbl = hasUid ? p.callsign : `${p.callsign} (unpaired)`;
+    const tags: string[] = [];
+    if (p.isDirector) tags.push("director");
+    if (!hasUid) tags.push("unpaired");
+    const lbl = tags.length > 0 ? `${p.callsign} (${tags.join(", ")})` : p.callsign;
     opts.push(`<option value="${esc(val)}" ${selectedVal === val ? "selected" : ""}>${esc(lbl)}</option>`);
   }
   return opts.join("");
+}
+
+function syncPilotDropdownDomInPlace(): void {
+  for (const sid of ["A", "B"] as SlotId[]) {
+    if (sid === "B" && !state.dualHandsets) continue;
+    const slot = state.slots[sid];
+    const sel = document.querySelector<HTMLSelectElement>(`select[data-testid="etx-${sid}-pilot"]`);
+    if (sel) {
+      const wrap = sel.closest(".custom-select-wrap");
+      if (wrap?.querySelector(".is-custom-select-open")) continue;
+      const html = renderPilotOptionsHtml(slot);
+      if (sel.innerHTML === html) continue;
+      if (wrap && wrap.parentElement) {
+        const parent = wrap.parentElement;
+        sel.classList.remove("is-custom-upgraded");
+        sel.innerHTML = html;
+        wrap.replaceWith(sel);
+        scanCustomSelects(parent);
+      } else {
+        sel.innerHTML = html;
+      }
+    }
+  }
 }
 
 async function refreshRosterPilotsInPlace(): Promise<void> {
@@ -313,26 +397,9 @@ async function refreshRosterPilotsInPlace(): Promise<void> {
     });
     if (!stRes.ok) return;
     const st = await stRes.json();
-    state.pilots = st.pilots || [];
+    hydratePilotsFromFullState(st);
     hydrateKnownSlotPhrases();
-    for (const sid of ["A", "B"] as SlotId[]) {
-      if (sid === "B" && !state.dualHandsets) continue;
-      const slot = state.slots[sid];
-      const sel = document.querySelector<HTMLSelectElement>(`select[data-testid="etx-${sid}-pilot"]`);
-      if (sel) {
-        const wrap = sel.closest(".custom-select-wrap");
-        const html = renderPilotOptionsHtml(slot);
-        if (wrap && wrap.parentElement) {
-          const parent = wrap.parentElement;
-          sel.classList.remove("is-custom-upgraded");
-          sel.innerHTML = html;
-          wrap.replaceWith(sel);
-          scanCustomSelects(parent);
-        } else {
-          sel.innerHTML = html;
-        }
-      }
-    }
+    syncPilotDropdownDomInPlace();
   } catch (_) {}
 }
 
@@ -2108,7 +2175,10 @@ function startSimArmSync() {
       if (!simRes.ok || !stRes.ok) return;
       const data = await simRes.json();
       const st = await stRes.json();
-      if (Array.isArray(st?.pilots)) state.pilots = st.pilots;
+      if (Array.isArray(st?.pilots)) {
+        hydratePilotsFromFullState(st);
+        syncPilotDropdownDomInPlace();
+      }
       if (!data || !data.running || !data.simState || !Array.isArray(data.simState.pilots)) {
         lastSimAirborne.A = null;
         lastSimAirborne.B = null;
@@ -2473,7 +2543,7 @@ async function wipeHandsetSlot(slotId: SlotId): Promise<void> {
     });
     if (stRes.ok) {
       const st = await stRes.json();
-      state.pilots = st.pilots || [];
+      hydratePilotsFromFullState(st);
     }
   } catch (_) {}
 

@@ -95,6 +95,7 @@ export interface PilotEntry {
   callsign: string;
   elrsRadioUid?: string;
   elrsGogglesUid?: string;
+  isDirector?: boolean;
 }
 
 export interface SimState {

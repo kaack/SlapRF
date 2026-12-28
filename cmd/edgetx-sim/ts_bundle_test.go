@@ -99,4 +99,7 @@ func TestSimTypeScriptBundleDiskAndEmbed(t *testing.T) {
 	if !strings.Contains(string(simSrc), "soundMuted: false,") || !strings.Contains(string(simSrc), "soundVersion: 2,") || !strings.Contains(string(simSrc), "installSimAudioGestureUnlock(") {
 		t.Fatalf("assets/src/sim.ts must default soundMuted to false with gesture WebAudio unlock")
 	}
+	if !strings.Contains(string(simSrc), "hydratePilotsFromFullState(") || !strings.Contains(string(simSrc), `tags.push("director")`) {
+		t.Fatalf("assets/src/sim.ts must label director profiles in the Pilot dropdown")
+	}
 }
