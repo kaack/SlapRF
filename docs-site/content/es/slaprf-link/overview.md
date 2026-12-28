@@ -1,75 +1,75 @@
 ---
-title: Overview
+title: Descripción general
 weight: 1
 ---
 
-At most practice sessions and club races, pilots fly a pack, pull off their goggles, and walk over to a laptop on the timing table just to check their lap times, find out which heat is up next, or press Start on the next round.
+En la mayoría de sesiones de práctica y carreras de club, los pilotos vuelan una batería, se quitan las gafas y caminan hasta un portátil en la mesa de cronometraje solo para revisar sus tiempos de vuelta, ver qué manga sigue o pulsar iniciar en la siguiente ronda.
 
-**SlapRF Link** puts SlapRF right on the screen of the EdgeTX radio already in your hands. Your radio connects over Wi-Fi to the SlapRF app at the bench so pilots can check in, queue up, and read their laps from their chair, and race directors can run the entire event from the flight line.
+**SlapRF Link** lleva SlapRF directamente a la pantalla de la radio EdgeTX que ya tienes en las manos. Tu radio se conecta por Wi-Fi a la app SlapRF de la mesa para que los pilotos se registren, entren en cola y consulten sus vueltas desde su silla, mientras los directores de carrera dirigen todo el evento desde la línea de vuelo.
 
-You can try the Lua app directly in your browser at [slaprf.link](https://slaprf.link) alongside [slaprf.app](https://slaprf.app) in another tab, or open extra [slaprf.link](https://slaprf.link) tabs to simulate several pilots at once.
+Puedes probar la app Lua directamente en el navegador en [slaprf.link](https://slaprf.link) junto con [slaprf.app](https://slaprf.app) en otra pestaña, o abrir varias pestañas de [slaprf.link](https://slaprf.link) para simular varios pilotos a la vez.
 
-{{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="SlapRF Link Radio Control Setup" >}}
+{{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="Configuración de control desde la radio con SlapRF Link" >}}
 
-## How Everything Fits Together
+## Cómo se conecta todo
 
-Supported ExpressLRS radios have two built-in chips: the **ExpressLRS TX** chip and the **ELRS Backpack** chip. SlapRF Link uses both chips together. The Radio Flasher updates both chips in one USB pass while keeping your existing binding phrase and ExpressLRS settings intact. Load the Lua app onto your SD card, and your radio connects straight to the SlapRF app over local Wi-Fi.
+Las radios ExpressLRS compatibles cuentan con dos chips integrados: el chip **ExpressLRS TX** y el chip **ELRS Backpack**. SlapRF Link utiliza ambos chips de forma conjunta. El Flasheador de Radio actualiza los dos chips en una sola pasada por USB y conserva intactos tu frase de vinculación y tus ajustes actuales de ExpressLRS. Copia la app Lua en tu tarjeta SD y tu radio se conectará directamente a la app SlapRF por el Wi-Fi local.
 
 ```mermaid
 flowchart LR
-    subgraph FlightLine["Flight Line"]
-        Radio["<b>Your EdgeTX Radio</b><br/>Pilot Login &amp; Race Control"]
+    subgraph FlightLine["Línea de vuelo"]
+        Radio["<b>Tu radio EdgeTX</b><br/>Inicio de sesión y control de carrera"]
     end
 
-    subgraph Bench["Timing Table"]
-        App["<b>SlapRF App</b><br/>Phone, Tablet, or Laptop"]
+    subgraph Bench["Mesa de cronometraje"]
+        App["<b>App SlapRF</b><br/>Teléfono, tablet o portátil"]
     end
 
-    subgraph Track["FPV Track"]
-        Gates["<b>Gate Timers</b><br/>Start / Finish &amp; Splits"]
+    subgraph Track["Pista FPV"]
+        Gates["<b>Timers de portal</b><br/>Salida / meta y parciales"]
     end
 
-    Radio <-->|"Local Wi-Fi"| App
-    App <-->|"BLE, Wi-Fi, USB, or PoE"| Gates
+    Radio <-->|"Wi-Fi local"| App
+    App <-->|"BLE, Wi-Fi, USB o PoE"| Gates
 ```
 
-## For Pilots: Check In and Track Laps
+## Para pilotos: registrarse y revisar vueltas
 
-Every pilot brings their radio to the track. The Lua app turns that radio into a personal pit display and self-service check-in screen:
+Cada piloto lleva su radio a la pista. La app Lua convierte esa radio en una pantalla personal de boxes y registro autónomo:
 
-{{< themed-image light="/images/slaprf-link-pilot-screen.jpg" dark="/images/slaprf-link-pilot-screen-dark.jpg" alt="Pilot My Practice View in the EdgeTX Lua App" >}}
+{{< themed-image light="/images/slaprf-link-pilot-screen.jpg" dark="/images/slaprf-link-pilot-screen-dark.jpg" alt="Vista My Practice del piloto en la app Lua de EdgeTX" >}}
 
-- **Automatic login**: Your radio already has its own ExpressLRS binding phrase. When you open the Lua app, SlapRF recognizes your radio and signs you into your pilot profile automatically.
-- **Self-service check-in**: See the active practice session or race event right on your radio and join from your chair.
-- **Instant lap feedback**: Hear your lap times called out over your radio speaker while you fly, then land, disarm, and look down at your screen to review every lap from your pack alongside your personal best.
-- **Heat schedule and flight-line queue**: Check your next heat and assigned video channel. Mark yourself **Ready** so the race director knows they can queue you up, or put yourself straight in line during a ZippyQ-style open qualifier right from your radio.
-- **One-tap video channel sync**: Push your assigned race video channel straight from the Lua app to your quad.
+- **Inicio de sesión automático**: Tu radio ya tiene su propia frase de vinculación de ExpressLRS. Al abrir la app Lua, SlapRF reconoce tu radio e inicia sesión en tu perfil de piloto automáticamente.
+- **Registro autónomo**: Consulta la sesión de práctica o carrera activa directamente en tu radio y únete desde tu silla.
+- **Tiempos de vuelta al instante**: Escucha tus tiempos de vuelta por el altavoz de la radio mientras vuelas; después aterriza, desarma y mira la pantalla para revisar cada vuelta de tu tanda junto a tu mejor marca personal (`PB`).
+- **Calendario de mangas y cola de línea de vuelo**: Revisa tu próxima manga y tu canal de video asignado. Márcate como listo con `Ready` para avisar al director de carrera, o ponte directamente en la cola durante una clasificatoria abierta estilo ZippyQ desde tu radio.
+- **Sincronización del canal de video con un toque**: Envía el canal de video asignado en carrera directamente desde la app Lua a tu dron.
 
-## For Race Directors: Run the Track from the Start Line
+## Para directores de carrera: dirigir la pista desde la línea de salida
 
-Running a race usually traps one person behind a laptop table all day. With the Lua app, the race director can leave the laptop on the bench, stand out at the flight line, fly their own heats, and run the schedule directly from their radio:
+Dirigir una carrera suele atar a una persona detrás de la mesa del portátil todo el día. Con la app Lua, el director de carrera puede dejar el portátil en la mesa, situarse en la línea de vuelo, volar sus propias mangas y controlar el evento directamente desde su radio:
 
-{{< themed-image light="/images/slaprf-link-director-screen.jpg" dark="/images/slaprf-link-director-screen-dark.jpg" alt="Race Director Heat Control View in the EdgeTX Lua App" >}}
+{{< themed-image light="/images/slaprf-link-director-screen.jpg" dark="/images/slaprf-link-director-screen-dark.jpg" alt="Vista de control de mangas del director de carrera en la app Lua de EdgeTX" >}}
 
-- Start, pause, or stop practice sessions and race heats from the start blocks.
-- Trigger the start countdown with the flip of a switch once every pilot is ready.
-- Confirm heat finishes and advance the bracket to the next heat.
+- Inicia, pausa o detén sesiones de práctica y mangas de carrera desde las plataformas de salida.
+- Dispara la cuenta atrás de salida con un interruptor de la radio en cuanto todos los pilotos estén listos.
+- Confirma el final de cada manga y avanza el bracket hacia la siguiente manga.
 
-## What You Need
+## Qué necesitas
 
-| Requirement | Details |
+| Requisito | Detalles |
 | :--- | :--- |
-| Radio | A [supported EdgeTX radio](../supported-radios/) with built-in ExpressLRS, including newer radios with large color screens and monochrome radios with a large enough screen such as the RadioMaster Boxer. |
-| Local Wi-Fi | Any `2.4 GHz` Wi-Fi network shared with the device running the SlapRF app, such as a phone hotspot, laptop hotspot, home Wi-Fi, or event Wi-Fi. |
-| First-Time Install | About 3 minutes in your web browser using the [Radio Flasher](../flashing-and-installation/) and a USB-C data cable. |
+| Radio | Una [radio EdgeTX compatible](../supported-radios/) con ExpressLRS integrado, incluidas las radios recientes con pantallas grandes a color y radios monocromáticas con pantalla suficiente como la RadioMaster Boxer. |
+| Wi-Fi local | Cualquier red Wi-Fi de `2.4 GHz` compartida con el dispositivo que ejecuta la app SlapRF, como el punto de acceso de un teléfono o portátil, el Wi-Fi de casa o el Wi-Fi del evento. |
+| Instalación inicial | Unos 3 minutos en tu navegador web con el [Flasheador de Radio](../flashing-and-installation/) y un cable de datos USB-C. |
 
-## Next Steps
+## Siguientes pasos
 
 {{< cards cols="2" >}}
-  {{< card link="../supported-radios" title="Supported Radios" icon="device-mobile" subtitle="Check which color touch and monochrome EdgeTX radios work with SlapRF Link." >}}
-  {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's ExpressLRS TX & Backpack chips and load the Lua app from your browser." >}}
-  {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Connect to local Wi-Fi and link your radio to your pilot profile." >}}
-  {{< card link="../controls-and-navigation" title="Controls & Navigation" icon="cursor-click" subtitle="Learn how the neon focus border, jog wheel, and ENTER / RTN list navigation work." >}}
-  {{< card link="../backpack-web-portal" title="Backpack Web Portal" icon="globe-alt" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}
-  {{< card link="../running-events-as-director" title="Running Events as a Director" icon="flag" subtitle="Assign directors, open sessions from the flight line, and flip between Director and Pilot views." >}}
+  {{< card link="../supported-radios" title="Radios compatibles" icon="device-mobile" subtitle="Consulta qué radios EdgeTX táctiles a color y monocromáticas funcionan con SlapRF Link." >}}
+  {{< card link="../flashing-and-installation" title="Flasheo e instalación" icon="lightning-bolt" subtitle="Flashea los chips ExpressLRS TX y Backpack de tu radio e instala la app Lua desde el navegador." >}}
+  {{< card link="../first-time-setup" title="Configuración inicial" icon="wifi" subtitle="Conéctate al Wi-Fi local y vincula tu radio con tu perfil de piloto." >}}
+  {{< card link="../controls-and-navigation" title="Controles y navegación" icon="cursor-click" subtitle="Aprende cómo funcionan el borde de foco neón, la rueda de desplazamiento y la navegación de listas con ENTER y RTN." >}}
+  {{< card link="../backpack-web-portal" title="Portal web del Backpack" icon="globe-alt" subtitle="Gestiona redes Wi-Fi guardadas, actualizaciones inalámbricas y ajustes de la radio." >}}
+  {{< card link="../running-events-as-director" title="Dirigir eventos como director" icon="flag" subtitle="Asigna directores, abre sesiones desde la línea de vuelo y alterna entre la vista de director y la de piloto." >}}
 {{< /cards >}}

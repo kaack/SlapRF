@@ -1,54 +1,54 @@
 ---
-title: Director Radio Switches
+title: Interruptores de radio del director
 weight: 8
 ---
 
-Map physical switches or EdgeTX logical switches on your radio to start, cancel, finish, or emergency-stop a race heat with your hands on the sticks.
+Asigna interruptores físicos o interruptores lógicos de EdgeTX en tu radio para iniciar, cancelar, finalizar o detener de emergencia una manga de carrera sin soltar los sticks.
 
-## Configure Switches
+## Configurar interruptores
 
-1. Assign your pilot profile the [Director role](../running-events-as-director/) and open the race in **SlapRF Link** on your radio.
-2. Open **Settings** from the Race Director menu.
-3. Select **Start / Stop Heat** or **Emergency Stop** and press **Enter** to edit the binding.
-4. Choose a switch using either method:
-   - **Auto-detect**: Flip a physical switch or trigger a logical switch. The box updates live with the switch name and position while staying in edit mode so you can test each position.
-   - **Jog wheel**: Turn the wheel to pick `OFF`, a physical switch position, or a logical switch from `L01` to `L16`.
-5. Press **Enter** to save, or press **RTN** to cancel.
+1. Asigna a tu perfil de piloto el [rol de Director](../running-events-as-director/) y abre la carrera en **SlapRF Link** desde tu radio.
+2. Abre `Settings` (Ajustes) desde el menú de director de carrera.
+3. Selecciona `Start / Stop Heat` (Iniciar / detener manga) o `Emergency Stop` (Parada de emergencia) y pulsa `ENTER` para editar la asignación.
+4. Elige un interruptor con cualquiera de estos dos métodos:
+   - **Detección automática**: Acciona un interruptor físico o activa un interruptor lógico. El cuadro se actualiza en vivo con el nombre y la posición del interruptor mientras permanece en modo de edición para que puedas probar cada posición.
+   - **Rueda de desplazamiento**: Gira la rueda para elegir `OFF`, una posición de interruptor físico o un interruptor lógico de `L01` a `L16`.
+5. Pulsa `ENTER` para guardar o pulsa `RTN` para cancelar.
 
-SlapRF Link stores your bindings on the radio SD card. Your switches work whenever SlapRF Link is open on your radio screen and you hold the Director role for the active race.
+SlapRF Link guarda tus asignaciones en la tarjeta SD de la radio. Los interruptores funcionan siempre que SlapRF Link esté abierto en la pantalla de tu radio y tengas el rol de Director en la carrera activa.
 
-## Switch Actions
+## Acciones de los interruptores
 
-| Binding | Heat State | Action | Active While Armed |
-| :--- | :--- | :--- | :--- |
-| **Start / Stop Heat** | Staged | Starts the heat countdown | {{< no >}} |
-| **Start / Stop Heat** | Countdown | Cancels the countdown | {{< no >}} |
-| **Start / Stop Heat** | Running | Finishes the heat | {{< no >}} |
-| **Emergency Stop** | Any | Halts the heat and tells pilots to hold on the pads | {{< yes >}} |
+| Asignación | Estado de la manga | Acción | Activo con el dron armado |
+| :--- | :--- | :--- | :---: |
+| **`Start / Stop Heat`** | Preparada | Inicia la cuenta atrás de la manga | {{< no >}} |
+| **`Start / Stop Heat`** | Cuenta atrás | Cancela la cuenta atrás | {{< no >}} |
+| **`Start / Stop Heat`** | En curso | Finaliza la manga | {{< no >}} |
+| **`Emergency Stop`** | Cualquiera | Detiene la manga e indica a los pilotos mantenerse en plataforma | {{< yes >}} |
 
-### Where Each Switch Works
+### Dónde funciona cada interruptor
 
-- **Start / Stop Heat**:
-  - **Run** screen in Race Director view
-  - **My Race** screen in Race Pilot view
-- **Emergency Stop**:
-  - Any screen in Race Director or Race Pilot view, except **Settings**
+- **`Start / Stop Heat`**:
+  - Pantalla `Run` en la vista de director de carrera
+  - Pantalla `My Race` en la vista de piloto de carrera
+- **`Emergency Stop`**:
+  - Cualquier pantalla en la vista de director o de piloto de carrera, excepto `Settings`
 
-## Supported Switch Types
+## Tipos de interruptores compatibles
 
-SlapRF Link triggers once on each transition into the bound position.
+SlapRF Link dispara la acción una sola vez en cada transición hacia la posición asignada.
 
-- **Momentary switch**: Press once to trigger, then release. Ideal for **Start / Stop Heat**, such as `SH ↓`.
-- **2-way switch**: Flip into the bound position to trigger. Flip back and return to trigger again.
-- **3-way switch**: Bind the up, middle, or down position. Binding the middle position triggers when moving from up to middle or from down to middle.
-- **Logical switch**: Bind `L01` through `L16`. Triggers each time the logical switch turns true.
+- **Interruptor momentáneo**: Pulsa una vez para activar y suelta. Ideal para `Start / Stop Heat`, por ejemplo `SH ↓`.
+- **Interruptor de 2 posiciones**: Cambia a la posición asignada para activar. Regresa a la posición anterior y vuelve a accionarlo para activarlo de nuevo.
+- **Interruptor de 3 posiciones**: Asigna la posición arriba, centro o abajo. Si asignas la posición central, se activa al pasar de arriba al centro o de abajo al centro.
+- **Interruptor lógico**: Asigna de `L01` a `L16`. Se activa cada vez que el interruptor lógico pasa a verdadero.
 
-## Example: Two-Switch Emergency Stop Combo
+## Ejemplo: Combinación de dos interruptores para parada de emergencia
 
-Combine two switches in EdgeTX to require a deliberate two-switch press for **Emergency Stop**:
+Combina dos interruptores en EdgeTX para exigir la pulsación deliberada de ambos antes de activar `Emergency Stop`:
 
-1. Open **Model Setup -> Logical Switches** on your radio.
-2. Configure `L01` with `Func = AND`, `V1 = SH↓`, and `V2 = SF↓`.
-3. Optionally set **Delay** to `0.3` to require a short hold.
-4. Open **SlapRF Link -> Race Director -> Settings -> Emergency Stop** and press **Enter**.
-5. Pull both `SH↓` and `SF↓` together until `L01` appears, then press **Enter** to save.
+1. Abre `Model Setup -> Logical Switches` en tu radio.
+2. Configura `L01` con `Func = AND`, `V1 = SH↓` y `V2 = SF↓`.
+3. Opcionalmente, ajusta `Delay` en `0.3` para exigir mantenerlos pulsados brevemente.
+4. Abre `SlapRF Link -> Race Director -> Settings -> Emergency Stop` y pulsa `ENTER`.
+5. Acciona `SH↓` y `SF↓` a la vez hasta que aparezca `L01`, y pulsa `ENTER` para guardar.

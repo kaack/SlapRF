@@ -1,33 +1,33 @@
 ---
-title: Managing Laps, Crossings & Breaks
-linkTitle: Managing Laps & Breaks
+title: Gestión de vueltas, cruces y pausas
+linkTitle: Gestión de vueltas y pausas
 weight: 5
 ---
 
-SlapRF stores raw gate crossings as the source of truth and computes laps dynamically. Every crossing edit, scratched lap, or pit-stop break recalculates split times and standings immediately without erasing recorded RSSI telemetry.
+SlapRF guarda los cruces de portal sin procesar como fuente de verdad y calcula las vueltas de forma dinámica. Cada edición de cruce, vuelta anulada o pausa de cambio de batería recalcula al instante los parciales y la clasificación sin borrar la telemetría RSSI grabada.
 
-{{< themed-image light="images/lap-management-rssi.png" dark="images/lap-management-rssi-dark.png" alt="Three RSSI waveform edit cases: ignoring a false RF trigger, scratching a missed-gate lap, and inserting a battery-swap break" >}}
+{{< themed-image light="images/lap-management-rssi.png" dark="images/lap-management-rssi-dark.png" alt="Tres casos de edición de forma de onda RSSI: ignorar un falso disparo RF, anular una vuelta con portal omitido e insertar una pausa por cambio de batería" >}}
 
-## Choose the Right Edit
+## Elegir la edición adecuada
 
-| Flight Event | Edit Action | Effect on Neighboring Laps & Stats |
+| Evento de vuelo | Acción de edición | Efecto en vueltas vecinas y estadísticas |
 | :--- | :--- | :--- |
-| **1. False RF Trigger (Short Lap)** | Ignore or delete the spurious **crossing**. | Skips the false mid-lap pass and merges the split back into the true lap time (`4.00s + 10.00s -> 14.00s`). |
-| **2. Missed Gate on a Real Lap** | **Practice / Single-Lap Qualifier**: Scratch the lap.<br>**Heads-Up / Consecutive Qualifier**: Invalidate the crossing. | Scratching keeps both boundary crossings so neighboring laps stay exact (and breaks any consecutive streak). Invalidating the crossing merges `L2 + L3` into one longer lap (`23.00s`). |
-| **3. Landing / Battery Swap** | Insert a **`Break`** (automatic via **`Max lap time`** or manual on the RSSI chart). | Ends the previous stint at the last gate pass, discards the bench gap, and treats the next pass after relaunch as a fresh start. |
+| **1. Falso disparo RF (vuelta corta)** | Ignorar o eliminar el **cruce** espurio. | Omite el falso pase intermedio y une los tramos en el tiempo real de la vuelta (`4.00s + 10.00s -> 14.00s`). |
+| **2. Portal omitido en una vuelta real** | **Práctica / Clasificación a vuelta rápida**: anular la vuelta.<br>**Salida simultánea / Clasificación por vueltas consecutivas**: invalidar el cruce. | Anular la vuelta conserva ambos cruces límite para que las vueltas vecinas sigan intactas (y corta cualquier racha consecutiva). Invalidar el cruce une `L2 + L3` en una sola vuelta más larga (`23.00s`). |
+| **3. Aterrizaje / Cambio de batería** | Insertar una **`Pausa`** (automática mediante **`Tiempo máx. de vuelta`** o manual en el gráfico RSSI). | Cierra la tanda anterior en el último pase de portal, descarta la espera en mesa y toma el siguiente pase tras despegar como una nueva salida. |
 
-## Practice
+## Práctica
 
-Open **Practice -> Review** to edit laps for the selected pilot:
+Abre **Práctica -> Revisión** para editar las vueltas del piloto seleccionado:
 
-- **Scratch or restore a lap**: Click **Scratch lap** on a row to drop a missed-gate lap from `Best` and `Avg` while keeping adjacent laps unchanged. Click **Restore lap** to undo.
-- **Edit crossings on the RSSI chart**: Click **RSSI** on a row and click the **Lock** icon to unlock editing. Click **`×`** to delete a false spike, drag a marker to a peak, or click **`+`** to add a missed pass.
-- **Add or remove a Break**: Click **RSSI** on a long lap and click **Break** in the modal header, or set **Max lap time** in **Practice -> Track** to split pit stops automatically. Click remove on any `Break` row in **Review** to rejoin stints.
+- **Anular o restaurar una vuelta**: haz clic en **Anular vuelta** en una fila para excluir una vuelta con portal omitido del mejor tiempo y del promedio, manteniendo intactas las vueltas contiguas. Haz clic en **Restaurar vuelta** para deshacer.
+- **Editar cruces en el gráfico RSSI**: haz clic en **RSSI** en una fila y pulsa el icono del candado para desbloquear la edición. Haz clic en **`×`** para eliminar un pico falso, arrastra un marcador al pico real o haz clic en **`+`** para añadir un pase omitido.
+- **Añadir o quitar una pausa**: haz clic en **RSSI** en una vuelta larga y pulsa **Pausa** en la cabecera del editor, o configura **Tiempo máx. de vuelta** en **Práctica -> Pista** para separar paradas automáticamente. Haz clic en quitar sobre cualquier fila de `Pausa` en **Revisión** para volver a unir dos tandas.
 
-## Races
+## Carreras
 
-Edit laps in **Race -> Control** during a heat or in **Race -> Review** after a heat (if a heat is **Confirmed**, switch its toggle back to **Review** first):
+Edita vueltas en **Carrera -> Control** durante una manga o en **Carrera -> Revisión** al terminar (si la manga ya está **Confirmada**, cambia primero su selector a **Revisión**):
 
-- **Click a lap chip**: Click any lap chip on a pilot's row to toggle it. In **Single Fastest Lap** qualifiers, this scratches only that lap; in **Consecutive-Lap** qualifiers and **Heads-Up** races, it merges the pass into the next lap.
-- **Edit the RSSI chart**: Click the signal icon next to a pilot's callsign in **Heat Review** to ignore or delete a false RF spike, drag a marker onto the peak, or click **`+`** to add a missed pass, then click **Save**.
-- **Set pilot status**: Open the marshal menu on a pilot's row to apply `DNF`, `DNS`, `DQ`, or a time penalty, then switch the heat to **Confirmed**.
+- **Hacer clic en una etiqueta de vuelta**: haz clic en cualquier vuelta de la fila de un piloto para alternar su estado. En clasificatorias a **Vuelta más rápida**, esto anula solo esa vuelta; en clasificatorias por **Vueltas consecutivas** y carreras de **Salida simultánea**, une ese pase con la vuelta siguiente.
+- **Editar el gráfico RSSI**: haz clic en el icono de señal junto al indicativo del piloto en la revisión de la manga para ignorar o eliminar un pico RF falso, arrastrar un marcador al pico o pulsar **`+`** para añadir un pase omitido, y luego haz clic en **Guardar**.
+- **Definir estado del piloto**: abre el menú de comisario en la fila del piloto para aplicar `DNF`, `DNS`, `DQ` o una penalización de tiempo, y luego cambia la manga a **Confirmada**.

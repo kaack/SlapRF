@@ -1,5 +1,5 @@
 ---
-title: Announcer
+title: Locutor
 sidebar:
   exclude: true
 excludeSearch: true

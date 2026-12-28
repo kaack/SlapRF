@@ -1,50 +1,50 @@
 ---
-title: Signal Filtering & Callouts
-description: "How SlapRF turns noisy 5.8 GHz VTX signals into accurate lap times and fast voice callouts."
+title: Filtrado de señal y anuncios
+description: "Cómo SlapRF convierte señales VTX ruidosas de 5.8 GHz en tiempos de vuelta precisos y anuncios de voz inmediatos."
 weight: 4
 ---
 
-A `5.8 GHz` video signal rarely looks like a smooth curve when a quad flies through a gate:
+Una señal de video de `5.8 GHz` rara vez forma una curva limpia cuando un dron cruza un portal:
 
-- **Packet bursts**: Digital systems (such as DJI in Race Mode) send rapid bursts of packets with deep drops in between rather than a steady signal.
-- **Reflection dips**: Ground, walls, and metal structures bounce radio waves, creating sudden signal dips right inside the gate opening.
-- **High-speed passes**: At `90+ mph`, a race quad spends less than a tenth of a second at peak signal strength.
+- **Ráfagas de paquetes**: Los sistemas digitales, como DJI en modo carrera, envían ráfagas rápidas de paquetes con caídas profundas entre ellas en lugar de una portadora continua.
+- **Caídas por reflexión**: El suelo, las paredes y las estructuras metálicas rebotan las ondas de radio y provocan caídas bruscas de señal justo dentro de la abertura del portal.
+- **Pases a alta velocidad**: A más de `145 km/h` (`90+ mph`), un dron de carreras permanece menos de una décima de segundo en el pico de intensidad de señal.
 
-Switch between those three flight conditions below, turn individual steps on or off, or click **Expand** for a larger view:
+Alterna abajo entre esas tres condiciones de vuelo, activa o desactiva cada etapa o haz clic en **Expand** para ampliar la gráfica:
 
-{{< dsp-filter-chart title="How SlapRF Times a Gate Pass" >}}
+{{< dsp-filter-chart title="Cómo cronometra SlapRF un pase por portal" >}}
 
-## How the App Finds the Exact Crossing Time
+## Cómo encuentra la aplicación el instante exacto de cruce
 
-Once the timer's pre-cleaned `100 Hz` or `50 Hz` [Radio Sweeps & TDMA](../radio-sweeps/) readings arrive at your phone or computer, SlapRF's **DSP** detector (`Enter` and `Exit` thresholds) locks onto the gate center in three steps:
+Cuando las lecturas prefiltradas a `100 Hz` o `50 Hz` de [Barridos de radio y TDMA](../radio-sweeps/) llegan desde el timer a tu teléfono u ordenador, el detector **DSP** de SlapRF (umbrales `Enter` y `Exit`) localiza el centro del portal en tres pasos:
 
-### 1. Ignore Stray Radio Blips (`Spike Filter`)
+### 1. Ignorar picos espurios de radio (`Spike Filter`)
 
-A stray Wi-Fi or Bluetooth blip can briefly spike a receiver for a single `10 ms` reading while your quad is across the field. The **Spike Filter** checks a short `70 ms` window of readings and throws out isolated one-sample blips before they can false-trigger the gate.
+Una interferencia puntual de Wi-Fi o Bluetooth puede disparar el receptor durante una sola lectura de `10 ms` mientras tu dron está al otro lado de la pista. El filtro de picos (**Spike Filter**) revisa una ventana corta de `70 ms` y descarta muestras aisladas antes de que provoquen un cruce falso en el portal.
 
-### 2. Rise Fast, Glide Slow (`Gate Envelope`)
+### 2. Subida rápida, caída suave (`Gate Envelope`)
 
-Normal smoothing averages rising and falling signals at the same speed, which either reacts too slowly to fast passes or drops out between digital VTX bursts. SlapRF uses two different speeds instead:
+Un suavizado convencional promedia las subidas y las bajadas a la misma velocidad: o reacciona demasiado lento ante pases rápidos, o cae entre las ráfagas de un VTX digital. SlapRF aplica dos velocidades distintas:
 
-- **Fast on the way up (`14 ms`)**: As soon as real VTX packets arrive, the curve jumps straight up to catch brief bursts and `90+ mph` passes at full strength.
-- **Slow on the way down (`85 ms`)**: When the signal dips between packet bursts or hits a reflection dead spot inside the gate, the curve glides smoothly across the dip instead of dropping below `Exit` and splitting one pass into two laps.
-- **Early pass confirmation**: Waiting for your signal to fade all the way below `Exit` as you fly away can take half a second or more. Instead, as soon as the signal peaks and drops clearly for `~140 ms`, SlapRF locks in the pass right away and puts the gate in a brief **Cooldown** until you fly below `Exit`.
+- **Rápida al subir (`14 ms`)**: En cuanto llegan paquetes VTX reales, la curva sube de inmediato para capturar ráfagas breves y pases a `90+ mph` con toda su intensidad.
+- **Suave al bajar (`85 ms`)**: Cuando la señal cae entre ráfagas de paquetes o atraviesa un nulo por reflexión dentro del portal, la curva planea sobre el hueco sin caer por debajo de `Exit` ni dividir un pase en dos vueltas.
+- **Confirmación temprana del pase**: Esperar a que la señal baje por completo del umbral `Exit` mientras te alejas puede tardar medio segundo o más. En cuanto la señal alcanza el pico y desciende con claridad durante `~140 ms`, SlapRF confirma el pase al instante y pone el portal en un breve enfriamiento (**Cooldown**) hasta que la señal baje de `Exit`.
 
-### 3. Remove Smoothing Delay (`Zero-Lag Peak`)
+### 3. Eliminar el retardo del suavizado (`Zero-Lag Peak`)
 
-Any live smoothing curve lags slightly behind real life because it averages new readings with older ones behind it. If SlapRF used the live orange curve's peak directly, your recorded timestamp would be slightly late.
+Cualquier curva de suavizado en tiempo real va ligeramente retrasada respecto a la señal real porque promedia lecturas nuevas con muestras anteriores. Si SlapRF usara directamente el pico de la curva naranja en vivo, la marca de tiempo registrada llegaría con un leve retraso.
 
-Once your pass is confirmed (`~140 ms` past the gate), that `~300 ms` slice of readings is already saved in memory. SlapRF smooths that saved slice **once forward in time, and then once backward in time**:
+Una vez confirmado el pase (`~140 ms` después del portal), ese tramo de `~300 ms` de lecturas ya está guardado en memoria. SlapRF suaviza ese tramo guardado **una vez hacia adelante en el tiempo y después una vez hacia atrás**:
 
-- Smoothing **forward** shifts the peak slightly late.
-- Smoothing **backward** pulls the peak back by the exact same amount.
+- El suavizado **hacia adelante** desplaza el pico ligeramente hacia tarde.
+- El suavizado **hacia atrás** desplaza el pico hacia atrás en la misma magnitud exacta.
 
-The two shifts cancel out to `0 ms` (**Zero-Lag Peak**, the green dashed curve), placing your lap time right on the center of the gate.
+Ambos desplazamientos se cancelan a `0 ms` (**Zero-Lag Peak**, la curva verde discontinua) y sitúan tu tiempo de vuelta justo en el centro del portal.
 
-## Why Voice Callouts Sound Immediate
+## Por qué los anuncios de voz suenan de inmediato
 
-SlapRF splits gate audio into two parts so you get instant feedback without false callouts when flying past a nearby gate:
+SlapRF divide el audio del portal en dos partes para ofrecer respuesta inmediata sin anuncios falsos al volar cerca de un portal contiguo:
 
-- **Live Gate Beep**: Optional gate beeps (**`Enter`**, **`Peak`**, or **`Exit`**) run directly on the live signal so you hear a tone the instant you hit the gate.
-- **Pre-Loaded Voice Clips**: Generating text-to-speech audio on the fly adds noticeable lag after you cross the finish line. Instead, before you take off, SlapRF pre-generates audio clips in memory for every active pilot's name and every number from `0` to `99`. The moment your pass confirms (`~140 ms` past the gate), it snaps `"Vanover"` and `"14.08"` together with zero speech-generation wait.
-- **Speaker Keep-Awake**: Bluetooth speakers and PA amps often go to sleep during quiet stretches and cut off the start of a pilot's name. While the announcer is on, SlapRF sends an inaudible background signal that keeps the speaker awake between laps.
+- **Tono de portal en vivo**: Los tonos opcionales de cruce (**`Enter`**, **`Peak`** o **`Exit`**) se disparan directamente sobre la señal en vivo para que escuches un pitido en el instante en que atraviesas el portal.
+- **Clips de voz precargados**: Generar síntesis de voz en el momento añade una demora perceptible tras cruzar la meta. Antes del despegue, SlapRF pregenera en memoria los clips de audio con el nombre de cada piloto activo y todos los números del `0` al `99`. En cuanto se confirma tu pase (`~140 ms` después del portal), une `"Vanover"` y `"14.08"` sin espera de generación de voz.
+- **Mantenimiento activo del altavoz**: Los altavoces Bluetooth y amplificadores de megafonía suelen entrar en reposo durante periodos de silencio y recortan el inicio del nombre del piloto. Mientras el locutor está activo, SlapRF envía una señal de fondo inaudible que mantiene despierto el altavoz entre vueltas.

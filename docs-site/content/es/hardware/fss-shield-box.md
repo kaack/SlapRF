@@ -1,77 +1,75 @@
 ---
-title: 5.8 GHz FSS Shield Box
-description: "Build a 5-PCB Frequency Selective Surface gate box that blocks indoor 5.8 GHz wall reflections while passing 2.4 GHz Wi-Fi, Bluetooth, and ExpressLRS OSD links."
+title: Caja de blindaje FSS de 5.8 GHz
+description: "Construye una caja de portal de 5 PCB con superficie selectiva en frecuencia que bloquea rebotes interiores de 5.8 GHz y deja pasar enlaces Wi-Fi, Bluetooth y OSD ExpressLRS de 2.4 GHz."
 weight: 7
-aliases:
-  - /hardware/fss-shield-cage/
 ---
 
-The `5.8 GHz` Frequency Selective Surface (FSS) Shield Box puts directional radio blinders around your gate timer. Five identical `62 x 62 mm` PCBs block stray `5.8 GHz` video reflections from the sides and floor while letting overhead `5.8 GHz` gate passes enter through the open top and letting `2.4 GHz` wireless links pass straight through the walls.
+La caja de blindaje con superficie selectiva en frecuencia (FSS) de `5.8 GHz` coloca pantallas direccionales de radio alrededor de tu timer de portal. Cinco placas PCB idénticas de `62 x 62 mm` bloquean los rebotes laterales e inferiores de video en `5.8 GHz`, permiten la entrada de los pases verticales de `5.8 GHz` por la parte superior abierta y dejan pasar los enlaces inalámbricos de `2.4 GHz` a través de las paredes.
 
-{{< themed-image light="images/fss-shield-principle.jpg" dark="images/fss-shield-principle-dark.jpg" alt="How the 5.8 GHz FSS 5-PCB Shield Box Filters Signals" >}}
+{{< themed-image light="images/fss-shield-principle.jpg" dark="images/fss-shield-principle-dark.jpg" alt="Cómo filtra las señales la caja de blindaje FSS de 5 PCB a 5.8 GHz" >}}
 
-## Why Not Use Metal Foil?
+## ¿Por qué no usar papel metálico?
 
-Each `ESP32-C5` timer shares one radio path for both `5.8 GHz` lap timing and `2.4 GHz` wireless data. Wrapping a timer in aluminum or copper foil blocks side `5.8 GHz` reflections, but it also blocks `2.4 GHz` Wi-Fi, Bluetooth, ESP-NOW, and ExpressLRS Backpack OSD packets.
+Cada timer `ESP32-C5` comparte una misma ruta de radio para el cronometraje de vueltas en `5.8 GHz` y los datos inalámbricos en `2.4 GHz`. Envolver un timer en papel de aluminio o cobre bloquea los rebotes laterales de `5.8 GHz`, pero también corta los paquetes de `2.4 GHz` de Wi-Fi, Bluetooth, ESP-NOW y OSD de ExpressLRS Backpack.
 
-| Setup | `5.8 GHz` From Above (Gate) | `5.8 GHz` From Sides & Floor | `2.4 GHz` Wireless Links |
+| Configuración | `5.8 GHz` desde arriba (portal) | `5.8 GHz` lateral y suelo | Enlaces inalámbricos `2.4 GHz` |
 | :--- | :--- | :--- | :--- |
-| Standard Case Only | Passes | Passes (picks up wall echoes and nearby lanes) | Passes |
-| Solid Metal Foil | Passes | Blocked | **Blocked** (drops Wi-Fi, BLE, and OSD) |
-| **5.8 GHz FSS Shield Box** | **Passes (`+3.2 dB` floor boost)** | **Attenuated (`~5 to 8 dB`)** | **Passes** |
+| Solo carcasa estándar | Pasa | Pasa (capta ecos de paredes y carriles vecinos) | Pasa |
+| Papel metálico sólido | Pasa | Bloqueado | **Bloqueado** (corta Wi-Fi, BLE y OSD) |
+| **Caja de blindaje FSS de 5.8 GHz** | **Pasa (refuerzo inferior de `+3.2 dB`)** | **Atenuado (`~5 a 8 dB`)** | **Pasa** |
 
-Each `62 x 62 mm` FR-4 panel carries `34` etched copper loop resonators tuned to `5.8 GHz` (`170` resonators across the five panels). At `5.8 GHz`, the loops resonate and reflect video energy away from the interior. At `2.4 GHz`, the loops are electrically small and let data packets pass through with negligible loss.
+Cada panel FR-4 de `62 x 62 mm` incorpora `34` resonadores de bucle de cobre grabados y sintonizados a `5.8 GHz` (`170` resonadores entre los cinco paneles). A `5.8 GHz`, los bucles resuenan y reflejan la energía de video hacia afuera. A `2.4 GHz`, los bucles son eléctricamente pequeños y dejan pasar los paquetes de datos con pérdida despreciable.
 
-## Measured Indoor Flight Results (`~8 dB` Gain)
+## Resultados medidos en vuelo interior (`~8 dB` de ganancia)
 
-{{< themed-image light="images/fss-measured-passes.jpg" dark="images/fss-measured-passes-dark.jpg" alt="Measured Indoor Gate Passes Without vs With the 5-PCB FSS Shield Box" >}}
+{{< themed-image light="images/fss-measured-passes.jpg" dark="images/fss-measured-passes-dark.jpg" alt="Cruces de portal en interior medidos sin y con la caja de blindaje FSS de 5 PCB" >}}
 
-We tested the assembled 5-PCB box indoors across back-to-back flight packs using the same `XIAO ESP32-C5` timer, flat `FPC` antenna, track layout, and `0%` RF sensitivity (`-76.7 dBm` Enter threshold):
+Probamos la caja ensamblada de 5 PCB en interiores en tandas consecutivas con el mismo timer `XIAO ESP32-C5`, antena plana `FPC`, trazado de pista y `0%` de sensibilidad RF (umbral de entrada de `-76.7 dBm`):
 
-| Measurement | Without FSS Box | With Tuned 5-PCB FSS Box | Measured Change |
+| Medición | Sin caja FSS | Con caja FSS sintonizada de 5 PCB | Cambio medido |
 | :--- | :--- | :--- | :--- |
-| **Overhead Gate Peak** | `-69.6 dBm` | **`-66.4 dBm`** | **`+3.2 dB` stronger** (bottom FSS floor reflects upward) |
-| **Room Background Floor** | `-81.6 dBm` | **`-86.9 dBm`** (hits `-89 dBm` floor) | **`-5.3 dB` quieter** (`~70%` of room echo power blocked) |
-| **Gate-to-Room Contrast** | `12.0 dB` (distance alone) | **`20.5 dB`** (`12.0 + 8.5 dB`) | **`+8.5 dB` (`~86%` power contrast gain)** |
-| **Direct Panel Blocking (Covered-Top Test)** | `-66.4 dBm` (open top) | **`-73.7 dBm`** (6th panel on top) | **`-7.3 dB` attenuation** (`~81%` of `5.8 GHz` power blocked) |
-| **Worst Off-Gate Wall Echo** | `-69.4 dBm` (false trigger above Enter) | **Stayed below `-76.7 dBm` Enter** | **`0` false triggers** across `12` consecutive indoor laps |
+| **Pico vertical en el portal** | `-69.6 dBm` | **`-66.4 dBm`** | **`+3.2 dB` más fuerte** (la base FSS refleja hacia arriba) |
+| **Piso de ruido de la sala** | `-81.6 dBm` | **`-86.9 dBm`** (toca piso de `-89 dBm`) | **`-5.3 dB` más silencioso** (`~70%` de potencia de eco bloqueada) |
+| **Contraste portal-sala** | `12.0 dB` (solo por distancia) | **`20.5 dB`** (`12.0 + 8.5 dB`) | **`+8.5 dB` (`~86%` de ganancia en contraste de potencia)** |
+| **Bloqueo directo de panel (tapa cubierta)** | `-66.4 dBm` (abierta arriba) | **`-73.7 dBm`** (6.º panel arriba) | **`-7.3 dB` de atenuación** (`~81%` de potencia `5.8 GHz` bloqueada) |
+| **Peor eco de pared fuera del portal** | `-69.4 dBm` (falso cruce sobre umbral) | **Bajo el umbral de `-76.7 dBm`** | **`0` falsos cruces** en `12` vueltas consecutivas en interior |
 
-Why does a real `62 mm` open-top box measure `5 to 8 dB` of attenuation instead of ideal infinite-wall simulation numbers? On a compact open-top box, `5.8 GHz` waves still diffract slightly over the top rim and reflect downward off indoor ceilings. Even so, combining `-5.3 dB` of side-wall suppression with `+3.2 dB` of upward floor reflection adds **`+8.5 dB`** (`~7x` power separation) on top of natural distance falloff, turning noisy indoor traces into sharp, single-peak gate passes while `100 Hz` Wi-Fi telemetry and ExpressLRS Goggles OSD stream without drops.
+¿Por qué una caja abierta de `62 mm` mide `5 a 8 dB` de atenuación en lugar de los valores ideales de una pared infinita simulada? En una caja compacta abierta por arriba, las ondas de `5.8 GHz` aún se difractan levemente por el borde superior y rebotan hacia abajo en el techo. Aun así, sumar `-5.3 dB` de supresión lateral con `+3.2 dB` de reflexión vertical en la base aporta **`+8.5 dB`** (`~7x` de separación de potencia) adicionales sobre la caída natural por distancia. Esto convierte trazas interiores ruidosas en cruces limpios de un solo pico, mientras la telemetría Wi-Fi a `100 Hz` y el OSD de gafas ExpressLRS funcionan sin cortes.
 
-## Interactive 3D Model & Downloads
+## Modelo 3D interactivo y descargas
 
-Drag to rotate the assembled 5-PCB box, switch between **Assembled**, **Exploded**, and **Print Plate**, or click **3D Frame**, **5 FSS PCBs**, and **Timer** to inspect the interior in X-ray view. Use the buttons in the bottom-right corner to download both the 3D-printable corner frame (`.3mf`) and the PCB fabrication archive (`Gerber .zip`):
+Arrastra para girar la caja de 5 PCB ensamblada, alterna entre **Ensamblada**, **Explosionada** y **Placa de impresión**, o selecciona **Bastidor 3D**, **5 PCB FSS** y **Timer** para inspeccionar el interior en vista de rayos X. Usa los botones de la esquina inferior derecha para descargar el bastidor imprimible en 3D (`.3mf`) y el archivo de fabricación de PCB (`Gerber .zip`):
 
-{{< case-viewer title="5.8 GHz FSS 5-PCB Shield Box" model="models/slaprf-fss-pcb-frame.3mf" gerber="models/jlcpcb-slaprf-fss-5g8-panel.zip" >}}
+{{< case-viewer title="Caja de blindaje FSS de 5.8 GHz (5 PCB)" model="models/slaprf-fss-pcb-frame.3mf" gerber="models/jlcpcb-slaprf-fss-5g8-panel.zip" >}}
 
-## What You Need
+## Qué necesitas
 
-| Item | Quantity | Notes & Settings |
+| Componente | Cantidad | Notas y parámetros |
 | :--- | :--- | :--- |
-| **FSS PCB 5-Pack** | `1` pack (`5` identical `62 x 62 mm` boards) | Upload [`jlcpcb-slaprf-fss-5g8-panel.zip`](../models/jlcpcb-slaprf-fss-5g8-panel.zip) to JLCPCB or any PCB fab: `2 Layers`, `1.6 mm` FR-4 thickness, `1 oz` copper weight, `HASL` finish, `Qty = 5`. One standard promotional 5-pack builds one complete box (`1` floor + `4` walls). |
-| **3D-Printed Frame** | `1` plate (`9` parts, `~22 g`) | Print [`slaprf-fss-pcb-frame.3mf`](../models/slaprf-fss-pcb-frame.3mf) in `PLA` or `PETG` at `0.20 mm` layer height, `15%` infill, **no supports**. Includes `1` `Flat Base` (`USB`), `4` Bottom Corner Caps (`B`), and `4` Top Corner Caps (`T`). |
-| **Double-Sided Velcro** | `1` short strip (`~20 x 30 mm`) | Secures an encased **WS C5 Zero**, **XIAO ESP32-C5**, or **WS C5 Mini Kit** timer flat onto the `Flat Base` (longer `WS C5 Pico` and `WS C5 WiFi6 Kit` boards do not fit inside the `62 x 62 mm` bay). |
+| **Paquete de 5 PCB FSS** | `1` lote (`5` placas idénticas de `62 x 62 mm`) | Sube [`jlcpcb-slaprf-fss-5g8-panel.zip`](/docs/models/jlcpcb-slaprf-fss-5g8-panel.zip) a JLCPCB o cualquier fabricante de PCB: `2 capas`, FR-4 de `1.6 mm`, cobre de `1 oz`, acabado `HASL`, `Cant. = 5`. Un lote promocional estándar de 5 unidades construye una caja completa (`1` suelo + `4` paredes). |
+| **Bastidor impreso en 3D** | `1` cama (`9` piezas, `~22 g`) | Imprime [`slaprf-fss-pcb-frame.3mf`](/docs/models/slaprf-fss-pcb-frame.3mf) en `PLA` o `PETG` con capa de `0.20 mm`, `15%` de relleno y **sin soportes**. Incluye `1` base plana (`USB`), `4` esquineros inferiores (`B`) y `4` esquineros superiores (`T`). |
+| **Velcro de doble cara** | `1` tira corta (`~20 x 30 mm`) | Fija un timer **WS C5 Zero**, **XIAO ESP32-C5** o **WS C5 Mini Kit** con su carcasa sobre la base plana (las placas largas `WS C5 Pico` y `WS C5 WiFi6 Kit` no caben en el hueco de `62 x 62 mm`). |
 
-## Assembly Steps
+## Pasos de montaje
 
-{{< themed-image light="images/fss-shield-assembly-steps.jpg" dark="images/fss-shield-assembly-steps-dark.jpg" alt="3-Step 5.8 GHz FSS 5-PCB Shield Box Assembly" >}}
+{{< themed-image light="images/fss-shield-assembly-steps.jpg" dark="images/fss-shield-assembly-steps-dark.jpg" alt="Montaje en 3 pasos de la caja de blindaje FSS de 5 PCB a 5.8 GHz" >}}
 
-Every printed piece carries a debossed alignment mark (`USB` on the `Flat Base`, `B` on the underside of the four Bottom Corner Caps, and `T` on the top face of the four Top Corner Caps). No screws, glue, or tools are required:
+Cada pieza impresa lleva una marca grabada de alineación (`USB` en la base plana, `B` debajo de los cuatro esquineros inferiores y `T` encima de los cuatro esquineros superiores). No requiere tornillos, pegamento ni herramientas:
 
-1. **Print the frame**: Print `slaprf-fss-pcb-frame.3mf` in `PLA` or `PETG` with no supports. All nine parts load pre-oriented flat on the build plate.
-2. **Lock the floor stack into the `B` corner caps**: Place the printed `Flat Base` (`USB` label facing up) directly on top of one FSS PCB (`Floor PCB #1`) so their `USB` edge cutouts line up. Slide the four **`B`** Bottom Corner Caps horizontally onto the four corners until friction ribs grip the stacked pair.
-3. **Mount the timer low on the floor**: Attach your encased timer and antenna flat against the center of the `Flat Base` with double-sided Velcro. Route your `USB-C` power cable out through the aligned bottom `USB` cutout.
-4. **Insert all four Wall PCBs notch-up**: Slide the remaining four FSS PCBs down into the vertical slots of the **`B`** corner caps with **all four notches facing up** at the top rim.
-5. **Press on the `T` top caps**: Press the four **`T`** Top Corner Caps down onto the top corners to lock all four walls into a rigid cube.
+1. **Imprime el bastidor**: Imprime `slaprf-fss-pcb-frame.3mf` en `PLA` o `PETG` sin soportes. Las nueve piezas cargan preorientadas planas sobre la cama.
+2. **Encaja la base en los esquineros `B`**: Coloca la base plana impresa (marca `USB` hacia arriba) encima de una PCB FSS (PCB de suelo n.º 1) alineando sus muescas `USB`. Desliza horizontalmente los cuatro esquineros inferiores **`B`** en las cuatro esquinas hasta que las nervaduras sujeten ambas piezas.
+3. **Fija el timer plano en el fondo**: Sujeta el timer en su carcasa y la antena planos en el centro de la base con velcro de doble cara. Pasa el cable de alimentación `USB-C` por la muesca inferior `USB`.
+4. **Inserta las cuatro PCB laterales con la muesca hacia arriba**: Desliza las cuatro PCB FSS restantes en las ranuras verticales de los esquineros **`B`** con **las cuatro muescas mirando hacia arriba** en el borde superior.
+5. **Presiona los esquineros superiores `T`**: Encaja hacia abajo los cuatro esquineros superiores **`T`** en las esquinas superiores para bloquear las cuatro paredes formando un cubo rígido.
 
-## Placement Rules That Matter Most
+## Reglas clave de colocación
 
-Indoor flight testing showed two setup details make the biggest difference in real attenuation:
+Las pruebas de vuelo en interior demostraron que dos detalles marcan la mayor diferencia en la atenuación real:
 
-- **Keep the timer and antenna flat on the floor**: Do not stand an antenna vertically up toward the open top rim. Mounting the timer and antenna flat on the `Flat Base` keeps the antenna deep in the shadow of all four `62 mm` FSS walls and lets the bottom Floor PCB reflect upward gain (`+3.2 dB`) straight into the gate.
-- **Orient all four side walls with their notches facing up**: Each `62 x 62 mm` panel has one `13.4 x 8.2 mm` edge cutout so all five panels share a single identical PCB design. Only the bottom floor stack uses that cutout to pass the `USB-C` cable under the front wall. Inserting all four vertical side walls with their notches at the top rim eliminates low-level side gaps around the antenna.
-- **Keep external batteries outside the box**: Place your USB power bank outside the FSS box on the ground so the metal battery cells do not sit above or next to the timer antenna.
+- **Mantén el timer y la antena planos sobre el fondo**: No coloques la antena en vertical hacia la abertura superior. Fijar el timer y la antena planos sobre la base mantiene la antena resguardada tras las cuatro paredes FSS de `62 mm` y permite que la PCB inferior refleje ganancia hacia arriba (`+3.2 dB`) directo hacia el portal.
+- **Orienta las cuatro paredes laterales con sus muescas hacia arriba**: Cada panel de `62 x 62 mm` tiene una muesca de `13.4 x 8.2 mm` para que los cinco paneles compartan un mismo diseño de PCB. Solo la base inferior usa esa muesca para sacar el cable `USB-C` bajo la pared frontal. Colocar las cuatro paredes verticales con la muesca arriba elimina huecos laterales bajos junto a la antena.
+- **Deja las baterías externas fuera de la caja**: Coloca tu batería externa USB en el suelo fuera de la caja FSS para que las celdas metálicas no queden encima ni al lado de la antena del timer.
 
-## Reference
+## Referencia
 
-The convoluted four-arm square loop resonator geometry is adapted from Frequency Selective Surface research on `1.6 mm` FR-4 substrates (see T.Y. Hong et al., *"Study of 5.8 GHz Band-Stop Frequency Selective Surface (FSS)"*, *International Journal of Integrated Engineering*, Vol. 11, No. 4, pp. 244-251, 2019, [DOI: 10.30880/ijie.2019.11.04.028](https://doi.org/10.30880/ijie.2019.11.04.028)).
+La geometría del resonador de bucle cuadrado convolucionado de cuatro brazos está adaptada de investigaciones sobre superficies selectivas en frecuencia en sustratos FR-4 de `1.6 mm` (véase T.Y. Hong et al., *"Study of 5.8 GHz Band-Stop Frequency Selective Surface (FSS)"*, *International Journal of Integrated Engineering*, Vol. 11, N.º 4, págs. 244-251, 2019, [DOI: 10.30880/ijie.2019.11.04.028](https://doi.org/10.30880/ijie.2019.11.04.028)).

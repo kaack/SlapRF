@@ -1,14 +1,14 @@
 ---
-title: Reference & Support
+title: Referencia y soporte
 weight: 7
 sidebar:
   open: true
 ---
 
-Screen-by-screen UI documentation, OpenAPI / AsyncAPI server specifications, and hardware troubleshooting solutions.
+Documentación pantalla por pantalla de la interfaz, especificaciones OpenAPI y AsyncAPI del servidor, y solución de problemas de hardware.
 
 {{< cards >}}
-  {{< card link="ui-reference" title="App & UI Reference" icon="adjustments" subtitle="Guide to every SlapRF screen and the 3-tier timing rules." >}}
-  {{< card link="api-reference" title="API Reference" icon="code" subtitle="OpenAPI 3.1 REST spec and AsyncAPI 3.0 WebSocket stream for overlays and integrations." >}}
-  {{< card link="troubleshooting" title="Troubleshooting" icon="support" subtitle="Solutions for flashing, Bluetooth, Wi-Fi Hub, Spoke pairing, and gate detection." >}}
+  {{< card link="ui-reference" title="Referencia de aplicación e interfaz" icon="adjustments" subtitle="Guía de cada pantalla de SlapRF y las reglas de cronometraje en 3 niveles." >}}
+  {{< card link="api-reference" title="Referencia de API" icon="code" subtitle="Especificación REST OpenAPI 3.1 y flujo WebSocket AsyncAPI 3.0 para overlays e integraciones." >}}
+  {{< card link="troubleshooting" title="Solución de problemas" icon="support" subtitle="Soluciones para flasheo, Bluetooth, Hub Wi-Fi, vinculación de Spokes y detección de portales." >}}
 {{< /cards >}}

@@ -1,70 +1,70 @@
 ---
-title: Flashing Firmware
-description: "Flash SlapRF Hub (Ethernet, USB, Wi-Fi, Bluetooth) and Spoke (T1-T6) firmware over USB-C from Chrome, Edge, or the SlapRF Android app."
+title: Flashear firmware
+description: "Flashea el firmware de Hub (Ethernet, USB, Wi-Fi, Bluetooth) y Spoke (T1-T6) de SlapRF por USB-C desde Chrome, Edge o la aplicación SlapRF para Android."
 weight: 4
 ---
 
-Flash Hub and Spoke firmware onto your gate timer boards right from this page over USB-C, or from the **Flasher** screen inside the SlapRF app. No extra software or drivers are required.
+Flashea el firmware de Hub y Spoke en tus placas de timer directamente desde esta página por USB-C, o desde la pantalla **Flasheador** dentro de la aplicación SlapRF. No necesitas instalar programas ni controladores adicionales.
 
 {{< board-selector >}}
 
-## Browser Flasher
+## Flasheador en el navegador
 
 {{< board-only id="xiao_c5" >}}
-Connect your Seeed Studio XIAO ESP32-C5 to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
+Conecta tu Seeed Studio XIAO ESP32-C5 a la computadora con un cable de datos USB-C y abre esta página en Chrome, Edge u Opera para flashear. También puedes flashear desde la pantalla **Flasheador** de la aplicación SlapRF:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-Connect your Waveshare ESP32-C5-Zero to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
+Conecta tu Waveshare ESP32-C5-Zero a la computadora con un cable de datos USB-C y abre esta página en Chrome, Edge u Opera para flashear. También puedes flashear desde la pantalla **Flasheador** de la aplicación SlapRF:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Connect your Waveshare ESP32-C5-MINI-KIT to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
+Conecta tu Waveshare ESP32-C5-MINI-KIT a la computadora con un cable de datos USB-C y abre esta página en Chrome, Edge u Opera para flashear. También puedes flashear desde la pantalla **Flasheador** de la aplicación SlapRF:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Connect your Waveshare ESP32-C5-Pico to your computer with a USB-C data cable, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
+Conecta tu Waveshare ESP32-C5-Pico a la computadora con un cable de datos USB-C y abre esta página en Chrome, Edge u Opera para flashear. También puedes flashear desde la pantalla **Flasheador** de la aplicación SlapRF:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Connect your Waveshare ESP32-C5-WIFI6-KIT to your computer with a USB-C data cable plugged into the **`USB`** port next to **`RST`** (not `UART`), then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
+Conecta tu Waveshare ESP32-C5-WIFI6-KIT a la computadora con un cable de datos USB-C enchufado al puerto **`USB`** junto a **`RST`** (no en `UART`), y abre esta página en Chrome, Edge u Opera para flashear. También puedes flashear desde la pantalla **Flasheador** de la aplicación SlapRF:
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Connect your Waveshare ESP32-P4-NANO-WIFI6-DB to your computer with a USB-C data cable plugged into the top **`USB & Power`** port, then open this page in Chrome, Edge, or Opera to flash. You can also flash from the **Flasher** screen inside the SlapRF app:
+Conecta tu Waveshare ESP32-P4-NANO-WIFI6-DB a la computadora con un cable de datos USB-C enchufado al puerto superior **`USB & Power`**, y abre esta página en Chrome, Edge u Opera para flashear. También puedes flashear desde la pantalla **Flasheador** de la aplicación SlapRF:
 {{< /board-only >}}
 
 {{< web-flasher >}}
 
 > [!WARNING]
-> Plug in only one timer board at a time while flashing. Multiple boards on an unpowered USB hub can sag `5 V` power and interrupt the write.
+> Conecta solo una placa de timer a la vez mientras flasheas. Varias placas en un concentrador USB sin alimentación propia pueden provocar caídas en la línea de `5 V` e interrumpir la escritura.
 
-## Before Flashing
+## Antes de flashear
 
-| Requirement | Details |
+| Requisito | Detalles |
 | :--- | :--- |
-| Supported Host | Built-in **Flasher** in the SlapRF Android or desktop app, or desktop Chrome, Edge, or Opera for the browser flasher above. |
-| USB-C Data Cable | Plug directly into a computer or phone USB port. Avoid charge-only cables and unpowered hubs. |
-| Matching Versions | When updating firmware, re-flash both your Hub and all Spokes so their wireless protocol matches. Spokes use one universal firmware across all Hub modes. |
+| Dispositivo compatible | **Flasheador** integrado en la aplicación SlapRF para Android o escritorio, o Chrome, Edge u Opera de escritorio para el flasheador web superior. |
+| Cable de datos USB-C | Conéctalo directamente al puerto USB de tu computadora o teléfono. Evita cables de solo carga y concentradores USB sin alimentación. |
+| Versiones coincidentes | Al actualizar el firmware, vuelve a flashear tanto el Hub como todos los Spokes para que su protocolo inalámbrico coincida. Los Spokes usan un único firmware universal para todos los modos de Hub. |
 
-## Flashing Steps
+## Pasos de flasheo
 
 {{< board-only id="xiao_c5" >}}
 {{% steps %}}
 
-### Open Flasher
+### Abrir el flasheador
 
-Click **Open Firmware Flasher** above to launch the firmware wizard.
+Haz clic en **Abrir Flasheador de Firmware** arriba para iniciar el asistente de firmware.
 
-### Select Role and Connection
+### Seleccionar rol y conexión
 
-1. Pick **Hub** for your main Start / Finish timer, or **Spoke** for an extra split gate.
-2. Pick **C5 Board** or click **Auto-detect**.
-3. Leave the board on **Auto-detect** or select **Seeed Studio XIAO ESP32-C5**. For a Hub, choose your connection mode. For a Spoke, choose a gate label from `T1` to `T6`.
+1. Elige **Hub** para tu timer principal de salida / meta, o **Spoke** para un portal parcial adicional.
+2. Elige **Placa C5** o haz clic en **Detección automática**.
+3. Deja la placa en **Detección automática** o selecciona **Seeed Studio XIAO ESP32-C5**. Para un Hub, elige el modo de conexión. Para un Spoke, elige una etiqueta de portal de `T1` a `T6`.
 
-### Flash via USB
+### Flashear por USB
 
-Click **Flash to USB**, select the USB serial port in the browser prompt, and click **Connect**. Flashing finishes in about 20 seconds without holding the `BOOT` button.
+Haz clic en **Flashear por USB**, selecciona el puerto serie USB en la ventana del navegador y haz clic en **Conectar**. El proceso termina en unos 20 segundos sin mantener pulsado el botón `BOOT`.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -72,19 +72,19 @@ Click **Flash to USB**, select the USB serial port in the browser prompt, and cl
 {{< board-only id="waveshare_c5_zero" >}}
 {{% steps %}}
 
-### Open Flasher
+### Abrir el flasheador
 
-Click **Open Firmware Flasher** above to launch the firmware wizard.
+Haz clic en **Abrir Flasheador de Firmware** arriba para iniciar el asistente de firmware.
 
-### Select Role and Antenna
+### Seleccionar rol y antena
 
-1. Pick **Hub** for your main Start / Finish timer, or **Spoke** for an extra split gate.
-2. Pick **C5 Board** or click **Auto-detect**.
-3. Leave the board on **Auto-detect** or select **Waveshare ESP32-C5-Zero**, choose your Hub connection mode or Spoke label, and set **5.8 GHz antenna** to **Onboard ceramic** or **External U.FL / IPEX** to match your physical antenna.
+1. Elige **Hub** para tu timer principal de salida / meta, o **Spoke** para un portal parcial adicional.
+2. Elige **Placa C5** o haz clic en **Detección automática**.
+3. Deja la placa en **Detección automática** o selecciona **Waveshare ESP32-C5-Zero**, elige el modo de conexión del Hub o la etiqueta del Spoke, y ajusta la **antena de 5.8 GHz** en **Cerámica integrada** o **U.FL / IPEX externa** según tu antena física.
 
-### Flash via USB
+### Flashear por USB
 
-Click **Flash to USB**, select the USB serial port in the browser prompt, and click **Connect**. Flashing finishes in about 20 seconds without holding the `BOOT` button.
+Haz clic en **Flashear por USB**, selecciona el puerto serie USB en la ventana del navegador y haz clic en **Conectar**. El proceso termina en unos 20 segundos sin mantener pulsado el botón `BOOT`.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -92,19 +92,19 @@ Click **Flash to USB**, select the USB serial port in the browser prompt, and cl
 {{< board-only id="waveshare_c5_mini_kit" >}}
 {{% steps %}}
 
-### Open Flasher
+### Abrir el flasheador
 
-Click **Open Firmware Flasher** above to launch the firmware wizard.
+Haz clic en **Abrir Flasheador de Firmware** arriba para iniciar el asistente de firmware.
 
-### Select Role and Connection
+### Seleccionar rol y conexión
 
-1. Pick **Hub** for your main Start / Finish timer, or **Spoke** for an extra split gate.
-2. Pick **C5 Board** or click **Auto-detect**.
-3. Leave the board on **Auto-detect** or select **Waveshare ESP32-C5-MINI-KIT**, then choose your Hub connection mode or Spoke label. Both PCB-antenna and `-U` external-antenna models use the same firmware.
+1. Elige **Hub** para tu timer principal de salida / meta, o **Spoke** para un portal parcial adicional.
+2. Elige **Placa C5** o haz clic en **Detección automática**.
+3. Deja la placa en **Detección automática** o selecciona **Waveshare ESP32-C5-MINI-KIT**, y elige el modo de conexión del Hub o la etiqueta del Spoke. Tanto el modelo con antena PCB como el modelo `-U` con antena externa usan el mismo firmware.
 
-### Flash via USB
+### Flashear por USB
 
-Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the browser prompt, and click **Connect**. Flashing finishes in about 20 seconds without holding the `BOOT` button.
+Haz clic en **Flashear por USB**, selecciona el puerto `USB JTAG/serial debug unit` en la ventana del navegador y haz clic en **Conectar**. El proceso termina en unos 20 segundos sin mantener pulsado el botón `BOOT`.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -112,19 +112,19 @@ Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the brow
 {{< board-only id="waveshare_c5_pico" >}}
 {{% steps %}}
 
-### Open Flasher
+### Abrir el flasheador
 
-Click **Open Firmware Flasher** above to launch the firmware wizard.
+Haz clic en **Abrir Flasheador de Firmware** arriba para iniciar el asistente de firmware.
 
-### Select Role and Connection
+### Seleccionar rol y conexión
 
-1. Pick **Hub** for your main Start / Finish timer, or **Spoke** for an extra split gate.
-2. Pick **C5 Board** or click **Auto-detect**.
-3. Leave the board on **Auto-detect** or select **Waveshare ESP32-C5-Pico**, then choose your Hub connection mode or Spoke label. Both PCB-antenna and `-U` external-antenna models use the same firmware.
+1. Elige **Hub** para tu timer principal de salida / meta, o **Spoke** para un portal parcial adicional.
+2. Elige **Placa C5** o haz clic en **Detección automática**.
+3. Deja la placa en **Detección automática** o selecciona **Waveshare ESP32-C5-Pico**, y elige el modo de conexión del Hub o la etiqueta del Spoke. Tanto el modelo con antena PCB como el modelo `-U` con antena externa usan el mismo firmware.
 
-### Flash via USB
+### Flashear por USB
 
-Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the browser prompt, and click **Connect**. Flashing finishes in about 20 seconds without holding the `BOOT` button.
+Haz clic en **Flashear por USB**, selecciona el puerto `USB JTAG/serial debug unit` en la ventana del navegador y haz clic en **Conectar**. El proceso termina en unos 20 segundos sin mantener pulsado el botón `BOOT`.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -132,19 +132,19 @@ Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the brow
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 {{% steps %}}
 
-### Open Flasher
+### Abrir el flasheador
 
-Plug your USB-C data cable into the **`USB`** port next to **`RST`** (leave `UART` unplugged), then click **Open Firmware Flasher** above.
+Conecta tu cable de datos USB-C al puerto **`USB`** situado junto a **`RST`** (deja `UART` desconectado) y haz clic en **Abrir Flasheador de Firmware** arriba.
 
-### Select Role and Connection
+### Seleccionar rol y conexión
 
-1. Pick **Hub** for your main Start / Finish timer, or **Spoke** for an extra split gate.
-2. Pick **C5 Board** or click **Auto-detect**.
-3. Leave the board on **Auto-detect** or select **Waveshare ESP32-C5-WIFI6-KIT**, then choose your Hub connection mode or Spoke label. Both PCB-antenna and `-U` external-antenna models use the same firmware.
+1. Elige **Hub** para tu timer principal de salida / meta, o **Spoke** para un portal parcial adicional.
+2. Elige **Placa C5** o haz clic en **Detección automática**.
+3. Deja la placa en **Detección automática** o selecciona **Waveshare ESP32-C5-WIFI6-KIT**, y elige el modo de conexión del Hub o la etiqueta del Spoke. Tanto el modelo con antena PCB como el modelo `-U` con antena externa usan el mismo firmware.
 
-### Flash via USB
+### Flashear por USB
 
-Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the browser prompt, and click **Connect**. Flashing finishes in about 20 seconds without holding the `BOOT` button.
+Haz clic en **Flashear por USB**, selecciona el puerto `USB JTAG/serial debug unit` en la ventana del navegador y haz clic en **Conectar**. El proceso termina en unos 20 segundos sin mantener pulsado el botón `BOOT`.
 
 {{% /steps %}}
 {{< /board-only >}}
@@ -152,32 +152,32 @@ Click **Flash to USB**, select the `USB JTAG/serial debug unit` port in the brow
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
 {{% steps %}}
 
-### Open Flasher
+### Abrir el flasheador
 
-Plug your USB-C data cable into the top **`USB & Power`** port on your Waveshare ESP32-P4-NANO-WIFI6-DB, then click **Open Firmware Flasher** above.
+Conecta tu cable de datos USB-C al puerto superior **`USB & Power`** de tu Waveshare ESP32-P4-NANO-WIFI6-DB y haz clic en **Abrir Flasheador de Firmware** arriba.
 
-### Select Role and Hub Link
+### Seleccionar rol y enlace del Hub
 
-1. Pick **Hub** for your main Start / Finish timer, or **Spoke** for an extra split gate.
-2. Pick **P4 + C5 Board** or click **Auto-detect**.
-3. Leave the board on **Auto-detect** or select **Waveshare ESP32-P4-NANO-WIFI6-DB**. For a Hub, choose **Ethernet** for PoE gates, or pick another connection mode.
+1. Elige **Hub** para tu timer principal de salida / meta, o **Spoke** para un portal parcial adicional.
+2. Elige **Placa P4 + C5** o haz clic en **Detección automática**.
+3. Deja la placa en **Detección automática** o selecciona **Waveshare ESP32-P4-NANO-WIFI6-DB**. Para un Hub, elige **Ethernet** para portales PoE, o selecciona otro modo de conexión.
 
-### Flash via USB and Wait for Coprocessor Sync
+### Flashear por USB y esperar la sincronización del coprocesador
 
-Click **Flash to USB**, select the `USB Single Serial` port in the browser prompt, and click **Connect**. Keep USB-C plugged in for 10 to 15 seconds after the write finishes so the board can update its onboard `ESP32-C5` radio automatically.
+Haz clic en **Flashear por USB**, selecciona el puerto `USB Single Serial` en la ventana del navegador y haz clic en **Conectar**. Mantén el cable USB-C conectado de 10 a 15 segundos tras finalizar la escritura para que la placa actualice automáticamente su radio `ESP32-C5` integrada.
 
 {{% /steps %}}
 {{< /board-only >}}
 
-## Wi-Fi Hub Settings
+## Ajustes de Hub Wi-Fi
 
-When you choose **Create Hotspot** or **Join Wi-Fi Network** for a Hub, Step 3 shows two Wi-Fi fields written directly into the firmware:
+Si eliges **Crear punto de acceso** o **Unirse a red Wi-Fi** para un Hub, el Paso 3 muestra dos campos Wi-Fi que se graban directamente en el firmware:
 
-| Option | Wi-Fi Network ID | Wi-Fi Network Password |
+| Opción | Nombre de red Wi-Fi | Contraseña de red Wi-Fi |
 | :--- | :--- | :--- |
-| **Create Hotspot** | Pre-filled hotspot name (`SlapRF-H1-xxxx`, up to `32` characters). Edit it if you want a custom hotspot name. | Optional WPA2 password (`8` to `39` characters), or leave blank for an open hotspot. Only one client can connect at a time. |
-| **Join Wi-Fi Network** | Required `2.4 GHz` router network name (`32` characters max). In the desktop app, click the dropdown arrow to pick from nearby `2.4 GHz` Wi-Fi networks, or type the name directly. | WPA2 password (`8` to `39` characters) for the `2.4 GHz` router, or leave blank if the network is open. |
+| **Crear punto de acceso** | Nombre predefinido (`SlapRF-H1-xxxx`, hasta `32` caracteres). Edítalo si quieres un nombre personalizado. | Contraseña WPA2 opcional (`8` a `39` caracteres), o déjalo vacío para una red abierta. Solo admite un cliente conectado a la vez. |
+| **Unirse a red Wi-Fi** | Nombre obligatorio de la red del router de `2.4 GHz` (`32` caracteres máx.). En la app de escritorio, usa la flecha desplegable para elegir una red Wi-Fi cercana de `2.4 GHz`, o escríbelo manualmente. | Contraseña WPA2 (`8` a `39` caracteres) del router de `2.4 GHz`, o déjalo vacío si la red es abierta. |
 
-## LED Reference
+## Referencia de LEDs
 
-After flashing finishes, your board reboots automatically and indicates its role and link status on the onboard LED. Open [Status LED Patterns](../status-leds/) to check live LED animations and status patterns for your board.
+Al terminar el flasheo, la placa se reinicia automáticamente e indica su rol y estado de enlace mediante el LED integrado. Abre [Patrones de LED de estado](../status-leds/) para consultar las animaciones en vivo y códigos de estado de tu placa.

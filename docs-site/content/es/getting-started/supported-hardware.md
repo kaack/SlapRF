@@ -1,48 +1,48 @@
 ---
-title: Supported Hardware
+title: Hardware compatible
 weight: 3
 ---
 
-SlapRF lets you build gate timers from off-the-shelf `ESP32-C5` and `ESP32-P4` boards, or connect directly to existing FPVGate, RotorHazard, and ImmersionRC LapRF hardware.
+SlapRF te permite armar timers de portal con placas comerciales `ESP32-C5` y `ESP32-P4`, o conectarte directamente a hardware existente de FPVGate, RotorHazard e ImmersionRC LapRF.
 
-## DIY Gate Timers
+## Timers de portal DIY
 
-Every board below uses an `ESP32-C5` `5.8 GHz` radio, either standalone or built in as a coprocessor on the `ESP32-P4-NANO-WIFI6-DB`. All boards run the same timing engine and wireless Spoke link, so you can mix any of them on the same track.
+Todas las placas siguientes utilizan una radio `ESP32-C5` de `5.8 GHz`, ya sea de forma independiente o integrada como coprocesador en la placa `ESP32-P4-NANO-WIFI6-DB`. Todas ejecutan el mismo motor de cronometraje y enlace inalámbrico Spoke, por lo que puedes combinar cualquiera de ellas en la misma pista.
 
-| Timer Board | BLE | Wi-Fi | USB | PoE | Spoke | Notes |
+| Placa de timer | BLE | Wi-Fi | USB | PoE | Spoke | Notas |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Recommended wireless starter board (\$6.90). Thumb-sized with included antenna and yellow LED. |
-| [Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Recommended wired PoE bundle (\$25 - \$29). Includes an onboard `ESP32-C5` coprocessor, RJ45 Ethernet, snap-on PoE module, and antenna. |
-| [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Compact board (\$6.99) with built-in ceramic antenna, external antenna socket, and RGB LED. |
-| [Waveshare ESP32-C5-MINI-KIT](https://www.waveshare.com/esp32-c5-mini-kit.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Compact board (\$7.99 - \$13.79) available with built-in or external antenna and RGB LED. |
-| [Waveshare ESP32-C5-Pico](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Full-size board (\$9.99 - \$14.99) with spaced buttons, built-in or external antenna, and RGB LED. |
-| [Waveshare ESP32-C5-WIFI6-KIT](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Larger dual-`USB-C` board (\$11.99) with built-in or external antenna and RGB LED. |
+| [Seeed XIAO ESP32-C5](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Placa inalámbrica inicial recomendada (\$6.90). Tamaño miniatura con antena incluida y LED amarillo. |
+| [Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | Kit PoE por cable recomendado (\$25 - \$29). Incluye coprocesador `ESP32-C5` integrado, Ethernet RJ45, módulo PoE acoplable y antena. |
+| [Waveshare ESP32-C5-Zero](https://www.waveshare.com/esp32-c5-zero.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Placa compacta (\$6.99) con antena cerámica integrada, conector para antena externa y LED RGB. |
+| [Waveshare ESP32-C5-MINI-KIT](https://www.waveshare.com/esp32-c5-mini-kit.htm) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Placa compacta (\$7.99 - \$13.79) disponible con antena integrada o externa y LED RGB. |
+| [Waveshare ESP32-C5-Pico](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Placa de tamaño completo (\$9.99 - \$14.99) con botones espaciados, antena integrada o externa y LED RGB. |
+| [Waveshare ESP32-C5-WIFI6-KIT](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455) | {{< yes >}} | {{< unverified >}} | {{< yes >}} | {{< no >}} | {{< yes >}} | Placa de mayor tamaño con doble `USB-C` (\$11.99), antena integrada o externa y LED RGB. |
 
 > [!TIP]
-> Not sure which board or antenna to buy? See [Board & Antenna Selection](../../hardware/board-and-antenna-selection/) to compare indoor and outdoor setups.
+> ¿No sabes qué placa o antena comprar? Consulta [Selección de placa y antena](../../hardware/board-and-antenna-selection/) para comparar configuraciones de interior y exterior.
 
-### Gate Timer Board Comparison
+### Comparativa de placas de timer
 
-| Feature | XIAO C5 | P4-NANO-WIFI6-DB | C5-Zero | C5-MINI-KIT | C5-Pico | C5-WIFI6-KIT |
+| Característica | XIAO C5 | P4-NANO-WIFI6-DB | C5-Zero | C5-MINI-KIT | C5-Pico | C5-WIFI6-KIT |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Chipset | `ESP32-C5` | `ESP32-P4` + `C5` | `ESP32-C5` | `ESP32-C5` | `ESP32-C5` | `ESP32-C5` |
-| Antenna | `U.FL` (inc.) | `IPEX-4` (inc.) | Ceramic + `IPEX-1` | PCB or `IPEX-4` | PCB or `IPEX-4` | PCB or `U.FL` |
-| Indicators | Yellow LED | Red Power + RJ45 | RGB LED | RGB LED | RGB LED | RGB LED |
-| Power Input | `5 V` USB-C | `5 V` USB-C or PoE | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C |
-| Wired Ports | `USB-C` | `USB-C` + `RJ45` | `USB-C` | `USB-C` | `USB-C` | Dual `USB-C` |
+| Antena | `U.FL` (incl.) | `IPEX-4` (incl.) | Cerámica + `IPEX-1` | PCB o `IPEX-4` | PCB o `IPEX-4` | PCB o `U.FL` |
+| Indicadores | LED amarillo | Alimentación rojo + RJ45 | LED RGB | LED RGB | LED RGB | LED RGB |
+| Alimentación | `5 V` USB-C | `5 V` USB-C o PoE | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C | `5 V` USB-C |
+| Puertos por cable | `USB-C` | `USB-C` + `RJ45` | `USB-C` | `USB-C` | `USB-C` | Doble `USB-C` |
 
-## Third-Party Timing Systems
+## Sistemas de cronometraje de terceros
 
-SlapRF also connects directly to existing club timing hardware without changing your timer firmware. See [Third-Party Timers](../../journeys/third-party-timers/) for connection steps.
+SlapRF también se conecta directamente a sistemas de cronometraje existentes en clubes sin modificar el firmware de tus timers. Consulta [Timers de terceros](../../journeys/third-party-timers/) para ver los pasos de conexión.
 
-| Timing System | Status | Multi-Gate Splits | Max Pilots | Host Transport | Notes |
+| Sistema de cronometraje | Estado | Parciales multiportal | Máx. pilotos | Conexión con el host | Notas |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| RotorHazard | {{< yes >}} | {{< yes >}} | Up to 8 | USB Serial or Wi-Fi / Ethernet | Streams live RSSI and pass events from RotorHazard servers or serial nodes. |
-| ImmersionRC LapRF 8-Way | {{< yes >}} | {{< unverified >}} | 8 | Ethernet or USB | Connects directly to LapRF 8-Way units for Practice and Races. |
-| [FPVGate](https://fpvgate.xyz/shop) | {{< unverified >}} | {{< unverified >}} | 1 or 8 | Wi-Fi / LAN, USB Net, or USB Serial | Supports [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), and [C5MK Standalone](https://fpvgate.xyz/c5.html). |
+| RotorHazard | {{< yes >}} | {{< yes >}} | Hasta 8 | USB Serie o Wi-Fi / Ethernet | Transmite RSSI en vivo y eventos de pase desde servidores o nodos serie de RotorHazard. |
+| ImmersionRC LapRF 8-Way | {{< yes >}} | {{< unverified >}} | 8 | Ethernet o USB | Se conecta directamente a unidades LapRF 8-Way para sesiones de práctica y carreras. |
+| [FPVGate](https://fpvgate.xyz/shop) | {{< unverified >}} | {{< unverified >}} | 1 u 8 | Wi-Fi / LAN, USB Net o USB Serie | Compatible con [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO) y [C5MK Standalone](https://fpvgate.xyz/c5.html). |
 
-<div class="doc-status-legend not-prose" aria-label="Hardware support legend">
-  <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
-  <span class="doc-status-legend-item">{{< unverified >}} <span>Built, pending physical verification</span></span>
-  <span class="doc-status-legend-item">{{< no >}} <span>Not supported</span></span>
+<div class="doc-status-legend not-prose" aria-label="Leyenda de compatibilidad de hardware">
+  <span class="doc-status-legend-item">{{< yes >}} <span>Verificado en hardware físico</span></span>
+  <span class="doc-status-legend-item">{{< unverified >}} <span>Implementado, pendiente de verificación física</span></span>
+  <span class="doc-status-legend-item">{{< no >}} <span>No compatible</span></span>
 </div>

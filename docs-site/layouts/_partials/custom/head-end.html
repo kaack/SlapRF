@@ -1,4 +1,7 @@
 {{- $fwBase := cond hugo.IsServer ("firmware" | relURL) "/firmware" -}}
+{{- range .AllTranslations -}}
+<link rel="alternate" hreflang="{{ .Language.Lang }}" href="{{ .RelPermalink }}" />
+{{- end -}}
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link
@@ -43,12 +46,23 @@
       } catch (_) {}
       if (targetLang && targetLang !== curDocLang && (savedPref === targetLang || !sameDocsReferrer)) {
         var alt = document.querySelector('link[rel="alternate"][hreflang="' + targetLang + '"]');
-        var dest = alt ? alt.getAttribute("href") : "";
-        if (!dest && curDocLang === "en" && targetLang === "es" && location.pathname.indexOf("/docs/") === 0 && location.pathname.indexOf("/docs/es/") !== 0) {
-          dest = "/docs/es/" + location.pathname.slice("/docs/".length) + location.search + location.hash;
+        var destPath = alt ? alt.getAttribute("href") : "";
+        if (!destPath) {
+          if (curDocLang === "en" && targetLang === "es" && location.pathname.indexOf("/docs/") === 0 && location.pathname.indexOf("/docs/es/") !== 0) {
+            destPath = "/docs/es/" + location.pathname.slice("/docs/".length);
+          } else if (curDocLang === "es" && targetLang === "en" && location.pathname.indexOf("/docs/es/") === 0) {
+            destPath = "/docs/" + location.pathname.slice("/docs/es/".length);
+          }
         }
-        if (dest) {
-          location.replace(dest);
+        if (destPath) {
+          var cleanSearch = location.search;
+          if (qLang) {
+            var sp = new URLSearchParams(location.search);
+            sp.delete("lang");
+            var qs = sp.toString();
+            cleanSearch = qs ? ("?" + qs) : "";
+          }
+          location.replace(destPath + cleanSearch + location.hash);
         }
       }
       document.addEventListener("click", function (ev) {

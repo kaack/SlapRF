@@ -1,53 +1,53 @@
 ---
-title: Multi-Gate Section Splits
-linkTitle: Multi-Gate Splits
+title: Parciales de sector con múltiples portales
+linkTitle: Parciales multi-portal
 weight: 2
 ---
 
-A single gate measures total lap time. Adding wireless Spoke timers around the track breaks each lap into section splits so you can see exactly where you gain or lose time.
+Un solo portal mide el tiempo total por vuelta. Añadir timers Spoke inalámbricos a lo largo de la pista divide cada vuelta en parciales de sector para ver con exactitud dónde ganas o pierdes tiempo.
 
-## How Splits Work
+## Cómo funcionan los parciales
 
-When timers sit at sequential gates along the course, SlapRF times each section independently before closing the full lap at Start / Finish:
+Cuando colocas timers en portales secuenciales del circuito, SlapRF cronometra cada tramo de forma independiente antes de cerrar la vuelta completa en Salida / Meta:
 
-| Track Segment | Recorded Split |
+| Tramo de pista | Parcial registrado |
 | :--- | :--- |
-| Start / Finish -> Gate 2 | Section 1 (`S1`) |
-| Gate 2 -> Gate 3 | Section 2 (`S2`) |
-| Last Gate -> Start / Finish | Final section + completed lap time |
+| Salida / Meta -> Portal 2 | Sector 1 (`S1`) |
+| Portal 2 -> Portal 3 | Sector 2 (`S2`) |
+| Último portal -> Salida / Meta | Sector final + tiempo de vuelta completa |
 
-Each Spoke streams its 5.8 GHz signal samples back to the Hub over 2.4 GHz wireless while the Hub keeps every Spoke clock synchronized.
+Cada Spoke envía sus muestras de señal de `5.8 GHz` al Hub mediante enlace inalámbrico de `2.4 GHz`, mientras el Hub mantiene sincronizado el reloj de todos los Spokes.
 
-## Track Setup
+## Configuración de pista
 
 {{% steps %}}
 
-### Flash Spokes
+### Flashear los Spokes
 
-Use the [Firmware Flasher](../../hardware/flashing) or the built-in **Flasher** in the app to give each Spoke board a unique label from `T1` to `T6` on the same firmware version as your Hub. Spokes run the same universal firmware across every Hub mode.
+Usa el [Flasheador de firmware](/docs/es/hardware/flashing/) o el **Flasheador** integrado en la aplicación para asignar a cada placa Spoke una etiqueta única de `T1` a `T6` con la misma versión de firmware que tu Hub. Los Spokes usan el mismo firmware universal en todos los modos del Hub.
 
-### Place Timers
+### Colocar los timers
 
-In Bluetooth, Wi-Fi, or PoE mode, place your Hub at Start / Finish and place Spokes at split gates around the track. In USB mode, keep the Hub plugged into your computer or phone at the bench, place `T1` at Start / Finish, and place extra Spokes at split gates. Raising a bench Hub onto a table or crate off damp grass improves wireless range.
+En modo Bluetooth, Wi-Fi o PoE, coloca el Hub en el portal de Salida / Meta y distribuye los Spokes en los portales parciales del trazado. En modo USB, deja el Hub conectado a tu ordenador o teléfono en la mesa, coloca `T1` en Salida / Meta y ubica los demás Spokes en los portales parciales. Elevar el Hub sobre una mesa o caja lejos del césped húmedo mejora el alcance inalámbrico.
 
-### Set Gate Order
+### Definir el orden de portales
 
-Open **Network** to confirm your Hub and powered Spokes report `Online`. Open **Practice** or **Races**, go to the **Track** tab, drag your active timers onto the track line in flight order, and click the checkered flag under your Start / Finish gate. Each session and race saves its own gate order independently.
+Abre **Red** para confirmar que el Hub y los Spokes encendidos aparecen `En línea`. Abre **Práctica** o **Carrera**, entra en la pestaña **Pista**, arrastra los timers activos a la línea de pista en orden de vuelo y haz clic en la bandera a cuadros bajo tu portal de Salida / Meta. Cada sesión de práctica y cada carrera guardan su propio orden de portales de forma independiente.
 
-### Start Flying
+### Empezar a volar
 
-Tap **Start** in your **Practice** session:
-- **In AI mode**: Fly right away through all gates with no per-gate calibration. See [AI Detection & Training](../ai-crossing-detection).
-- **In DSP mode**: Fly 2 to 3 complete laps through every gate. Open **Signals**, select any timer chip, and drag its **Enter** and **Exit** pills or tap **Calibrate**.
+Toca **Iniciar** en tu sesión de **Práctica**:
+- **En modo IA**: vuela de inmediato por todos los portales sin calibrar cada portal. Consulta [Detección y entrenamiento IA](/docs/es/journeys/ai-crossing-detection/).
+- **En modo DSP**: vuela 2 o 3 vueltas completas pasando por todos los portales. Abre **Señales**, selecciona el chip de cualquier timer y arrastra sus controles de **Entrada** y **Salida** o toca **Calibrar**.
 
 {{% /steps %}}
 
-## Reading Split Data
+## Lectura de parciales
 
-After flying a pack, open the **Laps** and **Trends** tabs in Practice to inspect your splits:
+Tras volar una batería, abre las pestañas **Vueltas** y **Tendencias** en Práctica para analizar tus parciales:
 
-| View | What It Shows |
+| Vista | Qué muestra |
 | :--- | :--- |
-| Lap Table | Side-by-side section splits for every lap alongside your Theoretical Best Lap. |
-| Section Consistency | Per-section variance charts showing which obstacle or turn costs the most time across a pack. |
-| Per-Gate Fine-Tune | Select an individual timer chip in **Signals** to adjust one tight or fast gate without changing the rest of the track. |
+| Tabla de vueltas | Parciales de sector comparados en cada vuelta junto a tu mejor vuelta teórica. |
+| Consistencia por sector | Gráficos de variación por tramo que muestran qué obstáculo o giro cuesta más tiempo durante una tanda. |
+| Ajuste fino por portal | Selecciona el chip de un timer individual en **Señales** para ajustar un portal cerrado o rápido sin alterar el resto de la pista. |

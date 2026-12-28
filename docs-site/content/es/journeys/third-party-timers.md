@@ -1,125 +1,125 @@
 ---
-title: Third-Party Timers (FPVGate, RotorHazard & LapRF)
-linkTitle: Third-Party Timers
+title: Timers de terceros (FPVGate, RotorHazard y LapRF)
+linkTitle: Timers de terceros
 weight: 6
 aliases:
-  - /journeys/external-timers/
+  - /es/journeys/external-timers/
 ---
 
-Connect the SlapRF App to FPVGate, RotorHazard, or ImmersionRC LapRF 8-Way timers over Wi-Fi, Ethernet, or USB without changing your existing timer firmware.
+Conecta la aplicación SlapRF a timers FPVGate, RotorHazard o ImmersionRC LapRF 8-Way por Wi-Fi, Ethernet o USB manteniendo el firmware actual de tu timer.
 
-## Choose Your Mode
+## Elegir tu modo
 
-Open **Network** in the SlapRF app and select your hardware from the **Timing system** dropdown:
+Abre **Red** en la aplicación SlapRF y selecciona tu hardware en el desplegable **Sistema de cronometraje**:
 
-| Dropdown Option | Connection | Hardware & When to Choose It |
+| Opción del desplegable | Conexión | Hardware y cuándo elegirlo |
 | :--- | :--- | :--- |
-| **FPVGate (Network)** | Wi-Fi or Ethernet | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY S3 timer over Wi-Fi or Ethernet on any platform. |
-| **FPVGate (USB Net)** | S3 USB-C (`RNDIS`) | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY S3 timer plugged into Windows or Linux via the **S3** USB-C port. |
-| **FPVGate (USB Serial)** | USB serial | [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) receiver board plugged into a computer or Android phone over USB-C without an S3 board. |
-| **RotorHazard (Network)** | Wi-Fi or Ethernet | Complete RotorHazard server on the local network. |
-| **RotorHazard (USB)** | USB serial | Standalone RotorHazard node board plugged directly into USB with no Raspberry Pi. |
-| **LapRF 8-Way (Network)** | Ethernet LAN | ImmersionRC LapRF 8-Way unit plugged into a field router or network switch. |
-| **LapRF 8-Way (USB)** | USB serial | ImmersionRC LapRF 8-Way unit plugged directly into your phone or computer over USB. |
+| **FPVGate (Network)** | Wi-Fi o Ethernet | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO) o timer DIY S3 por Wi-Fi o Ethernet en cualquier plataforma. |
+| **FPVGate (USB Net)** | USB-C del S3 (`RNDIS`) | [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO) o timer DIY S3 conectado a Windows o Linux por el puerto USB-C **S3**. |
+| **FPVGate (USB Serial)** | USB serie | Placa receptora [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) conectada a un ordenador o teléfono Android por USB-C sin placa S3. |
+| **RotorHazard (Network)** | Wi-Fi o Ethernet | Servidor RotorHazard completo en la red local. |
+| **RotorHazard (USB)** | USB serie | Placa de nodos RotorHazard autónoma conectada directamente por USB sin Raspberry Pi. |
+| **LapRF 8-Way (Network)** | LAN Ethernet | Unidad ImmersionRC LapRF 8-Way conectada a un router de pista o switch de red. |
+| **LapRF 8-Way (USB)** | USB serie | Unidad ImmersionRC LapRF 8-Way conectada directamente a tu teléfono u ordenador por USB. |
 
 > [!NOTE]
-> While a timer is connected, the **Timing system** dropdown locks to prevent accidental mode switches mid-session. Click **Disconnect** next to the dropdown to switch timing systems.
+> Mientras haya un timer conectado, el desplegable **Sistema de cronometraje** se bloquea para evitar cambios accidentales a mitad de sesión. Haz clic en **Desconectar** junto al desplegable para cambiar de sistema.
 
-## FPVGate Setup
+## Configuración de FPVGate
 
 {{< tabs >}}
-  {{< tab name="FPVGate (Network)" >}}
+  {{< tab name="FPVGate (Red)" >}}
   ### FPVGate (Network)
 
-  Use **FPVGate (Network)** to connect [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), and DIY FPVGate S3 timers over Wi-Fi or Ethernet on Windows, macOS, Linux, iOS, or Android. SlapRF connects directly to the timer's `/api/rh/*` HTTP + Server-Sent Events (SSE) interface with no RotorHazard server required.
+  Usa **FPVGate (Network)** para conectar timers [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO) y FPVGate S3 DIY por Wi-Fi o Ethernet en Windows, macOS, Linux, iOS o Android. SlapRF conecta directamente con la interfaz HTTP + Server-Sent Events (SSE) `/api/rh/*` del timer sin requerir un servidor RotorHazard.
 
-  1. Connect your host device to the timer network using one of three options:
-     - **Timer Wi-Fi AP**: Join the timer's Wi-Fi network (`FPVGate_xxxx`) from your laptop, phone, or tablet. The timer listens at `192.168.4.1`. You can power the timer from a USB power bank or battery while timing over Wi-Fi.
-     - **Field Wi-Fi LAN**: Join your FPVGate timer(s) to a shared field Wi-Fi router in Station mode so you can connect multiple timers at once for section splits (`192.168.1.x`).
-     - **Ethernet (`S3-ETH`)**: Connect a `Waveshare ESP32-S3-ETH` timer to your LAN switch or computer Ethernet port. With a router, the timer receives a DHCP address (`192.168.x.x`). On a direct Ethernet cable or unmanaged PoE switch with no DHCP server, the timer self-assigns a **`169.254.x.x`** Link-Local Auto-IP address (or `192.168.8.1` fallback) and answers `fpvgate.local` mDNS.
-  2. Open **Network** and select **FPVGate (Network)** in **Timing system**.
-  3. Click **Discover** to scan `192.168.4.1`, `192.168.8.1`, `fpvgate.local`, `169.254.x.x` link-local Ethernet, and your local LAN subnet automatically, or enter the timer IP address and click **Connect**.
-  4. Verify the timer card displays `10-bit C5 · 8 nodes` (for [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO)) or `RX5808 · 1 node`, `Synced` microsecond clock offset, and live `0`-`255` RSSI bars (`20 Hz` peak-held stream).
-  5. Optional: Toggle **Timer LED/Audio** on the timer card to mirror SlapRF race starts and stops to the timer's built-in WS2812 LEDs, speaker, and LCD.
+  1. Conecta tu dispositivo a la red del timer mediante una de estas tres opciones:
+     - **Punto de acceso Wi-Fi del timer**: únete a la red Wi-Fi del timer (`FPVGate_xxxx`) desde tu portátil, teléfono o tablet. El timer escucha en `192.168.4.1`. Puedes alimentarlo con una batería externa USB mientras cronometras por Wi-Fi.
+     - **Red Wi-Fi de pista**: conecta uno o varios timers FPVGate en modo estación a un router Wi-Fi compartido en pista para enlazar varios portales y medir parciales (`192.168.1.x`).
+     - **Ethernet (`S3-ETH`)**: conecta un timer `Waveshare ESP32-S3-ETH` a tu switch LAN o al puerto Ethernet del ordenador. Con router, el timer recibe una dirección DHCP (`192.168.x.x`). Con cable directo o switch PoE sin DHCP, el timer se asigna automáticamente una dirección Link-Local **`169.254.x.x`** (o `192.168.8.1` de respaldo) y responde por mDNS en `fpvgate.local`.
+  2. Abre **Red** y selecciona **FPVGate (Network)** en **Sistema de cronometraje**.
+  3. Haz clic en **Descubrir** para escanear `192.168.4.1`, `192.168.8.1`, `fpvgate.local`, enlaces Ethernet `169.254.x.x` y tu subred LAN automáticamente, o escribe la dirección IP del timer y haz clic en **Conectar**.
+  4. Verifica que la tarjeta del timer muestre `10-bit C5 · 8 nodes` (para [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO)) o `RX5808 · 1 node`, estado de reloj `Sincronizado` en microsegundos y barras RSSI en vivo de `0` a `255` (`20 Hz` con retención de pico).
+  5. Opcional: activa **LED/Audio del timer** en la tarjeta para reflejar las salidas y paradas de carrera de SlapRF en los LEDs WS2812, el altavoz y la pantalla LCD del timer.
   {{< /tab >}}
   {{< tab name="FPVGate (USB Net)" >}}
   ### FPVGate (USB Net)
 
-  Use **FPVGate (USB Net)** when plugging a USB-C data cable into the **S3** USB-C port on an [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO), or DIY FPVGate S3 timer on **Windows** or **Linux**. The S3 firmware exposes a USB Ethernet (`RNDIS`) interface automatically, so you do not need to enter an IP address.
+  Usa **FPVGate (USB Net)** al conectar un cable de datos USB-C al puerto USB-C **S3** de un timer [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO), [Novacore AIO](https://fpvgate.xyz/shop?id=FPVGate-AIO) o FPVGate S3 DIY en **Windows** o **Linux**. El firmware S3 expone una interfaz USB Ethernet (`RNDIS`) automáticamente, por lo que no necesitas introducir ninguna dirección IP.
 
-  1. Plug a USB-C data cable into the **S3** USB-C port on the timer and connect it to your Windows or Linux computer.
-  2. Open **Network** and select **FPVGate (USB Net)** in **Timing system**.
-  3. Click **Connect USB**.
-  4. Verify the timer card displays `USB Net`, `10-bit C5 · 8 nodes` (or `RX5808 · 1 node`), `Synced` microsecond clock offset, and live `0`-`255` RSSI bars.
+  1. Conecta un cable de datos USB-C al puerto USB-C **S3** del timer y enchúfalo a tu ordenador con Windows o Linux.
+  2. Abre **Red** y selecciona **FPVGate (USB Net)** en **Sistema de cronometraje**.
+  3. Haz clic en **Conectar USB**.
+  4. Verifica que la tarjeta muestre `USB Net`, `10-bit C5 · 8 nodes` (o `RX5808 · 1 node`), reloj `Sincronizado` y barras RSSI en vivo de `0` a `255`.
 
   > [!NOTE]
-  > macOS, iOS, and Android do not include built-in drivers for S3 USB `RNDIS` networking. On those platforms, power the timer via USB if desired, join its Wi-Fi network (`FPVGate_xxxx`), and select **FPVGate (Network)** instead.
+  > macOS, iOS y Android no incluyen controladores integrados para redes USB `RNDIS` del S3. En esas plataformas, alimenta el timer por USB si lo deseas, únete a su red Wi-Fi (`FPVGate_xxxx`) y selecciona **FPVGate (Network)**.
   {{< /tab >}}
   {{< tab name="FPVGate (USB Serial)" >}}
   ### FPVGate (USB Serial)
 
-  Use **FPVGate (USB Serial)** when connecting directly to an [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) ([XIAO C5](https://fpvgate.xyz/shop?id=SeedStudio+XIAO+C5)) receiver board (or the **C5** USB-C port on an [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO) running NodeMode firmware) over binary serial `API 36`.
+  Usa **FPVGate (USB Serial)** al conectar directamente una placa receptora [FPVGate C5MK Standalone](https://fpvgate.xyz/c5.html) ([XIAO C5](https://fpvgate.xyz/shop?id=SeedStudio+XIAO+C5)) (o el puerto USB-C **C5** de un [FPVGate C5MK AIO](https://fpvgate.xyz/shop?id=FPVGate+C5MK+AIO) con firmware NodeMode) mediante protocolo serie binario `API 36`.
 
-  1. Plug a USB-C data cable into the **C5** USB-C port on the board.
-  2. Open **Network** and select **FPVGate (USB Serial)** in **Timing system**.
-  3. Click **Connect USB** next to the dropdown and select the serial port.
-  4. Confirm the device card reports `Connected`, node count, serial RTT, and live `0`-`255` RSSI bars. You can also run `5180`-`5945 MHz` spectrum sweeps and waterfall plots on **Debug**.
+  1. Conecta un cable de datos USB-C al puerto USB-C **C5** de la placa.
+  2. Abre **Red** y selecciona **FPVGate (USB Serial)** en **Sistema de cronometraje**.
+  3. Haz clic en **Conectar USB** junto al desplegable y elige el puerto serie.
+  4. Confirma que la tarjeta indique `Conectado`, número de nodos, RTT serie y barras RSSI en vivo de `0` a `255`. También puedes ejecutar barridos de espectro de `5180` a `5945 MHz` y gráficos de cascada en **Depuración**.
   {{< /tab >}}
 {{< /tabs >}}
 
-## RotorHazard Setup
+## Configuración de RotorHazard
 
 {{< tabs >}}
-  {{< tab name="RotorHazard (Network)" >}}
+  {{< tab name="RotorHazard (Red)" >}}
   ### RotorHazard (Network)
 
-  Use **RotorHazard (Network)** when your RotorHazard timer runs a Raspberry Pi host on Wi-Fi or Ethernet.
+  Usa **RotorHazard (Network)** cuando tu timer RotorHazard ejecute un servidor Raspberry Pi por Wi-Fi o Ethernet.
 
-  1. Open **Network** and select **RotorHazard (Network)** in **Timing system**.
-  2. Click **Connect** next to the dropdown to scan the LAN for RotorHazard servers on port `5000`, or enter the server IP and port manually (for example, `192.168.1.101` and `5000`).
-  3. When prompted by the sign-in dialog, enter the RotorHazard admin username and password (default `admin` / `rotorhazard`) and click **Sign in & Connect**.
-  4. Verify the device card reports `Admin`, live `0`-`255` node RSSI bars, and clock sync. Assign pilot VTX channels in **Pilots** (or in a **Race** heat) and fly **Practice** or **Races**.
+  1. Abre **Red** y selecciona **RotorHazard (Network)** en **Sistema de cronometraje**.
+  2. Haz clic en **Conectar** junto al desplegable para buscar servidores RotorHazard en la red local en el puerto `5000`, o introduce manualmente la IP y el puerto (por ejemplo, `192.168.1.101` y `5000`).
+  3. Cuando aparezca el diálogo de acceso, introduce el usuario y contraseña de administrador de RotorHazard (por defecto `admin` / `rotorhazard`) y haz clic en **Iniciar sesión y conectar**.
+  4. Verifica que la tarjeta muestre `Admin`, barras RSSI en vivo de `0` a `255` y sincronización de reloj. Asigna los canales VTX en **Pilotos** (o en una manga de **Carrera**) y vuela en **Práctica** o **Carrera**.
   {{< /tab >}}
   {{< tab name="RotorHazard (USB)" >}}
   ### RotorHazard (USB)
 
-  Use **RotorHazard (USB)** when plugging a standalone RotorHazard serial node board (binary serial `API 36`, 1 to 8 RX5808 seats) directly into your computer or Android phone over USB-C.
+  Usa **RotorHazard (USB)** al conectar una placa de nodos serie RotorHazard autónoma (protocolo binario `API 36`, de 1 a 8 receptores RX5808) directamente a tu ordenador o teléfono Android por USB-C.
 
-  1. Plug the RotorHazard node board into your host with a USB data cable.
-  2. Open **Network** and select **RotorHazard (USB)** in **Timing system**.
-  3. Click **Connect USB** next to the dropdown, leave **Baud Rate** on `Auto (115200 / 921600)` (or select `115200` / `921600`), and select the serial port.
-  4. Confirm the device card reports `Connected`, node count, serial RTT, and live `0`-`255` RSSI bars. You can also run `5180`-`5945 MHz` spectrum sweeps and waterfall plots on **Debug**.
+  1. Conecta la placa de nodos RotorHazard a tu dispositivo con un cable de datos USB.
+  2. Abre **Red** y selecciona **RotorHazard (USB)** en **Sistema de cronometraje**.
+  3. Haz clic en **Conectar USB** junto al desplegable, deja **Velocidad en baudios** en `Auto (115200 / 921600)` (o elige `115200` / `921600`) y selecciona el puerto serie.
+  4. Confirma que la tarjeta indique `Conectado`, número de nodos, RTT serie y barras RSSI en vivo de `0` a `255`. También puedes ejecutar barridos de espectro de `5180` a `5945 MHz` y gráficos de cascada en **Depuración**.
   {{< /tab >}}
 {{< /tabs >}}
 
-## LapRF 8-Way Setup
+## Configuración de LapRF 8-Way
 
 {{< tabs >}}
-  {{< tab name="LapRF 8-Way (Network)" >}}
+  {{< tab name="LapRF 8-Way (Red)" >}}
   ### LapRF 8-Way (Network)
 
-  Use **LapRF 8-Way (Network)** when your LapRF 8-Way timer connects to the same Wi-Fi router or Ethernet switch as your laptop, Raspberry Pi, or phone.
+  Usa **LapRF 8-Way (Network)** cuando tu unidad LapRF 8-Way esté conectada al mismo router Wi-Fi o switch Ethernet que tu portátil, Raspberry Pi o teléfono.
 
-  1. Open **Network** and select **LapRF 8-Way (Network)** in **Timing system**.
-  2. Click **Connect** next to the dropdown to discover powered-on units on `TCP :5403`, or enter the IP address (default `192.168.1.2`) and port (`5403`) manually.
-  3. Confirm the timer card shows supply voltage, `Synced` clock offset, and live `300`-`3500` RSSI bars across the 8 receiver slots. SlapRF pushes pilot frequencies and thresholds automatically when a session or heat starts.
+  1. Abre **Red** y selecciona **LapRF 8-Way (Network)** en **Sistema de cronometraje**.
+  2. Haz clic en **Conectar** junto al desplegable para descubrir unidades encendidas en `TCP :5403`, o introduce manualmente la dirección IP (por defecto `192.168.1.2`) y el puerto (`5403`).
+  3. Confirma que la tarjeta muestre el voltaje de alimentación, estado de reloj `Sincronizado` y barras RSSI en vivo de `300` a `3500` en los 8 receptores. SlapRF envía automáticamente las frecuencias y umbrales de los pilotos al iniciar una sesión o manga.
   {{< /tab >}}
   {{< tab name="LapRF 8-Way (USB)" >}}
   ### LapRF 8-Way (USB)
 
-  Use **LapRF 8-Way (USB)** when plugging a LapRF 8-Way unit directly into your laptop, Raspberry Pi, or Android phone over USB (`115200` baud CDC serial). Note that the LapRF 8-Way still requires external `10 V`-`25 V` DC pack power on its XT60 input to power its `5.8 GHz` RF receivers.
+  Usa **LapRF 8-Way (USB)** al conectar una unidad LapRF 8-Way directamente a tu portátil, Raspberry Pi o teléfono Android por USB (`115200` baudios serie CDC). Ten en cuenta que el LapRF 8-Way sigue necesitando alimentación externa de `10 V` a `25 V` DC por su conector XT60 para alimentar sus receptores RF de `5.8 GHz`.
 
-  1. Power the LapRF 8-Way from a LiPo battery via XT60 and connect its USB port to your host device.
-  2. Open **Network** and select **LapRF 8-Way (USB)** in **Timing system**.
-  3. Click **Connect USB** next to the dropdown and select the LapRF serial port.
-  4. Confirm the timer card reports supply voltage, `Synced` clock offset, and live 8-slot RSSI readings.
+  1. Alimenta el LapRF 8-Way con una batería LiPo por XT60 y conecta su puerto USB a tu dispositivo.
+  2. Abre **Red** y selecciona **LapRF 8-Way (USB)** en **Sistema de cronometraje**.
+  3. Haz clic en **Conectar USB** junto al desplegable y selecciona el puerto serie del LapRF.
+  4. Confirma que la tarjeta indique voltaje de alimentación, estado de reloj `Sincronizado` y lecturas RSSI en vivo de los 8 canales.
   {{< /tab >}}
 {{< /tabs >}}
 
-## Multi-Timer Tracks & Section Splits
+## Pistas con varios timers y parciales de sector
 
-Most clubs place one 8-channel FPVGate, RotorHazard, or LapRF 8-Way timer at the Start / Finish gate. If you connect two or more FPVGate, RotorHazard, or LapRF timers at once, open your **Practice** session or **Race** workspace, select the **Track** tab, and drag each unit onto the track line in flight order to record `S1`, `S2`, and `S3` section splits. For cable-free split gates across a field without running LAN routers to each gate, use battery-powered [SlapRF DIY Timers](../../hardware/parts-and-assembly/).
+La mayoría de los clubes coloca un timer FPVGate, RotorHazard o LapRF 8-Way de 8 canales en el portal de Salida / Meta. Si conectas dos o más timers FPVGate, RotorHazard o LapRF al mismo tiempo, abre tu sesión de **Práctica** o espacio de **Carrera**, entra en la pestaña **Pista** y arrastra cada unidad a la línea de pista en orden de vuelo para registrar parciales `S1`, `S2` y `S3`. Para instalar portales parciales inalámbricos por todo el campo sin tender cables ni routers LAN hasta cada portal, usa [timers DIY SlapRF](/docs/es/hardware/parts-and-assembly/) alimentados por batería.
 
-## LapRF 8-Way Emulator
+## Emulador LapRF 8-Way
 
-When timing with SlapRF DIY hardware, FPVGate, or RotorHazard on Windows, macOS, Linux, or Android, open **Settings -> LapRF 8-Way emulator** to host a local ImmersionRC LapRF 8-Way `TCP :5403` server. External LapRF-compatible race software (such as LiveTime) and broadcast overlays can connect to port `5403` to receive live crossings from SlapRF in real time. (The emulator hides automatically while **LapRF 8-Way (Network)** or **LapRF 8-Way (USB)** is active so port `5403` never loops back into itself.)
+Cuando cronometras con hardware DIY SlapRF, FPVGate o RotorHazard en Windows, macOS, Linux o Android, abre **Ajustes -> Emulador LapRF 8-Way** para alojar un servidor local ImmersionRC LapRF 8-Way en `TCP :5403`. Otros programas compatibles con LapRF (como LiveTime) y superposiciones de retransmisión pueden conectarse al puerto `5403` para recibir los cruces de SlapRF en tiempo real. El emulador se oculta automáticamente mientras **LapRF 8-Way (Network)** o **LapRF 8-Way (USB)** está activo para evitar bucles en el puerto `5403`.

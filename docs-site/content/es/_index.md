@@ -1,47 +1,46 @@
 ---
-title: SlapRF Documentation
-linkTitle: Overview
+title: Documentación de SlapRF
+linkTitle: Descripción general
 type: docs
 cascade:
   type: docs
 ---
 
-SlapRF is an open-source 5.8 GHz FPV drone timing and race management system built for solo practice, club sessions, and organized race events.
+SlapRF es un sistema de código abierto de cronometraje y gestión de carreras de drones FPV a 5.8 GHz diseñado para práctica individual, sesiones de club y eventos de carreras organizados.
 
-SlapRF consists of two parts that you can use together or separately:
+SlapRF consta de dos partes que puedes usar juntas o por separado:
 
-| Component | Summary |
+| Componente | Resumen |
 | :--- | :--- |
-| SlapRF App | Native timing and race control app for Android, iOS, iPadOS, Windows, macOS, and Linux. |
-| SlapRF Hardware | DIY 5.8 GHz gate timers built from off-the-shelf `ESP32-C5` boards with zero soldering or custom PCBs. |
+| SlapRF App | Aplicación nativa de cronometraje y control de carrera para Android, iOS, iPadOS, Windows, macOS y Linux. |
+| Hardware SlapRF | Timers de portal DIY de 5.8 GHz armados con placas comerciales `ESP32-C5`, sin soldaduras ni PCBs personalizadas. |
 
 > [!IMPORTANT]
-> The SlapRF Timing Application and SlapRF Gate Hardware are tuned to work together, especially for wireless multi-gate section split timing. Support for FPVGate, RotorHazard, and ImmersionRC LapRF 8-Way is included for pilots and clubs who already own those systems.
+> La aplicación de cronometraje SlapRF y el hardware de portales SlapRF están optimizados para funcionar juntos, especialmente para el cronometraje inalámbrico de parciales con múltiples portales. Se incluye compatibilidad con FPVGate, RotorHazard e ImmersionRC LapRF 8-Way para pilotos y clubes que ya cuentan con esos sistemas.
 
-## Documentation Guides
+## Guías de documentación
 
 {{< cards >}}
-  {{< card link="downloads" title="Downloads" icon="download" subtitle="Download the SlapRF app for Windows, macOS, Linux, Raspberry Pi, Android, and iOS." >}}
-  {{< card link="getting-started/installation" title="Install the App" icon="terminal" subtitle="Step-by-step setup on Android, iOS, iPadOS, Windows, macOS, Linux, and Raspberry Pi." >}}
-  {{< card link="getting-started/supported-hardware" title="Supported Hardware" icon="chip" subtitle="Compare verified ESP32-C5 and ESP32-P4-NANO gate timer boards and third-party timers." >}}
-  {{< card link="tutorials" title="Video Tutorials" icon="play" subtitle="Watch step-by-step video walkthroughs for flashing, AI detection, qualifiers, and brackets." >}}
-  {{< card link="hardware/board-and-antenna-selection" title="Board & Antenna Selection" icon="wifi" subtitle="Compare gate timer board sizes and choose ceramic, PCB, FPC, or SMA whip antennas." >}}
-  {{< card link="hardware/parts-and-assembly" title="Build SlapRF Hardware" icon="chip" subtitle="Assemble wireless or PoE gate timers with zero soldering." >}}
-  {{< card link="hardware/3d-printed-cases" title="3D Printed Cases" icon="cube" subtitle="Preview snap-lid enclosures in interactive 3D and download .3mf files per board." >}}
-  {{< card link="hardware/flashing" title="Flash Firmware" icon="lightning-bolt" subtitle="Flash Ethernet, USB, Wi-Fi, Bluetooth Hub, and Spoke boards from your browser." >}}
-  {{< card link="hardware/poe-ethernet" title="PoE Ethernet" icon="server" subtitle="Run power and wired Ethernet to your Start / Finish gate over a single network cable." >}}
-  {{< card link="hardware/status-leds" title="Status LED Patterns" icon="sparkles" subtitle="View live animations and timing strips for XIAO yellow and Waveshare RGB status LEDs." >}}
-  {{< card link="timing-accuracy/results-and-methodology" title="Timing Accuracy" icon="chart-bar" subtitle="Review 240 FPS optical gate-camera lap accuracy benchmarks and reproduce tests independently." >}}
-  {{< card link="journeys/practice" title="Solo & Club Practice" icon="play" subtitle="Connect your timer and fly immediately with SlapRF Base AI or calibrated DSP thresholds." >}}
-  {{< card link="journeys/multi-gate-splits" title="Multi-Gate Splits" icon="chart-bar" subtitle="Place extra timers around the track to measure section split times." >}}
-  {{< card link="journeys/ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly out of the box with SlapRF Base, fine-tune custom models, or use DSP thresholds." >}}
-  {{< card link="journeys/race-events" title="Run a Race Event" icon="flag" subtitle="Manage brackets, heats, horns, Marshal Review waveforms, and MultiGP sync." >}}
-  {{< card link="journeys/managing-laps" title="Managing Laps & Breaks" icon="adjustments" subtitle="Fix false RF triggers, scratch missed-gate laps, and split battery-swap pit stops on the RSSI trace." >}}
-  {{< card link="journeys/third-party-timers" title="Third-Party Timers" icon="server" subtitle="Connect the SlapRF software to existing FPVGate, RotorHazard, or LapRF 8-Way timers." >}}
-  {{< card link="slaprf-link" title="SlapRF Link (EdgeTX)" icon="wifi" subtitle="Flash your radio's ExpressLRS TX & Backpack chips, install the Lua app, and control sessions from your radio." >}}
-  {{< card link="journeys/ai-and-mcp" title="AI Assistant & MCP" icon="terminal" subtitle="Control races, practice, timers, and UI screens by voice or from Antigravity, Claude, and Codex." >}}
-  {{< card link="journeys/osd-lap-timing" title="OSD Lap Timing" icon="eye" subtitle="Show live lap times and race countdowns in your goggles OSD over ExpressLRS Backpack." >}}
-  {{< card link="journeys/vtx-control" title="Race VTX Control" icon="wifi" subtitle="Make sure every pilot is on the right video channel and VTX power before starting a heat." >}}
-  {{< card link="reference/troubleshooting" title="Troubleshooting" icon="support" subtitle="Fix USB flashing, Bluetooth and Wi-Fi links, calibration, and power issues." >}}
+  {{< card link="downloads" title="Descargas" icon="download" subtitle="Descarga la aplicación SlapRF para Windows, macOS, Linux, Raspberry Pi, Android e iOS." >}}
+  {{< card link="getting-started/installation" title="Instalar la aplicación" icon="terminal" subtitle="Configuración paso a paso en Android, iOS, iPadOS, Windows, macOS, Linux y Raspberry Pi." >}}
+  {{< card link="getting-started/supported-hardware" title="Hardware compatible" icon="chip" subtitle="Compara placas verificadas ESP32-C5 y ESP32-P4-NANO para timers de portal y sistemas de terceros." >}}
+  {{< card link="tutorials" title="Tutoriales en video" icon="play" subtitle="Mira guías en video paso a paso sobre flasheo, detección por IA, clasificatorias y brackets." >}}
+  {{< card link="hardware/board-and-antenna-selection" title="Selección de placa y antena" icon="wifi" subtitle="Compara tamaños de placas de timer y elige antenas cerámicas, PCB, FPC o látigo SMA." >}}
+  {{< card link="hardware/parts-and-assembly" title="Armar hardware SlapRF" icon="chip" subtitle="Ensambla timers de portal inalámbricos o PoE sin soldar." >}}
+  {{< card link="hardware/3d-printed-cases" title="Carcasas impresas en 3D" icon="cube" subtitle="Previsualiza carcasas de cierre a presión en 3D interactivo y descarga archivos .3mf por placa." >}}
+  {{< card link="hardware/flashing" title="Flashear firmware" icon="lightning-bolt" subtitle="Flashea placas Hub y Spoke por Ethernet, USB, Wi-Fi o Bluetooth desde el navegador." >}}
+  {{< card link="hardware/poe-ethernet" title="Ethernet PoE" icon="server" subtitle="Lleva alimentación y Ethernet por cable al portal de salida / meta con un solo cable de red." >}}
+  {{< card link="hardware/status-leds" title="Patrones de LED de estado" icon="sparkles" subtitle="Consulta animaciones en vivo y secuencias para el LED amarillo del XIAO y el LED RGB de Waveshare." >}}
+  {{< card link="timing-accuracy/results-and-methodology" title="Precisión de cronometraje" icon="chart-bar" subtitle="Revisa pruebas ópticas de precisión a 240 FPS con cámara en meta y reproduce los ensayos de forma independiente." >}}
+  {{< card link="journeys/practice" title="Práctica individual y de club" icon="play" subtitle="Conecta tu timer y vuela al instante con la IA SlapRF Base o umbrales DSP calibrados." >}}
+  {{< card link="journeys/multi-gate-splits" title="Parciales con múltiples portales" icon="chart-bar" subtitle="Coloca timers adicionales en la pista para medir parciales de sector." >}}
+  {{< card link="journeys/ai-crossing-detection" title="Detección y entrenamiento IA" icon="sparkles" subtitle="Vuela de inmediato con SlapRF Base, ajusta modelos personalizados o usa umbrales DSP." >}}
+  {{< card link="journeys/race-events" title="Organizar una carrera" icon="flag" subtitle="Gestiona brackets, mangas, bocinas de salida, formas de onda para comisarios y sincronización MultiGP." >}}
+  {{< card link="journeys/managing-laps" title="Gestión de vueltas y pausas" icon="adjustments" subtitle="Corrige falsos disparos RF, anula vueltas con portal omitido y divide cambios de batería en la traza RSSI." >}}
+  {{< card link="journeys/third-party-timers" title="Timers de terceros" icon="server" subtitle="Conecta el software SlapRF a timers existentes FPVGate, RotorHazard o LapRF 8-Way." >}}
+  {{< card link="slaprf-link" title="SlapRF Link (EdgeTX)" icon="wifi" subtitle="Flashea los chips ExpressLRS TX y Backpack de tu emisora, instala la app Lua y controla sesiones desde la radio." >}}
+  {{< card link="journeys/ai-and-mcp" title="Asistente IA y MCP" icon="terminal" subtitle="Controla carreras, prácticas, timers y pantallas por voz o desde Antigravity, Claude y Codex." >}}
+  {{< card link="journeys/osd-lap-timing" title="Tiempos de vuelta en OSD" icon="eye" subtitle="Muestra tiempos de vuelta en vivo y cuentas regresivas en el OSD de tus gafas mediante ExpressLRS Backpack." >}}
+  {{< card link="journeys/vtx-control" title="Control de VTX en carrera" icon="wifi" subtitle="Asegura que cada piloto esté en el canal de video y potencia VTX correctos antes de iniciar una manga." >}}
+  {{< card link="reference/troubleshooting" title="Solución de problemas" icon="support" subtitle="Resuelve problemas de flasheo USB, enlaces Bluetooth y Wi-Fi, calibración y alimentación." >}}
 {{< /cards >}}
-

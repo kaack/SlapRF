@@ -1,81 +1,81 @@
 ---
-title: OSD Lap Timing
+title: Tiempos de vuelta en OSD
 weight: 8
 aliases:
-  - /journeys/elrs-backpack-osd/
+  - /es/journeys/elrs-backpack-osd/
 ---
 
-SlapRF sends live lap times and race countdowns from your timer to your goggles OSD over ExpressLRS Backpack.
+SlapRF envía tiempos de vuelta en vivo y cuentas atrás de carrera desde tu timer al OSD de tus gafas mediante ExpressLRS Backpack.
 
-## What You Need
+## Qué necesitas
 
-| Device | Minimum Version | Recommended | Notes |
+| Dispositivo | Versión mínima | Recomendada | Notas |
 | :--- | :--- | :--- | :--- |
-| **Goggles Backpack** | `v1.4.0` | `v1.5.9+` | HDZero Goggles do not ship with Backpack firmware installed. Flash it once before enabling it. |
+| **Goggles Backpack** | `v1.4.0` | `v1.5.9+` | Las gafas HDZero no incluyen firmware Backpack de fábrica. Flashéalo una vez antes de activarlo. |
 
-OSD callouts work on goggles that support ExpressLRS Backpack OSD and have been verified on HDZero Goggles.
+Los avisos en OSD funcionan en gafas compatibles con OSD de ExpressLRS Backpack y han sido verificados en gafas HDZero.
 
-## What Pilots See in Their OSD
+## Qué ven los pilotos en su OSD
 
-Callouts appear centered along the top row of the goggles screen so the center of your view stays clear.
+Los avisos aparecen centrados en la fila superior de la pantalla de las gafas para mantener despejado el centro de visión.
 
-| Event | OSD Callout | Duration |
+| Evento | Aviso en OSD | Duración |
 | :--- | :--- | :--- |
-| Random start window | `IN LESS THAN 5` | Until start horn |
-| Fixed countdown | `READY 3` -> `READY 2` -> `READY 1` | `1.0 s` per step |
-| Start horn | `*** GO! ***` | `1.8 s` |
-| First gate pass (practice) | `CROSSING` | `4.0 s` |
+| Ventana aleatoria de salida | `IN LESS THAN 5` | Hasta la bocina de salida |
+| Cuenta atrás fija | `READY 3` -> `READY 2` -> `READY 1` | `1.0 s` por paso |
+| Bocina de salida | `*** GO! ***` | `1.8 s` |
+| Primer cruce de portal (práctica) | `CROSSING` | `4.0 s` |
 | Holeshot | `HS  2.14` | `3.0 s` |
-| Lap pass | `L1  12.34` | `4.5 s` |
-| Personal best lap | `L2  11.87  PB` | `4.5 s` |
-| Final lap warning | `L2  12.10  LAST` | `4.5 s` |
-| Heat finish | `1ST  3L  36.31` | `8.0 s` |
-| Red flag or stop | `*** STOP ***` | `5.0 s` |
+| Cruce de vuelta | `L1  12.34` | `4.5 s` |
+| Mejor vuelta personal | `L2  11.87  PB` | `4.5 s` |
+| Aviso de última vuelta | `L2  12.10  LAST` | `4.5 s` |
+| Fin de manga | `1ST  3L  36.31` | `8.0 s` |
+| Bandera roja o parada | `*** STOP ***` | `5.0 s` |
 
-You can change the vertical row, toggle individual callouts, or turn ELRS Backpack off in **Settings -> ELRS Backpack**.
+Puedes cambiar la fila vertical, activar o desactivar avisos individuales o apagar ELRS Backpack en **Ajustes -> SlapRF Link / ELRS Backpack**.
 
-## Set Up Your Goggles
+## Configurar tus gafas
 
 > [!IMPORTANT]
-> **HDZero Goggles do not ship with ExpressLRS Backpack firmware installed.**
-> If turning on **ELRS -> Backpack** fails or shows a blank Bind UID, flash the Backpack firmware once using the steps below.
+> **Las gafas HDZero no traen instalado de fábrica el firmware ExpressLRS Backpack.**
+> Si al activar **ELRS -> Backpack** falla o aparece un UID en blanco, flashea el firmware Backpack una sola vez siguiendo estos pasos.
 
-### Flash the Goggles Backpack Once (HDZero Goggles)
+### Flashear el Backpack de las gafas (HDZero Goggles)
 
-1. Open the ExpressLRS Configurator or ExpressLRS Web Flasher and select the **Backpack** tab.
-2. Select version **`1.5.9`** or newer, choose **HDZero Goggles**, enter your binding phrase, and click **Build** to download the `.zip` file.
-3. Extract the contents of the downloaded `.zip` file.
-4. Format a microSD card as `FAT32`. If you use original HDZero Goggles v1, keep the partition at `32 GB` or smaller.
-5. Create an `ELRS` folder at the top level of the SD card and copy the extracted files into it.
-6. Insert the SD card into your goggles, open **Firmware -> Update ELRS**, wait for the update to finish, and reboot.
+1. Abre ExpressLRS Configurator o ExpressLRS Web Flasher y selecciona la pestaña **Backpack**.
+2. Selecciona la versión **`1.5.9`** o superior, elige **HDZero Goggles**, introduce tu frase de vinculación y haz clic en **Build** para descargar el archivo `.zip`.
+3. Extrae el contenido del archivo `.zip` descargado.
+4. Formatea una tarjeta microSD en `FAT32`. Si usas las gafas HDZero v1 originales, mantén la partición en `32 GB` o menos.
+5. Crea una carpeta `ELRS` en la raíz de la tarjeta SD y copia dentro los archivos extraídos.
+6. Inserta la tarjeta SD en tus gafas, abre **Firmware -> Update ELRS**, espera a que termine la actualización y reinicia.
 
-### Turn On and Bind the Backpack
+### Activar y vincular el Backpack
 
-1. Open your goggles menu and select **ELRS**.
-2. Set **Backpack** to **On**.
+1. Abre el menú de tus gafas y selecciona **ELRS**.
+2. Pon **Backpack** en **On**.
 
-To copy your ExpressLRS radio's binding phrase to the goggles over the air:
+Para copiar por aire la frase de vinculación de tu emisora ExpressLRS a las gafas:
 
-1. On your goggles, select **ELRS -> Bind**.
-2. On your radio, open the **ExpressLRS Lua script** and select **Bind**.
-3. Wait a few seconds until the goggles **Bind UID** updates to match your radio.
+1. En tus gafas, selecciona **ELRS -> Bind**.
+2. En tu emisora, abre el script **ExpressLRS Lua** y selecciona **Bind**.
+3. Espera unos segundos hasta que el **Bind UID** de las gafas se actualice y coincida con tu emisora.
 
-To set a separate binding phrase on the goggles without a radio:
+Para configurar una frase de vinculación independiente en las gafas sin emisora:
 
-1. Select **WiFi** inside the goggles **ELRS** menu.
-2. Join the `ExpressLRS Backpack` Wi-Fi network using password `expresslrs` and open `http://10.0.0.1`.
-3. Enter your binding phrase, click **Save**, and reboot the goggles.
+1. Selecciona **WiFi** dentro del menú **ELRS** de las gafas.
+2. Conéctate a la red Wi-Fi `ExpressLRS Backpack` con la contraseña `expresslrs` y abre `http://10.0.0.1`.
+3. Introduce tu frase de vinculación, haz clic en **Save** y reinicia las gafas.
 
-## Configure Pilots in SlapRF
+## Configurar pilotos en SlapRF
 
-You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports.
+Puedes introducir la frase de vinculación ExpressLRS de cada piloto o su Bind UID en formato decimal o hexadecimal. SlapRF convierte al instante las frases de vinculación en su Bind UID y nunca guarda ni exporta frases en texto plano.
 
-1. Connect your SlapRF timer and verify **Enable ELRS Backpack** is turned **On** in **Settings -> ELRS Backpack**.
-2. In the **Pilots** tab or in a practice or race **Pilot Roster**, click the ELRS icon on a pilot row. On mobile in the **Pilots** tab, tap the pilot and select **ELRS Backpack**.
-3. Enter the pilot's **Goggles** binding phrase or Bind UID. Fields stay masked by default; click the eye icon to reveal what you typed.
-4. Power on the goggles and click **Test** beside **Goggles** in the SlapRF dialog to display a test lap banner in the OSD.
-5. Adjust any per-pilot OSD row or callout toggles if needed, then click **Save**.
+1. Conecta tu timer SlapRF y verifica que **Activar ELRS Backpack** esté encendido en **Ajustes -> ELRS Backpack**.
+2. En la pestaña **Pilotos** o en la lista de pilotos de una práctica o carrera, haz clic en el icono ELRS de la fila del piloto. En móvil, toca el piloto en **Pilotos** y selecciona **ELRS Backpack**.
+3. Introduce la frase de vinculación o el Bind UID de **Gafas** del piloto. Los campos permanecen ocultos por defecto; haz clic en el icono del ojo para ver lo que escribiste.
+4. Enciende las gafas y haz clic en **Probar** junto a **Gafas** en el diálogo de SlapRF para mostrar un aviso de vuelta de prueba en el OSD.
+5. Ajusta la fila del OSD o los avisos individuales del piloto si lo necesitas y haz clic en **Guardar**.
 
-## Hub Connection Notes
+## Notas de conexión del Hub
 
-USB, Bluetooth, PoE, and Wi-Fi Hotspot Hub modes work automatically with ExpressLRS Backpack. If your Hub joins an external field Wi-Fi router, set that `2.4 GHz` router to **Channel `1`**. If the router uses another channel, **Settings -> ELRS Backpack** displays a warning.
+Los modos de Hub por USB, Bluetooth, PoE y punto de acceso Wi-Fi funcionan automáticamente con ExpressLRS Backpack. Si tu Hub se conecta a un router Wi-Fi externo de pista, configura ese router de `2.4 GHz` en el **Canal `1`**. Si el router usa otro canal, **Ajustes -> ELRS Backpack** muestra una advertencia.

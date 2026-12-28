@@ -1,63 +1,63 @@
 ---
-title: Solo & Club Practice
+title: Práctica individual y de club
 weight: 1
 ---
 
-Set up a single-gate practice session, fly right away with the built-in AI detector or traditional DSP thresholds, and hear spoken lap callouts.
+Configura una sesión de práctica con un solo portal, vuela al instante con el detector IA integrado o con umbrales DSP tradicionales y escucha anuncios de vuelta por voz.
 
-## Prerequisites
+## Requisitos previos
 
-Install the [SlapRF App](../../getting-started/installation) on your phone, tablet, or computer and prepare one flashed [Hub timer](../../hardware/flashing).
+Instala la [aplicación SlapRF](/docs/es/getting-started/installation/) en tu teléfono, tablet u ordenador y prepara un [timer Hub](/docs/es/hardware/flashing/) flasheado.
 
-## Practice Setup
+## Configuración de la práctica
 
 {{% steps %}}
 
-### Select & Connect Hub
+### Seleccionar y conectar el Hub
 
-Open **Network** and choose your connection mode in the **Timing system** dropdown:
-- **SlapRF (Bluetooth)**: Power your Hub at the Start / Finish gate, tap **Pair Device** or **Connect**, and select your Hub.
-- **SlapRF (Wi-Fi)**: Power your Hub at the Start / Finish gate, join its Wi-Fi hotspot or your shared `2.4 GHz` router, and tap **Connect** or **Discover**.
-- **SlapRF (USB)**: Plug your Hub into your phone or computer over USB-C and tap **Connect USB**.
+Abre **Red** y elige tu modo de conexión en el desplegable **Sistema de cronometraje**:
+- **SlapRF (Bluetooth)**: alimenta tu Hub en el portal de Salida / Meta, toca **Vincular dispositivo** o **Conectar** y selecciona tu Hub.
+- **SlapRF (Wi-Fi)**: alimenta tu Hub en el portal de Salida / Meta, conéctate a su punto de acceso Wi-Fi o a tu router compartido de `2.4 GHz`, y toca **Conectar** o **Descubrir**.
+- **SlapRF (USB)**: conecta tu Hub al teléfono u ordenador por USB-C y toca **Conectar USB**.
 
-Confirm the connected timer chip shows a green live indicator.
+Confirma que el chip del timer conectado muestre un indicador verde en línea.
 
-### Add Pilots
+### Añadir pilotos
 
-Open **Pilots** and enter each pilot's callsign, optional phonetic spelling for voice callouts, and default 5.8 GHz channel.
+Abre **Pilotos** e introduce el indicativo de cada piloto, su pronunciación fonética opcional para los anuncios de voz y su canal predeterminado de `5.8 GHz`.
 
-### Configure Session Track & Crossing Detector
+### Configurar la pista y el detector de cruce
 
-Open **Practice**, select or create a practice session, and open its **Track** tab:
-- Confirm your active gate timer sits on the track line with the checkered Start / Finish flag selected.
-- Choose **AI** or **DSP** in the **Crossing detector** card. **AI** uses the built-in `SlapRF Base` model with no threshold setup. **DSP** uses traditional `Enter` and `Exit` dBm thresholds.
-- Adjust **Timing rules** if needed. Each practice session stores its own track layout and timing rules independently.
+Abre **Práctica**, selecciona o crea una sesión de práctica y entra en su pestaña **Pista**:
+- Confirma que tu timer activo esté sobre la línea de pista con la bandera a cuadros de Salida / Meta seleccionada.
+- Elige **AI** o **DSP** en la tarjeta **Detector de cruce**. **AI** usa el modelo integrado `SlapRF Base` sin ajuste de umbrales. **DSP** usa umbrales tradicionales de entrada y salida en dBm.
+- Ajusta las **Reglas de cronometraje** si lo necesitas. Cada sesión de práctica guarda su propio trazado y reglas de forma independiente.
 
-### Start Flying
+### Empezar a volar
 
-Open **Pilots** in your **Practice** session to assign active pilot channels, tap **Start**, and fly:
-- **In AI mode**: Arm your quad and fly through the Start / Finish gate. `SlapRF Base` detects passes right away with no calibration. You can fine-tune or train custom models later in [AI Detection & Training](../ai-crossing-detection).
-- **In DSP mode**: Fly 2 to 3 clean passes through the gate. Gates start at `-58 dBm` Enter and `-68 dBm` Exit and stay fixed until you change them. Open the **Signals** tab to drag the **Enter** and **Exit** pills or tap **Calibrate** for a one-click fit from your recent passes.
+Abre **Pilotos** dentro de tu sesión de **Práctica** para asignar los canales activos, toca **Iniciar** y despega:
+- **En modo IA**: arma tu dron y cruza el portal de Salida / Meta. `SlapRF Base` detecta los pases al instante sin calibración. Más adelante puedes ajustar o entrenar modelos propios en [Detección y entrenamiento IA](/docs/es/journeys/ai-crossing-detection/).
+- **En modo DSP**: realiza 2 o 3 pases limpios por el portal. Los portales comienzan en `-58 dBm` de entrada y `-68 dBm` de salida, y permanecen fijos hasta que los cambies. Abre la pestaña **Señales** para arrastrar los controles de **Entrada** y **Salida** o toca **Calibrar** para ajustarlos en un clic con tus pases recientes.
 
 {{% /steps %}}
 
-## DSP Threshold Tuning
+## Ajuste de umbrales DSP
 
-In **DSP** mode, gates start at `-58 dBm` Enter and `-68 dBm` Exit and never shift on their own. To tune a gate after a few passes, open **Signals**, select your timer chip, and drag the **Enter** and **Exit** pills, tap **Calibrate**, or open **Fine-tune**:
+En modo **DSP**, los portales comienzan en `-58 dBm` de entrada y `-68 dBm` de salida y nunca se mueven solos. Para ajustar un portal tras unos pases, abre **Señales**, selecciona el chip de tu timer y arrastra los controles de **Entrada** y **Salida**, toca **Calibrar** o abre **Ajuste fino**:
 
-| Parameter | Adjustment Guide |
+| Parámetro | Guía de ajuste |
 | :--- | :--- |
-| 5.8 GHz RF Sensitivity (`0%`–`100%`) | Hardware 5.8 GHz VTX receive gain (`±20 dB`, `50%` default; 2.4 GHz link unaffected). Slide down toward **`Indoor Whoop` (`0%`)** indoors to suppress wall/ceiling multipath reflections and adjacent-lane crosstalk, or slide up toward **`Open Field` (`100%`)** on wide outdoor gates. |
-| Enter Threshold (`dBm`) | Signal level that starts a crossing. Raise it closer to `0 dBm` if nearby lanes trigger false laps, or lower it if fast passes are missed. |
-| Exit Threshold (`dBm`) | Signal level that closes the crossing window. Keep it `6` to `12 dBm` below Enter to prevent double-triggers. |
-| Min Lap Time (`s`) | Minimum seconds between consecutive valid laps for the same pilot. |
+| Sensibilidad RF 5.8 GHz (`0%` a `100%`) | Ganancia de recepción VTX de `5.8 GHz` en hardware (`±20 dB`, `50%` por defecto; no afecta al enlace de `2.4 GHz`). Bájala hacia **`Indoor Whoop` (`0%`)** en interiores para reducir rebotes en paredes o techo e interferencias de carriles vecinos, o súbela hacia **`Campo abierto` (`100%`)** en portales exteriores amplios. |
+| Umbral de entrada (`dBm`) | Nivel de señal que inicia un cruce. Súbelo hacia `0 dBm` si los carriles cercanos disparan vueltas falsas, o bájalo si se pierden pases rápidos. |
+| Umbral de salida (`dBm`) | Nivel de señal que cierra la ventana de cruce. Mantenlo entre `6` y `12 dBm` por debajo de Entrada para evitar dobles disparos. |
+| Tiempo mín. de vuelta (`s`) | Segundos mínimos entre vueltas válidas consecutivas de un mismo piloto. |
 
-Any timer with custom overrides shows a sky-blue indicator in **Signals** and **Track**. Tap **Clear calibration** in **Signals** at any time to restore default values.
+Cualquier timer con ajustes personalizados muestra un indicador azul celeste en **Señales** y **Pista**. Toca **Borrar calibración** en **Señales** en cualquier momento para restaurar los valores predeterminados.
 
-## Audio Callouts
+## Anuncios de audio
 
-Enable **Beep on crossing** in your session's **Track** tab for an immediate tone when a pass registers. Open **Settings -> Announcer** to choose your offline voice, volume, and callout style.
+Activa **Tono al cruzar** en la pestaña **Pista** de tu sesión para escuchar un tono inmediato en cada cruce registrado. Abre **Ajustes -> Locutor** para elegir la voz sin conexión, el volumen y el estilo de anuncios.
 
-## Review Laps & Pit-Stop Breaks
+## Revisar vueltas y pausas de batería
 
-Open **Review** inside your **Practice** session to scratch missed-gate laps, fix false triggers on the signal trace, or split battery-swap pit stops with a **Break**. See [Managing Laps & Breaks](../managing-laps) for details.
+Abre **Revisión** dentro de tu sesión de **Práctica** para anular vueltas con portales omitidos, corregir falsos disparos en la traza de señal o separar cambios de batería mediante una **Pausa**. Consulta [Gestión de vueltas y pausas](/docs/es/journeys/managing-laps/) para ver los detalles.

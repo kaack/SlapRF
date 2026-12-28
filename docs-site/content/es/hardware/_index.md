@@ -1,18 +1,18 @@
 ---
-title: SlapRF Gate Hardware
+title: Hardware de portales SlapRF
 weight: 2
 sidebar:
   open: true
 ---
 
-Build and flash DIY 5.8 GHz gate timers using off-the-shelf `ESP32-C5` and `ESP32-P4-NANO` development boards with zero soldering.
+Arma y flashea timers de portal DIY de 5.8 GHz con placas de desarrollo comerciales `ESP32-C5` y `ESP32-P4-NANO` sin soldar.
 
 {{< cards >}}
-  {{< card link="board-and-antenna-selection" title="Board & Antenna Selection" icon="wifi" subtitle="Compare gate timer board sizes and choose ceramic, PCB, FPC, or SMA whip antennas for your track." >}}
-  {{< card link="parts-and-assembly" title="Parts & Assembly" icon="chip" subtitle="Bill of materials, battery or PoE power, zero-solder assembly steps, and gate placement per board." >}}
-  {{< card link="3d-printed-cases" title="3D Printed Cases" icon="cube" subtitle="Preview enclosures in interactive 3D and download ready-to-slice .3mf files per board." >}}
-  {{< card link="flashing" title="Flashing Firmware" icon="lightning-bolt" subtitle="Flash Ethernet, USB, Wi-Fi, Bluetooth Hub, and Spoke firmware from the app or browser." >}}
-  {{< card link="status-leds" title="Status LED Patterns" icon="sparkles" subtitle="Live animations and timing strips for XIAO yellow blink codes and Waveshare RGB states." >}}
-  {{< card link="poe-ethernet" title="PoE Ethernet" icon="server" subtitle="Power and connect a single-board ESP32-P4-NANO PoE Hub up to 100 m away over one Ethernet cable." >}}
-  {{< card link="fss-shield-box" title="5.8 GHz FSS Shield Box" icon="shield-check" subtitle="5-PCB Frequency Selective Surface box that cuts indoor 5.8 GHz wall reflections while passing 2.4 GHz links." >}}
+  {{< card link="board-and-antenna-selection" title="Selección de placa y antena" icon="wifi" subtitle="Compara tamaños de placas de timer y elige antenas cerámicas, PCB, FPC o de látigo SMA para tu pista." >}}
+  {{< card link="parts-and-assembly" title="Piezas y montaje" icon="chip" subtitle="Lista de materiales, alimentación por batería o PoE, pasos de montaje sin soldadura y ubicación en pista por placa." >}}
+  {{< card link="3d-printed-cases" title="Carcasas impresas en 3D" icon="cube" subtitle="Previsualiza las carcasas en 3D interactivo y descarga archivos .3mf listos para laminar para cada placa." >}}
+  {{< card link="flashing" title="Flashear firmware" icon="lightning-bolt" subtitle="Flashea firmware de Hub por Ethernet, USB, Wi-Fi o Bluetooth y de Spoke desde la aplicación o el navegador." >}}
+  {{< card link="status-leds" title="Patrones de LED de estado" icon="sparkles" subtitle="Animaciones en vivo y diagramas de tiempos para los destellos amarillos del XIAO y estados RGB de Waveshare." >}}
+  {{< card link="poe-ethernet" title="Ethernet PoE" icon="server" subtitle="Alimenta y conecta un Hub PoE ESP32-P4-NANO de una sola placa hasta a 100 m por un único cable Ethernet." >}}
+  {{< card link="fss-shield-box" title="Caja de blindaje FSS de 5.8 GHz" icon="shield-check" subtitle="Caja de 5 PCB con superficie selectiva en frecuencia que reduce rebotes interiores de 5.8 GHz y deja pasar enlaces de 2.4 GHz." >}}
 {{< /cards >}}

@@ -1,20 +1,20 @@
 ---
-title: User Journeys
+title: Guías de uso
 weight: 4
 sidebar:
   open: true
 ---
 
-Step-by-step guides for the eight most common ways pilots and race directors use SlapRF.
+Guías paso a paso para los nueve flujos de trabajo más habituales de pilotos y directores de carrera en SlapRF.
 
 {{< cards cols="2" >}}
-  {{< card link="practice" title="Solo & Club Practice" icon="play" subtitle="Set up pilots, connect your timer, and fly with AI detection or calibrated DSP thresholds." >}}
-  {{< card link="multi-gate-splits" title="Multi-Gate Section Splits" icon="chart-bar" subtitle="Add wireless Spoke timers around the track to measure S1, S2, and S3 split times." >}}
-  {{< card link="ai-crossing-detection" title="AI Detection & Training" icon="sparkles" subtitle="Fly with the pre-trained SlapRF Base model, train custom models, or switch to DSP thresholds." >}}
-  {{< card link="race-events" title="Running a Race Event" icon="flag" subtitle="Build brackets, run heats with automated horns, review waveforms, and sync MultiGP." >}}
-  {{< card link="managing-laps" title="Managing Laps & Breaks" icon="adjustments" subtitle="Fix false RF triggers, scratch missed-gate laps, and split battery-swap pit stops on the RSSI trace." >}}
-  {{< card link="third-party-timers" title="Third-Party Timers" icon="server" subtitle="Run the SlapRF Timing Application with existing FPVGate, RotorHazard, or LapRF hardware." >}}
-  {{< card link="ai-and-mcp" title="AI Assistant & MCP Server" icon="terminal" subtitle="Control races, practice, timers, and UI screens by voice or from Antigravity, Claude, and Codex." >}}
-  {{< card link="osd-lap-timing" title="OSD Lap Timing" icon="eye" subtitle="Show live lap times and race countdowns in your goggles OSD over ExpressLRS Backpack." >}}
-  {{< card link="vtx-control" title="Race VTX Control" icon="wifi" subtitle="Make sure every pilot is on the right video channel and VTX power before starting a heat." >}}
+  {{< card link="practice" title="Práctica individual y de club" icon="play" subtitle="Configura pilotos, conecta tu timer y vuela con detección IA o umbrales DSP calibrados." >}}
+  {{< card link="multi-gate-splits" title="Parciales con múltiples portales" icon="chart-bar" subtitle="Añade timers Spoke inalámbricos por la pista para medir parciales S1, S2 y S3." >}}
+  {{< card link="ai-crossing-detection" title="Detección y entrenamiento IA" icon="sparkles" subtitle="Vuela con el modelo preentrenado SlapRF Base, entrena modelos propios o cambia a umbrales DSP." >}}
+  {{< card link="race-events" title="Organizar una carrera" icon="flag" subtitle="Crea brackets, dirige mangas con bocinas automáticas, revisa formas de onda y sincroniza MultiGP." >}}
+  {{< card link="managing-laps" title="Gestión de vueltas y pausas" icon="adjustments" subtitle="Corrige falsos disparos RF, anula vueltas con portales omitidos y separa cambios de batería en la traza RSSI." >}}
+  {{< card link="third-party-timers" title="Timers de terceros" icon="server" subtitle="Usa la aplicación SlapRF con hardware existente FPVGate, RotorHazard o LapRF." >}}
+  {{< card link="ai-and-mcp" title="Asistente IA y servidor MCP" icon="terminal" subtitle="Controla carreras, prácticas, timers y pantallas por voz o desde Antigravity, Claude y Codex." >}}
+  {{< card link="osd-lap-timing" title="Tiempos de vuelta en OSD" icon="eye" subtitle="Muestra tiempos de vuelta en vivo y cuentas atrás en el OSD de tus gafas mediante ExpressLRS Backpack." >}}
+  {{< card link="vtx-control" title="Control VTX en carrera" icon="wifi" subtitle="Asegura que cada piloto esté en el canal de video y potencia VTX asignados antes de iniciar una manga." >}}
 {{< /cards >}}

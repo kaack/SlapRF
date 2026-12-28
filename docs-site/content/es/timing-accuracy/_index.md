@@ -1,16 +1,16 @@
 ---
-title: Timing Accuracy
+title: Precisión de cronometraje
 weight: 3
 sidebar:
   open: true
 ---
 
-How SlapRF timing accuracy is verified by comparing `5.8 GHz` RF crossings against `240 FPS` slow-motion phone camera crossings.
+Cómo se verifica la precisión de cronometraje de SlapRF comparando los cruces RF de `5.8 GHz` contra cruces grabados con cámara lenta de teléfono a `240 FPS`.
 
 {{< cards >}}
-  {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 240 FPS optical verification results and physical test setup." >}}
-  {{< card link="gatecam-inspector" title="GateCam Inspector" icon="chart-bar" subtitle="Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces." >}}
-  {{< card link="radio-sweeps" title="Radio Sweeps & TDMA" icon="wifi" subtitle="Interactive 20 ms single-radio schedule, 400 us Spoke TDMA slots, and 7 ms on-chip oversampling." >}}
-  {{< card link="signal-filtering" title="Signal Filtering & Callouts" icon="lightning-bolt" subtitle="Interactive look at how SlapRF handles spiky VTX signals, removes filter lag, and calls out laps." >}}
-  {{< card link="gatecam-setup" title="Run Your Own Verification" icon="camera" subtitle="Step-by-step tripod, USB timer, and Android GateCam setup guide." >}}
+  {{< card link="results-and-methodology" title="Resultados y metodología" icon="document-text" subtitle="Resultados publicados de verificación óptica a 240 FPS y montaje físico de prueba." >}}
+  {{< card link="gatecam-inspector" title="Inspector GateCam" icon="chart-bar" subtitle="Visor interactivo en navegador para clips de cruce a 240 FPS y trazas RSSI de 5.8 GHz." >}}
+  {{< card link="radio-sweeps" title="Barridos de radio y TDMA" icon="wifi" subtitle="Ciclo interactivo de 20 ms con radio única, ranuras TDMA de 400 us para Spokes y sobremuestreo en chip de 7 ms." >}}
+  {{< card link="signal-filtering" title="Filtrado de señal y anuncios" icon="lightning-bolt" subtitle="Vista interactiva de cómo SlapRF procesa señales VTX irregulares, elimina el retardo del filtro y anuncia vueltas." >}}
+  {{< card link="gatecam-setup" title="Ejecuta tu propia verificación" icon="camera" subtitle="Guía paso a paso de montaje con trípode, timer USB y GateCam en Android." >}}
 {{< /cards >}}

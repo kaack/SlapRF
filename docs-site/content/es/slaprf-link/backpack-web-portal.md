@@ -1,40 +1,40 @@
 ---
-title: Backpack Web Portal
+title: Portal web del Backpack
 weight: 6
 aliases:
-  - /slaprf-link/web-portal-and-security/
+  - /es/slaprf-link/web-portal-and-security/
 ---
 
-After you flash your radio with SlapRF Link, the backpack firmware runs a built-in web portal for managing saved Wi-Fi networks, SlapRF server settings, and wireless firmware updates from a phone or computer.
+Después de flashear tu radio con SlapRF Link, el firmware del Backpack ejecuta un portal web integrado para gestionar redes Wi-Fi guardadas, ajustes del servidor SlapRF y actualizaciones inalámbricas de firmware desde un teléfono u ordenador.
 
-## Opening the Web Portal
+## Abrir el portal web
 
-Open the **SlapRF Link** Lua app on your radio, and on the Wi-Fi screen select **More -> Web Portal**:
+Abre la app Lua **SlapRF Link** en tu radio y, en la pantalla de Wi-Fi, selecciona `More -> Web Portal`:
 
-- **Connected to local Wi-Fi**: The screen displays your radio's `http://slaprf-link-xxxx.local` address and IP address so you can open the portal from any phone or computer on the same Wi-Fi network.
-- **Not connected to Wi-Fi (or if a router blocks device-to-device access)**: Select **Start Hotspot** on that screen and join your radio's hotspot (`SlapRF Link XXXX`, password `slaprflink`). Most phones and laptops open the portal automatically; if yours does not, open `http://slaprf-link-xxxx.local` or `http://10.0.0.1`.
+- **Conectada al Wi-Fi local**: La pantalla muestra la dirección `http://slaprf-link-xxxx.local` y la dirección IP de tu radio para abrir el portal desde cualquier teléfono u ordenador en la misma red Wi-Fi.
+- **No conectada al Wi-Fi (o si un router bloquea el acceso entre dispositivos)**: Selecciona `Start Hotspot` en esa pantalla y conéctate al punto de acceso de tu radio (`SlapRF Link XXXX`, contraseña `slaprflink`). La mayoría de teléfonos y portátiles abren el portal automáticamente; si el tuyo no lo hace, abre `http://slaprf-link-xxxx.local` o `http://10.0.0.1`.
 
-| Radio Wi-Fi mode | Address to open |
+| Modo Wi-Fi de la radio | Dirección a abrir |
 | :--- | :--- |
-| Connected to local `2.4 GHz` Wi-Fi | `http://slaprf-link-xxxx.local` or `http://<radio-ip>` |
-| Hotspot mode (`SlapRF Link XXXX`, password `slaprflink`) | `http://slaprf-link-xxxx.local` or `http://10.0.0.1` |
+| Conectada al Wi-Fi local de `2.4 GHz` | `http://slaprf-link-xxxx.local` o `http://<ip-de-la-radio>` |
+| Modo punto de acceso (`SlapRF Link XXXX`, contraseña `slaprflink`) | `http://slaprf-link-xxxx.local` o `http://10.0.0.1` |
 
-Once your radio is synced with your binding phrase, network access over local Wi-Fi is restricted and requires your binding phrase.
+Una vez que tu radio está sincronizada con tu frase de vinculación, el acceso por la red Wi-Fi local queda restringido y requiere tu frase de vinculación.
 
-## What You Can Manage
+## Qué puedes gestionar
 
-### Wi-Fi Tab
+### Pestaña `Wi-Fi`
 
-- **Wi-Fi network**: Pick a nearby `2.4 GHz` network or type a hidden network name, enter its password, and click **Save & connect**. Click the magnifier icon inside the box to rescan.
-- **Saved networks**: View up to 5 saved Wi-Fi networks, switch between them with **Join**, or remove old ones with **Forget**.
+- **Red Wi-Fi**: Elige una red cercana de `2.4 GHz` o escribe el nombre de una red oculta, introduce su contraseña y haz clic en `Save & connect`. Haz clic en el icono de la lupa dentro del cuadro para volver a buscar redes.
+- **Redes guardadas**: Consulta hasta 5 redes Wi-Fi guardadas, cambia entre ellas con `Join` o elimina las antiguas con `Forget`.
 
-### Server Tab
+### Pestaña `Server`
 
-- **SlapRF server**: Leave **Host** blank for automatic discovery on the local network. If a router blocks discovery, enter the SlapRF computer's IP address and port.
-- **Server login**: Optional username and password if the race director password-protected the SlapRF server.
+- **Servidor SlapRF**: Deja `Host` en blanco para la detección automática en la red local. Si un router bloquea la detección, introduce la dirección IP y el puerto del ordenador que ejecuta SlapRF.
+- **Inicio de sesión en el servidor**: Usuario y contraseña opcionales si el director de carrera protegió el servidor SlapRF con contraseña.
 
-### Firmware Tab
+### Pestaña `Firmware`
 
-- **Firmware update**: Upload a `.bin` file downloaded from the Radio Flasher to update the backpack wirelessly.
-- **Trace log**: Live diagnostic log of recent Wi-Fi and radio connection events, useful when troubleshooting a tricky router.
-- **Device**: **Reboot** restarts the backpack chip; **Factory reset** clears all saved Wi-Fi networks, server settings, and your linked binding phrase.
+- **Actualización de firmware**: Sube un archivo `.bin` descargado desde el Flasheador de Radio para actualizar el Backpack de forma inalámbrica.
+- **Registro de traza**: Registro de diagnóstico en vivo con los eventos recientes de Wi-Fi y conexión de la radio, útil para depurar problemas con un router conflictivo.
+- **Dispositivo**: `Reboot` reinicia el chip del Backpack; `Factory reset` borra todas las redes Wi-Fi guardadas, los ajustes del servidor y tu frase de vinculación asociada.
