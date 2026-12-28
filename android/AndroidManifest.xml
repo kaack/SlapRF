@@ -38,13 +38,14 @@
         android:largeHeap="true"
         android:allowBackup="true"
         android:allowAudioPlaybackCapture="true"
+        android:localeConfig="@xml/locales_config"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity
             android:name=".SlapRFHost"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode|density|smallestScreenSize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode|density|smallestScreenSize|locale|layoutDirection"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>

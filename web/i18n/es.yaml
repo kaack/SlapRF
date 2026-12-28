@@ -1,0 +1,146 @@
+# SlapRF Web Application Spanish Catalog (YAML 1.2)
+# Terminología FPV natural en español (manga = heat, vuelta = lap, parcial = section split, umbral = threshold).
+
+common:
+  auto: Automático
+  auto_with_detected: "Auto ({lang})"
+  cancel: Cancelar
+  close: Cerrar
+  confirm: Confirmar
+  save: Guardar
+  delete: Eliminar
+  edit: Editar
+  reset: Restablecer
+  done: Listo
+  back: Atrás
+  next: Siguiente
+  continue: Continuar
+  enabled: Activado
+  disabled: Desactivado
+  online: En línea
+  offline: Sin conexión
+  connected: Conectado
+  disconnected: Desconectado
+  loading: Cargando...
+  search: Buscar
+  yes: "Sí"
+  no: "No"
+  dark: Oscuro
+  light: Claro
+  theme: Tema
+  color_theme: Tema de color
+  dark_theme: Tema oscuro
+  light_theme: Tema claro
+  language: Idioma
+  change_language: Cambiar idioma
+
+boot:
+  initializing: Inicializando SlapRF...
+  starting_engine: Iniciando motor de cronometraje...
+  loading_workspace: Cargando espacio de trabajo...
+  sign_in_title: Iniciar sesión en SlapRF
+  sign_in_subtitle: Introduce tus credenciales para acceder a este servidor de cronometraje.
+  username: Usuario
+  password: Contraseña
+  remember_me: Recordar en este dispositivo
+  sign_in_btn: Iniciar sesión
+  disable_demo_auth: Desactivar bloqueo con contraseña de demostración
+  invalid_credentials: Usuario o contraseña incorrectos.
+  connection_lost_title: Se perdió la conexión con el servidor SlapRF
+  connection_lost_body: Reconectando automáticamente, o vuelve al modo Demo en el navegador.
+
+nav:
+  collapse_sidebar: Contraer navegación lateral
+  expand_sidebar: Expandir navegación lateral
+  main_navigation: Navegación principal
+  more: Más
+  more_navigation: Más opciones de navegación
+  drag_or_tap_close: Arrastra hacia abajo o toca para cerrar
+  browser_demo_title: Demo en navegador
+  browser_demo_body: Simulado en tu navegador. Conecta un servidor SlapRF en Origen de datos para cronometrar hardware real.
+  browser_demo_short: Simulado en tu navegador. Haz clic para conectar un servidor SlapRF.
+  routes:
+    races: Carreras
+    practice: Práctica
+    pilots: Pilotos
+    pilot: Analítica de piloto
+    network: Timers y Red
+    radio_link: SlapRF Link
+    poe: Puente PoE
+    flasher: Flasheador Web
+    sim: Simulador
+    debug: Señales e IA
+    gatecam: GateCam
+    laprf_emulator: Emulador LapRF
+    tutorials: Tutoriales
+    setup: Ajustes
+    about: Acerca de
+
+setup:
+  language:
+    section_title: Idioma y apariencia
+    section_desc: Elige el idioma de la interfaz y el tema de color de SlapRF en este navegador o dispositivo.
+    card_title: Idioma de pantalla
+    card_desc: Usa automáticamente el idioma de tu navegador o dispositivo, o fija SlapRF en un idioma específico.
+    auto_option: "Automático (Idioma del navegador: {lang})"
+    theme_title: Tema de color
+    theme_desc: Alterna entre el modo oscuro de alto contraste para pista y el modo claro para exteriores.
+  datasource:
+    title: Origen de datos
+    desc: Elige entre el modo Demo autónomo y un servidor SlapRF, o activa la simulación de pista.
+  ai_assistant:
+    title: Asistente IA
+    desc: Controla pilotos, canales, sesiones de práctica, brackets de carrera y enlaces de hardware por voz o chat.
+  mcp:
+    title: Servidor MCP
+    desc: Aloja el servidor local Model Context Protocol de SlapRF y conecta aplicaciones de IA de escritorio en un clic.
+  multigp:
+    title: MultiGP
+    desc: Importa carreras del capítulo, descarga rondas ZippyQ y envía tiempos oficiales y podios directamente a MultiGP.
+  announcer:
+    title: Locutor
+    desc: Anuncia tiempos de vuelta en la meta usando voces sin conexión integradas en la aplicación y el navegador.
+  slaprf_link:
+    title: SlapRF Link
+    desc: Envía tiempos de vuelta en vivo al OSD de gafas HDZero mediante ExpressLRS Backpack ESP-NOW y conecta radios EdgeTX por Wi-Fi local para cambio de canal VTX, anuncios de voz, alertas a pilotos y control de director.
+  authentication:
+    title: Autenticación
+    desc: Solicita opcionalmente un usuario y contraseña para iniciar sesión en esta instancia de SlapRF.
+  persistence:
+    title: Persistencia
+    desc: Crea copias de seguridad, restaura o restablece todos los datos guardados en este navegador.
+  developer_mode:
+    title: Modo desarrollador
+    desc: Muestra herramientas avanzadas de diagnóstico, verificación de hardware y pruebas de protocolo.
+    card_sub: Muestra Diagnósticos, GateCam, Benchmark de timers y ajustes del emulador LapRF 8-Way. Ocultarlos no desactiva ninguna función activa.
+  diagnostics:
+    title: Diagnósticos
+    desc: Inspecciona, descarga o limpia registros de diagnóstico y ajusta el nivel de detalle en tiempo de ejecución.
+  gatecam:
+    title: GateCam
+    desc: Habilita una sección dedicada de cámara de alta velocidad en meta para correlacionar trayectorias de video a 60-240 FPS con pases RF a 50 Hz.
+  timer_benchmark:
+    title: Benchmark de timers
+    desc: Mide la repetibilidad y latencia de marcas de tiempo de cruce entre timers de hardware.
+
+link_sim:
+  page_title: "SlapRF Link · Demo interactiva de radio"
+  demo_engine_active: Motor demo activo
+  synced_slaprf_tab: "Sincronizado · Pestaña SlapRF"
+  connected_local_server: "Conectado · Servidor local"
+  starting_demo_engine: Iniciando motor demo...
+  open_slaprf: Abrir SlapRF
+  beeps: Tonos
+  muted: Silenciado
+  toggle_beeps: Alternar tonos WebAudio de la radio
+  restart: Reiniciar
+  restart_title: Reiniciar aplicación Lua de SlapRF Link
+  switch_theme: Cambiar tema Oscuro / Claro
+  wipe_radio: Borrar radio
+  wipe_radio_title: Borrar Wi-Fi guardado, UID ExpressLRS sincronizado, tarjeta SD y vinculación de piloto en esta radio
+  transmitter: Emisora
+  pilot: Piloto
+  elrs_binding_phrase: Frase de vinculación ELRS
+  unpaired_custom: Sin vincular / Personalizado
+  tag_director: director
+  tag_unpaired: sin vincular

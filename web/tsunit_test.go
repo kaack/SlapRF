@@ -23,6 +23,8 @@ import (
 	"time"
 
 	"github.com/evanw/esbuild/pkg/api"
+
+	"slaprf/internal/i18ncatalog"
 )
 
 type tsTestCaseResult struct {
@@ -58,6 +60,9 @@ func TestTypeScriptUnitSuite(t *testing.T) {
 	entryPoint := filepath.Join(webDir, "src", "__tests__", "suite.ts")
 	if _, err := os.Stat(entryPoint); err != nil {
 		t.Fatalf("missing TypeScript unit test entry point %s: %v", entryPoint, err)
+	}
+	if err := i18ncatalog.SyncGeneratedEnModule(webDir); err != nil {
+		t.Fatalf("sync generated_en.ts: %v", err)
 	}
 
 	bundleStart := time.Now()
@@ -130,6 +135,7 @@ func TestTypeScriptUnitSuite(t *testing.T) {
 		_, _ = w.Write(bundleJS)
 	})
 	mux.Handle("/styles/", stylesFS)
+	mux.Handle("/i18n/", i18ncatalog.ServeHTTPHandler(filepath.Join(webDir, "i18n")))
 	mux.HandleFunc("/sounds/airhorn.wav", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "audio/wav")
 		_, _ = w.Write(silentWav)

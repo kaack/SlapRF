@@ -21,6 +21,7 @@ import (
 	"slaprf/internal/devbundle"
 	"slaprf/internal/firmware"
 	"slaprf/internal/gatecam"
+	"slaprf/internal/i18ncatalog"
 	"slaprf/internal/specs"
 	"slaprf/internal/tutorialspec"
 )
@@ -100,6 +101,11 @@ func main() {
 	flasherJS, err := devbundle.BundleDocsFlasher(*webDir)
 	if err != nil {
 		log.Fatalf("[build-docs] bundle docs_flasher.ts failed: %v", err)
+	}
+	if i18nLangs, iErr := i18ncatalog.EmitCompiledPayloads(filepath.Join(*webDir, "i18n"), filepath.Join(*docsDir, "static", "i18n")); iErr != nil {
+		log.Fatalf("[build-docs] emit docs static/i18n failed: %v", iErr)
+	} else {
+		log.Printf("[build-docs] Staged %d compiled locale bundles (%s) -> %s", len(i18nLangs), strings.Join(i18nLangs, ", "), filepath.Join(*docsDir, "static", "i18n"))
 	}
 	jsPath := filepath.Join(jsDir, "docs-flasher.js")
 	if err := os.WriteFile(jsPath, flasherJS, 0o644); err != nil {

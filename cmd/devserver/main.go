@@ -26,6 +26,7 @@ import (
 	"slaprf/internal/applog"
 	"slaprf/internal/devbundle"
 	"slaprf/internal/edgetxsim"
+	"slaprf/internal/i18ncatalog"
 	"slaprf/internal/portable"
 )
 
@@ -108,6 +109,7 @@ func main() {
 		serveBytes(w, "application/wasm", b)
 	})
 	edgetxsim.RegisterDevLinkRoutes(mux, repoRoot)
+	mux.Handle("/i18n/", i18ncatalog.ServeHTTPHandler(filepath.Join(absWeb, "i18n")))
 	files := http.FileServer(http.Dir(absWeb))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

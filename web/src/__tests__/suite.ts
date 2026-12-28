@@ -24,6 +24,7 @@ import "./timer_benchmark.test";
 import "./elrs_uid.test";
 import "./radio_flasher.test";
 import "./radio_link.test";
+import "./i18n.test";
 
 let reported = false;
 

@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"slaprf/internal/i18ncatalog"
 )
 
 // BuildScriptsBundleJSON packages `tools/edgetx/*.lua`, `tools/edgetx/SlapRF/*.lua`, and high-DPI
@@ -124,6 +126,14 @@ func BuildStaticLinkSite(repoRoot, outLinkDir string) error {
 		}
 	}
 
+	// 6. Emit compiled YAML locale bundles -> <outLinkDir>/i18n/<lang>.json so /link/ is 100% self-contained.
+	webI18nDir := filepath.Join(repoRoot, "web", "i18n")
+	if st, err := os.Stat(webI18nDir); err == nil && st.IsDir() {
+		if _, err := i18ncatalog.EmitCompiledPayloads(webI18nDir, filepath.Join(outLinkDir, "i18n")); err != nil {
+			return fmt.Errorf("emit /link/i18n catalogs: %w", err)
+		}
+	}
+
 	return nil
 }
 
@@ -164,6 +174,8 @@ func RegisterDevLinkRoutes(mux *http.ServeMux, repoRoot string) {
 		w.Header().Set("Cache-Control", "no-store")
 		http.ServeFile(w, r, filepath.Join(scriptsDir, "SlapRF", "snd", name))
 	})
+
+	mux.Handle("/link/i18n/", http.StripPrefix("/link", i18ncatalog.ServeHTTPHandler(filepath.Join(repoRoot, "web", "i18n"))))
 
 	staticFS := http.StripPrefix("/link/", http.FileServer(http.Dir(assetsDir)))
 	mux.HandleFunc("/link/", func(w http.ResponseWriter, r *http.Request) {

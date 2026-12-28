@@ -20,6 +20,7 @@ import (
 	"github.com/evanw/esbuild/pkg/api"
 
 	slaprfapi "slaprf/internal/api"
+	"slaprf/internal/i18ncatalog"
 )
 
 type aboutBuildPayload struct {
@@ -102,6 +103,9 @@ func BundleTypeScript(webRootDir string) ([]byte, error) {
 	if realRoot, err := filepath.EvalSymlinks(absRoot); err == nil {
 		absRoot = realRoot
 	}
+	if err := i18ncatalog.SyncGeneratedEnModule(absRoot); err != nil {
+		return nil, fmt.Errorf("sync i18n generated_en.ts: %w", err)
+	}
 	entryPoint := filepath.Join(absRoot, "src", "main.ts")
 	result := api.Build(api.BuildOptions{
 		AbsWorkingDir:     absRoot,
@@ -169,6 +173,9 @@ func bundleDocsEntry(webRootDir, srcFile string) ([]byte, error) {
 	}
 	if realRoot, err := filepath.EvalSymlinks(absRoot); err == nil {
 		absRoot = realRoot
+	}
+	if err := i18ncatalog.SyncGeneratedEnModule(absRoot); err != nil {
+		return nil, fmt.Errorf("sync i18n generated_en.ts: %w", err)
 	}
 	entryPoint := filepath.Join(absRoot, "src", srcFile)
 	result := api.Build(api.BuildOptions{

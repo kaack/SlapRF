@@ -25,5 +25,6 @@ require (
 	github.com/tinygo-org/cbgo v0.1.0 // indirect
 	github.com/tinygo-org/pio v0.3.0 // indirect
 	golang.org/x/exp v0.0.0-20260727155853-b88d891fe743 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 	tinygo.org/x/espradio v0.5.0 // indirect
 )

@@ -3,6 +3,7 @@ import {
   setPracticeTopBarContext,
   setRacesTopBarContext,
 } from "../core/router";
+import { LOCALE_STORAGE_KEY, setLocaleSyncForTest } from "../i18n";
 import { ApiClient } from "../services/api_client";
 import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
 import { AppStore } from "../state/store";
@@ -557,6 +558,12 @@ installDefaultTestPhononSynthesizer();
 
 function resetTestEnvironment(): void {
   installDefaultTestPhononSynthesizer();
+  setLocaleSyncForTest("en");
+  try {
+    localStorage.setItem(LOCALE_STORAGE_KEY, "en");
+  } catch {
+    // ignore
+  }
   while (activeSpies.length > 0) {
     activeSpies.pop()?.restore();
   }

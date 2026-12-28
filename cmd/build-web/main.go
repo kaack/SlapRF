@@ -15,6 +15,7 @@ import (
 	"slaprf/internal/devbundle"
 	"slaprf/internal/edgetxsim"
 	"slaprf/internal/firmware"
+	"slaprf/internal/i18ncatalog"
 	"slaprf/internal/tutorialspec"
 )
 
@@ -133,7 +134,15 @@ func main() {
 		}
 	}
 
-	// 2. Bundle TypeScript -> dist/app.js using pure-Go esbuild
+	// 2. Compile YAML 1.2 UI catalogs -> <outDir>/i18n/<lang>.json & bundle TypeScript -> dist/app.js
+	if err := i18ncatalog.ValidateCatalogs(filepath.Join(*webDir, "i18n")); err != nil {
+		log.Fatalf("[build-web] i18n catalog validation failed:\n%v", err)
+	}
+	if i18nLangs, err := i18ncatalog.EmitCompiledPayloads(filepath.Join(*webDir, "i18n"), filepath.Join(*outDir, "i18n")); err != nil {
+		log.Fatalf("[build-web] emit i18n catalogs failed: %v", err)
+	} else {
+		log.Printf("[build-web] Compiled %d YAML locale bundles (%s) -> %s/i18n/", len(i18nLangs), strings.Join(i18nLangs, ", "), *outDir)
+	}
 	jsBytes, err := devbundle.BundleTypeScript(*webDir)
 	if err != nil {
 		log.Fatalf("TypeScript bundle failed: %v", err)
