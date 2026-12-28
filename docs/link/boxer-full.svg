@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="976" height="1064" viewBox="24 -84 976 1064">
+  <defs>
+    <linearGradient id="bxfCase" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c1e22"/>
+      <stop offset="0.45" stop-color="#14161a"/>
+      <stop offset="1" stop-color="#0e1013"/>
+    </linearGradient>
+    <linearGradient id="bxfRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2e35"/>
+      <stop offset="0.5" stop-color="#181a1f"/>
+      <stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+    <linearGradient id="bxfAntCyl" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#101216"/>
+      <stop offset="0.30" stop-color="#363b45"/>
+      <stop offset="0.52" stop-color="#272b33"/>
+      <stop offset="0.82" stop-color="#15181d"/>
+      <stop offset="1" stop-color="#0c0e11"/>
+    </linearGradient>
+    <linearGradient id="bxfTBar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#343943"/>
+      <stop offset="0.32" stop-color="#252931"/>
+      <stop offset="0.72" stop-color="#171a20"/>
+      <stop offset="1" stop-color="#0d0f13"/>
+    </linearGradient>
+    <linearGradient id="bxfBezelOuter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0c0e11"/>
+      <stop offset="0.7" stop-color="#131519"/>
+      <stop offset="1" stop-color="#1d2026"/>
+    </linearGradient>
+    <linearGradient id="bxfGimbalWell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a0b0e"/>
+      <stop offset="1" stop-color="#14171c"/>
+    </linearGradient>
+    <linearGradient id="bxfMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#686d78"/>
+      <stop offset="0.45" stop-color="#33363e"/>
+      <stop offset="1" stop-color="#1d1f24"/>
+    </linearGradient>
+    <linearGradient id="bxfCollar" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b909a"/>
+      <stop offset="0.5" stop-color="#484c56"/>
+      <stop offset="1" stop-color="#1e2026"/>
+    </linearGradient>
+    <linearGradient id="bxfVolt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d4ff3a"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="bxfKnobTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b3f48"/>
+      <stop offset="0.5" stop-color="#1d2026"/>
+      <stop offset="1" stop-color="#2c3038"/>
+    </linearGradient>
+    <linearGradient id="bxfBtn" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#16181d"/>
+      <stop offset="0.45" stop-color="#2a2e36"/>
+      <stop offset="1" stop-color="#121418"/>
+    </linearGradient>
+    <linearGradient id="bxfShoulderKey" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#24272e"/>
+      <stop offset="1" stop-color="#16181d"/>
+    </linearGradient>
+    <linearGradient id="bxfRollerBarrel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#14161a"/>
+      <stop offset="0.28" stop-color="#282b32"/>
+      <stop offset="0.52" stop-color="#333740"/>
+      <stop offset="0.78" stop-color="#21242a"/>
+      <stop offset="1" stop-color="#121418"/>
+    </linearGradient>
+    <pattern id="bxfKnurl" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="none"/>
+      <line x1="0" y1="2" x2="6" y2="2" stroke="#0b0c0f" stroke-width="1.6"/>
+      <line x1="0" y1="3.4" x2="6" y2="3.4" stroke="#4c515c" stroke-opacity="0.42" stroke-width="0.9"/>
+    </pattern>
+    <g id="bxfGimbal">
+      <circle cx="0" cy="0" r="158" fill="url(#bxfGimbalWell)" stroke="#2c2f37" stroke-width="2.6"/>
+      <circle cx="0" cy="0" r="134" fill="#0d0f12" stroke="#202329" stroke-width="2"/>
+      <circle cx="0" cy="0" r="112" fill="none" stroke="#363a43" stroke-dasharray="3 7" stroke-width="3.6"/>
+      <rect x="-68" y="-44" width="136" height="88" rx="12" fill="url(#bxfMetal)" stroke="#686d78" stroke-opacity="0.45" stroke-width="1.5"/>
+      <rect x="-40" y="-26" width="80" height="52" rx="7" fill="#101216" stroke="#2b2f37" stroke-width="1.5"/>
+      <circle cx="0" cy="0" r="32" fill="url(#bxfVolt)" fill-opacity="0.14" stroke="#34d399" stroke-opacity="0.7" stroke-width="2"/>
+      <circle cx="0" cy="0" r="12" fill="#23272f" stroke="#d4ff3a" stroke-opacity="0.85" stroke-width="1.8"/>
+    </g>
+    <g id="bxfSwitchBase">
+      <circle cx="0" cy="0" r="28" fill="#0b0c0f" stroke="#262930" stroke-width="1.8"/>
+      <circle cx="0" cy="0" r="16" fill="#131519" stroke="url(#bxfCollar)" stroke-width="2.4"/>
+      <circle cx="0" cy="0" r="8" fill="#090a0d" stroke="#686d78" stroke-width="1.2"/>
+    </g>
+    <g id="bxfNavKey">
+      <rect x="-48" y="-18" width="96" height="36" rx="18" fill="url(#bxfShoulderKey)" stroke="#31353e" stroke-width="1.4"/>
+    </g>
+    <g id="bxfNumPill">
+      <rect x="-23" y="-9.5" width="46" height="19" rx="9.5" fill="#1e2128" stroke="#353943" stroke-width="1"/>
+    </g>
+  </defs>
+
+  <g id="t-antenna">
+    <rect x="492" y="72" width="40" height="24" rx="2.5" fill="url(#bxfAntCyl)" stroke="#2b2f38" stroke-width="1.3"/>
+    <g stroke="#0a0c0f" stroke-width="1.2" opacity="0.7">
+      <line x1="497" y1="74" x2="497" y2="94"/>
+      <line x1="502" y1="74" x2="502" y2="94"/>
+      <line x1="507" y1="74" x2="507" y2="94"/>
+      <line x1="512" y1="74" x2="512" y2="94"/>
+      <line x1="517" y1="74" x2="517" y2="94"/>
+      <line x1="522" y1="74" x2="522" y2="94"/>
+      <line x1="527" y1="74" x2="527" y2="94"/>
+    </g>
+    <path d="M494 72 V42 Q494 34 503 28 H521 Q530 34 530 42 V72 Z" fill="url(#bxfAntCyl)" stroke="#2d313a" stroke-width="1.3"/>
+    <line x1="494" y1="72" x2="530" y2="72" stroke="#08090c" stroke-width="1.6"/>
+    <rect x="504.5" y="-34" width="15" height="63" fill="url(#bxfAntCyl)" stroke="#2d313a" stroke-width="1.2"/>
+    <line x1="509.5" y1="-32" x2="509.5" y2="26" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M501 -33 L498 -44 H526 L523 -33 Z" fill="url(#bxfAntCyl)" stroke="#2e323c" stroke-width="1.2"/>
+    <path d="M396 -72 H628 Q632 -72 632 -68 V-58 Q632 -42 614 -42 H410 Q392 -42 392 -58 V-68 Q392 -72 396 -72 Z" fill="url(#bxfTBar)" stroke="#333843" stroke-width="1.5"/>
+    <line x1="398" y1="-69.5" x2="626" y2="-69.5" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.3" stroke-linecap="round"/>
+  </g>
+
+  <path d="M168 944Q512 962 856 944L840 966Q834 971 822 972 512 980 202 972 190 971 184 966Z" fill="#0b0c0f" stroke="#282b32" stroke-width="1.6"/>
+
+  <path fill-rule="evenodd" d="M35 280C36 214 50 180 94 154 158 118 252 104 336 95 424 90 600 90 688 95 774 104 868 118 930 154 974 180 988 214 989 280L990 636 984 808Q981 874 926 912 872 946 734 958H290Q152 946 98 912 43 874 40 808L34 636Z M349 735H677V899H349Z" fill="url(#bxfCase)" stroke="url(#bxfRim)" stroke-width="3.6"/>
+
+  <path d="M40 622H161L276 686H748L863 622H984" fill="none" stroke="#282b32" stroke-width="2"/>
+
+  <g id="top-switches-and-knobs">
+    <g transform="translate(108 181)">
+      <use href="#bxfSwitchBase"/>
+      <g transform="rotate(-26)">
+        <rect x="-6" y="-16" width="12" height="18" rx="3" fill="url(#bxfCollar)"/>
+        <path d="M-13 -10L-16 -68Q-16 -78 0 -78Q16 -78 16 -68L13 -10Q13 -3 0 -3Q-13 -3 -13 -10Z" fill="url(#bxfBtn)" stroke="#484c56" stroke-width="1.5"/>
+      </g>
+    </g>
+    <g transform="translate(220 147)">
+      <use href="#bxfSwitchBase"/>
+      <g transform="rotate(-22)">
+        <rect x="-6" y="-16" width="12" height="18" rx="3" fill="url(#bxfCollar)"/>
+        <path d="M-12 -10L-15 -69Q-15 -79 0 -79Q15 -79 15 -69L12 -10Q12 -3 0 -3Q-12 -3 -12 -10Z" fill="url(#bxfBtn)" stroke="#484c56" stroke-width="1.5"/>
+      </g>
+    </g>
+    <g transform="translate(804 147)">
+      <use href="#bxfSwitchBase"/>
+      <g transform="rotate(22)">
+        <rect x="-6" y="-16" width="12" height="18" rx="3" fill="url(#bxfCollar)"/>
+        <path d="M-12 -10L-15 -69Q-15 -79 0 -79Q15 -79 15 -69L12 -10Q12 -3 0 -3Q-12 -3 -12 -10Z" fill="url(#bxfBtn)" stroke="#484c56" stroke-width="1.5"/>
+      </g>
+    </g>
+    <g transform="translate(916 181)">
+      <use href="#bxfSwitchBase"/>
+      <g transform="rotate(26)">
+        <rect x="-6" y="-16" width="12" height="18" rx="3" fill="url(#bxfCollar)"/>
+        <path d="M-13 -10L-16 -68Q-16 -78 0 -78Q16 -78 16 -68L13 -10Q13 -3 0 -3Q-13 -3 -13 -10Z" fill="url(#bxfBtn)" stroke="#484c56" stroke-width="1.5"/>
+      </g>
+    </g>
+    <g transform="translate(348 125)">
+      <circle cx="0" cy="8" r="34" fill="#0a0b0e" stroke="#262930" stroke-width="1.6"/>
+      <circle cx="0" cy="-7" r="29" fill="url(#bxfKnobTop)" stroke="#454a54" stroke-width="1.8"/>
+      <line x1="0" y1="-7" x2="-14" y2="9" stroke="#cfd3dc" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(676 125)">
+      <circle cx="0" cy="8" r="34" fill="#0a0b0e" stroke="#262930" stroke-width="1.6"/>
+      <circle cx="0" cy="-7" r="29" fill="url(#bxfKnobTop)" stroke="#454a54" stroke-width="1.8"/>
+      <line x1="0" y1="-7" x2="-14" y2="9" stroke="#cfd3dc" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <g fill="#7c818c" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="18" font-weight="700" text-anchor="middle">
+    <text x="108" y="238">SA</text>
+    <text x="218" y="203">SB</text>
+    <text x="296" y="147">S1</text>
+    <text x="728" y="147">S2</text>
+    <text x="806" y="203">SC</text>
+    <text x="916" y="238">SD</text>
+  </g>
+
+  <text x="512" y="200" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="34" font-style="italic" font-weight="800" letter-spacing="1.5" fill="#9ca1ab">RADIOMASTER</text>
+
+  <rect x="434" y="232" width="156" height="80" rx="14" fill="#101216" stroke="#2d3139" stroke-width="2"/>
+  <text x="512" y="282" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="28" font-weight="800" fill="#e5e7eb">BOXER</text>
+
+  <rect x="434" y="346" width="156" height="52" rx="24" fill="#121418" stroke="#2c2f37" stroke-width="1.8"/>
+  <rect x="468" y="404" width="88" height="10" rx="5" fill="#34d399" fill-opacity="0.85"/>
+
+  <use href="#bxfGimbal" transform="translate(228 415)"/>
+  <use href="#bxfGimbal" transform="translate(798 415)"/>
+
+  <rect x="424" y="462" width="22" height="64" rx="4" fill="#0e1013" stroke="#2b2f37" stroke-width="1.5"/>
+  <rect x="578" y="462" width="22" height="64" rx="4" fill="#0e1013" stroke="#2b2f37" stroke-width="1.5"/>
+  <circle cx="512" cy="552" r="24" fill="#101216" stroke="#2c2f37" stroke-width="1.8"/>
+  <rect x="502" y="532" width="20" height="40" rx="5" fill="#1d2026" stroke="#454a54" stroke-width="1.5"/>
+  <rect x="298" y="588" width="68" height="20" rx="4" fill="#0e1013" stroke="#2b2f37" stroke-width="1.5"/>
+  <rect x="658" y="588" width="68" height="20" rx="4" fill="#0e1013" stroke="#2b2f37" stroke-width="1.5"/>
+
+  <rect x="300" y="646" width="42" height="8" rx="4" fill="#d4ff3a" fill-opacity="0.85"/>
+  <use href="#bxfNumPill" transform="translate(323 666)"/>
+  <use href="#bxfNumPill" transform="translate(399 666)"/>
+  <use href="#bxfNumPill" transform="translate(475 666)"/>
+  <use href="#bxfNumPill" transform="translate(551 666)"/>
+  <use href="#bxfNumPill" transform="translate(627 666)"/>
+  <use href="#bxfNumPill" transform="translate(703 666)"/>
+
+  <path d="M47 629H151L128 677Q125 682 118 682H54Q47 682 47 675Z" fill="url(#bxfShoulderKey)" stroke="#343841" stroke-width="1.6"/>
+  <path d="M873 629H977V675Q977 682 970 682H906Q899 682 896 677Z" fill="url(#bxfShoulderKey)" stroke="#343841" stroke-width="1.6"/>
+  <text x="93" y="663" text-anchor="middle" fill="#d4d7de" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="19" font-weight="700">SYS</text>
+  <text x="931" y="663" text-anchor="middle" fill="#d4d7de" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="19" font-weight="700">MDL</text>
+
+  <use href="#bxfNavKey" transform="translate(178 706)"/>
+  <use href="#bxfNavKey" transform="translate(178 761)"/>
+  <use href="#bxfNavKey" transform="translate(178 816)"/>
+  <use href="#bxfNavKey" transform="translate(178 871)"/>
+
+  <path fill-rule="evenodd" d="M293 706H733Q741 706 741 714V914Q741 921 733 923L700 931H326L293 923Q285 921 285 914V714Q285 706 293 706Z M349 735H677V899H349Z" fill="url(#bxfBezelOuter)" stroke="#2b2f37" stroke-width="1.8"/>
+  <rect x="803" y="694" width="80" height="196" rx="34" fill="#0a0b0e" stroke="#2b2f37" stroke-width="1.5"/>
+  <rect x="812" y="712" width="62" height="156" rx="5" fill="url(#bxfRollerBarrel)" stroke="#08090b" stroke-width="1.4"/>
+  <rect x="814" y="714" width="58" height="152" rx="3.5" fill="url(#bxfKnurl)"/>
+</svg>

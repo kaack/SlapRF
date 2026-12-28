@@ -1,0 +1,273 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="1088" viewBox="92 -64 840 1088">
+  <defs>
+    <linearGradient id="fCaseL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fcfdff"/>
+      <stop offset="0.20" stop-color="#f3f6fb"/>
+      <stop offset="0.62" stop-color="#e5ebf3"/>
+      <stop offset="0.88" stop-color="#d0d9e6"/>
+      <stop offset="1" stop-color="#bbc6d7"/>
+    </linearGradient>
+    <linearGradient id="fSideWrapL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8997ad" stop-opacity="0.38"/>
+      <stop offset="0.09" stop-color="#b8c4d6" stop-opacity="0.10"/>
+      <stop offset="0.24" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="0.50" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="0.76" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="0.91" stop-color="#b8c4d6" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#8997ad" stop-opacity="0.40"/>
+    </linearGradient>
+    <linearGradient id="fRimL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.45" stop-color="#d5deeb"/>
+      <stop offset="0.82" stop-color="#acb8ca"/>
+      <stop offset="1" stop-color="#8896ab"/>
+    </linearGradient>
+    <linearGradient id="fRubberGripL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c313b"/>
+      <stop offset="0.5" stop-color="#1c1f26"/>
+      <stop offset="1" stop-color="#111318"/>
+    </linearGradient>
+    <linearGradient id="fAntCylL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#12141a"/>
+      <stop offset="0.30" stop-color="#3e4451"/>
+      <stop offset="0.52" stop-color="#2a2f38"/>
+      <stop offset="0.82" stop-color="#171a20"/>
+      <stop offset="1" stop-color="#0e1015"/>
+    </linearGradient>
+    <radialGradient id="fAntTipL" cx="0.36" cy="0.35" r="0.65">
+      <stop offset="0" stop-color="#4e5564"/>
+      <stop offset="0.55" stop-color="#252932"/>
+      <stop offset="1" stop-color="#101217"/>
+    </radialGradient>
+    <linearGradient id="fBtnL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#64748b"/>
+      <stop offset="0.42" stop-color="#f1f5f9"/>
+      <stop offset="0.62" stop-color="#cbd5e1"/>
+      <stop offset="1" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="fShoulderKeyL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3c424e"/>
+      <stop offset="0.2" stop-color="#2b3039"/>
+      <stop offset="1" stop-color="#161920"/>
+    </linearGradient>
+    <linearGradient id="fGimbalSurroundL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b8c3d4"/>
+      <stop offset="0.5" stop-color="#e3e9f2"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="fGimbalWellL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14171d"/>
+      <stop offset="1" stop-color="#252932"/>
+    </linearGradient>
+    <linearGradient id="fMetalL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#434956"/>
+      <stop offset="0.45" stop-color="#262a33"/>
+      <stop offset="1" stop-color="#15181e"/>
+    </linearGradient>
+    <linearGradient id="fCollarL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1f5f9"/>
+      <stop offset="0.5" stop-color="#94a3b8"/>
+      <stop offset="1" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="fBasinTopL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#98a5b8"/>
+      <stop offset="1" stop-color="#c6d0df"/>
+    </linearGradient>
+    <linearGradient id="fBasinBotL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#dfe6f0"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="fRollerBarrelL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0d0f13"/>
+      <stop offset="0.20" stop-color="#232730"/>
+      <stop offset="0.46" stop-color="#474d5a"/>
+      <stop offset="0.78" stop-color="#1c2027"/>
+      <stop offset="1" stop-color="#0c0e12"/>
+    </linearGradient>
+    <pattern id="fKnurlL" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="none"/>
+      <line x1="0" y1="1.8" x2="6" y2="1.8" stroke="#07080b" stroke-width="1.8"/>
+      <line x1="0" y1="3.5" x2="6" y2="3.5" stroke="#737b8c" stroke-opacity="0.48" stroke-width="0.95"/>
+    </pattern>
+    <pattern id="fGrilleDotsL" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="1.8" fill="#2c323d"/>
+    </pattern>
+    <g id="fGimbalL">
+      <!-- Sculpted 3D white recess ring around black anodized gimbal bezel -->
+      <circle cx="0" cy="3" r="128" fill="#98a5b8" fill-opacity="0.35"/>
+      <circle cx="0" cy="0" r="126" fill="url(#fGimbalSurroundL)" stroke="#b3bfd1" stroke-width="1.8"/>
+      <circle cx="0" cy="0" r="116" fill="url(#fGimbalWellL)" stroke="#0f1116" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="102" fill="#171a21" stroke="#cbd5e1" stroke-opacity="0.65" stroke-width="1.8"/>
+      <circle cx="0" cy="0" r="86" fill="none" stroke="#64748b" stroke-dasharray="3 7" stroke-width="4"/>
+      <rect x="-54" y="-36" width="108" height="72" rx="11" fill="url(#fMetalL)" stroke="#64748b" stroke-opacity="0.5" stroke-width="1.5"/>
+      <rect x="-32" y="-22" width="64" height="44" rx="6" fill="#101318" stroke="#334155" stroke-width="1.5"/>
+      <circle cx="0" cy="0" r="14" fill="#e2e8f0" stroke="#64748b" stroke-width="1.8"/>
+    </g>
+    <g id="fLeftKeyL">
+      <rect x="-1.5" y="-1.5" width="63" height="28" rx="6" fill="#b4bfd0"/>
+      <rect x="0" y="0" width="60" height="8.5" rx="4" fill="url(#fShoulderKeyL)" stroke="#111318" stroke-width="1"/>
+      <rect x="2" y="11" width="56" height="14" rx="3.5" fill="#f8fafc" stroke="#aebacc" stroke-width="1"/>
+      <line x1="5" y1="12.5" x2="55" y2="12.5" stroke="#ffffff" stroke-width="1.2"/>
+    </g>
+    <g id="fSwitchBaseL">
+      <circle cx="0" cy="2" r="24" fill="#98a5b8" fill-opacity="0.45"/>
+      <circle cx="0" cy="0" r="22" fill="#171a21" stroke="#94a3b8" stroke-width="1.8"/>
+      <circle cx="0" cy="0" r="13" fill="#252932" stroke="url(#fCollarL)" stroke-width="2.4"/>
+      <circle cx="0" cy="0" r="7" fill="#12141a" stroke="#cbd5e1" stroke-width="1.2"/>
+    </g>
+  </defs>
+
+  <g id="antenna">
+    <rect x="494" y="160" width="38" height="23" rx="2.5" fill="url(#fAntCylL)" stroke="#252932" stroke-width="1.3"/>
+    <g stroke="#0a0c0f" stroke-width="1.3" opacity="0.72">
+      <line x1="499" y1="162" x2="499" y2="181"/><line x1="503.5" y1="162" x2="503.5" y2="181"/>
+      <line x1="508" y1="162" x2="508" y2="181"/><line x1="513" y1="162" x2="513" y2="181"/>
+      <line x1="518" y1="162" x2="518" y2="181"/><line x1="522.5" y1="162" x2="522.5" y2="181"/>
+      <line x1="527" y1="162" x2="527" y2="181"/>
+    </g>
+    <rect x="496" y="128" width="34" height="33" rx="3.5" fill="url(#fAntCylL)" stroke="#252932" stroke-width="1.3"/>
+    <circle cx="513" cy="130" r="16.5" fill="url(#fAntCylL)" stroke="#252932" stroke-width="1.3"/>
+    <g transform="translate(513 130) rotate(55)">
+      <path d="M-16.5 4 L-16.2 -102 C-16.0 -148 -12.6 -202 -11.6 -258 L-11.4 -303 A11.4 11.4 0 0 1 11.4 -303 L11.6 -258 C12.6 -202 16.0 -148 16.2 -102 L16.5 4 Z" fill="url(#fAntCylL)" stroke="#252932" stroke-width="1.3"/>
+      <circle cx="0" cy="-303" r="10.6" fill="url(#fAntTipL)"/>
+      <line x1="-5.2" y1="-8" x2="-3.6" y2="-296" stroke="#ffffff" stroke-opacity="0.2" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <g id="rear-shoulder-switches">
+    <g transform="translate(170 258) rotate(-28)">
+      <rect x="-11" y="-10" width="22" height="18" rx="4" fill="url(#fCollarL)" stroke="#334155" stroke-width="1.2"/>
+      <path d="M-9 -6 L-11 -69 Q-11 -76 0 -76 Q11 -76 11 -69 L9 -6 Z" fill="url(#fBtnL)" stroke="#475569" stroke-width="1.5"/>
+    </g>
+    <g transform="translate(206 247) rotate(-21)">
+      <path d="M-9 8 L-10 -46 Q-10 -53 0 -53 Q10 -53 10 -46 L9 8 Z" fill="url(#fBtnL)" stroke="#475569" stroke-width="1.4"/>
+    </g>
+    <g transform="translate(820 247) rotate(21)">
+      <path d="M-9 8 L-10 -46 Q-10 -53 0 -53 Q10 -53 10 -46 L9 8 Z" fill="url(#fBtnL)" stroke="#475569" stroke-width="1.4"/>
+    </g>
+    <g transform="translate(856 258) rotate(28)">
+      <rect x="-11" y="-10" width="22" height="18" rx="4" fill="url(#fCollarL)" stroke="#334155" stroke-width="1.2"/>
+      <path d="M-9 -6 L-11 -69 Q-11 -76 0 -76 Q11 -76 11 -69 L9 -6 Z" fill="url(#fBtnL)" stroke="#475569" stroke-width="1.5"/>
+    </g>
+  </g>
+
+  <!-- Textured Black Rubber Side Grips (Left & Right Flanks like Five33 Photo) -->
+  <path d="M124 410L134 862Q135 896 144 918L128 900Q118 878 117 846L113 426Q114 414 124 410Z" fill="url(#fRubberGripL)" stroke="#0f1116" stroke-width="1.2"/>
+  <path d="M902 410L892 862Q891 896 882 918L898 900Q908 878 909 846L913 426Q912 414 902 410Z" fill="url(#fRubberGripL)" stroke="#0f1116" stroke-width="1.2"/>
+
+  <!-- Forward-Projecting White Bottom Chin Shelf -->
+  <path d="M207 954Q513 973 819 954L808 984Q513 1004 218 984Z" fill="#c0cbd9" stroke="#8e9bb0" stroke-width="1.6"/>
+  <path d="M212 960Q513 978 814 960" fill="none" stroke="#ffffff" stroke-opacity="0.88" stroke-width="1.6"/>
+
+  <!-- Main Pearl-White Shell + Cylindrical Side Wrap -->
+  <path fill-rule="evenodd" d="M124 388Q124 301 160 269 191 244 350 222L353 201Q353 196 360 195L440 185Q442 179 449 179H577Q584 179 586 185L666 195Q673 196 673 201L676 222Q835 244 866 269 902 301 902 388L891 870Q889 940 850 955 830 965 808 965H218Q196 965 176 955 137 940 135 870Z M293 656H733V902H293Z" fill="url(#fCaseL)" stroke="url(#fRimL)" stroke-width="4"/>
+  <path fill-rule="evenodd" d="M124 388Q124 301 160 269 191 244 350 222L353 201Q353 196 360 195L440 185Q442 179 449 179H577Q584 179 586 185L666 195Q673 196 673 201L676 222Q835 244 866 269 902 301 902 388L891 870Q889 940 850 955 830 965 808 965H218Q196 965 176 955 137 940 135 870Z M293 656H733V902H293Z" fill="url(#fSideWrapL)"/>
+
+  <!-- Molded Panel Seam Groove + Catch-Light -->
+  <path d="M150 628H330Q350 628 365 634 375 637 390 637H636Q651 637 661 634 676 628 696 628H876" fill="none" stroke="#9aa7ba" stroke-width="2.4"/>
+  <path d="M150 630.2H330Q350 630.2 365 636.2 375 639.2 390 639.2H636Q651 639.2 661 636.2 676 630.2 696 630.2H876" fill="none" stroke="#ffffff" stroke-opacity="0.95" stroke-width="1.4"/>
+
+  <g id="top-rotary-pots">
+    <ellipse cx="418" cy="218" rx="27" ry="23" fill="#98a5b8" fill-opacity="0.55"/>
+    <ellipse cx="418" cy="217" rx="26" ry="22" fill="#171a21" stroke="#8e9bb0" stroke-width="1.5"/>
+    <path d="M394 195 V215 A24 20 0 0 0 442 215 V195 Z" fill="#1c2027" stroke="#111318" stroke-width="1.4"/>
+    <ellipse cx="418" cy="195" rx="23" ry="18" fill="#2b303a" stroke="#475569" stroke-width="1.8"/>
+    <line x1="418" y1="195" x2="406" y2="205" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+
+    <ellipse cx="608" cy="218" rx="27" ry="23" fill="#98a5b8" fill-opacity="0.55"/>
+    <ellipse cx="608" cy="217" rx="26" ry="22" fill="#171a21" stroke="#8e9bb0" stroke-width="1.5"/>
+    <path d="M584 195 V215 A24 20 0 0 0 632 215 V195 Z" fill="#1c2027" stroke="#111318" stroke-width="1.4"/>
+    <ellipse cx="608" cy="195" rx="23" ry="18" fill="#2b303a" stroke="#475569" stroke-width="1.8"/>
+    <line x1="608" y1="195" x2="616" y2="180" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <g id="front-face-switches">
+    <g transform="translate(220 281)">
+      <use href="#fSwitchBaseL"/>
+      <g transform="rotate(-22)">
+        <rect x="-5" y="-14" width="10" height="16" rx="3" fill="url(#fCollarL)"/>
+        <path d="M-11 -10 L-13 -64 Q-13 -74 0 -74 Q13 -74 13 -64 L11 -10 Q11 -4 0 -4 Q-11 -4 -11 -10 Z" fill="url(#fBtnL)" stroke="#475569" stroke-width="1.4"/>
+      </g>
+    </g>
+    <g transform="translate(285 264)">
+      <use href="#fSwitchBaseL"/>
+      <g transform="rotate(-21)">
+        <rect x="-5" y="-14" width="10" height="16" rx="3" fill="url(#fCollarL)"/>
+        <path d="M-10 -10 L-13 -92 Q-13 -100 0 -100 Q13 -100 13 -92 L10 -10 Q10 -4 0 -4 Q-10 -4 -10 -10 Z" fill="url(#fBtnL)" stroke="#475569" stroke-width="1.5"/>
+      </g>
+    </g>
+    <g transform="translate(741 264)">
+      <use href="#fSwitchBaseL"/>
+      <g transform="rotate(21)">
+        <rect x="-5" y="-14" width="10" height="16" rx="3" fill="url(#fCollarL)"/>
+        <path d="M-10 -10 L-13 -92 Q-13 -100 0 -100 Q13 -100 13 -92 L10 -10 Q10 -4 0 -4 Q-10 -4 -10 -10 Z" fill="url(#fBtnL)" stroke="#475569" stroke-width="1.5"/>
+      </g>
+    </g>
+    <g transform="translate(806 281)">
+      <use href="#fSwitchBaseL"/>
+      <g transform="rotate(22)">
+        <rect x="-5" y="-14" width="10" height="16" rx="3" fill="url(#fCollarL)"/>
+        <path d="M-11 -10 L-13 -64 Q-13 -74 0 -74 Q13 -74 13 -64 L11 -10 Q11 -4 0 -4 Q-11 -4 -11 -10 Z" fill="url(#fBtnL)" stroke="#475569" stroke-width="1.4"/>
+      </g>
+    </g>
+  </g>
+
+  <g fill="#334155" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="13" font-weight="700" text-anchor="middle">
+    <text x="175" y="294">SA</text><text x="332" y="263">SB</text>
+    <text x="374" y="215">S1</text><text x="652" y="215">S2</text>
+    <text x="694" y="263">SC</text><text x="851" y="294">SD</text>
+  </g>
+
+  <text x="512" y="274" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="25" font-style="italic" font-weight="800" letter-spacing="1.5" fill="#334155">RADIOMASTER</text>
+  <rect x="374" y="291" width="38" height="9" rx="4.5" fill="#2563eb" stroke="#94a3b8" stroke-width="0.8"/>
+  <rect x="422" y="291" width="34" height="9" rx="4.5" fill="#bcc6d6" stroke="#8e9bb0" stroke-width="0.8"/>
+  <rect x="468" y="291" width="34" height="9" rx="4.5" fill="#bcc6d6" stroke="#8e9bb0" stroke-width="0.8"/>
+  <rect x="514" y="291" width="34" height="9" rx="4.5" fill="#bcc6d6" stroke="#8e9bb0" stroke-width="0.8"/>
+  <rect x="560" y="291" width="34" height="9" rx="4.5" fill="#bcc6d6" stroke="#8e9bb0" stroke-width="0.8"/>
+  <rect x="606" y="291" width="34" height="9" rx="4.5" fill="#bcc6d6" stroke="#8e9bb0" stroke-width="0.8"/>
+
+  <!-- Perforated White Speaker Grille with Bold Black TX16S Badge (Five33 Style) -->
+  <rect x="442" y="332" width="138" height="74" rx="16" fill="#b4bfd0"/>
+  <rect x="444" y="334" width="134" height="70" rx="14" fill="#eef2f8" stroke="#b3bfd1" stroke-width="1.6"/>
+  <rect x="450" y="340" width="122" height="58" rx="10" fill="url(#fGrilleDotsL)" opacity="0.55"/>
+  <rect x="458" y="348" width="106" height="42" rx="7" fill="#f1f5fa"/>
+  <text x="511" y="381" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="32" font-weight="800" fill="#14171d">TX16S</text>
+
+  <!-- Center Black Power Tower & Chrome Neck-Strap Hook -->
+  <path d="M442 423H579Q586 423 586 431V474L568 488V599Q568 608 558 608H467Q457 608 457 599V488L438 474V431Q438 423 442 423Z" fill="#9eaabd"/>
+  <path d="M444 425H577Q583 425 583 432V473L565 487V597Q565 605 557 605H468Q460 605 460 597V487L441 473V432Q441 425 444 425Z" fill="url(#fShoulderKeyL)" stroke="#111318" stroke-width="2"/>
+  <rect x="466" y="461" width="90" height="10" rx="5" fill="#38bdf8" fill-opacity="0.88"/>
+  <rect x="500" y="520" width="24" height="78" rx="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.6"/>
+
+  <use href="#fGimbalL" transform="translate(283 444)"/>
+  <use href="#fGimbalL" transform="translate(743 444)"/>
+
+  <rect x="280" y="582" width="68" height="18" rx="4" fill="#181b22" stroke="#9aa7ba" stroke-width="1.5"/>
+  <rect x="675" y="582" width="68" height="18" rx="4" fill="#181b22" stroke="#9aa7ba" stroke-width="1.5"/>
+  <rect x="415" y="340" width="18" height="58" rx="4" fill="#181b22" stroke="#9aa7ba" stroke-width="1.5"/>
+  <rect x="590" y="340" width="18" height="58" rx="4" fill="#181b22" stroke="#9aa7ba" stroke-width="1.5"/>
+  <rect x="415" y="505" width="18" height="62" rx="4" fill="#181b22" stroke="#9aa7ba" stroke-width="1.5"/>
+  <rect x="590" y="505" width="18" height="62" rx="4" fill="#181b22" stroke="#9aa7ba" stroke-width="1.5"/>
+
+  <path d="M150 630H255L247 662Q244 670 235 670H150Z" fill="url(#fShoulderKeyL)" stroke="#111318" stroke-width="1.6"/>
+  <path d="M771 630H877V670H790Q780 670 777 662Z" fill="url(#fShoulderKeyL)" stroke="#111318" stroke-width="1.6"/>
+  <text x="200" y="656" text-anchor="middle" fill="#eef2f7" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="18" font-weight="700">SYS</text>
+  <text x="826" y="656" text-anchor="middle" fill="#eef2f7" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="18" font-weight="700">MDL</text>
+
+  <use href="#fLeftKeyL" transform="translate(168 698)"/>
+  <use href="#fLeftKeyL" transform="translate(168 750)"/>
+  <use href="#fLeftKeyL" transform="translate(168 802)"/>
+  <use href="#fLeftKeyL" transform="translate(168 854)"/>
+  <path d="M797 704L811 690L825 704Z" fill="#c2ccd9" stroke="#9aa7ba" stroke-width="1"/>
+  <path d="M797 866L811 880L825 866Z" fill="#c2ccd9" stroke="#9aa7ba" stroke-width="1"/>
+  <rect x="781" y="708" width="60" height="154" rx="9" fill="#c6d0df" stroke="#9aa7ba" stroke-width="1.4"/>
+  <rect x="786" y="714" width="50" height="142" rx="5" fill="url(#fRollerBarrelL)" stroke="#090b0e" stroke-width="1.6"/>
+  <rect x="787.5" y="716" width="47" height="138" rx="3.5" fill="url(#fKnurlL)"/>
+  <line x1="805" y1="716" x2="805" y2="854" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2.5"/>
+
+  <!-- 4-Wall Deep Sloped Screen Basin -->
+  <path d="M273 670Q273 648 293 648H731Q752 648 752 670L733 656H293Z" fill="url(#fBasinTopL)"/>
+  <path d="M273 904L293 902H733L752 904Q752 932 725 936 512 948 300 936 273 932 273 904Z" fill="url(#fBasinBotL)"/>
+  <path fill-rule="evenodd" d="M293 648H731Q752 648 752 670V904Q752 932 725 936 512 948 300 936 273 932 273 904V670Q273 648 293 648Z M293 656H733V902H293Z" fill="#d3dce9" fill-opacity="0.55" stroke="#9aa7ba" stroke-width="2"/>
+  <rect x="292" y="655" width="442" height="248" rx="2.5" fill="none" stroke="#14171d" stroke-width="2.8"/>
+</svg>

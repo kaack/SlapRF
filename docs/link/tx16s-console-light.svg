@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="496" viewBox="22 250 980 496">
+  <defs>
+    <!-- Five33 Pearl-White Shell with Rich Vertical & Cylindrical Wrap Shading -->
+    <linearGradient id="slapCaseL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fcfdff"/>
+      <stop offset="0.22" stop-color="#f3f6fb"/>
+      <stop offset="0.68" stop-color="#e3e9f2"/>
+      <stop offset="0.90" stop-color="#cfd8e6"/>
+      <stop offset="1" stop-color="#bac5d6"/>
+    </linearGradient>
+    <linearGradient id="slapSideWrapL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8b99ae" stop-opacity="0.38"/>
+      <stop offset="0.08" stop-color="#b8c4d6" stop-opacity="0.10"/>
+      <stop offset="0.22" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="0.50" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="0.78" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="0.92" stop-color="#b8c4d6" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#8b99ae" stop-opacity="0.40"/>
+    </linearGradient>
+    <linearGradient id="slapOuterRimL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.42" stop-color="#d8e0ec"/>
+      <stop offset="0.82" stop-color="#aebacc"/>
+      <stop offset="1" stop-color="#8a98ad"/>
+    </linearGradient>
+    <!-- Textured Black Rubber Side Grips (peeking along left/right flanks like real Five33 TX16S) -->
+    <linearGradient id="slapRubberGripL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c313b"/>
+      <stop offset="0.5" stop-color="#1d2027"/>
+      <stop offset="1" stop-color="#121419"/>
+    </linearGradient>
+    <!-- Forward-Projecting White Bottom Chin Shelf (bright top lip + shaded underside) -->
+    <linearGradient id="slapChinL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7f9fc"/>
+      <stop offset="0.22" stop-color="#dce3ee"/>
+      <stop offset="0.65" stop-color="#b9c4d5"/>
+      <stop offset="1" stop-color="#94a2b6"/>
+    </linearGradient>
+    <!-- 4-Wall Deep Sloped Screen Basin (overhead light casts shadow on top slope, bounces off bottom slope) -->
+    <linearGradient id="slapBasinTopL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9aa7ba"/>
+      <stop offset="1" stop-color="#c4cedd"/>
+    </linearGradient>
+    <linearGradient id="slapBasinSideL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b9c4d5"/>
+      <stop offset="1" stop-color="#dfe6f0"/>
+    </linearGradient>
+    <linearGradient id="slapBasinRightL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#dfe6f0"/>
+      <stop offset="1" stop-color="#b3bfd1"/>
+    </linearGradient>
+    <linearGradient id="slapBasinBotL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e3e9f2"/>
+      <stop offset="0.65" stop-color="#f8fafc"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <!-- Domed Charcoal SYS/MDL & Black Rocker Slots -->
+    <linearGradient id="slapShoulderBtnL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3c424e"/>
+      <stop offset="0.2" stop-color="#2b3039"/>
+      <stop offset="0.85" stop-color="#1c1f26"/>
+      <stop offset="1" stop-color="#121419"/>
+    </linearGradient>
+    <!-- Raised Sculpted White Rocker Legend Caps -->
+    <linearGradient id="slapKeyCapL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.35" stop-color="#f1f5fa"/>
+      <stop offset="0.85" stop-color="#d8e0ec"/>
+      <stop offset="1" stop-color="#b9c4d5"/>
+    </linearGradient>
+    <!-- Deep Chamfered Scroll Roller Recess -->
+    <linearGradient id="slapRollerWellL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#96a4b8"/>
+      <stop offset="0.16" stop-color="#c6d0df"/>
+      <stop offset="0.52" stop-color="#e9eef6"/>
+      <stop offset="0.86" stop-color="#d2dbe8"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="slapRollerBarrelL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0d0f13"/>
+      <stop offset="0.18" stop-color="#232730"/>
+      <stop offset="0.44" stop-color="#474d5a"/>
+      <stop offset="0.58" stop-color="#343943"/>
+      <stop offset="0.84" stop-color="#1c2027"/>
+      <stop offset="1" stop-color="#0c0e12"/>
+    </linearGradient>
+    <pattern id="slapKnurlL" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="none"/>
+      <line x1="0" y1="1.8" x2="6" y2="1.8" stroke="#07080b" stroke-width="1.8"/>
+      <line x1="0" y1="3.5" x2="6" y2="3.5" stroke="#737b8c" stroke-opacity="0.48" stroke-width="0.95"/>
+    </pattern>
+    <filter id="txKeyDropL" x="-12%" y="-12%" width="124%" height="136%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="1.7" flood-color="#64748b" flood-opacity="0.32"/>
+    </filter>
+    <g id="txKeyL">
+      <!-- Sunken molded cradle -->
+      <path d="M0 250H78Q85.5 250 85.5 258.5V263.5L73 286.5Q69.5 292 62 292H16Q8.5 292 5 286.5L-6.5 263.5V258.5Q-6.5 250 0 250Z" fill="#b4bfd0"/>
+      <path d="M1 251H77Q84 251 84 259V263L72 285Q69 290 62 290H16Q9 290 6 285L-5 263V259Q-5 251 1 251Z" fill="#dde4ef" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1"/>
+      <!-- Deep dark tactile slot bar at top -->
+      <rect x="-1" y="252.2" width="80" height="11.5" rx="5.2" fill="#111318"/>
+      <rect x="0" y="253" width="78" height="10" rx="4.5" fill="url(#slapShoulderBtnL)" stroke="#0d0f13" stroke-width="1"/>
+      <line x1="4" y1="254.6" x2="74" y2="254.6" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.1" stroke-linecap="round"/>
+      <!-- 3D Raised White Sculpted Rocker Cap below slot -->
+      <path d="M3.5 268.5H74.5L68.5 284.5Q66.5 288.5 60.5 288.5H17.5Q11.5 288.5 9.5 284.5Z" fill="#92a0b4" fill-opacity="0.55"/>
+      <path d="M4 266H74L68 282Q66 286 60 286H18Q12 286 10 282Z" fill="url(#slapKeyCapL)" stroke="#aebacc" stroke-width="1"/>
+      <line x1="7" y1="267.4" x2="71" y2="267.4" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <!-- Textured Black Rubber Side-Grip Bumpers (Left & Right Flanks of Five33 White TX16S) -->
+  <path d="M29 312L39 582C40 604 46 624 56 640L44 630C34 613 28 592 27 570L22 324Q22 314 29 312Z" fill="url(#slapRubberGripL)" stroke="#0f1116" stroke-width="1"/>
+  <path d="M994 312L984 582C983 604 977 624 967 640L979 630C989 613 995 592 996 570L1001 324Q1001 314 994 312Z" fill="url(#slapRubberGripL)" stroke="#0f1116" stroke-width="1"/>
+
+  <!-- Forward-Projecting White Bottom Chin Ledge with 3D Shelf Highlight & Shadow -->
+  <path d="M128 679Q512 699 898 679L882 717Q880 721 874 722 512 742 148 721 142 720 140 715Z" fill="url(#slapChinL)" stroke="#92a0b4" stroke-width="1.5"/>
+  <path d="M136 688Q512 706 888 688" fill="none" stroke="#8593a7" stroke-width="2.8"/>
+  <path d="M138 690.5Q512 708.5 886 690.5" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.5"/>
+
+  <!-- Outer 3D Chamfered Rim + Pearl-White Faceplate -->
+  <path fill-rule="evenodd" d="M65 255H957C979 255 995 271 995 290L985 570C983 631 955 685 895 691L131 691C75 689 43 641 39 585L28 293C27 273 43 257 65 255Z M241 314H785V616H241Z" fill="url(#slapOuterRimL)" stroke="#94a2b6" stroke-width="1.6"/>
+  <path fill-rule="evenodd" d="M67 259H955C974 259 989 274 989 291L979 569C977 627 950 679 893 685L133 685C79 683 49 637 45 583L34 294C33 276 47 261 67 259Z M241 314H785V616H241Z" fill="url(#slapCaseL)"/>
+  <path fill-rule="evenodd" d="M67 259H955C974 259 989 274 989 291L979 569C977 627 950 679 893 685L133 685C79 683 49 637 45 583L34 294C33 276 47 261 67 259Z M241 314H785V616H241Z" fill="url(#slapSideWrapL)"/>
+  <path d="M67 260H955C973 260 987 273 988 289" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+
+  <!-- Molded Upper Panel Seam Groove + Specular Catch-Light -->
+  <path d="M55 276H303Q315 276 331 284 339 288 351 288H675Q687 288 701 284 714 278 727 278H969" fill="none" stroke="#9aa7ba" stroke-width="2.5"/>
+  <path d="M55 278.2H303Q315 278.2 331 286.2 339 290.2 351 290.2H675Q687 290.2 701 286.2 714 280.2 727 280.2H969" fill="none" stroke="#ffffff" stroke-opacity="0.95" stroke-width="1.4"/>
+  <!-- Inner Faceplate Contour Highlight -->
+  <path d="M56 336V574Q58 638 102 666 118 676 134 678H890Q908 676 924 665 964 637 966 572V336" fill="none" stroke="#ffffff" stroke-opacity="0.62" stroke-width="1.4"/>
+
+  <!-- 4-Wall Deep Sloped White Screen Basin (True 3D Architectural Bevel into Gloss Black LCD Frame) -->
+  <g id="screen-basin-3d">
+    <!-- Left sloped wall -->
+    <path d="M211 330Q211 312 224 307L241 314V616L216 621Z" fill="url(#slapBasinSideL)"/>
+    <!-- Right sloped wall -->
+    <path d="M813 330Q813 312 800 307L785 314V616L808 621Z" fill="url(#slapBasinRightL)"/>
+    <!-- Top overhanging sloped wall (in cast shadow) -->
+    <path d="M224 307Q230 305 237 305H787Q794 305 800 307L785 314H241Z" fill="url(#slapBasinTopL)"/>
+    <!-- Bottom upward-facing sloped wall (catches bright overhead light!) -->
+    <path d="M216 621L241 616H785L808 621Q807 650 777 658 512 678 247 658 217 650 216 621Z" fill="url(#slapBasinBotL)"/>
+    <!-- Crisp outer basin rim crease + lower bounce highlight -->
+    <path d="M237 305H787Q813 305 813 330L808 621Q807 650 777 658 512 678 247 658 217 650 216 621L211 330Q211 305 237 305Z" fill="none" stroke="#9aa7ba" stroke-width="1.6"/>
+    <path d="M217 627Q220 651 248 659.5 512 679.5 776 659.5 804 651 807 627" fill="none" stroke="#ffffff" stroke-width="1.7"/>
+    <!-- Gloss-black glass screen frame recessed at the bottom of the white basin -->
+    <rect x="239" y="312" width="548" height="306" rx="3" fill="none" stroke="#14171d" stroke-width="3.4"/>
+    <path d="M239 619.5H787" stroke="#ffffff" stroke-opacity="0.92" stroke-width="1.3"/>
+  </g>
+
+  <!-- Domed Dark Charcoal SYS & MDL Shoulder Keys -->
+  <g id="shoulder-buttons" filter="url(#txKeyDropL)">
+    <path d="M52.5 275H195.5L184 324.5Q180.5 333.5 168.5 333.5H52.5Z" fill="#99a6b9"/>
+    <path d="M55 277H193L182 323Q179 331 168 331H55Z" fill="url(#slapShoulderBtnL)" stroke="#111318" stroke-width="1.5"/>
+    <path d="M58 279H189" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.2" stroke-linecap="round"/>
+
+    <path d="M828.5 276H971.5V333.5H855.5Q843.5 333.5 840 324.5Z" fill="#99a6b9"/>
+    <path d="M831 278H969V331H856Q845 331 842 323Z" fill="url(#slapShoulderBtnL)" stroke="#111318" stroke-width="1.5"/>
+    <path d="M835 280H966" stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.2" stroke-linecap="round"/>
+
+    <g fill="#eef2f7" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="21" font-weight="700" letter-spacing="1.4" text-anchor="middle">
+      <text x="120" y="312">SYS</text>
+      <text x="903" y="312">MDL</text>
+    </g>
+  </g>
+
+  <!-- Left 4 Five33 Sculpted White Function Rockers with Recessed Black Slots -->
+  <g id="left-function-keys">
+    <use href="#txKeyL" transform="translate(93 109)"/>
+    <use href="#txKeyL" transform="translate(93 174)"/>
+    <use href="#txKeyL" transform="translate(93 239)"/>
+    <use href="#txKeyL" transform="translate(93 304)"/>
+    <g fill="#556173" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.7" text-anchor="middle">
+      <text x="132" y="389">RTN</text>
+      <text x="132" y="454">PAGE&gt;</text>
+      <text x="132" y="519">PAGE&lt;</text>
+      <text x="132" y="584">TELE</text>
+    </g>
+  </g>
+
+  <!-- Deep Chamfered Scroll Roller Pocket & Cylindrical Knurled Metal Barrel -->
+  <g id="scroll-roller">
+    <!-- Debossed directional triangles -->
+    <path d="M869 381L887 363L905 381Z" fill="#c2ccd9" stroke="#9aa7ba" stroke-width="1"/>
+    <path d="M870 381.5H904" stroke="#ffffff" stroke-width="1.2"/>
+    <path d="M869 561L887 579L905 561Z" fill="#c2ccd9" stroke="#9aa7ba" stroke-width="1"/>
+    <!-- Deep chamfered roller well -->
+    <rect x="850" y="382" width="74" height="178" rx="11" fill="url(#slapRollerWellL)" stroke="#9da9bc" stroke-width="1.5"/>
+    <rect x="855" y="386" width="64" height="170" rx="7" fill="#8896ab" fill-opacity="0.52"/>
+    <path d="M853 560.5H921" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>
+    <!-- Cast shadow of barrel inside pocket -->
+    <rect x="863" y="393" width="54" height="162" rx="4.5" fill="#0f172a" fill-opacity="0.28"/>
+    <!-- Cylindrical Black Knurled Metal Barrel -->
+    <rect x="860" y="390" width="54" height="162" rx="4.5" fill="url(#slapRollerBarrelL)" stroke="#090b0e" stroke-width="1.5"/>
+    <rect x="861" y="392" width="52" height="158" rx="3" fill="url(#slapKnurlL)"/>
+    <line x1="881" y1="392" x2="881" y2="550" stroke="#ffffff" stroke-opacity="0.15" stroke-width="2.8"/>
+    <rect x="860" y="390" width="54" height="162" rx="4.5" fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
+  </g>
+</svg>
