@@ -1015,6 +1015,16 @@ func setVideoVisibilityDirectCDP(ctx context.Context, cdp *cdpPageClient, videoI
 		time.Sleep(700 * time.Millisecond)
 		if cdp.evalBool(ctx, `(() => { const s = document.querySelector('ytcp-button#save'); return Boolean(s && s.getAttribute('aria-disabled') !== 'true' && !s.hasAttribute('disabled')); })()`) {
 			_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-button#save button') || document.querySelector('ytcp-button#save')`)
+			for sWait := 0; sWait < 30; sWait++ {
+				time.Sleep(400 * time.Millisecond)
+				if cdp.evalBool(ctx, `(() => {
+					const s = document.querySelector('ytcp-button#save');
+					return Boolean(s && (s.hasAttribute('disabled') || s.getAttribute('aria-disabled') === 'true'));
+				})()`) {
+					break
+				}
+			}
+			time.Sleep(500 * time.Millisecond)
 		}
 	}
 
