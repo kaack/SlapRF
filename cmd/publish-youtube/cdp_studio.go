@@ -1011,8 +1011,12 @@ func setVideoVisibilityDirectCDP(ctx context.Context, cdp *cdpPageClient, videoI
 	if cdp.evalBool(ctx, `Boolean(document.querySelector('ytcp-uploads-dialog #done-button') && document.querySelector('ytcp-uploads-dialog #done-button').offsetParent !== null)`) {
 		_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-uploads-dialog #done-button button') || document.querySelector('ytcp-uploads-dialog #done-button')`)
 	} else {
-		_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-video-visibility-select #save-button button, ytcp-video-visibility-select #save-button') || Array.from(document.querySelectorAll('tp-yt-paper-dialog button, ytcp-dialog button')).find(b => b.offsetParent !== null && /^done$/i.test((b.innerText || '').trim()))`)
-		time.Sleep(700 * time.Millisecond)
+		_ = clickSelectorViaTrustedMouse(ctx, cdp, `(() => {
+			const btns = Array.from(document.querySelectorAll('ytcp-video-visibility-select ytcp-button, tp-yt-paper-dialog ytcp-button, ytcp-dialog ytcp-button, ytcp-button#save-button, ytcp-button#done-button')).filter(b => b.offsetParent !== null);
+			const d = btns.find(b => /^(done|confirm)$/i.test((b.innerText || '').trim()));
+			return d ? (d.querySelector('button') || d) : null;
+		})()`)
+		time.Sleep(800 * time.Millisecond)
 		if cdp.evalBool(ctx, `(() => { const s = document.querySelector('ytcp-button#save'); return Boolean(s && s.getAttribute('aria-disabled') !== 'true' && !s.hasAttribute('disabled')); })()`) {
 			_ = clickSelectorViaTrustedMouse(ctx, cdp, `document.querySelector('ytcp-button#save button') || document.querySelector('ytcp-button#save')`)
 			for sWait := 0; sWait < 30; sWait++ {
