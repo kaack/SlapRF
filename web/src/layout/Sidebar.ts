@@ -19,6 +19,7 @@ import {
 import { AppTheme, getAppTheme, setAppTheme, subscribeAppTheme } from "../core/theme";
 import { subscribeLocale, t, th } from "../i18n";
 import {
+  handleLocalePillClick,
   handleLocaleSelectChange,
   renderCompactLanguagePillHtml,
   syncLocaleSelectsInRoot,
@@ -185,6 +186,11 @@ export class Sidebar extends Component {
     const onNavClick = (e: MouseEvent) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
+      if (handleLocalePillClick(target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (target?.closest("[data-action=toggle-mobile-more]")) {
         e.preventDefault();
         e.stopPropagation();

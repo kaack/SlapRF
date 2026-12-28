@@ -31,13 +31,36 @@ func TestComponent_I18nLanguageDetectionAndSwitchers(t *testing.T) {
 	h.MustContainText(sidebarNav, "Carrera")
 	h.MustContainText(sidebarNav, "Pilotos")
 	h.MustContainText(sidebarNav, "Ajustes")
+
+	// Verify the compact [ globe | flag ] language pill has the exact same width and horizontal alignment as the theme switcher.
+	aligned, err := h.Page.Evaluate(`() => {
+		const langPill = document.querySelector('[data-testid="sidebar-locale-select-btn"]');
+		const themeToggler = document.querySelector('aside.sidebar .sidebar-theme-toggler');
+		const flagSvg = langPill && langPill.querySelector('svg.locale-flag-svg');
+		if (!langPill || !themeToggler || !flagSvg) return false;
+		const lr = langPill.getBoundingClientRect();
+		const tr = themeToggler.getBoundingClientRect();
+		return Math.abs(lr.width - tr.width) <= 0.5 &&
+			Math.abs(lr.height - tr.height) <= 0.5 &&
+			Math.abs(lr.left - tr.left) <= 0.5 &&
+			Math.abs(lr.right - tr.right) <= 0.5;
+	}`)
+	if err != nil || aligned != true {
+		t.Fatalf("expected sidebar language pill and theme switcher to have identical width/height/alignment, got %v (err=%v)", aligned, err)
+	}
 	h.MilestoneScreenshot("i18n-auto-detected-es-sidebar")
 
-	// 2. Switch language from Desktop Sidebar to English ("en") and verify instant lossless round-trip without reload.
-	sidebarSelect := h.Page.Locator(`[data-testid="sidebar-locale-select"]`).First()
-	h.MustBeVisible(sidebarSelect, "Desktop sidebar locale select")
-	if _, err := sidebarSelect.SelectOption(playwright.SelectOptionValues{Values: &[]string{"en"}}); err != nil {
-		t.Fatalf("select English in sidebar: %v", err)
+	// 2. Click the compact [ globe | flag ] pill in the Desktop Sidebar, pick English ("en") from the custom popover, and verify instant round-trip.
+	sidebarPillBtn := h.Page.Locator(`[data-testid="sidebar-locale-select-btn"]`).First()
+	h.MustBeVisible(sidebarPillBtn, "Desktop sidebar compact globe+flag pill")
+	if err := sidebarPillBtn.Click(); err != nil {
+		t.Fatalf("click sidebar locale pill: %v", err)
+	}
+	enOpt := h.Page.Locator(`.custom-select-popover .custom-select-option[data-opt-value="en"]`).First()
+	h.MustBeVisible(enOpt, "English option with US flag in custom select popover")
+	h.MilestoneScreenshot("i18n-sidebar-flag-popover-open")
+	if err := enOpt.Click(); err != nil {
+		t.Fatalf("click English option in sidebar popover: %v", err)
 	}
 	h.WaitUntil("document <html lang='en'> after sidebar switch", 5*time.Second, func() (bool, error) {
 		lang, err := h.Page.Evaluate(`() => document.documentElement.getAttribute("lang")`)
@@ -86,10 +109,15 @@ func TestComponent_I18nLanguageDetectionAndSwitchers(t *testing.T) {
 	if err := moreBtn.Click(); err != nil {
 		t.Fatalf("open Mobile More drawer: %v", err)
 	}
-	mobileSelect := h.Page.Locator(`[data-testid="mobile-more-locale-select"]`).First()
-	h.MustBeVisible(mobileSelect, "Mobile More drawer locale select")
-	if _, err := mobileSelect.SelectOption(playwright.SelectOptionValues{Values: &[]string{"en"}}); err != nil {
-		t.Fatalf("select English in Mobile More drawer: %v", err)
+	mobilePillBtn := h.Page.Locator(`[data-testid="mobile-more-locale-select-btn"]`).First()
+	h.MustBeVisible(mobilePillBtn, "Mobile More drawer compact globe+flag pill")
+	if err := mobilePillBtn.Click(); err != nil {
+		t.Fatalf("click Mobile More locale pill: %v", err)
+	}
+	mobileEnOpt := h.Page.Locator(`.custom-select-popover .custom-select-option[data-opt-value="en"]`).First()
+	h.MustBeVisible(mobileEnOpt, "English option in Mobile More locale popover")
+	if err := mobileEnOpt.Click(); err != nil {
+		t.Fatalf("click English in Mobile More locale popover: %v", err)
 	}
 	h.WaitUntil("mobile navigation labels switch back to English", 5*time.Second, func() (bool, error) {
 		lang, err := h.Page.Evaluate(`() => document.documentElement.getAttribute("lang")`)

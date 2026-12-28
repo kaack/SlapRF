@@ -1061,6 +1061,11 @@ select.input.is-custom-upgraded {
 .custom-select-dot {
   flex-shrink: 0;
 }
+.custom-select-flag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
 .custom-select-main-text {
   min-width: 0;
   overflow: hidden;

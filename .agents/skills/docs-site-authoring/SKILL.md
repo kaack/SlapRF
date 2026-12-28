@@ -9,11 +9,11 @@ description: >-
 
 # Authoring & Building `docs-site/` (Hugo + Hextra)
 
-The SlapRF documentation site (`https://slaprf.app/docs/`) lives in `docs-site/` and builds with **Hugo Extended `0.170.1`** via `cmd/build-docs`. Pair this skill with `technical-writing-ste` whenever writing or editing Markdown content.
+The SlapRF documentation site (`https://slaprf.app/docs/`) lives in `docs-site/` and builds with **Hugo Extended `0.170.1`** via `cmd/build-docs`. Pair this skill with `technical-writing-ste` and `i18n` (`.agents/skills/i18n/SKILL.md`) whenever writing or editing Markdown content: all documentation pages live in per-language directories (`docs-site/content/en/` and `docs-site/content/es/`) and must stay in 100% parity (`go run ./cmd/i18n-check`).
 
 ## 1. Site Structure
 
-- `docs-site/content/`:
+- `docs-site/content/en/` & `docs-site/content/es/`:
   - `_index.md`: Docs landing page
   - `getting-started/`: `architecture.md`, `installation.md`, `supported-hardware.md`
   - `hardware/`: `parts-and-assembly.md`, `flashing.md`, `status-leds.md`, `poe-bridge.md`

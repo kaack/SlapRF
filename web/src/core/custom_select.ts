@@ -1,5 +1,6 @@
 import { esc } from "./format";
 import { icons } from "./icons";
+import { renderCountryFlagSvg } from "../i18n/locales";
 
 let activePopover: HTMLElement | null = null;
 let activeSelect: HTMLSelectElement | null = null;
@@ -234,6 +235,7 @@ export function openCustomSelect(
     const isSelected = opt.selected || opt.value === selectEl.value;
     const isDisabled = opt.disabled;
     const dotColor = opt.dataset.dot || "";
+    const flagCode = opt.dataset.flag || "";
     const subLabel = opt.dataset.sub || "";
     const hasSwap = opt.dataset.swap === "1";
     const swapTitle = opt.dataset.swapTitle || "Channel changed";
@@ -241,6 +243,9 @@ export function openCustomSelect(
       ? dotColor === "hollow"
         ? `<span class="dot custom-select-dot is-hollow"></span>`
         : `<span class="dot custom-select-dot" style="--c:${esc(dotColor)}"></span>`
+      : "";
+    const flagHtml = flagCode
+      ? `<span class="custom-select-flag" aria-hidden="true">${renderCountryFlagSvg(flagCode)}</span>`
       : "";
     const swapHtml = hasSwap
       ? `<span class="custom-select-swap-ico" title="${esc(swapTitle)}">${icons.channelSwap(13)}</span>`
@@ -258,7 +263,7 @@ export function openCustomSelect(
         aria-selected="${isSelected}"
         ${isDisabled ? "disabled" : ""}
       >
-        <span class="custom-select-opt-text">${dotHtml}<span class="custom-select-opt-main">${esc(opt.textContent ?? opt.label)}</span>${swapHtml}${subHtml}</span>
+        <span class="custom-select-opt-text">${dotHtml}${flagHtml}<span class="custom-select-opt-main">${esc(opt.textContent ?? opt.label)}</span>${swapHtml}${subHtml}</span>
       </button>`;
   };
 
@@ -435,14 +440,18 @@ function upgradeSelectElement(selectEl: HTMLSelectElement): void {
     const selectedOpt = selectEl.selectedOptions[0] ?? selectEl.options[selectEl.selectedIndex];
     const txt = selectedOpt ? (selectedOpt.textContent ?? selectedOpt.label) : "";
     const dotColor = selectedOpt?.dataset.dot || "";
+    const flagCode = selectedOpt?.dataset.flag || "";
     const subLabel = selectedOpt?.dataset.sub || "";
     const hasSwap = selectedOpt?.dataset.swap === "1";
     const swapTitle = selectedOpt?.dataset.swapTitle || "Channel changed";
-    if (dotColor || subLabel || hasSwap) {
+    if (dotColor || flagCode || subLabel || hasSwap) {
       const dotHtml = dotColor
         ? dotColor === "hollow"
           ? `<span class="dot custom-select-dot is-hollow"></span>`
           : `<span class="dot custom-select-dot" style="--c:${esc(dotColor)}"></span>`
+        : "";
+      const flagHtml = flagCode
+        ? `<span class="custom-select-flag" aria-hidden="true">${renderCountryFlagSvg(flagCode)}</span>`
         : "";
       const swapHtml = hasSwap
         ? `<span class="custom-select-swap-ico" title="${esc(swapTitle)}">${icons.channelSwap(13)}</span>`
@@ -450,7 +459,7 @@ function upgradeSelectElement(selectEl: HTMLSelectElement): void {
       const subHtml = subLabel
         ? `<span class="custom-select-sub mono">${esc(subLabel)}</span>`
         : "";
-      const nextHtml = `${dotHtml}<span class="custom-select-main-text">${esc(txt)}</span>${swapHtml}${subHtml}`;
+      const nextHtml = `${dotHtml}${flagHtml}<span class="custom-select-main-text">${esc(txt)}</span>${swapHtml}${subHtml}`;
       if (labelSpan.innerHTML !== nextHtml) {
         labelSpan.innerHTML = nextHtml;
       }

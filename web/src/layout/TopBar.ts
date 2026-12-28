@@ -34,7 +34,11 @@ import {
 } from "../core/router";
 import { AppTheme, getAppTheme, setAppTheme, subscribeAppTheme } from "../core/theme";
 import { getActiveLocale, getLocalePreference, subscribeLocale, th } from "../i18n";
-import { handleLocaleSelectChange, renderCompactLanguagePillHtml } from "../i18n/switcher";
+import {
+  handleLocalePillClick,
+  handleLocaleSelectChange,
+  renderCompactLanguagePillHtml,
+} from "../i18n/switcher";
 import { Announcer } from "../services/announcer";
 import { sharedAiAssistantService } from "../services/ai_assistant_service";
 import { ApiClient } from "../services/api_client";
@@ -229,7 +233,9 @@ export class TopBar extends Component {
     const t = e.target as Node | null;
     if (this.menuOpen) {
       const menuWrap = this.el.querySelector(".topbar-menu-wrap");
-      if (!t || !menuWrap?.contains(t)) {
+      const inCustomSelectPopover =
+        t instanceof Element && Boolean(t.closest(".custom-select-popover"));
+      if (!t || (!menuWrap?.contains(t) && !inCustomSelectPopover)) {
         this.setMenuOpen(false);
       }
     }
@@ -280,6 +286,11 @@ export class TopBar extends Component {
       this.crumbMenuOpen = false;
       this.lastSig = "";
       this.render();
+      return;
+    }
+    if (handleLocalePillClick(target)) {
+      e.preventDefault();
+      e.stopPropagation();
       return;
     }
     const navItem = target.closest<HTMLElement>("[data-nav-item]");
