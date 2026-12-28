@@ -400,3 +400,90 @@ test("boot_color Create Profile returns to Step 2 Choose pilot profile (CONTINUE
   assertTrue(string.find(joined, "Choose pilot profile (2/3)", 1, true) ~= nil, "creating profile must return to Choose pilot profile (2/3): " .. joined)
   assertTrue(string.find(joined, "CONTINUE AS ", 1, true) ~= nil, "Step 2 must show CONTINUE AS <CALLSIGN> confirmation button: " .. joined)
 end)
+
+test("Color and Monochrome Practice Pilot send 0x4C arm=0 on CH5 disarm even while simFly echo is still true", function()
+  local origGetValue = getValue
+  local ch5Val = -1024
+  getValue = function(src)
+    if src == "ch5" then return ch5Val end
+    return origGetValue and origGetValue(src) or 0
+  end
+
+  local ok, err = pcall(function()
+    -- 1. Color Practice Pilot (pp_color.lua)
+    local pp = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/pp_color.lua"))(prim, netUi)
+    pp.init({ unified = true, skipSplash = true, skipWizard = true, mySlot = 1, myName = "Morbid" })
+    rxQueue[#rxQueue + 1] = {
+      cmd = 0x2D,
+      data = { 0xEA, 0xCE, 0x53, 0x15, 0x05, 1, 0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    }
+    nowTick = nowTick + 20
+    pp.run(0, nil)
+
+    -- Arm CH5 -> pushes 0x4C arg0=1; server echoes simFlying bit (0x80 on byte 7)
+    txLog = {}
+    ch5Val = 1024
+    nowTick = nowTick + 20
+    rxQueue[#rxQueue + 1] = {
+      cmd = 0x2D,
+      data = { 0xEA, 0xCE, 0x53, 0x15, 0x05, 1, 0x94, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    }
+    pp.run(0, nil)
+    local sawColorArm = false
+    for _, tx in ipairs(txLog) do
+      if tx.cmd == 0x2D and tx.data[6] == 0x4C and tx.data[7] == 1 then sawColorArm = true end
+    end
+    assertTrue(sawColorArm, "pp_color must send 0x4C arg0=1 when CH5 arms")
+
+    -- Disarm CH5 while me.simFlying is STILL true -> must immediately push 0x4C arg0=0!
+    txLog = {}
+    ch5Val = -1024
+    nowTick = nowTick + 20
+    pp.run(0, nil)
+    local sawColorDisarm = false
+    for _, tx in ipairs(txLog) do
+      if tx.cmd == 0x2D and tx.data[6] == 0x4C and tx.data[7] == 0 then sawColorDisarm = true end
+    end
+    assertTrue(sawColorDisarm, "pp_color must send 0x4C arg0=0 when CH5 disarms even while simFlying echo is true")
+
+    -- 2. Monochrome Practice Pilot (m_core.lua -> mp_run.lua)
+    LCD_W, LCD_H = 128, 64
+    lcd.RGB = nil
+    local core = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/m_core.lua"))()
+    core.init({ page = "mp_run", app = "pp", mySlot = 1, myName = "Morbid", splashDone = true })
+    core.run(0); core.run(0); core.run(0) -- load & init mp_run
+    rxQueue[#rxQueue + 1] = {
+      cmd = 0x2D,
+      data = { 0xEA, 0xCE, 0x53, 0x15, 0x05, 1, 0x14, 1, 0, 1 },
+    }
+    nowTick = nowTick + 20
+    core.run(0)
+
+    txLog = {}
+    ch5Val = 1024
+    nowTick = nowTick + 20
+    rxQueue[#rxQueue + 1] = {
+      cmd = 0x2D,
+      data = { 0xEA, 0xCE, 0x53, 0x15, 0x05, 1, 0x94, 1, 0, 1 },
+    }
+    core.run(0)
+    local sawMonoArm = false
+    for _, tx in ipairs(txLog) do
+      if tx.cmd == 0x2D and tx.data[6] == 0x4C and tx.data[7] == 1 then sawMonoArm = true end
+    end
+    assertTrue(sawMonoArm, "mp_run must send 0x4C arg0=1 when CH5 arms")
+
+    txLog = {}
+    ch5Val = -1024
+    nowTick = nowTick + 20
+    core.run(0)
+    local sawMonoDisarm = false
+    for _, tx in ipairs(txLog) do
+      if tx.cmd == 0x2D and tx.data[6] == 0x4C and tx.data[7] == 0 then sawMonoDisarm = true end
+    end
+    assertTrue(sawMonoDisarm, "mp_run must send 0x4C arg0=0 when CH5 disarms even while simFly echo is true")
+  end)
+
+  getValue = origGetValue
+  if not ok then error(err) end
+end)

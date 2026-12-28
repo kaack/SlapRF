@@ -475,6 +475,7 @@ func TestComponent_AnnouncerWinnerHornAndCallout(t *testing.T) {
 		"gate-timer.announcer": `{"enabled":true,"raceLapCallouts":true,"keepScreenAwake":true,"voiceURI":"system","rate":1,"volume":1,"testPhrase":""}`,
 	})
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	// Create a competitive Single Elimination race and navigate to Race Control.
 	_, err := h.Page.Evaluate(`async () => {

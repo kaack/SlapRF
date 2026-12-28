@@ -253,9 +253,9 @@ local function isOfflineOverlayActive(now)
   return not isLinkOnline(now)
 end
 
-local function isQuadArmed()
+local function isQuadArmed(rawSwitch)
   if getValue and (tonumber(getValue("sim_unlock")) or 0) > 150 then return false end
-  if me and me.simFlying then return true end
+  if not rawSwitch and me and me.simFlying then return true end
   local v = getValue("ch5")
   return type(v) == "number" and v > 150
 end
@@ -266,7 +266,7 @@ local function composePollOffset(baseOff, now, fastToggle)
   if bit32.band(math.floor(now / period), 1) == 1 then
     off = bit32.bor(off, HB_OFFSET_BIT)
   end
-  if isQuadArmed() then
+  if isQuadArmed(true) then
     off = bit32.bor(off, ARMED_OFFSET_BIT)
   end
   return off
@@ -1335,14 +1335,14 @@ local function pollTelemetry()
     end
   end
 
-  local armedNow = isQuadArmed()
-  if armedNow ~= lastArmedState then
-    lastArmedState = armedNow
+  local hwArmedNow = isQuadArmed(true)
+  if hwArmedNow ~= lastArmedState then
+    lastArmedState = hwArmedNow
     uiDirty = true
     if isLinkOnline(now) and me.slot > 0 then
       local seq = nextSeq
       nextSeq = (nextSeq % 250) + 1
-      pushCRSF(seq, CMD_PILOT_ARM_STATE, armedNow and 1 or 0, 0)
+      pushCRSF(seq, CMD_PILOT_ARM_STATE, hwArmedNow and 1 or 0, 0)
       lastPollTick = 0
     end
   end
@@ -3390,7 +3390,8 @@ local function init(opts)
     if opts.myName and opts.myName ~= "" then me.boundName = opts.myName; me.name = opts.myName; me.uidBound = true end
     tab = 0
   end
-  lastArmedState = isQuadArmed()
+  lastArmedState = isQuadArmed(true)
+  me._uiArmed = isQuadArmed()
   _P.logInit("RP")
   if (not unifiedMode) and collectgarbage then pcall(collectgarbage, "collect") end
 end
@@ -3405,8 +3406,8 @@ local function run(event, touch)
   end
   local now = getTime()
   local armedLive = isQuadArmed()
-  if armedLive ~= lastArmedState then
-    lastArmedState = armedLive
+  if armedLive ~= me._uiArmed then
+    me._uiArmed = armedLive
     if armedLive and tab == 0 and me.raceConfirmed and not claimMode and me.heatRunning and me.seated and me.awayHeats == 0 then
       navTo(1)
     end

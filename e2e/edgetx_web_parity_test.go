@@ -214,10 +214,20 @@ func TestEdgeTX_RadioMatchesWebAppDuringHeat(t *testing.T) {
 				}
 			}
 		}
+		rh.APIJSON(http.MethodGet, "/v1/state", nil, &st)
+		if st.RaceState != nil {
+			for _, ht := range st.RaceState.Heats {
+				if ht.ID == heatID {
+					curHeatState = ht.State
+				}
+			}
+		}
 	}
 	rh.PollNow("A")
-	if _, hasFinish := rh.HasHitbox("A", "FINISH"); hasFinish {
-		rh.Tap("A", "FINISH")
+	if curHeatState == "running" {
+		if _, hasFinish := rh.HasHitbox("A", "FINISH"); hasFinish {
+			rh.Tap("A", "FINISH")
+		}
 	}
 
 	// 5. Wait for both Web App and TX16S Radio to settle in finished / REVIEW state.

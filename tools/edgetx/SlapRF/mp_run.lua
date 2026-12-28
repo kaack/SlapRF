@@ -139,10 +139,10 @@ local function poll(pp, now)
       lP = 0
     end
   end
-  local armNow = M.armed(pp.simFly)
-  if armNow ~= S.lastArm then
-    S.lastArm = armNow
-    if M.online(now) and S.mySlot > 0 then local seq = S.nextSeq; S.nextSeq = (S.nextSeq % 250) + 1; M.push(seq, 0x4C, armNow and 1 or 0, 0); lP = 0 end
+  local armNow, hwArm = M.armed(pp.simFly), M.armed(false, true)
+  if hwArm ~= S.lastArm then
+    S.lastArm = hwArm
+    if M.online(now) and S.mySlot > 0 then local seq = S.nextSeq; S.nextSeq = (S.nextSeq % 250) + 1; M.push(seq, 0x4C, hwArm and 1 or 0, 0); lP = 0 end
   end
   if armNow and pp.otherArm and (now - pp.colTick) >= 180 then pp.colTick = now; if playTone then playTone(440, 150, 0) end end
   if M.stepTx(now) then return end
@@ -151,7 +151,7 @@ local function poll(pp, now)
     lP = now
     local off = (tab == 1) and 4 or 0
     if band(mf(now / (offNow and 55 or 100)), 1) == 1 then off = bor(off, 0x40) end
-    if armNow then off = bor(off, 0x20) end
+    if hwArm then off = bor(off, 0x20) end
     M.push(0, 1, 0x15, off)
   end
 end

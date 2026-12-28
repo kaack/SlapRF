@@ -62,7 +62,7 @@ local function poll(pp, now)
   if tab == 2 then chAlt = 1 - chAlt; off = chAlt end
   off = band(off, 0x9F)
   if band(mf(now / 100), 1) == 1 then off = bor(off, 0x40) end
-  if M.armed(pp.simFly) then off = bor(off, 0x20) end
+  if M.armed(false, true) then off = bor(off, 0x20) end
   M.push(0, 1, pg, off)
 end
 

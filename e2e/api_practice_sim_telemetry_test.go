@@ -171,6 +171,7 @@ func TestAPI_WasmRealtimeStreamEnvelopesAndTrackWalker(t *testing.T) {
 func TestAPI_PracticeAndRaceMutualPreemptionGuards(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/practice")
+	h.ConnectSimHubAPI()
 
 	// 1. Start Practice session 1 via :start.
 	var st api.FullStateResponse

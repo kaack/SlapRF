@@ -216,6 +216,7 @@ func TestAPI_RaceE2E_SingleEliminationFullBracketAndCSVExport(t *testing.T) {
 func TestAPI_RaceE2E_DoubleEliminationWinnersRedemptionAndChaseTheAceFinals(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	raceID, slug, _ := apiPrepareRaceWithCheckedInPilots(h, "API Double Elim Chase The Ace", 4, "stage-1")
 
@@ -297,6 +298,7 @@ func TestAPI_RaceE2E_DoubleEliminationWinnersRedemptionAndChaseTheAceFinals(t *t
 func TestAPI_RaceE2E_TwoStageQualifyingToMainsSeedingAndAdvance(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	raceID, slug, slots := apiPrepareRaceWithCheckedInPilots(h, "API Two Stage Qual To Mains", 6, "stage-1")
 
@@ -405,6 +407,7 @@ func TestAPI_RaceE2E_TwoStageQualifyingToMainsSeedingAndAdvance(t *testing.T) {
 func TestAPI_RaceE2E_PointsMainsCumulativeStandings(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	raceID, slug, slots := apiPrepareRaceWithCheckedInPilots(h, "API Points Mains 3 Rounds", 4, "stage-1")
 
@@ -459,6 +462,7 @@ func TestAPI_RaceE2E_PointsMainsCumulativeStandings(t *testing.T) {
 func TestAPI_RaceE2E_RoundRobinQualifyingMetricsRecompute(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	raceID, slug, slots := apiPrepareRaceWithCheckedInPilots(h, "API Qualifying Metrics Matrix", 3, "stage-1")
 
@@ -517,6 +521,7 @@ func TestAPI_RaceE2E_RoundRobinQualifyingMetricsRecompute(t *testing.T) {
 func TestAPI_RaceE2E_OpenQualifierFlightLineAndPackLimit(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	raceID, slug, slots := apiPrepareRaceWithCheckedInPilots(h, "API Open Qualifier Pack Cap", 4, "control")
 	_, _ = h.Page.Evaluate(`(hash) => { window.location.hash = hash; }`, fmt.Sprintf("#/races/%s/control", slug))
@@ -606,6 +611,7 @@ func TestAPI_RaceE2E_OpenQualifierFlightLineAndPackLimit(t *testing.T) {
 func TestAPI_RaceE2E_CustomMultiStageDAGAndBracketGraphEditing(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	raceID, slug, slots := apiPrepareRaceWithCheckedInPilots(h, "API Custom DAG Builder", 4, "format")
 	bracketPath := fmt.Sprintf("/v1/race/sessions/%s/bracket:edit", raceID)
@@ -777,6 +783,7 @@ func TestAPI_RaceE2E_CustomMultiStageDAGAndBracketGraphEditing(t *testing.T) {
 func TestAPI_RaceMarshalLiveAndPostHeatCrossingsPenaltiesAndLifecycle(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	raceID, slug, slots := apiPrepareRaceWithCheckedInPilots(h, "API Marshal & Lifecycle Suite", 4, "control")
 	_, _ = h.Page.Evaluate(`(hash) => { window.location.hash = hash; }`, fmt.Sprintf("#/races/%s/control", slug))

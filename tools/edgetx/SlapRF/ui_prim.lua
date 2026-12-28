@@ -1525,13 +1525,13 @@ function M.drawRoleSwitcher(buttons, focusIdx, sx, sy, sw, isPilotActive, C, onS
     lcd.drawText(rightX + mfloor(halfW * 0.5), ty, "PILOT", pilCol + CENTER + SMLSIZE)
   end
   buttons[idx] = {
-    x = leftX, y = sy, w = halfW, h = 24,
+    x = leftX, y = sy, w = mmax(1, halfW - 2), h = 24,
     label = "DIRECTOR VIEW", target = "ROLE_DIR",
     touchOnly = true, bypass = (bypass ~= false),
     action = function() if isPilotActive then onSwitch() end end,
   }
   buttons[idx + 1] = {
-    x = rightX, y = sy, w = halfW, h = 24,
+    x = rightX + 2, y = sy, w = mmax(1, halfW - 2), h = 24,
     label = "PILOT VIEW", target = "ROLE_PILOT",
     touchOnly = true, bypass = (bypass ~= false),
     action = function() if not isPilotActive then onSwitch() end end,

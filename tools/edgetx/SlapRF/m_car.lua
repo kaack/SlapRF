@@ -176,15 +176,15 @@ return {
         if cmd == 0x2D and d and d[1] == 0xEA and d[2] == 0xCE and d[3] == 0x53 then onPkt(st, a, d) end
       end
     end
-    local arm = (not isD) and M.armed(st.simFly)
-    if (not isD) and arm ~= S.lastArm then
-      S.lastArm = arm; if M.online(now) and S.mySlot > 0 then local q = S.nextSeq; S.nextSeq = q % 250 + 1; M.push(q, 0x4C, arm and 1 or 0, 0) end
+    local arm, hw = (not isD) and M.armed(st.simFly), M.armed(false, true)
+    if (not isD) and hw ~= S.lastArm then
+      S.lastArm = hw; if M.online(now) and S.mySlot > 0 then local q = S.nextSeq; S.nextSeq = q % 250 + 1; M.push(q, 0x4C, hw and 1 or 0, 0) end
     end
     if not M.stepTx(now) and (now - lP) >= (M.offline(now) and 55 or 38) then
       lP = now
       local pid, off = (a == "rd" and 0x11) or (a == "pd" and 0x13) or (a == "rp" and 0x17) or 0x15, a == "pd" and 0x80 or 0
       if a == "pd" and (st.totLaps or 0) >= 255 then pA = 1 - pA; if pA == 1 or not st.totExact then pid, off = 0x14, 1 end end
-      M.push(0, 1, pid, off + (band(mf(now / 100), 1) == 1 and 0x40 or 0) + (arm and 0x20 or 0))
+      M.push(0, 1, pid, off + (band(mf(now / 100), 1) == 1 and 0x40 or 0) + (hw and 0x20 or 0))
     end
     local hT, hR = bld(st, a)
     local totB = cN + (hVw and 1 or 0)

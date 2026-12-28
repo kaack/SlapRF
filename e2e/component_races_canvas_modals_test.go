@@ -1368,6 +1368,7 @@ func TestComponent_MobileRibbonPilotsAndPagedRoundEditor(t *testing.T) {
 	}
 	h.MustBeHidden(deModal, "Templates modal closed after double_elimination")
 
+	h.ConnectSimHubAPI()
 	if err := h.Page.Locator(`.rc-topleft-bar button[data-mobile-ctrl-nav="live"]`).First().Click(); err != nil {
 		t.Fatalf("switch to Marshal tab on mobile: %v", err)
 	}

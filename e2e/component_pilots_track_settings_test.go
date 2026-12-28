@@ -608,43 +608,55 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	h := NewHarness(t)
 	h.BootWithSnapshot(SnapshotRaceActiveControl, "#/races/friday-night-brawl/control", nil)
 
-	// 0. Even before any pilot has a saved ELRS UID, Push Channels is visible on staged heats when ELRS Backpack is enabled.
+	// 0. By default Goggles Link is enabled while Radio Link is disabled, so Push Channels is hidden until Radio Link is enabled.
+	h.MustBeHidden(h.Page.Locator(`button[data-elrs-push-heat]`), "Push Channels hidden while Radio Link is disabled")
+
+	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/settings/elrs-backpack"; }`); err != nil {
+		t.Fatalf("navigate to #/settings/elrs-backpack: %v", err)
+	}
+	linkSec := h.Page.Locator(`[data-section-anchor="slaprf-link"]`).First()
+	h.MustBeVisible(linkSec, "Unified SlapRF Link settings section")
+	radioLinkToggle := linkSec.Locator(`input[name="radio_link_enabled"]`).First()
+	h.MustBeVisible(radioLinkToggle, "Enable Radio Link toggle")
+	if err := radioLinkToggle.Check(); err != nil {
+		t.Fatalf("check Enable Radio Link: %v", err)
+	}
+	h.MustBeVisible(linkSec.Locator(`[data-radio-link-options]`).First(), "Radio Link options visible when enabled")
+
+	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/races/friday-night-brawl/control"; }`); err != nil {
+		t.Fatalf("return to #/races/friday-night-brawl/control: %v", err)
+	}
+	// Even before any pilot has a saved ELRS UID, Push Channels is visible on staged heats when Radio Link is enabled.
 	pushBtnInitial := h.Page.Locator(`button[data-elrs-push-heat]`).First()
-	h.MustBeVisible(pushBtnInitial, "Staged heat Push Channels button visible with zero configured pilot UIDs")
+	h.MustBeVisible(pushBtnInitial, "Staged heat Push Channels button visible with zero configured pilot UIDs once Radio Link is enabled")
 
 	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/pilots"; }`); err != nil {
 		t.Fatalf("navigate to #/pilots: %v", err)
 	}
 
-	// 1. Open Pilot 1 ELRS Backpack modal and enter Goggles phrase + separate Radio TX phrase.
+	// 1. Open Pilot 1 SlapRF Link modal and enter Goggles phrase on Goggles tab + separate Radio TX phrase on Radio tab.
 	elrsBtn := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First()
-	h.MustBeVisible(elrsBtn, "Pilot 1 ELRS button")
+	h.MustBeVisible(elrsBtn, "Pilot 1 SlapRF Link button")
 	h.MilestoneScreenshot("elrs-pilots-table-icon")
 	if err := elrsBtn.Click(); err != nil {
-		t.Fatalf("click Pilot 1 ELRS button: %v", err)
+		t.Fatalf("click Pilot 1 SlapRF Link button: %v", err)
 	}
 
 	modal := h.Page.Locator(`.elrs-pilot-modal`).First()
-	h.MustBeVisible(modal, "Pilot ELRS Backpack modal")
+	h.MustBeVisible(modal, "Pilot SlapRF Link modal")
 	time.Sleep(260 * time.Millisecond)
 	gogglesInp := modal.Locator(`input[data-elrs-goggles-input]`).First()
-	radioInp := modal.Locator(`input[data-elrs-radio-input]`).First()
 	h.MustBeVisible(gogglesInp, "Goggles phrase/UID input")
-	h.MustBeVisible(radioInp, "Radio TX phrase/UID input (always visible)")
 
-	// Enter HDZero Goggles comma-separated decimal UID -> live-mirrors onto read-only Radio TX input and formats both previews!
+	// Enter HDZero Goggles comma-separated decimal UID -> formats preview on Goggles tab!
 	if err := gogglesInp.Fill("0,47,110,115,1,30"); err != nil {
 		t.Fatalf("fill goggles decimal UID: %v", err)
 	}
 	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "(00:2F:6E:73:01:1E)")
-	h.MustContainText(modal.Locator(`[data-elrs-radio-preview]`).First(), "(00:2F:6E:73:01:1E)")
 	if clrCnt, err := modal.Locator(`[data-elrs-clear]`).Count(); err != nil || clrCnt != 0 {
 		t.Fatalf("expected no footer Clear button in Pilot ELRS modal, got %d (err=%v)", clrCnt, err)
 	}
-	if mirroredVal, err := radioInp.InputValue(); err != nil || mirroredVal != "0,47,110,115,1,30" {
-		t.Fatalf("expected Radio TX input to mirror Goggles input while synced, got %q (err=%v)", mirroredVal, err)
-	}
-	// Both inputs start masked (`is-masked-key`) and have eye reveal toggles.
+	// Goggles input starts masked (`is-masked-key`) and has an eye reveal toggle.
 	if hasMask, _ := gogglesInp.Evaluate(`el => el.classList.contains("is-masked-key")`, nil); hasMask != true {
 		t.Fatalf("expected Goggles input to be masked by default")
 	}
@@ -656,20 +668,23 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	}
 	h.MilestoneScreenshot("elrs-pilot-modal-synced")
 
-	// Click inline clear (X) inside Radio TX input to unlock & enter a separate Radio TX binding phrase.
-	if err := modal.Locator(`button[data-elrs-clear-radio]`).First().Click(); err != nil {
-		t.Fatalf("click inline clear button on Radio TX input: %v", err)
+	// Per-pilot Goggles settings are shown directly on the Goggles tab.
+	h.SelectCustomOption(`select[data-elrs-ov-row]`, "Row 2")
+	if err := modal.Locator(`button[data-elrs-ov-seg="showStart:false"]`).First().Click(); err != nil {
+		t.Fatalf("click showStart Off segment: %v", err)
 	}
+
+	// Switch to Radio tab and enter a separate Radio TX binding phrase.
+	if err := modal.Locator(`button[data-elrs-tab="radio"]`).First().Click(); err != nil {
+		t.Fatalf("click Radio tab in Pilot SlapRF Link modal: %v", err)
+	}
+	radioInp := modal.Locator(`input[data-elrs-radio-input]`).First()
+	h.MustBeVisible(radioInp, "Radio TX phrase/UID input on Radio tab")
 	if err := radioInp.Fill("slaprf-radio-tx"); err != nil {
 		t.Fatalf("fill radio phrase: %v", err)
 	}
 	h.MustBeVisible(modal.Locator(`button[data-elrs-test-vtx]`).First(), "Radio TX Test button")
 
-	// Per-pilot settings are shown directly with no collapsible "Pilot overrides" header.
-	h.SelectCustomOption(`select[data-elrs-ov-row]`, "Row 2")
-	if err := modal.Locator(`button[data-elrs-ov-seg="showStart:false"]`).First().Click(); err != nil {
-		t.Fatalf("click showStart Off segment: %v", err)
-	}
 	h.MilestoneScreenshot("elrs-pilot-modal-separate-radio")
 	if err := modal.Locator(`button[data-elrs-save]`).First().Click(); err != nil {
 		t.Fatalf("click Save ELRS modal: %v", err)
@@ -691,13 +706,16 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 		t.Fatalf("expected Pilot 1 ELRS SVG button configured=true dual=true, got %q / %q", configuredAttr, dualAttr)
 	}
 
-	// Reopen modal for Pilot 1: saved colon-hex inputs should NOT repeat the parenthesized UID preview.
+	// Reopen modal for Pilot 1: saved colon-hex inputs should NOT repeat the parenthesized UID preview on either tab.
 	if err := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().Click(); err != nil {
 		t.Fatalf("reopen Pilot 1 ELRS modal: %v", err)
 	}
 	h.MustBeVisible(modal, "Reopened Pilot ELRS modal")
 	if gPrev, err := modal.Locator(`[data-elrs-goggles-preview]`).First().TextContent(); err != nil || gPrev != "" {
 		t.Fatalf("expected empty goggles preview when input already shows saved colon-hex UID, got %q (err=%v)", gPrev, err)
+	}
+	if err := modal.Locator(`button[data-elrs-tab="radio"]`).First().Click(); err != nil {
+		t.Fatalf("switch reopened modal to Radio tab: %v", err)
 	}
 	if rPrev, err := modal.Locator(`[data-elrs-radio-preview]`).First().TextContent(); err != nil || rPrev != "" {
 		t.Fatalf("expected empty radio preview when input already shows saved colon-hex UID, got %q (err=%v)", rPrev, err)
@@ -706,13 +724,13 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 		t.Fatalf("close reopened ELRS modal: %v", err)
 	}
 
-	// 2. Navigate to #/settings/elrs-backpack and verify master toggle reveals/hides subsections.
+	// 2. Navigate to #/settings/elrs-backpack and verify Goggles Link + Radio Link master toggles control subsections and Push Channels.
 	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/settings/elrs-backpack"; }`); err != nil {
 		t.Fatalf("navigate to #/settings/elrs-backpack: %v", err)
 	}
 	settingsHost := h.Page.Locator(`[data-slot="elrs-backpack"]`).First()
-	h.MustBeVisible(settingsHost, "Settings ELRS Backpack card")
-	h.MustContainText(settingsHost, "Enable ELRS Backpack")
+	h.MustBeVisible(settingsHost, "Settings Goggles Link card")
+	h.MustContainText(settingsHost, "Enable Goggles Link")
 	h.MustContainText(settingsHost, "1 configured")
 	osdSub := settingsHost.Locator(`[data-elrs-subsections]`).First()
 	h.MustBeVisible(osdSub, "HDZero Goggles OSD callouts subsection when enabled")
@@ -726,21 +744,27 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	h.MustContainText(osdBody, "Send race countdown and start cues to pilot goggles.")
 	h.MilestoneScreenshot("elrs-settings-osd-expanded")
 
-	// Toggling Enable ExpressLRS Backpack off hides subsections AND hides Race Control Push Channels; toggling back on restores both.
+	// Toggling Enable Goggles Link off hides OSD subsections; toggling Radio Link off hides Race Control Push Channels; re-enabling restores both.
 	masterToggle := settingsHost.Locator(`input[name="elrs_enabled"]`).First()
 	if err := masterToggle.Uncheck(); err != nil {
-		t.Fatalf("uncheck Enable ExpressLRS Backpack: %v", err)
+		t.Fatalf("uncheck Enable Goggles Link: %v", err)
 	}
 	h.MustBeHidden(osdSub, "HDZero Goggles OSD callouts subsection hidden when disabled")
-	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/races/friday-night-brawl/control"; }`); err != nil {
-		t.Fatalf("navigate to Race Control while ELRS disabled: %v", err)
+	if err := radioLinkToggle.Uncheck(); err != nil {
+		t.Fatalf("uncheck Enable Radio Link: %v", err)
 	}
-	h.MustBeHidden(h.Page.Locator(`button[data-elrs-push-heat]`), "Push Channels button hidden when ELRS Backpack is disabled")
+	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/races/friday-night-brawl/control"; }`); err != nil {
+		t.Fatalf("navigate to Race Control while Radio Link disabled: %v", err)
+	}
+	h.MustBeHidden(h.Page.Locator(`button[data-elrs-push-heat]`), "Push Channels button hidden when Radio Link is disabled")
 	if _, err := h.Page.Evaluate(`() => { window.location.hash = "#/settings/elrs-backpack"; }`); err != nil {
 		t.Fatalf("return to #/settings/elrs-backpack: %v", err)
 	}
 	if err := masterToggle.Check(); err != nil {
-		t.Fatalf("re-check Enable ExpressLRS Backpack: %v", err)
+		t.Fatalf("re-check Enable Goggles Link: %v", err)
+	}
+	if err := radioLinkToggle.Check(); err != nil {
+		t.Fatalf("re-check Enable Radio Link: %v", err)
 	}
 	h.MustBeVisible(osdSub, "HDZero Goggles OSD callouts subsection visible again when re-enabled")
 

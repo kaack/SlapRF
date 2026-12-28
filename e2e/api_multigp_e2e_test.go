@@ -114,6 +114,7 @@ func TestAPI_MultiGPSimAdminAndWebServiceProtocol(t *testing.T) {
 func TestAPI_MultiGPE2E_ControlledScheduleImportScoreSyncPlanCaptureAndMarkSynced(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	// Trim race #501 down to 1 round in /v1/sim/multigp/admin:action so our E2E confirms every heat in the race cleanly!
 	var admin multigp.SimPersistedState
@@ -227,6 +228,7 @@ func TestAPI_MultiGPE2E_ControlledScheduleImportScoreSyncPlanCaptureAndMarkSynce
 func TestAPI_MultiGPE2E_ZippyQDynamicRoundsAppendAndSync(t *testing.T) {
 	h := NewHarness(t)
 	h.BootClean("#/races")
+	h.ConnectSimHubAPI()
 
 	// Pause background auto-ZippyQ on #502 so round counts are 100% deterministic during our test assertions.
 	var admin multigp.SimPersistedState

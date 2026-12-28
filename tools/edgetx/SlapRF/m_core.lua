@@ -248,7 +248,6 @@ return {
     if not e then return 2 end
     if U[5] then lcd.clear(); lcd.drawText(2, 20, sb(U[5], 1, 21), SM); lcd.drawText(2, 31, sb(U[5], 22, 42), SM); return e == EX and 1 or 0 end
     if U[4] then return st(e) end
-    if e == EX then return 1 end
     pcall(gc)
     if U[2] < 20 then lcd.clear(); lcd.drawText(4, 28, "Loading...", SM); U[6], U[2] = U[7], 20
     elseif U[2] == 20 then

@@ -124,12 +124,12 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	// ==================== PART A: MONOCHROME PRACTICE PILOT ====================
 	rh.BootMonoIntoEvent("B")
 	rh.WaitForText("B", "PRACTICE PILOT")
-	rh.AssertText("B", "My Practice")
+	rh.AssertText("B", "MY PRACTICE")
 
 	// 1. ReopenApp on Monochrome -> verify NO stale screen flash & Monochrome RESUMING screen works!
 	reopened := rh.ReopenApp("B")
 	firstTxt := strings.Join(reopened.FirstFrameLines, "\n")
-	if strings.Contains(firstTxt, "PRACTICE PILOT") || strings.Contains(firstTxt, "My Practice") {
+	if strings.Contains(firstTxt, "PRACTICE PILOT") || strings.Contains(firstTxt, "MY PRACTICE") {
 		t.Fatalf("stale-screen regression on Monochrome reopen: first frame showed old screen:\n%s", firstTxt)
 	}
 	rh.AdvanceClock("B", 1200*time.Millisecond)
@@ -154,20 +154,24 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	rh.WaitForText("B", "IN FLIGHT")
 	rh.AssertText("B", "LOCKED")
 	rh.SetArmed("B", false)
-	rh.WaitForNoText("B", "IN FLIGHT")
+	rh.WaitUntil("Mono My Practice disarms cleanly on both handset and server", 6*time.Second, func() bool {
+		rh.PollNow("B")
+		txt := strings.Join(rh.ScreenLines("B"), "\n")
+		return !strings.Contains(txt, "IN FLIGHT") && !strings.Contains(txt, "FLY ") && strings.Contains(txt, "LAST")
+	})
 	rh.Exit("B")
 	rh.WaitForText("B", "PRACTICE PILOT")
 
 	// 3. Channels (Row 2)
 	rh.WheelNext("B")
 	rh.Enter("B")
-	rh.WaitForText("B", "CHANNELS")
+	rh.WaitForText("B", "LEAVE TRACK")
+	rh.AssertText("B", "CHANNELS")
 	rh.Exit("B")
 	rh.WaitForText("B", "PRACTICE PILOT")
 
-	// 4. Laps (Row 3): Scratch strikethrough (NO "SCR" text!) -> "Hold ENT to delete" ->
+	// 4. Laps (Card 3): Scratch strikethrough (NO "SCR" text!) -> "Hold ENT to delete" ->
 	// Long-press ENTER -> "DELETE LAP?" modal focus isolation -> Delete!
-	rh.WheelNext("B")
 	rh.WheelNext("B")
 	rh.Enter("B")
 	rh.WaitUntil("Mono Laps displays 2 LAPS", 6*time.Second, func() bool {
@@ -207,7 +211,10 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	rh.Exit("B")
 	rh.WaitForText("B", "PRACTICE PILOT")
 
-	// 5. Settings (Row 5): Enterable/Exitable Lap Audio row (ENTER enters, wheel changes value, ENTER confirms).
+	// 5. Settings (Card 5): Enterable/Exitable Lap Audio row (ENTER enters, wheel changes value, ENTER confirms).
+	for i := 0; i < 6; i++ {
+		rh.WheelPrev("B")
+	}
 	for i := 0; i < 4; i++ {
 		rh.WheelNext("B")
 	}
@@ -217,13 +224,16 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	rh.Enter("B") // enter Lap Audio field -> header badge shows ROLL
 	rh.WaitForText("B", "ROLL")
 	rh.WheelPrev("B") // VOICE -> BEEP
-	rh.Enter("B")     // confirm & exit Lap Audio field
-	rh.WaitForText("B", "AUDIO")
+	rh.Enter("B")     // confirm & exit Lap Audio field -> header badge returns to PREFS
+	rh.WaitForText("B", "PREFS")
 	rh.AssertText("B", "BEEP")
 	rh.Exit("B")
 	rh.WaitForText("B", "PRACTICE PILOT")
 
-	// 6. Profile (Row 4): UNPAIR RADIO? modal focus isolation + SIGN OUT checks pilot out of practice!
+	// 6. Profile (Card 4): UNPAIR RADIO? modal focus isolation + SIGN OUT checks pilot out of practice!
+	for i := 0; i < 6; i++ {
+		rh.WheelPrev("B")
+	}
 	for i := 0; i < 3; i++ {
 		rh.WheelNext("B")
 	}
@@ -288,6 +298,8 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	rh.Tap("A", "CONTINUE")
 	rh.WaitForHitbox("A", "Boxer Open Qual")
 	rh.Tap("A", "Boxer Open Qual")
+	rh.WaitForHitbox("A", "DET_OPEN")
+	rh.Tap("A", "DET_OPEN")
 
 	rh.PollNow("B")
 	rh.Enter("B") // CONTINUE on PILOT PROFILE 2/3
@@ -338,7 +350,10 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	rh.Exit("B") // back to RACE PILOT menu
 	rh.WaitForText("B", "RACE PILOT")
 
-	// 2. My Race (Row 1): verify UP NOW: H1 and READY UP -> READY(STG)!
+	// 2. My Race (Card 1): verify UP NOW: H1 and READY UP -> READY(STG)!
+	for i := 0; i < 6; i++ {
+		rh.WheelPrev("B")
+	}
 	rh.Enter("B")
 	rh.WaitUntil("Mono My Race shows UP NOW: H1", 6*time.Second, func() bool {
 		rh.PollNow("B")
@@ -354,7 +369,10 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	rh.Exit("B")
 	rh.WaitForText("B", "RACE PILOT")
 
-	// 3. Schedule (Row 3): enter table and verify jog wheel scrolls rows cleanly, then exit.
+	// 3. Schedule (Card 3): enter table and verify jog wheel scrolls rows cleanly, then exit.
+	for i := 0; i < 6; i++ {
+		rh.WheelPrev("B")
+	}
 	rh.WheelNext("B")
 	rh.WheelNext("B")
 	rh.Enter("B")
@@ -429,7 +447,10 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 		rh.Tap("A", "NEXT_HEAT")
 	}
 
-	// 5. Boxer Pilot B opens Standings (Row 4): verify rank rows have NO "#" prefix ("1 MeWo", NOT "#1") + "CUTOFF" line!
+	// 5. Boxer Pilot B opens Standings (Card 4): verify rank rows have NO "#" prefix ("1 MeWo", NOT "#1") + "CUTOFF" line!
+	for i := 0; i < 6; i++ {
+		rh.WheelPrev("B")
+	}
 	for i := 0; i < 3; i++ {
 		rh.WheelNext("B")
 	}
@@ -576,11 +597,11 @@ func TestEdgeTX_MonochromeDirectorJourneys(t *testing.T) {
 	rh.BootMonoIntoEvent("A", "R:Boxer Bracket")
 	rh.WaitForText("A", "RACE DIRECTOR")
 
-	// 1. Track (Row 2: 1=Current View, 2=Track) -> Rules softkey -> enter rules list -> scroll all the way to bottom (RF Sens)
+	// 1. Track (Initial carousel card on boot, fI=2; fI=1 is top-right DIR badge) -> Rules softkey -> enter rules list -> scroll all the way to bottom (RF Sens)
 	// and all the way back up to top (Scope / Min Lap) -> edit Min Lap!
-	rh.AssertText("A", "Current View")
-	rh.WheelNext("A")
-	rh.Enter("A") // Row 2 = Track
+	rh.AssertText("A", "DIR")
+	rh.AssertText("A", "TRACK")
+	rh.Enter("A") // fI=2 = Track
 	rh.WaitUntil("Mono Track Gates subtab loads", 6*time.Second, func() bool {
 		rh.PollNow("A")
 		return strings.Contains(strings.Join(rh.ScreenLines("A"), "\n"), "TRACK GATES")
@@ -671,10 +692,14 @@ func TestEdgeTX_MonochromeDirectorJourneys(t *testing.T) {
 			"action": "add_lap",
 		}, nil)
 	}
-	rh.WaitUntil("Mono Run displays P1..P4 heat positions", 6*time.Second, func() bool {
+	rh.WaitUntil("Mono Run displays 1..4 heat positions and 1/2 lap progress", 6*time.Second, func() bool {
 		rh.PollNow("A")
-		txt := strings.Join(rh.ScreenLines("A"), "\n")
-		return strings.Contains(txt, "P1") && strings.Contains(txt, "P2") && strings.Contains(txt, "P3") && strings.Contains(txt, "P4")
+		txt := strings.Join(rh.ScreenLines("A"), " ")
+		return strings.Contains(txt, "1/2") &&
+			strings.Contains(txt, "1 R") &&
+			strings.Contains(txt, "2 R") &&
+			strings.Contains(txt, "3 R") &&
+			strings.Contains(txt, "4 R")
 	})
 	rh.MilestoneScreenshot("j10-02-mono-race-director-run-positions")
 
@@ -769,17 +794,20 @@ func TestEdgeTX_MonochromeDirectorJourneys(t *testing.T) {
 	rh.Exit("A")
 	rh.WaitForText("A", "RACE DIRECTOR")
 
-	// 5. Role Switch on Monochrome via Row 1 ("Current View" [DIR] <-> [PILOT]):
+	// 5. Role Switch on Monochrome via fI=1 top-right header badge ([DIR] <-> [PILOT]):
 	for i := 0; i < 10; i++ {
 		rh.WheelPrev("A")
 	}
-	rh.AssertText("A", "Current View")
-	rh.Enter("A")     // enter Current View [DIR]
+	rh.AssertText("A", "DIR")
+	rh.Enter("A")     // enter header role pill [DIR]
 	rh.WheelNext("A") // toggle to [PILOT]
 	rh.Enter("A")     // confirm -> switches to RACE PILOT!
 	rh.WaitForText("A", "RACE PILOT")
-	rh.AssertText("A", "Current View")
-	rh.Enter("A")     // enter Current View [PILOT]
+	rh.AssertText("A", "PILOT")
+	for i := 0; i < 10; i++ {
+		rh.WheelPrev("A")
+	}
+	rh.Enter("A")     // enter header role pill [PILOT]
 	rh.WheelNext("A") // toggle to [DIR]
 	rh.Enter("A")     // confirm -> switches back to RACE DIRECTOR!
 	rh.WaitForText("A", "RACE DIRECTOR")
@@ -811,8 +839,11 @@ func TestEdgeTX_MonochromeDirectorJourneys(t *testing.T) {
 	rh.Enter("A") // confirm OPEN PRACTICE (open-only; session stays paused until resumed in Run)
 	rh.WaitForText("A", "PRACTICE DIR")
 
-	// 1. Combined Run + Control screen (Row 4: 1=Current View, 2=Track, 3=Pilots, 4=Run): verify RESUME/PAUSE + CLEAR softkeys
+	// 1. Combined Run + Control screen (fI=4: 1=DIR pill, 2=Track, 3=Pilots, 4=Run): verify RESUME/PAUSE + CLEAR softkeys
 	// and lap times WITHOUT trailing "s" unit suffix (e.g. "10.85", NOT "10.85s")!
+	for i := 0; i < 10; i++ {
+		rh.WheelPrev("A")
+	}
 	rh.WheelNext("A")
 	rh.WheelNext("A")
 	rh.WheelNext("A")
@@ -820,7 +851,9 @@ func TestEdgeTX_MonochromeDirectorJourneys(t *testing.T) {
 	rh.WaitUntil("Mono Practice Director Run displays Pilot 2 lap without 's' suffix", 6*time.Second, func() bool {
 		rh.PollNow("A")
 		txt := strings.Join(rh.ScreenLines("A"), "\n")
-		return strings.Contains(txt, "RUN (PAUSED)") && strings.Contains(txt, "RESUME") && strings.Contains(txt, "10.85")
+		hasRunHdr := strings.Contains(txt, "RUN (PAUSED)") || strings.Contains(txt, "RUN (IDLE)")
+		hasStartKey := strings.Contains(txt, "RESUME") || strings.Contains(txt, "START")
+		return hasRunHdr && hasStartKey && strings.Contains(txt, "CLEAR") && strings.Contains(txt, "10.85")
 	})
 	rh.AssertNoText("A", "10.85s")
 	rh.MilestoneScreenshot("j10-05-mono-practice-director-run")

@@ -60,6 +60,9 @@ export interface MobileRaceEditorUiState {
   isStripStuck: boolean;
   lastOrderedRoundIds: string[];
   dismissedConnWarnings?: Set<string>;
+  lastSyncedPageId?: string;
+  pillsScrollLeft?: number;
+  pillsTargetUntil?: number;
 }
 
 export function createDefaultMobileRaceEditorState(): MobileRaceEditorUiState {
@@ -4293,8 +4296,41 @@ export function syncMobileCarouselAfterRender(
   const carousel = root.querySelector<HTMLElement>("[data-mre-carousel]");
   if (!carousel || !ui.activePageId) return;
 
+  const sameSyncedPage =
+    ui.lastSyncedPageId === ui.activePageId && typeof ui.pillsScrollLeft === "number";
   scrollMobileCarouselToPage(root, ui.activePageId, "instant" as ScrollBehavior);
   syncStepperActiveDom(root, ui.activePageId, false);
+  const pillsWrap = root.querySelector<HTMLElement>("[data-mre-stepper] .mre-stepper-pills");
+  if (pillsWrap) {
+    if (sameSyncedPage) {
+      pillsWrap.scrollLeft = ui.pillsScrollLeft!;
+    } else {
+      ui.pillsScrollLeft = pillsWrap.scrollLeft;
+    }
+    ui.lastSyncedPageId = ui.activePageId;
+    pillsWrap.addEventListener(
+      "scroll",
+      () => {
+        if (
+          typeof ui.pillsTargetUntil === "number" &&
+          Date.now() < ui.pillsTargetUntil &&
+          typeof ui.pillsScrollLeft === "number" &&
+          Math.abs(pillsWrap.scrollLeft - ui.pillsScrollLeft) > 2
+        ) {
+          return;
+        }
+        ui.pillsScrollLeft = pillsWrap.scrollLeft;
+      },
+      { passive: true }
+    );
+    pillsWrap.addEventListener("slaprf:lineup-target-scroll", (ev: Event) => {
+      const targetLeft = (ev as CustomEvent<{ scrollLeft?: number }>).detail?.scrollLeft;
+      if (typeof targetLeft === "number") {
+        ui.pillsScrollLeft = targetLeft;
+        ui.pillsTargetUntil = Date.now() + 450;
+      }
+    });
+  }
   fitScheduleLineups(root);
 
   let rafPending = false;

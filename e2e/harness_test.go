@@ -853,6 +853,14 @@ func (h *Harness) NavigateSidebar(routeID string) {
 	h.MustBeVisible(h.Page.Locator(activeSel).First(), "active sidebar state "+routeID)
 }
 
+// ConnectSimHubAPI connects the simulated SlapRF Hub (`H1`) via `PUT /v1/sim/slaprf/hub-usb`
+// and refreshes UI store state (`GET /v1/state`) without requiring desktop TopBar clicks.
+func (h *Harness) ConnectSimHubAPI() {
+	h.T.Helper()
+	h.APIPut("/v1/sim/slaprf/hub-usb", map[string]any{"connected": true}, nil)
+	_ = h.APIState()
+}
+
 // ConnectSimHubH1 connects the simulated SlapRF Hub (`H1`) via the TopBar USB picker dialog
 // and waits until `Connected · H1` appears and all 4 simulated gate timers report online.
 func (h *Harness) ConnectSimHubH1() {

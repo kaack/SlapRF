@@ -727,6 +727,10 @@ func TestEdgeTX_RacePilotStatesAndSignOut(t *testing.T) {
 	// 5. Mid-race Sign-Out from Profile prompts FORFEIT & SIGN OUT? -> FORFEIT (DNC) marks attendance == "dnc"!
 	rh.Tap("A", "BACK")
 	rh.TapMenu("A", "MENU_PROFILE")
+	rh.WaitUntil("Pilot Profile 0xFE poll hydrates UID and hasRunRaceHeat", 5*time.Second, func() bool {
+		rh.PollNow("A")
+		return strings.Contains(strings.Join(rh.ScreenLines("A"), "\n"), "9A:12:C0:77:41:E2")
+	})
 	rh.Tap("A", "PROFILE_SIGNOUT")
 	rh.WaitForText("A", "FORFEIT & SIGN OUT?")
 	rh.MilestoneScreenshot("j7-06-pilot-forfeit-dnc-modal")

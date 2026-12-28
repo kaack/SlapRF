@@ -206,7 +206,35 @@ function installLineupMomentumDrag(wrap: HTMLElement, lineup: HTMLElement): void
         cancelMomentum();
         const dir = Number(btn.dataset.lineupScroll) < 0 ? -1 : 1;
         const step = Math.max(120, Math.round(lineup.clientWidth * 0.72));
-        lineup.scrollBy({ left: dir * step, behavior: "smooth" });
+        const maxScroll = Math.max(0, lineup.scrollWidth - lineup.clientWidth);
+        const startLeft = lineup.scrollLeft;
+        const targetLeft = Math.max(0, Math.min(maxScroll, startLeft + dir * step));
+        lineup.dispatchEvent(
+          new CustomEvent("slaprf:lineup-target-scroll", {
+            detail: { scrollLeft: targetLeft },
+            bubbles: true,
+          })
+        );
+        const dist = targetLeft - startLeft;
+        if (Math.abs(dist) <= 1 || typeof window.requestAnimationFrame !== "function") {
+          lineup.scrollLeft = targetLeft;
+          updateSingleLineupMore(lineup);
+          return;
+        }
+        const t0 = performance.now();
+        const dur = 180;
+        const animStep = (now: number): void => {
+          const p = Math.min(1, Math.max(0, (now - t0) / dur));
+          const ease = 1 - Math.pow(1 - p, 3);
+          lineup.scrollLeft = Math.round(startLeft + dist * ease);
+          updateSingleLineupMore(lineup);
+          if (p < 1) {
+            momentumRaf = window.requestAnimationFrame(animStep);
+          } else {
+            momentumRaf = 0;
+          }
+        };
+        momentumRaf = window.requestAnimationFrame(animStep);
         return;
       }
       if (suppressNextClick || draggedDuringPointer) {

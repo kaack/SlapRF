@@ -208,7 +208,7 @@ return {
     if evk == nil then return 2 end
     local rp, now = S.rp, getTime()
     poll(rp, now)
-    local off, arm = M.offline(now), M.armed(rp.simFly)
+    local off, arm, hw = M.offline(now), M.armed(rp.simFly), M.armed(false, true)
     if off ~= wO then
       wO, fI, S.offTry = off, 1, nil
       if off then S.tx = nil; if playTone then playTone(300, 160, 0) end
@@ -218,14 +218,14 @@ return {
         if rp.q then rp.q.rows = {} end; if rp.sch then rp.sch.rows = {} end; lP = 0
       end
     end
-    if arm ~= S.lastArm then
-      S.lastArm = arm
-      if M.online(now) and S.mySlot > 0 then local sq = S.nextSeq; S.nextSeq = (sq % 250) + 1; M.push(sq, 0x4C, arm and 1 or 0, 0); lP = 0 end
+    if hw ~= S.lastArm then
+      S.lastArm = hw
+      if M.online(now) and S.mySlot > 0 then local sq = S.nextSeq; S.nextSeq = (sq % 250) + 1; M.push(sq, 0x4C, hw and 1 or 0, 0); lP = 0 end
     end
     if not M.stepTx(now) then
       local fly = (tab == 1 and rwAud(rp) > 0 and (rp.heatRun or arm))
       if (now - lP) >= (off and (S.offTry and 25 or 55) or (fly and 12 or 40)) then
-        lP = now; M.push(0, 1, 0x17, (band(mf(now / (off and 55 or 100)), 1) == 1 and 0x40 or 0) + (arm and 0x20 or 0))
+        lP = now; M.push(0, 1, 0x17, (band(mf(now / (off and 55 or 100)), 1) == 1 and 0x40 or 0) + (hw and 0x20 or 0))
       end
     end
     if evk ~= 0 then onKey(rp, off, arm, evk) end
