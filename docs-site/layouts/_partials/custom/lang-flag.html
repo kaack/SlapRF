@@ -1,0 +1,38 @@
+{{- $lang := lower (default "en" .) -}}
+<svg class="doc-locale-flag-svg" viewBox="0 0 24 17" width="16" height="12" aria-hidden="true" focusable="false">
+  {{- if eq $lang "es" -}}
+    <rect width="24" height="17" fill="#aa151b"/>
+    <rect y="4.25" width="24" height="8.5" fill="#f1bf00"/>
+    <rect x="5.2" y="6.2" width="2.8" height="4.4" rx="0.9" fill="#aa151b" opacity="0.88"/>
+    <rect x="5.8" y="6.8" width="1.6" height="2.4" rx="0.4" fill="#f1bf00"/>
+  {{- else if eq $lang "fr" -}}
+    <rect width="8" height="17" fill="#002395"/><rect x="8" width="8" height="17" fill="#ffffff"/><rect x="16" width="8" height="17" fill="#ed2939"/>
+  {{- else if eq $lang "de" -}}
+    <rect width="24" height="5.67" fill="#111111"/><rect y="5.67" width="24" height="5.66" fill="#dd0000"/><rect y="11.33" width="24" height="5.67" fill="#ffce00"/>
+  {{- else if eq $lang "it" -}}
+    <rect width="8" height="17" fill="#009246"/><rect x="8" width="8" height="17" fill="#ffffff"/><rect x="16" width="8" height="17" fill="#ce2b37"/>
+  {{- else if eq $lang "pt" -}}
+    <rect width="9.5" height="17" fill="#006600"/><rect x="9.5" width="14.5" height="17" fill="#ff0000"/><circle cx="9.5" cy="8.5" r="3.1" fill="#ffcc00"/><circle cx="9.5" cy="8.5" r="1.7" fill="#ff0000"/>
+  {{- else if eq $lang "ja" -}}
+    <rect width="24" height="17" fill="#ffffff"/><circle cx="12" cy="8.5" r="4.8" fill="#bc002d"/>
+  {{- else if eq $lang "ko" -}}
+    <rect width="24" height="17" fill="#ffffff"/><circle cx="12" cy="8.5" r="4.2" fill="#cd2e3a"/><path d="M7.8 8.5a4.2 4.2 0 0 0 8.4 0 2.1 2.1 0 0 1-4.2 0 2.1 2.1 0 0 0-4.2 0z" fill="#0047a0"/>
+  {{- else if eq $lang "zh" -}}
+    <rect width="24" height="17" fill="#de2910"/><polygon points="4.6,2.3 5.4,4.8 8,4.8 5.9,6.3 6.7,8.8 4.6,7.3 2.5,8.8 3.3,6.3 1.2,4.8 3.8,4.8" fill="#ffde00"/>
+  {{- else if eq $lang "nl" -}}
+    <rect width="24" height="5.67" fill="#ae1c28"/><rect y="5.67" width="24" height="5.66" fill="#ffffff"/><rect y="11.33" width="24" height="5.67" fill="#21468b"/>
+  {{- else if eq $lang "pl" -}}
+    <rect width="24" height="8.5" fill="#ffffff"/><rect y="8.5" width="24" height="8.5" fill="#dc143c"/>
+  {{- else -}}
+    <rect width="24" height="17" fill="#ffffff"/>
+    <path fill="#b22234" d="M0 0h24v1.31H0zm0 2.62h24v1.31H0zm0 2.61h24v1.31H0zm0 2.62h24v1.31H0zm0 2.61h24v1.31H0zm0 2.62h24v1.31H0zm0 2.61h24V17H0z"/>
+    <rect width="10.4" height="9.16" fill="#3c3b6e"/>
+    <g fill="#ffffff">
+      <circle cx="1.9" cy="1.7" r="0.58"/><circle cx="4.1" cy="1.7" r="0.58"/><circle cx="6.3" cy="1.7" r="0.58"/><circle cx="8.5" cy="1.7" r="0.58"/>
+      <circle cx="3.0" cy="3.2" r="0.58"/><circle cx="5.2" cy="3.2" r="0.58"/><circle cx="7.4" cy="3.2" r="0.58"/>
+      <circle cx="1.9" cy="4.7" r="0.58"/><circle cx="4.1" cy="4.7" r="0.58"/><circle cx="6.3" cy="4.7" r="0.58"/><circle cx="8.5" cy="4.7" r="0.58"/>
+      <circle cx="3.0" cy="6.2" r="0.58"/><circle cx="5.2" cy="6.2" r="0.58"/><circle cx="7.4" cy="6.2" r="0.58"/>
+      <circle cx="1.9" cy="7.6" r="0.58"/><circle cx="4.1" cy="7.6" r="0.58"/><circle cx="6.3" cy="7.6" r="0.58"/><circle cx="8.5" cy="7.6" r="0.58"/>
+    </g>
+  {{- end -}}
+</svg>

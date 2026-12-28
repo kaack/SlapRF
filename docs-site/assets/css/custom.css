@@ -7953,3 +7953,123 @@ html.dark .doc-sweep-vchip.is-done {
   text-decoration: line-through;
   opacity: 0.65;
 }
+
+/* =========================================================
+   Compact Globe + Flag Language Switcher Capsule
+   (Matches Web App .sidebar-lang-pill & Docs .doc-theme-switch)
+   ========================================================= */
+.doc-lang-pill {
+  display: inline-grid;
+  grid-template-columns: 26px 28px;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 2px;
+  margin: 0;
+  border-radius: 999px;
+  background-color: var(--doc-surface-2);
+  border: 1px solid var(--doc-border);
+  color: var(--doc-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.doc-lang-pill:hover,
+.doc-lang-pill[data-state="open"] {
+  border-color: var(--doc-border-strong);
+  color: var(--doc-text-strong);
+}
+
+html.dark .doc-lang-pill {
+  background-color: #161a22;
+  border-color: #29303d;
+}
+
+html.dark .doc-lang-pill:hover,
+html.dark .doc-lang-pill[data-state="open"] {
+  border-color: #3d4759;
+  color: var(--doc-text-strong);
+}
+
+.doc-lang-pill-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  border-radius: 999px;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.doc-lang-pill-globe {
+  opacity: 0.82;
+}
+
+.doc-lang-pill:hover .doc-lang-pill-globe {
+  opacity: 1;
+}
+
+.doc-lang-pill-flag {
+  background-color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+html.dark .doc-lang-pill-flag {
+  background-color: #252b37;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.doc-locale-flag-svg {
+  display: block;
+  width: 15.5px;
+  height: 11px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(128, 136, 152, 0.28);
+  flex-shrink: 0;
+}
+
+.doc-lang-sidebar-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.doc-lang-menu {
+  background-color: var(--doc-surface) !important;
+  border: 1px solid var(--doc-border) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--doc-shadow-md) !important;
+  padding: 4px !important;
+}
+
+.doc-lang-menu-item {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 10px !important;
+  font-size: 0.83rem !important;
+  font-weight: 500;
+}
+
+.doc-lang-menu-item.is-active {
+  background-color: var(--doc-surface-2);
+  color: var(--doc-text-strong) !important;
+  font-weight: 600;
+}
+
+.doc-lang-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-lang-menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--doc-accent);
+}

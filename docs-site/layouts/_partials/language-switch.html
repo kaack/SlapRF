@@ -1,0 +1,84 @@
+{{- $page := .context -}}
+{{- $location := .location -}}
+{{- $grow := .grow -}}
+{{- $hideLabel := .hideLabel | default false -}}
+{{- $isCompactPill := or (eq $location "top") $hideLabel -}}
+
+{{- $changeLanguage := (T "changeLanguage") | default "Change language" -}}
+{{- $currentLanguageLang := site.Language.Lang -}}
+{{- $currentLanguageLabel := partial "utils/hugo-compat/language-label.html" site.Language -}}
+{{- $btnTitle := printf "%s (%s)" $changeLanguage $currentLanguageLabel -}}
+
+{{- if hugo.IsMultilingual -}}
+  <div class="hx:flex hx:items-center hx:justify-items-start {{ if $grow }}hx:grow{{ end }}">
+    {{- if $isCompactPill -}}
+      <button
+        title="{{ $btnTitle }}"
+        data-state="closed"
+        data-location="{{ $location }}"
+        class="hextra-language-switcher doc-lang-pill"
+        type="button"
+        aria-label="{{ $btnTitle }}"
+        aria-expanded="false"
+        aria-haspopup="menu"
+      >
+        <span class="doc-lang-pill-slot doc-lang-pill-globe" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9.25" />
+            <path d="M3.2 12h17.6" />
+            <path d="M12 2.75c2.5 2.45 3.9 5.75 3.9 9.25s-1.4 6.8-3.9 9.25c-2.5-2.45-3.9-5.75-3.9-9.25s1.4-6.8 3.9-9.25Z" />
+          </svg>
+        </span>
+        <span class="doc-lang-pill-slot doc-lang-pill-flag" aria-hidden="true">
+          {{- partial "custom/lang-flag.html" $currentLanguageLang -}}
+        </span>
+      </button>
+    {{- else -}}
+      <button
+        title="{{ $btnTitle }}"
+        data-state="closed"
+        data-location="{{ $location }}"
+        class="hextra-language-switcher doc-lang-sidebar-btn hx:cursor-pointer hx:rounded-md hx:text-left hx:font-medium hx:h-8 hx:px-2 hx:text-xs hx:text-gray-600 hx:transition-colors hx:dark:text-gray-400 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:grow"
+        type="button"
+        aria-label="{{ $btnTitle }}"
+        aria-expanded="false"
+        aria-haspopup="menu"
+      >
+        <span class="doc-lang-sidebar-inner">
+          {{- partial "custom/lang-flag.html" $currentLanguageLang -}}
+          <span>{{ $currentLanguageLabel }}</span>
+        </span>
+      </button>
+    {{- end -}}
+    <ul
+      class="hextra-language-options doc-lang-menu hx:hidden hx:z-30 hx:max-h-64 hx:overflow-auto hx:rounded-lg hx:border hx:border-gray-200 hx:bg-white hx:p-1 hx:text-sm hx:shadow-lg hx:dark:border-neutral-700 hx:dark:bg-neutral-900"
+      style="position: fixed; inset: auto auto 0px 0px; margin: 0px; min-width: 148px;"
+      role="menu"
+    >
+      {{- range partial "utils/hugo-compat/sites.html" . -}}
+        {{- $language := .Language -}}
+        {{- $link := partial "utils/lang-link" (dict "lang" $language.Lang "context" $page) -}}
+        {{- $languageLabel := partial "utils/hugo-compat/language-label.html" $language -}}
+        {{- $isActive := eq $language.Lang $currentLanguageLang -}}
+        <li role="none" class="hx:flex hx:flex-col">
+          <a
+            href="{{ $link }}"
+            role="menuitem"
+            data-doc-lang-opt="{{ $language.Lang }}"
+            class="doc-lang-menu-item {{ if $isActive }}is-active{{ end }} hx:text-gray-700 hx:dark:text-gray-300 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:hover:bg-neutral-800 hx:dark:hover:text-gray-100 hx:cursor-pointer hx:whitespace-nowrap hx:rounded-md hx:transition-colors"
+          >
+            <span class="doc-lang-menu-label">
+              {{- partial "custom/lang-flag.html" $language.Lang -}}
+              <span>{{- $languageLabel -}}</span>
+            </span>
+            {{- if $isActive -}}
+              <span class="doc-lang-menu-check" aria-hidden="true">
+                {{- partial "utils/icon" (dict "name" "check" "attributes" "height=14 width=14") -}}
+              </span>
+            {{- end -}}
+          </a>
+        </li>
+      {{- end -}}
+    </ul>
+  </div>
+{{- end -}}

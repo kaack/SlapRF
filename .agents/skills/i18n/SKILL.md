@@ -59,7 +59,7 @@ Pair this skill with `technical-writing-ste` (short imperative sentences, active
    - **Settings (`#/setup`, `SetupView.ts`)**: Full `Language` card (`data-testid="setup-locale-select"`) kept interactive even during server disconnect lockout.
    - **Boot Login Card (`web/index.html` + `web/src/main.ts`)**: Pre-bundle auth screen language selector (`data-testid="boot-locale-select"`).
    - **`slaprf.link` Radio Simulator (`cmd/edgetx-sim/assets/src/sim.ts`)**: Localizes outer browser toolbar, pilot dropdown tags (`(director)`, `(unpaired)`), and keyboard shortcut footer while keeping on-radio simulated EdgeTX Lua firmware screens in concise international FPV English (matching physical Boxer `28.2 KB` STM32F407 SRAM and `5x7` ASCII bitmap font constraints).
-   - **Hugo Documentation (`docs-site/hugo.yaml` + `layouts/_partials/custom/head-end.html`)**: Hextra top-navbar globe dropdown (`type: language-switch`) + sidebar footer switcher. `head-end.html` emits `<link rel="alternate" hreflang="...">` for every page, syncs clicks on `.hextra-language-options a[href]` back to `localStorage["slaprf.ui.locale.v1"]`, and auto-redirects initial arrivals to the user's preferred/detected language while preserving `?query` and `#anchor` deep links.
+   - **Hugo Documentation (`docs-site/hugo.yaml` + `layouts/_partials/language-switch.html` + `layouts/_partials/custom/head-end.html`)**: Top-navbar compact `[ 🌐 | Flag ]` capsule (`.doc-lang-pill`, height-aligned with `.doc-theme-switch`), bottom-left sidebar `[ Flag | Language ]` switcher, and flag-adorned dropdown menu (`layouts/_partials/custom/lang-flag.html`). `head-end.html` emits `<link rel="alternate" hreflang="...">` for every page, syncs clicks on `.hextra-language-options a[href]` back to `localStorage["slaprf.ui.locale.v1"]`, translates localized `#anchor` heading slugs across languages, and auto-redirects initial arrivals to the user's preferred/detected language while preserving `?query` and `#anchor` deep links.
 
 ---
 
@@ -84,7 +84,7 @@ Follow all 10 steps in order whenever onboarding a new language (for example `fr
 6. **Configure Hugo Multilingual & Docs Chrome (`docs-site/`)**:
    - Add `languages.<lang>` (`languageName`, `languageCode`, `contentDir: content/<lang>`, `weight`, localized `title`, `params.description`, `menu.main`, and `menu.sidebar`) to `docs-site/hugo.yaml`.
    - Copy `docs-site/i18n/en.yaml` to `docs-site/i18n/<lang>.yaml` and translate all Hugo UI chrome & shortcode keys (including `note`, `tip`, `important`, `warning`, `caution`, and the `dl*` OS download hub keys consumed by `app-downloads.html`).
-   - Update `docs-site/layouts/_partials/custom/head-end.html` (`DOC_LANGS`) to include `<lang>`. (Never hardcode language branches or strings inside Hugo `.html` shortcodes; always use `{{ T "..." }}` from `docs-site/i18n/<lang>.yaml`.)
+   - Update `docs-site/layouts/_partials/custom/head-end.html` (`DOC_LANGS`) and `docs-site/layouts/_partials/custom/lang-flag.html` (vector country flag SVG for `<lang>`) to include `<lang>`. (Never hardcode language branches or strings inside Hugo `.html` shortcodes; always use `{{ T "..." }}` from `docs-site/i18n/<lang>.yaml`.)
 7. **Translate 100% of Documentation Pages (`docs-site/content/<lang>/**/*.md`)**:
    - Copy every `.md` file from `docs-site/content/en/` to the **exact same relative folder and filename** under `docs-site/content/<lang>/`.
    - Strip English-only root `aliases:` (or prefix them with `/<lang>/...`) so legacy English redirects do not collide across languages.

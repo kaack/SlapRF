@@ -237,12 +237,15 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 		return strings.Contains(u, "/docs/de/hardware/poe-ethernet/") && strings.HasSuffix(u, "#einrichtung"), nil
 	})
 	langBtnDe := h.Page.Locator(`.hextra-language-switcher[data-location="top"]`).First()
-	h.MustBeVisible(langBtnDe, "Hextra top navbar language switcher on German page")
+	h.MustBeVisible(langBtnDe, "Hextra top navbar compact globe+flag language pill on German page")
+	h.MustBeVisible(langBtnDe.Locator(`svg.doc-locale-flag-svg`).First(), "Active country flag inside Docs navbar language pill")
 	if err := langBtnDe.Click(); err != nil {
 		t.Fatalf("click Hextra language switcher on German page: %v", err)
 	}
 	frLink := h.Page.Locator(`.hextra-language-options a`, pageHasText("Français")).First()
 	h.MustBeVisible(frLink, "Français option in Hextra language dropdown")
+	h.MustBeVisible(frLink.Locator(`svg.doc-locale-flag-svg`).First(), "French country flag inside Docs language dropdown")
+	h.MilestoneScreenshot("i18n-docs-flag-dropdown-open")
 	if err := frLink.Click(); err != nil {
 		t.Fatalf("click Français in Hextra language dropdown: %v", err)
 	}
