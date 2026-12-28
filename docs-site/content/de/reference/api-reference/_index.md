@@ -1,45 +1,45 @@
 ---
-title: API Reference
+title: API-Referenz
 weight: 2
 sidebar:
   open: true
 ---
 
-SlapRF Portable and the SlapRF Android LAN host expose a versioned HTTP REST API (`/v1/...`) and real-time WebSocket streams (`/v1/ws/...`) on port `8090` for building custom OBS stream overlays, LED gate controllers, race scoreboards, and automation scripts.
+SlapRF Portable und der SlapRF Android-LAN-Host stellen auf Port `8090` eine versionierte HTTP-REST-API (`/v1/...`) sowie Echtzeit-WebSocket-Streams (`/v1/ws/...`) bereit, mit denen sich eigene OBS-Stream-Overlays, LED-Gate-Controller, Anzeigetafeln und Automatisierungsskripte anbinden lassen.
 
-## REST API (OpenAPI 3.1.0)
+## REST-API (OpenAPI 3.1.0)
 
-Resource-oriented `/v1/*` endpoints across system state, pilots, hardware timers, practice sessions (including per-session tracks and timing rules), race sessions (including per-race tracks and timing rules), hardware links, simulator controls, and storage.
+Ressourcenorientierte `/v1/*`-Endpunkte für Systemstatus, Piloten, Hardware-Timer, Trainingssessions (einschließlich Strecken und Zeitmessregeln pro Session), Rennsessions (einschließlich Strecken und Zeitmessregeln pro Rennen), Hardware-Verbindungen, Simulatorsteuerung und Datenspeicher.
 
-- **Interactive Reference**: [Browse REST API Docs](/docs/reference/api-reference/rest/)
-- **OpenAPI Specification**: [Download openapi.yaml](/docs/specs/openapi.yaml)
+- **Interaktive Referenz**: [REST-API-Dokumentation öffnen](/docs/de/reference/api-reference/rest/)
+- **OpenAPI-Spezifikation**: [openapi.yaml herunterladen](/docs/specs/openapi.yaml)
 
-## Stream API (AsyncAPI 3.0.0)
+## Stream-API (AsyncAPI 3.0.0)
 
-Real-time WebSocket streams (`/v1/ws/*`) delivering JSON event envelopes (`crossing`, `lap`, `filtered`, `race`, `practice`, `config`) and 50 Hz binary RSSI telemetry batches.
+Echtzeit-WebSocket-Streams (`/v1/ws/*`) für JSON-Ereignispakete (`crossing`, `lap`, `filtered`, `race`, `practice`, `config`) sowie binäre `50 Hz` RSSI-Telemetrie-Batches.
 
-- **Interactive Reference**: [Browse Stream API Docs](/docs/reference/api-reference/async/)
-- **AsyncAPI Specification**: [Download asyncapi.yaml](/docs/specs/asyncapi.yaml)
+- **Interaktive Referenz**: [Stream-API-Dokumentation öffnen](/docs/de/reference/api-reference/async/)
+- **AsyncAPI-Spezifikation**: [asyncapi.yaml herunterladen](/docs/specs/asyncapi.yaml)
 
-## Server Base URL & Authentication
+## Server-Basis-URL & Authentifizierung
 
-By default, SlapRF Portable binds to `http://127.0.0.1:8090`. To allow external devices on the same Wi-Fi or Ethernet LAN (such as an OBS streaming PC or field scoreboard) to access the `/v1` REST and WebSocket endpoints, start SlapRF with `-lan`:
+Standardmäßig bindet SlapRF Portable an `http://127.0.0.1:8090`. Damit externe Geräte im selben WLAN oder Ethernet-LAN (etwa ein OBS-Streaming-PC oder eine Anzeigetafel am Feld) auf die `/v1`-REST- und WebSocket-Endpunkte zugreifen können, starte SlapRF mit `-lan`:
 
 ```bash
 ./slaprf -lan -addr 0.0.0.0:8090
 ```
 
-If Basic Auth is enabled under **Settings -> Authentication**, pass a standard `Authorization: Basic <base64(user:pass)>` header on REST requests (or create an authenticated session check via `POST /v1/auth/sessions`).
+Wenn Basic Auth unter **Optionen -> Authentifizierung** aktiviert ist, übergib bei REST-Anfragen einen regulären Header `Authorization: Basic <base64(user:pass)>` (oder prüfe eine authentifizierte Sitzung über `POST /v1/auth/sessions`).
 
-## Quick-Start REST Examples
+## REST-Schnellstartbeispiele
 
-Fetch active state and print pilot callsigns and best laps:
+Aktiven Status abrufen sowie Callsigns und Bestzeiten der Piloten ausgeben:
 
 ```bash
 curl -s http://localhost:8090/v1/state | jq '.summaries[] | {callsign, totalLaps, bestLapSec}'
 ```
 
-Create a new pilot (`201 Created` + `Location` header):
+Neuen Piloten anlegen (`201 Created` + `Location`-Header):
 
 ```bash
 curl -i -X POST http://localhost:8090/v1/pilots \
@@ -47,7 +47,7 @@ curl -i -X POST http://localhost:8090/v1/pilots \
   -d '{"callsign":"VORTEX","phoneticName":"vor-teks"}'
 ```
 
-Start the currently staged heat in the active race session:
+Aktuell bereitgestellten Lauf in der aktiven Rennsession starten:
 
 ```bash
 curl -s -X POST http://localhost:8090/v1/race/sessions/current/heats/current:control \
@@ -55,28 +55,28 @@ curl -s -X POST http://localhost:8090/v1/race/sessions/current/heats/current:con
   -d '{"action":"start","preemptOngoing":true}'
 ```
 
-## WebSocket Binary Telemetry Wire Format (`/v1/ws/stream`)
+## Binäres WebSocket-Telemetrieformat (`/v1/ws/stream`)
 
-While all JSON event envelopes (`crossing`, `lap`, `filtered`, `race`, `practice`, `config`, `usbStatus`) are documented interactively in the [WebSocket API (AsyncAPI 3.0)](/docs/reference/api-reference/async/) reference page, `/v1/ws/stream` also multiplexes high-rate `5.8 GHz` RSSI telemetry batches at `50 Hz` (`20 ms`) as compact little-endian **WebSocket Binary Frames** (`application/octet-stream`).
+Während alle JSON-Ereignispakete (`crossing`, `lap`, `filtered`, `race`, `practice`, `config`, `usbStatus`) interaktiv auf der Referenzseite [WebSocket-API (AsyncAPI 3.0)](/docs/de/reference/api-reference/async/) dokumentiert sind, überträgt `/v1/ws/stream` zusätzlich hochfrequente `5.8 GHz` RSSI-Telemetrie-Batches mit `50 Hz` (`20 ms`) als kompakte Little-Endian-**WebSocket-Binärframes** (`application/octet-stream`).
 
-### 50 Hz Binary Telemetry Frame Layout
+### Aufbau eines binären 50-Hz-Telemetrieframes
 
-Each binary WebSocket message begins with a 4-byte little-endian header followed by `count` packed frame records (`20 + 4 * rssiCount` bytes per record; `52` bytes per record when `rssiCount == 8`):
+Jede binäre WebSocket-Nachricht beginnt mit einem 4 Byte großen Little-Endian-Header, gefolgt von `count` gepackten Frame-Datensätzen (`20 + 4 * rssiCount` Bytes pro Datensatz; `52` Bytes pro Datensatz bei `rssiCount == 8`):
 
-| Byte Offset | Type (Little-Endian) | Field | Description |
+| Byte-Offset | Typ (Little-Endian) | Feld | Beschreibung |
 | :--- | :--- | :--- | :--- |
-| `0` | `uint8` | `version` | Wire format version (always `1`). |
-| `1` | `uint8` | `rssiCount` | Number of RSSI channel floats per record (typically `8`). |
-| `2..3` | `uint16` | `count` | Number of packed telemetry records in this batch. |
-| `4 + i*stride + 0` | `uint8` | `timerId` | Physical timer ID (`1` = Hub `H1`, `2..7` = Spokes `T1..T6`). |
-| `4 + i*stride + 1` | `uint8` | `reserved` | Always `0`. |
-| `4 + i*stride + 2..3` | `uint16` | `batteryMv` | Timer supply voltage in millivolts (for example, `4120`). |
-| `4 + i*stride + 4..7` | `uint32` | `seqNum` | Monotonic sweep sequence counter from the timer. |
-| `4 + i*stride + 8..15` | `float64` | `timestampUs` | Microsecond timestamp in server timebase. |
-| `4 + i*stride + 16..19` | `float32` | `noiseFloorDbm` | Estimated 5.8 GHz noise floor in `dBm` (for example, `-94.5`). |
-| `4 + i*stride + 20..` | `float32[rssiCount]` | `rssi` | Per-slot smoothed RSSI values in `dBm`. |
+| `0` | `uint8` | `version` | Version des Binärformats (immer `1`). |
+| `1` | `uint8` | `rssiCount` | Anzahl der RSSI-Kanalwerte (`float32`) pro Datensatz (typischerweise `8`). |
+| `2..3` | `uint16` | `count` | Anzahl der gepackten Telemetriedatensätze in diesem Batch. |
+| `4 + i*stride + 0` | `uint8` | `timerId` | Physische Timer-ID (`1` = Hub `H1`, `2..7` = Spokes `T1..T6`). |
+| `4 + i*stride + 1` | `uint8` | `reserved` | Immer `0`. |
+| `4 + i*stride + 2..3` | `uint16` | `batteryMv` | Versorgungsspannung des Timers in Millivolt (zum Beispiel `4120`). |
+| `4 + i*stride + 4..7` | `uint32` | `seqNum` | Monoton steigender Sweep-Sequenzzähler des Timers. |
+| `4 + i*stride + 8..15` | `float64` | `timestampUs` | Mikrosekunden-Zeitstempel in der Server-Zeitbasis. |
+| `4 + i*stride + 16..19` | `float32` | `noiseFloorDbm` | Geschätztes `5.8 GHz`-Grundrauschen in `dBm` (zum Beispiel `-94.5`). |
+| `4 + i*stride + 20..` | `float32[rssiCount]` | `rssi` | Geglättete RSSI-Werte pro Pilotenplatz in `dBm`. |
 
-### JavaScript / TypeScript WebSocket Client Example
+### JavaScript- / TypeScript-WebSocket-Client-Beispiel
 
 ```javascript
 const ws = new WebSocket("ws://localhost:8090/v1/ws/stream");
@@ -95,7 +95,7 @@ ws.addEventListener("message", (event) => {
     return;
   }
 
-  // Decode 50 Hz binary RSSI telemetry batch
+  // Binären 50-Hz-RSSI-Telemetrie-Batch dekodieren
   const view = new DataView(event.data);
   if (view.byteLength < 4 || view.getUint8(0) !== 1) return;
   const rssiCount = view.getUint8(1);
@@ -113,7 +113,7 @@ ws.addEventListener("message", (event) => {
     for (let ch = 0; ch < rssiCount; ch++) {
       rssi.push(view.getFloat32(base + 20 + ch * 4, true));
     }
-    // Use { timerId, batteryMv, seqNum, timestampUs, noiseFloorDbm, rssi }
+    // { timerId, batteryMv, seqNum, timestampUs, noiseFloorDbm, rssi } weiterverarbeiten
   }
 });
 ```

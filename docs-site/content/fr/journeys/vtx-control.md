@@ -1,75 +1,75 @@
 ---
-title: Race VTX Control
+title: Contrôle VTX en course
 weight: 9
 ---
 
-Race VTX Control is designed for organized races where the race director wants to make sure every pilot is on the right video channel and VTX power before starting a heat.
+Le contrôle VTX en course est conçu pour les compétitions organisées où le directeur de course veut s'assurer que chaque pilote est réglé sur le bon canal vidéo et la bonne puissance VTX avant le départ d'une manche.
 
-When you push channels for an upcoming heat, SlapRF sends each pilot's assigned channel and power setting to their ExpressLRS radio, which forwards it over the control link to the drone's VTX.
+Lorsque vous envoyez les canaux d'une prochaine manche, SlapRF transmet le canal et la puissance attribués à la radio ExpressLRS de chaque pilote, qui les relaie par la liaison radio jusqu'au VTX du drone.
 
-## What You Need
+## Prérequis
 
-| Component | Minimum | Recommended | Role |
+| Composant | Minimum | Recommandé | Rôle |
 | :--- | :--- | :--- | :--- |
-| **Radio ELRS TX** | `v3.3.0` | `v3.5.0+` | Receives the channel command from the TX Backpack and forwards it to the drone through VTX Administrator. |
-| **Radio TX Backpack** | `v1.4.0` | `v1.5.9+` | Wireless Backpack chip inside the radio module that listens for channel pushes from the timer. |
-| **Drone VTX Setup** | 48-channel table | SmartAudio, Tramp, or MSP VTX | Flight controller bound to the pilot's radio with a standard 48-channel VTX table configured (`A, B, E, F, R, L`). |
+| **Radio ELRS TX** | `v3.3.0` | `v3.5.0+` | Reçoit la commande de canal depuis le TX Backpack et la transmet au drone via VTX Administrator. |
+| **Radio TX Backpack** | `v1.4.0` | `v1.5.9+` | Puce sans fil Backpack intégrée au module radio qui écoute les envois de canaux du timer. |
+| **Configuration VTX du drone** | Table 48 canaux | VTX SmartAudio, Tramp ou MSP | Contrôleur de vol appairé à la radio du pilote avec une table VTX standard 48 canaux configurée (`A, B, E, F, R, L`). |
 
-## Set Up the Pilot Radio
+## Configurer la radio du pilote
 
-1. Open the **ExpressLRS Lua** script on the pilot's radio and open **Backpack**.
-2. Set **Backpack** to **On**.
-3. Check the **Backpack** firmware version shown in the menu. It must be **`1.4.0` or newer** (`1.5.9` recommended).
+1. Ouvrez le script **ExpressLRS Lua** sur la radio du pilote puis ouvrez **Backpack**.
+2. Réglez **Backpack** sur **On**.
+3. Vérifiez la version de firmware **Backpack** affichée dans le menu. Elle doit être **`1.4.0` ou plus récente** (`1.5.9` recommandée).
 
 > [!IMPORTANT]
-> **Your radio's TX Backpack is a separate chip from the main ELRS TX module.**
-> Updating the main ExpressLRS TX firmware does not update the TX Backpack. Many radios ship with factory `1.3.x` Backpack firmware, which ignores incoming VTX channel pushes from a lap timer.
+> **Le TX Backpack de votre radio est une puce distincte du module principal ELRS TX.**
+> La mise à jour du firmware principal ExpressLRS TX ne met pas à jour le TX Backpack. De nombreuses radios sont livrées d'usine avec un firmware Backpack `1.3.x`, qui ignore les envois de canaux VTX provenant d'un timer.
 
-### Update the Radio TX Backpack Over Wi-Fi
+### Mettre à jour le TX Backpack de la radio en Wi-Fi
 
-If the radio's Backpack version is older than `1.4.0`, update it once over Wi-Fi:
+Si la version Backpack de la radio est antérieure à `1.4.0`, mettez-la à jour une fois en Wi-Fi :
 
-1. Open the ExpressLRS Configurator or ExpressLRS Web Flasher and select the **Backpack** tab.
-2. Select version **`1.5.9`** or newer, choose your TX Backpack target, select **WIFI** as the flashing method, leave the binding phrase blank, and download the firmware file (`.bin.gz` for `ESP8285` radios such as Boxer, Pocket, and TX16S; `.bin` for `ESP32-C3` radios such as TX15, TX16S MK3, and GX12).
-3. On the radio, open **ExpressLRS Lua -> WiFi Connectivity -> Enable Backpack WiFi**. Select **Backpack WiFi**, not TX WiFi.
-4. Join the `ExpressLRS TX Backpack` Wi-Fi network using password `expresslrs` and open `http://10.0.0.1`.
-5. Open the **Update** tab, upload the firmware file from step 2 (do not uncompress it), wait for **Update Success**, and reboot the radio.
-6. Confirm **Backpack** is **On** in **ExpressLRS Lua -> Backpack**. The main TX module automatically syncs the pilot's Bind UID to the updated Backpack.
+1. Ouvrez ExpressLRS Configurator ou ExpressLRS Web Flasher et sélectionnez l'onglet **Backpack**.
+2. Sélectionnez la version **`1.5.9`** ou plus récente, choisissez la cible correspondant à votre TX Backpack, sélectionnez **WIFI** comme méthode de flash, laissez la phrase d'appairage vide et téléchargez le fichier firmware (`.bin.gz` pour les radios `ESP8285` comme Boxer, Pocket et TX16S ; `.bin` pour les radios `ESP32-C3` comme TX15, TX16S MK3 et GX12).
+3. Sur la radio, ouvrez **ExpressLRS Lua -> WiFi Connectivity -> Enable Backpack WiFi**. Sélectionnez bien **Backpack WiFi**, et non TX WiFi.
+4. Connectez-vous au réseau Wi-Fi `ExpressLRS TX Backpack` avec le mot de passe `expresslrs` et ouvrez `http://10.0.0.1`.
+5. Ouvrez l'onglet **Update**, envoyez le fichier firmware de l'étape 2 (ne le décompressez pas), attendez **Update Success** puis redémarrez la radio.
+6. Vérifiez que **Backpack** est sur **On** dans **ExpressLRS Lua -> Backpack**. Le module TX principal synchronise automatiquement le Bind UID du pilote vers le Backpack mis à jour.
 
 > [!TIP]
-> Because the binding phrase is left blank, a single `ESP8285` `.bin.gz` file and a single `ESP32-C3` `.bin` file on your phone can update any pilot's radio at the field without rebuilding per pilot.
+> Comme la phrase d'appairage est laissée vide, un seul fichier `.bin.gz` `ESP8285` et un seul fichier `.bin` `ESP32-C3` enregistrés sur votre téléphone suffisent pour mettre à jour la radio de n'importe quel pilote sur le terrain sans recompiler pour chacun.
 
-### Set the Radio Binding Phrase Over Wi-Fi
+### Définir la phrase d'appairage de la radio en Wi-Fi
 
-Your radio's TX Backpack automatically inherits its Bind UID from the main ExpressLRS TX module. To set or change the binding phrase without reflashing:
+Le TX Backpack de votre radio hérite automatiquement du Bind UID du module principal ExpressLRS TX. Pour définir ou modifier la phrase d'appairage sans reflasher :
 
-1. On the radio, open **ExpressLRS Lua -> WiFi Connectivity -> Enable WiFi** (select TX Wi-Fi, not Backpack Wi-Fi).
-2. Join the `ExpressLRS TX` Wi-Fi network using password `expresslrs` and open `http://10.0.0.1`.
-3. Enter your **Binding Phrase** and click **Save & Reboot**.
+1. Sur la radio, ouvrez **ExpressLRS Lua -> WiFi Connectivity -> Enable WiFi** (sélectionnez le Wi-Fi du TX, et non Backpack Wi-Fi).
+2. Connectez-vous au réseau Wi-Fi `ExpressLRS TX` avec le mot de passe `expresslrs` et ouvrez `http://10.0.0.1`.
+3. Saisissez votre **Binding Phrase** et cliquez sur **Save & Reboot**.
 
-## Configure Pilots in SlapRF
+## Configurer les pilotes dans SlapRF
 
-You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports.
+Vous pouvez saisir la phrase d'appairage ExpressLRS d'un pilote ou son Bind UID en décimal ou en hexadécimal. SlapRF convertit immédiatement la phrase d'appairage en Bind UID et n'enregistre jamais la phrase en clair sur le disque ni dans les exports.
 
-1. Connect your SlapRF timer and verify **Enable ELRS Backpack** is turned **On** in **Settings -> ELRS Backpack**.
-2. In the **Pilots** tab or in a practice or race **Pilot Roster**, click the ELRS icon on a pilot row. On mobile in the **Pilots** tab, tap the pilot and select **ELRS Backpack**.
-3. Click into **Radio TX** and enter the pilot's radio binding phrase or Bind UID.
-4. Click **Test** beside **Radio TX** in the SlapRF dialog to send a test channel to the radio.
-5. Have the pilot open **ExpressLRS Lua -> VTX Administrator** on their radio to confirm the channel change took effect.
-6. Set per-pilot **VTX push power** if needed, then click **Save**.
+1. Connectez votre timer SlapRF et vérifiez que **Activer ELRS Backpack** est sur **Activé** dans **Réglages -> ELRS Backpack**.
+2. Dans l'onglet **Pilotes** ou dans la liste des pilotes d'un entraînement ou d'une course, cliquez sur l'icône ELRS sur la ligne du pilote. Sur mobile dans l'onglet **Pilotes**, appuyez sur le pilote et sélectionnez **ELRS Backpack**.
+3. Cliquez dans **Radio TX** et saisissez la phrase d'appairage radio ou le Bind UID du pilote.
+4. Cliquez sur **Tester** à côté de **Radio TX** dans la fenêtre SlapRF pour envoyer un canal de test à la radio.
+5. Demandez au pilote d'ouvrir **ExpressLRS Lua -> VTX Administrator** sur sa radio afin de confirmer que le changement de canal a bien été appliqué.
+6. Définissez si besoin la **puissance d'envoi VTX** propre au pilote, puis cliquez sur **Enregistrer**.
 
-## Push VTX Channels Before a Heat
+## Envoyer les canaux VTX avant une manche
 
-By default, SlapRF requests `25 mW` output power alongside the assigned race channel. You can change that default in **Settings -> ELRS Backpack -> Default VTX channel push power** or override it per pilot.
+Par défaut, SlapRF demande une puissance d'émission de `25 mW` en même temps que le canal attribué pour la manche. Vous pouvez modifier cette valeur par défaut dans **Réglages -> ELRS Backpack -> Puissance d'envoi VTX par défaut** ou la surcharger par pilote.
 
-1. Open **Races -> Race** and select an upcoming staged heat.
-2. Click **Push Channels** beside **Start Heat**.
-3. Review the pilots and their assigned channels. If a pilot is missing a UID, type their Radio TX binding phrase or Bind UID directly into the row.
-4. Click **Push All**. If a pilot also has a Goggles Backpack configured, SlapRF switches their goggles receiver channel at the same time.
+1. Ouvrez **Courses -> Course** et sélectionnez une prochaine manche en attente.
+2. Cliquez sur **Envoyer les canaux** à côté de **Démarrer la manche**.
+3. Vérifiez les pilotes et leurs canaux attribués. S'il manque un UID à un pilote, saisissez directement sa phrase d'appairage Radio TX ou son Bind UID sur sa ligne.
+4. Cliquez sur **Tout envoyer**. Si un pilote a également un Goggles Backpack configuré, SlapRF bascule simultanément le canal du récepteur de ses lunettes.
 
 > [!IMPORTANT]
-> **Active-Heat Safety Lock**: SlapRF disables **Push Channels** while any race heat is in countdown or running so airborne pilots never lose video.
+> **Verrouillage de sécurité en manche active** : SlapRF désactive **Envoyer les canaux** dès qu'une manche est en compte à rebours ou en cours afin qu'aucun pilote en vol ne perde son retour vidéo.
 
-## Hub Connection Notes
+## Notes sur la connexion du Hub
 
-USB, Bluetooth, PoE, and Wi-Fi Hotspot Hub modes work automatically with ExpressLRS Backpack. If your Hub joins an external field Wi-Fi router, set that `2.4 GHz` router to **Channel `1`**. If the router uses another channel, **Settings -> ELRS Backpack** displays a warning.
+Les modes Hub USB, Bluetooth, PoE et point d'accès Wi-Fi fonctionnent automatiquement avec ExpressLRS Backpack. Si votre Hub rejoint un routeur Wi-Fi externe sur le terrain, réglez ce routeur `2.4 GHz` sur le **canal `1`**. Si le routeur utilise un autre canal, **Réglages -> ELRS Backpack** affiche un avertissement.

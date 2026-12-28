@@ -1,14 +1,14 @@
 ---
-title: Getting Started
+title: Premiers pas
 weight: 1
 sidebar:
   open: true
 ---
 
-Learn how the SlapRF software and hardware fit together, check supported boards and timing systems, and install the SlapRF app on your phone or computer.
+Découvrez comment le logiciel et le matériel SlapRF s'articulent, vérifiez les cartes et systèmes de chronométrage compatibles, puis installez l'application SlapRF sur votre téléphone ou votre ordinateur.
 
 {{< cards cols="3" >}}
-  {{< card link="architecture" title="Architecture & Modes" icon="cube" subtitle="Compare Bluetooth, Wi-Fi, USB, and PoE Hub modes and multi-gate split timing." >}}
-  {{< card link="installation" title="Installation" icon="download" subtitle="Install SlapRF on Android, iOS, iPadOS, Windows, macOS, Linux, or Raspberry Pi." >}}
-  {{< card link="supported-hardware" title="Supported Hardware" icon="chip" subtitle="Compare verified ESP32-C5 and ESP32-P4-NANO gate timer boards and third-party timers." >}}
+  {{< card link="architecture" title="Architecture et modes" icon="cube" subtitle="Comparez les modes Hub Bluetooth, Wi-Fi, USB et PoE ainsi que les partiels multi-portes." >}}
+  {{< card link="installation" title="Installer l'application" icon="download" subtitle="Installez SlapRF sur Android, iOS, iPadOS, Windows, macOS, Linux ou Raspberry Pi." >}}
+  {{< card link="supported-hardware" title="Matériel pris en charge" icon="chip" subtitle="Comparez les cartes timer ESP32-C5 et ESP32-P4-NANO vérifiées ainsi que les timers tiers." >}}
 {{< /cards >}}

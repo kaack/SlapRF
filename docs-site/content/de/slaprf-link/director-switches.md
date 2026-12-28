@@ -1,54 +1,56 @@
 ---
-title: Director Radio Switches
+title: "Rennleiter-Schalter"
+linkTitle: "Rennleiter-Schalter"
+description: "Belege physische Schalter oder logische EdgeTX-Schalter an deiner Fernsteuerung, um Läufe mit den Händen an den Sticks zu starten oder per Not-Stopp abzubrechen."
 weight: 8
 ---
 
-Map physical switches or EdgeTX logical switches on your radio to start, cancel, finish, or emergency-stop a race heat with your hands on the sticks.
+Belege physische Schalter oder logische EdgeTX-Schalter an deiner Fernsteuerung, um einen Lauf mit den Händen an den Sticks zu starten, abzubrechen, zu beenden oder per Not-Stopp anzuhalten.
 
-## Configure Switches
+## Schalter konfigurieren
 
-1. Assign your pilot profile the [Director role](../running-events-as-director/) and open the race in **SlapRF Link** on your radio.
-2. Open **Settings** from the Race Director menu.
-3. Select **Start / Stop Heat** or **Emergency Stop** and press **Enter** to edit the binding.
-4. Choose a switch using either method:
-   - **Auto-detect**: Flip a physical switch or trigger a logical switch. The box updates live with the switch name and position while staying in edit mode so you can test each position.
-   - **Jog wheel**: Turn the wheel to pick `OFF`, a physical switch position, or a logical switch from `L01` to `L16`.
-5. Press **Enter** to save, or press **RTN** to cancel.
+1. Weise deinem Pilotenprofil die [Rennleiter-Rolle](../running-events-as-director/) zu und öffne das Rennen in **SlapRF Link** auf deiner Fernsteuerung.
+2. Öffne `Settings` im Rennleiter-Menü.
+3. Wähle `Start / Stop Heat` (Lauf starten / stoppen) oder `Emergency Stop` (Not-Stopp) und drücke `ENTER`, um die Belegung zu bearbeiten.
+4. Wähle einen Schalter über eine der beiden Methoden:
+   - **Automatische Erkennung**: Betätige einen physischen Schalter oder löse einen logischen Schalter aus. Das Feld zeigt Schalter und Position sofort live an und bleibt im Bearbeitungsmodus, damit du jede Stellung testen kannst.
+   - **Scrollrad**: Drehe das Rad, um `OFF`, eine physische Schalterstellung oder einen logischen Schalter von `L01` bis `L16` auszuwählen.
+5. Drücke `ENTER` zum Speichern oder `RTN` zum Abbrechen.
 
-SlapRF Link stores your bindings on the radio SD card. Your switches work whenever SlapRF Link is open on your radio screen and you hold the Director role for the active race.
+SlapRF Link speichert deine Schalterbelegungen auf der SD-Karte der Fernsteuerung. Die Schalter sind aktiv, solange SlapRF Link auf dem Display geöffnet ist und du für das aktive Rennen die Rennleiter-Rolle besitzt.
 
-## Switch Actions
+## Schalteraktionen
 
-| Binding | Heat State | Action | Active While Armed |
-| :--- | :--- | :--- | :--- |
-| **Start / Stop Heat** | Staged | Starts the heat countdown | {{< no >}} |
-| **Start / Stop Heat** | Countdown | Cancels the countdown | {{< no >}} |
-| **Start / Stop Heat** | Running | Finishes the heat | {{< no >}} |
-| **Emergency Stop** | Any | Halts the heat and tells pilots to hold on the pads | {{< yes >}} |
+| Belegung | Laufstatus | Aktion | Aktiv wenn Armed |
+| :--- | :--- | :--- | :---: |
+| **`Start / Stop Heat`** | Bereitgestellt | Startet den Lauf-Countdown | {{< no >}} |
+| **`Start / Stop Heat`** | Countdown | Bricht den Countdown ab | {{< no >}} |
+| **`Start / Stop Heat`** | Läuft | Beendet den Lauf | {{< no >}} |
+| **`Emergency Stop`** | Beliebig | Stoppt den Lauf sofort und weist Piloten an, auf den Startplätzen zu bleiben | {{< yes >}} |
 
-### Where Each Switch Works
+### Wo jeder Schalter aktiv ist
 
-- **Start / Stop Heat**:
-  - **Run** screen in Race Director view
-  - **My Race** screen in Race Pilot view
-- **Emergency Stop**:
-  - Any screen in Race Director or Race Pilot view, except **Settings**
+- **`Start / Stop Heat`**:
+  - Bildschirm `Run` in der Rennleiter-Ansicht
+  - Bildschirm `My Race` in der Pilotenansicht
+- **`Emergency Stop`**:
+  - Jeder Bildschirm in der Rennleiter- oder Pilotenansicht, außer `Settings`
 
-## Supported Switch Types
+## Unterstützte Schaltertypen
 
-SlapRF Link triggers once on each transition into the bound position.
+SlapRF Link löst bei jedem Wechsel in die zugewiesene Stellung genau einmal aus.
 
-- **Momentary switch**: Press once to trigger, then release. Ideal for **Start / Stop Heat**, such as `SH ↓`.
-- **2-way switch**: Flip into the bound position to trigger. Flip back and return to trigger again.
-- **3-way switch**: Bind the up, middle, or down position. Binding the middle position triggers when moving from up to middle or from down to middle.
-- **Logical switch**: Bind `L01` through `L16`. Triggers each time the logical switch turns true.
+- **Taster (Momentary)**: Einmal ziehen oder drücken zum Auslösen, dann loslassen. Ideal für `Start / Stop Heat`, zum Beispiel `SH ↓`.
+- **2-Stufen-Schalter**: Zum Auslösen in die belegte Stellung umlegen. Zum erneuten Auslösen zurückstellen und wieder umlegen.
+- **3-Stufen-Schalter**: Obere, mittlere oder untere Stellung belegen. Die Mittelstellung löst sowohl beim Wechsel von oben in die Mitte als auch von unten in die Mitte aus.
+- **Logischer Schalter**: `L01` bis `L16` belegen. Löst jedes Mal aus, wenn der logische Schalter aktiv (`true`) wird.
 
-## Example: Two-Switch Emergency Stop Combo
+## Beispiel: Zwei-Schalter-Kombination für Not-Stopp
 
-Combine two switches in EdgeTX to require a deliberate two-switch press for **Emergency Stop**:
+Kombiniere zwei Schalter in EdgeTX, damit `Emergency Stop` nur bei gleichzeitigem Ziehen beider Schalter auslöst:
 
-1. Open **Model Setup -> Logical Switches** on your radio.
-2. Configure `L01` with `Func = AND`, `V1 = SH↓`, and `V2 = SF↓`.
-3. Optionally set **Delay** to `0.3` to require a short hold.
-4. Open **SlapRF Link -> Race Director -> Settings -> Emergency Stop** and press **Enter**.
-5. Pull both `SH↓` and `SF↓` together until `L01` appears, then press **Enter** to save.
+1. Öffne `Model Setup -> Logical Switches` auf deiner Fernsteuerung.
+2. Konfiguriere `L01` mit `Func = AND`, `V1 = SH↓` und `V2 = SF↓`.
+3. Setze `Delay` optional auf `0.3`, um ein kurzes Halten zu verlangen.
+4. Öffne `SlapRF Link -> Race Director -> Settings -> Emergency Stop` und drücke `ENTER`.
+5. Ziehe `SH↓` und `SF↓` gleichzeitig, bis `L01` erscheint, und drücke `ENTER` zum Speichern.

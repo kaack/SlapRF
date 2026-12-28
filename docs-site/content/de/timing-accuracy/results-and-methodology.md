@@ -1,51 +1,50 @@
 ---
-title: Results & Methodology
-description: "Published 240 FPS optical verification results and physical test methodology for SlapRF 5.8 GHz gate timers."
+title: Ergebnisse & Methodik
+description: "Veröffentlichte optische 240-FPS-Verifizierungsergebnisse und physische Testmethodik für SlapRF 5.8 GHz Gate-Timer."
 weight: 1
-
 ---
 
-This page shows how SlapRF timing accuracy is verified. The Android app includes an optional **GateCam** mode that uses your phone's built-in `240 FPS` slow-motion camera to capture visual gate crossings alongside `5.8 GHz` RF crossings and compare them against each other.
+Diese Seite zeigt, wie die Zeitmessgenauigkeit von SlapRF überprüft wird. Die Android-App enthält einen optionalen **GateCam**-Modus, der über die integrierte `240 FPS`-Zeitlupenkamera deines Smartphones optische Gate-Durchflüge parallel zu `5.8 GHz` RF-Durchflügen aufzeichnet und beide direkt miteinander vergleicht.
 
-{{< themed-image light="/images/gatecam-setup.jpg" dark="/images/gatecam-setup-dark.jpg" alt="GateCam 240 FPS Optical Verification Setup" >}}
+{{< themed-image light="/images/gatecam-setup.jpg" dark="/images/gatecam-setup-dark.jpg" alt="Optischer GateCam 240-FPS-Messaufbau" >}}
 
-## Published Verification Results
+## Veröffentlichte Messergebnisse
 
 {{< benchmark-results >}}
 
-Open [GateCam Inspector](/docs/timing-accuracy/gatecam-inspector/) to play back the `240 FPS` crossing clips and synchronized `5.8 GHz` RSSI curves for each pass, or browse the raw benchmark files on [Hugging Face](https://huggingface.co/datasets/kaack/slaprf-gatecam-benchmarks).
+Öffne den [GateCam-Inspektor](/docs/de/timing-accuracy/gatecam-inspector/), um die `240 FPS`-Durchflugclips und synchronisierten `5.8 GHz` RSSI-Kurven jedes Durchflugs abzuspielen, oder sieh dir die Rohdaten auf [Hugging Face](https://huggingface.co/datasets/kaack/slaprf-gatecam-benchmarks) an.
 
-## Reading the Playback & RSSI Graph
+## Video-Wiedergabe & RSSI-Diagramm lesen
 
-Each pass in [GateCam Inspector](/docs/timing-accuracy/gatecam-inspector/) pairs the `240 FPS` gate video with a `1.0 s` (`±500 ms`) `5.8 GHz` RSSI graph centered at the SlapRF crossing (`0 ms`). The snapshot below from **Indoor Tiny Whoop · USB #1** (`Pass #3`) shows a pass where RF triggered `96.1 ms` before the drone reached the gate hoop:
+Jeder Durchflug im [GateCam-Inspektor](/docs/de/timing-accuracy/gatecam-inspector/) kombiniert das `240 FPS`-Gate-Video mit einem `1.0 s` (`±500 ms`) breiten `5.8 GHz` RSSI-Diagramm, das auf den SlapRF-Durchflug (`0 ms`) zentriert ist. Die folgende Aufnahme aus **Indoor Tiny Whoop · USB #1** (`Pass #3`) zeigt einen Durchflug, bei dem das RF-Signal `96.1 ms` vor Erreichen des Gate-Rahmens ausgelöst hat:
 
-{{< themed-image light="/images/gatecam-reading-guide.jpg" dark="/images/gatecam-reading-guide-dark.jpg" alt="Annotated GateCam 240 FPS Playback and 5.8 GHz RSSI Graph" >}}
+{{< themed-image light="/images/gatecam-reading-guide.jpg" dark="/images/gatecam-reading-guide-dark.jpg" alt="Beschriftete GateCam 240-FPS-Wiedergabe und 5.8 GHz RSSI-Kurve" >}}
 
-| Element | In Video Playback (Left) | On the RSSI Graph (Right) |
+| Element | In der Videowiedergabe (links) | Im RSSI-Diagramm (rechts) |
 | :--- | :--- | :--- |
-| **RSSI Curve (`dBm`)** | Not shown in video | Amber curve showing `5.8 GHz` signal strength (`dBm`) rising toward the gate and falling on exit. |
-| **RF Crossing (`0 ms`)** | Amber **RF** dot on the green 2D flight path, marking where the drone was when SlapRF recorded the pass. | Vertical dashed amber line labeled **RF** inside the graph, pinned to `0 ms` with an amber dot on the curve. |
-| **Visual Crossing (`Cam`)** | Bright **Gate Crossing Line** drawn across the gate opening where the green 2D flight path crosses the hoop. | Vertical dashed green line and green dot marking when the drone crossed the optical gate line (`+96.1 ms`). |
-| **Tracked Drone & Playhead** | Green bounding box tracking the drone at the active `240 FPS` video frame (`+166.0 ms`). | Solid vertical cursor and bottom `↔` drag handle synced to the active video frame inside the green `240 FPS` clip window. |
+| **RSSI-Kurve (`dBm`)** | Im Video nicht eingeblendet | Gelbe Kurve der `5.8 GHz`-Signalstärke (`dBm`), die beim Anflug auf das Gate steigt und beim Ausflug abfällt. |
+| **RF-Durchflug (`0 ms`)** | Gelber **RF**-Punkt auf der grünen 2D-Flugbahn; markiert die Position des Copters zum Zeitpunkt der SlapRF-Erfassung. | Vertikale gestrichelte gelbe Linie mit der Beschriftung **RF** bei `0 ms` und gelbem Punkt auf der Kurve. |
+| **Optischer Durchflug (`Cam`)** | Helle **Gate-Durchfluglinie** quer über die Gate-Öffnung, an der die grüne 2D-Flugbahn den Rahmen schneidet. | Vertikale gestrichelte grüne Linie und grüner Punkt zum Zeitpunkt des optischen Durchflugs (`+96.1 ms`). |
+| **Verfolgter Copter & Abspielposition** | Grüner Rahmen um den Copter im aktiven `240 FPS`-Videobild (`+166.0 ms`). | Durchgezogener vertikaler Cursor mit `↔`-Ziehgriff am unteren Rand, synchron zum aktiven Videobild im grünen `240 FPS`-Clipfenster. |
 
-## Methodology
+## Methodik
 
-On any single pass <var>k</var>, the difference between the RF peak timestamp (<span class="doc-math-inline"><var>t</var><sub>RF</sub></span>) and the camera crossing timestamp (<span class="doc-math-inline"><var>t</var><sub>Cam</sub></span>) combines three terms: any constant clock offset (<span class="doc-math-inline"><var>b</var><sub>clock</sub></span>), any static alignment offset between the camera sightline and the antenna's RF lobe center (<span class="doc-math-inline"><var>b</var><sub>geom</sub></span>), and the random pass-to-pass timing jitter on that pass (<span class="doc-math-inline"><var>jitter</var>[<var>k</var>]</span>):
+Bei jedem einzelnen Durchflug <var>k</var> setzt sich die Differenz zwischen dem RF-Scheitelpunkt-Zeitstempel (<span class="doc-math-inline"><var>t</var><sub>RF</sub></span>) und dem Kamera-Durchflugzeitstempel (<span class="doc-math-inline"><var>t</var><sub>Cam</sub></span>) aus drei Anteilen zusammen: einem konstanten Uhrenversatz (<span class="doc-math-inline"><var>b</var><sub>clock</sub></span>), einem statischen Geometrieversatz zwischen Kamerasichtlinie und Antennenkeule (<span class="doc-math-inline"><var>b</var><sub>geom</sub></span>) sowie dem zufälligen Jitter des jeweiligen Durchflugs (<span class="doc-math-inline"><var>jitter</var>[<var>k</var>]</span>):
 
 <div class="doc-math-block not-prose">
   <span class="doc-math-expr"><var>t</var><sub>RF</sub>[<var>k</var>] &minus; <var>t</var><sub>Cam</sub>[<var>k</var>] = <var>b</var><sub>clock</sub> + <var>b</var><sub>geom</sub> + <var>jitter</var>[<var>k</var>]</span>
-  <span class="doc-math-tag">Single-crossing offset</span>
+  <span class="doc-math-tag">Einzel-Durchflugversatz</span>
 </div>
 
-When one pilot flies consecutive passes <var>k</var> &minus; 1 and <var>k</var> through the same Start/Finish gate, both constant offsets (<span class="doc-math-inline"><var>b</var><sub>clock</sub></span> and <span class="doc-math-inline"><var>b</var><sub>geom</sub></span>) cancel out, leaving only the pass-to-pass jitter:
+Fliegt ein Pilot zwei aufeinanderfolgende Durchflüge <var>k</var> &minus; 1 und <var>k</var> durch dasselbe Start-/Ziel-Gate, heben sich beide konstanten Versätze (<span class="doc-math-inline"><var>b</var><sub>clock</sub></span> und <span class="doc-math-inline"><var>b</var><sub>geom</sub></span>) gegenseitig auf. Übrig bleibt ausschließlich der Jitter von Durchflug zu Durchflug:
 
 <div class="doc-math-block not-prose">
   <span class="doc-math-expr">&Delta;<var>Lap</var>[<var>k</var>] = <var>Lap</var><sub>RF</sub>[<var>k</var>] &minus; <var>Lap</var><sub>Cam</sub>[<var>k</var>] = <var>jitter</var>[<var>k</var>] &minus; <var>jitter</var>[<var>k</var> &minus; 1]</span>
-  <span class="doc-math-tag">Lap-error cancellation</span>
+  <span class="doc-math-tag">Fehleraufhebung pro Runde</span>
 </div>
 
-| Metric | Formula | What It Measures |
+| Kennzahl | Formel | Was gemessen wird |
 | :--- | :--- | :--- |
-| **Lap Error** | <span class="doc-math-inline"><var>Lap</var><sub>RF</sub> &minus; <var>Lap</var><sub>Cam</sub></span> | True lap-duration accuracy (`ms`), independent of static tripod alignment or constant clock offset. |
-| **Lap Jitter (`1 SD`)** | <span class="doc-math-inline">SD(<var>Lap</var><sub>RF</sub> &minus; <var>Lap</var><sub>Cam</sub>)</span> | Pass-to-pass timing repeatability across consecutive laps (`1 frame = 4.17 ms` at `240 FPS`). |
-| **Gate Crossing Bias** | <span class="doc-math-inline"><var>t</var><sub>RF</sub> &minus; <var>t</var><sub>Cam</sub></span> | Single-crossing offset (`ms`) between the `5.8 GHz` crossing timestamp and the optical gate line. |
+| **Rundenfehler** | <span class="doc-math-inline"><var>Lap</var><sub>RF</sub> &minus; <var>Lap</var><sub>Cam</sub></span> | Echte Genauigkeit der Rundendauer (`ms`), unabhängig von statischer Stativausrichtung oder konstantem Uhrenversatz. |
+| **Runden-Jitter (`1 SD`)** | <span class="doc-math-inline">SD(<var>Lap</var><sub>RF</sub> &minus; <var>Lap</var><sub>Cam</sub>)</span> | Wiederholgenauigkeit über aufeinanderfolgende Runden hinweg (`1 Frame = 4.17 ms` bei `240 FPS`). |
+| **Gate-Durchflugversatz** | <span class="doc-math-inline"><var>t</var><sub>RF</sub> &minus; <var>t</var><sub>Cam</sub></span> | Einzel-Durchflugversatz (`ms`) zwischen dem `5.8 GHz`-Zeitstempel und der optischen Gate-Linie. |

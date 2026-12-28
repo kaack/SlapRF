@@ -1,52 +1,52 @@
 ---
-title: Running a Race Event
+title: Rennevent durchführen
 weight: 4
 ---
 
-SlapRF includes a full race control workspace for club races, qualifiers, elimination brackets, and MultiGP chapter events.
+SlapRF bietet eine vollständige Rennsteuerung für Clubrennen, Qualifikationen, K.-o.-Turnierbäume und offizielle MultiGP-Chapter-Events.
 
-## Create or Import
+## Erstellen oder importieren
 
-Open **Races** from the main navigation to start a new event:
+Öffne in der Hauptnavigation **Rennen**, um ein neues Event anzulegen:
 
-| Option | Workflow |
+| Option | Ablauf |
 | :--- | :--- |
-| Built-in Templates | Start from Qualifying + Finals, Double Elimination, Single Elimination, Open Qualifier, Points Mains, Chase the Ace, or a Blank Custom Format. |
-| MultiGP Import | Add your chapter API key in **Settings -> MultiGP** to pull registered pilots, VTX channels, and event rounds directly from MultiGP. |
+| Integrierte Vorlagen | Starte mit Qualifikation + Finale, Doppel-K.-o., Einzel-K.-o., Offene Qualifikation, Punkte-Finale, Chase the Ace oder einem leeren benutzerdefinierten Format. |
+| MultiGP-Import | Hinterlege unter **Einstellungen -> MultiGP** den API-Schlüssel deines Chapters, um angemeldete Piloten, VTX-Kanäle und Runden direkt aus MultiGP abzurufen. |
 
-## Track & Timing Rules
+## Strecke & Zeitnahmeregeln
 
-Inside an event workspace, open **Track** to configure the track for that race:
+Öffne innerhalb eines Events den Tab **Strecke**, um den Kurs für dieses Rennen festzulegen:
 
-- Drag active timers onto the track line in flight order and click the checkered flag under the Start / Finish gate.
-- For SlapRF timers, select **AI** or **DSP** in **Crossing detector**. See [AI Detection & Training](../ai-crossing-detection).
-- Set track-wide **Timing rules**, or select an individual timer chip to override rules for one gate.
+- Ziehe aktive Timer in Flugrichtung auf die Streckenlinie und klicke auf die Zielflagge unter dem Start-/Ziel-Gate.
+- Wähle bei SlapRF-Timern unter **Durchflugdetektor** zwischen **AI** und **DSP**. Siehe [KI-Erkennung & Training](../ai-crossing-detection).
+- Lege streckenweite **Zeitnahmeregeln** fest oder wähle einen einzelnen Timer-Chip aus, um Regeln gezielt für ein Gate anzupassen.
 
-Each race saves its own track and timing rules independently. Once a race is completed or scrapped, its track and timing rules lock read-only.
+Jedes Rennen speichert seine Strecke und Zeitnahmeregeln unabhängig. Sobald ein Rennen abgeschlossen oder verworfen wird, werden Strecke und Regeln schreibgeschützt gesperrt.
 
-## Format & Heats
+## Format & Läufe
 
-Inside an event workspace, open **Setup** to configure stages, advancement rules, and heat lineups using either editor:
+Öffne im Event den Tab **Format**, um Phasen, Aufstiegsregeln und Laufbesetzungen in einem der beiden Editoren einzurichten:
 
-- **Format Canvas**: Drag stage nodes and connect advancement wires visually, such as routing Top 8 from Qualifying to Championship Double Elimination and 9th-16th to Consolation.
-- **Setup Table**: Edit heat counts, pilot slots, VTX channels, heat duration, and scoring format.
+- **Format-Arbeitsfläche**: Ziehe Phasenknoten und verbinde Aufstiegspfade visuell, etwa um die Top 8 aus der Qualifikation in das Haupt-Doppel-K.-o. und die Plätze 9 bis 16 in die Trostrunde zu leiten.
+- **Format-Tabelle**: Bearbeite Laufanzahl, Plätze pro Lauf, VTX-Kanäle, Laufdauer und Wertungsmodus.
 
 > [!TIP]
-> Enable **Simulator** mode before race day to test custom stage progressions, advancement rules, and heat tie-breakers end to end without hardware.
+> Aktiviere vor dem Renntag den **Simulator**-Modus, um eigene Phasenübergänge, Aufstiegsregeln und Tie-Breaker komplett ohne angeschlossene Hardware durchzutesten.
 
-## Live Race Control
+## Live-Rennsteuerung
 
-Switch to the **Race** tab when pilots step up to the flight line:
+Wechsle zum Tab **Rennen**, sobald die Piloten an die Startlinie treten:
 
-1. Select the upcoming heat and confirm pilot VTX channel assignments. If pilots use ExpressLRS Backpacks, click **Push Channels** to set their goggles and drone VTX channels over the air before arming (see [Race VTX Control](../vtx-control/)).
-2. Click **Start Heat**. SlapRF plays the staging callout, runs the configured start delay, sounds the start horn, and arms crossing detection.
-3. During the heat, live standings, split deltas, and spoken lead/lap announcements update in real time. When the clock expires, the finish horn sounds while timing stays open until active pilots finish their current lap.
-4. Click **Next Heat** to advance; when a stage completes, downstream brackets seed automatically.
+1. Wähle den nächsten Lauf und prüfe die zugewiesenen VTX-Kanäle der Piloten. Nutzen die Piloten ExpressLRS Backpacks, klicke auf **Kanäle senden**, um Brillen- und Copter-VTX-Kanäle vor dem Armen per Funk zu setzen (siehe [VTX-Steuerung im Rennen](../vtx-control/)).
+2. Klicke auf **Lauf starten**. SlapRF spielt die Startvorbereitungs-Ansage ab, wartet die eingestellte Startverzögerung ab, löst das Startsignal aus und schaltet die Durchflugerkennung scharf.
+3. Während des Laufs aktualisieren sich Rangliste, Sektor-Abstände sowie Führungs- und Rundenansagen in Echtzeit. Läuft die Uhr ab, ertönt das Schlusssignal, während die Zeitnahme offen bleibt, bis alle aktiven Piloten ihre laufende Runde beendet haben.
+4. Klicke auf **Nächster Lauf**, um fortzufahren. Sobald eine Phase abgeschlossen ist, werden nachfolgende Turnierbäume automatisch besetzt.
 
-## Marshal Review
+## Marshal-Prüfung
 
-When a pilot challenges a missed crossing or an early launch, open the completed heat's review panel in **Race Control** to inspect the recorded Start / Finish RSSI waveform alongside every crossing marker. Race directors can invalidate a false pass, insert a missed crossing at its exact waveform peak, or schedule a re-run, with standings updating immediately (see [Managing Laps, Crossings & Breaks](../managing-laps)).
+Reklamiert ein Pilot einen fehlenden Durchflug oder einen Frühstart, öffne in der **Rennsteuerung** die Auswertung des beendeten Laufs, um den aufgezeichneten RSSI-Signalverlauf am Start-/Ziel-Gate samt allen Durchflugmarkern zu prüfen. Rennleiter können einen falschen Durchflug ungültig setzen, einen fehlenden Durchflug exakt auf der Signalspitze einfügen oder eine Wiederholung des Laufs ansetzen; die Rangliste aktualisiert sich sofort (siehe [Runden, Durchflüge & Pausen verwalten](../managing-laps)).
 
-## Results & MultiGP
+## Ergebnisse & MultiGP
 
-Open the podium view at any time to inspect overall event standings. For MultiGP chapter races, click **Upload to MultiGP** to publish completed round times and final placements back to your MultiGP event page.
+Öffne jederzeit die Podiumsansicht, um die Gesamtrangliste des Events einzusehen. Klicke bei MultiGP-Chapter-Rennen auf **Zu MultiGP hochladen**, um abgeschlossene Rundenzeiten und Endplatzierungen direkt auf deine MultiGP-Eventseite zu übertragen.

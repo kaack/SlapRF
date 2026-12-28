@@ -1,8 +1,7 @@
 ---
-title: GateCam Inspector
-description: "Standalone browser inspector for SlapRF GateCam 240 FPS verification bundles (SHA256SUMS verification, lap deltas, 50 Hz RSSI curves, and optical frame scrubbing)."
+title: GateCam-Inspektor
+description: "Eigenständiger Browser-Inspektor für SlapRF GateCam 240-FPS-Verifizierungspakete (SHA256SUMS-Prüfung, Rundenabweichungen, 50 Hz RSSI-Kurven und bildgenaue Videowiedergabe)."
 weight: 2
-
 ---
 
-{{< gatecam-viewer title="GateCam Inspector" >}}
+{{< gatecam-viewer title="GateCam-Inspektor" >}}

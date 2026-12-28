@@ -1,48 +1,50 @@
 ---
-title: Controls & Navigation
+title: "Steuerung & Navigation"
+linkTitle: "Steuerung & Navigation"
+description: "Bediene die SlapRF-Link-Lua-App einhändig per Scrollrad, RTN-Taste oder Farb-Touchscreen mit zweistufiger Listennavigation."
 weight: 5
 ---
 
-You can operate every screen in the **SlapRF Link** Lua app one-handed with your radio's **jog wheel** and **RTN** button. On color touchscreen radios, you can also tap any button or row directly.
+Du kannst jeden Bildschirm der Lua-App **SlapRF Link** einhändig mit dem **Scrollrad** und der Taste `RTN` deiner Fernsteuerung bedienen. Auf Fernsteuerungen mit Farb-Touchscreen kannst du Schaltflächen und Zeilen auch direkt antippen.
 
-## Physical Controls & Touchscreen
+## Physische Bedienelemente & Touchscreen
 
-| Control | What it does |
+| Bedienelement | Funktion |
 | :--- | :--- |
-| **Jog Wheel (Roll)** | Moves focus across the controls on the current screen, or scrolls through rows inside an active list. |
-| **ENTER (Press Wheel)** | Activates the focused button, steps inside a focused list or graph, or selects the highlighted row. |
-| **RTN** | Steps out of an active list, graph, or modal. From the top-level page controls, returns to the previous screen. |
-| **`PAGE>` / `PAGE<`** | Jumps directly between tabs on multi-tab screens such as Track Setup and Standings. |
-| **Touchscreen** | Taps any button, tab, or list row directly on color touch radios, or drags up and down to scroll lists. |
+| **Scrollrad (drehen)** | Bewegt den Fokus über die Steuerelemente des aktuellen Bildschirms oder scrollt durch die Zeilen einer aktiven Liste. |
+| **`ENTER` (Scrollrad drücken)** | Aktiviert die fokussierte Schaltfläche, wechselt in eine fokussierte Liste oder Grafik oder wählt die markierte Zeile aus. |
+| **`RTN`** | Verlässt eine aktive Liste, Grafik oder ein Dialogfenster. Auf oberster Seitenebene kehrt die Taste zum vorherigen Bildschirm zurück. |
+| **`PAGE>` / `PAGE<`** | Springt auf Bildschirmen mit mehreren Tabs wie Strecken-Setup und Rangliste direkt zwischen den Tabs. |
+| **Touchscreen** | Tippt Schaltflächen, Tabs oder Listenzeilen auf Farb-Touch-Fernsteuerungen direkt an oder zieht Listen nach oben und unten. |
 
-## Reading the Focus Indicator
+## Fokus-Anzeige ablesen
 
-Rolling the jog wheel moves a focus highlight that shows which control responds when you press **ENTER**:
+Beim Drehen des Scrollrads wandert eine Fokus-Markierung mit, die zeigt, welches Element beim Drücken von `ENTER` reagiert:
 
-- **Color screens**: A **neon Volt border** outlines the active button, tab, list box, or row, with a matching Volt bar along the left edge of focused cards.
-- **Monochrome screens**: Top-level list boxes show a **solid rectangular outline** and active bottom buttons invert. Inside a list, the active row highlights as a **solid inverted bar**.
+- **Farbdisplays**: Ein **neonfarbener Volt-Rahmen** umrandet die aktive Schaltfläche, den Tab, das Listenfeld oder die Zeile, ergänzt durch einen Volt-Balken am linken Rand fokussierter Karten.
+- **Monochrom-Displays**: Listenfelder auf oberster Ebene zeigen einen **durchgezogenen Rechteckrahmen** und aktive untere Schaltflächen werden invertiert dargestellt. Innerhalb einer Liste erscheint die aktive Zeile als **gefüllter invertierter Balken**.
 
-## Navigating Screens with Lists
+## Bildschirme mit Listen bedienen
 
-Many screens pair a scrollable list with action buttons below it, such as **Scan**, **Saved**, and **More**. SlapRF Link separates page focus from list scrolling into two levels:
+Viele Bildschirme kombinieren eine scrollbare Liste mit Aktionsschaltflächen darunter, etwa `Scan`, `Saved` und `More`. SlapRF Link trennt Seitenfokus und Listenscrollen in zwei Ebenen:
 
-{{< themed-image light="/images/slaprf-link-navigation.gif" dark="/images/slaprf-link-navigation-dark.gif" alt="Two-Level List and Control Navigation on Color EdgeTX Radios" >}}
+{{< themed-image light="/images/slaprf-link-navigation.gif" dark="/images/slaprf-link-navigation-dark.gif" alt="Zweistufige Listen- und Steuerelement-Navigation auf EdgeTX-Farbfernsteuerungen" >}}
 
-1. **Move across page controls**: When a screen opens, focus starts on the outer **list box**. Roll the jog wheel to move between the list box and the buttons on the screen.
-2. **Step inside the list**: With the outer list box highlighted, press **ENTER**. Focus moves to the first row inside the list. Roll the jog wheel to scroll through the rows, and press **ENTER** on a row to select it.
-3. **Step back out**: Press **RTN** once to leave the list and return focus to the outer list box. Press **RTN** a second time to return to the previous screen.
+1. **Zwischen Seitenelementen wechseln**: Beim Öffnen eines Bildschirms liegt der Fokus auf dem äußeren **Listenfeld**. Drehe das Scrollrad, um zwischen Listenfeld und Schaltflächen zu wechseln.
+2. **In die Liste wechseln**: Drücke bei markiertem äußerem Listenfeld `ENTER`. Der Fokus springt auf die erste Zeile innerhalb der Liste. Drehe das Scrollrad zum Durchblättern der Zeilen und drücke `ENTER`, um eine Zeile auszuwählen.
+3. **Liste wieder verlassen**: Drücke einmal `RTN`, um die Liste zu verlassen und den Fokus zurück auf das äußere Listenfeld zu setzen. Drücke ein zweites Mal `RTN`, um zum vorherigen Bildschirm zurückzukehren.
 
 > [!TIP]
-> The bottom status bar on color screens shows your current focus level: **`ENTER list to scroll`** outside a list, and **`ENTER select | RTN exit list`** inside a list. On touchscreen radios, tap any visible row directly to select it in one tap.
+> Die untere Statusleiste auf Farbdisplays zeigt deine aktuelle Fokusebene an: **`ENTER list to scroll`** außerhalb einer Liste und **`ENTER select | RTN exit list`** innerhalb einer Liste. Auf Touchscreen-Fernsteuerungen wählst du jede sichtbare Zeile mit einem einzigen Tippen direkt aus.
 
-### Monochrome List Focus
+### Listenfokus auf Monochrom-Displays
 
-Monochrome radios such as the RadioMaster Boxer follow the same **ENTER** to step in and **RTN** to step out pattern:
+Monochrom-Fernsteuerungen wie die RadioMaster Boxer folgen demselben Muster mit `ENTER` zum Hineinwechseln und `RTN` zum Verlassen:
 
-{{< themed-image light="/images/slaprf-link-mono-navigation.png" dark="/images/slaprf-link-mono-navigation-dark.png" alt="List Box Focus vs Inside-List Row Selection on Monochrome EdgeTX Radios" >}}
+{{< themed-image light="/images/slaprf-link-mono-navigation.png" dark="/images/slaprf-link-mono-navigation-dark.png" alt="Listenfeld-Fokus im Vergleich zur Zeilenauswahl auf monochromen EdgeTX-Fernsteuerungen" >}}
 
-## Graphs & Menu Styles
+## Grafiken & Menüstile
 
-- **RSSI Crossing Editor**: Highlight the waveform frame and press **ENTER** to step inside. Roll the jog wheel to pan across the `5.8 GHz` RSSI trace or move a selected crossing marker, then press **RTN** to step back out to the toolbar buttons.
-- **Carousel vs. List Main Menu**: Both color and monochrome radios include a large icon **Carousel** menu and a compact **List** menu. Switch between them under **Settings -> Menu Style**.
-- **Safety Lock While Armed**: If your quad is armed while SlapRF Link is open, the app locks interactive controls so accidental inputs cannot change channels or stop a heat mid-flight.
+- **RSSI-Durchflug-Editor**: Markiere den Rahmen des Signalverlaufs und drücke `ENTER`, um hineinzugehen. Drehe das Scrollrad, um durch die `5.8 GHz`-RSSI-Kurve zu fahren oder eine ausgewählte Durchflug-Markierung zu verschieben, und drücke `RTN`, um zurück zur Werkzeugleiste zu wechseln.
+- **Karussell- oder Listen-Hauptmenü**: Sowohl Farb- als auch Monochrom-Fernsteuerungen bieten ein großes Icon-Menü (`Carousel`) und ein kompaktes Listenmenü (`List`). Wechsle zwischen beiden unter `Settings -> Menu Style`.
+- **Sicherheitssperre im Armed-Zustand**: Wenn dein Quad armed ist, während SlapRF Link geöffnet ist, sperrt die App interaktive Bedienelemente, damit versehentliche Eingaben im Flug weder Kanäle ändern noch einen Lauf stoppen.

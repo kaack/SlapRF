@@ -1,5 +1,5 @@
 ---
-title: PoE Ethernet Bridge
+title: Pont Ethernet PoE
 sidebar:
   exclude: true
 excludeSearch: true
@@ -9,40 +9,40 @@ prev: false
 next: false
 ---
 
-Pairs a standalone `ESP32-C5` USB Hub (`H1`) with a Waveshare `ESP32-P4-WIFI6-POE-ETH` (`SKU 32832`) bridge at the Start / Finish gate up to `100 m` (`328 ft`) away over `802.3af` PoE Ethernet.
+Associe un Hub USB `ESP32-C5` autonome (`H1`) à un pont Waveshare `ESP32-P4-WIFI6-POE-ETH` (`SKU 32832`) au pied de la porte départ / arrivée jusqu'à `100 m` (`328 ft`) via Ethernet PoE `802.3af`.
 
-{{< themed-image light="/images/slaprf-setup-poe-bridge.jpg" dark="/images/slaprf-setup-poe-bridge-dark.jpg" alt="SlapRF PoE Ethernet Bridge Setup" >}}
+{{< themed-image light="/images/slaprf-setup-poe-bridge.jpg" dark="/images/slaprf-setup-poe-bridge-dark.jpg" alt="Installation du Pont Ethernet PoE SlapRF" >}}
 
-## Bill of Materials
+## Liste du matériel
 
-| Part | Purpose | Example Source | Est. Cost |
+| Composant | Rôle | Exemple de source | Coût est. |
 | :--- | :--- | :--- | ---: |
-| ESP32-P4-WIFI6-POE-ETH | Bridges Hub `H1` on USB-A to `100 Mbps` Ethernet with integrated onboard `802.3af` PoE power (`SKU 32832` Basic Kit). | [Waveshare](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832)<br/>[Amazon](https://www.amazon.com/ESP32-P4-WIFI6-POE-ETH-ESP32-P4-ESP32-C6-Supports-Integrated/dp/B0GFJQSN9B/?tag=oneeyefpv-20) | \$25 - \$30 |
-| ESP32-C5 Gate Timer | Hub `H1` timer at the Start / Finish gate flashed with the `USB cable` Hub image. | [Parts & Assembly](../parts-and-assembly/) | \$6.90 - \$11.99 |
-| Short USB-A to USB-C | Data cable connecting the bridge USB-A port to Hub `H1`. | [USB-A to USB-C](https://www.amazon.com/s?k=short+usb-a+to+usb-c+data+cable&tag=oneeyefpv-20) | \$5 - \$8 |
+| ESP32-P4-WIFI6-POE-ETH | Relie le Hub `H1` en USB-A au réseau Ethernet `100 Mbps` avec alimentation PoE `802.3af` intégrée sur la carte (`SKU 32832` Basic Kit). | [Waveshare](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm?sku=32832)<br/>[Amazon](https://www.amazon.com/ESP32-P4-WIFI6-POE-ETH-ESP32-P4-ESP32-C6-Supports-Integrated/dp/B0GFJQSN9B/?tag=oneeyefpv-20) | \$25 - \$30 |
+| Timer de porte ESP32-C5 | Timer Hub `H1` placé à la porte départ / arrivée et flashé avec le firmware Hub `USB cable`. | [Composants et montage](../parts-and-assembly/) | \$6.90 - \$11.99 |
+| Câble court USB-A vers USB-C | Câble de données reliant le port USB-A du pont au Hub `H1`. | [USB-A vers USB-C](https://www.amazon.com/s?k=short+usb-a+to+usb-c+data+cable&tag=oneeyefpv-20) | \$5 - \$8 |
 
-## Setup
+## Installation
 
 {{% steps %}}
 
-### Flash the PoE Bridge
+### Flasher le Pont PoE
 
-Plug the **USB-C** port on your Waveshare `ESP32-P4-WIFI6-POE-ETH` into your computer using a USB-C data cable and flash the bridge image below:
+Branchez le port **USB-C** de votre Waveshare `ESP32-P4-WIFI6-POE-ETH` à votre ordinateur avec un câble de données USB-C et flashez le firmware du pont ci-dessous :
 
-{{< web-flasher role="poe_bridge" label="Open PoE Bridge Flasher" >}}
+{{< web-flasher role="poe_bridge" label="Ouvrir le Flasheur Pont PoE" >}}
 
-### Connect at the Gate
+### Brancher au pied de la porte
 
-Unplug the USB-C programming cable. Plug your `ESP32-C5` USB Hub (`H1`) into the **USB-A** port on `ESP32-P4-WIFI6-POE-ETH` and connect your `802.3af` PoE Ethernet cable to the **RJ45** port.
+Débranchez le câble USB-C de programmation. Branchez votre Hub USB `ESP32-C5` (`H1`) sur le port **USB-A** de l'`ESP32-P4-WIFI6-POE-ETH`, puis connectez votre câble Ethernet PoE `802.3af` au port **RJ45**.
 
-### Connect in SlapRF
+### Connecter dans SlapRF
 
-Open **Network**, set **Timing system** to **`SlapRF (Network)`**, click **Discover**, and click **Connect**.
+Ouvrez **Réseau**, réglez **Système de chronométrage** sur **`SlapRF (Network)`**, cliquez sur **Découvrir**, puis cliquez sur **Connecter**.
 
 {{% /steps %}}
 
-## Enclosure
+## Boîtier
 
-| Enclosure | Design Highlights | Model Link |
+| Boîtier | Points clés de conception | Lien du modèle |
 | :--- | :--- | :--- |
-| ESP32-P4 PoE Bridge Case | Custom-fit case for `ESP32-P4-WIFI6-POE-ETH` with cutouts for RJ45, USB-A, USB-C, and status LEDs. | [MakerWorld #3645555](https://makerworld.com/en/models/3645555-waveshare-esp32-p4-wifi6-poe-eth-case) |
+| Boîtier Pont PoE ESP32-P4 | Boîtier ajusté pour `ESP32-P4-WIFI6-POE-ETH` avec découpes pour RJ45, USB-A, USB-C et voyants LED d'état. | [MakerWorld #3645555](https://makerworld.com/en/models/3645555-waveshare-esp32-p4-wifi6-poe-eth-case) |

@@ -1,48 +1,50 @@
 ---
-title: First-Time Setup
+title: Configuration initiale
+linkTitle: Configuration initiale
+description: Connectez votre radio au Wi-Fi local et associez votre phrase d'appairage ExpressLRS à votre profil pilote.
 weight: 4
 ---
 
-Once you flash your radio firmware and load the Lua app onto your SD card, open the **SlapRF Link** Lua app on your radio to connect to local Wi-Fi and link your pilot profile.
+Une fois le firmware radio flashé et l'app Lua copiée sur votre carte SD, ouvrez l'app Lua **SlapRF Link** sur votre radio pour rejoindre le Wi-Fi local et associer votre profil pilote.
 
-## Step 1: Connect to Local Wi-Fi
+## Étape 1 : Se connecter au Wi-Fi local
 
-Connect your radio to the same `2.4 GHz` Wi-Fi network as the phone, tablet, or laptop running the SlapRF app, such as a phone hotspot, laptop hotspot, home Wi-Fi, or event Wi-Fi.
+Connectez votre radio au même réseau Wi-Fi `2.4 GHz` que le téléphone, la tablette ou l'ordinateur portable qui exécute l'app SlapRF, comme un partage de connexion mobile ou PC, un Wi-Fi domestique ou le Wi-Fi du terrain.
 
 {{< tabs >}}
 
-{{< tab name="On the Radio" >}}
-1. Open the **SlapRF Link** Lua app on your radio.
-2. If the backpack hotspot is on, select **Turn Off Hotspot**.
-3. Pick your `2.4 GHz` Wi-Fi network from the scan list, or select **More -> Hidden SSID** for a hidden network. To scroll the list with the jog wheel, press **ENTER** on the highlighted list box first. See [Controls & Navigation](../controls-and-navigation/).
-4. Enter the Wi-Fi password and confirm.
+{{< tab name="Sur la radio" >}}
+1. Ouvrez l'app Lua **SlapRF Link** sur votre radio.
+2. Si le point d'accès du Backpack est actif, sélectionnez `Turn Off Hotspot`.
+3. Choisissez votre réseau Wi-Fi `2.4 GHz` dans la liste détectée, ou sélectionnez `More -> Hidden SSID` pour un réseau masqué. Pour faire défiler la liste à la molette, appuyez d'abord sur `ENTER` sur le cadre de liste sélectionné. Consultez [Commandes et navigation](../controls-and-navigation/).
+4. Saisissez le mot de passe Wi-Fi et validez.
 {{< /tab >}}
 
-{{< tab name="From a Phone or Laptop" >}}
-1. Open the **SlapRF Link** Lua app on your radio and select **More -> Web Portal -> Start Hotspot** on the Wi-Fi screen.
-2. On your phone or laptop, connect to the **`SlapRF Link XXXX`** Wi-Fi hotspot shown on your radio using password **`slaprflink`**.
-3. Wait for the portal to open automatically, or open **`http://10.0.0.1`** (`http://slaprf-link-xxxx.local`) in your browser.
-4. Pick your `2.4 GHz` Wi-Fi network, enter its password, and click **Save & connect**.
-5. Reconnect your phone or laptop to your normal Wi-Fi network.
+{{< tab name="Depuis un téléphone ou un ordinateur" >}}
+1. Ouvrez l'app Lua **SlapRF Link** sur votre radio et sélectionnez `More -> Web Portal -> Start Hotspot` sur l'écran Wi-Fi.
+2. Sur votre téléphone ou ordinateur, connectez-vous au point d'accès Wi-Fi **`SlapRF Link XXXX`** affiché sur votre radio avec le mot de passe **`slaprflink`**.
+3. Attendez l'ouverture automatique du portail, ou ouvrez **`http://10.0.0.1`** (`http://slaprf-link-xxxx.local`) dans votre navigateur.
+4. Choisissez votre réseau Wi-Fi `2.4 GHz`, saisissez son mot de passe et cliquez sur `Save & connect`.
+5. Reconnectez votre téléphone ou ordinateur à votre réseau Wi-Fi habituel.
 {{< /tab >}}
 
 {{< /tabs >}}
 
-Your radio remembers up to 5 Wi-Fi networks and reconnects automatically the next time you power it on.
+Votre radio mémorise jusqu'à 5 réseaux Wi-Fi et se reconnecte automatiquement au prochain allumage.
 
-## Step 2: Link Your Binding Phrase
+## Étape 2 : Associer votre phrase d'appairage
 
-SlapRF uses your ExpressLRS binding phrase to recognize your radio and sign you into your pilot profile.
+SlapRF utilise votre phrase d'appairage ExpressLRS pour identifier votre radio et vous connecter à votre profil pilote.
 
-| How you flashed | What to do |
+| Méthode de flash utilisée | Marche à suivre |
 | :--- | :--- |
-| Flashed over USB with the Radio Flasher | Nothing else needed. The flasher automatically preserves your existing ExpressLRS binding phrase and links your backpack during flashing. |
-| Updated wirelessly (`.bin`) or changed your binding phrase later | ExpressLRS `4.1+` syncs automatically when you open the Lua app; on ExpressLRS `3.x`, tap **Sync from Radio** if prompted. |
+| Flash en USB avec le Flasheur Radio | Aucune action requise. Le flasheur conserve automatiquement votre phrase d'appairage ExpressLRS existante et l'associe à votre Backpack pendant le flash. |
+| Mise à jour sans fil (`.bin`) ou changement ultérieur de phrase d'appairage | ExpressLRS `4.1+` se synchronise automatiquement à l'ouverture de l'app Lua ; sous ExpressLRS `3.x`, touchez `Sync from Radio` si l'écran le demande. |
 
-## Step 3: Pick Your Pilot Profile
+## Étape 3 : Choisir votre profil pilote
 
-1. Make sure the SlapRF app is open on the timing laptop, tablet, or phone.
-2. The Lua app finds the SlapRF app on the Wi-Fi network automatically.
-3. If your binding phrase is already saved on your SlapRF pilot profile, the Lua app signs you right in. Tap **Continue** to jump into the active practice or race.
-4. If this is your first time at the track, select your callsign from the pilot list (or create one) to link this radio to your profile.
-5. If a router blocks automatic discovery, select **More -> Server IP** on the radio's Wi-Fi screen (or open the [Backpack Web Portal](../backpack-web-portal/) under **Server -> SlapRF server**) and enter the SlapRF computer's IP address.
+1. Vérifiez que l'app SlapRF est ouverte sur l'ordinateur, la tablette ou le téléphone de chronométrage.
+2. L'app Lua détecte automatiquement l'app SlapRF sur le réseau Wi-Fi.
+3. Si votre phrase d'appairage est déjà enregistrée sur votre profil pilote SlapRF, l'app Lua vous connecte immédiatement. Touchez `Continue` pour rejoindre l'entraînement ou la course active.
+4. S'il s'agit de votre première visite sur le terrain, sélectionnez votre pseudo dans la liste des pilotes (ou créez-en un) pour associer cette radio à votre profil.
+5. Si un routeur bloque la détection automatique, sélectionnez `More -> Server IP` sur l'écran Wi-Fi de la radio (ou ouvrez le [Portail web du Backpack](../backpack-web-portal/) sous `Server -> SlapRF server`) et saisissez l'adresse IP de l'ordinateur SlapRF.

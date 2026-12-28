@@ -1,16 +1,16 @@
 ---
-title: Timing Accuracy
+title: Précision du chronométrage
 weight: 3
 sidebar:
   open: true
 ---
 
-How SlapRF timing accuracy is verified by comparing `5.8 GHz` RF crossings against `240 FPS` slow-motion phone camera crossings.
+Comment la précision du chronométrage SlapRF est vérifiée en comparant les passages RF `5.8 GHz` aux passages vidéo ralenti `240 FPS` sur smartphone.
 
 {{< cards >}}
-  {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 240 FPS optical verification results and physical test setup." >}}
-  {{< card link="gatecam-inspector" title="GateCam Inspector" icon="chart-bar" subtitle="Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces." >}}
-  {{< card link="radio-sweeps" title="Radio Sweeps & TDMA" icon="wifi" subtitle="Interactive 20 ms single-radio schedule, 400 us Spoke TDMA slots, and 7 ms on-chip oversampling." >}}
-  {{< card link="signal-filtering" title="Signal Filtering & Callouts" icon="lightning-bolt" subtitle="Interactive look at how SlapRF handles spiky VTX signals, removes filter lag, and calls out laps." >}}
-  {{< card link="gatecam-setup" title="Run Your Own Verification" icon="camera" subtitle="Step-by-step tripod, USB timer, and Android GateCam setup guide." >}}
+  {{< card link="results-and-methodology" title="Résultats et méthodologie" icon="document-text" subtitle="Résultats publiés de vérification optique à 240 FPS et protocole de test sur piste." >}}
+  {{< card link="gatecam-inspector" title="Inspecteur GateCam" icon="chart-bar" subtitle="Lecteur interactif dans le navigateur pour les clips de passage à 240 FPS et les courbes RSSI 5.8 GHz." >}}
+  {{< card link="radio-sweeps" title="Balayages radio et TDMA" icon="wifi" subtitle="Cycle radio unique de 20 ms, créneaux TDMA Spoke de 400 us et suréchantillonnage matériel de 7 ms." >}}
+  {{< card link="signal-filtering" title="Filtrage du signal et annonces vocales" icon="lightning-bolt" subtitle="Fonctionnement interactif du filtrage VTX bruité, de la compensation de latence et des annonces de tours." >}}
+  {{< card link="gatecam-setup" title="Effectuer votre propre vérification" icon="camera" subtitle="Guide étape par étape avec trépied, timer USB et GateCam sur Android." >}}
 {{< /cards >}}

@@ -1,64 +1,66 @@
 ---
-title: Running Events as a Director
+title: Gérer un événement comme directeur
+linkTitle: Gérer un événement comme directeur
+description: Attribuez le rôle de directeur, ouvrez des sessions depuis la ligne de vol et basculez entre la vue directeur et la vue pilote.
 weight: 7
 ---
 
-Race and practice directors can run an entire session from the flight line while still flying their own packs and heats on the same radio.
+Les directeurs de course et d'entraînement peuvent gérer toute une session depuis la ligne de vol tout en volant leurs propres packs et manches avec la même radio.
 
-## Assign the Director Role
+## Attribuer le rôle de Directeur
 
-In the SlapRF app, you assign the **Director** role per race or practice session. You can enable one director or several co-directors on the same event.
+Dans l'app SlapRF, le rôle de **Directeur** s'attribue par course ou par session d'entraînement. Vous pouvez désigner un seul directeur ou plusieurs codirecteurs sur un même événement.
 
-1. Open **Pilots**, **Practice -> Pilots**, or **Races -> Pilots** in the SlapRF app.
-2. Click the **ExpressLRS Link** icon on the pilot row.
-3. Select the **Roles** tab.
-4. Set **Director** to **On** for each race or practice session that pilot will run, then click **Save**.
+1. Ouvrez **Pilotes**, **Entraînement -> Pilotes** ou **Courses -> Pilotes** dans l'app SlapRF.
+2. Cliquez sur l'icône **ExpressLRS Link** sur la ligne du pilote.
+3. Sélectionnez l'onglet **Rôles**.
+4. Activez **Directeur** pour chaque course ou session d'entraînement que ce pilote dirigera, puis cliquez sur **Enregistrer**.
 
-If the pilot already has **SlapRF Link** open on their radio, their role updates automatically over local Wi-Fi.
+Si le pilote a déjà **SlapRF Link** ouvert sur sa radio, son rôle se met à jour automatiquement via le Wi-Fi local.
 
-## Open or Switch Events on the Radio
+## Ouvrir ou changer d'événement sur la radio
 
-Standard pilots join whichever session is currently active on the track. Pilots with the **Director** role get an event picker on the radio so they can open, inspect, or start any session:
+Les pilotes standard rejoignent automatiquement la session active sur le circuit. Les pilotes disposant du rôle de **Directeur** accèdent à un sélecteur d'événements sur la radio pour ouvrir, inspecter ou démarrer n'importe quelle session :
 
-1. Select a race or practice session from the **Select Event** list to inspect its status, format, and pilot count.
-2. Select **Open** to enter that event in **Director View**.
-3. Open **Run** to start, pause, or resume the session. If another event is already active on the track, confirm the prompt to pause the other event first.
-4. To switch to another race or practice session later, press **RTN** or tap the back chevron from the main menu to return to **Select Event**.
+1. Sélectionnez une course ou une session d'entraînement dans la liste `Select Event` pour vérifier son statut, son format et le nombre de pilotes.
+2. Sélectionnez `Open` pour entrer dans cet événement en **vue directeur**.
+3. Ouvrez `Run` pour démarrer, mettre en pause ou reprendre la session. Si un autre événement est déjà actif sur la piste, confirmez l'invite afin de mettre d'abord cet autre événement en pause.
+4. Pour passer plus tard à une autre course ou session d'entraînement, appuyez sur `RTN` ou touchez le chevron de retour depuis le menu principal pour revenir à `Select Event`.
 
-## Switch Between Director View and Pilot View
+## Basculer entre la vue directeur et la vue pilote
 
-When you fly in the same race or practice session you direct, you can flip between **Director View** and **Pilot View** at any time on the main menu:
+Lorsque vous volez dans la course ou la session d'entraînement que vous dirigez, vous pouvez basculer à tout moment entre la **vue directeur** et la **vue pilote** depuis le menu principal :
 
-{{< themed-image light="/images/slaprf-link-director-role-switch.gif" dark="/images/slaprf-link-director-role-switch-dark.gif" alt="Switching Between Director View and Pilot View on Color EdgeTX Radios" >}}
+{{< themed-image light="/images/slaprf-link-director-role-switch.gif" dark="/images/slaprf-link-director-role-switch-dark.gif" alt="Bascule entre la vue directeur et la vue pilote sur radios EdgeTX couleur" >}}
 
-- **Director View (`DIR`)**: Manage track rules, check in pilots, run heats, and review `5.8 GHz` RSSI crossings.
-- **Pilot View (`PILOT`)**: Open **My Race** or **My Practice** to check your assigned heat and channel, push your VTX channel to your quad, mark yourself **Ready**, join the flight-line queue, and read your personal lap splits.
+- **Vue directeur (`DIR`)** : Gérez les règles de piste, pointez les pilotes présents, lancez les manches et vérifiez les passages RSSI `5.8 GHz`.
+- **Vue pilote (`PILOT`)** : Ouvrez `My Race` ou `My Practice` pour consulter votre manche et votre canal attribués, envoyer le canal VTX à votre drone avec `Sync VTX`, vous déclarer prêt avec `Ready`, rejoindre la file de ligne de vol et lire vos tours et partiels personnels.
 
-### Color Radios
+### Radios couleur
 
-Use the **`DIR | PILOT`** toggle in the top header bar of the main menu. Tap **`PILOT`** directly on touchscreen radios, or roll the jog wheel up to **`DIR | PILOT`** and press **ENTER** to switch views. Select **`DIR`** in the same spot to return to **Director View**.
+Utilisez le sélecteur **`DIR | PILOT`** dans la barre supérieure du menu principal. Touchez directement **`PILOT`** sur les radios tactiles, ou montez avec la molette jusqu'à **`DIR | PILOT`** et appuyez sur `ENTER` pour changer de vue. Sélectionnez **`DIR`** au même endroit pour revenir à la **vue directeur**.
 
-### Monochrome Radios
+### Radios monochromes
 
-Monochrome radios provide the same **`DIR`** and **`PILOT`** switch in both menu styles:
+Les radios monochromes proposent le même sélecteur **`DIR`** et **`PILOT`** dans les deux styles de menu :
 
-- **Carousel menu**: Roll the jog wheel up to the **`DIR`** or **`PILOT`** badge in the top-right corner of the header bar and press **ENTER**. Roll to flip the badge, then press **ENTER** to switch views.
-- **List menu**: Select the **Current View** row at the top of the main menu, roll the jog wheel to toggle between **`DIR`** and **`PILOT`**, and press **ENTER**.
+- **Menu en carrousel (`Carousel`)** : Montez avec la molette jusqu'au badge **`DIR`** ou **`PILOT`** dans le coin supérieur droit de l'en-tête et appuyez sur `ENTER`. Tournez la molette pour inverser le badge, puis appuyez sur `ENTER` pour changer de vue.
+- **Menu en liste (`List`)** : Sélectionnez la ligne `Current View` en haut du menu principal, tournez la molette pour basculer entre **`DIR`** et **`PILOT`**, puis appuyez sur `ENTER`.
 
-{{< themed-image light="/images/slaprf-link-director-mono-switch.png" dark="/images/slaprf-link-director-mono-switch-dark.png" alt="Switching Between Director View and Pilot View on Monochrome EdgeTX Radios" >}}
+{{< themed-image light="/images/slaprf-link-director-mono-switch.png" dark="/images/slaprf-link-director-mono-switch-dark.png" alt="Bascule entre la vue directeur et la vue pilote sur radios EdgeTX monochromes" >}}
 
 > [!TIP]
-> Bound [Director Radio Switches](../director-switches/) remain active while you are in **Pilot View**. You can trigger **Start / Stop Heat** straight from your **My Race** screen on the start blocks, and **Emergency Stop** works from any race screen.
+> Les [interrupteurs radio du directeur](../director-switches/) associés restent actifs lorsque vous êtes en **vue pilote**. Vous pouvez déclencher `Start / Stop Heat` directement depuis votre écran `My Race` sur les plots de départ, et `Emergency Stop` fonctionne depuis n'importe quel écran de course.
 
-## Flight-Line Director Tools
+## Outils du directeur en ligne de vol
 
-| Screen | What you can do |
+| Écran | Ce que vous pouvez faire |
 | :--- | :--- |
-| **Track** | Adjust minimum lap time and check gate timer status. |
-| **Pilots** | Check pilots in or out of the roster and assign video channels. |
-| **Queue** | Manage the flight-line pilot queue during Open Qualifier stages. |
-| **Run** | Alert seated pilots, push VTX channels, start or pause the clock, and confirm heat finishes. |
-| **Schedule** | Browse completed, active, and upcoming heats across the bracket. |
-| **Review** | Unlock heats or open recent practice laps in the **RSSI Crossing Editor** to add, move, or ignore gate passes. |
-| **Standings** | View live race rankings or fastest-lap practice leaderboards. |
-| **Signals** | Monitor live `5.8 GHz` RSSI bars and per-channel traces across active pilots. |
+| **`Track`** | Ajuster le temps minimum au tour et vérifier l'état des timers de porte. |
+| **`Pilots`** | Pointer les pilotes présents ou absents et attribuer les canaux vidéo. |
+| **`Queue`** | Gérer la file des pilotes en ligne de vol pendant les phases de qualification ouverte. |
+| **`Run`** | Alerter les pilotes placés, envoyer les canaux VTX, démarrer ou mettre en pause le chrono et confirmer l'arrivée des manches. |
+| **`Schedule`** | Parcourir les manches terminées, en cours et à venir dans tout le tableau. |
+| **`Review`** | Déverrouiller des manches ou ouvrir des tours d'entraînement récents dans l'**Éditeur de passages RSSI** pour ajouter, déplacer ou ignorer des passages de porte. |
+| **`Standings`** | Consulter le classement de course en direct ou les meilleurs tours d'entraînement. |
+| **`Signals`** | Surveiller en direct les barres RSSI `5.8 GHz` et les courbes par canal des pilotes actifs. |

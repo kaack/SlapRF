@@ -1,428 +1,428 @@
 ---
-title: Parts & Assembly
-description: "Bill of materials, battery options, zero-solder assembly steps, and 3D-printed snap cases for DIY ESP32-C5 SlapRF FPV gate timers."
+title: Bauteile & Aufbau
+description: "Stückliste, Akku-Optionen, lötfreier Zusammenbau und 3D-gedruckte Snap-Gehäuse für DIY ESP32-C5 SlapRF FPV-Gate-Timer."
 weight: 2
 ---
 
-Each battery-powered SlapRF Gate Timer snaps together from off-the-shelf parts with no soldering or custom PCBs required, and fits inside a compact 3D-printed case for field durability.
+Jeder akkubetriebene SlapRF Gate-Timer wird aus serienmäßigen Bauteilen komplett ohne Löten oder Spezialplatinen zusammengesteckt und sitzt geschützt in einem kompakten 3D-gedruckten Gehäuse.
 
 {{< board-selector >}}
 
-## Board Layout
+## Platinenübersicht
 
 {{< board-only id="xiao_c5" >}}
-Use this callout diagram to locate the USB-C port, yellow status LED (`L`), U.FL antenna connector, `BOOT` button (`B`), and `RESET` button (`R`) on the XIAO ESP32-C5:
+Nutze diese Übersicht, um den USB-C-Port, die gelbe Status-LED (`L`), die U.FL-Antennenbuchse, die `BOOT`-Taste (`B`) und die `RESET`-Taste (`R`) auf dem XIAO ESP32-C5 zu finden:
 
-{{< themed-image light="/images/xiao-c5-board-guide.jpg" dark="/images/xiao-c5-board-guide-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Board Layout" >}}
+{{< themed-image light="/images/xiao-c5-board-guide.jpg" dark="/images/xiao-c5-board-guide-dark.jpg" alt="Platinenübersicht Seeed Studio XIAO ESP32-C5" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-Use this callout diagram to locate the USB-C port, top-left `BOOT` button (`B`), top-right `RESET` button (`R`), RGB status LED, `IPEX-1` (`U.FL`) external antenna socket, and red onboard ceramic antenna on the Waveshare ESP32-C5-Zero:
+Nutze diese Übersicht, um den USB-C-Port, die `BOOT`-Taste oben links (`B`), die `RESET`-Taste oben rechts (`R`), die RGB-Status-LED, die externe `IPEX-1`-Antennenbuchse (`U.FL`) und die rote integrierte Keramikantenne auf dem Waveshare ESP32-C5-Zero zu finden:
 
-{{< themed-image light="/images/c5-zero-board-guide.jpg" dark="/images/c5-zero-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Zero Board Layout" >}}
+{{< themed-image light="/images/c5-zero-board-guide.jpg" dark="/images/c5-zero-board-guide-dark.jpg" alt="Platinenübersicht Waveshare ESP32-C5-Zero" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Use this callout diagram to locate the USB-C port, `RGB` status LED (left side above `RESET`), `CHG` battery-charger LED (right side above `BOOT`), `BOOT` button, `RESET` button, and antenna area (`IPEX-4` socket on `-U` models, or built-in PCB trace antenna at the top edge on standard models):
+Nutze diese Übersicht, um den USB-C-Port, die `RGB`-Status-LED (links über `RESET`), die `CHG`-Lade-LED (rechts über `BOOT`), die `BOOT`-Taste, die `RESET`-Taste und den Antennenbereich (`IPEX-4`-Buchse bei `-U`-Modellen bzw. integrierte PCB-Antenne am oberen Rand bei Standardmodellen) zu finden:
 
-{{< themed-image light="/images/c5-mini-kit-board-guide.jpg" dark="/images/c5-mini-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT Board Layout" >}}
+{{< themed-image light="/images/c5-mini-kit-board-guide.jpg" dark="/images/c5-mini-kit-board-guide-dark.jpg" alt="Platinenübersicht Waveshare ESP32-C5-MINI-KIT" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Use this callout diagram to locate the USB-C port, centered `RGB` status LED (above the USB-C port), `PWR` and `CHG` power/charger LEDs, center-left `RESET` button, center-right `BOOT` button, and antenna area (`IPEX-4` socket on `-U` models, or built-in PCB trace antenna at the top edge on standard models):
+Nutze diese Übersicht, um den USB-C-Port, die mittige `RGB`-Status-LED (über dem USB-C-Port), die `PWR`- und `CHG`-LEDs, die `RESET`-Taste links der Mitte, die `BOOT`-Taste rechts der Mitte und den Antennenbereich (`IPEX-4`-Buchse bei `-U`-Modellen bzw. integrierte PCB-Antenne am oberen Rand bei Standardmodellen) zu finden:
 
-{{< themed-image light="/images/c5-pico-board-guide.jpg" dark="/images/c5-pico-board-guide-dark.jpg" alt="Waveshare ESP32-C5-Pico Board Layout" >}}
+{{< themed-image light="/images/c5-pico-board-guide.jpg" dark="/images/c5-pico-board-guide-dark.jpg" alt="Platinenübersicht Waveshare ESP32-C5-Pico" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Use this callout diagram to locate the native **`USB`** port (next to `RST`), the RGB status LED (centered between the two USB-C ports), the `BOOT` button, the `RESET` button (`RST`), and the antenna area (`U.FL` socket `ANT1` on `WROOM-1U` models, or built-in PCB trace antenna on `WROOM-1` models):
+Nutze diese Übersicht, um den nativen **`USB`**-Port (neben `RST`), die RGB-Status-LED (mittig zwischen beiden USB-C-Ports), die `BOOT`-Taste, die `RESET`-Taste (`RST`) und den Antennenbereich (`U.FL`-Buchse `ANT1` bei `WROOM-1U`-Modellen bzw. integrierte PCB-Antenne bei `WROOM-1`-Modellen) zu finden:
 
-{{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT Board Layout" >}}
+{{< themed-image light="/images/c5-wifi6-kit-board-guide.jpg" dark="/images/c5-wifi6-kit-board-guide-dark.jpg" alt="Platinenübersicht Waveshare ESP32-C5-WIFI6-KIT" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Use this callout diagram to locate the top **USB-C** port (`USB & Power`), red `5 V` power LED (marked `USER`), `BOOT` button, `RESET` button, yellow **`PoE` + `5V/GND` headers**, **`100 Mbps` RJ45 Ethernet** jack, and **`IPEX-4` (`MHF4`) antenna socket** on the onboard `ESP32-C5` module:
+Nutze diese Übersicht, um den oberen **USB-C**-Port (`USB & Power`), die rote `5 V` Power-LED (beschriftet mit `USER`), die `BOOT`-Taste, die `RESET`-Taste, die gelben **`PoE`- + `5V/GND`-Stiftleisten**, die **`100 Mbps` RJ45-Ethernet-Buchse** und die **`IPEX-4`-Antennenbuchse (`MHF4`)** auf dem integrierten `ESP32-C5`-Modul zu finden:
 
-{{< themed-image light="/images/p4-nano-wifi6-db-board-guide.jpg" dark="/images/p4-nano-wifi6-db-board-guide-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Board Layout" >}}
+{{< themed-image light="/images/p4-nano-wifi6-db-board-guide.jpg" dark="/images/p4-nano-wifi6-db-board-guide-dark.jpg" alt="Platinenübersicht Waveshare ESP32-P4-NANO-WIFI6-DB" >}}
 
-`KIT-B` includes the snap-on **`PoE Module (C)`**, which plugs onto the yellow `PoE` and `5V/GND` headers:
+`KIT-B` enthält das aufsteckbare **`PoE Module (C)`**, das direkt auf die gelben `PoE`- und `5V/GND`-Stiftleisten gesteckt wird:
 
-{{< themed-image light="/images/p4-nano-poe-module-guide.jpg" dark="/images/p4-nano-poe-module-guide-dark.jpg" alt="Waveshare KIT-B PoE Module (C) Layout" >}}
+{{< themed-image light="/images/p4-nano-poe-module-guide.jpg" dark="/images/p4-nano-poe-module-guide-dark.jpg" alt="Übersicht Waveshare KIT-B PoE Module (C)" >}}
 {{< /board-only >}}
 
-## Bill of Materials
+## Stückliste
 
 {{< board-only id="xiao_c5 waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_pico waveshare_c5_wifi6_kit" >}}
-Choose **Using Field LiPo** if you already carry spare flight packs, or **Using Power Bank** for a self-contained USB-C battery that runs one timer for 50 to 60 hours per charge.
+Wähle **Mit Feld-LiPo**, wenn du ohnehin Flugakkus dabei hast, oder **Mit Powerbank** für einen kompakten USB-C-Akku, der einen Timer mit einer Ladung 50 bis 60 Stunden lang versorgt.
 
 {{< tabs >}}
-  {{< tab name="Using Field LiPo" >}}
+  {{< tab name="Mit Feld-LiPo" >}}
   {{< board-only id="xiao_c5" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| XIAO ESP32-C5 | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (includes snap-on U.FL antenna). | [Seeed Studio](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html)<br/>[Amazon](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20) | \$6.90 |
-| 5 V USB-C BEC | Steps down 3S-6S LiPo voltage to regulated `5 V` USB-C power. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the XIAO ESP32-C5. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
+| XIAO ESP32-C5 | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (inkl. aufsteckbarer U.FL-Antenne). | [Seeed Studio](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html)<br/>[Amazon](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20) | \$6.90 |
+| 5 V USB-C BEC | Regelt 3S-6S LiPo-Spannung auf stabile `5 V` per USB-C herunter. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Kurzes USB-C-Kabel | Verbindet den `5 V`-BEC-Ausgang mit dem XIAO ESP32-C5. | [Kurzes USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo-Akku | Beliebiger XT60-Flugakku aus deiner Tasche (`650 mAh` 3S versorgt einen Timer ca. 8 Stunden). | Vorhandener Flugakku | \$0 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_zero" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless version; includes onboard ceramic antenna and `IPEX-1` socket). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
-| Optional IPEX-1 Antenna | Optional `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) FPC sticker or `SMA` pigtail for extended outdoor range (not needed for the `Ceramic` case; see [Board & Antenna Selection](../board-and-antenna-selection/)). | [IPEX-1 FPC Antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$0 - \$6 |
-| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Zero. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
+| ESP32-C5-Zero | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (ungelötete Version ohne Pins; mit Keramikantenne und `IPEX-1`-Buchse). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
+| Optionale IPEX-1-Antenne | Optionale `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) FPC-Klebeantenne oder `SMA`-Pigtail für hohe Outdoor-Reichweite (nicht nötig für das `Ceramic`-Gehäuse; siehe [Board- & Antennenauswahl](../board-and-antenna-selection/)). | [IPEX-1 FPC-Antenne](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$0 - \$6 |
+| 5 V USB-C BEC | Geregelter `5 V` (`>= 500 mA`) XT60-auf-USB-C-Adapter für 3S-6S LiPo-Akkus. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Kurzes USB-C-Kabel | Verbindet den `5 V`-BEC-Ausgang mit dem ESP32-C5-Zero. | [Kurzes USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo-Akku | Beliebiger XT60-Flugakku aus deiner Tasche (`650 mAh` 3S versorgt einen Timer ca. 8 Stunden). | Vorhandener Flugakku | \$0 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_mini_kit" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-MINI-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
-| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-MINI-KIT. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
+| ESP32-C5-MINI-KIT | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (ungelötetes Board ohne Pins; wähle PCB-Antenne oder `-U` mit externer `IPEX-4`-Antenne gemäß [Board- & Antennenauswahl](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
+| 5 V USB-C BEC | Geregelter `5 V` (`>= 500 mA`) XT60-auf-USB-C-Adapter für 3S-6S LiPo-Akkus. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Kurzes USB-C-Kabel | Verbindet den `5 V`-BEC-Ausgang mit dem ESP32-C5-MINI-KIT. | [Kurzes USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo-Akku | Beliebiger XT60-Flugakku aus deiner Tasche (`650 mAh` 3S versorgt einen Timer ca. 8 Stunden). | Vorhandener Flugakku | \$0 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_pico" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-Pico | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
-| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the ESP32-C5-Pico. | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
+| ESP32-C5-Pico | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (ungelötetes Board ohne Pins; wähle PCB-Antenne oder `-U` mit externer `IPEX-4`-Antenne gemäß [Board- & Antennenauswahl](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
+| 5 V USB-C BEC | Geregelter `5 V` (`>= 500 mA`) XT60-auf-USB-C-Adapter für 3S-6S LiPo-Akkus. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Kurzes USB-C-Kabel | Verbindet den `5 V`-BEC-Ausgang mit dem ESP32-C5-Pico. | [Kurzes USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo-Akku | Beliebiger XT60-Flugakku aus deiner Tasche (`650 mAh` 3S versorgt einen Timer ca. 8 Stunden). | Vorhandener Flugakku | \$0 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_wifi6_kit" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `U.FL` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
-| 5 V USB-C BEC | Regulated `5 V` (`>= 500 mA`) XT60-to-USB-C adapter for 3S-6S LiPo packs. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
-| Short USB-C Cable | Short USB-C cable connecting the `5 V` BEC output to the **`USB`** port (next to `RST`). | [Short USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
-| 3S-6S LiPo Pack | Any spare XT60 flight pack from your field bag (`650 mAh` 3S runs one timer for ~8 hours). | Spare flight pack | \$0 |
+| ESP32-C5-WIFI6-KIT | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (ungelötetes Board ohne Pins; wähle PCB-Antenne oder `-U` mit externer `U.FL`-Antenne gemäß [Board- & Antennenauswahl](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
+| 5 V USB-C BEC | Geregelter `5 V` (`>= 500 mA`) XT60-auf-USB-C-Adapter für 3S-6S LiPo-Akkus. | [SpeedyBee BEC](https://www.amazon.com/s?k=SpeedyBee+Goggles+BEC&tag=oneeyefpv-20)<br/>[XT60 USB-C BEC](https://www.amazon.com/s?k=XT60+to+USB-C+5V+adapter&tag=oneeyefpv-20) | \$8 - \$20 |
+| Kurzes USB-C-Kabel | Verbindet den `5 V`-BEC-Ausgang mit dem **`USB`**-Port (neben `RST`). | [Kurzes USB-C](https://www.amazon.com/s?k=short+usb-c+pd-cable&tag=oneeyefpv-20) | \$5 - \$9 |
+| 3S-6S LiPo-Akku | Beliebiger XT60-Flugakku aus deiner Tasche (`650 mAh` 3S versorgt einen Timer ca. 8 Stunden). | Vorhandener Flugakku | \$0 |
   {{< /board-only >}}
   {{< /tab >}}
 
-  {{< tab name="Using Power Bank" >}}
+  {{< tab name="Mit Powerbank" >}}
   {{< board-only id="xiao_c5" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| XIAO ESP32-C5 | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (includes snap-on U.FL antenna). | [Seeed Studio](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html)<br/>[Amazon](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20) | \$6.90 |
-| 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
+| XIAO ESP32-C5 | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (inkl. aufsteckbarer U.FL-Antenne). | [Seeed Studio](https://www.seeedstudio.com/Seeed-Studio-XIAO-ESP32C5-p-6609.html)<br/>[Amazon](https://www.amazon.com/s?k=Seeed+Studio+XIAO+ESP32C5&tag=oneeyefpv-20) | \$6.90 |
+| 10,000 mAh USB-C-Powerbank | Versorgt einen Timer für **50 bis 60 Stunden** pro Ladung (`37 Wh`) ohne Niedrigstrom-Abschaltung und mit **abnehmbarem USB-C-Kabel** (kein BEC oder Extrakabel nötig). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_zero" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-Zero | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless version; includes onboard ceramic antenna and `IPEX-1` socket). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
-| Optional IPEX-1 Antenna | Optional `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) FPC sticker or `SMA` pigtail for extended outdoor range (not needed for the `Ceramic` case; see [Board & Antenna Selection](../board-and-antenna-selection/)). | [IPEX-1 FPC Antenna](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$0 - \$6 |
-| 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
+| ESP32-C5-Zero | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (ungelötete Version ohne Pins; mit Keramikantenne und `IPEX-1`-Buchse). | [Waveshare](https://www.waveshare.com/esp32-c5-zero.htm)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Zero&tag=oneeyefpv-20) | \$6.99 |
+| Optionale IPEX-1-Antenne | Optionale `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) FPC-Klebeantenne oder `SMA`-Pigtail für hohe Outdoor-Reichweite (nicht nötig für das `Ceramic`-Gehäuse; siehe [Board- & Antennenauswahl](../board-and-antenna-selection/)). | [IPEX-1 FPC-Antenne](https://www.amazon.com/s?k=2.4GHz+5.8GHz+IPEX+MHF1+U.FL+FPC+internal+antenna&tag=oneeyefpv-20) | \$0 - \$6 |
+| 10,000 mAh USB-C-Powerbank | Versorgt einen Timer für **50 bis 60 Stunden** pro Ladung (`37 Wh`) ohne Niedrigstrom-Abschaltung und mit **abnehmbarem USB-C-Kabel** (kein BEC oder Extrakabel nötig). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_mini_kit" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-MINI-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
-| 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
+| ESP32-C5-MINI-KIT | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (ungelötetes Board ohne Pins; wähle PCB-Antenne oder `-U` mit externer `IPEX-4`-Antenne gemäß [Board- & Antennenauswahl](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-mini-kit.htm)<br/>[Amazon](https://www.amazon.com/dp/B0HG9WQGRP?tag=oneeyefpv-20) | \$7.99 - \$13.79 |
+| 10,000 mAh USB-C-Powerbank | Versorgt einen Timer für **50 bis 60 Stunden** pro Ladung (`37 Wh`) ohne Niedrigstrom-Abschaltung und mit **abnehmbarem USB-C-Kabel** (kein BEC oder Extrakabel nötig). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_pico" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-Pico | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `IPEX-4` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
-| 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
+| ESP32-C5-Pico | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (ungelötetes Board ohne Pins; wähle PCB-Antenne oder `-U` mit externer `IPEX-4`-Antenne gemäß [Board- & Antennenauswahl](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-pico.htm?sku=35532)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-Pico&tag=oneeyefpv-20) | \$9.99 - \$14.99 |
+| 10,000 mAh USB-C-Powerbank | Versorgt einen Timer für **50 bis 60 Stunden** pro Ladung (`37 Wh`) ohne Niedrigstrom-Abschaltung und mit **abnehmbarem USB-C-Kabel** (kein BEC oder Extrakabel nötig). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
 
   {{< board-only id="waveshare_c5_wifi6_kit" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-C5-WIFI6-KIT | Measures 5.8 GHz VTX RSSI and communicates over ESP-NOW, Bluetooth LE, 2.4 GHz Wi-Fi, or USB-C (unsoldered pinless board; choose PCB antenna or `-U` external `U.FL` antenna per [Board & Antenna Selection](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
-| 10,000 mAh USB-C Power Bank | Runs one timer for **50 to 60 hours** on a full charge (`37 Wh`) with low-current support and an **included detachable USB-C cable** plugged into the **`USB`** port (no BEC or extra cable needed). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
+| ESP32-C5-WIFI6-KIT | Misst 5.8 GHz VTX-RSSI und funkt über ESP-NOW, Bluetooth LE, 2.4 GHz WLAN oder USB-C (ungelötetes Board ohne Pins; wähle PCB-Antenne oder `-U` mit externer `U.FL`-Antenne gemäß [Board- & Antennenauswahl](../board-and-antenna-selection/)). | [Waveshare](https://www.waveshare.com/esp32-c5-wifi6-kit-n16r4.htm?sku=34455)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-C5-WIFI6-KIT&tag=oneeyefpv-20) | \$11.99 |
+| 10,000 mAh USB-C-Powerbank | Versorgt einen Timer für **50 bis 60 Stunden** pro Ladung (`37 Wh`) ohne Niedrigstrom-Abschaltung über das **abnehmbare USB-C-Kabel** am **`USB`**-Port (kein BEC oder Extrakabel nötig). | [INIU 10,000 mAh](https://www.amazon.com/dp/B0DC9PV394/?tag=oneeyefpv-20) | \$18 - \$22 |
   {{< /board-only >}}
   {{< /tab >}}
 {{< /tabs >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-| Part | Purpose | Example Source | Est. Cost |
+| Bauteil | Zweck | Bezugsquelle | Preis ca. |
 | :--- | :--- | :--- | ---: |
-| ESP32-P4-NANO-WIFI6-DB-KIT-B | Bundle with `ESP32-P4-NANO-WIFI6-DB`, snap-on `802.3af` `PoE Module (C)`, M2 standoffs, and `2.4 / 5 GHz` `IPEX-4` antenna. One PoE cable plugs directly into `RJ45`. | [Waveshare (`KIT-B`)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB+PoE&tag=oneeyefpv-20) | \$25 - \$29 |
-| 802.3af PoE Switch / Injector | Supplies wired power and `100 Mbps` Ethernet from the pilot bench over one cable. | [PoE Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch&tag=oneeyefpv-20)<br/>[PoE Injector](https://www.amazon.com/s?k=802.3af+poe+injector&tag=oneeyefpv-20) | \$15 - \$28 |
-| Cat5e or Cat6 Cable | Runs power and Ethernet between the pilot bench and the Start / Finish gate (up to `100 m`). | [Outdoor Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable&tag=oneeyefpv-20) | \$10 - \$25 |
+| ESP32-P4-NANO-WIFI6-DB-KIT-B | Set aus `ESP32-P4-NANO-WIFI6-DB`, aufsteckbarem `802.3af` `PoE Module (C)`, M2-Abstandshaltern und `2.4 / 5 GHz` `IPEX-4`-Antenne. Ein einziges PoE-Kabel wird direkt in `RJ45` gesteckt. | [Waveshare (`KIT-B`)](https://www.waveshare.com/esp32-p4-nano-wifi6-db.htm?sku=35556)<br/>[Amazon](https://www.amazon.com/s?k=Waveshare+ESP32-P4-NANO-WIFI6-DB+PoE&tag=oneeyefpv-20) | \$25 - \$29 |
+| 802.3af PoE-Switch / -Injektor | Liefert Strom und `100 Mbps`-Ethernet von der Rennleitung über ein einziges Kabel. | [PoE-Switch](https://www.amazon.com/s?k=5+port+802.3af+poe+switch&tag=oneeyefpv-20)<br/>[PoE-Injektor](https://www.amazon.com/s?k=802.3af+poe+injector&tag=oneeyefpv-20) | \$15 - \$28 |
+| Cat5e- oder Cat6-Kabel | Verbindet Rennleitung und Start-/Ziel-Gate mit Strom und Ethernet (bis zu `100 m`). | [Outdoor-Cat6](https://www.amazon.com/s?k=outdoor+cat6+ethernet+cable&tag=oneeyefpv-20) | \$10 - \$25 |
 {{< /board-only >}}
 
-<p class="doc-table-note">Amazon links are affiliate links that help support the SlapRF application development.</p>
+<p class="doc-table-note">Amazon-Links sind Affiliate-Links, die die Weiterentwicklung der SlapRF-App unterstützen.</p>
 
 {{< board-only id="xiao_c5" >}}
 > [!IMPORTANT]
-> Always power the timer through regulated `5 V` USB-C (never connect raw LiPo voltage straight to the board). One XIAO ESP32-C5 draws roughly `90 to 120 mA` at `5 V`: a `650 mAh` 3S LiPo runs a gate timer for ~8 hours, and a `10,000 mAh` (`37 Wh`) USB-C power bank runs it for **50 to 60 hours** (if using a third-party power bank that auto-sleeps on low current, enable its trickle-charge mode).
+> Versorge den Timer ausschließlich mit geregelten `5 V` über USB-C (niemals ungeregelte LiPo-Spannung direkt an die Platine anlegen). Ein XIAO ESP32-C5 zieht etwa `90 bis 120 mA` bei `5 V`: ein `650 mAh` 3S-LiPo reicht für rund 8 Stunden, eine `10,000 mAh` (`37 Wh`) USB-C-Powerbank für **50 bis 60 Stunden** (aktiviere bei Powerbanks mit Auto-Abschaltung den Erhaltungslademodus).
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
 > [!IMPORTANT]
-> Always power the timer through regulated `5 V` (`>= 500 mA`) USB-C (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-Zero draws roughly `100 mA` average with `+20 dBm` `2.4 GHz` transmit peaks up to `350 mA`, so a `10,000 mAh` power bank runs it for **50 to 60 hours** per charge.
+> Versorge den Timer ausschließlich mit geregelten `5 V` (`>= 500 mA`) über USB-C (niemals direkte LiPo-Spannung an `5V` oder `3V3` anlegen). Ein Waveshare ESP32-C5-Zero zieht im Schnitt rund `100 mA` mit `+20 dBm` `2.4 GHz`-Sendespitzen bis `350 mA`, sodass eine `10,000 mAh` Powerbank für **50 bis 60 Stunden** pro Ladung reicht.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
 > [!IMPORTANT]
-> Always power the timer through regulated `5 V` (`>= 500 mA`) USB-C (never connect raw 3S-6S LiPo voltage straight to `BAT`, `5V`, or `3V3`). One Waveshare ESP32-C5-MINI-KIT draws roughly `100 mA` average at `5 V`, so a `10,000 mAh` power bank runs it for **50 to 60 hours** per charge.
+> Versorge den Timer ausschließlich mit geregelten `5 V` (`>= 500 mA`) über USB-C (niemals direkte 3S-6S LiPo-Spannung an `BAT`, `5V` oder `3V3` anlegen). Ein Waveshare ESP32-C5-MINI-KIT zieht im Schnitt rund `100 mA` bei `5 V`, sodass eine `10,000 mAh` Powerbank für **50 bis 60 Stunden** pro Ladung reicht.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
 > [!IMPORTANT]
-> Always power the timer through regulated `5 V` (`>= 500 mA`) USB-C (never connect raw 3S-6S LiPo voltage straight to `BAT`, `VSYS`, or `3V3`). One Waveshare ESP32-C5-Pico draws roughly `100 mA` average at `5 V`, so a `10,000 mAh` power bank runs it for **50 to 60 hours** per charge.
+> Versorge den Timer ausschließlich mit geregelten `5 V` (`>= 500 mA`) über USB-C (niemals direkte 3S-6S LiPo-Spannung an `BAT`, `VSYS` oder `3V3` anlegen). Ein Waveshare ESP32-C5-Pico zieht im Schnitt rund `100 mA` bei `5 V`, sodass eine `10,000 mAh` Powerbank für **50 bis 60 Stunden** pro Ladung reicht.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 > [!IMPORTANT]
-> Always power the timer through regulated `5 V` (`>= 500 mA`) USB-C plugged into the **`USB`** port (never connect raw LiPo voltage straight to `5V` or `3V3`). One Waveshare ESP32-C5-WIFI6-KIT draws roughly `100 mA` average at `5 V`, so a `10,000 mAh` power bank runs it for **50 to 60 hours** per charge.
+> Versorge den Timer ausschließlich mit geregelten `5 V` (`>= 500 mA`) über den **`USB`**-Port per USB-C (niemals direkte LiPo-Spannung an `5V` oder `3V3` anlegen). Ein Waveshare ESP32-C5-WIFI6-KIT zieht im Schnitt rund `100 mA` bei `5 V`, sodass eine `10,000 mAh` Powerbank für **50 bis 60 Stunden** pro Ladung reicht.
 {{< /board-only >}}
 
-### Example Track Costs
+### Beispielkosten nach Streckenaufbau
 
-| Setup | Boards Needed | Field LiPo (Spare Packs) | Power Bank Included |
+| Aufbau | Benötigte Boards | Mit Feld-LiPo (vorhandene Packs) | Inkl. Powerbank |
 | :--- | :--- | ---: | ---: |
-| 1-Gate Wireless | 1 Bluetooth or Wi-Fi Hub (`H1`) | \$20 - \$36 | \$25 - \$34 |
-| 1-Gate Wired PoE | 1 `ESP32-P4-NANO-WIFI6-DB-KIT-B` | \$25 - \$29 | \$25 - \$29 |
-| 3-Gate Wireless | 1 Bluetooth or Wi-Fi Hub (`H1`) + 2 Spokes (`T1`, `T2`) | \$60 - \$108 | \$75 - \$102 |
-| 3-Gate Wired PoE | 1 `ESP32-P4-NANO-WIFI6-DB-KIT-B` PoE Hub (`H1`) + 2 wireless `ESP32-C5` Spokes (`T1`, `T2`) | \$65 - \$101 | \$75 - \$97 |
+| 1-Gate kabellos | 1 Bluetooth- oder WLAN-Hub (`H1`) | \$20 - \$36 | \$25 - \$34 |
+| 1-Gate PoE-Kabel | 1 `ESP32-P4-NANO-WIFI6-DB-KIT-B` | \$25 - \$29 | \$25 - \$29 |
+| 3-Gates kabellos | 1 Bluetooth- oder WLAN-Hub (`H1`) + 2 Spokes (`T1`, `T2`) | \$60 - \$108 | \$75 - \$102 |
+| 3-Gates PoE-Kabel | 1 `ESP32-P4-NANO-WIFI6-DB-KIT-B` PoE-Hub (`H1`) + 2 kabellose `ESP32-C5` Spokes (`T1`, `T2`) | \$65 - \$101 | \$75 - \$97 |
 
-## Hardware Assembly
+## Hardware-Zusammenbau
 
 {{< board-only id="xiao_c5" >}}
-The setup below shows how to assemble a XIAO ESP32-C5 gate timer with a `5 V` USB-C adapter and a spare LiPo pack. Enclose the board and U.FL antenna in a 3D-printed case (see [Recommended Cases](#recommended-cases)) to protect them from prop strikes, dust, and wet grass.
+Das folgende Schema zeigt den Aufbau eines XIAO ESP32-C5 Gate-Timers mit `5 V` USB-C-BEC und einem Flugakku. Setze Board und U.FL-Antenne in ein 3D-gedrucktes Gehäuse ein (siehe [Empfohlene Gehäuse](#empfohlene-gehäuse)), um sie vor Propellertreffern, Staub und feuchtem Gras zu schützen.
 
 ```mermaid
 flowchart LR
-    subgraph Power["Field Power"]
-        LiPo["<b>3S-6S LiPo Pack</b><br/>XT60 Flight Battery"]
-        BEC["<b>5V USB-C BEC</b><br/>Voltage Adapter"]
+    subgraph Power["Stromversorgung"]
+        LiPo["<b>3S-6S LiPo-Akku</b><br/>XT60-Flugakku"]
+        BEC["<b>5V USB-C BEC</b><br/>Spannungswandler"]
     end
 
-    subgraph Timer["SlapRF Gate Timer"]
-        XIAO["<b>XIAO ESP32-C5</b><br/>5.8 GHz Gate Node"]
-        Ant["<b>2.4 / 5 GHz Antenna</b><br/>Included Dual-Band"]
+    subgraph Timer["SlapRF Gate-Timer"]
+        XIAO["<b>XIAO ESP32-C5</b><br/>5.8 GHz Gate-Knoten"]
+        Ant["<b>2.4 / 5 GHz Antenne</b><br/>Mitgelieferte Dual-Band"]
     end
 
     LiPo -->|"XT60"| BEC
-    BEC -->|"Short USB-C"| XIAO
-    XIAO ---|"Snap-on U.FL"| Ant
+    BEC -->|"Kurzes USB-C"| XIAO
+    XIAO ---|"U.FL aufgesteckt"| Ant
 ```
 
 {{% steps %}}
 
-### Attach Antenna
+### Antenne aufstecken
 
-Align the included dual-band (`2.4 / 5 GHz`) U.FL antenna plug flat over the gold receptacle on the XIAO ESP32-C5 and press straight down until it clicks into place.
+Richte den Stecker der mitgelieferten Dual-Band-U.FL-Antenne (`2.4 / 5 GHz`) flach über der vergoldeten Buchse des XIAO ESP32-C5 aus und drücke ihn senkrecht nach unten, bis er hörbar einrastet.
 
-{{< themed-image light="/images/xiao-c5-antenna.jpg" dark="/images/xiao-c5-antenna-dark.jpg" alt="XIAO ESP32-C5 U.FL Antenna Socket" >}}
+{{< themed-image light="/images/xiao-c5-antenna.jpg" dark="/images/xiao-c5-antenna-dark.jpg" alt="U.FL-Antennenbuchse am XIAO ESP32-C5" >}}
 
 > [!WARNING]
-> Always snap on the U.FL antenna before applying power. Operating without the antenna reduces both 5.8 GHz VTX sensitivity and 2.4 GHz wireless range.
+> Stecke die U.FL-Antenne immer vor dem Einschalten auf. Ein Betrieb ohne Antenne verschlechtert sowohl die 5.8-GHz-Empfindlichkeit als auch die 2.4-GHz-Funkreichweite.
 
-### Flash Firmware
+### Firmware flashen
 
-Connect one XIAO ESP32-C5 at a time over USB-C to your phone (in the SlapRF Android app) or computer and flash its role using the in-app **Flasher** or the [Flashing Firmware](../flashing/) page. Mark each board (`H1`, `T1`, `T2`, `T3`) with tape or a paint pen for quick field setup.
+Schließe jeweils einen XIAO ESP32-C5 per USB-C an dein Smartphone (in der SlapRF Android-App) oder deinen Computer an und flashe die gewünschte Rolle über den integrierten **Flasher** oder die Seite [Firmware flashen](../flashing/). Beschrifte jedes Board (`H1`, `T1`, `T2`, `T3`) mit Klebeband oder Lackstift für schnellen Aufbau am Feld.
 
-### Connect Power
+### Stromversorgung anschließen
 
-Plug a 3S-6S LiPo battery into your `5 V` XT60-to-USB-C BEC and connect the short USB-C cable (or plug in a `10,000 mAh` USB-C power bank using its built-in USB-C cable). Set the timer flat on the ground centered inside the gate opening.
+Stecke einen 3S-6S LiPo-Akku an deinen `5 V` XT60-auf-USB-C-BEC und verbinde das kurze USB-C-Kabel (oder schließe eine `10,000 mAh` USB-C-Powerbank direkt über ihr Kabel an). Lege den Timer flach und mittig auf den Boden in die Gate-Öffnung.
 
 {{% /steps %}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero includes both a built-in `2.4 / 5 GHz` ceramic antenna and a gold `IPEX-1` (`U.FL`) socket selected in software when flashing. Use the onboard ceramic antenna for compact indoor builds (`Ceramic` case), or attach an external `2.4 / 5.8 GHz` `IPEX-1` FPC or `SMA` antenna (`FPC-ANT` or `SMA-ANT` case) for longer outdoor range (see [Board & Antenna Selection](../board-and-antenna-selection/)).
+Der Waveshare ESP32-C5-Zero besitzt sowohl eine integrierte `2.4 / 5 GHz`-Keramikantenne als auch eine vergoldete `IPEX-1`-Buchse (`U.FL`), die beim Flashen per Software gewählt wird. Nutze die Keramikantenne für kompakte Hallen-Timer (`Ceramic`-Gehäuse) oder stecke eine externe `2.4 / 5.8 GHz` `IPEX-1`-FPC- bzw. `SMA`-Antenne (`FPC-ANT`- oder `SMA-ANT`-Gehäuse) für hohe Reichweite im Freien auf (siehe [Board- & Antennenauswahl](../board-and-antenna-selection/)).
 
 ```mermaid
 flowchart LR
-    subgraph Power["Field Power"]
-        LiPo["<b>3S-6S LiPo Pack</b><br/>XT60 Flight Battery"]
+    subgraph Power["Stromversorgung"]
+        LiPo["<b>3S-6S LiPo-Akku</b><br/>XT60-Flugakku"]
         BEC["<b>5V USB-C BEC</b><br/>500 mA+ Adapter"]
     end
 
-    subgraph Timer["SlapRF Gate Timer"]
-        ZERO["<b>ESP32-C5-Zero</b><br/>5.8 GHz Gate Node"]
-        Ant["<b>Ceramic or IPEX-1</b><br/>Selected in Flasher"]
+    subgraph Timer["SlapRF Gate-Timer"]
+        ZERO["<b>ESP32-C5-Zero</b><br/>5.8 GHz Gate-Knoten"]
+        Ant["<b>Keramik oder IPEX-1</b><br/>Im Flasher gewählt"]
     end
 
     LiPo -->|"XT60"| BEC
-    BEC -->|"Short USB-C"| ZERO
-    ZERO ---|"Dual Antenna Path"| Ant
+    BEC -->|"Kurzes USB-C"| ZERO
+    ZERO ---|"Wählbarer Antennenpfad"| Ant
 ```
 
 {{% steps %}}
 
-### Choose Antenna Path
+### Antennenpfad wählen
 
-Leave the `IPEX-1` socket empty and select **Onboard ceramic** when flashing for the slim `Ceramic` case. If building the `FPC-ANT` or `SMA-ANT` case, press a `2.4 / 5.8 GHz` `IPEX-1` (`U.FL`) plug straight down onto the gold socket until it clicks and select **External U.FL / IPEX** when flashing.
+Lass die `IPEX-1`-Buchse für das flache `Ceramic`-Gehäuse frei und wähle beim Flashen **Integrierte Keramik**. Für das `FPC-ANT`- oder `SMA-ANT`-Gehäuse drückst du einen `2.4 / 5.8 GHz` `IPEX-1`-Stecker (`U.FL`) senkrecht auf die vergoldete Buchse, bis er einrastet, und wählst beim Flashen **Externe U.FL / IPEX**.
 
-{{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
+{{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Beide Antennenpfade am Waveshare ESP32-C5-Zero" >}}
 
 > [!IMPORTANT]
-> Match your Flasher setting to your physical antenna. Selecting **External U.FL / IPEX** switches the radio away from its onboard ceramic antenna, so never select **External U.FL / IPEX** when the `IPEX-1` socket is empty.
+> Die Einstellung im Flasher muss mit der verbauten Antenne übereinstimmen. **Externe U.FL / IPEX** schaltet das Funkmodul von der Keramikantenne weg; wähle diese Option niemals bei leerer `IPEX-1`-Buchse.
 
-### Flash Firmware
+### Firmware flashen
 
-Connect one Waveshare ESP32-C5-Zero at a time over USB-C, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_zero) page), select **Waveshare ESP32-C5-Zero** in Step 3, choose **Onboard ceramic** or **External U.FL / IPEX**, and flash its role (`H1` or `T1`-`T6`).
+Verbinde jeweils einen Waveshare ESP32-C5-Zero per USB-C, öffne den **Flasher** (oder die Seite [Firmware flashen](../flashing/?board=waveshare_c5_zero)), wähle in Schritt 3 **Waveshare ESP32-C5-Zero**, stelle **Integrierte Keramik** oder **Externe U.FL / IPEX** ein und flashe die Rolle (`H1` oder `T1`-`T6`).
 
-### Connect Power
+### Stromversorgung anschließen
 
-Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and connect the short USB-C cable to the ESP32-C5-Zero (or plug in a `10,000 mAh` USB-C power bank directly). The RGB status LED lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+Stecke einen 3S-6S LiPo-Akku an deinen `5 V` (`>= 500 mA`) XT60-auf-USB-C-BEC und verbinde das kurze USB-C-Kabel mit dem ESP32-C5-Zero (oder schließe direkt eine `10,000 mAh` USB-C-Powerbank an). Die RGB-Status-LED leuchtet bei einem bereiten Hub **dauerhaft grün** und bei einem synchronisierten Spoke **dauerhaft cyan**.
 
 {{% /steps %}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Both the standard PCB-antenna `ESP32-C5-MINI-KIT` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-MINI-KIT-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Board & Antenna Selection](../board-and-antenna-selection/) to pick the best variant for your track.
+Sowohl das Standardmodell `ESP32-C5-MINI-KIT` mit PCB-Antenne (`PCB-ANT`-Gehäuse) als auch das `-U`-Modell `ESP32-C5-MINI-KIT-U` mit externer Antenne (`FPC-ANT`- oder `SMA-ANT`-Gehäuse) nutzen dieselbe SlapRF-Firmware ohne Software-Umschaltung. Siehe [Board- & Antennenauswahl](../board-and-antenna-selection/) für die passende Variante auf deiner Strecke.
 
 ```mermaid
 flowchart LR
-    subgraph Power["Field Power"]
-        LiPo["<b>3S-6S LiPo Pack</b><br/>XT60 Flight Battery"]
+    subgraph Power["Stromversorgung"]
+        LiPo["<b>3S-6S LiPo-Akku</b><br/>XT60-Flugakku"]
         BEC["<b>5V USB-C BEC</b><br/>500 mA+ Adapter"]
     end
 
-    subgraph Timer["SlapRF Gate Timer"]
-        MINI["<b>ESP32-C5-MINI-KIT</b><br/>5.8 GHz Gate Node"]
-        Ant["<b>PCB or IPEX-4 (-U)</b><br/>2.4 / 5 GHz Antenna"]
+    subgraph Timer["SlapRF Gate-Timer"]
+        MINI["<b>ESP32-C5-MINI-KIT</b><br/>5.8 GHz Gate-Knoten"]
+        Ant["<b>PCB oder IPEX-4 (-U)</b><br/>2.4 / 5 GHz Antenne"]
     end
 
     LiPo -->|"XT60"| BEC
-    BEC -->|"Short USB-C"| MINI
-    MINI ---|"Built-in or IPEX-4"| Ant
+    BEC -->|"Kurzes USB-C"| MINI
+    MINI ---|"Integriert oder IPEX-4"| Ant
 ```
 
 {{% steps %}}
 
-### Antenna Setup
+### Antenne vorbereiten
 
-If you have the standard PCB-antenna board, no cable attachment is needed. On the `-U` model (`ESP32-C5-MINI-1U`), align the dual-band (`2.4 / 5 GHz`) `IPEX-4` (`MHF4`) antenna or `SMA` pigtail flat over the top-right module socket and press straight down until it clicks (`IPEX-4` is `1.5 mm` wide, smaller than `U.FL` / `IPEX-1`).
+Beim Standardmodell mit PCB-Antenne ist kein Antennenkabel erforderlich. Beim `-U`-Modell (`ESP32-C5-MINI-1U`) richtest du die Dual-Band-`IPEX-4`-Antenne (`MHF4`, `2.4 / 5 GHz`) oder das `SMA`-Pigtail flach über der Buchse oben rechts auf dem Modul aus und drückst den Stecker senkrecht fest, bis er einrastet (`IPEX-4` misst `1.5 mm` und ist kleiner als `U.FL` / `IPEX-1`).
 
-{{< themed-image light="/images/c5-mini-kit-antenna.jpg" dark="/images/c5-mini-kit-antenna-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT IPEX-4 Antenna Socket" >}}
+{{< themed-image light="/images/c5-mini-kit-antenna.jpg" dark="/images/c5-mini-kit-antenna-dark.jpg" alt="IPEX-4-Antennenbuchse am Waveshare ESP32-C5-MINI-KIT" >}}
 
-### Flash Firmware
+### Firmware flashen
 
-Connect one Waveshare ESP32-C5-MINI-KIT at a time over USB-C, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_mini_kit) page), leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-MINI-KIT**), and flash its role (`H1` or `T1`-`T6`).
+Verbinde jeweils ein Waveshare ESP32-C5-MINI-KIT per USB-C, öffne den **Flasher** (oder die Seite [Firmware flashen](../flashing/?board=waveshare_c5_mini_kit)), lass **C5 Board** auf **Automatisch erkennen** (oder wähle **Waveshare ESP32-C5-MINI-KIT**) und flashe die Rolle (`H1` oder `T1`-`T6`).
 
-### Connect Power
+### Stromversorgung anschließen
 
-Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and connect the short USB-C cable to the ESP32-C5-MINI-KIT (or plug in a `10,000 mAh` USB-C power bank directly). The `RGB` status LED (left side above `RESET`) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+Stecke einen 3S-6S LiPo-Akku an deinen `5 V` (`>= 500 mA`) XT60-auf-USB-C-BEC und verbinde das kurze USB-C-Kabel mit dem ESP32-C5-MINI-KIT (oder schließe direkt eine `10,000 mAh` USB-C-Powerbank an). Die `RGB`-Status-LED (links über `RESET`) leuchtet bei einem bereiten Hub **dauerhaft grün** und bei einem synchronisierten Spoke **dauerhaft cyan**.
 
 {{% /steps %}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Both the standard PCB-antenna `ESP32-C5-Pico` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-Pico-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Board & Antenna Selection](../board-and-antenna-selection/) to pick the best variant for your track.
+Sowohl das Standardmodell `ESP32-C5-Pico` mit PCB-Antenne (`PCB-ANT`-Gehäuse) als auch das `-U`-Modell `ESP32-C5-Pico-U` mit externer Antenne (`FPC-ANT`- oder `SMA-ANT`-Gehäuse) nutzen dieselbe SlapRF-Firmware ohne Software-Umschaltung. Siehe [Board- & Antennenauswahl](../board-and-antenna-selection/) für die passende Variante auf deiner Strecke.
 
 ```mermaid
 flowchart LR
-    subgraph Power["Field Power"]
-        LiPo["<b>3S-6S LiPo Pack</b><br/>XT60 Flight Battery"]
+    subgraph Power["Stromversorgung"]
+        LiPo["<b>3S-6S LiPo-Akku</b><br/>XT60-Flugakku"]
         BEC["<b>5V USB-C BEC</b><br/>500 mA+ Adapter"]
     end
 
-    subgraph Timer["SlapRF Gate Timer"]
-        PICO["<b>ESP32-C5-Pico</b><br/>5.8 GHz Gate Node"]
-        Ant["<b>PCB or IPEX-4 (-U)</b><br/>2.4 / 5 GHz Antenna"]
+    subgraph Timer["SlapRF Gate-Timer"]
+        PICO["<b>ESP32-C5-Pico</b><br/>5.8 GHz Gate-Knoten"]
+        Ant["<b>PCB oder IPEX-4 (-U)</b><br/>2.4 / 5 GHz Antenne"]
     end
 
     LiPo -->|"XT60"| BEC
-    BEC -->|"Short USB-C"| PICO
-    PICO ---|"Built-in or IPEX-4"| Ant
+    BEC -->|"Kurzes USB-C"| PICO
+    PICO ---|"Integriert oder IPEX-4"| Ant
 ```
 
 {{% steps %}}
 
-### Antenna Setup
+### Antenne vorbereiten
 
-If you have the standard PCB-antenna board, no cable attachment is needed. On the `-U` model (`ESP32-C5-MINI-1U`), align the dual-band (`2.4 / 5 GHz`) `IPEX-4` (`MHF4`) antenna or `SMA` pigtail flat over the top-right module socket and press straight down until it clicks (`IPEX-4` is `1.5 mm` wide, smaller than `U.FL` / `IPEX-1`).
+Beim Standardmodell mit PCB-Antenne ist kein Antennenkabel erforderlich. Beim `-U`-Modell (`ESP32-C5-MINI-1U`) richtest du die Dual-Band-`IPEX-4`-Antenne (`MHF4`, `2.4 / 5 GHz`) oder das `SMA`-Pigtail flach über der Buchse oben rechts auf dem Modul aus und drückst den Stecker senkrecht fest, bis er einrastet (`IPEX-4` misst `1.5 mm` und ist kleiner als `U.FL` / `IPEX-1`).
 
-{{< themed-image light="/images/c5-pico-antenna.jpg" dark="/images/c5-pico-antenna-dark.jpg" alt="Waveshare ESP32-C5-Pico IPEX-4 Antenna Socket" >}}
+{{< themed-image light="/images/c5-pico-antenna.jpg" dark="/images/c5-pico-antenna-dark.jpg" alt="IPEX-4-Antennenbuchse am Waveshare ESP32-C5-Pico" >}}
 
-### Flash Firmware
+### Firmware flashen
 
-Connect one Waveshare ESP32-C5-Pico at a time over USB-C, open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_pico) page), leave **C5 Board** on **Auto-detect** (or click **Detect** / select **Waveshare ESP32-C5-Pico**), and flash its role (`H1` or `T1`-`T6`).
+Verbinde jeweils einen Waveshare ESP32-C5-Pico per USB-C, öffne den **Flasher** (oder die Seite [Firmware flashen](../flashing/?board=waveshare_c5_pico)), lass **C5 Board** auf **Automatisch erkennen** (oder wähle **Waveshare ESP32-C5-Pico**) und flashe die Rolle (`H1` oder `T1`-`T6`).
 
-### Connect Power
+### Stromversorgung anschließen
 
-Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and connect the short USB-C cable to the ESP32-C5-Pico (or plug in a `10,000 mAh` USB-C power bank directly). The centered `RGB` status LED (above the USB-C port) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+Stecke einen 3S-6S LiPo-Akku an deinen `5 V` (`>= 500 mA`) XT60-auf-USB-C-BEC und verbinde das kurze USB-C-Kabel mit dem ESP32-C5-Pico (oder schließe direkt eine `10,000 mAh` USB-C-Powerbank an). Die mittige `RGB`-Status-LED (über dem USB-C-Port) leuchtet bei einem bereiten Hub **dauerhaft grün** und bei einem synchronisierten Spoke **dauerhaft cyan**.
 
 {{% /steps %}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Both the standard PCB-antenna `ESP32-C5-WIFI6-KIT` (`PCB-ANT` case) and the `-U` external-antenna `ESP32-C5-WIFI6-KIT-N32R8-U` (`FPC-ANT` or `SMA-ANT` case) run the same SlapRF firmware with no software antenna switch. See [Board & Antenna Selection](../board-and-antenna-selection/) to pick the best variant for your track.
+Sowohl das Standardmodell `ESP32-C5-WIFI6-KIT` mit PCB-Antenne (`PCB-ANT`-Gehäuse) als auch das `-U`-Modell `ESP32-C5-WIFI6-KIT-N32R8-U` mit externer Antenne (`FPC-ANT`- oder `SMA-ANT`-Gehäuse) nutzen dieselbe SlapRF-Firmware ohne Software-Umschaltung. Siehe [Board- & Antennenauswahl](../board-and-antenna-selection/) für die passende Variante auf deiner Strecke.
 
 ```mermaid
 flowchart LR
-    subgraph Power["Field Power"]
-        LiPo["<b>3S-6S LiPo Pack</b><br/>XT60 Flight Battery"]
+    subgraph Power["Stromversorgung"]
+        LiPo["<b>3S-6S LiPo-Akku</b><br/>XT60-Flugakku"]
         BEC["<b>5V USB-C BEC</b><br/>500 mA+ Adapter"]
     end
 
-    subgraph Timer["SlapRF Gate Timer"]
-        KIT["<b>ESP32-C5-WIFI6-KIT</b><br/>5.8 GHz Gate Node"]
-        Ant["<b>PCB or U.FL (-U)</b><br/>2.4 / 5 GHz Antenna"]
+    subgraph Timer["SlapRF Gate-Timer"]
+        KIT["<b>ESP32-C5-WIFI6-KIT</b><br/>5.8 GHz Gate-Knoten"]
+        Ant["<b>PCB oder U.FL (-U)</b><br/>2.4 / 5 GHz Antenne"]
     end
 
     LiPo -->|"XT60"| BEC
-    BEC -->|"Short USB-C (USB Port)"| KIT
-    KIT ---|"Built-in or U.FL"| Ant
+    BEC -->|"Kurzes USB-C (USB-Port)"| KIT
+    KIT ---|"Integriert oder U.FL"| Ant
 ```
 
 {{% steps %}}
 
-### Antenna Setup & Check USB Port
+### Antenne aufstecken & USB-Port prüfen
 
-If you have the standard `WROOM-1` PCB-antenna board, no cable attachment is needed. On the `-U` model (`ESP32-C5-WROOM-1U`), align the dual-band (`2.4 / 5 GHz`) `U.FL` antenna or `SMA` pigtail flat over the gold `ANT1` socket and press straight down until it clicks. Always plug USB-C cables into the port labeled **`USB`** (next to **`RST`**), not `UART`.
+Beim Standardmodell `WROOM-1` mit PCB-Antenne wird kein Antennenkabel benötigt. Beim `-U`-Modell (`ESP32-C5-WROOM-1U`) richtest du die Dual-Band-`U.FL`-Antenne (`2.4 / 5 GHz`) oder das `SMA`-Pigtail flach über der vergoldeten Buchse `ANT1` aus und drückst den Stecker senkrecht fest, bis er einrastet. Stecke USB-C-Kabel immer in den Port **`USB`** (neben **`RST`**), nicht in `UART`.
 
-{{< themed-image light="/images/c5-wifi6-kit-antenna.jpg" dark="/images/c5-wifi6-kit-antenna-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT U.FL Antenna Socket" >}}
+{{< themed-image light="/images/c5-wifi6-kit-antenna.jpg" dark="/images/c5-wifi6-kit-antenna-dark.jpg" alt="U.FL-Antennenbuchse am Waveshare ESP32-C5-WIFI6-KIT" >}}
 
-### Flash Firmware
+### Firmware flashen
 
-Connect one Waveshare ESP32-C5-WIFI6-KIT at a time via its **`USB`** port (next to **`RST`**), open **Flasher** (or the [Flashing Firmware](../flashing/?board=waveshare_c5_wifi6_kit) page), confirm **Waveshare ESP32-C5-WIFI6-KIT** is selected in Step 3, and flash its role (`H1` or `T1`-`T6`).
+Verbinde jeweils ein Waveshare ESP32-C5-WIFI6-KIT über seinen **`USB`**-Port (neben **`RST`**), öffne den **Flasher** (oder die Seite [Firmware flashen](../flashing/?board=waveshare_c5_wifi6_kit)), prüfe in Schritt 3 die Auswahl **Waveshare ESP32-C5-WIFI6-KIT** und flashe die Rolle (`H1` oder `T1`-`T6`).
 
-### Connect Power
+### Stromversorgung anschließen
 
-Plug a 3S-6S LiPo battery into your `5 V` (`>= 500 mA`) XT60-to-USB-C BEC and connect the short USB-C cable to the **`USB`** port (next to **`RST`**) on the ESP32-C5-WIFI6-KIT (or plug a `10,000 mAh` USB-C power bank into the **`USB`** port). The middle RGB LED (between the two USB-C ports) lights **solid green** on a ready Hub or **solid cyan** on a synced Spoke.
+Stecke einen 3S-6S LiPo-Akku an deinen `5 V` (`>= 500 mA`) XT60-auf-USB-C-BEC und verbinde das kurze USB-C-Kabel mit dem **`USB`**-Port (neben **`RST`**) des ESP32-C5-WIFI6-KIT (oder stecke dort direkt eine `10,000 mAh` USB-C-Powerbank ein). Die mittlere RGB-LED (zwischen beiden USB-C-Ports) leuchtet bei einem bereiten Hub **dauerhaft grün** und bei einem synchronisierten Spoke **dauerhaft cyan**.
 
 {{% /steps %}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Go to [PoE Ethernet](../poe-ethernet/#setup) for antenna, PoE module, firmware flashing, and network setup steps.
+Folge der Anleitung unter [PoE-Ethernet](../poe-ethernet/#einrichtung) für Antennenmontage, PoE-Modul, Firmware-Flashen und Netzwerkeinrichtung.
 {{< /board-only >}}
 
-## Recommended Cases
+## Empfohlene Gehäuse
 
 {{< board-only id="xiao_c5" >}}
-Go to [3D Printed Cases](../3d-printed-cases/?board=xiao_c5) to view and download the cases available for this board.
+Öffne [3D-gedruckte Gehäuse](../3d-printed-cases/?board=xiao_c5), um die passenden Gehäuse für dieses Board anzusehen und herunterzuladen.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_zero) to view and download the cases available for this board.
+Öffne [3D-gedruckte Gehäuse](../3d-printed-cases/?board=waveshare_c5_zero), um die passenden Gehäuse für dieses Board anzusehen und herunterzuladen.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_mini_kit) to view and download the cases available for this board.
+Öffne [3D-gedruckte Gehäuse](../3d-printed-cases/?board=waveshare_c5_mini_kit), um die passenden Gehäuse für dieses Board anzusehen und herunterzuladen.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_pico) to view and download the cases available for this board.
+Öffne [3D-gedruckte Gehäuse](../3d-printed-cases/?board=waveshare_c5_pico), um die passenden Gehäuse für dieses Board anzusehen und herunterzuladen.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_c5_wifi6_kit) to view and download the cases available for this board.
+Öffne [3D-gedruckte Gehäuse](../3d-printed-cases/?board=waveshare_c5_wifi6_kit), um die passenden Gehäuse für dieses Board anzusehen und herunterzuladen.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Go to [3D Printed Cases](../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db) to view and download the cases available for this board.
+Öffne [3D-gedruckte Gehäuse](../3d-printed-cases/?board=waveshare_p4_nano_wifi6_db), um die passenden Gehäuse für dieses Board anzusehen und herunterzuladen.
 {{< /board-only >}}
 
-## Track Placement
+## Platzierung auf der Strecke
 
-Center each gate timer on the ground at the base of its gate with the antenna facing upward toward the flight path. Keep pilot pits and powered VTX benches at least 5 to 10 meters away from active gates so parked quads do not hold channel RSSI elevated.
+Lege jeden Gate-Timer mittig am Boden unter das jeweilige Gate, sodass die Antenne nach oben zur Flugbahn zeigt. Halte das Pilotendepot und Tische mit eingeschalteten VTX mindestens 5 bis 10 Meter von aktiven Gates entfernt, damit abgestellte Quads das Kanal-RSSI nicht dauerhaft anheben.
 
-On tight technical tracks where an adjacent lane passes right beside a gate, placing the timer inside a shallow open-top metal cup or foil-lined tray shields side-lobe RF energy so only direct overhead passes register a peak.
+Verläuft auf engen technischen Kursen eine Nachbarspur dicht neben einem Gate, schirmt eine flache, oben offene Metallschale oder eine mit Alufolie ausgekleidete Wanne seitliche HF-Energie ab, sodass nur direkte Überflüge einen Spitzenwert auslösen.

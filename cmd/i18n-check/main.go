@@ -17,7 +17,7 @@ import (
 func main() {
 	webDir := flag.String("web", "./web", "Path to web directory containing i18n/*.yaml")
 	docsDir := flag.String("docs", "./docs-site", "Path to Hugo docs-site directory")
-	langsFlag := flag.String("langs", "en,es", "Comma-separated required language codes for docs parity")
+	langsFlag := flag.String("langs", "", "Comma-separated required language codes for docs parity (defaults to all discovered web locales)")
 	syncGen := flag.Bool("sync", true, "Regenerate web/src/i18n/generated_en.ts from web/i18n/en.yaml")
 	emitOut := flag.String("emit-out", "", "Optional directory to emit compiled <lang>.json payloads")
 	flag.Parse()
@@ -44,10 +44,15 @@ func main() {
 		log.Printf("[i18n-check] Emitted compiled locale bundles (%s) -> %s", strings.Join(written, ", "), *emitOut)
 	}
 
+	locales, _ := i18ncatalog.DiscoverLocales(i18nDir)
 	var reqLangs []string
-	for _, raw := range strings.Split(*langsFlag, ",") {
-		if v := strings.TrimSpace(raw); v != "" {
-			reqLangs = append(reqLangs, v)
+	if strings.TrimSpace(*langsFlag) == "" {
+		reqLangs = locales
+	} else {
+		for _, raw := range strings.Split(*langsFlag, ",") {
+			if v := strings.TrimSpace(raw); v != "" {
+				reqLangs = append(reqLangs, v)
+			}
 		}
 	}
 	if err := i18ncatalog.ValidateDocsParity(*docsDir, reqLangs); err != nil {
@@ -55,7 +60,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	locales, _ := i18ncatalog.DiscoverLocales(i18nDir)
 	enCat, _ := i18ncatalog.LoadLocale(i18nDir, "en")
 	log.Printf("[i18n-check] OK: %d locales (%s), %d keys verified.", len(locales), strings.Join(locales, ", "), len(enCat.Entries))
 }

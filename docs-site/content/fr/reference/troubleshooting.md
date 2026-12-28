@@ -1,183 +1,183 @@
 ---
-title: Troubleshooting
-description: "Quick diagnostics and fixes for USB firmware flashing, 2.4 GHz wireless Spoke links, power banks, and 5.8 GHz gate crossing detection."
+title: Dépannage
+description: "Diagnostics rapides et correctifs pour le flash USB du firmware, les liaisons sans fil Spoke 2.4 GHz, les batteries externes et la détection de passage 5.8 GHz."
 weight: 3
 ---
 
-Quick diagnostics and fixes for USB flashing, wireless connectivity, power supplies, and gate detection.
+Diagnostics rapides et correctifs pour le flash USB, la connectivité sans fil, l'alimentation électrique et la détection de porte.
 
 {{< board-selector >}}
 
-## USB & Flashing
+## USB et flash
 
-### USB Port Missing
+### Port USB introuvable
 
-If your `ESP32-C5` board does not appear in the browser serial port chooser:
+Si votre carte `ESP32-C5` n'apparaît pas dans le sélecteur de port série du navigateur :
 
-1. Swap to a known USB-C data cable (many bundled cables are charge-only with no data wires).
-2. Plug directly into your Android phone (using the SlapRF app) or a computer USB port rather than an unpowered hub or dock (use desktop Chrome, Edge, or Opera if flashing from a web browser).
-3. On Linux, confirm your user is in the `dialout` or `uucp` group so `/dev/ttyACM0` can be opened.
-4. If a board is unresponsive, hold the tiny `BOOT` button (`B`) while plugging in USB-C, release `BOOT`, and click **Flash to USB**:
+1. Essayez un câble USB-C de données vérifié (beaucoup de câbles fournis ne servent qu'à la charge sans lignes de données).
+2. Branchez la carte directement sur votre téléphone Android (avec l'application SlapRF) ou sur un port USB d'ordinateur plutôt que sur un hub ou une station non alimentée (utilisez Chrome, Edge ou Opera sur ordinateur pour flasher depuis un navigateur).
+3. Sous Linux, vérifiez que votre utilisateur appartient au groupe `dialout` ou `uucp` afin de pouvoir ouvrir `/dev/ttyACM0`.
+4. Si une carte ne répond pas, maintenez le petit bouton `BOOT` (`B`) enfoncé tout en branchant le câble USB-C, relâchez `BOOT`, puis cliquez sur **Flasher via USB** :
 
 {{< board-only id="xiao_c5" >}}
-{{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" >}}
+{{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Emplacement du bouton BOOT sur Seeed Studio XIAO ESP32-C5" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-{{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" >}}
+{{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Emplacement du bouton BOOT sur Waveshare ESP32-C5-Zero" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-{{< themed-image light="/images/c5-mini-kit-boot.jpg" dark="/images/c5-mini-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT BOOT Button Location" >}}
+{{< themed-image light="/images/c5-mini-kit-boot.jpg" dark="/images/c5-mini-kit-boot-dark.jpg" alt="Emplacement du bouton BOOT sur Waveshare ESP32-C5-MINI-KIT" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-{{< themed-image light="/images/c5-pico-boot.jpg" dark="/images/c5-pico-boot-dark.jpg" alt="Waveshare ESP32-C5-Pico BOOT Button Location" >}}
+{{< themed-image light="/images/c5-pico-boot.jpg" dark="/images/c5-pico-boot-dark.jpg" alt="Emplacement du bouton BOOT sur Waveshare ESP32-C5-Pico" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 > [!IMPORTANT]
-> On the Waveshare ESP32-C5-WIFI6-KIT, make sure your USB-C cable is plugged into the port labeled **`USB`** (next to **`RST`**), not the `UART` port next to `BOOT`. SlapRF flashes and streams over the native `USB` port (`303A:1001`).
+> Sur la Waveshare ESP32-C5-WIFI6-KIT, branchez le câble USB-C sur le port marqué **`USB`** (à côté de **`RST`**), et non sur le port `UART` situé près de `BOOT`. SlapRF flashe et transmet les données sur le port `USB` natif (`303A:1001`).
 
-{{< themed-image light="/images/c5-wifi6-kit-boot.jpg" dark="/images/c5-wifi6-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT BOOT Button Location" >}}
+{{< themed-image light="/images/c5-wifi6-kit-boot.jpg" dark="/images/c5-wifi6-kit-boot-dark.jpg" alt="Emplacement du bouton BOOT sur Waveshare ESP32-C5-WIFI6-KIT" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
 > [!IMPORTANT]
-> Plug your USB-C data cable into the top **USB-C** port (`USB & Power`, `USB Single Serial`), not the lower USB-A host port. After flashing finishes, keep USB-C connected for `10 to 15 seconds` so the board completes its onboard `ESP32-C5` coprocessor update.
+> Branchez votre câble USB-C de données sur le port **USB-C** supérieur (`USB & Power`, `USB Single Serial`), et non sur le port hôte USB-A inférieur. Une fois le flash terminé, laissez le câble USB-C branché pendant `10 à 15 secondes` afin que la carte termine la mise à jour de son coprocesseur `ESP32-C5` intégré.
 
-{{< themed-image light="/images/p4-nano-wifi6-db-boot.jpg" dark="/images/p4-nano-wifi6-db-boot-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB BOOT Button Location" >}}
+{{< themed-image light="/images/p4-nano-wifi6-db-boot.jpg" dark="/images/p4-nano-wifi6-db-boot-dark.jpg" alt="Emplacement du bouton BOOT sur Waveshare ESP32-P4-NANO-WIFI6-DB" >}}
 {{< /board-only >}}
 
-### Interrupted Flash
+### Flash interrompu
 
-If flashing halts partway through or boards reset randomly on USB, unplug any extra XIAO boards so only one board is connected at a time. Multiple ESP32-C5 radios calibrating on 2.4 GHz simultaneously can droop a shared laptop `5 V` rail.
+Si le flash s'arrête en cours de route ou si les cartes redémarrent de façon aléatoire en USB, débranchez toute autre carte XIAO afin de n'en connecter qu'une seule à la fois. Le calibrage simultané en `2.4 GHz` de plusieurs radios ESP32-C5 peut faire chuter le rail `5 V` partagé d'un ordinateur portable.
 
-## Wireless Hubs & Spokes
+## Hubs et Spokes sans fil
 
-### Bluetooth Hub Not Found
+### Hub Bluetooth introuvable
 
-If your phone or laptop does not discover the Bluetooth Hub in **Network**:
+Si votre téléphone ou ordinateur ne détecte pas le Hub Bluetooth dans **Réseau** :
 
-1. Verify the board was flashed as a **Bluetooth Hub** and shows either Pairing Mode (fast yellow double-blink or `2 Hz` blue blink) or Waiting for Link (`1 Hz` slow blink).
-2. Open **Network** and confirm the **Timing system** dropdown is set to **SlapRF (Bluetooth)** (if another timer is active, click **Disconnect** first to unlock the dropdown).
-3. Disconnect any other phone or browser tab already linked to the Hub (BLE advertising pauses while an active host is connected). To switch the Hub to a new phone, computer, or Raspberry Pi, click **Forget Device** in **Network** while connected on the old device, or hold `BOOT` on the Hub for `3.0 s` until the rapid LED burst clears the previous bond.
-4. On Linux, SlapRF powers on the default BlueZ adapter automatically. If your host has more than one Bluetooth controller, run `bluetoothctl list` and set `SLAPRF_BLE_ADAPTER=hci1` (or your active adapter name) if needed.
+1. Vérifiez que la carte a bien été flashée en **Hub Bluetooth** et qu'elle affiche le mode appairage (double clignotement jaune rapide ou clignotement bleu `2 Hz`) ou l'attente de liaison (clignotement lent `1 Hz`).
+2. Ouvrez **Réseau** et vérifiez que le menu **Système de chronométrage** est réglé sur **SlapRF (Bluetooth)** (si un autre timer est actif, cliquez d'abord sur **Déconnecter** pour déverrouiller le menu).
+3. Déconnectez tout autre téléphone ou onglet de navigateur déjà relié au Hub (la diffusion BLE s'interrompt tant qu'un hôte actif est connecté). Pour associer le Hub à un nouveau téléphone, ordinateur ou Raspberry Pi, cliquez sur **Oublier l'appareil** dans **Réseau** depuis l'ancien appareil connecté, ou maintenez `BOOT` sur le Hub pendant `3.0 s` jusqu'à la rafale rapide de la LED qui efface la liaison précédente.
+4. Sous Linux, SlapRF active automatiquement l'adaptateur BlueZ par défaut. Si votre machine possède plusieurs contrôleurs Bluetooth, exécutez `bluetoothctl list` et définissez `SLAPRF_BLE_ADAPTER=hci1` (ou le nom de l'adaptateur actif) si nécessaire.
 
-### Wi-Fi Hub Not Found
+### Hub Wi-Fi introuvable
 
-If **Connect** or **Discover** in **Network** does not find your Wi-Fi Hub:
+Si **Connecter** ou **Découvrir** dans **Réseau** ne trouve pas votre Hub Wi-Fi :
 
-1. Verify the Hub was flashed with **Create Hotspot** or **Join Wi-Fi Network** in **Flasher**, and that **Timing system** in **Network** is set to **`SlapRF (Wi-Fi)`**.
-2. In **Create Hotspot** mode, open your device's Wi-Fi settings, join the Hub's `2.4 GHz` hotspot (`SlapRF-H1-xxxx` or your custom name), and click **Connect**.
-3. In **Join Wi-Fi Network** mode, confirm the router broadcasts `2.4 GHz` Wi-Fi with client isolation turned off, join that same network on your device, and click **Discover**.
-4. Disconnect any other phone, tablet, or laptop already connected to the Hub. A Wi-Fi Hub allows only one active host connection at a time.
+1. Vérifiez que le Hub a été flashé en mode **Créer un point d'accès** ou **Rejoindre un réseau Wi-Fi** dans le **Flasheur**, et que **Système de chronométrage** dans **Réseau** est réglé sur **`SlapRF (Wi-Fi)`**.
+2. En mode **Créer un point d'accès**, ouvrez les réglages Wi-Fi de votre appareil, connectez-vous au point d'accès `2.4 GHz` du Hub (`SlapRF-H1-xxxx` ou votre nom personnalisé), puis cliquez sur **Connecter**.
+3. En mode **Rejoindre un réseau Wi-Fi**, vérifiez que le routeur diffuse un réseau Wi-Fi `2.4 GHz` sans isolation des clients, connectez votre appareil à ce même réseau et cliquez sur **Découvrir**.
+4. Déconnectez tout autre téléphone, tablette ou ordinateur déjà relié au Hub. Un Hub Wi-Fi n'accepte qu'une seule connexion hôte active à la fois.
 
-### Raspberry Pi Bluetooth Fails to Connect or Drops
+### Connexion Bluetooth impossible ou instable sur Raspberry Pi
 
-On Raspberry Pi 4, `2.4 GHz` Wi-Fi and Bluetooth LE share a single radio and PCB antenna. Both `2.4 GHz` Wi-Fi traffic and close-range RF overload can block Bluetooth Hub connections:
+Sur Raspberry Pi 4, le Wi-Fi `2.4 GHz` et le Bluetooth LE partagent la même puce radio et la même antenne PCB. Le trafic Wi-Fi `2.4 GHz` ainsi que la saturation RF à très courte distance peuvent bloquer la liaison au Hub Bluetooth :
 
-1. **Do not use `2.4 GHz` Wi-Fi on the Raspberry Pi.** Connect the Pi to **`5 GHz` Wi-Fi or wired Ethernet** and disable `2.4 GHz` Wi-Fi autoconnect so browser traffic does not interrupt Bluetooth:
+1. **N'utilisez pas le Wi-Fi `2.4 GHz` sur le Raspberry Pi.** Connectez le Pi en **Wi-Fi `5 GHz` ou Ethernet filaire** et désactivez la reconnexion automatique au Wi-Fi `2.4 GHz` afin que le trafic réseau n'interrompe pas le Bluetooth :
    ```bash
-   # Check active Wi-Fi frequency (~5xxx MHz = 5 GHz, ~24xx MHz = 2.4 GHz)
+   # Vérifier la fréquence Wi-Fi active (~5xxx MHz = 5 GHz, ~24xx MHz = 2.4 GHz)
    nmcli -f IN-USE,SSID,CHAN,FREQ dev wifi
-   # Disable autoconnect on a 2.4 GHz network profile
+   # Désactiver la connexion auto sur un profil Wi-Fi 2.4 GHz
    sudo nmcli connection modify "<2.4GHz-SSID>" connection.autoconnect no
    ```
-   If only `2.4 GHz` Wi-Fi is available at your track, re-flash the Hub in **USB cable** mode and connect it to the Raspberry Pi with a USB-C data cable instead.
-2. **Keep `30 cm` to `1 m` between the Hub and the Raspberry Pi.** Placing the timer antenna right next to the Raspberry Pi saturates its `2.4 GHz` receiver and drops Bluetooth handshakes.
-3. **Use a dedicated `5 V / 3 A` USB-C power supply.** Do not power both a Raspberry Pi and gate timers from the same USB hub.
+   Si seul un réseau Wi-Fi `2.4 GHz` est disponible sur votre terrain, reflashez le Hub en mode **Câble USB** et reliez-le au Raspberry Pi avec un câble USB-C de données.
+2. **Gardez `30 cm` à `1 m` d'écart entre le Hub et le Raspberry Pi.** Poser l'antenne du timer contre le Raspberry Pi sature son récepteur `2.4 GHz` et fait échouer la connexion Bluetooth.
+3. **Utilisez une alimentation USB-C dédiée de `5 V / 3 A`.** N'alimentez pas simultanément un Raspberry Pi et des timers de porte sur le même hub USB.
 
-### Spoke Stays Offline
+### Spoke bloqué hors ligne
 
-If a Spoke blinks slowly at `1 Hz` and stays offline in **Network**:
+Si un Spoke clignote lentement à `1 Hz` et reste hors ligne dans **Réseau** :
 
-1. Power on the Hub first and verify it is online.
-2. Re-flash the Hub and all Spokes from the same SlapRF release so their wireless protocol matches.
-3. Check the antenna setup on both boards and verify that no two Spokes share the same slot ID:
+1. Allumez d'abord le Hub et vérifiez qu'il est bien en ligne.
+2. Reflashez le Hub et tous les Spokes à partir de la même version de SlapRF afin que leur protocole sans fil corresponde.
+3. Vérifiez le branchement d'antenne sur chaque carte et assurez-vous qu'aucun doublon d'identifiant Spoke (`T1` à `T6`) n'est présent :
 
 {{< board-only id="xiao_c5" >}}
-{{< themed-image light="/images/xiao-c5-antenna.jpg" dark="/images/xiao-c5-antenna-dark.jpg" alt="XIAO ESP32-C5 U.FL Antenna Socket" >}}
+{{< themed-image light="/images/xiao-c5-antenna.jpg" dark="/images/xiao-c5-antenna-dark.jpg" alt="Connecteur d'antenne U.FL sur XIAO ESP32-C5" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
 > [!IMPORTANT]
-> On the Waveshare ESP32-C5-Zero, confirm that **5.8 GHz antenna** in **Flasher** matches your board: use **Onboard ceramic** when the `IPEX-1` socket is empty, or **External U.FL / IPEX** only when an external antenna is snapped onto `IPEX-1`.
+> Sur la Waveshare ESP32-C5-Zero, vérifiez que le réglage **Antenne 5.8 GHz** dans le **Flasheur** correspond à votre montage : choisissez **Céramique intégrée** lorsque le connecteur `IPEX-1` est libre, ou **Externe U.FL / IPEX** uniquement lorsqu'une antenne externe est clipsée sur `IPEX-1`.
 
-{{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Waveshare ESP32-C5-Zero Dual Antenna Paths" >}}
+{{< themed-image light="/images/c5-zero-antenna.jpg" dark="/images/c5-zero-antenna-dark.jpg" alt="Double chemin d'antenne sur Waveshare ESP32-C5-Zero" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
 > [!IMPORTANT]
-> If you have the `-U` external-antenna version of the Waveshare ESP32-C5-MINI-KIT (`ESP32-C5-MINI-KIT-U`), verify that the dual-band `IPEX-4` (`MHF4`) antenna is clicked onto the module socket.
+> Si vous utilisez la variante `-U` à antenne externe de la Waveshare ESP32-C5-MINI-KIT (`ESP32-C5-MINI-KIT-U`), vérifiez que l'antenne bibande `IPEX-4` (`MHF4`) est bien clipsée sur le connecteur du module.
 
-{{< themed-image light="/images/c5-mini-kit-antenna.jpg" dark="/images/c5-mini-kit-antenna-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT IPEX-4 Antenna Socket" >}}
+{{< themed-image light="/images/c5-mini-kit-antenna.jpg" dark="/images/c5-mini-kit-antenna-dark.jpg" alt="Connecteur d'antenne IPEX-4 sur Waveshare ESP32-C5-MINI-KIT" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
 > [!IMPORTANT]
-> If you have the `-U` external-antenna version of the Waveshare ESP32-C5-Pico (`ESP32-C5-Pico-U`), verify that the dual-band `IPEX-4` (`MHF4`) antenna is clicked onto the module socket.
+> Si vous utilisez la variante `-U` à antenne externe de la Waveshare ESP32-C5-Pico (`ESP32-C5-Pico-U`), vérifiez que l'antenne bibande `IPEX-4` (`MHF4`) est bien clipsée sur le connecteur du module.
 
-{{< themed-image light="/images/c5-pico-antenna.jpg" dark="/images/c5-pico-antenna-dark.jpg" alt="Waveshare ESP32-C5-Pico IPEX-4 Antenna Socket" >}}
+{{< themed-image light="/images/c5-pico-antenna.jpg" dark="/images/c5-pico-antenna-dark.jpg" alt="Connecteur d'antenne IPEX-4 sur Waveshare ESP32-C5-Pico" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
 > [!IMPORTANT]
-> If you have the `-U` or `-UM` external-antenna version of the Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1U`), verify that the dual-band `U.FL` antenna is clicked onto the module socket. Standard `WROOM-1` boards use the built-in PCB antenna with no external cable needed.
+> Si vous utilisez la variante `-U` ou `-UM` à antenne externe de la Waveshare ESP32-C5-WIFI6-KIT (`ESP32-C5-WROOM-1U`), vérifiez que l'antenne bibande `U.FL` est clipsée sur le module. Les cartes `WROOM-1` standard utilisent l'antenne PCB intégrée sans câble externe.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
 > [!IMPORTANT]
-> Verify that the included dual-band `2.4 / 5 GHz` `IPEX-4` (`MHF4`) antenna is clicked firmly onto the onboard `ESP32-C5-MINI-1U` socket. Without the antenna attached, both `5.8 GHz` VTX sensitivity and `2.4 GHz` Spoke range drop sharply.
+> Vérifiez que l'antenne bibande `2.4 / 5 GHz` `IPEX-4` (`MHF4`) fournie est fermement clipsée sur le connecteur du module `ESP32-C5-MINI-1U` intégré. Sans cette antenne, la sensibilité VTX `5.8 GHz` et la portée `2.4 GHz` des Spokes chutent fortement.
 
-{{< themed-image light="/images/p4-nano-wifi6-db-antenna.jpg" dark="/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB IPEX-4 Antenna Socket" >}}
+{{< themed-image light="/images/p4-nano-wifi6-db-antenna.jpg" dark="/images/p4-nano-wifi6-db-antenna-dark.jpg" alt="Connecteur d'antenne IPEX-4 sur Waveshare ESP32-P4-NANO-WIFI6-DB" >}}
 {{< /board-only >}}
 
-### Power Bank Shutoff
+### Coupure automatique des batteries externes
 
-Because a XIAO ESP32-C5 draws under `100 mA`, some phone power banks assume nothing is connected and shut off after 30 to 60 seconds. Power gate timers from a 3S-6S LiPo pack with an XT60-to-USB-C `5 V` BEC (which never auto-sleeps), or enable trickle-charge mode on your power bank.
+Comme une XIAO ESP32-C5 consomme moins de `100 mA`, certaines batteries externes pour smartphone estiment qu'aucun appareil n'est branché et se coupent au bout de 30 à 60 secondes. Alimentez vos timers de porte avec une batterie LiPo 3S-6S reliée à un BEC XT60 vers USB-C `5 V` (qui ne se met jamais en veille), ou activez le mode faible courant sur votre batterie externe.
 
-### PoE Ethernet Hub Not Discovered
+### Hub Ethernet PoE non détecté
 
-If **Discover** in **Network** (`SlapRF (Network)` or `FPVGate (Network)`) does not list your `Waveshare ESP32-P4-NANO-WIFI6-DB` PoE Hub:
+Si **Découvrir** dans **Réseau** (`SlapRF (Network)` ou `FPVGate (Network)`) n'affiche pas votre Hub PoE `Waveshare ESP32-P4-NANO-WIFI6-DB` :
 
-1. If you plugged the Ethernet cable directly into your computer or an unmanaged PoE switch with no DHCP router, wait 5 to 15 seconds after link-up so both sides assign **`169.254.x.x`** Link-Local Auto-IP addresses, then click **Discover** again. Confirm your computer's Ethernet adapter is set to **Automatic (DHCP)** rather than a mismatched static subnet.
-2. Verify both the red `USER` power LED and the RJ45 link LEDs are lit. Confirm the snap-on PoE module is seated on both the 4-pin `PoE` header and 2-pin `5V/GND` header, and that the board was flashed with **Hub -> P4 + C5 Board -> Ethernet**.
-3. Once connected, open the Ethernet hardware tab (`#/poe`) if you want to assign a fixed Static IPv4 address (for example `192.168.10.50`) or inspect onboard `ESP32-C5` coprocessor status. See [PoE Ethernet](../../hardware/poe-ethernet/).
+1. Si vous avez branché le câble Ethernet directement sur votre ordinateur ou sur un switch PoE non administrable sans routeur DHCP, patientez 5 à 15 secondes après l'allumage du lien afin que les deux côtés s'attribuent une adresse Auto-IP Link-Local **`169.254.x.x`**, puis relancez **Découvrir**. Vérifiez que la carte Ethernet de votre ordinateur est réglée en **Automatique (DHCP)** plutôt que sur un sous-réseau statique incompatible.
+2. Vérifiez que la LED rouge d'alimentation `USER` et les LED d'activité RJ45 sont allumées. Confirmez que le module PoE enfichable est bien engagé sur le connecteur 4 broches `PoE` et le connecteur 2 broches `5V/GND`, et que la carte a été flashée avec **Hub -> Carte P4 + C5 -> Ethernet**.
+3. Une fois connecté, ouvrez l'onglet matériel Ethernet (`#/poe`) si vous souhaitez attribuer une adresse IPv4 statique (par exemple `192.168.10.50`) ou inspecter l'état du coprocesseur `ESP32-C5` intégré. Consultez [Ethernet PoE](../../hardware/poe-ethernet/).
 
-## Gate Detection
+## Détection de porte
 
-### False Adjacent Laps
+### Faux tours depuis un couloir voisin
 
-If flying on a nearby lane triggers laps on an adjacent gate:
+Si le passage d'un drone sur une trajectoire proche déclenche une porte adjacente :
 
-1. Fly 2 to 3 clean passes through the gate and click **Calibrate**, or open **Fine-tune** and raise the Enter threshold closer to `0 dBm` (for example, `-58 dBm` to `-50 dBm`).
-2. Set **Min Lap Time** just below your fastest realistic lap on the track.
-3. On tight tracks, set the timer inside a shallow open-top metal cup or foil-lined tray under the gate to block side-lobe RF from neighboring lanes.
+1. Effectuez 2 à 3 passages francs dans la porte et cliquez sur **Calibrer**, ou ouvrez **Ajustement fin** et remontez le seuil d'entrée plus près de `0 dBm` (par exemple de `-58 dBm` à `-50 dBm`).
+2. Réglez le **Temps min. au tour** juste en dessous de votre meilleur tour réaliste sur ce tracé.
+3. Sur les circuits serrés, placez le timer au fond d'une coupelle métallique ouverte ou d'un support tapissé d'aluminium sous la porte pour atténuer les lobes RF latéraux des couloirs voisins.
 
-### Missed Fast Passes
+### Passages rapides manqués
 
-If high-speed passes through a gate do not register:
+Si des passages à grande vitesse dans une porte ne sont pas détectés :
 
-1. Confirm the pilot's channel in **Pilots** matches the exact VTX band and frequency (and that Pit Mode is off).
-2. Remove inactive pilot slots from the session so timers sweep fewer frequencies and sample each active pilot faster.
-3. Open **Fine-tune** on that gate timer and lower the Enter threshold slightly (for example, `-48 dBm` to `-55 dBm`).
+1. Vérifiez dans **Pilotes** que le canal attribué correspond exactement à la bande et à la fréquence du VTX (et que le Pit Mode est désactivé).
+2. Retirez de la session les places pilotes inactives afin que les timers balaient moins de fréquences et échantillonnent plus vite chaque pilote en vol.
+3. Ouvrez **Ajustement fin** sur le timer de cette porte et abaissez légèrement le seuil d'entrée (par exemple de `-48 dBm` à `-55 dBm`).
 
-## Diagnostic Logs
+## Journaux de diagnostic
 
-### In-App Operational Logs
+### Journaux opérationnels dans l'application
 
-SlapRF records user actions, race and practice events, completed laps, and hardware link transitions in a rolling `slaprf.log` file alongside the app on desktop, Android, and iOS (and in a bounded `1,000`-line in-memory buffer in standalone Browser Demo Mode), tagging simulated activity with `[SIM]`:
+SlapRF enregistre les actions utilisateur, les événements de course et d'entraînement, les tours validés et les transitions matérielles dans un fichier tournant `slaprf.log` sur ordinateur, Android et iOS (ainsi que dans un tampon mémoire de `1,000` lignes en mode démo navigateur), en marquant l'activité simulée avec `[SIM]` :
 
-1. Open **Settings** and scroll to the **Diagnostics** section at the bottom of the page.
-2. Change the log level from `INFO (default)` to `DEBUG` or `TRACE` before reproducing an issue.
-3. Click **Download** to save `slaprf-YYYY-MM-DD.log` for inspection or bug reports, then switch the level back to `INFO (default)`.
+1. Ouvrez **Réglages** et descendez jusqu'à la section **Diagnostics** en bas de page.
+2. Passez le niveau de journalisation de `INFO (default)` à `DEBUG` ou `TRACE` avant de reproduire le problème.
+3. Cliquez sur **Télécharger** pour enregistrer `slaprf-YYYY-MM-DD.log` en vue d'une analyse ou d'un rapport de bug, puis remettez le niveau sur `INFO (default)`.
 
-### Android App Does Not Open
+### L'application Android ne s'ouvre pas
 
-If the Android app closes immediately or fails to open from the launcher:
+Si l'application Android se ferme immédiatement ou refuse de démarrer :
 
-1. If the **SlapRF Startup Diagnostic** screen appears, tap **Share Log** or **Save File...** to save `slaprf-startup-log.txt`.
-2. If no screen appears, tap the **SlapRF** app icon one more time so SlapRF exports the previous failed launch trace to **`Downloads/slaprf-startup-log.txt`**.
-3. Open the Android **Files** app, select **Downloads**, and locate `slaprf-startup-log.txt` (this file records the Android build, startup checkpoints, native exit reason, and `slaprf.log` tail with no personal race data).
-4. Open a bug report on [GitHub Issues](https://github.com/kaack/SlapRF/issues/new) and attach `slaprf-startup-log.txt`.
+1. Si l'écran **SlapRF Startup Diagnostic** s'affiche, appuyez sur **Share Log** ou **Save File...** pour enregistrer `slaprf-startup-log.txt`.
+2. Si aucun écran n'apparaît, appuyez une nouvelle fois sur l'icône **SlapRF** afin que SlapRF exporte la trace du lancement précédent échoué dans **`Downloads/slaprf-startup-log.txt`**.
+3. Ouvrez l'application **Fichiers** d'Android, sélectionnez **Téléchargements** (`Downloads`) et récupérez `slaprf-startup-log.txt` (ce fichier contient uniquement la version Android, les étapes de démarrage, le motif d'arrêt natif et la fin de `slaprf.log`, sans données personnelles de course).
+4. Ouvrez un ticket sur [GitHub Issues](https://github.com/kaack/SlapRF/issues/new) et joignez `slaprf-startup-log.txt`.

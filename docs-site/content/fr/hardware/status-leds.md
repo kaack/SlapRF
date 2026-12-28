@@ -1,86 +1,86 @@
 ---
-title: Status LED Patterns
-description: "Visual blink and RGB color reference for Hub and Spoke status LEDs on SlapRF FPV gate timers."
+title: Voyants LED d'état
+description: "Guide visuel des clignotements et couleurs RGB pour les voyants d'état Hub et Spoke sur les timers de porte FPV SlapRF."
 weight: 5
 ---
 
-Each SlapRF gate timer uses its onboard LED to show power, wireless link, and error status at a glance.
+Chaque timer de porte SlapRF utilise sa LED intégrée pour indiquer d'un coup d'œil l'alimentation, la liaison sans fil et les éventuels défauts.
 
 {{< board-selector >}}
 
 {{< board-only id="xiao_c5" >}}
-The Seeed Studio XIAO ESP32-C5 has a single yellow status LED next to the USB-C port:
+Le Seeed Studio XIAO ESP32-C5 dispose d'une seule LED jaune d'état à côté du port USB-C :
 
-{{< themed-image light="/images/xiao-c5-led.jpg" dark="/images/xiao-c5-led-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 Status LED Location" >}}
+{{< themed-image light="/images/xiao-c5-led.jpg" dark="/images/xiao-c5-led-dark.jpg" alt="Emplacement de la LED d'état sur le Seeed Studio XIAO ESP32-C5" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-The Waveshare ESP32-C5-Zero has an onboard RGB LED below the `R` button on the right side of the board:
+Le Waveshare ESP32-C5-Zero dispose d'une LED RGB intégrée sous le bouton `R` sur le côté droit de la carte :
 
-{{< themed-image light="/images/c5-zero-led.jpg" dark="/images/c5-zero-led-dark.jpg" alt="Waveshare ESP32-C5-Zero RGB LED Location" >}}
+{{< themed-image light="/images/c5-zero-led.jpg" dark="/images/c5-zero-led-dark.jpg" alt="Emplacement de la LED RGB sur le Waveshare ESP32-C5-Zero" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-The Waveshare ESP32-C5-MINI-KIT has an onboard `RGB` status LED on the left side of the USB-C port above `RESET`:
+Le Waveshare ESP32-C5-MINI-KIT dispose d'une LED d'état `RGB` intégrée à gauche du port USB-C, au-dessus de `RESET` :
 
-{{< themed-image light="/images/c5-mini-kit-led.jpg" dark="/images/c5-mini-kit-led-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT RGB Status LED Location" >}}
+{{< themed-image light="/images/c5-mini-kit-led.jpg" dark="/images/c5-mini-kit-led-dark.jpg" alt="Emplacement de la LED d'état RGB sur le Waveshare ESP32-C5-MINI-KIT" >}}
 
 > [!NOTE]
-> Ignore the separate **`CHG`** battery-charger LED on the right side above `BOOT`. Read SlapRF status from the **`RGB`** LED above `RESET`.
+> Ignorez la LED de charge **`CHG`** située à droite au-dessus de `BOOT`. Lisez l'état SlapRF sur la LED **`RGB`** située au-dessus de `RESET`.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-The Waveshare ESP32-C5-Pico has a centered `RGB` status LED directly above the USB-C port:
+Le Waveshare ESP32-C5-Pico dispose d'une LED d'état `RGB` centrée juste au-dessus du port USB-C :
 
-{{< themed-image light="/images/c5-pico-led.jpg" dark="/images/c5-pico-led-dark.jpg" alt="Waveshare ESP32-C5-Pico RGB Status LED Location" >}}
+{{< themed-image light="/images/c5-pico-led.jpg" dark="/images/c5-pico-led-dark.jpg" alt="Emplacement de la LED d'état RGB sur le Waveshare ESP32-C5-Pico" >}}
 
 > [!NOTE]
-> Ignore the hardwired red **`PWR`** and green **`CHG`** LEDs beside the USB-C port. Read SlapRF status from the centered **`RGB`** LED above the USB-C port.
+> Ignorez les voyants fixes rouge **`PWR`** et vert **`CHG`** à côté du port USB-C. Lisez l'état SlapRF sur la LED **`RGB`** centrée au-dessus du port USB-C.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-The Waveshare ESP32-C5-WIFI6-KIT has an onboard `RGB` LED centered between the `USB` and `UART` ports:
+Le Waveshare ESP32-C5-WIFI6-KIT dispose d'une LED `RGB` intégrée centrée entre les ports `USB` et `UART` :
 
-{{< themed-image light="/images/c5-wifi6-kit-led.jpg" dark="/images/c5-wifi6-kit-led-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT RGB LED Location" >}}
+{{< themed-image light="/images/c5-wifi6-kit-led.jpg" dark="/images/c5-wifi6-kit-led-dark.jpg" alt="Emplacement de la LED RGB sur le Waveshare ESP32-C5-WIFI6-KIT" >}}
 
 > [!NOTE]
-> Ignore the hardwired red **`PWR`** and green **`CHG`** LEDs. Read SlapRF status from the **`RGB`** LED centered between the two USB-C ports.
+> Ignorez les voyants fixes rouge **`PWR`** et vert **`CHG`**. Lisez l'état SlapRF sur la LED **`RGB`** centrée entre les deux ports USB-C.
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-The Waveshare ESP32-P4-NANO-WIFI6-DB has a red **`5 V` Power LED** (labeled `USER` next to the USB-C port) and built-in **RJ45 Ethernet Link & Activity LEDs**, with no programmable RGB LED:
+Le Waveshare ESP32-P4-NANO-WIFI6-DB dispose d'une **LED rouge d'alimentation `5 V`** (marquée `USER` à côté du port USB-C) et des **voyants de liaison et d'activité Ethernet RJ45**, sans LED RGB programmable :
 
-{{< themed-image light="/images/p4-nano-wifi6-db-led.jpg" dark="/images/p4-nano-wifi6-db-led-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB Power and RJ45 LEDs" >}}
+{{< themed-image light="/images/p4-nano-wifi6-db-led.jpg" dark="/images/p4-nano-wifi6-db-led-dark.jpg" alt="Voyants d'alimentation et RJ45 du Waveshare ESP32-P4-NANO-WIFI6-DB" >}}
 
 > [!NOTE]
-> The red `USER` LED stays solid whenever USB-C or PoE power is connected. Check live Hub, Spoke, and radio coprocessor status inside the **Network** and Ethernet screens of the SlapRF app.
+> La LED rouge `USER` reste allumée fixe dès que la carte est alimentée en USB-C ou en PoE. Consultez l'état en direct du Hub, des Spokes et du coprocesseur radio dans les écrans **Réseau** et Ethernet de l'application SlapRF.
 {{< /board-only >}}
 
-## Normal Operation
+## Fonctionnement normal
 
 {{< board-only id="xiao_c5" >}}
 {{< led-pattern
   id="hub-active"
-  title="Hub Ready & Active"
-  roles="USB Hub · Wi-Fi Hub · Connected Bluetooth Hub"
-  summary="Single 70 ms blip every 2.0 seconds"
-  timing="70 ms ON · 1930 ms OFF (2000 ms cycle)"
+  title="Hub prêt et actif"
+  roles="Hub USB · Hub Wi-Fi · Hub Bluetooth connecté"
+  summary="Un flash court de 70 ms toutes les 2.0 secondes"
+  timing="70 ms ON · 1930 ms OFF (cycle de 2000 ms)"
   window="2000"
   pulses="0-70"
 >}}
-The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub or Wi-Fi Hub, this pattern starts immediately after boot. On a Bluetooth Hub, it appears once your paired phone or laptop connects and authenticates over Bluetooth LE.
+Le Hub (`H1`) a réussi son autocontrôle radio 5.8 GHz et est prêt à chronométrer. Sur un Hub USB ou Wi-Fi, ce signal démarre dès la mise sous tension. Sur un Hub Bluetooth, il apparaît dès que votre téléphone ou ordinateur appairé se connecte et s'authentifie en Bluetooth LE.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="spoke-joined"
-  title="Spoke Joined & Synced"
-  roles="Spoke (T1 to T6)"
-  summary="Double 70 ms blip every 2.0 seconds"
-  timing="70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (2000 ms cycle)"
+  title="Spoke relié et synchronisé"
+  roles="Spoke (T1 à T6)"
+  summary="Double flash de 70 ms toutes les 2.0 secondes"
+  timing="70 ms ON · 150 ms OFF · 70 ms ON · 1710 ms OFF (cycle de 2000 ms)"
   window="2000"
   pulses="0-70,220-290"
 >}}
-The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last `2.5 s`, synchronized its clock, and is streaming 5.8 GHz RSSI sweeps to the Hub.
+Le Spoke sans fil a accroché la balise ESP-NOW 2.4 GHz du Hub au cours des `2.5 s` écoulées, synchronisé son horloge et transmet ses balayages RSSI 5.8 GHz au Hub.
 {{< /led-pattern >}}
 {{< /board-only >}}
 
@@ -88,190 +88,190 @@ The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last 
 {{< led-pattern
   id="rgb-solid"
   color="green"
-  title="Hub Ready & Active (Solid Green)"
-  roles="USB Hub · Wi-Fi Hub · Connected Bluetooth Hub"
-  summary="Steady green (continuous ON)"
-  timing="Solid green while ready (zero RMT bus traffic during sweeps)"
+  title="Hub prêt et actif (vert fixe)"
+  roles="Hub USB · Hub Wi-Fi · Hub Bluetooth connecté"
+  summary="Vert fixe (allumé en continu)"
+  timing="Vert fixe tant qu'il est prêt (zéro trafic sur le bus RMT pendant les balayages)"
   window="2000"
   pulses="solid"
 >}}
-The Hub (`H1`) passed its 5.8 GHz radio self-check and is ready for timing. On a USB Hub or Wi-Fi Hub, solid green lights immediately after boot. On a Bluetooth Hub, solid green lights as soon as your paired phone or laptop connects and authenticates.
+Le Hub (`H1`) a réussi son autocontrôle radio 5.8 GHz et est prêt à chronométrer. Sur un Hub USB ou Wi-Fi, le vert fixe s'allume dès le démarrage. Sur un Hub Bluetooth, le vert fixe s'allume dès que votre téléphone ou ordinateur appairé se connecte et s'authentifie.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="rgb-solid"
   color="cyan"
-  title="Spoke Joined & Synced (Solid Cyan)"
-  roles="Spoke (T1 to T6)"
-  summary="Steady cyan (continuous ON)"
-  timing="Solid cyan while locked onto Hub beacon"
+  title="Spoke relié et synchronisé (cyan fixe)"
+  roles="Spoke (T1 à T6)"
+  summary="Cyan fixe (allumé en continu)"
+  timing="Cyan fixe tant qu'il reçoit la balise du Hub"
   window="2000"
   pulses="solid"
 >}}
-The wireless Spoke locked onto the Hub's 2.4 GHz ESP-NOW beacon within the last `2.5 s`, synchronized its TDMA slot, and is streaming 5.8 GHz RSSI sweeps. Solid cyan distinguishes Spokes from the solid green Hub (`H1`).
+Le Spoke sans fil a accroché la balise ESP-NOW 2.4 GHz du Hub au cours des `2.5 s` écoulées, synchronisé son créneau TDMA et transmet ses balayages RSSI 5.8 GHz. Le cyan fixe permet de distinguer immédiatement les Spokes du Hub (`H1`) en vert fixe.
 {{< /led-pattern >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-| Hardware Indicator / Screen | Normal State |
+| Voyant matériel / écran | État normal |
 | :--- | :--- |
-| **Red Power LED (`USER`)** | **Solid red** whenever `5 V` power is supplied over `802.3af` PoE (`KIT-B` PoE module) or `USB-C`. |
-| **RJ45 Link & Activity LEDs** | **Solid link + blinking activity** when connected to a `100 Mbps` PoE switch, router, or computer Ethernet port. |
-| **SlapRF App (`Network` & `#/poe`)** | Shows Hub `H1` **Active** with live RSSI bars, `100 Mbps` link status, IPv4 address, and onboard `ESP32-C5` coprocessor status (`Online`). |
+| **LED rouge d'alimentation (`USER`)** | **Rouge fixe** dès que le `5 V` est fourni par PoE `802.3af` (module PoE `KIT-B`) ou `USB-C`. |
+| **Voyants de liaison et d'activité RJ45** | **Liaison fixe + clignotement d'activité** lorsqu'il est relié à un switch PoE, un routeur ou un port Ethernet `100 Mbps`. |
+| **Application SlapRF (`Réseau` et `#/poe`)** | Affiche le Hub `H1` **Actif** avec barres RSSI en direct, liaison `100 Mbps`, adresse IPv4 et coprocesseur `ESP32-C5` intégré en ligne (`Online`). |
 {{< /board-only >}}
 
-## Pairing & Search
+## Appairage et recherche
 
 {{< board-only id="xiao_c5" >}}
 {{< led-pattern
   id="ble-pairing"
-  title="Bluetooth Hub: Pairing Mode (Unclaimed)"
-  roles="Bluetooth Hub"
-  summary="Fast double-blink every 1.0 second"
-  timing="80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (1000 ms cycle)"
+  title="Hub Bluetooth : mode d'appairage (libre)"
+  roles="Hub Bluetooth"
+  summary="Double clignotement rapide toutes les 1.0 seconde"
+  timing="80 ms ON · 100 ms OFF · 80 ms ON · 740 ms OFF (cycle de 1000 ms)"
   window="2000"
   pulses="0-80,180-260,1000-1080,1180-1260"
 >}}
-The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open **Network** in the SlapRF app and connect; the first device to connect claims the Hub so nearby spectators cannot take over your timer at the field.
+Le Hub Bluetooth n'est encore lié à aucun appareil et attend son premier appairage. Ouvrez **Réseau** dans l'application SlapRF et connectez-vous : le premier appareil connecté réserve le Hub afin qu'aucun spectateur à proximité ne puisse prendre le contrôle de votre timer sur le terrain.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="waiting-1hz"
-  title="Waiting for Link (1 Hz Slow Blink)"
-  roles="Spoke Searching · Paired Bluetooth Hub Disconnected"
-  summary="Steady 1 Hz blink (50% duty cycle)"
-  timing="500 ms ON · 500 ms OFF (1000 ms cycle)"
+  title="En attente de liaison (clignotement lent 1 Hz)"
+  roles="Spoke en recherche · Hub Bluetooth appairé déconnecté"
+  summary="Clignotement régulier à 1 Hz (rapport cyclique 50%)"
+  timing="500 ms ON · 500 ms OFF (cycle de 1000 ms)"
   window="2000"
   pulses="0-500,1000-1500"
 >}}
-On a Spoke (`T1`-`T6`), the board is searching for a Hub over 2.4 GHz ESP-NOW. On a claimed Bluetooth Hub (`H1`), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect.
+Sur un Spoke (`T1`-`T6`), la carte recherche un Hub en ESP-NOW 2.4 GHz. Sur un Hub Bluetooth réservé (`H1`), la carte émet en Bluetooth LE et attend la reconnexion de son téléphone ou ordinateur appairé.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="boot-reset"
-  title="Clear Bluetooth Pairing (Hold BOOT for 3.0 s)"
-  roles="Bluetooth Hub"
-  summary="Solid ON while holding BOOT -> 800 ms rapid burst -> Pairing Mode"
-  timing="Hold BOOT 3.0 s (Solid ON) -> 60 ms ON / 60 ms OFF burst (800 ms) -> Pairing Mode"
+  title="Effacer l'appairage Bluetooth (maintenir BOOT 3.0 s)"
+  roles="Hub Bluetooth"
+  summary="Fixe pendant l'appui sur BOOT -> rafale rapide de 800 ms -> mode d'appairage"
+  timing="Maintenir BOOT 3.0 s (fixe) -> rafale 60 ms ON / 60 ms OFF (800 ms) -> mode d'appairage"
   window="4800"
   pulses="300-3000,3060-3120,3180-3240,3300-3360,3420-3480,3540-3600,3660-3720,3800-3880,3980-4060"
 >}}
-To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT` button while powered. The yellow LED stays solid ON while held, flashes a rapid `800 ms` burst at `3.0 s` when the saved host key is cleared, and enters Pairing Mode.
+Pour associer un Hub Bluetooth réservé à un autre téléphone ou ordinateur, maintenez le bouton `BOOT` sous tension. La LED jaune reste allumée fixe pendant l'appui, émet une rafale rapide de `800 ms` à `3.0 s` lorsque la clé hôte est effacée, puis passe en mode d'appairage.
 {{< /led-pattern >}}
 
-{{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Seeed Studio XIAO ESP32-C5 BOOT Button Location" >}}
+{{< themed-image light="/images/xiao-c5-boot.jpg" dark="/images/xiao-c5-boot-dark.jpg" alt="Emplacement du bouton BOOT sur le Seeed Studio XIAO ESP32-C5" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero waveshare_c5_mini_kit waveshare_c5_pico waveshare_c5_wifi6_kit" >}}
 {{< led-pattern
   id="rgb-2hz"
   color="blue"
-  title="Bluetooth Hub: Pairing Mode (2 Hz Blue Blink)"
-  roles="Bluetooth Hub"
-  summary="Blue 2 Hz blink (250 ms ON · 250 ms OFF)"
-  timing="250 ms ON · 250 ms OFF (500 ms cycle)"
+  title="Hub Bluetooth : mode d'appairage (clignotement bleu 2 Hz)"
+  roles="Hub Bluetooth"
+  summary="Clignotement bleu à 2 Hz (250 ms ON · 250 ms OFF)"
+  timing="250 ms ON · 250 ms OFF (cycle de 500 ms)"
   window="2000"
   pulses="0-250,500-750,1000-1250,1500-1750"
 >}}
-The Bluetooth Hub has no saved host bond yet and is open for Claim-on-Pair. Open **Network** in the SlapRF app and connect; the LED turns solid green once claimed.
+Le Hub Bluetooth n'est encore lié à aucun appareil et attend son premier appairage. Ouvrez **Réseau** dans l'application SlapRF et connectez-vous : la LED passe au vert fixe une fois le Hub réservé.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="rgb-1hz"
   color="amber"
-  title="Waiting for Link (1 Hz Amber Blink)"
-  roles="Spoke Searching · Paired Bluetooth Hub Disconnected"
-  summary="Amber 1 Hz slow blink (500 ms ON · 500 ms OFF)"
-  timing="500 ms ON · 500 ms OFF (1000 ms cycle)"
+  title="En attente de liaison (clignotement ambre 1 Hz)"
+  roles="Spoke en recherche · Hub Bluetooth appairé déconnecté"
+  summary="Clignotement lent ambre à 1 Hz (500 ms ON · 500 ms OFF)"
+  timing="500 ms ON · 500 ms OFF (cycle de 1000 ms)"
   window="2000"
   pulses="0-500,1000-1500"
 >}}
-On a Spoke (`T1`-`T6`), the board is searching for Hub `H1` over 2.4 GHz ESP-NOW (turning solid cyan once joined). On a claimed Bluetooth Hub (`H1`), the board is advertising over Bluetooth LE and waiting for its paired phone or laptop to reconnect (turning solid green once connected).
+Sur un Spoke (`T1`-`T6`), la carte recherche le Hub `H1` en ESP-NOW 2.4 GHz (puis passe au cyan fixe une fois reliée). Sur un Hub Bluetooth réservé (`H1`), la carte émet en Bluetooth LE en attendant son téléphone ou ordinateur appairé (puis passe au vert fixe à la reconnexion).
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="rgb-boot-reset"
   color="blue"
-  title="Clear Bluetooth Pairing (Hold BOOT for 3.0 s)"
-  roles="Bluetooth Hub"
-  summary="Solid blue while holding BOOT -> 800 ms rapid blue flash -> 2 Hz Pairing Mode"
-  timing="Hold BOOT 3.0 s (Solid Blue) -> 60 ms ON / 60 ms OFF burst (800 ms) -> Pairing Mode"
+  title="Effacer l'appairage Bluetooth (maintenir BOOT 3.0 s)"
+  roles="Hub Bluetooth"
+  summary="Bleu fixe pendant l'appui sur BOOT -> rafale bleue de 800 ms -> appairage 2 Hz"
+  timing="Maintenir BOOT 3.0 s (bleu fixe) -> rafale 60 ms ON / 60 ms OFF (800 ms) -> mode d'appairage"
   window="4800"
   pulses="300-3000,3060-3120,3180-3240,3300-3360,3420-3480,3540-3600,3660-3720,3800-3880,3980-4060"
 >}}
-To pair a claimed Bluetooth Hub with a different phone or laptop, hold the `BOOT` button while powered. The RGB LED lights solid blue while held, flashes a rapid blue burst at `3.0 s` when the saved host key is cleared, and enters `2 Hz` blue Pairing Mode.
+Pour associer un Hub Bluetooth réservé à un autre téléphone ou ordinateur, maintenez le bouton `BOOT` sous tension. La LED RGB s'allume en bleu fixe pendant l'appui, émet une rafale bleue rapide à `3.0 s` lorsque la clé hôte est effacée, puis passe au clignotement bleu `2 Hz` d'appairage.
 {{< /led-pattern >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_zero" >}}
-{{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Waveshare ESP32-C5-Zero BOOT Button Location" >}}
+{{< themed-image light="/images/c5-zero-boot.jpg" dark="/images/c5-zero-boot-dark.jpg" alt="Emplacement du bouton BOOT sur le Waveshare ESP32-C5-Zero" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_mini_kit" >}}
-{{< themed-image light="/images/c5-mini-kit-boot.jpg" dark="/images/c5-mini-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-MINI-KIT BOOT Button Location" >}}
+{{< themed-image light="/images/c5-mini-kit-boot.jpg" dark="/images/c5-mini-kit-boot-dark.jpg" alt="Emplacement du bouton BOOT sur le Waveshare ESP32-C5-MINI-KIT" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_pico" >}}
-{{< themed-image light="/images/c5-pico-boot.jpg" dark="/images/c5-pico-boot-dark.jpg" alt="Waveshare ESP32-C5-Pico BOOT Button Location" >}}
+{{< themed-image light="/images/c5-pico-boot.jpg" dark="/images/c5-pico-boot-dark.jpg" alt="Emplacement du bouton BOOT sur le Waveshare ESP32-C5-Pico" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_c5_wifi6_kit" >}}
-{{< themed-image light="/images/c5-wifi6-kit-boot.jpg" dark="/images/c5-wifi6-kit-boot-dark.jpg" alt="Waveshare ESP32-C5-WIFI6-KIT BOOT Button Location" >}}
+{{< themed-image light="/images/c5-wifi6-kit-boot.jpg" dark="/images/c5-wifi6-kit-boot-dark.jpg" alt="Emplacement du bouton BOOT sur le Waveshare ESP32-C5-WIFI6-KIT" >}}
 {{< /board-only >}}
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-When flashed as a **Bluetooth Hub**, the `ESP32-P4-NANO-WIFI6-DB` advertises for Claim-on-Pair automatically after boot (without an LED blink pattern). To clear a saved Bluetooth bond and pair with a different phone or computer, click **Forget Device** in **Network** while connected, or re-flash the board in **Flasher**.
+Lorsqu'il est flashé en **Hub Bluetooth**, l'`ESP32-P4-NANO-WIFI6-DB` s'annonce automatiquement pour l'appairage dès le démarrage (sans clignotement LED). Pour effacer un lien Bluetooth enregistré et l'associer à un autre téléphone ou ordinateur, cliquez sur **Oublier l'appareil** dans **Réseau** pendant la connexion, ou reflashez la carte dans **Flasheur**.
 
-{{< themed-image light="/images/p4-nano-wifi6-db-boot.jpg" dark="/images/p4-nano-wifi6-db-boot-dark.jpg" alt="Waveshare ESP32-P4-NANO-WIFI6-DB BOOT Button Location" >}}
+{{< themed-image light="/images/p4-nano-wifi6-db-boot.jpg" dark="/images/p4-nano-wifi6-db-boot-dark.jpg" alt="Emplacement du bouton BOOT sur le Waveshare ESP32-P4-NANO-WIFI6-DB" >}}
 {{< /board-only >}}
 
-## Diagnostics & Faults
+## Diagnostic et défauts
 
 {{< board-only id="waveshare_p4_nano_wifi6_db" >}}
-Because the `ESP32-P4-NANO-WIFI6-DB` has no programmable RGB LED, check diagnostic state directly in the SlapRF app:
+Comme l'`ESP32-P4-NANO-WIFI6-DB` ne possède pas de LED RGB programmable, consultez les informations de diagnostic directement dans l'application SlapRF :
 
-| Screen | What It Shows |
+| Écran | Informations affichées |
 | :--- | :--- |
-| **Network (`SlapRF (Network)` / `USB`)** | Live `5.8 GHz` RSSI bars, Hub `H1` online badge, and paired wireless Spokes (`T1` to `T6`). |
-| **Ethernet / PoE (`#/poe`)** | `100 Mbps` Ethernet link state, active IPv4 address (`DHCP`, `169.254.x.x`, or Static), onboard `ESP32-C5` coprocessor health (`Online` / `Updating`), and 1-click coprocessor or PoE Hub restart buttons. |
-| **Debug (`#/debug`)** | Live `5.8 GHz` Raceband spectrum scan, waterfall chart, and raw console telemetry (`STATUS?`, `BRIDGE?`). |
+| **Réseau (`SlapRF (Network)` / `USB`)** | Barres RSSI `5.8 GHz` en direct, badge en ligne du Hub `H1` et Spokes sans fil synchronisés (`T1` à `T6`). |
+| **Ethernet / PoE (`#/poe`)** | État de la liaison Ethernet `100 Mbps`, adresse IPv4 active (`DHCP`, `169.254.x.x` ou Statique), état du coprocesseur `ESP32-C5` intégré (`Online` / `Updating`) et boutons de redémarrage en un clic du coprocesseur ou du Hub PoE. |
+| **Debug (`#/debug`)** | Balayage du spectre Raceband `5.8 GHz` en direct, vue en cascade et télémétrie brute de console (`STATUS?`, `BRIDGE?`). |
 {{< /board-only >}}
 
 {{< board-only id="xiao_c5" >}}
 {{< led-pattern
   id="identify"
-  title="Identify Timer (Find My Gate)"
-  roles="All Boards"
-  summary="3 quick 50 ms flashes followed by a 350 ms pause"
-  timing="3 x (50 ms ON · 50 ms OFF) + 300 ms extra dark pause (600 ms cycle)"
+  title="Identifier le timer (repérer ma porte)"
+  roles="Toutes les cartes"
+  summary="3 flashs rapides de 50 ms suivis d'une pause de 350 ms"
+  timing="3 x (50 ms ON · 50 ms OFF) + 300 ms d'extinction supplémentaire (cycle de 600 ms)"
   window="2000"
   pulses="0-50,100-150,200-250,600-650,700-750,800-850,1200-1250,1300-1350,1400-1450,1800-1850,1900-1950"
 >}}
-Triggered when you click **Identify** on a timer in the SlapRF UI to locate which physical board corresponds to `H1`, `T1`, or `T2`. The `350 ms` pause between 3-flash groups distinguishes it from the continuous `10 Hz` fault strobe.
+Déclenché lorsque vous cliquez sur **Identifier** sur un timer dans l'interface SlapRF pour repérer à quelle carte physique correspondent `H1`, `T1` ou `T2`. La pause de `350 ms` entre les salves de 3 flashs le distingue du stroboscope continu de défaut à `10 Hz`.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="diag-5hz"
-  title="Live Spectrum / Debug Stream Active (5 Hz)"
-  roles="All Boards"
-  summary="Steady 5 Hz fast blink"
-  timing="100 ms ON · 100 ms OFF (200 ms cycle)"
+  title="Flux spectre en direct / debug actif (5 Hz)"
+  roles="Toutes les cartes"
+  summary="Clignotement rapide régulier à 5 Hz"
+  timing="100 ms ON · 100 ms OFF (cycle de 200 ms)"
   window="2000"
   pulses="0-100,200-300,400-500,600-700,800-900,1000-1100,1200-1300,1400-1500,1600-1700,1800-1900"
 >}}
-Indicates an active diagnostic `LIVE` or wideband 5.8 GHz spectrum `SCAN LIVE` stream over the USB, Wi-Fi, or Bluetooth console.
+Indique qu'un flux de diagnostic `LIVE` ou un balayage de spectre large bande 5.8 GHz `SCAN LIVE` est actif sur la console USB, Wi-Fi ou Bluetooth.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="fault-10hz"
-  title="5.8 GHz Radio Self-Check Fault (10 Hz)"
-  roles="All Boards"
-  summary="Continuous 10 Hz rapid strobe (no pause)"
-  timing="50 ms ON · 50 ms OFF continuous (100 ms cycle)"
+  title="Défaut d'autocontrôle radio 5.8 GHz (10 Hz)"
+  roles="Toutes les cartes"
+  summary="Stroboscope rapide continu à 10 Hz (sans pause)"
+  timing="50 ms ON · 50 ms OFF continu (cycle de 100 ms)"
   window="2000"
   pulses="0-50,100-150,200-250,300-350,400-450,500-550,600-650,700-750,800-850,900-950,1000-1050,1100-1150,1200-1250,1300-1350,1400-1450,1500-1550,1600-1650,1700-1750,1800-1850,1900-1950"
 >}}
-The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (`!rf_ok`). Unplug power for 5 seconds, verify stable `5 V` supply voltage, and re-flash the latest SlapRF firmware if the strobe continues.
+La chaîne radio 5.8 GHz de l'ESP32-C5 a échoué à son contrôle au démarrage ou en fonctionnement (`!rf_ok`). Débranchez l'alimentation pendant 5 secondes, vérifiez la stabilité de l'alimentation `5 V` et reflashez la dernière version du firmware SlapRF si le clignotement persiste.
 {{< /led-pattern >}}
 {{< /board-only >}}
 
@@ -279,39 +279,39 @@ The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (`!rf_ok
 {{< led-pattern
   id="rgb-5hz"
   color="white"
-  title="Identify Timer (5 Hz Bright White Strobe)"
-  roles="All Boards"
-  summary="Bright white 5 Hz strobe (100 ms ON · 100 ms OFF)"
-  timing="100 ms ON · 100 ms OFF (200 ms cycle)"
+  title="Identifier le timer (stroboscope blanc vif 5 Hz)"
+  roles="Toutes les cartes"
+  summary="Stroboscope blanc vif à 5 Hz (100 ms ON · 100 ms OFF)"
+  timing="100 ms ON · 100 ms OFF (cycle de 200 ms)"
   window="2000"
   pulses="0-100,200-300,400-500,600-700,800-900,1000-1100,1200-1300,1400-1500,1600-1700,1800-1900"
 >}}
-Triggered when you click **Identify** on a timer in the SlapRF UI to spot which physical gate timer corresponds to `H1`, `T1`, or `T2` across the field.
+Déclenché lorsque vous cliquez sur **Identifier** sur un timer dans l'interface SlapRF pour repérer à distance quel timer de porte correspond à `H1`, `T1` ou `T2` sur le terrain.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="rgb-2hz"
   color="purple"
-  title="Live Spectrum / Debug Stream Active (2 Hz Purple Blink)"
-  roles="All Boards"
-  summary="Purple 2 Hz blink (250 ms ON · 250 ms OFF)"
-  timing="250 ms ON · 250 ms OFF (500 ms cycle)"
+  title="Flux spectre en direct / debug actif (clignotement violet 2 Hz)"
+  roles="Toutes les cartes"
+  summary="Clignotement violet à 2 Hz (250 ms ON · 250 ms OFF)"
+  timing="250 ms ON · 250 ms OFF (cycle de 500 ms)"
   window="2000"
   pulses="0-250,500-750,1000-1250,1500-1750"
 >}}
-Indicates an active diagnostic `LIVE` or wideband 5.8 GHz spectrum `SCAN LIVE` stream over the USB, Wi-Fi, or Bluetooth console.
+Indique qu'un flux de diagnostic `LIVE` ou un balayage de spectre large bande 5.8 GHz `SCAN LIVE` est actif sur la console USB, Wi-Fi ou Bluetooth.
 {{< /led-pattern >}}
 
 {{< led-pattern
   id="rgb-5hz"
   color="red"
-  title="5.8 GHz Radio Self-Check Fault (5 Hz Red Blink)"
-  roles="All Boards"
-  summary="Red 5 Hz fast blink (100 ms ON · 100 ms OFF)"
-  timing="100 ms ON · 100 ms OFF continuous (200 ms cycle)"
+  title="Défaut d'autocontrôle radio 5.8 GHz (clignotement rouge 5 Hz)"
+  roles="Toutes les cartes"
+  summary="Clignotement rapide rouge à 5 Hz (100 ms ON · 100 ms OFF)"
+  timing="100 ms ON · 100 ms OFF continu (cycle de 200 ms)"
   window="2000"
   pulses="0-100,200-300,400-500,600-700,800-900,1000-1100,1200-1300,1400-1500,1600-1700,1800-1900"
 >}}
-The ESP32-C5 5.8 GHz radio path failed its boot or runtime health check (`!rf_ok`). Unplug power for 5 seconds, connect to a regulated `5 V / 500 mA` supply, and re-flash the latest SlapRF firmware if the red blink continues.
+La chaîne radio 5.8 GHz de l'ESP32-C5 a échoué à son contrôle au démarrage ou en fonctionnement (`!rf_ok`). Débranchez l'alimentation pendant 5 secondes, branchez une source régulée `5 V / 500 mA` et reflashez la dernière version du firmware SlapRF si le clignotement rouge persiste.
 {{< /led-pattern >}}
 {{< /board-only >}}

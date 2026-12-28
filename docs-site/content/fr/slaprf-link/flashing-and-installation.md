@@ -1,48 +1,50 @@
 ---
-title: Flashing & Installation
+title: Flash et installation
+linkTitle: Flash et installation
+description: Flashez les puces intégrées ExpressLRS TX et ELRS Backpack de votre radio et installez l'app Lua depuis votre navigateur.
 weight: 3
 ---
 
-Install SlapRF Link in two steps: flash the SlapRF Link radio firmware onto your radio's built-in **ExpressLRS TX** and **ELRS Backpack** chips over USB, and load the Lua app onto your radio SD card. Both steps run directly in your browser below.
+Installez SlapRF Link en deux étapes : flashez le firmware radio SlapRF Link sur les puces intégrées **ExpressLRS TX** et **ELRS Backpack** de votre radio en USB, puis copiez l'app Lua sur la carte SD de la radio. Les deux étapes s'effectuent directement depuis votre navigateur ci-dessous.
 
 {{< radio-flasher >}}
 
 > [!IMPORTANT]
-> SlapRF Link uses both built-in chips on your radio: the **ExpressLRS TX** chip and the **ELRS Backpack** chip. Run **1. Radio Firmware** once over USB even if your radio already has official ExpressLRS firmware installed. Your existing binding phrase, model settings, and `3.x` / `4.x` receiver compatibility stay intact.
+> SlapRF Link utilise les deux puces intégrées de votre radio : la puce **ExpressLRS TX** et la puce **ELRS Backpack**. Exécutez **`1. Radio Firmware`** une première fois en USB même si votre radio dispose déjà du firmware officiel ExpressLRS. Votre phrase d'appairage actuelle, les réglages de vos modèles et la compatibilité avec les récepteurs `3.x` / `4.x` restent intacts.
 
-## Before You Start
+## Avant de commencer
 
-- A [supported EdgeTX radio](../supported-radios/) with a built-in ExpressLRS module and ELRS Backpack chip. External ExpressLRS modules are not supported.
-- A USB data cable connected to your radio's **USB-C data port** (not a charge-only port).
-- An active model on your radio that uses the built-in ExpressLRS module.
+- Une [radio EdgeTX compatible](../supported-radios/) dotée d'un module ExpressLRS intégré et d'une puce ELRS Backpack. Les modules ExpressLRS externes ne sont pas pris en charge.
+- Un câble USB de données branché sur le **port USB-C de données** de votre radio (et non sur le port de charge uniquement).
+- Un modèle actif sur votre radio utilisant le module ExpressLRS intégré.
 
-## Step 1: Flash Radio Firmware over USB
+## Étape 1 : Flasher le firmware radio en USB
 
-### Option A: One-Shot USB Flash (Recommended)
+### Option A : Flash USB en une passe (recommandé)
 
-1. Power on your radio.
-2. Connect your computer to the radio's **USB-C data port** and select **USB Serial (VCP)** on the radio screen.
-3. Click **Open Radio Flasher** above, choose **1. Radio Firmware**, and pick your radio model.
-4. Click **Flash Radio** and select your radio's USB port. The flasher updates both built-in chips in one pass:
-   - **ExpressLRS TX chip**: Detects ExpressLRS `3.x` or `4.x`, updates the chip for SlapRF Link, and preserves your existing binding phrase and settings. Later updates skip this step automatically once the chip is ready.
-   - **ELRS Backpack chip**: Installs the SlapRF Link Wi-Fi firmware and links your preserved binding phrase automatically.
+1. Allumez votre radio.
+2. Branchez votre ordinateur au **port USB-C de données** de la radio et sélectionnez `USB Serial (VCP)` sur l'écran de la radio.
+3. Cliquez sur **Ouvrir le Flasheur Radio** ci-dessus, choisissez **`1. Radio Firmware`** et sélectionnez votre modèle de radio.
+4. Cliquez sur **`Flash Radio`** et sélectionnez le port USB de votre radio. Le flasheur met à jour les deux puces intégrées en une seule passe :
+   - **Puce ExpressLRS TX** : Détecte ExpressLRS `3.x` ou `4.x`, met à jour la puce pour SlapRF Link et conserve votre phrase d'appairage ainsi que vos réglages actuels. Les mises à jour suivantes ignorent automatiquement cette étape une fois la puce prête.
+   - **Puce ELRS Backpack** : Installe le firmware Wi-Fi SlapRF Link et associe automatiquement votre phrase d'appairage conservée.
 
-### Option B: Wireless Backpack Update (Existing SlapRF Link Installs)
+### Option B : Mise à jour sans fil du Backpack (installations SlapRF Link existantes)
 
-After you flash a radio over USB once, you can install future **ELRS Backpack** updates over Wi-Fi:
+Une fois la radio flashée une première fois en USB, vous pouvez installer les mises à jour suivantes de l'**ELRS Backpack** en Wi-Fi :
 
-1. Open the **Radio Flasher** above, choose **1. Radio Firmware**, pick your radio model, and click **Download .bin** on the final step.
-2. Open the **SlapRF Link** Lua app on your radio and select **More -> Web Portal -> Start Hotspot** on the Wi-Fi screen.
-3. Connect your computer or phone to the backpack's Wi-Fi hotspot (`SlapRF Link XXXX`, password `slaprflink`).
-4. In the portal that opens automatically (or at `http://10.0.0.1` / `http://slaprf-link-xxxx.local`), go to the **Firmware** tab, upload the `.bin` file, and wait a few seconds for the backpack to reboot.
+1. Ouvrez le **Flasheur Radio** ci-dessus, choisissez **`1. Radio Firmware`**, sélectionnez votre modèle de radio et cliquez sur **`Download .bin`** à la dernière étape.
+2. Ouvrez l'app Lua **SlapRF Link** sur votre radio et sélectionnez `More -> Web Portal -> Start Hotspot` sur l'écran Wi-Fi.
+3. Connectez votre ordinateur ou votre téléphone au point d'accès Wi-Fi du Backpack (`SlapRF Link XXXX`, mot de passe `slaprflink`).
+4. Dans le portail qui s'ouvre automatiquement (ou sur `http://10.0.0.1` / `http://slaprf-link-xxxx.local`), ouvrez l'onglet `Firmware`, téléversez le fichier `.bin` et patientez quelques secondes pendant le redémarrage du Backpack.
 
 > [!NOTE]
-> The backpack keeps its Wi-Fi hotspot turned off during normal startup so race venues stay clear of extra `2.4 GHz` hotspots.
+> Le Backpack garde son point d'accès Wi-Fi éteint lors du démarrage normal afin de ne pas encombrer la bande `2.4 GHz` sur les terrains de course.
 
-## Step 2: Load the Lua App onto the SD Card
+## Étape 2 : Installer l'app Lua sur la carte SD
 
-1. Power on your radio and connect your computer to the radio's **USB-C data port**.
-2. Select **USB Storage (SD)** on the radio screen.
-3. Click **Open Radio Flasher** above, choose **2. EdgeTX Lua App**, click **Install Lua App**, and pick your mounted radio SD card drive. In Safari or Firefox, click **Download .zip** and extract it to the root of your SD card.
-4. Safely eject the mounted radio drive(s) from your computer, unplug the USB cable, and reboot your radio.
-5. Open **SYS -> Tools -> SlapRF Link** to launch the Lua app.
+1. Allumez votre radio et branchez votre ordinateur au **port USB-C de données** de la radio.
+2. Sélectionnez `USB Storage (SD)` sur l'écran de la radio.
+3. Cliquez sur **Ouvrir le Flasheur Radio** ci-dessus, choisissez **`2. EdgeTX Lua App`**, cliquez sur **`Install Lua App`** et sélectionnez le lecteur monté de la carte SD de votre radio. Sur Safari ou Firefox, cliquez sur **`Download .zip`** et extrayez l'archive à la racine de votre carte SD.
+4. Éjectez proprement les lecteurs de la radio depuis votre ordinateur, débranchez le câble USB et redémarrez votre radio.
+5. Ouvrez `SYS -> Tools -> SlapRF Link` pour lancer l'app Lua.

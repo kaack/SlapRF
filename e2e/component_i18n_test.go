@@ -51,29 +51,40 @@ func TestComponent_I18nLanguageDetectionAndSwitchers(t *testing.T) {
 	}
 	h.MilestoneScreenshot("i18n-auto-detected-es-sidebar")
 
-	// 2. Click the compact [ globe | flag ] pill in the Desktop Sidebar, pick English ("en") from the custom popover, and verify instant round-trip.
+	// 2. Click the compact [ globe | flag ] pill in the Desktop Sidebar, verify French ("fr"), German ("de"), and English ("en") round-trips.
 	sidebarPillBtn := h.Page.Locator(`[data-testid="sidebar-locale-select-btn"]`).First()
 	h.MustBeVisible(sidebarPillBtn, "Desktop sidebar compact globe+flag pill")
-	if err := sidebarPillBtn.Click(); err != nil {
-		t.Fatalf("click sidebar locale pill: %v", err)
-	}
-	enOpt := h.Page.Locator(`.custom-select-popover .custom-select-option[data-opt-value="en"]`).First()
-	h.MustBeVisible(enOpt, "English option with US flag in custom select popover")
-	h.MilestoneScreenshot("i18n-sidebar-flag-popover-open")
-	if err := enOpt.Click(); err != nil {
-		t.Fatalf("click English option in sidebar popover: %v", err)
-	}
-	h.WaitUntil("document <html lang='en'> after sidebar switch", 5*time.Second, func() (bool, error) {
-		lang, err := h.Page.Evaluate(`() => document.documentElement.getAttribute("lang")`)
-		if err != nil {
-			return false, nil
+	for _, sw := range []struct {
+		code      string
+		navLabels []string
+	}{
+		{code: "fr", navLabels: []string{"Pratique", "Course", "Pilotes", "Réglages"}},
+		{code: "de", navLabels: []string{"Training", "Rennen", "Piloten", "Optionen"}},
+		{code: "en", navLabels: []string{"Practice", "Race", "Settings"}},
+	} {
+		if err := sidebarPillBtn.Click(); err != nil {
+			t.Fatalf("click sidebar locale pill (%s): %v", sw.code, err)
 		}
-		s, _ := lang.(string)
-		return s == "en", nil
-	})
-	h.MustContainText(sidebarNav, "Practice")
-	h.MustContainText(sidebarNav, "Race")
-	h.MustContainText(sidebarNav, "Settings")
+		opt := h.Page.Locator(`.custom-select-popover .custom-select-option[data-opt-value="` + sw.code + `"]`).First()
+		h.MustBeVisible(opt, sw.code+" option with flag in custom select popover")
+		if sw.code == "fr" {
+			h.MilestoneScreenshot("i18n-sidebar-flag-popover-open")
+		}
+		if err := opt.Click(); err != nil {
+			t.Fatalf("click %s option in sidebar popover: %v", sw.code, err)
+		}
+		h.WaitUntil("document <html lang='"+sw.code+"'> after sidebar switch", 5*time.Second, func() (bool, error) {
+			lang, err := h.Page.Evaluate(`() => document.documentElement.getAttribute("lang")`)
+			if err != nil {
+				return false, nil
+			}
+			s, _ := lang.(string)
+			return s == sw.code, nil
+		})
+		for _, want := range sw.navLabels {
+			h.MustContainText(sidebarNav, want)
+		}
+	}
 
 	// 3. Navigate to Settings (#/setup), verify setup-locale-select reflects "en", and switch back to "es".
 	if err := h.Page.Locator(`aside a[data-route="setup"]`).First().Click(); err != nil {
@@ -177,7 +188,44 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 	})
 	h.MilestoneScreenshot("i18n-docs-es-slaprf-link")
 
-	// 3. Use Hextra's top navbar language switcher to switch back to English and verify localStorage["slaprf.ui.locale.v1"] updates to "en".
+	// 3. Verify French (/link/?lang=fr -> /docs/fr/) and German (/link/?lang=de -> /docs/de/) end-to-end sync.
+	for _, tc := range []struct {
+		code       string
+		linkNeedle string
+	}{
+		{code: "fr", linkNeedle: "Pilote"},
+		{code: "de", linkNeedle: "Pilot"},
+	} {
+		if _, err := h.Page.Goto(h.BaseURL + "/link/?lang=" + tc.code); err != nil {
+			t.Fatalf("goto /link/?lang=%s: %v", tc.code, err)
+		}
+		h.WaitUntil("slaprf.link toolbar rendered in "+tc.code, 10*time.Second, func() (bool, error) {
+			lang, err := h.Page.Evaluate(`() => document.documentElement.getAttribute("lang")`)
+			if err != nil {
+				return false, nil
+			}
+			s, _ := lang.(string)
+			if s != tc.code {
+				return false, nil
+			}
+			txt, err := h.Page.Locator(`body`).InnerText()
+			if err != nil {
+				return false, nil
+			}
+			return strings.Contains(txt, tc.linkNeedle), nil
+		})
+		h.MilestoneScreenshot("i18n-link-simulator-" + tc.code)
+
+		if _, err := h.Page.Goto(h.BaseURL + "/docs/slaprf-link/flashing-and-installation/"); err != nil {
+			t.Fatalf("goto /docs/slaprf-link/flashing-and-installation/ for %s: %v", tc.code, err)
+		}
+		h.WaitUntil("docs redirects to /docs/"+tc.code+"/ and renders localized page", 10*time.Second, func() (bool, error) {
+			return strings.Contains(h.Page.URL(), "/docs/"+tc.code+"/slaprf-link/flashing-and-installation/"), nil
+		})
+		h.MilestoneScreenshot("i18n-docs-" + tc.code + "-slaprf-link")
+	}
+
+	// 4. Use Hextra's top navbar language switcher to switch back to English and verify localStorage["slaprf.ui.locale.v1"] updates to "en".
 	langBtn := h.Page.Locator(`.hextra-language-switcher[data-location="top"]`).First()
 	h.MustBeVisible(langBtn, "Hextra top navbar language switcher")
 	if err := langBtn.Click(); err != nil {
@@ -190,7 +238,7 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 	}
 	h.WaitUntil("docs navigates back to English /docs/slaprf-link/flashing-and-installation/ and persists 'en'", 10*time.Second, func() (bool, error) {
 		u := h.Page.URL()
-		if strings.Contains(u, "/docs/es/") || !strings.Contains(u, "/docs/slaprf-link/flashing-and-installation/") {
+		if strings.Contains(u, "/docs/es/") || strings.Contains(u, "/docs/fr/") || strings.Contains(u, "/docs/de/") || !strings.Contains(u, "/docs/slaprf-link/flashing-and-installation/") {
 			return false, nil
 		}
 		pref, err := h.Page.Evaluate(`() => localStorage.getItem("slaprf.ui.locale.v1")`)
@@ -204,11 +252,35 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 }
 
 func TestComponent_I18nMobileCopyFittingAudit(t *testing.T) {
+	for _, tc := range []struct {
+		code   string
+		locale string
+	}{
+		{code: "es", locale: "es-ES"},
+		{code: "fr", locale: "fr-FR"},
+		{code: "de", locale: "de-DE"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			runMobileCopyFittingAuditForLocale(t, tc.code, tc.locale)
+		})
+	}
+}
+
+func runMobileCopyFittingAuditForLocale(t *testing.T, langCode, browserLocale string) {
+	t.Helper()
 	h := NewHarnessWithOptions(t, HarnessOptions{
 		Viewport: &playwright.Size{Width: 360, Height: 800},
-		Locale:   "es-ES",
+		Locale:   browserLocale,
 	})
 	h.BootWithSnapshot(SnapshotRaceActiveControl, "#/races/sunday-qualifier/run", nil)
+	h.WaitUntil("document <html lang='"+langCode+"'> auto-detected", 5*time.Second, func() (bool, error) {
+		lang, err := h.Page.Evaluate(`() => document.documentElement.getAttribute("lang")`)
+		if err != nil {
+			return false, nil
+		}
+		s, _ := lang.(string)
+		return s == langCode, nil
+	})
 	// Ensure simulator timers are online after snapshot import and boot splash is fully gone.
 	_ = h.WasmMethodJSON("PATCH", "/v1/sim", map[string]any{"running": true}, nil)
 	_, _ = h.Page.Evaluate(`() => { const b = document.getElementById("slaprf-boot-loader"); if (b) b.remove(); }`)
@@ -270,14 +342,14 @@ func TestComponent_I18nMobileCopyFittingAudit(t *testing.T) {
 			}
 			time.Sleep(350 * time.Millisecond)
 		}
-		h.MilestoneScreenshot("mobile-es-" + label)
+		h.MilestoneScreenshot("mobile-" + langCode + "-" + label)
 		res, err := h.Page.Evaluate(auditJS)
 		if err != nil {
-			t.Fatalf("audit %s: %v", label, err)
+			t.Fatalf("audit %s (%s): %v", label, langCode, err)
 		}
 		if list, ok := res.([]any); ok && len(list) > 0 {
 			for _, item := range list {
-				t.Errorf("[MOBILE COPY-FIT %s] %v", label, item)
+				t.Errorf("[MOBILE COPY-FIT %s %s] %v", langCode, label, item)
 			}
 		}
 	}

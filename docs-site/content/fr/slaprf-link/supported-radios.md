@@ -1,28 +1,30 @@
 ---
-title: Supported Radios
+title: Radios compatibles
+linkTitle: Radios compatibles
+description: Vérifiez quelles radios EdgeTX tactiles couleur et monochromes fonctionnent avec SlapRF Link.
 weight: 2
 ---
 
-SlapRF Link runs on EdgeTX radios with built-in ExpressLRS and an ELRS Backpack chip. It includes a touch interface for newer radios with large color screens, and a compact jog-wheel interface for monochrome radios with a large enough screen, such as the RadioMaster Boxer.
+SlapRF Link fonctionne sur les radios EdgeTX dotées d'un module ExpressLRS intégré et d'une puce ELRS Backpack. Il propose une interface tactile pour les radios récentes à grand écran couleur, ainsi qu'une interface compacte à la molette pour les radios monochromes dotées d'un écran suffisant, comme la RadioMaster Boxer.
 
-## Color Touch Radios
+## Radios tactiles couleur
 
-| Radio | Status | Backpack Chip | Display | Screen Size | Resolution |
+| Radio | Statut | Puce Backpack | Affichage | Taille d'écran | Résolution |
 | :--- | :---: | :--- | :--- | :--- | :--- |
-| RadioMaster TX16S MKII | {{< yes >}} | `ESP8285` | IPS Touch | `4.3"` | `480 × 272` |
-| RadioMaster TX16S MK3 | {{< unverified >}} | `ESP32-C3` | IPS Touch | `5.0"` | `800 × 480` |
-| RadioMaster TX15 | {{< unverified >}} | `ESP32-C3` | IPS Touch | `3.5"` | `480 × 320` |
-| RadioMaster GX15 | {{< unverified >}} | `ESP32-C3` | IPS Touch | `3.5"` | `480 × 320` |
-| Jumper T15 | {{< unverified >}} | `ESP8285` | IPS Touch | `3.5"` | `480 × 320` |
-| Jumper T15 DUO | {{< unverified >}} | `ESP32-C3` | IPS Touch | `3.5"` | `480 × 320` |
-| Jumper T18 DUO | {{< unverified >}} | `ESP32-C3` | IPS Touch | `4.3"` | `480 × 272` |
-| Jumper T22 DUO | {{< unverified >}} | `ESP32-C3` | IPS Touch | `3.5"` | `480 × 320` |
-| HelloRadio V16 / V16R | {{< unverified >}} | `ESP8285` | IPS Touch | `4.3"` | `480 × 272` |
-| HelloRadio V15 | {{< unverified >}} | `ESP32-C3` | IPS Touch | `4.3"` | `480 × 272` |
+| RadioMaster TX16S MKII | {{< yes >}} | `ESP8285` | IPS tactile | `4.3"` | `480 × 272` |
+| RadioMaster TX16S MK3 | {{< unverified >}} | `ESP32-C3` | IPS tactile | `5.0"` | `800 × 480` |
+| RadioMaster TX15 | {{< unverified >}} | `ESP32-C3` | IPS tactile | `3.5"` | `480 × 320` |
+| RadioMaster GX15 | {{< unverified >}} | `ESP32-C3` | IPS tactile | `3.5"` | `480 × 320` |
+| Jumper T15 | {{< unverified >}} | `ESP8285` | IPS tactile | `3.5"` | `480 × 320` |
+| Jumper T15 DUO | {{< unverified >}} | `ESP32-C3` | IPS tactile | `3.5"` | `480 × 320` |
+| Jumper T18 DUO | {{< unverified >}} | `ESP32-C3` | IPS tactile | `4.3"` | `480 × 272` |
+| Jumper T22 DUO | {{< unverified >}} | `ESP32-C3` | IPS tactile | `3.5"` | `480 × 320` |
+| HelloRadio V16 / V16R | {{< unverified >}} | `ESP8285` | IPS tactile | `4.3"` | `480 × 272` |
+| HelloRadio V15 | {{< unverified >}} | `ESP32-C3` | IPS tactile | `4.3"` | `480 × 272` |
 
-## Monochrome Radios
+## Radios monochromes
 
-| Radio | Status | Backpack Chip | Display | Screen Size | Resolution |
+| Radio | Statut | Puce Backpack | Affichage | Taille d'écran | Résolution |
 | :--- | :---: | :--- | :--- | :--- | :--- |
 | RadioMaster Boxer | {{< yes >}} | `ESP8285` | LCD | `2.0"` | `128 × 64` |
 | RadioMaster GX12 | {{< unverified >}} | `ESP32-C3` | OLED | `2.4"` | `128 × 64` |
@@ -33,13 +35,13 @@ SlapRF Link runs on EdgeTX radios with built-in ExpressLRS and an ELRS Backpack 
 | Jumper T12 MAX | {{< unverified >}} | `ESP8285` | OLED | `1.7"` | `128 × 64` |
 | HelloRadio V14 | {{< unverified >}} | `ESP8285` | OLED | `2.4"` | `128 × 64` |
 
-<div class="doc-status-legend not-prose" aria-label="Radio support legend">
-  <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
-  <span class="doc-status-legend-item">{{< unverified >}} <span>Built, pending physical verification</span></span>
+<div class="doc-status-legend not-prose" aria-label="Légende de compatibilité des radios">
+  <span class="doc-status-legend-item">{{< yes >}} <span>Vérifié sur matériel physique</span></span>
+  <span class="doc-status-legend-item">{{< unverified >}} <span>Compilé, en attente de vérification sur matériel physique</span></span>
 </div>
 
-## Hardware Requirements
+## Prérequis matériels
 
-- **Built-in ExpressLRS**: The radio must have a built-in ExpressLRS module with an ELRS Backpack chip. External ExpressLRS modules and 4-in-1 multi-protocol versions are not supported.
-- **Screen**: Works on newer EdgeTX radios with large color touch screens and on monochrome LCD or OLED radios with a screen the size of the RadioMaster Pocket, Boxer, or larger. Radios without a screen or with tiny status-strip displays are not supported.
-- **EdgeTX `2.10` or newer** installed on the radio.
+- **ExpressLRS intégré** : La radio doit disposer d'un module ExpressLRS intégré accompagné d'une puce ELRS Backpack. Les modules ExpressLRS externes et les versions multi-protocoles 4-en-1 ne sont pas pris en charge.
+- **Écran** : Compatible avec les radios EdgeTX récentes à grand écran tactile couleur ainsi qu'avec les radios monochromes LCD ou OLED dotées d'un écran de la taille de la RadioMaster Pocket, de la Boxer ou plus grand. Les radios sans écran ou équipées d'un simple bandeau d'état miniature ne sont pas prises en charge.
+- **EdgeTX `2.10` ou version ultérieure** installé sur la radio.

@@ -1,10 +1,10 @@
 ---
-title: Video Tutorials
+title: Tutoriels vidéo
 weight: 6
 sidebar:
   open: true
 ---
 
-Step-by-step video walkthroughs covering timer firmware flashing, solo and club practice, AI crossing detection, qualifiers, and tournament brackets.
+Guides vidéo pas à pas couvrant le flash du firmware des timers, l'entraînement solo et en club, la détection IA des passages, les qualifications et les tableaux de tournoi.
 
 {{< tutorial-catalog >}}

@@ -1,89 +1,89 @@
 ---
-title: Radio Sweeps & TDMA
-description: "How each ESP32-C5 timer shares its single radio across 20 ms cycles, coordinates Spokes with TDMA, and oversamples 5.8 GHz VTX channels on-chip."
+title: Balayages radio et TDMA
+description: "Comment chaque timer ESP32-C5 partage sa radio unique sur des cycles de 20 ms, coordonne les Spokes en TDMA et suréchantillonne les canaux VTX 5.8 GHz sur puce."
 weight: 3
 ---
 
-Each `ESP32-C5` board has one radio shared between `5.8 GHz` drone detection and `2.4 GHz` wireless communication. Because it cannot listen on `5.8 GHz` and talk on `2.4 GHz` at the same instant, all timers on the track follow a synchronized `20 ms` schedule and oversample each `7 ms` sensing window on-chip.
+Chaque carte `ESP32-C5` possède une seule radio partagée entre la détection des drones en `5.8 GHz` et la communication sans fil en `2.4 GHz`. Comme elle ne peut pas écouter en `5.8 GHz` et émettre en `2.4 GHz` au même instant, tous les timers de la piste suivent un cycle synchronisé de `20 ms` et suréchantillonnent chaque fenêtre de mesure de `7 ms` directement sur puce.
 
-## How the Radio Splits Each `20 ms` Cycle
+## Découpage radio de chaque cycle de `20 ms`
 
-Select a connection mode below to see how the Hub divides each `20 ms` cycle between `5.8 GHz` drone sweeps and `2.4 GHz` links:
+Sélectionnez un mode de connexion ci-dessous pour voir comment le Hub répartit chaque cycle de `20 ms` entre les balayages drones `5.8 GHz` et les liaisons `2.4 GHz` :
 
 {{< tabs >}}
-  {{< tab name="Bluetooth Mode" >}}
-  {{< radio-schedule-chart mode="ble" title="Bluetooth Mode: 20 ms Radio Cycle" >}}
+  {{< tab name="Mode Bluetooth" >}}
+  {{< radio-schedule-chart mode="ble" title="Mode Bluetooth : cycle radio de 20 ms" >}}
 
-  - **`0.0 to 7.0 ms` (`5.8 GHz` Sensing)**: Turns off the `2.4 GHz` transmitter and sweeps active pilot channels at `50` sweeps/s.
-  - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Sends the sync beacon and collects `100 Hz` readings from paired Spokes.
-  - **`10.0 to 20.0 ms` (`2.4 GHz` Bluetooth & Guard)**: Listens on `2.4 GHz` for `8.5 ms` for Bluetooth LE polls, leaving `1.5 ms` for Spoke joins and retuning.
+  - **`0.0 à 7.0 ms` (Mesure `5.8 GHz`)** : Coupe l'émetteur `2.4 GHz` et balaie les canaux des pilotes actifs à `50` balayages/s.
+  - **`7.0 à 10.0 ms` (Spokes `2.4 GHz`)** : Envoie la balise de synchronisation et collecte les mesures `100 Hz` des Spokes appairés.
+  - **`10.0 à 20.0 ms` (Bluetooth `2.4 GHz` et garde)** : Écoute en `2.4 GHz` pendant `8.5 ms` pour les requêtes Bluetooth LE, en réservant `1.5 ms` à la découverte des Spokes et au changement de fréquence.
 
   > [!TIP]
-  > With no wireless Spokes paired, the Hub skips the Spoke TDMA slots and expands `5.8 GHz` sensing to **`48%` duty** (`9.6 ms` per `20 ms` cycle), while keeping `10.4 ms` on `2.4 GHz` for Bluetooth and automatic Spoke discovery.
+  > Lorsqu'aucun Spoke sans fil n'est appairé, le Hub ignore les créneaux TDMA Spoke et étend l'écoute `5.8 GHz` à **`48%` du cycle** (`9.6 ms` par cycle de `20 ms`), tout en conservant `10.4 ms` en `2.4 GHz` pour le Bluetooth et la découverte automatique de Spokes.
   {{< /tab >}}
-  {{< tab name="Wi-Fi Mode" >}}
-  {{< radio-schedule-chart mode="wifi" title="Wi-Fi Mode: 20 ms Radio Cycle" >}}
+  {{< tab name="Mode Wi-Fi" >}}
+  {{< radio-schedule-chart mode="wifi" title="Mode Wi-Fi : cycle radio de 20 ms" >}}
 
-  - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: Runs two `7 ms` sweeps per cycle (`100` sweeps/s) and packs both into one `20 ms` UDP packet.
-  - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Sends the sync beacon and collects `100 Hz` readings from paired Spokes.
-  - **`17.0 to 20.0 ms` (`2.4 GHz` Wi-Fi & Guard)**: Sends a `2.0 ms` Wi-Fi burst to the app, leaving `1.0 ms` for Spoke joins and retuning.
+  - **`0.0 à 7.0 ms` et `10.0 à 17.0 ms` (Mesure `5.8 GHz`)** : Exécute deux balayages de `7 ms` par cycle (`100` balayages/s) et les regroupe dans un seul paquet UDP de `20 ms`.
+  - **`7.0 à 10.0 ms` (Spokes `2.4 GHz`)** : Envoie la balise de synchronisation et collecte les mesures `100 Hz` des Spokes appairés.
+  - **`17.0 à 20.0 ms` (Wi-Fi `2.4 GHz` et garde)** : Envoie une rafale Wi-Fi de `2.0 ms` vers l'application et laisse `1.0 ms` pour l'arrivée des Spokes et le changement de fréquence.
 
   > [!TIP]
-  > With no wireless Spokes paired, the Hub skips idle TDMA slots and expands `5.8 GHz` sensing to **`83%` duty** (`16.6 ms` per `20 ms` cycle, `700 Hz` hop rate), while keeping `1.4 ms` for Spoke discovery and `2.0 ms` for Wi-Fi.
+  > Lorsqu'aucun Spoke sans fil n'est appairé, le Hub ignore les créneaux TDMA inutilisés et étend l'écoute `5.8 GHz` à **`83%` du cycle** (`16.6 ms` par cycle de `20 ms`, cadence de saut de `700 Hz`), tout en gardant `1.4 ms` pour la découverte des Spokes et `2.0 ms` pour le Wi-Fi.
   {{< /tab >}}
-  {{< tab name="USB Mode" >}}
-  {{< radio-schedule-chart mode="usb" title="USB Mode: 20 ms Radio Cycle" >}}
+  {{< tab name="Mode USB" >}}
+  {{< radio-schedule-chart mode="usb" title="Mode USB : cycle radio de 20 ms" >}}
 
-  - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: Runs two `7 ms` sweeps per cycle (`100` sweeps/s) and streams straight over USB-C with zero `2.4 GHz` app airtime.
-  - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Sends the sync beacon and collects `100 Hz` readings from paired Spokes.
-  - **`17.0 to 20.0 ms` (`2.4 GHz` Spoke Join & Guard)**: Keeps `2.4 GHz` open for `3.0 ms` to accept newly powered Spokes and send LED commands.
+  - **`0.0 à 7.0 ms` et `10.0 à 17.0 ms` (Mesure `5.8 GHz`)** : Exécute deux balayages de `7 ms` par cycle (`100` balayages/s) et transmet directement en USB-C sans aucun temps d'antenne `2.4 GHz` pour l'application.
+  - **`7.0 à 10.0 ms` (Spokes `2.4 GHz`)** : Envoie la balise de synchronisation et collecte les mesures `100 Hz` des Spokes appairés.
+  - **`17.0 à 20.0 ms` (Connexion Spoke `2.4 GHz` et garde)** : Maintient le `2.4 GHz` ouvert pendant `3.0 ms` pour accueillir les nouveaux Spokes allumés et envoyer les commandes LED.
 
   > [!TIP]
-  > With no wireless Spokes paired, the Hub skips idle TDMA slots and expands `5.8 GHz` sensing to **`90%` duty** (`18.0 ms` per `20 ms` cycle, `800 Hz` hop rate). As soon as a Spoke powers on and joins, the Hub returns to the `3.0 ms` TDMA schedule automatically.
+  > Lorsqu'aucun Spoke sans fil n'est appairé, le Hub ignore les créneaux TDMA inutilisés et étend l'écoute `5.8 GHz` à **`90%` du cycle** (`18.0 ms` par cycle de `20 ms`, cadence de saut de `800 Hz`). Dès qu'un Spoke s'allume et rejoint le réseau, le Hub reprend automatiquement le créneau TDMA de `3.0 ms`.
   {{< /tab >}}
-  {{< tab name="Ethernet Mode" >}}
-  {{< radio-schedule-chart mode="eth" title="Ethernet Mode: 20 ms Radio Cycle" >}}
+  {{< tab name="Mode Ethernet" >}}
+  {{< radio-schedule-chart mode="eth" title="Mode Ethernet : cycle radio de 20 ms" >}}
 
-  - **`0.0 to 7.0 ms` & `10.0 to 17.0 ms` (`5.8 GHz` Sensing)**: The onboard `ESP32-C5` coprocessor runs two `7 ms` sweeps per cycle (`100` sweeps/s) and streams frames to the `ESP32-P4` Ethernet port with zero `2.4 GHz` app airtime.
-  - **`7.0 to 10.0 ms` (`2.4 GHz` Spokes)**: Sends the sync beacon and collects `100 Hz` readings from paired Spokes.
-  - **`17.0 to 20.0 ms` (`2.4 GHz` Spoke Join & Guard)**: Keeps `2.4 GHz` open for `3.0 ms` to accept newly powered Spokes and send LED commands.
+  - **`0.0 à 7.0 ms` et `10.0 à 17.0 ms` (Mesure `5.8 GHz`)** : Le coprocesseur `ESP32-C5` intégré exécute deux balayages de `7 ms` par cycle (`100` balayages/s) et transmet les trames vers le port Ethernet `ESP32-P4` sans occuper le `2.4 GHz`.
+  - **`7.0 à 10.0 ms` (Spokes `2.4 GHz`)** : Envoie la balise de synchronisation et collecte les mesures `100 Hz` des Spokes appairés.
+  - **`17.0 à 20.0 ms` (Connexion Spoke `2.4 GHz` et garde)** : Maintient le `2.4 GHz` ouvert pendant `3.0 ms` pour accueillir les nouveaux Spokes allumés et envoyer les commandes LED.
 
   > [!TIP]
-  > With no wireless Spokes paired, the onboard `ESP32-C5` coprocessor skips idle TDMA slots and expands `5.8 GHz` sensing to **`90%` duty** (`18.0 ms` per `20 ms` cycle, `600-800 Hz` hop rate). As soon as a Spoke powers on and joins, it returns to the `3.0 ms` TDMA schedule automatically.
+  > Lorsqu'aucun Spoke sans fil n'est appairé, le coprocesseur `ESP32-C5` intégré ignore les créneaux TDMA inutilisés et étend l'écoute `5.8 GHz` à **`90%` du cycle** (`18.0 ms` par cycle de `20 ms`, cadence de saut de `600-800 Hz`). Dès qu'un Spoke s'allume et rejoint le réseau, il reprend automatiquement le créneau TDMA de `3.0 ms`.
   {{< /tab >}}
 {{< /tabs >}}
 
-## Spoke Time-Division (TDMA)
+## Multiplexage temporel des Spokes (TDMA)
 
-On a multi-gate track, up to `7` timers share one `2.4 GHz` channel. If Spokes transmitted at random times, their packets would collide in mid-air and interfere with nearby gates trying to sense `5.8 GHz` drones.
+Sur une piste à plusieurs portes, jusqu'à `7` timers partagent un même canal `2.4 GHz`. Si les Spokes émettaient à des instants aléatoires, leurs paquets entreraient en collision et brouilleraient les portes voisines pendant leur écoute des drones en `5.8 GHz`.
 
-SlapRF avoids collisions with **TDMA (Time-Division Multiple Access)**. Every `20 ms`, all timers leave `2.4 GHz` together to measure `5.8 GHz` in radio silence, then return to `2.4 GHz` at `7.0 ms` and speak in fixed microsecond turns:
+SlapRF élimine ces collisions grâce au **TDMA (Time-Division Multiple Access)**. Toutes les `20 ms`, l'ensemble des timers quittent le `2.4 GHz` simultanément pour mesurer le `5.8 GHz` en silence radio, puis reviennent en `2.4 GHz` à `7.0 ms` et parlent chacun leur tour à la microseconde près :
 
-{{< tdma-slot-chart title="Zoomed In: 3.0 ms Spoke TDMA Window (7.0 to 10.0 ms)" >}}
+{{< tdma-slot-chart title="Vue agrandie : fenêtre TDMA Spoke de 3.0 ms (7.0 à 10.0 ms)" >}}
 
-1. **Hub sync beacon (`7.0 to 7.3 ms`, `300 us`)**: Right as Sweep #1 ends at `7.0 ms`, `H1` broadcasts a `27-byte` sync beacon containing the active `8-pilot` `5.8 GHz` frequency list and per-Spoke RF gain settings. Every Spoke locks its local microsecond clock to the arrival of that beacon (`t_cycle = t_beacon - 7000 us`), keeping all `7` timers synchronized without GPS or wires.
-2. **Dedicated `400 us` Spoke turns (`7.3 to 9.7 ms`)**: When a Spoke pairs, `H1` assigns it one of six fixed `400 us` slots (`T1` at `7.3 ms` through `T6` at `9.3 ms`). At `6 Mbps` OFDM, a Spoke's `62-byte` packet takes `~160 us` on air, leaving `~240 us` of silent guard buffer before the next Spoke transmits.
-3. **3x sliding-window packet redundancy**: Although each Spoke transmits once every `20 ms` (`2` new `100 Hz` sweeps), its `62-byte` packet carries its **last `6` sweeps (`60 ms` of history)**. Every `10 ms` reading rides in `3` consecutive packets, so even two dropped wireless packets in a row lose zero split-gate samples.
-4. **Separate Join window (`19.0 to 19.5 ms`)**: Newly powered Spokes send `JOIN` requests in staggered `80 us` slots near the end of the `20 ms` cycle, keeping discovery traffic completely outside the `7.3 to 9.7 ms` live data slots.
+1. **Balise de synchronisation du Hub (`7.0 à 7.3 ms`, `300 us`)** : Dès la fin du balayage #1 à `7.0 ms`, `H1` diffuse une balise de synchronisation de `27 octets` contenant la table active des `8` fréquences `5.8 GHz` et le gain RF propre à chaque Spoke. Chaque Spoke cale son horloge locale à la microseconde sur l'arrivée de cette balise (`t_cycle = t_beacon - 7000 us`), maintenant les `7` timers synchronisés sans GPS ni câble.
+2. **Créneaux dédiés de `400 us` par Spoke (`7.3 à 9.7 ms`)** : Lorsqu'un Spoke s'appaire, `H1` lui attribue l'un des six créneaux fixes de `400 us` (`T1` à `7.3 ms` jusqu'à `T6` à `9.3 ms`). En OFDM `6 Mbps`, le paquet de `62 octets` d'un Spoke occupe `~160 us` dans l'air, laissant `~240 us` de silence de garde avant l'émission du Spoke suivant.
+3. **Redondance glissante 3x des paquets** : Bien que chaque Spoke n'émette qu'une fois toutes les `20 ms` (`2` nouveaux balayages à `100 Hz`), son paquet de `62 octets` embarque ses **`6` derniers balayages (`60 ms` d'historique)**. Chaque mesure de `10 ms` voyage dans `3` paquets consécutifs : même deux paquets sans fil perdus d'affilée n'entraînent aucune perte d'échantillon sur une porte partielle.
+4. **Fenêtre d'appairage séparée (`19.0 à 19.5 ms`)** : Les Spokes nouvellement allumés envoient leurs requêtes `JOIN` dans des créneaux décalés de `80 us` en fin de cycle de `20 ms`, isolant totalement le trafic de découverte des créneaux de télémétrie en direct (`7.3 à 9.7 ms`).
 
-## Inside Each `7 ms` Sweep (On-Chip Oversampling)
+## À l'intérieur d'un balayage de `7 ms` (suréchantillonnage sur puce)
 
-Every timer sends one compact packet to the SlapRF app every `20 ms` (`50` packets per second). USB, Ethernet, Wi-Fi, and Spoke timers pack **two** `7 ms` sweeps into each `20 ms` packet (`100 Hz`), while a Bluetooth Hub packs **one** `7 ms` sweep per `20 ms` packet (`50 Hz`).
+Chaque timer envoie un paquet compact à l'application SlapRF toutes les `20 ms` (`50` paquets par seconde). Les timers USB, Ethernet, Wi-Fi et Spoke regroupent **deux** balayages de `7 ms` par paquet de `20 ms` (`100 Hz`), tandis qu'un Hub Bluetooth transmet **un** balayage de `7 ms` par paquet de `20 ms` (`50 Hz`).
 
-Even a single `7 ms` sweep is far more than one instant snapshot. Click **Play** below (or pause and click any visit block) to watch the `ESP32-C5` ping-pong across a `4-pilot` heat (`R1`, `R3`, `R6`, `R8`), collect `512` samples on each visit, and trim outliers before packing `1 byte` per pilot:
+Même un seul balayage de `7 ms` contient bien plus qu'une mesure instantanée. Cliquez sur **Play** ci-dessous (ou mettez en pause et cliquez sur un bloc de visite) pour observer l'`ESP32-C5` alterner en aller-retour sur une manche à `4` pilotes (`R1`, `R3`, `R6`, `R8`), capturer `512` échantillons par visite et écarter les valeurs extrêmes avant de coder `1 octet` par pilote :
 
-{{< sweep-pingpong-chart title="4-Pilot Heat: Inside One 7.0 ms 5.8 GHz Sweep" >}}
+{{< sweep-pingpong-chart title="Manche à 4 pilotes : détail d'un balayage 5.8 GHz de 7.0 ms" >}}
 
-During each `7 ms` `5.8 GHz` window, the radio runs three steps on-chip:
+Pendant chaque fenêtre `5.8 GHz` de `7 ms`, la radio exécute trois étapes sur puce :
 
-1. **`5 to 6` visits spread across the `7 ms` window**: Retuning the analog `5.8 GHz` synthesizer from one pilot's frequency to the next takes `~68 us`. Across an active heat, the radio sweeps back and forth `5 to 6` times per `7 ms` window (spaced at least `0.8 ms` apart) so brief digital VTX packet bursts are caught across the whole window.
-2. **Short `3.2 to 12.8 us` waveform burst per visit**: A single `12.5 ns` ADC sample cannot distinguish your pilot from another quad transmitting on an adjacent Raceband channel `37 MHz` away. Once tuned, each visit captures a contiguous `256` to `1,024`-sample (`3.2` to `12.8 us`) `80 MS/s` waveform slice and runs an on-chip frequency filter (DFT) that isolates only that pilot's `~10 MHz` video signal.
-3. **Outlier trim and `1-byte` (`0.5 dB`) packing**: The timer sorts the `5 to 6` visit readings on-chip, drops the highest and lowest outliers (removing hop transients or video sync dips), averages the middle visits, and packs each pilot's power into **`1 byte` (`0.5 dB` steps)**. Up to `6` sweeps ride together in one `62-byte` `20 ms` wireless packet so link airtime stays low without losing timing accuracy.
+1. **`5 à 6` visites réparties sur la fenêtre de `7 ms`** : Le verrouillage du synthétiseur analogique `5.8 GHz` d'une fréquence pilote à la suivante prend `~68 us`. Sur une manche active, la radio effectue `5 à 6` allers-retours par fenêtre de `7 ms` (espacés d'au moins `0.8 ms`) afin de capter les courtes rafales des VTX numériques sur toute la durée de la fenêtre.
+2. **Courte rafale d'onde de `3.2 à 12.8 us` par visite** : Un seul échantillon ADC de `12.5 ns` ne permet pas de distinguer votre pilote d'un autre quad émettant sur un canal Raceband voisin à `37 MHz`. Une fois accordée, chaque visite capture une tranche continue de `256` à `1,024` échantillons (`3.2` à `12.8 us`) à `80 MS/s` et applique un filtre fréquentiel sur puce (DFT) qui isole uniquement le signal vidéo `~10 MHz` de ce pilote.
+3. **Écrêtage des valeurs aberrantes et codage sur `1 octet` (`0.5 dB`)** : Le timer trie sur puce les `5 à 6` mesures collectées, supprime la plus haute et la plus basse (éliminant les transitoires de saut ou les creux de synchronisation vidéo), calcule la moyenne des visites centrales et encode la puissance de chaque pilote sur **`1 octet` (pas de `0.5 dB`)**. Jusqu'à `6` balayages tiennent dans un paquet sans fil de `62 octets` toutes les `20 ms`, réduisant l'occupation radio sans sacrifier la précision.
 
-| Pilots | Samples / Visit | Visits / `7 ms` | Total Samples / Pilot |
+| Pilotes | Échantillons / visite | Visites / `7 ms` | Total d'échantillons / pilote |
 | :---: | :---: | :---: | :---: |
-| `1` | `1,024` | `5 to 6` | `5,120 to 6,144` |
-| `2 to 4` | `512` | `5` | `2,560` |
-| `5 to 8` | `256` | `5` | `1,280` |
+| `1` | `1,024` | `5 à 6` | `5,120 à 6,144` |
+| `2 à 4` | `512` | `5` | `2,560` |
+| `5 à 8` | `256` | `5` | `1,280` |
 
-Once those packed readings arrive at your phone or computer, see [Signal Filtering & Callouts](../signal-filtering/) for how the SlapRF app removes smoothing delay and triggers voice callouts.
+Une fois ces mesures transmises à votre téléphone ou ordinateur, consultez [Filtrage du signal et annonces vocales](../signal-filtering/) pour voir comment l'application SlapRF élimine le retard de lissage et déclenche les annonces vocales.

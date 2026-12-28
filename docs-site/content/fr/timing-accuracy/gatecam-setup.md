@@ -1,48 +1,48 @@
 ---
-title: Run Your Own Verification
-description: "Step-by-step guide to setting up GateCam on an Android phone and tripod to benchmark SlapRF 5.8 GHz gate timing at 120 or 240 FPS."
+title: Effectuer votre propre vérification
+description: "Guide étape par étape pour installer GateCam sur un smartphone Android avec trépied afin de mesurer la précision 5.8 GHz de SlapRF à 120 ou 240 FPS."
 weight: 5
 ---
 
-Use **GateCam** in the SlapRF Android app to benchmark your own gate setup with high-speed `120 FPS` or `240 FPS` video.
+Utilisez **GateCam** dans l'application Android SlapRF pour mesurer votre propre installation de porte avec une vidéo haute vitesse à `120 FPS` ou `240 FPS`.
 
-## What You Need
+## Matériel requis
 
-- **Android Phone**: An Android phone capable of recording `120 FPS` or `240 FPS` video, with the [SlapRF Android app](../../getting-started/installation) installed. Most phones that include a **Slow Motion** mode in their camera app support `120 FPS` or `240 FPS`.
-- **Tripod & Landscape Mount**: Keeps the camera stationary so background subtraction isolates only the moving drone.
-- **USB-Connected Timer**: One SlapRF timer flashed with [USB firmware](../../hardware/flashing) and a USB-C cable long enough to reach from the center of the gate to the tripod. USB removes wireless transit delay so single-pass crossing bias reflects antenna geometry alone.
-- **One FPV Quad**: A single drone transmitting on a configured `5.8 GHz` channel.
+- **Smartphone Android** : Un téléphone Android capable d'enregistrer en `120 FPS` ou `240 FPS`, avec l'[application Android SlapRF](../../getting-started/installation) installée. La plupart des téléphones dotés d'un mode **Ralenti** dans l'appareil photo prennent en charge `120 FPS` ou `240 FPS`.
+- **Trépied et support horizontal** : Maintient la caméra parfaitement fixe afin que la soustraction d'arrière-plan isole uniquement le drone en mouvement.
+- **Timer connecté en USB** : Un timer SlapRF flashé avec le [firmware USB](../../hardware/flashing) et un câble USB-C assez long pour relier le centre de la porte au trépied. L'USB supprime le délai de transmission sans fil afin que l'écart de passage reflète uniquement la géométrie d'antenne.
+- **Un drone FPV** : Un seul quad émettant sur un canal `5.8 GHz` configuré.
 
-## Step-by-Step Setup
+## Installation étape par étape
 
 {{% steps %}}
 
-### Place the Timer & Position the Tripod
+### Placer le timer et positionner le trépied
 
-1. Place your SlapRF timer on the ground centered directly underneath the square Start / Finish gate opening.
-2. Mount your Android phone horizontally on a rigid tripod `1-4 m` to the side of the gate, aimed `90°` edge-on across both vertical gate posts so the near post aligns directly over the far post as a single vertical plane.
-3. Connect the USB-C cable from the timer to the phone, open **Network** in SlapRF, select **SlapRF (USB)**, and tap **Connect USB**.
+1. Posez votre timer SlapRF au sol, centré directement sous l'ouverture de la porte départ / arrivée.
+2. Fixez votre téléphone Android à l'horizontale sur un trépied rigide à `1-4 m` sur le côté de la porte, orienté à `90°` de profil face aux deux montants verticaux afin que le montant proche s'aligne exactement sur le montant opposé en un seul plan vertical.
+3. Branchez le câble USB-C du timer au téléphone, ouvrez **Réseau** dans SlapRF, sélectionnez **SlapRF (USB)** et appuyez sur **Connecter USB**.
 
-### Enable GateCam
+### Activer GateCam
 
-Open **Settings** (**More -> Settings** on phones), scroll to the **GateCam** section, turn on **GateCam optical verification**, and tap **Open GateCam**.
+Ouvrez **Réglages** (**Plus -> Réglages** sur smartphone), descendez jusqu'à la section **GateCam**, activez **Vérification optique GateCam**, puis appuyez sur **Ouvrir GateCam**.
 
-### Align & Lock the Gate Line
+### Aligner et verrouiller la ligne de porte
 
-On the **Live** tab inside GateCam:
-- Drag the two yellow endpoints until the yellow Gate Line runs straight down the aligned Start / Finish gate post.
-- Tap **Flip** if needed so the yellow arrow points in the direction your drone will fly through the gate.
-- Choose a manual **Focus** preset matching your tripod distance (**`1m`** for indoor Tiny Whoop gates, **`3m`** for standard gates, or **`∞`** for wide outdoor setups) so autofocus never hunts during a pass.
-- Select **`240`** (or **`120`**) under **FPS**, then tap **Lock** to freeze the gate line.
+Dans l'onglet **Live** de GateCam :
+- Faites glisser les deux extrémités jaunes jusqu'à ce que la ligne de porte jaune descende droit le long du montant aligné de la porte départ / arrivée.
+- Appuyez sur **Flip** si nécessaire afin que la flèche jaune pointe dans le sens de passage du drone.
+- Choisissez un préréglage manuel de **Focus** adapté à la distance du trépied (**`1m`** pour les portes Tiny Whoop en intérieur, **`3m`** pour les portes standard ou **`∞`** en grand espace extérieur) afin d'éviter tout pompage d'autofocus pendant un passage.
+- Sélectionnez **`240`** (ou **`120`**) sous **FPS**, puis appuyez sur **Lock** pour figer la ligne de porte.
 
-### Fly Consecutive Laps
+### Voler des tours consécutifs
 
-Open **Practice**, assign your pilot's `5.8 GHz` channel, tap **Start**, and fly `5-15` consecutive laps with one drone without moving the tripod. Each time SlapRF records a Start / Finish crossing, GateCam decodes the surrounding high-speed video burst and solves the sub-frame visual crossing automatically.
+Ouvrez **Entraînement**, attribuez le canal `5.8 GHz` de votre pilote, appuyez sur **Démarrer** et enchaînez `5-15` tours consécutifs avec un seul drone sans déplacer le trépied. À chaque passage départ / arrivée enregistré par SlapRF, GateCam décode la rafale vidéo haute vitesse correspondante et calcule automatiquement l'instant exact du franchissement visuel à la sous-image près.
 
-### Review Passes & Export
+### Vérifier les passages et exporter
 
-1. Return to **GateCam** and open the **Review** tab. Use **`<`**, **`Play`**, and **`>`** to step from pass to pass and inspect the green drone path, the yellow **`RF`** spatial crossing dot, and the `5.8 GHz` RSSI curve.
-2. If poor lighting causes a pass to show **REVIEW**, drag the timeline slider to the frame where the drone crosses the yellow line and tap **Pin**, or tap **Exclude** to omit an aborted pass.
-3. Open the **Accuracy** tab to view session-wide **Mean Lap Delta** and **Gate Jitter**, or tap **Export ZIP** to save a self-contained `.zip` bundle that you can open anytime in [GateCam Inspector](../gatecam-inspector/) via **Inspect Local .zip**.
+1. Revenez dans **GateCam** et ouvrez l'onglet **Review**. Utilisez **`<`**, **`Play`** et **`>`** pour parcourir chaque passage et inspecter la trajectoire verte du drone, le point jaune de passage spatial **`RF`** et la courbe RSSI `5.8 GHz`.
+2. Si un faible éclairage affiche **REVIEW** sur un passage, déplacez le curseur temporel jusqu'à l'image où le drone franchit la ligne jaune et appuyez sur **Pin**, ou appuyez sur **Exclude** pour écarter un passage interrompu.
+3. Ouvrez l'onglet **Accuracy** pour consulter l'écart moyen de tour (**Mean Lap Delta**) et la gigue de porte (**Gate Jitter**) sur la session, ou appuyez sur **Export ZIP** pour enregistrer une archive `.zip` autonome que vous pourrez rouvrir à tout moment dans l'[Inspecteur GateCam](../gatecam-inspector/) via **Inspect Local .zip**.
 
 {{% /steps %}}

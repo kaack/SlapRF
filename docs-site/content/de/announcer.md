@@ -1,5 +1,5 @@
 ---
-title: Announcer
+title: Ansager
 sidebar:
   exclude: true
 excludeSearch: true

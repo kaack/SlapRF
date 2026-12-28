@@ -1,53 +1,53 @@
 ---
-title: App & UI Reference
+title: Référence de l'application et de l'interface
 weight: 1
 ---
 
-Reference guide to the screens, live signal scope controls, and crossing detection parameters in the SlapRF Timing Application.
+Guide de référence des écrans, des contrôles de l'oscilloscope de signaux en direct et des paramètres de détection de passage de l'application de chronométrage SlapRF.
 
-## App Screens
+## Écrans de l'application
 
-| Screen | Purpose |
+| Écran | Rôle |
 | :--- | :--- |
-| Practice | Practice sessions, pilot channels, per-session track layout, live laps, trends, signals, waveform review, and AI model training. |
-| Races | Event creation, MultiGP import, per-race track and timing rules, visual Format Canvas brackets, staged-heat VTX channel push, live Race Control, and heat review. |
-| Pilots | Pilot directory with callsigns, optional phonetic spellings for voice callouts, default 5.8 GHz channels, and ExpressLRS Backpack Goggles / Radio UIDs. |
-| Network | Timing system selector, connection manager, Hub/Spoke topology graph, and live signal bars. |
-| PoE Ethernet | Shown while connected to a PoE Hub in `SlapRF (Network)`. Shows link speed, IPv4 address, DHCP vs. static IP settings, and remote reboot controls. |
-| Flasher | Built-in wizard on Android and desktop for flashing Hub and Spoke firmware, inspecting board configuration, or erasing boards over USB-C. |
-| Debug | Live 5.8 GHz spectrum and waterfall analyzer, raw timer console, and RF health checks. |
-| Simulator | Multi-pilot 5.8 GHz track simulator for testing track layouts, thresholds, and race brackets without hardware. |
-| Settings | Datasource and Simulator toggles, AI Assistant, desktop MCP server, MultiGP API key, Announcer voice and speaker settings, ExpressLRS Backpack OSD and VTX push options, LapRF 8-Way emulator, Authentication, backups, and diagnostic logs. |
+| Entraînement | Sessions d'entraînement, canaux des pilotes, tracé de piste par session, tours en direct, tendances, signaux, révision d'onde et entraînement de modèles IA. |
+| Courses | Création d'événements, import MultiGP, piste et règles de chronométrage par course, éditeur visuel de tableaux, envoi des canaux VTX aux manches préparées, contrôle de course en direct et révision des manches. |
+| Pilotes | Répertoire des pilotes avec pseudos, prononciation phonétique optionnelle pour les annonces vocales, canaux `5.8 GHz` par défaut et UID ExpressLRS Backpack pour lunettes et radio. |
+| Réseau | Sélecteur de système de chronométrage, gestionnaire de connexions, graphe de topologie Hub/Spoke et barres de signal en direct. |
+| Pont PoE | Affiché lorsqu'un Hub PoE est connecté en `SlapRF (Network)`. Indique la vitesse de liaison, l'adresse IPv4, la configuration DHCP ou IP statique et le redémarrage à distance. |
+| Flasheur | Assistant intégré sur Android et ordinateur pour flasher le firmware Hub et Spoke, inspecter la configuration d'une carte ou effacer une carte en USB-C. |
+| Débogage | Analyseur de spectre et cascade `5.8 GHz` en direct, console brute des timers et diagnostics de santé RF. |
+| Simulateur | Simulateur de piste `5.8 GHz` multi-pilotes permettant de tester les tracés, les seuils et les tableaux de course sans matériel. |
+| Réglages | Bascules Source de données et Simulateur, Assistant IA, serveur MCP sur ordinateur, clé API MultiGP, voix et haut-parleur de l'annonceur, options OSD et synchronisation VTX ExpressLRS Backpack, émulateur LapRF 8-Way, authentification, sauvegardes et journaux de diagnostic. |
 
-On desktop, signing in to a detected local AI harness enables the floating **AI Assistant** button (`Ctrl+K` / `Cmd+K` to talk, `Ctrl+Shift+K` / `Cmd+Shift+K` for chat). On mobile, entering a Gemini, Claude, or ChatGPT API key enables the same voice and chat assistant. See [AI Assistant & MCP Server](../../journeys/ai-and-mcp/).
+Sur ordinateur, la connexion à un environnement local d'IA détecté active le bouton flottant **Assistant IA** (`Ctrl+K` / `Cmd+K` pour parler, `Ctrl+Shift+K` / `Cmd+Shift+K` pour discuter). Sur mobile, la saisie d'une clé API Gemini, Claude ou ChatGPT active ce même assistant vocal et textuel. Consultez [Assistant IA et serveur MCP](../../journeys/ai-and-mcp/).
 
-On mobile, swipe left or right across the screen to move between **Races**, **Practice**, **Pilots**, **Network**, and secondary screens, or tap **More** on the right side of the bottom bar.
+Sur mobile, balayez l'écran vers la gauche ou la droite pour passer entre **Courses**, **Entraînement**, **Pilotes**, **Réseau** et les écrans secondaires, ou appuyez sur **Plus** à droite de la barre inférieure.
 
-## Signals Controls
+## Contrôles des signaux
 
-Available inside **Practice -> Signals** and **Race -> Signals**:
+Disponibles dans **Entraînement -> Signaux** et **Course -> Signaux** :
 
-| Control | Behavior |
+| Contrôle | Fonctionnement |
 | :--- | :--- |
-| `Prev \| Live \| Next` | Pause and scrub backward or forward through recorded RSSI history, or return to live streaming. |
-| `Auto X` | Switch the horizontal scope span between `1 s`, `15 s`, `60 s`, `5 min`, `10 min`, or automatic fit. |
-| `Auto Y` | Toggle automatic vertical dBm range fitting versus full dBm scale. |
-| Timer Chips / Rows | Filter by `All`, `H1`, or `T1`-`T6` to inspect Enter and Exit lines. Select an individual timer (or use its row actions on mobile) to calibrate or open **Fine-tune**. |
-| `Calibrate` | Appears for a selected timer once flight pass data is recorded. Computes Enter and Exit dBm levels from recent passes, with `Clear calibration` to restore defaults. |
+| `Prev \| Live \| Next` | Met en pause et parcourt l'historique RSSI enregistré vers l'arrière ou l'avant, ou revient au flux en direct. |
+| `Auto X` | Ajuste la plage horizontale entre `1 s`, `15 s`, `60 s`, `5 min`, `10 min` ou cadrage automatique. |
+| `Auto Y` | Bascule entre le cadrage vertical automatique en `dBm` et l'échelle complète en `dBm`. |
+| Pastilles / lignes de timers | Filtre par `All`, `H1` ou `T1`-`T6` pour inspecter les seuils d'entrée et de sortie. Sélectionnez un timer individuel (ou les actions de sa ligne sur mobile) pour calibrer ou ouvrir **Ajustement fin**. |
+| `Calibrer` | S'affiche pour un timer sélectionné dès que des passages de vol sont enregistrés. Calcule les seuils d'entrée et de sortie en `dBm` à partir des passages récents, avec `Effacer le calibrage` pour rétablir les valeurs par défaut. |
 
-## Crossing Detection & Rules
+## Détection des passages et règles
 
-Each Practice session and Race **Track** tab includes a **Crossing detector** card that switches between **AI** mode and traditional **DSP** mode (see [AI Crossing Detection & Training](../../journeys/ai-crossing-detection)):
-- **AI Mode**: Evaluates `5.8 GHz` RSSI waveforms with the built-in **`SlapRF Base (1P)`** neural model or a user-trained custom model from **Practice -> AI Training**, with an optional **`2L Tune`** adaptive head toggle and `Off | On` crossing beeps.
-- **DSP Mode**: Runs a traditional hysteresis detector (`Enter dBm` -> peak tracking -> `Exit dBm`) with per-track, per-timer, and per-pilot-at-timer overrides in **Track** and **Signals -> Fine-tune**.
+L'onglet **Piste** de chaque session d'entraînement et de chaque course comprend une carte **Détecteur de passage** qui bascule entre le mode **IA** et le mode **DSP** classique (consultez [Détection de passage par IA et entraînement](../../journeys/ai-crossing-detection)) :
+- **Mode IA** : Évalue les ondes RSSI `5.8 GHz` avec le modèle neuronal intégré **`SlapRF Base (1P)`** ou un modèle personnalisé entraîné dans **Entraînement -> Entraînement IA**, avec option d'adaptation **`2L Tune`** et bips de passage `Off | On`.
+- **Mode DSP** : Exécute un détecteur à hystérésis classique (`Seuil d'entrée dBm` -> suivi du pic -> `Seuil de sortie dBm`) avec surcharges par piste, par timer et par pilote sur un timer dans **Piste** et **Signaux -> Ajustement fin**.
 
-| Parameter | Role |
+| Paramètre | Rôle |
 | :--- | :--- |
-| Detector Mode (`AI` / `DSP`) | Selects neural waveform pass detection (`SlapRF Base` or custom model) or traditional `Enter` / `Exit` dBm threshold hysteresis. |
-| 5.8 GHz RF Sensitivity (`Indoor Whoop` `0%` ↔ `Open Field` `100%`) | Hardware 5.8 GHz VTX receive gain (`±20 dB`, `50%` default; 2.4 GHz Hub/Spoke link unaffected). Turn down toward **`Indoor Whoop`** in reflective indoor spaces to prevent multipath saturation, or turn up toward **`Open Field`** on large outdoor tracks. |
-| Enter Threshold (`dBm`, DSP) | RSSI level required to open a crossing window in **DSP** mode. |
-| Exit Threshold (`dBm`, DSP) | RSSI level required to close the crossing window and record the peak timestamp in **DSP** mode (`6` to `12 dBm` below Enter prevents double-counting). |
-| Min Crossing Time (`s`, DSP) | Minimum duration RSSI must remain inside the **DSP** crossing window, rejecting brief single-sample RF spikes (`SHORT`). |
-| Min Lap Time (`s`) | Minimum valid lap time between consecutive Start / Finish crossings for the same pilot (`SHORT`). |
-| Max Lap Time (`s`) | Maximum duration before a long pause (such as landing to swap batteries) starts a fresh out-lap instead of recording a slow lap (`LONG`). |
-| Beep on Crossing | Plays an immediate confirmation tone when a gate crossing registers (`Off \| On` in **AI** mode; `Off \| Enter \| Peak \| Exit` in **DSP** mode). |
+| Mode de détection (`AI` / `DSP`) | Choisit la détection neuronale sur l'onde (`SlapRF Base` ou modèle personnalisé) ou l'hystérésis classique par seuils `Enter` / `Exit` en `dBm`. |
+| Sensibilité RF 5.8 GHz (`Indoor Whoop` `0%` ↔ `Open Field` `100%`) | Gain matériel de réception VTX `5.8 GHz` (`±20 dB`, `50%` par défaut ; sans effet sur la liaison Hub/Spoke `2.4 GHz`). Réduisez vers **`Indoor Whoop`** dans les salles réverbérantes pour éviter la saturation par trajets multiples, ou montez vers **`Open Field`** sur les grandes pistes extérieures. |
+| Seuil d'entrée (`dBm`, DSP) | Niveau RSSI requis pour ouvrir une fenêtre de passage en mode **DSP**. |
+| Seuil de sortie (`dBm`, DSP) | Niveau RSSI requis pour fermer la fenêtre de passage et valider l'horodatage du pic en mode **DSP** (`6` à `12 dBm` sous l'entrée évite les doubles comptages). |
+| Durée min. de passage (`s`, DSP) | Durée minimale pendant laquelle le RSSI doit rester dans la fenêtre de passage **DSP**, rejetant les pics RF isolés d'un seul échantillon (`SHORT`). |
+| Temps min. au tour (`s`) | Temps au tour minimal valide entre deux passages départ / arrivée consécutifs d'un même pilote (`SHORT`). |
+| Temps max. au tour (`s`) | Durée maximale avant qu'une longue pause (comme un atterrissage pour changer de batterie) n'ouvre un nouveau tour de lancement au lieu d'enregistrer un tour lent (`LONG`). |
+| Bip au passage | Émet un son de confirmation immédiat dès qu'un passage de porte est validé (`Off \| On` en mode **AI** ; `Off \| Enter \| Peak \| Exit` en mode **DSP**). |

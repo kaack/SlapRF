@@ -1,48 +1,50 @@
 ---
-title: Controls & Navigation
+title: Commandes et navigation
+linkTitle: Commandes et navigation
+description: Utilisez la molette de défilement, le cadre de sélection néon et la navigation de listes à deux niveaux avec ENTER et RTN.
 weight: 5
 ---
 
-You can operate every screen in the **SlapRF Link** Lua app one-handed with your radio's **jog wheel** and **RTN** button. On color touchscreen radios, you can also tap any button or row directly.
+Vous pouvez piloter tous les écrans de l'app Lua **SlapRF Link** d'une seule main avec la **molette** de votre radio et le bouton `RTN`. Sur les radios à écran tactile couleur, vous pouvez aussi toucher directement n'importe quel bouton ou ligne.
 
-## Physical Controls & Touchscreen
+## Commandes physiques et écran tactile
 
-| Control | What it does |
+| Commande | Action |
 | :--- | :--- |
-| **Jog Wheel (Roll)** | Moves focus across the controls on the current screen, or scrolls through rows inside an active list. |
-| **ENTER (Press Wheel)** | Activates the focused button, steps inside a focused list or graph, or selects the highlighted row. |
-| **RTN** | Steps out of an active list, graph, or modal. From the top-level page controls, returns to the previous screen. |
-| **`PAGE>` / `PAGE<`** | Jumps directly between tabs on multi-tab screens such as Track Setup and Standings. |
-| **Touchscreen** | Taps any button, tab, or list row directly on color touch radios, or drags up and down to scroll lists. |
+| **Molette (rotation)** | Déplace la sélection entre les commandes de l'écran actif ou fait défiler les lignes dans une liste ouverte. |
+| **`ENTER` (appui molette)** | Active le bouton sélectionné, entre dans une liste ou un graphique sélectionné, ou valide la ligne en surbrillance. |
+| **`RTN`** | Sort d'une liste, d'un graphique ou d'une fenêtre active. Depuis les commandes de premier niveau, revient à l'écran précédent. |
+| **`PAGE>` / `PAGE<`** | Passe directement d'un onglet à l'autre sur les écrans multi-onglets comme la configuration de piste et le classement. |
+| **Écran tactile** | Touche directement un bouton, un onglet ou une ligne sur les radios tactiles couleur, ou fait glisser une liste verticalement. |
 
-## Reading the Focus Indicator
+## Lire l'indicateur de sélection
 
-Rolling the jog wheel moves a focus highlight that shows which control responds when you press **ENTER**:
+Tourner la molette déplace un indicateur visuel qui montre quelle commande réagit lorsque vous appuyez sur `ENTER` :
 
-- **Color screens**: A **neon Volt border** outlines the active button, tab, list box, or row, with a matching Volt bar along the left edge of focused cards.
-- **Monochrome screens**: Top-level list boxes show a **solid rectangular outline** and active bottom buttons invert. Inside a list, the active row highlights as a **solid inverted bar**.
+- **Écrans couleur** : Une **bordure néon Volt** entoure le bouton, l'onglet, le cadre de liste ou la ligne active, accompagnée d'une barre Volt sur le bord gauche des cartes sélectionnées.
+- **Écrans monochromes** : Les cadres de liste de premier niveau affichent un **contour rectangulaire plein** et les boutons inférieurs actifs s'inversent. À l'intérieur d'une liste, la ligne active s'affiche sous forme de **barre pleine inversée**.
 
-## Navigating Screens with Lists
+## Naviguer dans les écrans avec listes
 
-Many screens pair a scrollable list with action buttons below it, such as **Scan**, **Saved**, and **More**. SlapRF Link separates page focus from list scrolling into two levels:
+De nombreux écrans associent une liste déroulante à des boutons d'action situés en dessous, tels que `Scan`, `Saved` et `More`. SlapRF Link sépare la navigation de la page et le défilement de la liste en deux niveaux :
 
-{{< themed-image light="/images/slaprf-link-navigation.gif" dark="/images/slaprf-link-navigation-dark.gif" alt="Two-Level List and Control Navigation on Color EdgeTX Radios" >}}
+{{< themed-image light="/images/slaprf-link-navigation.gif" dark="/images/slaprf-link-navigation-dark.gif" alt="Navigation à deux niveaux dans les listes et commandes sur radios EdgeTX couleur" >}}
 
-1. **Move across page controls**: When a screen opens, focus starts on the outer **list box**. Roll the jog wheel to move between the list box and the buttons on the screen.
-2. **Step inside the list**: With the outer list box highlighted, press **ENTER**. Focus moves to the first row inside the list. Roll the jog wheel to scroll through the rows, and press **ENTER** on a row to select it.
-3. **Step back out**: Press **RTN** once to leave the list and return focus to the outer list box. Press **RTN** a second time to return to the previous screen.
+1. **Parcourir les commandes de la page** : À l'ouverture d'un écran, la sélection est placée sur le **cadre extérieur de la liste**. Tournez la molette pour passer du cadre de liste aux boutons de l'écran.
+2. **Entrer dans la liste** : Avec le cadre extérieur de la liste sélectionné, appuyez sur `ENTER`. La sélection passe sur la première ligne de la liste. Tournez la molette pour parcourir les lignes, puis appuyez sur `ENTER` sur une ligne pour la valider.
+3. **Ressortir de la liste** : Appuyez une fois sur `RTN` pour quitter la liste et replacer la sélection sur le cadre extérieur. Appuyez une seconde fois sur `RTN` pour revenir à l'écran précédent.
 
 > [!TIP]
-> The bottom status bar on color screens shows your current focus level: **`ENTER list to scroll`** outside a list, and **`ENTER select | RTN exit list`** inside a list. On touchscreen radios, tap any visible row directly to select it in one tap.
+> La barre d'état inférieure sur les écrans couleur indique votre niveau actuel : **`ENTER list to scroll`** hors d'une liste, et **`ENTER select | RTN exit list`** à l'intérieur d'une liste. Sur les radios tactiles, touchez directement n'importe quelle ligne visible pour la sélectionner d'un geste.
 
-### Monochrome List Focus
+### Sélection des listes sur écran monochrome
 
-Monochrome radios such as the RadioMaster Boxer follow the same **ENTER** to step in and **RTN** to step out pattern:
+Les radios monochromes comme la RadioMaster Boxer suivent le même principe : `ENTER` pour entrer dans la liste et `RTN` pour en sortir :
 
-{{< themed-image light="/images/slaprf-link-mono-navigation.png" dark="/images/slaprf-link-mono-navigation-dark.png" alt="List Box Focus vs Inside-List Row Selection on Monochrome EdgeTX Radios" >}}
+{{< themed-image light="/images/slaprf-link-mono-navigation.png" dark="/images/slaprf-link-mono-navigation-dark.png" alt="Sélection du cadre de liste et d'une ligne interne sur radios EdgeTX monochromes" >}}
 
-## Graphs & Menu Styles
+## Graphiques et styles de menu
 
-- **RSSI Crossing Editor**: Highlight the waveform frame and press **ENTER** to step inside. Roll the jog wheel to pan across the `5.8 GHz` RSSI trace or move a selected crossing marker, then press **RTN** to step back out to the toolbar buttons.
-- **Carousel vs. List Main Menu**: Both color and monochrome radios include a large icon **Carousel** menu and a compact **List** menu. Switch between them under **Settings -> Menu Style**.
-- **Safety Lock While Armed**: If your quad is armed while SlapRF Link is open, the app locks interactive controls so accidental inputs cannot change channels or stop a heat mid-flight.
+- **Éditeur de passages RSSI** : Sélectionnez le cadre de l'onde et appuyez sur `ENTER` pour y entrer. Tournez la molette pour parcourir la courbe RSSI `5.8 GHz` ou déplacer un marqueur de passage sélectionné, puis appuyez sur `RTN` pour revenir aux boutons de la barre d'outils.
+- **Menu principal en carrousel ou en liste** : Les radios couleur et monochromes proposent toutes deux un menu à grandes icônes (`Carousel`) et un menu compact en liste (`List`). Basculez de l'un à l'autre dans `Settings -> Menu Style`.
+- **Verrouillage de sécurité quad armé** : Si votre drone est armé pendant que SlapRF Link est ouvert, l'app verrouille les commandes interactives afin d'éviter tout changement de canal ou arrêt de manche accidentel en vol.

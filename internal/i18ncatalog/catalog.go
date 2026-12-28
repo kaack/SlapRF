@@ -512,9 +512,16 @@ func ServeHTTPHandler(webI18nDir string) http.Handler {
 	})
 }
 
-// ValidateDocsParity verifies that when `docs-site/content/en` exists, every required
+// ValidateDocsParity verifies that `docs-site/i18n/*.yaml` catalogs maintain 100% key parity
+// with `docs-site/i18n/en.yaml`, and that when `docs-site/content/en` exists, every required
 // language folder (`docs-site/content/<lang>`) contains 100% of the relative `.md` files in `en`.
 func ValidateDocsParity(docsDir string, requiredLangs []string) error {
+	docsI18nDir := filepath.Join(docsDir, "i18n")
+	if st, err := os.Stat(filepath.Join(docsI18nDir, "en.yaml")); err == nil && !st.IsDir() {
+		if err := ValidateCatalogs(docsI18nDir); err != nil {
+			return fmt.Errorf("docs-site/i18n validation failed:\n%w", err)
+		}
+	}
 	enRoot := filepath.Join(docsDir, "content", "en")
 	st, err := os.Stat(enRoot)
 	if err != nil || !st.IsDir() {

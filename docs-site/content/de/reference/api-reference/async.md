@@ -1,6 +1,6 @@
 ---
-title: Stream API
-description: "AsyncAPI 3.0 real-time WebSocket stream specification (/v1/ws/stream) for live 50 Hz RSSI telemetry, gate crossings, and race state."
+title: Stream-API
+description: "AsyncAPI 3.0 Echtzeit-WebSocket-Spezifikation (/v1/ws/stream) für Live-50-Hz-RSSI-Telemetrie, Gate-Durchflüge und Rennstatus."
 weight: 2
 ---
 

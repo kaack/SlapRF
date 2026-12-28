@@ -1,33 +1,33 @@
 ---
-title: Managing Laps, Crossings & Breaks
-linkTitle: Managing Laps & Breaks
+title: Runden, Durchflüge & Pausen verwalten
+linkTitle: Runden & Pausen verwalten
 weight: 5
 ---
 
-SlapRF stores raw gate crossings as the source of truth and computes laps dynamically. Every crossing edit, scratched lap, or pit-stop break recalculates split times and standings immediately without erasing recorded RSSI telemetry.
+SlapRF speichert rohe Gate-Durchflüge als Datenbasis und berechnet alle Runden dynamisch. Jede Korrektur eines Durchflugs, jede gestrichene Runde und jede Akkuwechsel-Pause aktualisiert Sektorzeiten und Ranglisten sofort, während die aufgezeichnete RSSI-Telemetrie vollständig erhalten bleibt.
 
-{{< themed-image light="images/lap-management-rssi.png" dark="images/lap-management-rssi-dark.png" alt="Three RSSI waveform edit cases: ignoring a false RF trigger, scratching a missed-gate lap, and inserting a battery-swap break" >}}
+{{< themed-image light="images/lap-management-rssi.png" dark="images/lap-management-rssi-dark.png" alt="Drei Bearbeitungsfälle im RSSI-Signalverlauf: RF-Fehlauslösung ignorieren, Runde mit ausgelassenem Gate streichen und Akkuwechsel-Pause einfügen" >}}
 
-## Choose the Right Edit
+## Die passende Korrektur wählen
 
-| Flight Event | Edit Action | Effect on Neighboring Laps & Stats |
+| Flugereignis | Aktion | Auswirkung auf Nachbarrunden & Statistik |
 | :--- | :--- | :--- |
-| **1. False RF Trigger (Short Lap)** | Ignore or delete the spurious **crossing**. | Skips the false mid-lap pass and merges the split back into the true lap time (`4.00s + 10.00s -> 14.00s`). |
-| **2. Missed Gate on a Real Lap** | **Practice / Single-Lap Qualifier**: Scratch the lap.<br>**Heads-Up / Consecutive Qualifier**: Invalidate the crossing. | Scratching keeps both boundary crossings so neighboring laps stay exact (and breaks any consecutive streak). Invalidating the crossing merges `L2 + L3` into one longer lap (`23.00s`). |
-| **3. Landing / Battery Swap** | Insert a **`Break`** (automatic via **`Max lap time`** or manual on the RSSI chart). | Ends the previous stint at the last gate pass, discards the bench gap, and treats the next pass after relaunch as a fresh start. |
+| **1. RF-Fehlauslösung (Kurze Runde)** | Falschen **Durchflug** ignorieren oder löschen. | Überspringt den falschen Zwischenimpuls und führt die Teilzeiten wieder zur echten Rundenzeit zusammen (`4.00s + 10.00s -> 14.00s`). |
+| **2. Gate auf einer echten Runde ausgelassen** | **Training / Einzelrunden-Quali**: Runde streichen.<br>**Heads-Up / Serienrunden-Quali**: Durchflug ungültig setzen. | Das Streichen behält beide Grenzdurchflüge bei, sodass Nachbarrunden exakt bleiben (und unterbricht laufende Rundenserien). Ein ungültiger Durchflug verbindet `L2 + L3` zu einer längeren Runde (`23.00s`). |
+| **3. Landung / Akkuwechsel** | **`Pause`** einfügen (automatisch über **`Max. Rundenzeit`** oder manuell im RSSI-Diagramm). | Beendet den vorherigen Stint am letzten Gate-Durchflug, verwirft die Standzeit am Tisch und wertet den ersten Durchflug nach dem Neustart als neuen Start. |
 
-## Practice
+## Training
 
-Open **Practice -> Review** to edit laps for the selected pilot:
+Öffne **Training -> Auswertung**, um Runden des ausgewählten Piloten zu bearbeiten:
 
-- **Scratch or restore a lap**: Click **Scratch lap** on a row to drop a missed-gate lap from `Best` and `Avg` while keeping adjacent laps unchanged. Click **Restore lap** to undo.
-- **Edit crossings on the RSSI chart**: Click **RSSI** on a row and click the **Lock** icon to unlock editing. Click **`×`** to delete a false spike, drag a marker to a peak, or click **`+`** to add a missed pass.
-- **Add or remove a Break**: Click **RSSI** on a long lap and click **Break** in the modal header, or set **Max lap time** in **Practice -> Track** to split pit stops automatically. Click remove on any `Break` row in **Review** to rejoin stints.
+- **Runde streichen oder wiederherstellen**: Klicke in einer Zeile auf **Runde streichen**, um eine Runde mit ausgelassenem Gate aus `Bestzeit` und `Schnitt` zu nehmen, während angrenzende Runden unverändert bleiben. Klicke auf **Runde wiederherstellen**, um dies rückgängig zu machen.
+- **Durchflüge im RSSI-Diagramm bearbeiten**: Klicke in einer Zeile auf **RSSI** und entsperre die Bearbeitung über das **Schloss**-Symbol. Klicke auf **`×`**, um eine Störspitze zu löschen, ziehe einen Marker auf das Signalmaximum oder klicke auf **`+`**, um einen fehlenden Durchflug zu ergänzen.
+- **Pause hinzufügen oder entfernen**: Klicke bei einer langen Runde auf **RSSI** und oben im Dialog auf **Pause**, oder lege unter **Training -> Strecke** eine **Max. Rundenzeit** fest, um Boxenstopps automatisch zu trennen. Klicke in der **Auswertung** bei einer `Pause`-Zeile auf Entfernen, um Stints wieder zu verbinden.
 
-## Races
+## Rennen
 
-Edit laps in **Race -> Control** during a heat or in **Race -> Review** after a heat (if a heat is **Confirmed**, switch its toggle back to **Review** first):
+Bearbeite Runden während eines Laufs unter **Rennen -> Steuerung** oder nach dem Lauf unter **Rennen -> Auswertung** (ist ein Lauf bereits **Bestätigt**, schalte ihn zuerst zurück auf **Auswertung**):
 
-- **Click a lap chip**: Click any lap chip on a pilot's row to toggle it. In **Single Fastest Lap** qualifiers, this scratches only that lap; in **Consecutive-Lap** qualifiers and **Heads-Up** races, it merges the pass into the next lap.
-- **Edit the RSSI chart**: Click the signal icon next to a pilot's callsign in **Heat Review** to ignore or delete a false RF spike, drag a marker onto the peak, or click **`+`** to add a missed pass, then click **Save**.
-- **Set pilot status**: Open the marshal menu on a pilot's row to apply `DNF`, `DNS`, `DQ`, or a time penalty, then switch the heat to **Confirmed**.
+- **Runden-Chip anklicken**: Klicke in der Pilotenzeile auf einen Runden-Chip, um ihn umzuschalten. In Qualifikationen nach **Schnellster Einzelrunde** wird nur diese Runde gestrichen; in Qualifikationen nach **Aufeinanderfolgenden Runden** sowie in **Heads-Up**-Rennen wird der Durchflug mit der Folgerunde zusammengeführt.
+- **RSSI-Diagramm bearbeiten**: Klicke in der **Lauf-Auswertung** auf das Signalsymbol neben dem Callsign eines Piloten, um eine RF-Störspitze zu ignorieren oder zu löschen, einen Marker auf das Maximum zu ziehen oder mit **`+`** einen fehlenden Durchflug einzufügen, und klicke auf **Speichern**.
+- **Pilotenstatus setzen**: Öffne das Marshal-Menü in der Pilotenzeile, um `DNF`, `DNS`, `DQ` oder eine Zeitstrafe zuzuweisen, und stelle den Lauf anschließend auf **Bestätigt**.

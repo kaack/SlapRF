@@ -1,21 +1,23 @@
 ---
-title: SlapRF Link
+title: "SlapRF Link"
+linkTitle: "SlapRF Link"
+description: "Live-Rundenzeiten, eigenständiger Lauf-Check-in, Warteschlange an der Startlinie und komplette Rennsteuerung per WLAN auf deiner EdgeTX-Fernsteuerung."
 weight: 5
 sidebar:
   open: true
 ---
 
-SlapRF Link brings live lap times, self-service heat check-in, flight-line queueing, and full race control straight onto the screen of your EdgeTX radio over Wi-Fi.
+SlapRF Link bringt Live-Rundenzeiten, eigenständigen Lauf-Check-in, die Warteschlange an der Startlinie und die komplette Rennsteuerung per WLAN direkt auf das Display deiner EdgeTX-Fernsteuerung.
 
-You can try the Lua app directly in your browser at [slaprf.link](https://slaprf.link) alongside [slaprf.app](https://slaprf.app) in another tab before flashing a radio.
+Du kannst die Lua-App vor dem Flashen einer Fernsteuerung direkt im Browser unter [slaprf.link](https://slaprf.link) zusammen mit [slaprf.app](https://slaprf.app) in einem zweiten Tab ausprobieren.
 
 {{< cards cols="2" >}}
-  {{< card link="overview" title="Overview" icon="book-open" subtitle="See how pilots log in with their radio, queue for heats, check laps, and run sessions from the flight line." >}}
-  {{< card link="supported-radios" title="Supported Radios" icon="device-mobile" subtitle="Check which color touch and monochrome EdgeTX radios work with SlapRF Link." >}}
-  {{< card link="flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's built-in ExpressLRS TX & Backpack chips and load the Lua app from your browser." >}}
-  {{< card link="first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Connect to local Wi-Fi and link your radio to your pilot profile." >}}
-  {{< card link="controls-and-navigation" title="Controls & Navigation" icon="cursor-click" subtitle="Learn how the neon focus border, jog wheel, and ENTER / RTN list navigation work." >}}
-  {{< card link="backpack-web-portal" title="Backpack Web Portal" icon="globe-alt" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}
-  {{< card link="running-events-as-director" title="Running Events as a Director" icon="flag" subtitle="Assign directors, open sessions from the flight line, and flip between Director and Pilot views." >}}
-  {{< card link="director-switches" title="Director Radio Switches" icon="adjustments" subtitle="Bind physical or EdgeTX logical switches for goggles-on heat starts and emergency stops." >}}
+  {{< card link="overview" title="Übersicht" icon="book-open" subtitle="Erfahre, wie sich Piloten mit ihrer Fernsteuerung anmelden, für Läufe einreihen, Runden prüfen und Sessions von der Startlinie aus leiten." >}}
+  {{< card link="supported-radios" title="Unterstützte Fernsteuerungen" icon="device-mobile" subtitle="Prüfe, welche EdgeTX-Fernsteuerungen mit Farb-Touchscreen oder Monochrom-Display mit SlapRF Link funktionieren." >}}
+  {{< card link="flashing-and-installation" title="Flashen & Installation" icon="lightning-bolt" subtitle="Flashe die integrierten ExpressLRS-TX- und Backpack-Chips deiner Fernsteuerung und installiere die Lua-App über den Browser." >}}
+  {{< card link="first-time-setup" title="Ersteinrichtung" icon="wifi" subtitle="Verbinde dich mit dem lokalen WLAN und verknüpfe deine Fernsteuerung mit deinem Pilotenprofil." >}}
+  {{< card link="controls-and-navigation" title="Steuerung & Navigation" icon="cursor-click" subtitle="Lerne, wie der neonfarbene Fokusrahmen, das Scrollrad und die Listennavigation mit ENTER und RTN funktionieren." >}}
+  {{< card link="backpack-web-portal" title="Backpack-Webportal" icon="globe-alt" subtitle="Verwalte gespeicherte WLAN-Netzwerke, kabellose Updates und Einstellungen der Fernsteuerung." >}}
+  {{< card link="running-events-as-director" title="Events als Rennleiter steuern" icon="flag" subtitle="Weise Rennleiter zu, öffne Sessions von der Startlinie aus und wechsle zwischen Rennleiter- und Pilotenansicht." >}}
+  {{< card link="director-switches" title="Rennleiter-Schalter" icon="adjustments" subtitle="Belege physische Schalter oder logische EdgeTX-Schalter für Laufstarts mit aufgesetzter Brille und Not-Stopps." >}}
 {{< /cards >}}

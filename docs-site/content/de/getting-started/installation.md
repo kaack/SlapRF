@@ -1,70 +1,70 @@
 ---
-title: Installation
+title: App-Installation
 weight: 2
 ---
 
-Download the latest native SlapRF build for your operating system on the [Downloads](../../downloads/) page. Each build is self-contained and requires no external runtime or database server.
+Lade die aktuelle native SlapRF-Version für dein Betriebssystem auf der Seite [Herunterladen](../../downloads/) herunter. Jedes Paket ist eigenständig und benötigt keine externe Laufzeitumgebung oder Datenbank.
 
 > [!NOTE]
-> The online preview at `https://slaprf.app` runs a simulated track for exploring the interface. Because web browsers throttle background tabs and audio, install the native Android app, sideloaded iOS/iPadOS app, or desktop binary below to time real flights.
+> Die Online-Vorschau unter `https://slaprf.app` simuliert eine Strecke zum Ausprobieren der Oberfläche. Da Webbrowser Hintergrund-Tabs und Audio drosseln, installiere für echte Flüge die native Android-App, die per Sideload installierte iOS-/iPadOS-App oder das Desktop-Programm unten.
 
-## Verified Platforms
+## Verifizierte Plattformen
 
-| Platform | BLE | Wi-Fi | USB | Flasher | LAN | Download & Notes |
+| Plattform | BLE | Wi-Fi | USB | Flasher | LAN | Download & Hinweise |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| Android (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-android-arm64.apk](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-android-arm64.apk)<br/>Use a USB-C OTG data cable for USB Hub and in-app Flasher. |
-| iOS / iPadOS (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< no >}} | {{< yes >}} | [slaprf-ios-arm64.ipa](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-ios-arm64.ipa)<br/>iOS and iPadOS `16.0+` (free sideload via Sideloadly, SideStore, or Xcode). |
-| Windows 11 (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-windows-amd64.exe](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-windows-amd64.exe)<br/>Single-file portable app, no installer needed. |
-| macOS | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-macos-arm64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-macos-arm64) · [slaprf-macos-amd64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-macos-amd64)<br/>Native builds for Apple Silicon (`arm64`) and Intel (`amd64`). |
-| Linux (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-linux-amd64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-linux-amd64)<br/>Single-file binary for Ubuntu, Debian, Fedora, and Arch. |
-| Raspberry Pi 4 (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-linux-arm64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-linux-arm64)<br/>`64-bit` Raspberry Pi OS; use `5 GHz` Wi-Fi or Ethernet for Bluetooth Hub. |
+| Android (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-android-arm64.apk](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-android-arm64.apk)<br/>Nutze ein USB-C-OTG-Datenkabel für USB-Hub und den integrierten Flasher. |
+| iOS / iPadOS (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< no >}} | {{< no >}} | {{< yes >}} | [slaprf-ios-arm64.ipa](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-ios-arm64.ipa)<br/>iOS und iPadOS `16.0+` (kostenloser Sideload über Sideloadly, SideStore oder Xcode). |
+| Windows 11 (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-windows-amd64.exe](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-windows-amd64.exe)<br/>Portables Einzelprogramm, keine Installation nötig. |
+| macOS | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-macos-arm64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-macos-arm64) · [slaprf-macos-amd64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-macos-amd64)<br/>Native Versionen für Apple Silicon (`arm64`) und Intel (`amd64`). |
+| Linux (`x86_64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-linux-amd64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-linux-amd64)<br/>Einzeldatei-Binary für Ubuntu, Debian, Fedora und Arch. |
+| Raspberry Pi 4 (`ARM64`) | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | {{< yes >}} | [slaprf-linux-arm64](https://github.com/kaack/SlapRF/releases/latest/download/slaprf-linux-arm64)<br/>`64-bit` Raspberry Pi OS; nutze `5 GHz`-WLAN oder Ethernet für Bluetooth-Hubs. |
 
-<div class="doc-status-legend not-prose" aria-label="Platform support legend">
-  <span class="doc-status-legend-item">{{< yes >}} <span>Verified on physical hardware</span></span>
-  <span class="doc-status-legend-item">{{< no >}} <span>Not supported</span></span>
+<div class="doc-status-legend not-prose" aria-label="Legende zur Plattformunterstützung">
+  <span class="doc-status-legend-item">{{< yes >}} <span>Auf echter Hardware verifiziert</span></span>
+  <span class="doc-status-legend-item">{{< no >}} <span>Nicht unterstützt</span></span>
 </div>
 
-## Platform Setup
+## Einrichtung nach Plattform
 
 {{< tabs >}}
   {{< tab name="Android" >}}
   ### Android
 
-  1. Open [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) on your phone or tablet and download `slaprf-android-arm64.apk`.
-  2. Tap the downloaded `.apk` file to install it, allowing installation from your browser or file manager if prompted.
-  3. Open **SlapRF**. The app runs the Go timing engine locally on your device with offline storage, spoken callouts, Bluetooth LE, and USB OTG serial support.
+  1. Öffne [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) auf deinem Smartphone oder Tablet und lade `slaprf-android-arm64.apk` herunter.
+  2. Tippe auf die heruntergeladene `.apk`-Datei, um sie zu installieren, und erlaube bei Aufforderung die Installation aus deinem Browser oder Dateimanager.
+  3. Öffne **SlapRF**. Die App führt die Go-Zeitmess-Engine lokal auf deinem Gerät aus, inklusive Offline-Speicher, Sprachansagen, Bluetooth LE und serieller USB-OTG-Unterstützung.
 
   > [!TIP]
-  > You can flash `ESP32-C5` gate timers directly from your Android phone or tablet using the built-in **Flasher** screen in the SlapRF app over a USB-C data cable.
+  > Über die integrierte **Flasher**-Ansicht in der SlapRF App kannst du `ESP32-C5`-Gate-Timer per USB-C-Datenkabel direkt von deinem Android-Smartphone oder -Tablet aus flashen.
   {{< /tab >}}
   {{< tab name="iOS / iPadOS" >}}
-  ### iOS and iPadOS (Free Sideload)
+  ### iOS und iPadOS (Kostenloser Sideload)
 
-  SlapRF ships `slaprf-ios-arm64.ipa` for iPhones and iPads running iOS or iPadOS `16.0` and newer. You can install it with a free Apple ID (no paid developer account required).
+  SlapRF stellt `slaprf-ios-arm64.ipa` für iPhones und iPads ab iOS bzw. iPadOS `16.0` bereit. Die Installation funktioniert mit einer kostenlosen Apple-ID (kein kostenpflichtiges Entwicklerkonto erforderlich).
 
-  #### Option A: Sideloadly (Recommended for Windows and macOS)
-  1. Install [Sideloadly](https://sideloadly.io/) on your Windows PC or Mac, then connect your iPhone or iPad over USB once and tap **Trust This Computer**.
-  2. Download `slaprf-ios-arm64.ipa` from [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) (or click **Install via Sideloadly** in **Settings -> Datasource** on `https://slaprf.app`), enter your Apple ID in Sideloadly, and click **Start**.
-  3. On your iPhone or iPad, enable **Settings -> Privacy & Security -> Developer Mode** (appears at the bottom under **Security** after your first sideload install), restart when prompted, then open **Settings -> General -> VPN & Device Management**, select your Apple ID profile, and tap **Trust**.
-  4. Keep Sideloadly running in the background on your computer with **Wi-Fi auto-refresh** enabled so the 7-day free signature renews automatically over your home Wi-Fi without plugging in a cable.
+  #### Option A: Sideloadly (Empfohlen für Windows und macOS)
+  1. Installiere [Sideloadly](https://sideloadly.io/) auf deinem Windows-PC oder Mac, verbinde dein iPhone oder iPad einmalig per USB und tippe auf **Diesem Computer vertrauen**.
+  2. Lade `slaprf-ios-arm64.ipa` von [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) herunter (oder klicke unter `https://slaprf.app` in **Optionen -> Datenquelle** auf **Über Sideloadly installieren**), gib deine Apple-ID in Sideloadly ein und klicke auf **Start**.
+  3. Aktiviere auf deinem iPhone oder iPad **Einstellungen -> Datenschutz & Sicherheit -> Entwicklermodus** (erscheint nach dem ersten Sideload ganz unten unter **Sicherheit**), starte das Gerät neu, öffne danach **Einstellungen -> Allgemein -> VPN und Geräteverwaltung**, wähle dein Apple-ID-Profil und tippe auf **Vertrauen**.
+  4. Lass Sideloadly mit aktiviertem **Wi-Fi auto-refresh** im Hintergrund auf deinem Computer laufen, damit sich die kostenlose 7-Tage-Signatur automatisch über dein Heim-WLAN ohne Kabel erneuert.
 
-  #### Option B: SideStore or AltStore (On-Device Updates)
-  Add the SlapRF source URL in SideStore or AltStore for 1-tap installations and updates:
+  #### Option B: SideStore oder AltStore (Updates direkt auf dem Gerät)
+  Füge die SlapRF-Quell-URL in SideStore oder AltStore hinzu, um die App mit einem Tippen zu installieren und zu aktualisieren:
   ```text
   https://slaprf.app/altstore-source.json
   ```
 
-  #### Supported Hardware on iPhone and iPad
-  - **SlapRF Bluetooth Hub**: Open **Network**, select **SlapRF (Bluetooth)**, tap **Connect**, and allow Bluetooth access when prompted.
-  - **SlapRF Wi-Fi Hub**: Join the Hub's Wi-Fi hotspot or connect to the same `2.4 GHz` router, then open **Network**, select **SlapRF (Wi-Fi)**, and tap **Connect** or **Discover**.
-  - **SlapRF PoE Ethernet Hub**: Connect your iPhone or iPad to the same local network, select **SlapRF (Network)**, and tap **Connect**.
-  - **Direct USB-C Serial**: iOS does not expose generic USB serial drivers, so USB Hub links and USB firmware flashing are hidden on iOS. Flash boards once from Chrome, Edge, Opera, or Android before connecting on iOS.
+  #### Unterstützte Hardware auf iPhone und iPad
+  - **SlapRF Bluetooth-Hub**: Öffne **Netzwerk**, wähle **SlapRF (Bluetooth)**, tippe auf **Verbinden** und erlaube den Bluetooth-Zugriff.
+  - **SlapRF Wi-Fi-Hub**: Verbinde dich mit dem WLAN-Hotspot des Hubs oder demselben `2.4 GHz`-Router, öffne **Netzwerk**, wähle **SlapRF (Wi-Fi)** und tippe auf **Verbinden** oder **Suchen**.
+  - **SlapRF PoE-Ethernet-Hub**: Verbinde dein iPhone oder iPad mit demselben lokalen Netzwerk, wähle **SlapRF (Network)** und tippe auf **Verbinden**.
+  - **Direktes USB-C-Seriell**: iOS stellt keine generischen seriellen USB-Treiber bereit. USB-Hub-Verbindungen und USB-Firmware-Flashen sind unter iOS daher ausgeblendet. Flashe Boards einmalig über Chrome, Edge, Opera oder Android, bevor du sie unter iOS verbindest.
   {{< /tab >}}
   {{< tab name="Windows" >}}
   ### Windows
 
-  1. Download `slaprf-windows-amd64.exe` from [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest).
-  2. Move the executable into a dedicated folder, clear the download flag, and launch it in PowerShell (or move and double-click it in File Explorer):
+  1. Lade `slaprf-windows-amd64.exe` von [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) herunter.
+  2. Verschiebe die Datei in einen eigenen Ordner, entferne die Download-Sperre und starte sie in PowerShell (oder verschiebe sie im Explorer und starte sie per Doppelklick):
      ```powershell
      New-Item -ItemType Directory -Force -Path "$HOME\SlapRF" | Out-Null
      Move-Item -Force "$HOME\Downloads\slaprf-windows-amd64.exe" "$HOME\SlapRF\slaprf.exe"
@@ -72,13 +72,13 @@ Download the latest native SlapRF build for your operating system on the [Downlo
      Set-Location "$HOME\SlapRF"
      .\slaprf.exe
      ```
-  3. SlapRF creates `slaprf.db` in that folder, starts on `http://127.0.0.1:8090`, and opens your default browser automatically.
+  3. SlapRF legt `slaprf.db` in diesem Ordner an, startet auf `http://127.0.0.1:8090` und öffnet automatisch deinen Standardbrowser.
   {{< /tab >}}
   {{< tab name="macOS" >}}
   ### macOS
 
-  1. Download `slaprf-macos-arm64` (Apple Silicon) or `slaprf-macos-amd64` (Intel) from [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest).
-  2. Move the binary into a dedicated folder, clear the macOS quarantine attribute, and run it:
+  1. Lade `slaprf-macos-arm64` (Apple Silicon) oder `slaprf-macos-amd64` (Intel) von [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) herunter.
+  2. Verschiebe das Binary in einen eigenen Ordner, entferne das macOS-Quarantäne-Attribut und starte es:
      ```bash
      mkdir -p ~/SlapRF && mv ~/Downloads/slaprf-macos-* ~/SlapRF/slaprf
      cd ~/SlapRF
@@ -86,58 +86,58 @@ Download the latest native SlapRF build for your operating system on the [Downlo
      chmod +x ./slaprf
      ./slaprf
      ```
-  3. SlapRF starts on `http://127.0.0.1:8090` and opens your browser. When connecting to a SlapRF Bluetooth Hub for the first time, allow Bluetooth access for your terminal application if macOS prompts you. Use Chrome, Edge, or Opera when flashing firmware over USB in **Flasher**.
+  3. SlapRF startet auf `http://127.0.0.1:8090` und öffnet deinen Browser. Erlaube beim ersten Verbinden eines SlapRF Bluetooth-Hubs deiner Terminal-App den Bluetooth-Zugriff, sobald macOS danach fragt. Nutze Chrome, Edge oder Opera, um Firmware im **Flasher** über USB zu flashen.
   {{< /tab >}}
   {{< tab name="Linux" >}}
-  ### Linux (`x86_64` Desktop)
+  ### Linux (`x86_64`-Desktop)
 
-  1. Download `slaprf-linux-amd64` from [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest).
-  2. Move the binary into a dedicated folder, mark it executable, and run it:
+  1. Lade `slaprf-linux-amd64` von [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) herunter.
+  2. Verschiebe das Binary in einen eigenen Ordner, mache es ausführbar und starte es:
      ```bash
      mkdir -p ~/SlapRF && mv ~/Downloads/slaprf-linux-amd64 ~/SlapRF/slaprf
      cd ~/SlapRF
      chmod +x ./slaprf
      ./slaprf
      ```
-     SlapRF starts on `http://127.0.0.1:8090` and opens your default browser.
-  3. For USB Serial timers (`/dev/ttyACM*`), add your user to `dialout` (Ubuntu/Debian) or `uucp` (Arch) and log out and back in once:
+     SlapRF startet auf `http://127.0.0.1:8090` und öffnet deinen Standardbrowser.
+  3. Füge für serielle USB-Timer (`/dev/ttyACM*`) deinen Benutzer zur Gruppe `dialout` (Ubuntu/Debian) bzw. `uucp` (Arch) hinzu und melde dich einmal ab und wieder an:
      ```bash
      sudo usermod -aG dialout $USER
      ```
-     To grant immediate access on `ESP32-C5` boards (`303a:1001`) without logging out, add a `udev` rule ordered before `73-seat-late.rules`:
+     Für sofortigen Zugriff auf `ESP32-C5`-Boards (`303a:1001`) ohne Abmelden legst du eine `udev`-Regel vor `73-seat-late.rules` an:
      ```bash
      echo 'SUBSYSTEM=="tty", ENV{ID_VENDOR_ID}=="303a", ENV{ID_MODEL_ID}=="1001", MODE="0660", GROUP="dialout", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-slaprf-esp32c5.rules
      sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=tty
      ```
-  4. For Bluetooth Hub mode, SlapRF powers on BlueZ automatically and picks the first active adapter. If your PC has multiple Bluetooth controllers, set `SLAPRF_BLE_ADAPTER=hci1` to pick a specific adapter.
+  4. Im Bluetooth-Hub-Modus aktiviert SlapRF BlueZ automatisch und wählt den ersten aktiven Adapter. Hat dein PC mehrere Bluetooth-Controller, wähle über `SLAPRF_BLE_ADAPTER=hci1` gezielt einen Adapter aus.
   {{< /tab >}}
   {{< tab name="Raspberry Pi" >}}
   ### Raspberry Pi (`ARM64`)
 
   > [!NOTE]
-  > Tested on **Raspberry Pi 4 Model B** running **64-bit Raspberry Pi OS**. 32-bit Raspberry Pi OS is not supported.
+  > Getestet auf dem **Raspberry Pi 4 Model B** unter **64-bit Raspberry Pi OS**. Das 32-bit Raspberry Pi OS wird nicht unterstützt.
 
-  1. Connect the Raspberry Pi to **`5 GHz` Wi-Fi or wired Ethernet**, then download `slaprf-linux-arm64` from [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) onto the Pi:
+  1. Verbinde den Raspberry Pi mit **`5 GHz`-WLAN oder Ethernet-Kabel** und lade `slaprf-linux-arm64` von [GitHub Releases](https://github.com/kaack/SlapRF/releases/latest) auf den Pi herunter:
      ```bash
      mkdir -p ~/SlapRF && cd ~/SlapRF
      curl -fLO https://github.com/kaack/SlapRF/releases/latest/download/slaprf-linux-arm64
      chmod +x ./slaprf-linux-arm64
      ./slaprf-linux-arm64
      ```
-  2. When running headless over SSH or `systemd`, SlapRF automatically enables LAN mode and prints its browser URL, such as `http://raspberrypi.local:8090`.
-  3. For USB Hub mode, Raspberry Pi OS includes your user in the `dialout` group by default, so `/dev/ttyACM0` works immediately with no extra rules.
+  2. Im Headless-Betrieb über SSH oder `systemd` aktiviert SlapRF automatisch den LAN-Modus und gibt die Browser-URL aus, zum Beispiel `http://raspberrypi.local:8090`.
+  3. Für den USB-Hub-Modus ist dein Benutzer unter Raspberry Pi OS standardmäßig in der Gruppe `dialout`, sodass `/dev/ttyACM0` sofort ohne Zusatzregeln funktioniert.
 
   > [!IMPORTANT]
-  > **Raspberry Pi 4 + Bluetooth Hub Requirements:**
-  > - **Use `5 GHz` Wi-Fi or Ethernet on the Pi.** The Raspberry Pi 4 shares one radio and PCB antenna between `2.4 GHz` Wi-Fi and Bluetooth, so `2.4 GHz` Wi-Fi interferes with Bluetooth Hubs.
-  > - **Keep `30 cm` to `1 m` between the Pi and the Hub.** Placing the Hub antenna right next to the Raspberry Pi board overloads its receiver and blocks Bluetooth connections.
-  > - **Use a dedicated `5 V / 3 A` USB-C power supply for the Pi.** Do not power the Pi and gate timers from the same USB hub.
+  > **Anforderungen für Raspberry Pi 4 + Bluetooth-Hub:**
+  > - **Nutze `5 GHz`-WLAN oder Ethernet am Pi.** Der Raspberry Pi 4 teilt sich ein Funkmodul und eine PCB-Antenne für `2.4 GHz`-WLAN und Bluetooth; `2.4 GHz`-WLAN stört daher Bluetooth-Hubs.
+  > - **Halte `30 cm` bis `1 m` Abstand zwischen Pi und Hub.** Liegt die Hub-Antenne direkt neben der Raspberry-Pi-Platine, übersteuert sie den Empfänger und blockiert Bluetooth-Verbindungen.
+  > - **Verwende ein eigenes `5 V / 3 A` USB-C-Netzteil für den Pi.** Versorge den Pi und Gate-Timer nicht über denselben USB-Hub.
   {{< /tab >}}
 {{< /tabs >}}
 
-## Wi-Fi LAN Sharing
+## Freigabe im lokalen Netzwerk (LAN)
 
-By default, the desktop binary binds to `127.0.0.1:8090` for local use on that machine. To host SlapRF on a trackside laptop or headless Raspberry Pi so pilots and spectators can view live standings over Wi-Fi, pass `-lan`:
+Standardmäßig bindet sich das Desktop-Binary für die lokale Nutzung an `127.0.0.1:8090`. Um SlapRF auf einem Laptop an der Strecke oder einem Headless-Raspberry-Pi bereitzustellen, damit Piloten und Zuschauer die Live-Rangliste per WLAN abrufen können, übergebe `-lan`:
 
 {{< tabs >}}
   {{< tab name="Windows" >}}
@@ -152,15 +152,15 @@ By default, the desktop binary binds to `127.0.0.1:8090` for local use on that m
   {{< /tab >}}
 {{< /tabs >}}
 
-SlapRF listens on `0.0.0.0:8090` and prints its local network URL (such as `http://192.168.1.42:8090`). Open **Settings -> Authentication** in the UI to set an HTTP Basic Auth username and password so spectators cannot modify race settings. If you get locked out, start the binary once with `-no-auth` to clear saved credentials.
+SlapRF lauscht auf `0.0.0.0:8090` und gibt seine lokale Netzwerk-URL aus (etwa `http://192.168.1.42:8090`). Öffne in der Oberfläche **Optionen -> Authentifizierung**, um Benutzername und Passwort für HTTP Basic Auth zu setzen, damit Zuschauer keine Renneinstellungen ändern können. Falls du dich aussperrst, starte das Binary einmalig mit `-no-auth`, um gespeicherte Zugangsdaten zurückzusetzen.
 
-## CLI Flags
+## Kommandozeilenoptionen (CLI)
 
-| Flag | Default | Description |
+| Option | Standard | Beschreibung |
 | :--- | :--- | :--- |
-| `-addr` | `127.0.0.1:8090` | HTTP listen address and port. |
-| `-lan` | `false` | Bind to `0.0.0.0:8090` for Wi-Fi LAN access (implies `-no-browser`). |
-| `-db` | `slaprf.db` | Path to the database file storing pilots, sessions, and races. |
-| `-no-browser` | `false` | Do not launch a browser window automatically on startup. |
-| `-no-auth` | `false` | Clear HTTP Basic Authentication credentials on startup. |
-| `-version` | `false` | Print the build version and exit. |
+| `-addr` | `127.0.0.1:8090` | HTTP-Adresse und Port. |
+| `-lan` | `false` | Bindet an `0.0.0.0:8090` für WLAN-LAN-Zugriff (impliziert `-no-browser`). |
+| `-db` | `slaprf.db` | Pfad zur Datenbankdatei für Piloten, Sessions und Rennen. |
+| `-no-browser` | `false` | Öffnet beim Start kein Browserfenster automatisch. |
+| `-no-auth` | `false` | Löscht beim Start gespeicherte Zugangsdaten für HTTP Basic Auth. |
+| `-version` | `false` | Gibt die Build-Version aus und beendet das Programm. |

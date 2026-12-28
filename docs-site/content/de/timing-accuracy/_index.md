@@ -1,16 +1,16 @@
 ---
-title: Timing Accuracy
+title: Messgenauigkeit
 weight: 3
 sidebar:
   open: true
 ---
 
-How SlapRF timing accuracy is verified by comparing `5.8 GHz` RF crossings against `240 FPS` slow-motion phone camera crossings.
+Wie die Zeitmessgenauigkeit von SlapRF durch den Abgleich von `5.8 GHz` RF-Durchflügen mit `240 FPS` Zeitlupenaufnahmen einer Smartphone-Kamera überprüft wird.
 
 {{< cards >}}
-  {{< card link="results-and-methodology" title="Results & Methodology" icon="document-text" subtitle="Published 240 FPS optical verification results and physical test setup." >}}
-  {{< card link="gatecam-inspector" title="GateCam Inspector" icon="chart-bar" subtitle="Interactive browser viewer for 240 FPS gate-crossing clips and 5.8 GHz RSSI traces." >}}
-  {{< card link="radio-sweeps" title="Radio Sweeps & TDMA" icon="wifi" subtitle="Interactive 20 ms single-radio schedule, 400 us Spoke TDMA slots, and 7 ms on-chip oversampling." >}}
-  {{< card link="signal-filtering" title="Signal Filtering & Callouts" icon="lightning-bolt" subtitle="Interactive look at how SlapRF handles spiky VTX signals, removes filter lag, and calls out laps." >}}
-  {{< card link="gatecam-setup" title="Run Your Own Verification" icon="camera" subtitle="Step-by-step tripod, USB timer, and Android GateCam setup guide." >}}
+  {{< card link="results-and-methodology" title="Ergebnisse & Methodik" icon="document-text" subtitle="Veröffentlichte optische 240-FPS-Messergebnisse und physischer Testaufbau." >}}
+  {{< card link="gatecam-inspector" title="GateCam-Inspektor" icon="chart-bar" subtitle="Interaktiver Browser-Viewer für 240-FPS-Durchflugclips und 5.8 GHz RSSI-Kurven." >}}
+  {{< card link="radio-sweeps" title="Funk-Sweeps & TDMA" icon="wifi" subtitle="Interaktiver 20-ms-Funkzeitplan, 400-us-Spoke-TDMA-Zeitschlitze und 7-ms-On-Chip-Oversampling." >}}
+  {{< card link="signal-filtering" title="Signalfilterung & Sprachansagen" icon="lightning-bolt" subtitle="Interaktiver Einblick in die Verarbeitung unruhiger VTX-Signale, verzögerungsfreie Filterung und Sprachansagen." >}}
+  {{< card link="gatecam-setup" title="Eigene Messung durchführen" icon="camera" subtitle="Schritt-für-Schritt-Anleitung für Stativ, USB-Timer und Android GateCam." >}}
 {{< /cards >}}

@@ -181,7 +181,7 @@ function compilePhraseLookup(phrases?: Record<string, string>): {
       const lit = en.slice(cursor, m.index);
       regexStr += lit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       varNames.push(m[1]);
-      regexStr += "(.+?)";
+      regexStr += "([^·]+?)";
       cursor = m.index + m[0].length;
     }
     regexStr += en.slice(cursor).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$";

@@ -83,8 +83,8 @@ Follow all 10 steps in order whenever onboarding a new language (for example `fr
    - Note: `internal/i18ncatalog` temporarily accepts `web/i18n/<lang>/*.yaml` fragment files if you split work across parallel translator subagents, **but always consolidate back into a single `web/i18n/<lang>.yaml` file and delete temporary fragment subdirectories before finishing**.
 6. **Configure Hugo Multilingual & Docs Chrome (`docs-site/`)**:
    - Add `languages.<lang>` (`languageName`, `languageCode`, `contentDir: content/<lang>`, `weight`, localized `title`, `params.description`, `menu.main`, and `menu.sidebar`) to `docs-site/hugo.yaml`.
-   - Copy `docs-site/i18n/en.yaml` to `docs-site/i18n/<lang>.yaml` and translate all Hugo UI chrome keys (including `note`, `tip`, `important`, `warning`, `caution`).
-   - Update `docs-site/layouts/_partials/custom/head-end.html` (`qLang` / `savedPref` / `navList` / `.hextra-language-options` detection) and `docs-site/layouts/shortcodes/app-downloads.html` (localized OS download hero & cards) to include `<lang>`.
+   - Copy `docs-site/i18n/en.yaml` to `docs-site/i18n/<lang>.yaml` and translate all Hugo UI chrome & shortcode keys (including `note`, `tip`, `important`, `warning`, `caution`, and the `dl*` OS download hub keys consumed by `app-downloads.html`).
+   - Update `docs-site/layouts/_partials/custom/head-end.html` (`DOC_LANGS`) to include `<lang>`. (Never hardcode language branches or strings inside Hugo `.html` shortcodes; always use `{{ T "..." }}` from `docs-site/i18n/<lang>.yaml`.)
 7. **Translate 100% of Documentation Pages (`docs-site/content/<lang>/**/*.md`)**:
    - Copy every `.md` file from `docs-site/content/en/` to the **exact same relative folder and filename** under `docs-site/content/<lang>/`.
    - Strip English-only root `aliases:` (or prefix them with `/<lang>/...`) so legacy English redirects do not collide across languages.

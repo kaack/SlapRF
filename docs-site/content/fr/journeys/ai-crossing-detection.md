@@ -1,73 +1,73 @@
 ---
-title: AI Crossing Detection & Training
-linkTitle: AI Detection & Training
+title: Détection de passage par IA et entraînement
+linkTitle: Détection IA et entraînement
 weight: 3
 ---
 
-SlapRF supports two gate crossing detection modes: an **AI** detector and a traditional **DSP** threshold detector. Gate timers stream raw `5.8 GHz` signal readings, while the detector runs inside the SlapRF app on your phone, tablet, or computer. You can switch between AI and DSP at any time from the **Track** tab.
+SlapRF propose deux modes de détection de passage de porte : un détecteur **IA** et un détecteur **DSP** classique à seuils. Les timers de porte diffusent les mesures brutes du signal `5.8 GHz`, tandis que le détecteur s'exécute dans SlapRF App sur votre téléphone, tablette ou ordinateur. Vous pouvez basculer entre IA et DSP à tout moment depuis l'onglet **Piste**.
 
-## AI vs. DSP Detection
+## Détection IA vs DSP
 
-| Mode | How It Works | Best For |
+| Mode | Fonctionnement | Idéal pour |
 | :--- | :--- | :--- |
-| **AI** | Recognizes the shape of a `5.8 GHz` gate pass using a neural network (`1D-TCN`) with no dBm threshold setup. | Flying right away across different VTX powers, multi-gate tracks, and noisy indoor venues. |
-| **DSP** | Starts a crossing when signal rises above `Enter dBm`, tracks the peak, and closes when it drops below `Exit dBm`. | Manual dBm cutoff control, bench walk-tests, and setups where you want explicit threshold lines. |
+| **IA** | Reconnaît la forme d'un passage de porte en `5.8 GHz` grâce à un réseau de neurones (`1D-TCN`), sans réglage de seuil en dBm. | Voler immédiatement avec différentes puissances VTX, des pistes multi-portes et des salles intérieures bruyantes. |
+| **DSP** | Ouvre un passage quand le signal dépasse le `Seuil d'entrée` en dBm, suit le pic et le referme sous le `Seuil de sortie`. | Contrôle manuel des seuils en dBm, tests à pied au stand et configurations nécessitant des lignes de seuil explicites. |
 
-## Fly Out of the Box with `SlapRF Base`
+## Voler immédiatement avec `SlapRF Base`
 
-SlapRF includes a built-in model named **`SlapRF Base (1P)`**, pre-trained on real multi-gate flight telemetry. You do not need to calibrate thresholds before flying.
+SlapRF intègre un modèle nommé **`SlapRF Base (1P)`**, pré-entraîné sur de vraies télémétries de vol multi-portes. Aucun calibrage de seuils n'est requis avant de décoller.
 
-1. Open your session's **Track** tab in **Practice** or **Races**.
-2. In the **Crossing detector** card, select **`AI`**.
-3. Confirm **`SlapRF Base (1P)`** is selected in the model menu.
-4. Under **Timing rules**, turn **Beep on crossing** on or off.
+1. Ouvrez l'onglet **Piste** de votre session dans **Entraînement** ou **Courses**.
+2. Dans la carte **Détecteur de passage**, sélectionnez **`IA`**.
+3. Vérifiez que **`SlapRF Base (1P)`** est sélectionné dans le menu du modèle.
+4. Sous **Règles de chronométrage**, activez ou désactivez **Bip au passage**.
 
 > [!TIP]
-> Leave **`2L Tune`** off for normal flights with `SlapRF Base` or a custom model. Turn it on only if you want the model to adapt on the fly after your first two laps on an unfamiliar gate layout.
+> Laissez **`2L Tune`** désactivé pour les vols habituels avec `SlapRF Base` ou un modèle personnalisé. Activez-le uniquement si vous voulez que le modèle s'adapte à la volée après vos deux premiers tours sur une implantation de portes inhabituelle.
 
-## Switch to Traditional DSP Thresholds
+## Passer aux seuils DSP classiques
 
-If you prefer manual `Enter` and `Exit` threshold lines, switch the detector to **DSP**. See [Signal Filtering & Callouts](../../timing-accuracy/signal-filtering) for an interactive look at how DSP cleans up noisy VTX signals.
+Si vous préférez régler manuellement les lignes de seuil d'entrée et de sortie, basculez le détecteur sur **DSP**. Consultez [Filtrage du signal et annonces](../../timing-accuracy/signal-filtering) pour visualiser de manière interactive le nettoyage des signaux VTX bruités par le DSP.
 
-1. Open the **Track** tab in **Practice** or **Races** and select **`DSP`** in the **Crossing detector** card.
-2. Start your session and fly 2 to 3 passes through the gate. Gates start at `-58 dBm` Enter and `-68 dBm` Exit and stay fixed until you change them.
-3. Open **Signals**, select a timer chip, and drag the **Enter** and **Exit** pills, tap **Calibrate**, or open **Fine-tune**:
-   - **Enter Threshold (`dBm`)**: Raise it closer to `0 dBm` if nearby lanes cause false triggers. Lower it if fast or wide passes are missed.
-   - **Exit Threshold (`dBm`)**: Keep it `6 dB` to `12 dB` below **Enter** so brief signal dips do not split one pass into two crossings.
-   - **Beep on crossing**: Choose **`Off`**, **`Enter`**, **`Peak`**, or **`Exit`**.
+1. Ouvrez l'onglet **Piste** dans **Entraînement** ou **Courses** et sélectionnez **`DSP`** dans la carte **Détecteur de passage**.
+2. Lancez votre session et effectuez 2 à 3 passages dans la porte. Les portes démarrent à `-58 dBm` en entrée et `-68 dBm` en sortie, et conservent ces valeurs tant que vous ne les modifiez pas.
+3. Ouvrez **Signaux**, sélectionnez la pastille d'un timer, puis faites glisser les curseurs **Entrée** et **Sortie**, appuyez sur **Calibrer** ou ouvrez **Réglage fin** :
+   - **Seuil d'entrée (`dBm`)** : remontez-le vers `0 dBm` si des couloirs voisins créent de faux déclenchements. Abaissez-le si des passages rapides ou larges sont manqués.
+   - **Seuil de sortie (`dBm`)** : gardez-le `6 dB` à `12 dB` sous le **Seuil d'entrée** afin que de brèves baisses de signal ne découpent pas un passage unique en deux.
+   - **Bip au passage** : choisissez **`Désactivé`**, **`Entrée`**, **`Pic`** ou **`Sortie`**.
 
-## Train or Fine-Tune a Custom AI Model
+## Entraîner ou affiner un modèle IA personnalisé
 
-While `SlapRF Base` works out of the box, you can fine-tune `SlapRF Base` or train a dedicated model on your own sessions to match a specific VTX power level, antenna polarization, indoor venue, or tight gate spacing.
+Bien que `SlapRF Base` fonctionne dès le premier vol, vous pouvez affiner `SlapRF Base` ou entraîner un modèle dédié sur vos propres sessions pour l'adapter à une puissance VTX précise, une polarisation d'antenne, un gymnase ou des portes très rapprochées.
 
-SlapRF records raw `.rfbin` RSSI waveforms automatically during every **Practice** session.
+SlapRF enregistre automatiquement les ondes RSSI brutes `.rfbin` pendant chaque session d'**Entraînement**.
 
 {{% steps %}}
 
-### Record a Practice Session
+### Enregistrer une session d'entraînement
 
-Connect your timers, start a **Practice** session, and fly one or more battery packs at normal pace. Pause the session when finished.
+Connectez vos timers, démarrez une session d'**Entraînement** et volez un ou plusieurs packs à votre rythme habituel. Mettez la session en pause une fois terminé.
 
-### Review and Clean Up Crossings
+### Vérifier et corriger les passages
 
-Open the **Review** tab inside your **Practice** session and click **RSSI** on Lap 1 to open the single-lap waveform editor:
-- Use **Prev** and **Next** in the chart toolbar to step through each lap.
-- If you swapped batteries mid-session without pausing, click **Break** in the modal header during the idle gap so battery-swap dead air is excluded from laps and training data.
-- To fix any missed or extra pass, unlock the chart (`Lock` icon), click **`+`** to place a missing gate pass at its RSSI crest, drag existing markers onto the true peak, or click **`×`** on false triggers.
-- On desktop builds, you can also click **Auto-Label** to label gate passes in track order automatically.
+Ouvrez l'onglet **Révision** de votre session d'**Entraînement** et cliquez sur **RSSI** sur le Tour 1 pour ouvrir l'éditeur d'onde par tour :
+- Utilisez **Préc.** et **Suiv.** dans la barre d'outils du graphique pour parcourir chaque tour.
+- Si vous avez changé de batterie en cours de session sans mettre en pause, cliquez sur **Coupure** dans l'en-tête de la fenêtre pendant le temps mort afin d'exclure l'arrêt des tours et des données d'entraînement.
+- Pour corriger un passage manqué ou parasite, déverrouillez le graphique (icône `Cadenas`), cliquez sur **`+`** pour placer un passage manquant au sommet du pic RSSI, déplacez les marqueurs existants sur le vrai pic ou cliquez sur **`×`** sur les faux déclenchements.
+- Sur ordinateur, vous pouvez également cliquer sur **Auto-Label** pour étiqueter automatiquement les passages dans l'ordre de la piste.
 
-### Fine-Tune or Train in AI Training
+### Affiner ou entraîner dans Entraînement IA
 
-Open the **AI Training** tab inside your **Practice** session:
-- **Fine-Tune an Existing Model (Recommended)**: Select **`SlapRF Base`** (or any trained model) in the models list. Check **Include other practices** if you want to combine multiple sessions, then click **Fine-Tune**. SlapRF leaves the original model untouched, saves a new copy named **`SlapRF Base FT`** (followed by **`SlapRF Base FT (1)`**, **`SlapRF Base FT (2)`**, and so on for additional runs), and selects the new copy automatically.
-- **Add a Named Model (Train from Scratch or Fine-Tune)**: Type a model name in **Search or add model...** and click **`+ Add`**. Set **Base model** to **`Empty (train from scratch)`** and click **Train**, or choose any trained model in **Base model** and click **Fine-Tune** to adapt it into your new named model.
+Ouvrez l'onglet **Entraînement IA** de votre session d'**Entraînement** :
+- **Affiner un modèle existant (recommandé)** : sélectionnez **`SlapRF Base`** (ou tout modèle entraîné) dans la liste. Cochez **Inclure d'autres entraînements** pour combiner plusieurs sessions, puis cliquez sur **Affiner**. SlapRF conserve le modèle d'origine intact, enregistre une nouvelle copie nommée **`SlapRF Base FT`** (puis **`SlapRF Base FT (1)`**, **`SlapRF Base FT (2)`**, etc.) et la sélectionne automatiquement.
+- **Ajouter un modèle nommé (entraîner de zéro ou affiner)** : saisissez un nom dans **Rechercher ou ajouter un modèle...** et cliquez sur **`+ Ajouter`**. Réglez **Modèle de base** sur **`Vide (entraîner de zéro)`** et cliquez sur **Entraîner**, ou choisissez un modèle existant dans **Modèle de base** et cliquez sur **Affiner** pour l'adapter dans votre nouveau modèle nommé.
 
-### Compare Accuracy and Activate
+### Comparer la précision et activer
 
-When training finishes (typically under 90 seconds on laptop or phone), inspect the **DSP vs. AI** scorecard (`Passes found`, `False triggers`, and `Accuracy`). Select your new model in the **Track -> Crossing detector** menu to fly with it in **Practice** or **Races**.
+Une fois l'entraînement terminé (généralement en moins de 90 secondes sur ordinateur portable ou téléphone), consultez le tableau comparatif **DSP vs IA** (`Passages trouvés`, `Faux déclenchements` et `Précision`). Sélectionnez votre nouveau modèle dans **Piste -> Détecteur de passage** pour voler avec en **Entraînement** ou en **Courses**.
 
 {{% /steps %}}
 
-## Share Models and Datasets Across Devices
+## Partager des modèles et jeux de données entre appareils
 
-At the bottom of the **AI Training** tab, use **Export Bundle** and **Import Bundle** to transfer a portable `.tar.gz` archive containing your labeled practice sessions, `.rfbin` waveforms, and trained custom models between your phone and desktop computer.
+En bas de l'onglet **Entraînement IA**, utilisez **Exporter le lot** et **Importer un lot** pour transférer une archive portable `.tar.gz` contenant vos sessions d'entraînement étiquetées, vos ondes `.rfbin` et vos modèles personnalisés entre votre téléphone et votre ordinateur.

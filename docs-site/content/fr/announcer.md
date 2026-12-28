@@ -1,5 +1,5 @@
 ---
-title: Announcer
+title: Annonceur
 sidebar:
   exclude: true
 excludeSearch: true

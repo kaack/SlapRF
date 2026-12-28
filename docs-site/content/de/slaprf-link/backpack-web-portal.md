@@ -1,39 +1,42 @@
 ---
-title: Backpack Web Portal
+title: "Backpack-Webportal"
+linkTitle: "Backpack-Webportal"
+description: "Verwalte gespeicherte WLAN-Netzwerke, SlapRF-Servereinstellungen und kabellose Firmware-Updates über das integrierte Backpack-Webportal."
 weight: 6
-
+aliases:
+  - /de/slaprf-link/web-portal-and-security/
 ---
 
-After you flash your radio with SlapRF Link, the backpack firmware runs a built-in web portal for managing saved Wi-Fi networks, SlapRF server settings, and wireless firmware updates from a phone or computer.
+Nachdem du deine Fernsteuerung mit SlapRF Link geflasht hast, stellt die Backpack-Firmware ein integriertes Webportal bereit. Darüber verwaltest du gespeicherte WLAN-Netzwerke, SlapRF-Servereinstellungen und kabellose Firmware-Updates per Smartphone oder Computer.
 
-## Opening the Web Portal
+## Webportal öffnen
 
-Open the **SlapRF Link** Lua app on your radio, and on the Wi-Fi screen select **More -> Web Portal**:
+Öffne die Lua-App **SlapRF Link** auf deiner Fernsteuerung und wähle auf dem WLAN-Bildschirm `More -> Web Portal`:
 
-- **Connected to local Wi-Fi**: The screen displays your radio's `http://slaprf-link-xxxx.local` address and IP address so you can open the portal from any phone or computer on the same Wi-Fi network.
-- **Not connected to Wi-Fi (or if a router blocks device-to-device access)**: Select **Start Hotspot** on that screen and join your radio's hotspot (`SlapRF Link XXXX`, password `slaprflink`). Most phones and laptops open the portal automatically; if yours does not, open `http://slaprf-link-xxxx.local` or `http://10.0.0.1`.
+- **Mit lokalem WLAN verbunden**: Das Display zeigt die Adresse `http://slaprf-link-xxxx.local` sowie die IP-Adresse deiner Fernsteuerung an. Öffne das Portal von einem beliebigen Smartphone oder Computer im selben WLAN.
+- **Nicht mit dem WLAN verbunden (oder falls der Router direkten Gerätezugriff blockiert)**: Wähle auf diesem Bildschirm `Start Hotspot` und verbinde dich mit dem Hotspot deiner Fernsteuerung (`SlapRF Link XXXX`, Passwort `slaprflink`). Die meisten Smartphones und Laptops öffnen das Portal automatisch. Andernfalls rufe `http://slaprf-link-xxxx.local` oder `http://10.0.0.1` auf.
 
-| Radio Wi-Fi mode | Address to open |
+| WLAN-Modus der Fernsteuerung | Aufzurufende Adresse |
 | :--- | :--- |
-| Connected to local `2.4 GHz` Wi-Fi | `http://slaprf-link-xxxx.local` or `http://<radio-ip>` |
-| Hotspot mode (`SlapRF Link XXXX`, password `slaprflink`) | `http://slaprf-link-xxxx.local` or `http://10.0.0.1` |
+| Mit lokalem `2.4 GHz`-WLAN verbunden | `http://slaprf-link-xxxx.local` oder `http://<ip-der-fernsteuerung>` |
+| Hotspot-Modus (`SlapRF Link XXXX`, Passwort `slaprflink`) | `http://slaprf-link-xxxx.local` oder `http://10.0.0.1` |
 
-Once your radio is synced with your binding phrase, network access over local Wi-Fi is restricted and requires your binding phrase.
+Sobald deine Fernsteuerung mit deiner Bindephrase synchronisiert ist, ist der Netzwerkzugriff im lokalen WLAN geschützt und erfordert deine Bindephrase.
 
-## What You Can Manage
+## Verfügbare Einstellungen
 
-### Wi-Fi Tab
+### Tab `Wi-Fi`
 
-- **Wi-Fi network**: Pick a nearby `2.4 GHz` network or type a hidden network name, enter its password, and click **Save & connect**. Click the magnifier icon inside the box to rescan.
-- **Saved networks**: View up to 5 saved Wi-Fi networks, switch between them with **Join**, or remove old ones with **Forget**.
+- **WLAN-Netzwerk**: Wähle ein `2.4 GHz`-Netzwerk in Reichweite oder gib den Namen eines versteckten Netzwerks ein, trage das Passwort ein und klicke auf `Save & connect`. Klicke auf das Lupensymbol im Feld, um erneut zu suchen.
+- **Gespeicherte Netzwerke**: Zeige bis zu 5 gespeicherte WLAN-Netzwerke an, wechsle mit `Join` zwischen ihnen oder entferne alte Einträge mit `Forget`.
 
-### Server Tab
+### Tab `Server`
 
-- **SlapRF server**: Leave **Host** blank for automatic discovery on the local network. If a router blocks discovery, enter the SlapRF computer's IP address and port.
-- **Server login**: Optional username and password if the race director password-protected the SlapRF server.
+- **SlapRF-Server**: Lass `Host` für die automatische Erkennung im lokalen Netzwerk leer. Falls ein Router die Erkennung blockiert, trage IP-Adresse und Port des SlapRF-Computers ein.
+- **Server-Anmeldung**: Optionaler Benutzername und Passwort, falls der Rennleiter den SlapRF-Server mit einem Passwort geschützt hat.
 
-### Firmware Tab
+### Tab `Firmware`
 
-- **Firmware update**: Upload a `.bin` file downloaded from the Radio Flasher to update the backpack wirelessly.
-- **Trace log**: Live diagnostic log of recent Wi-Fi and radio connection events, useful when troubleshooting a tricky router.
-- **Device**: **Reboot** restarts the backpack chip; **Factory reset** clears all saved Wi-Fi networks, server settings, and your linked binding phrase.
+- **Firmware-Update**: Lade eine im Radio-Flasher heruntergeladene `.bin`-Datei hoch, um das Backpack kabellos zu aktualisieren.
+- **Diagnoseprotokoll**: Live-Protokoll aktueller WLAN- und Verbindungsereignisse der Fernsteuerung zur Fehlersuche bei schwierigen Routern.
+- **Gerät**: `Reboot` startet den Backpack-Chip neu; `Factory reset` löscht alle gespeicherten WLAN-Netzwerke, Servereinstellungen und deine verknüpfte Bindephrase.

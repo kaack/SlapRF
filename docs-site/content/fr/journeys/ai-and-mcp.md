@@ -1,110 +1,110 @@
 ---
-title: AI Assistant & MCP Server
-linkTitle: AI Assistant & MCP
+title: Assistant IA et serveur MCP
+linkTitle: Assistant IA et MCP
 weight: 7
 ---
 
-SlapRF includes a built-in voice and chat **AI Assistant** on both desktop and mobile. Talk or type to manage pilots, channels, practice sessions, race brackets, timers, and screens hands-free.
+SlapRF intègre un **Assistant IA** vocal et textuel sur ordinateur et mobile. Parlez ou écrivez pour gérer les pilotes, les canaux, les sessions d'entraînement, les tableaux de course, les timers et les écrans en gardant les mains libres.
 
-If you prefer not to use the in-app assistant, desktop builds also include an **MCP server** so you can control SlapRF directly from external AI apps like **Antigravity**, **Claude**, or **Codex**.
+Si vous préférez passer par vos propres outils, les versions pour ordinateur incluent également un **serveur MCP** pour contrôler SlapRF directement depuis des applications IA externes comme **Antigravity**, **Claude** ou **Codex**.
 
-## Desktop vs. Mobile
+## Ordinateur vs mobile
 
-Desktop and mobile connect to AI differently:
+Les versions ordinateur et mobile se connectent à l'IA différemment :
 
-| Platform | AI Backend | Sign-In | Audio Routing |
+| Plateforme | Moteur IA | Connexion | Routage audio |
 | :--- | :--- | :--- | :--- |
-| **Desktop** | Local agent harness (**Antigravity**, **Codex**, or **Claude Code**) | Existing account sign-in (no API key) | Separate **Output device** for AI and Announcer |
-| **Mobile** | Cloud API (**Gemini**, **Claude**, or **ChatGPT**) | Your own API key | Controlled by phone or tablet OS |
-| **Browser Demo** | Hidden | None | System default |
+| **Ordinateur** | Agent local (**Antigravity**, **Codex** ou **Claude Code**) | Compte existant (sans clé API) | **Périphérique de sortie** séparé pour l'IA et l'Annonceur |
+| **Mobile** | API cloud (**Gemini**, **Claude** ou **ChatGPT**) | Votre propre clé API | Géré par le système du téléphone ou de la tablette |
+| **Démo navigateur** | Masqué | Aucune | Par défaut du système |
 
 > [!NOTE]
-> Desktop builds use the local agent harness already installed on your computer and do not ask for API keys. Mobile builds use your own API key.
+> Les versions ordinateur utilisent l'agent local déjà installé sur votre machine et ne demandent aucune clé API. Les versions mobiles utilisent votre propre clé API.
 
 ---
 
-## 1. Desktop Setup
+## 1. Configuration sur ordinateur
 
-On desktop, SlapRF connects to a local agent harness installed on your computer. You do not need an API key:
+Sur ordinateur, SlapRF se connecte à un agent local installé sur votre machine. Aucune clé API n'est requise :
 
-| Provider | Harness to Install | Free Tier | In-App Assistant | External MCP | Notes |
+| Fournisseur | Agent à installer | Offre gratuite | Assistant intégré | MCP externe | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| **Gemini**<span class="doc-enclosure-sub">Google</span> | [Antigravity](https://antigravity.google) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Free with a Google account. |
-| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Claude Desktop](https://claude.ai/download) | {{< yes >}} | {{< no >}} | {{< yes >}} | Free Claude plan via **Settings -> MCP server**. |
-| **ChatGPT**<span class="doc-enclosure-sub">OpenAI</span> | [Codex](https://openai.com/codex/) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires ChatGPT Plus/Pro or API billing. |
-| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Claude Code](https://claude.com/product/claude-code) | {{< no >}} | {{< yes >}} | {{< yes >}} | Requires a paid Claude plan or API billing. |
+| **Gemini**<span class="doc-enclosure-sub">Google</span> | [Antigravity](https://antigravity.google) | {{< yes >}} | {{< yes >}} | {{< yes >}} | Gratuit avec un compte Google. |
+| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Claude Desktop](https://claude.ai/download) | {{< yes >}} | {{< no >}} | {{< yes >}} | Offre gratuite Claude via **Réglages -> Serveur MCP**. |
+| **ChatGPT**<span class="doc-enclosure-sub">OpenAI</span> | [Codex](https://openai.com/codex/) | {{< no >}} | {{< yes >}} | {{< yes >}} | Nécessite ChatGPT Plus/Pro ou une facturation API. |
+| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Claude Code](https://claude.com/product/claude-code) | {{< no >}} | {{< yes >}} | {{< yes >}} | Nécessite un abonnement Claude payant ou une facturation API. |
 
 > [!TIP]
-> To use the desktop **In-App AI Assistant** for free, install **Antigravity** and sign in with your Google account.
+> Pour utiliser gratuitement l'**Assistant IA intégré** sur ordinateur, installez **Antigravity** et connectez-vous avec votre compte Google.
 
-### Steps
+### Étapes
 
-1. Install **Antigravity**, **Codex**, or **Claude Code** on your computer.
-2. Open **Settings -> AI Assistant** (`#/setup/ai-assistant`) and turn on **AI Assistant**.
-3. If more than one app is installed, select **Gemini**, **Claude**, or **Codex** under **AI Provider**.
-4. Click **Sign in** to log in with your browser.
-5. Under **Output device**, choose **Off (Text only)**, **System Default**, or your headset. Click **Detect** if your headset name does not appear yet.
-6. Optional: Open **Settings -> Announcer -> Text to speech** and pick a separate **Output device** (such as your PA speakers) so AI replies stay on your headset while lap callouts play on the main speakers.
-7. Choose your **Model** and **Reasoning effort** (`Low` for fast voice commands, higher for complex tournament brackets).
+1. Installez **Antigravity**, **Codex** ou **Claude Code** sur votre ordinateur.
+2. Ouvrez **Réglages -> Assistant IA** (`#/setup/ai-assistant`) et activez **Assistant IA**.
+3. Si plusieurs applications sont installées, sélectionnez **Gemini**, **Claude** ou **Codex** dans **Fournisseur IA**.
+4. Cliquez sur **Se connecter** pour vous authentifier dans votre navigateur.
+5. Sous **Périphérique de sortie**, choisissez **Désactivé (texte seul)**, **Par défaut du système** ou votre casque. Cliquez sur **Détecter** si votre casque n'apparaît pas encore.
+6. Facultatif : ouvrez **Réglages -> Annonceur -> Synthèse vocale** et choisissez un autre **Périphérique de sortie** (comme la sonorisation de piste) afin de garder les réponses de l'IA dans votre casque et les annonces de tours sur les haut-parleurs principaux.
+7. Choisissez votre **Modèle** et le **Niveau de raisonnement** (`Faible` pour des commandes vocales rapides, plus élevé pour des tableaux de tournoi complexes).
 
 ---
 
-## 2. Mobile Setup
+## 2. Configuration sur mobile
 
-Phones and tablets cannot run desktop AI CLIs. On mobile, SlapRF connects directly to **Gemini**, **Claude**, or **ChatGPT** using your own API key.
+Les téléphones et tablettes ne peuvent pas exécuter d'outils CLI de bureau. Sur mobile, SlapRF se connecte directement à **Gemini**, **Claude** ou **ChatGPT** avec votre propre clé API.
 
-| Provider | API Key Portal | Free Tier | Notes |
+| Fournisseur | Portail de clés API | Offre gratuite | Notes |
 | :--- | :--- | :---: | :--- |
-| **Gemini**<span class="doc-enclosure-sub">Google</span> | [Google AI Studio](https://aistudio.google.com/apikey) | {{< yes >}} | Best free mobile option. **Automatic** picks `gemini-flash-lite-latest`. |
-| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Anthropic Console](https://console.anthropic.com) | {{< no >}} | Connects directly to Anthropic. |
-| **ChatGPT**<span class="doc-enclosure-sub">OpenAI</span> | [OpenAI Platform](https://platform.openai.com/api-keys) | {{< no >}} | Connects directly to OpenAI. |
+| **Gemini**<span class="doc-enclosure-sub">Google</span> | [Google AI Studio](https://aistudio.google.com/apikey) | {{< yes >}} | Meilleure option gratuite sur mobile. **Automatique** sélectionne `gemini-flash-lite-latest`. |
+| **Claude**<span class="doc-enclosure-sub">Anthropic</span> | [Anthropic Console](https://console.anthropic.com) | {{< no >}} | Connexion directe à Anthropic. |
+| **ChatGPT**<span class="doc-enclosure-sub">OpenAI</span> | [OpenAI Platform](https://platform.openai.com/api-keys) | {{< no >}} | Connexion directe à OpenAI. |
 
-### Steps
+### Étapes
 
-1. Open **Settings -> AI Assistant** (`#/setup/ai-assistant`) and turn on **AI Assistant**.
-2. Toggle **Speak replies aloud** on or off. On mobile, your phone or tablet OS handles speaker vs. Bluetooth headset routing.
-3. Select **Gemini**, **Claude**, or **ChatGPT** under **AI Provider**.
-4. Tap the provider card below to expand it and paste your API key. SlapRF saves it automatically to your local `slaprf.db` database.
-   - Tap the eye icon to show or hide the saved key.
-   - Tap `×` to clear the key.
-5. Leave **Model** on **Automatic** (SlapRF discovers models available on your key) or choose a specific model.
+1. Ouvrez **Réglages -> Assistant IA** (`#/setup/ai-assistant`) et activez **Assistant IA**.
+2. Activez ou désactivez **Lire les réponses à voix haute**. Sur mobile, le système d'exploitation gère le routage entre le haut-parleur et un casque Bluetooth.
+3. Sélectionnez **Gemini**, **Claude** ou **ChatGPT** dans **Fournisseur IA**.
+4. Appuyez sur la carte du fournisseur ci-dessous pour la déplier et collez votre clé API. SlapRF l'enregistre automatiquement dans votre base de données locale `slaprf.db`.
+   - Appuyez sur l'icône d'œil pour afficher ou masquer la clé enregistrée.
+   - Appuyez sur `×` pour effacer la clé.
+5. Laissez **Modèle** sur **Automatique** (SlapRF détecte les modèles disponibles sur votre clé) ou choisissez un modèle précis.
 
 > [!NOTE]
-> Your API key stays on your device in `slaprf.db` and is sent only to the provider you chose.
+> Votre clé API reste sur votre appareil dans `slaprf.db` et n'est envoyée qu'au fournisseur choisi.
 
 ---
 
-## 3. Using the Voice Circle & Chat Window
+## 3. Utiliser le bouton vocal et la fenêtre de chat
 
-Once enabled, SlapRF shows a floating circular microphone button. Drag it anywhere on screen.
+Une fois activé, SlapRF affiche un bouton microphone circulaire flottant. Faites-le glisser n'importe où à l'écran.
 
-- **Talk (`Ctrl+K` / `Cmd+K` on desktop, or tap on mobile)**: Tap once to start listening (red waveform with live transcript underneath). Stop speaking or tap again to send.
-- **Thinking and retries**: A centered spinner shows while the assistant works. If a cloud model is temporarily busy (`503`, `429`, or `529`), SlapRF retries automatically and turns the spinner amber.
-- **Cancel**: Tap the circle (or press `Ctrl+K`) while thinking, retrying, or speaking (blue waveform) to stop right away.
-- **Spoken errors**: If a voice command fails after retries (busy model, rate limit, or invalid key), the assistant tells you aloud while showing the full error in the chat window.
-- **Chat window (`Ctrl+Shift+K` / `Cmd+Shift+K`, or tap the chat icon)**: Type or dictate messages, tap `+` to start a new conversation, or tap the sliders icon to open **Settings -> AI Assistant**.
+- **Parler (`Ctrl+K` / `Cmd+K` sur ordinateur, ou appui sur mobile)** : appuyez une fois pour lancer l'écoute (onde rouge avec transcription en direct en dessous). Arrêtez de parler ou appuyez à nouveau pour envoyer.
+- **Traitement et nouvelles tentatives** : un indicateur tournant s'affiche pendant que l'assistant travaille. Si un modèle cloud est temporairement occupé (`503`, `429` ou `529`), SlapRF réessaie automatiquement et l'indicateur passe à l'ambre.
+- **Annuler** : appuyez sur le cercle (ou sur `Ctrl+K`) pendant la réflexion, une nouvelle tentative ou la lecture vocale (onde bleue) pour interrompre immédiatement.
+- **Erreurs vocales** : si une commande vocale échoue après plusieurs tentatives (modèle saturé, limite de débit ou clé invalide), l'assistant vous prévient à voix haute et affiche l'erreur complète dans la fenêtre de chat.
+- **Fenêtre de chat (`Ctrl+Shift+K` / `Cmd+Shift+K`, ou appui sur l'icône de chat)** : saisissez ou dictez des messages, appuyez sur `+` pour démarrer une nouvelle conversation ou appuyez sur l'icône de curseurs pour ouvrir **Réglages -> Assistant IA**.
 
 ---
 
-## 4. Control SlapRF from External AI Apps
+## 4. Contrôler SlapRF depuis des applications IA externes
 
-If you already work inside **Antigravity**, **Claude Desktop**, **Claude Code**, or **Codex**, you can control SlapRF directly from those apps on desktop without opening the in-app assistant.
+Si vous travaillez déjà dans **Antigravity**, **Claude Desktop**, **Claude Code** ou **Codex**, vous pouvez piloter SlapRF directement depuis ces applications sur ordinateur.
 
-Open **Settings -> MCP server** (`#/setup/mcp`):
+Ouvrez **Réglages -> Serveur MCP** (`#/setup/mcp`) :
 
-1. Turn on **Local MCP server** (`http://127.0.0.1:8090/mcp`), or click **Copy URL**.
-2. Under **Detected apps**, click **Connect** next to any installed app:
+1. Activez **Serveur MCP local** (`http://127.0.0.1:8090/mcp`) ou cliquez sur **Copier l'URL**.
+2. Sous **Applications détectées**, cliquez sur **Connecter** à côté d'une application installée :
 
-| Desktop App | Free Tier | Transport | What `Connect` Configures |
+| Application de bureau | Offre gratuite | Transport | Configuration effectuée par `Connecter` |
 | :--- | :---: | :--- | :--- |
-| **Antigravity** | {{< yes >}} | `HTTP` | Registers `slaprf` in `~/.gemini/config/mcp_config.json`. |
-| **Claude Desktop** | {{< yes >}} | `stdio` | Registers `slaprf mcp` in `claude_desktop_config.json`. Restart Claude Desktop once, then set tool permissions to **Always allow** under **Settings -> Connectors -> slaprf**. |
-| **OpenAI Codex** | {{< no >}} | `HTTP` | Registers `slaprf` in `~/.codex/config.toml` (paid ChatGPT Plus/Pro or API billing required). |
-| **Claude Code** | {{< no >}} | `HTTP` | Registers `slaprf` in `~/.claude.json` (paid Claude plan required). |
+| **Antigravity** | {{< yes >}} | `HTTP` | Enregistre `slaprf` dans `~/.gemini/config/mcp_config.json`. |
+| **Claude Desktop** | {{< yes >}} | `stdio` | Enregistre `slaprf mcp` dans `claude_desktop_config.json`. Redémarrez Claude Desktop une fois, puis réglez les autorisations sur **Toujours autoriser** dans **Settings -> Connectors -> slaprf**. |
+| **OpenAI Codex** | {{< no >}} | `HTTP` | Enregistre `slaprf` dans `~/.codex/config.toml` (abonnement ChatGPT Plus/Pro ou facturation API requis). |
+| **Claude Code** | {{< no >}} | `HTTP` | Enregistre `slaprf` dans `~/.claude.json` (abonnement Claude payant requis). |
 
-### Manual CLI Setup
+### Configuration manuelle par CLI
 
-SlapRF supports both **Streamable HTTP** (`http://127.0.0.1:8090/mcp`) and **local `stdio`** (`slaprf mcp`):
+SlapRF prend en charge **Streamable HTTP** (`http://127.0.0.1:8090/mcp`) et **`stdio` local** (`slaprf mcp`) :
 
 ```bash
 # Antigravity
@@ -117,7 +117,7 @@ claude mcp add --transport http slaprf http://127.0.0.1:8090/mcp
 codex mcp add slaprf --url http://127.0.0.1:8090/mcp
 ```
 
-For **Claude Desktop** (`claude_desktop_config.json`):
+Pour **Claude Desktop** (`claude_desktop_config.json`) :
 
 ```json
 {
@@ -130,36 +130,36 @@ For **Claude Desktop** (`claude_desktop_config.json`):
 }
 ```
 
-If HTTP Basic Authentication is enabled in **Settings -> Authentication**, pass `-auth user:pass` (or set `SLAPRF_MCP_AUTH=user:pass`) to `slaprf mcp`, or pass an `Authorization` header with the HTTP `/mcp` URL.
+Si l'authentification HTTP Basic est activée dans **Réglages -> Authentification**, passez `-auth user:pass` (ou définissez `SLAPRF_MCP_AUTH=user:pass`) à `slaprf mcp`, ou envoyez un en-tête `Authorization` avec l'URL HTTP `/mcp`.
 
 ---
 
-## 5. Standalone Agent Skill (`SKILL.md`)
+## 5. Skill autonome pour agent (`SKILL.md`)
 
-A **skill** is a plain text Markdown file (`SKILL.md`) that explains in everyday language how SlapRF works, how its screens and race workflows are organized, and which tools handle each task. When you control SlapRF from an external AI agent (Antigravity, Claude Desktop, Claude Code, or Codex), the skill helps the agent match your plain-English requests to the right tools instead of guessing.
+Une **skill** est un fichier Markdown en texte brut (`SKILL.md`) qui décrit le fonctionnement de SlapRF, l'organisation de ses écrans et de ses formats de course, ainsi que les outils adaptés à chaque tâche. Lorsque vous pilotez SlapRF depuis un agent IA externe (Antigravity, Claude Desktop, Claude Code ou Codex), la skill permet à l'agent d'associer directement vos demandes en langage naturel aux bons outils.
 
-### Quick Install (Paste into Your AI Agent)
+### Installation rapide (à coller dans votre agent IA)
 
-Paste this prompt into **Antigravity**, **Claude Code**, **Codex**, or **Claude Desktop** and let your agent install the skill for you:
+Collez cette invite dans **Antigravity**, **Claude Code**, **Codex** ou **Claude Desktop** pour laisser votre agent installer la skill :
 
 {{< prompt >}}
-Install the SlapRF agent skill so you know how to control my SlapRF lap timer via MCP. Run `slaprf skill install` if the SlapRF CLI is available, or download `SKILL.md` from `https://slaprf.app/docs/skills/slaprf/SKILL.md` (or `http://127.0.0.1:8090/v1/specs/SKILL.md`) and save it in your skills folder.
+Installe la skill d'agent SlapRF afin de savoir contrôler mon système de chronométrage SlapRF via MCP. Exécute `slaprf skill install` si le CLI SlapRF est disponible, ou télécharge `SKILL.md` depuis `https://slaprf.app/docs/skills/slaprf/SKILL.md` (ou `http://127.0.0.1:8090/v1/specs/SKILL.md`) et enregistre-le dans ton dossier de skills.
 {{< /prompt >}}
 
-### Manual CLI Install
+### Installation manuelle par CLI
 
-If you prefer to install the skill yourself from a terminal, run:
+Pour installer la skill vous-même depuis un terminal, exécutez :
 
 ```bash
 slaprf skill install
 ```
 
-| Command | Purpose |
+| Commande | Rôle |
 | :--- | :--- |
-| `slaprf skill install -target antigravity` | Install into `~/.gemini/antigravity/skills/slaprf/SKILL.md`. |
-| `slaprf skill install -target claude` | Install into `~/.claude/skills/slaprf/SKILL.md`. |
-| `slaprf skill install -target codex` | Install into `~/.codex/skills/slaprf/SKILL.md`. |
-| `slaprf skill install -dir <path>` | Write `SKILL.md` into a custom folder. |
-| `slaprf skill print` | Print `SKILL.md` to `stdout`. |
+| `slaprf skill install -target antigravity` | Installe dans `~/.gemini/antigravity/skills/slaprf/SKILL.md`. |
+| `slaprf skill install -target claude` | Installe dans `~/.claude/skills/slaprf/SKILL.md`. |
+| `slaprf skill install -target codex` | Installe dans `~/.codex/skills/slaprf/SKILL.md`. |
+| `slaprf skill install -dir <path>` | Écrit `SKILL.md` dans un dossier personnalisé. |
+| `slaprf skill print` | Affiche `SKILL.md` sur `stdout`. |
 
-You can also download [SKILL.md](../../skills/slaprf/SKILL.md) directly or fetch `GET /v1/specs/SKILL.md` from a running SlapRF server to upload into a **Claude Desktop** Project.
+Vous pouvez aussi télécharger [SKILL.md](/docs/skills/slaprf/SKILL.md) directement ou appeler `GET /v1/specs/SKILL.md` sur un serveur SlapRF actif pour l'importer dans un projet **Claude Desktop**.

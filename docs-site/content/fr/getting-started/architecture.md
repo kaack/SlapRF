@@ -1,144 +1,144 @@
 ---
-title: Architecture & Modes
+title: Architecture et modes
 weight: 1
 ---
 
-SlapRF separates race timing software on your phone or laptop from small 5.8 GHz sensors at the gates. That keeps track hardware simple and affordable while giving you full race control at the pilot bench.
+SlapRF sépare le logiciel de chronométrage installé sur votre téléphone ou ordinateur portable des petits capteurs `5.8 GHz` placés sur les portes. Le matériel sur la piste reste ainsi simple et abordable, tout en offrant un contrôle complet de la course depuis la table des pilotes.
 
-## System Overview
+## Vue d'ensemble du système
 
-Each gate timer listens to active 5.8 GHz drone video signals and streams signal strength back to your phone or laptop. The SlapRF app filters that live signal, detects gate passes, calculates lap and split times, calls out results, and saves your sessions.
+Chaque timer de porte écoute les signaux vidéo `5.8 GHz` actifs des drones et transmet l'intensité du signal à votre téléphone ou ordinateur portable. L'application SlapRF filtre ce signal en direct, détecte les passages de porte, calcule les temps au tour et les partiels, prononce les annonces vocales et enregistre vos sessions.
 
 ```mermaid
 flowchart LR
-    subgraph Bench["Pilot Bench"]
-        App["<b>SlapRF App</b><br/>Phone or Laptop"]
+    subgraph Bench["Table des pilotes"]
+        App["<b>SlapRF App</b><br/>Téléphone ou portable"]
     end
 
-    subgraph Track["FPV Track"]
-        H1["<b>Hub</b><br/>Start / Finish Gate"]
-        T1["<b>Spoke 1</b><br/>Split Gate"]
-        T2["<b>More Spokes</b><br/>Up to 6 Split Gates"]
+    subgraph Track["Piste FPV"]
+        H1["<b>Hub</b><br/>Porte départ / arrivée"]
+        T1["<b>Spoke 1</b><br/>Porte partielle"]
+        T2["<b>Autres Spokes</b><br/>Jusqu'à 6 portes partielles"]
     end
 
-    App <-->|"BLE, Wi-Fi, USB, or PoE"| H1
-    H1 <-->|"2.4 GHz<br/>Wireless"| T1
-    H1 <-->|"2.4 GHz<br/>Wireless"| T2
+    App <-->|"BLE, Wi-Fi, USB ou PoE"| H1
+    H1 <-->|"2.4 GHz<br/>Sans fil"| T1
+    H1 <-->|"2.4 GHz<br/>Sans fil"| T2
 ```
 
-## Hub Connection Modes
+## Modes de connexion du Hub
 
-Every SlapRF track uses one main **Hub** timer connected to your phone or laptop, plus up to 6 optional **Spoke** timers on other gates for split times. Every Hub mode supports single-gate laps and multi-gate splits, and all Spokes run the same firmware regardless of which Hub mode you choose.
+Chaque piste SlapRF utilise un timer principal **Hub** connecté à votre téléphone ou ordinateur portable, ainsi que jusqu'à 6 timers **Spoke** optionnels sur d'autres portes pour mesurer les partiels. Tous les modes Hub prennent en charge les tours sur porte unique et les partiels multi-portes, et tous les Spokes exécutent le même firmware quel que soit le mode Hub choisi.
 
-Switch tabs below to compare how each Hub mode connects:
+Changez d'onglet ci-dessous pour comparer la connexion de chaque mode Hub :
 
 {{< tabs >}}
-  {{< tab name="Bluetooth Mode" >}}
-  Bluetooth Mode removes all cables between the track and the pilot bench while keeping your phone or laptop on its normal Wi-Fi or cellular connection.
+  {{< tab name="Mode Bluetooth" >}}
+  Le mode Bluetooth supprime tous les câbles entre la piste et la table des pilotes tout en laissant votre téléphone ou ordinateur connecté à son réseau Wi-Fi ou mobile habituel.
 
-  Place a battery-powered Hub at the Start / Finish gate and connect from your phone, tablet, or laptop over Bluetooth. Optional Spoke timers on other gates link back to the Hub wirelessly.
+  Placez un Hub sur batterie au niveau de la porte départ / arrivée et connectez-vous en Bluetooth depuis votre téléphone, tablette ou ordinateur portable. Les timers Spoke optionnels placés sur les autres portes se relient au Hub sans fil.
 
-  {{< themed-image light="/images/slaprf-setup-ble.jpg" dark="/images/slaprf-setup-ble-dark.jpg" alt="SlapRF Bluetooth Mode" >}}
+  {{< themed-image light="/images/slaprf-setup-ble.jpg" dark="/images/slaprf-setup-ble-dark.jpg" alt="Mode Bluetooth SlapRF" >}}
 
-  | Specification | Bluetooth Mode |
+  | Caractéristique | Mode Bluetooth |
   | :--- | :--- |
-  | Flasher Option | `Bluetooth` |
-  | Host Link | Bluetooth LE |
-  | Hub Sweep Rate | `50 Hz` |
-  | Spoke Sweep Rate | `100 Hz` |
-  | Supported Boards | All 6 DIY gate timer boards |
-  | Hub Power | Battery or USB power bank |
-  | Hub Placement | Start / Finish gate |
-  | Max Track Gates | Up to `7` |
-  | Internet Access | Active via normal Wi-Fi or cellular data |
-  | Link Delay | `15-20 ms` |
+  | Option du flasheur | `Bluetooth` |
+  | Liaison hôte | Bluetooth LE |
+  | Fréquence de balayage Hub | `50 Hz` |
+  | Fréquence de balayage Spoke | `100 Hz` |
+  | Cartes compatibles | Les 6 cartes timer DIY |
+  | Alimentation du Hub | Batterie ou batterie externe USB |
+  | Emplacement du Hub | Porte départ / arrivée |
+  | Portes max. sur piste | Jusqu'à `7` |
+  | Accès Internet | Actif via le Wi-Fi habituel ou les données mobiles |
+  | Délai de liaison | `15-20 ms` |
   {{< /tab >}}
-  {{< tab name="Wi-Fi Hotspot Mode" >}}
-  Wi-Fi Hotspot Mode runs the Hub wirelessly at the Start / Finish gate at the full `100 Hz` sweep rate without needing a field router.
+  {{< tab name="Mode point d'accès Wi-Fi" >}}
+  Le mode point d'accès Wi-Fi fait fonctionner le Hub sans fil sur la porte départ / arrivée à la fréquence maximale de `100 Hz`, sans routeur de terrain.
 
-  Flash the Hub with **Create Hotspot** in the [Firmware Flasher](../../hardware/flashing/) and power it at the Start / Finish gate. Join the timer's Wi-Fi hotspot on your device, open **Network**, select **`SlapRF (Wi-Fi)`**, and tap **Connect**.
+  Flashez le Hub avec **Create Hotspot** dans le [Flasheur de firmware](../../hardware/flashing/) et alimentez-le sur la porte départ / arrivée. Connectez votre appareil au point d'accès Wi-Fi du timer, ouvrez **Réseau**, sélectionnez **`SlapRF (Wi-Fi)`** et appuyez sur **Connecter**.
 
-  {{< themed-image light="/images/slaprf-setup-wifi-ap.jpg" dark="/images/slaprf-setup-wifi-ap-dark.jpg" alt="SlapRF Wi-Fi Hotspot Mode" >}}
+  {{< themed-image light="/images/slaprf-setup-wifi-ap.jpg" dark="/images/slaprf-setup-wifi-ap-dark.jpg" alt="Mode point d'accès Wi-Fi SlapRF" >}}
 
-  | Specification | Wi-Fi Hotspot Mode |
+  | Caractéristique | Mode point d'accès Wi-Fi |
   | :--- | :--- |
-  | Flasher Option | `Create Hotspot` |
-  | Host Link | `2.4 GHz` timer hotspot |
-  | Hub Sweep Rate | `100 Hz` |
-  | Spoke Sweep Rate | `100 Hz` |
-  | Supported Boards | All 6 DIY gate timer boards |
-  | Hub Power | Battery or USB power bank |
-  | Hub Placement | Start / Finish gate, `10-15 m` range |
-  | Max Track Gates | Up to `7` |
-  | Internet Access | Offline on Wi-Fi-only devices |
-  | Link Delay | `8-20 ms` |
+  | Option du flasheur | `Create Hotspot` |
+  | Liaison hôte | Point d'accès `2.4 GHz` du timer |
+  | Fréquence de balayage Hub | `100 Hz` |
+  | Fréquence de balayage Spoke | `100 Hz` |
+  | Cartes compatibles | Les 6 cartes timer DIY |
+  | Alimentation du Hub | Batterie ou batterie externe USB |
+  | Emplacement du Hub | Porte départ / arrivée, portée `10-15 m` |
+  | Portes max. sur piste | Jusqu'à `7` |
+  | Accès Internet | Hors ligne sur les appareils Wi-Fi uniquement |
+  | Délai de liaison | `8-20 ms` |
   {{< /tab >}}
-  {{< tab name="Wi-Fi Network Mode" >}}
-  Wi-Fi Network Mode joins the Hub to an existing `2.4 GHz` Wi-Fi router so your phone, tablet, or laptop keeps full local network and internet access.
+  {{< tab name="Mode réseau Wi-Fi" >}}
+  Le mode réseau Wi-Fi connecte le Hub à un routeur Wi-Fi `2.4 GHz` existant afin que votre téléphone, tablette ou ordinateur conserve l'accès au réseau local et à Internet.
 
-  Flash the Hub with **Join Wi-Fi Network** in the [Firmware Flasher](../../hardware/flashing/), enter your Wi-Fi credentials, and power it at the Start / Finish gate. On a device connected to that same router, open **Network**, select **`SlapRF (Wi-Fi)`**, and tap **Connect**.
+  Flashez le Hub avec **Join Wi-Fi Network** dans le [Flasheur de firmware](../../hardware/flashing/), saisissez vos identifiants Wi-Fi et alimentez-le sur la porte départ / arrivée. Depuis un appareil connecté à ce même routeur, ouvrez **Réseau**, sélectionnez **`SlapRF (Wi-Fi)`** et appuyez sur **Connecter**.
 
-  {{< themed-image light="/images/slaprf-setup-wifi-sta.jpg" dark="/images/slaprf-setup-wifi-sta-dark.jpg" alt="SlapRF Wi-Fi Network Mode" >}}
+  {{< themed-image light="/images/slaprf-setup-wifi-sta.jpg" dark="/images/slaprf-setup-wifi-sta-dark.jpg" alt="Mode réseau Wi-Fi SlapRF" >}}
 
-  | Specification | Wi-Fi Network Mode |
+  | Caractéristique | Mode réseau Wi-Fi |
   | :--- | :--- |
-  | Flasher Option | `Join Wi-Fi Network` |
-  | Host Link | Shared `2.4 GHz` Wi-Fi router |
-  | Hub Sweep Rate | `100 Hz` |
-  | Spoke Sweep Rate | `100 Hz` |
-  | Supported Boards | All 6 DIY gate timer boards |
-  | Hub Power | Battery or USB power bank |
-  | Hub Placement | Start / Finish gate, within router range |
-  | Max Track Gates | Up to `7` |
-  | Internet Access | Active via shared Wi-Fi router |
-  | Link Delay | `8-20 ms` |
+  | Option du flasheur | `Join Wi-Fi Network` |
+  | Liaison hôte | Routeur Wi-Fi `2.4 GHz` partagé |
+  | Fréquence de balayage Hub | `100 Hz` |
+  | Fréquence de balayage Spoke | `100 Hz` |
+  | Cartes compatibles | Les 6 cartes timer DIY |
+  | Alimentation du Hub | Batterie ou batterie externe USB |
+  | Emplacement du Hub | Porte départ / arrivée, à portée du routeur |
+  | Portes max. sur piste | Jusqu'à `7` |
+  | Accès Internet | Actif via le routeur Wi-Fi partagé |
+  | Délai de liaison | `8-20 ms` |
   {{< /tab >}}
-  {{< tab name="USB Mode" >}}
-  USB Mode connects the Hub directly to your laptop or Android device over a USB-C data cable for the lowest possible delay.
+  {{< tab name="Mode USB" >}}
+  Le mode USB relie directement le Hub à votre ordinateur portable ou appareil Android via un câble de données USB-C pour obtenir le délai le plus faible possible.
 
-  Your laptop or Android device powers the Hub over USB with no battery needed. Place battery-powered Spoke timers at the track gates, or place the Hub itself at the Start / Finish gate if your USB cable reaches.
+  Votre ordinateur portable ou appareil Android alimente le Hub par USB sans batterie supplémentaire. Placez des timers Spoke sur batterie aux portes de la piste, ou installez le Hub directement sur la porte départ / arrivée si votre câble USB est assez long.
 
-  {{< themed-image light="/images/slaprf-setup.jpg" dark="/images/slaprf-setup-dark.jpg" alt="SlapRF USB Mode" >}}
+  {{< themed-image light="/images/slaprf-setup.jpg" dark="/images/slaprf-setup-dark.jpg" alt="Mode USB SlapRF" >}}
 
-  | Specification | USB Mode |
+  | Caractéristique | Mode USB |
   | :--- | :--- |
-  | Flasher Option | `USB cable` |
-  | Host Link | Wired USB-C data cable |
-  | Hub Sweep Rate | `100 Hz` |
-  | Spoke Sweep Rate | `100 Hz` |
-  | Supported Boards | All 6 DIY gate timer boards |
-  | Hub Power | Powered by host USB port |
-  | Hub Placement | Pilot bench or Start / Finish gate |
-  | Max Track Gates | Up to `7` |
-  | Internet Access | Active via host Wi-Fi, Ethernet, or cellular |
-  | Link Delay | `< 0.2 ms` |
+  | Option du flasheur | `USB cable` |
+  | Liaison hôte | Câble de données USB-C filaire |
+  | Fréquence de balayage Hub | `100 Hz` |
+  | Fréquence de balayage Spoke | `100 Hz` |
+  | Cartes compatibles | Les 6 cartes timer DIY |
+  | Alimentation du Hub | Alimenté par le port USB hôte |
+  | Emplacement du Hub | Table des pilotes ou porte départ / arrivée |
+  | Portes max. sur piste | Jusqu'à `7` |
+  | Accès Internet | Actif via le Wi-Fi, l'Ethernet ou la 4G/5G de l'hôte |
+  | Délai de liaison | `< 0.2 ms` |
   {{< /tab >}}
-  {{< tab name="PoE Network Mode" >}}
-  PoE Network Mode carries both power and wired Ethernet up to `100 m` to the Start / Finish gate over a single network cable.
+  {{< tab name="Mode réseau PoE" >}}
+  Le mode réseau PoE transporte à la fois l'alimentation et l'Ethernet filaire jusqu'à `100 m` vers la porte départ / arrivée sur un seul câble réseau.
 
-  Flash a `Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B` as an **Ethernet** Hub and power it from a [PoE switch](../../hardware/poe-ethernet/) at the bench. The Start / Finish gate needs no battery, and optional Spoke timers link wirelessly from other gates.
+  Flashez une carte `Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B` en tant que Hub **Ethernet** et alimentez-la depuis un [switch PoE](../../hardware/poe-ethernet/) installé à la table des pilotes. La porte départ / arrivée n'a besoin d'aucune batterie, et les timers Spoke optionnels se connectent sans fil depuis les autres portes.
 
-  {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="SlapRF PoE Mode" >}}
+  {{< themed-image light="/images/slaprf-setup-poe.jpg" dark="/images/slaprf-setup-poe-dark.jpg" alt="Mode PoE SlapRF" >}}
 
-  | Specification | PoE Network Mode |
+  | Caractéristique | Mode réseau PoE |
   | :--- | :--- |
-  | Flasher Option | `Ethernet` |
-  | Host Link | Wired `100 Mbps` PoE Ethernet |
-  | Hub Sweep Rate | `100 Hz` |
-  | Spoke Sweep Rate | `100 Hz` |
-  | Supported Boards | `Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B` |
-  | Hub Power | `802.3af` PoE Ethernet cable |
-  | Hub Placement | Start / Finish gate, up to `100 m` cable |
-  | Max Track Gates | Up to `7` |
-  | Internet Access | Active via host Wi-Fi or LAN router |
-  | Link Delay | `< 0.5 ms` |
+  | Option du flasheur | `Ethernet` |
+  | Liaison hôte | Ethernet PoE filaire `100 Mbps` |
+  | Fréquence de balayage Hub | `100 Hz` |
+  | Fréquence de balayage Spoke | `100 Hz` |
+  | Cartes compatibles | `Waveshare ESP32-P4-NANO-WIFI6-DB-KIT-B` |
+  | Alimentation du Hub | Câble Ethernet PoE `802.3af` |
+  | Emplacement du Hub | Porte départ / arrivée, câble jusqu'à `100 m` |
+  | Portes max. sur piste | Jusqu'à `7` |
+  | Accès Internet | Actif via le Wi-Fi hôte ou le routeur LAN |
+  | Délai de liaison | `< 0.5 ms` |
   {{< /tab >}}
 {{< /tabs >}}
 
-See [Radio Sweeps & TDMA](../../timing-accuracy/radio-sweeps/) for an interactive look at how the timer radio splits time between 5.8 GHz drone detection and 2.4 GHz wireless communication. During that same `2.4 GHz` window, the Hub can also send live lap times and VTX channel updates directly to pilot goggles and ExpressLRS radios; see [OSD Lap Timing](../../journeys/osd-lap-timing/) and [Race VTX Control](../../journeys/vtx-control/).
+Consultez [Balayage radio et TDMA](../../timing-accuracy/radio-sweeps/) pour visualiser de manière interactive le partage du temps radio entre la détection vidéo `5.8 GHz` et la liaison sans fil `2.4 GHz`. Pendant cette même fenêtre `2.4 GHz`, le Hub peut aussi transmettre les temps au tour en direct et les changements de canal VTX directement aux lunettes des pilotes et aux radios ExpressLRS ; voir [Chronos dans l'OSD](../../journeys/osd-lap-timing/) et [Contrôle VTX en course](../../journeys/vtx-control/).
 
 > [!TIP]
-> **Which mode should you choose?**
-> - **Bluetooth**: Quickest wireless setup on a phone or tablet with zero Wi-Fi switching.
-> - **Wi-Fi**: Faster `100 Hz` wireless sensing at the Start / Finish gate. Use **Create Hotspot** in open fields, or **Join Wi-Fi Network** when a `2.4 GHz` router is nearby.
-> - **USB or PoE**: Best for permanent tracks and organized races where wired power and lowest delay matter most.
+> **Quel mode choisir ?**
+> - **Bluetooth** : mise en place sans fil la plus rapide sur téléphone ou tablette, sans changer de réseau Wi-Fi.
+> - **Wi-Fi** : mesure sans fil à `100 Hz` sur la porte départ / arrivée. Utilisez **Create Hotspot** en plein champ, ou **Join Wi-Fi Network** lorsqu'un routeur `2.4 GHz` est disponible.
+> - **USB ou PoE** : idéal pour les pistes permanentes et les courses officielles où l'alimentation filaire et la latence minimale priment.

@@ -44,12 +44,28 @@ describe("i18n YAML runtime & DOM localization", () => {
       resolveEffectiveLocale({
         preference: "auto",
         urlLang: null,
+        navLanguages: ["fr-CA", "en-US"],
+      })
+    ).toBe("fr");
+
+    expect(
+      resolveEffectiveLocale({
+        preference: "auto",
+        urlLang: null,
+        navLanguages: ["de-AT", "en-US"],
+      })
+    ).toBe("de");
+
+    expect(
+      resolveEffectiveLocale({
+        preference: "auto",
+        urlLang: null,
         navLanguages: ["ja-JP", "ko-KR"],
       })
     ).toBe("en");
   });
 
-  it("loads compiled Spanish YAML bundle over /i18n/es.json and switches live", async () => {
+  it("loads compiled Spanish, French, and German YAML bundles and switches live", async () => {
     await setLocale("es");
     expect(getActiveLocale()).toBe("es");
     expect(getLocalePreference()).toBe("es");
@@ -58,6 +74,20 @@ describe("i18n YAML runtime & DOM localization", () => {
     expect(t("nav.routes.races")).toBe("Carrera");
     expect(t("nav.routes.setup")).toBe("Ajustes");
     expect(docsUrl("slaprf-link/")).toBe("/docs/es/slaprf-link/");
+
+    await setLocale("fr");
+    expect(getActiveLocale()).toBe("fr");
+    expect(document.documentElement.lang).toBe("fr");
+    expect(t("nav.routes.practice")).toBe("Pratique");
+    expect(t("nav.routes.setup")).toBe("Réglages");
+    expect(docsUrl("slaprf-link/")).toBe("/docs/fr/slaprf-link/");
+
+    await setLocale("de");
+    expect(getActiveLocale()).toBe("de");
+    expect(document.documentElement.lang).toBe("de");
+    expect(t("nav.routes.practice")).toBe("Training");
+    expect(t("nav.routes.setup")).toBe("Optionen");
+    expect(docsUrl("slaprf-link/")).toBe("/docs/de/slaprf-link/");
 
     await setLocale("en");
     expect(getActiveLocale()).toBe("en");
@@ -75,10 +105,13 @@ describe("i18n YAML runtime & DOM localization", () => {
         "Races": "Carreras",
         "Start {heat}": "Iniciar {heat}",
         "Collapse left navigation": "Contraer navegación lateral",
+        "{p0} pilots": "{p0} pilotos",
+        "{p0} laps": "{p0} vueltas",
       },
     });
 
     expect(th("common.auto_with_detected", { lang: "<ES>" })).toBe("Automático (&lt;ES&gt;)");
+    expect(tx("4 pilots · 0 laps")).toBe("4 pilotos · 0 vueltas");
 
     const host = document.createElement("div");
     host.innerHTML = `

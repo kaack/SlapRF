@@ -1,6 +1,6 @@
 ---
-title: REST API
-description: "OpenAPI 3.1 HTTP REST reference for SlapRF Portable and the SlapRF Android LAN host (/v1/* endpoints)."
+title: REST-API
+description: "OpenAPI 3.1 HTTP-REST-Referenz für SlapRF Portable und den SlapRF Android-LAN-Host (/v1/*-Endpunkte)."
 weight: 1
 ---
 
