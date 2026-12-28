@@ -278,6 +278,52 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 		return p == "en", nil
 	})
 	h.MilestoneScreenshot("i18n-docs-switched-back-to-en")
+
+	// 6. Verify 360x800 mobile Docs navbar layout (no brand wrap, no search overlap, visible globe+flag pill, and theme switcher inside hamburger drawer).
+	if err := h.Page.SetViewportSize(360, 800); err != nil {
+		t.Fatalf("resize docs viewport to 360x800: %v", err)
+	}
+	if _, err := h.Page.Goto(h.BaseURL + "/docs/de/?lang=de"); err != nil {
+		t.Fatalf("goto /docs/de/?lang=de on mobile: %v", err)
+	}
+	_, _ = h.Page.Evaluate(`() => { document.documentElement.classList.remove("dark"); document.documentElement.dataset.docThemeMode = "light"; }`)
+	time.Sleep(200 * time.Millisecond)
+	mobileNavFit, mErr := h.Page.Evaluate(`() => {
+		const brand = document.querySelector(".hextra-nav-container nav > a:first-child");
+		const brandSpan = brand && brand.querySelector("span");
+		const searchBtn = document.querySelector(".hextra-nav-container .hextra-search-trigger");
+		const langPill = document.querySelector(".hextra-nav-container .doc-lang-pill");
+		const burger = document.querySelector(".hextra-nav-container .hextra-hamburger-menu");
+		if (!brand || !brandSpan || !searchBtn || !langPill || !burger) {
+			return { ok: false, reason: "missing mobile navbar elements" };
+		}
+		const br = brand.getBoundingClientRect();
+		const sr = searchBtn.getBoundingClientRect();
+		const lr = langPill.getBoundingClientRect();
+		const hr = burger.getBoundingClientRect();
+		const spanRects = brandSpan.getClientRects();
+		return {
+			ok: spanRects.length === 1 && br.right <= sr.left - 4 && sr.right <= lr.left - 2 && lr.right <= hr.left - 2 && hr.right <= window.innerWidth,
+			lines: spanRects.length,
+			brandRight: Math.round(br.right),
+			searchLeft: Math.round(sr.left),
+			langLeft: Math.round(lr.left),
+			burgerRight: Math.round(hr.right),
+			vw: window.innerWidth,
+		};
+	}`)
+	if mErr != nil {
+		t.Fatalf("evaluate mobile docs navbar fit: %v", mErr)
+	}
+	if fitMap, _ := mobileNavFit.(map[string]any); fitMap == nil || fitMap["ok"] != true {
+		t.Fatalf("expected clean single-line non-overlapping 360px mobile Docs navbar, got %v", mobileNavFit)
+	}
+	h.MilestoneScreenshot("i18n-docs-mobile-360-de-light")
+	if err := h.Page.Locator(`.hextra-hamburger-menu`).First().Click(); err != nil {
+		t.Fatalf("open mobile docs hamburger menu: %v", err)
+	}
+	time.Sleep(450 * time.Millisecond)
+	h.MilestoneScreenshot("i18n-docs-mobile-360-de-drawer")
 }
 
 func TestComponent_I18nMobileCopyFittingAudit(t *testing.T) {

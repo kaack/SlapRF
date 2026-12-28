@@ -74,18 +74,22 @@ languages:
           name: "Join Discord"
           url: "https://discord.gg/zNrV3auRss"
           weight: 102
+        - identifier: github
+          name: "GitHub Repository"
+          url: "https://github.com/kaack/SlapRF"
+          weight: 103
         - identifier: youtube
           name: "YouTube Tutorials"
           url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
-          weight: 103
+          weight: 104
         - identifier: demo
           name: "Browser Demo"
           url: "https://slaprf.app"
-          weight: 104
+          weight: 105
         - identifier: link-demo
           name: "SlapRF Link Demo"
           url: "https://slaprf.link"
-          weight: 105
+          weight: 106
 
   es:
     languageName: Español
@@ -134,18 +138,22 @@ languages:
           name: "Unirse a Discord"
           url: "https://discord.gg/zNrV3auRss"
           weight: 102
+        - identifier: github
+          name: "Repositorio en GitHub"
+          url: "https://github.com/kaack/SlapRF"
+          weight: 103
         - identifier: youtube
           name: "Tutoriales en YouTube"
           url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
-          weight: 103
+          weight: 104
         - identifier: demo
           name: "Demo en navegador"
           url: "https://slaprf.app"
-          weight: 104
+          weight: 105
         - identifier: link-demo
           name: "Demo de SlapRF Link"
           url: "https://slaprf.link"
-          weight: 105
+          weight: 106
 
   fr:
     languageName: Français
@@ -194,18 +202,22 @@ languages:
           name: "Rejoindre Discord"
           url: "https://discord.gg/zNrV3auRss"
           weight: 102
+        - identifier: github
+          name: "Dépôt GitHub"
+          url: "https://github.com/kaack/SlapRF"
+          weight: 103
         - identifier: youtube
           name: "Tutoriels YouTube"
           url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
-          weight: 103
+          weight: 104
         - identifier: demo
           name: "Démo navigateur"
           url: "https://slaprf.app"
-          weight: 104
+          weight: 105
         - identifier: link-demo
           name: "Démo SlapRF Link"
           url: "https://slaprf.link"
-          weight: 105
+          weight: 106
 
   de:
     languageName: Deutsch
@@ -254,18 +266,22 @@ languages:
           name: "Discord beitreten"
           url: "https://discord.gg/zNrV3auRss"
           weight: 102
+        - identifier: github
+          name: "GitHub-Repository"
+          url: "https://github.com/kaack/SlapRF"
+          weight: 103
         - identifier: youtube
           name: "YouTube-Tutorials"
           url: "https://www.youtube.com/playlist?list=PLEYSmMR_O0r8"
-          weight: 103
+          weight: 104
         - identifier: demo
           name: "Browser-Demo"
           url: "https://slaprf.app"
-          weight: 104
+          weight: 105
         - identifier: link-demo
           name: "SlapRF Link Demo"
           url: "https://slaprf.link"
-          weight: 105
+          weight: 106
 
 params:
   description: "Documentation for the SlapRF FPV timing application and DIY XIAO ESP32-C5 5.8 GHz gate hardware."
@@ -284,7 +300,7 @@ params:
 
   theme:
     default: system
-    displayToggle: false
+    displayToggle: true
 
   footer:
     enable: false
