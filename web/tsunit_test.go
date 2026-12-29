@@ -122,6 +122,7 @@ func TestTypeScriptUnitSuite(t *testing.T) {
   <link rel="stylesheet" href="/styles/layout.css" />
   <link rel="stylesheet" href="/styles/components.css" />
   <link rel="stylesheet" href="/styles/views.css" />
+  <link rel="stylesheet" href="/styles/fly.css" />
 </head>
 <body>
   <div id="app"></div>

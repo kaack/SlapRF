@@ -670,4 +670,61 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       app.destroy();
     }
   });
+
+  it("preserves user ribbon scroll position across 160ms BFF poll ticks and keeps edge fades non-blocking", async () => {
+    const root = getTestRoot();
+    localStorage.removeItem("slaprf.fly.uid.v1");
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+
+    const client = new FakeFlyClient();
+    client.opMode = "race";
+    client.uidBound = true;
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+
+      const dock = root.querySelector<HTMLElement>("[data-testid='fly-bottom-ribbon']")!;
+      const track = root.querySelector<HTMLElement>("[data-fly-dock-scroll-track]")!;
+      expect(dock).toBeTruthy();
+      expect(track).toBeTruthy();
+
+      // With fly.css loaded and 6 Open Qualifier tabs, the 336px max-width ribbon overflows naturally!
+      expect(track.scrollWidth).toBeGreaterThan(track.clientWidth + 20);
+
+      // Simulate pilot swiping the ribbon to scrollLeft = 28 while staying on My Race (index 0).
+      track.scrollLeft = 28;
+      track.dispatchEvent(new Event("scroll"));
+      expect(Math.round(track.scrollLeft)).toBe(28);
+
+      // Repeated background 160 ms BFF polls must NOT yank scrollLeft back to 0!
+      await app.pollNow(false);
+      await app.pollNow(true);
+      expect(Math.round(track.scrollLeft)).toBe(28);
+
+      // Edge cue spans must have pointer-events: none so thumb drags starting near the edge are never blocked.
+      const edges = dock.querySelectorAll<HTMLElement>(".fly-dock-edge");
+      expect(edges.length).toBe(2);
+      edges.forEach((edge) => {
+        expect(edge.tagName).toBe("SPAN");
+        expect(edge.getAttribute("aria-hidden")).toBe("true");
+        expect(window.getComputedStyle(edge).pointerEvents).toBe("none");
+      });
+
+      // Tapping Settings auto-reveals the rightmost tab, and tapping My Race snaps back to 0.
+      const maxScroll = track.scrollWidth - track.clientWidth;
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
+      await flushMicrotasks();
+      expect(Math.round(track.scrollLeft)).toBeGreaterThanOrEqual(Math.floor(maxScroll) - 1);
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-race']")!.click();
+      await flushMicrotasks();
+      expect(Math.round(track.scrollLeft)).toBe(0);
+
+      // Compact item spacing check: every tab button stays tight (<= 82px) rather than stretched across screen.
+      track.querySelectorAll<HTMLElement>(".fly-dock-item").forEach((btn) => {
+        expect(btn.offsetWidth).toBeLessThanOrEqual(82);
+      });
+    } finally {
+      app.destroy();
+    }
+  });
 });

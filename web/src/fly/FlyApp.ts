@@ -259,6 +259,7 @@ export class FlyApp {
   private pollTickCount = 0;
   private busyAction = false;
   private destroyed = false;
+  private readonly rootAbort = new AbortController();
   private unsubTheme: (() => void) | null = null;
   private unsubLocale: (() => void) | null = null;
   private unsubMode: (() => void) | null = null;
@@ -267,12 +268,14 @@ export class FlyApp {
   private shellBuilt = false;
   private lastBodyKey = "";
   private lastRibbonKey = "";
+  private lastRibbonAutoScrollKey = "";
   private ribbonDrag: {
     active: boolean;
     moved: boolean;
+    pointerId: number;
     startX: number;
     scrollLeft0: number;
-  } = { active: false, moved: false, startX: 0, scrollLeft0: 0 };
+  } = { active: false, moved: false, pointerId: -1, startX: 0, scrollLeft0: 0 };
 
   constructor(root: HTMLElement, opts?: { client?: FlyBffClient }) {
     this.root = root;
@@ -286,6 +289,7 @@ export class FlyApp {
     this.unsubTheme = subscribeAppTheme(() => this.render());
     this.unsubLocale = subscribeLocale(() => {
       this.lastRibbonKey = "";
+      this.lastRibbonAutoScrollKey = "";
       this.render();
     });
     this.unsubAudio = this.audio.subscribe(() => {
@@ -320,6 +324,7 @@ export class FlyApp {
 
   public destroy(): void {
     this.destroyed = true;
+    this.rootAbort.abort();
     if (this.pollTimer !== null) {
       window.clearTimeout(this.pollTimer);
       this.pollTimer = null;
@@ -905,7 +910,10 @@ export class FlyApp {
   }
 
   private bindRootEvents(): void {
-    this.root.addEventListener("click", (e) => {
+    const { signal } = this.rootAbort;
+    this.root.addEventListener(
+      "click",
+      (e) => {
       if (this.ribbonDrag.moved) {
         this.ribbonDrag.moved = false;
         return;
@@ -917,16 +925,6 @@ export class FlyApp {
       const navTabBtn = target.closest<HTMLButtonElement>("[data-fly-nav-tab]");
       if (navTabBtn && navTabBtn.dataset.flyNavTab) {
         this.switchToTab(navTabBtn.dataset.flyNavTab);
-        return;
-      }
-
-      const dockEdgeBtn = target.closest<HTMLButtonElement>("[data-fly-dock-scroll]");
-      if (dockEdgeBtn) {
-        const scroller = this.root.querySelector<HTMLElement>("[data-fly-dock-scroll-track]");
-        if (scroller) {
-          const dir = dockEdgeBtn.dataset.flyDockScroll === "left" ? -1 : 1;
-          scroller.scrollBy({ left: dir * 160, behavior: "smooth" });
-        }
         return;
       }
 
@@ -1516,45 +1514,57 @@ export class FlyApp {
           );
         }
       }
-    });
+    },
+      { signal }
+    );
 
-    this.root.addEventListener("input", (e) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      if (target instanceof HTMLInputElement && target.id === "fly-phrase-input") {
-        this.phraseInput = target.value;
-        this.syncPhraseDerivedPreview();
-        return;
-      }
-      if (target instanceof HTMLInputElement && target.id === "fly-create-callsign") {
-        this.createCallsign = target.value;
-        return;
-      }
-      if (target instanceof HTMLInputElement && target.id === "fly-claim-search") {
-        this.claimSearchQuery = target.value;
-      }
-    });
+    this.root.addEventListener(
+      "input",
+      (e) => {
+        const target = e.target as HTMLElement | null;
+        if (!target) return;
+        if (target instanceof HTMLInputElement && target.id === "fly-phrase-input") {
+          this.phraseInput = target.value;
+          this.syncPhraseDerivedPreview();
+          return;
+        }
+        if (target instanceof HTMLInputElement && target.id === "fly-create-callsign") {
+          this.createCallsign = target.value;
+          return;
+        }
+        if (target instanceof HTMLInputElement && target.id === "fly-claim-search") {
+          this.claimSearchQuery = target.value;
+        }
+      },
+      { signal }
+    );
 
-    this.root.addEventListener("change", (e) => {
-      if (handleLocaleSelectChange(e.target)) return;
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
+    this.root.addEventListener(
+      "change",
+      (e) => {
+        if (handleLocaleSelectChange(e.target)) return;
+        const target = e.target as HTMLElement | null;
+        if (!target) return;
 
-      if (target instanceof HTMLSelectElement && target.id === "fly-demo-pilot-select") {
-        this.selectDemoPreset(target.value);
-        return;
-      }
-      if (target instanceof HTMLSelectElement && target.id === "fly-create-band") {
-        this.createBand = Number(target.value) || 1;
-        this.render();
-        return;
-      }
-      if (target instanceof HTMLSelectElement && target.id === "fly-create-ch") {
-        this.createCh = Number(target.value) || 1;
-      }
-    });
+        if (target instanceof HTMLSelectElement && target.id === "fly-demo-pilot-select") {
+          this.selectDemoPreset(target.value);
+          return;
+        }
+        if (target instanceof HTMLSelectElement && target.id === "fly-create-band") {
+          this.createBand = Number(target.value) || 1;
+          this.render();
+          return;
+        }
+        if (target instanceof HTMLSelectElement && target.id === "fly-create-ch") {
+          this.createCh = Number(target.value) || 1;
+        }
+      },
+      { signal }
+    );
 
-    this.root.addEventListener("submit", (e) => {
+    this.root.addEventListener(
+      "submit",
+      (e) => {
       const form = (e.target as HTMLElement | null)?.closest("form");
       if (!form) return;
       e.preventDefault();
@@ -1622,7 +1632,9 @@ export class FlyApp {
           }
         })();
       }
-    });
+    },
+      { signal }
+    );
   }
 
   private syncPhraseDerivedPreview(): void {
@@ -2135,27 +2147,22 @@ export class FlyApp {
     if (items.length === 0) {
       dockSlot.innerHTML = "";
       this.lastRibbonKey = "";
+      this.lastRibbonAutoScrollKey = "";
       return;
     }
 
     const activeId = this.activeTabId();
-    const isScrollable = items.length > 4;
     const structureKey = `${items.map((i) => `${i.id}:${i.label}`).join("|")}`;
 
     if (this.lastRibbonKey !== structureKey) {
       this.lastRibbonKey = structureKey;
       dockSlot.innerHTML = `
         <nav
-          class="fly-bottom-dock ${isScrollable ? "is-scrollable" : "is-compact"}"
+          class="fly-bottom-dock"
           data-testid="fly-bottom-ribbon"
           aria-label="${esc(tx("Pilot navigation"))}"
         >
-          <button
-            type="button"
-            class="fly-dock-edge is-left"
-            data-fly-dock-scroll="left"
-            aria-label="${esc(tx("Previous tabs"))}"
-          >${icons.chevronLeft(14)}</button>
+          <span class="fly-dock-edge is-left" aria-hidden="true">${icons.chevronLeft(13)}</span>
           <div class="fly-dock-track" data-fly-dock-scroll-track>
             ${items
               .map(
@@ -2173,12 +2180,7 @@ export class FlyApp {
               )
               .join("")}
           </div>
-          <button
-            type="button"
-            class="fly-dock-edge is-right"
-            data-fly-dock-scroll="right"
-            aria-label="${esc(tx("More tabs"))}"
-          >${icons.chevronRight(14)}</button>
+          <span class="fly-dock-edge is-right" aria-hidden="true">${icons.chevronRight(13)}</span>
         </nav>
       `;
       this.bindRibbonScrollPhysics(dockSlot);
@@ -2190,25 +2192,34 @@ export class FlyApp {
       });
     }
 
-    const activeIdx = items.findIndex((it) => it.id === activeId);
-    const activeBtn = dockSlot.querySelector<HTMLElement>(
-      `[data-fly-nav-tab="${CSS.escape(activeId)}"]`
-    );
-    const track = dockSlot.querySelector<HTMLElement>("[data-fly-dock-scroll-track]");
-    if (activeBtn && track && isScrollable) {
-      if (activeIdx <= 0) {
-        track.scrollLeft = 0;
-      } else if (activeIdx >= items.length - 1) {
-        track.scrollLeft = Math.max(0, track.scrollWidth - track.clientWidth);
-      } else {
-        const btnLeft = activeBtn.offsetLeft;
-        const btnRight = btnLeft + activeBtn.offsetWidth;
-        const viewLeft = track.scrollLeft;
-        const viewRight = viewLeft + track.clientWidth;
-        if (btnLeft < viewLeft + 26) {
-          track.scrollLeft = Math.max(0, btnLeft - 28);
-        } else if (btnRight > viewRight - 26) {
-          track.scrollLeft = Math.max(0, btnRight - track.clientWidth + 28);
+    // Only auto-reveal the active tab when the active tab or menu list actually changes,
+    // never on 160 ms background BFF poll ticks while the pilot is swiping the ribbon.
+    const autoScrollKey = `${structureKey}::${activeId}`;
+    if (this.lastRibbonAutoScrollKey !== autoScrollKey && !this.ribbonDrag.active) {
+      this.lastRibbonAutoScrollKey = autoScrollKey;
+      const activeIdx = items.findIndex((it) => it.id === activeId);
+      const activeBtn = dockSlot.querySelector<HTMLElement>(
+        `[data-fly-nav-tab="${CSS.escape(activeId)}"]`
+      );
+      const track = dockSlot.querySelector<HTMLElement>("[data-fly-dock-scroll-track]");
+      if (activeBtn && track) {
+        const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+        if (maxScroll > 2) {
+          if (activeIdx <= 0) {
+            track.scrollLeft = 0;
+          } else if (activeIdx >= items.length - 1) {
+            track.scrollLeft = maxScroll;
+          } else {
+            const btnLeft = activeBtn.offsetLeft;
+            const btnRight = btnLeft + activeBtn.offsetWidth;
+            const viewLeft = track.scrollLeft;
+            const viewRight = viewLeft + track.clientWidth;
+            if (btnLeft < viewLeft + 20) {
+              track.scrollLeft = Math.max(0, btnLeft - 22);
+            } else if (btnRight > viewRight - 20) {
+              track.scrollLeft = Math.min(maxScroll, btnRight - track.clientWidth + 22);
+            }
+          }
         }
       }
     }
@@ -2220,27 +2231,60 @@ export class FlyApp {
     if (!track) return;
 
     track.addEventListener("scroll", () => this.updateRibbonEdges(), { passive: true });
-    track.addEventListener("mousedown", (e) => {
+    track.addEventListener(
+      "wheel",
+      (e) => {
+        if (track.scrollWidth <= track.clientWidth + 2) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+          e.preventDefault();
+          track.scrollLeft += e.deltaY;
+        }
+      },
+      { passive: false }
+    );
+
+    // Mouse-only click-and-drag for desktop browsers; mobile touch devices use 100%
+    // native compositor touch-action: pan-x momentum scrolling with zero JS interference.
+    track.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
       this.ribbonDrag.active = true;
       this.ribbonDrag.moved = false;
-      this.ribbonDrag.startX = e.pageX;
+      this.ribbonDrag.pointerId = e.pointerId;
+      this.ribbonDrag.startX = e.clientX;
       this.ribbonDrag.scrollLeft0 = track.scrollLeft;
     });
-    window.addEventListener("mousemove", (e) => {
-      if (!this.ribbonDrag.active) return;
-      const dx = e.pageX - this.ribbonDrag.startX;
-      if (Math.abs(dx) > 5) {
+    track.addEventListener("pointermove", (e) => {
+      if (!this.ribbonDrag.active || e.pointerId !== this.ribbonDrag.pointerId) return;
+      const dx = e.clientX - this.ribbonDrag.startX;
+      if (!this.ribbonDrag.moved && Math.abs(dx) > 5) {
         this.ribbonDrag.moved = true;
+        try {
+          track.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      }
+      if (this.ribbonDrag.moved) {
         track.scrollLeft = this.ribbonDrag.scrollLeft0 - dx;
       }
     });
-    window.addEventListener("mouseup", () => {
-      if (!this.ribbonDrag.active) return;
+    const endMouseDrag = (e: PointerEvent) => {
+      if (!this.ribbonDrag.active || e.pointerId !== this.ribbonDrag.pointerId) return;
       this.ribbonDrag.active = false;
-      window.setTimeout(() => {
-        this.ribbonDrag.moved = false;
-      }, 0);
-    });
+      this.ribbonDrag.pointerId = -1;
+      if (this.ribbonDrag.moved) {
+        try {
+          track.releasePointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+        window.setTimeout(() => {
+          this.ribbonDrag.moved = false;
+        }, 0);
+      }
+    };
+    track.addEventListener("pointerup", endMouseDrag);
+    track.addEventListener("pointercancel", endMouseDrag);
   }
 
   private updateRibbonEdges(): void {
@@ -2248,14 +2292,17 @@ export class FlyApp {
     const track = this.root.querySelector<HTMLElement>("[data-fly-dock-scroll-track]");
     if (!dock || !track) return;
     const maxScroll = track.scrollWidth - track.clientWidth;
-    dock.classList.toggle("can-scroll-left", maxScroll > 4 && track.scrollLeft > 5);
+    const scrollable = maxScroll > 3;
+    dock.classList.toggle("is-scrollable", scrollable);
+    dock.classList.toggle("can-scroll-left", scrollable && track.scrollLeft > 4);
     dock.classList.toggle(
       "can-scroll-right",
-      maxScroll > 4 && track.scrollLeft < maxScroll - 5
+      scrollable && track.scrollLeft < maxScroll - 4
     );
   }
 
   private render(): void {
+    if (this.destroyed) return;
     this.ensureShell();
     this.renderTopBar();
     this.renderDemoBar();

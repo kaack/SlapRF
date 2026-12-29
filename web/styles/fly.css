@@ -1224,9 +1224,12 @@ html[data-theme="light"] .fly-pill-paused {
  * ========================================================================== */
 .fly-bottom-dock {
   position: fixed;
-  left: max(12px, calc(50% - 248px));
-  right: max(12px, calc(50% - 248px));
+  left: 12px;
+  right: 12px;
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  width: fit-content;
+  max-width: min(336px, calc(100vw - 24px));
+  margin: 0 auto;
   z-index: 65;
   border-radius: 18px;
   border: 1px solid #2b303b;
@@ -1240,6 +1243,7 @@ html[data-theme="light"] .fly-pill-paused {
     0 3px 8px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   user-select: none;
+  -webkit-user-select: none;
 }
 
 html[data-theme="light"] .fly-bottom-dock {
@@ -1256,31 +1260,27 @@ html[data-theme="light"] .fly-bottom-dock {
 .fly-dock-track {
   display: flex;
   align-items: stretch;
+  max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
-  padding: 4px 6px;
-  gap: 2px;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  padding: 4px 5px;
+  gap: 0;
 }
 
 .fly-dock-track::-webkit-scrollbar {
   display: none;
 }
 
-.fly-bottom-dock.is-compact .fly-dock-item {
-  flex: 1 1 0;
-}
-
-.fly-bottom-dock.is-scrollable .fly-dock-item {
-  flex: 0 0 23.2%;
-  min-width: 72px;
-}
-
 .fly-dock-item {
-  height: 52px;
-  padding: 4px 3px 3px;
+  flex: 0 0 auto;
+  min-width: 54px;
+  height: 50px;
+  padding: 4px 7px 3px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -1292,6 +1292,8 @@ html[data-theme="light"] .fly-bottom-dock {
   justify-content: center;
   gap: 3px;
   cursor: pointer;
+  touch-action: pan-x;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .fly-dock-item:hover {
@@ -1308,16 +1310,12 @@ html[data-theme="light"] .fly-bottom-dock {
 .fly-dock-label {
   font-size: 11px;
   font-weight: 500;
-  line-height: 1.1;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 .fly-dock-item.is-active {
   color: var(--text);
-  font-weight: 600;
 }
 
 .fly-dock-item.is-active .fly-dock-icon {
@@ -1325,20 +1323,17 @@ html[data-theme="light"] .fly-bottom-dock {
 }
 
 .fly-dock-item.is-active .fly-dock-label {
-  font-weight: 600;
+  text-shadow: 0 0 0.35px currentColor;
 }
 
 .fly-dock-edge {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 26px;
-  border: 0;
-  padding: 0;
+  width: 20px;
   display: flex;
   align-items: center;
   color: var(--text-2);
-  cursor: pointer;
   opacity: 0;
   pointer-events: none;
   z-index: 3;
@@ -1346,28 +1341,27 @@ html[data-theme="light"] .fly-bottom-dock {
 
 .fly-dock-edge.is-left {
   left: 0;
-  padding-left: 4px;
+  padding-left: 3px;
   justify-content: flex-start;
-  background: linear-gradient(90deg, #161920 52%, rgba(22, 25, 32, 0));
+  background: linear-gradient(90deg, #161920 48%, rgba(22, 25, 32, 0));
 }
 
 .fly-dock-edge.is-right {
   right: 0;
-  padding-right: 4px;
+  padding-right: 3px;
   justify-content: flex-end;
-  background: linear-gradient(270deg, #161920 52%, rgba(22, 25, 32, 0));
+  background: linear-gradient(270deg, #161920 48%, rgba(22, 25, 32, 0));
 }
 
 html[data-theme="light"] .fly-dock-edge.is-left {
-  background: linear-gradient(90deg, #fbfcfe 52%, rgba(251, 252, 254, 0));
+  background: linear-gradient(90deg, #fbfcfe 48%, rgba(251, 252, 254, 0));
 }
 
 html[data-theme="light"] .fly-dock-edge.is-right {
-  background: linear-gradient(270deg, #fbfcfe 52%, rgba(251, 252, 254, 0));
+  background: linear-gradient(270deg, #fbfcfe 48%, rgba(251, 252, 254, 0));
 }
 
 .fly-bottom-dock.can-scroll-left .fly-dock-edge.is-left,
 .fly-bottom-dock.can-scroll-right .fly-dock-edge.is-right {
   opacity: 1;
-  pointer-events: auto;
 }
