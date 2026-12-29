@@ -232,6 +232,8 @@ export interface RadioUnifiedStatusFrame {
   uidBound: boolean;
   hasElrs: boolean;
   hasActiveEvent: boolean;
+  authEnabled: boolean;
+  selfClaimLocked: boolean;
   mySlot: number;
   myBand: number;
   myCh: number;
@@ -259,6 +261,8 @@ export interface RadioClaimUidFrame {
   total: number;
   hasUid: boolean;
   isPracticeMode: boolean;
+  authEnabled: boolean;
+  selfClaimLocked: boolean;
   wideMode: boolean;
   practicePilotCount: number;
   rows: ClaimPilotRow[];
@@ -275,6 +279,8 @@ export interface PilotProfileFrame {
   hasGogglesUid: boolean;
   hasRadioUid: boolean;
   checkoutMarksDnc: boolean;
+  authEnabled: boolean;
+  selfClaimLocked: boolean;
   gogglesUidHex: string;
   radioUidHex: string;
 }
@@ -695,6 +701,8 @@ function decodeProfileSubPage(pkt: Uint8Array): PilotProfileFrame {
     hasGogglesUid,
     hasRadioUid,
     checkoutMarksDnc: (flags & (1 << 2)) !== 0,
+    authEnabled: (flags & (1 << 3)) !== 0,
+    selfClaimLocked: (flags & (1 << 4)) !== 0,
     gogglesUidHex: hasGogglesUid ? bytesToHex(pkt, 23, 6) : "",
     radioUidHex: hasRadioUid ? bytesToHex(pkt, 29, 6) : "",
   };
@@ -852,6 +860,8 @@ export function decodeRadioFrame(pkt: Uint8Array): DecodedRadioFrame {
         uidBound,
         hasElrs: (flags & 0x08) !== 0,
         hasActiveEvent: (flags & 0x10) !== 0,
+        authEnabled: (flags & 0x20) !== 0,
+        selfClaimLocked: (flags & 0x40) !== 0,
         mySlot: pkt[3],
         myBand: bc.band,
         myCh: bc.ch,
@@ -894,6 +904,8 @@ export function decodeRadioFrame(pkt: Uint8Array): DecodedRadioFrame {
         total,
         hasUid: (modeFlags & 0x01) !== 0,
         isPracticeMode: (modeFlags & 0x02) !== 0,
+        authEnabled: (modeFlags & 0x08) !== 0,
+        selfClaimLocked: (modeFlags & 0x10) !== 0,
         wideMode,
         practicePilotCount: pkt[7],
         rows,

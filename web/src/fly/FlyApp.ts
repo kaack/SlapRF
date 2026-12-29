@@ -476,7 +476,7 @@ export class FlyApp {
           this.simArmed = srvArm;
         }
       }
-      this.renderTopBar();
+      this.render();
     });
   }
 
@@ -1123,7 +1123,7 @@ export class FlyApp {
         !this.uidBound ||
         this.screen !== "app" ||
         this.pollTickCount % 4 === 0;
-      if (needUnified && this.uidHex) {
+      if (needUnified && (this.uidHex || !this.unifiedStatus)) {
         const uf = await this.client.pollPage(RADIO_PAGE_DIR_SESSIONS, 0x80, this.uidHex);
         if (this.consumeSpecialFrame(uf)) {
           this.connectedOk = true;
@@ -1904,7 +1904,8 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-checkout-event]")) {
-        const performSignOut = async () => {
+        const authOn = this.isAuthEnabled();
+        const performCheckout = async () => {
           const roleArg = this.opMode === "race" ? 3 : 2;
           this.writeStoredLastTarget("");
           await this.runCommand(
@@ -1914,29 +1915,43 @@ export class FlyApp {
             roleArg,
             0x02
           );
-          // Matches EdgeTX Lua `pp_color.lua:3603` / `ldr_color.lua:310` (`BACK_TO_PROFILE`):
+          if (authOn) {
+            this.writeStoredUid("");
+            this.writeStoredPhrase("");
+            this.uidBound = false;
+            this.unifiedStatus = null;
+            this.profileFrame = null;
+            this.goBackToScreen("uid_entry", true);
+            return;
+          }
+          // Matches EdgeTX Lua `pp_color.lua` / `ldr_color.lua` (`BACK_TO_PROFILE`):
           // returns directly to Step 2 (`Continue as OneEye | Not me`) with bottom ribbon hidden!
           this.goBackToScreen("profile_confirm", true);
         };
         if (this.opMode === "race" && this.profileFrame?.checkoutMarksDnc) {
           openConfirmModal({
-            title: tx("Forfeit & sign out?"),
+            title: authOn ? tx("Forfeit & sign out?") : tx("Forfeit & switch?"),
             messageHtml: `<p>${esc(
-              tx(
-                "You have heats in this ongoing race. Signing out forfeits remaining heats and marks you Did Not Complete (DNC)."
-              )
+              authOn
+                ? tx(
+                    "You have heats in this ongoing race. Signing out forfeits remaining heats and marks you Did Not Complete (DNC)."
+                  )
+                : tx(
+                    "You have heats in this ongoing race. Switching pilots forfeits remaining heats and marks you Did Not Complete (DNC)."
+                  )
             )}</p>`,
             confirmLabel: tx("Forfeit (DNC)"),
             cancelLabel: tx("Cancel"),
-            onConfirm: performSignOut,
+            onConfirm: performCheckout,
           });
         } else {
-          void performSignOut();
+          void performCheckout();
         }
         return;
       }
 
       if (target.closest("[data-fly-unpair-uid]")) {
+        if (this.isAuthEnabled()) return;
         const performUnpair = async () => {
           const roleArg = this.opMode === "race" ? 3 : 2;
           await this.runCommand(
@@ -2815,18 +2830,24 @@ export class FlyApp {
           </span>
         `;
       } else if (this.screen === "uid_entry") {
-        titleHtml = `<span class="fly-topbar-title">${esc(tx("Set ExpressLRS UID"))}</span>`;
+        const authOn = this.isAuthEnabled();
+        titleHtml = `<span class="fly-topbar-title">${esc(
+          authOn ? tx("Pilot sign in") : tx("Set ExpressLRS UID")
+        )}</span>`;
         rightHtml = `
           <span class="pill" data-testid="fly-status-pill">
             <span class="dot ${linkLive ? "is-live" : ""}" style="--c:${linkLive ? "var(--good)" : "var(--text-3)"}"></span>
-            <span>${esc(tx("ELRS UID"))}</span>
+            <span>${esc(authOn ? tx("Sign in") : tx("ELRS UID"))}</span>
           </span>
         `;
       } else if (this.screen === "profile_confirm") {
+        const authOn = this.isAuthEnabled();
         const hdr = !this.unifiedStatus
           ? tx("Connecting")
           : this.uidBound
-            ? tx("Choose pilot profile")
+            ? authOn
+              ? tx("Confirm pilot profile")
+              : tx("Choose pilot profile")
             : tx("Sign in to SlapRF");
         const pillTxt = !this.unifiedStatus
           ? tx("Connecting")
@@ -3401,7 +3422,7 @@ export class FlyApp {
         screenKey = "disabled";
         nextBodyHtml = this.renderDisabledScreen();
       } else if (this.screen !== "app") {
-        screenKey = `wizard:${this.screen}:${Boolean(this.unifiedStatus)}:${this.uidBound}:${this.phraseRevealed}`;
+        screenKey = `wizard:${this.screen}:${Boolean(this.unifiedStatus)}:${this.uidBound}:${this.phraseRevealed}:${this.isAuthEnabled()}:${this.isSelfClaimLocked()}`;
         nextBodyHtml = this.renderOnboardingScreen();
       } else if (tab === "about") {
         screenKey = `about:${this.activeLicense}:${this.backendVersion}`;
@@ -3410,7 +3431,7 @@ export class FlyApp {
         screenKey = "settings";
         nextBodyHtml = this.renderSettingsTab();
       } else if (tab === "profile") {
-        screenKey = "profile";
+        screenKey = `profile:${this.isAuthEnabled()}`;
         nextBodyHtml = this.renderProfileTab();
       } else if (this.opMode === "practice") {
         screenKey = `prac:${tab}`;
@@ -3608,7 +3629,21 @@ export class FlyApp {
         </div>
       `;
     } else if (profileFailed) {
-      actionsHtml = `
+      actionsHtml = this.isSelfClaimLocked()
+        ? `
+        <div class="fly-lua-action-bar">
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-resume-uid
+            data-testid="fly-resume-profile-btn"
+          >
+            ${icons.user(14)}
+            <span>${esc(this.isAuthEnabled() ? tx("Sign in") : tx("Change binding phrase"))}</span>
+          </button>
+        </div>
+      `
+        : `
         <div class="fly-lua-action-bar">
           <button
             type="button"
@@ -3700,10 +3735,28 @@ export class FlyApp {
     `;
   }
 
+  private isAuthEnabled(): boolean {
+    return Boolean(
+      this.client.isAuthEnabled() ||
+        this.unifiedStatus?.authEnabled ||
+        this.profileFrame?.authEnabled
+    );
+  }
+
+  private isSelfClaimLocked(): boolean {
+    return Boolean(
+      this.isAuthEnabled() ||
+        !this.client.isSelfClaimAllowed() ||
+        this.unifiedStatus?.selfClaimLocked ||
+        this.profileFrame?.selfClaimLocked
+    );
+  }
+
   private renderUidEntryScreen(): string {
     // Mirrors EdgeTX Lua `boot_color.lua:1429` (`Set your ExpressLRS UID`):
     // Uses `type="text"` + `.is-masked-key` inside a `<div>` (never `<form>` or `type="password"`)
     // so mobile browsers never show a "Save password?" prompt, while storing the phrase in `localStorage`.
+    const authOn = this.isAuthEnabled();
     const resolvedUid = resolveValidPilotUid(this.phraseInput);
     const hasPhrase = this.phraseInput.length > 0;
     const uidPreview = !resolvedUid
@@ -3716,15 +3769,25 @@ export class FlyApp {
       <section class="card fly-card fly-hero-stripe-card" style="--stripe:var(--accent)" data-testid="fly-signin-card">
         <div class="fly-card-body">
           <div class="fly-hero-kicker-row">
-            <span class="fly-hero-kicker">${esc(tx("First-time setup"))}</span>
+            <span class="fly-hero-kicker">${esc(
+              authOn ? tx("Pilot sign in") : tx("First-time setup")
+            )}</span>
           </div>
-          <div class="fly-onboard-heading">${esc(tx("Set your ExpressLRS UID"))}</div>
+          <div class="fly-onboard-heading">${esc(
+            authOn ? tx("Sign in with ExpressLRS") : tx("Set your ExpressLRS UID")
+          )}</div>
           <p class="fly-muted-copy">${esc(
-            tx(
-              "Enter your ExpressLRS binding phrase so SlapRF can find your pilot profile. Non-ELRS pilots can use any 6+ character personal passphrase."
-            )
+            authOn
+              ? tx(
+                  "Enter the ExpressLRS binding phrase assigned to your pilot profile by the Race Director."
+                )
+              : tx(
+                  "Enter your ExpressLRS binding phrase so SlapRF can find your pilot profile. Non-ELRS pilots can use any 6+ character personal passphrase."
+                )
           )}</p>
-          <div class="fly-stack-sm" role="group" aria-label="${esc(tx("Set ExpressLRS UID"))}">
+          <div class="fly-stack-sm" role="group" aria-label="${esc(
+            authOn ? tx("Pilot sign in") : tx("Set ExpressLRS UID")
+          )}">
             <div class="field">
               <label for="fly-phrase-input">${esc(
                 tx("ExpressLRS binding phrase or 6-byte UID")
@@ -3789,7 +3852,7 @@ export class FlyApp {
                 data-testid="fly-signin-submit"
               >
                 ${icons.check(15)}
-                <span>${esc(tx("Continue"))}</span>
+                <span>${esc(authOn ? tx("Sign in") : tx("Continue"))}</span>
               </button>
             </div>
           </div>
@@ -3800,8 +3863,9 @@ export class FlyApp {
 
   private renderProfileConfirmScreen(): string {
     // Mirrors EdgeTX Lua `boot_color.lua:1475-1536` (Step 2):
-    // - Step 2a (`uidBound`): `Continue as <Callsign>` | `Not me`
+    // - Step 2a (`uidBound`): `Continue as <Callsign>` | `Not me` (or only `Continue as <Callsign>` when Authentication is ON)
     // - Step 2b (`!uidBound`): `No pilot profile linked yet` -> `Create profile` | `Find existing`
+    //   (or `No matching pilot profile` -> `Change binding phrase` when Authentication is ON / self-claim is OFF)
     if (!this.unifiedStatus) {
       return `
         <section class="card fly-card">
@@ -3810,6 +3874,8 @@ export class FlyApp {
       `;
     }
 
+    const authOn = this.isAuthEnabled();
+    const selfClaimLocked = this.isSelfClaimLocked();
     const callsign =
       this.unifiedStatus.myCallsign ||
       this.pracMyLaps?.fullCallsign ||
@@ -3827,7 +3893,9 @@ export class FlyApp {
         >
           <div class="fly-card-body">
             <div class="fly-hero-kicker-row">
-              <span class="fly-hero-kicker">${esc(tx("Profile paired · Welcome back"))}</span>
+              <span class="fly-hero-kicker">${esc(
+                authOn ? tx("Signed in · Welcome back") : tx("Profile paired · Welcome back")
+              )}</span>
             </div>
             <div class="fly-onboard-heading" data-callsign>${esc(callsign)}</div>
             <p class="fly-muted-copy">${esc(
@@ -3845,13 +3913,52 @@ export class FlyApp {
             ${icons.check(15)}
             <span>${esc(tx("Continue as {callsign}", { callsign }))}</span>
           </button>
+          ${
+            authOn
+              ? ""
+              : `<button
+                  type="button"
+                  class="btn fly-lua-btn-sec"
+                  data-fly-not-me
+                  data-testid="fly-not-me-btn"
+                >
+                  <span>${esc(tx("Not me"))}</span>
+                </button>`
+          }
+        </div>
+      `;
+    }
+
+    if (selfClaimLocked) {
+      return `
+        <section
+          class="card fly-card fly-hero-stripe-card"
+          style="--stripe:var(--border-strong)"
+          data-testid="fly-auth-locked-card"
+        >
+          <div class="fly-card-body">
+            <div class="fly-hero-kicker-row">
+              <span class="fly-hero-kicker">${esc(
+                authOn ? tx("Authentication required") : tx("Self-claim turned off")
+              )}</span>
+            </div>
+            <div class="fly-onboard-heading">${esc(tx("No matching pilot profile"))}</div>
+            <p class="fly-muted-copy">${esc(
+              tx(
+                "Check your ExpressLRS binding phrase for typos, or ask the Race Director to add your binding phrase to your pilot profile."
+              )
+            )}</p>
+          </div>
+        </section>
+        <div class="fly-lua-action-bar">
           <button
             type="button"
-            class="btn fly-lua-btn-sec"
-            data-fly-not-me
-            data-testid="fly-not-me-btn"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-switch-uid
+            data-testid="fly-change-phrase-btn"
           >
-            <span>${esc(tx("Not me"))}</span>
+            ${icons.reset(15)}
+            <span>${esc(tx("Change binding phrase"))}</span>
           </button>
         </div>
       `;
@@ -5319,6 +5426,7 @@ export class FlyApp {
       0;
     const chTag = formatBandCh(band, ch) || "--";
 
+    const authOn = this.isAuthEnabled();
     const serverUid =
       this.profileFrame?.gogglesUidHex ||
       this.profileFrame?.radioUidHex ||
@@ -5352,17 +5460,21 @@ export class FlyApp {
           data-fly-checkout-event
           data-testid="fly-checkout-btn"
         >
-          ${icons.signOut(15)}
-          <span>${esc(tx("Sign out"))}</span>
+          ${authOn ? icons.signOut(15) : icons.swap(15)}
+          <span>${esc(authOn ? tx("Sign out") : tx("Switch"))}</span>
         </button>
-        <button
-          type="button"
-          class="btn fly-lua-btn"
-          data-fly-unpair-uid
-          data-testid="fly-unpair-btn"
-        >
-          <span>${esc(tx("Unpair"))}</span>
-        </button>
+        ${
+          authOn
+            ? ""
+            : `<button
+                type="button"
+                class="btn fly-lua-btn"
+                data-fly-unpair-uid
+                data-testid="fly-unpair-btn"
+              >
+                <span>${esc(tx("Unpair"))}</span>
+              </button>`
+        }
       </div>
     `;
   }

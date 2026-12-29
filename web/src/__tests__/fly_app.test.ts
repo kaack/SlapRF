@@ -39,6 +39,8 @@ class FakeFlyClient extends FlyBffClient {
   public fakeBackend: "native" | "wasm" = "native";
   public fakeSimMode = false;
   public fakeServerArmed: boolean | null = null;
+  public fakeAuthEnabled = false;
+  public fakeSelfClaimAllowed = true;
   public myCallsign = "OneEye";
   public opMode: "practice" | "race" = "practice";
   public uidBound = false;
@@ -84,6 +86,14 @@ class FakeFlyClient extends FlyBffClient {
     return this.fakeServerArmed;
   }
 
+  public override isAuthEnabled(): boolean {
+    return this.fakeAuthEnabled;
+  }
+
+  public override isSelfClaimAllowed(): boolean {
+    return !this.fakeAuthEnabled && this.fakeSelfClaimAllowed;
+  }
+
   public override async detectBackend(): Promise<"native" | "wasm"> {
     return this.fakeBackend;
   }
@@ -117,6 +127,8 @@ class FakeFlyClient extends FlyBffClient {
         uidBound: this.uidBound,
         hasElrs: true,
         hasActiveEvent: true,
+        authEnabled: this.fakeAuthEnabled,
+        selfClaimLocked: this.fakeAuthEnabled || !this.fakeSelfClaimAllowed,
         mySlot: this.uidBound ? 1 : 0,
         myBand: this.band,
         myCh: this.ch,
@@ -138,6 +150,8 @@ class FakeFlyClient extends FlyBffClient {
         total: 2,
         hasUid: true,
         isPracticeMode: this.opMode === "practice",
+        authEnabled: this.fakeAuthEnabled,
+        selfClaimLocked: this.fakeAuthEnabled || !this.fakeSelfClaimAllowed,
         wideMode: true,
         practicePilotCount: 2,
         rows: [
@@ -160,6 +174,8 @@ class FakeFlyClient extends FlyBffClient {
           hasGogglesUid: true,
           hasRadioUid: true,
           checkoutMarksDnc: false,
+          authEnabled: this.fakeAuthEnabled,
+          selfClaimLocked: this.fakeAuthEnabled || !this.fakeSelfClaimAllowed,
           gogglesUidHex: "44F381E29B0D",
           radioUidHex: "44F381E29B0D",
         };
@@ -389,6 +405,8 @@ class FakeFlyClient extends FlyBffClient {
           hasGogglesUid: true,
           hasRadioUid: true,
           checkoutMarksDnc: false,
+          authEnabled: this.fakeAuthEnabled,
+          selfClaimLocked: this.fakeAuthEnabled || !this.fakeSelfClaimAllowed,
           gogglesUidHex: "44F381E29B0D",
           radioUidHex: "44F381E29B0D",
         };
@@ -994,7 +1012,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-admin-notice-modal']")).toBeNull();
 
       // Open Profile tab -> ELRS UID is shown directly unmasked (no eye toggle needed on pilot's own phone!),
-      // and Sign out (`0x41 arg1=0x02`) returns to Choose pilot profile (`Continue as OneEye` | `Not me`)!
+      // and Switch (`0x41 arg1=0x02` when Authentication is OFF) returns to Choose pilot profile (`Continue as OneEye` | `Not me`)!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
@@ -1002,7 +1020,10 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         "44:F3:81:E2:9B:0D"
       );
       expect(root.querySelector("[data-testid='fly-toggle-profile-uid']")).toBeNull();
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-checkout-btn']")!.click();
+      const switchBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-checkout-btn']")!;
+      expect(switchBtn.textContent?.trim()).toBe("Switch");
+      expect(root.querySelector("[data-testid='fly-unpair-btn']")).toBeTruthy();
+      switchBtn.click();
       await flushMicrotasks();
       await flushMicrotasks();
       expect(
@@ -1413,6 +1434,95 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(pocketAudio.triggerBuzzFeedback([260, 90, 260], true)).toBe("sound");
     } finally {
       setPhononStreamSynthesizerForTest(undefined);
+      app.destroy();
+    }
+  });
+
+  it("locks pilot sign-in to pre-assigned ELRS bind phrase, hides Not me and Unpair, and clears stored phrase on Sign out when Authentication is enabled", async () => {
+    const root = getTestRoot();
+    const client = new FakeFlyClient();
+    client.fakeAuthEnabled = true;
+    client.opMode = "practice";
+    client.uidBound = false;
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+
+      // 1. Initial boot poll detects `authEnabled = true` and renders "Sign in with ExpressLRS"
+      expect(root.querySelector("[data-testid='fly-signin-card']")?.textContent).toContain(
+        "Sign in with ExpressLRS"
+      );
+      expect(
+        root.querySelector<HTMLButtonElement>("[data-testid='fly-signin-submit']")?.textContent?.trim()
+      ).toBe("Sign in");
+
+      // 2. Entering an unmatched binding phrase shows "No matching pilot profile" + "Change binding phrase" (never Create/Find!)
+      const phraseInp = root.querySelector<HTMLInputElement>("[data-testid='fly-phrase-input']")!;
+      phraseInp.value = "wrongphrase";
+      phraseInp.dispatchEvent(new Event("input", { bubbles: true }));
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-signin-submit']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      expect(root.querySelector("[data-testid='fly-auth-locked-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-open-create-btn']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-open-pick-btn']")).toBeNull();
+
+      // Tap "Change binding phrase" -> returns to Step 1
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-change-phrase-btn']")!.click();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-signin-card']")).toBeTruthy();
+
+      // 3. Enter the Director-assigned binding phrase -> Step 2 shows "Continue as OneEye" with ZERO "Not me" button!
+      client.uidBound = true;
+      const phraseInp2 = root.querySelector<HTMLInputElement>("[data-testid='fly-phrase-input']")!;
+      phraseInp2.value = "oneeyefpv";
+      phraseInp2.dispatchEvent(new Event("input", { bubbles: true }));
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-signin-submit']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
+        "Continue as OneEye"
+      );
+      expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeNull();
+
+      // 4. Confirm profile -> Join practice -> open Profile tab: shows "Sign out" with ZERO "Unpair" button!
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-join-event-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      const signOutBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-checkout-btn']")!;
+      expect(signOutBtn.textContent?.trim()).toBe("Sign out");
+      expect(root.querySelector("[data-testid='fly-unpair-btn']")).toBeNull();
+
+      // 5. Tap "Sign out" -> leaves session keeping server UID (`0x41 arg1=0x02`), clears local phrase & UID, and returns to Step 1!
+      signOutBtn.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      expect(
+        client.sentCommands.some(
+          (c) => c.cmd === RADIO_CMD_PILOT_SIGN_OUT && c.arg0 === 2 && c.arg1 === 0x02
+        )
+      ).toBe(true);
+      expect(localStorage.getItem("slaprf.fly.uid.v1")).toBeNull();
+      expect(localStorage.getItem("slaprf.fly.phrase.v1")).toBeNull();
+      expect(localStorage.getItem("slaprf.fly.last_target.v1")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-signin-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
+    } finally {
       app.destroy();
     }
   });

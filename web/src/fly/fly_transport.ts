@@ -150,6 +150,8 @@ export class FlyBffClient {
   private demoSeeded = false;
   private simMode = false;
   private serverArmed: boolean | null = null;
+  private authEnabled = false;
+  private selfClaimAllowed = true;
   private readonly simStateListeners = new Set<() => void>();
   private seq = 1;
   private rpcSeq = 0;
@@ -217,6 +219,14 @@ export class FlyBffClient {
     return this.serverArmed;
   }
 
+  public isAuthEnabled(): boolean {
+    return this.authEnabled;
+  }
+
+  public isSelfClaimAllowed(): boolean {
+    return !this.authEnabled && this.selfClaimAllowed;
+  }
+
   public onSimStateChange(fn: () => void): () => void {
     this.simStateListeners.add(fn);
     return () => this.simStateListeners.delete(fn);
@@ -239,6 +249,22 @@ export class FlyBffClient {
       const nextArm = armRaw === "1";
       if (this.serverArmed !== nextArm) {
         this.serverArmed = nextArm;
+        changed = true;
+      }
+    }
+    const authRaw = getHeader("x-slaprf-auth");
+    if (authRaw === "1" || authRaw === "0") {
+      const nextAuth = authRaw === "1";
+      if (this.authEnabled !== nextAuth) {
+        this.authEnabled = nextAuth;
+        changed = true;
+      }
+    }
+    const selfRaw = getHeader("x-slaprf-self-claim");
+    if (selfRaw === "1" || selfRaw === "0") {
+      const nextSelf = selfRaw === "1";
+      if (this.selfClaimAllowed !== nextSelf) {
+        this.selfClaimAllowed = nextSelf;
         changed = true;
       }
     }

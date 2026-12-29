@@ -131,10 +131,12 @@ export class RadioLinkSettingsCard extends Component {
         ? localFlasherPath
         : `https://slaprf.app${localFlasherPath}`;
     const ep = this.resolveServerEndpointInfo();
+    const authRequired = Boolean(capabilitiesSnapshot().authRequired);
     return [
       c.enabled,
       c.holdAlertsWhenArmed,
       c.allowPilotSelfClaim,
+      authRequired ? "1" : "0",
       elrsCfg.vtxPowerMode,
       snap.onlineCount,
       pairedPilots,
@@ -236,6 +238,7 @@ export class RadioLinkSettingsCard extends Component {
     this.renderedKey = this.computeKey();
     const snap = this.store.radioLink;
     const c = snap.config;
+    const authRequired = Boolean(capabilitiesSnapshot().authRequired);
     const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
     const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
     const localFlasherPath = docsUrl("slaprf-link/flashing-and-installation/");
@@ -321,11 +324,20 @@ export class RadioLinkSettingsCard extends Component {
           <div>
             <div class="option-title">Allow pilot self-claim on handset</div>
             <div class="option-sub">
-              Let unpaired EdgeTX radios bind themselves to a pilot slot during Step 2 sign-in.
+              ${
+                authRequired
+                  ? "Turned off automatically while Authentication is enabled. Pilots sign in with the ExpressLRS binding phrase assigned in Pilots."
+                  : "Let unpaired EdgeTX radios bind themselves to a pilot slot during Step 2 sign-in."
+              }
             </div>
           </div>
           <label class="switch switch-lg">
-            <input type="checkbox" name="radio_link_self_claim" ${c.allowPilotSelfClaim ? "checked" : ""} />
+            <input
+              type="checkbox"
+              name="radio_link_self_claim"
+              ${!authRequired && c.allowPilotSelfClaim ? "checked" : ""}
+              ${authRequired ? "disabled" : ""}
+            />
             <span></span>
           </label>
         </div>
