@@ -30,6 +30,7 @@ import {
 } from "../services/piper_tts";
 import {
   ANNOUNCER_PHONON_VOICES,
+  prepareTextForPhonon,
   setPhononStreamSynthesizerForTest,
 } from "../services/phonon_tts";
 import { VoiceTester } from "../widgets/VoiceTester";
@@ -2250,6 +2251,8 @@ You must not use this voice model inside SlapRF at any commercial event without 
       expect(ann.activeVoiceURI() !== "phonon:Harper").toBe(true);
 
       // Selecting phonon:Sterling sets activeVoiceURI and speaks callouts via Announcer's Phonon engine
+      expect(prepareTextForPhonon("fourteen, twenty-eight")).toBe("fourteen, twenty eight");
+      expect(prepareTextForPhonon("Thirty-Eight · Ninety-Nine")).toBe("Thirty Eight, Ninety Nine");
       ann.update({ enabled: true, voiceURI: "phonon:Sterling" });
       expect(ann.activeVoiceURI()).toBe("phonon:Sterling");
       ann.wakeAudio();

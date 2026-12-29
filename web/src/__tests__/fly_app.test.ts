@@ -1243,7 +1243,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(localStorage.getItem("slaprf.fly.voice.v1")).toBe("phonon:Marlowe");
       expect(phononCalls.length).toBeGreaterThanOrEqual(1);
       expect(phononCalls[0].voice).toBe("Marlowe");
-      expect(phononCalls[0].text).toBe("fourteen twenty-eight");
+      expect(phononCalls[0].text).toBe("fourteen, twenty eight");
 
       // Tapping the announcer toggle while a Phonon voice is selected voices "Announcer off" / "Announcer on" aloud!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-practice']")!.click();
@@ -1288,10 +1288,13 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         root.querySelector("[data-testid='fly-about-license-title']")?.textContent?.trim()
       ).toBe("Fair Source License, version 0.9");
 
-      // 4. Verify Lua-matched spoken lap time formatting (whole number then fractional number, no "point"/"dot")
-      expect(formatLapTimeForLuaSpeech(1243, "en-US")).toBe("twelve forty-three");
-      expect(formatLapTimeForLuaSpeech(895, "en-US")).toBe("eight ninety-five");
-      expect(formatLapTimeForLuaSpeech(1420, "en-GB")).toBe("fourteen twenty");
+      // 4. Verify Lua-matched spoken lap time formatting (whole number then fractional number, no "point"/"dot",
+      //    and no hyphen before `one..nine` so Phonon SentencePiece never splits `-eight` into `- | e | ight`)
+      expect(formatLapTimeForLuaSpeech(1428, "en-US")).toBe("fourteen, twenty eight");
+      expect(formatLapTimeForLuaSpeech(1448, "en-US")).toBe("fourteen, forty eight");
+      expect(formatLapTimeForLuaSpeech(1243, "en-US")).toBe("twelve, forty three");
+      expect(formatLapTimeForLuaSpeech(895, "en-US")).toBe("eight, ninety five");
+      expect(formatLapTimeForLuaSpeech(1420, "en-GB")).toBe("fourteen, twenty");
       expect(formatLapTimeForLuaSpeech(1405, "en-US")).toBe("fourteen zero five");
       expect(formatLapTimeForLuaSpeech(1400, "en-US")).toBe("fourteen");
       expect(formatLapTimeForLuaSpeech(1243, "es-ES")).toBe("12, 43");
@@ -1345,7 +1348,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(phononCalls.length).toBe(0);
 
-      // Completed lap #2 (12.43s PB): speaks "twelve forty-three" (no "point" and no verbose prefix!)
+      // Completed lap #2 (12.43s PB): speaks "twelve, forty three" (no "point" and no verbose prefix!)
       pocketAudio.onPracticeFrame({
         ...basePracFrame,
         lapsCompleted: 2,
@@ -1360,7 +1363,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         isNewPb: true,
       });
       await flushMicrotasks();
-      expect(phononCalls.map((c) => c.text)).toEqual(["twelve forty-three"]);
+      expect(phononCalls.map((c) => c.text)).toEqual(["twelve, forty three"]);
 
       // Scratching lap #2 (`lapsCompleted: 2 -> 1`, `crossingCounter` stays 4) AND restoring lap #2 (`1 -> 2`, `crossingCounter` stays 4)
       // must NEVER re-speak any lap time!

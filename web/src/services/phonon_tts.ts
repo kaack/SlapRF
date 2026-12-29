@@ -110,12 +110,16 @@ export function getPhononAnnouncerVoice(uri: string): PhononVoiceOption {
   return ANNOUNCER_PHONON_VOICES.find((v) => v.uri === uri) ?? ANNOUNCER_PHONON_VOICES[0];
 }
 
+const EN_HYPHENATED_TENS_RE =
+  /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b/gi;
+
 export function prepareTextForPhonon(raw: string): string {
   return (raw || "")
     .trim()
     .replace(/\s*·\s*/g, ", ")
     .replace(/\bSlapRF\b/gi, "Slap R F")
     .replace(/\bIMD6\b/gi, "I M D 6")
+    .replace(EN_HYPHENATED_TENS_RE, "$1 $2")
     .replace(/\b(\d+)\.00\b/g, "$1")
     .replace(/\b(\d+)\.([1-9])0\b/g, "$1.$2");
 }

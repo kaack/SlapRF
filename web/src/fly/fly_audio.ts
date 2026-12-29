@@ -75,7 +75,7 @@ function englishCardinal(n: number): string {
   if (v < 100) {
     const t = Math.floor(v / 10);
     const r = v % 10;
-    return r === 0 ? EN_TENS[t] : `${EN_TENS[t]}-${EN_ONES[r]}`;
+    return r === 0 ? EN_TENS[t] : `${EN_TENS[t]} ${EN_ONES[r]}`;
   }
   if (v < 1000) {
     const h = Math.floor(v / 100);
@@ -89,12 +89,16 @@ function englishCardinal(n: number): string {
 
 /**
  * Formats integer centiseconds (`cs`) for spoken lap callouts to match EdgeTX Lua
- * `ui_prim.lua:announceLap` (`playNumber(sec)` + `playNumber(rem)`, no "point" / "dot"):
- * - `1243` (12.43s) -> `"twelve forty-three"` (or `"12, 43"` for non-English voices)
- * - `895`  (8.95s)  -> `"eight ninety-five"`  (or `"8, 95"`)
- * - `1420` (14.20s) -> `"fourteen twenty"`    (or `"14, 20"`)
- * - `1405` (14.05s) -> `"fourteen zero five"` (or `"14, 0, 5"`)
- * - `1400` (14.00s) -> `"fourteen"`           (or `"14"`)
+ * `ui_prim.lua:announceLap` (`playNumber(sec)` + `playNumber(rem)`, no "point" / "dot").
+ * Uses a space instead of a hyphen in compound numbers (`"twenty eight"`) so Phonon's
+ * SentencePiece Unigram tokenizer keeps atomic whole-word tokens (`▁eight`) rather than
+ * splitting `-eight` into `- | e | ight`, and inserts a comma pause between whole seconds
+ * and two-digit hundredths so alliterative pairs like `"fourteen, forty eight"` stay distinct:
+ * - `1243` (12.43s) -> `"twelve, forty three"` (or `"12, 43"` for non-English voices)
+ * - `895`  (8.95s)  -> `"eight, ninety five"`  (or `"8, 95"`)
+ * - `1420` (14.20s) -> `"fourteen, twenty"`    (or `"14, 20"`)
+ * - `1405` (14.05s) -> `"fourteen zero five"`  (or `"14, 0, 5"`)
+ * - `1400` (14.00s) -> `"fourteen"`            (or `"14"`)
  */
 export function formatLapTimeForLuaSpeech(cs: number, langCode = "en-US"): string {
   if (!Number.isFinite(cs) || cs <= 0 || cs >= 65530) return "";
@@ -107,7 +111,7 @@ export function formatLapTimeForLuaSpeech(cs: number, langCode = "en-US"): strin
     const wholeWords = englishCardinal(sec);
     if (rem === 0) return wholeWords;
     if (rem < 10) return `${wholeWords} zero ${englishCardinal(rem)}`;
-    return `${wholeWords} ${englishCardinal(rem)}`;
+    return `${wholeWords}, ${englishCardinal(rem)}`;
   }
 
   if (rem === 0) return String(sec);
@@ -618,7 +622,7 @@ export class FlyPocketAudio {
           }
         }
         void this.phonon
-          .speakOnContext(text.trim(), this.voiceURI, 1.06, 1.0, ctx)
+          .speakOnContext(text.trim(), this.voiceURI, 1.0, 1.0, ctx)
           .catch(() => this.speakWithSystemVoice(text, interrupt));
         return;
       }
