@@ -1401,6 +1401,7 @@ local function pollTelemetry()
       elseif d[4] == 0x17 and #d >= 37 and (d[6] or 0) == 0xFE then
         local fl = d[5] or 0
         handleAck(d[7] or 0)
+        wiz.authOn = bit32.btest(fl, 0x08)
         if bit32.btest(fl, 0x01) then
           wiz.elrsGogglesUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", d[26] or 0, d[27] or 0, d[28] or 0, d[29] or 0, d[30] or 0, d[31] or 0)
         else
@@ -4313,14 +4314,14 @@ local function drawColorUI(now)
       end
     end
     _P.drawProfile({
-      title = "Director Profile", paired = paired, uid = uidStr,
+      title = "Director Profile", paired = paired, uid = uidStr, authOn = wiz.authOn,
       name = paired and clipStr(wiz.myName, 18) or "Director", ch = myCh,
       buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
       drawBox = drawBox, drawPill = drawPill, onBack = goBack,
       addBackBtn = function(x, y, w, h, fn) addNavBtn(x, y, w, h, "", -1, C_SURF, C_TEXT2, C_BORDER, fn, true, "BACK", true, 6, C_SURF) end,
       addActionBtn = function(x, y, w, h, lbl, ico, col, fn, tgt) addIconBtn(x, y, w, h, lbl, ico, col, C_SURF2, C_TEXT, C_BORD_HI, fn, true, tgt, true, 8) end,
-      onSignOut = function() tab = 0; setToast("Signed Out", 120); openWizard(1, false) end,
-      onUnpair = function() unpairConfirm = true; focusIdx = 0; uiDirty = true end,
+      onSignOut = function() tab = 0; setToast(wiz.authOn and "Signed Out" or "Switched", 120); openWizard(1, false) end,
+      onUnpair = function() if not wiz.authOn then unpairConfirm = true; focusIdx = 0; uiDirty = true end end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD, CH_FG=C_SEM.revFg, CH_BG=C_SEM.revBg, CH_BD=C_SEM.revBd },
     })
   elseif tab == 6 then

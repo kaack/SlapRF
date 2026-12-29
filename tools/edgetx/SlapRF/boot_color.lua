@@ -556,6 +556,9 @@ local function parseUnifiedEvents(d)
   local pendingPair = txRetry and (txRetry.cmd == CMD_PILOT_CREATE or txRetry.cmd == CMD_PILOT_CLAIM)
   st.seen = true
   st.isDirector     = bit32.btest(fl, 0x01)
+  st.authOn         = bit32.btest(fl, 0x20)
+  st.claimLock      = bit32.btest(fl, 0x40) or st.authOn
+  if st.claimLock and st.pickingPilot then st.pickingPilot = false; focusIdx = 0 end
   if not pendingPair then
     st.uidBound     = bit32.btest(fl, 0x04)
     st.mySlot       = d[6] or 0
@@ -1407,25 +1410,62 @@ local function drawColorUI(now)
       lcd.drawText(28, 124, "Your role and available events load on the next screen", C_TEXT2 + SMLSIZE)
 
       if focusIdx == 0 then focusIdx = #buttons + 1 end
-      addIconBtn(8, 178, 296, 54, "CONTINUE AS " .. string.upper(clipStr(st.myName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
-        step = 3
-        focusIdx = 0
-        lastPollTick = 0
-      end, "CONTINUE", true, 8)
-      addIconBtn(312, 178, 160, 54, "NOT ME", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
-        st.pickingPilot = true
-        st.claimFilter = ""
-        st.claimCache = {}
-        st.claimScroll = 0
-        listActive = nil
-        focusIdx = 0
-        sendCmd(CMD_PILOT_FILTER, 0, 0, "", "")
-        lastPollTick = 0
-      end, "NOT_ME", true, 8)
+      if st.authOn then
+        addIconBtn(8, 178, 464, 54, "CONTINUE AS " .. string.upper(clipStr(st.myName, 16)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
+          step = 3
+          focusIdx = 0
+          lastPollTick = 0
+        end, "CONTINUE", true, 8)
+      else
+        addIconBtn(8, 178, 296, 54, "CONTINUE AS " .. string.upper(clipStr(st.myName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
+          step = 3
+          focusIdx = 0
+          lastPollTick = 0
+        end, "CONTINUE", true, 8)
+        addIconBtn(312, 178, 160, 54, "NOT ME", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+          st.pickingPilot = true
+          st.claimFilter = ""
+          st.claimCache = {}
+          st.claimScroll = 0
+          listActive = nil
+          focusIdx = 0
+          sendCmd(CMD_PILOT_FILTER, 0, 0, "", "")
+          lastPollTick = 0
+        end, "NOT_ME", true, 8)
+      end
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
   lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
-      lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
+      lcd.drawText(12, vcenter(248, 24, FH_SML), st.authOn and "Step 2: Confirm your pilot profile to continue" or "Step 2: Confirm your pilot profile or switch pilot", C_MUTED + SMLSIZE)
+    elseif st.claimLock then
+      -- Step 2b-locked: Authentication ON (or self-claim disabled) and radio UID did not match any pilot
+      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
+      buttons[#buttons].isBack = true
+      lcd.drawText(50, vcenter(0, 36, FH_STD), "Sign in to SlapRF (2/3)", C_TEXT + BOLD)
+
+      drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
+      lcd.drawFilledRectangle(16, 56, 3, 100, C_BORDER)
+      lcd.drawText(28, 56, st.authOn and "AUTHENTICATION REQUIRED" or "SELF-CLAIM TURNED OFF", C_MUTED + SMLSIZE)
+      if st.radioUid and st.radioUid ~= "" then
+        drawPill(LCD_W - 196, 54, 178, 22, "UID " .. st.radioUid, C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+      else
+        drawPill(LCD_W - 108, 54, 90, 22, "SIGN IN", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
+      end
+      lcd.drawText(28, 82, "No matching pilot profile", C_TEXT + MIDSIZE)
+      lcd.drawText(28, 118, "Check your ELRS binding phrase or ask the Race", C_TEXT2 + SMLSIZE)
+      lcd.drawText(28, 138, "Director to assign your binding phrase in Pilots.", C_TEXT2 + SMLSIZE)
+
+      if focusIdx == 0 then focusIdx = #buttons + 1 end
+      addIconBtn(8, 178, 228, 54, "SYNC FROM RADIO", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        startElrsUidSync()
+      end, "SYNC_ELRS", true, 8)
+      addIconBtn(244, 178, 228, 54, "ENTER PHRASE", "steps", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        openKeyboard("elrs_phrase", "")
+      end, "ENTER_PHRASE", true, 8)
+
+      lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
+      lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
+      lcd.drawText(12, vcenter(248, 24, FH_SML), "Step 2: Sync ELRS UID or enter assigned binding phrase", C_MUTED + SMLSIZE)
     else
       -- Step 2b: First-time / Unpaired Sign-In (no profile matched on server yet)
       addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)

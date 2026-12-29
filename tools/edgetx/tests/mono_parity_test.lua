@@ -2360,14 +2360,14 @@ test("Director Event Confirmation (single OPEN ONLY button + proportional single
       return oR3(x, y, w, h, fl)
     end
     lcd.drawText = function(x, y, s, fl)
-      if s == "SIGN OUT" then signOutY = y elseif s == "UNPAIR" then unpairY = y end
+      if s == "SWITCH" then signOutY = y elseif s == "UNPAIR" then unpairY = y end
       return oT3(x, y, s, fl)
     end
     rpProf.run(0)
     lcd.drawFilledRectangle, lcd.drawRectangle, lcd.drawText = oF3, oR3, oT3
     assertEq(btnBoxY, 52, "mr_cfg Profile buttons start at y=52")
     assertEq(btnBoxH, 12, "mr_cfg Profile buttons have even height h=12")
-    assertEq(signOutY, 55, "SIGN OUT text sits at y=55 (exact 2px top / 2px bottom inside y=52..63)")
+    assertEq(signOutY, 55, "SWITCH text sits at y=55 (exact 2px top / 2px bottom inside y=52..63)")
     assertEq(unpairY, 55, "UNPAIR text sits at y=55 (exact 2px top / 2px bottom inside y=52..63)")
 
     -- 5) Taranis X9D+ wide Monochrome screen (212x64): RESUME & Wi-Fi pages stretch rows and buttons edge-to-edge!
@@ -2552,5 +2552,30 @@ test("Monochrome Peek Coverflow Carousel (m_car.lua) & Settings Menu Style (CAR 
     rpApp.run(EVT_VIRTUAL_EXIT)
     local rpList = settle(rpApp, 4)
     assertContains(rpList, "My Race", "RP RTN in LIST mode opens classic mr_run tab 0 list")
+
+    -- 5) Authentication ON vs OFF: open mode renders SWITCH + UNPAIR / NOT ME; auth mode renders SIGN OUT without UNPAIR / NOT ME
+    local mpOpen = bootMono("mp_tabs", { tab = 4, mySlot = 1, myName = "OneEye" })
+    local openProfTxt = captureDrawText(function() mpOpen.run(0) end)
+    assertContains(openProfTxt, "SWITCH", "open-mode Profile renders SWITCH")
+    assertContains(openProfTxt, "UNPAIR", "open-mode Profile renders UNPAIR")
+
+    local feAuth = { 0xEA, 0xCE, 0x53, 0x15, 0x18, 0xFE, 1, 1, 0x14 }
+    for i = 10, 56 do feAuth[i] = 0 end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = feAuth }
+    nowTick = nowTick + 50
+    local authProfTxt = captureDrawText(function() mpOpen.run(0) end)
+    assertContains(authProfTxt, "SIGN OUT", "auth-mode Profile renders SIGN OUT")
+    assertNotContains(authProfTxt, "UNPAIR", "auth-mode Profile omits UNPAIR")
+
+    local mbAuth = bootMono("mb_boot", { skipSplash = true, step = 2, mySlot = 1, myName = "OneEye" })
+    local uAuth = { 0xEA, 0xCE, 0x53, 0x1C, 0xE4, 1, 0x14, 0, 1, 0 }
+    local cs = "OneEye  "
+    for i = 1, 8 do uAuth[10 + i] = string.byte(cs, i) end
+    for i = 19, 56 do uAuth[i] = 0 end
+    rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = uAuth }
+    nowTick = nowTick + 50
+    local mbAuthTxt = captureDrawText(function() mbAuth.run(0) end)
+    assertContains(mbAuthTxt, "CONTINUE", "auth-mode Step 2 renders CONTINUE")
+    assertNotContains(mbAuthTxt, "NOT ME", "auth-mode Step 2 omits NOT ME")
   end)
 end)

@@ -604,6 +604,7 @@ local function parseMainPage(d)
     local nm = readAscii(d, 10, 16)
     if nm ~= "---" then me.name = nm end
     me.hasRunRaceHeat = bit32.btest(fl, 0x04)
+    me.authOn = bit32.btest(fl, 0x08)
     if bit32.btest(fl, 0x01) then
       me.elrsGogglesUid = string.format("%02X:%02X:%02X:%02X:%02X:%02X", d[26] or 0, d[27] or 0, d[28] or 0, d[29] or 0, d[30] or 0, d[31] or 0)
     else
@@ -1711,7 +1712,7 @@ local function drawColorUI(now)
       claimOffset = 0
       sendCmd(CMD_PILOT_UNBIND, 3, 0, "Unpaired Radio")
     else
-      sendCmd(CMD_PILOT_UNBIND, 3, 2, "Signed Out")
+      sendCmd(CMD_PILOT_UNBIND, 3, 2, me.authOn and "Signed Out" or "Switched")
     end
     focusIdx = 0
     lastPollTick = 0
@@ -1781,10 +1782,10 @@ local function drawColorUI(now)
     elseif me.dncConfirm then
       local goClaim = me.dncConfirm.goClaim
       drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
-      lcd.drawText(mx + 16, my + 13, "FORFEIT & SIGN OUT?", C_TEXT + BOLD)
+      lcd.drawText(mx + 16, my + 13, me.authOn and "FORFEIT & SIGN OUT?" or "FORFEIT & SWITCH?", C_TEXT + BOLD)
       drawPill(mx + mw - 88, my + 12, 76, 22, "DNC", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
-      lcd.drawText(mx + 16, my + 52, "You have heats in this ongoing race. Signing out", C_TEXT + SMLSIZE)
+      lcd.drawText(mx + 16, my + 52, me.authOn and "You have heats in this ongoing race. Signing out" or "You have heats in this ongoing race. Switching", C_TEXT + SMLSIZE)
       lcd.drawText(mx + 16, my + 74, "forfeits and marks you Did Not Complete (DNC).", C_TEXT + SMLSIZE)
       if focusIdx < 1 or focusIdx > 2 then focusIdx = 0 end
       addBtn(mx + 16, my + 114, 160, 36, "CANCEL", C_SURF2, C_TEXT2, C_BORDER, function()
@@ -2126,7 +2127,7 @@ local function drawColorUI(now)
   if tab == 4 then
     local uidStr = (me.elrsGogglesUid and me.elrsGogglesUid ~= "") and me.elrsGogglesUid or ((me.elrsRadioUid and me.elrsRadioUid ~= "") and me.elrsRadioUid or "")
     _P.drawProfile({
-      title = "Pilot Profile", paired = (uidStr ~= "" or (me.slot or 0) > 0), uid = uidStr,
+      title = "Pilot Profile", paired = (uidStr ~= "" or (me.slot or 0) > 0), uid = uidStr, authOn = me.authOn,
       name = clipStr(me.name, 18), ch = me.ch,
       buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
       drawBox = drawBox, drawPill = drawPill, onBack = goBack,
@@ -2139,7 +2140,7 @@ local function drawColorUI(now)
           performRaceCheckout(false)
         end
       end,
-      onUnpair = function() unpairConfirm = true; focusIdx = 0; uiDirty = true end,
+      onUnpair = function() if not me.authOn then unpairConfirm = true; focusIdx = 0; uiDirty = true end end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD, CH_FG=C_SEM.revFg, CH_BG=C_SEM.revBg, CH_BD=C_SEM.revBd },
     })
 

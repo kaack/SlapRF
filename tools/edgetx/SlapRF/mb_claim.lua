@@ -19,6 +19,7 @@ end
 local function parseClaim(d)
   if #d < 19 then return end
   M.mark(); M.ack(d[9] or 0); cl.seen = true
+  S.authOn, S.clLock = bit32.btest(d[8] or 0, 8), bit32.btest(d[8] or 0, 24)
   if S.tx and S.tx[9] == 0x4D then return end
   local prev = cl.tot; cl.tot = d[7] or 0
   if cl.tot ~= prev then cl.cache = {} end
@@ -28,7 +29,11 @@ local function parseClaim(d)
     local b = 11 + i * stride
     if b + stride - 1 > #d then break end
     local sl, bc, nm = d[b] or 0, d[b + 1] or 0, M.ascii(d, b + 2, nLen)
-    if sl > 0 and nm ~= "" then cl.cache[off + i] = { slot = sl, name = nm, bound = bit32.btest(bc, 0x80) } end
+    if sl > 0 and nm ~= "" then
+      local bd = bit32.btest(bc, 0x80)
+      cl.cache[off + i] = { slot = sl, name = nm, bound = bd }
+      if S.clLock and bd then S.mySlot, S.myName, S.uidBound, nextPg = sl, nm, true, { page = "mb_boot", opts = { skipSplash = true, step = 2 } } end
+    end
   end
 end
 
@@ -117,6 +122,12 @@ local function drawUI(now)
         "SYNC RADIO", function() cl.syncPh = 1; cl.scanI = 1; cl.scanDir = 1; cl.scanLim = 48; cl.nextScanT = 0 end,
         "PHRASE", function() nextPg = { page = "mb_kb", opts = { mode = "elrs_phrase", retPage = "mb_claim" } } end)
     end
+  elseif S.clLock then
+    M.hdr(now, "SIGN IN", "2/3")
+    lcd.drawText(2, 16, "No matching profile", SMLSIZE); lcd.drawText(2, 27, "Ask Race Director", SMLSIZE)
+    M.softkeys(addBtn,
+      "SYNC RADIO", function() cl.syncPh = 1; cl.scanI = 1; cl.scanDir = 1; cl.scanLim = 48; cl.nextScanT = 0 end,
+      "PHRASE", function() nextPg = { page = "mb_kb", opts = { mode = "elrs_phrase", retPage = "mb_claim" } } end)
   else
     M.hdr(now, "PILOT PROFILE", "2/3")
     local fFoc = addBtn(function() nextPg = { page = "mb_kb", opts = { mode = "filter", init = cl.flt, retPage = "mb_claim" } } end)

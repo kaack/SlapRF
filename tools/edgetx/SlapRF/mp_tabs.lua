@@ -25,7 +25,7 @@ local function poll(pp, now)
           M.mark(); local sub, fl = d[6], d[5]
           if sub == 0xFD then M.ack(d[7])
           elseif sub == 0xFE then
-            M.ack(d[7]); local nm = M.ascii(d, 10, 16); if nm ~= "" then S.myName = nm end
+            M.ack(d[7]); S.authOn = bt(fl, 8); local nm = M.ascii(d, 10, 16); if nm ~= "" then S.myName = nm end
             local b = bt(fl, 1) and 26 or (bt(fl, 2) and 32 or 0)
             pp.hasElrs = b > 0; S.elrsUid = b > 0 and M.hex6(d, b) or ""
           elseif sub == 0xFF then
@@ -159,18 +159,17 @@ local function drawMain(pp, now, ov, LW)
     M.hdr(now, "PROFILE", pp.hasElrs and "PAIRED" or "UNPAIRED")
     lcd.drawText(2, 13, M.clip(S.myName, 14), BOLD); lcd.drawText(LW - 2, 14, pp.ch ~= "PIT" and pp.ch or "--", SML + RGT)
     lcd.drawText(2, 26, "ELRS UID", SML); lcd.drawText(2, 35, S.elrsUid ~= "" and S.elrsUid or "Not bound", SML)
-    M.softkeys(addBtn, "SIGN OUT", "out", "UNPAIR", "unp_ask")
+    M.softkeys(addBtn, S.authOn and "SIGN OUT" or "SWITCH", "out", not S.authOn and "UNPAIR", "unp_ask")
   else
-    M.hdr(now, "SETTINGS", (audEd ~= nil or mEd ~= nil) and "ROLL/ENT" or "PREFS")
-    local am = audEd ~= nil and audEd or (pp.audio or 2)
-    local aLbl, isEd = (am == 0 and "OFF") or (am == 1 and "BEEP") or "VOICE", audEd ~= nil
-    if addBtn("aud") or isEd then M.chev(2, 17) end
+    M.hdr(now, "SETTINGS", (audEd or mEd) and "ROLL/ENT" or "PREFS")
+    local am = audEd or pp.audio or 2
+    local aLbl = (am == 0 and "OFF") or (am == 1 and "BEEP") or "VOICE"
+    if addBtn("aud") or audEd then M.chev(2, 17) end
     lcd.drawText(6, 15, "Lap Audio", SML)
-    M.dotBox(LW - 44, 13, 42, 10, aLbl, isEd)
-    local me = mEd ~= nil
-    if addBtn("menu") or me then M.chev(2, 30) end
+    M.dotBox(LW - 44, 13, 42, 10, aLbl, audEd)
+    if addBtn("menu") or mEd then M.chev(2, 30) end
     lcd.drawText(6, 28, "Menu Style", SML)
-    M.dotBox(LW - 44, 26, 42, 10, me and (mEd == 1 and "LIST" or "CAR") or (S.mList and "LIST" or "CAR"), me)
+    M.dotBox(LW - 44, 26, 42, 10, (mEd == 1 or (not mEd and S.mList)) and "LIST" or "CAR", mEd)
   end
 end
 
@@ -207,7 +206,7 @@ return {
         if l then M.send(0x49, l[1], l[2], (l[4] and "Restored L" or "Scratched L") .. l[3]); lP = 0 end
       end
     elseif act == "leave" then if pp.onTrack then M.send(0x47, 0, 0, "Left Track") end
-    elseif act == "out" then M.send(0x41, 2, 2, "Signed Out"); nP = "BACK_TO_PROFILE"
+    elseif act == "out" then M.send(0x41, 2, 2, S.authOn and "Signed Out" or "Switched"); nP = "BACK_TO_PROFILE"
     elseif act == "unp_ask" then unCf, fI = true, 1
     elseif act == "unp_yes" then unCf = false; M.send(0x41, 2, 0, "Unpaired Radio"); nP = "BACK_TO_PROFILE"
     elseif act == "aud" then audEd = pp.audio or 2

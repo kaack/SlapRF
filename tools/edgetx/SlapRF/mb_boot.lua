@@ -36,7 +36,7 @@ end
 
 local function actE(a)
   local re, det = V[13], V[11]
-  if a == 1 and re then V[15] = { launch = re[1], canDirect = S.isDirector or (re[1] == "rd" or (re[1] == "pd")) }
+  if a == 1 and re then V[15] = { launch = re[1], canDirect = S.isDirector or re[1] == "rd" or re[1] == "pd" }
   elseif a == 2 and re then re[5], re[6], V[5] = "PAUSED", true, 2
   elseif a == 3 and re then re[5], re[6], re[3], re[7], V[5], V[4] = nil, nil, getTime(), nil, 1, 0; if re[2] == 1 then M.push(0, 2, 2, 0) end
   elseif a == 4 or a == 7 then V[13], V[3], V[5], V[4] = nil, 3, 1, 0
@@ -63,7 +63,7 @@ local function poll(t)
       if c == 0x2D and d and #d >= 4 and d[3] == 0x53 then
         if d[4] == 0x1C and #d >= 54 and bt(d[5], 0x80) then
           local f = d[5]; M.mark(); V[6] = true
-          S.isDirector, S.uidBound, V[7], S.mySlot = bt(f, 1), bt(f, 4), bt(f, 16), d[6]; M.ack(d[9])
+          S.isDirector, S.uidBound, V[7], S.mySlot, S.authOn = bt(f, 1), bt(f, 4), bt(f, 16), d[6], bt(f, 32); M.ack(d[9])
           if S.uidBound then S.elrsSynced = true; local n = M.ascii(d, 11, 8); if n ~= "" then S.myName = n end end
           if d[10] ~= V[8] then V[8], evC = d[10], {} end
           if d[19] > 0 then
@@ -180,7 +180,7 @@ local function ui(t)
     M.hdr(t, "PILOT PROFILE", "2/3"); lcd.drawRectangle(2, 13, w - 4, 34, SOLID)
     lcd.drawText(cx, 20, M.clip(S.myName ~= "" and S.myName or "Pilot", mc), BOLD + CENTER)
     lcd.drawText(cx, 32, "ELRS radio paired", SML + CENTER)
-    l1, a1, l2, a2 = "CONTINUE", 7, "NOT ME", 8
+    l1, a1, l2, a2 = "CONTINUE", 7, not S.authOn and "NOT ME", 8
   elseif S.isDirector then l1, a1, l2, a2 = dirUI(t, w, cx, ld)
   else
     local e = evC[0]; local h = V[7] and e ~= nil; local p = h and e[5]
@@ -209,12 +209,12 @@ return {
       S.mList = f and ssub(io.read(f, 1) or "", 1, 1) == "l" or false
       if f then io.close(f) end
     end
-    local t = getTime(); V[1], V[4], V[5], V[9], V[10], V[11], V[12], V[14], V[15], evC = t, 0, 1, 0, 0, nil, nil, nil, nil, {}
+    local t = getTime(); V[1], V[2], V[3], V[4], V[5], V[9], V[10], V[11], V[12], V[13], V[14], V[15], evC = t, false, 2, 0, 1, 0, 0, nil, nil, nil, nil, nil, {}
     if o and o.savedTarget then
       V[2], S.hasConn, V[6], S.lastBp, S.bpWs, V[13] = true, false, false, 0, 0, { o.savedTarget, 1, t }
-    elseif o and o.skipSplash then V[2], V[13], V[3] = true, nil, o.step or 3
-    elseif o and o.splashDone then V[2], V[13], V[3], S.hasConn, V[15] = true, nil, 2, false, W_PG
-    else V[2], V[13], V[3], S.hasConn = false, nil, 2, false end
+    elseif o and o.skipSplash then V[2], V[3] = true, o.step or 3
+    elseif o and o.splashDone then V[2], S.hasConn, V[15] = true, false, W_PG
+    else S.hasConn = false end
   end,
   run = function(e)
     if e == nil then return 2 end

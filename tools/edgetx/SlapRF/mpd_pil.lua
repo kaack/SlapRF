@@ -42,7 +42,7 @@ local function poll(pd, now)
           end
         elseif pg == 0x15 and (d[6] or 0) == 0xFE and #d >= 37 then
           M.mark(); M.ack(d[7] or 0); local nm = M.ascii(d, 10, 16, "---"); if nm ~= "---" then S.myName = nm end
-          local flB = d[5] or 0; local b = bit32.btest(flB, 0x01) and 26 or (bit32.btest(flB, 0x02) and 32 or 0)
+          local flB = d[5] or 0; S.authOn = bit32.btest(flB, 8); local b = bit32.btest(flB, 0x01) and 26 or (bit32.btest(flB, 0x02) and 32 or 0)
           S.hasElrs = b > 0; S.elrsUid = b > 0 and M.hex6(d, b) or ""
         else M.commonPkt(pg, d, function() nextPg = "BACK_TO_PROFILE" end) end
       end
@@ -109,8 +109,8 @@ local function drawUI(pd, now)
     M.hdr(now, "PROFILE", (S.hasElrs or S.mySlot > 0) and "PAIRED" or "UNPAIRED")
     lcd.drawText(2, 13, M.clip(S.myName ~= "" and S.myName or "Director", 14), BOLD)
     lcd.drawText(2, 26, "ELRS UID", SML); lcd.drawText(2, 35, S.elrsUid ~= "" and S.elrsUid or "Auto-bound on claim", SML)
-    M.softkeys(addBtn, "SIGN OUT", function() M.toast("Signed Out", 120); nextPg = "BACK_TO_PROFILE" end,
-      "UNPAIR", function() unpairConf = true; focusIdx = 1 end)
+    M.softkeys(addBtn, S.authOn and "SIGN OUT" or "SWITCH", function() M.toast(S.authOn and "Signed Out" or "Switched", 120); nextPg = "BACK_TO_PROFILE" end,
+      not S.authOn and "UNPAIR", function() unpairConf = true; focusIdx = 1 end)
   end
   M.drawModal(modal)
   if ov and not modal then

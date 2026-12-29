@@ -732,7 +732,7 @@ func TestEdgeTX_RacePilotStatesAndSignOut(t *testing.T) {
 		return strings.Contains(strings.Join(rh.ScreenLines("A"), "\n"), "9A:12:C0:77:41:E2")
 	})
 	rh.Tap("A", "PROFILE_SIGNOUT")
-	rh.WaitForText("A", "FORFEIT & SIGN OUT?")
+	rh.WaitForText("A", "FORFEIT & SWITCH?")
 	rh.MilestoneScreenshot("j7-06-pilot-forfeit-dnc-modal")
 	rh.Tap("A", "FORFEIT (DNC)")
 	rh.WaitForText("A", "Choose pilot profile (2/3)")

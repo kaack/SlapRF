@@ -790,6 +790,7 @@ local function parseMainPage(d)
   if (d[6] or 0) == 0xFE then
     local fl = d[5] or 0
     handleAck(d[7] or 0)
+    me.authOn = bit32.btest(fl, 0x08)
     local nm = readAscii(d, 10, 16)
     if nm ~= "---" then me.name = nm end
     if bit32.btest(fl, 0x01) then
@@ -2450,7 +2451,7 @@ local function drawColorUI(now)
   if tab == 4 then
     local uidStr = (me.elrsGogglesUid and me.elrsGogglesUid ~= "") and me.elrsGogglesUid or ((me.elrsRadioUid and me.elrsRadioUid ~= "") and me.elrsRadioUid or "")
     _P.drawProfile({
-      title = "Pilot Profile", paired = (uidStr ~= "" or (me.slot or 0) > 0), uid = uidStr,
+      title = "Pilot Profile", paired = (uidStr ~= "" or (me.slot or 0) > 0), uid = uidStr, authOn = me.authOn,
       name = clipStr(me.name, 18), ch = me.ch,
       buttons = buttons, getFocus = function() return focusIdx end, setFocus = function(v) focusIdx = v end,
       drawBox = drawBox, drawPill = drawPill, onBack = goBack,
@@ -2459,10 +2460,10 @@ local function drawColorUI(now)
       onSignOut = function()
         me.switchingPilot = false; me.identityConfirmed = false; me.sessConfirmed = false
         tab = 0; wizMode = false; claimMode = false; focusIdx = 0
-        sendCmd(CMD_PILOT_UNBIND, 2, 2, "Signed Out")
+        sendCmd(CMD_PILOT_UNBIND, 2, 2, me.authOn and "Signed Out" or "Switched")
         lastPollTick = 0
       end,
-      onUnpair = function() unpairConfirm = true; focusIdx = 0; uiDirty = true end,
+      onUnpair = function() if not me.authOn then unpairConfirm = true; focusIdx = 0; uiDirty = true end end,
       C = { SURF=C_SURF, SURF2=C_SURF2, BORDER=C_BORDER, TEXT=C_TEXT, TEXT2=C_TEXT2, MUTED=C_MUTED, ACCENT=C_ACCENT, GOOD=C_GOOD, GOOD_BG=C_GOOD_BG, GOOD_BORD=C_GOOD_BORD, BAD=C_BAD, CH_FG=C_SEM.revFg, CH_BG=C_SEM.revBg, CH_BD=C_SEM.revBd },
     })
 

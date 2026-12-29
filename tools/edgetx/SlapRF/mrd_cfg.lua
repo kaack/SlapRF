@@ -62,7 +62,7 @@ local function poll(rd, now)
         if pg == 0x15 and d[6] == 0xFE and #d >= 37 then
           M.mark(); M.ack(d[7]); local nm = M.ascii(d, 10, 16, "---"); if nm ~= "---" then S.myName = nm end
           local b = bt(d[5], 1) and 26 or (bt(d[5], 2) and 32 or 0)
-          S.hasElrs, S.elrsUid = b > 0, b > 0 and M.hex6(d, b) or ""
+          S.authOn, S.hasElrs, S.elrsUid = bt(d[5], 8), b > 0, b > 0 and M.hex6(d, b) or ""
         elseif pg == 0x19 and #d >= 54 and d[6] ~= 0xFC then
           M.mark(); rd.stSeen, rd.statCnt = true, mn(4, d[5])
           local rc, nt, sN = d[6], d[10], rd.sNm
@@ -100,7 +100,7 @@ local function poll(rd, now)
 end
 
 local function exA(a)
-  if a == "out" then M.toast("Signed Out", 120); nP = "BACK_TO_PROFILE"
+  if a == "out" then M.toast(S.authOn and "Signed Out" or "Switched", 120); nP = "BACK_TO_PROFILE"
   elseif a == "unp_ask" then uC, fI = true, 1
   elseif a == "unp_yes" then uC, S.mySlot, S.myName = false, 0, ""; M.send(0x41, 1, 0, "Unpaired Radio", nil, false, true); nP = "BACK_TO_PROFILE"
   elseif a == "cancel" then uC, S.err, fI = false, nil, 1
@@ -161,7 +161,7 @@ local function drawUI(rd, now)
     lcd.drawText(2, 12, M.clip(S.myName ~= "" and S.myName or "Director", 14), BOLD)
     lcd.drawText(LW - 2, 13, (S.myCh and S.myCh ~= "" and S.myCh ~= "PIT") and S.myCh or "--", SML + RGT)
     lcd.drawText(2, 25, "ELRS UID", SML); lcd.drawText(2, 34, (S.elrsUid and S.elrsUid ~= "") and S.elrsUid or "Auto-bound on claim", SML)
-    M.softkeys(addB, "SIGN OUT", "out", "UNPAIR", "unp_ask")
+    M.softkeys(addB, S.authOn and "SIGN OUT" or "SWITCH", "out", not S.authOn and "UNPAIR", "unp_ask")
   elseif tab == 10 then
     M.hdr(now, "SETTINGS", swEd and (swEd.w == "menu" and "ROLL/ENT" or "FLIP SW") or "PREFS")
     local x, y = lSw()

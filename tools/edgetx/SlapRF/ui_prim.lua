@@ -1778,8 +1778,12 @@ function M.drawProfile(ctx)
   lcd.drawText(22, 124, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
 
   if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
-  ctx.addActionBtn(8, 180, 228, 56, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
-  ctx.addActionBtn(244, 180, 228, 56, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
+  if ctx.authOn then
+    ctx.addActionBtn(8, 180, 464, 56, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
+  else
+    ctx.addActionBtn(8, 180, 228, 56, "SWITCH", "swap", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
+    ctx.addActionBtn(244, 180, 228, 56, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
+  end
 end
 
 -- Non-interactive full-width bottom banner replacing action buttons while CH5 is ARMED.

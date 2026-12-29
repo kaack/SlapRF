@@ -49,7 +49,7 @@ end
 
 local function doOut(goClaim)
   dncConf = nil; local rp = ensureRP(); rp.hasRun = false
-  if goClaim then S.mySlot = 0; M.send(0x41, 3, 0, "Unpaired Radio") else M.send(0x41, 3, 2, "Signed Out") end
+  if goClaim then S.mySlot = 0; M.send(0x41, 3, 0, "Unpaired Radio") else M.send(0x41, 3, 2, S.authOn and "Signed Out" or "Switched") end
   nextPg = "BACK_TO_PROFILE"
 end
 
@@ -61,7 +61,7 @@ local function poll(rp, now)
         local pg = d[4]
         if pg == 0x15 and (d[6] or 0) == 0xFE and #d >= 37 then
           M.mark(); M.ack(d[7] or 0); local nm = M.ascii(d, 10, 16, "---"); if nm ~= "---" then S.myName = nm end
-          local flB = d[5] or 0
+          local flB = d[5] or 0; S.authOn = bit32.btest(flB, 8)
           rp.gUid = bit32.btest(flB, 0x01) and M.hex6(d, 26) or ""
           rp.rUid = bit32.btest(flB, 0x02) and M.hex6(d, 32) or ""
         else M.commonPkt(pg, d, function() nextPg = "BACK_TO_PROFILE" end) end
@@ -84,8 +84,8 @@ local function drawUI(rp, now)
     lcd.drawText(2, 26, "ELRS UID", SML)
     lcd.drawText(2, 35, rp.rUid ~= "" and rp.rUid or (rp.gUid ~= "" and rp.gUid or "Not bound"), SML)
     M.softkeys(addBtn,
-      "SIGN OUT", function() if rp.hasRun then dncConf = { goClaim = false }; focusIdx = 1 else doOut(false) end end,
-      "UNPAIR", function() unpairConf = true; focusIdx = 1 end)
+      S.authOn and "SIGN OUT" or "SWITCH", function() if rp.hasRun then dncConf = { goClaim = false }; focusIdx = 1 else doOut(false) end end,
+      not S.authOn and "UNPAIR", function() unpairConf = true; focusIdx = 1 end)
   else
     M.hdr(now, "SETTINGS", (audioEdit ~= nil or menuEdit ~= nil) and "ROLL/ENT" or "PREFS")
     local am = audioEdit ~= nil and audioEdit or rp.audio
@@ -107,7 +107,7 @@ local function drawUI(rp, now)
       drawBtn(mx + 4, my + 35, bw, 10, "CANCEL", function() unpairConf = false; focusIdx = 1 end)
       drawBtn(mx + 8 + bw, my + 35, bw, 10, "UNPAIR", function() unpairConf = false; if rp.hasRun then dncConf = { goClaim = true }; focusIdx = 1 else doOut(true) end end)
     elseif dncConf then
-      M.frame(mx, my, mw, mh, "FORFEIT & SIGN OUT?")
+      M.frame(mx, my, mw, mh, S.authOn and "FORFEIT & SIGN OUT?" or "FORFEIT & SWITCH?")
       lcd.drawText(mx + 4, my + 11, "Checkout forfeits", SML); lcd.drawText(mx + 4, my + 20, "your heats (DNC).", SML)
       drawBtn(mx + 4, my + 35, bw, 10, "CANCEL", function() dncConf = nil; focusIdx = 1 end)
       drawBtn(mx + 8 + bw, my + 35, bw, 10, "FORFEIT", function() doOut(dncConf.goClaim) end)

@@ -239,7 +239,7 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	}
 	rh.Enter("B")
 	rh.WaitForText("B", "PROFILE")
-	rh.WaitForFocusedMono("B", "SIGN OUT")
+	rh.WaitForFocusedMono("B", "SWITCH")
 	rh.WheelNext("B")
 	rh.WaitForFocusedMono("B", "UNPAIR")
 	rh.Enter("B")
@@ -252,8 +252,8 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	rh.Enter("B") // cancel unpair
 	rh.WaitForNoText("B", "UNPAIR RADIO?")
 
-	// Focus is back on Row 1 (SIGN OUT) -> press ENTER to sign out and verify practice checkout!
-	rh.WaitForFocusedMono("B", "SIGN OUT")
+	// Focus is back on Row 1 (SWITCH) -> press ENTER to switch out and verify practice checkout!
+	rh.WaitForFocusedMono("B", "SWITCH")
 	rh.Enter("B")
 	rh.WaitForText("B", "PILOT PROFILE")
 
