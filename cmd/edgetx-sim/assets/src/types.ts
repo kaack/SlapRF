@@ -60,6 +60,7 @@ export interface VMOptions {
   onApModeChanged?: (apActive: boolean) => void;
   onBackpackStateChanged?: (bp: { wifiConnected: boolean; elrsUidSynced: boolean; uidHex: string; phrase?: string }) => void;
   onRosterMaybeChanged?: () => void;
+  onServerArmedChanged?: (armed: boolean) => void;
   getModules?: () => Record<string, string>;
   onError?: (msg: string) => void;
 }
@@ -138,6 +139,7 @@ export interface VirtualEdgeTXHandsetVMInterface {
   loadScriptSource(scriptName: string, source: string, modules?: Record<string, string>): Promise<void>;
   dispatchEvent(evCode: number, touch?: Record<string, unknown> | null): void;
   setLinkOffline(off: boolean): void;
+  setCh5Armed(armed: boolean, sendBackend?: boolean): void;
   setBackpackApMode(on: boolean): void;
   setPaused(p: boolean): void;
   setSoundMuted(m: boolean): void;

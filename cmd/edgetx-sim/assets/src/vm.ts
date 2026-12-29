@@ -176,6 +176,9 @@ export class VirtualEdgeTXHandsetVM {
     this.onApModeChanged = opts.onApModeChanged || null;
     this.onBackpackStateChanged = opts.onBackpackStateChanged || null;
     this.onRosterMaybeChanged = opts.onRosterMaybeChanged || null;
+    this.onServerArmedChanged = opts.onServerArmedChanged || null;
+    this.pendingArmTarget = null;
+    this.hasServerArmedSync = false;
     this.bpWifiState = this.linkOffline || this.freshBoot ? 0 : 1; // 0=idle/joining, 1=connected, 2=ap_active, 3=auth_failed
     this.bpElrsUidSynced = Boolean(opts.elrsUidSynced);
     this.bpScanning = false;
@@ -570,6 +573,8 @@ export class VirtualEdgeTXHandsetVM {
   setUidHex(uid) {
     if (this.uidHex === uid) return;
     this.uidHex = uid;
+    this.pendingArmTarget = null;
+    this.hasServerArmedSync = false;
     this.bpApSsid = "SlapRF Link " + this.getBpMacSuffixHex();
     this.cachedServerFrame = null;
     this.lastSeenVtxSeq = -1;
@@ -2675,6 +2680,7 @@ export class VirtualEdgeTXHandsetVM {
 
   buildHeaders(extra) {
     const h = Object.assign({}, extra || {});
+    h["X-SlapRF-Client"] = "edgetx-sim-" + String(this.slotId || "A");
     if (this.uidHex) h["X-SlapRF-UID"] = this.uidHex;
     h["X-SlapRF-Host"] = this.getBpMdnsHost();
     if (this.bpAuthB64) h["Authorization"] = `Basic ${this.bpAuthB64}`;
@@ -2685,6 +2691,48 @@ export class VirtualEdgeTXHandsetVM {
       if (tgt) h["X-EdgeTX-Target"] = tgt;
     }
     return h;
+  }
+
+  applyServerArmedHeader(resp) {
+    if (!resp || !resp.headers || typeof resp.headers.get !== "function") return;
+    const armHdr = resp.headers.get("X-SlapRF-Armed");
+    if (armHdr !== "0" && armHdr !== "1") return;
+    this.hasServerArmedSync = true;
+    const srvArmed = armHdr === "1";
+    if (this.pendingArmTarget !== null) {
+      if (srvArmed === this.pendingArmTarget) {
+        this.pendingArmTarget = null;
+      } else {
+        return;
+      }
+    }
+    if (this.ch5Armed !== srvArmed) {
+      this.ch5Armed = srvArmed;
+      if (this.onServerArmedChanged) {
+        this.onServerArmedChanged(srvArmed);
+      }
+      this.scheduleImmediateStep();
+    }
+  }
+
+  setCh5Armed(armed, sendBackend = true) {
+    const next = Boolean(armed);
+    this.ch5Armed = next;
+    if (sendBackend && !this.linkOffline && !this.bpApActive) {
+      this.pendingArmTarget = next;
+      const seq = ((this.stats.framesTx || 0) % 250) + 1;
+      const pkt = new Uint8Array([0x53, 0x12, seq, 0x4c, next ? 1 : 0, 0]);
+      const prev = this.pendingActionPromise || Promise.resolve();
+      this.pendingActionPromise = prev
+        .catch(() => {})
+        .then(() => this.postActionFrame(pkt))
+        .finally(() => {
+          if (this.pendingArmTarget === next) {
+            this.pendingArmTarget = null;
+          }
+        });
+    }
+    this.scheduleImmediateStep();
   }
 
   async pollBackendFrame(force = false) {
@@ -2712,6 +2760,7 @@ export class VirtualEdgeTXHandsetVM {
         this.enqueueLocalLinkPacket();
       } else if (resp.ok) {
         this.bpServerAuthRequired = false;
+        this.applyServerArmedHeader(resp);
         const buf = new Uint8Array(await resp.arrayBuffer());
         if (epoch !== this.pollEpoch) return;
         this.enqueueCrsfDownlinkFromBFF(buf);
@@ -2755,6 +2804,7 @@ export class VirtualEdgeTXHandsetVM {
         this.enqueueLocalLinkPacket();
       } else if (resp.ok) {
         this.bpServerAuthRequired = false;
+        this.applyServerArmedHeader(resp);
         const buf = new Uint8Array(await resp.arrayBuffer());
         if (buf.length >= 2 && buf[0] === 0x53 && buf[1] >= 0x11 && buf[1] <= 0x1c && this.requestedPageId !== buf[1]) {
           this.requestedPageId = buf[1];

@@ -623,6 +623,7 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
       onStatsChanged: () => {},
       onHitboxesChanged: (hbs) => updateHitboxesDom("A", hbs),
       onLinkStateChanged: (isOff) => syncLinkVisuals(isOff),
+      onServerArmedChanged: (isArmed) => syncArmVisuals(isArmed),
     });
     slot.vm = vm;
     vm.attachCanvas(canvas);
@@ -674,10 +675,10 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
       else if (hw === "next_page") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_NEXT_PAGE);
       else if (hw === "prev_page") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV_PAGE);
       else if (hw === "arm") {
-        vm.ch5Armed = !vm.ch5Armed;
-        vm.screenUnlocked = !vm.ch5Armed;
-        syncArmVisuals(vm.ch5Armed);
-        vm.scheduleImmediateStep();
+        const nextArmed = !vm.ch5Armed;
+        vm.screenUnlocked = !nextArmed;
+        vm.setCh5Armed(nextArmed, true);
+        syncArmVisuals(nextArmed);
       } else if (hw === "link") {
         vm.setLinkOffline(!Boolean(vm.linkOffline));
         syncLinkVisuals(vm.linkOffline);
@@ -698,10 +699,10 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
     },
     setArmed: (armBool) => {
       if (!slot.vm) return;
-      slot.vm.ch5Armed = Boolean(armBool);
-      slot.vm.screenUnlocked = !slot.vm.ch5Armed;
-      syncArmVisuals(slot.vm.ch5Armed);
-      slot.vm.scheduleImmediateStep();
+      const nextArmed = Boolean(armBool);
+      slot.vm.screenUnlocked = !nextArmed;
+      slot.vm.setCh5Armed(nextArmed, true);
+      syncArmVisuals(nextArmed);
     },
     setOffline: (offBool) => {
       if (!slot.vm) return;

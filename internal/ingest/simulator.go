@@ -857,6 +857,58 @@ func (s *TrackSimulator) SetTrackWalker(active bool) {
 	}
 }
 
+// SetPilotArmed synchronizes a simulated drone's singleton armed flight state with an explicit
+// radio or SlapRF Fly arm/disarm toggle (`CMD 0x4C`) without teleporting an already-airborne
+// drone back behind Gate 1.
+func (s *TrackSimulator) SetPilotArmed(slotIndex int, armed bool) {
+	if slotIndex <= 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, gates, _, _, _ := s.engine.StateSnapshot()
+	mode := s.engine.OperatingMode()
+	for i := range s.pilotStates {
+		ps := &s.pilotStates[i]
+		if ps.slotIndex != slotIndex {
+			continue
+		}
+		if armed {
+			wasAirborne := ps.status == domain.SimStatusFlying || ps.status == domain.SimStatusAvoiding
+			ps.pausedByUser = false
+			ps.wantPitAtFinish = false
+			ps.stateTimerSec = 0
+			if ps.activePackIdx < 0 || ps.batteryPct <= 5.0 {
+				ps.plugInReadyOrBestPack()
+				if ps.activePackIdx < 0 || ps.batteryPct <= 5.0 {
+					ps.packPct = [3]float64{100.0, 100.0, 100.0}
+					ps.activePackIdx = 0
+					ps.batteryPct = 100.0
+				}
+			}
+			if !wasAirborne {
+				ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0)
+			}
+			if s.trackWalkerActive {
+				ps.status = domain.SimStatusAvoiding
+				ps.altitudeMeters = 14.0
+			} else {
+				ps.status = domain.SimStatusFlying
+				ps.altitudeMeters = 1.25
+			}
+			ps.currentSpeedMps = ps.baseSpeedMps
+		} else {
+			ps.currentSpeedMps = 0
+			ps.altitudeMeters = 0
+			if mode == domain.ModeRace {
+				ps.pausedByUser = true
+				ps.status = domain.SimStatusPaused
+			}
+		}
+		return
+	}
+}
+
 // TriggerPilotAction executes an interactive pilot simulation command from the Sim tab:
 // "crash", "recover", "walk-recover", "pit", "launch", "pause", or "resume".
 func (s *TrackSimulator) TriggerPilotAction(slotIndex int, action string) {
@@ -1699,14 +1751,14 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 		}
 		if !heatIsLive && inp.Mode != domain.ModeRace && inp.RadioOnlineBySlot[slotIdx] {
 			if !inp.RadioArmedBySlot[slotIdx] {
-				// Pilot is actively connected on an EdgeTX Practice Pilot radio with CH5 disarmed:
-				// hold their simulated quad on the pad so no laps record until CH5 is armed.
+				// Pilot is actively connected on an EdgeTX Practice Pilot radio or SlapRF Fly with quad disarmed:
+				// hold their simulated quad in place with VTX at pit/noise floor until armed.
 				ps.currentSpeedMps = 0
 				ps.altitudeMeters = 0
-				ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0)
 				continue
 			}
 			if ps.status != domain.SimStatusFlying || ps.altitudeMeters <= 0.1 || ps.activePackIdx < 0 || ps.batteryPct <= 5.0 {
+				wasAirborne := ps.status == domain.SimStatusFlying || ps.status == domain.SimStatusAvoiding
 				ps.status = domain.SimStatusFlying
 				if ps.activePackIdx < 0 || ps.batteryPct <= 5.0 {
 					ps.packPct = [3]float64{100.0, 100.0, 100.0}
@@ -1717,7 +1769,9 @@ func (s *TrackSimulator) stepCollectUsb(dtSec float64) ([]byte, func([]byte)) {
 				ps.stateTimerSec = 0
 				ps.altitudeMeters = 1.25
 				ps.currentSpeedMps = ps.baseSpeedMps
-				ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0)
+				if !wasAirborne {
+					ps.trackPosMeters = s.posBeforeStartMeters(gates, 14.0)
+				}
 			}
 		}
 

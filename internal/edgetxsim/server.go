@@ -184,7 +184,7 @@ func proxyToSlapRF(w http.ResponseWriter, r *http.Request, client *http.Client, 
 		return
 	}
 
-	for _, hdr := range []string{"Accept", "Content-Type", "X-SlapRF-UID", "X-SlapRF-Host", "Authorization"} {
+	for _, hdr := range []string{"Accept", "Content-Type", "X-SlapRF-UID", "X-SlapRF-Client", "X-SlapRF-Host", "Authorization"} {
 		if v := r.Header.Get(hdr); v != "" {
 			req.Header.Set(hdr, v)
 		}
@@ -203,7 +203,7 @@ func proxyToSlapRF(w http.ResponseWriter, r *http.Request, client *http.Client, 
 	}
 	defer resp.Body.Close()
 
-	for _, hdr := range []string{"Content-Type", "X-SlapRF-Page", "X-SlapRF-Mode"} {
+	for _, hdr := range []string{"Content-Type", "X-SlapRF-Page", "X-SlapRF-Mode", "X-SlapRF-Sim", "X-SlapRF-Armed"} {
 		if v := resp.Header.Get(hdr); v != "" {
 			w.Header().Set(hdr, v)
 		}

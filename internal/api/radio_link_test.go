@@ -510,4 +510,159 @@ func TestRadioLinkFlyCompanionCoexistsWithPhysicalRadio(t *testing.T) {
 	}
 }
 
+func TestRadioSingletonDroneArmSyncAcrossFlyAndEdgeTXSim(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	sim.SetRunning(true)
+	srv := api.NewServer(simEng, sim, laprf.NewServer(simEng), simEng)
+	h := srv.Handler()
+
+	const uid = "44F381E29B0D"
+	const slot = 4
+
+	// Pair Pilot #4 (BigRamon) to UID.
+	claimReq := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1A&o=0", bytes.NewReader([]byte{'S', 0x12, 1, 0x40, slot, 2}))
+	claimReq.RemoteAddr = "192.168.1.88:60100"
+	claimReq.Header.Set("X-SlapRF-UID", uid)
+	claimReq.Header.Set("X-SlapRF-Client", "fly-phone1")
+	claimRec := httptest.NewRecorder()
+	h.ServeHTTP(claimRec, claimReq)
+	if claimRec.Code != http.StatusOK {
+		t.Fatalf("claim failed: %d", claimRec.Code)
+	}
+
+	// Start disarmed via Fly CMD 0x4C (arg0=0) so pilot is online & disarmed on the pad.
+	disarmInit := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=4", bytes.NewReader([]byte{'S', 0x12, 2, 0x4C, 0, 0}))
+	disarmInit.RemoteAddr = "192.168.1.88:60100"
+	disarmInit.Header.Set("X-SlapRF-UID", uid)
+	disarmInit.Header.Set("X-SlapRF-Client", "fly-phone1")
+	disarmInitRec := httptest.NewRecorder()
+	h.ServeHTTP(disarmInitRec, disarmInit)
+	if disarmInitRec.Header().Get("X-SlapRF-Armed") != "0" || simEng.IsPilotRadioArmed(slot) {
+		t.Fatalf("expected initial disarmed state, header=%q armed=%v", disarmInitRec.Header().Get("X-SlapRF-Armed"), simEng.IsPilotRadioArmed(slot))
+	}
+
+	// 1. Arm from Phone (SlapRF Fly logo tap -> CMD 0x4C, arg0=1).
+	flyArm := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=4", bytes.NewReader([]byte{'S', 0x12, 3, 0x4C, 1, 0}))
+	flyArm.RemoteAddr = "192.168.1.88:60100"
+	flyArm.Header.Set("X-SlapRF-UID", uid)
+	flyArm.Header.Set("X-SlapRF-Client", "fly-phone1")
+	flyArmRec := httptest.NewRecorder()
+	h.ServeHTTP(flyArmRec, flyArm)
+	if flyArmRec.Code != http.StatusOK || flyArmRec.Header().Get("X-SlapRF-Armed") != "1" || !simEng.IsPilotRadioArmed(slot) {
+		t.Fatalf("expected Fly arm to set singleton armed=true, code=%d hdr=%q armed=%v",
+			flyArmRec.Code, flyArmRec.Header().Get("X-SlapRF-Armed"), simEng.IsPilotRadioArmed(slot))
+	}
+
+	// 2. Simultaneously, EdgeTX Sim Studio (`X-SlapRF-Client: edgetx-sim-A`) polls BOTH Step 3 onboarding
+	// (`p=0x1c&o=128`) and Practice Pilot (`p=0x15&o=4`) WITHOUT bit 0x20 set (e.g. before syncing or with UNLOCK on).
+	// Neither passive poll may disarm the singleton drone, and both must return `X-SlapRF-Armed: 1`!
+	for _, path := range []string{
+		"/v1/radio/frame?p=0x1c&o=128",
+		"/v1/radio/frame?p=0x15&o=4",
+		"/v1/radio/frame?p=0x15&o=254",
+	} {
+		etxPoll := httptest.NewRequest(http.MethodGet, path, nil)
+		etxPoll.RemoteAddr = "127.0.0.1:54100"
+		etxPoll.Header.Set("X-SlapRF-UID", uid)
+		etxPoll.Header.Set("X-SlapRF-Client", "edgetx-sim-A")
+		etxRec := httptest.NewRecorder()
+		h.ServeHTTP(etxRec, etxPoll)
+		if etxRec.Code != http.StatusOK {
+			t.Fatalf("GET %s failed: %d", path, etxRec.Code)
+		}
+		if etxRec.Header().Get("X-SlapRF-Armed") != "1" || !simEng.IsPilotRadioArmed(slot) {
+			t.Fatalf("passive edgetx-sim poll %s clobbered singleton armed state: hdr=%q armed=%v",
+				path, etxRec.Header().Get("X-SlapRF-Armed"), simEng.IsPilotRadioArmed(slot))
+		}
+	}
+
+	// Even a physical EdgeTX radio (no X-SlapRF-Client) polling boot wizard `0x1C` (`o=0x80`) or profile `0x15` (`o=0xFE`)
+	// must NOT clear an armed pilot's state because those pages do not carry ARMED_OFFSET_BIT.
+	for _, path := range []string{
+		"/v1/radio/frame?p=0x1c&o=128",
+		"/v1/radio/frame?p=0x1a&o=128",
+		"/v1/radio/frame?p=0x15&o=254",
+	} {
+		physBootPoll := httptest.NewRequest(http.MethodGet, path, nil)
+		physBootPoll.RemoteAddr = "192.168.1.45:51000"
+		physBootPoll.Header.Set("X-SlapRF-UID", uid)
+		physRec := httptest.NewRecorder()
+		h.ServeHTTP(physRec, physBootPoll)
+		if !simEng.IsPilotRadioArmed(slot) || physRec.Header().Get("X-SlapRF-Armed") != "1" {
+			t.Fatalf("physical non-arm-bit page %s clobbered armed state: hdr=%q armed=%v",
+				path, physRec.Header().Get("X-SlapRF-Armed"), simEng.IsPilotRadioArmed(slot))
+		}
+	}
+
+	// Verify simulated Pilot #4 is flying with non-zero speed.
+	findSimPilot := func() domain.SimPilotState {
+		for _, p := range sim.Snapshot().Pilots {
+			if p.SlotIndex == slot {
+				return p
+			}
+		}
+		t.Fatalf("sim pilot slot %d not found", slot)
+		return domain.SimPilotState{}
+	}
+	if p := findSimPilot(); p.SpeedMph <= 0.5 || p.Status != domain.SimStatusFlying {
+		t.Fatalf("expected simulated pilot #%d flying after Fly arm, got status=%s speed=%.2f", slot, p.Status, p.SpeedMph)
+	}
+
+	// 3. Disarm from EdgeTX Sim Studio (`Disarm` button -> CMD 0x4C, arg0=0).
+	etxDisarm := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=4", bytes.NewReader([]byte{'S', 0x12, 1, 0x4C, 0, 0}))
+	etxDisarm.RemoteAddr = "127.0.0.1:54100"
+	etxDisarm.Header.Set("X-SlapRF-UID", uid)
+	etxDisarm.Header.Set("X-SlapRF-Client", "edgetx-sim-A")
+	etxDisarmRec := httptest.NewRecorder()
+	h.ServeHTTP(etxDisarmRec, etxDisarm)
+	if etxDisarmRec.Code != http.StatusOK || etxDisarmRec.Header().Get("X-SlapRF-Armed") != "0" || simEng.IsPilotRadioArmed(slot) {
+		t.Fatalf("expected edgetx-sim disarm to clear singleton armed state, code=%d hdr=%q armed=%v",
+			etxDisarmRec.Code, etxDisarmRec.Header().Get("X-SlapRF-Armed"), simEng.IsPilotRadioArmed(slot))
+	}
+	disarmedProgress := findSimPilot().TrackProgress
+	if p := findSimPilot(); p.SpeedMph != 0 {
+		t.Fatalf("expected simulated pilot #%d speed=0 immediately after disarm, got %.2f", slot, p.SpeedMph)
+	}
+
+	// Phone (`SlapRF Fly`) polls and immediately sees `X-SlapRF-Armed: 0`.
+	flyPollAfterDisarm := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=4&cid=fly-phone1", nil)
+	flyPollAfterDisarm.RemoteAddr = "192.168.1.88:60100"
+	flyPollAfterDisarm.Header.Set("X-SlapRF-UID", uid)
+	flyDisarmObs := httptest.NewRecorder()
+	h.ServeHTTP(flyDisarmObs, flyPollAfterDisarm)
+	if flyDisarmObs.Header().Get("X-SlapRF-Armed") != "0" {
+		t.Fatalf("expected Fly poll to observe X-SlapRF-Armed=0 after edgetx-sim disarm, got %q",
+			flyDisarmObs.Header().Get("X-SlapRF-Armed"))
+	}
+
+	// 4. Re-arm from EdgeTX Sim Studio (`Arm` button -> CMD 0x4C, arg0=1): resumes from disarmedProgress without teleporting!
+	etxRearm := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=4", bytes.NewReader([]byte{'S', 0x12, 2, 0x4C, 1, 0}))
+	etxRearm.RemoteAddr = "127.0.0.1:54100"
+	etxRearm.Header.Set("X-SlapRF-UID", uid)
+	etxRearm.Header.Set("X-SlapRF-Client", "edgetx-sim-A")
+	etxRearmRec := httptest.NewRecorder()
+	h.ServeHTTP(etxRearmRec, etxRearm)
+	if etxRearmRec.Header().Get("X-SlapRF-Armed") != "1" || !simEng.IsPilotRadioArmed(slot) {
+		t.Fatalf("expected edgetx-sim re-arm to set singleton armed=true, hdr=%q armed=%v",
+			etxRearmRec.Header().Get("X-SlapRF-Armed"), simEng.IsPilotRadioArmed(slot))
+	}
+	rearmedPilot := findSimPilot()
+	if rearmedPilot.SpeedMph <= 0.5 || rearmedPilot.TrackProgress != disarmedProgress {
+		t.Fatalf("expected smooth resume from progress=%.5f without teleport, got progress=%.5f speed=%.2f",
+			disarmedProgress, rearmedPilot.TrackProgress, rearmedPilot.SpeedMph)
+	}
+
+	// Phone (`SlapRF Fly`) polls and immediately sees `X-SlapRF-Armed: 1`.
+	flyPollAfterRearm := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=4&cid=fly-phone1", nil)
+	flyPollAfterRearm.RemoteAddr = "192.168.1.88:60100"
+	flyPollAfterRearm.Header.Set("X-SlapRF-UID", uid)
+	flyRearmObs := httptest.NewRecorder()
+	h.ServeHTTP(flyRearmObs, flyPollAfterRearm)
+	if flyRearmObs.Header().Get("X-SlapRF-Armed") != "1" {
+		t.Fatalf("expected Fly poll to observe X-SlapRF-Armed=1 after edgetx-sim arm, got %q",
+			flyRearmObs.Header().Get("X-SlapRF-Armed"))
+	}
+}
+
 func radReqOr(r *http.Request) *http.Request { return r }

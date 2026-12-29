@@ -331,6 +331,14 @@ func (s *Server) handleSimPilotCustomAction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	s.simulator.TriggerPilotAction(slotIndex, body.Action)
+	if eng := s.activeEngine(); eng != nil && eng.IsPilotRadioOnline(slotIndex) {
+		switch body.Action {
+		case "launch", "resume", "refill-launch":
+			eng.SetPilotRadioHeartbeat(slotIndex, true)
+		case "pause", "break", "pit", "crash":
+			eng.SetPilotRadioHeartbeat(slotIndex, false)
+		}
+	}
 	s.logSimAction("Pilot", "Triggered pilot slot=%d action=%s", slotIndex, body.Action)
 	writeJSON(w, http.StatusOK, s.buildFullStateResponse())
 }

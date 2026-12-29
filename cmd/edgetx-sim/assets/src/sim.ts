@@ -302,7 +302,10 @@ function applySlotPatch(slot, patch, blVer) {
   }
   if (typeof patch.bindingPhrase === "string") slot.bindingPhrase = patch.bindingPhrase;
   if (patch.uidHex) slot.uidHex = String(patch.uidHex).replace(/[^0-9a-fA-F]/g, "").toUpperCase();
-  if (typeof patch.ch5Armed === "boolean") slot.ch5Armed = patch.ch5Armed;
+  if (typeof patch.ch5Armed === "boolean") {
+    slot.ch5Armed = patch.ch5Armed;
+    if (patch.ch5Armed) slot.manualArmOverride = true;
+  }
   if (typeof patch.freshBoot === "boolean") slot.freshBoot = patch.freshBoot;
   if (typeof patch.elrsUidSynced === "boolean") slot.elrsUidSynced = patch.elrsUidSynced;
 }
@@ -883,7 +886,7 @@ function renderHandsetCard(slot) {
                 <div class="etx-key-cluster">
                   <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate Quad Arm Switch">
                     <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
-                    <span>${armed ? "ARMED" : "SAFE"}</span>
+                    <span>${armed ? "Disarm" : "Arm"}</span>
                   </button>
                   <button type="button" class="etx-key ${slot.screenUnlocked ? "is-armed" : ""}" data-testid="etx-${slot.id}-unlock" data-hw="unlock" data-slot="${slot.id}" title="Override radio screen arm-lock while keeping the simulated drone armed" aria-label="Override Screen Arm Lock">
                     <span class="dot ${slot.screenUnlocked ? "is-live" : "is-hollow"}" style="${slot.screenUnlocked ? "--c:var(--good)" : ""}"></span>
@@ -1140,6 +1143,11 @@ function bootSlot(slotId) {
     },
     onRosterMaybeChanged: () => {
       void refreshRosterPilotsInPlace();
+    },
+    onServerArmedChanged: (armed) => {
+      slot.ch5Armed = Boolean(armed);
+      saveConfig();
+      syncSlotArmButtonDom(slot.id, slot.ch5Armed);
     },
     onApModeChanged: (apOn) => {
       const btn = document.querySelector(`[data-testid="etx-${slot.id}-bp-ap"]`);
@@ -1753,19 +1761,12 @@ document.addEventListener("click", async (ev) => {
     else if (hw === "next_page") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_NEXT_PAGE);
     else if (hw === "prev_page") vm.pushEvent(EDGETX_EVENTS.VIRTUAL_PREV_PAGE);
     else if (hw === "arm") {
-      vm.ch5Armed = !vm.ch5Armed;
-      slot.ch5Armed = vm.ch5Armed;
+      const nextArmed = !vm.ch5Armed;
+      slot.manualArmOverride = true;
+      slot.ch5Armed = nextArmed;
+      vm.setCh5Armed(nextArmed, true);
       saveConfig();
-      hwBtn.classList.toggle("is-armed", vm.ch5Armed);
-      const labelSpan = hwBtn.querySelector("span:last-child");
-      const btnDot = hwBtn.querySelector(".dot");
-      if (labelSpan) labelSpan.textContent = vm.ch5Armed ? "ARMED" : "SAFE";
-      if (btnDot) {
-        btnDot.classList.toggle("is-live", vm.ch5Armed);
-        btnDot.classList.toggle("is-hollow", !vm.ch5Armed);
-        btnDot.setAttribute("style", vm.ch5Armed ? "--c:var(--warn)" : "");
-      }
-      vm.scheduleImmediateStep();
+      syncSlotArmButtonDom(slotId, nextArmed);
     } else if (hw === "unlock") {
       vm.screenUnlocked = !Boolean(vm.screenUnlocked);
       slot.screenUnlocked = vm.screenUnlocked;
@@ -2019,6 +2020,7 @@ document.addEventListener("change", (ev) => {
       slot.bindingPhrase = lookupKnownPhraseForUid(slot.uidHex);
       slot.selectedPilotSlot = undefined;
       slot.phraseEditing = false;
+      slot.manualArmOverride = false;
       slot.vm?.setUidHex(slot.uidHex);
       saveConfig();
       renderStudio();
@@ -2090,6 +2092,8 @@ function applySelectedPilotToSlot(slotId: SlotId, rawVal: string): void {
   const slot = state.slots[slotId];
   if (!slot) return;
   slot.phraseEditing = false;
+  slot.manualArmOverride = false;
+  slot.ch5Armed = false;
 
   if (!rawVal) {
     // Switch to a clean unpaired/custom phrase so user can pair or edit freely
@@ -2337,7 +2341,7 @@ function syncSlotArmButtonDom(slotId: string, armed: boolean) {
   hwBtn.classList.toggle("is-armed", armed);
   const labelSpan = hwBtn.querySelector("span:last-child");
   const btnDot = hwBtn.querySelector(".dot");
-  if (labelSpan) labelSpan.textContent = armed ? "ARMED" : "SAFE";
+  if (labelSpan) labelSpan.textContent = armed ? "Disarm" : "Arm";
   if (btnDot) {
     btnDot.classList.toggle("is-live", armed);
     btnDot.classList.toggle("is-hollow", !armed);
@@ -2380,7 +2384,7 @@ function startSimArmSync() {
       for (const slotId of slotIds) {
         const slot = state.slots[slotId];
         const vm = slot?.vm;
-        if (!slot || !vm || slot.manualArmOverride) continue;
+        if (!slot || !vm || slot.manualArmOverride || (vm as any).hasServerArmedSync) continue;
         const normUid = String(slot.uidHex || "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
         if (normUid.length !== 12) continue;
         const pInfo = state.pilots.find((p) => {
@@ -2521,9 +2525,9 @@ function installE2EBridge(): void {
       slot.manualArmOverride = true;
       const next = Boolean(armed);
       slot.ch5Armed = next;
-      vm.ch5Armed = next;
       slot.screenUnlocked = !next;
       vm.screenUnlocked = !next;
+      vm.setCh5Armed(next, true);
       syncSlotArmButtonDom(slot.id, next);
       vm.stepFrame();
       return true;
@@ -2697,6 +2701,7 @@ async function wipeHandsetSlot(slotId: SlotId): Promise<void> {
         "Content-Type": "application/octet-stream",
         Accept: "application/octet-stream",
         "X-SlapRF-UID": uid,
+        "X-SlapRF-Client": "edgetx-sim-" + slotId,
       };
       if (targetHdr) headers["X-EdgeTX-Target"] = targetHdr;
       await simFetch("/v1/radio:frame", {

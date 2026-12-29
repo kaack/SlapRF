@@ -18,7 +18,12 @@ func TestNewHandlerServesScriptsBundleAndProxiesBFF(t *testing.T) {
 			if got := r.Header.Get("X-SlapRF-UID"); got != "44F381E29B0D" {
 				t.Errorf("expected X-SlapRF-UID forwarded, got %q", got)
 			}
+			if got := r.Header.Get("X-SlapRF-Client"); got != "" && got != "edgetx-sim-A" {
+				t.Errorf("unexpected X-SlapRF-Client %q", got)
+			}
 			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("X-SlapRF-Sim", "1")
+			w.Header().Set("X-SlapRF-Armed", "1")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte{'S', 0x1C, 0x01, 0x00})
 			return
@@ -71,13 +76,18 @@ func TestNewHandlerServesScriptsBundleAndProxiesBFF(t *testing.T) {
 		}
 	}
 
-	// 3. /v1/radio/frame proxies binary octet-stream + X-SlapRF-UID header.
+	// 3. /v1/radio/frame proxies binary octet-stream + X-SlapRF-UID/Client/Sim/Armed headers.
 	req := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x1c&o=0", nil)
 	req.Header.Set("X-SlapRF-UID", "44F381E29B0D")
+	req.Header.Set("X-SlapRF-Client", "edgetx-sim-A")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Body.Len() != 4 || rec.Body.Bytes()[1] != 0x1C {
 		t.Fatalf("unexpected proxied /v1/radio/frame response: status=%d len=%d", rec.Code, rec.Body.Len())
+	}
+	if rec.Header().Get("X-SlapRF-Sim") != "1" || rec.Header().Get("X-SlapRF-Armed") != "1" {
+		t.Fatalf("expected X-SlapRF-Sim=1 and X-SlapRF-Armed=1 forwarded, got sim=%q armed=%q",
+			rec.Header().Get("X-SlapRF-Sim"), rec.Header().Get("X-SlapRF-Armed"))
 	}
 
 	// 4. NormalizeTargetURL accepts bare IPs ("192.168.1.26"), host:port, and full URLs,

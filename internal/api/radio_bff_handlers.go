@@ -250,6 +250,23 @@ func normalizeRadioClientID(r *http.Request) (cid string, isFly bool) {
 	return cid, isFly
 }
 
+// isPassiveArmPollClientID reports whether cid identifies a software client (`SlapRF Fly` or
+// `edgetx-sim`) whose passive BFF frame polls must preserve the engine's singleton armed state
+// rather than overwriting it from offset bit 0x20. Explicit arm/disarm changes from these
+// clients arrive via `CMD 0x4C` (`PILOT_ARM_STATE`).
+func isPassiveArmPollClientID(cid string) bool {
+	if cid == "" {
+		return false
+	}
+	low := strings.ToLower(cid)
+	return low == "fly" ||
+		strings.HasPrefix(low, "fly-") ||
+		strings.HasPrefix(low, "fly_") ||
+		low == "edgetx-sim" ||
+		strings.HasPrefix(low, "edgetx-sim-") ||
+		strings.HasPrefix(low, "edgetx_sim")
+}
+
 func radioSessionClientKey(uid, cid string) string {
 	base := radioClientKey(uid)
 	if cid == "" {
@@ -377,9 +394,15 @@ func isRadioPageOffsetArmedBit(page, rawOffset uint8) bool {
 	if page < 0x11 || page > radioPageMax {
 		return false
 	}
-	// Page 0x1B (Marshal RSSI / Live Signals) never uses bit 0x20 as armedBit on any Color or Mono client;
-	// 0x20..0x3F selects Monochrome fine-marker Race RSSI and >= 0x80 selects Signals / Practice sub-pages.
-	if page == radioPageRaceMarshalRssi {
+	// Pages 0x1A (Claim UID), 0x1B (Marshal RSSI / Live Signals), 0x1C (Unified Boot & Event Selector),
+	// and 0x21 (Standings Names) never encode bit 0x20 as ARMED_OFFSET_BIT on any Color or Mono client.
+	switch page {
+	case radioPagePilotClaimUID, radioPageRaceMarshalRssi, radioPageDirSessions, radioPageStandingsNames:
+		return false
+	}
+	// Special high sub-page selectors (0xFC..0xFF such as 0xFE Profile/Splits/Heat Detail) already have
+	// bit 0x20 set as part of the selector value, never as ARMED_OFFSET_BIT.
+	if (rawOffset &^ radioHeartbeatOffBit) >= 0xFC {
 		return false
 	}
 	return true
@@ -467,9 +490,10 @@ func (s *Server) handleGetRadioFrame(w http.ResponseWriter, r *http.Request) {
 	}
 	if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
 		eng := s.activeEngine()
-		if isFly {
-			// Passive phone polls refresh pilot link liveness without overwriting a live EdgeTX CH5 arm switch.
-			if eng.IsPilotRadioArmed(mySlot) || (hasOff && isRadioPageOffsetArmedBit(page, rawOff)) {
+		if isFly || isPassiveArmPollClientID(cid) {
+			// Passive software client polls (SlapRF Fly & EdgeTX Sim) refresh pilot link liveness
+			// while preserving the singleton armed state set via CMD 0x4C or a physical radio CH5 switch.
+			if eng.IsPilotRadioOnline(mySlot) || eng.IsPilotRadioArmed(mySlot) || (hasOff && isRadioPageOffsetArmedBit(page, rawOff)) {
 				eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
 			}
 		} else if hasOff && isRadioPageOffsetArmedBit(page, rawOff) {
@@ -592,10 +616,17 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 				mask |= radioArmedOffBit
 				if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
 					eng := s.activeEngine()
-					if isFly {
+					if isFly || isPassiveArmPollClientID(cid) {
 						eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
 					} else {
 						eng.SetPilotRadioHeartbeat(mySlot, (arg1&radioArmedOffBit) != 0)
+					}
+				}
+			} else if (isFly || isPassiveArmPollClientID(cid)) && uid != "" {
+				if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
+					eng := s.activeEngine()
+					if eng.IsPilotRadioOnline(mySlot) || eng.IsPilotRadioArmed(mySlot) {
+						eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
 					}
 				}
 			}
@@ -753,14 +784,12 @@ func (s *Server) setRadioFrameMetaHeaders(w http.ResponseWriter, uid string) {
 	} else {
 		w.Header().Set("X-SlapRF-Sim", "0")
 	}
-	armed := false
 	if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
-		armed = s.activeEngine().IsPilotRadioArmed(mySlot)
-	}
-	if armed {
-		w.Header().Set("X-SlapRF-Armed", "1")
-	} else {
-		w.Header().Set("X-SlapRF-Armed", "0")
+		if s.activeEngine().IsPilotRadioArmed(mySlot) {
+			w.Header().Set("X-SlapRF-Armed", "1")
+		} else {
+			w.Header().Set("X-SlapRF-Armed", "0")
+		}
 	}
 }
 
@@ -2901,10 +2930,10 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 				raceActive := eng.OperatingMode() == domain.ModeRace && rs.Lifecycle == domain.LifecycleActive
 				if wantArmed {
 					if !raceActive || s.isSimRacePilotArmed(&rs, mySlot) {
-						s.simulator.TriggerPilotAction(mySlot, "launch")
+						s.simulator.SetPilotArmed(mySlot, true)
 					}
-				} else if raceActive {
-					s.simulator.TriggerPilotAction(mySlot, "pause")
+				} else {
+					s.simulator.SetPilotArmed(mySlot, false)
 				}
 			}
 		}
