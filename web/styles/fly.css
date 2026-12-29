@@ -1541,6 +1541,12 @@ button.fly-matrix-cell:hover {
   color: var(--text);
 }
 
+.fly-profile-uid-dec {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
 /* Shared Lists, Filter Bar, Settings Rows & Modals */
 .fly-filter-bar {
   display: flex;

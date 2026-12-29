@@ -1916,11 +1916,17 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(settingsCard.querySelector("[data-testid='fly-theme-light']")).toBeNull();
       expect(settingsCard.querySelector("[data-open-locale-pill]")).toBeNull();
 
-      // Profile tab (`Switch` + `Unpair`)
+      // Profile tab (`Switch` + `Unpair`) + both MAC colon-hex and comma-separated decimal UID formats
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
       assertAllBigButtonsHaveIcons(root, "Profile tab (Switch + Unpair)");
+      expect(root.querySelector("[data-testid='fly-profile-uid']")?.textContent).toBe(
+        "44:F3:81:E2:9B:0D"
+      );
+      expect(root.querySelector("[data-testid='fly-profile-uid-dec']")?.textContent).toBe(
+        "68,243,129,226,155,13"
+      );
     } finally {
       app.destroy();
     }

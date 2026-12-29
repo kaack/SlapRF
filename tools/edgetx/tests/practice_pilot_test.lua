@@ -524,3 +524,38 @@ test("Monochrome Carousel partial telemetry on S.rd and S.pd never causes nil co
   assertContains(drawnPD, "00:00", "mpd_run must render clock 00:00 cleanly after m_car partial 0x13 hydration, got: " .. jPD)
   assertContains(drawnPD, "CLEAR", "mpd_run must render CLEAR softkey cleanly after m_car partial 0x13 hydration, got: " .. jPD)
 end)
+
+test("Color Lua drawProfile renders decimal comma-separated UID below colon-hex UID", function()
+  assertEq(prim.uidHexToDecCsv("44:F3:81:E2:9B:0D"), "68,243,129,226,155,13", "uidHexToDecCsv colon hex")
+  assertEq(prim.uidHexToDecCsv("00:2F:6E:73:01:1E"), "0,47,110,115,1,30", "uidHexToDecCsv leading zero")
+  assertEq(prim.uidHexToDecCsv(""), "", "uidHexToDecCsv empty")
+
+  local btns = {}
+  local foc = 0
+  local drawn = captureDrawText(function()
+    prim.drawProfile({
+      title = "Pilot Profile",
+      paired = true,
+      uid = "44:F3:81:E2:9B:0D",
+      name = "OneEyeFPV",
+      ch = "R8",
+      buttons = btns,
+      getFocus = function() return foc end,
+      setFocus = function(v) foc = v end,
+      drawBox = function() end,
+      drawPill = function() end,
+      addBackBtn = function() btns[#btns + 1] = {} end,
+      addActionBtn = function() btns[#btns + 1] = {} end,
+      onBack = function() end,
+      onSignOut = function() end,
+      onUnpair = function() end,
+      C = {
+        SURF = 0, SURF2 = 0, BORDER = 0, TEXT = 0, TEXT2 = 0, MUTED = 0,
+        ACCENT = 0, GOOD = 0, GOOD_BG = 0, GOOD_BORD = 0, BAD = 0,
+        CH_FG = 0, CH_BG = 0, CH_BD = 0,
+      },
+    })
+  end)
+  assertContains(drawn, "44:F3:81:E2:9B:0D", "colon-hex UID rendered")
+  assertContains(drawn, "68,243,129,226,155,13", "decimal CSV UID rendered below colon-hex UID")
+end)

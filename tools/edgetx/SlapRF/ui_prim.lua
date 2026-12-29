@@ -1757,6 +1757,20 @@ function M.addLapAudioBtn(buttons, focusIdx, x, y, C, onToggle)
   return idx
 end
 
+function M.uidHexToDecCsv(uidStr)
+  if type(uidStr) ~= "string" or uidStr == "" then return "" end
+  local hex = string.gsub(uidStr, "[^0-9A-Fa-f]", "")
+  if #hex ~= 12 then return "" end
+  local parts = {}
+  for i = 1, 6 do
+    local pos = (i - 1) * 2 + 1
+    local b = tonumber(string.sub(hex, pos, pos + 1), 16)
+    if not b then return "" end
+    parts[i] = tostring(b)
+  end
+  return table.concat(parts, ",")
+end
+
 function M.drawProfile(ctx)
   local C = ctx.C
   local btns = ctx.buttons
@@ -1765,6 +1779,7 @@ function M.drawProfile(ctx)
   lcd.drawText(50, M.vcenter(0, 36, FH_STD), ctx.title or "Profile", C.TEXT + BOLD)
   local paired = ctx.paired ~= false
   local uidStr = ctx.uid or ""
+  local decCsv = M.uidHexToDecCsv(uidStr)
   ctx.drawPill(380, 6, 92, 24, paired and "PAIRED" or "UNPAIRED", paired and C.GOOD or C.TEXT2, paired and C.GOOD_BG or C.SURF2, paired and C.GOOD_BORD or C.BORDER, C.SURF)
 
   ctx.drawBox(8, 46, LCD_W - 16, 122, C.SURF, C.BORDER, 8)
@@ -1774,8 +1789,11 @@ function M.drawProfile(ctx)
     local hasCh = (ch ~= "--" and ch ~= "PIT")
     ctx.drawPill(382, 57, 78, 24, ch, hasCh and C.CH_FG or C.MUTED, hasCh and C.CH_BG or C.SURF2, hasCh and C.CH_BD or C.BORDER, C.SURF)
   end
-  lcd.drawText(22, 102, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
-  lcd.drawText(22, 124, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
+  lcd.drawText(22, 95, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
+  lcd.drawText(22, 114, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
+  if decCsv ~= "" then
+    lcd.drawText(22, 140, decCsv, C.TEXT2 + SMLSIZE)
+  end
 
   if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
   if ctx.authOn then

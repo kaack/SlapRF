@@ -1,5 +1,9 @@
 import { scanCustomSelects } from "../core/custom_select";
-import { formatElrsUidColon, parseOrDeriveElrsUid } from "../core/elrs_uid";
+import {
+  formatElrsUidColon,
+  formatElrsUidDecimalCsv,
+  parseOrDeriveElrsUid,
+} from "../core/elrs_uid";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { scanSettingsIntroCollapse } from "../core/settings_intro";
@@ -6165,6 +6169,7 @@ export class FlyApp {
       this.profileFrame?.radioUidHex ||
       this.uidHex;
     const uidDisplay = serverUid ? formatElrsUidColon(serverUid) : tx("Not paired");
+    const uidDecDisplay = serverUid ? formatElrsUidDecimalCsv(serverUid) : "";
 
     return `
       <div class="fly-panel-pair" data-testid="fly-profile-layout">
@@ -6183,6 +6188,15 @@ export class FlyApp {
                   uidDisplay
                 )}</span>
               </div>
+              ${
+                uidDecDisplay
+                  ? `<div class="fly-profile-uid-row">
+                      <span class="mono fly-profile-uid-dec" data-testid="fly-profile-uid-dec">${esc(
+                        uidDecDisplay
+                      )}</span>
+                    </div>`
+                  : ""
+              }
             </div>
           </div>
         </section>

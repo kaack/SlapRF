@@ -258,3 +258,15 @@ export function formatElrsUidColon(uid12: string | undefined | null): string {
   if (!norm || norm.length !== 12) return "";
   return `${norm.slice(0, 2)}:${norm.slice(2, 4)}:${norm.slice(4, 6)}:${norm.slice(6, 8)}:${norm.slice(8, 10)}:${norm.slice(10, 12)}`;
 }
+
+/** Formats a 12-char hex UID as comma-separated decimal bytes (`68,243,129,226,155,13`) for display. */
+export function formatElrsUidDecimalCsv(uid12: string | undefined | null): string {
+  if (!uid12) return "";
+  const norm = parseElrsUidHex(uid12);
+  if (!norm || norm.length !== 12) return "";
+  const parts: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    parts.push(parseInt(norm.slice(i * 2, i * 2 + 2), 16));
+  }
+  return parts.join(",");
+}
