@@ -751,6 +751,110 @@ func TestRadioBFFPracticeChNames12RacebandHalf1NotInterceptedByEventInfo(t *test
 	}
 }
 
+func TestRadioBFFStrictAuthLocksPilotIdentityToAssignedELRSUID(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	laprfSrv := laprf.NewServer(eng)
+	srv := api.NewServer(eng, sim, laprfSrv, eng)
+
+	authEnabled := true
+	srv.SetHooks(api.ServerHooks{
+		IsAuthEnabled: func() bool { return authEnabled },
+	})
+	mux := http.NewServeMux()
+	srv.RegisterRoutes(mux)
+
+	putJSON := func(method, path string, body map[string]any) {
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequest(method, path, bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code >= 300 {
+			t.Fatalf("%s %s = %d: %s", method, path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Pre-assign Pilot 1 via unified Goggles binding phrase ("apexonefpv") and leave Pilot 2 unpaired.
+	putJSON(http.MethodPut, "/v1/pilots/1", map[string]any{
+		"callsign":          "ApexOne",
+		"band":              1,
+		"channel":           4,
+		"elrsGogglesPhrase": "apexonefpv",
+		"enabled":           true,
+	})
+	putJSON(http.MethodPut, "/v1/pilots/2", map[string]any{
+		"callsign": "UnpairedBob",
+		"band":     1,
+		"channel":  2,
+		"enabled":  true,
+	})
+	putJSON(http.MethodPost, "/v1/practice/sessions", map[string]any{"name": "Locked Practice"})
+
+	var st struct {
+		Pilots []domain.PilotSlot `json:"pilots"`
+	}
+	stRec := reqJSON(t, mux, http.MethodGet, "/v1/state", nil)
+	_ = json.Unmarshal(stRec.Body.Bytes(), &st)
+	oneEyeUID := st.Pilots[0].ELRSGogglesUID
+	if len(oneEyeUID) != 12 {
+		t.Fatalf("expected 12-hex derived ELRS UID for OneEye, got %q", oneEyeUID)
+	}
+	unknownUID := "AABBCCDDEEFF"
+
+	// 1. Matched pre-assigned UID resolves immediately via unified Goggles UID on Page 0x1C (offset 0x80),
+	//    and sets authEnabled (0x20) + selfClaimLocked (0x40) flags + X-SlapRF-Auth: 1 header!
+	req1C := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x1C&o=128&cid=fly-auth", nil)
+	req1C.Header.Set("X-SlapRF-UID", oneEyeUID)
+	rec1C := httptest.NewRecorder()
+	mux.ServeHTTP(rec1C, req1C)
+	if rec1C.Header().Get("X-SlapRF-Auth") != "1" || rec1C.Header().Get("X-SlapRF-Self-Claim") != "0" {
+		t.Fatalf("expected X-SlapRF-Auth=1 and X-SlapRF-Self-Claim=0 headers, got auth=%q self=%q",
+			rec1C.Header().Get("X-SlapRF-Auth"), rec1C.Header().Get("X-SlapRF-Self-Claim"))
+	}
+	pkt1C := rec1C.Body.Bytes()
+	if (pkt1C[2]&0x04) == 0 || (pkt1C[2]&0x20) == 0 || (pkt1C[2]&0x40) == 0 || pkt1C[3] != 1 {
+		t.Fatalf("expected uidBound|authEnabled|selfClaimLocked and mySlot=1 on 0x1C, got flags=0x%02X slot=%d", pkt1C[2], pkt1C[3])
+	}
+
+	// 2. Profile sub-page 0xFE reports authEnabled (1<<3 = 0x08) and selfClaimLocked (1<<4 = 0x10).
+	reqProf := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=2&cid=fly-auth", nil)
+	reqProf.Header.Set("X-SlapRF-UID", oneEyeUID)
+	recProf := httptest.NewRecorder()
+	mux.ServeHTTP(recProf, reqProf)
+	pktProf := recProf.Body.Bytes()
+	if pktProf[3] != 0xFE || (pktProf[2]&0x18) != 0x18 {
+		t.Fatalf("expected 0xFE profile sub-page with authEnabled|selfClaimLocked bits 0x18, got marker=0x%02X flags=0x%02X", pktProf[3], pktProf[2])
+	}
+
+	// 3. Unknown UID cannot self-claim unpaired Pilot 2 (0x40) or self-create a new pilot (0x4A),
+	//    even if a crafted packet sets director role flags!
+	claimUnpaired := radioPostCmdBinary(t, mux, unknownUID, 1, 0x40, 2, 0x01)
+	if claimUnpaired[1] != 0x1E {
+		t.Fatalf("expected 0x1E AUTH LOCKED error when claiming unpaired slot with auth on, got page 0x%02X", claimUnpaired[1])
+	}
+	createCmd := append([]byte{'S', 0x12, 2, 0x4A, 0, 0x02}, []byte("SNEAKY")...)
+	reqCreate := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(createCmd))
+	reqCreate.Header.Set("Content-Type", "application/octet-stream")
+	reqCreate.Header.Set("X-SlapRF-UID", unknownUID)
+	recCreate := httptest.NewRecorder()
+	mux.ServeHTTP(recCreate, reqCreate)
+	if recCreate.Body.Bytes()[1] != 0x1E {
+		t.Fatalf("expected 0x1E AUTH LOCKED error when creating pilot with auth on, got page 0x%02X", recCreate.Body.Bytes()[1])
+	}
+
+	// 4. Attempting an unpair (0x41 with arg1=0) while Authentication is ON checks the pilot out
+	//    WITHOUT erasing the Director-assigned ELRS UID on Pilot 1!
+	_ = radioPostCmdBinary(t, mux, oneEyeUID, 3, 0x4E, 0, 0) // join practice
+	_ = radioPostCmdBinary(t, mux, oneEyeUID, 4, 0x41, 2, 0) // attempt unpair (arg1=0)
+	stAfter := reqJSON(t, mux, http.MethodGet, "/v1/state", nil)
+	_ = json.Unmarshal(stAfter.Body.Bytes(), &st)
+	if st.Pilots[0].ELRSGogglesUID != oneEyeUID {
+		t.Fatalf("expected Director-assigned ELRSGogglesUID %q preserved on sign-out when auth is ON, got %q",
+			oneEyeUID, st.Pilots[0].ELRSGogglesUID)
+	}
+}
+
 func itoaTest(v int) string {
 	if v == 0 {
 		return "0"

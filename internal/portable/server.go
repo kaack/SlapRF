@@ -722,6 +722,7 @@ func NewServer(cfg Config) *Server {
 	}
 
 	apiSrv.SetHooks(api.ServerHooks{
+		IsAuthEnabled: s.isAuthEnabled,
 		ELRSHubStatus: func() api.ELRSHubLiveStatus {
 			mode := domain.NormalizeTimingHardwareMode(realEngine.TimingHardwareMode())
 			if !domain.IsSlapRFMode(mode) {

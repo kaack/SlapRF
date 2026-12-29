@@ -99,6 +99,7 @@ type ServerHooks struct {
 	OnUIRPC            func(ctx context.Context, method string, params any, timeout time.Duration) (any, error)
 	ConnectedUIClients func() int
 	ELRSHubStatus      func() ELRSHubLiveStatus
+	IsAuthEnabled      func() bool
 }
 
 // StreamEnvelope wraps a typed real-time message sent to the TypeScript SPA

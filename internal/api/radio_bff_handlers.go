@@ -778,14 +778,36 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 	writeRadioBinaryOrHex(w, r, pkt)
 }
 
+func (s *Server) isRadioAuthEnabled() bool {
+	return s != nil && s.hooks.IsAuthEnabled != nil && s.hooks.IsAuthEnabled()
+}
+
+func (s *Server) isRadioPilotSelfClaimAllowed(eng *tracker.Engine) bool {
+	if s.isRadioAuthEnabled() {
+		return false
+	}
+	return eng != nil && eng.RadioLinkConfig().AllowPilotSelfClaim
+}
+
 func (s *Server) setRadioFrameMetaHeaders(w http.ResponseWriter, uid string) {
 	if s.simulator != nil && s.simulator.IsRunning() {
 		w.Header().Set("X-SlapRF-Sim", "1")
 	} else {
 		w.Header().Set("X-SlapRF-Sim", "0")
 	}
+	eng := s.activeEngine()
+	if s.isRadioAuthEnabled() {
+		w.Header().Set("X-SlapRF-Auth", "1")
+	} else {
+		w.Header().Set("X-SlapRF-Auth", "0")
+	}
+	if s.isRadioPilotSelfClaimAllowed(eng) {
+		w.Header().Set("X-SlapRF-Self-Claim", "1")
+	} else {
+		w.Header().Set("X-SlapRF-Self-Claim", "0")
+	}
 	if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
-		if s.activeEngine().IsPilotRadioArmed(mySlot) {
+		if eng.IsPilotRadioArmed(mySlot) {
 			w.Header().Set("X-SlapRF-Armed", "1")
 		} else {
 			w.Header().Set("X-SlapRF-Armed", "0")
@@ -828,11 +850,24 @@ func (s *Server) resolvePilotSlotByUID(uid string) int {
 	}
 	eng := s.activeEngine()
 	pilots := radioEnginePilots(eng)
+	authOn := s.isRadioAuthEnabled()
 
 	for _, p := range pilots {
 		if strings.EqualFold(strings.ReplaceAll(p.ELRSRadioUID, ":", ""), uid) {
 			return p.SlotIndex
 		}
+	}
+	if authOn {
+		// When main-app Authentication is enabled, a pre-assigned ELRS binding phrase stored in
+		// either `ELRSRadioUID` or `ELRSGogglesUID` (unified phrase mode in Pilots) authenticates
+		// the pilot directly, and unverified in-memory `radioUidToSlot` claims are ignored.
+		for _, p := range pilots {
+			if strings.TrimSpace(p.ELRSRadioUID) == "" &&
+				strings.EqualFold(strings.ReplaceAll(p.ELRSGogglesUID, ":", ""), uid) {
+				return p.SlotIndex
+			}
+		}
+		return 0
 	}
 
 	wsKey := s.radioWorkspaceUIDKey(uid)
@@ -2333,8 +2368,10 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 		roleArg := arg1 & 0x0F
 		isDirClaim := roleArg == 1 || curPage == radioPageDirSessions
 		if slot > 0 && uid != "" {
-			// If claiming an existing pilot who already has an ELRS UID configured, require matching radio UID or ELRS binding phrase!
-			if !isDirClaim {
+			authOn := s.isRadioAuthEnabled()
+			// If claiming an existing pilot who already has an ELRS UID configured (or whenever
+			// main-app Authentication is enabled), require matching radio UID or ELRS binding phrase!
+			if !isDirClaim || authOn {
 				var targetPilot *domain.PilotSlot
 				for _, dp := range radioEnginePilots(eng) {
 					if dp.SlotIndex == slot {
@@ -2363,10 +2400,16 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 							cmdErr.set(http.StatusForbidden, "PILOT LOCKED", "Claimed by another radio's ELRS UID")
 							break
 						}
-					} else if !eng.RadioLinkConfig().AllowPilotSelfClaim {
+					} else if authOn {
+						cmdErr.set(http.StatusForbidden, "AUTH LOCKED", "Ask Director to set your ELRS bind phrase")
+						break
+					} else if !s.isRadioPilotSelfClaimAllowed(eng) {
 						cmdErr.set(http.StatusForbidden, "CLAIM DISABLED", "Pair your radio UID in SlapRF first")
 						break
 					}
+				} else if authOn {
+					cmdErr.set(http.StatusForbidden, "AUTH LOCKED", "Ask Director to set your ELRS bind phrase")
+					break
 				}
 			}
 			eng.ClearRadioSignedOutByAdmin(uid)
@@ -2423,7 +2466,7 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 	case 0x41: // PILOT_UNBIND_UID / SIGN OUT (arg0: 1=director, 2=practice pilot, 3=race pilot, 0=auto; arg1 bit1 (0x02) = sign-out keeping ELRS UID bind; arg1 bit2 (0x04) = full radio factory wipe)
 		factoryWipe := (arg1 & 0x04) != 0
 		isDirUnbind := !factoryWipe && (arg0 == 1 || (arg1&0x01) != 0 || (arg0 == 0 && curPage == radioPageDirSessions))
-		keepElrsBind := !factoryWipe && (arg1&0x02) != 0
+		keepElrsBind := (!factoryWipe && (arg1&0x02) != 0) || s.isRadioAuthEnabled()
 		if uid != "" {
 			prevSlot := s.resolvePilotSlotByUID(uid)
 			ck := uid
@@ -2785,8 +2828,10 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 			cmdErr.set(http.StatusBadRequest, "EMPTY NAME", "Enter at least 1 character")
 			break
 		}
+		authOnCreate := s.isRadioAuthEnabled()
+		selfClaimCreate := s.isRadioPilotSelfClaimAllowed(eng)
 		pairOnlyCreate := (arg1 & 0x10) != 0
-		isDirCreate := (arg1 & 0x02) != 0
+		isDirCreate := (arg1&0x02) != 0 && !authOnCreate
 		targetSlot := 0
 		var existingPilot *domain.PilotSlot
 		for _, p := range radioEnginePilots(eng) {
@@ -2806,7 +2851,21 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 					cmdErr.set(http.StatusForbidden, "PILOT LOCKED", "Claimed by another radio's ELRS UID")
 					break
 				}
+			} else if !selfClaimCreate {
+				if authOnCreate {
+					cmdErr.set(http.StatusForbidden, "AUTH LOCKED", "Ask Director to set your ELRS bind phrase")
+				} else {
+					cmdErr.set(http.StatusForbidden, "CLAIM DISABLED", "Pair your radio UID in SlapRF first")
+				}
+				break
 			}
+		} else if !isDirCreate && !selfClaimCreate {
+			if authOnCreate {
+				cmdErr.set(http.StatusForbidden, "AUTH LOCKED", "Ask Director to set your ELRS bind phrase")
+			} else {
+				cmdErr.set(http.StatusForbidden, "CLAIM DISABLED", "Pair your radio UID in SlapRF first")
+			}
+			break
 		}
 		ckCreate := uid
 		if ckCreate == "" {
@@ -5745,11 +5804,19 @@ func (s *Server) encodePagePilotProfile(page uint8, mySlot int, ackSeq uint8) [R
 	pkt[5] = radioClampU8(mySlot)
 
 	eng := s.activeEngine()
+	var baseFlags uint8
+	if s.isRadioAuthEnabled() {
+		baseFlags |= 1 << 3 // Bit 3: Main-app Authentication enabled (strict pre-assigned ELRS bind phrase)
+	}
+	if !s.isRadioPilotSelfClaimAllowed(eng) {
+		baseFlags |= 1 << 4 // Bit 4: Pilot self-claim / self-create locked
+	}
+	pkt[2] = baseFlags
 	for _, dp := range radioEnginePilots(eng) {
 		if dp.SlotIndex == mySlot {
 			pkt[6] = ((uint8(dp.Band) & 0x07) << 4) | (dp.Channel & 0x0F)
 			radioPutFixedASCII(pkt[7:23], dp.Callsign)
-			var flags uint8
+			flags := baseFlags
 			if b, ok := parseELRSUIDBytes(dp.ELRSGogglesUID); ok {
 				flags |= 1 << 0
 				copy(pkt[23:29], b[:])
@@ -7606,12 +7673,19 @@ func (s *Server) encodePagePilotClaimUIDForSession(uid, sessionKey string, offse
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPagePilotClaimUID
 	eng := s.activeEngine()
+	selfClaimAllowed := s.isRadioPilotSelfClaimAllowed(eng)
 	var modeFlags uint8
 	if hasUID {
 		modeFlags |= 1 << 0
 	}
 	if eng.OperatingMode() == domain.ModePractice {
 		modeFlags |= 1 << 1
+	}
+	if s.isRadioAuthEnabled() {
+		modeFlags |= 1 << 3
+	}
+	if !selfClaimAllowed {
+		modeFlags |= 1 << 4
 	}
 	pkt[5] = modeFlags
 	pkt[6] = ackSeq
@@ -7663,6 +7737,10 @@ func (s *Server) encodePagePilotClaimUIDForSession(uid, sessionKey string, offse
 		rUID := normalizeRadioUIDHex(p.ELRSRadioUID)
 		isMine := normCaller != "" && (gUID == normCaller || rUID == normCaller)
 		if !isMine {
+			// When self-claim is locked (or Authentication is enabled), never list unpaired slots.
+			if !selfClaimAllowed {
+				continue
+			}
 			// Only return pilots whose UID matches this radio's UID or pilots with no UID yet.
 			if gUID != "" || rUID != "" || boundByOther[p.SlotIndex] {
 				continue
@@ -10011,6 +10089,12 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 	var flags uint8 = 0x80
 	if opRace {
 		flags |= 0x02
+	}
+	if s.isRadioAuthEnabled() {
+		flags |= 0x20
+	}
+	if !s.isRadioPilotSelfClaimAllowed(eng) {
+		flags |= 0x40
 	}
 
 	mySlot := s.resolvePilotSlotByUID(uid)
