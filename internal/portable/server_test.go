@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -1093,4 +1094,218 @@ func TestPilotChannelEditCancelsRacebandSurveyAndBlocksIdleRenewal(t *testing.T)
 	if len(snapRenew.Course) < 8 || snapRenew.Course[0].MHz != 5880 || snapRenew.Course[1].MHz != 0 {
 		t.Fatalf("expected course=[5880, 0, ...], got %+v", snapRenew.Course)
 	}
+}
+
+func TestRadioLinkLANSandboxingBasicAuthAndEnableCallback(t *testing.T) {
+	var (
+		cbMu   sync.Mutex
+		cbHist []bool
+	)
+	srv := portable.NewServer(portable.Config{
+		Version: "v0.6.0-fly-test",
+		DBPath:  filepath.Join(t.TempDir(), "slaprf.db"),
+		StaticFS: fstest.MapFS{
+			"index.html":        &fstest.MapFile{Data: []byte("<html>director-app</html>")},
+			"dist/app.js":       &fstest.MapFile{Data: []byte("console.log('director');")},
+			"fly/index.html":    &fstest.MapFile{Data: []byte("<html>slaprf-fly</html>")},
+			"fly/fly.js":        &fstest.MapFile{Data: []byte("console.log('fly');")},
+			"i18n/en.json":      &fstest.MapFile{Data: []byte(`{"messages":{}}`)},
+			"sounds/beep.wav":   &fstest.MapFile{Data: []byte("RIFF")},
+			"icons/icon.svg":    &fstest.MapFile{Data: []byte("<svg/>")},
+			"styles/tokens.css": &fstest.MapFile{Data: []byte(":root{}")},
+		},
+		OnRadioLinkEnabled: func(enabled bool) {
+			cbMu.Lock()
+			cbHist = append(cbHist, enabled)
+			cbMu.Unlock()
+		},
+	})
+	defer srv.Close()
+
+	if !portable.IsLoopbackRemoteAddr("127.0.0.1:54321") || !portable.IsLoopbackRemoteAddr("[::1]:54321") {
+		t.Fatal("expected loopback addresses to be recognized as loopback")
+	}
+	if portable.IsLoopbackRemoteAddr("192.168.1.77:54321") || portable.IsLoopbackRemoteAddr("10.0.0.5:54321") {
+		t.Fatal("expected RFC1918 LAN addresses NOT to be recognized as loopback")
+	}
+
+	adminTS := httptest.NewServer(srv.Handler())
+	defer adminTS.Close()
+	lanTS := httptest.NewServer(srv.RadioLinkLANHandler())
+	defer lanTS.Close()
+
+	noRedirectClient := &http.Client{
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	// 1. Before Radio Link is enabled, /v1/radio/frame on the sandboxed LAN handler returns 403 Forbidden.
+	preRadio, err := noRedirectClient.Get(lanTS.URL + "/v1/radio/frame?p=0x15")
+	if err != nil {
+		t.Fatalf("GET /v1/radio/frame on LAN before enable: %v", err)
+	}
+	preRadio.Body.Close()
+	if preRadio.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 on LAN /v1/radio/frame when Radio Link disabled, got %d", preRadio.StatusCode)
+	}
+
+	// 2. Enable Radio Link in the active workspace -> must fire OnRadioLinkEnabled(true) and record LANPort.
+	srv.SetLANPort(8090)
+	enResp := doJSONReq(t, http.MethodPatch, adminTS.URL+"/v1/radio-link/config", "", map[string]any{"enabled": true})
+	enResp.Body.Close()
+	if enResp.StatusCode != http.StatusOK {
+		t.Fatalf("PATCH /v1/radio-link/config enabled=true status=%d", enResp.StatusCode)
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		cbMu.Lock()
+		n := len(cbHist)
+		cbMu.Unlock()
+		if n >= 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cbMu.Lock()
+	if len(cbHist) != 1 || !cbHist[0] {
+		t.Fatalf("expected OnRadioLinkEnabled([true]), got %v", cbHist)
+	}
+	cbMu.Unlock()
+
+	capResp, err := http.Get(adminTS.URL + "/v1/capabilities")
+	if err != nil {
+		t.Fatalf("GET /v1/capabilities: %v", err)
+	}
+	var caps portable.CapabilitiesResponse
+	_ = json.NewDecoder(capResp.Body).Decode(&caps)
+	capResp.Body.Close()
+	if caps.LanPort != 8090 {
+		t.Fatalf("expected capabilities.lanPort=8090, got %d", caps.LanPort)
+	}
+
+	// 3. Removing /fly on the sandboxed LAN handler redirects straight back to /fly/, and Director JS/APIs are 403.
+	for _, navPath := range []string{"/", "/index.html", "/docs/", "/link/", "/fly"} {
+		resp, navErr := noRedirectClient.Get(lanTS.URL + navPath)
+		if navErr != nil {
+			t.Fatalf("GET %s on LAN: %v", navPath, navErr)
+		}
+		loc := resp.Header.Get("Location")
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusFound || loc != "/fly/" {
+			t.Fatalf("GET %s on LAN: got status=%d Location=%q, want 302 -> /fly/", navPath, resp.StatusCode, loc)
+		}
+	}
+
+	for _, blockedPath := range []string{
+		"/dist/app.js",
+		"/v1/state",
+		"/v1/capabilities",
+		"/v1/race/sessions",
+		"/v1/radio/frame?format=json",
+		"/mcp",
+		"/firmware/slaprf-xiao-c5.bin",
+	} {
+		resp, bErr := noRedirectClient.Get(lanTS.URL + blockedPath)
+		if bErr != nil {
+			t.Fatalf("GET %s on LAN: %v", blockedPath, bErr)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("GET %s on LAN: got status=%d, want 403 Forbidden", blockedPath, resp.StatusCode)
+		}
+	}
+	jsonRadioPost := doJSONReq(t, http.MethodPost, lanTS.URL+"/v1/radio:frame", "", map[string]any{"cmd": 1})
+	jsonRadioPost.Body.Close()
+	if jsonRadioPost.StatusCode != http.StatusForbidden {
+		t.Fatalf("POST JSON /v1/radio:frame on LAN: got %d, want 403", jsonRadioPost.StatusCode)
+	}
+
+	// 4. Allowed /fly/* static assets and binary /v1/radio/* endpoints work cleanly on LAN.
+	for _, okPath := range []string{"/fly/", "/fly/fly.js", "/i18n/en.json", "/sounds/beep.wav", "/icons/icon.svg", "/styles/tokens.css"} {
+		resp, okErr := noRedirectClient.Get(lanTS.URL + okPath)
+		if okErr != nil {
+			t.Fatalf("GET %s on LAN: %v", okPath, okErr)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s on LAN: got %d (%s), want 200", okPath, resp.StatusCode, string(body))
+		}
+		if okPath == "/fly/" && !strings.Contains(string(body), "slaprf-fly") {
+			t.Fatalf("expected /fly/ body to serve fly/index.html, got %q", string(body))
+		}
+	}
+
+	// 5. Enable Director Basic Auth on the server -> binary /v1/radio/* MUST still succeed without Director credentials
+	//    on BOTH the sandboxed LAN handler and the full server handler, while /v1/state & ?format=json require auth!
+	authCfg := doJSONReq(t, http.MethodPut, adminTS.URL+"/v1/auth/config", "", map[string]any{
+		"enabled":  true,
+		"username": "director",
+		"password": "race-night-secret",
+	})
+	authCfg.Body.Close()
+	if authCfg.StatusCode != http.StatusOK {
+		t.Fatalf("PUT /v1/auth/config status=%d", authCfg.StatusCode)
+	}
+
+	for _, base := range []string{lanTS.URL, adminTS.URL} {
+		rfGet, gErr := noRedirectClient.Get(base + "/v1/radio/frame?p=0x15&uid=001122334455")
+		if gErr != nil {
+			t.Fatalf("GET /v1/radio/frame on %s: %v", base, gErr)
+		}
+		pkt, _ := io.ReadAll(rfGet.Body)
+		rfGet.Body.Close()
+		if rfGet.StatusCode != http.StatusOK || len(pkt) != api.RadioDirectorFrameLen || pkt[0] != 'S' {
+			t.Fatalf("expected 54-byte binary radio frame without Director auth on %s, got status=%d len=%d", base, rfGet.StatusCode, len(pkt))
+		}
+
+		pollFrame := []byte{'S', 0x12, 1, 0x01, 0, 0}
+		rfPost, pErr := noRedirectClient.Post(base+"/v1/radio:frame?p=0x15&uid=001122334455", "application/octet-stream", bytes.NewReader(pollFrame))
+		if pErr != nil {
+			t.Fatalf("POST /v1/radio:frame on %s: %v", base, pErr)
+		}
+		postPkt, _ := io.ReadAll(rfPost.Body)
+		rfPost.Body.Close()
+		if rfPost.StatusCode != http.StatusOK || len(postPkt) != api.RadioDirectorFrameLen {
+			t.Fatalf("expected 54-byte binary POST response without Director auth on %s, got status=%d len=%d", base, rfPost.StatusCode, len(postPkt))
+		}
+	}
+
+	// Unauthenticated diagnostic ?format=json on adminTS must still return 401 Unauthorized.
+	unauthDiag, _ := noRedirectClient.Get(adminTS.URL + "/v1/radio/frame?format=json")
+	unauthDiag.Body.Close()
+	if unauthDiag.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on unauthenticated ?format=json on admin handler, got %d", unauthDiag.StatusCode)
+	}
+
+	// 6. Disable Radio Link (authenticated as director) -> must fire OnRadioLinkEnabled(false).
+	disReq, _ := http.NewRequest(http.MethodPatch, adminTS.URL+"/v1/radio-link/config", strings.NewReader(`{"enabled":false}`))
+	disReq.Header.Set("Content-Type", "application/json")
+	disReq.SetBasicAuth("director", "race-night-secret")
+	disResp, err := http.DefaultClient.Do(disReq)
+	if err != nil {
+		t.Fatalf("PATCH /v1/radio-link/config enabled=false: %v", err)
+	}
+	disResp.Body.Close()
+	if disResp.StatusCode != http.StatusOK {
+		t.Fatalf("PATCH /v1/radio-link/config enabled=false status=%d", disResp.StatusCode)
+	}
+
+	deadline = time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		cbMu.Lock()
+		n := len(cbHist)
+		cbMu.Unlock()
+		if n >= 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cbMu.Lock()
+	if len(cbHist) != 2 || cbHist[1] != false {
+		t.Fatalf("expected OnRadioLinkEnabled([true, false]), got %v", cbHist)
+	}
+	cbMu.Unlock()
 }

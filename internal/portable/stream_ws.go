@@ -289,8 +289,8 @@ func (f *engineStreamForwarder) OnMLUpdated(status domain.MLStatus) {
 }
 
 func (f *engineStreamForwarder) OnRadioLinkUpdated(snap domain.RadioLinkSnapshot, summary string) {
-	if snap.Config.Enabled && f.hub != nil && f.hub.onRadioLinkEnabled != nil {
-		go f.hub.onRadioLinkEnabled(true)
+	if f.hub != nil {
+		f.hub.notifyRadioLinkEnabledIfChanged()
 	}
 	if f.isAllowed() && summary != "" && f.hub.mcpEvents != nil {
 		f.hub.mcpEvents.PublishEngineEvent(f.isSimEngine, "radio_link", summary, snap)
@@ -302,27 +302,56 @@ func (f *engineStreamForwarder) OnRadioLinkUpdated(snap domain.RadioLinkSnapshot
 }
 
 type streamHub struct {
-	mu                 sync.RWMutex
-	clients            map[*wsStreamClient]struct{}
-	nextClientSeq      uint64
-	rpcMu              sync.Mutex
-	nextRPCSeq         uint64
-	pendingRPCs        map[string]pendingUIRPC
-	simFwd             *engineStreamForwarder
-	realFwd            *engineStreamForwarder
-	gatecam            *gatecam.Server
-	mcpEvents          *mcp.EventBroker
-	onRadioLinkEnabled func(bool)
-	stopCh             chan struct{}
-	stopOnce           sync.Once
+	mu                   sync.RWMutex
+	clients              map[*wsStreamClient]struct{}
+	nextClientSeq        uint64
+	rpcMu                sync.Mutex
+	nextRPCSeq           uint64
+	pendingRPCs          map[string]pendingUIRPC
+	simFwd               *engineStreamForwarder
+	realFwd              *engineStreamForwarder
+	gatecam              *gatecam.Server
+	mcpEvents            *mcp.EventBroker
+	onRadioLinkEnabled   func(bool)
+	anyRadioLinkEnabled  func() bool
+	radioLinkStateMu     sync.Mutex
+	lastRadioLinkEnabled bool
+	stopCh               chan struct{}
+	stopOnce             sync.Once
+}
+
+func (h *streamHub) notifyRadioLinkEnabledIfChanged() {
+	if h == nil || h.anyRadioLinkEnabled == nil {
+		return
+	}
+	h.radioLinkStateMu.Lock()
+	cur := h.anyRadioLinkEnabled()
+	changed := cur != h.lastRadioLinkEnabled
+	h.lastRadioLinkEnabled = cur
+	cb := h.onRadioLinkEnabled
+	h.radioLinkStateMu.Unlock()
+	if changed && cb != nil {
+		go cb(cur)
+	}
 }
 
 func newStreamHub(simEngine, realEngine *tracker.Engine, isSim func() bool, appLog *applog.Logger, gc *gatecam.Server) *streamHub {
+	anyEnabled := func() bool {
+		if realEngine != nil && realEngine.RadioLinkConfig().Enabled {
+			return true
+		}
+		if simEngine != nil && simEngine.RadioLinkConfig().Enabled {
+			return true
+		}
+		return false
+	}
 	h := &streamHub{
-		clients:     make(map[*wsStreamClient]struct{}),
-		pendingRPCs: make(map[string]pendingUIRPC),
-		gatecam:     gc,
-		stopCh:      make(chan struct{}),
+		clients:              make(map[*wsStreamClient]struct{}),
+		pendingRPCs:          make(map[string]pendingUIRPC),
+		gatecam:              gc,
+		anyRadioLinkEnabled:  anyEnabled,
+		lastRadioLinkEnabled: anyEnabled(),
+		stopCh:               make(chan struct{}),
 	}
 	h.simFwd = newEngineStreamForwarder(h, simEngine, appLog, true, isSim)
 	h.realFwd = newEngineStreamForwarder(h, realEngine, appLog, false, func() bool { return !isSim() })

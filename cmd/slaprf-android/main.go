@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -50,6 +51,7 @@ var (
 	lanPort       int
 	lanErrMsg     string
 	stopLanBeacon func()
+	allowFullLan  atomic.Bool
 )
 
 func goStringFromJString(env *C.JNIEnv, js C.jstring) string {
@@ -88,6 +90,9 @@ func startLanLocked(handler http.Handler) {
 	p, _ := strconv.Atoi(portStr)
 	lanLn = ln
 	lanPort = p
+	if activeSrv != nil {
+		activeSrv.SetLANPort(p)
+	}
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -116,6 +121,34 @@ func stopLanLocked() {
 	}
 	lanPort = 0
 	lanErrMsg = ""
+	if activeSrv != nil {
+		activeSrv.SetLANPort(0)
+	}
+}
+
+func dynamicMobileLanHandler(srv *portable.Server) http.Handler {
+	full := srv.Handler()
+	sandboxed := srv.RadioLinkLANHandler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if allowFullLan.Load() {
+			full.ServeHTTP(w, r)
+			return
+		}
+		sandboxed.ServeHTTP(w, r)
+	})
+}
+
+func reconcileMobileLanLocked() {
+	if activeSrv == nil {
+		stopLanLocked()
+		return
+	}
+	need := allowFullLan.Load() || activeSrv.IsRadioLinkEnabled()
+	if need && lanLn == nil {
+		startLanLocked(dynamicMobileLanHandler(activeSrv))
+	} else if !need && lanLn != nil {
+		stopLanLocked()
+	}
 }
 
 func buildLanStatusLocked() string {
@@ -147,13 +180,10 @@ func Java_app_slaprf_SlapRFHost_nativeStartServer(env *C.JNIEnv, clazz C.jclass,
 
 	srvMu.Lock()
 	defer srvMu.Unlock()
+	allowFullLan.Store(wantLan)
 
 	if activeSrv != nil && loopbackURL != "" {
-		if wantLan && lanLn == nil {
-			startLanLocked(activeSrv.Handler())
-		} else if !wantLan && lanLn != nil {
-			stopLanLocked()
-		}
+		reconcileMobileLanLocked()
 		return jstringFromGoString(env, loopbackURL)
 	}
 
@@ -196,15 +226,10 @@ func Java_app_slaprf_SlapRFHost_nativeStartServer(env *C.JNIEnv, clazz C.jclass,
 		BLEOpenPort:      jniOpenBLEPort,
 		GateCamCamera:    resolveAndroidGateCamProvider(),
 		OnGateCamEnabled: notifyAndroidGateCamEnabled,
-		OnRadioLinkEnabled: func(enabled bool) {
-			if !enabled {
-				return
-			}
+		OnRadioLinkEnabled: func(_ bool) {
 			srvMu.Lock()
 			defer srvMu.Unlock()
-			if activeSrv != nil && lanLn == nil {
-				startLanLocked(activeSrv.Handler())
-			}
+			reconcileMobileLanLocked()
 		},
 	})
 	log.SetFlags(0)
@@ -225,9 +250,7 @@ func Java_app_slaprf_SlapRFHost_nativeStartServer(env *C.JNIEnv, clazz C.jclass,
 	loopbackSrv = hSrv
 	loopbackURL = "http://" + ln.Addr().String()
 
-	if wantLan || pSrv.IsRadioLinkEnabled() {
-		startLanLocked(handler)
-	}
+	reconcileMobileLanLocked()
 	pSrv.AppLog().Infof("[Android] Bound loopback server %s (lan=%v lanPort=%d)", loopbackURL, lanLn != nil, lanPort)
 
 	return jstringFromGoString(env, loopbackURL)
@@ -263,14 +286,8 @@ func Java_app_slaprf_SlapRFHost_nativeSetLanEnabled(env *C.JNIEnv, clazz C.jclas
 	want := jEnabled != C.JNI_FALSE
 	srvMu.Lock()
 	defer srvMu.Unlock()
-
-	if activeSrv != nil {
-		if want && lanLn == nil {
-			startLanLocked(activeSrv.Handler())
-		} else if !want && lanLn != nil {
-			stopLanLocked()
-		}
-	}
+	allowFullLan.Store(want)
+	reconcileMobileLanLocked()
 	return jstringFromGoString(env, buildLanStatusLocked())
 }
 

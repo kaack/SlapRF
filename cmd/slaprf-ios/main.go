@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -51,6 +52,7 @@ var (
 	lanPort       int
 	lanErrMsg     string
 	stopLanBeacon func()
+	allowFullLan  atomic.Bool
 )
 
 func init() {
@@ -86,6 +88,9 @@ func startLanLocked(handler http.Handler) {
 	p, _ := strconv.Atoi(portStr)
 	lanLn = ln
 	lanPort = p
+	if activeSrv != nil {
+		activeSrv.SetLANPort(p)
+	}
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -114,6 +119,34 @@ func stopLanLocked() {
 	}
 	lanPort = 0
 	lanErrMsg = ""
+	if activeSrv != nil {
+		activeSrv.SetLANPort(0)
+	}
+}
+
+func dynamicMobileLanHandler(srv *portable.Server) http.Handler {
+	full := srv.Handler()
+	sandboxed := srv.RadioLinkLANHandler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if allowFullLan.Load() {
+			full.ServeHTTP(w, r)
+			return
+		}
+		sandboxed.ServeHTTP(w, r)
+	})
+}
+
+func reconcileMobileLanLocked() {
+	if activeSrv == nil {
+		stopLanLocked()
+		return
+	}
+	need := allowFullLan.Load() || activeSrv.IsRadioLinkEnabled()
+	if need && lanLn == nil {
+		startLanLocked(dynamicMobileLanHandler(activeSrv))
+	} else if !need && lanLn != nil {
+		stopLanLocked()
+	}
 }
 
 func buildLanStatusLocked() string {
@@ -144,13 +177,10 @@ func SlapRFStartServer(cFilesDir *C.char, cVersion *C.char, cLanEnabled C.int) *
 
 	srvMu.Lock()
 	defer srvMu.Unlock()
+	allowFullLan.Store(wantLan)
 
 	if activeSrv != nil && loopbackURL != "" {
-		if wantLan && lanLn == nil {
-			startLanLocked(activeSrv.Handler())
-		} else if !wantLan && lanLn != nil {
-			stopLanLocked()
-		}
+		reconcileMobileLanLocked()
 		return C.CString(loopbackURL)
 	}
 
@@ -198,15 +228,10 @@ func SlapRFStartServer(cFilesDir *C.char, cVersion *C.char, cLanEnabled C.int) *
 		BLEListPorts:     iosListBLEPorts,
 		BLEOpenPort:      iosOpenBLEPort,
 		NativeAIProvider: nativeAI,
-		OnRadioLinkEnabled: func(enabled bool) {
-			if !enabled {
-				return
-			}
+		OnRadioLinkEnabled: func(_ bool) {
 			srvMu.Lock()
 			defer srvMu.Unlock()
-			if activeSrv != nil && lanLn == nil {
-				startLanLocked(activeSrv.Handler())
-			}
+			reconcileMobileLanLocked()
 		},
 	})
 	log.SetFlags(0)
@@ -227,9 +252,7 @@ func SlapRFStartServer(cFilesDir *C.char, cVersion *C.char, cLanEnabled C.int) *
 	loopbackSrv = hSrv
 	loopbackURL = "http://" + ln.Addr().String()
 
-	if wantLan || pSrv.IsRadioLinkEnabled() {
-		startLanLocked(handler)
-	}
+	reconcileMobileLanLocked()
 	pSrv.AppLog().Infof("[iOS] Bound loopback server %s (lan=%v lanPort=%d)", loopbackURL, lanLn != nil, lanPort)
 
 	return C.CString(loopbackURL)
@@ -263,14 +286,8 @@ func SlapRFSetLanEnabled(cEnabled C.int) *C.char {
 	want := cEnabled != 0
 	srvMu.Lock()
 	defer srvMu.Unlock()
-
-	if activeSrv != nil {
-		if want && lanLn == nil {
-			startLanLocked(activeSrv.Handler())
-		} else if !want && lanLn != nil {
-			stopLanLocked()
-		}
-	}
+	allowFullLan.Store(want)
+	reconcileMobileLanLocked()
 	return C.CString(buildLanStatusLocked())
 }
 

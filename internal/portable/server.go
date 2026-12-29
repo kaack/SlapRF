@@ -64,6 +64,7 @@ type CapabilitiesResponse struct {
 	NativeUSB           bool     `json:"nativeUsb"`
 	GateCamSupported    bool     `json:"gatecamSupported"`
 	LanIPs              []string `json:"lanIPs"`
+	LanPort             int      `json:"lanPort,omitempty"`
 	LaprfEmulator       bool     `json:"laprfEmulator"`
 	LaprfClient         bool     `json:"laprfClient"`
 	RotorHazardDiscover bool     `json:"rotorhazardDiscover"`
@@ -170,6 +171,7 @@ type Server struct {
 
 	simHubUSBConnected atomic.Bool
 	benchmarkSwapped   atomic.Bool
+	lanPort            atomic.Int32
 	simHubSubMu        sync.RWMutex
 	simHubSubNextID    int
 	simHubSubs         map[int]func([]byte)
@@ -1317,6 +1319,14 @@ func (s *Server) Handler() http.Handler {
 		_, _ = io.WriteString(w, "// SlapRF Portable: service worker disabled (assets served locally from binary)\nself.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n")
 	})
 	staticMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/fly" {
+			target := "/fly/"
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
+			return
+		}
 		if r.URL.Path == "/docs" || strings.HasPrefix(r.URL.Path, "/docs/") {
 			if _, docsErr := fs.Stat(s.cfg.StaticFS, "docs/index.html"); docsErr != nil {
 				target := "https://slaprf.app" + r.URL.Path
@@ -1366,6 +1376,144 @@ func (s *Server) Handler() http.Handler {
 	return s.withCORSAndPNA(combined)
 }
 
+// IsLoopbackRemoteAddr reports whether an http.Request.RemoteAddr originates from loopback (127.0.0.0/8 or ::1).
+func IsLoopbackRemoteAddr(remoteAddr string) bool {
+	host := strings.TrimSpace(remoteAddr)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	return strings.EqualFold(host, "localhost")
+}
+
+// SetLANPort records the active TCP port bound for LAN Radio Link / SlapRF Fly traffic (0 when unbound).
+func (s *Server) SetLANPort(port int) {
+	if s == nil {
+		return
+	}
+	if port < 0 || port > 65535 {
+		port = 0
+	}
+	s.lanPort.Store(int32(port))
+}
+
+// LANPort returns the active TCP port bound for LAN Radio Link / SlapRF Fly traffic (0 when unbound).
+func (s *Server) LANPort() int {
+	if s == nil {
+		return 0
+	}
+	return int(s.lanPort.Load())
+}
+
+// RadioLinkLANHandler returns a sandboxed HTTP handler for non-loopback LAN clients when Radio Link
+// is enabled without full `-lan` remote admin access. It exposes ONLY:
+//   - Binary `/v1/radio/frame`, binary `/v1/radio:frame`, and `/v1/radio/scripts` (UID & role-gated)
+//   - Static `/fly/*` Pilot Companion assets and shared `/i18n/*`, `/sounds/*`, `/icons/*`, `/styles/*`
+//
+// Any attempt to access `/v1/*` admin endpoints returns 403 Forbidden, and removing `/fly` from a
+// browser URL redirects (`302 Found`) straight back to `/fly/`.
+func (s *Server) RadioLinkLANHandler() http.Handler {
+	apiMux := http.NewServeMux()
+	s.RegisterAPIRoutes(apiMux)
+
+	var fileServer http.Handler
+	if s.cfg.StaticFS != nil {
+		fileServer = http.FileServer(http.FS(s.cfg.StaticFS))
+	}
+
+	sandboxed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if isVersionedAPIPath(p) || isMCPPath(p) || strings.HasPrefix(p, "/firmware/") || p == "/api" || strings.HasPrefix(p, "/api/") {
+			if isRadioLinkPublicAPIRequest(r) {
+				if !s.IsRadioLinkEnabled() {
+					writeJSONNoStore(w, http.StatusForbidden, map[string]any{
+						"error": "radio link is disabled",
+					})
+					return
+				}
+				apiMux.ServeHTTP(w, r)
+				return
+			}
+			writeJSONNoStore(w, http.StatusForbidden, map[string]any{
+				"error": "remote LAN access is restricted to SlapRF Fly and Radio Link",
+			})
+			return
+		}
+
+		if p == "/fly" {
+			target := "/fly/"
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+		if p == "/sw.js" || p == "/fly/sw.js" {
+			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = io.WriteString(w, "// SlapRF Fly LAN: service worker disabled\nself.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n")
+			return
+		}
+
+		cleanPath := strings.TrimPrefix(path.Clean("/"+p), "/")
+		isAllowedStatic := cleanPath == "fly" ||
+			strings.HasPrefix(cleanPath, "fly/") ||
+			strings.HasPrefix(cleanPath, "i18n/") ||
+			strings.HasPrefix(cleanPath, "sounds/") ||
+			strings.HasPrefix(cleanPath, "icons/") ||
+			strings.HasPrefix(cleanPath, "styles/") ||
+			cleanPath == "favicon.ico"
+
+		if !isAllowedStatic {
+			if (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+				(cleanPath == "" || cleanPath == "index.html" ||
+					cleanPath == "docs" || strings.HasPrefix(cleanPath, "docs/") ||
+					cleanPath == "link" || strings.HasPrefix(cleanPath, "link/") ||
+					!strings.Contains(path.Base(cleanPath), ".")) {
+				target := "/fly/"
+				if r.URL.RawQuery != "" {
+					target += "?" + r.URL.RawQuery
+				}
+				http.Redirect(w, r, target, http.StatusFound)
+				return
+			}
+			writeJSONNoStore(w, http.StatusForbidden, map[string]any{
+				"error": "remote LAN access is restricted to SlapRF Fly and Radio Link",
+			})
+			return
+		}
+
+		if s.cfg.StaticFS == nil || fileServer == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		w.Header().Set("Cache-Control", "no-cache")
+		if cleanPath == "fly" {
+			cleanPath = "fly/index.html"
+		}
+		if strings.HasPrefix(cleanPath, "fly/") {
+			if _, err := fs.Stat(s.cfg.StaticFS, cleanPath); err != nil {
+				if cleanPath == "fly/index.html" || !strings.Contains(path.Base(cleanPath), ".") {
+					if indexBytes, readErr := fs.ReadFile(s.cfg.StaticFS, "fly/index.html"); readErr == nil {
+						w.Header().Set("Content-Type", "text/html; charset=utf-8")
+						_, _ = w.Write(indexBytes)
+						return
+					}
+					http.NotFound(w, r)
+					return
+				}
+			}
+		}
+		fileServer.ServeHTTP(w, r)
+	})
+
+	return s.withCORSAndPNA(sandboxed)
+}
+
 // NewStaticBrowserHandler returns a pure static HTTP handler that mimics https://slaprf.app
 // (Standalone Browser Demo Mode: serves index.html, dist/app.js, wasm/slaprf.wasm, wasm/wasm_exec.js,
 // styles, icons, and sounds with zero Go `/v1/*` backend routes and zero `slaprf.db`).
@@ -1378,6 +1526,14 @@ func NewStaticBrowserHandler(siteFS fs.FS) http.Handler {
 	mux.HandleFunc("/v1", http.NotFound)
 	mux.HandleFunc("/v1/", http.NotFound)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/fly" {
+			target := "/fly/"
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
+			return
+		}
 		if r.URL.Path == "/docs" || strings.HasPrefix(r.URL.Path, "/docs/") {
 			if _, docsErr := fs.Stat(siteFS, "docs/index.html"); docsErr != nil {
 				target := "https://slaprf.app" + r.URL.Path
@@ -1440,6 +1596,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		NativeUSB:           !s.cfg.DisableUSB,
 		GateCamSupported:    runtime.GOOS == "linux" || runtime.GOOS == "darwin" || runtime.GOOS == "windows" || runtime.GOOS == "android",
 		LanIPs:              LanIPs(),
+		LanPort:             s.LANPort(),
 		LaprfEmulator:       true,
 		LaprfClient:         true,
 		RotorHazardDiscover: true,

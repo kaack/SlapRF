@@ -9,9 +9,11 @@ import (
 )
 
 var defaultTrustedWebOrigins = map[string]bool{
-	"https://slaprf.app":       true,
-	"https://www.slaprf.app":   true,
-	"https://kaack.github.io":  true,
+	"https://slaprf.app":      true,
+	"https://www.slaprf.app":  true,
+	"https://slaprf.fly":      true,
+	"https://www.slaprf.fly":  true,
+	"https://kaack.github.io": true,
 }
 
 func (s *Server) isAllowedOrigin(r *http.Request) bool {
@@ -60,6 +62,35 @@ func isMCPPath(p string) bool {
 	return p == "/mcp" || strings.HasPrefix(p, "/mcp/")
 }
 
+// isRadioLinkPublicAPIRequest reports whether r targets the UID/role-gated EdgeTX Radio & SlapRF Fly
+// binary BFF surface (`/v1/radio/frame`, `/v1/radio:frame`, `/v1/radio/scripts`), excluding diagnostic
+// `?format=json` and JSON action bodies.
+func isRadioLinkPublicAPIRequest(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	switch r.URL.Path {
+	case "/v1/radio/scripts":
+		return r.Method == http.MethodGet || r.Method == http.MethodHead
+	case "/v1/radio/frame":
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			return false
+		}
+		return !strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "json")
+	case "/v1/radio:frame":
+		if r.Method != http.MethodPost {
+			return false
+		}
+		if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "json") {
+			return false
+		}
+		ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
+		return !strings.HasPrefix(ct, "application/json")
+	default:
+		return false
+	}
+}
+
 type httpStatusRecorder struct {
 	http.ResponseWriter
 	status int
@@ -89,7 +120,7 @@ func (s *Server) withCORSAndPNA(next http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Vary", "Origin")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, X-Requested-With, Mcp-Session-Id, Last-Event-ID")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, X-Requested-With, Mcp-Session-Id, Last-Event-ID, X-SlapRF-UID, X-SlapRF-Client")
 				w.Header().Set("Access-Control-Expose-Headers", "Location, Mcp-Session-Id")
 				if strings.EqualFold(r.Header.Get("Access-Control-Request-Private-Network"), "true") {
 					w.Header().Set("Access-Control-Allow-Private-Network", "true")
@@ -103,7 +134,8 @@ func (s *Server) withCORSAndPNA(next http.Handler) http.Handler {
 		}
 		if (isVersionedAPIPath(r.URL.Path) || isMCPPath(r.URL.Path)) &&
 			r.URL.Path != "/v1/capabilities" &&
-			r.URL.Path != "/v1/auth/sessions" {
+			r.URL.Path != "/v1/auth/sessions" &&
+			!(s.IsRadioLinkEnabled() && isRadioLinkPublicAPIRequest(r)) {
 			if !s.isRequestAuthenticated(r) {
 				writeJSONNoStore(w, http.StatusUnauthorized, map[string]any{
 					"error": "authentication required",
