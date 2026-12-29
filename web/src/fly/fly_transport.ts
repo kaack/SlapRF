@@ -419,12 +419,18 @@ export class FlyBffClient {
       try {
         const ctrl = new AbortController();
         const t = window.setTimeout(() => ctrl.abort(), 1600);
-        const res = await window.fetch("/v1/radio/scripts", {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          cache: "no-store",
-          signal: ctrl.signal,
-        });
+        const res = await window.fetch(
+          `/v1/radio/scripts?cid=${encodeURIComponent(this.clientId)}`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json",
+              "X-SlapRF-Client": this.clientId,
+            },
+            cache: "no-store",
+            signal: ctrl.signal,
+          }
+        );
         window.clearTimeout(t);
         const ct = (res.headers.get("content-type") || "").toLowerCase();
         if (res.status === 200 && ct.includes("application/json")) {
@@ -472,9 +478,14 @@ export class FlyBffClient {
     if (this.demoSeeded) return;
     this.demoSeeded = true;
     try {
-      wasm.request("PATCH", "/v1/radio-link/config", JSON.stringify({ enabled: true, allowPilotSelfClaim: true }), {
-        "Content-Type": "application/json",
-      });
+      wasm.request(
+        "PATCH",
+        "/v1/radio-link/config",
+        JSON.stringify({ enabled: true, mobileEnabled: true, allowPilotSelfClaim: true }),
+        {
+          "Content-Type": "application/json",
+        }
+      );
       const st = wasm.request("GET", "/v1/state");
       if (st.status === 200 && st.body) {
         const parsed = JSON.parse(st.body) as {
@@ -669,7 +680,7 @@ export class FlyBffClient {
       });
       if (res.status === 403) {
         this.setMode("radio_link_disabled");
-        throw new Error("Radio Link is disabled on the SlapRF server.");
+        throw new Error("Mobile Link is disabled on the SlapRF server.");
       }
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);

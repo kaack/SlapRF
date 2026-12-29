@@ -1,7 +1,7 @@
 {
-  "name": "SlapRF Fly",
-  "short_name": "SlapRF Fly",
-  "description": "Pilot companion for SlapRF Link.",
+  "name": "SlapRF · Mobile Link",
+  "short_name": "Mobile Link",
+  "description": "Mobile Link pilot companion for SlapRF.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

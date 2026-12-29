@@ -3,7 +3,7 @@ title: Autenticación y vinculación de pilotos
 weight: 10
 ---
 
-**SlapRF Link** (en radios EdgeTX) y **SlapRF Fly** (en el navegador del teléfono) usan tu **frase de vinculación ExpressLRS** para identificarte y asociar tu dispositivo con tu perfil de piloto. El funcionamiento del acceso, la vinculación y el cierre de sesión depende de si la opción **Autenticación** está desactivada o activada en la aplicación principal de SlapRF.
+**Radio Link** (en radios EdgeTX) y **Mobile Link** (en el navegador del teléfono) usan tu **frase de vinculación ExpressLRS** para identificarte y asociar tu dispositivo con tu perfil de piloto. El funcionamiento del acceso, la vinculación y el cierre de sesión depende de si la opción **Autenticación** está desactivada o activada en la aplicación principal de SlapRF.
 
 ## Cómo funciona la identidad ExpressLRS
 
@@ -12,7 +12,7 @@ weight: 10
 3. Como tanto tu radio como tu teléfono generan el mismo UID de 6 bytes a partir de tu frase de vinculación, puedes mantener ambos dispositivos conectados a tu perfil de piloto al mismo tiempo.
 
 > [!TIP]
-> En modo abierto (cuando la **Autenticación** está desactivada), los pilotos que no vuelan con ExpressLRS pueden ingresar cualquier frase personal de 6 o más caracteres en **SlapRF Fly** para generar un UID fijo de 6 bytes en su teléfono.
+> En modo abierto (cuando la **Autenticación** está desactivada), los pilotos que no vuelan con ExpressLRS pueden ingresar cualquier frase personal de 6 o más caracteres en **Mobile Link** para generar un UID fijo de 6 bytes en su teléfono.
 
 ## Modo abierto frente a modo autenticado
 
@@ -25,11 +25,11 @@ weight: 10
 
 Cuando **Autenticación** está activada en **Ajustes** de la app principal de SlapRF, el usuario y contraseña de administrador protegen la app del director de carrera, mientras que los pilotos usan su **frase de vinculación ExpressLRS** como credencial:
 
-1. Abre **SlapRF Fly** (`http://<ip-del-servidor>:8090/fly/`) en tu teléfono o **SlapRF Link** en tu radio.
+1. Abre **Mobile Link** (`http://<ip-del-servidor>:8090/fly/`) en tu teléfono o **SlapRF Link** en tu radio.
 2. Ingresa tu frase de vinculación ExpressLRS (o sincroniza el UID de tu radio) y toca **Acceder**.
 3. Si tu perfil de piloto ya existe en SlapRF con esa frase de vinculación, toca **Continuar como `<Indicativo>`** para pasar al evento activo.
 4. Si ningún perfil en SlapRF tiene aún tu UID, la pantalla muestra **Tu perfil aún no está en SlapRF** y te indica que pidas al administrador que agregue tu perfil con tu frase de vinculación.
-5. En la app principal de SlapRF, el administrador abre **Pilotos**, agrega o selecciona tu indicativo, abre el diálogo **ExpressLRS Link**, escribe tu frase de vinculación en la pestaña **Goggles** o **Radio** y hace clic en **Guardar**.
+5. En la app principal de SlapRF, el administrador abre **Pilotos**, agrega o selecciona tu indicativo, abre el diálogo **SlapRF Link**, escribe tu **frase de vinculación ExpressLRS** y hace clic en **Guardar**.
 6. Tu teléfono o radio en espera detecta la coincidencia automáticamente en un segundo (o al tocar **Acceder**) y te permite entrar al evento.
 
 ## Vincular, cambiar, cerrar sesión y desvincular
@@ -55,7 +55,7 @@ Cuando la **Autenticación** está activada, la frase de vinculación ExpressLRS
 
 ## Unirse a eventos activos
 
-Los pilotos en **SlapRF Fly** y **SlapRF Link** solo pueden unirse a un evento mientras haya una sesión de práctica o una carrera activa en el servidor:
+Los pilotos en **Mobile Link** y **Radio Link** solo pueden unirse a un evento mientras haya una sesión de práctica o una carrera activa en el servidor:
 
 - Si todas las sesiones del servidor están en pausa, sin iniciar o finalizadas, el paso 3 muestra **Sin evento activo** y espera a que el director inicie o reanude uno.
 - En cuanto el director inicia o reanuda una sesión, la pantalla cambia automáticamente a **Unirse a práctica** o **Unirse a carrera**.

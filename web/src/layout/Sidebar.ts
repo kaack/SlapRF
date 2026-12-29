@@ -633,7 +633,9 @@ export class Sidebar extends Component {
     this.el.querySelectorAll<HTMLElement>("[data-poe-only]").forEach((a) => {
       a.style.display = poeOn ? "" : "none";
     });
-    const radioLinkOn = !lockedOut && Boolean(this.store.radioLink?.config?.enabled);
+    const radioLinkOn =
+      !lockedOut &&
+      Boolean(this.store.radioLink?.config?.enabled || this.store.radioLink?.config?.mobileEnabled);
     this.el.querySelectorAll<HTMLElement>("[data-radio-link-only]").forEach((a) => {
       a.style.display = radioLinkOn ? "" : "none";
     });

@@ -8,6 +8,7 @@ import {
 import { Component } from "../core/component";
 import { isCustomSelectOpenWithin, scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
+import { icons } from "../core/icons";
 import { pushAppHash } from "../core/router";
 import { docsUrl } from "../i18n";
 import { ApiClient } from "../services/api_client";
@@ -21,10 +22,9 @@ import {
   DEFAULT_ELRS_BACKPACK_CONFIG,
   ELRSVTXPowerMode,
 } from "../types/models";
-import { handsetIcon } from "../types/radio_link";
 import { showToast } from "./Toast";
 
-/** Settings card for Radio Link (EdgeTX handsets over venue Wi-Fi and Radio TX VTX channel pushes). */
+/** Settings card for Radio Link & Mobile Link (EdgeTX handsets and phone browsers over venue Wi-Fi). */
 export class RadioLinkSettingsCard extends Component {
   private readonly store: AppStore;
   private readonly api: ApiClient;
@@ -68,7 +68,8 @@ export class RadioLinkSettingsCard extends Component {
   }
 
   private ensureNativeLanEnabledIfRadioLinkActive(): void {
-    if (!this.store.radioLink.config.enabled || !isNativeHostApp()) return;
+    const c = this.store.radioLink.config;
+    if (!(c.enabled || c.mobileEnabled) || !isNativeHostApp()) return;
     const lan = getAndroidLanStatus();
     if (lan && !lan.enabled) {
       setAndroidLanEnabled(true);
@@ -124,7 +125,9 @@ export class RadioLinkSettingsCard extends Component {
     const snap = this.store.radioLink;
     const c = snap.config;
     const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
-    const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
+    const pairedPilots = this.store.pilots.filter(
+      (p) => Boolean(p.elrsRadioUid || p.elrsGogglesUid)
+    ).length;
     const localFlasherPath = docsUrl("slaprf-link/flashing-and-installation/");
     const docsFlasherHref =
       typeof window !== "undefined" && window.location.hostname === "slaprf.app"
@@ -134,12 +137,14 @@ export class RadioLinkSettingsCard extends Component {
     const authRequired = Boolean(capabilitiesSnapshot().authRequired);
     return [
       c.enabled,
+      c.mobileEnabled,
       c.holdAlertsWhenArmed,
       c.allowPilotSelfClaim,
       authRequired ? "1" : "0",
       elrsCfg.vtxPowerMode,
       snap.onlineCount,
       pairedPilots,
+      docsFlasherHref,
       ep.showRow ? "1" : "0",
       ep.port,
       ep.ips.join(","),
@@ -176,6 +181,22 @@ export class RadioLinkSettingsCard extends Component {
       void updateRadioLinkConfig(this.api, this.store, { enabled: wantEnabled })
         .then(() => {
           if (wantEnabled && isNativeHostApp()) {
+            setAndroidLanEnabled(true);
+          }
+          this.renderIfChanged(true);
+        })
+        .catch((err) => {
+          showToast(err instanceof Error ? err.message : String(err), "error");
+          this.renderIfChanged(true);
+        });
+    } else if (t.name === "mobile_link_enabled") {
+      const wantMobileEnabled = t.checked;
+      if (wantMobileEnabled && isNativeHostApp()) {
+        setAndroidLanEnabled(true);
+      }
+      void updateRadioLinkConfig(this.api, this.store, { mobileEnabled: wantMobileEnabled })
+        .then(() => {
+          if (wantMobileEnabled && isNativeHostApp()) {
             setAndroidLanEnabled(true);
           }
           this.renderIfChanged(true);
@@ -238,9 +259,12 @@ export class RadioLinkSettingsCard extends Component {
     this.renderedKey = this.computeKey();
     const snap = this.store.radioLink;
     const c = snap.config;
+    const anyPilotLinkOn = Boolean(c.enabled || c.mobileEnabled);
     const authRequired = Boolean(capabilitiesSnapshot().authRequired);
     const elrsCfg = this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG;
-    const pairedPilots = this.store.pilots.filter((p) => Boolean(p.elrsRadioUid)).length;
+    const pairedPilots = this.store.pilots.filter(
+      (p) => Boolean(p.elrsRadioUid || p.elrsGogglesUid)
+    ).length;
     const localFlasherPath = docsUrl("slaprf-link/flashing-and-installation/");
     const docsFlasherHref =
       typeof window !== "undefined" && window.location.hostname === "slaprf.app"
@@ -260,8 +284,8 @@ export class RadioLinkSettingsCard extends Component {
                 ep.ips.length > 0
                   ? `${ep.ips
                       .map((ip) => `<span class="mono" data-rl-server-ip>${esc(ip)}</span>`)
-                      .join(", ")} <span class="mono">(:${ep.port})</span> · <span>Radios on Wi-Fi or Hotspot connect automatically.</span>`
-                  : `<span>Connect to Wi-Fi or turn on your phone Hotspot so EdgeTX radios can reach this device.</span> <span class="mono">:${ep.port}</span>`
+                      .join(", ")} <span class="mono">(:${ep.port})</span> · <span>Radios and phones on Wi-Fi or Hotspot connect automatically.</span>`
+                  : `<span>Connect to Wi-Fi or turn on your phone Hotspot so radios and phones can reach this device.</span> <span class="mono">:${ep.port}</span>`
               }
             </div>
           </div>
@@ -275,7 +299,7 @@ export class RadioLinkSettingsCard extends Component {
         </div>`
       : "";
 
-    const subCardHtml = c.enabled
+    const vtxSubCardHtml = c.enabled
       ? `
       <div class="card elrs-settings-group" data-elrs-vtx-subsection>
         <div class="elrs-settings-group-head">
@@ -293,15 +317,18 @@ export class RadioLinkSettingsCard extends Component {
             </select>
           </label>
         </div>
-      </div>
+      </div>`
+      : "";
 
+    const sharedOptionsCardHtml = anyPilotLinkOn
+      ? `
       <div class="card elrs-settings-group" data-radio-link-options>
         ${serverIpRowHtml}
         <div class="option-row">
           <div>
             <div class="option-title">In-flight alert safety</div>
             <div class="option-sub">
-              Hold admin buzzes, priority messages, and remote logouts until the pilot disarms CH5.
+              Hold admin buzzes, priority messages, and remote logouts until the pilot disarms.
             </div>
           </div>
           <div class="segmented" role="group" aria-label="In-flight alert safety">
@@ -322,12 +349,12 @@ export class RadioLinkSettingsCard extends Component {
 
         <div class="option-row">
           <div>
-            <div class="option-title">Allow pilot self-claim on handset</div>
+            <div class="option-title">Allow pilot self-claim</div>
             <div class="option-sub">
               ${
                 authRequired
                   ? "Turned off automatically while Authentication is enabled. Pilots sign in with the ExpressLRS binding phrase assigned in Pilots."
-                  : "Let unpaired EdgeTX radios bind themselves to a pilot slot during Step 2 sign-in."
+                  : "Let unpaired radios and phones bind themselves to a pilot slot during sign-in."
               }
             </div>
           </div>
@@ -344,14 +371,20 @@ export class RadioLinkSettingsCard extends Component {
 
         <div class="option-row">
           <div>
-            <div class="option-title">Connected handsets</div>
+            <div class="option-title">Connected devices</div>
             <div class="option-sub">
-              ${snap.onlineCount} online now · ${pairedPilots} paired in <a href="#/pilots" class="rc-inline-link">Pilots</a>. Flash radios in a web browser from the SlapRF Link docs.
+              ${snap.onlineCount} online now · ${pairedPilots} paired in <a href="#/pilots" class="rc-inline-link">Pilots</a>.${
+                c.enabled ? " Flash radios in a web browser from the SlapRF Link docs." : ""
+              }
             </div>
           </div>
           <div class="option-actions">
-            <a class="btn btn-sm" style="text-decoration:none" href="${docsFlasherHref}" target="_blank" rel="noopener noreferrer" data-rl-docs-flasher>Radio Flasher</a>
-            <button type="button" class="btn btn-sm btn-armed" data-rl-nav="#/radio-link">${handsetIcon(14)}<span>Open Radio Link</span></button>
+            ${
+              c.enabled
+                ? `<a class="btn btn-sm" style="text-decoration:none" href="${docsFlasherHref}" target="_blank" rel="noopener noreferrer" data-rl-docs-flasher>Radio Flasher</a>`
+                : ""
+            }
+            <button type="button" class="btn btn-sm btn-armed" data-rl-nav="#/radio-link">${icons.pilotLink(14)}<span>Open Pilot Link</span></button>
           </div>
         </div>
       </div>`
@@ -363,7 +396,7 @@ export class RadioLinkSettingsCard extends Component {
           <div>
             <div class="option-title">Enable Radio Link</div>
             <div class="option-sub">
-              Show the top-level Radio Link workspace for EdgeTX handsets on local Wi-Fi, enable VTX channel pushes, and send priority messages or buzz cues. Assign per-race or per-practice directors from each event's pilot roster.
+              Connect EdgeTX radios over local Wi-Fi for live telemetry, voice callouts, VTX channel pushes, and flight-line director controls.
             </div>
           </div>
           <label class="switch switch-lg">
@@ -372,7 +405,22 @@ export class RadioLinkSettingsCard extends Component {
           </label>
         </div>
       </div>
-      ${subCardHtml}`;
+      ${vtxSubCardHtml}
+      <div class="card">
+        <div class="option-row">
+          <div>
+            <div class="option-title">Enable Mobile Link</div>
+            <div class="option-sub">
+              Allow pilots on local Wi-Fi to scan a QR code and open Mobile Link in their phone browser for check-in, VTX channel picks, heat queues, and live lap callouts.
+            </div>
+          </div>
+          <label class="switch switch-lg">
+            <input type="checkbox" name="mobile_link_enabled" ${c.mobileEnabled ? "checked" : ""} />
+            <span></span>
+          </label>
+        </div>
+      </div>
+      ${sharedOptionsCardHtml}`;
 
     scanCustomSelects(this.el);
   }

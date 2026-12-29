@@ -66,7 +66,7 @@ async function bootFly(): Promise<void> {
 }
 
 bootFly().catch((err) => {
-  console.error("SlapRF Fly failed to start:", err);
+  console.error("Mobile Link failed to start:", err);
   setFlyBootStatus(`Startup error: ${err instanceof Error ? err.message : String(err)}`, 100);
   window.setTimeout(() => dismissFlyBootLoader(), 1200);
 });

@@ -60,7 +60,12 @@ export async function fetchRadioLinkSnapshot(
 export async function updateRadioLinkConfig(
   api: ApiClient,
   store: AppStore,
-  patch: Partial<Pick<RadioLinkConfig, "enabled" | "holdAlertsWhenArmed" | "allowPilotSelfClaim">>
+  patch: Partial<
+    Pick<
+      RadioLinkConfig,
+      "enabled" | "mobileEnabled" | "holdAlertsWhenArmed" | "allowPilotSelfClaim"
+    >
+  >
 ): Promise<RadioLinkSnapshot> {
   const transport = getTransport(api);
   if (!transport) {

@@ -71,10 +71,10 @@ function renderDeviceKindIconsHtml(
 ): string {
   if (!online || !deviceKind) return "";
   if (deviceKind === "fly") {
-    return `<span class="rl-device-ico" data-rl-device="fly" title="SlapRF Fly phone app" aria-label="SlapRF Fly phone app">${icons.smartphone(14)}</span>`;
+    return `<span class="rl-device-ico" data-rl-device="fly" title="Mobile Link phone app" aria-label="Mobile Link phone app">${icons.smartphone(14)}</span>`;
   }
   if (deviceKind === "both") {
-    return `<span class="rl-device-ico" data-rl-device="both" title="EdgeTX radio and SlapRF Fly phone app" aria-label="EdgeTX radio and SlapRF Fly phone app">${handsetIcon(14)}${icons.smartphone(14)}</span>`;
+    return `<span class="rl-device-ico" data-rl-device="both" title="EdgeTX radio and Mobile Link phone app" aria-label="EdgeTX radio and Mobile Link phone app">${handsetIcon(14)}${icons.smartphone(14)}</span>`;
   }
   return `<span class="rl-device-ico" data-rl-device="radio" title="EdgeTX radio" aria-label="EdgeTX radio">${handsetIcon(14)}</span>`;
 }
@@ -318,6 +318,8 @@ export class RadioLinkView extends Component {
     return [
       snap.onlineCount,
       snap.armedCount,
+      snap.config.enabled ? 1 : 0,
+      snap.config.mobileEnabled ? 1 : 0,
       snap.config.holdAlertsWhenArmed,
       rows
         .map(
@@ -535,6 +537,7 @@ export class RadioLinkView extends Component {
     }
 
     if (t.closest("[data-rl-action='open-pilot-qr']")) {
+      if (!this.store.radioLink.config.mobileEnabled) return;
       this.qrModalOpen = true;
       this.render();
       void probeCapabilities();
@@ -547,7 +550,7 @@ export class RadioLinkView extends Component {
       if (flyUrl) {
         void copyTextToClipboard(flyUrl).then((ok) => {
           if (!ok) return;
-          showToast("Copied pilot app link.", "success", { title: "Copied", durationMs: 2200 });
+          showToast("Copied Mobile Link URL.", "success", { title: "Copied", durationMs: 2200 });
         });
       }
       return;
@@ -866,7 +869,7 @@ export class RadioLinkView extends Component {
 
   private renderDesktopTableInner(rows: FleetRow[]): string {
     if (rows.length === 0) {
-      return `<div class="empty">No EdgeTX handsets have connected yet. Pair a pilot radio UID in Pilots or open SlapRF Link on local Wi-Fi.</div>`;
+      return `<div class="empty">No radios or phones have connected yet. Pair a pilot binding phrase in Pilots or connect over local Wi-Fi.</div>`;
     }
     return `
       <div class="table-scroll rl-desktop-table">
@@ -1019,11 +1022,11 @@ export class RadioLinkView extends Component {
         : "";
 
     return `
-      <div class="slaprf-modal-backdrop is-entered" data-rl-qr-backdrop role="dialog" aria-modal="true" aria-label="SlapRF Fly pilot app">
+      <div class="slaprf-modal-backdrop is-entered" data-rl-qr-backdrop role="dialog" aria-modal="true" aria-label="Mobile Link QR code">
         <div class="slaprf-modal card elrs-pilot-modal rl-qr-modal-dialog" data-rl-qr-modal>
           <div class="slaprf-modal-head elrs-clean-head">
             <div class="slaprf-modal-title-row">
-              <h3 class="rl-modal-title">SlapRF Fly · Pilot app</h3>
+              <h3 class="rl-modal-title">Mobile Link · QR code</h3>
             </div>
             <button
               type="button"
@@ -1156,13 +1159,19 @@ export class RadioLinkView extends Component {
 
     const existingDesktopSlot = this.el.querySelector<HTMLElement>("[data-rl-desktop-slot]");
     const existingMobilePillsSlot = this.el.querySelector<HTMLElement>("[data-rl-mobile-pills-slot]");
+    const existingQrBtn = this.el.querySelector<HTMLButtonElement>("button[data-rl-action='open-pilot-qr']");
     const existingBroadcastBtn = this.el.querySelector<HTMLButtonElement>("button[data-rl-action='open-broadcast']");
     const existingDrawerSlot = this.el.querySelector<HTMLElement>("[data-rl-mobile-drawer-slot]");
     const existingModalSlot = this.el.querySelector<HTMLElement>("[data-rl-modal-slot]");
+    const mobileLinkOn = Boolean(this.store.radioLink.config.mobileEnabled);
+    const qrBtnTitle = mobileLinkOn
+      ? "Show QR code for Mobile Link"
+      : "Enable Mobile Link in Settings to allow phone connections";
 
     if (
       existingDesktopSlot &&
       existingMobilePillsSlot &&
+      existingQrBtn &&
       existingBroadcastBtn &&
       existingDrawerSlot &&
       existingModalSlot
@@ -1176,6 +1185,8 @@ export class RadioLinkView extends Component {
         existingMobilePillsSlot.innerHTML = this.renderMobilePillsInner(rows);
         existingMobilePillsSlot.hidden = rows.length === 0;
       }
+      existingQrBtn.disabled = !mobileLinkOn;
+      existingQrBtn.title = qrBtnTitle;
       existingBroadcastBtn.disabled = rows.length === 0;
 
       if (!this.drawerClosing) {
@@ -1218,13 +1229,14 @@ export class RadioLinkView extends Component {
                 type="button"
                 class="btn btn-sm pilot-dir-mgp-btn"
                 data-rl-action="open-pilot-qr"
-                title="Show QR code for SlapRF Fly pilot phone app"
-              ><span>Pilot app QR</span></button>
+                title="${esc(qrBtnTitle)}"
+                ${mobileLinkOn ? "" : "disabled"}
+              ><span>Mobile Link QR</span></button>
               <button
                 type="button"
                 class="btn btn-sm pilot-dir-mgp-btn"
                 data-rl-action="open-broadcast"
-                title="Broadcast priority message to all online handsets"
+                title="Broadcast priority message to all online devices"
                 ${rows.length === 0 ? "disabled" : ""}
               ><span>Broadcast</span></button>
             </div>

@@ -67,16 +67,35 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       expect(linkSec!.querySelector("[data-elrs-vtx-subsection]")).toBe(null);
 
       const enableToggle = linkSec!.querySelector<HTMLInputElement>("input[name='radio_link_enabled']")!;
+      const mobileToggle = linkSec!.querySelector<HTMLInputElement>("input[name='mobile_link_enabled']")!;
       expect(enableToggle.checked).toBe(false);
+      expect(mobileToggle.checked).toBe(false);
 
-      enableToggle.checked = true;
-      enableToggle.dispatchEvent(new Event("change", { bubbles: true }));
+      // Turning on Mobile Link alone reveals the shared Pilot Link options card (without VTX push or Radio Flasher)
+      mobileToggle.checked = true;
+      mobileToggle.dispatchEvent(new Event("change", { bubbles: true }));
       await settle();
 
       expect(patchedBodies.length).toBe(1);
-      expect(patchedBodies[0].enabled).toBe(true);
+      expect(patchedBodies[0].mobileEnabled).toBe(true);
+      expect(store.radioLink.config.mobileEnabled).toBe(true);
+      expect(Boolean(linkSec!.querySelector("[data-radio-link-options]"))).toBe(true);
+      expect(linkSec!.querySelector("[data-elrs-vtx-subsection]")).toBe(null);
+      expect(linkSec!.querySelector("a[data-rl-docs-flasher]")).toBe(null);
+      expect(
+        linkSec!.querySelector<HTMLButtonElement>('button[data-rl-nav="#/radio-link"]')?.textContent?.trim()
+      ).toBe("Open Pilot Link");
+
+      const liveEnableToggle = linkSec!.querySelector<HTMLInputElement>("input[name='radio_link_enabled']")!;
+      liveEnableToggle.checked = true;
+      liveEnableToggle.dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+
+      expect(patchedBodies.length).toBe(2);
+      expect(patchedBodies[1].enabled).toBe(true);
       expect(store.radioLink.config.enabled).toBe(true);
       expect(Boolean(linkSec!.querySelector("[data-radio-link-options]"))).toBe(true);
+      expect(linkSec!.querySelectorAll("[data-radio-link-options]").length).toBe(1);
       expect(Boolean(linkSec!.querySelector("[data-elrs-vtx-subsection]"))).toBe(true);
       expect(linkSec!.querySelector('[data-rl-nav="#/flasher"]')).toBe(null);
       const docsFlasherLink = linkSec!.querySelector<HTMLAnchorElement>("a[data-rl-docs-flasher]");
@@ -174,7 +193,7 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
     }
   });
 
-  it("reveals the top-level Radio Link sidebar entry with handset icon only when Radio Link is enabled", () => {
+  it("reveals the top-level Pilot Link sidebar entry when either Radio Link or Mobile Link is enabled", () => {
     const store = makeStore();
     const router = new Router();
     const root = mountHtml(`<aside id="sb"></aside>`);
@@ -183,17 +202,24 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       const links = Array.from(root.querySelectorAll<HTMLElement>('[data-route="radio-link"]'));
       expect(links.length).toBeGreaterThan(0);
       expect(links.every((el) => el.style.display === "none")).toBe(true);
-      expect(Boolean(links[0].querySelector('svg[data-icon="handset"]'))).toBe(true);
+      expect(Boolean(links[0].querySelector('svg[data-icon="pilot-link"]'))).toBe(true);
+      expect(links[0].textContent?.trim()).toBe("Pilot Link");
 
       store.setRadioLink({
         ...store.radioLink,
-        config: { ...store.radioLink.config, enabled: true },
+        config: { ...store.radioLink.config, mobileEnabled: true },
       });
       expect(links.every((el) => el.style.display === "")).toBe(true);
 
       store.setRadioLink({
         ...store.radioLink,
-        config: { ...store.radioLink.config, enabled: false },
+        config: { ...store.radioLink.config, enabled: true, mobileEnabled: false },
+      });
+      expect(links.every((el) => el.style.display === "")).toBe(true);
+
+      store.setRadioLink({
+        ...store.radioLink,
+        config: { ...store.radioLink.config, enabled: false, mobileEnabled: false },
       });
       expect(links.every((el) => el.style.display === "none")).toBe(true);
     } finally {
@@ -224,6 +250,7 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
     store.setRadioLink({
       config: {
         enabled: true,
+        mobileEnabled: false,
         holdAlertsWhenArmed: true,
         allowPilotSelfClaim: true,
         globalDirectorSlots: [],
@@ -489,24 +516,45 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
     };
 
     try {
-      // 1. Only Goggles Link enabled -> Goggles and Radio tabs visible (Roles hidden), atomic Save/Cancel footer present
+      // 0. Unified single-phrase mode by default for OneEye (slot 1, identical elrsGogglesUid === elrsRadioUid)
       store.setElrsBackpack({ ...DEFAULT_ELRS_BACKPACK_CONFIG, enabled: true });
       store.setRadioLink({
         ...store.radioLink,
         config: { ...store.radioLink.config, enabled: false, eventDirectors: { "race:r-sunday": [1] } },
       });
       openPilotElrsModal({
+        slotIndex: 1,
+        store,
+        api,
+      });
+      let modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      expect(modal.querySelector("h3")?.textContent?.trim()).toBe("OneEye · SlapRF Link");
+      expect(Boolean(modal.querySelector("[data-elrs-primary-input]"))).toBe(true);
+      expect(modal.querySelector("[data-elrs-goggles-input]")).toBe(null);
+      const pInput = modal.querySelector<HTMLInputElement>("[data-elrs-primary-input]")!;
+      pInput.value = "12:22:33:44:55:66";
+      pInput.dispatchEvent(new Event("input", { bubbles: true }));
+      modal.querySelector<HTMLButtonElement>("[data-elrs-save]")!.click();
+      await settle();
+      expect(savedPilots.length).toBe(1);
+      expect(savedPilots[0].elrsGogglesUid).toBe("122233445566");
+      expect(savedPilots[0].elrsRadioUid).toBe("122233445566");
+      savedPilots.length = 0;
+
+      // 1. Red5 (slot 2) has two distinct saved UIDs -> Separate Goggles UID opens On automatically; Only Goggles Link enabled -> Goggles and Radio tabs visible (Roles hidden)
+      openPilotElrsModal({
         slotIndex: 2,
         store,
         api,
         directorContext: { kind: "race", id: "r-sunday", name: "Sunday Club Bracket" },
       });
-      let modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
+      modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
       expect(modal.querySelector("h3")?.textContent?.trim()).toBe("Red5 · SlapRF Link");
       expect(Boolean(modal.querySelector("[data-elrs-save]"))).toBe(true);
       expect(
         Array.from(modal.querySelectorAll("[data-elrs-tab]")).map((b) => b.textContent?.trim())
       ).toEqual(["Goggles", "Radio"]);
+      expect(Boolean(modal.querySelector("[data-elrs-primary-input]"))).toBe(true);
       expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
       expect(Boolean(modal.querySelector("[data-elrs-ov-row]"))).toBe(true);
 
@@ -515,12 +563,12 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       gInput.value = "11:22:33:44:55:66";
       gInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-      // Switch to Radio tab while Radio Link is OFF: Radio TX UID is still editable, VTX push power is hidden
+      // Switch to Radio tab while Radio Link is OFF: primary Radio & Mobile UID stays editable above tabs, VTX push power is hidden
       modal.querySelector<HTMLButtonElement>('[data-elrs-tab="radio"]')!.click();
       modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
-      expect(Boolean(modal.querySelector("[data-elrs-radio-input]"))).toBe(true);
+      expect(Boolean(modal.querySelector("[data-elrs-primary-input]"))).toBe(true);
       expect(modal.querySelector("[data-elrs-ov-power]")).toBe(null);
-      expect(modal.querySelector<HTMLButtonElement>("[data-elrs-test-vtx]")?.disabled).toBe(true);
+      expect(modal.querySelector("[data-elrs-test-vtx]")).toBe(null);
       modal.querySelector<HTMLButtonElement>("[data-elrs-cancel]")!.click();
       await settle();
       expect(savedPilots.length).toBe(0);
@@ -616,6 +664,7 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
     store.setRadioLink({
       config: {
         enabled: true,
+        mobileEnabled: false,
         holdAlertsWhenArmed: true,
         allowPilotSelfClaim: true,
         globalDirectorSlots: [],
@@ -675,12 +724,13 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
     }
   });
 
-  it("renders Pilot app QR modal with /fly/ URL and displays smartphone/both device icons on connected rows", async () => {
+  it("renders Mobile Link QR modal with /fly/ URL when Mobile Link is enabled and displays smartphone/both device icons on connected rows", async () => {
     const pilots = [{ ...makePilot(1, { callsign: "OneEye" }), elrsRadioUid: "44F381E29B0D" }];
     const store = makeStore({ pilots });
     store.setRadioLink({
       config: {
         enabled: true,
+        mobileEnabled: false,
         holdAlertsWhenArmed: true,
         allowPilotSelfClaim: true,
         globalDirectorSlots: [],
@@ -726,6 +776,14 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       const qrBtn = root.querySelector<HTMLButtonElement>("button[data-rl-action='open-pilot-qr']")!;
       expect(Boolean(qrBtn)).toBe(true);
       expect(qrBtn.querySelector("svg")).toBe(null);
+      expect(qrBtn.textContent?.trim()).toBe("Mobile Link QR");
+      expect(qrBtn.disabled).toBe(true);
+
+      store.setRadioLink({
+        ...store.radioLink,
+        config: { ...store.radioLink.config, mobileEnabled: true },
+      });
+      expect(qrBtn.disabled).toBe(false);
       qrBtn.click();
 
       const modal = root.querySelector<HTMLElement>("[data-rl-qr-modal]")!;

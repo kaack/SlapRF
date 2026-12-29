@@ -2926,8 +2926,11 @@ export class AppStore {
     let radioLinkConfigChanged = false;
     if (statusRadioLink) {
       const prevEnabled = this._radioLink.config.enabled;
+      const prevMobileEnabled = this._radioLink.config.mobileEnabled;
       const nextSnap = normalizeRadioLinkSnapshot(statusRadioLink);
-      radioLinkConfigChanged = prevEnabled !== nextSnap.config.enabled;
+      radioLinkConfigChanged =
+        prevEnabled !== nextSnap.config.enabled ||
+        prevMobileEnabled !== nextSnap.config.mobileEnabled;
       this._radioLink = nextSnap;
     }
     if (status.timingHardwareMode) {

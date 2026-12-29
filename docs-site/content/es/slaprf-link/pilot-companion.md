@@ -1,22 +1,22 @@
 ---
-title: SlapRF Fly (App móvil para pilotos)
+title: Mobile Link (App móvil para pilotos)
 weight: 9
 ---
 
-**SlapRF Fly** ofrece a cualquier piloto en Android o iOS el mismo registro autónomo de **SlapRF Link**, selección de canal de video, cola de mangas y tiempos de vuelta hablados directamente en el navegador de su teléfono.
+**Mobile Link** ofrece a cualquier piloto en Android o iOS el mismo registro autónomo de **SlapRF Link**, selección de canal de video, cola de mangas y tiempos de vuelta hablados directamente en el navegador de su teléfono.
 
-Puedes probar SlapRF Fly en línea en [slaprf.fly](https://slaprf.fly) junto con [slaprf.app](https://slaprf.app) y [slaprf.link](https://slaprf.link) en pestañas separadas del navegador.
+Puedes probar Mobile Link en línea en [slaprf.fly](https://slaprf.fly) junto con [slaprf.app](https://slaprf.app) y [slaprf.link](https://slaprf.link) en pestañas separadas del navegador.
 
-## Cuándo usar SlapRF Fly
+## Cuándo usar Mobile Link
 
 - Un piloto vuela con una radio compacta o un sistema sin ExpressLRS y quiere registrarse por su cuenta, entrar en la cola ZippyQ y escuchar sus vueltas con el teléfono en el bolsillo.
 - Un piloto invitado llega a una práctica o carrera de club y quiere unirse al instante escaneando un código QR con la cámara de su teléfono.
-- Un piloto ya usa la app Lua de EdgeTX en su radio y también deja su teléfono abierto en boxes para revisar su historial de vueltas y la clasificación. Ambos dispositivos pueden permanecer conectados al mismo puesto de piloto a la vez.
+- Un piloto ya usa **Radio Link** en su radio EdgeTX y también deja su teléfono abierto en boxes para revisar su historial de vueltas y la clasificación. Ambos dispositivos pueden permanecer conectados al mismo puesto de piloto a la vez.
 
 ## Cómo conectarse en la pista
 
-1. En la laptop, tablet o teléfono de cronometraje, activa **Radio Link** en **Ajustes -> SlapRF Link**.
-2. Abre **Radio Link** en la barra lateral y pulsa **QR app pilotos**.
+1. En la laptop, tablet o teléfono de cronometraje, activa **Mobile Link** en **Ajustes -> SlapRF Link**.
+2. Abre **Pilot Link** en la barra lateral y pulsa **QR Mobile Link**.
 3. Conecta el teléfono del piloto a la misma red Wi-Fi de pista o punto de acceso que usa el timer SlapRF.
 4. Escanea el código QR con la cámara del teléfono para abrir `http://<timer-ip>:8090/fly/`.
 5. Escribe tu **frase de vinculación ExpressLRS** (o cualquier clave personal de 6 o más caracteres si no usas ExpressLRS) y toca **Continuar**. Tu navegador calcula localmente el UID de 6 bytes sin enviar la frase como cabecera de identidad.
@@ -24,7 +24,7 @@ Puedes probar SlapRF Fly en línea en [slaprf.fly](https://slaprf.fly) junto con
 
 ## Qué pueden hacer los pilotos
 
-| Modo | Funciones en SlapRF Fly |
+| Modo | Funciones en Mobile Link |
 | :--- | :--- |
 | **Práctica** | Elegir o compartir un canal VTX de `5.8 GHz`, marcar estado en vuelo o en boxes, ver **Última vuelta**, **Mejor**, **3 consec.** y **Promedio**, y anular o eliminar tus propias vueltas en **Historial**. |
 | **Carrera** | Ver tu manga asignada, canal y reloj de cuenta regresiva, marcarte **Listo**, elegir puestos libres de **ZippyQ** en **Cola** y seguir la **Clasificación** en vivo. |
@@ -32,7 +32,7 @@ Puedes probar SlapRF Fly en línea en [slaprf.fly](https://slaprf.fly) junto con
 
 ## Aislamiento de red solo para pilotos
 
-Cuando **Radio Link** está activado, SlapRF abre automáticamente un puerto aislado para pilotos en la red local:
+Cuando **Mobile Link** está activado, SlapRF abre automáticamente un puerto aislado para pilotos en la red local:
 
 - Los teléfonos en el Wi-Fi de pista solo pueden acceder a `/fly/` y al endpoint binario de pilotos (`/v1/radio/*`).
 - Si alguien borra `/fly/` de la dirección URL, el servidor redirige de inmediato de vuelta a `/fly/`.

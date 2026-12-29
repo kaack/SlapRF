@@ -85,8 +85,8 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("sandboxed /vendor/phonon-tts/index.js = %d, want 200", phononAssetRes.StatusCode)
 	}
 
-	// 2. Enable Radio Link on the Race Director's desktop screen and open #/radio-link -> Pilot app QR modal.
-	req, err := http.NewRequest(http.MethodPatch, h.BaseURL+"/v1/radio-link/config", strings.NewReader(`{"enabled":true,"allowPilotSelfClaim":true}`))
+	// 2. Enable Radio Link + Mobile Link on the Race Director's desktop screen and open #/radio-link -> Mobile Link QR modal.
+	req, err := http.NewRequest(http.MethodPatch, h.BaseURL+"/v1/radio-link/config", strings.NewReader(`{"enabled":true,"mobileEnabled":true,"allowPilotSelfClaim":true}`))
 	if err != nil {
 		t.Fatalf("build enable radio-link req: %v", err)
 	}

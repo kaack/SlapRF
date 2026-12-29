@@ -534,7 +534,12 @@ async function bootstrap(): Promise<void> {
 
   await api.initialize();
   const syncNativeLanForRadioLink = () => {
-    if (!store.radioLink.config.enabled || !isNativeHostApp()) return;
+    if (
+      !(store.radioLink.config.enabled || store.radioLink.config.mobileEnabled) ||
+      !isNativeHostApp()
+    ) {
+      return;
+    }
     const lan = getAndroidLanStatus();
     if (lan && !lan.enabled) {
       setAndroidLanEnabled(true);

@@ -5,7 +5,7 @@ description: "Verstehe die Anmeldung per ExpressLRS-Bindephrase, Kopplung, Pilot
 weight: 10
 ---
 
-**SlapRF Link** (auf EdgeTX-Fernsteuerungen) und **SlapRF Fly** (im Handy-Browser) verwenden deine **ExpressLRS-Bindephrase**, um dich zu identifizieren und dein Gerät deinem Pilotenprofil zuzuordnen. Wie sich Anmeldung, Kopplung und Abmeldung verhalten, hängt davon ab, ob **Authentifizierung** in der SlapRF-Hauptanwendung deaktiviert oder aktiviert ist.
+**Radio Link** (auf EdgeTX-Fernsteuerungen) und **Mobile Link** (im Handy-Browser) verwenden deine **ExpressLRS-Bindephrase**, um dich zu identifizieren und dein Gerät deinem Pilotenprofil zuzuordnen. Wie sich Anmeldung, Kopplung und Abmeldung verhalten, hängt davon ab, ob **Authentifizierung** in der SlapRF-Hauptanwendung deaktiviert oder aktiviert ist.
 
 ## Wie die ExpressLRS-Identität funktioniert
 
@@ -14,7 +14,7 @@ weight: 10
 3. Da sowohl deine Fernsteuerung als auch dein Handy aus deiner Bindephrase dieselbe 6-Byte-UID ableiten, können beide Geräte gleichzeitig mit deinem Pilotenprofil angemeldet bleiben.
 
 > [!TIP]
-> Im offenen Modus (wenn **Authentifizierung** deaktiviert ist) können Piloten ohne ExpressLRS in **SlapRF Fly** eine beliebige persönliche Phrase mit mindestens 6 Zeichen eingeben, um auf ihrem Handy eine feste 6-Byte-UID zu erzeugen.
+> Im offenen Modus (wenn **Authentifizierung** deaktiviert ist) können Piloten ohne ExpressLRS in **Mobile Link** eine beliebige persönliche Phrase mit mindestens 6 Zeichen eingeben, um auf ihrem Handy eine feste 6-Byte-UID zu erzeugen.
 
 ## Offener Modus vs. Authentifizierter Modus
 
@@ -27,11 +27,11 @@ weight: 10
 
 Wenn **Authentifizierung** in den **Einstellungen** der SlapRF-Hauptanwendung aktiviert ist, schützen Benutzername und Passwort des Administrators die Rennleiter-Oberfläche, während Piloten ihre **ExpressLRS-Bindephrase** als Zugangsdaten nutzen:
 
-1. Öffne **SlapRF Fly** (`http://<server-ip>:8090/fly/`) auf deinem Handy oder **SlapRF Link** auf deiner Fernsteuerung.
+1. Öffne **Mobile Link** (`http://<server-ip>:8090/fly/`) auf deinem Handy oder **SlapRF Link** auf deiner Fernsteuerung.
 2. Gib deine ExpressLRS-Bindephrase ein (oder synchronisiere die UID deiner Fernsteuerung) und tippe auf **Anmelden**.
 3. Wenn dein Pilotenprofil mit dieser Bindephrase bereits in SlapRF vorhanden ist, tippe auf **Weiter als `<Callsign>`**, um zum aktiven Event zu wechseln.
 4. Wenn in SlapRF noch kein Profil mit deiner UID existiert, zeigt der Bildschirm **Pilotenprofil noch nicht in SlapRF** und bittet dich, dein Profil mit deiner Bindephrase vom Administrator hinzufügen zu lassen.
-5. In der SlapRF-Hauptanwendung öffnet der Administrator **Piloten**, legt dein Callsign an oder wählt es aus, öffnet den Dialog **ExpressLRS Link**, trägt deine Bindephrase im Tab **Goggles** oder **Radio** ein und klickt auf **Speichern**.
+5. In der SlapRF-Hauptanwendung öffnet der Administrator **Piloten**, legt dein Callsign an oder wählt es aus, öffnet den Dialog **SlapRF Link**, trägt deine **ExpressLRS-Bindephrase** ein und klickt auf **Speichern**.
 6. Dein wartendes Handy oder deine Fernsteuerung erkennt die Zuordnung innerhalb einer Sekunde automatisch (oder beim Tippen auf **Anmelden**) und lässt dich direkt dem Event beitreten.
 
 ## Koppeln, Wechseln, Abmelden und Entkoppeln
@@ -57,7 +57,7 @@ Bei aktivierter **Authentifizierung** ist die auf dem Server hinterlegte Express
 
 ## Aktiven Events beitreten
 
-Piloten können über **SlapRF Fly** und **SlapRF Link** nur dann einem Event beitreten, wenn auf dem Server gerade ein Training oder ein Rennen aktiv läuft:
+Piloten können über **Mobile Link** und **Radio Link** nur dann einem Event beitreten, wenn auf dem Server gerade ein Training oder ein Rennen aktiv läuft:
 
 - Wenn alle Sessions auf dem Server pausiert, noch nicht gestartet oder abgeschlossen sind, zeigt Schritt 3 **Kein aktives Event** und wartet, bis die Rennleitung eine Session startet oder fortsetzt.
 - Sobald die Rennleitung eine Session startet oder fortsetzt, wechselt die Anzeige auf **Training beitreten** oder **Rennen beitreten**.

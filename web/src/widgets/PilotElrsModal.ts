@@ -66,20 +66,28 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   const getLinkScope = () =>
     resolvePilotLinkScope(
       Boolean(getGlobalCfg().enabled),
-      Boolean(opts.store.radioLink?.config?.enabled)
+      Boolean(opts.store.radioLink?.config?.enabled),
+      Boolean(opts.store.radioLink?.config?.mobileEnabled)
     );
   const initScope = getLinkScope();
 
   let activeTab: PilotLinkModalTab =
     !initScope.showGoggles && initScope.showRadio ? "radio" : "goggles";
+  const hasDistinctSavedUids = Boolean(
+    pilot.elrsGogglesUid &&
+      pilot.elrsRadioUid &&
+      pilot.elrsGogglesUid.toUpperCase() !== pilot.elrsRadioUid.toUpperCase()
+  );
+  let separateGoggles = hasDistinctSavedUids;
+  const initialPrimaryUid = pilot.elrsRadioUid || pilot.elrsGogglesUid || "";
+  let primaryInput = initialPrimaryUid ? formatElrsUidColon(initialPrimaryUid) : "";
   let gogglesInput = pilot.elrsGogglesUid ? formatElrsUidColon(pilot.elrsGogglesUid) : "";
-  let radioInput = pilot.elrsRadioUid ? formatElrsUidColon(pilot.elrsRadioUid) : "";
   let overrides: ELRSBackpackOverrides = { ...(pilot.elrsOverrides ?? {}) };
   let saving = false;
   let testingOsd = false;
   let testingVtx = false;
+  let revealPrimary = false;
   let revealGoggles = false;
-  let revealRadio = false;
   const roleDrafts = new Map<string, boolean>();
 
   const buildOverridesSnapshot = (base: ELRSBackpackOverrides | undefined): ELRSBackpackOverrides => {
@@ -231,8 +239,8 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       activeTab = "goggles";
     }
     backdrop.setAttribute("aria-label", `${scope.title} for ${pilot.callsign}`);
-    const gRes = parseOrDeriveElrsUid(gogglesInput);
-    const rRes = parseOrDeriveElrsUid(radioInput);
+    const pRes = parseOrDeriveElrsUid(primaryInput);
+    const gRes = separateGoggles ? parseOrDeriveElrsUid(gogglesInput) : pRes;
 
     const effEnabled = overrides.enabled ?? globalCfg.enabled;
     const effShowStart = overrides.showStart ?? globalCfg.showStart;
@@ -251,8 +259,19 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     }
 
     const defaultPowerLabel = globalCfg.vtxPowerMode === "keep" ? "Keep power" : "25 mW";
+    const showPrimaryClear = primaryInput.length > 0;
     const showGogglesClear = gogglesInput.length > 0;
-    const showRadioClear = radioInput.length > 0;
+    const primaryLabel = separateGoggles ? "Radio & Mobile UID" : "ExpressLRS binding phrase or UID";
+    const primaryClearLabel = separateGoggles
+      ? "Clear Radio & Mobile phrase or UID"
+      : "Clear ExpressLRS binding phrase or UID";
+    const primaryRevealLabel = revealPrimary
+      ? separateGoggles
+        ? "Hide Radio & Mobile phrase or UID"
+        : "Hide ExpressLRS binding phrase or UID"
+      : separateGoggles
+        ? "Show Radio & Mobile phrase or UID"
+        : "Show ExpressLRS binding phrase or UID";
 
     const hubConnected = hasConnectedElrsHub(opts.store);
     const osdTestTitle = !scope.showGoggles
@@ -265,6 +284,69 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       : !hubConnected
         ? "Connect a SlapRF timer before testing"
         : "Push a test VTX channel command to this Radio TX Backpack";
+
+    const primaryFieldHtml = `
+      <div class="field" data-elrs-primary-field>
+        <div class="elrs-field-head">
+          <span>${esc(primaryLabel)}</span>
+          <span class="elrs-uid-inline mono" data-elrs-primary-preview>${esc(formatPreviewLabel(primaryInput, pRes.uid))}</span>
+        </div>
+        <div class="elrs-input-row">
+          <div class="elrs-input-wrap ai-key-pass-wrap ${showPrimaryClear ? "has-clear" : ""}" data-elrs-primary-wrap>
+            <input
+              type="text"
+              class="input flasher-pass-input mono ${revealPrimary ? "" : "is-masked-key"}"
+              data-elrs-primary-input
+              placeholder="Binding phrase or UID"
+              value="${esc(primaryInput)}"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-bwignore="true"
+              data-form-type="other"
+            />
+            <div class="ai-key-inline-actions">
+              <button
+                type="button"
+                class="ai-key-inline-btn ai-key-clear-btn"
+                data-elrs-clear-primary
+                title="${esc(primaryClearLabel)}"
+                aria-label="${esc(primaryClearLabel)}"
+                ${showPrimaryClear ? "" : "hidden"}
+              >${icons.close(14)}</button>
+              <button
+                type="button"
+                class="ai-key-inline-btn"
+                data-elrs-toggle-reveal-primary
+                title="${esc(primaryRevealLabel)}"
+                aria-label="${esc(primaryRevealLabel)}"
+              >${revealPrimary ? icons.eyeOff(15) : icons.eye(15)}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="elrs-setting-line" data-elrs-sep-goggles-line>
+        <span>Separate Goggles UID</span>
+        <div class="scope-tune-seg elrs-seg" role="radiogroup" aria-label="Separate Goggles UID">
+          <button
+            type="button"
+            role="radio"
+            aria-checked="${!separateGoggles}"
+            class="scope-tune-seg-btn ${!separateGoggles ? "is-active" : ""}"
+            data-elrs-sep-goggles="false"
+          >Off</button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked="${separateGoggles}"
+            class="scope-tune-seg-btn ${separateGoggles ? "is-active" : ""}"
+            data-elrs-sep-goggles="true"
+          >On</button>
+        </div>
+      </div>`;
 
     const tabsHtml = `
       <div class="segmented elrs-modal-tabs" role="tablist" aria-label="SlapRF Link sections">
@@ -297,43 +379,8 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
     let tabBodyHtml = "";
     if (activeTab === "goggles") {
-      const gogglesOverridesHtml = scope.showGoggles
+      const separateGogglesFieldHtml = separateGoggles
         ? `
-          <div class="elrs-overrides-grid" data-elrs-pilot-overrides>
-            <div class="elrs-setting-line">
-              <span>Goggles Link</span>
-              ${renderSegToggle("enabled", effEnabled)}
-            </div>
-
-            <div class="elrs-overrides-inner" style="${effEnabled ? "" : "opacity:0.42;pointer-events:none"}">
-              <div class="elrs-setting-line">
-                <span>OSD row</span>
-                <div class="elrs-setting-select">
-                  <select class="input" data-elrs-ov-row>
-                    ${rowOptions.join("")}
-                  </select>
-                </div>
-              </div>
-
-              <div class="elrs-setting-line">
-                <span>Start cues</span>
-                ${renderSegToggle("showStart", effShowStart)}
-              </div>
-
-              <div class="elrs-setting-line">
-                <span>Lap times</span>
-                ${renderSegToggle("showLaps", effShowLaps)}
-              </div>
-
-              <div class="elrs-setting-line">
-                <span>Finish results</span>
-                ${renderSegToggle("showResults", effShowResults)}
-              </div>
-            </div>
-          </div>`
-        : `<p class="elrs-tab-disabled-note">Enable Goggles Link in Settings to configure HDZero OSD callouts.</p>`;
-
-      tabBodyHtml = `
         <div class="field">
           <div class="elrs-field-head">
             <span>Goggles UID</span>
@@ -384,10 +431,65 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
               <span>${testingOsd ? "Sending…" : "Test"}</span>
             </button>
           </div>
-        </div>
-        ${gogglesOverridesHtml}`;
+        </div>`
+        : "";
+
+      const unifiedOsdTestLineHtml = !separateGoggles
+        ? `
+              <div class="elrs-setting-line">
+                <span>Test OSD banner</span>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  data-elrs-test-osd
+                  ${!scope.showGoggles || !gRes.uid || testingOsd || !hubConnected ? "disabled" : ""}
+                  title="${esc(osdTestTitle)}"
+                >
+                  <span>${testingOsd ? "Sending…" : "Test"}</span>
+                </button>
+              </div>`
+        : "";
+
+      const gogglesOverridesHtml = scope.showGoggles
+        ? `
+          <div class="elrs-overrides-grid" data-elrs-pilot-overrides>
+            <div class="elrs-setting-line">
+              <span>Goggles Link</span>
+              ${renderSegToggle("enabled", effEnabled)}
+            </div>
+
+            <div class="elrs-overrides-inner" style="${effEnabled ? "" : "opacity:0.42;pointer-events:none"}">
+              <div class="elrs-setting-line">
+                <span>OSD row</span>
+                <div class="elrs-setting-select">
+                  <select class="input" data-elrs-ov-row>
+                    ${rowOptions.join("")}
+                  </select>
+                </div>
+              </div>
+
+              <div class="elrs-setting-line">
+                <span>Start cues</span>
+                ${renderSegToggle("showStart", effShowStart)}
+              </div>
+
+              <div class="elrs-setting-line">
+                <span>Lap times</span>
+                ${renderSegToggle("showLaps", effShowLaps)}
+              </div>
+
+              <div class="elrs-setting-line">
+                <span>Finish results</span>
+                ${renderSegToggle("showResults", effShowResults)}
+              </div>
+              ${unifiedOsdTestLineHtml}
+            </div>
+          </div>`
+        : `<p class="elrs-tab-disabled-note">Enable Goggles Link in Settings to configure HDZero OSD callouts.</p>`;
+
+      tabBodyHtml = `${separateGogglesFieldHtml}${gogglesOverridesHtml}`;
     } else if (activeTab === "radio") {
-      const radioSettingsHtml = scope.showRadio
+      tabBodyHtml = scope.showRadio
         ? `
           <div class="elrs-overrides-grid" data-elrs-pilot-overrides>
             <div class="elrs-setting-line" data-elrs-vtx-power-line>
@@ -400,62 +502,20 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
                 </select>
               </div>
             </div>
+            <div class="elrs-setting-line">
+              <span>Test VTX push</span>
+              <button
+                type="button"
+                class="btn btn-sm"
+                data-elrs-test-vtx
+                ${!scope.showRadio || !pRes.uid || testingVtx || !hubConnected ? "disabled" : ""}
+                title="${esc(vtxTestTitle)}"
+              >
+                <span>${testingVtx ? "Sending…" : "Test"}</span>
+              </button>
+            </div>
           </div>`
         : `<p class="elrs-tab-disabled-note">Enable Radio Link in Settings to configure VTX channel pushes and handset options.</p>`;
-
-      tabBodyHtml = `
-        <div class="field" data-elrs-radio-wrap>
-          <div class="elrs-field-head">
-            <span>Radio TX UID</span>
-            <span class="elrs-uid-inline mono" data-elrs-radio-preview>${esc(formatPreviewLabel(radioInput, rRes.uid))}</span>
-          </div>
-          <div class="elrs-input-row">
-            <div class="elrs-input-wrap ai-key-pass-wrap ${showRadioClear ? "has-clear" : ""}" data-elrs-radio-pass-wrap>
-              <input
-                type="text"
-                class="input flasher-pass-input mono ${revealRadio ? "" : "is-masked-key"}"
-                data-elrs-radio-input
-                placeholder="Binding phrase or UID"
-                value="${esc(radioInput)}"
-                autocomplete="off"
-                autocorrect="off"
-                autocapitalize="off"
-                spellcheck="false"
-                data-lpignore="true"
-                data-1p-ignore="true"
-                data-bwignore="true"
-                data-form-type="other"
-              />
-              <div class="ai-key-inline-actions">
-                <button
-                  type="button"
-                  class="ai-key-inline-btn ai-key-clear-btn"
-                  data-elrs-clear-radio
-                  title="Clear Radio TX phrase or UID"
-                  aria-label="Clear Radio TX phrase or UID"
-                  ${showRadioClear ? "" : "hidden"}
-                >${icons.close(14)}</button>
-                <button
-                  type="button"
-                  class="ai-key-inline-btn"
-                  data-elrs-toggle-reveal-radio
-                  title="${revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
-                  aria-label="${revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID"}"
-                >${revealRadio ? icons.eyeOff(15) : icons.eye(15)}</button>
-              </div>
-            </div>
-            <button
-              type="button"
-              class="btn"
-              data-elrs-test-vtx
-              ${!scope.showRadio || !rRes.uid || testingVtx || !hubConnected ? "disabled" : ""}
-              title="${esc(vtxTestTitle)}"
-            >
-              <span>${testingVtx ? "Sending…" : "Test"}</span>
-            </button>
-          </div>
-        </div>
-        ${radioSettingsHtml}`;
     } else {
       const roleEvents = collectRoleEvents();
       if (roleEvents.length === 0) {
@@ -511,6 +571,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
           </button>
         </div>
         <div class="slaprf-modal-body elrs-modal-body">
+          ${primaryFieldHtml}
           ${tabsHtml}
           ${tabBodyHtml}
         </div>
@@ -549,8 +610,9 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
     if (saving) return;
     const scope = getLinkScope();
     const latest = opts.store.pilot(opts.slotIndex) ?? pilot;
-    const nextGoggles = parseOrDeriveElrsUid(gogglesInput).uid;
-    const nextRadio = parseOrDeriveElrsUid(radioInput).uid;
+    const nextPrimary = parseOrDeriveElrsUid(primaryInput).uid;
+    const nextGoggles = separateGoggles ? parseOrDeriveElrsUid(gogglesInput).uid : nextPrimary;
+    const nextRadio = nextPrimary;
     const nextOverrides = buildOverridesSnapshot(latest.elrsOverrides);
 
     saving = true;
@@ -626,21 +688,39 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   window.addEventListener("keydown", onKeyDown, true);
 
   const syncDomInputsAndPreviews = (): void => {
+    const pWrapEl = backdrop.querySelector<HTMLElement>("[data-elrs-primary-wrap]");
+    const pInpEl = backdrop.querySelector<HTMLInputElement>("[data-elrs-primary-input]");
+    const pPrevEl = backdrop.querySelector<HTMLElement>("[data-elrs-primary-preview]");
+    const pClearBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-clear-primary]");
+    const pRevealBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-toggle-reveal-primary]");
+
     const gWrapEl = backdrop.querySelector<HTMLElement>("[data-elrs-goggles-wrap]");
     const gInpEl = backdrop.querySelector<HTMLInputElement>("[data-elrs-goggles-input]");
     const gPrevEl = backdrop.querySelector<HTMLElement>("[data-elrs-goggles-preview]");
     const gClearBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-clear-goggles]");
     const gRevealBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-toggle-reveal-goggles]");
     const testOsdBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-test-osd]");
-
-    const rWrapEl = backdrop.querySelector<HTMLElement>("[data-elrs-radio-pass-wrap]");
-    const rInpEl = backdrop.querySelector<HTMLInputElement>("[data-elrs-radio-input]");
-    const rPrevEl = backdrop.querySelector<HTMLElement>("[data-elrs-radio-preview]");
-    const rClearBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-clear-radio]");
-    const rRevealBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-toggle-reveal-radio]");
     const testVtxBtn = backdrop.querySelector<HTMLButtonElement>("[data-elrs-test-vtx]");
 
-    const gRes = parseOrDeriveElrsUid(gogglesInput);
+    const pRes = parseOrDeriveElrsUid(primaryInput);
+    if (pPrevEl) pPrevEl.textContent = formatPreviewLabel(primaryInput, pRes.uid);
+    if (pWrapEl) pWrapEl.classList.toggle("has-clear", primaryInput.length > 0);
+    if (pInpEl) pInpEl.classList.toggle("is-masked-key", !revealPrimary);
+    if (pClearBtn) pClearBtn.hidden = primaryInput.length === 0;
+    if (pRevealBtn) {
+      pRevealBtn.innerHTML = revealPrimary ? icons.eyeOff(15) : icons.eye(15);
+      const label = revealPrimary
+        ? separateGoggles
+          ? "Hide Radio & Mobile phrase or UID"
+          : "Hide ExpressLRS binding phrase or UID"
+        : separateGoggles
+          ? "Show Radio & Mobile phrase or UID"
+          : "Show ExpressLRS binding phrase or UID";
+      pRevealBtn.title = label;
+      pRevealBtn.setAttribute("aria-label", label);
+    }
+
+    const gRes = separateGoggles ? parseOrDeriveElrsUid(gogglesInput) : pRes;
     if (gPrevEl) gPrevEl.textContent = formatPreviewLabel(gogglesInput, gRes.uid);
     if (gWrapEl) gWrapEl.classList.toggle("has-clear", gogglesInput.length > 0);
     if (gInpEl) gInpEl.classList.toggle("is-masked-key", !revealGoggles);
@@ -663,22 +743,8 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       const lbl = testOsdBtn.querySelector("span");
       if (lbl) lbl.textContent = testingOsd ? "Sending…" : "Test";
     }
-
-    const rRes = parseOrDeriveElrsUid(radioInput);
-    if (rWrapEl) rWrapEl.classList.toggle("has-clear", radioInput.length > 0);
-    if (rInpEl) {
-      rInpEl.classList.toggle("is-masked-key", !revealRadio);
-    }
-    if (rPrevEl) rPrevEl.textContent = formatPreviewLabel(radioInput, rRes.uid);
-    if (rClearBtn) rClearBtn.hidden = radioInput.length === 0;
-    if (rRevealBtn) {
-      rRevealBtn.innerHTML = revealRadio ? icons.eyeOff(15) : icons.eye(15);
-      const label = revealRadio ? "Hide Radio TX phrase or UID" : "Show Radio TX phrase or UID";
-      rRevealBtn.title = label;
-      rRevealBtn.setAttribute("aria-label", label);
-    }
     if (testVtxBtn) {
-      testVtxBtn.disabled = !scope.showRadio || !rRes.uid || testingVtx || !hubConnected;
+      testVtxBtn.disabled = !scope.showRadio || !pRes.uid || testingVtx || !hubConnected;
       testVtxBtn.title = !scope.showRadio
         ? "Enable Radio Link in Settings to test VTX push"
         : !hubConnected
@@ -691,7 +757,9 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
   const doTestOsd = async (): Promise<void> => {
     if (testingOsd) return;
-    const gRes = parseOrDeriveElrsUid(gogglesInput);
+    const gRes = separateGoggles
+      ? parseOrDeriveElrsUid(gogglesInput)
+      : parseOrDeriveElrsUid(primaryInput);
     if (!gRes.uid) return;
     testingOsd = true;
     syncDomInputsAndPreviews();
@@ -710,7 +778,7 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
   const doTestVtx = async (): Promise<void> => {
     if (testingVtx) return;
-    const rRes = parseOrDeriveElrsUid(radioInput);
+    const rRes = parseOrDeriveElrsUid(primaryInput);
     if (!rRes.uid) return;
     testingVtx = true;
     syncDomInputsAndPreviews();
@@ -730,11 +798,11 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
   backdrop.addEventListener("input", (e) => {
     const t = e.target;
     if (!(t instanceof HTMLInputElement)) return;
-    if (t.hasAttribute("data-elrs-goggles-input")) {
-      gogglesInput = t.value;
+    if (t.hasAttribute("data-elrs-primary-input")) {
+      primaryInput = t.value;
       syncDomInputsAndPreviews();
-    } else if (t.hasAttribute("data-elrs-radio-input")) {
-      radioInput = t.value;
+    } else if (t.hasAttribute("data-elrs-goggles-input")) {
+      gogglesInput = t.value;
       syncDomInputsAndPreviews();
     }
   });
@@ -776,13 +844,35 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       }
       return;
     }
+    const sepBtn = t.closest<HTMLButtonElement>("[data-elrs-sep-goggles]");
+    if (sepBtn && sepBtn.dataset.elrsSepGoggles) {
+      const nextSep = sepBtn.dataset.elrsSepGoggles === "true";
+      if (nextSep !== separateGoggles) {
+        separateGoggles = nextSep;
+        if (separateGoggles && activeTab !== "goggles") {
+          activeTab = "goggles";
+        }
+        renderModal();
+      }
+      return;
+    }
+    if (t.closest("[data-elrs-toggle-reveal-primary]")) {
+      revealPrimary = !revealPrimary;
+      syncDomInputsAndPreviews();
+      return;
+    }
     if (t.closest("[data-elrs-toggle-reveal-goggles]")) {
       revealGoggles = !revealGoggles;
       syncDomInputsAndPreviews();
       return;
     }
-    if (t.closest("[data-elrs-toggle-reveal-radio]")) {
-      revealRadio = !revealRadio;
+    if (t.closest("[data-elrs-clear-primary]")) {
+      primaryInput = "";
+      const pInp = backdrop.querySelector<HTMLInputElement>("[data-elrs-primary-input]");
+      if (pInp) {
+        pInp.value = "";
+        pInp.focus();
+      }
       syncDomInputsAndPreviews();
       return;
     }
@@ -792,16 +882,6 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
       if (gInp) {
         gInp.value = "";
         gInp.focus();
-      }
-      syncDomInputsAndPreviews();
-      return;
-    }
-    if (t.closest("[data-elrs-clear-radio]")) {
-      radioInput = "";
-      const rInp = backdrop.querySelector<HTMLInputElement>("[data-elrs-radio-input]");
-      if (rInp) {
-        rInp.value = "";
-        rInp.focus();
       }
       syncDomInputsAndPreviews();
       return;
@@ -847,8 +927,8 @@ export function openPilotElrsModal(opts: OpenPilotElrsModalOptions): void {
 
   document.body.appendChild(backdrop);
   const firstInput =
-    backdrop.querySelector<HTMLInputElement>("[data-elrs-goggles-input]") ??
-    backdrop.querySelector<HTMLInputElement>("[data-elrs-radio-input]");
+    backdrop.querySelector<HTMLInputElement>("[data-elrs-primary-input]") ??
+    backdrop.querySelector<HTMLInputElement>("[data-elrs-goggles-input]");
   firstInput?.focus();
 }
 
@@ -1045,8 +1125,13 @@ export function openPushVtxModal(opts: OpenPushVtxModalOptions): void {
     if (!latest) return;
     const raw = draftBySlot.get(slotIndex) ?? "";
     const nextUid = parseOrDeriveElrsUid(raw).uid;
-    const nextGoggles = nextUid === "" ? "" : (latest.elrsGogglesUid ?? "");
-    const nextRadio = nextUid && nextUid === nextGoggles ? "" : nextUid;
+    const hadDistinctGoggles = Boolean(
+      latest.elrsGogglesUid &&
+        latest.elrsRadioUid &&
+        latest.elrsGogglesUid.toUpperCase() !== latest.elrsRadioUid.toUpperCase()
+    );
+    const nextGoggles = hadDistinctGoggles ? (latest.elrsGogglesUid ?? "") : nextUid;
+    const nextRadio = nextUid;
     await opts.api.updatePilotSlot({
       ...latest,
       elrsGogglesUid: nextGoggles,

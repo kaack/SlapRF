@@ -2802,7 +2802,7 @@ export class FlyApp {
           aria-label="${esc(armLabel)}"
         >${icons.slaprf(18)}</button>`
       : `<span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>`;
-    let titleHtml = `<span class="brand-name" data-no-i18n>SlapRF Fly</span>`;
+    let titleHtml = `<span class="brand-name">Mobile Link</span>`;
     let rightHtml = "";
 
     const renderAudioToggleHtml = (): string => {
@@ -2822,7 +2822,7 @@ export class FlyApp {
     const linkLive = this.connectedOk && mode !== "radio_link_disabled";
 
     if (mode === "radio_link_disabled") {
-      titleHtml = `<span class="fly-topbar-title" data-no-i18n>SlapRF Fly</span>`;
+      titleHtml = `<span class="fly-topbar-title">Mobile Link</span>`;
       rightHtml = `
         <span class="pill" data-testid="fly-status-pill">
           <span class="dot" style="--c:var(--text-3)"></span>
@@ -3505,12 +3505,12 @@ export class FlyApp {
         <div class="rc-panel-header fly-panel-head">
           <div class="fly-panel-title">
             ${icons.wifi(14)}
-            <strong>${esc(tx("Radio Link is turned off"))}</strong>
+            <strong>${esc(tx("Mobile Link is turned off"))}</strong>
           </div>
         </div>
         <div class="fly-card-body">
           <p class="fly-muted-copy">${esc(
-            tx("Ask the Race Director to turn on SlapRF Link in Settings, then reconnect.")
+            tx("Ask the Race Director to turn on Mobile Link in Settings, then reconnect.")
           )}</p>
           <div class="fly-actions-end">
             <button type="button" class="btn btn-armed" data-fly-retry-connect>

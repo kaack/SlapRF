@@ -218,7 +218,10 @@ export class AppShell extends Component {
           this.router.navigateSection("network");
           return;
         }
-        if (this.store.hasHydrated && !this.store.radioLink.config.enabled && this.router.route === "radio-link") {
+        const pilotLinkEnabled = Boolean(
+          this.store.radioLink.config.enabled || this.store.radioLink.config.mobileEnabled
+        );
+        if (this.store.hasHydrated && !pilotLinkEnabled && this.router.route === "radio-link") {
           this.router.navigateSection("setup");
           return;
         }
@@ -297,7 +300,12 @@ export class AppShell extends Component {
         (usbPool.mainConsole.connected || usbPool.mainConsole.reconnecting) &&
         usbPool.mainConsole.transportLabel !== "Wi-Fi";
       if (r.poeBridgeOnly && !poeOn) continue;
-      if (r.radioLinkOnly && !this.store.radioLink?.config?.enabled) continue;
+      if (
+        r.radioLinkOnly &&
+        !(this.store.radioLink?.config?.enabled || this.store.radioLink?.config?.mobileEnabled)
+      ) {
+        continue;
+      }
       visibleSet.add(r.id);
       if (!primarySet.has(r.id)) {
         secondary.push(r.id);

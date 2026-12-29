@@ -1,6 +1,5 @@
 import { t, TranslationKey } from "../i18n";
 import { capabilitiesSnapshot } from "../services/capabilities";
-import { handsetIcon } from "../types/radio_link";
 import { icons } from "./icons";
 
 export type RouteId =
@@ -475,7 +474,7 @@ export const ROUTES: RouteMeta[] = [
   defRoute("laprf-emulator", "nav.routes.laprf_emulator", "nav.routes.laprf_emulator_title", "nav.routes.laprf_emulator_sub", () => icons.timer(20), { laprfEmulatorOnly: true }),
   defRoute("sim", "nav.routes.sim", "nav.routes.sim", "nav.routes.sim_sub", () => icons.zap(20), { simOnly: true }),
   defRoute("network", "nav.routes.network", "nav.routes.network", "nav.routes.network_sub", () => icons.wifi(20)),
-  defRoute("radio-link", "nav.routes.radio_link", "nav.routes.radio_link", "nav.routes.radio_link_sub", () => handsetIcon(20), { radioLinkOnly: true }),
+  defRoute("radio-link", "nav.routes.radio_link", "nav.routes.radio_link", "nav.routes.radio_link_sub", () => icons.pilotLink(20), { radioLinkOnly: true }),
   defRoute("poe", "nav.routes.poe", "nav.routes.poe", "nav.routes.poe_sub", () => icons.plug(20), { poeBridgeOnly: true }),
   defRoute("flasher", "nav.routes.flasher", "nav.routes.flasher", "nav.routes.flasher_sub", () => icons.cpu(20)),
   defRoute("debug", "nav.routes.debug", "nav.routes.debug", "nav.routes.debug_sub", () => icons.bug(20)),
@@ -758,6 +757,14 @@ export function parseHashState(hash: string): ParsedHashState | null {
       route: "pilot",
       analytics: null,
       sectionAnchor: p1 || safeDecode(inlineFrag) || undefined,
+    };
+  }
+
+  if (id === "pilot-link") {
+    const anchor = safeDecode(parts[1]) || safeDecode(inlineFrag);
+    return {
+      route: "radio-link",
+      sectionAnchor: anchor || undefined,
     };
   }
 

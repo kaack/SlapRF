@@ -91,7 +91,7 @@ languages:
           url: "https://slaprf.link"
           weight: 106
         - identifier: fly-demo
-          name: "SlapRF Fly Demo"
+          name: "Mobile Link Demo"
           url: "https://slaprf.fly"
           weight: 107
 
@@ -159,7 +159,7 @@ languages:
           url: "https://slaprf.link"
           weight: 106
         - identifier: fly-demo
-          name: "Demo de SlapRF Fly"
+          name: "Demo de Mobile Link"
           url: "https://slaprf.fly"
           weight: 107
 
@@ -227,7 +227,7 @@ languages:
           url: "https://slaprf.link"
           weight: 106
         - identifier: fly-demo
-          name: "Démo SlapRF Fly"
+          name: "Démo Mobile Link"
           url: "https://slaprf.fly"
           weight: 107
 
@@ -295,7 +295,7 @@ languages:
           url: "https://slaprf.link"
           weight: 106
         - identifier: fly-demo
-          name: "SlapRF Fly Demo"
+          name: "Mobile Link Demo"
           url: "https://slaprf.fly"
           weight: 107
 

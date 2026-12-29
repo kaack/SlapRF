@@ -3,7 +3,7 @@ title: Authentication & Pilot Pairing
 weight: 10
 ---
 
-**SlapRF Link** (on EdgeTX radios) and **SlapRF Fly** (in phone browsers) use your **ExpressLRS binding phrase** to identify you and match your device to your pilot profile. How sign-in, pairing, and sign-out behave depends on whether **Authentication** is turned off or on in the main SlapRF app.
+**Radio Link** (on EdgeTX radios) and **Mobile Link** (in phone browsers) use your **ExpressLRS binding phrase** to identify you and match your device to your pilot profile. How sign-in, pairing, and sign-out behave depends on whether **Authentication** is turned off or on in the main SlapRF app.
 
 ## How ExpressLRS Identity Works
 
@@ -12,7 +12,7 @@ weight: 10
 3. Because both your radio and your phone derive the same 6-byte UID from your binding phrase, you can keep both devices signed into your pilot profile at the same time.
 
 > [!TIP]
-> In open mode (when **Authentication** is off), pilots who do not fly ExpressLRS can enter any personal passphrase of 6 or more characters in **SlapRF Fly** to derive a consistent 6-byte UID on their phone.
+> In open mode (when **Authentication** is off), pilots who do not fly ExpressLRS can enter any personal passphrase of 6 or more characters in **Mobile Link** to derive a consistent 6-byte UID on their phone.
 
 ## Open Mode vs. Authenticated Mode
 
@@ -25,11 +25,11 @@ weight: 10
 
 When **Authentication** is enabled in **Settings** on the main SlapRF app, the admin username and password protect the Race Director app, while pilots use their **ExpressLRS binding phrase** as their pilot credential:
 
-1. Open **SlapRF Fly** (`http://<server-ip>:8090/fly/`) on your phone or **SlapRF Link** on your radio.
+1. Open **Mobile Link** (`http://<server-ip>:8090/fly/`) on your phone or **SlapRF Link** on your radio.
 2. Enter your ExpressLRS binding phrase (or sync your radio UID) and tap **Sign in**.
 3. If your pilot profile already exists in SlapRF with that binding phrase, tap **Continue as `<Callsign>`** to proceed to the active event.
 4. If no profile in SlapRF has your UID yet, the screen displays **Pilot profile not in SlapRF yet** and instructs you to ask the admin to add your profile with your binding phrase.
-5. In the main SlapRF app, the admin opens **Pilots**, adds or selects your callsign, opens the **ExpressLRS Link** dialog, enters your binding phrase on either the **Goggles** or **Radio** tab, and clicks **Save**.
+5. In the main SlapRF app, the admin opens **Pilots**, adds or selects your callsign, opens the **SlapRF Link** dialog, enters your **ExpressLRS binding phrase**, and clicks **Save**.
 6. Your waiting phone or radio detects the match automatically within a second (or when you tap **Sign in**) and lets you continue into the event.
 
 ## Pairing, Switching, Signing Out, and Unpairing
@@ -55,7 +55,7 @@ When **Authentication** is enabled, your ExpressLRS binding phrase on the server
 
 ## Joining Active Events
 
-Pilots on **SlapRF Fly** and **SlapRF Link** can join an event only while a practice session or race is actively running on the server:
+Pilots on **Mobile Link** and **Radio Link** can join an event only while a practice session or race is actively running on the server:
 
 - If all sessions on the server are paused, unstarted, or completed, Step 3 displays **No active event** (`Wait for the Director to start a race or practice`).
 - As soon as the Director starts or resumes a session, the screen updates to **Join practice** or **Join race**.

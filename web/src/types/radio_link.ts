@@ -21,16 +21,19 @@ export interface PilotLinkScope {
   title: "SlapRF Link";
   showGoggles: boolean;
   showRadio: boolean;
+  showMobile: boolean;
 }
 
 export function resolvePilotLinkScope(
   gogglesEnabled: boolean,
-  radioEnabled: boolean
+  radioEnabled: boolean,
+  mobileEnabled = false
 ): PilotLinkScope {
   return {
     title: "SlapRF Link",
     showGoggles: gogglesEnabled,
     showRadio: radioEnabled,
+    showMobile: mobileEnabled,
   };
 }
 
@@ -60,6 +63,7 @@ export function isPilotEventDirector(
 
 export interface RadioLinkConfig {
   enabled: boolean;
+  mobileEnabled: boolean;
   holdAlertsWhenArmed: boolean;
   allowPilotSelfClaim: boolean;
   globalDirectorSlots: number[];
@@ -120,6 +124,7 @@ export interface RadioLinkSnapshot {
 
 export const DEFAULT_RADIO_LINK_CONFIG: RadioLinkConfig = {
   enabled: false,
+  mobileEnabled: false,
   holdAlertsWhenArmed: true,
   allowPilotSelfClaim: true,
   globalDirectorSlots: [],
@@ -273,6 +278,7 @@ export function normalizeRadioLinkSnapshot(
   return {
     config: {
       enabled: Boolean(cfg.enabled),
+      mobileEnabled: Boolean(cfg.mobileEnabled),
       holdAlertsWhenArmed:
         typeof cfg.holdAlertsWhenArmed === "boolean" ? cfg.holdAlertsWhenArmed : true,
       allowPilotSelfClaim:

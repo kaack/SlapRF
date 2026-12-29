@@ -634,7 +634,7 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 		t.Fatalf("navigate to #/pilots: %v", err)
 	}
 
-	// 1. Open Pilot 1 SlapRF Link modal and enter Goggles phrase on Goggles tab + separate Radio TX phrase on Radio tab.
+	// 1. Open Pilot 1 SlapRF Link modal: enter unified primary phrase/UID first, then enable Separate Goggles UID for a distinct Goggles UID!
 	elrsBtn := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First()
 	h.MustBeVisible(elrsBtn, "Pilot 1 SlapRF Link button")
 	h.MilestoneScreenshot("elrs-pilots-table-icon")
@@ -645,28 +645,36 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	modal := h.Page.Locator(`.elrs-pilot-modal`).First()
 	h.MustBeVisible(modal, "Pilot SlapRF Link modal")
 	time.Sleep(260 * time.Millisecond)
-	gogglesInp := modal.Locator(`input[data-elrs-goggles-input]`).First()
-	h.MustBeVisible(gogglesInp, "Goggles phrase/UID input")
+	primaryInp := modal.Locator(`input[data-elrs-primary-input]`).First()
+	h.MustBeVisible(primaryInp, "Unified ExpressLRS phrase/UID input")
+	if err := primaryInp.Fill("slaprf-radio-tx"); err != nil {
+		t.Fatalf("fill primary radio/mobile phrase: %v", err)
+	}
+	if clrCnt, err := modal.Locator(`[data-elrs-clear]`).Count(); err != nil || clrCnt != 0 {
+		t.Fatalf("expected no footer Clear button in Pilot ELRS modal, got %d (err=%v)", clrCnt, err)
+	}
+	// Primary input starts masked (`is-masked-key`) and has an eye reveal toggle.
+	if hasMask, _ := primaryInp.Evaluate(`el => el.classList.contains("is-masked-key")`, nil); hasMask != true {
+		t.Fatalf("expected primary ELRS input to be masked by default")
+	}
+	if err := modal.Locator(`button[data-elrs-toggle-reveal-primary]`).First().Click(); err != nil {
+		t.Fatalf("click primary reveal toggle: %v", err)
+	}
+	if hasMask, _ := primaryInp.Evaluate(`el => el.classList.contains("is-masked-key")`, nil); hasMask != false {
+		t.Fatalf("expected primary ELRS input to unmask after clicking eye toggle")
+	}
+	h.MilestoneScreenshot("elrs-pilot-modal-synced")
 
-	// Enter HDZero Goggles comma-separated decimal UID -> formats preview on Goggles tab!
+	// Enable Separate Goggles UID and enter HDZero Goggles comma-separated decimal UID -> formats preview on Goggles tab!
+	if err := modal.Locator(`button[data-elrs-sep-goggles="true"]`).First().Click(); err != nil {
+		t.Fatalf("enable Separate Goggles UID: %v", err)
+	}
+	gogglesInp := modal.Locator(`input[data-elrs-goggles-input]`).First()
+	h.MustBeVisible(gogglesInp, "Separate Goggles phrase/UID input")
 	if err := gogglesInp.Fill("0,47,110,115,1,30"); err != nil {
 		t.Fatalf("fill goggles decimal UID: %v", err)
 	}
 	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "(00:2F:6E:73:01:1E)")
-	if clrCnt, err := modal.Locator(`[data-elrs-clear]`).Count(); err != nil || clrCnt != 0 {
-		t.Fatalf("expected no footer Clear button in Pilot ELRS modal, got %d (err=%v)", clrCnt, err)
-	}
-	// Goggles input starts masked (`is-masked-key`) and has an eye reveal toggle.
-	if hasMask, _ := gogglesInp.Evaluate(`el => el.classList.contains("is-masked-key")`, nil); hasMask != true {
-		t.Fatalf("expected Goggles input to be masked by default")
-	}
-	if err := modal.Locator(`button[data-elrs-toggle-reveal-goggles]`).First().Click(); err != nil {
-		t.Fatalf("click Goggles reveal toggle: %v", err)
-	}
-	if hasMask, _ := gogglesInp.Evaluate(`el => el.classList.contains("is-masked-key")`, nil); hasMask != false {
-		t.Fatalf("expected Goggles input to unmask after clicking eye toggle")
-	}
-	h.MilestoneScreenshot("elrs-pilot-modal-synced")
 
 	// Per-pilot Goggles settings are shown directly on the Goggles tab.
 	h.SelectCustomOption(`select[data-elrs-ov-row]`, "Row 2")
@@ -674,14 +682,9 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 		t.Fatalf("click showStart Off segment: %v", err)
 	}
 
-	// Switch to Radio tab and enter a separate Radio TX binding phrase.
+	// Switch to Radio tab and verify VTX Test button is visible.
 	if err := modal.Locator(`button[data-elrs-tab="radio"]`).First().Click(); err != nil {
 		t.Fatalf("click Radio tab in Pilot SlapRF Link modal: %v", err)
-	}
-	radioInp := modal.Locator(`input[data-elrs-radio-input]`).First()
-	h.MustBeVisible(radioInp, "Radio TX phrase/UID input on Radio tab")
-	if err := radioInp.Fill("slaprf-radio-tx"); err != nil {
-		t.Fatalf("fill radio phrase: %v", err)
 	}
 	h.MustBeVisible(modal.Locator(`button[data-elrs-test-vtx]`).First(), "Radio TX Test button")
 
@@ -706,19 +709,16 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 		t.Fatalf("expected Pilot 1 ELRS SVG button configured=true dual=true, got %q / %q", configuredAttr, dualAttr)
 	}
 
-	// Reopen modal for Pilot 1: saved colon-hex inputs should NOT repeat the parenthesized UID preview on either tab.
+	// Reopen modal for Pilot 1: saved colon-hex inputs should NOT repeat the parenthesized UID preview on either field.
 	if err := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().Click(); err != nil {
 		t.Fatalf("reopen Pilot 1 ELRS modal: %v", err)
 	}
 	h.MustBeVisible(modal, "Reopened Pilot ELRS modal")
+	if pPrev, err := modal.Locator(`[data-elrs-primary-preview]`).First().TextContent(); err != nil || pPrev != "" {
+		t.Fatalf("expected empty primary preview when input already shows saved colon-hex UID, got %q (err=%v)", pPrev, err)
+	}
 	if gPrev, err := modal.Locator(`[data-elrs-goggles-preview]`).First().TextContent(); err != nil || gPrev != "" {
 		t.Fatalf("expected empty goggles preview when input already shows saved colon-hex UID, got %q (err=%v)", gPrev, err)
-	}
-	if err := modal.Locator(`button[data-elrs-tab="radio"]`).First().Click(); err != nil {
-		t.Fatalf("switch reopened modal to Radio tab: %v", err)
-	}
-	if rPrev, err := modal.Locator(`[data-elrs-radio-preview]`).First().TextContent(); err != nil || rPrev != "" {
-		t.Fatalf("expected empty radio preview when input already shows saved colon-hex UID, got %q (err=%v)", rPrev, err)
 	}
 	if err := modal.Locator(`button[data-elrs-cancel]`).First().Click(); err != nil {
 		t.Fatalf("close reopened ELRS modal: %v", err)

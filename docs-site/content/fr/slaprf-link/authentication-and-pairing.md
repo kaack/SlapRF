@@ -5,7 +5,7 @@ description: Comprenez la connexion par phrase d'appairage ExpressLRS, l'appaira
 weight: 10
 ---
 
-**SlapRF Link** (sur les radios EdgeTX) et **SlapRF Fly** (dans le navigateur du téléphone) utilisent votre **phrase d'appairage ExpressLRS** pour vous identifier et associer votre appareil à votre profil pilote. Le fonctionnement de la connexion, de l'appairage et de la déconnexion dépend de l'activation ou non de l'option **Authentification** dans l'application principale SlapRF.
+**Lien radio** (sur les radios EdgeTX) et **Mobile Link** (dans le navigateur du téléphone) utilisent votre **phrase d'appairage ExpressLRS** pour vous identifier et associer votre appareil à votre profil pilote. Le fonctionnement de la connexion, de l'appairage et de la déconnexion dépend de l'activation ou non de l'option **Authentification** dans l'application principale SlapRF.
 
 ## Comment fonctionne l'identité ExpressLRS
 
@@ -14,7 +14,7 @@ weight: 10
 3. Comme votre radio et votre téléphone dérivent le même UID de 6 octets à partir de votre phrase d'appairage, les deux appareils peuvent rester connectés à votre profil pilote en même temps.
 
 > [!TIP]
-> En mode ouvert (lorsque **Authentification** est désactivée), les pilotes qui ne volent pas en ExpressLRS peuvent saisir n'importe quelle phrase personnelle de 6 caractères ou plus dans **SlapRF Fly** pour générer un UID fixe de 6 octets sur leur téléphone.
+> En mode ouvert (lorsque **Authentification** est désactivée), les pilotes qui ne volent pas en ExpressLRS peuvent saisir n'importe quelle phrase personnelle de 6 caractères ou plus dans **Mobile Link** pour générer un UID fixe de 6 octets sur leur téléphone.
 
 ## Mode ouvert ou mode authentifié
 
@@ -27,11 +27,11 @@ weight: 10
 
 Lorsque **Authentification** est activée dans **Réglages** de l'app principale SlapRF, l'identifiant et le mot de passe administrateur protègent l'app du directeur de course, tandis que les pilotes utilisent leur **phrase d'appairage ExpressLRS** comme identifiant pilote :
 
-1. Ouvrez **SlapRF Fly** (`http://<ip-serveur>:8090/fly/`) sur votre téléphone ou **SlapRF Link** sur votre radio.
+1. Ouvrez **Mobile Link** (`http://<ip-serveur>:8090/fly/`) sur votre téléphone ou **SlapRF Link** sur votre radio.
 2. Saisissez votre phrase d'appairage ExpressLRS (ou synchronisez l'UID de votre radio) et appuyez sur **Se connecter**.
 3. Si votre profil pilote existe déjà dans SlapRF avec cette phrase d'appairage, appuyez sur **Continuer en tant que `<Pseudo>`** pour accéder à l'événement actif.
 4. Si aucun profil dans SlapRF ne possède encore votre UID, l'écran affiche **Profil pilote pas encore dans SlapRF** et vous invite à demander à l'administrateur d'ajouter votre profil avec votre phrase d'appairage.
-5. Dans l'app principale SlapRF, l'administrateur ouvre **Pilotes**, ajoute ou sélectionne votre pseudo, ouvre la fenêtre **ExpressLRS Link**, saisit votre phrase d'appairage dans l'onglet **Goggles** ou **Radio**, puis clique sur **Enregistrer**.
+5. Dans l'app principale SlapRF, l'administrateur ouvre **Pilotes**, ajoute ou sélectionne votre pseudo, ouvre la fenêtre **SlapRF Link**, saisit votre **phrase d'appairage ExpressLRS**, puis clique sur **Enregistrer**.
 6. Votre téléphone ou radio en attente détecte automatiquement la correspondance en une seconde (ou lorsque vous appuyez sur **Se connecter**) et vous permet de rejoindre l'événement.
 
 ## Appairer, changer, se déconnecter et désappairer
@@ -57,7 +57,7 @@ Lorsque **Authentification** est activée, la phrase d'appairage ExpressLRS enre
 
 ## Rejoindre un événement actif
 
-Les pilotes sur **SlapRF Fly** et **SlapRF Link** ne peuvent rejoindre un événement que lorsqu'une session d'entraînement ou une course est activement en cours sur le serveur :
+Les pilotes sur **Mobile Link** et **Lien radio** ne peuvent rejoindre un événement que lorsqu'une session d'entraînement ou une course est activement en cours sur le serveur :
 
 - Si toutes les sessions du serveur sont en pause, non démarrées ou terminées, l'étape 3 affiche **Aucun événement actif** et attend que le directeur en lance ou en reprenne un.
 - Dès que le directeur démarre ou reprend une session, l'écran passe automatiquement à **Rejoindre l'entraînement** ou **Rejoindre la course**.

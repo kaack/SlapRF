@@ -20,6 +20,6 @@ Vous pouvez essayer l'app Lua directement dans votre navigateur sur [slaprf.link
   {{< card link="backpack-web-portal" title="Portail web du Backpack" icon="globe-alt" subtitle="Gérez les réseaux Wi-Fi enregistrés, les mises à jour sans fil et les réglages radio." >}}
   {{< card link="running-events-as-director" title="Gérer un événement comme directeur" icon="flag" subtitle="Attribuez des directeurs, ouvrez des sessions depuis la ligne de vol et basculez entre la vue directeur et la vue pilote." >}}
   {{< card link="director-switches" title="Interrupteurs radio du directeur" icon="adjustments" subtitle="Associez des interrupteurs physiques ou logiques EdgeTX pour lancer des manches et déclencher un arrêt d'urgence lunettes sur les yeux." >}}
-  {{< card link="pilot-companion" title="SlapRF Fly (App mobile pilote)" icon="device-mobile" subtitle="Permettez aux pilotes de s'inscrire, choisir leur canal VTX, rejoindre la file ZippyQ et écouter leurs tours sur téléphone." >}}
+  {{< card link="pilot-companion" title="Mobile Link (App mobile pilote)" icon="device-mobile" subtitle="Permettez aux pilotes de s'inscrire, choisir leur canal VTX, rejoindre la file ZippyQ et écouter leurs tours sur téléphone." >}}
   {{< card link="authentication-and-pairing" title="Authentification et appairage" icon="lock-closed" subtitle="Comprenez la connexion par phrase ExpressLRS, l'appairage, le changement de pilote, la déconnexion et le désappairage." >}}
 {{< /cards >}}
