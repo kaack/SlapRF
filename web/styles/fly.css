@@ -61,6 +61,35 @@ body {
   flex-shrink: 0;
 }
 
+.fly-sim-arm-btn {
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.fly-sim-arm-btn:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.fly-sim-arm-btn.is-sim-armed {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.52);
+  color: var(--warn);
+}
+
+.fly-sim-arm-btn.is-sim-armed:hover {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(251, 191, 36, 0.65);
+}
+
+html[data-theme="light"] .fly-sim-arm-btn.is-sim-armed {
+  background: rgba(217, 119, 6, 0.13);
+  border-color: rgba(217, 119, 6, 0.48);
+  color: #b45309;
+}
+
 .fly-back-btn {
   width: 34px;
   height: 34px;
@@ -196,8 +225,25 @@ html[data-theme="light"] .fly-status-paused {
   color: var(--warn);
 }
 
-.fly-audio-on svg {
-  color: var(--accent);
+.is-audio-on svg {
+  color: var(--text);
+}
+
+.is-audio-off svg {
+  color: var(--text-3);
+}
+
+.fly-audio-chip {
+  height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .fly-demo-bar {
@@ -1276,6 +1322,19 @@ html[data-theme="light"] .fly-pill-paused {
   margin-top: 2px;
 }
 
+.fly-voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 210px;
+}
+
+.fly-voice-controls .custom-select-wrap {
+  min-width: 144px;
+  max-width: 174px;
+}
+
 .fly-sheet-card {
   width: min(460px, calc(100vw - 24px));
   padding: 0;
@@ -1288,11 +1347,11 @@ html[data-theme="light"] .fly-pill-paused {
  * ========================================================================== */
 .fly-bottom-dock {
   position: fixed;
-  left: 12px;
-  right: 12px;
+  left: 14px;
+  right: 14px;
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  width: fit-content;
-  max-width: min(336px, calc(100vw - 24px));
+  width: calc(100vw - 28px);
+  max-width: 432px;
   margin: 0 auto;
   z-index: 65;
   border-radius: 18px;
@@ -1324,7 +1383,9 @@ html[data-theme="light"] .fly-bottom-dock {
 .fly-dock-track {
   display: flex;
   align-items: stretch;
+  width: 100%;
   max-width: 100%;
+  box-sizing: border-box;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -1341,8 +1402,8 @@ html[data-theme="light"] .fly-bottom-dock {
 }
 
 .fly-dock-item {
-  flex: 0 0 auto;
-  min-width: 54px;
+  flex: 1 0 74px;
+  min-width: 74px;
   height: 50px;
   padding: 4px 7px 3px;
   border: 0;

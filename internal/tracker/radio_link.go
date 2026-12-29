@@ -1231,7 +1231,7 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 				cs = "Unpaired handset"
 			}
 		}
-		armed := radioOnline && ent.armed
+		armed := (radioOnline && ent.armed) || (online && slot > 0 && e.isPilotRadioArmedLocked(slot, e.NowUs()))
 		if online {
 			onlineCount++
 		}

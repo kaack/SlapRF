@@ -296,7 +296,15 @@ function concatPcm(chunks: readonly Float32Array[]): Float32Array {
 
 function resolveEmbeddedUrl(relPath: string): string {
   if (typeof window !== "undefined" && window.location) {
-    return new URL(relPath, window.location.href).href;
+    const p = window.location.pathname || "/";
+    let baseHref = window.location.href;
+    const flyIdx = p.indexOf("/fly/");
+    if (flyIdx >= 0) {
+      baseHref = `${window.location.origin}${p.slice(0, flyIdx + 1)}`;
+    } else if (p.endsWith("/fly")) {
+      baseHref = `${window.location.origin}${p.slice(0, -3)}`;
+    }
+    return new URL(relPath, baseHref).href;
   }
   return relPath;
 }

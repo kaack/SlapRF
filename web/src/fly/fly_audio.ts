@@ -1,6 +1,13 @@
 import { installWakeLock, setWakeLockEnabled } from "../core/wake_lock";
 import { getActiveLocale, LocaleCode, tx } from "../i18n";
 import {
+  ANNOUNCER_PHONON_VOICES,
+  isPhononAnnouncerVoiceURI,
+  PhononNeuralTts,
+  PhononStatusSnapshot,
+  PhononVoiceOption,
+} from "../services/phonon_tts";
+import {
   PracPilotMyLapsFrame,
   RADIO_ALERT_ESTOP,
   RADIO_ALERT_ON_DECK,
@@ -12,6 +19,7 @@ import {
 } from "./radio_bff_codec";
 
 export const FLY_AUDIO_STORAGE_KEY = "slaprf.fly.audio.v1";
+export const FLY_VOICE_STORAGE_KEY = "slaprf.fly.voice.v1";
 
 /** Matches EdgeTX Lua `LAP_AUDIO_LBLS` (`0 = off`, `1 = beep`, `2 = voice`). */
 export type FlyLapAudioMode = "off" | "beep" | "voice";
@@ -34,7 +42,10 @@ function getAudioContextConstructor(): typeof AudioContext | undefined {
 }
 
 export class FlyPocketAudio {
+  public readonly phonon = new PhononNeuralTts("Sterling");
   private mode: FlyLapAudioMode;
+  private voiceURI: string;
+  private systemVoices: SpeechSynthesisVoice[] = [];
   private ctx: AudioContext | null = null;
   private gestureUnlocked = false;
   private trackedUid = "";
@@ -46,8 +57,112 @@ export class FlyPocketAudio {
 
   constructor(defaultEnabled = true) {
     this.mode = this.readStoredMode(defaultEnabled ? "voice" : "off");
+    this.voiceURI = this.readStoredVoiceURI();
+    if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
+      this.phonon.setVoice(this.voiceURI);
+    }
+    this.phonon.subscribe(() => this.notify());
+    this.initSystemVoices();
     installWakeLock();
     this.bindGestureUnlock();
+  }
+
+  private readStoredVoiceURI(): string {
+    try {
+      if (typeof localStorage !== "undefined") {
+        const raw = (localStorage.getItem(FLY_VOICE_STORAGE_KEY) || "").trim();
+        if (raw) return raw;
+      }
+    } catch {
+      // ignore
+    }
+    return "system";
+  }
+
+  private initSystemVoices(): void {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const refresh = () => {
+      try {
+        const list = window.speechSynthesis.getVoices() || [];
+        if (list.length !== this.systemVoices.length || list.some((v, i) => v.voiceURI !== this.systemVoices[i]?.voiceURI)) {
+          this.systemVoices = list.slice();
+          this.notify();
+        }
+      } catch {
+        // ignore
+      }
+    };
+    refresh();
+    try {
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", refresh);
+      } else {
+        window.speechSynthesis.onvoiceschanged = refresh;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  public getVoiceURI(): string {
+    return this.voiceURI;
+  }
+
+  public setVoiceURI(nextRaw: string): void {
+    const next = (nextRaw || "system").trim() || "system";
+    this.voiceURI = next;
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(FLY_VOICE_STORAGE_KEY, next);
+      }
+    } catch {
+      // ignore
+    }
+    if (isPhononAnnouncerVoiceURI(next)) {
+      this.phonon.setVoice(next);
+      void this.phonon.preload(false, next).catch(() => undefined);
+    } else {
+      this.phonon.stopPlayback();
+    }
+    this.notify();
+  }
+
+  public getPhononVoices(): readonly PhononVoiceOption[] {
+    return ANNOUNCER_PHONON_VOICES;
+  }
+
+  public getPhononStatus(): PhononStatusSnapshot {
+    return this.phonon.snapshot;
+  }
+
+  public getSystemVoices(): SpeechSynthesisVoice[] {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        const live = window.speechSynthesis.getVoices();
+        if (live && live.length > 0 && live.length !== this.systemVoices.length) {
+          this.systemVoices = live.slice();
+        }
+      } catch {
+        // ignore
+      }
+    }
+    const activePrefix = (getActiveLocale() || "en").toLowerCase();
+    return this.systemVoices.slice().sort((a, b) => {
+      const aMatch = (a.lang || "").toLowerCase().startsWith(activePrefix) ? 0 : 1;
+      const bMatch = (b.lang || "").toLowerCase().startsWith(activePrefix) ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+      return (a.name || "").localeCompare(b.name || "");
+    });
+  }
+
+  public previewVoice(sampleCallsign = "OneEye"): void {
+    this.gestureUnlocked = true;
+    this.warmAudio();
+    if (this.mode !== "voice") {
+      this.setMode("voice");
+    }
+    const cleanName = (sampleCallsign || "OneEye").trim() || "OneEye";
+    this.speak(`${cleanName}, 14.28`, true);
   }
 
   private readStoredMode(fallback: FlyLapAudioMode): FlyLapAudioMode {
@@ -95,18 +210,27 @@ export class FlyPocketAudio {
     }
     if (next !== "off") {
       this.warmAudio();
-      if (next === "beep" && typeof window !== "undefined" && "speechSynthesis" in window) {
+      if (next === "voice" && isPhononAnnouncerVoiceURI(this.voiceURI)) {
+        void this.phonon.preload(false, this.voiceURI).catch(() => undefined);
+      }
+      if (next === "beep") {
+        this.phonon.stopPlayback();
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } else {
+      this.phonon.stopPlayback();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
         try {
           window.speechSynthesis.cancel();
         } catch {
           // ignore
         }
-      }
-    } else if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
       }
     }
     this.notify();
@@ -157,6 +281,9 @@ export class FlyPocketAudio {
       this.gestureUnlocked = true;
       if (this.mode !== "off") {
         this.warmAudio();
+        if (this.mode === "voice" && isPhononAnnouncerVoiceURI(this.voiceURI)) {
+          void this.phonon.preload(false, this.voiceURI).catch(() => undefined);
+        }
       }
       window.removeEventListener("pointerdown", unlock, true);
       window.removeEventListener("keydown", unlock, true);
@@ -228,20 +355,52 @@ export class FlyPocketAudio {
     }
   }
 
-  private speak(text: string, interrupt = false): void {
-    if (this.mode !== "voice" || !this.gestureUnlocked || !text.trim()) return;
+  private speakWithSystemVoice(text: string, interrupt = false): void {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     try {
       if (interrupt) {
         window.speechSynthesis.cancel();
       }
       const u = new SpeechSynthesisUtterance(text.trim());
-      u.lang = LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+      if (this.voiceURI && this.voiceURI !== "system" && !isPhononAnnouncerVoiceURI(this.voiceURI)) {
+        const voices = this.getSystemVoices();
+        const match = voices.find((v) => v.voiceURI === this.voiceURI || v.name === this.voiceURI);
+        if (match) {
+          u.voice = match;
+          u.lang = match.lang || LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+        } else {
+          u.lang = LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+        }
+      } else {
+        u.lang = LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+      }
       u.rate = 1.08;
       window.speechSynthesis.speak(u);
     } catch {
       // Ignore speech synthesis failures
     }
+  }
+
+  private speak(text: string, interrupt = false): void {
+    if (this.mode !== "voice" || !this.gestureUnlocked || !text.trim()) return;
+    if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
+      const ctx = this.warmAudio();
+      if (ctx) {
+        if (interrupt && typeof window !== "undefined" && "speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            // ignore
+          }
+        }
+        void this.phonon
+          .speakOnContext(text.trim(), this.voiceURI, 1.06, 1.0, ctx)
+          .catch(() => this.speakWithSystemVoice(text, interrupt));
+        return;
+      }
+    }
+    this.phonon.stopPlayback();
+    this.speakWithSystemVoice(text, interrupt);
   }
 
   private formatSpokenLapTime(cs: number): string {

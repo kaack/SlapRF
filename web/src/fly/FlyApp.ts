@@ -10,6 +10,7 @@ import {
   renderCompactLanguagePillHtml,
   syncLocaleSelectsInRoot,
 } from "../i18n/switcher";
+import { isPhononAnnouncerVoiceURI } from "../services/phonon_tts";
 import { openConfirmModal } from "../widgets/ConfirmModal";
 import { showToast } from "../widgets/Toast";
 import { FlyLapAudioMode, FlyPocketAudio } from "./fly_audio";
@@ -284,6 +285,10 @@ export class FlyApp {
   private activeNotice: RadioAdminNoticeFrame | null = null;
 
   private connectedOk = false;
+  private simArmed = false;
+  private pendingSimArmTarget: boolean | null = null;
+  private audioChipLabel = "";
+  private audioChipTimer: number | null = null;
   private pollTimer: number | null = null;
   private pollInFlight = false;
   private pollTickCount = 0;
@@ -293,6 +298,7 @@ export class FlyApp {
   private unsubTheme: (() => void) | null = null;
   private unsubLocale: (() => void) | null = null;
   private unsubMode: (() => void) | null = null;
+  private unsubSim: (() => void) | null = null;
   private unsubAudio: (() => void) | null = null;
 
   private shellBuilt = false;
@@ -351,6 +357,15 @@ export class FlyApp {
       }
       this.render();
     });
+    this.unsubSim = this.client.onSimStateChange(() => {
+      if (this.pendingSimArmTarget === null) {
+        const srvArm = this.client.getServerArmed();
+        if (srvArm !== null) {
+          this.simArmed = srvArm;
+        }
+      }
+      this.renderTopBar();
+    });
   }
 
   public async start(): Promise<void> {
@@ -374,9 +389,14 @@ export class FlyApp {
       window.clearTimeout(this.pollTimer);
       this.pollTimer = null;
     }
+    if (this.audioChipTimer !== null) {
+      window.clearTimeout(this.audioChipTimer);
+      this.audioChipTimer = null;
+    }
     this.unsubTheme?.();
     this.unsubLocale?.();
     this.unsubMode?.();
+    this.unsubSim?.();
     this.unsubAudio?.();
     this.client.destroy();
   }
@@ -1323,28 +1343,60 @@ export class FlyApp {
         return;
       }
 
+      if (target.closest("[data-fly-sim-arm]")) {
+        if (!this.client.isSimMode() || !this.uidHex || !this.uidBound) return;
+        const nextArmed = !this.simArmed;
+        this.simArmed = nextArmed;
+        this.pendingSimArmTarget = nextArmed;
+        this.renderTopBar();
+        const page =
+          this.opMode === "race" ? RADIO_PAGE_RACE_PILOT_MAIN : RADIO_PAGE_PRAC_PILOT_MAIN;
+        void this.runCommand(page, 4, RADIO_CMD_PILOT_ARM_STATE, nextArmed ? 1 : 0, 0).finally(
+          () => {
+            if (this.pendingSimArmTarget === nextArmed) {
+              this.pendingSimArmTarget = null;
+              const srvArm = this.client.getServerArmed();
+              if (srvArm !== null) {
+                this.simArmed = srvArm;
+              }
+              this.renderTopBar();
+            }
+          }
+        );
+        return;
+      }
+
       const audioModeBtn = target.closest<HTMLButtonElement>("[data-fly-set-audio-mode]");
       if (audioModeBtn) {
         const raw = audioModeBtn.dataset.flySetAudioMode;
         const mode: FlyLapAudioMode =
           raw === "off" ? "off" : raw === "beep" ? "beep" : "voice";
         this.audio.setMode(mode);
-        const modeLabel =
-          mode === "voice" ? tx("Voice") : mode === "beep" ? tx("Beep") : tx("Off");
-        showToast(tx("Lap audio set to {mode}.", { mode: modeLabel }), "info", {
-          title: tx("Lap audio"),
-          durationMs: 2000,
-        });
         return;
       }
 
       if (target.closest("[data-fly-toggle-audio]")) {
         const mode = this.audio.toggle();
-        showToast(
-          mode !== "off" ? tx("Lap voice turned on.") : tx("Lap voice turned off."),
-          "info",
-          { title: tx("Lap audio"), durationMs: 2000 }
-        );
+        this.audioChipLabel = mode !== "off" ? tx("Announcer on") : tx("Announcer off");
+        if (this.audioChipTimer !== null) {
+          window.clearTimeout(this.audioChipTimer);
+        }
+        this.audioChipTimer = window.setTimeout(() => {
+          this.audioChipLabel = "";
+          this.audioChipTimer = null;
+          this.renderTopBar();
+        }, 1800);
+        this.renderTopBar();
+        return;
+      }
+
+      if (target.closest("[data-fly-preview-voice]")) {
+        const callsign =
+          this.pracMyLaps?.fullCallsign ||
+          this.raceMain?.myCallsign ||
+          this.unifiedStatus?.myCallsign ||
+          "OneEye";
+        this.audio.previewVoice(callsign);
         return;
       }
 
@@ -2029,6 +2081,13 @@ export class FlyApp {
           this.selectDemoPreset(target.value);
           return;
         }
+        if (target instanceof HTMLSelectElement && target.id === "fly-voice-select") {
+          this.audio.setVoiceURI(target.value);
+          if (this.audio.getMode() !== "voice") {
+            this.audio.setMode("voice");
+          }
+          return;
+        }
         if (target instanceof HTMLSelectElement && target.id === "fly-create-band") {
           this.createBand = Number(target.value) || 1;
           this.render();
@@ -2236,9 +2295,53 @@ export class FlyApp {
       this.pracMyLaps?.mySlot || this.raceMain?.mySlot || this.unifiedStatus?.mySlot || 1;
     const myDotColor = this.unifiedStatus?.myColorHex || pilotSlotColor(mySlot);
 
-    let leftMarkHtml = `<span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>`;
+    if (this.pendingSimArmTarget !== null) {
+      this.simArmed = this.pendingSimArmTarget;
+    } else {
+      const srvArmed = this.client.getServerArmed();
+      if (srvArmed !== null) {
+        this.simArmed = srvArmed;
+      }
+    }
+    const showSimArmBtn =
+      this.client.isSimMode() &&
+      mode !== "radio_link_disabled" &&
+      this.screen === "app" &&
+      this.uidBound;
+
+    const armLabel = this.simArmed ? tx("Disarm simulated quad") : tx("Arm simulated quad");
+    let leftMarkHtml = showSimArmBtn
+      ? `<button
+          type="button"
+          class="brand-mark fly-brand-mark fly-sim-arm-btn ${this.simArmed ? "is-sim-armed" : ""}"
+          data-fly-sim-arm
+          data-testid="fly-sim-arm-btn"
+          aria-pressed="${this.simArmed}"
+          title="${esc(armLabel)}"
+          aria-label="${esc(armLabel)}"
+        >${icons.slaprf(18)}</button>`
+      : `<span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>`;
     let titleHtml = `<span class="brand-name" data-no-i18n>SlapRF Fly</span>`;
     let rightHtml = "";
+
+    const renderAudioToggleHtml = (): string => {
+      const audioLbl = audioOn ? tx("Announcer on") : tx("Announcer off");
+      const chipText = this.audioChipLabel;
+      return `
+        <button
+          type="button"
+          class="btn btn-sm ${chipText ? "fly-audio-chip" : "btn-icon btn-ghost"} ${
+            audioOn ? "is-audio-on" : "is-audio-off"
+          }"
+          data-fly-toggle-audio
+          data-testid="fly-audio-toggle"
+          title="${esc(audioLbl)}"
+          aria-label="${esc(audioLbl)}"
+        >${audioOn ? icons.megaphone(17) : icons.megaphoneOff(17)}${
+          chipText ? `<span>${esc(chipText)}</span>` : ""
+        }</button>
+      `;
+    };
 
     const linkLive = this.connectedOk && mode !== "radio_link_disabled";
 
@@ -2343,16 +2446,8 @@ export class FlyApp {
       titleHtml = callsign
         ? `<span class="fly-pilot-color-dot" style="background:${esc(myDotColor)}"></span><span class="fly-topbar-title" data-callsign>${esc(callsign)}</span>`
         : `<span class="fly-topbar-title">${esc(tx("My Practice"))}</span>`;
-      const audioLbl = audioOn ? tx("Mute lap voice") : tx("Turn on lap voice");
       rightHtml = `
-        <button
-          type="button"
-          class="btn btn-sm btn-icon btn-ghost ${audioOn ? "fly-audio-on" : ""}"
-          data-fly-toggle-audio
-          data-testid="fly-audio-toggle"
-          title="${esc(audioLbl)}"
-          aria-label="${esc(audioLbl)}"
-        >${audioOn ? icons.megaphone(18) : icons.megaphoneOff(18)}</button>
+        ${renderAudioToggleHtml()}
         <button
           type="button"
           class="pill fly-identity-pill ${st.cls}"
@@ -2381,16 +2476,8 @@ export class FlyApp {
     } else if (tab === "race") {
       const st = this.raceStatusPill();
       titleHtml = `<span class="fly-topbar-title">${esc(tx("My Race"))}</span>`;
-      const audioLbl = audioOn ? tx("Mute lap voice") : tx("Turn on lap voice");
       rightHtml = `
-        <button
-          type="button"
-          class="btn btn-sm btn-icon btn-ghost ${audioOn ? "fly-audio-on" : ""}"
-          data-fly-toggle-audio
-          data-testid="fly-audio-toggle"
-          title="${esc(audioLbl)}"
-          aria-label="${esc(audioLbl)}"
-        >${audioOn ? icons.megaphone(18) : icons.megaphoneOff(18)}</button>
+        ${renderAudioToggleHtml()}
         <span class="pill ${st.cls}" data-testid="fly-identity-pill">
           <span class="dot ${st.dotLive && linkLive ? "is-live" : ""}" style="--c:${st.dotColor}"></span>
           <span class="mono">${esc(st.text)}</span>
@@ -4737,9 +4824,40 @@ export class FlyApp {
   }
 
   private renderSettingsTab(): string {
-    // Mirrors EdgeTX Lua `ui_prim.lua:drawPilotSettings` (`Lap Audio`: Off | Beep | Voice) + phone Language & Theme!
+    // Mirrors EdgeTX Lua `ui_prim.lua:drawPilotSettings` (`Lap Audio`: Off | Beep | Voice) + Phonon/System Voice, Language & Theme!
     const appTheme = getAppTheme();
     const audioMode = this.audio.getMode();
+    const activeVoiceURI = this.audio.getVoiceURI();
+    const phononVoices = this.audio.getPhononVoices();
+    const phononSnap = this.audio.getPhononStatus();
+    const systemVoices = this.audio.getSystemVoices();
+
+    const phononOptsHtml = phononVoices
+      .map(
+        (v) =>
+          `<option value="${esc(v.uri)}" ${v.uri === activeVoiceURI ? "selected" : ""}>${esc(
+            v.name
+          )}</option>`
+      )
+      .join("");
+    const sysOptsHtml = [
+      `<option value="system" ${activeVoiceURI === "system" ? "selected" : ""}>${esc(
+        tx("System default")
+      )}</option>`,
+    ]
+      .concat(
+        systemVoices.map(
+          (v) =>
+            `<option value="${esc(v.voiceURI)}" data-sub="${esc(v.lang)}" ${
+              v.voiceURI === activeVoiceURI ? "selected" : ""
+            }>${esc(v.name)}</option>`
+        )
+      )
+      .join("");
+    const voiceSub =
+      isPhononAnnouncerVoiceURI(activeVoiceURI) && phononSnap.state === "loading"
+        ? tx("Loading Phonon voice ({pct}%)…", { pct: phononSnap.progressPct })
+        : tx("Phonon neural or device voice");
 
     return `
       <section class="card fly-card" data-testid="fly-settings-card">
@@ -4770,6 +4888,32 @@ export class FlyApp {
                 data-fly-set-audio-mode="voice"
                 data-testid="fly-audio-mode-voice"
               >${esc(tx("Voice"))}</button>
+            </div>
+          </div>
+
+          <div class="fly-pref-row">
+            <div class="fly-pref-copy">
+              <div class="fly-pref-title">${esc(tx("Announcer voice"))}</div>
+              <div class="fly-pref-sub">${esc(voiceSub)}</div>
+            </div>
+            <div class="fly-voice-controls">
+              <select
+                id="fly-voice-select"
+                class="input input-sm fly-voice-select"
+                data-testid="fly-voice-select"
+                aria-label="${esc(tx("Announcer voice"))}"
+              >
+                <optgroup label="${esc(tx("Phonon voices"))}">${phononOptsHtml}</optgroup>
+                <optgroup label="${esc(tx("Device voices"))}">${sysOptsHtml}</optgroup>
+              </select>
+              <button
+                type="button"
+                class="btn btn-sm btn-icon"
+                data-fly-preview-voice
+                data-testid="fly-preview-voice"
+                title="${esc(tx("Preview voice"))}"
+                aria-label="${esc(tx("Preview voice"))}"
+              >${icons.speaker(17)}</button>
             </div>
           </div>
 

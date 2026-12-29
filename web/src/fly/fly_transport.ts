@@ -148,12 +148,15 @@ export class FlyBffClient {
   private localWasmPromise: Promise<WasmBridgeLike> | null = null;
   private isLocalHostActive = false;
   private demoSeeded = false;
+  private simMode = false;
+  private serverArmed: boolean | null = null;
+  private readonly simStateListeners = new Set<() => void>();
   private seq = 1;
   private rpcSeq = 0;
   private readonly pendingRpc = new Map<
     string,
     {
-      resolve: (res: { status: number; body: Uint8Array }) => void;
+      resolve: (res: { status: number; headers: Record<string, string>; body: Uint8Array }) => void;
       reject: (err: Error) => void;
       timer: number;
     }
@@ -204,6 +207,50 @@ export class FlyBffClient {
 
   public isDemoMode(): boolean {
     return this.mode === "booting_wasm" || this.mode === "synced_app_tab" || this.mode === "self_wasm";
+  }
+
+  public isSimMode(): boolean {
+    return this.isDemoMode() || this.simMode;
+  }
+
+  public getServerArmed(): boolean | null {
+    return this.serverArmed;
+  }
+
+  public onSimStateChange(fn: () => void): () => void {
+    this.simStateListeners.add(fn);
+    return () => this.simStateListeners.delete(fn);
+  }
+
+  private applyMetaHeaders(
+    getHeader: (lowerName: string) => string | null | undefined
+  ): void {
+    let changed = false;
+    const simRaw = getHeader("x-slaprf-sim");
+    if (simRaw === "1" || simRaw === "0") {
+      const nextSim = simRaw === "1";
+      if (this.simMode !== nextSim) {
+        this.simMode = nextSim;
+        changed = true;
+      }
+    }
+    const armRaw = getHeader("x-slaprf-armed");
+    if (armRaw === "1" || armRaw === "0") {
+      const nextArm = armRaw === "1";
+      if (this.serverArmed !== nextArm) {
+        this.serverArmed = nextArm;
+        changed = true;
+      }
+    }
+    if (changed) {
+      for (const fn of this.simStateListeners) {
+        try {
+          fn();
+        } catch {
+          // ignore
+        }
+      }
+    }
   }
 
   public onModeChange(fn: (mode: FlyRuntimeMode) => void): () => void {
@@ -328,9 +375,15 @@ export class FlyBffClient {
           : ArrayBuffer.isView(msg.body)
             ? new Uint8Array(msg.body.buffer, msg.body.byteOffset, msg.body.byteLength)
             : new Uint8Array(0);
+      const hdrs: Record<string, string> = {};
+      if (msg.headers && typeof msg.headers === "object") {
+        for (const [k, v] of Object.entries(msg.headers as Record<string, unknown>)) {
+          if (typeof v === "string") hdrs[k.toLowerCase()] = v;
+        }
+      }
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
-      pending.resolve({ status, body: copy });
+      pending.resolve({ status, headers: hdrs, body: copy });
     }
   }
 
@@ -519,7 +572,7 @@ export class FlyBffClient {
     headers: Record<string, string>,
     body: Uint8Array | null,
     timeoutMs = 1100
-  ): Promise<{ status: number; body: Uint8Array }> {
+  ): Promise<{ status: number; headers: Record<string, string>; body: Uint8Array }> {
     return new Promise((resolve, reject) => {
       const reqId = `${this.clientId}-r-${++this.rpcSeq}`;
       const timer = window.setTimeout(() => {
@@ -577,6 +630,7 @@ export class FlyBffClient {
       if (this.mode === "radio_link_disabled") {
         this.setMode("native_server");
       }
+      this.applyMetaHeaders((k) => res.headers.get(k));
       const buf = await res.arrayBuffer();
       return new Uint8Array(buf);
     }
@@ -589,6 +643,7 @@ export class FlyBffClient {
           const r = await this.sendRemoteRpc(hostId, method, url, headers, body ?? null);
           if (r.status >= 400) throw new Error(`WASM RPC ${r.status}`);
           this.setMode("synced_app_tab");
+          this.applyMetaHeaders((k) => r.headers[k]);
           return r.body;
         } catch {
           // Fall through to self-hosted WASM
@@ -599,12 +654,14 @@ export class FlyBffClient {
     const wasm = await this.ensureLocalWasm();
     if (!this.isLocalHostActive && this.remoteHostId) {
       const r = await this.sendRemoteRpc(this.remoteHostId, method, url, headers, body ?? null);
+      this.applyMetaHeaders((k) => r.headers[k]);
       return r.body;
     }
     const r = this.execLocalWasm(wasm, method, url, body ?? null, headers);
     if (r.status >= 400) {
       throw new Error(`WASM ${r.status}`);
     }
+    this.applyMetaHeaders((k) => r.headers?.[k]);
     return r.bodyBytes;
   }
 

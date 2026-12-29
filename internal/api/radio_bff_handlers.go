@@ -465,17 +465,19 @@ func (s *Server) handleGetRadioFrame(w http.ResponseWriter, r *http.Request) {
 		s.radioOffsetByID[clientKey] = off
 		s.radioMu.Unlock()
 	}
-	if hasOff && isRadioPageOffsetArmedBit(page, rawOff) {
-		if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
-			eng := s.activeEngine()
-			if isFly {
-				// Passive phone polls refresh pilot link liveness without overwriting a live EdgeTX CH5 arm switch.
+	if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
+		eng := s.activeEngine()
+		if isFly {
+			// Passive phone polls refresh pilot link liveness without overwriting a live EdgeTX CH5 arm switch.
+			if eng.IsPilotRadioArmed(mySlot) || (hasOff && isRadioPageOffsetArmedBit(page, rawOff)) {
 				eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
-			} else {
-				eng.SetPilotRadioHeartbeat(mySlot, (rawOff&radioArmedOffBit) != 0)
 			}
+		} else if hasOff && isRadioPageOffsetArmedBit(page, rawOff) {
+			eng.SetPilotRadioHeartbeat(mySlot, (rawOff&radioArmedOffBit) != 0)
 		}
 	}
+
+	s.setRadioFrameMetaHeaders(w, uid)
 
 	if r != nil && strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "json") {
 		writeJSON(w, http.StatusOK, s.buildRadioDirectorState(ack))
@@ -727,6 +729,8 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	s.setRadioFrameMetaHeaders(w, uid)
+
 	if r != nil && strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "json") {
 		writeJSON(w, http.StatusOK, s.buildRadioDirectorState(ack))
 		return
@@ -741,6 +745,23 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 	}
 	pkt := s.buildRadioBinaryPageForSession(curPage, curOff, uid, clientKey, ack)
 	writeRadioBinaryOrHex(w, r, pkt)
+}
+
+func (s *Server) setRadioFrameMetaHeaders(w http.ResponseWriter, uid string) {
+	if s.simulator != nil && s.simulator.IsRunning() {
+		w.Header().Set("X-SlapRF-Sim", "1")
+	} else {
+		w.Header().Set("X-SlapRF-Sim", "0")
+	}
+	armed := false
+	if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
+		armed = s.activeEngine().IsPilotRadioArmed(mySlot)
+	}
+	if armed {
+		w.Header().Set("X-SlapRF-Armed", "1")
+	} else {
+		w.Header().Set("X-SlapRF-Armed", "0")
+	}
 }
 
 func writeRadioBinaryOrHex(w http.ResponseWriter, r *http.Request, pkt [RadioDirectorFrameLen]byte) {
@@ -2873,7 +2894,19 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 	case 0x4C: // PILOT_ARM_STATE (arg0: 1=armed, 0=disarmed)
 		mySlot := s.resolvePilotSlotByUID(uid)
 		if mySlot > 0 {
-			eng.SetPilotRadioHeartbeat(mySlot, arg0 != 0)
+			wantArmed := arg0 != 0
+			eng.SetPilotRadioHeartbeat(mySlot, wantArmed)
+			if s.simulator != nil && s.simulator.IsRunning() {
+				rs := eng.RaceSnapshot()
+				raceActive := eng.OperatingMode() == domain.ModeRace && rs.Lifecycle == domain.LifecycleActive
+				if wantArmed {
+					if !raceActive || s.isSimRacePilotArmed(&rs, mySlot) {
+						s.simulator.TriggerPilotAction(mySlot, "launch")
+					}
+				} else if raceActive {
+					s.simulator.TriggerPilotAction(mySlot, "pause")
+				}
+			}
 		}
 
 	case 0x4D: // PILOT_CLAIM_FILTER (extraStr = case-insensitive callsign substring; empty clears)

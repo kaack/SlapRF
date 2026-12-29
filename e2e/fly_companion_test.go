@@ -75,6 +75,16 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("sandboxed /v1/state = %d, want 403", stateRes.StatusCode)
 	}
 
+	// Verify Phonon neural TTS runtime assets (/vendor/phonon-tts/*) are accessible on the sandboxed LAN listener for offline phone voices.
+	phononAssetRes, err := noRedirectClient.Get(lanSrv.URL + "/vendor/phonon-tts/index.js")
+	if err != nil {
+		t.Fatalf("GET sandboxed /vendor/phonon-tts/index.js: %v", err)
+	}
+	_ = phononAssetRes.Body.Close()
+	if phononAssetRes.StatusCode != http.StatusOK {
+		t.Fatalf("sandboxed /vendor/phonon-tts/index.js = %d, want 200", phononAssetRes.StatusCode)
+	}
+
 	// 2. Enable Radio Link on the Race Director's desktop screen and open #/radio-link -> Pilot app QR modal.
 	req, err := http.NewRequest(http.MethodPatch, h.BaseURL+"/v1/radio-link/config", strings.NewReader(`{"enabled":true,"allowPilotSelfClaim":true}`))
 	if err != nil {
@@ -315,9 +325,22 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 	if stillVis, err := langPopover.IsVisible(); err != nil || !stillVis {
 		t.Fatalf("Fly language switcher popover disappeared during background BFF polling (err=%v)", err)
 	}
-	// Close the language popover before capturing Settings screenshot.
+	// Close the language popover before verifying the Phonon + System Announcer voice selector on Settings.
 	if err := langPill.Click(); err != nil {
 		t.Fatalf("close Fly language switcher pill: %v", err)
+	}
+	voiceOptionsCount, err := phonePage.Evaluate(`() => {
+		const sel = document.getElementById("fly-voice-select");
+		if (!(sel instanceof HTMLSelectElement)) return 0;
+		return Array.from(sel.options).filter((o) => o.value.startsWith("phonon:")).length;
+	}`)
+	if err != nil {
+		t.Fatalf("inspect #fly-voice-select Phonon options: %v", err)
+	}
+	if cnt, _ := voiceOptionsCount.(int); cnt != 8 {
+		if cntF, ok := voiceOptionsCount.(float64); !ok || int(cntF) != 8 {
+			t.Fatalf("expected 8 Phonon announcer voices in #fly-voice-select, got %v", voiceOptionsCount)
+		}
 	}
 	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
 		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-settings-light.png", h.TestDir)),

@@ -1465,6 +1465,8 @@ func (s *Server) RadioLinkLANHandler() http.Handler {
 			strings.HasPrefix(cleanPath, "sounds/") ||
 			strings.HasPrefix(cleanPath, "icons/") ||
 			strings.HasPrefix(cleanPath, "styles/") ||
+			strings.HasPrefix(cleanPath, "vendor/") ||
+			strings.HasPrefix(cleanPath, "models/") ||
 			cleanPath == "favicon.ico"
 
 		if !isAllowedStatic {

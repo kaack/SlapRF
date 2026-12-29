@@ -1,9 +1,11 @@
 import { FlyApp } from "../fly/FlyApp";
 import { FlyBffClient, FlyRuntimeMode } from "../fly/fly_transport";
+import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
 import {
   DecodedRadioFrame,
   packBandChByte,
   RADIO_CMD_ADMIN_ACK_NOTICE,
+  RADIO_CMD_PILOT_ARM_STATE,
   RADIO_CMD_PILOT_CLAIM_SLOT,
   RADIO_CMD_PILOT_JOIN_EVENT,
   RADIO_CMD_PILOT_PRAC_CLAIM_CH,
@@ -24,6 +26,9 @@ import { describe, expect, flushMicrotasks, getTestRoot, it } from "./harness";
 class FakeFlyClient extends FlyBffClient {
   public fakeMode: FlyRuntimeMode = "native_server";
   public fakeBackend: "native" | "wasm" = "native";
+  public fakeSimMode = false;
+  public fakeServerArmed: boolean | null = null;
+  public myCallsign = "OneEye";
   public opMode: "practice" | "race" = "practice";
   public uidBound = false;
   public ready = false;
@@ -50,6 +55,14 @@ class FakeFlyClient extends FlyBffClient {
 
   public override isDemoMode(): boolean {
     return this.fakeMode === "self_wasm" || this.fakeMode === "synced_app_tab";
+  }
+
+  public override isSimMode(): boolean {
+    return this.isDemoMode() || this.fakeSimMode;
+  }
+
+  public override getServerArmed(): boolean | null {
+    return this.fakeServerArmed;
   }
 
   public override async detectBackend(): Promise<"native" | "wasm"> {
@@ -773,18 +786,18 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(dock).toBeTruthy();
       expect(track).toBeTruthy();
 
-      // With fly.css loaded and 6 Open Qualifier tabs, the 336px max-width ribbon overflows naturally!
-      expect(track.scrollWidth).toBeGreaterThan(track.clientWidth + 20);
+      // With fly.css loaded and 6 Open Qualifier tabs, the expanded 432px max-width ribbon still overflows smoothly!
+      expect(track.scrollWidth).toBeGreaterThan(track.clientWidth + 16);
 
-      // Simulate pilot swiping the ribbon to scrollLeft = 28 while staying on My Race (index 0).
-      track.scrollLeft = 28;
+      // Simulate pilot swiping the ribbon to scrollLeft = 18 while staying on My Race (index 0).
+      track.scrollLeft = 18;
       track.dispatchEvent(new Event("scroll"));
-      expect(Math.round(track.scrollLeft)).toBe(28);
+      expect(Math.round(track.scrollLeft)).toBe(18);
 
       // Repeated background 160 ms BFF polls must NOT yank scrollLeft back to 0!
       await app.pollNow(false);
       await app.pollNow(true);
-      expect(Math.round(track.scrollLeft)).toBe(28);
+      expect(Math.round(track.scrollLeft)).toBe(18);
 
       // Edge cue spans must have pointer-events: none so thumb drags starting near the edge are never blocked.
       const edges = dock.querySelectorAll<HTMLElement>(".fly-dock-edge");
@@ -804,9 +817,10 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(Math.round(track.scrollLeft)).toBe(0);
 
-      // Compact item spacing check: every tab button stays tight (<= 82px) rather than stretched across screen.
+      // Expanded item spacing check: items distribute comfortably (>= 72px) without floating miles apart.
       track.querySelectorAll<HTMLElement>(".fly-dock-item").forEach((btn) => {
-        expect(btn.offsetWidth).toBeLessThanOrEqual(82);
+        expect(btn.offsetWidth).toBeGreaterThanOrEqual(72);
+        expect(btn.offsetWidth).toBeLessThanOrEqual(96);
       });
     } finally {
       app.destroy();
@@ -856,6 +870,120 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(document.querySelector(".custom-select-popover")).toBeNull();
     } finally {
+      app.destroy();
+    }
+  });
+
+  it("toggles Sim mode arm via the SlapRF logo, shows neutral inline announcer on/off chip without toast, and supports Phonon voices", async () => {
+    const root = getTestRoot();
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.last_target.v1", "pp");
+
+    let phononCalls: Array<{ text: string; voice?: string }> = [];
+    setPhononStreamSynthesizerForTest(async (text, opts) => {
+      phononCalls.push({ text, voice: opts.voice });
+      return {
+        sampleRate: 24000,
+        cancel: () => undefined,
+        async *[Symbol.asyncIterator]() {
+          yield new Float32Array(240);
+        },
+      };
+    });
+
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = true;
+    client.fakeSimMode = false;
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      // 1. In Real mode (fakeSimMode = false), the brand mark is a non-interactive <span>, not an arm button.
+      expect(root.querySelector("[data-testid='fly-sim-arm-btn']")).toBeNull();
+
+      // Enable Sim mode -> brand mark becomes the interactive Sim arm/disarm button without locking the UI!
+      client.fakeSimMode = true;
+      await app.pollNow(false);
+      const armBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-sim-arm-btn']")!;
+      expect(armBtn).toBeTruthy();
+      expect(armBtn.getAttribute("aria-pressed")).toBe("false");
+
+      armBtn.click();
+      await flushMicrotasks();
+      expect(
+        client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_ARM_STATE && c.arg0 === 1)
+      ).toBe(true);
+      expect(
+        root.querySelector<HTMLButtonElement>("[data-testid='fly-sim-arm-btn']")?.classList.contains("is-sim-armed")
+      ).toBe(true);
+
+      // UI remains completely unlocked while armed (pilot can still navigate tabs freely).
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-channels']")!.click();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-channels-card']")).toBeTruthy();
+
+      // Tapping the logo again disarms (`arg0 = 0`).
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-sim-arm-btn']")!.click();
+      await flushMicrotasks();
+      expect(
+        client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_ARM_STATE && c.arg0 === 0)
+      ).toBe(true);
+      expect(
+        root.querySelector<HTMLButtonElement>("[data-testid='fly-sim-arm-btn']")?.getAttribute("aria-pressed")
+      ).toBe("false");
+
+      // 2. Return to My Practice and tap the top-bar announcer button:
+      //    Must NOT create any toast and must NOT render neon volt SVG, instead showing inline "Announcer off" / "Announcer on".
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-practice']")!.click();
+      await flushMicrotasks();
+      document.querySelectorAll(".toast").forEach((el) => el.remove());
+
+      const audioToggle = root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!;
+      const svgColorBefore = window.getComputedStyle(audioToggle.querySelector("svg")!).color;
+      expect(svgColorBefore).not.toBe("rgb(212, 255, 58)");
+
+      audioToggle.click();
+      await flushMicrotasks();
+      expect(document.querySelectorAll(".toast").length).toBe(0);
+      expect(root.querySelector("[data-testid='fly-audio-toggle']")?.textContent?.trim()).toBe(
+        "Announcer off"
+      );
+
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!.click();
+      await flushMicrotasks();
+      expect(document.querySelectorAll(".toast").length).toBe(0);
+      expect(root.querySelector("[data-testid='fly-audio-toggle']")?.textContent?.trim()).toBe(
+        "Announcer on"
+      );
+
+      // 3. Open Settings -> select a built-in Phonon voice (`phonon:Marlowe`) and preview it!
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
+      await flushMicrotasks();
+
+      const voiceSel = root.querySelector<HTMLSelectElement>("#fly-voice-select")!;
+      expect(voiceSel).toBeTruthy();
+      const optionValues = Array.from(voiceSel.options).map((o) => o.value);
+      expect(optionValues).toContain("phonon:Sterling");
+      expect(optionValues).toContain("phonon:Marlowe");
+      expect(optionValues).toContain("phonon:Freya");
+      expect(optionValues).toContain("system");
+
+      voiceSel.value = "phonon:Marlowe";
+      voiceSel.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks();
+      expect(localStorage.getItem("slaprf.fly.voice.v1")).toBe("phonon:Marlowe");
+
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-preview-voice']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(phononCalls.length).toBeGreaterThanOrEqual(1);
+      expect(phononCalls[0].voice).toBe("Marlowe");
+    } finally {
+      setPhononStreamSynthesizerForTest(undefined);
       app.destroy();
     }
   });
