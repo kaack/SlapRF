@@ -1886,6 +1886,36 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       assertAllBigButtonsHaveIcons(root, "My Practice without channel (Sync VTX disabled + Pick channel)");
 
+      // Tap in-page `Pick channel` button -> navigates to Channels with top-left `<` back chevron!
+      expect(root.querySelector("[data-testid='fly-back-btn']")).toBeNull();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-pick-vtx-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-channels-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-back-btn']")).toBeTruthy();
+
+      // Clicking the `<` back chevron returns right back to My Practice (and hides `<` back chevron)
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-back-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-back-btn']")).toBeNull();
+
+      // By contrast, tapping `Channels` directly on the bottom navigation bar does NOT show `<` back chevron
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-channels']")!.click();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-channels-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-back-btn']")).toBeNull();
+
+      // Settings page keeps only Lap audio + Announcer voice (no duplicate Theme or Language controls)
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
+      await flushMicrotasks();
+      const settingsCard = root.querySelector<HTMLElement>("[data-testid='fly-settings-card']")!;
+      expect(settingsCard).toBeTruthy();
+      expect(settingsCard.querySelectorAll(".fly-settings-row").length).toBe(2);
+      expect(settingsCard.querySelector("[data-testid='fly-theme-light']")).toBeNull();
+      expect(settingsCard.querySelector("[data-open-locale-pill]")).toBeNull();
+
       // Profile tab (`Switch` + `Unpair`)
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
       await flushMicrotasks();

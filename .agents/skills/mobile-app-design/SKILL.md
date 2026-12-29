@@ -30,8 +30,9 @@ Pilots move directly between an EdgeTX radio (`SlapRF.lua`) and their phone brow
    - **`Switch` vs. `Sign out` & Leading Icons on Every Big Action Button**:
      - Label the profile exit button **`Switch`** (paired with **`Unpair`**) when Authentication is off. Label it **`Sign out`** (and omit **`Unpair`**, since the binding phrase is an admin-assigned credential) only when Authentication is enabled.
      - Match EdgeTX Color Lua (`addIconBtn`): **every** big action button (`.fly-lua-btn` and `.fly-lua-btn-sec`, whether primary `.btn-armed`, secondary neutral `.btn`, or `:disabled`) must carry its leading `15px` SVG icon (`arrowRight` on `Resume`, `steps` on `Full setup` / `Find existing` / `Change UID`, `swap` on `Not me` / `Switch` / `Change binding phrase`, `unlink` on `Unpair`, `pause` on `Release` / `Leave queue` / `Step away`, `zap` on `Current heat`, `radioWaves` on `Sync VTX`, `check` on `Continue` / `Ready up` / `Queue up`, `plus` on `Create` / `Pick channel` / `Quick join`).
-2. **Browser Back & Edge-Swipe Stack (`history.pushState` / `popstate`)**:
+2. **Browser Back, Edge-Swipe Stack & In-Page Drill-Down Back Chevron (`history.pushState` / `popstate`)**:
    - Maintain an explicit route stack (`navStack`) synced with browser history so mobile OS edge-swipe back navigates backward through visited tabs and onboarding steps (matching Lua's `RTN` behavior) instead of closing `/fly/`.
+   - Whenever an **in-page button or header shortcut** navigates the user to another page (such as `Pick channel` or the top-right channel pill on `My Practice` opening `Channels`), tag that history entry with `showBack: true` and render the top-left `<` back chevron (`[data-testid="fly-back-btn"]`) just like the onboarding wizard, so both tapping `<` and swiping back return directly to the previous page. (Direct taps on the bottom navigation dock keep `showBack: false` so top-level tab switches keep the SlapRF brand mark.)
 
 ---
 
@@ -80,6 +81,7 @@ Landscape mode has wide horizontal room and tight vertical height (`~375px–412
      - When `rows` exceed the available vertical body height in Landscape **and** horizontal room fits two columns (`>= 600px` to `620px`), split into two side-by-side lists (`.is-landscape-split-2col`, `width: fit-content; min-width: min(100%, 660px)`) using **top-to-bottom newspaper flow** (`1 .. ceil(N/2)` on the left, `ceil(N/2)+1 .. N` on the right, each with its own pinned header row and a `1px` center divider, inside one shared `.fly-scroll-body` container).
    - **CSS Containment Pitfall**: Reset `container-type: normal` on tables inside a `width: fit-content` card (`container-type: inline-size` applies inline size containment and collapses `fit-content` width to `0`). Keep `container-type: inline-size` for fixed-track tables (such as `My Practice` Recent Laps) so `@container` rules can hide secondary columns like wall-clock `Clock` only when `2` to `4` sector-split columns would cramp a narrow column.
 4. **Settings in Portrait vs. Landscape**:
+   - Keep `Theme` and `Language` exclusively in the bottom navigation `More` (`⋮`) drawer; do **not** duplicate them inside the `Settings` tab (which stays focused on `Lap audio` and `Announcer voice`).
    - Keep Settings **single-column** in both orientations (never a 2-column grid of settings controls).
    - In **Portrait**, show only `setting title` + `control` (no multi-line descriptions, no extra decorative icons beside dropdowns).
    - In **Landscape**, reveal a concise 1-line `.fly-settings-sub` description beneath each setting title inside a `fit-content` (`min-width: 440px; max-width: 580px`) centered card.

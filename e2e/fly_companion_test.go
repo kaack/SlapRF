@@ -222,10 +222,12 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 	})
 	h.MustBeVisible(phonePage.Locator(`[data-testid="fly-bottom-ribbon"]`).First(), "Floating swipeable bottom ribbon")
 
-	// Open Channels tab on the bottom ribbon and claim R4 from the 8-card channel grid.
-	if err := phonePage.Locator(`[data-testid="fly-tab-channels"]`).Click(); err != nil {
-		t.Fatalf("open Channels tab on bottom ribbon: %v", err)
+	// Open Channels via the top-right status/channel pill button (`[data-testid="fly-ch-pill-btn"]`) from My Practice ->
+	// verify the top-left `<` back chevron (`[data-testid="fly-back-btn"]`) appears, claim R4, and swipe back (`GoBack`)!
+	if err := phonePage.Locator(`[data-testid="fly-ch-pill-btn"]`).Click(); err != nil {
+		t.Fatalf("open Channels via My Practice channel pill: %v", err)
 	}
+	h.MustBeVisible(phonePage.Locator(`[data-testid="fly-back-btn"]`).First(), "In-app back chevron when entering Channels from My Practice button")
 	pickR4 := phonePage.Locator(`[data-testid="fly-pick-ch-R4"]`).First()
 	h.WaitUntil("R4 channel card visible on Channels tab", 5*time.Second, func() (bool, error) {
 		vis, err := pickR4.IsVisible()
@@ -302,25 +304,22 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		}
 	}
 
-	// Swipe/scroll bottom ribbon to Settings tab, switch to Light theme, and capture light screenshots.
-	settingsTab := phonePage.Locator(`[data-testid="fly-tab-settings"]`).First()
-	if err := settingsTab.ScrollIntoViewIfNeeded(); err != nil {
-		t.Fatalf("scroll Settings tab into view: %v", err)
+	// Open the bottom-nav More (`⋮`) drawer, switch to Light theme, verify language switcher popover stability,
+	// and open Settings to verify Phonon + System Announcer voice options (without duplicate Theme/Language rows).
+	if err := phonePage.Locator(`[data-fly-toggle-more]`).Click(); err != nil {
+		t.Fatalf("open Fly More drawer: %v", err)
 	}
-	if err := settingsTab.Click(); err != nil {
-		t.Fatalf("click Settings tab: %v", err)
-	}
-	lightBtn := phonePage.Locator(`[data-testid="fly-theme-light"]`).First()
-	h.WaitUntil("light theme toggle visible on Settings tab", 5*time.Second, func() (bool, error) {
+	lightBtn := phonePage.Locator(`[data-testid="fly-more-theme-light"]`).First()
+	h.WaitUntil("light theme toggle visible in More drawer", 5*time.Second, func() (bool, error) {
 		vis, err := lightBtn.IsVisible()
 		return vis && err == nil, nil
 	})
 	if err := lightBtn.Click(); err != nil {
-		t.Fatalf("click light theme: %v", err)
+		t.Fatalf("click light theme in More drawer: %v", err)
 	}
-	// Open the Settings language switcher popover and verify it stays open across > 1.2s of live BFF polls!
-	langPill := phonePage.Locator(`[data-open-locale-pill]`).First()
-	h.MustBeVisible(langPill, "Fly Settings language switcher pill")
+	// Open the More drawer language switcher popover and verify it stays open across > 1.2s of live BFF polls!
+	langPill := phonePage.Locator(`[data-testid="fly-more-drawer"] [data-open-locale-pill]`).First()
+	h.MustBeVisible(langPill, "Fly More drawer language switcher pill")
 	if err := langPill.Click(); err != nil {
 		t.Fatalf("click Fly language switcher pill: %v", err)
 	}
@@ -330,10 +329,13 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 	if stillVis, err := langPopover.IsVisible(); err != nil || !stillVis {
 		t.Fatalf("Fly language switcher popover disappeared during background BFF polling (err=%v)", err)
 	}
-	// Close the language popover before verifying the Phonon + System Announcer voice selector on Settings.
 	if err := langPill.Click(); err != nil {
 		t.Fatalf("close Fly language switcher pill: %v", err)
 	}
+	if err := phonePage.Locator(`[data-testid="fly-more-settings"]`).Click(); err != nil {
+		t.Fatalf("open Settings from More drawer: %v", err)
+	}
+	h.MustBeVisible(phonePage.Locator(`[data-testid="fly-settings-card"]`).First(), "Fly Settings card")
 	voiceOptionsCount, err := phonePage.Evaluate(`() => {
 		const sel = document.getElementById("fly-voice-select");
 		if (!(sel instanceof HTMLSelectElement)) return 0;

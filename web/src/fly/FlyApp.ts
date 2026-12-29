@@ -178,6 +178,7 @@ interface FlyRouteEntry {
   screen: FlyScreen;
   tab: string;
   stepId: number;
+  showBack?: boolean;
 }
 
 interface QueueViewState {
@@ -648,6 +649,7 @@ export class FlyApp {
       stepId: entry.stepId,
       screen: entry.screen,
       tab: entry.tab,
+      showBack: Boolean(entry.showBack),
     };
   }
 
@@ -822,10 +824,24 @@ export class FlyApp {
     return this.navStack.length > 1;
   }
 
-  public pushRoute(screen: FlyScreen, tab = "", triggerPoll = true): void {
+  private canShowInAppBack(): boolean {
+    if (this.screen !== "app" || this.navStack.length <= 1) return false;
+    const cur = this.navStack[this.navStack.length - 1];
+    return Boolean(cur?.showBack);
+  }
+
+  public pushRoute(
+    screen: FlyScreen,
+    tab = "",
+    triggerPoll = true,
+    showBack = false
+  ): void {
     const cur = this.navStack[this.navStack.length - 1];
     const resolvedTab = screen === "app" ? tab || this.activeTabId() : "";
     if (cur && cur.screen === screen && cur.tab === resolvedTab) {
+      if (showBack && !cur.showBack) {
+        cur.showBack = true;
+      }
       this.applyRouteEntry(cur, triggerPoll);
       return;
     }
@@ -833,6 +849,7 @@ export class FlyApp {
       screen,
       tab: resolvedTab,
       stepId: this.nextRouteStepId++,
+      showBack,
     };
     this.navStack.push(entry);
     if (this.navStack.length > 32) {
@@ -933,6 +950,7 @@ export class FlyApp {
             screen,
             tab,
             stepId: st.stepId,
+            showBack: st.showBack === true,
           };
           this.navStack.push(restored);
           this.applyRouteEntry(restored, true);
@@ -2040,9 +2058,13 @@ export class FlyApp {
     })();
   }
 
-  private switchToTab(tabId: string): void {
+  private switchToTab(tabId: string, viaAction = false): void {
     if (this.screen !== "app") return;
     this.closeMoreDrawer(true);
+    const curEntry = this.navStack[this.navStack.length - 1];
+    const prevEntry =
+      this.navStack.length >= 2 ? this.navStack[this.navStack.length - 2] : undefined;
+
     if (this.opMode === "practice") {
       const allowed: PracNavTab[] = [
         "practice",
@@ -2061,7 +2083,11 @@ export class FlyApp {
             this.pracViewBandInitialized = true;
           }
         }
-        this.pushRoute("app", next, true);
+        if (!viaAction && curEntry?.showBack && prevEntry?.screen === "app" && prevEntry.tab === next) {
+          this.navigateBack();
+          return;
+        }
+        this.pushRoute("app", next, true, viaAction);
       }
       return;
     }
@@ -2078,7 +2104,11 @@ export class FlyApp {
     if (this.raceTab !== next) {
       if (next === "queue") this.raceQueue.detailByRel = {};
       if (next === "schedule") this.raceSchedule.detailByRel = {};
-      this.pushRoute("app", next, true);
+      if (!viaAction && curEntry?.showBack && prevEntry?.screen === "app" && prevEntry.tab === next) {
+        this.navigateBack();
+        return;
+      }
+      this.pushRoute("app", next, true, viaAction);
     }
   }
 
@@ -2160,22 +2190,22 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-open-channels]") || target.closest("[data-testid='fly-ch-pill-btn']")) {
-        this.switchToTab("channels");
+        this.switchToTab("channels", true);
         return;
       }
 
       if (target.closest("[data-fly-open-laps]")) {
-        this.switchToTab("laps");
+        this.switchToTab("laps", true);
         return;
       }
 
       if (target.closest("[data-fly-open-settings]")) {
-        this.switchToTab("settings");
+        this.switchToTab("settings", true);
         return;
       }
 
       if (target.closest("[data-fly-open-profile]")) {
-        this.switchToTab("profile");
+        this.switchToTab("profile", true);
         return;
       }
 
@@ -3219,17 +3249,29 @@ export class FlyApp {
       this.uidBound;
 
     const armLabel = this.simArmed ? tx("Disarm simulated quad") : tx("Arm simulated quad");
-    let leftMarkHtml = showSimArmBtn
-      ? `<button
-          type="button"
-          class="brand-mark fly-brand-mark fly-sim-arm-btn ${this.simArmed ? "is-sim-armed" : ""}"
-          data-fly-sim-arm
-          data-testid="fly-sim-arm-btn"
-          aria-pressed="${this.simArmed}"
-          title="${esc(armLabel)}"
-          aria-label="${esc(armLabel)}"
-        >${icons.slaprf(18)}</button>`
-      : `<span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>`;
+    const renderBackBtnHtml = (): string => `
+      <button
+        type="button"
+        class="btn btn-sm btn-icon fly-back-btn"
+        data-fly-nav-back
+        data-testid="fly-back-btn"
+        title="${esc(tx("Go back"))}"
+        aria-label="${esc(tx("Go back"))}"
+      >${icons.chevronLeft(18)}</button>
+    `;
+    let leftMarkHtml = this.canShowInAppBack()
+      ? renderBackBtnHtml()
+      : showSimArmBtn
+        ? `<button
+            type="button"
+            class="brand-mark fly-brand-mark fly-sim-arm-btn ${this.simArmed ? "is-sim-armed" : ""}"
+            data-fly-sim-arm
+            data-testid="fly-sim-arm-btn"
+            aria-pressed="${this.simArmed}"
+            title="${esc(armLabel)}"
+            aria-label="${esc(armLabel)}"
+          >${icons.slaprf(18)}</button>`
+        : `<span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>`;
     let titleHtml = `<span class="brand-name">Mobile Link</span>`;
     let rightHtml = "";
 
@@ -3259,16 +3301,7 @@ export class FlyApp {
       `;
     } else if (this.screen !== "app") {
       if (this.canNavigateBack() && this.screen !== "resume") {
-        leftMarkHtml = `
-          <button
-            type="button"
-            class="btn btn-sm btn-icon fly-back-btn"
-            data-fly-nav-back
-            data-testid="fly-back-btn"
-            title="${esc(tx("Go back"))}"
-            aria-label="${esc(tx("Go back"))}"
-          >${icons.chevronLeft(18)}</button>
-        `;
+        leftMarkHtml = renderBackBtnHtml();
       }
 
       if (this.screen === "resume") {
@@ -6183,7 +6216,6 @@ export class FlyApp {
   }
 
   private renderSettingsTab(): string {
-    const appTheme = getAppTheme();
     const audioMode = this.audio.getMode();
     const activeVoiceURI = this.audio.getVoiceURI();
     const phononVoices = this.audio.getPhononVoices();
@@ -6263,47 +6295,6 @@ export class FlyApp {
                 <optgroup label="${esc(tx("Phonon voices"))}">${phononOptsHtml}</optgroup>
                 <optgroup label="${esc(tx("Device voices"))}">${sysOptsHtml}</optgroup>
               </select>
-            </div>
-          </div>
-
-          <div class="fly-settings-row">
-            <div class="fly-settings-copy">
-              <span class="fly-settings-label">${esc(tx("Language"))}</span>
-              <div class="fly-settings-sub">${esc(
-                tx("Display and voice callout language")
-              )}</div>
-            </div>
-            <div class="fly-settings-control">
-              ${renderCompactLanguagePillHtml("fly-settings-locale")}
-            </div>
-          </div>
-
-          <div class="fly-settings-row">
-            <div class="fly-settings-copy">
-              <span class="fly-settings-label">${esc(tx("Theme"))}</span>
-              <div class="fly-settings-sub">${esc(
-                tx("Dark or outdoor daylight contrast")
-              )}</div>
-            </div>
-            <div class="fly-settings-control">
-              <div class="sidebar-theme-toggler" role="group" aria-label="${esc(tx("Theme"))}">
-                <button
-                  type="button"
-                  class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}"
-                  data-fly-set-theme="dark"
-                  data-testid="fly-theme-dark"
-                  title="${esc(tx("Dark theme"))}"
-                  aria-label="${esc(tx("Dark theme"))}"
-                >${icons.moon(14)}</button>
-                <button
-                  type="button"
-                  class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}"
-                  data-fly-set-theme="light"
-                  data-testid="fly-theme-light"
-                  title="${esc(tx("Light theme"))}"
-                  aria-label="${esc(tx("Light theme"))}"
-                >${icons.sun(14)}</button>
-              </div>
             </div>
           </div>
         </div>
