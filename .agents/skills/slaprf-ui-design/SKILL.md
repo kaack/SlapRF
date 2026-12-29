@@ -24,6 +24,8 @@ The source of truth is the real CSS. Read it before you invent anything:
 If a surface cannot load `web/styles` (for example an ESP8285 portal), copy the token values verbatim and add a
 comment saying where they come from. Do not "approximate" them.
 
+For mobile and tablet companion layouts (`Mobile Link` at `/fly/`), Portrait vs. Landscape adaptation (2-column splits only for two-panel dashboards, `fit-content` tables with portrait `min-width`, single-column panels keeping action buttons below, untouched centered bottom dock), `100dvh` viewport locking with intrinsic-height bounded lists (`flex: 0 1 auto; max-height: 100%`), touch/autofill/haptic/wake-lock UX, and `1:1` phone/tablet + virtual-keyboard testing in `SlapRF Link Sim`, also read [mobile-app-design](../mobile-app-design/SKILL.md).
+
 ---
 
 ## 1. Hard Rules (most frequent mistakes)

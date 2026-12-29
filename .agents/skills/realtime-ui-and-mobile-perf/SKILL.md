@@ -42,6 +42,8 @@ SlapRF's frontend (`web/src/`) is a zero-framework TypeScript SPA rendering cont
 
 ## 4. Mobile Layout & Touch Gesture Rules (`<= 860px`, down to `320px`)
 
+For `Mobile Link` (`/fly/`), swipeable floating bottom docks, `100dvh` viewport locking with intrinsic-height bounded lists, Portrait vs. Landscape adaptation, and `SlapRF Link Sim` phone/tablet + virtual-keyboard testing, also read [mobile-app-design](../mobile-app-design/SKILL.md).
+
 1. **Canvas Touch vs AppShell Swipe Navigation**:
    - `AppShell` supports 1-finger horizontal swipe navigation across primary tabs on mobile, **except** inside interactive surfaces (`canvas`, `[data-signal-canvas]`, `.scope-canvas`, bracket diagrams, horizontal scroll wrappers).
    - Multi-touch chart gestures (`web/src/core/chart_pinch.ts`) distinguish directional 2-finger X/Y pinch-zoom from parallel 2-finger vertical page scrolling (`scrollOuterPageBy`). Preserve this behavior whenever editing chart pointer handlers.

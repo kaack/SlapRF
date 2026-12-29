@@ -18,6 +18,8 @@ For writing and running Lua unit, UI, simulated-BFF, static guard, and binary pr
 
 For the `54`-byte binary page map (`0x10` through `0x1B`), URL preset parameters, and Playwright / `cmd/build-tutorials` demo recipes, read [protocol-and-demo-recipes.md](./references/protocol-and-demo-recipes.md).
 
+> **Note (`SlapRF Link Sim`: Radios, Phones & Tablets)**: `cmd/link-sim` (`cmd/edgetx-sim`, `:8095`) and `/link/` (`https://slaprf.link`) also simulate **Phones** (`Google Pixel 9`, `iPhone 16 Pro`) and **Tablets** (`iPad Air`, `Pixel Tablet`) running `Mobile Link` (`/fly/`) at `1:1` native CSS dimensions with live `Portrait | Landscape` rotation, Android vs. iOS haptics, and emulated Android Gboard / iOS virtual keyboards (`web/src/fly/sim_keyboard.ts`). Read [mobile-app-design](../mobile-app-design/SKILL.md) whenever working on simulated phones/tablets or `/fly/`.
+
 ---
 
 ## 1. Why This Standalone Simulator Exists
