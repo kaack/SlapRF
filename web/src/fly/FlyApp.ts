@@ -4280,7 +4280,6 @@ export class FlyApp {
                 </div>
               </div>
               <div class="fly-field-hint">
-                <span>${esc(tx("Hashed locally in your browser."))}</span>
                 <span class="mono fly-uid-preview" data-fly-uid-preview>${esc(uidPreview)}</span>
               </div>
             </div>
