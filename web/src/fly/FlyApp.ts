@@ -264,6 +264,11 @@ export class FlyApp {
   private pracHistPbCs = 0;
   private pracHistPbLapIdx = 4095;
   private pracHistSplits: Record<number, PracHistRowSplits> = {};
+  private pracRecentRows: PracHistLapRow[] = [];
+  private pracRecentSplits: Record<number, PracHistRowSplits> = {};
+  private pracRecentSectorCount = 0;
+  private pracRecentTotal = 0;
+  private pracRecentSyncedKey = "";
 
   private raceMain: RacePilotMainFrame | null = null;
   private raceEventInfo: RacePilotEventInfoFrame | null = null;
@@ -963,7 +968,9 @@ export class FlyApp {
             this.pracEventInfo = ef;
           }
         }
-        if (activeTab === "channels") {
+        if (activeTab === "practice") {
+          await this.pollPracticeRecentLapsIfNeeded(forceFull);
+        } else if (activeTab === "channels") {
           await this.pollPracticeChannelBand(this.pracViewBand);
         } else if (activeTab === "laps") {
           await this.pollPracticeHistory();
@@ -1067,6 +1074,57 @@ export class FlyApp {
       }
     }
     this.pracChOwnerNames[b] = names;
+  }
+
+  private async pollPracticeRecentLapsIfNeeded(force: boolean): Promise<void> {
+    const pm = this.pracMyLaps;
+    const nextKey = `${this.uidHex}:${pm?.lapsCompleted ?? -1}:${pm?.validLapCount ?? -1}:${pm?.bestLapCs ?? -1}`;
+    if (!force && nextKey === this.pracRecentSyncedKey) {
+      return;
+    }
+    if (this.pracHistBase > 0) {
+      this.pracHistBase = 0;
+      this.pracHistSplits = {};
+      await this.client.sendCommand(
+        RADIO_PAGE_PRAC_PILOT_HIST,
+        0x80,
+        this.uidHex,
+        RADIO_CMD_PILOT_HIST_SEEK,
+        0,
+        0
+      );
+    }
+    const hf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, this.uidHex);
+    if (!this.consumeSpecialFrame(hf) && hf.kind === "prac_hist_paged") {
+      this.pracRecentTotal = hf.totalLaps;
+      this.pracRecentRows = hf.laps.slice(0, 5);
+      if (this.pracHistBase === 0) {
+        this.pracHistTotal = hf.totalLaps;
+        this.pracHistRows = hf.laps;
+      }
+    }
+    if (this.pracRecentRows.length > 0) {
+      const spf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 1, this.uidHex);
+      if (!this.consumeSpecialFrame(spf) && spf.kind === "prac_hist_splits") {
+        this.pracRecentSectorCount = spf.sectorCount;
+        const splits: Record<number, PracHistRowSplits> = {};
+        for (let i = 0; i < spf.rows.length; i++) {
+          splits[spf.relStart + i] = spf.rows[i];
+        }
+        this.pracRecentSplits = splits;
+        if (this.pracHistBase === 0) {
+          this.pracHistSectorCount = spf.sectorCount;
+          if (spf.pbCs > 0) this.pracHistPbCs = spf.pbCs;
+          this.pracHistPbLapIdx = spf.pbLapIdx;
+          for (let i = 0; i < spf.rows.length; i++) {
+            this.pracHistSplits[spf.relStart + i] = spf.rows[i];
+          }
+        }
+      }
+    } else {
+      this.pracRecentSplits = {};
+    }
+    this.pracRecentSyncedKey = nextKey;
   }
 
   private async pollPracticeHistory(): Promise<void> {
@@ -1224,9 +1282,15 @@ export class FlyApp {
   }
 
   private toggleOwnLapScratch(lo16: number): void {
-    const row = this.pracHistRows.find((r) => r.lapIdLo16 === lo16);
-    if (row) {
-      row.invalidated = !row.invalidated;
+    let changed = false;
+    for (const list of [this.pracHistRows, this.pracRecentRows]) {
+      const row = list.find((r) => r.lapIdLo16 === lo16);
+      if (row) {
+        row.invalidated = !row.invalidated;
+        changed = true;
+      }
+    }
+    if (changed) {
       this.render();
     }
     void this.runCommand(
@@ -1392,6 +1456,11 @@ export class FlyApp {
 
       if (target.closest("[data-fly-open-channels]") || target.closest("[data-testid='fly-ch-pill-btn']")) {
         this.switchToTab("channels");
+        return;
+      }
+
+      if (target.closest("[data-fly-open-laps]")) {
+        this.switchToTab("laps");
         return;
       }
 
@@ -3657,24 +3726,6 @@ export class FlyApp {
         ? `${tx("Last lap")} · ${tx("{count} laps", { count: lapsCount })}`
         : `${tx("Last lap")} · --`;
 
-    const recentInlineHtml =
-      pm && pm.recentValidLaps.length > 0
-        ? `<div class="fly-inline-recent">
-            ${pm.recentValidLaps
-              .slice(0, 3)
-              .map((l) => {
-                const isPb = pm.bestLapCs > 0 && l.lapCs === pm.bestLapCs;
-                return `
-                  <span class="fly-inline-lap mono">
-                    <span class="fly-inline-lap-lbl ${isPb ? "is-pb" : ""}">L${l.lapNumber}</span>
-                    <span>${esc(formatLuaCs(l.lapCs))}</span>
-                  </span>
-                `;
-              })
-              .join("")}
-          </div>`
-        : "";
-
     const actionButtonsHtml = chTag
       ? `
         <button
@@ -3747,7 +3798,6 @@ export class FlyApp {
             <div class="fly-hero-time mono" data-testid="fly-prac-last-lap">${esc(
               formatLuaCs(pm?.lastLapCs ?? 0)
             )}</div>
-            ${recentInlineHtml}
           </div>
           <div class="fly-prac-hero-right">
             <div class="fly-vtx-readout mono">
@@ -3779,6 +3829,192 @@ export class FlyApp {
       </div>
 
       ${sharedPhoneArmHtml}
+      ${this.renderPracticeRecentLapsCard(chTag)}
+    `;
+  }
+
+  private renderPracticeRecentLapsCard(chTag: string): string {
+    const pm = this.pracMyLaps;
+    const bestCs = pm?.bestLapCs || this.pracHistPbCs || 0;
+    const fallbackRows: PracHistLapRow[] =
+      this.pracRecentRows.length === 0 && pm && pm.recentValidLaps.length > 0
+        ? pm.recentValidLaps.map((l) => ({
+            lapIdLo16: 0,
+            lapNumber: l.lapNumber,
+            invalidated: false,
+            isPb: bestCs > 0 && l.lapCs === bestCs,
+            lapCs: l.lapCs,
+          }))
+        : [];
+    const rows = this.pracRecentRows.length > 0 ? this.pracRecentRows : fallbackRows;
+    const totalCount =
+      this.pracRecentTotal > 0 ? this.pracRecentTotal : rows.length;
+
+    const emptyMsg = chTag
+      ? tx("Cross the start gate on {channel} to record your first lap.", { channel: chTag })
+      : tx("Pick a VTX channel to start tracking laps.");
+
+    const bodyHtml =
+      rows.length > 0
+        ? this.renderPracticeLapRowsTableHtml(
+            rows,
+            0,
+            totalCount,
+            this.pracRecentSplits,
+            this.pracRecentSectorCount,
+            bestCs,
+            "fly-recent-lap",
+            "fly-recent-delete-lap"
+          )
+        : `<div class="empty">${esc(emptyMsg)}</div>`;
+
+    return `
+      <section class="card card-flush fly-card" data-testid="fly-prac-recent-card">
+        <div class="rc-panel-header fly-panel-head">
+          <div class="fly-panel-title">
+            ${icons.listOrdered(14)}
+            <strong>${esc(tx("Recent laps"))}</strong>
+          </div>
+          ${
+            rows.length > 0
+              ? `<div class="fly-head-pills">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    data-fly-open-laps
+                    data-testid="fly-open-all-laps-btn"
+                  >${esc(tx("All laps"))}</button>
+                </div>`
+              : ""
+          }
+        </div>
+        ${bodyHtml}
+      </section>
+    `;
+  }
+
+  private renderPracticeLapRowsTableHtml(
+    rows: PracHistLapRow[],
+    baseIdx: number,
+    totalCount: number,
+    splitsMap: Record<number, PracHistRowSplits>,
+    sectorCount: number,
+    bestCs: number,
+    rowTestIdPrefix: string,
+    delTestIdPrefix: string
+  ): string {
+    const nSec = Math.min(4, sectorCount);
+    const secHeaders =
+      nSec > 0
+        ? Array.from(
+            { length: nSec },
+            (_, idx) => `<span class="fly-laps-col-sec mono">S${idx + 1}</span>`
+          ).join("")
+        : `<span class="fly-laps-col-delta">${esc(tx("Delta"))}</span>`;
+
+    const rowsHtml = rows
+      .map((lap, idx) => {
+        const absIdx = baseIdx + idx;
+        const sp = splitsMap[absIdx];
+        const isPbRow = lap.isPb && !lap.invalidated;
+
+        let midCellsHtml = "";
+        if (nSec > 0) {
+          for (let si = 0; si < nSec; si++) {
+            const sObj = sp?.sectors[si];
+            const badgeCls =
+              lap.invalidated || !sObj || sObj.cs <= 0
+                ? "is-muted"
+                : sObj.badge === 2
+                  ? "is-overall-best"
+                  : sObj.badge === 1
+                    ? "is-pb"
+                    : "";
+            midCellsHtml += `<span class="fly-laps-col-sec mono ${badgeCls}">${esc(
+              sObj && sObj.cs > 0 ? formatSplitNoUnit(sObj.cs) : "--"
+            )}</span>`;
+          }
+        } else {
+          let deltaTxt = "--";
+          let deltaCls = "is-muted";
+          if (isPbRow) {
+            deltaTxt = "PB";
+            deltaCls = "is-pb";
+          } else if (!lap.invalidated && bestCs > 0 && lap.lapCs > 0) {
+            const diff = (lap.lapCs - bestCs) / 100;
+            deltaTxt = diff <= 0.005 ? "PB" : `+${diff.toFixed(2)}s`;
+            deltaCls = diff <= 0.005 ? "is-pb" : "";
+          }
+          midCellsHtml = `<span class="fly-laps-col-delta mono ${deltaCls}">${esc(
+            deltaTxt
+          )}</span>`;
+        }
+
+        const breakSec = sp?.breakSec ?? 0;
+        const hasBreakBelow =
+          breakSec > 0 && absIdx + 1 < totalCount && idx < rows.length - 1;
+        const breakHtml = hasBreakBelow
+          ? renderZigzagDividerHtml(
+              tx("Break {duration}", { duration: formatBreakDuration(breakSec) })
+            )
+          : "";
+
+        const interactiveAttrs =
+          lap.lapIdLo16 > 0
+            ? `role="button"
+              tabindex="0"
+              aria-pressed="${lap.invalidated ? "true" : "false"}"
+              title="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
+              data-fly-scratch-lap="${lap.lapIdLo16}"`
+            : "";
+
+        return `
+          <div
+            class="fly-laps-row ${isPbRow ? "is-pb-row" : ""} ${
+              lap.invalidated ? "is-scratched" : ""
+            }"
+            ${interactiveAttrs}
+            data-testid="${esc(rowTestIdPrefix)}-${lap.lapNumber}"
+          >
+            <div class="fly-laps-col-num">
+              <span class="mono">${lap.lapNumber}</span>
+              ${isPbRow ? `<span class="badge badge-good fly-pb-tag">PB</span>` : ""}
+            </div>
+            ${midCellsHtml}
+            <div class="fly-laps-col-time mono ${lap.invalidated ? "is-struck" : ""}">${esc(
+              formatLuaCs(lap.lapCs)
+            )}</div>
+            <div class="fly-laps-col-actions">
+              ${
+                lap.invalidated && lap.lapIdLo16 > 0
+                  ? `<button
+                      type="button"
+                      class="btn btn-sm btn-icon btn-ghost"
+                      data-fly-delete-lap="${lap.lapIdLo16}"
+                      data-lap-num="${lap.lapNumber}"
+                      data-testid="${esc(delTestIdPrefix)}-${lap.lapNumber}"
+                      title="${esc(tx("Delete lap"))}"
+                      aria-label="${esc(tx("Delete lap"))}"
+                    >${icons.trash(17)}</button>`
+                  : ""
+              }
+            </div>
+          </div>
+          ${breakHtml}
+        `;
+      })
+      .join("");
+
+    return `
+      <div class="fly-laps-table">
+        <div class="fly-laps-thead">
+          <span class="fly-laps-col-num">${esc(tx("Lap"))}</span>
+          ${secHeaders}
+          <span class="fly-laps-col-time">${esc(tx("Time"))}</span>
+          <span class="fly-laps-col-actions"></span>
+        </div>
+        ${rowsHtml}
+      </div>
     `;
   }
 
@@ -3903,120 +4139,20 @@ export class FlyApp {
     const hasTop = this.pracHistBase > 0 && this.pracHistTotal > 0;
     const hasClear = !hasTop && this.pracHistTotal > 0;
     const hasBest = this.pracHistPbLapIdx < 4095 && this.pracHistTotal > 0 && bestCs > 0;
-    const nSec = Math.min(4, this.pracHistSectorCount);
 
-    let tableHtml = "";
-    if (this.pracHistRows.length === 0) {
-      tableHtml = `<div class="empty">${esc(tx("No laps recorded yet."))}</div>`;
-    } else {
-      const secHeaders =
-        nSec > 0
-          ? Array.from(
-              { length: nSec },
-              (_, idx) => `<span class="fly-laps-col-sec mono">S${idx + 1}</span>`
-            ).join("")
-          : `<span class="fly-laps-col-delta">${esc(tx("Delta"))}</span>`;
-
-      const rowsHtml = this.pracHistRows
-        .map((lap, idx) => {
-          const absIdx = this.pracHistBase + idx;
-          const sp = this.pracHistSplits[absIdx];
-          const isPbRow = lap.isPb && !lap.invalidated;
-
-          let midCellsHtml = "";
-          if (nSec > 0) {
-            for (let si = 0; si < nSec; si++) {
-              const sObj = sp?.sectors[si];
-              const badgeCls =
-                lap.invalidated || !sObj || sObj.cs <= 0
-                  ? "is-muted"
-                  : sObj.badge === 2
-                    ? "is-overall-best"
-                    : sObj.badge === 1
-                      ? "is-pb"
-                      : "";
-              midCellsHtml += `<span class="fly-laps-col-sec mono ${badgeCls}">${esc(
-                sObj && sObj.cs > 0 ? formatSplitNoUnit(sObj.cs) : "--"
-              )}</span>`;
-            }
-          } else {
-            let deltaTxt = "--";
-            let deltaCls = "is-muted";
-            if (isPbRow) {
-              deltaTxt = "PB";
-              deltaCls = "is-pb";
-            } else if (!lap.invalidated && bestCs > 0 && lap.lapCs > 0) {
-              const diff = (lap.lapCs - bestCs) / 100;
-              deltaTxt = diff <= 0.005 ? "PB" : `+${diff.toFixed(2)}s`;
-              deltaCls = diff <= 0.005 ? "is-pb" : "";
-            }
-            midCellsHtml = `<span class="fly-laps-col-delta mono ${deltaCls}">${esc(
-              deltaTxt
-            )}</span>`;
-          }
-
-          const breakSec = sp?.breakSec ?? 0;
-          const hasBreakBelow =
-            breakSec > 0 && absIdx + 1 < this.pracHistTotal && idx < this.pracHistRows.length - 1;
-          const breakHtml = hasBreakBelow
-            ? renderZigzagDividerHtml(
-                tx("Break {duration}", { duration: formatBreakDuration(breakSec) })
-              )
-            : "";
-
-          return `
-            <div
-              class="fly-laps-row ${isPbRow ? "is-pb-row" : ""} ${
-                lap.invalidated ? "is-scratched" : ""
-              }"
-              role="button"
-              tabindex="0"
-              aria-pressed="${lap.invalidated ? "true" : "false"}"
-              title="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
-              data-fly-scratch-lap="${lap.lapIdLo16}"
-              data-testid="fly-hist-lap-${lap.lapNumber}"
-            >
-              <div class="fly-laps-col-num">
-                <span class="mono">${lap.lapNumber}</span>
-                ${isPbRow ? `<span class="badge badge-good fly-pb-tag">PB</span>` : ""}
-              </div>
-              ${midCellsHtml}
-              <div class="fly-laps-col-time mono ${lap.invalidated ? "is-struck" : ""}">${esc(
-                formatLuaCs(lap.lapCs)
-              )}</div>
-              <div class="fly-laps-col-actions">
-                ${
-                  lap.invalidated
-                    ? `<button
-                        type="button"
-                        class="btn btn-sm btn-icon btn-ghost"
-                        data-fly-delete-lap="${lap.lapIdLo16}"
-                        data-lap-num="${lap.lapNumber}"
-                        data-testid="fly-delete-lap-${lap.lapNumber}"
-                        title="${esc(tx("Delete lap"))}"
-                        aria-label="${esc(tx("Delete lap"))}"
-                      >${icons.trash(17)}</button>`
-                    : ""
-                }
-              </div>
-            </div>
-            ${breakHtml}
-          `;
-        })
-        .join("");
-
-      tableHtml = `
-        <div class="fly-laps-table">
-          <div class="fly-laps-thead">
-            <span class="fly-laps-col-num">${esc(tx("Lap"))}</span>
-            ${secHeaders}
-            <span class="fly-laps-col-time">${esc(tx("Time"))}</span>
-            <span class="fly-laps-col-actions"></span>
-          </div>
-          ${rowsHtml}
-        </div>
-      `;
-    }
+    const tableHtml =
+      this.pracHistRows.length === 0
+        ? `<div class="empty">${esc(tx("No laps recorded yet."))}</div>`
+        : this.renderPracticeLapRowsTableHtml(
+            this.pracHistRows,
+            this.pracHistBase,
+            this.pracHistTotal,
+            this.pracHistSplits,
+            this.pracHistSectorCount,
+            bestCs,
+            "fly-hist-lap",
+            "fly-delete-lap"
+          );
 
     const pagerHtml =
       this.pracHistTotal > 8

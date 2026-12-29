@@ -5121,3 +5121,6 @@ fly:
   device_voices_group: "Device voices"
   system_default_voice: "System default"
   preview_voice: "Preview voice"
+  recent_all_laps: "All laps"
+  recent_pick_ch_empty: "Pick a VTX channel to start tracking laps."
+  recent_cross_gate_empty: "Cross the start gate on {channel} to record your first lap."

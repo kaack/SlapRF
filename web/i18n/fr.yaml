@@ -5113,3 +5113,6 @@ fly:
   device_voices_group: "Voix de l'appareil"
   system_default_voice: "Par défaut du système"
   preview_voice: "Écouter la voix"
+  recent_all_laps: "Tous les tours"
+  recent_pick_ch_empty: "Choisissez un canal VTX pour commencer à enregistrer vos tours."
+  recent_cross_gate_empty: "Franchissez la porte de départ sur {channel} pour enregistrer votre premier tour."

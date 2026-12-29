@@ -604,6 +604,14 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-prac-last-lap']")?.textContent).toBe("13.90s");
       expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeTruthy();
 
+      // My Practice now renders a dedicated live "Recent laps" card below the action bar (no cramped inline hero chips)
+      expect(root.querySelector(".fly-inline-recent")).toBeNull();
+      const recentCard = root.querySelector<HTMLElement>("[data-testid='fly-prac-recent-card']")!;
+      expect(recentCard).toBeTruthy();
+      expect(recentCard.querySelector("[data-testid='fly-recent-lap-5']")).toBeTruthy();
+      expect(recentCard.querySelector("[data-testid='fly-recent-lap-4']")).toBeTruthy();
+      expect(recentCard.querySelector("[data-testid='fly-open-all-laps-btn']")).toBeTruthy();
+
       // Verify exact Lua Practice menu order on the floating bottom ribbon
       const pracNavIds = Array.from(
         root.querySelectorAll<HTMLButtonElement>("[data-fly-nav-tab]")
