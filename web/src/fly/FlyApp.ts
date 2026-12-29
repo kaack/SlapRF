@@ -10,7 +10,6 @@ import {
   renderCompactLanguagePillHtml,
   syncLocaleSelectsInRoot,
 } from "../i18n/switcher";
-import { isPhononAnnouncerVoiceURI } from "../services/phonon_tts";
 import { openConfirmModal } from "../widgets/ConfirmModal";
 import { showToast } from "../widgets/Toast";
 import { FlyLapAudioMode, FlyPocketAudio } from "./fly_audio";
@@ -1366,15 +1365,6 @@ export class FlyApp {
         return;
       }
 
-      const audioModeBtn = target.closest<HTMLButtonElement>("[data-fly-set-audio-mode]");
-      if (audioModeBtn) {
-        const raw = audioModeBtn.dataset.flySetAudioMode;
-        const mode: FlyLapAudioMode =
-          raw === "off" ? "off" : raw === "beep" ? "beep" : "voice";
-        this.audio.setMode(mode);
-        return;
-      }
-
       if (target.closest("[data-fly-toggle-audio]")) {
         const mode = this.audio.toggle();
         this.audioChipLabel = mode !== "off" ? tx("Announcer on") : tx("Announcer off");
@@ -1387,16 +1377,6 @@ export class FlyApp {
           this.renderTopBar();
         }, 1800);
         this.renderTopBar();
-        return;
-      }
-
-      if (target.closest("[data-fly-preview-voice]")) {
-        const callsign =
-          this.pracMyLaps?.fullCallsign ||
-          this.raceMain?.myCallsign ||
-          this.unifiedStatus?.myCallsign ||
-          "OneEye";
-        this.audio.previewVoice(callsign);
         return;
       }
 
@@ -2081,11 +2061,21 @@ export class FlyApp {
           this.selectDemoPreset(target.value);
           return;
         }
+        if (target instanceof HTMLSelectElement && target.id === "fly-audio-mode-select") {
+          const raw = target.value;
+          const mode: FlyLapAudioMode =
+            raw === "off" ? "off" : raw === "beep" ? "beep" : "voice";
+          this.audio.setMode(mode);
+          return;
+        }
         if (target instanceof HTMLSelectElement && target.id === "fly-voice-select") {
           this.audio.setVoiceURI(target.value);
-          if (this.audio.getMode() !== "voice") {
-            this.audio.setMode("voice");
-          }
+          const callsign =
+            this.pracMyLaps?.fullCallsign ||
+            this.raceMain?.myCallsign ||
+            this.unifiedStatus?.myCallsign ||
+            "OneEye";
+          this.audio.previewVoice(callsign);
           return;
         }
         if (target instanceof HTMLSelectElement && target.id === "fly-create-band") {
@@ -2520,9 +2510,7 @@ export class FlyApp {
       `;
     } else {
       titleHtml = `<span class="fly-topbar-title">${esc(tx("Settings"))}</span>`;
-      const modeLbl =
-        audioMode === "voice" ? tx("Voice") : audioMode === "beep" ? tx("Beep") : tx("Off");
-      rightHtml = `<span class="pill ${audioOn ? "fly-status-good" : ""}">${esc(modeLbl)}</span>`;
+      rightHtml = "";
     }
 
     topEl.innerHTML = `
@@ -4824,12 +4812,10 @@ export class FlyApp {
   }
 
   private renderSettingsTab(): string {
-    // Mirrors EdgeTX Lua `ui_prim.lua:drawPilotSettings` (`Lap Audio`: Off | Beep | Voice) + Phonon/System Voice, Language & Theme!
     const appTheme = getAppTheme();
     const audioMode = this.audio.getMode();
     const activeVoiceURI = this.audio.getVoiceURI();
     const phononVoices = this.audio.getPhononVoices();
-    const phononSnap = this.audio.getPhononStatus();
     const systemVoices = this.audio.getSystemVoices();
 
     const phononOptsHtml = phononVoices
@@ -4854,99 +4840,79 @@ export class FlyApp {
         )
       )
       .join("");
-    const voiceSub =
-      isPhononAnnouncerVoiceURI(activeVoiceURI) && phononSnap.state === "loading"
-        ? tx("Loading Phonon voice ({pct}%)…", { pct: phononSnap.progressPct })
-        : tx("Phonon neural or device voice");
 
     return `
-      <section class="card fly-card" data-testid="fly-settings-card">
-        <div class="fly-card-body fly-settings-stack">
-          <div class="fly-pref-row">
-            <div class="fly-pref-copy">
-              <div class="fly-pref-title">${esc(tx("Lap audio"))}</div>
-              <div class="fly-pref-sub">${esc(
-                tx("Gate-crossing beeps, spoken lap times, and heat alerts")
-              )}</div>
-            </div>
-            <div class="segmented" role="radiogroup" aria-label="${esc(tx("Lap audio"))}">
-              <button
-                type="button"
-                class="${audioMode === "off" ? "is-active" : ""}"
-                data-fly-set-audio-mode="off"
-                data-testid="fly-audio-mode-off"
-              >${esc(tx("Off"))}</button>
-              <button
-                type="button"
-                class="${audioMode === "beep" ? "is-active" : ""}"
-                data-fly-set-audio-mode="beep"
-                data-testid="fly-audio-mode-beep"
-              >${esc(tx("Beep"))}</button>
-              <button
-                type="button"
-                class="${audioMode === "voice" ? "is-active" : ""}"
-                data-fly-set-audio-mode="voice"
-                data-testid="fly-audio-mode-voice"
-              >${esc(tx("Voice"))}</button>
+      <section class="card card-flush fly-card" data-testid="fly-settings-card">
+        <div class="fly-settings-list">
+          <div class="fly-settings-row">
+            <label class="fly-settings-label" for="fly-audio-mode-select">${esc(
+              tx("Lap audio")
+            )}</label>
+            <div class="fly-settings-control">
+              <select
+                id="fly-audio-mode-select"
+                class="input input-sm fly-settings-select"
+                data-testid="fly-audio-mode-select"
+                aria-label="${esc(tx("Lap audio"))}"
+              >
+                <option value="voice" ${audioMode === "voice" ? "selected" : ""}>${esc(
+                  tx("Voice")
+                )}</option>
+                <option value="beep" ${audioMode === "beep" ? "selected" : ""}>${esc(
+                  tx("Beep")
+                )}</option>
+                <option value="off" ${audioMode === "off" ? "selected" : ""}>${esc(
+                  tx("Off")
+                )}</option>
+              </select>
             </div>
           </div>
 
-          <div class="fly-pref-row">
-            <div class="fly-pref-copy">
-              <div class="fly-pref-title">${esc(tx("Announcer voice"))}</div>
-              <div class="fly-pref-sub">${esc(voiceSub)}</div>
-            </div>
-            <div class="fly-voice-controls">
+          <div class="fly-settings-row">
+            <label class="fly-settings-label" for="fly-voice-select">${esc(
+              tx("Announcer voice")
+            )}</label>
+            <div class="fly-settings-control">
               <select
                 id="fly-voice-select"
-                class="input input-sm fly-voice-select"
+                class="input input-sm fly-settings-select"
                 data-testid="fly-voice-select"
                 aria-label="${esc(tx("Announcer voice"))}"
               >
                 <optgroup label="${esc(tx("Phonon voices"))}">${phononOptsHtml}</optgroup>
                 <optgroup label="${esc(tx("Device voices"))}">${sysOptsHtml}</optgroup>
               </select>
-              <button
-                type="button"
-                class="btn btn-sm btn-icon"
-                data-fly-preview-voice
-                data-testid="fly-preview-voice"
-                title="${esc(tx("Preview voice"))}"
-                aria-label="${esc(tx("Preview voice"))}"
-              >${icons.speaker(17)}</button>
             </div>
           </div>
 
-          <div class="fly-pref-row">
-            <div class="fly-pref-copy">
-              <div class="fly-pref-title">${esc(tx("Language"))}</div>
-              <div class="fly-pref-sub">${esc(tx("Display and voice callout language"))}</div>
+          <div class="fly-settings-row">
+            <span class="fly-settings-label">${esc(tx("Language"))}</span>
+            <div class="fly-settings-control">
+              ${renderCompactLanguagePillHtml("fly-settings-locale")}
             </div>
-            ${renderCompactLanguagePillHtml("fly-settings-locale")}
           </div>
 
-          <div class="fly-pref-row">
-            <div class="fly-pref-copy">
-              <div class="fly-pref-title">${esc(tx("Theme"))}</div>
-              <div class="fly-pref-sub">${esc(tx("Dark or outdoor daylight contrast"))}</div>
-            </div>
-            <div class="sidebar-theme-toggler" role="group" aria-label="${esc(tx("Theme"))}">
-              <button
-                type="button"
-                class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}"
-                data-fly-set-theme="dark"
-                data-testid="fly-theme-dark"
-                title="${esc(tx("Dark theme"))}"
-                aria-label="${esc(tx("Dark theme"))}"
-              >${icons.moon(14)}</button>
-              <button
-                type="button"
-                class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}"
-                data-fly-set-theme="light"
-                data-testid="fly-theme-light"
-                title="${esc(tx("Light theme"))}"
-                aria-label="${esc(tx("Light theme"))}"
-              >${icons.sun(14)}</button>
+          <div class="fly-settings-row">
+            <span class="fly-settings-label">${esc(tx("Theme"))}</span>
+            <div class="fly-settings-control">
+              <div class="sidebar-theme-toggler" role="group" aria-label="${esc(tx("Theme"))}">
+                <button
+                  type="button"
+                  class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}"
+                  data-fly-set-theme="dark"
+                  data-testid="fly-theme-dark"
+                  title="${esc(tx("Dark theme"))}"
+                  aria-label="${esc(tx("Dark theme"))}"
+                >${icons.moon(14)}</button>
+                <button
+                  type="button"
+                  class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}"
+                  data-fly-set-theme="light"
+                  data-testid="fly-theme-light"
+                  title="${esc(tx("Light theme"))}"
+                  aria-label="${esc(tx("Light theme"))}"
+                >${icons.sun(14)}</button>
+              </div>
             </div>
           </div>
         </div>

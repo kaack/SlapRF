@@ -619,10 +619,13 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.textContent).toContain("S1");
       expect(root.textContent).toContain("Break 1m 15s");
 
-      // Open Settings tab and switch Lap Audio to Beep mode
+      // Open Settings tab and switch Lap Audio to Beep mode via dropdown
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
       await flushMicrotasks();
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-mode-beep']")!.click();
+      const audioModeSel = root.querySelector<HTMLSelectElement>("[data-testid='fly-audio-mode-select']")!;
+      expect(audioModeSel).toBeTruthy();
+      audioModeSel.value = "beep";
+      audioModeSel.dispatchEvent(new Event("change", { bubbles: true }));
       await flushMicrotasks();
       expect(localStorage.getItem("slaprf.fly.audio.v1")).toBe("beep");
 
@@ -960,9 +963,12 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         "Announcer on"
       );
 
-      // 3. Open Settings -> select a built-in Phonon voice (`phonon:Marlowe`) and preview it!
+      // 3. Open Settings -> select a built-in Phonon voice (`phonon:Marlowe`) from the clean 2-column dropdown (auto-previews without extra button!)
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
       await flushMicrotasks();
+
+      expect(root.querySelector("[data-testid='fly-preview-voice']")).toBeNull();
+      expect(root.querySelector(".fly-pref-sub")).toBeNull();
 
       const voiceSel = root.querySelector<HTMLSelectElement>("#fly-voice-select")!;
       expect(voiceSel).toBeTruthy();
@@ -975,11 +981,8 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       voiceSel.value = "phonon:Marlowe";
       voiceSel.dispatchEvent(new Event("change", { bubbles: true }));
       await flushMicrotasks();
+      await flushMicrotasks();
       expect(localStorage.getItem("slaprf.fly.voice.v1")).toBe("phonon:Marlowe");
-
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-preview-voice']")!.click();
-      await flushMicrotasks();
-      await flushMicrotasks();
       expect(phononCalls.length).toBeGreaterThanOrEqual(1);
       expect(phononCalls[0].voice).toBe("Marlowe");
     } finally {
