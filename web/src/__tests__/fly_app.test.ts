@@ -1520,7 +1520,8 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-change-phrase-btn']")).toBeTruthy();
 
       // 3. Once the admin adds the pilot profile in SlapRF with their binding phrase (`client.uidBound = true`),
-      //    tapping "Sign in" (or the automatic 1.2s poll) immediately unlocks their profile ("Continue as OneEye", zero "Not me" button)!
+      //    tapping "Sign in" (or the automatic 1.2s poll) immediately unlocks their profile ("Continue as OneEye" | "Not me"),
+      //    where tapping "Not me" clears the stored phrase and returns to the login screen (`uid_entry`) instead of the pilot picker!
       client.uidBound = true;
       root.querySelector<HTMLButtonElement>("[data-testid='fly-retry-signin-btn']")!.click();
       await flushMicrotasks();
@@ -1530,7 +1531,27 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
         "Continue as OneEye"
       );
-      expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeNull();
+      const authNotMeBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-not-me-btn']")!;
+      expect(authNotMeBtn).toBeTruthy();
+      authNotMeBtn.click();
+      await flushMicrotasks();
+      expect(localStorage.getItem("slaprf.fly.uid.v1")).toBeNull();
+      expect(localStorage.getItem("slaprf.fly.phrase.v1")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-signin-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-claim-roster-card']")).toBeNull();
+
+      // Re-enter the binding phrase to return to Step 2 and continue into the event
+      const phraseInpAgain = root.querySelector<HTMLInputElement>(
+        "[data-testid='fly-phrase-input']"
+      )!;
+      phraseInpAgain.value = "oneeyefpv";
+      phraseInpAgain.dispatchEvent(new Event("input", { bubbles: true }));
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-signin-submit']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
+        "Continue as OneEye"
+      );
 
       // 4. Confirm profile -> Join practice -> open Profile tab: shows "Sign out" with ZERO "Unpair" button!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();

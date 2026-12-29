@@ -1410,29 +1410,25 @@ local function drawColorUI(now)
       lcd.drawText(28, 124, "Your role and available events load on the next screen", C_TEXT2 + SMLSIZE)
 
       if focusIdx == 0 then focusIdx = #buttons + 1 end
-      if st.authOn then
-        addIconBtn(8, 178, 464, 54, "CONTINUE AS " .. string.upper(clipStr(st.myName, 16)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
-          step = 3
-          focusIdx = 0
-          lastPollTick = 0
-        end, "CONTINUE", true, 8)
-      else
-        addIconBtn(8, 178, 296, 54, "CONTINUE AS " .. string.upper(clipStr(st.myName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
-          step = 3
-          focusIdx = 0
-          lastPollTick = 0
-        end, "CONTINUE", true, 8)
-        addIconBtn(312, 178, 160, 54, "NOT ME", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
-          st.pickingPilot = true
-          st.claimFilter = ""
-          st.claimCache = {}
-          st.claimScroll = 0
-          listActive = nil
-          focusIdx = 0
-          sendCmd(CMD_PILOT_FILTER, 0, 0, "", "")
-          lastPollTick = 0
-        end, "NOT_ME", true, 8)
-      end
+      addIconBtn(8, 178, 296, 54, "CONTINUE AS " .. string.upper(clipStr(st.myName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
+        step = 3
+        focusIdx = 0
+        lastPollTick = 0
+      end, "CONTINUE", true, 8)
+      addIconBtn(312, 178, 160, 54, "NOT ME", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        if st.claimLock then
+          openKeyboard("elrs_phrase", "")
+          return
+        end
+        st.pickingPilot = true
+        st.claimFilter = ""
+        st.claimCache = {}
+        st.claimScroll = 0
+        listActive = nil
+        focusIdx = 0
+        sendCmd(CMD_PILOT_FILTER, 0, 0, "", "")
+        lastPollTick = 0
+      end, "NOT_ME", true, 8)
 
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
   lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)

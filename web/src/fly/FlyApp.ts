@@ -1865,7 +1865,24 @@ export class FlyApp {
         return;
       }
 
-      if (target.closest("[data-fly-not-me]") || target.closest("[data-fly-open-pick-pilot]")) {
+      if (target.closest("[data-fly-not-me]")) {
+        if (this.isSelfClaimLocked()) {
+          this.writeStoredUid("");
+          this.writeStoredPhrase("");
+          this.writeStoredLastTarget("");
+          this.uidBound = false;
+          this.unifiedStatus = null;
+          this.profileFrame = null;
+          this.goBackToScreen("uid_entry", true);
+          return;
+        }
+        this.claimPageStart = 0;
+        this.claimSearchQuery = "";
+        this.pushRoute("pick_pilot", "", true);
+        return;
+      }
+
+      if (target.closest("[data-fly-open-pick-pilot]")) {
         this.claimPageStart = 0;
         this.claimSearchQuery = "";
         this.pushRoute("pick_pilot", "", true);
@@ -3938,18 +3955,14 @@ export class FlyApp {
             ${icons.check(15)}
             <span>${esc(tx("Continue as {callsign}", { callsign }))}</span>
           </button>
-          ${
-            authOn
-              ? ""
-              : `<button
-                  type="button"
-                  class="btn fly-lua-btn-sec"
-                  data-fly-not-me
-                  data-testid="fly-not-me-btn"
-                >
-                  <span>${esc(tx("Not me"))}</span>
-                </button>`
-          }
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
+            data-fly-not-me
+            data-testid="fly-not-me-btn"
+          >
+            <span>${esc(tx("Not me"))}</span>
+          </button>
         </div>
       `;
     }

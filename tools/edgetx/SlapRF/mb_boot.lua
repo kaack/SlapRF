@@ -42,7 +42,7 @@ local function actE(a)
   elseif a == 4 or a == 7 then V[13], V[3], V[5], V[4] = nil, 3, 1, 0
   elseif a == 5 then V[15] = W_PG
   elseif a == 6 then V[15] = { page = "mb_kb", opts = { mode = "server_ip", init = S.bpSrvIp, retPage = "mb_boot", retOpts = { skipSplash = true, step = 2 } } }
-  elseif a == 8 then V[15] = { page = "mb_claim", opts = { picking = true } }
+  elseif a == 8 then V[15] = S.clLock and { page = "mb_kb", opts = { mode = "elrs_phrase", retPage = "mb_boot", retOpts = { skipSplash = true, step = 2 } } } or { page = "mb_claim", opts = { picking = true } }
   elseif a == 9 then
     local p = evC[0] and evC[0][5]
     M.send(0x4E, p and 0 or 1, 0, "Joined!"); V[15] = { launch = p and "pp" or "rp", canDirect = S.isDirector }
@@ -63,7 +63,7 @@ local function poll(t)
       if c == 0x2D and d and #d >= 4 and d[3] == 0x53 then
         if d[4] == 0x1C and #d >= 54 and bt(d[5], 0x80) then
           local f = d[5]; M.mark(); V[6] = true
-          S.isDirector, S.uidBound, V[7], S.mySlot, S.authOn = bt(f, 1), bt(f, 4), bt(f, 16), d[6], bt(f, 32); M.ack(d[9])
+          S.isDirector, S.uidBound, V[7], S.mySlot, S.authOn, S.clLock = bt(f, 1), bt(f, 4), bt(f, 16), d[6], bt(f, 32), bt(f, 96); M.ack(d[9])
           if S.uidBound then S.elrsSynced = true; local n = M.ascii(d, 11, 8); if n ~= "" then S.myName = n end end
           if d[10] ~= V[8] then V[8], evC = d[10], {} end
           if d[19] > 0 then
@@ -180,7 +180,7 @@ local function ui(t)
     M.hdr(t, "PILOT PROFILE", "2/3"); lcd.drawRectangle(2, 13, w - 4, 34, SOLID)
     lcd.drawText(cx, 20, M.clip(S.myName ~= "" and S.myName or "Pilot", mc), BOLD + CENTER)
     lcd.drawText(cx, 32, "ELRS radio paired", SML + CENTER)
-    l1, a1, l2, a2 = "CONTINUE", 7, not S.authOn and "NOT ME", 8
+    l1, a1, l2, a2 = "CONTINUE", 7, "NOT ME", 8
   elseif S.isDirector then l1, a1, l2, a2 = dirUI(t, w, cx, ld)
   else
     local e = evC[0]; local h = V[7] and e ~= nil; local p = h and e[5]
