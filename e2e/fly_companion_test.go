@@ -493,6 +493,9 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	}
 	h.MustBeVisible(simPage.Locator(`[data-testid="etx-A-mobile-rig"][data-device="pixel_9"][data-platform="android"]`).First(), "Google Pixel 9 hardware rig")
 	h.MustBeVisible(simPage.Locator(`.mrig-punch-hole`).First(), "Google Pixel 9 punch-hole camera overlay")
+	if scaleAttr, _ := simPage.Locator(`[data-mobile-scaler="A"]`).GetAttribute("data-scale"); scaleAttr != "1" {
+		t.Fatalf("expected Google Pixel 9 to render at 1:1 native scale (data-scale=1) on desktop, got %q", scaleAttr)
+	}
 
 	flyFrame := simPage.FrameLocator(`iframe[data-testid="etx-A-fly-iframe"]`)
 	h.WaitUntil("Mobile Link boots inside Google Pixel 9 frame with Android platform dataset", 10*time.Second, func() (bool, error) {
@@ -539,7 +542,8 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		})
 	}
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
-		Path: playwright.String(fmt.Sprintf("%s/link-sim-pixel-9-dark.png", h.TestDir)),
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-pixel-9-dark.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
 	}); err != nil {
 		t.Fatalf("pixel 9 screenshot: %v", err)
 	}
@@ -569,7 +573,8 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		})
 	}
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
-		Path: playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-dark.png", h.TestDir)),
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-dark.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
 	}); err != nil {
 		t.Fatalf("iphone 16 pro screenshot: %v", err)
 	}
@@ -612,8 +617,12 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 			return v, nil
 		})
 	}
+	if scaleAttr, _ := simPage.Locator(`[data-mobile-scaler="A"]`).GetAttribute("data-scale"); scaleAttr != "1" {
+		t.Fatalf("expected iPad Air to render at 1:1 native scale (data-scale=1) on desktop, got %q", scaleAttr)
+	}
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
-		Path: playwright.String(fmt.Sprintf("%s/link-sim-ipad-air-light.png", h.TestDir)),
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-ipad-air-light.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
 	}); err != nil {
 		t.Fatalf("ipad air light screenshot: %v", err)
 	}

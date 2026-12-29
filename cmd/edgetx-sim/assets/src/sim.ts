@@ -1363,7 +1363,7 @@ function renderStudio() {
             : ""
         }
 
-        <div class="workbench-grid ${state.dualHandsets ? "is-dual" : "is-single-hero"} ${!state.dualHandsets && (isTabletFormFactor(state.slots.A.formFactor) || (isMobileFormFactor(state.slots.A.formFactor) && state.slots.A.orientation === "landscape")) ? "has-wide-device" : ""} ${state.splitApp ? "is-stacked" : ""}" data-testid="etx-workbench-grid">
+        <div class="workbench-grid ${state.dualHandsets ? "is-dual" : "is-single-hero"} ${(isMobileFormFactor(state.slots.A.formFactor) || (state.dualHandsets && isMobileFormFactor(state.slots.B.formFactor))) ? "has-mobile-device" : ""} ${!state.dualHandsets && (isTabletFormFactor(state.slots.A.formFactor) || (isMobileFormFactor(state.slots.A.formFactor) && state.slots.A.orientation === "landscape")) ? "has-wide-device" : ""} ${state.splitApp ? "is-stacked" : ""}" data-testid="etx-workbench-grid">
           ${renderHandsetCard(state.slots.A)}
           ${state.dualHandsets ? renderHandsetCard(state.slots.B) : ""}
         </div>

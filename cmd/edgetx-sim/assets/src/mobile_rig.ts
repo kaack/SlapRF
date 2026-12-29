@@ -270,8 +270,10 @@ export function renderMobileStudioRigHtml(opts: {
   `;
 }
 
-export function syncAllMobileRigScales(isLinkDemo: boolean): void {
+export function syncAllMobileRigScales(_isLinkDemo?: boolean): void {
   if (typeof document === "undefined" || typeof window === "undefined") return;
+  const isStage = document.body.classList.contains("is-stage");
+  const isCleanStage = document.body.classList.contains("is-clean-stage");
   const scalers = document.querySelectorAll<HTMLElement>("[data-mobile-scaler]");
   scalers.forEach((scaler) => {
     const slotId = scaler.dataset.mobileScaler || "A";
@@ -284,24 +286,34 @@ export function syncAllMobileRigScales(isLinkDemo: boolean): void {
     if (well) {
       const cs = window.getComputedStyle(well);
       const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-      const measuredW = well.clientWidth - padX - 8;
+      const measuredW = well.clientWidth - padX - 4;
       if (measuredW > 120) {
         availW = measuredW;
       }
     } else if (window.innerWidth > 0) {
-      availW = Math.max(240, window.innerWidth - 48);
+      availW = Math.max(240, window.innerWidth - 32);
     }
 
-    const chromeReserve = isLinkDemo ? 284 : 344;
-    const availH = Math.max(340, Math.min(760, (window.innerHeight || 900) - chromeReserve));
-    const scale = Math.max(0.34, Math.min(1, availW / outerW, availH / outerH));
-    const scaledW = Math.round(outerW * scale);
-    const scaledH = Math.round(outerH * scale);
+    // Render mobile & tablet screens at 1:1 native CSS pixel resolution (real size)
+    // whenever horizontal card width allows, only scaling down on narrower columns/screens
+    // or in single-screen presentation Stage mode.
+    let scale = Math.min(1, availW / outerW);
+    if (isStage && window.innerHeight > 0) {
+      const stageReserve = isCleanStage ? 36 : 112;
+      const stageAvailH = Math.max(540, window.innerHeight - stageReserve);
+      scale = Math.min(scale, stageAvailH / outerH);
+    }
+    scale = Math.max(0.38, scale);
+
+    const isFullScale = scale >= 0.999;
+    const scaledW = isFullScale ? outerW : Math.round(outerW * scale);
+    const scaledH = isFullScale ? outerH : Math.round(outerH * scale);
 
     scaler.style.width = `${scaledW}px`;
     scaler.style.height = `${scaledH}px`;
+    scaler.dataset.scale = isFullScale ? "1" : scale.toFixed(4);
     if (chassis) {
-      chassis.style.transform = `scale(${scale.toFixed(4)})`;
+      chassis.style.transform = isFullScale ? "none" : `scale(${scale.toFixed(4)})`;
     }
   });
 }
