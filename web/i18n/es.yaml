@@ -5124,3 +5124,4 @@ fly:
   recent_all_laps: "Ver todas"
   recent_pick_ch_empty: "Elige un canal VTX para empezar a registrar vueltas."
   recent_cross_gate_empty: "Cruza el portal de salida en {channel} para registrar tu primera vuelta."
+  lap_clock_col: "Hora"

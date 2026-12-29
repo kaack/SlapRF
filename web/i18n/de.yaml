@@ -5116,3 +5116,4 @@ fly:
   recent_all_laps: "Alle Runden"
   recent_pick_ch_empty: "Wähle einen VTX-Kanal, um Runden zu erfassen."
   recent_cross_gate_empty: "Durchfliege das Start-Gate auf {channel}, um deine erste Runde zu erfassen."
+  lap_clock_col: "Uhrzeit"

@@ -5085,6 +5085,7 @@ export const EN_MESSAGES = {
   "fly.recent_all_laps": "All laps",
   "fly.recent_pick_ch_empty": "Pick a VTX channel to start tracking laps.",
   "fly.recent_cross_gate_empty": "Cross the start gate on {channel} to record your first lap.",
+  "fly.lap_clock_col": "Clock",
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

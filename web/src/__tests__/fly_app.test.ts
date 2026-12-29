@@ -1,4 +1,5 @@
 import { FlyApp } from "../fly/FlyApp";
+import { isWakeLockEnabled } from "../core/wake_lock";
 import { FlyPocketAudio, formatLapTimeForLuaSpeech } from "../fly/fly_audio";
 import { FlyBffClient, FlyRuntimeMode } from "../fly/fly_transport";
 import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
@@ -23,6 +24,8 @@ import {
   RADIO_PAGE_RACE_PILOT_MAIN,
   RADIO_PAGE_RACE_PILOT_STATS,
   RADIO_PAGE_STANDINGS_NAMES,
+  RADIO_HIST_TIMES_OFFSET,
+  decodeRadioFrame,
 } from "../fly/radio_bff_codec";
 import { describe, expect, flushMicrotasks, getTestRoot, it } from "./harness";
 
@@ -247,6 +250,15 @@ class FakeFlyClient extends FlyBffClient {
     }
 
     if (page === RADIO_PAGE_PRAC_PILOT_HIST) {
+      if (offset === RADIO_HIST_TIMES_OFFSET) {
+        return {
+          kind: "prac_hist_times",
+          page: 0x16,
+          ackSeq: 1,
+          relStart: 0,
+          completedEpochSec: this.pracHistLaps.map((_, idx) => 1798538414 - idx * 14),
+        };
+      }
       if (offset === 0) {
         return {
           kind: "prac_hist_summary",
@@ -633,7 +645,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         )
       ).toBe(true);
 
-      // Open Laps tab and verify sector splits + zigzag pack break divider (and ONLY own laps, never other pilots' Session fastest!)
+      // Open Laps tab and verify sector splits + wall-clock completion timestamp + zigzag pack break divider (and ONLY own laps!)
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-laps']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
@@ -642,6 +654,27 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.textContent).toContain("Break 1m 15s");
       expect(root.textContent).not.toContain("Session fastest");
       expect(root.textContent).not.toContain("FAERRY");
+      expect(
+        root.querySelector(".fly-laps-table")?.getAttribute("data-sec-cols")
+      ).toBe("2");
+      expect(root.querySelectorAll(".fly-laps-col-clock").length).toBeGreaterThanOrEqual(2);
+      expect(isWakeLockEnabled()).toBe(true);
+
+      // Verify binary codec round-trips 0x16 wall-clock timestamps sub-page (0x7F)
+      const timesPkt = new Uint8Array(54);
+      timesPkt[0] = 0x53;
+      timesPkt[1] = 0x16;
+      timesPkt[2] = 0x7f;
+      timesPkt[3] = 9;
+      timesPkt[4] = 0;
+      timesPkt[5] = 2;
+      new DataView(timesPkt.buffer).setUint32(6, 1798538414, true);
+      new DataView(timesPkt.buffer).setUint32(10, 1798538400, true);
+      const decTimes = decodeRadioFrame(timesPkt);
+      expect(decTimes.kind).toBe("prac_hist_times");
+      if (decTimes.kind === "prac_hist_times") {
+        expect(decTimes.completedEpochSec).toEqual([1798538414, 1798538400]);
+      }
 
       // Unscratched rows must NOT render a Scratch button or trash delete button!
       expect(root.textContent).not.toContain("Scratch");

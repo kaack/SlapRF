@@ -818,12 +818,44 @@ html[data-theme="light"] .fly-status-paused {
 }
 
 .fly-laps-col-num {
-  min-width: 58px;
+  min-width: 54px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-weight: 600;
   color: var(--text);
+}
+
+.fly-laps-col-clock {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Hide wall-clock completion timestamp whenever section-split columns would make the row cramped */
+@media (max-width: 339px) {
+  .fly-laps-col-clock {
+    display: none;
+  }
+}
+
+@media (max-width: 399px) {
+  .fly-laps-table[data-sec-cols="2"] .fly-laps-col-clock {
+    display: none;
+  }
+}
+
+@media (max-width: 447px) {
+  .fly-laps-table[data-sec-cols="3"] .fly-laps-col-clock {
+    display: none;
+  }
+}
+
+@media (max-width: 479px) {
+  .fly-laps-table[data-sec-cols="4"] .fly-laps-col-clock {
+    display: none;
+  }
 }
 
 .fly-pb-tag {

@@ -6459,9 +6459,60 @@ func (s *Server) encodePagePracPilotHistForSession(mySlot int, offset uint8, uid
 		sess = s.radioDirectorPracticeSession(&pm, uid)
 	}
 	if sess == nil {
+		if offset == 0x9F {
+			pkt[2] = 0x7F
+			return pkt
+		}
 		if (offset & 0x80) != 0 {
 			pkt[2] = 0x80
 		}
+		return pkt
+	}
+
+	if offset == 0x9F {
+		// Companion sub-page 0x7F (requested via offset 0x9F): wall-clock completion timestamps
+		// (`uint32` Unix epoch seconds) for up to 12 of the pilot's own laps starting at `histBase`.
+		pkt[2] = 0x7F
+		myLaps := sess.Laps[:0:0]
+		var minUs uint64
+		for i := len(sess.Laps) - 1; i >= 0; i-- {
+			lp := sess.Laps[i]
+			if lp.CompletedAtUs > 0 && (minUs == 0 || lp.CompletedAtUs < minUs) {
+				minUs = lp.CompletedAtUs
+			}
+			if lp.SlotIndex == mySlot {
+				myLaps = append(myLaps, lp)
+			}
+		}
+		var baseTime time.Time
+		if sess.CreatedAt != "" {
+			if parsed, err := time.Parse(time.RFC3339Nano, sess.CreatedAt); err == nil {
+				baseTime = parsed
+			} else if parsed, err := time.Parse(time.RFC3339, sess.CreatedAt); err == nil {
+				baseTime = parsed
+			}
+		}
+		start := histBase
+		if start >= len(myLaps) && len(myLaps) > 0 {
+			start = len(myLaps) - 1
+		}
+		count := 0
+		for i := start; i < len(myLaps) && count < 12; i++ {
+			lp := myLaps[i]
+			ms := lp.CompletedAtMs
+			if ms <= 0 && !baseTime.IsZero() && lp.CompletedAtUs >= minUs {
+				ms = baseTime.Add(time.Duration(lp.CompletedAtUs-minUs)*time.Microsecond + 15*time.Second).UnixMilli()
+			}
+			var sec32 uint32
+			if ms > 0 {
+				sec32 = uint32(ms / 1000)
+			}
+			pos := 6 + count*4
+			binary.LittleEndian.PutUint32(pkt[pos:pos+4], sec32)
+			count++
+		}
+		pkt[4] = 0
+		pkt[5] = uint8(count & 0xFF)
 		return pkt
 	}
 

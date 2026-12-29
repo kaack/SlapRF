@@ -19,6 +19,7 @@ export const RADIO_PAGE_DIR_SESSIONS = 0x1c;
 export const RADIO_PAGE_ERROR = 0x1e;
 export const RADIO_PAGE_ADMIN_NOTICE = 0x20;
 export const RADIO_PAGE_STANDINGS_NAMES = 0x21;
+export const RADIO_HIST_TIMES_OFFSET = 0x9f;
 
 export const RADIO_CMD_POLL = 0x01;
 export const RADIO_CMD_PILOT_CLAIM_SLOT = 0x40;
@@ -118,6 +119,17 @@ function readFixedAscii(pkt: Uint8Array, start: number, end: number): string {
 function readU16LE(pkt: Uint8Array, offset: number): number {
   if (offset + 1 >= pkt.length) return 0;
   return pkt[offset] | (pkt[offset + 1] << 8);
+}
+
+function readU32LE(pkt: Uint8Array, offset: number): number {
+  if (offset + 3 >= pkt.length) return 0;
+  return (
+    (pkt[offset] |
+      (pkt[offset + 1] << 8) |
+      (pkt[offset + 2] << 16) |
+      ((pkt[offset + 3] << 24) >>> 0)) >>>
+    0
+  );
 }
 
 function bytesToHex(pkt: Uint8Array, start: number, len: number): string {
@@ -391,6 +403,14 @@ export interface PracPilotHistPagedFrame {
   laps: PracHistLapRow[];
 }
 
+export interface PracPilotHistTimesFrame {
+  kind: "prac_hist_times";
+  page: 0x16;
+  ackSeq: number;
+  relStart: number;
+  completedEpochSec: number[];
+}
+
 export interface PracPilotHistSummaryFrame {
   kind: "prac_hist_summary";
   page: 0x16;
@@ -561,6 +581,7 @@ export type DecodedRadioFrame =
   | PracPilotEventInfoFrame
   | PracPilotHistSplitsFrame
   | PracPilotHistPagedFrame
+  | PracPilotHistTimesFrame
   | PracPilotHistSummaryFrame
   | RacePilotMainFrame
   | RacePilotEventInfoFrame
@@ -910,6 +931,21 @@ export function decodeRadioFrame(pkt: Uint8Array): DecodedRadioFrame {
     }
 
     case RADIO_PAGE_PRAC_PILOT_HIST: {
+      if (pkt[2] === 0x7f) {
+        const relStart = pkt[4];
+        const count = Math.min(12, pkt[5]);
+        const completedEpochSec: number[] = [];
+        for (let i = 0; i < count; i++) {
+          completedEpochSec.push(readU32LE(pkt, 6 + i * 4));
+        }
+        return {
+          kind: "prac_hist_times",
+          page: 0x16,
+          ackSeq: pkt[3],
+          relStart,
+          completedEpochSec,
+        };
+      }
       if (pkt[2] === 0xfe) {
         const rawMeta = pkt[4];
         const sectorCount = Math.min(4, rawMeta & 0x07);

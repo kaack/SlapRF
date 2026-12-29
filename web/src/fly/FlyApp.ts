@@ -3,6 +3,7 @@ import { formatElrsUidColon, parseOrDeriveElrsUid } from "../core/elrs_uid";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { AppTheme, getAppTheme, setAppTheme, subscribeAppTheme } from "../core/theme";
+import { installWakeLock, setWakeLockEnabled } from "../core/wake_lock";
 import { subscribeLocale, tx } from "../i18n";
 import {
   handleLocalePillClick,
@@ -52,6 +53,7 @@ import {
   RADIO_PAGE_RACE_PILOT_MAIN,
   RADIO_PAGE_RACE_PILOT_STATS,
   RADIO_PAGE_STANDINGS_NAMES,
+  RADIO_HIST_TIMES_OFFSET,
   RadioAdminNoticeFrame,
   RaceHeatDetailSeat,
   RacePilotEventInfoFrame,
@@ -137,6 +139,17 @@ function formatLuaCs(cs: number): string {
 function formatSplitNoUnit(cs: number): string {
   if (!cs || cs <= 0 || cs >= 16380) return "--";
   return (cs / 100).toFixed(2);
+}
+
+function formatLapWallClockSec(epochSec: number | undefined): string {
+  if (!epochSec || epochSec <= 0 || !Number.isFinite(epochSec)) return "--";
+  const d = new Date(epochSec * 1000);
+  if (Number.isNaN(d.getTime())) return "--";
+  return d.toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 }
 
 function formatBreakDuration(sec: number): string {
@@ -264,8 +277,10 @@ export class FlyApp {
   private pracHistPbCs = 0;
   private pracHistPbLapIdx = 4095;
   private pracHistSplits: Record<number, PracHistRowSplits> = {};
+  private pracHistTimes: Record<number, number> = {};
   private pracRecentRows: PracHistLapRow[] = [];
   private pracRecentSplits: Record<number, PracHistRowSplits> = {};
+  private pracRecentTimes: Record<number, number> = {};
   private pracRecentSectorCount = 0;
   private pracRecentTotal = 0;
   private pracRecentSyncedKey = "";
@@ -320,6 +335,8 @@ export class FlyApp {
   constructor(root: HTMLElement, opts?: { client?: FlyBffClient }) {
     this.root = root;
     this.client = opts?.client ?? new FlyBffClient();
+    installWakeLock();
+    setWakeLockEnabled(true);
     this.audio = new FlyPocketAudio(true);
 
     this.uidHex = this.readStoredUid();
@@ -1085,6 +1102,7 @@ export class FlyApp {
     if (this.pracHistBase > 0) {
       this.pracHistBase = 0;
       this.pracHistSplits = {};
+      this.pracHistTimes = {};
       await this.client.sendCommand(
         RADIO_PAGE_PRAC_PILOT_HIST,
         0x80,
@@ -1121,8 +1139,26 @@ export class FlyApp {
           }
         }
       }
+      const tf = await this.client.pollPage(
+        RADIO_PAGE_PRAC_PILOT_HIST,
+        RADIO_HIST_TIMES_OFFSET,
+        this.uidHex
+      );
+      if (!this.consumeSpecialFrame(tf) && tf.kind === "prac_hist_times") {
+        const times: Record<number, number> = {};
+        for (let i = 0; i < tf.completedEpochSec.length; i++) {
+          times[tf.relStart + i] = tf.completedEpochSec[i];
+        }
+        this.pracRecentTimes = times;
+        if (this.pracHistBase === 0) {
+          for (let i = 0; i < tf.completedEpochSec.length; i++) {
+            this.pracHistTimes[tf.relStart + i] = tf.completedEpochSec[i];
+          }
+        }
+      }
     } else {
       this.pracRecentSplits = {};
+      this.pracRecentTimes = {};
     }
     this.pracRecentSyncedKey = nextKey;
   }
@@ -1147,6 +1183,18 @@ export class FlyApp {
         this.pracHistPbLapIdx = spf.pbLapIdx;
         for (let i = 0; i < spf.rows.length; i++) {
           this.pracHistSplits[this.pracHistBase + spf.relStart + i] = spf.rows[i];
+        }
+      }
+    }
+    if (this.pracHistRows.length > 0) {
+      const tf = await this.client.pollPage(
+        RADIO_PAGE_PRAC_PILOT_HIST,
+        RADIO_HIST_TIMES_OFFSET,
+        this.uidHex
+      );
+      if (!this.consumeSpecialFrame(tf) && tf.kind === "prac_hist_times") {
+        for (let i = 0; i < tf.completedEpochSec.length; i++) {
+          this.pracHistTimes[this.pracHistBase + tf.relStart + i] = tf.completedEpochSec[i];
         }
       }
     }
@@ -1856,6 +1904,10 @@ export class FlyApp {
           onConfirm: async () => {
             this.pracHistBase = 0;
             this.pracHistSplits = {};
+            this.pracHistTimes = {};
+            this.pracRecentSplits = {};
+            this.pracRecentTimes = {};
+            this.pracRecentSyncedKey = "";
             await this.runCommand(
               RADIO_PAGE_PRAC_PILOT_HIST,
               0x80,
@@ -3861,6 +3913,7 @@ export class FlyApp {
             0,
             totalCount,
             this.pracRecentSplits,
+            this.pracRecentTimes,
             this.pracRecentSectorCount,
             bestCs,
             "fly-recent-lap",
@@ -3898,12 +3951,17 @@ export class FlyApp {
     baseIdx: number,
     totalCount: number,
     splitsMap: Record<number, PracHistRowSplits>,
+    timesMap: Record<number, number>,
     sectorCount: number,
     bestCs: number,
     rowTestIdPrefix: string,
     delTestIdPrefix: string
   ): string {
     const nSec = Math.min(4, sectorCount);
+    const hasAnyClock = rows.some((_, idx) => (timesMap[baseIdx + idx] ?? 0) > 0);
+    const clockHeaderHtml = hasAnyClock
+      ? `<span class="fly-laps-col-clock">${esc(tx("Clock"))}</span>`
+      : "";
     const secHeaders =
       nSec > 0
         ? Array.from(
@@ -3916,7 +3974,11 @@ export class FlyApp {
       .map((lap, idx) => {
         const absIdx = baseIdx + idx;
         const sp = splitsMap[absIdx];
+        const epochSec = timesMap[absIdx];
         const isPbRow = lap.isPb && !lap.invalidated;
+        const clockCellHtml = hasAnyClock
+          ? `<span class="fly-laps-col-clock mono">${esc(formatLapWallClockSec(epochSec))}</span>`
+          : "";
 
         let midCellsHtml = "";
         if (nSec > 0) {
@@ -3980,6 +4042,7 @@ export class FlyApp {
               <span class="mono">${lap.lapNumber}</span>
               ${isPbRow ? `<span class="badge badge-good fly-pb-tag">PB</span>` : ""}
             </div>
+            ${clockCellHtml}
             ${midCellsHtml}
             <div class="fly-laps-col-time mono ${lap.invalidated ? "is-struck" : ""}">${esc(
               formatLuaCs(lap.lapCs)
@@ -4006,9 +4069,10 @@ export class FlyApp {
       .join("");
 
     return `
-      <div class="fly-laps-table">
+      <div class="fly-laps-table" data-sec-cols="${nSec}">
         <div class="fly-laps-thead">
           <span class="fly-laps-col-num">${esc(tx("Lap"))}</span>
+          ${clockHeaderHtml}
           ${secHeaders}
           <span class="fly-laps-col-time">${esc(tx("Time"))}</span>
           <span class="fly-laps-col-actions"></span>
@@ -4148,6 +4212,7 @@ export class FlyApp {
             this.pracHistBase,
             this.pracHistTotal,
             this.pracHistSplits,
+            this.pracHistTimes,
             this.pracHistSectorCount,
             bestCs,
             "fly-hist-lap",
