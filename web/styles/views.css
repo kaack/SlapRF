@@ -3439,9 +3439,6 @@ html[data-theme="light"] .bar-time {
   background: var(--surface-3);
   color: var(--text);
 }
-.ai-key-clear-btn:hover:not(:disabled) {
-  color: var(--bad);
-}
 .ai-key-url {
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -30824,7 +30821,7 @@ html[data-theme="light"] .dte-col-head {
   justify-content: center;
 }
 .dte-danger-icon:hover {
-  color: var(--bad);
+  color: var(--text);
 }
 
 .dte-round-sub {
@@ -33205,8 +33202,8 @@ html[data-theme="light"] .practice-review-missed-icon {
   cursor: pointer;
 }
 .lap-break-undo-btn:hover {
-  background: rgba(239, 68, 68, 0.16);
-  color: var(--bad, #ef4444);
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 /* Lap-based multi-timer Practice RSSI Editor header & timer chips */
@@ -33422,14 +33419,14 @@ html[data-theme="light"] .practice-review-missed-icon {
   justify-content: center;
   border: 0;
   border-radius: 999px;
-  background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
+  background: var(--surface-3);
+  color: var(--text-2);
   cursor: pointer;
 }
 
 .lap-ed-chip-del:hover {
-  background: rgba(239, 68, 68, 0.3);
-  color: #ffffff;
+  background: var(--border-strong);
+  color: var(--text);
 }
 
 @media (min-width: 861px) {

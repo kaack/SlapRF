@@ -844,5 +844,33 @@ describe("core/theme, Sidebar & TopBar theme toggler, icons, and neutral control
     expect(getComputedStyle(document.documentElement).overflowY !== "hidden").toBe(true);
     expect(getComputedStyle(document.body).overflowY !== "hidden").toBe(true);
     hiddenViewProbe.remove();
+
+    // Regression: clear/delete inline icon controls must stay neutral (never red / --bad on rest or :hover)
+    const bannedRedTokens = ["--bad", "#f87171", "#ef4444", "#dc2626", "239, 68, 68", "248, 113, 113", "#fca5a5"];
+    const clearSelectors = [
+      ".ai-key-clear-btn",
+      ".gc-del-btn",
+      ".dte-danger-icon",
+      ".lap-break-undo-btn",
+      ".lap-ed-chip-del",
+    ];
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules: CSSRuleList;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue;
+      }
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSStyleRule) {
+          if (clearSelectors.some((sel) => rule.selectorText.includes(sel))) {
+            const cssLower = rule.cssText.toLowerCase();
+            for (const tok of bannedRedTokens) {
+              expect(cssLower.includes(tok)).toBe(false);
+            }
+          }
+        }
+      }
+    }
   });
 });
