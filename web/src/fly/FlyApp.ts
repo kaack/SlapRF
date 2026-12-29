@@ -79,71 +79,6 @@ export const FLY_PHRASE_STORAGE_KEY = "slaprf.fly.phrase.v1";
 export const FLY_LAST_TARGET_STORAGE_KEY = "slaprf.fly.last_target.v1";
 export const FLY_DEMO_PRESET_STORAGE_KEY = "slaprf.fly.demo_preset.v1";
 
-export type FlyPagerToken = number | "ellipsis";
-
-export function buildPagerTokens(currentPage: number, totalPages: number): FlyPagerToken[] {
-  const total = Math.max(1, Math.floor(totalPages));
-  const cur = Math.max(1, Math.min(total, Math.floor(currentPage)));
-  if (total <= 5) {
-    return Array.from({ length: total }, (_, idx) => idx + 1);
-  }
-
-  const keep = new Set<number>([1, total, cur - 1, cur, cur + 1]);
-  if (cur <= 2) {
-    keep.add(2);
-    keep.add(3);
-  }
-  if (cur >= total - 1) {
-    keep.add(total - 1);
-    keep.add(total - 2);
-  }
-
-  const sorted = Array.from(keep)
-    .filter((p) => p >= 1 && p <= total)
-    .sort((a, b) => a - b);
-
-  const tokens: FlyPagerToken[] = [];
-  for (let i = 0; i < sorted.length; i++) {
-    const page = sorted[i];
-    if (i > 0) {
-      const prev = sorted[i - 1];
-      if (page - prev === 2) {
-        tokens.push(prev + 1);
-      } else if (page - prev > 2) {
-        tokens.push("ellipsis");
-      }
-    }
-    tokens.push(page);
-  }
-  return tokens;
-}
-
-export function resolvePagerOffset(
-  action: string | undefined,
-  currentOffset: number,
-  pageSize: number,
-  totalUnits: number
-): number {
-  const step = Math.max(1, Math.floor(pageSize));
-  const totalPages = Math.max(1, Math.ceil(Math.max(0, totalUnits) / step));
-  const currentPage = Math.min(
-    totalPages,
-    Math.max(1, Math.floor(Math.max(0, currentOffset) / step) + 1)
-  );
-  let targetPage = currentPage;
-  if (action === "prev") {
-    targetPage = Math.max(1, currentPage - 1);
-  } else if (action === "next") {
-    targetPage = Math.min(totalPages, currentPage + 1);
-  } else {
-    const parsed = Number(action);
-    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= totalPages) {
-      targetPage = parsed;
-    }
-  }
-  return (targetPage - 1) * step;
-}
-
 type PracNavTab = "practice" | "channels" | "laps" | "profile" | "settings" | "about";
 type RaceNavTab = "race" | "queue" | "schedule" | "standings" | "profile" | "settings" | "about";
 type FlySavedTarget = "" | "pp" | "rp";
@@ -260,7 +195,6 @@ interface QueueViewState {
   totalRows: number;
   currentRelRow: number;
   myNextRelRow: number;
-  startPair: number;
   rows: RaceQueueHeatRow[];
   detailByRel: Record<number, RaceHeatDetailSeat[]>;
 }
@@ -363,7 +297,6 @@ function createEmptyQueueState(): QueueViewState {
     totalRows: 0,
     currentRelRow: 255,
     myNextRelRow: 255,
-    startPair: 0,
     rows: [],
     detailByRel: {},
   };
@@ -415,7 +348,6 @@ export class FlyApp {
   private pendingHistoryFlush: Array<() => void> = [];
 
   private claimSearchQuery = "";
-  private claimPageStart = 0;
   private claimTotal = 0;
   private claimRows: ClaimPilotRow[] = [];
   private createCallsign = "";
@@ -437,7 +369,10 @@ export class FlyApp {
   private pracViewBandInitialized = false;
 
   private pracHistTotal = 0;
-  private pracHistBase = 0;
+  private pracHistServerBase = 0;
+  private pracHistSyncedKey = "";
+  private pracHistScrolledDown = false;
+  private pracHistHydratingMore = false;
   private pracHistRows: PracHistLapRow[] = [];
   private pracHistSectorCount = 0;
   private pracHistPbCs = 0;
@@ -460,7 +395,6 @@ export class FlyApp {
 
   private standingsRows: RaceStandingsRow[] = [];
   private standingsTotal = 0;
-  private standingsStart = 0;
   private standingsCutline = 0;
   private standingsQualCutline = false;
   private standingsMyRank = 0;
@@ -1267,48 +1201,66 @@ export class FlyApp {
     );
   }
 
-  private shouldSplitLandscapeList(opts: {
-    rowCount: number;
-    extraDividers?: number;
-    compactChromePx: number;
-    regularChromePx: number;
-    compactRowPx: number;
-    regularRowPx: number;
-    minSplitWidthPx: number;
-  }): boolean {
-    if (opts.rowCount < 2 || typeof window === "undefined") return false;
-    const simOrient =
-      typeof document !== "undefined" ? document.documentElement.dataset.simOrientation : "";
-    if (simOrient === "portrait") return false;
-    const winW = window.innerWidth || 0;
-    const winH = window.innerHeight || 0;
-    const isLandscape =
-      simOrient === "landscape" ? winW >= 560 || winW === 0 : winW > winH && winW >= 560;
-    if (!isLandscape) return false;
+  private renderHistTopOrClearActionHtml(): string {
+    if (this.pracHistTotal <= 0) return "";
+    if (this.pracHistScrolledDown) {
+      return `<button type="button" class="btn btn-sm" data-fly-hist-top>${icons.chevronUp(
+        13
+      )}<span>${esc(tx("Top"))}</span></button>`;
+    }
+    return `<button type="button" class="btn btn-sm btn-ghost" data-fly-clear-own-laps>${icons.close(
+      13
+    )}<span>${esc(tx("Clear all"))}</span></button>`;
+  }
 
-    const inTestRoot =
-      typeof document !== "undefined" && document.getElementById("test-root") !== null;
+  private syncHistTopClearSlotInPlace(): void {
+    const slot = this.root.querySelector<HTMLElement>("[data-fly-hist-top-slot]");
+    if (!slot) return;
+    slot.innerHTML = this.renderHistTopOrClearActionHtml();
     const bodyEl = this.root.querySelector<HTMLElement>("[data-fly-body]");
-    const availW =
-      !inTestRoot && bodyEl && bodyEl.clientWidth > 0
-        ? bodyEl.clientWidth
-        : Math.max(0, winW - 32);
-    if (availW < opts.minSplitWidthPx) return false;
+    if (bodyEl) {
+      this.lastBodyHtml = bodyEl.innerHTML;
+    }
+  }
 
-    const compact = winH > 0 && winH <= 520;
-    const hasDock = this.screen === "app" && this.client.getMode() !== "radio_link_disabled";
-    const fallbackH = Math.max(
-      120,
-      winH - (compact ? 40 : 52) - (hasDock ? 86 : 28) - (compact ? 7 : 10)
-    );
-    const availH =
-      !inTestRoot && bodyEl && bodyEl.clientHeight > 0 ? bodyEl.clientHeight : fallbackH;
+  private scrollToContainerTop(scrollSelector: string): void {
+    const scrollEl = this.root.querySelector<HTMLElement>(scrollSelector);
+    if (!scrollEl) return;
+    const inTest =
+      typeof document !== "undefined" && document.getElementById("test-root") !== null;
+    if (!inTest && typeof scrollEl.scrollTo === "function") {
+      scrollEl.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      scrollEl.scrollTop = 0;
+    }
+  }
 
-    const chromePx = compact ? opts.compactChromePx : opts.regularChromePx;
-    const rowPx = compact ? opts.compactRowPx : opts.regularRowPx;
-    const dividerPx = (opts.extraDividers ?? 0) * 26;
-    const singleColHeight = chromePx + opts.rowCount * rowPx + dividerPx;
-    return singleColHeight > availH;
+  private flashAndScrollRow(scrollSelector: string, rowSelector: string): void {
+    const scrollEl = this.root.querySelector<HTMLElement>(scrollSelector);
+    const rowEl = scrollEl?.querySelector<HTMLElement>(rowSelector);
+    if (!scrollEl || !rowEl) return;
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const rowRect = rowEl.getBoundingClientRect();
+    const relTop =
+      scrollRect.height > 0
+        ? rowRect.top - scrollRect.top + scrollEl.scrollTop
+        : rowEl.offsetTop;
+    const viewH = scrollEl.clientHeight || 170;
+    const rowH = rowRect.height || rowEl.offsetHeight || 36;
+    const targetTop = Math.max(0, relTop - Math.max(0, (viewH - rowH) / 2));
+    const inTest =
+      typeof document !== "undefined" && document.getElementById("test-root") !== null;
+    if (!inTest && typeof scrollEl.scrollTo === "function") {
+      scrollEl.scrollTo({ top: targetTop, behavior: "smooth" });
+    } else {
+      scrollEl.scrollTop = targetTop;
+    }
+    rowEl.classList.remove("is-jump-flash");
+    void rowEl.offsetWidth;
+    rowEl.classList.add("is-jump-flash");
+    window.setTimeout(() => {
+      rowEl.classList.remove("is-jump-flash");
+    }, 1100);
   }
 
   private resolveSimVkPlatform(): SimVkPlatform {
@@ -1751,24 +1703,31 @@ export class FlyApp {
 
   private async pollClaimRoster(): Promise<void> {
     const rows: ClaimPilotRow[] = [];
-    const base = Math.max(0, this.claimPageStart);
-    const first = await this.client.pollPage(
-      RADIO_PAGE_PILOT_CLAIM_UID,
-      0x80 | (base & 0x7f),
-      this.uidHex
-    );
+    const seenSlots = new Set<number>();
+    const first = await this.client.pollPage(RADIO_PAGE_PILOT_CLAIM_UID, 0x80, this.uidHex);
     if (this.consumeSpecialFrame(first) || first.kind !== "claim_uid") return;
     this.claimTotal = first.total;
-    rows.push(...first.rows);
-    const pageLimit = Math.min(first.total, base + 8);
-    for (let nextOff = base + 2; nextOff < pageLimit; nextOff += 2) {
+    for (const r of first.rows) {
+      if (!seenSlots.has(r.slotIndex)) {
+        seenSlots.add(r.slotIndex);
+        rows.push(r);
+      }
+    }
+    const limit = Math.min(first.total, 64);
+    for (let nextOff = 2; nextOff < limit; nextOff += 2) {
       const f = await this.client.pollPage(
         RADIO_PAGE_PILOT_CLAIM_UID,
-        0x80 | (nextOff & 0x7f),
+        0x80 | (nextOff & 0x3f),
         this.uidHex
       );
-      if (this.consumeSpecialFrame(f) || f.kind !== "claim_uid") break;
-      rows.push(...f.rows);
+      if (this.consumeSpecialFrame(f) || f.kind !== "claim_uid" || f.rows.length === 0) break;
+      if (f.start !== nextOff && seenSlots.has(f.rows[0].slotIndex)) break;
+      for (const r of f.rows) {
+        if (!seenSlots.has(r.slotIndex)) {
+          seenSlots.add(r.slotIndex);
+          rows.push(r);
+        }
+      }
     }
     this.claimRows = rows;
   }
@@ -1817,32 +1776,90 @@ export class FlyApp {
     this.pracChOwnerNames[b] = names;
   }
 
+  private async seekServerHistBase(base: number): Promise<DecodedRadioFrame | null> {
+    const b = Math.max(0, Math.min(2047, Math.floor(base)));
+    if (this.pracHistServerBase === b) return null;
+    const res = await this.client.sendCommand(
+      RADIO_PAGE_PRAC_PILOT_HIST,
+      0x80,
+      this.uidHex,
+      RADIO_CMD_PILOT_HIST_SEEK,
+      b & 0xff,
+      (b >> 8) & 0x07
+    );
+    this.pracHistServerBase = b;
+    if (this.consumeSpecialFrame(res)) return null;
+    return res;
+  }
+
+  private async fetchPracticeHistChunkAt(
+    chunkBase: number,
+    seekFrame: DecodedRadioFrame | null
+  ): Promise<number> {
+    const hf =
+      seekFrame && seekFrame.kind === "prac_hist_paged"
+        ? seekFrame
+        : await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, this.uidHex);
+    if (this.consumeSpecialFrame(hf) || hf.kind !== "prac_hist_paged") {
+      return 0;
+    }
+    this.pracHistTotal = hf.totalLaps;
+    for (let i = 0; i < hf.laps.length; i++) {
+      if (chunkBase + i < hf.totalLaps) {
+        this.pracHistRows[chunkBase + i] = hf.laps[i];
+      }
+    }
+    if (this.pracHistRows.length > hf.totalLaps) {
+      this.pracHistRows.length = hf.totalLaps;
+    }
+    for (const relOff of [0, 5]) {
+      if (relOff > 0 && relOff >= hf.laps.length) break;
+      const spf = await this.client.pollPage(
+        RADIO_PAGE_PRAC_PILOT_HIST,
+        1 + relOff,
+        this.uidHex
+      );
+      if (!this.consumeSpecialFrame(spf) && spf.kind === "prac_hist_splits") {
+        this.pracHistSectorCount = spf.sectorCount;
+        if (spf.pbCs > 0) this.pracHistPbCs = spf.pbCs;
+        this.pracHistPbLapIdx = spf.pbLapIdx;
+        for (let i = 0; i < spf.rows.length; i++) {
+          this.pracHistSplits[chunkBase + spf.relStart + i] = spf.rows[i];
+        }
+      }
+    }
+    if (hf.laps.length > 0) {
+      const tf = await this.client.pollPage(
+        RADIO_PAGE_PRAC_PILOT_HIST,
+        RADIO_HIST_TIMES_OFFSET,
+        this.uidHex
+      );
+      if (!this.consumeSpecialFrame(tf) && tf.kind === "prac_hist_times") {
+        for (let i = 0; i < tf.completedEpochSec.length; i++) {
+          this.pracHistTimes[chunkBase + tf.relStart + i] = tf.completedEpochSec[i];
+        }
+      }
+    }
+    return hf.laps.length;
+  }
+
   private async pollPracticeRecentLapsIfNeeded(force: boolean): Promise<void> {
     const pm = this.pracMyLaps;
     const nextKey = `${this.uidHex}:${pm?.lapsCompleted ?? -1}:${pm?.validLapCount ?? -1}:${pm?.bestLapCs ?? -1}`;
     if (!force && nextKey === this.pracRecentSyncedKey) {
       return;
     }
-    if (this.pracHistBase > 0) {
-      this.pracHistBase = 0;
-      this.pracHistSplits = {};
-      this.pracHistTimes = {};
-      await this.client.sendCommand(
-        RADIO_PAGE_PRAC_PILOT_HIST,
-        0x80,
-        this.uidHex,
-        RADIO_CMD_PILOT_HIST_SEEK,
-        0,
-        0
-      );
-    }
-    const hf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, this.uidHex);
+    const seek0 = await this.seekServerHistBase(0);
+    const hf =
+      seek0 && seek0.kind === "prac_hist_paged"
+        ? seek0
+        : await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, this.uidHex);
     if (!this.consumeSpecialFrame(hf) && hf.kind === "prac_hist_paged") {
       this.pracRecentTotal = hf.totalLaps;
       this.pracRecentRows = hf.laps;
-      if (this.pracHistBase === 0) {
+      if (this.pracHistRows.length === 0 && hf.totalLaps <= hf.laps.length) {
         this.pracHistTotal = hf.totalLaps;
-        this.pracHistRows = hf.laps;
+        this.pracHistRows = [...hf.laps];
       }
     }
     if (this.pracRecentRows.length > 0) {
@@ -1859,7 +1876,7 @@ export class FlyApp {
           for (let i = 0; i < spf.rows.length; i++) {
             splits[spf.relStart + i] = spf.rows[i];
           }
-          if (this.pracHistBase === 0) {
+          if (this.pracHistSyncedKey === "") {
             this.pracHistSectorCount = spf.sectorCount;
             if (spf.pbCs > 0) this.pracHistPbCs = spf.pbCs;
             this.pracHistPbLapIdx = spf.pbLapIdx;
@@ -1881,7 +1898,7 @@ export class FlyApp {
           times[tf.relStart + i] = tf.completedEpochSec[i];
         }
         this.pracRecentTimes = times;
-        if (this.pracHistBase === 0) {
+        if (this.pracHistSyncedKey === "") {
           for (let i = 0; i < tf.completedEpochSec.length; i++) {
             this.pracHistTimes[tf.relStart + i] = tf.completedEpochSec[i];
           }
@@ -1894,50 +1911,96 @@ export class FlyApp {
     this.pracRecentSyncedKey = nextKey;
   }
 
-  private async pollPracticeHistory(): Promise<void> {
-    const hf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, this.uidHex);
-    if (!this.consumeSpecialFrame(hf) && hf.kind === "prac_hist_paged") {
+  private async pollPracticeHistory(maxExtraChunks = 8): Promise<void> {
+    const pm = this.pracMyLaps;
+    const seek0 = await this.seekServerHistBase(0);
+    const hf =
+      seek0 && seek0.kind === "prac_hist_paged"
+        ? seek0
+        : await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, this.uidHex);
+    if (this.consumeSpecialFrame(hf) || hf.kind !== "prac_hist_paged") {
+      return;
+    }
+
+    const topSignature = hf.laps
+      .map((l) => `${l.lapIdLo16}:${l.invalidated ? 1 : 0}:${l.isPb ? 1 : 0}:${l.lapCs}`)
+      .join(",");
+    const nextKey = `${this.uidHex}:${hf.totalLaps}:${pm?.validLapCount ?? -1}:${pm?.bestLapCs ?? -1}:${topSignature}`;
+
+    if (nextKey !== this.pracHistSyncedKey) {
+      const prevTotal = this.pracHistTotal;
+      const delta = hf.totalLaps - prevTotal;
+      if (delta > 0 && delta <= 5 && prevTotal > 0 && this.pracHistRows.length === prevTotal) {
+        // Shift existing cached rows, sector splits, and wall-clock timestamps down by +delta just like `ui_laps.lua:238-246`
+        const shiftedRows: PracHistLapRow[] = new Array(hf.totalLaps);
+        for (let i = 0; i < this.pracHistRows.length; i++) {
+          shiftedRows[i + delta] = this.pracHistRows[i];
+        }
+        const shiftedSplits: Record<number, PracHistRowSplits> = {};
+        for (const [k, v] of Object.entries(this.pracHistSplits)) {
+          shiftedSplits[Number(k) + delta] = v;
+        }
+        const shiftedTimes: Record<number, number> = {};
+        for (const [k, v] of Object.entries(this.pracHistTimes)) {
+          shiftedTimes[Number(k) + delta] = v;
+        }
+        this.pracHistRows = shiftedRows;
+        this.pracHistSplits = shiftedSplits;
+        this.pracHistTimes = shiftedTimes;
+      } else {
+        this.pracHistRows = [];
+        this.pracHistSplits = {};
+        this.pracHistTimes = {};
+      }
       this.pracHistTotal = hf.totalLaps;
-      this.pracHistRows = hf.laps;
-    }
-    // Fetch sector splits + PB index + pack break durations (`0xFE` companion sub-page: `o = 1` and `o = 6`)
-    for (const relOff of [0, 5]) {
-      if (relOff > 0 && relOff >= this.pracHistRows.length) break;
-      const spf = await this.client.pollPage(
-        RADIO_PAGE_PRAC_PILOT_HIST,
-        1 + relOff,
-        this.uidHex
-      );
-      if (!this.consumeSpecialFrame(spf) && spf.kind === "prac_hist_splits") {
-        this.pracHistSectorCount = spf.sectorCount;
-        if (spf.pbCs > 0) this.pracHistPbCs = spf.pbCs;
-        this.pracHistPbLapIdx = spf.pbLapIdx;
-        for (let i = 0; i < spf.rows.length; i++) {
-          this.pracHistSplits[this.pracHistBase + spf.relStart + i] = spf.rows[i];
-        }
+      if (hf.totalLaps === 0) {
+        this.pracHistScrolledDown = false;
+        this.pracHistSyncedKey = nextKey;
+        return;
       }
+      await this.fetchPracticeHistChunkAt(0, hf);
+      this.pracHistSyncedKey = nextKey;
     }
-    if (this.pracHistRows.length > 0) {
-      const tf = await this.client.pollPage(
-        RADIO_PAGE_PRAC_PILOT_HIST,
-        RADIO_HIST_TIMES_OFFSET,
-        this.uidHex
-      );
-      if (!this.consumeSpecialFrame(tf) && tf.kind === "prac_hist_times") {
-        for (let i = 0; i < tf.completedEpochSec.length; i++) {
-          this.pracHistTimes[this.pracHistBase + tf.relStart + i] = tf.completedEpochSec[i];
-        }
+
+    let extraChunks = 0;
+    while (this.pracHistRows.length < this.pracHistTotal && extraChunks < maxExtraChunks) {
+      const nextChunkBase = this.pracHistRows.length;
+      const sf = await this.seekServerHistBase(nextChunkBase);
+      const got = await this.fetchPracticeHistChunkAt(nextChunkBase, sf);
+      if (got <= 0) break;
+      extraChunks++;
+    }
+    if (this.pracHistServerBase !== 0) {
+      await this.seekServerHistBase(0);
+    }
+  }
+
+  private async ensurePracticeHistoryHydratedThrough(targetAbsIdx: number): Promise<void> {
+    if (targetAbsIdx < this.pracHistRows.length || this.pracHistHydratingMore) return;
+    this.pracHistHydratingMore = true;
+    try {
+      let guard = 0;
+      while (this.pracHistRows.length <= targetAbsIdx && this.pracHistRows.length < this.pracHistTotal && guard < 64) {
+        const nextChunkBase = this.pracHistRows.length;
+        const sf = await this.seekServerHistBase(nextChunkBase);
+        const got = await this.fetchPracticeHistChunkAt(nextChunkBase, sf);
+        if (got <= 0) break;
+        guard++;
       }
+      if (this.pracHistServerBase !== 0) {
+        await this.seekServerHistBase(0);
+      }
+    } finally {
+      this.pracHistHydratingMore = false;
     }
   }
 
   private async pollRaceBoard(isSchedule: boolean): Promise<void> {
     const state = isSchedule ? this.raceSchedule : this.raceQueue;
     const pairBase = isSchedule ? 0x00 : 0x80;
-    const startPair = Math.max(0, state.startPair);
     const first = await this.client.pollPage(
       RADIO_PAGE_RACE_PILOT_BOARD,
-      pairBase | (startPair & 0x1f),
+      pairBase,
       this.uidHex
     );
     if (this.consumeSpecialFrame(first) || first.kind !== "race_queue") return;
@@ -1951,16 +2014,31 @@ export class FlyApp {
     state.currentRelRow = first.currentRelRow;
     state.myNextRelRow = first.myNextRelRow;
 
-    const combined: RaceQueueHeatRow[] = [...first.rows];
-    const totalPairs = Math.ceil(first.totalRows / 2);
-    for (let p = startPair + 1; p < Math.min(totalPairs, startPair + 3); p++) {
+    const combined: RaceQueueHeatRow[] = [];
+    const seenRel = new Set<number>();
+    for (const r of first.rows) {
+      if (!seenRel.has(r.relRow)) {
+        seenRel.add(r.relRow);
+        combined.push(r);
+      }
+    }
+    const totalPairs = Math.min(32, Math.ceil(first.totalRows / 2));
+    for (let p = 1; p < totalPairs; p++) {
       const f = await this.client.pollPage(
         RADIO_PAGE_RACE_PILOT_BOARD,
         pairBase | (p & 0x1f),
         this.uidHex
       );
-      if (this.consumeSpecialFrame(f) || f.kind !== "race_queue") break;
-      combined.push(...f.rows);
+      if (this.consumeSpecialFrame(f) || f.kind !== "race_queue" || f.rows.length === 0) break;
+      let added = 0;
+      for (const r of f.rows) {
+        if (!seenRel.has(r.relRow)) {
+          seenRel.add(r.relRow);
+          combined.push(r);
+          added++;
+        }
+      }
+      if (added === 0) break;
     }
     state.rows = combined;
 
@@ -1976,16 +2054,16 @@ export class FlyApp {
         state.detailByRel[row.relRow] = df.seats;
       }
       hydratedThisTick++;
-      if (hydratedThisTick >= 4) break;
+      if (hydratedThisTick >= 6) break;
     }
   }
 
   private async pollRaceStandings(): Promise<void> {
-    const start = Math.max(0, this.standingsStart);
     const rows: RaceStandingsRow[] = [];
+    const seenRanks = new Set<number>();
     const first = await this.client.pollPage(
       RADIO_PAGE_RACE_PILOT_STATS,
-      0x80 | (start & 0x7f),
+      0x80,
       this.uidHex
     );
     if (this.consumeSpecialFrame(first) || first.kind !== "race_standings") return;
@@ -1993,25 +2071,39 @@ export class FlyApp {
     this.standingsCutline = first.cutline;
     this.standingsQualCutline = first.isQualCutline;
     this.standingsMyRank = first.myRank;
-    rows.push(...first.rows);
-
-    if (start + 4 < first.totalStandings) {
-      const second = await this.client.pollPage(
-        RADIO_PAGE_RACE_PILOT_STATS,
-        0x80 | ((start + 4) & 0x7f),
-        this.uidHex
-      );
-      if (!this.consumeSpecialFrame(second) && second.kind === "race_standings") {
-        rows.push(...second.rows);
+    for (const r of first.rows) {
+      if (!seenRanks.has(r.rank)) {
+        seenRanks.add(r.rank);
+        rows.push(r);
       }
     }
 
+    const maxTotal = Math.min(35, first.totalStandings);
+    for (let off = 4; off < maxTotal; off += 4) {
+      const reqOff = Math.min(31, off);
+      const next = await this.client.pollPage(
+        RADIO_PAGE_RACE_PILOT_STATS,
+        0x80 | reqOff,
+        this.uidHex
+      );
+      if (this.consumeSpecialFrame(next) || next.kind !== "race_standings") break;
+      let added = 0;
+      for (const r of next.rows) {
+        if (!seenRanks.has(r.rank)) {
+          seenRanks.add(r.rank);
+          rows.push(r);
+          added++;
+        }
+      }
+      if (added === 0) break;
+    }
+
     const nameMap = new Map<number, string>();
-    for (const nameOff of [start, start + 4]) {
-      if (nameOff >= first.totalStandings) break;
+    for (let nameOff = 0; nameOff < maxTotal; nameOff += 4) {
+      const reqNameOff = Math.min(31, nameOff);
       const nf = await this.client.pollPage(
         RADIO_PAGE_STANDINGS_NAMES,
-        nameOff & 0x7f,
+        reqNameOff & 0x7f,
         this.uidHex
       );
       if (!this.consumeSpecialFrame(nf) && nf.kind === "standings_names") {
@@ -2019,6 +2111,7 @@ export class FlyApp {
           if (entry.callsign) nameMap.set(entry.rank, entry.callsign);
         }
       }
+      if (reqNameOff === 31) break;
     }
     for (const r of rows) {
       const full = nameMap.get(r.rank);
@@ -2069,6 +2162,8 @@ export class FlyApp {
         changed = true;
       }
     }
+    this.pracHistSyncedKey = "";
+    this.pracRecentSyncedKey = "";
     if (changed) {
       this.render();
     }
@@ -2092,7 +2187,6 @@ export class FlyApp {
       return;
     }
     this.audio.warmAudio();
-    this.claimPageStart = 0;
     this.claimSearchQuery = "";
     this.unifiedStatus = null;
     this.uidBound = false;
@@ -2384,14 +2478,12 @@ export class FlyApp {
           this.goBackToScreen("uid_entry", true);
           return;
         }
-        this.claimPageStart = 0;
         this.claimSearchQuery = "";
         this.pushRoute("pick_pilot", "", true);
         return;
       }
 
       if (target.closest("[data-fly-open-pick-pilot]")) {
-        this.claimPageStart = 0;
         this.claimSearchQuery = "";
         this.pushRoute("pick_pilot", "", true);
         return;
@@ -2555,7 +2647,6 @@ export class FlyApp {
 
       if (target.closest("[data-fly-claim-clear-search]")) {
         this.claimSearchQuery = "";
-        this.claimPageStart = 0;
         void this.runCommand(
           RADIO_PAGE_PILOT_CLAIM_UID,
           0x80,
@@ -2564,21 +2655,6 @@ export class FlyApp {
           0,
           ""
         );
-        return;
-      }
-
-      const claimPageBtn = target.closest<HTMLButtonElement>("[data-fly-claim-page]");
-      if (claimPageBtn) {
-        const nextStart = resolvePagerOffset(
-          claimPageBtn.dataset.flyClaimPage,
-          this.claimPageStart,
-          8,
-          this.claimTotal
-        );
-        if (nextStart !== this.claimPageStart) {
-          this.claimPageStart = nextStart;
-          void this.pollNow(false);
-        }
         return;
       }
 
@@ -2679,6 +2755,8 @@ export class FlyApp {
             cancelLabel: tx("Cancel"),
             danger: true,
             onConfirm: async () => {
+              this.pracHistSyncedKey = "";
+              this.pracRecentSyncedKey = "";
               await this.runCommand(
                 RADIO_PAGE_PRAC_PILOT_HIST,
                 0x80,
@@ -2711,7 +2789,10 @@ export class FlyApp {
           cancelLabel: tx("Cancel"),
           danger: true,
           onConfirm: async () => {
-            this.pracHistBase = 0;
+            this.pracHistServerBase = 0;
+            this.pracHistSyncedKey = "";
+            this.pracHistScrolledDown = false;
+            this.pracHistRows = [];
             this.pracHistSplits = {};
             this.pracHistTimes = {};
             this.pracRecentSplits = {};
@@ -2730,44 +2811,24 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-hist-top]")) {
-        this.pracHistBase = 0;
-        void this.runCommand(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, RADIO_CMD_PILOT_HIST_SEEK, 0, 0);
+        this.pracHistScrolledDown = false;
+        this.scrollToContainerTop('[data-fly-scroll="fly-hist-lap"]');
+        this.syncHistTopClearSlotInPlace();
         return;
       }
 
       if (target.closest("[data-fly-hist-best]")) {
         if (this.pracHistPbLapIdx < 4095) {
-          const maxBase = Math.max(0, (Math.ceil(this.pracHistTotal / 8) - 1) * 8);
-          const nextBase = Math.min(maxBase, Math.floor(this.pracHistPbLapIdx / 8) * 8);
-          this.pracHistBase = nextBase;
-          void this.runCommand(
-            RADIO_PAGE_PRAC_PILOT_HIST,
-            0x80,
-            RADIO_CMD_PILOT_HIST_SEEK,
-            nextBase & 0xff,
-            (nextBase >> 8) & 0x07
-          );
-        }
-        return;
-      }
-
-      const histPageBtn = target.closest<HTMLButtonElement>("[data-fly-hist-page]");
-      if (histPageBtn) {
-        const nextBase = resolvePagerOffset(
-          histPageBtn.dataset.flyHistPage,
-          this.pracHistBase,
-          8,
-          this.pracHistTotal
-        );
-        if (nextBase !== this.pracHistBase) {
-          this.pracHistBase = nextBase;
-          void this.runCommand(
-            RADIO_PAGE_PRAC_PILOT_HIST,
-            0x80,
-            RADIO_CMD_PILOT_HIST_SEEK,
-            nextBase & 0xff,
-            (nextBase >> 8) & 0x07
-          );
+          void (async () => {
+            if (this.pracHistPbLapIdx >= this.pracHistRows.length) {
+              await this.ensurePracticeHistoryHydratedThrough(this.pracHistPbLapIdx);
+              this.render();
+            }
+            this.flashAndScrollRow(
+              '[data-fly-scroll="fly-hist-lap"]',
+              `[data-hist-abs-idx="${this.pracHistPbLapIdx}"], .fly-laps-row.is-pb-row`
+            );
+          })();
         }
         return;
       }
@@ -2870,52 +2931,16 @@ export class FlyApp {
         return;
       }
 
-      const queuePageBtn = target.closest<HTMLButtonElement>("[data-fly-queue-page]");
-      if (queuePageBtn) {
-        const isSched = queuePageBtn.dataset.boardKind === "schedule";
-        const state = isSched ? this.raceSchedule : this.raceQueue;
-        const totalPairs = Math.ceil(state.totalRows / 2);
-        const nextPair = resolvePagerOffset(
-          queuePageBtn.dataset.flyQueuePage,
-          state.startPair,
-          3,
-          totalPairs
-        );
-        if (nextPair !== state.startPair) {
-          state.startPair = nextPair;
-          void this.pollNow(false);
-        }
-        return;
-      }
-
       const jumpBtn = target.closest<HTMLButtonElement>("[data-fly-sched-jump]");
       if (jumpBtn) {
         const which = jumpBtn.dataset.flySchedJump;
         const targetRel =
           which === "mine" ? this.raceSchedule.myNextRelRow : this.raceSchedule.currentRelRow;
         if (targetRel !== 255 && targetRel < this.raceSchedule.totalRows) {
-          const totalPairs = Math.ceil(this.raceSchedule.totalRows / 2);
-          const maxPagePair = Math.max(0, (Math.ceil(totalPairs / 3) - 1) * 3);
-          this.raceSchedule.startPair = Math.max(
-            0,
-            Math.min(maxPagePair, Math.floor(Math.floor(targetRel / 2) / 3) * 3)
+          this.flashAndScrollRow(
+            '[data-fly-scroll="race-schedule"]',
+            `.fly-matrix-row[data-rel-row="${targetRel}"]`
           );
-          void this.pollNow(false);
-        }
-        return;
-      }
-
-      const standingsPageBtn = target.closest<HTMLButtonElement>("[data-fly-standings-page]");
-      if (standingsPageBtn) {
-        const nextStart = resolvePagerOffset(
-          standingsPageBtn.dataset.flyStandingsPage,
-          this.standingsStart,
-          8,
-          this.standingsTotal
-        );
-        if (nextStart !== this.standingsStart) {
-          this.standingsStart = nextStart;
-          void this.pollNow(false);
         }
         return;
       }
@@ -2987,7 +3012,6 @@ export class FlyApp {
         }
         if (target instanceof HTMLInputElement && target.id === "fly-claim-search") {
           e.preventDefault();
-          this.claimPageStart = 0;
           void this.runCommand(
             RADIO_PAGE_PILOT_CLAIM_UID,
             0x80,
@@ -3004,6 +3028,33 @@ export class FlyApp {
         }
       },
       { signal }
+    );
+
+    this.root.addEventListener(
+      "scroll",
+      (e) => {
+        const target = e.target;
+        if (!(target instanceof HTMLElement)) return;
+        if (target.dataset.flyScroll === "fly-hist-lap") {
+          const down = target.scrollTop > 12;
+          if (down !== this.pracHistScrolledDown) {
+            this.pracHistScrolledDown = down;
+            this.syncHistTopClearSlotInPlace();
+          }
+          if (
+            this.pracHistRows.length < this.pracHistTotal &&
+            !this.pracHistHydratingMore &&
+            target.scrollTop + target.clientHeight >= target.scrollHeight - 140
+          ) {
+            void this.ensurePracticeHistoryHydratedThrough(
+              Math.min(this.pracHistTotal - 1, this.pracHistRows.length + 31)
+            ).then(() => {
+              if (!this.destroyed) this.render();
+            });
+          }
+        }
+      },
+      { capture: true, passive: true, signal }
     );
 
     this.root.addEventListener(
@@ -4660,16 +4711,6 @@ export class FlyApp {
 
   private renderPickPilotScreen(): string {
     // Mirrors EdgeTX Lua `boot_color.lua:1335-1428` (`Find existing pilot` subpage)
-    const hasPages = this.claimTotal > 8;
-    const splitTwoCol = this.shouldSplitLandscapeList({
-      rowCount: this.claimRows.length,
-      compactChromePx: 48 + (hasPages ? 35 : 0),
-      regularChromePx: 56 + (hasPages ? 40 : 0),
-      compactRowPx: 37,
-      regularRowPx: 47,
-      minSplitWidthPx: 600,
-    });
-
     const renderClaimRow = (r: ClaimPilotRow): string => {
       const chTag = formatBandCh(r.band, r.ch);
       return `
@@ -4704,43 +4745,17 @@ export class FlyApp {
       `;
     };
 
-    let rosterRowsHtml = "";
-    if (this.claimRows.length === 0) {
-      rosterRowsHtml = `<div class="empty">${esc(
-        this.claimSearchQuery
-          ? tx('No match for "{query}". Tap Add pilot.', { query: this.claimSearchQuery })
-          : tx("No unpaired pilots yet. Tap Add pilot to create your profile.")
-      )}</div>`;
-    } else if (splitTwoCol) {
-      const splitIdx = Math.ceil(this.claimRows.length / 2);
-      const leftRows = this.claimRows.slice(0, splitIdx);
-      const rightRows = this.claimRows.slice(splitIdx);
-      const rightShort = rightRows.length < leftRows.length;
-      rosterRowsHtml = `
-        <div class="fly-split-list-grid" data-testid="fly-claim-split-2col">
-          <div class="fly-list fly-split-list-col">${leftRows.map(renderClaimRow).join("")}</div>
-          <div class="fly-list fly-split-list-col is-right-col ${
-            rightShort ? "is-short" : ""
-          }">${rightRows.map(renderClaimRow).join("")}</div>
-        </div>
-      `;
-    } else {
-      rosterRowsHtml = `<div class="fly-list">${this.claimRows.map(renderClaimRow).join("")}</div>`;
-    }
-
-    const paginationHtml = hasPages
-      ? this.renderPagerHtml({
-          attrName: "data-fly-claim-page",
-          currentOffset: this.claimPageStart,
-          pageSize: 8,
-          totalUnits: this.claimTotal,
-        })
-      : "";
+    const rosterRowsHtml =
+      this.claimRows.length === 0
+        ? `<div class="empty">${esc(
+            this.claimSearchQuery
+              ? tx('No match for "{query}". Tap Add pilot.', { query: this.claimSearchQuery })
+              : tx("No unpaired pilots yet. Tap Add pilot to create your profile.")
+          )}</div>`
+        : `<div class="fly-list">${this.claimRows.map(renderClaimRow).join("")}</div>`;
 
     return `
-      <section class="card card-flush fly-card fly-bounded-card ${
-        splitTwoCol ? "is-landscape-split-2col" : ""
-      }" data-testid="fly-claim-roster-card">
+      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-claim-roster-card">
         <div class="fly-filter-bar">
           <div class="flasher-pass-wrap ai-key-pass-wrap ${
             this.claimSearchQuery ? "has-clear" : ""
@@ -4779,7 +4794,6 @@ export class FlyApp {
         <div class="fly-scroll-body" data-fly-scroll="claim-roster">
           ${rosterRowsHtml}
         </div>
-        ${paginationHtml}
       </section>
     `;
   }
@@ -5123,8 +5137,7 @@ export class FlyApp {
     sectorCount: number,
     bestCs: number,
     rowTestIdPrefix: string,
-    delTestIdPrefix: string,
-    splitTwoCol = false
+    delTestIdPrefix: string
   ): string {
     const nSec = Math.min(4, sectorCount);
     const hasAnyClock = rows.some((_, idx) => (timesMap[baseIdx + idx] ?? 0) > 0);
@@ -5212,6 +5225,7 @@ export class FlyApp {
             lap.invalidated ? "is-scratched" : ""
           }"
           ${interactiveAttrs}
+          data-hist-abs-idx="${absIdx}"
           data-testid="${esc(rowTestIdPrefix)}-${lap.lapNumber}"
         >
           <div class="fly-laps-col-num">
@@ -5242,35 +5256,6 @@ export class FlyApp {
         ${breakHtml}
       `;
     };
-
-    if (splitTwoCol && rows.length >= 2) {
-      const splitIdx = Math.ceil(rows.length / 2);
-      const leftHtml = rows
-        .slice(0, splitIdx)
-        .map((lap, i) => renderLapRowHtml(lap, i))
-        .join("");
-      const rightSlice = rows.slice(splitIdx);
-      const rightHtml = rightSlice
-        .map((lap, i) => renderLapRowHtml(lap, splitIdx + i))
-        .join("");
-      const rightShort = rightSlice.length < splitIdx;
-      return `
-        <div class="fly-laps-table is-split-2col" data-sec-cols="${nSec}" data-testid="fly-laps-split-2col">
-          <div class="fly-split-list-heads">
-            <div class="fly-laps-thead">${theadCellsHtml}</div>
-            <div class="fly-laps-thead is-right-col">${theadCellsHtml}</div>
-          </div>
-          <div class="fly-split-list-scroll fly-scroll-body" data-fly-scroll="${esc(rowTestIdPrefix)}">
-            <div class="fly-split-list-grid">
-              <div class="fly-laps-tbody fly-split-list-col">${leftHtml}</div>
-              <div class="fly-laps-tbody fly-split-list-col is-right-col ${
-                rightShort ? "is-short" : ""
-              }">${rightHtml}</div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
 
     const rowsHtml = rows.map((lap, idx) => renderLapRowHtml(lap, idx)).join("");
 
@@ -5407,58 +5392,29 @@ export class FlyApp {
 
   private renderPracticeHistoryTab(): string {
     // Mirrors EdgeTX Lua `ui_laps.lua` (`Laps`):
-    // Header pills (`Top` / `Clear all`, `Best 13.45s`), tabular `Lap | S1..S4 or Delta | Time`, PB highlight, zigzag `Break` divider!
+    // Pure continuous single-column scroll table with auto-swapping `Top` / `Clear all` + `Best 13.45s` header pills,
+    // `Lap | Clock | S1..S4 or Delta | Time`, PB highlight, and zigzag `Break` dividers (no bottom pagination bar).
     const bestCs = this.pracHistPbCs || this.pracMyLaps?.bestLapCs || 0;
-    const hasTop = this.pracHistBase > 0 && this.pracHistTotal > 0;
-    const hasClear = !hasTop && this.pracHistTotal > 0;
     const hasBest = this.pracHistPbLapIdx < 4095 && this.pracHistTotal > 0 && bestCs > 0;
-    const hasPager = this.pracHistTotal > 8;
-    const breakCount = this.pracHistRows.reduce((acc, _lap, idx) => {
-      const absIdx = this.pracHistBase + idx;
-      const breakSec = this.pracHistSplits[absIdx]?.breakSec ?? 0;
-      return breakSec > 0 && absIdx + 1 < this.pracHistTotal && idx < this.pracHistRows.length - 1
-        ? acc + 1
-        : acc;
-    }, 0);
-    const splitTwoCol = this.shouldSplitLandscapeList({
-      rowCount: this.pracHistRows.length,
-      extraDividers: breakCount,
-      compactChromePx: 62 + (hasPager ? 34 : 0),
-      regularChromePx: 72 + (hasPager ? 40 : 0),
-      compactRowPx: 35,
-      regularRowPx: 43,
-      minSplitWidthPx: 620,
-    });
+    const visibleRows = this.pracHistRows.filter((r): r is PracHistLapRow => Boolean(r));
 
     const tableHtml =
-      this.pracHistRows.length === 0
+      visibleRows.length === 0
         ? `<div class="empty">${esc(tx("No laps recorded yet."))}</div>`
         : this.renderPracticeLapRowsTableHtml(
-            this.pracHistRows,
-            this.pracHistBase,
+            visibleRows,
+            0,
             this.pracHistTotal,
             this.pracHistSplits,
             this.pracHistTimes,
             this.pracHistSectorCount,
             bestCs,
             "fly-hist-lap",
-            "fly-delete-lap",
-            splitTwoCol
+            "fly-delete-lap"
           );
 
-    const pagerHtml = hasPager
-      ? this.renderPagerHtml({
-          attrName: "data-fly-hist-page",
-          currentOffset: this.pracHistBase,
-          pageSize: 8,
-          totalUnits: this.pracHistTotal,
-        })
-      : "";
-
     return `
-      <section class="card card-flush fly-card fly-bounded-card ${
-        splitTwoCol ? "is-landscape-split-2col" : ""
-      }" data-testid="fly-prac-hist-card">
+      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-prac-hist-card">
         <div class="rc-panel-header fly-panel-head">
           <div class="fly-panel-title">
             ${icons.listOrdered(14)}
@@ -5472,21 +5428,10 @@ export class FlyApp {
                   )}</button>`
                 : ""
             }
-            ${
-              hasTop
-                ? `<button type="button" class="btn btn-sm" data-fly-hist-top>${icons.chevronUp(
-                    13
-                  )}<span>${esc(tx("Top"))}</span></button>`
-                : hasClear
-                  ? `<button type="button" class="btn btn-sm btn-ghost" data-fly-clear-own-laps>${icons.close(
-                      13
-                    )}<span>${esc(tx("Clear all"))}</span></button>`
-                  : ""
-            }
+            <span class="fly-head-pill-slot" data-fly-hist-top-slot>${this.renderHistTopOrClearActionHtml()}</span>
           </div>
         </div>
         ${tableHtml}
-        ${pagerHtml}
       </section>
     `;
   }
@@ -5853,7 +5798,6 @@ export class FlyApp {
     // 5-column matrix (`Heat | R1 | R3 | R6 | R8`) + bottom Lua action bar!
     const state = isSchedule ? this.raceSchedule : this.raceQueue;
     const isOQ = !isSchedule && (state.isOpenQual || state.canSelfJoin);
-    const totalPairs = Math.ceil(state.totalRows / 2);
 
     const firstRow = state.rows[0];
     const colHeaders = [0, 1, 2, 3].map((idx) => {
@@ -5948,6 +5892,7 @@ export class FlyApp {
                   class="fly-matrix-row ${isStagedOrLive ? "is-live-row" : ""} ${
                     isDone && !isStagedOrLive ? "is-done-row" : ""
                   } ${isMineRow ? "is-mine-row" : ""}"
+                  data-rel-row="${row.relRow}"
                   data-testid="fly-queue-heat-${esc(row.label)}"
                 >
                   <div class="fly-matrix-heat-cell">
@@ -5963,17 +5908,6 @@ export class FlyApp {
         </div>
       `;
     }
-
-    const pagerHtml =
-      totalPairs > 3
-        ? this.renderPagerHtml({
-            attrName: "data-fly-queue-page",
-            currentOffset: state.startPair,
-            pageSize: 3,
-            totalUnits: totalPairs,
-            extraAttrs: `data-board-kind="${isSchedule ? "schedule" : "queue"}"`,
-          })
-        : "";
 
     let bottomActionBarHtml = "";
     if (!isOQ) {
@@ -6053,7 +5987,6 @@ export class FlyApp {
       <div class="fly-board-layout" data-testid="fly-board-layout">
         <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-race-queue-card">
           ${matrixHtml}
-          ${pagerHtml}
         </section>
         <div class="fly-board-actions">
           ${bottomActionBarHtml}
@@ -6064,23 +5997,7 @@ export class FlyApp {
 
   private renderRaceStandingsTab(): string {
     // Mirrors EdgeTX Lua `ui_prim.lua:drawStandingsTable`:
-    // `# | Pilot | Best | 3-Con` tabular layout with pilot dot, leader highlight, and zigzag cutoff divider!
-    const hasPager = this.standingsTotal > 8;
-    const hasCutlineInView =
-      this.standingsCutline > 0 &&
-      this.standingsRows.some(
-        (row) => row.rank === this.standingsCutline && row.rank < this.standingsTotal
-      );
-    const splitTwoCol = this.shouldSplitLandscapeList({
-      rowCount: this.standingsRows.length,
-      extraDividers: hasCutlineInView ? 1 : 0,
-      compactChromePx: 29 + (hasPager ? 34 : 0),
-      regularChromePx: 32 + (hasPager ? 40 : 0),
-      compactRowPx: 35,
-      regularRowPx: 45,
-      minSplitWidthPx: 620,
-    });
-
+    // Continuous single-column `# | Pilot | Best | 3-Con` scrollable leaderboard with pilot dot, leader highlight, and zigzag cutoff divider.
     const theadCellsHtml = `
       <span class="fly-st-rank">#</span>
       <span class="fly-st-pilot">${esc(tx("Pilot"))}</span>
@@ -6124,118 +6041,23 @@ export class FlyApp {
       `;
     };
 
-    let bodyHtml = "";
-    if (this.standingsRows.length === 0) {
-      bodyHtml = `<div class="empty">${esc(
-        tx("No laps recorded in this stage yet.")
-      )}</div>`;
-    } else if (splitTwoCol && this.standingsRows.length >= 2) {
-      const splitIdx = Math.ceil(this.standingsRows.length / 2);
-      const leftRows = this.standingsRows.slice(0, splitIdx);
-      const rightRows = this.standingsRows.slice(splitIdx);
-      const rightShort = rightRows.length < leftRows.length;
-      bodyHtml = `
-        <div class="fly-standings-table is-split-2col" data-testid="fly-standings-split-2col">
-          <div class="fly-split-list-heads">
-            <div class="fly-standings-thead">${theadCellsHtml}</div>
-            <div class="fly-standings-thead is-right-col">${theadCellsHtml}</div>
-          </div>
-          <div class="fly-split-list-scroll fly-scroll-body" data-fly-scroll="race-standings">
-            <div class="fly-split-list-grid">
-              <div class="fly-standings-tbody fly-split-list-col">${leftRows
-                .map(renderStandingRowHtml)
-                .join("")}</div>
-              <div class="fly-standings-tbody fly-split-list-col is-right-col ${
-                rightShort ? "is-short" : ""
-              }">${rightRows.map(renderStandingRowHtml).join("")}</div>
+    const bodyHtml =
+      this.standingsRows.length === 0
+        ? `<div class="empty">${esc(tx("No laps recorded in this stage yet."))}</div>`
+        : `<div class="fly-standings-table">
+            <div class="fly-standings-thead">
+              ${theadCellsHtml}
             </div>
-          </div>
-        </div>
-      `;
-    } else {
-      const rowsHtml = this.standingsRows.map(renderStandingRowHtml).join("");
-      bodyHtml = `
-        <div class="fly-standings-table">
-          <div class="fly-standings-thead">
-            ${theadCellsHtml}
-          </div>
-          <div class="fly-standings-tbody fly-scroll-body" data-fly-scroll="race-standings">
-            ${rowsHtml}
-          </div>
-        </div>
-      `;
-    }
-
-    const pagerHtml = hasPager
-      ? this.renderPagerHtml({
-          attrName: "data-fly-standings-page",
-          currentOffset: this.standingsStart,
-          pageSize: 8,
-          totalUnits: this.standingsTotal,
-        })
-      : "";
+            <div class="fly-standings-tbody fly-scroll-body" data-fly-scroll="race-standings">
+              ${this.standingsRows.map(renderStandingRowHtml).join("")}
+            </div>
+          </div>`;
 
     return `
-      <section class="card card-flush fly-card fly-bounded-card ${
-        splitTwoCol ? "is-landscape-split-2col" : ""
-      }" data-testid="fly-race-standings-card">
+      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-race-standings-card">
         ${bodyHtml}
-        ${pagerHtml}
       </section>
     `;
-  }
-
-  private renderPagerHtml(opts: {
-    attrName: string;
-    currentOffset: number;
-    pageSize: number;
-    totalUnits: number;
-    extraAttrs?: string;
-  }): string {
-    const step = Math.max(1, Math.floor(opts.pageSize));
-    const totalPages = Math.max(1, Math.ceil(Math.max(0, opts.totalUnits) / step));
-    if (totalPages <= 1) return "";
-    const currentPage = Math.min(
-      totalPages,
-      Math.max(1, Math.floor(Math.max(0, opts.currentOffset) / step) + 1)
-    );
-    const extra = opts.extraAttrs ? ` ${opts.extraAttrs}` : "";
-    const pagesHtml = buildPagerTokens(currentPage, totalPages)
-      .map((tok) => {
-        if (tok === "ellipsis") {
-          return `<span class="fly-pager-ellipsis mono" aria-hidden="true">&hellip;</span>`;
-        }
-        const isActive = tok === currentPage;
-        return `<button
-          type="button"
-          class="btn btn-sm btn-ghost mono fly-pager-btn fly-pager-num ${
-            isActive ? "is-active" : ""
-          }"
-          ${opts.attrName}="${tok}"${extra}
-          ${isActive ? 'aria-current="page"' : ""}
-        >${tok}</button>`;
-      })
-      .join("");
-
-    return `<div class="fly-pager" role="navigation">
-      <button
-        type="button"
-        class="btn btn-sm btn-ghost fly-pager-btn fly-pager-arrow"
-        ${opts.attrName}="prev"${extra}
-        aria-label="${esc(tx("Previous page"))}"
-        title="${esc(tx("Previous page"))}"
-        ${currentPage <= 1 ? "disabled" : ""}
-      >${icons.chevronLeft(16)}</button>
-      <div class="fly-pager-pages">${pagesHtml}</div>
-      <button
-        type="button"
-        class="btn btn-sm btn-ghost fly-pager-btn fly-pager-arrow"
-        ${opts.attrName}="next"${extra}
-        aria-label="${esc(tx("Next page"))}"
-        title="${esc(tx("Next page"))}"
-        ${currentPage >= totalPages ? "disabled" : ""}
-      >${icons.chevronRight(16)}</button>
-    </div>`;
   }
 
   private renderProfileTab(): string {

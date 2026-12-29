@@ -1,4 +1,4 @@
-import { buildPagerTokens, FlyApp, resolvePagerOffset } from "../fly/FlyApp";
+import { FlyApp } from "../fly/FlyApp";
 import { SimVirtualKeyboard } from "../fly/sim_keyboard";
 import { isWakeLockEnabled } from "../core/wake_lock";
 import {
@@ -363,6 +363,7 @@ class FakeFlyClient extends FlyBffClient {
         };
       }
       if ((offset & 0x80) === 0 && offset >= 1) {
+        const pbIdx = this.pracHistLaps.findIndex((l) => l.isPb && !l.invalidated);
         return {
           kind: "prac_hist_splits",
           page: 0x16,
@@ -370,7 +371,7 @@ class FakeFlyClient extends FlyBffClient {
           sectorCount: 2,
           relStart: offset - 1,
           pbCs: 1345,
-          pbLapIdx: 0,
+          pbLapIdx: pbIdx >= 0 ? pbIdx : 0,
           rows: [
             {
               breakSec: 75,
@@ -1754,7 +1755,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     }
   });
 
-  it("splits standalone Laps list into 2 side-by-side columns in landscape only when rows overflow height", async () => {
+  it("keeps Laps in one continuous single-column Lua scroll stream across phone and tablet landscape and shifts cache on live lap completions", async () => {
     const root = getTestRoot();
     const origW = window.innerWidth;
     const origH = window.innerHeight;
@@ -1767,12 +1768,13 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
 
     const client = new FakeFlyClient();
     client.uidBound = true;
-    // Start with 3 laps (fits vertically in 393px phone landscape without splitting)
-    client.pracHistLaps = [
-      { lapIdLo16: 0x1003, lapNumber: 3, invalidated: false, isPb: true, lapCs: 1310 },
-      { lapIdLo16: 0x1002, lapNumber: 2, invalidated: false, isPb: false, lapCs: 1350 },
-      { lapIdLo16: 0x1001, lapNumber: 1, invalidated: false, isPb: false, lapCs: 1390 },
-    ];
+    client.pracHistLaps = Array.from({ length: 12 }, (_, idx) => ({
+      lapIdLo16: 0x1010 + idx,
+      lapNumber: 12 - idx,
+      invalidated: false,
+      isPb: idx === 10,
+      lapCs: idx === 10 ? 1295 : 1320 + idx * 5,
+    }));
     localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
     localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
     localStorage.setItem("slaprf.fly.last_target.v1", "pp");
@@ -1789,49 +1791,29 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       await flushMicrotasks();
 
-      // 3 laps fit in 1 column on 852x393 phone landscape -> must NOT split
+      // 12 laps in 852x393 phone landscape stay in 1 continuous column with no 2-column split and no pager
       expect(root.querySelector("[data-testid='fly-laps-split-2col']")).toBeNull();
-      expect(
-        root
-          .querySelector("[data-testid='fly-prac-hist-card']")
-          ?.classList.contains("is-landscape-split-2col")
-      ).toBe(false);
+      expect(root.querySelector(".fly-pager")).toBeNull();
+      expect(root.querySelectorAll(".fly-laps-row").length).toBe(12);
 
-      // Grow to 8 laps -> exceeds 393px phone landscape height -> splits into 4 left + 4 right
-      client.pracHistLaps = Array.from({ length: 8 }, (_, idx) => ({
-        lapIdLo16: 0x1010 + idx,
-        lapNumber: 8 - idx,
-        invalidated: false,
-        isPb: idx === 0,
-        lapCs: 1300 + idx * 12,
-      }));
+      // Live +2 new laps arrive -> delta shift preserves older hydrated laps 1..12 while inserting 14 & 13 on top
+      client.pracHistLaps = [
+        { lapIdLo16: 0x1099, lapNumber: 14, invalidated: false, isPb: false, lapCs: 1332 },
+        { lapIdLo16: 0x1098, lapNumber: 13, invalidated: false, isPb: false, lapCs: 1328 },
+        ...client.pracHistLaps,
+      ];
       await app.pollNow(true);
       await flushMicrotasks();
+      const rows = root.querySelectorAll<HTMLElement>(".fly-laps-row");
+      expect(rows.length).toBe(14);
+      expect(rows[0].dataset.testid).toBe("fly-hist-lap-14");
+      expect(rows[13].dataset.testid).toBe("fly-hist-lap-1");
 
-      const splitEl = root.querySelector("[data-testid='fly-laps-split-2col']");
-      expect(splitEl).toBeTruthy();
-      expect(
-        root
-          .querySelector("[data-testid='fly-prac-hist-card']")
-          ?.classList.contains("is-landscape-split-2col")
-      ).toBe(true);
-      const cols = root.querySelectorAll(".fly-split-list-col");
-      expect(cols.length).toBe(2);
-      expect(cols[0].querySelectorAll(".fly-laps-row").length).toBe(4);
-      expect(cols[1].querySelectorAll(".fly-laps-row").length).toBe(4);
-      // Verify newspaper top-to-bottom order: laps 8..5 in left column, laps 4..1 in right column
-      expect(cols[0].querySelector("[data-testid='fly-hist-lap-8']")).toBeTruthy();
-      expect(cols[0].querySelector("[data-testid='fly-hist-lap-5']")).toBeTruthy();
-      expect(cols[1].querySelector("[data-testid='fly-hist-lap-4']")).toBeTruthy();
-      expect(cols[1].querySelector("[data-testid='fly-hist-lap-1']")).toBeTruthy();
-
-      // Rotating back to Portrait (393x852) collapses back to 1 column
+      // Rotating across Portrait (393x852) and Tablet Landscape (1180x820) preserves the single continuous column
       setViewport(393, 852, "portrait");
-      expect(root.querySelector("[data-testid='fly-laps-split-2col']")).toBeNull();
-
-      // Tall Tablet Landscape (1180x820) fits 8 rows without overflowing -> stays 1 column
+      expect(root.querySelectorAll(".fly-laps-row").length).toBe(14);
       setViewport(1180, 820, "landscape");
-      expect(root.querySelector("[data-testid='fly-laps-split-2col']")).toBeNull();
+      expect(root.querySelectorAll(".fly-laps-row").length).toBe(14);
     } finally {
       app.destroy();
       Object.defineProperty(window, "innerWidth", { configurable: true, value: origW });
@@ -1939,26 +1921,16 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     }
   });
 
-  it("renders horizontal < 1 ... N > chevron pagination and supports direct page jumps", async () => {
-    expect(buildPagerTokens(1, 2)).toEqual([1, 2]);
-    expect(buildPagerTokens(1, 5)).toEqual([1, 2, 3, 4, 5]);
-    expect(buildPagerTokens(1, 8)).toEqual([1, 2, 3, "ellipsis", 8]);
-    expect(buildPagerTokens(2, 8)).toEqual([1, 2, 3, "ellipsis", 8]);
-    expect(buildPagerTokens(5, 10)).toEqual([1, "ellipsis", 4, 5, 6, "ellipsis", 10]);
-    expect(buildPagerTokens(8, 8)).toEqual([1, "ellipsis", 6, 7, 8]);
-    expect(resolvePagerOffset("next", 0, 8, 64)).toBe(8);
-    expect(resolvePagerOffset("8", 0, 8, 64)).toBe(56);
-    expect(resolvePagerOffset("prev", 56, 8, 64)).toBe(48);
-
+  it("hydrates pure Lua continuous single-column scrolling lists with Best jump and Top auto-swap (no pager)", async () => {
     const root = getTestRoot();
     const client = new FakeFlyClient();
     client.uidBound = true;
-    client.pracHistLaps = Array.from({ length: 64 }, (_, idx) => ({
+    client.pracHistLaps = Array.from({ length: 24 }, (_, idx) => ({
       lapIdLo16: 0x2000 + idx,
-      lapNumber: 64 - idx,
+      lapNumber: 24 - idx,
       invalidated: false,
-      isPb: idx === 0,
-      lapCs: 1320 + (idx % 15),
+      isPb: idx === 18, // Lap 6 deep down the continuous list
+      lapCs: idx === 18 ? 1312 : 1340 + (idx % 15),
     }));
     localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
     localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
@@ -1975,49 +1947,39 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-laps']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
-
-      const pager1 = root.querySelector<HTMLElement>("[data-testid='fly-prac-hist-card'] .fly-pager")!;
-      expect(pager1).toBeTruthy();
-      expect(pager1.textContent?.includes("Older")).toBe(false);
-      expect(pager1.textContent?.includes("Newer")).toBe(false);
-      const prev1 = pager1.querySelector<HTMLButtonElement>("[data-fly-hist-page='prev']")!;
-      const next1 = pager1.querySelector<HTMLButtonElement>("[data-fly-hist-page='next']")!;
-      expect(prev1.disabled).toBe(true);
-      expect(next1.disabled).toBe(false);
-      expect(prev1.querySelector("svg")).toBeTruthy();
-      expect(next1.querySelector("svg")).toBeTruthy();
-      const nums1 = Array.from(pager1.querySelectorAll(".fly-pager-pages > *")).map((el) =>
-        el.textContent?.trim()
-      );
-      expect(nums1).toEqual(["1", "2", "3", "…", "8"]);
-      expect(
-        pager1
-          .querySelector<HTMLButtonElement>("[data-fly-hist-page='1']")
-          ?.classList.contains("is-active")
-      ).toBe(true);
-
-      // Jump directly to page 8 via clickable page number
-      pager1.querySelector<HTMLButtonElement>("[data-fly-hist-page='8']")!.click();
-      await flushMicrotasks();
       await flushMicrotasks();
 
-      const pager8 = root.querySelector<HTMLElement>("[data-testid='fly-prac-hist-card'] .fly-pager")!;
-      expect(pager8.querySelector<HTMLButtonElement>("[data-fly-hist-page='prev']")!.disabled).toBe(
-        false
-      );
-      expect(pager8.querySelector<HTMLButtonElement>("[data-fly-hist-page='next']")!.disabled).toBe(
-        true
-      );
-      const nums8 = Array.from(pager8.querySelectorAll(".fly-pager-pages > *")).map((el) =>
-        el.textContent?.trim()
-      );
-      expect(nums8).toEqual(["1", "…", "6", "7", "8"]);
-      expect(
-        pager8
-          .querySelector<HTMLButtonElement>("[data-fly-hist-page='8']")
-          ?.classList.contains("is-active")
-      ).toBe(true);
-      expect(client.pracHistSeekBase).toBe(56);
+      const histCard = root.querySelector<HTMLElement>("[data-testid='fly-prac-hist-card']")!;
+      expect(histCard).toBeTruthy();
+      // Pure Lua continuous scroll: zero pagination footer, zero 2-column split, all 24 laps hydrated in 1 stream
+      expect(histCard.querySelector(".fly-pager")).toBeNull();
+      expect(histCard.querySelector("[data-testid='fly-laps-split-2col']")).toBeNull();
+      const rows = histCard.querySelectorAll<HTMLElement>(".fly-laps-row");
+      expect(rows.length).toBe(24);
+      expect(rows[0].dataset.testid).toBe("fly-hist-lap-24");
+      expect(rows[23].dataset.testid).toBe("fly-hist-lap-1");
+
+      // At scrollTop === 0, header shows `Clear all` (not `Top`)
+      expect(histCard.querySelector("[data-fly-clear-own-laps]")).toBeTruthy();
+      expect(histCard.querySelector("[data-fly-hist-top]")).toBeNull();
+
+      // Scrolling down swaps `Clear all` to `Top` in-place without re-rendering the scroll body
+      const scrollBox = histCard.querySelector<HTMLElement>("[data-fly-scroll='fly-hist-lap']")!;
+      Object.defineProperty(scrollBox, "scrollTop", { value: 180, writable: true, configurable: true });
+      scrollBox.dispatchEvent(new Event("scroll"));
+      expect(histCard.querySelector("[data-fly-hist-top]")).toBeTruthy();
+      expect(histCard.querySelector("[data-fly-clear-own-laps]")).toBeNull();
+
+      // Tapping `Top` scrolls back to 0 and restores `Clear all`
+      histCard.querySelector<HTMLButtonElement>("[data-fly-hist-top]")!.click();
+      expect(scrollBox.scrollTop).toBe(0);
+      expect(histCard.querySelector("[data-fly-clear-own-laps]")).toBeTruthy();
+
+      // Tapping `Best` scrolls to the PB row (Lap 6 at index 18) and highlights it with `.is-jump-flash`
+      histCard.querySelector<HTMLButtonElement>("[data-fly-hist-best]")!.click();
+      await flushMicrotasks();
+      const pbRow = histCard.querySelector<HTMLElement>("[data-testid='fly-hist-lap-6']")!;
+      expect(pbRow.classList.contains("is-jump-flash")).toBe(true);
     } finally {
       app.destroy();
     }

@@ -419,8 +419,7 @@ html[data-theme="light"] .fly-status-paused {
 
 .fly-bounded-card > .fly-panel-head,
 .fly-bounded-card > .fly-filter-bar,
-.fly-bounded-card > .fly-picker-band-bar,
-.fly-bounded-card > .fly-pager {
+.fly-bounded-card > .fly-picker-band-bar {
   flex-shrink: 0;
 }
 
@@ -431,6 +430,30 @@ html[data-theme="light"] .fly-status-paused {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.fly-scroll-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.fly-scroll-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.fly-scroll-body::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.fly-head-pill-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+.fly-head-pill-slot:empty {
+  display: none;
 }
 
 .fly-split-view {
@@ -1095,48 +1118,16 @@ html[data-theme="light"] .fly-status-paused {
 }
 
 .card-flush > .fly-laps-table:first-child > .fly-laps-thead,
-.card-flush > .fly-laps-table:first-child > .fly-split-list-heads,
-.card-flush > .fly-standings-table:first-child > .fly-standings-thead,
-.card-flush > .fly-standings-table:first-child > .fly-split-list-heads {
+.card-flush > .fly-standings-table:first-child > .fly-standings-thead {
   border-top-left-radius: calc(var(--radius-lg) - 1px);
   border-top-right-radius: calc(var(--radius-lg) - 1px);
 }
 
-.fly-split-list-heads {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  flex-shrink: 0;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
-}
-
-.fly-split-list-heads > .fly-laps-thead,
-.fly-split-list-heads > .fly-standings-thead {
-  border-bottom: 0;
-}
-
-.fly-split-list-heads > .is-right-col,
-.fly-split-list-col.is-right-col {
-  border-left: 1px solid var(--border);
-}
-
-.fly-split-list-scroll {
-  flex: 0 1 auto;
-  min-height: 0;
-}
-
-.fly-split-list-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-}
-
-.fly-split-list-col {
-  min-width: 0;
-}
-
-.fly-split-list-col.is-short > :last-child {
-  border-bottom: 1px solid var(--border);
+.fly-laps-row.is-jump-flash,
+.fly-standings-row.is-jump-flash,
+.fly-matrix-row.is-jump-flash {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--surface-3) 82%, transparent);
 }
 
 .fly-laps-row {
@@ -1639,100 +1630,6 @@ button.fly-matrix-cell:hover {
 .fly-lap-val {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--text);
-}
-
-.fly-pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 7px 12px;
-  border-top: 1px solid var(--border);
-}
-
-.fly-pager-pages {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.fly-pager .fly-pager-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  min-height: 28px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  border-style: solid;
-  background: transparent;
-  color: var(--text-2);
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-
-.fly-pager .fly-pager-arrow {
-  width: 28px;
-  min-width: 28px;
-  padding: 0;
-}
-
-.fly-pager .fly-pager-arrow svg {
-  display: block;
-  flex-shrink: 0;
-  color: currentColor;
-}
-
-.fly-pager .fly-pager-btn:disabled {
-  background: transparent;
-  border-color: transparent;
-  border-style: solid;
-  color: var(--text-3);
-  opacity: 0.34;
-  pointer-events: none;
-}
-
-.fly-pager .fly-pager-num {
-  min-width: 28px;
-  padding: 0 7px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-}
-
-.fly-pager .fly-pager-num.is-active {
-  background: var(--surface-3);
-  border-color: var(--border-strong);
-  color: var(--text);
-  font-weight: 650;
-}
-
-.fly-pager-ellipsis {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 28px;
-  padding: 0 2px;
-  font-size: 12px;
-  line-height: 1;
-  color: var(--text-3);
-  user-select: none;
-}
-
-@media (hover: hover) {
-  .fly-pager .fly-pager-btn:not(:disabled):not(.is-active):hover {
-    background: var(--surface-2);
-    border-color: transparent;
-    color: var(--text);
-  }
-}
-
-.fly-pager .fly-pager-btn:not(:disabled):not(.is-active):active {
-  background: var(--surface-2);
-  border-color: transparent;
   color: var(--text);
 }
 
@@ -2275,9 +2172,9 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     margin-inline: auto;
   }
 
-  [data-testid="fly-claim-roster-card"]:not(.is-landscape-split-2col) {
+  [data-testid="fly-claim-roster-card"] {
     width: 100%;
-    max-width: clamp(520px, 66vw, 640px);
+    max-width: clamp(540px, 68vw, 640px);
     margin-inline: auto;
   }
 
@@ -2303,22 +2200,12 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     display: block;
   }
 
-  /* Tabular pages (Laps & Standings) maintain a balanced widescreen aspect ratio (~66% of landscape viewport,
-   * 520px-640px) in single-column mode so short lists never look shrunken against the wide screen,
-   * while growing via fit-content if columns need more room and splitting into 2 side-by-side lists when overflowing. */
+  /* Tabular pages (Laps & Standings) use pure Lua single-column continuous scrolling with a balanced
+   * widescreen aspect ratio (~68% of landscape viewport, 560px-640px) and 5 visible rows above the dock. */
   [data-testid="fly-prac-hist-card"],
   [data-testid="fly-race-standings-card"] {
     width: fit-content;
-    min-width: min(100%, clamp(520px, 66vw, 640px));
-    max-width: 100%;
-    margin-inline: auto;
-  }
-
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col,
-  [data-testid="fly-race-standings-card"].is-landscape-split-2col,
-  [data-testid="fly-claim-roster-card"].is-landscape-split-2col {
-    width: fit-content;
-    min-width: min(100%, clamp(680px, 86vw, 840px));
+    min-width: min(100%, clamp(560px, 68vw, 640px));
     max-width: 100%;
     margin-inline: auto;
   }
@@ -2329,100 +2216,40 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     container-type: normal;
   }
 
-  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-thead,
-  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-row {
+  [data-testid="fly-prac-hist-card"] .fly-laps-thead,
+  [data-testid="fly-prac-hist-card"] .fly-laps-row {
     gap: 14px;
     padding: 0 16px;
   }
 
-  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-num {
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-num {
     min-width: 60px;
   }
 
-  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-clock {
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-clock {
     display: inline-flex;
     min-width: 82px;
   }
 
-  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-sec {
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-sec {
     flex: 1 0 52px;
     min-width: 52px;
   }
 
-  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-delta {
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-delta {
     flex: 1 0 72px;
     min-width: 72px;
   }
 
-  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-time {
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-time {
     min-width: 70px;
   }
 
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-thead,
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-row {
-    gap: 7px;
-    padding: 0 10px;
-  }
-
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-num {
-    min-width: 48px;
-  }
-
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-clock {
-    display: inline-flex;
-    min-width: 72px;
-  }
-
-  @media (max-width: 980px) {
-    [data-testid="fly-prac-hist-card"].is-landscape-split-2col
-      .fly-laps-table[data-sec-cols="3"]
-      .fly-laps-col-clock,
-    [data-testid="fly-prac-hist-card"].is-landscape-split-2col
-      .fly-laps-table[data-sec-cols="4"]
-      .fly-laps-col-clock {
-      display: none;
-    }
-  }
-
-  @media (max-width: 780px) {
-    [data-testid="fly-prac-hist-card"].is-landscape-split-2col
-      .fly-laps-table[data-sec-cols="2"]
-      .fly-laps-col-clock {
-      display: none;
-    }
-  }
-
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-sec {
-    flex: 1 0 38px;
-    min-width: 38px;
-  }
-
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-delta {
-    flex: 1 0 54px;
-    min-width: 54px;
-  }
-
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-time {
-    min-width: 58px;
-  }
-
-  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-actions {
-    width: 24px;
-    flex: 0 0 24px;
-  }
-
-  [data-testid="fly-race-standings-card"]:not(.is-landscape-split-2col) .fly-standings-thead,
-  [data-testid="fly-race-standings-card"]:not(.is-landscape-split-2col) .fly-standings-row {
+  [data-testid="fly-race-standings-card"] .fly-standings-thead,
+  [data-testid="fly-race-standings-card"] .fly-standings-row {
     grid-template-columns: 36px minmax(180px, 1fr) 74px 78px;
     gap: 14px;
     padding: 0 16px;
-  }
-
-  [data-testid="fly-race-standings-card"].is-landscape-split-2col .fly-standings-thead,
-  [data-testid="fly-race-standings-card"].is-landscape-split-2col .fly-standings-row {
-    grid-template-columns: 28px minmax(110px, 1fr) 58px 62px;
-    gap: 8px;
-    padding: 0 11px;
   }
 
   /* 5-column Heat Matrix & 4x2 Channels Grid cap to balanced proportions instead of edge-to-edge stretching */
@@ -2587,25 +2414,6 @@ html[data-theme="light"] .fly-dock-edge.is-right {
   .fly-matrix-heat-cell {
     min-height: 28px;
   }
-
-  .fly-pager {
-    padding: 5px 10px;
-  }
-
-  .fly-pager-btn,
-  .fly-pager-ellipsis {
-    height: 26px;
-    min-height: 26px;
-  }
-
-  .fly-pager-arrow {
-    width: 26px;
-    min-width: 26px;
-  }
-
-  .fly-pager-num {
-    min-width: 26px;
-  }
 }
 
 /* ==========================================================================
@@ -2663,10 +2471,6 @@ html[data-kb-open="1"] .fly-bottom-dock {
 
   html[data-kb-open="1"] .fly-filter-bar {
     padding: 6px 10px;
-  }
-
-  html[data-kb-open="1"] .fly-bounded-card > .fly-pager {
-    display: none;
   }
 }
 

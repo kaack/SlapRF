@@ -712,32 +712,19 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	if err := flyFrame.Locator(`[data-testid="fly-tab-laps"]`).Click(); err != nil {
 		t.Fatalf("open Laps tab in landscape: %v", err)
 	}
-	h.WaitUntil("Overflowing 8-row Laps page splits into 2 side-by-side columns in 852x393 landscape without scrolling", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("10-row Laps page renders as 1 centered widescreen Lua continuous-scroll table (5 visible rows, no pager, no 2-col split) in 852x393 landscape", 5*time.Second, func() (bool, error) {
 		histBox, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"]`).BoundingBox()
-		splitVis, _ := flyFrame.Locator(`[data-testid="fly-laps-split-2col"]`).IsVisible()
-		pagerVis, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] .fly-pager`).IsVisible()
+		splitCnt, _ := flyFrame.Locator(`[data-testid="fly-laps-split-2col"]`).Count()
+		pagerCnt, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] .fly-pager`).Count()
+		rowCnt, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] .fly-laps-row`).Count()
+		scrollBox, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-scroll="fly-hist-lap"]`).BoundingBox()
 		dockBox, _ := flyFrame.Locator(`[data-testid="fly-bottom-ribbon"]`).BoundingBox()
-		if histBox == nil || dockBox == nil || !splitVis || !pagerVis {
+		if histBox == nil || dockBox == nil || scrollBox == nil {
 			return false, nil
 		}
-		leftBox, err1 := flyFrame.Locator(`[data-testid="fly-laps-split-2col"] .fly-split-list-col`).Nth(0).BoundingBox()
-		rightBox, err2 := flyFrame.Locator(`[data-testid="fly-laps-split-2col"] .fly-split-list-col`).Nth(1).BoundingBox()
-		if err1 != nil || err2 != nil || leftBox == nil || rightBox == nil {
-			return false, nil
-		}
-		prevBox, errP := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-hist-page="prev"]`).BoundingBox()
-		page1Box, err1p := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-hist-page="1"]`).BoundingBox()
-		nextBox, errN := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-hist-page="next"]`).BoundingBox()
-		if errP != nil || err1p != nil || errN != nil || prevBox == nil || page1Box == nil || nextBox == nil {
-			return false, nil
-		}
-		pagerAligned := (prevBox.X+prevBox.Width) <= (page1Box.X+2) &&
-			(page1Box.X+page1Box.Width) <= (nextBox.X+2) &&
-			(prevBox.Y-page1Box.Y) < 3 && (page1Box.Y-prevBox.Y) < 3 &&
-			(nextBox.Y-page1Box.Y) < 3 && (page1Box.Y-nextBox.Y) < 3
-		sideBySide := (leftBox.X+leftBox.Width) <= (rightBox.X+3) && (rightBox.Y-leftBox.Y) < 6 && (leftBox.Y-rightBox.Y) < 6
-		return sideBySide && pagerAligned &&
-			histBox.Width >= 640 && histBox.Width <= 790 &&
+		return splitCnt == 0 && pagerCnt == 0 && rowCnt == 10 &&
+			scrollBox.Height >= 155 &&
+			histBox.Width >= 555 && histBox.Width <= 665 &&
 			(histBox.Y+histBox.Height) <= dockBox.Y+2, nil
 	})
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
@@ -746,20 +733,20 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("iphone 16 pro landscape laps screenshot: %v", err)
 	}
-	// Page to Older laps (only 2 remaining laps) -> fits height, so it collapses back to a single centered column!
-	if err := flyFrame.Locator(`[data-fly-hist-page="next"]`).Click(); err != nil {
-		t.Fatalf("click Older laps page in landscape: %v", err)
+	// Scroll the continuous Lua table to the bottom (Lap 1) -> `Clear all` swaps automatically to `Top`!
+	if _, err := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-scroll="fly-hist-lap"]`).Evaluate(`el => { el.scrollTop = el.scrollHeight; }`, nil); err != nil {
+		t.Fatalf("scroll Laps table in landscape: %v", err)
 	}
-	h.WaitUntil("Short 2-row Laps page stays 1 centered column with balanced widescreen min-width (>=520px) in 852x393 landscape", 5*time.Second, func() (bool, error) {
-		splitCnt, _ := flyFrame.Locator(`[data-testid="fly-laps-split-2col"]`).Count()
-		histBox, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"]`).BoundingBox()
-		return splitCnt == 0 && histBox != nil && histBox.Width >= 515 && histBox.Width <= 660, nil
+	h.WaitUntil("Scrolling continuous Laps table down reveals Lap 1 and swaps Clear all to Top pill", 5*time.Second, func() (bool, error) {
+		topVis, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-hist-top]`).IsVisible()
+		lap1Vis, _ := flyFrame.Locator(`[data-testid="fly-hist-lap-1"]`).IsVisible()
+		return topVis && lap1Vis, nil
 	})
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
-		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-laps-short.png", h.TestDir)),
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-laps-scrolled.png", h.TestDir)),
 		FullPage: playwright.Bool(true),
 	}); err != nil {
-		t.Fatalf("iphone 16 pro landscape short laps screenshot: %v", err)
+		t.Fatalf("iphone 16 pro landscape scrolled laps screenshot: %v", err)
 	}
 
 	if err := flyFrame.Locator(`[data-testid="fly-tab-profile"]`).Click(); err != nil {
