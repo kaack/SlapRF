@@ -65,11 +65,38 @@ import {
 } from "./radio_bff_codec";
 
 export const FLY_UID_STORAGE_KEY = "slaprf.fly.uid.v1";
+export const FLY_PHRASE_STORAGE_KEY = "slaprf.fly.phrase.v1";
+export const FLY_LAST_TARGET_STORAGE_KEY = "slaprf.fly.last_target.v1";
 export const FLY_DEMO_PRESET_STORAGE_KEY = "slaprf.fly.demo_preset.v1";
 
 type PracNavTab = "practice" | "channels" | "laps" | "profile" | "settings";
 type RaceNavTab = "race" | "queue" | "schedule" | "standings" | "profile" | "settings";
-type SigninNavTab = "signin" | "settings";
+type FlySavedTarget = "" | "pp" | "rp";
+
+/**
+ * 1-to-1 EdgeTX Lua screen state machine (`boot_color.lua`, `ldr_color.lua`, `pp_color.lua`, `rp_color.lua`):
+ * - `resume`: Fast Re-Entry ("Resuming session") when reopening with stored UID + lastTarget
+ * - `uid_entry`: Step 1/2a-sync ("Set ExpressLRS UID")
+ * - `profile_confirm`: Step 2 ("Choose pilot profile": Continue as X | Not me, or "No pilot profile linked yet")
+ * - `pick_pilot`: Step 2 subpage ("Find existing pilot") -> returns to `profile_confirm` on Pair
+ * - `create_pilot`: Step 2 subpage ("Create pilot profile") -> returns to `profile_confirm` on Create
+ * - `event_confirm`: Step 3 ("Join practice" / "Join race" / "No active event", zero "Not me" button)
+ * - `app`: Main Pilot App (only state where the bottom navigation ribbon is shown!)
+ */
+export type FlyScreen =
+  | "resume"
+  | "uid_entry"
+  | "profile_confirm"
+  | "pick_pilot"
+  | "create_pilot"
+  | "event_confirm"
+  | "app";
+
+interface FlyRouteEntry {
+  screen: FlyScreen;
+  tab: string;
+  stepId: number;
+}
 
 interface QueueViewState {
   seen: boolean;
@@ -200,9 +227,14 @@ export class FlyApp {
   private phraseRevealed = false;
   private profileUidRevealed = false;
   private demoPresetId = "oneeye";
+  private savedTarget: FlySavedTarget = "";
 
-  private eventCheckedOut = false;
-  private switchingPilot = false;
+  private screen: FlyScreen = "uid_entry";
+  private navStack: FlyRouteEntry[] = [];
+  private nextRouteStepId = 0;
+  private browserHistoryEnabled = false;
+  private pendingHistoryGoOps = 0;
+  private pendingHistoryFlush: Array<() => void> = [];
 
   private claimSearchQuery = "";
   private claimPageStart = 0;
@@ -211,13 +243,11 @@ export class FlyApp {
   private createCallsign = "";
   private createBand = 1;
   private createCh = 1;
-  private showCreateForm = false;
 
   private opMode: "practice" | "race" = "practice";
   private uidBound = false;
   private pracTab: PracNavTab = "practice";
   private raceTab: RaceNavTab = "race";
-  private signinTab: SigninNavTab = "signin";
 
   private unifiedStatus: RadioUnifiedStatusFrame | null = null;
   private pracMyLaps: PracPilotMyLapsFrame | null = null;
@@ -283,9 +313,18 @@ export class FlyApp {
     this.audio = new FlyPocketAudio(true);
 
     this.uidHex = this.readStoredUid();
+    this.phraseInput = this.readStoredPhrase();
+    this.savedTarget = this.readStoredLastTarget();
     this.demoPresetId = this.readStoredDemoPreset();
+    this.browserHistoryEnabled =
+      typeof window !== "undefined" &&
+      typeof window.history !== "undefined" &&
+      typeof document !== "undefined" &&
+      document.getElementById("test-root") === null;
 
+    this.initNavigationStack(false);
     this.bindRootEvents();
+    this.bindPopStateHandler();
     this.unsubTheme = subscribeAppTheme(() => this.render());
     this.unsubLocale = subscribeLocale(() => {
       this.lastRibbonKey = "";
@@ -294,7 +333,7 @@ export class FlyApp {
     });
     this.unsubAudio = this.audio.subscribe(() => {
       this.renderTopBar();
-      if (this.activeTabId() === "settings") {
+      if (this.screen === "app" && this.activeTabId() === "settings") {
         this.render();
       }
     });
@@ -315,6 +354,7 @@ export class FlyApp {
     if (backend === "wasm") {
       this.audio.applyDefaultIfUnset(false);
       this.applyDemoPresetOnBoot();
+      this.initNavigationStack(true);
     } else {
       this.audio.applyDefaultIfUnset(true);
     }
@@ -342,18 +382,249 @@ export class FlyApp {
     return this.raceQueue.isOpenQual;
   }
 
+  private isInMainApp(): boolean {
+    return this.screen === "app" && Boolean(this.uidHex) && this.uidBound;
+  }
+
   private isOnboardingActive(): boolean {
-    return !this.uidHex || !this.uidBound || this.switchingPilot || this.eventCheckedOut;
+    return this.screen !== "app";
   }
 
   private activeTabId(): string {
-    if (this.client.getMode() === "radio_link_disabled") return "signin";
-    if (this.isOnboardingActive()) return this.signinTab;
     if (this.opMode === "practice") return this.pracTab;
     if (this.raceTab === "queue" && !this.isOpenQualRace()) {
       return "schedule";
     }
     return this.raceTab;
+  }
+
+  private defaultMainTabForMode(): string {
+    return this.opMode === "race" ? "race" : "practice";
+  }
+
+  private runOrQueueHistoryOp(fn: () => void): void {
+    if (!this.browserHistoryEnabled) return;
+    if (this.pendingHistoryGoOps > 0) {
+      this.pendingHistoryFlush.push(fn);
+      return;
+    }
+    try {
+      fn();
+    } catch {
+      // Ignore SecurityError / pushState rate-limit fallback
+    }
+  }
+
+  private makeBrowserState(entry: FlyRouteEntry): Record<string, unknown> {
+    return {
+      __slaprfFly: true,
+      stepId: entry.stepId,
+      screen: entry.screen,
+      tab: entry.tab,
+    };
+  }
+
+  private initNavigationStack(demoBoot: boolean): void {
+    this.navStack = [];
+    this.nextRouteStepId = 0;
+
+    const mk = (screen: FlyScreen, tab = ""): FlyRouteEntry => ({
+      screen,
+      tab,
+      stepId: this.nextRouteStepId++,
+    });
+
+    if (demoBoot && this.uidHex) {
+      const mainTab = this.defaultMainTabForMode();
+      this.navStack = [
+        mk("uid_entry"),
+        mk("profile_confirm"),
+        mk("event_confirm"),
+        mk("app", mainTab),
+      ];
+    } else if (!this.uidHex) {
+      this.navStack = [mk("uid_entry")];
+    } else if (this.savedTarget === "pp" || this.savedTarget === "rp") {
+      this.opMode = this.savedTarget === "rp" ? "race" : "practice";
+      this.navStack = [mk("uid_entry"), mk("profile_confirm"), mk("resume")];
+    } else {
+      this.navStack = [mk("uid_entry"), mk("profile_confirm")];
+    }
+
+    const top = this.navStack[this.navStack.length - 1];
+    this.applyRouteEntry(top, false);
+
+    if (this.browserHistoryEnabled) {
+      try {
+        window.history.replaceState(this.makeBrowserState(this.navStack[0]), "");
+        for (let i = 1; i < this.navStack.length; i++) {
+          window.history.pushState(this.makeBrowserState(this.navStack[i]), "");
+        }
+      } catch {
+        // Ignore rate-limited history
+      }
+    }
+  }
+
+  private applyRouteEntry(entry: FlyRouteEntry, triggerPoll = true): void {
+    this.screen = entry.screen;
+    if (entry.screen === "app" && entry.tab) {
+      if (this.opMode === "practice") {
+        const allowed: PracNavTab[] = ["practice", "channels", "laps", "profile", "settings"];
+        if (allowed.includes(entry.tab as PracNavTab)) {
+          this.pracTab = entry.tab as PracNavTab;
+        }
+      } else {
+        const allowedRace: RaceNavTab[] = [
+          "race",
+          "queue",
+          "schedule",
+          "standings",
+          "profile",
+          "settings",
+        ];
+        if (allowedRace.includes(entry.tab as RaceNavTab)) {
+          this.raceTab = entry.tab as RaceNavTab;
+        }
+      }
+    }
+    this.audio.setKeepAwake(this.screen === "app" && this.uidBound);
+    this.render();
+    if (triggerPoll) {
+      void this.pollNow(true);
+    }
+  }
+
+  public canNavigateBack(): boolean {
+    return this.navStack.length > 1;
+  }
+
+  public pushRoute(screen: FlyScreen, tab = "", triggerPoll = true): void {
+    const cur = this.navStack[this.navStack.length - 1];
+    const resolvedTab = screen === "app" ? tab || this.activeTabId() : "";
+    if (cur && cur.screen === screen && cur.tab === resolvedTab) {
+      this.applyRouteEntry(cur, triggerPoll);
+      return;
+    }
+    const entry: FlyRouteEntry = {
+      screen,
+      tab: resolvedTab,
+      stepId: this.nextRouteStepId++,
+    };
+    this.navStack.push(entry);
+    if (this.navStack.length > 32) {
+      this.navStack.splice(2, this.navStack.length - 32);
+    }
+    this.runOrQueueHistoryOp(() => {
+      window.history.pushState(this.makeBrowserState(entry), "");
+    });
+    this.applyRouteEntry(entry, triggerPoll);
+  }
+
+  public goBackToScreen(targetScreen: FlyScreen, triggerPoll = true): void {
+    let foundIdx = -1;
+    for (let i = this.navStack.length - 1; i >= 0; i--) {
+      if (this.navStack[i].screen === targetScreen) {
+        foundIdx = i;
+        break;
+      }
+    }
+    if (foundIdx >= 0) {
+      const delta = this.navStack.length - 1 - foundIdx;
+      this.navStack = this.navStack.slice(0, foundIdx + 1);
+      const target = this.navStack[foundIdx];
+      if (delta > 0 && this.browserHistoryEnabled) {
+        this.pendingHistoryGoOps++;
+        try {
+          window.history.go(-delta);
+        } catch {
+          this.pendingHistoryGoOps = Math.max(0, this.pendingHistoryGoOps - 1);
+        }
+      }
+      this.applyRouteEntry(target, triggerPoll);
+      return;
+    }
+    // Fallback if targetScreen was never pushed yet
+    const entry: FlyRouteEntry = {
+      screen: targetScreen,
+      tab: "",
+      stepId: this.nextRouteStepId++,
+    };
+    this.navStack =
+      targetScreen === "uid_entry"
+        ? [entry]
+        : [
+            { screen: "uid_entry", tab: "", stepId: this.nextRouteStepId++ },
+            entry,
+          ];
+    this.runOrQueueHistoryOp(() => {
+      window.history.replaceState(this.makeBrowserState(entry), "");
+    });
+    this.applyRouteEntry(entry, triggerPoll);
+  }
+
+  public navigateBack(): void {
+    if (this.navStack.length <= 1) return;
+    if (this.browserHistoryEnabled) {
+      window.history.back();
+      return;
+    }
+    this.navStack.pop();
+    const prev = this.navStack[this.navStack.length - 1];
+    if (prev) {
+      this.applyRouteEntry(prev, true);
+    }
+  }
+
+  private bindPopStateHandler(): void {
+    if (typeof window === "undefined") return;
+    window.addEventListener(
+      "popstate",
+      (e) => {
+        if (this.destroyed) return;
+        if (this.pendingHistoryGoOps > 0) {
+          this.pendingHistoryGoOps--;
+          if (this.pendingHistoryGoOps === 0 && this.pendingHistoryFlush.length > 0) {
+            const queued = this.pendingHistoryFlush.splice(0);
+            for (const fn of queued) {
+              try {
+                fn();
+              } catch {
+                // ignore
+              }
+            }
+          }
+          return;
+        }
+        const st = e.state as Record<string, unknown> | null;
+        if (st && st.__slaprfFly === true && typeof st.stepId === "number") {
+          const idx = this.navStack.findIndex((it) => it.stepId === st.stepId);
+          if (idx >= 0) {
+            this.navStack = this.navStack.slice(0, idx + 1);
+            this.applyRouteEntry(this.navStack[idx], true);
+            return;
+          }
+          const screen = st.screen as FlyScreen;
+          const tab = typeof st.tab === "string" ? st.tab : "";
+          const restored: FlyRouteEntry = {
+            screen,
+            tab,
+            stepId: st.stepId,
+          };
+          this.navStack.push(restored);
+          this.applyRouteEntry(restored, true);
+          return;
+        }
+        if (this.navStack.length > 1) {
+          this.navStack.pop();
+          const prev = this.navStack[this.navStack.length - 1];
+          if (prev) {
+            this.applyRouteEntry(prev, true);
+          }
+        }
+      },
+      { signal: this.rootAbort.signal }
+    );
   }
 
   private readStoredUid(): string {
@@ -384,6 +655,64 @@ export class FlyApp {
           localStorage.setItem(FLY_UID_STORAGE_KEY, this.uidHex);
         } else {
           localStorage.removeItem(FLY_UID_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  private readStoredPhrase(): string {
+    try {
+      const q = new URLSearchParams(window.location.search).get("uid");
+      if (q && resolveValidPilotUid(q)) {
+        return q.trim();
+      }
+      if (typeof localStorage !== "undefined") {
+        return localStorage.getItem(FLY_PHRASE_STORAGE_KEY) || "";
+      }
+    } catch {
+      // ignore
+    }
+    return "";
+  }
+
+  private writeStoredPhrase(phrase: string): void {
+    const trimmed = phrase.trim();
+    this.phraseInput = trimmed;
+    try {
+      if (typeof localStorage !== "undefined") {
+        if (trimmed) {
+          localStorage.setItem(FLY_PHRASE_STORAGE_KEY, trimmed);
+        } else {
+          localStorage.removeItem(FLY_PHRASE_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  private readStoredLastTarget(): FlySavedTarget {
+    try {
+      if (typeof localStorage !== "undefined") {
+        const raw = (localStorage.getItem(FLY_LAST_TARGET_STORAGE_KEY) || "").trim();
+        if (raw === "pp" || raw === "rp") return raw;
+      }
+    } catch {
+      // ignore
+    }
+    return "";
+  }
+
+  private writeStoredLastTarget(target: FlySavedTarget): void {
+    this.savedTarget = target;
+    try {
+      if (typeof localStorage !== "undefined") {
+        if (target) {
+          localStorage.setItem(FLY_LAST_TARGET_STORAGE_KEY, target);
+        } else {
+          localStorage.removeItem(FLY_LAST_TARGET_STORAGE_KEY);
         }
       }
     } catch {
@@ -430,24 +759,22 @@ export class FlyApp {
       // ignore
     }
     this.activeNotice = null;
-    this.eventCheckedOut = false;
-    this.switchingPilot = false;
-    this.signinTab = "signin";
     this.pracTab = "practice";
     this.raceTab = "race";
     this.pracViewBandInitialized = false;
     if (preset.unpaired) {
       this.writeStoredUid("");
-      this.phraseInput = "";
+      this.writeStoredPhrase("");
+      this.writeStoredLastTarget("");
       this.uidBound = false;
       this.unifiedStatus = null;
-      this.render();
+      this.initNavigationStack(false);
       void this.pollNow(true);
       return;
     }
-    this.phraseInput = preset.phrase;
+    this.writeStoredPhrase(preset.phrase);
     this.writeStoredUid(preset.uid);
-    this.render();
+    this.initNavigationStack(true);
     void this.pollNow(true);
   }
 
@@ -488,8 +815,8 @@ export class FlyApp {
     if (frame.kind === "admin_notice") {
       this.audio.onAdminNotice(frame);
       if (frame.noticeKind === 3) {
-        this.eventCheckedOut = true;
-        this.signinTab = "signin";
+        this.writeStoredLastTarget("");
+        this.goBackToScreen("profile_confirm", false);
         showToast(frame.message || tx("Signed out by Race Director."), "info", {
           title: frame.title || tx("Signed out"),
         });
@@ -525,8 +852,12 @@ export class FlyApp {
 
     try {
       const needUnified =
-        forceFull || !this.unifiedStatus || !this.uidBound || this.pollTickCount % 4 === 0;
-      if (needUnified) {
+        forceFull ||
+        !this.unifiedStatus ||
+        !this.uidBound ||
+        this.screen !== "app" ||
+        this.pollTickCount % 4 === 0;
+      if (needUnified && this.uidHex) {
         const uf = await this.client.pollPage(RADIO_PAGE_DIR_SESSIONS, 0x80, this.uidHex);
         if (this.consumeSpecialFrame(uf)) {
           this.connectedOk = true;
@@ -538,39 +869,51 @@ export class FlyApp {
           this.unifiedStatus = uf;
           this.opMode = uf.opMode;
           this.uidBound = Boolean(this.uidHex) && uf.uidBound;
-          this.audio.setKeepAwake(this.uidBound && !this.eventCheckedOut);
+          this.audio.setKeepAwake(this.screen === "app" && this.uidBound);
           if (!this.pracViewBandInitialized && uf.myBand >= 1 && uf.myBand <= 6) {
             this.pracViewBand = uf.myBand;
           }
           if (prevMode !== this.opMode || prevBound !== this.uidBound) {
             forceFull = true;
           }
+          // If server unpaired this UID while in the main app, return to Step 2 profile screen (`pp_color.lua:3603`)
+          if (this.screen === "app" && !this.uidBound) {
+            this.writeStoredLastTarget("");
+            this.goBackToScreen("profile_confirm", false);
+          }
         }
       }
 
       this.connectedOk = true;
 
-      if (!this.uidHex) {
+      if (!this.uidHex || this.screen === "uid_entry") {
         this.render();
         return;
       }
 
-      if (!this.uidBound || this.switchingPilot) {
+      if (this.screen === "pick_pilot") {
         await this.pollClaimRoster();
         this.render();
         return;
       }
 
-      if (this.eventCheckedOut) {
-        if (this.opMode === "practice") {
-          const ef = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 3, this.uidHex);
-          if (!this.consumeSpecialFrame(ef) && ef.kind === "prac_event_info") {
-            this.pracEventInfo = ef;
-          }
-        } else {
-          const ef = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 1, this.uidHex);
-          if (!this.consumeSpecialFrame(ef) && ef.kind === "race_event_info") {
-            this.raceEventInfo = ef;
+      if (this.screen === "create_pilot" || this.screen === "profile_confirm") {
+        this.render();
+        return;
+      }
+
+      if (this.screen === "resume" || this.screen === "event_confirm") {
+        if (this.uidBound) {
+          if (this.opMode === "practice") {
+            const ef = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 3, this.uidHex);
+            if (!this.consumeSpecialFrame(ef) && ef.kind === "prac_event_info") {
+              this.pracEventInfo = ef;
+            }
+          } else {
+            const ef = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 1, this.uidHex);
+            if (!this.consumeSpecialFrame(ef) && ef.kind === "race_event_info") {
+              this.raceEventInfo = ef;
+            }
           }
         }
         this.render();
@@ -861,20 +1204,58 @@ export class FlyApp {
     }
   }
 
-  private switchToTab(tabId: string): void {
-    if (this.isOnboardingActive()) {
-      const next: SigninNavTab = tabId === "settings" ? "settings" : "signin";
-      if (this.signinTab !== next) {
-        this.signinTab = next;
-        this.render();
-      }
+  private submitUidPhrase(): void {
+    const resolvedUid = resolveValidPilotUid(this.phraseInput);
+    if (!resolvedUid) {
+      showToast(
+        tx("Enter at least 6 characters for a binding phrase or a 6-byte UID."),
+        "warn",
+        { title: tx("Check binding phrase") }
+      );
       return;
     }
+    this.audio.warmAudio();
+    this.claimPageStart = 0;
+    this.claimSearchQuery = "";
+    this.unifiedStatus = null;
+    this.uidBound = false;
+    this.writeStoredPhrase(this.phraseInput);
+    this.writeStoredUid(resolvedUid);
+    this.writeStoredLastTarget("");
+    this.pushRoute("profile_confirm", "", true);
+  }
+
+  private submitCreatePilot(): void {
+    const name = this.createCallsign.trim();
+    if (!name) {
+      showToast(tx("Enter a pilot callsign first."), "warn");
+      return;
+    }
+    const packed = packBandChByte(this.createBand, this.createCh);
+    const flags = this.opMode === "practice" ? 0x01 : 0x00;
+    void (async () => {
+      const ok = await this.runCommand(
+        RADIO_PAGE_PILOT_CLAIM_UID,
+        0x80,
+        RADIO_CMD_PILOT_CREATE_AND_CLAIM,
+        packed,
+        flags,
+        name
+      );
+      if (ok) {
+        this.createCallsign = "";
+        // Matches EdgeTX Lua `boot_color.lua:521`: return to Step 2 confirmation (`Continue as ... | Not me`)!
+        this.goBackToScreen("profile_confirm", true);
+      }
+    })();
+  }
+
+  private switchToTab(tabId: string): void {
+    if (this.screen !== "app") return;
     if (this.opMode === "practice") {
       const allowed: PracNavTab[] = ["practice", "channels", "laps", "profile", "settings"];
       const next = (allowed.includes(tabId as PracNavTab) ? tabId : "practice") as PracNavTab;
       if (this.pracTab !== next) {
-        this.pracTab = next;
         if (next === "channels") {
           const curBand = this.pracMyLaps?.myBand || this.unifiedStatus?.myBand || 1;
           if (!this.pracViewBandInitialized && curBand >= 1 && curBand <= 6) {
@@ -885,8 +1266,7 @@ export class FlyApp {
         if (next === "profile") {
           this.profileUidRevealed = false;
         }
-        this.render();
-        void this.pollNow(true);
+        this.pushRoute("app", next, true);
       }
       return;
     }
@@ -900,12 +1280,10 @@ export class FlyApp {
     ];
     const next = (allowedRace.includes(tabId as RaceNavTab) ? tabId : "race") as RaceNavTab;
     if (this.raceTab !== next) {
-      this.raceTab = next;
       if (next === "queue") this.raceQueue.detailByRel = {};
       if (next === "schedule") this.raceSchedule.detailByRel = {};
       if (next === "profile") this.profileUidRevealed = false;
-      this.render();
-      void this.pollNow(true);
+      this.pushRoute("app", next, true);
     }
   }
 
@@ -921,6 +1299,11 @@ export class FlyApp {
       if (handleLocalePillClick(e.target)) return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
+
+      if (target.closest("[data-fly-nav-back]")) {
+        this.navigateBack();
+        return;
+      }
 
       const navTabBtn = target.closest<HTMLButtonElement>("[data-fly-nav-tab]");
       if (navTabBtn && navTabBtn.dataset.flyNavTab) {
@@ -989,6 +1372,10 @@ export class FlyApp {
 
       if (target.closest("[data-fly-phrase-eye]")) {
         this.phraseRevealed = !this.phraseRevealed;
+        const inp = this.root.querySelector<HTMLInputElement>("#fly-phrase-input");
+        if (inp) {
+          inp.classList.toggle("is-masked-key", !this.phraseRevealed);
+        }
         this.render();
         return;
       }
@@ -1000,47 +1387,106 @@ export class FlyApp {
         return;
       }
 
-      if (target.closest("[data-fly-switch-uid]")) {
-        this.eventCheckedOut = false;
-        this.switchingPilot = false;
-        this.writeStoredUid("");
-        this.phraseInput = "";
-        this.uidBound = false;
-        this.unifiedStatus = null;
-        this.signinTab = "signin";
-        this.render();
+      if (target.closest("[data-testid='fly-signin-submit']")) {
+        this.submitUidPhrase();
         return;
       }
 
-      if (target.closest("[data-fly-not-me]")) {
-        this.switchingPilot = true;
+      if (target.closest("[data-fly-switch-uid]") || target.closest("[data-fly-resume-uid]")) {
+        this.goBackToScreen("uid_entry", false);
+        return;
+      }
+
+      if (
+        target.closest("[data-fly-resume-wizard]") ||
+        target.closest("[data-fly-resume-profile]")
+      ) {
+        this.writeStoredLastTarget("");
+        this.goBackToScreen("profile_confirm", true);
+        return;
+      }
+
+      if (target.closest("[data-fly-resume-event]")) {
+        this.pushRoute("event_confirm", "", true);
+        return;
+      }
+
+      if (target.closest("[data-fly-resume-go]")) {
+        this.audio.warmAudio();
+        const isRace = this.opMode === "race";
+        this.pracTab = "practice";
+        this.raceTab = "race";
+        this.writeStoredLastTarget(isRace ? "rp" : "pp");
+        void (async () => {
+          await this.runCommand(
+            RADIO_PAGE_DIR_SESSIONS,
+            0x80,
+            RADIO_CMD_PILOT_JOIN_EVENT,
+            isRace ? 1 : 0,
+            0
+          );
+          this.pushRoute("app", isRace ? "race" : "practice", true);
+        })();
+        return;
+      }
+
+      if (target.closest("[data-fly-confirm-profile]")) {
+        this.pushRoute("event_confirm", "", true);
+        return;
+      }
+
+      if (target.closest("[data-fly-not-me]") || target.closest("[data-fly-open-pick-pilot]")) {
         this.claimPageStart = 0;
         this.claimSearchQuery = "";
-        void this.pollNow(true);
+        this.pushRoute("pick_pilot", "", true);
         return;
       }
 
-      if (target.closest("[data-fly-cancel-switch]")) {
-        this.switchingPilot = false;
-        this.render();
+      if (
+        target.closest("[data-fly-open-create-pilot]") ||
+        target.closest("[data-fly-toggle-create]")
+      ) {
+        if (!this.createCallsign && this.claimSearchQuery.trim()) {
+          this.createCallsign = this.claimSearchQuery.trim();
+        }
+        this.pushRoute("create_pilot", "", false);
+        return;
+      }
+
+      if (target.closest("[data-testid='fly-create-submit']")) {
+        this.submitCreatePilot();
+        return;
+      }
+
+      if (target.closest("[data-fly-refresh-event]")) {
         void this.pollNow(true);
         return;
       }
 
       if (target.closest("[data-fly-join-event]")) {
-        const arg0 = this.opMode === "race" ? 1 : 0;
-        this.eventCheckedOut = false;
+        this.audio.warmAudio();
+        const isRace = this.opMode === "race";
+        const arg0 = isRace ? 1 : 0;
         this.pracTab = "practice";
         this.raceTab = "race";
-        void this.runCommand(RADIO_PAGE_DIR_SESSIONS, 0x80, RADIO_CMD_PILOT_JOIN_EVENT, arg0, 0);
+        this.writeStoredLastTarget(isRace ? "rp" : "pp");
+        void (async () => {
+          await this.runCommand(
+            RADIO_PAGE_DIR_SESSIONS,
+            0x80,
+            RADIO_CMD_PILOT_JOIN_EVENT,
+            arg0,
+            0
+          );
+          this.pushRoute("app", isRace ? "race" : "practice", true);
+        })();
         return;
       }
 
       if (target.closest("[data-fly-checkout-event]")) {
         const performSignOut = async () => {
           const roleArg = this.opMode === "race" ? 3 : 2;
-          this.eventCheckedOut = true;
-          this.signinTab = "signin";
+          this.writeStoredLastTarget("");
           await this.runCommand(
             RADIO_PAGE_DIR_SESSIONS,
             0x80,
@@ -1048,6 +1494,9 @@ export class FlyApp {
             roleArg,
             0x02
           );
+          // Matches EdgeTX Lua `pp_color.lua:3603` / `ldr_color.lua:310` (`BACK_TO_PROFILE`):
+          // returns directly to Step 2 (`Continue as OneEye | Not me`) with bottom ribbon hidden!
+          this.goBackToScreen("profile_confirm", true);
         };
         if (this.opMode === "race" && this.profileFrame?.checkoutMarksDnc) {
           openConfirmModal({
@@ -1077,13 +1526,9 @@ export class FlyApp {
             roleArg,
             0
           );
-          this.eventCheckedOut = false;
-          this.switchingPilot = false;
-          this.writeStoredUid("");
-          this.phraseInput = "";
+          this.writeStoredLastTarget("");
           this.uidBound = false;
-          this.signinTab = "signin";
-          this.render();
+          this.goBackToScreen("profile_confirm", true);
         };
         openConfirmModal({
           title: tx("Unpair pilot profile?"),
@@ -1121,8 +1566,6 @@ export class FlyApp {
         if (slot > 0) {
           const roleArg = this.opMode === "race" ? 3 : 2;
           void (async () => {
-            this.switchingPilot = false;
-            this.eventCheckedOut = false;
             const ok = await this.runCommand(
               RADIO_PAGE_PILOT_CLAIM_UID,
               0x80,
@@ -1131,14 +1574,9 @@ export class FlyApp {
               roleArg,
               this.phraseInput.trim()
             );
-            if (ok && this.uidBound) {
-              await this.runCommand(
-                RADIO_PAGE_DIR_SESSIONS,
-                0x80,
-                RADIO_CMD_PILOT_JOIN_EVENT,
-                this.opMode === "race" ? 1 : 0,
-                0
-              );
+            if (ok) {
+              // Matches EdgeTX Lua `boot_color.lua:1408`: return to Step 2 confirmation (`Continue as ... | Not me`)!
+              this.goBackToScreen("profile_confirm", true);
             }
           })();
         }
@@ -1534,6 +1972,42 @@ export class FlyApp {
         }
         if (target instanceof HTMLInputElement && target.id === "fly-claim-search") {
           this.claimSearchQuery = target.value;
+          const clearBtn = this.root.querySelector<HTMLButtonElement>(
+            "[data-fly-claim-clear-search]"
+          );
+          if (clearBtn) clearBtn.hidden = !this.claimSearchQuery;
+        }
+      },
+      { signal }
+    );
+
+    this.root.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key !== "Enter") return;
+        const target = e.target as HTMLElement | null;
+        if (!target) return;
+        if (target instanceof HTMLInputElement && target.id === "fly-phrase-input") {
+          e.preventDefault();
+          this.submitUidPhrase();
+          return;
+        }
+        if (target instanceof HTMLInputElement && target.id === "fly-claim-search") {
+          e.preventDefault();
+          this.claimPageStart = 0;
+          void this.runCommand(
+            RADIO_PAGE_PILOT_CLAIM_UID,
+            0x80,
+            RADIO_CMD_PILOT_CLAIM_FILTER,
+            0,
+            0,
+            this.claimSearchQuery.trim()
+          );
+          return;
+        }
+        if (target instanceof HTMLInputElement && target.id === "fly-create-callsign") {
+          e.preventDefault();
+          this.submitCreatePilot();
         }
       },
       { signal }
@@ -1565,74 +2039,10 @@ export class FlyApp {
     this.root.addEventListener(
       "submit",
       (e) => {
-      const form = (e.target as HTMLElement | null)?.closest("form");
-      if (!form) return;
-      e.preventDefault();
-
-      if (form.id === "fly-signin-form") {
-        const resolvedUid = resolveValidPilotUid(this.phraseInput);
-        if (!resolvedUid) {
-          showToast(
-            tx("Enter at least 6 characters for a binding phrase or a 6-byte UID."),
-            "warn",
-            { title: tx("Check binding phrase") }
-          );
-          return;
-        }
-        this.audio.warmAudio();
-        this.claimPageStart = 0;
-        this.eventCheckedOut = false;
-        this.switchingPilot = false;
-        this.writeStoredUid(resolvedUid);
-        void this.pollNow(true);
-        return;
-      }
-
-      if (form.id === "fly-claim-search-form") {
-        this.claimPageStart = 0;
-        void this.runCommand(
-          RADIO_PAGE_PILOT_CLAIM_UID,
-          0x80,
-          RADIO_CMD_PILOT_CLAIM_FILTER,
-          0,
-          0,
-          this.claimSearchQuery.trim()
-        );
-        return;
-      }
-
-      if (form.id === "fly-create-pilot-form") {
-        const name = this.createCallsign.trim();
-        if (!name) {
-          showToast(tx("Enter a pilot callsign first."), "warn");
-          return;
-        }
-        const packed = packBandChByte(this.createBand, this.createCh);
-        const flags = this.opMode === "practice" ? 0x01 : 0x00;
-        this.showCreateForm = false;
-        this.switchingPilot = false;
-        this.eventCheckedOut = false;
-        void (async () => {
-          const ok = await this.runCommand(
-            RADIO_PAGE_PILOT_CLAIM_UID,
-            0x80,
-            RADIO_CMD_PILOT_CREATE_AND_CLAIM,
-            packed,
-            flags,
-            name
-          );
-          if (ok && this.uidBound) {
-            await this.runCommand(
-              RADIO_PAGE_DIR_SESSIONS,
-              0x80,
-              RADIO_CMD_PILOT_JOIN_EVENT,
-              this.opMode === "race" ? 1 : 0,
-              0
-            );
-          }
-        })();
-      }
-    },
+        const form = (e.target as HTMLElement | null)?.closest("form");
+        if (!form) return;
+        e.preventDefault();
+      },
       { signal }
     );
   }
@@ -1821,41 +2231,108 @@ export class FlyApp {
       this.pracMyLaps?.mySlot || this.raceMain?.mySlot || this.unifiedStatus?.mySlot || 1;
     const myDotColor = this.unifiedStatus?.myColorHex || pilotSlotColor(mySlot);
 
+    let leftMarkHtml = `<span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>`;
     let titleHtml = `<span class="brand-name" data-no-i18n>SlapRF Fly</span>`;
     let rightHtml = "";
 
     const linkLive = this.connectedOk && mode !== "radio_link_disabled";
 
-    if (mode === "radio_link_disabled" || this.isOnboardingActive()) {
-      const hdrTitle =
-        tab === "settings"
-          ? tx("Settings")
-          : !this.uidHex
-            ? tx("Set ExpressLRS UID")
-            : !this.uidBound || this.switchingPilot
-              ? tx("Choose pilot profile")
-              : this.opMode === "race"
-                ? tx("Join race")
-                : tx("Join practice");
-      titleHtml = `<span class="fly-topbar-title">${esc(hdrTitle)}</span>`;
-      const pillTxt =
-        tab === "settings"
-          ? audioMode === "voice"
-            ? tx("Voice")
-            : audioMode === "beep"
-              ? tx("Beep")
-              : tx("Off")
-          : mode === "probing" || mode === "booting_wasm"
-            ? tx("Connecting")
-            : this.uidBound
-              ? tx("ELRS match")
-              : tx("Sign in");
+    if (mode === "radio_link_disabled") {
+      titleHtml = `<span class="fly-topbar-title" data-no-i18n>SlapRF Fly</span>`;
       rightHtml = `
-        <span class="pill ${this.uidBound ? "fly-status-good" : ""}" data-testid="fly-status-pill">
-          <span class="dot ${linkLive ? "is-live" : ""}" style="--c:${linkLive ? "var(--good)" : "var(--text-3)"}"></span>
-          <span>${esc(pillTxt)}</span>
+        <span class="pill" data-testid="fly-status-pill">
+          <span class="dot" style="--c:var(--text-3)"></span>
+          <span>${esc(tx("Sign in"))}</span>
         </span>
       `;
+    } else if (this.screen !== "app") {
+      if (this.canNavigateBack() && this.screen !== "resume") {
+        leftMarkHtml = `
+          <button
+            type="button"
+            class="btn btn-sm btn-icon fly-back-btn"
+            data-fly-nav-back
+            data-testid="fly-back-btn"
+            title="${esc(tx("Go back"))}"
+            aria-label="${esc(tx("Go back"))}"
+          >${icons.chevronLeft(18)}</button>
+        `;
+      }
+
+      if (this.screen === "resume") {
+        const tgtPill =
+          (this.unifiedStatus?.opMode || (this.savedTarget === "rp" ? "race" : "practice")) ===
+          "race"
+            ? tx("Race pilot")
+            : tx("Practice pilot");
+        titleHtml = `<span class="fly-topbar-title">${esc(tx("Resuming session"))}</span>`;
+        rightHtml = `
+          <span class="pill ${this.uidBound ? "fly-status-good" : ""}" data-testid="fly-status-pill">
+            <span class="dot ${linkLive ? "is-live" : ""}" style="--c:${linkLive ? "var(--good)" : "var(--text-3)"}"></span>
+            <span>${esc(tgtPill)}</span>
+          </span>
+        `;
+      } else if (this.screen === "uid_entry") {
+        titleHtml = `<span class="fly-topbar-title">${esc(tx("Set ExpressLRS UID"))}</span>`;
+        rightHtml = `
+          <span class="pill" data-testid="fly-status-pill">
+            <span class="dot ${linkLive ? "is-live" : ""}" style="--c:${linkLive ? "var(--good)" : "var(--text-3)"}"></span>
+            <span>${esc(tx("ELRS UID"))}</span>
+          </span>
+        `;
+      } else if (this.screen === "profile_confirm") {
+        const hdr = !this.unifiedStatus
+          ? tx("Connecting")
+          : this.uidBound
+            ? tx("Choose pilot profile")
+            : tx("Sign in to SlapRF");
+        const pillTxt = !this.unifiedStatus
+          ? tx("Connecting")
+          : this.uidBound
+            ? tx("ELRS match")
+            : tx("Sign in");
+        titleHtml = `<span class="fly-topbar-title">${esc(hdr)}</span>`;
+        rightHtml = `
+          <span class="pill ${this.uidBound ? "fly-status-good" : ""}" data-testid="fly-status-pill">
+            <span class="dot ${linkLive ? "is-live" : ""}" style="--c:${linkLive ? "var(--good)" : "var(--text-3)"}"></span>
+            <span>${esc(pillTxt)}</span>
+          </span>
+        `;
+      } else if (this.screen === "pick_pilot") {
+        titleHtml = `<span class="fly-topbar-title">${esc(tx("Find existing pilot"))}</span>`;
+        rightHtml = `<span class="pill mono" data-testid="fly-status-pill">${this.claimTotal}</span>`;
+      } else if (this.screen === "create_pilot") {
+        titleHtml = `<span class="fly-topbar-title">${esc(tx("Create pilot profile"))}</span>`;
+        rightHtml = `<span class="pill" data-testid="fly-status-pill">${esc(tx("New pilot"))}</span>`;
+      } else {
+        const ev = this.resolveActiveEventSummary();
+        const hdr = !ev.hasEvent
+          ? tx("Join event")
+          : ev.isRace
+            ? tx("Join race")
+            : tx("Join practice");
+        const pillTxt = !ev.hasEvent
+          ? tx("No event")
+          : ev.isLive
+            ? tx("Live")
+            : ev.isPaused
+              ? tx("Paused")
+              : tx("Ready");
+        const pillCls = !ev.hasEvent
+          ? ""
+          : ev.isLive
+            ? "fly-status-good"
+            : ev.isPaused
+              ? "fly-status-paused"
+              : "";
+        titleHtml = `<span class="fly-topbar-title">${esc(hdr)}</span>`;
+        rightHtml = `
+          <span class="pill ${pillCls}" data-testid="fly-status-pill">
+            <span class="dot ${ev.hasEvent && ev.isLive && linkLive ? "is-live" : ""}" style="--c:${ev.hasEvent && ev.isLive ? "var(--good)" : "var(--text-3)"}"></span>
+            <span>${esc(pillTxt)}</span>
+          </span>
+        `;
+      }
     } else if (tab === "practice") {
       const st = this.practiceStatusPill();
       titleHtml = callsign
@@ -1958,7 +2435,7 @@ export class FlyApp {
 
     topEl.innerHTML = `
       <div class="fly-brand">
-        <span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>
+        ${leftMarkHtml}
         <div class="fly-brand-copy">${titleHtml}</div>
       </div>
       <div class="fly-topbar-actions">${rightHtml}</div>
@@ -2010,24 +2487,9 @@ export class FlyApp {
     iconHtml: string;
     testId: string;
   }> {
-    if (this.client.getMode() === "radio_link_disabled") {
+    // EdgeTX Lua rule: the bottom navigation ribbon never appears until the pilot loads into the main app!
+    if (this.client.getMode() === "radio_link_disabled" || this.screen !== "app") {
       return [];
-    }
-    if (this.isOnboardingActive()) {
-      return [
-        {
-          id: "signin",
-          label: tx("Sign in"),
-          iconHtml: icons.user(22),
-          testId: "fly-tab-signin",
-        },
-        {
-          id: "settings",
-          label: tx("Settings"),
-          iconHtml: icons.slidersVertical(22),
-          testId: "fly-tab-settings",
-        },
-      ];
     }
     if (this.opMode === "practice") {
       // Exact Lua Practice Pilot (`pp_color.lua:2539`) menu order & icons!
@@ -2304,6 +2766,13 @@ export class FlyApp {
   private render(): void {
     if (this.destroyed) return;
     this.ensureShell();
+    const shellEl = this.root.querySelector<HTMLElement>(".fly-shell");
+    if (shellEl) {
+      shellEl.classList.toggle(
+        "has-dock",
+        this.client.getMode() !== "radio_link_disabled" && this.screen === "app"
+      );
+    }
     this.renderTopBar();
     this.renderDemoBar();
     this.renderBottomRibbon();
@@ -2326,12 +2795,12 @@ export class FlyApp {
       if (mode === "radio_link_disabled") {
         screenKey = "disabled";
         nextBodyHtml = this.renderDisabledScreen();
+      } else if (this.screen !== "app") {
+        screenKey = `wizard:${this.screen}:${Boolean(this.unifiedStatus)}:${this.uidBound}:${this.phraseRevealed}`;
+        nextBodyHtml = this.renderOnboardingScreen();
       } else if (tab === "settings") {
         screenKey = "settings";
         nextBodyHtml = this.renderSettingsTab();
-      } else if (this.isOnboardingActive()) {
-        screenKey = `onboarding:${Boolean(this.uidHex)}:${this.uidBound}:${this.switchingPilot}:${this.eventCheckedOut}:${this.showCreateForm}:${this.phraseRevealed}`;
-        nextBodyHtml = this.renderOnboardingScreen();
       } else if (tab === "profile") {
         screenKey = "profile";
         nextBodyHtml = this.renderProfileTab();
@@ -2386,12 +2855,245 @@ export class FlyApp {
     `;
   }
 
+  private resolveActiveEventSummary(): {
+    isRace: boolean;
+    hasEvent: boolean;
+    isLive: boolean;
+    isPaused: boolean;
+    eventName: string;
+    callsign: string;
+    metaLine: string;
+  } {
+    const uEv = this.unifiedStatus?.events?.[0];
+    const isRace = this.opMode === "race";
+    const callsign =
+      (isRace ? this.raceEventInfo?.myCallsign : this.pracEventInfo?.myCallsign) ||
+      this.unifiedStatus?.myCallsign ||
+      tx("Pilot");
+
+    const hasEvent = isRace
+      ? Boolean(this.raceEventInfo?.hasRace ?? this.unifiedStatus?.hasActiveEvent)
+      : Boolean(this.pracEventInfo?.hasSession ?? this.unifiedStatus?.hasActiveEvent);
+
+    const isLive = isRace
+      ? Boolean(this.raceEventInfo?.raceLive ?? uEv?.active)
+      : Boolean(this.pracEventInfo?.running ?? uEv?.active);
+    const isPaused = isRace
+      ? Boolean(this.raceEventInfo?.racePaused ?? uEv?.paused)
+      : Boolean(this.pracEventInfo?.paused ?? uEv?.paused);
+
+    const eventName = !hasEvent
+      ? tx("No active event")
+      : isRace
+        ? this.raceEventInfo?.eventName || uEv?.name || tx("Race")
+        : this.pracEventInfo?.sessionName || uEv?.name || tx("Practice");
+
+    const metaLine = !hasEvent
+      ? tx("Wait for the Director to start a race or practice.")
+      : isRace
+        ? tx("{stage} · {pilots} pilots · {heats} heats", {
+            stage:
+              this.raceEventInfo?.stageTitle ||
+              (this.raceEventInfo?.isOpenQual ? tx("Open Qualifier") : tx("Race")),
+            pilots: this.raceEventInfo?.pilotCount ?? uEv?.pilotCount ?? 0,
+            heats: this.raceEventInfo?.totalHeats ?? uEv?.metricCount ?? 0,
+          })
+        : tx("{pilots} pilots · {laps} laps", {
+            pilots: this.pracEventInfo?.pilotCount ?? uEv?.pilotCount ?? 0,
+            laps: this.pracEventInfo?.totalLaps ?? uEv?.metricCount ?? 0,
+          });
+
+    return {
+      isRace,
+      hasEvent,
+      isLive,
+      isPaused,
+      eventName,
+      callsign,
+      metaLine,
+    };
+  }
+
   private renderOnboardingScreen(): string {
-    // Case 1: Event Check-In / Confirmation card (after Sign out on Profile, matching Lua `pp_color.lua:2356` & `rp_color.lua:2008`)
-    if (this.uidHex && this.uidBound && !this.switchingPilot && this.eventCheckedOut) {
-      return this.renderEventJoinConfirmScreen();
+    if (this.screen === "resume") {
+      return this.renderResumeScreen();
+    }
+    if (this.screen === "uid_entry") {
+      return this.renderUidEntryScreen();
+    }
+    if (this.screen === "profile_confirm") {
+      return this.renderProfileConfirmScreen();
+    }
+    if (this.screen === "pick_pilot") {
+      return this.renderPickPilotScreen();
+    }
+    if (this.screen === "create_pilot") {
+      return this.renderCreatePilotScreen();
+    }
+    return this.renderEventJoinConfirmScreen();
+  }
+
+  private renderResumeScreen(): string {
+    // Mirrors EdgeTX Lua `boot_color.lua:1158-1290` ("Resuming Session"):
+    // Status check rows (`SlapRF server`, `Pilot profile`, `Active event`) + `Resume` | `Full setup` buttons!
+    const serverReady = this.connectedOk && this.unifiedStatus !== null;
+    const ev = this.resolveActiveEventSummary();
+    const profileOk = serverReady && this.uidBound && Boolean(this.unifiedStatus?.myCallsign);
+    const profileFailed = serverReady && !this.uidBound;
+    const eventOk = profileOk && ev.hasEvent;
+    const eventFailed = profileOk && !ev.hasEvent;
+    const allReady = serverReady && profileOk && eventOk;
+
+    const hostLabel =
+      (typeof window !== "undefined" && window.location.host) || tx("Connected");
+
+    const renderRow = (
+      title: string,
+      valueText: string,
+      state: "ok" | "wait" | "fail",
+      isCallsign = false
+    ): string => {
+      const dotCls =
+        state === "ok" ? "dot is-live" : state === "fail" ? "dot" : "dot is-hollow";
+      const dotCol =
+        state === "ok"
+          ? "var(--good)"
+          : state === "fail"
+            ? "var(--warn)"
+            : "var(--text-3)";
+      return `
+        <div class="fly-resume-row">
+          <div class="fly-resume-left">
+            <span class="${dotCls}" style="--c:${dotCol}"></span>
+            <span class="fly-resume-title">${esc(title)}</span>
+          </div>
+          <span class="fly-resume-val ${state === "ok" ? "is-ok" : ""}" ${
+            isCallsign ? "data-callsign" : ""
+          }>${esc(valueText)}</span>
+        </div>
+      `;
+    };
+
+    let actionsHtml = "";
+    if (allReady) {
+      actionsHtml = `
+        <div class="fly-lua-action-bar">
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-resume-go
+            data-testid="fly-resume-btn"
+          >
+            ${icons.play(14)}
+            <span>${esc(tx("Resume"))}</span>
+          </button>
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
+            data-fly-resume-wizard
+            data-testid="fly-resume-wizard-btn"
+          >
+            <span>${esc(tx("Full setup"))}</span>
+          </button>
+        </div>
+      `;
+    } else if (profileFailed) {
+      actionsHtml = `
+        <div class="fly-lua-action-bar">
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-resume-profile
+            data-testid="fly-resume-profile-btn"
+          >
+            ${icons.user(14)}
+            <span>${esc(tx("Choose profile"))}</span>
+          </button>
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
+            data-fly-resume-uid
+          >
+            <span>${esc(tx("Change UID"))}</span>
+          </button>
+        </div>
+      `;
+    } else if (eventFailed) {
+      actionsHtml = `
+        <div class="fly-lua-action-bar">
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-resume-event
+            data-testid="fly-resume-event-btn"
+          >
+            ${icons.wavingFlag(14)}
+            <span>${esc(tx("Event status"))}</span>
+          </button>
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
+            data-fly-resume-wizard
+          >
+            <span>${esc(tx("Full setup"))}</span>
+          </button>
+        </div>
+      `;
+    } else {
+      actionsHtml = `
+        <div class="fly-lua-action-bar">
+          <button type="button" class="btn fly-lua-btn" disabled>
+            <span>${esc(tx("Resume"))}</span>
+          </button>
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
+            data-fly-resume-wizard
+            data-testid="fly-resume-wizard-btn"
+          >
+            <span>${esc(tx("Full setup"))}</span>
+          </button>
+        </div>
+      `;
     }
 
+    return `
+      <section class="card card-flush fly-card" data-testid="fly-resume-card">
+        <div class="fly-resume-list">
+          ${renderRow(
+            tx("SlapRF server"),
+            serverReady ? hostLabel : tx("Connecting..."),
+            serverReady ? "ok" : "wait"
+          )}
+          ${renderRow(
+            tx("Pilot profile"),
+            profileOk
+              ? ev.callsign
+              : profileFailed
+                ? tx("Not signed in")
+                : tx("Verifying..."),
+            profileOk ? "ok" : profileFailed ? "fail" : "wait",
+            profileOk
+          )}
+          ${renderRow(
+            tx("Active event"),
+            eventOk
+              ? ev.eventName
+              : eventFailed
+                ? tx("No active event")
+                : tx("Checking..."),
+            eventOk ? "ok" : eventFailed ? "fail" : "wait"
+          )}
+        </div>
+      </section>
+      ${actionsHtml}
+    `;
+  }
+
+  private renderUidEntryScreen(): string {
+    // Mirrors EdgeTX Lua `boot_color.lua:1429` (`Set your ExpressLRS UID`):
+    // Uses `type="text"` + `.is-masked-key` inside a `<div>` (never `<form>` or `type="password"`)
+    // so mobile browsers never show a "Save password?" prompt, while storing the phrase in `localStorage`.
     const resolvedUid = resolveValidPilotUid(this.phraseInput);
     const hasPhrase = this.phraseInput.length > 0;
     const uidPreview = !resolvedUid
@@ -2400,82 +3102,193 @@ export class FlyApp {
         ? formatElrsUidColon(resolvedUid)
         : "••••••••••••";
 
-    // Case 2: No UID yet -> Lua `Sync ELRS Radio / Enter Phrase` card
-    if (!this.uidHex) {
-      return `
-        <section class="card fly-card fly-hero-stripe-card" style="--stripe:var(--accent)" data-testid="fly-signin-card">
-          <div class="fly-card-body">
-            <div class="fly-hero-kicker-row">
-              <span class="fly-hero-kicker">${esc(tx("First-time setup"))}</span>
-              <span class="badge">${esc(tx("ELRS UID"))}</span>
-            </div>
-            <div class="fly-onboard-heading">${esc(tx("Set your ExpressLRS UID"))}</div>
-            <p class="fly-muted-copy">${esc(
-              tx(
-                "Enter your ExpressLRS binding phrase so SlapRF can find your pilot profile. Non-ELRS pilots can use any 6+ character personal passphrase."
-              )
-            )}</p>
-            <form id="fly-signin-form" class="fly-stack-sm" novalidate>
-              <div class="field">
-                <label for="fly-phrase-input">${esc(
-                  tx("ExpressLRS binding phrase or 6-byte UID")
-                )}</label>
-                <div
-                  class="flasher-pass-wrap ai-key-pass-wrap ${hasPhrase ? "has-clear has-two-actions" : ""}"
-                  data-fly-phrase-wrap
-                >
-                  <input
-                    id="fly-phrase-input"
-                    type="${this.phraseRevealed ? "text" : "password"}"
-                    class="input flasher-pass-input mono"
-                    data-testid="fly-phrase-input"
-                    autocomplete="off"
-                    autocapitalize="none"
-                    spellcheck="false"
-                    placeholder="${esc(tx("6+ chars or 6-byte UID"))}"
-                    value="${esc(this.phraseInput)}"
-                  />
-                  <div class="ai-key-inline-actions">
-                    <button
-                      type="button"
-                      class="ai-key-inline-btn ai-key-clear-btn"
-                      data-fly-phrase-clear
-                      title="${esc(tx("Clear binding phrase"))}"
-                      aria-label="${esc(tx("Clear binding phrase"))}"
-                      ${hasPhrase ? "" : "hidden"}
-                    >${icons.close(16)}</button>
-                    <button
-                      type="button"
-                      class="ai-key-inline-btn"
-                      data-fly-phrase-eye
-                      data-testid="fly-phrase-eye"
-                      title="${esc(
-                        this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase")
-                      )}"
-                      aria-label="${esc(
-                        this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase")
-                      )}"
-                    >${this.phraseRevealed ? icons.eyeOff(17) : icons.eye(17)}</button>
-                  </div>
-                </div>
-                <div class="fly-field-hint">
-                  <span>${esc(tx("Hashed locally in your browser."))}</span>
-                  <span class="mono fly-uid-preview" data-fly-uid-preview>${esc(uidPreview)}</span>
-                </div>
-              </div>
-              <div class="fly-lua-action-bar">
-                <button type="submit" class="btn btn-armed fly-lua-btn" data-testid="fly-signin-submit">
-                  ${icons.check(15)}
-                  <span>${esc(tx("Continue"))}</span>
-                </button>
-              </div>
-            </form>
+    return `
+      <section class="card fly-card fly-hero-stripe-card" style="--stripe:var(--accent)" data-testid="fly-signin-card">
+        <div class="fly-card-body">
+          <div class="fly-hero-kicker-row">
+            <span class="fly-hero-kicker">${esc(tx("First-time setup"))}</span>
           </div>
+          <div class="fly-onboard-heading">${esc(tx("Set your ExpressLRS UID"))}</div>
+          <p class="fly-muted-copy">${esc(
+            tx(
+              "Enter your ExpressLRS binding phrase so SlapRF can find your pilot profile. Non-ELRS pilots can use any 6+ character personal passphrase."
+            )
+          )}</p>
+          <div class="fly-stack-sm" role="group" aria-label="${esc(tx("Set ExpressLRS UID"))}">
+            <div class="field">
+              <label for="fly-phrase-input">${esc(
+                tx("ExpressLRS binding phrase or 6-byte UID")
+              )}</label>
+              <div
+                class="flasher-pass-wrap ai-key-pass-wrap ${
+                  hasPhrase ? "has-clear has-two-actions" : ""
+                }"
+                data-fly-phrase-wrap
+              >
+                <input
+                  id="fly-phrase-input"
+                  type="text"
+                  inputmode="text"
+                  class="input flasher-pass-input mono ${
+                    this.phraseRevealed ? "" : "is-masked-key"
+                  }"
+                  data-testid="fly-phrase-input"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  placeholder="${esc(tx("6+ chars or 6-byte UID"))}"
+                  value="${esc(this.phraseInput)}"
+                />
+                <div class="ai-key-inline-actions">
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn ai-key-clear-btn"
+                    data-fly-phrase-clear
+                    title="${esc(tx("Clear binding phrase"))}"
+                    aria-label="${esc(tx("Clear binding phrase"))}"
+                    ${hasPhrase ? "" : "hidden"}
+                  >${icons.close(16)}</button>
+                  <button
+                    type="button"
+                    class="ai-key-inline-btn"
+                    data-fly-phrase-eye
+                    data-testid="fly-phrase-eye"
+                    title="${esc(
+                      this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase")
+                    )}"
+                    aria-label="${esc(
+                      this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase")
+                    )}"
+                  >${this.phraseRevealed ? icons.eyeOff(17) : icons.eye(17)}</button>
+                </div>
+              </div>
+              <div class="fly-field-hint">
+                <span>${esc(tx("Hashed locally in your browser."))}</span>
+                <span class="mono fly-uid-preview" data-fly-uid-preview>${esc(uidPreview)}</span>
+              </div>
+            </div>
+            <div class="fly-lua-action-bar">
+              <button
+                type="button"
+                class="btn btn-armed fly-lua-btn"
+                data-testid="fly-signin-submit"
+              >
+                ${icons.check(15)}
+                <span>${esc(tx("Continue"))}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  private renderProfileConfirmScreen(): string {
+    // Mirrors EdgeTX Lua `boot_color.lua:1475-1536` (Step 2):
+    // - Step 2a (`uidBound`): `Continue as <Callsign>` | `Not me`
+    // - Step 2b (`!uidBound`): `No pilot profile linked yet` -> `Create profile` | `Find existing`
+    if (!this.unifiedStatus) {
+      return `
+        <section class="card fly-card">
+          <div class="empty">${esc(tx("Looking up pilot profile..."))}</div>
         </section>
       `;
     }
 
-    // Case 3: UID set, choosing or creating pilot profile (matching Lua `Choose pilot profile` screen!)
+    const callsign =
+      this.unifiedStatus.myCallsign ||
+      this.pracMyLaps?.fullCallsign ||
+      this.raceMain?.myCallsign ||
+      "";
+    const mySlot = this.unifiedStatus.mySlot || 1;
+    const stripeColor = this.unifiedStatus.myColorHex || pilotSlotColor(mySlot);
+
+    if (this.uidBound && callsign) {
+      return `
+        <section
+          class="card fly-card fly-hero-stripe-card"
+          style="--stripe:${esc(stripeColor)}"
+          data-testid="fly-profile-confirm-card"
+        >
+          <div class="fly-card-body">
+            <div class="fly-hero-kicker-row">
+              <span class="fly-hero-kicker">${esc(tx("Profile paired · Welcome back"))}</span>
+            </div>
+            <div class="fly-onboard-heading" data-callsign>${esc(callsign)}</div>
+            <p class="fly-muted-copy">${esc(
+              tx("Confirm your pilot profile to continue to the event.")
+            )}</p>
+          </div>
+        </section>
+        <div class="fly-lua-action-bar">
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-confirm-profile
+            data-testid="fly-continue-as-btn"
+          >
+            ${icons.check(15)}
+            <span>${esc(tx("Continue as {callsign}", { callsign }))}</span>
+          </button>
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
+            data-fly-not-me
+            data-testid="fly-not-me-btn"
+          >
+            <span>${esc(tx("Not me"))}</span>
+          </button>
+        </div>
+      `;
+    }
+
+    return `
+      <section
+        class="card fly-card fly-hero-stripe-card"
+        style="--stripe:var(--accent)"
+        data-testid="fly-unpaired-card"
+      >
+        <div class="fly-card-body">
+          <div class="fly-hero-kicker-row">
+            <span class="fly-hero-kicker">${esc(tx("First time on this server"))}</span>
+          </div>
+          <div class="fly-onboard-heading">${esc(tx("No pilot profile linked yet"))}</div>
+          <p class="fly-muted-copy">${esc(
+            tx(
+              "Create a new pilot profile or pick your existing callsign to pair automatically."
+            )
+          )}</p>
+        </div>
+      </section>
+      <div class="fly-lua-action-bar">
+        <button
+          type="button"
+          class="btn btn-armed fly-lua-btn"
+          data-fly-open-create-pilot
+          data-testid="fly-open-create-btn"
+        >
+          ${icons.plus(15)}
+          <span>${esc(tx("Create profile"))}</span>
+        </button>
+        <button
+          type="button"
+          class="btn fly-lua-btn"
+          data-fly-open-pick-pilot
+          data-testid="fly-open-pick-btn"
+        >
+          <span>${esc(tx("Find existing"))}</span>
+        </button>
+      </div>
+    `;
+  }
+
+  private renderPickPilotScreen(): string {
+    // Mirrors EdgeTX Lua `boot_color.lua:1335-1428` (`Find existing pilot` subpage)
     const rosterRowsHtml =
       this.claimRows.length === 0
         ? `<div class="empty">${esc(
@@ -2537,92 +3350,9 @@ export class FlyApp {
         </div>`
       : "";
 
-    const bandOpts = [1, 2, 3, 4, 5, 6]
-      .map(
-        (b) =>
-          `<option value="${b}" ${this.createBand === b ? "selected" : ""}>${esc(
-            BAND_NAMES[b]
-          )} (${esc(BAND_LETTERS[b])})</option>`
-      )
-      .join("");
-    const chOpts = [1, 2, 3, 4, 5, 6, 7, 8]
-      .map((c) => {
-        const mhz = bandChFrequencyMhz(this.createBand, c);
-        return `<option value="${c}" ${this.createCh === c ? "selected" : ""}>${esc(
-          BAND_LETTERS[this.createBand]
-        )}${c}${mhz ? ` · ${mhz} MHz` : ""}</option>`;
-      })
-      .join("");
-
-    const createModalCardHtml = this.showCreateForm
-      ? `<section class="card fly-card" data-testid="fly-create-pilot-card">
-          <div class="rc-panel-header fly-panel-head">
-            <div class="fly-panel-title">
-              ${icons.user(14)}
-              <strong>${esc(tx("Create pilot profile"))}</strong>
-            </div>
-            <button type="button" class="btn btn-sm btn-ghost" data-fly-toggle-create>${esc(
-              tx("Cancel")
-            )}</button>
-          </div>
-          <form id="fly-create-pilot-form" class="fly-card-body">
-            <div class="field">
-              <label for="fly-create-callsign">${esc(tx("Callsign"))}</label>
-              <input
-                id="fly-create-callsign"
-                type="text"
-                class="input"
-                maxlength="16"
-                data-testid="fly-create-callsign"
-                placeholder="${esc(tx("Type your callsign"))}"
-                value="${esc(this.createCallsign)}"
-              />
-            </div>
-            ${
-              this.opMode === "practice"
-                ? `<div class="fly-grid-2">
-                    <div class="field">
-                      <label for="fly-create-band">${esc(tx("Band"))}</label>
-                      <select id="fly-create-band" class="input">${bandOpts}</select>
-                    </div>
-                    <div class="field">
-                      <label for="fly-create-ch">${esc(tx("Channel"))}</label>
-                      <select id="fly-create-ch" class="input">${chOpts}</select>
-                    </div>
-                  </div>`
-                : ""
-            }
-            <div class="fly-actions-end">
-              <button type="submit" class="btn btn-armed" data-testid="fly-create-submit">
-                ${icons.plus(14)}
-                <span>${esc(tx("Create pilot"))}</span>
-              </button>
-            </div>
-          </form>
-        </section>`
-      : "";
-
     return `
       <section class="card card-flush fly-card" data-testid="fly-claim-roster-card">
-        <div class="rc-panel-header fly-panel-head">
-          <div class="fly-panel-title">
-            ${icons.user(14)}
-            <strong>${esc(
-              this.switchingPilot ? tx("Switch pilot") : tx("Select your pilot profile")
-            )}</strong>
-            <span class="badge mono">${this.claimTotal}</span>
-          </div>
-          ${
-            this.switchingPilot
-              ? `<button type="button" class="btn btn-sm btn-ghost" data-fly-cancel-switch>${esc(
-                  tx("Cancel")
-                )}</button>`
-              : `<button type="button" class="btn btn-sm btn-ghost" data-fly-switch-uid>${esc(
-                  tx("Change phrase")
-                )}</button>`
-          }
-        </div>
-        <form id="fly-claim-search-form" class="fly-filter-bar">
+        <div class="fly-filter-bar">
           <div class="flasher-pass-wrap ai-key-pass-wrap ${
             this.claimSearchQuery ? "has-clear" : ""
           }">
@@ -2630,6 +3360,9 @@ export class FlyApp {
               id="fly-claim-search"
               type="text"
               class="input"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
               placeholder="${esc(tx("Search by callsign"))}"
               value="${esc(this.claimSearchQuery)}"
             />
@@ -2653,97 +3386,136 @@ export class FlyApp {
             ${icons.plus(14)}
             <span>${esc(tx("Add pilot"))}</span>
           </button>
-        </form>
+        </div>
         ${rosterRowsHtml}
         ${paginationHtml}
       </section>
-      ${createModalCardHtml}
+    `;
+  }
+
+  private renderCreatePilotScreen(): string {
+    const bandOpts = [1, 2, 3, 4, 5, 6]
+      .map(
+        (b) =>
+          `<option value="${b}" ${this.createBand === b ? "selected" : ""}>${esc(
+            BAND_NAMES[b]
+          )} (${esc(BAND_LETTERS[b])})</option>`
+      )
+      .join("");
+    const chOpts = [1, 2, 3, 4, 5, 6, 7, 8]
+      .map((c) => {
+        const mhz = bandChFrequencyMhz(this.createBand, c);
+        return `<option value="${c}" ${this.createCh === c ? "selected" : ""}>${esc(
+          BAND_LETTERS[this.createBand]
+        )}${c}${mhz ? ` · ${mhz} MHz` : ""}</option>`;
+      })
+      .join("");
+
+    return `
+      <section class="card fly-card" data-testid="fly-create-pilot-card">
+        <div class="fly-card-body">
+          <div class="field">
+            <label for="fly-create-callsign">${esc(tx("Callsign"))}</label>
+            <input
+              id="fly-create-callsign"
+              type="text"
+              class="input"
+              maxlength="16"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+              data-testid="fly-create-callsign"
+              placeholder="${esc(tx("Type your callsign"))}"
+              value="${esc(this.createCallsign)}"
+            />
+          </div>
+          ${
+            this.opMode === "practice"
+              ? `<div class="fly-grid-2">
+                  <div class="field">
+                    <label for="fly-create-band">${esc(tx("Band"))}</label>
+                    <select id="fly-create-band" class="input">${bandOpts}</select>
+                  </div>
+                  <div class="field">
+                    <label for="fly-create-ch">${esc(tx("Channel"))}</label>
+                    <select id="fly-create-ch" class="input">${chOpts}</select>
+                  </div>
+                </div>`
+              : ""
+          }
+          <div class="fly-lua-action-bar">
+            <button
+              type="button"
+              class="btn btn-armed fly-lua-btn"
+              data-testid="fly-create-submit"
+            >
+              ${icons.plus(14)}
+              <span>${esc(tx("Create pilot"))}</span>
+            </button>
+          </div>
+        </div>
+      </section>
     `;
   }
 
   private renderEventJoinConfirmScreen(): string {
-    const isRace = this.opMode === "race";
-    const callsign =
-      this.raceEventInfo?.myCallsign ||
-      this.pracEventInfo?.myCallsign ||
-      this.unifiedStatus?.myCallsign ||
-      tx("Pilot");
+    // Mirrors EdgeTX Lua `boot_color.lua:1584-1620` (Step 3):
+    // Pure event confirmation (`Join practice` / `Join race`) or waiting state (`No active event` + `Refresh`),
+    // with ZERO "Not me" button!
+    const ev = this.resolveActiveEventSummary();
 
-    const hasEvent = isRace
-      ? Boolean(this.raceEventInfo?.hasRace ?? this.unifiedStatus?.hasActiveEvent)
-      : Boolean(this.pracEventInfo?.hasSession ?? this.unifiedStatus?.hasActiveEvent);
-    const isLive = isRace
-      ? Boolean(this.raceEventInfo?.raceLive)
-      : Boolean(this.pracEventInfo?.running);
-    const isPaused = isRace
-      ? Boolean(this.raceEventInfo?.racePaused)
-      : Boolean(this.pracEventInfo?.paused);
-
-    const stripeColor = !hasEvent
+    const stripeColor = !ev.hasEvent
       ? "var(--text-3)"
-      : isLive
+      : ev.isLive
         ? "var(--good)"
-        : isPaused
+        : ev.isPaused
           ? "#a5b4fc"
           : "var(--accent)";
-    const statusBadge = !hasEvent
-      ? `<span class="badge">${esc(tx("No event"))}</span>`
-      : isLive
-        ? `<span class="badge badge-good">${esc(tx("Live"))}</span>`
-        : isPaused
-          ? `<span class="badge fly-pill-paused">${esc(tx("Paused"))}</span>`
-          : `<span class="badge">${esc(tx("Ready"))}</span>`;
+    const kicker = !ev.hasEvent
+      ? tx("Waiting for event")
+      : ev.isRace
+        ? tx("Active race on server")
+        : tx("Active practice on server");
 
-    const eventName = isRace
-      ? this.raceEventInfo?.eventName || tx("No active race")
-      : this.pracEventInfo?.sessionName || tx("No active practice");
-    const metaLine = !hasEvent
-      ? isRace
-        ? tx("Wait for the Race Director to start a race.")
-        : tx("Wait for the Practice Director to open a session.")
-      : isRace
-        ? tx("{stage} · {pilots} pilots · {heats} heats", {
-            stage:
-              this.raceEventInfo?.stageTitle ||
-              (this.raceEventInfo?.isOpenQual ? tx("Open Qualifier") : tx("Race")),
-            pilots: this.raceEventInfo?.pilotCount ?? 0,
-            heats: this.raceEventInfo?.totalHeats ?? 0,
-          })
-        : tx("{pilots} pilots · {laps} laps", {
-            pilots: this.pracEventInfo?.pilotCount ?? 0,
-            laps: this.pracEventInfo?.totalLaps ?? 0,
-          });
-
-    return `
-      <section class="card fly-card fly-hero-stripe-card" style="--stripe:${stripeColor}" data-testid="fly-join-event-card">
-        <div class="fly-card-body">
-          <div class="fly-hero-kicker-row">
-            <span class="fly-hero-kicker">${esc(
-              isRace ? tx("Active race on server") : tx("Active practice on server")
-            )}</span>
-            ${statusBadge}
-          </div>
-          <div class="fly-onboard-heading">${esc(eventName)}</div>
-          <div class="fly-muted-copy">${esc(metaLine)}</div>
-          <div class="fly-signed-as-line">
-            ${esc(tx("Signed in as {callsign}", { callsign }))}
-          </div>
-        </div>
-      </section>
-      <div class="fly-lua-action-bar">
+    const actionBtnHtml = ev.hasEvent
+      ? `
         <button
           type="button"
           class="btn btn-armed fly-lua-btn"
           data-fly-join-event
           data-testid="fly-join-event-btn"
-          ${hasEvent ? "" : "disabled"}
         >
           ${icons.check(15)}
-          <span>${esc(isRace ? tx("Join race") : tx("Join practice"))}</span>
+          <span>${esc(ev.isRace ? tx("Join race") : tx("Join practice"))}</span>
         </button>
-        <button type="button" class="btn fly-lua-btn-sec" data-fly-not-me>
-          <span>${esc(tx("Not me"))}</span>
+      `
+      : `
+        <button
+          type="button"
+          class="btn btn-armed fly-lua-btn"
+          data-fly-refresh-event
+          data-testid="fly-refresh-event-btn"
+        >
+          ${icons.reset(15)}
+          <span>${esc(tx("Refresh"))}</span>
         </button>
+      `;
+
+    return `
+      <section class="card fly-card fly-hero-stripe-card" style="--stripe:${stripeColor}" data-testid="fly-join-event-card">
+        <div class="fly-card-body">
+          <div class="fly-hero-kicker-row">
+            <span class="fly-hero-kicker">${esc(kicker)}</span>
+          </div>
+          <div class="fly-onboard-heading">${esc(ev.eventName)}</div>
+          <div class="fly-muted-copy">${esc(ev.metaLine)}</div>
+          <div class="fly-signed-as-line">
+            ${esc(tx("Signed in as {callsign}", { callsign: ev.callsign }))}
+          </div>
+        </div>
+      </section>
+      <div class="fly-lua-action-bar">
+        ${actionBtnHtml}
       </div>
     `;
   }

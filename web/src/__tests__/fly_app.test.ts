@@ -493,25 +493,42 @@ class FakeFlyClient extends FlyBffClient {
 }
 
 describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
-  it("matches EdgeTX Lua Practice menu order, claims a pilot + channel card, renders split/break Laps, and toggles 3-mode audio", async () => {
+  it("matches EdgeTX Lua Practice onboarding wizard, keeps bottom ribbon hidden until event join, and avoids password-form heuristics", async () => {
     const root = getTestRoot();
     const client = new FakeFlyClient();
     const app = new FlyApp(root, { client });
     try {
       await app.start();
       expect(root.querySelector("[data-testid='fly-signin-card']")).toBeTruthy();
+      // Bottom ribbon must NEVER appear before loading into the main app!
+      expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
 
+      // Verify ELRS input never uses type="password" or a <form> wrapper (zero browser "Save password?" prompt!)
       const input = root.querySelector<HTMLInputElement>("[data-testid='fly-phrase-input']")!;
+      expect(input.type).toBe("text");
+      expect(input.classList.contains("is-masked-key")).toBe(true);
+      expect(input.closest("form")).toBeNull();
+
       input.value = "oneeyefpv";
       input.dispatchEvent(new Event("input", { bubbles: true }));
       expect(root.querySelector("[data-fly-uid-preview]")?.textContent).toBe("••••••••••••");
 
-      const form = root.querySelector<HTMLFormElement>("#fly-signin-form")!;
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-signin-submit']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
 
-      // Roster appears with 20-char callsign; pair & auto-join active practice
+      // Raw phrase & derived 6-byte UID are saved in localStorage for future Resume
+      expect(localStorage.getItem("slaprf.fly.phrase.v1")).toBe("oneeyefpv");
+      expect(localStorage.getItem("slaprf.fly.uid.v1")?.length).toBe(12);
+
+      // Step 2b: Unpaired UID lands on "No pilot profile linked yet" (`Create profile` | `Find existing`)
+      expect(root.querySelector("[data-testid='fly-unpaired-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-open-pick-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      // Find existing pilot subpage -> pair slot 1 -> returns to Step 2a confirmation (`Continue as OneEye` | `Not me`)!
       expect(root.textContent).toContain("OneEyeFPV");
       root.querySelector<HTMLButtonElement>("[data-testid='fly-claim-btn-1']")!.click();
       await flushMicrotasks();
@@ -521,11 +538,44 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(
         client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_CLAIM_SLOT && c.arg0 === 1)
       ).toBe(true);
+      // Must NOT have joined the event yet — pilot must confirm on Step 2a and Step 3 first!
+      expect(client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_JOIN_EVENT)).toBe(false);
+      expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
+        "Continue as OneEye"
+      );
+      expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
+
+      // Tapping "Not me" opens roster picker, and navigating back returns to "Continue as OneEye"
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-not-me-btn']")!.click();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-claim-roster-card']")).toBeTruthy();
+      app.navigateBack();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
+
+      // Tapping "Continue as OneEye" advances to Step 3 (`Join practice`), which has NO "Not me" button!
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-join-event-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
+
+      // Tapping "Join practice" dispatches CMD_PILOT_JOIN_EVENT, writes last_target="pp", and reveals the bottom ribbon!
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-join-event-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
       expect(
         client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_JOIN_EVENT && c.arg0 === 0)
       ).toBe(true);
+      expect(localStorage.getItem("slaprf.fly.last_target.v1")).toBe("pp");
       expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-prac-last-lap']")?.textContent).toBe("13.90s");
+      expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeTruthy();
 
       // Verify exact Lua Practice menu order on the floating bottom ribbon
       const pracNavIds = Array.from(
@@ -562,21 +612,46 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-mode-beep']")!.click();
       await flushMicrotasks();
       expect(localStorage.getItem("slaprf.fly.audio.v1")).toBe("beep");
+
+      // Verify back-stack navigation walks backward through visited tabs: Settings -> Laps -> Channels -> My Practice
+      app.navigateBack();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-hist-card']")).toBeTruthy();
+      app.navigateBack();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-channels-card']")).toBeTruthy();
+      app.navigateBack();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeTruthy();
     } finally {
       app.destroy();
     }
   });
 
-  it("matches EdgeTX Lua Race menu order, Ready up, Queue 4-seat matrix, Schedule, Standings zigzag cutline, Profile sign-out, and Notice ack", async () => {
+  it("boots into Resuming session when reopened, supports Race tabs, and returns to Continue as / Not me on Sign out", async () => {
     const root = getTestRoot();
     const client = new FakeFlyClient();
     client.opMode = "race";
     client.uidBound = true;
     localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
+    localStorage.setItem("slaprf.fly.last_target.v1", "rp");
 
     const app = new FlyApp(root, { client });
     try {
       await app.start();
+      // Reopening with saved UID + last_target shows Lua's "Resuming session" page with no bottom ribbon!
+      expect(root.querySelector("[data-testid='fly-resume-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
+      expect(root.textContent).toContain("OneEyeFPV");
+      expect(root.textContent).toContain("Friday Night OQ");
+
+      // Tap Resume -> joins event and loads into My Race
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
       expect(root.querySelector("[data-testid='fly-race-main-card']")).toBeTruthy();
       expect(root.textContent).toContain("Friday Night OQ");
 
@@ -646,7 +721,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         client.sentCommands.some((c) => c.cmd === RADIO_CMD_ADMIN_ACK_NOTICE && c.arg0 === 9)
       ).toBe(true);
 
-      // Open Profile tab, reveal UID, and Sign out (`0x41 arg1=0x02`) -> returns to Join race card
+      // Open Profile tab, reveal UID, and Sign out (`0x41 arg1=0x02`) -> returns to Choose pilot profile (`Continue as OneEye` | `Not me`)!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
@@ -665,7 +740,13 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
           (c) => c.cmd === RADIO_CMD_PILOT_SIGN_OUT && c.arg0 === 3 && c.arg1 === 0x02
         )
       ).toBe(true);
-      expect(root.querySelector("[data-testid='fly-join-event-card']")).toBeTruthy();
+      expect(localStorage.getItem("slaprf.fly.last_target.v1")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
+        "Continue as OneEye"
+      );
+      expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
     } finally {
       app.destroy();
     }
@@ -673,8 +754,8 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
 
   it("preserves user ribbon scroll position across 160ms BFF poll ticks and keeps edge fades non-blocking", async () => {
     const root = getTestRoot();
-    localStorage.removeItem("slaprf.fly.uid.v1");
     localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.last_target.v1", "rp");
 
     const client = new FakeFlyClient();
     client.opMode = "race";
@@ -682,6 +763,10 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     const app = new FlyApp(root, { client });
     try {
       await app.start();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
 
       const dock = root.querySelector<HTMLElement>("[data-testid='fly-bottom-ribbon']")!;
       const track = root.querySelector<HTMLElement>("[data-fly-dock-scroll-track]")!;

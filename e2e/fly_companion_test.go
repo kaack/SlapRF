@@ -101,15 +101,26 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("close Pilot app QR modal: %v", err)
 	}
 
-	// 3. Reload phone on /fly/, sign in with an ELRS binding phrase, pair Pilot 1, and pick VTX channel R4 on the dedicated Channels tab.
+	// 3. Reload phone on /fly/, walk the exact EdgeTX Lua onboarding wizard, and verify no bottom ribbon during onboarding.
 	if _, err := phonePage.Goto(lanSrv.URL + "/fly/"); err != nil {
 		t.Fatalf("reload sandboxed /fly/: %v", err)
 	}
 	phraseInput := phonePage.Locator(`[data-testid="fly-phrase-input"]`).First()
-	h.WaitUntil("phone sign-in card visible", 6*time.Second, func() (bool, error) {
+	h.WaitUntil("phone Set ExpressLRS UID card visible", 6*time.Second, func() (bool, error) {
 		vis, err := phraseInput.IsVisible()
 		return vis && err == nil, nil
 	})
+	if dockVis, _ := phonePage.Locator(`[data-testid="fly-bottom-ribbon"]`).IsVisible(); dockVis {
+		t.Fatalf("bottom ribbon must NOT appear on Set ExpressLRS UID screen")
+	}
+	// Verify ELRS input uses type="text" with no <form> ancestor so browsers never offer "Save password?".
+	inPasswordForm, err := phonePage.Evaluate(`() => {
+		const el = document.querySelector('[data-testid="fly-phrase-input"]');
+		return Boolean(el && (el.getAttribute("type") === "password" || el.closest("form")));
+	}`)
+	if err != nil || inPasswordForm == true {
+		t.Fatalf("fly-phrase-input must not use type=password or a <form>: %v (err=%v)", inPasswordForm, err)
+	}
 	if err := phraseInput.Fill("trackpilotphrase"); err != nil {
 		t.Fatalf("fill binding phrase: %v", err)
 	}
@@ -122,6 +133,16 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("submit binding phrase: %v", err)
 	}
 
+	// Step 2b: "No pilot profile linked yet" -> tap "Find existing" -> pair Pilot 1 -> returns to "Continue as ..." | "Not me"
+	findExistingBtn := phonePage.Locator(`[data-testid="fly-open-pick-btn"]`).First()
+	h.WaitUntil("No pilot profile linked yet card visible", 6*time.Second, func() (bool, error) {
+		vis, err := findExistingBtn.IsVisible()
+		return vis && err == nil, nil
+	})
+	if err := findExistingBtn.Click(); err != nil {
+		t.Fatalf("click Find existing: %v", err)
+	}
+
 	claimBtn := phonePage.Locator(`[data-testid="fly-claim-btn-1"]`).First()
 	h.WaitUntil("pilot roster pair button visible", 6*time.Second, func() (bool, error) {
 		vis, err := claimBtn.IsVisible()
@@ -131,8 +152,47 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("pair slot 1: %v", err)
 	}
 
+	// Step 2a: Returns to confirmation card ("Continue as ..." | "Not me")
+	continueAsBtn := phonePage.Locator(`[data-testid="fly-continue-as-btn"]`).First()
+	h.WaitUntil("Choose pilot profile confirmation card visible after pairing", 6*time.Second, func() (bool, error) {
+		vis, err := continueAsBtn.IsVisible()
+		return vis && err == nil, nil
+	})
+	if dockVis, _ := phonePage.Locator(`[data-testid="fly-bottom-ribbon"]`).IsVisible(); dockVis {
+		t.Fatalf("bottom ribbon must NOT appear on Choose pilot profile screen")
+	}
+	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-profile-confirm-dark.png", h.TestDir)),
+	}); err != nil {
+		t.Fatalf("phone profile confirm screenshot: %v", err)
+	}
+	if err := continueAsBtn.Click(); err != nil {
+		t.Fatalf("click Continue as pilot: %v", err)
+	}
+
+	// Step 3: Event confirmation card ("Join practice"), with NO "Not me" button and NO bottom ribbon yet!
+	joinEventBtn := phonePage.Locator(`[data-testid="fly-join-event-btn"]`).First()
+	h.WaitUntil("Join practice event confirmation card visible", 6*time.Second, func() (bool, error) {
+		vis, err := joinEventBtn.IsVisible()
+		return vis && err == nil, nil
+	})
+	if notMeVis, _ := phonePage.Locator(`[data-testid="fly-not-me-btn"]`).IsVisible(); notMeVis {
+		t.Fatalf("Join event screen must NOT render a Not me button")
+	}
+	if dockVis, _ := phonePage.Locator(`[data-testid="fly-bottom-ribbon"]`).IsVisible(); dockVis {
+		t.Fatalf("bottom ribbon must NOT appear on Join event screen")
+	}
+	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-join-event-dark.png", h.TestDir)),
+	}); err != nil {
+		t.Fatalf("phone join event screenshot: %v", err)
+	}
+	if err := joinEventBtn.Click(); err != nil {
+		t.Fatalf("click Join practice: %v", err)
+	}
+
 	pracCard := phonePage.Locator(`[data-testid="fly-prac-main-card"]`).First()
-	h.WaitUntil("My Practice screen visible after pairing callsign", 6*time.Second, func() (bool, error) {
+	h.WaitUntil("My Practice screen visible after confirming event", 6*time.Second, func() (bool, error) {
 		vis, err := pracCard.IsVisible()
 		return vis && err == nil, nil
 	})
@@ -156,10 +216,14 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("phone channels dark screenshot: %v", err)
 	}
 
-	// Switch back to My Practice tab and confirm status pill updates to Using R4.
-	if err := phonePage.Locator(`[data-testid="fly-tab-practice"]`).Click(); err != nil {
-		t.Fatalf("return to My Practice tab: %v", err)
+	// Verify mobile browser swipe-back (`GoBack`) navigates Channels -> My Practice instead of leaving /fly/!
+	if _, err := phonePage.GoBack(); err != nil {
+		t.Fatalf("browser GoBack from Channels to My Practice: %v", err)
 	}
+	h.WaitUntil("browser back returns from Channels to My Practice", 5*time.Second, func() (bool, error) {
+		vis, err := pracCard.IsVisible()
+		return vis && err == nil, nil
+	})
 	h.WaitUntil("header channel pill updates to R4", 5*time.Second, func() (bool, error) {
 		txt, err := phonePage.Locator(`[data-testid="fly-ch-pill-btn"]`).InnerText()
 		return err == nil && strings.Contains(txt, "R4"), nil
@@ -170,15 +234,30 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("phone practice dark screenshot: %v", err)
 	}
 
-	// 4. Verify 360x800 layout fits cleanly with zero horizontal document scroll across all 4 locales + Light theme.
+	// 4. Reload /fly/ across all 4 locales: verify "Resuming session" page appears first, tap Resume, and verify zero horizontal overflow on 360x800!
 	for _, locale := range []string{"es", "fr", "de", "en"} {
 		if _, err := phonePage.Goto(lanSrv.URL + "/fly/?lang=" + locale); err != nil {
 			t.Fatalf("goto /fly/?lang=%s: %v", locale, err)
 		}
-		h.WaitUntil("phone practice card rendered in "+locale, 6*time.Second, func() (bool, error) {
+		resumeBtn := phonePage.Locator(`[data-testid="fly-resume-btn"]`).First()
+		h.WaitUntil("phone Resuming session ready in "+locale, 6*time.Second, func() (bool, error) {
 			lang, _ := phonePage.Evaluate(`() => document.documentElement.getAttribute("lang")`)
-			vis, _ := phonePage.Locator(`[data-testid="fly-prac-main-card"]`).IsVisible()
+			vis, _ := resumeBtn.IsVisible()
 			return lang == locale && vis, nil
+		})
+		if locale == "en" {
+			if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
+				Path: playwright.String(fmt.Sprintf("%s/fly-mobile-resume-dark.png", h.TestDir)),
+			}); err != nil {
+				t.Fatalf("phone resume dark screenshot: %v", err)
+			}
+		}
+		if err := resumeBtn.Click(); err != nil {
+			t.Fatalf("click Resume in %s: %v", locale, err)
+		}
+		h.WaitUntil("phone practice card rendered in "+locale, 6*time.Second, func() (bool, error) {
+			vis, _ := phonePage.Locator(`[data-testid="fly-prac-main-card"]`).IsVisible()
+			return vis, nil
 		})
 		overflow, err := phonePage.Evaluate(`() => document.documentElement.scrollWidth - window.innerWidth`)
 		if err != nil {
