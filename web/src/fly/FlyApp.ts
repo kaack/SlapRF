@@ -712,27 +712,14 @@ export class FlyApp {
       overlay.classList.toggle("is-closing", this.moreDrawerClosing);
     }
     const activeTab = this.activeTabId();
-    const isAbout = activeTab === "about";
     const moreBtn = dockSlot.querySelector<HTMLButtonElement>("[data-fly-toggle-more]");
     if (moreBtn) {
       moreBtn.setAttribute("aria-expanded", this.moreDrawerOpen ? "true" : "false");
-      moreBtn.classList.toggle("is-active", this.moreDrawerOpen || isAbout);
-      moreBtn.classList.toggle("has-secondary-route", isAbout);
-      const wantMoreHtml = isAbout
-        ? `<span class="fly-dock-icon">${icons.info(22)}</span><span class="fly-dock-label">${esc(
-            tx("About")
-          )}</span><span class="fly-more-edge-cue" aria-hidden="true">${icons.moreVertical(18)}</span>`
-        : `<span class="fly-dock-icon">${icons.moreHorizontal(22)}</span><span class="fly-dock-label">${esc(
-            tx("More")
-          )}</span>`;
-      if (moreBtn.innerHTML !== wantMoreHtml) {
-        moreBtn.innerHTML = wantMoreHtml;
-      }
+      moreBtn.classList.toggle("is-active", this.moreDrawerOpen);
     }
-    const aboutTile = dockSlot.querySelector<HTMLElement>("[data-fly-more-route='about']");
-    if (aboutTile) {
-      aboutTile.classList.toggle("is-active", isAbout);
-    }
+    dockSlot.querySelectorAll<HTMLElement>("[data-fly-more-route]").forEach((tile) => {
+      tile.classList.toggle("is-active", tile.dataset.flyMoreRoute === activeTab);
+    });
     const appTheme = getAppTheme();
     dockSlot.querySelectorAll<HTMLButtonElement>("[data-fly-set-theme]").forEach((btn) => {
       const isAct = btn.dataset.flySetTheme === appTheme;
@@ -1169,18 +1156,23 @@ export class FlyApp {
       }
 
       if (this.screen === "resume" || this.screen === "event_confirm") {
-        if (this.uidBound) {
+        if (this.uidBound && this.unifiedStatus?.hasActiveEvent) {
           if (this.opMode === "practice") {
+            this.raceEventInfo = null;
             const ef = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 3, this.uidHex);
             if (!this.consumeSpecialFrame(ef) && ef.kind === "prac_event_info") {
               this.pracEventInfo = ef;
             }
           } else {
+            this.pracEventInfo = null;
             const ef = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 1, this.uidHex);
             if (!this.consumeSpecialFrame(ef) && ef.kind === "race_event_info") {
               this.raceEventInfo = ef;
             }
           }
+        } else if (this.unifiedStatus && !this.unifiedStatus.hasActiveEvent) {
+          this.pracEventInfo = null;
+          this.raceEventInfo = null;
         }
         this.render();
         return;
@@ -1724,6 +1716,14 @@ export class FlyApp {
 
       const navTabBtn = target.closest<HTMLButtonElement>("[data-fly-nav-tab]");
       if (navTabBtn && navTabBtn.dataset.flyNavTab) {
+        if (navTabBtn.dataset.flyNavTab === "about" && this.activeTabId() === "about") {
+          if (this.moreDrawerOpen && !this.moreDrawerClosing) {
+            this.closeMoreDrawer();
+          } else {
+            this.openMoreDrawer();
+          }
+          return;
+        }
         this.switchToTab(navTabBtn.dataset.flyNavTab);
         return;
       }
@@ -3038,13 +3038,29 @@ export class FlyApp {
     label: string;
     iconHtml: string;
     testId: string;
+    isSecondary?: boolean;
   }> {
     // EdgeTX Lua rule: the bottom navigation ribbon never appears until the pilot loads into the main app!
     if (this.client.getMode() === "radio_link_disabled" || this.screen !== "app") {
       return [];
     }
+    const isAbout = this.activeTabId() === "about";
+    const lastSlot = isAbout
+      ? {
+          id: "about",
+          label: tx("About"),
+          iconHtml: icons.info(22),
+          testId: "fly-tab-about",
+          isSecondary: true,
+        }
+      : {
+          id: "settings",
+          label: tx("Settings"),
+          iconHtml: icons.slidersVertical(22),
+          testId: "fly-tab-settings",
+        };
     if (this.opMode === "practice") {
-      // Exact Lua Practice Pilot (`pp_color.lua:2539`) menu order & icons!
+      // Exact Lua Practice Pilot (`pp_color.lua:2539`) menu order & icons, with last-slot morphing for More routes!
       return [
         {
           id: "practice",
@@ -3070,15 +3086,10 @@ export class FlyApp {
           iconHtml: icons.user(22),
           testId: "fly-tab-profile",
         },
-        {
-          id: "settings",
-          label: tx("Settings"),
-          iconHtml: icons.slidersVertical(22),
-          testId: "fly-tab-settings",
-        },
+        lastSlot,
       ];
     }
-    // Exact Lua Race Pilot (`rp_color.lua:2212`) menu order & icons!
+    // Exact Lua Race Pilot (`rp_color.lua:2212`) menu order & icons, with last-slot morphing for More routes!
     if (this.isOpenQualRace()) {
       return [
         {
@@ -3111,12 +3122,7 @@ export class FlyApp {
           iconHtml: icons.user(22),
           testId: "fly-tab-profile",
         },
-        {
-          id: "settings",
-          label: tx("Settings"),
-          iconHtml: icons.slidersVertical(22),
-          testId: "fly-tab-settings",
-        },
+        lastSlot,
       ];
     }
     return [
@@ -3144,12 +3150,7 @@ export class FlyApp {
         iconHtml: icons.user(22),
         testId: "fly-tab-profile",
       },
-      {
-        id: "settings",
-        label: tx("Settings"),
-        iconHtml: icons.slidersVertical(22),
-        testId: "fly-tab-settings",
-      },
+      lastSlot,
     ];
   }
 
@@ -3167,7 +3168,7 @@ export class FlyApp {
 
     const activeId = this.activeTabId();
     const appTheme = getAppTheme();
-    const structureKey = `${items.map((i) => `${i.id}:${i.label}`).join("|")}::${tx("More")}::${tx("About")}::${tx("Dark")}::${tx("Light")}`;
+    const structureKey = `${items.map((i) => `${i.id}:${i.label}`).join("|")}::${tx("More")}::${tx("Settings")}::${tx("About")}::${tx("Dark")}::${tx("Light")}`;
 
     if (this.lastRibbonKey !== structureKey) {
       this.lastRibbonKey = structureKey;
@@ -3184,7 +3185,9 @@ export class FlyApp {
                 (item) => `
                 <button
                   type="button"
-                  class="fly-dock-item ${item.id === activeId ? "is-active" : ""}"
+                  class="fly-dock-item ${item.id === activeId ? "is-active" : ""} ${
+                    item.isSecondary ? "has-secondary-route" : ""
+                  }"
                   data-fly-nav-tab="${esc(item.id)}"
                   data-testid="${esc(item.testId)}"
                 >
@@ -3194,19 +3197,17 @@ export class FlyApp {
               `
               )
               .join("")}
-            <button
-              type="button"
-              class="fly-dock-item"
-              data-fly-toggle-more
-              data-testid="fly-tab-more"
-              aria-expanded="false"
-              aria-label="${esc(tx("More"))}"
-            >
-              <span class="fly-dock-icon">${icons.moreHorizontal(22)}</span>
-              <span class="fly-dock-label">${esc(tx("More"))}</span>
-            </button>
           </div>
           <span class="fly-dock-edge is-right" aria-hidden="true">${icons.chevronRight(13)}</span>
+          <button
+            type="button"
+            class="fly-more-edge-btn"
+            data-fly-toggle-more
+            data-testid="fly-tab-more"
+            aria-expanded="false"
+            title="${esc(tx("More"))}"
+            aria-label="${esc(tx("More"))}"
+          >${icons.moreVertical(20)}</button>
         </nav>
         <div
           class="fly-more-drawer-overlay"
@@ -3233,6 +3234,15 @@ export class FlyApp {
               </button>
             </div>
             <div class="fly-more-grid">
+              <button
+                type="button"
+                class="fly-more-tile"
+                data-fly-more-route="settings"
+                data-testid="fly-more-settings"
+              >
+                <span class="fly-more-tile-icon">${icons.slidersVertical(24)}</span>
+                <span class="fly-more-tile-label">${esc(tx("Settings"))}</span>
+              </button>
               <button
                 type="button"
                 class="fly-more-tile"
@@ -3502,16 +3512,23 @@ export class FlyApp {
       this.unifiedStatus?.myCallsign ||
       tx("Pilot");
 
-    const hasEvent = isRace
-      ? Boolean(this.raceEventInfo?.hasRace ?? this.unifiedStatus?.hasActiveEvent)
-      : Boolean(this.pracEventInfo?.hasSession ?? this.unifiedStatus?.hasActiveEvent);
-
+    const unifiedHasLive = Boolean(
+      this.unifiedStatus?.hasActiveEvent && (!uEv || (uEv.active && !uEv.paused && !uEv.completed))
+    );
     const isLive = isRace
-      ? Boolean(this.raceEventInfo?.raceLive ?? uEv?.active)
-      : Boolean(this.pracEventInfo?.running ?? uEv?.active);
+      ? Boolean(this.raceEventInfo ? this.raceEventInfo.raceLive : uEv?.active ?? unifiedHasLive)
+      : Boolean(this.pracEventInfo ? this.pracEventInfo.running : uEv?.active ?? unifiedHasLive);
     const isPaused = isRace
-      ? Boolean(this.raceEventInfo?.racePaused ?? uEv?.paused)
-      : Boolean(this.pracEventInfo?.paused ?? uEv?.paused);
+      ? Boolean(this.raceEventInfo ? this.raceEventInfo.racePaused : uEv?.paused)
+      : Boolean(this.pracEventInfo ? this.pracEventInfo.paused : uEv?.paused);
+
+    // Pilots can only join an event that is actively running right now — if all events are paused,
+    // stopped, unstarted, or completed, show "No active event" and wait for the Director to start one.
+    const rawHas = isRace
+      ? Boolean(this.raceEventInfo?.hasRace ?? unifiedHasLive)
+      : Boolean(this.pracEventInfo?.hasSession ?? unifiedHasLive);
+    const hasEvent =
+      (this.unifiedStatus ? unifiedHasLive : true) && rawHas && isLive && !isPaused;
 
     const eventName = !hasEvent
       ? tx("No active event")

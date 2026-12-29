@@ -43,6 +43,9 @@ class FakeFlyClient extends FlyBffClient {
   public fakeSelfClaimAllowed = true;
   public myCallsign = "OneEye";
   public opMode: "practice" | "race" = "practice";
+  public hasActiveEvent = true;
+  public pracRunning = true;
+  public pracPaused = false;
   public uidBound = false;
   public ready = false;
   public band = 1;
@@ -126,7 +129,7 @@ class FakeFlyClient extends FlyBffClient {
         opMode: this.opMode,
         uidBound: this.uidBound,
         hasElrs: true,
-        hasActiveEvent: true,
+        hasActiveEvent: this.hasActiveEvent,
         authEnabled: this.fakeAuthEnabled,
         selfClaimLocked: this.fakeAuthEnabled || !this.fakeSelfClaimAllowed,
         mySlot: this.uidBound ? 1 : 0,
@@ -186,8 +189,8 @@ class FakeFlyClient extends FlyBffClient {
           page: 0x15,
           ackSeq: 1,
           hasSession: true,
-          running: true,
-          paused: false,
+          running: this.pracRunning,
+          paused: this.pracPaused,
           uidBound: true,
           pilotCount: 2,
           packNum: 1,
@@ -1095,8 +1098,11 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(Math.round(track.scrollLeft)).toBe(0);
 
-      // Compact item spacing check: items sit closer together (>= 54px) alongside the trailing More (`...`) button.
-      expect(track.querySelector("[data-testid='fly-tab-more']")).toBeTruthy();
+      // Compact item spacing check: zero dedicated "More" tab in the track — vertical 3-dots trigger sits along the right edge of the dock.
+      expect(track.querySelector("[data-testid='fly-tab-more']")).toBeNull();
+      const moreEdgeBtn = dock.querySelector<HTMLButtonElement>("[data-testid='fly-tab-more']")!;
+      expect(moreEdgeBtn).toBeTruthy();
+      expect(moreEdgeBtn.textContent?.trim()).toBe("");
       track.querySelectorAll<HTMLElement>(".fly-dock-item").forEach((btn) => {
         expect(btn.offsetWidth).toBeGreaterThanOrEqual(54);
         expect(btn.offsetWidth).toBeLessThanOrEqual(96);
@@ -1277,14 +1283,25 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(phononCalls.map((c) => c.text)).toEqual(["Announcer off", "Announcer on"]);
 
-      // 3b. Open the bottom navbar "More" (`...`) drawer -> switch Theme, verify Language pill, and open About page!
+      // 3b. Open the right-edge vertical 3-dots (`⋮`) More drawer -> verify zero dedicated "More" tab in the track,
+      //     switch Theme, verify Language pill, open About page, and verify the last navigation slot morphs to About!
+      const dockTrack = root.querySelector<HTMLElement>("[data-fly-dock-scroll-track]")!;
+      expect(dockTrack.querySelector("[data-testid='fly-tab-more']")).toBeNull();
+      expect(
+        Array.from(dockTrack.querySelectorAll<HTMLElement>(".fly-dock-item")).map((el) =>
+          el.textContent?.trim()
+        )
+      ).toEqual(["My Practice", "Channels", "Laps", "Profile", "Settings"]);
+
       const moreBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-more']")!;
       expect(moreBtn).toBeTruthy();
+      expect(moreBtn.textContent?.trim()).toBe("");
       const moreDrawer = root.querySelector<HTMLElement>("[data-testid='fly-more-drawer']")!;
       expect(moreDrawer.hidden).toBe(true);
       moreBtn.click();
       await flushMicrotasks();
       expect(moreDrawer.hidden).toBe(false);
+      expect(moreDrawer.querySelector("[data-testid='fly-more-settings']")).toBeTruthy();
       expect(moreDrawer.querySelector("[data-testid='fly-more-theme-light']")).toBeTruthy();
       expect(moreDrawer.querySelector("[data-open-locale-pill]")).toBeTruthy();
 
@@ -1293,6 +1310,20 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(moreDrawer.hidden).toBe(true);
       expect(root.querySelector("[data-testid='fly-about-page']")).toBeTruthy();
+
+      // Last slot in the bottom navigation morphs from "Settings" to "About" when About is selected!
+      const morphedTrack = root.querySelector<HTMLElement>("[data-fly-dock-scroll-track]")!;
+      expect(
+        Array.from(morphedTrack.querySelectorAll<HTMLElement>(".fly-dock-item")).map((el) =>
+          el.textContent?.trim()
+        )
+      ).toEqual(["My Practice", "Channels", "Laps", "Profile", "About"]);
+      const aboutLastSlot = morphedTrack.querySelector<HTMLButtonElement>(
+        "[data-testid='fly-tab-about']"
+      )!;
+      expect(aboutLastSlot.classList.contains("is-active")).toBe(true);
+      expect(aboutLastSlot.classList.contains("has-secondary-route")).toBe(true);
+
       expect(
         root.querySelector("[data-testid='fly-about-frontend-version']")?.textContent?.trim()
       ).toBeTruthy();
@@ -1308,6 +1339,17 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(
         root.querySelector("[data-testid='fly-about-license-title']")?.textContent?.trim()
       ).toBe("Fair Source License, version 0.9");
+
+      // Selecting a primary tab restores "Settings" as the last slot in the bottom navigation!
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-practice']")!.click();
+      await flushMicrotasks();
+      expect(
+        Array.from(
+          root
+            .querySelector<HTMLElement>("[data-fly-dock-scroll-track]")!
+            .querySelectorAll<HTMLElement>(".fly-dock-item")
+        ).map((el) => el.textContent?.trim())
+      ).toEqual(["My Practice", "Channels", "Laps", "Profile", "Settings"]);
 
       // 4. Verify Lua-matched spoken lap time formatting (whole number then fractional number, no "point"/"dot",
       //    and no hyphen before `one..nine` so Phonon SentencePiece never splits `-eight` into `- | e | ight`)
@@ -1522,6 +1564,55 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(localStorage.getItem("slaprf.fly.last_target.v1")).toBeNull();
       expect(root.querySelector("[data-testid='fly-signin-card']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
+    } finally {
+      app.destroy();
+    }
+  });
+
+  it("shows No active event on Step 3 when all sessions are paused or stopped, and enables Join once an event starts", async () => {
+    const root = getTestRoot();
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = true;
+    client.hasActiveEvent = false;
+    client.pracRunning = false;
+    client.pracPaused = true;
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      // Step 2: Confirm pilot profile
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      // Step 3: Paused practice must NOT offer Join practice or show Paused — it must wait on "No active event"!
+      const joinCard = root.querySelector<HTMLElement>("[data-testid='fly-join-event-card']")!;
+      expect(joinCard).toBeTruthy();
+      expect(joinCard.textContent).toContain("No active event");
+      expect(joinCard.textContent).toContain("Wait for the Director to start a race or practice.");
+      expect(root.querySelector("[data-testid='fly-join-event-btn']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-refresh-event-btn']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-status-pill']")?.textContent?.trim()).toBe(
+        "No event"
+      );
+
+      // Director resumes/starts Practice -> Refresh reveals "Join practice" immediately!
+      client.hasActiveEvent = true;
+      client.pracRunning = true;
+      client.pracPaused = false;
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-refresh-event-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      expect(root.querySelector("[data-testid='fly-join-event-card']")?.textContent).toContain(
+        "Open Practice"
+      );
+      expect(
+        root.querySelector<HTMLButtonElement>("[data-testid='fly-join-event-btn']")?.textContent?.trim()
+      ).toBe("Join practice");
     } finally {
       app.destroy();
     }

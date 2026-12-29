@@ -6783,6 +6783,14 @@ func (s *Server) encodePagePracPilotEventInfo(mySlot int, ackSeq uint8) [RadioDi
 	eng := s.activeEngine()
 	pm := eng.PracticeSnapshot()
 	sess := radioBFFDisplayPractice(&pm)
+	if sess == nil || !sess.Active || sess.Paused {
+		for i := range pm.Sessions {
+			if pm.Sessions[i].Active && !pm.Sessions[i].Paused {
+				sess = &pm.Sessions[i]
+				break
+			}
+		}
+	}
 
 	var flags uint8
 	if mySlot > 0 {
@@ -6832,6 +6840,34 @@ func (s *Server) encodePageRacePilotEventInfo(mySlot int, ackSeq uint8) [RadioDi
 
 	eng := s.activeEngine()
 	rs := eng.RaceSnapshot()
+	isRaceLive := func(item *domain.RaceTournamentState) bool {
+		if item == nil {
+			return false
+		}
+		done := item.IsComplete || item.Lifecycle == domain.LifecycleCompleted || item.Lifecycle == domain.LifecycleScrapped
+		paused := !done && (item.EmergencyStopped || item.Lifecycle == domain.LifecyclePaused || isRaceActiveStagePaused(item))
+		if done || paused {
+			return false
+		}
+		if item.Lifecycle == domain.LifecycleActive {
+			return true
+		}
+		for _, h := range item.Heats {
+			if h.State == domain.HeatCountdown || h.State == domain.HeatRunning {
+				return true
+			}
+		}
+		return false
+	}
+	if !isRaceLive(&rs) {
+		races, _ := s.orderedDirectorRaces()
+		for _, item := range races {
+			if isRaceLive(&item) {
+				rs = item
+				break
+			}
+		}
+	}
 
 	var flags uint8
 	if mySlot > 0 {
@@ -6844,10 +6880,11 @@ func (s *Server) encodePageRacePilotEventInfo(mySlot int, ackSeq uint8) [RadioDi
 	if hasRace {
 		flags |= 1 << 0 // Bit 0: Active/selected race exists
 	}
-	if rs.Lifecycle == domain.LifecycleActive && !rs.EmergencyStopped {
+	racePaused := rs.Lifecycle == domain.LifecyclePaused || rs.EmergencyStopped || isRaceActiveStagePaused(&rs)
+	if isRaceLive(&rs) {
 		flags |= 1 << 1 // Bit 1: Race live
 	}
-	if rs.Lifecycle == domain.LifecyclePaused || rs.EmergencyStopped {
+	if racePaused {
 		flags |= 1 << 2 // Bit 2: Race paused
 	}
 	for _, stg := range rs.Stages {
@@ -10351,106 +10388,113 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 		return pkt
 	}
 
-	// Pilot mode: return the single active event on the server (Race or Practice).
-	// Prefer whichever event is actually LIVE (active) over a PAUSED/inactive event,
-	// even if OperatingMode has not been toggled yet (e.g., Practice was paused and a Race was started).
+	// Pilot mode: return the single actively running event on the server (Race or Practice).
+	// Paused, unstarted, stopped, or completed events are NOT joinable by pilots — pilots wait
+	// on "No active event" until a Director starts or resumes an event.
 	var activeRow *uRow
-	rs := eng.RaceSnapshot()
-	if rs.Lifecycle != domain.LifecycleActive {
-		// Check if another race in the event list is actively live.
-		races, _ := s.orderedDirectorRaces()
-		for _, item := range races {
-			if item.Lifecycle == domain.LifecycleActive && !item.IsComplete && !item.EmergencyStopped {
-				rs = item
+	var liveRace *domain.RaceTournamentState
+	if anyActiveRaceID != "" {
+		for i := range racesAll {
+			if racesAll[i].RaceID == anyActiveRaceID {
+				liveRace = &racesAll[i]
 				break
 			}
 		}
+		if liveRace == nil {
+			snap := eng.RaceSnapshot()
+			if snap.RaceID == anyActiveRaceID {
+				liveRace = &snap
+			}
+		}
 	}
-	pm := eng.PracticeSnapshot()
-	pracSess := radioBFFDisplayPractice(&pm)
-	hasRace := (rs.Lifecycle == domain.LifecycleActive || rs.Lifecycle == domain.LifecyclePaused || rs.Generated || len(rs.Heats) > 0)
-	hasPrac := pracSess != nil && (pracSess.Active || pracSess.Paused || pracSess.SessionID != "")
+	var livePrac *domain.PracticeSession
+	if anyActivePracID != "" {
+		for i := range pracsAll {
+			if pracsAll[i].SessionID == anyActivePracID {
+				livePrac = &pracsAll[i]
+				break
+			}
+		}
+		if livePrac == nil {
+			pm := eng.PracticeSnapshot()
+			for i := range pm.Sessions {
+				if pm.Sessions[i].SessionID == anyActivePracID {
+					livePrac = &pm.Sessions[i]
+					break
+				}
+			}
+		}
+	}
 
-	buildRaceRow := func() uRow {
-		done := rs.IsComplete || rs.Lifecycle == domain.LifecycleCompleted || rs.Lifecycle == domain.LifecycleScrapped
-		paused := !done && (rs.EmergencyStopped || rs.Lifecycle == domain.LifecyclePaused)
-		live := !done && !paused && rs.Lifecycle == domain.LifecycleActive
+	var raceRowPtr, pracRowPtr *uRow
+	if liveRace != nil {
 		checkedIn := 0
-		for _, ep := range rs.Roster {
+		for _, ep := range liveRace.Roster {
 			if ep.CheckedIn {
 				checkedIn++
 			}
 		}
 		if checkedIn == 0 {
-			checkedIn = len(rs.Roster)
+			checkedIn = len(liveRace.Roster)
 		}
-		nm := strings.TrimSpace(rs.Config.EventName)
+		nm := strings.TrimSpace(liveRace.Config.EventName)
 		if nm == "" {
 			nm = "Race Event"
 		}
-		return uRow{
+		r := uRow{
 			idx1:       1,
 			isPractice: false,
 			selected:   true,
-			active:     live,
-			paused:     paused,
-			done:       done,
-			generated:  rs.Generated || len(rs.Heats) > 0,
-			metric:     len(rs.Heats),
+			active:     true,
+			paused:     false,
+			done:       false,
+			generated:  liveRace.Generated || len(liveRace.Heats) > 0,
+			metric:     len(liveRace.Heats),
 			pilots:     checkedIn,
 			name:       nm,
 		}
+		raceRowPtr = &r
 	}
-	buildPracRow := func() uRow {
+	if livePrac != nil {
 		validLaps := 0
-		for _, lp := range pracSess.Laps {
+		for _, lp := range livePrac.Laps {
 			if !lp.Invalidated {
 				validLaps++
 			}
 		}
-		nm := strings.TrimSpace(pracSess.Name)
+		nm := strings.TrimSpace(livePrac.Name)
 		if nm == "" {
 			nm = "Practice"
 		}
-		return uRow{
+		p := uRow{
 			idx1:       1,
 			isPractice: true,
 			selected:   true,
-			active:     pracSess.Active && !pracSess.Paused,
-			paused:     pracSess.Paused,
+			active:     true,
+			paused:     false,
 			done:       false,
-			generated:  pracSess.Active,
+			generated:  true,
 			metric:     validLaps,
-			pilots:     len(pracSess.Pilots),
+			pilots:     len(livePrac.Pilots),
 			name:       nm,
 		}
-	}
-
-	var raceRowPtr, pracRowPtr *uRow
-	if hasRace {
-		r := buildRaceRow()
-		raceRowPtr = &r
-	}
-	if hasPrac {
-		p := buildPracRow()
 		pracRowPtr = &p
 	}
 
-	raceLive := raceRowPtr != nil && raceRowPtr.active
-	pracLive := pracRowPtr != nil && pracRowPtr.active
-
-	if raceLive && !pracLive {
+	if raceRowPtr != nil && pracRowPtr == nil {
 		activeRow = raceRowPtr
-	} else if pracLive && !raceLive {
+		flags |= 0x02 // opModeRace matches the live race
+	} else if pracRowPtr != nil && raceRowPtr == nil {
 		activeRow = pracRowPtr
-	} else if opRace && raceRowPtr != nil {
-		activeRow = raceRowPtr
-	} else if !opRace && pracRowPtr != nil {
-		activeRow = pracRowPtr
-	} else if raceRowPtr != nil {
-		activeRow = raceRowPtr
-	} else if pracRowPtr != nil {
-		activeRow = pracRowPtr
+		flags &^= 0x02 // opModeRace=false matches the live practice
+	} else if raceRowPtr != nil && pracRowPtr != nil {
+		if opRace {
+			activeRow = raceRowPtr
+			flags |= 0x02
+		} else {
+			activeRow = pracRowPtr
+			flags &^= 0x02
+		}
 	}
 
 	if activeRow != nil {

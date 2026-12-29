@@ -855,6 +855,126 @@ func TestRadioBFFStrictAuthLocksPilotIdentityToAssignedELRSUID(t *testing.T) {
 	}
 }
 
+func TestRadioBFFUnifiedEventsRequiresLiveUnpausedEventForPilots(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	srv := api.NewServer(simEng, sim, laprf.NewServer(simEng), simEng)
+	h := srv.Handler()
+
+	const pilotUID = "44F381E29B0D"
+	const dirUID = "122233445501"
+
+	_ = reqJSON(t, h, http.MethodPatch, "/v1/radio-link/config", map[string]any{
+		"enabled":             true,
+		"allowPilotSelfClaim": true,
+	})
+	st0 := decodeState(t, reqJSON(t, h, http.MethodGet, "/v1/state", nil))
+	bindUID := func(slot int, uidHex string) {
+		p := st0.Pilots[slot-1]
+		res := reqJSON(t, h, http.MethodPut, "/v1/pilots/"+string(rune('0'+slot)), map[string]any{
+			"callsign":       p.Callsign,
+			"enabled":        true,
+			"band":           p.Band,
+			"channel":        p.Channel,
+			"enterThreshold": p.EnterThreshold,
+			"exitThreshold":  p.ExitThreshold,
+			"elrsRadioUid":   uidHex,
+		})
+		if res.Code != http.StatusOK {
+			t.Fatalf("bind UID on pilot %d failed: %d %s", slot, res.Code, res.Body.String())
+		}
+	}
+	bindUID(1, "12:22:33:44:55:01")
+	bindUID(2, "44:F3:81:E2:9B:0D")
+	_ = reqJSON(t, h, http.MethodPut, "/v1/radio-link/roles", map[string]any{
+		"globalDirectorSlots": []int{1},
+	})
+
+	// 1. Pause the default boot practice session and create an unstarted Practice session ->
+	//    all events on the server are now paused/unstarted, so Pilot sees hasActiveEvent=false (0x10 bit clear, total=0),
+	//    while Director still sees the practice sessions so they can start or resume one!
+	_ = reqJSON(t, h, http.MethodPost, "/v1/practice/sessions/current:pause", map[string]any{})
+	_ = reqJSON(t, h, http.MethodPost, "/v1/practice/sessions", map[string]any{"name": "Evening Practice"})
+	pUnstarted := radioPostPollBinary(t, h, pilotUID, 0x1C, 0x80)
+	if (pUnstarted[2]&0x10) != 0 || pUnstarted[7] != 0 {
+		t.Fatalf("expected paused+unstarted practices to report hasActiveEvent=0 & total=0 for pilot, got flags=0x%02X total=%d",
+			pUnstarted[2], pUnstarted[7])
+	}
+	dUnstarted := radioPostPollBinary(t, h, dirUID, 0x1C, 0x80)
+	if (dUnstarted[2]&0x01) == 0 || dUnstarted[7] == 0 {
+		t.Fatalf("expected director to still see paused/unstarted practices, got flags=0x%02X total=%d",
+			dUnstarted[2], dUnstarted[7])
+	}
+
+	// 2. Start the Practice session -> Pilot now sees hasActiveEvent=true (0x10 bit set, total=1, opModeRace=0).
+	_ = reqJSON(t, h, http.MethodPost, "/v1/practice/sessions/current:start", map[string]any{"preemptOngoing": true})
+	pLivePrac := radioPostPollBinary(t, h, pilotUID, 0x1C, 0x80)
+	if (pLivePrac[2]&0x10) == 0 || pLivePrac[7] != 1 || (pLivePrac[2]&0x02) != 0 {
+		t.Fatalf("expected live practice to report hasActiveEvent=1, total=1, opModeRace=0, got flags=0x%02X total=%d",
+			pLivePrac[2], pLivePrac[7])
+	}
+
+	// 3. Pause the Practice session -> Pilot immediately sees hasActiveEvent=false ("No active event")!
+	_ = reqJSON(t, h, http.MethodPost, "/v1/practice/sessions/current:pause", map[string]any{})
+	pPausedPrac := radioPostPollBinary(t, h, pilotUID, 0x1C, 0x80)
+	if (pPausedPrac[2]&0x10) != 0 || pPausedPrac[7] != 0 {
+		t.Fatalf("expected paused practice to report hasActiveEvent=0 & total=0 for pilot, got flags=0x%02X total=%d",
+			pPausedPrac[2], pPausedPrac[7])
+	}
+
+	// 4. Create, generate, start, and pause a Race -> while live, Pilot sees hasActiveEvent=true & opModeRace=1;
+	//    once paused (so both Practice and Race are paused), Pilot immediately sees hasActiveEvent=false!
+	raceRec := reqJSON(t, h, http.MethodPost, "/v1/race/sessions", map[string]any{
+		"name": "Friday Night Bracket",
+	})
+	var created struct {
+		RaceState struct {
+			RaceID string `json:"raceId"`
+		} `json:"raceState"`
+	}
+	_ = json.Unmarshal(raceRec.Body.Bytes(), &created)
+	raceID := created.RaceState.RaceID
+	if raceID == "" {
+		t.Fatalf("expected created raceId")
+	}
+	for slot := 1; slot <= 4; slot++ {
+		_ = reqJSON(t, h, http.MethodPatch, "/v1/race/sessions/"+raceID+"/pilots/"+itoaTest(slot), map[string]any{
+			"checkedIn":  true,
+			"attendance": "active",
+		})
+	}
+	cfgRaceRec := reqJSON(t, h, http.MethodPut, "/v1/race/sessions/"+raceID+"/config", map[string]any{
+		"generate": true,
+		"config": map[string]any{
+			"eventName":     "Friday Night Bracket",
+			"structure":     "single_stage",
+			"mainFormat":    "double_elimination",
+			"pilotsPerHeat": 4,
+			"targetLaps":    3,
+			"timeLimitSec":  120,
+		},
+	})
+	if cfgRaceRec.Code != http.StatusOK {
+		t.Fatalf("PUT /v1/race/sessions/%s/config = %d: %s", raceID, cfgRaceRec.Code, cfgRaceRec.Body.String())
+	}
+	startRec := reqJSON(t, h, http.MethodPost, "/v1/race/sessions/"+raceID+":start", map[string]any{"preemptOngoing": true})
+	if startRec.Code != http.StatusOK {
+		t.Fatalf("POST /v1/race/sessions/%s:start = %d: %s", raceID, startRec.Code, startRec.Body.String())
+	}
+	pLiveRace := radioPostPollBinary(t, h, pilotUID, 0x1C, 0x80)
+	if (pLiveRace[2]&0x10) == 0 || pLiveRace[7] != 1 || (pLiveRace[2]&0x02) == 0 {
+		t.Fatalf("expected live race to report hasActiveEvent=1, total=1, opModeRace=1, got flags=0x%02X total=%d",
+			pLiveRace[2], pLiveRace[7])
+	}
+
+	_ = reqJSON(t, h, http.MethodPost, "/v1/race/sessions/"+raceID+":pause", map[string]any{})
+	pPausedBoth := radioPostPollBinary(t, h, pilotUID, 0x1C, 0x80)
+	if (pPausedBoth[2]&0x10) != 0 || pPausedBoth[7] != 0 {
+		t.Fatalf("expected paused race + paused practice to report hasActiveEvent=0 & total=0 for pilot, got flags=0x%02X total=%d",
+			pPausedBoth[2], pPausedBoth[7])
+	}
+}
+
 func itoaTest(v int) string {
 	if v == 0 {
 		return "0"

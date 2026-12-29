@@ -97,11 +97,16 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 	}
 	_ = cfgRes.Body.Close()
 
-	// Create a Practice session so pilots can claim channels immediately.
+	// Create and start a Practice session so pilots see an active event on Step 3 and can claim channels immediately.
 	pracReq, _ := http.NewRequest(http.MethodPost, h.BaseURL+"/v1/practice/sessions", strings.NewReader(`{"name":"Trackside Practice"}`))
 	pracReq.Header.Set("Content-Type", "application/json")
 	if pracRes, pErr := http.DefaultClient.Do(pracReq); pErr == nil {
 		_ = pracRes.Body.Close()
+	}
+	startPracReq, _ := http.NewRequest(http.MethodPost, h.BaseURL+"/v1/practice/sessions/current:start", strings.NewReader(`{}`))
+	startPracReq.Header.Set("Content-Type", "application/json")
+	if startRes, sErr := http.DefaultClient.Do(startPracReq); sErr == nil {
+		_ = startRes.Body.Close()
 	}
 
 	if _, err := h.Page.Goto(h.BaseURL + "/#/radio-link"); err != nil {

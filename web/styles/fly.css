@@ -1467,6 +1467,8 @@ html[data-theme="light"] .fly-pill-paused {
   max-width: 404px;
   margin: 0 auto;
   z-index: 65;
+  display: flex;
+  align-items: stretch;
   border-radius: 18px;
   border: 1px solid #2b303b;
   border-top-color: #363c49;
@@ -1494,10 +1496,10 @@ html[data-theme="light"] .fly-bottom-dock {
 }
 
 .fly-dock-track {
+  flex: 1 1 0%;
+  min-width: 0;
   display: flex;
   align-items: stretch;
-  width: 100%;
-  max-width: 100%;
   box-sizing: border-box;
   overflow-x: auto;
   overflow-y: hidden;
@@ -1506,7 +1508,7 @@ html[data-theme="light"] .fly-bottom-dock {
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x;
   overscroll-behavior-x: contain;
-  padding: 4px 4px;
+  padding: 4px 0 4px 4px;
   gap: 0;
 }
 
@@ -1516,10 +1518,10 @@ html[data-theme="light"] .fly-bottom-dock {
 
 .fly-dock-item {
   position: relative;
-  flex: 1 0 64px;
-  min-width: 64px;
+  flex: 1 0 66px;
+  min-width: 66px;
   height: 50px;
-  padding: 4px 5px 3px;
+  padding: 4px 4px 3px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -1568,21 +1570,35 @@ html[data-theme="light"] .fly-bottom-dock {
   text-shadow: 0 0 0.35px currentColor;
 }
 
-.fly-more-edge-cue {
-  position: absolute;
-  top: 50%;
-  right: -2px;
-  transform: translateY(-50%);
-  width: 14px;
-  height: 18px;
+.fly-more-edge-btn {
+  position: relative;
+  z-index: 4;
+  flex: 0 0 22px;
+  width: 22px;
+  margin: 4px 3px 4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-2);
-  pointer-events: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.fly-dock-item[aria-expanded="true"] .fly-more-edge-cue {
+.fly-more-edge-btn:hover {
+  color: var(--text);
+}
+
+.fly-more-edge-btn svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+}
+
+.fly-more-edge-btn[aria-expanded="true"] {
   color: var(--accent);
 }
 
@@ -1808,7 +1824,7 @@ html[data-theme="light"] .fly-more-tile {
 }
 
 .fly-dock-edge.is-right {
-  right: 0;
+  right: 25px;
   padding-right: 3px;
   justify-content: flex-end;
   background: linear-gradient(270deg, #161920 48%, rgba(22, 25, 32, 0));
