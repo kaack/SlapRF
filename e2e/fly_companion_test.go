@@ -43,6 +43,15 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 	if _, err := phonePage.Goto(lanSrv.URL + "/fly/"); err != nil {
 		t.Fatalf("goto sandboxed /fly/ while disabled: %v", err)
 	}
+	// Verify SlapRF Fly boot loader (#slaprf-boot-loader) renders and transitions cleanly to .is-ready!
+	h.WaitUntil("phone boot loader finishes (.is-ready)", 6*time.Second, func() (bool, error) {
+		ready, err := phonePage.Evaluate(`() => {
+			const el = document.getElementById("slaprf-boot-loader");
+			return Boolean(el && el.classList.contains("is-ready"));
+		}`)
+		b, _ := ready.(bool)
+		return b && err == nil, nil
+	})
 	h.WaitUntil("phone shows Radio Link disabled card", 6*time.Second, func() (bool, error) {
 		vis, err := phonePage.Locator(`[data-testid="fly-disabled-card"]`).IsVisible()
 		return vis && err == nil, nil
@@ -241,9 +250,16 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		}
 		resumeBtn := phonePage.Locator(`[data-testid="fly-resume-btn"]`).First()
 		h.WaitUntil("phone Resuming session ready in "+locale, 6*time.Second, func() (bool, error) {
-			lang, _ := phonePage.Evaluate(`() => document.documentElement.getAttribute("lang")`)
+			ready, _ := phonePage.Evaluate(`() => {
+				const loader = document.getElementById("slaprf-boot-loader");
+				return (
+					document.documentElement.getAttribute("lang") === "` + locale + `" &&
+					Boolean(loader && loader.classList.contains("is-ready"))
+				);
+			}`)
 			vis, _ := resumeBtn.IsVisible()
-			return lang == locale && vis, nil
+			b, _ := ready.(bool)
+			return b && vis, nil
 		})
 		if locale == "en" {
 			if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
@@ -286,6 +302,22 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 	})
 	if err := lightBtn.Click(); err != nil {
 		t.Fatalf("click light theme: %v", err)
+	}
+	// Open the Settings language switcher popover and verify it stays open across > 1.2s of live BFF polls!
+	langPill := phonePage.Locator(`[data-open-locale-pill]`).First()
+	h.MustBeVisible(langPill, "Fly Settings language switcher pill")
+	if err := langPill.Click(); err != nil {
+		t.Fatalf("click Fly language switcher pill: %v", err)
+	}
+	langPopover := phonePage.Locator(`.custom-select-popover`).First()
+	h.MustBeVisible(langPopover, "Fly language switcher popover")
+	time.Sleep(1250 * time.Millisecond)
+	if stillVis, err := langPopover.IsVisible(); err != nil || !stillVis {
+		t.Fatalf("Fly language switcher popover disappeared during background BFF polling (err=%v)", err)
+	}
+	// Close the language popover before capturing Settings screenshot.
+	if err := langPill.Click(); err != nil {
+		t.Fatalf("close Fly language switcher pill: %v", err)
 	}
 	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
 		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-settings-light.png", h.TestDir)),

@@ -15,6 +15,7 @@ import {
   getSimSdStorage,
   isLinkDemoRoute,
   linkDemoRuntime,
+  normalizeSlaprfTargetUrl,
   resolveDefaultSlaprfAppUrl,
   resolveSimScriptsUrl,
   simFetch,
@@ -234,7 +235,7 @@ function loadInitialConfig() {
     if (raw) {
       hasSavedTabConfig = true;
       const p = JSON.parse(raw);
-      if (typeof p.targetUrl === "string") state.targetUrl = p.targetUrl;
+      if (typeof p.targetUrl === "string") state.targetUrl = normalizeSlaprfTargetUrl(p.targetUrl);
       if (typeof p.dualHandsets === "boolean") state.dualHandsets = p.dualHandsets;
       if (typeof p.stageMode === "boolean") state.stageMode = p.stageMode;
       if (typeof p.splitApp === "boolean") state.splitApp = p.splitApp;
@@ -247,7 +248,7 @@ function loadInitialConfig() {
 
   const q = new URLSearchParams(window.location.search);
   if (q.has("theme")) setTheme(q.get("theme"));
-  if (q.has("target")) state.targetUrl = q.get("target") || "";
+  if (q.has("target")) state.targetUrl = normalizeSlaprfTargetUrl(q.get("target") || "");
   if (q.has("stage")) state.stageMode = q.get("stage") === "1" || q.get("stage") === "true";
   if (q.has("clean")) state.hideTopBarInStage = q.get("clean") === "1" || q.get("clean") === "true";
   if (q.has("dual")) state.dualHandsets = q.get("dual") !== "0" && q.get("dual") !== "false";
@@ -600,7 +601,7 @@ function syncLinkEnginePillDom() {
 }
 
 function effectiveSlaprfUrl() {
-  return (state.targetUrl || state.defaultTargetUrl || "http://127.0.0.1:8090").replace(/\/+$/, "");
+  return (normalizeSlaprfTargetUrl(state.targetUrl) || state.defaultTargetUrl || "http://127.0.0.1:8090").replace(/\/+$/, "");
 }
 
 function renderHandsetCard(slot) {
@@ -1174,7 +1175,7 @@ function bootSlot(slotId) {
     paused: state.paused,
     fluidCssSize: slot.formFactor === "tx16s_color" || slot.formFactor === "boxer_mono",
     minBackingScale: 3,
-    getTargetHeader: () => state.targetUrl.trim(),
+    getTargetHeader: () => normalizeSlaprfTargetUrl(state.targetUrl),
     getModules: () => state.modules,
     onStatsChanged: (st) => updateStatsDom(slotId, st),
     onHitboxesChanged: (hbs) => updateHitboxesDom(slotId, hbs),
@@ -1985,8 +1986,9 @@ document.addEventListener("change", (ev) => {
     void setLinkLocale(val).then(() => renderStudio());
     return;
   }
-  if (t.matches("[data-testid='etx-target-input']")) {
-    state.targetUrl = t.value.trim();
+  if (t.matches("[data-testid='etx-target-input']") && t instanceof HTMLInputElement) {
+    state.targetUrl = normalizeSlaprfTargetUrl(t.value);
+    t.value = state.targetUrl;
     saveConfig();
     renderStudio();
     return;

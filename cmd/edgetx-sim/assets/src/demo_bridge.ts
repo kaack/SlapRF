@@ -81,6 +81,37 @@ export function resolveDefaultSlaprfAppUrl(): string {
   return `${origin}${prefix}`;
 }
 
+export function normalizeSlaprfTargetUrl(raw: string): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed || trimmed.toLowerCase() === "auto") return "";
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  try {
+    const u = new URL(withScheme);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    if (!u.hostname) return "";
+    if (u.protocol === "http:" && !u.port) {
+      u.port = "8090";
+    }
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return "";
+  }
+}
+
+function isNonLoopbackHttpTarget(baseUrl: string): { match: boolean; port: string } {
+  try {
+    const u = new URL(baseUrl);
+    if (u.protocol !== "http:") return { match: false, port: "8090" };
+    const h = u.hostname.toLowerCase();
+    if (h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1") {
+      return { match: false, port: u.port || "8090" };
+    }
+    return { match: true, port: u.port || "8090" };
+  } catch {
+    return { match: false, port: "8090" };
+  }
+}
+
 export function getSimConfigStorage(): Storage {
   if (isLinkDemoRoute() && typeof window !== "undefined" && window.sessionStorage) {
     return window.sessionStorage;
@@ -476,6 +507,28 @@ class LinkDemoRuntime {
           this.setMode("native_server");
           return "native";
         }
+        if (res.status === 401 || res.status === 403) {
+          const rCtrl = new AbortController();
+          const rt = window.setTimeout(() => rCtrl.abort(), 1600);
+          const rRes = await window.fetch("/v1/radio/frame?p=0x1c&o=128", {
+            method: "GET",
+            headers: { Accept: "application/octet-stream" },
+            cache: "no-store",
+            signal: rCtrl.signal,
+          });
+          window.clearTimeout(rt);
+          if (rRes.status === 401) {
+            this.setMode("native_server");
+            return "native";
+          }
+          if (rRes.ok) {
+            const buf = new Uint8Array(await rRes.arrayBuffer());
+            if (buf.length >= 4 && buf[0] === 0x53) {
+              this.setMode("native_server");
+              return "native";
+            }
+          }
+        }
       } catch {
         // Static host (GitHub Pages / -browser mode)
       }
@@ -625,9 +678,41 @@ class LinkDemoRuntime {
     }
 
     // Explicit cross-origin target override (e.g. pointing `/link` at a LAN SlapRF server)
-    const explicitTarget = (headers["X-EdgeTX-Target"] || headers["x-edgetx-target"] || "").trim().replace(/\/+$/, "");
+    const rawTarget = (headers["X-EdgeTX-Target"] || headers["x-edgetx-target"] || "").trim();
+    const explicitTarget = normalizeSlaprfTargetUrl(rawTarget);
     if (isLinkDemoRoute() && explicitTarget && explicitTarget !== window.location.origin) {
-      return window.fetch(`${explicitTarget}${url}`, init);
+      const forwardHeaders: Record<string, string> = {};
+      for (const [k, v] of Object.entries(headers)) {
+        if (k.toLowerCase() !== "x-edgetx-target") {
+          forwardHeaders[k] = v;
+        }
+      }
+      const forwardInit: RequestInit = { ...init, headers: forwardHeaders };
+      try {
+        const resp = await window.fetch(`${explicitTarget}${url}`, forwardInit);
+        if (resp.ok && url.startsWith("/v1/radio")) {
+          this.setMode("native_server");
+        }
+        return resp;
+      } catch (err) {
+        // When `/link` runs on HTTPS (e.g. https://slaprf.link) on the same computer as SlapRF Portable
+        // and the user enters their machine's LAN IP (http://192.168.x.x:8090), browsers block Mixed Content
+        // on LAN HTTP IPs while allowing W3C Potentially Trustworthy loopback (`http://127.0.0.1:<port>`).
+        const lanCheck = isNonLoopbackHttpTarget(explicitTarget);
+        if (
+          typeof window !== "undefined" &&
+          window.location.protocol === "https:" &&
+          lanCheck.match &&
+          url.startsWith("/v1/radio")
+        ) {
+          const loResp = await window.fetch(`http://127.0.0.1:${lanCheck.port}${url}`, forwardInit);
+          if (loResp.ok) {
+            this.setMode("native_server");
+          }
+          return loResp;
+        }
+        throw err;
+      }
     }
 
     const backend = await this.detectBackendMode();

@@ -65,10 +65,21 @@ function getSelectPopoverContainer(el: Element): HTMLElement {
   return document.body;
 }
 
+function resolveAnchorForSelect(sel: HTMLSelectElement): HTMLElement {
+  const pillBtn = sel
+    .closest(".sidebar-lang-pill-wrap")
+    ?.querySelector<HTMLElement>("[data-open-locale-pill]");
+  if (pillBtn) return pillBtn;
+  const state = upgradedSelects.get(sel);
+  return state ? state.trigger : sel;
+}
+
 function findMatchingLiveSelect(key: string): HTMLSelectElement | null {
   if (!key || typeof document === "undefined") return null;
   const searchRoot: ParentNode = activeRoot ?? document;
-  const all = searchRoot.querySelectorAll<HTMLSelectElement>("select.input");
+  const all = searchRoot.querySelectorAll<HTMLSelectElement>(
+    "select.input, select.sidebar-lang-select, select[data-locale-select]"
+  );
   for (const sel of Array.from(all)) {
     if (sel.isConnected && computeSelectIdentityKey(sel) === key) {
       return sel;
@@ -157,9 +168,11 @@ function targetMatchesSelectOrTrigger(
   if (t instanceof Element) {
     const wrappingLabel = anchorEl.closest("label");
     if (wrappingLabel && wrappingLabel.contains(t)) return true;
-    const clickedWrap = t.closest<HTMLElement>(".custom-select-wrap");
+    const clickedWrap = t.closest<HTMLElement>(".custom-select-wrap, .sidebar-lang-pill-wrap");
     if (clickedWrap) {
-      const innerSel = clickedWrap.querySelector<HTMLSelectElement>("select.input");
+      const innerSel = clickedWrap.querySelector<HTMLSelectElement>(
+        "select.input, select.sidebar-lang-select, select[data-locale-select]"
+      );
       if (innerSel) {
         if (innerSel === selectEl) return true;
         if (identityKey && computeSelectIdentityKey(innerSel) === identityKey) return true;
@@ -366,9 +379,8 @@ export function openCustomSelect(
     if (!curSel.isConnected) {
       const replacement = activeSelectKey ? findMatchingLiveSelect(activeSelectKey) : null;
       if (replacement) {
-        const repState = upgradedSelects.get(replacement);
         activeSelect = replacement;
-        activeAnchor = repState ? repState.trigger : replacement;
+        activeAnchor = resolveAnchorForSelect(replacement);
         activeSelect.classList.add("is-custom-open");
         activeAnchor.classList.add("is-custom-select-open");
         activeAnchor.setAttribute("aria-expanded", "true");
@@ -519,9 +531,8 @@ function reconcileOpenSelectAfterMutation(): void {
   if (activeSelectKey) {
     const replacement = findMatchingLiveSelect(activeSelectKey);
     if (replacement) {
-      const repState = upgradedSelects.get(replacement);
       activeSelect = replacement;
-      activeAnchor = repState ? repState.trigger : replacement;
+      activeAnchor = resolveAnchorForSelect(replacement);
       activeSelect.classList.add("is-custom-open");
       activeAnchor.classList.add("is-custom-select-open");
       activeAnchor.setAttribute("aria-expanded", "true");

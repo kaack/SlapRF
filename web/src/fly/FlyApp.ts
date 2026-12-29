@@ -297,6 +297,7 @@ export class FlyApp {
 
   private shellBuilt = false;
   private lastBodyKey = "";
+  private lastBodyHtml = "";
   private lastRibbonKey = "";
   private lastRibbonAutoScrollKey = "";
   private ribbonDrag: {
@@ -325,8 +326,12 @@ export class FlyApp {
     this.initNavigationStack(false);
     this.bindRootEvents();
     this.bindPopStateHandler();
-    this.unsubTheme = subscribeAppTheme(() => this.render());
+    this.unsubTheme = subscribeAppTheme(() => {
+      this.lastBodyHtml = "";
+      this.render();
+    });
     this.unsubLocale = subscribeLocale(() => {
+      this.lastBodyHtml = "";
       this.lastRibbonKey = "";
       this.lastRibbonAutoScrollKey = "";
       this.render();
@@ -2817,8 +2822,9 @@ export class FlyApp {
         else nextBodyHtml = this.renderRaceMainTab();
       }
 
-      if (!typingInField || this.lastBodyKey !== screenKey) {
+      if (this.lastBodyKey !== screenKey || (!typingInField && this.lastBodyHtml !== nextBodyHtml)) {
         this.lastBodyKey = screenKey;
+        this.lastBodyHtml = nextBodyHtml;
         bodyEl.innerHTML = nextBodyHtml;
         scanCustomSelects(bodyEl);
         syncLocaleSelectsInRoot(bodyEl);

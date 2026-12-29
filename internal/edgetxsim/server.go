@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -29,10 +30,40 @@ type Config struct {
 	BackpackWebDir string
 }
 
+// NormalizeTargetURL normalizes a user-supplied SlapRF target (`192.168.1.26`, `192.168.1.26:8090`,
+// or `http://192.168.1.26:8090/`) into a canonical `http(s)://host[:port]` base URL, defaulting bare
+// HTTP hosts without an explicit port to `:8090`.
+func NormalizeTargetURL(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || strings.EqualFold(s, "auto") {
+		return ""
+	}
+	hadScheme := strings.HasPrefix(strings.ToLower(s), "http://") || strings.HasPrefix(strings.ToLower(s), "https://")
+	if !hadScheme {
+		s = "http://" + s
+	}
+	parsed, err := url.Parse(s)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return ""
+	}
+	hostOnly := parsed.Hostname()
+	if hostOnly == "" {
+		return ""
+	}
+	if parsed.Port() == "" && parsed.Scheme == "http" {
+		parsed.Host = net.JoinHostPort(hostOnly, "8090")
+	}
+	return parsed.Scheme + "://" + parsed.Host
+}
+
 // NewHandler creates the EdgeTX Lua 5.2 Studio HTTP handler, serving /api/scripts,
 // /api/sim-meta, /api/snd/*, /v1/* proxy to TargetURL, /backpack/*, /sim.js, and static assets.
 func NewHandler(cfg Config) (http.Handler, error) {
-	cfg.TargetURL = strings.TrimRight(strings.TrimSpace(cfg.TargetURL), "/")
+	if norm := NormalizeTargetURL(cfg.TargetURL); norm != "" {
+		cfg.TargetURL = norm
+	} else {
+		cfg.TargetURL = strings.TrimRight(strings.TrimSpace(cfg.TargetURL), "/")
+	}
 	cfg.ScriptsDir = strings.TrimSpace(cfg.ScriptsDir)
 	cfg.BasicAuth = strings.TrimSpace(cfg.BasicAuth)
 	cfg.AssetsDir = strings.TrimSpace(cfg.AssetsDir)
@@ -142,10 +173,8 @@ func NewHandler(cfg Config) (http.Handler, error) {
 
 func proxyToSlapRF(w http.ResponseWriter, r *http.Request, client *http.Client, cfg Config) {
 	baseTarget := cfg.TargetURL
-	if override := strings.TrimSpace(r.Header.Get("X-EdgeTX-Target")); override != "" {
-		if parsed, err := url.Parse(override); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
-			baseTarget = strings.TrimRight(override, "/")
-		}
+	if override := NormalizeTargetURL(r.Header.Get("X-EdgeTX-Target")); override != "" {
+		baseTarget = override
 	}
 
 	upstreamURL := baseTarget + r.URL.RequestURI()

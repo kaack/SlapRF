@@ -5106,3 +5106,7 @@ fly:
   lua_verifying_dots: "Verificando..."
   lua_wait_dir_any_event: "Espera a que el director inicie una carrera o práctica."
   lua_waiting_for_event: "Esperando evento"
+  boot_subtitle: "App para pilotos"
+  boot_connecting_link: "Conectando con SlapRF Link…"
+  boot_syncing_pilot: "Sincronizando telemetría de piloto…"
+  boot_ready: "SlapRF Fly · Listo"

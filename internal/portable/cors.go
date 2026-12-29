@@ -13,7 +13,13 @@ var defaultTrustedWebOrigins = map[string]bool{
 	"https://www.slaprf.app":  true,
 	"https://slaprf.fly":      true,
 	"https://www.slaprf.fly":  true,
+	"https://slaprf.link":     true,
+	"https://www.slaprf.link": true,
 	"https://kaack.github.io": true,
+}
+
+func isRadioLinkPublicCORSPath(p string) bool {
+	return p == "/v1/radio/frame" || p == "/v1/radio:frame" || p == "/v1/radio/scripts"
 }
 
 func (s *Server) isAllowedOrigin(r *http.Request) bool {
@@ -43,7 +49,11 @@ func (s *Server) isAllowedOrigin(r *http.Request) bool {
 	if isLoopbackHost(origHost) {
 		return true
 	}
-	if s.cfg.AllowLANOrigins {
+	allowLANForReq := s.cfg.AllowLANOrigins ||
+		(s.IsRadioLinkEnabled() &&
+			isRadioLinkPublicCORSPath(r.URL.Path) &&
+			(r.Method == http.MethodOptions || isRadioLinkPublicAPIRequest(r)))
+	if allowLANForReq {
 		if ip := net.ParseIP(origHost); ip != nil && (ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
 			return true
 		}
@@ -113,6 +123,7 @@ func (s *Server) withCORSAndPNA(next http.Handler) http.Handler {
 		if origin != "" {
 			if !s.isAllowedOrigin(r) {
 				if isVersionedAPIPath(r.URL.Path) || isMCPPath(r.URL.Path) {
+					s.appLog.Warnf("[HTTP] %s %s -> 403 forbidden origin (%s)", r.Method, r.URL.Path, origin)
 					http.Error(w, "forbidden origin", http.StatusForbidden)
 					return
 				}
@@ -120,8 +131,8 @@ func (s *Server) withCORSAndPNA(next http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Vary", "Origin")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, X-Requested-With, Mcp-Session-Id, Last-Event-ID, X-SlapRF-UID, X-SlapRF-Client")
-				w.Header().Set("Access-Control-Expose-Headers", "Location, Mcp-Session-Id")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, X-Requested-With, Mcp-Session-Id, Last-Event-ID, X-SlapRF-UID, X-SlapRF-Client, X-SlapRF-Host, X-EdgeTX-Target")
+				w.Header().Set("Access-Control-Expose-Headers", "Location, Mcp-Session-Id, X-SlapRF-Page, X-SlapRF-Mode")
 				if strings.EqualFold(r.Header.Get("Access-Control-Request-Private-Network"), "true") {
 					w.Header().Set("Access-Control-Allow-Private-Network", "true")
 				}

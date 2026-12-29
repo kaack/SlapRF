@@ -1309,3 +1309,86 @@ func TestRadioLinkLANSandboxingBasicAuthAndEnableCallback(t *testing.T) {
 	}
 	cbMu.Unlock()
 }
+
+func TestEdgeTXSimCORSAndLANOriginsOnSandboxedRadioLink(t *testing.T) {
+	srv := portable.NewServer(portable.Config{
+		Version:         "test",
+		AllowLANOrigins: false, // Default desktop Portable mode without -lan
+	})
+	defer srv.Close()
+
+	adminTS := httptest.NewServer(srv.Handler())
+	defer adminTS.Close()
+	lanTS := httptest.NewServer(srv.RadioLinkLANHandler())
+	defer lanTS.Close()
+
+	// Turn on Radio Link via admin handler.
+	enResp := doJSONReq(t, http.MethodPatch, adminTS.URL+"/v1/radio-link/config", "", map[string]any{
+		"enabled": true,
+	})
+	enResp.Body.Close()
+	if enResp.StatusCode != http.StatusOK {
+		t.Fatalf("enable radio link failed: %d", enResp.StatusCode)
+	}
+
+	// Verify CORS preflight + binary GET /v1/radio/frame with X-EdgeTX-Target & X-SlapRF-Host
+	// from https://slaprf.link, http://127.0.0.1:8095, and LAN http://192.168.1.26:8095.
+	for _, origin := range []string{
+		"https://slaprf.link",
+		"http://127.0.0.1:8095",
+		"http://192.168.1.26:8095",
+	} {
+		preReq, _ := http.NewRequest(http.MethodOptions, lanTS.URL+"/v1/radio/frame?p=0x11&o=0", nil)
+		preReq.Header.Set("Origin", origin)
+		preReq.Header.Set("Access-Control-Request-Method", "GET")
+		preReq.Header.Set("Access-Control-Request-Headers", "x-edgetx-target, x-slaprf-host, x-slaprf-uid")
+		preReq.Header.Set("Access-Control-Request-Private-Network", "true")
+		preResp, err := http.DefaultClient.Do(preReq)
+		if err != nil {
+			t.Fatalf("OPTIONS preflight (%s): %v", origin, err)
+		}
+		preResp.Body.Close()
+		if preResp.StatusCode != http.StatusNoContent {
+			t.Fatalf("OPTIONS preflight (%s) status = %d, want 204", origin, preResp.StatusCode)
+		}
+		if got := preResp.Header.Get("Access-Control-Allow-Origin"); got != origin {
+			t.Fatalf("OPTIONS Allow-Origin (%s) = %q, want %q", origin, got, origin)
+		}
+		allowHdrs := strings.ToLower(preResp.Header.Get("Access-Control-Allow-Headers"))
+		for _, wantHdr := range []string{"x-slaprf-host", "x-edgetx-target", "x-slaprf-uid"} {
+			if !strings.Contains(allowHdrs, wantHdr) {
+				t.Fatalf("OPTIONS Allow-Headers (%s) missing %q: %q", origin, wantHdr, allowHdrs)
+			}
+		}
+
+		getReq, _ := http.NewRequest(http.MethodGet, lanTS.URL+"/v1/radio/frame?p=0x11&o=0", nil)
+		getReq.Header.Set("Origin", origin)
+		getReq.Header.Set("X-SlapRF-UID", "44F381E29B0D")
+		getReq.Header.Set("X-SlapRF-Host", "slaprf-link-0b0d.local")
+		getReq.Header.Set("X-EdgeTX-Target", "http://192.168.1.26:8090")
+		getResp, err := http.DefaultClient.Do(getReq)
+		if err != nil {
+			t.Fatalf("GET /v1/radio/frame (%s): %v", origin, err)
+		}
+		pkt, _ := io.ReadAll(getResp.Body)
+		getResp.Body.Close()
+		if getResp.StatusCode != http.StatusOK || len(pkt) != api.RadioDirectorFrameLen || pkt[0] != 'S' {
+			t.Fatalf("GET /v1/radio/frame (%s) = status %d len %d", origin, getResp.StatusCode, len(pkt))
+		}
+		if got := getResp.Header.Get("Access-Control-Allow-Origin"); got != origin {
+			t.Fatalf("GET Allow-Origin (%s) = %q, want %q", origin, got, origin)
+		}
+	}
+
+	// Admin endpoints (/v1/state) from a non-loopback LAN origin must STILL be rejected 403 when AllowLANOrigins=false!
+	adminProbe, _ := http.NewRequest(http.MethodGet, adminTS.URL+"/v1/state", nil)
+	adminProbe.Header.Set("Origin", "http://192.168.1.26:8095")
+	adminResp, err := http.DefaultClient.Do(adminProbe)
+	if err != nil {
+		t.Fatalf("GET /v1/state from LAN origin: %v", err)
+	}
+	adminResp.Body.Close()
+	if adminResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 forbidden origin on /v1/state from LAN origin without -lan, got %d", adminResp.StatusCode)
+	}
+}

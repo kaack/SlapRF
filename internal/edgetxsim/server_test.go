@@ -79,6 +79,33 @@ func TestNewHandlerServesScriptsBundleAndProxiesBFF(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.Len() != 4 || rec.Body.Bytes()[1] != 0x1C {
 		t.Fatalf("unexpected proxied /v1/radio/frame response: status=%d len=%d", rec.Code, rec.Body.Len())
 	}
+
+	// 4. NormalizeTargetURL accepts bare IPs ("192.168.1.26"), host:port, and full URLs,
+	// and X-EdgeTX-Target works even when given without an http:// scheme.
+	cases := map[string]string{
+		"192.168.1.26":               "http://192.168.1.26:8090",
+		"192.168.1.26:8091":          "http://192.168.1.26:8091",
+		"http://192.168.1.26":        "http://192.168.1.26:8090",
+		"http://192.168.1.26:8090/":  "http://192.168.1.26:8090",
+		"https://slaprf.app/":        "https://slaprf.app",
+		"auto":                       "",
+		"":                           "",
+	}
+	for in, want := range cases {
+		if got := edgetxsim.NormalizeTargetURL(in); got != want {
+			t.Fatalf("NormalizeTargetURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	bareTarget := strings.TrimPrefix(upstream.URL, "http://")
+	reqOverride := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x1c&o=0", nil)
+	reqOverride.Header.Set("X-SlapRF-UID", "44F381E29B0D")
+	reqOverride.Header.Set("X-EdgeTX-Target", bareTarget)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, reqOverride)
+	if rec.Code != http.StatusOK || rec.Body.Len() != 4 {
+		t.Fatalf("expected bare host:port X-EdgeTX-Target %q to proxy cleanly, got %d", bareTarget, rec.Code)
+	}
 }
 
 func TestBuildStaticLinkSiteAndDevRoutes(t *testing.T) {

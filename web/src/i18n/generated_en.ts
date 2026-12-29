@@ -5067,6 +5067,10 @@ export const EN_MESSAGES = {
   "fly.lua_verifying_dots": "Verifying...",
   "fly.lua_wait_dir_any_event": "Wait for the Director to start a race or practice.",
   "fly.lua_waiting_for_event": "Waiting for event",
+  "fly.boot_subtitle": "Pilot Companion",
+  "fly.boot_connecting_link": "Connecting to SlapRF Link…",
+  "fly.boot_syncing_pilot": "Syncing pilot telemetry…",
+  "fly.boot_ready": "SlapRF Fly · Ready",
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

@@ -812,4 +812,51 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       app.destroy();
     }
   });
+
+  it("keeps the Settings language switcher popover open across background BFF polls and DOM mutations", async () => {
+    const root = getTestRoot();
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.last_target.v1", "pp");
+
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = true;
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
+      await flushMicrotasks();
+
+      const langPill = root.querySelector<HTMLButtonElement>("[data-open-locale-pill]")!;
+      expect(langPill).toBeTruthy();
+      langPill.click();
+      await flushMicrotasks();
+
+      expect(document.querySelector(".custom-select-popover")).toBeTruthy();
+
+      // Background BFF poll ticks must NOT close the open language popover!
+      await app.pollNow(false);
+      await app.pollNow(true);
+      expect(document.querySelector(".custom-select-popover")).toBeTruthy();
+
+      // Even if a re-render forces DOM replacement on Settings (e.g. connection status or audio toggle),
+      // custom_select reconciliation must re-anchor to the replacement sidebar-lang-select instead of closing!
+      client.myCallsign = "OneEyeX";
+      await app.pollNow(false);
+      const popAfterMutation = document.querySelector<HTMLElement>(".custom-select-popover");
+      expect(popAfterMutation).toBeTruthy();
+
+      // Clicking the pill again toggles it closed cleanly.
+      const livePill = root.querySelector<HTMLButtonElement>("[data-open-locale-pill]")!;
+      livePill.click();
+      await flushMicrotasks();
+      expect(document.querySelector(".custom-select-popover")).toBeNull();
+    } finally {
+      app.destroy();
+    }
+  });
 });

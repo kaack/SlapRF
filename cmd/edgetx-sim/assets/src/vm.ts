@@ -201,6 +201,7 @@ export class VirtualEdgeTXHandsetVM {
     this.cachedServerFrame = null;
     this.lastHttpOkMs = 0;
     this.httpInFlight = false;
+    this.pollEpoch = 0;
     this.pendingActionPromise = Promise.resolve();
     this.lastSeenVtxSeq = -1;
     this.scriptLoaded = false;
@@ -2417,11 +2418,15 @@ export class VirtualEdgeTXHandsetVM {
           this.bpServerIp = parts;
         }
       }
+      if (!this.bpSimRequireAuth) {
+        this.bpServerAuthRequired = false;
+      }
+      this.pollEpoch = (this.pollEpoch || 0) + 1;
       this.cachedServerFrame = null;
       this.lastHttpOkMs = 0;
       this.enqueueLocalLinkPacket();
       if (!this.linkOffline) {
-        void this.pollBackendFrame();
+        void this.pollBackendFrame(true);
       }
       return true;
     }
@@ -2655,6 +2660,7 @@ export class VirtualEdgeTXHandsetVM {
         this.enqueueCrsfDownlinkFromBFF(this.cachedServerFrame);
       } else {
         this.enqueueLocalLinkPacket();
+        void this.pollBackendFrame();
       }
       return true;
     }
@@ -2681,13 +2687,14 @@ export class VirtualEdgeTXHandsetVM {
     return h;
   }
 
-  async pollBackendFrame() {
-    if (this.httpInFlight || this.linkOffline || this.bpApActive) return;
+  async pollBackendFrame(force = false) {
+    if ((!force && this.httpInFlight) || this.linkOffline || this.bpApActive) return;
     if (this.bpSimRequireAuth && !this.bpAuthB64) {
       this.bpServerAuthRequired = true;
       this.enqueueLocalLinkPacket();
       return;
     }
+    const epoch = (this.pollEpoch = (this.pollEpoch || 0) + 1);
     this.httpInFlight = true;
     try {
       const q = `p=0x${this.requestedPageId.toString(16)}&o=${this.requestedPageOffset}`;
@@ -2696,7 +2703,8 @@ export class VirtualEdgeTXHandsetVM {
         headers: this.buildHeaders({ Accept: "application/octet-stream" }),
         cache: "no-store",
       });
-      if (resp.status === 401 || resp.status === 403) {
+      if (epoch !== this.pollEpoch) return;
+      if (resp.status === 401) {
         this.bpServerAuthRequired = true;
         this.bpAuthB64 = "";
         this.cachedServerFrame = null;
@@ -2705,11 +2713,19 @@ export class VirtualEdgeTXHandsetVM {
       } else if (resp.ok) {
         this.bpServerAuthRequired = false;
         const buf = new Uint8Array(await resp.arrayBuffer());
+        if (epoch !== this.pollEpoch) return;
         this.enqueueCrsfDownlinkFromBFF(buf);
+      } else {
+        this.bpServerAuthRequired = false;
+        this.cachedServerFrame = null;
+        this.lastHttpOkMs = 0;
+        this.enqueueLocalLinkPacket();
       }
     } catch (_) {
     } finally {
-      this.httpInFlight = false;
+      if (epoch === this.pollEpoch) {
+        this.httpInFlight = false;
+      }
     }
   }
 
@@ -2731,7 +2747,7 @@ export class VirtualEdgeTXHandsetVM {
         body: payload,
         cache: "no-store",
       });
-      if (resp.status === 401 || resp.status === 403) {
+      if (resp.status === 401) {
         this.bpServerAuthRequired = true;
         this.bpAuthB64 = "";
         this.cachedServerFrame = null;
