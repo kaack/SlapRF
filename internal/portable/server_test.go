@@ -1392,3 +1392,129 @@ func TestEdgeTXSimCORSAndLANOriginsOnSandboxedRadioLink(t *testing.T) {
 		t.Fatalf("expected 403 forbidden origin on /v1/state from LAN origin without -lan, got %d", adminResp.StatusCode)
 	}
 }
+
+func TestIndependentRadioAndMobileLinkToggles(t *testing.T) {
+	var (
+		cbMu   sync.Mutex
+		cbHist []bool
+	)
+	srv := portable.NewServer(portable.Config{
+		Version:         "test",
+		AllowLANOrigins: false,
+		OnRadioLinkEnabled: func(enabled bool) {
+			cbMu.Lock()
+			cbHist = append(cbHist, enabled)
+			cbMu.Unlock()
+		},
+	})
+	defer srv.Close()
+
+	adminTS := httptest.NewServer(srv.Handler())
+	defer adminTS.Close()
+	lanTS := httptest.NewServer(srv.RadioLinkLANHandler())
+	defer lanTS.Close()
+
+	awaitCallbackLen := func(wantLen int) {
+		t.Helper()
+		deadline := time.Now().Add(time.Second)
+		for time.Now().Before(deadline) {
+			cbMu.Lock()
+			n := len(cbHist)
+			cbMu.Unlock()
+			if n >= wantLen {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+
+	// 1. Mobile Link ON + Radio Link OFF:
+	//    - Fires OnRadioLinkEnabled(true) so LAN listener binds.
+	//    - Mobile Link client (`cid=fly-phone`) succeeds (200) on LAN and loopback.
+	//    - EdgeTX Radio client (no `fly-*` cid) is rejected 403 on LAN!
+	r1 := doJSONReq(t, http.MethodPatch, adminTS.URL+"/v1/radio-link/config", "", map[string]any{
+		"enabled":       false,
+		"mobileEnabled": true,
+	})
+	r1.Body.Close()
+	if r1.StatusCode != http.StatusOK {
+		t.Fatalf("enable mobileEnabled only failed: %d", r1.StatusCode)
+	}
+	awaitCallbackLen(1)
+	cbMu.Lock()
+	if len(cbHist) != 1 || !cbHist[0] {
+		t.Fatalf("expected OnRadioLinkEnabled([true]) when Mobile Link turns on, got %v", cbHist)
+	}
+	cbMu.Unlock()
+
+	for _, base := range []string{lanTS.URL, adminTS.URL} {
+		mobScripts, err := http.Get(base + "/v1/radio/scripts?cid=fly-phone")
+		if err != nil {
+			t.Fatalf("GET mobile scripts on %s: %v", base, err)
+		}
+		mobScripts.Body.Close()
+		if mobScripts.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 on mobile scripts (%s) when mobileEnabled=true, got %d", base, mobScripts.StatusCode)
+		}
+		mobFrame, err := http.Get(base + "/v1/radio/frame?p=0x1C&o=128&cid=fly-phone")
+		if err != nil {
+			t.Fatalf("GET mobile frame on %s: %v", base, err)
+		}
+		mobFrame.Body.Close()
+		if mobFrame.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 on mobile frame (%s) when mobileEnabled=true, got %d", base, mobFrame.StatusCode)
+		}
+	}
+	radBlocked, err := http.Get(lanTS.URL + "/v1/radio/frame?p=0x1C&o=128")
+	if err != nil {
+		t.Fatalf("GET radio frame on LAN: %v", err)
+	}
+	radBlocked.Body.Close()
+	if radBlocked.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 on LAN radio frame when Radio Link=false & Mobile Link=true, got %d", radBlocked.StatusCode)
+	}
+
+	// 2. Radio Link ON + Mobile Link OFF:
+	//    - LAN listener stays active (no OnRadioLinkEnabled(false) transition).
+	//    - EdgeTX Radio client (no `fly-*` cid) succeeds (200) on LAN.
+	//    - Mobile Link client (`cid=fly-phone`) is rejected 403 on BOTH LAN and loopback!
+	r2 := doJSONReq(t, http.MethodPatch, adminTS.URL+"/v1/radio-link/config", "", map[string]any{
+		"enabled":       true,
+		"mobileEnabled": false,
+	})
+	r2.Body.Close()
+	if r2.StatusCode != http.StatusOK {
+		t.Fatalf("switch to Radio Link only failed: %d", r2.StatusCode)
+	}
+	radAllowed, err := http.Get(lanTS.URL + "/v1/radio/frame?p=0x1C&o=128")
+	if err != nil {
+		t.Fatalf("GET radio frame on LAN: %v", err)
+	}
+	radAllowed.Body.Close()
+	if radAllowed.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on LAN radio frame when Radio Link=true, got %d", radAllowed.StatusCode)
+	}
+	for _, base := range []string{lanTS.URL, adminTS.URL} {
+		mobBlocked, mErr := http.Get(base + "/v1/radio/scripts?cid=fly-phone")
+		if mErr != nil {
+			t.Fatalf("GET mobile scripts on %s: %v", base, mErr)
+		}
+		mobBlocked.Body.Close()
+		if mobBlocked.StatusCode != http.StatusForbidden {
+			t.Fatalf("expected 403 on mobile scripts (%s) when mobileEnabled=false, got %d", base, mobBlocked.StatusCode)
+		}
+	}
+
+	// 3. Both Radio Link OFF + Mobile Link OFF -> fires OnRadioLinkEnabled(false).
+	r3 := doJSONReq(t, http.MethodPatch, adminTS.URL+"/v1/radio-link/config", "", map[string]any{
+		"enabled":       false,
+		"mobileEnabled": false,
+	})
+	r3.Body.Close()
+	awaitCallbackLen(2)
+	cbMu.Lock()
+	if len(cbHist) != 2 || cbHist[1] != false {
+		t.Fatalf("expected OnRadioLinkEnabled([true, false]) when both links turn off, got %v", cbHist)
+	}
+	cbMu.Unlock()
+}

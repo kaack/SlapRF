@@ -18,7 +18,11 @@ const DefaultRadioDiscoveryUDPPort = 5489
 // StartLANDiscoveryBeacon advertises a LAN-bound SlapRF HTTP server via `_slaprf._tcp.local` mDNS
 // (using native OS service responders when present) and answers UDP broadcast `"SLAPRF?"` probes on
 // port 5489 so arriving EdgeTX radios discover the server automatically on any Wi-Fi router or hotspot.
-func StartLANDiscoveryBeacon(ctx context.Context, boundAddr string, logger *log.Logger) func() {
+func StartLANDiscoveryBeacon(ctx context.Context, boundAddr string, logger *log.Logger, shouldRespond ...func() bool) func() {
+	allowProbe := func() bool { return true }
+	if len(shouldRespond) > 0 && shouldRespond[0] != nil {
+		allowProbe = shouldRespond[0]
+	}
 	host, portStr, err := net.SplitHostPort(strings.TrimSpace(boundAddr))
 	if err != nil {
 		return func() {}
@@ -48,6 +52,9 @@ func StartLANDiscoveryBeacon(ctx context.Context, boundAddr string, logger *log.
 				n, peer, rErr := udpConn.ReadFrom(buf)
 				if rErr != nil {
 					return
+				}
+				if !allowProbe() {
+					continue
 				}
 				msg := strings.TrimSpace(string(buf[:n]))
 				if strings.HasPrefix(msg, "SLAPRF?") {

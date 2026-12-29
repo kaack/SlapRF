@@ -72,7 +72,34 @@ func isMCPPath(p string) bool {
 	return p == "/mcp" || strings.HasPrefix(p, "/mcp/")
 }
 
-// isRadioLinkPublicAPIRequest reports whether r targets the UID/role-gated EdgeTX Radio & SlapRF Fly
+// isMobileLinkClientRequest reports whether r carries a Mobile Link browser client ID (`fly` / `fly-*`).
+func isMobileLinkClientRequest(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	raw := strings.TrimSpace(r.Header.Get("X-SlapRF-Client"))
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("cid"))
+	}
+	low := strings.ToLower(raw)
+	return low == "fly" || strings.HasPrefix(low, "fly-") || strings.HasPrefix(low, "fly_")
+}
+
+// isPublicPilotLinkAllowed reports whether the specific Pilot Link surface targeted by r is enabled.
+func (s *Server) isPublicPilotLinkAllowed(r *http.Request) bool {
+	if !isRadioLinkPublicAPIRequest(r) {
+		return false
+	}
+	if r != nil && r.URL.Path == "/v1/version" {
+		return s.IsRadioLinkEnabled()
+	}
+	if isMobileLinkClientRequest(r) {
+		return s.IsMobileLinkEnabled()
+	}
+	return s.IsHandsetRadioLinkEnabled()
+}
+
+// isRadioLinkPublicAPIRequest reports whether r targets the UID/role-gated EdgeTX Radio & Mobile Link
 // binary BFF surface (`/v1/radio/frame`, `/v1/radio:frame`, `/v1/radio/scripts`), excluding diagnostic
 // `?format=json` and JSON action bodies.
 func isRadioLinkPublicAPIRequest(r *http.Request) bool {
@@ -145,10 +172,16 @@ func (s *Server) withCORSAndPNA(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		if isRadioLinkPublicAPIRequest(r) && isMobileLinkClientRequest(r) && r.URL.Path != "/v1/version" && !s.IsMobileLinkEnabled() {
+			writeJSONNoStore(w, http.StatusForbidden, map[string]any{
+				"error": "mobile link is disabled",
+			})
+			return
+		}
 		if (isVersionedAPIPath(r.URL.Path) || isMCPPath(r.URL.Path)) &&
 			r.URL.Path != "/v1/capabilities" &&
 			r.URL.Path != "/v1/auth/sessions" &&
-			!(s.IsRadioLinkEnabled() && isRadioLinkPublicAPIRequest(r)) {
+			!s.isPublicPilotLinkAllowed(r) {
 			if !s.isRequestAuthenticated(r) {
 				writeJSONNoStore(w, http.StatusUnauthorized, map[string]any{
 					"error": "authentication required",

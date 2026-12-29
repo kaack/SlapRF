@@ -9,9 +9,11 @@ const (
 	RadioNoticeLogout uint8 = 3 // Remote sign-out returning handset to Step 2 onboarding
 )
 
-// RadioLinkConfig holds workspace-scoped settings and multi-director role assignments for SlapRF Radio Link.
+// RadioLinkConfig holds workspace-scoped settings and multi-director role assignments for SlapRF Pilot Link
+// (Radio Link for EdgeTX handsets and Mobile Link for phone browsers).
 type RadioLinkConfig struct {
 	Enabled             bool             `json:"enabled"`
+	MobileEnabled       bool             `json:"mobileEnabled"`
 	HoldAlertsWhenArmed bool             `json:"holdAlertsWhenArmed"`
 	AllowPilotSelfClaim bool             `json:"allowPilotSelfClaim"`
 	GlobalDirectorSlots []int            `json:"globalDirectorSlots,omitempty"`
@@ -19,10 +21,11 @@ type RadioLinkConfig struct {
 	Initialized         bool             `json:"initialized,omitempty"`
 }
 
-// DefaultRadioLinkConfig returns the safe default Radio Link configuration.
+// DefaultRadioLinkConfig returns the safe default Pilot Link configuration.
 func DefaultRadioLinkConfig() RadioLinkConfig {
 	return RadioLinkConfig{
 		Enabled:             false,
+		MobileEnabled:       false,
 		HoldAlertsWhenArmed: true,
 		AllowPilotSelfClaim: true,
 		Initialized:         true,

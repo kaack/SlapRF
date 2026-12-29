@@ -1429,17 +1429,27 @@ func (s *Server) RadioLinkLANHandler() http.Handler {
 		p := r.URL.Path
 		if isVersionedAPIPath(p) || isMCPPath(p) || strings.HasPrefix(p, "/firmware/") || p == "/api" || strings.HasPrefix(p, "/api/") {
 			if isRadioLinkPublicAPIRequest(r) {
-				if !s.IsRadioLinkEnabled() {
-					writeJSONNoStore(w, http.StatusForbidden, map[string]any{
-						"error": "radio link is disabled",
-					})
-					return
+				if isMobileLinkClientRequest(r) {
+					if !s.IsMobileLinkEnabled() {
+						writeJSONNoStore(w, http.StatusForbidden, map[string]any{
+							"error": "mobile link is disabled",
+						})
+						return
+					}
+				} else if !s.IsHandsetRadioLinkEnabled() {
+					// Allow /v1/version when either Radio Link or Mobile Link is enabled so About version checks work.
+					if p != "/v1/version" || !s.IsRadioLinkEnabled() {
+						writeJSONNoStore(w, http.StatusForbidden, map[string]any{
+							"error": "radio link is disabled",
+						})
+						return
+					}
 				}
 				apiMux.ServeHTTP(w, r)
 				return
 			}
 			writeJSONNoStore(w, http.StatusForbidden, map[string]any{
-				"error": "remote LAN access is restricted to SlapRF Fly and Radio Link",
+				"error": "remote LAN access is restricted to Mobile Link and Radio Link",
 			})
 			return
 		}
@@ -2101,15 +2111,56 @@ func isVirtualBridgeInterface(name string) bool {
 	return false
 }
 
-// IsRadioLinkEnabled reports whether Radio Link is currently enabled in either the real or simulator workspace.
+// IsRadioLinkEnabled reports whether any Pilot Link LAN surface (Radio Link or Mobile Link) is enabled
+// in either the real or simulator workspace.
 func (s *Server) IsRadioLinkEnabled() bool {
 	if s == nil {
 		return false
+	}
+	if s.realEngine != nil {
+		c := s.realEngine.RadioLinkConfig()
+		if c.Enabled || c.MobileEnabled {
+			return true
+		}
+	}
+	if s.simEngine != nil {
+		c := s.simEngine.RadioLinkConfig()
+		if c.Enabled || c.MobileEnabled {
+			return true
+		}
+	}
+	return false
+}
+
+// IsHandsetRadioLinkEnabled reports whether EdgeTX Radio Link (`cfg.Enabled`) is enabled in either workspace.
+func (s *Server) IsHandsetRadioLinkEnabled() bool {
+	if s == nil {
+		return false
+	}
+	if s.sim != nil && s.sim.IsRunning() && s.simEngine != nil {
+		return s.simEngine.RadioLinkConfig().Enabled
 	}
 	if s.realEngine != nil && s.realEngine.RadioLinkConfig().Enabled {
 		return true
 	}
 	if s.simEngine != nil && s.simEngine.RadioLinkConfig().Enabled {
+		return true
+	}
+	return false
+}
+
+// IsMobileLinkEnabled reports whether Mobile Link (`cfg.MobileEnabled`) is enabled in the active (or either) workspace.
+func (s *Server) IsMobileLinkEnabled() bool {
+	if s == nil {
+		return false
+	}
+	if s.sim != nil && s.sim.IsRunning() && s.simEngine != nil {
+		return s.simEngine.RadioLinkConfig().MobileEnabled
+	}
+	if s.realEngine != nil && s.realEngine.RadioLinkConfig().MobileEnabled {
+		return true
+	}
+	if s.simEngine != nil && s.simEngine.RadioLinkConfig().MobileEnabled {
 		return true
 	}
 	return false

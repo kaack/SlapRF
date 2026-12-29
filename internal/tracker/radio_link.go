@@ -21,6 +21,7 @@ type RadioLinkEventSubscriber interface {
 // RadioLinkConfigPatch carries partial updates to RadioLinkConfig.
 type RadioLinkConfigPatch struct {
 	Enabled             *bool             `json:"enabled,omitempty"`
+	MobileEnabled       *bool             `json:"mobileEnabled,omitempty"`
 	HoldAlertsWhenArmed *bool             `json:"holdAlertsWhenArmed,omitempty"`
 	AllowPilotSelfClaim *bool             `json:"allowPilotSelfClaim,omitempty"`
 	GlobalDirectorSlots *[]int            `json:"globalDirectorSlots,omitempty"`
@@ -138,6 +139,9 @@ func (e *Engine) UpdateRadioLinkConfig(patch RadioLinkConfigPatch) domain.RadioL
 	cfg := e.radioLinkCfg.Normalize()
 	if patch.Enabled != nil {
 		cfg.Enabled = *patch.Enabled
+	}
+	if patch.MobileEnabled != nil {
+		cfg.MobileEnabled = *patch.MobileEnabled
 	}
 	if patch.HoldAlertsWhenArmed != nil {
 		cfg.HoldAlertsWhenArmed = *patch.HoldAlertsWhenArmed

@@ -337,11 +337,17 @@ func (h *streamHub) notifyRadioLinkEnabledIfChanged() {
 
 func newStreamHub(simEngine, realEngine *tracker.Engine, isSim func() bool, appLog *applog.Logger, gc *gatecam.Server) *streamHub {
 	anyEnabled := func() bool {
-		if realEngine != nil && realEngine.RadioLinkConfig().Enabled {
-			return true
+		if realEngine != nil {
+			c := realEngine.RadioLinkConfig()
+			if c.Enabled || c.MobileEnabled {
+				return true
+			}
 		}
-		if simEngine != nil && simEngine.RadioLinkConfig().Enabled {
-			return true
+		if simEngine != nil {
+			c := simEngine.RadioLinkConfig()
+			if c.Enabled || c.MobileEnabled {
+				return true
+			}
 		}
 		return false
 	}

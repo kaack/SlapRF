@@ -287,8 +287,8 @@ func main() {
 					curRadioLAN = true
 					pSrv.SetLANPort(boundPort)
 					spawnHTTPServerLocked(wLn, dispatchHandler)
-					stopRadioBeacon = portable.StartLANDiscoveryBeacon(ctx, wildcardAddr, logger)
-					pSrv.AppLog().Infof("[RadioLink] Bound sandboxed LAN listener on %s (/fly/ + /v1/radio/*)", wildcardAddr)
+					stopRadioBeacon = portable.StartLANDiscoveryBeacon(ctx, wildcardAddr, logger, pSrv.IsHandsetRadioLinkEnabled)
+					pSrv.AppLog().Infof("[PilotLink] Bound sandboxed LAN listener on %s (/fly/ + /v1/radio/*)", wildcardAddr)
 					return
 				}
 				// Re-restore loopback listener immediately and bind a secondary LAN port for Radio Link / Fly.
@@ -304,8 +304,8 @@ func main() {
 						sPort, _ := strconv.Atoi(sPortStr)
 						pSrv.SetLANPort(sPort)
 						spawnHTTPServerLocked(sLn, lanOnlyHandler)
-						stopRadioBeacon = portable.StartLANDiscoveryBeacon(ctx, "0.0.0.0:"+sPortStr, logger)
-						pSrv.AppLog().Infof("[RadioLink] Bound sandboxed secondary LAN listener on 0.0.0.0:%s (/fly/ + /v1/radio/*)", sPortStr)
+						stopRadioBeacon = portable.StartLANDiscoveryBeacon(ctx, "0.0.0.0:"+sPortStr, logger, pSrv.IsHandsetRadioLinkEnabled)
+						pSrv.AppLog().Infof("[PilotLink] Bound sandboxed secondary LAN listener on 0.0.0.0:%s (/fly/ + /v1/radio/*)", sPortStr)
 						return
 					}
 				}
