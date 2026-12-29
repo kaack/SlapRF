@@ -710,12 +710,22 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	if err := flyFrame.Locator(`[data-testid="fly-tab-laps"]`).Click(); err != nil {
 		t.Fatalf("open Laps tab in landscape: %v", err)
 	}
-	h.WaitUntil("Laps bounded card fits content width (>=400px portrait min-width, not full 780px stretch) in 852x393 landscape", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("Overflowing 8-row Laps page splits into 2 side-by-side columns in 852x393 landscape without scrolling", 5*time.Second, func() (bool, error) {
 		histBox, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"]`).BoundingBox()
+		splitVis, _ := flyFrame.Locator(`[data-testid="fly-laps-split-2col"]`).IsVisible()
 		pagerVis, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] .fly-pager`).IsVisible()
 		dockBox, _ := flyFrame.Locator(`[data-testid="fly-bottom-ribbon"]`).BoundingBox()
-		return histBox != nil && dockBox != nil && pagerVis &&
-			histBox.Width >= 395 && histBox.Width <= 650 &&
+		if histBox == nil || dockBox == nil || !splitVis || !pagerVis {
+			return false, nil
+		}
+		leftBox, err1 := flyFrame.Locator(`[data-testid="fly-laps-split-2col"] .fly-split-list-col`).Nth(0).BoundingBox()
+		rightBox, err2 := flyFrame.Locator(`[data-testid="fly-laps-split-2col"] .fly-split-list-col`).Nth(1).BoundingBox()
+		if err1 != nil || err2 != nil || leftBox == nil || rightBox == nil {
+			return false, nil
+		}
+		sideBySide := (leftBox.X+leftBox.Width) <= (rightBox.X+3) && (rightBox.Y-leftBox.Y) < 6 && (leftBox.Y-rightBox.Y) < 6
+		return sideBySide &&
+			histBox.Width >= 640 && histBox.Width <= 790 &&
 			(histBox.Y+histBox.Height) <= dockBox.Y+2, nil
 	})
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
@@ -723,6 +733,21 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		FullPage: playwright.Bool(true),
 	}); err != nil {
 		t.Fatalf("iphone 16 pro landscape laps screenshot: %v", err)
+	}
+	// Page to Older laps (only 2 remaining laps) -> fits height, so it collapses back to a single centered column!
+	if err := flyFrame.Locator(`[data-fly-hist-page="next"]`).Click(); err != nil {
+		t.Fatalf("click Older laps page in landscape: %v", err)
+	}
+	h.WaitUntil("Short 2-row Laps page stays 1 centered column (>=400px min-width) in 852x393 landscape", 5*time.Second, func() (bool, error) {
+		splitCnt, _ := flyFrame.Locator(`[data-testid="fly-laps-split-2col"]`).Count()
+		histBox, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"]`).BoundingBox()
+		return splitCnt == 0 && histBox != nil && histBox.Width >= 395 && histBox.Width <= 620, nil
+	})
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-laps-short.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
+	}); err != nil {
+		t.Fatalf("iphone 16 pro landscape short laps screenshot: %v", err)
 	}
 
 	if err := flyFrame.Locator(`[data-testid="fly-tab-profile"]`).Click(); err != nil {

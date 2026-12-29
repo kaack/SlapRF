@@ -1746,4 +1746,90 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       wrap.remove();
     }
   });
+
+  it("splits standalone Laps list into 2 side-by-side columns in landscape only when rows overflow height", async () => {
+    const root = getTestRoot();
+    const origW = window.innerWidth;
+    const origH = window.innerHeight;
+    const setViewport = (w: number, h: number, orient: "portrait" | "landscape") => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: w });
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: h });
+      document.documentElement.dataset.simOrientation = orient;
+      window.dispatchEvent(new Event("resize"));
+    };
+
+    const client = new FakeFlyClient();
+    client.uidBound = true;
+    // Start with 3 laps (fits vertically in 393px phone landscape without splitting)
+    client.pracHistLaps = [
+      { lapIdLo16: 0x1003, lapNumber: 3, invalidated: false, isPb: true, lapCs: 1310 },
+      { lapIdLo16: 0x1002, lapNumber: 2, invalidated: false, isPb: false, lapCs: 1350 },
+      { lapIdLo16: 0x1001, lapNumber: 1, invalidated: false, isPb: false, lapCs: 1390 },
+    ];
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
+    localStorage.setItem("slaprf.fly.last_target.v1", "pp");
+
+    setViewport(852, 393, "landscape");
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-laps']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      // 3 laps fit in 1 column on 852x393 phone landscape -> must NOT split
+      expect(root.querySelector("[data-testid='fly-laps-split-2col']")).toBeNull();
+      expect(
+        root
+          .querySelector("[data-testid='fly-prac-hist-card']")
+          ?.classList.contains("is-landscape-split-2col")
+      ).toBe(false);
+
+      // Grow to 8 laps -> exceeds 393px phone landscape height -> splits into 4 left + 4 right
+      client.pracHistLaps = Array.from({ length: 8 }, (_, idx) => ({
+        lapIdLo16: 0x1010 + idx,
+        lapNumber: 8 - idx,
+        invalidated: false,
+        isPb: idx === 0,
+        lapCs: 1300 + idx * 12,
+      }));
+      await app.pollNow(true);
+      await flushMicrotasks();
+
+      const splitEl = root.querySelector("[data-testid='fly-laps-split-2col']");
+      expect(splitEl).toBeTruthy();
+      expect(
+        root
+          .querySelector("[data-testid='fly-prac-hist-card']")
+          ?.classList.contains("is-landscape-split-2col")
+      ).toBe(true);
+      const cols = root.querySelectorAll(".fly-split-list-col");
+      expect(cols.length).toBe(2);
+      expect(cols[0].querySelectorAll(".fly-laps-row").length).toBe(4);
+      expect(cols[1].querySelectorAll(".fly-laps-row").length).toBe(4);
+      // Verify newspaper top-to-bottom order: laps 8..5 in left column, laps 4..1 in right column
+      expect(cols[0].querySelector("[data-testid='fly-hist-lap-8']")).toBeTruthy();
+      expect(cols[0].querySelector("[data-testid='fly-hist-lap-5']")).toBeTruthy();
+      expect(cols[1].querySelector("[data-testid='fly-hist-lap-4']")).toBeTruthy();
+      expect(cols[1].querySelector("[data-testid='fly-hist-lap-1']")).toBeTruthy();
+
+      // Rotating back to Portrait (393x852) collapses back to 1 column
+      setViewport(393, 852, "portrait");
+      expect(root.querySelector("[data-testid='fly-laps-split-2col']")).toBeNull();
+
+      // Tall Tablet Landscape (1180x820) fits 8 rows without overflowing -> stays 1 column
+      setViewport(1180, 820, "landscape");
+      expect(root.querySelector("[data-testid='fly-laps-split-2col']")).toBeNull();
+    } finally {
+      app.destroy();
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: origW });
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: origH });
+      delete document.documentElement.dataset.simOrientation;
+    }
+  });
 });

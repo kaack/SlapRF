@@ -517,6 +517,7 @@ export class FlyApp {
     this.initNavigationStack(false);
     this.bindRootEvents();
     this.bindPopStateHandler();
+    this.bindViewportResizeSync();
     if (this.simSlot) {
       this.bindSimHostBridge();
     } else {
@@ -1155,10 +1156,72 @@ export class FlyApp {
             form: this.resolveSimVkForm(),
             orientation: this.resolveSimVkOrientation(),
           });
+          this.render();
+          if (typeof window.requestAnimationFrame === "function") {
+            window.requestAnimationFrame(() => {
+              if (!this.destroyed) this.render();
+            });
+          }
         }
       },
       { signal: this.rootAbort.signal }
     );
+  }
+
+  private bindViewportResizeSync(): void {
+    if (typeof window === "undefined") return;
+    window.addEventListener(
+      "resize",
+      () => {
+        if (this.destroyed) return;
+        this.render();
+      },
+      { signal: this.rootAbort.signal }
+    );
+  }
+
+  private shouldSplitLandscapeList(opts: {
+    rowCount: number;
+    extraDividers?: number;
+    compactChromePx: number;
+    regularChromePx: number;
+    compactRowPx: number;
+    regularRowPx: number;
+    minSplitWidthPx: number;
+  }): boolean {
+    if (opts.rowCount < 2 || typeof window === "undefined") return false;
+    const simOrient =
+      typeof document !== "undefined" ? document.documentElement.dataset.simOrientation : "";
+    if (simOrient === "portrait") return false;
+    const winW = window.innerWidth || 0;
+    const winH = window.innerHeight || 0;
+    const isLandscape =
+      simOrient === "landscape" ? winW >= 560 || winW === 0 : winW > winH && winW >= 560;
+    if (!isLandscape) return false;
+
+    const inTestRoot =
+      typeof document !== "undefined" && document.getElementById("test-root") !== null;
+    const bodyEl = this.root.querySelector<HTMLElement>("[data-fly-body]");
+    const availW =
+      !inTestRoot && bodyEl && bodyEl.clientWidth > 0
+        ? bodyEl.clientWidth
+        : Math.max(0, winW - 32);
+    if (availW < opts.minSplitWidthPx) return false;
+
+    const compact = winH > 0 && winH <= 520;
+    const hasDock = this.screen === "app" && this.client.getMode() !== "radio_link_disabled";
+    const fallbackH = Math.max(
+      120,
+      winH - (compact ? 40 : 52) - (hasDock ? 86 : 28) - (compact ? 7 : 10)
+    );
+    const availH =
+      !inTestRoot && bodyEl && bodyEl.clientHeight > 0 ? bodyEl.clientHeight : fallbackH;
+
+    const chromePx = compact ? opts.compactChromePx : opts.regularChromePx;
+    const rowPx = compact ? opts.compactRowPx : opts.regularRowPx;
+    const dividerPx = (opts.extraDividers ?? 0) * 26;
+    const singleColHeight = chromePx + opts.rowCount * rowPx + dividerPx;
+    return singleColHeight > availH;
   }
 
   private resolveSimVkPlatform(): SimVkPlatform {
@@ -3867,6 +3930,14 @@ export class FlyApp {
             }
           });
         }
+        const savedFocus =
+          typingInField && activeEl instanceof HTMLInputElement
+            ? {
+                id: activeEl.id,
+                start: activeEl.selectionStart,
+                end: activeEl.selectionEnd,
+              }
+            : null;
         this.lastBodyKey = screenKey;
         this.lastBodyHtml = nextBodyHtml;
         bodyEl.innerHTML = nextBodyHtml;
@@ -3877,6 +3948,21 @@ export class FlyApp {
               el.scrollTop = savedScrolls.get(k)!;
             }
           });
+        }
+        if (savedFocus && savedFocus.id) {
+          const restoredInput = bodyEl.querySelector<HTMLInputElement>(
+            `#${CSS.escape(savedFocus.id)}`
+          );
+          if (restoredInput) {
+            restoredInput.focus();
+            if (savedFocus.start !== null && savedFocus.end !== null) {
+              try {
+                restoredInput.setSelectionRange(savedFocus.start, savedFocus.end);
+              } catch {
+                // ignore
+              }
+            }
+          }
         }
         scanCustomSelects(bodyEl);
         scanSettingsIntroCollapse(bodyEl);
@@ -4452,52 +4538,74 @@ export class FlyApp {
 
   private renderPickPilotScreen(): string {
     // Mirrors EdgeTX Lua `boot_color.lua:1335-1428` (`Find existing pilot` subpage)
-    const rosterRowsHtml =
-      this.claimRows.length === 0
-        ? `<div class="empty">${esc(
-            this.claimSearchQuery
-              ? tx('No match for "{query}". Tap Add pilot.', { query: this.claimSearchQuery })
-              : tx("No unpaired pilots yet. Tap Add pilot to create your profile.")
-          )}</div>`
-        : `<div class="fly-list">
-            ${this.claimRows
-              .map((r) => {
-                const chTag = formatBandCh(r.band, r.ch);
-                return `
-                  <div class="fly-list-row" data-testid="fly-claim-row-${r.slotIndex}">
-                    <div class="fly-row-main">
-                      <span class="fly-pilot-color-dot" style="background:${esc(
-                        pilotSlotColor(r.slotIndex)
-                      )}"></span>
-                      <span class="fly-row-title" data-callsign>${esc(
-                        r.callsign || `Pilot ${r.slotIndex}`
-                      )}</span>
-                      <span class="fly-row-meta">
-                        ${chTag ? `<span class="badge mono">${esc(chTag)}</span>` : ""}
-                        ${
-                          r.hasElrsUid
-                            ? `<span class="fly-row-ico" title="${esc(
-                                tx("Paired to an ExpressLRS UID")
-                              )}" aria-label="${esc(tx("Paired to an ExpressLRS UID"))}">${icons.lock(
-                                13
-                              )}</span>`
-                            : ""
-                        }
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      data-fly-claim-slot="${r.slotIndex}"
-                      data-testid="fly-claim-btn-${r.slotIndex}"
-                    >${esc(tx("Pair"))}</button>
-                  </div>
-                `;
-              })
-              .join("")}
-          </div>`;
-
     const hasPages = this.claimTotal > 8;
+    const splitTwoCol = this.shouldSplitLandscapeList({
+      rowCount: this.claimRows.length,
+      compactChromePx: 48 + (hasPages ? 35 : 0),
+      regularChromePx: 56 + (hasPages ? 40 : 0),
+      compactRowPx: 37,
+      regularRowPx: 47,
+      minSplitWidthPx: 600,
+    });
+
+    const renderClaimRow = (r: ClaimPilotRow): string => {
+      const chTag = formatBandCh(r.band, r.ch);
+      return `
+        <div class="fly-list-row" data-testid="fly-claim-row-${r.slotIndex}">
+          <div class="fly-row-main">
+            <span class="fly-pilot-color-dot" style="background:${esc(
+              pilotSlotColor(r.slotIndex)
+            )}"></span>
+            <span class="fly-row-title" data-callsign>${esc(
+              r.callsign || `Pilot ${r.slotIndex}`
+            )}</span>
+            <span class="fly-row-meta">
+              ${chTag ? `<span class="badge mono">${esc(chTag)}</span>` : ""}
+              ${
+                r.hasElrsUid
+                  ? `<span class="fly-row-ico" title="${esc(
+                      tx("Paired to an ExpressLRS UID")
+                    )}" aria-label="${esc(tx("Paired to an ExpressLRS UID"))}">${icons.lock(
+                      13
+                    )}</span>`
+                  : ""
+              }
+            </span>
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-fly-claim-slot="${r.slotIndex}"
+            data-testid="fly-claim-btn-${r.slotIndex}"
+          >${esc(tx("Pair"))}</button>
+        </div>
+      `;
+    };
+
+    let rosterRowsHtml = "";
+    if (this.claimRows.length === 0) {
+      rosterRowsHtml = `<div class="empty">${esc(
+        this.claimSearchQuery
+          ? tx('No match for "{query}". Tap Add pilot.', { query: this.claimSearchQuery })
+          : tx("No unpaired pilots yet. Tap Add pilot to create your profile.")
+      )}</div>`;
+    } else if (splitTwoCol) {
+      const splitIdx = Math.ceil(this.claimRows.length / 2);
+      const leftRows = this.claimRows.slice(0, splitIdx);
+      const rightRows = this.claimRows.slice(splitIdx);
+      const rightShort = rightRows.length < leftRows.length;
+      rosterRowsHtml = `
+        <div class="fly-split-list-grid" data-testid="fly-claim-split-2col">
+          <div class="fly-list fly-split-list-col">${leftRows.map(renderClaimRow).join("")}</div>
+          <div class="fly-list fly-split-list-col is-right-col ${
+            rightShort ? "is-short" : ""
+          }">${rightRows.map(renderClaimRow).join("")}</div>
+        </div>
+      `;
+    } else {
+      rosterRowsHtml = `<div class="fly-list">${this.claimRows.map(renderClaimRow).join("")}</div>`;
+    }
+
     const paginationHtml = hasPages
       ? `<div class="fly-pager">
           <button type="button" class="btn btn-sm" data-fly-claim-page="prev" ${
@@ -4514,7 +4622,9 @@ export class FlyApp {
       : "";
 
     return `
-      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-claim-roster-card">
+      <section class="card card-flush fly-card fly-bounded-card ${
+        splitTwoCol ? "is-landscape-split-2col" : ""
+      }" data-testid="fly-claim-roster-card">
         <div class="fly-filter-bar">
           <div class="flasher-pass-wrap ai-key-pass-wrap ${
             this.claimSearchQuery ? "has-clear" : ""
@@ -4895,7 +5005,8 @@ export class FlyApp {
     sectorCount: number,
     bestCs: number,
     rowTestIdPrefix: string,
-    delTestIdPrefix: string
+    delTestIdPrefix: string,
+    splitTwoCol = false
   ): string {
     const nSec = Math.min(4, sectorCount);
     const hasAnyClock = rows.some((_, idx) => (timesMap[baseIdx + idx] ?? 0) > 0);
@@ -4910,112 +5021,145 @@ export class FlyApp {
           ).join("")
         : `<span class="fly-laps-col-delta">${esc(tx("Delta"))}</span>`;
 
-    const rowsHtml = rows
-      .map((lap, idx) => {
-        const absIdx = baseIdx + idx;
-        const sp = splitsMap[absIdx];
-        const epochSec = timesMap[absIdx];
-        const isPbRow = lap.isPb && !lap.invalidated;
-        const clockCellHtml = hasAnyClock
-          ? `<span class="fly-laps-col-clock mono">${esc(formatLapWallClockSec(epochSec))}</span>`
-          : "";
+    const theadCellsHtml = `
+      <span class="fly-laps-col-num">${esc(tx("Lap"))}</span>
+      ${clockHeaderHtml}
+      ${secHeaders}
+      <span class="fly-laps-col-time">${esc(tx("Time"))}</span>
+      <span class="fly-laps-col-actions"></span>
+    `;
 
-        let midCellsHtml = "";
-        if (nSec > 0) {
-          for (let si = 0; si < nSec; si++) {
-            const sObj = sp?.sectors[si];
-            const badgeCls =
-              lap.invalidated || !sObj || sObj.cs <= 0
-                ? "is-muted"
-                : sObj.badge === 2
-                  ? "is-overall-best"
-                  : sObj.badge === 1
-                    ? "is-pb"
-                    : "";
-            midCellsHtml += `<span class="fly-laps-col-sec mono ${badgeCls}">${esc(
-              sObj && sObj.cs > 0 ? formatSplitNoUnit(sObj.cs) : "--"
-            )}</span>`;
-          }
-        } else {
-          let deltaTxt = "--";
-          let deltaCls = "is-muted";
-          if (isPbRow) {
-            deltaTxt = "PB";
-            deltaCls = "is-pb";
-          } else if (!lap.invalidated && bestCs > 0 && lap.lapCs > 0) {
-            const diff = (lap.lapCs - bestCs) / 100;
-            deltaTxt = diff <= 0.005 ? "PB" : `+${diff.toFixed(2)}s`;
-            deltaCls = diff <= 0.005 ? "is-pb" : "";
-          }
-          midCellsHtml = `<span class="fly-laps-col-delta mono ${deltaCls}">${esc(
-            deltaTxt
+    const renderLapRowHtml = (lap: PracHistLapRow, idx: number): string => {
+      const absIdx = baseIdx + idx;
+      const sp = splitsMap[absIdx];
+      const epochSec = timesMap[absIdx];
+      const isPbRow = lap.isPb && !lap.invalidated;
+      const clockCellHtml = hasAnyClock
+        ? `<span class="fly-laps-col-clock mono">${esc(formatLapWallClockSec(epochSec))}</span>`
+        : "";
+
+      let midCellsHtml = "";
+      if (nSec > 0) {
+        for (let si = 0; si < nSec; si++) {
+          const sObj = sp?.sectors[si];
+          const badgeCls =
+            lap.invalidated || !sObj || sObj.cs <= 0
+              ? "is-muted"
+              : sObj.badge === 2
+                ? "is-overall-best"
+                : sObj.badge === 1
+                  ? "is-pb"
+                  : "";
+          midCellsHtml += `<span class="fly-laps-col-sec mono ${badgeCls}">${esc(
+            sObj && sObj.cs > 0 ? formatSplitNoUnit(sObj.cs) : "--"
           )}</span>`;
         }
+      } else {
+        let deltaTxt = "--";
+        let deltaCls = "is-muted";
+        if (isPbRow) {
+          deltaTxt = "PB";
+          deltaCls = "is-pb";
+        } else if (!lap.invalidated && bestCs > 0 && lap.lapCs > 0) {
+          const diff = (lap.lapCs - bestCs) / 100;
+          deltaTxt = diff <= 0.005 ? "PB" : `+${diff.toFixed(2)}s`;
+          deltaCls = diff <= 0.005 ? "is-pb" : "";
+        }
+        midCellsHtml = `<span class="fly-laps-col-delta mono ${deltaCls}">${esc(
+          deltaTxt
+        )}</span>`;
+      }
 
-        const breakSec = sp?.breakSec ?? 0;
-        const hasBreakBelow =
-          breakSec > 0 && absIdx + 1 < totalCount && idx < rows.length - 1;
-        const breakHtml = hasBreakBelow
-          ? renderZigzagDividerHtml(
-              tx("Break {duration}", { duration: formatBreakDuration(breakSec) })
-            )
+      const breakSec = sp?.breakSec ?? 0;
+      const hasBreakBelow =
+        breakSec > 0 && absIdx + 1 < totalCount && idx < rows.length - 1;
+      const breakHtml = hasBreakBelow
+        ? renderZigzagDividerHtml(
+            tx("Break {duration}", { duration: formatBreakDuration(breakSec) })
+          )
+        : "";
+
+      const interactiveAttrs =
+        lap.lapIdLo16 > 0
+          ? `role="button"
+            tabindex="0"
+            aria-pressed="${lap.invalidated ? "true" : "false"}"
+            title="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
+            data-fly-scratch-lap="${lap.lapIdLo16}"`
           : "";
 
-        const interactiveAttrs =
-          lap.lapIdLo16 > 0
-            ? `role="button"
-              tabindex="0"
-              aria-pressed="${lap.invalidated ? "true" : "false"}"
-              title="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
-              data-fly-scratch-lap="${lap.lapIdLo16}"`
-            : "";
+      return `
+        <div
+          class="fly-laps-row ${isPbRow ? "is-pb-row" : ""} ${
+            lap.invalidated ? "is-scratched" : ""
+          }"
+          ${interactiveAttrs}
+          data-testid="${esc(rowTestIdPrefix)}-${lap.lapNumber}"
+        >
+          <div class="fly-laps-col-num">
+            <span class="mono">${lap.lapNumber}</span>
+            ${isPbRow ? `<span class="badge badge-good fly-pb-tag">PB</span>` : ""}
+          </div>
+          ${clockCellHtml}
+          ${midCellsHtml}
+          <div class="fly-laps-col-time mono ${lap.invalidated ? "is-struck" : ""}">${esc(
+            formatLuaCs(lap.lapCs)
+          )}</div>
+          <div class="fly-laps-col-actions">
+            ${
+              lap.invalidated && lap.lapIdLo16 > 0
+                ? `<button
+                    type="button"
+                    class="btn btn-sm btn-icon btn-ghost"
+                    data-fly-delete-lap="${lap.lapIdLo16}"
+                    data-lap-num="${lap.lapNumber}"
+                    data-testid="${esc(delTestIdPrefix)}-${lap.lapNumber}"
+                    title="${esc(tx("Delete lap"))}"
+                    aria-label="${esc(tx("Delete lap"))}"
+                  >${icons.trash(17)}</button>`
+                : ""
+            }
+          </div>
+        </div>
+        ${breakHtml}
+      `;
+    };
 
-        return `
-          <div
-            class="fly-laps-row ${isPbRow ? "is-pb-row" : ""} ${
-              lap.invalidated ? "is-scratched" : ""
-            }"
-            ${interactiveAttrs}
-            data-testid="${esc(rowTestIdPrefix)}-${lap.lapNumber}"
-          >
-            <div class="fly-laps-col-num">
-              <span class="mono">${lap.lapNumber}</span>
-              ${isPbRow ? `<span class="badge badge-good fly-pb-tag">PB</span>` : ""}
-            </div>
-            ${clockCellHtml}
-            ${midCellsHtml}
-            <div class="fly-laps-col-time mono ${lap.invalidated ? "is-struck" : ""}">${esc(
-              formatLuaCs(lap.lapCs)
-            )}</div>
-            <div class="fly-laps-col-actions">
-              ${
-                lap.invalidated && lap.lapIdLo16 > 0
-                  ? `<button
-                      type="button"
-                      class="btn btn-sm btn-icon btn-ghost"
-                      data-fly-delete-lap="${lap.lapIdLo16}"
-                      data-lap-num="${lap.lapNumber}"
-                      data-testid="${esc(delTestIdPrefix)}-${lap.lapNumber}"
-                      title="${esc(tx("Delete lap"))}"
-                      aria-label="${esc(tx("Delete lap"))}"
-                    >${icons.trash(17)}</button>`
-                  : ""
-              }
+    if (splitTwoCol && rows.length >= 2) {
+      const splitIdx = Math.ceil(rows.length / 2);
+      const leftHtml = rows
+        .slice(0, splitIdx)
+        .map((lap, i) => renderLapRowHtml(lap, i))
+        .join("");
+      const rightSlice = rows.slice(splitIdx);
+      const rightHtml = rightSlice
+        .map((lap, i) => renderLapRowHtml(lap, splitIdx + i))
+        .join("");
+      const rightShort = rightSlice.length < splitIdx;
+      return `
+        <div class="fly-laps-table is-split-2col" data-sec-cols="${nSec}" data-testid="fly-laps-split-2col">
+          <div class="fly-split-list-heads">
+            <div class="fly-laps-thead">${theadCellsHtml}</div>
+            <div class="fly-laps-thead is-right-col">${theadCellsHtml}</div>
+          </div>
+          <div class="fly-split-list-scroll fly-scroll-body" data-fly-scroll="${esc(rowTestIdPrefix)}">
+            <div class="fly-split-list-grid">
+              <div class="fly-laps-tbody fly-split-list-col">${leftHtml}</div>
+              <div class="fly-laps-tbody fly-split-list-col is-right-col ${
+                rightShort ? "is-short" : ""
+              }">${rightHtml}</div>
             </div>
           </div>
-          ${breakHtml}
-        `;
-      })
-      .join("");
+        </div>
+      `;
+    }
+
+    const rowsHtml = rows.map((lap, idx) => renderLapRowHtml(lap, idx)).join("");
 
     return `
       <div class="fly-laps-table" data-sec-cols="${nSec}">
         <div class="fly-laps-thead">
-          <span class="fly-laps-col-num">${esc(tx("Lap"))}</span>
-          ${clockHeaderHtml}
-          ${secHeaders}
-          <span class="fly-laps-col-time">${esc(tx("Time"))}</span>
-          <span class="fly-laps-col-actions"></span>
+          ${theadCellsHtml}
         </div>
         <div class="fly-laps-tbody fly-scroll-body" data-fly-scroll="${esc(rowTestIdPrefix)}">
           ${rowsHtml}
@@ -5150,6 +5294,23 @@ export class FlyApp {
     const hasTop = this.pracHistBase > 0 && this.pracHistTotal > 0;
     const hasClear = !hasTop && this.pracHistTotal > 0;
     const hasBest = this.pracHistPbLapIdx < 4095 && this.pracHistTotal > 0 && bestCs > 0;
+    const hasPager = this.pracHistTotal > 8;
+    const breakCount = this.pracHistRows.reduce((acc, _lap, idx) => {
+      const absIdx = this.pracHistBase + idx;
+      const breakSec = this.pracHistSplits[absIdx]?.breakSec ?? 0;
+      return breakSec > 0 && absIdx + 1 < this.pracHistTotal && idx < this.pracHistRows.length - 1
+        ? acc + 1
+        : acc;
+    }, 0);
+    const splitTwoCol = this.shouldSplitLandscapeList({
+      rowCount: this.pracHistRows.length,
+      extraDividers: breakCount,
+      compactChromePx: 62 + (hasPager ? 34 : 0),
+      regularChromePx: 72 + (hasPager ? 40 : 0),
+      compactRowPx: 35,
+      regularRowPx: 43,
+      minSplitWidthPx: 620,
+    });
 
     const tableHtml =
       this.pracHistRows.length === 0
@@ -5163,11 +5324,12 @@ export class FlyApp {
             this.pracHistSectorCount,
             bestCs,
             "fly-hist-lap",
-            "fly-delete-lap"
+            "fly-delete-lap",
+            splitTwoCol
           );
 
     const pagerHtml =
-      this.pracHistTotal > 8
+      hasPager
         ? `<div class="fly-pager">
             <button type="button" class="btn btn-sm" data-fly-hist-page="prev" ${
               this.pracHistBase <= 0 ? "disabled" : ""
@@ -5183,7 +5345,9 @@ export class FlyApp {
         : "";
 
     return `
-      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-prac-hist-card">
+      <section class="card card-flush fly-card fly-bounded-card ${
+        splitTwoCol ? "is-landscape-split-2col" : ""
+      }" data-testid="fly-prac-hist-card">
         <div class="rc-panel-header fly-panel-head">
           <div class="fly-panel-title">
             ${icons.listOrdered(14)}
@@ -5800,57 +5964,99 @@ export class FlyApp {
   private renderRaceStandingsTab(): string {
     // Mirrors EdgeTX Lua `ui_prim.lua:drawStandingsTable`:
     // `# | Pilot | Best | 3-Con` tabular layout with pilot dot, leader highlight, and zigzag cutoff divider!
+    const hasPager = this.standingsTotal > 8;
+    const hasCutlineInView =
+      this.standingsCutline > 0 &&
+      this.standingsRows.some(
+        (row) => row.rank === this.standingsCutline && row.rank < this.standingsTotal
+      );
+    const splitTwoCol = this.shouldSplitLandscapeList({
+      rowCount: this.standingsRows.length,
+      extraDividers: hasCutlineInView ? 1 : 0,
+      compactChromePx: 29 + (hasPager ? 34 : 0),
+      regularChromePx: 32 + (hasPager ? 40 : 0),
+      compactRowPx: 35,
+      regularRowPx: 45,
+      minSplitWidthPx: 620,
+    });
+
+    const theadCellsHtml = `
+      <span class="fly-st-rank">#</span>
+      <span class="fly-st-pilot">${esc(tx("Pilot"))}</span>
+      <span class="fly-st-best">${esc(tx("Best"))}</span>
+      <span class="fly-st-metric">${esc(tx("3-Con"))}</span>
+    `;
+
+    const renderStandingRowHtml = (row: RaceStandingsRow): string => {
+      const isElim = this.standingsCutline > 0 && row.rank > this.standingsCutline;
+      const isLeader = row.rank === 1 && !isElim;
+      const cutAfter =
+        this.standingsCutline > 0 &&
+        row.rank === this.standingsCutline &&
+        row.rank < this.standingsTotal;
+      const dotColor = isElim
+        ? "var(--text-3)"
+        : pilotSlotColor(row.colorIndex > 0 ? row.colorIndex : row.rank);
+
+      return `
+        <div
+          class="fly-standings-row ${row.isMe ? "is-me-row" : ""} ${
+            isLeader ? "is-leader-row" : ""
+          } ${isElim ? "is-elim-row" : ""}"
+          data-testid="fly-standing-rank-${row.rank}"
+        >
+          <span class="fly-st-rank mono">${row.rank}</span>
+          <div class="fly-st-pilot">
+            <span class="fly-pilot-color-dot" style="background:${esc(dotColor)}"></span>
+            <span class="fly-row-title" data-callsign>${esc(row.callsign)}</span>
+          </div>
+          <span class="fly-st-best mono">${esc(formatSplitNoUnit(row.bestLapCs))}</span>
+          <span class="fly-st-metric mono">${esc(formatSplitNoUnit(row.metricCs))}</span>
+        </div>
+        ${
+          cutAfter
+            ? renderZigzagDividerHtml(
+                this.standingsQualCutline ? tx("Below cutoff") : tx("Eliminated")
+              )
+            : ""
+        }
+      `;
+    };
+
     let bodyHtml = "";
     if (this.standingsRows.length === 0) {
       bodyHtml = `<div class="empty">${esc(
         tx("No laps recorded in this stage yet.")
       )}</div>`;
-    } else {
-      const rowsHtml = this.standingsRows
-        .map((row) => {
-          const isElim = this.standingsCutline > 0 && row.rank > this.standingsCutline;
-          const isLeader = row.rank === 1 && !isElim;
-          const cutAfter =
-            this.standingsCutline > 0 &&
-            row.rank === this.standingsCutline &&
-            row.rank < this.standingsTotal;
-          const dotColor = isElim
-            ? "var(--text-3)"
-            : pilotSlotColor(row.colorIndex > 0 ? row.colorIndex : row.rank);
-
-          return `
-            <div
-              class="fly-standings-row ${row.isMe ? "is-me-row" : ""} ${
-                isLeader ? "is-leader-row" : ""
-              } ${isElim ? "is-elim-row" : ""}"
-              data-testid="fly-standing-rank-${row.rank}"
-            >
-              <span class="fly-st-rank mono">${row.rank}</span>
-              <div class="fly-st-pilot">
-                <span class="fly-pilot-color-dot" style="background:${esc(dotColor)}"></span>
-                <span class="fly-row-title" data-callsign>${esc(row.callsign)}</span>
-              </div>
-              <span class="fly-st-best mono">${esc(formatSplitNoUnit(row.bestLapCs))}</span>
-              <span class="fly-st-metric mono">${esc(formatSplitNoUnit(row.metricCs))}</span>
+    } else if (splitTwoCol && this.standingsRows.length >= 2) {
+      const splitIdx = Math.ceil(this.standingsRows.length / 2);
+      const leftRows = this.standingsRows.slice(0, splitIdx);
+      const rightRows = this.standingsRows.slice(splitIdx);
+      const rightShort = rightRows.length < leftRows.length;
+      bodyHtml = `
+        <div class="fly-standings-table is-split-2col" data-testid="fly-standings-split-2col">
+          <div class="fly-split-list-heads">
+            <div class="fly-standings-thead">${theadCellsHtml}</div>
+            <div class="fly-standings-thead is-right-col">${theadCellsHtml}</div>
+          </div>
+          <div class="fly-split-list-scroll fly-scroll-body" data-fly-scroll="race-standings">
+            <div class="fly-split-list-grid">
+              <div class="fly-standings-tbody fly-split-list-col">${leftRows
+                .map(renderStandingRowHtml)
+                .join("")}</div>
+              <div class="fly-standings-tbody fly-split-list-col is-right-col ${
+                rightShort ? "is-short" : ""
+              }">${rightRows.map(renderStandingRowHtml).join("")}</div>
             </div>
-            ${
-              cutAfter
-                ? renderZigzagDividerHtml(
-                    this.standingsQualCutline ? tx("Below cutoff") : tx("Eliminated")
-                  )
-                : ""
-            }
-          `;
-        })
-        .join("");
-
+          </div>
+        </div>
+      `;
+    } else {
+      const rowsHtml = this.standingsRows.map(renderStandingRowHtml).join("");
       bodyHtml = `
         <div class="fly-standings-table">
           <div class="fly-standings-thead">
-            <span class="fly-st-rank">#</span>
-            <span class="fly-st-pilot">${esc(tx("Pilot"))}</span>
-            <span class="fly-st-best">${esc(tx("Best"))}</span>
-            <span class="fly-st-metric">${esc(tx("3-Con"))}</span>
+            ${theadCellsHtml}
           </div>
           <div class="fly-standings-tbody fly-scroll-body" data-fly-scroll="race-standings">
             ${rowsHtml}
@@ -5860,7 +6066,7 @@ export class FlyApp {
     }
 
     const pagerHtml =
-      this.standingsTotal > 8
+      hasPager
         ? `<div class="fly-pager">
             <button type="button" class="btn btn-sm" data-fly-standings-page="prev" ${
               this.standingsStart <= 0 ? "disabled" : ""
@@ -5876,7 +6082,9 @@ export class FlyApp {
         : "";
 
     return `
-      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-race-standings-card">
+      <section class="card card-flush fly-card fly-bounded-card ${
+        splitTwoCol ? "is-landscape-split-2col" : ""
+      }" data-testid="fly-race-standings-card">
         ${bodyHtml}
         ${pagerHtml}
       </section>

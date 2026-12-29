@@ -1094,9 +1094,49 @@ html[data-theme="light"] .fly-status-paused {
   flex-direction: column;
 }
 
-.card-flush > .fly-laps-table:first-child > .fly-laps-thead {
+.card-flush > .fly-laps-table:first-child > .fly-laps-thead,
+.card-flush > .fly-laps-table:first-child > .fly-split-list-heads,
+.card-flush > .fly-standings-table:first-child > .fly-standings-thead,
+.card-flush > .fly-standings-table:first-child > .fly-split-list-heads {
   border-top-left-radius: calc(var(--radius-lg) - 1px);
   border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+
+.fly-split-list-heads {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex-shrink: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.fly-split-list-heads > .fly-laps-thead,
+.fly-split-list-heads > .fly-standings-thead {
+  border-bottom: 0;
+}
+
+.fly-split-list-heads > .is-right-col,
+.fly-split-list-col.is-right-col {
+  border-left: 1px solid var(--border);
+}
+
+.fly-split-list-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.fly-split-list-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.fly-split-list-col {
+  min-width: 0;
+}
+
+.fly-split-list-col.is-short > :last-child {
+  border-bottom: 1px solid var(--border);
 }
 
 .fly-laps-row {
@@ -2144,7 +2184,7 @@ html[data-theme="light"] .fly-dock-edge.is-right {
   [data-testid="fly-signin-card"],
   [data-testid="fly-create-pilot-card"],
   [data-testid="fly-disabled-card"],
-  [data-testid="fly-claim-roster-card"] {
+  [data-testid="fly-claim-roster-card"]:not(.is-landscape-split-2col) {
     width: 100%;
     max-width: 460px;
     margin-inline: auto;
@@ -2173,7 +2213,8 @@ html[data-theme="light"] .fly-dock-edge.is-right {
   }
 
   /* Tabular pages (Laps & Standings) take only the width their columns need,
-   * with a portrait-equivalent minimum width (~400px) so they never look narrower than portrait. */
+   * with a portrait-equivalent minimum width (~400px) so they never look narrower than portrait.
+   * When a standalone list overflows vertical height in landscape, it splits into 2 side-by-side lists. */
   [data-testid="fly-prac-hist-card"],
   [data-testid="fly-race-standings-card"] {
     width: fit-content;
@@ -2182,44 +2223,113 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     margin-inline: auto;
   }
 
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col,
+  [data-testid="fly-race-standings-card"].is-landscape-split-2col,
+  [data-testid="fly-claim-roster-card"].is-landscape-split-2col {
+    width: fit-content;
+    min-width: min(100%, 660px);
+    max-width: 100%;
+    margin-inline: auto;
+  }
+
   [data-testid="fly-prac-hist-card"] .fly-laps-table {
     container-type: normal;
   }
 
-  [data-testid="fly-prac-hist-card"] .fly-laps-thead,
-  [data-testid="fly-prac-hist-card"] .fly-laps-row {
+  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-thead,
+  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-row {
     gap: 12px;
     padding: 0 14px;
   }
 
-  [data-testid="fly-prac-hist-card"] .fly-laps-col-num {
+  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-num {
     min-width: 56px;
   }
 
-  [data-testid="fly-prac-hist-card"] .fly-laps-col-clock {
+  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-clock {
     display: inline-flex;
     min-width: 78px;
   }
 
-  [data-testid="fly-prac-hist-card"] .fly-laps-col-sec {
+  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-sec {
     flex: 1 0 48px;
     min-width: 48px;
   }
 
-  [data-testid="fly-prac-hist-card"] .fly-laps-col-delta {
+  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-delta {
     flex: 1 0 64px;
     min-width: 64px;
   }
 
-  [data-testid="fly-prac-hist-card"] .fly-laps-col-time {
+  [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-time {
     min-width: 66px;
   }
 
-  [data-testid="fly-race-standings-card"] .fly-standings-thead,
-  [data-testid="fly-race-standings-card"] .fly-standings-row {
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-thead,
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-row {
+    gap: 7px;
+    padding: 0 10px;
+  }
+
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-num {
+    min-width: 48px;
+  }
+
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-clock {
+    display: inline-flex;
+    min-width: 72px;
+  }
+
+  @media (max-width: 980px) {
+    [data-testid="fly-prac-hist-card"].is-landscape-split-2col
+      .fly-laps-table[data-sec-cols="3"]
+      .fly-laps-col-clock,
+    [data-testid="fly-prac-hist-card"].is-landscape-split-2col
+      .fly-laps-table[data-sec-cols="4"]
+      .fly-laps-col-clock {
+      display: none;
+    }
+  }
+
+  @media (max-width: 780px) {
+    [data-testid="fly-prac-hist-card"].is-landscape-split-2col
+      .fly-laps-table[data-sec-cols="2"]
+      .fly-laps-col-clock {
+      display: none;
+    }
+  }
+
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-sec {
+    flex: 1 0 38px;
+    min-width: 38px;
+  }
+
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-delta {
+    flex: 1 0 54px;
+    min-width: 54px;
+  }
+
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-time {
+    min-width: 58px;
+  }
+
+  [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-col-actions {
+    width: 24px;
+    flex: 0 0 24px;
+  }
+
+  [data-testid="fly-race-standings-card"]:not(.is-landscape-split-2col) .fly-standings-thead,
+  [data-testid="fly-race-standings-card"]:not(.is-landscape-split-2col) .fly-standings-row {
     grid-template-columns: 32px minmax(140px, auto) 68px 72px;
     gap: 12px;
     padding: 0 14px;
+  }
+
+  [data-testid="fly-race-standings-card"].is-landscape-split-2col .fly-standings-thead,
+  [data-testid="fly-race-standings-card"].is-landscape-split-2col .fly-standings-row {
+    grid-template-columns: 28px minmax(110px, 1fr) 58px 62px;
+    gap: 8px;
+    padding: 0 11px;
   }
 
   /* 5-column Heat Matrix & 4x2 Channels Grid cap to balanced proportions instead of edge-to-edge stretching */
@@ -2350,17 +2460,30 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     font-size: 19px;
   }
 
+  [data-testid="fly-prac-hist-card"] > .fly-panel-head {
+    padding: 5px 10px;
+  }
+
+  .fly-filter-bar {
+    padding: 7px 10px;
+  }
+
+  .fly-laps-thead,
+  .fly-standings-thead {
+    min-height: 26px;
+  }
+
   .fly-laps-row {
-    min-height: 36px;
+    min-height: 34px;
   }
 
   .fly-standings-row {
-    min-height: 36px;
+    min-height: 34px;
   }
 
   .fly-list-row {
-    min-height: 38px;
-    padding: 5px 10px;
+    min-height: 36px;
+    padding: 4px 10px;
   }
 
   .fly-matrix-row {
