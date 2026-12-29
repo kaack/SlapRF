@@ -51,7 +51,7 @@ func main() {
 	if err := os.RemoveAll(*outDir); err != nil {
 		log.Fatalf("failed to clean %s: %v", *outDir, err)
 	}
-	subdirs := []string{"styles", "dist", "firmware"}
+	subdirs := []string{"styles", "dist", "firmware", "fly"}
 	if !*skipWasm {
 		subdirs = append(subdirs, "wasm")
 	}
@@ -151,6 +151,32 @@ func main() {
 		log.Fatalf("failed to write dist/app.js: %v", err)
 	}
 	log.Printf("[build-web] Bundled dist/app.js (%d bytes)", len(jsBytes))
+
+	// 2b. Bundle SlapRF Fly Pilot Companion -> <outDir>/fly/{index.html,fly.js,fly.webmanifest}
+	flyJS, err := devbundle.BundleFlyTypeScript(*webDir)
+	if err != nil {
+		log.Fatalf("SlapRF Fly TypeScript bundle failed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(*outDir, "fly", "fly.js"), flyJS, 0o644); err != nil {
+		log.Fatalf("failed to write fly/fly.js: %v", err)
+	}
+	mustCopyFile(filepath.Join(*webDir, "fly", "fly.webmanifest"), filepath.Join(*outDir, "fly", "fly.webmanifest"))
+	flyHTMLBytes, err := os.ReadFile(filepath.Join(*webDir, "fly", "index.html"))
+	if err != nil {
+		log.Fatalf("failed to read fly/index.html: %v", err)
+	}
+	flyHash := sha256.Sum256(flyJS)
+	flyRev := hex.EncodeToString(flyHash[:])[:12]
+	flyHTMLStamped := strings.Replace(
+		string(flyHTMLBytes),
+		`<script src="./fly.js"></script>`,
+		`<script src="./fly.js?v=`+flyRev+`"></script>`,
+		1,
+	)
+	if err := os.WriteFile(filepath.Join(*outDir, "fly", "index.html"), []byte(flyHTMLStamped), 0o644); err != nil {
+		log.Fatalf("failed to write fly/index.html: %v", err)
+	}
+	log.Printf("[build-web] Bundled fly/fly.js (%d bytes, rev %s)", len(flyJS), flyRev)
 
 	if !*skipWasm {
 		// 3. Copy Go's wasm_exec.js -> wasm/wasm_exec.js

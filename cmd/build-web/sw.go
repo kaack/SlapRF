@@ -59,7 +59,7 @@ func buildPrecache(outDir string) ([]precacheEntry, string, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		base := path.Base(rel)
-		if precacheExcluded[rel] || rel == "docs" || strings.HasPrefix(rel, "docs/") || rel == "link" || strings.HasPrefix(rel, "link/") || rel == "preview" || strings.HasPrefix(rel, "preview/") || rel == "voices" || strings.HasPrefix(rel, "voices/") || rel == "models" || strings.HasPrefix(rel, "models/") || rel == "vendor" || strings.HasPrefix(rel, "vendor/") || strings.HasPrefix(base, ".") || strings.HasSuffix(base, ".md") {
+		if precacheExcluded[rel] || rel == "docs" || strings.HasPrefix(rel, "docs/") || rel == "link" || strings.HasPrefix(rel, "link/") || rel == "fly" || strings.HasPrefix(rel, "fly/") || rel == "preview" || strings.HasPrefix(rel, "preview/") || rel == "voices" || strings.HasPrefix(rel, "voices/") || rel == "models" || strings.HasPrefix(rel, "models/") || rel == "vendor" || strings.HasPrefix(rel, "vendor/") || strings.HasPrefix(base, ".") || strings.HasSuffix(base, ".md") {
 			return nil
 		}
 		data, err := os.ReadFile(p)

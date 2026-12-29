@@ -1,0 +1,18 @@
+{
+  "name": "SlapRF Fly",
+  "short_name": "SlapRF Fly",
+  "description": "Pilot companion for SlapRF Link.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0c0f",
+  "theme_color": "#0b0c0f",
+  "icons": [
+    {
+      "src": "../icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

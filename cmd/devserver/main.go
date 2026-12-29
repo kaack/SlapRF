@@ -109,6 +109,24 @@ func main() {
 		serveBytes(w, "application/wasm", b)
 	})
 	edgetxsim.RegisterDevLinkRoutes(mux, repoRoot)
+	mux.HandleFunc("/fly", func(w http.ResponseWriter, r *http.Request) {
+		target := "/fly/"
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusFound)
+	})
+	mux.HandleFunc("/fly/fly.js", func(w http.ResponseWriter, _ *http.Request) {
+		js, err := devbundle.BundleFlyTypeScript(absWeb)
+		if err != nil {
+			log.Printf("[devserver] Fly TypeScript bundle error: %v", err)
+			w.Header().Set("Content-Type", "application/javascript")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = fmt.Fprintf(w, "console.error(%q);", err.Error())
+			return
+		}
+		serveBytes(w, "application/javascript; charset=utf-8", js)
+	})
 	mux.Handle("/i18n/", i18ncatalog.ServeHTTPHandler(filepath.Join(absWeb, "i18n")))
 	files := http.FileServer(http.Dir(absWeb))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

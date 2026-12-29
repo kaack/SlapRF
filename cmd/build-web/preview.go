@@ -117,6 +117,27 @@ func finalizePreviewBundle(outDir string) (string, error) {
 			return "", err
 		}
 	}
+	flyOldJS := filepath.Join(outDir, "fly", "fly.js")
+	if _, err := os.Stat(flyOldJS); err == nil {
+		if err := os.Rename(flyOldJS, filepath.Join(outDir, "fly", "fly.preview.js")); err != nil {
+			return "", err
+		}
+	}
+	flyIndexPath := filepath.Join(outDir, "fly", "index.html")
+	if flyHTML, err := os.ReadFile(flyIndexPath); err == nil {
+		flyRewritten := previewLinkStyleHrefRe.ReplaceAllString(
+			string(flyHTML),
+			fmt.Sprintf(`href="../styles/$1.preview.css?v=%s"`, rev),
+		)
+		flyJSRe := regexp.MustCompile(`<script src="\./fly\.js(?:\?[^"]*)?"></script>`)
+		flyRewritten = flyJSRe.ReplaceAllString(
+			flyRewritten,
+			fmt.Sprintf(`<script src="./fly.preview.js?v=%s"></script>`, rev),
+		)
+		if err := os.WriteFile(flyIndexPath, []byte(flyRewritten), 0o644); err != nil {
+			return "", err
+		}
+	}
 	return rev, nil
 }
 

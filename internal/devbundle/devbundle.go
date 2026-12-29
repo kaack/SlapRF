@@ -130,6 +130,12 @@ func BundleTypeScript(webRootDir string) ([]byte, error) {
 	return result.OutputFiles[0].Contents, nil
 }
 
+// BundleFlyTypeScript compiles `src/fly_entry.ts` inside `webRootDir` into a standalone IIFE JS bundle
+// for the SlapRF Fly Pilot Companion (`/fly/` & `https://slaprf.fly`).
+func BundleFlyTypeScript(webRootDir string) ([]byte, error) {
+	return bundleDocsEntry(webRootDir, "fly_entry.ts")
+}
+
 // BundleDocsFlasher compiles `src/docs_flasher.ts` inside `webRootDir` into a standalone IIFE JS bundle
 // for the embedded WebSerial flasher inside the documentation site.
 func BundleDocsFlasher(webRootDir string) ([]byte, error) {

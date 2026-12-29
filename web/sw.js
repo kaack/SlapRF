@@ -161,6 +161,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/robots.txt") return;
   if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) return;
   if (url.pathname === "/link" || url.pathname.startsWith("/link/")) return;
+  if (url.pathname === "/fly" || url.pathname.startsWith("/fly/")) return;
   if (url.pathname === "/preview" || url.pathname.startsWith("/preview/")) return;
   if (url.pathname === "/voices" || url.pathname.startsWith("/voices/")) return;
   if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) return;

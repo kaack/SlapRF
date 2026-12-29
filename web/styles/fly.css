@@ -1,0 +1,638 @@
+/* SlapRF Fly Pilot Companion (`/fly/` & `https://slaprf.fly`)
+ * Uses strictly tokens from `tokens.css` so dark & light themes stay aligned.
+ */
+
+html,
+body {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#fly-app {
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+}
+
+.fly-shell {
+  width: 100%;
+  max-width: 520px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(18px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  gap: 10px;
+}
+
+.fly-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.fly-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.fly-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.fly-brand-copy {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.fly-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fly-identity-pill {
+  cursor: pointer;
+  max-width: 175px;
+  padding: 4px 10px;
+  font-family: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.fly-identity-pill:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.fly-identity-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fly-identity-ch {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.fly-audio-on svg {
+  color: var(--accent);
+}
+
+.fly-demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.fly-demo-picker {
+  flex: 1;
+  max-width: 210px;
+}
+
+.fly-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.fly-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fly-card {
+  padding: 0;
+}
+
+.fly-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+
+.fly-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.fly-panel-title svg {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.fly-panel-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-panel-sub {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-card-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.fly-muted-copy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.fly-field-hint {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.fly-uid-preview {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.fly-actions-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fly-actions-split {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fly-actions-split > .btn-armed {
+  flex: 1;
+  min-width: 150px;
+  justify-content: center;
+}
+
+.fly-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.fly-filter-bar .flasher-pass-wrap {
+  flex: 1;
+}
+
+.fly-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fly-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fly-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.fly-list > .fly-list-row:first-child {
+  border-top: 0;
+}
+
+.fly-list-row.is-me-row {
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.fly-lap-compact-row {
+  min-height: 40px;
+}
+
+.fly-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fly-row-title {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-row-title.is-muted {
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.fly-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.fly-row-ico {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.fly-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fly-hero-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fly-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fly-hero-label {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.fly-hero-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fly-hero-split {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fly-hero-time {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.fly-clock-box {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-2);
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.fly-stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 440px) {
+  .fly-stat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.fly-lap-num {
+  font-size: 12px;
+  color: var(--text-3);
+  min-width: 28px;
+}
+
+.fly-lap-val {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fly-lap-val.is-struck {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
+.fly-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.fly-pager-info {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.fly-pill-info {
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.25);
+}
+
+html[data-theme="light"] .fly-pill-info {
+  background: rgba(2, 132, 199, 0.11);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.24);
+}
+
+.fly-pill-paused {
+  background: rgba(129, 140, 248, 0.12);
+  color: #a5b4fc;
+  border-color: rgba(129, 140, 248, 0.25);
+}
+
+html[data-theme="light"] .fly-pill-paused {
+  background: rgba(79, 70, 229, 0.1);
+  color: #4338ca;
+  border-color: rgba(79, 70, 229, 0.24);
+}
+
+.fly-notice-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+
+.fly-notice-banner .dot {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.fly-notice-banner div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.fly-notice-banner strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.fly-notice-banner.is-hazard {
+  border-color: var(--warn);
+}
+
+.fly-queue-toolbar {
+  border-bottom: 1px solid var(--border);
+}
+
+.fly-queue-toolbar > .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.fly-queue-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fly-queue-heat {
+  padding: 11px 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fly-queue-list > .fly-queue-heat:first-child {
+  border-top: 0;
+}
+
+.fly-queue-heat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fly-queue-seats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.fly-seat-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+button.fly-seat-cell {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+button.fly-seat-cell.is-open {
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+
+button.fly-seat-cell:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.fly-seat-cell.is-me {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
+}
+
+.fly-seat-ch {
+  font-size: 11.5px;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.fly-seat-who {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-standings-metrics {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.fly-metric-primary {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fly-metric-sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.fly-cutline-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  background: var(--surface-2);
+  border-top: 1px dashed var(--border-strong);
+  border-bottom: 1px dashed var(--border-strong);
+}
+
+.fly-footer-prefs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 0;
+}
+
+.fly-sheet-card {
+  width: min(460px, calc(100vw - 24px));
+  padding: 0;
+}
+
+.fly-picker-band-bar {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: center;
+}
+
+.fly-picker-band-bar .segmented {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.fly-sheet-scroll {
+  max-height: min(440px, 64dvh);
+  overflow-y: auto;
+}
+
+.fly-ch-code {
+  font-weight: 600;
+  min-width: 26px;
+}
+
+.fly-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fly-pref-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fly-pref-sub {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+.fly-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}

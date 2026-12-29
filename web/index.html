@@ -22,6 +22,10 @@
         location.replace("/link/" + location.search + location.hash);
         return;
       }
+      if (location.pathname === "/fly") {
+        location.replace("/fly/" + location.search + location.hash);
+        return;
+      }
       if (location.pathname === "/preview") {
         location.replace("/preview/" + location.search + location.hash);
         return;
