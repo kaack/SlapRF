@@ -904,7 +904,7 @@ function renderHandsetCard(slot) {
 
       <div class="handset-config-bar">
         ${
-          IS_LINK_DEMO || isMobile
+          IS_LINK_DEMO || isMobile || state.scripts.length <= 1
             ? ""
             : `<label class="cfg-field">
                 <span>Lua Tool</span>
