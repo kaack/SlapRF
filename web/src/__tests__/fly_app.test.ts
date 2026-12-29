@@ -692,22 +692,22 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(recentCard.querySelector("[data-testid='fly-recent-lap-5']")).toBeTruthy();
       expect(recentCard.querySelector("[data-testid='fly-recent-lap-4']")).toBeTruthy();
 
-      // Verify "In pits" topbar pill uses dark surface-2 token (never bright browser ButtonFace),
+      // Verify "Idle" topbar pill uses dark surface-2 token (never bright browser ButtonFace),
       // uses sans-serif (no .mono), and keeps the same DOM button across background polls so :hover never flashes!
       client.ch = 0;
       await app.pollNow(true);
-      const inPitsPill = root.querySelector<HTMLButtonElement>("[data-testid='fly-ch-pill-btn']")!;
-      expect(inPitsPill).toBeTruthy();
-      expect(inPitsPill.textContent?.trim()).toBe("In pits");
-      expect(inPitsPill.querySelector(".mono")).toBeNull();
-      const pillBg = window.getComputedStyle(inPitsPill).backgroundColor;
+      const idlePill = root.querySelector<HTMLButtonElement>("[data-testid='fly-ch-pill-btn']")!;
+      expect(idlePill).toBeTruthy();
+      expect(idlePill.textContent?.trim()).toBe("Idle");
+      expect(idlePill.querySelector(".mono")).toBeNull();
+      const pillBg = window.getComputedStyle(idlePill).backgroundColor;
       // Must be dark --surface-2 (e.g. rgb(22, 26, 33)), never bright gray ButtonFace (rgb(239, 239, 239) / > 100)!
       const rgbNums = (pillBg.match(/\d+/g) || []).map(Number);
       expect(rgbNums.length).toBeGreaterThanOrEqual(3);
       expect(rgbNums[0]).toBeLessThan(60);
       await app.pollNow(false);
       await app.pollNow(false);
-      expect(root.querySelector("[data-testid='fly-ch-pill-btn']")).toBe(inPitsPill);
+      expect(root.querySelector("[data-testid='fly-ch-pill-btn']")).toBe(idlePill);
 
       // Verify exact Lua Practice menu order on the floating bottom ribbon
       const pracNavIds = Array.from(
@@ -993,17 +993,15 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-admin-notice-modal']")).toBeNull();
 
-      // Open Profile tab, reveal UID, and Sign out (`0x41 arg1=0x02`) -> returns to Choose pilot profile (`Continue as OneEye` | `Not me`)!
+      // Open Profile tab -> ELRS UID is shown directly unmasked (no eye toggle needed on pilot's own phone!),
+      // and Sign out (`0x41 arg1=0x02`) returns to Choose pilot profile (`Continue as OneEye` | `Not me`)!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-profile-uid']")?.textContent).toBe(
-        "••••••••••••"
-      );
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-toggle-profile-uid']")!.click();
-      expect(root.querySelector("[data-testid='fly-profile-uid']")?.textContent).toBe(
         "44:F3:81:E2:9B:0D"
       );
+      expect(root.querySelector("[data-testid='fly-toggle-profile-uid']")).toBeNull();
       root.querySelector<HTMLButtonElement>("[data-testid='fly-checkout-btn']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
@@ -1076,9 +1074,10 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(Math.round(track.scrollLeft)).toBe(0);
 
-      // Expanded item spacing check: items distribute comfortably (>= 72px) without floating miles apart.
+      // Compact item spacing check: items sit closer together (>= 54px) alongside the trailing More (`...`) button.
+      expect(track.querySelector("[data-testid='fly-tab-more']")).toBeTruthy();
       track.querySelectorAll<HTMLElement>(".fly-dock-item").forEach((btn) => {
-        expect(btn.offsetWidth).toBeGreaterThanOrEqual(72);
+        expect(btn.offsetWidth).toBeGreaterThanOrEqual(54);
         expect(btn.offsetWidth).toBeLessThanOrEqual(96);
       });
     } finally {
@@ -1196,28 +1195,31 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       ).toBe("false");
 
       // 2. Return to My Practice and tap the top-bar announcer button:
-      //    Must NOT create any toast and must NOT render neon volt SVG, instead showing inline "Announcer off" / "Announcer on".
+      //    Matches the main web app 1-to-1: stays an icon-only button (`btn-armed` when ON, `btn-ghost` when OFF,
+      //    zero spelled-out text inside the button, zero toast), and voices "Announcer off" / "Announcer on"!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-practice']")!.click();
       await flushMicrotasks();
       document.querySelectorAll(".toast").forEach((el) => el.remove());
 
       const audioToggle = root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!;
-      const svgColorBefore = window.getComputedStyle(audioToggle.querySelector("svg")!).color;
-      expect(svgColorBefore).not.toBe("rgb(212, 255, 58)");
+      expect(audioToggle.classList.contains("btn-icon")).toBe(true);
+      expect(audioToggle.classList.contains("btn-armed")).toBe(true);
+      expect(audioToggle.textContent?.trim()).toBe("");
 
       audioToggle.click();
       await flushMicrotasks();
       expect(document.querySelectorAll(".toast").length).toBe(0);
-      expect(root.querySelector("[data-testid='fly-audio-toggle']")?.textContent?.trim()).toBe(
-        "Announcer off"
-      );
+      const afterMuteBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!;
+      expect(afterMuteBtn.classList.contains("btn-ghost")).toBe(true);
+      expect(afterMuteBtn.classList.contains("btn-armed")).toBe(false);
+      expect(afterMuteBtn.textContent?.trim()).toBe("");
 
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!.click();
+      afterMuteBtn.click();
       await flushMicrotasks();
       expect(document.querySelectorAll(".toast").length).toBe(0);
-      expect(root.querySelector("[data-testid='fly-audio-toggle']")?.textContent?.trim()).toBe(
-        "Announcer on"
-      );
+      const afterEnableBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!;
+      expect(afterEnableBtn.classList.contains("btn-armed")).toBe(true);
+      expect(afterEnableBtn.textContent?.trim()).toBe("");
 
       // 3. Open Settings -> select a built-in Phonon voice (`phonon:Marlowe`) from the clean 2-column dropdown (auto-previews without extra button!)
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
@@ -1242,6 +1244,49 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(phononCalls.length).toBeGreaterThanOrEqual(1);
       expect(phononCalls[0].voice).toBe("Marlowe");
       expect(phononCalls[0].text).toBe("fourteen twenty-eight");
+
+      // Tapping the announcer toggle while a Phonon voice is selected voices "Announcer off" / "Announcer on" aloud!
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-practice']")!.click();
+      await flushMicrotasks();
+      phononCalls = [];
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!.click();
+      await flushMicrotasks();
+      expect(phononCalls.map((c) => c.text)).toEqual(["Announcer off"]);
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!.click();
+      await flushMicrotasks();
+      expect(phononCalls.map((c) => c.text)).toEqual(["Announcer off", "Announcer on"]);
+
+      // 3b. Open the bottom navbar "More" (`...`) drawer -> switch Theme, verify Language pill, and open About page!
+      const moreBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-more']")!;
+      expect(moreBtn).toBeTruthy();
+      const moreDrawer = root.querySelector<HTMLElement>("[data-testid='fly-more-drawer']")!;
+      expect(moreDrawer.hidden).toBe(true);
+      moreBtn.click();
+      await flushMicrotasks();
+      expect(moreDrawer.hidden).toBe(false);
+      expect(moreDrawer.querySelector("[data-testid='fly-more-theme-light']")).toBeTruthy();
+      expect(moreDrawer.querySelector("[data-open-locale-pill]")).toBeTruthy();
+
+      moreDrawer.querySelector<HTMLButtonElement>("[data-testid='fly-more-about']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(moreDrawer.hidden).toBe(true);
+      expect(root.querySelector("[data-testid='fly-about-page']")).toBeTruthy();
+      expect(
+        root.querySelector("[data-testid='fly-about-frontend-version']")?.textContent?.trim()
+      ).toBeTruthy();
+      expect(
+        root.querySelector("[data-testid='fly-about-license-title']")?.textContent?.trim()
+      ).toBe("GNU General Public License, version 3");
+      const licSel = root.querySelector<HTMLSelectElement>(
+        "[data-testid='fly-about-license-select']"
+      )!;
+      licSel.value = "fair-source";
+      licSel.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushMicrotasks();
+      expect(
+        root.querySelector("[data-testid='fly-about-license-title']")?.textContent?.trim()
+      ).toBe("Fair Source License, version 0.9");
 
       // 4. Verify Lua-matched spoken lap time formatting (whole number then fractional number, no "point"/"dot")
       expect(formatLapTimeForLuaSpeech(1243, "en-US")).toBe("twelve forty-three");

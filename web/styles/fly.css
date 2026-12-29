@@ -270,27 +270,6 @@ html[data-theme="light"] .fly-status-paused {
   }
 }
 
-.is-audio-on svg {
-  color: var(--text);
-}
-
-.is-audio-off svg {
-  color: var(--text-3);
-}
-
-.fly-audio-chip {
-  height: 28px;
-  padding: 0 10px;
-  gap: 6px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
 .fly-demo-bar {
   display: flex;
   align-items: center;
@@ -1481,11 +1460,11 @@ html[data-theme="light"] .fly-pill-paused {
  * ========================================================================== */
 .fly-bottom-dock {
   position: fixed;
-  left: 14px;
-  right: 14px;
+  left: 12px;
+  right: 12px;
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  width: calc(100vw - 28px);
-  max-width: 432px;
+  width: calc(100vw - 24px);
+  max-width: 404px;
   margin: 0 auto;
   z-index: 65;
   border-radius: 18px;
@@ -1527,7 +1506,7 @@ html[data-theme="light"] .fly-bottom-dock {
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x;
   overscroll-behavior-x: contain;
-  padding: 4px 5px;
+  padding: 4px 4px;
   gap: 0;
 }
 
@@ -1536,10 +1515,11 @@ html[data-theme="light"] .fly-bottom-dock {
 }
 
 .fly-dock-item {
-  flex: 1 0 74px;
-  min-width: 74px;
+  position: relative;
+  flex: 1 0 64px;
+  min-width: 64px;
   height: 50px;
-  padding: 4px 7px 3px;
+  padding: 4px 5px 3px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -1567,10 +1547,13 @@ html[data-theme="light"] .fly-bottom-dock {
 }
 
 .fly-dock-label {
+  max-width: 100%;
   font-size: 11px;
   font-weight: 500;
   line-height: 1.15;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fly-dock-item.is-active {
@@ -1583,6 +1566,225 @@ html[data-theme="light"] .fly-bottom-dock {
 
 .fly-dock-item.is-active .fly-dock-label {
   text-shadow: 0 0 0.35px currentColor;
+}
+
+.fly-more-edge-cue {
+  position: absolute;
+  top: 50%;
+  right: -2px;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  pointer-events: none;
+}
+
+.fly-dock-item[aria-expanded="true"] .fly-more-edge-cue {
+  color: var(--accent);
+}
+
+/* ==========================================================================
+ * "More" Bottom-Sheet Drawer (matches `Sidebar.ts` & `layout.css` 1-to-1)
+ * ========================================================================== */
+.fly-more-drawer-overlay,
+.fly-more-drawer-overlay[hidden] {
+  position: fixed;
+  inset: 0;
+  z-index: 780;
+  display: flex !important;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout paint style;
+}
+
+.fly-more-drawer-overlay:not([hidden]) {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.fly-more-drawer-overlay > .pilot-dir-mobile-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.48);
+  -webkit-backdrop-filter: blur(2.5px);
+  backdrop-filter: blur(2.5px);
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 0.18s ease-out;
+}
+
+.fly-more-drawer-overlay:not([hidden]):not(.is-closing) > .pilot-dir-mobile-drawer-backdrop {
+  opacity: 1;
+}
+
+.fly-more-drawer-overlay.is-closing {
+  pointer-events: none;
+}
+
+.fly-more-drawer-overlay.is-closing > .pilot-dir-mobile-drawer-backdrop {
+  opacity: 0;
+  transition: opacity 0.16s ease-in;
+}
+
+.fly-more-drawer-sheet {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 500px;
+  height: auto;
+  max-height: 82dvh;
+  margin: 0 auto;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  border-radius: 18px 18px 0 0;
+  border-top: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: visible;
+  transform: translate3d(0, 104%, 0);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fly-more-drawer-overlay:not([hidden]):not(.is-closing) > .fly-more-drawer-sheet {
+  transform: translate3d(0, 0, 0);
+}
+
+.fly-more-drawer-overlay.is-closing > .fly-more-drawer-sheet {
+  transform: translate3d(0, 104%, 0);
+  transition: transform 0.17s cubic-bezier(0.32, 0, 0.67, 0);
+}
+
+html[data-theme="light"] .fly-more-drawer-sheet {
+  background: #ffffff;
+  border-top-color: #cbd5e1;
+  box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.16);
+}
+
+.fly-more-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fly-more-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 72px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid #2b303b;
+  border-top-color: #363c49;
+  border-bottom: 2.5px solid #323846;
+  background: linear-gradient(180deg, #181c23 0%, #14171d 100%);
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-decoration: none;
+  text-align: center;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 4px 10px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+
+.fly-more-tile:active {
+  transform: translateY(1px);
+}
+
+.fly-more-tile.is-active {
+  border-color: var(--accent);
+}
+
+.fly-more-tile.is-active .fly-more-tile-icon {
+  color: var(--accent);
+}
+
+html[data-theme="light"] .fly-more-tile {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #cbd5e1;
+  border-top-color: #dbe3ee;
+  border-bottom: 2.5px solid #94a3b8;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+.fly-more-tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+}
+
+.fly-more-tile-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.fly-more-tile-label {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.fly-more-tile.is-active .fly-more-tile-label {
+  font-weight: 600;
+}
+
+.fly-more-theme-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+}
+
+.fly-more-theme-bar .sidebar-theme-btn {
+  width: auto;
+  height: 30px;
+  padding: 0 11px;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+.fly-more-theme-bar .sidebar-lang-slot {
+  width: 32px;
+  height: 30px;
+}
+
+.fly-about.settings {
+  gap: 0;
+}
+
+.fly-about .settings-section {
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 18px 0;
+}
+
+.fly-about .settings-section:first-child {
+  padding-top: 2px;
+  border-top: 0;
 }
 
 .fly-dock-edge {

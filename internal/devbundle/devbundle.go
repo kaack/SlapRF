@@ -194,6 +194,9 @@ func bundleDocsEntry(webRootDir, srcFile string) ([]byte, error) {
 		MinifyWhitespace:  true,
 		MinifyIdentifiers: false,
 		MinifySyntax:      true,
+		Define: map[string]string{
+			"__SLAPRF_ABOUT_INFO__": buildAboutInfoJSON(absRoot),
+		},
 	})
 	if len(result.Errors) > 0 {
 		return nil, fmt.Errorf("%s", result.Errors[0].Text)

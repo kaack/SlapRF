@@ -1,4 +1,5 @@
 import { installCustomSelects } from "./core/custom_select";
+import { installSettingsIntroCollapse } from "./core/settings_intro";
 import { initAppTheme } from "./core/theme";
 import { FlyApp } from "./fly/FlyApp";
 import { initI18n, installDomI18nObserver, t, translateDomSubtree } from "./i18n";
@@ -34,6 +35,7 @@ async function bootFly(): Promise<void> {
   setFlyBootStatus(t("boot.initializing_ui"), 28);
   installDomI18nObserver(document.body);
   installCustomSelects();
+  installSettingsIntroCollapse();
 
   const root = document.getElementById("fly-app");
   if (!root) {

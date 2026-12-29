@@ -342,6 +342,19 @@ export class FlyPocketAudio {
     return next;
   }
 
+  /**
+   * Toggles announcer from a direct user button tap, matching `announcer.ts:toggleEnabledFromGesture`
+   * in the main web app: speaks `"Announcer on"` or `"Announcer off"` aloud without altering button text.
+   */
+  public toggleFromGesture(): FlyLapAudioMode {
+    this.gestureUnlocked = true;
+    this.warmAudio();
+    const next: FlyLapAudioMode = this.mode !== "off" ? "off" : "voice";
+    this.setMode(next);
+    this.speak(next !== "off" ? tx("Announcer on") : tx("Announcer off"), true, true);
+    return next;
+  }
+
   public subscribe(fn: (mode: FlyLapAudioMode) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -592,8 +605,8 @@ export class FlyPocketAudio {
     }
   }
 
-  private speak(text: string, interrupt = false): void {
-    if (this.mode !== "voice" || !this.gestureUnlocked || !text.trim()) return;
+  private speak(text: string, interrupt = false, force = false): void {
+    if ((!force && this.mode !== "voice") || !this.gestureUnlocked || !text.trim()) return;
     if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
       const ctx = this.warmAudio();
       if (ctx) {

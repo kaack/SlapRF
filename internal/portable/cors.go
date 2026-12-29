@@ -80,6 +80,8 @@ func isRadioLinkPublicAPIRequest(r *http.Request) bool {
 		return false
 	}
 	switch r.URL.Path {
+	case "/v1/version":
+		return r.Method == http.MethodGet || r.Method == http.MethodHead
 	case "/v1/radio/scripts":
 		return r.Method == http.MethodGet || r.Method == http.MethodHead
 	case "/v1/radio/frame":

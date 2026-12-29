@@ -2,6 +2,7 @@ import { scanCustomSelects } from "../core/custom_select";
 import { formatElrsUidColon, parseOrDeriveElrsUid } from "../core/elrs_uid";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
+import { scanSettingsIntroCollapse } from "../core/settings_intro";
 import { AppTheme, getAppTheme, setAppTheme, subscribeAppTheme } from "../core/theme";
 import { installWakeLock, setWakeLockEnabled } from "../core/wake_lock";
 import { subscribeLocale, tx } from "../i18n";
@@ -73,9 +74,85 @@ export const FLY_PHRASE_STORAGE_KEY = "slaprf.fly.phrase.v1";
 export const FLY_LAST_TARGET_STORAGE_KEY = "slaprf.fly.last_target.v1";
 export const FLY_DEMO_PRESET_STORAGE_KEY = "slaprf.fly.demo_preset.v1";
 
-type PracNavTab = "practice" | "channels" | "laps" | "profile" | "settings";
-type RaceNavTab = "race" | "queue" | "schedule" | "standings" | "profile" | "settings";
+type PracNavTab = "practice" | "channels" | "laps" | "profile" | "settings" | "about";
+type RaceNavTab = "race" | "queue" | "schedule" | "standings" | "profile" | "settings" | "about";
 type FlySavedTarget = "" | "pp" | "rp";
+
+interface FlyAboutBuildInfo {
+  frontendVersion?: string;
+  releaseTag?: string;
+  commitHash?: string;
+  branchName?: string;
+  licenseSummary?: string;
+  licenseFairSource?: string;
+  licenseGpl?: string;
+}
+
+declare const __SLAPRF_ABOUT_INFO__: FlyAboutBuildInfo | undefined;
+
+const FLY_BUILD_INFO: FlyAboutBuildInfo =
+  typeof __SLAPRF_ABOUT_INFO__ !== "undefined" && __SLAPRF_ABOUT_INFO__
+    ? __SLAPRF_ABOUT_INFO__
+    : {};
+
+function formatCanonicalVersion(releaseTag?: string, commitHash?: string): string {
+  const cleanTag = (releaseTag || "").trim().replace(/(?:\+dirty|-dirty)$/, "");
+  if (/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/.test(cleanTag) && !cleanTag.startsWith("v0.0.0-")) {
+    return cleanTag.startsWith("v") ? cleanTag : `v${cleanTag}`;
+  }
+  const base = cleanTag || "(devel)";
+  const shortSha = (commitHash || "").trim().substring(0, 7);
+  return shortSha && shortSha !== "unknown" ? `${base}-${shortSha}` : base;
+}
+
+const FLY_DEFAULT_LICENSE_SUMMARY = `This work is dual-licensed under "GNU General Public License, version 3"
+and "Fair Source License, version 0.9"  (or any later version).
+
+You can choose between one of them if you use this work.`;
+
+const FLY_PAYPAL_DONATE_URL = "https://www.paypal.com/donate/?hosted_button_id=TRHRYKMZ8SM8W";
+const FLY_YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@oneeyefpv";
+const FLY_SLAPRF_YOUTUBE_URL = "https://www.youtube.com/@SlapRF";
+const FLY_GITHUB_REPO_URL = "https://github.com/kaack/SlapRF";
+
+function renderFlyGitHubIconSvg(): string {
+  return `
+    <svg class="about-yt-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11.02 11.02 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+    </svg>`;
+}
+
+function renderFlyYouTubeIconSvg(gradId: string): string {
+  return `
+    <svg class="about-yt-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 22" width="26" height="18" aria-hidden="true">
+      <g transform="matrix(0.4727260172367096, 0, 0, 0.4727260172367096, -226.33656311035156, -159.36195373535156)">
+        <g transform="matrix(0.062132, 0, 0, 0.062132, 480.657104, 338.148163)">
+          <linearGradient id="${gradId}" gradientUnits="userSpaceOnUse" x1="512.5" y1="719.7" x2="512.5" y2="1.2" gradientTransform="matrix(1 0 0 -1 0 721)">
+            <stop offset="0" stop-color="#E52D27" />
+            <stop offset="1" stop-color="#BF171D" />
+          </linearGradient>
+          <path fill="url(#${gradId})" d="M1013,156.3c0,0-10-70.4-40.6-101.4C933.6,14.2,890,14,870.1,11.6C727.1,1.3,512.7,1.3,512.7,1.3 h-0.4c0,0-214.4,0-357.4,10.3C135,14,91.4,14.2,52.6,54.9C22,85.9,12,156.3,12,156.3S1.8,238.9,1.8,321.6v77.5 C1.8,481.8,12,564.4,12,564.4s10,70.4,40.6,101.4c38.9,40.7,89.9,39.4,112.6,43.7c81.7,7.8,347.3,10.3,347.3,10.3 s214.6-0.3,357.6-10.7c20-2.4,63.5-2.6,102.3-43.3c30.6-31,40.6-101.4,40.6-101.4s10.2-82.7,10.2-165.3v-77.5 C1023.2,238.9,1013,156.3,1013,156.3z M407,493V206l276,144L407,493z" />
+        </g>
+        <path fill="#FFFFFF" d="M 505.945 368.779 L 523.094 359.895 L 505.945 350.947 L 505.945 368.779 Z" />
+        <path opacity="0.12" fill="#420000" d="M 505.945 350.947 L 520.981 360.988 L 523.094 359.895 L 505.945 350.947 Z" />
+      </g>
+    </svg>`;
+}
+
+function renderFlyPayPalIconSvg(): string {
+  return `
+    <svg class="about-paypal-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 338.667 89.785" width="96" height="24" aria-hidden="true">
+      <g transform="translate(936.898 -21.779)">
+        <path d="M-828.604 39.734c-.697 0-1.289.506-1.398 1.195l-8.068 51.165a1.31 1.31 0 0 0 1.294 1.513h9.568c.696 0 1.289-.507 1.398-1.195l2.37-15.025c.108-.688.701-1.195 1.398-1.195h8.699c10.164 0 18.792-7.416 20.368-17.465 1.589-10.134-6.328-18.971-17.549-18.993zm9.301 11.422h6.96c5.73 0 7.596 3.381 7.006 7.12-.59 3.747-3.488 6.507-9.031 6.507h-7.084zm45.788 3.478c-2.416.009-5.196.504-8.317 1.804-7.159 2.984-10.597 9.151-12.057 13.647 0 0-4.647 13.717 5.852 21.253 0 0 9.737 7.255 20.698-.447l-.189 1.203a1.31 1.31 0 0 0 1.292 1.513h9.083c.697 0 1.289-.507 1.398-1.195l5.525-35.038a1.31 1.31 0 0 0-1.292-1.515h-9.083c-.697 0-1.29.507-1.398 1.195l-.297 1.886s-3.967-4.333-11.216-4.306zm.297 11.067c1.043 0 1.997.144 2.853.419 3.919 1.258 6.141 5.023 5.498 9.104-.793 5.025-4.914 8.725-10.199 8.725-1.042 0-1.996-.143-2.853-.418-3.918-1.258-6.154-5.023-5.511-9.104.793-5.025 4.927-8.727 10.212-8.727z" fill="#003087" />
+        <path d="M-697.804 39.734c-.697 0-1.289.506-1.398 1.195l-8.068 51.165a1.31 1.31 0 0 0 1.294 1.513h9.568c.696 0 1.289-.507 1.398-1.195l2.37-15.025c.108-.688.701-1.195 1.398-1.195h8.699c10.164 0 18.791-7.416 20.366-17.465 1.59-10.134-6.326-18.971-17.547-18.993zm9.301 11.422h6.96c5.73 0 7.596 3.381 7.006 7.12-.59 3.747-3.487 6.507-9.031 6.507h-7.084zm45.787 3.478c-2.416.009-5.196.504-8.317 1.804-7.159 2.984-10.597 9.151-12.057 13.647 0 0-4.645 13.717 5.854 21.253 0 0 9.735 7.255 20.697-.447l-.189 1.203a1.31 1.31 0 0 0 1.294 1.513h9.082c.697 0 1.289-.507 1.398-1.195l5.527-35.038a1.31 1.31 0 0 0-1.294-1.515h-9.083c-.697 0-1.29.507-1.398 1.195l-.297 1.886s-3.967-4.333-11.216-4.306zm.297 11.067c1.043 0 1.997.144 2.853.419 3.919 1.258 6.141 5.023 5.498 9.104-.793 5.025-4.914 8.725-10.199 8.725-1.042 0-1.996-.143-2.853-.418-3.918-1.258-6.154-5.023-5.511-9.104.793-5.025 4.927-8.727 10.212-8.727z" fill="#0070e0" />
+        <path d="M-745.92 55.859c-.72 0-1.232.703-1.012 1.388l9.958 30.901-9.004 14.562c-.437.707.071 1.62.902 1.62h10.642a1.77 1.77 0 0 0 1.513-.854l27.811-46.007c.427-.707-.083-1.611-.909-1.611h-10.641a1.77 1.77 0 0 0-1.522.869l-10.947 18.482-5.557-18.345c-.181-.597-.732-1.006-1.355-1.006z" fill="#003087" />
+        <path d="M-609.107 39.734c-.696 0-1.289.507-1.398 1.195l-8.07 51.163a1.31 1.31 0 0 0 1.294 1.515h9.568c.696 0 1.289-.507 1.398-1.195l8.068-51.165a1.31 1.31 0 0 0-1.292-1.513z" fill="#0070e0" />
+        <path d="M-908.37 39.734a2.59 2.59 0 0 0-2.556 2.185l-4.247 26.936c.198-1.258 1.282-2.185 2.556-2.185h12.445c12.525 0 23.153-9.137 25.095-21.519a20.76 20.76 0 0 0 .245-2.793c-3.183-1.669-6.922-2.624-11.019-2.624z" fill="#001c64" />
+        <path d="M-874.832 42.359a20.76 20.76 0 0 1-.245 2.793c-1.942 12.382-12.571 21.519-25.095 21.519h-12.445c-1.273 0-2.358.926-2.556 2.185l-3.905 24.752-2.446 15.528a2.1 2.1 0 0 0 2.075 2.43h13.508a2.59 2.59 0 0 0 2.556-2.185l3.558-22.567a2.59 2.59 0 0 1 2.558-2.185h7.953c12.525 0 23.153-9.137 25.095-21.519 1.379-8.788-3.047-16.784-10.611-20.75z" fill="#0070e0" />
+        <path d="M-923.716 21.779c-1.273 0-2.358.926-2.556 2.183l-10.6 67.216c-.201 1.276.785 2.43 2.077 2.43h15.719l3.903-24.752 4.247-26.936a2.59 2.59 0 0 1 2.556-2.185h22.519c4.098 0 7.836.956 11.019 2.624.218-11.273-9.084-20.58-21.873-20.58z" fill="#003087" />
+      </g>
+    </svg>`;
+}
 
 /**
  * 1-to-1 EdgeTX Lua screen state machine (`boot_color.lua`, `ldr_color.lua`, `pp_color.lua`, `rp_color.lua`):
@@ -240,9 +317,18 @@ export class FlyApp {
   private uidHex = "";
   private phraseInput = "";
   private phraseRevealed = false;
-  private profileUidRevealed = false;
   private demoPresetId = "oneeye";
   private savedTarget: FlySavedTarget = "";
+  private backendVersion = formatCanonicalVersion(
+    FLY_BUILD_INFO.releaseTag,
+    FLY_BUILD_INFO.commitHash
+  );
+  private versionRequested = false;
+  private activeLicense: "gpl" | "fair-source" = "gpl";
+  private moreDrawerOpen = false;
+  private moreDrawerClosing = false;
+  private moreDrawerCloseTimer: number | null = null;
+  private moreDrawerDragStartY: number | null = null;
 
   private screen: FlyScreen = "uid_entry";
   private navStack: FlyRouteEntry[] = [];
@@ -309,8 +395,6 @@ export class FlyApp {
   private connectedOk = false;
   private simArmed = false;
   private pendingSimArmTarget: boolean | null = null;
-  private audioChipLabel = "";
-  private audioChipTimer: number | null = null;
   private pollTimer: number | null = null;
   private pollInFlight = false;
   private pollTickCount = 0;
@@ -360,6 +444,7 @@ export class FlyApp {
     this.unsubTheme = subscribeAppTheme(() => {
       this.lastTopBarHtml = "";
       this.lastBodyHtml = "";
+      this.syncMoreDrawerState();
       this.render();
     });
     this.unsubLocale = subscribeLocale(() => {
@@ -416,9 +501,9 @@ export class FlyApp {
       window.clearTimeout(this.pollTimer);
       this.pollTimer = null;
     }
-    if (this.audioChipTimer !== null) {
-      window.clearTimeout(this.audioChipTimer);
-      this.audioChipTimer = null;
+    if (this.moreDrawerCloseTimer !== null) {
+      window.clearTimeout(this.moreDrawerCloseTimer);
+      this.moreDrawerCloseTimer = null;
     }
     this.unsubTheme?.();
     this.unsubLocale?.();
@@ -519,10 +604,18 @@ export class FlyApp {
   }
 
   private applyRouteEntry(entry: FlyRouteEntry, triggerPoll = true): void {
+    this.closeMoreDrawer(true);
     this.screen = entry.screen;
     if (entry.screen === "app" && entry.tab) {
       if (this.opMode === "practice") {
-        const allowed: PracNavTab[] = ["practice", "channels", "laps", "profile", "settings"];
+        const allowed: PracNavTab[] = [
+          "practice",
+          "channels",
+          "laps",
+          "profile",
+          "settings",
+          "about",
+        ];
         if (allowed.includes(entry.tab as PracNavTab)) {
           this.pracTab = entry.tab as PracNavTab;
         }
@@ -534,10 +627,14 @@ export class FlyApp {
           "standings",
           "profile",
           "settings",
+          "about",
         ];
         if (allowedRace.includes(entry.tab as RaceNavTab)) {
           this.raceTab = entry.tab as RaceNavTab;
         }
+      }
+      if (entry.tab === "about") {
+        void this.loadBackendVersionIfNeeded();
       }
     }
     this.audio.setKeepAwake(this.screen === "app" && this.uidBound);
@@ -545,6 +642,103 @@ export class FlyApp {
     if (triggerPoll) {
       void this.pollNow(true);
     }
+  }
+
+  private async loadBackendVersionIfNeeded(): Promise<void> {
+    if (this.versionRequested || typeof window === "undefined" || typeof window.fetch !== "function") {
+      return;
+    }
+    this.versionRequested = true;
+    try {
+      const res = await window.fetch("/v1/version", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const info = (await res.json()) as { release_tag?: string; commit_hash?: string };
+      if (info && (info.release_tag || info.commit_hash)) {
+        const nextVer = formatCanonicalVersion(info.release_tag, info.commit_hash);
+        if (nextVer !== this.backendVersion) {
+          this.backendVersion = nextVer;
+          this.lastBodyHtml = "";
+          this.render();
+        }
+      }
+    } catch {
+      // Keep build-time fallback version
+    }
+  }
+
+  private openMoreDrawer(): void {
+    if (this.moreDrawerCloseTimer !== null) {
+      window.clearTimeout(this.moreDrawerCloseTimer);
+      this.moreDrawerCloseTimer = null;
+    }
+    this.moreDrawerClosing = false;
+    this.moreDrawerOpen = true;
+    this.syncMoreDrawerState();
+  }
+
+  private closeMoreDrawer(immediate = false): void {
+    if (!this.moreDrawerOpen && !this.moreDrawerClosing) return;
+    if (this.moreDrawerCloseTimer !== null) {
+      window.clearTimeout(this.moreDrawerCloseTimer);
+      this.moreDrawerCloseTimer = null;
+    }
+    if (immediate) {
+      this.moreDrawerOpen = false;
+      this.moreDrawerClosing = false;
+      this.syncMoreDrawerState();
+      return;
+    }
+    this.moreDrawerOpen = false;
+    this.moreDrawerClosing = true;
+    this.syncMoreDrawerState();
+    this.moreDrawerCloseTimer = window.setTimeout(() => {
+      this.moreDrawerCloseTimer = null;
+      this.moreDrawerClosing = false;
+      this.syncMoreDrawerState();
+    }, 180);
+  }
+
+  private syncMoreDrawerState(): void {
+    const dockSlot = this.root.querySelector<HTMLElement>("[data-fly-dock]");
+    if (!dockSlot) return;
+    const overlay = dockSlot.querySelector<HTMLElement>("[data-fly-more-overlay]");
+    if (overlay) {
+      const visible = this.moreDrawerOpen || this.moreDrawerClosing;
+      overlay.hidden = !visible;
+      overlay.classList.toggle("is-closing", this.moreDrawerClosing);
+    }
+    const activeTab = this.activeTabId();
+    const isAbout = activeTab === "about";
+    const moreBtn = dockSlot.querySelector<HTMLButtonElement>("[data-fly-toggle-more]");
+    if (moreBtn) {
+      moreBtn.setAttribute("aria-expanded", this.moreDrawerOpen ? "true" : "false");
+      moreBtn.classList.toggle("is-active", this.moreDrawerOpen || isAbout);
+      moreBtn.classList.toggle("has-secondary-route", isAbout);
+      const wantMoreHtml = isAbout
+        ? `<span class="fly-dock-icon">${icons.info(22)}</span><span class="fly-dock-label">${esc(
+            tx("About")
+          )}</span><span class="fly-more-edge-cue" aria-hidden="true">${icons.moreVertical(18)}</span>`
+        : `<span class="fly-dock-icon">${icons.moreHorizontal(22)}</span><span class="fly-dock-label">${esc(
+            tx("More")
+          )}</span>`;
+      if (moreBtn.innerHTML !== wantMoreHtml) {
+        moreBtn.innerHTML = wantMoreHtml;
+      }
+    }
+    const aboutTile = dockSlot.querySelector<HTMLElement>("[data-fly-more-route='about']");
+    if (aboutTile) {
+      aboutTile.classList.toggle("is-active", isAbout);
+    }
+    const appTheme = getAppTheme();
+    dockSlot.querySelectorAll<HTMLButtonElement>("[data-fly-set-theme]").forEach((btn) => {
+      const isAct = btn.dataset.flySetTheme === appTheme;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-pressed", isAct ? "true" : "false");
+    });
   }
 
   public canNavigateBack(): boolean {
@@ -1443,8 +1637,16 @@ export class FlyApp {
 
   private switchToTab(tabId: string): void {
     if (this.screen !== "app") return;
+    this.closeMoreDrawer(true);
     if (this.opMode === "practice") {
-      const allowed: PracNavTab[] = ["practice", "channels", "laps", "profile", "settings"];
+      const allowed: PracNavTab[] = [
+        "practice",
+        "channels",
+        "laps",
+        "profile",
+        "settings",
+        "about",
+      ];
       const next = (allowed.includes(tabId as PracNavTab) ? tabId : "practice") as PracNavTab;
       if (this.pracTab !== next) {
         if (next === "channels") {
@@ -1453,9 +1655,6 @@ export class FlyApp {
             this.pracViewBand = curBand;
             this.pracViewBandInitialized = true;
           }
-        }
-        if (next === "profile") {
-          this.profileUidRevealed = false;
         }
         this.pushRoute("app", next, true);
       }
@@ -1468,12 +1667,12 @@ export class FlyApp {
       "standings",
       "profile",
       "settings",
+      "about",
     ];
     const next = (allowedRace.includes(tabId as RaceNavTab) ? tabId : "race") as RaceNavTab;
     if (this.raceTab !== next) {
       if (next === "queue") this.raceQueue.detailByRel = {};
       if (next === "schedule") this.raceSchedule.detailByRel = {};
-      if (next === "profile") this.profileUidRevealed = false;
       this.pushRoute("app", next, true);
     }
   }
@@ -1493,6 +1692,33 @@ export class FlyApp {
 
       if (target.closest("[data-fly-nav-back]")) {
         this.navigateBack();
+        return;
+      }
+
+      if (target.closest("[data-fly-toggle-more]")) {
+        if (this.moreDrawerOpen && !this.moreDrawerClosing) {
+          this.closeMoreDrawer();
+        } else {
+          this.openMoreDrawer();
+        }
+        return;
+      }
+
+      if (target.closest("[data-fly-more-close]")) {
+        this.closeMoreDrawer();
+        return;
+      }
+
+      const moreRouteBtn = target.closest<HTMLElement>("[data-fly-more-route]");
+      if (moreRouteBtn && moreRouteBtn.dataset.flyMoreRoute) {
+        const dest = moreRouteBtn.dataset.flyMoreRoute;
+        this.closeMoreDrawer(true);
+        this.switchToTab(dest);
+        return;
+      }
+
+      if (target.closest("[data-fly-donate-paypal]")) {
+        window.open(FLY_PAYPAL_DONATE_URL, "_blank", "noreferrer");
         return;
       }
 
@@ -1533,16 +1759,7 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-toggle-audio]")) {
-        const mode = this.audio.toggle();
-        this.audioChipLabel = mode !== "off" ? tx("Announcer on") : tx("Announcer off");
-        if (this.audioChipTimer !== null) {
-          window.clearTimeout(this.audioChipTimer);
-        }
-        this.audioChipTimer = window.setTimeout(() => {
-          this.audioChipLabel = "";
-          this.audioChipTimer = null;
-          this.renderTopBar();
-        }, 1800);
+        this.audio.toggleFromGesture();
         this.renderTopBar();
         return;
       }
@@ -1564,12 +1781,6 @@ export class FlyApp {
 
       if (target.closest("[data-fly-open-profile]")) {
         this.switchToTab("profile");
-        return;
-      }
-
-      if (target.closest("[data-fly-toggle-profile-uid]")) {
-        this.profileUidRevealed = !this.profileUidRevealed;
-        this.render();
         return;
       }
 
@@ -2268,10 +2479,59 @@ export class FlyApp {
         }
         if (target instanceof HTMLSelectElement && target.id === "fly-create-ch") {
           this.createCh = Number(target.value) || 1;
+          return;
+        }
+        if (target instanceof HTMLSelectElement && target.dataset.flySelectLicense !== undefined) {
+          const kind = target.value === "fair-source" ? "fair-source" : "gpl";
+          if (kind !== this.activeLicense) {
+            this.activeLicense = kind;
+            this.lastBodyHtml = "";
+            this.render();
+          }
         }
       },
       { signal }
     );
+
+    this.root.addEventListener(
+      "pointerdown",
+      (e) => {
+        const t = e.target as HTMLElement | null;
+        if (!t || !t.closest("[data-fly-more-handle]")) return;
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        this.moreDrawerDragStartY = e.clientY;
+      },
+      { signal }
+    );
+    this.root.addEventListener(
+      "pointermove",
+      (e) => {
+        if (this.moreDrawerDragStartY === null) return;
+        if (e.clientY - this.moreDrawerDragStartY >= 22) {
+          this.moreDrawerDragStartY = null;
+          this.closeMoreDrawer();
+        }
+      },
+      { signal }
+    );
+    const clearDrawerDrag = () => {
+      this.moreDrawerDragStartY = null;
+    };
+    this.root.addEventListener("pointerup", clearDrawerDrag, { signal });
+    this.root.addEventListener("pointercancel", clearDrawerDrag, { signal });
+
+    if (typeof window !== "undefined") {
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          if (e.key === "Escape" && (this.moreDrawerOpen || this.moreDrawerClosing)) {
+            e.preventDefault();
+            this.closeMoreDrawer();
+          }
+        },
+        { signal }
+      );
+    }
 
     this.root.addEventListener(
       "submit",
@@ -2331,11 +2591,17 @@ export class FlyApp {
         dotColor: "var(--warn)",
       };
     }
-    if ((pm?.isAirborne || pm?.onTrack) && chTag) {
+    if ((pm?.isAirborne || pm?.onTrack) && chTag && !pm?.isShared && !pm?.coPilotArmed) {
       return {
-        text: pm.isAirborne
-          ? tx("Flying {channel}", { channel: chTag })
-          : tx("Using {channel}", { channel: chTag }),
+        text: pm.isAirborne ? tx("Flying {channel}", { channel: chTag }) : chTag,
+        cls: "fly-status-good",
+        dotLive: true,
+        dotColor: "var(--good)",
+      };
+    }
+    if (pm?.isAirborne && chTag) {
+      return {
+        text: tx("Flying {channel}", { channel: chTag }),
         cls: "fly-status-good",
         dotLive: true,
         dotColor: "var(--good)",
@@ -2359,14 +2625,14 @@ export class FlyApp {
     }
     if (chTag) {
       return {
-        text: tx("Using {channel}", { channel: chTag }),
+        text: chTag,
         cls: "fly-status-good",
         dotLive: true,
         dotColor: "var(--good)",
       };
     }
     return {
-      text: tx("In pits"),
+      text: tx("Idle"),
       cls: "",
       dotLive: false,
       dotColor: "var(--text-3)",
@@ -2498,21 +2764,16 @@ export class FlyApp {
     let rightHtml = "";
 
     const renderAudioToggleHtml = (): string => {
-      const audioLbl = audioOn ? tx("Announcer on") : tx("Announcer off");
-      const chipText = this.audioChipLabel;
+      const audioLbl = audioOn ? tx("Mute lap-time callouts") : tx("Enable lap-time callouts");
       return `
         <button
           type="button"
-          class="btn btn-sm ${chipText ? "fly-audio-chip" : "btn-icon btn-ghost"} ${
-            audioOn ? "is-audio-on" : "is-audio-off"
-          }"
+          class="btn btn-sm btn-icon ${audioOn ? "btn-armed" : "btn-ghost"}"
           data-fly-toggle-audio
           data-testid="fly-audio-toggle"
           title="${esc(audioLbl)}"
           aria-label="${esc(audioLbl)}"
-        >${audioOn ? icons.megaphone(17) : icons.megaphoneOff(17)}${
-          chipText ? `<span>${esc(chipText)}</span>` : ""
-        }</button>
+        >${audioOn ? icons.speaker(18) : icons.speakerOff(18)}</button>
       `;
     };
 
@@ -2691,6 +2952,9 @@ export class FlyApp {
           <span>${esc(this.uidBound ? tx("Paired") : tx("Unpaired"))}</span>
         </span>
       `;
+    } else if (tab === "about") {
+      titleHtml = `<span class="fly-topbar-title">${esc(tx("About"))}</span>`;
+      rightHtml = "";
     } else {
       titleHtml = `<span class="fly-topbar-title">${esc(tx("Settings"))}</span>`;
       rightHtml = "";
@@ -2881,7 +3145,8 @@ export class FlyApp {
     }
 
     const activeId = this.activeTabId();
-    const structureKey = `${items.map((i) => `${i.id}:${i.label}`).join("|")}`;
+    const appTheme = getAppTheme();
+    const structureKey = `${items.map((i) => `${i.id}:${i.label}`).join("|")}::${tx("More")}::${tx("About")}::${tx("Dark")}::${tx("Light")}`;
 
     if (this.lastRibbonKey !== structureKey) {
       this.lastRibbonKey = structureKey;
@@ -2908,11 +3173,83 @@ export class FlyApp {
               `
               )
               .join("")}
+            <button
+              type="button"
+              class="fly-dock-item"
+              data-fly-toggle-more
+              data-testid="fly-tab-more"
+              aria-expanded="false"
+              aria-label="${esc(tx("More"))}"
+            >
+              <span class="fly-dock-icon">${icons.moreHorizontal(22)}</span>
+              <span class="fly-dock-label">${esc(tx("More"))}</span>
+            </button>
           </div>
           <span class="fly-dock-edge is-right" aria-hidden="true">${icons.chevronRight(13)}</span>
         </nav>
+        <div
+          class="fly-more-drawer-overlay"
+          data-fly-more-overlay
+          data-testid="fly-more-drawer"
+          hidden
+        >
+          <div class="pilot-dir-mobile-drawer-backdrop" data-fly-more-close="1"></div>
+          <div
+            class="pilot-dir-mobile-editor fly-more-drawer-sheet"
+            role="dialog"
+            aria-label="${esc(tx("More"))}"
+          >
+            <div class="dir-mobile-drawer-top-bar">
+              <button
+                type="button"
+                class="pilot-dir-mobile-drawer-handle"
+                data-fly-more-handle="1"
+                data-fly-more-close="1"
+                aria-label="${esc(tx("Close"))}"
+                title="${esc(tx("Close"))}"
+              >
+                <span class="pilot-dir-mobile-drawer-grip"></span>
+              </button>
+            </div>
+            <div class="fly-more-grid">
+              <button
+                type="button"
+                class="fly-more-tile"
+                data-fly-more-route="about"
+                data-testid="fly-more-about"
+              >
+                <span class="fly-more-tile-icon">${icons.info(24)}</span>
+                <span class="fly-more-tile-label">${esc(tx("About"))}</span>
+              </button>
+            </div>
+            <div class="fly-more-theme-bar">
+              <div class="sidebar-theme-toggler" role="group" aria-label="${esc(tx("Theme"))}">
+                <button
+                  type="button"
+                  class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}"
+                  data-fly-set-theme="dark"
+                  data-testid="fly-more-theme-dark"
+                  title="${esc(tx("Dark theme"))}"
+                  aria-label="${esc(tx("Dark theme"))}"
+                  aria-pressed="${appTheme === "dark"}"
+                >${icons.moon(15)}<span>${esc(tx("Dark"))}</span></button>
+                <button
+                  type="button"
+                  class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}"
+                  data-fly-set-theme="light"
+                  data-testid="fly-more-theme-light"
+                  title="${esc(tx("Light theme"))}"
+                  aria-label="${esc(tx("Light theme"))}"
+                  aria-pressed="${appTheme === "light"}"
+                >${icons.sun(15)}<span>${esc(tx("Light"))}</span></button>
+              </div>
+              ${renderCompactLanguagePillHtml("fly-more-locale")}
+            </div>
+          </div>
+        </div>
       `;
       this.bindRibbonScrollPhysics(dockSlot);
+      syncLocaleSelectsInRoot(dockSlot);
     } else {
       const buttons = dockSlot.querySelectorAll<HTMLButtonElement>("[data-fly-nav-tab]");
       buttons.forEach((btn) => {
@@ -2920,6 +3257,7 @@ export class FlyApp {
         btn.classList.toggle("is-active", isActive);
       });
     }
+    this.syncMoreDrawerState();
 
     // Only auto-reveal the active tab when the active tab or menu list actually changes,
     // never on 160 ms background BFF poll ticks while the pilot is swiping the ribbon.
@@ -3065,6 +3403,9 @@ export class FlyApp {
       } else if (this.screen !== "app") {
         screenKey = `wizard:${this.screen}:${Boolean(this.unifiedStatus)}:${this.uidBound}:${this.phraseRevealed}`;
         nextBodyHtml = this.renderOnboardingScreen();
+      } else if (tab === "about") {
+        screenKey = `about:${this.activeLicense}:${this.backendVersion}`;
+        nextBodyHtml = this.renderAboutTab();
       } else if (tab === "settings") {
         screenKey = "settings";
         nextBodyHtml = this.renderSettingsTab();
@@ -3089,6 +3430,7 @@ export class FlyApp {
         this.lastBodyHtml = nextBodyHtml;
         bodyEl.innerHTML = nextBodyHtml;
         scanCustomSelects(bodyEl);
+        scanSettingsIntroCollapse(bodyEl);
         syncLocaleSelectsInRoot(bodyEl);
       }
     }
@@ -4981,11 +5323,7 @@ export class FlyApp {
       this.profileFrame?.gogglesUidHex ||
       this.profileFrame?.radioUidHex ||
       this.uidHex;
-    const uidDisplay = !serverUid
-      ? tx("Not paired")
-      : this.profileUidRevealed
-        ? formatElrsUidColon(serverUid)
-        : "••••••••••••";
+    const uidDisplay = serverUid ? formatElrsUidColon(serverUid) : tx("Not paired");
 
     return `
       <section class="card fly-card" data-testid="fly-profile-card">
@@ -5002,18 +5340,6 @@ export class FlyApp {
               <span class="mono fly-profile-uid-val" data-testid="fly-profile-uid">${esc(
                 uidDisplay
               )}</span>
-              ${
-                serverUid
-                  ? `<button
-                      type="button"
-                      class="btn btn-sm btn-icon btn-ghost"
-                      data-fly-toggle-profile-uid
-                      data-testid="fly-toggle-profile-uid"
-                      title="${esc(this.profileUidRevealed ? tx("Hide UID") : tx("Show UID"))}"
-                      aria-label="${esc(this.profileUidRevealed ? tx("Hide UID") : tx("Show UID"))}"
-                    >${this.profileUidRevealed ? icons.eyeOff(17) : icons.eye(17)}</button>`
-                  : ""
-              }
             </div>
           </div>
         </div>
@@ -5147,6 +5473,230 @@ export class FlyApp {
           </div>
         </div>
       </section>
+    `;
+  }
+
+  private renderAboutTab(): string {
+    const frontendVersion = formatCanonicalVersion(
+      FLY_BUILD_INFO.releaseTag || FLY_BUILD_INFO.frontendVersion,
+      FLY_BUILD_INFO.commitHash
+    );
+    const licenseSummary = FLY_BUILD_INFO.licenseSummary || FLY_DEFAULT_LICENSE_SUMMARY;
+    const modalTitle =
+      this.activeLicense === "gpl"
+        ? "GNU General Public License, version 3"
+        : "Fair Source License, version 0.9";
+    const modalText =
+      this.activeLicense === "gpl"
+        ? FLY_BUILD_INFO.licenseGpl || "GNU General Public License v3.0"
+        : FLY_BUILD_INFO.licenseFairSource || "Fair Source License, version 0.9";
+
+    return `
+      <div class="settings fly-about" data-testid="fly-about-page">
+        <section class="settings-section" data-section-anchor="version">
+          <div class="settings-intro">
+            <h2>${esc(tx("Version"))}</h2>
+            <p>${esc(
+              tx(
+                "App and timing-engine build identifiers for this SlapRF instance, plus warranty disclaimer."
+              )
+            )}</p>
+          </div>
+          <div class="settings-cards">
+            <div class="card">
+              <div class="option-row">
+                <div>
+                  <div class="option-title">${esc(tx("Frontend version"))}</div>
+                </div>
+                <div class="option-actions">
+                  <span class="badge mono" data-testid="fly-about-frontend-version">${esc(
+                    frontendVersion
+                  )}</span>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="option-row">
+                <div>
+                  <div class="option-title">${esc(tx("Engine version"))}</div>
+                </div>
+                <div class="option-actions">
+                  <span class="badge mono" data-testid="fly-about-engine-version">${esc(
+                    this.backendVersion
+                  )}</span>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="option-row">
+                <div>
+                  <div class="option-title">${esc(tx("Disclaimer"))}</div>
+                  <div class="option-sub">${esc(
+                    tx(
+                      'This software is developed using Agentic AI coding workflows and is provided "as is", without any express or implied guarantees or warranties of any kind.'
+                    )
+                  )}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="author">
+          <div class="settings-intro">
+            <h2>${esc(tx("Author"))}</h2>
+            <p>${esc(tx("Designed and developed for the 5.8 GHz FPV racing community."))}</p>
+          </div>
+          <div class="card">
+            <div class="option-row">
+              <div>
+                <div class="option-title">${esc(tx("Designed and developed by"))}</div>
+                <div class="option-sub">${esc(
+                  tx("Follow on YouTube for FPV flying, hardware builds, and project updates.")
+                )}</div>
+              </div>
+              <div class="option-actions">
+                <a class="btn btn-ghost btn-sm about-yt-btn" href="${FLY_YOUTUBE_CHANNEL_URL}" target="_blank" rel="noopener noreferrer">
+                  ${renderFlyYouTubeIconSvg("slaprf_fly_yt_author")}
+                  <span data-no-i18n>@OneEyeFPV</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="youtube">
+          <div class="settings-intro">
+            <h2>YouTube</h2>
+            <p>${esc(
+              tx("Official SlapRF video tutorials, setup walkthroughs, and feature guides.")
+            )}</p>
+          </div>
+          <div class="card">
+            <div class="option-row">
+              <div>
+                <div class="option-title">${esc(tx("SlapRF on YouTube"))}</div>
+                <div class="option-sub">${esc(
+                  tx(
+                    "Watch step-by-step video walkthroughs for timer flashing, AI crossing detection, qualifiers, and tournament brackets on the official SlapRF YouTube channel."
+                  )
+                )}</div>
+              </div>
+              <div class="option-actions">
+                <a class="btn btn-ghost btn-sm about-yt-btn" href="${FLY_SLAPRF_YOUTUBE_URL}" target="_blank" rel="noopener noreferrer">
+                  ${renderFlyYouTubeIconSvg("slaprf_fly_yt_channel")}
+                  <span data-no-i18n>@SlapRF</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="github">
+          <div class="settings-intro">
+            <h2>GitHub</h2>
+            <p>${esc(
+              tx(
+                "Open-source repository, DIY hardware build guide, releases, and issue tracker."
+              )
+            )}</p>
+          </div>
+          <div class="card">
+            <div class="option-row">
+              <div>
+                <div class="option-title">${esc(tx("SlapRF on GitHub"))}</div>
+                <div class="option-sub">${esc(
+                  tx(
+                    "Browse the source code, hardware assembly guide, desktop and firmware releases, or open an issue on GitHub."
+                  )
+                )}</div>
+              </div>
+              <div class="option-actions">
+                <a class="btn btn-ghost btn-sm about-yt-btn" href="${FLY_GITHUB_REPO_URL}" target="_blank" rel="noopener noreferrer">
+                  ${renderFlyGitHubIconSvg()}
+                  <span data-no-i18n>kaack/SlapRF</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="donations">
+          <div class="settings-intro">
+            <h2>${esc(tx("Donations"))}</h2>
+            <p>${esc(
+              tx(
+                "Support ongoing open hardware, firmware, and software development for SlapRF."
+              )
+            )}</p>
+          </div>
+          <div class="card">
+            <div class="option-row">
+              <div>
+                <div class="option-title">${esc(tx("Daily drinks 🧋 fund"))}</div>
+                <div class="option-sub">${esc(
+                  tx("Show your support by donating to my daily drinks 🧋 fund through PayPal.")
+                )}</div>
+              </div>
+              <div class="option-actions">
+                <button
+                  type="button"
+                  class="about-paypal-btn"
+                  data-fly-donate-paypal="1"
+                  title="${esc(tx("Donate via PayPal"))}"
+                  aria-label="${esc(tx("Donate via PayPal"))}"
+                >${renderFlyPayPalIconSvg()}</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" data-section-anchor="licenses">
+          <div class="settings-intro">
+            <h2>${esc(tx("Licenses"))}</h2>
+            <p>${esc(
+              tx(
+                "SlapRF is dual-licensed under the GNU General Public License v3.0 and the Fair Source License v0.9."
+              )
+            )}</p>
+          </div>
+          <div class="card">
+            <div class="about-licenses">
+              <div class="option-row">
+                <div>
+                  <div class="option-title">${esc(tx("Dual license"))}</div>
+                  <div class="option-sub">${esc(licenseSummary).replace(/\n/g, "<br/>")}</div>
+                </div>
+                <div class="option-actions">
+                  <select
+                    class="input input-sm"
+                    data-fly-select-license=""
+                    data-testid="fly-about-license-select"
+                    aria-label="${esc(tx("License selector"))}"
+                  >
+                    <option value="gpl" ${this.activeLicense === "gpl" ? "selected" : ""}>${esc(
+                      tx("GNU GPL v3.0")
+                    )}</option>
+                    <option value="fair-source" ${
+                      this.activeLicense === "fair-source" ? "selected" : ""
+                    }>${esc(tx("Fair Source v0.9"))}</option>
+                  </select>
+                </div>
+              </div>
+              <div class="about-license-box">
+                <div class="about-license-box-head">
+                  <span class="mono strong" data-testid="fly-about-license-title">${esc(
+                    modalTitle
+                  )}</span>
+                </div>
+                <pre class="about-license-pre" data-testid="fly-about-license-text">${esc(
+                  modalText
+                )}</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     `;
   }
 
