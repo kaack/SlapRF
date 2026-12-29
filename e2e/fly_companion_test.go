@@ -740,10 +740,10 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	if err := flyFrame.Locator(`[data-fly-hist-page="next"]`).Click(); err != nil {
 		t.Fatalf("click Older laps page in landscape: %v", err)
 	}
-	h.WaitUntil("Short 2-row Laps page stays 1 centered column (>=400px min-width) in 852x393 landscape", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("Short 2-row Laps page stays 1 centered column with balanced widescreen min-width (>=520px) in 852x393 landscape", 5*time.Second, func() (bool, error) {
 		splitCnt, _ := flyFrame.Locator(`[data-testid="fly-laps-split-2col"]`).Count()
 		histBox, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"]`).BoundingBox()
-		return splitCnt == 0 && histBox != nil && histBox.Width >= 395 && histBox.Width <= 620, nil
+		return splitCnt == 0 && histBox != nil && histBox.Width >= 515 && histBox.Width <= 660, nil
 	})
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
 		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-laps-short.png", h.TestDir)),

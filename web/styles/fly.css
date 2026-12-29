@@ -2184,29 +2184,34 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     align-items: start;
   }
 
-  /* Single-panel views keep portrait-like width centered on screen */
+  /* Single-panel views keep balanced landscape proportions centered on screen */
   .fly-split-view.is-solo,
   .fly-panel-pair,
   [data-testid="fly-signin-card"],
   [data-testid="fly-create-pilot-card"],
-  [data-testid="fly-disabled-card"],
+  [data-testid="fly-disabled-card"] {
+    width: 100%;
+    max-width: 520px;
+    margin-inline: auto;
+  }
+
   [data-testid="fly-claim-roster-card"]:not(.is-landscape-split-2col) {
     width: 100%;
-    max-width: 460px;
+    max-width: clamp(520px, 66vw, 640px);
     margin-inline: auto;
   }
 
   .fly-about {
     width: 100%;
-    max-width: 600px;
+    max-width: 640px;
     margin-inline: auto;
   }
 
-  /* Settings wraps snugly around its 1-line landscape descriptions + controls */
+  /* Settings wraps snugly around its 1-line landscape descriptions + controls with balanced landscape width */
   .fly-centered-panel {
     width: fit-content;
-    min-width: min(100%, 440px);
-    max-width: min(100%, 580px);
+    min-width: min(100%, 520px);
+    max-width: min(100%, 640px);
     margin-inline: auto;
   }
 
@@ -2218,13 +2223,13 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     display: block;
   }
 
-  /* Tabular pages (Laps & Standings) take only the width their columns need,
-   * with a portrait-equivalent minimum width (~400px) so they never look narrower than portrait.
-   * When a standalone list overflows vertical height in landscape, it splits into 2 side-by-side lists. */
+  /* Tabular pages (Laps & Standings) maintain a balanced widescreen aspect ratio (~66% of landscape viewport,
+   * 520px-640px) in single-column mode so short lists never look shrunken against the wide screen,
+   * while growing via fit-content if columns need more room and splitting into 2 side-by-side lists when overflowing. */
   [data-testid="fly-prac-hist-card"],
   [data-testid="fly-race-standings-card"] {
     width: fit-content;
-    min-width: min(100%, 400px);
+    min-width: min(100%, clamp(520px, 66vw, 640px));
     max-width: 100%;
     margin-inline: auto;
   }
@@ -2233,42 +2238,44 @@ html[data-theme="light"] .fly-dock-edge.is-right {
   [data-testid="fly-race-standings-card"].is-landscape-split-2col,
   [data-testid="fly-claim-roster-card"].is-landscape-split-2col {
     width: fit-content;
-    min-width: min(100%, 660px);
+    min-width: min(100%, clamp(680px, 86vw, 840px));
     max-width: 100%;
     margin-inline: auto;
   }
 
-  [data-testid="fly-prac-hist-card"] .fly-laps-table {
+  [data-testid="fly-prac-hist-card"] .fly-laps-table,
+  [data-testid="fly-race-standings-card"] .fly-standings-table {
+    width: 100%;
     container-type: normal;
   }
 
   [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-thead,
   [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-row {
-    gap: 12px;
-    padding: 0 14px;
+    gap: 14px;
+    padding: 0 16px;
   }
 
   [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-num {
-    min-width: 56px;
+    min-width: 60px;
   }
 
   [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-clock {
     display: inline-flex;
-    min-width: 78px;
+    min-width: 82px;
   }
 
   [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-sec {
-    flex: 1 0 48px;
-    min-width: 48px;
+    flex: 1 0 52px;
+    min-width: 52px;
   }
 
   [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-delta {
-    flex: 1 0 64px;
-    min-width: 64px;
+    flex: 1 0 72px;
+    min-width: 72px;
   }
 
   [data-testid="fly-prac-hist-card"]:not(.is-landscape-split-2col) .fly-laps-col-time {
-    min-width: 66px;
+    min-width: 70px;
   }
 
   [data-testid="fly-prac-hist-card"].is-landscape-split-2col .fly-laps-thead,
@@ -2326,9 +2333,9 @@ html[data-theme="light"] .fly-dock-edge.is-right {
 
   [data-testid="fly-race-standings-card"]:not(.is-landscape-split-2col) .fly-standings-thead,
   [data-testid="fly-race-standings-card"]:not(.is-landscape-split-2col) .fly-standings-row {
-    grid-template-columns: 32px minmax(140px, auto) 68px 72px;
-    gap: 12px;
-    padding: 0 14px;
+    grid-template-columns: 36px minmax(180px, 1fr) 74px 78px;
+    gap: 14px;
+    padding: 0 16px;
   }
 
   [data-testid="fly-race-standings-card"].is-landscape-split-2col .fly-standings-thead,
