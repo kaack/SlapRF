@@ -27,7 +27,9 @@ Pilots move directly between an EdgeTX radio (`SlapRF.lua`) and their phone brow
      - Pilots can only join an event that is **actively running**. If all events are paused, unstarted, or completed, show `No active event` and wait there until the Director starts one.
    - **Fast Re-Entry (`resume`)**: When reopening with a saved UID and `lastTarget`, show the 3-row status check (`SlapRF server`, `Pilot profile`, `Active event`) with `Resume` | `Full setup`.
    - **Main App Gate**: **Never render the bottom navigation dock during onboarding**; show it only after entering the main app (`screen === "app"`).
-   - **`Switch` vs. `Sign out`**: Label the profile exit button **`Switch`** (paired with **`Unpair`**) when Authentication is off. Label it **`Sign out`** (and omit **`Unpair`**, since the binding phrase is an admin-assigned credential) only when Authentication is enabled.
+   - **`Switch` vs. `Sign out` & Leading Icons on Every Big Action Button**:
+     - Label the profile exit button **`Switch`** (paired with **`Unpair`**) when Authentication is off. Label it **`Sign out`** (and omit **`Unpair`**, since the binding phrase is an admin-assigned credential) only when Authentication is enabled.
+     - Match EdgeTX Color Lua (`addIconBtn`): **every** big action button (`.fly-lua-btn` and `.fly-lua-btn-sec`, whether primary `.btn-armed`, secondary neutral `.btn`, or `:disabled`) must carry its leading `15px` SVG icon (`arrowRight` on `Resume`, `steps` on `Full setup` / `Find existing` / `Change UID`, `swap` on `Not me` / `Switch` / `Change binding phrase`, `unlink` on `Unpair`, `pause` on `Release` / `Leave queue` / `Step away`, `zap` on `Current heat`, `radioWaves` on `Sync VTX`, `check` on `Continue` / `Ready up` / `Queue up`, `plus` on `Create` / `Pick channel` / `Quick join`).
 2. **Browser Back & Edge-Swipe Stack (`history.pushState` / `popstate`)**:
    - Maintain an explicit route stack (`navStack`) synced with browser history so mobile OS edge-swipe back navigates backward through visited tabs and onboarding steps (matching Lua's `RTN` behavior) instead of closing `/fly/`.
 

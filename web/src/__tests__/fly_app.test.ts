@@ -1832,4 +1832,67 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       delete document.documentElement.dataset.simOrientation;
     }
   });
+
+  it("renders leading SVG icons on all big action buttons (.fly-lua-btn and .fly-lua-btn-sec) matching EdgeTX Color Lua", async () => {
+    const assertAllBigButtonsHaveIcons = (container: HTMLElement, context: string) => {
+      const btns = container.querySelectorAll<HTMLButtonElement>(".fly-lua-btn, .fly-lua-btn-sec");
+      expect(btns.length).toBeGreaterThan(0);
+      for (const btn of Array.from(btns)) {
+        if (!btn.querySelector("svg")) {
+          throw new Error(`Missing leading SVG icon on big action button in ${context}: ${btn.textContent?.trim()}`);
+        }
+      }
+    };
+
+    const root = getTestRoot();
+    const client = new FakeFlyClient();
+    client.uidBound = true;
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
+    localStorage.setItem("slaprf.fly.last_target.v1", "pp");
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+      assertAllBigButtonsHaveIcons(root, "Resume screen (Resume + Full setup)");
+
+      // Full setup -> Profile confirm (`Continue as OneEye` + `Not me`)
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-wizard-btn']")!.click();
+      await flushMicrotasks();
+      assertAllBigButtonsHaveIcons(root, "Profile confirm (Continue as + Not me)");
+
+      // Unpaired profile confirm (`Create profile` + `Find existing`)
+      client.uidBound = false;
+      await app.pollNow(true);
+      await flushMicrotasks();
+      assertAllBigButtonsHaveIcons(root, "Unpaired profile confirm (Create profile + Find existing)");
+
+      // Pair back and enter My Practice (`Sync VTX` + `Release`) and Profile (`Switch` + `Unpair`)
+      client.uidBound = true;
+      await app.pollNow(true);
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();
+      await flushMicrotasks();
+      assertAllBigButtonsHaveIcons(root, "Event join confirm");
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-join-event-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      assertAllBigButtonsHaveIcons(root, "My Practice (Sync VTX + Release)");
+
+      // Release channel -> disabled `Sync VTX` + `Pick channel`
+      client.ch = 0;
+      await app.pollNow(true);
+      await flushMicrotasks();
+      assertAllBigButtonsHaveIcons(root, "My Practice without channel (Sync VTX disabled + Pick channel)");
+
+      // Profile tab (`Switch` + `Unpair`)
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      assertAllBigButtonsHaveIcons(root, "Profile tab (Switch + Unpair)");
+    } finally {
+      app.destroy();
+    }
+  });
 });

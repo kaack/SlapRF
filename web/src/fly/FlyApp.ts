@@ -4138,7 +4138,7 @@ export class FlyApp {
             data-fly-resume-go
             data-testid="fly-resume-btn"
           >
-            ${icons.play(14)}
+            ${icons.arrowRight(15)}
             <span>${esc(tx("Resume"))}</span>
           </button>
           <button
@@ -4147,6 +4147,7 @@ export class FlyApp {
             data-fly-resume-wizard
             data-testid="fly-resume-wizard-btn"
           >
+            ${icons.steps(15)}
             <span>${esc(tx("Full setup"))}</span>
           </button>
         </div>
@@ -4161,7 +4162,7 @@ export class FlyApp {
             data-fly-resume-uid
             data-testid="fly-resume-profile-btn"
           >
-            ${icons.user(14)}
+            ${icons.swap(15)}
             <span>${esc(this.isAuthEnabled() ? tx("Sign in") : tx("Change binding phrase"))}</span>
           </button>
         </div>
@@ -4174,7 +4175,7 @@ export class FlyApp {
             data-fly-resume-profile
             data-testid="fly-resume-profile-btn"
           >
-            ${icons.user(14)}
+            ${icons.swap(15)}
             <span>${esc(tx("Choose profile"))}</span>
           </button>
           <button
@@ -4182,6 +4183,7 @@ export class FlyApp {
             class="btn fly-lua-btn-sec"
             data-fly-resume-uid
           >
+            ${icons.steps(15)}
             <span>${esc(tx("Change UID"))}</span>
           </button>
         </div>
@@ -4195,7 +4197,7 @@ export class FlyApp {
             data-fly-resume-event
             data-testid="fly-resume-event-btn"
           >
-            ${icons.wavingFlag(14)}
+            ${icons.wavingFlag(15)}
             <span>${esc(tx("Event status"))}</span>
           </button>
           <button
@@ -4203,6 +4205,7 @@ export class FlyApp {
             class="btn fly-lua-btn-sec"
             data-fly-resume-wizard
           >
+            ${icons.steps(15)}
             <span>${esc(tx("Full setup"))}</span>
           </button>
         </div>
@@ -4211,6 +4214,7 @@ export class FlyApp {
       actionsHtml = `
         <div class="fly-lua-action-bar">
           <button type="button" class="btn fly-lua-btn" disabled>
+            ${icons.arrowRight(15)}
             <span>${esc(tx("Resume"))}</span>
           </button>
           <button
@@ -4219,6 +4223,7 @@ export class FlyApp {
             data-fly-resume-wizard
             data-testid="fly-resume-wizard-btn"
           >
+            ${icons.steps(15)}
             <span>${esc(tx("Full setup"))}</span>
           </button>
         </div>
@@ -4444,6 +4449,7 @@ export class FlyApp {
               data-fly-not-me
               data-testid="fly-not-me-btn"
             >
+              ${icons.swap(15)}
               <span>${esc(tx("Not me"))}</span>
             </button>
           </div>
@@ -4487,6 +4493,7 @@ export class FlyApp {
               data-fly-switch-uid
               data-testid="fly-change-phrase-btn"
             >
+              ${icons.swap(15)}
               <span>${esc(tx("Change binding phrase"))}</span>
             </button>
           </div>
@@ -4529,6 +4536,7 @@ export class FlyApp {
             data-fly-open-pick-pilot
             data-testid="fly-open-pick-btn"
           >
+            ${icons.steps(15)}
             <span>${esc(tx("Find existing"))}</span>
           </button>
         </div>
@@ -4726,7 +4734,7 @@ export class FlyApp {
               class="btn btn-armed fly-lua-btn"
               data-testid="fly-create-submit"
             >
-              ${icons.plus(14)}
+              ${icons.plus(15)}
               <span>${esc(tx("Create pilot"))}</span>
             </button>
           </div>
@@ -4857,11 +4865,13 @@ export class FlyApp {
           data-fly-toggle-pit
           data-testid="fly-toggle-pit"
         >
+          ${icons.pause(15)}
           <span>${esc(tx("Release {channel}", { channel: chTag }))}</span>
         </button>
       `
       : `
         <button type="button" class="btn fly-lua-btn" disabled>
+          ${icons.radioWaves(15)}
           <span>${esc(tx("Sync VTX"))}</span>
         </button>
         <button
@@ -4892,7 +4902,7 @@ export class FlyApp {
               data-fly-toggle-airborne
               data-testid="fly-toggle-airborne"
             >
-              ${pm.isAirborne ? icons.pause(13) : ""}
+              ${pm.isAirborne ? icons.pause(13) : icons.play(13)}
               <span>${esc(pm.isAirborne ? tx("Mark landed") : tx("Mark flying"))}</span>
             </button>
           </div>
@@ -5363,13 +5373,13 @@ export class FlyApp {
             }
             ${
               hasTop
-                ? `<button type="button" class="btn btn-sm" data-fly-hist-top>${esc(
-                    tx("Top")
-                  )}</button>`
+                ? `<button type="button" class="btn btn-sm" data-fly-hist-top>${icons.chevronUp(
+                    13
+                  )}<span>${esc(tx("Top"))}</span></button>`
                 : hasClear
-                  ? `<button type="button" class="btn btn-sm btn-ghost" data-fly-clear-own-laps>${esc(
-                      tx("Clear all")
-                    )}</button>`
+                  ? `<button type="button" class="btn btn-sm btn-ghost" data-fly-clear-own-laps>${icons.close(
+                      13
+                    )}<span>${esc(tx("Clear all"))}</span></button>`
                   : ""
             }
           </div>
@@ -5645,6 +5655,7 @@ export class FlyApp {
     } else {
       leftActionBtnHtml = `
         <button type="button" class="btn fly-lua-btn" disabled data-testid="fly-race-ready-btn">
+          ${icons.check(15)}
           <span>${esc(tx("Ready up"))}</span>
         </button>
       `;
@@ -5658,7 +5669,7 @@ export class FlyApp {
         data-fly-sync-vtx
         ${canSyncVtx ? "" : "disabled"}
       >
-        ${canSyncVtx ? icons.radioWaves(15) : ""}
+        ${icons.radioWaves(15)}
         <span>${esc(
           chTag !== "--" ? tx("Sync VTX ({channel})", { channel: chTag }) : tx("Sync VTX")
         )}</span>
@@ -5888,7 +5899,7 @@ export class FlyApp {
             data-fly-sched-jump="mine"
             ${hasMyUpcoming ? "" : "disabled"}
           >
-            ${hasMyUpcoming ? icons.play(14) : ""}
+            ${icons.play(15)}
             <span>${esc(
               hasMyUpcoming ? tx("Jump to my heat") : tx("Not in an upcoming heat")
             )}</span>
@@ -5899,6 +5910,7 @@ export class FlyApp {
             data-fly-sched-jump="current"
             ${hasCur ? "" : "disabled"}
           >
+            ${icons.zap(15)}
             <span>${esc(tx("Current heat"))}</span>
           </button>
         </div>
@@ -5924,6 +5936,7 @@ export class FlyApp {
             data-fly-leave-queue
             data-testid="fly-leave-queue-btn"
           >
+            ${icons.pause(15)}
             <span>${esc(state.autoRequeue ? tx("Step away") : tx("Leave queue"))}</span>
           </button>
         </div>
@@ -6160,6 +6173,7 @@ export class FlyApp {
                   data-fly-unpair-uid
                   data-testid="fly-unpair-btn"
                 >
+                  ${icons.unlink(15)}
                   <span>${esc(tx("Unpair"))}</span>
                 </button>`
           }
