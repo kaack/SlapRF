@@ -176,53 +176,98 @@ html[data-theme="light"] .fly-sim-arm-btn.is-sim-armed {
   flex-shrink: 0;
 }
 
+.fly-shell .pill {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-2);
+}
+
 .fly-identity-pill {
   cursor: pointer;
   max-width: 165px;
-  padding: 4px 10px;
-  font-family: inherit;
-  transition: border-color 0.14s ease, background 0.14s ease;
-}
-
-.fly-identity-pill:hover {
+  padding: 0 11px;
   background: var(--surface-2);
   border-color: var(--border-strong);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
 
+.fly-shell .pill.fly-status-good,
 .fly-status-good {
   background: rgba(52, 211, 153, 0.13);
   border-color: rgba(52, 211, 153, 0.28);
   color: var(--good);
 }
 
+.fly-shell .pill.fly-status-info,
 .fly-status-info {
   background: rgba(56, 189, 248, 0.11);
   border-color: rgba(56, 189, 248, 0.26);
   color: #38bdf8;
 }
 
+html[data-theme="light"] .fly-shell .pill.fly-status-info,
 html[data-theme="light"] .fly-status-info {
   background: rgba(2, 132, 199, 0.11);
   border-color: rgba(2, 132, 199, 0.25);
   color: #0369a1;
 }
 
+.fly-shell .pill.fly-status-paused,
 .fly-status-paused {
   background: rgba(129, 140, 248, 0.12);
   border-color: rgba(129, 140, 248, 0.26);
   color: #a5b4fc;
 }
 
+html[data-theme="light"] .fly-shell .pill.fly-status-paused,
 html[data-theme="light"] .fly-status-paused {
   background: rgba(79, 70, 229, 0.1);
   border-color: rgba(79, 70, 229, 0.24);
   color: #4338ca;
 }
 
+.fly-shell .pill.fly-status-warn,
 .fly-status-warn {
   background: rgba(251, 191, 36, 0.13);
   border-color: rgba(251, 191, 36, 0.3);
   color: var(--warn);
+}
+
+@media (hover: hover) {
+  .fly-identity-pill:hover {
+    background: var(--surface-3);
+    border-color: var(--btn-hover-border);
+    color: var(--text);
+  }
+  .fly-identity-pill.fly-status-good:hover {
+    background: rgba(52, 211, 153, 0.19);
+    border-color: rgba(52, 211, 153, 0.44);
+    color: var(--good);
+  }
+  .fly-identity-pill.fly-status-info:hover {
+    background: rgba(56, 189, 248, 0.17);
+    border-color: rgba(56, 189, 248, 0.42);
+    color: #38bdf8;
+  }
+  html[data-theme="light"] .fly-identity-pill.fly-status-info:hover {
+    background: rgba(2, 132, 199, 0.16);
+    border-color: rgba(2, 132, 199, 0.4);
+    color: #0369a1;
+  }
+  .fly-identity-pill.fly-status-paused:hover {
+    background: rgba(129, 140, 248, 0.18);
+    border-color: rgba(129, 140, 248, 0.42);
+    color: #a5b4fc;
+  }
+  .fly-identity-pill.fly-status-warn:hover {
+    background: rgba(251, 191, 36, 0.19);
+    border-color: rgba(251, 191, 36, 0.46);
+    color: var(--warn);
+  }
 }
 
 .is-audio-on svg {

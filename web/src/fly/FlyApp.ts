@@ -321,6 +321,7 @@ export class FlyApp {
   private unsubAudio: (() => void) | null = null;
 
   private shellBuilt = false;
+  private lastTopBarHtml = "";
   private lastBodyKey = "";
   private lastBodyHtml = "";
   private lastRibbonKey = "";
@@ -354,10 +355,12 @@ export class FlyApp {
     this.bindRootEvents();
     this.bindPopStateHandler();
     this.unsubTheme = subscribeAppTheme(() => {
+      this.lastTopBarHtml = "";
       this.lastBodyHtml = "";
       this.render();
     });
     this.unsubLocale = subscribeLocale(() => {
+      this.lastTopBarHtml = "";
       this.lastBodyHtml = "";
       this.lastRibbonKey = "";
       this.lastRibbonAutoScrollKey = "";
@@ -2605,7 +2608,7 @@ export class FlyApp {
           title="${esc(tx("Channels"))}"
         >
           <span class="dot ${st.dotLive && linkLive ? "is-live" : ""}" style="--c:${st.dotColor}"></span>
-          <span class="mono">${esc(st.text)}</span>
+          <span>${esc(st.text)}</span>
         </button>
       `;
     } else if (tab === "channels") {
@@ -2614,14 +2617,14 @@ export class FlyApp {
       rightHtml = `
         <span class="pill ${st.cls}">
           <span class="dot ${st.dotLive && linkLive ? "is-live" : ""}" style="--c:${st.dotColor}"></span>
-          <span class="mono">${esc(st.text)}</span>
+          <span>${esc(st.text)}</span>
         </span>
       `;
     } else if (tab === "laps") {
       titleHtml = `<span class="fly-topbar-title">${esc(tx("Laps"))}</span>`;
       const lapsTxt =
         this.pracHistTotal > 0 ? tx("{count} laps", { count: this.pracHistTotal }) : "--";
-      rightHtml = `<span class="pill mono">${esc(lapsTxt)}</span>`;
+      rightHtml = `<span class="pill">${esc(lapsTxt)}</span>`;
     } else if (tab === "race") {
       const st = this.raceStatusPill();
       titleHtml = `<span class="fly-topbar-title">${esc(tx("My Race"))}</span>`;
@@ -2629,7 +2632,7 @@ export class FlyApp {
         ${renderAudioToggleHtml()}
         <span class="pill ${st.cls}" data-testid="fly-identity-pill">
           <span class="dot ${st.dotLive && linkLive ? "is-live" : ""}" style="--c:${st.dotColor}"></span>
-          <span class="mono">${esc(st.text)}</span>
+          <span>${esc(st.text)}</span>
         </span>
       `;
     } else if (tab === "queue") {
@@ -2652,7 +2655,7 @@ export class FlyApp {
       }
       titleHtml = `<span class="fly-topbar-title">${esc(schedTitle)}</span>`;
       const cntTxt = q.totalRows > 0 ? tx("{count} heats", { count: q.totalRows }) : tx("Fixed");
-      rightHtml = `<span class="pill mono">${esc(cntTxt)}</span>`;
+      rightHtml = `<span class="pill">${esc(cntTxt)}</span>`;
     } else if (tab === "standings") {
       titleHtml = `<span class="fly-topbar-title">${esc(tx("Standings"))}</span>`;
       const rank = this.standingsMyRank || this.raceMain?.rank || 0;
@@ -2672,13 +2675,17 @@ export class FlyApp {
       rightHtml = "";
     }
 
-    topEl.innerHTML = `
+    const nextTopHtml = `
       <div class="fly-brand">
         ${leftMarkHtml}
         <div class="fly-brand-copy">${titleHtml}</div>
       </div>
       <div class="fly-topbar-actions">${rightHtml}</div>
     `;
+    if (this.lastTopBarHtml !== nextTopHtml) {
+      this.lastTopBarHtml = nextTopHtml;
+      topEl.innerHTML = nextTopHtml;
+    }
   }
 
   private renderDemoBar(): void {

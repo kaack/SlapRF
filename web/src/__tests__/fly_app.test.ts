@@ -633,6 +633,23 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(recentCard.querySelector("[data-testid='fly-recent-lap-5']")).toBeTruthy();
       expect(recentCard.querySelector("[data-testid='fly-recent-lap-4']")).toBeTruthy();
 
+      // Verify "In pits" topbar pill uses dark surface-2 token (never bright browser ButtonFace),
+      // uses sans-serif (no .mono), and keeps the same DOM button across background polls so :hover never flashes!
+      client.ch = 0;
+      await app.pollNow(true);
+      const inPitsPill = root.querySelector<HTMLButtonElement>("[data-testid='fly-ch-pill-btn']")!;
+      expect(inPitsPill).toBeTruthy();
+      expect(inPitsPill.textContent?.trim()).toBe("In pits");
+      expect(inPitsPill.querySelector(".mono")).toBeNull();
+      const pillBg = window.getComputedStyle(inPitsPill).backgroundColor;
+      // Must be dark --surface-2 (e.g. rgb(22, 26, 33)), never bright gray ButtonFace (rgb(239, 239, 239) / > 100)!
+      const rgbNums = (pillBg.match(/\d+/g) || []).map(Number);
+      expect(rgbNums.length).toBeGreaterThanOrEqual(3);
+      expect(rgbNums[0]).toBeLessThan(60);
+      await app.pollNow(false);
+      await app.pollNow(false);
+      expect(root.querySelector("[data-testid='fly-ch-pill-btn']")).toBe(inPitsPill);
+
       // Verify exact Lua Practice menu order on the floating bottom ribbon
       const pracNavIds = Array.from(
         root.querySelectorAll<HTMLButtonElement>("[data-fly-nav-tab]")
