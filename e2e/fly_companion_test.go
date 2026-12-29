@@ -858,4 +858,36 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		return vis && err == nil, nil
 	})
 	h.MilestoneScreenshot("pilot-link-live-sim-device")
+
+	// 5. Verify Google Pixel 9 Landscape Android Gboard (borderless Material You keys, q1..p0 superscripts, compact pills)
+	selectSimDevice("pixel_9")
+	if err := simPage.Locator(`[data-testid="etx-A-orient-landscape"]`).Click(); err != nil {
+		t.Fatalf("switch Pixel 9 to Landscape: %v", err)
+	}
+	if err := simPage.Locator(`[data-testid="etx-A-wipe"]`).Click(); err != nil {
+		t.Fatalf("open wipe modal on Pixel 9: %v", err)
+	}
+	h.MustBeVisible(simPage.Locator(`[data-testid="etx-wipe-confirm"]`), "Wipe confirm button")
+	if err := simPage.Locator(`[data-testid="etx-wipe-confirm"]`).Click(); err != nil {
+		t.Fatalf("confirm wipe Pixel 9 for UID entry Gboard test: %v", err)
+	}
+	h.WaitUntil("Pixel 9 landscape UID entry visible", 5*time.Second, func() (bool, error) {
+		wAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("width")
+		vis, _ := flyFrame.Locator(`[data-testid="fly-phrase-input"]`).IsVisible()
+		return wAttr == "915" && vis, nil
+	})
+	_ = flyFrame.Locator(`[data-testid="fly-phrase-input"]`).Click()
+	h.WaitUntil("Pixel 9 landscape Gboard opens cleanly below phrase input", 5*time.Second, func() (bool, error) {
+		vkBox, err1 := flyFrame.Locator(`[data-testid="fly-vk-chassis"][data-vk-platform="android"]`).BoundingBox()
+		inpBox, err2 := flyFrame.Locator(`[data-testid="fly-phrase-input"]`).BoundingBox()
+		spaceBox, err3 := flyFrame.Locator(`[data-testid="fly-vk-space"]`).BoundingBox()
+		return err1 == nil && err2 == nil && err3 == nil && vkBox != nil && inpBox != nil && spaceBox != nil &&
+			(inpBox.Y+inpBox.Height) <= vkBox.Y && spaceBox.Width <= 360, nil
+	})
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-pixel-9-landscape-gboard-light.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
+	}); err != nil {
+		t.Fatalf("pixel 9 landscape gboard light screenshot: %v", err)
+	}
 }

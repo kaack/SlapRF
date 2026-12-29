@@ -40,25 +40,63 @@ function isEditableTextField(
 }
 
 function renderVkIcon(
-  kind: "shift" | "shift-filled" | "caps" | "backspace" | "hide" | "return" | "search" | "check"
+  kind:
+    | "shift"
+    | "shift-filled"
+    | "caps"
+    | "backspace"
+    | "hide"
+    | "return"
+    | "gboard-enter"
+    | "search"
+    | "check"
+    | "chev-up"
+    | "chev-down"
+    | "gboard-grid"
+    | "gboard-clip"
+    | "gboard-gear"
+    | "gboard-translate"
+    | "gboard-mic"
+    | "gboard-emoji"
+    | "gboard-globe"
 ): string {
   switch (kind) {
     case "shift":
-      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 4 13h5v6h6v-6h5L12 4Z"/></svg>`;
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 4 13h5v6h6v-6h5L12 4Z"/></svg>`;
     case "shift-filled":
-      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 4 13h5v6h6v-6h5L12 4Z"/></svg>`;
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 4 13h5v6h6v-6h5L12 4Z"/></svg>`;
     case "caps":
-      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 4.5 12h4.5v4.5h6V12h4.5L12 3.5Z"/><rect x="8.5" y="18.8" width="7" height="2" rx="0.8"/></svg>`;
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 4.5 12h4.5v4.5h6V12h4.5L12 3.5Z"/><rect x="8.5" y="18.8" width="7" height="2" rx="0.8"/></svg>`;
     case "backspace":
-      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-7 7 7 7h12a1.5 1.5 0 0 0 1.5-1.5v-11A1.5 1.5 0 0 0 21 5Z"/><path d="m17 9-6 6"/><path d="m11 9 6 6"/></svg>`;
+      return `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-7 7 7 7h12a1.5 1.5 0 0 0 1.5-1.5v-11A1.5 1.5 0 0 0 21 5Z"/><path d="m17 9-6 6"/><path d="m11 9 6 6"/></svg>`;
     case "hide":
+      return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    case "chev-up":
+      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+    case "chev-down":
       return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
     case "search":
-      return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
+      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
     case "check":
-      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+    case "gboard-enter":
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7v6a2 2 0 0 1-2 2H6"/><path d="m10 11-4 4 4 4"/></svg>`;
     case "return":
       return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>`;
+    case "gboard-grid":
+      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>`;
+    case "gboard-clip":
+      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h6"/></svg>`;
+    case "gboard-gear":
+      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`;
+    case "gboard-translate":
+      return `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>`;
+    case "gboard-mic":
+      return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>`;
+    case "gboard-emoji":
+      return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/><circle cx="9" cy="9.5" r="0.9" fill="currentColor"/><circle cx="15" cy="9.5" r="0.9" fill="currentColor"/></svg>`;
+    case "gboard-globe":
+      return `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M12 3a14.5 14.5 0 0 1 0 18"/><path d="M12 3a14.5 14.5 0 0 0 0 18"/></svg>`;
   }
 }
 
@@ -319,21 +357,32 @@ export class SimVirtualKeyboard {
 
   private estimateFallbackHeight(): number {
     if (this.env.form === "phone" && this.env.orientation === "landscape") {
-      return 168;
+      return this.env.platform === "android" ? 226 : 214;
     }
     if (this.env.form === "tablet") {
-      return this.env.orientation === "landscape" ? 250 : 282;
+      return this.env.orientation === "landscape" ? 268 : 292;
     }
-    return this.env.platform === "android" ? 274 : 262;
+    return this.env.platform === "android" ? 286 : 264;
   }
 
   private scrollActiveInputIntoView(): void {
     const inp = this.activeInput;
     if (!inp || !inp.isConnected) return;
     try {
-      const card = inp.closest<HTMLElement>(".fly-card");
-      const target =
-        this.env.orientation === "landscape" && card ? card : inp;
+      const mainEl = this.root.querySelector<HTMLElement>(".fly-main");
+      const target = inp.closest<HTMLElement>(".field, .fly-filter-bar") ?? inp;
+      if (mainEl) {
+        const mainRect = mainEl.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        if (mainRect.height > 0) {
+          if (targetRect.bottom > mainRect.bottom - 4) {
+            mainEl.scrollTop += targetRect.bottom - (mainRect.bottom - 4);
+          } else if (targetRect.top < mainRect.top + 4) {
+            mainEl.scrollTop = Math.max(0, mainEl.scrollTop - (mainRect.top + 4 - targetRect.top));
+          }
+          return;
+        }
+      }
       target.scrollIntoView({ block: "nearest", inline: "nearest" });
     } catch {
       // ignore
@@ -525,7 +574,7 @@ export class SimVirtualKeyboard {
 
   private resolveActionMeta(): {
     label: string;
-    icon: "return" | "search" | "check";
+    icon: "gboard-enter" | "search" | "check";
   } {
     const id = this.activeInput?.id || "";
     if (id === "fly-claim-search") {
@@ -537,26 +586,29 @@ export class SimVirtualKeyboard {
     if (id === "fly-phrase-input") {
       return {
         label: this.env.isAuthEnabled() ? tx("Sign in") : tx("Continue"),
-        icon: "return",
+        icon: "gboard-enter",
       };
     }
-    return { label: tx("Done"), icon: "check" };
+    return { label: tx("Done"), icon: "gboard-enter" };
   }
 
-  private renderCharKey(ch: string, testSuffix?: string): string {
+  private renderCharKey(ch: string, testSuffix?: string, hintSup?: string): string {
     const attrId = testSuffix ? ` data-testid="fly-vk-key-${esc(testSuffix)}"` : "";
-    return `<button type="button" class="fly-vk-key" data-vk-btn="1" data-vk-char="${esc(ch)}"${attrId}><span>${esc(ch)}</span></button>`;
+    const supHtml = hintSup ? `<sup class="fly-vk-key-sup">${esc(hintSup)}</sup>` : "";
+    return `<button type="button" class="fly-vk-key" data-vk-btn="1" data-vk-char="${esc(ch)}"${attrId}><span>${esc(ch)}</span>${supHtml}</button>`;
   }
 
   private renderKeyboardDom(): void {
     const { platform, form, orientation } = this.env;
     const isUpper = this.shiftMode !== "off";
-    const isCompactLandscape = form === "phone" && orientation === "landscape";
+    const isLandscape = orientation === "landscape";
     const action = this.resolveActionMeta();
-    const mapAlpha = (chars: string[]) =>
-      chars.map((c) => {
+    const topDigits = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+    const mapAlpha = (chars: string[], withDigitHints = false) =>
+      chars.map((c, idx) => {
         const out = isUpper ? c.toUpperCase() : c;
-        return this.renderCharKey(out, c);
+        const sup = withDigitHints && idx < topDigits.length ? topDigits[idx] : undefined;
+        return this.renderCharKey(out, c, sup);
       });
 
     const shiftIcon =
@@ -600,9 +652,7 @@ export class SimVirtualKeyboard {
           `
           : `
             <div class="fly-vk-row">
-              ${["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
-                .map((c) => this.renderCharKey(c, c))
-                .join("")}
+              ${topDigits.map((c) => this.renderCharKey(c, c)).join("")}
             </div>
             <div class="fly-vk-row">
               ${["-", "/", ":", ";", "(", ")", "_", "&", "@", '"']
@@ -637,10 +687,9 @@ export class SimVirtualKeyboard {
           data-testid="fly-vk-chassis"
         >
           <div class="fly-vk-accessory">
-            <div class="fly-vk-chips">
-              <button type="button" class="fly-vk-chip mono" data-vk-btn="1" data-vk-char=":">:</button>
-              <button type="button" class="fly-vk-chip mono" data-vk-btn="1" data-vk-char="-">-</button>
-              <button type="button" class="fly-vk-chip mono" data-vk-btn="1" data-vk-char="_">_</button>
+            <div class="fly-vk-safari-nav" aria-hidden="true">
+              <span class="fly-vk-safari-chev">${renderVkIcon("chev-up")}</span>
+              <span class="fly-vk-safari-chev">${renderVkIcon("chev-down")}</span>
             </div>
             <button
               type="button"
@@ -693,13 +742,14 @@ export class SimVirtualKeyboard {
       return;
     }
 
-    // Android Material 3 Pixel Gboard (`pixel_9`, `pixel_tablet`)
-    const showNumRow = this.layer === "alpha" && !isCompactLandscape;
+    // Android Material You Pixel Gboard (`pixel_9`, `pixel_tablet`):
+    // - Portrait includes the optional top number row; Landscape omits the separate number row
+    //   and shows `1..0` superscript hints on `q..p`, borderless letter cells, and compact rounded
+    //   pills only on `?123`, `spacebar`, and the bottom-right blue action pill (matching real Gboard).
+    const showNumRow = this.layer === "alpha" && !isLandscape;
     const numRowHtml = showNumRow
       ? `<div class="fly-vk-row is-num-row">
-          ${["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
-            .map((c) => this.renderCharKey(c, c))
-            .join("")}
+          ${topDigits.map((c) => this.renderCharKey(c, c)).join("")}
         </div>`
       : "";
 
@@ -708,7 +758,7 @@ export class SimVirtualKeyboard {
         ? `
           ${numRowHtml}
           <div class="fly-vk-row">
-            ${mapAlpha(["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]).join("")}
+            ${mapAlpha(["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"], !showNumRow).join("")}
           </div>
           <div class="fly-vk-row is-indented">
             ${mapAlpha(["a", "s", "d", "f", "g", "h", "j", "k", "l"]).join("")}
@@ -737,9 +787,7 @@ export class SimVirtualKeyboard {
         `
         : `
           <div class="fly-vk-row">
-            ${["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
-              .map((c) => this.renderCharKey(c, c))
-              .join("")}
+            ${topDigits.map((c) => this.renderCharKey(c, c)).join("")}
           </div>
           <div class="fly-vk-row">
             ${["@", "#", "_", "&", "-", "+", "(", ")", "/", ":"]
@@ -773,25 +821,16 @@ export class SimVirtualKeyboard {
         data-vk-platform="android"
         data-testid="fly-vk-chassis"
       >
-        <div class="fly-vk-accessory is-gboard-strip">
-          <div class="fly-vk-chips">
-            <button type="button" class="fly-vk-chip mono" data-vk-btn="1" data-vk-char=":">:</button>
-            <button type="button" class="fly-vk-chip mono" data-vk-btn="1" data-vk-char="-">-</button>
-            <button type="button" class="fly-vk-chip mono" data-vk-btn="1" data-vk-char="_">_</button>
-          </div>
-          <button
-            type="button"
-            class="fly-vk-hide-btn"
-            data-vk-btn="1"
-            data-vk-act="dismiss"
-            data-testid="fly-vk-dismiss"
-            title="${esc(tx("Hide keyboard"))}"
-            aria-label="${esc(tx("Hide keyboard"))}"
-          >${renderVkIcon("hide")}</button>
+        <div class="fly-vk-gboard-toolbar" aria-hidden="true">
+          <span class="fly-vk-gboard-tool">${renderVkIcon("gboard-grid")}</span>
+          <span class="fly-vk-gboard-tool">${renderVkIcon("gboard-clip")}</span>
+          <span class="fly-vk-gboard-tool">${renderVkIcon("gboard-gear")}</span>
+          <span class="fly-vk-gboard-tool">${renderVkIcon("gboard-translate")}</span>
+          <span class="fly-vk-gboard-tool is-mic-pill">${renderVkIcon("gboard-mic")}</span>
         </div>
         <div class="fly-vk-deck">
           ${gboardRowsHtml}
-          <div class="fly-vk-row is-bottom">
+          <div class="fly-vk-row is-bottom is-gboard-bottom">
             <button
               type="button"
               class="fly-vk-key is-mod is-pill is-layer"
@@ -803,15 +842,22 @@ export class SimVirtualKeyboard {
               type="button"
               class="fly-vk-key is-punct"
               data-vk-btn="1"
-              data-vk-char=":"
-            ><span>:</span></button>
+              data-vk-char=","
+            ><span>,</span></button>
             <button
               type="button"
-              class="fly-vk-key is-space"
+              class="fly-vk-key is-punct is-emoji-slot"
+              data-vk-btn="1"
+              data-vk-act="layer"
+              aria-label="${esc(tx("Symbols"))}"
+            >${renderVkIcon("gboard-emoji")}</button>
+            <button
+              type="button"
+              class="fly-vk-key is-space is-pill"
               data-vk-btn="1"
               data-vk-char=" "
               data-testid="fly-vk-space"
-            ><span></span></button>
+            ><span class="fly-vk-space-lang">EN</span></button>
             <button
               type="button"
               class="fly-vk-key is-punct"
@@ -828,7 +874,19 @@ export class SimVirtualKeyboard {
             >${renderVkIcon(action.icon)}</button>
           </div>
         </div>
-        <div class="fly-vk-chin is-android-chin" aria-hidden="true"></div>
+        <div class="fly-vk-gboard-nav">
+          <button
+            type="button"
+            class="fly-vk-hide-btn"
+            data-vk-btn="1"
+            data-vk-act="dismiss"
+            data-testid="fly-vk-dismiss"
+            title="${esc(tx("Hide keyboard"))}"
+            aria-label="${esc(tx("Hide keyboard"))}"
+          >${renderVkIcon("hide")}</button>
+          <span class="fly-vk-gboard-nav-spacer" aria-hidden="true"></span>
+          <span class="fly-vk-gboard-globe" aria-hidden="true">${renderVkIcon("gboard-globe")}</span>
+        </div>
       </div>
     `;
   }

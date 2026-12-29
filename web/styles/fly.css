@@ -2556,6 +2556,10 @@ html[data-kb-open="1"] .fly-bottom-dock {
   html[data-kb-open="1"] .fly-filter-bar {
     padding: 6px 10px;
   }
+
+  html[data-kb-open="1"] .fly-bounded-card > .fly-pager {
+    display: none;
+  }
 }
 
 .fly-sim-vk {
@@ -2618,43 +2622,45 @@ html[data-theme="light"] .fly-vk-chassis.is-ios {
   --vk-action-ink: #ffffff;
 }
 
-/* Android Material 3 Pixel Gboard Theme (Dark & Light) */
+/* Android Material You Pixel Gboard Theme (Dark & Light) */
 .fly-vk-chassis.is-android {
-  --vk-bg: #15181e;
-  --vk-bar-bg: #15181e;
+  --vk-bg: #16181d;
+  --vk-bar-bg: #16181d;
   --vk-border: rgba(255, 255, 255, 0.08);
   --vk-key: #272b34;
-  --vk-key-active: #3a404d;
-  --vk-mod: #1e222a;
-  --vk-mod-active: #323845;
-  --vk-ink: #eef0f4;
-  --vk-muted: #9ea5b4;
+  --vk-key-active: #343946;
+  --vk-mod: #1f232c;
+  --vk-mod-active: #313643;
+  --vk-pill: #282c36;
+  --vk-ink: #eef0f5;
+  --vk-muted: #9aa1b0;
   --vk-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
   --vk-action: #a8c7fa;
-  --vk-action-ink: #082046;
+  --vk-action-ink: #062e6f;
   --vk-radius: 7px;
   background: var(--vk-bg);
   border-top: 1px solid var(--vk-border);
 }
 
 html[data-theme="light"] .fly-vk-chassis.is-android {
-  --vk-bg: #e7ebf2;
-  --vk-bar-bg: #e7ebf2;
-  --vk-border: rgba(15, 23, 42, 0.1);
+  --vk-bg: #f2f4f8;
+  --vk-bar-bg: #f2f4f8;
+  --vk-border: rgba(15, 23, 42, 0.08);
   --vk-key: #ffffff;
-  --vk-key-active: #d7dfec;
-  --vk-mod: #d2d9e6;
-  --vk-mod-active: #bfc8d8;
-  --vk-ink: #181d27;
-  --vk-muted: #4a5365;
-  --vk-shadow: 0 1px 0 rgba(15, 23, 42, 0.14);
-  --vk-action: #1a73e8;
+  --vk-key-active: #dfe4ee;
+  --vk-mod: #e1e5ee;
+  --vk-mod-active: #cdd4e2;
+  --vk-pill: #e1e4eb;
+  --vk-ink: #1b1c1f;
+  --vk-muted: #585c66;
+  --vk-shadow: 0 1px 0 rgba(15, 23, 42, 0.12);
+  --vk-action: #1b6ef3;
   --vk-action-ink: #ffffff;
 }
 
 .fly-vk-accessory {
-  height: 32px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 12px;
   background: var(--vk-bar-bg);
   border-bottom: 1px solid var(--vk-border);
   display: flex;
@@ -2663,36 +2669,40 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
   gap: 8px;
 }
 
-.fly-vk-accessory.is-gboard-strip {
-  border-bottom: 0;
-  height: 30px;
+.fly-vk-safari-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--vk-action);
+  opacity: 0.55;
 }
 
-.fly-vk-chips {
+.fly-vk-safari-chev {
+  display: inline-flex;
+  align-items: center;
+}
+
+.fly-vk-gboard-toolbar {
+  height: 36px;
+  padding: 2px 18px 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  color: var(--vk-muted);
 }
 
-.fly-vk-chip {
-  height: 22px;
-  min-width: 28px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--vk-border);
-  background: var(--vk-mod);
-  color: var(--vk-ink);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
+.fly-vk-gboard-tool {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-.fly-vk-chip.is-pressed,
-.fly-vk-chip:active {
-  background: var(--vk-key-active);
+.fly-vk-gboard-tool.is-mic-pill {
+  background: var(--vk-pill);
+  color: var(--vk-ink);
 }
 
 .fly-vk-done-btn {
@@ -2700,14 +2710,14 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
   background: transparent;
   color: var(--vk-action);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 650;
   padding: 4px 6px;
   cursor: pointer;
 }
 
 .fly-vk-hide-btn {
-  width: 28px;
+  width: 32px;
   height: 24px;
   border: 0;
   border-radius: 999px;
@@ -2721,7 +2731,7 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
 
 .fly-vk-hide-btn:hover,
 .fly-vk-hide-btn.is-pressed {
-  background: var(--vk-mod);
+  background: var(--vk-pill, var(--vk-mod));
   color: var(--vk-ink);
 }
 
@@ -2729,30 +2739,32 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 7px 5px 4px;
+  padding: 6px 6px 4px;
+  box-sizing: border-box;
 }
 
 .fly-vk-row {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 5px;
   width: 100%;
 }
 
 .fly-vk-row.is-indented {
-  padding: 0 5%;
+  padding: 0 5.2%;
   box-sizing: border-box;
 }
 
 .fly-vk-mid-cluster {
   flex: 1 1 0%;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 5px;
   padding: 0 4px;
 }
 
 .fly-vk-key {
+  position: relative;
   flex: 1 1 0%;
   min-width: 0;
   height: 41px;
@@ -2763,7 +2775,7 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
   color: var(--vk-ink);
   box-shadow: var(--vk-shadow);
   font-family: var(--font-sans);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 450;
   display: inline-flex;
   align-items: center;
@@ -2773,9 +2785,20 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
   transition: transform 45ms ease, background 60ms ease;
 }
 
+.fly-vk-key-sup {
+  position: absolute;
+  top: 4px;
+  right: 17%;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--vk-muted);
+  pointer-events: none;
+}
+
 .fly-vk-row.is-num-row .fly-vk-key {
-  height: 33px;
-  font-size: 14.5px;
+  height: 34px;
+  font-size: 15px;
 }
 
 .fly-vk-key.is-pressed,
@@ -2807,12 +2830,16 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
 
 .fly-vk-key.is-layer {
   flex: 0 0 15%;
-  min-width: 46px;
+  min-width: 48px;
 }
 
 .fly-vk-key.is-punct {
-  flex: 0 0 10%;
-  min-width: 32px;
+  flex: 0 0 9%;
+  min-width: 30px;
+}
+
+.fly-vk-key.is-emoji-slot {
+  color: var(--vk-muted);
 }
 
 .fly-vk-key.is-space {
@@ -2821,18 +2848,20 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
   color: var(--vk-ink);
 }
 
+.fly-vk-space-lang {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--vk-muted);
+}
+
 .fly-vk-key.is-action {
-  flex: 0 0 23%;
-  min-width: 70px;
+  flex: 0 0 22%;
+  min-width: 68px;
   background: var(--vk-action);
   color: var(--vk-action-ink);
   font-size: 14px;
   font-weight: 600;
-}
-
-.fly-vk-chassis.is-android .fly-vk-key.is-action {
-  flex: 0 0 15.5%;
-  min-width: 52px;
 }
 
 .fly-vk-key.is-action.is-pressed,
@@ -2844,12 +2873,82 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
   border-radius: 999px;
 }
 
-.fly-vk-chin {
-  height: max(14px, var(--sim-safe-bottom, 14px));
+/* Android Gboard Default Borderless Key Look (only ?123, spacebar, and enter are filled pills) */
+.fly-vk-chassis.is-android .fly-vk-key {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 10px;
+  font-size: 19px;
 }
 
-.fly-vk-chin.is-android-chin {
-  height: max(12px, var(--sim-safe-bottom, 12px));
+.fly-vk-chassis.is-android .fly-vk-key.is-pressed,
+.fly-vk-chassis.is-android .fly-vk-key:active {
+  background: var(--vk-key-active);
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-mod.is-latched {
+  background: var(--vk-pill);
+  color: var(--vk-action);
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-pill {
+  border-radius: 999px;
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-layer,
+.fly-vk-chassis.is-android .fly-vk-key.is-space {
+  background: var(--vk-pill);
+  height: 37px;
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-layer {
+  flex: 0 0 62px;
+  min-width: 58px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-action {
+  flex: 0 0 62px;
+  min-width: 58px;
+  height: 37px;
+  background: var(--vk-action);
+  color: var(--vk-action-ink);
+}
+
+.fly-vk-chassis.is-android .fly-vk-row.is-gboard-bottom {
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 6px 0;
+  box-sizing: border-box;
+}
+
+.fly-vk-chin {
+  height: max(16px, var(--sim-safe-bottom, 16px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fly-vk-gboard-nav {
+  height: 28px;
+  padding: 0 18px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--vk-muted);
+}
+
+.fly-vk-gboard-globe {
+  width: 32px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fly-vk-gboard-nav-spacer {
+  flex: 1 1 auto;
 }
 
 /* Tablet Keyboards (iPad Air & Pixel Tablet) */
@@ -2858,8 +2957,14 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
 }
 
 .fly-vk-chassis.is-tablet .fly-vk-deck {
-  padding: 9px 12px 6px;
+  padding: 9px 14px 6px;
   gap: 8px;
+}
+
+.fly-vk-chassis.is-tablet.is-landscape .fly-vk-deck {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
 }
 
 .fly-vk-chassis.is-tablet .fly-vk-row,
@@ -2872,42 +2977,113 @@ html[data-theme="light"] .fly-vk-chassis.is-android {
   font-size: 18px;
 }
 
-/* Compact Phone Landscape Keyboard (`852×393` iPhone, `915×412` Pixel) */
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-accessory {
-  height: 25px;
-  padding: 0 8px;
+/* Phone Landscape Keyboards (`852×393` iPhone, `915×412` Pixel):
+ * - Avoid stretching keys into thin wide bars across 800–900px:
+ *   - iOS centers a natural ~632px QWERTY deck with thumb-rest side margins and 35px-tall keycaps.
+ *   - Android Gboard renders borderless 39px-tall character cells (`q¹..p⁰`), a centered ~300px
+ *     pill spacebar, compact 68px `?123` / `↵` pills, and the bottom nav bar (`⌄`, home bar, globe). */
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-accessory {
+  height: 32px;
+  padding: 0 14px;
 }
 
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-chip {
-  height: 19px;
-  font-size: 11px;
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-done-btn {
+  font-size: 14px;
 }
 
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-done-btn {
-  font-size: 12.5px;
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-deck {
+  width: 100%;
+  max-width: 632px;
+  margin: 0 auto;
+  gap: 6px;
+  padding: 6px 10px 4px;
 }
 
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-deck {
-  gap: 4px;
-  padding: 4px 6px 3px;
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-row,
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-mid-cluster {
+  gap: 6px;
 }
 
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-row,
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-mid-cluster {
-  gap: 4px;
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key {
+  height: 35px;
+  font-size: 16.5px;
+  border-radius: 6px;
 }
 
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-key {
-  height: 28px;
-  font-size: 14.5px;
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key.is-wide {
+  flex: 0 0 68px;
 }
 
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-key.is-mod,
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-key.is-space,
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-key.is-action {
-  font-size: 12.5px;
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key.is-layer {
+  flex: 0 0 78px;
+  font-size: 13.5px;
 }
 
-.fly-vk-chassis.is-phone.is-landscape .fly-vk-chin {
-  height: 10px;
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key.is-space {
+  font-size: 13.5px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key.is-action {
+  flex: 0 0 98px;
+  min-width: 88px;
+  font-size: 13.5px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-chin {
+  height: 14px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-gboard-toolbar {
+  height: 34px;
+  padding: 2px 22px 0;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-deck {
+  gap: 2px;
+  padding: 2px 14px 2px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key {
+  height: 39px;
+  font-size: 19.5px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key-sup {
+  top: 4px;
+  right: 23%;
+  font-size: 10px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-wide {
+  flex: 0 0 74px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-row.is-gboard-bottom {
+  padding: 2px 12px 2px;
+  gap: 10px;
+  justify-content: center;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-layer,
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-action {
+  flex: 0 0 68px;
+  min-width: 68px;
+  height: 35px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-punct {
+  flex: 0 0 64px;
+  min-width: 52px;
+  height: 35px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-space {
+  flex: 0 1 310px;
+  max-width: 320px;
+  height: 35px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-gboard-nav {
+  height: 26px;
+  padding: 0 22px 2px;
 }
