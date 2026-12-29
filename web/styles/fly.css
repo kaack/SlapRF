@@ -2128,6 +2128,9 @@ html[data-theme="light"] .fly-dock-edge.is-right {
  * ========================================================================== */
 @media (orientation: landscape) and (min-width: 560px) {
   .fly-split-view:not(.is-solo) {
+    width: 100%;
+    max-width: 920px;
+    margin-inline: auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
     grid-template-rows: minmax(0, 1fr);
@@ -2135,20 +2138,101 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     align-items: start;
   }
 
+  /* Single-panel views keep portrait-like width centered on screen */
   .fly-split-view.is-solo,
   .fly-panel-pair,
-  .fly-centered-panel,
   [data-testid="fly-signin-card"],
   [data-testid="fly-create-pilot-card"],
   [data-testid="fly-disabled-card"],
+  [data-testid="fly-claim-roster-card"] {
+    width: 100%;
+    max-width: 460px;
+    margin-inline: auto;
+  }
+
   .fly-about {
     width: 100%;
     max-width: 600px;
     margin-inline: auto;
   }
 
+  /* Settings wraps snugly around its 1-line landscape descriptions + controls */
+  .fly-centered-panel {
+    width: fit-content;
+    min-width: min(100%, 440px);
+    max-width: min(100%, 580px);
+    margin-inline: auto;
+  }
+
+  .fly-settings-row {
+    gap: 24px;
+  }
+
   .fly-settings-sub {
     display: block;
+  }
+
+  /* Tabular pages (Laps & Standings) take only the width their columns need,
+   * with a portrait-equivalent minimum width (~400px) so they never look narrower than portrait. */
+  [data-testid="fly-prac-hist-card"],
+  [data-testid="fly-race-standings-card"] {
+    width: fit-content;
+    min-width: min(100%, 400px);
+    max-width: 100%;
+    margin-inline: auto;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-table {
+    container-type: normal;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-thead,
+  [data-testid="fly-prac-hist-card"] .fly-laps-row {
+    gap: 12px;
+    padding: 0 14px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-num {
+    min-width: 56px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-clock {
+    display: inline-flex;
+    min-width: 78px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-sec {
+    flex: 1 0 48px;
+    min-width: 48px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-delta {
+    flex: 1 0 64px;
+    min-width: 64px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-time {
+    min-width: 66px;
+  }
+
+  [data-testid="fly-race-standings-card"] .fly-standings-thead,
+  [data-testid="fly-race-standings-card"] .fly-standings-row {
+    grid-template-columns: 32px minmax(140px, auto) 68px 72px;
+    gap: 12px;
+    padding: 0 14px;
+  }
+
+  /* 5-column Heat Matrix & 4x2 Channels Grid cap to balanced proportions instead of edge-to-edge stretching */
+  .fly-board-layout {
+    width: 100%;
+    max-width: 620px;
+    margin-inline: auto;
+  }
+
+  [data-testid="fly-prac-channels-card"] {
+    width: 100%;
+    max-width: 660px;
+    margin-inline: auto;
   }
 
   .fly-channels-body {

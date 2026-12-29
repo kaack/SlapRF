@@ -710,11 +710,13 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	if err := flyFrame.Locator(`[data-testid="fly-tab-laps"]`).Click(); err != nil {
 		t.Fatalf("open Laps tab in landscape: %v", err)
 	}
-	h.WaitUntil("Laps bounded card with inner scroll body and pinned pager fits 852x393 landscape", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("Laps bounded card fits content width (>=400px portrait min-width, not full 780px stretch) in 852x393 landscape", 5*time.Second, func() (bool, error) {
 		histBox, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"]`).BoundingBox()
 		pagerVis, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] .fly-pager`).IsVisible()
 		dockBox, _ := flyFrame.Locator(`[data-testid="fly-bottom-ribbon"]`).BoundingBox()
-		return histBox != nil && dockBox != nil && pagerVis && (histBox.Y+histBox.Height) <= dockBox.Y+2, nil
+		return histBox != nil && dockBox != nil && pagerVis &&
+			histBox.Width >= 395 && histBox.Width <= 650 &&
+			(histBox.Y+histBox.Height) <= dockBox.Y+2, nil
 	})
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
 		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-laps.png", h.TestDir)),
