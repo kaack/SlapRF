@@ -4121,6 +4121,10 @@ export class FlyApp {
         if (!mhz) {
           return `
             <div class="fly-ch-card is-disabled" aria-disabled="true">
+              <div class="fly-ch-card-top">
+                <span class="fly-ch-card-led"></span>
+                <span class="fly-ch-card-mhz mono">--</span>
+              </div>
               <div class="fly-ch-card-code mono">${esc(code)}</div>
               <div class="fly-ch-card-sub">--</div>
             </div>
@@ -4172,8 +4176,8 @@ export class FlyApp {
             data-testid="fly-pick-ch-${esc(code)}"
           >
             <div class="fly-ch-card-top">
+              <span class="fly-ch-card-led">${liveDotHtml}</span>
               <span class="fly-ch-card-mhz mono">${mhz}</span>
-              ${liveDotHtml}
             </div>
             <div class="fly-ch-card-code mono">${esc(code)}</div>
             <div class="fly-ch-card-sub" ${

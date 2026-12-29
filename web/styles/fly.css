@@ -821,9 +821,18 @@ html[data-theme="light"] .fly-status-paused {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+}
+
+.fly-ch-card-led {
+  display: inline-flex;
+  align-items: center;
+  min-width: 8px;
+  min-height: 8px;
 }
 
 .fly-ch-card-mhz {
+  margin-left: auto;
   font-size: 11px;
   color: var(--text-3);
 }

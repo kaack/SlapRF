@@ -665,6 +665,17 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       await flushMicrotasks();
 
+      // Verify channel card top row places status LED top-left and frequency MHz top-right
+      const claimedR3Card = root.querySelector<HTMLButtonElement>("[data-testid='fly-pick-ch-R3']")!;
+      const cardTopChildren = Array.from(
+        claimedR3Card.querySelector(".fly-ch-card-top")?.children ?? []
+      ) as HTMLElement[];
+      expect(cardTopChildren.length).toBe(2);
+      expect(cardTopChildren[0].classList.contains("fly-ch-card-led")).toBe(true);
+      expect(cardTopChildren[0].querySelector(".dot.is-live")).toBeTruthy();
+      expect(cardTopChildren[1].classList.contains("fly-ch-card-mhz")).toBe(true);
+      expect(cardTopChildren[1].textContent?.trim()).toBe("5732");
+
       expect(
         client.sentCommands.some(
           (c) => c.cmd === RADIO_CMD_PILOT_PRAC_CLAIM_CH && c.arg0 === packBandChByte(1, 3)
