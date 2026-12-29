@@ -5087,6 +5087,19 @@ export const EN_MESSAGES = {
   "fly.recent_cross_gate_empty": "Cross the start gate on {channel} to record your first lap.",
   "fly.lap_clock_col": "Clock",
   "fly.director_buzzed_you": "Race Director buzzed you.",
+  "fly.switch_pilot_btn": "Switch",
+  "fly.pilot_sign_in_kicker": "Pilot sign in",
+  "fly.sign_in_with_elrs": "Sign in with ExpressLRS",
+  "fly.enter_assigned_phrase_desc": "Enter the ExpressLRS binding phrase assigned to your pilot profile by the Race Director.",
+  "fly.confirm_pilot_profile": "Confirm pilot profile",
+  "fly.signed_in_welcome_back": "Signed in · Welcome back",
+  "fly.auth_required_kicker": "Authentication required",
+  "fly.self_claim_off_kicker": "Self-claim turned off",
+  "fly.no_matching_pilot_profile": "No matching pilot profile",
+  "fly.no_matching_profile_desc": "Check your ExpressLRS binding phrase for typos, or ask the Race Director to add your binding phrase to your pilot profile.",
+  "fly.forfeit_and_switch_title": "Forfeit \u0026 switch?",
+  "fly.forfeit_switch_dnc_desc": "You have heats in this ongoing race. Switching pilots forfeits remaining heats and marks you Did Not Complete (DNC).",
+  "fly.self_claim_disabled_by_auth": "Turned off automatically while Authentication is enabled. Pilots sign in with the ExpressLRS binding phrase assigned in Pilots.",
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;
