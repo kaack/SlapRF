@@ -574,6 +574,9 @@ export class FlyApp {
   public destroy(): void {
     this.destroyed = true;
     this.rootAbort.abort();
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.remove("fly-lock-viewport");
+    }
     if (this.pollTimer !== null) {
       window.clearTimeout(this.pollTimer);
       this.pollTimer = null;
@@ -1638,30 +1641,37 @@ export class FlyApp {
     const hf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, this.uidHex);
     if (!this.consumeSpecialFrame(hf) && hf.kind === "prac_hist_paged") {
       this.pracRecentTotal = hf.totalLaps;
-      this.pracRecentRows = hf.laps.slice(0, 5);
+      this.pracRecentRows = hf.laps;
       if (this.pracHistBase === 0) {
         this.pracHistTotal = hf.totalLaps;
         this.pracHistRows = hf.laps;
       }
     }
     if (this.pracRecentRows.length > 0) {
-      const spf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 1, this.uidHex);
-      if (!this.consumeSpecialFrame(spf) && spf.kind === "prac_hist_splits") {
-        this.pracRecentSectorCount = spf.sectorCount;
-        const splits: Record<number, PracHistRowSplits> = {};
-        for (let i = 0; i < spf.rows.length; i++) {
-          splits[spf.relStart + i] = spf.rows[i];
-        }
-        this.pracRecentSplits = splits;
-        if (this.pracHistBase === 0) {
-          this.pracHistSectorCount = spf.sectorCount;
-          if (spf.pbCs > 0) this.pracHistPbCs = spf.pbCs;
-          this.pracHistPbLapIdx = spf.pbLapIdx;
+      const splits: Record<number, PracHistRowSplits> = {};
+      for (const relOff of [0, 5]) {
+        if (relOff > 0 && relOff >= this.pracRecentRows.length) break;
+        const spf = await this.client.pollPage(
+          RADIO_PAGE_PRAC_PILOT_HIST,
+          1 + relOff,
+          this.uidHex
+        );
+        if (!this.consumeSpecialFrame(spf) && spf.kind === "prac_hist_splits") {
+          this.pracRecentSectorCount = spf.sectorCount;
           for (let i = 0; i < spf.rows.length; i++) {
-            this.pracHistSplits[spf.relStart + i] = spf.rows[i];
+            splits[spf.relStart + i] = spf.rows[i];
+          }
+          if (this.pracHistBase === 0) {
+            this.pracHistSectorCount = spf.sectorCount;
+            if (spf.pbCs > 0) this.pracHistPbCs = spf.pbCs;
+            this.pracHistPbLapIdx = spf.pbLapIdx;
+            for (let i = 0; i < spf.rows.length; i++) {
+              this.pracHistSplits[spf.relStart + i] = spf.rows[i];
+            }
           }
         }
       }
+      this.pracRecentSplits = splits;
       const tf = await this.client.pollPage(
         RADIO_PAGE_PRAC_PILOT_HIST,
         RADIO_HIST_TIMES_OFFSET,
@@ -3703,12 +3713,22 @@ export class FlyApp {
   private render(): void {
     if (this.destroyed) return;
     this.ensureShell();
+    const mode = this.client.getMode();
+    const tab = this.activeTabId();
+    const isPageScroll =
+      mode !== "radio_link_disabled" &&
+      this.screen === "app" &&
+      (tab === "settings" || tab === "about");
     const shellEl = this.root.querySelector<HTMLElement>(".fly-shell");
     if (shellEl) {
       shellEl.classList.toggle(
         "has-dock",
-        this.client.getMode() !== "radio_link_disabled" && this.screen === "app"
+        mode !== "radio_link_disabled" && this.screen === "app"
       );
+      shellEl.classList.toggle("is-page-scroll", isPageScroll);
+    }
+    if (typeof document !== "undefined" && document.getElementById("test-root") === null) {
+      document.documentElement.classList.toggle("fly-lock-viewport", !isPageScroll);
     }
     this.renderTopBar();
     this.renderDemoBar();
@@ -3724,8 +3744,6 @@ export class FlyApp {
 
     const bodyEl = this.root.querySelector<HTMLElement>("[data-fly-body]");
     if (bodyEl) {
-      const mode = this.client.getMode();
-      const tab = this.activeTabId();
       let nextBodyHtml = "";
       let screenKey = "";
 
@@ -3758,9 +3776,27 @@ export class FlyApp {
       }
 
       if (this.lastBodyKey !== screenKey || (!typingInField && this.lastBodyHtml !== nextBodyHtml)) {
+        const sameScreen = this.lastBodyKey === screenKey;
+        const savedScrolls = new Map<string, number>();
+        if (sameScreen) {
+          bodyEl.querySelectorAll<HTMLElement>("[data-fly-scroll]").forEach((el) => {
+            const k = el.dataset.flyScroll;
+            if (k && el.scrollTop > 0) {
+              savedScrolls.set(k, el.scrollTop);
+            }
+          });
+        }
         this.lastBodyKey = screenKey;
         this.lastBodyHtml = nextBodyHtml;
         bodyEl.innerHTML = nextBodyHtml;
+        if (savedScrolls.size > 0) {
+          bodyEl.querySelectorAll<HTMLElement>("[data-fly-scroll]").forEach((el) => {
+            const k = el.dataset.flyScroll;
+            if (k && savedScrolls.has(k)) {
+              el.scrollTop = savedScrolls.get(k)!;
+            }
+          });
+        }
         scanCustomSelects(bodyEl);
         scanSettingsIntroCollapse(bodyEl);
         syncLocaleSelectsInRoot(bodyEl);
@@ -4022,35 +4058,37 @@ export class FlyApp {
     }
 
     return `
-      <section class="card card-flush fly-card" data-testid="fly-resume-card">
-        <div class="fly-resume-list">
-          ${renderRow(
-            tx("SlapRF server"),
-            serverReady ? hostLabel : tx("Connecting..."),
-            serverReady ? "ok" : "wait"
-          )}
-          ${renderRow(
-            tx("Pilot profile"),
-            profileOk
-              ? ev.callsign
-              : profileFailed
-                ? tx("Not signed in")
-                : tx("Verifying..."),
-            profileOk ? "ok" : profileFailed ? "fail" : "wait",
-            profileOk
-          )}
-          ${renderRow(
-            tx("Active event"),
-            eventOk
-              ? ev.eventName
-              : eventFailed
-                ? tx("No active event")
-                : tx("Checking..."),
-            eventOk ? "ok" : eventFailed ? "fail" : "wait"
-          )}
-        </div>
-      </section>
-      ${actionsHtml}
+      <div class="fly-panel-pair" data-testid="fly-resume-layout">
+        <section class="card card-flush fly-card" data-testid="fly-resume-card">
+          <div class="fly-resume-list">
+            ${renderRow(
+              tx("SlapRF server"),
+              serverReady ? hostLabel : tx("Connecting..."),
+              serverReady ? "ok" : "wait"
+            )}
+            ${renderRow(
+              tx("Pilot profile"),
+              profileOk
+                ? ev.callsign
+                : profileFailed
+                  ? tx("Not signed in")
+                  : tx("Verifying..."),
+              profileOk ? "ok" : profileFailed ? "fail" : "wait",
+              profileOk
+            )}
+            ${renderRow(
+              tx("Active event"),
+              eventOk
+                ? ev.eventName
+                : eventFailed
+                  ? tx("No active event")
+                  : tx("Checking..."),
+              eventOk ? "ok" : eventFailed ? "fail" : "wait"
+            )}
+          </div>
+        </section>
+        ${actionsHtml}
+      </div>
     `;
   }
 
@@ -4086,23 +4124,25 @@ export class FlyApp {
 
     return `
       <section class="card fly-card fly-hero-stripe-card" style="--stripe:var(--accent)" data-testid="fly-signin-card">
-        <div class="fly-card-body">
-          <div class="fly-hero-kicker-row">
-            <span class="fly-hero-kicker">${esc(
-              authOn ? tx("Pilot sign in") : tx("First-time setup")
-            )}</span>
+        <div class="fly-card-body fly-uid-entry-body">
+          <div class="fly-uid-copy-col">
+            <div class="fly-hero-kicker-row">
+              <span class="fly-hero-kicker">${esc(
+                authOn ? tx("Pilot sign in") : tx("First-time setup")
+              )}</span>
+            </div>
+            <div class="fly-onboard-heading">${esc(
+              authOn ? tx("Sign in with ExpressLRS") : tx("Set your ExpressLRS UID")
+            )}</div>
+            <p class="fly-muted-copy">${esc(
+              authOn
+                ? tx("Enter your ExpressLRS binding phrase.")
+                : tx(
+                    "Enter your ExpressLRS binding phrase so SlapRF can find your pilot profile. Non-ELRS pilots can use any 6+ character personal passphrase."
+                  )
+            )}</p>
           </div>
-          <div class="fly-onboard-heading">${esc(
-            authOn ? tx("Sign in with ExpressLRS") : tx("Set your ExpressLRS UID")
-          )}</div>
-          <p class="fly-muted-copy">${esc(
-            authOn
-              ? tx("Enter your ExpressLRS binding phrase.")
-              : tx(
-                  "Enter your ExpressLRS binding phrase so SlapRF can find your pilot profile. Non-ELRS pilots can use any 6+ character personal passphrase."
-                )
-          )}</p>
-          <div class="fly-stack-sm" role="group" aria-label="${esc(
+          <div class="fly-stack-sm fly-uid-form-col" role="group" aria-label="${esc(
             authOn ? tx("Pilot sign in") : tx("Set ExpressLRS UID")
           )}">
             <div class="field">
@@ -4203,60 +4243,105 @@ export class FlyApp {
 
     if (this.uidBound && callsign) {
       return `
-        <section
-          class="card fly-card fly-hero-stripe-card"
-          style="--stripe:${esc(stripeColor)}"
-          data-testid="fly-profile-confirm-card"
-        >
-          <div class="fly-card-body">
-            <div class="fly-hero-kicker-row">
-              <span class="fly-hero-kicker">${esc(
-                authOn ? tx("Signed in · Welcome back") : tx("Profile paired · Welcome back")
-              )}</span>
+        <div class="fly-panel-pair">
+          <section
+            class="card fly-card fly-hero-stripe-card"
+            style="--stripe:${esc(stripeColor)}"
+            data-testid="fly-profile-confirm-card"
+          >
+            <div class="fly-card-body">
+              <div class="fly-hero-kicker-row">
+                <span class="fly-hero-kicker">${esc(
+                  authOn ? tx("Signed in · Welcome back") : tx("Profile paired · Welcome back")
+                )}</span>
+              </div>
+              <div class="fly-onboard-heading" data-callsign>${esc(callsign)}</div>
+              <p class="fly-muted-copy">${esc(
+                tx("Confirm your pilot profile to continue to the event.")
+              )}</p>
             </div>
-            <div class="fly-onboard-heading" data-callsign>${esc(callsign)}</div>
-            <p class="fly-muted-copy">${esc(
-              tx("Confirm your pilot profile to continue to the event.")
-            )}</p>
+          </section>
+          <div class="fly-lua-action-bar">
+            <button
+              type="button"
+              class="btn btn-armed fly-lua-btn"
+              data-fly-confirm-profile
+              data-testid="fly-continue-as-btn"
+            >
+              ${icons.check(15)}
+              <span>${esc(tx("Continue as {callsign}", { callsign }))}</span>
+            </button>
+            <button
+              type="button"
+              class="btn fly-lua-btn-sec"
+              data-fly-not-me
+              data-testid="fly-not-me-btn"
+            >
+              <span>${esc(tx("Not me"))}</span>
+            </button>
           </div>
-        </section>
-        <div class="fly-lua-action-bar">
-          <button
-            type="button"
-            class="btn btn-armed fly-lua-btn"
-            data-fly-confirm-profile
-            data-testid="fly-continue-as-btn"
-          >
-            ${icons.check(15)}
-            <span>${esc(tx("Continue as {callsign}", { callsign }))}</span>
-          </button>
-          <button
-            type="button"
-            class="btn fly-lua-btn-sec"
-            data-fly-not-me
-            data-testid="fly-not-me-btn"
-          >
-            <span>${esc(tx("Not me"))}</span>
-          </button>
         </div>
       `;
     }
 
     if (selfClaimLocked) {
       return `
+        <div class="fly-panel-pair">
+          <section
+            class="card fly-card fly-hero-stripe-card"
+            style="--stripe:var(--border-strong)"
+            data-testid="fly-auth-locked-card"
+          >
+            <div class="fly-card-body">
+              <div class="fly-hero-kicker-row">
+                <span class="fly-hero-kicker">${esc(tx("Profile not found"))}</span>
+              </div>
+              <div class="fly-onboard-heading">${esc(tx("Pilot profile not in SlapRF yet"))}</div>
+              <p class="fly-muted-copy">${esc(
+                tx(
+                  "Your pilot profile does not exist in SlapRF yet. Ask the admin to add your profile with your ExpressLRS binding phrase."
+                )
+              )}</p>
+            </div>
+          </section>
+          <div class="fly-lua-action-bar">
+            <button
+              type="button"
+              class="btn btn-armed fly-lua-btn"
+              data-fly-retry-signin
+              data-testid="fly-retry-signin-btn"
+            >
+              ${icons.check(15)}
+              <span>${esc(tx("Sign in"))}</span>
+            </button>
+            <button
+              type="button"
+              class="btn fly-lua-btn-sec"
+              data-fly-switch-uid
+              data-testid="fly-change-phrase-btn"
+            >
+              <span>${esc(tx("Change binding phrase"))}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="fly-panel-pair">
         <section
           class="card fly-card fly-hero-stripe-card"
-          style="--stripe:var(--border-strong)"
-          data-testid="fly-auth-locked-card"
+          style="--stripe:var(--accent)"
+          data-testid="fly-unpaired-card"
         >
           <div class="fly-card-body">
             <div class="fly-hero-kicker-row">
-              <span class="fly-hero-kicker">${esc(tx("Profile not found"))}</span>
+              <span class="fly-hero-kicker">${esc(tx("First time on this server"))}</span>
             </div>
-            <div class="fly-onboard-heading">${esc(tx("Pilot profile not in SlapRF yet"))}</div>
+            <div class="fly-onboard-heading">${esc(tx("No pilot profile linked yet"))}</div>
             <p class="fly-muted-copy">${esc(
               tx(
-                "Your pilot profile does not exist in SlapRF yet. Ask the admin to add your profile with your ExpressLRS binding phrase."
+                "Create a new pilot profile or pick your existing callsign to pair automatically."
               )
             )}</p>
           </div>
@@ -4265,60 +4350,21 @@ export class FlyApp {
           <button
             type="button"
             class="btn btn-armed fly-lua-btn"
-            data-fly-retry-signin
-            data-testid="fly-retry-signin-btn"
+            data-fly-open-create-pilot
+            data-testid="fly-open-create-btn"
           >
-            ${icons.check(15)}
-            <span>${esc(tx("Sign in"))}</span>
+            ${icons.plus(15)}
+            <span>${esc(tx("Create profile"))}</span>
           </button>
           <button
             type="button"
-            class="btn fly-lua-btn-sec"
-            data-fly-switch-uid
-            data-testid="fly-change-phrase-btn"
+            class="btn fly-lua-btn"
+            data-fly-open-pick-pilot
+            data-testid="fly-open-pick-btn"
           >
-            <span>${esc(tx("Change binding phrase"))}</span>
+            <span>${esc(tx("Find existing"))}</span>
           </button>
         </div>
-      `;
-    }
-
-    return `
-      <section
-        class="card fly-card fly-hero-stripe-card"
-        style="--stripe:var(--accent)"
-        data-testid="fly-unpaired-card"
-      >
-        <div class="fly-card-body">
-          <div class="fly-hero-kicker-row">
-            <span class="fly-hero-kicker">${esc(tx("First time on this server"))}</span>
-          </div>
-          <div class="fly-onboard-heading">${esc(tx("No pilot profile linked yet"))}</div>
-          <p class="fly-muted-copy">${esc(
-            tx(
-              "Create a new pilot profile or pick your existing callsign to pair automatically."
-            )
-          )}</p>
-        </div>
-      </section>
-      <div class="fly-lua-action-bar">
-        <button
-          type="button"
-          class="btn btn-armed fly-lua-btn"
-          data-fly-open-create-pilot
-          data-testid="fly-open-create-btn"
-        >
-          ${icons.plus(15)}
-          <span>${esc(tx("Create profile"))}</span>
-        </button>
-        <button
-          type="button"
-          class="btn fly-lua-btn"
-          data-fly-open-pick-pilot
-          data-testid="fly-open-pick-btn"
-        >
-          <span>${esc(tx("Find existing"))}</span>
-        </button>
       </div>
     `;
   }
@@ -4387,7 +4433,7 @@ export class FlyApp {
       : "";
 
     return `
-      <section class="card card-flush fly-card" data-testid="fly-claim-roster-card">
+      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-claim-roster-card">
         <div class="fly-filter-bar">
           <div class="flasher-pass-wrap ai-key-pass-wrap ${
             this.claimSearchQuery ? "has-clear" : ""
@@ -4423,7 +4469,9 @@ export class FlyApp {
             <span>${esc(tx("Add pilot"))}</span>
           </button>
         </div>
-        ${rosterRowsHtml}
+        <div class="fly-scroll-body" data-fly-scroll="claim-roster">
+          ${rosterRowsHtml}
+        </div>
         ${paginationHtml}
       </section>
     `;
@@ -4450,35 +4498,37 @@ export class FlyApp {
     return `
       <section class="card fly-card" data-testid="fly-create-pilot-card">
         <div class="fly-card-body">
-          <div class="field">
-            <label for="fly-create-callsign">${esc(tx("Callsign"))}</label>
-            <input
-              id="fly-create-callsign"
-              type="text"
-              class="input"
-              maxlength="16"
-              autocomplete="off"
-              autocorrect="off"
-              spellcheck="false"
-              data-testid="fly-create-callsign"
-              placeholder="${esc(tx("Type your callsign"))}"
-              value="${esc(this.createCallsign)}"
-            />
+          <div class="fly-create-fields ${this.opMode === "practice" ? "has-vtx" : ""}">
+            <div class="field">
+              <label for="fly-create-callsign">${esc(tx("Callsign"))}</label>
+              <input
+                id="fly-create-callsign"
+                type="text"
+                class="input"
+                maxlength="16"
+                autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
+                data-testid="fly-create-callsign"
+                placeholder="${esc(tx("Type your callsign"))}"
+                value="${esc(this.createCallsign)}"
+              />
+            </div>
+            ${
+              this.opMode === "practice"
+                ? `<div class="fly-grid-2">
+                    <div class="field">
+                      <label for="fly-create-band">${esc(tx("Band"))}</label>
+                      <select id="fly-create-band" class="input">${bandOpts}</select>
+                    </div>
+                    <div class="field">
+                      <label for="fly-create-ch">${esc(tx("Channel"))}</label>
+                      <select id="fly-create-ch" class="input">${chOpts}</select>
+                    </div>
+                  </div>`
+                : ""
+            }
           </div>
-          ${
-            this.opMode === "practice"
-              ? `<div class="fly-grid-2">
-                  <div class="field">
-                    <label for="fly-create-band">${esc(tx("Band"))}</label>
-                    <select id="fly-create-band" class="input">${bandOpts}</select>
-                  </div>
-                  <div class="field">
-                    <label for="fly-create-ch">${esc(tx("Channel"))}</label>
-                    <select id="fly-create-ch" class="input">${chOpts}</select>
-                  </div>
-                </div>`
-              : ""
-          }
           <div class="fly-lua-action-bar">
             <button
               type="button"
@@ -4538,20 +4588,22 @@ export class FlyApp {
       `;
 
     return `
-      <section class="card fly-card fly-hero-stripe-card" style="--stripe:${stripeColor}" data-testid="fly-join-event-card">
-        <div class="fly-card-body">
-          <div class="fly-hero-kicker-row">
-            <span class="fly-hero-kicker">${esc(kicker)}</span>
+      <div class="fly-panel-pair">
+        <section class="card fly-card fly-hero-stripe-card" style="--stripe:${stripeColor}" data-testid="fly-join-event-card">
+          <div class="fly-card-body">
+            <div class="fly-hero-kicker-row">
+              <span class="fly-hero-kicker">${esc(kicker)}</span>
+            </div>
+            <div class="fly-onboard-heading">${esc(ev.eventName)}</div>
+            <div class="fly-muted-copy">${esc(ev.metaLine)}</div>
+            <div class="fly-signed-as-line">
+              ${esc(tx("Signed in as {callsign}", { callsign: ev.callsign }))}
+            </div>
           </div>
-          <div class="fly-onboard-heading">${esc(ev.eventName)}</div>
-          <div class="fly-muted-copy">${esc(ev.metaLine)}</div>
-          <div class="fly-signed-as-line">
-            ${esc(tx("Signed in as {callsign}", { callsign: ev.callsign }))}
-          </div>
+        </section>
+        <div class="fly-lua-action-bar">
+          ${actionBtnHtml}
         </div>
-      </section>
-      <div class="fly-lua-action-bar">
-        ${actionBtnHtml}
       </div>
     `;
   }
@@ -4658,49 +4710,55 @@ export class FlyApp {
         : "";
 
     return `
-      <section
-        class="card fly-card fly-hero-stripe-card ${collisionNow ? "is-hazard" : ""}"
-        style="--stripe:${stripeColor}"
-        data-testid="fly-prac-main-card"
-      >
-        <div class="fly-card-body fly-prac-hero-grid">
-          <div class="fly-prac-hero-left">
-            <div class="fly-hero-label">${esc(lastLapHeader)}</div>
-            <div class="fly-hero-time mono" data-testid="fly-prac-last-lap">${esc(
-              formatLuaCs(pm?.lastLapCs ?? 0)
-            )}</div>
-          </div>
-          <div class="fly-prac-hero-right">
-            <div class="fly-vtx-readout mono">
-              <span>${esc(chTag || "--")}</span>
-              ${mhz ? `<span class="fly-vtx-mhz">${mhz}</span>` : ""}
+      <div class="fly-split-view fly-prac-split" data-testid="fly-prac-split">
+        <div class="fly-split-primary">
+          <section
+            class="card fly-card fly-hero-stripe-card ${collisionNow ? "is-hazard" : ""}"
+            style="--stripe:${stripeColor}"
+            data-testid="fly-prac-main-card"
+          >
+            <div class="fly-card-body fly-prac-hero-grid">
+              <div class="fly-prac-hero-left">
+                <div class="fly-hero-label">${esc(lastLapHeader)}</div>
+                <div class="fly-hero-time mono" data-testid="fly-prac-last-lap">${esc(
+                  formatLuaCs(pm?.lastLapCs ?? 0)
+                )}</div>
+              </div>
+              <div class="fly-prac-hero-right">
+                <div class="fly-vtx-readout mono">
+                  <span>${esc(chTag || "--")}</span>
+                  ${mhz ? `<span class="fly-vtx-mhz">${mhz}</span>` : ""}
+                </div>
+                <div class="fly-track-state ${trackToneCls}">${esc(trackLine)}</div>
+              </div>
             </div>
-            <div class="fly-track-state ${trackToneCls}">${esc(trackLine)}</div>
+          </section>
+
+          <div class="stat-row fly-stat-grid-3">
+            <div class="stat">
+              <div class="stat-label">${esc(tx("Personal best"))}</div>
+              <div class="stat-value mono">${esc(formatLuaCs(pm?.bestLapCs ?? 0))}</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">${esc(tx("Best 3-consec"))}</div>
+              <div class="stat-value mono">${esc(formatLuaCs(pm?.best3ConsecCs ?? 0))}</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">${esc(tx("Avg lap"))}</div>
+              <div class="stat-value mono">${esc(formatLuaCs(pm?.avgLapCs ?? 0))}</div>
+            </div>
           </div>
-        </div>
-      </section>
 
-      <div class="stat-row fly-stat-grid-3">
-        <div class="stat">
-          <div class="stat-label">${esc(tx("Personal best"))}</div>
-          <div class="stat-value mono">${esc(formatLuaCs(pm?.bestLapCs ?? 0))}</div>
+          <div class="fly-lua-action-bar">
+            ${actionButtonsHtml}
+          </div>
+
+          ${sharedPhoneArmHtml}
         </div>
-        <div class="stat">
-          <div class="stat-label">${esc(tx("Best 3-consec"))}</div>
-          <div class="stat-value mono">${esc(formatLuaCs(pm?.best3ConsecCs ?? 0))}</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">${esc(tx("Avg lap"))}</div>
-          <div class="stat-value mono">${esc(formatLuaCs(pm?.avgLapCs ?? 0))}</div>
+        <div class="fly-split-secondary">
+          ${this.renderPracticeRecentLapsCard(chTag)}
         </div>
       </div>
-
-      <div class="fly-lua-action-bar">
-        ${actionButtonsHtml}
-      </div>
-
-      ${sharedPhoneArmHtml}
-      ${this.renderPracticeRecentLapsCard(chTag)}
     `;
   }
 
@@ -4741,7 +4799,7 @@ export class FlyApp {
         : `<div class="empty">${esc(emptyMsg)}</div>`;
 
     return `
-      <section class="card card-flush fly-card" data-testid="fly-prac-recent-card">
+      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-prac-recent-card">
         ${bodyHtml}
       </section>
     `;
@@ -4878,7 +4936,9 @@ export class FlyApp {
           <span class="fly-laps-col-time">${esc(tx("Time"))}</span>
           <span class="fly-laps-col-actions"></span>
         </div>
-        ${rowsHtml}
+        <div class="fly-laps-tbody fly-scroll-body" data-fly-scroll="${esc(rowTestIdPrefix)}">
+          ${rowsHtml}
+        </div>
       </div>
     `;
   }
@@ -4979,7 +5039,7 @@ export class FlyApp {
     }).join("");
 
     return `
-      <section class="card fly-card" data-testid="fly-prac-channels-card">
+      <section class="card fly-card fly-bounded-card" data-testid="fly-prac-channels-card">
         <div class="rc-panel-header fly-panel-head">
           <div class="fly-panel-title">
             ${icons.radioWaves(14)}
@@ -5042,7 +5102,7 @@ export class FlyApp {
         : "";
 
     return `
-      <section class="card card-flush fly-card" data-testid="fly-prac-hist-card">
+      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-prac-hist-card">
         <div class="rc-panel-header fly-panel-head">
           <div class="fly-panel-title">
             ${icons.listOrdered(14)}
@@ -5111,7 +5171,7 @@ export class FlyApp {
 
     const lineupHtml =
       this.raceHeatSeats.length > 0
-        ? `<section class="card card-flush fly-card" data-testid="fly-race-lineup-card">
+        ? `<section class="card card-flush fly-card fly-bounded-card" data-testid="fly-race-lineup-card">
             <div class="rc-panel-header fly-panel-head">
               <div class="fly-panel-title">
                 ${icons.pilot(14)}
@@ -5120,7 +5180,7 @@ export class FlyApp {
               </div>
               ${eventTitle ? `<span class="fly-panel-sub">${esc(eventTitle)}</span>` : ""}
             </div>
-            <div class="fly-list">
+            <div class="fly-list fly-scroll-body" data-fly-scroll="race-lineup">
               ${this.raceHeatSeats
                 .map((seat, idx) => {
                   const sTag = formatBandCh(seat.band, seat.ch) || `S${idx + 1}`;
@@ -5181,54 +5241,60 @@ export class FlyApp {
           : String(rm?.lapsCompleted ?? 0);
 
       return `
-        <section
-          class="card fly-card fly-hero-stripe-card"
-          style="--stripe:${stripe}"
-          data-testid="fly-race-main-card"
-        >
-          <div class="fly-card-body fly-prac-hero-grid">
-            <div class="fly-prac-hero-left">
-              <div class="fly-hero-label">${esc(topLbl)}</div>
-              <div class="fly-hero-time mono" data-testid="fly-race-last-lap">${esc(
-                bigReadout
-              )}</div>
-            </div>
-            <div class="fly-prac-hero-right">
-              <div class="fly-vtx-readout mono">${esc(posStr)}</div>
-              <div class="fly-track-state is-good mono">${esc(clkPart)}</div>
-            </div>
-          </div>
-        </section>
+        <div class="fly-split-view fly-race-split ${lineupHtml ? "has-secondary" : "is-solo"}" data-testid="fly-race-split">
+          <div class="fly-split-primary">
+            <section
+              class="card fly-card fly-hero-stripe-card"
+              style="--stripe:${stripe}"
+              data-testid="fly-race-main-card"
+            >
+              <div class="fly-card-body fly-prac-hero-grid">
+                <div class="fly-prac-hero-left">
+                  <div class="fly-hero-label">${esc(topLbl)}</div>
+                  <div class="fly-hero-time mono" data-testid="fly-race-last-lap">${esc(
+                    bigReadout
+                  )}</div>
+                </div>
+                <div class="fly-prac-hero-right">
+                  <div class="fly-vtx-readout mono">${esc(posStr)}</div>
+                  <div class="fly-track-state is-good mono">${esc(clkPart)}</div>
+                </div>
+              </div>
+            </section>
 
-        <div class="stat-row fly-stat-grid-3">
-          <div class="stat">
-            <div class="stat-label">${esc(tx("Lap"))}</div>
-            <div class="stat-value mono">${esc(lapProgress)}</div>
-          </div>
-          <div class="stat">
-            <div class="stat-label">${esc(tx("Fastest lap"))}</div>
-            <div class="stat-value mono">${esc(formatLuaCs(rm?.bestLapCs ?? 0))}</div>
-          </div>
-          <div class="stat">
-            <div class="stat-label">${esc(tx("Best 3-consec"))}</div>
-            <div class="stat-value mono">${esc(formatLuaCs(rm?.metricCs ?? 0))}</div>
-          </div>
-        </div>
+            <div class="fly-race-stats-actions">
+              <div class="stat-row fly-stat-grid-3">
+                <div class="stat">
+                  <div class="stat-label">${esc(tx("Lap"))}</div>
+                  <div class="stat-value mono">${esc(lapProgress)}</div>
+                </div>
+                <div class="stat">
+                  <div class="stat-label">${esc(tx("Fastest lap"))}</div>
+                  <div class="stat-value mono">${esc(formatLuaCs(rm?.bestLapCs ?? 0))}</div>
+                </div>
+                <div class="stat">
+                  <div class="stat-label">${esc(tx("Best 3-consec"))}</div>
+                  <div class="stat-value mono">${esc(formatLuaCs(rm?.metricCs ?? 0))}</div>
+                </div>
+              </div>
 
-        <div class="fly-notice-banner" role="status">
-          <span class="dot is-live" style="--c:${stripe}"></span>
-          <div>
-            <strong>${esc(
-              isCount ? tx("Starting soon · Arm on pad") : tx("Heat in progress")
-            )}</strong>
-            <span>${esc(
-              isCount
-                ? tx("Wait for the start tone to launch.")
-                : tx("Live lap timing active on {channel}.", { channel: chTag })
-            )}</span>
+              <div class="fly-notice-banner" role="status">
+                <span class="dot is-live" style="--c:${stripe}"></span>
+                <div>
+                  <strong>${esc(
+                    isCount ? tx("Starting soon · Arm on pad") : tx("Heat in progress")
+                  )}</strong>
+                  <span>${esc(
+                    isCount
+                      ? tx("Wait for the start tone to launch.")
+                      : tx("Live lap timing active on {channel}.", { channel: chTag })
+                  )}</span>
+                </div>
+              </div>
+            </div>
           </div>
+          ${lineupHtml ? `<div class="fly-split-secondary">${lineupHtml}</div>` : ""}
         </div>
-        ${lineupHtml}
       `;
     }
 
@@ -5355,68 +5421,73 @@ export class FlyApp {
     `;
 
     return `
-      ${
-        isEstop
-          ? `<div class="fly-notice-banner is-hazard" role="alert" data-testid="fly-estop-banner">
-              <span class="dot is-live" style="--c:var(--warn)"></span>
-              <div>
-                <strong>${esc(tx("Emergency stop"))}</strong>
-                <span>${esc(tx("Land and disarm immediately."))}</span>
+      <div class="fly-split-view fly-race-split ${lineupHtml ? "has-secondary" : "is-solo"}" data-testid="fly-race-split">
+        <div class="fly-split-primary">
+          ${
+            isEstop
+              ? `<div class="fly-notice-banner is-hazard" role="alert" data-testid="fly-estop-banner">
+                  <span class="dot is-live" style="--c:var(--warn)"></span>
+                  <div>
+                    <strong>${esc(tx("Emergency stop"))}</strong>
+                    <span>${esc(tx("Land and disarm immediately."))}</span>
+                  </div>
+                </div>`
+              : ""
+          }
+          <section
+            class="card fly-card fly-hero-stripe-card ${isEstop ? "is-hazard" : ""}"
+            style="--stripe:${stripe}"
+            data-testid="fly-race-main-card"
+          >
+            <div class="fly-card-body fly-race-hero-row">
+              <div class="fly-race-hero-copy">
+                <div class="fly-hero-kicker">${esc(heroSub)}</div>
+                <div class="fly-race-hero-head">${esc(heroHead)}</div>
+                ${
+                  eventTitle
+                    ? `<div class="fly-race-event-sub">${esc(eventTitle)}${
+                        this.raceEventInfo?.stageTitle
+                          ? ` · ${esc(this.raceEventInfo.stageTitle)}`
+                          : ""
+                      }</div>`
+                    : ""
+                }
               </div>
-            </div>`
-          : ""
-      }
-      <section
-        class="card fly-card fly-hero-stripe-card ${isEstop ? "is-hazard" : ""}"
-        style="--stripe:${stripe}"
-        data-testid="fly-race-main-card"
-      >
-        <div class="fly-card-body fly-race-hero-row">
-          <div class="fly-race-hero-copy">
-            <div class="fly-hero-kicker">${esc(heroSub)}</div>
-            <div class="fly-race-hero-head">${esc(heroHead)}</div>
-            ${
-              eventTitle
-                ? `<div class="fly-race-event-sub">${esc(eventTitle)}${
-                    this.raceEventInfo?.stageTitle
-                      ? ` · ${esc(this.raceEventInfo.stageTitle)}`
-                      : ""
-                  }</div>`
-                : ""
-            }
+              <div class="fly-vtx-tile">
+                <span class="fly-vtx-tile-lbl">VTX</span>
+                <span class="fly-vtx-tile-val mono">${esc(chTag)}</span>
+              </div>
+            </div>
+          </section>
+
+          <div class="fly-race-stats-actions">
+            <div class="stat-row fly-stat-grid-3">
+              <div class="stat">
+                <div class="stat-label">${esc(tx("Overall rank"))}</div>
+                <div class="stat-value mono">${esc(rankStr)}</div>
+              </div>
+              <div class="stat">
+                <div class="stat-label">${esc(
+                  isQual ? tx("Best 3-consec") : tx("Heat pos")
+                )}</div>
+                <div class="stat-value mono">${esc(
+                  isQual ? formatLuaCs(rm?.metricCs ?? 0) : heatPosStr
+                )}</div>
+              </div>
+              <div class="stat">
+                <div class="stat-label">${esc(tx("Fastest lap"))}</div>
+                <div class="stat-value mono">${esc(formatLuaCs(rm?.bestLapCs ?? 0))}</div>
+              </div>
+            </div>
+
+            <div class="fly-lua-action-bar">
+              ${leftActionBtnHtml}
+              ${rightActionBtnHtml}
+            </div>
           </div>
-          <div class="fly-vtx-tile">
-            <span class="fly-vtx-tile-lbl">VTX</span>
-            <span class="fly-vtx-tile-val mono">${esc(chTag)}</span>
-          </div>
         </div>
-      </section>
-
-      <div class="stat-row fly-stat-grid-3">
-        <div class="stat">
-          <div class="stat-label">${esc(tx("Overall rank"))}</div>
-          <div class="stat-value mono">${esc(rankStr)}</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">${esc(
-            isQual ? tx("Best 3-consec") : tx("Heat pos")
-          )}</div>
-          <div class="stat-value mono">${esc(
-            isQual ? formatLuaCs(rm?.metricCs ?? 0) : heatPosStr
-          )}</div>
-        </div>
-        <div class="stat">
-          <div class="stat-label">${esc(tx("Fastest lap"))}</div>
-          <div class="stat-value mono">${esc(formatLuaCs(rm?.bestLapCs ?? 0))}</div>
-        </div>
+        ${lineupHtml ? `<div class="fly-split-secondary">${lineupHtml}</div>` : ""}
       </div>
-
-      <div class="fly-lua-action-bar">
-        ${leftActionBtnHtml}
-        ${rightActionBtnHtml}
-      </div>
-
-      ${lineupHtml}
     `;
   }
 
@@ -5450,6 +5521,7 @@ export class FlyApp {
             <span class="fly-matrix-heat-col">${esc(tx("Heat"))}</span>
             ${colHeaders.map((h) => `<span class="fly-matrix-seat-col mono">${esc(h)}</span>`).join("")}
           </div>
+          <div class="fly-matrix-body fly-scroll-body" data-fly-scroll="${isSchedule ? "race-schedule" : "race-queue"}">
           ${state.rows
             .map((row) => {
               const detSeats = state.detailByRel[row.relRow];
@@ -5530,6 +5602,7 @@ export class FlyApp {
               `;
             })
             .join("")}
+          </div>
         </div>
       `;
     }
@@ -5631,11 +5704,15 @@ export class FlyApp {
     }
 
     return `
-      <section class="card card-flush fly-card" data-testid="fly-race-queue-card">
-        ${matrixHtml}
-        ${pagerHtml}
-      </section>
-      ${bottomActionBarHtml}
+      <div class="fly-board-layout" data-testid="fly-board-layout">
+        <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-race-queue-card">
+          ${matrixHtml}
+          ${pagerHtml}
+        </section>
+        <div class="fly-board-actions">
+          ${bottomActionBarHtml}
+        </div>
+      </div>
     `;
   }
 
@@ -5694,7 +5771,9 @@ export class FlyApp {
             <span class="fly-st-best">${esc(tx("Best"))}</span>
             <span class="fly-st-metric">${esc(tx("3-Con"))}</span>
           </div>
-          ${rowsHtml}
+          <div class="fly-standings-tbody fly-scroll-body" data-fly-scroll="race-standings">
+            ${rowsHtml}
+          </div>
         </div>
       `;
     }
@@ -5716,7 +5795,7 @@ export class FlyApp {
         : "";
 
     return `
-      <section class="card card-flush fly-card" data-testid="fly-race-standings-card">
+      <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-race-standings-card">
         ${bodyHtml}
         ${pagerHtml}
       </section>
@@ -5753,47 +5832,49 @@ export class FlyApp {
     const uidDisplay = serverUid ? formatElrsUidColon(serverUid) : tx("Not paired");
 
     return `
-      <section class="card fly-card" data-testid="fly-profile-card">
-        <div class="fly-card-body">
-          <div class="fly-profile-head-row">
-            <div class="fly-profile-callsign" data-callsign>${esc(callsign)}</div>
-            <span class="pill mono ${chTag !== "--" ? "fly-status-info" : ""}">${esc(
-              chTag
-            )}</span>
-          </div>
-          <div class="fly-profile-uid-block">
-            <div class="fly-hero-kicker">${esc(tx("ExpressLRS UID (6-byte)"))}</div>
-            <div class="fly-profile-uid-row">
-              <span class="mono fly-profile-uid-val" data-testid="fly-profile-uid">${esc(
-                uidDisplay
+      <div class="fly-panel-pair" data-testid="fly-profile-layout">
+        <section class="card fly-card" data-testid="fly-profile-card">
+          <div class="fly-card-body">
+            <div class="fly-profile-head-row">
+              <div class="fly-profile-callsign" data-callsign>${esc(callsign)}</div>
+              <span class="pill mono ${chTag !== "--" ? "fly-status-info" : ""}">${esc(
+                chTag
               )}</span>
             </div>
+            <div class="fly-profile-uid-block">
+              <div class="fly-hero-kicker">${esc(tx("ExpressLRS UID (6-byte)"))}</div>
+              <div class="fly-profile-uid-row">
+                <span class="mono fly-profile-uid-val" data-testid="fly-profile-uid">${esc(
+                  uidDisplay
+                )}</span>
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <div class="fly-lua-action-bar">
-        <button
-          type="button"
-          class="btn btn-armed fly-lua-btn"
-          data-fly-checkout-event
-          data-testid="fly-checkout-btn"
-        >
-          ${authOn ? icons.signOut(15) : icons.swap(15)}
-          <span>${esc(authOn ? tx("Sign out") : tx("Switch"))}</span>
-        </button>
-        ${
-          authOn
-            ? ""
-            : `<button
-                type="button"
-                class="btn fly-lua-btn"
-                data-fly-unpair-uid
-                data-testid="fly-unpair-btn"
-              >
-                <span>${esc(tx("Unpair"))}</span>
-              </button>`
-        }
+        <div class="fly-lua-action-bar">
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-checkout-event
+            data-testid="fly-checkout-btn"
+          >
+            ${authOn ? icons.signOut(15) : icons.swap(15)}
+            <span>${esc(authOn ? tx("Sign out") : tx("Switch"))}</span>
+          </button>
+          ${
+            authOn
+              ? ""
+              : `<button
+                  type="button"
+                  class="btn fly-lua-btn"
+                  data-fly-unpair-uid
+                  data-testid="fly-unpair-btn"
+                >
+                  <span>${esc(tx("Unpair"))}</span>
+                </button>`
+          }
+        </div>
       </div>
     `;
   }

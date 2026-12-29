@@ -548,8 +548,30 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		t.Fatalf("pixel 9 screenshot: %v", err)
 	}
 
+	// Seed 10 full 4-gate laps (`gateId` 1 -> 2 -> 3 -> 4 -> 1) for Pilot 1 (`FAERRY`) so both
+	// My Practice Recent Laps (8 rows with 4 sector splits) and Laps history (10 laps across 2 pages)
+	// exercise multi-sector columns and long-list viewport bounding in Portrait and Landscape!
+	tsUs := time.Now().UnixMicro() + 1_000_000
+	postGateCross := func(gateID int, stepUs int64) {
+		tsUs += stepUs
+		cBody := fmt.Sprintf(`{"slotIndex":1,"gateId":%d,"timestampUs":%d,"peakRssiDbm":-48}`, gateID, tsUs)
+		cReq, _ := http.NewRequest(http.MethodPost, h.BaseURL+"/v1/practice/sessions/current/crossings", strings.NewReader(cBody))
+		cReq.Header.Set("Content-Type", "application/json")
+		if cRes, cErr := http.DefaultClient.Do(cReq); cErr == nil {
+			_ = cRes.Body.Close()
+		}
+	}
+	postGateCross(1, 0) // holeshot
+	for lapIdx := 0; lapIdx < 10; lapIdx++ {
+		jitter := int64((lapIdx % 4) * 90_000)
+		postGateCross(2, 3_400_000+jitter)
+		postGateCross(3, 3_550_000)
+		postGateCross(4, 3_300_000)
+		postGateCross(1, 3_650_000)
+	}
+
 	// 3. Switch Device to iPhone 16 Pro (`iphone_16_pro`) -> verify titanium frame, Dynamic Island, iOS platform dataset,
-	// and live Portrait -> Landscape rotation without reloading the session!
+	// bounded Portrait lists (zero outer page scroll), and live Portrait -> Landscape 2-column split layouts!
 	selectSimDevice("iphone_16_pro")
 	if phraseCount, _ := simPage.Locator(`[data-testid="etx-A-phrase"]`).Count(); phraseCount != 0 {
 		t.Fatalf("expected outer ELRS Binding Phrase input to remain omitted on iPhone 16 Pro, got count=%d", phraseCount)
@@ -561,17 +583,37 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		if err != nil || plat != "ios" {
 			return false, nil
 		}
-		cardVis, _ := flyFrame.Locator(`[data-testid="fly-resume-card"], [data-testid="fly-profile-confirm-card"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
+		cardVis, _ := flyFrame.Locator(`[data-testid="fly-resume-btn"], [data-testid="fly-continue-as-btn"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
 		wAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("width")
 		return cardVis && wAttr == "393", nil
 	})
 	if resVis, _ := flyFrame.Locator(`[data-testid="fly-resume-btn"]`).IsVisible(); resVis {
 		_ = flyFrame.Locator(`[data-testid="fly-resume-btn"]`).Click()
-		h.WaitUntil("My Practice resumed in iPhone 16 Pro", 6*time.Second, func() (bool, error) {
-			v, _ := flyFrame.Locator(`[data-testid="fly-prac-main-card"]`).IsVisible()
+	} else if contVis, _ := flyFrame.Locator(`[data-testid="fly-continue-as-btn"]`).IsVisible(); contVis {
+		_ = flyFrame.Locator(`[data-testid="fly-continue-as-btn"]`).Click()
+		h.WaitUntil("Join event visible in iPhone 16 Pro", 5*time.Second, func() (bool, error) {
+			v, _ := flyFrame.Locator(`[data-testid="fly-join-event-btn"]`).IsVisible()
 			return v, nil
 		})
+		_ = flyFrame.Locator(`[data-testid="fly-join-event-btn"]`).Click()
 	}
+	h.WaitUntil("My Practice resumed in iPhone 16 Pro", 6*time.Second, func() (bool, error) {
+		v, _ := flyFrame.Locator(`[data-testid="fly-prac-main-card"]`).IsVisible()
+		return v, nil
+	})
+	h.WaitUntil("Recent laps populated in iPhone 16 Pro Portrait without outer page overflow", 6*time.Second, func() (bool, error) {
+		rowCnt, _ := flyFrame.Locator(`[data-testid="fly-prac-recent-card"] .fly-laps-row`).Count()
+		if rowCnt < 8 {
+			return false, nil
+		}
+		shellBox, err1 := flyFrame.Locator(`[data-testid="fly-shell"]`).BoundingBox()
+		dockBox, err2 := flyFrame.Locator(`[data-testid="fly-bottom-ribbon"]`).BoundingBox()
+		recentBox, err3 := flyFrame.Locator(`[data-testid="fly-prac-recent-card"]`).BoundingBox()
+		if err1 != nil || err2 != nil || err3 != nil || shellBox == nil || dockBox == nil || recentBox == nil {
+			return false, nil
+		}
+		return shellBox.Height <= 853 && (recentBox.Y+recentBox.Height) <= dockBox.Y+2, nil
+	})
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
 		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-dark.png", h.TestDir)),
 		FullPage: playwright.Bool(true),
@@ -579,21 +621,88 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		t.Fatalf("iphone 16 pro screenshot: %v", err)
 	}
 
-	// Rotate iPhone 16 Pro to Landscape -> verify iframe dimensions swap to 852x393 in place!
+	// Rotate iPhone 16 Pro to Landscape -> verify iframe dimensions swap to 852x393 in place,
+	// My Practice arranges Hero/Stats/Buttons on the left and Recent Laps on the right (2-column split),
+	// and all non-Settings/About tabs fit strictly inside 393px height with inner list scrolling!
 	if err := simPage.Locator(`[data-testid="etx-A-orient-landscape"]`).Click(); err != nil {
 		t.Fatalf("click Landscape orientation: %v", err)
 	}
-	h.WaitUntil("iPhone 16 Pro rotates to 852x393 landscape", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("iPhone 16 Pro rotates to 852x393 landscape with side-by-side 2-column My Practice split", 6*time.Second, func() (bool, error) {
 		wAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("width")
 		hAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("height")
 		orient, _ := flyFrame.Locator(`html`).GetAttribute("data-sim-orientation")
-		return wAttr == "852" && hAttr == "393" && orient == "landscape", nil
+		if wAttr != "852" || hAttr != "393" || orient != "landscape" {
+			return false, nil
+		}
+		primBox, err1 := flyFrame.Locator(`.fly-prac-split > .fly-split-primary`).BoundingBox()
+		secBox, err2 := flyFrame.Locator(`.fly-prac-split > .fly-split-secondary`).BoundingBox()
+		shellBox, err3 := flyFrame.Locator(`[data-testid="fly-shell"]`).BoundingBox()
+		if err1 != nil || err2 != nil || err3 != nil || primBox == nil || secBox == nil || shellBox == nil {
+			return false, nil
+		}
+		sideBySide := (primBox.X+primBox.Width) <= (secBox.X+4) && (secBox.Y-primBox.Y) < 12 && (primBox.Y-secBox.Y) < 12
+		return sideBySide && shellBox.Height <= 394, nil
 	})
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
-		Path: playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-dark.png", h.TestDir)),
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-dark.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
 	}); err != nil {
 		t.Fatalf("iphone 16 pro landscape screenshot: %v", err)
 	}
+
+	// Verify Channels (`4x2` grid), Laps (bounded card + inner scroll + pinned pager), Profile (2-column split),
+	// and Settings (`is-page-scroll`) in Landscape on iPhone 16 Pro (852x393)!
+	if err := flyFrame.Locator(`[data-testid="fly-tab-channels"]`).Click(); err != nil {
+		t.Fatalf("open Channels tab in landscape: %v", err)
+	}
+	h.WaitUntil("Channels 4x2 grid fits 852x393 landscape without overflow", 5*time.Second, func() (bool, error) {
+		vis, _ := flyFrame.Locator(`[data-testid="fly-prac-channels-card"]`).IsVisible()
+		shellBox, _ := flyFrame.Locator(`[data-testid="fly-shell"]`).BoundingBox()
+		r8Box, _ := flyFrame.Locator(`[data-testid="fly-pick-ch-R8"]`).BoundingBox()
+		dockBox, _ := flyFrame.Locator(`[data-testid="fly-bottom-ribbon"]`).BoundingBox()
+		return vis && shellBox != nil && r8Box != nil && dockBox != nil &&
+			shellBox.Height <= 394 && (r8Box.Y+r8Box.Height) <= dockBox.Y+2, nil
+	})
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-channels.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
+	}); err != nil {
+		t.Fatalf("iphone 16 pro landscape channels screenshot: %v", err)
+	}
+
+	if err := flyFrame.Locator(`[data-testid="fly-tab-laps"]`).Click(); err != nil {
+		t.Fatalf("open Laps tab in landscape: %v", err)
+	}
+	h.WaitUntil("Laps bounded card with inner scroll body and pinned pager fits 852x393 landscape", 5*time.Second, func() (bool, error) {
+		histBox, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"]`).BoundingBox()
+		pagerVis, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] .fly-pager`).IsVisible()
+		dockBox, _ := flyFrame.Locator(`[data-testid="fly-bottom-ribbon"]`).BoundingBox()
+		return histBox != nil && dockBox != nil && pagerVis && (histBox.Y+histBox.Height) <= dockBox.Y+2, nil
+	})
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-laps.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
+	}); err != nil {
+		t.Fatalf("iphone 16 pro landscape laps screenshot: %v", err)
+	}
+
+	if err := flyFrame.Locator(`[data-testid="fly-tab-profile"]`).Click(); err != nil {
+		t.Fatalf("open Profile tab in landscape: %v", err)
+	}
+	h.WaitUntil("Profile renders card and actions side-by-side in 852x393 landscape", 5*time.Second, func() (bool, error) {
+		cardBox, _ := flyFrame.Locator(`[data-testid="fly-profile-card"]`).BoundingBox()
+		btnBox, _ := flyFrame.Locator(`[data-testid="fly-checkout-btn"]`).BoundingBox()
+		return cardBox != nil && btnBox != nil && (cardBox.X+cardBox.Width) <= (btnBox.X+4), nil
+	})
+
+	if err := flyFrame.Locator(`[data-testid="fly-tab-settings"]`).Click(); err != nil {
+		t.Fatalf("open Settings tab in landscape: %v", err)
+	}
+	h.WaitUntil("Settings enables is-page-scroll class on fly-shell", 5*time.Second, func() (bool, error) {
+		cls, _ := flyFrame.Locator(`[data-testid="fly-shell"]`).GetAttribute("class")
+		return strings.Contains(cls, "is-page-scroll"), nil
+	})
+	_ = flyFrame.Locator(`[data-testid="fly-tab-practice"]`).Click()
 
 	// Switch back to Portrait and test iPad Air (`ipad_air`) in Light theme!
 	if err := simPage.Locator(`[data-testid="etx-A-orient-portrait"]`).Click(); err != nil {
@@ -607,7 +716,7 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		wAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("width")
 		form, _ := flyFrame.Locator(`html`).GetAttribute("data-sim-form")
 		theme, _ := flyFrame.Locator(`html`).GetAttribute("data-theme")
-		cardVis, _ := flyFrame.Locator(`[data-testid="fly-resume-card"], [data-testid="fly-profile-confirm-card"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
+		cardVis, _ := flyFrame.Locator(`[data-testid="fly-resume-btn"], [data-testid="fly-continue-as-btn"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
 		return cardVis && wAttr == "820" && form == "tablet" && theme == "light", nil
 	})
 	if resVis, _ := flyFrame.Locator(`[data-testid="fly-resume-btn"]`).IsVisible(); resVis {
