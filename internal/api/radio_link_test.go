@@ -394,3 +394,120 @@ func TestRadioLinkRecordsMdnsHostFromHeader(t *testing.T) {
 		t.Fatalf("expected remoteIp %q, got %q", "192.168.1.44", found.RemoteIP)
 	}
 }
+
+func TestRadioLinkFlyCompanionCoexistsWithPhysicalRadio(t *testing.T) {
+	simEng := tracker.NewRealEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	sim.SetRunning(false)
+	srv := api.NewServer(simEng, sim, laprf.NewServer(simEng), simEng)
+	h := srv.Handler()
+
+	const uid = "44F381E29B0D"
+
+	// 1. Pair Pilot #1 on physical radio (192.168.1.44) with seq=5.
+	claimBody := []byte{'S', 0x12, 5, 0x40, 1, 2}
+	claimReq := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1A&o=0", bytes.NewReader(claimBody))
+	claimReq.RemoteAddr = "192.168.1.44:50100"
+	claimReq.Header.Set("X-SlapRF-UID", uid)
+	claimRec := httptest.NewRecorder()
+	h.ServeHTTP(claimRec, claimReq)
+	if claimRec.Code != http.StatusOK {
+		t.Fatalf("radio claim failed: %d", claimRec.Code)
+	}
+
+	// Physical radio polls Practice page 0x15 with CH5 armed bit (0x20).
+	radPoll := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=32", nil)
+	radPoll.RemoteAddr = "192.168.1.44:50100"
+	radPoll.Header.Set("X-SlapRF-UID", uid)
+	radRec := httptest.NewRecorder()
+	h.ServeHTTP(radRec, radReqOr(radPoll))
+	if radRec.Code != http.StatusOK || radRec.Body.Bytes()[1] != 0x15 {
+		t.Fatalf("expected radio 0x15 frame, got code=%d page=0x%02X", radRec.Code, radRec.Body.Bytes()[1])
+	}
+	if !simEng.IsPilotRadioArmed(1) {
+		t.Fatal("expected Pilot #1 CH5 armed=true after physical radio poll o=0x20")
+	}
+
+	// 2. Simultaneously, phone opens SlapRF Fly from a DIFFERENT IP (192.168.1.88) with cid=fly-tab1 and o=0 (unarmed).
+	flyPoll := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x16&o=0&uid="+uid+"&cid=fly-tab1", nil)
+	flyPoll.RemoteAddr = "192.168.1.88:60200"
+	flyRec := httptest.NewRecorder()
+	h.ServeHTTP(flyRec, flyPoll)
+	if flyRec.Code != http.StatusOK || flyRec.Body.Bytes()[1] != 0x16 {
+		t.Fatalf("expected phone 0x16 frame (no logout kick), got code=%d page=0x%02X", flyRec.Code, flyRec.Body.Bytes()[1])
+	}
+
+	// Phone passive poll must NOT clobber the physical radio's CH5 armed state, nor kick the physical radio on its next poll!
+	if !simEng.IsPilotRadioArmed(1) {
+		t.Fatal("phone passive poll clobbered physical radio CH5 armed state")
+	}
+	radRec2 := httptest.NewRecorder()
+	radPoll2 := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=32", nil)
+	radPoll2.RemoteAddr = "192.168.1.44:50100"
+	radPoll2.Header.Set("X-SlapRF-UID", uid)
+	h.ServeHTTP(radRec2, radPoll2)
+	if radRec2.Body.Bytes()[1] != 0x15 {
+		t.Fatalf("physical radio was unexpectedly kicked or redirected: page=0x%02X", radRec2.Body.Bytes()[1])
+	}
+
+	// 3. Phone sends a command using the SAME seq=5 that the physical radio already used -> isolated cid must execute it!
+	flyClaimCh := []byte{'S', 0x12, 5, 0x47, 0x17, 0} // Claim R7
+	flyCmdReq := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=0&uid="+uid+"&cid=fly-tab1", bytes.NewReader(flyClaimCh))
+	flyCmdReq.RemoteAddr = "192.168.1.88:60200"
+	flyCmdRec := httptest.NewRecorder()
+	h.ServeHTTP(flyCmdRec, flyCmdReq)
+	if flyCmdRec.Code != http.StatusOK || flyCmdRec.Body.Bytes()[6] != 5 {
+		t.Fatalf("expected fly seq=5 ack=5, got code=%d ack=%d", flyCmdRec.Code, flyCmdRec.Body.Bytes()[6])
+	}
+
+	// Snapshot reports unified row with DeviceKind == "both" and Armed == true.
+	snapRec := reqJSON(t, h, http.MethodGet, "/v1/radio-link", nil)
+	var snap domain.RadioLinkSnapshot
+	_ = json.Unmarshal(snapRec.Body.Bytes(), &snap)
+	var sess *domain.RadioHandsetSession
+	for i := range snap.Sessions {
+		if snap.Sessions[i].UID == uid {
+			sess = &snap.Sessions[i]
+			break
+		}
+	}
+	if sess == nil || sess.DeviceKind != "both" || !sess.Armed || !sess.Online {
+		t.Fatalf("expected Online=true Armed=true DeviceKind=both, got %+v", sess)
+	}
+
+	// 4. Disarm radio and send a Director Buzz -> BOTH physical radio and phone companion receive Page 0x20 independently!
+	radDisarm := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=0", nil)
+	radDisarm.RemoteAddr = "192.168.1.44:50100"
+	radDisarm.Header.Set("X-SlapRF-UID", uid)
+	h.ServeHTTP(httptest.NewRecorder(), radDisarm)
+
+	buzzRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/"+uid+":buzz", map[string]any{"message": "Report to gate"})
+	if buzzRec.Code != http.StatusOK {
+		t.Fatalf("POST :buzz failed: %d %s", buzzRec.Code, buzzRec.Body.String())
+	}
+
+	// Phone polls -> receives Page 0x20 Buzz and acknowledges it.
+	flyBuzzPoll := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=0&uid="+uid+"&cid=fly-tab1", nil)
+	flyBuzzPoll.RemoteAddr = "192.168.1.88:60200"
+	flyBuzzRec := httptest.NewRecorder()
+	h.ServeHTTP(flyBuzzRec, flyBuzzPoll)
+	if flyBuzzRec.Body.Bytes()[1] != 0x20 || flyBuzzRec.Body.Bytes()[3] != uint8(domain.RadioNoticeBuzz) {
+		t.Fatalf("expected phone to receive Page 0x20 Buzz, got page=0x%02X", flyBuzzRec.Body.Bytes()[1])
+	}
+	noticeSeq := flyBuzzRec.Body.Bytes()[2]
+	flyAck := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x15&o=0&uid="+uid+"&cid=fly-tab1", bytes.NewReader([]byte{'S', 0x12, 6, 0x52, noticeSeq, 0}))
+	flyAck.RemoteAddr = "192.168.1.88:60200"
+	h.ServeHTTP(httptest.NewRecorder(), flyAck)
+
+	// Physical radio polls AFTER phone already acked -> must STILL receive its own copy of Page 0x20 Buzz!
+	radBuzzPoll := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=0", nil)
+	radBuzzPoll.RemoteAddr = "192.168.1.44:50100"
+	radBuzzPoll.Header.Set("X-SlapRF-UID", uid)
+	radBuzzRec := httptest.NewRecorder()
+	h.ServeHTTP(radBuzzRec, radBuzzPoll)
+	if radBuzzRec.Body.Bytes()[1] != 0x20 || radBuzzRec.Body.Bytes()[3] != uint8(domain.RadioNoticeBuzz) {
+		t.Fatalf("expected physical radio to still receive Page 0x20 Buzz after phone ack, got page=0x%02X", radBuzzRec.Body.Bytes()[1])
+	}
+}
+
+func radReqOr(r *http.Request) *http.Request { return r }

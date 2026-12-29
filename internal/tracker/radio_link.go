@@ -28,23 +28,31 @@ type RadioLinkConfigPatch struct {
 }
 
 type radioHandsetLiveEntry struct {
-	uid             string
-	slotIndex       int
-	page            uint8
-	screen          string
-	remoteIP        string
-	mdnsHost        string
-	armed           bool
-	loggedIn        bool
-	signedOutAdmin  bool
-	lastSeenWall    time.Time
-	prevSeenWall    time.Time
-	pollIntervalMs  int
-	nextNoticeSeq   uint8
-	pendingNotice   *domain.RadioAdminNotice
-	lastPageByIP    map[string]uint8
-	displacedIPs    map[string]bool
-	kickedIPNotices map[string]*domain.RadioAdminNotice
+	uid               string
+	slotIndex         int
+	page              uint8
+	screen            string
+	remoteIP          string
+	mdnsHost          string
+	armed             bool
+	loggedIn          bool
+	signedOutAdmin    bool
+	lastSeenWall      time.Time
+	prevSeenWall      time.Time
+	pollIntervalMs    int
+	nextNoticeSeq     uint8
+	pendingNotice     *domain.RadioAdminNotice
+	lastPageByIP      map[string]uint8
+	displacedIPs      map[string]bool
+	kickedIPNotices   map[string]*domain.RadioAdminNotice
+	flyPage           uint8
+	flyScreen         string
+	flyRemoteIP       string
+	flyLoggedIn       bool
+	flyLastSeenWall   time.Time
+	flyPrevSeenWall   time.Time
+	flyPollIntervalMs int
+	flyPendingNotice  *domain.RadioAdminNotice
 }
 
 func isRadioOnboardingPage(page uint8) bool {
@@ -595,6 +603,121 @@ func (e *Engine) RecordRadioHandsetPollHost(uid string, slotIndex int, page uint
 	e.notifyRadioLinkUpdated(snap, "", subs)
 }
 
+// RecordRadioCompanionPoll updates live presence for a SlapRF Fly mobile browser/PWA companion (`cid=fly-*`)
+// without triggering radio multi-IP displacement kicks or clobbering the physical handset's CH5 arm state.
+func (e *Engine) RecordRadioCompanionPoll(uid string, slotIndex int, page uint8, screen, remoteIP string, loggedIn bool) {
+	normUID := normalizeRadioLinkUID(uid)
+	if normUID == "" {
+		return
+	}
+	ip := strings.TrimSpace(remoteIP)
+	now := time.Now()
+	e.mu.Lock()
+	if e.radioHandsets == nil {
+		e.radioHandsets = make(map[string]*radioHandsetLiveEntry)
+	}
+	ent, ok := e.radioHandsets[normUID]
+	wasFlyOnline := ok && !ent.flyLastSeenWall.IsZero() && now.Sub(ent.flyLastSeenWall) <= radioHandsetOnlineTimeout
+	if !ok {
+		ent = &radioHandsetLiveEntry{uid: normUID}
+		e.radioHandsets[normUID] = ent
+	}
+	if ent.signedOutAdmin {
+		if page == 0x10 || page == 0x11 || page == 0x1A || page == 0x1C {
+			loggedIn = false
+		} else if loggedIn {
+			ent.signedOutAdmin = false
+		}
+	}
+	changed := !wasFlyOnline ||
+		ent.slotIndex != slotIndex ||
+		ent.flyScreen != screen ||
+		ent.flyLoggedIn != loggedIn ||
+		(ip != "" && ent.flyRemoteIP != ip)
+
+	if !ent.flyLastSeenWall.IsZero() {
+		dtMs := int(now.Sub(ent.flyLastSeenWall).Milliseconds())
+		if dtMs >= 40 && dtMs <= 5000 {
+			if ent.flyPollIntervalMs == 0 {
+				ent.flyPollIntervalMs = dtMs
+			} else {
+				ent.flyPollIntervalMs = (ent.flyPollIntervalMs*3 + dtMs) / 4
+			}
+		}
+	}
+	ent.flyPrevSeenWall = ent.flyLastSeenWall
+	ent.flyLastSeenWall = now
+	if slotIndex > 0 || ent.lastSeenWall.IsZero() || now.Sub(ent.lastSeenWall) > radioHandsetOnlineTimeout {
+		ent.slotIndex = slotIndex
+	}
+	ent.flyPage = page
+	ent.flyScreen = screen
+	if ip != "" {
+		ent.flyRemoteIP = ip
+	}
+	ent.flyLoggedIn = loggedIn
+
+	if !changed {
+		e.mu.Unlock()
+		return
+	}
+	snap := e.buildRadioLinkSnapshotLocked(now)
+	subs := append([]EventSubscriber(nil), e.subscribers...)
+	e.mu.Unlock()
+
+	e.notifyRadioLinkUpdated(snap, "", subs)
+}
+
+// PopDeliverableCompanionNotice returns the pending Page 0x20 admin notice for a SlapRF Fly phone companion (`cid=fly-*`).
+func (e *Engine) PopDeliverableCompanionNotice(uid string, currentlyArmed bool) *domain.RadioAdminNotice {
+	normUID := normalizeRadioLinkUID(uid)
+	if normUID == "" {
+		return nil
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ent, ok := e.radioHandsets[normUID]
+	if !ok || ent.flyPendingNotice == nil {
+		return nil
+	}
+	n := ent.flyPendingNotice
+	cfg := e.radioLinkCfg.Normalize()
+	if currentlyArmed && (n.Kind == domain.RadioNoticeLogout || cfg.HoldAlertsWhenArmed) {
+		n.HeldArmed = true
+		return nil
+	}
+	n.HeldArmed = false
+	cp := *n
+	return &cp
+}
+
+// AckCompanionNotice acknowledges receipt of Page 0x20 `seq` from a SlapRF Fly phone companion (`cid=fly-*`).
+func (e *Engine) AckCompanionNotice(uid string, seq uint8) bool {
+	normUID := normalizeRadioLinkUID(uid)
+	if normUID == "" || seq == 0 {
+		return false
+	}
+	e.mu.Lock()
+	ent, ok := e.radioHandsets[normUID]
+	if !ok || ent.flyPendingNotice == nil || ent.flyPendingNotice.Seq != seq {
+		e.mu.Unlock()
+		return false
+	}
+	kind := ent.flyPendingNotice.Kind
+	ent.flyPendingNotice = nil
+	if kind == domain.RadioNoticeLogout {
+		ent.flyLoggedIn = false
+		ent.signedOutAdmin = true
+		ent.flyScreen = "Step 2 · Sign in"
+	}
+	snap := e.buildRadioLinkSnapshotLocked(time.Now())
+	subs := append([]EventSubscriber(nil), e.subscribers...)
+	e.mu.Unlock()
+
+	e.notifyRadioLinkUpdated(snap, "Companion acknowledged admin notice", subs)
+	return true
+}
+
 // IsRadioSignedOutByAdmin reports whether an admin remotely signed out `uid` and the handset has not yet re-authenticated.
 func (e *Engine) IsRadioSignedOutByAdmin(uid string) bool {
 	normUID := normalizeRadioLinkUID(uid)
@@ -756,7 +879,7 @@ func (e *Engine) EnqueueRadioNotice(target string, kind uint8, flags uint8, titl
 		}
 		ent.nextNoticeSeq = (ent.nextNoticeSeq % 250) + 1
 		held := ent.armed && (kind == domain.RadioNoticeLogout || cfg.HoldAlertsWhenArmed)
-		ent.pendingNotice = &domain.RadioAdminNotice{
+		notice := &domain.RadioAdminNotice{
 			Seq:       ent.nextNoticeSeq,
 			Kind:      kind,
 			Flags:     flags,
@@ -764,6 +887,17 @@ func (e *Engine) EnqueueRadioNotice(target string, kind uint8, flags uint8, titl
 			Message:   cleanMsg,
 			HeldArmed: held,
 			CreatedAt: now.Format(time.RFC3339),
+		}
+		if !ent.lastSeenWall.IsZero() && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout {
+			cp := *notice
+			ent.pendingNotice = &cp
+		}
+		if !ent.flyLastSeenWall.IsZero() && now.Sub(ent.flyLastSeenWall) <= radioHandsetOnlineTimeout {
+			cp := *notice
+			ent.flyPendingNotice = &cp
+		}
+		if ent.pendingNotice == nil && ent.flyPendingNotice == nil {
+			ent.pendingNotice = notice
 		}
 		if kind == domain.RadioNoticeLogout {
 			ent.signedOutAdmin = true
@@ -890,7 +1024,9 @@ func (e *Engine) UnpairRadioHandset(target, title, message string) (int, []strin
 			unpairedCount++
 			continue
 		}
-		online := !ent.lastSeenWall.IsZero() && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout
+		radioOnline := !ent.lastSeenWall.IsZero() && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout
+		flyOnline := !ent.flyLastSeenWall.IsZero() && now.Sub(ent.flyLastSeenWall) <= radioHandsetOnlineTimeout
+		online := radioOnline || flyOnline
 		if !online {
 			delete(e.radioHandsets, u)
 			unpairedCount++
@@ -898,15 +1034,24 @@ func (e *Engine) UnpairRadioHandset(target, title, message string) (int, []strin
 		}
 		ent.slotIndex = 0
 		ent.loggedIn = false
+		ent.flyLoggedIn = false
 		ent.signedOutAdmin = true
 		ent.nextNoticeSeq = (ent.nextNoticeSeq % 250) + 1
-		ent.pendingNotice = &domain.RadioAdminNotice{
+		logoutNotice := domain.RadioAdminNotice{
 			Seq:       ent.nextNoticeSeq,
 			Kind:      domain.RadioNoticeLogout,
 			Title:     cleanTitle,
 			Message:   cleanMsg,
 			HeldArmed: false,
 			CreatedAt: now.Format(time.RFC3339),
+		}
+		if radioOnline {
+			cp := logoutNotice
+			ent.pendingNotice = &cp
+		}
+		if flyOnline {
+			cp := logoutNotice
+			ent.flyPendingNotice = &cp
 		}
 		unpairedCount++
 	}
@@ -954,10 +1099,20 @@ func (e *Engine) resolveNoticeTargetUIDsLocked(target string, now time.Time) []s
 		return ""
 	}
 
+	isEntOnline := func(ent *radioHandsetLiveEntry) bool {
+		if ent == nil {
+			return false
+		}
+		if !ent.lastSeenWall.IsZero() && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout {
+			return true
+		}
+		return !ent.flyLastSeenWall.IsZero() && now.Sub(ent.flyLastSeenWall) <= radioHandsetOnlineTimeout
+	}
+
 	switch low {
 	case "all":
 		for u, ent := range e.radioHandsets {
-			if now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout {
+			if isEntOnline(ent) {
 				add(u)
 			}
 		}
@@ -974,12 +1129,12 @@ func (e *Engine) resolveNoticeTargetUIDsLocked(target string, now time.Time) []s
 					continue
 				}
 				for u, ent := range e.radioHandsets {
-					if ent.slotIndex == seat.PilotSlotIndex && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout {
+					if ent.slotIndex == seat.PilotSlotIndex && isEntOnline(ent) {
 						add(u)
 					}
 				}
 				if u := pilotUID(seat.PilotSlotIndex); u != "" {
-					if ent, ok := e.radioHandsets[u]; ok && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout {
+					if ent, ok := e.radioHandsets[u]; ok && isEntOnline(ent) {
 						add(u)
 					}
 				}
@@ -992,7 +1147,7 @@ func (e *Engine) resolveNoticeTargetUIDsLocked(target string, now time.Time) []s
 	slotStr := strings.TrimPrefix(low, "slot:")
 	if slotNum, err := strconv.Atoi(slotStr); err == nil && slotNum > 0 && len(slotStr) <= 4 {
 		for u, ent := range e.radioHandsets {
-			if ent.slotIndex == slotNum && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout {
+			if ent.slotIndex == slotNum && isEntOnline(ent) {
 				add(u)
 			}
 		}
@@ -1044,7 +1199,15 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 
 	for uid, ent := range e.radioHandsets {
 		seenUID[uid] = true
-		online := !ent.lastSeenWall.IsZero() && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout
+		radioOnline := !ent.lastSeenWall.IsZero() && now.Sub(ent.lastSeenWall) <= radioHandsetOnlineTimeout
+		flyOnline := !ent.flyLastSeenWall.IsZero() && now.Sub(ent.flyLastSeenWall) <= radioHandsetOnlineTimeout
+		online := radioOnline || flyOnline
+		deviceKind := "radio"
+		if radioOnline && flyOnline {
+			deviceKind = "both"
+		} else if flyOnline || (ent.lastSeenWall.IsZero() && !ent.flyLastSeenWall.IsZero()) {
+			deviceKind = "fly"
+		}
 		slot := ent.slotIndex
 		var p domain.PilotSlot
 		var hasPilot bool
@@ -1062,27 +1225,46 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 		if cs == "" {
 			if slot > 0 {
 				cs = fmt.Sprintf("Pilot #%d", slot)
+			} else if deviceKind == "fly" {
+				cs = "Unpaired phone"
 			} else {
 				cs = "Unpaired handset"
 			}
 		}
-		armed := online && ent.armed
+		armed := radioOnline && ent.armed
 		if online {
 			onlineCount++
 		}
 		if armed {
 			armedCount++
 		}
+		lastSeenRef := ent.lastSeenWall
+		if !radioOnline && (flyOnline || ent.flyLastSeenWall.After(lastSeenRef)) {
+			lastSeenRef = ent.flyLastSeenWall
+		}
 		agoMs := int64(0)
 		lastSeenStr := ""
-		if !ent.lastSeenWall.IsZero() {
-			agoMs = now.Sub(ent.lastSeenWall).Milliseconds()
+		if !lastSeenRef.IsZero() {
+			agoMs = now.Sub(lastSeenRef).Milliseconds()
 			if agoMs < 0 {
 				agoMs = 0
 			}
-			lastSeenStr = ent.lastSeenWall.Format(time.RFC3339)
+			lastSeenStr = lastSeenRef.Format(time.RFC3339)
 		}
 		scr := ent.screen
+		pageVal := ent.page
+		remIP := ent.remoteIP
+		pollMs := ent.pollIntervalMs
+		isLoggedIn := ent.loggedIn
+		if !radioOnline && flyOnline {
+			scr = ent.flyScreen
+			pageVal = ent.flyPage
+			remIP = ent.flyRemoteIP
+			pollMs = ent.flyPollIntervalMs
+			isLoggedIn = ent.flyLoggedIn
+		} else if radioOnline && flyOnline {
+			isLoggedIn = ent.loggedIn || ent.flyLoggedIn
+		}
 		if !online {
 			scr = "Offline"
 		} else if scr == "" {
@@ -1091,6 +1273,9 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 		var pendCopy *domain.RadioAdminNotice
 		if ent.pendingNotice != nil {
 			cp := *ent.pendingNotice
+			pendCopy = &cp
+		} else if ent.flyPendingNotice != nil {
+			cp := *ent.flyPendingNotice
 			pendCopy = &cp
 		}
 		sessions = append(sessions, domain.RadioHandsetSession{
@@ -1102,14 +1287,15 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 			Channel:        p.Channel,
 			FrequencyMHz:   p.FrequencyMHz,
 			Online:         online,
-			LoggedIn:       ent.loggedIn && !ent.signedOutAdmin && slot > 0,
+			LoggedIn:       isLoggedIn && !ent.signedOutAdmin && slot > 0,
 			Armed:          armed,
 			IsDirector:     e.isPilotAnyDirectorLocked(slot, uid),
+			DeviceKind:     deviceKind,
 			Screen:         scr,
-			Page:           ent.page,
-			RemoteIP:       ent.remoteIP,
+			Page:           pageVal,
+			RemoteIP:       remIP,
 			MdnsHost:       ent.mdnsHost,
-			PollIntervalMs: ent.pollIntervalMs,
+			PollIntervalMs: pollMs,
 			LastSeenAgoMs:  agoMs,
 			LastSeenAt:     lastSeenStr,
 			PendingNotice:  pendCopy,

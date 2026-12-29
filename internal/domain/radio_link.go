@@ -118,6 +118,7 @@ type RadioHandsetSession struct {
 	LoggedIn       bool              `json:"loggedIn"`
 	Armed          bool              `json:"armed"`
 	IsDirector     bool              `json:"isDirector"`
+	DeviceKind     string            `json:"deviceKind,omitempty"` // "radio" | "fly" | "both"
 	Screen         string            `json:"screen"`
 	Page           uint8             `json:"page"`
 	RemoteIP       string            `json:"remoteIp,omitempty"`

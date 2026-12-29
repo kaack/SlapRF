@@ -226,6 +226,38 @@ func radioClientKey(uid string) string {
 	return uid
 }
 
+func normalizeRadioClientID(r *http.Request) (cid string, isFly bool) {
+	if r == nil {
+		return "", false
+	}
+	raw := strings.TrimSpace(r.Header.Get("X-SlapRF-Client"))
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("cid"))
+	}
+	if raw == "" {
+		return "", false
+	}
+	var b strings.Builder
+	for i := 0; i < len(raw) && b.Len() < 32; i++ {
+		c := raw[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' {
+			b.WriteByte(c)
+		}
+	}
+	cid = b.String()
+	low := strings.ToLower(cid)
+	isFly = low == "fly" || strings.HasPrefix(low, "fly-") || strings.HasPrefix(low, "fly_")
+	return cid, isFly
+}
+
+func radioSessionClientKey(uid, cid string) string {
+	base := radioClientKey(uid)
+	if cid == "" {
+		return base
+	}
+	return base + "#" + cid
+}
+
 func (s *Server) setRadioInDirView(uid string, inDir bool) {
 	ck := radioClientKey(uid)
 	s.radioMu.Lock()
@@ -397,13 +429,11 @@ func (s *Server) handleGetRadioScripts(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// handleGetRadioFrame serves `GET /v1/radio/frame` (`?p=<pageId>&o=<offset>&uid=<hex>&encoding=hex`).
+// handleGetRadioFrame serves `GET /v1/radio/frame` (`?p=<pageId>&o=<offset>&uid=<hex>&cid=<clientId>&encoding=hex`).
 func (s *Server) handleGetRadioFrame(w http.ResponseWriter, r *http.Request) {
 	uid := normalizeRadioClientUID(r)
-	clientKey := uid
-	if clientKey == "" {
-		clientKey = "_default"
-	}
+	cid, isFly := normalizeRadioClientID(r)
+	clientKey := radioSessionClientKey(uid, cid)
 
 	s.radioMu.Lock()
 	s.ensureRadioMapsLocked()
@@ -437,7 +467,13 @@ func (s *Server) handleGetRadioFrame(w http.ResponseWriter, r *http.Request) {
 	}
 	if hasOff && isRadioPageOffsetArmedBit(page, rawOff) {
 		if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
-			s.activeEngine().SetPilotRadioHeartbeat(mySlot, (rawOff&radioArmedOffBit) != 0)
+			eng := s.activeEngine()
+			if isFly {
+				// Passive phone polls refresh pilot link liveness without overwriting a live EdgeTX CH5 arm switch.
+				eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
+			} else {
+				eng.SetPilotRadioHeartbeat(mySlot, (rawOff&radioArmedOffBit) != 0)
+			}
 		}
 	}
 
@@ -451,17 +487,15 @@ func (s *Server) handleGetRadioFrame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pkt := s.buildRadioBinaryPage(page, off, uid, ack)
+	pkt := s.buildRadioBinaryPageForSession(page, off, uid, clientKey, ack)
 	writeRadioBinaryOrHex(w, r, pkt)
 }
 
 // handlePostRadioFrame serves `POST /v1/radio:frame`.
 func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 	uid := normalizeRadioClientUID(r)
-	clientKey := uid
-	if clientKey == "" {
-		clientKey = "_default"
-	}
+	cid, isFly := normalizeRadioClientID(r)
+	clientKey := radioSessionClientKey(uid, cid)
 
 	var seq, cmd, arg0, arg1, reqPage uint8
 	var extra []byte
@@ -555,7 +589,12 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 			if isRadioPageOffsetArmedBit(curPage, arg1) {
 				mask |= radioArmedOffBit
 				if mySlot := s.resolvePilotSlotByUID(uid); mySlot > 0 {
-					s.activeEngine().SetPilotRadioHeartbeat(mySlot, (arg1&radioArmedOffBit) != 0)
+					eng := s.activeEngine()
+					if isFly {
+						eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
+					} else {
+						eng.SetPilotRadioHeartbeat(mySlot, (arg1&radioArmedOffBit) != 0)
+					}
 				}
 			}
 			curOff = arg1 &^ mask
@@ -588,7 +627,7 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 		s.radioMu.Unlock()
 	} else {
 		prevPage := curPage
-		nextPage, nextOff, errTitle, errDetail, errStatus := s.executeRadioDirectorCmd(uid, extractRadioRemoteIP(r), curPage, curOff, cmd, arg0, arg1, extra)
+		nextPage, nextOff, errTitle, errDetail, errStatus := s.executeRadioDirectorCmdForSession(uid, clientKey, isFly, extractRadioRemoteIP(r), curPage, curOff, cmd, arg0, arg1, extra)
 		pageChangedByCmd = nextPage != prevPage
 		var errPkt [RadioDirectorFrameLen]byte
 		hasErr := errDetail != ""
@@ -700,7 +739,7 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 		writeRadioBinaryOrHex(w, r, encodePageAdminNotice(notice, ack))
 		return
 	}
-	pkt := s.buildRadioBinaryPage(curPage, curOff, uid, ack)
+	pkt := s.buildRadioBinaryPageForSession(curPage, curOff, uid, clientKey, ack)
 	writeRadioBinaryOrHex(w, r, pkt)
 }
 
@@ -1052,6 +1091,13 @@ func (s *Server) claimOrVerifyPracticeDirector(sess *domain.PracticeSession, uid
 }
 
 func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, cmd, arg0, arg1 uint8, extra []byte) (uint8, uint8, string, string, int) {
+	return s.executeRadioDirectorCmdForSession(uid, radioClientKey(uid), false, remoteIP, curPage, curOff, cmd, arg0, arg1, extra)
+}
+
+func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly bool, remoteIP string, curPage, curOff, cmd, arg0, arg1 uint8, extra []byte) (uint8, uint8, string, string, int) {
+	if sessionKey == "" {
+		sessionKey = radioClientKey(uid)
+	}
 	eng := s.activeEngine()
 	mux := s.internalRadioMux()
 	var cmdErr radioCmdErrorRecorder
@@ -2355,17 +2401,20 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			}
 			s.radioMu.Lock()
 			s.ensureRadioMapsLocked()
+			delete(s.radioClaimFilter, sessionKey)
 			delete(s.radioClaimFilter, ck) // never carry a stale pilot filter into the next check-in
 			if factoryWipe {
-				delete(s.radioLastExecByID, ck)
-				delete(s.radioLastAckByID, ck)
-				delete(s.radioErrSeqByID, ck)
-				delete(s.radioHistBaseByID, ck)
-				delete(s.radioLastErrSeqByID, ck)
-				delete(s.radioLastErrPktByID, ck)
-				delete(s.radioPageByID, ck)
-				delete(s.radioPilotAppByID, ck)
-				delete(s.radioOffsetByID, ck)
+				for _, key := range []string{sessionKey, ck} {
+					delete(s.radioLastExecByID, key)
+					delete(s.radioLastAckByID, key)
+					delete(s.radioErrSeqByID, key)
+					delete(s.radioHistBaseByID, key)
+					delete(s.radioLastErrSeqByID, key)
+					delete(s.radioLastErrPktByID, key)
+					delete(s.radioPageByID, key)
+					delete(s.radioPilotAppByID, key)
+					delete(s.radioOffsetByID, key)
+				}
 				delete(s.radioRosterFilter, ck)
 				delete(s.radioRosterActiveOnly, ck)
 				delete(s.radioRaceRosterFilter, ck)
@@ -2828,17 +2877,13 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 
 	case 0x4D: // PILOT_CLAIM_FILTER (extraStr = case-insensitive callsign substring; empty clears)
-		ck := uid
-		if ck == "" {
-			ck = "_default"
-		}
 		s.radioMu.Lock()
 		s.ensureRadioMapsLocked()
 		q := strings.TrimSpace(cleanRadioASCIIString(extra, 16))
 		if q == "" {
-			delete(s.radioClaimFilter, ck)
+			delete(s.radioClaimFilter, sessionKey)
 		} else {
-			s.radioClaimFilter[ck] = q
+			s.radioClaimFilter[sessionKey] = q
 		}
 		s.radioMu.Unlock()
 		curOff = 0
@@ -2898,10 +2943,6 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 
 	case 0x50: // PILOT_HIST_SEEK (arg0=baseLo, arg1=(relVis<<3)|(baseHi&7): sets per-client window base for Page 0x16 and returns visible rows immediately)
-		ck := uid
-		if ck == "" {
-			ck = "_default"
-		}
 		newBase := uint16(arg0) | (uint16(arg1&0x07) << 8)
 		relVis := (arg1 >> 3) & 0x1F
 		if relVis > 30 {
@@ -2909,7 +2950,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 		s.radioMu.Lock()
 		s.ensureRadioMapsLocked()
-		s.radioHistBaseByID[ck] = newBase
+		s.radioHistBaseByID[sessionKey] = newBase
 		s.radioMu.Unlock()
 		curPage = radioPagePracPilotHist
 		curOff = 0x80 | relVis
@@ -2932,6 +2973,7 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 			dispatch(http.MethodDelete, fmt.Sprintf("%s/laps?slotIndex=%d", pracPath, targetSlot), nil)
 			s.radioMu.Lock()
 			s.ensureRadioMapsLocked()
+			s.radioHistBaseByID[sessionKey] = 0
 			s.radioHistBaseByID[ck] = 0
 			s.radioMu.Unlock()
 			curPage = radioPagePracPilotHist
@@ -2939,7 +2981,11 @@ func (s *Server) executeRadioDirectorCmd(uid, remoteIP string, curPage, curOff, 
 		}
 
 	case 0x52: // ADMIN_ACK_NOTICE (arg0 = noticeSeq)
-		if eng.AckRadioNotice(uid, remoteIP, arg0) {
+		if isFly {
+			if eng.AckCompanionNotice(uid, arg0) {
+				didMutate = true
+			}
+		} else if eng.AckRadioNotice(uid, remoteIP, arg0) {
 			didMutate = true
 		}
 	}
@@ -3914,6 +3960,13 @@ func (s *Server) pilotToggleZippyCell(dispatch func(string, string, any) int, cm
 // ============================================================================
 
 func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.buildRadioBinaryPageForSession(page, offset, uid, radioClientKey(uid), ackSeq)
+}
+
+func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, sessionKey string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	if sessionKey == "" {
+		sessionKey = radioClientKey(uid)
+	}
 	// Pilot pages (0x15..0x19) automatically redirect to 0x1A Callsign Claim if UID isn't bound yet!
 	if page >= radioPagePracPilotMain && page <= radioPageRacePilotStats {
 		mySlot := s.resolvePilotSlotByUID(uid)
@@ -3940,11 +3993,11 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 			dirSlot := s.radioPracLapPilot[ck]
 			s.radioMu.Unlock()
 			if dirSlot > 0 {
-				return s.encodePagePracPilotHistForUID(dirSlot, offset, uid, true, ackSeq)
+				return s.encodePagePracPilotHistForSession(dirSlot, offset, uid, sessionKey, true, ackSeq)
 			}
 		}
 		if mySlot <= 0 {
-			return s.encodePagePilotClaimUID(uid, offset, uid != "", ackSeq)
+			return s.encodePagePilotClaimUIDForSession(uid, sessionKey, offset, uid != "", ackSeq)
 		}
 		switch page {
 		case radioPagePracPilotMain:
@@ -3980,7 +4033,7 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 			return s.encodePagePracPilotMain(mySlot, ackSeq)
 		case radioPagePracPilotHist:
 			s.setRadioInDirView(uid, false)
-			return s.encodePagePracPilotHist(mySlot, offset, uid, ackSeq)
+			return s.encodePagePracPilotHistForSession(mySlot, offset, uid, sessionKey, false, ackSeq)
 		case radioPageRacePilotMain:
 			s.setRadioInDirView(uid, false)
 			if (offset & 0x80) != 0 {
@@ -4016,7 +4069,7 @@ func (s *Server) buildRadioBinaryPage(page, offset uint8, uid string, ackSeq uin
 		}
 		return s.encodePageRaceStandingsNamesForUID(offset, uid, ackSeq)
 	case radioPagePilotClaimUID:
-		return s.encodePagePilotClaimUID(uid, offset, uid != "", ackSeq)
+		return s.encodePagePilotClaimUIDForSession(uid, sessionKey, offset, uid != "", ackSeq)
 	case radioPageRacePilotStats:
 		if (offset&0x80) == 0 && (offset&0x1F) >= 1 {
 			return s.encodePageRacePilotHeatDetail(0, (offset&0x1F)-1, true, ackSeq)
@@ -6316,18 +6369,22 @@ func (s *Server) encodePagePracPilotMyLapsForUID(mySlot int, uid string, asDir b
 // starting at offset & 0x7F (newest first) with total lap count at pkt[4] and start at pkt[5].
 // Otherwise packs the legacy 3 recent + top 4 fastest layout for color.
 func (s *Server) encodePagePracPilotHist(mySlot int, offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
-	return s.encodePagePracPilotHistForUID(mySlot, offset, uid, false, ackSeq)
+	return s.encodePagePracPilotHistForSession(mySlot, offset, uid, radioClientKey(uid), false, ackSeq)
 }
 
 func (s *Server) encodePagePracPilotHistForUID(mySlot int, offset uint8, uid string, asDir bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePagePracPilotHistForSession(mySlot, offset, uid, radioClientKey(uid), asDir, ackSeq)
+}
+
+func (s *Server) encodePagePracPilotHistForSession(mySlot int, offset uint8, uid, sessionKey string, asDir bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPagePracPilotHist
 	pkt[3] = ackSeq
 
-	ck := uid
+	ck := sessionKey
 	if ck == "" {
-		ck = "_default"
+		ck = radioClientKey(uid)
 	}
 	s.radioMu.Lock()
 	s.ensureRadioMapsLocked()
@@ -7430,6 +7487,10 @@ func (s *Server) encodePageRaceStandingsNamesForUID(offset uint8, uid string, ac
 
 // encodePagePilotClaimUID packs Page `0x1A`: First-run Callsign Claim Grid (5 pilots × 9 bytes at pkt[8..52], 7-char callsigns).
 func (s *Server) encodePagePilotClaimUID(uid string, offset uint8, hasUID bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	return s.encodePagePilotClaimUIDForSession(uid, radioClientKey(uid), offset, hasUID, ackSeq)
+}
+
+func (s *Server) encodePagePilotClaimUIDForSession(uid, sessionKey string, offset uint8, hasUID bool, ackSeq uint8) [RadioDirectorFrameLen]byte {
 	var pkt [RadioDirectorFrameLen]byte
 	pkt[0] = radioBFFMagic0
 	pkt[1] = radioPagePilotClaimUID
@@ -7466,9 +7527,9 @@ func (s *Server) encodePagePilotClaimUID(uid string, offset uint8, hasUID bool, 
 		}
 	}
 
-	ck := uid
+	ck := sessionKey
 	if ck == "" {
-		ck = "_default"
+		ck = radioClientKey(uid)
 	}
 	s.radioMu.Lock()
 	s.ensureRadioMapsLocked()

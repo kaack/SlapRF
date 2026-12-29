@@ -133,6 +133,7 @@ func (s *Server) recordRadioPollAndPopNotice(r *http.Request, uid string, page, 
 	if normUID == "" {
 		return nil
 	}
+	_, isFly := normalizeRadioClientID(r)
 	eng := s.activeEngine()
 	remoteIP := extractRadioRemoteIP(r)
 	var mdnsHost string
@@ -140,10 +141,15 @@ func (s *Server) recordRadioPollAndPopNotice(r *http.Request, uid string, page, 
 		mdnsHost = strings.TrimSpace(r.Header.Get("X-SlapRF-Host"))
 	}
 	mySlot := s.resolvePilotSlotByUID(normUID)
+	screen, loggedIn := describeRadioScreen(eng, page, rawOff, mySlot)
+	if isFly {
+		currentlyArmed := mySlot > 0 && eng.IsPilotRadioArmed(mySlot)
+		eng.RecordRadioCompanionPoll(normUID, mySlot, page, screen, remoteIP, loggedIn)
+		return eng.PopDeliverableCompanionNotice(normUID, currentlyArmed)
+	}
 	isPilotFlightPage := page >= radioPagePracPilotMain && page <= radioPageRacePilotStats
 	isInEventPage := page != radioPagePilotClaimUID && page != radioPageDirSessions
 	armed := (isPoll && isPilotFlightPage && (rawOff&radioArmedOffBit) != 0) || (isInEventPage && s.isSimPilotCurrentlyArmed(mySlot))
-	screen, loggedIn := describeRadioScreen(eng, page, rawOff, mySlot)
 	eng.RecordRadioHandsetPollHost(normUID, mySlot, page, screen, remoteIP, mdnsHost, armed, loggedIn)
 	return eng.PopDeliverableRadioNotice(normUID, remoteIP, armed)
 }
