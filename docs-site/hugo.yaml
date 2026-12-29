@@ -90,6 +90,10 @@ languages:
           name: "SlapRF Link Demo"
           url: "https://slaprf.link"
           weight: 106
+        - identifier: fly-demo
+          name: "SlapRF Fly Demo"
+          url: "https://slaprf.fly"
+          weight: 107
 
   es:
     languageName: Español
@@ -154,6 +158,10 @@ languages:
           name: "Demo de SlapRF Link"
           url: "https://slaprf.link"
           weight: 106
+        - identifier: fly-demo
+          name: "Demo de SlapRF Fly"
+          url: "https://slaprf.fly"
+          weight: 107
 
   fr:
     languageName: Français
@@ -218,6 +226,10 @@ languages:
           name: "Démo SlapRF Link"
           url: "https://slaprf.link"
           weight: 106
+        - identifier: fly-demo
+          name: "Démo SlapRF Fly"
+          url: "https://slaprf.fly"
+          weight: 107
 
   de:
     languageName: Deutsch
@@ -282,6 +294,10 @@ languages:
           name: "SlapRF Link Demo"
           url: "https://slaprf.link"
           weight: 106
+        - identifier: fly-demo
+          name: "SlapRF Fly Demo"
+          url: "https://slaprf.fly"
+          weight: 107
 
 params:
   description: "Documentation for the SlapRF FPV timing application and DIY XIAO ESP32-C5 5.8 GHz gate hardware."

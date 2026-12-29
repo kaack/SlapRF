@@ -20,4 +20,5 @@ Du kannst die Lua-App vor dem Flashen einer Fernsteuerung direkt im Browser unte
   {{< card link="backpack-web-portal" title="Backpack-Webportal" icon="globe-alt" subtitle="Verwalte gespeicherte WLAN-Netzwerke, kabellose Updates und Einstellungen der Fernsteuerung." >}}
   {{< card link="running-events-as-director" title="Events als Rennleiter steuern" icon="flag" subtitle="Weise Rennleiter zu, öffne Sessions von der Startlinie aus und wechsle zwischen Rennleiter- und Pilotenansicht." >}}
   {{< card link="director-switches" title="Rennleiter-Schalter" icon="adjustments" subtitle="Belege physische Schalter oder logische EdgeTX-Schalter für Laufstarts mit aufgesetzter Brille und Not-Stopps." >}}
+  {{< card link="pilot-companion" title="SlapRF Fly (Handy-App für Piloten)" icon="device-mobile" subtitle="Ermögliche Piloten Check-in, VTX-Kanalwahl, ZippyQ-Warteliste und gesprochene Rundenzeiten direkt im Handy-Browser." >}}
 {{< /cards >}}

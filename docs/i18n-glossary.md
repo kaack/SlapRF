@@ -9,7 +9,7 @@ Use this glossary across `web/i18n/<lang>.yaml`, `docs-site/i18n/<lang>.yaml`, a
    - Keep `{count}`, `{heat}`, `{p0}`, `{p1}`, `{lang}`, `{url}` variable names **exact** (never translate inside `{...}`).
    - Keep `<link>...</link>` or HTML/Hugo shortcode tags (`{{< web-flasher >}}`, `{{< radio-flasher >}}`, `{{< board-only ... >}}`, `{{< themed-image ... >}}`) intact.
 3. **Preserve Invariant Technical Codes & Proper Nouns**:
-   - **Brands & protocols**: `SlapRF`, `SlapRF Portable`, `SlapRF Link`, `GateCam`, `EdgeTX`, `ExpressLRS`, `ELRS`, `HDZero`, `MultiGP`, `ZippyQ`, `RotorHazard`, `ImmersionRC`, `LapRF`, `FPVGate`, `ESP-NOW`, `TDMA`, `WebSerial`, `Bluetooth LE`, `BLE`, `PoE`, `mDNS`.
+   - **Brands & protocols**: `SlapRF`, `SlapRF Portable`, `SlapRF Link`, `SlapRF Fly`, `GateCam`, `EdgeTX`, `ExpressLRS`, `ELRS`, `HDZero`, `MultiGP`, `ZippyQ`, `RotorHazard`, `ImmersionRC`, `LapRF`, `FPVGate`, `ESP-NOW`, `TDMA`, `WebSerial`, `Bluetooth LE`, `BLE`, `PoE`, `mDNS`.
    - **Hardware & bands**: `Seeed Studio XIAO ESP32-C5`, `Waveshare`, `RadioMaster TX16S`, `RadioMaster Boxer`, `R1`..`R8`, `F1`..`F8`, `E1`..`E8`, `A1`..`A8`, `B1`..`B8`, `I1`..`I8`, `5.8 GHz`, `2.4 GHz`, `RSSI`, `dBm`, `MHz`, `ms`, `Hz`, `FPS`.
    - **Compact motorsport/table codes**: `PB`, `HS`, `DNF`, `DQ`, `DNS`, `S1`, `S2`, `S3`, `3C`, `2C`, `UID`, `VTX`, `OSD`, `QR`.
 4. **Markdown Frontmatter & Relative Links (`docs-site/content/<lang>/`)**:

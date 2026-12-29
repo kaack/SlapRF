@@ -18,4 +18,5 @@ You can try the Lua app directly in your browser at [slaprf.link](https://slaprf
   {{< card link="backpack-web-portal" title="Backpack Web Portal" icon="globe-alt" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}
   {{< card link="running-events-as-director" title="Running Events as a Director" icon="flag" subtitle="Assign directors, open sessions from the flight line, and flip between Director and Pilot views." >}}
   {{< card link="director-switches" title="Director Radio Switches" icon="adjustments" subtitle="Bind physical or EdgeTX logical switches for goggles-on heat starts and emergency stops." >}}
+  {{< card link="pilot-companion" title="SlapRF Fly (Phone Companion)" icon="device-mobile" subtitle="Let pilots check in, pick VTX channels, join ZippyQ heats, and hear spoken laps from any phone browser." >}}
 {{< /cards >}}
