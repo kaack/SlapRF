@@ -12,7 +12,7 @@ import {
 } from "../i18n/switcher";
 import { openConfirmModal } from "../widgets/ConfirmModal";
 import { showToast } from "../widgets/Toast";
-import { FlyPocketAudio } from "./fly_audio";
+import { FlyLapAudioMode, FlyPocketAudio } from "./fly_audio";
 import { DEMO_PILOT_PRESETS, FlyBffClient, FlyRuntimeMode } from "./fly_transport";
 import {
   BAND_LETTERS,
@@ -21,19 +21,18 @@ import {
   DecodedRadioFrame,
   PilotProfileFrame,
   PracHistLapRow,
+  PracHistRowSplits,
   PracPilotChannelsFrame,
   PracPilotEventInfoFrame,
   PracPilotMyLapsFrame,
   RADIO_ALERT_ESTOP,
-  RADIO_ALERT_ON_DECK,
-  RADIO_ALERT_UP_NOW,
-  RADIO_ALERT_VTX_PUSH,
   RADIO_CMD_ADMIN_ACK_NOTICE,
   RADIO_CMD_PILOT_ARM_STATE,
   RADIO_CMD_PILOT_CLAIM_FILTER,
   RADIO_CMD_PILOT_CLAIM_SLOT,
   RADIO_CMD_PILOT_CREATE_AND_CLAIM,
   RADIO_CMD_PILOT_HIST_SEEK,
+  RADIO_CMD_PILOT_JOIN_EVENT,
   RADIO_CMD_PILOT_PRAC_CLAIM_CH,
   RADIO_CMD_PILOT_PRAC_CLEAR_OWN_LAPS,
   RADIO_CMD_PILOT_PRAC_DELETE_OWN_LAP,
@@ -62,15 +61,97 @@ import {
   RadioUnifiedStatusFrame,
   bandChFrequencyMhz,
   formatBandCh,
-  formatCentiseconds,
   packBandChByte,
 } from "./radio_bff_codec";
 
 export const FLY_UID_STORAGE_KEY = "slaprf.fly.uid.v1";
 export const FLY_DEMO_PRESET_STORAGE_KEY = "slaprf.fly.demo_preset.v1";
 
-type PracTab = "main" | "history";
-type RaceTab = "main" | "queue" | "standings";
+type PracNavTab = "practice" | "channels" | "laps" | "profile" | "settings";
+type RaceNavTab = "race" | "queue" | "schedule" | "standings" | "profile" | "settings";
+type SigninNavTab = "signin" | "settings";
+
+interface QueueViewState {
+  seen: boolean;
+  isOpenQual: boolean;
+  canSelfJoin: boolean;
+  autoRequeue: boolean;
+  isAway: boolean;
+  holdsUpcomingSeat: boolean;
+  totalRows: number;
+  currentRelRow: number;
+  myNextRelRow: number;
+  startPair: number;
+  rows: RaceQueueHeatRow[];
+  detailByRel: Record<number, RaceHeatDetailSeat[]>;
+}
+
+const PILOT_DOT_PALETTE = [
+  "#d4ff3a",
+  "#38bdf8",
+  "#34d399",
+  "#a78bfa",
+  "#fbbf24",
+  "#60a5fa",
+  "#2dd4bf",
+  "#f472b6",
+];
+
+function pilotSlotColor(slotOrRank: number): string {
+  const idx = Math.max(0, (slotOrRank || 1) - 1) % PILOT_DOT_PALETTE.length;
+  return PILOT_DOT_PALETTE[idx];
+}
+
+function formatLuaCs(cs: number): string {
+  if (!cs || cs <= 0 || cs >= 65530) return "--";
+  return `${(cs / 100).toFixed(2)}s`;
+}
+
+function formatSplitNoUnit(cs: number): string {
+  if (!cs || cs <= 0 || cs >= 16380) return "--";
+  return (cs / 100).toFixed(2);
+}
+
+function formatBreakDuration(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  if (s >= 60) {
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r > 0 ? `${m}m ${String(r).padStart(2, "0")}s` : `${m}m`;
+  }
+  return `${s}s`;
+}
+
+function formatCountdownClock(totalSec: number): string {
+  const sec = Math.max(0, Math.floor(totalSec));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function formatHeatDisplayLabel(rawLabel: string, isOpenQual: boolean): string {
+  if (!rawLabel || rawLabel === "---") return "--";
+  if (isOpenQual) {
+    const m = /^OQ-H(\d+)$/i.exec(rawLabel.trim());
+    if (m) {
+      return tx("Heat {num}", { num: m[1] });
+    }
+  }
+  return rawLabel;
+}
+
+function bandRangeMhz(band: number): string {
+  let min = 9999;
+  let max = 0;
+  for (let ch = 1; ch <= 8; ch++) {
+    const f = bandChFrequencyMhz(band, ch);
+    if (f > 0) {
+      if (f < min) min = f;
+      if (f > max) max = f;
+    }
+  }
+  return max > 0 ? `${min}-${max} MHz` : "";
+}
 
 function resolveValidPilotUid(raw: string): string {
   const trimmed = raw.trim();
@@ -81,30 +162,32 @@ function resolveValidPilotUid(raw: string): string {
   return res.uid;
 }
 
-function formatCountdownClock(totalSec: number): string {
-  const sec = Math.max(0, Math.floor(totalSec));
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+function createEmptyQueueState(): QueueViewState {
+  return {
+    seen: false,
+    isOpenQual: false,
+    canSelfJoin: false,
+    autoRequeue: false,
+    isAway: false,
+    holdsUpcomingSeat: false,
+    totalRows: 0,
+    currentRelRow: 255,
+    myNextRelRow: 255,
+    startPair: 0,
+    rows: [],
+    detailByRel: {},
+  };
 }
 
-function heatQueueStateLabel(code: number): { label: string; cls: string } {
-  switch (code) {
-    case 3:
-      return { label: tx("Live"), cls: "badge-good" };
-    case 2:
-      return { label: tx("Up now"), cls: "badge-good" };
-    case 4:
-      return { label: tx("In review"), cls: "fly-pill-info" };
-    case 5:
-      return { label: tx("Completed"), cls: "" };
-    case 6:
-      return { label: tx("Waiting"), cls: "fly-pill-paused" };
-    case 7:
-      return { label: tx("Stopped"), cls: "" };
-    default:
-      return { label: tx("Upcoming"), cls: "" };
-  }
+function renderZigzagDividerHtml(label: string): string {
+  const zigSvg = `<svg class="fly-zigzag-line" viewBox="0 0 120 8" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4 L4 1 L10 7 L16 1 L22 7 L28 1 L34 7 L40 1 L46 7 L52 1 L58 7 L64 1 L70 7 L76 1 L82 7 L88 1 L94 7 L100 1 L106 7 L112 1 L118 7 L120 4" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return `
+    <div class="fly-zigzag-row" role="separator">
+      ${zigSvg}
+      <span class="fly-zigzag-label">${esc(label)}</span>
+      ${zigSvg}
+    </div>
+  `;
 }
 
 export class FlyApp {
@@ -118,6 +201,9 @@ export class FlyApp {
   private profileUidRevealed = false;
   private demoPresetId = "oneeye";
 
+  private eventCheckedOut = false;
+  private switchingPilot = false;
+
   private claimSearchQuery = "";
   private claimPageStart = 0;
   private claimTotal = 0;
@@ -129,36 +215,33 @@ export class FlyApp {
 
   private opMode: "practice" | "race" = "practice";
   private uidBound = false;
-  private pracTab: PracTab = "main";
-  private raceTab: RaceTab = "main";
+  private pracTab: PracNavTab = "practice";
+  private raceTab: RaceNavTab = "race";
+  private signinTab: SigninNavTab = "signin";
 
   private unifiedStatus: RadioUnifiedStatusFrame | null = null;
   private pracMyLaps: PracPilotMyLapsFrame | null = null;
   private pracEventInfo: PracPilotEventInfoFrame | null = null;
   private pracChannels: PracPilotChannelsFrame | null = null;
   private pracChOwnerNames: Record<number, string[]> = {};
-  private pracPickerOpen = false;
-  private pracPickerBand = 1;
+  private pracViewBand = 1;
+  private pracViewBandInitialized = false;
 
   private pracHistTotal = 0;
   private pracHistBase = 0;
   private pracHistRows: PracHistLapRow[] = [];
+  private pracHistSectorCount = 0;
+  private pracHistPbCs = 0;
+  private pracHistPbLapIdx = 4095;
+  private pracHistSplits: Record<number, PracHistRowSplits> = {};
   private pracLeaders: Array<{ callsign: string; bestLapCs: number }> = [];
 
   private raceMain: RacePilotMainFrame | null = null;
   private raceEventInfo: RacePilotEventInfoFrame | null = null;
   private raceHeatSeats: RaceHeatDetailSeat[] = [];
 
-  private raceQueueMeta: {
-    isOpenQual: boolean;
-    canSelfJoin: boolean;
-    holdsUpcomingSeat: boolean;
-    totalRows: number;
-    currentRelRow: number;
-    myNextRelRow: number;
-  } | null = null;
-  private raceQueueRows: RaceQueueHeatRow[] = [];
-  private raceQueueStartPair = 0;
+  private raceQueue: QueueViewState = createEmptyQueueState();
+  private raceSchedule: QueueViewState = createEmptyQueueState();
 
   private standingsRows: RaceStandingsRow[] = [];
   private standingsTotal = 0;
@@ -168,11 +251,9 @@ export class FlyApp {
   private standingsMyRank = 0;
 
   private profileFrame: PilotProfileFrame | null = null;
-  private profileSheetOpen = false;
   private activeNotice: RadioAdminNoticeFrame | null = null;
 
   private connectedOk = false;
-  private lastPollError = "";
   private pollTimer: number | null = null;
   private pollInFlight = false;
   private pollTickCount = 0;
@@ -185,6 +266,13 @@ export class FlyApp {
 
   private shellBuilt = false;
   private lastBodyKey = "";
+  private lastRibbonKey = "";
+  private ribbonDrag: {
+    active: boolean;
+    moved: boolean;
+    startX: number;
+    scrollLeft0: number;
+  } = { active: false, moved: false, startX: 0, scrollLeft0: 0 };
 
   constructor(root: HTMLElement, opts?: { client?: FlyBffClient }) {
     this.root = root;
@@ -196,8 +284,16 @@ export class FlyApp {
 
     this.bindRootEvents();
     this.unsubTheme = subscribeAppTheme(() => this.render());
-    this.unsubLocale = subscribeLocale(() => this.render());
-    this.unsubAudio = this.audio.subscribe(() => this.renderTopBar());
+    this.unsubLocale = subscribeLocale(() => {
+      this.lastRibbonKey = "";
+      this.render();
+    });
+    this.unsubAudio = this.audio.subscribe(() => {
+      this.renderTopBar();
+      if (this.activeTabId() === "settings") {
+        this.render();
+      }
+    });
     this.unsubMode = this.client.onModeChange((mode) => {
       if (this.client.isDemoMode()) {
         this.audio.applyDefaultIfUnset(false);
@@ -233,6 +329,26 @@ export class FlyApp {
     this.unsubMode?.();
     this.unsubAudio?.();
     this.client.destroy();
+  }
+
+  private isOpenQualRace(): boolean {
+    if (this.raceMain) return this.raceMain.isOpenQual;
+    if (this.raceEventInfo) return this.raceEventInfo.isOpenQual;
+    return this.raceQueue.isOpenQual;
+  }
+
+  private isOnboardingActive(): boolean {
+    return !this.uidHex || !this.uidBound || this.switchingPilot || this.eventCheckedOut;
+  }
+
+  private activeTabId(): string {
+    if (this.client.getMode() === "radio_link_disabled") return "signin";
+    if (this.isOnboardingActive()) return this.signinTab;
+    if (this.opMode === "practice") return this.pracTab;
+    if (this.raceTab === "queue" && !this.isOpenQualRace()) {
+      return "schedule";
+    }
+    return this.raceTab;
   }
 
   private readStoredUid(): string {
@@ -287,7 +403,8 @@ export class FlyApp {
   private applyDemoPresetOnBoot(): void {
     if (!this.client.isDemoMode()) return;
     if (this.uidHex) return;
-    const preset = DEMO_PILOT_PRESETS.find((p) => p.id === this.demoPresetId) ?? DEMO_PILOT_PRESETS[0];
+    const preset =
+      DEMO_PILOT_PRESETS.find((p) => p.id === this.demoPresetId) ?? DEMO_PILOT_PRESETS[0];
     if (preset && !preset.unpaired) {
       this.uidHex = preset.uid;
       this.phraseInput = preset.phrase;
@@ -308,8 +425,12 @@ export class FlyApp {
       // ignore
     }
     this.activeNotice = null;
-    this.pracPickerOpen = false;
-    this.profileSheetOpen = false;
+    this.eventCheckedOut = false;
+    this.switchingPilot = false;
+    this.signinTab = "signin";
+    this.pracTab = "practice";
+    this.raceTab = "race";
+    this.pracViewBandInitialized = false;
     if (preset.unpaired) {
       this.writeStoredUid("");
       this.phraseInput = "";
@@ -329,7 +450,7 @@ export class FlyApp {
     if (this.client.getMode() === "radio_link_disabled") {
       return 3000;
     }
-    if (!this.uidHex || !this.uidBound) {
+    if (this.isOnboardingActive()) {
       return 1200;
     }
     if (this.opMode === "practice" && this.pracMyLaps?.sessionLive) {
@@ -362,12 +483,19 @@ export class FlyApp {
     if (frame.kind === "admin_notice") {
       this.audio.onAdminNotice(frame);
       if (frame.noticeKind === 3) {
-        this.uidBound = false;
+        this.eventCheckedOut = true;
+        this.signinTab = "signin";
         showToast(frame.message || tx("Signed out by Race Director."), "info", {
           title: frame.title || tx("Signed out"),
         });
         void this.client
-          .sendCommand(RADIO_PAGE_DIR_SESSIONS, 0x80, this.uidHex, RADIO_CMD_ADMIN_ACK_NOTICE, frame.noticeSeq)
+          .sendCommand(
+            RADIO_PAGE_DIR_SESSIONS,
+            0x80,
+            this.uidHex,
+            RADIO_CMD_ADMIN_ACK_NOTICE,
+            frame.noticeSeq
+          )
           .catch(() => undefined);
       } else {
         this.activeNotice = frame;
@@ -391,14 +519,12 @@ export class FlyApp {
     this.pollTickCount++;
 
     try {
-      // 1. Check unified status (`0x1C o=0x80`) on forceFull, unbound state, or every 4th tick
       const needUnified =
         forceFull || !this.unifiedStatus || !this.uidBound || this.pollTickCount % 4 === 0;
       if (needUnified) {
         const uf = await this.client.pollPage(RADIO_PAGE_DIR_SESSIONS, 0x80, this.uidHex);
         if (this.consumeSpecialFrame(uf)) {
           this.connectedOk = true;
-          this.lastPollError = "";
           return;
         }
         if (uf.kind === "unified_status") {
@@ -407,7 +533,10 @@ export class FlyApp {
           this.unifiedStatus = uf;
           this.opMode = uf.opMode;
           this.uidBound = Boolean(this.uidHex) && uf.uidBound;
-          this.audio.setKeepAwake(this.uidBound);
+          this.audio.setKeepAwake(this.uidBound && !this.eventCheckedOut);
+          if (!this.pracViewBandInitialized && uf.myBand >= 1 && uf.myBand <= 6) {
+            this.pracViewBand = uf.myBand;
+          }
           if (prevMode !== this.opMode || prevBound !== this.uidBound) {
             forceFull = true;
           }
@@ -415,53 +544,81 @@ export class FlyApp {
       }
 
       this.connectedOk = true;
-      this.lastPollError = "";
-
-      // 2. If signed in with a UID that is not bound yet, load the 20-char Claim Roster (`0x1A`)
-      if (this.uidHex && !this.uidBound) {
-        await this.pollClaimRoster();
-        this.render();
-        return;
-      }
 
       if (!this.uidHex) {
         this.render();
         return;
       }
 
-      // 3. Poll the active mode & tab
+      if (!this.uidBound || this.switchingPilot) {
+        await this.pollClaimRoster();
+        this.render();
+        return;
+      }
+
+      if (this.eventCheckedOut) {
+        if (this.opMode === "practice") {
+          const ef = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 3, this.uidHex);
+          if (!this.consumeSpecialFrame(ef) && ef.kind === "prac_event_info") {
+            this.pracEventInfo = ef;
+          }
+        } else {
+          const ef = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 1, this.uidHex);
+          if (!this.consumeSpecialFrame(ef) && ef.kind === "race_event_info") {
+            this.raceEventInfo = ef;
+          }
+        }
+        this.render();
+        return;
+      }
+
+      // Keep main telemetry warm even on secondary tabs so pocket audio callouts never miss a crossing
       if (this.opMode === "practice") {
-        if (this.pracTab === "main") {
+        const activeTab = this.pracTab;
+        if (activeTab === "practice" || forceFull || this.pollTickCount % 3 === 0) {
           const mf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 4, this.uidHex);
           if (!this.consumeSpecialFrame(mf) && mf.kind === "prac_my_laps") {
             this.pracMyLaps = mf;
+            if (!this.pracViewBandInitialized && mf.myBand >= 1 && mf.myBand <= 6) {
+              this.pracViewBand = mf.myBand;
+              this.pracViewBandInitialized = true;
+            }
             this.audio.onPracticeFrame(mf);
           }
-          if (forceFull || !this.pracEventInfo || this.pollTickCount % 5 === 0) {
-            const ef = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 1, this.uidHex);
-            if (!this.consumeSpecialFrame(ef) && ef.kind === "prac_event_info") {
-              this.pracEventInfo = ef;
-            }
+        }
+        if (forceFull || !this.pracEventInfo || this.pollTickCount % 6 === 0) {
+          const ef = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 3, this.uidHex);
+          if (!this.consumeSpecialFrame(ef) && ef.kind === "prac_event_info") {
+            this.pracEventInfo = ef;
           }
-          if (this.pracPickerOpen) {
-            await this.pollPracticeChannelBand(this.pracPickerBand);
-          }
-        } else {
+        }
+        if (activeTab === "channels") {
+          await this.pollPracticeChannelBand(this.pracViewBand);
+        } else if (activeTab === "laps") {
           await this.pollPracticeHistory();
+        } else if (activeTab === "profile") {
+          const pf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 2, this.uidHex);
+          if (!this.consumeSpecialFrame(pf) && pf.kind === "pilot_profile") {
+            this.profileFrame = pf;
+          }
         }
       } else {
-        if (this.raceTab === "main") {
+        const activeTab =
+          this.raceTab === "queue" && !this.isOpenQualRace() ? "schedule" : this.raceTab;
+        if (activeTab === "race" || forceFull || this.pollTickCount % 3 === 0) {
           const rf = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 0, this.uidHex);
           if (!this.consumeSpecialFrame(rf) && rf.kind === "race_main") {
             this.raceMain = rf;
             this.audio.onRaceMainFrame(rf);
           }
-          if (forceFull || !this.raceEventInfo || this.pollTickCount % 5 === 0) {
-            const ef = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 1, this.uidHex);
-            if (!this.consumeSpecialFrame(ef) && ef.kind === "race_event_info") {
-              this.raceEventInfo = ef;
-            }
+        }
+        if (forceFull || !this.raceEventInfo || this.pollTickCount % 6 === 0) {
+          const ef = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 1, this.uidHex);
+          if (!this.consumeSpecialFrame(ef) && ef.kind === "race_event_info") {
+            this.raceEventInfo = ef;
           }
+        }
+        if (activeTab === "race") {
           if (this.raceMain?.hasNextHeat || this.raceMain?.heatLive) {
             const hf = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 0x80, this.uidHex);
             if (!this.consumeSpecialFrame(hf) && hf.kind === "race_heat_detail") {
@@ -470,24 +627,21 @@ export class FlyApp {
           } else {
             this.raceHeatSeats = [];
           }
-        } else if (this.raceTab === "queue") {
-          await this.pollRaceQueue();
-        } else {
+        } else if (activeTab === "queue") {
+          await this.pollRaceBoard(false);
+        } else if (activeTab === "schedule") {
+          await this.pollRaceBoard(true);
+        } else if (activeTab === "standings") {
           await this.pollRaceStandings();
+        } else if (activeTab === "profile") {
+          const pf = await this.client.pollPage(RADIO_PAGE_RACE_PILOT_MAIN, 2, this.uidHex);
+          if (!this.consumeSpecialFrame(pf) && pf.kind === "pilot_profile") {
+            this.profileFrame = pf;
+          }
         }
       }
-
-      if (this.profileSheetOpen && (forceFull || !this.profileFrame)) {
-        const page =
-          this.opMode === "race" ? RADIO_PAGE_RACE_PILOT_MAIN : RADIO_PAGE_PRAC_PILOT_MAIN;
-        const pf = await this.client.pollPage(page, 2, this.uidHex);
-        if (!this.consumeSpecialFrame(pf) && pf.kind === "pilot_profile") {
-          this.profileFrame = pf;
-        }
-      }
-    } catch (err) {
+    } catch {
       this.connectedOk = false;
-      this.lastPollError = err instanceof Error ? err.message : String(err);
     } finally {
       this.pollInFlight = false;
       this.render();
@@ -550,40 +704,76 @@ export class FlyApp {
       this.pracHistTotal = hf.totalLaps;
       this.pracHistRows = hf.laps;
     }
+    // Fetch sector splits + PB index + pack break durations (`0xFE` companion sub-page: `o = 1` and `o = 6`)
+    for (const relOff of [0, 5]) {
+      if (relOff > 0 && relOff >= this.pracHistRows.length) break;
+      const spf = await this.client.pollPage(
+        RADIO_PAGE_PRAC_PILOT_HIST,
+        1 + relOff,
+        this.uidHex
+      );
+      if (!this.consumeSpecialFrame(spf) && spf.kind === "prac_hist_splits") {
+        this.pracHistSectorCount = spf.sectorCount;
+        if (spf.pbCs > 0) this.pracHistPbCs = spf.pbCs;
+        this.pracHistPbLapIdx = spf.pbLapIdx;
+        for (let i = 0; i < spf.rows.length; i++) {
+          this.pracHistSplits[this.pracHistBase + spf.relStart + i] = spf.rows[i];
+        }
+      }
+    }
     const sf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0, this.uidHex);
     if (!this.consumeSpecialFrame(sf) && sf.kind === "prac_hist_summary") {
       this.pracLeaders = sf.leaders;
     }
   }
 
-  private async pollRaceQueue(): Promise<void> {
-    const startPair = Math.max(0, this.raceQueueStartPair);
+  private async pollRaceBoard(isSchedule: boolean): Promise<void> {
+    const state = isSchedule ? this.raceSchedule : this.raceQueue;
+    const pairBase = isSchedule ? 0x00 : 0x80;
+    const startPair = Math.max(0, state.startPair);
     const first = await this.client.pollPage(
       RADIO_PAGE_RACE_PILOT_BOARD,
-      0x80 | (startPair & 0x3f),
+      pairBase | (startPair & 0x1f),
       this.uidHex
     );
     if (this.consumeSpecialFrame(first) || first.kind !== "race_queue") return;
-    this.raceQueueMeta = {
-      isOpenQual: first.isOpenQual,
-      canSelfJoin: first.canSelfJoin,
-      holdsUpcomingSeat: first.holdsUpcomingSeat,
-      totalRows: first.totalRows,
-      currentRelRow: first.currentRelRow,
-      myNextRelRow: first.myNextRelRow,
-    };
+    state.seen = true;
+    state.isOpenQual = first.isOpenQual;
+    state.canSelfJoin = first.canSelfJoin;
+    state.autoRequeue = first.autoRequeue;
+    state.isAway = first.isAway;
+    state.holdsUpcomingSeat = first.holdsUpcomingSeat;
+    state.totalRows = first.totalRows;
+    state.currentRelRow = first.currentRelRow;
+    state.myNextRelRow = first.myNextRelRow;
+
     const combined: RaceQueueHeatRow[] = [...first.rows];
     const totalPairs = Math.ceil(first.totalRows / 2);
     for (let p = startPair + 1; p < Math.min(totalPairs, startPair + 3); p++) {
       const f = await this.client.pollPage(
         RADIO_PAGE_RACE_PILOT_BOARD,
-        0x80 | (p & 0x3f),
+        pairBase | (p & 0x1f),
         this.uidHex
       );
       if (this.consumeSpecialFrame(f) || f.kind !== "race_queue") break;
       combined.push(...f.rows);
     }
-    this.raceQueueRows = combined;
+    state.rows = combined;
+
+    // Hydrate full 11-char pilot callsigns & feeder labels just like Lua `nextQueueTarget` step 2!
+    const detailPage = isSchedule ? RADIO_PAGE_RACE_PILOT_STATS : RADIO_PAGE_RACE_PILOT_MAIN;
+    const maxRel = isSchedule ? 30 : 31;
+    let hydratedThisTick = 0;
+    for (const row of combined) {
+      if (row.relRow > maxRel || state.detailByRel[row.relRow]) continue;
+      const detOff = isSchedule ? 1 + row.relRow : 0x80 + row.relRow;
+      const df = await this.client.pollPage(detailPage, detOff, this.uidHex);
+      if (!this.consumeSpecialFrame(df) && df.kind === "race_heat_detail") {
+        state.detailByRel[row.relRow] = df.seats;
+      }
+      hydratedThisTick++;
+      if (hydratedThisTick >= 4) break;
+    }
   }
 
   private async pollRaceStandings(): Promise<void> {
@@ -612,7 +802,6 @@ export class FlyApp {
       }
     }
 
-    // Hydrate 11-char callsigns from Page 0x21
     const nameMap = new Map<number, string>();
     for (const nameOff of [start, start + 4]) {
       if (nameOff >= first.totalStandings) break;
@@ -667,11 +856,79 @@ export class FlyApp {
     }
   }
 
+  private switchToTab(tabId: string): void {
+    if (this.isOnboardingActive()) {
+      const next: SigninNavTab = tabId === "settings" ? "settings" : "signin";
+      if (this.signinTab !== next) {
+        this.signinTab = next;
+        this.render();
+      }
+      return;
+    }
+    if (this.opMode === "practice") {
+      const allowed: PracNavTab[] = ["practice", "channels", "laps", "profile", "settings"];
+      const next = (allowed.includes(tabId as PracNavTab) ? tabId : "practice") as PracNavTab;
+      if (this.pracTab !== next) {
+        this.pracTab = next;
+        if (next === "channels") {
+          const curBand = this.pracMyLaps?.myBand || this.unifiedStatus?.myBand || 1;
+          if (!this.pracViewBandInitialized && curBand >= 1 && curBand <= 6) {
+            this.pracViewBand = curBand;
+            this.pracViewBandInitialized = true;
+          }
+        }
+        if (next === "profile") {
+          this.profileUidRevealed = false;
+        }
+        this.render();
+        void this.pollNow(true);
+      }
+      return;
+    }
+    const allowedRace: RaceNavTab[] = [
+      "race",
+      "queue",
+      "schedule",
+      "standings",
+      "profile",
+      "settings",
+    ];
+    const next = (allowedRace.includes(tabId as RaceNavTab) ? tabId : "race") as RaceNavTab;
+    if (this.raceTab !== next) {
+      this.raceTab = next;
+      if (next === "queue") this.raceQueue.detailByRel = {};
+      if (next === "schedule") this.raceSchedule.detailByRel = {};
+      if (next === "profile") this.profileUidRevealed = false;
+      this.render();
+      void this.pollNow(true);
+    }
+  }
+
   private bindRootEvents(): void {
     this.root.addEventListener("click", (e) => {
+      if (this.ribbonDrag.moved) {
+        this.ribbonDrag.moved = false;
+        return;
+      }
       if (handleLocalePillClick(e.target)) return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
+
+      const navTabBtn = target.closest<HTMLButtonElement>("[data-fly-nav-tab]");
+      if (navTabBtn && navTabBtn.dataset.flyNavTab) {
+        this.switchToTab(navTabBtn.dataset.flyNavTab);
+        return;
+      }
+
+      const dockEdgeBtn = target.closest<HTMLButtonElement>("[data-fly-dock-scroll]");
+      if (dockEdgeBtn) {
+        const scroller = this.root.querySelector<HTMLElement>("[data-fly-dock-scroll-track]");
+        if (scroller) {
+          const dir = dockEdgeBtn.dataset.flyDockScroll === "left" ? -1 : 1;
+          scroller.scrollBy({ left: dir * 160, behavior: "smooth" });
+        }
+        return;
+      }
 
       const themeBtn = target.closest<HTMLButtonElement>("[data-fly-set-theme]");
       if (themeBtn) {
@@ -680,36 +937,43 @@ export class FlyApp {
         return;
       }
 
+      const audioModeBtn = target.closest<HTMLButtonElement>("[data-fly-set-audio-mode]");
+      if (audioModeBtn) {
+        const raw = audioModeBtn.dataset.flySetAudioMode;
+        const mode: FlyLapAudioMode =
+          raw === "off" ? "off" : raw === "beep" ? "beep" : "voice";
+        this.audio.setMode(mode);
+        const modeLabel =
+          mode === "voice" ? tx("Voice") : mode === "beep" ? tx("Beep") : tx("Off");
+        showToast(tx("Lap audio set to {mode}.", { mode: modeLabel }), "info", {
+          title: tx("Lap audio"),
+          durationMs: 2000,
+        });
+        return;
+      }
+
       if (target.closest("[data-fly-toggle-audio]")) {
-        const on = this.audio.toggle();
+        const mode = this.audio.toggle();
         showToast(
-          on ? tx("Pocket audio callouts turned on.") : tx("Pocket audio callouts muted."),
+          mode !== "off" ? tx("Lap voice turned on.") : tx("Lap voice turned off."),
           "info",
-          { title: tx("Pocket audio"), durationMs: 2200 }
+          { title: tx("Lap audio"), durationMs: 2000 }
         );
         return;
       }
 
-      if (target.closest("[data-fly-open-profile]")) {
-        this.profileSheetOpen = true;
-        this.profileUidRevealed = false;
-        this.render();
-        void this.pollNow(true);
+      if (target.closest("[data-fly-open-channels]") || target.closest("[data-testid='fly-ch-pill-btn']")) {
+        this.switchToTab("channels");
         return;
       }
 
-      if (target.closest("[data-fly-close-profile]") || target.classList.contains("fly-sheet-backdrop")) {
-        if (target.classList.contains("fly-sheet-backdrop")) {
-          if (target.dataset.sheetKind === "picker") {
-            this.pracPickerOpen = false;
-          } else if (target.dataset.sheetKind === "profile") {
-            this.profileSheetOpen = false;
-          }
-          this.render();
-          return;
-        }
-        this.profileSheetOpen = false;
-        this.render();
+      if (target.closest("[data-fly-open-settings]")) {
+        this.switchToTab("settings");
+        return;
+      }
+
+      if (target.closest("[data-fly-open-profile]")) {
+        this.switchToTab("profile");
         return;
       }
 
@@ -720,10 +984,8 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-retry-connect]")) {
-        void (async () => {
-          this.client.destroy();
-          window.location.reload();
-        })();
+        this.client.destroy();
+        window.location.reload();
         return;
       }
 
@@ -741,32 +1003,115 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-switch-uid]")) {
-        this.profileSheetOpen = false;
+        this.eventCheckedOut = false;
+        this.switchingPilot = false;
         this.writeStoredUid("");
         this.phraseInput = "";
         this.uidBound = false;
         this.unifiedStatus = null;
+        this.signinTab = "signin";
         this.render();
         return;
       }
 
+      if (target.closest("[data-fly-not-me]")) {
+        this.switchingPilot = true;
+        this.claimPageStart = 0;
+        this.claimSearchQuery = "";
+        void this.pollNow(true);
+        return;
+      }
+
+      if (target.closest("[data-fly-cancel-switch]")) {
+        this.switchingPilot = false;
+        this.render();
+        void this.pollNow(true);
+        return;
+      }
+
+      if (target.closest("[data-fly-join-event]")) {
+        const arg0 = this.opMode === "race" ? 1 : 0;
+        this.eventCheckedOut = false;
+        this.pracTab = "practice";
+        this.raceTab = "race";
+        void this.runCommand(RADIO_PAGE_DIR_SESSIONS, 0x80, RADIO_CMD_PILOT_JOIN_EVENT, arg0, 0);
+        return;
+      }
+
       if (target.closest("[data-fly-checkout-event]")) {
-        const roleArg = this.opMode === "race" ? 3 : 2;
-        this.profileSheetOpen = false;
-        void this.runCommand(RADIO_PAGE_DIR_SESSIONS, 0x80, RADIO_CMD_PILOT_SIGN_OUT, roleArg, 0x02);
+        const performSignOut = async () => {
+          const roleArg = this.opMode === "race" ? 3 : 2;
+          this.eventCheckedOut = true;
+          this.signinTab = "signin";
+          await this.runCommand(
+            RADIO_PAGE_DIR_SESSIONS,
+            0x80,
+            RADIO_CMD_PILOT_SIGN_OUT,
+            roleArg,
+            0x02
+          );
+        };
+        if (this.opMode === "race" && this.profileFrame?.checkoutMarksDnc) {
+          openConfirmModal({
+            title: tx("Forfeit & sign out?"),
+            messageHtml: `<p>${esc(
+              tx(
+                "You have heats in this ongoing race. Signing out forfeits remaining heats and marks you Did Not Complete (DNC)."
+              )
+            )}</p>`,
+            confirmLabel: tx("Forfeit (DNC)"),
+            cancelLabel: tx("Cancel"),
+            onConfirm: performSignOut,
+          });
+        } else {
+          void performSignOut();
+        }
         return;
       }
 
       if (target.closest("[data-fly-unpair-uid]")) {
+        const performUnpair = async () => {
+          const roleArg = this.opMode === "race" ? 3 : 2;
+          await this.runCommand(
+            RADIO_PAGE_DIR_SESSIONS,
+            0x80,
+            RADIO_CMD_PILOT_SIGN_OUT,
+            roleArg,
+            0
+          );
+          this.eventCheckedOut = false;
+          this.switchingPilot = false;
+          this.writeStoredUid("");
+          this.phraseInput = "";
+          this.uidBound = false;
+          this.signinTab = "signin";
+          this.render();
+        };
         openConfirmModal({
-          title: tx("Unpair ELRS UID from pilot"),
-          messageHtml: `<p>${esc(tx("Remove your ExpressLRS UID from this pilot profile on the timer? You can claim a pilot slot again at any time."))}</p>`,
-          confirmLabel: tx("Unpair UID"),
+          title: tx("Unpair pilot profile?"),
+          messageHtml: `<p>${esc(
+            tx(
+              "This removes your ExpressLRS UID from your pilot profile in SlapRF. You can pair again at any time."
+            )
+          )}</p>`,
+          confirmLabel: tx("Unpair"),
           cancelLabel: tx("Cancel"),
-          onConfirm: async () => {
-            const roleArg = this.opMode === "race" ? 3 : 2;
-            this.profileSheetOpen = false;
-            await this.runCommand(RADIO_PAGE_DIR_SESSIONS, 0x80, RADIO_CMD_PILOT_SIGN_OUT, roleArg, 0);
+          onConfirm: () => {
+            if (this.opMode === "race" && this.profileFrame?.checkoutMarksDnc) {
+              openConfirmModal({
+                title: tx("Forfeit & sign out?"),
+                messageHtml: `<p>${esc(
+                  tx(
+                    "You have heats in this ongoing race. Unpairing forfeits remaining heats and marks you Did Not Complete (DNC)."
+                  )
+                )}</p>`,
+                confirmLabel: tx("Forfeit (DNC)"),
+                cancelLabel: tx("Cancel"),
+                onConfirm: performUnpair,
+              });
+              return;
+            }
+            return performUnpair();
           },
         });
         return;
@@ -777,14 +1122,27 @@ export class FlyApp {
         const slot = Number(claimBtn.dataset.flyClaimSlot) || 0;
         if (slot > 0) {
           const roleArg = this.opMode === "race" ? 3 : 2;
-          void this.runCommand(
-            RADIO_PAGE_PILOT_CLAIM_UID,
-            0x80,
-            RADIO_CMD_PILOT_CLAIM_SLOT,
-            slot,
-            roleArg,
-            this.phraseInput.trim()
-          );
+          void (async () => {
+            this.switchingPilot = false;
+            this.eventCheckedOut = false;
+            const ok = await this.runCommand(
+              RADIO_PAGE_PILOT_CLAIM_UID,
+              0x80,
+              RADIO_CMD_PILOT_CLAIM_SLOT,
+              slot,
+              roleArg,
+              this.phraseInput.trim()
+            );
+            if (ok && this.uidBound) {
+              await this.runCommand(
+                RADIO_PAGE_DIR_SESSIONS,
+                0x80,
+                RADIO_CMD_PILOT_JOIN_EVENT,
+                this.opMode === "race" ? 1 : 0,
+                0
+              );
+            }
+          })();
         }
         return;
       }
@@ -792,7 +1150,14 @@ export class FlyApp {
       if (target.closest("[data-fly-claim-clear-search]")) {
         this.claimSearchQuery = "";
         this.claimPageStart = 0;
-        void this.runCommand(RADIO_PAGE_PILOT_CLAIM_UID, 0x80, RADIO_CMD_PILOT_CLAIM_FILTER, 0, 0, "");
+        void this.runCommand(
+          RADIO_PAGE_PILOT_CLAIM_UID,
+          0x80,
+          RADIO_CMD_PILOT_CLAIM_FILTER,
+          0,
+          0,
+          ""
+        );
         return;
       }
 
@@ -810,43 +1175,9 @@ export class FlyApp {
 
       if (target.closest("[data-fly-toggle-create]")) {
         this.showCreateForm = !this.showCreateForm;
-        this.render();
-        return;
-      }
-
-      const pracTabBtn = target.closest<HTMLButtonElement>("[data-fly-prac-tab]");
-      if (pracTabBtn) {
-        const next = pracTabBtn.dataset.flyPracTab === "history" ? "history" : "main";
-        if (this.pracTab !== next) {
-          this.pracTab = next;
-          this.render();
-          void this.pollNow(true);
+        if (this.showCreateForm && !this.createCallsign && this.claimSearchQuery.trim()) {
+          this.createCallsign = this.claimSearchQuery.trim();
         }
-        return;
-      }
-
-      const raceTabBtn = target.closest<HTMLButtonElement>("[data-fly-race-tab]");
-      if (raceTabBtn) {
-        const raw = raceTabBtn.dataset.flyRaceTab;
-        const next: RaceTab = raw === "queue" ? "queue" : raw === "standings" ? "standings" : "main";
-        if (this.raceTab !== next) {
-          this.raceTab = next;
-          this.render();
-          void this.pollNow(true);
-        }
-        return;
-      }
-
-      if (target.closest("[data-fly-open-ch-picker]")) {
-        this.pracPickerOpen = true;
-        this.pracPickerBand = this.pracMyLaps?.myBand || this.unifiedStatus?.myBand || 1;
-        this.render();
-        void this.pollNow(false);
-        return;
-      }
-
-      if (target.closest("[data-fly-close-ch-picker]")) {
-        this.pracPickerOpen = false;
         this.render();
         return;
       }
@@ -854,7 +1185,8 @@ export class FlyApp {
       const bandBtn = target.closest<HTMLButtonElement>("[data-fly-picker-band]");
       if (bandBtn) {
         const b = Number(bandBtn.dataset.flyPickerBand) || 1;
-        this.pracPickerBand = b;
+        this.pracViewBand = b;
+        this.pracViewBandInitialized = true;
         this.render();
         void this.pollPracticeChannelBand(b).then(() => this.render());
         return;
@@ -863,9 +1195,46 @@ export class FlyApp {
       const pickChBtn = target.closest<HTMLButtonElement>("[data-fly-claim-bandch]");
       if (pickChBtn) {
         const packed = Number(pickChBtn.dataset.flyClaimBandch) || 0;
-        if (packed > 0) {
-          this.pracPickerOpen = false;
-          void this.runCommand(RADIO_PAGE_PRAC_PILOT_MAIN, 4, RADIO_CMD_PILOT_PRAC_CLAIM_CH, packed, 0);
+        const chAction = pickChBtn.dataset.chAction || "claim";
+        const chLabel = pickChBtn.dataset.chLabel || "";
+        const chOwner = pickChBtn.dataset.chOwner || "";
+        if (chAction === "release") {
+          void this.runCommand(
+            RADIO_PAGE_PRAC_PILOT_MAIN,
+            4,
+            RADIO_CMD_PILOT_PRAC_TOGGLE_PIT,
+            0,
+            0
+          );
+        } else if (chAction === "share" && packed > 0) {
+          openConfirmModal({
+            title: tx("Share channel {channel}?", { channel: chLabel }),
+            messageHtml: `<p>${esc(
+              tx(
+                "You will share {channel} with {pilot}. Do not power on at the same time while they fly.",
+                { channel: chLabel, pilot: chOwner || tx("another pilot") }
+              )
+            )}</p>`,
+            confirmLabel: tx("Confirm share"),
+            cancelLabel: tx("Cancel"),
+            onConfirm: async () => {
+              await this.runCommand(
+                RADIO_PAGE_PRAC_PILOT_MAIN,
+                4,
+                RADIO_CMD_PILOT_PRAC_CLAIM_CH,
+                packed,
+                0
+              );
+            },
+          });
+        } else if (packed > 0) {
+          void this.runCommand(
+            RADIO_PAGE_PRAC_PILOT_MAIN,
+            4,
+            RADIO_CMD_PILOT_PRAC_CLAIM_CH,
+            packed,
+            0
+          );
         }
         return;
       }
@@ -877,7 +1246,13 @@ export class FlyApp {
 
       if (target.closest("[data-fly-toggle-airborne]")) {
         const nextArmed = this.pracMyLaps?.isAirborne ? 0 : 1;
-        void this.runCommand(RADIO_PAGE_PRAC_PILOT_MAIN, 4, RADIO_CMD_PILOT_ARM_STATE, nextArmed, 0);
+        void this.runCommand(
+          RADIO_PAGE_PRAC_PILOT_MAIN,
+          4,
+          RADIO_CMD_PILOT_ARM_STATE,
+          nextArmed,
+          0
+        );
         return;
       }
 
@@ -902,8 +1277,10 @@ export class FlyApp {
         const lapNum = delLapBtn.dataset.lapNum || "";
         if (lo16 > 0) {
           openConfirmModal({
-            title: tx("Delete lap"),
-            messageHtml: `<p>${esc(tx("Permanently delete lap #{num} from this practice session?", { num: lapNum }))}</p>`,
+            title: tx("Delete lap?"),
+            messageHtml: `<p>${esc(
+              tx("Permanently delete lap #{num}? This action cannot be undone.", { num: lapNum })
+            )}</p>`,
             confirmLabel: tx("Delete lap"),
             cancelLabel: tx("Cancel"),
             danger: true,
@@ -923,13 +1300,16 @@ export class FlyApp {
 
       if (target.closest("[data-fly-clear-own-laps]")) {
         openConfirmModal({
-          title: tx("Clear all your laps"),
-          messageHtml: `<p>${esc(tx("Permanently delete all of your recorded laps in this practice session?"))}</p>`,
+          title: tx("Clear your laps?"),
+          messageHtml: `<p>${esc(
+            tx("Permanently delete all of your laps in this practice session?")
+          )}</p>`,
           confirmLabel: tx("Clear laps"),
           cancelLabel: tx("Cancel"),
           danger: true,
           onConfirm: async () => {
             this.pracHistBase = 0;
+            this.pracHistSplits = {};
             await this.runCommand(
               RADIO_PAGE_PRAC_PILOT_HIST,
               0x80,
@@ -939,6 +1319,28 @@ export class FlyApp {
             );
           },
         });
+        return;
+      }
+
+      if (target.closest("[data-fly-hist-top]")) {
+        this.pracHistBase = 0;
+        void this.runCommand(RADIO_PAGE_PRAC_PILOT_HIST, 0x80, RADIO_CMD_PILOT_HIST_SEEK, 0, 0);
+        return;
+      }
+
+      if (target.closest("[data-fly-hist-best]")) {
+        if (this.pracHistPbLapIdx < 4095) {
+          const maxBase = Math.max(0, this.pracHistTotal - 8);
+          const nextBase = Math.min(maxBase, Math.floor(this.pracHistPbLapIdx / 8) * 8);
+          this.pracHistBase = nextBase;
+          void this.runCommand(
+            RADIO_PAGE_PRAC_PILOT_HIST,
+            0x80,
+            RADIO_CMD_PILOT_HIST_SEEK,
+            nextBase & 0xff,
+            (nextBase >> 8) & 0x07
+          );
+        }
         return;
       }
 
@@ -966,8 +1368,14 @@ export class FlyApp {
 
       if (target.closest("[data-fly-toggle-ready]")) {
         const rm = this.raceMain;
-        if (rm?.hasNextHeat) {
-          const wantArg0 = rm.isReady ? 2 : 1;
+        const isUpNow =
+          Boolean(rm?.hasNextHeat) &&
+          rm!.heatsAway === 0 &&
+          !rm!.heatInReview &&
+          !rm!.heatConfirmed &&
+          !rm!.pilotFinished;
+        if (isUpNow) {
+          const wantArg0 = rm!.isReady ? 2 : 1;
           void this.runCommand(
             RADIO_PAGE_RACE_PILOT_MAIN,
             0,
@@ -976,9 +1384,43 @@ export class FlyApp {
             1
           );
         } else if (rm?.isOpenQual) {
+          const wantArg0 = rm.holdsUpcomingSeat ? 2 : 1;
           void this.runCommand(
             RADIO_PAGE_RACE_PILOT_MAIN,
             0,
+            RADIO_CMD_PILOT_TOGGLE_READY,
+            wantArg0,
+            0
+          );
+        }
+        return;
+      }
+
+      if (target.closest("[data-fly-sync-vtx]")) {
+        if (this.opMode === "practice" && this.pracMyLaps?.coPilotArmed) {
+          const chCode = formatBandCh(this.pracMyLaps.myBand, this.pracMyLaps.myCh);
+          showToast(tx("{channel} is active in air. Wait to sync.", { channel: chCode }), "warn");
+          return;
+        }
+        const page =
+          this.opMode === "race" ? RADIO_PAGE_RACE_PILOT_MAIN : RADIO_PAGE_PRAC_PILOT_MAIN;
+        void this.runCommand(page, 0, RADIO_CMD_PILOT_SYNC_MY_VTX, 0, 0);
+        return;
+      }
+
+      if (target.closest("[data-fly-quick-join-queue]")) {
+        if (this.raceQueue.autoRequeue && this.raceQueue.isAway) {
+          void this.runCommand(
+            RADIO_PAGE_RACE_PILOT_BOARD,
+            0x80,
+            RADIO_CMD_PILOT_TOGGLE_READY,
+            1,
+            0
+          );
+        } else {
+          void this.runCommand(
+            RADIO_PAGE_RACE_PILOT_BOARD,
+            0x80,
             RADIO_CMD_PILOT_ZIPPYQ_QUICK_JOIN,
             0,
             0
@@ -987,47 +1429,33 @@ export class FlyApp {
         return;
       }
 
-      if (target.closest("[data-fly-sync-vtx]")) {
-        const page =
-          this.opMode === "race" ? RADIO_PAGE_RACE_PILOT_MAIN : RADIO_PAGE_PRAC_PILOT_MAIN;
-        void this.runCommand(page, 0, RADIO_CMD_PILOT_SYNC_MY_VTX, 0, 0);
-        return;
-      }
-
-      if (target.closest("[data-fly-quick-join-queue]")) {
-        void this.runCommand(
-          RADIO_PAGE_RACE_PILOT_BOARD,
-          0x80,
-          RADIO_CMD_PILOT_ZIPPYQ_QUICK_JOIN,
-          0,
-          0
-        );
-        return;
-      }
-
       if (target.closest("[data-fly-leave-queue]")) {
-        void this.runCommand(
-          RADIO_PAGE_RACE_PILOT_BOARD,
-          0x80,
-          RADIO_CMD_PILOT_ZIPPYQ_LEAVE,
-          0,
-          0
-        );
+        if (this.raceQueue.autoRequeue) {
+          void this.runCommand(
+            RADIO_PAGE_RACE_PILOT_BOARD,
+            0x80,
+            RADIO_CMD_PILOT_TOGGLE_READY,
+            2,
+            0
+          );
+        } else {
+          void this.runCommand(RADIO_PAGE_RACE_PILOT_BOARD, 0x80, RADIO_CMD_PILOT_ZIPPYQ_LEAVE, 0, 0);
+        }
         return;
       }
 
       const queueCellBtn = target.closest<HTMLButtonElement>("[data-fly-queue-cell]");
       if (queueCellBtn) {
-        const relRow = Number(queueCellBtn.dataset.relRow) || 0;
         const seatIndex1 = Number(queueCellBtn.dataset.seatIndex1) || 1;
         const heatLabel = queueCellBtn.dataset.heatLabel || "";
         const isLeaving = queueCellBtn.dataset.isMe === "1";
         const flags = isLeaving ? 0x80 : 0x40;
+        // Pass arg0=255 + heatLabel just like Lua `rp_color.lua:2631` so the server matches by heat label safely
         void this.runCommand(
           RADIO_PAGE_RACE_PILOT_BOARD,
           0x80,
           RADIO_CMD_PILOT_ZIPPYQ_JOIN_CELL,
-          relRow,
+          255,
           (seatIndex1 & 0x0f) | flags,
           heatLabel
         );
@@ -1036,14 +1464,29 @@ export class FlyApp {
 
       const queuePageBtn = target.closest<HTMLButtonElement>("[data-fly-queue-page]");
       if (queuePageBtn) {
+        const isSched = queuePageBtn.dataset.boardKind === "schedule";
+        const state = isSched ? this.raceSchedule : this.raceQueue;
         const dir = queuePageBtn.dataset.flyQueuePage;
-        const totalPairs = Math.ceil((this.raceQueueMeta?.totalRows ?? 0) / 2);
+        const totalPairs = Math.ceil(state.totalRows / 2);
         if (dir === "prev") {
-          this.raceQueueStartPair = Math.max(0, this.raceQueueStartPair - 3);
-        } else if (dir === "next" && this.raceQueueStartPair + 3 < totalPairs) {
-          this.raceQueueStartPair += 3;
+          state.startPair = Math.max(0, state.startPair - 3);
+        } else if (dir === "next" && state.startPair + 3 < totalPairs) {
+          state.startPair += 3;
         }
         void this.pollNow(false);
+        return;
+      }
+
+      const jumpBtn = target.closest<HTMLButtonElement>("[data-fly-sched-jump]");
+      if (jumpBtn) {
+        const which = jumpBtn.dataset.flySchedJump;
+        const targetRel =
+          which === "mine" ? this.raceSchedule.myNextRelRow : this.raceSchedule.currentRelRow;
+        if (targetRel !== 255 && targetRel < this.raceSchedule.totalRows) {
+          const maxPair = Math.max(0, Math.ceil(this.raceSchedule.totalRows / 2) - 3);
+          this.raceSchedule.startPair = Math.max(0, Math.min(maxPair, Math.floor(targetRel / 2)));
+          void this.pollNow(false);
+        }
         return;
       }
 
@@ -1072,7 +1515,6 @@ export class FlyApp {
             0
           );
         }
-        return;
       }
     });
 
@@ -1090,7 +1532,6 @@ export class FlyApp {
       }
       if (target instanceof HTMLInputElement && target.id === "fly-claim-search") {
         this.claimSearchQuery = target.value;
-        return;
       }
     });
 
@@ -1110,7 +1551,6 @@ export class FlyApp {
       }
       if (target instanceof HTMLSelectElement && target.id === "fly-create-ch") {
         this.createCh = Number(target.value) || 1;
-        return;
       }
     });
 
@@ -1131,6 +1571,8 @@ export class FlyApp {
         }
         this.audio.warmAudio();
         this.claimPageStart = 0;
+        this.eventCheckedOut = false;
+        this.switchingPilot = false;
         this.writeStoredUid(resolvedUid);
         void this.pollNow(true);
         return;
@@ -1158,14 +1600,27 @@ export class FlyApp {
         const packed = packBandChByte(this.createBand, this.createCh);
         const flags = this.opMode === "practice" ? 0x01 : 0x00;
         this.showCreateForm = false;
-        void this.runCommand(
-          RADIO_PAGE_PILOT_CLAIM_UID,
-          0x80,
-          RADIO_CMD_PILOT_CREATE_AND_CLAIM,
-          packed,
-          flags,
-          name
-        );
+        this.switchingPilot = false;
+        this.eventCheckedOut = false;
+        void (async () => {
+          const ok = await this.runCommand(
+            RADIO_PAGE_PILOT_CLAIM_UID,
+            0x80,
+            RADIO_CMD_PILOT_CREATE_AND_CLAIM,
+            packed,
+            flags,
+            name
+          );
+          if (ok && this.uidBound) {
+            await this.runCommand(
+              RADIO_PAGE_DIR_SESSIONS,
+              0x80,
+              RADIO_CMD_PILOT_JOIN_EVENT,
+              this.opMode === "race" ? 1 : 0,
+              0
+            );
+          }
+        })();
       }
     });
   }
@@ -1184,7 +1639,7 @@ export class FlyApp {
     if (!previewEl) return;
     const resolvedUid = resolveValidPilotUid(this.phraseInput);
     if (!resolvedUid) {
-      previewEl.textContent = "—";
+      previewEl.textContent = "--";
     } else if (!this.phraseRevealed) {
       previewEl.textContent = "••••••••••••";
     } else {
@@ -1200,9 +1655,140 @@ export class FlyApp {
         <header class="fly-topbar" data-fly-topbar></header>
         <div class="fly-demo-slot" data-fly-demo-bar></div>
         <main class="fly-main" data-fly-body></main>
+        <div class="fly-dock-slot" data-fly-dock></div>
         <div data-fly-overlays></div>
       </div>
     `;
+  }
+
+  private practiceStatusPill(): { text: string; cls: string; dotLive: boolean; dotColor: string } {
+    const pm = this.pracMyLaps;
+    const chTag = pm ? formatBandCh(pm.myBand, pm.myCh) : "";
+    if (pm?.isAirborne && pm.coPilotArmed) {
+      return {
+        text: tx("Disarm {channel}", { channel: chTag || "VTX" }),
+        cls: "fly-status-warn",
+        dotLive: true,
+        dotColor: "var(--warn)",
+      };
+    }
+    if ((pm?.isAirborne || pm?.onTrack) && chTag) {
+      return {
+        text: pm.isAirborne
+          ? tx("Flying {channel}", { channel: chTag })
+          : tx("Using {channel}", { channel: chTag }),
+        cls: "fly-status-good",
+        dotLive: true,
+        dotColor: "var(--good)",
+      };
+    }
+    if (pm?.coPilotArmed && chTag) {
+      return {
+        text: tx("{channel} in air", { channel: chTag }),
+        cls: "fly-status-paused",
+        dotLive: true,
+        dotColor: "#a5b4fc",
+      };
+    }
+    if (chTag && pm?.isShared) {
+      return {
+        text: tx("Sharing {channel}", { channel: chTag }),
+        cls: "",
+        dotLive: false,
+        dotColor: "var(--text-3)",
+      };
+    }
+    if (chTag) {
+      return {
+        text: tx("Using {channel}", { channel: chTag }),
+        cls: "fly-status-good",
+        dotLive: true,
+        dotColor: "var(--good)",
+      };
+    }
+    return {
+      text: tx("In pits"),
+      cls: "",
+      dotLive: false,
+      dotColor: "var(--text-3)",
+    };
+  }
+
+  private raceStatusPill(): { text: string; cls: string; dotLive: boolean; dotColor: string } {
+    const rm = this.raceMain;
+    const chTag = rm ? formatBandCh(rm.myBand, rm.myCh) : "--";
+    if (!rm) {
+      return { text: "--", cls: "", dotLive: false, dotColor: "var(--text-3)" };
+    }
+    const isReview = rm.hasNextHeat && rm.heatsAway === 0 && rm.heatInReview;
+    const isDone = rm.hasNextHeat && rm.heatsAway === 0 && rm.heatConfirmed;
+    const isCount =
+      rm.hasNextHeat &&
+      rm.heatsAway === 0 &&
+      rm.heatCountdown &&
+      !isReview &&
+      !isDone &&
+      !rm.pilotFinished;
+    const inFlight =
+      rm.heatLive &&
+      rm.hasNextHeat &&
+      rm.heatsAway === 0 &&
+      !rm.pilotFinished &&
+      !isReview &&
+      !isDone;
+    const isUpNow =
+      rm.hasNextHeat && rm.heatsAway === 0 && !isReview && !isDone && !rm.pilotFinished;
+    const isUpNext = rm.hasNextHeat && rm.heatsAway === 1;
+
+    if (rm.emergencyStopped) {
+      return { text: tx("E-stop"), cls: "fly-status-warn", dotLive: true, dotColor: "var(--warn)" };
+    }
+    if (isCount) {
+      return {
+        text: tx("Count {channel}", { channel: chTag }),
+        cls: "fly-status-good",
+        dotLive: true,
+        dotColor: "var(--good)",
+      };
+    }
+    if (inFlight) {
+      return {
+        text: tx("Live {channel}", { channel: chTag }),
+        cls: "fly-status-good",
+        dotLive: true,
+        dotColor: "var(--good)",
+      };
+    }
+    if (isReview) {
+      return {
+        text: tx("Review {channel}", { channel: chTag }),
+        cls: "fly-status-info",
+        dotLive: false,
+        dotColor: "#38bdf8",
+      };
+    }
+    if (isUpNow) {
+      return {
+        text: tx("Up now {channel}", { channel: chTag }),
+        cls: "fly-status-good",
+        dotLive: true,
+        dotColor: "var(--good)",
+      };
+    }
+    if (isUpNext) {
+      return {
+        text: tx("Up next {channel}", { channel: chTag }),
+        cls: "fly-status-info",
+        dotLive: false,
+        dotColor: "#38bdf8",
+      };
+    }
+    return {
+      text: chTag || "--",
+      cls: chTag && chTag !== "--" ? "fly-status-info" : "",
+      dotLive: false,
+      dotColor: "var(--text-3)",
+    };
   }
 
   private renderTopBar(): void {
@@ -1210,82 +1796,160 @@ export class FlyApp {
     if (!topEl) return;
 
     const mode = this.client.getMode();
-    const audioOn = this.audio.isEnabled();
+    const audioMode = this.audio.getMode();
+    const audioOn = audioMode !== "off";
+    const tab = this.activeTabId();
+
     const callsign =
       this.pracMyLaps?.fullCallsign ||
       this.raceMain?.myCallsign ||
       this.unifiedStatus?.myCallsign ||
       "";
-    const band =
-      (this.opMode === "practice" ? this.pracMyLaps?.myBand : this.raceMain?.myBand) ??
-      this.unifiedStatus?.myBand ??
-      0;
-    const ch =
-      (this.opMode === "practice" ? this.pracMyLaps?.myCh : this.raceMain?.myCh) ??
-      this.unifiedStatus?.myCh ??
-      0;
-    const chTag = formatBandCh(band, ch);
+    const mySlot =
+      this.pracMyLaps?.mySlot || this.raceMain?.mySlot || this.unifiedStatus?.mySlot || 1;
+    const myDotColor = this.unifiedStatus?.myColorHex || pilotSlotColor(mySlot);
 
-    const dotLive = this.connectedOk && mode !== "radio_link_disabled";
-    const dotTone = dotLive ? "var(--good)" : "var(--text-3)";
+    let titleHtml = `<span class="brand-name" data-no-i18n>SlapRF Fly</span>`;
+    let rightHtml = "";
 
-    let statusPillHtml = "";
-    if (this.uidBound && callsign) {
-      statusPillHtml = `
-        <button
-          type="button"
-          class="pill fly-identity-pill"
-          data-fly-open-profile
-          data-testid="fly-identity-pill"
-          title="${esc(tx("Pilot profile & preferences"))}"
-        >
-          <span class="dot ${dotLive ? "is-live" : ""}" style="--c:${dotTone}"></span>
-          <span class="fly-identity-name" data-callsign>${esc(callsign)}</span>
-          ${chTag ? `<span class="fly-identity-ch mono">${esc(chTag)}</span>` : ""}
-        </button>
+    const linkLive = this.connectedOk && mode !== "radio_link_disabled";
+
+    if (mode === "radio_link_disabled" || this.isOnboardingActive()) {
+      const hdrTitle =
+        tab === "settings"
+          ? tx("Settings")
+          : !this.uidHex
+            ? tx("Set ExpressLRS UID")
+            : !this.uidBound || this.switchingPilot
+              ? tx("Choose pilot profile")
+              : this.opMode === "race"
+                ? tx("Join race")
+                : tx("Join practice");
+      titleHtml = `<span class="fly-topbar-title">${esc(hdrTitle)}</span>`;
+      const pillTxt =
+        tab === "settings"
+          ? audioMode === "voice"
+            ? tx("Voice")
+            : audioMode === "beep"
+              ? tx("Beep")
+              : tx("Off")
+          : mode === "probing" || mode === "booting_wasm"
+            ? tx("Connecting")
+            : this.uidBound
+              ? tx("ELRS match")
+              : tx("Sign in");
+      rightHtml = `
+        <span class="pill ${this.uidBound ? "fly-status-good" : ""}" data-testid="fly-status-pill">
+          <span class="dot ${linkLive ? "is-live" : ""}" style="--c:${linkLive ? "var(--good)" : "var(--text-3)"}"></span>
+          <span>${esc(pillTxt)}</span>
+        </span>
       `;
-    } else {
-      statusPillHtml = `
-        <button
-          type="button"
-          class="pill fly-identity-pill"
-          data-fly-open-profile
-          data-testid="fly-status-pill"
-          title="${esc(tx("Preferences"))}"
-        >
-          <span class="dot ${dotLive ? "is-live" : ""}" style="--c:${dotTone}"></span>
-          <span>${esc(mode === "probing" || mode === "booting_wasm" ? tx("Connecting") : tx("Sign in"))}</span>
-        </button>
-      `;
-    }
-
-    const audioLabel = audioOn ? tx("Mute pocket audio") : tx("Turn on pocket audio");
-    topEl.innerHTML = `
-      <div class="fly-brand">
-        <span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>
-        <div class="fly-brand-copy">
-          <span class="brand-name" data-no-i18n>SlapRF Fly</span>
-        </div>
-      </div>
-      <div class="fly-topbar-actions">
-        ${statusPillHtml}
+    } else if (tab === "practice") {
+      const st = this.practiceStatusPill();
+      titleHtml = callsign
+        ? `<span class="fly-pilot-color-dot" style="background:${esc(myDotColor)}"></span><span class="fly-topbar-title" data-callsign>${esc(callsign)}</span>`
+        : `<span class="fly-topbar-title">${esc(tx("My Practice"))}</span>`;
+      const audioLbl = audioOn ? tx("Mute lap voice") : tx("Turn on lap voice");
+      rightHtml = `
         <button
           type="button"
           class="btn btn-sm btn-icon btn-ghost ${audioOn ? "fly-audio-on" : ""}"
           data-fly-toggle-audio
           data-testid="fly-audio-toggle"
-          title="${esc(audioLabel)}"
-          aria-label="${esc(audioLabel)}"
-        >${audioOn ? icons.speaker(17) : icons.speakerOff(17)}</button>
+          title="${esc(audioLbl)}"
+          aria-label="${esc(audioLbl)}"
+        >${audioOn ? icons.megaphone(18) : icons.megaphoneOff(18)}</button>
         <button
           type="button"
-          class="btn btn-sm btn-icon btn-ghost"
-          data-fly-open-profile
-          data-testid="fly-prefs-btn"
-          title="${esc(tx("Pilot profile & preferences"))}"
-          aria-label="${esc(tx("Pilot profile & preferences"))}"
-        >${icons.sliders(17)}</button>
+          class="pill fly-identity-pill ${st.cls}"
+          data-fly-open-channels
+          data-testid="fly-ch-pill-btn"
+          title="${esc(tx("Channels"))}"
+        >
+          <span class="dot ${st.dotLive && linkLive ? "is-live" : ""}" style="--c:${st.dotColor}"></span>
+          <span class="mono">${esc(st.text)}</span>
+        </button>
+      `;
+    } else if (tab === "channels") {
+      const st = this.practiceStatusPill();
+      titleHtml = `<span class="fly-topbar-title">${esc(tx("Channels"))}</span>`;
+      rightHtml = `
+        <span class="pill ${st.cls}">
+          <span class="dot ${st.dotLive && linkLive ? "is-live" : ""}" style="--c:${st.dotColor}"></span>
+          <span class="mono">${esc(st.text)}</span>
+        </span>
+      `;
+    } else if (tab === "laps") {
+      titleHtml = `<span class="fly-topbar-title">${esc(tx("Laps"))}</span>`;
+      const lapsTxt =
+        this.pracHistTotal > 0 ? tx("{count} laps", { count: this.pracHistTotal }) : "--";
+      rightHtml = `<span class="pill mono">${esc(lapsTxt)}</span>`;
+    } else if (tab === "race") {
+      const st = this.raceStatusPill();
+      titleHtml = `<span class="fly-topbar-title">${esc(tx("My Race"))}</span>`;
+      const audioLbl = audioOn ? tx("Mute lap voice") : tx("Turn on lap voice");
+      rightHtml = `
+        <button
+          type="button"
+          class="btn btn-sm btn-icon btn-ghost ${audioOn ? "fly-audio-on" : ""}"
+          data-fly-toggle-audio
+          data-testid="fly-audio-toggle"
+          title="${esc(audioLbl)}"
+          aria-label="${esc(audioLbl)}"
+        >${audioOn ? icons.megaphone(18) : icons.megaphoneOff(18)}</button>
+        <span class="pill ${st.cls}" data-testid="fly-identity-pill">
+          <span class="dot ${st.dotLive && linkLive ? "is-live" : ""}" style="--c:${st.dotColor}"></span>
+          <span class="mono">${esc(st.text)}</span>
+        </span>
+      `;
+    } else if (tab === "queue") {
+      titleHtml = `<span class="fly-topbar-title">${esc(tx("Queue"))}</span>`;
+      const qTxt = this.raceQueue.autoRequeue ? tx("Auto queue") : tx("Open qual");
+      rightHtml = `<span class="pill">${esc(qTxt)}</span>`;
+    } else if (tab === "schedule") {
+      const q = this.raceSchedule;
+      const away =
+        q.myNextRelRow !== 255 && q.currentRelRow !== 255 && q.myNextRelRow >= q.currentRelRow
+          ? q.myNextRelRow - q.currentRelRow
+          : this.raceMain?.hasNextHeat
+            ? this.raceMain.heatsAway
+            : 255;
+      let schedTitle = tx("Schedule");
+      if (away === 0) schedTitle = tx("Schedule (up now)");
+      else if (away === 1) schedTitle = tx("Schedule (up next)");
+      else if (away > 1 && away < 255) {
+        schedTitle = tx("Schedule (up in {count})", { count: away });
+      }
+      titleHtml = `<span class="fly-topbar-title">${esc(schedTitle)}</span>`;
+      const cntTxt = q.totalRows > 0 ? tx("{count} heats", { count: q.totalRows }) : tx("Fixed");
+      rightHtml = `<span class="pill mono">${esc(cntTxt)}</span>`;
+    } else if (tab === "standings") {
+      titleHtml = `<span class="fly-topbar-title">${esc(tx("Standings"))}</span>`;
+      const rank = this.standingsMyRank || this.raceMain?.rank || 0;
+      const tot = this.standingsTotal || this.raceMain?.standingsCount || 0;
+      const rankTxt = rank > 0 && tot > 0 ? `#${rank}/${tot}` : "--";
+      rightHtml = `<span class="pill mono">${esc(rankTxt)}</span>`;
+    } else if (tab === "profile") {
+      titleHtml = `<span class="fly-topbar-title">${esc(tx("Pilot profile"))}</span>`;
+      rightHtml = `
+        <span class="pill ${this.uidBound ? "fly-status-good" : ""}">
+          <span class="dot ${this.uidBound && linkLive ? "is-live" : ""}" style="--c:${this.uidBound ? "var(--good)" : "var(--text-3)"}"></span>
+          <span>${esc(this.uidBound ? tx("Paired") : tx("Unpaired"))}</span>
+        </span>
+      `;
+    } else {
+      titleHtml = `<span class="fly-topbar-title">${esc(tx("Settings"))}</span>`;
+      const modeLbl =
+        audioMode === "voice" ? tx("Voice") : audioMode === "beep" ? tx("Beep") : tx("Off");
+      rightHtml = `<span class="pill ${audioOn ? "fly-status-good" : ""}">${esc(modeLbl)}</span>`;
+    }
+
+    topEl.innerHTML = `
+      <div class="fly-brand">
+        <span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>
+        <div class="fly-brand-copy">${titleHtml}</div>
       </div>
+      <div class="fly-topbar-actions">${rightHtml}</div>
     `;
   }
 
@@ -1303,9 +1967,7 @@ export class FlyApp {
 
     const optionsHtml = DEMO_PILOT_PRESETS.map((p) => {
       const selected = p.id === this.demoPresetId ? "selected" : "";
-      const label = p.unpaired
-        ? `${p.callsign} (${tx("Sign-in flow")})`
-        : `${p.callsign}`;
+      const label = p.unpaired ? `${p.callsign} (${tx("Sign-in flow")})` : `${p.callsign}`;
       const sub = p.unpaired ? "" : p.phrase;
       return `<option value="${esc(p.id)}" data-sub="${esc(sub)}" ${selected}>${esc(label)}</option>`;
     }).join("");
@@ -1330,10 +1992,274 @@ export class FlyApp {
     scanCustomSelects(slot);
   }
 
+  private getRibbonItems(): Array<{
+    id: string;
+    label: string;
+    iconHtml: string;
+    testId: string;
+  }> {
+    if (this.client.getMode() === "radio_link_disabled") {
+      return [];
+    }
+    if (this.isOnboardingActive()) {
+      return [
+        {
+          id: "signin",
+          label: tx("Sign in"),
+          iconHtml: icons.user(22),
+          testId: "fly-tab-signin",
+        },
+        {
+          id: "settings",
+          label: tx("Settings"),
+          iconHtml: icons.slidersVertical(22),
+          testId: "fly-tab-settings",
+        },
+      ];
+    }
+    if (this.opMode === "practice") {
+      // Exact Lua Practice Pilot (`pp_color.lua:2539`) menu order & icons!
+      return [
+        {
+          id: "practice",
+          label: tx("My Practice"),
+          iconHtml: icons.wavingFlag(22),
+          testId: "fly-tab-practice",
+        },
+        {
+          id: "channels",
+          label: tx("Channels"),
+          iconHtml: icons.radioWaves(22),
+          testId: "fly-tab-channels",
+        },
+        {
+          id: "laps",
+          label: tx("Laps"),
+          iconHtml: icons.listOrdered(22),
+          testId: "fly-tab-laps",
+        },
+        {
+          id: "profile",
+          label: tx("Profile"),
+          iconHtml: icons.user(22),
+          testId: "fly-tab-profile",
+        },
+        {
+          id: "settings",
+          label: tx("Settings"),
+          iconHtml: icons.slidersVertical(22),
+          testId: "fly-tab-settings",
+        },
+      ];
+    }
+    // Exact Lua Race Pilot (`rp_color.lua:2212`) menu order & icons!
+    if (this.isOpenQualRace()) {
+      return [
+        {
+          id: "race",
+          label: tx("My Race"),
+          iconHtml: icons.wavingFlag(22),
+          testId: "fly-tab-race",
+        },
+        {
+          id: "queue",
+          label: tx("Queue"),
+          iconHtml: icons.listPlus(22),
+          testId: "fly-race-tab-queue",
+        },
+        {
+          id: "schedule",
+          label: tx("Schedule"),
+          iconHtml: icons.grid2x2(22),
+          testId: "fly-tab-schedule",
+        },
+        {
+          id: "standings",
+          label: tx("Standings"),
+          iconHtml: icons.trophy(22),
+          testId: "fly-race-tab-standings",
+        },
+        {
+          id: "profile",
+          label: tx("Profile"),
+          iconHtml: icons.user(22),
+          testId: "fly-tab-profile",
+        },
+        {
+          id: "settings",
+          label: tx("Settings"),
+          iconHtml: icons.slidersVertical(22),
+          testId: "fly-tab-settings",
+        },
+      ];
+    }
+    return [
+      {
+        id: "race",
+        label: tx("My Race"),
+        iconHtml: icons.wavingFlag(22),
+        testId: "fly-tab-race",
+      },
+      {
+        id: "schedule",
+        label: tx("Schedule"),
+        iconHtml: icons.grid2x2(22),
+        testId: "fly-tab-schedule",
+      },
+      {
+        id: "standings",
+        label: tx("Standings"),
+        iconHtml: icons.trophy(22),
+        testId: "fly-race-tab-standings",
+      },
+      {
+        id: "profile",
+        label: tx("Profile"),
+        iconHtml: icons.user(22),
+        testId: "fly-tab-profile",
+      },
+      {
+        id: "settings",
+        label: tx("Settings"),
+        iconHtml: icons.slidersVertical(22),
+        testId: "fly-tab-settings",
+      },
+    ];
+  }
+
+  private renderBottomRibbon(): void {
+    const dockSlot = this.root.querySelector<HTMLElement>("[data-fly-dock]");
+    if (!dockSlot) return;
+
+    const items = this.getRibbonItems();
+    if (items.length === 0) {
+      dockSlot.innerHTML = "";
+      this.lastRibbonKey = "";
+      return;
+    }
+
+    const activeId = this.activeTabId();
+    const isScrollable = items.length > 4;
+    const structureKey = `${items.map((i) => `${i.id}:${i.label}`).join("|")}`;
+
+    if (this.lastRibbonKey !== structureKey) {
+      this.lastRibbonKey = structureKey;
+      dockSlot.innerHTML = `
+        <nav
+          class="fly-bottom-dock ${isScrollable ? "is-scrollable" : "is-compact"}"
+          data-testid="fly-bottom-ribbon"
+          aria-label="${esc(tx("Pilot navigation"))}"
+        >
+          <button
+            type="button"
+            class="fly-dock-edge is-left"
+            data-fly-dock-scroll="left"
+            aria-label="${esc(tx("Previous tabs"))}"
+          >${icons.chevronLeft(14)}</button>
+          <div class="fly-dock-track" data-fly-dock-scroll-track>
+            ${items
+              .map(
+                (item) => `
+                <button
+                  type="button"
+                  class="fly-dock-item ${item.id === activeId ? "is-active" : ""}"
+                  data-fly-nav-tab="${esc(item.id)}"
+                  data-testid="${esc(item.testId)}"
+                >
+                  <span class="fly-dock-icon">${item.iconHtml}</span>
+                  <span class="fly-dock-label">${esc(item.label)}</span>
+                </button>
+              `
+              )
+              .join("")}
+          </div>
+          <button
+            type="button"
+            class="fly-dock-edge is-right"
+            data-fly-dock-scroll="right"
+            aria-label="${esc(tx("More tabs"))}"
+          >${icons.chevronRight(14)}</button>
+        </nav>
+      `;
+      this.bindRibbonScrollPhysics(dockSlot);
+    } else {
+      const buttons = dockSlot.querySelectorAll<HTMLButtonElement>("[data-fly-nav-tab]");
+      buttons.forEach((btn) => {
+        const isActive = btn.dataset.flyNavTab === activeId;
+        btn.classList.toggle("is-active", isActive);
+      });
+    }
+
+    const activeIdx = items.findIndex((it) => it.id === activeId);
+    const activeBtn = dockSlot.querySelector<HTMLElement>(
+      `[data-fly-nav-tab="${CSS.escape(activeId)}"]`
+    );
+    const track = dockSlot.querySelector<HTMLElement>("[data-fly-dock-scroll-track]");
+    if (activeBtn && track && isScrollable) {
+      if (activeIdx <= 0) {
+        track.scrollLeft = 0;
+      } else if (activeIdx >= items.length - 1) {
+        track.scrollLeft = Math.max(0, track.scrollWidth - track.clientWidth);
+      } else {
+        const btnLeft = activeBtn.offsetLeft;
+        const btnRight = btnLeft + activeBtn.offsetWidth;
+        const viewLeft = track.scrollLeft;
+        const viewRight = viewLeft + track.clientWidth;
+        if (btnLeft < viewLeft + 26) {
+          track.scrollLeft = Math.max(0, btnLeft - 28);
+        } else if (btnRight > viewRight - 26) {
+          track.scrollLeft = Math.max(0, btnRight - track.clientWidth + 28);
+        }
+      }
+    }
+    this.updateRibbonEdges();
+  }
+
+  private bindRibbonScrollPhysics(dockSlot: HTMLElement): void {
+    const track = dockSlot.querySelector<HTMLElement>("[data-fly-dock-scroll-track]");
+    if (!track) return;
+
+    track.addEventListener("scroll", () => this.updateRibbonEdges(), { passive: true });
+    track.addEventListener("mousedown", (e) => {
+      this.ribbonDrag.active = true;
+      this.ribbonDrag.moved = false;
+      this.ribbonDrag.startX = e.pageX;
+      this.ribbonDrag.scrollLeft0 = track.scrollLeft;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!this.ribbonDrag.active) return;
+      const dx = e.pageX - this.ribbonDrag.startX;
+      if (Math.abs(dx) > 5) {
+        this.ribbonDrag.moved = true;
+        track.scrollLeft = this.ribbonDrag.scrollLeft0 - dx;
+      }
+    });
+    window.addEventListener("mouseup", () => {
+      if (!this.ribbonDrag.active) return;
+      this.ribbonDrag.active = false;
+      window.setTimeout(() => {
+        this.ribbonDrag.moved = false;
+      }, 0);
+    });
+  }
+
+  private updateRibbonEdges(): void {
+    const dock = this.root.querySelector<HTMLElement>(".fly-bottom-dock");
+    const track = this.root.querySelector<HTMLElement>("[data-fly-dock-scroll-track]");
+    if (!dock || !track) return;
+    const maxScroll = track.scrollWidth - track.clientWidth;
+    dock.classList.toggle("can-scroll-left", maxScroll > 4 && track.scrollLeft > 5);
+    dock.classList.toggle(
+      "can-scroll-right",
+      maxScroll > 4 && track.scrollLeft < maxScroll - 5
+    );
+  }
+
   private render(): void {
     this.ensureShell();
     this.renderTopBar();
     this.renderDemoBar();
+    this.renderBottomRibbon();
 
     const activeEl = document.activeElement;
     const typingInField =
@@ -1346,39 +2272,47 @@ export class FlyApp {
     const bodyEl = this.root.querySelector<HTMLElement>("[data-fly-body]");
     if (bodyEl) {
       const mode = this.client.getMode();
+      const tab = this.activeTabId();
       let nextBodyHtml = "";
       let screenKey = "";
+
       if (mode === "radio_link_disabled") {
         screenKey = "disabled";
         nextBodyHtml = this.renderDisabledScreen();
-      } else if (!this.uidHex || !this.uidBound) {
-        screenKey = `signin:${Boolean(this.uidHex)}:${this.showCreateForm}:${this.phraseRevealed}`;
-        nextBodyHtml = this.renderSignInAndClaimScreen();
+      } else if (tab === "settings") {
+        screenKey = "settings";
+        nextBodyHtml = this.renderSettingsTab();
+      } else if (this.isOnboardingActive()) {
+        screenKey = `onboarding:${Boolean(this.uidHex)}:${this.uidBound}:${this.switchingPilot}:${this.eventCheckedOut}:${this.showCreateForm}:${this.phraseRevealed}`;
+        nextBodyHtml = this.renderOnboardingScreen();
+      } else if (tab === "profile") {
+        screenKey = "profile";
+        nextBodyHtml = this.renderProfileTab();
       } else if (this.opMode === "practice") {
-        screenKey = `prac:${this.pracTab}`;
-        nextBodyHtml = this.renderPracticeScreen();
+        screenKey = `prac:${tab}`;
+        if (tab === "channels") nextBodyHtml = this.renderPracticeChannelsTab();
+        else if (tab === "laps") nextBodyHtml = this.renderPracticeHistoryTab();
+        else nextBodyHtml = this.renderPracticeMainTab();
       } else {
-        screenKey = `race:${this.raceTab}`;
-        nextBodyHtml = this.renderRaceScreen();
+        screenKey = `race:${tab}`;
+        if (tab === "queue") nextBodyHtml = this.renderRaceBoardTab(false);
+        else if (tab === "schedule") nextBodyHtml = this.renderRaceBoardTab(true);
+        else if (tab === "standings") nextBodyHtml = this.renderRaceStandingsTab();
+        else nextBodyHtml = this.renderRaceMainTab();
       }
 
       if (!typingInField || this.lastBodyKey !== screenKey) {
         this.lastBodyKey = screenKey;
         bodyEl.innerHTML = nextBodyHtml;
         scanCustomSelects(bodyEl);
+        syncLocaleSelectsInRoot(bodyEl);
       }
     }
 
     const overlayEl = this.root.querySelector<HTMLElement>("[data-fly-overlays]");
     if (overlayEl) {
-      overlayEl.innerHTML =
-        this.renderChannelPickerSheet() +
-        this.renderProfileSheet() +
-        this.renderAdminNoticeModal();
-      scanCustomSelects(overlayEl);
-      syncLocaleSelectsInRoot(overlayEl);
+      overlayEl.innerHTML = this.renderAdminNoticeModal();
     }
-    syncLocaleSelectsInRoot(this.root);
   }
 
   private renderDisabledScreen(): string {
@@ -1405,93 +2339,102 @@ export class FlyApp {
     `;
   }
 
-  private renderSignInAndClaimScreen(): string {
+  private renderOnboardingScreen(): string {
+    // Case 1: Event Check-In / Confirmation card (after Sign out on Profile, matching Lua `pp_color.lua:2356` & `rp_color.lua:2008`)
+    if (this.uidHex && this.uidBound && !this.switchingPilot && this.eventCheckedOut) {
+      return this.renderEventJoinConfirmScreen();
+    }
+
     const resolvedUid = resolveValidPilotUid(this.phraseInput);
     const hasPhrase = this.phraseInput.length > 0;
     const uidPreview = !resolvedUid
-      ? "—"
+      ? "--"
       : this.phraseRevealed
         ? formatElrsUidColon(resolvedUid)
         : "••••••••••••";
 
-    const stepACard = `
-      <section class="card fly-card" data-testid="fly-signin-card">
-        <div class="rc-panel-header fly-panel-head">
-          <div class="fly-panel-title">
-            ${icons.elrs(14)}
-            <strong>${esc(tx("Pilot sign-in"))}</strong>
-          </div>
-          ${this.uidHex ? `<span class="badge">${esc(tx("UID ready"))}</span>` : ""}
-        </div>
-        <form id="fly-signin-form" class="fly-card-body" novalidate>
-          <div class="field">
-            <label for="fly-phrase-input">${esc(
-              tx("ExpressLRS binding phrase or passphrase")
-            )}</label>
-            <div
-              class="flasher-pass-wrap ai-key-pass-wrap ${hasPhrase ? "has-clear has-two-actions" : ""}"
-              data-fly-phrase-wrap
-            >
-              <input
-                id="fly-phrase-input"
-                type="${this.phraseRevealed ? "text" : "password"}"
-                class="input flasher-pass-input mono"
-                data-testid="fly-phrase-input"
-                autocomplete="off"
-                autocapitalize="none"
-                spellcheck="false"
-                placeholder="${esc(tx("6+ chars or 6-byte UID"))}"
-                value="${esc(this.phraseInput)}"
-              />
-              <div class="ai-key-inline-actions">
-                <button
-                  type="button"
-                  class="ai-key-inline-btn ai-key-clear-btn"
-                  data-fly-phrase-clear
-                  title="${esc(tx("Clear binding phrase"))}"
-                  aria-label="${esc(tx("Clear binding phrase"))}"
-                  ${hasPhrase ? "" : "hidden"}
-                >${icons.close(16)}</button>
-                <button
-                  type="button"
-                  class="ai-key-inline-btn"
-                  data-fly-phrase-eye
-                  data-testid="fly-phrase-eye"
-                  title="${esc(this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase"))}"
-                  aria-label="${esc(this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase"))}"
-                >${this.phraseRevealed ? icons.eyeOff(17) : icons.eye(17)}</button>
-              </div>
-            </div>
-            <div class="fly-field-hint">
-              <span>${esc(tx("Hashed locally in your browser. Non-ELRS pilots can enter any personal passphrase."))}</span>
-              <span class="mono fly-uid-preview" data-fly-uid-preview>${esc(uidPreview)}</span>
-            </div>
-          </div>
-          <div class="fly-actions-end">
-            ${
-              this.uidHex
-                ? `<button type="button" class="btn" data-fly-switch-uid>${esc(tx("Reset"))}</button>`
-                : ""
-            }
-            <button type="submit" class="btn btn-armed" data-testid="fly-signin-submit">
-              ${icons.check(14)}
-              <span>${esc(this.uidHex ? tx("Update phrase") : tx("Continue"))}</span>
-            </button>
-          </div>
-        </form>
-      </section>
-    `;
-
+    // Case 2: No UID yet -> Lua `Sync ELRS Radio / Enter Phrase` card
     if (!this.uidHex) {
-      return stepACard + this.renderSignInFooterBar();
+      return `
+        <section class="card fly-card fly-hero-stripe-card" style="--stripe:var(--accent)" data-testid="fly-signin-card">
+          <div class="fly-card-body">
+            <div class="fly-hero-kicker-row">
+              <span class="fly-hero-kicker">${esc(tx("First-time setup"))}</span>
+              <span class="badge">${esc(tx("ELRS UID"))}</span>
+            </div>
+            <div class="fly-onboard-heading">${esc(tx("Set your ExpressLRS UID"))}</div>
+            <p class="fly-muted-copy">${esc(
+              tx(
+                "Enter your ExpressLRS binding phrase so SlapRF can find your pilot profile. Non-ELRS pilots can use any 6+ character personal passphrase."
+              )
+            )}</p>
+            <form id="fly-signin-form" class="fly-stack-sm" novalidate>
+              <div class="field">
+                <label for="fly-phrase-input">${esc(
+                  tx("ExpressLRS binding phrase or 6-byte UID")
+                )}</label>
+                <div
+                  class="flasher-pass-wrap ai-key-pass-wrap ${hasPhrase ? "has-clear has-two-actions" : ""}"
+                  data-fly-phrase-wrap
+                >
+                  <input
+                    id="fly-phrase-input"
+                    type="${this.phraseRevealed ? "text" : "password"}"
+                    class="input flasher-pass-input mono"
+                    data-testid="fly-phrase-input"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    placeholder="${esc(tx("6+ chars or 6-byte UID"))}"
+                    value="${esc(this.phraseInput)}"
+                  />
+                  <div class="ai-key-inline-actions">
+                    <button
+                      type="button"
+                      class="ai-key-inline-btn ai-key-clear-btn"
+                      data-fly-phrase-clear
+                      title="${esc(tx("Clear binding phrase"))}"
+                      aria-label="${esc(tx("Clear binding phrase"))}"
+                      ${hasPhrase ? "" : "hidden"}
+                    >${icons.close(16)}</button>
+                    <button
+                      type="button"
+                      class="ai-key-inline-btn"
+                      data-fly-phrase-eye
+                      data-testid="fly-phrase-eye"
+                      title="${esc(
+                        this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase")
+                      )}"
+                      aria-label="${esc(
+                        this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase")
+                      )}"
+                    >${this.phraseRevealed ? icons.eyeOff(17) : icons.eye(17)}</button>
+                  </div>
+                </div>
+                <div class="fly-field-hint">
+                  <span>${esc(tx("Hashed locally in your browser."))}</span>
+                  <span class="mono fly-uid-preview" data-fly-uid-preview>${esc(uidPreview)}</span>
+                </div>
+              </div>
+              <div class="fly-lua-action-bar">
+                <button type="submit" class="btn btn-armed fly-lua-btn" data-testid="fly-signin-submit">
+                  ${icons.check(15)}
+                  <span>${esc(tx("Continue"))}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      `;
     }
 
+    // Case 3: UID set, choosing or creating pilot profile (matching Lua `Choose pilot profile` screen!)
     const rosterRowsHtml =
       this.claimRows.length === 0
         ? `<div class="empty">${esc(
             this.claimSearchQuery
-              ? tx("No pilots match that filter.")
-              : tx("No pilot slots yet. Create and claim your callsign below.")
+              ? tx('No match for "{query}". Tap Add pilot.', { query: this.claimSearchQuery })
+              : tx("No unpaired pilots yet. Tap Add pilot to create your profile.")
           )}</div>`
         : `<div class="fly-list">
             ${this.claimRows
@@ -1500,12 +2443,21 @@ export class FlyApp {
                 return `
                   <div class="fly-list-row" data-testid="fly-claim-row-${r.slotIndex}">
                     <div class="fly-row-main">
-                      <span class="fly-row-title" data-callsign>${esc(r.callsign || `Pilot ${r.slotIndex}`)}</span>
+                      <span class="fly-pilot-color-dot" style="background:${esc(
+                        pilotSlotColor(r.slotIndex)
+                      )}"></span>
+                      <span class="fly-row-title" data-callsign>${esc(
+                        r.callsign || `Pilot ${r.slotIndex}`
+                      )}</span>
                       <span class="fly-row-meta">
                         ${chTag ? `<span class="badge mono">${esc(chTag)}</span>` : ""}
                         ${
                           r.hasElrsUid
-                            ? `<span class="fly-row-ico" title="${esc(tx("Paired to an ExpressLRS UID"))}" aria-label="${esc(tx("Paired to an ExpressLRS UID"))}">${icons.lock(13)}</span>`
+                            ? `<span class="fly-row-ico" title="${esc(
+                                tx("Paired to an ExpressLRS UID")
+                              )}" aria-label="${esc(tx("Paired to an ExpressLRS UID"))}">${icons.lock(
+                                13
+                              )}</span>`
                             : ""
                         }
                       </span>
@@ -1515,7 +2467,7 @@ export class FlyApp {
                       class="btn btn-sm"
                       data-fly-claim-slot="${r.slotIndex}"
                       data-testid="fly-claim-btn-${r.slotIndex}"
-                    >${esc(tx("Claim"))}</button>
+                    >${esc(tx("Pair"))}</button>
                   </div>
                 `;
               })
@@ -1525,95 +2477,113 @@ export class FlyApp {
     const hasPages = this.claimTotal > 8;
     const paginationHtml = hasPages
       ? `<div class="fly-pager">
-          <button type="button" class="btn btn-sm" data-fly-claim-page="prev" ${this.claimPageStart <= 0 ? "disabled" : ""}>${esc(tx("Previous"))}</button>
-          <span class="mono fly-pager-info">${this.claimPageStart + 1}-${Math.min(this.claimTotal, this.claimPageStart + this.claimRows.length)} / ${this.claimTotal}</span>
-          <button type="button" class="btn btn-sm" data-fly-claim-page="next" ${this.claimPageStart + 8 >= this.claimTotal ? "disabled" : ""}>${esc(tx("Next"))}</button>
+          <button type="button" class="btn btn-sm" data-fly-claim-page="prev" ${
+            this.claimPageStart <= 0 ? "disabled" : ""
+          }>${esc(tx("Previous"))}</button>
+          <span class="mono fly-pager-info">${this.claimPageStart + 1}-${Math.min(
+            this.claimTotal,
+            this.claimPageStart + this.claimRows.length
+          )} / ${this.claimTotal}</span>
+          <button type="button" class="btn btn-sm" data-fly-claim-page="next" ${
+            this.claimPageStart + 8 >= this.claimTotal ? "disabled" : ""
+          }>${esc(tx("Next"))}</button>
         </div>`
       : "";
 
     const bandOpts = [1, 2, 3, 4, 5, 6]
       .map(
         (b) =>
-          `<option value="${b}" ${this.createBand === b ? "selected" : ""}>${esc(BAND_NAMES[b])} (${esc(BAND_LETTERS[b])})</option>`
+          `<option value="${b}" ${this.createBand === b ? "selected" : ""}>${esc(
+            BAND_NAMES[b]
+          )} (${esc(BAND_LETTERS[b])})</option>`
       )
       .join("");
     const chOpts = [1, 2, 3, 4, 5, 6, 7, 8]
       .map((c) => {
         const mhz = bandChFrequencyMhz(this.createBand, c);
-        return `<option value="${c}" ${this.createCh === c ? "selected" : ""}>${esc(BAND_LETTERS[this.createBand])}${c}${mhz ? ` · ${mhz} MHz` : ""}</option>`;
+        return `<option value="${c}" ${this.createCh === c ? "selected" : ""}>${esc(
+          BAND_LETTERS[this.createBand]
+        )}${c}${mhz ? ` · ${mhz} MHz` : ""}</option>`;
       })
       .join("");
 
-    const createCardHtml = `
-      <section class="card fly-card" data-testid="fly-create-pilot-card">
-        <div class="rc-panel-header fly-panel-head">
-          <div class="fly-panel-title">
-            ${icons.pilot(14)}
-            <strong>${esc(tx("New to the roster?"))}</strong>
+    const createModalCardHtml = this.showCreateForm
+      ? `<section class="card fly-card" data-testid="fly-create-pilot-card">
+          <div class="rc-panel-header fly-panel-head">
+            <div class="fly-panel-title">
+              ${icons.user(14)}
+              <strong>${esc(tx("Create pilot profile"))}</strong>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost" data-fly-toggle-create>${esc(
+              tx("Cancel")
+            )}</button>
           </div>
-          <button type="button" class="btn btn-sm btn-ghost" data-fly-toggle-create data-testid="fly-toggle-create">
-            ${esc(this.showCreateForm ? tx("Hide") : tx("Add pilot"))}
-          </button>
-        </div>
-        ${
-          this.showCreateForm
-            ? `<form id="fly-create-pilot-form" class="fly-card-body">
-                <div class="field">
-                  <label for="fly-create-callsign">${esc(tx("Callsign"))}</label>
-                  <input
-                    id="fly-create-callsign"
-                    type="text"
-                    class="input"
-                    maxlength="16"
-                    data-testid="fly-create-callsign"
-                    placeholder="${esc(tx("Up to 16 characters"))}"
-                    value="${esc(this.createCallsign)}"
-                  />
-                </div>
-                ${
-                  this.opMode === "practice"
-                    ? `<div class="fly-grid-2">
-                        <div class="field">
-                          <label for="fly-create-band">${esc(tx("Band"))}</label>
-                          <select id="fly-create-band" class="input">${bandOpts}</select>
-                        </div>
-                        <div class="field">
-                          <label for="fly-create-ch">${esc(tx("Channel"))}</label>
-                          <select id="fly-create-ch" class="input">${chOpts}</select>
-                        </div>
-                      </div>`
-                    : ""
-                }
-                <div class="fly-actions-end">
-                  <button type="submit" class="btn btn-armed" data-testid="fly-create-submit">
-                    ${icons.plus(14)}
-                    <span>${esc(tx("Create & claim"))}</span>
-                  </button>
-                </div>
-              </form>`
-            : ""
-        }
-      </section>
-    `;
+          <form id="fly-create-pilot-form" class="fly-card-body">
+            <div class="field">
+              <label for="fly-create-callsign">${esc(tx("Callsign"))}</label>
+              <input
+                id="fly-create-callsign"
+                type="text"
+                class="input"
+                maxlength="16"
+                data-testid="fly-create-callsign"
+                placeholder="${esc(tx("Type your callsign"))}"
+                value="${esc(this.createCallsign)}"
+              />
+            </div>
+            ${
+              this.opMode === "practice"
+                ? `<div class="fly-grid-2">
+                    <div class="field">
+                      <label for="fly-create-band">${esc(tx("Band"))}</label>
+                      <select id="fly-create-band" class="input">${bandOpts}</select>
+                    </div>
+                    <div class="field">
+                      <label for="fly-create-ch">${esc(tx("Channel"))}</label>
+                      <select id="fly-create-ch" class="input">${chOpts}</select>
+                    </div>
+                  </div>`
+                : ""
+            }
+            <div class="fly-actions-end">
+              <button type="submit" class="btn btn-armed" data-testid="fly-create-submit">
+                ${icons.plus(14)}
+                <span>${esc(tx("Create pilot"))}</span>
+              </button>
+            </div>
+          </form>
+        </section>`
+      : "";
 
     return `
-      ${stepACard}
       <section class="card card-flush fly-card" data-testid="fly-claim-roster-card">
         <div class="rc-panel-header fly-panel-head">
           <div class="fly-panel-title">
-            ${icons.pilot(14)}
-            <strong>${esc(tx("Claim your callsign"))}</strong>
+            ${icons.user(14)}
+            <strong>${esc(
+              this.switchingPilot ? tx("Switch pilot") : tx("Select your pilot profile")
+            )}</strong>
             <span class="badge mono">${this.claimTotal}</span>
           </div>
+          ${
+            this.switchingPilot
+              ? `<button type="button" class="btn btn-sm btn-ghost" data-fly-cancel-switch>${esc(
+                  tx("Cancel")
+                )}</button>`
+              : `<button type="button" class="btn btn-sm btn-ghost" data-fly-switch-uid>${esc(
+                  tx("Change phrase")
+                )}</button>`
+          }
         </div>
         <form id="fly-claim-search-form" class="fly-filter-bar">
-          <div class="flasher-pass-wrap ai-key-pass-wrap ${this.claimSearchQuery ? "has-clear" : ""}">
+          <div class="flasher-pass-wrap ai-key-pass-wrap ${
+            this.claimSearchQuery ? "has-clear" : ""
+          }">
             <input
               id="fly-claim-search"
               type="text"
               class="input"
-              maxlength="16"
-              placeholder="${esc(tx("Filter callsigns"))}"
+              placeholder="${esc(tx("Search by callsign"))}"
               value="${esc(this.claimSearchQuery)}"
             />
             <div class="ai-key-inline-actions">
@@ -1621,240 +2591,527 @@ export class FlyApp {
                 type="button"
                 class="ai-key-inline-btn ai-key-clear-btn"
                 data-fly-claim-clear-search
-                title="${esc(tx("Clear filter"))}"
-                aria-label="${esc(tx("Clear filter"))}"
+                title="${esc(tx("Clear search"))}"
+                aria-label="${esc(tx("Clear search"))}"
                 ${this.claimSearchQuery ? "" : "hidden"}
-              >${icons.close(16)}</button>
+              >${icons.close(15)}</button>
             </div>
           </div>
-          <button type="submit" class="btn btn-sm">${esc(tx("Filter"))}</button>
+          <button
+            type="button"
+            class="btn btn-armed"
+            data-fly-toggle-create
+            data-testid="fly-toggle-create"
+          >
+            ${icons.plus(14)}
+            <span>${esc(tx("Add pilot"))}</span>
+          </button>
         </form>
         ${rosterRowsHtml}
         ${paginationHtml}
       </section>
-      ${createCardHtml}
-      ${this.renderSignInFooterBar()}
+      ${createModalCardHtml}
     `;
   }
 
-  private renderSignInFooterBar(): string {
-    const appTheme = getAppTheme();
-    return `
-      <div class="fly-footer-prefs">
-        ${renderCompactLanguagePillHtml("fly-signin-locale")}
-        <div class="sidebar-theme-toggler" role="group" aria-label="${esc(tx("Theme"))}">
-          <button
-            type="button"
-            class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}"
-            data-fly-set-theme="dark"
-            title="${esc(tx("Dark theme"))}"
-            aria-label="${esc(tx("Dark theme"))}"
-          >${icons.moon(14)}</button>
-          <button
-            type="button"
-            class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}"
-            data-fly-set-theme="light"
-            title="${esc(tx("Light theme"))}"
-            aria-label="${esc(tx("Light theme"))}"
-          >${icons.sun(14)}</button>
-        </div>
-      </div>
-    `;
-  }
+  private renderEventJoinConfirmScreen(): string {
+    const isRace = this.opMode === "race";
+    const callsign =
+      this.raceEventInfo?.myCallsign ||
+      this.pracEventInfo?.myCallsign ||
+      this.unifiedStatus?.myCallsign ||
+      tx("Pilot");
 
-  private renderPracticeScreen(): string {
-    const sessionName = this.pracEventInfo?.sessionName || tx("Practice session");
-    const isRunning = this.pracEventInfo ? this.pracEventInfo.running && !this.pracEventInfo.paused : Boolean(this.pracMyLaps?.sessionLive);
-    const isPaused = Boolean(this.pracEventInfo?.paused);
-    const statePill = isRunning
-      ? `<span class="badge badge-good">${esc(tx("Live"))}</span>`
-      : isPaused
-        ? `<span class="badge fly-pill-paused">${esc(tx("Paused"))}</span>`
-        : `<span class="badge">${esc(tx("Waiting"))}</span>`;
+    const hasEvent = isRace
+      ? Boolean(this.raceEventInfo?.hasRace ?? this.unifiedStatus?.hasActiveEvent)
+      : Boolean(this.pracEventInfo?.hasSession ?? this.unifiedStatus?.hasActiveEvent);
+    const isLive = isRace
+      ? Boolean(this.raceEventInfo?.raceLive)
+      : Boolean(this.pracEventInfo?.running);
+    const isPaused = isRace
+      ? Boolean(this.raceEventInfo?.racePaused)
+      : Boolean(this.pracEventInfo?.paused);
 
-    const navHtml = `
-      <div class="fly-nav-row">
-        <div class="segmented" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            class="${this.pracTab === "main" ? "is-active" : ""}"
-            data-fly-prac-tab="main"
-            data-testid="fly-prac-tab-main"
-          >${esc(tx("My practice"))}</button>
-          <button
-            type="button"
-            role="tab"
-            class="${this.pracTab === "history" ? "is-active" : ""}"
-            data-fly-prac-tab="history"
-            data-testid="fly-prac-tab-history"
-          >${esc(tx("History"))}</button>
-        </div>
-        ${statePill}
-      </div>
-    `;
+    const stripeColor = !hasEvent
+      ? "var(--text-3)"
+      : isLive
+        ? "var(--good)"
+        : isPaused
+          ? "#a5b4fc"
+          : "var(--accent)";
+    const statusBadge = !hasEvent
+      ? `<span class="badge">${esc(tx("No event"))}</span>`
+      : isLive
+        ? `<span class="badge badge-good">${esc(tx("Live"))}</span>`
+        : isPaused
+          ? `<span class="badge fly-pill-paused">${esc(tx("Paused"))}</span>`
+          : `<span class="badge">${esc(tx("Ready"))}</span>`;
 
-    if (this.pracTab === "history") {
-      return navHtml + this.renderPracticeHistoryTab();
-    }
-
-    const pm = this.pracMyLaps;
-    const chTag = pm ? formatBandCh(pm.myBand, pm.myCh) : "";
-    const mhz = pm ? bandChFrequencyMhz(pm.myBand, pm.myCh) : 0;
-    const chButtonLabel = chTag ? `${chTag}${mhz ? ` · ${mhz}` : ""}` : tx("Pick channel");
-
-    let rfPill = `<span class="badge">${esc(tx("In pits"))}</span>`;
-    if (pm?.onTrack) {
-      rfPill = `<span class="badge badge-good">${esc(tx("On track"))}</span>`;
-    } else if (pm?.isAirborne) {
-      rfPill = `<span class="badge badge-good">${esc(tx("Flying"))}</span>`;
-    } else if (pm?.coPilotArmed) {
-      rfPill = `<span class="badge fly-pill-paused">${esc(tx("Shared channel busy"))}</span>`;
-    } else if (pm?.myCh) {
-      rfPill = `<span class="badge fly-pill-info">${esc(pm.isShared ? tx("Shared channel") : tx("Channel claimed"))}</span>`;
-    }
-
-    const recentHtml =
-      pm && pm.recentValidLaps.length > 0
-        ? `<section class="card card-flush fly-card">
-            <div class="rc-panel-header fly-panel-head">
-              <div class="fly-panel-title">
-                ${icons.timer(14)}
-                <strong>${esc(tx("Recent laps"))}</strong>
-              </div>
-            </div>
-            <div class="fly-list">
-              ${pm.recentValidLaps
-                .map(
-                  (l) => `
-                  <div class="fly-list-row fly-lap-compact-row">
-                    <span class="mono fly-lap-num">#${l.lapNumber}</span>
-                    <span class="mono fly-lap-val">${esc(formatCentiseconds(l.lapCs))}</span>
-                  </div>
-                `
-                )
-                .join("")}
-            </div>
-          </section>`
-        : "";
-
-    const primaryActionHtml = !chTag
-      ? `<button type="button" class="btn btn-armed" data-fly-open-ch-picker data-testid="fly-pick-vtx-btn">
-          ${icons.signal(14)}
-          <span>${esc(tx("Pick VTX channel"))}</span>
-        </button>`
-      : `<button type="button" class="btn btn-armed" data-fly-toggle-airborne data-testid="fly-toggle-airborne">
-          ${pm?.isAirborne ? icons.pause(14) : icons.play(14)}
-          <span>${esc(pm?.isAirborne ? tx("Mark landed") : tx("Mark flying"))}</span>
-        </button>
-        <button type="button" class="btn" data-fly-toggle-pit data-testid="fly-toggle-pit">
-          ${esc(tx("Free channel"))}
-        </button>`;
+    const eventName = isRace
+      ? this.raceEventInfo?.eventName || tx("No active race")
+      : this.pracEventInfo?.sessionName || tx("No active practice");
+    const metaLine = !hasEvent
+      ? isRace
+        ? tx("Wait for the Race Director to start a race.")
+        : tx("Wait for the Practice Director to open a session.")
+      : isRace
+        ? tx("{stage} · {pilots} pilots · {heats} heats", {
+            stage:
+              this.raceEventInfo?.stageTitle ||
+              (this.raceEventInfo?.isOpenQual ? tx("Open Qualifier") : tx("Race")),
+            pilots: this.raceEventInfo?.pilotCount ?? 0,
+            heats: this.raceEventInfo?.totalHeats ?? 0,
+          })
+        : tx("{pilots} pilots · {laps} laps", {
+            pilots: this.pracEventInfo?.pilotCount ?? 0,
+            laps: this.pracEventInfo?.totalLaps ?? 0,
+          });
 
     return `
-      ${navHtml}
-      <section class="card fly-card" data-testid="fly-prac-main-card">
-        <div class="rc-panel-header fly-panel-head">
-          <div class="fly-panel-title">
-            ${icons.flag(14)}
-            <strong>${esc(sessionName)}</strong>
-          </div>
-          <button
-            type="button"
-            class="btn btn-sm ${chTag ? "mono" : ""}"
-            data-fly-open-ch-picker
-            data-testid="fly-ch-pill-btn"
-          >
-            ${icons.signal(13)}
-            <span>${esc(chButtonLabel)}</span>
-          </button>
-        </div>
+      <section class="card fly-card fly-hero-stripe-card" style="--stripe:${stripeColor}" data-testid="fly-join-event-card">
         <div class="fly-card-body">
-          <div class="fly-hero-readout">
-            <div class="fly-hero-top">
-              <span class="fly-hero-label">${esc(tx("Last lap"))}</span>
-              <div class="fly-hero-badges">
-                ${pm?.isNewPb ? `<span class="badge badge-good">${esc(tx("Personal best"))}</span>` : ""}
-                ${rfPill}
-              </div>
-            </div>
-            <div class="fly-hero-time mono" data-testid="fly-prac-last-lap">${esc(
-              formatCentiseconds(pm?.lastLapCs ?? 0)
-            )}</div>
+          <div class="fly-hero-kicker-row">
+            <span class="fly-hero-kicker">${esc(
+              isRace ? tx("Active race on server") : tx("Active practice on server")
+            )}</span>
+            ${statusBadge}
           </div>
-
-          <div class="stat-row fly-stat-grid">
-            <div class="stat">
-              <div class="stat-label">${esc(tx("Best"))}</div>
-              <div class="stat-value mono">${esc(formatCentiseconds(pm?.bestLapCs ?? 0))}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">${esc(tx("3-Consec"))}</div>
-              <div class="stat-value mono">${esc(formatCentiseconds(pm?.best3ConsecCs ?? 0))}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">${esc(tx("Valid laps"))}</div>
-              <div class="stat-value mono">${pm?.validLapCount ?? 0}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">${esc(tx("Average"))}</div>
-              <div class="stat-value mono">${esc(formatCentiseconds(pm?.avgLapCs ?? 0))}</div>
-            </div>
-          </div>
-
-          <div class="fly-actions-split">
-            ${primaryActionHtml}
+          <div class="fly-onboard-heading">${esc(eventName)}</div>
+          <div class="fly-muted-copy">${esc(metaLine)}</div>
+          <div class="fly-signed-as-line">
+            ${esc(tx("Signed in as {callsign}", { callsign }))}
           </div>
         </div>
       </section>
-      ${recentHtml}
+      <div class="fly-lua-action-bar">
+        <button
+          type="button"
+          class="btn btn-armed fly-lua-btn"
+          data-fly-join-event
+          data-testid="fly-join-event-btn"
+          ${hasEvent ? "" : "disabled"}
+        >
+          ${icons.check(15)}
+          <span>${esc(isRace ? tx("Join race") : tx("Join practice"))}</span>
+        </button>
+        <button type="button" class="btn fly-lua-btn-sec" data-fly-not-me>
+          <span>${esc(tx("Not me"))}</span>
+        </button>
+      </div>
+    `;
+  }
+
+  private renderPracticeMainTab(): string {
+    // Mirrors EdgeTX Lua `pp_color.lua` `tab == 1` (`My Practice`):
+    // 1. Hero box (left status bar, Last Lap + inline recent 3 laps on left, Channel + MHz + track state on right)
+    // 2. 3-column stat row (`Personal best`, `Best 3-consec`, `Avg lap`)
+    // 3. 2 side-by-side primary buttons (`Sync VTX (R4)` + `Release R4`, or `Sync VTX` disabled + `Pick channel`)
+    const pm = this.pracMyLaps;
+    const chTag = pm ? formatBandCh(pm.myBand, pm.myCh) : "";
+    const mhz = pm ? bandChFrequencyMhz(pm.myBand, pm.myCh) : 0;
+    const collisionNow = Boolean(pm?.isAirborne && pm?.coPilotArmed);
+
+    let stripeColor = "var(--border-strong)";
+    let trackLine = tx("In pits (muted)");
+    let trackToneCls = "is-muted";
+    if (collisionNow) {
+      stripeColor = "var(--warn)";
+      trackLine = tx("Co-pilot in air");
+      trackToneCls = "is-warn";
+    } else if (pm?.isAirborne && chTag) {
+      stripeColor = "var(--good)";
+      trackLine = tx("Armed · tracking you");
+      trackToneCls = "is-good";
+    } else if (pm?.coPilotArmed) {
+      stripeColor = "#a5b4fc";
+      trackLine = tx("Shared · co-pilot flying");
+      trackToneCls = "is-paused";
+    } else if (chTag && pm?.isShared) {
+      stripeColor = "var(--text-2)";
+      trackLine = tx("Shared · ready to fly");
+      trackToneCls = "";
+    } else if (chTag) {
+      stripeColor = "var(--good)";
+      trackLine = tx("On track");
+      trackToneCls = "is-good";
+    }
+
+    const lapsCount = pm?.validLapCount ?? pm?.lapsCompleted ?? 0;
+    const lastLapHeader =
+      lapsCount > 0
+        ? `${tx("Last lap")} · ${tx("{count} laps", { count: lapsCount })}`
+        : `${tx("Last lap")} · --`;
+
+    const recentInlineHtml =
+      pm && pm.recentValidLaps.length > 0
+        ? `<div class="fly-inline-recent">
+            ${pm.recentValidLaps
+              .slice(0, 3)
+              .map((l) => {
+                const isPb = pm.bestLapCs > 0 && l.lapCs === pm.bestLapCs;
+                return `
+                  <span class="fly-inline-lap mono">
+                    <span class="fly-inline-lap-lbl ${isPb ? "is-pb" : ""}">L${l.lapNumber}</span>
+                    <span>${esc(formatLuaCs(l.lapCs))}</span>
+                  </span>
+                `;
+              })
+              .join("")}
+          </div>`
+        : "";
+
+    const actionButtonsHtml = chTag
+      ? `
+        <button
+          type="button"
+          class="btn btn-armed fly-lua-btn"
+          data-fly-sync-vtx
+          data-testid="fly-prac-sync-vtx"
+        >
+          ${icons.radioWaves(15)}
+          <span>${esc(tx("Sync VTX ({channel})", { channel: chTag }))}</span>
+        </button>
+        <button
+          type="button"
+          class="btn fly-lua-btn"
+          data-fly-toggle-pit
+          data-testid="fly-toggle-pit"
+        >
+          <span>${esc(tx("Release {channel}", { channel: chTag }))}</span>
+        </button>
+      `
+      : `
+        <button type="button" class="btn fly-lua-btn" disabled>
+          <span>${esc(tx("Sync VTX"))}</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-armed fly-lua-btn"
+          data-fly-open-channels
+          data-testid="fly-pick-vtx-btn"
+        >
+          ${icons.plus(15)}
+          <span>${esc(tx("Pick channel"))}</span>
+        </button>
+      `;
+
+    const sharedPhoneArmHtml =
+      chTag && pm?.isShared
+        ? `
+        <section class="card fly-card">
+          <div class="fly-card-body fly-shared-arm-bar">
+            <div>
+              <div class="fly-pref-title">${esc(tx("Shared channel lap tracking"))}</div>
+              <div class="fly-pref-sub">${esc(
+                tx("Flying without an ELRS radio link? Claim active flight while airborne.")
+              )}</div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-sm ${pm.isAirborne ? "btn-armed" : ""}"
+              data-fly-toggle-airborne
+              data-testid="fly-toggle-airborne"
+            >
+              ${pm.isAirborne ? icons.pause(13) : ""}
+              <span>${esc(pm.isAirborne ? tx("Mark landed") : tx("Mark flying"))}</span>
+            </button>
+          </div>
+        </section>
+      `
+        : "";
+
+    return `
+      <section
+        class="card fly-card fly-hero-stripe-card ${collisionNow ? "is-hazard" : ""}"
+        style="--stripe:${stripeColor}"
+        data-testid="fly-prac-main-card"
+      >
+        <div class="fly-card-body fly-prac-hero-grid">
+          <div class="fly-prac-hero-left">
+            <div class="fly-hero-label">${esc(lastLapHeader)}</div>
+            <div class="fly-hero-time mono" data-testid="fly-prac-last-lap">${esc(
+              formatLuaCs(pm?.lastLapCs ?? 0)
+            )}</div>
+            ${recentInlineHtml}
+          </div>
+          <div class="fly-prac-hero-right">
+            <div class="fly-vtx-readout mono">
+              <span>${esc(chTag || "--")}</span>
+              ${mhz ? `<span class="fly-vtx-mhz">${mhz}</span>` : ""}
+            </div>
+            <div class="fly-track-state ${trackToneCls}">${esc(trackLine)}</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="stat-row fly-stat-grid-3">
+        <div class="stat">
+          <div class="stat-label">${esc(tx("Personal best"))}</div>
+          <div class="stat-value mono">${esc(formatLuaCs(pm?.bestLapCs ?? 0))}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">${esc(tx("Best 3-consec"))}</div>
+          <div class="stat-value mono">${esc(formatLuaCs(pm?.best3ConsecCs ?? 0))}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">${esc(tx("Avg lap"))}</div>
+          <div class="stat-value mono">${esc(formatLuaCs(pm?.avgLapCs ?? 0))}</div>
+        </div>
+      </div>
+
+      <div class="fly-lua-action-bar">
+        ${actionButtonsHtml}
+      </div>
+
+      ${sharedPhoneArmHtml}
+    `;
+  }
+
+  private renderPracticeChannelsTab(): string {
+    // Mirrors EdgeTX Lua `pp_color.lua` `tab == 2` (`Channels`):
+    // Band switcher + 8-card hero grid (`R1..R8`) with big channel code & occupant/status subtitle!
+    const b = this.pracViewBand;
+    const ownerNames = this.pracChOwnerNames[b] || [];
+    const cells =
+      this.pracChannels && this.pracChannels.viewBand === b ? this.pracChannels.cells : [];
+
+    const bandTabsHtml = [1, 2, 3, 4, 5, 6]
+      .map(
+        (bandIdx) => `
+        <button
+          type="button"
+          class="${b === bandIdx ? "is-active" : ""}"
+          data-fly-picker-band="${bandIdx}"
+        >${esc(BAND_LETTERS[bandIdx])}</button>
+      `
+      )
+      .join("");
+
+    const cardsHtml = [1, 2, 3, 4, 5, 6, 7, 8]
+      .map((ch) => {
+        const mhz = bandChFrequencyMhz(b, ch);
+        const code = `${BAND_LETTERS[b]}${ch}`;
+        if (!mhz) {
+          return `
+            <div class="fly-ch-card is-disabled" aria-disabled="true">
+              <div class="fly-ch-card-code mono">${esc(code)}</div>
+              <div class="fly-ch-card-sub">--</div>
+            </div>
+          `;
+        }
+        const cell = cells[ch - 1];
+        const state = cell?.state ?? "open";
+        const owner = ownerNames[ch - 1] || cell?.whoShort || "";
+        const packed = packBandChByte(b, ch);
+
+        let cardCls = "is-open";
+        let subText = "--";
+        let actionKind = "claim";
+        let liveDotHtml = "";
+
+        if (cell?.otherArmed) {
+          cardCls = "is-in-air";
+          subText = owner || tx("In air");
+          actionKind = state === "mine" || state === "shared_mine" ? "release" : "share";
+          liveDotHtml = `<span class="dot is-live" style="--c:var(--warn)"></span>`;
+        } else if (state === "mine") {
+          cardCls = "is-mine";
+          subText = cell?.meArmed ? tx("Flying") : tx("Release");
+          actionKind = "release";
+          liveDotHtml = `<span class="dot is-live" style="--c:var(--good)"></span>`;
+        } else if (state === "shared_mine") {
+          cardCls = "is-mine";
+          subText = cell?.meArmed
+            ? tx("Flying")
+            : owner
+              ? `+ ${owner}`
+              : tx("Shared");
+          actionKind = "release";
+          liveDotHtml = `<span class="dot is-live" style="--c:var(--good)"></span>`;
+        } else if (state === "taken" || state === "crowded") {
+          cardCls = "is-occupied";
+          subText = owner || tx("In use");
+          actionKind = "share";
+        }
+
+        return `
+          <button
+            type="button"
+            class="fly-ch-card ${cardCls}"
+            data-fly-claim-bandch="${packed}"
+            data-ch-action="${actionKind}"
+            data-ch-label="${esc(code)}"
+            data-ch-owner="${esc(owner)}"
+            data-testid="fly-pick-ch-${esc(code)}"
+          >
+            <div class="fly-ch-card-top">
+              <span class="fly-ch-card-mhz mono">${mhz}</span>
+              ${liveDotHtml}
+            </div>
+            <div class="fly-ch-card-code mono">${esc(code)}</div>
+            <div class="fly-ch-card-sub" ${
+              owner && subText.includes(owner) ? "data-callsign" : ""
+            }>${esc(subText)}</div>
+          </button>
+        `;
+      })
+      .join("");
+
+    return `
+      <section class="card fly-card" data-testid="fly-prac-channels-card">
+        <div class="rc-panel-header fly-panel-head">
+          <div class="fly-panel-title">
+            ${icons.radioWaves(14)}
+            <strong>${esc(BAND_NAMES[b])}</strong>
+            <span class="fly-panel-sub mono">${esc(bandRangeMhz(b))}</span>
+          </div>
+        </div>
+        <div class="fly-picker-band-bar">
+          <div class="segmented" role="tablist" aria-label="${esc(tx("VTX band"))}">${bandTabsHtml}</div>
+        </div>
+        <div class="fly-card-body fly-channels-body">
+          <p class="fly-channels-hint">${esc(
+            tx("Pick an open channel, share occupied, or tap yours to release.")
+          )}</p>
+          <div class="fly-ch-grid">
+            ${cardsHtml}
+          </div>
+        </div>
+      </section>
     `;
   }
 
   private renderPracticeHistoryTab(): string {
-    const lapsHtml =
-      this.pracHistRows.length === 0
-        ? `<div class="empty">${esc(tx("No laps recorded for your slot in this session yet."))}</div>`
-        : `<div class="fly-list">
-            ${this.pracHistRows
-              .map(
-                (lap) => `
-                <div class="fly-list-row ${lap.invalidated ? "is-scratched" : ""}" data-testid="fly-hist-lap-${lap.lapNumber}">
-                  <div class="fly-row-main">
-                    <span class="mono fly-lap-num">#${lap.lapNumber}</span>
-                    <span class="mono fly-lap-val ${lap.invalidated ? "is-struck" : ""}">${esc(
-                      formatCentiseconds(lap.lapCs)
-                    )}</span>
-                    ${lap.isPb && !lap.invalidated ? `<span class="badge badge-good">${esc(tx("PB"))}</span>` : ""}
-                    ${lap.invalidated ? `<span class="badge badge-warn">${esc(tx("Scratched"))}</span>` : ""}
-                  </div>
-                  <div class="fly-row-actions">
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      data-fly-scratch-lap="${lap.lapIdLo16}"
-                    >${esc(lap.invalidated ? tx("Restore") : tx("Scratch"))}</button>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-icon btn-ghost"
-                      data-fly-delete-lap="${lap.lapIdLo16}"
-                      data-lap-num="${lap.lapNumber}"
-                      title="${esc(tx("Delete lap"))}"
-                      aria-label="${esc(tx("Delete lap"))}"
-                    >${icons.trash(16)}</button>
-                  </div>
-                </div>
-              `
+    // Mirrors EdgeTX Lua `ui_laps.lua` (`Laps`):
+    // Header pills (`Top` / `Clear all`, `Best 13.45s`), tabular `Lap | S1..S4 or Delta | Time`, PB highlight, zigzag `Break` divider!
+    const bestCs = this.pracHistPbCs || this.pracMyLaps?.bestLapCs || 0;
+    const hasTop = this.pracHistBase > 0 && this.pracHistTotal > 0;
+    const hasClear = !hasTop && this.pracHistTotal > 0;
+    const hasBest = this.pracHistPbLapIdx < 4095 && this.pracHistTotal > 0 && bestCs > 0;
+    const nSec = Math.min(4, this.pracHistSectorCount);
+
+    let tableHtml = "";
+    if (this.pracHistRows.length === 0) {
+      tableHtml = `<div class="empty">${esc(tx("No laps recorded yet."))}</div>`;
+    } else {
+      const secHeaders =
+        nSec > 0
+          ? Array.from(
+              { length: nSec },
+              (_, idx) => `<span class="fly-laps-col-sec mono">S${idx + 1}</span>`
+            ).join("")
+          : `<span class="fly-laps-col-delta">${esc(tx("Delta"))}</span>`;
+
+      const rowsHtml = this.pracHistRows
+        .map((lap, idx) => {
+          const absIdx = this.pracHistBase + idx;
+          const sp = this.pracHistSplits[absIdx];
+          const isPbRow = lap.isPb && !lap.invalidated;
+
+          let midCellsHtml = "";
+          if (nSec > 0) {
+            for (let si = 0; si < nSec; si++) {
+              const sObj = sp?.sectors[si];
+              const badgeCls =
+                lap.invalidated || !sObj || sObj.cs <= 0
+                  ? "is-muted"
+                  : sObj.badge === 2
+                    ? "is-overall-best"
+                    : sObj.badge === 1
+                      ? "is-pb"
+                      : "";
+              midCellsHtml += `<span class="fly-laps-col-sec mono ${badgeCls}">${esc(
+                sObj && sObj.cs > 0 ? formatSplitNoUnit(sObj.cs) : "--"
+              )}</span>`;
+            }
+          } else {
+            let deltaTxt = "--";
+            let deltaCls = "is-muted";
+            if (isPbRow) {
+              deltaTxt = "PB";
+              deltaCls = "is-pb";
+            } else if (!lap.invalidated && bestCs > 0 && lap.lapCs > 0) {
+              const diff = (lap.lapCs - bestCs) / 100;
+              deltaTxt = diff <= 0.005 ? "PB" : `+${diff.toFixed(2)}s`;
+              deltaCls = diff <= 0.005 ? "is-pb" : "";
+            }
+            midCellsHtml = `<span class="fly-laps-col-delta mono ${deltaCls}">${esc(
+              deltaTxt
+            )}</span>`;
+          }
+
+          const breakSec = sp?.breakSec ?? 0;
+          const hasBreakBelow =
+            breakSec > 0 && absIdx + 1 < this.pracHistTotal && idx < this.pracHistRows.length - 1;
+          const breakHtml = hasBreakBelow
+            ? renderZigzagDividerHtml(
+                tx("Break {duration}", { duration: formatBreakDuration(breakSec) })
               )
-              .join("")}
-          </div>`;
+            : "";
+
+          return `
+            <div
+              class="fly-laps-row ${isPbRow ? "is-pb-row" : ""} ${
+                lap.invalidated ? "is-scratched" : ""
+              }"
+              data-testid="fly-hist-lap-${lap.lapNumber}"
+            >
+              <div class="fly-laps-col-num">
+                <span class="mono">${lap.lapNumber}</span>
+                ${isPbRow ? `<span class="badge badge-good fly-pb-tag">PB</span>` : ""}
+              </div>
+              ${midCellsHtml}
+              <div class="fly-laps-col-time mono ${lap.invalidated ? "is-struck" : ""}">${esc(
+                formatLuaCs(lap.lapCs)
+              )}</div>
+              <div class="fly-laps-col-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost fly-lap-scratch-btn"
+                  data-fly-scratch-lap="${lap.lapIdLo16}"
+                  title="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
+                >${esc(lap.invalidated ? tx("Restore") : tx("Scratch"))}</button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-icon btn-ghost"
+                  data-fly-delete-lap="${lap.lapIdLo16}"
+                  data-lap-num="${lap.lapNumber}"
+                  title="${esc(tx("Delete lap"))}"
+                  aria-label="${esc(tx("Delete lap"))}"
+                >${icons.trash(16)}</button>
+              </div>
+            </div>
+            ${breakHtml}
+          `;
+        })
+        .join("");
+
+      tableHtml = `
+        <div class="fly-laps-table">
+          <div class="fly-laps-thead">
+            <span class="fly-laps-col-num">${esc(tx("Lap"))}</span>
+            ${secHeaders}
+            <span class="fly-laps-col-time">${esc(tx("Time"))}</span>
+            <span class="fly-laps-col-actions"></span>
+          </div>
+          ${rowsHtml}
+        </div>
+      `;
+    }
 
     const pagerHtml =
       this.pracHistTotal > 8
         ? `<div class="fly-pager">
-            <button type="button" class="btn btn-sm" data-fly-hist-page="prev" ${this.pracHistBase <= 0 ? "disabled" : ""}>${esc(tx("Newer"))}</button>
-            <span class="mono fly-pager-info">${this.pracHistBase + 1}-${Math.min(this.pracHistTotal, this.pracHistBase + this.pracHistRows.length)} / ${this.pracHistTotal}</span>
-            <button type="button" class="btn btn-sm" data-fly-hist-page="next" ${this.pracHistBase + 8 >= this.pracHistTotal ? "disabled" : ""}>${esc(tx("Older"))}</button>
+            <button type="button" class="btn btn-sm" data-fly-hist-page="prev" ${
+              this.pracHistBase <= 0 ? "disabled" : ""
+            }>${esc(tx("Newer"))}</button>
+            <span class="mono fly-pager-info">${this.pracHistBase + 1}-${Math.min(
+              this.pracHistTotal,
+              this.pracHistBase + this.pracHistRows.length
+            )} / ${this.pracHistTotal}</span>
+            <button type="button" class="btn btn-sm" data-fly-hist-page="next" ${
+              this.pracHistBase + 8 >= this.pracHistTotal ? "disabled" : ""
+            }>${esc(tx("Older"))}</button>
           </div>`
         : "";
 
@@ -1876,7 +3133,7 @@ export class FlyApp {
                       <span class="mono fly-lap-num">#${idx + 1}</span>
                       <span class="fly-row-title" data-callsign>${esc(l.callsign)}</span>
                     </div>
-                    <span class="mono fly-lap-val">${esc(formatCentiseconds(l.bestLapCs))}</span>
+                    <span class="mono fly-lap-val">${esc(formatLuaCs(l.bestLapCs))}</span>
                   </div>
                 `
                 )
@@ -1889,174 +3146,70 @@ export class FlyApp {
       <section class="card card-flush fly-card" data-testid="fly-prac-hist-card">
         <div class="rc-panel-header fly-panel-head">
           <div class="fly-panel-title">
-            ${icons.history(14)}
-            <strong>${esc(tx("My laps"))}</strong>
-            <span class="badge mono">${this.pracHistTotal}</span>
+            ${icons.listOrdered(14)}
+            <strong>${esc(tx("Laps"))}</strong>
           </div>
-          ${
-            this.pracHistTotal > 0
-              ? `<button type="button" class="btn btn-sm btn-ghost" data-fly-clear-own-laps>${esc(tx("Clear all"))}</button>`
-              : ""
-          }
+          <div class="fly-head-pills">
+            ${
+              hasBest
+                ? `<button type="button" class="btn btn-sm fly-best-pill mono" data-fly-hist-best>${esc(
+                    tx("Best {time}", { time: formatLuaCs(bestCs) })
+                  )}</button>`
+                : ""
+            }
+            ${
+              hasTop
+                ? `<button type="button" class="btn btn-sm" data-fly-hist-top>${esc(
+                    tx("Top")
+                  )}</button>`
+                : hasClear
+                  ? `<button type="button" class="btn btn-sm btn-ghost" data-fly-clear-own-laps>${esc(
+                      tx("Clear all")
+                    )}</button>`
+                  : ""
+            }
+          </div>
         </div>
-        ${lapsHtml}
+        ${tableHtml}
         ${pagerHtml}
       </section>
       ${leadersHtml}
     `;
   }
 
-  private renderRaceScreen(): string {
-    const eventTitle = this.raceEventInfo?.eventName || tx("Race event");
-    const stageSub = this.raceEventInfo?.stageTitle || "";
+  private renderRaceMainTab(): string {
+    // Mirrors EdgeTX Lua `rp_color.lua` `tab == 1` (`My Race`) two-mode HUD:
+    // Mode A (`inFlight || isCount`): Live Race / Countdown HUD + `Lap | Fastest lap | Best 3-consec` + status banner
+    // Mode B (Staging / Review / Waiting): Hero Assignment Card with VTX tile + `Overall rank | Best 3-consec / Heat pos | Fastest lap` + 2 Lua action buttons
     const rm = this.raceMain;
+    const eventTitle = this.raceEventInfo?.eventName || "";
+    const chTag = (rm && formatBandCh(rm.myBand, rm.myCh)) || "--";
+    const isOpenQual = this.isOpenQualRace();
 
-    let phasePill = `<span class="badge">${esc(tx("Standby"))}</span>`;
-    if (rm?.heatLive) {
-      phasePill = `<span class="badge badge-good">${esc(tx("Heat live"))}</span>`;
-    } else if (rm?.heatCountdown) {
-      phasePill = `<span class="badge badge-good">${esc(tx("Starting"))}</span>`;
-    } else if (rm?.heatInReview) {
-      phasePill = `<span class="badge fly-pill-info">${esc(tx("In review"))}</span>`;
-    } else if (this.raceEventInfo?.racePaused) {
-      phasePill = `<span class="badge fly-pill-paused">${esc(tx("Paused"))}</span>`;
-    }
+    const isReview = Boolean(rm?.hasNextHeat && rm.heatsAway === 0 && rm.heatInReview);
+    const isDone = Boolean(rm?.hasNextHeat && rm.heatsAway === 0 && rm.heatConfirmed);
+    const isCount = Boolean(
+      rm?.hasNextHeat &&
+        rm.heatsAway === 0 &&
+        rm.heatCountdown &&
+        !isReview &&
+        !isDone &&
+        !rm.pilotFinished
+    );
+    const inFlight = Boolean(
+      rm?.heatLive &&
+        rm.hasNextHeat &&
+        rm.heatsAway === 0 &&
+        !rm.pilotFinished &&
+        !isReview &&
+        !isDone
+    );
+    const isUpNow = Boolean(
+      rm?.hasNextHeat && rm.heatsAway === 0 && !isReview && !isDone && !rm.pilotFinished
+    );
+    const isUpNext = Boolean(rm?.hasNextHeat && rm.heatsAway === 1);
 
-    const navHtml = `
-      <div class="fly-nav-row">
-        <div class="segmented" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            class="${this.raceTab === "main" ? "is-active" : ""}"
-            data-fly-race-tab="main"
-            data-testid="fly-race-tab-main"
-          >${esc(tx("My race"))}</button>
-          <button
-            type="button"
-            role="tab"
-            class="${this.raceTab === "queue" ? "is-active" : ""}"
-            data-fly-race-tab="queue"
-            data-testid="fly-race-tab-queue"
-          >${esc(tx("Queue"))}</button>
-          <button
-            type="button"
-            role="tab"
-            class="${this.raceTab === "standings" ? "is-active" : ""}"
-            data-fly-race-tab="standings"
-            data-testid="fly-race-tab-standings"
-          >${esc(tx("Standings"))}</button>
-        </div>
-        ${phasePill}
-      </div>
-    `;
-
-    if (this.raceTab === "queue") {
-      return navHtml + this.renderRaceQueueTab();
-    }
-    if (this.raceTab === "standings") {
-      return navHtml + this.renderRaceStandingsTab();
-    }
-
-    let alertBannerHtml = "";
-    if (rm?.emergencyStopped || rm?.alertType === RADIO_ALERT_ESTOP) {
-      alertBannerHtml = `
-        <div class="fly-notice-banner is-hazard" role="alert" data-testid="fly-estop-banner">
-          <span class="dot is-live" style="--c:var(--warn)"></span>
-          <div>
-            <strong>${esc(tx("Emergency stop"))}</strong>
-            <span>${esc(tx("Land and disarm immediately."))}</span>
-          </div>
-        </div>
-      `;
-    } else if (rm?.alertType === RADIO_ALERT_UP_NOW || (rm?.hasNextHeat && rm.heatsAway === 0 && !rm.heatLive)) {
-      alertBannerHtml = `
-        <div class="fly-notice-banner is-live" role="status">
-          <span class="dot is-live" style="--c:var(--good)"></span>
-          <div>
-            <strong>${esc(tx("Up now"))}</strong>
-            <span>${esc(
-              tx("Report to the start line for {heat}.", { heat: rm?.heatLabel || tx("your heat") })
-            )}</span>
-          </div>
-        </div>
-      `;
-    } else if (rm?.alertType === RADIO_ALERT_ON_DECK || (rm?.hasNextHeat && rm.heatsAway === 1)) {
-      alertBannerHtml = `
-        <div class="fly-notice-banner" role="status">
-          <span class="dot" style="--c:var(--accent)"></span>
-          <div>
-            <strong>${esc(tx("On deck"))}</strong>
-            <span>${esc(
-              tx("You fly next in {heat}.", { heat: rm?.heatLabel || tx("the next heat") })
-            )}</span>
-          </div>
-        </div>
-      `;
-    } else if (rm?.alertType === RADIO_ALERT_VTX_PUSH && rm.myCh > 0) {
-      alertBannerHtml = `
-        <div class="fly-notice-banner" role="status">
-          <span class="dot" style="--c:var(--accent)"></span>
-          <div>
-            <strong>${esc(tx("VTX channel assigned"))}</strong>
-            <span>${esc(
-              tx("Set your video transmitter to {channel}.", {
-                channel: formatBandCh(rm.myBand, rm.myCh),
-              })
-            )}</span>
-          </div>
-        </div>
-      `;
-    }
-
-    const chTag = rm ? formatBandCh(rm.myBand, rm.myCh) : "";
-    const freqMhz = rm?.myFreqMhz || (rm ? bandChFrequencyMhz(rm.myBand, rm.myCh) : 0);
-    const showClock = Boolean(rm && (rm.heatLive || rm.heatCountdown || rm.clockRemainingSec > 0));
-    const heatTitle = rm?.heatLabel || (rm?.isOpenQual ? tx("Not in queue") : tx("Awaiting heat"));
-
-    const posValue =
-      rm && rm.heatPosition > 0 && rm.heatPilotCount > 0
-        ? `P${rm.heatPosition} / ${rm.heatPilotCount}`
-        : rm && rm.hasNextHeat && rm.heatsAway < 255
-          ? rm.heatsAway === 0
-            ? tx("Current")
-            : `+${rm.heatsAway}`
-          : "—";
-
-    const rankValue =
-      rm && rm.rank > 0 && rm.standingsCount > 0 ? `#${rm.rank} / ${rm.standingsCount}` : "—";
-
-    let actionsHtml = "";
-    if (rm?.hasNextHeat && !rm.heatLive) {
-      actionsHtml = `
-        <button
-          type="button"
-          class="btn btn-armed"
-          data-fly-toggle-ready
-          data-testid="fly-race-ready-btn"
-        >
-          ${icons.check(14)}
-          <span>${esc(rm.isReady ? tx("Ready confirmed") : tx("Mark ready"))}</span>
-        </button>
-        ${
-          chTag
-            ? `<button type="button" class="btn" data-fly-sync-vtx>${esc(tx("Sync VTX"))}</button>`
-            : ""
-        }
-      `;
-    } else if (rm?.isOpenQual && !rm.holdsUpcomingSeat && !rm.heatLive) {
-      actionsHtml = `
-        <button
-          type="button"
-          class="btn btn-armed"
-          data-fly-toggle-ready
-          data-testid="fly-race-join-btn"
-        >
-          ${icons.plus(14)}
-          <span>${esc(tx("Join next open heat"))}</span>
-        </button>
-      `;
-    }
+    const dispHeat = formatHeatDisplayLabel(rm?.heatLabel || "", isOpenQual);
 
     const lineupHtml =
       this.raceHeatSeats.length > 0
@@ -2065,13 +3218,14 @@ export class FlyApp {
               <div class="fly-panel-title">
                 ${icons.pilot(14)}
                 <strong>${esc(tx("Heat lineup"))}</strong>
-                ${rm?.heatLabel ? `<span class="badge mono">${esc(rm.heatLabel)}</span>` : ""}
+                ${dispHeat !== "--" ? `<span class="badge mono">${esc(dispHeat)}</span>` : ""}
               </div>
+              ${eventTitle ? `<span class="fly-panel-sub">${esc(eventTitle)}</span>` : ""}
             </div>
             <div class="fly-list">
               ${this.raceHeatSeats
-                .map((seat) => {
-                  const sTag = formatBandCh(seat.band, seat.ch);
+                .map((seat, idx) => {
+                  const sTag = formatBandCh(seat.band, seat.ch) || `S${idx + 1}`;
                   const sMhz = bandChFrequencyMhz(seat.band, seat.ch);
                   const label =
                     seat.state === "occupied"
@@ -2085,7 +3239,9 @@ export class FlyApp {
                     <div class="fly-list-row ${seat.isMe ? "is-me-row" : ""}">
                       <div class="fly-row-main">
                         <span class="badge mono">${esc(sTag)}${sMhz ? ` · ${sMhz}` : ""}</span>
-                        <span class="fly-row-title ${seat.state !== "occupied" ? "is-muted" : ""}" ${seat.state === "occupied" ? "data-callsign" : ""}>${esc(label)}</span>
+                        <span class="fly-row-title ${
+                          seat.state !== "occupied" ? "is-muted" : ""
+                        }" ${seat.state === "occupied" ? "data-callsign" : ""}>${esc(label)}</span>
                       </div>
                       ${seat.isMe ? `<span class="badge badge-good">${esc(tx("You"))}</span>` : ""}
                     </div>
@@ -2096,423 +3252,736 @@ export class FlyApp {
           </section>`
         : "";
 
-    return `
-      ${navHtml}
-      ${alertBannerHtml}
-      <section class="card fly-card" data-testid="fly-race-main-card">
-        <div class="rc-panel-header fly-panel-head">
-          <div class="fly-panel-title">
-            ${icons.checkered(14)}
-            <strong>${esc(eventTitle)}</strong>
-            ${stageSub ? `<span class="fly-panel-sub">${esc(stageSub)}</span>` : ""}
-          </div>
-          ${
-            chTag
-              ? `<span class="badge mono">${esc(chTag)}${freqMhz ? ` · ${freqMhz}` : ""}</span>`
-              : ""
-          }
-        </div>
-        <div class="fly-card-body">
-          <div class="fly-hero-readout">
-            <div class="fly-hero-top">
-              <span class="fly-hero-label">${esc(heatTitle)}</span>
-              <div class="fly-hero-badges">
-                ${rm?.isReady ? `<span class="badge badge-good">${esc(tx("Ready"))}</span>` : ""}
-                ${rm?.wonHoleshot ? `<span class="badge fly-pill-info">${esc(tx("Holeshot"))}</span>` : ""}
-              </div>
-            </div>
-            <div class="fly-hero-split">
+    if (inFlight || isCount) {
+      const stripe = isCount ? "var(--accent)" : "var(--good)";
+      const topLbl = `${isCount ? tx("Starting soon") : tx("Heat live")} · ${dispHeat}`;
+      const bigReadout =
+        rm && rm.lapsCompleted > 0 && rm.lastLapCs > 0
+          ? formatLuaCs(rm.lastLapCs)
+          : isCount
+            ? rm && rm.clockRemainingSec > 0
+              ? tx("In {sec}s", { sec: rm.clockRemainingSec })
+              : tx("Get ready")
+            : tx("Go");
+      const posStr =
+        rm && rm.heatPosition > 0
+          ? `P${rm.heatPosition}/${Math.max(rm.heatPosition, rm.heatPilotCount || 0)}`
+          : rm && rm.rank > 0
+            ? `#${rm.rank}/${rm.standingsCount}`
+            : chTag;
+      const ovrPart =
+        rm && rm.rank > 0 ? `#${rm.rank}/${rm.standingsCount}` : `VTX ${chTag}`;
+      const clkPart =
+        rm && rm.clockRemainingSec > 0
+          ? isCount
+            ? `${ovrPart} · T-${rm.clockRemainingSec}s`
+            : `${ovrPart} · ${formatCountdownClock(rm.clockRemainingSec)}`
+          : ovrPart;
+      const lapProgress =
+        rm && rm.targetLaps > 0
+          ? `${rm.lapsCompleted} / ${rm.targetLaps}`
+          : String(rm?.lapsCompleted ?? 0);
+
+      return `
+        <section
+          class="card fly-card fly-hero-stripe-card"
+          style="--stripe:${stripe}"
+          data-testid="fly-race-main-card"
+        >
+          <div class="fly-card-body fly-prac-hero-grid">
+            <div class="fly-prac-hero-left">
+              <div class="fly-hero-label">${esc(topLbl)}</div>
               <div class="fly-hero-time mono" data-testid="fly-race-last-lap">${esc(
-                formatCentiseconds(rm?.lastLapCs ?? 0)
+                bigReadout
               )}</div>
-              ${
-                showClock
-                  ? `<div class="fly-clock-box mono">${esc(formatCountdownClock(rm?.clockRemainingSec ?? 0))}</div>`
-                  : ""
-              }
+            </div>
+            <div class="fly-prac-hero-right">
+              <div class="fly-vtx-readout mono">${esc(posStr)}</div>
+              <div class="fly-track-state is-good mono">${esc(clkPart)}</div>
             </div>
           </div>
+        </section>
 
-          <div class="stat-row fly-stat-grid">
-            <div class="stat">
-              <div class="stat-label">${esc(rm?.heatLive ? tx("Position") : tx("Queue"))}</div>
-              <div class="stat-value mono">${esc(posValue)}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">${esc(tx("Primary"))}</div>
-              <div class="stat-value mono">${esc(formatCentiseconds(rm?.metricCs ?? 0))}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">${esc(tx("Best lap"))}</div>
-              <div class="stat-value mono">${esc(formatCentiseconds(rm?.bestLapCs ?? 0))}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-label">${esc(tx("Rank"))}</div>
-              <div class="stat-value mono">${esc(rankValue)}</div>
-            </div>
+        <div class="stat-row fly-stat-grid-3">
+          <div class="stat">
+            <div class="stat-label">${esc(tx("Lap"))}</div>
+            <div class="stat-value mono">${esc(lapProgress)}</div>
           </div>
+          <div class="stat">
+            <div class="stat-label">${esc(tx("Fastest lap"))}</div>
+            <div class="stat-value mono">${esc(formatLuaCs(rm?.bestLapCs ?? 0))}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">${esc(tx("Best 3-consec"))}</div>
+            <div class="stat-value mono">${esc(formatLuaCs(rm?.metricCs ?? 0))}</div>
+          </div>
+        </div>
 
-          ${actionsHtml ? `<div class="fly-actions-split">${actionsHtml}</div>` : ""}
+        <div class="fly-notice-banner" role="status">
+          <span class="dot is-live" style="--c:${stripe}"></span>
+          <div>
+            <strong>${esc(
+              isCount ? tx("Starting soon · Arm on pad") : tx("Heat in progress")
+            )}</strong>
+            <span>${esc(
+              isCount
+                ? tx("Wait for the start tone to launch.")
+                : tx("Live lap timing active on {channel}.", { channel: chTag })
+            )}</span>
+          </div>
+        </div>
+        ${lineupHtml}
+      `;
+    }
+
+    // Staging / Between-heats Hero Assignment Card (matches `rp_color.lua:2356-2456`)
+    const isEstop = Boolean(rm?.emergencyStopped || rm?.alertType === RADIO_ALERT_ESTOP);
+    const stripe = isEstop
+      ? "var(--warn)"
+      : isReview
+        ? "#38bdf8"
+        : isUpNow
+          ? "var(--good)"
+          : isUpNext
+            ? "var(--accent)"
+            : "var(--border-strong)";
+
+    let heroSub = tx("Next heat assignment");
+    if (isEstop) heroSub = tx("Emergency stop · Hold on pads");
+    else if (isReview) heroSub = tx("Heat complete · In review");
+    else if (isDone) heroSub = tx("Heat confirmed · Results final");
+    else if (rm?.pilotFinished && rm.hasNextHeat && rm.heatsAway === 0) {
+      heroSub = tx("Heat complete · Waiting for finishers");
+    } else if (isUpNow) {
+      heroSub = rm?.isReady
+        ? tx("Up now · Staged on flight line")
+        : tx("Up now · Plug in & ready up");
+    } else if (isUpNext) {
+      heroSub = tx("Up next · Head to flight line");
+    } else if (!rm?.hasNextHeat && !isOpenQual && rm?.isEliminated) {
+      heroSub = rm.isQualifierHeat ? tx("Qualifying complete") : tx("Race status");
+    }
+
+    let heroHead = isOpenQual
+      ? rm?.isAway
+        ? tx("Stepped away · tap Queue up to rejoin")
+        : tx("Not queued · tap Queue up for the next heat")
+      : rm?.isEliminated
+        ? rm.isQualifierHeat
+          ? tx("Below cutoff")
+          : tx("Eliminated")
+        : tx("Waiting for the Race Director to seat you");
+
+    if (rm?.hasNextHeat) {
+      const posSuffix = rm.heatPosition > 0 ? ` (P${rm.heatPosition})` : "";
+      if (isReview) heroHead = `${tx("In review")}: ${dispHeat}${posSuffix}`;
+      else if (isDone) heroHead = `${tx("Confirmed")}: ${dispHeat}${posSuffix}`;
+      else if (rm.pilotFinished && rm.heatsAway === 0) {
+        heroHead =
+          rm.heatPosition > 0
+            ? `${tx("Finished")} P${rm.heatPosition}: ${dispHeat}`
+            : `${tx("Finished")}: ${dispHeat}`;
+      } else if (isUpNow) heroHead = `${tx("Up now")}: ${dispHeat}`;
+      else if (isUpNext) heroHead = `${tx("Up next")}: ${dispHeat}`;
+      else if (rm.heatsAway < 255) {
+        heroHead = tx("Up in {count} heats ({heat})", { count: rm.heatsAway, heat: dispHeat });
+      }
+    }
+
+    const rankStr =
+      rm && rm.rank > 0 && rm.standingsCount > 0 ? `#${rm.rank}/${rm.standingsCount}` : "--";
+    const heatPosStr =
+      rm && rm.heatPosition > 0
+        ? `P${rm.heatPosition}/${Math.max(rm.heatPosition, rm.heatPilotCount || 0)}`
+        : "--";
+    const isQual = Boolean(rm?.isQualifierHeat || isOpenQual);
+
+    let leftActionBtnHtml = "";
+    if (isUpNow) {
+      leftActionBtnHtml = `
+        <button
+          type="button"
+          class="btn btn-armed fly-lua-btn ${rm?.isReady ? "is-ready-staged" : ""}"
+          data-fly-toggle-ready
+          data-testid="fly-race-ready-btn"
+        >
+          ${icons.check(15)}
+          <span>${esc(rm?.isReady ? tx("Ready (staged)") : tx("Ready up"))}</span>
+        </button>
+      `;
+    } else if (isOpenQual) {
+      leftActionBtnHtml = rm?.holdsUpcomingSeat
+        ? `
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn is-ready-staged"
+            data-fly-toggle-ready
+            data-testid="fly-race-join-btn"
+          >
+            ${icons.check(15)}
+            <span>${esc(tx("Queued: {heat}", { heat: dispHeat }))}</span>
+          </button>
+        `
+        : `
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-toggle-ready
+            data-testid="fly-race-join-btn"
+          >
+            ${icons.check(15)}
+            <span>${esc(tx("Queue up"))}</span>
+          </button>
+        `;
+    } else {
+      leftActionBtnHtml = `
+        <button type="button" class="btn fly-lua-btn" disabled data-testid="fly-race-ready-btn">
+          <span>${esc(tx("Ready up"))}</span>
+        </button>
+      `;
+    }
+
+    const canSyncVtx = Boolean(rm?.hasNextHeat && rm.heatsAway === 0 && chTag !== "--");
+    const rightActionBtnHtml = `
+      <button
+        type="button"
+        class="btn ${canSyncVtx ? "btn-armed" : ""} fly-lua-btn"
+        data-fly-sync-vtx
+        ${canSyncVtx ? "" : "disabled"}
+      >
+        ${canSyncVtx ? icons.radioWaves(15) : ""}
+        <span>${esc(
+          chTag !== "--" ? tx("Sync VTX ({channel})", { channel: chTag }) : tx("Sync VTX")
+        )}</span>
+      </button>
+    `;
+
+    return `
+      ${
+        isEstop
+          ? `<div class="fly-notice-banner is-hazard" role="alert" data-testid="fly-estop-banner">
+              <span class="dot is-live" style="--c:var(--warn)"></span>
+              <div>
+                <strong>${esc(tx("Emergency stop"))}</strong>
+                <span>${esc(tx("Land and disarm immediately."))}</span>
+              </div>
+            </div>`
+          : ""
+      }
+      <section
+        class="card fly-card fly-hero-stripe-card ${isEstop ? "is-hazard" : ""}"
+        style="--stripe:${stripe}"
+        data-testid="fly-race-main-card"
+      >
+        <div class="fly-card-body fly-race-hero-row">
+          <div class="fly-race-hero-copy">
+            <div class="fly-hero-kicker">${esc(heroSub)}</div>
+            <div class="fly-race-hero-head">${esc(heroHead)}</div>
+            ${
+              eventTitle
+                ? `<div class="fly-race-event-sub">${esc(eventTitle)}${
+                    this.raceEventInfo?.stageTitle
+                      ? ` · ${esc(this.raceEventInfo.stageTitle)}`
+                      : ""
+                  }</div>`
+                : ""
+            }
+          </div>
+          <div class="fly-vtx-tile">
+            <span class="fly-vtx-tile-lbl">VTX</span>
+            <span class="fly-vtx-tile-val mono">${esc(chTag)}</span>
+          </div>
         </div>
       </section>
+
+      <div class="stat-row fly-stat-grid-3">
+        <div class="stat">
+          <div class="stat-label">${esc(tx("Overall rank"))}</div>
+          <div class="stat-value mono">${esc(rankStr)}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">${esc(
+            isQual ? tx("Best 3-consec") : tx("Heat pos")
+          )}</div>
+          <div class="stat-value mono">${esc(
+            isQual ? formatLuaCs(rm?.metricCs ?? 0) : heatPosStr
+          )}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">${esc(tx("Fastest lap"))}</div>
+          <div class="stat-value mono">${esc(formatLuaCs(rm?.bestLapCs ?? 0))}</div>
+        </div>
+      </div>
+
+      <div class="fly-lua-action-bar">
+        ${leftActionBtnHtml}
+        ${rightActionBtnHtml}
+      </div>
+
       ${lineupHtml}
     `;
   }
 
-  private renderRaceQueueTab(): string {
-    const meta = this.raceQueueMeta;
-    const isOQ = Boolean(meta?.isOpenQual || meta?.canSelfJoin);
-    const totalPairs = Math.ceil((meta?.totalRows ?? 0) / 2);
+  private renderRaceBoardTab(isSchedule: boolean): string {
+    // Mirrors EdgeTX Lua `rp_color.lua` `tab == 2` (`Queue`) and `tab == 5` (`Schedule`):
+    // 5-column matrix (`Heat | R1 | R3 | R6 | R8`) + bottom Lua action bar!
+    const state = isSchedule ? this.raceSchedule : this.raceQueue;
+    const isOQ = !isSchedule && (state.isOpenQual || state.canSelfJoin);
+    const totalPairs = Math.ceil(state.totalRows / 2);
 
-    const topActionsHtml = isOQ
-      ? `<div class="fly-card-body fly-queue-toolbar">
-          ${
-            !meta?.holdsUpcomingSeat
-              ? `<button type="button" class="btn btn-armed" data-fly-quick-join-queue data-testid="fly-quick-join-btn">
-                  ${icons.plus(14)}
-                  <span>${esc(tx("Quick join next open seat"))}</span>
-                </button>`
-              : `<button type="button" class="btn" data-fly-leave-queue data-testid="fly-leave-queue-btn">
-                  ${esc(tx("Leave upcoming seat"))}
-                </button>`
-          }
-        </div>`
-      : "";
+    const firstRow = state.rows[0];
+    const colHeaders = [0, 1, 2, 3].map((idx) => {
+      const seat = firstRow?.seats[idx];
+      const ch = seat ? formatBandCh(seat.band, seat.ch) : "";
+      return ch || `S${idx + 1}`;
+    });
 
-    const rowsHtml =
-      this.raceQueueRows.length === 0
-        ? `<div class="empty">${esc(tx("No heats scheduled yet."))}</div>`
-        : `<div class="fly-queue-list">
-            ${this.raceQueueRows
-              .map((row) => {
-                const st = heatQueueStateLabel(row.stateCode);
-                return `
-                  <div class="fly-queue-heat" data-testid="fly-queue-heat-${esc(row.label)}">
-                    <div class="fly-queue-heat-head">
-                      <strong class="mono">${esc(row.label)}</strong>
-                      <span class="badge ${st.cls}">${esc(st.label)}</span>
+    let matrixHtml = "";
+    if (!state.seen && state.rows.length === 0) {
+      matrixHtml = `<div class="empty">${esc(tx("Loading heats..."))}</div>`;
+    } else if (state.rows.length === 0) {
+      matrixHtml = `<div class="empty">${esc(
+        isOQ
+          ? tx("No upcoming heats yet. Tap Quick join to start the next heat.")
+          : tx("No heats scheduled yet.")
+      )}</div>`;
+    } else {
+      matrixHtml = `
+        <div class="fly-matrix">
+          <div class="fly-matrix-head">
+            <span class="fly-matrix-heat-col">${esc(tx("Heat"))}</span>
+            ${colHeaders.map((h) => `<span class="fly-matrix-seat-col mono">${esc(h)}</span>`).join("")}
+          </div>
+          ${state.rows
+            .map((row) => {
+              const detSeats = state.detailByRel[row.relRow];
+              const isLive = row.stateCode === 3;
+              const isCur = row.relRow === state.currentRelRow;
+              const isDone =
+                row.stateCode === 4 || row.stateCode === 5 || row.stateCode === 7;
+              const isStagedOrLive = (isCur || isLive) && !isDone;
+              const isMineRow = row.relRow === state.myNextRelRow;
+              const dispLbl = formatHeatDisplayLabel(row.label, isOQ || state.isOpenQual);
+
+              const cellsHtml = [0, 1, 2, 3]
+                .map((sIdx) => {
+                  const seat = row.seats[sIdx];
+                  const det = detSeats?.[sIdx];
+                  if (!seat) {
+                    return `<div class="fly-matrix-cell is-empty">--</div>`;
+                  }
+                  const canTap =
+                    isOQ && row.joinable && !isDone && (seat.state === "open" || seat.isMe);
+                  let txt = "--";
+                  let cellCls = "";
+                  let isCallsign = false;
+
+                  if (seat.isMe) {
+                    txt = !isOQ && det?.label ? det.label : tx("You");
+                    isCallsign = Boolean(!isOQ && det?.label);
+                    cellCls = "is-me";
+                  } else if (seat.state === "occupied") {
+                    txt = det?.label || seat.callsign3 || "--";
+                    isCallsign = txt !== "--";
+                    cellCls = "is-occupied";
+                  } else if (seat.state === "open") {
+                    txt = canTap ? `+ ${tx("Join")}` : "--";
+                    cellCls = canTap ? "is-open" : "is-empty";
+                  } else if (seat.state === "tbd") {
+                    txt = det?.label || "--";
+                    cellCls = "is-feeder";
+                  }
+
+                  if (canTap) {
+                    return `
+                      <button
+                        type="button"
+                        class="fly-matrix-cell ${cellCls}"
+                        data-fly-queue-cell="1"
+                        data-rel-row="${row.relRow}"
+                        data-seat-index1="${seat.seatIndex1}"
+                        data-heat-label="${esc(row.label)}"
+                        data-is-me="${seat.isMe ? "1" : "0"}"
+                        data-testid="fly-seat-${esc(row.label)}-${seat.seatIndex1}"
+                      >
+                        <span ${isCallsign ? "data-callsign" : ""}>${esc(txt)}</span>
+                      </button>
+                    `;
+                  }
+                  return `
+                    <div class="fly-matrix-cell ${cellCls}">
+                      <span ${isCallsign ? "data-callsign" : ""}>${esc(txt)}</span>
                     </div>
-                    <div class="fly-queue-seats">
-                      ${row.seats
-                        .map((seat) => {
-                          const sTag = formatBandCh(seat.band, seat.ch) || `S${seat.seatIndex1}`;
-                          const canTap =
-                            row.joinable &&
-                            isOQ &&
-                            (seat.state === "open" || seat.isMe);
-                          const cellText =
-                            seat.state === "occupied"
-                              ? seat.callsign3 || tx("Taken")
-                              : seat.state === "open"
-                                ? tx("Open")
-                                : seat.state === "tbd"
-                                  ? tx("TBD")
-                                  : tx("Locked");
-                          const cls = [
-                            "fly-seat-cell",
-                            seat.isMe ? "is-me" : "",
-                            seat.state === "open" && row.joinable && isOQ ? "is-open" : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" ");
-                          if (canTap) {
-                            return `
-                              <button
-                                type="button"
-                                class="${cls}"
-                                data-fly-queue-cell="1"
-                                data-rel-row="${row.relRow}"
-                                data-seat-index1="${seat.seatIndex1}"
-                                data-heat-label="${esc(row.label)}"
-                                data-is-me="${seat.isMe ? "1" : "0"}"
-                                data-testid="fly-seat-${esc(row.label)}-${seat.seatIndex1}"
-                              >
-                                <span class="mono fly-seat-ch">${esc(sTag)}</span>
-                                <span class="fly-seat-who" ${seat.state === "occupied" ? "data-callsign" : ""}>${esc(cellText)}</span>
-                              </button>
-                            `;
-                          }
-                          return `
-                            <div class="${cls}">
-                              <span class="mono fly-seat-ch">${esc(sTag)}</span>
-                              <span class="fly-seat-who" ${seat.state === "occupied" ? "data-callsign" : ""}>${esc(cellText)}</span>
-                            </div>
-                          `;
-                        })
-                        .join("")}
-                    </div>
+                  `;
+                })
+                .join("");
+
+              return `
+                <div
+                  class="fly-matrix-row ${isStagedOrLive ? "is-live-row" : ""} ${
+                    isDone && !isStagedOrLive ? "is-done-row" : ""
+                  } ${isMineRow ? "is-mine-row" : ""}"
+                  data-testid="fly-queue-heat-${esc(row.label)}"
+                >
+                  <div class="fly-matrix-heat-cell">
+                    ${isDone && !isStagedOrLive ? icons.check(12) : ""}
+                    <span class="mono">${esc(dispLbl)}</span>
                   </div>
-                `;
-              })
-              .join("")}
-          </div>`;
+                  ${cellsHtml}
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+    }
 
     const pagerHtml =
       totalPairs > 3
         ? `<div class="fly-pager">
-            <button type="button" class="btn btn-sm" data-fly-queue-page="prev" ${this.raceQueueStartPair <= 0 ? "disabled" : ""}>${esc(tx("Earlier"))}</button>
-            <span class="mono fly-pager-info">${this.raceQueueStartPair * 2 + 1}-${Math.min(meta?.totalRows ?? 0, this.raceQueueStartPair * 2 + this.raceQueueRows.length)} / ${meta?.totalRows ?? 0}</span>
-            <button type="button" class="btn btn-sm" data-fly-queue-page="next" ${this.raceQueueStartPair + 3 >= totalPairs ? "disabled" : ""}>${esc(tx("Later"))}</button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-fly-queue-page="prev"
+              data-board-kind="${isSchedule ? "schedule" : "queue"}"
+              ${state.startPair <= 0 ? "disabled" : ""}
+            >${esc(tx("Earlier"))}</button>
+            <span class="mono fly-pager-info">${state.startPair * 2 + 1}-${Math.min(
+              state.totalRows,
+              state.startPair * 2 + state.rows.length
+            )} / ${state.totalRows}</span>
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-fly-queue-page="next"
+              data-board-kind="${isSchedule ? "schedule" : "queue"}"
+              ${state.startPair + 3 >= totalPairs ? "disabled" : ""}
+            >${esc(tx("Later"))}</button>
           </div>`
         : "";
 
+    let bottomActionBarHtml = "";
+    if (!isOQ) {
+      const hasMyUpcoming = state.myNextRelRow !== 255;
+      const hasCur = state.currentRelRow !== 255;
+      bottomActionBarHtml = `
+        <div class="fly-lua-action-bar">
+          <button
+            type="button"
+            class="btn ${hasMyUpcoming ? "btn-armed" : ""} fly-lua-btn"
+            data-fly-sched-jump="mine"
+            ${hasMyUpcoming ? "" : "disabled"}
+          >
+            ${hasMyUpcoming ? icons.play(14) : ""}
+            <span>${esc(
+              hasMyUpcoming ? tx("Jump to my heat") : tx("Not in an upcoming heat")
+            )}</span>
+          </button>
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
+            data-fly-sched-jump="current"
+            ${hasCur ? "" : "disabled"}
+          >
+            <span>${esc(tx("Current heat"))}</span>
+          </button>
+        </div>
+      `;
+    } else if (state.holdsUpcomingSeat) {
+      const myRow = state.rows.find((r) => r.relRow === state.myNextRelRow);
+      const mySeat = myRow?.seats.find((s) => s.isMe);
+      const myCh = mySeat
+        ? formatBandCh(mySeat.band, mySeat.ch)
+        : formatBandCh(this.raceMain?.myBand ?? 0, this.raceMain?.myCh ?? 0) || "--";
+      const myHeatLbl = formatHeatDisplayLabel(
+        myRow?.label || this.raceMain?.heatLabel || "",
+        true
+      );
+      bottomActionBarHtml = `
+        <div class="fly-lua-action-bar">
+          <div class="fly-queued-pill-box">
+            <span>${esc(tx("You: {heat} on {channel}", { heat: myHeatLbl, channel: myCh }))}</span>
+          </div>
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
+            data-fly-leave-queue
+            data-testid="fly-leave-queue-btn"
+          >
+            <span>${esc(state.autoRequeue ? tx("Step away") : tx("Leave queue"))}</span>
+          </button>
+        </div>
+      `;
+    } else {
+      const joinLbl =
+        state.autoRequeue && state.isAway
+          ? tx("Rejoin queue")
+          : tx("Quick join next open heat");
+      bottomActionBarHtml = `
+        <div class="fly-lua-action-bar">
+          <button
+            type="button"
+            class="btn btn-armed fly-lua-btn"
+            data-fly-quick-join-queue
+            data-testid="fly-quick-join-btn"
+          >
+            ${icons.plus(15)}
+            <span>${esc(joinLbl)}</span>
+          </button>
+        </div>
+      `;
+    }
+
     return `
       <section class="card card-flush fly-card" data-testid="fly-race-queue-card">
-        <div class="rc-panel-header fly-panel-head">
-          <div class="fly-panel-title">
-            ${icons.layout(14)}
-            <strong>${esc(isOQ ? tx("Flight queue") : tx("Heat schedule"))}</strong>
-            ${meta ? `<span class="badge mono">${meta.totalRows}</span>` : ""}
-          </div>
-        </div>
-        ${topActionsHtml}
-        ${rowsHtml}
+        ${matrixHtml}
         ${pagerHtml}
       </section>
+      ${bottomActionBarHtml}
     `;
   }
 
   private renderRaceStandingsTab(): string {
-    const rowsHtml =
-      this.standingsRows.length === 0
-        ? `<div class="empty">${esc(tx("Standings will appear once heats record laps."))}</div>`
-        : `<div class="fly-list">
-            ${this.standingsRows
-              .map((row) => {
-                const cutAfter =
-                  this.standingsCutline > 0 &&
-                  row.rank === this.standingsCutline &&
-                  row.rank < this.standingsTotal;
-                return `
-                  <div class="fly-list-row ${row.isMe ? "is-me-row" : ""}" data-testid="fly-standing-rank-${row.rank}">
-                    <div class="fly-row-main">
-                      <span class="mono fly-lap-num">#${row.rank}</span>
-                      <span class="fly-row-title" data-callsign>${esc(row.callsign)}</span>
-                    </div>
-                    <div class="fly-standings-metrics mono">
-                      <span class="fly-metric-primary">${esc(formatCentiseconds(row.metricCs))}</span>
-                      <span class="fly-metric-sub">${esc(formatCentiseconds(row.bestLapCs))}</span>
-                    </div>
-                  </div>
-                  ${
-                    cutAfter
-                      ? `<div class="fly-cutline-row"><span>${esc(
-                          tx("Top {count} advance", { count: this.standingsCutline })
-                        )}</span></div>`
-                      : ""
-                  }
-                `;
-              })
-              .join("")}
-          </div>`;
+    // Mirrors EdgeTX Lua `ui_prim.lua:drawStandingsTable`:
+    // `# | Pilot | Best | 3-Con` tabular layout with pilot dot, leader highlight, and zigzag cutoff divider!
+    let bodyHtml = "";
+    if (this.standingsRows.length === 0) {
+      bodyHtml = `<div class="empty">${esc(
+        tx("No laps recorded in this stage yet.")
+      )}</div>`;
+    } else {
+      const rowsHtml = this.standingsRows
+        .map((row) => {
+          const isElim = this.standingsCutline > 0 && row.rank > this.standingsCutline;
+          const isLeader = row.rank === 1 && !isElim;
+          const cutAfter =
+            this.standingsCutline > 0 &&
+            row.rank === this.standingsCutline &&
+            row.rank < this.standingsTotal;
+          const dotColor = isElim
+            ? "var(--text-3)"
+            : pilotSlotColor(row.colorIndex > 0 ? row.colorIndex : row.rank);
+
+          return `
+            <div
+              class="fly-standings-row ${row.isMe ? "is-me-row" : ""} ${
+                isLeader ? "is-leader-row" : ""
+              } ${isElim ? "is-elim-row" : ""}"
+              data-testid="fly-standing-rank-${row.rank}"
+            >
+              <span class="fly-st-rank mono">${row.rank}</span>
+              <div class="fly-st-pilot">
+                <span class="fly-pilot-color-dot" style="background:${esc(dotColor)}"></span>
+                <span class="fly-row-title" data-callsign>${esc(row.callsign)}</span>
+              </div>
+              <span class="fly-st-best mono">${esc(formatSplitNoUnit(row.bestLapCs))}</span>
+              <span class="fly-st-metric mono">${esc(formatSplitNoUnit(row.metricCs))}</span>
+            </div>
+            ${
+              cutAfter
+                ? renderZigzagDividerHtml(
+                    this.standingsQualCutline ? tx("Below cutoff") : tx("Eliminated")
+                  )
+                : ""
+            }
+          `;
+        })
+        .join("");
+
+      bodyHtml = `
+        <div class="fly-standings-table">
+          <div class="fly-standings-thead">
+            <span class="fly-st-rank">#</span>
+            <span class="fly-st-pilot">${esc(tx("Pilot"))}</span>
+            <span class="fly-st-best">${esc(tx("Best"))}</span>
+            <span class="fly-st-metric">${esc(tx("3-Con"))}</span>
+          </div>
+          ${rowsHtml}
+        </div>
+      `;
+    }
 
     const pagerHtml =
       this.standingsTotal > 8
         ? `<div class="fly-pager">
-            <button type="button" class="btn btn-sm" data-fly-standings-page="prev" ${this.standingsStart <= 0 ? "disabled" : ""}>${esc(tx("Previous"))}</button>
-            <span class="mono fly-pager-info">${this.standingsStart + 1}-${Math.min(this.standingsTotal, this.standingsStart + this.standingsRows.length)} / ${this.standingsTotal}</span>
-            <button type="button" class="btn btn-sm" data-fly-standings-page="next" ${this.standingsStart + 8 >= this.standingsTotal ? "disabled" : ""}>${esc(tx("Next"))}</button>
+            <button type="button" class="btn btn-sm" data-fly-standings-page="prev" ${
+              this.standingsStart <= 0 ? "disabled" : ""
+            }>${esc(tx("Previous"))}</button>
+            <span class="mono fly-pager-info">${this.standingsStart + 1}-${Math.min(
+              this.standingsTotal,
+              this.standingsStart + this.standingsRows.length
+            )} / ${this.standingsTotal}</span>
+            <button type="button" class="btn btn-sm" data-fly-standings-page="next" ${
+              this.standingsStart + 8 >= this.standingsTotal ? "disabled" : ""
+            }>${esc(tx("Next"))}</button>
           </div>`
         : "";
 
     return `
       <section class="card card-flush fly-card" data-testid="fly-race-standings-card">
-        <div class="rc-panel-header fly-panel-head">
-          <div class="fly-panel-title">
-            ${icons.trophy(14)}
-            <strong>${esc(tx("Standings"))}</strong>
-            ${this.standingsTotal ? `<span class="badge mono">${this.standingsTotal}</span>` : ""}
-          </div>
-          ${
-            this.standingsMyRank > 0
-              ? `<span class="badge badge-good mono">#${this.standingsMyRank}</span>`
-              : ""
-          }
-        </div>
-        ${rowsHtml}
+        ${bodyHtml}
         ${pagerHtml}
       </section>
     `;
   }
 
-  private renderChannelPickerSheet(): string {
-    if (!this.pracPickerOpen) return "";
-    const b = this.pracPickerBand;
-    const ownerNames = this.pracChOwnerNames[b] || [];
-    const cells =
-      this.pracChannels && this.pracChannels.viewBand === b ? this.pracChannels.cells : [];
-
-    const bandTabsHtml = [1, 2, 3, 4, 5, 6]
-      .map(
-        (bandIdx) => `
-        <button
-          type="button"
-          class="${b === bandIdx ? "is-active" : ""}"
-          data-fly-picker-band="${bandIdx}"
-        >${esc(BAND_LETTERS[bandIdx])}</button>
-      `
-      )
-      .join("");
-
-    const rowsHtml = [1, 2, 3, 4, 5, 6, 7, 8]
-      .map((ch) => {
-        const mhz = bandChFrequencyMhz(b, ch);
-        if (!mhz) return "";
-        const cell = cells[ch - 1];
-        const state = cell?.state ?? "open";
-        const owner = ownerNames[ch - 1] || cell?.whoShort || "";
-        const packed = packBandChByte(b, ch);
-        const isMine = state === "mine" || state === "shared_mine";
-        const dotTone =
-          cell?.otherArmed || cell?.meArmed
-            ? "var(--good)"
-            : state === "open"
-              ? "var(--border-strong)"
-              : "var(--text-2)";
-        const actionLabel = isMine
-          ? tx("Selected")
-          : state === "open"
-            ? tx("Claim")
-            : tx("Share");
-
-        return `
-          <div class="fly-list-row ${isMine ? "is-me-row" : ""}">
-            <div class="fly-row-main">
-              <span class="dot ${cell?.otherArmed || cell?.meArmed ? "is-live" : ""}" style="--c:${dotTone}"></span>
-              <span class="mono fly-ch-code">${esc(BAND_LETTERS[b])}${ch}</span>
-              <span class="mono fly-row-meta">${mhz} MHz</span>
-              ${owner ? `<span class="badge" data-callsign>${esc(owner)}</span>` : ""}
-            </div>
-            <button
-              type="button"
-              class="btn btn-sm ${isMine ? "btn-armed" : ""}"
-              data-fly-claim-bandch="${packed}"
-              data-testid="fly-pick-ch-${esc(BAND_LETTERS[b])}${ch}"
-            >${isMine ? icons.check(13) : ""}<span>${esc(actionLabel)}</span></button>
-          </div>
-        `;
-      })
-      .join("");
-
-    return `
-      <div class="slaprf-modal-backdrop fly-sheet-backdrop is-entered" data-sheet-kind="picker" role="dialog" aria-modal="true" aria-label="${esc(tx("Select VTX channel"))}">
-        <div class="slaprf-modal card card-flush fly-sheet-card">
-          <div class="rc-panel-header fly-panel-head">
-            <div class="fly-panel-title">
-              ${icons.signal(14)}
-              <strong>${esc(tx("Select VTX channel"))}</strong>
-            </div>
-            <button type="button" class="btn btn-sm btn-icon btn-ghost" data-fly-close-ch-picker aria-label="${esc(tx("Close"))}">
-              ${icons.close(16)}
-            </button>
-          </div>
-          <div class="fly-picker-band-bar">
-            <div class="segmented">${bandTabsHtml}</div>
-          </div>
-          <div class="fly-list fly-sheet-scroll">${rowsHtml}</div>
-        </div>
-      </div>
-    `;
-  }
-
-  private renderProfileSheet(): string {
-    if (!this.profileSheetOpen) return "";
-    const appTheme = getAppTheme();
-    const audioOn = this.audio.isEnabled();
+  private renderProfileTab(): string {
+    // Mirrors EdgeTX Lua `ui_prim.lua:drawProfile`:
+    // 1. Profile card (Callsign + VTX channel pill on top, 6-byte ExpressLRS UID below)
+    // 2. 2 side-by-side action buttons (`Sign out` + `Unpair`)
     const callsign =
       this.profileFrame?.callsign ||
       this.pracMyLaps?.fullCallsign ||
       this.raceMain?.myCallsign ||
       this.unifiedStatus?.myCallsign ||
-      "";
-    const uidDisplay = !this.uidHex
-      ? "—"
+      tx("Pilot");
+    const band =
+      this.profileFrame?.myBand ??
+      (this.opMode === "practice" ? this.pracMyLaps?.myBand : this.raceMain?.myBand) ??
+      this.unifiedStatus?.myBand ??
+      0;
+    const ch =
+      this.profileFrame?.myCh ??
+      (this.opMode === "practice" ? this.pracMyLaps?.myCh : this.raceMain?.myCh) ??
+      this.unifiedStatus?.myCh ??
+      0;
+    const chTag = formatBandCh(band, ch) || "--";
+
+    const serverUid =
+      this.profileFrame?.gogglesUidHex ||
+      this.profileFrame?.radioUidHex ||
+      this.uidHex;
+    const uidDisplay = !serverUid
+      ? tx("Not paired")
       : this.profileUidRevealed
-        ? formatElrsUidColon(this.uidHex)
+        ? formatElrsUidColon(serverUid)
         : "••••••••••••";
 
     return `
-      <div class="slaprf-modal-backdrop fly-sheet-backdrop is-entered" data-sheet-kind="profile" role="dialog" aria-modal="true" aria-label="${esc(tx("Pilot profile & preferences"))}">
-        <div class="slaprf-modal card fly-sheet-card" data-testid="fly-profile-sheet">
-          <div class="rc-panel-header fly-panel-head">
-            <div class="fly-panel-title">
-              ${icons.pilot(14)}
-              <strong>${esc(callsign || tx("Preferences"))}</strong>
-            </div>
-            <button type="button" class="btn btn-sm btn-icon btn-ghost" data-fly-close-profile aria-label="${esc(tx("Close"))}">
-              ${icons.close(16)}
-            </button>
+      <section class="card fly-card" data-testid="fly-profile-card">
+        <div class="fly-card-body">
+          <div class="fly-profile-head-row">
+            <div class="fly-profile-callsign" data-callsign>${esc(callsign)}</div>
+            <span class="pill mono ${chTag !== "--" ? "fly-status-info" : ""}">${esc(
+              chTag
+            )}</span>
           </div>
-          <div class="fly-card-body">
-            ${
-              this.uidHex
-                ? `<div class="fly-pref-row">
-                    <div>
-                      <div class="fly-pref-title">${esc(tx("Active UID"))}</div>
-                      <div class="mono fly-pref-sub">${esc(uidDisplay)}</div>
-                    </div>
-                    <button
+          <div class="fly-profile-uid-block">
+            <div class="fly-hero-kicker">${esc(tx("ExpressLRS UID (6-byte)"))}</div>
+            <div class="fly-profile-uid-row">
+              <span class="mono fly-profile-uid-val" data-testid="fly-profile-uid">${esc(
+                uidDisplay
+              )}</span>
+              ${
+                serverUid
+                  ? `<button
                       type="button"
                       class="btn btn-sm btn-icon btn-ghost"
                       data-fly-toggle-profile-uid
+                      data-testid="fly-toggle-profile-uid"
                       title="${esc(this.profileUidRevealed ? tx("Hide UID") : tx("Show UID"))}"
                       aria-label="${esc(this.profileUidRevealed ? tx("Hide UID") : tx("Show UID"))}"
-                    >${this.profileUidRevealed ? icons.eyeOff(16) : icons.eye(16)}</button>
-                  </div>`
-                : ""
-            }
-
-            <div class="fly-pref-row">
-              <div>
-                <div class="fly-pref-title">${esc(tx("Pocket audio callouts"))}</div>
-                <div class="fly-pref-sub">${esc(tx("Lap beeps, spoken lap times, and staging alerts"))}</div>
-              </div>
-              <button type="button" class="btn btn-sm" data-fly-toggle-audio>
-                ${esc(audioOn ? tx("On") : tx("Muted"))}
-              </button>
-            </div>
-
-            <div class="fly-pref-row">
-              <div class="fly-pref-title">${esc(tx("Language"))}</div>
-              ${renderCompactLanguagePillHtml("fly-sheet-locale")}
-            </div>
-
-            <div class="fly-pref-row">
-              <div class="fly-pref-title">${esc(tx("Theme"))}</div>
-              <div class="sidebar-theme-toggler" role="group" aria-label="${esc(tx("Theme"))}">
-                <button
-                  type="button"
-                  class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}"
-                  data-fly-set-theme="dark"
-                  title="${esc(tx("Dark theme"))}"
-                  aria-label="${esc(tx("Dark theme"))}"
-                >${icons.moon(14)}</button>
-                <button
-                  type="button"
-                  class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}"
-                  data-fly-set-theme="light"
-                  title="${esc(tx("Light theme"))}"
-                  aria-label="${esc(tx("Light theme"))}"
-                >${icons.sun(14)}</button>
-              </div>
-            </div>
-
-            ${
-              this.uidBound
-                ? `<div class="fly-sheet-actions">
-                    <button type="button" class="btn" data-fly-checkout-event>${esc(tx("Check out of event"))}</button>
-                    <button type="button" class="btn" data-fly-switch-uid>${esc(tx("Switch pilot on phone"))}</button>
-                    <button type="button" class="btn btn-ghost" data-fly-unpair-uid>${esc(tx("Unpair UID"))}</button>
-                  </div>`
-                : this.uidHex
-                  ? `<div class="fly-sheet-actions">
-                      <button type="button" class="btn" data-fly-switch-uid>${esc(tx("Change binding phrase"))}</button>
-                    </div>`
+                    >${this.profileUidRevealed ? icons.eyeOff(17) : icons.eye(17)}</button>`
                   : ""
-            }
+              }
+            </div>
           </div>
         </div>
+      </section>
+
+      <div class="fly-lua-action-bar">
+        <button
+          type="button"
+          class="btn btn-armed fly-lua-btn"
+          data-fly-checkout-event
+          data-testid="fly-checkout-btn"
+        >
+          ${icons.signOut(15)}
+          <span>${esc(tx("Sign out"))}</span>
+        </button>
+        <button
+          type="button"
+          class="btn fly-lua-btn"
+          data-fly-unpair-uid
+          data-testid="fly-unpair-btn"
+        >
+          <span>${esc(tx("Unpair"))}</span>
+        </button>
       </div>
+    `;
+  }
+
+  private renderSettingsTab(): string {
+    // Mirrors EdgeTX Lua `ui_prim.lua:drawPilotSettings` (`Lap Audio`: Off | Beep | Voice) + phone Language & Theme!
+    const appTheme = getAppTheme();
+    const audioMode = this.audio.getMode();
+
+    return `
+      <section class="card fly-card" data-testid="fly-settings-card">
+        <div class="fly-card-body fly-settings-stack">
+          <div class="fly-pref-row">
+            <div class="fly-pref-copy">
+              <div class="fly-pref-title">${esc(tx("Lap audio"))}</div>
+              <div class="fly-pref-sub">${esc(
+                tx("Gate-crossing beeps, spoken lap times, and heat alerts")
+              )}</div>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="${esc(tx("Lap audio"))}">
+              <button
+                type="button"
+                class="${audioMode === "off" ? "is-active" : ""}"
+                data-fly-set-audio-mode="off"
+                data-testid="fly-audio-mode-off"
+              >${esc(tx("Off"))}</button>
+              <button
+                type="button"
+                class="${audioMode === "beep" ? "is-active" : ""}"
+                data-fly-set-audio-mode="beep"
+                data-testid="fly-audio-mode-beep"
+              >${esc(tx("Beep"))}</button>
+              <button
+                type="button"
+                class="${audioMode === "voice" ? "is-active" : ""}"
+                data-fly-set-audio-mode="voice"
+                data-testid="fly-audio-mode-voice"
+              >${esc(tx("Voice"))}</button>
+            </div>
+          </div>
+
+          <div class="fly-pref-row">
+            <div class="fly-pref-copy">
+              <div class="fly-pref-title">${esc(tx("Language"))}</div>
+              <div class="fly-pref-sub">${esc(tx("Display and voice callout language"))}</div>
+            </div>
+            ${renderCompactLanguagePillHtml("fly-settings-locale")}
+          </div>
+
+          <div class="fly-pref-row">
+            <div class="fly-pref-copy">
+              <div class="fly-pref-title">${esc(tx("Theme"))}</div>
+              <div class="fly-pref-sub">${esc(tx("Dark or outdoor daylight contrast"))}</div>
+            </div>
+            <div class="sidebar-theme-toggler" role="group" aria-label="${esc(tx("Theme"))}">
+              <button
+                type="button"
+                class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}"
+                data-fly-set-theme="dark"
+                data-testid="fly-theme-dark"
+                title="${esc(tx("Dark theme"))}"
+                aria-label="${esc(tx("Dark theme"))}"
+              >${icons.moon(14)}</button>
+              <button
+                type="button"
+                class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}"
+                data-fly-set-theme="light"
+                data-testid="fly-theme-light"
+                title="${esc(tx("Light theme"))}"
+                aria-label="${esc(tx("Light theme"))}"
+              >${icons.sun(14)}</button>
+            </div>
+          </div>
+        </div>
+      </section>
     `;
   }
 
@@ -2520,22 +3989,29 @@ export class FlyApp {
     const notice = this.activeNotice;
     if (!notice) return "";
     return `
-      <div class="slaprf-modal-backdrop is-entered" role="dialog" aria-modal="true" aria-label="${esc(notice.title || tx("Race Director notice"))}">
-        <div class="slaprf-modal card" data-testid="fly-admin-notice-modal">
-          <div class="slaprf-modal-head">
-            <div class="slaprf-modal-title-row">
-              <span class="slaprf-modal-icon">${icons.marshal(17)}</span>
-              <h3>${esc(notice.title || tx("Race Director"))}</h3>
+      <div class="slaprf-modal-backdrop is-entered" role="dialog" aria-modal="true" data-testid="fly-admin-notice-modal">
+        <div class="slaprf-modal card fly-sheet-card">
+          <div class="rc-panel-header fly-panel-head">
+            <div class="fly-panel-title">
+              ${icons.marshal(14)}
+              <strong>${esc(notice.title || tx("Race Director notice"))}</strong>
             </div>
           </div>
-          <div class="slaprf-modal-body">
-            <p class="slaprf-modal-msg">${esc(notice.message || tx("Please check in with Race Control."))}</p>
-          </div>
-          <div class="slaprf-modal-foot">
-            <button type="button" class="btn btn-armed" data-fly-ack-notice data-testid="fly-ack-notice-btn">
-              ${icons.check(15)}
-              <span>${esc(tx("Acknowledge"))}</span>
-            </button>
+          <div class="fly-card-body">
+            <p class="fly-muted-copy">${esc(
+              notice.message || tx("Report to the Race Director.")
+            )}</p>
+            <div class="fly-actions-end">
+              <button
+                type="button"
+                class="btn btn-armed"
+                data-fly-ack-notice
+                data-testid="fly-ack-notice-btn"
+              >
+                ${icons.check(14)}
+                <span>${esc(tx("Acknowledge"))}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

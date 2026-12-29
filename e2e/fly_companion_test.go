@@ -101,7 +101,7 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("close Pilot app QR modal: %v", err)
 	}
 
-	// 3. Reload phone on /fly/, sign in with an ELRS binding phrase, claim Pilot 1, and pick VTX channel R4.
+	// 3. Reload phone on /fly/, sign in with an ELRS binding phrase, pair Pilot 1, and pick VTX channel R4 on the dedicated Channels tab.
 	if _, err := phonePage.Goto(lanSrv.URL + "/fly/"); err != nil {
 		t.Fatalf("reload sandboxed /fly/: %v", err)
 	}
@@ -123,18 +123,46 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 	}
 
 	claimBtn := phonePage.Locator(`[data-testid="fly-claim-btn-1"]`).First()
-	h.WaitUntil("pilot roster claim button visible", 6*time.Second, func() (bool, error) {
+	h.WaitUntil("pilot roster pair button visible", 6*time.Second, func() (bool, error) {
 		vis, err := claimBtn.IsVisible()
 		return vis && err == nil, nil
 	})
 	if err := claimBtn.Click(); err != nil {
-		t.Fatalf("claim slot 1: %v", err)
+		t.Fatalf("pair slot 1: %v", err)
 	}
 
 	pracCard := phonePage.Locator(`[data-testid="fly-prac-main-card"]`).First()
-	h.WaitUntil("My practice screen visible after claiming callsign", 6*time.Second, func() (bool, error) {
+	h.WaitUntil("My Practice screen visible after pairing callsign", 6*time.Second, func() (bool, error) {
 		vis, err := pracCard.IsVisible()
 		return vis && err == nil, nil
+	})
+	h.MustBeVisible(phonePage.Locator(`[data-testid="fly-bottom-ribbon"]`).First(), "Floating swipeable bottom ribbon")
+
+	// Open Channels tab on the bottom ribbon and claim R4 from the 8-card channel grid.
+	if err := phonePage.Locator(`[data-testid="fly-tab-channels"]`).Click(); err != nil {
+		t.Fatalf("open Channels tab on bottom ribbon: %v", err)
+	}
+	pickR4 := phonePage.Locator(`[data-testid="fly-pick-ch-R4"]`).First()
+	h.WaitUntil("R4 channel card visible on Channels tab", 5*time.Second, func() (bool, error) {
+		vis, err := pickR4.IsVisible()
+		return vis && err == nil, nil
+	})
+	if err := pickR4.Click(); err != nil {
+		t.Fatalf("pick R4 card: %v", err)
+	}
+	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-channels-dark.png", h.TestDir)),
+	}); err != nil {
+		t.Fatalf("phone channels dark screenshot: %v", err)
+	}
+
+	// Switch back to My Practice tab and confirm status pill updates to Using R4.
+	if err := phonePage.Locator(`[data-testid="fly-tab-practice"]`).Click(); err != nil {
+		t.Fatalf("return to My Practice tab: %v", err)
+	}
+	h.WaitUntil("header channel pill updates to R4", 5*time.Second, func() (bool, error) {
+		txt, err := phonePage.Locator(`[data-testid="fly-ch-pill-btn"]`).InnerText()
+		return err == nil && strings.Contains(txt, "R4"), nil
 	})
 	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
 		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-practice-dark.png", h.TestDir)),
@@ -142,24 +170,7 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("phone practice dark screenshot: %v", err)
 	}
 
-	// Open VTX channel picker and claim R4.
-	if err := phonePage.Locator(`[data-testid="fly-ch-pill-btn"]`).Click(); err != nil {
-		t.Fatalf("open VTX channel picker: %v", err)
-	}
-	pickR4 := phonePage.Locator(`[data-testid="fly-pick-ch-R4"]`).First()
-	h.WaitUntil("R4 channel row visible in picker", 5*time.Second, func() (bool, error) {
-		vis, err := pickR4.IsVisible()
-		return vis && err == nil, nil
-	})
-	if err := pickR4.Click(); err != nil {
-		t.Fatalf("pick R4: %v", err)
-	}
-	h.WaitUntil("header channel button updates to R4", 5*time.Second, func() (bool, error) {
-		txt, err := phonePage.Locator(`[data-testid="fly-ch-pill-btn"]`).InnerText()
-		return err == nil && strings.Contains(txt, "R4"), nil
-	})
-
-	// 4. Verify 360x800 layout fits cleanly with zero horizontal scroll across all 4 locales + Light theme.
+	// 4. Verify 360x800 layout fits cleanly with zero horizontal document scroll across all 4 locales + Light theme.
 	for _, locale := range []string{"es", "fr", "de", "en"} {
 		if _, err := phonePage.Goto(lanSrv.URL + "/fly/?lang=" + locale); err != nil {
 			t.Fatalf("goto /fly/?lang=%s: %v", locale, err)
@@ -181,20 +192,31 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		}
 	}
 
-	// Switch phone to Light theme via Preferences sheet and capture light-mode screenshot.
-	if err := phonePage.Locator(`[data-testid="fly-prefs-btn"]`).Click(); err != nil {
-		t.Fatalf("open preferences sheet: %v", err)
+	// Swipe/scroll bottom ribbon to Settings tab, switch to Light theme, and capture light screenshots.
+	settingsTab := phonePage.Locator(`[data-testid="fly-tab-settings"]`).First()
+	if err := settingsTab.ScrollIntoViewIfNeeded(); err != nil {
+		t.Fatalf("scroll Settings tab into view: %v", err)
 	}
-	lightBtn := phonePage.Locator(`[data-testid="fly-profile-sheet"] [data-fly-set-theme="light"]`).First()
-	h.WaitUntil("light theme toggle visible in profile sheet", 5*time.Second, func() (bool, error) {
+	if err := settingsTab.Click(); err != nil {
+		t.Fatalf("click Settings tab: %v", err)
+	}
+	lightBtn := phonePage.Locator(`[data-testid="fly-theme-light"]`).First()
+	h.WaitUntil("light theme toggle visible on Settings tab", 5*time.Second, func() (bool, error) {
 		vis, err := lightBtn.IsVisible()
 		return vis && err == nil, nil
 	})
 	if err := lightBtn.Click(); err != nil {
 		t.Fatalf("click light theme: %v", err)
 	}
-	if err := phonePage.Locator(`[data-fly-close-profile]`).First().Click(); err != nil {
-		t.Fatalf("close profile sheet: %v", err)
+	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-settings-light.png", h.TestDir)),
+	}); err != nil {
+		t.Fatalf("phone settings light screenshot: %v", err)
+	}
+	pracTab := phonePage.Locator(`[data-testid="fly-tab-practice"]`).First()
+	_ = pracTab.ScrollIntoViewIfNeeded()
+	if err := pracTab.Click(); err != nil {
+		t.Fatalf("return to My Practice tab in light mode: %v", err)
 	}
 	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
 		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-practice-light.png", h.TestDir)),

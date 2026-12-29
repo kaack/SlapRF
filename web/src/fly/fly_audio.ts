@@ -13,6 +13,9 @@ import {
 
 export const FLY_AUDIO_STORAGE_KEY = "slaprf.fly.audio.v1";
 
+/** Matches EdgeTX Lua `LAP_AUDIO_LBLS` (`0 = off`, `1 = beep`, `2 = voice`). */
+export type FlyLapAudioMode = "off" | "beep" | "voice";
+
 const KEEP_WAKE_GAIN = 0.0001;
 
 const LOCALE_SPEECH_LANG: Record<LocaleCode, string> = {
@@ -31,7 +34,7 @@ function getAudioContextConstructor(): typeof AudioContext | undefined {
 }
 
 export class FlyPocketAudio {
-  private enabled: boolean;
+  private mode: FlyLapAudioMode;
   private ctx: AudioContext | null = null;
   private gestureUnlocked = false;
   private trackedUid = "";
@@ -39,20 +42,21 @@ export class FlyPocketAudio {
   private lastRaceCrossing: number | null = null;
   private lastRaceAlertSeq: number | null = null;
   private lastNoticeSeq: number | null = null;
-  private readonly listeners = new Set<(enabled: boolean) => void>();
+  private readonly listeners = new Set<(mode: FlyLapAudioMode) => void>();
 
   constructor(defaultEnabled = true) {
-    this.enabled = this.readStoredEnabled(defaultEnabled);
+    this.mode = this.readStoredMode(defaultEnabled ? "voice" : "off");
     installWakeLock();
     this.bindGestureUnlock();
   }
 
-  private readStoredEnabled(fallback: boolean): boolean {
+  private readStoredMode(fallback: FlyLapAudioMode): FlyLapAudioMode {
     try {
       if (typeof localStorage !== "undefined") {
         const raw = localStorage.getItem(FLY_AUDIO_STORAGE_KEY);
-        if (raw === "on") return true;
-        if (raw === "off") return false;
+        if (raw === "voice" || raw === "on") return "voice";
+        if (raw === "beep") return "beep";
+        if (raw === "off") return "off";
       }
     } catch {
       // ignore
@@ -68,25 +72,36 @@ export class FlyPocketAudio {
     } catch {
       // ignore
     }
-    this.enabled = defaultEnabled;
+    this.mode = defaultEnabled ? "voice" : "off";
     this.notify();
   }
 
-  public isEnabled(): boolean {
-    return this.enabled;
+  public getMode(): FlyLapAudioMode {
+    return this.mode;
   }
 
-  public setEnabled(next: boolean): void {
-    this.enabled = next;
+  public isEnabled(): boolean {
+    return this.mode !== "off";
+  }
+
+  public setMode(next: FlyLapAudioMode): void {
+    this.mode = next;
     try {
       if (typeof localStorage !== "undefined") {
-        localStorage.setItem(FLY_AUDIO_STORAGE_KEY, next ? "on" : "off");
+        localStorage.setItem(FLY_AUDIO_STORAGE_KEY, next);
       }
     } catch {
       // ignore
     }
-    if (next) {
+    if (next !== "off") {
       this.warmAudio();
+      if (next === "beep" && typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
     } else if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
@@ -97,12 +112,18 @@ export class FlyPocketAudio {
     this.notify();
   }
 
-  public toggle(): boolean {
-    this.setEnabled(!this.enabled);
-    return this.enabled;
+  public setEnabled(next: boolean): void {
+    this.setMode(next ? "voice" : "off");
   }
 
-  public subscribe(fn: (enabled: boolean) => void): () => void {
+  /** Matches Lua header megaphone button (`nxt = mode > 0 ? 0 : 2`). */
+  public toggle(): FlyLapAudioMode {
+    const next: FlyLapAudioMode = this.mode !== "off" ? "off" : "voice";
+    this.setMode(next);
+    return next;
+  }
+
+  public subscribe(fn: (mode: FlyLapAudioMode) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
@@ -110,7 +131,7 @@ export class FlyPocketAudio {
   private notify(): void {
     for (const fn of this.listeners) {
       try {
-        fn(this.enabled);
+        fn(this.mode);
       } catch {
         // ignore
       }
@@ -134,7 +155,7 @@ export class FlyPocketAudio {
     if (typeof window === "undefined") return;
     const unlock = () => {
       this.gestureUnlocked = true;
-      if (this.enabled) {
+      if (this.mode !== "off") {
         this.warmAudio();
       }
       window.removeEventListener("pointerdown", unlock, true);
@@ -168,7 +189,7 @@ export class FlyPocketAudio {
   }
 
   private playToneSequence(tones: Array<{ freq: number; delaySec: number; durSec: number }>): void {
-    if (!this.enabled) return;
+    if (this.mode === "off") return;
     const ctx = this.warmAudio();
     if (!ctx) return;
     try {
@@ -197,6 +218,7 @@ export class FlyPocketAudio {
   }
 
   private vibrate(pattern: number | number[]): void {
+    if (this.mode === "off") return;
     try {
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
         navigator.vibrate(pattern);
@@ -207,7 +229,7 @@ export class FlyPocketAudio {
   }
 
   private speak(text: string, interrupt = false): void {
-    if (!this.enabled || !this.gestureUnlocked || !text.trim()) return;
+    if (this.mode !== "voice" || !this.gestureUnlocked || !text.trim()) return;
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     try {
       if (interrupt) {
@@ -239,8 +261,8 @@ export class FlyPocketAudio {
     if (frame.lastLapCs > 0 && frame.lastLapCs < 65530) {
       if (frame.isNewPb) {
         this.playToneSequence([
-          { freq: 1479.98, delaySec: 0, durSec: 0.12 },
-          { freq: 1975.53, delaySec: 0.13, durSec: 0.16 },
+          { freq: 1560, delaySec: 0, durSec: 0.09 },
+          { freq: 2180, delaySec: 0.11, durSec: 0.14 },
         ]);
         this.vibrate([80, 50, 110]);
         const spoken = this.formatSpokenLapTime(frame.lastLapCs);
@@ -248,15 +270,15 @@ export class FlyPocketAudio {
           this.speak(tx("Personal best, {time}", { time: spoken }));
         }
       } else {
-        this.playToneSequence([{ freq: 1479.98, delaySec: 0, durSec: 0.14 }]);
+        this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.12 }]);
         const spoken = this.formatSpokenLapTime(frame.lastLapCs);
         if (spoken) {
           this.speak(spoken);
         }
       }
     } else {
-      // Holeshot / gate start
-      this.playToneSequence([{ freq: 1318.51, delaySec: 0, durSec: 0.12 }]);
+      // First gate crossing after pack break (beep only, matches Lua `beepCrossing`)
+      this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.11 }]);
     }
   }
 
@@ -266,13 +288,31 @@ export class FlyPocketAudio {
     } else if (frame.crossingCounter !== this.lastRaceCrossing) {
       this.lastRaceCrossing = frame.crossingCounter;
       if (frame.lastLapCs > 0 && frame.lastLapCs < 65530) {
-        this.playToneSequence([{ freq: 1661.22, delaySec: 0, durSec: 0.14 }]);
+        const isPb =
+          frame.bestLapCs > 0 && frame.lastLapCs <= frame.bestLapCs && frame.lapsCompleted > 1;
+        if (isPb) {
+          this.playToneSequence([
+            { freq: 1560, delaySec: 0, durSec: 0.09 },
+            { freq: 2180, delaySec: 0.11, durSec: 0.14 },
+          ]);
+        } else {
+          this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.12 }]);
+        }
         const spoken = this.formatSpokenLapTime(frame.lastLapCs);
         if (spoken) {
-          this.speak(spoken);
+          let phrase = spoken;
+          if (frame.targetLaps > 0 && frame.lapsCompleted >= frame.targetLaps) {
+            phrase = `${spoken}. ${tx("Heat complete, land now.")}`;
+          } else if (frame.targetLaps > 1 && frame.lapsCompleted === frame.targetLaps - 1) {
+            phrase = `${spoken}. ${tx("Last lap.")}`;
+          }
+          this.speak(phrase);
         }
       } else {
-        this.playToneSequence([{ freq: 1318.51, delaySec: 0, durSec: 0.12 }]);
+        this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.11 }]);
+        if (frame.lapsCompleted === 0 && frame.wonHoleshot) {
+          this.speak(tx("Holeshot"));
+        }
       }
     }
 

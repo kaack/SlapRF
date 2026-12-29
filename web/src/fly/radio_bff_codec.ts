@@ -361,6 +361,27 @@ export interface PracHistLapRow {
   lapCs: number;
 }
 
+export interface PracHistSectorSplit {
+  cs: number;
+  badge: 0 | 1 | 2 | 3; // 0=normal, 1=PB, 2=overall best, 3=off pace
+}
+
+export interface PracHistRowSplits {
+  breakSec: number;
+  sectors: PracHistSectorSplit[];
+}
+
+export interface PracPilotHistSplitsFrame {
+  kind: "prac_hist_splits";
+  page: 0x16;
+  ackSeq: number;
+  sectorCount: number;
+  relStart: number;
+  pbCs: number;
+  pbLapIdx: number;
+  rows: PracHistRowSplits[];
+}
+
 export interface PracPilotHistPagedFrame {
   kind: "prac_hist_paged";
   page: 0x16;
@@ -538,6 +559,7 @@ export type DecodedRadioFrame =
   | PracPilotChNames12Frame
   | PracPilotMyLapsFrame
   | PracPilotEventInfoFrame
+  | PracPilotHistSplitsFrame
   | PracPilotHistPagedFrame
   | PracPilotHistSummaryFrame
   | RacePilotMainFrame
@@ -888,7 +910,42 @@ export function decodeRadioFrame(pkt: Uint8Array): DecodedRadioFrame {
     }
 
     case RADIO_PAGE_PRAC_PILOT_HIST: {
-      if ((pkt[2] & 0x80) !== 0 && pkt[2] !== 0xfe) {
+      if (pkt[2] === 0xfe) {
+        const rawMeta = pkt[4];
+        const sectorCount = Math.min(4, rawMeta & 0x07);
+        const pbHi = (rawMeta >> 4) & 0x0f;
+        const relStart = pkt[5];
+        const rows: PracHistRowSplits[] = [];
+        for (let row = 0; row < 5; row++) {
+          const bCode = pkt[49 + row] || 0;
+          let breakSec = 0;
+          if (bCode > 0) {
+            breakSec = bCode <= 240 ? bCode : 240 + (bCode - 240) * 60;
+          }
+          const sectors: PracHistSectorSplit[] = [];
+          for (let si = 0; si < 4; si++) {
+            const pos = 6 + row * 8 + si * 2;
+            const val = readU16LE(pkt, pos);
+            const badgeRaw = (val >> 14) & 0x03;
+            sectors.push({
+              cs: val & 0x3fff,
+              badge: badgeRaw as 0 | 1 | 2 | 3,
+            });
+          }
+          rows.push({ breakSec, sectors });
+        }
+        return {
+          kind: "prac_hist_splits",
+          page: 0x16,
+          ackSeq: pkt[3],
+          sectorCount,
+          relStart,
+          pbCs: readU16LE(pkt, 46),
+          pbLapIdx: pkt[48] | (pbHi << 8),
+          rows,
+        };
+      }
+      if ((pkt[2] & 0x80) !== 0) {
         const count = pkt[2] & 0x0f;
         const totalHi = (pkt[2] >> 4) & 0x07;
         const totalLaps = pkt[4] | (totalHi << 8);

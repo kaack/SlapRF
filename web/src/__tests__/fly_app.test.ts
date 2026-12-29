@@ -5,7 +5,9 @@ import {
   packBandChByte,
   RADIO_CMD_ADMIN_ACK_NOTICE,
   RADIO_CMD_PILOT_CLAIM_SLOT,
+  RADIO_CMD_PILOT_JOIN_EVENT,
   RADIO_CMD_PILOT_PRAC_CLAIM_CH,
+  RADIO_CMD_PILOT_SIGN_OUT,
   RADIO_CMD_PILOT_TOGGLE_READY,
   RADIO_CMD_PILOT_ZIPPYQ_JOIN_CELL,
   RADIO_PAGE_DIR_SESSIONS,
@@ -114,7 +116,23 @@ class FakeFlyClient extends FlyBffClient {
     }
 
     if (page === RADIO_PAGE_PRAC_PILOT_MAIN) {
-      if (offset === 1) {
+      if (offset === 2) {
+        return {
+          kind: "pilot_profile",
+          page: 0x15,
+          ackSeq: 1,
+          mySlot: 1,
+          myBand: this.band,
+          myCh: this.ch,
+          callsign: "OneEyeFPV",
+          hasGogglesUid: true,
+          hasRadioUid: true,
+          checkoutMarksDnc: false,
+          gogglesUidHex: "44F381E29B0D",
+          radioUidHex: "44F381E29B0D",
+        };
+      }
+      if (offset === 3) {
         return {
           kind: "prac_event_info",
           page: 0x15,
@@ -159,21 +177,22 @@ class FakeFlyClient extends FlyBffClient {
           cells: Array.from({ length: 8 }, (_, idx) => ({
             band: b,
             ch: idx + 1,
-            state: idx + 1 === this.ch && b === this.band ? "mine" : "open",
+            state: idx + 1 === this.ch && b === this.band ? "mine" : idx + 1 === 4 ? "taken" : "open",
             meArmed: false,
             otherArmed: false,
-            whoShort: "",
+            whoShort: idx + 1 === 4 ? "FAE" : "",
           })),
         };
       }
       if ((offset & 0xf0) === 0x90) {
+        const half = (offset & 1) as 0 | 1;
         return {
           kind: "prac_ch_names12",
           page: 0x15,
           ackSeq: 1,
           band: (offset >> 1) & 0x07,
-          half: (offset & 1) as 0 | 1,
-          names: ["", "", "", ""],
+          half,
+          names: half === 0 ? ["", "", "", "FAERRY"] : ["", "", "", ""],
         };
       }
       return {
@@ -218,17 +237,63 @@ class FakeFlyClient extends FlyBffClient {
           leaders: [{ callsign: "OneEyeFPV", bestLapCs: 1345 }],
         };
       }
+      if ((offset & 0x80) === 0 && offset >= 1) {
+        return {
+          kind: "prac_hist_splits",
+          page: 0x16,
+          ackSeq: 1,
+          sectorCount: 2,
+          relStart: offset - 1,
+          pbCs: 1345,
+          pbLapIdx: 0,
+          rows: [
+            {
+              breakSec: 75,
+              sectors: [
+                { cs: 615, badge: 1 },
+                { cs: 730, badge: 0 },
+              ],
+            },
+            {
+              breakSec: 0,
+              sectors: [
+                { cs: 640, badge: 0 },
+                { cs: 750, badge: 0 },
+              ],
+            },
+          ],
+        };
+      }
       return {
         kind: "prac_hist_paged",
         page: 0x16,
         ackSeq: 1,
-        totalLaps: 1,
+        totalLaps: 2,
         relStart: 0,
-        laps: [{ lapIdLo16: 0x1020, lapNumber: 5, invalidated: false, isPb: true, lapCs: 1345 }],
+        laps: [
+          { lapIdLo16: 0x1020, lapNumber: 5, invalidated: false, isPb: true, lapCs: 1345 },
+          { lapIdLo16: 0x1019, lapNumber: 4, invalidated: false, isPb: false, lapCs: 1390 },
+        ],
       };
     }
 
     if (page === RADIO_PAGE_RACE_PILOT_MAIN) {
+      if (offset === 2) {
+        return {
+          kind: "pilot_profile",
+          page: 0x17,
+          ackSeq: 1,
+          mySlot: 1,
+          myBand: 1,
+          myCh: 1,
+          callsign: "OneEyeFPV",
+          hasGogglesUid: true,
+          hasRadioUid: true,
+          checkoutMarksDnc: false,
+          gogglesUidHex: "44F381E29B0D",
+          radioUidHex: "44F381E29B0D",
+        };
+      }
       if (offset === 1) {
         return {
           kind: "race_event_info",
@@ -248,15 +313,17 @@ class FakeFlyClient extends FlyBffClient {
           myCallsign: "OneEyeFPV",
         };
       }
-      if (offset === 0x80) {
+      if ((offset & 0x80) !== 0) {
         return {
           kind: "race_heat_detail",
           page: 0x17,
           ackSeq: 1,
-          relRow: 0,
+          relRow: offset & 0x1f,
           seats: [
             { band: 1, ch: 1, isMe: true, state: "occupied", label: "OneEyeFPV" },
             { band: 1, ch: 3, isMe: false, state: "open", label: "" },
+            { band: 1, ch: 6, isMe: false, state: "occupied", label: "FAERRY" },
+            { band: 1, ch: 8, isMe: false, state: "open", label: "" },
           ],
         };
       }
@@ -290,7 +357,7 @@ class FakeFlyClient extends FlyBffClient {
         lastLapCs: 1340,
         lapsCompleted: 3,
         targetLaps: 3,
-        cutline: 4,
+        cutline: 1,
         crossingCounter: 3,
         wonHoleshot: true,
         heatCountdown: false,
@@ -306,16 +373,17 @@ class FakeFlyClient extends FlyBffClient {
     }
 
     if (page === RADIO_PAGE_RACE_PILOT_BOARD) {
+      const allHeats = (offset & 0x80) === 0;
       return {
         kind: "race_queue",
         page: 0x18,
         ackSeq: 1,
         isOpenQual: true,
-        canSelfJoin: true,
+        canSelfJoin: !allHeats,
         autoRequeue: false,
         isAway: false,
         holdsUpcomingSeat: true,
-        allHeats: false,
+        allHeats,
         totalRows: 1,
         currentRelRow: 0,
         myNextRelRow: 0,
@@ -326,10 +394,12 @@ class FakeFlyClient extends FlyBffClient {
             relRow: 0,
             label: "OQ-H2",
             stateCode: 1,
-            joinable: true,
+            joinable: !allHeats,
             seats: [
               { seatIndex1: 1, band: 1, ch: 1, isMe: true, state: "occupied", callsign3: "ONE" },
               { seatIndex1: 2, band: 1, ch: 3, isMe: false, state: "open", callsign3: "" },
+              { seatIndex1: 3, band: 1, ch: 6, isMe: false, state: "occupied", callsign3: "FAE" },
+              { seatIndex1: 4, band: 1, ch: 8, isMe: false, state: "open", callsign3: "" },
             ],
           },
         ],
@@ -337,15 +407,29 @@ class FakeFlyClient extends FlyBffClient {
     }
 
     if (page === RADIO_PAGE_RACE_PILOT_STATS) {
+      if ((offset & 0x80) === 0 && offset >= 1) {
+        return {
+          kind: "race_heat_detail",
+          page: 0x19,
+          ackSeq: 1,
+          relRow: offset - 1,
+          seats: [
+            { band: 1, ch: 1, isMe: true, state: "occupied", label: "OneEyeFPV" },
+            { band: 1, ch: 3, isMe: false, state: "open", label: "" },
+            { band: 1, ch: 6, isMe: false, state: "occupied", label: "FAERRY" },
+            { band: 1, ch: 8, isMe: false, state: "open", label: "" },
+          ],
+        };
+      }
       return {
         kind: "race_standings",
         page: 0x19,
         ackSeq: 1,
-        cutline: 4,
+        cutline: 1,
         isQualCutline: true,
         myRank: 1,
         start: 0,
-        totalStandings: 1,
+        totalStandings: 2,
         rows: [
           {
             rank: 1,
@@ -354,6 +438,14 @@ class FakeFlyClient extends FlyBffClient {
             metricCs: 4050,
             bestLapCs: 1320,
             colorIndex: 1,
+          },
+          {
+            rank: 2,
+            isMe: false,
+            callsign: "FAERRY",
+            metricCs: 4210,
+            bestLapCs: 1380,
+            colorIndex: 2,
           },
         ],
       };
@@ -365,8 +457,11 @@ class FakeFlyClient extends FlyBffClient {
         page: 0x21,
         ackSeq: 1,
         start: 0,
-        total: 1,
-        names: [{ rank: 1, callsign: "OneEyeFPV" }],
+        total: 2,
+        names: [
+          { rank: 1, callsign: "OneEyeFPV" },
+          { rank: 2, callsign: "FAERRY" },
+        ],
       };
     }
 
@@ -397,8 +492,8 @@ class FakeFlyClient extends FlyBffClient {
   }
 }
 
-describe("FlyApp Pilot Companion", () => {
-  it("signs in with an ELRS binding phrase, claims a pilot slot, and picks a practice VTX channel", async () => {
+describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
+  it("matches EdgeTX Lua Practice menu order, claims a pilot + channel card, renders split/break Laps, and toggles 3-mode audio", async () => {
     const root = getTestRoot();
     const client = new FakeFlyClient();
     const app = new FlyApp(root, { client });
@@ -409,8 +504,6 @@ describe("FlyApp Pilot Companion", () => {
       const input = root.querySelector<HTMLInputElement>("[data-testid='fly-phrase-input']")!;
       input.value = "oneeyefpv";
       input.dispatchEvent(new Event("input", { bubbles: true }));
-
-      // Masked preview uses dots when hidden
       expect(root.querySelector("[data-fly-uid-preview]")?.textContent).toBe("••••••••••••");
 
       const form = root.querySelector<HTMLFormElement>("#fly-signin-form")!;
@@ -418,22 +511,34 @@ describe("FlyApp Pilot Companion", () => {
       await flushMicrotasks();
       await flushMicrotasks();
 
-      // Roster appears with 20-char callsign
+      // Roster appears with 20-char callsign; pair & auto-join active practice
       expect(root.textContent).toContain("OneEyeFPV");
-      const claimBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-claim-btn-1']")!;
-      claimBtn.click();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-claim-btn-1']")!.click();
+      await flushMicrotasks();
       await flushMicrotasks();
       await flushMicrotasks();
 
-      expect(client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_CLAIM_SLOT && c.arg0 === 1)).toBe(true);
+      expect(
+        client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_CLAIM_SLOT && c.arg0 === 1)
+      ).toBe(true);
+      expect(
+        client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_JOIN_EVENT && c.arg0 === 0)
+      ).toBe(true);
       expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-prac-last-lap']")?.textContent).toBe("13.90s");
 
-      // Open VTX channel picker and pick R3
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-ch-pill-btn']")!.click();
+      // Verify exact Lua Practice menu order on the floating bottom ribbon
+      const pracNavIds = Array.from(
+        root.querySelectorAll<HTMLButtonElement>("[data-fly-nav-tab]")
+      ).map((b) => b.dataset.flyNavTab);
+      expect(pracNavIds).toEqual(["practice", "channels", "laps", "profile", "settings"]);
+
+      // Open Channels tab and pick open card R3
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-channels']")!.click();
       await flushMicrotasks();
-      const pickR3 = root.querySelector<HTMLButtonElement>("[data-testid='fly-pick-ch-R3']")!;
-      pickR3.click();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-channels-card']")).toBeTruthy();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-pick-ch-R3']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
 
@@ -442,12 +547,27 @@ describe("FlyApp Pilot Companion", () => {
           (c) => c.cmd === RADIO_CMD_PILOT_PRAC_CLAIM_CH && c.arg0 === packBandChByte(1, 3)
         )
       ).toBe(true);
+
+      // Open Laps tab and verify sector splits + zigzag pack break divider
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-laps']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-hist-card']")).toBeTruthy();
+      expect(root.textContent).toContain("S1");
+      expect(root.textContent).toContain("Break 1m 15s");
+
+      // Open Settings tab and switch Lap Audio to Beep mode
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-mode-beep']")!.click();
+      await flushMicrotasks();
+      expect(localStorage.getItem("slaprf.fly.audio.v1")).toBe("beep");
     } finally {
       app.destroy();
     }
   });
 
-  it("renders Race Ready, ZippyQ Queue self-slotting, Standings name hydration, and Director Notice ack", async () => {
+  it("matches EdgeTX Lua Race menu order, Ready up, Queue 4-seat matrix, Schedule, Standings zigzag cutline, Profile sign-out, and Notice ack", async () => {
     const root = getTestRoot();
     const client = new FakeFlyClient();
     client.opMode = "race";
@@ -460,7 +580,20 @@ describe("FlyApp Pilot Companion", () => {
       expect(root.querySelector("[data-testid='fly-race-main-card']")).toBeTruthy();
       expect(root.textContent).toContain("Friday Night OQ");
 
-      // Mark Ready
+      // Verify exact Lua Open Qualifier Race menu order on the floating bottom ribbon
+      const raceNavIds = Array.from(
+        root.querySelectorAll<HTMLButtonElement>("[data-fly-nav-tab]")
+      ).map((b) => b.dataset.flyNavTab);
+      expect(raceNavIds).toEqual([
+        "race",
+        "queue",
+        "schedule",
+        "standings",
+        "profile",
+        "settings",
+      ]);
+
+      // Ready up on staged heat
       root.querySelector<HTMLButtonElement>("[data-testid='fly-race-ready-btn']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
@@ -470,10 +603,11 @@ describe("FlyApp Pilot Companion", () => {
         )
       ).toBe(true);
 
-      // Switch to Queue tab and tap open seat 2
+      // Switch to Queue tab and tap open seat 2 (`+ Join`) in the 4-seat matrix
       root.querySelector<HTMLButtonElement>("[data-testid='fly-race-tab-queue']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
+      expect(root.textContent).toContain("FAERRY");
       const seat2 = root.querySelector<HTMLButtonElement>("[data-testid='fly-seat-OQ-H2-2']")!;
       seat2.click();
       await flushMicrotasks();
@@ -482,16 +616,24 @@ describe("FlyApp Pilot Companion", () => {
         client.sentCommands.some(
           (c) =>
             c.cmd === RADIO_CMD_PILOT_ZIPPYQ_JOIN_CELL &&
+            c.arg0 === 255 &&
             (c.arg1 & 0x0f) === 2 &&
             c.extraAscii === "OQ-H2"
         )
       ).toBe(true);
 
-      // Switch to Standings tab and verify 11-char callsign hydrated from 0x21
+      // Switch to Schedule tab (`0x18 o=0x00`)
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-schedule']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.textContent).toContain("Jump to my heat");
+
+      // Switch to Standings tab and verify 11-char callsign hydrated from 0x21 + zigzag Below cutoff
       root.querySelector<HTMLButtonElement>("[data-testid='fly-race-tab-standings']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
       expect(root.textContent).toContain("OneEyeFPV");
+      expect(root.textContent).toContain("Below cutoff");
 
       // Deliver Admin Notice (0x20) and acknowledge (0x52)
       client.pendingNotice = true;
@@ -503,6 +645,27 @@ describe("FlyApp Pilot Companion", () => {
       expect(
         client.sentCommands.some((c) => c.cmd === RADIO_CMD_ADMIN_ACK_NOTICE && c.arg0 === 9)
       ).toBe(true);
+
+      // Open Profile tab, reveal UID, and Sign out (`0x41 arg1=0x02`) -> returns to Join race card
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-profile-uid']")?.textContent).toBe(
+        "••••••••••••"
+      );
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-toggle-profile-uid']")!.click();
+      expect(root.querySelector("[data-testid='fly-profile-uid']")?.textContent).toBe(
+        "44:F3:81:E2:9B:0D"
+      );
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-checkout-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(
+        client.sentCommands.some(
+          (c) => c.cmd === RADIO_CMD_PILOT_SIGN_OUT && c.arg0 === 3 && c.arg1 === 0x02
+        )
+      ).toBe(true);
+      expect(root.querySelector("[data-testid='fly-join-event-card']")).toBeTruthy();
     } finally {
       app.destroy();
     }
