@@ -1645,15 +1645,95 @@ button.fly-matrix-cell:hover {
 .fly-pager {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 9px 12px;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 12px;
   border-top: 1px solid var(--border);
 }
 
-.fly-pager-info {
-  font-size: 12px;
+.fly-pager-pages {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.fly-pager .fly-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  border-style: solid;
+  background: transparent;
+  color: var(--text-2);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.fly-pager .fly-pager-arrow {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+
+.fly-pager .fly-pager-arrow svg {
+  display: block;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.fly-pager .fly-pager-btn:disabled {
+  background: transparent;
+  border-color: transparent;
+  border-style: solid;
   color: var(--text-3);
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.fly-pager .fly-pager-num {
+  min-width: 28px;
+  padding: 0 7px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.fly-pager .fly-pager-num.is-active {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.fly-pager-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 28px;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-3);
+  user-select: none;
+}
+
+@media (hover: hover) {
+  .fly-pager .fly-pager-btn:not(:disabled):not(.is-active):hover {
+    background: var(--surface-2);
+    border-color: transparent;
+    color: var(--text);
+  }
+}
+
+.fly-pager .fly-pager-btn:not(:disabled):not(.is-active):active {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
 }
 
 .fly-pill-info {
@@ -2510,6 +2590,21 @@ html[data-theme="light"] .fly-dock-edge.is-right {
 
   .fly-pager {
     padding: 5px 10px;
+  }
+
+  .fly-pager-btn,
+  .fly-pager-ellipsis {
+    height: 26px;
+    min-height: 26px;
+  }
+
+  .fly-pager-arrow {
+    width: 26px;
+    min-width: 26px;
+  }
+
+  .fly-pager-num {
+    min-width: 26px;
   }
 }
 

@@ -79,6 +79,71 @@ export const FLY_PHRASE_STORAGE_KEY = "slaprf.fly.phrase.v1";
 export const FLY_LAST_TARGET_STORAGE_KEY = "slaprf.fly.last_target.v1";
 export const FLY_DEMO_PRESET_STORAGE_KEY = "slaprf.fly.demo_preset.v1";
 
+export type FlyPagerToken = number | "ellipsis";
+
+export function buildPagerTokens(currentPage: number, totalPages: number): FlyPagerToken[] {
+  const total = Math.max(1, Math.floor(totalPages));
+  const cur = Math.max(1, Math.min(total, Math.floor(currentPage)));
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, idx) => idx + 1);
+  }
+
+  const keep = new Set<number>([1, total, cur - 1, cur, cur + 1]);
+  if (cur <= 2) {
+    keep.add(2);
+    keep.add(3);
+  }
+  if (cur >= total - 1) {
+    keep.add(total - 1);
+    keep.add(total - 2);
+  }
+
+  const sorted = Array.from(keep)
+    .filter((p) => p >= 1 && p <= total)
+    .sort((a, b) => a - b);
+
+  const tokens: FlyPagerToken[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const page = sorted[i];
+    if (i > 0) {
+      const prev = sorted[i - 1];
+      if (page - prev === 2) {
+        tokens.push(prev + 1);
+      } else if (page - prev > 2) {
+        tokens.push("ellipsis");
+      }
+    }
+    tokens.push(page);
+  }
+  return tokens;
+}
+
+export function resolvePagerOffset(
+  action: string | undefined,
+  currentOffset: number,
+  pageSize: number,
+  totalUnits: number
+): number {
+  const step = Math.max(1, Math.floor(pageSize));
+  const totalPages = Math.max(1, Math.ceil(Math.max(0, totalUnits) / step));
+  const currentPage = Math.min(
+    totalPages,
+    Math.max(1, Math.floor(Math.max(0, currentOffset) / step) + 1)
+  );
+  let targetPage = currentPage;
+  if (action === "prev") {
+    targetPage = Math.max(1, currentPage - 1);
+  } else if (action === "next") {
+    targetPage = Math.min(totalPages, currentPage + 1);
+  } else {
+    const parsed = Number(action);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= totalPages) {
+      targetPage = parsed;
+    }
+  }
+  return (targetPage - 1) * step;
+}
+
 type PracNavTab = "practice" | "channels" | "laps" | "profile" | "settings" | "about";
 type RaceNavTab = "race" | "queue" | "schedule" | "standings" | "profile" | "settings" | "about";
 type FlySavedTarget = "" | "pp" | "rp";
@@ -2504,13 +2569,16 @@ export class FlyApp {
 
       const claimPageBtn = target.closest<HTMLButtonElement>("[data-fly-claim-page]");
       if (claimPageBtn) {
-        const dir = claimPageBtn.dataset.flyClaimPage;
-        if (dir === "prev") {
-          this.claimPageStart = Math.max(0, this.claimPageStart - 8);
-        } else if (dir === "next" && this.claimPageStart + 8 < this.claimTotal) {
-          this.claimPageStart += 8;
+        const nextStart = resolvePagerOffset(
+          claimPageBtn.dataset.flyClaimPage,
+          this.claimPageStart,
+          8,
+          this.claimTotal
+        );
+        if (nextStart !== this.claimPageStart) {
+          this.claimPageStart = nextStart;
+          void this.pollNow(false);
         }
-        void this.pollNow(false);
         return;
       }
 
@@ -2669,7 +2737,7 @@ export class FlyApp {
 
       if (target.closest("[data-fly-hist-best]")) {
         if (this.pracHistPbLapIdx < 4095) {
-          const maxBase = Math.max(0, this.pracHistTotal - 8);
+          const maxBase = Math.max(0, (Math.ceil(this.pracHistTotal / 8) - 1) * 8);
           const nextBase = Math.min(maxBase, Math.floor(this.pracHistPbLapIdx / 8) * 8);
           this.pracHistBase = nextBase;
           void this.runCommand(
@@ -2685,13 +2753,12 @@ export class FlyApp {
 
       const histPageBtn = target.closest<HTMLButtonElement>("[data-fly-hist-page]");
       if (histPageBtn) {
-        const dir = histPageBtn.dataset.flyHistPage;
-        let nextBase = this.pracHistBase;
-        if (dir === "prev") {
-          nextBase = Math.max(0, nextBase - 8);
-        } else if (dir === "next" && nextBase + 8 < this.pracHistTotal) {
-          nextBase = nextBase + 8;
-        }
+        const nextBase = resolvePagerOffset(
+          histPageBtn.dataset.flyHistPage,
+          this.pracHistBase,
+          8,
+          this.pracHistTotal
+        );
         if (nextBase !== this.pracHistBase) {
           this.pracHistBase = nextBase;
           void this.runCommand(
@@ -2807,14 +2874,17 @@ export class FlyApp {
       if (queuePageBtn) {
         const isSched = queuePageBtn.dataset.boardKind === "schedule";
         const state = isSched ? this.raceSchedule : this.raceQueue;
-        const dir = queuePageBtn.dataset.flyQueuePage;
         const totalPairs = Math.ceil(state.totalRows / 2);
-        if (dir === "prev") {
-          state.startPair = Math.max(0, state.startPair - 3);
-        } else if (dir === "next" && state.startPair + 3 < totalPairs) {
-          state.startPair += 3;
+        const nextPair = resolvePagerOffset(
+          queuePageBtn.dataset.flyQueuePage,
+          state.startPair,
+          3,
+          totalPairs
+        );
+        if (nextPair !== state.startPair) {
+          state.startPair = nextPair;
+          void this.pollNow(false);
         }
-        void this.pollNow(false);
         return;
       }
 
@@ -2824,8 +2894,12 @@ export class FlyApp {
         const targetRel =
           which === "mine" ? this.raceSchedule.myNextRelRow : this.raceSchedule.currentRelRow;
         if (targetRel !== 255 && targetRel < this.raceSchedule.totalRows) {
-          const maxPair = Math.max(0, Math.ceil(this.raceSchedule.totalRows / 2) - 3);
-          this.raceSchedule.startPair = Math.max(0, Math.min(maxPair, Math.floor(targetRel / 2)));
+          const totalPairs = Math.ceil(this.raceSchedule.totalRows / 2);
+          const maxPagePair = Math.max(0, (Math.ceil(totalPairs / 3) - 1) * 3);
+          this.raceSchedule.startPair = Math.max(
+            0,
+            Math.min(maxPagePair, Math.floor(Math.floor(targetRel / 2) / 3) * 3)
+          );
           void this.pollNow(false);
         }
         return;
@@ -2833,13 +2907,16 @@ export class FlyApp {
 
       const standingsPageBtn = target.closest<HTMLButtonElement>("[data-fly-standings-page]");
       if (standingsPageBtn) {
-        const dir = standingsPageBtn.dataset.flyStandingsPage;
-        if (dir === "prev") {
-          this.standingsStart = Math.max(0, this.standingsStart - 8);
-        } else if (dir === "next" && this.standingsStart + 8 < this.standingsTotal) {
-          this.standingsStart += 8;
+        const nextStart = resolvePagerOffset(
+          standingsPageBtn.dataset.flyStandingsPage,
+          this.standingsStart,
+          8,
+          this.standingsTotal
+        );
+        if (nextStart !== this.standingsStart) {
+          this.standingsStart = nextStart;
+          void this.pollNow(false);
         }
-        void this.pollNow(false);
         return;
       }
 
@@ -4652,18 +4729,12 @@ export class FlyApp {
     }
 
     const paginationHtml = hasPages
-      ? `<div class="fly-pager">
-          <button type="button" class="btn btn-sm" data-fly-claim-page="prev" ${
-            this.claimPageStart <= 0 ? "disabled" : ""
-          }>${esc(tx("Previous"))}</button>
-          <span class="mono fly-pager-info">${this.claimPageStart + 1}-${Math.min(
-            this.claimTotal,
-            this.claimPageStart + this.claimRows.length
-          )} / ${this.claimTotal}</span>
-          <button type="button" class="btn btn-sm" data-fly-claim-page="next" ${
-            this.claimPageStart + 8 >= this.claimTotal ? "disabled" : ""
-          }>${esc(tx("Next"))}</button>
-        </div>`
+      ? this.renderPagerHtml({
+          attrName: "data-fly-claim-page",
+          currentOffset: this.claimPageStart,
+          pageSize: 8,
+          totalUnits: this.claimTotal,
+        })
       : "";
 
     return `
@@ -5375,21 +5446,14 @@ export class FlyApp {
             splitTwoCol
           );
 
-    const pagerHtml =
-      hasPager
-        ? `<div class="fly-pager">
-            <button type="button" class="btn btn-sm" data-fly-hist-page="prev" ${
-              this.pracHistBase <= 0 ? "disabled" : ""
-            }>${esc(tx("Newer"))}</button>
-            <span class="mono fly-pager-info">${this.pracHistBase + 1}-${Math.min(
-              this.pracHistTotal,
-              this.pracHistBase + this.pracHistRows.length
-            )} / ${this.pracHistTotal}</span>
-            <button type="button" class="btn btn-sm" data-fly-hist-page="next" ${
-              this.pracHistBase + 8 >= this.pracHistTotal ? "disabled" : ""
-            }>${esc(tx("Older"))}</button>
-          </div>`
-        : "";
+    const pagerHtml = hasPager
+      ? this.renderPagerHtml({
+          attrName: "data-fly-hist-page",
+          currentOffset: this.pracHistBase,
+          pageSize: 8,
+          totalUnits: this.pracHistTotal,
+        })
+      : "";
 
     return `
       <section class="card card-flush fly-card fly-bounded-card ${
@@ -5902,26 +5966,13 @@ export class FlyApp {
 
     const pagerHtml =
       totalPairs > 3
-        ? `<div class="fly-pager">
-            <button
-              type="button"
-              class="btn btn-sm"
-              data-fly-queue-page="prev"
-              data-board-kind="${isSchedule ? "schedule" : "queue"}"
-              ${state.startPair <= 0 ? "disabled" : ""}
-            >${esc(tx("Earlier"))}</button>
-            <span class="mono fly-pager-info">${state.startPair * 2 + 1}-${Math.min(
-              state.totalRows,
-              state.startPair * 2 + state.rows.length
-            )} / ${state.totalRows}</span>
-            <button
-              type="button"
-              class="btn btn-sm"
-              data-fly-queue-page="next"
-              data-board-kind="${isSchedule ? "schedule" : "queue"}"
-              ${state.startPair + 3 >= totalPairs ? "disabled" : ""}
-            >${esc(tx("Later"))}</button>
-          </div>`
+        ? this.renderPagerHtml({
+            attrName: "data-fly-queue-page",
+            currentOffset: state.startPair,
+            pageSize: 3,
+            totalUnits: totalPairs,
+            extraAttrs: `data-board-kind="${isSchedule ? "schedule" : "queue"}"`,
+          })
         : "";
 
     let bottomActionBarHtml = "";
@@ -6115,21 +6166,14 @@ export class FlyApp {
       `;
     }
 
-    const pagerHtml =
-      hasPager
-        ? `<div class="fly-pager">
-            <button type="button" class="btn btn-sm" data-fly-standings-page="prev" ${
-              this.standingsStart <= 0 ? "disabled" : ""
-            }>${esc(tx("Previous"))}</button>
-            <span class="mono fly-pager-info">${this.standingsStart + 1}-${Math.min(
-              this.standingsTotal,
-              this.standingsStart + this.standingsRows.length
-            )} / ${this.standingsTotal}</span>
-            <button type="button" class="btn btn-sm" data-fly-standings-page="next" ${
-              this.standingsStart + 8 >= this.standingsTotal ? "disabled" : ""
-            }>${esc(tx("Next"))}</button>
-          </div>`
-        : "";
+    const pagerHtml = hasPager
+      ? this.renderPagerHtml({
+          attrName: "data-fly-standings-page",
+          currentOffset: this.standingsStart,
+          pageSize: 8,
+          totalUnits: this.standingsTotal,
+        })
+      : "";
 
     return `
       <section class="card card-flush fly-card fly-bounded-card ${
@@ -6139,6 +6183,59 @@ export class FlyApp {
         ${pagerHtml}
       </section>
     `;
+  }
+
+  private renderPagerHtml(opts: {
+    attrName: string;
+    currentOffset: number;
+    pageSize: number;
+    totalUnits: number;
+    extraAttrs?: string;
+  }): string {
+    const step = Math.max(1, Math.floor(opts.pageSize));
+    const totalPages = Math.max(1, Math.ceil(Math.max(0, opts.totalUnits) / step));
+    if (totalPages <= 1) return "";
+    const currentPage = Math.min(
+      totalPages,
+      Math.max(1, Math.floor(Math.max(0, opts.currentOffset) / step) + 1)
+    );
+    const extra = opts.extraAttrs ? ` ${opts.extraAttrs}` : "";
+    const pagesHtml = buildPagerTokens(currentPage, totalPages)
+      .map((tok) => {
+        if (tok === "ellipsis") {
+          return `<span class="fly-pager-ellipsis mono" aria-hidden="true">&hellip;</span>`;
+        }
+        const isActive = tok === currentPage;
+        return `<button
+          type="button"
+          class="btn btn-sm btn-ghost mono fly-pager-btn fly-pager-num ${
+            isActive ? "is-active" : ""
+          }"
+          ${opts.attrName}="${tok}"${extra}
+          ${isActive ? 'aria-current="page"' : ""}
+        >${tok}</button>`;
+      })
+      .join("");
+
+    return `<div class="fly-pager" role="navigation">
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost fly-pager-btn fly-pager-arrow"
+        ${opts.attrName}="prev"${extra}
+        aria-label="${esc(tx("Previous page"))}"
+        title="${esc(tx("Previous page"))}"
+        ${currentPage <= 1 ? "disabled" : ""}
+      >${icons.chevronLeft(16)}</button>
+      <div class="fly-pager-pages">${pagesHtml}</div>
+      <button
+        type="button"
+        class="btn btn-sm btn-ghost fly-pager-btn fly-pager-arrow"
+        ${opts.attrName}="next"${extra}
+        aria-label="${esc(tx("Next page"))}"
+        title="${esc(tx("Next page"))}"
+        ${currentPage >= totalPages ? "disabled" : ""}
+      >${icons.chevronRight(16)}</button>
+    </div>`;
   }
 
   private renderProfileTab(): string {

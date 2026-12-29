@@ -725,8 +725,18 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		if err1 != nil || err2 != nil || leftBox == nil || rightBox == nil {
 			return false, nil
 		}
+		prevBox, errP := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-hist-page="prev"]`).BoundingBox()
+		page1Box, err1p := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-hist-page="1"]`).BoundingBox()
+		nextBox, errN := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-hist-page="next"]`).BoundingBox()
+		if errP != nil || err1p != nil || errN != nil || prevBox == nil || page1Box == nil || nextBox == nil {
+			return false, nil
+		}
+		pagerAligned := (prevBox.X+prevBox.Width) <= (page1Box.X+2) &&
+			(page1Box.X+page1Box.Width) <= (nextBox.X+2) &&
+			(prevBox.Y-page1Box.Y) < 3 && (page1Box.Y-prevBox.Y) < 3 &&
+			(nextBox.Y-page1Box.Y) < 3 && (page1Box.Y-nextBox.Y) < 3
 		sideBySide := (leftBox.X+leftBox.Width) <= (rightBox.X+3) && (rightBox.Y-leftBox.Y) < 6 && (leftBox.Y-rightBox.Y) < 6
-		return sideBySide &&
+		return sideBySide && pagerAligned &&
 			histBox.Width >= 640 && histBox.Width <= 790 &&
 			(histBox.Y+histBox.Height) <= dockBox.Y+2, nil
 	})

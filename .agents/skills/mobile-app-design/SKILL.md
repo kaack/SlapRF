@@ -61,7 +61,7 @@ Trackside pilots glancing at a phone between packs should almost **never** scrol
 2. **Content-Sized Lists with Max-Height Scroll Ceiling (`flex: 0 1 auto; min-height: 0; max-height: 100%`)**:
    - **Never stretch empty states or 2-row lists (`flex: 1 1 0%`) down to the bottom dock**, which creates tall empty boxes.
    - Give bounded list cards (`.fly-bounded-card`), inner table wrappers (`.fly-laps-table`, `.fly-standings-table`, `.fly-matrix`), and scroll bodies (`.fly-scroll-body`) **`flex: 0 1 auto; min-height: 0; max-height: 100%;`**.
-   - Result: short lists and empty states wrap snugly around their content, while long lists stop growing right above the bottom dock and scroll internally inside `.fly-scroll-body` (`overflow-y: auto; overscroll-behavior: contain`) with table headers and pagination bars (`flex-shrink: 0`) pinned in place.
+   - Result: short lists and empty states wrap snugly around their content, while long lists stop growing right above the bottom dock and scroll internally inside `.fly-scroll-body` (`overflow-y: auto; overscroll-behavior: contain`) with table headers and compact centered `< 1 … N >` chevron pagination bars (`.fly-pager`, using `icons.chevronLeft` / `icons.chevronRight` and clickable page numbers instead of `"Newer"` / `"Older"` text buttons) pinned in place (`flex-shrink: 0`).
    - Snapshot and restore `scrollTop` on `[data-fly-scroll]` elements across same-screen telemetry re-renders so live 500 ms updates never jump the user's scroll position.
 
 ---

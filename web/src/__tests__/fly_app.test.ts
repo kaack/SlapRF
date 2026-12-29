@@ -1,4 +1,4 @@
-import { FlyApp } from "../fly/FlyApp";
+import { buildPagerTokens, FlyApp, resolvePagerOffset } from "../fly/FlyApp";
 import { SimVirtualKeyboard } from "../fly/sim_keyboard";
 import { isWakeLockEnabled } from "../core/wake_lock";
 import {
@@ -16,6 +16,7 @@ import {
   RADIO_CMD_ADMIN_ACK_NOTICE,
   RADIO_CMD_PILOT_ARM_STATE,
   RADIO_CMD_PILOT_CLAIM_SLOT,
+  RADIO_CMD_PILOT_HIST_SEEK,
   RADIO_CMD_PILOT_JOIN_EVENT,
   RADIO_CMD_PILOT_PRAC_CLAIM_CH,
   RADIO_CMD_PILOT_PRAC_DELETE_OWN_LAP,
@@ -57,6 +58,7 @@ class FakeFlyClient extends FlyBffClient {
   public pendingNoticeSeq = 9;
   public pendingNoticeTitle = "Race Control";
   public pendingNoticeMessage = "Report to start line";
+  public pracHistSeekBase = 0;
   public pracHistLaps = [
     { lapIdLo16: 0x1020, lapNumber: 5, invalidated: false, isPb: true, lapCs: 1345 },
     { lapIdLo16: 0x1019, lapNumber: 4, invalidated: false, isPb: false, lapCs: 1390 },
@@ -387,13 +389,16 @@ class FakeFlyClient extends FlyBffClient {
           ],
         };
       }
+      const pageSlice = this.pracHistLaps
+        .slice(this.pracHistSeekBase, this.pracHistSeekBase + 8)
+        .map((l) => ({ ...l }));
       return {
         kind: "prac_hist_paged",
         page: 0x16,
         ackSeq: 1,
         totalLaps: this.pracHistLaps.length,
         relStart: 0,
-        laps: this.pracHistLaps.map((l) => ({ ...l })),
+        laps: pageSlice,
       };
     }
 
@@ -605,6 +610,8 @@ class FakeFlyClient extends FlyBffClient {
     } else if (cmd === RADIO_CMD_PILOT_PRAC_CLAIM_CH) {
       this.band = (arg0 >> 4) & 0x07;
       this.ch = arg0 & 0x0f;
+    } else if (cmd === RADIO_CMD_PILOT_HIST_SEEK) {
+      this.pracHistSeekBase = (arg0 & 0xff) | ((arg1 & 0x07) << 8);
     } else if (cmd === RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP) {
       const id16 = (arg0 & 0xff) | ((arg1 & 0xff) << 8);
       const target = this.pracHistLaps.find((l) => l.lapIdLo16 === id16);
@@ -1927,6 +1934,90 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-profile-uid-dec']")?.textContent).toBe(
         "68,243,129,226,155,13"
       );
+    } finally {
+      app.destroy();
+    }
+  });
+
+  it("renders horizontal < 1 ... N > chevron pagination and supports direct page jumps", async () => {
+    expect(buildPagerTokens(1, 2)).toEqual([1, 2]);
+    expect(buildPagerTokens(1, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(buildPagerTokens(1, 8)).toEqual([1, 2, 3, "ellipsis", 8]);
+    expect(buildPagerTokens(2, 8)).toEqual([1, 2, 3, "ellipsis", 8]);
+    expect(buildPagerTokens(5, 10)).toEqual([1, "ellipsis", 4, 5, 6, "ellipsis", 10]);
+    expect(buildPagerTokens(8, 8)).toEqual([1, "ellipsis", 6, 7, 8]);
+    expect(resolvePagerOffset("next", 0, 8, 64)).toBe(8);
+    expect(resolvePagerOffset("8", 0, 8, 64)).toBe(56);
+    expect(resolvePagerOffset("prev", 56, 8, 64)).toBe(48);
+
+    const root = getTestRoot();
+    const client = new FakeFlyClient();
+    client.uidBound = true;
+    client.pracHistLaps = Array.from({ length: 64 }, (_, idx) => ({
+      lapIdLo16: 0x2000 + idx,
+      lapNumber: 64 - idx,
+      invalidated: false,
+      isPb: idx === 0,
+      lapCs: 1320 + (idx % 15),
+    }));
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
+    localStorage.setItem("slaprf.fly.last_target.v1", "pp");
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-laps']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      const pager1 = root.querySelector<HTMLElement>("[data-testid='fly-prac-hist-card'] .fly-pager")!;
+      expect(pager1).toBeTruthy();
+      expect(pager1.textContent?.includes("Older")).toBe(false);
+      expect(pager1.textContent?.includes("Newer")).toBe(false);
+      const prev1 = pager1.querySelector<HTMLButtonElement>("[data-fly-hist-page='prev']")!;
+      const next1 = pager1.querySelector<HTMLButtonElement>("[data-fly-hist-page='next']")!;
+      expect(prev1.disabled).toBe(true);
+      expect(next1.disabled).toBe(false);
+      expect(prev1.querySelector("svg")).toBeTruthy();
+      expect(next1.querySelector("svg")).toBeTruthy();
+      const nums1 = Array.from(pager1.querySelectorAll(".fly-pager-pages > *")).map((el) =>
+        el.textContent?.trim()
+      );
+      expect(nums1).toEqual(["1", "2", "3", "…", "8"]);
+      expect(
+        pager1
+          .querySelector<HTMLButtonElement>("[data-fly-hist-page='1']")
+          ?.classList.contains("is-active")
+      ).toBe(true);
+
+      // Jump directly to page 8 via clickable page number
+      pager1.querySelector<HTMLButtonElement>("[data-fly-hist-page='8']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      const pager8 = root.querySelector<HTMLElement>("[data-testid='fly-prac-hist-card'] .fly-pager")!;
+      expect(pager8.querySelector<HTMLButtonElement>("[data-fly-hist-page='prev']")!.disabled).toBe(
+        false
+      );
+      expect(pager8.querySelector<HTMLButtonElement>("[data-fly-hist-page='next']")!.disabled).toBe(
+        true
+      );
+      const nums8 = Array.from(pager8.querySelectorAll(".fly-pager-pages > *")).map((el) =>
+        el.textContent?.trim()
+      );
+      expect(nums8).toEqual(["1", "…", "6", "7", "8"]);
+      expect(
+        pager8
+          .querySelector<HTMLButtonElement>("[data-fly-hist-page='8']")
+          ?.classList.contains("is-active")
+      ).toBe(true);
+      expect(client.pracHistSeekBase).toBe(56);
     } finally {
       app.destroy();
     }
