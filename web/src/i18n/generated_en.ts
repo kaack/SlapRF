@@ -5136,6 +5136,12 @@ export const EN_MESSAGES = {
   "fly.elrs_clear_radio_mobile": "Clear Radio \u0026 Mobile phrase or UID",
   "fly.elrs_show_radio_mobile": "Show Radio \u0026 Mobile phrase or UID",
   "fly.elrs_hide_radio_mobile": "Hide Radio \u0026 Mobile phrase or UID",
+  "fly.vk_done": "Done",
+  "fly.vk_search": "Search",
+  "fly.vk_continue": "Continue",
+  "fly.vk_shift": "Shift",
+  "fly.vk_backspace": "Backspace",
+  "fly.vk_hide_keyboard": "Hide keyboard",
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

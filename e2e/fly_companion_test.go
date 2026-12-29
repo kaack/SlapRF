@@ -517,6 +517,43 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 			v, _ := claim1.IsVisible()
 			return v, nil
 		})
+		// Focus search input inside Pixel 9 -> verify Android Gboard virtual keyboard slides up,
+		// shrinks the viewport, and types via virtual touchscreen keys without losing focus!
+		searchInp := flyFrame.Locator(`#fly-claim-search`).First()
+		if err := searchInp.Click(); err != nil {
+			t.Fatalf("focus claim search in Pixel 9: %v", err)
+		}
+		h.WaitUntil("Android Gboard virtual keyboard opens inside Pixel 9", 5*time.Second, func() (bool, error) {
+			vis, _ := flyFrame.Locator(`[data-testid="fly-vk-chassis"][data-vk-platform="android"]`).IsVisible()
+			kbOpen, _ := flyFrame.Locator(`html`).GetAttribute("data-sim-kb-open")
+			return vis && kbOpen == "1", nil
+		})
+		fastClick := playwright.LocatorClickOptions{Timeout: playwright.Float(4000)}
+		if err := flyFrame.Locator(`[data-testid="fly-vk-key-f"]`).Click(fastClick); err != nil {
+			t.Fatalf("click vk-key-f: %v", err)
+		}
+		if err := flyFrame.Locator(`[data-testid="fly-vk-key-a"]`).Click(fastClick); err != nil {
+			t.Fatalf("click vk-key-a: %v", err)
+		}
+		if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+			Path:     playwright.String(fmt.Sprintf("%s/link-sim-pixel-9-gboard-dark.png", h.TestDir)),
+			FullPage: playwright.Bool(true),
+		}); err != nil {
+			t.Fatalf("pixel 9 gboard screenshot: %v", err)
+		}
+		if err := flyFrame.Locator(`[data-testid="fly-vk-backspace"]`).Click(fastClick); err != nil {
+			t.Fatalf("click vk-backspace 1: %v", err)
+		}
+		if err := flyFrame.Locator(`[data-testid="fly-vk-backspace"]`).Click(fastClick); err != nil {
+			t.Fatalf("click vk-backspace 2: %v", err)
+		}
+		if err := flyFrame.Locator(`[data-testid="fly-vk-dismiss"]`).Click(fastClick); err != nil {
+			t.Fatalf("click vk-dismiss: %v", err)
+		}
+		h.WaitUntil("Android Gboard virtual keyboard dismisses cleanly", 5*time.Second, func() (bool, error) {
+			vis, _ := flyFrame.Locator(`[data-testid="fly-vk-chassis"]`).IsVisible()
+			return !vis, nil
+		})
 		if err := claim1.Click(); err != nil {
 			t.Fatalf("pair pilot 1 inside Pixel 9: %v", err)
 		}
@@ -693,6 +730,45 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		cardBox, _ := flyFrame.Locator(`[data-testid="fly-profile-card"]`).BoundingBox()
 		btnBox, _ := flyFrame.Locator(`[data-testid="fly-checkout-btn"]`).BoundingBox()
 		return cardBox != nil && btnBox != nil && (cardBox.X+cardBox.Width) <= (btnBox.X+4), nil
+	})
+	// Open "Not me" -> "Find existing" in iPhone 16 Pro Landscape and focus search to verify iOS landscape virtual keyboard!
+	_ = flyFrame.Locator(`[data-testid="fly-checkout-btn"]`).Click()
+	h.WaitUntil("Not me button visible on profile confirm in iPhone landscape", 5*time.Second, func() (bool, error) {
+		v, _ := flyFrame.Locator(`[data-testid="fly-not-me-btn"]`).IsVisible()
+		return v, nil
+	})
+	_ = flyFrame.Locator(`[data-testid="fly-not-me-btn"]`).Click()
+	h.WaitUntil("Search input visible in iPhone landscape", 5*time.Second, func() (bool, error) {
+		v, _ := flyFrame.Locator(`#fly-claim-search`).IsVisible()
+		return v, nil
+	})
+	_ = flyFrame.Locator(`#fly-claim-search`).Click()
+	h.WaitUntil("iOS landscape virtual keyboard opens and shrinks viewport above keyboard", 5*time.Second, func() (bool, error) {
+		vkBox, err1 := flyFrame.Locator(`[data-testid="fly-vk-chassis"][data-vk-platform="ios"]`).BoundingBox()
+		inpBox, err2 := flyFrame.Locator(`#fly-claim-search`).BoundingBox()
+		return err1 == nil && err2 == nil && vkBox != nil && inpBox != nil && (inpBox.Y+inpBox.Height) <= vkBox.Y, nil
+	})
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-keyboard-dark.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
+	}); err != nil {
+		t.Fatalf("iphone 16 pro landscape keyboard screenshot: %v", err)
+	}
+	_ = flyFrame.Locator(`[data-testid="fly-vk-dismiss"]`).Click()
+	_ = flyFrame.Locator(`[data-testid="fly-back-btn"]`).Click()
+	h.WaitUntil("Continue as button visible after back in iPhone landscape", 5*time.Second, func() (bool, error) {
+		v, _ := flyFrame.Locator(`[data-testid="fly-continue-as-btn"]`).IsVisible()
+		return v, nil
+	})
+	_ = flyFrame.Locator(`[data-testid="fly-continue-as-btn"]`).Click()
+	h.WaitUntil("Join practice visible in iPhone landscape", 5*time.Second, func() (bool, error) {
+		v, _ := flyFrame.Locator(`[data-testid="fly-join-event-btn"]`).IsVisible()
+		return v, nil
+	})
+	_ = flyFrame.Locator(`[data-testid="fly-join-event-btn"]`).Click()
+	h.WaitUntil("Back on My Practice in iPhone landscape", 5*time.Second, func() (bool, error) {
+		v, _ := flyFrame.Locator(`[data-testid="fly-prac-main-card"]`).IsVisible()
+		return v, nil
 	})
 
 	if err := flyFrame.Locator(`[data-testid="fly-tab-settings"]`).Click(); err != nil {

@@ -2367,3 +2367,415 @@ html[data-theme="light"] .fly-dock-edge.is-right {
     height: 16px;
   }
 }
+
+/* ==========================================================================
+ * Virtual On-Screen Keyboard Adaptation & Simulated iOS / Android Keyboards
+ * ========================================================================== */
+html[data-sim-kb-open="1"] #fly-app {
+  height: calc(100dvh - var(--sim-kb-height, 0px));
+  max-height: calc(100dvh - var(--sim-kb-height, 0px));
+  min-height: 0;
+}
+
+html[data-sim-kb-open="1"] .fly-shell:not(.is-page-scroll) {
+  height: calc(100dvh - var(--sim-kb-height, 0px));
+  max-height: calc(100dvh - var(--sim-kb-height, 0px));
+  padding-bottom: 8px;
+}
+
+html[data-kb-open="1"] .fly-shell:not(.is-page-scroll) .fly-main {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html[data-kb-open="1"] .fly-bottom-dock {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-kb-open="1"] .fly-shell {
+    gap: 5px;
+    padding-bottom: 6px;
+  }
+
+  html[data-kb-open="1"] .fly-topbar {
+    min-height: 30px;
+  }
+
+  html[data-kb-open="1"] .fly-card-body {
+    padding: 8px 11px;
+    gap: 6px;
+  }
+
+  html[data-kb-open="1"] .fly-hero-stripe-card > .fly-card-body {
+    padding-left: 16px;
+  }
+
+  html[data-kb-open="1"] .fly-uid-copy-col .fly-muted-copy {
+    font-size: 12px;
+    line-height: 1.32;
+  }
+
+  html[data-kb-open="1"] .fly-lua-btn,
+  html[data-kb-open="1"] .fly-lua-btn-sec {
+    min-height: 34px;
+  }
+
+  html[data-kb-open="1"] .fly-filter-bar {
+    padding: 6px 10px;
+  }
+}
+
+.fly-sim-vk {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 820;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.fly-sim-vk[hidden] {
+  display: none !important;
+}
+
+.fly-vk-chassis {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+  padding-left: var(--sim-safe-left, env(safe-area-inset-left, 0px));
+  padding-right: var(--sim-safe-right, env(safe-area-inset-right, 0px));
+}
+
+/* iOS 18 Keyboard Theme (Dark & Light) */
+.fly-vk-chassis.is-ios {
+  --vk-bg: rgba(28, 28, 31, 0.98);
+  --vk-bar-bg: rgba(38, 38, 42, 0.98);
+  --vk-border: rgba(255, 255, 255, 0.1);
+  --vk-key: #47474b;
+  --vk-key-active: #636368;
+  --vk-mod: #2c2c30;
+  --vk-mod-active: #47474b;
+  --vk-ink: #f5f5f7;
+  --vk-muted: #b0b3bc;
+  --vk-shadow: 0 1px 0 rgba(0, 0, 0, 0.48);
+  --vk-action: #0a84ff;
+  --vk-action-ink: #ffffff;
+  --vk-radius: 5px;
+  background: var(--vk-bg);
+  border-top: 1px solid var(--vk-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+html[data-theme="light"] .fly-vk-chassis.is-ios {
+  --vk-bg: #cfd3da;
+  --vk-bar-bg: #dde0e6;
+  --vk-border: rgba(15, 23, 42, 0.12);
+  --vk-key: #ffffff;
+  --vk-key-active: #e5e8ef;
+  --vk-mod: #adb3bf;
+  --vk-mod-active: #979eab;
+  --vk-ink: #111318;
+  --vk-muted: #3c4252;
+  --vk-shadow: 0 1px 0 rgba(15, 23, 42, 0.28);
+  --vk-action: #007aff;
+  --vk-action-ink: #ffffff;
+}
+
+/* Android Material 3 Pixel Gboard Theme (Dark & Light) */
+.fly-vk-chassis.is-android {
+  --vk-bg: #15181e;
+  --vk-bar-bg: #15181e;
+  --vk-border: rgba(255, 255, 255, 0.08);
+  --vk-key: #272b34;
+  --vk-key-active: #3a404d;
+  --vk-mod: #1e222a;
+  --vk-mod-active: #323845;
+  --vk-ink: #eef0f4;
+  --vk-muted: #9ea5b4;
+  --vk-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  --vk-action: #a8c7fa;
+  --vk-action-ink: #082046;
+  --vk-radius: 7px;
+  background: var(--vk-bg);
+  border-top: 1px solid var(--vk-border);
+}
+
+html[data-theme="light"] .fly-vk-chassis.is-android {
+  --vk-bg: #e7ebf2;
+  --vk-bar-bg: #e7ebf2;
+  --vk-border: rgba(15, 23, 42, 0.1);
+  --vk-key: #ffffff;
+  --vk-key-active: #d7dfec;
+  --vk-mod: #d2d9e6;
+  --vk-mod-active: #bfc8d8;
+  --vk-ink: #181d27;
+  --vk-muted: #4a5365;
+  --vk-shadow: 0 1px 0 rgba(15, 23, 42, 0.14);
+  --vk-action: #1a73e8;
+  --vk-action-ink: #ffffff;
+}
+
+.fly-vk-accessory {
+  height: 32px;
+  padding: 0 10px;
+  background: var(--vk-bar-bg);
+  border-bottom: 1px solid var(--vk-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fly-vk-accessory.is-gboard-strip {
+  border-bottom: 0;
+  height: 30px;
+}
+
+.fly-vk-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fly-vk-chip {
+  height: 22px;
+  min-width: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--vk-border);
+  background: var(--vk-mod);
+  color: var(--vk-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fly-vk-chip.is-pressed,
+.fly-vk-chip:active {
+  background: var(--vk-key-active);
+}
+
+.fly-vk-done-btn {
+  border: 0;
+  background: transparent;
+  color: var(--vk-action);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 650;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.fly-vk-hide-btn {
+  width: 28px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vk-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fly-vk-hide-btn:hover,
+.fly-vk-hide-btn.is-pressed {
+  background: var(--vk-mod);
+  color: var(--vk-ink);
+}
+
+.fly-vk-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 7px 5px 4px;
+}
+
+.fly-vk-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+}
+
+.fly-vk-row.is-indented {
+  padding: 0 5%;
+  box-sizing: border-box;
+}
+
+.fly-vk-mid-cluster {
+  flex: 1 1 0%;
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+.fly-vk-key {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 41px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: var(--vk-radius);
+  background: var(--vk-key);
+  color: var(--vk-ink);
+  box-shadow: var(--vk-shadow);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 450;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 45ms ease, background 60ms ease;
+}
+
+.fly-vk-row.is-num-row .fly-vk-key {
+  height: 33px;
+  font-size: 14.5px;
+}
+
+.fly-vk-key.is-pressed,
+.fly-vk-key:active {
+  background: var(--vk-key-active);
+  transform: scale(0.96);
+}
+
+.fly-vk-key.is-mod {
+  background: var(--vk-mod);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.fly-vk-key.is-mod.is-pressed,
+.fly-vk-key.is-mod:active {
+  background: var(--vk-mod-active);
+}
+
+.fly-vk-key.is-mod.is-latched {
+  background: var(--vk-ink);
+  color: var(--vk-bg);
+}
+
+.fly-vk-key.is-wide {
+  flex: 0 0 13%;
+  min-width: 40px;
+}
+
+.fly-vk-key.is-layer {
+  flex: 0 0 15%;
+  min-width: 46px;
+}
+
+.fly-vk-key.is-punct {
+  flex: 0 0 10%;
+  min-width: 32px;
+}
+
+.fly-vk-key.is-space {
+  flex: 1 1 auto;
+  font-size: 13.5px;
+  color: var(--vk-ink);
+}
+
+.fly-vk-key.is-action {
+  flex: 0 0 23%;
+  min-width: 70px;
+  background: var(--vk-action);
+  color: var(--vk-action-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-action {
+  flex: 0 0 15.5%;
+  min-width: 52px;
+}
+
+.fly-vk-key.is-action.is-pressed,
+.fly-vk-key.is-action:active {
+  filter: brightness(0.92);
+}
+
+.fly-vk-key.is-pill {
+  border-radius: 999px;
+}
+
+.fly-vk-chin {
+  height: max(14px, var(--sim-safe-bottom, 14px));
+}
+
+.fly-vk-chin.is-android-chin {
+  height: max(12px, var(--sim-safe-bottom, 12px));
+}
+
+/* Tablet Keyboards (iPad Air & Pixel Tablet) */
+.fly-vk-chassis.is-tablet {
+  --vk-radius: 8px;
+}
+
+.fly-vk-chassis.is-tablet .fly-vk-deck {
+  padding: 9px 12px 6px;
+  gap: 8px;
+}
+
+.fly-vk-chassis.is-tablet .fly-vk-row,
+.fly-vk-chassis.is-tablet .fly-vk-mid-cluster {
+  gap: 7px;
+}
+
+.fly-vk-chassis.is-tablet .fly-vk-key {
+  height: 45px;
+  font-size: 18px;
+}
+
+/* Compact Phone Landscape Keyboard (`852×393` iPhone, `915×412` Pixel) */
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-accessory {
+  height: 25px;
+  padding: 0 8px;
+}
+
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-chip {
+  height: 19px;
+  font-size: 11px;
+}
+
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-done-btn {
+  font-size: 12.5px;
+}
+
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-deck {
+  gap: 4px;
+  padding: 4px 6px 3px;
+}
+
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-row,
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-mid-cluster {
+  gap: 4px;
+}
+
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-key {
+  height: 28px;
+  font-size: 14.5px;
+}
+
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-key.is-mod,
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-key.is-space,
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-key.is-action {
+  font-size: 12.5px;
+}
+
+.fly-vk-chassis.is-phone.is-landscape .fly-vk-chin {
+  height: 10px;
+}

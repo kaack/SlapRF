@@ -16,6 +16,7 @@ import { openConfirmModal } from "../widgets/ConfirmModal";
 import { showToast } from "../widgets/Toast";
 import { FlyLapAudioMode, FlyPocketAudio } from "./fly_audio";
 import { DEMO_PILOT_PRESETS, FlyBffClient, FlyRuntimeMode } from "./fly_transport";
+import { SimVirtualKeyboard, SimVkForm, SimVkOrientation, SimVkPlatform } from "./sim_keyboard";
 import {
   BAND_LETTERS,
   BAND_NAMES,
@@ -317,6 +318,7 @@ export class FlyApp {
   private simPlatform: "android" | "ios" | "" = "";
   private simDevice = "";
   private readonly simDemo: boolean;
+  private simKeyboard: SimVirtualKeyboard | null = null;
   private lastPostedSimStateJson = "";
 
   private uidHex = "";
@@ -517,6 +519,8 @@ export class FlyApp {
     this.bindPopStateHandler();
     if (this.simSlot) {
       this.bindSimHostBridge();
+    } else {
+      this.bindRealVisualViewportKeyboardSync();
     }
     this.unsubTheme = subscribeAppTheme(() => {
       this.lastTopBarHtml = "";
@@ -573,9 +577,14 @@ export class FlyApp {
 
   public destroy(): void {
     this.destroyed = true;
+    this.simKeyboard?.destroy();
+    this.simKeyboard = null;
     this.rootAbort.abort();
     if (typeof document !== "undefined") {
       document.documentElement.classList.remove("fly-lock-viewport");
+      delete document.documentElement.dataset.kbOpen;
+      delete document.documentElement.dataset.simKbOpen;
+      document.documentElement.style.removeProperty("--sim-kb-height");
     }
     if (this.pollTimer !== null) {
       window.clearTimeout(this.pollTimer);
@@ -1141,10 +1150,49 @@ export class FlyApp {
           ) {
             document.documentElement.dataset.simOrientation = msg.orientation;
           }
+          this.simKeyboard?.updateEnv({
+            platform: this.resolveSimVkPlatform(),
+            form: this.resolveSimVkForm(),
+            orientation: this.resolveSimVkOrientation(),
+          });
         }
       },
       { signal: this.rootAbort.signal }
     );
+  }
+
+  private resolveSimVkPlatform(): SimVkPlatform {
+    return this.simPlatform === "ios" ? "ios" : "android";
+  }
+
+  private resolveSimVkForm(): SimVkForm {
+    return this.simDevice === "ipad_air" || this.simDevice === "pixel_tablet" ? "tablet" : "phone";
+  }
+
+  private resolveSimVkOrientation(): SimVkOrientation {
+    if (typeof document !== "undefined" && document.documentElement.dataset.simOrientation === "landscape") {
+      return "landscape";
+    }
+    if (typeof window !== "undefined" && window.innerWidth > window.innerHeight && window.innerWidth >= 560) {
+      return "landscape";
+    }
+    return "portrait";
+  }
+
+  private bindRealVisualViewportKeyboardSync(): void {
+    if (typeof window === "undefined" || !window.visualViewport) return;
+    if (typeof document !== "undefined" && document.getElementById("test-root") !== null) return;
+    const vv = window.visualViewport;
+    const sync = () => {
+      const fullH = window.innerHeight || vv.height;
+      const kbOpen = fullH > 0 && vv.height < fullH * 0.78 && fullH - vv.height >= 110;
+      if (kbOpen) {
+        document.documentElement.dataset.kbOpen = "1";
+      } else {
+        delete document.documentElement.dataset.kbOpen;
+      }
+    };
+    vv.addEventListener("resize", sync, { signal: this.rootAbort.signal });
   }
 
   private readStoredUid(): string {
@@ -2075,12 +2123,26 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-phrase-eye]")) {
+        const hadFocus =
+          typeof document !== "undefined" && document.activeElement?.id === "fly-phrase-input";
         this.phraseRevealed = !this.phraseRevealed;
         const inp = this.root.querySelector<HTMLInputElement>("#fly-phrase-input");
         if (inp) {
           inp.classList.toggle("is-masked-key", !this.phraseRevealed);
         }
         this.render();
+        if (hadFocus || this.simKeyboard?.isOpen()) {
+          const nextInp = this.root.querySelector<HTMLInputElement>("#fly-phrase-input");
+          if (nextInp) {
+            nextInp.focus();
+            const end = nextInp.value.length;
+            try {
+              nextInp.setSelectionRange(end, end);
+            } catch {
+              // ignore
+            }
+          }
+        }
         return;
       }
 
@@ -2903,7 +2965,26 @@ export class FlyApp {
         <div class="fly-dock-slot" data-fly-dock></div>
         <div data-fly-overlays></div>
       </div>
+      <div class="fly-sim-vk" data-fly-sim-vk data-testid="fly-sim-vk" hidden></div>
     `;
+    if (this.simSlot) {
+      const vkEl = this.root.querySelector<HTMLElement>("[data-fly-sim-vk]");
+      if (vkEl) {
+        this.simKeyboard = new SimVirtualKeyboard(this.root, vkEl, {
+          platform: this.resolveSimVkPlatform(),
+          form: this.resolveSimVkForm(),
+          orientation: this.resolveSimVkOrientation(),
+          isAuthEnabled: () => this.isAuthEnabled(),
+          onOpenChange: (open) => {
+            this.postSimMessage({
+              type: "slaprf-fly-sim-kb",
+              slot: this.simSlot,
+              open,
+            });
+          },
+        });
+      }
+    }
   }
 
   private practiceStatusPill(): { text: string; cls: string; dotLive: boolean; dotColor: string } {
@@ -3807,6 +3888,7 @@ export class FlyApp {
     if (overlayEl) {
       overlayEl.innerHTML = this.renderAdminNoticeModal();
     }
+    this.simKeyboard?.notifyDomUpdated();
     this.postSimStateIfChanged();
   }
 

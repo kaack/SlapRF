@@ -3195,6 +3195,20 @@ function installMobileBridgeAndScaling(): void {
       return;
     }
 
+    if (msg.type === "slaprf-fly-sim-kb") {
+      if (msg.open) {
+        const rig = document.querySelector<HTMLElement>(`[data-mobile-rig-stage="${slotId}"]`);
+        if (rig) {
+          const rect = rig.getBoundingClientRect();
+          const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+          if (vh > 0 && rect.bottom > vh - 12) {
+            window.scrollBy({ top: Math.ceil(rect.bottom - (vh - 12)), behavior: "auto" });
+          }
+        }
+      }
+      return;
+    }
+
     if (msg.type === "slaprf-fly-sim-state") {
       const prevBound = Boolean(slot.mobileStats?.uidBound);
       const prevUid = slot.uidHex;

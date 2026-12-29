@@ -1,4 +1,5 @@
 import { FlyApp } from "../fly/FlyApp";
+import { SimVirtualKeyboard } from "../fly/sim_keyboard";
 import { isWakeLockEnabled } from "../core/wake_lock";
 import {
   FlyPocketAudio,
@@ -1680,6 +1681,69 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     } finally {
       simClientA.destroy();
       simClientB.destroy();
+    }
+  });
+
+  it("Emulates Android Gboard and iOS virtual keyboards on input focus without stealing focus", async () => {
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `
+      <div class="fly-shell">
+        <input id="fly-phrase-input" type="text" maxlength="12" value="" />
+      </div>
+      <div class="fly-sim-vk" data-fly-sim-vk hidden></div>
+    `;
+    document.body.appendChild(wrap);
+    const inp = wrap.querySelector<HTMLInputElement>("#fly-phrase-input")!;
+    const vkHost = wrap.querySelector<HTMLElement>("[data-fly-sim-vk]")!;
+    let enterPressed = false;
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") enterPressed = true;
+    });
+
+    const vk = new SimVirtualKeyboard(wrap, vkHost, {
+      platform: "android",
+      form: "phone",
+      orientation: "portrait",
+      isAuthEnabled: () => false,
+    });
+    try {
+      expect(vk.isOpen()).toBe(false);
+      inp.focus();
+      inp.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      expect(vk.isOpen()).toBe(true);
+      expect(vkHost.hidden).toBe(false);
+      expect(document.documentElement.dataset.simKbOpen).toBe("1");
+      expect(
+        vkHost.querySelector("[data-testid='fly-vk-chassis']")?.getAttribute("data-vk-platform")
+      ).toBe("android");
+
+      // Tap Shift + 'r', 'e', 'd', '5', Backspace, '6', and Enter on virtual Gboard!
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-shift']")!.click();
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-key-r']")!.click();
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-key-e']")!.click();
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-key-d']")!.click();
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-key-5']")!.click();
+      expect(inp.value).toBe("Red5");
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-backspace']")!.click();
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-key-6']")!.click();
+      expect(inp.value).toBe("Red6");
+
+      // Switch live to iOS landscape and verify keyboard morphs without losing focus or typed text
+      vk.updateEnv({ platform: "ios", orientation: "landscape" });
+      expect(
+        vkHost.querySelector("[data-testid='fly-vk-chassis']")?.getAttribute("data-vk-platform")
+      ).toBe("ios");
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-enter']")!.click();
+      expect(enterPressed).toBe(true);
+
+      // Dismiss virtual keyboard via iOS Done button
+      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-dismiss']")!.click();
+      expect(vk.isOpen()).toBe(false);
+      expect(vkHost.hidden).toBe(true);
+      expect(document.documentElement.dataset.simKbOpen).toBeUndefined();
+    } finally {
+      vk.destroy();
+      wrap.remove();
     }
   });
 });
