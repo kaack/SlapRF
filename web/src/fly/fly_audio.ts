@@ -123,6 +123,16 @@ function getAudioContextConstructor(): typeof AudioContext | undefined {
   );
 }
 
+export function isAndroidVibrationPlatform(userAgent?: string): boolean {
+  const ua =
+    userAgent !== undefined
+      ? userAgent
+      : typeof navigator !== "undefined"
+        ? navigator.userAgent || ""
+        : "";
+  return /Android/i.test(ua);
+}
+
 export class FlyPocketAudio {
   public readonly phonon = new PhononNeuralTts("Sterling");
   private mode: FlyLapAudioMode;
@@ -133,8 +143,10 @@ export class FlyPocketAudio {
   private trackedUid = "";
   private lastPracLaps: number | null = null;
   private lastPracCrossing: number | null = null;
+  private highWaterPracLapNum = 0;
   private lastRaceLaps: number | null = null;
   private lastRaceCrossing: number | null = null;
+  private highWaterRaceLapNum = 0;
   private lastRaceAlertSeq: number | null = null;
   private lastNoticeSeq: number | null = null;
   private readonly listeners = new Set<(mode: FlyLapAudioMode) => void>();
@@ -354,8 +366,10 @@ export class FlyPocketAudio {
     this.trackedUid = uidHex;
     this.lastPracLaps = null;
     this.lastPracCrossing = null;
+    this.highWaterPracLapNum = 0;
     this.lastRaceLaps = null;
     this.lastRaceCrossing = null;
+    this.highWaterRaceLapNum = 0;
     this.lastRaceAlertSeq = null;
     this.lastNoticeSeq = null;
   }
@@ -429,14 +443,126 @@ export class FlyPocketAudio {
     }
   }
 
+  /**
+   * Synthesizes the low-frequency mechanical purr of a smartphone vibrating (`148 Hz` LRA motor
+   * fundamental + `296 Hz` low-passed chassis harmonic + `34 Hz` amplitude flutter) across the
+   * exact `[onMs, offMs, onMs, ...]` vibration pattern for iOS / macOS / non-Android devices
+   * where `navigator.vibrate` is unsupported.
+   */
+  public playPhoneVibrationSound(
+    pattern: number | number[],
+    ignoreMute = false
+  ): boolean {
+    if (!ignoreMute && this.mode === "off") return false;
+    const ctx = this.warmAudio();
+    if (!ctx) return false;
+    const seq = Array.isArray(pattern) ? pattern : [pattern];
+    try {
+      let cursorSec = ctx.currentTime + 0.005;
+      let scheduled = false;
+      for (let i = 0; i < seq.length; i++) {
+        const durSec = Math.max(0, (seq[i] || 0) / 1000);
+        if (i % 2 === 1) {
+          cursorSec += durSec;
+          continue;
+        }
+        if (durSec < 0.02) {
+          cursorSec += durSec;
+          continue;
+        }
+        scheduled = true;
+        const start = cursorSec;
+        const end = start + durSec;
+        const attackEnd = Math.min(end, start + 0.014);
+        const sustainEnd = Math.max(attackEnd, end - 0.02);
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.setValueAtTime(520, start);
+        lp.Q.setValueAtTime(1.2, start);
+
+        const flutterGain = ctx.createGain();
+        flutterGain.gain.setValueAtTime(0.76, start);
+
+        const lfo = ctx.createOscillator();
+        const lfoDepth = ctx.createGain();
+        lfo.type = "sine";
+        lfo.frequency.setValueAtTime(34, start);
+        lfoDepth.gain.setValueAtTime(0.18, start);
+        lfo.connect(lfoDepth).connect(flutterGain.gain);
+
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(KEEP_WAKE_GAIN, start);
+        env.gain.linearRampToValueAtTime(0.46, attackEnd);
+        env.gain.setValueAtTime(0.46, sustainEnd);
+        env.gain.exponentialRampToValueAtTime(KEEP_WAKE_GAIN, end + 0.012);
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = "sine";
+        osc1.frequency.setValueAtTime(148, start);
+
+        const osc2 = ctx.createOscillator();
+        const osc2Mix = ctx.createGain();
+        osc2.type = "triangle";
+        osc2.frequency.setValueAtTime(296, start);
+        osc2Mix.gain.setValueAtTime(0.32, start);
+
+        osc1.connect(lp);
+        osc2.connect(osc2Mix).connect(lp);
+        lp.connect(flutterGain).connect(env).connect(ctx.destination);
+
+        osc1.start(start);
+        osc2.start(start);
+        lfo.start(start);
+        osc1.stop(end + 0.02);
+        osc2.stop(end + 0.02);
+        lfo.stop(end + 0.02);
+
+        cursorSec = end;
+      }
+      return scheduled;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Vibrates the physical motor on Android (`navigator.vibrate`), or plays a realistic
+   * phone-vibrating haptic sound on iOS / macOS / non-Android platforms.
+   */
+  public triggerBuzzFeedback(
+    pattern: number | number[],
+    ignoreMute = false
+  ): "vibrate" | "sound" | "none" {
+    if (!ignoreMute && this.mode === "off") return "none";
+    if (
+      isAndroidVibrationPlatform() &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.vibrate === "function"
+    ) {
+      try {
+        if (navigator.vibrate(pattern)) {
+          return "vibrate";
+        }
+      } catch {
+        // Fall through to synthesized vibration sound
+      }
+    }
+    return this.playPhoneVibrationSound(pattern, ignoreMute) ? "sound" : "none";
+  }
+
   private vibrate(pattern: number | number[]): void {
     if (this.mode === "off") return;
-    try {
-      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    if (
+      isAndroidVibrationPlatform() &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.vibrate === "function"
+    ) {
+      try {
         navigator.vibrate(pattern);
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
   }
 
@@ -507,13 +633,48 @@ export class FlyPocketAudio {
   }
 
   public onPracticeFrame(frame: PracPilotMyLapsFrame): void {
+    const latestValidLapNum = frame.recentValidLaps[0]?.lapNumber ?? frame.lapsCompleted;
+    const prevCrossing = this.lastPracCrossing;
+    const prevLaps = this.lastPracLaps;
+
+    if (frame.lapsCompleted === 0 && frame.crossingCounter === 0) {
+      this.highWaterPracLapNum = 0;
+    }
+
+    const crossingDelta =
+      prevCrossing !== null ? (frame.crossingCounter - prevCrossing) & 0xff : 0;
+    const crossingAdvanced =
+      prevCrossing !== null &&
+      frame.crossingCounter > 0 &&
+      crossingDelta > 0 &&
+      crossingDelta < 128;
+    const crossingDecreased =
+      prevCrossing !== null && crossingDelta >= 128;
+
+    if (crossingDecreased) {
+      // A lap/crossing was permanently deleted: lower high-water mark to current latest lap
+      this.highWaterPracLapNum = Math.max(0, latestValidLapNum);
+    }
+
+    if (prevLaps === null) {
+      this.lastPracLaps = frame.lapsCompleted;
+      this.highWaterPracLapNum = Math.max(this.highWaterPracLapNum, latestValidLapNum);
+    }
+
     let lapAnnounced = false;
-    if (this.lastPracLaps === null || frame.lapsCompleted === 0) {
+    if (prevLaps !== null && frame.lapsCompleted !== prevLaps) {
+      const gainedLap = frame.lapsCompleted > prevLaps;
       this.lastPracLaps = frame.lapsCompleted;
-    } else if (frame.lapsCompleted !== this.lastPracLaps) {
-      const gainedLap = frame.lapsCompleted > this.lastPracLaps;
-      this.lastPracLaps = frame.lapsCompleted;
-      if (gainedLap && frame.lastLapCs > 0 && frame.lastLapCs < 65530) {
+      // Require BOTH a genuine forward start-gate crossing AND a new lap above highWaterPracLapNum
+      // so scratching (`5 -> 4`) or restoring (`4 -> 5`) an existing lap NEVER re-voices `lastLapCs`!
+      if (
+        gainedLap &&
+        crossingAdvanced &&
+        latestValidLapNum > this.highWaterPracLapNum &&
+        frame.lastLapCs > 0 &&
+        frame.lastLapCs < 65530
+      ) {
+        this.highWaterPracLapNum = latestValidLapNum;
         lapAnnounced = true;
         const isPb =
           frame.isNewPb ||
@@ -536,11 +697,11 @@ export class FlyPocketAudio {
       }
     }
 
-    if (this.lastPracCrossing === null || frame.crossingCounter === 0) {
+    if (prevCrossing === null || frame.crossingCounter === 0) {
       this.lastPracCrossing = frame.crossingCounter;
-    } else if (frame.crossingCounter !== this.lastPracCrossing) {
+    } else if (frame.crossingCounter !== prevCrossing) {
       this.lastPracCrossing = frame.crossingCounter;
-      if (!lapAnnounced) {
+      if (crossingAdvanced && !lapAnnounced) {
         // Start gate pass (holeshot / first pass after a pack break): beep only, matches Lua `pp_color.lua:898-907`
         this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.11 }]);
       }
@@ -548,13 +709,39 @@ export class FlyPocketAudio {
   }
 
   public onRaceMainFrame(frame: RacePilotMainFrame): void {
+    const prevCrossing = this.lastRaceCrossing;
+    const prevLaps = this.lastRaceLaps;
+    if (frame.lapsCompleted === 0) {
+      this.highWaterRaceLapNum = 0;
+    }
+    const crossingDelta =
+      prevCrossing !== null ? (frame.crossingCounter - prevCrossing) & 0xff : 0;
+    const crossingAdvanced =
+      prevCrossing !== null &&
+      frame.crossingCounter > 0 &&
+      crossingDelta > 0 &&
+      crossingDelta < 128;
+    if (prevCrossing !== null && crossingDelta >= 128) {
+      this.highWaterRaceLapNum = frame.lapsCompleted;
+    }
+
+    if (prevLaps === null) {
+      this.lastRaceLaps = frame.lapsCompleted;
+      this.highWaterRaceLapNum = Math.max(this.highWaterRaceLapNum, frame.lapsCompleted);
+    }
+
     let lapAnnounced = false;
-    if (this.lastRaceLaps === null || frame.lapsCompleted === 0) {
+    if (prevLaps !== null && frame.lapsCompleted !== prevLaps) {
+      const gainedLap = frame.lapsCompleted > prevLaps;
       this.lastRaceLaps = frame.lapsCompleted;
-    } else if (frame.lapsCompleted !== this.lastRaceLaps) {
-      const gainedLap = frame.lapsCompleted > this.lastRaceLaps;
-      this.lastRaceLaps = frame.lapsCompleted;
-      if (gainedLap && frame.lastLapCs > 0 && frame.lastLapCs < 65530) {
+      if (
+        gainedLap &&
+        crossingAdvanced &&
+        frame.lapsCompleted > this.highWaterRaceLapNum &&
+        frame.lastLapCs > 0 &&
+        frame.lastLapCs < 65530
+      ) {
+        this.highWaterRaceLapNum = frame.lapsCompleted;
         lapAnnounced = true;
         const isPb =
           frame.bestLapCs > 0 && frame.lastLapCs <= frame.bestLapCs && frame.lapsCompleted > 1;
@@ -579,11 +766,11 @@ export class FlyPocketAudio {
       }
     }
 
-    if (this.lastRaceCrossing === null || frame.crossingCounter === 0) {
+    if (prevCrossing === null || frame.crossingCounter === 0) {
       this.lastRaceCrossing = frame.crossingCounter;
     } else if (frame.crossingCounter !== this.lastRaceCrossing) {
       this.lastRaceCrossing = frame.crossingCounter;
-      if (!lapAnnounced) {
+      if (crossingAdvanced && !lapAnnounced) {
         this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.11 }]);
         if (frame.lapsCompleted === 0 && frame.wonHoleshot) {
           this.speak(tx("Holeshot"));
@@ -641,16 +828,20 @@ export class FlyPocketAudio {
   }
 
   public onAdminNotice(notice: RadioAdminNoticeFrame): void {
-    if (this.lastNoticeSeq === notice.noticeSeq) return;
+    if (notice.noticeSeq !== 0 && this.lastNoticeSeq === notice.noticeSeq) return;
     this.lastNoticeSeq = notice.noticeSeq;
-    this.vibrate(notice.noticeKind === 1 || notice.urgent ? [260, 90, 260, 90, 260] : [160, 80, 160]);
-    this.playToneSequence([
-      { freq: 1760.0, delaySec: 0, durSec: 0.14 },
-      { freq: 1760.0, delaySec: 0.18, durSec: 0.14 },
-    ]);
-    const spoken = notice.message || notice.title;
-    if (spoken) {
-      this.speak(spoken, true);
+    const pattern =
+      notice.noticeKind === 1 || notice.urgent
+        ? [260, 90, 260, 90, 260]
+        : [180, 80, 180];
+    // Always deliver physical vibration on Android or phone-vibration audio elsewhere,
+    // even if the pilot set Lap audio to Off!
+    this.triggerBuzzFeedback(pattern, true);
+    if (notice.noticeKind === 2) {
+      const spoken = notice.message || notice.title;
+      if (spoken) {
+        this.speak(spoken, true);
+      }
     }
   }
 }

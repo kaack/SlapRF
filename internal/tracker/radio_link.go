@@ -897,7 +897,17 @@ func (e *Engine) EnqueueRadioNotice(target string, kind uint8, flags uint8, titl
 			ent.flyPendingNotice = &cp
 		}
 		if ent.pendingNotice == nil && ent.flyPendingNotice == nil {
-			ent.pendingNotice = notice
+			if !ent.flyLastSeenWall.IsZero() && ent.lastSeenWall.IsZero() {
+				cp := *notice
+				ent.flyPendingNotice = &cp
+			} else {
+				cp := *notice
+				ent.pendingNotice = &cp
+				if !ent.flyLastSeenWall.IsZero() {
+					cp2 := *notice
+					ent.flyPendingNotice = &cp2
+				}
+			}
 		}
 		if kind == domain.RadioNoticeLogout {
 			ent.signedOutAdmin = true

@@ -5117,3 +5117,4 @@ fly:
   recent_pick_ch_empty: "Choisissez un canal VTX pour commencer à enregistrer vos tours."
   recent_cross_gate_empty: "Franchissez la porte de départ sur {channel} pour enregistrer votre premier tour."
   lap_clock_col: "Heure"
+  director_buzzed_you: "Le directeur de course vous a envoyé une alerte."

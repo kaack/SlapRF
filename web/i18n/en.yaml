@@ -5125,3 +5125,4 @@ fly:
   recent_pick_ch_empty: "Pick a VTX channel to start tracking laps."
   recent_cross_gate_empty: "Cross the start gate on {channel} to record your first lap."
   lap_clock_col: "Clock"
+  director_buzzed_you: "Race Director buzzed you."

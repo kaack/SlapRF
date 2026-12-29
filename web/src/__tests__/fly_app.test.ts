@@ -1,6 +1,10 @@
 import { FlyApp } from "../fly/FlyApp";
 import { isWakeLockEnabled } from "../core/wake_lock";
-import { FlyPocketAudio, formatLapTimeForLuaSpeech } from "../fly/fly_audio";
+import {
+  FlyPocketAudio,
+  formatLapTimeForLuaSpeech,
+  isAndroidVibrationPlatform,
+} from "../fly/fly_audio";
 import { FlyBffClient, FlyRuntimeMode } from "../fly/fly_transport";
 import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
 import {
@@ -41,6 +45,10 @@ class FakeFlyClient extends FlyBffClient {
   public band = 1;
   public ch = 8;
   public pendingNotice = false;
+  public pendingNoticeKind: 1 | 2 | 3 = 2;
+  public pendingNoticeSeq = 9;
+  public pendingNoticeTitle = "Race Control";
+  public pendingNoticeMessage = "Report to start line";
   public pracHistLaps = [
     { lapIdLo16: 0x1020, lapNumber: 5, invalidated: false, isPb: true, lapCs: 1345 },
     { lapIdLo16: 0x1019, lapNumber: 4, invalidated: false, isPb: false, lapCs: 1390 },
@@ -88,13 +96,13 @@ class FakeFlyClient extends FlyBffClient {
       return {
         kind: "admin_notice",
         page: 0x20,
-        noticeSeq: 9,
-        noticeKind: 1,
+        noticeSeq: this.pendingNoticeSeq,
+        noticeKind: this.pendingNoticeKind,
         urgent: true,
         broadcast: false,
         ackSeq: 1,
-        title: "Race Control",
-        message: "Report to start line",
+        title: this.pendingNoticeTitle,
+        message: this.pendingNoticeMessage,
       };
     }
 
@@ -616,13 +624,14 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-prac-last-lap']")?.textContent).toBe("13.90s");
       expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeTruthy();
 
-      // My Practice now renders a dedicated live "Recent laps" card below the action bar (no cramped inline hero chips)
+      // My Practice renders the headless recent-laps table directly below the action bar (no "Recent laps" header or "All laps" button)
       expect(root.querySelector(".fly-inline-recent")).toBeNull();
       const recentCard = root.querySelector<HTMLElement>("[data-testid='fly-prac-recent-card']")!;
       expect(recentCard).toBeTruthy();
+      expect(recentCard.querySelector(".rc-panel-header")).toBeNull();
+      expect(recentCard.querySelector("[data-testid='fly-open-all-laps-btn']")).toBeNull();
       expect(recentCard.querySelector("[data-testid='fly-recent-lap-5']")).toBeTruthy();
       expect(recentCard.querySelector("[data-testid='fly-recent-lap-4']")).toBeTruthy();
-      expect(recentCard.querySelector("[data-testid='fly-open-all-laps-btn']")).toBeTruthy();
 
       // Verify exact Lua Practice menu order on the floating bottom ribbon
       const pracNavIds = Array.from(
@@ -819,16 +828,37 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.textContent).toContain("OneEyeFPV");
       expect(root.textContent).toContain("Below cutoff");
 
-      // Deliver Admin Notice (0x20) and acknowledge (0x52)
+      // 1) Deliver Remote Buzz (0x20 kind=1): auto-acks (0x52) immediately and shows non-blocking toast instead of modal
+      document.querySelectorAll(".toast").forEach((el) => el.remove());
       client.pendingNotice = true;
+      client.pendingNoticeKind = 1;
+      client.pendingNoticeSeq = 8;
+      client.pendingNoticeTitle = "BUZZ";
+      client.pendingNoticeMessage = "Race Director buzzed your radio";
       await app.pollNow(true);
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-admin-notice-modal']")).toBeNull();
+      expect(
+        client.sentCommands.some((c) => c.cmd === RADIO_CMD_ADMIN_ACK_NOTICE && c.arg0 === 8)
+      ).toBe(true);
+      expect(document.body.textContent).toContain("Race Director buzzed you.");
+
+      // 2) Deliver Priority Message (0x20 kind=2): auto-acks (0x52) so telemetry resumes while modal stays visible until Acknowledge
+      client.pendingNotice = true;
+      client.pendingNoticeKind = 2;
+      client.pendingNoticeSeq = 9;
+      client.pendingNoticeTitle = "Race Control";
+      client.pendingNoticeMessage = "Report to start line";
+      await app.pollNow(true);
+      await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-admin-notice-modal']")).toBeTruthy();
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-ack-notice-btn']")!.click();
-      await flushMicrotasks();
-      await flushMicrotasks();
       expect(
         client.sentCommands.some((c) => c.cmd === RADIO_CMD_ADMIN_ACK_NOTICE && c.arg0 === 9)
       ).toBe(true);
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-ack-notice-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-admin-notice-modal']")).toBeNull();
 
       // Open Profile tab, reveal UID, and Sign out (`0x41 arg1=0x02`) -> returns to Choose pilot profile (`Continue as OneEye` | `Not me`)!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
@@ -1144,11 +1174,62 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         validLapCount: 2,
         lastLapCs: 1243,
         bestLapCs: 1243,
+        recentValidLaps: [
+          { lapNumber: 2, lapCs: 1243 },
+          { lapNumber: 1, lapCs: 1450 },
+        ],
         crossingCounter: 4,
         isNewPb: true,
       });
       await flushMicrotasks();
       expect(phononCalls.map((c) => c.text)).toEqual(["twelve forty-three"]);
+
+      // Scratching lap #2 (`lapsCompleted: 2 -> 1`, `crossingCounter` stays 4) AND restoring lap #2 (`1 -> 2`, `crossingCounter` stays 4)
+      // must NEVER re-speak any lap time!
+      phononCalls = [];
+      pocketAudio.onPracticeFrame({
+        ...basePracFrame,
+        lapsCompleted: 1,
+        validLapCount: 1,
+        lastLapCs: 1450,
+        bestLapCs: 1450,
+        recentValidLaps: [{ lapNumber: 1, lapCs: 1450 }],
+        crossingCounter: 4,
+        isNewPb: true,
+      });
+      await flushMicrotasks();
+      expect(phononCalls.length).toBe(0);
+
+      pocketAudio.onPracticeFrame({
+        ...basePracFrame,
+        lapsCompleted: 2,
+        validLapCount: 2,
+        lastLapCs: 1243,
+        bestLapCs: 1243,
+        recentValidLaps: [
+          { lapNumber: 2, lapCs: 1243 },
+          { lapNumber: 1, lapCs: 1450 },
+        ],
+        crossingCounter: 4,
+        isNewPb: true,
+      });
+      await flushMicrotasks();
+      expect(phononCalls.length).toBe(0);
+
+      // 6. Verify Android vs non-Android (iOS/macOS) haptics & phone-vibration audio fallback
+      expect(
+        isAndroidVibrationPlatform(
+          "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36"
+        )
+      ).toBe(true);
+      expect(
+        isAndroidVibrationPlatform(
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1"
+        )
+      ).toBe(false);
+      // Even when Lap audio is Off, Race Director Buzz (`ignoreMute = true`) synthesizes the phone-vibration sound on non-Android!
+      pocketAudio.setMode("off");
+      expect(pocketAudio.triggerBuzzFeedback([260, 90, 260], true)).toBe("sound");
     } finally {
       setPhononStreamSynthesizerForTest(undefined);
       app.destroy();

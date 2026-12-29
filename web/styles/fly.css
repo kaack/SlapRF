@@ -433,6 +433,38 @@ html[data-theme="light"] .fly-status-paused {
   font-weight: 600;
 }
 
+.fly-shell .btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Prevent mobile touch browsers from latching sticky :hover highlights after a button tap */
+@media (hover: none) {
+  .fly-shell .btn:hover:not(:disabled):not(:active) {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+  }
+  .fly-shell .btn:hover:not(:disabled):not(:active) svg {
+    color: var(--icon);
+  }
+  .fly-shell .btn-armed:hover:not(:disabled):not(:active) {
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+  }
+  .fly-shell .btn-armed:hover:not(:disabled):not(:active) svg {
+    color: var(--accent);
+  }
+  .fly-shell .btn-ghost:hover:not(:disabled):not(:active) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-2);
+  }
+  .fly-shell .btn-sm.btn-icon.btn-ghost:hover:not(:disabled):not(:active) {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text-2);
+  }
+}
+
 .fly-lua-btn-sec {
   min-height: 46px;
   padding-inline: 16px;
@@ -788,6 +820,11 @@ html[data-theme="light"] .fly-status-paused {
   border-bottom: 1px solid var(--border);
   font-size: 11.5px;
   color: var(--text-3);
+}
+
+.card-flush > .fly-laps-table:first-child > .fly-laps-thead {
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
 }
 
 .fly-laps-row {

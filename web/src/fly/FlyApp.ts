@@ -301,6 +301,7 @@ export class FlyApp {
 
   private profileFrame: PilotProfileFrame | null = null;
   private activeNotice: RadioAdminNoticeFrame | null = null;
+  private lastHandledNoticeSeq = 0;
 
   private connectedOk = false;
   private simArmed = false;
@@ -804,6 +805,7 @@ export class FlyApp {
       // ignore
     }
     this.activeNotice = null;
+    this.lastHandledNoticeSeq = 0;
     this.pracTab = "practice";
     this.raceTab = "race";
     this.pracViewBandInitialized = false;
@@ -858,13 +860,9 @@ export class FlyApp {
       return true;
     }
     if (frame.kind === "admin_notice") {
-      this.audio.onAdminNotice(frame);
-      if (frame.noticeKind === 3) {
-        this.writeStoredLastTarget("");
-        this.goBackToScreen("profile_confirm", false);
-        showToast(frame.message || tx("Signed out by Race Director."), "info", {
-          title: frame.title || tx("Signed out"),
-        });
+      // Immediately acknowledge receipt (`0x52`) just like EdgeTX Lua `ui_prim.lua:1809`
+      // so subsequent polls immediately resume live telemetry instead of re-popping 0x20.
+      if (frame.noticeSeq !== 0) {
         void this.client
           .sendCommand(
             RADIO_PAGE_DIR_SESSIONS,
@@ -874,6 +872,29 @@ export class FlyApp {
             frame.noticeSeq
           )
           .catch(() => undefined);
+      }
+      if (frame.noticeSeq !== 0 && frame.noticeSeq === this.lastHandledNoticeSeq) {
+        return true;
+      }
+      this.lastHandledNoticeSeq = frame.noticeSeq;
+      this.audio.onAdminNotice(frame);
+
+      if (frame.noticeKind === 3) {
+        this.writeStoredLastTarget("");
+        this.goBackToScreen("profile_confirm", false);
+        showToast(frame.message || tx("Signed out by Race Director."), "info", {
+          title: frame.title || tx("Signed out"),
+        });
+      } else if (frame.noticeKind === 1) {
+        const rawMsg = (frame.message || "").trim();
+        const buzzMsg =
+          !rawMsg || rawMsg === "Race Director buzzed your radio"
+            ? tx("Race Director buzzed you.")
+            : rawMsg;
+        const rawTitle = (frame.title || "").trim();
+        const buzzTitle =
+          !rawTitle || rawTitle.toUpperCase() === "BUZZ" ? tx("Buzz") : rawTitle;
+        showToast(buzzMsg, "info", { title: buzzTitle });
       } else {
         this.activeNotice = frame;
       }
@@ -1994,7 +2015,9 @@ export class FlyApp {
         return;
       }
 
-      if (target.closest("[data-fly-sync-vtx]")) {
+      const syncBtn = target.closest<HTMLButtonElement>("[data-fly-sync-vtx]");
+      if (syncBtn) {
+        syncBtn.blur();
         if (this.opMode === "practice" && this.pracMyLaps?.coPilotArmed) {
           const chCode = formatBandCh(this.pracMyLaps.myBand, this.pracMyLaps.myCh);
           showToast(tx("{channel} is active in air. Wait to sync.", { channel: chCode }), "warn");
@@ -3923,24 +3946,6 @@ export class FlyApp {
 
     return `
       <section class="card card-flush fly-card" data-testid="fly-prac-recent-card">
-        <div class="rc-panel-header fly-panel-head">
-          <div class="fly-panel-title">
-            ${icons.listOrdered(14)}
-            <strong>${esc(tx("Recent laps"))}</strong>
-          </div>
-          ${
-            rows.length > 0
-              ? `<div class="fly-head-pills">
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    data-fly-open-laps
-                    data-testid="fly-open-all-laps-btn"
-                  >${esc(tx("All laps"))}</button>
-                </div>`
-              : ""
-          }
-        </div>
         ${bodyHtml}
       </section>
     `;
