@@ -1,7 +1,26 @@
-export type FormFactor = "tx16s_color" | "boxer_mono";
+export type RadioFormFactor = "tx16s_color" | "boxer_mono" | "x9d_mono";
+export type MobileFormFactor = "pixel_9" | "iphone_16_pro" | "ipad_air" | "pixel_tablet";
+export type FormFactor = RadioFormFactor | MobileFormFactor;
+export type DeviceOrientation = "portrait" | "landscape";
 export type MonoBacklight = "boxer_lcd" | "white_oled" | "classic_lcd" | "ice_blue" | "amber";
 export type SlotId = "A" | "B";
 export type ThemeMode = "dark" | "light";
+
+export interface MobileSimTelemetry {
+  uidHex: string;
+  uidBound: boolean;
+  callsign: string;
+  connected: boolean;
+  linkOffline: boolean;
+  armed: boolean;
+  screen: string;
+  tab: string;
+  opMode: string;
+  canBack: boolean;
+  rxCount: number;
+  txCount: number;
+  lastByteLen: number;
+}
 
 export interface WifiCatalogEntry {
   ssid: string;
@@ -70,6 +89,8 @@ export interface HandsetSlot {
   label: string;
   scriptName: string;
   formFactor: FormFactor;
+  orientation?: DeviceOrientation;
+  viewportPreset?: string;
   backlight: MonoBacklight;
   uidHex: string;
   bindingPhrase: string;
@@ -81,7 +102,8 @@ export interface HandsetSlot {
   elrsUidSynced?: boolean;
   screenUnlocked?: boolean;
   linkOffline: boolean;
-  authRequired: boolean;
+  authRequired?: boolean;
+  mobileStats?: MobileSimTelemetry | null;
   vm: VirtualEdgeTXHandsetVMInterface | null;
 }
 

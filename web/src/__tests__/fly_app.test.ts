@@ -4,6 +4,7 @@ import {
   FlyPocketAudio,
   formatLapTimeForLuaSpeech,
   isAndroidVibrationPlatform,
+  resolveSimMobilePlatform,
 } from "../fly/fly_audio";
 import { FlyBffClient, FlyRuntimeMode } from "../fly/fly_transport";
 import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
@@ -1637,6 +1638,48 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       ).toBe("Join practice");
     } finally {
       app.destroy();
+    }
+  });
+
+  it("Differentiates simulated Android vs iOS haptic/buzz paths and namespaces per-slot sim clientIds", async () => {
+    expect(resolveSimMobilePlatform("?simSlot=A&simPlatform=android")).toBe("android");
+    expect(resolveSimMobilePlatform("?simSlot=B&simPlatform=ios")).toBe("ios");
+    expect(resolveSimMobilePlatform("?simSlot=A&simPlatform=ipad")).toBe("ios");
+    expect(resolveSimMobilePlatform("")).toBe("");
+
+    // Android simPlatform overrides desktop/iOS UA to true; iOS simPlatform overrides Android UA to false!
+    expect(
+      isAndroidVibrationPlatform({
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)",
+        simPlatform: "android",
+      })
+    ).toBe(true);
+    expect(
+      isAndroidVibrationPlatform({
+        userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9)",
+        simPlatform: "ios",
+      })
+    ).toBe(false);
+
+    // Per-slot FlyBffClient clientId namespacing (`fly-sim-A`, `fly-sim-B`) and offline fault toggle
+    const simClientA = new FlyBffClient({ forceMode: "native", simSlot: "A" });
+    const simClientB = new FlyBffClient({ forceMode: "native", simSlot: "b" });
+    try {
+      expect(simClientA.clientId).toBe("fly-sim-A");
+      expect(simClientB.clientId).toBe("fly-sim-B");
+      expect(simClientA.isSimLinkOffline()).toBe(false);
+      simClientA.setSimLinkOffline(true);
+      expect(simClientA.isSimLinkOffline()).toBe(true);
+      let threwOffline = false;
+      try {
+        await simClientA.pollPage(RADIO_PAGE_DIR_SESSIONS, 0x80, "");
+      } catch {
+        threwOffline = true;
+      }
+      expect(threwOffline).toBe(true);
+    } finally {
+      simClientA.destroy();
+      simClientB.destroy();
     }
   });
 });

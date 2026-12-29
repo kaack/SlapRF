@@ -214,13 +214,16 @@ func main() {
 				}
 			}
 		}
-		// 5b. Build interactive SlapRF Link EdgeTX Radio Demo at <outDir>/link/ (https://slaprf.app/link)
+	}
+
+	// 5b. Build interactive SlapRF Link Sim at <outDir>/link/ (https://slaprf.app/link and localhost:8090/link)
+	{
 		repoRoot := filepath.Dir(*webDir)
 		linkOutDir := filepath.Join(*outDir, "link")
 		if err := edgetxsim.BuildStaticLinkSite(repoRoot, linkOutDir); err != nil {
-			log.Fatalf("[build-web] build /link demo failed: %v", err)
+			log.Fatalf("[build-web] build /link sim failed: %v", err)
 		}
-		log.Printf("[build-web] Built interactive EdgeTX demo at %s", linkOutDir)
+		log.Printf("[build-web] Built SlapRF Link Sim at %s", linkOutDir)
 	}
 
 	// 6. Build static Hugo documentation into <outDir>/docs when docs-site exists.

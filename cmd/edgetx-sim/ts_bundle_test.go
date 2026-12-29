@@ -15,7 +15,7 @@ func TestSimTypeScriptBundleDiskAndEmbed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BundleSimTypeScriptFromDisk failed: %v", err)
 	}
-	if len(diskJS) < 50000 || !strings.Contains(string(diskJS), "VirtualEdgeTXHandsetVM") || !strings.Contains(string(diskJS), "custom-select-trigger") || !strings.Contains(string(diskJS), "boxer-studio-rig") || !strings.Contains(string(diskJS), "__etxE2E") || !strings.Contains(string(diskJS), "getScreenTextSnapshot") {
+	if len(diskJS) < 50000 || !strings.Contains(string(diskJS), "VirtualEdgeTXHandsetVM") || !strings.Contains(string(diskJS), "custom-select-trigger") || !strings.Contains(string(diskJS), "boxer-studio-rig") || !strings.Contains(string(diskJS), "iphone_16_pro") || !strings.Contains(string(diskJS), "pixel_9") || !strings.Contains(string(diskJS), "ipad_air") || !strings.Contains(string(diskJS), "mrig-dynamic-island") || !strings.Contains(string(diskJS), "__etxE2E") || !strings.Contains(string(diskJS), "getScreenTextSnapshot") {
 		t.Fatalf("unexpected disk bundle size=%d", len(diskJS))
 	}
 

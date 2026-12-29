@@ -1,5 +1,5 @@
-// Command edgetx-sim launches a standalone EdgeTX Lua 5.2 development workbench and
-// demo-recording studio in its own isolated server and browser tab (default http://127.0.0.1:8095).
+// Command edgetx-sim launches the standalone SlapRF Link Sim workbench (EdgeTX radios,
+// Android phones, iPhones, and tablets) in its own isolated server (default http://127.0.0.1:8095).
 package main
 
 import (
@@ -46,7 +46,7 @@ func main() {
 		log.Fatalf("[edgetx-sim] init handler: %v", err)
 	}
 
-	log.Printf("[edgetx-sim] EdgeTX Lua 5.2 Studio listening on http://%s (proxying /v1/* -> %s, scripts -> %s)", *addr, cfg.TargetURL, cfg.ScriptsDir)
+	log.Printf("[link-sim] SlapRF Link Sim listening on http://%s (proxying /v1/* -> %s, scripts -> %s)", *addr, cfg.TargetURL, cfg.ScriptsDir)
 	srv := &http.Server{
 		Addr:              *addr,
 		Handler:           handler,

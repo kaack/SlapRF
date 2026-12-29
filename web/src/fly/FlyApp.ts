@@ -5,7 +5,7 @@ import { icons } from "../core/icons";
 import { scanSettingsIntroCollapse } from "../core/settings_intro";
 import { AppTheme, getAppTheme, setAppTheme, subscribeAppTheme } from "../core/theme";
 import { installWakeLock, setWakeLockEnabled } from "../core/wake_lock";
-import { subscribeLocale, tx } from "../i18n";
+import { LocalePreference, setLocale, subscribeLocale, tx } from "../i18n";
 import {
   handleLocalePillClick,
   handleLocaleSelectChange,
@@ -313,6 +313,11 @@ export class FlyApp {
   private readonly root: HTMLElement;
   private readonly client: FlyBffClient;
   private readonly audio: FlyPocketAudio;
+  private readonly simSlot: string;
+  private simPlatform: "android" | "ios" | "" = "";
+  private simDevice = "";
+  private readonly simDemo: boolean;
+  private lastPostedSimStateJson = "";
 
   private uidHex = "";
   private phraseInput = "";
@@ -423,16 +428,85 @@ export class FlyApp {
 
   constructor(root: HTMLElement, opts?: { client?: FlyBffClient }) {
     this.root = root;
+    let qSlot = "";
+    let qPlatform: "android" | "ios" | "" = "";
+    let qDevice = "";
+    let qDemo = false;
+    let qMuted = false;
+    let qSimPhrase = "";
+    let qSimUnpaired = false;
+    if (typeof window !== "undefined" && window.location) {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        qSlot = (sp.get("simSlot") || "").trim().toUpperCase();
+        const rawPlat = (sp.get("simPlatform") || "").trim().toLowerCase();
+        if (rawPlat === "ios" || rawPlat === "iphone" || rawPlat === "ipad") {
+          qPlatform = "ios";
+        } else if (rawPlat === "android" || rawPlat === "pixel") {
+          qPlatform = "android";
+        }
+        qDevice = (sp.get("simDevice") || "").trim();
+        const qOrient = (sp.get("simOrientation") || "").trim().toLowerCase();
+        if (qOrient === "landscape" || qOrient === "portrait") {
+          document.documentElement.dataset.simOrientation = qOrient;
+        }
+        qDemo = sp.get("simDemo") === "1";
+        qMuted = sp.get("simMuted") === "1";
+        qSimPhrase = (sp.get("simPhrase") || "").trim();
+        qSimUnpaired = sp.get("simUnpaired") === "1";
+      } catch {
+        // ignore
+      }
+    }
+    this.simSlot = qSlot;
+    this.simPlatform = qPlatform;
+    this.simDevice = qDevice;
+    this.simDemo = qDemo;
+
+    if (this.simSlot && typeof document !== "undefined") {
+      const htmlEl = document.documentElement;
+      htmlEl.dataset.simSlot = this.simSlot;
+      if (this.simPlatform) htmlEl.dataset.simPlatform = this.simPlatform;
+      if (this.simDevice) htmlEl.dataset.simDevice = this.simDevice;
+      htmlEl.dataset.simForm =
+        this.simDevice === "ipad_air" || this.simDevice === "pixel_tablet" ? "tablet" : "phone";
+    }
+
     this.client = opts?.client ?? new FlyBffClient();
     installWakeLock();
-    setWakeLockEnabled(true);
+    setWakeLockEnabled(!this.simSlot);
     this.audio = new FlyPocketAudio(true);
+    if (this.simSlot) {
+      this.audio.setExternalMuted(qMuted);
+      this.audio.setOnBuzz((_pattern, mode) => {
+        this.postSimMessage({
+          type: "slaprf-fly-sim-buzz",
+          slot: this.simSlot,
+          platform: this.simPlatform || "android",
+          mode,
+        });
+      });
+    }
 
     this.uidHex = this.readStoredUid();
     this.phraseInput = this.readStoredPhrase();
     this.savedTarget = this.readStoredLastTarget();
     this.demoPresetId = this.readStoredDemoPreset();
+
+    if (this.simSlot && !this.uidHex) {
+      if (qSimUnpaired) {
+        this.demoPresetId = "unpaired";
+      } else if (qSimPhrase) {
+        const seededUid = resolveValidPilotUid(qSimPhrase);
+        if (seededUid) {
+          this.writeStoredPhrase(qSimPhrase);
+          this.writeStoredUid(seededUid);
+        }
+      }
+    }
+
     this.browserHistoryEnabled =
+      !this.simSlot &&
       typeof window !== "undefined" &&
       typeof window.history !== "undefined" &&
       typeof document !== "undefined" &&
@@ -441,6 +515,9 @@ export class FlyApp {
     this.initNavigationStack(false);
     this.bindRootEvents();
     this.bindPopStateHandler();
+    if (this.simSlot) {
+      this.bindSimHostBridge();
+    }
     this.unsubTheme = subscribeAppTheme(() => {
       this.lastTopBarHtml = "";
       this.lastBodyHtml = "";
@@ -860,6 +937,213 @@ export class FlyApp {
     );
   }
 
+  private storageBucket(): Storage | null {
+    try {
+      if (this.simSlot && this.simDemo && typeof sessionStorage !== "undefined") {
+        return sessionStorage;
+      }
+      if (typeof localStorage !== "undefined") {
+        return localStorage;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  private storageKey(baseKey: string): string {
+    return this.simSlot ? `${baseKey}.sim_${this.simSlot}` : baseKey;
+  }
+
+  private postSimMessage(payload: Record<string, unknown>): void {
+    if (!this.simSlot || typeof window === "undefined" || !window.parent || window.parent === window) {
+      return;
+    }
+    try {
+      const targetOrigin =
+        window.location && window.location.origin && window.location.origin !== "null"
+          ? window.location.origin
+          : "*";
+      window.parent.postMessage(payload, targetOrigin);
+    } catch {
+      // ignore
+    }
+  }
+
+  private postSimStateIfChanged(): void {
+    if (!this.simSlot) return;
+    const callsign =
+      this.pracMyLaps?.fullCallsign ||
+      this.raceMain?.myCallsign ||
+      this.unifiedStatus?.myCallsign ||
+      "";
+    const stats = this.client.getStats();
+    const payload = {
+      type: "slaprf-fly-sim-state",
+      slot: this.simSlot,
+      uidHex: this.uidHex,
+      uidBound: this.uidBound,
+      callsign,
+      connected:
+        this.connectedOk &&
+        !this.client.isSimLinkOffline() &&
+        this.client.getMode() !== "radio_link_disabled",
+      linkOffline: this.client.isSimLinkOffline(),
+      armed: this.simArmed,
+      screen: this.screen,
+      tab: this.activeTabId(),
+      opMode: this.opMode,
+      canBack: this.canNavigateBack(),
+      rxCount: stats.rxCount,
+      txCount: stats.txCount,
+      lastByteLen: stats.lastByteLen,
+    };
+    const serialized = JSON.stringify(payload);
+    if (serialized === this.lastPostedSimStateJson) return;
+    this.lastPostedSimStateJson = serialized;
+    this.postSimMessage(payload);
+  }
+
+  private setSimArmedState(nextArmed: boolean): void {
+    if (!this.client.isSimMode() || !this.uidHex || !this.uidBound) return;
+    this.simArmed = nextArmed;
+    this.pendingSimArmTarget = nextArmed;
+    this.renderTopBar();
+    this.postSimStateIfChanged();
+    const page =
+      this.opMode === "race" ? RADIO_PAGE_RACE_PILOT_MAIN : RADIO_PAGE_PRAC_PILOT_MAIN;
+    void this.runCommand(page, 4, RADIO_CMD_PILOT_ARM_STATE, nextArmed ? 1 : 0, 0).finally(() => {
+      if (this.pendingSimArmTarget === nextArmed) {
+        this.pendingSimArmTarget = null;
+        const srvArm = this.client.getServerArmed();
+        if (srvArm !== null) {
+          this.simArmed = srvArm;
+        }
+        this.renderTopBar();
+        this.postSimStateIfChanged();
+      }
+    });
+  }
+
+  private wipeSimDeviceStorage(): void {
+    this.activeNotice = null;
+    this.lastHandledNoticeSeq = 0;
+    this.pracTab = "practice";
+    this.raceTab = "race";
+    this.pracViewBandInitialized = false;
+    this.simArmed = false;
+    this.pendingSimArmTarget = null;
+    this.demoPresetId = "unpaired";
+    const store = this.storageBucket();
+    try {
+      store?.setItem(this.storageKey(FLY_DEMO_PRESET_STORAGE_KEY), "unpaired");
+    } catch {
+      // ignore
+    }
+    this.writeStoredUid("");
+    this.writeStoredPhrase("");
+    this.writeStoredLastTarget("");
+    this.uidBound = false;
+    this.unifiedStatus = null;
+    this.pracMyLaps = null;
+    this.raceMain = null;
+    this.profileFrame = null;
+    this.initNavigationStack(false);
+    void this.pollNow(true);
+  }
+
+  private bindSimHostBridge(): void {
+    if (typeof window === "undefined") return;
+    window.addEventListener(
+      "message",
+      (e: MessageEvent) => {
+        if (this.destroyed) return;
+        if (
+          e.origin &&
+          window.location.origin &&
+          window.location.origin !== "null" &&
+          e.origin !== window.location.origin
+        ) {
+          return;
+        }
+        const raw = e.data;
+        if (!raw || typeof raw !== "object") return;
+        const msg = raw as Record<string, unknown>;
+        if (msg.type !== "slaprf-fly-sim-cmd") return;
+        if (typeof msg.slot === "string" && msg.slot.toUpperCase() !== this.simSlot) return;
+
+        const cmd = String(msg.cmd || "");
+        if (cmd === "set-theme") {
+          setAppTheme(msg.theme === "light" ? "light" : "dark");
+        } else if (cmd === "set-locale" && typeof msg.locale === "string") {
+          void setLocale(msg.locale as LocalePreference);
+        } else if (cmd === "set-muted") {
+          this.audio.setExternalMuted(Boolean(msg.muted));
+        } else if (cmd === "set-target") {
+          this.client.setTargetUrl(typeof msg.targetUrl === "string" ? msg.targetUrl : "");
+          void this.pollNow(true);
+        } else if (cmd === "set-link-offline") {
+          const off = Boolean(msg.offline);
+          this.client.setSimLinkOffline(off);
+          if (off) {
+            this.connectedOk = false;
+            this.render();
+          } else {
+            void this.pollNow(true);
+          }
+        } else if (cmd === "set-armed") {
+          const nextArmed =
+            typeof msg.armed === "boolean" ? msg.armed : !this.simArmed;
+          this.setSimArmedState(nextArmed);
+        } else if (cmd === "wipe-device") {
+          this.wipeSimDeviceStorage();
+        } else if (cmd === "nav-back") {
+          this.navigateBack();
+        } else if (cmd === "select-pilot") {
+          const presetId = typeof msg.presetId === "string" ? msg.presetId : "";
+          const phrase = typeof msg.phrase === "string" ? msg.phrase.trim() : "";
+          const unpaired = Boolean(msg.unpaired);
+          if (unpaired || presetId === "unpaired") {
+            this.wipeSimDeviceStorage();
+          } else if (presetId && DEMO_PILOT_PRESETS.some((p) => p.id === presetId)) {
+            this.selectDemoPreset(presetId);
+          } else if (phrase) {
+            const uid = resolveValidPilotUid(phrase);
+            if (uid) {
+              this.activeNotice = null;
+              this.lastHandledNoticeSeq = 0;
+              this.pracTab = "practice";
+              this.raceTab = "race";
+              this.pracViewBandInitialized = false;
+              this.writeStoredPhrase(phrase);
+              this.writeStoredUid(uid);
+              this.initNavigationStack(true);
+              void this.pollNow(true);
+            }
+          }
+        } else if (cmd === "set-device-meta") {
+          if (typeof msg.platform === "string" && (msg.platform === "ios" || msg.platform === "android")) {
+            this.simPlatform = msg.platform;
+            document.documentElement.dataset.simPlatform = msg.platform;
+          }
+          if (typeof msg.device === "string") {
+            this.simDevice = msg.device;
+            document.documentElement.dataset.simDevice = msg.device;
+            document.documentElement.dataset.simForm =
+              msg.device === "ipad_air" || msg.device === "pixel_tablet" ? "tablet" : "phone";
+          }
+          if (
+            typeof msg.orientation === "string" &&
+            (msg.orientation === "portrait" || msg.orientation === "landscape")
+          ) {
+            document.documentElement.dataset.simOrientation = msg.orientation;
+          }
+        }
+      },
+      { signal: this.rootAbort.signal }
+    );
+  }
+
   private readStoredUid(): string {
     try {
       const q = new URLSearchParams(window.location.search).get("uid");
@@ -867,8 +1151,9 @@ export class FlyApp {
         const uid = resolveValidPilotUid(q);
         if (uid) return uid;
       }
-      if (typeof localStorage !== "undefined") {
-        const saved = localStorage.getItem(FLY_UID_STORAGE_KEY);
+      const store = this.storageBucket();
+      if (store) {
+        const saved = store.getItem(this.storageKey(FLY_UID_STORAGE_KEY));
         if (saved && /^[0-9A-F]{12}$/i.test(saved.trim())) {
           return saved.trim().toUpperCase();
         }
@@ -883,11 +1168,12 @@ export class FlyApp {
     this.uidHex = uidHex.trim().toUpperCase();
     this.audio.resetTrackingForUid(this.uidHex);
     try {
-      if (typeof localStorage !== "undefined") {
+      const store = this.storageBucket();
+      if (store) {
         if (this.uidHex) {
-          localStorage.setItem(FLY_UID_STORAGE_KEY, this.uidHex);
+          store.setItem(this.storageKey(FLY_UID_STORAGE_KEY), this.uidHex);
         } else {
-          localStorage.removeItem(FLY_UID_STORAGE_KEY);
+          store.removeItem(this.storageKey(FLY_UID_STORAGE_KEY));
         }
       }
     } catch {
@@ -901,8 +1187,9 @@ export class FlyApp {
       if (q && resolveValidPilotUid(q)) {
         return q.trim();
       }
-      if (typeof localStorage !== "undefined") {
-        return localStorage.getItem(FLY_PHRASE_STORAGE_KEY) || "";
+      const store = this.storageBucket();
+      if (store) {
+        return store.getItem(this.storageKey(FLY_PHRASE_STORAGE_KEY)) || "";
       }
     } catch {
       // ignore
@@ -914,11 +1201,12 @@ export class FlyApp {
     const trimmed = phrase.trim();
     this.phraseInput = trimmed;
     try {
-      if (typeof localStorage !== "undefined") {
+      const store = this.storageBucket();
+      if (store) {
         if (trimmed) {
-          localStorage.setItem(FLY_PHRASE_STORAGE_KEY, trimmed);
+          store.setItem(this.storageKey(FLY_PHRASE_STORAGE_KEY), trimmed);
         } else {
-          localStorage.removeItem(FLY_PHRASE_STORAGE_KEY);
+          store.removeItem(this.storageKey(FLY_PHRASE_STORAGE_KEY));
         }
       }
     } catch {
@@ -928,8 +1216,9 @@ export class FlyApp {
 
   private readStoredLastTarget(): FlySavedTarget {
     try {
-      if (typeof localStorage !== "undefined") {
-        const raw = (localStorage.getItem(FLY_LAST_TARGET_STORAGE_KEY) || "").trim();
+      const store = this.storageBucket();
+      if (store) {
+        const raw = (store.getItem(this.storageKey(FLY_LAST_TARGET_STORAGE_KEY)) || "").trim();
         if (raw === "pp" || raw === "rp") return raw;
       }
     } catch {
@@ -941,11 +1230,12 @@ export class FlyApp {
   private writeStoredLastTarget(target: FlySavedTarget): void {
     this.savedTarget = target;
     try {
-      if (typeof localStorage !== "undefined") {
+      const store = this.storageBucket();
+      if (store) {
         if (target) {
-          localStorage.setItem(FLY_LAST_TARGET_STORAGE_KEY, target);
+          store.setItem(this.storageKey(FLY_LAST_TARGET_STORAGE_KEY), target);
         } else {
-          localStorage.removeItem(FLY_LAST_TARGET_STORAGE_KEY);
+          store.removeItem(this.storageKey(FLY_LAST_TARGET_STORAGE_KEY));
         }
       }
     } catch {
@@ -955,8 +1245,9 @@ export class FlyApp {
 
   private readStoredDemoPreset(): string {
     try {
-      if (typeof localStorage !== "undefined") {
-        const v = localStorage.getItem(FLY_DEMO_PRESET_STORAGE_KEY);
+      const store = this.storageBucket();
+      if (store) {
+        const v = store.getItem(this.storageKey(FLY_DEMO_PRESET_STORAGE_KEY));
         if (v && DEMO_PILOT_PRESETS.some((p) => p.id === v)) {
           return v;
         }
@@ -986,8 +1277,9 @@ export class FlyApp {
     const preset = DEMO_PILOT_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     this.demoPresetId = preset.id;
+    const store = this.storageBucket();
     try {
-      localStorage.setItem(FLY_DEMO_PRESET_STORAGE_KEY, preset.id);
+      store?.setItem(this.storageKey(FLY_DEMO_PRESET_STORAGE_KEY), preset.id);
     } catch {
       // ignore
     }
@@ -1736,25 +2028,7 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-sim-arm]")) {
-        if (!this.client.isSimMode() || !this.uidHex || !this.uidBound) return;
-        const nextArmed = !this.simArmed;
-        this.simArmed = nextArmed;
-        this.pendingSimArmTarget = nextArmed;
-        this.renderTopBar();
-        const page =
-          this.opMode === "race" ? RADIO_PAGE_RACE_PILOT_MAIN : RADIO_PAGE_PRAC_PILOT_MAIN;
-        void this.runCommand(page, 4, RADIO_CMD_PILOT_ARM_STATE, nextArmed ? 1 : 0, 0).finally(
-          () => {
-            if (this.pendingSimArmTarget === nextArmed) {
-              this.pendingSimArmTarget = null;
-              const srvArm = this.client.getServerArmed();
-              if (srvArm !== null) {
-                this.simArmed = srvArm;
-              }
-              this.renderTopBar();
-            }
-          }
-        );
+        this.setSimArmedState(!this.simArmed);
         return;
       }
 
@@ -3024,7 +3298,7 @@ export class FlyApp {
   private renderDemoBar(): void {
     const slot = this.root.querySelector<HTMLElement>("[data-fly-demo-bar]");
     if (!slot) return;
-    if (!this.client.isDemoMode()) {
+    if (this.simSlot || !this.client.isDemoMode()) {
       if (slot.innerHTML !== "") slot.innerHTML = "";
       return;
     }
@@ -3497,6 +3771,7 @@ export class FlyApp {
     if (overlayEl) {
       overlayEl.innerHTML = this.renderAdminNoticeModal();
     }
+    this.postSimStateIfChanged();
   }
 
   private renderDisabledScreen(): string {

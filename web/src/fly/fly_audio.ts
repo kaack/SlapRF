@@ -127,10 +127,52 @@ function getAudioContextConstructor(): typeof AudioContext | undefined {
   );
 }
 
-export function isAndroidVibrationPlatform(userAgent?: string): boolean {
+export type SimMobilePlatform = "" | "android" | "ios";
+
+export function resolveSimMobilePlatform(searchOverride?: string): SimMobilePlatform {
+  const normalizePlat = (raw: string): SimMobilePlatform => {
+    const p = raw.trim().toLowerCase();
+    if (p === "android" || p === "pixel") return "android";
+    if (p === "ios" || p === "iphone" || p === "ipad") return "ios";
+    return "";
+  };
+  if (typeof searchOverride === "string") {
+    try {
+      return normalizePlat(new URLSearchParams(searchOverride).get("simPlatform") || "");
+    } catch {
+      return "";
+    }
+  }
+  if (typeof document !== "undefined") {
+    const hit = normalizePlat(document.documentElement?.dataset?.simPlatform || "");
+    if (hit) return hit;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      return normalizePlat(new URLSearchParams(window.location.search).get("simPlatform") || "");
+    } catch {
+      // ignore
+    }
+  }
+  return "";
+}
+
+export function isAndroidVibrationPlatform(
+  arg?: string | { userAgent?: string; simPlatform?: SimMobilePlatform }
+): boolean {
+  if (arg && typeof arg === "object") {
+    if (arg.simPlatform === "android") return true;
+    if (arg.simPlatform === "ios") return false;
+    return /Android/i.test(arg.userAgent || "");
+  }
+  if (arg === undefined) {
+    const simPlat = resolveSimMobilePlatform();
+    if (simPlat === "android") return true;
+    if (simPlat === "ios") return false;
+  }
   const ua =
-    userAgent !== undefined
-      ? userAgent
+    typeof arg === "string"
+      ? arg
       : typeof navigator !== "undefined"
         ? navigator.userAgent || ""
         : "";
@@ -141,6 +183,10 @@ export class FlyPocketAudio {
   public readonly phonon = new PhononNeuralTts("Sterling");
   private mode: FlyLapAudioMode;
   private voiceURI: string;
+  private externalMuted = false;
+  private onBuzzCallback:
+    | ((pattern: number | number[], mode: "vibrate" | "sound") => void)
+    | null = null;
   private systemVoices: SpeechSynthesisVoice[] = [];
   private ctx: AudioContext | null = null;
   private gestureUnlocked = false;
@@ -235,6 +281,32 @@ export class FlyPocketAudio {
     return this.phonon.snapshot;
   }
 
+  public setExternalMuted(muted: boolean): void {
+    const next = Boolean(muted);
+    if (this.externalMuted === next) return;
+    this.externalMuted = next;
+    if (next) {
+      this.phonon.stopPlayback();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  public isExternalMuted(): boolean {
+    return this.externalMuted;
+  }
+
+  public setOnBuzz(
+    cb: ((pattern: number | number[], mode: "vibrate" | "sound") => void) | null
+  ): void {
+    this.onBuzzCallback = cb;
+  }
+
   public getSystemVoices(): SpeechSynthesisVoice[] {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -247,10 +319,28 @@ export class FlyPocketAudio {
       }
     }
     const activePrefix = (getActiveLocale() || "en").toLowerCase();
+    const simPlat = resolveSimMobilePlatform();
+    const scorePlatformVoice = (v: SpeechSynthesisVoice): number => {
+      if (!simPlat) return 0;
+      const hay = `${v.name || ""} ${v.voiceURI || ""}`.toLowerCase();
+      if (simPlat === "android") {
+        return hay.includes("google") || hay.includes("android") ? -1 : 0;
+      }
+      return hay.includes("apple") ||
+        hay.includes("samantha") ||
+        hay.includes("daniel") ||
+        hay.includes("karen") ||
+        hay.includes("moira")
+        ? -1
+        : 0;
+    };
     return this.systemVoices.slice().sort((a, b) => {
       const aMatch = (a.lang || "").toLowerCase().startsWith(activePrefix) ? 0 : 1;
       const bMatch = (b.lang || "").toLowerCase().startsWith(activePrefix) ? 0 : 1;
       if (aMatch !== bMatch) return aMatch - bMatch;
+      const aPlat = scorePlatformVoice(a);
+      const bPlat = scorePlatformVoice(b);
+      if (aPlat !== bPlat) return aPlat - bPlat;
       return (a.name || "").localeCompare(b.name || "");
     });
   }
@@ -432,7 +522,7 @@ export class FlyPocketAudio {
   }
 
   private playToneSequence(tones: Array<{ freq: number; delaySec: number; durSec: number }>): void {
-    if (this.mode === "off") return;
+    if (this.mode === "off" || this.externalMuted) return;
     const ctx = this.warmAudio();
     if (!ctx) return;
     try {
@@ -470,7 +560,7 @@ export class FlyPocketAudio {
     pattern: number | number[],
     ignoreMute = false
   ): boolean {
-    if (!ignoreMute && this.mode === "off") return false;
+    if (this.externalMuted || (!ignoreMute && this.mode === "off")) return false;
     const ctx = this.warmAudio();
     if (!ctx) return false;
     const seq = Array.isArray(pattern) ? pattern : [pattern];
@@ -552,31 +642,60 @@ export class FlyPocketAudio {
     ignoreMute = false
   ): "vibrate" | "sound" | "none" {
     if (!ignoreMute && this.mode === "off") return "none";
+    const simPlat = resolveSimMobilePlatform();
+    if (simPlat === "android") {
+      try {
+        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+          navigator.vibrate(pattern);
+        }
+      } catch {
+        // ignore
+      }
+      this.onBuzzCallback?.(pattern, "vibrate");
+      return "vibrate";
+    }
     if (
+      simPlat !== "ios" &&
       isAndroidVibrationPlatform() &&
       typeof navigator !== "undefined" &&
       typeof navigator.vibrate === "function"
     ) {
       try {
         if (navigator.vibrate(pattern)) {
+          this.onBuzzCallback?.(pattern, "vibrate");
           return "vibrate";
         }
       } catch {
         // Fall through to synthesized vibration sound
       }
     }
+    this.onBuzzCallback?.(pattern, "sound");
     return this.playPhoneVibrationSound(pattern, ignoreMute) ? "sound" : "none";
   }
 
   private vibrate(pattern: number | number[]): void {
     if (this.mode === "off") return;
+    const simPlat = resolveSimMobilePlatform();
+    if (simPlat === "android") {
+      try {
+        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+          navigator.vibrate(pattern);
+        }
+      } catch {
+        // ignore
+      }
+      this.onBuzzCallback?.(pattern, "vibrate");
+      return;
+    }
     if (
+      simPlat !== "ios" &&
       isAndroidVibrationPlatform() &&
       typeof navigator !== "undefined" &&
       typeof navigator.vibrate === "function"
     ) {
       try {
         navigator.vibrate(pattern);
+        this.onBuzzCallback?.(pattern, "vibrate");
       } catch {
         // ignore
       }
@@ -610,7 +729,7 @@ export class FlyPocketAudio {
   }
 
   private speak(text: string, interrupt = false, force = false): void {
-    if ((!force && this.mode !== "voice") || !this.gestureUnlocked || !text.trim()) return;
+    if (this.externalMuted || (!force && this.mode !== "voice") || !this.gestureUnlocked || !text.trim()) return;
     if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
       const ctx = this.warmAudio();
       if (ctx) {

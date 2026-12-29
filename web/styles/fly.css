@@ -23,14 +23,48 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: max(10px, env(safe-area-inset-top)) 12px
-    calc(22px + env(safe-area-inset-bottom, 0px));
+  padding: max(10px, var(--sim-safe-top, env(safe-area-inset-top, 0px))) 12px
+    calc(22px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
   box-sizing: border-box;
   gap: 10px;
 }
 
 .fly-shell.has-dock {
-  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(88px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+html[data-sim-device="iphone_16_pro"] {
+  --sim-safe-top: 48px;
+  --sim-safe-bottom: 18px;
+}
+
+html[data-sim-device="pixel_9"] {
+  --sim-safe-top: 34px;
+  --sim-safe-bottom: 12px;
+}
+
+html[data-sim-device="ipad_air"] {
+  --sim-safe-top: 30px;
+  --sim-safe-bottom: 16px;
+}
+
+html[data-sim-device="pixel_tablet"] {
+  --sim-safe-top: 28px;
+  --sim-safe-bottom: 12px;
+}
+
+html[data-sim-orientation="landscape"][data-sim-form="phone"] {
+  --sim-safe-top: 26px;
+  --sim-safe-bottom: 12px;
+}
+
+@media (min-width: 700px) {
+  html[data-sim-form="tablet"] .fly-shell {
+    max-width: 760px;
+    padding-left: 24px;
+    padding-right: 24px;
+    gap: 14px;
+  }
 }
 
 .is-masked-key {
@@ -1462,7 +1496,7 @@ html[data-theme="light"] .fly-pill-paused {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(10px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
   width: calc(100vw - 24px);
   max-width: 404px;
   margin: 0 auto;
@@ -1493,6 +1527,10 @@ html[data-theme="light"] .fly-bottom-dock {
     inset 0 1px 0 #ffffff,
     0 10px 26px rgba(15, 23, 42, 0.14),
     0 3px 8px rgba(15, 23, 42, 0.08);
+}
+
+html[data-sim-form="tablet"] .fly-bottom-dock {
+  max-width: 472px;
 }
 
 .fly-dock-track {
@@ -1656,7 +1694,7 @@ html[data-theme="light"] .fly-bottom-dock {
   height: auto;
   max-height: 82dvh;
   margin: 0 auto;
-  padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  padding: 0 16px calc(24px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
   border-radius: 18px 18px 0 0;
   border-top: 1.5px solid var(--border-strong);
   background: var(--surface);

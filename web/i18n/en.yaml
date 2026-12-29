@@ -160,7 +160,8 @@ setup:
     desc: Measure crossing timestamp repeatability and latency across hardware timers.
 
 link_sim:
-  page_title: "SlapRF Link · Interactive Radio Demo"
+  page_title: "SlapRF Link Sim"
+  crumb: "Link Sim"
   demo_engine_active: Demo engine active
   synced_slaprf_tab: "Synced · SlapRF tab"
   connected_local_server: "Connected · Local server"
@@ -168,13 +169,22 @@ link_sim:
   open_slaprf: Open SlapRF
   beeps: Beeps
   muted: Muted
-  toggle_beeps: Toggle WebAudio radio beeps
+  toggle_beeps: Toggle simulator audio
   restart: Restart
-  restart_title: Restart SlapRF Link Lua app
+  restart_title: Restart simulated device app
   switch_theme: Switch Dark / Light theme
-  wipe_radio: Wipe radio
-  wipe_radio_title: Wipe saved Wi-Fi, synced ExpressLRS UID, SD card state, and pilot pairing on this radio
-  transmitter: Transmitter
+  wipe_radio: Wipe device
+  wipe_radio_title: Wipe saved session state, synced ExpressLRS UID, and pilot pairing on this device
+  transmitter: Device
+  group_radios: Radios
+  group_phones: Phones
+  group_tablets: Tablets
+  orientation: Orientation
+  portrait: Portrait
+  landscape: Landscape
+  viewport: Viewport
+  one_device: 1 Device
+  two_devices: 2 Devices
   pilot: Pilot
   elrs_binding_phrase: ELRS Binding Phrase
   unpaired_custom: Unpaired / Custom

@@ -81,6 +81,17 @@ export function resolveDefaultSlaprfAppUrl(): string {
   return `${origin}${prefix}`;
 }
 
+export function resolveFlyEmbedUrl(params: URLSearchParams): string {
+  if (typeof window === "undefined") {
+    return `/fly/?${params.toString()}`;
+  }
+  const p = window.location.pathname || "/";
+  const linkIdx = p.indexOf("/link");
+  const prefix = linkIdx > 0 ? p.slice(0, linkIdx) : "";
+  const qs = params.toString();
+  return qs ? `${prefix}/fly/?${qs}` : `${prefix}/fly/`;
+}
+
 export function normalizeSlaprfTargetUrl(raw: string): string {
   const trimmed = String(raw || "").trim();
   if (!trimmed || trimmed.toLowerCase() === "auto") return "";
@@ -604,6 +615,7 @@ class LinkDemoRuntime {
         this.setMode("synced_app_tab");
       } else {
         this.isLocalHostActive = true;
+        this.seedDemoBackend(this.localWasm);
         this.setMode("self_wasm");
         this.postChannel({ type: "host_ready", hostId: this.tabId, hostRole: "link" });
       }
@@ -614,6 +626,59 @@ class LinkDemoRuntime {
     });
 
     return this.localWasmPromise;
+  }
+
+  private seedDemoBackend(wasm: WasmBridgeLike): void {
+    try {
+      wasm.request(
+        "PATCH",
+        "/v1/radio-link/config",
+        JSON.stringify({ enabled: true, mobileEnabled: true, allowPilotSelfClaim: true }),
+        { "Content-Type": "application/json" }
+      );
+      const st = wasm.request("GET", "/v1/state");
+      if (st.status === 200 && st.body) {
+        const parsed = JSON.parse(st.body) as {
+          pilots?: Array<Record<string, unknown>>;
+          practice?: { sessions?: Array<{ active?: boolean; paused?: boolean }> };
+          raceState?: { lifecycle?: string };
+        };
+        const pilots = Array.isArray(parsed.pilots) ? parsed.pilots : [];
+        let changed = false;
+        for (let i = 0; i < Math.min(pilots.length, MULTI_TAB_UID_POOL.length); i++) {
+          const p = pilots[i];
+          if (!p.elrsRadioUid) {
+            p.elrsRadioUid = MULTI_TAB_UID_POOL[i].uid;
+            changed = true;
+          }
+        }
+        if (changed) {
+          wasm.request("PUT", "/v1/pilots", JSON.stringify({ pilots }), {
+            "Content-Type": "application/json",
+          });
+        }
+        const hasLivePrac = Boolean(
+          parsed.practice?.sessions?.some((s) => s.active && !s.paused)
+        );
+        const hasLiveRace = parsed.raceState?.lifecycle === "active";
+        if (!hasLivePrac && !hasLiveRace) {
+          if (!parsed.practice?.sessions?.length) {
+            wasm.request(
+              "POST",
+              "/v1/practice/sessions",
+              JSON.stringify({ name: "Open Practice" }),
+              { "Content-Type": "application/json" }
+            );
+          }
+          wasm.request("POST", "/v1/practice/sessions/current:start", JSON.stringify({}), {
+            "Content-Type": "application/json",
+          });
+        }
+      }
+      wasm.setRunning(true);
+    } catch {
+      // Best-effort demo seeding
+    }
   }
 
   private async waitForRemoteHost(waitMs: number): Promise<string | null> {

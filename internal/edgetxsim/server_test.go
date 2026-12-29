@@ -18,12 +18,14 @@ func TestNewHandlerServesScriptsBundleAndProxiesBFF(t *testing.T) {
 			if got := r.Header.Get("X-SlapRF-UID"); got != "44F381E29B0D" {
 				t.Errorf("expected X-SlapRF-UID forwarded, got %q", got)
 			}
-			if got := r.Header.Get("X-SlapRF-Client"); got != "" && got != "edgetx-sim-A" {
+			if got := r.Header.Get("X-SlapRF-Client"); got != "" && got != "edgetx-sim-A" && got != "fly-sim-A" {
 				t.Errorf("unexpected X-SlapRF-Client %q", got)
 			}
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("X-SlapRF-Sim", "1")
 			w.Header().Set("X-SlapRF-Armed", "1")
+			w.Header().Set("X-SlapRF-Auth", "0")
+			w.Header().Set("X-SlapRF-Self-Claim", "1")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte{'S', 0x1C, 0x01, 0x00})
 			return
@@ -85,9 +87,21 @@ func TestNewHandlerServesScriptsBundleAndProxiesBFF(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.Len() != 4 || rec.Body.Bytes()[1] != 0x1C {
 		t.Fatalf("unexpected proxied /v1/radio/frame response: status=%d len=%d", rec.Code, rec.Body.Len())
 	}
-	if rec.Header().Get("X-SlapRF-Sim") != "1" || rec.Header().Get("X-SlapRF-Armed") != "1" {
-		t.Fatalf("expected X-SlapRF-Sim=1 and X-SlapRF-Armed=1 forwarded, got sim=%q armed=%q",
-			rec.Header().Get("X-SlapRF-Sim"), rec.Header().Get("X-SlapRF-Armed"))
+	if rec.Header().Get("X-SlapRF-Sim") != "1" || rec.Header().Get("X-SlapRF-Armed") != "1" || rec.Header().Get("X-SlapRF-Auth") != "0" || rec.Header().Get("X-SlapRF-Self-Claim") != "1" {
+		t.Fatalf("expected X-SlapRF-Sim/Armed/Auth/Self-Claim forwarded, got sim=%q armed=%q auth=%q self=%q",
+			rec.Header().Get("X-SlapRF-Sim"), rec.Header().Get("X-SlapRF-Armed"), rec.Header().Get("X-SlapRF-Auth"), rec.Header().Get("X-SlapRF-Self-Claim"))
+	}
+
+	// 3b. Standalone Link Sim server also serves /fly/ and /fly/fly.js for embedded mobile/tablet frames.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fly/", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "fly-app") {
+		t.Fatalf("expected standalone Link Sim /fly/ to serve Mobile Link HTML, got status=%d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fly/fly.js", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "slaprf-fly-sim-state") {
+		t.Fatalf("expected standalone Link Sim /fly/fly.js to bundle Mobile Link JS, got status=%d len=%d", rec.Code, rec.Body.Len())
 	}
 
 	// 4. NormalizeTargetURL accepts bare IPs ("192.168.1.26"), host:port, and full URLs,
@@ -159,7 +173,7 @@ func TestBuildStaticLinkSiteAndDevRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, wantMeta := range []string{
-		"<title>SlapRF Link · EdgeTX Radio Simulator</title>",
+		"<title>SlapRF Link Sim</title>",
 		`property="og:url" content="https://slaprf.link/"`,
 		`src="./sim.js?v=`,
 		"boxer-console-light.svg",

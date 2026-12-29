@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"slaprf/internal/devbundle"
 	"slaprf/internal/i18ncatalog"
 	"slaprf/tools/edgetx"
 )
@@ -116,14 +117,18 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	webStylesDir := cfg.WebStylesDir
 	if webStylesDir != "" {
 		if info, statErr := os.Stat(webStylesDir); statErr != nil || !info.IsDir() {
-			for _, cand := range []string{
-				filepath.Join(cfg.AssetsDir, "..", "..", "web", "styles"),
-				filepath.Join(cfg.ScriptsDir, "..", "..", "web", "styles"),
-			} {
-				if ci, cerr := os.Stat(cand); cerr == nil && ci.IsDir() {
-					webStylesDir = cand
-					break
-				}
+			webStylesDir = ""
+		}
+	}
+	if webStylesDir == "" {
+		for _, cand := range []string{
+			filepath.Join(cfg.AssetsDir, "..", "..", "web", "styles"),
+			filepath.Join(cfg.ScriptsDir, "..", "..", "web", "styles"),
+			filepath.Join("web", "styles"),
+		} {
+			if ci, cerr := os.Stat(cand); cerr == nil && ci.IsDir() {
+				webStylesDir = cand
+				break
 			}
 		}
 	}
@@ -141,9 +146,65 @@ func NewHandler(cfg Config) (http.Handler, error) {
 				rootStylesFS.ServeHTTP(w, r)
 			})
 		}
-		webI18nDir := filepath.Join(filepath.Dir(webStylesDir), "i18n")
+		webDir := filepath.Dir(webStylesDir)
+		webI18nDir := filepath.Join(webDir, "i18n")
 		if info, statErr := os.Stat(webI18nDir); statErr == nil && info.IsDir() {
 			mux.Handle("/i18n/", i18ncatalog.ServeHTTPHandler(webI18nDir))
+		}
+		webFlyDir := filepath.Join(webDir, "fly")
+		if info, statErr := os.Stat(webFlyDir); statErr == nil && info.IsDir() {
+			mux.HandleFunc("/fly", func(w http.ResponseWriter, r *http.Request) {
+				target := "/fly/"
+				if r.URL.RawQuery != "" {
+					target += "?" + r.URL.RawQuery
+				}
+				http.Redirect(w, r, target, http.StatusFound)
+			})
+			mux.HandleFunc("/fly/fly.js", func(w http.ResponseWriter, _ *http.Request) {
+				js, err := devbundle.BundleFlyTypeScript(webDir)
+				if err != nil {
+					w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+					w.WriteHeader(http.StatusInternalServerError)
+					_, _ = fmt.Fprintf(w, "console.error(%q);", err.Error())
+					return
+				}
+				w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store")
+				_, _ = w.Write(js)
+			})
+			flyStaticFS := http.StripPrefix("/fly/", http.FileServer(http.Dir(webFlyDir)))
+			mux.HandleFunc("/fly/", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "no-store")
+				flyStaticFS.ServeHTTP(w, r)
+			})
+		}
+		// Serve all subdirectories under web/vendor/* (e.g. /vendor/phonon-tts/*)
+		// without shadowing /vendor/fengari/* in cmd/edgetx-sim/assets.
+		vendorRoot := filepath.Join(webDir, "vendor")
+		if vEntries, vErr := os.ReadDir(vendorRoot); vErr == nil {
+			for _, ve := range vEntries {
+				if !ve.IsDir() || strings.EqualFold(ve.Name(), "fengari") {
+					continue
+				}
+				vSubDir := filepath.Join(vendorRoot, ve.Name())
+				vPrefix := "/vendor/" + ve.Name() + "/"
+				vFS := http.StripPrefix(vPrefix, http.FileServer(http.Dir(vSubDir)))
+				mux.HandleFunc(vPrefix, func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Cache-Control", "no-store")
+					vFS.ServeHTTP(w, r)
+				})
+			}
+		}
+		for _, sub := range []string{"icons", "sounds"} {
+			subDir := filepath.Join(webDir, sub)
+			if info, statErr := os.Stat(subDir); statErr == nil && info.IsDir() {
+				prefix := "/" + sub + "/"
+				subFS := http.StripPrefix(prefix, http.FileServer(http.Dir(subDir)))
+				mux.HandleFunc(prefix, func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Cache-Control", "no-store")
+					subFS.ServeHTTP(w, r)
+				})
+			}
 		}
 	}
 
@@ -203,7 +264,15 @@ func proxyToSlapRF(w http.ResponseWriter, r *http.Request, client *http.Client, 
 	}
 	defer resp.Body.Close()
 
-	for _, hdr := range []string{"Content-Type", "X-SlapRF-Page", "X-SlapRF-Mode", "X-SlapRF-Sim", "X-SlapRF-Armed"} {
+	for _, hdr := range []string{
+		"Content-Type",
+		"X-SlapRF-Page",
+		"X-SlapRF-Mode",
+		"X-SlapRF-Sim",
+		"X-SlapRF-Armed",
+		"X-SlapRF-Auth",
+		"X-SlapRF-Self-Claim",
+	} {
 		if v := resp.Header.Get(hdr); v != "" {
 			w.Header().Set(hdr, v)
 		}

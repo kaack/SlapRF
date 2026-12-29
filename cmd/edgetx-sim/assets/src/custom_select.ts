@@ -102,8 +102,7 @@ function openCustomSelect(selectEl: HTMLSelectElement, trigger: HTMLButtonElemen
   popover.className = "custom-select-popover";
   popover.setAttribute("role", "listbox");
 
-  const opts = Array.from(selectEl.options);
-  for (const opt of opts) {
+  const appendOption = (opt: HTMLOptionElement) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "custom-select-option" + (opt.value === selectEl.value ? " is-selected" : "");
@@ -125,6 +124,25 @@ function openCustomSelect(selectEl: HTMLSelectElement, trigger: HTMLButtonElemen
       trigger.focus();
     });
     popover.appendChild(btn);
+  };
+
+  for (const child of Array.from(selectEl.children)) {
+    if (child instanceof HTMLOptGroupElement) {
+      const groupOpts = Array.from(child.querySelectorAll("option"));
+      if (groupOpts.length === 0) continue;
+      if (child.label) {
+        const hdr = document.createElement("div");
+        hdr.className = "custom-select-group-label";
+        hdr.setAttribute("role", "presentation");
+        hdr.textContent = child.label;
+        popover.appendChild(hdr);
+      }
+      for (const opt of groupOpts) {
+        appendOption(opt);
+      }
+    } else if (child instanceof HTMLOptionElement) {
+      appendOption(child);
+    }
   }
 
   document.body.appendChild(popover);

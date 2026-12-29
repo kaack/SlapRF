@@ -77,15 +77,15 @@ func BuildStaticLinkSite(repoRoot, outLinkDir string) error {
 	simRev := hex.EncodeToString(simHash[:])[:12]
 	indexDst := filepath.Join(outLinkDir, "index.html")
 	if rawHTML, err := os.ReadFile(indexDst); err == nil {
-		const linkMetaBlock = `<title>SlapRF Link · EdgeTX Radio Simulator</title>
-  <meta name="description" content="Interactive EdgeTX Lua radio simulator for SlapRF Link — test Race Director heat control, VTX channel sync, and pilot stats live on RadioMaster TX16S and Boxer." />
-  <meta property="og:title" content="SlapRF Link · EdgeTX Radio Simulator" />
-  <meta property="og:description" content="Interactive EdgeTX Lua radio simulator for SlapRF Link — test Race Director heat control, VTX channel sync, and pilot stats live on RadioMaster TX16S and Boxer." />
+		const linkMetaBlock = `<title>SlapRF Link Sim</title>
+  <meta name="description" content="Interactive SlapRF Link simulator for EdgeTX radios, Android phones, iPhones, and tablets. Test Race Director heat control, VTX channel sync, and pilot stats live." />
+  <meta property="og:title" content="SlapRF Link Sim" />
+  <meta property="og:description" content="Interactive SlapRF Link simulator for EdgeTX radios, Android phones, iPhones, and tablets. Test Race Director heat control, VTX channel sync, and pilot stats live." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://slaprf.link/" />`
 		rewritten := strings.Replace(
 			string(rawHTML),
-			`<title>SlapRF · EdgeTX Radio Studio</title>`,
+			`<title>SlapRF Link Sim</title>`,
 			linkMetaBlock,
 			1,
 		)

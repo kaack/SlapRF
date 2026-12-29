@@ -160,7 +160,8 @@ setup:
     desc: Mide la repetibilidad y latencia de marcas de tiempo de cruce entre timers de hardware.
 
 link_sim:
-  page_title: "SlapRF Link · Demo interactiva de radio"
+  page_title: "SlapRF Link Sim"
+  crumb: "Link Sim"
   demo_engine_active: Motor demo activo
   synced_slaprf_tab: "Sincronizado · Pestaña SlapRF"
   connected_local_server: "Conectado · Servidor local"
@@ -168,13 +169,22 @@ link_sim:
   open_slaprf: Abrir SlapRF
   beeps: Tonos
   muted: Silenciado
-  toggle_beeps: Alternar tonos WebAudio de la radio
+  toggle_beeps: Alternar audio del simulador
   restart: Reiniciar
-  restart_title: Reiniciar aplicación Lua de SlapRF Link
+  restart_title: Reiniciar aplicación del dispositivo simulado
   switch_theme: Cambiar tema Oscuro / Claro
-  wipe_radio: Borrar radio
-  wipe_radio_title: Borrar Wi-Fi guardado, UID ExpressLRS sincronizado, tarjeta SD y vinculación de piloto en esta radio
-  transmitter: Emisora
+  wipe_radio: Borrar dispositivo
+  wipe_radio_title: Borrar sesión guardada, UID ExpressLRS sincronizado y vinculación de piloto en este dispositivo
+  transmitter: Dispositivo
+  group_radios: Emisoras
+  group_phones: Teléfonos
+  group_tablets: Tablets
+  orientation: Orientación
+  portrait: Vertical
+  landscape: Horizontal
+  viewport: Pantalla
+  one_device: 1 Dispositivo
+  two_devices: 2 Dispositivos
   pilot: Piloto
   elrs_binding_phrase: Frase de vinculación ELRS
   unpaired_custom: Sin vincular / Personalizado

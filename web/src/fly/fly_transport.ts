@@ -137,7 +137,7 @@ async function peekSavedIndexedDbSimState(): Promise<string | undefined> {
 }
 
 export class FlyBffClient {
-  public readonly clientId = `fly-${Math.random().toString(36).slice(2, 10)}`;
+  public readonly clientId: string;
   private mode: FlyRuntimeMode = "probing";
   private readonly modeListeners = new Set<(mode: FlyRuntimeMode) => void>();
   private detectPromise: Promise<"native" | "wasm"> | null = null;
@@ -148,6 +148,11 @@ export class FlyBffClient {
   private localWasmPromise: Promise<WasmBridgeLike> | null = null;
   private isLocalHostActive = false;
   private demoSeeded = false;
+  private simLinkOffline = false;
+  private targetUrl = "";
+  private rxCount = 0;
+  private txCount = 0;
+  private lastByteLen = 0;
   private simMode = false;
   private serverArmed: boolean | null = null;
   private authEnabled = false;
@@ -164,7 +169,24 @@ export class FlyBffClient {
     }
   >();
 
-  constructor(opts?: { forceMode?: "native" | "wasm" }) {
+  constructor(opts?: { forceMode?: "native" | "wasm"; simSlot?: string; targetUrl?: string }) {
+    let qSlot = "";
+    let qTarget = "";
+    if (typeof window !== "undefined" && window.location) {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        qSlot = (sp.get("simSlot") || "").trim().toUpperCase();
+        qTarget = (sp.get("simTarget") || "").trim();
+      } catch {
+        // ignore
+      }
+    }
+    const resolvedSlot = (opts?.simSlot ?? qSlot).trim().toUpperCase();
+    this.clientId = resolvedSlot
+      ? `fly-sim-${resolvedSlot}`
+      : `fly-${Math.random().toString(36).slice(2, 10)}`;
+    this.targetUrl = (opts?.targetUrl ?? qTarget).trim();
+
     if (opts?.forceMode === "native") {
       this.mode = "native_server";
       this.detectPromise = Promise.resolve("native");
@@ -225,6 +247,28 @@ export class FlyBffClient {
 
   public isSelfClaimAllowed(): boolean {
     return !this.authEnabled && this.selfClaimAllowed;
+  }
+
+  public setSimLinkOffline(offline: boolean): void {
+    this.simLinkOffline = offline;
+  }
+
+  public isSimLinkOffline(): boolean {
+    return this.simLinkOffline;
+  }
+
+  public setTargetUrl(url: string): void {
+    const next = url.trim();
+    if (this.targetUrl === next) return;
+    this.targetUrl = next;
+  }
+
+  public getStats(): { rxCount: number; txCount: number; lastByteLen: number } {
+    return {
+      rxCount: this.rxCount,
+      txCount: this.txCount,
+      lastByteLen: this.lastByteLen,
+    };
   }
 
   public onSimStateChange(fn: () => void): () => void {
@@ -419,14 +463,18 @@ export class FlyBffClient {
       try {
         const ctrl = new AbortController();
         const t = window.setTimeout(() => ctrl.abort(), 1600);
+        const probeHeaders: Record<string, string> = {
+          Accept: "application/json",
+          "X-SlapRF-Client": this.clientId,
+        };
+        if (this.targetUrl) {
+          probeHeaders["X-EdgeTX-Target"] = this.targetUrl;
+        }
         const res = await window.fetch(
           `/v1/radio/scripts?cid=${encodeURIComponent(this.clientId)}`,
           {
             method: "GET",
-            headers: {
-              Accept: "application/json",
-              "X-SlapRF-Client": this.clientId,
-            },
+            headers: probeHeaders,
             cache: "no-store",
             signal: ctrl.signal,
           }
@@ -660,12 +708,24 @@ export class FlyBffClient {
     uidHex: string,
     body?: Uint8Array
   ): Promise<Uint8Array> {
+    if (this.simLinkOffline) {
+      throw new Error("Simulated link offline");
+    }
     const backend = await this.detectBackend();
+    this.txCount++;
+    const recordRx = (bytes: Uint8Array): Uint8Array => {
+      this.rxCount++;
+      this.lastByteLen = bytes.byteLength;
+      return bytes;
+    };
     const headers: Record<string, string> = {
       "X-SlapRF-Client": this.clientId,
     };
     if (uidHex) {
       headers["X-SlapRF-UID"] = uidHex;
+    }
+    if (this.targetUrl) {
+      headers["X-EdgeTX-Target"] = this.targetUrl;
     }
 
     if (backend === "native") {
@@ -690,7 +750,7 @@ export class FlyBffClient {
       }
       this.applyMetaHeaders((k) => res.headers.get(k));
       const buf = await res.arrayBuffer();
-      return new Uint8Array(buf);
+      return recordRx(new Uint8Array(buf));
     }
 
     // Demo WASM mode (`https://slaprf.fly` or `-browser`)
@@ -702,7 +762,7 @@ export class FlyBffClient {
           if (r.status >= 400) throw new Error(`WASM RPC ${r.status}`);
           this.setMode("synced_app_tab");
           this.applyMetaHeaders((k) => r.headers[k]);
-          return r.body;
+          return recordRx(r.body);
         } catch {
           // Fall through to self-hosted WASM
         }
@@ -713,14 +773,14 @@ export class FlyBffClient {
     if (!this.isLocalHostActive && this.remoteHostId) {
       const r = await this.sendRemoteRpc(this.remoteHostId, method, url, headers, body ?? null);
       this.applyMetaHeaders((k) => r.headers[k]);
-      return r.body;
+      return recordRx(r.body);
     }
     const r = this.execLocalWasm(wasm, method, url, body ?? null, headers);
     if (r.status >= 400) {
       throw new Error(`WASM ${r.status}`);
     }
     this.applyMetaHeaders((k) => r.headers?.[k]);
-    return r.bodyBytes;
+    return recordRx(r.bodyBytes);
   }
 
   public async pollPage(page: number, offset: number, uidHex: string): Promise<DecodedRadioFrame> {

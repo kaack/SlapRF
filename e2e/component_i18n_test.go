@@ -167,7 +167,7 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 		if err != nil {
 			return false, nil
 		}
-		return strings.Contains(txt, "Emisora") && strings.Contains(txt, "Piloto") && strings.Contains(txt, "Tonos"), nil
+		return strings.Contains(txt, "Dispositivo") && strings.Contains(txt, "Piloto") && strings.Contains(txt, "Tonos"), nil
 	})
 	h.MilestoneScreenshot("i18n-link-simulator-es")
 
@@ -193,8 +193,8 @@ func TestComponent_I18nDocsAndLinkSimulatorSync(t *testing.T) {
 		code       string
 		linkNeedle string
 	}{
-		{code: "fr", linkNeedle: "Pilote"},
-		{code: "de", linkNeedle: "Pilot"},
+		{code: "fr", linkNeedle: "Appareil"},
+		{code: "de", linkNeedle: "Gerät"},
 	} {
 		if _, err := h.Page.Goto(h.BaseURL + "/link/?lang=" + tc.code); err != nil {
 			t.Fatalf("goto /link/?lang=%s: %v", tc.code, err)

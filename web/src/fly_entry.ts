@@ -27,10 +27,17 @@ function dismissFlyBootLoader(): void {
 
 async function bootFly(): Promise<void> {
   const bootStartMs = performance.now();
+  const isEmbeddedSim =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).has("simSlot");
+  const loaderEl = document.getElementById("slaprf-boot-loader");
+  if (isEmbeddedSim && loaderEl) {
+    loaderEl.classList.add("is-ready");
+    loaderEl.style.display = "none";
+  }
   initAppTheme();
   await initI18n({ baseUrl: "../i18n" });
-  const loaderEl = document.getElementById("slaprf-boot-loader");
-  if (loaderEl) translateDomSubtree(loaderEl);
+  if (loaderEl && !isEmbeddedSim) translateDomSubtree(loaderEl);
 
   setFlyBootStatus(t("boot.initializing_ui"), 28);
   installDomI18nObserver(document.body);
@@ -48,7 +55,9 @@ async function bootFly(): Promise<void> {
   await app.start();
 
   const fastBoot = Boolean(
-    (window as { __SLAPRF_E2E_FAST_BOOT__?: boolean }).__SLAPRF_E2E_FAST_BOOT__
+    (window as { __SLAPRF_E2E_FAST_BOOT__?: boolean }).__SLAPRF_E2E_FAST_BOOT__ ||
+      new URLSearchParams(window.location.search).has("simSlot") ||
+      new URLSearchParams(window.location.search).get("simFastBoot") === "1"
   );
   const elapsedMs = performance.now() - bootStartMs;
   const remainingMs = fastBoot ? 0 : Math.max(0, MIN_FLY_BOOT_LOADER_MS - elapsedMs);

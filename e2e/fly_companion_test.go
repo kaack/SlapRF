@@ -410,3 +410,218 @@ func TestComponent_FlyStaticWasmDemoAndBroadcastSync(t *testing.T) {
 	})
 	h.MilestoneScreenshot("fly-wasm-standalone-demo")
 }
+
+func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
+	h := NewHarness(t)
+	h.BootClean("#/races")
+
+	// Enable Radio Link & Mobile Link and start an active Practice session so simulated phones connect live.
+	cfgReq, err := http.NewRequest(http.MethodPatch, h.BaseURL+"/v1/radio-link/config", strings.NewReader(`{"enabled":true,"mobileEnabled":true,"allowPilotSelfClaim":true}`))
+	if err != nil {
+		t.Fatalf("build radio-link config req: %v", err)
+	}
+	cfgReq.Header.Set("Content-Type", "application/json")
+	if cfgRes, cErr := http.DefaultClient.Do(cfgReq); cErr != nil {
+		t.Fatalf("patch radio-link config: %v", cErr)
+	} else {
+		_ = cfgRes.Body.Close()
+	}
+
+	pracReq, _ := http.NewRequest(http.MethodPost, h.BaseURL+"/v1/practice/sessions", strings.NewReader(`{"name":"Link Sim Practice"}`))
+	pracReq.Header.Set("Content-Type", "application/json")
+	if pracRes, pErr := http.DefaultClient.Do(pracReq); pErr == nil {
+		_ = pracRes.Body.Close()
+	}
+	startPracReq, _ := http.NewRequest(http.MethodPost, h.BaseURL+"/v1/practice/sessions/current:start", strings.NewReader(`{}`))
+	startPracReq.Header.Set("Content-Type", "application/json")
+	if startRes, sErr := http.DefaultClient.Do(startPracReq); sErr == nil {
+		_ = startRes.Body.Close()
+	}
+
+	// Keep h.Page open on Race Director's #/radio-link (Pilot Link) while simPage runs SlapRF Link Sim in a second tab!
+	if _, err := h.Page.Goto(h.BaseURL + "/#/radio-link"); err != nil {
+		t.Fatalf("goto #/radio-link: %v", err)
+	}
+
+	simCtx, err := suiteBrowser.NewContext(playwright.BrowserNewContextOptions{
+		Viewport: &playwright.Size{Width: 1280, Height: 840},
+	})
+	if err != nil {
+		t.Fatalf("create simCtx: %v", err)
+	}
+	defer func() { _ = simCtx.Close() }()
+	simPage, err := simCtx.NewPage()
+	if err != nil {
+		t.Fatalf("open simPage: %v", err)
+	}
+
+	// 1. Open /link/ (SlapRF Link Sim) -> verify topbar breadcrumb, TX16S radio default, and ELRS Binding Phrase visible.
+	if _, err := simPage.Goto(h.BaseURL + "/link/?aPhrase=oneeyefpv&aForm=tx16s_color"); err != nil {
+		t.Fatalf("goto /link/: %v", err)
+	}
+	h.WaitUntil("SlapRF Link Sim top bar and TX16S radio loaded", 10*time.Second, func() (bool, error) {
+		txt, err := simPage.Locator(`[data-testid="etx-workbench-toolbar"]`).InnerText()
+		if err != nil || !strings.Contains(txt, "Link Sim") {
+			return false, nil
+		}
+		vis, _ := simPage.Locator(`[data-testid="etx-A-phrase"]`).IsVisible()
+		return vis, nil
+	})
+
+	selectSimDevice := func(optVal string) {
+		trigger := simPage.Locator(`select[data-testid="etx-A-form"]`).Locator(`xpath=..`).Locator(`.custom-select-trigger`).First()
+		if err := trigger.Click(); err != nil {
+			t.Fatalf("open Device custom select: %v", err)
+		}
+		opt := simPage.Locator(`.custom-select-popover .custom-select-option[data-opt-value="` + optVal + `"]`).First()
+		h.MustBeVisible(opt, "Device option "+optVal)
+		// Verify grouped optgroup headers (Radios, Phones, Tablets) are rendered inside the custom select popover.
+		grpCount, _ := simPage.Locator(`.custom-select-popover .custom-select-group-label`).Count()
+		if grpCount < 3 {
+			t.Fatalf("expected >= 3 device group headers (Radios, Phones, Tablets), got %d", grpCount)
+		}
+		if err := opt.Click(); err != nil {
+			t.Fatalf("select Device option %s: %v", optVal, err)
+		}
+	}
+
+	// 2. Switch Device to Google Pixel 9 (`pixel_9`) -> verify outer ELRS Binding Phrase input is hidden,
+	// Pixel punch-hole overlay & 412x915 Android iframe load, and Mobile Link connects live!
+	selectSimDevice("pixel_9")
+	if phraseCount, _ := simPage.Locator(`[data-testid="etx-A-phrase"]`).Count(); phraseCount != 0 {
+		t.Fatalf("expected outer ELRS Binding Phrase input to be omitted on mobile devices, got count=%d", phraseCount)
+	}
+	h.MustBeVisible(simPage.Locator(`[data-testid="etx-A-mobile-rig"][data-device="pixel_9"][data-platform="android"]`).First(), "Google Pixel 9 hardware rig")
+	h.MustBeVisible(simPage.Locator(`.mrig-punch-hole`).First(), "Google Pixel 9 punch-hole camera overlay")
+
+	flyFrame := simPage.FrameLocator(`iframe[data-testid="etx-A-fly-iframe"]`)
+	h.WaitUntil("Mobile Link boots inside Google Pixel 9 frame with Android platform dataset", 10*time.Second, func() (bool, error) {
+		plat, err := flyFrame.Locator(`html`).GetAttribute("data-sim-platform")
+		if err != nil || plat != "android" {
+			return false, nil
+		}
+		cardVis, _ := flyFrame.Locator(`[data-testid="fly-unpaired-card"], [data-testid="fly-profile-confirm-card"], [data-testid="fly-signin-card"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
+		demoBarVis, _ := flyFrame.Locator(`[data-testid="fly-demo-bar"]`).IsVisible()
+		return cardVis && !demoBarVis, nil
+	})
+	// Pair Pilot 1 and join Practice right inside the simulated Google Pixel 9 touchscreen!
+	if unpVis, _ := flyFrame.Locator(`[data-testid="fly-open-pick-btn"]`).IsVisible(); unpVis {
+		if err := flyFrame.Locator(`[data-testid="fly-open-pick-btn"]`).Click(); err != nil {
+			t.Fatalf("click Find existing inside Pixel 9: %v", err)
+		}
+		claim1 := flyFrame.Locator(`[data-testid="fly-claim-btn-1"]`).First()
+		h.WaitUntil("claim button 1 visible in Pixel 9", 6*time.Second, func() (bool, error) {
+			v, _ := claim1.IsVisible()
+			return v, nil
+		})
+		if err := claim1.Click(); err != nil {
+			t.Fatalf("pair pilot 1 inside Pixel 9: %v", err)
+		}
+		contBtn := flyFrame.Locator(`[data-testid="fly-continue-as-btn"]`).First()
+		h.WaitUntil("Continue as button visible in Pixel 9", 6*time.Second, func() (bool, error) {
+			v, _ := contBtn.IsVisible()
+			return v, nil
+		})
+		if err := contBtn.Click(); err != nil {
+			t.Fatalf("click Continue as inside Pixel 9: %v", err)
+		}
+		joinBtn := flyFrame.Locator(`[data-testid="fly-join-event-btn"]`).First()
+		h.WaitUntil("Join practice button visible in Pixel 9", 6*time.Second, func() (bool, error) {
+			v, _ := joinBtn.IsVisible()
+			return v, nil
+		})
+		if err := joinBtn.Click(); err != nil {
+			t.Fatalf("click Join practice inside Pixel 9: %v", err)
+		}
+		h.WaitUntil("My Practice dashboard visible in Pixel 9", 6*time.Second, func() (bool, error) {
+			v, _ := flyFrame.Locator(`[data-testid="fly-prac-main-card"]`).IsVisible()
+			return v, nil
+		})
+	}
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(fmt.Sprintf("%s/link-sim-pixel-9-dark.png", h.TestDir)),
+	}); err != nil {
+		t.Fatalf("pixel 9 screenshot: %v", err)
+	}
+
+	// 3. Switch Device to iPhone 16 Pro (`iphone_16_pro`) -> verify titanium frame, Dynamic Island, iOS platform dataset,
+	// and live Portrait -> Landscape rotation without reloading the session!
+	selectSimDevice("iphone_16_pro")
+	if phraseCount, _ := simPage.Locator(`[data-testid="etx-A-phrase"]`).Count(); phraseCount != 0 {
+		t.Fatalf("expected outer ELRS Binding Phrase input to remain omitted on iPhone 16 Pro, got count=%d", phraseCount)
+	}
+	h.MustBeVisible(simPage.Locator(`[data-testid="etx-A-mobile-rig"][data-device="iphone_16_pro"][data-platform="ios"]`).First(), "iPhone 16 Pro hardware rig")
+	h.MustBeVisible(simPage.Locator(`.mrig-dynamic-island`).First(), "iPhone 16 Pro Dynamic Island overlay")
+	h.WaitUntil("Mobile Link boots inside iPhone 16 Pro frame with iOS platform dataset", 10*time.Second, func() (bool, error) {
+		plat, err := flyFrame.Locator(`html`).GetAttribute("data-sim-platform")
+		if err != nil || plat != "ios" {
+			return false, nil
+		}
+		cardVis, _ := flyFrame.Locator(`[data-testid="fly-resume-card"], [data-testid="fly-profile-confirm-card"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
+		wAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("width")
+		return cardVis && wAttr == "393", nil
+	})
+	if resVis, _ := flyFrame.Locator(`[data-testid="fly-resume-btn"]`).IsVisible(); resVis {
+		_ = flyFrame.Locator(`[data-testid="fly-resume-btn"]`).Click()
+		h.WaitUntil("My Practice resumed in iPhone 16 Pro", 6*time.Second, func() (bool, error) {
+			v, _ := flyFrame.Locator(`[data-testid="fly-prac-main-card"]`).IsVisible()
+			return v, nil
+		})
+	}
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-dark.png", h.TestDir)),
+	}); err != nil {
+		t.Fatalf("iphone 16 pro screenshot: %v", err)
+	}
+
+	// Rotate iPhone 16 Pro to Landscape -> verify iframe dimensions swap to 852x393 in place!
+	if err := simPage.Locator(`[data-testid="etx-A-orient-landscape"]`).Click(); err != nil {
+		t.Fatalf("click Landscape orientation: %v", err)
+	}
+	h.WaitUntil("iPhone 16 Pro rotates to 852x393 landscape", 5*time.Second, func() (bool, error) {
+		wAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("width")
+		hAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("height")
+		orient, _ := flyFrame.Locator(`html`).GetAttribute("data-sim-orientation")
+		return wAttr == "852" && hAttr == "393" && orient == "landscape", nil
+	})
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-dark.png", h.TestDir)),
+	}); err != nil {
+		t.Fatalf("iphone 16 pro landscape screenshot: %v", err)
+	}
+
+	// Switch back to Portrait and test iPad Air (`ipad_air`) in Light theme!
+	if err := simPage.Locator(`[data-testid="etx-A-orient-portrait"]`).Click(); err != nil {
+		t.Fatalf("click Portrait orientation: %v", err)
+	}
+	selectSimDevice("ipad_air")
+	if err := simPage.Locator(`[data-act="toggle-theme"]`).Click(); err != nil {
+		t.Fatalf("toggle Light theme in Link Sim: %v", err)
+	}
+	h.WaitUntil("iPad Air tablet frame renders at 820x1180 in Light theme", 10*time.Second, func() (bool, error) {
+		wAttr, _ := simPage.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("width")
+		form, _ := flyFrame.Locator(`html`).GetAttribute("data-sim-form")
+		theme, _ := flyFrame.Locator(`html`).GetAttribute("data-theme")
+		cardVis, _ := flyFrame.Locator(`[data-testid="fly-resume-card"], [data-testid="fly-profile-confirm-card"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
+		return cardVis && wAttr == "820" && form == "tablet" && theme == "light", nil
+	})
+	if resVis, _ := flyFrame.Locator(`[data-testid="fly-resume-btn"]`).IsVisible(); resVis {
+		_ = flyFrame.Locator(`[data-testid="fly-resume-btn"]`).Click()
+		h.WaitUntil("My Practice resumed in iPad Air", 6*time.Second, func() (bool, error) {
+			v, _ := flyFrame.Locator(`[data-testid="fly-prac-main-card"]`).IsVisible()
+			return v, nil
+		})
+	}
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path: playwright.String(fmt.Sprintf("%s/link-sim-ipad-air-light.png", h.TestDir)),
+	}); err != nil {
+		t.Fatalf("ipad air light screenshot: %v", err)
+	}
+
+	// 4. Verify the live simulated mobile device (`cid=fly-sim-A`) shows smartphone icon (`fly` or `both`) in Race Director's Pilot Link view!
+	h.WaitUntil("Pilot Link table lists active simulated mobile device icon", 8*time.Second, func() (bool, error) {
+		vis, err := h.Page.Locator(`tr[data-rl-row] [data-rl-device="fly"], tr[data-rl-row] [data-rl-device="both"]`).First().IsVisible()
+		return vis && err == nil, nil
+	})
+	h.MilestoneScreenshot("pilot-link-live-sim-device")
+}
