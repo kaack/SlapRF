@@ -1223,6 +1223,21 @@ export class FlyApp {
     }
   }
 
+  private toggleOwnLapScratch(lo16: number): void {
+    const row = this.pracHistRows.find((r) => r.lapIdLo16 === lo16);
+    if (row) {
+      row.invalidated = !row.invalidated;
+      this.render();
+    }
+    void this.runCommand(
+      RADIO_PAGE_PRAC_PILOT_HIST,
+      0x80,
+      RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP,
+      lo16 & 0xff,
+      (lo16 >> 8) & 0xff
+    );
+  }
+
   private submitUidPhrase(): void {
     const resolvedUid = resolveValidPilotUid(this.phraseInput);
     if (!resolvedUid) {
@@ -1724,21 +1739,6 @@ export class FlyApp {
         return;
       }
 
-      const scratchBtn = target.closest<HTMLButtonElement>("[data-fly-scratch-lap]");
-      if (scratchBtn) {
-        const lo16 = Number(scratchBtn.dataset.flyScratchLap) || 0;
-        if (lo16 > 0) {
-          void this.runCommand(
-            RADIO_PAGE_PRAC_PILOT_HIST,
-            0x80,
-            RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP,
-            lo16 & 0xff,
-            (lo16 >> 8) & 0xff
-          );
-        }
-        return;
-      }
-
       const delLapBtn = target.closest<HTMLButtonElement>("[data-fly-delete-lap]");
       if (delLapBtn) {
         const lo16 = Number(delLapBtn.dataset.flyDeleteLap) || 0;
@@ -1762,6 +1762,15 @@ export class FlyApp {
               );
             },
           });
+        }
+        return;
+      }
+
+      const scratchRow = target.closest<HTMLElement>("[data-fly-scratch-lap]");
+      if (scratchRow) {
+        const lo16 = Number(scratchRow.dataset.flyScratchLap) || 0;
+        if (lo16 > 0) {
+          this.toggleOwnLapScratch(lo16);
         }
         return;
       }
@@ -2016,9 +2025,20 @@ export class FlyApp {
     this.root.addEventListener(
       "keydown",
       (e) => {
-        if (e.key !== "Enter") return;
         const target = e.target as HTMLElement | null;
         if (!target) return;
+        if (
+          (e.key === "Enter" || e.key === " ") &&
+          target.matches("[data-fly-scratch-lap]")
+        ) {
+          e.preventDefault();
+          const lo16 = Number(target.dataset.flyScratchLap) || 0;
+          if (lo16 > 0) {
+            this.toggleOwnLapScratch(lo16);
+          }
+          return;
+        }
+        if (e.key !== "Enter") return;
         if (target instanceof HTMLInputElement && target.id === "fly-phrase-input") {
           e.preventDefault();
           this.submitUidPhrase();
@@ -3949,6 +3969,11 @@ export class FlyApp {
               class="fly-laps-row ${isPbRow ? "is-pb-row" : ""} ${
                 lap.invalidated ? "is-scratched" : ""
               }"
+              role="button"
+              tabindex="0"
+              aria-pressed="${lap.invalidated ? "true" : "false"}"
+              title="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
+              data-fly-scratch-lap="${lap.lapIdLo16}"
               data-testid="fly-hist-lap-${lap.lapNumber}"
             >
               <div class="fly-laps-col-num">
@@ -3960,20 +3985,19 @@ export class FlyApp {
                 formatLuaCs(lap.lapCs)
               )}</div>
               <div class="fly-laps-col-actions">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost fly-lap-scratch-btn"
-                  data-fly-scratch-lap="${lap.lapIdLo16}"
-                  title="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
-                >${esc(lap.invalidated ? tx("Restore") : tx("Scratch"))}</button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-icon btn-ghost"
-                  data-fly-delete-lap="${lap.lapIdLo16}"
-                  data-lap-num="${lap.lapNumber}"
-                  title="${esc(tx("Delete lap"))}"
-                  aria-label="${esc(tx("Delete lap"))}"
-                >${icons.trash(16)}</button>
+                ${
+                  lap.invalidated
+                    ? `<button
+                        type="button"
+                        class="btn btn-sm btn-icon btn-ghost"
+                        data-fly-delete-lap="${lap.lapIdLo16}"
+                        data-lap-num="${lap.lapNumber}"
+                        data-testid="fly-delete-lap-${lap.lapNumber}"
+                        title="${esc(tx("Delete lap"))}"
+                        aria-label="${esc(tx("Delete lap"))}"
+                      >${icons.trash(17)}</button>`
+                    : ""
+                }
               </div>
             </div>
             ${breakHtml}

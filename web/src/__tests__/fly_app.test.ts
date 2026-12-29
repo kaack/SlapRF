@@ -9,6 +9,8 @@ import {
   RADIO_CMD_PILOT_CLAIM_SLOT,
   RADIO_CMD_PILOT_JOIN_EVENT,
   RADIO_CMD_PILOT_PRAC_CLAIM_CH,
+  RADIO_CMD_PILOT_PRAC_DELETE_OWN_LAP,
+  RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP,
   RADIO_CMD_PILOT_SIGN_OUT,
   RADIO_CMD_PILOT_TOGGLE_READY,
   RADIO_CMD_PILOT_ZIPPYQ_JOIN_CELL,
@@ -35,6 +37,10 @@ class FakeFlyClient extends FlyBffClient {
   public band = 1;
   public ch = 8;
   public pendingNotice = false;
+  public pracHistLaps = [
+    { lapIdLo16: 0x1020, lapNumber: 5, invalidated: false, isPb: true, lapCs: 1345 },
+    { lapIdLo16: 0x1019, lapNumber: 4, invalidated: false, isPb: false, lapCs: 1390 },
+  ];
   public sentCommands: Array<{
     page: number;
     offset: number;
@@ -284,12 +290,9 @@ class FakeFlyClient extends FlyBffClient {
         kind: "prac_hist_paged",
         page: 0x16,
         ackSeq: 1,
-        totalLaps: 2,
+        totalLaps: this.pracHistLaps.length,
         relStart: 0,
-        laps: [
-          { lapIdLo16: 0x1020, lapNumber: 5, invalidated: false, isPb: true, lapCs: 1345 },
-          { lapIdLo16: 0x1019, lapNumber: 4, invalidated: false, isPb: false, lapCs: 1390 },
-        ],
+        laps: this.pracHistLaps.map((l) => ({ ...l })),
       };
     }
 
@@ -499,6 +502,13 @@ class FakeFlyClient extends FlyBffClient {
     } else if (cmd === RADIO_CMD_PILOT_PRAC_CLAIM_CH) {
       this.band = (arg0 >> 4) & 0x07;
       this.ch = arg0 & 0x0f;
+    } else if (cmd === RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP) {
+      const id16 = (arg0 & 0xff) | ((arg1 & 0xff) << 8);
+      const target = this.pracHistLaps.find((l) => l.lapIdLo16 === id16);
+      if (target) target.invalidated = !target.invalidated;
+    } else if (cmd === RADIO_CMD_PILOT_PRAC_DELETE_OWN_LAP) {
+      const id16 = (arg0 & 0xff) | ((arg1 & 0xff) << 8);
+      this.pracHistLaps = this.pracHistLaps.filter((l) => l.lapIdLo16 !== id16);
     } else if (cmd === RADIO_CMD_PILOT_TOGGLE_READY) {
       this.ready = arg0 === 1;
     } else if (cmd === RADIO_CMD_ADMIN_ACK_NOTICE) {
@@ -623,6 +633,42 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.textContent).toContain("Break 1m 15s");
       expect(root.textContent).not.toContain("Session fastest");
       expect(root.textContent).not.toContain("FAERRY");
+
+      // Unscratched rows must NOT render a Scratch button or trash delete button!
+      expect(root.textContent).not.toContain("Scratch");
+      expect(root.querySelector("[data-fly-delete-lap]")).toBeNull();
+
+      // Tap lap #4 row to scratch it -> row strikes through and reveals trash button ONLY on lap #4!
+      root.querySelector<HTMLElement>("[data-testid='fly-hist-lap-4']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      const scratchCmds = client.sentCommands.filter(
+        (c) => c.cmd === RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP
+      );
+      expect(scratchCmds.length).toBe(1);
+      expect(
+        root.querySelector("[data-testid='fly-hist-lap-4']")?.classList.contains("is-scratched")
+      ).toBe(true);
+      expect(root.querySelector("[data-testid='fly-delete-lap-4']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-delete-lap-5']")).toBeNull();
+
+      // Tapping trash button on scratched lap #4 opens confirm modal without re-toggling scratch!
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-delete-lap-4']")!.click();
+      await flushMicrotasks();
+      expect(
+        client.sentCommands.filter((c) => c.cmd === RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP).length
+      ).toBe(1);
+      const confirmDeleteBtn = document.querySelector<HTMLButtonElement>(
+        ".slaprf-modal [data-modal-confirm]"
+      )!;
+      expect(confirmDeleteBtn).toBeTruthy();
+      confirmDeleteBtn.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(
+        client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_PRAC_DELETE_OWN_LAP)
+      ).toBe(true);
+      expect(root.querySelector("[data-testid='fly-hist-lap-4']")).toBeNull();
 
       // Open Settings tab and switch Lap Audio to Beep mode via dropdown
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
