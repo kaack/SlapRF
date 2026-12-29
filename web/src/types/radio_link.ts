@@ -96,6 +96,7 @@ export interface RadioHandsetSession {
   pollIntervalMs?: number;
   lastSeenAgoMs: number;
   lastSeenAt?: string;
+  deviceKind?: "radio" | "fly" | "both";
   pendingNotice?: RadioAdminNotice;
 }
 
@@ -231,6 +232,10 @@ export function normalizeRadioLinkSnapshot(
                 : undefined,
           lastSeenAgoMs: typeof s.lastSeenAgoMs === "number" ? s.lastSeenAgoMs : 0,
           lastSeenAt: typeof s.lastSeenAt === "string" ? s.lastSeenAt : undefined,
+          deviceKind:
+            s.deviceKind === "fly" || s.deviceKind === "both" || s.deviceKind === "radio"
+              ? s.deviceKind
+              : undefined,
           pendingNotice,
         };
       })

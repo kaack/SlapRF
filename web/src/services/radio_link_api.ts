@@ -33,6 +33,7 @@ function radioLinkSnapshotKey(s: RadioLinkSnapshot): string {
       x.armed,
       x.isDirector,
       x.remoteIp,
+      x.deviceKind,
     ]),
   });
 }

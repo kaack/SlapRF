@@ -87,18 +87,20 @@ export class RadioLinkSettingsCard extends Component {
       };
     }
     if (caps.portable) {
-      let port = 8090;
-      try {
-        const rawOrigin = caps.backendBaseUrl || (typeof window !== "undefined" ? window.location.origin : "");
-        if (rawOrigin) {
-          const u = new URL(rawOrigin);
-          if (u.port) {
-            const p = Number(u.port);
-            if (Number.isFinite(p) && p > 0) port = p;
+      let port = caps.lanPort && caps.lanPort > 0 ? caps.lanPort : 8090;
+      if (!caps.lanPort) {
+        try {
+          const rawOrigin = caps.backendBaseUrl || (typeof window !== "undefined" ? window.location.origin : "");
+          if (rawOrigin) {
+            const u = new URL(rawOrigin);
+            if (u.port) {
+              const p = Number(u.port);
+              if (Number.isFinite(p) && p > 0) port = p;
+            }
           }
+        } catch {
+          // Default 8090
         }
-      } catch {
-        // Default 8090
       }
       return {
         ips: caps.lanIPs ?? [],

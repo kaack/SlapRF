@@ -26,6 +26,7 @@ import "./radio_flasher.test";
 import "./radio_link.test";
 import "./radio_bff_codec.test";
 import "./fly_app.test";
+import "./qr_svg.test";
 import "./i18n.test";
 
 let reported = false;

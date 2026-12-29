@@ -1,7 +1,20 @@
+import {
+  ANDROID_LAN_CHANGED_EVENT,
+  copyTextToClipboard,
+  getAndroidLanStatus,
+  isNativeHostApp,
+} from "../core/android_bridge";
 import { Component } from "../core/component";
+import { scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
+import { renderQrSvg } from "../core/qr_svg";
 import { ApiClient } from "../services/api_client";
+import {
+  capabilitiesSnapshot,
+  probeCapabilities,
+  subscribeCapabilities,
+} from "../services/capabilities";
 import {
   buzzRadioHandset,
   fetchRadioLinkSnapshot,
@@ -12,6 +25,7 @@ import { AppStore } from "../state/store";
 import { PilotSlot } from "../types/models";
 import {
   formatBandChannelCode,
+  handsetIcon,
   RadioHandsetSession,
 } from "../types/radio_link";
 import { showToast } from "../widgets/Toast";
@@ -28,6 +42,7 @@ interface FleetRow {
   isDirector: boolean;
   remoteAddr: string;
   mdnsHost: string;
+  deviceKind?: "radio" | "fly" | "both";
 }
 
 function formatPortalHref(hostOrIp: string): string {
@@ -48,6 +63,20 @@ function renderPortalEndpointHtml(hostOrIp: string, online: boolean): string {
     return `<span class="rl-link-meta mono">${esc(clean)}</span>`;
   }
   return `<a class="rl-link-anchor mono" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(clean)} web portal">${esc(clean)}</a>`;
+}
+
+function renderDeviceKindIconsHtml(
+  online: boolean,
+  deviceKind?: "radio" | "fly" | "both"
+): string {
+  if (!online || !deviceKind) return "";
+  if (deviceKind === "fly") {
+    return `<span class="rl-device-ico" data-rl-device="fly" title="SlapRF Fly phone app" aria-label="SlapRF Fly phone app">${icons.smartphone(14)}</span>`;
+  }
+  if (deviceKind === "both") {
+    return `<span class="rl-device-ico" data-rl-device="both" title="EdgeTX radio and SlapRF Fly phone app" aria-label="EdgeTX radio and SlapRF Fly phone app">${handsetIcon(14)}${icons.smartphone(14)}</span>`;
+  }
+  return `<span class="rl-device-ico" data-rl-device="radio" title="EdgeTX radio" aria-label="EdgeTX radio">${handsetIcon(14)}</span>`;
 }
 
 function resolveKnownChannelCode(pilot?: PilotSlot, fallbackCode?: string): string {
@@ -84,6 +113,8 @@ export class RadioLinkView extends Component {
   private modalTarget: { key: string; label: string; color?: string } | null = null;
   private modalMessage = "";
   private modalSending = false;
+  private qrModalOpen = false;
+  private selectedQrIp = "";
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private isActiveView = true;
   private renderedSig = "";
@@ -97,6 +128,7 @@ export class RadioLinkView extends Component {
     this.api = api;
 
     this.listen(el, "click", this.handleClick);
+    this.listen(el, "change", this.handleChange);
     this.listen(el, "input", this.handleInput);
     this.listen(el, "submit", this.handleSubmit);
     this.listen(el, "pointerdown", this.handleDrawerPointerDown);
@@ -115,11 +147,25 @@ export class RadioLinkView extends Component {
 
     this.onDispose(
       store.subscribe(["config", "status", "race", "practice"], () => {
-        if (!this.modalTarget && !this.drawerClosing) {
+        if (!this.modalTarget && !this.qrModalOpen && !this.drawerClosing) {
           this.renderIfChanged();
         }
       })
     );
+    this.onDispose(
+      subscribeCapabilities(() => {
+        if (this.qrModalOpen) {
+          this.render();
+        }
+      })
+    );
+    if (typeof window !== "undefined") {
+      this.listen(window, ANDROID_LAN_CHANGED_EVENT, () => {
+        if (this.qrModalOpen) {
+          this.render();
+        }
+      });
+    }
     this.onDispose(() => {
       this.stopPolling();
       if (this.drawerCloseTimer !== null) {
@@ -223,6 +269,7 @@ export class RadioLinkView extends Component {
         isDirector: Boolean(s.isDirector || this.isPilotAnyEventDirector(slot, cleanUid)),
         remoteAddr: (s.remoteIp || "").trim(),
         mdnsHost: (s.mdnsHost || "").trim().toLowerCase(),
+        deviceKind: s.deviceKind,
       });
     };
 
@@ -273,13 +320,14 @@ export class RadioLinkView extends Component {
       rows
         .map(
           (r) =>
-            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.channelCode}:${r.remoteAddr}:${r.mdnsHost}:${r.isDirector ? 1 : 0}`
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.channelCode}:${r.remoteAddr}:${r.mdnsHost}:${r.isDirector ? 1 : 0}:${r.deviceKind ?? ""}`
         )
         .join("|"),
       this.store.pilots.map((p) => `${p.slotIndex}:${p.callsign}:${p.elrsRadioUid ?? ""}`).join("|"),
       Array.from(this.revealedUids).sort().join(","),
       this.mobileSelectedRadioKey ?? "",
       this.modalTarget ? `${this.modalTarget.key}:${this.modalSending ? 1 : 0}` : "",
+      this.qrModalOpen ? `qr:${this.selectedQrIp}` : "",
     ].join("::");
   }
 
@@ -347,6 +395,12 @@ export class RadioLinkView extends Component {
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (e.key === "Escape") {
+      if (this.qrModalOpen) {
+        e.preventDefault();
+        this.qrModalOpen = false;
+        this.render();
+        return;
+      }
       if (this.modalTarget && !this.modalSending) {
         e.preventDefault();
         this.modalTarget = null;
@@ -357,6 +411,14 @@ export class RadioLinkView extends Component {
         e.preventDefault();
         this.closeMobileDrawer();
       }
+    }
+  };
+
+  private handleChange = (e: Event): void => {
+    const t = e.target;
+    if (t instanceof HTMLSelectElement && t.hasAttribute("data-rl-qr-ip")) {
+      this.selectedQrIp = t.value;
+      this.render();
     }
   };
 
@@ -465,6 +527,31 @@ export class RadioLinkView extends Component {
       this.render();
       const input = this.el.querySelector<HTMLInputElement>("input[name='rl_modal_message']");
       input?.focus();
+      return;
+    }
+
+    if (t.closest("[data-rl-action='open-pilot-qr']")) {
+      this.qrModalOpen = true;
+      this.render();
+      void probeCapabilities();
+      return;
+    }
+
+    const copyFlyBtn = t.closest<HTMLButtonElement>("button[data-rl-copy-fly-url]");
+    if (copyFlyBtn) {
+      const flyUrl = copyFlyBtn.dataset.rlCopyFlyUrl || "";
+      if (flyUrl) {
+        void copyTextToClipboard(flyUrl).then((ok) => {
+          if (!ok) return;
+          showToast("Copied pilot app link.", "success", { title: "Copied", durationMs: 2200 });
+        });
+      }
+      return;
+    }
+
+    if (t.hasAttribute("data-rl-qr-backdrop") || t.closest("[data-rl-qr-close]")) {
+      this.qrModalOpen = false;
+      this.render();
       return;
     }
 
@@ -582,9 +669,16 @@ export class RadioLinkView extends Component {
               <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
               ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
               ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
+              ${renderDeviceKindIconsHtml(r.online, r.deviceKind)}
             </div>
             <div class="pilot-dir-mobile-editor-head-actions" data-rl-ip="${esc(`${r.online ? 1 : 0}:${r.remoteAddr}`)}">
-              ${r.remoteAddr ? renderPortalEndpointHtml(r.remoteAddr, r.online) : ""}
+              ${
+                r.remoteAddr
+                  ? r.deviceKind === "fly"
+                    ? `<span class="rl-link-meta mono">${esc(r.remoteAddr)}</span>`
+                    : renderPortalEndpointHtml(r.remoteAddr, r.online)
+                  : ""
+              }
             </div>
           </div>
           <div class="pilot-dir-mobile-grid">
@@ -741,6 +835,7 @@ export class RadioLinkView extends Component {
                 <span class="pilot-dir-mobile-pill-name">${esc(r.callsign)}</span>
                 ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
                 ${r.isDirector ? `<span class="badge pilot-elrs-badge mono">DIR</span>` : ""}
+                ${renderDeviceKindIconsHtml(r.online, r.deviceKind)}
               </button>`;
           })
           .join("")}
@@ -753,7 +848,11 @@ export class RadioLinkView extends Component {
       parts.push(renderPortalEndpointHtml(r.mdnsHost, r.online));
     }
     if (r.remoteAddr && r.remoteAddr.toLowerCase() !== r.mdnsHost) {
-      parts.push(renderPortalEndpointHtml(r.remoteAddr, r.online));
+      parts.push(
+        r.deviceKind === "fly"
+          ? `<span class="rl-link-meta mono">${esc(r.remoteAddr)}</span>`
+          : renderPortalEndpointHtml(r.remoteAddr, r.online)
+      );
     }
     if (parts.length === 0) {
       return `<span class="rl-link-meta mono">—</span>`;
@@ -795,6 +894,7 @@ export class RadioLinkView extends Component {
                         <strong class="rl-pilot-name">${esc(r.callsign)}</strong>
                         ${r.channelCode ? `<span class="badge mono">${esc(r.channelCode)}</span>` : ""}
                         ${r.isDirector ? `<span class="race-state-pill is-review">Director</span>` : ""}
+                        ${renderDeviceKindIconsHtml(r.online, r.deviceKind)}
                       </div>
                     </td>
                     <td class="rl-col-uid">${this.renderUidCell(r.uidDisplay, `fleet:${r.targetKey}`)}</td>
@@ -836,6 +936,125 @@ export class RadioLinkView extends Component {
               .join("")}
           </tbody>
         </table>
+      </div>`;
+  }
+
+  private resolvePilotFlyEndpoint(): {
+    ips: string[];
+    activeIp: string;
+    url: string;
+    needsWifiHint: boolean;
+  } {
+    const caps = capabilitiesSnapshot();
+    if (isNativeHostApp()) {
+      const lan = getAndroidLanStatus();
+      const ips = lan?.ips ?? [];
+      const port = lan?.port && lan.port > 0 ? lan.port : caps.lanPort || 8090;
+      const activeIp = ips.includes(this.selectedQrIp) ? this.selectedQrIp : (ips[0] || "");
+      const url = activeIp ? `http://${activeIp}:${port}/fly/` : `http://127.0.0.1:${port}/fly/`;
+      return { ips, activeIp, url, needsWifiHint: ips.length === 0 };
+    }
+    if (caps.portable) {
+      const ips = caps.lanIPs ?? [];
+      let port = caps.lanPort && caps.lanPort > 0 ? caps.lanPort : 8090;
+      if (!caps.lanPort) {
+        try {
+          const rawOrigin =
+            caps.backendBaseUrl || (typeof window !== "undefined" ? window.location.origin : "");
+          if (rawOrigin) {
+            const u = new URL(rawOrigin);
+            if (u.port) {
+              const p = Number(u.port);
+              if (Number.isFinite(p) && p > 0) port = p;
+            }
+          }
+        } catch {
+          // Default 8090
+        }
+      }
+      const activeIp = ips.includes(this.selectedQrIp) ? this.selectedQrIp : (ips[0] || "");
+      if (activeIp) {
+        const host = activeIp.includes(":") && !activeIp.startsWith("[") ? `[${activeIp}]` : activeIp;
+        return { ips, activeIp, url: `http://${host}:${port}/fly/`, needsWifiHint: false };
+      }
+      const fallbackOrigin =
+        caps.backendBaseUrl || (typeof window !== "undefined" ? window.location.origin : `http://127.0.0.1:${port}`);
+      return {
+        ips: [],
+        activeIp: "",
+        url: `${fallbackOrigin.replace(/\/+$/, "")}/fly/`,
+        needsWifiHint: true,
+      };
+    }
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://slaprf.fly";
+    return {
+      ips: [],
+      activeIp: "",
+      url: `${origin.replace(/\/+$/, "")}/fly/`,
+      needsWifiHint: false,
+    };
+  }
+
+  private renderPilotQrModal(): string {
+    if (!this.qrModalOpen) return "";
+    const ep = this.resolvePilotFlyEndpoint();
+    const qrSvg = renderQrSvg(ep.url, 212);
+    const ipPickerHtml =
+      ep.ips.length > 1
+        ? `<label class="field">
+            <span>Network address</span>
+            <select class="input mono" data-rl-qr-ip aria-label="Network address">
+              ${ep.ips
+                .map(
+                  (ip) =>
+                    `<option value="${esc(ip)}" ${ip === ep.activeIp ? "selected" : ""}>${esc(ip)}</option>`
+                )
+                .join("")}
+            </select>
+          </label>`
+        : "";
+
+    return `
+      <div class="slaprf-modal-backdrop is-entered" data-rl-qr-backdrop role="dialog" aria-modal="true" aria-label="SlapRF Fly pilot app">
+        <div class="slaprf-modal card elrs-pilot-modal rl-qr-modal-dialog" data-rl-qr-modal>
+          <div class="slaprf-modal-head elrs-clean-head">
+            <div class="slaprf-modal-title-row">
+              <h3 class="rl-modal-title">SlapRF Fly · Pilot app</h3>
+            </div>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              data-rl-qr-close="1"
+              aria-label="Close"
+            >${icons.close(15)}</button>
+          </div>
+          <div class="slaprf-modal-body elrs-modal-body rl-qr-modal-body">
+            <div class="rl-qr-frame">${qrSvg}</div>
+            <p class="rl-qr-caption">Pilots on the same Wi-Fi network can scan this code with their phone camera to claim their callsign, pick VTX channels, and join heats.</p>
+            ${
+              ep.needsWifiHint
+                ? `<p class="rl-qr-caption">Connect this device to track Wi-Fi or turn on a Hotspot so phones can reach it.</p>`
+                : ""
+            }
+            ${ipPickerHtml}
+            <a
+              class="rl-qr-url mono"
+              href="${esc(ep.url)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-rl-fly-url
+            >${esc(ep.url)}</a>
+          </div>
+          <div class="slaprf-modal-foot elrs-clean-foot">
+            <div class="elrs-modal-foot-right">
+              <button
+                type="button"
+                class="btn btn-armed"
+                data-rl-copy-fly-url="${esc(ep.url)}"
+              >${icons.copy(14)}<span>Copy link</span></button>
+            </div>
+          </div>
+        </div>
       </div>`;
   }
 
@@ -907,7 +1126,7 @@ export class RadioLinkView extends Component {
       rows
         .map(
           (r) =>
-            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.callsign}:${r.color}:${r.channelCode}:${r.remoteAddr}:${r.isDirector ? 1 : 0}:${r.uidDisplay}`
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.callsign}:${r.color}:${r.channelCode}:${r.remoteAddr}:${r.isDirector ? 1 : 0}:${r.uidDisplay}:${r.deviceKind ?? ""}`
         )
         .join("|"),
       Array.from(this.revealedUids).sort().join(","),
@@ -917,15 +1136,19 @@ export class RadioLinkView extends Component {
       rows
         .map(
           (r) =>
-            `${r.targetKey}:${r.online ? 1 : 0}:${r.callsign}:${r.color}:${r.channelCode}:${r.isDirector ? 1 : 0}`
+            `${r.targetKey}:${r.online ? 1 : 0}:${r.callsign}:${r.color}:${r.channelCode}:${r.isDirector ? 1 : 0}:${r.deviceKind ?? ""}`
         )
         .join("|"),
       this.drawerClosing ? "" : (this.mobileSelectedRadioKey ?? ""),
     ].join("::");
 
-    const modalSig = this.modalTarget
-      ? `${this.modalTarget.key}:${this.modalTarget.label}:${this.modalTarget.color ?? ""}:${this.modalSending ? 1 : 0}:${this.store.radioLink.config.holdAlertsWhenArmed ? 1 : 0}`
-      : "";
+    const qrEp = this.qrModalOpen ? this.resolvePilotFlyEndpoint() : null;
+    const modalSig = [
+      this.modalTarget
+        ? `${this.modalTarget.key}:${this.modalTarget.label}:${this.modalTarget.color ?? ""}:${this.modalSending ? 1 : 0}:${this.store.radioLink.config.holdAlertsWhenArmed ? 1 : 0}`
+        : "",
+      qrEp ? `qr:${qrEp.url}:${qrEp.ips.join(",")}` : "",
+    ].join("::");
 
     const existingDesktopSlot = this.el.querySelector<HTMLElement>("[data-rl-desktop-slot]");
     const existingMobilePillsSlot = this.el.querySelector<HTMLElement>("[data-rl-mobile-pills-slot]");
@@ -968,7 +1191,8 @@ export class RadioLinkView extends Component {
 
       if (modalSig !== this.renderedModalSig) {
         this.renderedModalSig = modalSig;
-        existingModalSlot.innerHTML = this.renderMessageModal();
+        existingModalSlot.innerHTML = this.renderMessageModal() + this.renderPilotQrModal();
+        scanCustomSelects(existingModalSlot);
       }
       return;
     }
@@ -989,6 +1213,12 @@ export class RadioLinkView extends Component {
               <button
                 type="button"
                 class="btn btn-sm pilot-dir-mgp-btn"
+                data-rl-action="open-pilot-qr"
+                title="Show QR code for SlapRF Fly pilot phone app"
+              ><span>Pilot app QR</span></button>
+              <button
+                type="button"
+                class="btn btn-sm pilot-dir-mgp-btn"
                 data-rl-action="open-broadcast"
                 title="Broadcast priority message to all online handsets"
                 ${rows.length === 0 ? "disabled" : ""}
@@ -996,8 +1226,9 @@ export class RadioLinkView extends Component {
             </div>
             <div class="pilot-dir-mobile-editor-wrap rl-mobile-drawer-wrap" data-rl-mobile-drawer-slot>${this.renderConnectedRadiosMobileDrawer(rows)}</div>
           </div>
-          <div data-rl-modal-slot>${this.renderMessageModal()}</div>
+          <div data-rl-modal-slot>${this.renderMessageModal()}${this.renderPilotQrModal()}</div>
         </section>
       </div>`;
+    scanCustomSelects(this.el);
   }
 }

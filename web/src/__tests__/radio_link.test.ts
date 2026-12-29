@@ -674,4 +674,67 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       view.destroy();
     }
   });
+
+  it("renders Pilot app QR modal with /fly/ URL and displays smartphone/both device icons on connected rows", async () => {
+    const pilots = [{ ...makePilot(1, { callsign: "OneEye" }), elrsRadioUid: "44F381E29B0D" }];
+    const store = makeStore({ pilots });
+    store.setRadioLink({
+      config: {
+        enabled: true,
+        holdAlertsWhenArmed: true,
+        allowPilotSelfClaim: true,
+        globalDirectorSlots: [],
+        eventDirectors: {},
+      },
+      sessions: [
+        {
+          uid: "44:F3:81:E2:9B:0D",
+          pilotSlotIndex: 1,
+          callsign: "OneEye",
+          color: "#a3e635",
+          channelCode: "R1",
+          remoteIp: "192.168.1.77",
+          page: 0x15,
+          screen: "My Practice",
+          armed: false,
+          loggedIn: true,
+          isDirector: false,
+          online: true,
+          lastSeenAgoMs: 40,
+          deviceKind: "both",
+        },
+      ],
+      events: [],
+      onlineCount: 1,
+      armedCount: 0,
+      directorCount: 0,
+    });
+
+    const { api } = makeMockApiClient(store);
+    (api as unknown as { transport: unknown }).transport = {
+      request: async () => store.radioLink,
+    };
+
+    const root = mountHtml(`<div id="rl-qr-host"></div>`);
+    const view = new RadioLinkView(root.querySelector("#rl-qr-host")!, store, api);
+    try {
+      await settle();
+      const devBadge = root.querySelector<HTMLElement>('tr[data-rl-row] [data-rl-device="both"]');
+      expect(Boolean(devBadge)).toBe(true);
+      expect(devBadge?.querySelectorAll("svg").length).toBe(2);
+
+      const qrBtn = root.querySelector<HTMLButtonElement>("button[data-rl-action='open-pilot-qr']")!;
+      expect(Boolean(qrBtn)).toBe(true);
+      expect(qrBtn.querySelector("svg")).toBe(null);
+      qrBtn.click();
+
+      const modal = root.querySelector<HTMLElement>("[data-rl-qr-modal]")!;
+      expect(Boolean(modal)).toBe(true);
+      expect(Boolean(modal.querySelector("svg.rl-qr-svg"))).toBe(true);
+      const urlAnchor = modal.querySelector<HTMLAnchorElement>("[data-rl-fly-url]")!;
+      expect(urlAnchor.textContent?.trim().endsWith("/fly/")).toBe(true);
+    } finally {
+      view.destroy();
+    }
+  });
 });

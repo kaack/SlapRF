@@ -77,6 +77,7 @@ export interface RuntimeCapabilities {
   nativeUsb: boolean;
   gatecamSupported?: boolean;
   lanIPs: string[];
+  lanPort?: number;
   laprfEmulator: boolean;
   laprfClient: boolean;
   rotorhazardDiscover: boolean;
@@ -430,6 +431,7 @@ function buildBackendCaps(
     nativeUsb: Boolean(data.nativeUsb ?? true),
     gatecamSupported: Boolean(data.gatecamSupported ?? data.nativeUsb ?? true),
     lanIPs: Array.isArray(data.lanIPs) ? data.lanIPs.filter((x): x is string => typeof x === "string") : [],
+    lanPort: typeof data.lanPort === "number" && data.lanPort > 0 ? data.lanPort : undefined,
     laprfEmulator: Boolean(data.laprfEmulator ?? true),
     laprfClient: Boolean(data.laprfClient ?? true),
     rotorhazardDiscover: Boolean(data.rotorhazardDiscover ?? true),
