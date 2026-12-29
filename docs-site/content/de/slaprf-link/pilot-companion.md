@@ -39,3 +39,5 @@ Sobald **Radio Link** eingeschaltet ist, öffnet SlapRF im lokalen Netzwerk auto
 - Geräte im Strecken-WLAN erreichen ausschließlich `/fly/` sowie den binären Piloten-Endpunkt (`/v1/radio/*`).
 - Wird `/fly/` aus der Adresse entfernt, leitet der Server sofort zurück auf `/fly/`.
 - Alle Rennleiter-Seiten und `/v1/*`-Verwaltungs-APIs bleiben auf den Timing-Rechner beschränkt, solange die vollständige LAN-Freigabe nicht ausdrücklich aktiviert wird.
+
+Details dazu, wie die Anmeldung per ExpressLRS-Bindephrase, die Kopplung sowie **Wechseln**, **Abmelden** und **Entkoppeln** bei aktivierter oder deaktivierter **Authentifizierung** funktionieren, findest du unter [Authentifizierung & Piloten-Kopplung](../authentication-and-pairing/).

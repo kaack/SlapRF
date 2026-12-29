@@ -37,3 +37,5 @@ Cuando **Radio Link** está activado, SlapRF abre automáticamente un puerto ais
 - Los teléfonos en el Wi-Fi de pista solo pueden acceder a `/fly/` y al endpoint binario de pilotos (`/v1/radio/*`).
 - Si alguien borra `/fly/` de la dirección URL, el servidor redirige de inmediato de vuelta a `/fly/`.
 - Las pantallas del director de carrera y las rutas administrativas `/v1/*` permanecen restringidas al equipo de cronometraje salvo que se active explícitamente el servidor LAN completo.
+
+Para consultar cómo funcionan el acceso con frase ExpressLRS, la vinculación, **Cambiar**, **Cerrar sesión** y **Desvincular** cuando la **Autenticación** está activada o desactivada, consulta [Autenticación y vinculación de pilotos](../authentication-and-pairing/).

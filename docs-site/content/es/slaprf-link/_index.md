@@ -19,4 +19,5 @@ Puedes probar la app Lua directamente en el navegador en [slaprf.link](https://s
   {{< card link="running-events-as-director" title="Dirigir eventos como director" icon="flag" subtitle="Asigna directores, abre sesiones desde la línea de vuelo y alterna entre la vista de director y la de piloto." >}}
   {{< card link="director-switches" title="Interruptores de radio del director" icon="adjustments" subtitle="Asigna interruptores físicos o lógicos de EdgeTX para iniciar mangas con las gafas puestas y activar paradas de emergencia." >}}
   {{< card link="pilot-companion" title="SlapRF Fly (App móvil para pilotos)" icon="device-mobile" subtitle="Permite a los pilotos registrarse, elegir canal VTX, entrar en mangas ZippyQ y oír vueltas desde su teléfono." >}}
+  {{< card link="authentication-and-pairing" title="Autenticación y vinculación de pilotos" icon="lock-closed" subtitle="Entiende el acceso con frase ExpressLRS, la vinculación, el cambio de piloto, el cierre de sesión y la desvinculación." >}}
 {{< /cards >}}

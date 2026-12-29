@@ -39,3 +39,5 @@ Lorsque **Radio Link** est activé, SlapRF ouvre automatiquement un accès local
 - Les appareils sur le Wi-Fi du terrain accèdent uniquement à `/fly/` et au protocole binaire pilote (`/v1/radio/*`).
 - Retirer `/fly/` de l'URL redirige immédiatement vers `/fly/`.
 - Les écrans du directeur de course et les API d'administration `/v1/*` restent limités à l'appareil de chronométrage, sauf si le partage LAN complet est activé explicitement.
+
+Pour savoir comment fonctionnent la connexion par phrase ExpressLRS, l'appairage, **Changer**, **Déconnexion** et **Désappairer** lorsque **Authentification** est activée ou désactivée, consultez [Authentification et appairage des pilotes](../authentication-and-pairing/).

@@ -37,3 +37,5 @@ When **Radio Link** is turned on, SlapRF automatically opens a pilot-sandboxed l
 - Visitors on track Wi-Fi can access only `/fly/` and the binary pilot radio endpoint (`/v1/radio/*`).
 - Removing `/fly/` from the URL redirects straight back to `/fly/`.
 - Full Race Director pages and `/v1/*` management APIs stay restricted to the timing computer itself unless full LAN sharing is explicitly enabled.
+
+For details on how ExpressLRS binding-phrase login, pilot pairing, **Switch**, **Sign out**, and **Unpair** behave when **Authentication** is off or on, see [Authentication & Pilot Pairing](../authentication-and-pairing/).
