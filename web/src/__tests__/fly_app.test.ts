@@ -247,7 +247,10 @@ class FakeFlyClient extends FlyBffClient {
           ackSeq: 1,
           myLeaderRow: 1,
           recentLaps: [],
-          leaders: [{ callsign: "OneEyeFPV", bestLapCs: 1345 }],
+          leaders: [
+            { callsign: "OneEyeFPV", bestLapCs: 1345 },
+            { callsign: "FAERRY", bestLapCs: 1360 },
+          ],
         };
       }
       if ((offset & 0x80) === 0 && offset >= 1) {
@@ -611,13 +614,15 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         )
       ).toBe(true);
 
-      // Open Laps tab and verify sector splits + zigzag pack break divider
+      // Open Laps tab and verify sector splits + zigzag pack break divider (and ONLY own laps, never other pilots' Session fastest!)
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-laps']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-prac-hist-card']")).toBeTruthy();
       expect(root.textContent).toContain("S1");
       expect(root.textContent).toContain("Break 1m 15s");
+      expect(root.textContent).not.toContain("Session fastest");
+      expect(root.textContent).not.toContain("FAERRY");
 
       // Open Settings tab and switch Lap Audio to Beep mode via dropdown
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();

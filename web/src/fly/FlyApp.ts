@@ -264,7 +264,6 @@ export class FlyApp {
   private pracHistPbCs = 0;
   private pracHistPbLapIdx = 4095;
   private pracHistSplits: Record<number, PracHistRowSplits> = {};
-  private pracLeaders: Array<{ callsign: string; bestLapCs: number }> = [];
 
   private raceMain: RacePilotMainFrame | null = null;
   private raceEventInfo: RacePilotEventInfoFrame | null = null;
@@ -1092,10 +1091,6 @@ export class FlyApp {
           this.pracHistSplits[this.pracHistBase + spf.relStart + i] = spf.rows[i];
         }
       }
-    }
-    const sf = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_HIST, 0, this.uidHex);
-    if (!this.consumeSpecialFrame(sf) && sf.kind === "prac_hist_summary") {
-      this.pracLeaders = sf.leaders;
     }
   }
 
@@ -4015,33 +4010,6 @@ export class FlyApp {
           </div>`
         : "";
 
-    const leadersHtml =
-      this.pracLeaders.length > 0
-        ? `<section class="card card-flush fly-card">
-            <div class="rc-panel-header fly-panel-head">
-              <div class="fly-panel-title">
-                ${icons.trophy(14)}
-                <strong>${esc(tx("Session fastest"))}</strong>
-              </div>
-            </div>
-            <div class="fly-list">
-              ${this.pracLeaders
-                .map(
-                  (l, idx) => `
-                  <div class="fly-list-row fly-lap-compact-row">
-                    <div class="fly-row-main">
-                      <span class="mono fly-lap-num">#${idx + 1}</span>
-                      <span class="fly-row-title" data-callsign>${esc(l.callsign)}</span>
-                    </div>
-                    <span class="mono fly-lap-val">${esc(formatLuaCs(l.bestLapCs))}</span>
-                  </div>
-                `
-                )
-                .join("")}
-            </div>
-          </section>`
-        : "";
-
     return `
       <section class="card card-flush fly-card" data-testid="fly-prac-hist-card">
         <div class="rc-panel-header fly-panel-head">
@@ -4073,7 +4041,6 @@ export class FlyApp {
         ${tableHtml}
         ${pagerHtml}
       </section>
-      ${leadersHtml}
     `;
   }
 
