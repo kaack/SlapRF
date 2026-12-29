@@ -249,7 +249,9 @@ export class RadioLinkView extends Component {
     const pushSessionRow = (s: RadioHandsetSession) => {
       const slot = s.pilotSlotIndex;
       const pilot = slot > 0 ? pilotsBySlot.get(slot) : undefined;
-      const cleanUid = stripUidSeparators(s.uid || pilot?.elrsRadioUid || "");
+      const cleanUid = stripUidSeparators(
+        s.uid || pilot?.elrsRadioUid || pilot?.elrsGogglesUid || ""
+      );
       const uidDisplay = cleanUid ? formatUidColons(cleanUid) : "";
       if (slot > 0) seenSlots.add(slot);
       if (cleanUid) seenUids.add(cleanUid);
@@ -278,7 +280,7 @@ export class RadioLinkView extends Component {
     }
 
     for (const p of this.store.pilots) {
-      const cleanUid = stripUidSeparators(p.elrsRadioUid || "");
+      const cleanUid = stripUidSeparators(p.elrsRadioUid || p.elrsGogglesUid || "");
       if (!cleanUid) continue;
       if (seenSlots.has(p.slotIndex) || seenUids.has(cleanUid)) continue;
       rows.push({
@@ -323,7 +325,9 @@ export class RadioLinkView extends Component {
             `${r.targetKey}:${r.online ? 1 : 0}:${r.armed ? 1 : 0}:${r.channelCode}:${r.remoteAddr}:${r.mdnsHost}:${r.isDirector ? 1 : 0}:${r.deviceKind ?? ""}`
         )
         .join("|"),
-      this.store.pilots.map((p) => `${p.slotIndex}:${p.callsign}:${p.elrsRadioUid ?? ""}`).join("|"),
+      this.store.pilots
+        .map((p) => `${p.slotIndex}:${p.callsign}:${p.elrsRadioUid ?? ""}:${p.elrsGogglesUid ?? ""}`)
+        .join("|"),
       Array.from(this.revealedUids).sort().join(","),
       this.mobileSelectedRadioKey ?? "",
       this.modalTarget ? `${this.modalTarget.key}:${this.modalSending ? 1 : 0}` : "",

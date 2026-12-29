@@ -1445,15 +1445,15 @@ local function drawColorUI(now)
 
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
       lcd.drawFilledRectangle(16, 56, 3, 100, C_BORDER)
-      lcd.drawText(28, 56, st.authOn and "AUTHENTICATION REQUIRED" or "SELF-CLAIM TURNED OFF", C_MUTED + SMLSIZE)
+      lcd.drawText(28, 56, "PROFILE NOT FOUND", C_MUTED + SMLSIZE)
       if st.radioUid and st.radioUid ~= "" then
         drawPill(LCD_W - 196, 54, 178, 22, "UID " .. st.radioUid, C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       else
         drawPill(LCD_W - 108, 54, 90, 22, "SIGN IN", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       end
-      lcd.drawText(28, 82, "No matching pilot profile", C_TEXT + MIDSIZE)
-      lcd.drawText(28, 118, "Check your ELRS binding phrase or ask the Race", C_TEXT2 + SMLSIZE)
-      lcd.drawText(28, 138, "Director to assign your binding phrase in Pilots.", C_TEXT2 + SMLSIZE)
+      lcd.drawText(28, 82, "Pilot profile not in SlapRF yet", C_TEXT + MIDSIZE)
+      lcd.drawText(28, 118, "Your pilot profile does not exist in SlapRF yet.", C_TEXT2 + SMLSIZE)
+      lcd.drawText(28, 138, "Ask the admin to add it with your binding phrase.", C_TEXT2 + SMLSIZE)
 
       if focusIdx == 0 then focusIdx = #buttons + 1 end
       addIconBtn(8, 178, 228, 54, "SYNC FROM RADIO", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()

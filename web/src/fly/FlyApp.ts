@@ -1812,6 +1812,16 @@ export class FlyApp {
         return;
       }
 
+      if (target.closest("[data-fly-retry-signin]")) {
+        void (async () => {
+          await this.pollNow(true);
+          if (!this.uidBound) {
+            showToast(tx("Your pilot profile is not in SlapRF yet."), "info");
+          }
+        })();
+        return;
+      }
+
       if (target.closest("[data-fly-switch-uid]") || target.closest("[data-fly-resume-uid]")) {
         this.goBackToScreen("uid_entry", false);
         return;
@@ -3795,9 +3805,7 @@ export class FlyApp {
           )}</div>
           <p class="fly-muted-copy">${esc(
             authOn
-              ? tx(
-                  "Enter the ExpressLRS binding phrase assigned to your pilot profile by the Race Director."
-                )
+              ? tx("Enter your ExpressLRS binding phrase.")
               : tx(
                   "Enter your ExpressLRS binding phrase so SlapRF can find your pilot profile. Non-ELRS pilots can use any 6+ character personal passphrase."
                 )
@@ -3955,14 +3963,12 @@ export class FlyApp {
         >
           <div class="fly-card-body">
             <div class="fly-hero-kicker-row">
-              <span class="fly-hero-kicker">${esc(
-                authOn ? tx("Authentication required") : tx("Self-claim turned off")
-              )}</span>
+              <span class="fly-hero-kicker">${esc(tx("Profile not found"))}</span>
             </div>
-            <div class="fly-onboard-heading">${esc(tx("No matching pilot profile"))}</div>
+            <div class="fly-onboard-heading">${esc(tx("Pilot profile not in SlapRF yet"))}</div>
             <p class="fly-muted-copy">${esc(
               tx(
-                "Check your ExpressLRS binding phrase for typos, or ask the Race Director to add your binding phrase to your pilot profile."
+                "Your pilot profile does not exist in SlapRF yet. Ask the admin to add your profile with your ExpressLRS binding phrase."
               )
             )}</p>
           </div>
@@ -3971,10 +3977,18 @@ export class FlyApp {
           <button
             type="button"
             class="btn btn-armed fly-lua-btn"
+            data-fly-retry-signin
+            data-testid="fly-retry-signin-btn"
+          >
+            ${icons.check(15)}
+            <span>${esc(tx("Sign in"))}</span>
+          </button>
+          <button
+            type="button"
+            class="btn fly-lua-btn-sec"
             data-fly-switch-uid
             data-testid="fly-change-phrase-btn"
           >
-            ${icons.reset(15)}
             <span>${esc(tx("Change binding phrase"))}</span>
           </button>
         </div>

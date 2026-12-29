@@ -853,6 +853,32 @@ func TestRadioBFFStrictAuthLocksPilotIdentityToAssignedELRSUID(t *testing.T) {
 		t.Fatalf("expected Director-assigned ELRSGogglesUID %q preserved on sign-out when auth is ON, got %q",
 			oneEyeUID, st.Pilots[0].ELRSGogglesUID)
 	}
+
+	// 5. Once the admin creates a new pilot profile in SlapRF with that pilot's ELRS binding phrase,
+	//    polling Page 0x1C immediately resolves uidBound=true and their callsign so they can sign right in!
+	newPilotPhrase := "skywalkerfpvphrase"
+	createPilotRec := reqJSON(t, mux, http.MethodPost, "/v1/pilots", map[string]any{
+		"callsign":          "Skywalker",
+		"elrsGogglesPhrase": newPilotPhrase,
+	})
+	if createPilotRec.Code != http.StatusCreated && createPilotRec.Code != http.StatusOK {
+		t.Fatalf("POST /v1/pilots = %d: %s", createPilotRec.Code, createPilotRec.Body.String())
+	}
+	stWithNew := reqJSON(t, mux, http.MethodGet, "/v1/state", nil)
+	_ = json.Unmarshal(stWithNew.Body.Bytes(), &st)
+	skyUID := st.Pilots[len(st.Pilots)-1].ELRSGogglesUID
+	if len(skyUID) != 12 {
+		t.Fatalf("expected derived 12-hex UID for Skywalker, got %q", skyUID)
+	}
+	reqSky := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x1C&o=128&cid=fly-auth2", nil)
+	reqSky.Header.Set("X-SlapRF-UID", skyUID)
+	recSky := httptest.NewRecorder()
+	mux.ServeHTTP(recSky, reqSky)
+	pktSky := recSky.Body.Bytes()
+	if (pktSky[2]&0x04) == 0 || !strings.HasPrefix(string(pktSky[8:16]), "Skywalke") {
+		t.Fatalf("expected newly added pilot with binding phrase to immediately resolve uidBound=1 ('Skywalke'), got flags=0x%02X name=%q",
+			pktSky[2], string(pktSky[8:16]))
+	}
 }
 
 func TestRadioBFFUnifiedEventsRequiresLiveUnpausedEventForPilots(t *testing.T) {

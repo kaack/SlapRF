@@ -857,16 +857,14 @@ func (s *Server) resolvePilotSlotByUID(uid string) int {
 			return p.SlotIndex
 		}
 	}
-	if authOn {
-		// When main-app Authentication is enabled, a pre-assigned ELRS binding phrase stored in
-		// either `ELRSRadioUID` or `ELRSGogglesUID` (unified phrase mode in Pilots) authenticates
-		// the pilot directly, and unverified in-memory `radioUidToSlot` claims are ignored.
-		for _, p := range pilots {
-			if strings.TrimSpace(p.ELRSRadioUID) == "" &&
-				strings.EqualFold(strings.ReplaceAll(p.ELRSGogglesUID, ":", ""), uid) {
-				return p.SlotIndex
-			}
+	// Unified ExpressLRS binding phrase mode in Pilots stores the derived 6-byte UID in
+	// `ELRSGogglesUID` unless a separate Radio TX phrase was configured in `ELRSRadioUID`.
+	for _, p := range pilots {
+		if strings.EqualFold(strings.ReplaceAll(p.ELRSGogglesUID, ":", ""), uid) {
+			return p.SlotIndex
 		}
+	}
+	if authOn {
 		return 0
 	}
 

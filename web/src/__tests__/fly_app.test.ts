@@ -1491,37 +1491,38 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     try {
       await app.start();
 
-      // 1. Initial boot poll detects `authEnabled = true` and renders "Sign in with ExpressLRS"
-      expect(root.querySelector("[data-testid='fly-signin-card']")?.textContent).toContain(
-        "Sign in with ExpressLRS"
-      );
+      // 1. Initial boot poll detects `authEnabled = true` and renders concise "Sign in with ExpressLRS" / "Enter your ExpressLRS binding phrase."
+      const signInText = root.querySelector("[data-testid='fly-signin-card']")?.textContent || "";
+      expect(signInText).toContain("Sign in with ExpressLRS");
+      expect(signInText).toContain("Enter your ExpressLRS binding phrase.");
+      expect(signInText).not.toContain("Race Director");
       expect(
         root.querySelector<HTMLButtonElement>("[data-testid='fly-signin-submit']")?.textContent?.trim()
       ).toBe("Sign in");
 
-      // 2. Entering an unmatched binding phrase shows "No matching pilot profile" + "Change binding phrase" (never Create/Find!)
+      // 2. Entering a binding phrase whose UID is not in SlapRF yet tells the pilot their profile does not exist yet and admin needs to add it
       const phraseInp = root.querySelector<HTMLInputElement>("[data-testid='fly-phrase-input']")!;
-      phraseInp.value = "wrongphrase";
+      phraseInp.value = "oneeyefpv";
       phraseInp.dispatchEvent(new Event("input", { bubbles: true }));
       root.querySelector<HTMLButtonElement>("[data-testid='fly-signin-submit']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
 
-      expect(root.querySelector("[data-testid='fly-auth-locked-card']")).toBeTruthy();
+      const lockedCard = root.querySelector<HTMLElement>("[data-testid='fly-auth-locked-card']")!;
+      expect(lockedCard).toBeTruthy();
+      expect(lockedCard.textContent).toContain("Pilot profile not in SlapRF yet");
+      expect(lockedCard.textContent).toContain(
+        "Your pilot profile does not exist in SlapRF yet. Ask the admin to add your profile with your ExpressLRS binding phrase."
+      );
       expect(root.querySelector("[data-testid='fly-open-create-btn']")).toBeNull();
       expect(root.querySelector("[data-testid='fly-open-pick-btn']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-retry-signin-btn']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-change-phrase-btn']")).toBeTruthy();
 
-      // Tap "Change binding phrase" -> returns to Step 1
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-change-phrase-btn']")!.click();
-      await flushMicrotasks();
-      expect(root.querySelector("[data-testid='fly-signin-card']")).toBeTruthy();
-
-      // 3. Enter the Director-assigned binding phrase -> Step 2 shows "Continue as OneEye" with ZERO "Not me" button!
+      // 3. Once the admin adds the pilot profile in SlapRF with their binding phrase (`client.uidBound = true`),
+      //    tapping "Sign in" (or the automatic 1.2s poll) immediately unlocks their profile ("Continue as OneEye", zero "Not me" button)!
       client.uidBound = true;
-      const phraseInp2 = root.querySelector<HTMLInputElement>("[data-testid='fly-phrase-input']")!;
-      phraseInp2.value = "oneeyefpv";
-      phraseInp2.dispatchEvent(new Event("input", { bubbles: true }));
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-signin-submit']")!.click();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-retry-signin-btn']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
 

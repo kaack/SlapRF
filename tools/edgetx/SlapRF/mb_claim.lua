@@ -30,9 +30,7 @@ local function parseClaim(d)
     if b + stride - 1 > #d then break end
     local sl, bc, nm = d[b] or 0, d[b + 1] or 0, M.ascii(d, b + 2, nLen)
     if sl > 0 and nm ~= "" then
-      local bd = bit32.btest(bc, 0x80)
-      cl.cache[off + i] = { slot = sl, name = nm, bound = bd }
-      if S.clLock and bd then S.mySlot, S.myName, S.uidBound, nextPg = sl, nm, true, { page = "mb_boot", opts = { skipSplash = true, step = 2 } } end
+      cl.cache[off + i] = { slot = sl, name = nm, bound = bit32.btest(bc, 0x80) }
     end
   end
 end
@@ -71,6 +69,9 @@ local function poll(now)
       elseif cmd == 0x2D and d and #d >= 4 and d[3] == 0x53 then
         local pg = d[4]
         if pg == 0x1A then parseClaim(d)
+        elseif pg == 0x1C and #d >= 18 and bit32.band(d[5] or 0, 0x84) == 0x84 and (d[6] or 0) > 0 then
+          M.mark(); M.ack(d[9] or 0); S.uidBound, S.mySlot, S.myName = true, d[6], M.ascii(d, 11, 8)
+          nextPg = { page = "mb_boot", opts = { skipSplash = true, step = 2 } }
         else M.commonPkt(pg, d) end
       end
     end
@@ -102,6 +103,7 @@ local function poll(now)
   if (now - lastPoll) < 35 then return end
   lastPoll = now
   if not S.elrsSynced then M.push(0, 0x01, 0x10, 0); return end
+  if S.clLock then M.push(0, 0x01, 0x1C, 0x80); return end
   local off = math.floor(cl.sc / 2) * 2
   for i = cl.sc, math.min(cl.tot - 1, cl.sc + 2) do if not cl.cache[i] then off = math.floor(i / 2) * 2; break end end
   M.push(0, 0x01, 0x1A, 0x80 + bit32.band(off, 0x3F))
@@ -124,7 +126,7 @@ local function drawUI(now)
     end
   elseif S.clLock then
     M.hdr(now, "SIGN IN", "2/3")
-    lcd.drawText(2, 16, "No matching profile", SMLSIZE); lcd.drawText(2, 27, "Ask Race Director", SMLSIZE)
+    lcd.drawText(2, 16, "Profile not in SlapRF", SMLSIZE); lcd.drawText(2, 27, "Ask admin to add it", SMLSIZE)
     M.softkeys(addBtn,
       "SYNC RADIO", function() cl.syncPh = 1; cl.scanI = 1; cl.scanDir = 1; cl.scanLim = 48; cl.nextScanT = 0 end,
       "PHRASE", function() nextPg = { page = "mb_kb", opts = { mode = "elrs_phrase", retPage = "mb_claim" } } end)
