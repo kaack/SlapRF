@@ -1,4 +1,5 @@
 import { FlyApp } from "../fly/FlyApp";
+import { FlyPocketAudio, formatLapTimeForLuaSpeech } from "../fly/fly_audio";
 import { FlyBffClient, FlyRuntimeMode } from "../fly/fly_transport";
 import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
 import {
@@ -1036,6 +1037,77 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(localStorage.getItem("slaprf.fly.voice.v1")).toBe("phonon:Marlowe");
       expect(phononCalls.length).toBeGreaterThanOrEqual(1);
       expect(phononCalls[0].voice).toBe("Marlowe");
+      expect(phononCalls[0].text).toBe("fourteen twenty-eight");
+
+      // 4. Verify Lua-matched spoken lap time formatting (whole number then fractional number, no "point"/"dot")
+      expect(formatLapTimeForLuaSpeech(1243, "en-US")).toBe("twelve forty-three");
+      expect(formatLapTimeForLuaSpeech(895, "en-US")).toBe("eight ninety-five");
+      expect(formatLapTimeForLuaSpeech(1420, "en-GB")).toBe("fourteen twenty");
+      expect(formatLapTimeForLuaSpeech(1405, "en-US")).toBe("fourteen zero five");
+      expect(formatLapTimeForLuaSpeech(1400, "en-US")).toBe("fourteen");
+      expect(formatLapTimeForLuaSpeech(1243, "es-ES")).toBe("12, 43");
+      expect(formatLapTimeForLuaSpeech(1405, "es-ES")).toBe("14, 0, 5");
+      expect(formatLapTimeForLuaSpeech(1400, "de-DE")).toBe("14");
+
+      // 5. Verify live practice crossings only speak completed laps (never re-speaking stale lastLapCs on a pack-break start crossing!)
+      phononCalls = [];
+      const pocketAudio = new FlyPocketAudio(true);
+      pocketAudio.setVoiceURI("phonon:Sterling");
+      pocketAudio.previewVoice();
+      await flushMicrotasks();
+      phononCalls = [];
+
+      const basePracFrame = {
+        kind: "prac_my_laps" as const,
+        page: 0x15,
+        ackSeq: 1,
+        mySlot: 1,
+        myBand: 1,
+        myCh: 4,
+        isAirborne: true,
+        myFreqMhz: 5769,
+        packNum: 1,
+        myCallsign: "OneEye",
+        fullCallsign: "OneEyeFPV",
+        lapsCompleted: 1,
+        validLapCount: 1,
+        lastLapCs: 1450,
+        bestLapCs: 1450,
+        best3ConsecCs: 0,
+        avgLapCs: 1450,
+        recentValidLaps: [{ lapNumber: 1, lapCs: 1450 }],
+        crossingCounter: 2,
+        sessionLive: true,
+        onTrack: true,
+        isNewPb: true,
+        joinedSession: true,
+        hasElrs: true,
+        isShared: false,
+        activeOnRf: true,
+        coPilotArmed: false,
+      };
+      // Initial baseline sync does not speak
+      pocketAudio.onPracticeFrame(basePracFrame);
+      await flushMicrotasks();
+      expect(phononCalls.length).toBe(0);
+
+      // Pack-break start gate pass (crossingCounter increments 2 -> 3, lapsCompleted stays 1): beep only, no stale speech!
+      pocketAudio.onPracticeFrame({ ...basePracFrame, crossingCounter: 3 });
+      await flushMicrotasks();
+      expect(phononCalls.length).toBe(0);
+
+      // Completed lap #2 (12.43s PB): speaks "twelve forty-three" (no "point" and no verbose prefix!)
+      pocketAudio.onPracticeFrame({
+        ...basePracFrame,
+        lapsCompleted: 2,
+        validLapCount: 2,
+        lastLapCs: 1243,
+        bestLapCs: 1243,
+        crossingCounter: 4,
+        isNewPb: true,
+      });
+      await flushMicrotasks();
+      expect(phononCalls.map((c) => c.text)).toEqual(["twelve forty-three"]);
     } finally {
       setPhononStreamSynthesizerForTest(undefined);
       app.destroy();

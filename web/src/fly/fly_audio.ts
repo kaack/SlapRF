@@ -33,6 +33,88 @@ const LOCALE_SPEECH_LANG: Record<LocaleCode, string> = {
   de: "de-DE",
 };
 
+const EN_ONES = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+] as const;
+
+const EN_TENS = [
+  "",
+  "",
+  "twenty",
+  "thirty",
+  "forty",
+  "fifty",
+  "sixty",
+  "seventy",
+  "eighty",
+  "ninety",
+] as const;
+
+function englishCardinal(n: number): string {
+  const v = Math.floor(Math.abs(n));
+  if (v < 20) return EN_ONES[v];
+  if (v < 100) {
+    const t = Math.floor(v / 10);
+    const r = v % 10;
+    return r === 0 ? EN_TENS[t] : `${EN_TENS[t]}-${EN_ONES[r]}`;
+  }
+  if (v < 1000) {
+    const h = Math.floor(v / 100);
+    const rem = v % 100;
+    return rem === 0
+      ? `${EN_ONES[h]} hundred`
+      : `${EN_ONES[h]} hundred ${englishCardinal(rem)}`;
+  }
+  return String(v);
+}
+
+/**
+ * Formats integer centiseconds (`cs`) for spoken lap callouts to match EdgeTX Lua
+ * `ui_prim.lua:announceLap` (`playNumber(sec)` + `playNumber(rem)`, no "point" / "dot"):
+ * - `1243` (12.43s) -> `"twelve forty-three"` (or `"12, 43"` for non-English voices)
+ * - `895`  (8.95s)  -> `"eight ninety-five"`  (or `"8, 95"`)
+ * - `1420` (14.20s) -> `"fourteen twenty"`    (or `"14, 20"`)
+ * - `1405` (14.05s) -> `"fourteen zero five"` (or `"14, 0, 5"`)
+ * - `1400` (14.00s) -> `"fourteen"`           (or `"14"`)
+ */
+export function formatLapTimeForLuaSpeech(cs: number, langCode = "en-US"): string {
+  if (!Number.isFinite(cs) || cs <= 0 || cs >= 65530) return "";
+  const totalCs = Math.round(cs);
+  const sec = Math.floor(totalCs / 100);
+  const rem = totalCs % 100;
+  const isEn = (langCode || "en").toLowerCase().startsWith("en");
+
+  if (isEn) {
+    const wholeWords = englishCardinal(sec);
+    if (rem === 0) return wholeWords;
+    if (rem < 10) return `${wholeWords} zero ${englishCardinal(rem)}`;
+    return `${wholeWords} ${englishCardinal(rem)}`;
+  }
+
+  if (rem === 0) return String(sec);
+  if (rem < 10) return `${sec}, 0, ${rem}`;
+  return `${sec}, ${rem}`;
+}
+
 function getAudioContextConstructor(): typeof AudioContext | undefined {
   if (typeof window === "undefined") return undefined;
   return (
@@ -49,7 +131,9 @@ export class FlyPocketAudio {
   private ctx: AudioContext | null = null;
   private gestureUnlocked = false;
   private trackedUid = "";
+  private lastPracLaps: number | null = null;
   private lastPracCrossing: number | null = null;
+  private lastRaceLaps: number | null = null;
   private lastRaceCrossing: number | null = null;
   private lastRaceAlertSeq: number | null = null;
   private lastNoticeSeq: number | null = null;
@@ -155,14 +239,13 @@ export class FlyPocketAudio {
     });
   }
 
-  public previewVoice(sampleCallsign = "OneEye"): void {
+  public previewVoice(_sampleCallsign = "OneEye"): void {
     this.gestureUnlocked = true;
     this.warmAudio();
     if (this.mode !== "voice") {
       this.setMode("voice");
     }
-    const cleanName = (sampleCallsign || "OneEye").trim() || "OneEye";
-    this.speak(`${cleanName}, 14.28`, true);
+    this.speak(this.formatSpokenLapTime(1428), true);
   }
 
   private readStoredMode(fallback: FlyLapAudioMode): FlyLapAudioMode {
@@ -269,7 +352,9 @@ export class FlyPocketAudio {
   public resetTrackingForUid(uidHex: string): void {
     if (this.trackedUid === uidHex) return;
     this.trackedUid = uidHex;
+    this.lastPracLaps = null;
     this.lastPracCrossing = null;
+    this.lastRaceLaps = null;
     this.lastRaceCrossing = null;
     this.lastRaceAlertSeq = null;
     this.lastNoticeSeq = null;
@@ -403,50 +488,74 @@ export class FlyPocketAudio {
     this.speakWithSystemVoice(text, interrupt);
   }
 
+  private activeVoiceLang(): string {
+    if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
+      return "en-US";
+    }
+    if (this.voiceURI && this.voiceURI !== "system") {
+      const voices = this.getSystemVoices();
+      const match = voices.find((v) => v.voiceURI === this.voiceURI || v.name === this.voiceURI);
+      if (match?.lang) {
+        return match.lang;
+      }
+    }
+    return LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+  }
+
   private formatSpokenLapTime(cs: number): string {
-    if (!cs || cs <= 0 || cs >= 65530) return "";
-    return (cs / 100).toFixed(2);
+    return formatLapTimeForLuaSpeech(cs, this.activeVoiceLang());
   }
 
   public onPracticeFrame(frame: PracPilotMyLapsFrame): void {
-    if (this.lastPracCrossing === null) {
-      this.lastPracCrossing = frame.crossingCounter;
-      return;
-    }
-    if (frame.crossingCounter === this.lastPracCrossing) {
-      return;
-    }
-    this.lastPracCrossing = frame.crossingCounter;
-    if (frame.lastLapCs > 0 && frame.lastLapCs < 65530) {
-      if (frame.isNewPb) {
-        this.playToneSequence([
-          { freq: 1560, delaySec: 0, durSec: 0.09 },
-          { freq: 2180, delaySec: 0.11, durSec: 0.14 },
-        ]);
-        this.vibrate([80, 50, 110]);
-        const spoken = this.formatSpokenLapTime(frame.lastLapCs);
-        if (spoken) {
-          this.speak(tx("Personal best, {time}", { time: spoken }));
+    let lapAnnounced = false;
+    if (this.lastPracLaps === null || frame.lapsCompleted === 0) {
+      this.lastPracLaps = frame.lapsCompleted;
+    } else if (frame.lapsCompleted !== this.lastPracLaps) {
+      const gainedLap = frame.lapsCompleted > this.lastPracLaps;
+      this.lastPracLaps = frame.lapsCompleted;
+      if (gainedLap && frame.lastLapCs > 0 && frame.lastLapCs < 65530) {
+        lapAnnounced = true;
+        const isPb =
+          frame.isNewPb ||
+          (frame.bestLapCs > 0 &&
+            frame.lastLapCs <= frame.bestLapCs &&
+            frame.lapsCompleted > 1);
+        if (isPb) {
+          this.playToneSequence([
+            { freq: 1560, delaySec: 0, durSec: 0.09 },
+            { freq: 2180, delaySec: 0.11, durSec: 0.14 },
+          ]);
+          this.vibrate([80, 50, 110]);
+        } else {
+          this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.12 }]);
         }
-      } else {
-        this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.12 }]);
         const spoken = this.formatSpokenLapTime(frame.lastLapCs);
         if (spoken) {
           this.speak(spoken);
         }
       }
-    } else {
-      // First gate crossing after pack break (beep only, matches Lua `beepCrossing`)
-      this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.11 }]);
+    }
+
+    if (this.lastPracCrossing === null || frame.crossingCounter === 0) {
+      this.lastPracCrossing = frame.crossingCounter;
+    } else if (frame.crossingCounter !== this.lastPracCrossing) {
+      this.lastPracCrossing = frame.crossingCounter;
+      if (!lapAnnounced) {
+        // Start gate pass (holeshot / first pass after a pack break): beep only, matches Lua `pp_color.lua:898-907`
+        this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.11 }]);
+      }
     }
   }
 
   public onRaceMainFrame(frame: RacePilotMainFrame): void {
-    if (this.lastRaceCrossing === null) {
-      this.lastRaceCrossing = frame.crossingCounter;
-    } else if (frame.crossingCounter !== this.lastRaceCrossing) {
-      this.lastRaceCrossing = frame.crossingCounter;
-      if (frame.lastLapCs > 0 && frame.lastLapCs < 65530) {
+    let lapAnnounced = false;
+    if (this.lastRaceLaps === null || frame.lapsCompleted === 0) {
+      this.lastRaceLaps = frame.lapsCompleted;
+    } else if (frame.lapsCompleted !== this.lastRaceLaps) {
+      const gainedLap = frame.lapsCompleted > this.lastRaceLaps;
+      this.lastRaceLaps = frame.lapsCompleted;
+      if (gainedLap && frame.lastLapCs > 0 && frame.lastLapCs < 65530) {
+        lapAnnounced = true;
         const isPb =
           frame.bestLapCs > 0 && frame.lastLapCs <= frame.bestLapCs && frame.lapsCompleted > 1;
         if (isPb) {
@@ -467,7 +576,14 @@ export class FlyPocketAudio {
           }
           this.speak(phrase);
         }
-      } else {
+      }
+    }
+
+    if (this.lastRaceCrossing === null || frame.crossingCounter === 0) {
+      this.lastRaceCrossing = frame.crossingCounter;
+    } else if (frame.crossingCounter !== this.lastRaceCrossing) {
+      this.lastRaceCrossing = frame.crossingCounter;
+      if (!lapAnnounced) {
         this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.11 }]);
         if (frame.lapsCompleted === 0 && frame.wonHoleshot) {
           this.speak(tx("Holeshot"));
