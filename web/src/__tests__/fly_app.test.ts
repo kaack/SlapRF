@@ -10,6 +10,7 @@ import { setPhononStreamSynthesizerForTest } from "../services/phonon_tts";
 import {
   DecodedRadioFrame,
   packBandChByte,
+  previewPracticeBandCells,
   RADIO_CMD_ADMIN_ACK_NOTICE,
   RADIO_CMD_PILOT_ARM_STATE,
   RADIO_CMD_PILOT_CLAIM_SLOT,
@@ -181,6 +182,34 @@ class FakeFlyClient extends FlyBffClient {
       }
       if ((offset & 0xf0) === 0x80) {
         const b = (offset >> 1) & 0x07;
+        const activeSeeds = [
+          {
+            band: 1,
+            ch: 4,
+            state: "taken" as const,
+            meArmed: false,
+            otherArmed: false,
+            whoShort: "FA",
+          },
+          {
+            band: 1,
+            ch: 8,
+            state: "taken" as const,
+            meArmed: false,
+            otherArmed: false,
+            whoShort: "BI",
+          },
+        ];
+        if (this.ch > 0) {
+          activeSeeds.push({
+            band: this.band,
+            ch: this.ch,
+            state: "mine" as const,
+            meArmed: false,
+            otherArmed: false,
+            whoShort: "",
+          });
+        }
         return {
           kind: "prac_channels",
           page: 0x15,
@@ -197,7 +226,7 @@ class FakeFlyClient extends FlyBffClient {
           bestLapCs: 1345,
           best3ConsecCs: 4120,
           sessionLive: true,
-          onTrack: false,
+          onTrack: this.ch > 0,
           isNewPb: false,
           joinedSession: true,
           hasElrs: true,
@@ -205,25 +234,55 @@ class FakeFlyClient extends FlyBffClient {
           activeOnRf: true,
           coPilotArmed: false,
           viewBand: b,
-          cells: Array.from({ length: 8 }, (_, idx) => ({
-            band: b,
-            ch: idx + 1,
-            state: idx + 1 === this.ch && b === this.band ? "mine" : idx + 1 === 4 ? "taken" : "open",
-            meArmed: false,
-            otherArmed: false,
-            whoShort: idx + 1 === 4 ? "FAE" : "",
-          })),
+          cells: previewPracticeBandCells(activeSeeds, b),
         };
       }
       if ((offset & 0xf0) === 0x90) {
+        const b = (offset >> 1) & 0x07;
         const half = (offset & 1) as 0 | 1;
+        const activeSeeds = [
+          {
+            band: 1,
+            ch: 4,
+            state: "taken" as const,
+            meArmed: false,
+            otherArmed: false,
+            whoShort: "FA",
+          },
+          {
+            band: 1,
+            ch: 8,
+            state: "taken" as const,
+            meArmed: false,
+            otherArmed: false,
+            whoShort: "BI",
+          },
+        ];
+        if (this.ch > 0) {
+          activeSeeds.push({
+            band: this.band,
+            ch: this.ch,
+            state: "mine" as const,
+            meArmed: false,
+            otherArmed: false,
+            whoShort: "",
+          });
+        }
+        const cells = previewPracticeBandCells(activeSeeds, b);
+        const names = [0, 1, 2, 3].map((i) => {
+          const c = cells[half * 4 + i];
+          if (!c || c.ch <= 0) return "";
+          if (c.band === 1 && c.ch === 4) return "FAERRY";
+          if (c.band === 1 && c.ch === 8) return "BigRamon";
+          return "";
+        });
         return {
           kind: "prac_ch_names12",
           page: 0x15,
           ackSeq: 1,
-          band: (offset >> 1) & 0x07,
+          band: b,
           half,
-          names: half === 0 ? ["", "", "", "FAERRY"] : ["", "", "", ""],
+          names,
         };
       }
       return {
@@ -665,7 +724,8 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       await flushMicrotasks();
 
-      // Verify channel card top row places status LED top-left and frequency MHz top-right
+      // Verify channel card top row places status LED top-left and frequency MHz top-right,
+      // and R8 displays full 12-char callsign "BigRamon" (never truncated to 2-char "BI")!
       const claimedR3Card = root.querySelector<HTMLButtonElement>("[data-testid='fly-pick-ch-R3']")!;
       const cardTopChildren = Array.from(
         claimedR3Card.querySelector(".fly-ch-card-top")?.children ?? []
@@ -675,6 +735,51 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(cardTopChildren[0].querySelector(".dot.is-live")).toBeTruthy();
       expect(cardTopChildren[1].classList.contains("fly-ch-card-mhz")).toBe(true);
       expect(cardTopChildren[1].textContent?.trim()).toBe("5732");
+
+      const r8Card = root.querySelector<HTMLButtonElement>("[data-testid='fly-pick-ch-R8']")!;
+      expect(r8Card).toBeTruthy();
+      expect(r8Card.querySelector(".fly-ch-card-sub")?.textContent?.trim()).toBe("BigRamon");
+
+      // Switching band to Fatshark (band 2) keeps active pilots pinned on R3, R4 (FAERRY), and R8 (BigRamon),
+      // excludes overlapping Fatshark channels (F1=5740 overlaps R3=5732, F2=5760 & F3=5780 overlap R4=5769),
+      // and offers non-overlapping Fatshark channels like F5 (5820 MHz)!
+      root.querySelector<HTMLButtonElement>("[data-fly-picker-band='2']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-pick-ch-R3']")).toBeTruthy();
+      expect(
+        root.querySelector("[data-testid='fly-pick-ch-R4'] .fly-ch-card-sub")?.textContent?.trim()
+      ).toBe("FAERRY");
+      expect(
+        root.querySelector("[data-testid='fly-pick-ch-R8'] .fly-ch-card-sub")?.textContent?.trim()
+      ).toBe("BigRamon");
+      expect(root.querySelector("[data-testid='fly-pick-ch-F1']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-pick-ch-F2']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-pick-ch-F3']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-pick-ch-F5']")).toBeTruthy();
+
+      // Verify binary codec decodes multi-band Page 0x15 for Boscam A (0x41..0x48) & IMD6 (0x51..0x56)
+      // where (band<<4)|ch >= 0x41!
+      const mbPkt = new Uint8Array(54);
+      mbPkt[0] = 0x53;
+      mbPkt[1] = 0x15;
+      mbPkt[22] = (4 << 3) | 2; // viewBand=4 (Boscam A), slot 0 taken
+      mbPkt[23] = 0x11; // R1
+      mbPkt[24] = "F".charCodeAt(0);
+      mbPkt[25] = "A".charCodeAt(0);
+      mbPkt[26] = 0; // slot 1 open
+      mbPkt[27] = 0x42; // A2 (0x42 === 'B' >= 0x41!)
+      const decMb = decodeRadioFrame(mbPkt);
+      expect(decMb.kind).toBe("prac_channels");
+      if (decMb.kind === "prac_channels") {
+        expect(decMb.viewBand).toBe(4);
+        expect(decMb.cells[0].band).toBe(1);
+        expect(decMb.cells[0].ch).toBe(1);
+        expect(decMb.cells[0].whoShort).toBe("FA");
+        expect(decMb.cells[1].band).toBe(4);
+        expect(decMb.cells[1].ch).toBe(2);
+        expect(decMb.cells[2].ch).toBe(0);
+      }
 
       expect(
         client.sentCommands.some(

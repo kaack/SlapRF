@@ -718,10 +718,10 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 			curOff = qOff
 		}
 	}
-	// Channel claim/release commands should always return the updated Main cells frame (never ChNames bit 0).
+	// Channel claim/release commands should always return the updated Main cells frame (never ChNames bit 0 or ChNames12 bit 0x10).
 	if (cmd == 0x47 || cmd == 0x48) && curPage == radioPagePracPilotMain {
 		if (curOff & 0x80) != 0 {
-			curOff &^= 0x01
+			curOff &^= 0x11
 		} else if (curOff & 0x0F) == 1 {
 			curOff &^= 0x0F
 		}
@@ -4036,8 +4036,9 @@ func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, session
 		if page == radioPageRacePilotMain && (offset&0x80) == 0 && (offset&0x0F) == 1 {
 			return s.encodePageRacePilotEventInfo(mySlot, ackSeq)
 		}
-		// Practice Pilot Step 1 Session Confirmation (0x15, o & 0x0F == 3) works before or after UID binding
-		if page == radioPagePracPilotMain && (offset&0x0F) == 3 {
+		// Practice Pilot Step 1 Session Confirmation (0x15, (offset&0x80) == 0 && (offset&0x0F) == 3) works before or after UID binding.
+		// Must require (offset&0x80) == 0 so multi-band Raceband ChNames (0x83) and ChNames12 half 1 (0x93 -> R5..R8) are never intercepted!
+		if page == radioPagePracPilotMain && (offset&0x80) == 0 && (offset&0x0F) == 3 {
 			return s.encodePagePracPilotEventInfo(mySlot, ackSeq)
 		}
 		if page == radioPagePracPilotMain && (offset&0x80) == 0 && (offset&0x0F) == 5 {
@@ -6302,9 +6303,6 @@ func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Ban
 					stCode = 2
 				default:
 					stCode = 4
-				}
-				if ch == 1 {
-					stCode |= (uint8(viewBand) & 0x07) << 3
 				}
 				if meArmed {
 					stCode |= 0x40

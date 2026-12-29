@@ -665,4 +665,104 @@ func TestRadioSingletonDroneArmSyncAcrossFlyAndEdgeTXSim(t *testing.T) {
 	}
 }
 
+func TestRadioBFFPracticeChNames12RacebandHalf1NotInterceptedByEventInfo(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	srv := api.NewServer(eng, sim, laprf.NewServer(eng))
+	h := srv.Handler()
+
+	// Configure pilot #1 (FAERRY -> R1), #2 (MeWo -> R3), #4 (BigRamon -> R8), and #5 (Red5 -> R7, paired to red5UID) via REST API.
+	const red5UID = "80FE61C57179"
+	putJSON := func(method, path string, payload map[string]any) {
+		body, _ := json.Marshal(payload)
+		req := httptest.NewRequest(method, path, bytes.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:51000"
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code >= 300 {
+			t.Fatalf("%s %s = %d: %s", method, path, rec.Code, rec.Body.String())
+		}
+	}
+	putJSON(http.MethodPut, "/v1/pilots/1", map[string]any{"callsign": "FAERRY", "band": 1, "channel": 1, "enabled": true})
+	putJSON(http.MethodPut, "/v1/pilots/2", map[string]any{"callsign": "MeWo", "band": 1, "channel": 3, "enabled": true})
+	putJSON(http.MethodPut, "/v1/pilots/4", map[string]any{"callsign": "BigRamon", "band": 1, "channel": 8, "enabled": true})
+	putJSON(http.MethodPut, "/v1/pilots/5", map[string]any{"callsign": "Red5", "band": 1, "channel": 7, "elrsRadioUid": red5UID, "enabled": true})
+	putJSON(http.MethodPost, "/v1/practice/sessions", map[string]any{"name": "Evening Packs"})
+	for _, slot := range []int{1, 2, 4, 5} {
+		putJSON(http.MethodPost, "/v1/practice/sessions/current/pilots", map[string]any{"slotIndex": slot})
+	}
+
+	// 1. Offset 0x03 (and 0x43 with heartbeat bit) MUST still return Practice Event Info (pkt[3] == 0xFD).
+	for _, off := range []int{0x03, 0x43} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o="+itoaTest(off)+"&cid=fly-test", nil)
+		req.RemoteAddr = "127.0.0.1:51000"
+		req.Header.Set("X-SlapRF-UID", red5UID)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Body.Len() != api.RadioDirectorFrameLen {
+			t.Fatalf("offset 0x%02X: expected 54B 200 OK, got code=%d len=%d", off, rec.Code, rec.Body.Len())
+		}
+		pkt := rec.Body.Bytes()
+		if pkt[3] != 0xFD {
+			t.Fatalf("offset 0x%02X: expected Practice Event Info sub-page 0xFD, got 0x%02X", off, pkt[3])
+		}
+	}
+
+	// 2. Offset 0x93 (0x90 | (BandRaceband<<1) | half=1 -> R5..R8 12-char callsigns) MUST return 0xFC with "BigRamon" in R8!
+	req93 := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=147&cid=fly-test", nil)
+	req93.RemoteAddr = "127.0.0.1:51000"
+	req93.Header.Set("X-SlapRF-UID", red5UID)
+	rec93 := httptest.NewRecorder()
+	h.ServeHTTP(rec93, req93)
+	if rec93.Code != http.StatusOK || rec93.Body.Len() != api.RadioDirectorFrameLen {
+		t.Fatalf("offset 0x93: expected 54B 200 OK, got code=%d len=%d", rec93.Code, rec93.Body.Len())
+	}
+	pkt93 := rec93.Body.Bytes()
+	if pkt93[3] != 0xFC {
+		t.Fatalf("offset 0x93: expected ChNames12 sub-page 0xFC (not 0xFD EventInfo!), got 0x%02X", pkt93[3])
+	}
+	r8Name := strings.TrimRight(string(pkt93[6+3*12:6+4*12]), " \x00")
+	if r8Name != "BigRamon" {
+		t.Fatalf("expected full callsign %q for R8 in ChNames12 half 1, got %q", "BigRamon", r8Name)
+	}
+
+	// 3. Switching viewBand to Fatshark (band=2 -> offset 0x84 = 132) preserves R1/R3/R7/R8 and fills only non-overlapping F channels!
+	req84 := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=0x15&o=132&cid=fly-test", nil)
+	req84.RemoteAddr = "127.0.0.1:51000"
+	req84.Header.Set("X-SlapRF-UID", red5UID)
+	rec84 := httptest.NewRecorder()
+	h.ServeHTTP(rec84, req84)
+	pkt84 := rec84.Body.Bytes()
+	if ((pkt84[22] >> 3) & 0x07) != uint8(domain.BandFatshark) {
+		t.Fatalf("expected viewBand=2 (Fatshark) in pkt[22], got %d", (pkt84[22]>>3)&0x07)
+	}
+	// Slot 0 remains R1 (0x11), Slot 2 remains R3 (0x13), Slot 6 remains R7 (0x17), Slot 7 remains R8 (0x18);
+	// F1 (5740, 8 MHz from R3 5732) and F8 (5880, 0 MHz from R7 5880) are excluded!
+	if pkt84[22+0*4+1] != 0x11 || pkt84[22+2*4+1] != 0x13 || pkt84[22+6*4+1] != 0x17 || pkt84[22+7*4+1] != 0x18 {
+		t.Fatalf("expected active Raceband pilots pinned at R1/R3/R7/R8, got [0]=0x%02X [2]=0x%02X [6]=0x%02X [7]=0x%02X",
+			pkt84[23], pkt84[31], pkt84[47], pkt84[51])
+	}
+	for i := 0; i < 8; i++ {
+		bc := pkt84[22+i*4+1]
+		if bc == 0x21 || bc == 0x28 {
+			t.Fatalf("expected overlapping Fatshark channel 0x%02X to be excluded from slot %d", bc, i)
+		}
+	}
+}
+
+func itoaTest(v int) string {
+	if v == 0 {
+		return "0"
+	}
+	var buf [12]byte
+	i := len(buf)
+	for v > 0 {
+		i--
+		buf[i] = byte('0' + v%10)
+		v /= 10
+	}
+	return string(buf[i:])
+}
+
 func radReqOr(r *http.Request) *http.Request { return r }

@@ -71,9 +71,15 @@ const BAND_FREQS_MHZ: Record<number, readonly number[]> = {
   2: [5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880],
   3: [5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945],
   4: [5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725],
-  5: [5732, 5765, 5828, 5840, 5866, 5740, 0, 0],
+  5: [5658, 5695, 5760, 5800, 5880, 5917, 0, 0],
   6: [5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866],
 };
+
+export function legalBandChannels(band: number): readonly number[] {
+  if (band === 3) return [1, 2, 3, 5, 6, 7];
+  if (band === 5) return [1, 2, 3, 4, 5, 6];
+  return [1, 2, 3, 4, 5, 6, 7, 8];
+}
 
 export function formatBandCh(band: number, ch: number): string {
   if (!ch || ch <= 0) return "";
@@ -282,6 +288,88 @@ export interface PracticeChannelCell {
   meArmed: boolean;
   otherArmed: boolean;
   whoShort: string;
+}
+
+/**
+ * Mirrors Go `buildPracticeBandCells` (`internal/api/radio_bff_handlers.go`) and EdgeTX Lua `pp_color.lua`:
+ * preserves every active/occupied pilot channel across all bands in its stable slot (`ch - 1` if free,
+ * else first free slot) and populates remaining open slots only with legal channels from `viewBand`
+ * whose center frequency does not overlap (`< 19 MHz`) any active channel across any band.
+ */
+export function previewPracticeBandCells(
+  existingCells: readonly PracticeChannelCell[],
+  rawViewBand: number
+): PracticeChannelCell[] {
+  const viewBand = rawViewBand >= 1 && rawViewBand <= 6 ? rawViewBand : 1;
+  const active: PracticeChannelCell[] = [];
+  const activeFreqs: number[] = [];
+  const seen = new Set<string>();
+
+  for (const c of existingCells) {
+    if (!c || c.ch < 1 || c.ch > 8 || c.state === "open") continue;
+    const b = c.band >= 1 && c.band <= 6 ? c.band : 1;
+    const key = `${b}:${c.ch}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    active.push({ ...c, band: b });
+    const f = bandChFrequencyMhz(b, c.ch);
+    if (f > 0) activeFreqs.push(f);
+  }
+
+  const minSepMHz = 19;
+  if (active.length > 8) {
+    active.sort((a, b) => a.ch - b.ch || a.band - b.band);
+    active.length = 8;
+  }
+
+  const allCells: PracticeChannelCell[] = [...active];
+  for (const ch of legalBandChannels(viewBand)) {
+    if (allCells.length >= 8) break;
+    const cf = bandChFrequencyMhz(viewBand, ch);
+    if (!cf) continue;
+    let overlaps = false;
+    for (const af of activeFreqs) {
+      if (Math.abs(cf - af) < minSepMHz) {
+        overlaps = true;
+        break;
+      }
+    }
+    if (overlaps) continue;
+    allCells.push({
+      band: viewBand,
+      ch,
+      state: "open",
+      meArmed: false,
+      otherArmed: false,
+      whoShort: "",
+    });
+  }
+
+  allCells.sort((a, b) => a.ch - b.ch || a.band - b.band);
+  const grid: PracticeChannelCell[] = Array.from({ length: 8 }, () => ({
+    band: 0,
+    ch: 0,
+    state: "open",
+    meArmed: false,
+    otherArmed: false,
+    whoShort: "",
+  }));
+  const overflow: PracticeChannelCell[] = [];
+  for (const c of allCells) {
+    const idx = c.ch - 1;
+    if (idx >= 0 && idx < 8 && grid[idx].ch === 0) {
+      grid[idx] = c;
+    } else {
+      overflow.push(c);
+    }
+  }
+  let oi = 0;
+  for (let i = 0; i < 8 && oi < overflow.length; i++) {
+    if (grid[i].ch === 0) {
+      grid[i] = overflow[oi++];
+    }
+  }
+  return grid;
 }
 
 export interface PracPilotChannelsFrame {
@@ -875,24 +963,12 @@ export function decodeRadioFrame(pkt: Uint8Array): DecodedRadioFrame {
         };
       }
 
+      // Matches EdgeTX Lua `pp_color.lua:901` (`respBand = (d[25] >> 3) & 0x07`):
+      // `viewBandRaw` in 1..6 unambiguously marks multi-band cells (`[stCode, (band<<4)|ch, who0, who1]`),
+      // including Boscam A (0x41..0x48), IMD6 (0x51..0x56), Boscam B (0x61..0x68), and Boscam E (0x31..0x38).
       const viewBandRaw = (pkt[22] >> 3) & 0x07;
-      const viewBand = viewBandRaw >= 1 && viewBandRaw <= 6 ? viewBandRaw : 1;
-      // Detect multiBand cells (`o = 0x80 | (band<<1)`): base+1 holds `(band<<4)|ch` instead of ASCII uppercase
-      let isMultiBandLayout = false;
-      for (let i = 0; i < 8; i++) {
-        const b1 = pkt[22 + i * 4 + 1];
-        const hi = (b1 >> 4) & 0x0f;
-        const lo = b1 & 0x0f;
-        if (b1 !== 0 && hi >= 1 && hi <= 6 && lo >= 1 && lo <= 8 && b1 < 0x30) {
-          isMultiBandLayout = true;
-          break;
-        }
-        if (b1 >= 0x41) {
-          isMultiBandLayout = false;
-          break;
-        }
-      }
-      // If all cells are open (`b1 === 0`), multiBand cells carry `ch === 0` unless populated; check cell 0
+      const isMultiBandLayout = viewBandRaw >= 1 && viewBandRaw <= 6;
+      const viewBand = isMultiBandLayout ? viewBandRaw : 1;
       const cells: PracticeChannelCell[] = [];
       for (let i = 0; i < 8; i++) {
         const base = 22 + i * 4;
@@ -903,12 +979,12 @@ export function decodeRadioFrame(pkt: Uint8Array): DecodedRadioFrame {
         if (isMultiBandLayout) {
           const bc = unpackBandChByte(pkt[base + 1]);
           cells.push({
-            band: bc.ch > 0 ? bc.band : viewBand,
+            band: bc.ch > 0 ? bc.band : 0,
             ch: bc.ch,
-            state,
-            meArmed,
-            otherArmed,
-            whoShort: readFixedAscii(pkt, base + 2, base + 4),
+            state: bc.ch > 0 ? state : "open",
+            meArmed: bc.ch > 0 ? meArmed : false,
+            otherArmed: bc.ch > 0 ? otherArmed : false,
+            whoShort: bc.ch > 0 ? readFixedAscii(pkt, base + 2, base + 4) : "",
           });
         } else {
           cells.push({

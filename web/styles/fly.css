@@ -815,6 +815,11 @@ html[data-theme="light"] .fly-status-paused {
   cursor: default;
 }
 
+.fly-ch-slot-empty {
+  min-height: 82px;
+  pointer-events: none;
+}
+
 .fly-ch-card-top {
   width: 100%;
   min-height: 14px;

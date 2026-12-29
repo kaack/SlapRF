@@ -63,7 +63,9 @@ import {
   RadioUnifiedStatusFrame,
   bandChFrequencyMhz,
   formatBandCh,
+  legalBandChannels,
   packBandChByte,
+  previewPracticeBandCells,
 } from "./radio_bff_codec";
 
 export const FLY_UID_STORAGE_KEY = "slaprf.fly.uid.v1";
@@ -183,7 +185,7 @@ function formatHeatDisplayLabel(rawLabel: string, isOpenQual: boolean): string {
 function bandRangeMhz(band: number): string {
   let min = 9999;
   let max = 0;
-  for (let ch = 1; ch <= 8; ch++) {
+  for (const ch of legalBandChannels(band)) {
     const f = bandChFrequencyMhz(band, ch);
     if (f > 0) {
       if (f < min) min = f;
@@ -267,6 +269,7 @@ export class FlyApp {
   private pracEventInfo: PracPilotEventInfoFrame | null = null;
   private pracChannels: PracPilotChannelsFrame | null = null;
   private pracChOwnerNames: Record<number, string[]> = {};
+  private pracOwnerByBandCh: Record<string, string> = {};
   private pracViewBand = 1;
   private pracViewBandInitialized = false;
 
@@ -1098,10 +1101,15 @@ export class FlyApp {
       0x80 | ((b & 0x07) << 1),
       this.uidHex
     );
+    let bandCells = this.pracChannels?.viewBand === b ? this.pracChannels.cells : null;
     if (!this.consumeSpecialFrame(cf) && cf.kind === "prac_channels") {
-      this.pracChannels = cf;
+      bandCells = cf.cells;
+      if (cf.viewBand === this.pracViewBand) {
+        this.pracChannels = cf;
+      }
     }
-    const names: string[] = new Array(8).fill("");
+    const prevNames = this.pracChOwnerNames[b] || [];
+    const names: string[] = Array.from({ length: 8 }, (_, idx) => prevNames[idx] || "");
     for (const half of [0, 1] as const) {
       const nf = await this.client.pollPage(
         RADIO_PAGE_PRAC_PILOT_MAIN,
@@ -1111,6 +1119,19 @@ export class FlyApp {
       if (!this.consumeSpecialFrame(nf) && nf.kind === "prac_ch_names12") {
         for (let i = 0; i < 4; i++) {
           names[half * 4 + i] = nf.names[i] || "";
+        }
+      }
+    }
+    if (bandCells) {
+      for (let i = 0; i < 8; i++) {
+        const c = bandCells[i];
+        if (!c || c.ch <= 0 || c.state === "open") {
+          names[i] = "";
+          continue;
+        }
+        const cb = c.band >= 1 && c.band <= 6 ? c.band : b;
+        if (names[i]) {
+          this.pracOwnerByBandCh[`${cb}:${c.ch}`] = names[i];
         }
       }
     }
@@ -4095,12 +4116,15 @@ export class FlyApp {
   }
 
   private renderPracticeChannelsTab(): string {
-    // Mirrors EdgeTX Lua `pp_color.lua` `tab == 2` (`Channels`):
-    // Band switcher + 8-card hero grid (`R1..R8`) with big channel code & occupant/status subtitle!
+    // Mirrors EdgeTX Lua `pp_color.lua` `tab == 2` (`Channels`) & Go `buildPracticeBandCells`:
+    // Keeps every active pilot pinned to their actual band/channel across ALL bands without moving them,
+    // and fills remaining open slots only with non-overlapping (>= 19 MHz separation) channels in `viewBand`.
     const b = this.pracViewBand;
-    const ownerNames = this.pracChOwnerNames[b] || [];
-    const cells =
-      this.pracChannels && this.pracChannels.viewBand === b ? this.pracChannels.cells : [];
+    const isExactBand = Boolean(this.pracChannels && this.pracChannels.viewBand === b);
+    const cells = isExactBand
+      ? this.pracChannels!.cells
+      : previewPracticeBandCells(this.pracChannels?.cells ?? [], b);
+    const ownerNames = isExactBand ? this.pracChOwnerNames[b] || [] : [];
 
     const bandTabsHtml = [1, 2, 3, 4, 5, 6]
       .map(
@@ -4114,79 +4138,77 @@ export class FlyApp {
       )
       .join("");
 
-    const cardsHtml = [1, 2, 3, 4, 5, 6, 7, 8]
-      .map((ch) => {
-        const mhz = bandChFrequencyMhz(b, ch);
-        const code = `${BAND_LETTERS[b]}${ch}`;
-        if (!mhz) {
-          return `
-            <div class="fly-ch-card is-disabled" aria-disabled="true">
-              <div class="fly-ch-card-top">
-                <span class="fly-ch-card-led"></span>
-                <span class="fly-ch-card-mhz mono">--</span>
-              </div>
-              <div class="fly-ch-card-code mono">${esc(code)}</div>
-              <div class="fly-ch-card-sub">--</div>
-            </div>
-          `;
-        }
-        const cell = cells[ch - 1];
-        const state = cell?.state ?? "open";
-        const owner = ownerNames[ch - 1] || cell?.whoShort || "";
-        const packed = packBandChByte(b, ch);
+    const cardsHtml = Array.from({ length: 8 }, (_, idx) => {
+      const cell = cells[idx];
+      if (!cell || cell.ch <= 0) {
+        return `<div class="fly-ch-slot-empty" aria-hidden="true" data-testid="fly-ch-slot-empty-${idx + 1}"></div>`;
+      }
+      const cBand = cell.band >= 1 && cell.band <= 6 ? cell.band : b;
+      const cCh = cell.ch;
+      const mhz = bandChFrequencyMhz(cBand, cCh);
+      const code = `${BAND_LETTERS[cBand] || "R"}${cCh}`;
+      if (!mhz) {
+        return `<div class="fly-ch-slot-empty" aria-hidden="true" data-testid="fly-ch-slot-empty-${idx + 1}"></div>`;
+      }
+      const state = cell.state ?? "open";
+      const owner =
+        ownerNames[idx] ||
+        (state !== "open" ? this.pracOwnerByBandCh[`${cBand}:${cCh}`] || "" : "") ||
+        cell.whoShort ||
+        "";
+      const packed = packBandChByte(cBand, cCh);
 
-        let cardCls = "is-open";
-        let subText = "--";
-        let actionKind = "claim";
-        let liveDotHtml = "";
+      let cardCls = "is-open";
+      let subText = "--";
+      let actionKind = "claim";
+      let liveDotHtml = "";
 
-        if (cell?.otherArmed) {
-          cardCls = "is-in-air";
-          subText = owner || tx("In air");
-          actionKind = state === "mine" || state === "shared_mine" ? "release" : "share";
-          liveDotHtml = `<span class="dot is-live" style="--c:var(--warn)"></span>`;
-        } else if (state === "mine") {
-          cardCls = "is-mine";
-          subText = cell?.meArmed ? tx("Flying") : tx("Release");
-          actionKind = "release";
-          liveDotHtml = `<span class="dot is-live" style="--c:var(--good)"></span>`;
-        } else if (state === "shared_mine") {
-          cardCls = "is-mine";
-          subText = cell?.meArmed
-            ? tx("Flying")
-            : owner
-              ? `+ ${owner}`
-              : tx("Shared");
-          actionKind = "release";
-          liveDotHtml = `<span class="dot is-live" style="--c:var(--good)"></span>`;
-        } else if (state === "taken" || state === "crowded") {
-          cardCls = "is-occupied";
-          subText = owner || tx("In use");
-          actionKind = "share";
-        }
+      if (cell.otherArmed) {
+        cardCls = "is-in-air";
+        subText = owner || tx("In air");
+        actionKind = state === "mine" || state === "shared_mine" ? "release" : "share";
+        liveDotHtml = `<span class="dot is-live" style="--c:var(--warn)"></span>`;
+      } else if (state === "mine") {
+        cardCls = "is-mine";
+        subText = cell.meArmed ? tx("Flying") : tx("Release");
+        actionKind = "release";
+        liveDotHtml = `<span class="dot is-live" style="--c:var(--good)"></span>`;
+      } else if (state === "shared_mine") {
+        cardCls = "is-mine";
+        subText = cell.meArmed
+          ? tx("Flying")
+          : owner
+            ? `+ ${owner}`
+            : tx("Shared");
+        actionKind = "release";
+        liveDotHtml = `<span class="dot is-live" style="--c:var(--good)"></span>`;
+      } else if (state === "taken" || state === "crowded") {
+        cardCls = "is-occupied";
+        subText = owner || tx("In use");
+        actionKind = "share";
+      }
 
-        return `
-          <button
-            type="button"
-            class="fly-ch-card ${cardCls}"
-            data-fly-claim-bandch="${packed}"
-            data-ch-action="${actionKind}"
-            data-ch-label="${esc(code)}"
-            data-ch-owner="${esc(owner)}"
-            data-testid="fly-pick-ch-${esc(code)}"
-          >
-            <div class="fly-ch-card-top">
-              <span class="fly-ch-card-led">${liveDotHtml}</span>
-              <span class="fly-ch-card-mhz mono">${mhz}</span>
-            </div>
-            <div class="fly-ch-card-code mono">${esc(code)}</div>
-            <div class="fly-ch-card-sub" ${
-              owner && subText.includes(owner) ? "data-callsign" : ""
-            }>${esc(subText)}</div>
-          </button>
-        `;
-      })
-      .join("");
+      return `
+        <button
+          type="button"
+          class="fly-ch-card ${cardCls}"
+          data-fly-claim-bandch="${packed}"
+          data-ch-action="${actionKind}"
+          data-ch-label="${esc(code)}"
+          data-ch-owner="${esc(owner)}"
+          data-testid="fly-pick-ch-${esc(code)}"
+        >
+          <div class="fly-ch-card-top">
+            <span class="fly-ch-card-led">${liveDotHtml}</span>
+            <span class="fly-ch-card-mhz mono">${mhz}</span>
+          </div>
+          <div class="fly-ch-card-code mono">${esc(code)}</div>
+          <div class="fly-ch-card-sub" ${
+            owner && subText.includes(owner) ? "data-callsign" : ""
+          }>${esc(subText)}</div>
+        </button>
+      `;
+    }).join("");
 
     return `
       <section class="card fly-card" data-testid="fly-prac-channels-card">
