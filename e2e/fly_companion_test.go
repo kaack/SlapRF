@@ -726,11 +726,17 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	if err := flyFrame.Locator(`[data-testid="fly-tab-profile"]`).Click(); err != nil {
 		t.Fatalf("open Profile tab in landscape: %v", err)
 	}
-	h.WaitUntil("Profile renders card and actions side-by-side in 852x393 landscape", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("Profile keeps action buttons below the profile card in 852x393 landscape", 5*time.Second, func() (bool, error) {
 		cardBox, _ := flyFrame.Locator(`[data-testid="fly-profile-card"]`).BoundingBox()
 		btnBox, _ := flyFrame.Locator(`[data-testid="fly-checkout-btn"]`).BoundingBox()
-		return cardBox != nil && btnBox != nil && (cardBox.X+cardBox.Width) <= (btnBox.X+4), nil
+		return cardBox != nil && btnBox != nil && btnBox.Y >= (cardBox.Y+cardBox.Height-2), nil
 	})
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-profile.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
+	}); err != nil {
+		t.Fatalf("iphone 16 pro landscape profile screenshot: %v", err)
+	}
 	// Open "Not me" -> "Find existing" in iPhone 16 Pro Landscape and focus search to verify iOS landscape virtual keyboard!
 	_ = flyFrame.Locator(`[data-testid="fly-checkout-btn"]`).Click()
 	h.WaitUntil("Not me button visible on profile confirm in iPhone landscape", 5*time.Second, func() (bool, error) {
@@ -774,10 +780,17 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	if err := flyFrame.Locator(`[data-testid="fly-tab-settings"]`).Click(); err != nil {
 		t.Fatalf("open Settings tab in landscape: %v", err)
 	}
-	h.WaitUntil("Settings enables is-page-scroll class on fly-shell", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("Settings enables is-page-scroll and shows single-column setting descriptions in landscape", 5*time.Second, func() (bool, error) {
 		cls, _ := flyFrame.Locator(`[data-testid="fly-shell"]`).GetAttribute("class")
-		return strings.Contains(cls, "is-page-scroll"), nil
+		subVis, _ := flyFrame.Locator(`[data-testid="fly-settings-card"] .fly-settings-sub`).First().IsVisible()
+		return strings.Contains(cls, "is-page-scroll") && subVis, nil
 	})
+	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
+		Path:     playwright.String(fmt.Sprintf("%s/link-sim-iphone-16-pro-landscape-settings.png", h.TestDir)),
+		FullPage: playwright.Bool(true),
+	}); err != nil {
+		t.Fatalf("iphone 16 pro landscape settings screenshot: %v", err)
+	}
 	_ = flyFrame.Locator(`[data-testid="fly-tab-practice"]`).Click()
 
 	// Switch back to Portrait and test iPad Air (`ipad_air`) in Light theme!

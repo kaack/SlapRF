@@ -5992,12 +5992,17 @@ export class FlyApp {
       .join("");
 
     return `
-      <section class="card card-flush fly-card" data-testid="fly-settings-card">
+      <section class="card card-flush fly-card fly-centered-panel" data-testid="fly-settings-card">
         <div class="fly-settings-list">
           <div class="fly-settings-row">
-            <label class="fly-settings-label" for="fly-audio-mode-select">${esc(
-              tx("Lap audio")
-            )}</label>
+            <div class="fly-settings-copy">
+              <label class="fly-settings-label" for="fly-audio-mode-select">${esc(
+                tx("Lap audio")
+              )}</label>
+              <div class="fly-settings-sub">${esc(
+                tx("Gate-crossing beeps, spoken lap times, and heat alerts")
+              )}</div>
+            </div>
             <div class="fly-settings-control">
               <select
                 id="fly-audio-mode-select"
@@ -6019,9 +6024,14 @@ export class FlyApp {
           </div>
 
           <div class="fly-settings-row">
-            <label class="fly-settings-label" for="fly-voice-select">${esc(
-              tx("Announcer voice")
-            )}</label>
+            <div class="fly-settings-copy">
+              <label class="fly-settings-label" for="fly-voice-select">${esc(
+                tx("Announcer voice")
+              )}</label>
+              <div class="fly-settings-sub">${esc(
+                tx("Phonon neural or device voice")
+              )}</div>
+            </div>
             <div class="fly-settings-control">
               <select
                 id="fly-voice-select"
@@ -6036,14 +6046,24 @@ export class FlyApp {
           </div>
 
           <div class="fly-settings-row">
-            <span class="fly-settings-label">${esc(tx("Language"))}</span>
+            <div class="fly-settings-copy">
+              <span class="fly-settings-label">${esc(tx("Language"))}</span>
+              <div class="fly-settings-sub">${esc(
+                tx("Display and voice callout language")
+              )}</div>
+            </div>
             <div class="fly-settings-control">
               ${renderCompactLanguagePillHtml("fly-settings-locale")}
             </div>
           </div>
 
           <div class="fly-settings-row">
-            <span class="fly-settings-label">${esc(tx("Theme"))}</span>
+            <div class="fly-settings-copy">
+              <span class="fly-settings-label">${esc(tx("Theme"))}</span>
+              <div class="fly-settings-sub">${esc(
+                tx("Dark or outdoor daylight contrast")
+              )}</div>
+            </div>
             <div class="fly-settings-control">
               <div class="sidebar-theme-toggler" role="group" aria-label="${esc(tx("Theme"))}">
                 <button
