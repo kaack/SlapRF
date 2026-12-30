@@ -26,16 +26,15 @@ By default, SlapRF runs in **Open Mode** for self-service practice nights and ca
 3. If SlapRF already has a profile linked to your binding phrase, tap **Sign in as `<Callsign>`**.
 4. If this is your first visit, select **Find existing** to choose your callsign from the roster, or **Create profile** to add a new pilot profile, then confirm **Sign in as `<Callsign>`**.
 
-### Managing Your Paired Profile
+### Managing Your Profile
 
-Once paired in Open Mode, you can manage which pilot is active on your radio or phone:
+Once signed in, you can leave a session or switch to a different pilot profile from your radio or phone:
 
-- **Not me** (on the `Sign in as <Callsign>` confirmation card): Lets you select or pair a different pilot profile on that device.
-- **Switch** (in the **Profile** tab): Checks you out of the active practice or race while keeping your binding phrase paired to your pilot profile for next time.
-- **Unpair** (in the **Profile** tab): Checks you out, releases your practice video channel, and removes your binding phrase from that pilot profile in SlapRF. Use **Unpair** if you paired to the wrong callsign or lent your radio to another pilot.
+- **Sign out** (in the **Profile** tab): Checks you out of the active practice or race while keeping your binding phrase paired to your pilot profile for next time.
+- **Not me** (on the **Sign in as `<Callsign>`** screen): Opens the pilot roster so you can pick or create a different pilot profile. Confirming **Sign in as `<Callsign>`** for the new profile pairs your binding phrase to that profile and disconnects it from the previous one.
 
 > [!IMPORTANT]
-> If you already have heats in an active race, tapping **Switch** or **Unpair** asks for confirmation first. Leaving an ongoing race forfeits your remaining heats and marks you **Did Not Complete (`DNC`)**.
+> If you already have heats in an active race, tapping **Sign out** asks for confirmation first. Leaving an ongoing race forfeits your remaining heats and marks you **Did Not Complete (`DNC`)**.
 
 ## Joining an Active Event
 

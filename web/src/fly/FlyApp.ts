@@ -432,6 +432,7 @@ export class FlyApp {
   private standingsMyRank = 0;
 
   private profileFrame: PilotProfileFrame | null = null;
+  private stagedClaimPilot: { slotIndex: number; callsign: string } | null = null;
   private activeNotice: RadioAdminNoticeFrame | null = null;
   private lastHandledNoticeSeq = 0;
 
@@ -735,6 +736,9 @@ export class FlyApp {
 
   private applyRouteEntry(entry: FlyRouteEntry, triggerPoll = true): void {
     this.closeMoreDrawer(true);
+    if (entry.screen === "uid_entry") {
+      this.stagedClaimPilot = null;
+    }
     this.screen = entry.screen;
     if (entry.screen === "app" && entry.tab) {
       if (this.opMode === "practice") {
@@ -2513,11 +2517,33 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-confirm-profile]")) {
+        const staged = this.stagedClaimPilot;
+        const curSlot = this.uidBound ? this.unifiedStatus?.mySlot || 0 : 0;
+        if (staged && staged.slotIndex > 0 && staged.slotIndex !== curSlot) {
+          const roleArg = (this.opMode === "race" ? 3 : 2) | 0x10;
+          void (async () => {
+            const ok = await this.runCommand(
+              RADIO_PAGE_PILOT_CLAIM_UID,
+              0x80,
+              RADIO_CMD_PILOT_CLAIM_SLOT,
+              staged.slotIndex,
+              roleArg,
+              this.phraseInput.trim()
+            );
+            if (ok) {
+              this.stagedClaimPilot = null;
+              this.pushRoute("event_confirm", "", true);
+            }
+          })();
+          return;
+        }
+        this.stagedClaimPilot = null;
         this.pushRoute("event_confirm", "", true);
         return;
       }
 
       if (target.closest("[data-fly-not-me]")) {
+        this.stagedClaimPilot = null;
         if (this.isSelfClaimLocked()) {
           this.writeStoredUid("");
           this.writeStoredPhrase("");
@@ -2585,6 +2611,7 @@ export class FlyApp {
         const performCheckout = async () => {
           const roleArg = this.opMode === "race" ? 3 : 2;
           this.writeStoredLastTarget("");
+          this.stagedClaimPilot = null;
           await this.runCommand(
             RADIO_PAGE_DIR_SESSIONS,
             0x80,
@@ -2602,20 +2629,16 @@ export class FlyApp {
             return;
           }
           // Matches EdgeTX Lua `pp_color.lua` / `ldr_color.lua` (`BACK_TO_PROFILE`):
-          // returns directly to Step 2 (`Continue as OneEye | Not me`) with bottom ribbon hidden!
+          // returns directly to Step 2 (`Sign in as OneEye | Not me`) with bottom ribbon hidden!
           this.goBackToScreen("profile_confirm", true);
         };
         if (this.opMode === "race" && this.profileFrame?.checkoutMarksDnc) {
           openConfirmModal({
-            title: authOn ? tx("Forfeit & sign out?") : tx("Forfeit & switch?"),
+            title: tx("Forfeit & sign out?"),
             messageHtml: `<p>${esc(
-              authOn
-                ? tx(
-                    "You have heats in this ongoing race. Signing out forfeits remaining heats and marks you Did Not Complete (DNC)."
-                  )
-                : tx(
-                    "You have heats in this ongoing race. Switching pilots forfeits remaining heats and marks you Did Not Complete (DNC)."
-                  )
+              tx(
+                "You have heats in this ongoing race. Signing out forfeits remaining heats and marks you Did Not Complete (DNC)."
+              )
             )}</p>`,
             confirmLabel: tx("Forfeit (DNC)"),
             cancelLabel: tx("Cancel"),
@@ -2627,70 +2650,13 @@ export class FlyApp {
         return;
       }
 
-      if (target.closest("[data-fly-unpair-uid]")) {
-        if (this.isAuthEnabled()) return;
-        const performUnpair = async () => {
-          const roleArg = this.opMode === "race" ? 3 : 2;
-          await this.runCommand(
-            RADIO_PAGE_DIR_SESSIONS,
-            0x80,
-            RADIO_CMD_PILOT_SIGN_OUT,
-            roleArg,
-            0
-          );
-          this.writeStoredLastTarget("");
-          this.uidBound = false;
-          this.goBackToScreen("profile_confirm", true);
-        };
-        openConfirmModal({
-          title: tx("Unpair pilot profile?"),
-          messageHtml: `<p>${esc(
-            tx(
-              "This removes your ExpressLRS UID from your pilot profile in SlapRF. You can pair again at any time."
-            )
-          )}</p>`,
-          confirmLabel: tx("Unpair"),
-          cancelLabel: tx("Cancel"),
-          onConfirm: () => {
-            if (this.opMode === "race" && this.profileFrame?.checkoutMarksDnc) {
-              openConfirmModal({
-                title: tx("Forfeit & sign out?"),
-                messageHtml: `<p>${esc(
-                  tx(
-                    "You have heats in this ongoing race. Unpairing forfeits remaining heats and marks you Did Not Complete (DNC)."
-                  )
-                )}</p>`,
-                confirmLabel: tx("Forfeit (DNC)"),
-                cancelLabel: tx("Cancel"),
-                onConfirm: performUnpair,
-              });
-              return;
-            }
-            return performUnpair();
-          },
-        });
-        return;
-      }
-
-      const claimBtn = target.closest<HTMLButtonElement>("[data-fly-claim-slot]");
-      if (claimBtn) {
-        const slot = Number(claimBtn.dataset.flyClaimSlot) || 0;
+      const stageBtn = target.closest<HTMLElement>("[data-fly-stage-slot]");
+      if (stageBtn) {
+        const slot = Number(stageBtn.dataset.flyStageSlot) || 0;
+        const callsign = (stageBtn.dataset.flyStageCallsign || "").trim() || `Pilot ${slot}`;
         if (slot > 0) {
-          const roleArg = this.opMode === "race" ? 3 : 2;
-          void (async () => {
-            const ok = await this.runCommand(
-              RADIO_PAGE_PILOT_CLAIM_UID,
-              0x80,
-              RADIO_CMD_PILOT_CLAIM_SLOT,
-              slot,
-              roleArg,
-              this.phraseInput.trim()
-            );
-            if (ok) {
-              // Matches EdgeTX Lua `boot_color.lua:1408`: return to Step 2 confirmation (`Continue as ... | Not me`)!
-              this.goBackToScreen("profile_confirm", true);
-            }
-          })();
+          this.stagedClaimPilot = { slotIndex: slot, callsign };
+          this.goBackToScreen("profile_confirm", false);
         }
         return;
       }
@@ -4110,7 +4076,7 @@ export class FlyApp {
         screenKey = "disabled";
         nextBodyHtml = this.renderDisabledScreen();
       } else if (this.screen !== "app") {
-        screenKey = `wizard:${this.screen}:${Boolean(this.unifiedStatus)}:${this.uidBound}:${this.phraseRevealed}:${this.isAuthEnabled()}:${this.isSelfClaimLocked()}`;
+        screenKey = `wizard:${this.screen}:${Boolean(this.unifiedStatus)}:${this.uidBound}:${this.stagedClaimPilot ? `${this.stagedClaimPilot.slotIndex}:${this.stagedClaimPilot.callsign}` : ""}:${this.phraseRevealed}:${this.isAuthEnabled()}:${this.isSelfClaimLocked()}`;
         nextBodyHtml = this.renderOnboardingScreen();
       } else if (tab === "about") {
         screenKey = `about:${this.activeLicense}:${this.backendVersion}`;
@@ -4642,15 +4608,21 @@ export class FlyApp {
 
     const authOn = this.isAuthEnabled();
     const selfClaimLocked = this.isSelfClaimLocked();
-    const callsign =
+    const staged = !selfClaimLocked ? this.stagedClaimPilot : null;
+    const serverCallsign =
       this.unifiedStatus.myCallsign ||
       this.pracMyLaps?.fullCallsign ||
       this.raceMain?.myCallsign ||
       "";
-    const mySlot = this.unifiedStatus.mySlot || 1;
-    const stripeColor = this.unifiedStatus.myColorHex || pilotSlotColor(mySlot);
+    const callsign = staged ? staged.callsign : serverCallsign;
+    const mySlot = staged ? staged.slotIndex : this.unifiedStatus.mySlot || 1;
+    const stripeColor = staged
+      ? pilotSlotColor(mySlot)
+      : this.unifiedStatus.myColorHex || pilotSlotColor(mySlot);
 
-    if (this.uidBound && callsign) {
+    if (staged || (this.uidBound && callsign)) {
+      const isStagedNew =
+        Boolean(staged) && (!this.uidBound || staged!.slotIndex !== this.unifiedStatus.mySlot);
       return `
         <div class="fly-panel-pair">
           <section
@@ -4661,7 +4633,11 @@ export class FlyApp {
             <div class="fly-card-body">
               <div class="fly-hero-kicker-row">
                 <span class="fly-hero-kicker">${esc(
-                  authOn ? tx("Signed in · Welcome back") : tx("Profile paired · Welcome back")
+                  isStagedNew
+                    ? tx("Selected profile")
+                    : authOn
+                      ? tx("Signed in · Welcome back")
+                      : tx("Profile paired · Welcome back")
                 )}</span>
               </div>
               <div class="fly-onboard-heading" data-callsign>${esc(callsign)}</div>
@@ -4782,18 +4758,23 @@ export class FlyApp {
   }
 
   private renderPickPilotScreen(): string {
-    // Mirrors EdgeTX Lua `boot_color.lua:1335-1428` (`Find existing pilot` subpage)
+    // Mirrors EdgeTX Lua `boot_color.lua:1308-1333` (`Find existing pilot` subpage — full-row tap)
     const renderClaimRow = (r: ClaimPilotRow): string => {
       const chTag = formatBandCh(r.band, r.ch);
+      const cs = r.callsign || `Pilot ${r.slotIndex}`;
       return `
-        <div class="fly-list-row" data-testid="fly-claim-row-${r.slotIndex}">
+        <button
+          type="button"
+          class="fly-list-row fly-list-row-btn"
+          data-fly-stage-slot="${r.slotIndex}"
+          data-fly-stage-callsign="${esc(cs)}"
+          data-testid="fly-claim-row-${r.slotIndex}"
+        >
           <div class="fly-row-main">
             <span class="fly-pilot-color-dot" style="background:${esc(
               pilotSlotColor(r.slotIndex)
             )}"></span>
-            <span class="fly-row-title" data-callsign>${esc(
-              r.callsign || `Pilot ${r.slotIndex}`
-            )}</span>
+            <span class="fly-row-title" data-callsign>${esc(cs)}</span>
             <span class="fly-row-meta">
               ${chTag ? `<span class="badge mono">${esc(chTag)}</span>` : ""}
               ${
@@ -4807,13 +4788,8 @@ export class FlyApp {
               }
             </span>
           </div>
-          <button
-            type="button"
-            class="btn btn-sm"
-            data-fly-claim-slot="${r.slotIndex}"
-            data-testid="fly-claim-btn-${r.slotIndex}"
-          >${esc(tx("Pair"))}</button>
-        </div>
+          <span class="fly-row-chevron" aria-hidden="true">${icons.chevronRight(15)}</span>
+        </button>
       `;
     };
 
@@ -6320,22 +6296,9 @@ export class FlyApp {
             data-fly-checkout-event
             data-testid="fly-checkout-btn"
           >
-            ${authOn ? icons.signOut(15) : icons.swap(15)}
-            <span>${esc(authOn ? tx("Sign out") : tx("Switch"))}</span>
+            ${icons.signOut(15)}
+            <span>${esc(tx("Sign out"))}</span>
           </button>
-          ${
-            authOn
-              ? ""
-              : `<button
-                  type="button"
-                  class="btn fly-lua-btn"
-                  data-fly-unpair-uid
-                  data-testid="fly-unpair-btn"
-                >
-                  ${icons.unlink(15)}
-                  <span>${esc(tx("Unpair"))}</span>
-                </button>`
-          }
         </div>
       </div>
     `;

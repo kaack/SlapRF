@@ -26,16 +26,15 @@ Standardmäßig läuft SlapRF im **offenen Modus** für Trainingsabende mit Selb
 3. Ist in SlapRF bereits ein Profil mit deiner Bindephrase verknüpft, tippe auf **Anmelden als `<Callsign>`**.
 4. Bist du zum ersten Mal dabei, wähle **Vorhandenes**, um dein Callsign aus der Teilnehmerliste zu wählen, oder **Profil erstellen**, um ein neues Pilotenprofil anzulegen, und bestätige mit **Anmelden als `<Callsign>`**.
 
-### Gekoppeltes Profil verwalten
+### Dein Profil verwalten
 
-Sobald dein Gerät im offenen Modus gekoppelt ist, kannst du steuern, welcher Pilot auf deiner Fernsteuerung oder deinem Handy aktiv ist:
+Nach der Anmeldung kannst du auf deiner Fernsteuerung oder deinem Handy eine Session verlassen oder zu einem anderen Pilotenprofil wechseln:
 
-- **Nicht ich** (auf der Bestätigungskarte `Anmelden als <Callsign>`): Lässt dich auf diesem Gerät ein anderes Pilotenprofil auswählen oder koppeln.
-- **Wechseln** (im Tab **Profil**): Meldet dich aus dem aktiven Training oder Rennen ab, behält deine Bindephrase aber für das nächste Mal mit deinem Pilotenprofil gekoppelt.
-- **Entkoppeln** (im Tab **Profil**): Meldet dich ab, gibt deinen Trainings-Videokanal frei und entfernt deine Bindephrase aus diesem Pilotenprofil in SlapRF. Nutze **Entkoppeln**, wenn du das falsche Callsign gekoppelt oder deine Fernsteuerung an einen anderen Piloten verliehen hast.
+- **Abmelden** (im Tab **Profil**): Meldet dich aus dem aktiven Training oder Rennen ab und behält deine Bindephrase für das nächste Mal mit deinem Pilotenprofil gekoppelt.
+- **Nicht ich** (auf dem Bildschirm **Anmelden als `<Callsign>`**): Öffnet die Teilnehmerliste, damit du ein anderes Pilotenprofil auswählen oder erstellen kannst. Bestätigst du **Anmelden als `<Callsign>`** für das neue Profil, koppelt SlapRF deine Bindephrase mit diesem Profil und trennt sie vom vorherigen.
 
 > [!IMPORTANT]
-> Wenn du bereits Läufe in einem aktiven Rennen hast, fragen **Wechseln** und **Entkoppeln** zuerst nach einer Bestätigung. Verlässt du ein laufendes Rennen, gibst du deine verbleibenden Läufe auf und wirst als **Did Not Complete (`DNC`)** gewertet.
+> Wenn du bereits Läufe in einem aktiven Rennen hast, fragt **Abmelden** zuerst nach einer Bestätigung. Verlässt du ein laufendes Rennen, gibst du deine verbleibenden Läufe auf und wirst als **Did Not Complete (`DNC`)** gewertet.
 
 ## Einem aktiven Event beitreten
 

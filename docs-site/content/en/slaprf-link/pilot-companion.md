@@ -46,5 +46,5 @@ To use **Sync VTX** from Mobile Link:
 {{< cards cols="2" >}}
   {{< card link="../mobile-link-guide" title="Using Mobile Link" icon="cursor-click" subtitle="Sign in from a phone and walk through every Practice and Race screen." >}}
   {{< card link="../pilot-link-settings" title="Settings & Pilot Link" icon="adjustments" subtitle="Turn on Mobile Link and show the QR code from the Pilot Link config page." >}}
-  {{< card link="../authentication-and-pairing" title="Pilot Identity & Pairing" icon="lock-closed" subtitle="How binding-phrase pairing, Switch, and Unpair work." >}}
+  {{< card link="../authentication-and-pairing" title="Pilot Identity & Pairing" icon="lock-closed" subtitle="How binding-phrase pairing, Sign in, Not me, and Sign out work." >}}
 {{< /cards >}}

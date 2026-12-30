@@ -15,7 +15,7 @@ for i = 1, 8 do
 end
 for i = 1, 16 do SO[#SO + 1] = sfmt("L%02d", i) end
 
-local tab, fI, lP, uC, swEd, nP = 4, 1, 0, false, nil, nil
+local tab, fI, lP, swEd, nP = 4, 1, 0, nil, nil
 local bA, bN = {}, 0
 local function addB(a) bN = bN + 1; bA[bN] = a; return fI == bN end
 
@@ -100,10 +100,8 @@ local function poll(rd, now)
 end
 
 local function exA(a)
-  if a == "out" then M.toast(S.authOn and "Signed Out" or "Switched", 120); nP = "BACK_TO_PROFILE"
-  elseif a == "unp_ask" then uC, fI = true, 1
-  elseif a == "unp_yes" then uC, S.mySlot, S.myName = false, 0, ""; M.send(0x41, 1, 0, "Unpaired Radio", nil, false, true); nP = "BACK_TO_PROFILE"
-  elseif a == "cancel" then uC, S.err, fI = false, nil, 1
+  if a == "out" then M.toast("Signed Out", 120); nP = "BACK_TO_PROFILE"
+  elseif a == "cancel" then S.err, fI = nil, 1
   elseif a == "menu" then
     if swEd and swEd.w == "menu" then
       S.mList, swEd = swEd.v == "LIST", nil
@@ -155,13 +153,13 @@ end
 
 local function drawUI(rd, now)
   bN = 0; lcd.clear()
-  local ov, sf = (uC or S.err ~= nil), fI; if ov then fI = 0 end
+  local ov, sf = (S.err ~= nil), fI; if ov then fI = 0 end
   if tab == 4 then
     M.hdr(now, "PROFILE", (S.hasElrs or (S.mySlot > 0 and S.myName ~= "")) and "PAIRED" or "UNPAIRED")
     lcd.drawText(2, 12, M.clip(S.myName ~= "" and S.myName or "Director", 14), BOLD)
     lcd.drawText(LW - 2, 13, (S.myCh and S.myCh ~= "" and S.myCh ~= "PIT") and S.myCh or "--", SML + RGT)
     lcd.drawText(2, 25, "ELRS UID", SML); lcd.drawText(2, 34, (S.elrsUid and S.elrsUid ~= "") and S.elrsUid or "Auto-bound on claim", SML)
-    M.softkeys(addB, S.authOn and "SIGN OUT" or "SWITCH", "out", not S.authOn and "UNPAIR", "unp_ask")
+    M.softkeys(addB, "SIGN OUT", "out")
   elseif tab == 10 then
     M.hdr(now, "SETTINGS", swEd and (swEd.w == "menu" and "ROLL/ENT" or "FLIP SW") or "PREFS")
     local x, y = lSw()
@@ -189,11 +187,10 @@ local function drawUI(rd, now)
     end
   else drawSt(rd, now) end
   if ov then fI = sf end
-  if uC or S.err then
-    bN = 0; M.frame(4, 11, LW - 10, 39, uC and "UNPAIR RADIO?" or S.err.title)
-    lcd.drawText(8, 22, uC and "Remove bind from" or M.clip(S.err.msg, 19), SML)
-    if uC then lcd.drawText(8, 31, "SlapRF profile?", SML); M.softkeys(addB, "CANCEL", "cancel", "UNPAIR", "unp_yes")
-    else M.softkeys(addB, "OK", "cancel") end
+  if S.err then
+    bN = 0; M.frame(4, 11, LW - 10, 39, S.err.title)
+    lcd.drawText(8, 22, M.clip(S.err.msg, 19), SML)
+    M.softkeys(addB, "OK", "cancel")
   end
 end
 
@@ -201,14 +198,14 @@ return {
   init = function(opts)
     local rd = S.rd or {}; S.rd = rd
     rd.statSc, rd.statTot, rd.statCnt, rd.stats, rd.sNm = rd.statSc or 0, rd.statTot or 0, rd.statCnt or 0, rd.stats or {}, rd.sNm or {}
-    tab, fI, lP, uC, swEd, nP = (opts and opts.tab) or 4, 1, 0, false, nil, nil
+    tab, fI, lP, swEd, nP = (opts and opts.tab) or 4, 1, 0, nil, nil
   end,
   run = function(ev)
     if ev == nil then return 2 end
     local rd, now = S.rd, getTime(); rd.sNm = rd.sNm or {}; rd.stats = rd.stats or {}
     poll(rd, now)
     if tab == 10 and swEd then pCp() end
-    if uC or S.err then
+    if S.err then
       if ev == EEX then exA("cancel")
       elseif ev == ENX and fI < bN then fI = fI + 1
       elseif ev == EPR and fI > 1 then fI = fI - 1

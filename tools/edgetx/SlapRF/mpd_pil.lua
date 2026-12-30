@@ -10,7 +10,7 @@ local function ensurePD()
   return pd
 end
 
-local tab, focusIdx, lastPoll, modal, unpairConf, mEd, nextPg, buttons = 3, 1, 0, nil, false, nil, nil, {}
+local tab, focusIdx, lastPoll, modal, mEd, nextPg, buttons = 3, 1, 0, nil, nil, nil, {}
 
 local function addBtn(fn, meta)
   local idx = #buttons + 1; local b = meta or {}; b.action = fn; buttons[idx] = b; return focusIdx == idx
@@ -65,7 +65,7 @@ end
 
 local function drawUI(pd, now)
   buttons = {}; lcd.clear()
-  local ov = S.err ~= nil or unpairConf or modal ~= nil; local sf = focusIdx; if ov then focusIdx = 0 end
+  local ov = S.err ~= nil or modal ~= nil; local sf = focusIdx; if ov then focusIdx = 0 end
   if tab == 3 then
     M.hdr(now, "PILOTS", pd.rActOnly and "IN" or "ALL")
     local fLbl = pd.rFlt ~= "" and ("Filter: " .. M.clip(pd.rFlt, 12)) or (pd.rActOnly and "Filter: Checked In" or "Filter: All Pilots")
@@ -109,29 +109,21 @@ local function drawUI(pd, now)
     M.hdr(now, "PROFILE", (S.hasElrs or S.mySlot > 0) and "PAIRED" or "UNPAIRED")
     lcd.drawText(2, 13, M.clip(S.myName ~= "" and S.myName or "Director", 14), BOLD)
     lcd.drawText(2, 26, "ELRS UID", SML); lcd.drawText(2, 35, S.elrsUid ~= "" and S.elrsUid or "Auto-bound on claim", SML)
-    M.softkeys(addBtn, S.authOn and "SIGN OUT" or "SWITCH", function() M.toast(S.authOn and "Signed Out" or "Switched", 120); nextPg = "BACK_TO_PROFILE" end,
-      not S.authOn and "UNPAIR", function() unpairConf = true; focusIdx = 1 end)
+    M.softkeys(addBtn, "SIGN OUT", function() M.toast("Signed Out", 120); nextPg = "BACK_TO_PROFILE" end)
   end
   M.drawModal(modal)
   if ov and not modal then
-    focusIdx = sf; buttons = {}
-    local mx, my, mw, mh = 4, 11, LCD_W - 10, 49; local bw = math.floor((mw - 12) / 2)
-    if unpairConf then
-      M.frame(mx, my, mw, mh, "UNPAIR RADIO?")
-      lcd.drawText(mx + 4, my + 11, "Remove bind from", SML); lcd.drawText(mx + 4, my + 20, "SlapRF profile?", SML)
-      drawBtn(mx + 4, my + 35, bw, 10, "CANCEL", function() unpairConf = false; focusIdx = 1 end)
-      drawBtn(mx + 8 + bw, my + 35, bw, 10, "UNPAIR", function() unpairConf = false; S.mySlot = 0; S.myName = ""; M.send(0x41, 1, 0, "Unpaired Radio", nil, false, true); nextPg = "BACK_TO_PROFILE" end)
-    else
-      focusIdx = 1; M.frame(mx, my, mw, mh, S.err.title)
-      lcd.drawText(mx + 4, my + 11, M.clip(S.err.msg or "", 19), SML)
-      drawBtn(mx + 4, my + 35, mw - 8, 10, "DISMISS", function() S.err = nil; focusIdx = 1 end)
-    end
+    focusIdx = 1; buttons = {}
+    local mx, my, mw, mh = 4, 11, LCD_W - 10, 49
+    M.frame(mx, my, mw, mh, S.err.title)
+    lcd.drawText(mx + 4, my + 11, M.clip(S.err.msg or "", 19), SML)
+    drawBtn(mx + 4, my + 35, mw - 8, 10, "DISMISS", function() S.err = nil; focusIdx = 1 end)
   end
 end
 
 return {
   init = function(opts)
-    local pd = ensurePD(); tab = (opts and opts.tab) or 3; focusIdx = 1; lastPoll = 0; modal = nil; unpairConf = false; mEd = nil; nextPg = nil
+    local pd = ensurePD(); tab = (opts and opts.tab) or 3; focusIdx = 1; lastPoll = 0; modal = nil; mEd = nil; nextPg = nil
     if opts and opts.filter ~= nil then pd.rFlt, pd.rCache, pd.rTot, pd.rSc, pd.rSeen = opts.filter, {}, 0, 0, false end
   end,
   run = function(ev)
@@ -139,8 +131,8 @@ return {
     local pd, now = ensurePD(), getTime()
     poll(pd, now)
     if modal then modal = M.keyModal(modal, ev)
-    elseif unpairConf or S.err then
-      if ev == EVT_VIRTUAL_EXIT then unpairConf = false; S.err = nil; focusIdx = 1
+    elseif S.err then
+      if ev == EVT_VIRTUAL_EXIT then S.err = nil; focusIdx = 1
       elseif ev == EVT_VIRTUAL_NEXT and focusIdx < #buttons then focusIdx = focusIdx + 1
       elseif ev == EVT_VIRTUAL_PREV and focusIdx > 1 then focusIdx = focusIdx - 1
       elseif ev == EVT_VIRTUAL_ENTER then local b = buttons[focusIdx > 0 and focusIdx or 1]; if b and b.action then b.action() end end

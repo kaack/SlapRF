@@ -5101,6 +5101,7 @@ fly:
   lua_not_signed_in: "Nicht angemeldet"
   lua_practice_pilot_pill: "Training"
   lua_profile_paired_welcome: "Profil gekoppelt · Willkommen"
+  lua_selected_profile: "Gewähltes Profil"
   lua_race_pilot_pill: "Rennen"
   lua_resuming_session: "Sitzung fortsetzen"
   lua_sign_in_to_slaprf: "Bei SlapRF anmelden"

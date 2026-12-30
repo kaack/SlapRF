@@ -5070,6 +5070,7 @@ export const EN_MESSAGES = {
   "fly.lua_not_signed_in": "Not signed in",
   "fly.lua_practice_pilot_pill": "Practice pilot",
   "fly.lua_profile_paired_welcome": "Profile paired · Welcome back",
+  "fly.lua_selected_profile": "Selected profile",
   "fly.lua_race_pilot_pill": "Race pilot",
   "fly.lua_resuming_session": "Resuming session",
   "fly.lua_sign_in_to_slaprf": "Sign in to SlapRF",

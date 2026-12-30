@@ -26,16 +26,15 @@ Por defecto, SlapRF funciona en **Modo abierto** para noches de práctica autón
 3. Si SlapRF ya tiene un perfil asociado a tu frase de vinculación, toca **Acceder como `<Indicativo>`**.
 4. Si es tu primera visita, selecciona **Buscar existente** para elegir tu indicativo en la lista, o **Crear perfil** para añadir un perfil de piloto nuevo, y luego confirma **Acceder como `<Indicativo>`**.
 
-### Gestionar tu perfil vinculado
+### Gestionar tu perfil
 
-Una vez vinculado en modo abierto, puedes gestionar qué piloto está activo en tu radio o teléfono:
+Una vez que accedas, puedes salir de una sesión o cambiar a otro perfil de piloto desde tu radio o teléfono:
 
-- **No soy yo** (en la tarjeta de confirmación `Acceder como <Indicativo>`): Te permite seleccionar o vincular otro perfil de piloto en ese dispositivo.
-- **Cambiar** (en la pestaña **Perfil**): Te retira de la práctica o carrera activa mientras mantiene tu frase de vinculación asociada a tu perfil de piloto para la próxima vez.
-- **Desvincular** (en la pestaña **Perfil**): Te retira del evento, libera tu canal de video de práctica y elimina tu frase de vinculación de ese perfil de piloto en SlapRF. Usa **Desvincular** si vinculaste el indicativo equivocado o prestaste tu radio a otro piloto.
+- **Cerrar sesión** (en la pestaña **Perfil**): Te retira de la práctica o carrera activa mientras mantiene tu frase de vinculación asociada a tu perfil de piloto para la próxima vez.
+- **No soy yo** (en la pantalla **Acceder como `<Indicativo>`**): Abre la lista de pilotos para que elijas o crees otro perfil de piloto. Confirmar **Acceder como `<Indicativo>`** en el nuevo perfil vincula tu frase de vinculación a ese perfil y la desconecta del anterior.
 
 > [!IMPORTANT]
-> Si ya tienes mangas en una carrera activa, tocar **Cambiar** o **Desvincular** pide confirmación primero. Abandonar una carrera en curso cede tus mangas restantes y te marca como **No completó (`DNC`)**.
+> Si ya tienes mangas en una carrera activa, tocar **Cerrar sesión** pide confirmación primero. Abandonar una carrera en curso cede tus mangas restantes y te marca como **No completó (`DNC`)**.
 
 ## Unirse a un evento activo
 

@@ -65,7 +65,7 @@ Beim nächsten Öffnen von Mobile Link prüft der Bildschirm **Sitzung fortsetze
 
 ## Profil und Optionen
 
-- **Profil**: Zeigt dein Callsign, deinen Videokanal und deine gekoppelte ExpressLRS-ID. Tippe auf **Wechseln**, um den Piloten zu wechseln, oder auf **Entkoppeln**, um deine Bindephrase von diesem Profil zu trennen. Bei aktivierter Authentifizierung siehst du stattdessen **Abmelden**.
+- **Profil**: Zeigt dein Callsign, deinen Videokanal und deine gekoppelte ExpressLRS-ID. Tippe auf **Abmelden**, um aus der aktiven Session auszuchecken oder das Pilotenprofil zu wechseln.
 - **Optionen**: Stelle **Runden-Audio** auf **Stimme**, **Piepton** oder **Aus** und wähle eine **Ansagestimme**. Mobile Link sagt „Ansager ein“ oder „Ansager aus“, wenn du zwischen Stimme und den anderen Audio-Modi wechselst.
 
 ## Hinweise vom Rennleiter

@@ -230,7 +230,7 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	rh.Exit("B")
 	rh.WaitForText("B", "PRACTICE PILOT")
 
-	// 6. Profile (Card 4): UNPAIR RADIO? modal focus isolation + SIGN OUT checks pilot out of practice!
+	// 6. Profile (Card 4): single full-width SIGN OUT checks pilot out of practice!
 	for i := 0; i < 6; i++ {
 		rh.WheelPrev("B")
 	}
@@ -239,21 +239,7 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 	}
 	rh.Enter("B")
 	rh.WaitForText("B", "PROFILE")
-	rh.WaitForFocusedMono("B", "SWITCH")
-	rh.WheelNext("B")
-	rh.WaitForFocusedMono("B", "UNPAIR")
-	rh.Enter("B")
-	rh.WaitForText("B", "UNPAIR RADIO?")
-	rh.WaitForFocusedMono("B", "CANCEL")
-	rh.WheelNext("B")
-	rh.WaitForFocusedMono("B", "UNPAIR")
-	rh.WheelPrev("B")
-	rh.WaitForFocusedMono("B", "CANCEL")
-	rh.Enter("B") // cancel unpair
-	rh.WaitForNoText("B", "UNPAIR RADIO?")
-
-	// Focus is back on Row 1 (SWITCH) -> press ENTER to switch out and verify practice checkout!
-	rh.WaitForFocusedMono("B", "SWITCH")
+	rh.WaitForFocusedMono("B", "SIGN OUT")
 	rh.Enter("B")
 	rh.WaitForText("B", "PILOT PROFILE")
 

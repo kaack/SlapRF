@@ -688,18 +688,6 @@ test("Mono Queue button says QUEUE UP, modals isolate background focus, and Prac
   ppm.run(EVT_VIRTUAL_EXIT); ppm.run(EVT_VIRTUAL_EXIT); settle(ppm, 5)
   ppm.run(EVT_VIRTUAL_NEXT); ppm.run(EVT_VIRTUAL_NEXT); ppm.run(EVT_VIRTUAL_NEXT)
   ppm.run(EVT_VIRTUAL_ENTER); settle(ppm, 5)
-  ppm.run(EVT_VIRTUAL_NEXT); ppm.run(EVT_VIRTUAL_ENTER)
-
-  local bgSoftkeyFills = 0
-  lcd.drawFilledRectangle = function(x, y, w, h, fl)
-    if y == 53 and h == 11 then bgSoftkeyFills = bgSoftkeyFills + 1 end
-    return origFill(x, y, w, h, fl)
-  end
-  ppm.run(EVT_VIRTUAL_NEXT); ppm.run(EVT_VIRTUAL_PREV)
-  lcd.drawFilledRectangle = origFill
-  assertEq(bgSoftkeyFills, 0, "background SIGN OUT / UNPAIR softkeys must not highlight behind UNPAIR RADIO? modal")
-
-  ppm.run(EVT_VIRTUAL_EXIT)
   txLog = {}
   ppm.run(EVT_VIRTUAL_ENTER)
   local sawMonoOut = false
@@ -2347,9 +2335,9 @@ test("Director Event Confirmation (single OPEN ONLY button + proportional single
     local sigBack = settle(sigSpec, 2)
     assertNotContains(sigBack, "No server heartbeat", "Signals offline modal auto-dismisses as soon as server heartbeat resumes")
 
-    -- 4) Monochrome Profile SIGN OUT / UNPAIR vertical centering (y=52, h=12, text y=55)
+    -- 4) Monochrome Profile SIGN OUT vertical centering (y=52, h=12, text y=55)
     local rpProf = bootMono("mr_cfg", { tab = 4, mySlot = 1, myName = "OneEye" })
-    local btnBoxY, btnBoxH, signOutY, unpairY = nil, nil, nil, nil
+    local btnBoxY, btnBoxH, signOutY = nil, nil, nil
     local oF3, oR3, oT3 = lcd.drawFilledRectangle, lcd.drawRectangle, lcd.drawText
     lcd.drawFilledRectangle = function(x, y, w, h, fl)
       if y >= 50 then btnBoxY, btnBoxH = y, h end
@@ -2360,15 +2348,14 @@ test("Director Event Confirmation (single OPEN ONLY button + proportional single
       return oR3(x, y, w, h, fl)
     end
     lcd.drawText = function(x, y, s, fl)
-      if s == "SWITCH" then signOutY = y elseif s == "UNPAIR" then unpairY = y end
+      if s == "SIGN OUT" then signOutY = y end
       return oT3(x, y, s, fl)
     end
     rpProf.run(0)
     lcd.drawFilledRectangle, lcd.drawRectangle, lcd.drawText = oF3, oR3, oT3
-    assertEq(btnBoxY, 52, "mr_cfg Profile buttons start at y=52")
-    assertEq(btnBoxH, 12, "mr_cfg Profile buttons have even height h=12")
-    assertEq(signOutY, 55, "SWITCH text sits at y=55 (exact 2px top / 2px bottom inside y=52..63)")
-    assertEq(unpairY, 55, "UNPAIR text sits at y=55 (exact 2px top / 2px bottom inside y=52..63)")
+    assertEq(btnBoxY, 52, "mr_cfg Profile button starts at y=52")
+    assertEq(btnBoxH, 12, "mr_cfg Profile button has even height h=12")
+    assertEq(signOutY, 55, "SIGN OUT text sits at y=55 (exact 2px top / 2px bottom inside y=52..63)")
 
     -- 5) Taranis X9D+ wide Monochrome screen (212x64): RESUME & Wi-Fi pages stretch rows and buttons edge-to-edge!
     LCD_W, LCD_H = 212, 64
@@ -2553,11 +2540,12 @@ test("Monochrome Peek Coverflow Carousel (m_car.lua) & Settings Menu Style (CAR 
     local rpList = settle(rpApp, 4)
     assertContains(rpList, "My Race", "RP RTN in LIST mode opens classic mr_run tab 0 list")
 
-    -- 5) Authentication ON vs OFF: open mode renders SWITCH + UNPAIR / NOT ME; auth mode renders SIGN OUT without UNPAIR / NOT ME
+    -- 5) Authentication ON vs OFF: both open mode and auth mode Profile render a single SIGN OUT button without SWITCH or UNPAIR
     local mpOpen = bootMono("mp_tabs", { tab = 4, mySlot = 1, myName = "OneEye" })
     local openProfTxt = captureDrawText(function() mpOpen.run(0) end)
-    assertContains(openProfTxt, "SWITCH", "open-mode Profile renders SWITCH")
-    assertContains(openProfTxt, "UNPAIR", "open-mode Profile renders UNPAIR")
+    assertContains(openProfTxt, "SIGN OUT", "open-mode Profile renders SIGN OUT")
+    assertNotContains(openProfTxt, "SWITCH", "open-mode Profile omits SWITCH")
+    assertNotContains(openProfTxt, "UNPAIR", "open-mode Profile omits UNPAIR")
 
     local feAuth = { 0xEA, 0xCE, 0x53, 0x15, 0x18, 0xFE, 1, 1, 0x14 }
     for i = 10, 56 do feAuth[i] = 0 end

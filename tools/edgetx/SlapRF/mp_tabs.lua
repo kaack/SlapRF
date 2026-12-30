@@ -7,7 +7,7 @@ local ENX, EPR, EEN, EEX, ELG, ENP, EPP = EVT_VIRTUAL_NEXT, EVT_VIRTUAL_PREV, EV
 local mf, mn, mx, sfmt, smat = math.floor, math.min, math.max, string.format, string.match
 local band, bor, bt, rs = bit32.band, bit32.bor, bit32.btest, bit32.rshift
 
-local tab, fI, lP, chAlt, audEd, mEd, shCf, dlCf, unCf, nP = 2, 1, 0, 0, nil, nil, nil, nil, false, nil
+local tab, fI, lP, chAlt, audEd, mEd, shCf, dlCf, nP = 2, 1, 0, 0, nil, nil, nil, nil, nil
 local bAct, bLst, bPos, bLap, bCnt = {}, {}, {}, {}, 0
 
 local function addBtn(act, lst, pos, lap)
@@ -68,7 +68,7 @@ end
 
 local function onKey(pp, off, evk)
   if M.armed(pp.simFly) and not off then M.showErr(true); return end
-  if off or S.err or shCf or dlCf or unCf then
+  if off or S.err or shCf or dlCf then
     if evk == EEX then if off then nP = 1; return end; return "cancel"
     elseif evk == ENX and fI < bCnt then fI = fI + 1
     elseif evk == EPR and fI > 1 then fI = fI - 1
@@ -159,7 +159,7 @@ local function drawMain(pp, now, ov, LW)
     M.hdr(now, "PROFILE", pp.hasElrs and "PAIRED" or "UNPAIRED")
     lcd.drawText(2, 13, M.clip(S.myName, 14), BOLD); lcd.drawText(LW - 2, 14, pp.ch ~= "PIT" and pp.ch or "--", SML + RGT)
     lcd.drawText(2, 26, "ELRS UID", SML); lcd.drawText(2, 35, S.elrsUid ~= "" and S.elrsUid or "Not bound", SML)
-    M.softkeys(addBtn, S.authOn and "SIGN OUT" or "SWITCH", "out", not S.authOn and "UNPAIR", "unp_ask")
+    M.softkeys(addBtn, "SIGN OUT", "out")
   else
     M.hdr(now, "SETTINGS", (audEd or mEd) and "ROLL/ENT" or "PREFS")
     local am = audEd or pp.audio or 2
@@ -185,7 +185,7 @@ return {
       local f = io and io.open("/LOGS/slaprf_audio.txt", "r")
       if f then local r = io.read(f, 4) or ""; io.close(f); local v = tonumber(smat(r, "(%d)")); if v and v <= 2 then pp.audio = v end end
     end
-    tab, fI, lP, audEd, mEd, shCf, dlCf, unCf, nP = (opts and opts.tab) or 2, 1, 0, nil, nil, nil, nil, false, nil
+    tab, fI, lP, audEd, mEd, shCf, dlCf, nP = (opts and opts.tab) or 2, 1, 0, nil, nil, nil, nil, nil
   end,
   run = function(evk)
     if evk == nil then return 2 end
@@ -206,19 +206,17 @@ return {
         if l then M.send(0x49, l[1], l[2], (l[4] and "Restored L" or "Scratched L") .. l[3]); lP = 0 end
       end
     elseif act == "leave" then if pp.onTrack then M.send(0x47, 0, 0, "Left Track") end
-    elseif act == "out" then M.send(0x41, 2, 2, S.authOn and "Signed Out" or "Switched"); nP = "BACK_TO_PROFILE"
-    elseif act == "unp_ask" then unCf, fI = true, 1
-    elseif act == "unp_yes" then unCf = false; M.send(0x41, 2, 0, "Unpaired Radio"); nP = "BACK_TO_PROFILE"
+    elseif act == "out" then M.send(0x41, 2, 2, "Signed Out"); nP = "BACK_TO_PROFILE"
     elseif act == "aud" then audEd = pp.audio or 2
     elseif act == "menu" then mEd = S.mList and 1 or 0
     elseif act == "wifi" then nP = "OPEN_WIFI"
     elseif act == "retry" then S.offTry = not S.offTry; if S.offTry then lP = 0 end
-    elseif act == "cancel" then S.err, shCf, dlCf, unCf, fI = nil, nil, nil, false, 1
+    elseif act == "cancel" then S.err, shCf, dlCf, fI = nil, nil, nil, 1
     elseif act == "del_yes" and dlCf then local d = dlCf; dlCf, fI = nil, 1; M.send(0x4F, d[1], d[2], "Deleted L" .. d[3]); lP = 0
     elseif act == "sh_yes" and shCf then local c = shCf[1]; shCf, fI = nil, 1; M.send(0x47, 0x10 + c, 0, "Sharing R" .. c) end
     if nP then local r = nP; nP = nil; return r end
     bCnt = 0; lcd.clear()
-    local LW, ov = LCD_W, off or S.err ~= nil or shCf ~= nil or dlCf ~= nil or unCf
+    local LW, ov = LCD_W, off or S.err ~= nil or shCf ~= nil or dlCf ~= nil
     local sf = fI; if ov or S.lockMd then fI = 0 end
     drawMain(pp, now, ov or S.lockMd, LW)
     if ov then
@@ -230,7 +228,6 @@ return {
         local t, l1, l2, b1, a1, b2, a2 = S.err and S.err.title, S.err and M.clip(S.err.msg or "", 19), nil, "DISMISS", "cancel"
         if dlCf then
           t, l1, l2, b1, b2, a2 = "DELETE LAP?", M.clip(sfmt("Delete L%d (%.2f)?", dlCf[3], dlCf[6] / 100), 19), "Cannot be undone.", "CANCEL", "DELETE", "del_yes"
-        elseif unCf then t, l1, l2, b1, b2, a2 = "UNPAIR RADIO?", "Remove bind from", "SlapRF profile?", "CANCEL", "UNPAIR", "unp_yes"
         elseif shCf then t, l1, l2, b1, b2, a2 = "SHARE R" .. shCf[1] .. "?", "Share with " .. M.clip(shCf[2], 7), "Fly one at a time!", "CANCEL", "SHARE", "sh_yes"
         else fI = 1 end
         if b2 and (fI < 1 or fI > 2) then fI = 1 end

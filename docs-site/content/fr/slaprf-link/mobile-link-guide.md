@@ -65,7 +65,7 @@ Lors de votre prochaine visite dans Mobile Link, l'écran **Reprise de session**
 
 ## Profil et réglages
 
-- **Profil** : affiche votre pseudo, votre canal vidéo et votre identifiant ExpressLRS associé. Touchez **Changer** pour changer de pilote, ou **Dissocier** pour retirer votre phrase d'appairage de ce profil. Lorsque l'authentification est activée, le bouton **Déconnexion** s'affiche à la place.
+- **Profil** : affiche votre pseudo, votre canal vidéo et votre identifiant ExpressLRS associé. Touchez **Déconnexion** pour quitter la session active ou changer de profil pilote.
 - **Réglages** : réglez **Audio des tours** sur **Voix**, **Bip** ou **Désactivé**, et choisissez une **Voix de l'annonceur**. Mobile Link prononce « Annonceur actif » ou « Annonceur coupé » lorsque vous passez entre le mode vocal et les autres modes audio.
 
 ## Alertes du directeur de course

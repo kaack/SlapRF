@@ -1802,12 +1802,7 @@ function M.drawProfile(ctx)
   end
 
   if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end
-  if ctx.authOn then
-    ctx.addActionBtn(8, 180, 464, 56, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
-  else
-    ctx.addActionBtn(8, 180, 228, 56, "SWITCH", "swap", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
-    ctx.addActionBtn(244, 180, 228, 56, "UNPAIR", "unlink", C.BAD, ctx.onUnpair, "PROFILE_UNPAIR")
-  end
+  ctx.addActionBtn(8, 180, 464, 56, "SIGN OUT", "signout", C.ACCENT, ctx.onSignOut, "PROFILE_SIGNOUT")
 end
 
 -- Non-interactive full-width bottom banner replacing action buttons while CH5 is ARMED.

@@ -167,13 +167,13 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("click Find existing: %v", err)
 	}
 
-	claimBtn := phonePage.Locator(`[data-testid="fly-claim-btn-1"]`).First()
-	h.WaitUntil("pilot roster pair button visible", 6*time.Second, func() (bool, error) {
-		vis, err := claimBtn.IsVisible()
+	claimRow := phonePage.Locator(`[data-testid="fly-claim-row-1"]`).First()
+	h.WaitUntil("pilot roster row visible", 6*time.Second, func() (bool, error) {
+		vis, err := claimRow.IsVisible()
 		return vis && err == nil, nil
 	})
-	if err := claimBtn.Click(); err != nil {
-		t.Fatalf("pair slot 1: %v", err)
+	if err := claimRow.Click(); err != nil {
+		t.Fatalf("select slot 1 row: %v", err)
 	}
 
 	// Step 2a: Returns to confirmation card ("Continue as ..." | "Not me")
@@ -514,8 +514,8 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		if err := flyFrame.Locator(`[data-testid="fly-open-pick-btn"]`).Click(); err != nil {
 			t.Fatalf("click Find existing inside Pixel 9: %v", err)
 		}
-		claim1 := flyFrame.Locator(`[data-testid="fly-claim-btn-1"]`).First()
-		h.WaitUntil("claim button 1 visible in Pixel 9", 6*time.Second, func() (bool, error) {
+		claim1 := flyFrame.Locator(`[data-testid="fly-claim-row-1"]`).First()
+		h.WaitUntil("claim row 1 visible in Pixel 9", 6*time.Second, func() (bool, error) {
 			v, _ := claim1.IsVisible()
 			return v, nil
 		})

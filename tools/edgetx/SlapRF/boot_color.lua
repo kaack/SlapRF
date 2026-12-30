@@ -751,7 +751,13 @@ local function parseErrorPage(d)
   if #d < 24 then return end
   local seq = d[5] or 0
   local sev = d[6] or 2
+  local wasClaim = txRetry and (txRetry.cmd == CMD_PILOT_CLAIM or txRetry.cmd == CMD_PILOT_CREATE)
   handleAck(d[9] or 0)
+  if wasClaim and step == 3 then
+    step = 2
+    st.uidBound = false
+    focusIdx = 0
+  end
   if seq ~= 0 and seq == lastErrSeq then return end
   lastErrSeq = seq
   showErrorModal(readAscii(d, 10, 12), readAscii(d, 22, 35), sev)
@@ -1321,15 +1327,11 @@ local function drawColorUI(now)
               if picked then
                 listActive = nil
                 st.pickingPilot = false
-                st.mySlot = picked.slot
-                st.myName = picked.name
-                st.uidBound = true
-                st.evCache = {}
-                st.seen = false
+                st.stagedSlot = picked.slot
+                st.stagedName = picked.name
                 step = 2
                 focusIdx = 0
-                sendCmd(CMD_PILOT_CLAIM, picked.slot, 0x13, "Paired " .. picked.name)
-                lastPollTick = 0
+                uiDirty = true
               end
             end,
           }
@@ -1392,30 +1394,50 @@ local function drawColorUI(now)
       lcd.drawFilledRectangle(0, 248, LCD_W, 24, C_SURF)
   lcd.drawFilledRectangle(0, 248, LCD_W, 1, C_BORDER)
       lcd.drawText(12, vcenter(248, 24, FH_SML), syncedDone and "ELRS UID saved  |  Press ENTER or tap CONTINUE" or "Step 2: Sync ELRS UID from radio or enter binding phrase", C_MUTED + SMLSIZE)
-    elseif st.uidBound and st.myName ~= "" then
-      -- Step 2a: ELRS-matched Sign-In
-      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function() openWifiManager(true) end, "BACK_WIFI", true, 6, C_SURF)
+    elseif (st.stagedSlot and (st.stagedName or "") ~= "") or (st.uidBound and st.myName ~= "") then
+      -- Step 2a: ELRS-matched or staged Sign-In
+      local isStaged = st.stagedSlot ~= nil and (not st.uidBound or st.stagedSlot ~= st.mySlot)
+      local dispName = (st.stagedSlot and st.stagedName and st.stagedName ~= "") and st.stagedName or st.myName
+      local dispColor = st.stagedSlot and _P.pilotColor(st.stagedSlot) or (st.myColor or C_GOOD)
+      addNavBtn(8, 5, 34, 26, "", -1, C_SURF, C_TEXT2, C_BORDER, function()
+        st.stagedSlot = nil; st.stagedName = nil
+        openWifiManager(true)
+      end, "BACK_WIFI", true, 6, C_SURF)
       buttons[#buttons].isBack = true
       lcd.drawText(50, vcenter(0, 36, FH_STD), "Choose pilot profile (2/3)", C_TEXT + BOLD)
 
       drawBox(8, 46, LCD_W - 16, 120, C_SURF, C_BORD_HI, 8)
-      lcd.drawFilledRectangle(16, 56, 3, 100, st.myColor or C_GOOD)
-      lcd.drawText(28, 56, "RADIO PAIRED  |  WELCOME BACK", C_MUTED + SMLSIZE)
+      lcd.drawFilledRectangle(16, 56, 3, 100, dispColor)
+      lcd.drawText(28, 56, isStaged and "SELECTED PROFILE" or "RADIO PAIRED  |  WELCOME BACK", C_MUTED + SMLSIZE)
       if st.radioUid and st.radioUid ~= "" then
         drawPill(LCD_W - 196, 54, 178, 22, "UID " .. st.radioUid, C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
       else
-        drawPill(LCD_W - 108, 54, 90, 22, "ELRS MATCH", C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
+        drawPill(LCD_W - 108, 54, 90, 22, isStaged and "READY" or "ELRS MATCH", C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
       end
-      lcd.drawText(28, 84, clipStr(st.myName ~= "" and st.myName or "Pilot", 20), C_TEXT + MIDSIZE)
+      lcd.drawText(28, 84, clipStr(dispName ~= "" and dispName or "Pilot", 20), C_TEXT + MIDSIZE)
       lcd.drawText(28, 124, "Your role and available events load on the next screen", C_TEXT2 + SMLSIZE)
 
       if focusIdx == 0 then focusIdx = #buttons + 1 end
-      addIconBtn(8, 178, 296, 54, "SIGN IN AS " .. string.upper(clipStr(st.myName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
+      addIconBtn(8, 178, 296, 54, "SIGN IN AS " .. string.upper(clipStr(dispName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
+        if st.stagedSlot and (not st.uidBound or st.stagedSlot ~= st.mySlot) then
+          local sSlot = st.stagedSlot
+          local sName = dispName
+          st.stagedSlot = nil; st.stagedName = nil
+          st.mySlot = sSlot
+          st.myName = sName
+          st.uidBound = true
+          st.evCache = {}
+          st.seen = false
+          sendCmd(CMD_PILOT_CLAIM, sSlot, 0x13, "Signed in as " .. sName)
+        else
+          st.stagedSlot = nil; st.stagedName = nil
+        end
         step = 3
         focusIdx = 0
         lastPollTick = 0
       end, "CONTINUE", true, 8)
       addIconBtn(312, 178, 160, 54, "NOT ME", "swap", C_ACCENT, C_SURF2, C_TEXT, C_BORD_HI, function()
+        st.stagedSlot = nil; st.stagedName = nil
         if st.claimLock then
           openKeyboard("elrs_phrase", "")
           return
@@ -2039,6 +2061,8 @@ local function init(opts)
   uiDirty = true
   wifiMgr.fhash = {}
   st.pickingPilot = false
+  st.stagedSlot = nil
+  st.stagedName = nil
   st.evCache = {}
   st.claimCache = {}
   st.elrs4GotUid = false

@@ -99,15 +99,25 @@ func (e *Engine) SetPilotELRSUIDs(slotIndex int, gogglesUID, radioUID string, au
 	if normGoggles != "" {
 		e.pilots[targetIdx].ELRSGogglesUID = normGoggles
 		for i := range e.pilots {
-			if i != targetIdx && strings.EqualFold(e.pilots[i].ELRSGogglesUID, normGoggles) {
-				e.pilots[i].ELRSGogglesUID = ""
+			if i != targetIdx {
+				if strings.EqualFold(e.pilots[i].ELRSGogglesUID, normGoggles) {
+					e.pilots[i].ELRSGogglesUID = ""
+				}
+				if strings.EqualFold(e.pilots[i].ELRSRadioUID, normGoggles) {
+					e.pilots[i].ELRSRadioUID = ""
+				}
 			}
 		}
 		for i := range e.practiceSnap.Pilots {
 			if e.practiceSnap.Pilots[i].SlotIndex == slotIndex {
 				e.practiceSnap.Pilots[i].ELRSGogglesUID = normGoggles
-			} else if strings.EqualFold(e.practiceSnap.Pilots[i].ELRSGogglesUID, normGoggles) {
-				e.practiceSnap.Pilots[i].ELRSGogglesUID = ""
+			} else {
+				if strings.EqualFold(e.practiceSnap.Pilots[i].ELRSGogglesUID, normGoggles) {
+					e.practiceSnap.Pilots[i].ELRSGogglesUID = ""
+				}
+				if strings.EqualFold(e.practiceSnap.Pilots[i].ELRSRadioUID, normGoggles) {
+					e.practiceSnap.Pilots[i].ELRSRadioUID = ""
+				}
 			}
 		}
 	}

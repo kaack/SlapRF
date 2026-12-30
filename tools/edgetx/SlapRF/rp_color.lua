@@ -1783,7 +1783,7 @@ local function drawColorUI(now)
     elseif me.dncConfirm then
       local goClaim = me.dncConfirm.goClaim
       drawBox(mx, my, mw, mh, C_SURF, C_BORD_HI, 8, C_BG)
-      lcd.drawText(mx + 16, my + 13, me.authOn and "FORFEIT & SIGN OUT?" or "FORFEIT & SWITCH?", C_TEXT + BOLD)
+      lcd.drawText(mx + 16, my + 13, "FORFEIT & SIGN OUT?", C_TEXT + BOLD)
       drawPill(mx + mw - 88, my + 12, 76, 22, "DNC", C_TEXT2, C_SURF2, C_BORD_HI, C_SURF)
       lcd.drawLine(mx + 16, my + 42, mx + mw - 16, my + 42, SOLID, C_BORDER)
       lcd.drawText(mx + 16, my + 52, me.authOn and "You have heats in this ongoing race. Signing out" or "You have heats in this ongoing race. Switching", C_TEXT + SMLSIZE)

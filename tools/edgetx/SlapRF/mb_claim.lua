@@ -151,9 +151,8 @@ local function drawUI(now)
         if listAct and listEnt and i == 1 then listEnt = false; focusIdx = #buttons + 1 end
         local foc = listAct and addBtn(function()
           if not p then return end
-          S.mySlot = p.slot; S.myName = p.name; S.uidBound = true
-          M.send(0x40, p.slot, 0, "Paired " .. M.clip(p.name, 10))
-          nextPg = { page = "mb_boot", opts = { skipSplash = true, step = 3 } }
+          S[1], S[2] = p.slot, p.name
+          nextPg = { page = "mb_boot", opts = { skipSplash = true, step = 2 } }
         end, { lst = true, pos = i, vis = vis }) or false
         if foc then lcd.drawFilledRectangle(1, ry, rw - 2, 8, FRC) end
         lcd.drawText(2, ry + 1, p and M.clip(p.name, p.bound and (mc - 5) or mc) or M.hdr(now, true), SMLSIZE + (foc and INVERS or 0))

@@ -65,7 +65,7 @@ The next time you open Mobile Link, the **Resuming session** screen checks the s
 
 ## Profile and Settings
 
-- **Profile**: Displays your callsign, video channel, and paired ExpressLRS ID. Tap **Switch** to change pilots, or **Unpair** to disconnect your binding phrase from that profile. When Authentication is on, you see **Sign out** instead.
+- **Profile**: Displays your callsign, video channel, and paired ExpressLRS ID. Tap **Sign out** to check out of the active session or change pilot profiles.
 - **Settings**: Set **Lap audio** to **Voice**, **Beep**, or **Off**, and choose an **Announcer voice**. Mobile Link speaks "Announcer on" or "Announcer off" when you switch between voice and the other audio modes.
 
 ## Alerts from the Race Director

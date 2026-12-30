@@ -65,7 +65,7 @@ La próxima vez que abras Mobile Link, la pantalla **Reanudando sesión** compru
 
 ## Perfil y ajustes
 
-- **Perfil**: Muestra tu indicativo, tu canal de video y tu ID ExpressLRS vinculado. Toca **Cambiar** para cambiar de piloto, o **Desvincular** para desconectar tu frase de vinculación de ese perfil. Cuando la Autenticación está activada, verás **Cerrar sesión** en su lugar.
+- **Perfil**: Muestra tu indicativo, tu canal de video y tu ID ExpressLRS vinculado. Toca **Cerrar sesión** para salir de la sesión activa o cambiar de perfil de piloto.
 - **Ajustes**: Configura **Audio de vueltas** en **Voz**, **Pitido** o **Apagado**, y elige una **Voz del locutor**. Mobile Link anuncia cuando activas o desactivas el locutor al cambiar entre voz y los otros modos de audio.
 
 ## Alertas del director de carrera

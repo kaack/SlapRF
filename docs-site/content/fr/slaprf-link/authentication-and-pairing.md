@@ -26,16 +26,15 @@ Par défaut, SlapRF fonctionne en **mode ouvert** pour les soirées d'entraînem
 3. Si SlapRF possède déjà un profil associé à votre phrase d'appairage, touchez **Connexion en tant que `<Pseudo>`**.
 4. S'il s'agit de votre première visite, sélectionnez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour ajouter un nouveau profil pilote, puis confirmez avec **Connexion en tant que `<Pseudo>`**.
 
-### Gérer votre profil appairé
+### Gérer votre profil
 
-Une fois appairé en mode ouvert, vous pouvez gérer quel pilote est actif sur votre radio ou votre téléphone :
+Une fois connecté, vous pouvez quitter une session ou passer à un autre profil pilote depuis votre radio ou votre téléphone :
 
-- **Pas moi** (sur l'écran de confirmation `Connexion en tant que <Pseudo>`) : permet de sélectionner ou d'appairer un autre profil pilote sur cet appareil.
-- **Changer** (dans l'onglet **Profil**) : vous retire de l'entraînement ou de la course active tout en conservant votre phrase d'appairage associée à votre profil pilote pour la prochaine fois.
-- **Dissocier** (dans l'onglet **Profil**) : vous retire de la session, libère votre canal vidéo d'entraînement et supprime votre phrase d'appairage de ce profil pilote dans SlapRF. Utilisez **Dissocier** si vous avez choisi le mauvais pseudo ou prêté votre radio à un autre pilote.
+- **Déconnexion** (dans l'onglet **Profil**) : vous retire de l'entraînement ou de la course active tout en conservant votre phrase d'appairage associée à votre profil pilote pour la prochaine fois.
+- **Pas moi** (sur l'écran **Connexion en tant que `<Pseudo>`**) : ouvre la liste des pilotes pour vous permettre de choisir ou de créer un autre profil pilote. Confirmer **Connexion en tant que `<Pseudo>`** pour le nouveau profil associe votre phrase d'appairage à ce profil et la dissocie du précédent.
 
 > [!IMPORTANT]
-> Si vous avez déjà des manches dans une course active, toucher **Changer** ou **Dissocier** demande d'abord une confirmation. Quitter une course en cours déclare forfait pour vos manches restantes et vous marque **Non terminé (`DNC`)**.
+> Si vous avez déjà des manches dans une course active, toucher **Déconnexion** demande d'abord une confirmation. Quitter une course en cours déclare forfait pour vos manches restantes et vous marque **Non terminé (`DNC`)**.
 
 ## Rejoindre un événement actif
 

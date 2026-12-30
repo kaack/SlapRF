@@ -3274,13 +3274,61 @@ func (s *Server) deletePracticeLapByLo16ForUID(dispatch func(string, string, any
 	cmdErr.set(http.StatusNotFound, "LAP MISSING", "Lap is no longer in this session")
 }
 
-func (s *Server) bindRadioUIDToPilot(_ func(string, string, any) int, uid string, slotIndex int) {
+func (s *Server) bindRadioUIDToPilot(dispatch func(string, string, any) int, uid string, slotIndex int) {
+	normUID := normalizeRadioUIDHex(uid)
+	prevSlot := s.resolvePilotSlotByUID(uid)
+
+	wsKey := s.radioWorkspaceUIDKey(normUID)
 	s.radioMu.Lock()
 	s.ensureRadioMapsLocked()
 	s.radioUidToSlot[uid] = slotIndex
+	if normUID != "" {
+		s.radioUidToSlot[normUID] = slotIndex
+	}
+	if wsKey != "" {
+		s.radioUidToSlot[wsKey] = slotIndex
+	}
 	s.radioMu.Unlock()
 
 	eng := s.activeEngine()
+	if prevSlot > 0 && prevSlot != slotIndex {
+		if dispatch != nil {
+			s.checkOutPracticePilot(dispatch, prevSlot)
+		}
+		for _, p := range radioEnginePilots(eng) {
+			if p.SlotIndex == prevSlot {
+				pR := normalizeRadioUIDHex(p.ELRSRadioUID)
+				pG := normalizeRadioUIDHex(p.ELRSGogglesUID)
+				if normUID != "" && (pR == normUID || pG == normUID) && dispatch != nil {
+					newG := p.ELRSGogglesUID
+					newR := p.ELRSRadioUID
+					if pG == normUID {
+						newG = ""
+					}
+					if pR == normUID {
+						newR = ""
+					}
+					dispatch(http.MethodPut, fmt.Sprintf("/v1/pilots/%d", p.SlotIndex), map[string]any{
+						"callsign":          p.Callsign,
+						"phoneticName":      p.PhoneticName,
+						"color":             p.Color,
+						"band":              int(p.Band),
+						"channel":           int(p.Channel),
+						"enabled":           p.Enabled,
+						"enterThreshold":    p.EnterThreshold,
+						"exitThreshold":     p.ExitThreshold,
+						"elrsGogglesPhrase": "",
+						"elrsRadioPhrase":   "",
+						"elrsGogglesUid":    newG,
+						"elrsRadioUid":      newR,
+						"elrsOverrides":     p.ELRSOverrides,
+					})
+				}
+				break
+			}
+		}
+	}
+
 	for _, p := range radioEnginePilots(eng) {
 		if p.SlotIndex == slotIndex {
 			gUID := strings.TrimSpace(p.ELRSGogglesUID)
@@ -3305,10 +3353,24 @@ func (s *Server) bindRadioUIDToPilot(_ func(string, string, any) int, uid string
 }
 
 func (s *Server) unbindRadioUID(dispatch func(string, string, any) int, uid string) {
+	normHex := normalizeRadioUIDHex(uid)
+	wsKey := s.radioWorkspaceUIDKey(normHex)
 	s.radioMu.Lock()
 	s.ensureRadioMapsLocked()
-	prevSlot := s.radioUidToSlot[uid]
+	prevSlot := s.radioUidToSlot[wsKey]
+	if prevSlot == 0 {
+		prevSlot = s.radioUidToSlot[normHex]
+	}
+	if prevSlot == 0 {
+		prevSlot = s.radioUidToSlot[uid]
+	}
 	delete(s.radioUidToSlot, uid)
+	if normHex != "" {
+		delete(s.radioUidToSlot, normHex)
+	}
+	if wsKey != "" {
+		delete(s.radioUidToSlot, wsKey)
+	}
 	s.radioMu.Unlock()
 
 	eng := s.activeEngine()

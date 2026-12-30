@@ -21,7 +21,7 @@ local function ensureRP()
   return rp
 end
 
-local tab, focusIdx, lastPoll, audioEdit, menuEdit, unpairConf, dncConf, nextPg, buttons = 4, 1, 0, nil, nil, false, nil, nil, {}
+local tab, focusIdx, lastPoll, audioEdit, menuEdit, dncConf, nextPg, buttons = 4, 1, 0, nil, nil, nil, nil, {}
 
 local function addBtn(fn) local idx = #buttons + 1; buttons[idx] = { action = fn }; return focusIdx == idx end
 local function drawBtn(x, y, w, h, lbl, fn)
@@ -47,9 +47,9 @@ local function commitAudio(rp, v)
   M.toast("Lap Audio -> " .. ((rp.audio == 0 and "OFF") or (rp.audio == 1 and "BEEP") or "VOICE"), 120)
 end
 
-local function doOut(goClaim)
+local function doOut()
   dncConf = nil; local rp = ensureRP(); rp.hasRun = false
-  if goClaim then S.mySlot = 0; M.send(0x41, 3, 0, "Unpaired Radio") else M.send(0x41, 3, 2, S.authOn and "Signed Out" or "Switched") end
+  M.send(0x41, 3, 2, "Signed Out")
   nextPg = "BACK_TO_PROFILE"
 end
 
@@ -76,7 +76,7 @@ end
 
 local function drawUI(rp, now)
   buttons = {}; lcd.clear()
-  local ov = S.err ~= nil or unpairConf or dncConf ~= nil; local sf = focusIdx; if ov then focusIdx = 0 end
+  local ov = S.err ~= nil or dncConf ~= nil; local sf = focusIdx; if ov then focusIdx = 0 end
   if tab == 4 then
     local paired = rp.gUid ~= "" or rp.rUid ~= "" or S.mySlot > 0
     M.hdr(now, "PROFILE", paired and "PAIRED" or "UNPAIRED")
@@ -84,8 +84,7 @@ local function drawUI(rp, now)
     lcd.drawText(2, 26, "ELRS UID", SML)
     lcd.drawText(2, 35, rp.rUid ~= "" and rp.rUid or (rp.gUid ~= "" and rp.gUid or "Not bound"), SML)
     M.softkeys(addBtn,
-      S.authOn and "SIGN OUT" or "SWITCH", function() if rp.hasRun then dncConf = { goClaim = false }; focusIdx = 1 else doOut(false) end end,
-      not S.authOn and "UNPAIR", function() unpairConf = true; focusIdx = 1 end)
+      "SIGN OUT", function() if rp.hasRun then dncConf = true; focusIdx = 1 else doOut() end end)
   else
     M.hdr(now, "SETTINGS", (audioEdit ~= nil or menuEdit ~= nil) and "ROLL/ENT" or "PREFS")
     local am = audioEdit ~= nil and audioEdit or rp.audio
@@ -101,16 +100,11 @@ local function drawUI(rp, now)
   if ov then
     focusIdx = sf; buttons = {}
     local mx, my, mw, mh = 4, 11, LW - 10, 49; local bw = math.floor((mw - 12) / 2)
-    if unpairConf then
-      M.frame(mx, my, mw, mh, "UNPAIR RADIO?")
-      lcd.drawText(mx + 4, my + 11, "Remove bind from", SML); lcd.drawText(mx + 4, my + 20, "SlapRF profile?", SML)
-      drawBtn(mx + 4, my + 35, bw, 10, "CANCEL", function() unpairConf = false; focusIdx = 1 end)
-      drawBtn(mx + 8 + bw, my + 35, bw, 10, "UNPAIR", function() unpairConf = false; if rp.hasRun then dncConf = { goClaim = true }; focusIdx = 1 else doOut(true) end end)
-    elseif dncConf then
-      M.frame(mx, my, mw, mh, S.authOn and "FORFEIT & SIGN OUT?" or "FORFEIT & SWITCH?")
+    if dncConf then
+      M.frame(mx, my, mw, mh, "FORFEIT & SIGN OUT?")
       lcd.drawText(mx + 4, my + 11, "Checkout forfeits", SML); lcd.drawText(mx + 4, my + 20, "your heats (DNC).", SML)
       drawBtn(mx + 4, my + 35, bw, 10, "CANCEL", function() dncConf = nil; focusIdx = 1 end)
-      drawBtn(mx + 8 + bw, my + 35, bw, 10, "FORFEIT", function() doOut(dncConf.goClaim) end)
+      drawBtn(mx + 8 + bw, my + 35, bw, 10, "FORFEIT", function() doOut() end)
     else
       focusIdx = 1; M.frame(mx, my, mw, mh, S.err.title)
       lcd.drawText(mx + 4, my + 11, M.clip(S.err.msg or "", 19), SML)
@@ -120,13 +114,13 @@ local function drawUI(rp, now)
 end
 
 return {
-  init = function(opts) ensureRP(); tab, focusIdx, lastPoll, audioEdit, menuEdit, unpairConf, dncConf, nextPg = (opts and opts.tab) or 4, 1, 0, nil, nil, false, nil, nil end,
+  init = function(opts) ensureRP(); tab, focusIdx, lastPoll, audioEdit, menuEdit, dncConf, nextPg = (opts and opts.tab) or 4, 1, 0, nil, nil, nil, nil end,
   run = function(ev)
     if ev == nil then return 2 end
     local rp, now = ensureRP(), getTime()
     poll(rp, now)
-    if S.err or unpairConf or dncConf then
-      if ev == EEX then S.err, unpairConf, dncConf, focusIdx = nil, false, nil, 1
+    if S.err or dncConf then
+      if ev == EEX then S.err, dncConf, focusIdx = nil, nil, 1
       elseif ev == ENX and focusIdx < #buttons then focusIdx = focusIdx + 1
       elseif ev == EPR and focusIdx > 1 then focusIdx = focusIdx - 1
       elseif ev == EEN then local b = buttons[focusIdx > 0 and focusIdx or 1]; if b and b.action then b.action() end end

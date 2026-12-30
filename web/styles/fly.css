@@ -1676,6 +1676,36 @@ html[data-theme="light"] .fly-matrix-row:not(.is-done-row) .fly-matrix-cell.is-m
   border-top: 0;
 }
 
+button.fly-list-row-btn {
+  width: 100%;
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+button.fly-list-row-btn:hover,
+button.fly-list-row-btn:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+
+button.fly-list-row-btn:active {
+  background: var(--surface-3, var(--surface-2));
+}
+
+.fly-row-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
 .fly-list-row.is-me-row {
   background: color-mix(in srgb, var(--my-c, var(--accent)) 13%, var(--surface));
 }

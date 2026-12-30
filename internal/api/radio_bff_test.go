@@ -1498,6 +1498,120 @@ func TestRadioBFFPracticeHistoryMarksOnlySingleFastestLapAsPB(t *testing.T) {
 	}
 }
 
+func TestRadioClaimSwitchingProfileAutoUnpairsPreviousSlot(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	lapSrv := laprf.NewServer(eng)
+	srv := NewServer(eng, sim, lapSrv)
+	mux := srv.Handler()
+
+	radioUID := "A0B2C3D4E5F6"
+	formattedUID := "A0:B2:C3:D4:E5:F6"
+
+	// Pre-populate Slot 1 with both ELRSGogglesUID and ELRSRadioUID and start an active practice session.
+	req := httptest.NewRequest(http.MethodPut, "/v1/pilots/1", strings.NewReader(
+		`{"elrsGogglesUid":"`+formattedUID+`","elrsRadioUid":"`+formattedUID+`"}`,
+	))
+	req.Header.Set("Content-Type", "application/json")
+	if rec := httptest.NewRecorder(); func() int { mux.ServeHTTP(rec, req); return rec.Code }() >= 400 {
+		t.Fatalf("PUT /v1/pilots/1 failed")
+	}
+
+	ps, err := eng.PracticeAction(tracker.PracticeActionPayload{
+		Action: "create_session",
+		Name:   "Profile Switch Auto-Unpair Practice",
+	})
+	if err != nil {
+		t.Fatalf("create_session: %v", err)
+	}
+	sid := ps.SelectedSessionID
+	startReq := httptest.NewRequest(http.MethodPost, "/v1/practice/sessions/"+sid+":start", strings.NewReader(`{"preemptOngoing":true}`))
+	startReq.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), startReq)
+
+	// Pair & join practice as Slot 1 first (`0x40` slot=1, arg1=0).
+	claim1 := []byte{'S', 0x12, 1, 0x40, 1, 0x00}
+	cReq1 := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(claim1))
+	cReq1.Header.Set("X-SlapRF-UID", radioUID)
+	mux.ServeHTTP(httptest.NewRecorder(), cReq1)
+
+	if got := srv.resolvePilotSlotByUID(radioUID); got != 1 {
+		t.Fatalf("resolvePilotSlotByUID after claiming slot 1 = %d, want 1", got)
+	}
+
+	// Sign out (`0x41`, arg1=0x02 checkOutOnly) and then claim Slot 2 with pairOnly (`0x40`, slot=2, arg1=0x13).
+	signOut := []byte{'S', 0x12, 2, 0x41, 1, 0x02}
+	soReq := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(signOut))
+	soReq.Header.Set("X-SlapRF-UID", radioUID)
+	mux.ServeHTTP(httptest.NewRecorder(), soReq)
+
+	// Even if Slot 1 were still checked into practice before switching, claiming Slot 2 must auto-checkout & unpair Slot 1.
+	addReq := httptest.NewRequest(http.MethodPost, "/v1/practice/sessions/"+sid+"/pilots", strings.NewReader(`{"slotIndex":1}`))
+	addReq.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), addReq)
+
+	claim2 := []byte{'S', 0x12, 3, 0x40, 2, 0x13}
+	cReq2 := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=0x1C", bytes.NewReader(claim2))
+	cReq2.Header.Set("X-SlapRF-UID", radioUID)
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, cReq2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("claim slot 2 status = %d", rec2.Code)
+	}
+
+	if got := srv.resolvePilotSlotByUID(radioUID); got != 2 {
+		t.Fatalf("resolvePilotSlotByUID after switching to slot 2 = %d, want 2", got)
+	}
+
+	// Verify Slot 1's ELRSGogglesUID and ELRSRadioUID were cleared and Slot 1 was checked out of active practice,
+	// while Slot 2 now owns the paired UID.
+	pilots := radioEnginePilots(eng)
+	var slot1, slot2 *domain.PilotSlot
+	for i := range pilots {
+		switch pilots[i].SlotIndex {
+		case 1:
+			slot1 = &pilots[i]
+		case 2:
+			slot2 = &pilots[i]
+		}
+	}
+	if slot1 == nil || slot2 == nil {
+		t.Fatalf("expected slots 1 and 2 in StateSnapshot")
+	}
+	if slot1.ELRSGogglesUID != "" || slot1.ELRSRadioUID != "" {
+		t.Fatalf("expected Slot 1 UIDs cleared on profile switch, got goggles=%q radio=%q", slot1.ELRSGogglesUID, slot1.ELRSRadioUID)
+	}
+	if normalizeRadioUIDHex(slot2.ELRSGogglesUID) != radioUID {
+		t.Fatalf("expected Slot 2 ELRSGogglesUID=%q, got %q", radioUID, slot2.ELRSGogglesUID)
+	}
+	stReq := httptest.NewRequest(http.MethodGet, "/v1/state", nil)
+	stRec := httptest.NewRecorder()
+	mux.ServeHTTP(stRec, stReq)
+	var stResp struct {
+		Practice *struct {
+			Sessions []struct {
+				SessionID  string `json:"sessionId"`
+				PilotSlots []int  `json:"pilotSlots"`
+			} `json:"sessions"`
+		} `json:"practice"`
+	}
+	if err := json.Unmarshal(stRec.Body.Bytes(), &stResp); err != nil {
+		t.Fatalf("decode /v1/state: %v", err)
+	}
+	if stResp.Practice != nil {
+		for _, s := range stResp.Practice.Sessions {
+			if s.SessionID == sid {
+				for _, psSlot := range s.PilotSlots {
+					if psSlot == 1 {
+						t.Fatalf("expected previous Slot 1 to be checked out of active practice after switching to Slot 2")
+					}
+				}
+			}
+		}
+	}
+}
+
+
 
 
 

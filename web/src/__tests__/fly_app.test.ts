@@ -665,16 +665,17 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       await flushMicrotasks();
 
-      // Find existing pilot subpage -> pair slot 1 -> returns to Step 2a confirmation (`Continue as OneEye` | `Not me`)!
+      // Find existing pilot subpage -> tap full pilot row (no separate Pair button) -> stages slot 1 locally
+      // and returns to Step 2a confirmation (`Sign in as OneEye` | `Not me`) without mutating server pairing yet!
       expect(root.textContent).toContain("OneEyeFPV");
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-claim-btn-1']")!.click();
-      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-claim-btn-1']")).toBeNull();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-claim-row-1']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
 
       expect(
         client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_CLAIM_SLOT && c.arg0 === 1)
-      ).toBe(true);
+      ).toBe(false);
       // Must NOT have joined the event yet — pilot must confirm on Step 2a and Step 3 first!
       expect(client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_JOIN_EVENT)).toBe(false);
       expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
@@ -684,18 +685,22 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
 
-      // Tapping "Not me" opens roster picker, and navigating back returns to "Sign in as OneEye"
+      // Tapping "Not me" clears staged pilot and opens roster picker; picking slot 1 again re-stages it cleanly
       root.querySelector<HTMLButtonElement>("[data-testid='fly-not-me-btn']")!.click();
       await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-claim-roster-card']")).toBeTruthy();
-      app.navigateBack();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-claim-row-1']")!.click();
       await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
 
-      // Tapping "Sign in as OneEye" advances to Step 3 (`Join practice`), which has NO "Not me" button!
+      // Tapping "Sign in as OneEye" commits PILOT_CLAIM_SLOT (`0x40`, pairOnly) on the server and advances to Step 3 (`Join practice`)!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
+      await flushMicrotasks();
+      expect(
+        client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_CLAIM_SLOT && c.arg0 === 1)
+      ).toBe(true);
       expect(root.querySelector("[data-testid='fly-join-event-card']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeNull();
       expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
@@ -1039,10 +1044,10 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         "(Dec.)"
       );
       expect(root.querySelector("[data-testid='fly-toggle-profile-uid']")).toBeNull();
-      const switchBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-checkout-btn']")!;
-      expect(switchBtn.textContent?.trim()).toBe("Switch");
-      expect(root.querySelector("[data-testid='fly-unpair-btn']")).toBeTruthy();
-      switchBtn.click();
+      const signOutBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-checkout-btn']")!;
+      expect(signOutBtn.textContent?.trim()).toBe("Sign out");
+      expect(root.querySelector("[data-testid='fly-unpair-btn']")).toBeNull();
+      signOutBtn.click();
       await flushMicrotasks();
       await flushMicrotasks();
       expect(
