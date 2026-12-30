@@ -45,6 +45,19 @@ class FakeFlyClient extends FlyBffClient {
   public fakeAuthEnabled = false;
   public fakeSelfClaimAllowed = true;
   public myCallsign = "OneEye";
+  public isDirector = false;
+  public unifiedEvents: Array<{
+    idx1: number;
+    selected: boolean;
+    active: boolean;
+    paused: boolean;
+    completed: boolean;
+    generated: boolean;
+    isPractice: boolean;
+    metricCount: number;
+    pilotCount: number;
+    name: string;
+  }> = [];
   public opMode: "practice" | "race" = "practice";
   public hasActiveEvent = true;
   public pracRunning = true;
@@ -129,7 +142,7 @@ class FakeFlyClient extends FlyBffClient {
         kind: "unified_status",
         page: 0x1c,
         ackSeq: 1,
-        isDirector: false,
+        isDirector: this.isDirector,
         opMode: this.opMode,
         uidBound: this.uidBound,
         hasElrs: true,
@@ -142,8 +155,8 @@ class FakeFlyClient extends FlyBffClient {
         myCallsign: this.uidBound ? this.myCallsign : "",
         myColorHex: "",
         startRow: 0,
-        totalEvents: 1,
-        events: [],
+        totalEvents: this.unifiedEvents.length || 1,
+        events: this.unifiedEvents,
       };
     }
 
@@ -1705,6 +1718,53 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-join-event-card']")?.textContent).toContain(
         "Open Practice"
       );
+      expect(
+        root.querySelector<HTMLButtonElement>("[data-testid='fly-join-event-btn']")?.textContent?.trim()
+      ).toBe("Join practice");
+    } finally {
+      app.destroy();
+    }
+  });
+
+  it("shows Join practice (not No active event) when a Director pilot signs in on Mobile Link", async () => {
+    const root = getTestRoot();
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+
+    const client = new FakeFlyClient();
+    client.isDirector = true;
+    client.opMode = "practice";
+    client.uidBound = true;
+    // Simulate older servers that omitted 0x10 (hasActiveEvent) in Director 0x1C frames while still
+    // returning the live Practice row in `events[0]`.
+    client.hasActiveEvent = false;
+    client.pracRunning = true;
+    client.pracPaused = false;
+    client.unifiedEvents = [
+      {
+        idx1: 1,
+        selected: true,
+        active: true,
+        paused: false,
+        completed: false,
+        generated: true,
+        isPractice: true,
+        metricCount: 4,
+        pilotCount: 4,
+        name: "Open Practice",
+      },
+    ];
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      const joinCard = root.querySelector<HTMLElement>("[data-testid='fly-join-event-card']")!;
+      expect(joinCard).toBeTruthy();
+      expect(joinCard.textContent).toContain("Open Practice");
+      expect(joinCard.textContent).not.toContain("No active event");
       expect(
         root.querySelector<HTMLButtonElement>("[data-testid='fly-join-event-btn']")?.textContent?.trim()
       ).toBe("Join practice");

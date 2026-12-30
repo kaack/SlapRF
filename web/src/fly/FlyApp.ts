@@ -1680,8 +1680,13 @@ export class FlyApp {
       }
 
       if (this.screen === "resume" || this.screen === "event_confirm") {
-        if (this.uidBound && this.unifiedStatus?.hasActiveEvent) {
-          if (this.opMode === "practice") {
+        const liveDirRow = this.unifiedStatus?.isDirector
+          ? this.unifiedStatus.events?.find((e) => e.active && !e.paused && !e.completed)
+          : undefined;
+        const hasLiveEvent = Boolean(this.unifiedStatus?.hasActiveEvent || liveDirRow);
+        if (this.uidBound && hasLiveEvent) {
+          const liveIsRace = liveDirRow ? !liveDirRow.isPractice : this.opMode === "race";
+          if (!liveIsRace) {
             this.raceEventInfo = null;
             const ef = await this.client.pollPage(RADIO_PAGE_PRAC_PILOT_MAIN, 3, this.uidHex);
             if (!this.consumeSpecialFrame(ef) && ef.kind === "prac_event_info") {
@@ -1694,7 +1699,7 @@ export class FlyApp {
               this.raceEventInfo = ef;
             }
           }
-        } else if (this.unifiedStatus && !this.unifiedStatus.hasActiveEvent) {
+        } else if (this.unifiedStatus && !hasLiveEvent) {
           this.pracEventInfo = null;
           this.raceEventInfo = null;
         }
@@ -4324,15 +4329,19 @@ export class FlyApp {
     callsign: string;
     metaLine: string;
   } {
-    const uEv = this.unifiedStatus?.events?.[0];
-    const isRace = this.opMode === "race";
+    const liveDirRow = this.unifiedStatus?.isDirector
+      ? this.unifiedStatus.events?.find((e) => e.active && !e.paused && !e.completed)
+      : undefined;
+    const uEv = liveDirRow ?? this.unifiedStatus?.events?.[0];
+    const isRace = liveDirRow ? !liveDirRow.isPractice : this.opMode === "race";
     const callsign =
       (isRace ? this.raceEventInfo?.myCallsign : this.pracEventInfo?.myCallsign) ||
       this.unifiedStatus?.myCallsign ||
       tx("Pilot");
 
     const unifiedHasLive = Boolean(
-      this.unifiedStatus?.hasActiveEvent && (!uEv || (uEv.active && !uEv.paused && !uEv.completed))
+      liveDirRow ||
+        (this.unifiedStatus?.hasActiveEvent && (!uEv || (uEv.active && !uEv.paused && !uEv.completed)))
     );
     const isLive = isRace
       ? Boolean(this.raceEventInfo ? this.raceEventInfo.raceLive : uEv?.active ?? unifiedHasLive)

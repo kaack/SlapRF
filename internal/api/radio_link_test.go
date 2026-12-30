@@ -927,25 +927,35 @@ func TestRadioBFFUnifiedEventsRequiresLiveUnpausedEventForPilots(t *testing.T) {
 			pUnstarted[2], pUnstarted[7])
 	}
 	dUnstarted := radioPostPollBinary(t, h, dirUID, 0x1C, 0x80)
-	if (dUnstarted[2]&0x01) == 0 || dUnstarted[7] == 0 {
-		t.Fatalf("expected director to still see paused/unstarted practices, got flags=0x%02X total=%d",
+	if (dUnstarted[2]&0x01) == 0 || (dUnstarted[2]&0x10) != 0 || dUnstarted[7] == 0 {
+		t.Fatalf("expected director to still see paused/unstarted practices with hasActiveEvent=0, got flags=0x%02X total=%d",
 			dUnstarted[2], dUnstarted[7])
 	}
 
-	// 2. Start the Practice session -> Pilot now sees hasActiveEvent=true (0x10 bit set, total=1, opModeRace=0).
+	// 2. Start the Practice session -> Pilot AND Director both see hasActiveEvent=true (0x10 bit set).
 	_ = reqJSON(t, h, http.MethodPost, "/v1/practice/sessions/current:start", map[string]any{"preemptOngoing": true})
 	pLivePrac := radioPostPollBinary(t, h, pilotUID, 0x1C, 0x80)
 	if (pLivePrac[2]&0x10) == 0 || pLivePrac[7] != 1 || (pLivePrac[2]&0x02) != 0 {
 		t.Fatalf("expected live practice to report hasActiveEvent=1, total=1, opModeRace=0, got flags=0x%02X total=%d",
 			pLivePrac[2], pLivePrac[7])
 	}
+	dLivePrac := radioPostPollBinary(t, h, dirUID, 0x1C, 0x80)
+	if (dLivePrac[2]&0x01) == 0 || (dLivePrac[2]&0x10) == 0 || dLivePrac[7] == 0 {
+		t.Fatalf("expected director to also see hasActiveEvent=1 during live practice, got flags=0x%02X total=%d",
+			dLivePrac[2], dLivePrac[7])
+	}
 
-	// 3. Pause the Practice session -> Pilot immediately sees hasActiveEvent=false ("No active event")!
+	// 3. Pause the Practice session -> Pilot and Director immediately see hasActiveEvent=false!
 	_ = reqJSON(t, h, http.MethodPost, "/v1/practice/sessions/current:pause", map[string]any{})
 	pPausedPrac := radioPostPollBinary(t, h, pilotUID, 0x1C, 0x80)
 	if (pPausedPrac[2]&0x10) != 0 || pPausedPrac[7] != 0 {
 		t.Fatalf("expected paused practice to report hasActiveEvent=0 & total=0 for pilot, got flags=0x%02X total=%d",
 			pPausedPrac[2], pPausedPrac[7])
+	}
+	dPausedPrac := radioPostPollBinary(t, h, dirUID, 0x1C, 0x80)
+	if (dPausedPrac[2]&0x01) == 0 || (dPausedPrac[2]&0x10) != 0 {
+		t.Fatalf("expected director to see hasActiveEvent=0 when practice is paused, got flags=0x%02X",
+			dPausedPrac[2])
 	}
 
 	// 4. Create, generate, start, and pause a Race -> while live, Pilot sees hasActiveEvent=true & opModeRace=1;

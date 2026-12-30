@@ -640,6 +640,7 @@ class LinkDemoRuntime {
       if (st.status === 200 && st.body) {
         const parsed = JSON.parse(st.body) as {
           pilots?: Array<Record<string, unknown>>;
+          practiceState?: { sessions?: Array<{ active?: boolean; paused?: boolean }> };
           practice?: { sessions?: Array<{ active?: boolean; paused?: boolean }> };
           raceState?: { lifecycle?: string };
         };
@@ -657,12 +658,11 @@ class LinkDemoRuntime {
             "Content-Type": "application/json",
           });
         }
-        const hasLivePrac = Boolean(
-          parsed.practice?.sessions?.some((s) => s.active && !s.paused)
-        );
+        const pracSessions = parsed.practiceState?.sessions ?? parsed.practice?.sessions ?? [];
+        const hasLivePrac = Boolean(pracSessions.some((s) => s.active && !s.paused));
         const hasLiveRace = parsed.raceState?.lifecycle === "active";
         if (!hasLivePrac && !hasLiveRace) {
-          if (!parsed.practice?.sessions?.length) {
+          if (!pracSessions.length) {
             wasm.request(
               "POST",
               "/v1/practice/sessions",
@@ -670,9 +670,12 @@ class LinkDemoRuntime {
               { "Content-Type": "application/json" }
             );
           }
-          wasm.request("POST", "/v1/practice/sessions/current:start", JSON.stringify({}), {
-            "Content-Type": "application/json",
-          });
+          wasm.request(
+            "POST",
+            "/v1/practice/sessions/current:start",
+            JSON.stringify({ preemptOngoing: true }),
+            { "Content-Type": "application/json" }
+          );
         }
       }
       wasm.setRunning(true);

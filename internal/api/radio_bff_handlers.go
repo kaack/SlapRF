@@ -10495,6 +10495,9 @@ func (s *Server) encodePageUnifiedEvents(offset uint8, uid string, ackSeq uint8)
 			return score(dirRows[i]) < score(dirRows[j])
 		})
 		flags |= 0x01 // isDirector
+		if anyActiveRaceID != "" || anyActivePracID != "" {
+			flags |= 0x10 // hasActiveEvent
+		}
 		total := len(dirRows)
 		start := reqStart
 		if start >= total {
