@@ -66,14 +66,14 @@ Mobile Link saves your binding phrase in your browser on this device so you can 
 {{< link-device-only id="radio" >}}
 1. Make sure the SlapRF app is open on the timing laptop, tablet, or phone.
 2. The Lua app discovers the SlapRF app on the Wi-Fi network automatically.
-3. If your binding phrase already matches a pilot profile, tap **Continue as `<Callsign>`**, then join the active practice or race.
+3. If your binding phrase already matches a pilot profile, tap **Sign in as `<Callsign>`**, then join the active practice or race.
 4. If this is your first time at an open session, pick your callsign from the pilot list (or create a new profile) to pair your radio. See [Pilot Identity & Pairing](../authentication-and-pairing/).
 5. If a router blocks automatic discovery, select **More -> Server IP** on the radio's Wi-Fi screen (or open the [Backpack Web Portal](../backpack-web-portal/) under **Server -> SlapRF server**) and enter the SlapRF computer's IP address.
 {{< /link-device-only >}}
 
 {{< link-device-only id="mobile" >}}
-1. If your binding phrase already matches a pilot profile, tap **Continue as `<Callsign>`**.
-2. If this is your first visit at an open session, tap **Find existing** to pick your callsign from the roster, or **Create profile** to add yourself, then confirm **Continue as `<Callsign>`**. See [Pilot Identity & Pairing](../authentication-and-pairing/).
+1. If your binding phrase already matches a pilot profile, tap **Sign in as `<Callsign>`**.
+2. If this is your first visit at an open session, tap **Find existing** to pick your callsign from the roster, or **Create profile** to add yourself, then confirm **Sign in as `<Callsign>`**. See [Pilot Identity & Pairing](../authentication-and-pairing/).
 3. Tap **Join practice** or **Join race** once a session is running. If no session has started yet, keep the **No active event** screen open and it updates as soon as the Race Director starts one.
 
 For a full tour of the Practice and Race screens on a phone or tablet, see [Using Mobile Link](../mobile-link-guide/).

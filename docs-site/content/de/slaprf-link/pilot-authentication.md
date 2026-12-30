@@ -10,7 +10,7 @@ Bei geleiteten Rennen mit aktivierter **Authentifizierung** dient deine **Expres
 
 1. Verbinde dich mit dem Strecken-WLAN und öffne **Mobile Link** im Handy-Browser oder **SlapRF Link** auf deiner EdgeTX-Fernsteuerung.
 2. Gib deine ExpressLRS-Bindephrase ein und tippe auf **Anmelden**. Auf einer unterstützten EdgeTX-Fernsteuerung wird deine Bindephrase automatisch von der Fernsteuerung geladen.
-3. Tippe auf **Weiter als `<Callsign>`**, um dein Profil zu bestätigen.
+3. Tippe auf **Anmelden als `<Callsign>`**, um dein Profil zu bestätigen.
 4. Tippe auf **Training beitreten** oder **Rennen beitreten**, sobald der Rennleiter das Event startet.
 
 Mobile Link merkt sich deine Bindephrase im Handy-Browser, sodass du beim nächsten Öffnen der Seite während des Events direkt auf **Weiter** tippen kannst.
@@ -23,7 +23,7 @@ Sobald der Rennleiter deine Bindephrase unter **Piloten** speichert, aktualisier
 
 ## Pilot wechseln oder abmelden
 
-- **Nicht ich** (auf dem Bestätigungsbildschirm `Weiter als <Callsign>`): Löscht die aktuelle Anmeldung auf Smartphone oder Tablet und kehrt zum Anmeldebildschirm zurück, damit sich ein anderer Pilot anmelden kann.
+- **Nicht ich** (auf dem Bestätigungsbildschirm `Anmelden als <Callsign>`): Löscht die aktuelle Anmeldung auf Smartphone oder Tablet und kehrt zum Anmeldebildschirm zurück, damit sich ein anderer Pilot anmelden kann.
 - **Abmelden** (im Tab **Profil**): Meldet dich aus dem aktiven Training oder Rennen ab und löscht deine gespeicherte Bindephrase aus dem Handy-Browser. In deinem Pilotenprofil in SlapRF bleibt deine Bindephrase erhalten, sodass du dich jederzeit wieder anmelden kannst.
 
 > [!IMPORTANT]

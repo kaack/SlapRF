@@ -5092,7 +5092,7 @@ fly:
   lua_choose_profile_btn: "Elegir perfil"
   lua_confirm_profile_desc: "Confirma tu perfil de piloto para continuar al evento."
   lua_connecting_dots: "Conectando..."
-  lua_continue_as_callsign: "Continuar como {callsign}"
+  lua_sign_in_as_callsign: "Acceder como {callsign}"
   lua_create_or_pick_desc: "Crea un nuevo perfil de piloto o elige tu indicativo existente para vincularlo automáticamente."
   lua_create_profile_btn: "Crear perfil"
   lua_event_status_btn: "Estado del evento"

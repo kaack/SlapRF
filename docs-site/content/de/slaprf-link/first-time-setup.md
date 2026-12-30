@@ -66,14 +66,14 @@ Mobile Link speichert deine Bindephrase im Browser auf diesem Gerät, sodass du 
 {{< link-device-only id="radio" >}}
 1. Stelle sicher, dass die SlapRF App auf dem Zeitnahme-Laptop, Tablet oder Smartphone geöffnet ist.
 2. Die Lua-App findet die SlapRF App im WLAN automatisch.
-3. Passt deine Bindephrase bereits zu einem Pilotenprofil, tippe auf **Continue as `<Callsign>`** und tritt dem aktiven Training oder Rennen bei.
+3. Passt deine Bindephrase bereits zu einem Pilotenprofil, tippe auf **Sign in as `<Callsign>`** und tritt dem aktiven Training oder Rennen bei.
 4. Bist du zum ersten Mal bei einer offenen Session dabei, wähle dein Callsign aus der Pilotenliste (oder lege ein neues Profil an), um deine Fernsteuerung zu koppeln. Siehe [Pilotenidentität & Kopplung](../authentication-and-pairing/).
 5. Falls ein Router die automatische Erkennung blockiert, wähle auf dem WLAN-Bildschirm der Fernsteuerung **More -> Server IP** (oder öffne das [Backpack-Webportal](../backpack-web-portal/) unter **Server -> SlapRF server**) und gib die IP-Adresse des SlapRF-Rechners ein.
 {{< /link-device-only >}}
 
 {{< link-device-only id="mobile" >}}
-1. Passt deine Bindephrase bereits zu einem Pilotenprofil, tippe auf **Weiter als `<Callsign>`**.
-2. Bist du zum ersten Mal bei einer offenen Session dabei, tippe auf **Vorhandenes**, um dein Callsign aus der Teilnehmerliste zu wählen, oder auf **Profil erstellen**, um dich selbst anzulegen, und bestätige mit **Weiter als `<Callsign>`**. Siehe [Pilotenidentität & Kopplung](../authentication-and-pairing/).
+1. Passt deine Bindephrase bereits zu einem Pilotenprofil, tippe auf **Anmelden als `<Callsign>`**.
+2. Bist du zum ersten Mal bei einer offenen Session dabei, tippe auf **Vorhandenes**, um dein Callsign aus der Teilnehmerliste zu wählen, oder auf **Profil erstellen**, um dich selbst anzulegen, und bestätige mit **Anmelden als `<Callsign>`**. Siehe [Pilotenidentität & Kopplung](../authentication-and-pairing/).
 3. Tippe auf **Training beitreten** oder **Rennen beitreten**, sobald eine Session läuft. Ist noch keine Session gestartet, lass den Bildschirm **Kein aktives Event** geöffnet; er aktualisiert sich automatisch, sobald der Rennleiter eine Session startet.
 
 Einen vollständigen Rundgang durch die Trainings- und Rennbildschirme auf Smartphone oder Tablet findest du unter [Mobile Link verwenden](../mobile-link-guide/).

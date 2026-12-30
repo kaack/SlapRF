@@ -180,7 +180,7 @@ local function ui(t)
     M.hdr(t, "PILOT PROFILE", "2/3"); lcd.drawRectangle(2, 13, w - 4, 34, SOLID)
     lcd.drawText(cx, 20, M.clip(S.myName ~= "" and S.myName or "Pilot", mc), BOLD + CENTER)
     lcd.drawText(cx, 32, "ELRS radio paired", SML + CENTER)
-    l1, a1, l2, a2 = "CONTINUE", 7, "NOT ME", 8
+    l1, a1, l2, a2 = "SIGN IN", 7, "NOT ME", 8
   elseif S.isDirector then l1, a1, l2, a2 = dirUI(t, w, cx, ld)
   else
     local e = evC[0]; local h = V[7] and e ~= nil; local p = h and e[5]

@@ -23,14 +23,14 @@ By default, SlapRF runs in **Open Mode** for self-service practice nights and ca
 
 1. Open **SlapRF Link** on your EdgeTX radio or open **Mobile Link** in your phone browser.
 2. Load your binding phrase from the radio, or type your binding phrase on your phone and tap **Continue**.
-3. If SlapRF already has a profile linked to your binding phrase, tap **Continue as `<Callsign>`**.
-4. If this is your first visit, select **Find existing** to choose your callsign from the roster, or **Create profile** to add a new pilot profile, then confirm **Continue as `<Callsign>`**.
+3. If SlapRF already has a profile linked to your binding phrase, tap **Sign in as `<Callsign>`**.
+4. If this is your first visit, select **Find existing** to choose your callsign from the roster, or **Create profile** to add a new pilot profile, then confirm **Sign in as `<Callsign>`**.
 
 ### Managing Your Paired Profile
 
 Once paired in Open Mode, you can manage which pilot is active on your radio or phone:
 
-- **Not me** (on the `Continue as <Callsign>` confirmation card): Lets you select or pair a different pilot profile on that device.
+- **Not me** (on the `Sign in as <Callsign>` confirmation card): Lets you select or pair a different pilot profile on that device.
 - **Switch** (in the **Profile** tab): Checks you out of the active practice or race while keeping your binding phrase paired to your pilot profile for next time.
 - **Unpair** (in the **Profile** tab): Checks you out, releases your practice video channel, and removes your binding phrase from that pilot profile in SlapRF. Use **Unpair** if you paired to the wrong callsign or lent your radio to another pilot.
 

@@ -373,7 +373,7 @@ test("Practice Pilot armed screen lock banner never hardcodes CH5", function()
   assertTrue(string.find(joined, "CH5", 1, true) == nil, "armed My Practice must not hardcode CH5: " .. joined)
 end)
 
-test("boot_color Create Profile returns to Step 2 Choose pilot profile (CONTINUE AS <CALLSIGN>)", function()
+test("boot_color Create Profile returns to Step 2 Choose pilot profile (SIGN IN AS <CALLSIGN>)", function()
   local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
   boot.init({ skipSplash = true, startStep = 2 })
   local unboundPkt = { 0xEA, 0xCE, 0x53, 0x1C, 0x80, 0, 0, 0, 0, 1 }
@@ -398,7 +398,7 @@ test("boot_color Create Profile returns to Step 2 Choose pilot profile (CONTINUE
   end)
   local joined = table.concat(afterConfirm, " | ")
   assertTrue(string.find(joined, "Choose pilot profile (2/3)", 1, true) ~= nil, "creating profile must return to Choose pilot profile (2/3): " .. joined)
-  assertTrue(string.find(joined, "CONTINUE AS ", 1, true) ~= nil, "Step 2 must show CONTINUE AS <CALLSIGN> confirmation button: " .. joined)
+  assertTrue(string.find(joined, "SIGN IN AS ", 1, true) ~= nil, "Step 2 must show SIGN IN AS <CALLSIGN> confirmation button: " .. joined)
 end)
 
 test("Color and Monochrome Practice Pilot send 0x4C arm=0 on CH5 disarm even while simFly echo is still true", function()

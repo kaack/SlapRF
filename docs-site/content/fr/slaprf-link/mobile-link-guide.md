@@ -29,9 +29,9 @@ Mobile Link mémorise votre phrase sur ce téléphone pour vous éviter de la re
 
 ### Étape 2 : Confirmer votre profil
 
-- Si SlapRF trouve un profil pilote avec votre phrase d'appairage, touchez **Continuer en tant que `<Pseudo>`**.
+- Si SlapRF trouve un profil pilote avec votre phrase d'appairage, touchez **Connexion en tant que `<Pseudo>`**.
 - Si ce profil appartient à quelqu'un d'autre, touchez **Pas moi**.
-- Si aucun profil ne correspond encore, touchez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour vous ajouter. Une fois votre profil choisi, vous revenez sur **Continuer en tant que `<Pseudo>`**.
+- Si aucun profil ne correspond encore, touchez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour vous ajouter. Une fois votre profil choisi, vous revenez sur **Connexion en tant que `<Pseudo>`**.
 
 Lorsque l'authentification est activée, les pilotes ne peuvent ni sélectionner ni créer de profil eux-mêmes. Si aucun profil ne correspond à votre phrase d'appairage, demandez à l'administrateur de l'ajouter à votre profil pilote dans l'application principale SlapRF. Voir [Se connecter avec l'authentification](../pilot-authentication/).
 

@@ -5084,7 +5084,7 @@ fly:
   lua_choose_profile_btn: "Choisir le profil"
   lua_confirm_profile_desc: "Confirmez votre profil pilote pour passer à l'épreuve."
   lua_connecting_dots: "Connexion..."
-  lua_continue_as_callsign: "Continuer en tant que {callsign}"
+  lua_sign_in_as_callsign: "Connexion en tant que {callsign}"
   lua_create_or_pick_desc: "Créez un profil pilote ou sélectionnez votre pseudo existant pour l'associer automatiquement."
   lua_create_profile_btn: "Créer un profil"
   lua_event_status_btn: "État de l'épreuve"

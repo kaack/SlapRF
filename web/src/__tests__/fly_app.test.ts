@@ -679,12 +679,12 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(client.sentCommands.some((c) => c.cmd === RADIO_CMD_PILOT_JOIN_EVENT)).toBe(false);
       expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
-        "Continue as OneEye"
+        "Sign in as OneEye"
       );
       expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
 
-      // Tapping "Not me" opens roster picker, and navigating back returns to "Continue as OneEye"
+      // Tapping "Not me" opens roster picker, and navigating back returns to "Sign in as OneEye"
       root.querySelector<HTMLButtonElement>("[data-testid='fly-not-me-btn']")!.click();
       await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-claim-roster-card']")).toBeTruthy();
@@ -692,7 +692,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
 
-      // Tapping "Continue as OneEye" advances to Step 3 (`Join practice`), which has NO "Not me" button!
+      // Tapping "Sign in as OneEye" advances to Step 3 (`Join practice`), which has NO "Not me" button!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
@@ -1053,7 +1053,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(localStorage.getItem("slaprf.fly.last_target.v1")).toBeNull();
       expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
-        "Continue as OneEye"
+        "Sign in as OneEye"
       );
       expect(root.querySelector("[data-testid='fly-not-me-btn']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
@@ -1536,7 +1536,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-change-phrase-btn']")).toBeTruthy();
 
       // 3. Once the admin adds the pilot profile in SlapRF with their binding phrase (`client.uidBound = true`),
-      //    tapping "Sign in" (or the automatic 1.2s poll) immediately unlocks their profile ("Continue as OneEye" | "Not me"),
+      //    tapping "Sign in" (or the automatic 1.2s poll) immediately unlocks their profile ("Sign in as OneEye" | "Not me"),
       //    where tapping "Not me" clears the stored phrase and returns to the login screen (`uid_entry`) instead of the pilot picker!
       client.uidBound = true;
       root.querySelector<HTMLButtonElement>("[data-testid='fly-retry-signin-btn']")!.click();
@@ -1545,7 +1545,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
 
       expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
-        "Continue as OneEye"
+        "Sign in as OneEye"
       );
       const authNotMeBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-not-me-btn']")!;
       expect(authNotMeBtn).toBeTruthy();
@@ -1566,7 +1566,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       await flushMicrotasks();
       expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
-        "Continue as OneEye"
+        "Sign in as OneEye"
       );
 
       // 4. Confirm profile -> Join practice -> open Profile tab: shows "Sign out" with ZERO "Unpair" button!

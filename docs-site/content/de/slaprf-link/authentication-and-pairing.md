@@ -23,14 +23,14 @@ Standardmäßig läuft SlapRF im **offenen Modus** für Trainingsabende mit Selb
 
 1. Öffne **SlapRF Link** auf deiner EdgeTX-Fernsteuerung oder **Mobile Link** im Handy-Browser.
 2. Lade deine Bindephrase von der Fernsteuerung oder gib sie auf dem Handy ein und tippe auf **Fortfahren**.
-3. Ist in SlapRF bereits ein Profil mit deiner Bindephrase verknüpft, tippe auf **Weiter als `<Callsign>`**.
-4. Bist du zum ersten Mal dabei, wähle **Vorhandenes**, um dein Callsign aus der Teilnehmerliste zu wählen, oder **Profil erstellen**, um ein neues Pilotenprofil anzulegen, und bestätige mit **Weiter als `<Callsign>`**.
+3. Ist in SlapRF bereits ein Profil mit deiner Bindephrase verknüpft, tippe auf **Anmelden als `<Callsign>`**.
+4. Bist du zum ersten Mal dabei, wähle **Vorhandenes**, um dein Callsign aus der Teilnehmerliste zu wählen, oder **Profil erstellen**, um ein neues Pilotenprofil anzulegen, und bestätige mit **Anmelden als `<Callsign>`**.
 
 ### Gekoppeltes Profil verwalten
 
 Sobald dein Gerät im offenen Modus gekoppelt ist, kannst du steuern, welcher Pilot auf deiner Fernsteuerung oder deinem Handy aktiv ist:
 
-- **Nicht ich** (auf der Bestätigungskarte `Weiter als <Callsign>`): Lässt dich auf diesem Gerät ein anderes Pilotenprofil auswählen oder koppeln.
+- **Nicht ich** (auf der Bestätigungskarte `Anmelden als <Callsign>`): Lässt dich auf diesem Gerät ein anderes Pilotenprofil auswählen oder koppeln.
 - **Wechseln** (im Tab **Profil**): Meldet dich aus dem aktiven Training oder Rennen ab, behält deine Bindephrase aber für das nächste Mal mit deinem Pilotenprofil gekoppelt.
 - **Entkoppeln** (im Tab **Profil**): Meldet dich ab, gibt deinen Trainings-Videokanal frei und entfernt deine Bindephrase aus diesem Pilotenprofil in SlapRF. Nutze **Entkoppeln**, wenn du das falsche Callsign gekoppelt oder deine Fernsteuerung an einen anderen Piloten verliehen hast.
 

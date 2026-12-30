@@ -10,7 +10,7 @@ At managed races where the Race Director enables **Authentication**, your **Expr
 
 1. Connect to track Wi-Fi, then open **Mobile Link** in your phone browser or open **SlapRF Link** on your EdgeTX radio.
 2. Enter your ExpressLRS binding phrase and tap **Sign in**. On a supported EdgeTX radio, your binding phrase loads from the radio automatically.
-3. Tap **Continue as `<Callsign>`** to confirm your profile.
+3. Tap **Sign in as `<Callsign>`** to confirm your profile.
 4. Tap **Join practice** or **Join race** once the Race Director starts the event.
 
 Mobile Link remembers your binding phrase in your phone browser so you can tap **Resume** the next time you open the page during the event.
@@ -23,7 +23,7 @@ As soon as the Race Director saves your binding phrase under **Pilots**, your wa
 
 ## Changing Pilots or Signing Out
 
-- **Not me** (on the `Continue as <Callsign>` confirmation screen): Clears the current login on a phone or tablet and returns to the sign-in screen so another pilot can sign in.
+- **Not me** (on the `Sign in as <Callsign>` confirmation screen): Clears the current login on a phone or tablet and returns to the sign-in screen so another pilot can sign in.
 - **Sign out** (in the **Profile** tab): Checks you out of the active practice or race and clears your saved binding phrase from the phone browser. Your binding phrase stays on your pilot profile in SlapRF so you can sign back in whenever you return.
 
 > [!IMPORTANT]

@@ -23,14 +23,14 @@ Par défaut, SlapRF fonctionne en **mode ouvert** pour les soirées d'entraînem
 
 1. Ouvrez **SlapRF Link** sur votre radio EdgeTX ou ouvrez **Mobile Link** dans le navigateur de votre téléphone.
 2. Chargez votre phrase d'appairage depuis la radio, ou saisissez votre phrase d'appairage sur votre téléphone et touchez **Continuer**.
-3. Si SlapRF possède déjà un profil associé à votre phrase d'appairage, touchez **Continuer en tant que `<Pseudo>`**.
-4. S'il s'agit de votre première visite, sélectionnez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour ajouter un nouveau profil pilote, puis confirmez avec **Continuer en tant que `<Pseudo>`**.
+3. Si SlapRF possède déjà un profil associé à votre phrase d'appairage, touchez **Connexion en tant que `<Pseudo>`**.
+4. S'il s'agit de votre première visite, sélectionnez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour ajouter un nouveau profil pilote, puis confirmez avec **Connexion en tant que `<Pseudo>`**.
 
 ### Gérer votre profil appairé
 
 Une fois appairé en mode ouvert, vous pouvez gérer quel pilote est actif sur votre radio ou votre téléphone :
 
-- **Pas moi** (sur l'écran de confirmation `Continuer en tant que <Pseudo>`) : permet de sélectionner ou d'appairer un autre profil pilote sur cet appareil.
+- **Pas moi** (sur l'écran de confirmation `Connexion en tant que <Pseudo>`) : permet de sélectionner ou d'appairer un autre profil pilote sur cet appareil.
 - **Changer** (dans l'onglet **Profil**) : vous retire de l'entraînement ou de la course active tout en conservant votre phrase d'appairage associée à votre profil pilote pour la prochaine fois.
 - **Dissocier** (dans l'onglet **Profil**) : vous retire de la session, libère votre canal vidéo d'entraînement et supprime votre phrase d'appairage de ce profil pilote dans SlapRF. Utilisez **Dissocier** si vous avez choisi le mauvais pseudo ou prêté votre radio à un autre pilote.
 

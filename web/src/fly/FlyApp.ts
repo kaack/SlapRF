@@ -4678,7 +4678,7 @@ export class FlyApp {
               data-testid="fly-continue-as-btn"
             >
               ${icons.check(15)}
-              <span>${esc(tx("Continue as {callsign}", { callsign }))}</span>
+              <span>${esc(tx("Sign in as {callsign}", { callsign }))}</span>
             </button>
             <button
               type="button"

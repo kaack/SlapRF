@@ -66,14 +66,14 @@ Mobile Link guarda tu frase de vinculación en el navegador de este dispositivo 
 {{< link-device-only id="radio" >}}
 1. Asegúrate de que la app SlapRF esté abierta en el portátil, tableta o teléfono de cronometraje.
 2. La app Lua descubre automáticamente la app SlapRF en la red Wi-Fi.
-3. Si tu frase de vinculación ya coincide con un perfil de piloto, toca `Continue as <Callsign>` y únete a la práctica o carrera activa.
+3. Si tu frase de vinculación ya coincide con un perfil de piloto, toca `Sign in as <Callsign>` y únete a la práctica o carrera activa.
 4. Si es tu primera vez en una sesión abierta, elige tu indicativo en la lista de pilotos (o crea un perfil nuevo) para vincular tu radio. Consulta [Identidad y vinculación de pilotos](../authentication-and-pairing/).
 5. Si un router bloquea el descubrimiento automático, selecciona `More -> Server IP` en la pantalla de Wi-Fi de la radio (o abre el [Portal web del Backpack](../backpack-web-portal/) en `Server -> SlapRF server`) e introduce la dirección IP de la computadora con SlapRF.
 {{< /link-device-only >}}
 
 {{< link-device-only id="mobile" >}}
-1. Si tu frase de vinculación ya coincide con un perfil de piloto, toca **Continuar como `<Indicativo>`**.
-2. Si es tu primera visita en una sesión abierta, toca **Buscar existente** para elegir tu indicativo en la lista, o **Crear perfil** para añadirte, y confirma **Continuar como `<Indicativo>`**. Consulta [Identidad y vinculación de pilotos](../authentication-and-pairing/).
+1. Si tu frase de vinculación ya coincide con un perfil de piloto, toca **Acceder como `<Indicativo>`**.
+2. Si es tu primera visita en una sesión abierta, toca **Buscar existente** para elegir tu indicativo en la lista, o **Crear perfil** para añadirte, y confirma **Acceder como `<Indicativo>`**. Consulta [Identidad y vinculación de pilotos](../authentication-and-pairing/).
 3. Toca **Unirse a práctica** o **Unirse a carrera** cuando haya una sesión en curso. Si aún no ha comenzado ninguna sesión, deja abierta la pantalla **Sin evento activo** y se actualizará en cuanto el director de carrera inicie una.
 
 Para recorrer todas las pantallas de Práctica y Carrera en un teléfono o tableta, consulta [Cómo usar Mobile Link](../mobile-link-guide/).

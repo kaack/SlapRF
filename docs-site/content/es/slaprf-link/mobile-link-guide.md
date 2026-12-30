@@ -29,9 +29,9 @@ Mobile Link recuerda tu frase en este teléfono para que no tengas que volver a 
 
 ### Paso 2: Confirma tu perfil
 
-- Si SlapRF encuentra un perfil de piloto con tu frase de vinculación, toca **Continuar como `<Indicativo>`**.
+- Si SlapRF encuentra un perfil de piloto con tu frase de vinculación, toca **Acceder como `<Indicativo>`**.
 - Si ese perfil pertenece a otra persona, toca **No soy yo**.
-- Si aún no coincide ningún perfil, toca **Buscar existente** para elegir tu indicativo de la lista, o **Crear perfil** para añadirte. Después de elegir un perfil, vuelves a **Continuar como `<Indicativo>`**.
+- Si aún no coincide ningún perfil, toca **Buscar existente** para elegir tu indicativo de la lista, o **Crear perfil** para añadirte. Después de elegir un perfil, vuelves a **Acceder como `<Indicativo>`**.
 
 Cuando la Autenticación está activada, los pilotos no pueden elegir ni crear perfiles por su cuenta. Si ningún perfil coincide con tu frase de vinculación, pide al administrador que la añada a tu perfil de piloto en la app principal de SlapRF. Consulta [Iniciar sesión con autenticación](../pilot-authentication/).
 

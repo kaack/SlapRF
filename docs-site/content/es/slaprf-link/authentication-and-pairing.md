@@ -23,14 +23,14 @@ Por defecto, SlapRF funciona en **Modo abierto** para noches de práctica autón
 
 1. Abre **SlapRF Link** en tu radio EdgeTX o abre **Mobile Link** en el navegador de tu teléfono.
 2. Carga tu frase de vinculación desde la radio, o escríbela en tu teléfono y toca **Continuar**.
-3. Si SlapRF ya tiene un perfil asociado a tu frase de vinculación, toca **Continuar como `<Indicativo>`**.
-4. Si es tu primera visita, selecciona **Buscar existente** para elegir tu indicativo en la lista, o **Crear perfil** para añadir un perfil de piloto nuevo, y luego confirma **Continuar como `<Indicativo>`**.
+3. Si SlapRF ya tiene un perfil asociado a tu frase de vinculación, toca **Acceder como `<Indicativo>`**.
+4. Si es tu primera visita, selecciona **Buscar existente** para elegir tu indicativo en la lista, o **Crear perfil** para añadir un perfil de piloto nuevo, y luego confirma **Acceder como `<Indicativo>`**.
 
 ### Gestionar tu perfil vinculado
 
 Una vez vinculado en modo abierto, puedes gestionar qué piloto está activo en tu radio o teléfono:
 
-- **No soy yo** (en la tarjeta de confirmación `Continuar como <Indicativo>`): Te permite seleccionar o vincular otro perfil de piloto en ese dispositivo.
+- **No soy yo** (en la tarjeta de confirmación `Acceder como <Indicativo>`): Te permite seleccionar o vincular otro perfil de piloto en ese dispositivo.
 - **Cambiar** (en la pestaña **Perfil**): Te retira de la práctica o carrera activa mientras mantiene tu frase de vinculación asociada a tu perfil de piloto para la próxima vez.
 - **Desvincular** (en la pestaña **Perfil**): Te retira del evento, libera tu canal de video de práctica y elimina tu frase de vinculación de ese perfil de piloto en SlapRF. Usa **Desvincular** si vinculaste el indicativo equivocado o prestaste tu radio a otro piloto.
 

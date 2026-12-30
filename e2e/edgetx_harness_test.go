@@ -598,7 +598,7 @@ func (rh *RadioHarness) BootMonoIntoEvent(slot string, eventQuery ...string) {
 		rh.PollNow(slot)
 		txt := strings.Join(rh.ScreenLines(slot), "\n")
 		return (strings.Contains(txt, "JOIN WI-FI") && strings.Contains(txt, "SlapRF-Field")) ||
-			(strings.Contains(txt, "PILOT PROFILE") && strings.Contains(txt, "CONTINUE"))
+			(strings.Contains(txt, "PILOT PROFILE") && strings.Contains(txt, "SIGN IN"))
 	})
 	if strings.Contains(strings.Join(rh.ScreenLines(slot), "\n"), "JOIN WI-FI") {
 		// Focus 1 is the Wi-Fi list box -> ENTER enters list -> ENTER on connected row 1 advances to Step 2!
@@ -608,7 +608,7 @@ func (rh *RadioHarness) BootMonoIntoEvent(slot string, eventQuery ...string) {
 	rh.WaitUntil("Monochrome Step 2 PILOT PROFILE on Handset "+slot, 8*time.Second, func() bool {
 		rh.PollNow(slot)
 		txt := strings.Join(rh.ScreenLines(slot), "\n")
-		return strings.Contains(txt, "PILOT PROFILE") && strings.Contains(txt, "CONTINUE")
+		return strings.Contains(txt, "PILOT PROFILE") && strings.Contains(txt, "SIGN IN")
 	})
 	// Focus 1 is CONTINUE on Step 2.
 	rh.Enter(slot)

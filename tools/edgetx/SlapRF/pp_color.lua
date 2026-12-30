@@ -2326,7 +2326,7 @@ local function drawColorUI(now)
     lcd.drawText(28, 124, "Pairs your radio profile - check-in happens on the next screen", C_TEXT2 + SMLSIZE)
 
     if focusIdx == 0 then focusIdx = #buttons + 1 end
-    addIconBtn(8, 178, 296, 54, "CONTINUE AS " .. string.upper(clipStr(me.boundName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
+    addIconBtn(8, 178, 296, 54, "SIGN IN AS " .. string.upper(clipStr(me.boundName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
       me.identityConfirmed = true
       focusIdx = 0
       lastPollTick = 0

@@ -5053,7 +5053,7 @@ export const EN_MESSAGES = {
   "fly.lua_choose_profile_btn": "Choose profile",
   "fly.lua_confirm_profile_desc": "Confirm your pilot profile to continue to the event.",
   "fly.lua_connecting_dots": "Connecting...",
-  "fly.lua_continue_as_callsign": "Continue as {callsign}",
+  "fly.lua_sign_in_as_callsign": "Sign in as {callsign}",
   "fly.lua_create_or_pick_desc": "Create a new pilot profile or pick your existing callsign to pair automatically.",
   "fly.lua_create_profile_btn": "Create profile",
   "fly.lua_event_status_btn": "Event status",

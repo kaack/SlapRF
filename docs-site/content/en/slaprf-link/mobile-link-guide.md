@@ -29,9 +29,9 @@ Mobile Link remembers your phrase on this phone so you do not have to type it ag
 
 ### Step 2: Confirm Your Profile
 
-- If SlapRF finds a pilot profile with your binding phrase, tap **Continue as `<Callsign>`**.
+- If SlapRF finds a pilot profile with your binding phrase, tap **Sign in as `<Callsign>`**.
 - If that profile belongs to someone else, tap **Not me**.
-- If no profile matches yet, tap **Find existing** to pick your callsign from the roster, or **Create profile** to add yourself. After you pick a profile, you return to **Continue as `<Callsign>`**.
+- If no profile matches yet, tap **Find existing** to pick your callsign from the roster, or **Create profile** to add yourself. After you pick a profile, you return to **Sign in as `<Callsign>`**.
 
 When Authentication is on, pilots cannot pick or create profiles on their own. If no profile matches your binding phrase, ask the admin to add it to your pilot profile in the main SlapRF app. See [Signing In with Authentication](../pilot-authentication/).
 

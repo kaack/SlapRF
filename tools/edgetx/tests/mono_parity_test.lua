@@ -2575,7 +2575,7 @@ test("Monochrome Peek Coverflow Carousel (m_car.lua) & Settings Menu Style (CAR 
     rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = uAuth }
     nowTick = nowTick + 50
     local mbAuthTxt = captureDrawText(function() mbAuth.run(0) end)
-    assertContains(mbAuthTxt, "CONTINUE", "auth-mode Step 2 renders CONTINUE")
+    assertContains(mbAuthTxt, "SIGN IN", "auth-mode Step 2 renders SIGN IN")
     assertContains(mbAuthTxt, "NOT ME", "auth-mode Step 2 renders NOT ME to return to binding phrase login")
     mbAuth.run(EVT_VIRTUAL_NEXT)
     mbAuth.run(EVT_VIRTUAL_ENTER)

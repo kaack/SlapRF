@@ -66,14 +66,14 @@ Mobile Link enregistre votre phrase d'appairage dans le navigateur de cet appare
 {{< link-device-only id="radio" >}}
 1. Vérifiez que l'application SlapRF est ouverte sur l'ordinateur portable, la tablette ou le téléphone de chronométrage.
 2. L'application Lua détecte automatiquement l'application SlapRF sur le réseau Wi-Fi.
-3. Si votre phrase d'appairage correspond déjà à un profil pilote, touchez **Continue as `<Callsign>`**, puis rejoignez l'entraînement ou la course active.
+3. Si votre phrase d'appairage correspond déjà à un profil pilote, touchez **Sign in as `<Callsign>`**, puis rejoignez l'entraînement ou la course active.
 4. S'il s'agit de votre première visite lors d'une session ouverte, choisissez votre pseudo dans la liste des pilotes (ou créez un nouveau profil) pour appairer votre radio. Consultez [Identité et appairage des pilotes](../authentication-and-pairing/).
 5. Si un routeur bloque la découverte automatique, sélectionnez **More -> Server IP** sur l'écran Wi-Fi de la radio (ou ouvrez le [Portail Web du Backpack](../backpack-web-portal/) sous **Server -> SlapRF server**) et saisissez l'adresse IP de l'ordinateur SlapRF.
 {{< /link-device-only >}}
 
 {{< link-device-only id="mobile" >}}
-1. Si votre phrase d'appairage correspond déjà à un profil pilote, touchez **Continuer en tant que `<Pseudo>`**.
-2. S'il s'agit de votre première visite lors d'une session ouverte, touchez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour vous ajouter, puis confirmez avec **Continuer en tant que `<Pseudo>`**. Consultez [Identité et appairage des pilotes](../authentication-and-pairing/).
+1. Si votre phrase d'appairage correspond déjà à un profil pilote, touchez **Connexion en tant que `<Pseudo>`**.
+2. S'il s'agit de votre première visite lors d'une session ouverte, touchez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour vous ajouter, puis confirmez avec **Connexion en tant que `<Pseudo>`**. Consultez [Identité et appairage des pilotes](../authentication-and-pairing/).
 3. Touchez **Rejoindre l'entraînement** ou **Rejoindre la course** dès qu'une session est en cours. Si aucune session n'a encore démarré, laissez l'écran **Aucune épreuve active** ouvert : il se met à jour dès que le directeur de course en lance une.
 
 Pour découvrir l'ensemble des écrans d'entraînement et de course sur téléphone ou tablette, consultez [Utiliser Mobile Link](../mobile-link-guide/).

@@ -89,7 +89,7 @@ func TestEdgeTX_OnboardingSignInAndResume(t *testing.T) {
 	rh.Tap("A", "CREATE_PROF")
 	rh.TypeKeyboard("A", "Nova")
 	rh.WaitForText("A", "Choose pilot profile (2/3)")
-	rh.AssertText("A", "CONTINUE AS NOVA")
+	rh.AssertText("A", "SIGN IN AS NOVA")
 	rh.Tap("A", "CONTINUE")
 
 	// 4. Step 3: Auto-Role Event Picker shows active Practice for newly paired pilot Nova.

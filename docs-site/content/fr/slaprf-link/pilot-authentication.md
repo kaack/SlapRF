@@ -10,7 +10,7 @@ Lors des courses encadrées où le directeur de course active **Authentification
 
 1. Connectez-vous au Wi-Fi de la piste, puis ouvrez **Mobile Link** dans le navigateur de votre téléphone ou **SlapRF Link** sur votre radio EdgeTX.
 2. Saisissez votre phrase d'appairage ExpressLRS et touchez **Connexion**. Sur une radio EdgeTX compatible, votre phrase d'appairage se charge automatiquement depuis la radio.
-3. Touchez **Continuer en tant que `<Pseudo>`** pour confirmer votre profil.
+3. Touchez **Connexion en tant que `<Pseudo>`** pour confirmer votre profil.
 4. Touchez **Rejoindre l'entraînement** ou **Rejoindre la course** dès que le directeur de course lance l'événement.
 
 Mobile Link mémorise votre phrase d'appairage dans le navigateur de votre téléphone pour que vous puissiez toucher **Reprendre** lors de votre prochaine visite pendant l'événement.
@@ -23,7 +23,7 @@ Dès que le directeur de course enregistre votre phrase d'appairage dans **Pilot
 
 ## Changer de pilote ou se déconnecter
 
-- **Pas moi** (sur l'écran de confirmation `Continuer en tant que <Pseudo>`) : efface la session en cours sur un téléphone ou une tablette et revient à l'écran de connexion pour permettre à un autre pilote de se connecter.
+- **Pas moi** (sur l'écran de confirmation `Connexion en tant que <Pseudo>`) : efface la session en cours sur un téléphone ou une tablette et revient à l'écran de connexion pour permettre à un autre pilote de se connecter.
 - **Déconnexion** (dans l'onglet **Profil**) : vous retire de l'entraînement ou de la course active et efface votre phrase d'appairage enregistrée du navigateur du téléphone. Votre phrase d'appairage reste enregistrée sur votre profil pilote dans SlapRF afin que vous puissiez vous reconnecter à tout moment.
 
 > [!IMPORTANT]

@@ -2154,11 +2154,11 @@ local function drawColorWizardScreen(now)
       lcd.drawFilledRectangle(15, 58, 4, 94, C_GOOD)
       lcd.drawText(28, 56, "RADIO PAIRED  |  WELCOME BACK", C_MUTED + SMLSIZE)
       drawPill(LCD_W - 108, 54, 90, 22, "ELRS MATCH", C_GOOD, C_GOOD_BG, C_GOOD_BORD, C_SURF)
-      lcd.drawText(28, 86, "Continue as " .. clipStr(wiz.myName, 14) .. "?", C_TEXT + BOLD)
+      lcd.drawText(28, 86, "Sign in as " .. clipStr(wiz.myName, 14) .. "?", C_TEXT + BOLD)
       lcd.drawText(28, 120, "Pairs your radio profile - check-in happens when you pick a session", C_TEXT2 + SMLSIZE)
 
       if focusIdx == 0 then focusIdx = #buttons + 1 end
-      addIconBtn(8, 178, 296, 54, "CONTINUE AS " .. string.upper(clipStr(wiz.myName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
+      addIconBtn(8, 178, 296, 54, "SIGN IN AS " .. string.upper(clipStr(wiz.myName, 9)), "check", C_GOOD, C_GOOD_BG, C_TEXT, C_GOOD_BORD, function()
         wiz.flyingDir = true
         wiz.rowCache = {}
         wizStep = 2
