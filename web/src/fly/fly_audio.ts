@@ -1133,18 +1133,27 @@ export class FlyPocketAudio {
           (frame.bestLapCs > 0 &&
             frame.lastLapCs <= frame.bestLapCs &&
             frame.lapsCompleted > 1);
+        const toneDelayMs = isPb ? 240 : 135;
         if (isPb) {
           this.playToneSequence([
             { freq: 1560, delaySec: 0, durSec: 0.09 },
             { freq: 2180, delaySec: 0.11, durSec: 0.14 },
           ]);
-          this.vibrate([80, 50, 110]);
         } else {
           this.playToneSequence([{ freq: 1860, delaySec: 0, durSec: 0.12 }]);
         }
         const spoken = this.formatSpokenLapTime(frame.lastLapCs);
         if (spoken) {
-          this.recordTutorialLapSpeech(this.speak(spoken));
+          const delayedSpeak = new Promise<void>((resolve) => {
+            if (typeof window !== "undefined" && !this.isUnitTestHost()) {
+              window.setTimeout(() => {
+                void this.speak(spoken).finally(resolve);
+              }, toneDelayMs);
+            } else {
+              void this.speak(spoken).finally(resolve);
+            }
+          });
+          this.recordTutorialLapSpeech(delayedSpeak);
         }
       }
     }
@@ -1197,6 +1206,7 @@ export class FlyPocketAudio {
         lapAnnounced = true;
         const isPb =
           frame.bestLapCs > 0 && frame.lastLapCs <= frame.bestLapCs && frame.lapsCompleted > 1;
+        const raceToneDelayMs = isPb ? 240 : 135;
         if (isPb) {
           this.playToneSequence([
             { freq: 1560, delaySec: 0, durSec: 0.09 },
@@ -1213,7 +1223,16 @@ export class FlyPocketAudio {
           } else if (frame.targetLaps > 1 && frame.lapsCompleted === frame.targetLaps - 1) {
             phrase = `${spoken}. ${tx("Last lap.")}`;
           }
-          this.recordTutorialLapSpeech(this.speak(phrase));
+          const delayedRaceSpeak = new Promise<void>((resolve) => {
+            if (typeof window !== "undefined" && !this.isUnitTestHost()) {
+              window.setTimeout(() => {
+                void this.speak(phrase).finally(resolve);
+              }, raceToneDelayMs);
+            } else {
+              void this.speak(phrase).finally(resolve);
+            }
+          });
+          this.recordTutorialLapSpeech(delayedRaceSpeak);
         }
       }
     }

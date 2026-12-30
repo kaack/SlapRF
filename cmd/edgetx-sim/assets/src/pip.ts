@@ -402,7 +402,7 @@ const TX16S_PIP_CSS = `
     margin-top: calc(var(--pip-mob-h, 874px) * -0.5);
   }
   #slaprf-tx16s-pip-root[data-pip-kind="mobile"].is-expanded #slaprf-tx16s-pip-stage {
-    transform: translate3d(0px, -4px, 0px) scale(var(--pip-exp-scale, 0.78));
+    transform: translate3d(0px, var(--pip-exp-ty, -4px), 0px) scale(var(--pip-exp-scale, 0.78));
     opacity: 1;
   }
   #slaprf-tx16s-pip-root[data-pip-kind="mobile"].is-docked #slaprf-tx16s-pip-stage {
@@ -640,6 +640,7 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
   slot.formFactor = cfg.formFactor || "tx16s_color";
   let mobileOrient: DeviceOrientation =
     cfg.orientation === "landscape" ? "landscape" : "portrait";
+  let mobileZoom: "full" | "top" = cfg.zoom === "top" ? "top" : "full";
   slot.orientation = mobileOrient;
   if (typeof cfg.bindingPhrase === "string") {
     slot.bindingPhrase = cfg.bindingPhrase;
@@ -692,6 +693,7 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
   root.dataset.pipKind = isMobilePip ? "mobile" : "radio";
   if (isMobilePip) {
     root.dataset.pipOrient = mobileOrient;
+    root.dataset.pipZoom = mobileZoom;
   }
   root.className = mode === "expanded" ? "is-expanded" : mode === "hidden" ? "is-hidden" : "is-docked";
 
@@ -795,7 +797,14 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
       const dims = resolveMobileViewportSize(mobileFf, mobileOrient, "default");
       const vw = Math.max(320, window.innerWidth || 1371);
       const vh = Math.max(320, window.innerHeight || 771);
-      const expScale = Math.min(1, (vh * 0.89) / dims.outerHeight, (vw * 0.86) / dims.outerWidth);
+      let expScale = Math.min(1, (vh * 0.89) / dims.outerHeight, (vw * 0.86) / dims.outerWidth);
+      let expTy = -4;
+      if (mobileZoom === "top" && mobileOrient === "portrait") {
+        const topMargin = 26;
+        const focusHeight = Math.min(555, dims.outerHeight * 0.60);
+        expScale = Math.min(1.42, (vh - topMargin) / focusHeight, (vw * 0.72) / dims.outerWidth);
+        expTy = topMargin - vh * 0.5 + dims.outerHeight * expScale * 0.5;
+      }
       const targetDockH = mobileOrient === "landscape" ? 132 : 210;
       const targetDockW = mobileOrient === "landscape" ? 248 : 132;
       const dockScale = Math.min(targetDockH / dims.outerHeight, targetDockW / dims.outerWidth);
@@ -816,6 +825,7 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
       root.style.setProperty("--pip-mob-w", `${dims.outerWidth}px`);
       root.style.setProperty("--pip-mob-h", `${dims.outerHeight}px`);
       root.style.setProperty("--pip-exp-scale", expScale.toFixed(4));
+      root.style.setProperty("--pip-exp-ty", `${expTy.toFixed(1)}px`);
       root.style.setProperty("--pip-dock-scale", dockScale.toFixed(4));
       root.style.setProperty("--pip-dock-tx", `${tx.toFixed(1)}px`);
       root.style.setProperty("--pip-dock-ty", `${ty.toFixed(1)}px`);
@@ -988,6 +998,11 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
       setOrientation: (nextOrient: DeviceOrientation) => {
         applyMobileOrientation(nextOrient);
       },
+      setZoom: (nextZoom: "full" | "top") => {
+        mobileZoom = nextZoom === "top" ? "top" : "full";
+        root.dataset.pipZoom = mobileZoom;
+        syncMobilePipGeometry();
+      },
       setArmed: (armBool: boolean) => {
         const nextArmed = Boolean(armBool);
         syncMobileArmVisuals(nextArmed);
@@ -1003,6 +1018,7 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
           ...cfg,
           corner,
           orientation: mobileOrient,
+          zoom: mobileZoom,
           initialState: mode,
           ...nextCfg,
         });

@@ -1406,8 +1406,13 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(formatLapTimeForLuaSpeech(1400, "de-DE")).toBe("14");
 
       // 5. Verify live practice crossings only speak completed laps (never re-speaking stale lastLapCs on a pack-break start crossing!)
+      //    and NEVER trigger phone vibration/buzz sound on regular or PB lap crossings (beep + announcement only)!
       phononCalls = [];
       const pocketAudio = new FlyPocketAudio(true);
+      let lapBuzzCount = 0;
+      pocketAudio.setOnBuzz(() => {
+        lapBuzzCount++;
+      });
       pocketAudio.setVoiceURI("phonon:Sterling");
       pocketAudio.previewVoice();
       await flushMicrotasks();
@@ -1468,6 +1473,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       });
       await new Promise((r) => setTimeout(r, 45));
       expect(phononCalls.map((c) => c.text)).toEqual(["twelve", "forty three"]);
+      expect(lapBuzzCount).toBe(0);
 
       // Scratching lap #2 (`lapsCompleted: 2 -> 1`, `crossingCounter` stays 4) AND restoring lap #2 (`1 -> 2`, `crossingCounter` stays 4)
       // must NEVER re-speak any lap time!

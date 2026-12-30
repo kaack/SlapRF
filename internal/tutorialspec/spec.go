@@ -50,6 +50,7 @@ type VideoSpec struct {
 	OutputFile         string        `json:"outputFile"`
 	ThumbnailFile      string        `json:"thumbnailFile,omitempty"`
 	BackdropFile       string        `json:"backdropFile,omitempty"`
+	FullBleedIntro     bool          `json:"fullBleedIntro,omitempty"`
 	IntroTitle         string        `json:"introTitle,omitempty"`
 	IntroSubtitle      string        `json:"introSubtitle,omitempty"`
 	IntroNarration     string        `json:"introNarration,omitempty"`
@@ -75,6 +76,7 @@ type RadioOverlaySpec struct {
 	ModelName     string `json:"modelName,omitempty"`     // Model name shown on EdgeTX Home screen when BootToHome is true (defaults to "DD OZR-5X")
 	FormFactor    string `json:"formFactor,omitempty"`    // Defaults to "tx16s_color"; also supports "iphone_16_pro", "pixel_9", "ipad_air", "pixel_tablet"
 	Orientation   string `json:"orientation,omitempty"`   // "portrait" (default) or "landscape" for mobile/tablet form factors
+	Zoom          string `json:"zoom,omitempty"`          // "full" (default) or "top" (close-up on upper ~60% of portrait phone overflowing bottom)
 	BindingPhrase string `json:"bindingPhrase,omitempty"` // Pre-filled ExpressLRS binding phrase for mobile PiP when FreshBoot is false
 	Corner        string `json:"corner,omitempty"`        // "bottom-right" (default), "bottom-left", or "top-right"
 	InitialState string `json:"initialState,omitempty"` // "docked" (default), "expanded", or "hidden"

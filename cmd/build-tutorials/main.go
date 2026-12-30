@@ -1720,6 +1720,22 @@ func injectTitleCardAndCaptureThumbnail(
 	}
 	titleHTML := strings.Join(titleLines, "<br/>")
 
+	centerOverlayHTML := ""
+	if !v.FullBleedIntro {
+		centerOverlayHTML = fmt.Sprintf(`
+		<div class="tc-center">
+			<h1 class="tc-hero-title">%s</h1>
+			<div class="tc-brand-sub">
+				<div class="tc-brand-row">
+					<span class="tc-brand-name">SlapRF</span>
+					<span class="tc-brand-dot">&middot;</span>
+					<span class="tc-brand-tag">5.8 GHz FPV Gate Timer</span>
+				</div>
+				<div class="tc-brand-underline"></div>
+			</div>
+		</div>`, titleHTML)
+	}
+
 	cardMarkup := fmt.Sprintf(`
 		<style id="slaprf-video-title-card-style">
 			#slaprf-video-title-card, #slaprf-video-title-card * {
@@ -1809,18 +1825,8 @@ func injectTitleCardAndCaptureThumbnail(
 			}
 		</style>
 		<img class="tc-bg" alt="" />
-		<div class="tc-center">
-			<h1 class="tc-hero-title">%s</h1>
-			<div class="tc-brand-sub">
-				<div class="tc-brand-row">
-					<span class="tc-brand-name">SlapRF</span>
-					<span class="tc-brand-dot">&middot;</span>
-					<span class="tc-brand-tag">5.8 GHz FPV Gate Timer</span>
-				</div>
-				<div class="tc-brand-underline"></div>
-			</div>
-		</div>
-	`, titleHTML)
+		%s
+	`, centerOverlayHTML)
 
 	_, err := page.Evaluate(`async ({ markup, bgSrc }) => {
 		const existing = document.getElementById("slaprf-video-title-card");
@@ -3991,6 +3997,27 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			time.Sleep(480 * time.Millisecond)
 		}
 
+	case "setMobileZoom":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		zoom := strings.ToLower(strings.TrimSpace(act.Value))
+		if zoom != "top" {
+			zoom = "full"
+		}
+		if _, err := page.Evaluate(`(z) => {
+			if (window.__slaprfRadioOverlay && typeof window.__slaprfRadioOverlay.setZoom === "function") {
+				window.__slaprfRadioOverlay.setZoom(z);
+			}
+		}`, zoom); err != nil {
+			workerFatalf("[build-tutorials] setMobileZoom: %v", err)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(460 * time.Millisecond)
+		}
+
 	case "mobileType":
 		if before > 0 {
 			time.Sleep(before)
@@ -4962,6 +4989,7 @@ func mountTutorialRadioOverlay(page playwright.Page, v VideoSpec) {
 		"modelName":        strings.TrimSpace(ro.ModelName),
 		"formFactor":       strings.TrimSpace(ro.FormFactor),
 		"orientation":      strings.TrimSpace(ro.Orientation),
+		"zoom":             strings.TrimSpace(ro.Zoom),
 		"bindingPhrase":    strings.TrimSpace(ro.BindingPhrase),
 		"corner":           corner,
 		"initialState": initState,

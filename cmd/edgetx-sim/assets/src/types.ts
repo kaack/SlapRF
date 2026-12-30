@@ -177,6 +177,7 @@ export interface PipOverlayConfig {
   modelName?: string;
   formFactor?: FormFactor;
   orientation?: DeviceOrientation;
+  zoom?: "full" | "top";
   bindingPhrase?: string;
   corner?: string;
   initialState?: string;
