@@ -457,21 +457,24 @@ export class FlyBffClient {
     }
   }
 
-  public async detectBackend(): Promise<"native" | "wasm"> {
+  public async detectBackend(force = false): Promise<"native" | "wasm"> {
+    if (force || this.mode === "radio_link_disabled") {
+      this.detectPromise = null;
+    }
     if (this.detectPromise) return this.detectPromise;
     this.detectPromise = (async () => {
       try {
         const ctrl = new AbortController();
-        const t = window.setTimeout(() => ctrl.abort(), 1600);
+        const t = window.setTimeout(() => ctrl.abort(), 4500);
         const probeHeaders: Record<string, string> = {
-          Accept: "application/json",
+          Accept: "application/octet-stream, application/json",
           "X-SlapRF-Client": this.clientId,
         };
         if (this.targetUrl) {
           probeHeaders["X-EdgeTX-Target"] = this.targetUrl;
         }
         const res = await window.fetch(
-          `/v1/radio/scripts?cid=${encodeURIComponent(this.clientId)}`,
+          `/v1/radio/frame?p=0x23&o=128&cid=${encodeURIComponent(this.clientId)}`,
           {
             method: "GET",
             headers: probeHeaders,
@@ -481,11 +484,15 @@ export class FlyBffClient {
         );
         window.clearTimeout(t);
         const ct = (res.headers.get("content-type") || "").toLowerCase();
-        if (res.status === 200 && ct.includes("application/json")) {
+        if (
+          res.status === 200 &&
+          (ct.includes("application/octet-stream") || ct.includes("application/json"))
+        ) {
           this.setMode("native_server");
           return "native";
         }
         if (res.status === 403 && ct.includes("application/json")) {
+          this.detectPromise = null;
           this.setMode("radio_link_disabled");
           return "native";
         }
@@ -653,6 +660,7 @@ export class FlyBffClient {
       return this.localWasm;
     })().catch((err) => {
       this.localWasmPromise = null;
+      this.detectPromise = null;
       throw err;
     });
 

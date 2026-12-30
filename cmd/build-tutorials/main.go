@@ -1157,11 +1157,15 @@ func renderTutorialVideoXvfb(
 	chromeArgs = append(chromeArgs, "--kiosk", "about:blank")
 	chromeCmd := exec.Command(chromeBin, chromeArgs...)
 	chromeCmd.Env = xEnv
+	chromeCmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := chromeCmd.Start(); err != nil {
 		workerFatalf("[build-tutorials] start Chrome: %v", err)
 	}
 	defer func() {
-		_ = chromeCmd.Process.Kill()
+		if chromeCmd.Process != nil {
+			_ = syscall.Kill(-chromeCmd.Process.Pid, syscall.SIGKILL)
+			_ = chromeCmd.Process.Kill()
+		}
 		_ = chromeCmd.Wait()
 	}()
 
@@ -1934,6 +1938,41 @@ const webAudioCaptureInitJS = `
   if (!OrigAudioContext || window.__slaprfAudioHookInstalled) return;
   window.__slaprfAudioHookInstalled = true;
 
+  // Same-origin child iframes (Mobile Link PiP #slaprf-mobile-pip-frame & Link Sim #slaprf-link-sim-frame)
+  // share window.top's 48 kHz master AudioContext and PCM tap bus so Phonon neural lap callouts,
+  // gate pass beeps, and realistic phone vibration buzz sounds capture straight into the master track!
+  try {
+    if (
+      window.top &&
+      window.top !== window &&
+      typeof window.top.__slaprfEnsureMasterAudioContext === "function" &&
+      window.top.__slaprfOrigAudioContext
+    ) {
+      const topWin = window.top;
+      const TopOrigAC = topWin.__slaprfOrigAudioContext;
+      const childOrigConnect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function(dest, ...rest) {
+        const res = childOrigConnect.call(this, dest, ...rest);
+        try {
+          if (dest && this.context && dest === this.context.destination && this.context.__slaprfTapBus) {
+            childOrigConnect.call(this, this.context.__slaprfTapBus);
+          }
+        } catch {}
+        return res;
+      };
+      function ChildPatchedAudioContext() {
+        return topWin.__slaprfEnsureMasterAudioContext();
+      }
+      ChildPatchedAudioContext.prototype = TopOrigAC.prototype;
+      window.AudioContext = ChildPatchedAudioContext;
+      if ("webkitAudioContext" in window) {
+        window.webkitAudioContext = ChildPatchedAudioContext;
+      }
+      return;
+    }
+  } catch {}
+
+  window.__slaprfOrigAudioContext = OrigAudioContext;
   const origConnect = AudioNode.prototype.connect;
   let sharedCtx = null;
   let appBus = null;
@@ -2052,6 +2091,7 @@ const webAudioCaptureInitJS = `
     return ensureMasterCtx();
   }
   PatchedAudioContext.prototype = OrigAudioContext.prototype;
+  window.__slaprfEnsureMasterAudioContext = ensureMasterCtx;
   window.AudioContext = PatchedAudioContext;
   if ("webkitAudioContext" in window) {
     window.webkitAudioContext = PatchedAudioContext;
@@ -2540,7 +2580,27 @@ func scrollLocatorIntoClearView(mouse *xtestClient, loc playwright.Locator) {
 			}
 		}
 		if (!needsScroll || !bestRect) return null;
-		return { ...bestRect, maxDelta };
+		let lx = bestRect.left;
+		let ty = bestRect.top;
+		let rx = bestRect.right;
+		let by = bestRect.bottom;
+		let win = el.ownerDocument && el.ownerDocument.defaultView;
+		while (win && win !== win.parent) {
+			let fe = null;
+			try { fe = win.frameElement; } catch (_) { fe = null; }
+			if (!fe) break;
+			const fr = fe.getBoundingClientRect();
+			const iw = win.innerWidth || fe.clientWidth || fr.width || 1;
+			const ih = win.innerHeight || fe.clientHeight || fr.height || 1;
+			const sx = fr.width / iw;
+			const sy = fr.height / ih;
+			lx = fr.left + lx * sx;
+			rx = fr.left + rx * sx;
+			ty = fr.top + ty * sy;
+			by = fr.top + by * sy;
+			win = win.parent;
+		}
+		return { left: lx, top: ty, right: rx, bottom: by, maxDelta };
 	}`, nil)
 	if err != nil || planRaw == nil {
 		return
@@ -2644,6 +2704,60 @@ func scrollLocatorIntoClearView(mouse *xtestClient, loc playwright.Locator) {
 	time.Sleep(60 * time.Millisecond)
 }
 
+func resolveTopViewportBox(loc playwright.Locator) (*playwright.Rect, error) {
+	raw, err := loc.Evaluate(`(el) => {
+		if (!el) return null;
+		const r = el.getBoundingClientRect();
+		if (r.width <= 0 && r.height <= 0) return null;
+		let x = r.left;
+		let y = r.top;
+		let w = r.width;
+		let h = r.height;
+		let win = el.ownerDocument && el.ownerDocument.defaultView;
+		while (win && win !== win.parent) {
+			let fe = null;
+			try { fe = win.frameElement; } catch (_) { fe = null; }
+			if (!fe) break;
+			const fr = fe.getBoundingClientRect();
+			const iw = win.innerWidth || fe.clientWidth || fr.width || 1;
+			const ih = win.innerHeight || fe.clientHeight || fr.height || 1;
+			const sx = fr.width / iw;
+			const sy = fr.height / ih;
+			x = fr.left + x * sx;
+			y = fr.top + y * sy;
+			w = w * sx;
+			h = h * sy;
+			win = win.parent;
+		}
+		return { x, y, width: w, height: h };
+	}`, nil)
+	if err == nil && raw != nil {
+		if m, ok := raw.(map[string]any); ok {
+			toF := func(v any) float64 {
+				switch n := v.(type) {
+				case float64:
+					return n
+				case int:
+					return float64(n)
+				default:
+					return 0
+				}
+			}
+			w := toF(m["width"])
+			h := toF(m["height"])
+			if w > 0 || h > 0 {
+				return &playwright.Rect{
+					X:      toF(m["x"]),
+					Y:      toF(m["y"]),
+					Width:  w,
+					Height: h,
+				}, nil
+			}
+		}
+	}
+	return loc.BoundingBox()
+}
+
 func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pauseBefore, pauseAfter time.Duration) error {
 	if err := loc.WaitFor(playwright.LocatorWaitForOptions{
 		State:   playwright.WaitForSelectorStateVisible,
@@ -2652,7 +2766,7 @@ func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pa
 		return err
 	}
 	scrollLocatorIntoClearView(mouse, loc)
-	box, err := loc.BoundingBox()
+	box, err := resolveTopViewportBox(loc)
 	if err != nil || box == nil {
 		return fmt.Errorf("BoundingBox nil: %v", err)
 	}
@@ -2670,7 +2784,7 @@ func glideAndClickOS(mouse *xtestClient, loc playwright.Locator, glideMs int, pa
 		hoverWait = 300 * time.Millisecond
 	}
 	time.Sleep(hoverWait)
-	if box2, err2 := loc.BoundingBox(); err2 == nil && box2 != nil {
+	if box2, err2 := resolveTopViewportBox(loc); err2 == nil && box2 != nil {
 		cx2 := box2.X + box2.Width*0.5
 		cy2 := box2.Y + box2.Height*0.5
 		if math.Hypot(cx2-mouse.curX, cy2-mouse.curY) > 3.0 {
@@ -2713,6 +2827,30 @@ func waitUntilAnnouncerQuiet(page playwright.Page, quietForMs int, timeout time.
 }
 
 func resolveTutorialLocator(page playwright.Page, sel string) playwright.Locator {
+	if strings.HasPrefix(sel, "flySim:") {
+		inner := strings.TrimPrefix(sel, "flySim:")
+		fl := page.FrameLocator(`iframe[data-testid="etx-A-fly-iframe"]`)
+		if strings.HasSuffix(inner, ":last") {
+			return fl.Locator(strings.TrimSuffix(inner, ":last")).Last()
+		}
+		return fl.Locator(inner).First()
+	}
+	if strings.HasPrefix(sel, "linkFlyA:") {
+		inner := strings.TrimPrefix(sel, "linkFlyA:")
+		fl := page.FrameLocator("#slaprf-link-sim-frame").FrameLocator(`iframe[data-testid="etx-A-fly-iframe"]`)
+		if strings.HasSuffix(inner, ":last") {
+			return fl.Locator(strings.TrimSuffix(inner, ":last")).Last()
+		}
+		return fl.Locator(inner).First()
+	}
+	if strings.HasPrefix(sel, "linkFlyB:") {
+		inner := strings.TrimPrefix(sel, "linkFlyB:")
+		fl := page.FrameLocator("#slaprf-link-sim-frame").FrameLocator(`iframe[data-testid="etx-B-fly-iframe"]`)
+		if strings.HasSuffix(inner, ":last") {
+			return fl.Locator(strings.TrimSuffix(inner, ":last")).Last()
+		}
+		return fl.Locator(inner).First()
+	}
 	if strings.HasPrefix(sel, "linkSim:") {
 		inner := strings.TrimPrefix(sel, "linkSim:")
 		if strings.HasSuffix(inner, ":last") {
@@ -2747,7 +2885,7 @@ func preHoverFirstActionTarget(page playwright.Page, mouse *xtestClient, act Act
 		Timeout: playwright.Float(4000),
 	}); err == nil {
 		scrollLocatorIntoClearView(mouse, loc)
-		if box, bErr := loc.BoundingBox(); bErr == nil && box != nil {
+		if box, bErr := resolveTopViewportBox(loc); bErr == nil && box != nil {
 			mouse.glide(box.X+box.Width*0.5, box.Y+box.Height*0.5, act.GlideMS)
 		}
 	}
@@ -2897,7 +3035,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			workerFatalf("[build-tutorials] hover wait %s: %v", act.Selector, err)
 		}
 		scrollLocatorIntoClearView(mouse, loc)
-		if box, err := loc.BoundingBox(); err == nil && box != nil {
+		if box, err := resolveTopViewportBox(loc); err == nil && box != nil {
 			tx := box.X + box.Width*0.5 + act.DX
 			ty := box.Y + box.Height*0.5 + act.DY
 			if strings.HasPrefix(act.OptionID, "lcd:") {
@@ -2945,7 +3083,21 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		loc := resolveTutorialLocator(page, act.Selector)
 		if err := glideAndClickOS(mouse, loc, act.GlideMS, before, after); err != nil {
-			etxDump, _ := page.Evaluate(`() => Array.from(document.querySelectorAll("[data-etx-target]")).map((e) => e.getAttribute("data-etx-target")).join(",")`, nil)
+			etxDump, _ := page.Evaluate(`() => {
+				const etx = Array.from(document.querySelectorAll("[data-etx-target]")).map((e) => e.getAttribute("data-etx-target")).join(",");
+				const f = document.querySelector('iframe[data-testid="etx-A-fly-iframe"]');
+				let flyInfo = "";
+				try {
+					const fd = f && f.contentDocument;
+					if (fd) {
+						const tids = Array.from(fd.querySelectorAll("[data-testid]")).map((e) => e.getAttribute("data-testid")).join(",");
+						const txt = (fd.body && fd.body.innerText || "").replace(/\s+/g, " ").slice(0, 260);
+						flyInfo = " | flyTestIds=" + tids + " | flyText=" + txt;
+					}
+				} catch (e) { flyInfo = " | flyErr=" + String(e); }
+				return etx + flyInfo;
+			}`, nil)
+			_, _ = page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String("/var/tmp/tutorial-fail.png")})
 			workerFatalf("[build-tutorials] click %s (etxTargets=%v): %v", act.Selector, etxDump, err)
 		}
 		if prevAriaChecked != "" {
@@ -3566,7 +3718,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			workerFatalf("[build-tutorials] select wait %s: %v", act.Selector, err)
 		}
 		scrollLocatorIntoClearView(mouse, loc)
-		if box, err := loc.BoundingBox(); err == nil && box != nil {
+		if box, err := resolveTopViewportBox(loc); err == nil && box != nil {
 			tx := box.X + box.Width*0.5 + act.DX
 			ty := box.Y + box.Height*0.5 + act.DY
 			if strings.HasPrefix(act.OptionID, "lcd:") {
@@ -3818,6 +3970,114 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			time.Sleep(650 * time.Millisecond)
 		}
 
+	case "setMobileOrientation":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		orient := strings.ToLower(strings.TrimSpace(act.Value))
+		if orient != "landscape" {
+			orient = "portrait"
+		}
+		if _, err := page.Evaluate(`(o) => {
+			if (window.__slaprfRadioOverlay && typeof window.__slaprfRadioOverlay.setOrientation === "function") {
+				window.__slaprfRadioOverlay.setOrientation(o);
+			}
+		}`, orient); err != nil {
+			workerFatalf("[build-tutorials] setMobileOrientation: %v", err)
+		}
+		if after > 0 {
+			time.Sleep(after)
+		} else {
+			time.Sleep(480 * time.Millisecond)
+		}
+
+	case "mobileType":
+		if before > 0 {
+			time.Sleep(before)
+		}
+		framePrefix := "flySim:"
+		if strings.HasPrefix(act.Selector, "linkFlyA:") {
+			framePrefix = "linkFlyA:"
+		} else if strings.HasPrefix(act.Selector, "linkFlyB:") {
+			framePrefix = "linkFlyB:"
+		}
+		if strings.TrimSpace(act.Selector) != "" {
+			inLoc := resolveTutorialLocator(page, act.Selector)
+			if err := inLoc.WaitFor(playwright.LocatorWaitForOptions{
+				State:   playwright.WaitForSelectorStateVisible,
+				Timeout: playwright.Float(8000),
+			}); err != nil {
+				workerFatalf("[build-tutorials] mobileType input wait %s: %v", act.Selector, err)
+			}
+			_ = glideAndClickOS(mouse, inLoc, 420, 40*time.Millisecond, 260*time.Millisecond)
+		}
+		vkChassis := resolveTutorialLocator(page, framePrefix+`[data-testid="fly-vk-chassis"]`)
+		if err := vkChassis.WaitFor(playwright.LocatorWaitForOptions{
+			State:   playwright.WaitForSelectorStateVisible,
+			Timeout: playwright.Float(6000),
+		}); err != nil {
+			workerFatalf("[build-tutorials] mobileType virtual keyboard did not open: %v", err)
+		}
+		tapGlide := act.TypeDelayMS
+		if tapGlide <= 0 {
+			tapGlide = 145
+		}
+		for _, r := range act.Value {
+			ch := string(r)
+			if ch == " " {
+				spLoc := resolveTutorialLocator(page, framePrefix+`[data-testid="fly-vk-space"]`)
+				if err := glideAndClickOS(mouse, spLoc, tapGlide, 35*time.Millisecond, 45*time.Millisecond); err != nil {
+					workerFatalf("[build-tutorials] mobileType space: %v", err)
+				}
+				continue
+			}
+			isUpper := r >= 'A' && r <= 'Z'
+			isLower := r >= 'a' && r <= 'z'
+			if isUpper || isLower {
+				// Ensure we are on alpha layer
+				lowerCh := strings.ToLower(ch)
+				alphaLoc := resolveTutorialLocator(page, fmt.Sprintf(`%s[data-testid="fly-vk-key-%s"]`, framePrefix, lowerCh))
+				if vis, _ := alphaLoc.IsVisible(); !vis {
+					layerLoc := resolveTutorialLocator(page, framePrefix+`[data-testid="fly-vk-layer"]`)
+					_ = glideAndClickOS(mouse, layerLoc, 150, 30*time.Millisecond, 70*time.Millisecond)
+				}
+				exactLoc := resolveTutorialLocator(page, fmt.Sprintf(`%sbutton[data-vk-char=%q]`, framePrefix, ch))
+				if vis, _ := exactLoc.IsVisible(); !vis {
+					shLoc := resolveTutorialLocator(page, framePrefix+`[data-testid="fly-vk-shift"]`)
+					_ = glideAndClickOS(mouse, shLoc, 150, 30*time.Millisecond, 65*time.Millisecond)
+				}
+				if err := glideAndClickOS(mouse, alphaLoc, tapGlide, 30*time.Millisecond, 45*time.Millisecond); err != nil {
+					workerFatalf("[build-tutorials] mobileType key %s: %v", ch, err)
+				}
+				continue
+			}
+			// Digit or symbol
+			symLoc := resolveTutorialLocator(page, fmt.Sprintf(`%sbutton[data-vk-char=%q]`, framePrefix, ch))
+			if vis, _ := symLoc.IsVisible(); !vis {
+				layerLoc := resolveTutorialLocator(page, framePrefix+`[data-testid="fly-vk-layer"]`)
+				_ = glideAndClickOS(mouse, layerLoc, 150, 30*time.Millisecond, 70*time.Millisecond)
+			}
+			if err := glideAndClickOS(mouse, symLoc, tapGlide, 30*time.Millisecond, 45*time.Millisecond); err != nil {
+				workerFatalf("[build-tutorials] mobileType symbol %s: %v", ch, err)
+			}
+		}
+		if act.Confirm {
+			entLoc := resolveTutorialLocator(page, framePrefix+`[data-testid="fly-vk-enter"]`)
+			_ = glideAndClickOS(mouse, entLoc, 240, 60*time.Millisecond, 260*time.Millisecond)
+		} else if act.OptionID == "dismiss" {
+			disLoc := resolveTutorialLocator(page, framePrefix+`[data-testid="fly-vk-dismiss"]`)
+			_ = glideAndClickOS(mouse, disLoc, 240, 60*time.Millisecond, 240*time.Millisecond)
+		}
+		if strings.TrimSpace(act.Selector) != "" {
+			inLoc := resolveTutorialLocator(page, act.Selector)
+			if gotVal, vErr := inLoc.InputValue(); vErr == nil {
+				log.Printf("[build-tutorials] mobileType %s -> inputValue=%q (want=%q)", act.Selector, gotVal, act.Value)
+			}
+		}
+		if after > 0 {
+			time.Sleep(after)
+		}
+
 	case "expandRadio":
 		if before > 0 {
 			time.Sleep(before)
@@ -3887,9 +4147,9 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		if before > 0 {
 			time.Sleep(before)
 		}
-		slotIdx, _ := strconv.Atoi(strings.TrimSpace(act.OptionID))
-		if slotIdx <= 0 {
-			slotIdx = 7
+		optRef := strings.TrimSpace(act.OptionID)
+		if optRef == "" {
+			optRef = "7"
 		}
 		wantLaps := act.MS
 		if wantLaps <= 0 {
@@ -3897,15 +4157,20 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 		}
 		deadline := time.Now().Add(35 * time.Second)
 		for time.Now().Before(deadline) {
-			gotRaw, _ := page.Evaluate(`async (slot) => {
+			gotRaw, _ := page.Evaluate(`async (ref) => {
 				const r = await fetch("/v1/state");
 				const st = await r.json();
-				const ps = st.practiceState || {};
+				let slot = Number(ref) || 0;
+				if (slot <= 0 && Array.isArray(st.pilots)) {
+					const hit = st.pilots.find((p) => String(p.callsign || "").toLowerCase() === String(ref).toLowerCase());
+					if (hit) slot = Number(hit.slotIndex) || 0;
+				}
+				const ps = st.practiceState || st.practice || {};
 				const sid = ps.activeSessionId || ps.selectedSessionId || "";
 				const sess = (ps.sessions || []).find((s) => s.sessionId === sid) || (ps.sessions || [])[0];
-				const laps = ((sess && sess.laps) || []).filter((l) => l.slotIndex === slot && !l.invalidated).length;
+				const laps = slot > 0 ? ((sess && sess.laps) || []).filter((l) => l.slotIndex === slot && !l.invalidated).length : 0;
 				return { laps, spoken: Number(window.__slaprfSpokenLapCount || 0) };
-			}`, slotIdx)
+			}`, optRef)
 			if m, ok := gotRaw.(map[string]any); ok {
 				laps := 0
 				switch v := m["laps"].(type) {
@@ -4048,9 +4313,10 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			try {
 				if (frame.contentWindow && frame.contentWindow.sessionStorage) {
 					frame.contentWindow.sessionStorage.setItem("slaprf_etx_sd:/LOGS/slaprf_last.txt", "pp");
+					frame.contentWindow.sessionStorage.setItem("slaprf_etx_sd_B:/LOGS/slaprf_last.txt", "pp");
 				}
 			} catch (_) {}
-			frame.src = "/link/?aPhrase=morbidfpv&aForm=tx16s_color&aFresh=0";
+			frame.src = cfg.simQuery ? ("/link/?" + cfg.simQuery.replace(/^\?+/, "")) : "/link/?aPhrase=morbidfpv&aForm=tx16s_color&aFresh=0";
 
 			if (cfg.centered) {
 				const rect = badge.getBoundingClientRect();
@@ -4070,6 +4336,7 @@ func runStepAction(page playwright.Page, mouse *xtestClient, baseURL string, spe
 			"displayURL": displayURL,
 			"subtitle":   subtitle,
 			"centered":   startCenteredOnBlack,
+			"simQuery":   strings.TrimSpace(act.OptionID),
 		}); err != nil {
 			workerFatalf("[build-tutorials] %s: %v", act.Type, err)
 		}
@@ -4668,12 +4935,12 @@ func serveTutorialEdgeTXSimAsset(w http.ResponseWriter, r *http.Request, tts tts
 }
 
 func mountTutorialRadioOverlay(page playwright.Page, v VideoSpec) {
-	if v.RadioOverlay == nil || strings.TrimSpace(v.RadioOverlay.Script) == "" {
+	if v.RadioOverlay == nil || (strings.TrimSpace(v.RadioOverlay.Script) == "" && strings.TrimSpace(v.RadioOverlay.FormFactor) == "") {
 		return
 	}
 	ro := v.RadioOverlay
 	uid := strings.TrimSpace(ro.UID)
-	if uid == "" {
+	if uid == "" && !ro.FreshBoot {
 		uid = "44F381E29B0D"
 	}
 	corner := strings.TrimSpace(ro.Corner)
@@ -4692,9 +4959,11 @@ func mountTutorialRadioOverlay(page playwright.Page, v VideoSpec) {
 		"script":       strings.TrimSpace(ro.Script),
 		"uidHex":       uid,
 		"label":        strings.TrimSpace(ro.Label),
-		"modelName":    strings.TrimSpace(ro.ModelName),
-		"formFactor":   strings.TrimSpace(ro.FormFactor),
-		"corner":       corner,
+		"modelName":        strings.TrimSpace(ro.ModelName),
+		"formFactor":       strings.TrimSpace(ro.FormFactor),
+		"orientation":      strings.TrimSpace(ro.Orientation),
+		"bindingPhrase":    strings.TrimSpace(ro.BindingPhrase),
+		"corner":           corner,
 		"initialState": initState,
 		"bootToHome":   ro.BootToHome,
 		"hideSimHud":   !ro.ShowSimHud,
@@ -4727,18 +4996,18 @@ func mountTutorialRadioOverlay(page playwright.Page, v VideoSpec) {
 		});
 		await loadScriptOnce("slaprf-pip-fengari", "/__edgetx_sim/vendor/fengari/fengari-web.js");
 		await loadScriptOnce("slaprf-pip-sim", "/__edgetx_sim/sim.js");
-		const deadline = performance.now() + 5000;
+		const deadline = performance.now() + 8000;
 		while (performance.now() < deadline) {
 			const root = document.getElementById("slaprf-tx16s-pip-root");
 			if (root && root.dataset.vmReady === "1") return true;
 			await new Promise((r) => setTimeout(r, 40));
 		}
-		throw new Error("TX16S PiP overlay VM did not report vmReady=1");
+		throw new Error("PiP overlay did not report vmReady=1");
 	}`, cfg)
 	if err != nil {
 		workerFatalf("[build-tutorials] [%s] mountTutorialRadioOverlay failed: %v", v.ID, err)
 	}
-	// Let the initial CRSF poll + Lua frame render cleanly before Title Card / X11 capture starts
-	time.Sleep(420 * time.Millisecond)
-	log.Printf("[build-tutorials] [%s] mounted TX16S PiP overlay (%s, corner=%s, state=%s, uid=%s)", v.ID, ro.Script, corner, initState, uid)
+	// Let the initial poll / iframe render cleanly before Title Card / X11 capture starts
+	time.Sleep(550 * time.Millisecond)
+	log.Printf("[build-tutorials] [%s] mounted PiP overlay (form=%s, script=%s, corner=%s, state=%s, uid=%s)", v.ID, ro.FormFactor, ro.Script, corner, initState, uid)
 }

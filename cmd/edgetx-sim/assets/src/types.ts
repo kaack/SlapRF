@@ -176,6 +176,8 @@ export interface PipOverlayConfig {
   label?: string;
   modelName?: string;
   formFactor?: FormFactor;
+  orientation?: DeviceOrientation;
+  bindingPhrase?: string;
   corner?: string;
   initialState?: string;
   bootToHome?: boolean;

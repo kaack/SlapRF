@@ -1304,7 +1304,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(localStorage.getItem("slaprf.fly.voice.v1")).toBe("phonon:Marlowe");
       expect(phononCalls.length).toBeGreaterThanOrEqual(1);
       expect(phononCalls[0].voice).toBe("Marlowe");
-      expect(phononCalls[0].text).toBe("fourteen, twenty eight");
+      expect(phononCalls[0].text).toBe("fourteen");
 
       // Tapping the announcer toggle while a Phonon voice is selected voices "Announcer off" / "Announcer on" aloud!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-practice']")!.click();
@@ -1445,7 +1445,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       expect(phononCalls.length).toBe(0);
 
-      // Completed lap #2 (12.43s PB): speaks "twelve, forty three" (no "point" and no verbose prefix!)
+      // Completed lap #2 (12.43s PB): speaks two atomic Lua-style clips ("twelve" then "forty three", no "point" and no verbose prefix!)
       pocketAudio.onPracticeFrame({
         ...basePracFrame,
         lapsCompleted: 2,
@@ -1459,8 +1459,8 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         crossingCounter: 4,
         isNewPb: true,
       });
-      await flushMicrotasks();
-      expect(phononCalls.map((c) => c.text)).toEqual(["twelve, forty three"]);
+      await new Promise((r) => setTimeout(r, 45));
+      expect(phononCalls.map((c) => c.text)).toEqual(["twelve", "forty three"]);
 
       // Scratching lap #2 (`lapsCompleted: 2 -> 1`, `crossingCounter` stays 4) AND restoring lap #2 (`1 -> 2`, `crossingCounter` stays 4)
       // must NEVER re-speak any lap time!
@@ -2227,8 +2227,10 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         voiceSel.dispatchEvent(new Event("change", { bubbles: true }));
         await flushMicrotasks();
         await flushMicrotasks();
+        await flushMicrotasks();
       }
       expect(phononCalls.map((c) => c.voice)).toEqual(["Russell", "Marlowe", "Toby", "Freya"]);
+      await new Promise((r) => setTimeout(r, 35));
 
       // 3) Priority Notification Modal:
       //    - No SVG icon in `.fly-notice-modal-head`
@@ -2331,6 +2333,30 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-prac-sparkline']")).toBeTruthy();
     } finally {
       app.destroy();
+    }
+  });
+
+  it("recovers from radio_link_disabled (403) to native_server (200) when Mobile Link is enabled on the server", async () => {
+    const origFetch = window.fetch;
+    let mobileEnabled = false;
+    window.fetch = (async () => {
+      return new Response(JSON.stringify({ ok: mobileEnabled }), {
+        status: mobileEnabled ? 200 : 403,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof window.fetch;
+
+    const realClient = new FlyBffClient();
+    try {
+      await realClient.detectBackend();
+      expect(realClient.getMode()).toBe("radio_link_disabled");
+
+      mobileEnabled = true;
+      await realClient.detectBackend();
+      expect(realClient.getMode()).toBe("native_server");
+    } finally {
+      realClient.destroy();
+      window.fetch = origFetch;
     }
   });
 });

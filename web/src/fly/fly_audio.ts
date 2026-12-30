@@ -197,6 +197,7 @@ export class FlyPocketAudio {
   private systemVoices: SpeechSynthesisVoice[] = [];
   private readonly liveUtterances = new Set<SpeechSynthesisUtterance>();
   private speechSeq = 0;
+  private phononSpeakSeq = 0;
   private speechDelayTimer: number | null = null;
   private rattleNoiseBuffer: AudioBuffer | null = null;
   private ctx: AudioContext | null = null;
@@ -869,22 +870,78 @@ export class FlyPocketAudio {
     }
   }
 
-  private speak(text: string, interrupt = false, force = false): void {
-    if (this.externalMuted || (!force && this.mode !== "voice") || !this.gestureUnlocked || !text.trim()) return;
-    if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
+  private speak(text: string, interrupt = false, force = false): Promise<void> {
+    if (
+      this.externalMuted ||
+      (!force && this.mode !== "voice") ||
+      !this.gestureUnlocked ||
+      !text.trim()
+    ) {
+      return Promise.resolve();
+    }
+    const myPhononSeq = ++this.phononSpeakSeq;
+    const effectiveVoiceURI = isPhononAnnouncerVoiceURI(this.voiceURI)
+      ? this.voiceURI
+      : this.getSystemVoices().length === 0
+        ? ANNOUNCER_PHONON_VOICES[0].uri
+        : this.voiceURI;
+    if (isPhononAnnouncerVoiceURI(effectiveVoiceURI)) {
       const ctx = this.warmAudio();
       if (ctx) {
         if (interrupt) {
           this.cancelSystemSpeech();
         }
-        void this.phonon
-          .speakOnContext(text.trim(), this.voiceURI, 1.0, 1.0, ctx)
+        const rawTrimmed = text.trim();
+        // When speaking two-part Lua-style cardinal lap times (`"fifteen, fifty"` or `"twelve, forty three"`),
+        // synthesize each part as its own isolated Phonon clip (`"fifteen"` -> `"fifty"`) matching EdgeTX
+        // `playNumber(sec)` + `playNumber(rem)`. This prevents `phonon-4.5m` cross-attention repetition on
+        // shared subword stems (`▁fift... , ▁fift...` / `▁fourt... , ▁fort...`) and caches atomic numbers!
+        const commaParts = rawTrimmed
+          .split(/\s*,\s*/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+        if (
+          commaParts.length === 2 &&
+          /^[a-z0-9 ]+$/i.test(commaParts[0]) &&
+          /^[a-z0-9 ]+$/i.test(commaParts[1])
+        ) {
+          return (async () => {
+            await this.phonon.speakOnContext(commaParts[0], effectiveVoiceURI, 1.0, 1.0, ctx);
+            if (myPhononSeq !== this.phononSpeakSeq || this.externalMuted) return;
+            await this.phonon.speakOnContext(commaParts[1], effectiveVoiceURI, 1.0, 1.0, ctx);
+          })().catch(() => this.speakWithSystemVoice(text, interrupt));
+        }
+        return this.phonon
+          .speakOnContext(rawTrimmed, effectiveVoiceURI, 1.0, 1.0, ctx)
           .catch(() => this.speakWithSystemVoice(text, interrupt));
-        return;
       }
     }
     this.phonon.stopPlayback();
     this.speakWithSystemVoice(text, interrupt);
+    return Promise.resolve();
+  }
+
+  private recordTutorialLapSpeech(donePromise: Promise<void>): void {
+    if (typeof window === "undefined") return;
+    try {
+      const hostWin = (
+        window.top && window.top !== window ? window.top : window
+      ) as unknown as Record<string, unknown>;
+      const prev =
+        hostWin.__slaprfRadioAudioChain instanceof Promise
+          ? (hostWin.__slaprfRadioAudioChain as Promise<unknown>)
+          : Promise.resolve();
+      const chained = prev
+        .catch(() => undefined)
+        .then(() => donePromise)
+        .catch(() => undefined)
+        .then(() => {
+          hostWin.__slaprfSpokenLapCount = Number(hostWin.__slaprfSpokenLapCount || 0) + 1;
+        });
+      hostWin.__slaprfRadioAudioChain = chained;
+    } catch {
+      // Ignore cross-origin frame access errors
+    }
   }
 
   private activeVoiceLang(): string {
@@ -964,7 +1021,7 @@ export class FlyPocketAudio {
         }
         const spoken = this.formatSpokenLapTime(frame.lastLapCs);
         if (spoken) {
-          this.speak(spoken);
+          this.recordTutorialLapSpeech(this.speak(spoken));
         }
       }
     }
@@ -1033,7 +1090,7 @@ export class FlyPocketAudio {
           } else if (frame.targetLaps > 1 && frame.lapsCompleted === frame.targetLaps - 1) {
             phrase = `${spoken}. ${tx("Last lap.")}`;
           }
-          this.speak(phrase);
+          this.recordTutorialLapSpeech(this.speak(phrase));
         }
       }
     }

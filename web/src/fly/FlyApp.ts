@@ -1171,6 +1171,8 @@ export class FlyApp {
           const nextArmed =
             typeof msg.armed === "boolean" ? msg.armed : !this.simArmed;
           this.setSimArmedState(nextArmed);
+        } else if (cmd === "force-poll") {
+          void this.pollNow(true);
         } else if (cmd === "wipe-device") {
           this.wipeSimDeviceStorage();
         } else if (cmd === "nav-back") {

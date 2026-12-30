@@ -965,3 +965,96 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		t.Fatalf("pixel 9 landscape gboard light screenshot: %v", err)
 	}
 }
+
+func TestComponent_MobilePipOverlayAndOrientation(t *testing.T) {
+	h := NewHarness(t)
+	h.BootClean("#/setup")
+
+	// Start with Mobile Link enabled via Settings UI switch (or toggle off -> on before mounting PiP so no initial 403 console.error fires)
+	if _, err := h.Page.Evaluate(`async () => {
+		await fetch("/v1/radio-link/config", {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ enabled: false, mobileEnabled: false, allowPilotSelfClaim: true }),
+		});
+	}`); err != nil {
+		t.Fatalf("disable mobile link: %v", err)
+	}
+	if _, err := h.Page.Reload(); err != nil {
+		t.Fatalf("reload setup: %v", err)
+	}
+
+	// Toggle Mobile Link ON via Settings UI switch (matching Video 1 Step 1 Beat 1!)
+	sw := h.Page.Locator(`[data-slot="radio-link"] label.switch:has(input[name="mobile_link_enabled"])`).First()
+	h.MustBeVisible(sw, "Mobile Link switch in Settings")
+	if err := sw.Click(); err != nil {
+		t.Fatalf("click mobile_link_enabled switch: %v", err)
+	}
+
+	// Mount Mobile PiP overlay (iPhone 16 Pro, hidden, freshBoot: true) using /link/sim.js
+	if _, err := h.Page.Evaluate(`async () => {
+		window.__SLAPRF_EDGETX_PIP_CONFIG = {
+			formFactor: "iphone_16_pro",
+			orientation: "portrait",
+			label: "iPhone 16 Pro · Mobile Link",
+			corner: "bottom-left",
+			initialState: "hidden",
+			hideSimHud: true,
+			freshBoot: true,
+			targetUrl: "",
+		};
+		await new Promise((resolve, reject) => {
+			const s = document.createElement("script");
+			s.src = "/link/sim.js";
+			s.onload = () => resolve(true);
+			s.onerror = () => reject(new Error("failed to load /link/sim.js"));
+			document.head.appendChild(s);
+		});
+		const deadline = performance.now() + 8000;
+		while (performance.now() < deadline) {
+			const root = document.getElementById("slaprf-tx16s-pip-root");
+			if (root && root.dataset.vmReady === "1") return true;
+			await new Promise((r) => setTimeout(r, 40));
+		}
+		throw new Error("PiP overlay did not report vmReady=1");
+	}`); err != nil {
+		t.Fatalf("mount mobile PiP overlay: %v", err)
+	}
+
+	// Expand Mobile PiP overlay, enter binding phrase 'novafpv', and submit
+	if _, err := h.Page.Evaluate(`() => window.__slaprfRadioOverlay.expand()`); err != nil {
+		t.Fatalf("expand mobile PiP: %v", err)
+	}
+	flyFrame := h.Page.FrameLocator(`iframe[data-testid="etx-A-fly-iframe"]`)
+	inp := flyFrame.Locator(`[data-testid="fly-phrase-input"]`).First()
+	h.MustBeVisible(inp, "fly-phrase-input inside mobile PiP")
+	if err := inp.Click(); err != nil {
+		t.Fatalf("click fly-phrase-input: %v", err)
+	}
+	for _, ch := range "novafpv" {
+		if err := flyFrame.Locator(fmt.Sprintf(`[data-testid="fly-vk-key-%c"]`, ch)).Click(); err != nil {
+			t.Fatalf("tap vk key %c: %v", ch, err)
+		}
+	}
+	if err := flyFrame.Locator(`[data-testid="fly-vk-dismiss"]`).Click(); err != nil {
+		t.Fatalf("dismiss vk: %v", err)
+	}
+	if err := flyFrame.Locator(`[data-testid="fly-signin-submit"]`).Click(); err != nil {
+		t.Fatalf("click fly-signin-submit: %v", err)
+	}
+
+	h.WaitUntil("Unpaired Create profile button appears after enabling Mobile Link and submitting phrase", 6*time.Second, func() (bool, error) {
+		vis, _ := flyFrame.Locator(`[data-testid="fly-open-create-btn"]`).IsVisible()
+		return vis, nil
+	})
+
+	// Verify dynamic Portrait -> Landscape rotation updates PiP geometry cleanly
+	if _, err := h.Page.Evaluate(`() => window.__slaprfRadioOverlay.setOrientation("landscape")`); err != nil {
+		t.Fatalf("rotate mobile PiP to landscape: %v", err)
+	}
+	h.WaitUntil("Mobile PiP rotates to 852x393 landscape", 5*time.Second, func() (bool, error) {
+		wAttr, _ := h.Page.Locator(`iframe[data-testid="etx-A-fly-iframe"]`).GetAttribute("width")
+		orient, _ := h.Page.Locator(`#slaprf-tx16s-pip-root`).GetAttribute("data-pip-orient")
+		return wAttr == "852" && orient == "landscape", nil
+	})
+}

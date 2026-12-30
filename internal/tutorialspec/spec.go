@@ -72,9 +72,11 @@ type RadioOverlaySpec struct {
 	Script       string `json:"script"`                 // Lua script filename in tools/edgetx/ (for example "SlapRF_PracPilot.lua")
 	UID          string `json:"uid,omitempty"`          // 12-hex ExpressLRS UID sent in X-SlapRF-UID (defaults to "44F381E29B0D")
 	Label        string `json:"label,omitempty"`        // Dock pill badge label (for example "TX16S · Practice Pilot")
-	ModelName    string `json:"modelName,omitempty"`    // Model name shown on EdgeTX Home screen when BootToHome is true (defaults to "DD OZR-5X")
-	FormFactor   string `json:"formFactor,omitempty"`   // Defaults to "tx16s_color"
-	Corner       string `json:"corner,omitempty"`       // "bottom-right" (default), "bottom-left", or "top-right"
+	ModelName     string `json:"modelName,omitempty"`     // Model name shown on EdgeTX Home screen when BootToHome is true (defaults to "DD OZR-5X")
+	FormFactor    string `json:"formFactor,omitempty"`    // Defaults to "tx16s_color"; also supports "iphone_16_pro", "pixel_9", "ipad_air", "pixel_tablet"
+	Orientation   string `json:"orientation,omitempty"`   // "portrait" (default) or "landscape" for mobile/tablet form factors
+	BindingPhrase string `json:"bindingPhrase,omitempty"` // Pre-filled ExpressLRS binding phrase for mobile PiP when FreshBoot is false
+	Corner        string `json:"corner,omitempty"`        // "bottom-right" (default), "bottom-left", or "top-right"
 	InitialState string `json:"initialState,omitempty"` // "docked" (default), "expanded", or "hidden"
 	BootToHome   bool   `json:"bootToHome,omitempty"`   // Start TX16S on EdgeTX Model Home screen so tutorial shows SYS -> Tools -> SlapRF launch
 	ShowSimHud   bool   `json:"showSimHud,omitempty"`   // Show floating simulator HUD pills (CH5 switch / Dock Radio) when expanded

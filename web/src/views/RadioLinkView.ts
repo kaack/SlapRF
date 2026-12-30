@@ -1118,7 +1118,7 @@ export class RadioLinkView extends Component {
                 type="submit"
                 class="btn btn-armed"
                 ${this.modalSending ? "disabled" : ""}
-              >${icons.send(14)}<span>${this.modalSending ? "Sending…" : "Send to radio"}</span></button>
+              >${icons.send(14)}<span>${this.modalSending ? "Sending…" : "Send"}</span></button>
             </div>
           </div>
         </form>

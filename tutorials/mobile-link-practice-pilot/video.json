@@ -1,0 +1,605 @@
+{
+  "id": "mobile-link-practice-pilot",
+  "title": "Mobile Link: Setup & Practice Pilot",
+  "category": "slaprf-link",
+  "categoryLabel": "SlapRF Link",
+  "tryHash": "#/practice",
+  "tryLabel": "Open Practice",
+  "summary": "Enable Mobile Link in Settings as the session host, display the local Wi-Fi QR code from Pilot Link, then follow an arriving pilot on their phone signing in with an ELRS binding phrase, claiming a non-overlapping Raceband channel, syncing VTX, hearing live spoken lap callouts, cleaning up laps, and receiving director alerts.",
+  "youtubeVideoId": "",
+  "outputFile": "mobile-link-practice-pilot-tutorial.mp4",
+  "thumbnailFile": "mobile-link-practice-pilot-thumbnail.png",
+  "introTitle": "Mobile Link:\nPractice Pilot",
+  "introNarration": "In this tutorial, we will set up Mobile Link as the session host, and then follow a pilot arriving at the field with their phone.",
+  "durationSec": 201,
+  "durationLabel": "3:21",
+  "maxDurationSec": 360,
+  "voice": "en-US-AndrewNeural",
+  "voiceRate": "-5%",
+  "simSpeedMultiplier": 5,
+  "simSeed": 42,
+  "uiScale": 1.4,
+  "radioOverlay": {
+    "script": "",
+    "label": "iPhone 16 Pro · Mobile Link",
+    "formFactor": "iphone_16_pro",
+    "orientation": "portrait",
+    "corner": "bottom-left",
+    "initialState": "hidden",
+    "freshBoot": true
+  },
+  "preSetup": {
+    "localStorage": {
+      "gate-timer.announcer": {
+        "enabled": false,
+        "keepScreenAwake": true,
+        "qualifierLapCallouts": false,
+        "raceLapCallouts": false,
+        "rate": 1,
+        "testPhrase": "",
+        "voiceURI": "piper:en_US-lessac-medium",
+        "volume": 0.95
+      },
+      "slaprf.fly.voice.v1": "phonon:Sterling"
+    },
+    "apiCalls": [
+      {
+        "method": "PATCH",
+        "path": "/v1/radio-link/config",
+        "body": {
+          "allowPilotSelfClaim": true,
+          "enabled": false,
+          "mobileEnabled": false
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/1",
+        "body": {
+          "band": 1,
+          "callsign": "FAERRY",
+          "channel": 1,
+          "elrsGogglesUid": "3A14015B7B4D",
+          "elrsRadioUid": "3A14015B7B4D",
+          "enabled": true
+        }
+      },
+      {
+        "method": "PUT",
+        "path": "/v1/pilots/2",
+        "body": {
+          "band": 1,
+          "callsign": "MeWo",
+          "channel": 3,
+          "elrsGogglesUid": "2214015B7B02",
+          "elrsRadioUid": "2214015B7B02",
+          "enabled": true
+        }
+      },
+      {
+        "method": "DELETE",
+        "path": "/v1/pilots/5"
+      }
+    ],
+    "startHash": "#/setup"
+  },
+  "steps": [
+    {
+      "id": "enable-mobile-link-and-show-qr",
+      "startSec": 10,
+      "badge": "STEP 1 · ENABLE MOBILE LINK & SHOW QR",
+      "caption": "Turn on Mobile Link in Settings, start a Practice session, and open the Mobile Link QR code in Pilot Link",
+      "narration": "Turn on Mobile Link in Settings, start an active Practice session, and display the Mobile Link QR code from the Pilot Link page.",
+      "beats": [
+        {
+          "stageDirection": "On #/setup as the session host, scroll smoothly to SlapRF Link and toggle Mobile Link ON after narration.",
+          "narration": "Let's start as the session host in Settings. Scroll to SlapRF Link and turn on Mobile Link.",
+          "actionTiming": "after_narration",
+          "holdMs": 680,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-slot=\"radio-link\"] label.switch:has(input[name=\"mobile_link_enabled\"])",
+              "glideMs": 620,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Practice, create 'Evening Club Practice', open the session, switch to Pilots, and enable two pilots on R1 and R3.",
+          "narration": "Next, create a practice session and enable a couple of pilots who are already flying on Raceband.",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"practice\"]",
+              "atMs": 180,
+              "glideMs": 500,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "fill",
+              "selector": "[data-session-dir-search]",
+              "value": "Evening Club Practice",
+              "typeDelayMs": 40,
+              "pauseAfterMs": 160
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"create-session-inline\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"open-session\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 260
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"pilots\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"1\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"toggle-session-pilot\"][data-slot-index=\"2\"]",
+              "glideMs": 360,
+              "pauseAfterMs": 240
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch to Run and click Start after narration so the practice session is active.",
+          "narration": "Switch to Run and click Start so the practice session is {live|lyve}.",
+          "actionTiming": "after_narration",
+          "holdMs": 780,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "button[data-practice-mobile-tab=\"overview\"]",
+              "glideMs": 380,
+              "pauseAfterMs": 240
+            },
+            {
+              "type": "click",
+              "selector": "button[data-practice-act=\"start-session\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Pilot Link in the sidebar and click Mobile Link QR to show the local Wi-Fi QR modal.",
+          "narration": "Now open the Pilot Link page in the sidebar and click Mobile Link {QR|Q R}. Pilots on local Wi-Fi scan this code with their phone camera to open Mobile Link in their browser, with nothing to install.",
+          "holdMs": 1100,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "a[data-route=\"radio-link\"]",
+              "atMs": 250,
+              "glideMs": 500,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "click",
+              "selector": "[data-rl-action=\"open-pilot-qr\"]",
+              "atMs": 2100,
+              "glideMs": 520,
+              "pauseAfterMs": 900
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sign-in-from-a-phone",
+      "startSec": 46,
+      "badge": "STEP 2 · SIGN IN FROM A PHONE",
+      "caption": "Follow an arriving pilot entering their ELRS binding phrase, creating a pilot profile, and joining practice",
+      "narration": "Follow an arriving pilot on their phone entering their ELRS binding phrase, creating a pilot profile, and joining the active practice.",
+      "beats": [
+        {
+          "stageDirection": "Close the QR modal and expand the iPhone 16 Pro PiP into center focus right as the narrator introduces the arriving pilot's phone.",
+          "narration": "Now let's pretend we are a pilot who just arrived at the field, and bring up their phone after scanning the {QR|Q R} code.",
+          "actionTiming": "after_narration",
+          "holdMs": 520,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "[data-rl-qr-close]",
+              "glideMs": 380,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "expandRadio",
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Tap the ELRS binding phrase field on the iPhone, type 'novafpv' on the iOS keyboard, dismiss keyboard, and tap Continue.",
+          "narration": "The pilot types their ELRS binding phrase and taps Continue. Mobile Link saves this phrase in their browser so they can resume in one tap next time.",
+          "holdMs": 680,
+          "actions": [
+            {
+              "type": "mobileType",
+              "selector": "flySim:[data-testid=\"fly-phrase-input\"]",
+              "value": "novafpv",
+              "optionId": "dismiss",
+              "typeDelayMs": 120,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-signin-submit\"]",
+              "glideMs": 380,
+              "pauseAfterMs": 480
+            }
+          ]
+        },
+        {
+          "stageDirection": "On No pilot profile linked yet, tap Create profile, type 'Nova' on the iOS keyboard, and tap Create & sign in.",
+          "narration": "Since this is their first visit, the pilot taps Create profile, enters their callsign, and saves it.",
+          "holdMs": 640,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-open-create-btn\"]",
+              "atMs": 450,
+              "glideMs": 400,
+              "pauseAfterMs": 300
+            },
+            {
+              "type": "mobileType",
+              "selector": "flySim:[data-testid=\"fly-create-callsign\"]",
+              "value": "Nova",
+              "optionId": "dismiss",
+              "typeDelayMs": 130,
+              "pauseAfterMs": 220
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-create-submit\"]",
+              "glideMs": 380,
+              "pauseAfterMs": 480
+            }
+          ]
+        },
+        {
+          "stageDirection": "Confirm Sign in as Nova, then tap Join practice to enter the live session and reveal the bottom navigation bar.",
+          "narration": "They confirm Sign in as Nova, and tap Join practice to enter the active session.",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "waitVisible",
+              "selector": "flySim:[data-testid=\"fly-continue-as-btn\"]",
+              "ms": 6000,
+              "pauseAfterMs": 140
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-continue-as-btn\"]",
+              "atMs": 300,
+              "glideMs": 400,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "waitVisible",
+              "selector": "flySim:[data-testid=\"fly-join-event-btn\"]",
+              "ms": 6000,
+              "pauseAfterMs": 140
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-join-event-btn\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 540
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "channel-switcher-and-sync-vtx",
+      "startSec": 79,
+      "badge": "STEP 3 · CHANNEL SWITCHER & SYNC VTX",
+      "caption": "Open the band-aware channel switcher, claim an open non-overlapping Raceband channel, and sync VTX",
+      "narration": "Open the channel switcher to inspect open frequencies across bands, claim Raceband 5, and push it to the quad with Sync VTX.",
+      "beats": [
+        {
+          "stageDirection": "On clean 0-lap My Practice showing R1 shared with FAERRY, pre-hover Channels in the bottom bar and tap after narration.",
+          "narration": "My Practice opens as the pilot's flight-line dashboard. Since {R1|R one} is already in use, let's tap Channels in the bottom bar to open the channel switcher.",
+          "actionTiming": "after_narration",
+          "holdMs": 580,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-tab-channels\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 520
+            }
+          ]
+        },
+        {
+          "stageDirection": "Switch from Raceband (R) to Fatshark (F) and back to Raceband (R) to show how occupied and overlapping frequencies are filtered across bands.",
+          "narration": "Switching bands shows which channels are available in that band without moving existing pilots, and hides channels that would overlap frequencies already in use.",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "flySim:button[data-fly-picker-band=\"2\"]",
+              "atMs": 500,
+              "glideMs": 400,
+              "pauseAfterMs": 1350
+            },
+            {
+              "type": "click",
+              "selector": "flySim:button[data-fly-picker-band=\"1\"]",
+              "glideMs": 380,
+              "pauseAfterMs": 520
+            }
+          ]
+        },
+        {
+          "stageDirection": "Pre-hover open R5 and tap after narration to claim R5.",
+          "narration": "{R1|R one} and {R3|R three} are occupied, so the pilot taps {R5|R five} to claim an open channel.",
+          "actionTiming": "after_narration",
+          "holdMs": 640,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-pick-ch-R5\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 560
+            }
+          ]
+        },
+        {
+          "stageDirection": "Tap Practice in the bottom bar to return to My Practice, then tap Sync VTX.",
+          "narration": "Returning to My Practice, tapping Sync {VTX|V T X} tells the SlapRF Hub to send {R5|R five} through the pilot's powered-on ELRS radio to set their quad.",
+          "holdMs": 760,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-tab-practice\"]",
+              "atMs": 280,
+              "glideMs": 380,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-prac-sync-vtx\"]",
+              "atMs": 2000,
+              "glideMs": 420,
+              "pauseAfterMs": 640
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "live-laps-sparkline-and-cleanup",
+      "startSec": 118,
+      "badge": "STEP 4 · LIVE LAPS, SPARKLINE & LAP CLEANUP",
+      "caption": "Toggle the neural voice announcer, fly live spoken laps, inspect the pace sparkline and stats, and scratch or delete an outlier lap",
+      "narration": "Toggle the lap announcer, fly live laps with spoken times and a pilot-colored pace sparkline, then scratch and delete an outlier lap in Laps.",
+      "beats": [
+        {
+          "stageDirection": "Pre-hover the top-bar megaphone button and tap it off and back on right after narration so Announcer off and Announcer on play clearly.",
+          "narration": "In the top bar, the pilot can toggle spoken lap callouts off and back on.",
+          "actionTiming": "after_narration",
+          "holdMs": 460,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-audio-toggle\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 1450
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-audio-toggle\"]",
+              "glideMs": 160,
+              "pauseAfterMs": 1250
+            }
+          ]
+        },
+        {
+          "stageDirection": "Arm the simulated quad right after speech ends and record 3 live practice laps with spoken neural lap callouts.",
+          "narration": "Now let's take off and fly three laps while Mobile Link announces each lap time.",
+          "actionTiming": "after_narration",
+          "holdMs": 540,
+          "actions": [
+            {
+              "type": "apiCall",
+              "method": "PATCH",
+              "path": "/v1/sim",
+              "body": {
+                "running": true,
+                "speedMultiplier": 5
+              }
+            },
+            {
+              "type": "setRadioArmed",
+              "value": "true",
+              "pauseAfterMs": 200
+            },
+            {
+              "type": "waitRadioLaps",
+              "optionId": "Nova",
+              "ms": 3,
+              "pauseAfterMs": 420
+            }
+          ]
+        },
+        {
+          "stageDirection": "Disarm after landing, hover the pilot-colored pace sparkline next to the last lap, and glide across Personal best, Best 3-consec, and Avg lap.",
+          "narration": "After landing, My Practice displays a pace sparkline in the pilot's color beside their last lap, along with personal best, best three-consecutive, and average lap.",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "setRadioArmed",
+              "value": "false",
+              "atMs": 160,
+              "pauseAfterMs": 360
+            },
+            {
+              "type": "hover",
+              "selector": "flySim:[data-testid=\"fly-prac-sparkline\"]",
+              "atMs": 2000,
+              "glideMs": 460,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "hover",
+              "selector": "flySim:.fly-stat-grid-3 .stat:nth-child(1)",
+              "atMs": 4400,
+              "glideMs": 420,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "hover",
+              "selector": "flySim:.fly-stat-grid-3 .stat:nth-child(2)",
+              "atMs": 5650,
+              "glideMs": 380,
+              "pauseAfterMs": 280
+            },
+            {
+              "type": "hover",
+              "selector": "flySim:.fly-stat-grid-3 .stat:nth-child(3)",
+              "atMs": 6900,
+              "glideMs": 380,
+              "pauseAfterMs": 380
+            }
+          ]
+        },
+        {
+          "stageDirection": "Open Laps in the bottom bar, tap the top lap row to scratch it, tap its activated delete button, and confirm Delete lap.",
+          "narration": "Opening Laps shows every recorded pass. Tapping a lap scratches it, and once scratched, the pilot can tap the delete icon to remove an outlier permanently.",
+          "holdMs": 820,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-tab-laps\"]",
+              "atMs": 350,
+              "glideMs": 420,
+              "pauseAfterMs": 520
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-fly-scratch-lap]",
+              "atMs": 2900,
+              "glideMs": 420,
+              "pauseAfterMs": 680
+            },
+            {
+              "type": "click",
+              "selector": "flySim:button[data-fly-delete-lap]:not([disabled])",
+              "atMs": 5400,
+              "glideMs": 400,
+              "pauseAfterMs": 480
+            },
+            {
+              "type": "click",
+              "selector": "flySim:.slaprf-modal-backdrop button[data-modal-confirm]",
+              "glideMs": 380,
+              "pauseAfterMs": 560
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "director-alerts-and-sign-out",
+      "startSec": 168,
+      "badge": "STEP 5 · DIRECTOR ALERTS & SIGN OUT",
+      "caption": "Send Buzz and Message alerts from the host's Pilot Link page, acknowledge on the phone, and sign out from Profile",
+      "narration": "Switch to the host's Pilot Link page to send a Buzz and Message alert to the pilot's phone, acknowledge the message, and sign out from Profile.",
+      "beats": [
+        {
+          "stageDirection": "Dock the phone to the corner to reveal Nova listed with a smartphone icon on the host's Pilot Link page, then click Buzz after narration so the phone vibration sound is heard clearly.",
+          "narration": "Back on the host's Pilot Link page, Nova appears online with a smartphone icon. Clicking Buzz plays a phone vibration alert right on the pilot's device.",
+          "actionTiming": "after_narration",
+          "holdMs": 880,
+          "actions": [
+            {
+              "type": "dockRadio",
+              "pauseAfterMs": 460
+            },
+            {
+              "type": "click",
+              "selector": "tr[data-rl-row]:has-text(\"Nova\") button[data-rl-buzz]",
+              "glideMs": 520,
+              "pauseAfterMs": 950
+            }
+          ]
+        },
+        {
+          "stageDirection": "Click Message on Nova's row, type 'Pilots meeting in 5 min', click Send, and expand the phone to show the notification popup.",
+          "narration": "The host can also send a message, which pops up on the pilot's phone right away.",
+          "holdMs": 720,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "tr[data-rl-row]:has-text(\"Nova\") button[data-rl-msg]",
+              "atMs": 250,
+              "glideMs": 440,
+              "pauseAfterMs": 320
+            },
+            {
+              "type": "fill",
+              "selector": "form[data-rl-msg-form] input[name=\"rl_modal_message\"]",
+              "value": "Pilots meeting in 5 min",
+              "typeDelayMs": 38,
+              "pauseAfterMs": 180
+            },
+            {
+              "type": "click",
+              "selector": "form[data-rl-msg-form] button[type=\"submit\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 380
+            },
+            {
+              "type": "expandRadio",
+              "pauseAfterMs": 520
+            }
+          ]
+        },
+        {
+          "stageDirection": "Tap Acknowledge on the notification modal, open Profile in the bottom bar, and tap Sign out after narration.",
+          "narration": "The pilot taps Acknowledge, and when they finish flying for the day, opens Profile and taps Sign out.",
+          "actionTiming": "after_narration",
+          "holdMs": 900,
+          "actions": [
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-ack-notice-btn\"]",
+              "glideMs": 400,
+              "pauseAfterMs": 420
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-tab-profile\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 680
+            },
+            {
+              "type": "click",
+              "selector": "flySim:[data-testid=\"fly-checkout-btn\"]",
+              "glideMs": 420,
+              "pauseAfterMs": 620
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

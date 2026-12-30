@@ -1,6 +1,11 @@
-import { EDGETX_EVENTS, esc } from "./constants";
+import { EDGETX_EVENTS, esc, normalizeElrsUidHex } from "./constants";
 import { VirtualEdgeTXHandsetVM, preloadModuleBitmaps } from "./vm";
-import { resolveSimScriptsUrl } from "./demo_bridge";
+import { resolveFlyEmbedUrl, resolveSimScriptsUrl } from "./demo_bridge";
+import {
+  isMobileFormFactor,
+  renderMobileStudioRigHtml,
+  resolveMobileViewportSize,
+} from "./mobile_rig";
 import {
   TX16S_CONSOLE_SVG,
   TX16S_CONSOLE_LIGHT_SVG,
@@ -9,7 +14,7 @@ import {
   getTx16sConsoleSvg,
   getTx16sFullSvg,
 } from "./tx16s_svg";
-import type { PipOverlayConfig, SimState, SlotId, VirtualHitbox } from "./types";
+import type { DeviceOrientation, MobileFormFactor, PipOverlayConfig, SimState, SlotId, VirtualHitbox } from "./types";
 
 export {
   TX16S_CONSOLE_SVG,
@@ -388,33 +393,267 @@ const TX16S_PIP_CSS = `
   .tx16s-hud-pill.is-dock-pill svg {
     color: #d4ff3a;
   }
+
+  /* Mobile & Tablet PiP Bezel Mode (iPhone 16 Pro, Google Pixel 9, iPad Air, Pixel Tablet) */
+  #slaprf-tx16s-pip-root[data-pip-kind="mobile"] #slaprf-tx16s-pip-stage {
+    width: var(--pip-mob-w, 415px);
+    height: var(--pip-mob-h, 874px);
+    margin-left: calc(var(--pip-mob-w, 415px) * -0.5);
+    margin-top: calc(var(--pip-mob-h, 874px) * -0.5);
+  }
+  #slaprf-tx16s-pip-root[data-pip-kind="mobile"].is-expanded #slaprf-tx16s-pip-stage {
+    transform: translate3d(0px, -4px, 0px) scale(var(--pip-exp-scale, 0.78));
+    opacity: 1;
+  }
+  #slaprf-tx16s-pip-root[data-pip-kind="mobile"].is-docked #slaprf-tx16s-pip-stage {
+    transform: translate3d(var(--pip-dock-tx, 0px), var(--pip-dock-ty, 0px), 0px) scale(var(--pip-dock-scale, 0.24));
+    opacity: 1;
+  }
+  #slaprf-tx16s-pip-root[data-pip-kind="mobile"].is-hidden #slaprf-tx16s-pip-stage {
+    transform: translate3d(var(--pip-dock-tx, 0px), var(--pip-dock-ty, 0px), 0px) scale(0.14);
+    opacity: 0;
+    pointer-events: none;
+  }
+  #slaprf-tx16s-pip-root[data-pip-kind="mobile"] .tx16s-pip-dock-shield {
+    left: -16px;
+    top: -16px;
+    width: calc(100% + 32px);
+    height: calc(100% + 32px);
+    border-radius: 56px;
+  }
+  #slaprf-tx16s-pip-root[data-pip-kind="mobile"] .tx16s-pip-dock-badge {
+    bottom: -20px;
+    transform: translateX(-50%) scale(var(--pip-badge-inv-scale, 4.16));
+  }
+  #slaprf-tx16s-pip-root .mobile-rig-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    user-select: none;
+  }
+  #slaprf-tx16s-pip-root .mobile-rig-stage.is-buzzing {
+    animation: tx16sHapticBuzz 105ms linear 3;
+  }
+  #slaprf-tx16s-pip-root .mobile-rig-scaler {
+    position: relative;
+    flex-shrink: 0;
+  }
+  #slaprf-tx16s-pip-root .mobile-rig-chassis {
+    position: relative;
+    box-sizing: border-box;
+    transform-origin: top left;
+    background: linear-gradient(145deg, #272b33 0%, #15181e 48%, #0e1014 100%);
+    box-shadow:
+      inset 0 0 0 1.5px rgba(255, 255, 255, 0.16),
+      inset 0 0 0 3.5px #0b0d10,
+      0 26px 56px rgba(0, 0, 0, 0.68);
+  }
+  #slaprf-tx16s-pip-root .mobile-rig-chassis.is-iphone_16_pro,
+  #slaprf-tx16s-pip-root .mobile-rig-chassis.is-ipad_air {
+    background: linear-gradient(135deg, #4b4946 0%, #2a2a2d 36%, #18191c 70%, #3a3836 100%);
+    box-shadow:
+      inset 0 0 0 2px rgba(226, 221, 213, 0.34),
+      inset 0 0 0 4.5px #07080a,
+      0 26px 56px rgba(0, 0, 0, 0.68);
+  }
+  #slaprf-tx16s-pip-root .mobile-rig-chassis.is-pixel_9,
+  #slaprf-tx16s-pip-root .mobile-rig-chassis.is-pixel_tablet {
+    background: linear-gradient(145deg, #2d3138 0%, #171a20 52%, #101216 100%);
+    box-shadow:
+      inset 0 0 0 1.5px rgba(186, 196, 212, 0.22),
+      inset 0 0 0 4px #07080b,
+      0 26px 56px rgba(0, 0, 0, 0.68);
+  }
+  #slaprf-tx16s-pip-root .mrig-hw-btn {
+    position: absolute;
+    background: linear-gradient(180deg, #484b52 0%, #25282f 100%);
+    pointer-events: none;
+  }
+  #slaprf-tx16s-pip-root .mobile-rig-chassis.is-iphone_16_pro .mrig-hw-btn,
+  #slaprf-tx16s-pip-root .mobile-rig-chassis.is-ipad_air .mrig-hw-btn {
+    background: linear-gradient(180deg, #625f5a 0%, #333230 100%);
+  }
+  #slaprf-tx16s-pip-root .mrig-hw-btn.is-left { left: -3px; width: 3px; border-radius: 3px 0 0 3px; }
+  #slaprf-tx16s-pip-root .mrig-hw-btn.is-right { right: -3px; width: 3px; border-radius: 0 3px 3px 0; }
+  #slaprf-tx16s-pip-root .mrig-hw-btn.is-top { top: -3px; height: 3px; border-radius: 3px 3px 0 0; }
+  #slaprf-tx16s-pip-root .mobile-rig-screen {
+    position: relative;
+    overflow: hidden;
+    background: #08090c;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  #slaprf-tx16s-pip-root .mobile-rig-iframe {
+    display: block;
+    border: 0;
+    background: #08090c;
+  }
+  #slaprf-tx16s-pip-root .mrig-dynamic-island {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 118px;
+    height: 33px;
+    border-radius: 999px;
+    background: #040507;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    z-index: 6;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 11px;
+    box-sizing: border-box;
+  }
+  #slaprf-tx16s-pip-root .mrig-dynamic-island.is-landscape {
+    top: 50%;
+    left: 10px;
+    transform: translateY(-50%);
+    width: 33px;
+    height: 118px;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-right: 0;
+    padding-top: 11px;
+  }
+  #slaprf-tx16s-pip-root .mrig-punch-hole {
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #040507;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    z-index: 6;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #slaprf-tx16s-pip-root .mrig-punch-hole.is-landscape {
+    top: 50%;
+    left: 9px;
+    transform: translateY(-50%);
+  }
+  #slaprf-tx16s-pip-root .mrig-bezel-cam {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #06080c;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  #slaprf-tx16s-pip-root .mrig-camera-lens {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #2b3f66 0%, #0c1220 55%, #05070b 100%);
+    box-shadow: inset 0 0 0 1px rgba(125, 165, 235, 0.18);
+  }
+  #slaprf-tx16s-pip-root .mrig-bezel-cam .mrig-camera-lens { width: 5px; height: 5px; }
+  #slaprf-tx16s-pip-root .mrig-statusbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 30px;
+    padding: 0 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: #ecedef;
+    opacity: 0.88;
+    z-index: 5;
+    pointer-events: none;
+  }
+  #slaprf-tx16s-pip-root .mrig-statusbar.has-island {
+    height: 46px;
+    padding: 0 26px;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  #slaprf-tx16s-pip-root .mrig-status-icons { display: inline-flex; align-items: center; gap: 5px; }
+  #slaprf-tx16s-pip-root .mrig-home-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 5px;
+    height: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+    pointer-events: none;
+  }
+  #slaprf-tx16s-pip-root .mrig-home-pill {
+    width: 132px;
+    height: 4.5px;
+    border-radius: 999px;
+    background: #ecedef;
+    opacity: 0.34;
+  }
 `;
+
+let activePipCleanup: (() => void) | null = null;
 
 export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOverlayConfig): Promise<Record<string, any>> {
   const { state, effectiveSlaprfUrl, bindCanvasEvents, updateHitboxesDom } = deps;
   state.pipActive = true;
-  const cfg = rawCfg || {};
-  if (Array.isArray(cfg.scripts) && cfg.scripts.length > 0) {
-    state.scripts = cfg.scripts;
-  } else if (!state.scripts || state.scripts.length === 0) {
-    const scriptsUrl = cfg.scriptsUrl || resolveSimScriptsUrl();
-    const scrRes = await fetch(scriptsUrl, { cache: "no-store" });
-    if (scrRes.ok) {
-      const data = await scrRes.json();
-      state.scripts = data.scripts || [];
-      state.modules = data.modules || {};
-    }
+  if (activePipCleanup) {
+    try { activePipCleanup(); } catch (_) {}
+    activePipCleanup = null;
   }
-  await preloadModuleBitmaps(state.modules);
+  const cfg = rawCfg || {};
+  const isMobilePip = isMobileFormFactor(cfg.formFactor);
+  if (!isMobilePip) {
+    if (Array.isArray(cfg.scripts) && cfg.scripts.length > 0) {
+      state.scripts = cfg.scripts;
+    } else if (!state.scripts || state.scripts.length === 0) {
+      const scriptsUrl = cfg.scriptsUrl || resolveSimScriptsUrl();
+      const scrRes = await fetch(scriptsUrl, { cache: "no-store" });
+      if (scrRes.ok) {
+        const data = await scrRes.json();
+        state.scripts = data.scripts || [];
+        state.modules = data.modules || {};
+      }
+    }
+    await preloadModuleBitmaps(state.modules);
+  }
 
   const slot = state.slots.A;
   if (cfg.script) slot.scriptName = String(cfg.script);
   slot.formFactor = cfg.formFactor || "tx16s_color";
+  let mobileOrient: DeviceOrientation =
+    cfg.orientation === "landscape" ? "landscape" : "portrait";
+  slot.orientation = mobileOrient;
+  if (typeof cfg.bindingPhrase === "string") {
+    slot.bindingPhrase = cfg.bindingPhrase;
+  }
   if (cfg.uidHex) slot.uidHex = String(cfg.uidHex).replace(/[^0-9a-fA-F]/g, "").toUpperCase();
   if (cfg.label) slot.label = String(cfg.label);
   else if (!cfg.label && (!slot.label || slot.label.startsWith("Handset A"))) {
-    const found = state.scripts.find((s) => s.name === slot.scriptName);
-    slot.label = found ? `TX16S · ${found.title.replace(/^SlapRF:\s*/i, "")}` : "TX16S · EdgeTX";
+    if (isMobilePip) {
+      const mSpec = resolveMobileViewportSize(slot.formFactor, mobileOrient, "default").spec;
+      slot.label = `${mSpec.title} · Mobile Link`;
+    } else {
+      const found = state.scripts.find((s) => s.name === slot.scriptName);
+      slot.label = found ? `TX16S · ${found.title.replace(/^SlapRF:\s*/i, "")}` : "TX16S · EdgeTX";
+    }
   }
   if (typeof cfg.linkOffline === "boolean") slot.linkOffline = cfg.linkOffline;
   if (typeof cfg.authRequired === "boolean") slot.authRequired = cfg.authRequired;
@@ -450,6 +689,10 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
   const root = document.createElement("div");
   root.id = "slaprf-tx16s-pip-root";
   root.dataset.corner = corner;
+  root.dataset.pipKind = isMobilePip ? "mobile" : "radio";
+  if (isMobilePip) {
+    root.dataset.pipOrient = mobileOrient;
+  }
   root.className = mode === "expanded" ? "is-expanded" : mode === "hidden" ? "is-hidden" : "is-docked";
 
   const armed = Boolean(slot.ch5Armed);
@@ -457,6 +700,317 @@ export async function mountTx16sPipOverlay(deps: PipOverlayDeps, rawCfg?: PipOve
   const hideSimHud = Boolean(cfg.hideSimHud);
   const qBootHome = new URLSearchParams(window.location.search).get("boot") === "home";
   const bootToHome = typeof cfg.bootToHome === "boolean" ? cfg.bootToHome : qBootHome;
+
+  if (isMobilePip) {
+    const mobileFf = slot.formFactor as MobileFormFactor;
+    if (cfg.freshBoot) {
+      try {
+        for (const k of [
+          "slaprf.fly.uid.v1",
+          "slaprf.fly.phrase.v1",
+          "slaprf.fly.last_target.v1",
+          "slaprf.fly.audio.v1",
+          "slaprf.fly.uid.v1.sim_A",
+          "slaprf.fly.phrase.v1.sim_A",
+          "slaprf.fly.last_target.v1.sim_A",
+          "slaprf.fly.audio.v1.sim_A",
+        ]) {
+          localStorage.removeItem(k);
+          sessionStorage.removeItem(k);
+        }
+      } catch (_) {}
+    }
+    const initDims = resolveMobileViewportSize(mobileFf, mobileOrient, "default");
+    const sp = new URLSearchParams();
+    sp.set("simSlot", "A");
+    sp.set("simPlatform", initDims.spec.platform);
+    sp.set("simDevice", mobileFf);
+    sp.set("simOrientation", mobileOrient);
+    sp.set("theme", deps.state.theme || "dark");
+    if (state.soundMuted) {
+      sp.set("simMuted", "1");
+    }
+    if (state.targetUrl && state.targetUrl.trim()) {
+      sp.set("simTarget", state.targetUrl.trim());
+    }
+    if (cfg.freshBoot) {
+      sp.set("simUnpaired", "1");
+    } else if (slot.bindingPhrase) {
+      sp.set("simPhrase", slot.bindingPhrase);
+    } else if (slot.uidHex) {
+      sp.set("uid", slot.uidHex);
+    }
+    const flyIframeSrc = resolveFlyEmbedUrl(sp);
+
+    root.innerHTML = `
+      <div id="slaprf-tx16s-pip-backdrop" data-testid="etx-pip-backdrop"></div>
+
+      <div id="slaprf-tx16s-pip-hud" ${hideSimHud ? 'style="display:none"' : ""}>
+        <button type="button" class="tx16s-hud-pill is-arm-pill ${armed ? "is-armed" : ""}" data-testid="etx-A-arm" data-pip-hw="arm" aria-label="Toggle Quad Arm Switch">
+          <span class="tx16s-pip-live-dot" style="background:${armed ? "#fbbf24" : "#64748b"};box-shadow:${armed ? "0 0 0 3px rgba(251,191,36,0.22)" : "none"}"></span>
+          <span data-pip-arm-text>Quad Arm · ${armed ? "ARMED" : "DISARMED"}</span>
+        </button>
+        <button type="button" class="tx16s-hud-pill is-dock-pill" data-testid="etx-pip-minimize" aria-label="Minimize device to corner">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          <span>Dock Device</span>
+        </button>
+      </div>
+
+      <div id="slaprf-tx16s-pip-stage" data-testid="etx-pip-stage">
+        <button type="button" class="tx16s-pip-dock-shield" data-testid="etx-pip-expand" aria-label="Click to enlarge mobile device">
+          <span class="tx16s-pip-dock-badge">
+            <span class="tx16s-pip-live-dot ${offline ? "is-down" : ""}" data-pip-dock-dot></span>
+            <span data-pip-dock-label>${esc(slot.label)}</span>
+            <span class="tx16s-pip-expand-glyph">&#x2922;</span>
+          </span>
+        </button>
+        ${renderMobileStudioRigHtml({
+          slotId: "A",
+          formFactor: mobileFf,
+          orientation: mobileOrient,
+          viewportPreset: "default",
+          iframeSrc: flyIframeSrc,
+        })}
+      </div>
+    `;
+
+    document.body.appendChild(root);
+
+    const postToMobile = (cmd: string, extra?: Record<string, unknown>) => {
+      const iframe = root.querySelector<HTMLIFrameElement>('iframe[data-fly-iframe="A"]');
+      if (!iframe || !iframe.contentWindow) return;
+      try {
+        const targetOrigin =
+          window.location && window.location.origin && window.location.origin !== "null"
+            ? window.location.origin
+            : "*";
+        iframe.contentWindow.postMessage(
+          { type: "slaprf-fly-sim-cmd", slot: "A", cmd, ...(extra || {}) },
+          targetOrigin
+        );
+      } catch (_) {}
+    };
+
+    const syncMobilePipGeometry = () => {
+      const dims = resolveMobileViewportSize(mobileFf, mobileOrient, "default");
+      const vw = Math.max(320, window.innerWidth || 1371);
+      const vh = Math.max(320, window.innerHeight || 771);
+      const expScale = Math.min(1, (vh * 0.89) / dims.outerHeight, (vw * 0.86) / dims.outerWidth);
+      const targetDockH = mobileOrient === "landscape" ? 132 : 210;
+      const targetDockW = mobileOrient === "landscape" ? 248 : 132;
+      const dockScale = Math.min(targetDockH / dims.outerHeight, targetDockW / dims.outerWidth);
+      const dockW = dims.outerWidth * dockScale;
+      const dockH = dims.outerHeight * dockScale;
+      const padX = 24;
+      const padY = 34;
+      const minCenterX = Math.max(padX + dockW * 0.5, 128);
+      const tx =
+        corner === "bottom-left"
+          ? -(vw * 0.5) + minCenterX
+          : vw * 0.5 - minCenterX;
+      const ty =
+        corner === "top-right"
+          ? -(vh * 0.5) + 74 + dockH * 0.5
+          : vh * 0.5 - padY - dockH * 0.5;
+
+      root.style.setProperty("--pip-mob-w", `${dims.outerWidth}px`);
+      root.style.setProperty("--pip-mob-h", `${dims.outerHeight}px`);
+      root.style.setProperty("--pip-exp-scale", expScale.toFixed(4));
+      root.style.setProperty("--pip-dock-scale", dockScale.toFixed(4));
+      root.style.setProperty("--pip-dock-tx", `${tx.toFixed(1)}px`);
+      root.style.setProperty("--pip-dock-ty", `${ty.toFixed(1)}px`);
+      root.style.setProperty("--pip-badge-inv-scale", (1 / Math.max(0.12, dockScale)).toFixed(3));
+    };
+
+    const applyMobileOrientation = (nextOrient: DeviceOrientation) => {
+      mobileOrient = nextOrient === "landscape" ? "landscape" : "portrait";
+      slot.orientation = mobileOrient;
+      root.dataset.pipOrient = mobileOrient;
+      const dims = resolveMobileViewportSize(mobileFf, mobileOrient, "default");
+      const stage = root.querySelector<HTMLElement>('[data-mobile-rig-stage="A"]');
+      const scaler = root.querySelector<HTMLElement>('[data-mobile-scaler="A"]');
+      const chassis = root.querySelector<HTMLElement>('[data-mobile-chassis="A"]');
+      const screen = chassis?.querySelector<HTMLElement>(".mobile-rig-screen");
+      const iframe = root.querySelector<HTMLIFrameElement>('iframe[data-fly-iframe="A"]');
+      if (stage) stage.dataset.orientation = mobileOrient;
+      if (scaler) {
+        scaler.style.width = `${dims.outerWidth}px`;
+        scaler.style.height = `${dims.outerHeight}px`;
+      }
+      if (chassis) {
+        chassis.classList.toggle("is-portrait", mobileOrient === "portrait");
+        chassis.classList.toggle("is-landscape", mobileOrient === "landscape");
+        chassis.style.width = `${dims.outerWidth}px`;
+        chassis.style.height = `${dims.outerHeight}px`;
+        chassis.style.padding = `${dims.spec.bezelPx}px`;
+        chassis.style.borderRadius = `${dims.spec.outerRadiusPx}px`;
+        chassis.querySelectorAll<HTMLElement>(".mrig-hw-btn").forEach((b) => {
+          b.style.display = mobileOrient === "landscape" ? "none" : "";
+        });
+        const island = chassis.querySelector<HTMLElement>(".mrig-dynamic-island");
+        if (island) island.classList.toggle("is-landscape", mobileOrient === "landscape");
+        const punch = chassis.querySelector<HTMLElement>(".mrig-punch-hole");
+        if (punch) punch.classList.toggle("is-landscape", mobileOrient === "landscape");
+        const statusbar = chassis.querySelector<HTMLElement>(".mrig-statusbar");
+        if (statusbar && mobileFf === "iphone_16_pro") {
+          statusbar.classList.toggle("has-island", mobileOrient === "portrait");
+        }
+      }
+      if (screen) {
+        screen.style.width = `${dims.width}px`;
+        screen.style.height = `${dims.height}px`;
+        screen.style.borderRadius = `${dims.spec.screenRadiusPx}px`;
+      }
+      if (iframe) {
+        iframe.width = String(dims.width);
+        iframe.height = String(dims.height);
+        iframe.style.width = `${dims.width}px`;
+        iframe.style.height = `${dims.height}px`;
+      }
+      postToMobile("set-device-meta", {
+        platform: dims.spec.platform,
+        device: mobileFf,
+        orientation: mobileOrient,
+      });
+      syncMobilePipGeometry();
+    };
+
+    const syncMobileArmVisuals = (isArmed: boolean) => {
+      slot.ch5Armed = Boolean(isArmed);
+      const pill = root.querySelector(".is-arm-pill");
+      if (pill) {
+        pill.classList.toggle("is-armed", slot.ch5Armed);
+        const dot = pill.querySelector<HTMLElement>(".tx16s-pip-live-dot");
+        if (dot) {
+          dot.style.background = slot.ch5Armed ? "#fbbf24" : "#64748b";
+          dot.style.boxShadow = slot.ch5Armed ? "0 0 0 3px rgba(251,191,36,0.22)" : "none";
+        }
+      }
+      const sfTxt = root.querySelector("[data-pip-arm-text]");
+      if (sfTxt) sfTxt.textContent = `Quad Arm · ${slot.ch5Armed ? "ARMED" : "DISARMED"}`;
+    };
+
+    const syncMobileLinkVisuals = (isOff: boolean, isConnected = true) => {
+      slot.linkOffline = Boolean(isOff);
+      const dotDown = slot.linkOffline || !isConnected;
+      root.querySelectorAll("[data-pip-dock-dot]").forEach((d) => d.classList.toggle("is-down", dotDown));
+    };
+
+    const setMobileExpandedState = (nextState: string) => {
+      mode = nextState;
+      root.classList.toggle("is-expanded", mode === "expanded");
+      root.classList.toggle("is-docked", mode === "docked");
+      root.classList.toggle("is-hidden", mode === "hidden");
+      if (mode === "expanded") {
+        postToMobile("force-poll");
+      }
+    };
+
+    syncMobilePipGeometry();
+    const onResize = () => syncMobilePipGeometry();
+    const onMessage = (ev: MessageEvent) => {
+      const raw = ev.data;
+      if (!raw || typeof raw !== "object") return;
+      const msg = raw as Record<string, unknown>;
+      if (String(msg.slot || "").toUpperCase() !== "A") return;
+      if (msg.type === "slaprf-fly-sim-buzz") {
+        const rigStage = root.querySelector<HTMLElement>('[data-mobile-rig-stage="A"]');
+        if (rigStage) {
+          rigStage.classList.add("is-buzzing");
+          window.setTimeout(() => rigStage.classList.remove("is-buzzing"), 420);
+        }
+        return;
+      }
+      if (msg.type === "slaprf-fly-sim-state") {
+        syncMobileArmVisuals(Boolean(msg.armed));
+        syncMobileLinkVisuals(Boolean(msg.linkOffline), Boolean(msg.connected));
+        if (typeof msg.uidHex === "string" && msg.uidHex.trim()) {
+          slot.uidHex = normalizeElrsUidHex(msg.uidHex);
+        }
+      }
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("message", onMessage);
+    activePipCleanup = () => {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("message", onMessage);
+    };
+
+    const iframeEl = root.querySelector<HTMLIFrameElement>('iframe[data-fly-iframe="A"]');
+    if (iframeEl) {
+      const markMobileReady = () => {
+        if (root.dataset.vmReady === "1") return;
+        root.dataset.vmReady = "1";
+        if (slot.linkOffline) {
+          postToMobile("set-link-offline", { offline: true });
+        }
+        if (slot.ch5Armed) {
+          postToMobile("set-armed", { armed: true });
+        }
+      };
+      iframeEl.addEventListener("load", markMobileReady);
+      window.setTimeout(markMobileReady, 2500);
+    } else {
+      root.dataset.vmReady = "1";
+    }
+
+    root.addEventListener("click", (ev) => {
+      const t = ev.target;
+      if (!(t instanceof Element)) return;
+      if (t.id === "slaprf-tx16s-pip-backdrop" || t.closest("[data-testid='etx-pip-minimize']")) {
+        setMobileExpandedState("docked");
+        return;
+      }
+      if (t.closest("[data-testid='etx-pip-expand']")) {
+        setMobileExpandedState("expanded");
+        return;
+      }
+      const hwBtn = t.closest("[data-pip-hw]");
+      if (hwBtn && hwBtn.getAttribute("data-pip-hw") === "arm") {
+        const nextArmed = !slot.ch5Armed;
+        syncMobileArmVisuals(nextArmed);
+        postToMobile("set-armed", { armed: nextArmed });
+      }
+    });
+
+    const mobileController = {
+      expand: () => setMobileExpandedState("expanded"),
+      dock: () => setMobileExpandedState("docked"),
+      hide: () => setMobileExpandedState("hidden"),
+      isExpanded: () => mode === "expanded",
+      setCorner: (nextCorner: string) => {
+        if (nextCorner === "bottom-left" || nextCorner === "top-right" || nextCorner === "bottom-right") {
+          corner = nextCorner;
+          root.dataset.corner = corner;
+          syncMobilePipGeometry();
+        }
+      },
+      setOrientation: (nextOrient: DeviceOrientation) => {
+        applyMobileOrientation(nextOrient);
+      },
+      setArmed: (armBool: boolean) => {
+        const nextArmed = Boolean(armBool);
+        syncMobileArmVisuals(nextArmed);
+        postToMobile("set-armed", { armed: nextArmed });
+      },
+      setOffline: (offBool: boolean) => {
+        const nextOff = Boolean(offBool);
+        syncMobileLinkVisuals(nextOff);
+        postToMobile("set-link-offline", { offline: nextOff });
+      },
+      configure: async (nextCfg: PipOverlayConfig) => {
+        await mountTx16sPipOverlay(deps, {
+          ...cfg,
+          corner,
+          orientation: mobileOrient,
+          initialState: mode,
+          ...nextCfg,
+        });
+      },
+    };
+    window.__slaprfRadioOverlay = mobileController;
+    return mobileController;
+  }
 
   root.innerHTML = `
     <div id="slaprf-tx16s-pip-backdrop" data-testid="etx-pip-backdrop"></div>

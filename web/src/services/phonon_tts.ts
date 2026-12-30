@@ -778,7 +778,9 @@ export class PhononNeuralTts {
         const endAt = startAt + dur;
         nextTime = endAt;
 
-        const safetyMs = Math.max(180, Math.ceil((endAt - now) * 1000) + 220);
+        const safetyMs = isTestMock
+          ? 15
+          : Math.max(180, Math.ceil((endAt - now) * 1000) + 220);
         let settled = false;
         let timer = 0;
         const doneSrc = () => {
