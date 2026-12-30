@@ -47,6 +47,15 @@ type SimBackpack struct {
 	traces         []string
 }
 
+func defaultSimSavedNets() []simSavedWifi {
+	return []simSavedWifi{
+		{SSID: "SlapRF-Field", Pass: "slaprf123"},
+		{SSID: "WhoopNight-2G", Pass: "whoop123"},
+		{SSID: "ClubOpen-2.4G", Pass: ""},
+		{SSID: "HomeBench-WiFi", Pass: "ancientchair899"},
+	}
+}
+
 func newSimBackpack() *SimBackpack {
 	return &SimBackpack{
 		apActive:       false,
@@ -55,8 +64,8 @@ func newSimBackpack() *SimBackpack {
 		uidHex:         "44F381E29B0D",
 		uidSynced:      true,
 		ssid:           "SlapRF-Field",
-		savedNets:      []simSavedWifi{{SSID: "SlapRF-Field", Pass: "slaprf123"}, {SSID: "Home-2.4G", Pass: "testpass"}},
-		scanNets:       []simScanNet{{SSID: "SlapRF-Field", RSSI: -54, Secured: true}, {SSID: "Home-2.4G", RSSI: -63, Secured: true}, {SSID: "TrackGuest", RSSI: -78, Secured: false}},
+		savedNets:      defaultSimSavedNets(),
+		scanNets:       []simScanNet{{SSID: "SlapRF-Field", RSSI: -46, Secured: true}, {SSID: "WhoopNight-2G", RSSI: -54, Secured: true}, {SSID: "ClubOpen-2.4G", RSSI: -63, Secured: false}, {SSID: "HomeBench-WiFi", RSSI: -74, Secured: true}},
 		configuredPort: 8090,
 		discoveredIP:   "127.0.0.1",
 		serverPort:     8090,
@@ -416,7 +425,9 @@ func RegisterBackpackSimRoutes(mux *http.ServeMux, webDir string) *SimBackpack {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"status": "error", "msg": "Unauthorized"})
 			return
 		}
-		bp.savedNets = nil
+		bp.savedNets = defaultSimSavedNets()
+		bp.ssid = ""
+		bp.connected = false
 		bp.configuredHost = ""
 		bp.configuredPort = 8090
 		bp.authB64 = ""

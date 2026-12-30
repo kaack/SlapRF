@@ -155,19 +155,21 @@ export class VirtualEdgeTXHandsetVM {
     this.linkOffline = Boolean(opts.linkOffline);
     this.paused = Boolean(opts.paused);
 
-    // Virtual SlapRF-Link 1.1 multi-Wi-Fi & 2.4 GHz scanner state
+    // Virtual SlapRF-Link 1.1 multi-Wi-Fi & 2.4 GHz scanner state.
+    // All simulated Wi-Fi options stay pre-saved (even on freshBoot / after Wipe device)
+    // so simulator users can join any network in one click without guessing a password.
     this.bpWifiCatalog = [
-      { ssid: "WhoopNight-2G", rssi: 46, secured: true },
-      { ssid: "SlapRF-Field", rssi: 52, secured: true },
+      { ssid: "SlapRF-Field", rssi: 46, secured: true },
+      { ssid: "WhoopNight-2G", rssi: 52, secured: true },
       { ssid: "ClubOpen-2.4G", rssi: 63, secured: false },
       { ssid: "HomeBench-WiFi", rssi: 74, secured: true },
     ];
-    this.bpSavedNets = this.freshBoot
-      ? []
-      : [
-          { ssid: "SlapRF-Field", pass: "slaprf123" },
-          { ssid: "HomeBench-WiFi", pass: "ancientchair899" },
-        ];
+    this.bpSavedNets = [
+      { ssid: "SlapRF-Field", pass: "slaprf123" },
+      { ssid: "WhoopNight-2G", pass: "whoop123" },
+      { ssid: "ClubOpen-2.4G", pass: "" },
+      { ssid: "HomeBench-WiFi", pass: "ancientchair899" },
+    ];
     this.bpActiveSsid = this.linkOffline || this.freshBoot ? "" : "SlapRF-Field";
     this.bpTargetSsid = "";
     this.bpStagedManualSsid = "";

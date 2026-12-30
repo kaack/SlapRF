@@ -47,14 +47,14 @@ func TestEdgeTX_OnboardingSignInAndResume(t *testing.T) {
 		},
 	})
 
-	// 1. Cold boot -> skip 1.1s splash -> land in Step 1 Wi-Fi Setup with empty saved networks.
+	// 1. Cold boot -> skip 1.1s splash -> land in Step 1 Wi-Fi Setup with pre-saved simulated networks.
 	rh.SkipSplash("A")
 	rh.WaitForText("A", "SlapRF-Field")
+	rh.AssertText("A", "SAVED")
 	rh.MilestoneScreenshot("j1-01-wifi-scan")
 
-	// Tap secured network SlapRF-Field and type WPA2 password on the virtual keyboard.
+	// Tap pre-saved network SlapRF-Field (joins directly in one tap without requiring a password).
 	rh.Tap("A", "SlapRF-Field")
-	rh.TypeKeyboard("A", "slaprf123")
 
 	// Wait for simulated 2.4 GHz association (~1.05s) + joinPhase confirmation ("CONTINUE").
 	rh.WaitUntil("Wi-Fi join complete and CONTINUE button visible", 6*time.Second, func() bool {

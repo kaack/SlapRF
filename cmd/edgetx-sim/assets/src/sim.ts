@@ -3048,7 +3048,7 @@ function openWipeRadioModal(slotId: SlotId): void {
   const deviceName = IS_LINK_DEMO ? formatPublicDeviceTitle(slot.formFactor) : formatStudioSlotLabel(slot);
   const bodyCopy = isMobile
     ? "Clears saved session state and ExpressLRS sign-in on this device, and unpairs it from its pilot profile so you can set it up from scratch."
-    : "Clears saved Wi-Fi networks, synced ExpressLRS UID, SD card files, and unpairs this radio from its pilot profile so you can set it up from scratch.";
+    : "Disconnects Wi-Fi, clears synced ExpressLRS UID and SD card files, and unpairs this radio from its pilot profile so you can set it up from scratch.";
 
   const backdrop = document.createElement("div");
   backdrop.className = "etx-modal-backdrop";
