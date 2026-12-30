@@ -748,6 +748,28 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("iphone 16 pro landscape scrolled laps screenshot: %v", err)
 	}
+	// Tap `Top` button -> returns immediately to scrollTop === 0 (Lap 10 visible) and swaps `Top` back to `Clear all`!
+	if err := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-hist-top]`).Click(); err != nil {
+		t.Fatalf("click Top button on Laps table in landscape: %v", err)
+	}
+	h.WaitUntil("Clicking Top returns Laps scroll container to scrollTop 0 and restores Clear all pill", 5*time.Second, func() (bool, error) {
+		stVal, errS := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-scroll="fly-hist-lap"]`).Evaluate(`el => el.scrollTop`, nil)
+		clearVis, _ := flyFrame.Locator(`[data-testid="fly-prac-hist-card"] [data-fly-clear-own-laps]`).IsVisible()
+		lap10Vis, _ := flyFrame.Locator(`[data-testid="fly-hist-lap-10"]`).IsVisible()
+		if errS != nil {
+			return false, nil
+		}
+		var topNum float64
+		switch v := stVal.(type) {
+		case int:
+			topNum = float64(v)
+		case float64:
+			topNum = v
+		default:
+			topNum = 999
+		}
+		return topNum == 0 && clearVis && lap10Vis, nil
+	})
 
 	if err := flyFrame.Locator(`[data-testid="fly-tab-profile"]`).Click(); err != nil {
 		t.Fatalf("open Profile tab in landscape: %v", err)

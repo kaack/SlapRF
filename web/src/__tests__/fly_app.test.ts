@@ -1970,9 +1970,18 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(histCard.querySelector("[data-fly-hist-top]")).toBeTruthy();
       expect(histCard.querySelector("[data-fly-clear-own-laps]")).toBeNull();
 
-      // Tapping `Top` scrolls back to 0 and restores `Clear all`
+      // Background 500 ms telemetry poll must NOT recreate the scroll element after in-place Top/Clear swap
+      await app.pollNow(false);
+      await flushMicrotasks();
+      expect(histCard.querySelector("[data-fly-scroll='fly-hist-lap']")).toBe(scrollBox);
+
+      // Tapping `Top` scrolls back to 0 immediately, keeps the same scroll container across polls, and restores `Clear all`
       histCard.querySelector<HTMLButtonElement>("[data-fly-hist-top]")!.click();
       expect(scrollBox.scrollTop).toBe(0);
+      await app.pollNow(false);
+      await flushMicrotasks();
+      expect(scrollBox.scrollTop).toBe(0);
+      expect(histCard.querySelector("[data-fly-scroll='fly-hist-lap']")).toBe(scrollBox);
       expect(histCard.querySelector("[data-fly-clear-own-laps]")).toBeTruthy();
 
       // Tapping `Best` scrolls to the PB row (Lap 6 at index 18) and highlights it with `.is-jump-flash`

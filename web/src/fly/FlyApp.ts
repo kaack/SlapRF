@@ -1217,21 +1217,23 @@ export class FlyApp {
     const slot = this.root.querySelector<HTMLElement>("[data-fly-hist-top-slot]");
     if (!slot) return;
     slot.innerHTML = this.renderHistTopOrClearActionHtml();
-    const bodyEl = this.root.querySelector<HTMLElement>("[data-fly-body]");
-    if (bodyEl) {
-      this.lastBodyHtml = bodyEl.innerHTML;
+    if (this.lastBodyKey === "prac:laps") {
+      // Keep `lastBodyHtml` equal to the raw template output (not browser-serialized `bodyEl.innerHTML`)
+      // so the next 500 ms telemetry poll does not destroy and recreate the scroll container.
+      this.lastBodyHtml = this.renderPracticeHistoryTab();
     }
   }
 
   private scrollToContainerTop(scrollSelector: string): void {
     const scrollEl = this.root.querySelector<HTMLElement>(scrollSelector);
     if (!scrollEl) return;
-    const inTest =
-      typeof document !== "undefined" && document.getElementById("test-root") !== null;
-    if (!inTest && typeof scrollEl.scrollTo === "function") {
-      scrollEl.scrollTo({ top: 0, behavior: "smooth" });
-    } else {
-      scrollEl.scrollTop = 0;
+    if (typeof scrollEl.scrollTo === "function") {
+      scrollEl.scrollTo({ top: 0, behavior: "auto" });
+    }
+    scrollEl.scrollTop = 0;
+    const mainEl = this.root.querySelector<HTMLElement>(".fly-main");
+    if (mainEl && mainEl.scrollTop > 0) {
+      mainEl.scrollTop = 0;
     }
   }
 
@@ -1248,12 +1250,16 @@ export class FlyApp {
     const viewH = scrollEl.clientHeight || 170;
     const rowH = rowRect.height || rowEl.offsetHeight || 36;
     const targetTop = Math.max(0, relTop - Math.max(0, (viewH - rowH) / 2));
-    const inTest =
-      typeof document !== "undefined" && document.getElementById("test-root") !== null;
-    if (!inTest && typeof scrollEl.scrollTo === "function") {
-      scrollEl.scrollTo({ top: targetTop, behavior: "smooth" });
-    } else {
-      scrollEl.scrollTop = targetTop;
+    if (typeof scrollEl.scrollTo === "function") {
+      scrollEl.scrollTo({ top: targetTop, behavior: "auto" });
+    }
+    scrollEl.scrollTop = targetTop;
+    if (scrollEl.dataset.flyScroll === "fly-hist-lap") {
+      const down = scrollEl.scrollTop > 12;
+      if (down !== this.pracHistScrolledDown) {
+        this.pracHistScrolledDown = down;
+        this.syncHistTopClearSlotInPlace();
+      }
     }
     rowEl.classList.remove("is-jump-flash");
     void rowEl.offsetWidth;
@@ -4073,6 +4079,9 @@ export class FlyApp {
         nextBodyHtml = this.renderProfileTab();
       } else if (this.opMode === "practice") {
         screenKey = `prac:${tab}`;
+        if (tab === "laps" && this.lastBodyKey !== "prac:laps") {
+          this.pracHistScrolledDown = false;
+        }
         if (tab === "channels") nextBodyHtml = this.renderPracticeChannelsTab();
         else if (tab === "laps") nextBodyHtml = this.renderPracticeHistoryTab();
         else nextBodyHtml = this.renderPracticeMainTab();
@@ -4113,6 +4122,18 @@ export class FlyApp {
               el.scrollTop = savedScrolls.get(k)!;
             }
           });
+        }
+        if (screenKey === "prac:laps") {
+          const histScrollEl = bodyEl.querySelector<HTMLElement>(
+            '[data-fly-scroll="fly-hist-lap"]'
+          );
+          if (histScrollEl) {
+            const actualDown = histScrollEl.scrollTop > 12;
+            if (actualDown !== this.pracHistScrolledDown) {
+              this.pracHistScrolledDown = actualDown;
+              this.syncHistTopClearSlotInPlace();
+            }
+          }
         }
         if (savedFocus && savedFocus.id) {
           const restoredInput = bodyEl.querySelector<HTMLInputElement>(
