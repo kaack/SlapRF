@@ -175,6 +175,9 @@ link_sim:
   switch_theme: Cambiar tema Oscuro / Claro
   wipe_radio: Borrar dispositivo
   wipe_radio_title: Borrar sesión guardada, UID ExpressLRS sincronizado y vinculación de piloto en este dispositivo
+  arm: Armar
+  disarm: Desarmar
+  arm_title: Simular interruptor de armado del dron
   transmitter: Dispositivo
   group_radios: Emisoras
   group_phones: Teléfonos

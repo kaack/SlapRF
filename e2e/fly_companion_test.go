@@ -461,13 +461,14 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	if _, err := simPage.Goto(h.BaseURL + "/link/?aPhrase=oneeyefpv&aForm=tx16s_color"); err != nil {
 		t.Fatalf("goto /link/: %v", err)
 	}
-	h.WaitUntil("SlapRF Link Sim top bar and TX16S radio loaded", 10*time.Second, func() (bool, error) {
+	h.WaitUntil("SlapRF Link Sim top bar, TX16S radio, and public Arm button loaded", 10*time.Second, func() (bool, error) {
 		txt, err := simPage.Locator(`[data-testid="etx-workbench-toolbar"]`).InnerText()
 		if err != nil || !strings.Contains(txt, "Link Sim") {
 			return false, nil
 		}
 		vis, _ := simPage.Locator(`[data-testid="etx-A-phrase"]`).IsVisible()
-		return vis, nil
+		armVis, _ := simPage.Locator(`[data-testid="etx-A-arm"]`).IsVisible()
+		return vis && armVis, nil
 	})
 
 	selectSimDevice := func(optVal string) {
@@ -580,6 +581,58 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 			return v, nil
 		})
 	}
+	// Verify public Link Sim outer Arm/Disarm button (`etx-A-arm`) is visible on mobile devices too,
+	// and syncs cleanly with Mobile Link's simulated arm state when backend Sim mode is active (`X-SlapRF-Sim: 1`).
+	h.MustBeVisible(simPage.Locator(`[data-testid="etx-A-arm"]`).First(), "Public Link Sim Arm button on Pixel 9")
+	h.WaitUntil("Logo arm button visible inside Pixel 9 while backend Sim mode is active", 6*time.Second, func() (bool, error) {
+		v, _ := flyFrame.Locator(`[data-testid="fly-sim-arm-btn"]`).IsVisible()
+		return v, nil
+	})
+	if err := simPage.Locator(`[data-testid="etx-A-arm"]`).Click(); err != nil {
+		t.Fatalf("click outer Arm button on Pixel 9: %v", err)
+	}
+	h.WaitUntil("Outer Arm button flips to Disarm and syncs logo arm state", 5*time.Second, func() (bool, error) {
+		txt, _ := simPage.Locator(`[data-testid="etx-A-arm"]`).InnerText()
+		pressed, _ := flyFrame.Locator(`[data-testid="fly-sim-arm-btn"]`).GetAttribute("aria-pressed")
+		return strings.Contains(txt, "Disarm") && pressed == "true", nil
+	})
+	if err := simPage.Locator(`[data-testid="etx-A-arm"]`).Click(); err != nil {
+		t.Fatalf("click outer Disarm button on Pixel 9: %v", err)
+	}
+	h.WaitUntil("Outer Disarm button flips back to Arm", 5*time.Second, func() (bool, error) {
+		txt, _ := simPage.Locator(`[data-testid="etx-A-arm"]`).InnerText()
+		pressed, _ := flyFrame.Locator(`[data-testid="fly-sim-arm-btn"]`).GetAttribute("aria-pressed")
+		return strings.Contains(txt, "Arm") && !strings.Contains(txt, "Disarm") && pressed == "false", nil
+	})
+
+	// Switch backend to Real mode (`running: false` -> `X-SlapRF-Sim: 0`) and verify Mobile Link's logo
+	// immediately stops acting as an arm button (`fly-sim-arm-btn` removed), then restore Sim mode.
+	toggleBackendSim := func(run bool) {
+		b := `{"running":false}`
+		if run {
+			b = `{"running":true}`
+		}
+		sReq, _ := http.NewRequest(http.MethodPatch, h.BaseURL+"/v1/sim", strings.NewReader(b))
+		sReq.Header.Set("Content-Type", "application/json")
+		if sRes, sErr := http.DefaultClient.Do(sReq); sErr == nil {
+			_ = sRes.Body.Close()
+		}
+	}
+	toggleBackendSim(false)
+	realCfgReq, _ := http.NewRequest(http.MethodPatch, h.BaseURL+"/v1/radio-link/config", strings.NewReader(`{"enabled":true,"mobileEnabled":true,"allowPilotSelfClaim":true}`))
+	realCfgReq.Header.Set("Content-Type", "application/json")
+	if r, e := http.DefaultClient.Do(realCfgReq); e == nil {
+		_ = r.Body.Close()
+	}
+	h.WaitUntil("Logo arm button disappears immediately when backend switches to Real mode", 6*time.Second, func() (bool, error) {
+		cnt, _ := flyFrame.Locator(`[data-testid="fly-sim-arm-btn"]`).Count()
+		return cnt == 0, nil
+	})
+	toggleBackendSim(true)
+	h.WaitUntil("Logo arm button reappears when backend returns to Sim mode", 6*time.Second, func() (bool, error) {
+		v, _ := flyFrame.Locator(`[data-testid="fly-sim-arm-btn"]`).IsVisible()
+		return v, nil
+	})
 	if _, err := simPage.Screenshot(playwright.PageScreenshotOptions{
 		Path:     playwright.String(fmt.Sprintf("%s/link-sim-pixel-9-dark.png", h.TestDir)),
 		FullPage: playwright.Bool(true),

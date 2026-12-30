@@ -2978,6 +2978,9 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 		}
 
 	case 0x4C: // PILOT_ARM_STATE (arg0: 1=armed, 0=disarmed)
+		if isFly && (s.simulator == nil || !s.simulator.IsRunning()) {
+			break
+		}
 		mySlot := s.resolvePilotSlotByUID(uid)
 		if mySlot > 0 {
 			wantArmed := arg0 != 0

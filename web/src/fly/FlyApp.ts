@@ -592,7 +592,10 @@ export class FlyApp {
       this.render();
     });
     this.unsubSim = this.client.onSimStateChange(() => {
-      if (this.pendingSimArmTarget === null) {
+      if (!this.client.isSimMode()) {
+        this.simArmed = false;
+        this.pendingSimArmTarget = null;
+      } else if (this.pendingSimArmTarget === null) {
         const srvArm = this.client.getServerArmed();
         if (srvArm !== null) {
           this.simArmed = srvArm;

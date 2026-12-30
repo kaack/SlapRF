@@ -1611,6 +1611,57 @@ func TestRadioClaimSwitchingProfileAutoUnpairsPreviousSlot(t *testing.T) {
 	}
 }
 
+func TestRadioMobileLinkArmCommandIgnoredWhenBackendNotSim(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	sim.SetRunning(false)
+	lapSrv := laprf.NewServer(eng)
+	srv := NewServer(eng, sim, lapSrv)
+	mux := srv.Handler()
+
+	uid := "B01122334455"
+	claim := []byte{'S', 0x12, 1, 0x40, 1, 0x13}
+	cReq := httptest.NewRequest(http.MethodPost, "/v1/radio:frame", bytes.NewReader(claim))
+	cReq.Header.Set("X-SlapRF-UID", uid)
+	cReq.Header.Set("X-SlapRF-Client", "fly-phone1")
+	cRec := httptest.NewRecorder()
+	mux.ServeHTTP(cRec, cReq)
+	if gotSim := cRec.Header().Get("X-SlapRF-Sim"); gotSim != "0" {
+		t.Fatalf("expected X-SlapRF-Sim=0 on real backend, got %q", gotSim)
+	}
+
+	// Mobile Link client (`cid=fly-...`) sending CMD 0x4C (PILOT_ARM_STATE=1) on a REAL backend must be ignored.
+	armCmd := []byte{'S', 0x12, 2, 0x4C, 1, 0}
+	aReq := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?cid=fly-phone1", bytes.NewReader(armCmd))
+	aReq.Header.Set("X-SlapRF-UID", uid)
+	aReq.Header.Set("X-SlapRF-Client", "fly-phone1")
+	aRec := httptest.NewRecorder()
+	mux.ServeHTTP(aRec, aReq)
+	if eng.IsPilotRadioArmed(1) {
+		t.Fatalf("expected Mobile Link 0x4C arm command to be ignored when backend simulator is not running")
+	}
+
+	// Once backend simulator is running, Mobile Link client (`cid=fly-...`) CAN arm/disarm via CMD 0x4C.
+	sim.SetRunning(true)
+	cReqSim := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?cid=fly-phone1", bytes.NewReader([]byte{'S', 0x12, 3, 0x40, 1, 0x13}))
+	cReqSim.Header.Set("X-SlapRF-UID", uid)
+	cReqSim.Header.Set("X-SlapRF-Client", "fly-phone1")
+	mux.ServeHTTP(httptest.NewRecorder(), cReqSim)
+
+	sArmReq := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?cid=fly-phone1", bytes.NewReader([]byte{'S', 0x12, 4, 0x4C, 1, 0}))
+	sArmReq.Header.Set("X-SlapRF-UID", uid)
+	sArmReq.Header.Set("X-SlapRF-Client", "fly-phone1")
+	sArmRec := httptest.NewRecorder()
+	mux.ServeHTTP(sArmRec, sArmReq)
+	if gotSim := sArmRec.Header().Get("X-SlapRF-Sim"); gotSim != "1" {
+		t.Fatalf("expected X-SlapRF-Sim=1 when simulator is running, got %q", gotSim)
+	}
+	if !eng.IsPilotRadioArmed(1) {
+		t.Fatalf("expected Mobile Link 0x4C arm command to arm simulated pilot when backend simulator is running")
+	}
+}
+
+
 
 
 

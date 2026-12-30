@@ -175,6 +175,9 @@ link_sim:
   switch_theme: Switch Dark / Light theme
   wipe_radio: Wipe device
   wipe_radio_title: Wipe saved session state, synced ExpressLRS UID, and pilot pairing on this device
+  arm: Arm
+  disarm: Disarm
+  arm_title: Simulate Quad Arm Switch
   transmitter: Device
   group_radios: Radios
   group_phones: Phones

@@ -62,6 +62,9 @@ const LINK_EN_FALLBACK: Record<string, string> = {
   "link_sim.switch_theme": "Switch Dark / Light theme",
   "link_sim.wipe_radio": "Wipe device",
   "link_sim.wipe_radio_title": "Wipe saved session state, synced ExpressLRS UID, and pilot pairing on this device",
+  "link_sim.arm": "Arm",
+  "link_sim.disarm": "Disarm",
+  "link_sim.arm_title": "Simulate Quad Arm Switch",
   "link_sim.transmitter": "Device",
   "link_sim.group_radios": "Radios",
   "link_sim.group_phones": "Phones",
@@ -1147,13 +1150,28 @@ function renderHandsetCard(slot) {
 
         ${
           IS_LINK_DEMO
-            ? ""
+            ? `<div class="etx-state-bar" role="group" aria-label="${esc(lt("link_sim.arm_title"))}">
+                <div class="etx-key-cluster">
+                  <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" title="${esc(lt("link_sim.arm_title"))}" aria-label="${esc(lt("link_sim.arm_title"))}">
+                    <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
+                    <span>${esc(armed ? lt("link_sim.disarm") : lt("link_sim.arm"))}</span>
+                  </button>
+                  ${
+                    isMobile
+                      ? ""
+                      : `<button type="button" class="etx-key ${slot.screenUnlocked ? "is-armed" : ""}" data-testid="etx-${slot.id}-unlock" data-hw="unlock" data-slot="${slot.id}" title="Override radio screen arm-lock while keeping the simulated drone armed" aria-label="Override Screen Arm Lock">
+                          <span class="dot ${slot.screenUnlocked ? "is-live" : "is-hollow"}" style="${slot.screenUnlocked ? "--c:var(--good)" : ""}"></span>
+                          <span>${slot.screenUnlocked ? "UNLOCKED" : "UNLOCK"}</span>
+                        </button>`
+                  }
+                </div>
+              </div>`
             : isMobile
               ? `<div class="etx-state-bar" role="group" aria-label="Simulator State Controls">
                   <div class="etx-key-cluster">
-                    <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate Quad Arm Switch">
+                    <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" title="${esc(lt("link_sim.arm_title"))}" aria-label="${esc(lt("link_sim.arm_title"))}">
                       <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
-                      <span>${armed ? "Disarm" : "Arm"}</span>
+                      <span>${esc(armed ? lt("link_sim.disarm") : lt("link_sim.arm"))}</span>
                     </button>
                     <button type="button" class="etx-key ${offline ? "is-offline" : ""}" data-testid="etx-${slot.id}-link" data-hw="link" data-slot="${slot.id}" aria-label="Simulate Server / Wi-Fi Link Drop">
                       <span class="dot ${offline ? "is-live" : "is-hollow"}" style="${offline ? "--c:var(--bad)" : "--c:var(--good)"}"></span>
@@ -1163,9 +1181,9 @@ function renderHandsetCard(slot) {
                 </div>`
               : `<div class="etx-state-bar" role="group" aria-label="Simulator State Controls">
                 <div class="etx-key-cluster">
-                  <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" aria-label="Simulate Quad Arm Switch">
+                  <button type="button" class="etx-key ${armed ? "is-armed" : ""}" data-testid="etx-${slot.id}-arm" data-hw="arm" data-slot="${slot.id}" title="${esc(lt("link_sim.arm_title"))}" aria-label="${esc(lt("link_sim.arm_title"))}">
                     <span class="dot ${armed ? "is-live" : "is-hollow"}" style="${armed ? "--c:var(--warn)" : ""}"></span>
-                    <span>${armed ? "Disarm" : "Arm"}</span>
+                    <span>${esc(armed ? lt("link_sim.disarm") : lt("link_sim.arm"))}</span>
                   </button>
                   <button type="button" class="etx-key ${slot.screenUnlocked ? "is-armed" : ""}" data-testid="etx-${slot.id}-unlock" data-hw="unlock" data-slot="${slot.id}" title="Override radio screen arm-lock while keeping the simulated drone armed" aria-label="Override Screen Arm Lock">
                     <span class="dot ${slot.screenUnlocked ? "is-live" : "is-hollow"}" style="${slot.screenUnlocked ? "--c:var(--good)" : ""}"></span>
@@ -2711,7 +2729,7 @@ function syncSlotArmButtonDom(slotId: string, armed: boolean) {
   hwBtn.classList.toggle("is-armed", armed);
   const labelSpan = hwBtn.querySelector("span:last-child");
   const btnDot = hwBtn.querySelector(".dot");
-  if (labelSpan) labelSpan.textContent = armed ? "Disarm" : "Arm";
+  if (labelSpan) labelSpan.textContent = armed ? lt("link_sim.disarm") : lt("link_sim.arm");
   if (btnDot) {
     btnDot.classList.toggle("is-live", armed);
     btnDot.classList.toggle("is-hollow", !armed);

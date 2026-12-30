@@ -161,7 +161,7 @@ func (s *Server) withCORSAndPNA(next http.Handler) http.Handler {
 				w.Header().Set("Vary", "Origin")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, X-Requested-With, Mcp-Session-Id, Last-Event-ID, X-SlapRF-UID, X-SlapRF-Client, X-SlapRF-Host, X-EdgeTX-Target")
-				w.Header().Set("Access-Control-Expose-Headers", "Location, Mcp-Session-Id, X-SlapRF-Page, X-SlapRF-Mode, X-SlapRF-Sim, X-SlapRF-Armed")
+				w.Header().Set("Access-Control-Expose-Headers", "Location, Mcp-Session-Id, X-SlapRF-Page, X-SlapRF-Mode, X-SlapRF-Sim, X-SlapRF-Armed, X-SlapRF-Auth, X-SlapRF-Self-Claim")
 				if strings.EqualFold(r.Header.Get("Access-Control-Request-Private-Network"), "true") {
 					w.Header().Set("Access-Control-Allow-Private-Network", "true")
 				}

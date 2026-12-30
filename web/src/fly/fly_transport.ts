@@ -234,7 +234,7 @@ export class FlyBffClient {
   }
 
   public isSimMode(): boolean {
-    return this.isDemoMode() || this.simMode;
+    return this.simMode;
   }
 
   public getServerArmed(): boolean | null {

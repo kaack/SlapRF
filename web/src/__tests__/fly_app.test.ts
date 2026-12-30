@@ -86,7 +86,7 @@ class FakeFlyClient extends FlyBffClient {
   }
 
   public override isSimMode(): boolean {
-    return this.isDemoMode() || this.fakeSimMode;
+    return this.fakeSimMode;
   }
 
   public override getServerArmed(): boolean | null {
@@ -1208,7 +1208,13 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       await flushMicrotasks();
 
-      // 1. In Real mode (fakeSimMode = false), the brand mark is a non-interactive <span>, not an arm button.
+      // 1. In Real mode (fakeSimMode = false — even if mode is synced_app_tab in browser WebSerial/BLE mode!),
+      //    the brand mark is a non-interactive <span>, never an arm button.
+      client.fakeMode = "synced_app_tab";
+      await app.pollNow(false);
+      expect(root.querySelector("[data-testid='fly-sim-arm-btn']")).toBeNull();
+      client.fakeMode = "native_server";
+      await app.pollNow(false);
       expect(root.querySelector("[data-testid='fly-sim-arm-btn']")).toBeNull();
 
       // Enable Sim mode -> brand mark becomes the interactive Sim arm/disarm button without locking the UI!
@@ -1241,6 +1247,13 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(
         root.querySelector<HTMLButtonElement>("[data-testid='fly-sim-arm-btn']")?.getAttribute("aria-pressed")
       ).toBe("false");
+
+      // Switching backend from Sim back to Real immediately removes the arm button from the logo.
+      client.fakeSimMode = false;
+      await app.pollNow(false);
+      expect(root.querySelector("[data-testid='fly-sim-arm-btn']")).toBeNull();
+      client.fakeSimMode = true;
+      await app.pollNow(false);
 
       // 2. Return to My Practice and tap the top-bar announcer button:
       //    Matches the main web app 1-to-1: stays an icon-only button (`btn-armed` when ON, `btn-ghost` when OFF,
