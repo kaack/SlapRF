@@ -7720,9 +7720,6 @@ body.is-gate-dragging * {
   background: var(--surface-3);
   color: var(--text);
 }
-.ai-key-clear-btn:hover:not(:disabled) {
-  color: var(--bad);
-}
 .ai-key-url {
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -35105,7 +35102,7 @@ tr.is-selected-row .sched-lineup-cue.is-right {
   justify-content: center;
 }
 .dte-danger-icon:hover {
-  color: var(--bad);
+  color: var(--text);
 }
 
 .dte-round-sub {
@@ -37486,8 +37483,8 @@ tr.is-selected-row .sched-lineup-cue.is-right {
   cursor: pointer;
 }
 .lap-break-undo-btn:hover {
-  background: rgba(239, 68, 68, 0.16);
-  color: var(--bad, #ef4444);
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 /* Lap-based multi-timer Practice RSSI Editor header & timer chips */
@@ -37703,14 +37700,14 @@ tr.is-selected-row .sched-lineup-cue.is-right {
   justify-content: center;
   border: 0;
   border-radius: 999px;
-  background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
+  background: var(--surface-3);
+  color: var(--text-2);
   cursor: pointer;
 }
 
 .lap-ed-chip-del:hover {
-  background: rgba(239, 68, 68, 0.3);
-  color: #ffffff;
+  background: var(--border-strong);
+  color: var(--text);
 }
 
 @media (min-width: 861px) {
@@ -40217,6 +40214,63 @@ body.has-practice-tiles-fullscreen .outlet > .view {
 .rl-link-anchor:hover {
   color: var(--text);
   border-bottom-color: var(--text-2);
+}
+
+.rl-device-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.rl-qr-modal-dialog {
+  max-width: 400px;
+}
+
+.rl-qr-modal-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.rl-qr-frame {
+  align-self: center;
+  padding: 10px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  display: inline-flex;
+}
+
+.rl-qr-svg {
+  display: block;
+}
+
+.rl-qr-caption {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.rl-qr-url {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 12px;
+  text-align: center;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.rl-qr-url:hover {
+  border-color: var(--text-3);
 }
 
 .rl-link-sep {

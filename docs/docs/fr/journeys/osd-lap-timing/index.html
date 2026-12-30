@@ -45,22 +45,22 @@ Les annonces OSD fonctionnent sur les lunettes compatibles avec l&rsquo;OSD Expr
 
 <meta
   property="article:modified_time"
-  content="2026-12-28T10:43:34-08:00">
+  content="2026-12-29T18:45:14-08:00">
 
 
 
 	<meta itemprop="name" content="Chronométrage des tours sur OSD">
 	<meta itemprop="description" content="SlapRF envoie en direct les temps au tour et le compte à rebours de départ depuis votre timer vers l’OSD de vos lunettes via ExpressLRS Backpack.
 Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 v1.5.9&#43; Les lunettes HDZero Goggles sont livrées sans firmware Backpack installé. Flashez-le une fois avant de l’activer. Les annonces OSD fonctionnent sur les lunettes compatibles avec l’OSD ExpressLRS Backpack et ont été validées sur les lunettes HDZero Goggles.">
-	<meta itemprop="dateModified" content="2026-12-28T10:43:34-08:00">
-	<meta itemprop="wordCount" content="700">
+	<meta itemprop="dateModified" content="2026-12-29T18:45:14-08:00">
+	<meta itemprop="wordCount" content="732">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Chronométrage des tours sur OSD">
 	<meta name="twitter:description" content="SlapRF envoie en direct les temps au tour et le compte à rebours de départ depuis votre timer vers l’OSD de vos lunettes via ExpressLRS Backpack.
 Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 v1.5.9&#43; Les lunettes HDZero Goggles sont livrées sans firmware Backpack installé. Flashez-le une fois avant de l’activer. Les annonces OSD fonctionnent sur les lunettes compatibles avec l’OSD ExpressLRS Backpack et ont été validées sur les lunettes HDZero Goggles.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.22e99ff60261d455d82fd04fd71651d5240845e93a81e4843f95d9e64ecbb5c7.css" as="style" integrity="sha256-Iumf9gJh1FXYL9BP1xZR1SQIRek6geSEP5XZ5k7Ltcc=" />
-    <link href="/docs/css/compiled/main.min.22e99ff60261d455d82fd04fd71651d5240845e93a81e4843f95d9e64ecbb5c7.css" rel="stylesheet" integrity="sha256-Iumf9gJh1FXYL9BP1xZR1SQIRek6geSEP5XZ5k7Ltcc=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.a946c9872c21f0a270c245f6efae714cad0e5e14f4a9e8279567a089d68e2880.css" as="style" integrity="sha256-qUbJhywh8KJwwkX2765xTK0OXhT0qegnlWegidaOKIA=" />
+    <link href="/docs/css/compiled/main.min.a946c9872c21f0a270c245f6efae714cad0e5e14f4a9e8279567a089d68e2880.css" rel="stylesheet" integrity="sha256-qUbJhywh8KJwwkX2765xTK0OXhT0qegnlWegidaOKIA=" />
 
   
 
@@ -89,6 +89,13 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
+      }
+      var qld = new URLSearchParams(location.search).get("device");
+      var sld = qld || localStorage.getItem("slaprf.docs.linkDevice");
+      var vld = ["radio", "mobile"];
+      document.documentElement.dataset.docLinkDevice = vld.indexOf(sld) >= 0 ? sld : "radio";
+      if (vld.indexOf(qld) >= 0) {
+        localStorage.setItem("slaprf.docs.linkDevice", qld);
       }
       var LOCALE_KEY = "slaprf.ui.locale.v1";
       var DOC_LANGS = ["en", "es", "fr", "de"];
@@ -201,7 +208,7 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.17f06ed67574f8387d2b20a69427d1381f4fda712f3eb5b4aae78cd3d84b4437.js" integrity="sha256-F/Bu1nV0&#43;Dh9KyCmlCfROB9P2nEvPrW0queM09hLRDc="></script></head>
+  <script defer src="/docs/js/theme-switch.4ad94fb26df0db158e1b8c1a1424a5f452679942a26e4c7ca8e669e32100bf63.js" integrity="sha256-StlPsm3w2xWOG4waFCSl9FJnmUKibkx8qOZp4yEAv2M="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Aller au contenu</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -690,6 +697,16 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
     </a>
   </div>
               
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/journeys/authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Activer l&#39;authentification</span>
+    </a>
+  </div>
+              
             </li></ul>
       </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
@@ -709,6 +726,36 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Présentation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-link-settings/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Réglages et Pilot Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/authentication-and-pairing/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Identité et appairage des pilotes</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Se connecter avec l&#39;authentification</span>
     </a>
   </div>
               
@@ -738,7 +785,7 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       href="/docs/fr/slaprf-link/first-time-setup/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">Configuration initiale</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Première configuration</span>
     </a>
   </div>
               
@@ -768,7 +815,7 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       href="/docs/fr/slaprf-link/running-events-as-director/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">Gérer un événement comme directeur</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Diriger des événements en tant que directeur</span>
     </a>
   </div>
               
@@ -779,6 +826,36 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Interrupteurs radio du directeur</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-companion/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Présentation de Mobile Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/mobile-link-guide/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Utiliser Mobile Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/link-sim/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Sim</span>
     </a>
   </div>
               
@@ -913,6 +990,15 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       target="_blank" rel="noreferrer"
     >
       <span class="hx:min-w-0 [word-break:break-word]">Démo SlapRF Link</span>
+    </a>
+  </div></li>
+    <li><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="https://slaprf.fly"
+      target="_blank" rel="noreferrer"
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Démo Mobile Link</span>
     </a>
   </div></li>
     
@@ -1206,6 +1292,16 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
     </a>
   </div>
               
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/journeys/authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Activer l&#39;authentification</span>
+    </a>
+  </div>
+              
             </li></ul>
       </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
@@ -1225,6 +1321,36 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Présentation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-link-settings/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Réglages et Pilot Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/authentication-and-pairing/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Identité et appairage des pilotes</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Se connecter avec l&#39;authentification</span>
     </a>
   </div>
               
@@ -1254,7 +1380,7 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       href="/docs/fr/slaprf-link/first-time-setup/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">Configuration initiale</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Première configuration</span>
     </a>
   </div>
               
@@ -1284,7 +1410,7 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       href="/docs/fr/slaprf-link/running-events-as-director/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">Gérer un événement comme directeur</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Diriger des événements en tant que directeur</span>
     </a>
   </div>
               
@@ -1295,6 +1421,36 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Interrupteurs radio du directeur</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-companion/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Présentation de Mobile Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/mobile-link-guide/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Utiliser Mobile Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/link-sim/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Sim</span>
     </a>
   </div>
               
@@ -1430,6 +1586,15 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
       target="_blank" rel="noreferrer"
     >
       <span class="hx:min-w-0 [word-break:break-word]">Démo SlapRF Link</span>
+    </a>
+  </div></li>
+    <li><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="https://slaprf.fly"
+      target="_blank" rel="noreferrer"
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Démo Mobile Link</span>
     </a>
   </div></li>
     
@@ -1607,7 +1772,13 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
               
             </div>
           
-          
+          <div class="doc-audience-bar not-prose" role="note" aria-label="Pour">
+      <span class="doc-audience-prefix">Pour</span>
+      <div class="doc-audience-pills"><span class="doc-audience-pill" data-audience="pilots"><svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Pilotes</span>
+          </span><span class="doc-audience-pill" data-audience="practice_directors"><svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M10 2h4"/></svg><span>Directeurs d&#39;entraînement</span>
+          </span><span class="doc-audience-pill" data-audience="race_directors"><svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg><span>Directeurs de course</span>
+          </span></div>
+    </div>
           <p>SlapRF envoie en direct les temps au tour et le compte à rebours de départ depuis votre timer vers l&rsquo;OSD de vos lunettes via ExpressLRS Backpack.</p>
 <h2 data-hextra-search-id="prérequis">Prérequis<span class="hx:absolute hx:-mt-20" id="prérequis"></span>
     <a href="#pr%c3%a9requis" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><table>
@@ -1692,7 +1863,7 @@ Prérequis Appareil Version minimale Recommandée Notes Goggles Backpack v1.4.0 
 			</tr>
 	</tbody>
 </table>
-<p>Vous pouvez modifier la ligne verticale, activer ou désactiver chaque message individuellement ou couper ELRS Backpack dans <strong>Réglages -&gt; ELRS Backpack</strong>.</p>
+<p>Vous pouvez modifier la ligne verticale, activer ou désactiver chaque message individuellement ou couper Goggles Link dans <strong>Réglages -&gt; SlapRF Link</strong>.</p>
 <h2 data-hextra-search-id="configurer-vos-lunettes">Configurer vos lunettes<span class="hx:absolute hx:-mt-20" id="configurer-vos-lunettes"></span>
     <a href="#configurer-vos-lunettes" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><div
   data-alert="important" class="hextra-alert"
@@ -1723,23 +1894,23 @@ Si l&rsquo;activation de <strong>ELRS -&gt; Backpack</strong> échoue ou affiche
 <li>Sur votre radio, ouvrez le <strong>script Lua ExpressLRS</strong> et sélectionnez <strong>Bind</strong>.</li>
 <li>Patientez quelques secondes jusqu&rsquo;à ce que le <strong>Bind UID</strong> des lunettes se mette à jour pour correspondre à votre radio.</li>
 </ol>
-<p>Pour définir une phrase d&rsquo;appairage distincte sur les lunettes sans radio :</p>
+<p>Pour définir la phrase d&rsquo;appairage sur les lunettes sans radio :</p>
 <ol>
 <li>Sélectionnez <strong>WiFi</strong> dans le menu <strong>ELRS</strong> des lunettes.</li>
 <li>Connectez-vous au réseau Wi-Fi <code>ExpressLRS Backpack</code> avec le mot de passe <code>expresslrs</code> et ouvrez <code>http://10.0.0.1</code>.</li>
-<li>Saisissez votre phrase d&rsquo;appairage, cliquez sur <strong>Save</strong> et redémarrez les lunettes.</li>
+<li>Saisissez la même phrase d&rsquo;appairage que sur votre radio, cliquez sur <strong>Save</strong> et redémarrez les lunettes.</li>
 </ol>
 <h2 data-hextra-search-id="configurer-les-pilotes-dans-slaprf">Configurer les pilotes dans SlapRF<span class="hx:absolute hx:-mt-20" id="configurer-les-pilotes-dans-slaprf"></span>
-    <a href="#configurer-les-pilotes-dans-slaprf" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Vous pouvez saisir la phrase d&rsquo;appairage ExpressLRS d&rsquo;un pilote ou son Bind UID en décimal ou en hexadécimal. SlapRF convertit immédiatement la phrase d&rsquo;appairage en Bind UID et n&rsquo;enregistre jamais la phrase en clair sur le disque ni dans les exports.</p>
+    <a href="#configurer-les-pilotes-dans-slaprf" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Vous pouvez saisir la phrase d&rsquo;appairage ExpressLRS d&rsquo;un pilote ou son Bind UID en décimal ou en hexadécimal. SlapRF convertit immédiatement la phrase d&rsquo;appairage en Bind UID et n&rsquo;enregistre jamais la phrase en clair sur le disque ni dans les exports. Chaque pilote a une seule phrase d&rsquo;appairage que SlapRF utilise pour les lunettes, la radio et le téléphone. Les lunettes doivent donc utiliser la même phrase que la radio du pilote.</p>
 <ol>
-<li>Connectez votre timer SlapRF et vérifiez que <strong>Activer ELRS Backpack</strong> est sur <strong>Activé</strong> dans <strong>Réglages -&gt; ELRS Backpack</strong>.</li>
-<li>Dans l&rsquo;onglet <strong>Pilotes</strong> ou dans la liste des pilotes d&rsquo;un entraînement ou d&rsquo;une course, cliquez sur l&rsquo;icône ELRS sur la ligne du pilote. Sur mobile dans l&rsquo;onglet <strong>Pilotes</strong>, appuyez sur le pilote et sélectionnez <strong>ELRS Backpack</strong>.</li>
-<li>Saisissez la phrase d&rsquo;appairage ou le Bind UID dans <strong>Lunettes</strong>. Les champs sont masqués par défaut ; cliquez sur l&rsquo;icône d&rsquo;œil pour vérifier votre saisie.</li>
-<li>Allumez les lunettes et cliquez sur <strong>Tester</strong> à côté de <strong>Lunettes</strong> dans la fenêtre SlapRF pour afficher une bannière de test dans l&rsquo;OSD.</li>
+<li>Connectez votre timer SlapRF et activez <strong>Activer la liaison lunettes</strong> dans <strong>Réglages -&gt; SlapRF Link</strong>.</li>
+<li>Dans l&rsquo;onglet <strong>Pilotes</strong> ou dans la liste des pilotes d&rsquo;un entraînement ou d&rsquo;une course, cliquez sur l&rsquo;icône <strong>SlapRF Link</strong> sur la ligne du pilote. Sur mobile dans l&rsquo;onglet <strong>Pilotes</strong>, appuyez sur le pilote et sélectionnez <strong>SlapRF Link</strong>.</li>
+<li>Saisissez la phrase d&rsquo;appairage ExpressLRS ou le Bind UID du pilote. Le champ est masqué par défaut ; cliquez sur l&rsquo;icône d&rsquo;œil pour vérifier votre saisie.</li>
+<li>Allumez les lunettes, ouvrez l&rsquo;onglet <strong>Lunettes</strong> et cliquez sur <strong>Tester la bannière OSD</strong> pour afficher une bannière de test dans l&rsquo;OSD.</li>
 <li>Ajustez si besoin la ligne d&rsquo;OSD ou les annonces propres au pilote, puis cliquez sur <strong>Enregistrer</strong>.</li>
 </ol>
 <h2 data-hextra-search-id="notes-sur-la-connexion-du-hub">Notes sur la connexion du Hub<span class="hx:absolute hx:-mt-20" id="notes-sur-la-connexion-du-hub"></span>
-    <a href="#notes-sur-la-connexion-du-hub" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Les modes Hub USB, Bluetooth, PoE et point d&rsquo;accès Wi-Fi fonctionnent automatiquement avec ExpressLRS Backpack. Si votre Hub rejoint un routeur Wi-Fi externe sur le terrain, réglez ce routeur <code>2.4 GHz</code> sur le <strong>canal <code>1</code></strong>. Si le routeur utilise un autre canal, <strong>Réglages -&gt; ELRS Backpack</strong> affiche un avertissement.</p>
+    <a href="#notes-sur-la-connexion-du-hub" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Les modes Hub USB, Bluetooth, PoE et point d&rsquo;accès Wi-Fi fonctionnent automatiquement avec ExpressLRS Backpack. Si votre Hub rejoint un routeur Wi-Fi externe sur le terrain, réglez ce routeur <code>2.4 GHz</code> sur le <strong>canal <code>1</code></strong>. Si le routeur utilise un autre canal, <strong>Réglages -&gt; SlapRF Link</strong> affiche un avertissement.</p>
 
           
         </div>
@@ -1805,7 +1976,7 @@ Si l&rsquo;activation de <strong>ELRS -&gt; Backpack</strong> échoue ou affiche
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.bundle.min.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/fr.search.min.9433e271c8131792f1ba9a6256d72eaff96d08d569fe6fe7be29da20a09d9eef.js" integrity="sha256-lDPiccgTF5LxuppiVtcur/ltCNVp/m/nvinaIKCdnu8="></script>
+<script defer src="/docs/js/flexsearch.bundle.min.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/fr.search.min.9f42c1a56aad3c9005337c803a752fea8606dfc226da87a37b992bf3c46f7b78.js" integrity="sha256-n0LBpWqtPJAFM3yAOnUv6oYG38Im2oeje5kr88Rve3g="></script>
     <script defer src="/docs/fr.search-dialog.min.1a3cbc1363d404d89e5a7dbf5b4e96d70c3d2b89b4a97e4408c7411a84cc66c4.js" integrity="sha256-Gjy8E2PUBNieWn2/W06W1ww9K4m0qX5ECMdBGoTMZsQ="></script>
   </body>
 </html>

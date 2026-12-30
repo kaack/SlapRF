@@ -71,7 +71,7 @@ Ein Update der ExpressLRS-TX-Hauptfirmware aktualisiert nicht das TX-Backpack. V
 
 <meta
   property="article:modified_time"
-  content="2026-12-28T10:43:34-08:00">
+  content="2026-12-29T18:45:14-08:00">
 
 
 
@@ -79,16 +79,16 @@ Ein Update der ExpressLRS-TX-Hauptfirmware aktualisiert nicht das TX-Backpack. V
 	<meta itemprop="description" content="Die VTX-Steuerung im Rennen ist für organisierte Wettbewerbe gedacht, bei denen die Rennleitung vor dem Start eines Laufs sicherstellen möchte, dass jeder Pilot auf dem zugewiesenen Videokanal und der richtigen VTX-Sendeleistung funkt.
 Wenn du vor einem anstehenden Lauf die Kanäle sendest, überträgt SlapRF den zugewiesenen Kanal und die Leistungsstufe jedes Piloten an dessen ExpressLRS-Fernsteuerung, die den Befehl über die Steuerverbindung an den VTX des Copters weiterleitet.
 Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5.0&#43; Empfängt den Kanalbefehl vom TX-Backpack und leitet ihn über den VTX Administrator an den Copter weiter. Radio-TX-Backpack v1.4.0 v1.5.9&#43; Funk-Backpack-Chip im Sendemodul der Fernsteuerung, der Kanalbefehle vom Timer empfängt. Copter-VTX-Setup 48-Kanal-Tabelle SmartAudio, Tramp oder MSP VTX Mit der Fernsteuerung gebundener Flight Controller mit konfigurierter 48-Kanal-Standard-VTX-Tabelle (A, B, E, F, R, L). Fernsteuerung des Piloten einrichten Öffne auf der Fernsteuerung des Piloten das ExpressLRS-Lua-Skript und wähle Backpack. Stelle Backpack auf On. Prüfe die im Menü angezeigte Backpack-Firmware-Version. Sie muss 1.4.0 oder neuer sein (1.5.9 empfohlen). Wichtig Das TX-Backpack deiner Fernsteuerung ist ein eigener Chip neben dem ELRS-Hauptsendemodul. Ein Update der ExpressLRS-TX-Hauptfirmware aktualisiert nicht das TX-Backpack. Viele Fernsteuerungen werden ab Werk mit Backpack-Firmware 1.3.x ausgeliefert, die eingehende VTX-Kanalbefehle eines Timers ignoriert.">
-	<meta itemprop="dateModified" content="2026-12-28T10:43:34-08:00">
-	<meta itemprop="wordCount" content="763">
+	<meta itemprop="dateModified" content="2026-12-29T18:45:14-08:00">
+	<meta itemprop="wordCount" content="769">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="VTX-Steuerung im Rennen">
 	<meta name="twitter:description" content="Die VTX-Steuerung im Rennen ist für organisierte Wettbewerbe gedacht, bei denen die Rennleitung vor dem Start eines Laufs sicherstellen möchte, dass jeder Pilot auf dem zugewiesenen Videokanal und der richtigen VTX-Sendeleistung funkt.
 Wenn du vor einem anstehenden Lauf die Kanäle sendest, überträgt SlapRF den zugewiesenen Kanal und die Leistungsstufe jedes Piloten an dessen ExpressLRS-Fernsteuerung, die den Befehl über die Steuerverbindung an den VTX des Copters weiterleitet.
 Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5.0&#43; Empfängt den Kanalbefehl vom TX-Backpack und leitet ihn über den VTX Administrator an den Copter weiter. Radio-TX-Backpack v1.4.0 v1.5.9&#43; Funk-Backpack-Chip im Sendemodul der Fernsteuerung, der Kanalbefehle vom Timer empfängt. Copter-VTX-Setup 48-Kanal-Tabelle SmartAudio, Tramp oder MSP VTX Mit der Fernsteuerung gebundener Flight Controller mit konfigurierter 48-Kanal-Standard-VTX-Tabelle (A, B, E, F, R, L). Fernsteuerung des Piloten einrichten Öffne auf der Fernsteuerung des Piloten das ExpressLRS-Lua-Skript und wähle Backpack. Stelle Backpack auf On. Prüfe die im Menü angezeigte Backpack-Firmware-Version. Sie muss 1.4.0 oder neuer sein (1.5.9 empfohlen). Wichtig Das TX-Backpack deiner Fernsteuerung ist ein eigener Chip neben dem ELRS-Hauptsendemodul. Ein Update der ExpressLRS-TX-Hauptfirmware aktualisiert nicht das TX-Backpack. Viele Fernsteuerungen werden ab Werk mit Backpack-Firmware 1.3.x ausgeliefert, die eingehende VTX-Kanalbefehle eines Timers ignoriert.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.22e99ff60261d455d82fd04fd71651d5240845e93a81e4843f95d9e64ecbb5c7.css" as="style" integrity="sha256-Iumf9gJh1FXYL9BP1xZR1SQIRek6geSEP5XZ5k7Ltcc=" />
-    <link href="/docs/css/compiled/main.min.22e99ff60261d455d82fd04fd71651d5240845e93a81e4843f95d9e64ecbb5c7.css" rel="stylesheet" integrity="sha256-Iumf9gJh1FXYL9BP1xZR1SQIRek6geSEP5XZ5k7Ltcc=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.a946c9872c21f0a270c245f6efae714cad0e5e14f4a9e8279567a089d68e2880.css" as="style" integrity="sha256-qUbJhywh8KJwwkX2765xTK0OXhT0qegnlWegidaOKIA=" />
+    <link href="/docs/css/compiled/main.min.a946c9872c21f0a270c245f6efae714cad0e5e14f4a9e8279567a089d68e2880.css" rel="stylesheet" integrity="sha256-qUbJhywh8KJwwkX2765xTK0OXhT0qegnlWegidaOKIA=" />
 
   
 
@@ -117,6 +117,13 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
       document.documentElement.dataset.docBoard = vb.indexOf(sb) >= 0 ? sb : "xiao_c5";
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
+      }
+      var qld = new URLSearchParams(location.search).get("device");
+      var sld = qld || localStorage.getItem("slaprf.docs.linkDevice");
+      var vld = ["radio", "mobile"];
+      document.documentElement.dataset.docLinkDevice = vld.indexOf(sld) >= 0 ? sld : "radio";
+      if (vld.indexOf(qld) >= 0) {
+        localStorage.setItem("slaprf.docs.linkDevice", qld);
       }
       var LOCALE_KEY = "slaprf.ui.locale.v1";
       var DOC_LANGS = ["en", "es", "fr", "de"];
@@ -229,7 +236,7 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.17f06ed67574f8387d2b20a69427d1381f4fda712f3eb5b4aae78cd3d84b4437.js" integrity="sha256-F/Bu1nV0&#43;Dh9KyCmlCfROB9P2nEvPrW0queM09hLRDc="></script></head>
+  <script defer src="/docs/js/theme-switch.4ad94fb26df0db158e1b8c1a1424a5f452679942a26e4c7ca8e669e32100bf63.js" integrity="sha256-StlPsm3w2xWOG4waFCSl9FJnmUKibkx8qOZp4yEAv2M="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Zum Inhalt springen</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -718,6 +725,16 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
           </ul>
   
               
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/journeys/authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Authentifizierung aktivieren</span>
+    </a>
+  </div>
+              
             </li></ul>
       </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
@@ -737,6 +754,36 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Übersicht</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/pilot-link-settings/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Optionen &amp; Pilot Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/authentication-and-pairing/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Pilotenidentität &amp; Kopplung</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/pilot-authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Mit Authentifizierung anmelden</span>
     </a>
   </div>
               
@@ -807,6 +854,36 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Rennleiter-Schalter</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/pilot-companion/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Mobile Link Übersicht</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/mobile-link-guide/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Mobile Link verwenden</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/link-sim/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Sim</span>
     </a>
   </div>
               
@@ -941,6 +1018,15 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
       target="_blank" rel="noreferrer"
     >
       <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Demo</span>
+    </a>
+  </div></li>
+    <li><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="https://slaprf.fly"
+      target="_blank" rel="noreferrer"
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Mobile Link Demo</span>
     </a>
   </div></li>
     
@@ -1234,6 +1320,16 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
     </a>
   </div>
               
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/journeys/authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Authentifizierung aktivieren</span>
+    </a>
+  </div>
+              
             </li></ul>
       </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
@@ -1253,6 +1349,36 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Übersicht</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/pilot-link-settings/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Optionen &amp; Pilot Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/authentication-and-pairing/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Pilotenidentität &amp; Kopplung</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/pilot-authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Mit Authentifizierung anmelden</span>
     </a>
   </div>
               
@@ -1323,6 +1449,36 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Rennleiter-Schalter</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/pilot-companion/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Mobile Link Übersicht</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/mobile-link-guide/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Mobile Link verwenden</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/de/slaprf-link/link-sim/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Sim</span>
     </a>
   </div>
               
@@ -1458,6 +1614,15 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
       target="_blank" rel="noreferrer"
     >
       <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Demo</span>
+    </a>
+  </div></li>
+    <li><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="https://slaprf.fly"
+      target="_blank" rel="noreferrer"
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Mobile Link Demo</span>
     </a>
   </div></li>
     
@@ -1635,7 +1800,11 @@ Was du benötigst Komponente Minimum Empfohlen Aufgabe Radio ELRS TX v3.3.0 v3.5
               
             </div>
           
-          
+          <div class="doc-audience-bar not-prose" role="note" aria-label="Für">
+      <span class="doc-audience-prefix">Für</span>
+      <div class="doc-audience-pills"><span class="doc-audience-pill" data-audience="race_directors"><svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg><span>Rennleiter</span>
+          </span></div>
+    </div>
           <p>Die VTX-Steuerung im Rennen ist für organisierte Wettbewerbe gedacht, bei denen die Rennleitung vor dem Start eines Laufs sicherstellen möchte, dass jeder Pilot auf dem zugewiesenen Videokanal und der richtigen VTX-Sendeleistung funkt.</p>
 <p>Wenn du vor einem anstehenden Lauf die Kanäle sendest, überträgt SlapRF den zugewiesenen Kanal und die Leistungsstufe jedes Piloten an dessen ExpressLRS-Fernsteuerung, die den Befehl über die Steuerverbindung an den VTX des Copters weiterleitet.</p>
 <h2 data-hextra-search-id="was-du-benötigst">Was du benötigst<span class="hx:absolute hx:-mt-20" id="was-du-benötigst"></span>
@@ -1710,22 +1879,22 @@ Ein Update der ExpressLRS-TX-Hauptfirmware aktualisiert nicht das TX-Backpack. V
 <li>Gib deine <strong>Binding Phrase</strong> ein und klicke auf <strong>Save &amp; Reboot</strong>.</li>
 </ol>
 <h2 data-hextra-search-id="piloten-in-slaprf-einrichten">Piloten in SlapRF einrichten<span class="hx:absolute hx:-mt-20" id="piloten-in-slaprf-einrichten"></span>
-    <a href="#piloten-in-slaprf-einrichten" class="subheading-anchor" aria-label="Permalink für diesen Abschnitt"></a></h2><p>Du kannst entweder die ExpressLRS-Bindephrase eines Piloten oder seine Bind UID (dezimal oder hexadezimal) eingeben. SlapRF wandelt Bindephrasen sofort in eine Bind UID um und speichert niemals Klartextphrasen auf der Festplatte oder in Exportdateien.</p>
+    <a href="#piloten-in-slaprf-einrichten" class="subheading-anchor" aria-label="Permalink für diesen Abschnitt"></a></h2><p>Du kannst entweder die ExpressLRS-Bindephrase eines Piloten oder seine Bind UID (dezimal oder hexadezimal) eingeben. SlapRF wandelt Bindephrasen sofort in eine Bind UID um und speichert niemals Klartextphrasen auf der Festplatte oder in Exportdateien. Jeder Pilot hat eine einzige Bindephrase, die SlapRF für Fernsteuerung und Brille verwendet.</p>
 <ol>
-<li>Verbinde deinen SlapRF-Timer und prüfe unter <strong>Einstellungen -&gt; ELRS Backpack</strong>, dass <strong>ELRS Backpack aktivieren</strong> eingeschaltet ist.</li>
-<li>Klicke im Tab <strong>Piloten</strong> oder in der <strong>Pilotenliste</strong> eines Trainings bzw. Rennens auf das ELRS-Symbol in der Pilotenzeile. Tippe auf Mobilgeräten im Tab <strong>Piloten</strong> auf den Piloten und wähle <strong>ELRS Backpack</strong>.</li>
-<li>Klicke in das Feld <strong>Radio TX</strong> und gib die Bindephrase oder Bind UID der Fernsteuerung ein.</li>
-<li>Klicke im SlapRF-Dialog neben <strong>Radio TX</strong> auf <strong>Test</strong>, um einen Testkanal an die Fernsteuerung zu senden.</li>
+<li>Verbinde deinen SlapRF-Timer und schalte unter <strong>Optionen -&gt; SlapRF Link</strong> die Option <strong>Radio Link aktivieren</strong> ein.</li>
+<li>Klicke im Tab <strong>Piloten</strong> oder in der <strong>Pilotenliste</strong> eines Trainings bzw. Rennens auf das <strong>SlapRF Link</strong>-Symbol in der Pilotenzeile. Tippe auf Mobilgeräten im Tab <strong>Piloten</strong> auf den Piloten und wähle <strong>SlapRF Link</strong>.</li>
+<li>Gib die ExpressLRS-Bindephrase oder Bind UID des Piloten ein.</li>
+<li>Öffne den Tab <strong>Funk</strong> und klicke auf <strong>VTX-Push testen</strong>, um einen Testkanal an die Fernsteuerung zu senden.</li>
 <li>Bitte den Piloten, auf seiner Fernsteuerung <strong>ExpressLRS Lua -&gt; VTX Administrator</strong> zu öffnen und den Kanalwechsel zu bestätigen.</li>
 <li>Lege bei Bedarf eine eigene <strong>VTX-Sendeleistung</strong> pro Pilot fest und klicke auf <strong>Speichern</strong>.</li>
 </ol>
 <h2 data-hextra-search-id="vtx-kanäle-vor-einem-lauf-senden">VTX-Kanäle vor einem Lauf senden<span class="hx:absolute hx:-mt-20" id="vtx-kanäle-vor-einem-lauf-senden"></span>
-    <a href="#vtx-kan%c3%a4le-vor-einem-lauf-senden" class="subheading-anchor" aria-label="Permalink für diesen Abschnitt"></a></h2><p>Standardmäßig fordert SlapRF zusammen mit dem zugewiesenen Rennkanal eine Sendeleistung von <code>25 mW</code> an. Du kannst diesen Standardwert unter <strong>Einstellungen -&gt; ELRS Backpack -&gt; Standard-VTX-Leistung beim Kanalsenden</strong> anpassen oder pro Pilot überschreiben.</p>
+    <a href="#vtx-kan%c3%a4le-vor-einem-lauf-senden" class="subheading-anchor" aria-label="Permalink für diesen Abschnitt"></a></h2><p>Standardmäßig fordert SlapRF zusammen mit dem zugewiesenen Rennkanal eine Sendeleistung von <code>25 mW</code> an. Du kannst diesen Standardwert unter <strong>Optionen -&gt; SlapRF Link -&gt; VTX-Kanal-Push</strong> anpassen oder pro Pilot überschreiben.</p>
 <ol>
 <li>Öffne <strong>Rennen -&gt; Rennen</strong> und wähle einen anstehenden vorbereiteten Lauf.</li>
 <li>Klicke neben <strong>Lauf starten</strong> auf <strong>Kanäle senden</strong>.</li>
-<li>Prüfe die Piloten und ihre zugewiesenen Kanäle. Fehlt bei einem Piloten noch eine UID, trage seine Radio-TX-Bindephrase oder Bind UID direkt in der Zeile ein.</li>
-<li>Klicke auf <strong>Alle senden</strong>. Ist bei einem Piloten zusätzlich ein Brillen-Backpack hinterlegt, schaltet SlapRF gleichzeitig auch den Empfängerkanal der FPV-Brille um.</li>
+<li>Prüfe die Piloten und ihre zugewiesenen Kanäle. Fehlt bei einem Piloten noch eine UID, trage seine Bindephrase oder Bind UID direkt in der Zeile ein.</li>
+<li>Klicke auf <strong>Alle senden</strong>. Ist bei einem Piloten zusätzlich Goggles Link eingerichtet, schaltet SlapRF gleichzeitig auch den Empfängerkanal der FPV-Brille um.</li>
 </ol>
 <div
   data-alert="important" class="hextra-alert"
@@ -1736,7 +1905,7 @@ Ein Update der ExpressLRS-TX-Hauptfirmware aktualisiert nicht das TX-Backpack. V
   <div class="hextra-alert-content"><p><strong>Sicherheitssperre bei aktivem Lauf</strong>: SlapRF sperrt <strong>Kanäle senden</strong>, sobald sich ein Rennlauf im Countdown befindet oder aktiv läuft, damit fliegende Piloten niemals ihr Videobild verlieren.</p></div>
 </div>
 <h2 data-hextra-search-id="hinweise-zur-hub-verbindung">Hinweise zur Hub-Verbindung<span class="hx:absolute hx:-mt-20" id="hinweise-zur-hub-verbindung"></span>
-    <a href="#hinweise-zur-hub-verbindung" class="subheading-anchor" aria-label="Permalink für diesen Abschnitt"></a></h2><p>Die Hub-Modi USB, Bluetooth, PoE und WLAN-Hotspot funktionieren automatisch mit ExpressLRS Backpack. Verbindet sich dein Hub mit einem externen WLAN-Router am Flugfeld, stelle diesen <code>2.4 GHz</code>-Router fest auf <strong>Kanal <code>1</code></strong>. Nutzt der Router einen anderen Kanal, zeigt <strong>Einstellungen -&gt; ELRS Backpack</strong> eine Warnung an.</p>
+    <a href="#hinweise-zur-hub-verbindung" class="subheading-anchor" aria-label="Permalink für diesen Abschnitt"></a></h2><p>Die Hub-Modi USB, Bluetooth, PoE und WLAN-Hotspot funktionieren automatisch mit ExpressLRS Backpack. Verbindet sich dein Hub mit einem externen WLAN-Router am Flugfeld, stelle diesen <code>2.4 GHz</code>-Router fest auf <strong>Kanal <code>1</code></strong>. Nutzt der Router einen anderen Kanal, zeigt <strong>Optionen -&gt; SlapRF Link</strong> eine Warnung an.</p>
 
           
         </div>
@@ -1748,6 +1917,14 @@ Ein Update der ExpressLRS-TX-Hauptfirmware aktualisiert nicht das TX-Backpack. V
           <span class="doc-pager-label">Zurück</span>
           <span class="doc-pager-title">Rundenzeiten im OSD</span>
         </span>
+      </a><a href="/docs/de/journeys/authentication/" class="doc-pager-link is-next">
+        <span class="doc-pager-text">
+          <span class="doc-pager-label">Weiter</span>
+          <span class="doc-pager-title">Authentifizierung aktivieren</span>
+        </span>
+        <svg class="doc-pager-arrow" viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+          <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
       </a></nav>
         
       </main>
@@ -1794,7 +1971,7 @@ Ein Update der ExpressLRS-TX-Hauptfirmware aktualisiert nicht das TX-Backpack. V
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.bundle.min.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/de.search.min.70103938382f678c353bc874be4b71b76f84e826deda3b2d10a197b4fedf38db.js" integrity="sha256-cBA5ODgvZ4w1O8h0vktxt2&#43;E6Cbe2jstEKGXtP7fONs="></script>
+<script defer src="/docs/js/flexsearch.bundle.min.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/de.search.min.42f34b2d0c193bbb3fa111ad30d9055550c3a81e34906e74f803e45f5640a3f8.js" integrity="sha256-QvNLLQwZO7s/oRGtMNkFVVDDqB40kG50&#43;APkX1ZAo/g="></script>
     <script defer src="/docs/de.search-dialog.min.041fd8e5bfa7c66df71924475cdda85c7542a54b2c132b1ff2d9e1dc4edab63c.js" integrity="sha256-BB/Y5b&#43;nxm33GSRHXN2oXHVCpUssEysf8tnh3E7atjw="></script>
   </body>
 </html>

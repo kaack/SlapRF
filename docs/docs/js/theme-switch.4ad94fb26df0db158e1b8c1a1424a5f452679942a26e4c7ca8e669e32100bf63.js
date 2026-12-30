@@ -161,6 +161,52 @@
     return "";
   };
 
+  const LINK_DEVICE_KEY = "slaprf.docs.linkDevice";
+  const VALID_LINK_DEVICES = new Set(["radio", "mobile"]);
+
+  const getStoredLinkDevice = () => {
+    try {
+      const qd = new URLSearchParams(window.location.search).get("device");
+      if (qd && VALID_LINK_DEVICES.has(qd)) return qd;
+      const stored = localStorage.getItem(LINK_DEVICE_KEY);
+      if (stored && VALID_LINK_DEVICES.has(stored)) return stored;
+    } catch (_) {}
+    return "radio";
+  };
+
+  const applyLinkDevice = (dev, persist) => {
+    const clean = VALID_LINK_DEVICES.has(dev) ? dev : "radio";
+    document.documentElement.dataset.docLinkDevice = clean;
+    if (persist) {
+      try {
+        localStorage.setItem(LINK_DEVICE_KEY, clean);
+      } catch (_) {}
+      try {
+        const url = new URL(window.location.href);
+        if (
+          document.querySelector("[data-doc-link-device-selector]") ||
+          url.searchParams.has("device")
+        ) {
+          url.searchParams.set("device", clean);
+          const nextHref = url.pathname + url.search + url.hash;
+          const curHref =
+            window.location.pathname + window.location.search + window.location.hash;
+          if (nextHref !== curHref) {
+            history.replaceState(null, "", nextHref);
+          }
+        }
+      } catch (_) {}
+      restoreTabsFromUrl({ resetMissing: false, scrollHash: false });
+    }
+    document.querySelectorAll("[data-link-device-tab]").forEach((el) => {
+      const active = el.getAttribute("data-link-device-tab") === clean;
+      el.setAttribute("data-state", active ? "selected" : "");
+      el.setAttribute("aria-pressed", active ? "true" : "false");
+      el.classList.toggle("is-selected", active);
+    });
+    requestAnimationFrame(refreshDocTableScrollShells);
+  };
+
   const isConditionalBlockActive = (el) => {
     const boardWrap = el && el.closest && el.closest("[data-board-only]");
     if (boardWrap) {
@@ -170,6 +216,15 @@
         .split(/\s+/)
         .filter(Boolean);
       if (allowed.length && !allowed.includes(activeBoard)) return false;
+    }
+    const devWrap = el && el.closest && el.closest("[data-link-device-only]");
+    if (devWrap) {
+      const activeDev = document.documentElement.dataset.docLinkDevice || "radio";
+      const allowedDev = (devWrap.getAttribute("data-link-device-only") || "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (allowedDev.length && !allowedDev.includes(activeDev)) return false;
     }
     return true;
   };
@@ -1000,6 +1055,13 @@
       }
       return;
     }
+    const linkDevBtn =
+      e.target && e.target.closest && e.target.closest("[data-link-device-tab]");
+    if (linkDevBtn) {
+      e.preventDefault();
+      applyLinkDevice(linkDevBtn.getAttribute("data-link-device-tab") || "radio", true);
+      return;
+    }
     const boardTrigger =
       e.target && e.target.closest && e.target.closest("[data-doc-board-trigger]");
     if (boardTrigger) {
@@ -1055,6 +1117,7 @@
 
   window.addEventListener("storage", (e) => {
     if (e && e.key === BOARD_KEY && e.newValue) applyBoard(e.newValue, false);
+    if (e && e.key === LINK_DEVICE_KEY && e.newValue) applyLinkDevice(e.newValue, false);
   });
 
   if (window.matchMedia) {
@@ -1252,6 +1315,7 @@
   window.addEventListener("popstate", () => {
     suppressScrollSpyUntil = Date.now() + 700;
     applyBoard(getStoredBoard(), false);
+    applyLinkDevice(getStoredLinkDevice(), false);
     restoreTabsFromUrl({ resetMissing: true, scrollHash: false });
     if (window.location.hash) {
       requestAnimationFrame(() => spotlightSection(window.location.hash));
@@ -1270,6 +1334,7 @@
     applyMode(getStoredMode(), false);
     enhanceDocTables();
     applyBoard(getStoredBoard(), false);
+    applyLinkDevice(getStoredLinkDevice(), false);
     refreshDocTableScrollShells();
     decorateSubheadingAnchors();
     restoreTabsFromUrl({ resetMissing: false, scrollHash: true });

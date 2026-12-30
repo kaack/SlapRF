@@ -48,31 +48,8 @@
                 href="https://slaprf.app/docs/de/getting-started/architecture/"
                 />
   </url><url>
-    <loc>https://slaprf.app/docs/es/slaprf-link/overview/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en"
-                href="https://slaprf.app/docs/slaprf-link/overview/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://slaprf.app/docs/es/slaprf-link/overview/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="fr"
-                href="https://slaprf.app/docs/fr/slaprf-link/overview/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="de"
-                href="https://slaprf.app/docs/de/slaprf-link/overview/"
-                />
-  </url><url>
     <loc>https://slaprf.app/docs/es/journeys/practice/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -163,6 +140,29 @@
                 href="https://slaprf.app/docs/de/timing-accuracy/results-and-methodology/"
                 />
   </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/overview/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/overview/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/overview/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/overview/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/overview/"
+                />
+  </url><url>
     <loc>https://slaprf.app/docs/es/hardware/board-and-antenna-selection/</loc>
     <lastmod>2026-12-28T09:16:37-08:00</lastmod>
     <xhtml:link
@@ -184,6 +184,29 @@
                 rel="alternate"
                 hreflang="de"
                 href="https://slaprf.app/docs/de/hardware/board-and-antenna-selection/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/pilot-link-settings/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/pilot-link-settings/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/pilot-link-settings/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/pilot-link-settings/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/pilot-link-settings/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/reference/api-reference/async/</loc>
@@ -256,7 +279,7 @@
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/getting-started/installation/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:27:10-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -279,7 +302,7 @@
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/journeys/multi-gate-splits/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -322,29 +345,6 @@
                 rel="alternate"
                 hreflang="de"
                 href="https://slaprf.app/docs/de/hardware/parts-and-assembly/"
-                />
-  </url><url>
-    <loc>https://slaprf.app/docs/es/slaprf-link/supported-radios/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en"
-                href="https://slaprf.app/docs/slaprf-link/supported-radios/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://slaprf.app/docs/es/slaprf-link/supported-radios/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="fr"
-                href="https://slaprf.app/docs/fr/slaprf-link/supported-radios/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="de"
-                href="https://slaprf.app/docs/de/slaprf-link/supported-radios/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/reference/api-reference/</loc>
@@ -417,7 +417,7 @@
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/journeys/ai-crossing-detection/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -437,29 +437,6 @@
                 rel="alternate"
                 hreflang="de"
                 href="https://slaprf.app/docs/de/journeys/ai-crossing-detection/"
-                />
-  </url><url>
-    <loc>https://slaprf.app/docs/es/slaprf-link/flashing-and-installation/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en"
-                href="https://slaprf.app/docs/slaprf-link/flashing-and-installation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://slaprf.app/docs/es/slaprf-link/flashing-and-installation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="fr"
-                href="https://slaprf.app/docs/fr/slaprf-link/flashing-and-installation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="de"
-                href="https://slaprf.app/docs/de/slaprf-link/flashing-and-installation/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/getting-started/supported-hardware/</loc>
@@ -483,6 +460,29 @@
                 rel="alternate"
                 hreflang="de"
                 href="https://slaprf.app/docs/de/getting-started/supported-hardware/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/authentication-and-pairing/</loc>
+    <lastmod>2026-12-29T19:26:35-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/authentication-and-pairing/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/authentication-and-pairing/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/authentication-and-pairing/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/authentication-and-pairing/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/timing-accuracy/</loc>
@@ -529,29 +529,6 @@
                 rel="alternate"
                 hreflang="de"
                 href="https://slaprf.app/docs/de/reference/troubleshooting/"
-                />
-  </url><url>
-    <loc>https://slaprf.app/docs/es/slaprf-link/first-time-setup/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en"
-                href="https://slaprf.app/docs/slaprf-link/first-time-setup/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://slaprf.app/docs/es/slaprf-link/first-time-setup/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="fr"
-                href="https://slaprf.app/docs/fr/slaprf-link/first-time-setup/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="de"
-                href="https://slaprf.app/docs/de/slaprf-link/first-time-setup/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/timing-accuracy/signal-filtering/</loc>
@@ -601,7 +578,7 @@
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/journeys/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:27:10-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -623,8 +600,31 @@
                 href="https://slaprf.app/docs/de/journeys/"
                 />
   </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/pilot-authentication/</loc>
+    <lastmod>2026-12-29T18:52:49-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/pilot-authentication/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/pilot-authentication/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/pilot-authentication/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/pilot-authentication/"
+                />
+  </url><url>
     <loc>https://slaprf.app/docs/es/journeys/race-events/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -644,29 +644,6 @@
                 rel="alternate"
                 hreflang="de"
                 href="https://slaprf.app/docs/de/journeys/race-events/"
-                />
-  </url><url>
-    <loc>https://slaprf.app/docs/es/slaprf-link/controls-and-navigation/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
-    <xhtml:link
-                rel="alternate"
-                hreflang="en"
-                href="https://slaprf.app/docs/slaprf-link/controls-and-navigation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="es"
-                href="https://slaprf.app/docs/es/slaprf-link/controls-and-navigation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="fr"
-                href="https://slaprf.app/docs/fr/slaprf-link/controls-and-navigation/"
-                />
-    <xhtml:link
-                rel="alternate"
-                hreflang="de"
-                href="https://slaprf.app/docs/de/slaprf-link/controls-and-navigation/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/timing-accuracy/gatecam-setup/</loc>
@@ -693,7 +670,7 @@
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/journeys/managing-laps/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -738,8 +715,31 @@
                 href="https://slaprf.app/docs/de/hardware/status-leds/"
                 />
   </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/supported-radios/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/supported-radios/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/supported-radios/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/supported-radios/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/supported-radios/"
+                />
+  </url><url>
     <loc>https://slaprf.app/docs/es/slaprf-link/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:27:10-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -784,31 +784,31 @@
                 href="https://slaprf.app/docs/de/hardware/poe-ethernet/"
                 />
   </url><url>
-    <loc>https://slaprf.app/docs/es/slaprf-link/backpack-web-portal/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <loc>https://slaprf.app/docs/es/slaprf-link/flashing-and-installation/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
-                href="https://slaprf.app/docs/slaprf-link/backpack-web-portal/"
+                href="https://slaprf.app/docs/slaprf-link/flashing-and-installation/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="es"
-                href="https://slaprf.app/docs/es/slaprf-link/backpack-web-portal/"
+                href="https://slaprf.app/docs/es/slaprf-link/flashing-and-installation/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="fr"
-                href="https://slaprf.app/docs/fr/slaprf-link/backpack-web-portal/"
+                href="https://slaprf.app/docs/fr/slaprf-link/flashing-and-installation/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="de"
-                href="https://slaprf.app/docs/de/slaprf-link/backpack-web-portal/"
+                href="https://slaprf.app/docs/de/slaprf-link/flashing-and-installation/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/journeys/third-party-timers/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -854,7 +854,7 @@
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/journeys/ai-and-mcp/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -899,27 +899,27 @@
                 href="https://slaprf.app/docs/de/hardware/fss-shield-box/"
                 />
   </url><url>
-    <loc>https://slaprf.app/docs/es/slaprf-link/running-events-as-director/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <loc>https://slaprf.app/docs/es/slaprf-link/first-time-setup/</loc>
+    <lastmod>2026-12-29T18:52:49-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
-                href="https://slaprf.app/docs/slaprf-link/running-events-as-director/"
+                href="https://slaprf.app/docs/slaprf-link/first-time-setup/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="es"
-                href="https://slaprf.app/docs/es/slaprf-link/running-events-as-director/"
+                href="https://slaprf.app/docs/es/slaprf-link/first-time-setup/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="fr"
-                href="https://slaprf.app/docs/fr/slaprf-link/running-events-as-director/"
+                href="https://slaprf.app/docs/fr/slaprf-link/first-time-setup/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="de"
-                href="https://slaprf.app/docs/de/slaprf-link/running-events-as-director/"
+                href="https://slaprf.app/docs/de/slaprf-link/first-time-setup/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/reference/</loc>
@@ -945,31 +945,31 @@
                 href="https://slaprf.app/docs/de/reference/"
                 />
   </url><url>
-    <loc>https://slaprf.app/docs/es/slaprf-link/director-switches/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <loc>https://slaprf.app/docs/es/slaprf-link/controls-and-navigation/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
-                href="https://slaprf.app/docs/slaprf-link/director-switches/"
+                href="https://slaprf.app/docs/slaprf-link/controls-and-navigation/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="es"
-                href="https://slaprf.app/docs/es/slaprf-link/director-switches/"
+                href="https://slaprf.app/docs/es/slaprf-link/controls-and-navigation/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="fr"
-                href="https://slaprf.app/docs/fr/slaprf-link/director-switches/"
+                href="https://slaprf.app/docs/fr/slaprf-link/controls-and-navigation/"
                 />
     <xhtml:link
                 rel="alternate"
                 hreflang="de"
-                href="https://slaprf.app/docs/de/slaprf-link/director-switches/"
+                href="https://slaprf.app/docs/de/slaprf-link/controls-and-navigation/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/journeys/osd-lap-timing/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -992,7 +992,7 @@
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/journeys/vtx-control/</loc>
-    <lastmod>2026-12-28T09:16:37-08:00</lastmod>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -1012,6 +1012,167 @@
                 rel="alternate"
                 hreflang="de"
                 href="https://slaprf.app/docs/de/journeys/vtx-control/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/backpack-web-portal/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/backpack-web-portal/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/backpack-web-portal/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/backpack-web-portal/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/backpack-web-portal/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/journeys/authentication/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/journeys/authentication/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/journeys/authentication/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/journeys/authentication/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/journeys/authentication/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/running-events-as-director/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/running-events-as-director/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/running-events-as-director/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/running-events-as-director/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/running-events-as-director/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/director-switches/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/director-switches/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/director-switches/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/director-switches/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/director-switches/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/pilot-companion/</loc>
+    <lastmod>2026-12-29T19:26:35-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/pilot-companion/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/pilot-companion/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/pilot-companion/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/pilot-companion/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/mobile-link-guide/</loc>
+    <lastmod>2026-12-29T19:26:35-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/mobile-link-guide/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/mobile-link-guide/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/mobile-link-guide/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/mobile-link-guide/"
+                />
+  </url><url>
+    <loc>https://slaprf.app/docs/es/slaprf-link/link-sim/</loc>
+    <lastmod>2026-12-29T18:45:14-08:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://slaprf.app/docs/slaprf-link/link-sim/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="es"
+                href="https://slaprf.app/docs/es/slaprf-link/link-sim/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="fr"
+                href="https://slaprf.app/docs/fr/slaprf-link/link-sim/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="de"
+                href="https://slaprf.app/docs/de/slaprf-link/link-sim/"
                 />
   </url><url>
     <loc>https://slaprf.app/docs/es/downloads/</loc>

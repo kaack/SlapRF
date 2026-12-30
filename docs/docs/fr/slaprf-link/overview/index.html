@@ -4,13 +4,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="robots" content="index, follow" />
   <link rel="icon" type="image/svg+xml" href="/docs/favicon.svg" id="favicon-svg" />
 <title>Présentation – Docs SlapRF</title>
-  <meta name="description" content="Découvrez comment les pilotes se connectent avec leur radio EdgeTX, rejoignent la file, consultent leurs tours et gèrent les sessions depuis la ligne de vol." /><link rel="canonical" href="https://slaprf.app/docs/fr/slaprf-link/overview/" itemprop="url" />
+  <meta name="description" content="Lors de la plupart des entraînements et des courses de club, les pilotes volent un pack, retirent leurs lunettes et marchent jusqu’au PC portable de la table de chronométrage juste pour vérifier leurs temps au tour, voir quelle manche passe ensuite ou lancer la manche suivante.
+SlapRF Link affiche SlapRF directement sur l’écran de la radio EdgeTX que vous avez déjà en main, ou sur le téléphone dans votre poche. Votre radio ou votre téléphone se connecte en Wi-Fi à l’application SlapRF sur la table : les pilotes s’inscrivent, rejoignent la file et consultent leurs tours depuis leur chaise, tandis que les directeurs de course pilotent tout l’événement depuis la ligne de vol." /><link rel="canonical" href="https://slaprf.app/docs/fr/slaprf-link/overview/" itemprop="url" />
 
 <meta property="og:title" content="Présentation">
 <meta
   property="og:description"
   content="
-    Découvrez comment les pilotes se connectent avec leur radio EdgeTX, rejoignent la file, consultent leurs tours et gèrent les sessions depuis la ligne de vol.
+    
+      Lors de la plupart des entraînements et des courses de club, les pilotes volent un pack, retirent leurs lunettes et marchent jusqu&rsquo;au PC portable de la table de chronométrage juste pour vérifier leurs temps au tour, voir quelle manche passe ensuite ou lancer la manche suivante.
+SlapRF Link affiche SlapRF directement sur l&rsquo;écran de la radio EdgeTX que vous avez déjà en main, ou sur le téléphone dans votre poche. Votre radio ou votre téléphone se connecte en Wi-Fi à l&rsquo;application SlapRF sur la table : les pilotes s&rsquo;inscrivent, rejoignent la file et consultent leurs tours depuis leur chaise, tandis que les directeurs de course pilotent tout l&rsquo;événement depuis la ligne de vol.
+    
   ">
 <meta
   property="og:type"
@@ -22,20 +26,22 @@
 
 <meta
   property="article:modified_time"
-  content="2026-12-28T10:43:34-08:00">
+  content="2026-12-29T18:45:14-08:00">
 
 
 
 	<meta itemprop="name" content="Présentation">
-	<meta itemprop="description" content="Découvrez comment les pilotes se connectent avec leur radio EdgeTX, rejoignent la file, consultent leurs tours et gèrent les sessions depuis la ligne de vol.">
-	<meta itemprop="dateModified" content="2026-12-28T10:43:34-08:00">
-	<meta itemprop="wordCount" content="757">
+	<meta itemprop="description" content="Lors de la plupart des entraînements et des courses de club, les pilotes volent un pack, retirent leurs lunettes et marchent jusqu’au PC portable de la table de chronométrage juste pour vérifier leurs temps au tour, voir quelle manche passe ensuite ou lancer la manche suivante.
+SlapRF Link affiche SlapRF directement sur l’écran de la radio EdgeTX que vous avez déjà en main, ou sur le téléphone dans votre poche. Votre radio ou votre téléphone se connecte en Wi-Fi à l’application SlapRF sur la table : les pilotes s’inscrivent, rejoignent la file et consultent leurs tours depuis leur chaise, tandis que les directeurs de course pilotent tout l’événement depuis la ligne de vol.">
+	<meta itemprop="dateModified" content="2026-12-29T18:45:14-08:00">
+	<meta itemprop="wordCount" content="951">
 	<meta name="twitter:card" content="summary">
 	<meta name="twitter:title" content="Présentation">
-	<meta name="twitter:description" content="Découvrez comment les pilotes se connectent avec leur radio EdgeTX, rejoignent la file, consultent leurs tours et gèrent les sessions depuis la ligne de vol.">
+	<meta name="twitter:description" content="Lors de la plupart des entraînements et des courses de club, les pilotes volent un pack, retirent leurs lunettes et marchent jusqu’au PC portable de la table de chronométrage juste pour vérifier leurs temps au tour, voir quelle manche passe ensuite ou lancer la manche suivante.
+SlapRF Link affiche SlapRF directement sur l’écran de la radio EdgeTX que vous avez déjà en main, ou sur le téléphone dans votre poche. Votre radio ou votre téléphone se connecte en Wi-Fi à l’application SlapRF sur la table : les pilotes s’inscrivent, rejoignent la file et consultent leurs tours depuis leur chaise, tandis que les directeurs de course pilotent tout l’événement depuis la ligne de vol.">
 
-    <link rel="preload" href="/docs/css/compiled/main.min.22e99ff60261d455d82fd04fd71651d5240845e93a81e4843f95d9e64ecbb5c7.css" as="style" integrity="sha256-Iumf9gJh1FXYL9BP1xZR1SQIRek6geSEP5XZ5k7Ltcc=" />
-    <link href="/docs/css/compiled/main.min.22e99ff60261d455d82fd04fd71651d5240845e93a81e4843f95d9e64ecbb5c7.css" rel="stylesheet" integrity="sha256-Iumf9gJh1FXYL9BP1xZR1SQIRek6geSEP5XZ5k7Ltcc=" />
+    <link rel="preload" href="/docs/css/compiled/main.min.a946c9872c21f0a270c245f6efae714cad0e5e14f4a9e8279567a089d68e2880.css" as="style" integrity="sha256-qUbJhywh8KJwwkX2765xTK0OXhT0qegnlWegidaOKIA=" />
+    <link href="/docs/css/compiled/main.min.a946c9872c21f0a270c245f6efae714cad0e5e14f4a9e8279567a089d68e2880.css" rel="stylesheet" integrity="sha256-qUbJhywh8KJwwkX2765xTK0OXhT0qegnlWegidaOKIA=" />
 
   
 
@@ -65,9 +71,16 @@
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
       }
+      var qld = new URLSearchParams(location.search).get("device");
+      var sld = qld || localStorage.getItem("slaprf.docs.linkDevice");
+      var vld = ["radio", "mobile"];
+      document.documentElement.dataset.docLinkDevice = vld.indexOf(sld) >= 0 ? sld : "radio";
+      if (vld.indexOf(qld) >= 0) {
+        localStorage.setItem("slaprf.docs.linkDevice", qld);
+      }
       var LOCALE_KEY = "slaprf.ui.locale.v1";
       var DOC_LANGS = ["en", "es", "fr", "de"];
-      var ANCHOR_MAP = {"de":["zusammenspiel-der-komponenten","für-piloten-einchecken-und-runden-verfolgen","für-rennleiter-strecke-von-der-startlinie-aus-leiten","was-du-brauchst","nächste-schritte"],"en":["how-everything-fits-together","for-pilots-check-in-and-track-laps","for-race-directors-run-the-track-from-the-start-line","what-you-need","next-steps"],"es":["cómo-se-conecta-todo","para-pilotos-registrarse-y-revisar-vueltas","para-directores-de-carrera-dirigir-la-pista-desde-la-línea-de-salida","qué-necesitas","siguientes-pasos"],"fr":["comment-lensemble-fonctionne","pour-les-pilotes--sinscrire-et-suivre-ses-tours","pour-les-directeurs-de-course--piloter-la-piste-depuis-la-ligne-de-départ","ce-dont-vous-avez-besoin","étapes-suivantes"]};
+      var ANCHOR_MAP = {"de":["drei-wege-zur-verbindung","zusammenspiel-der-komponenten","für-piloten-einchecken-und-runden-verfolgen","für-rennleiter-die-strecke-von-der-startlinie-aus-leiten","was-du-brauchst","nächste-schritte"],"en":["three-ways-to-connect","how-everything-fits-together","for-pilots-check-in-and-track-laps","for-race-directors-run-the-track-from-the-start-line","what-you-need","next-steps"],"es":["tres-formas-de-conectarse","cómo-funciona-todo-en-conjunto","para-pilotos-regístrate-y-consulta-tus-vueltas","para-directores-de-carrera-controla-la-pista-desde-la-línea-de-salida","qué-necesitas","siguientes-pasos"],"fr":["trois-façons-de-se-connecter","comment-tout-fonctionne-ensemble","pour-les-pilotes--sinscrire-et-suivre-ses-tours","pour-les-directeurs-de-course--gérer-la-piste-depuis-la-ligne-de-départ","ce-dont-vous-avez-besoin","étapes-suivantes"]};
       function translateHeadingHash(rawHash, fromLang, toLang) {
         if (!rawHash || rawHash.length < 2 || !ANCHOR_MAP || !toLang) return rawHash || "";
         var targetList = ANCHOR_MAP[toLang];
@@ -176,7 +189,7 @@
       document.documentElement.dataset.docBoard = "xiao_c5";
     }
   </script>
-  <script defer src="/docs/js/theme-switch.17f06ed67574f8387d2b20a69427d1381f4fda712f3eb5b4aae78cd3d84b4437.js" integrity="sha256-F/Bu1nV0&#43;Dh9KyCmlCfROB9P2nEvPrW0queM09hLRDc="></script></head>
+  <script defer src="/docs/js/theme-switch.4ad94fb26df0db158e1b8c1a1424a5f452679942a26e4c7ca8e669e32100bf63.js" integrity="sha256-StlPsm3w2xWOG4waFCSl9FJnmUKibkx8qOZp4yEAv2M="></script></head>
 <body>
     <a href="#content" class="hx:sr-only hx:focus-visible:not-sr-only hx:focus-visible:fixed hx:focus-visible:z-50 hx:focus-visible:top-2 hx:focus-visible:left-2 hx:focus-visible:bg-primary-500 hx:focus-visible:text-white hx:focus-visible:px-4 hx:focus-visible:py-2 hx:focus-visible:rounded-md hx:focus-visible:text-sm hx:focus-visible:font-medium">Aller au contenu</a><div class="hextra-nav-container hx:sticky hx:top-0 hx:z-20 hx:w-full hx:bg-transparent hx:print:hidden">
   <div
@@ -628,6 +641,16 @@
     </a>
   </div>
               
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/journeys/authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Activer l&#39;authentification</span>
+    </a>
+  </div>
+              
             </li></ul>
       </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
@@ -656,9 +679,15 @@
       class='hx:flex hx:flex-col hx:gap-1 hx:relative hx:before:absolute hx:before:inset-y-1 hx:before:w-px hx:before:bg-gray-200 hx:before:content-[""] hx:dark:before:bg-neutral-800 hx:ltr:pl-3 hx:ltr:before:left-0 hx:rtl:pr-3 hx:rtl:before:right-0 hx:ltr:ml-3 hx:rtl:mr-3'
     ><li>
               <a
-                href="#comment-lensemble-fonctionne"
+                href="#trois-fa%c3%a7ons-de-se-connecter"
                 class="hx:flex hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [word-break:break-word] hx:cursor-pointer [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:contrast-more:border hx:gap-2 hx:before:opacity-25 hx:before:content-['#'] hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:text-gray-900 hx:contrast-more:dark:text-gray-50 hx:contrast-more:border-transparent hx:contrast-more:hover:border-gray-900 hx:contrast-more:dark:hover:border-gray-50"
-              >Comment l’ensemble fonctionne</a>
+              >Trois façons de se connecter</a>
+            </li>
+          <li>
+              <a
+                href="#comment-tout-fonctionne-ensemble"
+                class="hx:flex hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [word-break:break-word] hx:cursor-pointer [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:contrast-more:border hx:gap-2 hx:before:opacity-25 hx:before:content-['#'] hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:text-gray-900 hx:contrast-more:dark:text-gray-50 hx:contrast-more:border-transparent hx:contrast-more:hover:border-gray-900 hx:contrast-more:dark:hover:border-gray-50"
+              >Comment tout fonctionne ensemble</a>
             </li>
           <li>
               <a
@@ -668,9 +697,9 @@
             </li>
           <li>
               <a
-                href="#pour-les-directeurs-de-course--piloter-la-piste-depuis-la-ligne-de-d%c3%a9part"
+                href="#pour-les-directeurs-de-course--g%c3%a9rer-la-piste-depuis-la-ligne-de-d%c3%a9part"
                 class="hx:flex hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [word-break:break-word] hx:cursor-pointer [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:contrast-more:border hx:gap-2 hx:before:opacity-25 hx:before:content-['#'] hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:text-gray-900 hx:contrast-more:dark:text-gray-50 hx:contrast-more:border-transparent hx:contrast-more:hover:border-gray-900 hx:contrast-more:dark:hover:border-gray-50"
-              >Pour les directeurs de course : piloter la piste depuis la ligne de départ</a>
+              >Pour les directeurs de course : gérer la piste depuis la ligne de départ</a>
             </li>
           <li>
               <a
@@ -686,6 +715,36 @@
             </li>
           </ul>
   
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-link-settings/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Réglages et Pilot Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/authentication-and-pairing/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Identité et appairage des pilotes</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Se connecter avec l&#39;authentification</span>
+    </a>
+  </div>
               
             </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
     <a
@@ -713,7 +772,7 @@
       href="/docs/fr/slaprf-link/first-time-setup/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">Configuration initiale</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Première configuration</span>
     </a>
   </div>
               
@@ -743,7 +802,7 @@
       href="/docs/fr/slaprf-link/running-events-as-director/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">Gérer un événement comme directeur</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Diriger des événements en tant que directeur</span>
     </a>
   </div>
               
@@ -754,6 +813,36 @@
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Interrupteurs radio du directeur</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-companion/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Présentation de Mobile Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/mobile-link-guide/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Utiliser Mobile Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/link-sim/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Sim</span>
     </a>
   </div>
               
@@ -888,6 +977,15 @@
       target="_blank" rel="noreferrer"
     >
       <span class="hx:min-w-0 [word-break:break-word]">Démo SlapRF Link</span>
+    </a>
+  </div></li>
+    <li><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="https://slaprf.fly"
+      target="_blank" rel="noreferrer"
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Démo Mobile Link</span>
     </a>
   </div></li>
     
@@ -1181,6 +1279,16 @@
     </a>
   </div>
               
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/journeys/authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Activer l&#39;authentification</span>
+    </a>
+  </div>
+              
             </li></ul>
       </div></li>
             <li class="open"><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
@@ -1200,6 +1308,36 @@
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Présentation</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-link-settings/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Réglages et Pilot Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/authentication-and-pairing/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Identité et appairage des pilotes</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-authentication/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Se connecter avec l&#39;authentification</span>
     </a>
   </div>
               
@@ -1229,7 +1367,7 @@
       href="/docs/fr/slaprf-link/first-time-setup/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">Configuration initiale</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Première configuration</span>
     </a>
   </div>
               
@@ -1259,7 +1397,7 @@
       href="/docs/fr/slaprf-link/running-events-as-director/"
       
     >
-      <span class="hx:min-w-0 [word-break:break-word]">Gérer un événement comme directeur</span>
+      <span class="hx:min-w-0 [word-break:break-word]">Diriger des événements en tant que directeur</span>
     </a>
   </div>
               
@@ -1270,6 +1408,36 @@
       
     >
       <span class="hx:min-w-0 [word-break:break-word]">Interrupteurs radio du directeur</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/pilot-companion/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Présentation de Mobile Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/mobile-link-guide/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Utiliser Mobile Link</span>
+    </a>
+  </div>
+              
+            </li><li class="hx:flex hx:flex-col "><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="/docs/fr/slaprf-link/link-sim/"
+      
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">SlapRF Link Sim</span>
     </a>
   </div>
               
@@ -1407,6 +1575,15 @@
       <span class="hx:min-w-0 [word-break:break-word]">Démo SlapRF Link</span>
     </a>
   </div></li>
+    <li><div class="hextra-sidebar-item hx:group hx:relative hx:flex hx:items-center" data-active="false">
+    <a
+      class="hx:flex hx:items-center hx:justify-between hx:gap-2 hx:grow hx:cursor-pointer hx:rounded-sm hx:px-2 hx:py-1.5 hx:text-sm hx:transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] hx:hextra-focus-visible-inset hx:text-gray-500 hx:hover:bg-gray-100 hx:hover:text-gray-900 hx:contrast-more:border hx:contrast-more:border-transparent hx:contrast-more:text-gray-900 hx:contrast-more:hover:border-gray-900 hx:dark:text-neutral-400 hx:dark:hover:bg-primary-100/5 hx:dark:hover:text-gray-50 hx:contrast-more:dark:text-gray-50 hx:contrast-more:dark:hover:border-gray-50"
+      href="https://slaprf.fly"
+      target="_blank" rel="noreferrer"
+    >
+      <span class="hx:min-w-0 [word-break:break-word]">Démo Mobile Link</span>
+    </a>
+  </div></li>
     
       </ul>
     </div>
@@ -1538,7 +1715,11 @@
     <div class="hextra-scrollbar hx:sticky hx:top-[var(--hextra-navbar-height)] hx:overflow-y-auto hx:pr-4 hx:pt-6 hx:pb-8 hx:text-sm [hyphens:auto] hx:max-h-[calc(100vh-var(--hextra-navbar-height)-env(safe-area-inset-bottom))] hx:ltr:-mr-4 hx:rtl:-ml-4">
       <p class="hx:mb-4 hx:font-semibold hx:tracking-tight">Sur cette page</p><ul>
       <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
-        <a class="hx:font-medium hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#comment-lensemble-fonctionne">Comment l’ensemble fonctionne
+        <a class="hx:font-medium hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#trois-fa%c3%a7ons-de-se-connecter">Trois façons de se connecter
+        </a>
+      </li>
+      <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
+        <a class="hx:font-medium hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#comment-tout-fonctionne-ensemble">Comment tout fonctionne ensemble
         </a>
       </li>
       <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
@@ -1546,7 +1727,7 @@
         </a>
       </li>
       <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
-        <a class="hx:font-medium hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#pour-les-directeurs-de-course--piloter-la-piste-depuis-la-ligne-de-d%c3%a9part">Pour les directeurs de course : piloter la piste depuis la ligne de départ
+        <a class="hx:font-medium hx:inline-block hx:rounded-sm hx:text-gray-500 hx:hover:text-gray-900 hx:dark:text-gray-400 hx:dark:hover:text-gray-300 hx:contrast-more:text-gray-900 hx:contrast-more:underline hx:contrast-more:dark:text-gray-50 hx:w-full hx:wrap-break-word hx:hextra-focus-visible-inset" href="#pour-les-directeurs-de-course--g%c3%a9rer-la-piste-depuis-la-ligne-de-d%c3%a9part">Pour les directeurs de course : gérer la piste depuis la ligne de départ
         </a>
       </li>
       <li class="hx:my-2 hx:scroll-my-6 hx:scroll-py-6">
@@ -1574,66 +1755,94 @@
               
             </div>
           
-          
-          <p>Lors de la plupart des sessions d&rsquo;entraînement et courses de club, les pilotes vident un pack, retirent leurs lunettes et marchent jusqu&rsquo;à l&rsquo;ordinateur de la table de chronométrage juste pour voir leurs temps au tour, vérifier la prochaine manche ou lancer la série suivante.</p>
-<p><strong>SlapRF Link</strong> affiche SlapRF directement sur l&rsquo;écran de la radio EdgeTX que vous tenez déjà en main. Votre radio se connecte en Wi-Fi à l&rsquo;app SlapRF posée sur la table : les pilotes s&rsquo;inscrivent, rejoignent la file et consultent leurs tours depuis leur siège, tandis que les directeurs de course gèrent tout l&rsquo;événement depuis la ligne de vol.</p>
-<p>Vous pouvez essayer l&rsquo;app Lua directement dans votre navigateur sur <a href="https://slaprf.link" target="_blank" rel="noopener">slaprf.link<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <div class="doc-audience-bar not-prose" role="note" aria-label="Pour">
+      <span class="doc-audience-prefix">Pour</span>
+      <div class="doc-audience-pills"><span class="doc-audience-pill" data-audience="pilots"><svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Pilotes</span>
+          </span><span class="doc-audience-pill" data-audience="race_directors"><svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg><span>Directeurs de course</span>
+          </span><span class="doc-audience-pill" data-audience="practice_directors"><svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M10 2h4"/></svg><span>Directeurs d&#39;entraînement</span>
+          </span></div>
+    </div>
+          <p>Lors de la plupart des entraînements et des courses de club, les pilotes volent un pack, retirent leurs lunettes et marchent jusqu&rsquo;au PC portable de la table de chronométrage juste pour vérifier leurs temps au tour, voir quelle manche passe ensuite ou lancer la manche suivante.</p>
+<p><strong>SlapRF Link</strong> affiche SlapRF directement sur l&rsquo;écran de la radio EdgeTX que vous avez déjà en main, ou sur le téléphone dans votre poche. Votre radio ou votre téléphone se connecte en Wi-Fi à l&rsquo;application SlapRF sur la table : les pilotes s&rsquo;inscrivent, rejoignent la file et consultent leurs tours depuis leur chaise, tandis que les directeurs de course pilotent tout l&rsquo;événement depuis la ligne de vol.</p>
+<p>Vous pouvez essayer les applications radio et téléphone directement dans votre navigateur sur <a href="https://slaprf.link" target="_blank" rel="noopener">slaprf.link<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
-</svg></a> en parallèle de <a href="https://slaprf.app" target="_blank" rel="noopener">slaprf.app<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+</svg></a> avec <a href="https://slaprf.app" target="_blank" rel="noopener">slaprf.app<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
-</svg></a> dans un autre onglet, ou ouvrir plusieurs onglets <a href="https://slaprf.link" target="_blank" rel="noopener">slaprf.link<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+</svg></a> ouvert dans un autre onglet, ou ouvrir plusieurs onglets <a href="https://slaprf.link" target="_blank" rel="noopener">slaprf.link<svg class="hx:inline hx:rtl:rotate-270 hx:align-baseline" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  <path d="m9.1716 7.7574h7.0711m0 0v7.0711m0-7.0711-8.4853 8.4853" stroke-linecap="round" stroke-linejoin="round"/>
-</svg></a> pour simuler plusieurs pilotes simultanément.</p>
-<p class="doc-theme-img-wrap">
-  <img class="doc-theme-img-light" src="/docs/images/slaprf-setup-link.jpg" alt="Configuration de contrôle radio avec SlapRF Link" decoding="async" />
-  <img class="doc-theme-img-dark" src="/docs/images/slaprf-setup-link-dark.jpg" alt="Configuration de contrôle radio avec SlapRF Link" decoding="async" />
-</p>
+</svg></a> pour simuler plusieurs pilotes en même temps.</p>
 
-<h2 data-hextra-search-id="comment-lensemble-fonctionne">Comment l&rsquo;ensemble fonctionne<span class="hx:absolute hx:-mt-20" id="comment-lensemble-fonctionne"></span>
-    <a href="#comment-lensemble-fonctionne" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Les radios ExpressLRS compatibles intègrent deux puces : la puce <strong>ExpressLRS TX</strong> et la puce <strong>ELRS Backpack</strong>. SlapRF Link fait travailler ces deux puces ensemble. Le Flasheur Radio met à jour les deux puces en une seule passe USB tout en conservant votre phrase d&rsquo;appairage et vos réglages ExpressLRS intacts. Copiez l&rsquo;app Lua sur votre carte SD et votre radio se connecte directement à l&rsquo;app SlapRF via le Wi-Fi local.</p>
+  
+  
+<div class="hextra-scrollbar hx:overflow-x-auto hx:overflow-y-hidden hx:overscroll-x-contain">
+  <div class="hx:mt-4 hx:flex hx:w-max hx:min-w-full hx:border-b hx:border-gray-200 hx:pb-px hx:dark:border-neutral-800" role="tablist"><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-0" role="tab" type="button" aria-controls="tabs-panel-tabs-00-0" aria-selected="true" tabindex="0" data-state="selected"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Radio Link (Radio EdgeTX)</span></span></button><button class="hextra-tabs-toggle hx:cursor-pointer hx:data-[state=selected]:border-primary-500 hx:data-[state=selected]:text-primary-600 hx:data-[state=selected]:dark:border-primary-500 hx:data-[state=selected]:dark:text-primary-600 hx:mr-2 hx:rounded-t hx:p-2 hx:font-medium hx:leading-5 hx:transition-colors hx:-mb-0.5 hx:select-none hx:border-b-2 hx:border-transparent hx:text-gray-600 hx:hover:border-gray-200 hx:hover:text-black hx:dark:text-gray-200 hx:dark:hover:border-neutral-800 hx:dark:hover:text-white hx:hextra-focus-visible-inset" id="tabs-tab-tabs-00-1" role="tab" type="button" aria-controls="tabs-panel-tabs-00-1" aria-selected="false" tabindex="-1"><span class="hx:inline-flex hx:items-center hx:gap-1.5"><span>Mobile Link (Téléphone ou tablette)</span></span></button></div>
+</div>
+<div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-0" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-0" aria-hidden="false" tabindex="0" data-state="selected"><p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/slaprf-setup-link.jpg" alt="Configuration de contrôle radio SlapRF Link" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/slaprf-setup-link-dark.jpg" alt="Configuration de contrôle radio SlapRF Link" decoding="async" />
+</p>
+</div><div class="hextra-tabs-panel hx:rounded-sm hx:pt-6 hx:hidden hx:data-[state=selected]:block" id="tabs-panel-tabs-00-1" role="tabpanel" aria-labelledby="tabs-tab-tabs-00-1" aria-hidden="true"><p class="doc-theme-img-wrap">
+  <img class="doc-theme-img-light" src="/docs/images/slaprf-setup-mobile-link.jpg" alt="Configuration téléphone et tablette SlapRF Mobile Link" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/slaprf-setup-mobile-link-dark.jpg" alt="Configuration téléphone et tablette SlapRF Mobile Link" decoding="async" />
+</p>
+</div></div>
+
+<h2 data-hextra-search-id="trois-façons-de-se-connecter">Trois façons de se connecter<span class="hx:absolute hx:-mt-20" id="trois-façons-de-se-connecter"></span>
+    <a href="#trois-fa%c3%a7ons-de-se-connecter" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>SlapRF Link fonctionne sur trois types d&rsquo;équipement pilote :</p>
+<ul>
+<li><strong>Radio Link</strong> : connecte les radios EdgeTX compatibles avec ExpressLRS intégré sur le Wi-Fi local pour lire ses tours, synchroniser son canal VTX et, pour les directeurs, lancer les manches depuis la ligne de départ.</li>
+<li><strong>Mobile Link</strong> : ouvre les mêmes écrans pilote dans n&rsquo;importe quel navigateur de téléphone sur le Wi-Fi de la piste. Idéal pour les invités, les pilotes sans radio compatible ou ceux qui préfèrent un écran plus grand aux stands.</li>
+<li><strong>Goggles Link</strong> : envoie les signaux de départ, les temps au tour et les résultats d&rsquo;arrivée directement sur l&rsquo;OSD des lunettes HDZero via un Hub SlapRF connecté.</li>
+</ul>
+<p>Un pilote peut utiliser les trois en même temps. SlapRF reconnaît chaque appareil grâce à la même phrase d&rsquo;appairage ExpressLRS et les connecte tous au même profil pilote. Voir <a href="../authentication-and-pairing/">Identité et appairage des pilotes</a>.</p>
+<h2 data-hextra-search-id="comment-tout-fonctionne-ensemble">Comment tout fonctionne ensemble<span class="hx:absolute hx:-mt-20" id="comment-tout-fonctionne-ensemble"></span>
+    <a href="#comment-tout-fonctionne-ensemble" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Les radios ExpressLRS compatibles intègrent deux puces : la puce <strong>ExpressLRS TX</strong> et la puce <strong>ELRS Backpack</strong>. SlapRF Link utilise ces deux puces ensemble. Le flasheur radio met à jour les deux puces en un seul branchement USB tout en conservant votre phrase d&rsquo;appairage et vos réglages ExpressLRS. Copiez l&rsquo;application Lua sur votre carte SD, et votre radio se connecte directement à l&rsquo;application SlapRF via le Wi-Fi local.</p>
 <div role="img" aria-label="Diagramme">
   <pre class="mermaid hx:mt-6">
     flowchart LR
     subgraph FlightLine[&#34;Ligne de vol&#34;]
-        Radio[&#34;&lt;b&gt;Votre radio EdgeTX&lt;/b&gt;&lt;br/&gt;Connexion pilote &amp;amp; contrôle de course&#34;]
+        Radio[&#34;&lt;b&gt;Votre radio EdgeTX&lt;/b&gt;&lt;br/&gt;Connexion pilote &amp;amp; contrôle course&#34;]
+        Phone[&#34;&lt;b&gt;Votre téléphone&lt;/b&gt;&lt;br/&gt;Mobile Link&#34;]
     end
 
     subgraph Bench[&#34;Table de chronométrage&#34;]
-        App[&#34;&lt;b&gt;App SlapRF&lt;/b&gt;&lt;br/&gt;Téléphone, tablette ou PC&#34;]
+        App[&#34;&lt;b&gt;Application SlapRF&lt;/b&gt;&lt;br/&gt;Téléphone, tablette ou PC&#34;]
     end
 
-    subgraph Track[&#34;Circuit FPV&#34;]
-        Gates[&#34;&lt;b&gt;Timers de porte&lt;/b&gt;&lt;br/&gt;Départ / arrivée &amp;amp; partiels&#34;]
+    subgraph Track[&#34;Piste FPV&#34;]
+        Gates[&#34;&lt;b&gt;Chronos de porte&lt;/b&gt;&lt;br/&gt;Départ / Arrivée &amp;amp; partiels&#34;]
     end
 
     Radio &lt;--&gt;|&#34;Wi-Fi local&#34;| App
+    Phone &lt;--&gt;|&#34;Wi-Fi local&#34;| App
     App &lt;--&gt;|&#34;BLE, Wi-Fi, USB ou PoE&#34;| Gates
   </pre>
 </div><h2 data-hextra-search-id="pour-les-pilotes--sinscrire-et-suivre-ses-tours">Pour les pilotes : s&rsquo;inscrire et suivre ses tours<span class="hx:absolute hx:-mt-20" id="pour-les-pilotes--sinscrire-et-suivre-ses-tours"></span>
-    <a href="#pour-les-pilotes--sinscrire-et-suivre-ses-tours" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Chaque pilote apporte sa radio en bord de piste. L&rsquo;app Lua transforme cette radio en écran personnel de stands et d&rsquo;inscription autonome :</p>
+    <a href="#pour-les-pilotes--sinscrire-et-suivre-ses-tours" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Chaque pilote apporte sa radio sur la piste. L&rsquo;application Lua transforme cette radio en écran de stands personnel et en borne d&rsquo;inscription autonome :</p>
 <p class="doc-theme-img-wrap">
-  <img class="doc-theme-img-light" src="/docs/images/slaprf-link-pilot-screen.jpg" alt="Vue pilote My Practice dans l&#39;app Lua EdgeTX" decoding="async" />
-  <img class="doc-theme-img-dark" src="/docs/images/slaprf-link-pilot-screen-dark.jpg" alt="Vue pilote My Practice dans l&#39;app Lua EdgeTX" decoding="async" />
+  <img class="doc-theme-img-light" src="/docs/images/slaprf-link-pilot-screen.jpg" alt="Vue pilote My Practice dans l&#39;application Lua EdgeTX" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/slaprf-link-pilot-screen-dark.jpg" alt="Vue pilote My Practice dans l&#39;application Lua EdgeTX" decoding="async" />
 </p>
 
 <ul>
-<li><strong>Connexion automatique</strong> : Votre radio possède déjà sa propre phrase d&rsquo;appairage ExpressLRS. À l&rsquo;ouverture de l&rsquo;app Lua, SlapRF reconnaît votre radio et vous connecte automatiquement à votre profil pilote.</li>
-<li><strong>Inscription autonome</strong> : Visualisez la session d&rsquo;entraînement ou la course active directement sur votre radio et rejoignez-la sans quitter votre siège.</li>
-<li><strong>Chronos instantanés</strong> : Écoutez l&rsquo;annonce vocale de vos temps au tour sur le haut-parleur de la radio en plein vol, puis posez-vous, désarmez et lisez sur votre écran chaque tour de votre pack à côté de votre record personnel (<code>PB</code>).</li>
-<li><strong>Programme des manches et file de ligne de vol</strong> : Consultez votre prochaine manche et votre canal vidéo attribué. Indiquez que vous êtes prêt avec <code>Ready</code> pour prévenir le directeur de course, ou placez-vous directement dans la file lors d&rsquo;une qualification ouverte de type ZippyQ depuis votre radio.</li>
-<li><strong>Synchronisation du canal vidéo en un geste</strong> : Envoyez le canal vidéo attribué pour la course directement depuis l&rsquo;app Lua vers votre drone avec <code>Sync VTX</code>.</li>
+<li><strong>Connexion automatique</strong> : votre radio possède déjà sa propre phrase d&rsquo;appairage ExpressLRS. Quand vous ouvrez l&rsquo;application Lua, SlapRF reconnaît votre radio et vous connecte automatiquement à votre profil pilote.</li>
+<li><strong>Inscription autonome</strong> : consultez la session d&rsquo;entraînement ou la course active directement sur votre radio et inscrivez-vous depuis votre chaise.</li>
+<li><strong>Retour immédiat sur vos tours</strong> : entendez vos temps au tour annoncés par le haut-parleur de votre radio en vol, puis posez-vous, désarmez et regardez votre écran pour revoir chaque tour de votre pack avec votre record personnel.</li>
+<li><strong>Programme des manches et file de vol</strong> : vérifiez votre prochaine manche et votre canal vidéo attribué. Marquez-vous <strong>Prêt</strong> pour indiquer au directeur de course qu&rsquo;il peut vous placer, ou entrez directement dans la file pendant une qualification ouverte de type ZippyQ depuis votre radio.</li>
+<li><strong>Synchronisation VTX en un geste</strong> : envoyez votre canal vidéo de course directement depuis l&rsquo;application Lua vers votre drone.</li>
 </ul>
-<h2 data-hextra-search-id="pour-les-directeurs-de-course--piloter-la-piste-depuis-la-ligne-de-départ">Pour les directeurs de course : piloter la piste depuis la ligne de départ<span class="hx:absolute hx:-mt-20" id="pour-les-directeurs-de-course--piloter-la-piste-depuis-la-ligne-de-départ"></span>
-    <a href="#pour-les-directeurs-de-course--piloter-la-piste-depuis-la-ligne-de-d%c3%a9part" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Organiser une course bloque souvent une personne derrière la table de l&rsquo;ordinateur toute la journée. Avec l&rsquo;app Lua, le directeur de course laisse l&rsquo;ordinateur sur la table, reste sur la ligne de vol, vole ses propres manches et gère le déroulement directement depuis sa radio :</p>
+<p>Les pilotes sans radio compatible disposent des mêmes écrans dans le navigateur de leur téléphone avec <a href="../pilot-companion/">Mobile Link</a>.</p>
+<h2 data-hextra-search-id="pour-les-directeurs-de-course--gérer-la-piste-depuis-la-ligne-de-départ">Pour les directeurs de course : gérer la piste depuis la ligne de départ<span class="hx:absolute hx:-mt-20" id="pour-les-directeurs-de-course--gérer-la-piste-depuis-la-ligne-de-départ"></span>
+    <a href="#pour-les-directeurs-de-course--g%c3%a9rer-la-piste-depuis-la-ligne-de-d%c3%a9part" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><p>Organiser une course bloque souvent une personne derrière un ordinateur toute la journée. Avec l&rsquo;application Lua, le directeur de course peut laisser le PC sur la table, rester sur la ligne de vol, voler ses propres manches et gérer le programme directement depuis sa radio :</p>
 <p class="doc-theme-img-wrap">
-  <img class="doc-theme-img-light" src="/docs/images/slaprf-link-director-screen.jpg" alt="Vue de contrôle des manches du directeur de course dans l&#39;app Lua EdgeTX" decoding="async" />
-  <img class="doc-theme-img-dark" src="/docs/images/slaprf-link-director-screen-dark.jpg" alt="Vue de contrôle des manches du directeur de course dans l&#39;app Lua EdgeTX" decoding="async" />
+  <img class="doc-theme-img-light" src="/docs/images/slaprf-link-director-screen.jpg" alt="Vue directeur de contrôle de manche dans l&#39;application Lua EdgeTX" decoding="async" />
+  <img class="doc-theme-img-dark" src="/docs/images/slaprf-link-director-screen-dark.jpg" alt="Vue directeur de contrôle de manche dans l&#39;application Lua EdgeTX" decoding="async" />
 </p>
 
 <ul>
-<li>Lancez, mettez en pause ou arrêtez les sessions d&rsquo;entraînement et les manches de course depuis les plots de départ.</li>
-<li>Déclenchez le compte à rebours de départ d&rsquo;un coup d&rsquo;interrupteur dès que tous les pilotes sont prêts.</li>
-<li>Validez l&rsquo;arrivée des manches et faites avancer le tableau vers la manche suivante.</li>
+<li>Démarrez, mettez en pause ou arrêtez les sessions d&rsquo;entraînement et les manches depuis les plots de départ.</li>
+<li>Lancez le décompte de départ d&rsquo;un simple basculement d&rsquo;interrupteur dès que tous les pilotes sont prêts.</li>
+<li>Validez les arrivées de manche et faites avancer le tableau vers la manche suivante.</li>
 </ul>
 <h2 data-hextra-search-id="ce-dont-vous-avez-besoin">Ce dont vous avez besoin<span class="hx:absolute hx:-mt-20" id="ce-dont-vous-avez-besoin"></span>
     <a href="#ce-dont-vous-avez-besoin" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><table>
@@ -1646,41 +1855,45 @@
 	<tbody>
 			<tr>
 					<td style="text-align: left">Radio</td>
-					<td style="text-align: left">Une <a href="../supported-radios/">radio EdgeTX compatible</a> avec ExpressLRS intégré, y compris les radios récentes à grand écran couleur et les radios monochromes dotées d&rsquo;un écran suffisant comme la RadioMaster Boxer.</td>
+					<td style="text-align: left">Une <a href="../supported-radios/">radio EdgeTX compatible</a> avec ExpressLRS intégré, incluant les modèles récents à grand écran couleur et les radios monochromes à écran suffisamment grand comme la RadioMaster Boxer. Non requise pour Mobile Link.</td>
+			</tr>
+			<tr>
+					<td style="text-align: left">Téléphone</td>
+					<td style="text-align: left">Tout téléphone Android ou iOS avec un navigateur à jour, pour Mobile Link.</td>
 			</tr>
 			<tr>
 					<td style="text-align: left">Wi-Fi local</td>
-					<td style="text-align: left">Tout réseau Wi-Fi <code>2.4 GHz</code> partagé avec l&rsquo;appareil exécutant l&rsquo;app SlapRF, comme un partage de connexion mobile ou PC, un Wi-Fi domestique ou le Wi-Fi de l&rsquo;événement.</td>
+					<td style="text-align: left">Tout réseau Wi-Fi <code>2.4 GHz</code> partagé avec l&rsquo;appareil qui exécute l&rsquo;application SlapRF (partage de connexion mobile, point d&rsquo;accès PC, Wi-Fi domestique ou Wi-Fi de l&rsquo;événement).</td>
 			</tr>
 			<tr>
 					<td style="text-align: left">Première installation</td>
-					<td style="text-align: left">Environ 3 minutes dans votre navigateur web avec le <a href="../flashing-and-installation/">Flasheur Radio</a> et un câble USB-C de données.</td>
+					<td style="text-align: left">Environ 3 minutes dans votre navigateur avec le <a href="../flashing-and-installation/">flasheur radio</a> et un câble USB-C de données. Mobile Link ne nécessite aucune installation.</td>
 			</tr>
 	</tbody>
 </table>
 <h2 data-hextra-search-id="étapes-suivantes">Étapes suivantes<span class="hx:absolute hx:-mt-20" id="étapes-suivantes"></span>
     <a href="#%c3%a9tapes-suivantes" class="subheading-anchor" aria-label="Lien permanent vers cette section"></a></h2><div class="hextra-cards hx:mt-4 hx:gap-4 hx:grid not-prose" style="--hextra-cards-grid-cols: 2;">
+  <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="../pilot-link-settings"><div class="hx:mt-auto">
+      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>Réglages et Pilot Link</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Activez Goggles Link, Radio Link et Mobile Link, puis gérez les pilotes connectés.</div></div></a>
   <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="../supported-radios"><div class="hx:mt-auto">
-      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>Radios compatibles</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Vérifiez quelles radios EdgeTX tactiles couleur et monochromes fonctionnent avec SlapRF Link.</div></div></a>
+      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>Radios compatibles</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Vérifiez quelles radios EdgeTX couleur tactiles et monochromes fonctionnent avec SlapRF Link.</div></div></a>
   <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="../flashing-and-installation"><div class="hx:mt-auto">
-      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Flash et installation</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Flashez les puces ExpressLRS TX et Backpack de votre radio et installez l&rsquo;app Lua depuis votre navigateur.</div></div></a>
+      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>Flashage et installation</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Flashez les puces ExpressLRS TX et Backpack de votre radio et chargez l&rsquo;app Lua depuis votre navigateur.</div></div></a>
   <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="../first-time-setup"><div class="hx:mt-auto">
-      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>Configuration initiale</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Connectez-vous au Wi-Fi local et associez votre radio à votre profil pilote.</div></div></a>
-  <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="../controls-and-navigation"><div class="hx:mt-auto">
-      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/></svg>Commandes et navigation</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Apprenez comment fonctionnent le cadre de sélection néon, la molette et la navigation de listes avec ENTER et RTN.</div></div></a>
-  <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="../backpack-web-portal"><div class="hx:mt-auto">
-      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>Portail web du Backpack</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Gérez les réseaux Wi-Fi enregistrés, les mises à jour sans fil et les réglages radio.</div></div></a>
+      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>Première configuration</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Connectez votre radio EdgeTX ou votre téléphone au Wi-Fi de la piste et associez votre profil pilote.</div></div></a>
   <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="../running-events-as-director"><div class="hx:mt-auto">
-      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/></svg>Gérer un événement comme directeur</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Attribuez des directeurs, ouvrez des sessions depuis la ligne de vol et basculez entre la vue directeur et la vue pilote.</div></div></a>
+      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/></svg>Diriger des événements</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Attribuez des directeurs, ouvrez des sessions depuis la ligne de vol et basculez entre vue Directeur et vue Pilote.</div></div></a>
+  <a class="hextra-card hx:group hx:flex hx:flex-col hx:justify-start hx:overflow-hidden hx:rounded-lg hx:border hx:border-gray-200 hx:text-current hx:no-underline hx:dark:shadow-none hx:hover:shadow-gray-100 hx:dark:hover:shadow-none hx:shadow-gray-100 hx:active:shadow-sm hx:active:shadow-gray-200 hx:transition-all hx:duration-200 hx:hover:border-gray-300 hx:bg-transparent hx:shadow-xs hx:dark:border-neutral-800 hx:hover:bg-slate-50 hx:hover:shadow-md hx:dark:hover:border-neutral-700 hx:dark:hover:bg-neutral-900" href="../mobile-link-guide"><div class="hx:mt-auto">
+      <span class="hextra-card-icon hx:flex hx:font-semibold hx:items-start hx:gap-2 hx:pt-4 hx:px-4 hx:text-gray-700 hx:hover:text-gray-900 hx:dark:text-neutral-200 hx:dark:hover:text-neutral-50"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/></svg>Utiliser Mobile Link</span><div class="hextra-card-subtitle hx:line-clamp-3 hx:text-sm hx:font-normal hx:text-gray-500 hx:dark:text-gray-400 hx:px-4 hx:mb-4 hx:mt-2">Connectez-vous depuis un téléphone et découvrez chaque écran d&rsquo;entraînement et de course.</div></div></a>
 </div>
 
 
           
         </div>
-        <div class="hx:mt-16"></div><nav class="doc-pager hx:print:hidden" aria-label="Navigation de page"><span class="doc-pager-spacer" aria-hidden="true"></span><a href="/docs/fr/slaprf-link/supported-radios/" class="doc-pager-link is-next">
+        <div class="hx:mt-16"></div><nav class="doc-pager hx:print:hidden" aria-label="Navigation de page"><span class="doc-pager-spacer" aria-hidden="true"></span><a href="/docs/fr/slaprf-link/pilot-link-settings/" class="doc-pager-link is-next">
         <span class="doc-pager-text">
           <span class="doc-pager-label">Suivant</span>
-          <span class="doc-pager-title">Radios compatibles</span>
+          <span class="doc-pager-title">Réglages et Pilot Link</span>
         </span>
         <svg class="doc-pager-arrow" viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
           <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1731,7 +1944,7 @@
     </div>
   </dialog>
     <script defer src="/docs/js/main.min.302eb8f391260394614f8841a9a007a2bfe3535e53755065fa3fb3c43fa94027.js" integrity="sha256-MC6485EmA5RhT4hBqaAHor/jU15TdVBl&#43;j&#43;zxD&#43;pQCc="></script>
-<script defer src="/docs/js/flexsearch.bundle.min.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/fr.search.min.9433e271c8131792f1ba9a6256d72eaff96d08d569fe6fe7be29da20a09d9eef.js" integrity="sha256-lDPiccgTF5LxuppiVtcur/ltCNVp/m/nvinaIKCdnu8="></script>
+<script defer src="/docs/js/flexsearch.bundle.min.433e941a8a573ebb9931fc16fc75266ab6b93f569ac2fb4f3dc66882e0416f4c.js" integrity="sha256-Qz6UGopXPruZMfwW/HUmara5P1aawvtPPcZoguBBb0w=" crossorigin="anonymous"></script><script defer src="/docs/fr.search.min.9f42c1a56aad3c9005337c803a752fea8606dfc226da87a37b992bf3c46f7b78.js" integrity="sha256-n0LBpWqtPJAFM3yAOnUv6oYG38Im2oeje5kr88Rve3g="></script>
     <script defer src="/docs/fr.search-dialog.min.1a3cbc1363d404d89e5a7dbf5b4e96d70c3d2b89b4a97e4408c7411a84cc66c4.js" integrity="sha256-Gjy8E2PUBNieWn2/W06W1ww9K4m0qX5ECMdBGoTMZsQ="></script><script defer src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js" crossorigin="anonymous"></script>
 
 <template id="doc-mermaid-expand-btn-template">
