@@ -25,7 +25,7 @@ Usa la barra superior de cada dispositivo para configurar tu prueba:
 - **Dispositivo y orientación**: Cambia entre radios, teléfonos y tabletas, y gira teléfonos o tabletas entre **Vertical** y **Horizontal**.
 - **Piloto**: Inicia sesión en ese espacio como un piloto de la lista, o elige **Sin vincular / Personalizado** para recorrer la configuración inicial. En radios simuladas también puedes editar la **Frase de vinculación ELRS**.
 - **Interruptor de armado**: Arma o desarma el dron simulado para que las vueltas empiecen o se detengan. En teléfonos y tabletas también puedes tocar el logotipo de SlapRF dentro de Mobile Link para armar o desarmar.
-- **Reiniciar y Restablecer dispositivo**: **Reiniciar** reinicia la app en ese dispositivo. **Restablecer dispositivo** borra su piloto guardado, su UID ExpressLRS y su vinculación para empezar desde cero.
+- **Reiniciar y Restablecer dispositivo**: **Reiniciar** reinicia la app en ese dispositivo. **Restablecer dispositivo** borra su piloto guardado y su vinculación para que empiece limpio como un dispositivo nuevo.
 - **Sonido / Silenciado y Abrir SlapRF**: Activa o silencia el audio del simulador, o abre la [demo web de SlapRF](https://slaprf.app) a la que se conectan tus dispositivos simulados.
 
 ## Prueba una carrera con dos pilotos

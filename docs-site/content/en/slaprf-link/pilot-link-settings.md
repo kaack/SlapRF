@@ -32,7 +32,7 @@ The remaining options in **Settings -> SlapRF Link** apply across every enabled 
 SlapRF uses one ExpressLRS binding phrase per pilot to identify their goggles, radio, and phone.
 
 1. Open **Pilots** in the main SlapRF app and click the **SlapRF Link** icon on the pilot row.
-2. Enter the pilot's ExpressLRS binding phrase or 6-byte UID.
+2. Enter the pilot's ExpressLRS binding phrase.
 3. Use the **Goggles** tab to test an OSD banner, the **Radio** tab to test a VTX channel push, and the **Roles** tab to assign the [Director role](../running-events-as-director/).
 4. Click **Save**.
 

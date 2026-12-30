@@ -5,63 +5,50 @@ description: "Verstehe die Anmeldung per ExpressLRS-Bindephrase, Kopplung, Pilot
 weight: 3
 ---
 
-**Radio Link** (auf EdgeTX-Fernsteuerungen) und **Mobile Link** (im Handy-Browser) verwenden deine **ExpressLRS-Bindephrase**, um dich zu identifizieren und dein Gerät deinem Pilotenprofil zuzuordnen. Wie sich Anmeldung, Kopplung und Abmeldung verhalten, hängt davon ab, ob **Authentifizierung** in der SlapRF-Hauptanwendung deaktiviert oder aktiviert ist.
+**Radio Link**, **Mobile Link** und **Goggles Link** nutzen alle deine **ExpressLRS-Bindephrase**, um dich zu erkennen und deine Ausrüstung deinem Pilotenprofil zuzuordnen. Wie Anmeldung, Kopplung und Abmeldung funktionieren, hängt davon ab, ob **Authentifizierung** in der SlapRF Haupt-App aus- oder eingeschaltet ist.
 
-## Wie die ExpressLRS-Identität funktioniert
+## Eine Bindephrase für deine gesamte Ausrüstung
 
-1. Die Firmware deiner Fernsteuerung oder dein Handy-Browser berechnet lokal aus deiner ExpressLRS-Bindephrase eine 6-Byte-ExpressLRS-UID (`XX:XX:XX:XX:XX:XX`).
-2. SlapRF gleicht diese 6-Byte-UID mit der ExpressLRS-UID in deinem Pilotenprofil ab. Die Bindephrase selbst wird beim Abfragen nicht als Klartext-Header übertragen.
-3. Da sowohl deine Fernsteuerung als auch dein Handy aus deiner Bindephrase dieselbe 6-Byte-UID ableiten, können beide Geräte gleichzeitig mit deinem Pilotenprofil angemeldet bleiben.
-4. SlapRF speichert eine Bindephrase pro Pilot und verwendet sie für Brille, Fernsteuerung und Handy. Nutze auf deiner gesamten ExpressLRS-Ausrüstung dieselbe Phrase.
+SlapRF speichert eine ExpressLRS-Bindephrase pro Pilot und nutzt sie für Brille, Fernsteuerung und Handy:
 
-Der Tab **Profil** zeigt deine UID auf zwei Arten: als Hex-Wert mit Doppelpunkten, markiert mit **(Hex)**, und als kommagetrennte Zahlen, markiert mit **(Dez.)**. Vergleiche eine der beiden mit der UID im ExpressLRS-Lua-Skript oder im Configurator.
+- Nutze auf deiner Fernsteuerung und deiner Brille dieselbe ExpressLRS-Bindephrase und gib genau diese Phrase auch bei der Anmeldung in **Mobile Link** ein.
+- Da deine Fernsteuerung und dein Handy dieselbe Bindephrase verwenden, können beide Geräte gleichzeitig mit deinem Pilotenprofil angemeldet bleiben.
 
 > [!TIP]
-> Im offenen Modus (wenn **Authentifizierung** deaktiviert ist) können Piloten ohne ExpressLRS in **Mobile Link** eine beliebige persönliche Phrase mit mindestens 6 Zeichen eingeben, um auf ihrem Handy eine feste 6-Byte-UID zu erzeugen. Diese Phrase funktioniert nur für Check-in und Rundenerfassung. Goggles Link und das Senden von VTX-Kanälen brauchen deine echte ExpressLRS-Bindephrase.
+> Ist **Authentifizierung** ausgeschaltet, können Piloten ohne ExpressLRS in **Mobile Link** eine beliebige persönliche Phrase mit mindestens 6 Zeichen eingeben, um auf ihrem Handy einzuchecken und Rundenzeiten zu verfolgen. **Goggles Link** und **Sync VTX** erfordern eine echte ExpressLRS-Bindephrase.
 
 ## Offener Modus vs. Authentifizierter Modus
 
-| Einstellung in SlapRF | Wie sich Piloten anmelden | Eigenständige Kopplung | Ideal für |
-| :--- | :--- | :--- | :--- |
-| **Authentifizierung Aus** (Standard) | Beliebige Bindephrase eingeben oder von der Fernsteuerung synchronisieren, dann Callsign wählen oder neu anlegen. | Standardmäßig aktiv (**Selbstzuordnung für Piloten erlauben** kann unter **Einstellungen -> SlapRF Link** separat deaktiviert werden). | Offene Trainingsabende und lockere Clubrennen, bei denen sich Piloten selbst einchecken. |
-| **Authentifizierung Ein** | Anmeldung mit der ExpressLRS-Bindephrase, die der Administrator in deinem Pilotenprofil hinterlegt hat. | Automatisch deaktiviert. Piloten können weder freie Profile beanspruchen noch neue Profile anlegen. | Offizielle Rennen und organisierte Events, bei denen der Administrator Teilnehmerliste und Zugangsdaten verwaltet. |
+- **Offener Modus (Authentifizierung Aus, Standard)**: Ideal für Trainingsabende und lockere Clubrennen, bei denen sich Piloten selbst einchecken. Piloten geben ihre Bindephrase ein (oder nutzen die bereits auf ihrer Fernsteuerung hinterlegte Phrase) und wählen dann ihr Callsign aus der Teilnehmerliste oder legen ein neues Profil an. Wenn neue Geräte keine Profile mehr selbstständig übernehmen sollen, schalte **Selbstzuordnung für Piloten erlauben** unter **Optionen -> SlapRF Link** aus.
+- **Authentifizierter Modus (Authentifizierung Ein)**: Ideal für geleitete Rennen, bei denen der Rennleiter die Teilnehmerliste verwaltet. Unter **Optionen** schützen Administrator-Benutzername und Passwort die SlapRF Haupt-App, während sich Piloten auf ihrer Fernsteuerung oder ihrem Handy mit der **ExpressLRS-Bindephrase** anmelden, die der Rennleiter in ihrem Pilotenprofil gespeichert hat.
 
 ### Anmelden bei aktivierter Authentifizierung
 
-Wenn **Authentifizierung** in den **Einstellungen** der SlapRF-Hauptanwendung aktiviert ist, schützen Benutzername und Passwort des Administrators die Rennleiter-Oberfläche, während Piloten ihre **ExpressLRS-Bindephrase** als Zugangsdaten nutzen:
-
-1. Öffne **Mobile Link** (`http://<server-ip>:8090/fly/`) auf deinem Handy oder **SlapRF Link** auf deiner Fernsteuerung.
-2. Gib deine ExpressLRS-Bindephrase ein (oder synchronisiere die UID deiner Fernsteuerung) und tippe auf **Anmelden**.
-3. Wenn dein Pilotenprofil mit dieser Bindephrase bereits in SlapRF vorhanden ist, tippe auf **Weiter als `<Callsign>`**, um zum aktiven Event zu wechseln.
-4. Wenn in SlapRF noch kein Profil mit deiner UID existiert, zeigt der Bildschirm **Pilotenprofil noch nicht in SlapRF** und bittet dich, dein Profil mit deiner Bindephrase vom Administrator hinzufügen zu lassen.
-5. In der SlapRF-Hauptanwendung öffnet der Administrator **Piloten**, legt dein Callsign an oder wählt es aus, öffnet den Dialog **SlapRF Link**, trägt deine **ExpressLRS-Bindephrase** ein und klickt auf **Speichern**.
-6. Dein wartendes Handy oder deine Fernsteuerung erkennt die Zuordnung innerhalb einer Sekunde automatisch (oder beim Tippen auf **Anmelden**) und lässt dich direkt dem Event beitreten.
+1. Öffne **Mobile Link** auf deinem Handy oder **SlapRF Link** auf deiner Fernsteuerung.
+2. Gib deine ExpressLRS-Bindephrase ein (auf einer Fernsteuerung wird sie automatisch von der Fernsteuerung geladen) und tippe auf **Anmelden**.
+3. Hat der Rennleiter deine Bindephrase bereits in deinem Pilotenprofil gespeichert, tippe auf **Weiter als `<Callsign>`**, um dem aktiven Event beizutreten.
+4. Ist deine Bindephrase noch in keinem Profil hinterlegt, zeigt der Bildschirm **Pilotenprofil noch nicht in SlapRF**. Bitte den Rennleiter, in der SlapRF Haupt-App **Piloten** zu öffnen, in deiner Zeile auf **SlapRF Link** zu klicken, deine Bindephrase einzugeben und auf **Speichern** zu klicken.
+5. Dein wartendes Handy oder deine Fernsteuerung erkennt die Zuordnung sofort und lässt dich direkt ins Event weitergehen.
 
 ## Koppeln, Wechseln, Abmelden und Entkoppeln
 
-Jede Profilaktion wirkt sich unterschiedlich auf deine aktive Session, den lokalen Gerätespeicher und dein Pilotenprofil auf dem Server aus:
-
-| Aktion | Wann sichtbar | Aktive Teilnehmerliste | Lokale Phrase / UID auf dem Gerät | Profil-UID auf dem Server |
-| :--- | :--- | :--- | :--- | :--- |
-| **Koppeln** (`Pair`) | Offener Modus (Ersteinrichtung oder **Nicht ich**) | Unverändert bis zum Beitritt zum Event | Auf dem Gerät gespeichert | Speichert deine 6-Byte-UID im gewählten Pilotenprofil |
-| **Nicht ich** (auf der Bestätigungskarte) | Immer neben `Weiter als <Callsign>` | Unverändert | Offener Modus: bleibt erhalten, um einen anderen Platz zu wählen. Authentifizierter Modus: wird gelöscht, damit sich ein anderer Pilot anmelden kann | Unverändert |
-| **Wechseln** (`Switch`) | Tab **Profil** bei **deaktivierter** Authentifizierung | Meldet dich aus dem aktiven Training oder Rennen ab | Bleibt für schnellen Wiedereinstieg gespeichert | Bleibt im Serverprofil gespeichert |
-| **Abmelden** (`Sign out`) | Tab **Profil** bei **aktivierter** Authentifizierung | Meldet dich aus dem aktiven Training oder Rennen ab | Wird aus dem Browser-Speicher gelöscht (zurück zum Anmeldebildschirm) | Bleibt im Serverprofil erhalten, damit dein Login weiter funktioniert |
-| **Entkoppeln** (`Unpair`) | Tab **Profil** bei **deaktivierter** Authentifizierung | Meldet dich ab und gibt deinen Trainings-VTX-Kanal frei | Bleibt auf dem Radio-Backpack; aus der aktiven Session entfernt | Wird aus deinem Pilotenprofil auf dem SlapRF-Server **gelöscht** |
+- **Koppeln** (nur im offenen Modus): Verknüpft deine Bindephrase mit dem gewählten Pilotenprofil, damit SlapRF dich beim nächsten Mal automatisch erkennt.
+- **Nicht ich** (auf dem Bildschirm `Weiter als <Callsign>`): Lässt eine andere Person das Gerät nutzen. Im offenen Modus kannst du ein anderes Pilotenprofil wählen; bei aktivierter Authentifizierung kehrst du zum Anmeldebildschirm zurück.
+- **Wechseln** (unter **Profil** bei ausgeschalteter Authentifizierung): Meldet dich aus dem aktiven Training oder Rennen ab, behält deine Bindephrase aber für das nächste Mal mit deinem Pilotenprofil verknüpft.
+- **Abmelden** (unter **Profil** bei aktivierter Authentifizierung): Meldet dich aus dem aktiven Training oder Rennen ab und löscht deine gespeicherte Phrase aus dem Handy-Browser, behält deine Bindephrase aber in deinem SlapRF-Pilotenprofil, damit du dich später wieder anmelden kannst.
+- **Entkoppeln** (unter **Profil** bei ausgeschalteter Authentifizierung): Meldet dich ab, gibt deinen Trainings-Videokanal frei und entfernt deine Bindephrase aus diesem Pilotenprofil in SlapRF. Nutze diese Option, wenn du das falsche Callsign gewählt oder deine Fernsteuerung an einen anderen Piloten verliehen hast.
 
 ### Warum Entkoppeln bei aktivierter Authentifizierung ausgeblendet ist
 
-Im offenen Modus ordnen sich Piloten selbst einem Callsign zu. **Entkoppeln** ermöglicht es ihnen daher, ihre ExpressLRS-UID wieder aus einem Profil zu entfernen, falls sie das falsche Callsign gewählt oder eine Fernsteuerung verliehen haben.
-
-Bei aktivierter **Authentifizierung** ist die auf dem Server hinterlegte ExpressLRS-Bindephrase dein Login und die Selbstzuordnung ist gesperrt. Würdest du diese UID vom Server löschen, würdest du dich selbst aus deinem Profil aussperren, bis der Administrator deine Bindephrase unter **Piloten** erneut einträgt. Deshalb wird **Entkoppeln** im authentifizierten Modus ausgeblendet, während **Abmelden** dich auf deinem Gerät sicher abmeldet, ohne deine Server-Zugangsdaten zu löschen.
+Ist **Authentifizierung** eingeschaltet, dient die in deinem SlapRF-Pilotenprofil gespeicherte Bindephrase als dein Piloten-Passwort, und Piloten können sich nicht selbst neu koppeln. Würdest du sie aus deinem Profil entfernen, würdest du dich selbst aussperren, bis der Rennleiter deine Bindephrase unter **Piloten** erneut einträgt. Aus diesem Grund blendet SlapRF **Entkoppeln** bei aktivierter Authentifizierung aus und zeigt stattdessen **Abmelden**.
 
 > [!IMPORTANT]
-> Wenn du bereits Läufe in einem aktiven Rennen hast, fragen **Wechseln**, **Abmelden** und **Entkoppeln** vorab nach einer Bestätigung. Das Verlassen eines laufenden Rennens gibt verbleibende Läufe auf und wertet dich als **Did Not Complete (`DNC`)**.
+> Wenn du bereits Läufe in einem aktiven Rennen hast, fragen **Wechseln**, **Abmelden** und **Entkoppeln** zuerst nach einer Bestätigung. Verlässt du ein laufendes Rennen, gibst du deine verbleibenden Läufe auf und wirst als **Did Not Complete (`DNC`)** gewertet.
 
 ## Aktiven Events beitreten
 
-Piloten können über **Mobile Link** und **Radio Link** nur dann einem Event beitreten, wenn auf dem Server gerade ein Training oder ein Rennen aktiv läuft:
+Piloten in **Mobile Link** und **Radio Link** treten einem Event nur bei, solange eine Trainingssession oder ein Rennen läuft:
 
-- Wenn alle Sessions auf dem Server pausiert, noch nicht gestartet oder abgeschlossen sind, zeigt Schritt 3 **Kein aktives Event** und wartet, bis die Rennleitung eine Session startet oder fortsetzt.
-- Sobald die Rennleitung eine Session startet oder fortsetzt, wechselt die Anzeige auf **Training beitreten** oder **Rennen beitreten**.
-- Piloten mit zugewiesener [Rennleiter-Rolle](../running-events-as-director/) sehen auf einer EdgeTX-Fernsteuerung unter **Select Event** weiterhin pausierte Sessions und Entwürfe, um sie direkt von der Startlinie aus zu öffnen und zu starten.
+- Wenn jede Session auf dem Server pausiert, noch nicht gestartet oder beendet ist, wartet der Bildschirm bei **Kein aktives Event**.
+- Sobald der Rennleiter eine Session startet oder fortsetzt, wechselt die Anzeige auf **Training beitreten** oder **Rennen beitreten**.
+- Piloten mit der [Rennleiter-Rolle](../running-events-as-director/) auf einer EdgeTX-Fernsteuerung sehen pausierte Sessions und Entwürfe weiterhin unter **Select Event**, damit sie diese direkt von der Startlinie aus starten können.

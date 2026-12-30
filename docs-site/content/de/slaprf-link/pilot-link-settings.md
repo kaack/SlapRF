@@ -32,7 +32,7 @@ Die übrigen Optionen unter **Optionen -> SlapRF Link** gelten für alle aktivie
 SlapRF nutzt eine einzige ExpressLRS-Bindephrase pro Pilot, um Brille, Fernsteuerung und Handy zu erkennen.
 
 1. Öffne **Piloten** in der SlapRF Haupt-App und klicke in der Pilotenzeile auf das **SlapRF Link**-Symbol.
-2. Gib die ExpressLRS-Bindephrase oder die 6-Byte-UID des Piloten ein.
+2. Gib die ExpressLRS-Bindephrase des Piloten ein.
 3. Teste im Tab **Videobrille** ein OSD-Banner, im Tab **Funk** einen VTX-Kanal-Push und weise im Tab **Rollen** die [Rennleiter-Rolle](../running-events-as-director/) zu.
 4. Klicke auf **Speichern**.
 

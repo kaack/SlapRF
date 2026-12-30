@@ -21,18 +21,18 @@ Sign-in follows the same three steps as the EdgeTX radio app. The bottom navigat
 
 ### Step 1: Enter Your Binding Phrase
 
-1. Type your ExpressLRS binding phrase, or enter your 6-byte UID.
+1. Type your ExpressLRS binding phrase.
 2. Tap **Continue**, or **Sign in** if Authentication is enabled.
 
 Mobile Link remembers your phrase on this phone so you do not have to type it again next time.
 
 ### Step 2: Confirm Your Profile
 
-- If SlapRF finds a pilot profile matching your UID, tap **Continue as `<Callsign>`**.
+- If SlapRF finds a pilot profile with your binding phrase, tap **Continue as `<Callsign>`**.
 - If that profile belongs to someone else, tap **Not me**.
-- If no profile matches your UID yet, tap **Find existing** to pick your callsign from the roster, or **Create profile** to add yourself. After you pick a profile, you return to **Continue as `<Callsign>`**.
+- If no profile matches yet, tap **Find existing** to pick your callsign from the roster, or **Create profile** to add yourself. After you pick a profile, you return to **Continue as `<Callsign>`**.
 
-When Authentication is on, pilots cannot pick or create profiles on their own. If no profile matches your UID, ask the admin to add your binding phrase to your pilot profile in the main SlapRF app. See [Authentication & Pilot Pairing](../authentication-and-pairing/).
+When Authentication is on, pilots cannot pick or create profiles on their own. If no profile matches your binding phrase, ask the admin to add it to your pilot profile in the main SlapRF app. See [Authentication & Pilot Pairing](../authentication-and-pairing/).
 
 ### Step 3: Join the Active Event
 
@@ -64,7 +64,7 @@ The next time you open Mobile Link, the **Resuming session** screen checks the s
 
 ## Profile and Settings
 
-- **Profile**: Displays your callsign, video channel, and ExpressLRS UID in both **(Hex)** and **(Dec.)** formats. Tap **Switch** to change pilots, or **Unpair** to clear your UID from the profile. When Authentication is on, you see **Sign out** instead.
+- **Profile**: Displays your callsign, video channel, and paired ExpressLRS ID. Tap **Switch** to change pilots, or **Unpair** to disconnect your binding phrase from that profile. When Authentication is on, you see **Sign out** instead.
 - **Settings**: Set **Lap audio** to **Voice**, **Beep**, or **Off**, and choose an **Announcer voice**. Mobile Link speaks "Announcer on" or "Announcer off" when you switch between voice and the other audio modes.
 
 ## Alerts from the Race Director

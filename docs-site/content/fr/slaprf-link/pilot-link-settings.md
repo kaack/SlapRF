@@ -32,7 +32,7 @@ Les autres réglages de **Réglages -> SlapRF Link** s'appliquent à toutes les 
 SlapRF utilise une seule phrase d'appairage ExpressLRS par pilote pour identifier ses lunettes, sa radio et son téléphone.
 
 1. Ouvrez **Pilotes** dans l'application principale SlapRF et cliquez sur l'icône **SlapRF Link** sur la ligne du pilote.
-2. Saisissez la phrase d'appairage ExpressLRS du pilote ou son UID de 6 octets.
+2. Saisissez la phrase d'appairage ExpressLRS du pilote.
 3. Utilisez l'onglet **Lunettes** pour tester une bannière OSD, l'onglet **Radio** pour tester un envoi de canal VTX, et l'onglet **Rôles** pour attribuer le [rôle de directeur](../running-events-as-director/).
 4. Cliquez sur **Enregistrer**.
 

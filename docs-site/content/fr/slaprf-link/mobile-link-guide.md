@@ -21,18 +21,18 @@ La connexion suit les mêmes trois étapes que sur l'application radio EdgeTX. L
 
 ### Étape 1 : Saisir votre phrase d'appairage
 
-1. Saisissez votre phrase d'appairage ExpressLRS ou votre UID de 6 octets.
+1. Saisissez votre phrase d'appairage ExpressLRS.
 2. Touchez **Continuer**, ou **Connexion** si l'authentification est activée.
 
 Mobile Link mémorise votre phrase sur ce téléphone pour vous éviter de la ressaisir la prochaine fois.
 
 ### Étape 2 : Confirmer votre profil
 
-- Si SlapRF trouve un profil pilote correspondant à votre UID, touchez **Continuer en tant que `<Pseudo>`**.
+- Si SlapRF trouve un profil pilote avec votre phrase d'appairage, touchez **Continuer en tant que `<Pseudo>`**.
 - Si ce profil appartient à quelqu'un d'autre, touchez **Pas moi**.
-- Si aucun profil ne correspond encore à votre UID, touchez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour vous ajouter. Une fois votre profil choisi, vous revenez sur **Continuer en tant que `<Pseudo>`**.
+- Si aucun profil ne correspond encore, touchez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour vous ajouter. Une fois votre profil choisi, vous revenez sur **Continuer en tant que `<Pseudo>`**.
 
-Lorsque l'authentification est activée, les pilotes ne peuvent ni sélectionner ni créer de profil eux-mêmes. Si aucun profil ne correspond à votre UID, demandez à l'administrateur d'ajouter votre phrase d'appairage sur votre profil pilote dans l'application principale SlapRF. Voir [Authentification et appairage des pilotes](../authentication-and-pairing/).
+Lorsque l'authentification est activée, les pilotes ne peuvent ni sélectionner ni créer de profil eux-mêmes. Si aucun profil ne correspond à votre phrase d'appairage, demandez à l'administrateur de l'ajouter à votre profil pilote dans l'application principale SlapRF. Voir [Authentification et appairage des pilotes](../authentication-and-pairing/).
 
 ### Étape 3 : Rejoindre l'événement actif
 
@@ -64,7 +64,7 @@ Lors de votre prochaine visite dans Mobile Link, l'écran **Reprise de session**
 
 ## Profil et réglages
 
-- **Profil** : affiche votre pseudo, votre canal vidéo et votre UID ExpressLRS aux formats **(Hex)** et **(Dec.)**. Touchez **Changer** pour changer de pilote, ou **Dissocier** pour effacer votre UID du profil. Lorsque l'authentification est activée, le bouton **Déconnexion** s'affiche à la place.
+- **Profil** : affiche votre pseudo, votre canal vidéo et votre identifiant ExpressLRS associé. Touchez **Changer** pour changer de pilote, ou **Dissocier** pour retirer votre phrase d'appairage de ce profil. Lorsque l'authentification est activée, le bouton **Déconnexion** s'affiche à la place.
 - **Réglages** : réglez **Audio des tours** sur **Voix**, **Bip** ou **Désactivé**, et choisissez une **Voix de l'annonceur**. Mobile Link prononce « Annonceur actif » ou « Annonceur coupé » lorsque vous passez entre le mode vocal et les autres modes audio.
 
 ## Alertes du directeur de course

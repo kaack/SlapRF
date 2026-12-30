@@ -32,7 +32,7 @@ Las demás opciones en **Ajustes -> SlapRF Link** se aplican a todos los enlaces
 SlapRF usa una sola frase de vinculación ExpressLRS por piloto para identificar sus gafas, su radio y su teléfono.
 
 1. Abre **Pilotos** en la app principal de SlapRF y haz clic en el icono **SlapRF Link** en la fila del piloto.
-2. Ingresa la frase de vinculación ExpressLRS del piloto o su UID de 6 bytes.
+2. Ingresa la frase de vinculación ExpressLRS del piloto.
 3. Usa la pestaña **Gafas** para probar un aviso OSD, la pestaña **Radio** para probar un envío de canal VTX y la pestaña **Roles** para asignar el [rol de director](../running-events-as-director/).
 4. Haz clic en **Guardar**.
 

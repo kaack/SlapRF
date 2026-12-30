@@ -25,7 +25,7 @@ Utilisez la barre d'outils au-dessus de chaque appareil pour préparer votre tes
 - **Appareil et orientation** : passez d'une radio à un téléphone ou une tablette, et basculez les téléphones ou tablettes entre **Portrait** et **Paysage**.
 - **Pilote** : connectez l'emplacement avec un pilote de la liste, ou choisissez **Non appairé / Personnalisé** pour tester la première configuration. Sur les radios simulées, vous pouvez aussi modifier la **phrase d'appairage ELRS**.
 - **Interrupteur d'armement** : arme ou désarme le drone simulé pour démarrer ou arrêter les tours. Sur les téléphones et tablettes, vous pouvez aussi toucher le logo SlapRF dans Mobile Link pour armer ou désarmer.
-- **Redémarrer et Réinitialiser l'appareil** : **Redémarrer** relance l'application sur cet appareil. **Réinitialiser l'appareil** efface son pilote enregistré, son UID ExpressLRS et son appairage pour repartir à zéro.
+- **Redémarrer et Réinitialiser l'appareil** : **Redémarrer** relance l'application sur cet appareil. **Réinitialiser l'appareil** efface son pilote enregistré et son appairage pour repartir à zéro comme un nouvel appareil.
 - **Bips / Muet et Ouvrir SlapRF** : activez ou coupez l'audio du simulateur, ou ouvrez la [démo navigateur SlapRF](https://slaprf.app) à laquelle vos appareils simulés se connectent.
 
 ## Tester une course à deux pilotes

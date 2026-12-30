@@ -21,18 +21,18 @@ El inicio de sesión sigue los mismos tres pasos que la app de radio EdgeTX. La 
 
 ### Paso 1: Ingresa tu frase de vinculación
 
-1. Escribe tu frase de vinculación ExpressLRS o ingresa tu UID de 6 bytes.
+1. Escribe tu frase de vinculación ExpressLRS.
 2. Toca **Continuar**, o **Acceder** si la Autenticación está activada.
 
 Mobile Link recuerda tu frase en este teléfono para que no tengas que volver a escribirla la próxima vez.
 
 ### Paso 2: Confirma tu perfil
 
-- Si SlapRF encuentra un perfil de piloto que coincide con tu UID, toca **Continuar como `<Indicativo>`**.
+- Si SlapRF encuentra un perfil de piloto con tu frase de vinculación, toca **Continuar como `<Indicativo>`**.
 - Si ese perfil pertenece a otra persona, toca **No soy yo**.
-- Si aún no hay ningún perfil con tu UID, toca **Buscar existente** para elegir tu indicativo de la lista, o **Crear perfil** para añadirte. Después de elegir un perfil, vuelves a **Continuar como `<Indicativo>`**.
+- Si aún no coincide ningún perfil, toca **Buscar existente** para elegir tu indicativo de la lista, o **Crear perfil** para añadirte. Después de elegir un perfil, vuelves a **Continuar como `<Indicativo>`**.
 
-Cuando la Autenticación está activada, los pilotos no pueden elegir ni crear perfiles por su cuenta. Si ningún perfil coincide con tu UID, pide al administrador que añada tu frase de vinculación a tu perfil de piloto en la app principal de SlapRF. Consulta [Autenticación y vinculación de pilotos](../authentication-and-pairing/).
+Cuando la Autenticación está activada, los pilotos no pueden elegir ni crear perfiles por su cuenta. Si ningún perfil coincide con tu frase de vinculación, pide al administrador que la añada a tu perfil de piloto en la app principal de SlapRF. Consulta [Autenticación y vinculación de pilotos](../authentication-and-pairing/).
 
 ### Paso 3: Únete al evento activo
 
@@ -64,7 +64,7 @@ La próxima vez que abras Mobile Link, la pantalla **Reanudando sesión** compru
 
 ## Perfil y ajustes
 
-- **Perfil**: Muestra tu indicativo, tu canal de video y tu UID ExpressLRS en formato **(Hex)** y **(Dec.)**. Toca **Cambiar** para pasar a otro piloto, o **Desvincular** para borrar tu UID del perfil. Cuando la Autenticación está activada, verás **Cerrar sesión** en su lugar.
+- **Perfil**: Muestra tu indicativo, tu canal de video y tu ID ExpressLRS vinculado. Toca **Cambiar** para cambiar de piloto, o **Desvincular** para desconectar tu frase de vinculación de ese perfil. Cuando la Autenticación está activada, verás **Cerrar sesión** en su lugar.
 - **Ajustes**: Configura **Audio de vueltas** en **Voz**, **Pitido** o **Apagado**, y elige una **Voz del locutor**. Mobile Link anuncia cuando activas o desactivas el locutor al cambiar entre voz y los otros modos de audio.
 
 ## Alertas del director de carrera

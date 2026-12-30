@@ -21,18 +21,18 @@ Die Anmeldung läuft in denselben drei Schritten wie in der EdgeTX-App auf der F
 
 ### Schritt 1: Bindephrase eingeben
 
-1. Gib deine ExpressLRS-Bindephrase oder deine 6-Byte-UID ein.
+1. Gib deine ExpressLRS-Bindephrase ein.
 2. Tippe auf **Fortfahren** oder bei aktivierter Authentifizierung auf **Anmelden**.
 
 Mobile Link merkt sich deine Phrase auf diesem Handy, sodass du sie beim nächsten Mal nicht neu eingeben musst.
 
 ### Schritt 2: Profil bestätigen
 
-- Findet SlapRF ein Pilotenprofil zu deiner UID, tippe auf **Weiter als `<Callsign>`**.
+- Findet SlapRF ein Pilotenprofil mit deiner Bindephrase, tippe auf **Weiter als `<Callsign>`**.
 - Gehört das Profil jemand anderem, tippe auf **Nicht ich**.
-- Passt noch kein Profil zu deiner UID, tippe auf **Vorhandenes**, um dein Callsign aus der Liste zu wählen, oder auf **Profil erstellen**, um dich selbst anzulegen. Nach der Auswahl kehrst du zu **Weiter als `<Callsign>`** zurück.
+- Passt noch kein Profil, tippe auf **Vorhandenes**, um dein Callsign aus der Teilnehmerliste zu wählen, oder auf **Profil erstellen**, um dich selbst anzulegen. Nach der Auswahl kehrst du zu **Weiter als `<Callsign>`** zurück.
 
-Bei aktivierter Authentifizierung können Piloten selbst keine Profile wählen oder anlegen. Passt kein Profil zu deiner UID, bitte den Administrator, deine Bindephrase in der SlapRF Haupt-App in deinem Pilotenprofil einzutragen. Siehe [Authentifizierung & Piloten-Kopplung](../authentication-and-pairing/).
+Bei aktivierter Authentifizierung können Piloten selbst keine Profile wählen oder anlegen. Passt kein Profil zu deiner Bindephrase, bitte den Administrator, sie in der SlapRF Haupt-App in deinem Pilotenprofil einzutragen. Siehe [Authentifizierung & Piloten-Kopplung](../authentication-and-pairing/).
 
 ### Schritt 3: Aktivem Event beitreten
 
@@ -64,7 +64,7 @@ Beim nächsten Öffnen von Mobile Link prüft der Bildschirm **Sitzung fortsetze
 
 ## Profil und Optionen
 
-- **Profil**: Zeigt dein Callsign, deinen Videokanal und deine ExpressLRS-UID sowohl im Format **(Hex)** als auch **(Dec.)**. Tippe auf **Wechseln**, um den Piloten zu wechseln, oder auf **Entkoppeln**, um deine UID aus dem Profil zu löschen. Bei aktivierter Authentifizierung siehst du stattdessen **Abmelden**.
+- **Profil**: Zeigt dein Callsign, deinen Videokanal und deine gekoppelte ExpressLRS-ID. Tippe auf **Wechseln**, um den Piloten zu wechseln, oder auf **Entkoppeln**, um deine Bindephrase von diesem Profil zu trennen. Bei aktivierter Authentifizierung siehst du stattdessen **Abmelden**.
 - **Optionen**: Stelle **Runden-Audio** auf **Stimme**, **Piepton** oder **Aus** und wähle eine **Ansagestimme**. Mobile Link sagt „Ansager ein“ oder „Ansager aus“, wenn du zwischen Stimme und den anderen Audio-Modi wechselst.
 
 ## Hinweise vom Rennleiter

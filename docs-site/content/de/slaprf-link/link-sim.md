@@ -25,7 +25,7 @@ Nutze die Werkzeugleiste über jedem Geräteplatz, um deinen Test einzurichten:
 - **Gerät & Ausrichtung**: Wechsle zwischen Fernsteuerungen, Smartphones und Tablets und drehe Smartphones oder Tablets zwischen **Hochformat** und **Querformat**.
 - **Pilot**: Melde den Platz als Pilot aus der Teilnehmerliste an oder wähle **Nicht gekoppelt / Eigene**, um die Ersteinrichtung durchzugehen. Auf simulierten Fernsteuerungen kannst du auch die **ELRS-Bindephrase** bearbeiten.
 - **Arm-Schalter**: Armt oder disarmt den simulierten Quad, damit Runden starten oder stoppen. Auf Smartphones und Tablets kannst du zum Armen oder Disarmen auch auf das SlapRF-Logo in Mobile Link tippen.
-- **Neustart & Gerät zurücksetzen**: **Neustart** startet die App auf diesem Gerät neu. **Gerät zurücksetzen** löscht den gespeicherten Piloten, die ExpressLRS-UID und die Kopplung, damit das Gerät komplett neu startet.
+- **Neustart & Gerät zurücksetzen**: **Neustart** startet die App auf diesem Gerät neu. **Gerät zurücksetzen** löscht den gespeicherten Piloten und die Kopplung, damit es frisch wie ein neues Gerät startet.
 - **Töne / Stumm & SlapRF öffnen**: Schalte den Simulator-Ton um oder öffne die [SlapRF-Browser-Demo](https://slaprf.app), mit der sich deine simulierten Geräte verbinden.
 
 ## Rennen mit zwei Piloten testen

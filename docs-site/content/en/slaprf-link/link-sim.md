@@ -25,7 +25,7 @@ Use the toolbar above each device slot to set up your test:
 - **Device & Orientation**: Switch between radios, phones, and tablets, and flip phones or tablets between **Portrait** and **Landscape**.
 - **Pilot**: Sign the slot in as a roster pilot, or choose **Unpaired / Custom** to walk through first-time setup. On simulated radios, you can also edit the **ELRS Binding Phrase**.
 - **Arm switch**: Arms or disarms the simulated quad so laps start or stop. On phones and tablets, you can also tap the SlapRF logo inside Mobile Link to arm or disarm.
-- **Restart & Wipe device**: **Restart** reboots the app on that device. **Wipe device** clears its saved pilot, ExpressLRS UID, and pairing so it starts fresh.
+- **Restart & Wipe device**: **Restart** reboots the app on that device. **Wipe device** clears its saved pilot and pairing so it starts fresh like a new device.
 - **Beeps / Muted & Open SlapRF**: Toggle simulator audio, or open the [SlapRF browser demo](https://slaprf.app) that your simulated devices connect to.
 
 ## Try a Race with Two Pilots
