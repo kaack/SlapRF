@@ -416,13 +416,21 @@ func TestEdgeTX_BracketReviewRerunAndLifecycle(t *testing.T) {
 	} else {
 		rh.Tap("A", "NEXT_HEAT")
 	}
+	rh.WaitUntil("Run advances to staged Heat 2 (W1-H2)", 5*time.Second, func() bool {
+		rh.PollNow("A")
+		return strings.Contains(strings.Join(rh.ScreenLines("A"), "\n"), "W1-H2")
+	})
 
 	// 4. Re-stage confirmed Heat 1 (W1-H1) from Schedule ("RE-RUN STAGED (W1-H1)") and verify Run shows Re-run!
 	rh.Tap("A", "BACK")
 	rh.TapMenu("A", "MENU_HEATS")
-	rh.WaitUntil("Schedule loads heats and scrolls up to W1-H1 (HEAT_ROW_1)", 6*time.Second, func() bool {
+	rh.WaitUntil("Schedule loads 6 heats and scrolls up to W1-H1 (HEAT_ROW_1)", 6*time.Second, func() bool {
 		rh.PollNow("A")
-		if _, ok := rh.HasHitbox("A", "HEAT_ROW_1"); ok {
+		screen := strings.Join(rh.ScreenLines("A"), "\n")
+		if !strings.Contains(screen, "HEATS") {
+			return false
+		}
+		if _, ok := rh.HasHitbox("A", "HEAT_ROW_1"); ok && strings.Contains(screen, "W1-H1") {
 			return true
 		}
 		rh.Swipe("A", "down")
@@ -431,7 +439,8 @@ func TestEdgeTX_BracketReviewRerunAndLifecycle(t *testing.T) {
 	rh.Tap("A", "HEAT_ROW_1")
 	rh.WaitUntil("Schedule offers RE-RUN STAGED or RUN_DETAIL_HEAT after staging Heat 1", 5*time.Second, func() bool {
 		rh.PollNow("A")
-		if _, ok := rh.HasHitbox("A", "RUN THIS HEAT"); ok {
+		screen := strings.Join(rh.ScreenLines("A"), "\n")
+		if strings.Contains(screen, "RE-RUN STAGED") {
 			return true
 		}
 		if _, ok := rh.HasHitbox("A", "STAGE_HEAT"); ok {
@@ -548,52 +557,19 @@ func TestEdgeTX_RacePilotStatesAndSignOut(t *testing.T) {
 		},
 	})
 
-	// Part A: Pre-race Sign-Out on an unstarted race checks the pilot out cleanly without FORFEIT/DNC!
-	rh.BootColorIntoEvent("A")
-	rh.WaitForHitbox("A", "MENU_MY_RACE")
-	rh.TapMenu("A", "MENU_PROFILE")
-	rh.Tap("A", "PROFILE_SIGNOUT")
-	rh.PollNow("A")
-	rh.WaitForText("A", "Choose pilot profile (2/3)")
+	// Part A: While Practice is paused and Sunday Bracket Showdown is still unstarted ("draft"),
+	// Pilot A (Slot 2) signs in on Step 2 and sees "No active event" on Step 3 until the Director starts the race!
+	rh.SkipBootToStep2("A")
+	rh.WaitForHitbox("A", "CONTINUE")
+	rh.Tap("A", "CONTINUE")
+	rh.WaitUntil("Step 3 shows No active event while race is unstarted and practice is paused", 6*time.Second, func() bool {
+		rh.PollNow("A")
+		screen := strings.Join(rh.ScreenLines("A"), "\n")
+		_, hasJoin := rh.HasHitbox("A", "JOIN_EV")
+		return !hasJoin && strings.Contains(strings.ToLower(screen), "no active event")
+	})
 
-	{
-		var st struct {
-			RaceState *struct {
-				Roster []struct {
-					SlotIndex  int    `json:"slotIndex"`
-					CheckedIn  bool   `json:"checkedIn"`
-					Attendance string `json:"attendance"`
-				} `json:"roster"`
-			} `json:"raceState"`
-		}
-		rh.APIJSON(http.MethodGet, "/v1/state", nil, &st)
-		for _, rp := range st.RaceState.Roster {
-			if rp.SlotIndex == 2 {
-				if rp.CheckedIn || rp.Attendance == "dnc" {
-					t.Fatalf("expected pre-race sign-out to check out Slot 2 without DNC, got checkedIn=%v attendance=%q", rp.CheckedIn, rp.Attendance)
-				}
-			}
-		}
-	}
-
-	// Re-check-in Slot 2, regenerate bracket, and START the race for Part B!
-	rh.APIJSON(http.MethodPatch, fmt.Sprintf("/v1/race/sessions/%s/pilots/2", raceID), map[string]any{
-		"checkedIn":  true,
-		"attendance": "active",
-	}, nil)
-	rh.APIJSON(http.MethodPut, fmt.Sprintf("/v1/race/sessions/%s/config", raceID), map[string]any{
-		"generate": true,
-		"config": map[string]any{
-			"eventName":     "Sunday Bracket Showdown",
-			"structure":     "single_stage",
-			"mainFormat":    "single_elimination",
-			"finalsFormat":  "single_final",
-			"pilotsPerHeat": 4,
-			"targetLaps":    2,
-			"timeLimitSec":  120,
-			"startMode":     "heads_up",
-		},
-	}, nil)
+	// Start the race for Part B!
 	rh.APIJSON(http.MethodPost, fmt.Sprintf("/v1/race/sessions/%s:start", raceID), map[string]any{
 		"preemptOngoing": true,
 	}, nil)
@@ -634,9 +610,12 @@ func TestEdgeTX_RacePilotStatesAndSignOut(t *testing.T) {
 		rh.APIJSON(http.MethodPost, fmt.Sprintf("/v1/race/sessions/%s/heats/%s:select", raceID, heat1ID), map[string]any{}, nil)
 	}
 
-	// Re-enter the now-active race on Pilot A (Slot 2).
-	rh.Tap("A", "CONTINUE")
-	rh.WaitForHitbox("A", "JOIN_EV")
+	// Step 3 automatically discovers the newly started race and exposes JOIN_EV!
+	rh.WaitUntil("Step 3 exposes JOIN_EV once race starts", 6*time.Second, func() bool {
+		rh.PollNow("A")
+		_, ok := rh.HasHitbox("A", "JOIN_EV")
+		return ok
+	})
 	rh.Tap("A", "JOIN_EV")
 	rh.TapMenu("A", "MENU_MY_RACE")
 
@@ -732,7 +711,7 @@ func TestEdgeTX_RacePilotStatesAndSignOut(t *testing.T) {
 		return strings.Contains(strings.Join(rh.ScreenLines("A"), "\n"), "9A:12:C0:77:41:E2")
 	})
 	rh.Tap("A", "PROFILE_SIGNOUT")
-	rh.WaitForText("A", "FORFEIT & SWITCH?")
+	rh.WaitForText("A", "FORFEIT & SIGN OUT?")
 	rh.MilestoneScreenshot("j7-06-pilot-forfeit-dnc-modal")
 	rh.Tap("A", "FORFEIT (DNC)")
 	rh.WaitForText("A", "Choose pilot profile (2/3)")
