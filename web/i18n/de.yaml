@@ -563,7 +563,7 @@ ui_general:
   speak_pilot_name_and_lap_time_during: "Pilotenname und Rundenzeit in Läufen der Qualifikation und Offenen Qualifikation ansagen (standardmäßig aktiv; auch neben der Rennuhr umschaltbar)."
   race_heat_lap_callouts: "Rundenansagen in Rennläufen"
   idle_track_easter_eggs: "Sprüche bei ruhiger Strecke"
-  speak_at_most_one_quiet_track_joke: "Sagt nach langer Pause ohne Gate-Durchflüge höchstens einen Spruch pro Tag an. Deaktivieren, um nur Zeitmess- und Rennereignisse anzusagen."
+  speak_at_most_one_quiet_track_joke: "Sagt nach langer Pause ohne Gate-Durchflüge höchstens einen Spruch pro Woche an. Deaktivieren, um nur Zeitmess- und Rennereignisse anzusagen."
   keep_screen_awake: "Bildschirm wach halten"
   prevents_your_phone_tablet_or_laptop_from: "Verhindert, dass Smartphone, Tablet oder Laptop abdunkeln oder sich sperren, solange SlapRF geöffnet ist."
   text_to_speech: "Sprachausgabe (TTS)"

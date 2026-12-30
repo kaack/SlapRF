@@ -563,7 +563,7 @@ ui_general:
   speak_pilot_name_and_lap_time_during: "Annonce le pseudo du pilote et son temps pendant les manches de Qualification et Qualification ouverte (activé par défaut ; modifiable près du chrono)."
   race_heat_lap_callouts: "Annonces de tour en manche de course"
   idle_track_easter_eggs: "Clins d'œil sur piste calme"
-  speak_at_most_one_quiet_track_joke: "Prononce au maximum une réplique humoristique par jour après une longue pause sans passage. Désactivez pour n'annoncer que la course."
+  speak_at_most_one_quiet_track_joke: "Prononce au maximum une réplique humoristique par semaine après une longue pause sans passage. Désactivez pour n'annoncer que la course."
   keep_screen_awake: "Garder l'écran allumé"
   prevents_your_phone_tablet_or_laptop_from: "Empêche la mise en veille ou le verrouillage automatique du téléphone, de la tablette ou du PC tant que SlapRF est ouvert."
   text_to_speech: "Synthèse vocale"

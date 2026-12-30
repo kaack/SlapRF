@@ -436,7 +436,7 @@ export class AnnouncerSettings extends Component {
         <div class="option-row">
           <div>
             <div class="option-title">Idle track easter eggs</div>
-            <div class="option-sub">Speak at most one quiet-track joke line per day after a long pause in gate passes. Turn off to announce only timing and race events.</div>
+            <div class="option-sub">Speak at most one quiet-track joke line per week after a long pause in gate passes. Turn off to announce only timing and race events.</div>
           </div>
           <label class="switch switch-lg"><input type="checkbox" name="idleEasterEggs" ${p.idleEasterEggs !== false ? "checked" : ""} /><span></span></label>
         </div>

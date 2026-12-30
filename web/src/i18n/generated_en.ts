@@ -502,7 +502,7 @@ export const EN_MESSAGES = {
   "ui_general.speak_pilot_name_and_lap_time_during": "Speak pilot name and lap time during Qualifying and Open Qualifier heats (enabled by default; can also be toggled next to the Race Control clock).",
   "ui_general.race_heat_lap_callouts": "Race heat lap callouts",
   "ui_general.idle_track_easter_eggs": "Idle track easter eggs",
-  "ui_general.speak_at_most_one_quiet_track_joke": "Speak at most one quiet-track joke line per day after a long pause in gate passes. Turn off to announce only timing and race events.",
+  "ui_general.speak_at_most_one_quiet_track_joke": "Speak at most one quiet-track joke line per week after a long pause in gate passes. Turn off to announce only timing and race events.",
   "ui_general.keep_screen_awake": "Keep screen awake",
   "ui_general.prevents_your_phone_tablet_or_laptop_from": "Prevents your phone, tablet, or laptop from dimming or auto-locking while SlapRF is open on the bench.",
   "ui_general.text_to_speech": "Text to speech",

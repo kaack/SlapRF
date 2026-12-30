@@ -2152,7 +2152,7 @@ You must not use this voice model inside SlapRF at any commercial event without 
     expect(startedSources.length).toBe(5);
   });
 
-  it("caps idle easter egg quips to at most once per local calendar day and respects the idleEasterEggs toggle", () => {
+  it("caps idle easter egg quips to at most once every 7 calendar days and respects the idleEasterEggs toggle", () => {
     const rig = installFakeSpeechAndAudio();
     localStorage.removeItem(EASTER_EGG_DAY_STORAGE_KEY);
     const store = makeStore({
@@ -2172,12 +2172,12 @@ You must not use this voice model inside SlapRF at any commercial event without 
       });
       rig.spokenTexts.length = 0;
 
-      // With idleEasterEggs disabled, speakIdleQuip must never speak or mark the daily stamp.
+      // With idleEasterEggs disabled, speakIdleQuip must never speak or mark the stamp.
       (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
       expect(rig.spokenTexts).toEqual([]);
       expect(localStorage.getItem(EASTER_EGG_DAY_STORAGE_KEY)).toBeNull();
 
-      // Re-enable idleEasterEggs: first quiet-track quip of the day speaks and stamps today's YYYY-MM-DD.
+      // Re-enable idleEasterEggs: first quiet-track quip of the week speaks and stamps today's YYYY-MM-DD.
       ann.update({ idleEasterEggs: true });
       (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
       expect(rig.spokenTexts.length).toBe(1);
@@ -2185,14 +2185,24 @@ You must not use this voice model inside SlapRF at any commercial event without 
       (ann as unknown as { clear(): void }).clear();
       (ann as unknown as { holdUntil: number }).holdUntil = 0;
 
-      // Even after new gate crossings reset quipSpokenInCurrentLull, a second idle lull on the SAME day is suppressed!
+      // Even after new gate crossings reset quipSpokenInCurrentLull, another idle lull on the SAME day is suppressed!
       rig.spokenTexts.length = 0;
       (ann as unknown as { quipSpokenInCurrentLull: boolean }).quipSpokenInCurrentLull = false;
       (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
       expect(rig.spokenTexts).toEqual([]);
 
-      // On the next calendar day (yesterday stamped in storage), one quip is allowed again.
-      localStorage.setItem(EASTER_EGG_DAY_STORAGE_KEY, "2020-01-01");
+      // 6 calendar days ago is still inside the 7-day weekly cooldown -> suppressed!
+      const sixDaysAgo = new Date();
+      sixDaysAgo.setDate(sixDaysAgo.getDate() - 6);
+      localStorage.setItem(EASTER_EGG_DAY_STORAGE_KEY, formatLocalCalendarDay(sixDaysAgo));
+      (ann as unknown as { quipSpokenInCurrentLull: boolean }).quipSpokenInCurrentLull = false;
+      (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
+      expect(rig.spokenTexts).toEqual([]);
+
+      // 7 calendar days ago (one full week elapsed) allows one quip again and updates the stamp to today.
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      localStorage.setItem(EASTER_EGG_DAY_STORAGE_KEY, formatLocalCalendarDay(sevenDaysAgo));
       (ann as unknown as { quipSpokenInCurrentLull: boolean }).quipSpokenInCurrentLull = false;
       (ann as unknown as { speakIdleQuip(): void }).speakIdleQuip();
       expect(rig.spokenTexts.length).toBe(1);

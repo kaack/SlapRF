@@ -158,11 +158,12 @@ const IDLE_EASTER_EGG_QUIPS = [
 ];
 
 /**
- * Rare quiet-track easter egg window: 10 to 20 minutes (600–1200 s) of zero gate activity
- * while Timing and Announcer are on, capped strictly to at most once per local calendar day.
+ * Rare quiet-track easter egg window: 25 to 45 minutes (1500–2700 s) of zero gate activity
+ * while Timing and Announcer are on, capped strictly to at most once every 7 local calendar days.
  */
-const IDLE_MIN_MS = 10 * 60_000;
-const IDLE_MAX_MS = 20 * 60_000;
+export const EASTER_EGG_COOLDOWN_DAYS = 7;
+const IDLE_MIN_MS = 25 * 60_000;
+const IDLE_MAX_MS = 45 * 60_000;
 
 export function formatLocalCalendarDay(date = new Date()): string {
   const y = date.getFullYear();
@@ -171,17 +172,38 @@ export function formatLocalCalendarDay(date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-function hasSpokenEasterEggToday(nowMs = Date.now()): boolean {
-  const today = formatLocalCalendarDay(new Date(nowMs));
+function parseCalendarDayToUtcDayNumber(ymd: string | null | undefined): number | null {
+  if (!ymd) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (!Number.isFinite(y) || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+}
+
+function isWithinEasterEggCooldown(storedYmd: string | null | undefined, todayDayNum: number): boolean {
+  const storedDayNum = parseCalendarDayToUtcDayNumber(storedYmd);
+  if (storedDayNum === null) return false;
+  const elapsedDays = todayDayNum - storedDayNum;
+  return elapsedDays >= 0 && elapsedDays < EASTER_EGG_COOLDOWN_DAYS;
+}
+
+function hasSpokenEasterEggRecently(nowMs = Date.now()): boolean {
+  const nowDate = new Date(nowMs);
+  const todayDayNum = Math.floor(
+    Date.UTC(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()) / 86_400_000
+  );
   try {
     const local = localStorage.getItem(EASTER_EGG_DAY_STORAGE_KEY);
-    if (local === today) return true;
+    if (isWithinEasterEggCooldown(local, todayDayNum)) return true;
   } catch {
     // ignore storage errors
   }
   try {
     const nativeVal = getAndroidBridge()?.getStringPref?.(EASTER_EGG_DAY_STORAGE_KEY);
-    if (nativeVal === today) return true;
+    if (isWithinEasterEggCooldown(nativeVal, todayDayNum)) return true;
   } catch {
     // ignore bridge errors
   }
@@ -2247,7 +2269,7 @@ export class Announcer {
       !this.store.raceArmed ||
       !this.supported ||
       this.quipSpokenInCurrentLull ||
-      hasSpokenEasterEggToday()
+      hasSpokenEasterEggRecently()
     ) {
       return;
     }
@@ -2264,7 +2286,7 @@ export class Announcer {
       !this.store.raceArmed ||
       !this.supported ||
       this.quipSpokenInCurrentLull ||
-      hasSpokenEasterEggToday()
+      hasSpokenEasterEggRecently()
     ) {
       return;
     }

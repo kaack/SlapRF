@@ -519,7 +519,7 @@ ui_general:
   speak_pilot_name_and_lap_time_during: "Anuncia el nombre del piloto y el tiempo de vuelta durante mangas de Clasificación y Clasificatoria abierta (activado por defecto; también se puede alternar junto al reloj de Control de carrera)."
   race_heat_lap_callouts: "Anuncios de vuelta en mangas de carrera"
   idle_track_easter_eggs: "Comentarios de pista inactiva"
-  speak_at_most_one_quiet_track_joke: "Dice como máximo una frase humorística al día tras una pausa prolongada sin pases por portal. Desactívalo para anunciar únicamente eventos de cronometraje y carrera."
+  speak_at_most_one_quiet_track_joke: "Dice como máximo una frase humorística por semana tras una pausa prolongada sin pases por portal. Desactívalo para anunciar únicamente eventos de cronometraje y carrera."
   keep_screen_awake: "Mantener pantalla encendida"
   prevents_your_phone_tablet_or_laptop_from: "Evita que tu teléfono, tableta o portátil atenúe la pantalla o se bloquee automáticamente mientras SlapRF está abierto en mesa."
   text_to_speech: "Texto a voz"
