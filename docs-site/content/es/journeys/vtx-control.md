@@ -1,6 +1,7 @@
 ---
 title: Control VTX en carrera
 weight: 9
+audience: [race_directors]
 ---
 
 El control VTX en carrera está diseñado para eventos organizados donde el director de carrera quiere asegurar que cada piloto esté en el canal de video y potencia VTX asignados antes de iniciar una manga.

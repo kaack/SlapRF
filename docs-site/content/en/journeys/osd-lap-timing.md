@@ -3,6 +3,7 @@ title: OSD Lap Timing
 weight: 8
 aliases:
   - /journeys/elrs-backpack-osd/
+audience: [pilots, practice_directors, race_directors]
 ---
 
 SlapRF sends live lap times and race countdowns from your timer to your goggles OSD over ExpressLRS Backpack.

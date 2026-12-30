@@ -2,6 +2,7 @@
 title: Gestion des tours, passages et coupures
 linkTitle: Gestion des tours et coupures
 weight: 5
+audience: [pilots, practice_directors, race_directors]
 ---
 
 SlapRF conserve les passages bruts de porte comme source de vérité et calcule les tours dynamiquement. Chaque modification de passage, tour annulé ou coupure d'arrêt au stand recalcule immédiatement les partiels et le classement sans effacer la télémétrie RSSI enregistrée.

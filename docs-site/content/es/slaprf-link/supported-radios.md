@@ -1,6 +1,7 @@
 ---
 title: Radios compatibles
 weight: 5
+audience: [pilots, race_directors, practice_directors]
 ---
 
 SlapRF Link funciona en radios EdgeTX con ExpressLRS integrado y chip ELRS Backpack. Incluye una interfaz táctil para radios recientes con pantallas grandes a color y una interfaz compacta controlada por rueda de desplazamiento para radios monocromáticas con pantalla suficiente, como la RadioMaster Boxer.

@@ -1,6 +1,7 @@
 ---
 title: Pilot Identity & Pairing
 weight: 3
+audience: [pilots, race_directors, practice_directors]
 ---
 
 SlapRF identifies pilots across **Goggles Link**, **Radio Link**, and **Mobile Link** using a single **ExpressLRS binding phrase**.

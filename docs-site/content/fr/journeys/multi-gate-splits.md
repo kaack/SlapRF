@@ -2,6 +2,7 @@
 title: Partiels multi-portes par secteur
 linkTitle: Partiels multi-portes
 weight: 2
+audience: [practice_directors, race_directors]
 ---
 
 Une seule porte mesure le temps total au tour. En ajoutant des timers Spoke sans fil le long du tracé, chaque tour est découpé en partiels par secteur pour identifier précisément où vous gagnez ou perdez du temps.

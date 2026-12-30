@@ -1,6 +1,7 @@
 ---
 title: Signing In with Authentication
 weight: 4
+audience: [pilots]
 ---
 
 At managed races where the Race Director enables **Authentication**, your **ExpressLRS binding phrase** acts as your pilot login on both **Radio Link** and **Mobile Link**. Self-service profile picking is turned off so nobody else can claim your callsign.

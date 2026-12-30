@@ -1,6 +1,7 @@
 ---
 title: Cómo usar Mobile Link
 weight: 13
+audience: [pilots]
 ---
 
 Escanea el código QR del director de carrera en el Wi-Fi de la pista para abrir Mobile Link en el navegador de tu teléfono, iniciar sesión en tu perfil de piloto y seguir tus prácticas o mangas de carrera desde la línea de vuelo.

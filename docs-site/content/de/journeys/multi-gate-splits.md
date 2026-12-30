@@ -2,6 +2,7 @@
 title: Multi-Gate-Sektorzeiten
 linkTitle: Multi-Gate-Splits
 weight: 2
+audience: [practice_directors, race_directors]
 ---
 
 Ein einzelnes Gate misst die gesamte Rundenzeit. Mit zusätzlichen drahtlosen Spoke-Timern entlang der Strecke teilst du jede Runde in Sektorzeiten auf und siehst genau, in welchem Abschnitt du Zeit gewinnst oder verlierst.

@@ -1,6 +1,7 @@
 ---
 title: Ajustes y Pilot Link
 weight: 2
+audience: [race_directors, practice_directors]
 ---
 
 SlapRF Link ofrece a los pilotos tres formas de mantenerse conectados con la mesa de cronometraje desde la línea de vuelo:

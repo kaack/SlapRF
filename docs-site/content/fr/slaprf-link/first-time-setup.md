@@ -1,6 +1,7 @@
 ---
 title: Première configuration
 weight: 7
+audience: [pilots]
 ---
 
 Connectez votre radio EdgeTX, votre téléphone ou votre tablette au Wi-Fi de la piste, associez votre phrase d'appairage ExpressLRS et rejoignez l'entraînement ou la course active.

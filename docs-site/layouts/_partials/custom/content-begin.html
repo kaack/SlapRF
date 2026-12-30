@@ -1,0 +1,30 @@
+{{- with .Params.audience -}}
+  {{- $items := . -}}
+  {{- if not (reflect.IsSlice $items) -}}
+    {{- $items = slice $items -}}
+  {{- end -}}
+  {{- if gt (len $items) 0 -}}
+    <div class="doc-audience-bar not-prose" role="note" aria-label="{{ (T "audienceFor") | default "For" }}">
+      <span class="doc-audience-prefix">{{ (T "audienceFor") | default "For" }}</span>
+      <div class="doc-audience-pills">
+        {{- range $items -}}
+          {{- $key := printf "audience_%s" . -}}
+          {{- $fallback := . -}}
+          {{- if eq . "pilots" -}}{{- $fallback = "Pilots" -}}{{- end -}}
+          {{- if eq . "race_directors" -}}{{- $fallback = "Race Directors" -}}{{- end -}}
+          {{- if eq . "practice_directors" -}}{{- $fallback = "Practice Directors" -}}{{- end -}}
+          <span class="doc-audience-pill" data-audience="{{ . }}">
+            {{- if eq . "pilots" -}}
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            {{- else if eq . "race_directors" -}}
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+            {{- else if eq . "practice_directors" -}}
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M10 2h4"/></svg>
+            {{- end -}}
+            <span>{{ (T $key) | default $fallback }}</span>
+          </span>
+        {{- end -}}
+      </div>
+    </div>
+  {{- end -}}
+{{- end -}}

@@ -2,6 +2,7 @@
 title: Parciales de sector con múltiples portales
 linkTitle: Parciales multi-portal
 weight: 2
+audience: [practice_directors, race_directors]
 ---
 
 Un solo portal mide el tiempo total por vuelta. Añadir timers Spoke inalámbricos a lo largo de la pista divide cada vuelta en parciales de sector para ver con exactitud dónde ganas o pierdes tiempo.

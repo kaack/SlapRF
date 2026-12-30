@@ -2,6 +2,7 @@
 title: Runden, Durchflüge & Pausen verwalten
 linkTitle: Runden & Pausen verwalten
 weight: 5
+audience: [pilots, practice_directors, race_directors]
 ---
 
 SlapRF speichert rohe Gate-Durchflüge als Datenbasis und berechnet alle Runden dynamisch. Jede Korrektur eines Durchflugs, jede gestrichene Runde und jede Akkuwechsel-Pause aktualisiert Sektorzeiten und Ranglisten sofort, während die aufgezeichnete RSSI-Telemetrie vollständig erhalten bleibt.

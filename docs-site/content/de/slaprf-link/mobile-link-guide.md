@@ -1,6 +1,7 @@
 ---
 title: Mobile Link verwenden
 weight: 13
+audience: [pilots]
 ---
 
 Scanne im Strecken-WLAN den QR-Code des Rennleiters, um Mobile Link im Handy-Browser zu öffnen, dich in deinem Pilotenprofil anzumelden und Trainings oder Rennläufe von der Startlinie aus zu verfolgen.

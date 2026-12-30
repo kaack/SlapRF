@@ -1,6 +1,7 @@
 ---
 title: Se connecter avec l'authentification
 weight: 4
+audience: [pilots]
 ---
 
 Lors des courses encadrées où le directeur de course active **Authentification**, votre **phrase d'appairage ExpressLRS** vous sert d'identifiant pilote sur **Radio Link** comme sur **Mobile Link**. La sélection de profil en libre-service est désactivée afin que personne d'autre ne puisse prendre votre pseudo.

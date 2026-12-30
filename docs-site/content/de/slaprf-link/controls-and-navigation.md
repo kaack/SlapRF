@@ -3,6 +3,7 @@ title: "Steuerung & Navigation"
 linkTitle: "Steuerung & Navigation"
 description: "Bediene die SlapRF-Link-Lua-App einhändig per Scrollrad, RTN-Taste oder Farb-Touchscreen mit zweistufiger Listennavigation."
 weight: 8
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Du kannst jeden Bildschirm der Lua-App **SlapRF Link** einhändig mit dem **Scrollrad** und der Taste `RTN` deiner Fernsteuerung bedienen. Auf Fernsteuerungen mit Farb-Touchscreen kannst du Schaltflächen und Zeilen auch direkt antippen.

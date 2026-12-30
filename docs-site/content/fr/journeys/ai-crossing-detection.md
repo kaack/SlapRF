@@ -2,6 +2,7 @@
 title: Détection de passage par IA et entraînement
 linkTitle: Détection IA et entraînement
 weight: 3
+audience: [practice_directors, race_directors]
 ---
 
 SlapRF propose deux modes de détection de passage de porte : un détecteur **IA** et un détecteur **DSP** classique à seuils. Les timers de porte diffusent les mesures brutes du signal `5.8 GHz`, tandis que le détecteur s'exécute dans SlapRF App sur votre téléphone, tablette ou ordinateur. Vous pouvez basculer entre IA et DSP à tout moment depuis l'onglet **Piste**.

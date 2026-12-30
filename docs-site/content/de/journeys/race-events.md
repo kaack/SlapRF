@@ -1,6 +1,7 @@
 ---
 title: Rennevent durchführen
 weight: 4
+audience: [race_directors]
 ---
 
 SlapRF bietet eine vollständige Rennsteuerung für Clubrennen, Qualifikationen, K.-o.-Turnierbäume und offizielle MultiGP-Chapter-Events.

@@ -2,6 +2,7 @@
 title: Drittanbieter-Timer (FPVGate, RotorHazard & LapRF)
 linkTitle: Drittanbieter-Timer
 weight: 6
+audience: [practice_directors, race_directors]
 ---
 
 Verbinde die SlapRF App per WLAN, Ethernet oder USB mit FPVGate-, RotorHazard- oder ImmersionRC LapRF 8-Way-Timern, während die vorhandene Firmware auf deinem Timer unverändert bleibt.

@@ -1,6 +1,7 @@
 ---
 title: Running Events as a Director
 weight: 10
+audience: [race_directors, practice_directors]
 ---
 
 Race and practice directors can run an entire session from the flight line while still flying their own packs and heats on the same radio.

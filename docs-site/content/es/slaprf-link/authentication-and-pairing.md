@@ -1,6 +1,7 @@
 ---
 title: Identidad y vinculación de pilotos
 weight: 3
+audience: [pilots, race_directors, practice_directors]
 ---
 
 SlapRF identifica a los pilotos en **Goggles Link**, **Radio Link** y **Mobile Link** mediante una sola **frase de vinculación ExpressLRS**.

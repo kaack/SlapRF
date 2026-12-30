@@ -1,6 +1,7 @@
 ---
 title: Authentifizierung aktivieren
 weight: 10
+audience: [race_directors, practice_directors]
 ---
 
 Aktiviere die **Authentifizierung**, wenn du die Rennleiter-Steuerung mit einem Admin-Login schützen und die Pilotenanmeldung auf die von dir verwaltete Teilnehmerliste beschränken möchtest.

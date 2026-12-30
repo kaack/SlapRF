@@ -4,6 +4,7 @@ linkTitle: Third-Party Timers
 weight: 6
 aliases:
   - /journeys/external-timers/
+audience: [practice_directors, race_directors]
 ---
 
 Connect the SlapRF App to FPVGate, RotorHazard, or ImmersionRC LapRF 8-Way timers over Wi-Fi, Ethernet, or USB without changing your existing timer firmware.

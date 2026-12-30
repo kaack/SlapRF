@@ -1,6 +1,7 @@
 ---
 title: Übersicht
 weight: 1
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Bei den meisten Trainings und Clubrennen fliegen Piloten einen Akku, ziehen die Brille ab und laufen zum Laptop am Zeitnahmetisch, nur um ihre Rundenzeiten zu prüfen, den nächsten Lauf nachzusehen oder die nächste Runde zu starten.

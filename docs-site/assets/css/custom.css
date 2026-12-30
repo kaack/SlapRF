@@ -1665,10 +1665,57 @@ html[data-doc-link-device="mobile"] [data-link-device-only]:not([data-link-devic
 }
 
 .content > div:first-child + p + .doc-board-selector + h2,
-.content > h1 + p + .doc-board-selector + h2 {
+.content > div:first-child + .doc-audience-bar + p + .doc-board-selector + h2,
+.content > h1 + p + .doc-board-selector + h2,
+.content > h1 + .doc-audience-bar + p + .doc-board-selector + h2 {
   margin-top: 0.25rem !important;
   padding-top: 0 !important;
   border-top: none !important;
+}
+
+/* Page-top audience pills rendered via layouts/_partials/custom/content-begin.html */
+.doc-audience-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.5rem;
+  margin: -0.25rem 0 1.15rem;
+}
+
+.doc-audience-prefix {
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--doc-text-muted);
+  margin-right: 0.1rem;
+}
+
+.doc-audience-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.doc-audience-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 25px;
+  padding: 0 0.62rem;
+  border-radius: 999px;
+  background-color: var(--doc-surface);
+  border: 1px solid var(--doc-border-strong);
+  color: var(--doc-text-strong);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.doc-audience-pill svg {
+  flex-shrink: 0;
+  color: var(--doc-accent);
 }
 
 /* =========================================================

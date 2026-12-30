@@ -1,6 +1,7 @@
 ---
 title: Resumen
 weight: 1
+audience: [pilots, race_directors, practice_directors]
 ---
 
 En la mayoría de las prácticas y carreras de club, los pilotos vuelan una tanda, se quitan las gafas y caminan hasta la computadora de la mesa de cronometraje solo para revisar sus tiempos de vuelta, ver qué manga sigue o pulsar Iniciar en la siguiente ronda.

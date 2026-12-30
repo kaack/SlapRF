@@ -3,6 +3,7 @@ title: Portal web del Backpack
 weight: 9
 aliases:
   - /es/slaprf-link/web-portal-and-security/
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Después de flashear tu radio con SlapRF Link, el firmware del Backpack ejecuta un portal web integrado para gestionar redes Wi-Fi guardadas, ajustes del servidor SlapRF y actualizaciones inalámbricas de firmware desde un teléfono u ordenador.

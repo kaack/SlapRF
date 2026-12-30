@@ -1,6 +1,7 @@
 ---
 title: Ersteinrichtung
 weight: 7
+audience: [pilots]
 ---
 
 Verbinde deine EdgeTX-Fernsteuerung oder dein Handy bzw. Tablet mit dem Strecken-WLAN, verknüpfe deine ExpressLRS-Bindephrase und tritt dem aktiven Training oder Rennen bei.

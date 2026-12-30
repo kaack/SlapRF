@@ -2,6 +2,7 @@
 title: Gestión de vueltas, cruces y pausas
 linkTitle: Gestión de vueltas y pausas
 weight: 5
+audience: [pilots, practice_directors, race_directors]
 ---
 
 SlapRF guarda los cruces de portal sin procesar como fuente de verdad y calcula las vueltas de forma dinámica. Cada edición de cruce, vuelta anulada o pausa de cambio de batería recalcula al instante los parciales y la clasificación sin borrar la telemetría RSSI grabada.

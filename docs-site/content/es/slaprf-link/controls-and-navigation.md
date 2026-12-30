@@ -1,6 +1,7 @@
 ---
 title: Controles y navegación
 weight: 8
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Puedes manejar todas las pantallas de la app Lua **SlapRF Link** con una sola mano mediante la **rueda de desplazamiento** de tu radio y el botón `RTN`. En radios con pantalla táctil a color, también puedes tocar directamente cualquier botón o fila.

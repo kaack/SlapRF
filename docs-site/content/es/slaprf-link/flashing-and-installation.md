@@ -1,6 +1,7 @@
 ---
 title: Flasheo e instalación
 weight: 6
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Instala SlapRF Link en dos pasos: flashea el firmware de radio de SlapRF Link en los chips integrados **ExpressLRS TX** y **ELRS Backpack** de tu radio por USB, y copia la app Lua en la tarjeta SD de la radio. Ambos pasos se ejecutan directamente desde tu navegador a continuación.

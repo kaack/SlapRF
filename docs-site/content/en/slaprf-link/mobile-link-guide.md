@@ -1,6 +1,7 @@
 ---
 title: Using Mobile Link
 weight: 13
+audience: [pilots]
 ---
 
 Scan the Race Director's QR code on track Wi-Fi to open Mobile Link in your phone browser, sign in to your pilot profile, and follow practice or race heats from the flight line.

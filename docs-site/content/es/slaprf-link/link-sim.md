@@ -1,6 +1,7 @@
 ---
 title: SlapRF Link Sim
 weight: 14
+audience: [pilots, race_directors, practice_directors]
 ---
 
 **SlapRF Link Sim** ejecuta la app Lua SlapRF Link y Mobile Link directo en tu navegador. Úsalo para probar los flujos de piloto y director antes de flashear una radio, capacitar a directores de carrera o ensayar una carrera en vivo con varios pilotos a la vez.

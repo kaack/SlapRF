@@ -1,6 +1,7 @@
 ---
 title: Organizar una carrera
 weight: 4
+audience: [race_directors]
 ---
 
 SlapRF incluye un espacio completo de control de carrera para eventos de club, clasificatorias, brackets eliminatorios y carreras oficiales de capítulos MultiGP.

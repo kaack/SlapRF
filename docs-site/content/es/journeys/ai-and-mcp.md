@@ -2,6 +2,7 @@
 title: Asistente IA y servidor MCP
 linkTitle: Asistente IA y MCP
 weight: 7
+audience: [practice_directors, race_directors]
 ---
 
 SlapRF incluye un **Asistente IA** integrado por voz y chat en escritorio y dispositivos móviles. Habla o escribe para gestionar pilotos, canales, sesiones de práctica, brackets de carrera, timers y pantallas sin usar las manos.

@@ -2,6 +2,7 @@
 title: Timers tiers (FPVGate, RotorHazard et LapRF)
 linkTitle: Timers tiers
 weight: 6
+audience: [practice_directors, race_directors]
 ---
 
 Connectez SlapRF App à des timers FPVGate, RotorHazard ou ImmersionRC LapRF 8-Way en Wi-Fi, Ethernet ou USB en conservant le firmware actuel de votre timer.

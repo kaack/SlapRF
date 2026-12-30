@@ -1,6 +1,7 @@
 ---
 title: Identité et appairage des pilotes
 weight: 3
+audience: [pilots, race_directors, practice_directors]
 ---
 
 SlapRF identifie chaque pilote sur **Goggles Link**, **Radio Link** et **Mobile Link** à l'aide d'une seule **phrase d'appairage ExpressLRS**.

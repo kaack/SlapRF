@@ -1,6 +1,7 @@
 ---
 title: First-Time Setup
 weight: 7
+audience: [pilots]
 ---
 
 Connect your EdgeTX radio or your phone or tablet to track Wi-Fi, link your ExpressLRS binding phrase, and join the active practice or race.

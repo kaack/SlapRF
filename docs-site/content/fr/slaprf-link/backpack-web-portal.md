@@ -5,6 +5,7 @@ description: Gérez les réseaux Wi-Fi enregistrés, les réglages du serveur Sl
 weight: 9
 aliases:
   - /fr/slaprf-link/web-portal-and-security/
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Une fois votre radio flashée avec SlapRF Link, le firmware du Backpack héberge un portail web intégré pour gérer les réseaux Wi-Fi enregistrés, les réglages du serveur SlapRF et les mises à jour sans fil du firmware depuis un téléphone ou un ordinateur.

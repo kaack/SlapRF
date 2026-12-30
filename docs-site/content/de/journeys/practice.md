@@ -1,6 +1,7 @@
 ---
 title: Einzel- & Clubtraining
 weight: 1
+audience: [pilots, practice_directors]
 ---
 
 Richte eine Trainingssession mit einem Gate ein, fliege sofort mit dem integrierten KI-Detektor oder klassischen DSP-Schwellen los und lass dir Rundenzeiten per Sprachansage vorlesen.

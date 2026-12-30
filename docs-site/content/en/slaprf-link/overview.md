@@ -1,6 +1,7 @@
 ---
 title: Overview
 weight: 1
+audience: [pilots, race_directors, practice_directors]
 ---
 
 At most practice sessions and club races, pilots fly a pack, pull off their goggles, and walk over to a laptop on the timing table just to check their lap times, find out which heat is up next, or press Start on the next round.

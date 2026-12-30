@@ -2,6 +2,7 @@
 title: AI Assistant & MCP Server
 linkTitle: AI Assistant & MCP
 weight: 7
+audience: [practice_directors, race_directors]
 ---
 
 SlapRF includes a built-in voice and chat **AI Assistant** on both desktop and mobile. Talk or type to manage pilots, channels, practice sessions, race brackets, timers, and screens hands-free.

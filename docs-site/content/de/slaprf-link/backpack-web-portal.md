@@ -5,6 +5,7 @@ description: "Verwalte gespeicherte WLAN-Netzwerke, SlapRF-Servereinstellungen u
 weight: 9
 aliases:
   - /de/slaprf-link/web-portal-and-security/
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Nachdem du deine Fernsteuerung mit SlapRF Link geflasht hast, stellt die Backpack-Firmware ein integriertes Webportal bereit. Darüber verwaltest du gespeicherte WLAN-Netzwerke, SlapRF-Servereinstellungen und kabellose Firmware-Updates per Smartphone oder Computer.

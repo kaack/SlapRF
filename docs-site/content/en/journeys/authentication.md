@@ -1,6 +1,7 @@
 ---
 title: Enabling Authentication
 weight: 10
+audience: [race_directors, practice_directors]
 ---
 
 Enable **Authentication** when you want to protect Race Director controls with an admin login and lock pilot sign-in to the roster you manage.

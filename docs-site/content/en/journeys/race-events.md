@@ -1,6 +1,7 @@
 ---
 title: Running a Race Event
 weight: 4
+audience: [race_directors]
 ---
 
 SlapRF includes a full race control workspace for club races, qualifiers, elimination brackets, and MultiGP chapter events.

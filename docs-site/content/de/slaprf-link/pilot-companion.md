@@ -1,6 +1,7 @@
 ---
 title: Mobile Link Übersicht
 weight: 12
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Mit **Mobile Link** kann jeder Pilot auf Android oder iOS direkt im Handy-Browser einchecken, einen Videokanal wählen, Läufen beitreten und gesprochene Rundenzeiten hören. Es muss nichts installiert werden.

@@ -1,6 +1,7 @@
 ---
 title: Mobile Link Overview
 weight: 12
+audience: [pilots, race_directors, practice_directors]
 ---
 
 **Mobile Link** lets any pilot on Android or iOS check in, pick a video channel, join heats, and hear spoken lap times straight from their phone browser. There is nothing to install.

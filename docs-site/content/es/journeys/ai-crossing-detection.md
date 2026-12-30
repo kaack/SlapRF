@@ -2,6 +2,7 @@
 title: Detección de cruces y entrenamiento IA
 linkTitle: Detección y entrenamiento IA
 weight: 3
+audience: [practice_directors, race_directors]
 ---
 
 SlapRF ofrece dos modos de detección de cruce de portal: un detector **IA** y un detector tradicional de umbrales **DSP**. Los timers de portal transmiten lecturas de señal de `5.8 GHz` sin procesar, mientras que el detector se ejecuta en la aplicación SlapRF en tu teléfono, tablet u ordenador. Puedes cambiar entre IA y DSP en cualquier momento desde la pestaña **Pista**.

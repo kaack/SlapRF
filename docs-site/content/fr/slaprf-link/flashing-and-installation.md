@@ -3,6 +3,7 @@ title: Flash et installation
 linkTitle: Flash et installation
 description: Flashez les puces intégrées ExpressLRS TX et ELRS Backpack de votre radio et installez l'app Lua depuis votre navigateur.
 weight: 6
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Installez SlapRF Link en deux étapes : flashez le firmware radio SlapRF Link sur les puces intégrées **ExpressLRS TX** et **ELRS Backpack** de votre radio en USB, puis copiez l'app Lua sur la carte SD de la radio. Les deux étapes s'effectuent directement depuis votre navigateur ci-dessous.

@@ -1,6 +1,7 @@
 ---
 title: VTX-Steuerung im Rennen
 weight: 9
+audience: [race_directors]
 ---
 
 Die VTX-Steuerung im Rennen ist für organisierte Wettbewerbe gedacht, bei denen die Rennleitung vor dem Start eines Laufs sicherstellen möchte, dass jeder Pilot auf dem zugewiesenen Videokanal und der richtigen VTX-Sendeleistung funkt.

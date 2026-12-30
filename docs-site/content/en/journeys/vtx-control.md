@@ -1,6 +1,7 @@
 ---
 title: Race VTX Control
 weight: 9
+audience: [race_directors]
 ---
 
 Race VTX Control is designed for organized races where the race director wants to make sure every pilot is on the right video channel and VTX power before starting a heat.

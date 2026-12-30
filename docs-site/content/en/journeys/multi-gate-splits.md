@@ -2,6 +2,7 @@
 title: Multi-Gate Section Splits
 linkTitle: Multi-Gate Splits
 weight: 2
+audience: [practice_directors, race_directors]
 ---
 
 A single gate measures total lap time. Adding wireless Spoke timers around the track breaks each lap into section splits so you can see exactly where you gain or lose time.

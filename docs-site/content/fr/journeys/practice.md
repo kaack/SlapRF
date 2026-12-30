@@ -1,6 +1,7 @@
 ---
 title: Entraînement solo et en club
 weight: 1
+audience: [pilots, practice_directors]
 ---
 
 Configurez une session d'entraînement à une porte, volez immédiatement avec le détecteur IA intégré ou les seuils DSP classiques, et écoutez les annonces vocales de vos tours.

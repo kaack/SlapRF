@@ -1,6 +1,7 @@
 ---
 title: Rundenzeiten im OSD
 weight: 8
+audience: [pilots, practice_directors, race_directors]
 ---
 
 SlapRF überträgt Live-Rundenzeiten und Start-Countdowns direkt vom Timer über ExpressLRS Backpack in das OSD deiner FPV-Brille.

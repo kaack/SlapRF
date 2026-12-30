@@ -1,6 +1,7 @@
 ---
 title: Pilotenidentität & Kopplung
 weight: 3
+audience: [pilots, race_directors, practice_directors]
 ---
 
 SlapRF erkennt Piloten über **Goggles Link**, **Radio Link** und **Mobile Link** hinweg anhand einer einzigen **ExpressLRS-Bindephrase**.

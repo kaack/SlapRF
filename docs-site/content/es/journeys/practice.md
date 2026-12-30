@@ -1,6 +1,7 @@
 ---
 title: Práctica individual y de club
 weight: 1
+audience: [pilots, practice_directors]
 ---
 
 Configura una sesión de práctica con un solo portal, vuela al instante con el detector IA integrado o con umbrales DSP tradicionales y escucha anuncios de vuelta por voz.

@@ -1,6 +1,7 @@
 ---
 title: Resumen de Mobile Link
 weight: 12
+audience: [pilots, race_directors, practice_directors]
 ---
 
 **Mobile Link** permite que cualquier piloto con Android o iOS se registre, elija un canal de video, se una a mangas y escuche sus tiempos de vuelta directo desde el navegador de su teléfono. No requiere instalar nada.

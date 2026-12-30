@@ -1,6 +1,7 @@
 ---
 title: Présentation
 weight: 1
+audience: [pilots, race_directors, practice_directors]
 ---
 
 Lors de la plupart des entraînements et des courses de club, les pilotes volent un pack, retirent leurs lunettes et marchent jusqu'au PC portable de la table de chronométrage juste pour vérifier leurs temps au tour, voir quelle manche passe ensuite ou lancer la manche suivante.

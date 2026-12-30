@@ -2,6 +2,7 @@
 title: KI-Assistent & MCP-Server
 linkTitle: KI-Assistent & MCP
 weight: 7
+audience: [practice_directors, race_directors]
 ---
 
 SlapRF enthält auf Desktop und Mobilgeräten einen integrierten **KI-Assistenten** für Sprache und Chat. Verwalte Piloten, Kanäle, Trainingssessions, Turnierbäume, Timer und Ansichten freihändig per Sprache oder Text.

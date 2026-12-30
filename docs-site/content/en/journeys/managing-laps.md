@@ -2,6 +2,7 @@
 title: Managing Laps, Crossings & Breaks
 linkTitle: Managing Laps & Breaks
 weight: 5
+audience: [pilots, practice_directors, race_directors]
 ---
 
 SlapRF stores raw gate crossings as the source of truth and computes laps dynamically. Every crossing edit, scratched lap, or pit-stop break recalculates split times and standings immediately without erasing recorded RSSI telemetry.

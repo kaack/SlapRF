@@ -3,6 +3,7 @@ title: Tiempos de vuelta en OSD
 weight: 8
 aliases:
   - /es/journeys/elrs-backpack-osd/
+audience: [pilots, practice_directors, race_directors]
 ---
 
 SlapRF envía tiempos de vuelta en vivo y cuentas atrás de carrera desde tu timer al OSD de tus gafas mediante ExpressLRS Backpack.

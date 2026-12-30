@@ -2,6 +2,7 @@
 title: KI-Durchflugerkennung & Training
 linkTitle: KI-Erkennung & Training
 weight: 3
+audience: [practice_directors, race_directors]
 ---
 
 SlapRF unterstützt zwei Modi zur Durchflugerkennung am Gate: einen **KI**-Detektor und einen klassischen **DSP**-Schwellendetektor. Die Gate-Timer übertragen rohe `5.8 GHz`-Signalmesswerte, während der Detektor direkt in der SlapRF App auf deinem Smartphone, Tablet oder Computer läuft. Im Tab **Strecke** kannst du jederzeit zwischen KI und DSP wechseln.

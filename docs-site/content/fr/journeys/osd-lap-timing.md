@@ -1,6 +1,7 @@
 ---
 title: Chronométrage des tours sur OSD
 weight: 8
+audience: [pilots, practice_directors, race_directors]
 ---
 
 SlapRF envoie en direct les temps au tour et le compte à rebours de départ depuis votre timer vers l'OSD de vos lunettes via ExpressLRS Backpack.

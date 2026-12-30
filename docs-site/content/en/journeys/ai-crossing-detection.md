@@ -2,6 +2,7 @@
 title: AI Crossing Detection & Training
 linkTitle: AI Detection & Training
 weight: 3
+audience: [practice_directors, race_directors]
 ---
 
 SlapRF supports two gate crossing detection modes: an **AI** detector and a traditional **DSP** threshold detector. Gate timers stream raw `5.8 GHz` signal readings, while the detector runs inside the SlapRF app on your phone, tablet, or computer. You can switch between AI and DSP at any time from the **Track** tab.

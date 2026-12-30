@@ -1,6 +1,7 @@
 ---
 title: Iniciar sesión con autenticación
 weight: 4
+audience: [pilots]
 ---
 
 En carreras gestionadas donde el director de carrera activa **Autenticación**, tu **frase de vinculación ExpressLRS** funciona como tu acceso de piloto tanto en **Radio Link** como en **Mobile Link**. La selección libre de perfiles queda desactivada para que nadie más pueda reclamar tu indicativo.

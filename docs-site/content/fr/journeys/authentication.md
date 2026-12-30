@@ -1,6 +1,7 @@
 ---
 title: Activer l'authentification
 weight: 10
+audience: [race_directors, practice_directors]
 ---
 
 Activez **Authentification** lorsque vous souhaitez protéger les commandes du directeur de course par un compte administrateur et restreindre la connexion des pilotes à la liste que vous gérez.

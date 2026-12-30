@@ -1,6 +1,7 @@
 ---
 title: Contrôle VTX en course
 weight: 9
+audience: [race_directors]
 ---
 
 Le contrôle VTX en course est conçu pour les compétitions organisées où le directeur de course veut s'assurer que chaque pilote est réglé sur le bon canal vidéo et la bonne puissance VTX avant le départ d'une manche.

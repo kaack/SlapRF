@@ -1,6 +1,7 @@
 ---
 title: Interruptores de radio del director
 weight: 11
+audience: [race_directors]
 ---
 
 Asigna interruptores físicos o interruptores lógicos de EdgeTX en tu radio para iniciar, cancelar, finalizar o detener de emergencia una manga de carrera sin soltar los sticks.

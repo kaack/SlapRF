@@ -1,6 +1,7 @@
 ---
 title: Mit Authentifizierung anmelden
 weight: 4
+audience: [pilots]
 ---
 
 Bei geleiteten Rennen mit aktivierter **Authentifizierung** dient deine **ExpressLRS-Bindephrase** sowohl in **Radio Link** als auch in **Mobile Link** als dein Piloten-Login. Die eigenständige Profilauswahl ist deaktiviert, damit niemand anderes dein Callsign übernehmen kann.

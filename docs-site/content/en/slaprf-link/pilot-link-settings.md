@@ -1,6 +1,7 @@
 ---
 title: Settings & Pilot Link
 weight: 2
+audience: [race_directors, practice_directors]
 ---
 
 SlapRF Link gives pilots three ways to stay connected to the timing table from the flight line:

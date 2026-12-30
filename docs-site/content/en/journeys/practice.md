@@ -1,6 +1,7 @@
 ---
 title: Solo & Club Practice
 weight: 1
+audience: [pilots, practice_directors]
 ---
 
 Set up a single-gate practice session, fly right away with the built-in AI detector or traditional DSP thresholds, and hear spoken lap callouts.

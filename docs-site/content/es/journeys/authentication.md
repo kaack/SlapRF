@@ -1,6 +1,7 @@
 ---
 title: Activar la autenticación
 weight: 10
+audience: [race_directors, practice_directors]
 ---
 
 Activa **Autenticación** cuando quieras proteger los controles del director de carrera con una cuenta de administrador y limitar el acceso de pilotos a la lista que tú gestionas.

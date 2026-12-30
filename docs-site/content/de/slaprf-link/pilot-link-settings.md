@@ -1,6 +1,7 @@
 ---
 title: Optionen & Pilot Link
 weight: 2
+audience: [race_directors, practice_directors]
 ---
 
 SlapRF Link bietet Piloten drei Wege, von der Startlinie aus mit dem Zeitnahmetisch verbunden zu bleiben:

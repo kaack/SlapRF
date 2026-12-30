@@ -1,6 +1,7 @@
 ---
 title: Organiser une course
 weight: 4
+audience: [race_directors]
 ---
 
 SlapRF intègre un espace complet de direction de course pour les courses de club, les qualifications, les tableaux à élimination et les événements de chapitre MultiGP.
