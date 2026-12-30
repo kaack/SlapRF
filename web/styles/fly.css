@@ -1345,16 +1345,22 @@ html[data-theme="light"] .fly-status-paused {
   text-align: center;
 }
 
-.fly-matrix-row.is-mine-row .fly-matrix-heat-cell {
+.fly-matrix-row.is-mine-row:not(.is-live-row):not(.is-done-row) .fly-matrix-heat-cell {
+  color: var(--my-c, var(--text));
+}
+
+.fly-matrix-row.is-live-row .fly-matrix-heat-cell {
+  background: rgba(52, 211, 153, 0.14);
   color: var(--text);
 }
 
 .fly-matrix-cell {
+  position: relative;
   min-height: 34px;
   padding: 3px 5px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text-2);
   font-family: inherit;
   font-size: 11.5px;
@@ -1366,7 +1372,28 @@ html[data-theme="light"] .fly-status-paused {
   overflow: hidden;
 }
 
-.fly-matrix-cell > span {
+.fly-matrix-row.is-live-row .fly-matrix-cell:not(.is-me):not(.is-open) {
+  background: color-mix(in srgb, var(--good) 7%, var(--surface));
+}
+
+.fly-matrix-cell.has-pilot-bar {
+  padding-left: 12px;
+  padding-right: 5px;
+}
+
+.fly-pilot-bar {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bar-c, var(--accent));
+  pointer-events: none;
+}
+
+.fly-matrix-cell > span:not(.fly-pilot-bar) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1397,9 +1424,18 @@ button.fly-matrix-cell:hover {
 .fly-matrix-cell.is-me {
   background: var(--surface-2);
   border-color: var(--border-strong);
-  box-shadow: inset 3px 0 0 var(--accent);
   color: var(--text);
   font-weight: 650;
+}
+
+.fly-matrix-row:not(.is-done-row) .fly-matrix-cell.is-me {
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 18%, var(--surface));
+  border-color: color-mix(in srgb, var(--my-c, var(--accent)) 54%, var(--border-strong));
+}
+
+html[data-theme="light"] .fly-matrix-row:not(.is-done-row) .fly-matrix-cell.is-me {
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 13%, var(--surface));
+  border-color: color-mix(in srgb, var(--my-c, var(--accent)) 48%, var(--border-strong));
 }
 
 .fly-matrix-cell.is-empty,
@@ -1456,8 +1492,20 @@ button.fly-matrix-cell:hover {
 }
 
 .fly-standings-row.is-me-row {
-  background: var(--surface-2);
-  box-shadow: inset 3px 0 0 var(--accent);
+  position: relative;
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 11%, var(--surface));
+}
+
+.fly-standings-row.is-me-row::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--my-c, var(--accent));
 }
 
 .fly-standings-row.is-elim-row {
@@ -1578,8 +1626,26 @@ button.fly-matrix-cell:hover {
 }
 
 .fly-list-row.is-me-row {
-  background: var(--surface-2);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 13%, var(--surface));
+}
+
+.fly-inline-pilot-bar {
+  width: 2.5px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bar-c, var(--accent));
+  flex-shrink: 0;
+}
+
+.fly-inline-pilot-bar.is-empty {
+  background: transparent;
+}
+
+.fly-you-pilot-badge {
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 18%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--my-c, var(--accent)) 52%, var(--border-strong));
+  color: var(--text);
+  font-weight: 600;
 }
 
 .fly-lap-compact-row {
@@ -2413,6 +2479,10 @@ html[data-theme="light"] .fly-dock-edge.is-right {
   .fly-matrix-cell,
   .fly-matrix-heat-cell {
     min-height: 28px;
+  }
+
+  .fly-pilot-bar {
+    height: 14px;
   }
 }
 

@@ -578,6 +578,7 @@ local function parseHeatDetailPage(d, q)
       if (d[base + 1] or 0) ~= 0 then
         local full = readAscii(d, base + 1, 11)
         if full ~= "" and full ~= "---" then seat.fullName = full end
+        if (d[base + 11] or 0) >= 128 then seat.colorSlot = bit32.band(d[base + 11], 0x1F) + 1 end
       elseif (d[base + 2] or 0) == 3 then
         local fLbl = readAscii(d, base + 3, 9)
         if fLbl ~= "" and fLbl ~= "---" then seat.feederLbl = fLbl end
@@ -2694,7 +2695,7 @@ local function drawColorUI(now)
             end
             local hasPilotBar = seat and (isMineCell or seat.kind == 0) and txt ~= "--"
             if hasPilotBar then
-              local barSlot = (isMineCell and me.slot and me.slot > 0) and me.slot or ch
+              local barSlot = (isMineCell and me.slot and me.slot > 0) and me.slot or (seat.colorSlot or ch)
               _P.drawPilotBar(cx + 4, ry + 5, 14, isMineCell and myCol or _P.pilotColor(barSlot))
               lcd.drawText(cx + 3 + math.floor((colW - 3) / 2), vcenter(ry, 24, FH_SML), _P.clipToPx(txt, colW - 12, SMLSIZE, false), fg + CENTER + SMLSIZE)
             else

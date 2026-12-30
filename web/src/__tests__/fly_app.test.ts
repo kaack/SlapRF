@@ -140,7 +140,7 @@ class FakeFlyClient extends FlyBffClient {
         myBand: this.band,
         myCh: this.ch,
         myCallsign: this.uidBound ? "OneEye" : "",
-        myColorHex: "#d4ff3a",
+        myColorHex: "",
         startRow: 0,
         totalEvents: 1,
         events: [],
@@ -448,9 +448,9 @@ class FakeFlyClient extends FlyBffClient {
           ackSeq: 1,
           relRow: offset & 0x1f,
           seats: [
-            { band: 1, ch: 1, isMe: true, state: "occupied", label: "OneEyeFPV" },
+            { band: 1, ch: 1, isMe: true, state: "occupied", label: "OneEyeFPV", colorIndex: 1 },
             { band: 1, ch: 3, isMe: false, state: "open", label: "" },
-            { band: 1, ch: 6, isMe: false, state: "occupied", label: "FAERRY" },
+            { band: 1, ch: 6, isMe: false, state: "occupied", label: "FAERRY", colorIndex: 4 },
             { band: 1, ch: 8, isMe: false, state: "open", label: "" },
           ],
         };
@@ -542,9 +542,9 @@ class FakeFlyClient extends FlyBffClient {
           ackSeq: 1,
           relRow: offset - 1,
           seats: [
-            { band: 1, ch: 1, isMe: true, state: "occupied", label: "OneEyeFPV" },
+            { band: 1, ch: 1, isMe: true, state: "occupied", label: "OneEyeFPV", colorIndex: 1 },
             { band: 1, ch: 3, isMe: false, state: "open", label: "" },
-            { band: 1, ch: 6, isMe: false, state: "occupied", label: "FAERRY" },
+            { band: 1, ch: 6, isMe: false, state: "occupied", label: "FAERRY", colorIndex: 4 },
             { band: 1, ch: 8, isMe: false, state: "open", label: "" },
           ],
         };
@@ -1989,6 +1989,111 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       const pbRow = histCard.querySelector<HTMLElement>("[data-testid='fly-hist-lap-6']")!;
       expect(pbRow.classList.contains("is-jump-flash")).toBe(true);
+    } finally {
+      app.destroy();
+    }
+  });
+
+  it("renders Lua pilot-color light bars on Schedule, Queue, and Heat lineup cells and colors YOU cell with own pilot color", async () => {
+    // 1) Verify 0xFC binary sub-page decodes seat colorIndex (pkt[base+11] = 0x80 | slot0) without corrupting 10-char callsigns
+    const pkt = new Uint8Array(54);
+    pkt[0] = 0x53;
+    pkt[1] = 0x19;
+    pkt[2] = 0;
+    pkt[3] = 0xfc;
+    pkt[4] = 1;
+    pkt[5] = 4;
+    // Seat 0: BigRamonFP (10 chars) + slot 4 (0x80 | 3) + isMe
+    pkt[6] = 0x80 | (1 << 4) | 8;
+    const cs0 = "BigRamonFP";
+    for (let i = 0; i < cs0.length; i++) pkt[7 + i] = cs0.charCodeAt(i);
+    pkt[17] = 0x80 | 3;
+    // Seat 1: FAERRY + slot 2 (0x80 | 1)
+    pkt[18] = (1 << 4) | 1;
+    const cs1 = "FAERRY";
+    for (let i = 0; i < cs1.length; i++) pkt[19 + i] = cs1.charCodeAt(i);
+    pkt[29] = 0x80 | 1;
+
+    const decoded = decodeRadioFrame(pkt);
+    expect(decoded.kind).toBe("race_heat_detail");
+    if (decoded.kind === "race_heat_detail") {
+      expect(decoded.seats[0].label).toBe("BigRamonFP");
+      expect(decoded.seats[0].isMe).toBe(true);
+      expect(decoded.seats[0].colorIndex).toBe(4);
+      expect(decoded.seats[1].label).toBe("FAERRY");
+      expect(decoded.seats[1].isMe).toBe(false);
+      expect(decoded.seats[1].colorIndex).toBe(2);
+    }
+
+    // 2) Verify DOM & computed styles across My Race (Heat lineup), Queue ("You" cell), and Schedule
+    const root = getTestRoot();
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
+    localStorage.setItem("slaprf.fly.last_target.v1", "rp");
+    const client = new FakeFlyClient();
+    client.opMode = "race";
+    client.uidBound = true;
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      // My Race -> Heat lineup uses pilot-color bars (#ef4444 for slot 1, #f59e0b for slot 4) and no curved box-shadow
+      const lineupCard = root.querySelector<HTMLElement>("[data-testid='fly-race-lineup-card']")!;
+      expect(lineupCard).toBeTruthy();
+      const meLineupRow = lineupCard.querySelector<HTMLElement>(".fly-list-row.is-me-row")!;
+      expect(meLineupRow.getAttribute("style")).toContain("--my-c:#ef4444");
+      expect(window.getComputedStyle(meLineupRow).boxShadow).toBe("none");
+      const lineupBars = lineupCard.querySelectorAll<HTMLElement>(
+        ".fly-inline-pilot-bar:not(.is-empty)"
+      );
+      expect(lineupBars.length).toBe(2);
+      expect(lineupBars[0].getAttribute("style")).toContain("--bar-c:#ef4444");
+      expect(lineupBars[1].getAttribute("style")).toContain("--bar-c:#f59e0b");
+
+      // Queue (Open Qualifier) -> "You" cell tinted in pilot's own color (#ef4444) + straight pilot-color bar on every occupied pilot
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-race-tab-queue']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      const queueMatrix = root.querySelector<HTMLElement>(".fly-matrix")!;
+      expect(queueMatrix.getAttribute("style")).toContain("--my-c:#ef4444");
+      const youQueueCell = root.querySelector<HTMLElement>("[data-testid='fly-seat-OQ-H2-1']")!;
+      expect(youQueueCell.textContent?.trim()).toBe("You");
+      expect(youQueueCell.classList.contains("is-me")).toBe(true);
+      expect(youQueueCell.classList.contains("has-pilot-bar")).toBe(true);
+      expect(window.getComputedStyle(youQueueCell).boxShadow).toBe("none");
+      expect(
+        youQueueCell.querySelector<HTMLElement>(".fly-pilot-bar")?.getAttribute("style")
+      ).toContain("--bar-c:#ef4444");
+
+      const openQueueCell = root.querySelector<HTMLElement>("[data-testid='fly-seat-OQ-H2-2']")!;
+      expect(openQueueCell.querySelector(".fly-pilot-bar")).toBeNull();
+
+      const oppQueueCell = root.querySelector<HTMLElement>("[data-testid='fly-seat-OQ-H2-3']")!;
+      expect(oppQueueCell.classList.contains("has-pilot-bar")).toBe(true);
+      expect(
+        oppQueueCell.querySelector<HTMLElement>(".fly-pilot-bar")?.getAttribute("style")
+      ).toContain("--bar-c:#f59e0b");
+
+      // Schedule -> pilot callsign cell ("OneEyeFPV") & opponent ("FAERRY") both render straight pilot-color light bars
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-schedule']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      const mySchedCell = root.querySelector<HTMLElement>("[data-testid='fly-seat-OQ-H2-1']")!;
+      expect(mySchedCell.textContent?.trim()).toBe("OneEyeFPV");
+      expect(mySchedCell.classList.contains("is-me")).toBe(true);
+      expect(window.getComputedStyle(mySchedCell).boxShadow).toBe("none");
+      expect(
+        mySchedCell.querySelector<HTMLElement>(".fly-pilot-bar")?.getAttribute("style")
+      ).toContain("--bar-c:#ef4444");
+      const oppSchedCell = root.querySelector<HTMLElement>("[data-testid='fly-seat-OQ-H2-3']")!;
+      expect(
+        oppSchedCell.querySelector<HTMLElement>(".fly-pilot-bar")?.getAttribute("style")
+      ).toContain("--bar-c:#f59e0b");
     } finally {
       app.destroy();
     }

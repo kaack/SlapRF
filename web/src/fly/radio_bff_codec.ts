@@ -582,6 +582,7 @@ export interface RaceHeatDetailSeat {
   isMe: boolean;
   state: "occupied" | "open" | "locked" | "tbd";
   label: string;
+  colorIndex?: number;
 }
 
 export interface RacePilotHeatDetailFrame {
@@ -730,12 +731,14 @@ function decodeHeatDetailSubPage(pkt: Uint8Array): RacePilotHeatDetailFrame {
         seats.push({ band: bc.band, ch: bc.ch, isMe: bc.bit7, state: "locked", label: "" });
       }
     } else {
+      const colorByte = pkt[base + 11] || 0;
       seats.push({
         band: bc.band,
         ch: bc.ch,
         isMe: bc.bit7,
         state: "occupied",
         label: readFixedAscii(pkt, base + 1, base + 12),
+        colorIndex: (colorByte & 0x80) !== 0 ? (colorByte & 0x1f) + 1 : undefined,
       });
     }
   }

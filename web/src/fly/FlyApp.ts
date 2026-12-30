@@ -199,15 +199,40 @@ interface QueueViewState {
   detailByRel: Record<number, RaceHeatDetailSeat[]>;
 }
 
+// Canonical 32-color SlapRF pilot palette (1-to-1 match with `internal/domain/pilot.go:basePilotPalette` & `ui_prim.lua:PILOT_PALETTE_RGB`)
 const PILOT_DOT_PALETTE = [
-  "#d4ff3a",
+  "#ef4444",
+  "#3b82f6",
+  "#10b981",
+  "#f59e0b",
+  "#a855f7",
+  "#06b6d4",
+  "#ec4899",
+  "#84cc16",
+  "#f97316",
+  "#14b8a6",
+  "#6366f1",
+  "#eab308",
+  "#fb7185",
   "#38bdf8",
-  "#34d399",
-  "#a78bfa",
-  "#fbbf24",
-  "#60a5fa",
-  "#2dd4bf",
-  "#f472b6",
+  "#c084fc",
+  "#4ade80",
+  "#f43f5e",
+  "#2563eb",
+  "#059669",
+  "#d97706",
+  "#9333ea",
+  "#0891b2",
+  "#db2777",
+  "#65a30d",
+  "#ea580c",
+  "#0d9488",
+  "#4f46e5",
+  "#ca8a04",
+  "#e11d48",
+  "#0284c7",
+  "#7c3aed",
+  "#16a34a",
 ];
 
 function pilotSlotColor(slotOrRank: number): string {
@@ -3370,7 +3395,7 @@ export class FlyApp {
       "";
     const mySlot =
       this.pracMyLaps?.mySlot || this.raceMain?.mySlot || this.unifiedStatus?.mySlot || 1;
-    const myDotColor = this.unifiedStatus?.myColorHex || pilotSlotColor(mySlot);
+    const myDotColor = this.resolveMyPilotColor();
 
     if (this.pendingSimArmTarget !== null) {
       this.simArmed = this.pendingSimArmTarget;
@@ -5457,6 +5482,42 @@ export class FlyApp {
     `;
   }
 
+  private resolveMyPilotColor(): string {
+    const mySlot =
+      this.raceMain?.mySlot ||
+      this.pracMyLaps?.mySlot ||
+      this.unifiedStatus?.mySlot ||
+      this.profileFrame?.mySlot ||
+      1;
+    return this.unifiedStatus?.myColorHex || pilotSlotColor(mySlot);
+  }
+
+  private resolveRaceSeatColor(
+    isMe: boolean,
+    colorIndex: number | undefined,
+    callsign: string,
+    seatIdx0: number
+  ): string {
+    if (isMe) {
+      return this.resolveMyPilotColor();
+    }
+    if (colorIndex && colorIndex > 0) {
+      return pilotSlotColor(colorIndex);
+    }
+    const clean = callsign.trim().toLowerCase();
+    if (clean && clean !== "--") {
+      const fromStandings = this.standingsRows.find(
+        (r) =>
+          r.callsign.trim().toLowerCase() === clean ||
+          (clean.length === 3 && r.callsign.trim().toLowerCase().startsWith(clean))
+      );
+      if (fromStandings && fromStandings.colorIndex > 0) {
+        return pilotSlotColor(fromStandings.colorIndex);
+      }
+    }
+    return pilotSlotColor(seatIdx0 + 1);
+  }
+
   private renderRaceMainTab(): string {
     // Mirrors EdgeTX Lua `rp_color.lua` `tab == 1` (`My Race`) two-mode HUD:
     // Mode A (`inFlight || isCount`): Live Race / Countdown HUD + `Lap | Fastest lap | Best 3-consec` + status banner
@@ -5505,6 +5566,7 @@ export class FlyApp {
             <div class="fly-list fly-scroll-body" data-fly-scroll="race-lineup">
               ${this.raceHeatSeats
                 .map((seat, idx) => {
+                  const myColor = this.resolveMyPilotColor();
                   const sTag = formatBandCh(seat.band, seat.ch) || `S${idx + 1}`;
                   const sMhz = bandChFrequencyMhz(seat.band, seat.ch);
                   const label =
@@ -5515,15 +5577,36 @@ export class FlyApp {
                         : seat.state === "tbd"
                           ? seat.label || tx("TBD")
                           : tx("Locked");
+                  const hasBar = seat.isMe || seat.state === "occupied";
+                  const barColor = this.resolveRaceSeatColor(
+                    seat.isMe,
+                    seat.colorIndex,
+                    seat.label,
+                    idx
+                  );
                   return `
-                    <div class="fly-list-row ${seat.isMe ? "is-me-row" : ""}">
+                    <div
+                      class="fly-list-row ${seat.isMe ? "is-me-row" : ""}"
+                      ${seat.isMe ? `style="--my-c:${esc(myColor)}"` : ""}
+                    >
                       <div class="fly-row-main">
+                        ${
+                          hasBar
+                            ? `<span class="fly-inline-pilot-bar" style="--bar-c:${esc(
+                                barColor
+                              )}" aria-hidden="true"></span>`
+                            : `<span class="fly-inline-pilot-bar is-empty" aria-hidden="true"></span>`
+                        }
                         <span class="badge mono">${esc(sTag)}${sMhz ? ` · ${sMhz}` : ""}</span>
                         <span class="fly-row-title ${
-                          seat.state !== "occupied" ? "is-muted" : ""
+                          seat.state !== "occupied" && !seat.isMe ? "is-muted" : ""
                         }" ${seat.state === "occupied" ? "data-callsign" : ""}>${esc(label)}</span>
                       </div>
-                      ${seat.isMe ? `<span class="badge badge-good">${esc(tx("You"))}</span>` : ""}
+                      ${
+                        seat.isMe
+                          ? `<span class="badge fly-you-pilot-badge">${esc(tx("You"))}</span>`
+                          : ""
+                      }
                     </div>
                   `;
                 })
@@ -5819,6 +5902,7 @@ export class FlyApp {
     // 5-column matrix (`Heat | R1 | R3 | R6 | R8`) + bottom Lua action bar!
     const state = isSchedule ? this.raceSchedule : this.raceQueue;
     const isOQ = !isSchedule && (state.isOpenQual || state.canSelfJoin);
+    const myColor = this.resolveMyPilotColor();
 
     const firstRow = state.rows[0];
     const colHeaders = [0, 1, 2, 3].map((idx) => {
@@ -5838,7 +5922,7 @@ export class FlyApp {
       )}</div>`;
     } else {
       matrixHtml = `
-        <div class="fly-matrix">
+        <div class="fly-matrix" style="--my-c:${esc(myColor)}">
           <div class="fly-matrix-head">
             <span class="fly-matrix-heat-col">${esc(tx("Heat"))}</span>
             ${colHeaders.map((h) => `<span class="fly-matrix-seat-col mono">${esc(h)}</span>`).join("")}
@@ -5867,15 +5951,18 @@ export class FlyApp {
                   let txt = "--";
                   let cellCls = "";
                   let isCallsign = false;
+                  let hasPilotBar = false;
 
                   if (seat.isMe) {
                     txt = !isOQ && det?.label ? det.label : tx("You");
                     isCallsign = Boolean(!isOQ && det?.label);
-                    cellCls = "is-me";
+                    cellCls = "is-me has-pilot-bar";
+                    hasPilotBar = true;
                   } else if (seat.state === "occupied") {
                     txt = det?.label || seat.callsign3 || "--";
                     isCallsign = txt !== "--";
-                    cellCls = "is-occupied";
+                    hasPilotBar = txt !== "--";
+                    cellCls = hasPilotBar ? "is-occupied has-pilot-bar" : "is-occupied";
                   } else if (seat.state === "open") {
                     txt = canTap ? `+ ${tx("Join")}` : "--";
                     cellCls = canTap ? "is-open" : "is-empty";
@@ -5883,6 +5970,12 @@ export class FlyApp {
                     txt = det?.label || "--";
                     cellCls = "is-feeder";
                   }
+
+                  const barHtml = hasPilotBar
+                    ? `<span class="fly-pilot-bar" style="--bar-c:${esc(
+                        this.resolveRaceSeatColor(seat.isMe, det?.colorIndex, txt, sIdx)
+                      )}" aria-hidden="true"></span>`
+                    : "";
 
                   if (canTap) {
                     return `
@@ -5896,12 +5989,17 @@ export class FlyApp {
                         data-is-me="${seat.isMe ? "1" : "0"}"
                         data-testid="fly-seat-${esc(row.label)}-${seat.seatIndex1}"
                       >
+                        ${barHtml}
                         <span ${isCallsign ? "data-callsign" : ""}>${esc(txt)}</span>
                       </button>
                     `;
                   }
                   return `
-                    <div class="fly-matrix-cell ${cellCls}">
+                    <div
+                      class="fly-matrix-cell ${cellCls}"
+                      data-testid="fly-seat-${esc(row.label)}-${seat.seatIndex1}"
+                    >
+                      ${barHtml}
                       <span ${isCallsign ? "data-callsign" : ""}>${esc(txt)}</span>
                     </div>
                   `;
@@ -6033,15 +6131,18 @@ export class FlyApp {
         this.standingsCutline > 0 &&
         row.rank === this.standingsCutline &&
         row.rank < this.standingsTotal;
-      const dotColor = isElim
-        ? "var(--text-3)"
+      const myColor = this.resolveMyPilotColor();
+      const ownOrRowColor = row.isMe
+        ? myColor
         : pilotSlotColor(row.colorIndex > 0 ? row.colorIndex : row.rank);
+      const dotColor = isElim ? "var(--text-3)" : ownOrRowColor;
 
       return `
         <div
           class="fly-standings-row ${row.isMe ? "is-me-row" : ""} ${
             isLeader ? "is-leader-row" : ""
           } ${isElim ? "is-elim-row" : ""}"
+          ${row.isMe ? `style="--my-c:${esc(myColor)}"` : ""}
           data-testid="fly-standing-rank-${row.rank}"
         >
           <span class="fly-st-rank mono">${row.rank}</span>

@@ -7314,8 +7314,9 @@ func (s *Server) encodePageRacePilotHeatDetail(mySlot int, rel uint8, allHeats b
 				cs = s.pilotCallsignBySlot(st.PilotSlotIndex)
 			}
 			if cs != "" {
-				radioPutFixedASCII(pkt[base+1:base+12], cs)
+				radioPutFixedASCII(pkt[base+1:base+11], cs)
 			}
+			pkt[base+11] = 0x80 | uint8(((st.PilotSlotIndex-1)%32)&0x1F)
 		} else if fLbl := radioFormatSeatFeederLabel(&rs, h, &st, 9); fLbl != "" {
 			pkt[base+1] = 0
 			pkt[base+2] = 3 // TBD (feeder label in base+3..base+11)
