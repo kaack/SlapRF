@@ -2,6 +2,7 @@ import { Component } from "../core/component";
 import { scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
+import { t } from "../i18n";
 import { fitScheduleLineups, scanTableScrollIndicators } from "../core/table_scroll";
 import { adaptColorForTheme } from "../core/theme";
 import {
@@ -10736,11 +10737,11 @@ export class RacesView extends Component {
     } else if (race.emergencyStopped) {
       textHtml = `<strong>Emergency Stop:</strong> Land immediately — switch to <strong>Active</strong> or <strong>Paused</strong> above when track is clear.`;
       mobileTextHtml = `Announce emergency stop`;
-      spokenText = "Emergency stop, land immediately.";
+      spokenText = t("announcer.emergency_stop");
     } else if (lifecycle === "paused") {
       textHtml = `Race paused${race.statusReason ? ` (${esc(race.statusReason)})` : ""} — switch to <strong>Active</strong> above when ready to continue.`;
       mobileTextHtml = `Announce race paused`;
-      spokenText = "Race paused. Stand by.";
+      spokenText = t("announcer.race_paused");
     } else if (lifecycle === "completed" || lifecycle === "scrapped" || race.isComplete) {
       textHtml =
         lifecycle === "scrapped"
@@ -10753,7 +10754,7 @@ export class RacesView extends Component {
             ? `Announce tournament winner (${esc(race.championCallsign)})`
             : `All heats finalized.`;
       if (lifecycle !== "scrapped" && race.championCallsign) {
-        spokenText = `Tournament complete. First place, ${race.championCallsign}.`;
+        spokenText = t("announcer.tournament_complete_winner", { name: race.championCallsign });
       }
     } else if (!heat) {
       textHtml = `No heats queued yet — configure stages or queue pilots from Flight Queue.`;
@@ -10774,24 +10775,31 @@ export class RacesView extends Component {
           .join(" · ");
         textHtml = `Announce VTX channel switch: ${switches}`;
         mobileTextHtml = `Announce VTX channel switch`;
-        spokenText = `Attention pilots. ${changedSeats
-          .map((s) => `${pilotVoiceName(s)}, switch to ${formatSeatVoiceChannel(s.band, s.channel)}`)
-          .join(". ")}.`;
+        spokenText = t("announcer.vtx_switch_intro", {
+          details: changedSeats
+            .map((s) =>
+              t("announcer.vtx_switch_pilot", {
+                name: pilotVoiceName(s),
+                channel: formatSeatVoiceChannel(s.band, s.channel),
+              })
+            )
+            .join(". "),
+        });
       } else if (heat.state === "countdown") {
         textHtml = `Countdown active — announce pilots arm on assigned channels.`;
         mobileTextHtml = `Announce pilots to arm quads`;
-        spokenText = "Pilots, arm your quads.";
+        spokenText = `${t("announcer.arm_quads")}.`;
       } else if (heat.state === "running") {
         const allFinished =
           activeSeats.length > 0 && activeSeats.every((s) => s.status === "finished" || s.status === "dnf");
         if (heat.inOvertime) {
           textHtml = `Time expired (overtime) — announce pilots finish current lap, or click <strong>Finish Heat</strong>.`;
           mobileTextHtml = `Announce overtime (finish lap &amp; land)`;
-          spokenText = "Time expired, finish your lap and land.";
+          spokenText = `${t("announcer.overtime")}.`;
         } else if (allFinished) {
           textHtml = `All active pilots finished target laps — click <strong>Finish Heat</strong> to review &amp; confirm.`;
           mobileTextHtml = `Announce all pilots finished`;
-          spokenText = "All pilots finished, land and disarm.";
+          spokenText = t("announcer.all_pilots_finished");
         } else {
           const lineList = activeSeats
             .map((s) => esc(s.callsign))
@@ -10799,19 +10807,19 @@ export class RacesView extends Component {
           textHtml = `Live on track: ${lineList || "Monitoring RF channels"}`;
           mobileTextHtml = activeSeats.length > 0 ? `Announce pilots on track` : `Monitoring RF channels`;
           if (activeSeats.length > 0) {
-            spokenText = `Live on track: ${activeSeats
-              .map((s) => pilotVoiceName(s))
-              .join(", ")}.`;
+            spokenText = t("announcer.live_on_track", {
+              pilots: activeSeats.map((s) => pilotVoiceName(s)).join(", "),
+            });
           }
         }
       } else if (heat.state === "paused") {
         textHtml = `Heat paused — announce pilots hold or disarm; click <strong>Resume Heat</strong>, <strong>Finish Heat</strong>, or <strong>Re-run Heat</strong>.`;
         mobileTextHtml = `Announce heat paused (hold or disarm)`;
-        spokenText = "Heat paused. Pilots hold or disarm.";
+        spokenText = t("announcer.heat_paused");
       } else if (heat.state === "finished") {
         textHtml = `Heat finished — announce pilots land &amp; disarm, verify laps below, then click <strong>Confirm Heat</strong>.`;
         mobileTextHtml = `Announce heat finished (land &amp; disarm)`;
-        spokenText = "Heat finished, land and disarm.";
+        spokenText = t("announcer.heat_finished_land");
       } else if (heat.state === "confirmed") {
         const nextReadyId = this.getNextReadyStageHeatId(race, heat);
         if (nextReadyId) {
@@ -10839,9 +10847,17 @@ export class RacesView extends Component {
           .join(" · ");
         textHtml = `Call to flight line: ${lineList}`;
         mobileTextHtml = `Call pilots to flight line`;
-        spokenText = `Flight line call for ${formatSpokenHeatLabel(heat)}. ${activeSeats
-          .map((s) => `${pilotVoiceName(s)} on ${formatSeatVoiceChannel(s.band, s.channel)}`)
-          .join(". ")}.`;
+        spokenText = t("announcer.flight_line_call", {
+          heat: formatSpokenHeatLabel(heat),
+          pilots: activeSeats
+            .map((s) =>
+              t("announcer.pilot_on_channel", {
+                name: pilotVoiceName(s),
+                channel: formatSeatVoiceChannel(s.band, s.channel),
+              })
+            )
+            .join(". "),
+        });
       } else {
         textHtml = `Waiting on upstream feeder heats to advance pilots into ${esc(heat.shortLabel || heat.title)}.`;
         mobileTextHtml = `Waiting on upstream feeder heats`;

@@ -246,10 +246,12 @@ export class FlyPocketAudio {
     if (typeof window === "undefined" || this.isUnitTestHost()) return;
     window.clearTimeout(this.orusPreloadTimer);
     this.orusPreloadTimer = 0;
+    if (getActiveLocale() !== "en") return;
     const target = isPiperVoiceURI(this.voiceURI) ? this.voiceURI : ORUS_PIPER_VOICE_URI;
     if (this.voiceExplicit && !isPiperVoiceURI(this.voiceURI)) return;
     this.orusPreloadTimer = window.setTimeout(() => {
       this.orusPreloadTimer = 0;
+      if (getActiveLocale() !== "en") return;
       void this.piper
         .preloadVoice(target)
         .then(() => this.piper.warmNumberBank(target, 1.0, true))
@@ -305,6 +307,25 @@ export class FlyPocketAudio {
   }
 
   public getVoiceURI(): string {
+    return this.voiceURI;
+  }
+
+  /**
+   * Returns the voice URI actually used for speech in the current UI locale.
+   * For non-English locales (`es`, `fr`, `de`), English-only Piper (`Orus`/`Fola`) and Phonon
+   * voices automatically yield to native device/browser TTS (`"system"`).
+   */
+  public getEffectiveVoiceURI(): string {
+    if (getActiveLocale() !== "en") {
+      if (
+        !this.voiceURI ||
+        isPiperVoiceURI(this.voiceURI) ||
+        isPhononAnnouncerVoiceURI(this.voiceURI)
+      ) {
+        return "system";
+      }
+      return this.voiceURI;
+    }
     return this.voiceURI;
   }
 
@@ -464,24 +485,40 @@ export class FlyPocketAudio {
   }
 
   private resolveSystemVoice(targetKey: string): SpeechSynthesisVoice | undefined {
-    if (
-      !targetKey ||
-      targetKey === "system" ||
-      isPiperVoiceURI(targetKey) ||
-      isPhononAnnouncerVoiceURI(targetKey)
-    ) {
-      return undefined;
-    }
     const opts = this.getSystemVoiceOptions();
-    const byKey = opts.find((o) => o.key === targetKey);
-    if (byKey) return byKey.voice;
-    const byUriOrName = opts.find(
-      (o) =>
-        o.voice.voiceURI === targetKey ||
-        o.voice.name === targetKey ||
-        o.voice.name.toLowerCase() === targetKey.toLowerCase()
+    if (opts.length === 0) return undefined;
+    if (
+      targetKey &&
+      targetKey !== "system" &&
+      !isPiperVoiceURI(targetKey) &&
+      !isPhononAnnouncerVoiceURI(targetKey)
+    ) {
+      const byKey = opts.find((o) => o.key === targetKey);
+      if (byKey) return byKey.voice;
+      const byUriOrName = opts.find(
+        (o) =>
+          o.voice.voiceURI === targetKey ||
+          o.voice.name === targetKey ||
+          o.voice.name.toLowerCase() === targetKey.toLowerCase()
+      );
+      if (byUriOrName) return byUriOrName.voice;
+    }
+    const activePrefix = (getActiveLocale() || "en").toLowerCase();
+    const localeMatch = (v: SpeechSynthesisVoice): boolean => {
+      const lang = (v.lang || "").trim().replace(/_/g, "-").toLowerCase();
+      return lang === activePrefix || lang.startsWith(`${activePrefix}-`);
+    };
+    const exactLang = (LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US").toLowerCase();
+    return (
+      opts.find((o) => o.voice.default && localeMatch(o.voice))?.voice ??
+      opts.find(
+        (o) =>
+          o.voice.localService &&
+          (o.voice.lang || "").trim().replace(/_/g, "-").toLowerCase() === exactLang
+      )?.voice ??
+      opts.find((o) => o.voice.localService && localeMatch(o.voice))?.voice ??
+      opts.find((o) => localeMatch(o.voice))?.voice
     );
-    return byUriOrName?.voice;
   }
 
   private cancelSystemSpeech(): void {
@@ -926,7 +963,7 @@ export class FlyPocketAudio {
         try {
           const u = new SpeechSynthesisUtterance(cleaned);
           this.liveUtterances.add(u);
-          const match = this.resolveSystemVoice(this.voiceURI);
+          const match = this.resolveSystemVoice(this.getEffectiveVoiceURI());
           if (match) {
             try {
               u.voice = match;
@@ -976,12 +1013,15 @@ export class FlyPocketAudio {
       return Promise.resolve();
     }
     const myPhononSeq = ++this.phononSpeakSeq;
+    const resolvedVoiceURI = this.getEffectiveVoiceURI();
     const effectiveVoiceURI =
-      isPiperVoiceURI(this.voiceURI) || isPhononAnnouncerVoiceURI(this.voiceURI)
-        ? this.voiceURI
-        : this.getSystemVoices().length === 0
-          ? ORUS_PIPER_VOICE_URI
-          : this.voiceURI;
+      getActiveLocale() !== "en"
+        ? resolvedVoiceURI
+        : isPiperVoiceURI(resolvedVoiceURI) || isPhononAnnouncerVoiceURI(resolvedVoiceURI)
+          ? resolvedVoiceURI
+          : this.getSystemVoices().length === 0
+            ? ORUS_PIPER_VOICE_URI
+            : resolvedVoiceURI;
     if (isPiperVoiceURI(effectiveVoiceURI)) {
       const ctx = this.warmAudio();
       const piperReady =
@@ -1068,11 +1108,12 @@ export class FlyPocketAudio {
   }
 
   private activeVoiceLang(): string {
-    if (isPiperVoiceURI(this.voiceURI) || isPhononAnnouncerVoiceURI(this.voiceURI)) {
+    const eff = this.getEffectiveVoiceURI();
+    if (isPiperVoiceURI(eff) || isPhononAnnouncerVoiceURI(eff)) {
       return "en-US";
     }
-    if (this.voiceURI && this.voiceURI !== "system") {
-      const match = this.resolveSystemVoice(this.voiceURI);
+    if (eff && eff !== "system") {
+      const match = this.resolveSystemVoice(eff);
       if (match?.lang) {
         return match.lang.replace(/_/g, "-");
       }

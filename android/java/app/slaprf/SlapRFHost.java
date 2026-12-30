@@ -1964,6 +1964,11 @@ public final class SlapRFHost extends Activity {
 
         @JavascriptInterface
         public void speak(String text, float rate, float volume, boolean flush) {
+            speakWithLang(text, rate, volume, flush, "en-US");
+        }
+
+        @JavascriptInterface
+        public void speakWithLang(String text, float rate, float volume, boolean flush, String lang) {
             if (text == null || text.trim().isEmpty()) {
                 return;
             }
@@ -1975,6 +1980,14 @@ public final class SlapRFHost extends Activity {
             float clampedRate = Math.max(0.5f, Math.min(2.5f, rate));
             float clampedVol = Math.max(0.0f, Math.min(1.0f, volume));
             try {
+                Locale targetLocale = (lang != null && !lang.trim().isEmpty())
+                        ? Locale.forLanguageTag(lang.trim())
+                        : Locale.US;
+                int langRes = tts.setLanguage(targetLocale);
+                if (langRes == TextToSpeech.LANG_MISSING_DATA
+                        || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts.setLanguage(Locale.US);
+                }
                 tts.setSpeechRate(clampedRate);
                 Bundle params = new Bundle();
                 params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, clampedVol);

@@ -1,5 +1,7 @@
 import { downloadBinaryFile, downloadTextFile } from "../core/android_bridge";
 import { Router } from "../core/router";
+import { FlyPocketAudio } from "../fly/fly_audio";
+import { setLocale } from "../i18n";
 import { Sidebar } from "../layout/Sidebar";
 import {
   ANDROID_SYSTEM_VOICE_URI,
@@ -62,6 +64,7 @@ import {
 interface FakeAudioRig {
   oscillatorsStarted: number[];
   spokenTexts: string[];
+  utterances: SpeechSynthesisUtterance[];
   cancelCalls: number;
   rejectWithNotAllowed: boolean;
   finishCurrentSpeech: () => void;
@@ -71,6 +74,7 @@ function installFakeSpeechAndAudio(): FakeAudioRig {
   const rig: FakeAudioRig = {
     oscillatorsStarted: [],
     spokenTexts: [],
+    utterances: [],
     cancelCalls: 0,
     rejectWithNotAllowed: false,
     finishCurrentSpeech: () => {},
@@ -201,6 +205,7 @@ function installFakeSpeechAndAudio(): FakeAudioRig {
         return;
       }
       rig.spokenTexts.push(utt.text);
+      rig.utterances.push(utt);
     });
   }
 
@@ -2309,6 +2314,166 @@ You must not use this voice model inside SlapRF at any commercial event without 
       expect(ann.settings.volume).toBe(1.0);
       expect(host.querySelector('[data-out="volume"]')?.textContent).toBe("100%");
     } finally {
+      settingsCard.destroy();
+      host.remove();
+      ann.stop();
+    }
+  });
+
+  it("switches voice announcements to native TTS and localized callouts for French, Spanish, and German", async () => {
+    window.localStorage.removeItem("gate-timer.announcer");
+    const rig = installFakeSpeechAndAudio();
+    const enVoice = {
+      voiceURI: "Google US English",
+      name: "Google US English",
+      lang: "en-US",
+      localService: false,
+      default: false,
+    } as SpeechSynthesisVoice;
+    const frVoiceA = {
+      voiceURI: "com.apple.voice.compact.fr-FR.Thomas",
+      name: "Thomas",
+      lang: "fr-FR",
+      localService: true,
+      default: true,
+    } as SpeechSynthesisVoice;
+    const frVoiceB = {
+      voiceURI: "Google français",
+      name: "Google français",
+      lang: "fr-FR",
+      localService: false,
+      default: false,
+    } as SpeechSynthesisVoice;
+    const esVoice = {
+      voiceURI: "com.apple.voice.compact.es-ES.Monica",
+      name: "Mónica",
+      lang: "es-ES",
+      localService: true,
+      default: true,
+    } as SpeechSynthesisVoice;
+    const deVoice = {
+      voiceURI: "com.apple.voice.compact.de-DE.Anna",
+      name: "Anna",
+      lang: "de-DE",
+      localService: true,
+      default: true,
+    } as SpeechSynthesisVoice;
+    spyOn(window.speechSynthesis, "getVoices").mockReturnValue([
+      enVoice,
+      frVoiceA,
+      frVoiceB,
+      esVoice,
+      deVoice,
+    ]);
+
+    const store = makeStore({
+      pilots: [makePilot(1, { callsign: "MEWO" })],
+    });
+    const ann = new Announcer(store);
+    // Even if English Orus Studio is already cached and loaded, non-English locales must use native TTS
+    spyOn(ann.piper, "isVoiceLoaded").mockReturnValue(true);
+    spyOn(ann.piper, "isVoiceCached").mockReturnValue(true);
+    const piperSpoken: string[] = [];
+    spyOn(ann.piper, "speak").mockImplementation(async (...args: unknown[]) => {
+      piperSpoken.push(String(args[0]));
+    });
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const settingsCard = new AnnouncerSettings(host, ann);
+    const flyAudio = new FlyPocketAudio(true);
+
+    try {
+      // English baseline: Orus Studio is active and visible in Settings
+      await setLocale("en");
+      expect(ann.activeVoiceURI()).toBe(ORUS_PIPER_VOICE_URI);
+      expect(lapCallout("MeWo", 14.08)).toBe("MeWo, 14.08");
+      expect(formatSpokenHeatLabel({ shortLabel: "Q1-H2" })).toBe("Qualifying Round 1, Heat 2");
+
+      // Switch to French: must bypass English Orus Piper, filter OS voices to fr-FR, and speak French
+      await setLocale("fr");
+      expect(ann.activeVoiceURI()).toBe("system");
+      expect(ann.voices().map((v) => v.voiceURI)).toEqual([frVoiceA.voiceURI, frVoiceB.voiceURI]);
+      expect(ann.resolveVoice()?.voiceURI).toBe(frVoiceA.voiceURI);
+      expect(lapCallout("MeWo", 14.08)).toBe("MeWo, 14,08");
+      expect(formatSpokenHeatLabel({ shortLabel: "Q1-H2" })).toBe("Qualification tour 1, Manche 2");
+      expect(formatSpokenHeatLabel({ shortLabel: "GF-H1" })).toBe("Grande finale");
+      expect(flyAudio.getEffectiveVoiceURI()).toBe("system");
+
+      ann.claimAudioLeadership(true);
+      ann.update({ enabled: true });
+      expect(rig.spokenTexts[0]).toBe("Annonceur activé");
+      expect(rig.utterances[0]?.lang).toBe("fr-FR");
+      expect(piperSpoken).toEqual([]);
+      rig.finishCurrentSpeech();
+      (ann as unknown as { holdUntil: number }).holdUntil = 0;
+
+      // Settings dropdown hides English-only Piper/Phonon voices in French mode
+      const frSelect = host.querySelector<HTMLSelectElement>('select[name="voice"]')!;
+      const frOptValues = Array.from(frSelect.options).map((o) => o.value);
+      expect(frOptValues.includes(ORUS_PIPER_VOICE_URI)).toBe(false);
+      expect(frOptValues.includes("phonon:Sterling")).toBe(false);
+      expect(frOptValues.includes("system")).toBe(true);
+      expect(frOptValues.includes(frVoiceA.voiceURI)).toBe(true);
+      expect(frOptValues.includes(frVoiceB.voiceURI)).toBe(true);
+
+      // Selecting a specific French voice persists per-locale without clobbering English preference
+      ann.update({ voiceURI: frVoiceB.voiceURI });
+      expect(ann.activeVoiceURI()).toBe(frVoiceB.voiceURI);
+      expect(ann.resolveVoice()?.voiceURI).toBe(frVoiceB.voiceURI);
+
+      // Race announcements speak localized French
+      const emitAnn = (a: Record<string, unknown>) =>
+        (ann as unknown as { onRaceAnnouncement(x: Record<string, unknown>): void }).onRaceAnnouncement(a);
+      rig.spokenTexts.length = 0;
+      rig.utterances.length = 0;
+      emitAnn({ kind: "countdown_start" });
+      expect(rig.spokenTexts[0]).toBe("Pilotes, armez vos drones");
+      expect(rig.utterances[0]?.lang).toBe("fr-FR");
+      rig.finishCurrentSpeech();
+      (ann as unknown as { holdUntil: number }).holdUntil = 0;
+
+      emitAnn({ kind: "countdown_prompt", countdownSec: 5 });
+      expect(rig.spokenTexts[1]).toBe("Dans moins de 5");
+      rig.finishCurrentSpeech();
+      (ann as unknown as { holdUntil: number }).holdUntil = 0;
+
+      // Spanish
+      await setLocale("es");
+      expect(ann.activeVoiceURI()).toBe("system");
+      expect(ann.voices().map((v) => v.voiceURI)).toEqual([esVoice.voiceURI]);
+      expect(ann.resolveVoice()?.voiceURI).toBe(esVoice.voiceURI);
+      expect(lapCallout("MeWo", 14.08)).toBe("MeWo, 14,08");
+      expect(formatSpokenHeatLabel({ shortLabel: "W1-H2" })).toBe("Ronda de ganadores 1, Manga 2");
+      rig.spokenTexts.length = 0;
+      rig.utterances.length = 0;
+      emitAnn({ kind: "countdown_start" });
+      expect(rig.spokenTexts[0]).toBe("Pilotos, armen sus drones");
+      expect(rig.utterances[0]?.lang).toBe("es-ES");
+      rig.finishCurrentSpeech();
+      (ann as unknown as { holdUntil: number }).holdUntil = 0;
+
+      // German
+      await setLocale("de");
+      expect(ann.activeVoiceURI()).toBe("system");
+      expect(ann.voices().map((v) => v.voiceURI)).toEqual([deVoice.voiceURI]);
+      expect(ann.resolveVoice()?.voiceURI).toBe(deVoice.voiceURI);
+      expect(lapCallout("MeWo", 14.08)).toBe("MeWo, 14,08");
+      expect(formatSpokenHeatLabel({ shortLabel: "L1-H1" })).toBe("Hoffnungsrunde 1, Lauf 1");
+      rig.spokenTexts.length = 0;
+      rig.utterances.length = 0;
+      emitAnn({ kind: "countdown_start" });
+      expect(rig.spokenTexts[0]).toBe("Piloten, Drohnen scharfschalten");
+      expect(rig.utterances[0]?.lang).toBe("de-DE");
+
+      // Switching back to English restores Orus Studio seamlessly!
+      await setLocale("en");
+      expect(ann.activeVoiceURI()).toBe(ORUS_PIPER_VOICE_URI);
+      // Switching back to French restores the user's per-locale French voice choice
+      await setLocale("fr");
+      expect(ann.activeVoiceURI()).toBe(frVoiceB.voiceURI);
+    } finally {
+      await setLocale("en");
       settingsCard.destroy();
       host.remove();
       ann.stop();

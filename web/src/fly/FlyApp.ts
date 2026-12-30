@@ -16,7 +16,7 @@ import {
   subscribeAppTheme,
 } from "../core/theme";
 import { installWakeLock, setWakeLockEnabled } from "../core/wake_lock";
-import { LocalePreference, setLocale, subscribeLocale, tx } from "../i18n";
+import { getActiveLocale, LocalePreference, setLocale, subscribeLocale, tx } from "../i18n";
 import {
   handleLocalePillClick,
   handleLocaleSelectChange,
@@ -6411,19 +6411,22 @@ export class FlyApp {
 
   private renderSettingsTab(): string {
     const audioMode = this.audio.getMode();
-    const activeVoiceURI = this.audio.getVoiceURI();
+    const isEn = getActiveLocale() === "en";
+    const activeVoiceURI = this.audio.getEffectiveVoiceURI();
     const piperVoices = this.audio.getPiperVoices();
     const systemVoiceOpts = this.audio.getSystemVoiceOptions();
 
-    const studioOptsHtml = piperVoices
-      .map((v) => {
-        const cached = this.audio.piper.isVoiceCached(v.uri);
-        const suffix = cached ? " · ✓ Cached" : "";
-        return `<option value="${esc(v.uri)}" ${v.uri === activeVoiceURI ? "selected" : ""}>${esc(
-          v.name
-        )}${suffix}</option>`;
-      })
-      .join("");
+    const studioOptsHtml = isEn
+      ? piperVoices
+          .map((v) => {
+            const cached = this.audio.piper.isVoiceCached(v.uri);
+            const suffix = cached ? " · ✓ Cached" : "";
+            return `<option value="${esc(v.uri)}" ${v.uri === activeVoiceURI ? "selected" : ""}>${esc(
+              v.name
+            )}${suffix}</option>`;
+          })
+          .join("")
+      : "";
     const sysOptsHtml = [
       `<option value="system" ${activeVoiceURI === "system" ? "selected" : ""}>${esc(
         tx("System default")
@@ -6489,7 +6492,7 @@ export class FlyApp {
                 data-testid="fly-voice-select"
                 aria-label="${esc(tx("Announcer voice"))}"
               >
-                <optgroup label="${esc(tx("Studio Voices (Offline)"))}">${studioOptsHtml}</optgroup>
+                ${isEn ? `<optgroup label="${esc(tx("Studio Voices (Offline)"))}">${studioOptsHtml}</optgroup>` : ""}
                 <optgroup label="${esc(tx("Device voices"))}">${sysOptsHtml}</optgroup>
               </select>
             </div>

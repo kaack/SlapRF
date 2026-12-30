@@ -1,5 +1,6 @@
 import { getAndroidBridge, isIosHostApp } from "../core/android_bridge";
 import { setWakeLockEnabled } from "../core/wake_lock";
+import { getActiveLocale, LocaleCode, subscribeLocale, t, tx } from "../i18n";
 import { capabilitiesSnapshot, isServerDisconnectedLockout } from "../services/capabilities";
 import {
   enterThresholdAt,
@@ -53,6 +54,7 @@ export interface AnnouncerPrefs {
   keepScreenAwake: boolean;
   voiceURI: string;
   voiceExplicit?: boolean;
+  voiceByLocale?: Partial<Record<LocaleCode, string>>;
   rate: number;
   volume: number;
   testPhrase?: string;
@@ -92,20 +94,31 @@ interface AnnouncerLeaderLease {
 }
 const PREFERRED_DEFAULT_VOICE = "Google US English";
 export const ANDROID_SYSTEM_VOICE_URI = "android:system";
-const ANDROID_SYSTEM_VOICE: SpeechSynthesisVoice = {
-  voiceURI: ANDROID_SYSTEM_VOICE_URI,
-  name: "Android System Voice",
-  lang: "en-US",
-  localService: true,
-  default: true,
+const LOCALE_SPEECH_LANG: Record<LocaleCode, string> = {
+  en: "en-US",
+  es: "es-ES",
+  fr: "fr-FR",
+  de: "de-DE",
 };
-const IOS_SYSTEM_VOICE: SpeechSynthesisVoice = {
-  voiceURI: ANDROID_SYSTEM_VOICE_URI,
-  name: "iOS System Voice",
-  lang: "en-US",
-  localService: true,
-  default: true,
-};
+
+export function activeSpeechLangTag(locale: LocaleCode = getActiveLocale()): string {
+  return LOCALE_SPEECH_LANG[locale] ?? "en-US";
+}
+
+function voiceMatchesLocale(v: SpeechSynthesisVoice, locale: LocaleCode): boolean {
+  const lang = (v.lang || "").trim().replace(/_/g, "-").toLowerCase();
+  return lang === locale || lang.startsWith(`${locale}-`);
+}
+
+function createNativeSystemVoice(ios: boolean, locale: LocaleCode): SpeechSynthesisVoice {
+  return {
+    voiceURI: ANDROID_SYSTEM_VOICE_URI,
+    name: ios ? "iOS System Voice" : "Android System Voice",
+    lang: activeSpeechLangTag(locale),
+    localService: true,
+    default: true,
+  };
+}
 const DEFAULT_PREFS: AnnouncerPrefs = {
   enabled: false,
   qualifierLapCallouts: true,
@@ -213,24 +226,30 @@ export function roundToCentiseconds(sec: number): number {
   return Math.floor((tenthsMs + 49) / 100);
 }
 
-/** The whole callout: "Vanover, 14.08" (or "14.8" for `.80`, "14" for `.00`). */
-export function lapCallout(callsign: string, lapTimeSec: number, phoneticName?: string): string {
+/** The whole callout: "Vanover, 14.08" in English (or "Vanover, 14,08" in non-English locales). */
+export function lapCallout(
+  callsign: string,
+  lapTimeSec: number,
+  phoneticName?: string,
+  locale: LocaleCode = getActiveLocale()
+): string {
   const cs = roundToCentiseconds(lapTimeSec);
   const whole = Math.floor(cs / 100);
   const frac = cs % 100;
+  const sep = locale === "en" ? "." : ",";
   const formatted =
     frac === 0
       ? String(whole)
       : frac % 10 === 0
-        ? `${whole}.${frac / 10}`
-        : `${whole}.${String(frac).padStart(2, "0")}`;
+        ? `${whole}${sep}${frac / 10}`
+        : `${whole}${sep}${String(frac).padStart(2, "0")}`;
   return `${spokenName(callsign, phoneticName)}, ${formatted}`;
 }
 
 /**
  * Expands compact heat short codes (`Q1-H2`, `W1-H1`, `L1-H1`, `C-H1`, `CTA-H1`, `GF-H1`, `OQ-H1`)
- * and abbreviated round titles (`Qualifying R2 · Q2-1`) into natural spoken English for TTS callouts
- * while keeping on-screen mobile labels compact.
+ * and abbreviated round titles (`Qualifying R2 · Q2-1`) into natural spoken text in the active
+ * locale for TTS callouts while keeping on-screen mobile labels compact.
  */
 export function formatSpokenHeatLabel(heat: {
   shortLabel?: string;
@@ -240,45 +259,59 @@ export function formatSpokenHeatLabel(heat: {
   const code = (heat.shortLabel || heat.id || "").trim().replace(/^S\d+-/i, "");
   let m: RegExpExecArray | null;
   if ((m = /^Q(\d+)-H?(\d+)$/i.exec(code))) {
-    return `Qualifying Round ${m[1]}, Heat ${m[2]}`;
+    return t("announcer.heat_qualifying_round", { round: m[1], heat: m[2] });
   }
   if ((m = /^(?:F\d+-)?CTA-[GH]?(\d+)$/i.exec(code))) {
-    return `Chase the Ace, Heat ${m[1]}`;
+    return t("announcer.heat_chase_the_ace", { heat: m[1] });
   }
   if ((m = /^(?:F\d+-)?GF-H?(\d+)$/i.exec(code))) {
-    return Number(m[1]) > 1 ? `Grand Final, Heat ${m[1]}` : "Grand Final";
+    return Number(m[1]) > 1
+      ? t("announcer.heat_grand_final_heat", { heat: m[1] })
+      : t("announcer.heat_grand_final");
   }
   const rawTitle = (heat.title || "").trim();
   if ((m = /^(Semi|Quarter)-?Finals?\s*[·—-]\s*Heat\s+(\d+)/i.exec(rawTitle))) {
-    const kind = m[1].toLowerCase() === "quarter" ? "Quarterfinal" : "Semifinal";
-    return `${kind}, Heat ${m[2]}`;
+    return m[1].toLowerCase() === "quarter"
+      ? t("announcer.heat_quarterfinal_heat", { heat: m[2] })
+      : t("announcer.heat_semifinal_heat", { heat: m[2] });
   }
   if (/^Semifinals?$|^Semi-Finals?$/i.test(rawTitle)) {
-    return "Semifinal";
+    return t("announcer.heat_semifinal");
   }
   if (/^Quarterfinals?$|^Quarter-Finals?$/i.test(rawTitle)) {
-    return "Quarterfinal";
+    return t("announcer.heat_quarterfinal");
   }
   if ((m = /^W(\d+)-H?(\d+)$/i.exec(code))) {
-    return `Winners Round ${m[1]}, Heat ${m[2]}`;
+    return t("announcer.heat_winners_round", { round: m[1], heat: m[2] });
   }
   if ((m = /^L(\d+)-H?(\d+)$/i.exec(code))) {
-    return `Redemption Round ${m[1]}, Heat ${m[2]}`;
+    return t("announcer.heat_redemption_round", { round: m[1], heat: m[2] });
   }
   if ((m = /^SF-H?(\d+)$/i.exec(code))) {
-    return `Semifinal, Heat ${m[1]}`;
+    return t("announcer.heat_semifinal_heat", { heat: m[1] });
   }
   if ((m = /^(OQ|ZQ)-H?(\d+)$/i.exec(code))) {
-    const prefixName = m[1].toUpperCase() === "ZQ" ? "Zippy Q" : "Open Qualifier";
-    return `${prefixName}, Heat ${m[2]}`;
+    return m[1].toUpperCase() === "ZQ"
+      ? t("announcer.heat_zippy_q", { heat: m[2] })
+      : t("announcer.heat_open_qualifier", { heat: m[2] });
   }
   if ((m = /^([A-H])(\d+)?-H(\d+)$/i.exec(code)) || (m = /^([A-H])(1)-(\d+)$/i.exec(code))) {
     const div = m[1].toUpperCase();
-    const rnd = m[2] && Number(m[2]) > 1 ? ` Round ${m[2]},` : "";
-    return Number(m[3]) > 1 ? `${div} Main,${rnd} Heat ${m[3]}` : `${div} Main${rnd.replace(/,$/, "")}`;
+    const hasRound = Boolean(m[2] && Number(m[2]) > 1);
+    const hasHeat = Number(m[3]) > 1;
+    if (hasRound && hasHeat) {
+      return t("announcer.heat_div_main_round_heat", { div, round: m[2], heat: m[3] });
+    }
+    if (hasRound) {
+      return t("announcer.heat_div_main_round", { div, round: m[2] });
+    }
+    if (hasHeat) {
+      return t("announcer.heat_div_main_heat", { div, heat: m[3] });
+    }
+    return t("announcer.heat_div_main", { div });
   }
   if ((m = /^R(\d+)-H?(\d+)$/i.exec(code))) {
-    return `Round ${m[1]}, Heat ${m[2]}`;
+    return t("announcer.heat_round", { round: m[1], heat: m[2] });
   }
   const fallbackTitle = (rawTitle || code).trim();
   return fallbackTitle
@@ -413,11 +446,22 @@ export class Announcer {
       store.onPackSealed((lapCount, nextName) => {
         if (this.prefs.enabled && this.isPassiveAudioLeader()) {
           this.say(
-            `Pack saved, ${lapCount} ${lapCount === 1 ? "lap" : "laps"}. ${nextName} armed`,
+            t("announcer.pack_saved", { count: lapCount, nextName }),
             false,
             false
           );
         }
+      })
+    );
+    this.unsubscribers.push(
+      subscribeLocale((locale) => {
+        if (this.stopped) return;
+        this.clear();
+        if (locale === "en" && !this.prefs.voiceExplicit) {
+          this.scheduleBackgroundFolaUpgrade();
+        }
+        this.warmActivePilotNames();
+        this.notify();
       })
     );
     this.unsubscribers.push(
@@ -521,13 +565,14 @@ export class Announcer {
   }
 
   public voices(): SpeechSynthesisVoice[] {
+    const locale = getActiveLocale();
     const nativeVoice = getAndroidBridge()
-      ? [isIosHostApp() ? IOS_SYSTEM_VOICE : ANDROID_SYSTEM_VOICE]
+      ? [createNativeSystemVoice(isIosHostApp(), locale)]
       : [];
     if (!("speechSynthesis" in window)) return nativeVoice;
     const all = speechSynthesis.getVoices();
-    const english = all.filter((v) => /^en(?:[-_]|$)/i.test(v.lang));
-    const base = english.length > 0 ? english : all;
+    const matching = all.filter((v) => voiceMatchesLocale(v, locale));
+    const base = matching.length > 0 ? matching : all;
     return nativeVoice.length > 0 ? [...nativeVoice, ...base] : base;
   }
 
@@ -572,7 +617,12 @@ export class Announcer {
   }
 
   private maybeAutoPromoteToFola(): void {
-    if (this.stopped || this.prefs.voiceExplicit || this.prefs.voiceURI === DEFAULT_PIPER_VOICE_URI) {
+    if (
+      this.stopped ||
+      getActiveLocale() !== "en" ||
+      this.prefs.voiceExplicit ||
+      this.prefs.voiceURI === DEFAULT_PIPER_VOICE_URI
+    ) {
       return;
     }
     if (
@@ -588,7 +638,7 @@ export class Announcer {
     if (typeof window === "undefined" || this.stopped) return;
     window.clearTimeout(this.folaAutoTimer);
     this.folaAutoTimer = 0;
-    if (this.prefs.voiceExplicit) return;
+    if (getActiveLocale() !== "en" || this.prefs.voiceExplicit) return;
     if (this.prefs.voiceURI === DEFAULT_PIPER_VOICE_URI) {
       void this.piper.preloadVoice(DEFAULT_PIPER_VOICE_URI).catch(() => undefined);
       return;
@@ -640,6 +690,27 @@ export class Announcer {
    *    `Google US English`, or `system`) so speech is instant with zero startup stall.
    */
   public activeVoiceURI(): string {
+    const locale = getActiveLocale();
+    if (locale !== "en") {
+      const savedLocaleVoice = (this.prefs.voiceByLocale?.[locale] || "").trim();
+      if (getAndroidBridge()) {
+        if (!savedLocaleVoice || savedLocaleVoice === "system" || savedLocaleVoice === ANDROID_SYSTEM_VOICE_URI) {
+          return ANDROID_SYSTEM_VOICE_URI;
+        }
+        return savedLocaleVoice;
+      }
+      if (savedLocaleVoice && savedLocaleVoice !== "system") {
+        const list = this.voices();
+        const match =
+          list.find((v) => v.voiceURI === savedLocaleVoice) ??
+          list.find((v) => v.name.toLowerCase() === savedLocaleVoice.toLowerCase());
+        const online = typeof navigator === "undefined" ? true : navigator.onLine !== false;
+        if (match && (match.localService || online)) {
+          return match.voiceURI;
+        }
+      }
+      return "system";
+    }
     if (isPhononAnnouncerVoiceURI(this.prefs.voiceURI)) {
       return getPhononAnnouncerVoice(this.prefs.voiceURI).uri;
     }
@@ -690,11 +761,13 @@ export class Announcer {
    * instant local fallback if the neural model is still downloading on the very first callout).
    */
   public resolveVoice(): SpeechSynthesisVoice | undefined {
+    const locale = getActiveLocale();
     const list = this.voices();
     if (list.length === 0) return undefined;
 
-    if (this.prefs.voiceURI && this.prefs.voiceURI !== "system") {
-      const targetURI = this.prefs.voiceURI;
+    const targetURI =
+      locale === "en" ? this.prefs.voiceURI : (this.prefs.voiceByLocale?.[locale] ?? "system");
+    if (targetURI && targetURI !== "system") {
       const match =
         list.find((v) => v.voiceURI === targetURI) ??
         list.find((v) => v.name.toLowerCase() === targetURI.toLowerCase());
@@ -705,10 +778,16 @@ export class Announcer {
       }
     }
 
+    const exactLangTag = activeSpeechLangTag(locale).toLowerCase();
     return (
-      list.find((v) => v.default && /^en/i.test(v.lang)) ??
-      list.find((v) => v.localService && /^en[-_]US/i.test(v.lang)) ??
-      list.find((v) => /^en/i.test(v.lang)) ??
+      list.find((v) => v.default && voiceMatchesLocale(v, locale)) ??
+      list.find(
+        (v) =>
+          v.localService &&
+          (v.lang || "").trim().replace(/_/g, "-").toLowerCase() === exactLangTag
+      ) ??
+      list.find((v) => v.localService && voiceMatchesLocale(v, locale)) ??
+      list.find((v) => voiceMatchesLocale(v, locale)) ??
       list[0]
     );
   }
@@ -727,7 +806,7 @@ export class Announcer {
       if (!getAndroidBridge() || isPiperVoiceURI(activeURI) || isPhononAnnouncerVoiceURI(activeURI)) {
         this.wakeAudio();
       }
-      this.say("Announcer on", true);
+      this.say(t("announcer.on"), true);
       return;
     }
     this.update({ enabled: !this.prefs.enabled });
@@ -739,21 +818,32 @@ export class Announcer {
       this.claimAudioLeadership(true);
     }
     const wasEnabled = this.prefs.enabled;
-    const wasVoiceURI = this.prefs.voiceURI;
+    const wasActiveVoiceURI = this.activeVoiceURI();
     if (next.enabled !== undefined) {
       this.blockedByAutoplay = false;
     }
     const wasQualLapCallouts = this.prefs.qualifierLapCallouts;
     const wasRaceLapCallouts = this.prefs.raceLapCallouts;
+    const locale = getActiveLocale();
     const merged: AnnouncerPrefs = { ...this.prefs, ...next };
     if (next.raceLapCallouts !== undefined && next.raceLapCalloutsExplicit === undefined) {
       merged.raceLapCalloutsExplicit = true;
     }
-    if (next.voiceURI !== undefined && next.voiceExplicit === undefined) {
-      merged.voiceExplicit = true;
+    if (next.voiceURI !== undefined) {
+      if (locale !== "en") {
+        // Save per-locale native voice without overwriting the user's English voice preference.
+        merged.voiceURI = this.prefs.voiceURI;
+        merged.voiceExplicit = this.prefs.voiceExplicit;
+        merged.voiceByLocale = {
+          ...(this.prefs.voiceByLocale ?? {}),
+          [locale]: next.voiceURI,
+        };
+      } else if (next.voiceExplicit === undefined) {
+        merged.voiceExplicit = true;
+      }
     }
     this.prefs = sanitizePrefs(merged);
-    if (next.voiceURI !== undefined && this.prefs.voiceURI !== wasVoiceURI) {
+    if (next.voiceURI !== undefined && this.activeVoiceURI() !== wasActiveVoiceURI) {
       this.clear();
     }
     if (next.audioSinkId !== undefined) {
@@ -787,11 +877,11 @@ export class Announcer {
       if (!getAndroidBridge() || isPiperVoiceURI(activeURI) || isPhononAnnouncerVoiceURI(activeURI)) {
         this.wakeAudio();
       }
-      this.say("Announcer on", true, true);
+      this.say(t("announcer.on"), true, true);
     }
     if (wasEnabled && !this.prefs.enabled) {
       this.unbindGestureUnlock?.();
-      this.say("Announcer off", true, true);
+      this.say(t("announcer.off"), true, true);
     }
     this.resetIdleTimer();
     this.notify();
@@ -945,15 +1035,25 @@ export class Announcer {
     if (!this.prefs.enabled || !this.isPassiveAudioLeader()) {
       return;
     }
+    const connMsg = t("announcer.timing_connected");
+    const discMsg = t("announcer.timing_disconnected");
     this.queue = this.queue.filter(
-      (item) =>
-        item.text !== "Timing system connected" && item.text !== "Timing system disconnected"
+      (item) => item.text !== connMsg && item.text !== discMsg
     );
-    this.say(cur ? "Timing system connected" : "Timing system disconnected");
+    this.say(cur ? connMsg : discMsg);
   }
 
   /** Restores the voice, speed, volume, and sample phrase to system defaults without changing the on/off toggle. */
   public resetVoiceDefaults(): void {
+    if (getActiveLocale() !== "en") {
+      this.update({
+        voiceURI: "system",
+        rate: 1.0,
+        volume: 1.0,
+        testPhrase: "",
+      });
+      return;
+    }
     this.update({
       voiceURI:
         this.piper.isVoiceLoaded(DEFAULT_PIPER_VOICE_URI) ||
@@ -1033,7 +1133,7 @@ export class Announcer {
       this.update({ raceLapCallouts: nextOn });
     }
     this.wakeAudio();
-    this.say(nextOn ? "Lap timing announcements on" : "Lap timing announcements off", true);
+    this.say(nextOn ? t("announcer.lap_callouts_on") : t("announcer.lap_callouts_off"), true);
   }
 
   private getLiveRunningRaceHeatContext() {
@@ -1807,11 +1907,11 @@ export class Announcer {
     const name = ann.callsign ? spokenName(ann.callsign, pilot?.phoneticName) : "";
     switch (ann.kind) {
       case "countdown_start":
-        this.say("Pilots, arm your quads", true);
+        this.say(t("announcer.arm_quads"), true);
         break;
       case "countdown_prompt": {
         const sec = ann.countdownSec && ann.countdownSec > 0 ? ann.countdownSec : 5;
-        this.say(`In less than ${sec}`, false);
+        this.say(t("announcer.countdown_in_less_than", { sec }), false);
         break;
       }
       case "countdown_cancel":
@@ -1823,19 +1923,20 @@ export class Announcer {
         break;
       case "holeshot":
         if (name) {
-          this.say(`Holeshot ${name}`);
+          this.say(t("announcer.holeshot", { name }));
         }
         break;
       case "pilot_last_lap":
         if (name) {
+          const suffix = t("announcer.last_lap_suffix");
           const pending =
             ann.slotIndex !== undefined
               ? this.queue.find((item) => item.slotIndex === ann.slotIndex)
               : undefined;
-          if (pending && !pending.text.toLowerCase().includes("last lap")) {
-            pending.text = `${pending.text}, last lap`;
+          if (pending && !pending.text.toLowerCase().includes(suffix.toLowerCase())) {
+            pending.text = `${pending.text}, ${suffix}`;
           } else {
-            this.say(`${name}, last lap`, false, false, ann.slotIndex);
+            this.say(t("announcer.pilot_last_lap", { name }), false, false, ann.slotIndex);
           }
         }
         break;
@@ -1857,40 +1958,39 @@ export class Announcer {
           this.playWinnerHorn();
           this.holdUntil = Math.max(this.holdUntil, Date.now() + 660);
           if (name) {
-            this.say(`${name} finishes 1st`, false, false, ann.slotIndex, true);
+            this.say(t("announcer.finishes_1st", { name }), false, false, ann.slotIndex, true);
           }
           break;
         }
-        const ord =
-          ann.position === 1
-            ? "1st"
-            : ann.position === 2
-              ? "2nd"
-              : ann.position === 3
-                ? "3rd"
-                : ann.position && ann.position > 3
-                  ? `${ann.position}th`
-                  : "";
         if (name) {
-          this.say(
-            isCompetitive && ord ? `${name} finishes ${ord}` : `${name} finished`,
-            false,
-            false,
-            ann.slotIndex
-          );
+          let phrase: string;
+          if (isCompetitive && ann.position && ann.position > 0) {
+            if (ann.position === 1) {
+              phrase = t("announcer.finishes_1st", { name });
+            } else if (ann.position === 2) {
+              phrase = t("announcer.finishes_2nd", { name });
+            } else if (ann.position === 3) {
+              phrase = t("announcer.finishes_3rd", { name });
+            } else {
+              phrase = t("announcer.finishes_nth", { name, position: ann.position });
+            }
+          } else {
+            phrase = t("announcer.pilot_finished", { name });
+          }
+          this.say(phrase, false, false, ann.slotIndex);
         }
         break;
       }
       case "pilot_dnf":
         if (name) {
-          this.say(`${name} is out`, false, false, ann.slotIndex);
+          this.say(t("announcer.pilot_out", { name }), false, false, ann.slotIndex);
         }
         break;
       case "overtime":
         this.clear();
         this.playHeatEndAirhorn();
         window.setTimeout(() => {
-          this.say("Time expired, finish your lap and land");
+          this.say(t("announcer.overtime"));
         }, 1650);
         break;
       case "heat_finished":
@@ -1898,21 +1998,23 @@ export class Announcer {
           this.clear();
         }
         if (ann.hornAlreadySounded) {
-          this.say("Heat complete");
+          this.say(t("announcer.heat_complete"));
         } else {
           this.playHeatEndAirhorn();
           window.setTimeout(() => {
-            this.say(ann.timedOut ? "Time expired, land safely" : "Race complete, land safely");
+            this.say(
+              ann.timedOut ? t("announcer.time_expired_land") : t("announcer.race_complete_land")
+            );
           }, 1650);
         }
         break;
       case "emergency_stop":
         this.playTone(523.25, 0.25, 0.38);
-        this.say("Emergency stop! Land immediately!", true);
+        this.say(t("announcer.emergency_stop"), true);
         break;
       case "champion":
         if (name) {
-          this.say(`${name} wins the tournament!`);
+          this.say(t("announcer.champion", { name }));
         }
         break;
     }
@@ -2173,7 +2275,7 @@ export class Announcer {
       idx = (idx + 1) % IDLE_EASTER_EGG_QUIPS.length;
     }
     this.lastQuipIdx = idx;
-    this.say(IDLE_EASTER_EGG_QUIPS[idx]);
+    this.say(tx(IDLE_EASTER_EGG_QUIPS[idx]));
   }
 
   private clear(): void {
@@ -2379,10 +2481,13 @@ export class Announcer {
     const cleaned = text
       .replace(/\s*·\s*/g, ", ")
       .replace(/\b(\d+)\.00\b/g, "$1")
-      .replace(/\b(\d+)\.([1-9])0\b/g, "$1.$2");
+      .replace(/\b(\d+)\.([1-9])0\b/g, "$1.$2")
+      .replace(/\b(\d+),00\b/g, "$1")
+      .replace(/\b(\d+),([1-9])0\b/g, "$1,$2");
 
     const androidBridge = getAndroidBridge();
     const activeURI = this.activeVoiceURI();
+    const speechLang = activeSpeechLangTag();
     const iosNative = isIosHostApp();
     if (
       androidBridge &&
@@ -2396,7 +2501,9 @@ export class Announcer {
       if (iosNative) {
         const iosVoice =
           isPiperVoiceURI(activeURI) || isPhononAnnouncerVoiceURI(activeURI) ? "system" : activeURI;
-        androidBridge.speak(cleaned, this.prefs.rate, this.prefs.volume, flushIdle, iosVoice);
+        androidBridge.speak(cleaned, this.prefs.rate, this.prefs.volume, flushIdle, iosVoice, speechLang);
+      } else if (typeof androidBridge.speakWithLang === "function") {
+        androidBridge.speakWithLang(cleaned, this.prefs.rate, this.prefs.volume, flushIdle, speechLang);
       } else {
         androidBridge.speak(cleaned, this.prefs.rate, this.prefs.volume, flushIdle);
       }
@@ -2433,11 +2540,9 @@ export class Announcer {
       } catch {
         // Ignore non-native SpeechSynthesisVoice mocks in headless test environments
       }
-      if (voice.lang) {
-        utterance.lang = voice.lang;
-      }
+      utterance.lang = voice.lang || speechLang;
     } else {
-      utterance.lang = "en-US";
+      utterance.lang = speechLang;
     }
     utterance.rate = this.prefs.rate;
     utterance.volume = this.prefs.volume;
@@ -2972,6 +3077,20 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
     isLegacyStockPiperURI(rawVoice) || rawVoice === "phonon:Harper"
       ? DEFAULT_PIPER_VOICE_URI
       : rawVoice;
+  let voiceByLocale: Partial<Record<LocaleCode, string>> | undefined;
+  if (obj.voiceByLocale && typeof obj.voiceByLocale === "object") {
+    const rawMap = obj.voiceByLocale as Record<string, unknown>;
+    const cleanMap: Partial<Record<LocaleCode, string>> = {};
+    for (const code of ["en", "es", "fr", "de"] as const) {
+      const v = rawMap[code];
+      if (typeof v === "string" && v.trim() !== "") {
+        cleanMap[code] = v.trim();
+      }
+    }
+    if (Object.keys(cleanMap).length > 0) {
+      voiceByLocale = cleanMap;
+    }
+  }
   return {
     enabled: typeof obj.enabled === "boolean" ? obj.enabled : DEFAULT_PREFS.enabled,
     qualifierLapCallouts:
@@ -3000,6 +3119,7 @@ function sanitizePrefs(raw: unknown): AnnouncerPrefs {
         : normalizedVoice === "system" || isPhononAnnouncerVoiceURI(normalizedVoice)
           ? true
           : undefined,
+    voiceByLocale,
     rate:
       Number.isFinite(rateNum) && rateNum >= 0.8 && rateNum <= 1.6
         ? rateNum

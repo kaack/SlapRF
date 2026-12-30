@@ -2,6 +2,7 @@ import { Component } from "../core/component";
 import { scanCustomSelects } from "../core/custom_select";
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
+import { getActiveLocale, getLocaleMeta, subscribeLocale, t } from "../i18n";
 import { isMobileClientRuntime, sharedAiAssistantService } from "../services/ai_assistant_service";
 import { Announcer } from "../services/announcer";
 import { isPhononAnnouncerVoiceURI } from "../services/phonon_tts";
@@ -50,6 +51,11 @@ export class AnnouncerSettings extends Component {
     this.onDispose(
       announcer.subscribe(() => {
         this.handleSubscriberUpdate();
+      })
+    );
+    this.onDispose(
+      subscribeLocale(() => {
+        this.render();
       })
     );
     this.onDispose(
@@ -327,27 +333,36 @@ export class AnnouncerSettings extends Component {
       return;
     }
     const p = this.announcer.settings;
+    const locale = getActiveLocale();
+    const isEn = locale === "en";
+    const langName = getLocaleMeta(locale).nativeName;
     const voices = this.announcer.voices();
     const piperVoices = this.announcer.piperVoices();
     const phononVoices = this.announcer.phononVoices();
     const activeURI = this.announcer.activeVoiceURI();
 
-    const piperGroup = `<optgroup label="Studio Voices (Offline)">${piperVoices
-      .map((v) => {
-        const cached = this.announcer.piper.isVoiceCached(v.uri);
-        const suffix = cached ? " · ✓ Cached" : "";
-        return `<option value="${esc(v.uri)}" ${v.uri === activeURI ? "selected" : ""}>${esc(v.name)}${suffix}</option>`;
-      })
-      .join("")}</optgroup>`;
+    const piperGroup = isEn
+      ? `<optgroup label="Studio Voices (Offline)">${piperVoices
+          .map((v) => {
+            const cached = this.announcer.piper.isVoiceCached(v.uri);
+            const suffix = cached ? " · ✓ Cached" : "";
+            return `<option value="${esc(v.uri)}" ${v.uri === activeURI ? "selected" : ""}>${esc(v.name)}${suffix}</option>`;
+          })
+          .join("")}</optgroup>`
+      : "";
 
-    const phononGroup = `<optgroup label="Built-in Phonon Voices (Offline)">${phononVoices
-      .map(
-        (v) =>
-          `<option value="${esc(v.uri)}" ${v.uri === activeURI ? "selected" : ""}>${esc(v.name)}</option>`
-      )
-      .join("")}</optgroup>`;
+    const phononGroup = isEn
+      ? `<optgroup label="Built-in Phonon Voices (Offline)">${phononVoices
+          .map(
+            (v) =>
+              `<option value="${esc(v.uri)}" ${v.uri === activeURI ? "selected" : ""}>${esc(v.name)}</option>`
+          )
+          .join("")}</optgroup>`
+      : "";
 
-    const browserOpts = [`<option value="system" ${activeURI === "system" ? "selected" : ""}>System default (English)</option>`]
+    const sysDefaultLabel = t("announcer.system_default_lang", { lang: langName });
+    const browserGroupLabel = t("announcer.browser_voices_group", { lang: langName });
+    const browserOpts = [`<option value="system" ${activeURI === "system" ? "selected" : ""}>${esc(sysDefaultLabel)}</option>`]
       .concat(
         voices.map(
           (v) =>
@@ -355,12 +370,14 @@ export class AnnouncerSettings extends Component {
         )
       )
       .join("");
-    const browserGroup = `<optgroup label="Browser & OS Voices (English)">${browserOpts}</optgroup>`;
+    const browserGroup = `<optgroup label="${esc(browserGroupLabel)}">${browserOpts}</optgroup>`;
 
     let neuralStatusHtml = "";
     this.renderedSettingsKey = this.settingsKey();
     this.renderedDownloadingURI = null;
-    if (isPhononAnnouncerVoiceURI(activeURI)) {
+    if (!isEn) {
+      neuralStatusHtml = `<span class="note">${esc(t("announcer.native_voice_note", { lang: langName }))}</span>`;
+    } else if (isPhononAnnouncerVoiceURI(activeURI)) {
       neuralStatusHtml = `<span class="note">Built-in offline Phonon neural voice ✓</span>`;
     } else if (isPiperVoiceURI(activeURI)) {
       const activeDesc =

@@ -1,4 +1,5 @@
 import { esc } from "./format";
+import { t } from "../i18n";
 import type { CanvasSelectOption } from "../widgets/CanvasSelect";
 
 export const BAND_RACEBAND = 1;
@@ -206,7 +207,7 @@ export function formatBandChannelWithFreq(
 
 export function formatSeatVoiceChannel(band?: number | null, channel?: number | null): string {
   const ch = Math.round(Number(channel) || 0);
-  if (ch <= 0) return "unassigned channel";
+  if (ch <= 0) return t("announcer.unassigned_channel");
   return `${bandVoiceName(band)} ${ch}`;
 }
 
