@@ -2593,4 +2593,51 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       window.history.replaceState(null, "", origUrl);
     }
   });
+
+  it("starts on Sign in as OneEyeFPV -> Join Practice on first-time slaprf.link WASM boot instead of jumping straight into the app", async () => {
+    const root = getTestRoot();
+    const origUrl = window.location.href;
+    sessionStorage.clear();
+    window.history.replaceState(
+      null,
+      "",
+      "?simSlot=A&simDemo=1&simPlatform=android&simDevice=pixel_9&simPhrase=oneeyefpv"
+    );
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = true;
+    client.myCallsign = "OneEyeFPV";
+    client.detectBackend = async () => "wasm";
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      // Must NOT jump straight into My Practice — must land on Sign in as OneEyeFPV first!
+      expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeNull();
+      const confirmCard = root.querySelector<HTMLElement>("[data-testid='fly-profile-confirm-card']");
+      expect(confirmCard).toBeTruthy();
+      expect(confirmCard?.textContent).toContain("OneEyeFPV");
+
+      // Step 2 -> Step 3 (Event / session selector: Join Practice)
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-continue-as-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeNull();
+      const joinBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-join-event-btn']");
+      expect(joinBtn).toBeTruthy();
+
+      // Step 3 -> App (My Practice)
+      joinBtn!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeTruthy();
+    } finally {
+      app.destroy();
+      sessionStorage.clear();
+      window.history.replaceState(null, "", origUrl);
+    }
+  });
 });

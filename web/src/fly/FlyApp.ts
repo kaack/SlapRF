@@ -474,6 +474,7 @@ export class FlyApp {
     let qDemo = false;
     let qMuted = false;
     let qSimPhrase = "";
+    let qSimUid = "";
     let qSimUnpaired = false;
     if (typeof window !== "undefined" && window.location) {
       try {
@@ -493,6 +494,7 @@ export class FlyApp {
         qDemo = sp.get("simDemo") === "1";
         qMuted = sp.get("simMuted") === "1";
         qSimPhrase = (sp.get("simPhrase") || "").trim();
+        qSimUid = (sp.get("uid") || "").trim();
         qSimUnpaired = sp.get("simUnpaired") === "1";
       } catch {
         // ignore
@@ -533,14 +535,24 @@ export class FlyApp {
     this.savedTarget = this.readStoredLastTarget();
     this.demoPresetId = this.readStoredDemoPreset();
 
-    if (this.simSlot && !this.uidHex) {
+    if (this.simSlot) {
       if (qSimUnpaired) {
         this.demoPresetId = "unpaired";
+        this.writeStoredPhrase("");
+        this.writeStoredUid("");
+        this.writeStoredLastTarget("");
       } else if (qSimPhrase) {
         const seededUid = resolveValidPilotUid(qSimPhrase);
-        if (seededUid) {
+        if (seededUid && seededUid !== this.uidHex) {
           this.writeStoredPhrase(qSimPhrase);
           this.writeStoredUid(seededUid);
+          this.writeStoredLastTarget("");
+        }
+      } else if (qSimUid) {
+        const seededUid = resolveValidPilotUid(qSimUid);
+        if (seededUid && seededUid !== this.uidHex) {
+          this.writeStoredUid(seededUid);
+          this.writeStoredLastTarget("");
         }
       }
     }
@@ -611,7 +623,7 @@ export class FlyApp {
     if (backend === "wasm") {
       this.audio.applyDefaultIfUnset(false);
       this.applyDemoPresetOnBoot();
-      this.initNavigationStack(true);
+      this.initNavigationStack(!this.simSlot);
     } else {
       this.audio.applyDefaultIfUnset(true);
     }
