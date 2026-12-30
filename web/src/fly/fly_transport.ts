@@ -729,6 +729,9 @@ export class FlyBffClient {
     const headers: Record<string, string> = {
       "X-SlapRF-Client": this.clientId,
     };
+    if (method === "POST") {
+      headers["Content-Type"] = "application/octet-stream";
+    }
     if (uidHex) {
       headers["X-SlapRF-UID"] = uidHex;
     }
@@ -737,9 +740,6 @@ export class FlyBffClient {
     }
 
     if (backend === "native") {
-      if (method === "POST") {
-        headers["Content-Type"] = "application/octet-stream";
-      }
       const res = await window.fetch(url, {
         method,
         headers,

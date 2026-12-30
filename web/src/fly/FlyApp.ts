@@ -1180,22 +1180,39 @@ export class FlyApp {
         } else if (cmd === "select-pilot") {
           const presetId = typeof msg.presetId === "string" ? msg.presetId : "";
           const phrase = typeof msg.phrase === "string" ? msg.phrase.trim() : "";
+          const rawUid = typeof msg.uidHex === "string" ? msg.uidHex.trim() : "";
           const unpaired = Boolean(msg.unpaired);
           if (unpaired || presetId === "unpaired") {
             this.wipeSimDeviceStorage();
-          } else if (presetId && DEMO_PILOT_PRESETS.some((p) => p.id === presetId)) {
-            this.selectDemoPreset(presetId);
-          } else if (phrase) {
-            const uid = resolveValidPilotUid(phrase);
+          } else {
+            const preset = presetId
+              ? DEMO_PILOT_PRESETS.find((p) => p.id === presetId)
+              : undefined;
+            const targetPhrase = preset ? preset.phrase : phrase;
+            const uid =
+              (preset ? preset.uid : "") ||
+              (rawUid ? resolveValidPilotUid(rawUid) : "") ||
+              (targetPhrase ? resolveValidPilotUid(targetPhrase) : "");
             if (uid) {
               this.activeNotice = null;
               this.lastHandledNoticeSeq = 0;
               this.pracTab = "practice";
               this.raceTab = "race";
               this.pracViewBandInitialized = false;
-              this.writeStoredPhrase(phrase);
+              this.uidBound = false;
+              this.unifiedStatus = null;
+              this.pracMyLaps = null;
+              this.raceMain = null;
+              this.pracEventInfo = null;
+              this.raceEventInfo = null;
+              this.pracHistRows = [];
+              this.pracHistTotal = 0;
+              this.stagedClaimPilot = null;
+              this.writeStoredPhrase(targetPhrase);
               this.writeStoredUid(uid);
-              this.initNavigationStack(true);
+              this.writeStoredLastTarget("");
+              this.audio.resetTrackingForUid(uid);
+              this.initNavigationStack(false);
               void this.pollNow(true);
             }
           }

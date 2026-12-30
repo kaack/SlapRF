@@ -2486,4 +2486,111 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       window.fetch = origFetch;
     }
   });
+
+  it("sets Content-Type application/octet-stream on POST /v1/radio:frame in WASM demo mode (prevents WASM 400)", async () => {
+    const origFetch = window.fetch;
+    window.fetch = (async () => {
+      throw new TypeError("static host");
+    }) as typeof window.fetch;
+
+    let seenMethod = "";
+    let seenUrl = "";
+    let seenContentType = "";
+    const okFrame = new Uint8Array(54);
+    okFrame[0] = 0x53;
+    okFrame[1] = 0x01;
+    okFrame[2] = 0x1c;
+    const mockWasm = {
+      request: () => ({ status: 200, headers: {}, body: "{}" }),
+      requestBytes: (
+        method: string,
+        url: string,
+        _body: Uint8Array | null,
+        headers?: Record<string, string>
+      ) => {
+        seenMethod = method;
+        seenUrl = url;
+        seenContentType = headers?.["Content-Type"] ?? headers?.["content-type"] ?? "";
+        if (method === "POST" && seenContentType !== "application/octet-stream") {
+          return { status: 400, headers: {}, bodyBytes: new Uint8Array(0) };
+        }
+        return {
+          status: 200,
+          headers: { "x-slaprf-sim": "1" },
+          bodyBytes: okFrame,
+        };
+      },
+      setRunning: () => undefined,
+      isRunning: () => true,
+    };
+
+    const wasmClient = new FlyBffClient();
+    (wasmClient as unknown as { localWasm: unknown; isLocalHostActive: boolean }).localWasm =
+      mockWasm;
+    (wasmClient as unknown as { isLocalHostActive: boolean }).isLocalHostActive = true;
+    try {
+      const backend = await wasmClient.detectBackend();
+      expect(backend).toBe("wasm");
+      await wasmClient.sendCommand(0x15, 0, "44F381E29B0D", 0x20, 4, 0);
+      expect(seenMethod).toBe("POST");
+      expect(seenUrl).toContain("/v1/radio:frame");
+      expect(seenContentType).toBe("application/octet-stream");
+    } finally {
+      wasmClient.destroy();
+      window.fetch = origFetch;
+    }
+  });
+
+  it("navigates to the Sign in login screen when switching pilots via Link Sim select-pilot on mobile", async () => {
+    const root = getTestRoot();
+    const origUrl = window.location.href;
+    window.history.replaceState(null, "", "?simSlot=A&simPlatform=android&simDevice=pixel_9");
+    localStorage.setItem("slaprf.fly.uid.v1.sim_A", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.last_target.v1.sim_A", "pp");
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = true;
+    client.myCallsign = "OneEyeFPV";
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+      if (root.querySelector("[data-testid='fly-resume-btn']")) {
+        root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+        await flushMicrotasks();
+        await flushMicrotasks();
+      }
+      expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeTruthy();
+
+      // Switch pilot from Link Sim toolbar -> must leave My Practice and land on Sign in as Din!
+      client.myCallsign = "Din";
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          origin: window.location.origin,
+          data: {
+            type: "slaprf-fly-sim-cmd",
+            slot: "A",
+            cmd: "select-pilot",
+            phrase: "dinfpv",
+            uidHex: "9A12C0475E31",
+          },
+        })
+      );
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      expect(root.querySelector("[data-testid='fly-prac-main-card']")).toBeNull();
+      const confirmCard = root.querySelector<HTMLElement>("[data-testid='fly-profile-confirm-card']");
+      expect(confirmCard).toBeTruthy();
+      expect(confirmCard?.textContent).toContain("Din");
+      expect(localStorage.getItem("slaprf.fly.last_target.v1.sim_A")).toBeNull();
+    } finally {
+      app.destroy();
+      localStorage.removeItem("slaprf.fly.uid.v1.sim_A");
+      localStorage.removeItem("slaprf.fly.phrase.v1.sim_A");
+      localStorage.removeItem("slaprf.fly.last_target.v1.sim_A");
+      window.history.replaceState(null, "", origUrl);
+    }
+  });
 });

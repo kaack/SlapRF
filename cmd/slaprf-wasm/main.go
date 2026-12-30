@@ -533,7 +533,11 @@ func main() {
 			}
 		}
 		if len(reqBytes) > 0 && req.Header.Get("Content-Type") == "" {
-			req.Header.Set("Content-Type", "application/json")
+			if req.URL.Path == "/v1/radio:frame" {
+				req.Header.Set("Content-Type", "application/octet-stream")
+			} else {
+				req.Header.Set("Content-Type", "application/json")
+			}
 		}
 
 		rec := httptest.NewRecorder()
