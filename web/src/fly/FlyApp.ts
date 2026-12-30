@@ -2261,20 +2261,18 @@ export class FlyApp {
       showToast(tx("Enter a pilot callsign first."), "warn");
       return;
     }
-    const packed = packBandChByte(this.createBand, this.createCh);
-    const flags = this.opMode === "practice" ? 0x01 : 0x00;
     void (async () => {
       const ok = await this.runCommand(
         RADIO_PAGE_PILOT_CLAIM_UID,
         0x80,
         RADIO_CMD_PILOT_CREATE_AND_CLAIM,
-        packed,
-        flags,
+        0,
+        0x10,
         name
       );
       if (ok) {
         this.createCallsign = "";
-        // Matches EdgeTX Lua `boot_color.lua:521`: return to Step 2 confirmation (`Continue as ... | Not me`)!
+        // Matches EdgeTX Lua `boot_color.lua:521`: return to Step 2 confirmation (`Sign in as ... | Not me`)!
         this.goBackToScreen("profile_confirm", true);
       }
     })();
@@ -4852,27 +4850,10 @@ export class FlyApp {
   }
 
   private renderCreatePilotScreen(): string {
-    const bandOpts = [1, 2, 3, 4, 5, 6]
-      .map(
-        (b) =>
-          `<option value="${b}" ${this.createBand === b ? "selected" : ""}>${esc(
-            BAND_NAMES[b]
-          )} (${esc(BAND_LETTERS[b])})</option>`
-      )
-      .join("");
-    const chOpts = [1, 2, 3, 4, 5, 6, 7, 8]
-      .map((c) => {
-        const mhz = bandChFrequencyMhz(this.createBand, c);
-        return `<option value="${c}" ${this.createCh === c ? "selected" : ""}>${esc(
-          BAND_LETTERS[this.createBand]
-        )}${c}${mhz ? ` · ${mhz} MHz` : ""}</option>`;
-      })
-      .join("");
-
     return `
       <section class="card fly-card" data-testid="fly-create-pilot-card">
         <div class="fly-card-body">
-          <div class="fly-create-fields ${this.opMode === "practice" ? "has-vtx" : ""}">
+          <div class="fly-create-fields">
             <div class="field">
               <label for="fly-create-callsign">${esc(tx("Callsign"))}</label>
               <input
@@ -4888,20 +4869,6 @@ export class FlyApp {
                 value="${esc(this.createCallsign)}"
               />
             </div>
-            ${
-              this.opMode === "practice"
-                ? `<div class="fly-grid-2">
-                    <div class="field">
-                      <label for="fly-create-band">${esc(tx("Band"))}</label>
-                      <select id="fly-create-band" class="input">${bandOpts}</select>
-                    </div>
-                    <div class="field">
-                      <label for="fly-create-ch">${esc(tx("Channel"))}</label>
-                      <select id="fly-create-ch" class="input">${chOpts}</select>
-                    </div>
-                  </div>`
-                : ""
-            }
           </div>
           <div class="fly-lua-action-bar">
             <button
@@ -4910,7 +4877,7 @@ export class FlyApp {
               data-testid="fly-create-submit"
             >
               ${icons.plus(15)}
-              <span>${esc(tx("Create pilot"))}</span>
+              <span>${esc(tx("Create profile"))}</span>
             </button>
           </div>
         </div>

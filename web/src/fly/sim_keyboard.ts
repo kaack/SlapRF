@@ -580,16 +580,7 @@ export class SimVirtualKeyboard {
     if (id === "fly-claim-search") {
       return { label: tx("Search"), icon: "search" };
     }
-    if (id === "fly-create-callsign") {
-      return { label: tx("Done"), icon: "check" };
-    }
-    if (id === "fly-phrase-input") {
-      return {
-        label: this.env.isAuthEnabled() ? tx("Sign in") : tx("Continue"),
-        icon: "gboard-enter",
-      };
-    }
-    return { label: tx("Done"), icon: "gboard-enter" };
+    return { label: "return", icon: "gboard-enter" };
   }
 
   private renderCharKey(ch: string, testSuffix?: string, hintSup?: string): string {
@@ -722,7 +713,8 @@ export class SimVirtualKeyboard {
                 data-vk-btn="1"
                 data-vk-act="enter"
                 data-testid="fly-vk-enter"
-              ><span>${esc(action.label)}</span></button>
+                aria-label="${esc(action.label)}"
+              >${renderVkIcon(action.icon)}</button>
               ${
                 form === "tablet"
                   ? `<button

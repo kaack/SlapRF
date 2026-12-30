@@ -1768,11 +1768,15 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(inp.value).toBe("Red6");
 
       // Switch live to iOS landscape and verify keyboard morphs without losing focus or typed text
+      // and uses a clean return icon key (never a fake "Continue" / "Sign in" text label!)
       vk.updateEnv({ platform: "ios", orientation: "landscape" });
       expect(
         vkHost.querySelector("[data-testid='fly-vk-chassis']")?.getAttribute("data-vk-platform")
       ).toBe("ios");
-      vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-enter']")!.click();
+      const iosEnterBtn = vkHost.querySelector<HTMLElement>("[data-testid='fly-vk-enter']")!;
+      expect(iosEnterBtn.textContent?.trim()).toBe("");
+      expect(iosEnterBtn.querySelector("svg")).toBeTruthy();
+      iosEnterBtn.click();
       expect(enterPressed).toBe(true);
 
       // Dismiss virtual keyboard via iOS Done button
@@ -1783,6 +1787,50 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     } finally {
       vk.destroy();
       wrap.remove();
+    }
+  });
+
+  it("renders Create Profile screen with only Callsign input and 'Create profile' button (zero Band/Channel fields)", async () => {
+    const root = getTestRoot();
+    localStorage.setItem("slaprf.fly.uid.v1", "112233445566");
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = false;
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+
+      const openCreateBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-open-create-btn']")!;
+      expect(openCreateBtn).toBeTruthy();
+      openCreateBtn.click();
+      await flushMicrotasks();
+
+      const createCard = root.querySelector<HTMLElement>("[data-testid='fly-create-pilot-card']")!;
+      expect(createCard).toBeTruthy();
+      expect(createCard.querySelector("#fly-create-callsign")).toBeTruthy();
+      expect(createCard.querySelector("#fly-create-band")).toBeNull();
+      expect(createCard.querySelector("#fly-create-ch")).toBeNull();
+
+      const submitBtn = createCard.querySelector<HTMLButtonElement>("[data-testid='fly-create-submit']")!;
+      expect(submitBtn.textContent?.trim()).toBe("Create profile");
+
+      const inp = createCard.querySelector<HTMLInputElement>("#fly-create-callsign")!;
+      inp.value = "FAERRY";
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+      submitBtn.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      const createCmd = client.sentCommands.find(
+        (c) => c.cmd === 0x4a
+      );
+      expect(createCmd).toBeTruthy();
+      expect(createCmd?.arg0).toBe(0);
+      expect(createCmd?.arg1).toBe(0x10);
+      expect(createCmd?.extraAscii).toBe("FAERRY");
+    } finally {
+      app.destroy();
     }
   });
 
