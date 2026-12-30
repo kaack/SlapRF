@@ -28,7 +28,7 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "b5428b45d499e6df"
+    "rev": "1aec55f1f0f6fd8b"
   },
   {
     "url": "firmware/slaprf-edgetx-lua.json",
@@ -64,7 +64,7 @@ const PRECACHE = [
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "c80262f02b863f22"
+    "rev": "c0388db4b0a3a782"
   },
   {
     "url": "firmware/slaprf-radio-link-backpack-c3.bin",
@@ -76,79 +76,79 @@ const PRECACHE = [
   },
   {
     "url": "firmware/slaprf-s3-eth-poe-bridge.bin",
-    "rev": "d69184b16aa8392b"
+    "rev": "ae6b617b5c05746a"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-ble.bin",
-    "rev": "3a94212e47c7992f"
+    "rev": "f80eb1b18a0c25a5"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-usb.bin",
-    "rev": "6fdd6c625ea3b4a1"
+    "rev": "a507d0e1928dd662"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-wifi.bin",
-    "rev": "06435d0bdce48697"
+    "rev": "ac248dd0b9c3f0c7"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-ble.bin",
-    "rev": "5e2d8d3eb662b0a4"
+    "rev": "7575d4a01ddfb691"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-usb.bin",
-    "rev": "acfbedfa23529555"
+    "rev": "775d1d734f3db606"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-wifi.bin",
-    "rev": "bcb8d976fa241f7b"
+    "rev": "0f6e52020880440b"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "765b059398d79416"
+    "rev": "9a8c0fed5afde4b0"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "205f4e2ec8ec0d1f"
+    "rev": "0c2c572671af64b5"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-wifi.bin",
-    "rev": "a3df83fd6437a637"
+    "rev": "f97ae314e9386cb8"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "ab4691c880f08a8f"
+    "rev": "58329d20f60049b9"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "49fad2cf15ce4071"
+    "rev": "3576cfacf067d315"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-wifi.bin",
-    "rev": "6a1aeb5f69912f01"
+    "rev": "b4a8629c9a5bda53"
   },
   {
     "url": "firmware/slaprf-waveshare-p4-nano-wifi6-db-ble.bin",
-    "rev": "823476ba648773b6"
+    "rev": "5cd1838aeb951969"
   },
   {
     "url": "firmware/slaprf-waveshare-p4-nano-wifi6-db-usb.bin",
-    "rev": "08941179580caab8"
+    "rev": "e6f7705e3272d827"
   },
   {
     "url": "firmware/slaprf-waveshare-p4-nano-wifi6-db-wifi.bin",
-    "rev": "d6d5384422b643f8"
+    "rev": "19e94098bee8a0cd"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "8cfea510fa9c62d3"
+    "rev": "5ad7f5e5dae56b85"
   },
   {
     "url": "firmware/slaprf-xiao-c5-wifi.bin",
-    "rev": "5ff297d974d6d7fd"
+    "rev": "6ded6d2e0938b923"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "2f93ab45d8a9c2cb"
+    "rev": "88e8713238bc65cf"
   },
   {
     "url": "i18n/de.json",
@@ -216,14 +216,14 @@ const PRECACHE = [
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "004f32b3a0c886f2"
+    "rev": "ea78255f676c82cc"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "66ce125a23136a5d";
+const VERSION = "bb3853f145acc250";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
