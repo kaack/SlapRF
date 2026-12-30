@@ -25,7 +25,6 @@ Las demás opciones en **Ajustes -> SlapRF Link** se aplican a todos los enlaces
 
 - **Dirección IP del servidor**: Muestra la dirección de red local de la app SlapRF. Comparte esta dirección con los pilotos si el Wi-Fi de tu pista bloquea el descubrimiento automático.
 - **Envío de canal VTX**: Controla qué ocurre con la potencia de transmisión cuando SlapRF envía canales de manga a las radios y gafas de los pilotos. Elige **Fijar 25 mW** para exigir potencia de carrera, o **Mantener potencia VTX del piloto** para cambiar solo el canal.
-- **Seguridad de alertas en vuelo**: Retiene vibraciones, mensajes y cierres de sesión remotos hasta que el piloto desarma, evitando distracciones durante el vuelo.
 - **Permitir autovinculación de pilotos**: Permite que radios y teléfonos sin vincular se asocien a un perfil de piloto durante el inicio de sesión. Cuando activas **Autenticación** en Ajustes, la autovinculación se desactiva automáticamente.
 
 ## Configura la frase de vinculación de cada piloto
@@ -50,8 +49,8 @@ Al activar **Radio Link** o **Mobile Link**, aparece la página de configuració
 - **Difundir a todos**: Envía un mismo mensaje a todas las radios y teléfonos conectados a la vez.
 - **Mostrar el código QR de Mobile Link**: Haz clic en el botón **Mobile Link QR** en la esquina inferior izquierda de la página de configuración para que los pilotos escaneen y entren desde sus teléfonos.
 
-> [!TIP]
-> Deja activada **Seguridad de alertas en vuelo** durante las carreras para que las vibraciones y mensajes esperen hasta que el piloto aterrice y desarme.
+> [!NOTE]
+> SlapRF retiene vibraciones, mensajes y cierres de sesión remotos hasta que el piloto aterriza y desarma, para no distraer a nadie en vuelo.
 
 ## Acceso de red solo para pilotos
 

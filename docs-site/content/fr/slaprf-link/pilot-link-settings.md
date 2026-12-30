@@ -25,7 +25,6 @@ Les autres réglages de **Réglages -> SlapRF Link** s'appliquent à toutes les 
 
 - **Adresse IP du serveur** : affiche l'adresse réseau locale de l'application SlapRF. Partagez cette adresse avec les pilotes si la découverte automatique est bloquée sur le Wi-Fi de la piste.
 - **Envoi du canal VTX** : détermine la puissance d'émission appliquée lorsque SlapRF envoie les canaux de manche aux radios et aux lunettes. Choisissez **Forcer 25 mW** pour imposer la puissance de course, ou **Garder la puissance VTX du pilote** pour ne modifier que le canal.
-- **Sécurité des alertes en vol** : retient les vibrations, les messages et les déconnexions à distance jusqu'au désarmement du pilote, afin qu'aucune alerte ne le distraie en vol.
 - **Autoriser l'auto-association des pilotes** : permet aux radios et téléphones non appairés de s'associer eux-mêmes à un profil pilote lors de la connexion. Lorsque **Authentification** est activée dans Réglages, l'auto-association se désactive automatiquement.
 
 ## Définir la phrase d'appairage de chaque pilote
@@ -50,8 +49,8 @@ Dès que vous activez **Radio Link** ou **Mobile Link**, une page de configurati
 - **Diffuser à tous** : envoie un même message à toutes les radios et tous les téléphones connectés simultanément.
 - **Afficher le code QR Mobile Link** : cliquez sur le bouton **QR Mobile Link** en bas à gauche de la page de configuration pour que les pilotes puissent scanner le code avec leur téléphone.
 
-> [!TIP]
-> Laissez **Sécurité des alertes en vol** activée pendant les courses afin que les vibrations et les messages attendent l'atterrissage et le désarmement du pilote.
+> [!NOTE]
+> SlapRF retient les vibrations, les messages et les déconnexions à distance jusqu'à l'atterrissage et au désarmement du pilote, afin qu'aucune alerte ne le distraie en vol.
 
 ## Accès réseau réservé aux pilotes
 

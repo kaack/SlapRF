@@ -25,7 +25,6 @@ The remaining options in **Settings -> SlapRF Link** apply across every enabled 
 
 - **Server IP address**: Displays the local network address of the SlapRF app. Share this address with pilots if automatic discovery is blocked on your track Wi-Fi.
 - **VTX channel push**: Controls what happens to transmit power when SlapRF pushes heat channels to pilot radios and goggles. Choose **Set 25 mW** to enforce race power, or **Keep pilot VTX power** to change only the channel.
-- **In-flight alert safety**: Holds buzzes, messages, and remote sign-outs until the pilot disarms, so alerts do not distract pilots while they fly.
 - **Allow pilot self-claim**: Lets unpaired radios and phones link themselves to a pilot profile during sign-in. When **Authentication** is turned on in Settings, self-claim turns off automatically.
 
 ## Set Each Pilot's Binding Phrase
@@ -50,8 +49,8 @@ Once you enable **Radio Link** or **Mobile Link**, a **Pilot Link** config page 
 - **Broadcast to everyone**: Sends one message to every connected radio and phone at once.
 - **Show the Mobile Link QR code**: Click the **Mobile Link QR** button at the bottom left of the config page so pilots can scan in from their phones.
 
-> [!TIP]
-> Leave **In-flight alert safety** on during races so buzzes and messages wait until a pilot lands and disarms.
+> [!NOTE]
+> SlapRF holds buzzes, messages, and remote sign-outs until a pilot lands and disarms, so alerts do not distract pilots while they fly.
 
 ## Pilot-Only Network Access
 

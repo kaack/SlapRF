@@ -138,7 +138,6 @@ export class RadioLinkSettingsCard extends Component {
     return [
       c.enabled,
       c.mobileEnabled,
-      c.holdAlertsWhenArmed,
       c.allowPilotSelfClaim,
       authRequired ? "1" : "0",
       elrsCfg.vtxPowerMode,
@@ -220,20 +219,6 @@ export class RadioLinkSettingsCard extends Component {
   private handleClick = (e: Event): void => {
     const t = e.target as HTMLElement | null;
     if (!t) return;
-    const safetyBtn = t.closest<HTMLButtonElement>("button[data-rl-hold-armed]");
-    if (safetyBtn) {
-      const hold = safetyBtn.dataset.rlHoldArmed === "1";
-      if (hold === this.store.radioLink.config.holdAlertsWhenArmed) return;
-      void updateRadioLinkConfig(this.api, this.store, { holdAlertsWhenArmed: hold })
-        .then(() => {
-          this.renderIfChanged(true);
-        })
-        .catch((err) => {
-          showToast(err instanceof Error ? err.message : String(err), "error");
-          this.renderIfChanged(true);
-        });
-      return;
-    }
     const copyIpBtn = t.closest<HTMLButtonElement>("button[data-rl-copy-ip]");
     if (copyIpBtn) {
       const ipVal = (copyIpBtn.dataset.rlCopyIp || "").trim();
@@ -324,29 +309,6 @@ export class RadioLinkSettingsCard extends Component {
       ? `
       <div class="card elrs-settings-group" data-radio-link-options>
         ${serverIpRowHtml}
-        <div class="option-row">
-          <div>
-            <div class="option-title">In-flight alert safety</div>
-            <div class="option-sub">
-              Hold admin buzzes, priority messages, and remote logouts until the pilot disarms.
-            </div>
-          </div>
-          <div class="segmented" role="group" aria-label="In-flight alert safety">
-            <button
-              type="button"
-              class="${c.holdAlertsWhenArmed ? "is-active" : ""}"
-              data-rl-hold-armed="1"
-              aria-pressed="${c.holdAlertsWhenArmed ? "true" : "false"}"
-            >Hold while armed</button>
-            <button
-              type="button"
-              class="${!c.holdAlertsWhenArmed ? "is-active" : ""}"
-              data-rl-hold-armed="0"
-              aria-pressed="${!c.holdAlertsWhenArmed ? "true" : "false"}"
-            >Deliver immediately</button>
-          </div>
-        </div>
-
         <div class="option-row">
           <div>
             <div class="option-title">Allow pilot self-claim</div>
