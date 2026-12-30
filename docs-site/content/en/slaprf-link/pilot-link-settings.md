@@ -52,8 +52,11 @@ Once you enable **Radio Link** or **Mobile Link**, a **Pilot Link** config page 
 > [!NOTE]
 > SlapRF holds buzzes, messages, and remote sign-outs until a pilot lands and disarms, so alerts do not distract pilots while they fly.
 
-## Pilot-Only Network Access
+## Getting Pilots Connected
 
-When **Radio Link** or **Mobile Link** is on, SlapRF opens a pilot-only listener on the local Wi-Fi network automatically. Pilots on track Wi-Fi can reach Mobile Link at `/fly/` and fetch their own radio and lap data, while Race Director screens stay private on the timing computer.
+Once your links are turned on, get pilots onto the same local Wi-Fi network or hotspot as your timing computer:
 
-If a pilot removes `/fly/` from the browser address, SlapRF sends them straight back to Mobile Link. Full remote access to the Race Director app remains off unless you turn on full LAN sharing.
+- **EdgeTX radios**: Pilots connect their radio to your `2.4 GHz` track Wi-Fi and open the **SlapRF Link** Lua app. Their radios discover SlapRF automatically. If your router blocks automatic discovery, share the **Server IP address** shown in **Settings -> SlapRF Link**.
+- **Phones and tablets**: Open the **Pilot Link** config page and click **Mobile Link QR** at the bottom left. Pilots on track Wi-Fi scan that QR code with their phone camera to open Mobile Link in their browser and sign right in.
+
+For the pilot-side walkthrough on both radios and phones, share [First-Time Setup](../first-time-setup/).

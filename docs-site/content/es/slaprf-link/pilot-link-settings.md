@@ -52,8 +52,11 @@ Al activar **Radio Link** o **Mobile Link**, aparece la página de configuració
 > [!NOTE]
 > SlapRF retiene vibraciones, mensajes y cierres de sesión remotos hasta que el piloto aterriza y desarma, para no distraer a nadie en vuelo.
 
-## Acceso de red solo para pilotos
+## Cómo conectar a los pilotos
 
-Cuando **Radio Link** o **Mobile Link** está activo, SlapRF abre automáticamente un puerto exclusivo para pilotos en la red Wi-Fi local. Los pilotos en el Wi-Fi de la pista pueden abrir Mobile Link en `/fly/` y consultar los datos de su radio y sus vueltas, mientras las pantallas del director de carrera permanecen privadas en la computadora de cronometraje.
+Una vez que actives los enlaces, conecta a los pilotos a la misma red Wi-Fi local o punto de acceso que tu computadora de cronometraje:
 
-Si un piloto borra `/fly/` de la dirección del navegador, SlapRF lo redirige de inmediato de vuelta a Mobile Link. El acceso remoto completo a la app del director de carrera permanece desactivado a menos que actives el uso compartido completo en red local.
+- **Radios EdgeTX**: Los pilotos conectan su radio al Wi-Fi de `2.4 GHz` de la pista y abren la app Lua **SlapRF Link**. Sus radios descubren SlapRF automáticamente. Si tu router bloquea el descubrimiento automático, comparte la **Dirección IP del servidor** que aparece en **Ajustes -> SlapRF Link**.
+- **Teléfonos y tabletas**: Abre la página de configuración **Pilot Link** y haz clic en **Mobile Link QR** abajo a la izquierda. Los pilotos en el Wi-Fi de la pista escanean ese código QR con la cámara de su teléfono para abrir Mobile Link en el navegador e iniciar sesión al instante.
+
+Para los pasos del lado del piloto tanto en radio como en teléfono, consulta [Configuración inicial](../first-time-setup/).

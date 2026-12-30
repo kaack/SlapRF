@@ -52,8 +52,11 @@ Sobald du **Radio Link** oder **Mobile Link** einschaltest, erscheint in der Sei
 > [!NOTE]
 > SlapRF hält Vibrieren-Hinweise, Nachrichten und Fern-Abmeldungen zurück, bis der Pilot landet und disarmt, damit Hinweise während des Flugs nicht ablenken.
 
-## Netzwerkzugang nur für Piloten
+## Piloten an der Strecke verbinden
 
-Wenn **Radio Link** oder **Mobile Link** eingeschaltet ist, öffnet SlapRF automatisch einen reinen Piloten-Zugang im lokalen WLAN. Piloten im Strecken-WLAN erreichen Mobile Link unter `/fly/` und rufen ihre eigenen Funk- und Rundendaten ab, während Rennleiter-Bildschirme auf dem Zeitnahme-Rechner privat bleiben.
+Sobald deine Links eingeschaltet sind, verbindest du die Piloten mit demselben lokalen WLAN oder Hotspot wie deinen Zeitnahme-Rechner:
 
-Entfernt ein Pilot `/fly/` aus der Browser-Adresse, leitet SlapRF ihn direkt zurück zu Mobile Link. Der volle Fernzugriff auf die Rennleiter-App bleibt aus, solange du die vollständige LAN-Freigabe nicht einschaltest.
+- **EdgeTX-Fernsteuerungen**: Piloten verbinden ihre Fernsteuerung mit dem `2.4 GHz` Strecken-WLAN und öffnen die **SlapRF Link** Lua-App. Die Fernsteuerungen finden SlapRF automatisch. Blockiert dein Router die automatische Erkennung, gib die **Server-IP-Adresse** aus **Optionen -> SlapRF Link** weiter.
+- **Handys und Tablets**: Öffne die Konfigurationsseite **Pilot Link** und klicke unten links auf **Mobile Link QR**. Piloten im Strecken-WLAN scannen diesen QR-Code mit ihrer Handykamera, öffnen Mobile Link direkt im Browser und melden sich sofort an.
+
+Die Schritte für Piloten auf Fernsteuerung und Handy findest du unter [Ersteinrichtung](../first-time-setup/).
