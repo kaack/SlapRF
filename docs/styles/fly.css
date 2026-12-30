@@ -1,0 +1,3266 @@
+/* SlapRF Fly Pilot Companion (`/fly/` & `https://slaprf.fly`)
+ * Mirrors EdgeTX Color Lua (`pp_color.lua`, `rp_color.lua`, `ui_laps.lua`, `ui_prim.lua`)
+ * with SlapRF's floating swipeable bottom navigation ribbon (`web/styles/layout.css`).
+ * Uses strictly tokens from `tokens.css` so dark & light themes stay aligned.
+ */
+
+html,
+body {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+html.fly-lock-viewport,
+html.fly-lock-viewport body {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+#fly-app {
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+}
+
+html.fly-lock-viewport #fly-app {
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fly-shell {
+  isolation: isolate;
+  width: 100%;
+  max-width: 520px;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: max(10px, var(--sim-safe-top, env(safe-area-inset-top, 0px)));
+  padding-right: max(12px, var(--sim-safe-right, env(safe-area-inset-right, 0px)));
+  padding-bottom: calc(16px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  padding-left: max(12px, var(--sim-safe-left, env(safe-area-inset-left, 0px)));
+  box-sizing: border-box;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.fly-shell.is-page-scroll {
+  height: auto;
+  max-height: none;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+.fly-shell.has-dock {
+  padding-bottom: calc(74px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.fly-shell.has-dock.is-page-scroll {
+  padding-bottom: calc(88px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.fly-demo-slot {
+  flex-shrink: 0;
+}
+
+.fly-demo-slot:empty,
+[data-fly-overlays]:empty {
+  display: none;
+}
+
+.fly-dock-slot,
+[data-fly-overlays] {
+  display: contents;
+}
+
+html[data-sim-device="iphone_16_pro"] {
+  --sim-safe-top: 48px;
+  --sim-safe-bottom: 18px;
+}
+
+html[data-sim-device="pixel_9"] {
+  --sim-safe-top: 34px;
+  --sim-safe-bottom: 12px;
+}
+
+html[data-sim-device="ipad_air"] {
+  --sim-safe-top: 30px;
+  --sim-safe-bottom: 16px;
+}
+
+html[data-sim-device="pixel_tablet"] {
+  --sim-safe-top: 28px;
+  --sim-safe-bottom: 12px;
+}
+
+html[data-sim-orientation="landscape"][data-sim-form="phone"] {
+  --sim-safe-top: 28px;
+  --sim-safe-bottom: 12px;
+}
+
+html[data-sim-orientation="landscape"][data-sim-device="iphone_16_pro"] {
+  --sim-safe-top: 28px;
+  --sim-safe-bottom: 12px;
+  --sim-safe-left: 52px;
+  --sim-safe-right: 18px;
+}
+
+html[data-sim-orientation="landscape"][data-sim-device="pixel_9"] {
+  --sim-safe-top: 28px;
+  --sim-safe-bottom: 10px;
+  --sim-safe-left: 36px;
+  --sim-safe-right: 16px;
+}
+
+@media (min-width: 700px) {
+  html[data-sim-form="tablet"] .fly-shell {
+    max-width: 760px;
+    padding-left: max(24px, var(--sim-safe-left, env(safe-area-inset-left, 0px)));
+    padding-right: max(24px, var(--sim-safe-right, env(safe-area-inset-right, 0px)));
+    gap: 14px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 560px) {
+  .fly-shell {
+    max-width: 1040px;
+  }
+  html[data-sim-form="tablet"] .fly-shell {
+    max-width: 1220px;
+  }
+}
+
+.is-masked-key {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
+.fly-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+  flex-shrink: 0;
+}
+
+.fly-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fly-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.fly-sim-arm-btn {
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.fly-sim-arm-btn:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.fly-sim-arm-btn.is-sim-armed {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.52);
+  color: var(--warn);
+}
+
+.fly-sim-arm-btn.is-sim-armed:hover {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(251, 191, 36, 0.65);
+}
+
+html[data-theme="light"] .fly-sim-arm-btn.is-sim-armed {
+  background: rgba(217, 119, 6, 0.13);
+  border-color: rgba(217, 119, 6, 0.48);
+  color: #b45309;
+}
+
+.fly-back-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.fly-resume-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fly-resume-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.fly-resume-row:first-child {
+  border-top: 0;
+}
+
+.fly-resume-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fly-resume-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.fly-resume-val {
+  font-size: 12.5px;
+  color: var(--text-3);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-resume-val.is-ok {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.fly-brand-copy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fly-topbar-title {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-pilot-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.fly-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fly-shell .pill {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-2);
+}
+
+.fly-identity-pill {
+  cursor: pointer;
+  max-width: 165px;
+  padding: 0 11px;
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.fly-shell .pill.fly-status-good,
+.fly-status-good {
+  background: rgba(52, 211, 153, 0.13);
+  border-color: rgba(52, 211, 153, 0.28);
+  color: var(--good);
+}
+
+.fly-shell .pill.fly-status-info,
+.fly-status-info {
+  background: rgba(56, 189, 248, 0.11);
+  border-color: rgba(56, 189, 248, 0.26);
+  color: #38bdf8;
+}
+
+html[data-theme="light"] .fly-shell .pill.fly-status-info,
+html[data-theme="light"] .fly-status-info {
+  background: rgba(2, 132, 199, 0.11);
+  border-color: rgba(2, 132, 199, 0.25);
+  color: #0369a1;
+}
+
+.fly-shell .pill.fly-status-paused,
+.fly-status-paused {
+  background: rgba(129, 140, 248, 0.12);
+  border-color: rgba(129, 140, 248, 0.26);
+  color: #a5b4fc;
+}
+
+html[data-theme="light"] .fly-shell .pill.fly-status-paused,
+html[data-theme="light"] .fly-status-paused {
+  background: rgba(79, 70, 229, 0.1);
+  border-color: rgba(79, 70, 229, 0.24);
+  color: #4338ca;
+}
+
+.fly-shell .pill.fly-status-warn,
+.fly-status-warn {
+  background: rgba(251, 191, 36, 0.13);
+  border-color: rgba(251, 191, 36, 0.3);
+  color: var(--warn);
+}
+
+@media (hover: hover) {
+  .fly-identity-pill:hover {
+    background: var(--surface-3);
+    border-color: var(--btn-hover-border);
+    color: var(--text);
+  }
+  .fly-identity-pill.fly-status-good:hover {
+    background: rgba(52, 211, 153, 0.19);
+    border-color: rgba(52, 211, 153, 0.44);
+    color: var(--good);
+  }
+  .fly-identity-pill.fly-status-info:hover {
+    background: rgba(56, 189, 248, 0.17);
+    border-color: rgba(56, 189, 248, 0.42);
+    color: #38bdf8;
+  }
+  html[data-theme="light"] .fly-identity-pill.fly-status-info:hover {
+    background: rgba(2, 132, 199, 0.16);
+    border-color: rgba(2, 132, 199, 0.4);
+    color: #0369a1;
+  }
+  .fly-identity-pill.fly-status-paused:hover {
+    background: rgba(129, 140, 248, 0.18);
+    border-color: rgba(129, 140, 248, 0.42);
+    color: #a5b4fc;
+  }
+  .fly-identity-pill.fly-status-warn:hover {
+    background: rgba(251, 191, 36, 0.19);
+    border-color: rgba(251, 191, 36, 0.46);
+    color: var(--warn);
+  }
+}
+
+.fly-demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.fly-demo-picker {
+  flex: 1;
+  max-width: 210px;
+}
+
+.fly-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fly-shell.is-page-scroll .fly-main {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+
+@media (max-height: 290px) {
+  .fly-shell:not(.is-page-scroll) .fly-main {
+    overflow-y: auto;
+  }
+}
+
+.fly-bounded-card {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fly-bounded-card > .fly-panel-head,
+.fly-bounded-card > .fly-filter-bar,
+.fly-bounded-card > .fly-claim-create-slot,
+.fly-bounded-card > .fly-claim-subhead,
+.fly-bounded-card > .fly-picker-band-bar {
+  flex-shrink: 0;
+}
+
+.fly-scroll-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.fly-scroll-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.fly-scroll-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.fly-scroll-body::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.fly-head-pill-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+.fly-head-pill-slot:empty {
+  display: none;
+}
+
+.fly-split-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+.fly-split-primary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.fly-race-stats-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fly-split-secondary {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  min-width: 0;
+}
+
+.fly-board-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+.fly-board-actions {
+  flex-shrink: 0;
+}
+
+.fly-panel-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fly-uid-entry-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fly-uid-copy-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fly-uid-form-col {
+  min-width: 0;
+}
+
+.fly-create-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fly-card {
+  padding: 0;
+}
+
+.fly-hero-stripe-card {
+  position: relative;
+}
+
+.fly-hero-stripe-card::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--stripe, var(--border-strong));
+}
+
+.fly-hero-stripe-card > .fly-card-body {
+  padding-left: 20px;
+}
+
+.fly-hero-stripe-card.is-hazard {
+  border-color: var(--warn);
+}
+
+.fly-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+
+.fly-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.fly-panel-title svg {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.fly-panel-title strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-panel-sub {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-head-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fly-best-pill {
+  color: var(--good);
+  border-color: rgba(52, 211, 153, 0.3);
+  background: rgba(52, 211, 153, 0.11);
+}
+
+.fly-card-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fly-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fly-hero-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fly-hero-kicker {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.fly-onboard-heading {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.fly-signed-as-line {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.fly-muted-copy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.fly-field-hint {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.fly-uid-preview {
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.fly-actions-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Lua 2-Button Bottom Action Row (`pp_color.lua:2621`, `rp_color.lua:2424`, `ui_prim.lua:1782`) */
+.fly-lua-action-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.fly-lua-btn {
+  flex: 1;
+  min-height: 46px;
+  gap: 8px;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.fly-lua-btn svg,
+.fly-lua-btn-sec svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+
+.fly-shell .btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Prevent mobile touch browsers from latching sticky :hover highlights after a button tap */
+@media (hover: none) {
+  .fly-shell .btn:hover:not(:disabled):not(:active) {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+  }
+  .fly-shell .btn:hover:not(:disabled):not(:active) svg {
+    color: var(--icon);
+  }
+  .fly-shell .btn-armed:hover:not(:disabled):not(:active) {
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+  }
+  .fly-shell .btn-armed:hover:not(:disabled):not(:active) svg {
+    color: var(--accent);
+  }
+  .fly-shell .btn-ghost:hover:not(:disabled):not(:active) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-2);
+  }
+  .fly-shell .btn-sm.btn-icon.btn-ghost:hover:not(:disabled):not(:active) {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text-2);
+  }
+}
+
+.fly-lua-btn-sec {
+  min-height: 46px;
+  gap: 8px;
+  padding-inline: 16px;
+  justify-content: center;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.fly-lua-btn.is-ready-staged {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.fly-lua-btn.is-ready-staged svg {
+  color: var(--good);
+}
+
+.fly-queued-pill-box {
+  flex: 1;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  background: rgba(52, 211, 153, 0.11);
+  color: var(--good);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Practice & Live Race Hero Card (`pp_color.lua:2572`, `rp_color.lua:2293`) */
+.fly-prac-hero-grid {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fly-prac-hero-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.fly-hero-label {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.fly-hero-time-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.fly-hero-time {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.fly-prac-spark {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 88px;
+  min-width: 46px;
+}
+
+.fly-prac-spark .spark {
+  width: 100%;
+  height: 28px;
+  display: block;
+  opacity: 0.94;
+  overflow: visible;
+}
+
+@media (max-width: 355px) {
+  .fly-hero-time-row {
+    gap: 8px;
+  }
+
+  .fly-prac-spark {
+    flex-basis: 66px;
+  }
+}
+
+.fly-inline-recent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.fly-inline-lap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.fly-inline-lap-lbl {
+  color: var(--text-3);
+}
+
+.fly-inline-lap-lbl.is-pb {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.fly-prac-hero-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.fly-vtx-readout {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.fly-vtx-mhz {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.fly-track-state {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.fly-track-state.is-good {
+  color: var(--good);
+}
+
+.fly-track-state.is-warn {
+  color: var(--warn);
+}
+
+.fly-track-state.is-paused {
+  color: #a5b4fc;
+}
+
+.fly-track-state.is-muted {
+  color: var(--text-3);
+}
+
+.fly-stat-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.fly-stat-grid-3 .stat {
+  padding: 11px 12px;
+}
+
+.fly-stat-grid-3 .stat-value {
+  font-size: 19px;
+}
+
+.fly-shared-arm-bar {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Race Hero Assignment Card + VTX Tile (`rp_color.lua:2362-2403`) */
+.fly-race-hero-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fly-race-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fly-race-hero-head {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text);
+  line-height: 1.22;
+}
+
+.fly-race-event-sub {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-vtx-tile {
+  min-width: 66px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.fly-vtx-tile-lbl {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.fly-vtx-tile-val {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.15;
+}
+
+/* Practice Channels 8-Card Grid (`pp_color.lua:drawChannelCard`) */
+.fly-picker-band-bar {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.fly-picker-band-bar .segmented {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.fly-picker-band-bar .segmented button {
+  justify-content: center;
+  padding: 0;
+}
+
+.fly-channels-body {
+  gap: 10px;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.fly-channels-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+
+.fly-ch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 440px) {
+  .fly-ch-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 700px) and (orientation: portrait) {
+  .fly-ch-card,
+  .fly-ch-slot-empty {
+    min-height: 70px;
+  }
+}
+
+.fly-ch-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 82px;
+  padding: 7px 9px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.fly-ch-card:hover {
+  border-color: var(--text-3);
+  background: var(--surface-2);
+}
+
+.fly-ch-card.is-mine {
+  background: rgba(52, 211, 153, 0.11);
+  border-color: rgba(52, 211, 153, 0.36);
+}
+
+.fly-ch-card.is-mine .fly-ch-card-code,
+.fly-ch-card.is-mine .fly-ch-card-sub {
+  color: var(--good);
+}
+
+.fly-ch-card.is-occupied {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.fly-ch-card.is-occupied .fly-ch-card-code {
+  color: var(--text-2);
+}
+
+.fly-ch-card.is-in-air {
+  background: rgba(251, 191, 36, 0.1);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.fly-ch-card.is-in-air .fly-ch-card-code,
+.fly-ch-card.is-in-air .fly-ch-card-sub {
+  color: var(--warn);
+}
+
+.fly-ch-card.is-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fly-ch-slot-empty {
+  min-height: 82px;
+  pointer-events: none;
+}
+
+.fly-ch-card-top {
+  width: 100%;
+  min-height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fly-ch-card-led {
+  display: inline-flex;
+  align-items: center;
+  min-width: 8px;
+  min-height: 8px;
+}
+
+.fly-ch-card-mhz {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.fly-ch-card-code {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.fly-ch-card-sub {
+  max-width: 100%;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Practice Laps Table & Zigzag Pack Break (`ui_laps.lua`) */
+.fly-laps-table {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fly-laps-thead,
+.fly-laps-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.fly-laps-thead {
+  min-height: 30px;
+  flex-shrink: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.fly-laps-tbody {
+  display: flex;
+  flex-direction: column;
+}
+
+.card-flush > .fly-laps-table:first-child > .fly-laps-thead,
+.card-flush > .fly-standings-table:first-child > .fly-standings-thead {
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+
+.fly-laps-row.is-jump-flash,
+.fly-standings-row.is-jump-flash,
+.fly-matrix-row.is-jump-flash {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--surface-3) 82%, transparent);
+}
+
+.fly-laps-row {
+  min-height: 42px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 0.12s ease;
+}
+
+.fly-laps-row:hover {
+  background: var(--surface-2);
+}
+
+.fly-laps-row:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: -2px;
+}
+
+.fly-laps-thead + .fly-laps-row,
+.fly-laps-tbody > .fly-laps-row:first-child,
+.fly-zigzag-row + .fly-laps-row {
+  border-top: 0;
+}
+
+.fly-laps-row.is-pb-row {
+  background: rgba(52, 211, 153, 0.08);
+}
+
+.fly-laps-col-num {
+  min-width: 54px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fly-laps-col-clock {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Hide wall-clock completion timestamp whenever section-split columns would make the table container cramped */
+@container (max-width: 315px) {
+  .fly-laps-col-clock {
+    display: none;
+  }
+}
+
+@container (max-width: 375px) {
+  .fly-laps-table[data-sec-cols="2"] .fly-laps-col-clock {
+    display: none;
+  }
+}
+
+@container (max-width: 423px) {
+  .fly-laps-table[data-sec-cols="3"] .fly-laps-col-clock {
+    display: none;
+  }
+}
+
+@container (max-width: 455px) {
+  .fly-laps-table[data-sec-cols="4"] .fly-laps-col-clock {
+    display: none;
+  }
+}
+
+.fly-pb-tag {
+  height: 17px;
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+
+.fly-laps-col-sec,
+.fly-laps-col-delta {
+  flex: 1;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.fly-laps-col-sec.is-pb,
+.fly-laps-col-delta.is-pb {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.fly-laps-col-sec.is-overall-best {
+  color: #a5b4fc;
+  font-weight: 600;
+}
+
+.fly-laps-col-sec.is-muted,
+.fly-laps-col-delta.is-muted {
+  color: var(--text-3);
+}
+
+.fly-laps-col-time {
+  min-width: 62px;
+  text-align: right;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.fly-laps-row.is-pb-row .fly-laps-col-num,
+.fly-laps-row.is-pb-row .fly-laps-col-time {
+  color: var(--good);
+}
+
+.fly-laps-col-time.is-struck,
+.fly-laps-row.is-scratched > :not(.fly-laps-col-actions),
+.fly-laps-row.is-scratched > :not(.fly-laps-col-actions) * {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  color: var(--text-3);
+}
+
+.fly-laps-col-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 30px;
+  flex: 0 0 30px;
+}
+
+.fly-zigzag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  color: var(--border-strong);
+}
+
+.fly-zigzag-line {
+  flex: 1;
+  height: 7px;
+  min-width: 24px;
+}
+
+.fly-zigzag-label {
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* Race Queue & Schedule 5-Column Matrix (`rp_color.lua:2492-2670`) */
+.fly-matrix {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fly-matrix-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.fly-matrix-head,
+.fly-matrix-row {
+  display: grid;
+  grid-template-columns: 64px repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px 8px;
+  align-items: stretch;
+}
+
+.fly-matrix-head {
+  flex-shrink: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-3);
+  text-align: center;
+}
+
+.fly-matrix-row {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+}
+
+.fly-matrix-head + .fly-matrix-row,
+.fly-matrix-body > .fly-matrix-row:first-child {
+  border-top: 0;
+}
+
+.fly-matrix-row.is-live-row {
+  background: rgba(52, 211, 153, 0.08);
+}
+
+.fly-matrix-row.is-done-row {
+  opacity: 0.62;
+}
+
+.fly-matrix-heat-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 34px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  padding: 0 4px;
+  text-align: center;
+}
+
+.fly-matrix-row.is-mine-row:not(.is-live-row):not(.is-done-row) .fly-matrix-heat-cell {
+  color: var(--my-c, var(--text));
+}
+
+.fly-matrix-row.is-live-row .fly-matrix-heat-cell {
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--text);
+}
+
+.fly-matrix-cell {
+  position: relative;
+  min-height: 34px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.fly-matrix-row.is-live-row .fly-matrix-cell:not(.is-me):not(.is-open) {
+  background: color-mix(in srgb, var(--good) 7%, var(--surface));
+}
+
+.fly-matrix-cell.has-pilot-bar {
+  padding-left: 12px;
+  padding-right: 5px;
+}
+
+.fly-pilot-bar {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bar-c, var(--accent));
+  pointer-events: none;
+}
+
+.fly-matrix-cell > span:not(.fly-pilot-bar) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+button.fly-matrix-cell {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+button.fly-matrix-cell.is-open {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
+}
+
+button.fly-matrix-cell:hover {
+  border-color: var(--text-3);
+}
+
+.fly-matrix-cell.is-occupied {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.fly-matrix-cell.is-me {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.fly-matrix-row:not(.is-done-row) .fly-matrix-cell.is-me {
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 18%, var(--surface));
+  border-color: color-mix(in srgb, var(--my-c, var(--accent)) 54%, var(--border-strong));
+}
+
+html[data-theme="light"] .fly-matrix-row:not(.is-done-row) .fly-matrix-cell.is-me {
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 13%, var(--surface));
+  border-color: color-mix(in srgb, var(--my-c, var(--accent)) 48%, var(--border-strong));
+}
+
+.fly-matrix-cell.is-empty,
+.fly-matrix-cell.is-feeder {
+  color: var(--text-3);
+}
+
+/* Standings Table (`ui_prim.lua:drawStandingsTable`) */
+.fly-standings-table {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fly-standings-tbody {
+  display: flex;
+  flex-direction: column;
+}
+
+.fly-standings-thead,
+.fly-standings-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 64px 68px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.fly-standings-thead {
+  min-height: 30px;
+  flex-shrink: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.fly-standings-row {
+  min-height: 44px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+}
+
+.fly-standings-thead + .fly-standings-row,
+.fly-standings-tbody > .fly-standings-row:first-child,
+.fly-zigzag-row + .fly-standings-row {
+  border-top: 0;
+}
+
+.fly-standings-row.is-leader-row {
+  background: rgba(52, 211, 153, 0.08);
+}
+
+.fly-standings-row.is-me-row {
+  position: relative;
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 11%, var(--surface));
+}
+
+.fly-standings-row.is-me-row::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--my-c, var(--accent));
+}
+
+.fly-standings-row.is-elim-row {
+  opacity: 0.65;
+}
+
+.fly-st-rank {
+  font-weight: 650;
+  color: var(--text);
+}
+
+.fly-standings-row.is-leader-row .fly-st-rank,
+.fly-standings-row.is-leader-row .fly-st-best {
+  color: var(--good);
+}
+
+.fly-st-pilot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fly-st-best {
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.fly-st-metric {
+  text-align: right;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+/* Profile Tab (`ui_prim.lua:drawProfile`) */
+.fly-profile-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fly-profile-callsign {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-profile-uid-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.fly-profile-uid-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.fly-profile-uid-fmt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.fly-profile-uid-val {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fly-profile-uid-dec {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+/* Shared Lists, Filter Bar, Settings Rows & Modals */
+.fly-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.fly-filter-bar .flasher-pass-wrap {
+  flex: 1;
+}
+
+.fly-filter-bar.fly-claim-unified-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.fly-claim-input-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  line-height: 1.25;
+}
+
+.fly-claim-create-slot:empty {
+  display: none;
+}
+
+.fly-claim-create-bar {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--good) 7%, var(--surface));
+}
+
+.fly-claim-create-btn {
+  width: 100%;
+  min-height: 40px;
+}
+
+.fly-claim-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  border-bottom: 1px solid var(--border);
+}
+
+.fly-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fly-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fly-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.fly-list > .fly-list-row:first-child {
+  border-top: 0;
+}
+
+button.fly-list-row-btn {
+  width: 100%;
+  background: transparent;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+button.fly-list-row-btn:hover,
+button.fly-list-row-btn:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+
+button.fly-list-row-btn:active {
+  background: var(--surface-3, var(--surface-2));
+}
+
+.fly-row-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.fly-list-row.is-me-row {
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 13%, var(--surface));
+}
+
+.fly-inline-pilot-bar {
+  width: 2.5px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bar-c, var(--accent));
+  flex-shrink: 0;
+}
+
+.fly-inline-pilot-bar.is-empty {
+  background: transparent;
+}
+
+.fly-you-pilot-badge {
+  background: color-mix(in srgb, var(--my-c, var(--accent)) 18%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--my-c, var(--accent)) 52%, var(--border-strong));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.fly-lap-compact-row {
+  min-height: 40px;
+}
+
+.fly-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.fly-row-title {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-row-title.is-muted {
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.fly-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.fly-row-ico {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.fly-lap-num {
+  font-size: 12px;
+  color: var(--text-3);
+  min-width: 28px;
+}
+
+.fly-lap-val {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.fly-pill-info {
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.25);
+}
+
+html[data-theme="light"] .fly-pill-info {
+  background: rgba(2, 132, 199, 0.11);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.24);
+}
+
+.fly-pill-paused {
+  background: rgba(129, 140, 248, 0.12);
+  color: #a5b4fc;
+  border-color: rgba(129, 140, 248, 0.25);
+}
+
+html[data-theme="light"] .fly-pill-paused {
+  background: rgba(79, 70, 229, 0.1);
+  color: #4338ca;
+  border-color: rgba(79, 70, 229, 0.24);
+}
+
+.fly-notice-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+
+.fly-notice-banner .dot {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.fly-notice-banner div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.fly-notice-banner strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.fly-notice-banner.is-hazard {
+  border-color: var(--warn);
+}
+
+.fly-settings-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fly-settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.fly-settings-row:first-child {
+  border-top: 0;
+}
+
+.fly-settings-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fly-settings-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fly-settings-sub {
+  display: none;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-3);
+}
+
+.fly-settings-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.fly-settings-control .custom-select-wrap {
+  width: 176px;
+  max-width: 52vw;
+}
+
+.fly-sheet-card {
+  width: min(460px, calc(100vw - 24px));
+  padding: 0;
+}
+
+/* Stabilize modal blur layer on mobile WebKit/Blink while live telemetry updates in `.fly-shell` */
+.slaprf-modal-backdrop.is-entered {
+  animation: none;
+}
+
+.fly-notice-backdrop {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.fly-notice-modal {
+  width: min(400px, calc(100vw - 28px));
+  max-width: 400px;
+  padding: 16px 18px;
+  gap: 12px;
+}
+
+.fly-notice-modal-head {
+  padding-bottom: 10px;
+}
+
+.fly-notice-modal-body {
+  min-width: 0;
+}
+
+.fly-notice-modal-msg {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fly-notice-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* ==========================================================================
+ * Floating Swipeable Bottom Navigation Ribbon
+ * Bevel & surface values copied verbatim from `web/styles/layout.css`
+ * (`.sidebar` mobile bottom dock lines 1521-1554 & light mode lines 1995-2043).
+ * ========================================================================== */
+.fly-bottom-dock {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  width: calc(100vw - 24px);
+  max-width: 404px;
+  margin: 0 auto;
+  z-index: 65;
+  display: flex;
+  align-items: stretch;
+  border-radius: 18px;
+  border: 1px solid #2b303b;
+  border-top-color: #363c49;
+  border-bottom: 2.5px solid #323846;
+  background: linear-gradient(180deg, #181c23 0%, #14171d 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 12px 28px rgba(0, 0, 0, 0.65),
+    0 3px 8px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-theme="light"] .fly-bottom-dock {
+  border: 1px solid #cbd5e1;
+  border-top-color: #dbe3ee;
+  border-bottom: 2.5px solid #94a3b8;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 10px 26px rgba(15, 23, 42, 0.14),
+    0 3px 8px rgba(15, 23, 42, 0.08);
+}
+
+html[data-sim-form="tablet"] .fly-bottom-dock {
+  max-width: 472px;
+}
+
+.fly-dock-track {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  padding: 4px 0 4px 4px;
+  gap: 0;
+}
+
+.fly-dock-track::-webkit-scrollbar {
+  display: none;
+}
+
+.fly-dock-item {
+  position: relative;
+  flex: 1 0 66px;
+  min-width: 66px;
+  height: 50px;
+  padding: 4px 2px 3px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  touch-action: pan-x;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fly-dock-item:hover {
+  color: var(--text);
+}
+
+.fly-dock-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: currentColor;
+}
+
+.fly-dock-label {
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fly-dock-item.is-active {
+  color: var(--text);
+}
+
+.fly-dock-item.is-active .fly-dock-icon {
+  color: var(--accent);
+}
+
+.fly-dock-item.is-active .fly-dock-label {
+  text-shadow: 0 0 0.35px currentColor;
+}
+
+.fly-more-edge-btn {
+  position: relative;
+  z-index: 4;
+  flex: 0 0 22px;
+  width: 22px;
+  margin: 4px 3px 4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fly-more-edge-btn:hover {
+  color: var(--text);
+}
+
+.fly-more-edge-btn svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+}
+
+.fly-more-edge-btn[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+/* ==========================================================================
+ * "More" Bottom-Sheet Drawer (matches `Sidebar.ts` & `layout.css` 1-to-1)
+ * ========================================================================== */
+.fly-more-drawer-overlay,
+.fly-more-drawer-overlay[hidden] {
+  position: fixed;
+  inset: 0;
+  z-index: 780;
+  display: flex !important;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout paint style;
+}
+
+.fly-more-drawer-overlay:not([hidden]) {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.fly-more-drawer-overlay > .pilot-dir-mobile-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.48);
+  -webkit-backdrop-filter: blur(2.5px);
+  backdrop-filter: blur(2.5px);
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 0.18s ease-out;
+}
+
+.fly-more-drawer-overlay:not([hidden]):not(.is-closing) > .pilot-dir-mobile-drawer-backdrop {
+  opacity: 1;
+}
+
+.fly-more-drawer-overlay.is-closing {
+  pointer-events: none;
+}
+
+.fly-more-drawer-overlay.is-closing > .pilot-dir-mobile-drawer-backdrop {
+  opacity: 0;
+  transition: opacity 0.16s ease-in;
+}
+
+.fly-more-drawer-sheet {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 500px;
+  height: auto;
+  max-height: 82dvh;
+  margin: 0 auto;
+  padding: 0 16px calc(24px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  border-radius: 18px 18px 0 0;
+  border-top: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: visible;
+  transform: translate3d(0, 104%, 0);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fly-more-drawer-overlay:not([hidden]):not(.is-closing) > .fly-more-drawer-sheet {
+  transform: translate3d(0, 0, 0);
+}
+
+.fly-more-drawer-overlay.is-closing > .fly-more-drawer-sheet {
+  transform: translate3d(0, 104%, 0);
+  transition: transform 0.17s cubic-bezier(0.32, 0, 0.67, 0);
+}
+
+html[data-theme="light"] .fly-more-drawer-sheet {
+  background: #ffffff;
+  border-top-color: #cbd5e1;
+  box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.16);
+}
+
+.fly-more-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fly-more-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 72px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1px solid #2b303b;
+  border-top-color: #363c49;
+  border-bottom: 2.5px solid #323846;
+  background: linear-gradient(180deg, #181c23 0%, #14171d 100%);
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-decoration: none;
+  text-align: center;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 4px 10px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+
+.fly-more-tile:active {
+  transform: translateY(1px);
+}
+
+.fly-more-tile.is-active {
+  border-color: var(--accent);
+}
+
+.fly-more-tile.is-active .fly-more-tile-icon {
+  color: var(--accent);
+}
+
+html[data-theme="light"] .fly-more-tile {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #cbd5e1;
+  border-top-color: #dbe3ee;
+  border-bottom: 2.5px solid #94a3b8;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+.fly-more-tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+}
+
+.fly-more-tile-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.fly-more-tile-label {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.fly-more-tile.is-active .fly-more-tile-label {
+  font-weight: 600;
+}
+
+.fly-more-theme-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+}
+
+.fly-more-theme-bar .sidebar-theme-btn {
+  width: auto;
+  height: 30px;
+  padding: 0 11px;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+.fly-more-theme-bar .sidebar-lang-slot {
+  width: 32px;
+  height: 30px;
+}
+
+.fly-about.settings {
+  gap: 0;
+}
+
+.fly-about .settings-section {
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 18px 0;
+}
+
+.fly-about .settings-section:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.fly-dock-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 20px;
+  display: flex;
+  align-items: center;
+  color: var(--text-2);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.fly-dock-edge.is-left {
+  left: 0;
+  padding-left: 3px;
+  justify-content: flex-start;
+  background: linear-gradient(90deg, #161920 48%, rgba(22, 25, 32, 0));
+}
+
+.fly-dock-edge.is-right {
+  right: 25px;
+  padding-right: 3px;
+  justify-content: flex-end;
+  background: linear-gradient(270deg, #161920 48%, rgba(22, 25, 32, 0));
+}
+
+html[data-theme="light"] .fly-dock-edge.is-left {
+  background: linear-gradient(90deg, #fbfcfe 48%, rgba(251, 252, 254, 0));
+}
+
+html[data-theme="light"] .fly-dock-edge.is-right {
+  background: linear-gradient(270deg, #fbfcfe 48%, rgba(251, 252, 254, 0));
+}
+
+.fly-bottom-dock.can-scroll-left .fly-dock-edge.is-left,
+.fly-bottom-dock.can-scroll-right .fly-dock-edge.is-right {
+  opacity: 1;
+}
+
+/* ==========================================================================
+ * Landscape Adaptive Layouts (Phones & Tablets)
+ * - Two-panel views (`My Practice` + Recent Laps, `My Race` + Heat Lineup) place panels side-by-side.
+ * - Single-panel views (`Profile`, `Sign in`, `Settings`, `About`, etc.) remain 1 column with
+ *   action buttons underneath the main panel.
+ * - Bottom navigation dock preserves its standard centered pill geometry (never stretched).
+ * ========================================================================== */
+@media (orientation: landscape) and (min-width: 560px) {
+  .fly-split-view:not(.is-solo) {
+    width: 100%;
+    max-width: 920px;
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+
+  /* Single-panel views keep balanced landscape proportions centered on screen */
+  .fly-split-view.is-solo,
+  .fly-panel-pair,
+  [data-testid="fly-signin-card"],
+  [data-testid="fly-create-pilot-card"],
+  [data-testid="fly-disabled-card"] {
+    width: 100%;
+    max-width: 520px;
+    margin-inline: auto;
+  }
+
+  [data-testid="fly-claim-roster-card"] {
+    width: 100%;
+    max-width: clamp(540px, 68vw, 640px);
+    margin-inline: auto;
+  }
+
+  .fly-about {
+    width: 100%;
+    max-width: 640px;
+    margin-inline: auto;
+  }
+
+  /* Settings wraps snugly around its 1-line landscape descriptions + controls with balanced landscape width */
+  .fly-centered-panel {
+    width: fit-content;
+    min-width: min(100%, 520px);
+    max-width: min(100%, 640px);
+    margin-inline: auto;
+  }
+
+  .fly-settings-row {
+    gap: 24px;
+  }
+
+  .fly-settings-sub {
+    display: block;
+  }
+
+  /* Tabular pages (Laps & Standings) use pure Lua single-column continuous scrolling with a balanced
+   * widescreen aspect ratio (~68% of landscape viewport, 560px-640px) and 5 visible rows above the dock. */
+  [data-testid="fly-prac-hist-card"],
+  [data-testid="fly-race-standings-card"] {
+    width: fit-content;
+    min-width: min(100%, clamp(560px, 68vw, 640px));
+    max-width: 100%;
+    margin-inline: auto;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-table,
+  [data-testid="fly-race-standings-card"] .fly-standings-table {
+    width: 100%;
+    container-type: normal;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-thead,
+  [data-testid="fly-prac-hist-card"] .fly-laps-row {
+    gap: 14px;
+    padding: 0 16px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-num {
+    min-width: 60px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-clock {
+    display: inline-flex;
+    min-width: 82px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-sec {
+    flex: 1 0 52px;
+    min-width: 52px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-delta {
+    flex: 1 0 72px;
+    min-width: 72px;
+  }
+
+  [data-testid="fly-prac-hist-card"] .fly-laps-col-time {
+    min-width: 70px;
+  }
+
+  [data-testid="fly-race-standings-card"] .fly-standings-thead,
+  [data-testid="fly-race-standings-card"] .fly-standings-row {
+    grid-template-columns: 36px minmax(180px, 1fr) 74px 78px;
+    gap: 14px;
+    padding: 0 16px;
+  }
+
+  /* 5-column Heat Matrix & 4x2 Channels Grid cap to balanced proportions instead of edge-to-edge stretching */
+  .fly-board-layout {
+    width: 100%;
+    max-width: 620px;
+    margin-inline: auto;
+  }
+
+  [data-testid="fly-prac-channels-card"] {
+    width: 100%;
+    max-width: 660px;
+    margin-inline: auto;
+  }
+
+  .fly-channels-body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fly-ch-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Compact Phone Landscape Height Optimization (`852×393` iPhone, `915×412` Pixel, `667×375` SE) */
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 520px) {
+  .fly-shell {
+    gap: 7px;
+  }
+
+  .fly-shell.has-dock:not(.is-page-scroll) {
+    padding-bottom: calc(74px + var(--sim-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+
+  .fly-topbar {
+    min-height: 34px;
+  }
+
+  .fly-brand-mark,
+  .fly-back-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+
+  .fly-main,
+  .fly-split-view,
+  .fly-split-primary,
+  .fly-race-stats-actions,
+  .fly-board-layout,
+  .fly-panel-pair,
+  .fly-uid-entry-body,
+  .fly-uid-copy-col,
+  .fly-create-fields {
+    gap: 7px;
+  }
+
+  .fly-card-body {
+    padding: 10px 12px;
+    gap: 7px;
+  }
+
+  .fly-hero-stripe-card > .fly-card-body {
+    padding-left: 18px;
+  }
+
+  .fly-hero-time {
+    font-size: 27px;
+  }
+
+  .fly-prac-spark {
+    flex-basis: 76px;
+  }
+
+  .fly-prac-spark .spark {
+    height: 23px;
+  }
+
+  .fly-onboard-heading {
+    font-size: 17px;
+  }
+
+  .fly-muted-copy {
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  .fly-stat-grid-3 .stat {
+    padding: 6px 10px;
+  }
+
+  .fly-stat-grid-3 .stat-value {
+    font-size: 16px;
+  }
+
+  .fly-lua-btn,
+  .fly-lua-btn-sec,
+  .fly-queued-pill-box {
+    min-height: 36px;
+  }
+
+  .fly-lua-btn svg,
+  .fly-lua-btn-sec svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  [data-testid="fly-prac-channels-card"] > .fly-panel-head {
+    padding: 5px 10px;
+  }
+
+  [data-testid="fly-prac-channels-card"] > .fly-picker-band-bar {
+    padding: 4px 10px;
+  }
+
+  [data-testid="fly-prac-channels-card"] > .fly-picker-band-bar .segmented button {
+    height: 25px;
+    font-size: 12px;
+  }
+
+  .fly-channels-hint {
+    display: none;
+  }
+
+  .fly-channels-body {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+
+  .fly-ch-grid {
+    gap: 6px;
+  }
+
+  .fly-ch-card,
+  .fly-ch-slot-empty {
+    min-height: 64px;
+    padding: 5px 8px 6px;
+  }
+
+  .fly-ch-card-code {
+    font-size: 19px;
+  }
+
+  [data-testid="fly-prac-hist-card"] > .fly-panel-head {
+    padding: 5px 10px;
+  }
+
+  .fly-filter-bar {
+    padding: 7px 10px;
+  }
+
+  .fly-laps-thead,
+  .fly-standings-thead {
+    min-height: 26px;
+  }
+
+  .fly-laps-row {
+    min-height: 34px;
+  }
+
+  .fly-standings-row {
+    min-height: 34px;
+  }
+
+  .fly-list-row {
+    min-height: 36px;
+    padding: 4px 10px;
+  }
+
+  .fly-matrix-row {
+    padding: 4px 6px;
+  }
+
+  .fly-matrix-cell,
+  .fly-matrix-heat-cell {
+    min-height: 28px;
+  }
+
+  .fly-pilot-bar {
+    height: 14px;
+  }
+}
+
+/* ==========================================================================
+ * Virtual On-Screen Keyboard Adaptation & Simulated iOS / Android Keyboards
+ * ========================================================================== */
+html[data-sim-kb-open="1"] #fly-app {
+  height: calc(100dvh - var(--sim-kb-height, 0px));
+  max-height: calc(100dvh - var(--sim-kb-height, 0px));
+  min-height: 0;
+}
+
+html[data-sim-kb-open="1"] .fly-shell:not(.is-page-scroll) {
+  height: calc(100dvh - var(--sim-kb-height, 0px));
+  max-height: calc(100dvh - var(--sim-kb-height, 0px));
+  padding-bottom: 8px;
+}
+
+html[data-kb-open="1"] .fly-shell:not(.is-page-scroll) .fly-main {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html[data-kb-open="1"] .fly-bottom-dock {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-kb-open="1"] .fly-shell {
+    gap: 5px;
+    padding-bottom: 6px;
+  }
+
+  html[data-kb-open="1"] .fly-topbar {
+    min-height: 30px;
+  }
+
+  html[data-kb-open="1"] .fly-card-body {
+    padding: 8px 11px;
+    gap: 6px;
+  }
+
+  html[data-kb-open="1"] .fly-hero-stripe-card > .fly-card-body {
+    padding-left: 16px;
+  }
+
+  html[data-kb-open="1"] .fly-uid-copy-col .fly-muted-copy {
+    font-size: 12px;
+    line-height: 1.32;
+  }
+
+  html[data-kb-open="1"] .fly-lua-btn,
+  html[data-kb-open="1"] .fly-lua-btn-sec {
+    min-height: 34px;
+  }
+
+  html[data-kb-open="1"] .fly-filter-bar {
+    padding: 6px 10px;
+  }
+
+  html[data-kb-open="1"] .fly-claim-input-label {
+    display: none;
+  }
+
+  html[data-kb-open="1"] .fly-claim-create-bar {
+    padding: 5px 10px;
+  }
+
+  html[data-kb-open="1"] .fly-claim-subhead {
+    padding: 4px 12px;
+  }
+}
+
+.fly-sim-vk {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 820;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.fly-sim-vk[hidden] {
+  display: none !important;
+}
+
+.fly-vk-chassis {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+  padding-left: var(--sim-safe-left, env(safe-area-inset-left, 0px));
+  padding-right: var(--sim-safe-right, env(safe-area-inset-right, 0px));
+}
+
+/* iOS 18 Keyboard Theme (Dark & Light) */
+.fly-vk-chassis.is-ios {
+  --vk-bg: rgba(28, 28, 31, 0.98);
+  --vk-bar-bg: rgba(38, 38, 42, 0.98);
+  --vk-border: rgba(255, 255, 255, 0.1);
+  --vk-key: #47474b;
+  --vk-key-active: #636368;
+  --vk-mod: #2c2c30;
+  --vk-mod-active: #47474b;
+  --vk-ink: #f5f5f7;
+  --vk-muted: #b0b3bc;
+  --vk-shadow: 0 1px 0 rgba(0, 0, 0, 0.48);
+  --vk-action: #0a84ff;
+  --vk-action-ink: #ffffff;
+  --vk-radius: 5px;
+  background: var(--vk-bg);
+  border-top: 1px solid var(--vk-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+html[data-theme="light"] .fly-vk-chassis.is-ios {
+  --vk-bg: #cfd3da;
+  --vk-bar-bg: #dde0e6;
+  --vk-border: rgba(15, 23, 42, 0.12);
+  --vk-key: #ffffff;
+  --vk-key-active: #e5e8ef;
+  --vk-mod: #adb3bf;
+  --vk-mod-active: #979eab;
+  --vk-ink: #111318;
+  --vk-muted: #3c4252;
+  --vk-shadow: 0 1px 0 rgba(15, 23, 42, 0.28);
+  --vk-action: #007aff;
+  --vk-action-ink: #ffffff;
+}
+
+/* Android Material You Pixel Gboard Theme (Dark & Light) */
+.fly-vk-chassis.is-android {
+  --vk-bg: #16181d;
+  --vk-bar-bg: #16181d;
+  --vk-border: rgba(255, 255, 255, 0.08);
+  --vk-key: #272b34;
+  --vk-key-active: #343946;
+  --vk-mod: #1f232c;
+  --vk-mod-active: #313643;
+  --vk-pill: #282c36;
+  --vk-ink: #eef0f5;
+  --vk-muted: #9aa1b0;
+  --vk-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  --vk-action: #a8c7fa;
+  --vk-action-ink: #062e6f;
+  --vk-radius: 7px;
+  background: var(--vk-bg);
+  border-top: 1px solid var(--vk-border);
+}
+
+html[data-theme="light"] .fly-vk-chassis.is-android {
+  --vk-bg: #f2f4f8;
+  --vk-bar-bg: #f2f4f8;
+  --vk-border: rgba(15, 23, 42, 0.08);
+  --vk-key: #ffffff;
+  --vk-key-active: #dfe4ee;
+  --vk-mod: #e1e5ee;
+  --vk-mod-active: #cdd4e2;
+  --vk-pill: #e1e4eb;
+  --vk-ink: #1b1c1f;
+  --vk-muted: #585c66;
+  --vk-shadow: 0 1px 0 rgba(15, 23, 42, 0.12);
+  --vk-action: #1b6ef3;
+  --vk-action-ink: #ffffff;
+}
+
+.fly-vk-accessory {
+  height: 34px;
+  padding: 0 12px;
+  background: var(--vk-bar-bg);
+  border-bottom: 1px solid var(--vk-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fly-vk-safari-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--vk-action);
+  opacity: 0.55;
+}
+
+.fly-vk-safari-chev {
+  display: inline-flex;
+  align-items: center;
+}
+
+.fly-vk-gboard-toolbar {
+  height: 36px;
+  padding: 2px 18px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--vk-muted);
+}
+
+.fly-vk-gboard-tool {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fly-vk-gboard-tool.is-mic-pill {
+  background: var(--vk-pill);
+  color: var(--vk-ink);
+}
+
+.fly-vk-done-btn {
+  border: 0;
+  background: transparent;
+  color: var(--vk-action);
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 650;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.fly-vk-hide-btn {
+  width: 32px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vk-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fly-vk-hide-btn:hover,
+.fly-vk-hide-btn.is-pressed {
+  background: var(--vk-pill, var(--vk-mod));
+  color: var(--vk-ink);
+}
+
+.fly-vk-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 6px 6px 4px;
+  box-sizing: border-box;
+}
+
+.fly-vk-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.fly-vk-row.is-indented {
+  padding: 0 5.2%;
+  box-sizing: border-box;
+}
+
+.fly-vk-mid-cluster {
+  flex: 1 1 0%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+.fly-vk-key {
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 41px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: var(--vk-radius);
+  background: var(--vk-key);
+  color: var(--vk-ink);
+  box-shadow: var(--vk-shadow);
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 450;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 45ms ease, background 60ms ease;
+}
+
+.fly-vk-key-sup {
+  position: absolute;
+  top: 4px;
+  right: 17%;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--vk-muted);
+  pointer-events: none;
+}
+
+.fly-vk-row.is-num-row .fly-vk-key {
+  height: 34px;
+  font-size: 15px;
+}
+
+.fly-vk-key.is-pressed,
+.fly-vk-key:active {
+  background: var(--vk-key-active);
+  transform: scale(0.96);
+}
+
+.fly-vk-key.is-mod {
+  background: var(--vk-mod);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.fly-vk-key.is-mod.is-pressed,
+.fly-vk-key.is-mod:active {
+  background: var(--vk-mod-active);
+}
+
+.fly-vk-key.is-mod.is-latched {
+  background: var(--vk-ink);
+  color: var(--vk-bg);
+}
+
+.fly-vk-key.is-wide {
+  flex: 0 0 13%;
+  min-width: 40px;
+}
+
+.fly-vk-key.is-layer {
+  flex: 0 0 15%;
+  min-width: 48px;
+}
+
+.fly-vk-key.is-punct {
+  flex: 0 0 9%;
+  min-width: 30px;
+}
+
+.fly-vk-key.is-emoji-slot {
+  color: var(--vk-muted);
+}
+
+.fly-vk-key.is-space {
+  flex: 1 1 auto;
+  font-size: 13.5px;
+  color: var(--vk-ink);
+}
+
+.fly-vk-space-lang {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--vk-muted);
+}
+
+.fly-vk-key.is-action {
+  flex: 0 0 22%;
+  min-width: 68px;
+  background: var(--vk-action);
+  color: var(--vk-action-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fly-vk-key.is-action.is-pressed,
+.fly-vk-key.is-action:active {
+  filter: brightness(0.92);
+}
+
+.fly-vk-key.is-pill {
+  border-radius: 999px;
+}
+
+/* Android Gboard Default Borderless Key Look (only ?123, spacebar, and enter are filled pills) */
+.fly-vk-chassis.is-android .fly-vk-key {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 10px;
+  font-size: 19px;
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-pressed,
+.fly-vk-chassis.is-android .fly-vk-key:active {
+  background: var(--vk-key-active);
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-mod.is-latched {
+  background: var(--vk-pill);
+  color: var(--vk-action);
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-pill {
+  border-radius: 999px;
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-layer,
+.fly-vk-chassis.is-android .fly-vk-key.is-space {
+  background: var(--vk-pill);
+  height: 37px;
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-layer {
+  flex: 0 0 62px;
+  min-width: 58px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.fly-vk-chassis.is-android .fly-vk-key.is-action {
+  flex: 0 0 62px;
+  min-width: 58px;
+  height: 37px;
+  background: var(--vk-action);
+  color: var(--vk-action-ink);
+}
+
+.fly-vk-chassis.is-android .fly-vk-row.is-gboard-bottom {
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 6px 0;
+  box-sizing: border-box;
+}
+
+.fly-vk-chin {
+  height: max(16px, var(--sim-safe-bottom, 16px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fly-vk-gboard-nav {
+  height: 28px;
+  padding: 0 18px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--vk-muted);
+}
+
+.fly-vk-gboard-globe {
+  width: 32px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fly-vk-gboard-nav-spacer {
+  flex: 1 1 auto;
+}
+
+/* Tablet Keyboards (iPad Air & Pixel Tablet) */
+.fly-vk-chassis.is-tablet {
+  --vk-radius: 8px;
+}
+
+.fly-vk-chassis.is-tablet .fly-vk-deck {
+  padding: 9px 14px 6px;
+  gap: 8px;
+}
+
+.fly-vk-chassis.is-tablet.is-landscape .fly-vk-deck {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+.fly-vk-chassis.is-tablet .fly-vk-row,
+.fly-vk-chassis.is-tablet .fly-vk-mid-cluster {
+  gap: 7px;
+}
+
+.fly-vk-chassis.is-tablet .fly-vk-key {
+  height: 45px;
+  font-size: 18px;
+}
+
+/* Phone Landscape Keyboards (`852×393` iPhone, `915×412` Pixel):
+ * - Avoid stretching keys into thin wide bars across 800–900px:
+ *   - iOS centers a natural ~632px QWERTY deck with thumb-rest side margins and 35px-tall keycaps.
+ *   - Android Gboard renders borderless 39px-tall character cells (`q¹..p⁰`), a centered ~300px
+ *     pill spacebar, compact 68px `?123` / `↵` pills, and the bottom nav bar (`⌄`, home bar, globe). */
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-accessory {
+  height: 32px;
+  padding: 0 14px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-done-btn {
+  font-size: 14px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-deck {
+  width: 100%;
+  max-width: 632px;
+  margin: 0 auto;
+  gap: 6px;
+  padding: 6px 10px 4px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-row,
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-mid-cluster {
+  gap: 6px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key {
+  height: 35px;
+  font-size: 16.5px;
+  border-radius: 6px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key.is-wide {
+  flex: 0 0 68px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key.is-layer {
+  flex: 0 0 78px;
+  font-size: 13.5px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key.is-space {
+  font-size: 13.5px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-key.is-action {
+  flex: 0 0 98px;
+  min-width: 88px;
+  font-size: 13.5px;
+}
+
+.fly-vk-chassis.is-ios.is-phone.is-landscape .fly-vk-chin {
+  height: 14px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-gboard-toolbar {
+  height: 34px;
+  padding: 2px 22px 0;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-deck {
+  gap: 2px;
+  padding: 2px 14px 2px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key {
+  height: 39px;
+  font-size: 19.5px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key-sup {
+  top: 4px;
+  right: 23%;
+  font-size: 10px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-wide {
+  flex: 0 0 74px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-row.is-gboard-bottom {
+  padding: 2px 12px 2px;
+  gap: 10px;
+  justify-content: center;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-layer,
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-action {
+  flex: 0 0 68px;
+  min-width: 68px;
+  height: 35px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-punct {
+  flex: 0 0 64px;
+  min-width: 52px;
+  height: 35px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-key.is-space {
+  flex: 0 1 310px;
+  max-width: 320px;
+  height: 35px;
+}
+
+.fly-vk-chassis.is-android.is-phone.is-landscape .fly-vk-gboard-nav {
+  height: 26px;
+  padding: 0 22px 2px;
+}

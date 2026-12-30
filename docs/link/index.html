@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>SlapRF Link · EdgeTX Radio Simulator</title>
-  <meta name="description" content="Interactive EdgeTX Lua radio simulator for SlapRF Link — test Race Director heat control, VTX channel sync, and pilot stats live on RadioMaster TX16S and Boxer." />
-  <meta property="og:title" content="SlapRF Link · EdgeTX Radio Simulator" />
-  <meta property="og:description" content="Interactive EdgeTX Lua radio simulator for SlapRF Link — test Race Director heat control, VTX channel sync, and pilot stats live on RadioMaster TX16S and Boxer." />
+  <title>SlapRF Link Sim</title>
+  <meta name="description" content="Interactive SlapRF Link simulator for EdgeTX radios, Android phones, iPhones, and tablets. Test Race Director heat control, VTX channel sync, and pilot stats live." />
+  <meta property="og:title" content="SlapRF Link Sim" />
+  <meta property="og:description" content="Interactive SlapRF Link simulator for EdgeTX radios, Android phones, iPhones, and tablets. Test Race Director heat control, VTX channel sync, and pilot stats live." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://slaprf.link/" />
   <script>
@@ -263,10 +263,16 @@
       align-items: stretch;
       min-width: 0;
     }
+    .workbench-grid.has-mobile-device {
+      align-items: start;
+    }
     .workbench-grid.is-single-hero {
       max-width: 860px;
       width: 100%;
       margin: 0 auto;
+    }
+    .workbench-grid.is-single-hero.has-wide-device {
+      max-width: 1400px;
     }
     @media (min-width: 1020px) {
       .workbench-grid.is-dual:not(.is-stacked) {
@@ -519,6 +525,35 @@
       color: var(--text);
       font-weight: 600;
     }
+    .custom-select-group-label {
+      padding: 7px 10px 3px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-3);
+      user-select: none;
+    }
+    .custom-select-group-label:not(:first-child) {
+      margin-top: 3px;
+      border-top: 1px solid var(--border);
+      padding-top: 7px;
+    }
+    .cfg-segmented {
+      display: flex;
+      width: 100%;
+      height: 29px;
+      padding: 2px;
+      box-sizing: border-box;
+    }
+    .cfg-segmented > button {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0 8px;
+      font-size: 11.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
     /* Transmitter Instrument Well & Bezel */
     .handset-stage-well {
@@ -538,7 +573,8 @@
     }
     .handset-stage-well.is-buzzing .etx-screen-housing,
     .handset-stage-well.is-buzzing .tx16s-studio-rig,
-    .handset-stage-well.is-buzzing .boxer-studio-rig {
+    .handset-stage-well.is-buzzing .boxer-studio-rig,
+    .handset-stage-well.is-buzzing .mobile-rig-stage {
       animation: etxHapticPulse 110ms linear 3;
     }
     @keyframes etxHapticPulse {
@@ -767,6 +803,239 @@
       height: 44.565%;
       z-index: 4;
       touch-action: none;
+    }
+
+    /* Mobile & Tablet Hardware Frame Overlays (Google Pixel 9, iPhone 16 Pro, iPad Air, Pixel Tablet) */
+    .mobile-rig-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 4px 0;
+      user-select: none;
+    }
+    .mobile-rig-scaler {
+      position: relative;
+      flex-shrink: 0;
+    }
+    .mobile-rig-chassis {
+      position: relative;
+      box-sizing: border-box;
+      transform-origin: top left;
+      background: linear-gradient(145deg, #272b33 0%, #15181e 48%, #0e1014 100%);
+      box-shadow:
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.16),
+        inset 0 0 0 3.5px #0b0d10,
+        0 18px 40px rgba(0, 0, 0, 0.48);
+    }
+    html[data-theme="light"] .mobile-rig-chassis {
+      box-shadow:
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.24),
+        inset 0 0 0 3.5px #12151b,
+        0 16px 36px rgba(15, 23, 42, 0.20);
+    }
+    /* Brushed Natural Titanium frame for iPhone 16 Pro & iPad Air */
+    .mobile-rig-chassis.is-iphone_16_pro,
+    .mobile-rig-chassis.is-ipad_air {
+      background: linear-gradient(135deg, #4b4946 0%, #2a2a2d 36%, #18191c 70%, #3a3836 100%);
+      box-shadow:
+        inset 0 0 0 2px rgba(226, 221, 213, 0.34),
+        inset 0 0 0 4.5px #07080a,
+        0 18px 40px rgba(0, 0, 0, 0.48);
+    }
+    html[data-theme="light"] .mobile-rig-chassis.is-iphone_16_pro,
+    html[data-theme="light"] .mobile-rig-chassis.is-ipad_air {
+      box-shadow:
+        inset 0 0 0 2px rgba(226, 221, 213, 0.42),
+        inset 0 0 0 4.5px #090a0d,
+        0 16px 36px rgba(15, 23, 42, 0.22);
+    }
+    /* Matte Obsidian anodized rail for Google Pixel 9 & Pixel Tablet */
+    .mobile-rig-chassis.is-pixel_9,
+    .mobile-rig-chassis.is-pixel_tablet {
+      background: linear-gradient(145deg, #2d3138 0%, #171a20 52%, #101216 100%);
+      box-shadow:
+        inset 0 0 0 1.5px rgba(186, 196, 212, 0.22),
+        inset 0 0 0 4px #07080b,
+        0 18px 40px rgba(0, 0, 0, 0.48);
+    }
+    .mrig-hw-btn {
+      position: absolute;
+      background: linear-gradient(180deg, #484b52 0%, #25282f 100%);
+      pointer-events: none;
+    }
+    .mobile-rig-chassis.is-iphone_16_pro .mrig-hw-btn,
+    .mobile-rig-chassis.is-ipad_air .mrig-hw-btn {
+      background: linear-gradient(180deg, #625f5a 0%, #333230 100%);
+    }
+    .mrig-hw-btn.is-left {
+      left: -3px;
+      width: 3px;
+      border-radius: 3px 0 0 3px;
+    }
+    .mrig-hw-btn.is-right {
+      right: -3px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+    }
+    .mrig-hw-btn.is-top {
+      top: -3px;
+      height: 3px;
+      border-radius: 3px 3px 0 0;
+    }
+    .mobile-rig-screen {
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+    .mobile-rig-iframe {
+      display: block;
+      border: 0;
+      background: var(--bg);
+    }
+    /* iPhone 16 Pro Dynamic Island */
+    .mrig-dynamic-island {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 118px;
+      height: 33px;
+      border-radius: 999px;
+      background: #040507;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      z-index: 6;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 11px;
+      box-sizing: border-box;
+    }
+    .mrig-dynamic-island.is-landscape {
+      top: 50%;
+      left: 10px;
+      transform: translateY(-50%);
+      width: 33px;
+      height: 118px;
+      flex-direction: column;
+      justify-content: flex-start;
+      padding-right: 0;
+      padding-top: 11px;
+    }
+    /* Google Pixel 9 centered punch-hole selfie camera */
+    .mrig-punch-hole {
+      position: absolute;
+      top: 9px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #040507;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      z-index: 6;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mrig-punch-hole.is-landscape {
+      top: 50%;
+      left: 9px;
+      transform: translateY(-50%);
+    }
+    .mrig-bezel-cam {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #06080c;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .mrig-camera-lens {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #2b3f66 0%, #0c1220 55%, #05070b 100%);
+      box-shadow: inset 0 0 0 1px rgba(125, 165, 235, 0.18);
+    }
+    .mrig-bezel-cam .mrig-camera-lens {
+      width: 5px;
+      height: 5px;
+    }
+    /* Simulated iOS & Android Status Bar */
+    .mrig-statusbar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 30px;
+      padding: 0 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      opacity: 0.88;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .mrig-statusbar.has-island {
+      height: 46px;
+      padding: 0 26px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .mrig-status-icons {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    /* Bottom Home Indicator / Android Gesture Pill */
+    .mrig-home-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 5px;
+      height: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .mrig-home-pill {
+      width: 132px;
+      height: 4.5px;
+      border-radius: 999px;
+      background: var(--text);
+      opacity: 0.34;
+    }
+    .mrig-home-bar.is-android .mrig-home-pill {
+      width: 104px;
+      height: 4px;
+      opacity: 0.28;
+    }
+    .mrig-glass-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 7;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.022) 0%, rgba(255, 255, 255, 0) 32%);
     }
 
     /* Mobile / Narrow-Viewport Tactile Deck (hidden on wide desktop where full SVG radio rig is shown) */
@@ -1421,6 +1690,6 @@
   </svg>
   <div id="app"></div>
   <script src="./vendor/fengari/fengari-web.js"></script>
-  <script src="./sim.js?v=d61da1008c2e"></script>
+  <script src="./sim.js?v=fd57b71a924e"></script>
 </body>
 </html>
