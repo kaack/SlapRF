@@ -634,7 +634,7 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 		t.Fatalf("navigate to #/pilots: %v", err)
 	}
 
-	// 1. Open Pilot 1 SlapRF Link modal: enter unified primary phrase/UID first, then enable Separate Goggles UID for a distinct Goggles UID!
+	// 1. Open Pilot 1 SlapRF Link modal: single shared ExpressLRS binding phrase or UID (no Separate Goggles UID override).
 	elrsBtn := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First()
 	h.MustBeVisible(elrsBtn, "Pilot 1 SlapRF Link button")
 	h.MilestoneScreenshot("elrs-pilots-table-icon")
@@ -647,9 +647,13 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	time.Sleep(260 * time.Millisecond)
 	primaryInp := modal.Locator(`input[data-elrs-primary-input]`).First()
 	h.MustBeVisible(primaryInp, "Unified ExpressLRS phrase/UID input")
-	if err := primaryInp.Fill("slaprf-radio-tx"); err != nil {
-		t.Fatalf("fill primary radio/mobile phrase: %v", err)
+	if sepCnt, err := modal.Locator(`[data-elrs-sep-goggles-line], [data-elrs-goggles-input]`).Count(); err != nil || sepCnt != 0 {
+		t.Fatalf("expected no Separate Goggles UID toggle or second input, got %d (err=%v)", sepCnt, err)
 	}
+	if err := primaryInp.Fill("0,47,110,115,1,30"); err != nil {
+		t.Fatalf("fill unified decimal UID: %v", err)
+	}
+	h.MustContainText(modal.Locator(`[data-elrs-primary-preview]`).First(), "(00:2F:6E:73:01:1E)")
 	if clrCnt, err := modal.Locator(`[data-elrs-clear]`).Count(); err != nil || clrCnt != 0 {
 		t.Fatalf("expected no footer Clear button in Pilot ELRS modal, got %d (err=%v)", clrCnt, err)
 	}
@@ -665,17 +669,6 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	}
 	h.MilestoneScreenshot("elrs-pilot-modal-synced")
 
-	// Enable Separate Goggles UID and enter HDZero Goggles comma-separated decimal UID -> formats preview on Goggles tab!
-	if err := modal.Locator(`button[data-elrs-sep-goggles="true"]`).First().Click(); err != nil {
-		t.Fatalf("enable Separate Goggles UID: %v", err)
-	}
-	gogglesInp := modal.Locator(`input[data-elrs-goggles-input]`).First()
-	h.MustBeVisible(gogglesInp, "Separate Goggles phrase/UID input")
-	if err := gogglesInp.Fill("0,47,110,115,1,30"); err != nil {
-		t.Fatalf("fill goggles decimal UID: %v", err)
-	}
-	h.MustContainText(modal.Locator(`[data-elrs-goggles-preview]`).First(), "(00:2F:6E:73:01:1E)")
-
 	// Per-pilot Goggles settings are shown directly on the Goggles tab.
 	h.SelectCustomOption(`select[data-elrs-ov-row]`, "Row 2")
 	if err := modal.Locator(`button[data-elrs-ov-seg="showStart:false"]`).First().Click(); err != nil {
@@ -688,37 +681,32 @@ func TestComponent_ELRSBackpackPilotModalSettingsAndRacePushChannels(t *testing.
 	}
 	h.MustBeVisible(modal.Locator(`button[data-elrs-test-vtx]`).First(), "Radio TX Test button")
 
-	h.MilestoneScreenshot("elrs-pilot-modal-separate-radio")
 	if err := modal.Locator(`button[data-elrs-save]`).First().Click(); err != nil {
 		t.Fatalf("click Save ELRS modal: %v", err)
 	}
-	h.WaitUntil("Pilot 1 Goggles, Radio UIDs, and per-pilot ELRS overrides saved", 5*time.Second, func() (bool, error) {
+	h.WaitUntil("Pilot 1 unified Goggles/Radio UID and per-pilot ELRS overrides saved", 5*time.Second, func() (bool, error) {
 		st := h.APIState()
 		if len(st.Pilots) == 0 || st.Pilots[0].ELRSOverrides == nil {
 			return false, nil
 		}
 		ov := st.Pilots[0].ELRSOverrides
 		return st.Pilots[0].ELRSGogglesUID == "002F6E73011E" &&
-			st.Pilots[0].ELRSRadioUID != "" &&
+			st.Pilots[0].ELRSRadioUID == "002F6E73011E" &&
 			ov.OSDRow != nil && *ov.OSDRow == 2 &&
 			ov.ShowStart != nil && !*ov.ShowStart, nil
 	})
 	configuredAttr, _ := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().GetAttribute("data-elrs-configured")
-	dualAttr, _ := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().GetAttribute("data-elrs-dual")
-	if configuredAttr != "true" || dualAttr != "true" {
-		t.Fatalf("expected Pilot 1 ELRS SVG button configured=true dual=true, got %q / %q", configuredAttr, dualAttr)
+	if configuredAttr != "true" {
+		t.Fatalf("expected Pilot 1 ELRS SVG button configured=true, got %q", configuredAttr)
 	}
 
-	// Reopen modal for Pilot 1: saved colon-hex inputs should NOT repeat the parenthesized UID preview on either field.
+	// Reopen modal for Pilot 1: saved colon-hex input should NOT repeat the parenthesized UID preview.
 	if err := h.Page.Locator(`button[data-open-pilot-elrs="1"]`).First().Click(); err != nil {
 		t.Fatalf("reopen Pilot 1 ELRS modal: %v", err)
 	}
 	h.MustBeVisible(modal, "Reopened Pilot ELRS modal")
 	if pPrev, err := modal.Locator(`[data-elrs-primary-preview]`).First().TextContent(); err != nil || pPrev != "" {
 		t.Fatalf("expected empty primary preview when input already shows saved colon-hex UID, got %q (err=%v)", pPrev, err)
-	}
-	if gPrev, err := modal.Locator(`[data-elrs-goggles-preview]`).First().TextContent(); err != nil || gPrev != "" {
-		t.Fatalf("expected empty goggles preview when input already shows saved colon-hex UID, got %q (err=%v)", gPrev, err)
 	}
 	if err := modal.Locator(`button[data-elrs-cancel]`).First().Click(); err != nil {
 		t.Fatalf("close reopened ELRS modal: %v", err)

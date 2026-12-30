@@ -3460,10 +3460,8 @@ export class PracticeView extends Component {
                           })
                         : "";
                       const inactiveChLabel = formatBandChannelShort(gp.band, gp.channel);
-                      const hasElrs = Boolean(gp.elrsGogglesUid || gp.elrsRadioUid);
-                      const hasDualElrs = Boolean(
-                        gp.elrsGogglesUid && gp.elrsRadioUid && gp.elrsRadioUid !== gp.elrsGogglesUid
-                      );
+                      const primaryUid = gp.elrsRadioUid || gp.elrsGogglesUid || "";
+                      const hasElrs = Boolean(primaryUid);
                       const dirSess = this.store.selectedPracticeSession;
                       const linkTitle = resolvePilotLinkScope(
                         Boolean(this.store.elrsBackpack?.enabled ?? true),
@@ -3476,10 +3474,10 @@ export class PracticeView extends Component {
                         gp.slotIndex,
                         dirSess?.directorSlotIndex,
                         dirSess?.directorRadioUid,
-                        gp.elrsRadioUid || gp.elrsGogglesUid
+                        primaryUid
                       );
                       const elrsTitle = hasElrs
-                        ? `${linkTitle} (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
+                        ? `${linkTitle} (${formatElrsUidColon(primaryUid)})`
                         : `Configure ${linkTitle} for ${callsign}`;
                       return `
                         <div
@@ -3512,10 +3510,9 @@ export class PracticeView extends Component {
                               class="pilot-elrs-btn is-icon is-compact ${hasElrs ? "is-configured" : ""} ${isDirector ? "is-director" : ""}"
                               data-open-pilot-elrs="${gp.slotIndex}"
                               data-elrs-configured="${hasElrs ? "true" : "false"}"
-                              data-elrs-dual="${hasDualElrs ? "true" : "false"}"
                               title="${esc(isDirector ? `Director · ${elrsTitle}` : elrsTitle)}"
                               aria-label="Configure ${esc(linkTitle)} for ${esc(callsign)}${isDirector ? " (Director)" : ""}"
-                            >${icons.elrs(19)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>
+                            >${icons.elrs(19)}</button>
                             ${
                               isActiveInSession
                                 ? `<select

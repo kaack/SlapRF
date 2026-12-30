@@ -9640,8 +9640,8 @@ export class RacesView extends Component {
             </div>`
           : "";
 
-      const hasElrs = Boolean(gp?.elrsGogglesUid || gp?.elrsRadioUid);
-      const hasDualElrs = Boolean(gp?.elrsGogglesUid && gp?.elrsRadioUid && gp.elrsRadioUid !== gp.elrsGogglesUid);
+      const primaryUid = gp?.elrsRadioUid || gp?.elrsGogglesUid || "";
+      const hasElrs = Boolean(primaryUid);
       const linkTitle = resolvePilotLinkScope(
         Boolean(this.store.elrsBackpack?.enabled ?? true),
         Boolean(this.store.radioLink?.config?.enabled)
@@ -9653,7 +9653,7 @@ export class RacesView extends Component {
         pilot.slotIndex,
         race.directorSlotIndex,
         race.directorRadioUid,
-        gp?.elrsRadioUid || gp?.elrsGogglesUid
+        primaryUid
       );
       const elrsBtnHtml = gp
         ? `<button
@@ -9661,16 +9661,15 @@ export class RacesView extends Component {
             class="pilot-elrs-btn is-icon is-compact ${hasElrs ? "is-configured" : ""} ${isDirector ? "is-director" : ""}"
             data-open-pilot-elrs="${pilot.slotIndex}"
             data-elrs-configured="${hasElrs ? "true" : "false"}"
-            data-elrs-dual="${hasDualElrs ? "true" : "false"}"
             title="${esc(
               `${isDirector ? "Director · " : ""}${
                 hasElrs
-                  ? `${linkTitle} (${gp.elrsGogglesUid ? `Goggles ${formatElrsUidColon(gp.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(gp.elrsRadioUid)}` : ""})`
+                  ? `${linkTitle} (${formatElrsUidColon(primaryUid)})`
                   : `Configure ${linkTitle} for ${pilot.callsign}`
               }`
             )}"
             aria-label="Configure ${esc(linkTitle)} for ${esc(pilot.callsign)}${isDirector ? " (Director)" : ""}"
-          >${icons.elrs(19)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>`
+          >${icons.elrs(19)}</button>`
         : "";
 
       return `

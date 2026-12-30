@@ -541,7 +541,7 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
       expect(savedPilots[0].elrsRadioUid).toBe("122233445566");
       savedPilots.length = 0;
 
-      // 1. Red5 (slot 2) has two distinct saved UIDs -> Separate Goggles UID opens On automatically; Only Goggles Link enabled -> Goggles and Radio tabs visible (Roles hidden)
+      // 1. Red5 (slot 2): single unified ExpressLRS binding phrase or UID field (no Separate Goggles UID toggle or second UID input); Only Goggles Link enabled -> Goggles and Radio tabs visible (Roles hidden)
       openPilotElrsModal({
         slotIndex: 2,
         store,
@@ -555,15 +555,16 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
         Array.from(modal.querySelectorAll("[data-elrs-tab]")).map((b) => b.textContent?.trim())
       ).toEqual(["Goggles", "Radio"]);
       expect(Boolean(modal.querySelector("[data-elrs-primary-input]"))).toBe(true);
-      expect(Boolean(modal.querySelector("[data-elrs-goggles-input]"))).toBe(true);
+      expect(modal.querySelector("[data-elrs-sep-goggles-line]")).toBe(null);
+      expect(modal.querySelector("[data-elrs-goggles-input]")).toBe(null);
       expect(Boolean(modal.querySelector("[data-elrs-ov-row]"))).toBe(true);
 
       // Typing a test UID and clicking Cancel must NOT save/send pilot updates over the air
-      const gInput = modal.querySelector<HTMLInputElement>("[data-elrs-goggles-input]")!;
-      gInput.value = "11:22:33:44:55:66";
-      gInput.dispatchEvent(new Event("input", { bubbles: true }));
+      const pInputRed5 = modal.querySelector<HTMLInputElement>("[data-elrs-primary-input]")!;
+      pInputRed5.value = "11:22:33:44:55:66";
+      pInputRed5.dispatchEvent(new Event("input", { bubbles: true }));
 
-      // Switch to Radio tab while Radio Link is OFF: primary Radio & Mobile UID stays editable above tabs, VTX push power is hidden
+      // Switch to Radio tab while Radio Link is OFF: primary UID stays editable above tabs, VTX push power is hidden
       modal.querySelector<HTMLButtonElement>('[data-elrs-tab="radio"]')!.click();
       modal = document.querySelector<HTMLElement>(".elrs-pilot-modal")!;
       expect(Boolean(modal.querySelector("[data-elrs-primary-input]"))).toBe(true);

@@ -885,15 +885,15 @@ export class PilotSlotsEditor extends Component {
       unassignedLabel: "No default",
     });
 
-    const hasElrs = Boolean(p.elrsGogglesUid || p.elrsRadioUid);
-    const hasDualElrs = Boolean(p.elrsGogglesUid && p.elrsRadioUid && p.elrsRadioUid !== p.elrsGogglesUid);
+    const primaryUid = p.elrsRadioUid || p.elrsGogglesUid || "";
+    const hasElrs = Boolean(primaryUid);
     const hasOverrides = Boolean(p.elrsOverrides && Object.keys(p.elrsOverrides).length > 0);
     const linkTitle = resolvePilotLinkScope(
       Boolean((this.store.elrsBackpack ?? DEFAULT_ELRS_BACKPACK_CONFIG).enabled),
       Boolean(this.store.radioLink?.config?.enabled)
     ).title;
     const elrsTitle = hasElrs
-      ? `${linkTitle} (${p.elrsGogglesUid ? `Goggles ${formatElrsUidColon(p.elrsGogglesUid)}` : ""}${hasDualElrs ? `, Radio ${formatElrsUidColon(p.elrsRadioUid)}` : ""}${hasOverrides ? " · Custom settings" : ""})`
+      ? `${linkTitle} (${formatElrsUidColon(primaryUid)}${hasOverrides ? " · Custom settings" : ""})`
       : `Configure ${linkTitle} for ${p.callsign}`;
 
     return `
@@ -911,10 +911,9 @@ export class PilotSlotsEditor extends Component {
             class="pilot-elrs-btn is-icon ${hasElrs ? "is-configured" : ""}"
             data-open-pilot-elrs="${p.slotIndex}"
             data-elrs-configured="${hasElrs ? "true" : "false"}"
-            data-elrs-dual="${hasDualElrs ? "true" : "false"}"
             title="${esc(elrsTitle)}"
             aria-label="${esc(elrsTitle)}"
-          >${icons.elrs(20)}${hasDualElrs ? `<span class="pilot-elrs-count mono">2</span>` : ""}</button>
+          >${icons.elrs(20)}</button>
           <button type="button" class="gate-remove-btn" data-remove-pilot="${p.slotIndex}" ${pilotLiveLocked ? "disabled" : ""} title="${pilotLiveLocked ? `Cannot remove ${esc(p.callsign)} while flying in a live heat` : `Remove ${esc(p.callsign)}`}" aria-label="Remove ${esc(p.callsign)}">${icons.trash(18)}</button>
         </div>
       </form>`;
