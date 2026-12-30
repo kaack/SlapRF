@@ -65,4 +65,4 @@ Monochrome radios provide the same **`DIR`** and **`PILOT`** switch in both menu
 
 ## Alert Pilots from the SlapRF App
 
-From the timing computer, open **Pilot Link** to buzz or message a single pilot, or broadcast a message to every online radio and phone. See [Settings & Pilot Link](../pilot-link-settings/#pilot-link-page).
+From the timing computer, open the **Pilot Link** config page in the main SlapRF app to buzz or message a single pilot, or broadcast a message to every online radio and phone. See [Settings & Pilot Link](../pilot-link-settings/#the-pilot-link-config-page).

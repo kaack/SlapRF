@@ -13,13 +13,13 @@ You can try the radio and phone apps directly in your browser at [slaprf.link](h
 
 ## Three Ways to Connect
 
-| Link | Device | Best for |
-| :--- | :--- | :--- |
-| **Radio Link** | EdgeTX radio with built-in ExpressLRS | Pilots who want laps, heat status, and VTX sync on the radio in their hands, and directors who run the event from the flight line. |
-| **Mobile Link** | Any phone browser on track Wi-Fi | Pilots without a supported radio, guests, and pilots who want a bigger screen in the pits. |
-| **Goggles Link** | HDZero Goggles with ExpressLRS Backpack | Countdown cues and lap times in the OSD while you fly. |
+SlapRF Link works across three kinds of pilot gear:
 
-A pilot can use all three at the same time. Each one identifies the pilot with the same ExpressLRS binding phrase, so they all sign in to the same pilot profile. See [Authentication & Pilot Pairing](../authentication-and-pairing/).
+- **Radio Link**: Connects supported EdgeTX radios with built-in ExpressLRS over local Wi-Fi so pilots can read laps and sync VTX channels from their radio, and directors can run heats from the start line.
+- **Mobile Link**: Opens the same pilot screens in any phone browser on track Wi-Fi, ideal for guests, pilots without a supported radio, or anyone who wants a larger screen in the pits.
+- **Goggles Link**: Sends countdown cues, lap times, and finish results straight to HDZero Goggles OSD through a connected SlapRF Hub.
+
+A pilot can use all three at the same time. SlapRF recognizes each device by the same ExpressLRS binding phrase, so they all sign in to the same pilot profile. See [Authentication & Pilot Pairing](../authentication-and-pairing/).
 
 ## How Everything Fits Together
 
@@ -81,7 +81,7 @@ Running a race usually traps one person behind a laptop table all day. With the 
 ## Next Steps
 
 {{< cards cols="2" >}}
-  {{< card link="../pilot-link-settings" title="Settings & Pilot Link" icon="adjustments" subtitle="Turn on each link and monitor connected pilots." >}}
+  {{< card link="../pilot-link-settings" title="Settings & Pilot Link" icon="adjustments" subtitle="Turn on Goggles Link, Radio Link, and Mobile Link, then manage connected pilots." >}}
   {{< card link="../supported-radios" title="Supported Radios" icon="device-mobile" subtitle="Check which color touch and monochrome EdgeTX radios work with SlapRF Link." >}}
   {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's ExpressLRS TX & Backpack chips and load the Lua app from your browser." >}}
   {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Connect to local Wi-Fi and link your radio to your pilot profile." >}}

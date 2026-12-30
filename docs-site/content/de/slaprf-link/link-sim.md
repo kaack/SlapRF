@@ -1,47 +1,37 @@
 ---
-title: "SlapRF Link Sim"
-linkTitle: "SlapRF Link Sim"
-description: "Simuliere die SlapRF Link Lua-App und Mobile Link auf Fernsteuerungen, Handys und Tablets nebeneinander im Browser."
+title: SlapRF Link Sim
 weight: 13
 ---
 
-**SlapRF Link Sim** führt die SlapRF Link Lua-App und Mobile Link nebeneinander in deinem Browser aus. Nutze die Simulation, um SlapRF Link vor dem Flashen einer Fernsteuerung auszuprobieren, Rennleiter zu schulen oder ein Rennen mit mehreren Piloten gleichzeitig zu testen.
+**SlapRF Link Sim** führt die SlapRF Link Lua-App und Mobile Link direkt in deinem Browser aus. Nutze die Simulation, um Piloten- und Rennleiter-Abläufe vor dem Flashen einer Fernsteuerung auszuprobieren, Rennleiter zu schulen oder ein Live-Rennen mit mehreren Piloten gleichzeitig zu testen.
 
-Öffne sie unter [slaprf.link](https://slaprf.link). Sie verbindet sich mit der [SlapRF-Browser-Demo](https://slaprf.app) in einem anderen Tab oder mit einer SlapRF App in deinem Netzwerk.
+Öffne [slaprf.link](https://slaprf.link) neben der [SlapRF-Browser-Demo](https://slaprf.app) in einem zweiten Tab oder verbinde die Simulation mit einer SlapRF App in deinem lokalen Netzwerk.
 
-## Geräte
+## Simulierte Geräte
 
-Jeder Geräteplatz kann eines dieser Geräte anzeigen:
+Jeder Simulator-Platz kann eine EdgeTX-Fernsteuerung, ein Smartphone oder ein Tablet ausführen:
 
-| Typ | Geräte |
-| :--- | :--- |
-| **Farb-Fernsteuerung** | RadioMaster TX16S |
-| **Monochrom-Fernsteuerung** | RadioMaster Boxer |
-| **Smartphone** | Google Pixel 9, iPhone 16 Pro |
-| **Tablet** | iPad Air, Pixel Tablet |
+- **EdgeTX-Fernsteuerungen**: RadioMaster TX16S (Farb-Touchscreen) und RadioMaster Boxer (Monochrom-Display). Nutze die Tastenkürzel unter der Fernsteuerung für das Scrollrad sowie **ENTER**, **PAGE** und **RTN**.
+- **Smartphones**: Google Pixel 9 und iPhone 16 Pro.
+- **Tablets**: iPad Air und Pixel Tablet.
 
-Smartphones und Tablets führen die echte Mobile Link App in einem Geräterahmen in nahezu realer Größe aus. Du kannst sie ins Hoch- oder Querformat drehen. Wenn du auf ein Textfeld tippst, zeigt die Simulation eine Android- oder iOS-Tastatur, damit du siehst, wie der Bildschirm mit geöffneter Tastatur aussieht.
+Smartphones und Tablets führen die echte Mobile Link Web-App in einem skalierten Geräterahmen aus. Drehe sie zwischen **Hochformat** und **Querformat**, um verschiedene Layouts zu testen. Wenn du auf einem simulierten Smartphone oder Tablet ein Textfeld antippst, öffnet die Simulation eine passende Android- oder iOS-Tastatur, damit du Eingaben und Platz auf dem Display realistisch testen kannst.
 
-## Bedienelemente
+## Haupt-Bedienelemente
 
-| Bedienelement | Funktion |
-| :--- | :--- |
-| **1 Gerät / 2 Geräte** | Zeigt ein Gerät oder zwei Geräte nebeneinander. |
-| **Gerät** | Wählt für jeden Platz eine Fernsteuerung, ein Smartphone oder ein Tablet. |
-| **Ausrichtung** | Dreht ein Smartphone oder Tablet ins **Hochformat** oder **Querformat**. |
-| **Pilot** | Wählt, als welcher Pilot sich das Gerät anmeldet, oder **Nicht gekoppelt / Eigene**, um als neues Gerät zu starten. Auf Fernsteuerungen kannst du auch die **ELRS-Bindephrase** bearbeiten. |
-| **Arm-Schalter** | Armt oder disarmt den simulierten Quad, damit Runden starten oder stoppen. Auf Smartphones kannst du auch auf das SlapRF-Logo in Mobile Link tippen. |
-| **Neustart** | Startet die App auf dem simulierten Gerät neu. |
-| **Gerät zurücksetzen** | Löscht den gespeicherten Piloten, die ExpressLRS-UID und die Kopplung auf dem Gerät, wie bei einem neuen Gerät. |
-| **Töne / Stumm** | Schaltet den Simulator-Ton ein oder aus. |
-| **SlapRF öffnen** | Öffnet die SlapRF-Browser-Demo, mit der sich die Geräte verbinden. |
+Nutze die Werkzeugleiste über jedem Geräteplatz, um deinen Test einzurichten:
 
-Nutze auf Fernsteuerungen die Tastenkürzel unter dem Gerät für Scrollrad, **ENTER**, **PAGE** und **RTN**.
+- **1 Gerät / 2 Geräte**: Nutze ein einzelnes Gerät oder stelle zwei Geräte nebeneinander, etwa eine Rennleiter-Fernsteuerung neben einem Piloten-Smartphone.
+- **Gerät & Ausrichtung**: Wechsle zwischen Fernsteuerungen, Smartphones und Tablets und drehe Smartphones oder Tablets zwischen **Hochformat** und **Querformat**.
+- **Pilot**: Melde den Platz als Pilot aus der Teilnehmerliste an oder wähle **Nicht gekoppelt / Eigene**, um die Ersteinrichtung durchzugehen. Auf simulierten Fernsteuerungen kannst du auch die **ELRS-Bindephrase** bearbeiten.
+- **Arm-Schalter**: Armt oder disarmt den simulierten Quad, damit Runden starten oder stoppen. Auf Smartphones und Tablets kannst du zum Armen oder Disarmen auch auf das SlapRF-Logo in Mobile Link tippen.
+- **Neustart & Gerät zurücksetzen**: **Neustart** startet die App auf diesem Gerät neu. **Gerät zurücksetzen** löscht den gespeicherten Piloten, die ExpressLRS-UID und die Kopplung, damit das Gerät komplett neu startet.
+- **Töne / Stumm & SlapRF öffnen**: Schalte den Simulator-Ton um oder öffne die [SlapRF-Browser-Demo](https://slaprf.app), mit der sich deine simulierten Geräte verbinden.
 
 ## Rennen mit zwei Piloten testen
 
 1. Öffne [slaprf.link](https://slaprf.link) und wähle **2 Geräte**.
 2. Klicke auf **SlapRF öffnen** und starte ein Rennen unter **Rennen**.
-3. Stelle das erste Gerät auf eine Fernsteuerung und wähle einen Piloten mit der Markierung **Rennleiter**.
-4. Stelle das zweite Gerät auf ein Smartphone und wähle einen anderen Piloten.
-5. Tritt auf beiden Geräten dem Rennen bei und nutze dann auf jedem Gerät den Arm-Schalter, um zu fliegen.
+3. Stelle den ersten Platz auf eine Fernsteuerung und wähle einen Piloten mit der Markierung **director**.
+4. Stelle den zweiten Platz auf ein Smartphone und wähle einen anderen Piloten.
+5. Tritt auf beiden Geräten dem Rennen bei und lege dann auf beiden den Arm-Schalter um, um Runden zu fliegen.

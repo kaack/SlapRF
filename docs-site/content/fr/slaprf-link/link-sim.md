@@ -1,46 +1,37 @@
 ---
 title: SlapRF Link Sim
-linkTitle: SlapRF Link Sim
 weight: 13
 ---
 
-**SlapRF Link Sim** exécute l'app Lua SlapRF Link et Mobile Link côte à côte dans votre navigateur. Utilisez-le pour essayer SlapRF Link avant de flasher une radio, pour former les directeurs de course ou pour tester une course avec plusieurs pilotes à la fois.
+**SlapRF Link Sim** exécute l'application Lua SlapRF Link et Mobile Link directement dans votre navigateur. Utilisez-le pour tester les parcours pilote et directeur avant de flasher une radio, former des directeurs de course ou simuler une course en direct avec plusieurs pilotes à la fois.
 
-Ouvrez-le sur [slaprf.link](https://slaprf.link). Il se connecte à la [démo SlapRF dans le navigateur](https://slaprf.app) ouverte dans un autre onglet, ou à une app SlapRF sur votre réseau.
+Ouvrez [slaprf.link](https://slaprf.link) à côté de la [démo navigateur SlapRF](https://slaprf.app) dans un autre onglet, ou pointez-le vers une application SlapRF exécutée sur votre réseau local.
 
-## Appareils
+## Appareils simulés
 
-Chaque emplacement d'appareil peut afficher l'un de ces appareils :
+Chaque emplacement du simulateur peut exécuter une radio EdgeTX, un téléphone ou une tablette :
 
-| Type | Appareils |
-| :--- | :--- |
-| **Radio couleur** | RadioMaster TX16S |
-| **Radio monochrome** | RadioMaster Boxer |
-| **Téléphone** | Google Pixel 9, iPhone 16 Pro |
-| **Tablette** | iPad Air, Pixel Tablet |
+- **Radios EdgeTX** : RadioMaster TX16S (écran tactile couleur) et RadioMaster Boxer (écran monochrome). Utilisez les raccourcis clavier affichés sous la radio pour la molette et les boutons **ENTER**, **PAGE** et **RTN**.
+- **Téléphones** : Google Pixel 9 et iPhone 16 Pro.
+- **Tablettes** : iPad Air et Pixel Tablet.
 
-Les téléphones et les tablettes exécutent la vraie app Mobile Link dans un cadre d'appareil, à une taille proche de la taille réelle. Vous pouvez les passer en portrait ou en paysage. Quand vous appuyez sur un champ de texte, le simulateur affiche un clavier Android ou iOS pour que vous voyiez l'écran avec le clavier ouvert.
+Les téléphones et les tablettes exécutent la véritable application web Mobile Link dans un cadre d'appareil à l'échelle. Basculez-les entre **Portrait** et **Paysage** pour tester différentes mises en page. Lorsque vous touchez un champ de texte sur un téléphone ou une tablette simulés, le simulateur ouvre un clavier virtuel Android ou iOS correspondant pour tester la saisie et l'espace écran en conditions réelles.
 
-## Commandes
+## Commandes principales
 
-| Commande | Ce qu'elle fait |
-| :--- | :--- |
-| **1 Appareil / 2 Appareils** | Affiche un ou deux appareils côte à côte. |
-| **Appareil** | Choisit une radio, un téléphone ou une tablette pour chaque emplacement. |
-| **Orientation** | Passe un téléphone ou une tablette en **Portrait** ou en **Paysage**. |
-| **Pilote** | Choisit le pilote avec lequel l'appareil se connecte, ou **Non appairé / Personnalisé** pour démarrer comme un nouvel appareil. Sur les radios, vous pouvez aussi modifier la **Phrase d'appairage ELRS**. |
-| **Interrupteur d'armement** | Arme ou désarme le drone simulé pour démarrer ou arrêter les tours. Sur les téléphones, vous pouvez aussi appuyer sur le logo SlapRF dans Mobile Link. |
-| **Redémarrer** | Redémarre l'app sur l'appareil simulé. |
-| **Effacer appareil** | Efface le pilote enregistré, l'UID ExpressLRS et l'appairage de l'appareil, comme sur un appareil neuf. |
-| **Bips / Muet** | Active ou coupe le son du simulateur. |
-| **Ouvrir SlapRF** | Ouvre la démo SlapRF dans le navigateur à laquelle les appareils se connectent. |
+Utilisez la barre d'outils au-dessus de chaque appareil pour préparer votre test :
 
-Sur les radios, utilisez les raccourcis clavier affichés sous l'appareil pour la molette, **ENTER**, **PAGE** et **RTN**.
+- **1 appareil / 2 appareils** : utilisez un seul appareil ou placez-en deux côte à côte, par exemple une radio directeur à côté d'un téléphone pilote.
+- **Appareil et orientation** : passez d'une radio à un téléphone ou une tablette, et basculez les téléphones ou tablettes entre **Portrait** et **Paysage**.
+- **Pilote** : connectez l'emplacement avec un pilote de la liste, ou choisissez **Non appairé / Personnalisé** pour tester la première configuration. Sur les radios simulées, vous pouvez aussi modifier la **phrase d'appairage ELRS**.
+- **Interrupteur d'armement** : arme ou désarme le drone simulé pour démarrer ou arrêter les tours. Sur les téléphones et tablettes, vous pouvez aussi toucher le logo SlapRF dans Mobile Link pour armer ou désarmer.
+- **Redémarrer et Réinitialiser l'appareil** : **Redémarrer** relance l'application sur cet appareil. **Réinitialiser l'appareil** efface son pilote enregistré, son UID ExpressLRS et son appairage pour repartir à zéro.
+- **Bips / Muet et Ouvrir SlapRF** : activez ou coupez l'audio du simulateur, ou ouvrez la [démo navigateur SlapRF](https://slaprf.app) à laquelle vos appareils simulés se connectent.
 
-## Essayer une course avec deux pilotes
+## Tester une course à deux pilotes
 
-1. Ouvrez [slaprf.link](https://slaprf.link) et sélectionnez **2 Appareils**.
+1. Ouvrez [slaprf.link](https://slaprf.link) et sélectionnez **2 appareils**.
 2. Cliquez sur **Ouvrir SlapRF** et démarrez une course dans **Courses**.
-3. Réglez le premier appareil sur une radio et choisissez un pilote marqué **directeur**.
-4. Réglez le second appareil sur un téléphone et choisissez un autre pilote.
-5. Rejoignez la course sur les deux appareils, puis utilisez l'interrupteur d'armement de chacun pour commencer à voler.
+3. Réglez le premier emplacement sur une radio et choisissez un pilote portant l'étiquette **directeur**.
+4. Réglez le second emplacement sur un téléphone et choisissez un autre pilote.
+5. Rejoignez la course sur les deux appareils, puis basculez l'interrupteur d'armement sur chacun pour lancer les tours.

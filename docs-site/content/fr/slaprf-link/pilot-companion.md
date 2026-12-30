@@ -1,56 +1,49 @@
 ---
 title: Présentation de Mobile Link
-linkTitle: Présentation de Mobile Link
-description: Inscription des pilotes, choix du canal VTX, file des manches et annonces vocales des tours directement dans le navigateur du téléphone.
 weight: 11
 ---
 
-**Mobile Link** offre à tout pilote sur Android ou iOS la même inscription, le même choix du canal vidéo, la même file des manches et les mêmes annonces vocales des tours que l'app Lua SlapRF Link, directement dans le navigateur de son téléphone. Il n'y a rien à installer.
+**Mobile Link** permet à n'importe quel pilote sur Android ou iOS de s'inscrire, choisir un canal vidéo, rejoindre des manches et entendre ses temps au tour directement depuis le navigateur de son téléphone. Il n'y a rien à installer.
 
-Vous pouvez essayer Mobile Link dans votre navigateur sur [slaprf.link](https://slaprf.link) (choisissez un téléphone comme appareil) ou avec la démo [slaprf.fly](https://slaprf.fly). Sur le terrain, les pilotes l'ouvrent depuis le timer SlapRF en scannant un code QR.
+Sur la piste, les pilotes se connectent au Wi-Fi du terrain et scannent le code QR du directeur de course pour ouvrir Mobile Link. Vous pouvez aussi l'essayer dès maintenant dans votre navigateur sur [slaprf.link](https://slaprf.link) en sélectionnant un téléphone, ou sur la démo [slaprf.fly](https://slaprf.fly).
 
 ## Quand utiliser Mobile Link
 
-- Un pilote utilise une radio sans ExpressLRS intégré ou une radio que SlapRF Link ne prend pas encore en charge.
-- Un pilote invité arrive à une session d'entraînement ou une course de club et veut rejoindre tout de suite en scannant un code QR.
-- Un pilote utilise déjà **Radio Link** sur sa radio EdgeTX et garde aussi son téléphone ouvert aux stands pour voir l'historique des tours et le classement sur un plus grand écran. Les deux appareils restent connectés au même profil pilote en même temps.
+- Un pilote utilise une radio sans ExpressLRS intégré ou un modèle pas encore pris en charge par Radio Link.
+- Un pilote invité passe pour une soirée d'entraînement ou une course de club et veut rejoindre immédiatement en scannant un code QR.
+- Un pilote utilise déjà **Radio Link** sur une radio EdgeTX et souhaite aussi un écran plus grand aux stands pour consulter son historique de tours et le classement. Les deux appareils restent connectés au même profil pilote en même temps.
 
-## Les mêmes écrans que sur la radio
+## Pensé pour correspondre à l'application radio
 
-Mobile Link reprend l'app Lua écran par écran. Les pilotes passent de la radio au téléphone sans apprendre une nouvelle disposition :
+Mobile Link reprend écran par écran l'application Lua EdgeTX, afin que passer de la radio au téléphone reste naturel :
 
-| Mode | Écrans |
-| :--- | :--- |
-| **Entraînement** | **Essais** (`My Practice`), **Canaux** (`Channels`), **Tours** (`Laps`), **Profil**, **Réglages** |
-| **Course** | **Course** (`My Race`), **File** (`Queue`, qualification ouverte uniquement), **Programme** (`Schedule`), **Classement** (`Standings`), **Profil**, **Réglages** |
+- **Entraînement** : **My Practice**, **Canaux**, **Tours**, **Profil** et **Réglages**.
+- **Course** : **My Race**, **File** (pendant les phases de qualification ouverte), **Programme**, **Classement**, **Profil** et **Réglages**.
 
-Les étapes de connexion sont aussi les mêmes que sur la radio : saisissez votre phrase d'appairage, confirmez votre profil pilote, puis rejoignez l'événement actif.
+Le parcours de connexion est également identique à celui de la radio : saisissez votre phrase d'appairage, confirmez votre profil pilote et rejoignez l'événement actif.
 
-## Ce que les pilotes peuvent faire
+## Ce que les pilotes obtiennent sur le terrain
 
-| Fonction | Détails |
-| :--- | :--- |
-| **Entraînement** | Choisir ou partager un canal VTX `5.8 GHz`, l'envoyer à votre drone avec **Sync VTX**, voir votre dernier tour avec une courbe de rythme, et suivre **Record personnel**, **Meill. 3-conséc** et **Moyenne**. |
-| **Modifier les tours** | Appuyez sur un tour pour l'annuler ou le rétablir. Un tour annulé affiche un bouton de suppression. |
-| **Course** | Voir votre manche attribuée, votre canal et le compte à rebours, appuyer sur **Je suis prêt**, rejoindre les places libres de **File** pendant les phases de qualification ouverte et suivre le **Classement** en direct. |
-| **Audio** | Entendre les bips de porte, les temps au tour annoncés et les annonces `En attente`, `En piste` et `Arrêt d'urgence` dans des écouteurs ou sur le haut-parleur du téléphone. Choisissez une voix neuronale intégrée ou n'importe quelle voix de votre téléphone. |
-| **Alertes du directeur** | Recevez les alertes **Vibrer** sous forme de son de vibration et les fenêtres **Message** du directeur de course. |
-| **Écran** | L'écran reste allumé tant que Mobile Link est ouvert. Les modes portrait et paysage fonctionnent tous les deux. |
+- **Suivi d'entraînement** : choisissez ou partagez un canal VTX `5.8 GHz`, envoyez-le à votre drone avec **Sync VTX**, visualisez votre dernier tour à côté d'une courbe d'allure, et suivez votre **Meilleur tour**, **Meill. 3-conséc** et **Moyenne**.
+- **Nettoyage rapide des tours** : touchez un tour pour l'annuler ou le restaurer, puis touchez le bouton de suppression d'un tour annulé pour l'effacer définitivement.
+- **Déroulement de course** : consultez votre prochaine manche, votre canal attribué et le décompte, touchez **Je suis prêt** sur la ligne de vol, prenez une place libre dans **File** en qualification ouverte et suivez le **Classement** en direct.
+- **Annonces audio des tours** : entendez les bips de passage, les temps au tour annoncés et les alertes `En attente`, `À vous` et `Arrêt d'urgence` dans vos écouteurs ou sur le haut-parleur du téléphone, avec une voix neuronale intégrée ou toute voix installée sur votre téléphone.
+- **Alertes directeur et écran actif** : recevez les alertes **Vibration** sous forme de son de vibration et les fenêtres **Message** du directeur de course. Mobile Link garde votre écran allumé tant qu'il est ouvert et s'adapte proprement au mode portrait comme paysage.
 
-## Fonctionnement de Sync VTX depuis un téléphone
+## Comment Sync VTX fonctionne depuis un téléphone
 
-Votre téléphone n'émet rien vers votre drone. Quand vous appuyez sur **Sync VTX**, SlapRF envoie le canal depuis le Hub SlapRF vers le backpack ExpressLRS de votre radio, puis votre radio règle le VTX de votre drone.
+Votre téléphone n'émet pas directement vers votre drone. Lorsque vous touchez **Sync VTX**, SlapRF envoie le canal depuis le Hub SlapRF vers le Backpack ExpressLRS intégré à votre radio, puis votre radio règle le VTX sur votre drone.
 
 Pour utiliser **Sync VTX** depuis Mobile Link :
 
-- Le Hub SlapRF doit être connecté à l'app SlapRF.
-- Votre profil pilote doit contenir votre vraie phrase d'appairage ExpressLRS.
-- Votre radio doit être allumée et à portée du Hub.
+- Connectez le Hub SlapRF à l'application SlapRF.
+- Enregistrez votre vraie phrase d'appairage ExpressLRS sur votre profil pilote.
+- Allumez votre radio à portée du Hub.
 
 ## Étapes suivantes
 
 {{< cards cols="2" >}}
-  {{< card link="../mobile-link-guide" title="Utiliser Mobile Link" icon="cursor-click" subtitle="Connectez-vous depuis un téléphone et découvrez chaque écran Entraînement et Course." >}}
-  {{< card link="../pilot-link-settings" title="Réglages et Lien pilote" icon="adjustments" subtitle="Activez Mobile Link et montrez le code QR aux pilotes." >}}
-  {{< card link="../authentication-and-pairing" title="Authentification et appairage" icon="lock-closed" subtitle="Fonctionnement de la connexion, de Changer, Déconnexion et Dissocier." >}}
+  {{< card link="../mobile-link-guide" title="Utiliser Mobile Link" icon="cursor-click" subtitle="Connectez-vous depuis un téléphone et parcourez chaque écran d'entraînement et de course." >}}
+  {{< card link="../pilot-link-settings" title="Réglages et Pilot Link" icon="adjustments" subtitle="Activez Mobile Link et affichez le code QR depuis la page de configuration Pilot Link." >}}
+  {{< card link="../authentication-and-pairing" title="Authentification et appairage" icon="lock-closed" subtitle="Comment fonctionnent la connexion, Changer, Déconnexion et Dissocier." >}}
 {{< /cards >}}

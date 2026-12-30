@@ -1,54 +1,49 @@
 ---
-title: "Mobile Link: descripción general"
+title: Resumen de Mobile Link
 weight: 11
 ---
 
-**Mobile Link** ofrece a cualquier piloto en Android o iOS el mismo registro, selección de canal de video, cola de mangas y tiempos de vuelta hablados que la app Lua SlapRF Link, directamente en el navegador de su teléfono. No hay nada que instalar.
+**Mobile Link** permite que cualquier piloto con Android o iOS se registre, elija un canal de video, se una a mangas y escuche sus tiempos de vuelta directo desde el navegador de su teléfono. No requiere instalar nada.
 
-Puedes probar Mobile Link en tu navegador en [slaprf.link](https://slaprf.link) (elige un teléfono como dispositivo) o en la demo de [slaprf.fly](https://slaprf.fly). En la pista, los pilotos lo abren desde el timer SlapRF al escanear un código QR.
+En la pista, los pilotos se conectan al Wi-Fi del evento y escanean el código QR del director de carrera para abrir Mobile Link. También puedes probarlo ahora mismo en tu navegador en [slaprf.link](https://slaprf.link) eligiendo un teléfono, o en la demo [slaprf.fly](https://slaprf.fly).
 
 ## Cuándo usar Mobile Link
 
-- Un piloto vuela con una radio sin ExpressLRS integrado o con una radio que SlapRF Link aún no admite.
-- Un piloto invitado llega a una práctica o carrera de club y quiere unirse de inmediato al escanear un código QR.
-- Un piloto ya usa **Radio Link** en su radio EdgeTX y también deja su teléfono abierto en boxes para ver en grande su historial de vueltas y la clasificación. Ambos dispositivos permanecen conectados al mismo perfil de piloto a la vez.
+- Un piloto vuela con una radio sin ExpressLRS integrado o con un modelo que Radio Link todavía no soporta.
+- Un piloto invitado llega a una noche de práctica o carrera de club y quiere sumarse de inmediato escaneando un código QR.
+- Un piloto ya usa **Radio Link** en una radio EdgeTX y también quiere una pantalla más grande en boxes para revisar su historial de vueltas y la clasificación. Ambos dispositivos pueden permanecer conectados al mismo perfil de piloto a la vez.
 
-## Las mismas pantallas que en la radio
+## Diseñado igual que la app de radio
 
-Mobile Link sigue la app Lua pantalla por pantalla, así que los pilotos pueden pasar de la radio al teléfono sin aprender una disposición nueva:
+Mobile Link reproduce pantalla por pantalla la app Lua de EdgeTX, así que cambiar entre radio y teléfono resulta natural:
 
-| Modo | Pantallas |
-| :--- | :--- |
-| **Práctica** | **Práctica**, **Canales**, **Vueltas**, **Perfil**, **Ajustes** |
-| **Carrera** | **Carrera**, **Cola** (solo en clasificatoria abierta), **Planificación**, **Clasificación**, **Perfil**, **Ajustes** |
+- **Práctica**: **My Practice**, **Canales**, **Vueltas**, **Perfil** y **Ajustes**.
+- **Carrera**: **My Race**, **Cola** (durante etapas de Clasificatoria abierta), **Calendario**, **Clasificación**, **Perfil** y **Ajustes**.
 
-Los pasos de inicio de sesión también coinciden con la radio: introduce tu frase de vinculación, confirma tu perfil de piloto y únete al evento activo.
+El inicio de sesión también sigue el mismo flujo que la radio: ingresa tu frase de vinculación, confirma tu perfil de piloto y únete al evento activo.
 
-## Qué pueden hacer los pilotos
+## Qué obtienen los pilotos en la pista
 
-| Función | Detalles |
-| :--- | :--- |
-| **Práctica** | Elegir o compartir un canal VTX de `5.8 GHz`, enviarlo a tu dron con **Sincronizar VTX**, ver tu última vuelta con un minigráfico de ritmo y seguir **Mejor marca personal**, **Mejor 3-consec** y **Media**. |
-| **Edición de vueltas** | Toca una vuelta para anularla o restaurarla. Una vuelta anulada muestra un botón de eliminar. |
-| **Carrera** | Ver tu manga asignada, tu canal y la cuenta atrás, tocar **Marcar listo**, ocupar puestos libres de **Cola** en etapas de clasificatoria abierta y seguir la **Clasificación** en vivo. |
-| **Audio** | Escuchar tonos de portal, tiempos de vuelta hablados y avisos de `En espera`, `Tu turno` y `Parada de emergencia` por auriculares o por el altavoz del teléfono. Elige una voz neuronal integrada o cualquier voz de tu teléfono. |
-| **Alertas del director** | Recibir alertas **Vibrar** como sonido de vibración y ventanas emergentes de **Mensaje** del director de carrera. |
-| **Pantalla** | La pantalla permanece encendida mientras Mobile Link está abierto. Funciona en vertical y en horizontal. |
+- **Seguimiento de práctica**: Elige o comparte un canal VTX de `5.8 GHz`, envíalo a tu dron con **Sync VTX**, ve tu última vuelta junto a un minigráfico de ritmo y sigue tu **Mejor marca personal**, **Mejor 3 consec.** y **Promedio**.
+- **Limpieza rápida de vueltas**: Toca cualquier vuelta para anularla o restaurarla, y luego toca el botón de eliminar en una vuelta anulada para borrarla de forma permanente.
+- **Flujo de día de carrera**: Consulta tu próxima manga, tu canal asignado y la cuenta regresiva, toca **Marcar listo** en la línea de vuelo, toma puestos libres en la **Cola** durante etapas de Clasificatoria abierta y sigue la **Clasificación** en vivo.
+- **Audio de vueltas por voz**: Escucha pitidos de portal, tiempos de vuelta hablados y avisos de `Siguiente`, `En pista` y `Parada de emergencia` por auriculares o por el altavoz de tu teléfono, con una voz neuronal integrada o cualquier voz instalada en tu dispositivo.
+- **Alertas del director y pantalla activa**: Recibe alertas de **Vibrar** como un sonido de vibración y ventanas emergentes de **Mensaje** del director de carrera. Mobile Link mantiene la pantalla encendida mientras está abierto y se adapta sin problemas a orientación vertical y horizontal.
 
-## Cómo funciona Sincronizar VTX desde un teléfono
+## Cómo funciona Sync VTX desde un teléfono
 
-Tu teléfono no transmite a tu dron. Cuando tocas **Sincronizar VTX**, SlapRF envía el canal desde el Hub SlapRF al backpack ExpressLRS de tu radio, y tu radio configura el VTX de tu dron.
+Tu teléfono no transmite directo a tu dron. Cuando tocas **Sync VTX**, SlapRF envía el canal desde el Hub SlapRF al backpack ExpressLRS dentro de tu radio, y tu radio ajusta el VTX de tu dron.
 
-Para usar **Sincronizar VTX** desde Mobile Link:
+Para usar **Sync VTX** desde Mobile Link:
 
-- El Hub SlapRF debe estar conectado a la app SlapRF.
-- Tu perfil de piloto debe tener tu frase de vinculación ExpressLRS real.
-- Tu radio debe estar encendida y dentro del alcance del Hub.
+- Conecta el Hub SlapRF a la app SlapRF.
+- Guarda tu frase de vinculación ExpressLRS real en tu perfil de piloto.
+- Enciende tu radio dentro del alcance del Hub.
 
 ## Siguientes pasos
 
 {{< cards cols="2" >}}
-  {{< card link="../mobile-link-guide" title="Usar Mobile Link" icon="cursor-click" subtitle="Inicia sesión desde un teléfono y conoce cada pantalla de práctica y carrera." >}}
-  {{< card link="../pilot-link-settings" title="Ajustes y Pilot Link" icon="adjustments" subtitle="Activa Mobile Link y muestra el código QR a los pilotos." >}}
+  {{< card link="../mobile-link-guide" title="Cómo usar Mobile Link" icon="cursor-click" subtitle="Inicia sesión desde tu teléfono y recorre cada pantalla de Práctica y Carrera." >}}
+  {{< card link="../pilot-link-settings" title="Ajustes y Pilot Link" icon="adjustments" subtitle="Activa Mobile Link y muestra el código QR desde la página de configuración Pilot Link." >}}
   {{< card link="../authentication-and-pairing" title="Autenticación y vinculación de pilotos" icon="lock-closed" subtitle="Cómo funcionan el inicio de sesión, Cambiar, Cerrar sesión y Desvincular." >}}
 {{< /cards >}}

@@ -3,43 +3,35 @@ title: SlapRF Link Sim
 weight: 13
 ---
 
-**SlapRF Link Sim** runs the SlapRF Link Lua app and Mobile Link side by side in your browser. Use it to try SlapRF Link before you flash a radio, to train race directors, or to test a race with several pilots at once.
+**SlapRF Link Sim** runs the SlapRF Link Lua app and Mobile Link right in your browser. Use it to try the pilot and director workflows before you flash a radio, train race directors, or test a live race with several pilots at once.
 
-Open it at [slaprf.link](https://slaprf.link). It connects to the [SlapRF browser demo](https://slaprf.app) in another tab, or to a SlapRF app on your network.
+Open [slaprf.link](https://slaprf.link) alongside the [SlapRF browser demo](https://slaprf.app) in another tab, or point it at a SlapRF app running on your local network.
 
-## Devices
+## Simulated Devices
 
-Each device slot can show one of these devices:
+Each simulator slot can run an EdgeTX radio, a phone, or a tablet:
 
-| Type | Devices |
-| :--- | :--- |
-| **Color radio** | RadioMaster TX16S |
-| **Monochrome radio** | RadioMaster Boxer |
-| **Phone** | Google Pixel 9, iPhone 16 Pro |
-| **Tablet** | iPad Air, Pixel Tablet |
+- **EdgeTX radios**: RadioMaster TX16S (color touch screen) and RadioMaster Boxer (monochrome screen). Use the keyboard shortcuts listed under the radio for the jog wheel, **ENTER**, **PAGE**, and **RTN**.
+- **Phones**: Google Pixel 9 and iPhone 16 Pro.
+- **Tablets**: iPad Air and Pixel Tablet.
 
-Phones and tablets run the real Mobile Link app inside a device frame at close to real size. You can turn them to portrait or landscape. When you tap a text field, the sim shows an Android or iOS keyboard so you can see how the screen looks with the keyboard open.
+Phones and tablets run the real Mobile Link web app inside a scaled device frame. Rotate them between **Portrait** and **Landscape** to test different layouts. When you tap a text field on a simulated phone or tablet, the sim opens a matching Android or iOS virtual keyboard so you can test typing and screen space realistically.
 
-## Controls
+## Main Controls
 
-| Control | What it does |
-| :--- | :--- |
-| **1 Device / 2 Devices** | Shows one or two devices side by side. |
-| **Device** | Picks a radio, phone, or tablet for each slot. |
-| **Orientation** | Turns a phone or tablet to **Portrait** or **Landscape**. |
-| **Pilot** | Picks which pilot the device signs in as, or **Unpaired / Custom** to start as a new device. On radios you can also edit the **ELRS Binding Phrase**. |
-| **Arm switch** | Arms or disarms the simulated quad so laps start or stop. On phones you can also tap the SlapRF logo in Mobile Link. |
-| **Restart** | Restarts the app on the simulated device. |
-| **Wipe device** | Clears the saved pilot, ExpressLRS UID, and pairing on the device, like a new device. |
-| **Beeps / Muted** | Turns simulator sound on or off. |
-| **Open SlapRF** | Opens the SlapRF browser demo that the devices connect to. |
+Use the toolbar above each device slot to set up your test:
 
-On radios, use the keyboard shortcuts shown under the device for the jog wheel, **ENTER**, **PAGE**, and **RTN**.
+- **1 Device / 2 Devices**: Run a single device or place two devices side by side, such as a director radio next to a pilot phone.
+- **Device & Orientation**: Switch between radios, phones, and tablets, and flip phones or tablets between **Portrait** and **Landscape**.
+- **Pilot**: Sign the slot in as a roster pilot, or choose **Unpaired / Custom** to walk through first-time setup. On simulated radios, you can also edit the **ELRS Binding Phrase**.
+- **Arm switch**: Arms or disarms the simulated quad so laps start or stop. On phones and tablets, you can also tap the SlapRF logo inside Mobile Link to arm or disarm.
+- **Restart & Wipe device**: **Restart** reboots the app on that device. **Wipe device** clears its saved pilot, ExpressLRS UID, and pairing so it starts fresh.
+- **Beeps / Muted & Open SlapRF**: Toggle simulator audio, or open the [SlapRF browser demo](https://slaprf.app) that your simulated devices connect to.
 
 ## Try a Race with Two Pilots
 
 1. Open [slaprf.link](https://slaprf.link) and select **2 Devices**.
 2. Click **Open SlapRF** and start a race in **Races**.
-3. Set the first device to a radio and pick a pilot tagged **director**.
-4. Set the second device to a phone and pick another pilot.
-5. Join the race on both devices, then use the arm switch on each one to start flying.
+3. Set the first slot to a radio and pick a pilot tagged **director**.
+4. Set the second slot to a phone and pick another pilot.
+5. Join the race on both devices, then flip the arm switch on each one to start flying laps.

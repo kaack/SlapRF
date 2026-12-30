@@ -3,59 +3,58 @@ title: Ajustes y Pilot Link
 weight: 2
 ---
 
-Los directores de carrera activan cada parte de SlapRF Link en la app SlapRF. Después usan la página **Pilot Link** para ver cada radio y teléfono conectado y enviar alertas a los pilotos.
+SlapRF Link ofrece a los pilotos tres formas de mantenerse conectados con la mesa de cronometraje desde la línea de vuelo:
 
-## Activar cada enlace
+- **Goggles Link** envía cuentas regresivas, tiempos de vuelta y resultados finales directo al OSD de gafas HDZero a través de un Hub SlapRF conectado.
+- **Radio Link** conecta radios EdgeTX con la app Lua SlapRF Link por Wi-Fi local para que los pilotos se registren, elijan canales y escuchen sus tiempos de vuelta, y los directores de carrera operen mangas desde la línea de salida.
+- **Mobile Link** permite a los pilotos abrir las mismas pantallas de registro, canales, cola y vueltas en el navegador de su teléfono escaneando un código QR en el Wi-Fi de la pista.
 
-Abre **Ajustes -> SlapRF Link** en la app SlapRF. Cada enlace tiene su propio interruptor:
+Puedes activar solo uno de estos enlaces o usar los tres a la vez.
 
-| Ajuste | Qué activa |
-| :--- | :--- |
-| **Activar enlace de gafas** | Envía avisos de cuenta atrás, tiempos de vuelta y resultados finales al OSD de las HDZero Goggles a través del Hub SlapRF. Necesita un Hub SlapRF conectado. Consulta [Tiempos de vuelta en OSD](/docs/es/journeys/osd-lap-timing/). |
-| **Activar Enlace de radio** | Permite que las radios EdgeTX con la app Lua SlapRF Link se conecten por el Wi-Fi local. |
-| **Activar Mobile Link** | Permite que los teléfonos en el Wi-Fi local abran Mobile Link al escanear un código QR. |
+## Activa los enlaces que necesitas
 
-Cuando **Radio Link** o **Mobile Link** está activado, la barra lateral muestra **Pilot Link**.
+Abre **Ajustes -> SlapRF Link** en la app principal de SlapRF. Cada enlace tiene su propio interruptor:
 
-### Opciones compartidas
+- **Activar Goggles Link**: Envía avisos OSD en vivo a las gafas HDZero vinculadas. Requiere un Hub SlapRF conectado. Consulta [Cronometraje de vueltas en OSD](/docs/es/journeys/osd-lap-timing/).
+- **Activar Radio Link**: Permite que las radios EdgeTX compatibles se conecten por Wi-Fi local.
+- **Activar Mobile Link**: Permite que los pilotos abran Mobile Link en el navegador de su teléfono por Wi-Fi local.
 
-| Ajuste | Qué hace |
-| :--- | :--- |
-| **Dirección IP del servidor** | Muestra la dirección que usan las radios y los teléfonos para llegar a esta app SlapRF. Da esta dirección a los pilotos si la detección automática no funciona. |
-| **Envío de canal VTX** | Define la potencia predeterminada cuando SlapRF envía los canales de manga a las radios y gafas de los pilotos: **Fijar 25 mW** o **Mantener potencia VTX del piloto (solo canal)**. |
-| **Seguridad de alertas en vuelo** | Retiene vibraciones, mensajes y cierres de sesión remotos hasta que el piloto desarma. |
-| **Permitir autovinculación de pilotos** | Permite que radios y teléfonos sin vincular se asocien a un perfil de piloto al iniciar sesión. Cuando la **Autenticación** está activada, la autovinculación siempre está desactivada. |
+## Opciones compartidas de pista
 
-### Definir la frase de vinculación de cada piloto
+Las demás opciones en **Ajustes -> SlapRF Link** se aplican a todos los enlaces activos:
 
-Cada piloto tiene **una** frase de vinculación ExpressLRS que SlapRF usa para las gafas, la radio y el teléfono.
+- **Dirección IP del servidor**: Muestra la dirección de red local de la app SlapRF. Comparte esta dirección con los pilotos si el Wi-Fi de tu pista bloquea el descubrimiento automático.
+- **Envío de canal VTX**: Controla qué ocurre con la potencia de transmisión cuando SlapRF envía canales de manga a las radios y gafas de los pilotos. Elige **Fijar 25 mW** para exigir potencia de carrera, o **Mantener potencia VTX del piloto** para cambiar solo el canal.
+- **Seguridad de alertas en vuelo**: Retiene vibraciones, mensajes y cierres de sesión remotos hasta que el piloto desarma, evitando distracciones durante el vuelo.
+- **Permitir autovinculación de pilotos**: Permite que radios y teléfonos sin vincular se asocien a un perfil de piloto durante el inicio de sesión. Cuando activas **Autenticación** en Ajustes, la autovinculación se desactiva automáticamente.
 
-1. Abre **Pilotos** y haz clic en el icono **SlapRF Link** de la fila del piloto.
-2. Introduce la frase de vinculación ExpressLRS o el UID de 6 bytes del piloto.
-3. Usa la pestaña **Gafas** para probar el aviso OSD, la pestaña **Radio** para probar un envío VTX y la pestaña **Roles** para asignar el [rol de director](../running-events-as-director/).
+## Configura la frase de vinculación de cada piloto
+
+SlapRF usa una sola frase de vinculación ExpressLRS por piloto para identificar sus gafas, su radio y su teléfono.
+
+1. Abre **Pilotos** en la app principal de SlapRF y haz clic en el icono **SlapRF Link** en la fila del piloto.
+2. Ingresa la frase de vinculación ExpressLRS del piloto o su UID de 6 bytes.
+3. Usa la pestaña **Gafas** para probar un aviso OSD, la pestaña **Radio** para probar un envío de canal VTX y la pestaña **Roles** para asignar el [rol de director](../running-events-as-director/).
 4. Haz clic en **Guardar**.
 
 > [!IMPORTANT]
-> Las gafas, la radio y el teléfono deben usar la misma frase de vinculación. Si un piloto configuró una frase distinta en sus gafas, debe cambiarla para que coincida con la de su radio.
+> Las gafas, la radio y el teléfono deben compartir la misma frase de vinculación. Si un piloto usa una frase diferente en sus gafas, actualiza las gafas para que coincidan con su radio.
 
-## Página Pilot Link
+## La página de configuración Pilot Link
 
-Abre **Pilot Link** en la barra lateral para ver cada radio y teléfono que se conectó a SlapRF.
+Al activar **Radio Link** o **Mobile Link**, aparece la página de configuración **Pilot Link** en la barra lateral de la app principal de SlapRF. Ábrela desde la mesa de cronometraje para ver quién está conectado, compartir el código QR de Mobile Link y comunicarte con los pilotos en la línea de vuelo.
 
-- **Dispositivos conectados**: Cada fila de piloto muestra un icono de radio, un icono de teléfono o ambos, con el indicativo, el canal y el estado de conexión del piloto.
-- **Vibrar**: Reproduce una alerta corta en la radio o el teléfono de ese piloto. En los teléfonos reproduce un sonido de vibración.
-- **Mensaje**: Envía un texto corto de hasta 36 caracteres. El piloto lo ve en una ventana emergente y toca **Entendido**.
-- **Difundir**: Envía un mensaje a todas las radios y teléfonos en línea.
-- **QR Mobile Link**: Abre un código QR que los pilotos escanean para abrir Mobile Link. El botón está en la parte inferior izquierda de la página.
+- **Ver dispositivos conectados**: Cada fila de piloto muestra un icono de radio, uno de teléfono o ambos, junto con su indicativo, su canal de video y su estado de conexión en vivo.
+- **Hacer vibrar a un piloto**: Reproduce una alerta breve en su radio o un sonido de vibración en su teléfono.
+- **Enviar mensaje a un piloto**: Envía un texto corto de hasta 36 caracteres. El mensaje permanece en su pantalla hasta que toque **Entendido**.
+- **Difundir a todos**: Envía un mismo mensaje a todas las radios y teléfonos conectados a la vez.
+- **Mostrar el código QR de Mobile Link**: Haz clic en el botón **Mobile Link QR** en la esquina inferior izquierda de la página de configuración para que los pilotos escaneen y entren desde sus teléfonos.
 
 > [!TIP]
-> Si **Seguridad de alertas en vuelo** está activada, SlapRF entrega las vibraciones y los mensajes después de que el piloto desarma, para que las alertas no distraigan a los pilotos en el aire.
+> Deja activada **Seguridad de alertas en vuelo** durante las carreras para que las vibraciones y mensajes esperen hasta que el piloto aterrice y desarme.
 
 ## Acceso de red solo para pilotos
 
-Cuando **Radio Link** o **Mobile Link** está activado, SlapRF abre automáticamente un puerto para pilotos en la red local. Los dispositivos en el Wi-Fi de pista solo pueden acceder a:
+Cuando **Radio Link** o **Mobile Link** está activo, SlapRF abre automáticamente un puerto exclusivo para pilotos en la red Wi-Fi local. Los pilotos en el Wi-Fi de la pista pueden abrir Mobile Link en `/fly/` y consultar los datos de su radio y sus vueltas, mientras las pantallas del director de carrera permanecen privadas en la computadora de cronometraje.
 
-- Mobile Link en `/fly/`.
-- El endpoint de radio de pilotos que usan las radios y los teléfonos para sus datos.
-
-Si un piloto borra `/fly/` de la dirección, el navegador vuelve directamente a Mobile Link. Las páginas del director de carrera y las API de gestión permanecen en el equipo de cronometraje salvo que actives el uso compartido completo en la LAN.
+Si un piloto borra `/fly/` de la dirección del navegador, SlapRF lo redirige de inmediato de vuelta a Mobile Link. El acceso remoto completo a la app del director de carrera permanece desactivado a menos que actives el uso compartido completo en red local.

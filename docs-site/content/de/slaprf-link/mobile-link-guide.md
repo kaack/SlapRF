@@ -1,84 +1,79 @@
 ---
-title: "Mobile Link verwenden"
-linkTitle: "Mobile Link verwenden"
-description: "Öffne Mobile Link auf dem Handy, melde dich an und nutze alle Trainings- und Rennbildschirme."
+title: Mobile Link verwenden
 weight: 12
 ---
 
-Diese Seite zeigt Piloten, wie sie Mobile Link auf dem Handy öffnen, sich anmelden und jeden Bildschirm nutzen. Der Rennleiter muss **Mobile Link** zuerst einschalten. Siehe [Optionen & Pilot Link](../pilot-link-settings/).
+Scanne im Strecken-WLAN den QR-Code des Rennleiters, um Mobile Link im Handy-Browser zu öffnen, dich in deinem Pilotenprofil anzumelden und Trainings oder Rennläufe von der Startlinie aus zu verfolgen.
 
-## Mobile Link öffnen
+Dein Rennleiter muss **Mobile Link** zuerst einschalten. Siehe [Optionen & Pilot Link](../pilot-link-settings/).
 
-1. Verbinde dein Handy mit demselben WLAN oder Hotspot wie den SlapRF-Timer.
-2. Bitte den Rennleiter, den Code **Mobile Link QR** auf der Seite **Pilot Link** anzuzeigen.
-3. Scanne den QR-Code mit der Kamera deines Handys.
-4. Warte, bis der Ladebildschirm fertig ist.
+## Mobile Link auf dem Handy öffnen
 
-Kannst du den Code nicht scannen, tippe die Adresse unter dem QR-Code in den Browser deines Handys ein. Sie sieht so aus: `http://192.168.1.26:8090/fly/`.
+1. Verbinde dein Handy mit demselben WLAN oder Hotspot wie den SlapRF Zeitnahme-Rechner.
+2. Bitte den Rennleiter, den **Mobile Link QR**-Code auf der Konfigurationsseite **Pilot Link** in der SlapRF Haupt-App anzuzeigen.
+3. Scanne den QR-Code mit der Handykamera und warte, bis der Ladebildschirm fertig ist.
 
-## Anmelden
+Kann deine Kamera den Code nicht scannen, tippe die Adresse unter dem QR-Code in deinen Browser ein. Sie sieht etwa so aus: `http://192.168.1.26:8090/fly/`.
 
-Die Anmeldung hat drei Schritte, genau wie auf der Fernsteuerung. Das untere Menü erscheint erst, nachdem du einem Event beigetreten bist.
+## In deinem Pilotenprofil anmelden
+
+Die Anmeldung läuft in denselben drei Schritten wie in der EdgeTX-App auf der Fernsteuerung. Die untere Navigationsleiste erscheint, sobald du einem Event beitrittst.
 
 ### Schritt 1: Bindephrase eingeben
 
-1. Gib deine ExpressLRS-Bindephrase ein. Du kannst auch eine 6-Byte-UID eingeben.
-2. Tippe auf **Fortfahren** oder, bei aktivierter Authentifizierung, auf **Anmelden**.
+1. Gib deine ExpressLRS-Bindephrase oder deine 6-Byte-UID ein.
+2. Tippe auf **Fortfahren** oder bei aktivierter Authentifizierung auf **Anmelden**.
 
-Mobile Link speichert deine Phrase auf diesem Handy, damit du diesen Schritt beim nächsten Mal überspringen kannst.
+Mobile Link merkt sich deine Phrase auf diesem Handy, sodass du sie beim nächsten Mal nicht neu eingeben musst.
 
-### Schritt 2: Pilotenprofil bestätigen
+### Schritt 2: Profil bestätigen
 
-- Findet SlapRF ein Pilotenprofil mit deiner UID, tippe auf **Weiter als `<Callsign>`**.
-- Ist das Profil nicht deins, tippe auf **Nicht ich**.
-- Hat kein Profil deine UID, tippe auf **Vorhandenes**, um dein Callsign aus der Liste zu wählen, oder auf **Profil erstellen**, um ein neues anzulegen. Nach der Auswahl kommst du zurück zu **Weiter als `<Callsign>`**.
+- Findet SlapRF ein Pilotenprofil zu deiner UID, tippe auf **Weiter als `<Callsign>`**.
+- Gehört das Profil jemand anderem, tippe auf **Nicht ich**.
+- Passt noch kein Profil zu deiner UID, tippe auf **Vorhandenes**, um dein Callsign aus der Liste zu wählen, oder auf **Profil erstellen**, um dich selbst anzulegen. Nach der Auswahl kehrst du zu **Weiter als `<Callsign>`** zurück.
 
-Bei aktivierter Authentifizierung können Piloten keine Profile wählen oder anlegen. Hat kein Profil deine UID, fordert dich der Bildschirm auf, den Administrator zu bitten, deine Bindephrase in dein Profil einzutragen. Siehe [Authentifizierung & Piloten-Kopplung](../authentication-and-pairing/).
+Bei aktivierter Authentifizierung können Piloten selbst keine Profile wählen oder anlegen. Passt kein Profil zu deiner UID, bitte den Administrator, deine Bindephrase in der SlapRF Haupt-App in deinem Pilotenprofil einzutragen. Siehe [Authentifizierung & Piloten-Kopplung](../authentication-and-pairing/).
 
-### Schritt 3: Dem Event beitreten
+### Schritt 3: Aktivem Event beitreten
 
-- Läuft ein Training oder Rennen, tippe auf **Training beitreten** oder **Rennen beitreten**.
-- Läuft nichts, zeigt der Bildschirm **Kein aktives Event**. Lass ihn geöffnet. Er aktualisiert sich, sobald der Rennleiter ein Event startet.
+- Läuft ein Training oder ein Rennen, tippe auf **Training beitreten** oder **Rennen beitreten**.
+- Läuft noch kein Event, zeigt der Bildschirm **Kein aktives Event**. Lass die Seite offen: Sie aktualisiert sich automatisch, sobald der Rennleiter eine Session startet.
 
 ### Später zurückkehren
 
-Wenn du Mobile Link erneut öffnest, prüft der Bildschirm **Sitzung fortsetzen** den Server, dein Profil und das aktive Event. Tippe auf **Weiter**, um direkt wieder einzusteigen, oder auf **Einrichtung**, um wieder bei Schritt 1 zu beginnen.
+Beim nächsten Öffnen von Mobile Link prüft der Bildschirm **Sitzung fortsetzen** den Server, dein gespeichertes Profil und das aktive Event. Tippe auf **Weiter**, um direkt wieder einzusteigen, oder auf **Einrichtung**, um wieder bei Schritt 1 zu starten.
 
-## In der App navigieren
+## In Mobile Link navigieren
 
-- **Unteres Menü**: Wische das Menü seitlich, um weitere Bildschirme zu sehen. Tippe auf die drei Punkte (**⋮**) am rechten Rand, um die Schublade mit **Optionen**, **Info**, dem Design-Schalter und dem Sprach-Schalter zu öffnen.
-- **Zurück**: Nutze die Zurück-Geste deines Handys oder den Zurück-Pfeil oben links. Mobile Link geht jeweils einen Bildschirm zurück, genau wie die App auf der Fernsteuerung.
-- **Obere Leiste**: Zeigt deine Pilotenfarbe und dein Callsign, die Ansager-Taste und eine Status-Pille. Tippe auf die Ansager-Taste, um gesprochene Rundenzeiten ein- oder auszuschalten.
+- **Untere Leiste**: Wische das untere Menü seitlich, um weitere Bildschirme zu erreichen. Tippe auf die drei Punkte (**⋮**) am rechten Rand, um die Schublade für **Optionen**, **Info**, den Design-Schalter und den Sprach-Schalter zu öffnen.
+- **Zurück-Navigation**: Nutze die Zurück-Geste deines Handys oder tippe oben links auf den Zurück-Pfeil, um Schritt für Schritt zurückzugehen, genau wie auf der Fernsteuerung.
+- **Obere Leiste**: Zeigt deine Pilotenfarbe und dein Callsign, die Ansager-Taste und deine aktuelle Streckenstatus-Pille. Tippe auf die Ansager-Taste, um gesprochene Rundenzeiten ein- oder auszuschalten.
 
 ## Trainingsbildschirme
 
-| Bildschirm | Was du tun kannst |
-| :--- | :--- |
-| **Training** | Sieh deine letzte Runde mit einer Sparkline der letzten Runden in deiner Pilotenfarbe, deinen Kanal und deinen Streckenstatus. Lies **Persönliche Bestzeit**, **Beste 3-Folge** und **Schnitt** ab. Tippe auf **Sync VTX**, um deinen Kanal an deinen Quad zu senden, oder auf **Freigeben**, um deinen Kanal freizugeben. Deine letzten Runden stehen darunter. |
-| **Kanäle** | Wähle ein Band und tippe dann auf einen Kanal. Mobile Link lässt andere Piloten auf ihren Kanälen und zeigt in diesem Band nur Kanäle, die sich nicht mit belegten Kanälen überschneiden. Tippe auf einen belegten Kanal, um ihn mit diesem Piloten zu teilen. |
-| **Runden** | Scrolle durch alle Runden. Tippe auf eine Runde, um sie zu streichen, und erneut, um sie wiederherzustellen. Eine gestrichene Runde zeigt eine Löschtaste, und das Löschen fragt nach einer Bestätigung. Tippe auf **Beste**, um zu deiner schnellsten Runde zu springen, und auf **Oben**, um zur neuesten Runde zurückzukehren. |
+- **My Practice**: Zeigt deine letzte Rundenzeit neben einer Sparkline der letzten Runden in deiner Pilotenfarbe, deinen aktuellen Videokanal und deinen Streckenstatus. Darunter siehst du **Persönliche Bestzeit**, **Beste 3-Folge**, **Schnitt** und deine letzten Runden. Tippe auf **Sync VTX**, um deinen Kanal auf deinen Quad zu senden, oder auf **Freigeben**, um deinen Kanal nach dem Fliegen freizugeben.
+- **Kanäle**: Wähle ein Videoband und tippe dann auf einen Kanal. Mobile Link lässt andere Piloten auf ihren zugewiesenen Kanälen und zeigt in deinem gewählten Band nur Kanäle, die sich nicht mit bereits belegten Kanälen überschneiden. Tippe auf einen belegten Kanal, wenn du ihn mit diesem Piloten teilen willst.
+- **Runden**: Scrolle durch jede aufgezeichnete Runde. Tippe auf eine Runde, um sie zu streichen, und erneut, um sie wiederherzustellen. Ist eine Runde gestrichen, tippe auf die Löschtaste und bestätige, um sie endgültig zu entfernen. Tippe auf **Beste**, um zu deiner schnellsten Runde zu springen, oder auf **Oben**, um zur neuesten Runde zurückzukehren.
 
 ## Rennbildschirme
 
-| Bildschirm | Was du tun kannst |
-| :--- | :--- |
-| **Rennen** | Sieh deinen nächsten Lauf, Kanal, Platz und Countdown. Tippe auf **Bereit melden**, wenn du an der Startlinie bist, und auf **Sync VTX**, um deinen Rennkanal zu senden. Verfolge während eines Laufs deine Live-Rundenzahl und Rundenzeiten. |
-| **Warteliste** | Nur in Phasen einer offenen Qualifikation. Tippe auf einen freien Platz, um einem Lauf beizutreten, oder auf **Warteliste verlassen**. Deine Zelle zeigt **Du** in deiner Pilotenfarbe. |
-| **Zeitplan** | Sieh jeden Lauf mit dem Piloten auf jedem Platz. Ein heller Balken in der Farbe des jeweiligen Piloten markiert jeden Platz. Tippe auf **Zu meinem Lauf** oder **Aktueller Lauf**. |
-| **Rangliste** | Sieh die Live-Rangliste mit der Cutoff-Linie. Deine Zeile erscheint in deiner Pilotenfarbe. |
+- **My Race**: Zeigt deinen nächsten Lauf, deinen zugewiesenen Kanal, deine Position und den Start-Countdown. Tippe auf **Bereit melden**, sobald du an der Startlinie bist, und auf **Sync VTX**, um deinen Rennkanal auf deinen Quad zu senden. Während eines Laufs verfolgst du hier live deine Rundenzahl und Rundenzeiten.
+- **Warteliste**: Erscheint in Phasen einer offenen Qualifikation. Tippe auf einen freien Platz, um einem Lauf beizutreten, oder auf **Warteliste verlassen**, um auszusteigen. Dein Platz zeigt **Du** in deiner Pilotenfarbe.
+- **Zeitplan**: Listet jeden Lauf und die darin gesetzten Piloten auf, markiert mit einem hellen Balken in der Farbe jedes Piloten. Tippe auf **Zu meinem Lauf** oder **Aktueller Lauf**, um deinen Platz schnell zu finden.
+- **Rangliste**: Zeigt die Live-Rangliste und die Cutoff-Linie, wobei deine Zeile in deiner Pilotenfarbe hervorgehoben ist.
 
 ## Profil und Optionen
 
-- **Profil**: Zeigt dein Callsign, deinen Kanal und deine ExpressLRS-UID im Format **(Hex)** und **(Dez.)**. Tippe auf **Wechseln**, um den Piloten zu wechseln, oder auf **Entkoppeln**, um deine UID aus dem Profil zu entfernen. Bei aktivierter Authentifizierung siehst du stattdessen **Abmelden**.
-- **Optionen**: Stelle **Runden-Audio** auf **Stimme**, **Piepton** oder **Aus** und wähle eine **Ansagestimme**. Mobile Link sagt "Ansager ein" oder "Ansager aus", wenn du zwischen Stimme und den anderen Modi wechselst.
+- **Profil**: Zeigt dein Callsign, deinen Videokanal und deine ExpressLRS-UID sowohl im Format **(Hex)** als auch **(Dec.)**. Tippe auf **Wechseln**, um den Piloten zu wechseln, oder auf **Entkoppeln**, um deine UID aus dem Profil zu löschen. Bei aktivierter Authentifizierung siehst du stattdessen **Abmelden**.
+- **Optionen**: Stelle **Runden-Audio** auf **Stimme**, **Piepton** oder **Aus** und wähle eine **Ansagestimme**. Mobile Link sagt „Ansager ein“ oder „Ansager aus“, wenn du zwischen Stimme und den anderen Audio-Modi wechselst.
 
 ## Hinweise vom Rennleiter
 
-| Hinweis | Was auf deinem Handy passiert |
-| :--- | :--- |
-| **Vibrieren** | Dein Handy spielt einen Vibrationston ab. |
-| **Nachricht** | Ein Popup zeigt die Nachricht, bis du auf **Verstanden** tippst. |
-| **Abmelden** | Mobile Link bringt dich zurück zum Profilbildschirm. |
+Der Rennleiter kann dich über die Konfigurationsseite **Pilot Link** in der SlapRF Haupt-App erreichen:
+
+- **Vibrieren**: Spielt einen Vibrationston auf dem Handy ab, sodass du den Hinweis zuverlässig in iOS- und Android-Browsern bemerkst.
+- **Nachricht**: Öffnet ein Popup mit der Nachricht des Rennleiters, bis du auf **Verstanden** tippst.
+- **Abmelden**: Meldet dein Handy ab und bringt dich zurück zum Profilbildschirm.
 
 > [!TIP]
-> Lass die Lautstärke deines Handys hoch und Mobile Link geöffnet. Browser pausieren den Ton, wenn die App im Hintergrund läuft oder das Handy gesperrt ist. Mobile Link hält den Bildschirm an, solange die App geöffnet ist.
+> Lass die Lautstärke deines Handys hoch und Mobile Link auf dem Bildschirm geöffnet. Mobile Browser pausieren den Ton, wenn ein Tab in den Hintergrund wechselt oder das Handy gesperrt wird. Mobile Link hält deinen Bildschirm wach, solange es geöffnet ist.

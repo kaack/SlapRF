@@ -1,63 +1,60 @@
 ---
-title: "Optionen & Pilot Link"
-linkTitle: "Optionen & Pilot Link"
-description: "Schalte Goggles Link, Radio Link und Mobile Link ein und benachrichtige verbundene Piloten über die Seite Pilot Link."
+title: Optionen & Pilot Link
 weight: 2
 ---
 
-Rennleiter schalten jeden Teil von SlapRF Link in der SlapRF App ein. Auf der Seite **Pilot Link** sehen sie dann jede verbundene Fernsteuerung und jedes verbundene Handy und senden Hinweise an Piloten.
+SlapRF Link bietet Piloten drei Wege, von der Startlinie aus mit dem Zeitnahmetisch verbunden zu bleiben:
 
-## Jeden Link einschalten
+- **Goggles Link** sendet Start-Countdowns, Rundenzeiten und Zielergebnisse über einen verbundenen SlapRF Hub direkt an das HDZero Goggles OSD.
+- **Radio Link** verbindet EdgeTX-Fernsteuerungen mit der SlapRF Link Lua-App über das lokale WLAN. Piloten können einchecken, Kanäle wählen und Rundenzeiten hören, und Rennleiter steuern Läufe direkt von der Startlinie aus.
+- **Mobile Link** öffnet dieselben Bildschirme für Check-in, Kanäle, Warteliste und Runden im Handy-Browser, indem Piloten im Strecken-WLAN einen QR-Code scannen.
 
-Öffne **Optionen -> SlapRF Link** in der SlapRF App. Jeder Link hat einen eigenen Schalter:
+Du kannst nur einen dieser Links einschalten oder alle drei gemeinsam nutzen.
 
-| Einstellung | Was sie einschaltet |
-| :--- | :--- |
-| **Brillen-Link aktivieren** | Sendet Countdown-Signale, Rundenzeiten und Zielergebnisse über den SlapRF Hub an das OSD der HDZero Goggles. Braucht einen verbundenen SlapRF Hub. Siehe [Rundenzeiten im OSD](/docs/de/journeys/osd-lap-timing/). |
-| **Radio Link aktivieren** | EdgeTX-Fernsteuerungen mit der SlapRF Link Lua-App verbinden sich über das lokale WLAN. |
-| **Mobile Link aktivieren** | Handys im lokalen WLAN öffnen Mobile Link per QR-Code-Scan. |
+## Die gewünschten Links einschalten
 
-Wenn **Radio Link** oder **Mobile Link** eingeschaltet ist, zeigt die Seitenleiste **Pilot Link**.
+Öffne **Optionen -> SlapRF Link** in der SlapRF Haupt-App. Jeder Link hat einen eigenen Schalter:
 
-### Gemeinsame Optionen
+- **Goggles Link aktivieren**: Sendet Live-OSD-Updates an gekoppelte HDZero Goggles. Erfordert einen verbundenen SlapRF Hub. Siehe [Rundenzeiten im OSD](/docs/de/journeys/osd-lap-timing/).
+- **Radio Link aktivieren**: Lässt unterstützte EdgeTX-Fernsteuerungen über das lokale WLAN verbinden.
+- **Mobile Link aktivieren**: Lässt Piloten Mobile Link im Handy-Browser über das lokale WLAN öffnen.
 
-| Einstellung | Funktion |
-| :--- | :--- |
-| **Server-IP-Adresse** | Zeigt die Adresse, über die Fernsteuerungen und Handys diese SlapRF App erreichen. Gib Piloten diese Adresse, wenn die automatische Erkennung nicht funktioniert. |
-| **VTX-Kanal-Push** | Legt die Standardleistung fest, wenn SlapRF Laufkanäle an Fernsteuerungen und Brillen der Piloten sendet: **Auf 25 mW setzen** oder **VTX-Leistung behalten (nur Kanal)**. |
-| **Flugsicherheit bei Warnungen** | Hält Vibrieren-Hinweise, Nachrichten und Fern-Abmeldungen zurück, bis der Pilot disarmt. |
-| **Selbstzuordnung für Piloten erlauben** | Nicht gekoppelte Fernsteuerungen und Handys koppeln sich bei der Anmeldung selbst mit einem Pilotenprofil. Bei aktivierter **Authentifizierung** ist die Selbstzuordnung immer aus. |
+## Gemeinsame Streckenoptionen
 
-### Bindephrase für jeden Piloten festlegen
+Die übrigen Optionen unter **Optionen -> SlapRF Link** gelten für alle aktivierten Links:
 
-Jeder Pilot hat **eine** ExpressLRS-Bindephrase, die SlapRF für Brille, Fernsteuerung und Handy verwendet.
+- **Server-IP-Adresse**: Zeigt die lokale Netzwerkadresse der SlapRF App an. Gib diese Adresse an Piloten weiter, falls die automatische Erkennung im Strecken-WLAN blockiert ist.
+- **VTX-Kanal-Push**: Legt fest, was mit der Sendeleistung passiert, wenn SlapRF Laufkanäle an Fernsteuerungen und Brillen sendet. Wähle **Auf 25 mW setzen**, um Rennleistung zu erzwingen, oder **VTX-Leistung des Piloten behalten**, um nur den Kanal zu wechseln.
+- **Flugsicherheit bei Warnungen**: Hält Vibrieren-Hinweise, Nachrichten und Fern-Abmeldungen zurück, bis der Pilot disarmt. So lenken Hinweise während des Flugs nicht ab.
+- **Selbstzuordnung für Piloten erlauben**: Lässt ungekoppelte Fernsteuerungen und Handys sich bei der Anmeldung selbst mit einem Pilotenprofil verknüpfen. Ist **Authentifizierung** in den Einstellungen eingeschaltet, schaltet sich die Selbstzuordnung automatisch aus.
 
-1. Öffne **Piloten** und klicke in der Pilotenzeile auf das **SlapRF Link**-Symbol.
+## Bindephrase für jeden Piloten festlegen
+
+SlapRF nutzt eine einzige ExpressLRS-Bindephrase pro Pilot, um Brille, Fernsteuerung und Handy zu erkennen.
+
+1. Öffne **Piloten** in der SlapRF Haupt-App und klicke in der Pilotenzeile auf das **SlapRF Link**-Symbol.
 2. Gib die ExpressLRS-Bindephrase oder die 6-Byte-UID des Piloten ein.
-3. Teste im Tab **Videobrille** das OSD-Banner, im Tab **Funk** einen VTX-Push und weise im Tab **Rollen** die [Rennleiter-Rolle](../running-events-as-director/) zu.
+3. Teste im Tab **Videobrille** ein OSD-Banner, im Tab **Funk** einen VTX-Kanal-Push und weise im Tab **Rollen** die [Rennleiter-Rolle](../running-events-as-director/) zu.
 4. Klicke auf **Speichern**.
 
 > [!IMPORTANT]
-> Brille, Fernsteuerung und Handy müssen alle dieselbe Bindephrase nutzen. Hat ein Pilot auf seiner Brille eine andere Phrase eingestellt, muss er sie an seine Fernsteuerung anpassen.
+> Brille, Fernsteuerung und Handy müssen dieselbe Bindephrase verwenden. Nutzt ein Pilot auf seiner Brille eine andere Phrase, passe die Brille an seine Fernsteuerung an.
 
-## Pilot-Link-Seite
+## Die Konfigurationsseite Pilot Link
 
-Öffne **Pilot Link** in der Seitenleiste, um jede Fernsteuerung und jedes Handy zu sehen, das sich mit SlapRF verbunden hat.
+Sobald du **Radio Link** oder **Mobile Link** einschaltest, erscheint in der Seitenleiste der SlapRF Haupt-App die Konfigurationsseite **Pilot Link**. Öffne sie am Zeitnahmetisch, um verbundene Piloten zu sehen, den Mobile Link QR-Code zu teilen und Piloten an der Startlinie zu erreichen.
 
-- **Verbundene Geräte**: Jede Pilotenzeile zeigt ein Fernsteuerungssymbol, ein Handysymbol oder beide, zusammen mit Callsign, Kanal und Verbindungsstatus des Piloten.
-- **Vibrieren**: Spielt einen kurzen Hinweis auf der Fernsteuerung oder dem Handy des Piloten ab. Auf Handys ist das ein Vibrationston.
-- **Nachricht**: Sendet einen kurzen Text mit bis zu 36 Zeichen. Der Pilot sieht ihn in einem Popup und tippt auf **Verstanden**.
-- **Rundruf**: Sendet eine Nachricht an alle verbundenen Fernsteuerungen und Handys.
-- **Mobile Link QR**: Öffnet einen QR-Code, den Piloten scannen, um Mobile Link zu öffnen. Die Taste befindet sich unten links auf der Seite.
+- **Verbundene Geräte sehen**: Jede Pilotenzeile zeigt ein Fernsteuerungssymbol, ein Handysymbol oder beide, zusammen mit Callsign, Videokanal und Live-Verbindungsstatus.
+- **Piloten anvibrieren**: Spielt einen kurzen Hinweis auf der Fernsteuerung oder einen Vibrationston auf dem Handy ab.
+- **Nachricht an Piloten senden**: Sendet einen kurzen Text mit bis zu 36 Zeichen. Die Nachricht bleibt auf dem Bildschirm, bis der Pilot auf **Verstanden** tippt.
+- **Rundruf an alle**: Sendet eine Nachricht gleichzeitig an alle verbundenen Fernsteuerungen und Handys.
+- **Mobile Link QR-Code anzeigen**: Klicke unten links auf der Konfigurationsseite auf **Mobile Link QR**, damit Piloten den Code mit ihrem Handy scannen können.
 
 > [!TIP]
-> Ist **Flugsicherheit bei Warnungen** eingeschaltet, stellt SlapRF Vibrieren-Hinweise und Nachrichten erst zu, nachdem der Pilot disarmt hat. So lenken Hinweise Piloten in der Luft nicht ab.
+> Lass **Flugsicherheit bei Warnungen** bei Rennen eingeschaltet, damit Vibrieren-Hinweise und Nachrichten warten, bis der Pilot landet und disarmt.
 
 ## Netzwerkzugang nur für Piloten
 
-Wenn **Radio Link** oder **Mobile Link** eingeschaltet ist, öffnet SlapRF automatisch einen Piloten-Zugang im lokalen Netzwerk. Geräte im Strecken-WLAN erreichen nur:
+Wenn **Radio Link** oder **Mobile Link** eingeschaltet ist, öffnet SlapRF automatisch einen reinen Piloten-Zugang im lokalen WLAN. Piloten im Strecken-WLAN erreichen Mobile Link unter `/fly/` und rufen ihre eigenen Funk- und Rundendaten ab, während Rennleiter-Bildschirme auf dem Zeitnahme-Rechner privat bleiben.
 
-- Mobile Link unter `/fly/`.
-- Den Piloten-Endpunkt, über den Fernsteuerungen und Handys ihre Daten austauschen.
-
-Entfernt ein Pilot `/fly/` aus der Adresse, kehrt der Browser sofort zu Mobile Link zurück. Rennleiter-Seiten und Verwaltungs-APIs bleiben auf dem Timing-Rechner, solange du die vollständige LAN-Freigabe nicht einschaltest.
+Entfernt ein Pilot `/fly/` aus der Browser-Adresse, leitet SlapRF ihn direkt zurück zu Mobile Link. Der volle Fernzugriff auf die Rennleiter-App bleibt aus, solange du die vollständige LAN-Freigabe nicht einschaltest.
