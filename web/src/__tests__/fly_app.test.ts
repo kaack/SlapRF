@@ -858,7 +858,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.textContent).not.toContain("Scratch");
       expect(root.querySelector("[data-fly-delete-lap]")).toBeNull();
 
-      // Tap lap #4 row to scratch it -> row strikes through and reveals trash button ONLY on lap #4!
+      // Tap lap #4 row to scratch it -> entire row strikes through (lap number, splits/delta, time) and reveals trash button ONLY on lap #4!
       root.querySelector<HTMLElement>("[data-testid='fly-hist-lap-4']")!.click();
       await flushMicrotasks();
       await flushMicrotasks();
@@ -866,9 +866,27 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         (c) => c.cmd === RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP
       );
       expect(scratchCmds.length).toBe(1);
+      const scratchedRow4 = root.querySelector<HTMLElement>("[data-testid='fly-hist-lap-4']")!;
+      expect(scratchedRow4?.classList.contains("is-scratched")).toBe(true);
       expect(
-        root.querySelector("[data-testid='fly-hist-lap-4']")?.classList.contains("is-scratched")
-      ).toBe(true);
+        window.getComputedStyle(scratchedRow4.querySelector<HTMLElement>(".fly-laps-col-num span")!)
+          .textDecorationLine
+      ).toContain("line-through");
+      expect(
+        window.getComputedStyle(scratchedRow4.querySelector<HTMLElement>(".fly-laps-col-time")!)
+          .textDecorationLine
+      ).toContain("line-through");
+      for (const cell of Array.from(
+        scratchedRow4.querySelectorAll<HTMLElement>(
+          ".fly-laps-col-sec, .fly-laps-col-delta, .fly-laps-col-clock"
+        )
+      )) {
+        expect(window.getComputedStyle(cell).textDecorationLine).toContain("line-through");
+      }
+      expect(
+        window.getComputedStyle(scratchedRow4.querySelector<HTMLElement>("[data-testid='fly-delete-lap-4']")!)
+          .textDecorationLine
+      ).not.toContain("line-through");
       expect(root.querySelector("[data-testid='fly-delete-lap-4']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-delete-lap-5']")).toBeNull();
 

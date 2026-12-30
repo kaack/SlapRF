@@ -1287,12 +1287,11 @@ html[data-theme="light"] .fly-status-paused {
   color: var(--good);
 }
 
-.fly-laps-col-time.is-struck {
+.fly-laps-col-time.is-struck,
+.fly-laps-row.is-scratched > :not(.fly-laps-col-actions),
+.fly-laps-row.is-scratched > :not(.fly-laps-col-actions) * {
   text-decoration: line-through;
-  color: var(--text-3);
-}
-
-.fly-laps-row.is-scratched .fly-laps-col-num {
+  text-decoration-thickness: 1.5px;
   color: var(--text-3);
 }
 
