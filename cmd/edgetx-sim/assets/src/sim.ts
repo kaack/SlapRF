@@ -298,6 +298,16 @@ function loadInitialConfig() {
     if (state.slots.A.formFactor === "x9d_mono") {
       state.slots.A.formFactor = "boxer_mono";
     }
+    if (
+      !hasSavedTabConfig &&
+      !q.has("aUid") &&
+      !q.has("aPhrase") &&
+      isMobileFormFactor(state.slots.A.formFactor) &&
+      state.slots.A.bindingPhrase === "oneeyefpv"
+    ) {
+      state.slots.A.bindingPhrase = "faerryfpv";
+      state.slots.A.uidHex = deriveElrsUidHex("faerryfpv");
+    }
   }
 }
 
@@ -2374,9 +2384,14 @@ document.addEventListener("change", (ev) => {
       saveConfig();
       renderStudio();
     } else if (f === "form") {
+      const prevMobile = isMobileFormFactor(slot.formFactor);
       const nextForm = normalizeFormFactor(t.value);
+      const nextMobile = isMobileFormFactor(nextForm);
       slot.formFactor = nextForm;
       slot.phraseEditing = false;
+      if (!prevMobile && nextMobile) {
+        maybeSwitchDirectorSlotToFlyingPilot(slot);
+      }
       saveConfig();
       renderStudio();
     } else if (f === "viewport") {
@@ -2456,6 +2471,64 @@ function commitPhraseInput(slotId: SlotId): void {
   clearHandsetSdFiles(slotId);
   saveConfig();
   renderStudio();
+}
+
+function maybeSwitchDirectorSlotToFlyingPilot(slot: SimState["slots"]["A"]): void {
+  // Mobile Link is a pilot-only companion — when switching from a Director radio (e.g. OneEye,
+  // who directs rather than flies in the demo practice) to a phone/tablet, default to an active
+  // flying pilot so the user immediately sees live practice laps and telemetry.
+  const normSlotUid = normalizeElrsUidHex(slot.uidHex);
+  const currentPilot =
+    (!slot.freshBoot &&
+      normSlotUid.length === 12 &&
+      state.pilots.find((p) => resolvePilotUid(p) === normSlotUid)) ||
+    (typeof slot.selectedPilotSlot === "number" && slot.selectedPilotSlot > 0
+      ? state.pilots.find((p) => p.slotIndex === slot.selectedPilotSlot)
+      : undefined);
+
+  const isDefaultDemoDirector =
+    IS_LINK_DEMO &&
+    state.pilots.length === 0 &&
+    !slot.freshBoot &&
+    normSlotUid === deriveElrsUidHex("oneeyefpv");
+
+  if (!currentPilot?.isDirector && !isDefaultDemoDirector) {
+    return;
+  }
+
+  const flyingPilot =
+    state.pilots.find((p) => !p.isDirector && resolvePilotUid(p).length === 12) ||
+    state.pilots.find((p) => !p.isDirector);
+
+  slot.manualArmOverride = false;
+  slot.ch5Armed = false;
+  slot.freshBoot = false;
+
+  if (flyingPilot) {
+    slot.selectedPilotSlot = flyingPilot.slotIndex;
+    const pairedUid = resolvePilotUid(flyingPilot);
+    if (pairedUid.length === 12) {
+      slot.uidHex = pairedUid;
+      slot.bindingPhrase =
+        lookupKnownPhraseForUid(pairedUid) || defaultDemoPhraseForCallsign(flyingPilot.callsign);
+    } else {
+      const defPhrase = defaultDemoPhraseForCallsign(flyingPilot.callsign);
+      slot.bindingPhrase = defPhrase;
+      slot.uidHex = deriveElrsUidHex(defPhrase);
+      rememberPhraseForUid(slot.uidHex, defPhrase);
+    }
+    if (IS_LINK_DEMO || pairedUid.length === 12) {
+      slot.elrsUidSynced = true;
+    }
+    return;
+  }
+
+  if (isDefaultDemoDirector) {
+    slot.selectedPilotSlot = undefined;
+    slot.bindingPhrase = "faerryfpv";
+    slot.uidHex = deriveElrsUidHex("faerryfpv");
+    slot.elrsUidSynced = true;
+  }
 }
 
 function applySelectedPilotToSlot(slotId: SlotId, rawVal: string): void {
