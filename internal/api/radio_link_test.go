@@ -1001,6 +1001,97 @@ func TestRadioBFFUnifiedEventsRequiresLiveUnpausedEventForPilots(t *testing.T) {
 	}
 }
 
+func TestRadioAndMobileLinkCoexistencePreservesRadioClaimFilter(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	srv := api.NewServer(simEng, sim, laprf.NewServer(simEng), simEng)
+	h := srv.Handler()
+
+	_ = reqJSON(t, h, http.MethodPatch, "/v1/radio-link/config", map[string]any{
+		"enabled":             true,
+		"mobileEnabled":       true,
+		"allowPilotSelfClaim": true,
+	})
+
+	sharedUID := "44:F3:81:E2:9B:0D"
+	_ = reqJSON(t, h, http.MethodPut, "/v1/pilots/1", map[string]any{
+		"callsign":       "OneEye",
+		"band":           1,
+		"channel":        4,
+		"enabled":        true,
+		"elrsGogglesUid": sharedUID,
+		"elrsRadioUid":   sharedUID,
+	})
+	_ = reqJSON(t, h, http.MethodPut, "/v1/pilots/2", map[string]any{
+		"callsign": "Knife",
+		"band":     1,
+		"channel":  1,
+		"enabled":  true,
+	})
+	_ = reqJSON(t, h, http.MethodPut, "/v1/pilots/3", map[string]any{
+		"callsign": "FAERRY",
+		"band":     1,
+		"channel":  2,
+		"enabled":  true,
+	})
+
+	// 1. Physical Color TX16S radio (no cid) taps "Not me" -> enters Page 0x1A and filters by "Knif".
+	filterCmd := append([]byte{'S', 0x12, 1, 0x4D, 0, 0}, []byte("Knif")...)
+	reqFilter := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?p=26&o=128", bytes.NewReader(filterCmd))
+	reqFilter.Header.Set("Content-Type", "application/octet-stream")
+	reqFilter.Header.Set("X-SlapRF-UID", sharedUID)
+	recFilter := httptest.NewRecorder()
+	h.ServeHTTP(recFilter, reqFilter)
+	pktFiltered := recFilter.Body.Bytes()
+	if len(pktFiltered) != api.RadioDirectorFrameLen || pktFiltered[1] != 0x1A || pktFiltered[4] != 1 {
+		t.Fatalf("expected physical radio filter 'K' to return 1 matching pilot ('Knife'), got page=0x%02X total=%d",
+			pktFiltered[1], pktFiltered[4])
+	}
+
+	// 2. Simultaneously, Mobile Link on the pilot's phone (same UID, cid=fly-phone-1) polls 0x1C (unified status every 1.2s)
+	//    and 0x15 (My Practice) in the background, and even signs out via 0x41.
+	reqFlyStatus := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=28&o=128&cid=fly-phone-1", nil)
+	reqFlyStatus.Header.Set("X-SlapRF-UID", sharedUID)
+	recFlyStatus := httptest.NewRecorder()
+	h.ServeHTTP(recFlyStatus, reqFlyStatus)
+	if recFlyStatus.Code != http.StatusOK {
+		t.Fatalf("Mobile Link 0x1C poll failed: %d", recFlyStatus.Code)
+	}
+
+	flySignOut := []byte{'S', 0x12, 2, 0x41, 2, 0x02}
+	reqFlyOut := httptest.NewRequest(http.MethodPost, "/v1/radio:frame?cid=fly-phone-1", bytes.NewReader(flySignOut))
+	reqFlyOut.Header.Set("Content-Type", "application/octet-stream")
+	reqFlyOut.Header.Set("X-SlapRF-UID", sharedUID)
+	recFlyOut := httptest.NewRecorder()
+	h.ServeHTTP(recFlyOut, reqFlyOut)
+
+	// 3. One second later, the physical Color TX16S radio polls Page 0x1A (o=0x80) again:
+	//    its "K" filter MUST still be intact (total == 1, "Knife"), NOT overwritten by Mobile Link's 0x1C poll!
+	reqRadioPoll := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=26&o=128", nil)
+	reqRadioPoll.Header.Set("X-SlapRF-UID", sharedUID)
+	recRadioPoll := httptest.NewRecorder()
+	h.ServeHTTP(recRadioPoll, reqRadioPoll)
+	pktAfter := recRadioPoll.Body.Bytes()
+	if len(pktAfter) != api.RadioDirectorFrameLen || pktAfter[1] != 0x1A || pktAfter[4] != 1 {
+		t.Fatalf("Mobile Link 0x1C poll clobbered physical radio's 0x1A filter: expected total=1 ('Knife'), got page=0x%02X total=%d",
+			pktAfter[1], pktAfter[4])
+	}
+	if !strings.HasPrefix(string(pktAfter[10:15]), "Knife") {
+		t.Fatalf("expected filtered pilot 'Knife', got %q", string(pktAfter[10:20]))
+	}
+
+	// 4. When the physical radio ITSELF returns to Step 2/3 (Page 0x1C), its own stale filter IS cleared.
+	_ = radioPostPollBinary(t, h, sharedUID, 0x1C, 0x80)
+	reqRadioUnfiltered := httptest.NewRequest(http.MethodGet, "/v1/radio/frame?p=26&o=128", nil)
+	reqRadioUnfiltered.Header.Set("X-SlapRF-UID", sharedUID)
+	recRadioUnfiltered := httptest.NewRecorder()
+	h.ServeHTTP(recRadioUnfiltered, reqRadioUnfiltered)
+	pktUnfiltered := recRadioUnfiltered.Body.Bytes()
+	if pktUnfiltered[4] < 3 {
+		t.Fatalf("expected physical radio returning to 0x1C to clear its own 0x1A filter (total>=3), got total=%d", pktUnfiltered[4])
+	}
+}
+
 func itoaTest(v int) string {
 	if v == 0 {
 		return "0"

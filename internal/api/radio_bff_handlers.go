@@ -275,6 +275,15 @@ func radioSessionClientKey(uid, cid string) string {
 	return base + "#" + cid
 }
 
+func isFlySessionKey(sessionKey string) bool {
+	idx := strings.IndexByte(sessionKey, '#')
+	if idx < 0 {
+		return false
+	}
+	cid := strings.ToLower(strings.TrimSpace(sessionKey[idx+1:]))
+	return cid == "fly" || strings.HasPrefix(cid, "fly-") || strings.HasPrefix(cid, "fly_")
+}
+
 func (s *Server) setRadioInDirView(uid string, inDir bool) {
 	ck := radioClientKey(uid)
 	s.radioMu.Lock()
@@ -2493,9 +2502,15 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 			s.radioMu.Lock()
 			s.ensureRadioMapsLocked()
 			delete(s.radioClaimFilter, sessionKey)
-			delete(s.radioClaimFilter, ck) // never carry a stale pilot filter into the next check-in
+			if !isFly {
+				delete(s.radioClaimFilter, ck) // never carry a stale pilot filter into the next check-in
+			}
 			if factoryWipe {
-				for _, key := range []string{sessionKey, ck} {
+				wipeKeys := []string{sessionKey}
+				if !isFly {
+					wipeKeys = append(wipeKeys, ck)
+				}
+				for _, key := range wipeKeys {
 					delete(s.radioLastExecByID, key)
 					delete(s.radioLastAckByID, key)
 					delete(s.radioErrSeqByID, key)
@@ -2506,20 +2521,22 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 					delete(s.radioPilotAppByID, key)
 					delete(s.radioOffsetByID, key)
 				}
-				delete(s.radioRosterFilter, ck)
-				delete(s.radioRosterActiveOnly, ck)
-				delete(s.radioRaceRosterFilter, ck)
-				delete(s.radioRaceRosterScope, ck)
-				delete(s.radioRaceQueueFilter, ck)
-				delete(s.radioRaceQueueScope, ck)
-				delete(s.radioReviewHeatByID, ck)
-				delete(s.radioReviewWinPage, ck)
-				delete(s.radioDirRaceByID, ck)
-				delete(s.radioDirPracByID, ck)
-				delete(s.radioInDirView, ck)
-				delete(s.radioPracReviewSlot, ck)
-				delete(s.radioPracReviewWinPage, ck)
-				delete(s.radioPracReviewWinCrossIDs, ck)
+				if !isFly {
+					delete(s.radioRosterFilter, ck)
+					delete(s.radioRosterActiveOnly, ck)
+					delete(s.radioRaceRosterFilter, ck)
+					delete(s.radioRaceRosterScope, ck)
+					delete(s.radioRaceQueueFilter, ck)
+					delete(s.radioRaceQueueScope, ck)
+					delete(s.radioReviewHeatByID, ck)
+					delete(s.radioReviewWinPage, ck)
+					delete(s.radioDirRaceByID, ck)
+					delete(s.radioDirPracByID, ck)
+					delete(s.radioInDirView, ck)
+					delete(s.radioPracReviewSlot, ck)
+					delete(s.radioPracReviewWinPage, ck)
+					delete(s.radioPracReviewWinCrossIDs, ck)
+				}
 			}
 			s.radioMu.Unlock()
 
@@ -3016,15 +3033,22 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 			cmdErr.set(http.StatusBadRequest, "UNBOUND UID", "Pair your radio to a pilot first")
 			break
 		}
-		s.setRadioInDirView(uid, false)
+		if !isFly {
+			s.setRadioInDirView(uid, false)
+		}
 		if arg0 == 0 {
-			eng.ClearRadioSignedOutByAdmin(uid)
-			eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
+			if !isFly {
+				eng.ClearRadioSignedOutByAdmin(uid)
+				eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
+			}
 			eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
 			if uid != "" {
 				s.radioMu.Lock()
 				s.ensureRadioMapsLocked()
-				s.radioPilotAppByID[uid] = radioPagePracPilotMain
+				s.radioPilotAppByID[sessionKey] = radioPagePracPilotMain
+				if !isFly {
+					s.radioPilotAppByID[uid] = radioPagePracPilotMain
+				}
 				s.radioMu.Unlock()
 			}
 			pm := eng.PracticeSnapshot()
@@ -3033,12 +3057,17 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 			curOff = 0
 			didMutate = true
 		} else {
-			eng.ClearRadioSignedOutByAdmin(uid)
-			eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
+			if !isFly {
+				eng.ClearRadioSignedOutByAdmin(uid)
+				eng.PromoteActiveRadioSession(uid, remoteIP, mySlot)
+			}
 			if uid != "" {
 				s.radioMu.Lock()
 				s.ensureRadioMapsLocked()
-				s.radioPilotAppByID[uid] = radioPageRacePilotMain
+				s.radioPilotAppByID[sessionKey] = radioPageRacePilotMain
+				if !isFly {
+					s.radioPilotAppByID[uid] = radioPageRacePilotMain
+				}
 				s.radioMu.Unlock()
 			}
 			s.checkInAndSeatRacePilot(mux, mySlot)
@@ -3048,11 +3077,14 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 			didMutate = true
 		}
 
-	case 0x4F: // PILOT_PRAC_DELETE_OWN_LAP (arg0=lo, arg1=hi; uses director lap filter slot if set, else caller's own slot)
-		ck := radioClientKey(uid)
-		s.radioMu.Lock()
-		dirSlot := s.radioPracLapPilot[ck]
-		s.radioMu.Unlock()
+	case 0x4F: // PILOT_PRAC_DELETE_OWN_LAP (arg0=lo, arg1=hi; uses director lap filter slot if set on handset, else caller's own slot)
+		dirSlot := 0
+		if !isFly {
+			ck := radioClientKey(uid)
+			s.radioMu.Lock()
+			dirSlot = s.radioPracLapPilot[ck]
+			s.radioMu.Unlock()
+		}
 		targetSlot := dirSlot
 		if targetSlot <= 0 {
 			targetSlot = s.resolvePilotSlotByUID(uid)
@@ -3077,11 +3109,14 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 		curPage = radioPagePracPilotHist
 		curOff = 0x80 | relVis
 
-	case 0x51: // PILOT_PRAC_CLEAR_OWN_LAPS (deletes all laps for director-filtered pilot if set, else calling pilot's slot only)
+	case 0x51: // PILOT_PRAC_CLEAR_OWN_LAPS (deletes all laps for director-filtered pilot if set on handset, else calling pilot's slot only)
 		ck := radioClientKey(uid)
-		s.radioMu.Lock()
-		dirSlot := s.radioPracLapPilot[ck]
-		s.radioMu.Unlock()
+		dirSlot := 0
+		if !isFly {
+			s.radioMu.Lock()
+			dirSlot = s.radioPracLapPilot[ck]
+			s.radioMu.Unlock()
+		}
 		targetSlot := dirSlot
 		if targetSlot <= 0 {
 			targetSlot = s.resolvePilotSlotByUID(uid)
@@ -3096,7 +3131,9 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 			s.radioMu.Lock()
 			s.ensureRadioMapsLocked()
 			s.radioHistBaseByID[sessionKey] = 0
-			s.radioHistBaseByID[ck] = 0
+			if !isFly {
+				s.radioHistBaseByID[ck] = 0
+			}
 			s.radioMu.Unlock()
 			curPage = radioPagePracPilotHist
 			curOff = 0x80
@@ -4151,6 +4188,7 @@ func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, session
 	if sessionKey == "" {
 		sessionKey = radioClientKey(uid)
 	}
+	isFlySession := isFlySessionKey(sessionKey)
 	// Pilot pages (0x15..0x19) automatically redirect to 0x1A Callsign Claim if UID isn't bound yet!
 	if page >= radioPagePracPilotMain && page <= radioPageRacePilotStats {
 		mySlot := s.resolvePilotSlotByUID(uid)
@@ -4163,7 +4201,7 @@ func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, session
 		if page == radioPagePracPilotMain && (offset&0x80) == 0 && (offset&0x0F) == 3 {
 			return s.encodePagePracPilotEventInfo(mySlot, ackSeq)
 		}
-		if page == radioPagePracPilotMain && (offset&0x80) == 0 && (offset&0x0F) == 5 {
+		if !isFlySession && page == radioPagePracPilotMain && (offset&0x80) == 0 && (offset&0x0F) == 5 {
 			ck := radioClientKey(uid)
 			s.radioMu.Lock()
 			dirSlot := s.radioPracLapPilot[ck]
@@ -4172,7 +4210,7 @@ func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, session
 				return s.encodePagePracPilotMyLapsForUID(dirSlot, uid, true, ackSeq)
 			}
 		}
-		if page == radioPagePracPilotHist {
+		if !isFlySession && page == radioPagePracPilotHist {
 			ck := radioClientKey(uid)
 			s.radioMu.Lock()
 			dirSlot := s.radioPracLapPilot[ck]
@@ -4186,13 +4224,15 @@ func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, session
 		}
 		switch page {
 		case radioPagePracPilotMain:
-			s.setRadioInDirView(uid, false)
-			ck := radioClientKey(uid)
-			s.radioMu.Lock()
-			if s.radioPracLapPilot != nil {
-				delete(s.radioPracLapPilot, ck)
+			if !isFlySession {
+				s.setRadioInDirView(uid, false)
+				ck := radioClientKey(uid)
+				s.radioMu.Lock()
+				if s.radioPracLapPilot != nil {
+					delete(s.radioPracLapPilot, ck)
+				}
+				s.radioMu.Unlock()
 			}
-			s.radioMu.Unlock()
 			if (offset & 0x80) != 0 {
 				reqBand := domain.Band((offset >> 1) & 0x07)
 				if reqBand < domain.BandRaceband || reqBand > domain.BandBoscamB {
@@ -4217,10 +4257,14 @@ func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, session
 			}
 			return s.encodePagePracPilotMain(mySlot, ackSeq)
 		case radioPagePracPilotHist:
-			s.setRadioInDirView(uid, false)
+			if !isFlySession {
+				s.setRadioInDirView(uid, false)
+			}
 			return s.encodePagePracPilotHistForSession(mySlot, offset, uid, sessionKey, false, ackSeq)
 		case radioPageRacePilotMain:
-			s.setRadioInDirView(uid, false)
+			if !isFlySession {
+				s.setRadioInDirView(uid, false)
+			}
 			if (offset & 0x80) != 0 {
 				return s.encodePageRacePilotHeatDetail(mySlot, offset&0x1F, false, ackSeq)
 			}
@@ -4229,11 +4273,15 @@ func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, session
 			}
 			return s.encodePageRacePilotMain(mySlot, ackSeq)
 		case radioPageRacePilotBoard:
-			s.setRadioInDirView(uid, false)
+			if !isFlySession {
+				s.setRadioInDirView(uid, false)
+			}
 			return s.encodePageRacePilotBoard(mySlot, offset, ackSeq)
 		case radioPageRacePilotStats:
 			if (offset&0x80) == 0 && (offset&0x1F) >= 1 {
-				s.setRadioInDirView(uid, false)
+				if !isFlySession {
+					s.setRadioInDirView(uid, false)
+				}
 				return s.encodePageRacePilotHeatDetail(mySlot, (offset&0x1F)-1, true, ackSeq)
 			}
 			return s.encodePageRacePilotStatsForUID(mySlot, offset, uid, ackSeq)
@@ -4285,7 +4333,7 @@ func (s *Server) buildRadioBinaryPageForSession(page, offset uint8, uid, session
 		s.setRadioInDirView(uid, true)
 		return s.encodePageRaceMarshalRssi(offClean&0x3F, uid, ackSeq)
 	case radioPageDirSessions:
-		return s.encodePageDirSessions(offset, uid, ackSeq)
+		return s.encodePageDirSessionsForSession(offset, uid, sessionKey, ackSeq)
 	case radioPageRaceDirHeatFull:
 		s.setRadioInDirView(uid, true)
 		return s.encodePageRaceDirHeatFullForUID(offset, uid, ackSeq)
@@ -9915,11 +9963,16 @@ func (s *Server) orderedDirectorPractices() ([]domain.PracticeSession, int) {
 //       [+4]:    pilotCount uint8
 //       [+5..18]: sessionName (14 ASCII bytes)
 func (s *Server) encodePageDirSessions(offset uint8, uid string, ackSeq uint8) [RadioDirectorFrameLen]byte {
-	// Clear any stale profile-search filter whenever the radio returns to Step 2/3 (0x1C)
-	// so re-entering "Find Existing" after a reboot or previous search never shows an empty list.
-	ck := uid
+	return s.encodePageDirSessionsForSession(offset, uid, radioClientKey(uid), ackSeq)
+}
+
+func (s *Server) encodePageDirSessionsForSession(offset uint8, uid, sessionKey string, ackSeq uint8) [RadioDirectorFrameLen]byte {
+	// Clear any stale profile-search filter for THIS client session whenever it returns to Step 2/3 (0x1C)
+	// so re-entering "Find Existing" never shows an empty list, without wiping an active search filter on
+	// another device (e.g. physical radio vs. Mobile Link phone) sharing the same ELRS UID!
+	ck := sessionKey
 	if ck == "" {
-		ck = "_default"
+		ck = radioClientKey(uid)
 	}
 	s.radioMu.Lock()
 	if s.radioClaimFilter != nil {
