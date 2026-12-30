@@ -564,14 +564,23 @@ func TestMCPModernToolsUIFirmwareMLAndGateCam(t *testing.T) {
 		}
 	}()
 
-	// 1. ui_control: navigate to settings#ai-mcp
-	uiRes, isErr, txt := callTool(t, ts.URL, sid, 2, "ui_control", map[string]any{
-		"action":  "navigate",
-		"view":    "settings",
-		"section": "ai-mcp",
-	})
-	if isErr {
-		t.Fatalf("ui_control navigate failed: %s", txt)
+	// 1. ui_control: navigate to settings#ai-mcp (retry briefly in case websocket.Accept returned right before s.stream.clients registration)
+	var uiRes map[string]any
+	var isErr bool
+	var txt string
+	for attempt := 0; attempt < 25; attempt++ {
+		uiRes, isErr, txt = callTool(t, ts.URL, sid, 2+attempt, "ui_control", map[string]any{
+			"action":  "navigate",
+			"view":    "settings",
+			"section": "ai-mcp",
+		})
+		if isErr {
+			t.Fatalf("ui_control navigate failed: %s", txt)
+		}
+		if int(uiRes["deliveredClients"].(float64)) == 1 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
 	}
 	if int(uiRes["deliveredClients"].(float64)) != 1 {
 		t.Fatalf("expected deliveredClients=1, got %v", uiRes["deliveredClients"])

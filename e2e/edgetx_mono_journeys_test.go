@@ -456,13 +456,26 @@ func TestEdgeTX_MonochromePilotJourneys(t *testing.T) {
 		return false
 	})
 
-	// 5. Boxer Pilot B opens Standings (Card 4): verify rank rows have NO "#" prefix ("1 MeWo", NOT "#1") + "CUTOFF" line!
+	// 5. Boxer Pilot B opens Standings (Card 4): poll B to clear any transient offline banner,
+	// step the horizontal carousel onto the STANDINGS card, and verify rank rows have NO "#" prefix ("1 MeWo", NOT "#1") + "CUTOFF" line!
+	rh.WaitUntil("Boxer Pilot B synced on RACE PILOT carousel", 6*time.Second, func() bool {
+		rh.PollNow("B")
+		txt := strings.Join(rh.ScreenLines("B"), "\n")
+		return strings.Contains(txt, "RACE PILOT") &&
+			!strings.Contains(txt, "CONNECTION LOST") &&
+			!strings.Contains(txt, "OFFLINE")
+	})
 	for i := 0; i < 6; i++ {
 		rh.WheelPrev("B")
 	}
-	for i := 0; i < 3; i++ {
+	rh.WaitUntil("Boxer Pilot B carousel focused on STANDINGS card", 5*time.Second, func() bool {
+		txt := strings.Join(rh.ScreenLines("B"), "\n")
+		if strings.Contains(txt, "STANDINGS") {
+			return true
+		}
 		rh.WheelNext("B")
-	}
+		return strings.Contains(strings.Join(rh.ScreenLines("B"), "\n"), "STANDINGS")
+	})
 	rh.Enter("B")
 	rh.WaitUntil("Mono Standings displays ranked pilots and CUTOFF divider", 6*time.Second, func() bool {
 		rh.PollNow("B")

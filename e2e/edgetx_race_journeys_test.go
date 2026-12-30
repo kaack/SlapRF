@@ -424,10 +424,16 @@ func TestEdgeTX_BracketReviewRerunAndLifecycle(t *testing.T) {
 	// 4. Re-stage confirmed Heat 1 (W1-H1) from Schedule ("RE-RUN STAGED (W1-H1)") and verify Run shows Re-run!
 	rh.Tap("A", "BACK")
 	rh.TapMenu("A", "MENU_HEATS")
-	rh.WaitUntil("Schedule loads 6 heats and scrolls up to W1-H1 (HEAT_ROW_1)", 6*time.Second, func() bool {
+	pollSynced := 0
+	rh.WaitUntil("Schedule syncs confirmed W1-H1 and staged W1-H2 (HEAT_ROW_1)", 6*time.Second, func() bool {
 		rh.PollNow("A")
+		pollSynced++
 		screen := strings.Join(rh.ScreenLines("A"), "\n")
 		if !strings.Contains(screen, "HEATS") {
+			return false
+		}
+		// Require at least 2 Schedule BFF polls so st.heatCache[0] refreshes from pre-run stCode=2 to confirmed stCode=5.
+		if pollSynced < 2 {
 			return false
 		}
 		if _, ok := rh.HasHitbox("A", "HEAT_ROW_1"); ok && strings.Contains(screen, "W1-H1") {

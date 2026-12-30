@@ -930,6 +930,12 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	}
 
 	// 4. Verify the live simulated mobile device (`cid=fly-sim-A`) shows smartphone icon (`fly` or `both`) in Race Director's Pilot Link view!
+	// (Re-open #/radio-link in case step 2's temporary switch to Real mode before enabling Real Radio Link triggered AppShell's #/setup guard.)
+	if !strings.HasSuffix(h.Page.URL(), "#/radio-link") {
+		if _, err := h.Page.Goto(h.BaseURL + "/#/radio-link"); err != nil {
+			t.Fatalf("re-open #/radio-link: %v", err)
+		}
+	}
 	h.WaitUntil("Pilot Link table lists active simulated mobile device icon", 8*time.Second, func() (bool, error) {
 		vis, err := h.Page.Locator(`tr[data-rl-row] [data-rl-device="fly"], tr[data-rl-row] [data-rl-device="both"]`).First().IsVisible()
 		return vis && err == nil, nil
