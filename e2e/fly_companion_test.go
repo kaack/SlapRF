@@ -452,7 +452,7 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 	}
 
 	simCtx, err := suiteBrowser.NewContext(playwright.BrowserNewContextOptions{
-		Viewport: &playwright.Size{Width: 1280, Height: 840},
+		Viewport: &playwright.Size{Width: 1440, Height: 1380},
 	})
 	if err != nil {
 		t.Fatalf("create simCtx: %v", err)

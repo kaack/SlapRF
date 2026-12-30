@@ -82,7 +82,7 @@ func TestEdgeTX_PracticeDirectorAndPilotSession(t *testing.T) {
 	rh.WaitUntil("Channels grid displays Din occupying R5", 5*time.Second, func() bool {
 		rh.PollNow("B")
 		hb, ok := rh.HasHitbox("B", "CH_R5")
-		return ok && strings.Contains(hb.Label, "DI")
+		return ok && strings.Contains(strings.ToUpper(hb.Label), "DI")
 	})
 	rh.Tap("B", "CH_R5")
 	rh.WaitForHitbox("B", "CONFIRM SHARE")
