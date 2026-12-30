@@ -25,6 +25,7 @@ import {
 } from "../i18n/switcher";
 import { openConfirmModal } from "../widgets/ConfirmModal";
 import { showToast } from "../widgets/Toast";
+import { isOfflineSystemVoice } from "../services/piper_tts";
 import { FlyLapAudioMode, FlyPocketAudio } from "./fly_audio";
 import { DEMO_PILOT_PRESETS, FlyBffClient, FlyRuntimeMode } from "./fly_transport";
 import { SimVirtualKeyboard, SimVkForm, SimVkOrientation, SimVkPlatform } from "./sim_keyboard";
@@ -6427,22 +6428,29 @@ export class FlyApp {
           })
           .join("")
       : "";
-    const sysOptsHtml = [
+    const renderSysOpt = (opt: (typeof systemVoiceOpts)[number]) => {
+      const isSel =
+        opt.key === activeVoiceURI ||
+        (opt.voice.voiceURI && opt.voice.voiceURI === activeVoiceURI);
+      return `<option value="${esc(opt.key)}" data-sub="${esc(opt.lang)}" ${
+        isSel ? "selected" : ""
+      }>${esc(opt.name)}</option>`;
+    };
+    const offlineSysVoices = systemVoiceOpts.filter((opt) => isOfflineSystemVoice(opt.voice));
+    const onlineSysVoices = systemVoiceOpts.filter((opt) => !isOfflineSystemVoice(opt.voice));
+    const offlineSysOptsHtml = [
       `<option value="system" ${activeVoiceURI === "system" ? "selected" : ""}>${esc(
         tx("System default")
       )}</option>`,
     ]
-      .concat(
-        systemVoiceOpts.map((opt) => {
-          const isSel =
-            opt.key === activeVoiceURI ||
-            (opt.voice.voiceURI && opt.voice.voiceURI === activeVoiceURI);
-          return `<option value="${esc(opt.key)}" data-sub="${esc(opt.lang)}" ${
-            isSel ? "selected" : ""
-          }>${esc(opt.name)}</option>`;
-        })
-      )
+      .concat(offlineSysVoices.map(renderSysOpt))
       .join("");
+    const onlineSysGroupHtml =
+      onlineSysVoices.length > 0
+        ? `<optgroup label="${esc(tx("Online Voices"))}">${onlineSysVoices
+            .map(renderSysOpt)
+            .join("")}</optgroup>`
+        : "";
 
     return `
       <section class="card card-flush fly-card fly-centered-panel" data-testid="fly-settings-card">
@@ -6493,7 +6501,8 @@ export class FlyApp {
                 aria-label="${esc(tx("Announcer voice"))}"
               >
                 ${isEn ? `<optgroup label="${esc(tx("Studio Voices (Offline)"))}">${studioOptsHtml}</optgroup>` : ""}
-                <optgroup label="${esc(tx("Device voices"))}">${sysOptsHtml}</optgroup>
+                <optgroup label="${esc(tx("Device Voices (Offline)"))}">${offlineSysOptsHtml}</optgroup>
+                ${onlineSysGroupHtml}
               </select>
             </div>
           </div>

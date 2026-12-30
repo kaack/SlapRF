@@ -67,6 +67,19 @@ export function isLegacyStockPiperURI(uri: string): boolean {
   return LEGACY_STOCK_PIPER_URIS.has(uri);
 }
 
+/**
+ * Classifies a Web Speech API `SpeechSynthesisVoice` as local/offline (`true`) vs cloud/online
+ * (`false`, e.g. Chrome `Google ...` or Edge `Microsoft ... Online (Natural)`).
+ */
+export function isOfflineSystemVoice(
+  v: Pick<SpeechSynthesisVoice, "localService" | "name" | "voiceURI">
+): boolean {
+  if (v.localService === false) return false;
+  const hay = `${v.name ?? ""} ${v.voiceURI ?? ""}`;
+  if (/\bonline\b/i.test(hay)) return false;
+  return true;
+}
+
 const extraRegisteredVoices = new Map<string, PiperVoiceDescriptor>();
 
 export function registerPiperVoiceDescriptor(desc: PiperVoiceDescriptor): void {

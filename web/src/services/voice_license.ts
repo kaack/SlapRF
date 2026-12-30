@@ -21,6 +21,7 @@ export interface VoiceLicenseDocument {
   voiceLabel: string;
   version: string;
   creator?: string;
+  creatorBadge?: string;
   avatarUrl?: string;
   creatorBio?: string;
   creatorLinks?: VoiceCreatorLink[];
@@ -44,6 +45,7 @@ export interface LicensedVoiceTarget {
   localModelPath?: string;
   requiresLicense?: boolean;
   licenseUrl?: string;
+  fallbackLicenseMarkdown?: string;
 }
 
 type StoredLicenseMap = Record<string, AcceptedVoiceLicenseRecord>;
@@ -203,6 +205,9 @@ export function clearAcceptedVoiceLicenses(): void {
 function toLicenseUrlFromModelPath(path: string): string {
   if (/\.onnx$/i.test(path)) {
     return path.replace(/\.onnx$/i, ".license.md");
+  }
+  if (/\.gguf$/i.test(path)) {
+    return path.replace(/\.gguf$/i, ".license.md");
   }
   return `${path}.license.md`;
 }
@@ -385,6 +390,7 @@ export function parseVoiceLicenseMarkdown(
     voiceLabel: resolvedVoiceLabel,
     version: scalars.version || "1.0",
     creator: scalars.creator || undefined,
+    creatorBadge: scalars.badge || undefined,
     avatarUrl: scalars.avatar || undefined,
     creatorBio: scalars.bio || undefined,
     creatorLinks: links.length > 0 ? links : undefined,
@@ -392,8 +398,10 @@ export function parseVoiceLicenseMarkdown(
     provenanceUrl: scalars.provenance_url || undefined,
     licenseSourceUrl,
     lead:
-      scalars.lead ||
-      `Review and accept the creator voice license below before downloading "${resolvedVoiceLabel}" to your device.`,
+      scalars.lead === "none"
+        ? ""
+        : scalars.lead ||
+          `Review and accept the creator voice license below before downloading "${resolvedVoiceLabel}" to your device.`,
     sections,
   };
 }
@@ -426,6 +434,13 @@ export async function fetchVoiceLicenseDocument(
   const cached = getCachedVoiceLicenseDocument(desc.voiceId);
   if (cached) {
     return cached;
+  }
+
+  if (desc.fallbackLicenseMarkdown && desc.fallbackLicenseMarkdown.trim().length > 20) {
+    const fallbackUrl = desc.licenseUrl || candidates[0];
+    const doc = parseVoiceLicenseMarkdown(desc.fallbackLicenseMarkdown, desc.name, fallbackUrl);
+    saveCachedLicenseDoc(desc.voiceId, doc);
+    return doc;
   }
 
   if (lastErr instanceof Error && lastStatus === 0) {

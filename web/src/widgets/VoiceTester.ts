@@ -4,6 +4,7 @@ import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import {
   DEFAULT_PIPER_VOICE_URI,
+  isOfflineSystemVoice,
   isPiperVoiceURI,
   PIPER_VOICES,
   PiperNeuralTts,
@@ -483,19 +484,23 @@ export class VoiceTester extends Component {
       })
       .join("")}</optgroup>`;
 
-    const browserOpts = [
+    const offlineOsVoices = osVoices.filter((v) => isOfflineSystemVoice(v));
+    const onlineOsVoices = osVoices.filter((v) => !isOfflineSystemVoice(v));
+    const renderOsOpt = (v: SpeechSynthesisVoice) =>
+      `<option value="${esc(v.voiceURI)}"${
+        v.voiceURI === activeURI ? " selected" : ""
+      }>${esc(v.name)} · ${esc(v.lang)}</option>`;
+
+    const offlineBrowserOpts = [
       `<option value="system"${activeURI === "system" ? " selected" : ""}>System default (English)</option>`,
     ]
-      .concat(
-        osVoices.map(
-          (v) =>
-            `<option value="${esc(v.voiceURI)}"${
-              v.voiceURI === activeURI ? " selected" : ""
-            }>${esc(v.name)} · ${esc(v.lang)}</option>`
-        )
-      )
+      .concat(offlineOsVoices.map(renderOsOpt))
       .join("");
-    const browserGroup = `<optgroup label="Browser & OS Voices (English)">${browserOpts}</optgroup>`;
+    const onlineBrowserGroup =
+      onlineOsVoices.length > 0
+        ? `<optgroup label="Online Voices (English)">${onlineOsVoices.map(renderOsOpt).join("")}</optgroup>`
+        : "";
+    const browserGroup = `<optgroup label="Device Voices · Offline (English)">${offlineBrowserOpts}</optgroup>${onlineBrowserGroup}`;
 
     const activeDesc = this.findVoice(activeURI);
     const showLicBtn = Boolean(activeDesc && requiresVoiceLicense(activeDesc));

@@ -1782,7 +1782,7 @@ You must not use this voice model inside SlapRF at any commercial event without 
 
       const browserOpts = Array.from(
         defaultHost.querySelectorAll<HTMLOptionElement>(
-          '[data-demo-voice] optgroup[label="Browser & OS Voices (English)"] option'
+          '[data-demo-voice] optgroup[label="Device Voices · Offline (English)"] option'
         )
       ).map((o) => o.value);
       expect(browserOpts).toContain("system");
@@ -2419,6 +2419,7 @@ You must not use this voice model inside SlapRF at any commercial event without 
       (ann as unknown as { holdUntil: number }).holdUntil = 0;
 
       // Settings dropdown hides English-only Piper/Phonon voices in French mode
+      // and separates offline device voices from online browser voices into distinct groups
       const frSelect = host.querySelector<HTMLSelectElement>('select[name="voice"]')!;
       const frOptValues = Array.from(frSelect.options).map((o) => o.value);
       expect(frOptValues.includes(ORUS_PIPER_VOICE_URI)).toBe(false);
@@ -2426,6 +2427,24 @@ You must not use this voice model inside SlapRF at any commercial event without 
       expect(frOptValues.includes("system")).toBe(true);
       expect(frOptValues.includes(frVoiceA.voiceURI)).toBe(true);
       expect(frOptValues.includes(frVoiceB.voiceURI)).toBe(true);
+
+      const frGroups = Array.from(frSelect.querySelectorAll("optgroup"));
+      expect(frGroups.length).toBe(3);
+      expect(frGroups[0]?.label).toContain("Phonon");
+      expect(
+        Array.from(frGroups[0]!.querySelectorAll("option")).some(
+          (o) => o.value === "phonon:fr:Augustin"
+        )
+      ).toBe(true);
+      expect(frGroups[1]?.label).toContain("Hors ligne");
+      expect(Array.from(frGroups[1]!.querySelectorAll("option")).map((o) => o.value)).toEqual([
+        "system",
+        frVoiceA.voiceURI,
+      ]);
+      expect(frGroups[2]?.label).toContain("en ligne");
+      expect(Array.from(frGroups[2]!.querySelectorAll("option")).map((o) => o.value)).toEqual([
+        frVoiceB.voiceURI,
+      ]);
 
       // Selecting a specific French voice persists per-locale without clobbering English preference
       ann.update({ voiceURI: frVoiceB.voiceURI });
@@ -2482,7 +2501,84 @@ You must not use this voice model inside SlapRF at any commercial event without 
       // Switching back to French restores the user's per-locale French voice choice
       await setLocale("fr");
       expect(ann.activeVoiceURI()).toBe(frVoiceB.voiceURI);
+
+      // On-demand Spanish Phonon voice: requires CC BY-NC 4.0 license modal before downloading
+      clearAcceptedVoiceLicenses();
+      const phononCalls: Array<{ text: string; voice?: string }> = [];
+      setPhononStreamSynthesizerForTest(async (text, opts) => {
+        phononCalls.push({ text, voice: opts.voice });
+        const frame = new Float32Array(240);
+        return {
+          sampleRate: 24000,
+          cancel: () => undefined,
+          async *[Symbol.asyncIterator]() {
+            yield frame;
+          },
+        };
+      });
+
+      await setLocale("es");
+      const esSelect = host.querySelector<HTMLSelectElement>('select[name="voice"]')!;
+      expect(esSelect.value).toBe("system");
+
+      // Selecting Lalo before accepting CC BY-NC 4.0 opens VoiceLicenseModal and keeps "system" until agreed
+      esSelect.value = "phonon:es:Lalo";
+      esSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => window.setTimeout(r, 25));
+
+      const modal = document.querySelector<HTMLElement>(
+        '[data-voice-license-modal="phonon-40m-es"]'
+      );
+      expect(Boolean(modal)).toBe(true);
+      expect(modal?.textContent).toContain("CC BY-NC 4.0");
+      expect(modal?.textContent).toContain("Gradium");
+      expect(modal?.textContent).toContain("Model (.gguf)");
+      expect(ann.activeVoiceURI()).toBe("system");
+
+      // Canceling modal leaves "system" active
+      modal?.querySelector<HTMLButtonElement>("[data-vl-cancel]")?.click();
+      expect(document.querySelector('[data-voice-license-modal="phonon-40m-es"]')).toBeNull();
+      expect(ann.activeVoiceURI()).toBe("system");
+
+      // Re-selecting Lalo and clicking "I Agree & Download" activates the Spanish Phonon voice
+      const esSelect2 = host.querySelector<HTMLSelectElement>('select[name="voice"]')!;
+      esSelect2.value = "phonon:es:Lalo";
+      esSelect2.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => window.setTimeout(r, 25));
+      const modal2 = document.querySelector<HTMLElement>(
+        '[data-voice-license-modal="phonon-40m-es"]'
+      )!;
+      expect(modal2 !== null).toBe(true);
+      modal2.querySelector<HTMLButtonElement>("[data-vl-agree]")!.click();
+      await new Promise((r) => window.setTimeout(r, 30));
+
+      expect(ann.activeVoiceURI()).toBe("phonon:es:Lalo");
+      ann.wakeAudio();
+      const ctx = (ann as unknown as { keepAwake: AudioContext | null }).keepAwake;
+      if (ctx) {
+        await ann.phonon.speakOnContext(
+          "Pilotos, armen sus drones",
+          ann.activeVoiceURI(),
+          1.0,
+          0.9,
+          ctx
+        );
+      }
+      expect(
+        phononCalls.some(
+          (c) => c.voice === "phonon:es:Lalo" && c.text.includes("Pilotos, armen sus drones")
+        )
+      ).toBe(true);
+
+      // Sibling voice in the same language (`phonon:es:Rebeca`) shares the accepted `phonon-40m-es` license
+      const esSelectAfter = host.querySelector<HTMLSelectElement>('select[name="voice"]')!;
+      esSelectAfter.value = "phonon:es:Rebeca";
+      esSelectAfter.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(document.querySelector('[data-voice-license-modal="phonon-40m-es"]')).toBeNull();
+      expect(ann.activeVoiceURI()).toBe("phonon:es:Rebeca");
     } finally {
+      setPhononStreamSynthesizerForTest(undefined);
+      clearAcceptedVoiceLicenses();
       await setLocale("en");
       settingsCard.destroy();
       host.remove();

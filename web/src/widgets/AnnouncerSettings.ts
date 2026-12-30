@@ -5,10 +5,15 @@ import { icons } from "../core/icons";
 import { getActiveLocale, getLocaleMeta, subscribeLocale, t } from "../i18n";
 import { isMobileClientRuntime, sharedAiAssistantService } from "../services/ai_assistant_service";
 import { Announcer } from "../services/announcer";
-import { isPhononAnnouncerVoiceURI } from "../services/phonon_tts";
+import {
+  getPhononLicenseTarget,
+  isPhononAnnouncerVoiceURI,
+  isRemotePhononVoiceURI,
+} from "../services/phonon_tts";
 import {
   DEFAULT_PIPER_VOICE_URI,
   getPiperVoice,
+  isOfflineSystemVoice,
   isPiperVoiceURI,
   PiperVoiceDescriptor,
 } from "../services/piper_tts";
@@ -112,8 +117,15 @@ export class AnnouncerSettings extends Component {
       return;
     }
     const activeURI = this.announcer.activeVoiceURI();
-    const trackedURI = isPiperVoiceURI(activeURI) ? activeURI : DEFAULT_PIPER_VOICE_URI;
-    const dlPct = this.announcer.piper.getDownloadProgress(trackedURI);
+    const isRemotePhonon = isRemotePhononVoiceURI(activeURI);
+    const trackedURI = isRemotePhonon
+      ? activeURI
+      : isPiperVoiceURI(activeURI)
+        ? activeURI
+        : DEFAULT_PIPER_VOICE_URI;
+    const dlPct = isRemotePhonon
+      ? this.announcer.phonon.getDownloadProgress(trackedURI)
+      : this.announcer.piper.getDownloadProgress(trackedURI);
     if (
       dlPct !== null &&
       this.renderedDownloadingURI === trackedURI &&
@@ -131,12 +143,13 @@ export class AnnouncerSettings extends Component {
   private settingsKey(): string {
     const p = this.announcer.settings;
     return [
+      getActiveLocale(),
       p.enabled,
       p.qualifierLapCallouts,
       p.raceLapCallouts,
       p.idleEasterEggs,
       p.keepScreenAwake,
-      p.voiceURI,
+      this.announcer.activeVoiceURI(),
       p.rate,
       p.volume,
       p.testPhrase ?? "",
@@ -150,6 +163,9 @@ export class AnnouncerSettings extends Component {
 
   private isDownloadingActiveVoice(): boolean {
     const activeURI = this.announcer.activeVoiceURI();
+    if (isRemotePhononVoiceURI(activeURI)) {
+      return this.announcer.phonon.getDownloadProgress(activeURI) !== null;
+    }
     return (
       isPiperVoiceURI(activeURI) && this.announcer.piper.getDownloadProgress(activeURI) !== null
     );
@@ -183,6 +199,24 @@ export class AnnouncerSettings extends Component {
         break;
       case "voice": {
         const nextURI = input.value;
+        if (isRemotePhononVoiceURI(nextURI)) {
+          const licTarget = getPhononLicenseTarget(nextURI);
+          if (licTarget && !hasAcceptedVoiceLicense(licTarget)) {
+            this.revertVoiceSelectDom();
+            openVoiceLicenseModal(licTarget, {
+              isCached:
+                this.announcer.phonon.isVoiceCached(nextURI) ||
+                this.announcer.phonon.isVoiceLoaded(nextURI),
+              onAgree: () => {
+                this.announcer.update({ voiceURI: nextURI });
+              },
+              onCancel: () => {
+                this.revertVoiceSelectDom();
+              },
+            });
+            break;
+          }
+        }
         if (isPiperVoiceURI(nextURI)) {
           const desc = this.announcer.piperVoices().find((v) => v.uri === nextURI) ?? getPiperVoice(nextURI);
           if (this.needsVoiceUnlock(desc)) {
@@ -278,6 +312,22 @@ export class AnnouncerSettings extends Component {
       this.announcer.test(phraseInput ? phraseInput.value : undefined);
     } else if (target.closest("[data-action=cache-neural]")) {
       const activeURI = this.announcer.activeVoiceURI();
+      if (isRemotePhononVoiceURI(activeURI)) {
+        const licTarget = getPhononLicenseTarget(activeURI);
+        if (licTarget && !hasAcceptedVoiceLicense(licTarget)) {
+          openVoiceLicenseModal(licTarget, {
+            isCached:
+              this.announcer.phonon.isVoiceCached(activeURI) ||
+              this.announcer.phonon.isVoiceLoaded(activeURI),
+            onAgree: () => {
+              void this.announcer.phonon.preload(false, activeURI).catch(() => undefined);
+            },
+          });
+          return;
+        }
+        void this.announcer.phonon.preload(false, activeURI).catch(() => undefined);
+        return;
+      }
       if (isPiperVoiceURI(activeURI)) {
         const desc = this.announcer.piperVoices().find((v) => v.uri === activeURI) ?? getPiperVoice(activeURI);
         if (this.needsVoiceUnlock(desc)) {
@@ -295,6 +345,18 @@ export class AnnouncerSettings extends Component {
       void this.announcer.piper.preloadVoice(activeURI).catch(() => undefined);
     } else if (target.closest("[data-action=view-voice-license]")) {
       const activeURI = this.announcer.activeVoiceURI();
+      if (isRemotePhononVoiceURI(activeURI)) {
+        const licTarget = getPhononLicenseTarget(activeURI);
+        if (licTarget) {
+          openVoiceLicenseModal(licTarget, {
+            isCached:
+              this.announcer.phonon.isVoiceCached(activeURI) ||
+              this.announcer.phonon.isVoiceLoaded(activeURI),
+            readOnly: true,
+          });
+        }
+        return;
+      }
       if (isPiperVoiceURI(activeURI)) {
         const desc = this.announcer.piperVoices().find((v) => v.uri === activeURI) ?? getPiperVoice(activeURI);
         if (requiresVoiceLicense(desc)) {
@@ -351,31 +413,62 @@ export class AnnouncerSettings extends Component {
           .join("")}</optgroup>`
       : "";
 
-    const phononGroup = isEn
-      ? `<optgroup label="Built-in Phonon Voices (Offline)">${phononVoices
-          .map(
-            (v) =>
-              `<option value="${esc(v.uri)}" ${v.uri === activeURI ? "selected" : ""}>${esc(v.name)}</option>`
-          )
-          .join("")}</optgroup>`
-      : "";
+    const phononGroupLabel = isEn
+      ? "Built-in Phonon Voices (Offline)"
+      : t("announcer.phonon_offline_group", { lang: langName });
+    const cachedBadge = t("announcer.cached_badge");
+    const phononGroup =
+      phononVoices.length > 0
+        ? `<optgroup label="${esc(phononGroupLabel)}">${phononVoices
+            .map((v) => {
+              const suffix =
+                !isEn && this.announcer.phonon.isVoiceCached(v.uri)
+                  ? ` · ✓ ${esc(cachedBadge)}`
+                  : "";
+              return `<option value="${esc(v.uri)}" ${v.uri === activeURI ? "selected" : ""}>${esc(v.name)}${suffix}</option>`;
+            })
+            .join("")}</optgroup>`
+        : "";
 
     const sysDefaultLabel = t("announcer.system_default_lang", { lang: langName });
-    const browserGroupLabel = t("announcer.browser_voices_group", { lang: langName });
-    const browserOpts = [`<option value="system" ${activeURI === "system" ? "selected" : ""}>${esc(sysDefaultLabel)}</option>`]
-      .concat(
-        voices.map(
-          (v) =>
-            `<option value="${esc(v.voiceURI)}" ${v.voiceURI === activeURI ? "selected" : ""}>${esc(v.name)} · ${esc(v.lang)}</option>`
-        )
-      )
+    const offlineGroupLabel = t("announcer.offline_voices_group", { lang: langName });
+    const onlineGroupLabel = t("announcer.online_voices_group", { lang: langName });
+    const offlineVoices = voices.filter((v) => isOfflineSystemVoice(v));
+    const onlineVoices = voices.filter((v) => !isOfflineSystemVoice(v));
+    const renderVoiceOpt = (v: SpeechSynthesisVoice) =>
+      `<option value="${esc(v.voiceURI)}" ${v.voiceURI === activeURI ? "selected" : ""}>${esc(v.name)} · ${esc(v.lang)}</option>`;
+
+    const offlineOpts = [
+      `<option value="system" ${activeURI === "system" ? "selected" : ""}>${esc(sysDefaultLabel)}</option>`,
+    ]
+      .concat(offlineVoices.map(renderVoiceOpt))
       .join("");
-    const browserGroup = `<optgroup label="${esc(browserGroupLabel)}">${browserOpts}</optgroup>`;
+    const onlineGroup =
+      onlineVoices.length > 0
+        ? `<optgroup label="${esc(onlineGroupLabel)}">${onlineVoices.map(renderVoiceOpt).join("")}</optgroup>`
+        : "";
+    const browserGroup = `<optgroup label="${esc(offlineGroupLabel)}">${offlineOpts}</optgroup>${onlineGroup}`;
 
     let neuralStatusHtml = "";
     this.renderedSettingsKey = this.settingsKey();
     this.renderedDownloadingURI = null;
-    if (!isEn) {
+    if (isRemotePhononVoiceURI(activeURI)) {
+      const licTarget = getPhononLicenseTarget(activeURI);
+      const licLinkHtml = licTarget
+        ? ` <button class="btn btn-sm btn-ghost" data-action="view-voice-license" type="button">${esc(t("announcer.voice_license_btn"))}</button>`
+        : "";
+      const dlPct = this.announcer.phonon.getDownloadProgress(activeURI);
+      const cached = this.announcer.phonon.isVoiceCached(activeURI);
+      const dlLabel = t("announcer.downloading_neural_model");
+      if (dlPct !== null) {
+        this.renderedDownloadingURI = activeURI;
+        neuralStatusHtml = `<span class="note announcer-dl-note" role="status" aria-live="polite"><span class="announcer-dl-text">${esc(dlLabel)}<span class="announcer-dl-pct" data-neural-pct>${dlPct}%</span></span><span class="slaprf-indeterminate-track announcer-dl-track" role="progressbar" aria-label="${esc(dlLabel)}"><span class="slaprf-indeterminate-bar"></span></span></span>${licLinkHtml}`;
+      } else if (cached) {
+        neuralStatusHtml = `<span class="note">${esc(t("announcer.phonon_cached_note"))}</span>${licLinkHtml}`;
+      } else {
+        neuralStatusHtml = `<button class="btn btn-sm btn-ghost" data-action="cache-neural" type="button">${esc(t("announcer.download_offline_btn"))}</button>${licLinkHtml}`;
+      }
+    } else if (!isEn) {
       neuralStatusHtml = `<span class="note">${esc(t("announcer.native_voice_note", { lang: langName }))}</span>`;
     } else if (isPhononAnnouncerVoiceURI(activeURI)) {
       neuralStatusHtml = `<span class="note">Built-in offline Phonon neural voice ✓</span>`;

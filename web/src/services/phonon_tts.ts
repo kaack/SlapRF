@@ -12,15 +12,102 @@
  */
 
 import { getAndroidBridge } from "../core/android_bridge";
+import { LicensedVoiceTarget } from "./voice_license";
+
+export type PhononLocale = "en" | "es" | "fr" | "de";
+
+export interface PhononRemoteModelSpec {
+  modelId: string;
+  locale: "es" | "fr" | "de";
+  languageLabel: string;
+  upstreamRepo: string;
+  upstreamSha: string;
+  weightsUrl: string;
+  tokenizerUrl: string;
+  configUrl: string;
+  licenseUrl: string;
+  expectedWeightsBytes: number;
+}
 
 export interface PhononVoiceOption {
-  /** `"phonon:<id>"` URI for Race Announcer voices, or `"phonon:Harper"` for the AI Assistant. */
+  /** `"phonon:<id>"` (EN) or `"phonon:<locale>:<id>"` (ES/FR/DE), or `"phonon:Harper"` for the AI Assistant. */
   uri: string;
   id: string;
   name: string;
   lang: string;
-  /** Built-in `voice_name` conditioner token in `phonon-4.5m-en-9voices`. */
+  /** Target UI locale (`"en"`, `"es"`, `"fr"`, `"de"`). Defaults to `"en"` for built-in 4.5M voices. */
+  locale?: PhononLocale;
+  /** Built-in `voice_name` conditioner token in `phonon-4.5m-en-9voices` (English embedded model). */
   condition: string;
+  /** Remote 40M language model ID (`"phonon-40m-es"`, `"phonon-40m-fr"`, `"phonon-40m-de"`), if downloaded on demand. */
+  remoteModelId?: string;
+  /** Speaker embedding `.safetensors` URL (Apache-2.0 `gradium/phonon-voices`) for remote 40M models. */
+  safetensorsUrl?: string;
+}
+
+export const SLAPRF_PHONON_HF_BASE =
+  "https://huggingface.co/kaack/slaprf-voices/resolve/main";
+export const GRADIUM_PHONON_VOICES_BASE =
+  "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices";
+export const PHONON_CACHE_NAME = "phonon-tts-v1";
+
+export const PHONON_REMOTE_MODELS: Record<"es" | "fr" | "de", PhononRemoteModelSpec> = {
+  es: {
+    modelId: "phonon-40m-es",
+    locale: "es",
+    languageLabel: "Spanish",
+    upstreamRepo: "gradium/phonon-40m-es",
+    upstreamSha: "3ffa68d07e8203f1058afb55cd376baf829b2e44",
+    weightsUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-es/model.q8.gguf`,
+    tokenizerUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-es/tokenizer.json`,
+    configUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-es/config.json`,
+    licenseUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-es/phonon-40m-es.license.md`,
+    expectedWeightsBytes: 74_555_520,
+  },
+  fr: {
+    modelId: "phonon-40m-fr",
+    locale: "fr",
+    languageLabel: "French",
+    upstreamRepo: "gradium/phonon-40m-fr",
+    upstreamSha: "dfb11c3a9bf695b4276d3fa6a79c99030e96813e",
+    weightsUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-fr/model.q8.gguf`,
+    tokenizerUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-fr/tokenizer.json`,
+    configUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-fr/config.json`,
+    licenseUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-fr/phonon-40m-fr.license.md`,
+    expectedWeightsBytes: 74_555_520,
+  },
+  de: {
+    modelId: "phonon-40m-de",
+    locale: "de",
+    languageLabel: "German",
+    upstreamRepo: "gradium/phonon-40m-de",
+    upstreamSha: "4af226d8b0db2edc9d192378e044afa60a0477fb",
+    weightsUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-de/model.q8.gguf`,
+    tokenizerUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-de/tokenizer.json`,
+    configUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-de/config.json`,
+    licenseUrl: `${SLAPRF_PHONON_HF_BASE}/phonon-40m-de/phonon-40m-de.license.md`,
+    expectedWeightsBytes: 74_555_520,
+  },
+};
+
+export function buildPhononCcByNcLicenseMarkdown(spec: PhononRemoteModelSpec): string {
+  return `---
+title: "Phonon 40M (${spec.languageLabel}) · CC BY-NC 4.0"
+version: "1.1"
+provenance_label: "gradium/${spec.modelId}"
+provenance_url: "https://huggingface.co/${spec.upstreamRepo}"
+lead: "none"
+---
+
+## 1. Attribution (Gradium · CC BY-NC 4.0)
+Unmodified ${spec.modelId} weights (~71 MB) by Gradium (https://huggingface.co/${spec.upstreamRepo}, commit ${spec.upstreamSha.slice(0, 12)}), licensed under CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/). Speaker embeddings from gradium/phonon-voices (Apache 2.0).
+
+## 2. Non-Commercial Use Only
+Free to download, cache, share, and run for personal practice, hobbyists, and non-commercial club events. Commercial use requires separate authorization from Gradium (https://gradium.ai).
+
+## 3. Responsible Use & Disclaimer
+Do not use to impersonate real people or deceive listeners. Provided "as-is" without warranty of any kind.
+`;
 }
 
 export const AI_ASSISTANT_PHONON_VOICE: PhononVoiceOption = {
@@ -28,14 +115,15 @@ export const AI_ASSISTANT_PHONON_VOICE: PhononVoiceOption = {
   id: "Harper",
   name: "Harper (US · Female)",
   lang: "en-US",
+  locale: "en",
   condition: "4SZHfMpw-p46Ywgs.ba7a5a45@300",
 };
 
 export const AI_ASSISTANT_PHONON_VOICE_ID = AI_ASSISTANT_PHONON_VOICE.id;
 
 /**
- * The 8 built-in Phonon voices exposed in the Race Announcer (`Harper` is excluded and dedicated
- * exclusively to the AI Assistant).
+ * The 8 built-in English Phonon voices exposed in the Race Announcer (`Harper` is excluded and
+ * dedicated exclusively to the AI Assistant).
  */
 export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
   {
@@ -43,6 +131,7 @@ export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Sterling",
     name: "Sterling (US · Male)",
     lang: "en-US",
+    locale: "en",
     condition: "6MFfc37kq0sBjBjy.ba7a5a45@300",
   },
   {
@@ -50,6 +139,7 @@ export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Russell",
     name: "Russell (US · Male)",
     lang: "en-US",
+    locale: "en",
     condition: "_6Aslh2DxfmnRLmP.ba7a5a45@300",
   },
   {
@@ -57,6 +147,7 @@ export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Marlowe",
     name: "Marlowe (US · Female)",
     lang: "en-US",
+    locale: "en",
     condition: "Bla6SbVMczYnOhfK.ba7a5a45@300",
   },
   {
@@ -64,6 +155,7 @@ export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Brooklyn",
     name: "Brooklyn (US · Female)",
     lang: "en-US",
+    locale: "en",
     condition: "D6COLz20Hw7uh3UK.ba7a5a45@300",
   },
   {
@@ -71,6 +163,7 @@ export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Toby",
     name: "Toby (UK · Male)",
     lang: "en-GB",
+    locale: "en",
     condition: "dME3IWyZBvmh1n1q.ba7a5a45@300",
   },
   {
@@ -78,6 +171,7 @@ export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Reuben",
     name: "Reuben (UK · Male)",
     lang: "en-GB",
+    locale: "en",
     condition: "CF0NgaMwHMMrHZn0.ba7a5a45@300",
   },
   {
@@ -85,6 +179,7 @@ export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Tilly",
     name: "Tilly (UK · Female)",
     lang: "en-GB",
+    locale: "en",
     condition: "4rdlkbxRv4m3UQTW.ba7a5a45@300",
   },
   {
@@ -92,36 +187,145 @@ export const ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
     id: "Freya",
     name: "Freya (UK · Female)",
     lang: "en-GB",
+    locale: "en",
     condition: "GgfEkEJtxZR7gnpy.ba7a5a45@300",
   },
 ] as const;
 
+function makeRemoteVoice(
+  locale: "es" | "fr" | "de",
+  id: string,
+  name: string,
+  lang: string,
+  voiceHash: string
+): PhononVoiceOption {
+  const spec = PHONON_REMOTE_MODELS[locale];
+  return {
+    uri: `phonon:${locale}:${id}`,
+    id,
+    name,
+    lang,
+    locale,
+    condition: "",
+    remoteModelId: spec.modelId,
+    safetensorsUrl: `${GRADIUM_PHONON_VOICES_BASE}/${voiceHash}.safetensors`,
+  };
+}
+
+export const ANNOUNCER_REMOTE_PHONON_VOICES_BY_LOCALE: Record<
+  "es" | "fr" | "de",
+  readonly PhononVoiceOption[]
+> = {
+  es: [
+    makeRemoteVoice("es", "Lalo", "Lalo (MX · Male)", "es-MX", "F05gqkzX7WhKVpSL"),
+    makeRemoteVoice("es", "Aldo", "Aldo (MX · Male)", "es-MX", "ax7dW1XB0eiMfHgO"),
+    makeRemoteVoice("es", "Rebeca", "Rebeca (MX · Female)", "es-MX", "Sx8m6WdXBG06zwZT"),
+    makeRemoteVoice("es", "Regina", "Regina (MX · Female)", "es-MX", "s58clrg2fe0MO7Y-"),
+    makeRemoteVoice("es", "Marcos", "Marcos (ES · Male)", "es-ES", "jvPx8j8zLGQ3utZz"),
+    makeRemoteVoice("es", "Borja", "Borja (ES · Male)", "es-ES", "tIjCgP8v3RY8UpgM"),
+    makeRemoteVoice("es", "Noa", "Noa (ES · Female)", "es-ES", "b6FvJAiokjdqIti4"),
+    makeRemoteVoice("es", "Candela", "Candela (ES · Female)", "es-ES", "c9wqBDmQiBie5q6Y"),
+  ],
+  fr: [
+    makeRemoteVoice("fr", "Augustin", "Augustin (FR · Male)", "fr-FR", "Tek4tJXiX6_yvXq7"),
+    makeRemoteVoice("fr", "Arnaud", "Arnaud (FR · Male)", "fr-FR", "aXMVwiUhITMrwPzd"),
+    makeRemoteVoice("fr", "Jules", "Jules (FR · Male)", "fr-FR", "YKeBw3OV1RgpdhLh"),
+    makeRemoteVoice("fr", "Baptiste", "Baptiste (FR · Male)", "fr-FR", "rqqeErpASHVQXHDd"),
+    makeRemoteVoice("fr", "Noemie", "Noémie (FR · Female)", "fr-FR", "FXxJ9mANRq6BCTX5"),
+    makeRemoteVoice("fr", "Coralie", "Coralie (FR · Female)", "fr-FR", "ZeSg853xFACESHHI"),
+    makeRemoteVoice("fr", "Tiphaine", "Tiphaine (FR · Female)", "fr-FR", "0fvH6XAKvA748v2v"),
+    makeRemoteVoice("fr", "Maelys", "Maëlys (FR · Female)", "fr-FR", "s048cR1l2Jmu4k3B"),
+  ],
+  de: [
+    makeRemoteVoice("de", "Anton", "Anton (DE · Male)", "de-DE", "3ZKKapPOvuWFcw9f"),
+    makeRemoteVoice("de", "Mirko", "Mirko (DE · Male)", "de-DE", "Xn9xDzqSSr4xGTNg"),
+    makeRemoteVoice("de", "Mats", "Mats (DE · Male)", "de-DE", "Kf5m22mROozoMWj3"),
+    makeRemoteVoice("de", "Leon", "Leon (DE · Male)", "de-DE", "20zdyYrQPzKlCwkk"),
+    makeRemoteVoice("de", "Nele", "Nele (DE · Female)", "de-DE", "2A2fFf8SkDEJ8nzx"),
+    makeRemoteVoice("de", "Jette", "Jette (DE · Female)", "de-DE", "4Mn9VfG2wsLLEzi5"),
+    makeRemoteVoice("de", "Annika", "Annika (DE · Female)", "de-DE", "p6Uutkyi3j2iNAUu"),
+    makeRemoteVoice("de", "Jule", "Jule (DE · Female)", "de-DE", "MxhgvuHuUER7qjmL"),
+  ],
+};
+
+export const ALL_ANNOUNCER_PHONON_VOICES: readonly PhononVoiceOption[] = [
+  ...ANNOUNCER_PHONON_VOICES,
+  ...ANNOUNCER_REMOTE_PHONON_VOICES_BY_LOCALE.es,
+  ...ANNOUNCER_REMOTE_PHONON_VOICES_BY_LOCALE.fr,
+  ...ANNOUNCER_REMOTE_PHONON_VOICES_BY_LOCALE.de,
+];
+
 const ALL_PHONON_VOICES: readonly PhononVoiceOption[] = [
   AI_ASSISTANT_PHONON_VOICE,
-  ...ANNOUNCER_PHONON_VOICES,
+  ...ALL_ANNOUNCER_PHONON_VOICES,
 ];
+
+export function getPhononVoicesForLocale(locale: string): readonly PhononVoiceOption[] {
+  if (locale === "es" || locale === "fr" || locale === "de") {
+    return ANNOUNCER_REMOTE_PHONON_VOICES_BY_LOCALE[locale];
+  }
+  return ANNOUNCER_PHONON_VOICES;
+}
 
 export function isPhononAnnouncerVoiceURI(uri: string): boolean {
   if (!uri || !uri.startsWith("phonon:")) return false;
-  return ANNOUNCER_PHONON_VOICES.some((v) => v.uri === uri);
+  return ALL_ANNOUNCER_PHONON_VOICES.some((v) => v.uri === uri);
+}
+
+export function isRemotePhononVoiceURI(uri: string): boolean {
+  if (!uri || !uri.startsWith("phonon:")) return false;
+  const hit = ALL_ANNOUNCER_PHONON_VOICES.find((v) => v.uri === uri);
+  return Boolean(hit?.remoteModelId);
+}
+
+export function isPhononVoiceForLocale(uri: string, locale: string): boolean {
+  if (!uri || !uri.startsWith("phonon:")) return false;
+  const hit = ALL_ANNOUNCER_PHONON_VOICES.find((v) => v.uri === uri);
+  if (!hit) return false;
+  return (hit.locale ?? "en") === locale;
 }
 
 export function getPhononAnnouncerVoice(uri: string): PhononVoiceOption {
-  return ANNOUNCER_PHONON_VOICES.find((v) => v.uri === uri) ?? ANNOUNCER_PHONON_VOICES[0];
+  return ALL_ANNOUNCER_PHONON_VOICES.find((v) => v.uri === uri) ?? ANNOUNCER_PHONON_VOICES[0];
+}
+
+export function getPhononRemoteModelSpec(voiceOrUri: string): PhononRemoteModelSpec | null {
+  const hit =
+    ALL_ANNOUNCER_PHONON_VOICES.find((v) => v.uri === voiceOrUri) ??
+    ALL_ANNOUNCER_PHONON_VOICES.find((v) => v.id === voiceOrUri);
+  if (!hit?.remoteModelId || !hit.locale || hit.locale === "en") return null;
+  return PHONON_REMOTE_MODELS[hit.locale] ?? null;
+}
+
+export function getPhononLicenseTarget(voiceOrUri: string): LicensedVoiceTarget | null {
+  const spec = getPhononRemoteModelSpec(voiceOrUri);
+  if (!spec) return null;
+  return {
+    voiceId: spec.modelId,
+    name: `Gradium Phonon 40M (${spec.languageLabel})`,
+    modelPath: spec.weightsUrl,
+    requiresLicense: true,
+    licenseUrl: spec.licenseUrl,
+    fallbackLicenseMarkdown: buildPhononCcByNcLicenseMarkdown(spec),
+  };
 }
 
 const EN_HYPHENATED_TENS_RE =
   /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b/gi;
 
-export function prepareTextForPhonon(raw: string): string {
-  return (raw || "")
+export function prepareTextForPhonon(raw: string, locale: PhononLocale = "en"): string {
+  let out = (raw || "")
     .trim()
     .replace(/\s*·\s*/g, ", ")
     .replace(/\bSlapRF\b/gi, "Slap R F")
-    .replace(/\bIMD6\b/gi, "I M D 6")
-    .replace(EN_HYPHENATED_TENS_RE, "$1 $2")
-    .replace(/\b(\d+)\.00\b/g, "$1")
-    .replace(/\b(\d+)\.([1-9])0\b/g, "$1.$2");
+    .replace(/\bIMD6\b/gi, "I M D 6");
+  if (locale === "en") {
+    out = out
+      .replace(EN_HYPHENATED_TENS_RE, "$1 $2")
+      .replace(/\b(\d+)\.00\b/g, "$1")
+      .replace(/\b(\d+)\.([1-9])0\b/g, "$1.$2");
+  }
+  return out;
 }
 
 export type PhononLoadState = "idle" | "loading" | "ready" | "error";
@@ -177,6 +381,7 @@ interface RawPhononModule {
       threads?: "auto" | number;
       cache?: boolean;
       conditions?: Record<string, string | number>;
+      voices?: string[];
       workerUrl?: string | URL;
       wasmUrl?: string | URL;
       simdWasmUrl?: string | URL;
@@ -185,6 +390,8 @@ interface RawPhononModule {
         weights: { q8: string };
         tokenizer: string;
         config: string;
+        voices?: Record<string, string>;
+        defaultVoice?: string;
       };
     }): Promise<RawPhononInstance>;
   };
@@ -366,13 +573,15 @@ export class PhononNeuralTts {
   private readonly playbackSources = new Set<AudioBufferSourceNode>();
   private readonly playbackTimers = new Set<number>();
   private readonly pcmCache = new Map<string, { pcm: Float32Array; sampleRate: number }>();
+  private readonly cachedRemoteModelIds = new Set<string>();
 
   private readonly listeners = new Set<(snap: PhononStatusSnapshot) => void>();
 
   constructor(defaultVoiceId: string = AI_ASSISTANT_PHONON_VOICE_ID) {
-    this.voiceId = ALL_PHONON_VOICES.some((v) => v.id === defaultVoiceId)
+    this.voiceId = ALL_PHONON_VOICES.some((v) => v.uri === defaultVoiceId || v.id === defaultVoiceId)
       ? defaultVoiceId
       : AI_ASSISTANT_PHONON_VOICE_ID;
+    void this.refreshCachedModels();
   }
 
   private resolveVoiceOption(voiceOrUri?: string): PhononVoiceOption {
@@ -381,7 +590,63 @@ export class PhononNeuralTts {
     if (byUri) return byUri;
     const byId = ALL_PHONON_VOICES.find((v) => v.id === target);
     if (byId) return byId;
-    return ALL_PHONON_VOICES.find((v) => v.id === this.voiceId) ?? AI_ASSISTANT_PHONON_VOICE;
+    return (
+      ALL_PHONON_VOICES.find((v) => v.uri === this.voiceId || v.id === this.voiceId) ??
+      AI_ASSISTANT_PHONON_VOICE
+    );
+  }
+
+  private modelLoadKey(opt: PhononVoiceOption): string {
+    return opt.remoteModelId ? `remote:${opt.remoteModelId}` : opt.condition;
+  }
+
+  public async refreshCachedModels(): Promise<void> {
+    if (typeof caches === "undefined") return;
+    try {
+      const store = await caches.open(PHONON_CACHE_NAME);
+      let changed = false;
+      for (const spec of Object.values(PHONON_REMOTE_MODELS)) {
+        const hit = await store.match(spec.weightsUrl).catch(() => undefined);
+        if (hit && !this.cachedRemoteModelIds.has(spec.modelId)) {
+          this.cachedRemoteModelIds.add(spec.modelId);
+          changed = true;
+        }
+      }
+      if (changed) {
+        this.emit();
+      }
+    } catch {
+      // Cache API unavailable (e.g. non-secure context or restricted storage)
+    }
+  }
+
+  public isVoiceCached(voiceOrUri?: string): boolean {
+    const opt = this.resolveVoiceOption(voiceOrUri);
+    if (!opt.remoteModelId) return true;
+    const wantKey = this.modelLoadKey(opt);
+    return (
+      this.cachedRemoteModelIds.has(opt.remoteModelId) ||
+      (this.instance !== null && this.loadedKey === wantKey)
+    );
+  }
+
+  public isVoiceLoaded(voiceOrUri?: string): boolean {
+    const opt = this.resolveVoiceOption(voiceOrUri);
+    if (testStreamOverride !== undefined) {
+      if (testStreamOverride === null) return false;
+      return opt.remoteModelId ? this.cachedRemoteModelIds.has(opt.remoteModelId) : true;
+    }
+    return this.instance !== null && this.loadedKey === this.modelLoadKey(opt);
+  }
+
+  public getDownloadProgress(voiceOrUri?: string): number | null {
+    const opt = this.resolveVoiceOption(voiceOrUri);
+    if (!opt.remoteModelId) return null;
+    const wantKey = this.modelLoadKey(opt);
+    if (this.state === "loading" && this.loadingKey === wantKey) {
+      return this.progressPct;
+    }
+    return null;
   }
 
   public get snapshot(): PhononStatusSnapshot {
@@ -389,7 +654,7 @@ export class PhononNeuralTts {
       state: this.state,
       progressPct: this.progressPct,
       device: this.device,
-      cachedOffline: true,
+      cachedOffline: this.isVoiceCached(),
       voiceId: this.voiceId,
       error: this.errorMsg,
     };
@@ -409,11 +674,13 @@ export class PhononNeuralTts {
 
   public setVoice(voiceOrUri: string): void {
     const opt = this.resolveVoiceOption(voiceOrUri);
+    const wantKey = this.modelLoadKey(opt);
     const keyChanged =
-      (this.loadedKey !== "" && this.loadedKey !== opt.condition) ||
-      (this.loadingKey !== "" && this.loadingKey !== opt.condition);
-    if (this.voiceId === opt.id && !keyChanged) return;
-    this.voiceId = opt.id;
+      (this.loadedKey !== "" && this.loadedKey !== wantKey) ||
+      (this.loadingKey !== "" && this.loadingKey !== wantKey);
+    const nextRef = opt.remoteModelId ? opt.uri : opt.id;
+    if (this.voiceId === nextRef && !keyChanged) return;
+    this.voiceId = nextRef;
     if (keyChanged) {
       this.resetWorkerInstance();
     }
@@ -438,21 +705,33 @@ export class PhononNeuralTts {
     this.errorMsg = "";
   }
 
-  public async hasCachedModelOffline(): Promise<boolean> {
-    return true;
+  public async hasCachedModelOffline(voiceOrUri?: string): Promise<boolean> {
+    const opt = this.resolveVoiceOption(voiceOrUri);
+    if (!opt.remoteModelId) return true;
+    await this.refreshCachedModels();
+    return this.isVoiceCached(opt.uri);
   }
 
   /**
-   * Preloads the embedded Phonon Worker & 4.5M weights for `voiceOrUri` (or the current voice).
+   * Preloads the Phonon Worker & weights (embedded 4.5M EN or on-demand 40M ES/FR/DE) for `voiceOrUri`.
    */
-  public async preload(_onlyIfCached = false, voiceOrUri?: string): Promise<boolean> {
+  public async preload(onlyIfCached = false, voiceOrUri?: string): Promise<boolean> {
     if (voiceOrUri) {
       this.setVoice(voiceOrUri);
     }
     if (testStreamOverride !== undefined) {
+      const opt = this.resolveVoiceOption(voiceOrUri);
+      if (opt.remoteModelId) {
+        this.cachedRemoteModelIds.add(opt.remoteModelId);
+        this.emit();
+      }
       return testStreamOverride !== null;
     }
-    const wantKey = this.resolveVoiceOption(voiceOrUri).condition;
+    const chosen = this.resolveVoiceOption(voiceOrUri);
+    if (onlyIfCached && chosen.remoteModelId && !(await this.hasCachedModelOffline(chosen.uri))) {
+      return false;
+    }
+    const wantKey = this.modelLoadKey(chosen);
     if (this.instance && this.loadedKey === wantKey) return true;
     try {
       await this.ensureLoaded(voiceOrUri);
@@ -464,8 +743,8 @@ export class PhononNeuralTts {
 
   private async ensureLoaded(voiceOrUri?: string): Promise<RawPhononInstance> {
     const chosenVoice = this.resolveVoiceOption(voiceOrUri);
-    this.voiceId = chosenVoice.id;
-    const wantKey = chosenVoice.condition;
+    this.voiceId = chosenVoice.remoteModelId ? chosenVoice.uri : chosenVoice.id;
+    const wantKey = this.modelLoadKey(chosenVoice);
 
     if (this.instance && this.loadedKey === wantKey) return this.instance;
     if (
@@ -482,7 +761,7 @@ export class PhononNeuralTts {
 
     this.state = "loading";
     this.errorMsg = "";
-    this.progressPct = 10;
+    this.progressPct = chosenVoice.remoteModelId ? 1 : 10;
     this.emit();
 
     const gen = ++this.loadGeneration;
@@ -500,6 +779,9 @@ export class PhononNeuralTts {
       this.device = inst.device;
       this.state = "ready";
       this.progressPct = 100;
+      if (chosenVoice.remoteModelId) {
+        this.cachedRemoteModelIds.add(chosenVoice.remoteModelId);
+      }
       this.emit();
       return inst;
     } catch (err) {
@@ -518,6 +800,74 @@ export class PhononNeuralTts {
     const indexUrl = resolveEmbeddedUrl("./vendor/phonon-tts/index.js");
     const workerUrl = resolveEmbeddedUrl("./vendor/phonon-tts/worker.js");
     const simdWasmUrl = resolveEmbeddedUrl("./vendor/phonon-tts/wasm/phonon_tts_simd_bg.wasm");
+
+    const mod = await runtimeImport<RawPhononModule>(indexUrl);
+    if (!mod?.PhononTTS?.load) {
+      throw new Error("Invalid embedded phonon-tts module export");
+    }
+
+    const remoteSpec =
+      chosenVoice.remoteModelId && chosenVoice.locale && chosenVoice.locale !== "en"
+        ? PHONON_REMOTE_MODELS[chosenVoice.locale]
+        : null;
+
+    if (remoteSpec) {
+      const localeVoices = ANNOUNCER_REMOTE_PHONON_VOICES_BY_LOCALE[remoteSpec.locale];
+      const voicesMap: Record<string, string> = {};
+      for (const v of localeVoices) {
+        if (v.safetensorsUrl) {
+          voicesMap[v.id] = v.safetensorsUrl;
+        }
+      }
+      const expectedWeightsBytes = remoteSpec.expectedWeightsBytes;
+      const fileLoaded = new Map<string, { loaded: number; total: number }>();
+
+      return await mod.PhononTTS.load({
+        lang: remoteSpec.locale,
+        quant: "q8",
+        device: "auto",
+        threads: 1,
+        // Always persist on-demand 40M models in Cache API (`phonon-tts-v1`), including on
+        // SlapRF Portable (`127.0.0.1:8090`), so field laptops/tablets work 100% offline.
+        cache: true,
+        voices: [chosenVoice.id],
+        workerUrl,
+        wasmUrl: simdWasmUrl,
+        simdWasmUrl,
+        model: {
+          weights: { q8: remoteSpec.weightsUrl },
+          tokenizer: remoteSpec.tokenizerUrl,
+          config: remoteSpec.configUrl,
+          voices: voicesMap,
+          defaultVoice: chosenVoice.id,
+        },
+        onProgress: (prog) => {
+          const estTotal =
+            prog.total && prog.total > 0
+              ? prog.total
+              : prog.file === "weights"
+                ? expectedWeightsBytes
+                : Math.max(prog.loaded, 1);
+          fileLoaded.set(prog.file, { loaded: prog.loaded, total: estTotal });
+          let sumLoaded = 0;
+          let sumTotal = 0;
+          for (const item of fileLoaded.values()) {
+            sumLoaded += item.loaded;
+            sumTotal += item.total;
+          }
+          if (!fileLoaded.has("weights")) {
+            sumTotal += expectedWeightsBytes;
+          }
+          const pct =
+            sumTotal > 0 ? Math.max(1, Math.min(99, Math.round((sumLoaded / sumTotal) * 100))) : 1;
+          if (pct !== this.progressPct) {
+            this.progressPct = pct;
+            this.emit();
+          }
+        },
+      });
+    }
+
     const rawWeightsUrl = resolveEmbeddedUrl("./models/phonon-4.5m/model.q8.gguf");
     const rawTokenizerUrl = resolveEmbeddedUrl("./models/phonon-4.5m/tokenizer.json");
     const rawConfigUrl = resolveEmbeddedUrl("./models/phonon-4.5m/config.json");
@@ -530,11 +880,6 @@ export class PhononNeuralTts {
           resolveCachedModelBlobUrl(rawConfigUrl),
         ])
       : [rawWeightsUrl, rawTokenizerUrl, rawConfigUrl];
-
-    const mod = await runtimeImport<RawPhononModule>(indexUrl);
-    if (!mod?.PhononTTS?.load) {
-      throw new Error("Invalid embedded phonon-tts module export");
-    }
 
     const expectedWeightsBytes = 11_505_152;
     const fileLoaded = new Map<string, { loaded: number; total: number }>();
@@ -587,7 +932,8 @@ export class PhononNeuralTts {
     text: string,
     options?: { voice?: string; signal?: AbortSignal }
   ): Promise<PhononSpeechStream> {
-    const clean = prepareTextForPhonon(text);
+    const chosen = this.resolveVoiceOption(options?.voice);
+    const clean = prepareTextForPhonon(text, chosen.locale ?? "en");
     if (!clean) {
       return {
         sampleRate: 24000,
@@ -602,9 +948,11 @@ export class PhononNeuralTts {
       if (testStreamOverride === null) {
         throw new Error("Phonon TTS disabled in test override");
       }
-      const chosen = this.resolveVoiceOption(options?.voice);
+      if (chosen.remoteModelId) {
+        this.cachedRemoteModelIds.add(chosen.remoteModelId);
+      }
       return await testStreamOverride(clean, {
-        voice: chosen.id,
+        voice: chosen.remoteModelId ? chosen.uri : chosen.id,
         signal: options?.signal,
       });
     }
@@ -621,6 +969,7 @@ export class PhononNeuralTts {
     }
 
     return inst.stream(clean, {
+      ...(chosen.remoteModelId ? { voice: chosen.id } : {}),
       temperature: 0.3,
       signal: options?.signal,
     });
@@ -681,7 +1030,8 @@ export class PhononNeuralTts {
     queuedAt?: number,
     maxAgeMs = 8000
   ): Promise<void> {
-    const clean = prepareTextForPhonon(text);
+    const chosen = this.resolveVoiceOption(voiceUri);
+    const clean = prepareTextForPhonon(text, chosen.locale ?? "en");
     if (!clean) return;
     if (queuedAt !== undefined && Date.now() - queuedAt > maxAgeMs) {
       return;
@@ -692,10 +1042,9 @@ export class PhononNeuralTts {
     this.playbackAbort = abortCtrl;
     const signal = abortCtrl.signal;
 
-    const chosen = this.resolveVoiceOption(voiceUri);
     const clampedRate = Math.max(0.75, Math.min(1.75, Number.isFinite(rate) && rate > 0 ? rate : 1.0));
     const clampedVol = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1.0));
-    const cacheKey = `${chosen.id}|${clean}`;
+    const cacheKey = `${chosen.uri}|${clean}`;
 
     try {
       const bridge = getAndroidBridge();

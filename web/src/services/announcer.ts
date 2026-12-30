@@ -27,7 +27,11 @@ import { sharedLapRFLink } from "./laprf_hardware_link";
 import {
   ANNOUNCER_PHONON_VOICES,
   getPhononAnnouncerVoice,
+  getPhononLicenseTarget,
+  getPhononVoicesForLocale,
   isPhononAnnouncerVoiceURI,
+  isPhononVoiceForLocale,
+  isRemotePhononVoiceURI,
   PhononNeuralTts,
   PhononVoiceOption,
 } from "./phonon_tts";
@@ -425,10 +429,11 @@ export class Announcer {
         this.wakeAudio();
         warmCrossingBeepAudio();
       }
-      if (isPiperVoiceURI(this.prefs.voiceURI)) {
-        void this.piper.preloadVoice(this.activeVoiceURI()).catch(() => undefined);
-      } else if (isPhononAnnouncerVoiceURI(this.prefs.voiceURI)) {
-        void this.phonon.preload(false, this.prefs.voiceURI).catch(() => undefined);
+      const initURI = this.activeVoiceURI();
+      if (isPiperVoiceURI(initURI)) {
+        void this.piper.preloadVoice(initURI).catch(() => undefined);
+      } else if (isPhononAnnouncerVoiceURI(initURI)) {
+        void this.phonon.preload(false, initURI).catch(() => undefined);
       }
       this.resetIdleTimer();
     }
@@ -603,7 +608,7 @@ export class Announcer {
   }
 
   public phononVoices(): readonly PhononVoiceOption[] {
-    return ANNOUNCER_PHONON_VOICES;
+    return getPhononVoicesForLocale(getActiveLocale());
   }
 
   /**
@@ -715,8 +720,19 @@ export class Announcer {
     const locale = getActiveLocale();
     if (locale !== "en") {
       const savedLocaleVoice = (this.prefs.voiceByLocale?.[locale] || "").trim();
+      if (isPhononVoiceForLocale(savedLocaleVoice, locale)) {
+        const lic = getPhononLicenseTarget(savedLocaleVoice);
+        if (!lic || hasAcceptedVoiceLicense(lic)) {
+          return getPhononAnnouncerVoice(savedLocaleVoice).uri;
+        }
+      }
       if (getAndroidBridge()) {
-        if (!savedLocaleVoice || savedLocaleVoice === "system" || savedLocaleVoice === ANDROID_SYSTEM_VOICE_URI) {
+        if (
+          !savedLocaleVoice ||
+          savedLocaleVoice === "system" ||
+          savedLocaleVoice === ANDROID_SYSTEM_VOICE_URI ||
+          isPhononAnnouncerVoiceURI(savedLocaleVoice)
+        ) {
           return ANDROID_SYSTEM_VOICE_URI;
         }
         return savedLocaleVoice;
@@ -2359,57 +2375,72 @@ export class Announcer {
     }
 
     if (isPhonon && this.keepAwake) {
-      const ctx = this.keepAwake;
-      const token = ++this.utteranceToken;
-      this.neuralSpeaking = true;
-      const finishPhonon = () => {
-        if (this.utteranceToken !== token) return;
-        this.neuralSpeaking = false;
-        if (!this.prefs.enabled && this.queue.length === 0) {
-          this.sleepAudio();
-          return;
-        }
-        this.holdUntil = Math.max(this.holdUntil, Date.now() + BETWEEN_CALLOUTS_MS);
-        this.pump();
-      };
-
-      void (async () => {
-        const hasNativePcm = typeof getAndroidBridge()?.playPcm16Base64 === "function";
-        if (ctx.state !== "running" && !hasNativePcm) {
-          await ctx.resume().catch(() => undefined);
-        }
-        if (this.utteranceToken !== token) return;
-        if (ctx.state !== "running" && !hasNativePcm) {
+      const isRemotePhonon = isRemotePhononVoiceURI(activeURI);
+      const phononReady = !isRemotePhonon || this.phonon.isVoiceLoaded(activeURI);
+      const phononCached = !isRemotePhonon || this.phonon.isVoiceCached(activeURI);
+      if (isRemotePhonon && !phononReady) {
+        void this.phonon.preload(false, activeURI).catch(() => undefined);
+      }
+      const liveLapWhileUncached =
+        isRemotePhonon &&
+        next.slotIndex !== undefined &&
+        !phononReady &&
+        !phononCached &&
+        ("speechSynthesis" in window || Boolean(getAndroidBridge())) &&
+        this.voices().length > 0;
+      if (!liveLapWhileUncached) {
+        const ctx = this.keepAwake;
+        const token = ++this.utteranceToken;
+        this.neuralSpeaking = true;
+        const finishPhonon = () => {
+          if (this.utteranceToken !== token) return;
           this.neuralSpeaking = false;
-          if (Boolean(getAndroidBridge())) {
-            this.speakBrowserUtterance(next.text, next);
+          if (!this.prefs.enabled && this.queue.length === 0) {
+            this.sleepAudio();
             return;
           }
-          this.blockedByAutoplay = true;
-          this.lastUnspokenEntry = next;
-          this.bindGestureAudioUnlock();
-          return;
-        }
-        await this.phonon.speakOnContext(
-          next.text,
-          activeURI,
-          this.prefs.rate,
-          this.prefs.volume,
-          ctx,
-          next.queuedAt,
-          maxAgeMs
-        );
-        finishPhonon();
-      })().catch(() => {
-        if (this.utteranceToken !== token) return;
-        this.neuralSpeaking = false;
-        if (Date.now() - next!.queuedAt <= maxAgeMs) {
-          this.speakBrowserUtterance(next!.text, next!);
-        } else {
+          this.holdUntil = Math.max(this.holdUntil, Date.now() + BETWEEN_CALLOUTS_MS);
           this.pump();
-        }
-      });
-      return;
+        };
+
+        void (async () => {
+          const hasNativePcm = typeof getAndroidBridge()?.playPcm16Base64 === "function";
+          if (ctx.state !== "running" && !hasNativePcm) {
+            await ctx.resume().catch(() => undefined);
+          }
+          if (this.utteranceToken !== token) return;
+          if (ctx.state !== "running" && !hasNativePcm) {
+            this.neuralSpeaking = false;
+            if (Boolean(getAndroidBridge())) {
+              this.speakBrowserUtterance(next.text, next);
+              return;
+            }
+            this.blockedByAutoplay = true;
+            this.lastUnspokenEntry = next;
+            this.bindGestureAudioUnlock();
+            return;
+          }
+          await this.phonon.speakOnContext(
+            next.text,
+            activeURI,
+            this.prefs.rate,
+            this.prefs.volume,
+            ctx,
+            next.queuedAt,
+            maxAgeMs
+          );
+          finishPhonon();
+        })().catch(() => {
+          if (this.utteranceToken !== token) return;
+          this.neuralSpeaking = false;
+          if (Date.now() - next!.queuedAt <= maxAgeMs) {
+            this.speakBrowserUtterance(next!.text, next!);
+          } else {
+            this.pump();
+          }
+        });
+        return;
+      }
     }
 
     if (isPiper && this.keepAwake) {

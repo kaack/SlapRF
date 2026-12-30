@@ -1,10 +1,11 @@
 import { esc } from "../core/format";
-import { PiperVoiceDescriptor } from "../services/piper_tts";
 import {
   acceptVoiceLicense,
   fetchVoiceLicenseDocument,
   getCachedVoiceLicenseDocument,
   hasAcceptedVoiceLicense,
+  LicensedVoiceTarget,
+  parseVoiceLicenseMarkdown,
   VoiceCreatorLink,
   VoiceLicenseDocument,
 } from "../services/voice_license";
@@ -44,7 +45,7 @@ function renderLinkIcon(kind: VoiceCreatorLink["kind"]): string {
 }
 
 function renderDocumentBodyHtml(
-  desc: PiperVoiceDescriptor,
+  desc: LicensedVoiceTarget,
   doc: VoiceLicenseDocument,
   readOnly: boolean
 ): string {
@@ -89,7 +90,9 @@ function renderDocumentBodyHtml(
             <strong class="voice-license-creator-name">${esc(
               doc.creator || doc.voiceLabel
             )}</strong>
-            <span class="voice-license-creator-badge">Creator Voice</span>
+            <span class="voice-license-creator-badge">${esc(
+              doc.creatorBadge || "Creator Voice"
+            )}</span>
           </div>
           ${
             doc.creatorBio
@@ -109,7 +112,8 @@ function renderDocumentBodyHtml(
   const licUrl =
     doc.licenseSourceUrl ||
     desc.licenseUrl ||
-    desc.modelPath.replace(/\.onnx$/i, ".license.md");
+    desc.modelPath.replace(/\.(?:onnx|gguf)$/i, ".license.md");
+  const modelExtLabel = /\.gguf$/i.test(desc.modelPath) ? "Model (.gguf) ↗" : "Model (.onnx) ↗";
 
   const provenanceHtml = `
     <div class="voice-license-provenance" data-vl-provenance>
@@ -136,7 +140,7 @@ function renderDocumentBodyHtml(
           target="_blank"
           rel="noopener noreferrer"
           data-vl-direct-download
-        >Model (.onnx) ↗</a>
+        >${esc(modelExtLabel)}</a>
       </div>
     </div>`;
 
@@ -162,10 +166,12 @@ function renderDocumentBodyHtml(
 
   const acceptedAlready = hasAcceptedVoiceLicense(desc);
 
+  const leadHtml = doc.lead ? `<p class="voice-license-lead">${esc(doc.lead)}</p>` : "";
+
   return `
     ${creatorCardHtml}
     ${provenanceHtml}
-    <p class="voice-license-lead">${esc(doc.lead)}</p>
+    ${leadHtml}
     <div class="voice-license-scroll" tabindex="0" role="region" aria-label="Voice License Agreement Terms">
       ${sectionsHtml}
     </div>
@@ -180,7 +186,7 @@ function renderDocumentBodyHtml(
 }
 
 export function openVoiceLicenseModal(
-  desc: PiperVoiceDescriptor,
+  desc: LicensedVoiceTarget,
   opts: VoiceLicenseModalOptions = {}
 ): void {
   if (activeVoiceModalCleanup) {
@@ -194,6 +200,17 @@ export function openVoiceLicenseModal(
       : "I Agree & Download";
 
   let loadedDoc: VoiceLicenseDocument | null = getCachedVoiceLicenseDocument(desc.voiceId);
+  if (!loadedDoc && desc.fallbackLicenseMarkdown && desc.fallbackLicenseMarkdown.trim().length > 20) {
+    try {
+      loadedDoc = parseVoiceLicenseMarkdown(
+        desc.fallbackLicenseMarkdown,
+        desc.name,
+        desc.licenseUrl
+      );
+    } catch {
+      loadedDoc = null;
+    }
+  }
 
   const backdrop = document.createElement("div");
   backdrop.className = "voice-license-backdrop";
@@ -216,7 +233,7 @@ export function openVoiceLicenseModal(
         </button>
       </div>
 
-      <div class="voice-license-body" data-vl-body>
+      <div class="voice-license-body" data-vl-body data-no-i18n>
         ${
           loadedDoc
             ? renderDocumentBodyHtml(desc, loadedDoc, Boolean(opts.readOnly))
