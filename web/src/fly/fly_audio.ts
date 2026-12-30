@@ -502,13 +502,13 @@ export class FlyPocketAudio {
     this.liveUtterances.clear();
   }
 
-  public previewVoice(_sampleCallsign = "OneEye"): void {
+  public previewVoice(_sampleCallsign = "OneEye"): Promise<void> {
     this.gestureUnlocked = true;
     this.warmAudio();
     if (this.mode !== "voice") {
       this.setMode("voice");
     }
-    this.speak(this.formatSpokenLapTime(1428), true);
+    return this.speak(this.formatSpokenLapTime(1428), true);
   }
 
   private readStoredMode(fallback: FlyLapAudioMode): FlyLapAudioMode {

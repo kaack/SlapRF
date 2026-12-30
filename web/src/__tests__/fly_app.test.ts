@@ -1436,8 +1436,8 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         lapBuzzCount++;
       });
       pocketAudio.setVoiceURI("phonon:Sterling");
-      pocketAudio.previewVoice();
-      await flushMicrotasks();
+      await pocketAudio.previewVoice();
+      expect(phononCalls.map((c) => c.text)).toEqual(["fourteen", "twenty eight"]);
       phononCalls = [];
 
       const basePracFrame = {
@@ -1493,7 +1493,11 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         crossingCounter: 4,
         isNewPb: true,
       });
-      await new Promise((r) => setTimeout(r, 45));
+      const speakDeadline = Date.now() + 800;
+      while (phononCalls.length < 2 && Date.now() < speakDeadline) {
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      await flushMicrotasks();
       expect(phononCalls.map((c) => c.text)).toEqual(["twelve", "forty three"]);
       expect(lapBuzzCount).toBe(0);
 
@@ -2344,14 +2348,16 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       phononCalls.length = 0;
       for (const pick of ["phonon:Russell", "phonon:Marlowe"]) {
         pocketAudio.setVoiceURI(pick);
-        pocketAudio.previewVoice("OneEye");
-        await flushMicrotasks();
-        await flushMicrotasks();
-        await flushMicrotasks();
+        await pocketAudio.previewVoice("OneEye");
       }
-      expect(phononCalls.map((c) => c.voice)).toEqual(["Russell", "Marlowe"]);
+      expect(phononCalls.map((c) => c.voice)).toEqual([
+        "Russell",
+        "Russell",
+        "Marlowe",
+        "Marlowe",
+      ]);
       pocketAudio.setVoiceURI("piper:en_US-slaprf_orus-medium");
-      await new Promise((r) => setTimeout(r, 35));
+      await flushMicrotasks();
 
       // 3) Priority Notification Modal:
       //    - No SVG icon in `.fly-notice-modal-head`
