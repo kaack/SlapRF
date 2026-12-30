@@ -718,55 +718,6 @@
       ]
     },
     {
-      "id": "mobile-link-practice-pilot",
-      "title": "Mobile Link: Setup & Practice Pilot",
-      "category": "slaprf-link",
-      "categoryLabel": "SlapRF Link",
-      "tryHash": "#/practice",
-      "tryLabel": "Open Practice",
-      "summary": "Enable Mobile Link in Settings as the session host, display the local Wi-Fi QR code from Pilot Link, then follow an arriving pilot on their phone signing in with an ELRS binding phrase, claiming a non-overlapping Raceband channel, syncing VTX, hearing live spoken lap callouts, cleaning up laps, and receiving director alerts.",
-      "youtubeVideoId": "",
-      "durationSec": 201,
-      "durationLabel": "3:21",
-      "steps": [
-        {
-          "id": "enable-mobile-link-and-show-qr",
-          "startSec": 10,
-          "badge": "STEP 1 · ENABLE MOBILE LINK & SHOW QR",
-          "caption": "Turn on Mobile Link in Settings, start a Practice session, and open the Mobile Link QR code in Pilot Link",
-          "narration": "Turn on Mobile Link in Settings, start an active Practice session, and display the Mobile Link QR code from the Pilot Link page."
-        },
-        {
-          "id": "sign-in-from-a-phone",
-          "startSec": 46,
-          "badge": "STEP 2 · SIGN IN FROM A PHONE",
-          "caption": "Follow an arriving pilot entering their ELRS binding phrase, creating a pilot profile, and joining practice",
-          "narration": "Follow an arriving pilot on their phone entering their ELRS binding phrase, creating a pilot profile, and joining the active practice."
-        },
-        {
-          "id": "channel-switcher-and-sync-vtx",
-          "startSec": 79,
-          "badge": "STEP 3 · CHANNEL SWITCHER & SYNC VTX",
-          "caption": "Open the band-aware channel switcher, claim an open non-overlapping Raceband channel, and sync VTX",
-          "narration": "Open the channel switcher to inspect open frequencies across bands, claim Raceband 5, and push it to the quad with Sync VTX."
-        },
-        {
-          "id": "live-laps-sparkline-and-cleanup",
-          "startSec": 118,
-          "badge": "STEP 4 · LIVE LAPS, SPARKLINE & LAP CLEANUP",
-          "caption": "Toggle the neural voice announcer, fly live spoken laps, inspect the pace sparkline and stats, and scratch or delete an outlier lap",
-          "narration": "Toggle the lap announcer, fly live laps with spoken times and a pilot-colored pace sparkline, then scratch and delete an outlier lap in Laps."
-        },
-        {
-          "id": "director-alerts-and-sign-out",
-          "startSec": 168,
-          "badge": "STEP 5 · DIRECTOR ALERTS & SIGN OUT",
-          "caption": "Send Buzz and Message alerts from the host's Pilot Link page, acknowledge on the phone, and sign out from Profile",
-          "narration": "Switch to the host's Pilot Link page to send a Buzz and Message alert to the pilot's phone, acknowledge the message, and sign out from Profile."
-        }
-      ]
-    },
-    {
       "id": "slaprf-link-practice-director",
       "title": "SlapRF Link: Practice Director & Live Signals",
       "category": "slaprf-link",
