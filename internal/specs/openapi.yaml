@@ -8657,6 +8657,35 @@ paths:
           required: true
           schema:
             type: string
+        - name: tailSec
+          in: query
+          required: false
+          description: Optional trailing window duration in seconds (for example 960 for live 15-minute Signals backfill).
+          schema:
+            type: integer
+            minimum: 1
+        - name: minUs
+          in: query
+          required: false
+          description: Optional inclusive lower timestamp bound in microseconds.
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxUs
+          in: query
+          required: false
+          description: Optional inclusive upper timestamp bound in microseconds.
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxFrames
+          in: query
+          required: false
+          description: Optional frame cap (defaults to 180000, maximum 360000).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 360000
       responses:
         "200":
           description: Encoded telemetry batches for historical Signals replay

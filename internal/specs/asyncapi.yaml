@@ -49,6 +49,8 @@ channels:
         $ref: "#/components/messages/MLStatusUpdatedEventMessage"
       benchmarkUpdatedEvent:
         $ref: "#/components/messages/BenchmarkUpdatedEventMessage"
+      radioLinkUpdatedEvent:
+        $ref: "#/components/messages/RadioLinkUpdatedEventMessage"
       uiCommandEvent:
         $ref: "#/components/messages/UICommandEventMessage"
       stateSyncEvent:
@@ -119,6 +121,7 @@ operations:
       - $ref: "#/channels/liveStream/messages/practiceUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/mlStatusUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/benchmarkUpdatedEvent"
+      - $ref: "#/channels/liveStream/messages/radioLinkUpdatedEvent"
       - $ref: "#/channels/liveStream/messages/uiCommandEvent"
       - $ref: "#/channels/liveStream/messages/stateSyncEvent"
       - $ref: "#/channels/liveStream/messages/uiRpcRequestEvent"
@@ -290,6 +293,14 @@ components:
       contentType: application/json
       payload:
         $ref: "#/components/schemas/BenchmarkEnvelope"
+
+    RadioLinkUpdatedEventMessage:
+      name: radio_link
+      title: SlapRF Link Connected Radios, Mobile Link Devices, & Director Roles Updated (JSON Text Frame)
+      summary: Emitted when Radio Link or Mobile Link toggles change, when a pilot handset or phone connects/disconnects, changes pages, or arms/disarms, or when an admin alert/notice is queued or acknowledged.
+      contentType: application/json
+      payload:
+        $ref: "#/components/schemas/RadioLinkEnvelope"
 
     UICommandEventMessage:
       name: ui_command
@@ -590,6 +601,17 @@ components:
         type:
           type: string
           const: benchmark
+        payload:
+          type: object
+          additionalProperties: true
+
+    RadioLinkEnvelope:
+      type: object
+      required: [type, payload]
+      properties:
+        type:
+          type: string
+          const: radio_link
         payload:
           type: object
           additionalProperties: true
