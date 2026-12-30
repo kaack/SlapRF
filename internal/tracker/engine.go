@@ -1145,12 +1145,10 @@ func (e *Engine) IngestTelemetryFrame(frame domain.TimerTelemetryFrame) {
 	var practiceSnap domain.PracticeManagerState
 	if !e.isLiveRaceHeatActiveLocked() && e.practiceState.ActiveSessionID != "" &&
 		(len(accepted) > 0 || len(completedLaps) > 0 || len(filtered) > 0) {
-		e.syncActivePracticeRecordsLocked()
-		// Emit full PracticeManagerState on completed laps so session directory / workspace summaries stay live
-		if len(completedLaps) > 0 {
-			practiceChanged = true
-			practiceSnap = clonePracticeManagerState(e.practiceState)
-		}
+		// Incrementally keep the active PracticeSession records up to date in memory; clients
+		// already receive lightweight O(1) `"crossing"`, `"filtered"`, and `"lap"` (+ `summaries`)
+		// stream deltas, so we avoid serializing a multi-megabyte full `"practice"` snapshot on every lap.
+		e.appendActivePracticeLiveEventsLocked(accepted, filtered, completedLaps)
 	}
 	var packSplitChanged bool
 	if packSplit, quietTick := e.recordPracticeTraceAndPackLoopLocked(*gate, frame, rawRSSI); packSplit || quietTick {

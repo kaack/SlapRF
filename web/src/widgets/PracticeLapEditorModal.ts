@@ -657,5 +657,15 @@ export function openPracticeLapEditorModal(
 
   if (!rootStore.hasSessionTrace(sessionId) || needsFreshTrace) {
     void rootApi.ensurePracticeSessionTrace(sessionId, needsFreshTrace).catch(() => undefined);
+  } else if (
+    initBounds.minUs > 0 &&
+    !rootStore.sessionTraceCoversRange(sessionId, initBounds.minUs, initBounds.maxUs)
+  ) {
+    void rootApi
+      .ensurePracticeSessionTrace(sessionId, true, {
+        minUs: initBounds.minUs,
+        maxUs: initBounds.maxUs,
+      })
+      .catch(() => undefined);
   }
 }

@@ -754,6 +754,55 @@ func (e *Engine) syncActivePracticeRecordsLocked() {
 	sess.Summaries = e.computePracticeSessionSummariesLocked(sess)
 }
 
+// appendActivePracticeLiveEventsLocked incrementally updates the active `PracticeSession` during
+// high-rate telemetry ingestion without re-cloning thousands of historical laps or recomputing
+// session summaries twice on every single gate crossing.
+func (e *Engine) appendActivePracticeLiveEventsLocked(
+	accepted []domain.GateCrossingEvent,
+	filtered []domain.FilteredDetection,
+	completedLaps []domain.LapRecord,
+) {
+	e.ensurePracticeStateInitializedLocked()
+	if e.isLiveRaceHeatActiveLocked() || e.practiceState.ActiveSessionID == "" {
+		return
+	}
+	sess := e.findPracticeSessionLocked(e.practiceState.ActiveSessionID)
+	if sess == nil {
+		return
+	}
+	if !sess.TrackInitialized || len(sess.TrackSnapshot) != len(e.gates) {
+		sess.TrackInitialized = true
+		sess.TrackSnapshot = e.snapshotOrderedGatesLocked()
+	}
+	for _, ev := range accepted {
+		sess.Crossings = append(sess.Crossings, ev)
+	}
+	if len(sess.Crossings) > maxStoredCrossings {
+		sess.Crossings = append([]domain.GateCrossingEvent(nil), sess.Crossings[len(sess.Crossings)-maxStoredCrossings:]...)
+	}
+	for _, f := range filtered {
+		if f.Reason == domain.FilterSpike {
+			dst := sess.Crossings[:0]
+			for _, c := range sess.Crossings {
+				if c.GateID == f.GateID && c.SlotIndex == f.SlotIndex && c.TimestampUs == f.TimestampUs {
+					continue
+				}
+				dst = append(dst, c)
+			}
+			sess.Crossings = dst
+		}
+		sess.Filtered = append(sess.Filtered, f)
+	}
+	if len(sess.Filtered) > maxStoredFiltered {
+		sess.Filtered = append([]domain.FilteredDetection(nil), sess.Filtered[len(sess.Filtered)-maxStoredFiltered:]...)
+	}
+	if len(completedLaps) > 0 {
+		sess.Laps = cloneLaps(e.laps)
+		sess.Summaries = e.computePracticeSessionSummariesLocked(sess)
+	}
+	sess.UpdatedAt = nowISO()
+}
+
 // syncActivePracticePilotsFromEngineLocked mirrors direct `e.pilots` RF slot changes (e.g. from
 // UpdatePilotSlot or ApplyLapRFSetup when no race heat is running) into the active PracticeSession.
 func (e *Engine) syncActivePracticePilotsFromEngineLocked() {

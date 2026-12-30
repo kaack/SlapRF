@@ -1092,6 +1092,143 @@ func TestRadioAndMobileLinkCoexistencePreservesRadioClaimFilter(t *testing.T) {
 	}
 }
 
+type signalsPerfTestSub struct {
+	lapEvents       int
+	practiceEvents  int
+	radioLinkEvents int
+}
+
+func (s *signalsPerfTestSub) OnTelemetryFrame(domain.TimerTelemetryFrame)                     {}
+func (s *signalsPerfTestSub) OnGateCrossing(domain.GateCrossingEvent)                         {}
+func (s *signalsPerfTestSub) OnDetectionFiltered(domain.FilteredDetection)                    {}
+func (s *signalsPerfTestSub) OnLapCompleted(domain.LapRecord, []domain.PilotTrackSummary)     { s.lapEvents++ }
+func (s *signalsPerfTestSub) OnConfigUpdated([]domain.PilotSlot, []domain.TrackGate)          {}
+func (s *signalsPerfTestSub) OnRaceUpdated(domain.RaceTournamentState, domain.EventManagerState, *domain.RaceAnnouncement) {
+}
+func (s *signalsPerfTestSub) OnPracticeUpdated(domain.PracticeManagerState) { s.practiceEvents++ }
+func (s *signalsPerfTestSub) OnRadioLinkUpdated(domain.RadioLinkSnapshot, string) {
+	s.radioLinkEvents++
+}
+
+func TestPracticeLapDeltaAvoidsFullPracticeBroadcastTraceTailQueryAndLinkSlotIsolation(t *testing.T) {
+	simEng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(simEng)
+	sim.SetRunning(true)
+	srv := api.NewServer(simEng, sim, laprf.NewServer(simEng), simEng)
+	h := srv.Handler()
+
+	en := true
+	const sharedUID = "44F381E29B0D"
+	_ = simEng.UpdateRadioLinkConfig(tracker.RadioLinkConfigPatch{
+		Enabled:       &en,
+		MobileEnabled: &en,
+	})
+	pilots, _, _, _, _ := simEng.StateSnapshot()
+	p0 := pilots[0]
+	p0.Callsign = "FAERRY"
+	p0.Enabled = true
+	p0.Band = domain.BandRaceband
+	p0.Channel = 1
+	p0.FrequencyMHz = 5658
+	p0.EnterThreshold = -55
+	p0.ExitThreshold = -65
+	p0.ELRSRadioUID = sharedUID
+	if err := simEng.UpdatePilotSlot(p0); err != nil {
+		t.Fatalf("UpdatePilotSlot: %v", err)
+	}
+
+	sub := &signalsPerfTestSub{}
+	simEng.Subscribe(sub)
+
+	// 1. Coexisting physical radio on "Not me" (slotIndex=0) + signed-in Mobile Link (slotIndex=1)
+	//    must NOT ping-pong `OnRadioLinkUpdated` on steady-state polls!
+	simEng.RecordRadioHandsetPollHost(sharedUID, 0, 0x1A, "Switch Pilot", "192.168.1.50", "", false, false)
+	simEng.RecordRadioCompanionPoll(sharedUID, 1, 0x12, "Practice Pilot", "192.168.1.60", true)
+	afterInitial := sub.radioLinkEvents
+	for i := 0; i < 5; i++ {
+		simEng.RecordRadioHandsetPollHost(sharedUID, 0, 0x1A, "Switch Pilot", "192.168.1.50", "", false, false)
+		simEng.RecordRadioCompanionPoll(sharedUID, 1, 0x12, "Practice Pilot", "192.168.1.60", true)
+	}
+	if sub.radioLinkEvents != afterInitial {
+		t.Fatalf("coexisting radio (slot=0) and mobile (slot=1) steady-state polls ping-ponged OnRadioLinkUpdated: got %d extra broadcasts, want 0",
+			sub.radioLinkEvents-afterInitial)
+	}
+
+	// 2. Simulate a full course lap across all assigned gates in Practice:
+	//    `OnLapCompleted` MUST fire (`lapEvents == 1`) with active session Laps & Summaries updated,
+	//    while `OnPracticeUpdated` (`practiceEvents`) MUST remain 0 (no multi-MB full-session broadcast per lap!).
+	_, gates, _, _, _ := simEng.StateSnapshot()
+	if len(gates) == 0 || gates[0].AssignedTimerID == 0 {
+		t.Fatalf("expected default course gates with assigned timers, got %+v", gates)
+	}
+	sub.lapEvents = 0
+	sub.practiceEvents = 0
+	var seq uint32
+	feedPass := func(timerID uint8, baseTsUs uint64) {
+		var rssi [domain.MaxPilotPoolSize]float32
+		for k := range rssi {
+			rssi[k] = -90
+		}
+		for step := 0; step < 30; step++ {
+			seq++
+			ts := baseTsUs + uint64(step)*20_000
+			v := float32(-90)
+			if step >= 8 && step <= 18 {
+				v = -30
+			}
+			rssi[0] = v
+			simEng.IngestTelemetryFrame(domain.TimerTelemetryFrame{
+				TimerID:       timerID,
+				SeqNum:        seq,
+				TimestampUs:   ts,
+				RSSI:          rssi,
+				NoiseFloorDbm: -91,
+			})
+		}
+	}
+	curTs := uint64(10_000_000)
+	for _, g := range gates {
+		feedPass(g.AssignedTimerID, curTs)
+		curTs += 3_500_000
+	}
+	feedPass(gates[0].AssignedTimerID, curTs)
+	if sub.lapEvents != 1 {
+		t.Fatalf("expected 1 OnLapCompleted delta event, got %d", sub.lapEvents)
+	}
+	if sub.practiceEvents != 0 {
+		t.Fatalf("expected 0 redundant OnPracticeUpdated broadcasts on routine lap completion, got %d", sub.practiceEvents)
+	}
+	ps := simEng.PracticeSnapshot()
+	var activeLaps int
+	for _, sess := range ps.Sessions {
+		if sess.SessionID == ps.ActiveSessionID {
+			activeLaps = len(sess.Laps)
+		}
+	}
+	if activeLaps == 0 {
+		t.Fatalf("expected active PracticeSession to retain recorded lap incrementally")
+	}
+
+	// 3. Verify `GET /v1/practice/sessions/{id}/trace?tailSec=5&maxFrames=500` honors window & frame cap.
+	reqTrace := httptest.NewRequest(
+		http.MethodGet,
+		"/v1/practice/sessions/"+ps.ActiveSessionID+"/trace?tailSec=5&maxFrames=500",
+		nil,
+	)
+	recTrace := httptest.NewRecorder()
+	h.ServeHTTP(recTrace, reqTrace)
+	if recTrace.Code != http.StatusOK {
+		t.Fatalf("GET /trace?tailSec=5&maxFrames=500 failed: status=%d body=%s", recTrace.Code, recTrace.Body.String())
+	}
+	var traceResp api.SessionTraceResponse
+	if err := json.Unmarshal(recTrace.Body.Bytes(), &traceResp); err != nil {
+		t.Fatalf("decode SessionTraceResponse: %v", err)
+	}
+	if traceResp.SampleCount <= 0 || traceResp.SampleCount > 500 {
+		t.Fatalf("expected windowed trace sampleCount in 1..500, got %d", traceResp.SampleCount)
+	}
+}
+
 func itoaTest(v int) string {
 	if v == 0 {
 		return "0"

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"slaprf/internal/domain"
@@ -33,7 +34,27 @@ func (s *Server) handleGetPracticeSessionTrace(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	frames, err := eng.SessionTraceFrames(targetID)
+	q := r.URL.Query()
+	traceOpts := tracker.TraceQueryOptions{
+		MaxFrames: tracker.DefaultMaxReplayTraceFrames,
+	}
+	if v, err := strconv.ParseUint(strings.TrimSpace(q.Get("minUs")), 10, 64); err == nil && v > 0 {
+		traceOpts.MinTsUs = v
+	}
+	if v, err := strconv.ParseUint(strings.TrimSpace(q.Get("maxUs")), 10, 64); err == nil && v > 0 {
+		traceOpts.MaxTsUs = v
+	}
+	if v, err := strconv.ParseInt(strings.TrimSpace(q.Get("tailSec")), 10, 64); err == nil && v > 0 {
+		traceOpts.TailDurationUs = uint64(v) * 1_000_000
+	}
+	if v, err := strconv.Atoi(strings.TrimSpace(q.Get("maxFrames"))); err == nil && v > 0 {
+		if v > 360_000 {
+			v = 360_000
+		}
+		traceOpts.MaxFrames = v
+	}
+
+	frames, err := eng.SessionTraceFramesWindow(targetID, traceOpts)
 	if err != nil {
 		writeEngineError(w, err)
 		return

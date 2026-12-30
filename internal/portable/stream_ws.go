@@ -296,9 +296,6 @@ func (f *engineStreamForwarder) OnRadioLinkUpdated(snap domain.RadioLinkSnapshot
 		f.hub.mcpEvents.PublishEngineEvent(f.isSimEngine, "radio_link", summary, snap)
 	}
 	f.sendJSON("radio_link", snap)
-	if f.isAllowed() {
-		f.hub.broadcastStateSync("RADIO_LINK", "/v1/radio-link/sessions")
-	}
 }
 
 type streamHub struct {

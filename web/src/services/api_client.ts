@@ -1,4 +1,5 @@
 import { AppStore } from "../state/store";
+import { RadioLinkSnapshot } from "../types/radio_link";
 import {
   BenchmarkSnapshot,
   BracketEditPayload,
@@ -1221,49 +1222,92 @@ export class ApiClient {
   }
 
   private readonly pendingTraceFetches = new Map<string, Promise<void>>();
+  private readonly failedTraceFetchAtMs = new Map<string, number>();
 
   /** Loads and caches a PracticeSession's `.rfbin` trace for interactive Signals / Review replay. */
-  public async ensurePracticeSessionTrace(sessionId: string, force = false): Promise<void> {
+  public async ensurePracticeSessionTrace(
+    sessionId: string,
+    force = false,
+    opts?: { tailSec?: number; minUs?: number; maxUs?: number }
+  ): Promise<void> {
     const clean = (sessionId || "").trim();
     if (!clean) return;
-    const inflight = this.pendingTraceFetches.get(clean);
+    const isSubWindow = Boolean(opts && (opts.minUs !== undefined || opts.maxUs !== undefined));
+    const fetchKey = isSubWindow
+      ? `${clean}:${Math.round(opts?.minUs ?? 0)}:${Math.round(opts?.maxUs ?? 0)}`
+      : clean;
+    if (!isSubWindow && !force) {
+      const lastFail = this.failedTraceFetchAtMs.get(clean) ?? 0;
+      const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (lastFail > 0 && nowMs - lastFail < 10_000) {
+        return;
+      }
+    }
+    const inflight = this.pendingTraceFetches.get(fetchKey);
     if (inflight) {
       await inflight;
-      if (!force) return;
+      if (isSubWindow || !force) return;
       const sess = this.store.practiceSessions.find((s) => s.sessionId === clean);
       if (!this.store.sessionTraceNeedsRefresh(sess)) {
         return;
       }
-    } else if (!force && this.store.hasSessionTrace(clean)) {
+    } else if (!isSubWindow && !force && this.store.hasSessionTrace(clean)) {
       return;
     }
 
+    const params: string[] = [];
+    if (opts?.minUs !== undefined && opts.minUs > 0) {
+      params.push(`minUs=${Math.round(opts.minUs)}`);
+    }
+    if (opts?.maxUs !== undefined && opts.maxUs > 0) {
+      params.push(`maxUs=${Math.round(opts.maxUs)}`);
+    }
+    if (opts?.tailSec !== undefined && opts.tailSec > 0) {
+      params.push(`tailSec=${Math.round(opts.tailSec)}`);
+    }
+    const qs = params.length > 0 ? `?${params.join("&")}` : "";
+
     const run = (async () => {
-      const resp = await this.transport.request<SessionTraceResponse>(
-        "GET",
-        `/v1/practice/sessions/${encodeURIComponent(clean)}/trace`
-      );
-      const frames: TimerTelemetryFrame[] = [];
-      for (const b64 of resp?.batchesB64 ?? []) {
-        if (!b64) continue;
-        const binStr = window.atob(b64);
-        const bytes = new Uint8Array(binStr.length);
-        for (let i = 0; i < binStr.length; i++) {
-          bytes[i] = binStr.charCodeAt(i);
+      try {
+        const resp = await this.transport.request<SessionTraceResponse>(
+          "GET",
+          `/v1/practice/sessions/${encodeURIComponent(clean)}/trace${qs}`
+        );
+        const frames: TimerTelemetryFrame[] = [];
+        for (const b64 of resp?.batchesB64 ?? []) {
+          if (!b64) continue;
+          const binStr = window.atob(b64);
+          const bytes = new Uint8Array(binStr.length);
+          for (let i = 0; i < binStr.length; i++) {
+            bytes[i] = binStr.charCodeAt(i);
+          }
+          const batch = decodeTelemetryBatch(bytes);
+          for (let i = 0; i < batch.length; i++) {
+            frames.push(batch[i]);
+          }
         }
-        const batch = decodeTelemetryBatch(bytes);
-        for (let i = 0; i < batch.length; i++) {
-          frames.push(batch[i]);
+        this.failedTraceFetchAtMs.delete(clean);
+        if (isSubWindow && this.store.hasSessionTrace(clean)) {
+          this.store.mergeSessionTrace(clean, frames);
+        } else {
+          this.store.setSessionTrace(clean, frames);
         }
+      } catch (err) {
+        if (!isSubWindow) {
+          this.failedTraceFetchAtMs.set(
+            clean,
+            typeof performance !== "undefined" ? performance.now() : Date.now()
+          );
+        }
+        throw err;
       }
-      this.store.setSessionTrace(clean, frames);
     })();
-    this.pendingTraceFetches.set(clean, run);
+    this.pendingTraceFetches.set(fetchKey, run);
     try {
       await run;
     } finally {
-      if (this.pendingTraceFetches.get(clean) === run) {
-        this.pendingTraceFetches.delete(clean);
+      if (this.pendingTraceFetches.get(fetchKey) === run) {
+        this.pendingTraceFetches.delete(fetchKey);
       }
     }
   }
@@ -2722,6 +2766,13 @@ export class ApiClient {
           const b = msg.payload as BenchmarkSnapshot;
           if (b) {
             this.store.ingestBenchmark(b);
+          }
+          break;
+        }
+        case "radio_link": {
+          const rl = msg.payload as Partial<RadioLinkSnapshot>;
+          if (rl) {
+            this.store.setRadioLink(rl);
           }
           break;
         }

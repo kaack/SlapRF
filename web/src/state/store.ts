@@ -511,6 +511,7 @@ export class AppStore {
     string,
     {
       byGate: Map<number, TimerTelemetryFrame[]>;
+      minTsUs: number;
       maxTsUs: number;
       sampleCount: number;
       fetchedEventMaxUs: number;
@@ -802,6 +803,18 @@ export class AppStore {
     return this.sessionTraces.get(sessionId)?.maxTsUs ?? 0;
   }
 
+  public sessionTraceMinTsUs(sessionId: string): number {
+    return this.sessionTraces.get(sessionId)?.minTsUs ?? 0;
+  }
+
+  public sessionTraceCoversRange(sessionId: string, minUs: number, maxUs: number): boolean {
+    const cached = this.sessionTraces.get(sessionId);
+    if (!cached || cached.sampleCount <= 0 || cached.minTsUs <= 0) {
+      return false;
+    }
+    return cached.minTsUs <= minUs + 250_000 && cached.maxTsUs >= maxUs - 250_000;
+  }
+
   private sessionRecordedMaxEventTsUs(sess: PracticeSession | undefined | null): number {
     if (!sess) return 0;
     let mx = 0;
@@ -857,8 +870,8 @@ export class AppStore {
     const nodes = this.practiceSessionNodes(sess).nodes;
     if (nodes.length === 0) return false;
     // Once a live session runs longer than HISTORY_US (15 min), trimHistory slides `firstLiveUs` forward;
-    // a near-full ring buffer (>= HISTORY_US - 30s) with `lastLiveUs >= eventMaxUs` proves continuous streaming.
-    const fullSlidingWindowSpanUs = Math.max(60_000_000, HISTORY_US - 30_000_000);
+    // a near-full ring buffer (>= HISTORY_US - 60s) with `lastLiveUs >= eventMaxUs` proves continuous streaming.
+    const fullSlidingWindowSpanUs = Math.max(60_000_000, HISTORY_US - 60_000_000);
     for (let i = 0; i < nodes.length; i++) {
       const live = this.historyFor(nodes[i].gateId);
       if (live.length === 0) continue;
@@ -1000,9 +1013,13 @@ export class AppStore {
 
   public setSessionTrace(sessionId: string, frames: TimerTelemetryFrame[]): void {
     const byGate = new Map<number, TimerTelemetryFrame[]>();
+    let minTsUs = 0;
     let maxTsUs = 0;
     for (let i = 0; i < frames.length; i++) {
       const fr = frames[i];
+      if (fr.timestampUs > 0 && (minTsUs === 0 || fr.timestampUs < minTsUs)) {
+        minTsUs = fr.timestampUs;
+      }
       if (fr.timestampUs > maxTsUs) {
         maxTsUs = fr.timestampUs;
       }
@@ -1026,6 +1043,7 @@ export class AppStore {
     const fetchedEventMaxUs = this.sessionRecordedMaxEventTsUs(matchingSess);
     this.sessionTraces.set(sessionId, {
       byGate,
+      minTsUs,
       maxTsUs,
       sampleCount: frames.length,
       fetchedEventMaxUs,
@@ -1039,6 +1057,65 @@ export class AppStore {
     }
     this._stateRev = (this._stateRev + 1) | 0;
     this.emit("practice", "selection");
+  }
+
+  /** Merges a full-resolution sub-window slice (`?minUs=&maxUs=`) into an existing cached session trace. */
+  public mergeSessionTrace(sessionId: string, frames: TimerTelemetryFrame[]): void {
+    if (frames.length === 0) return;
+    const existing = this.sessionTraces.get(sessionId);
+    if (!existing) {
+      this.setSessionTrace(sessionId, frames);
+      return;
+    }
+    let minTsUs = existing.minTsUs;
+    let maxTsUs = existing.maxTsUs;
+    const incomingByGate = new Map<number, TimerTelemetryFrame[]>();
+    for (let i = 0; i < frames.length; i++) {
+      const fr = frames[i];
+      if (fr.timestampUs > 0 && (minTsUs === 0 || fr.timestampUs < minTsUs)) {
+        minTsUs = fr.timestampUs;
+      }
+      if (fr.timestampUs > maxTsUs) {
+        maxTsUs = fr.timestampUs;
+      }
+      let arr = incomingByGate.get(fr.timerId);
+      if (!arr) {
+        arr = [];
+        incomingByGate.set(fr.timerId, arr);
+      }
+      arr.push(fr);
+    }
+    let totalSamples = 0;
+    for (const [gid, inc] of incomingByGate.entries()) {
+      inc.sort((a, b) => a.timestampUs - b.timestampUs);
+      const incMin = inc[0].timestampUs;
+      const incMax = inc[inc.length - 1].timestampUs;
+      const cur = existing.byGate.get(gid) ?? [];
+      if (cur.length === 0) {
+        existing.byGate.set(gid, inc);
+      } else {
+        const merged: TimerTelemetryFrame[] = [];
+        for (let i = 0; i < cur.length; i++) {
+          if (cur[i].timestampUs < incMin) merged.push(cur[i]);
+        }
+        for (let i = 0; i < inc.length; i++) {
+          merged.push(inc[i]);
+        }
+        for (let i = 0; i < cur.length; i++) {
+          if (cur[i].timestampUs > incMax) merged.push(cur[i]);
+        }
+        existing.byGate.set(gid, merged);
+      }
+    }
+    for (const arr of existing.byGate.values()) {
+      totalSamples += arr.length;
+    }
+    existing.minTsUs = minTsUs;
+    existing.maxTsUs = maxTsUs;
+    existing.sampleCount = totalSamples;
+    existing.mergedLiveByGate = undefined;
+    this._stateRev = (this._stateRev + 1) | 0;
+    this.emit("practice");
   }
 
   public onRaceAnnouncement(fn: RaceAnnouncementListener): () => void {
@@ -2998,8 +3075,12 @@ export class AppStore {
 
   public ingestPractice(practiceState: PracticeManagerState): void {
     const prevSealed = this._practiceState.lastSealedSessionId ?? "";
+    const prevSelectedPilot = this._selectedPilot;
+    const prevLiveFocus = this._liveFocus;
+    const prevRules = this._rules;
     const next = normalizePracticeState(practiceState);
     this._practiceState = next;
+    let rulesChanged = false;
     if (!this.isLiveRaceHeatRunning) {
       const activeSess = this.activePracticeSession;
       if (activeSess) {
@@ -3008,12 +3089,29 @@ export class AppStore {
         this._filtered = [...activeSess.filtered];
         this._summaries = [...activeSess.summaries];
         if (activeSess.rules) {
-          this._rules = { ...DEFAULT_RULES, ...activeSess.rules };
+          const nextRules = { ...DEFAULT_RULES, ...activeSess.rules };
+          rulesChanged =
+            nextRules.minLapSec !== prevRules.minLapSec ||
+            nextRules.maxLapSec !== prevRules.maxLapSec ||
+            nextRules.minCrossingSec !== prevRules.minCrossingSec ||
+            nextRules.beepOnCross !== prevRules.beepOnCross ||
+            nextRules.beepMode !== prevRules.beepMode ||
+            nextRules.rfSensitivityPct !== prevRules.rfSensitivityPct;
+          this._rules = nextRules;
         }
       }
     }
     this.ensureValidSelection();
-    this.emit("practice", "config", "laps", "crossings", "selection", "rules");
+    const selectionChanged =
+      this._selectedPilot !== prevSelectedPilot || this._liveFocus !== prevLiveFocus;
+    const topics: Topic[] = ["practice", "config", "laps", "crossings"];
+    if (selectionChanged) {
+      topics.push("selection");
+    }
+    if (rulesChanged) {
+      topics.push("rules");
+    }
+    this.emit(...topics);
     if (
       next.packLoopEnabled &&
       next.lastSealedSessionId &&
@@ -3410,13 +3508,27 @@ export class AppStore {
       normalized.slotIndex,
       typeof performance !== "undefined" ? performance.now() : Date.now()
     );
+    const hasNewBest =
+      Boolean(normalized.isBestLap) ||
+      (normalized.sectors ?? []).some(
+        (s) => s.badge === "PERSONAL_BEST" || s.badge === "OVERALL_BEST"
+      );
     this._laps.push(normalized);
     if (this._laps.length > MAX_LAPS) this._laps.shift();
+    if (hasNewBest) {
+      this.recomputePracticeLapList(this._laps);
+    }
     const activeSess = !this.isLiveRaceHeatRunning ? this.activePracticeSession : undefined;
     if (activeSess) {
-      activeSess.laps.push(normalized);
-      if (activeSess.laps.length > MAX_LAPS) activeSess.laps.shift();
+      if (activeSess.laps !== this._laps) {
+        activeSess.laps.push(normalized);
+        if (activeSess.laps.length > MAX_LAPS) activeSess.laps.shift();
+        if (hasNewBest) {
+          this.recomputePracticeLapList(activeSess.laps);
+        }
+      }
       activeSess.summaries = summaries;
+      activeSess.updatedAt = new Date().toISOString();
     }
     if (normalized.completedAtUs > this._latestTimestampUs) {
       this._latestTimestampUs = normalized.completedAtUs;

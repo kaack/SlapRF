@@ -1545,6 +1545,55 @@ describe("WebMCPBridge, UI remote control, and Settings AI & MCP card", () => {
 
       const traceDownloads = mock.calls.filter((c) => c.method === "ensurePracticeSessionTrace");
       expect(traceDownloads.length).toBe(0);
+
+      // Verify `ingestLap` updates PB / deltaToBest locally without needing a full `"practice"` broadcast,
+      // and `ingestPractice` does not emit spurious `"selection"` or `"rules"` events when unchanged.
+      let selectionEmits = 0;
+      let rulesEmits = 0;
+      const unsubSel = store.subscribe(["selection"], () => selectionEmits++);
+      const unsubRules = store.subscribe(["rules"], () => rulesEmits++);
+      try {
+        store.ingestLap(
+          {
+            lapId: 901,
+            slotIndex: 1,
+            callsign: "Pilot 1",
+            lapNumber: 1,
+            lapTimeSec: 15.0,
+            completedAtUs: tEndUs + 30_000,
+            isBestLap: true,
+            deltaToBest: 0,
+            sectors: [],
+          },
+          []
+        );
+        store.ingestLap(
+          {
+            lapId: 902,
+            slotIndex: 1,
+            callsign: "Pilot 1",
+            lapNumber: 2,
+            lapTimeSec: 14.2,
+            completedAtUs: tEndUs + 17_230_000,
+            isBestLap: true,
+            deltaToBest: 0,
+            sectors: [],
+          },
+          []
+        );
+        expect(store.laps.find((l) => l.lapId === 901)?.isBestLap).toBe(false);
+        expect(store.laps.find((l) => l.lapId === 901)?.deltaToBest).toBe(0.8);
+        expect(store.laps.find((l) => l.lapId === 902)?.isBestLap).toBe(true);
+
+        selectionEmits = 0;
+        rulesEmits = 0;
+        store.ingestPractice(store.practiceState);
+        expect(selectionEmits).toBe(0);
+        expect(rulesEmits).toBe(0);
+      } finally {
+        unsubSel();
+        unsubRules();
+      }
     } finally {
       view.destroy();
       location.hash = prevHash;

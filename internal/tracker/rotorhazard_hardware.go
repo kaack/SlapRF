@@ -831,11 +831,15 @@ func (e *Engine) InjectExternalRHCrossing(
 
 	if !e.isLiveRaceHeatActiveLocked() && e.practiceState.ActiveSessionID != "" &&
 		(accepted != nil || completedLap != nil || len(filtered) > 0) {
-		e.syncActivePracticeRecordsLocked()
-		if completedLap != nil {
-			practiceChanged = true
-			practiceSnap = clonePracticeManagerState(e.practiceState)
+		var accSlice []domain.GateCrossingEvent
+		if accepted != nil {
+			accSlice = []domain.GateCrossingEvent{*accepted}
 		}
+		var lapSlice []domain.LapRecord
+		if completedLap != nil {
+			lapSlice = []domain.LapRecord{*completedLap}
+		}
+		e.appendActivePracticeLiveEventsLocked(accSlice, filtered, lapSlice)
 	}
 
 	var pilotsCopy []domain.PilotSlot

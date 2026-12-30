@@ -142,15 +142,24 @@ func (w *PersistenceWorker) Stop() {
 }
 
 func (w *PersistenceWorker) enqueueLap(isSim bool, lap domain.LapRecord) {
+	isRaceMode := false
+	if isSim && w.simEngine != nil {
+		isRaceMode = w.simEngine.OperatingMode() == domain.ModeRace
+	} else if !isSim && w.realEngine != nil {
+		isRaceMode = w.realEngine.OperatingMode() == domain.ModeRace
+	}
 	w.mu.Lock()
 	if isSim {
 		w.simBatch.Laps = append(w.simBatch.Laps, lap)
-		w.simCfgDirty = true
+		if isRaceMode {
+			w.simCfgDirty = true
+		}
 	} else {
 		w.realBatch.Laps = append(w.realBatch.Laps, lap)
-		w.realCfgDirty = true
+		if isRaceMode {
+			w.realCfgDirty = true
+		}
 	}
-	w.needsReconcile = true
 	w.mu.Unlock()
 }
 
@@ -161,7 +170,6 @@ func (w *PersistenceWorker) enqueueCrossing(isSim bool, ev domain.GateCrossingEv
 	} else {
 		w.realBatch.Crossings = append(w.realBatch.Crossings, ev)
 	}
-	w.needsReconcile = true
 	w.mu.Unlock()
 }
 
@@ -172,7 +180,6 @@ func (w *PersistenceWorker) enqueueFiltered(isSim bool, f domain.FilteredDetecti
 	} else {
 		w.realBatch.Filtered = append(w.realBatch.Filtered, f)
 	}
-	w.needsReconcile = true
 	w.mu.Unlock()
 }
 

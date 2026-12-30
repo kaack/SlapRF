@@ -3732,6 +3732,7 @@ export class PilotRssiChart extends Component {
       }
 
       let lapCursor = 0;
+      let startLapCursor = 0;
       let sfCursor = 0;
       for (let i = 0; i < slotCrossings.length; i++) {
         const c = slotCrossings[i];
@@ -3744,6 +3745,9 @@ export class PilotRssiChart extends Component {
 
         while (lapCursor < slotLaps.length && slotLaps[lapCursor].completedAtUs + 15_000 < ts) {
           lapCursor++;
+        }
+        while (startLapCursor < slotLaps.length && slotLaps[startLapCursor].startAtUs + 50_000 < ts) {
+          startLapCursor++;
         }
         while (sfCursor + 1 < sfTimestamps.length && sfTimestamps[sfCursor + 1] <= ts) {
           sfCursor++;
@@ -3763,8 +3767,10 @@ export class PilotRssiChart extends Component {
           }
 
           let matchedStartLap: (typeof slotLaps)[number] | undefined;
-          for (let li = 0; li < slotLaps.length; li++) {
-            if (Math.abs(slotLaps[li].startAtUs - ts) <= 50_000) {
+          for (let li = startLapCursor; li < slotLaps.length; li++) {
+            const diff = slotLaps[li].startAtUs - ts;
+            if (diff > 50_000) break;
+            if (Math.abs(diff) <= 50_000) {
               matchedStartLap = slotLaps[li];
               break;
             }

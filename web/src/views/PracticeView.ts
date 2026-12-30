@@ -46,7 +46,7 @@ import {
   sectionLabel,
   sectionShort,
 } from "../state/selectors";
-import { AppStore } from "../state/store";
+import { AppStore, HISTORY_SECONDS } from "../state/store";
 import { PracticeSession } from "../types/models";
 import { formatElrsUidColon } from "../core/elrs_uid";
 import { openConfirmModal } from "../widgets/ConfirmModal";
@@ -1042,15 +1042,29 @@ export class PracticeView extends Component {
       dirEl.style.display = "none";
       wsEl.style.display = "";
       const selSess = this.store.selectedPracticeSession;
+      const tabNeedsTrace =
+        !selSess?.active ||
+        this.mobilePracticeTab === "signals" ||
+        this.mobilePracticeTab === "review" ||
+        this.mobilePracticeTab === "ai";
       if (
         selSess &&
+        tabNeedsTrace &&
         (!selSess.active ||
           !this.store.hasSessionTrace(selSess.sessionId) ||
           !this.store.liveHistoryCoversSessionEvents(selSess)) &&
         this.store.sessionTraceNeedsRefresh(selSess)
       ) {
+        const traceOpts =
+          selSess.active && this.mobilePracticeTab === "signals"
+            ? { tailSec: HISTORY_SECONDS + 60 }
+            : undefined;
         void this.api
-          .ensurePracticeSessionTrace(selSess.sessionId, this.store.hasSessionTrace(selSess.sessionId))
+          .ensurePracticeSessionTrace(
+            selSess.sessionId,
+            this.store.hasSessionTrace(selSess.sessionId),
+            traceOpts
+          )
           .catch(() => undefined);
       }
       wsEl.dataset.mobilePracticeView = this.mobilePracticeTab;

@@ -9142,7 +9142,7 @@ func (s *Server) getCachedPracticeStartGateTraces(
 	}
 	var liveBucket int64
 	if sess.Active && !sess.Paused {
-		liveBucket = time.Now().UnixMilli() / 1000
+		liveBucket = time.Now().UnixMilli() / 5000
 	}
 	updAt := sess.UpdatedAt
 	cxCnt := len(sess.Crossings)
@@ -9163,7 +9163,9 @@ func (s *Server) getCachedPracticeStartGateTraces(
 	}
 	s.pracTraceMu.Unlock()
 
-	frames, replayPilots, _ := eng.SessionTraceFramesWithPilots(sess.SessionID)
+	frames, replayPilots, _ := eng.SessionTraceFramesWindowWithPilots(sess.SessionID, tracker.TraceQueryOptions{
+		MaxFrames: tracker.DefaultMaxReplayTraceFrames,
+	})
 	if len(frames) == 0 {
 		return nil
 	}

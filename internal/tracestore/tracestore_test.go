@@ -189,3 +189,98 @@ func TestEncodeDecodeHighRangeLapRFSamples(t *testing.T) {
 		t.Fatalf("high-range LapRF RSSI clipped in .rfbin: got %+v and %+v", dec[0].RSSIDbm, dec[1].RSSIDbm)
 	}
 }
+
+func TestDecodeSamplesWindowTailRangeAndMaxSamplesCap(t *testing.T) {
+	ms := NewMemoryStore()
+	defer ms.Close()
+
+	sid := "session-multi-hour-sim"
+	pilots := []PilotDescriptor{
+		{SlotIndex: 1, Band: domain.BandRaceband, Channel: 1, FrequencyMHz: 5658, Callsign: "FAERRY"},
+		{SlotIndex: 2, Band: domain.BandRaceband, Channel: 3, FrequencyMHz: 5732, Callsign: "MeWo"},
+	}
+
+	// 120,000 samples at 20 ms spacing = 2,400 seconds (40 minutes), with a sharp -25 dBm peak early at t=100s.
+	const total = 120_000
+	earlyPeakIdx := 5_000 // t = 100s
+	for i := 0; i < total; i++ {
+		tsUs := uint64(1_000_000 + i*20_000)
+		r1 := float32(-90.0)
+		if i == earlyPeakIdx {
+			r1 = -25.0
+		} else if i == total-50 {
+			r1 = -27.5
+		}
+		var pMeta []PilotDescriptor
+		if i == 0 {
+			pMeta = pilots
+		}
+		ms.Append(sid, Sample{
+			GateID:        uint8((i % 2) + 1),
+			SeqNum:        uint32(i),
+			TimestampUs:   tsUs,
+			NoiseFloorDbm: -91.0,
+			SlotIndices:   []uint8{1, 2},
+			Pilots:        pMeta,
+			RSSIDbm:       []float32{r1, -89.0},
+		})
+	}
+
+	// 1. Tail query (last 60 seconds + 1s warmup) returns only ~3,050 samples while preserving header PilotDescriptors.
+	tailSamples, tailPilots, err := ReadSessionWindow(ms, sid, WindowOptions{
+		TailUs:     60_000_000,
+		WarmupUs:   1_000_000,
+		MaxSamples: 50_000,
+	})
+	if err != nil {
+		t.Fatalf("ReadSessionWindow(tail): %v", err)
+	}
+	if len(tailPilots) != 2 || tailPilots[0].Callsign != "FAERRY" {
+		t.Fatalf("expected header PilotDescriptors preserved on tail query, got %+v", tailPilots)
+	}
+	if len(tailSamples) < 2900 || len(tailSamples) > 3200 {
+		t.Fatalf("expected ~3,050 tail samples, got %d", len(tailSamples))
+	}
+
+	// 2. Explicit sub-window around early t=100s peak (`[99s, 103s]`) returns full-resolution samples capturing -25 dBm.
+	earlyTsUs := uint64(1_000_000 + earlyPeakIdx*20_000)
+	subSamples, _, err := ReadSessionWindow(ms, sid, WindowOptions{
+		MinTsUs:    earlyTsUs - 1_000_000,
+		MaxTsUs:    earlyTsUs + 1_000_000,
+		MaxSamples: 10_000,
+	})
+	if err != nil {
+		t.Fatalf("ReadSessionWindow(sub-window): %v", err)
+	}
+	foundEarlyPeak := false
+	for _, s := range subSamples {
+		if len(s.RSSIDbm) > 0 && s.RSSIDbm[0] > -26.0 {
+			foundEarlyPeak = true
+			break
+		}
+	}
+	if !foundEarlyPeak {
+		t.Fatalf("expected -25 dBm peak preserved in sub-window query (got %d samples)", len(subSamples))
+	}
+
+	// 3. Full-range query with tight `MaxSamples: 10_000` caps total samples while preserving the early -25 dBm peak.
+	cappedSamples, _, err := ReadSessionWindow(ms, sid, WindowOptions{
+		MaxSamples: 10_000,
+	})
+	if err != nil {
+		t.Fatalf("ReadSessionWindow(capped): %v", err)
+	}
+	if len(cappedSamples) > 11_024 {
+		t.Fatalf("expected capped sample count <= 11024, got %d", len(cappedSamples))
+	}
+	foundCappedPeak := false
+	for _, s := range cappedSamples {
+		if len(s.RSSIDbm) > 0 && s.RSSIDbm[0] > -26.0 {
+			foundCappedPeak = true
+			break
+		}
+	}
+	if !foundCappedPeak {
+		t.Fatalf("expected peak-preserving historical decimation to retain -25 dBm early pass peak")
+	}
+}

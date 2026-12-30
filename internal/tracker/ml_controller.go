@@ -239,6 +239,20 @@ func samePilotRFChannel(desc *tracestore.PilotDescriptor, sp domain.PracticeSess
 		(desc.Band == 0 || sp.Band == 0 || desc.Band == sp.Band)
 }
 
+// DefaultMaxReplayTraceFrames bounds interactive browser / BFF `.rfbin` trace responses so even
+// multi-hour unsplit `Open Practice` sessions (`100+ MB` `.rfbin`) stay fast (<35 ms, <9 MB JSON)
+// and never approach browser V8 string limits while keeping full 50-100 Hz detail on recent flight.
+const DefaultMaxReplayTraceFrames = 180_000
+
+// TraceQueryOptions optionally restricts `.rfbin` trace decoding to a timestamp sub-window,
+// trailing duration, and/or maximum frame budget.
+type TraceQueryOptions struct {
+	MinTsUs        uint64
+	MaxTsUs        uint64
+	TailDurationUs uint64
+	MaxFrames      int
+}
+
 // SessionTraceFrames returns the saved raw telemetry frames for `sessionID` (decoded from `.rfbin`)
 // so past Practice sessions render interactive `Signals` curves even after app restarts or roster changes.
 func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFrame, error) {
@@ -246,9 +260,24 @@ func (e *Engine) SessionTraceFrames(sessionID string) ([]domain.TimerTelemetryFr
 	return frames, err
 }
 
+// SessionTraceFramesWindow returns a bounded/windowed slice of `sessionID`'s `.rfbin` trace frames.
+func (e *Engine) SessionTraceFramesWindow(sessionID string, opts TraceQueryOptions) ([]domain.TimerTelemetryFrame, error) {
+	frames, _, err := e.SessionTraceFramesWindowWithPilots(sessionID, opts)
+	return frames, err
+}
+
 // SessionTraceFramesWithPilots returns the decoded `.rfbin` telemetry frames along with the exact
 // `replayPilots` slice whose 0-based indices correspond to `frame.RSSI[idx]`.
 func (e *Engine) SessionTraceFramesWithPilots(sessionID string) ([]domain.TimerTelemetryFrame, []domain.PracticeSessionPilot, error) {
+	return e.SessionTraceFramesWindowWithPilots(sessionID, TraceQueryOptions{})
+}
+
+// SessionTraceFramesWindowWithPilots returns the decoded `.rfbin` telemetry frames (honoring `opts`)
+// along with the exact `replayPilots` slice whose 0-based indices correspond to `frame.RSSI[idx]`.
+func (e *Engine) SessionTraceFramesWindowWithPilots(
+	sessionID string,
+	opts TraceQueryOptions,
+) ([]domain.TimerTelemetryFrame, []domain.PracticeSessionPilot, error) {
 	trimmedID := strings.TrimSpace(sessionID)
 	e.mu.RLock()
 	ts := e.traceStore
@@ -263,9 +292,41 @@ func (e *Engine) SessionTraceFramesWithPilots(sessionID string) ([]domain.TimerT
 		return nil, nil, nil
 	}
 	ts.FlushSession(trimmedID)
-	samples, err := ts.ReadSession(trimmedID)
+
+	const dspWarmupUs = uint64(1_000_000)
+	isWindowed := opts.MinTsUs > 0 || opts.MaxTsUs > 0 || opts.TailDurationUs > 0 || opts.MaxFrames > 0
+	var (
+		samples     []tracestore.Sample
+		tracePilots []tracestore.PilotDescriptor
+		err         error
+	)
+	if isWindowed {
+		samples, tracePilots, err = tracestore.ReadSessionWindow(ts, trimmedID, tracestore.WindowOptions{
+			MinTsUs:    opts.MinTsUs,
+			MaxTsUs:    opts.MaxTsUs,
+			TailUs:     opts.TailDurationUs,
+			WarmupUs:   dspWarmupUs,
+			MaxSamples: opts.MaxFrames,
+		})
+	} else {
+		samples, err = ts.ReadSession(trimmedID)
+		if err == nil && len(samples) > 0 {
+			tracePilots = tracestore.ExtractTracePilots(samples)
+		}
+	}
 	if err != nil || len(samples) == 0 {
 		return nil, nil, err
+	}
+
+	// Compute the post-warmup trim threshold when a lower window bound or tail duration was requested.
+	var trimBelowUs uint64
+	if opts.MinTsUs > 0 {
+		trimBelowUs = opts.MinTsUs
+	} else if opts.TailDurationUs > 0 {
+		lastTs := samples[len(samples)-1].TimestampUs
+		if lastTs > opts.TailDurationUs {
+			trimBelowUs = lastTs - opts.TailDurationUs
+		}
 	}
 
 	// Smooth raw `.rfbin` ADC readings through the exact same 70 ms spike-rejecting trimmed-mean +
@@ -274,15 +335,28 @@ func (e *Engine) SessionTraceFramesWithPilots(sessionID string) ([]domain.TimerT
 	// on disk stays 100% raw for offline ML training.
 	smoothPracticeTraceSamples(samples)
 
+	if trimBelowUs > 0 {
+		cut := sort.Search(len(samples), func(i int) bool { return samples[i].TimestampUs >= trimBelowUs })
+		if cut > 0 && cut < len(samples) {
+			samples = samples[cut:]
+		} else if cut >= len(samples) {
+			return nil, nil, nil
+		}
+	}
+
 	// Keep 100% lossless 50-100 Hz samples inside all active flight spans (+-5s around laps, crossings,
 	// manual edits, filtered spikes, and the trailing 30s), while downsampling long idle bench lulls
 	// (`> 80,000` samples) to 2 Hz (500 ms peak-preserving buckets per gate) so hour-long sessions
 	// transfer in ~2 MB (<50 ms) instead of >100 MB!
-	if len(samples) > 80_000 && sessSnap != nil {
+	if opts.MinTsUs == 0 && len(samples) > 80_000 && sessSnap != nil {
 		samples = compactIdleBenchSamples(*sessSnap, samples)
 	}
-
-	tracePilots := tracestore.ExtractTracePilots(samples)
+	if opts.MaxFrames > 0 && len(samples) > opts.MaxFrames {
+		samples = capTraceSamplesPeakPreserving(samples, opts.MaxFrames)
+	}
+	if len(tracePilots) == 0 {
+		tracePilots = tracestore.ExtractTracePilots(samples)
+	}
 	replayPilots, inSession := buildPracticeReplayPilotSlots(globalPilots, sessSnap, tracePilots)
 	bySlot := make(map[uint8]int, len(replayPilots))
 	for idx, rp := range replayPilots {
@@ -375,6 +449,16 @@ func smoothPracticeTraceSamples(samples []tracestore.Sample) {
 		gateID uint8
 		slot   uint8
 	}
+	totalRaw := 0
+	for i := range samples {
+		if samples[i].GateID != BenchmarkReferenceTelemetryTimerID {
+			totalRaw += len(samples[i].RSSIDbm)
+		}
+	}
+	var rawArena []float32
+	if totalRaw > 0 {
+		rawArena = make([]float32, 0, totalRaw)
+	}
 	dets := make(map[gsKey]*dsp.ChannelDetector, 16)
 	for i := range samples {
 		s := &samples[i]
@@ -382,7 +466,9 @@ func smoothPracticeTraceSamples(samples []tracestore.Sample) {
 			// Reference timer frames are already filtered/smoothed by refEngine (and may use LapRF 300..3500 or Node 0..255 scales).
 			continue
 		}
-		s.RawRSSIDbm = append([]float32(nil), s.RSSIDbm...)
+		rStart := len(rawArena)
+		rawArena = append(rawArena, s.RSSIDbm...)
+		s.RawRSSIDbm = rawArena[rStart:len(rawArena):len(rawArena)]
 		n := len(s.SlotIndices)
 		if len(s.RSSIDbm) < n {
 			n = len(s.RSSIDbm)
@@ -398,6 +484,55 @@ func smoothPracticeTraceSamples(samples []tracestore.Sample) {
 			s.RSSIDbm[k] = det.FilterSample(s.RSSIDbm[k], s.TimestampUs)
 		}
 	}
+}
+
+func capTraceSamplesPeakPreserving(samples []tracestore.Sample, maxFrames int) []tracestore.Sample {
+	if maxFrames <= 0 || len(samples) <= maxFrames {
+		return samples
+	}
+	// Keep the newest half of the budget at full 50-100 Hz resolution and stride-peak-preserve older frames.
+	keepTail := maxFrames / 2
+	if keepTail < 1024 {
+		keepTail = 1024
+	}
+	if keepTail >= len(samples) {
+		return samples[len(samples)-maxFrames:]
+	}
+	headLen := len(samples) - keepTail
+	headBudget := maxFrames - keepTail
+	if headBudget <= 0 {
+		return samples[len(samples)-maxFrames:]
+	}
+	stride := (headLen + headBudget - 1) / headBudget
+	if stride <= 1 {
+		return samples[len(samples)-maxFrames:]
+	}
+	out := make([]tracestore.Sample, 0, maxFrames)
+	for i := 0; i < headLen; i += stride {
+		end := i + stride
+		if end > headLen {
+			end = headLen
+		}
+		best := samples[i]
+		bestPeak := float32(-999.0)
+		for _, r := range best.RSSIDbm {
+			if r > bestPeak {
+				bestPeak = r
+			}
+		}
+		for j := i + 1; j < end; j++ {
+			cand := samples[j]
+			for _, r := range cand.RSSIDbm {
+				if r > bestPeak {
+					bestPeak = r
+					best = cand
+				}
+			}
+		}
+		out = append(out, best)
+	}
+	out = append(out, samples[headLen:]...)
+	return out
 }
 
 func compactIdleBenchSamples(sess domain.PracticeSession, samples []tracestore.Sample) []tracestore.Sample {

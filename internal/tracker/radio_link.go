@@ -46,6 +46,7 @@ type radioHandsetLiveEntry struct {
 	lastPageByIP      map[string]uint8
 	displacedIPs      map[string]bool
 	kickedIPNotices   map[string]*domain.RadioAdminNotice
+	flySlotIndex      int
 	flyPage           uint8
 	flyScreen         string
 	flyRemoteIP       string
@@ -54,6 +55,23 @@ type radioHandsetLiveEntry struct {
 	flyPrevSeenWall   time.Time
 	flyPollIntervalMs int
 	flyPendingNotice  *domain.RadioAdminNotice
+}
+
+func (ent *radioHandsetLiveEntry) effectiveSlotIndex() int {
+	if ent == nil {
+		return 0
+	}
+	if ent.slotIndex > 0 {
+		return ent.slotIndex
+	}
+	return ent.flySlotIndex
+}
+
+func (ent *radioHandsetLiveEntry) matchesSlotIndex(slot int) bool {
+	if ent == nil || slot <= 0 {
+		return false
+	}
+	return ent.slotIndex == slot || ent.flySlotIndex == slot
 }
 
 func isRadioOnboardingPage(page uint8) bool {
@@ -634,7 +652,7 @@ func (e *Engine) RecordRadioCompanionPoll(uid string, slotIndex int, page uint8,
 		}
 	}
 	changed := !wasFlyOnline ||
-		ent.slotIndex != slotIndex ||
+		ent.flySlotIndex != slotIndex ||
 		ent.flyScreen != screen ||
 		ent.flyLoggedIn != loggedIn ||
 		(ip != "" && ent.flyRemoteIP != ip)
@@ -651,9 +669,7 @@ func (e *Engine) RecordRadioCompanionPoll(uid string, slotIndex int, page uint8,
 	}
 	ent.flyPrevSeenWall = ent.flyLastSeenWall
 	ent.flyLastSeenWall = now
-	if slotIndex > 0 || ent.lastSeenWall.IsZero() || now.Sub(ent.lastSeenWall) > radioHandsetOnlineTimeout {
-		ent.slotIndex = slotIndex
-	}
+	ent.flySlotIndex = slotIndex
 	ent.flyPage = page
 	ent.flyScreen = screen
 	if ip != "" {
@@ -969,8 +985,10 @@ func (e *Engine) UnpairRadioHandset(target, title, message string) (int, []strin
 		slotSet[slotNum] = true
 	}
 	for u := range uidSet {
-		if ent, ok := e.radioHandsets[u]; ok && ent.slotIndex > 0 {
-			slotSet[ent.slotIndex] = true
+		if ent, ok := e.radioHandsets[u]; ok {
+			if eff := ent.effectiveSlotIndex(); eff > 0 {
+				slotSet[eff] = true
+			}
 		}
 	}
 	for _, p := range e.pilots {
@@ -984,9 +1002,11 @@ func (e *Engine) UnpairRadioHandset(target, title, message string) (int, []strin
 		}
 	}
 	for u, ent := range e.radioHandsets {
-		if ent.slotIndex > 0 && slotSet[ent.slotIndex] && !uidSet[u] {
-			uidSet[u] = true
-			targetUIDs = append(targetUIDs, u)
+		if (ent.slotIndex > 0 && slotSet[ent.slotIndex]) || (ent.flySlotIndex > 0 && slotSet[ent.flySlotIndex]) {
+			if !uidSet[u] {
+				uidSet[u] = true
+				targetUIDs = append(targetUIDs, u)
+			}
 		}
 	}
 
@@ -1047,6 +1067,7 @@ func (e *Engine) UnpairRadioHandset(target, title, message string) (int, []strin
 			continue
 		}
 		ent.slotIndex = 0
+		ent.flySlotIndex = 0
 		ent.loggedIn = false
 		ent.flyLoggedIn = false
 		ent.signedOutAdmin = true
@@ -1143,7 +1164,7 @@ func (e *Engine) resolveNoticeTargetUIDsLocked(target string, now time.Time) []s
 					continue
 				}
 				for u, ent := range e.radioHandsets {
-					if ent.slotIndex == seat.PilotSlotIndex && isEntOnline(ent) {
+					if ent.matchesSlotIndex(seat.PilotSlotIndex) && isEntOnline(ent) {
 						add(u)
 					}
 				}
@@ -1161,13 +1182,13 @@ func (e *Engine) resolveNoticeTargetUIDsLocked(target string, now time.Time) []s
 	slotStr := strings.TrimPrefix(low, "slot:")
 	if slotNum, err := strconv.Atoi(slotStr); err == nil && slotNum > 0 && len(slotStr) <= 4 {
 		for u, ent := range e.radioHandsets {
-			if ent.slotIndex == slotNum && isEntOnline(ent) {
+			if ent.matchesSlotIndex(slotNum) && isEntOnline(ent) {
 				add(u)
 			}
 		}
 		if len(out) == 0 {
 			for u, ent := range e.radioHandsets {
-				if ent.slotIndex == slotNum {
+				if ent.matchesSlotIndex(slotNum) {
 					add(u)
 				}
 			}
@@ -1223,6 +1244,11 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 			deviceKind = "fly"
 		}
 		slot := ent.slotIndex
+		if (!radioOnline && flyOnline && ent.flySlotIndex > 0) || slot <= 0 {
+			if ent.flySlotIndex > 0 {
+				slot = ent.flySlotIndex
+			}
+		}
 		var p domain.PilotSlot
 		var hasPilot bool
 		if slot > 0 {

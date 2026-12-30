@@ -501,6 +501,538 @@ func DecodeSamples(raw []byte) ([]Sample, error) {
 	return out, nil
 }
 
+// WindowOptions bounds `.rfbin` decoding by timestamp range, trailing duration, and/or maximum
+// returned sample count so multi-hour `Open Practice` files (`100+ MB`) decode in milliseconds
+// without allocating millions of historical `Sample` structs.
+type WindowOptions struct {
+	MinTsUs    uint64 // Inclusive lower timestamp bound (0 = unbounded unless TailUs > 0)
+	MaxTsUs    uint64 // Inclusive upper timestamp bound (0 = unbounded)
+	TailUs     uint64 // When > 0 and MinTsUs == 0, keeps only `[lastTsUs - TailUs, lastTsUs]`
+	WarmupUs   uint64 // Optional DSP pre-roll before the effective lower bound
+	MaxSamples int    // Hard cap on returned samples (> 0 peak-downsamples older history)
+}
+
+// ReadSessionWindow reads and decodes a bounded window of `sessionID`'s `.rfbin` trace, returning
+// both the windowed/downsampled `Sample` slice and all `PilotDescriptor` metadata seen in the file.
+func ReadSessionWindow(ts Store, sessionID string, opts WindowOptions) ([]Sample, []PilotDescriptor, error) {
+	if ts == nil {
+		return nil, nil, nil
+	}
+	raw, err := ts.ReadRawBytes(sessionID)
+	if err != nil || len(raw) == 0 {
+		return nil, nil, err
+	}
+	return DecodeSamplesWindow(raw, opts)
+}
+
+// DecodeSamplesWindow decodes `.rfbin` bytes using a zero-allocation metadata scan followed by
+// a bounded decode pass honoring `opts`.
+func DecodeSamplesWindow(raw []byte, opts WindowOptions) ([]Sample, []PilotDescriptor, error) {
+	if len(raw) == 0 {
+		return nil, nil, nil
+	}
+	if len(raw) < len(magicHeader) || string(raw[:len(magicHeader)]) != magicHeader {
+		return nil, nil, errors.New("invalid .rfbin magic header")
+	}
+
+	// Fast zero-alloc pass 1: scan header records to discover `lastTsUs`, total sample count,
+	// and deduplicated `PilotDescriptor` records across the entire session file.
+	var (
+		scanSlotCnt int
+		prevTsUs    uint64
+		firstTsUs   uint64
+		lastTsUs    uint64
+		totalCount  int
+		allPilots   []PilotDescriptor
+		seenPilots  = make(map[string]bool, 16)
+	)
+	for pos := len(magicHeader); pos < len(raw); {
+		recType := raw[pos]
+		pos++
+		switch recType {
+		case recSlotMap:
+			if pos >= len(raw) {
+				pos = len(raw)
+				break
+			}
+			cnt := int(raw[pos])
+			pos++
+			if cnt == 0 || cnt > maxActiveSlotsPerRecord {
+				return nil, nil, fmt.Errorf("invalid slot count %d in .rfbin", cnt)
+			}
+			if pos+cnt > len(raw) {
+				pos = len(raw)
+				break
+			}
+			scanSlotCnt = cnt
+			pos += cnt
+
+		case recPilotMap:
+			if pos >= len(raw) {
+				pos = len(raw)
+				break
+			}
+			cnt := int(raw[pos])
+			pos++
+			if cnt == 0 || cnt > maxActiveSlotsPerRecord {
+				return nil, nil, fmt.Errorf("invalid pilot map count %d in .rfbin", cnt)
+			}
+			truncated := false
+			for i := 0; i < cnt; i++ {
+				if pos+6 > len(raw) {
+					truncated = true
+					break
+				}
+				slotIdx := raw[pos]
+				band := domain.Band(raw[pos+1])
+				ch := raw[pos+2]
+				freq := binary.LittleEndian.Uint16(raw[pos+3 : pos+5])
+				nameLen := int(raw[pos+5])
+				pos += 6
+				if nameLen > maxCallsignRecordBytes {
+					return nil, nil, fmt.Errorf("invalid pilot callsign length %d in .rfbin", nameLen)
+				}
+				if pos+nameLen > len(raw) {
+					truncated = true
+					break
+				}
+				name := string(raw[pos : pos+nameLen])
+				pos += nameLen
+				key := fmt.Sprintf("%s|%d|%d|%d|%d", strings.ToLower(strings.TrimSpace(name)), band, ch, freq, slotIdx)
+				if !seenPilots[key] {
+					seenPilots[key] = true
+					allPilots = append(allPilots, PilotDescriptor{
+						SlotIndex:    slotIdx,
+						Band:         band,
+						Channel:      ch,
+						FrequencyMHz: freq,
+						Callsign:     name,
+					})
+				}
+			}
+			if truncated {
+				pos = len(raw)
+			}
+
+		case recFullTs:
+			if scanSlotCnt == 0 {
+				return nil, nil, errors.New(".rfbin sample before slot map")
+			}
+			need := 12 + 2*scanSlotCnt
+			if pos+need > len(raw) {
+				pos = len(raw)
+				break
+			}
+			tsUs := binary.LittleEndian.Uint64(raw[pos+2 : pos+10])
+			prevTsUs = tsUs
+			if totalCount == 0 || tsUs < firstTsUs {
+				firstTsUs = tsUs
+			}
+			if tsUs > lastTsUs {
+				lastTsUs = tsUs
+			}
+			totalCount++
+			pos += need
+
+		case recDeltaTs:
+			if scanSlotCnt == 0 {
+				return nil, nil, errors.New(".rfbin delta sample before slot map")
+			}
+			need := 5 + 2*scanSlotCnt
+			if pos+need > len(raw) {
+				pos = len(raw)
+				break
+			}
+			dt100 := binary.LittleEndian.Uint16(raw[pos+2 : pos+4])
+			tsUs := prevTsUs + uint64(dt100)*100
+			prevTsUs = tsUs
+			if totalCount == 0 || tsUs < firstTsUs {
+				firstTsUs = tsUs
+			}
+			if tsUs > lastTsUs {
+				lastTsUs = tsUs
+			}
+			totalCount++
+			pos += need
+
+		default:
+			return nil, nil, fmt.Errorf("unknown .rfbin record type 0x%02x", recType)
+		}
+	}
+
+	if totalCount == 0 {
+		return nil, allPilots, nil
+	}
+
+	effMinUs := opts.MinTsUs
+	if effMinUs == 0 && opts.TailUs > 0 && lastTsUs > opts.TailUs {
+		effMinUs = lastTsUs - opts.TailUs
+	}
+	decodeMinUs := effMinUs
+	if opts.WarmupUs > 0 {
+		if decodeMinUs > opts.WarmupUs {
+			decodeMinUs -= opts.WarmupUs
+		} else {
+			decodeMinUs = 0
+		}
+	}
+	effMaxUs := opts.MaxTsUs
+
+	// Fast zero-alloc count of matching samples when windowed so we size arenas accurately
+	// and compute peak-preserving bucket width if matching samples still exceed `opts.MaxSamples`.
+	matchCount := totalCount
+	matchMinUs := firstTsUs
+	matchMaxUs := lastTsUs
+	if decodeMinUs > firstTsUs || (effMaxUs > 0 && effMaxUs < lastTsUs) {
+		matchCount = 0
+		matchMinUs = 0
+		matchMaxUs = 0
+		scanSlotCnt = 0
+		prevTsUs = 0
+		for pos := len(magicHeader); pos < len(raw); {
+			recType := raw[pos]
+			pos++
+			switch recType {
+			case recSlotMap:
+				if pos >= len(raw) {
+					pos = len(raw)
+					break
+				}
+				cnt := int(raw[pos])
+				pos++
+				if pos+cnt > len(raw) {
+					pos = len(raw)
+					break
+				}
+				scanSlotCnt = cnt
+				pos += cnt
+			case recPilotMap:
+				if pos >= len(raw) {
+					pos = len(raw)
+					break
+				}
+				cnt := int(raw[pos])
+				pos++
+				for i := 0; i < cnt; i++ {
+					if pos+6 > len(raw) {
+						pos = len(raw)
+						break
+					}
+					nl := int(raw[pos+5])
+					pos += 6 + nl
+				}
+			case recFullTs:
+				need := 12 + 2*scanSlotCnt
+				if pos+need > len(raw) {
+					pos = len(raw)
+					break
+				}
+				tsUs := binary.LittleEndian.Uint64(raw[pos+2 : pos+10])
+				prevTsUs = tsUs
+				if tsUs >= decodeMinUs && (effMaxUs == 0 || tsUs <= effMaxUs) {
+					if matchCount == 0 || tsUs < matchMinUs {
+						matchMinUs = tsUs
+					}
+					if tsUs > matchMaxUs {
+						matchMaxUs = tsUs
+					}
+					matchCount++
+				}
+				pos += need
+			case recDeltaTs:
+				need := 5 + 2*scanSlotCnt
+				if pos+need > len(raw) {
+					pos = len(raw)
+					break
+				}
+				dt100 := binary.LittleEndian.Uint16(raw[pos+2 : pos+4])
+				tsUs := prevTsUs + uint64(dt100)*100
+				prevTsUs = tsUs
+				if tsUs >= decodeMinUs && (effMaxUs == 0 || tsUs <= effMaxUs) {
+					if matchCount == 0 || tsUs < matchMinUs {
+						matchMinUs = tsUs
+					}
+					if tsUs > matchMaxUs {
+						matchMaxUs = tsUs
+					}
+					matchCount++
+				}
+				pos += need
+			default:
+				pos = len(raw)
+			}
+		}
+	}
+
+	if matchCount == 0 {
+		return nil, allPilots, nil
+	}
+
+	// When matching samples exceed `opts.MaxSamples` (e.g. a 10-hour unsplit session), keep the
+	// trailing `fullResTailUs` at 100% native 50-100 Hz and peak-downsample older history per gate
+	// during decoding so memory stays strictly bounded to `O(opts.MaxSamples)`.
+	var olderBucketUs uint64
+	var fullResStartUs uint64
+	allocCap := matchCount
+	if opts.MaxSamples > 0 && matchCount > opts.MaxSamples {
+		allocCap = opts.MaxSamples + 1024
+		const defaultFullResTailUs = uint64(960_000_000) // 16 min (covers 15-min Signals window)
+		totalSpanUs := uint64(0)
+		if matchMaxUs > matchMinUs {
+			totalSpanUs = matchMaxUs - matchMinUs
+		}
+		tailUs := defaultFullResTailUs
+		if totalSpanUs > 0 {
+			propTailUs := (totalSpanUs * uint64(opts.MaxSamples/2)) / uint64(matchCount)
+			if propTailUs < tailUs {
+				tailUs = propTailUs
+			}
+		}
+		if opts.MinTsUs == 0 && tailUs > 0 && matchMaxUs > matchMinUs+tailUs {
+			fullResStartUs = matchMaxUs - tailUs
+			olderSpanUs := fullResStartUs - matchMinUs
+			olderBudget := opts.MaxSamples / 2
+			if olderBudget < 512 {
+				olderBudget = 512
+			}
+			// Assume up to ~4 active gate timers sharing the older budget.
+			olderBucketUs = (olderSpanUs * 4) / uint64(olderBudget)
+			if olderBucketUs < 40_000 {
+				olderBucketUs = 40_000
+			}
+		} else if totalSpanUs > 0 {
+			fullResStartUs = matchMaxUs + 1
+			olderBucketUs = (totalSpanUs * 4) / uint64(opts.MaxSamples)
+			if olderBucketUs < 20_000 {
+				olderBucketUs = 20_000
+			}
+		}
+	}
+
+	out := make([]Sample, 0, allocCap)
+	rssiArena := make([]float32, 0, allocCap*4+16)
+
+	type pendingGateBucket struct {
+		valid    bool
+		bucketID uint64
+		maxPeak  float32
+		sample   Sample
+		rssis    [maxActiveSlotsPerRecord]float32
+	}
+	var gateBuckets [256]pendingGateBucket
+	flushGateBucket := func(gid uint8) {
+		gb := &gateBuckets[gid]
+		if !gb.valid {
+			return
+		}
+		n := len(gb.sample.SlotIndices)
+		aStart := len(rssiArena)
+		rssiArena = append(rssiArena, gb.rssis[:n]...)
+		gb.sample.RSSIDbm = rssiArena[aStart:len(rssiArena):len(rssiArena)]
+		out = append(out, gb.sample)
+		gb.valid = false
+	}
+
+	var (
+		curSlots   []uint8
+		curPilots  []PilotDescriptor
+		seqEpoch   = make(map[uint8]uint32, 8)
+		prevSeqLo  = make(map[uint8]uint8, 8)
+		seenGate   = make(map[uint8]bool, 8)
+		rssiTmp    [maxActiveSlotsPerRecord]float32
+	)
+	prevTsUs = 0
+
+	emitRecord := func(gateID uint8, seqNum uint32, tsUs uint64, nf float32) {
+		n := len(curSlots)
+		slotsView := curSlots[:n:n]
+		var pilotsView []PilotDescriptor
+		if len(curPilots) == n {
+			pilotsView = curPilots[:n:n]
+		}
+		if olderBucketUs > 0 && tsUs < fullResStartUs {
+			bid := tsUs / olderBucketUs
+			gb := &gateBuckets[gateID]
+			peak := float32(-999.0)
+			for i := 0; i < n; i++ {
+				if rssiTmp[i] > peak {
+					peak = rssiTmp[i]
+				}
+			}
+			if !gb.valid || gb.bucketID != bid || len(gb.sample.SlotIndices) != n {
+				flushGateBucket(gateID)
+				gb.valid = true
+				gb.bucketID = bid
+				gb.maxPeak = peak
+				gb.sample = Sample{
+					GateID:        gateID,
+					SeqNum:        seqNum,
+					TimestampUs:   tsUs,
+					NoiseFloorDbm: nf,
+					SlotIndices:   slotsView,
+					Pilots:        pilotsView,
+				}
+				copy(gb.rssis[:n], rssiTmp[:n])
+			} else {
+				for i := 0; i < n; i++ {
+					if rssiTmp[i] > gb.rssis[i] {
+						gb.rssis[i] = rssiTmp[i]
+					}
+				}
+				if peak > gb.maxPeak {
+					gb.maxPeak = peak
+					gb.sample.TimestampUs = tsUs
+					gb.sample.SeqNum = seqNum
+				}
+			}
+			return
+		}
+		flushGateBucket(gateID)
+		aStart := len(rssiArena)
+		rssiArena = append(rssiArena, rssiTmp[:n]...)
+		out = append(out, Sample{
+			GateID:        gateID,
+			SeqNum:        seqNum,
+			TimestampUs:   tsUs,
+			NoiseFloorDbm: nf,
+			SlotIndices:   slotsView,
+			Pilots:        pilotsView,
+			RSSIDbm:       rssiArena[aStart:len(rssiArena):len(rssiArena)],
+		})
+	}
+
+	for pos := len(magicHeader); pos < len(raw); {
+		recType := raw[pos]
+		pos++
+		switch recType {
+		case recSlotMap:
+			if pos >= len(raw) {
+				pos = len(raw)
+				break
+			}
+			cnt := int(raw[pos])
+			pos++
+			if pos+cnt > len(raw) {
+				pos = len(raw)
+				break
+			}
+			slots := make([]uint8, cnt)
+			copy(slots, raw[pos:pos+cnt])
+			pos += cnt
+			curSlots = slots
+			if len(curPilots) != cnt {
+				curPilots = nil
+			}
+
+		case recPilotMap:
+			if pos >= len(raw) {
+				pos = len(raw)
+				break
+			}
+			cnt := int(raw[pos])
+			pos++
+			pilots := make([]PilotDescriptor, 0, cnt)
+			truncated := false
+			for i := 0; i < cnt; i++ {
+				if pos+6 > len(raw) {
+					truncated = true
+					break
+				}
+				slotIdx := raw[pos]
+				band := domain.Band(raw[pos+1])
+				ch := raw[pos+2]
+				freq := binary.LittleEndian.Uint16(raw[pos+3 : pos+5])
+				nameLen := int(raw[pos+5])
+				pos += 6
+				if pos+nameLen > len(raw) {
+					truncated = true
+					break
+				}
+				name := string(raw[pos : pos+nameLen])
+				pos += nameLen
+				pilots = append(pilots, PilotDescriptor{
+					SlotIndex:    slotIdx,
+					Band:         band,
+					Channel:      ch,
+					FrequencyMHz: freq,
+					Callsign:     name,
+				})
+			}
+			if truncated {
+				pos = len(raw)
+				break
+			}
+			curPilots = pilots
+
+		case recFullTs:
+			n := len(curSlots)
+			need := 12 + 2*n
+			if pos+need > len(raw) {
+				pos = len(raw)
+				break
+			}
+			gateID := raw[pos]
+			seqLo := raw[pos+1]
+			tsUs := binary.LittleEndian.Uint64(raw[pos+2 : pos+10])
+			prevTsUs = tsUs
+			if seenGate[gateID] && seqLo < prevSeqLo[gateID] {
+				seqEpoch[gateID] += 256
+			}
+			seenGate[gateID] = true
+			prevSeqLo[gateID] = seqLo
+			if tsUs >= decodeMinUs && (effMaxUs == 0 || tsUs <= effMaxUs) {
+				nf := dequantizeRssiQ20(int16(binary.LittleEndian.Uint16(raw[pos+10 : pos+12])))
+				off := pos + 12
+				for i := 0; i < n; i++ {
+					rssiTmp[i] = dequantizeRssiQ20(int16(binary.LittleEndian.Uint16(raw[off : off+2])))
+					off += 2
+				}
+				emitRecord(gateID, seqEpoch[gateID]+uint32(seqLo), tsUs, nf)
+			}
+			pos += need
+
+		case recDeltaTs:
+			n := len(curSlots)
+			need := 5 + 2*n
+			if pos+need > len(raw) {
+				pos = len(raw)
+				break
+			}
+			gateID := raw[pos]
+			seqLo := raw[pos+1]
+			dt100 := binary.LittleEndian.Uint16(raw[pos+2 : pos+4])
+			tsUs := prevTsUs + uint64(dt100)*100
+			prevTsUs = tsUs
+			if seenGate[gateID] && seqLo < prevSeqLo[gateID] {
+				seqEpoch[gateID] += 256
+			}
+			seenGate[gateID] = true
+			prevSeqLo[gateID] = seqLo
+			if tsUs >= decodeMinUs && (effMaxUs == 0 || tsUs <= effMaxUs) {
+				nf := float32(int8(raw[pos+4]))
+				off := pos + 5
+				for i := 0; i < n; i++ {
+					rssiTmp[i] = dequantizeRssiQ20(int16(binary.LittleEndian.Uint16(raw[off : off+2])))
+					off += 2
+				}
+				emitRecord(gateID, seqEpoch[gateID]+uint32(seqLo), tsUs, nf)
+			}
+			pos += need
+
+		default:
+			pos = len(raw)
+		}
+	}
+
+	for gid := 0; gid < 256; gid++ {
+		flushGateBucket(uint8(gid))
+	}
+	if olderBucketUs > 0 && len(out) > 1 {
+		sort.Slice(out, func(i, j int) bool { return out[i].TimestampUs < out[j].TimestampUs })
+	}
+	return out, allPilots, nil
+}
+
 // ExtractTracePilots returns the deduplicated `PilotDescriptor` entries recorded inside `samples`
 // in first-seen order.
 func ExtractTracePilots(samples []Sample) []PilotDescriptor {
