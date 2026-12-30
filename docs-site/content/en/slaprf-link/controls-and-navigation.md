@@ -1,6 +1,6 @@
 ---
 title: Controls & Navigation
-weight: 7
+weight: 8
 ---
 
 You can operate every screen in the **SlapRF Link** Lua app one-handed with your radio's **jog wheel** and **RTN** button. On color touchscreen radios, you can also tap any button or row directly.

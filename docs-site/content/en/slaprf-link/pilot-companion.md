@@ -1,6 +1,6 @@
 ---
 title: Mobile Link Overview
-weight: 11
+weight: 12
 ---
 
 **Mobile Link** lets any pilot on Android or iOS check in, pick a video channel, join heats, and hear spoken lap times straight from their phone browser. There is nothing to install.
@@ -45,5 +45,5 @@ To use **Sync VTX** from Mobile Link:
 {{< cards cols="2" >}}
   {{< card link="../mobile-link-guide" title="Using Mobile Link" icon="cursor-click" subtitle="Sign in from a phone and walk through every Practice and Race screen." >}}
   {{< card link="../pilot-link-settings" title="Settings & Pilot Link" icon="adjustments" subtitle="Turn on Mobile Link and show the QR code from the Pilot Link config page." >}}
-  {{< card link="../authentication-and-pairing" title="Authentication & Pilot Pairing" icon="lock-closed" subtitle="How sign-in, Switch, Sign out, and Unpair work." >}}
+  {{< card link="../authentication-and-pairing" title="Pilot Identity & Pairing" icon="lock-closed" subtitle="How binding-phrase pairing, Switch, and Unpair work." >}}
 {{< /cards >}}

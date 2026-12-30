@@ -1,6 +1,6 @@
 ---
 title: Flashing & Installation
-weight: 5
+weight: 6
 ---
 
 Install SlapRF Link in two steps: flash the SlapRF Link radio firmware onto your radio's built-in **ExpressLRS TX** and **ELRS Backpack** chips over USB, and load the Lua app onto your radio SD card. Both steps run directly in your browser below.

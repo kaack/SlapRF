@@ -1,6 +1,6 @@
 ---
 title: Diriger des événements en tant que directeur
-weight: 9
+weight: 10
 ---
 
 Les directeurs de course et d'entraînement peuvent gérer toute une session depuis la ligne de vol tout en continuant à voler leurs propres packs et manches avec la même radio.

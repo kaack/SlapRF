@@ -34,6 +34,13 @@
       if (vb.indexOf(qb) >= 0) {
         localStorage.setItem("slaprf.flasher.board", qb);
       }
+      var qld = new URLSearchParams(location.search).get("device");
+      var sld = qld || localStorage.getItem("slaprf.docs.linkDevice");
+      var vld = ["radio", "mobile"];
+      document.documentElement.dataset.docLinkDevice = vld.indexOf(sld) >= 0 ? sld : "radio";
+      if (vld.indexOf(qld) >= 0) {
+        localStorage.setItem("slaprf.docs.linkDevice", qld);
+      }
       var LOCALE_KEY = "slaprf.ui.locale.v1";
       var DOC_LANGS = ["en", "es", "fr", "de"];
       var ANCHOR_MAP = {{ $anchorMap | jsonify | safeJS }};

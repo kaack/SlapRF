@@ -25,7 +25,7 @@ Die übrigen Optionen unter **Optionen -> SlapRF Link** gelten für alle aktivie
 
 - **Server-IP-Adresse**: Zeigt die lokale Netzwerkadresse der SlapRF App an. Gib diese Adresse an Piloten weiter, falls die automatische Erkennung im Strecken-WLAN blockiert ist.
 - **VTX-Kanal-Push**: Legt fest, was mit der Sendeleistung passiert, wenn SlapRF Laufkanäle an Fernsteuerungen und Brillen sendet. Wähle **Auf 25 mW setzen**, um Rennleistung zu erzwingen, oder **VTX-Leistung des Piloten behalten**, um nur den Kanal zu wechseln.
-- **Selbstzuordnung für Piloten erlauben**: Lässt ungekoppelte Fernsteuerungen und Handys sich bei der Anmeldung selbst mit einem Pilotenprofil verknüpfen. Ist **Authentifizierung** in den Einstellungen eingeschaltet, schaltet sich die Selbstzuordnung automatisch aus.
+- **Selbstzuordnung für Piloten erlauben**: Lässt ungekoppelte Fernsteuerungen und Handys sich bei der Anmeldung selbst mit einem Pilotenprofil verknüpfen. Ist [Authentifizierung](/docs/de/journeys/authentication/) in den Einstellungen eingeschaltet, schaltet sich die Selbstzuordnung automatisch aus.
 
 ## Bindephrase für jeden Piloten festlegen
 

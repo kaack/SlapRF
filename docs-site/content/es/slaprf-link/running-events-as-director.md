@@ -1,6 +1,6 @@
 ---
 title: Dirigir eventos como director
-weight: 9
+weight: 10
 ---
 
 Los directores de carrera y de práctica pueden dirigir una sesión completa desde la línea de vuelo y seguir volando sus propias tandas y mangas con la misma radio.

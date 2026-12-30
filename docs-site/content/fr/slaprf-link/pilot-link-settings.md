@@ -25,7 +25,7 @@ Les autres réglages de **Réglages -> SlapRF Link** s'appliquent à toutes les 
 
 - **Adresse IP du serveur** : affiche l'adresse réseau locale de l'application SlapRF. Partagez cette adresse avec les pilotes si la découverte automatique est bloquée sur le Wi-Fi de la piste.
 - **Envoi du canal VTX** : détermine la puissance d'émission appliquée lorsque SlapRF envoie les canaux de manche aux radios et aux lunettes. Choisissez **Forcer 25 mW** pour imposer la puissance de course, ou **Garder la puissance VTX du pilote** pour ne modifier que le canal.
-- **Autoriser l'auto-association des pilotes** : permet aux radios et téléphones non appairés de s'associer eux-mêmes à un profil pilote lors de la connexion. Lorsque **Authentification** est activée dans Réglages, l'auto-association se désactive automatiquement.
+- **Autoriser l'auto-association des pilotes** : permet aux radios et téléphones non appairés de s'associer eux-mêmes à un profil pilote lors de la connexion. Lorsque l'[Authentification](/docs/fr/journeys/authentication/) est activée dans Réglages, l'auto-association se désactive automatiquement.
 
 ## Définir la phrase d'appairage de chaque pilote
 

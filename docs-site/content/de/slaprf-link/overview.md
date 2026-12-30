@@ -9,7 +9,14 @@ Bei den meisten Trainings und Clubrennen fliegen Piloten einen Akku, ziehen die 
 
 Du kannst die Apps für Fernsteuerung und Handy direkt im Browser unter [slaprf.link](https://slaprf.link) zusammen mit [slaprf.app](https://slaprf.app) in einem zweiten Tab ausprobieren oder weitere [slaprf.link](https://slaprf.link)-Tabs öffnen, um mehrere Piloten gleichzeitig zu simulieren.
 
-{{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="SlapRF Link Steuerung über die EdgeTX-Fernsteuerung" >}}
+{{< tabs >}}
+  {{< tab name="Radio Link (EdgeTX-Fernsteuerung)" >}}
+  {{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="SlapRF Link Aufbau mit EdgeTX-Fernsteuerung" >}}
+  {{< /tab >}}
+  {{< tab name="Mobile Link (Handy oder Tablet)" >}}
+  {{< themed-image light="/images/slaprf-setup-mobile-link.jpg" dark="/images/slaprf-setup-mobile-link-dark.jpg" alt="SlapRF Mobile Link Aufbau mit Handy und Tablet" >}}
+  {{< /tab >}}
+{{< /tabs >}}
 
 ## Drei Wege zur Verbindung
 
@@ -19,7 +26,7 @@ SlapRF Link funktioniert mit drei Arten von Piloten-Ausrüstung:
 - **Mobile Link**: Öffnet dieselben Pilotenbildschirme in jedem Handy-Browser im Strecken-WLAN. Ideal für Gastpiloten, Piloten ohne unterstützte Fernsteuerung oder alle, die in den Pits einen größeren Bildschirm wünschen.
 - **Goggles Link**: Sendet Countdown-Signale, Rundenzeiten und Zielergebnisse über einen verbundenen SlapRF Hub direkt an das HDZero Goggles OSD.
 
-Ein Pilot kann alle drei gleichzeitig nutzen. SlapRF erkennt jedes Gerät an derselben ExpressLRS-Bindephrase, sodass sich alle beim selben Pilotenprofil anmelden. Siehe [Authentifizierung & Piloten-Kopplung](../authentication-and-pairing/).
+Ein Pilot kann alle drei gleichzeitig nutzen. SlapRF erkennt jedes Gerät an derselben ExpressLRS-Bindephrase, sodass sich alle beim selben Pilotenprofil anmelden. Siehe [Pilotenidentität & Kopplung](../authentication-and-pairing/).
 
 ## Zusammenspiel der Komponenten
 
@@ -84,7 +91,7 @@ Ein Rennen zu leiten fesselt sonst oft eine Person den ganzen Tag hinter einen L
   {{< card link="../pilot-link-settings" title="Optionen & Pilot Link" icon="adjustments" subtitle="Schalte Goggles Link, Radio Link und Mobile Link ein und verwalte verbundene Piloten." >}}
   {{< card link="../supported-radios" title="Unterstützte Fernsteuerungen" icon="device-mobile" subtitle="Prüfe, welche EdgeTX-Fernsteuerungen mit Farb-Touchscreen und Monochrom-Display mit SlapRF Link laufen." >}}
   {{< card link="../flashing-and-installation" title="Flashen & Installation" icon="lightning-bolt" subtitle="Flashe die ExpressLRS TX- und Backpack-Chips deiner Fernsteuerung und lade die Lua-App aus dem Browser." >}}
-  {{< card link="../first-time-setup" title="Ersteinrichtung" icon="wifi" subtitle="Verbinde dich mit dem lokalen WLAN und verknüpfe deine Fernsteuerung mit deinem Pilotenprofil." >}}
+  {{< card link="../first-time-setup" title="Ersteinrichtung" icon="wifi" subtitle="Verbinde deine EdgeTX-Fernsteuerung oder dein Handy mit dem Strecken-WLAN und verknüpfe dein Pilotenprofil." >}}
   {{< card link="../running-events-as-director" title="Events als Rennleiter steuern" icon="flag" subtitle="Weise Rennleiter zu, öffne Sessions an der Startlinie und wechsle zwischen Rennleiter- und Pilotenansicht." >}}
   {{< card link="../mobile-link-guide" title="Mobile Link verwenden" icon="cursor-click" subtitle="Melde dich per Handy an und lerne jeden Trainings- und Rennbildschirm kennen." >}}
 {{< /cards >}}

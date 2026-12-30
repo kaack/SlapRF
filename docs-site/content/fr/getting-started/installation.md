@@ -153,7 +153,7 @@ Par défaut, le binaire de bureau écoute sur `127.0.0.1:8090` pour un usage loc
   {{< /tab >}}
 {{< /tabs >}}
 
-SlapRF écoute alors sur `0.0.0.0:8090` et affiche son URL sur le réseau local (par exemple `http://192.168.1.42:8090`). Ouvrez **Réglages -> Authentification** dans l'interface pour définir un nom d'utilisateur et un mot de passe HTTP Basic Auth afin d'empêcher les spectateurs de modifier la course. En cas de perte d'accès, relancez une fois le binaire avec `-no-auth` pour réinitialiser les identifiants enregistrés.
+SlapRF écoute alors sur `0.0.0.0:8090` et affiche son URL sur le réseau local (par exemple `http://192.168.1.42:8090`). Ouvrez **Réglages -> Authentification** dans l'interface pour définir un nom d'utilisateur et un mot de passe HTTP Basic Auth afin d'empêcher les spectateurs de modifier la course (voir [Activer l'authentification](/docs/fr/journeys/authentication/)). En cas de perte d'accès, relancez une fois le binaire avec `-no-auth` pour réinitialiser les identifiants enregistrés.
 
 ## Options en ligne de commande (CLI)
 

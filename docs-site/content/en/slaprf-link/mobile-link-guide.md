@@ -1,6 +1,6 @@
 ---
 title: Using Mobile Link
-weight: 12
+weight: 13
 ---
 
 Scan the Race Director's QR code on track Wi-Fi to open Mobile Link in your phone browser, sign in to your pilot profile, and follow practice or race heats from the flight line.
@@ -32,7 +32,7 @@ Mobile Link remembers your phrase on this phone so you do not have to type it ag
 - If that profile belongs to someone else, tap **Not me**.
 - If no profile matches yet, tap **Find existing** to pick your callsign from the roster, or **Create profile** to add yourself. After you pick a profile, you return to **Continue as `<Callsign>`**.
 
-When Authentication is on, pilots cannot pick or create profiles on their own. If no profile matches your binding phrase, ask the admin to add it to your pilot profile in the main SlapRF app. See [Authentication & Pilot Pairing](../authentication-and-pairing/).
+When Authentication is on, pilots cannot pick or create profiles on their own. If no profile matches your binding phrase, ask the admin to add it to your pilot profile in the main SlapRF app. See [Signing In with Authentication](../pilot-authentication/).
 
 ### Step 3: Join the Active Event
 

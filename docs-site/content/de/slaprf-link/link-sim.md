@@ -1,6 +1,6 @@
 ---
 title: SlapRF Link Sim
-weight: 13
+weight: 14
 ---
 
 **SlapRF Link Sim** führt die SlapRF Link Lua-App und Mobile Link direkt in deinem Browser aus. Nutze die Simulation, um Piloten- und Rennleiter-Abläufe vor dem Flashen einer Fernsteuerung auszuprobieren, Rennleiter zu schulen oder ein Live-Rennen mit mehreren Piloten gleichzeitig zu testen.

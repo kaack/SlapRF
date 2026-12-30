@@ -18,7 +18,9 @@ Puedes probar las apps de radio y teléfono directo en tu navegador en [slaprf.l
 {{< cards cols="2" >}}
   {{< card link="overview" title="Resumen" icon="book-open" subtitle="Descubre cómo pilotos y directores usan radios, teléfonos y gafas en la pista." >}}
   {{< card link="pilot-link-settings" title="Ajustes y Pilot Link" icon="adjustments" subtitle="Activa Goggles Link, Radio Link y Mobile Link, y gestiona los pilotos conectados." >}}
-  {{< card link="authentication-and-pairing" title="Autenticación y vinculación de pilotos" icon="lock-closed" subtitle="Entiende el acceso con frase de vinculación, la vinculación, el cambio de piloto, el cierre de sesión y la desvinculación." >}}
+  {{< card link="first-time-setup" title="Configuración inicial" icon="wifi" subtitle="Conecta tu radio EdgeTX o tu teléfono al Wi-Fi de la pista y vincula tu perfil de piloto." >}}
+  {{< card link="authentication-and-pairing" title="Identidad y vinculación de pilotos" icon="identification" subtitle="Cómo una sola frase de vinculación ExpressLRS identifica a cada piloto y cómo funciona la vinculación en modo abierto." >}}
+  {{< card link="pilot-authentication" title="Iniciar sesión con autenticación" icon="lock-closed" subtitle="Cómo inician sesión los pilotos con su frase de vinculación en eventos protegidos con autenticación." >}}
 {{< /cards >}}
 
 ## Radio Link

@@ -25,7 +25,7 @@ Las demás opciones en **Ajustes -> SlapRF Link** se aplican a todos los enlaces
 
 - **Dirección IP del servidor**: Muestra la dirección de red local de la app SlapRF. Comparte esta dirección con los pilotos si el Wi-Fi de tu pista bloquea el descubrimiento automático.
 - **Envío de canal VTX**: Controla qué ocurre con la potencia de transmisión cuando SlapRF envía canales de manga a las radios y gafas de los pilotos. Elige **Fijar 25 mW** para exigir potencia de carrera, o **Mantener potencia VTX del piloto** para cambiar solo el canal.
-- **Permitir autovinculación de pilotos**: Permite que radios y teléfonos sin vincular se asocien a un perfil de piloto durante el inicio de sesión. Cuando activas **Autenticación** en Ajustes, la autovinculación se desactiva automáticamente.
+- **Permitir autovinculación de pilotos**: Permite que radios y teléfonos sin vincular se asocien a un perfil de piloto durante el inicio de sesión. Cuando activas [Autenticación](/docs/es/journeys/authentication/) en Ajustes, la autovinculación se desactiva automáticamente.
 
 ## Configura la frase de vinculación de cada piloto
 

@@ -18,7 +18,9 @@ You can try the radio and phone apps directly in your browser at [slaprf.link](h
 {{< cards cols="2" >}}
   {{< card link="overview" title="Overview" icon="book-open" subtitle="See how pilots and directors use radios, phones, and goggles at the track." >}}
   {{< card link="pilot-link-settings" title="Settings & Pilot Link" icon="adjustments" subtitle="Turn on Goggles Link, Radio Link, and Mobile Link, then manage connected pilots." >}}
-  {{< card link="authentication-and-pairing" title="Authentication & Pilot Pairing" icon="lock-closed" subtitle="Understand binding-phrase login, pairing, switching pilots, signing out, and unpairing." >}}
+  {{< card link="first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Connect your EdgeTX radio or phone to track Wi-Fi and pair your pilot profile." >}}
+  {{< card link="authentication-and-pairing" title="Pilot Identity & Pairing" icon="identification" subtitle="How one ExpressLRS binding phrase identifies pilots and how Open Mode pairing works." >}}
+  {{< card link="pilot-authentication" title="Signing In with Authentication" icon="lock-closed" subtitle="How pilots sign in with their binding phrase at authentication-protected events." >}}
 {{< /cards >}}
 
 ## Radio Link

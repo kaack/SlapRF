@@ -1,6 +1,6 @@
 ---
 title: Présentation de Mobile Link
-weight: 11
+weight: 12
 ---
 
 **Mobile Link** permet à n'importe quel pilote sur Android ou iOS de s'inscrire, choisir un canal vidéo, rejoindre des manches et entendre ses temps au tour directement depuis le navigateur de son téléphone. Il n'y a rien à installer.
@@ -45,5 +45,5 @@ Pour utiliser **Sync VTX** depuis Mobile Link :
 {{< cards cols="2" >}}
   {{< card link="../mobile-link-guide" title="Utiliser Mobile Link" icon="cursor-click" subtitle="Connectez-vous depuis un téléphone et parcourez chaque écran d'entraînement et de course." >}}
   {{< card link="../pilot-link-settings" title="Réglages et Pilot Link" icon="adjustments" subtitle="Activez Mobile Link et affichez le code QR depuis la page de configuration Pilot Link." >}}
-  {{< card link="../authentication-and-pairing" title="Authentification et appairage" icon="lock-closed" subtitle="Comment fonctionnent la connexion, Changer, Déconnexion et Dissocier." >}}
+  {{< card link="../authentication-and-pairing" title="Identité et appairage des pilotes" icon="lock-closed" subtitle="Comment fonctionnent l'appairage par phrase d'appairage, Changer et Dissocier." >}}
 {{< /cards >}}

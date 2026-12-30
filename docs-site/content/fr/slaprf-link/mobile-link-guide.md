@@ -1,6 +1,6 @@
 ---
 title: Utiliser Mobile Link
-weight: 12
+weight: 13
 ---
 
 Scannez le code QR du directeur de course sur le Wi-Fi de la piste pour ouvrir Mobile Link dans le navigateur de votre téléphone, connectez-vous à votre profil pilote et suivez vos entraînements ou vos manches depuis la ligne de vol.
@@ -32,7 +32,7 @@ Mobile Link mémorise votre phrase sur ce téléphone pour vous éviter de la re
 - Si ce profil appartient à quelqu'un d'autre, touchez **Pas moi**.
 - Si aucun profil ne correspond encore, touchez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour vous ajouter. Une fois votre profil choisi, vous revenez sur **Continuer en tant que `<Pseudo>`**.
 
-Lorsque l'authentification est activée, les pilotes ne peuvent ni sélectionner ni créer de profil eux-mêmes. Si aucun profil ne correspond à votre phrase d'appairage, demandez à l'administrateur de l'ajouter à votre profil pilote dans l'application principale SlapRF. Voir [Authentification et appairage des pilotes](../authentication-and-pairing/).
+Lorsque l'authentification est activée, les pilotes ne peuvent ni sélectionner ni créer de profil eux-mêmes. Si aucun profil ne correspond à votre phrase d'appairage, demandez à l'administrateur de l'ajouter à votre profil pilote dans l'application principale SlapRF. Voir [Se connecter avec l'authentification](../pilot-authentication/).
 
 ### Étape 3 : Rejoindre l'événement actif
 

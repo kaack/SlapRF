@@ -152,7 +152,7 @@ Standardmäßig bindet sich das Desktop-Binary für die lokale Nutzung an `127.0
   {{< /tab >}}
 {{< /tabs >}}
 
-SlapRF lauscht auf `0.0.0.0:8090` und gibt seine lokale Netzwerk-URL aus (etwa `http://192.168.1.42:8090`). Öffne in der Oberfläche **Optionen -> Authentifizierung**, um Benutzername und Passwort für HTTP Basic Auth zu setzen, damit Zuschauer keine Renneinstellungen ändern können. Falls du dich aussperrst, starte das Binary einmalig mit `-no-auth`, um gespeicherte Zugangsdaten zurückzusetzen.
+SlapRF lauscht auf `0.0.0.0:8090` und gibt seine lokale Netzwerk-URL aus (etwa `http://192.168.1.42:8090`). Öffne in der Oberfläche **Optionen -> Authentifizierung**, um Benutzername und Passwort für HTTP Basic Auth zu setzen, damit Zuschauer keine Renneinstellungen ändern können (siehe [Authentifizierung aktivieren](/docs/de/journeys/authentication/)). Falls du dich aussperrst, starte das Binary einmalig mit `-no-auth`, um gespeicherte Zugangsdaten zurückzusetzen.
 
 ## Kommandozeilenoptionen (CLI)
 

@@ -1,0 +1,21 @@
+<div class="doc-board-selector doc-link-device-selector not-prose" data-doc-link-device-selector="1">
+  <div class="doc-board-selector-info">
+    <span class="doc-board-selector-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/><path d="M2 8.82a15 15 0 0 1 20 0"/></svg>
+    </span>
+    <div class="doc-board-selector-text">
+      <span class="doc-board-selector-label">{{ (T "pilotDevice") | default "Pilot Device" }}</span>
+      <span class="doc-board-selector-hint">{{ (T "pilotDeviceHint") | default "Choose whether you are connecting an EdgeTX radio or a phone or tablet" }}</span>
+    </div>
+  </div>
+  <div class="doc-link-device-seg" role="group" aria-label="{{ (T "pilotDevice") | default "Pilot Device" }}">
+    <button type="button" class="doc-link-device-btn is-selected" data-link-device-tab="radio" data-state="selected" aria-pressed="true">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M12 3v4"/><circle cx="8" cy="13.5" r="2.2"/><circle cx="16" cy="13.5" r="2.2"/></svg>
+      <span>{{ (T "linkDeviceRadio") | default "Radio" }}</span>
+    </button>
+    <button type="button" class="doc-link-device-btn" data-link-device-tab="mobile" data-state="" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><line x1="10.5" y1="18.2" x2="13.5" y2="18.2"/></svg>
+      <span>{{ (T "linkDeviceMobile") | default "Phone / Tablet" }}</span>
+    </button>
+  </div>
+</div>

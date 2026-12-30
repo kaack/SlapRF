@@ -1,6 +1,6 @@
 ---
 title: Events als Rennleiter steuern
-weight: 9
+weight: 10
 ---
 
 Renn- und Trainingsleiter können eine gesamte Session von der Startlinie aus führen und trotzdem ihre eigenen Akkus und Läufe mit derselben Fernsteuerung fliegen.

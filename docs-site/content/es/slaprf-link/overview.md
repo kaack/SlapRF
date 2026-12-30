@@ -9,7 +9,14 @@ En la mayoría de las prácticas y carreras de club, los pilotos vuelan una tand
 
 Puedes probar las apps de radio y teléfono directo en tu navegador en [slaprf.link](https://slaprf.link) junto con [slaprf.app](https://slaprf.app) en otra pestaña, o abrir varias pestañas de [slaprf.link](https://slaprf.link) para simular a varios pilotos a la vez.
 
-{{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="Configuración de control por radio con SlapRF Link" >}}
+{{< tabs >}}
+  {{< tab name="Radio Link (Radio EdgeTX)" >}}
+  {{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="Configuración de control por radio con SlapRF Link" >}}
+  {{< /tab >}}
+  {{< tab name="Mobile Link (Teléfono o tableta)" >}}
+  {{< themed-image light="/images/slaprf-setup-mobile-link.jpg" dark="/images/slaprf-setup-mobile-link-dark.jpg" alt="Configuración de teléfono y tableta con SlapRF Mobile Link" >}}
+  {{< /tab >}}
+{{< /tabs >}}
 
 ## Tres formas de conectarse
 
@@ -19,7 +26,7 @@ SlapRF Link funciona con tres tipos de equipo de piloto:
 - **Mobile Link**: Abre las mismas pantallas de piloto en el navegador de cualquier teléfono conectado al Wi-Fi de la pista. Es ideal para invitados, pilotos sin una radio compatible o cualquiera que prefiera una pantalla más grande en boxes.
 - **Goggles Link**: Envía avisos de cuenta regresiva, tiempos de vuelta y resultados finales directo al OSD de gafas HDZero mediante un Hub SlapRF conectado.
 
-Un piloto puede usar los tres al mismo tiempo. SlapRF reconoce cada dispositivo con la misma frase de vinculación ExpressLRS, así que todos inician sesión en el mismo perfil de piloto. Consulta [Autenticación y vinculación de pilotos](../authentication-and-pairing/).
+Un piloto puede usar los tres al mismo tiempo. SlapRF reconoce cada dispositivo con la misma frase de vinculación ExpressLRS, así que todos inician sesión en el mismo perfil de piloto. Consulta [Identidad y vinculación de pilotos](../authentication-and-pairing/).
 
 ## Cómo funciona todo en conjunto
 
@@ -84,7 +91,7 @@ Organizar una carrera suele dejar a una persona atrapada tras una computadora to
   {{< card link="../pilot-link-settings" title="Ajustes y Pilot Link" icon="adjustments" subtitle="Activa Goggles Link, Radio Link y Mobile Link, y gestiona los pilotos conectados." >}}
   {{< card link="../supported-radios" title="Radios compatibles" icon="device-mobile" subtitle="Comprueba qué radios EdgeTX con pantalla táctil a color y monocromática funcionan con SlapRF Link." >}}
   {{< card link="../flashing-and-installation" title="Flasheo e instalación" icon="lightning-bolt" subtitle="Flashea los chips ExpressLRS TX y Backpack de tu radio y carga la app Lua desde tu navegador." >}}
-  {{< card link="../first-time-setup" title="Configuración inicial" icon="wifi" subtitle="Conéctate al Wi-Fi local y vincula tu radio con tu perfil de piloto." >}}
+  {{< card link="../first-time-setup" title="Configuración inicial" icon="wifi" subtitle="Conecta tu radio EdgeTX o tu teléfono al Wi-Fi de la pista y vincula tu perfil de piloto." >}}
   {{< card link="../running-events-as-director" title="Dirigir eventos como director" icon="flag" subtitle="Asigna directores, abre sesiones desde la línea de vuelo y alterna entre Vista de director y Vista de piloto." >}}
   {{< card link="../mobile-link-guide" title="Cómo usar Mobile Link" icon="cursor-click" subtitle="Inicia sesión desde tu teléfono y conoce cada pantalla de Práctica y Carrera." >}}
 {{< /cards >}}

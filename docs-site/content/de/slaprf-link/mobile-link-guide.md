@@ -1,6 +1,6 @@
 ---
 title: Mobile Link verwenden
-weight: 12
+weight: 13
 ---
 
 Scanne im Strecken-WLAN den QR-Code des Rennleiters, um Mobile Link im Handy-Browser zu öffnen, dich in deinem Pilotenprofil anzumelden und Trainings oder Rennläufe von der Startlinie aus zu verfolgen.
@@ -32,7 +32,7 @@ Mobile Link merkt sich deine Phrase auf diesem Handy, sodass du sie beim nächst
 - Gehört das Profil jemand anderem, tippe auf **Nicht ich**.
 - Passt noch kein Profil, tippe auf **Vorhandenes**, um dein Callsign aus der Teilnehmerliste zu wählen, oder auf **Profil erstellen**, um dich selbst anzulegen. Nach der Auswahl kehrst du zu **Weiter als `<Callsign>`** zurück.
 
-Bei aktivierter Authentifizierung können Piloten selbst keine Profile wählen oder anlegen. Passt kein Profil zu deiner Bindephrase, bitte den Administrator, sie in der SlapRF Haupt-App in deinem Pilotenprofil einzutragen. Siehe [Authentifizierung & Piloten-Kopplung](../authentication-and-pairing/).
+Bei aktivierter Authentifizierung können Piloten selbst keine Profile wählen oder anlegen. Passt kein Profil zu deiner Bindephrase, bitte den Administrator, sie in der SlapRF Haupt-App in deinem Pilotenprofil einzutragen. Siehe [Mit Authentifizierung anmelden](../pilot-authentication/).
 
 ### Schritt 3: Aktivem Event beitreten
 

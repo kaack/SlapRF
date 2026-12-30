@@ -1,0 +1,9 @@
+{{- $id := .Get "id" | default "radio" -}}
+{{- $inline := .Get "inline" | default "false" -}}
+{{- if eq $inline "true" -}}
+<span class="doc-link-device-only" data-link-device-only="{{ $id }}">{{ .Inner | .Page.RenderString }}</span>
+{{- else -}}
+<div class="doc-link-device-only" data-link-device-only="{{ $id }}">
+{{ .Inner | .Page.RenderString (dict "display" "block") }}
+</div>
+{{- end -}}

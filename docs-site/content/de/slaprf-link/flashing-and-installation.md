@@ -2,7 +2,7 @@
 title: "Flashen & Installation"
 linkTitle: "Flashen & Installation"
 description: "Flashe die integrierten ExpressLRS-TX- und ELRS-Backpack-Chips deiner Fernsteuerung per USB und lade die EdgeTX-Lua-App auf die SD-Karte."
-weight: 5
+weight: 6
 ---
 
 Installiere SlapRF Link in zwei Schritten: Flashe die SlapRF-Link-Firmware per USB auf die integrierten Chips **ExpressLRS TX** und **ELRS Backpack** deiner Fernsteuerung und lade die Lua-App auf die SD-Karte. Beide Schritte laufen direkt unten im Browser.

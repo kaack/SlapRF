@@ -18,7 +18,9 @@ Du kannst die Apps für Fernsteuerung und Handy direkt im Browser unter [slaprf.
 {{< cards cols="2" >}}
   {{< card link="overview" title="Übersicht" icon="book-open" subtitle="Sieh, wie Piloten und Rennleiter Fernsteuerungen, Handys und Brillen an der Strecke nutzen." >}}
   {{< card link="pilot-link-settings" title="Optionen & Pilot Link" icon="adjustments" subtitle="Schalte Goggles Link, Radio Link und Mobile Link ein und verwalte verbundene Piloten." >}}
-  {{< card link="authentication-and-pairing" title="Authentifizierung & Piloten-Kopplung" icon="lock-closed" subtitle="Verstehe Bindephrasen-Login, Kopplung, Pilotenwechsel, Abmelden und Entkoppeln." >}}
+  {{< card link="first-time-setup" title="Ersteinrichtung" icon="wifi" subtitle="Verbinde deine EdgeTX-Fernsteuerung oder dein Handy mit dem Strecken-WLAN und kopple dein Pilotenprofil." >}}
+  {{< card link="authentication-and-pairing" title="Pilotenidentität & Kopplung" icon="identification" subtitle="Wie eine ExpressLRS-Bindephrase Piloten erkennt und wie die Kopplung im offenen Modus funktioniert." >}}
+  {{< card link="pilot-authentication" title="Mit Authentifizierung anmelden" icon="lock-closed" subtitle="Wie sich Piloten bei Events mit aktivierter Authentifizierung über ihre Bindephrase anmelden." >}}
 {{< /cards >}}
 
 ## Radio Link

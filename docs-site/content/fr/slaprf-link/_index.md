@@ -18,7 +18,9 @@ Vous pouvez essayer les applications radio et téléphone directement dans votre
 {{< cards cols="2" >}}
   {{< card link="overview" title="Présentation" icon="book-open" subtitle="Découvrez comment pilotes et directeurs utilisent radios, téléphones et lunettes sur la piste." >}}
   {{< card link="pilot-link-settings" title="Réglages et Pilot Link" icon="adjustments" subtitle="Activez Goggles Link, Radio Link et Mobile Link, puis gérez les pilotes connectés." >}}
-  {{< card link="authentication-and-pairing" title="Authentification et appairage" icon="lock-closed" subtitle="Comprenez la connexion par phrase d'appairage, l'appairage, le changement de pilote, la déconnexion et le désappairage." >}}
+  {{< card link="first-time-setup" title="Première configuration" icon="wifi" subtitle="Connectez votre radio EdgeTX ou votre téléphone au Wi-Fi de la piste et appairez votre profil pilote." >}}
+  {{< card link="authentication-and-pairing" title="Identité et appairage des pilotes" icon="identification" subtitle="Comment une seule phrase d'appairage ExpressLRS identifie les pilotes et comment fonctionne l'appairage en mode ouvert." >}}
+  {{< card link="pilot-authentication" title="Se connecter avec l'authentification" icon="lock-closed" subtitle="Comment les pilotes se connectent avec leur phrase d'appairage lors des événements protégés par authentification." >}}
 {{< /cards >}}
 
 ## Radio Link

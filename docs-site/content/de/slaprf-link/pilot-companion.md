@@ -1,6 +1,6 @@
 ---
 title: Mobile Link Übersicht
-weight: 11
+weight: 12
 ---
 
 Mit **Mobile Link** kann jeder Pilot auf Android oder iOS direkt im Handy-Browser einchecken, einen Videokanal wählen, Läufen beitreten und gesprochene Rundenzeiten hören. Es muss nichts installiert werden.
@@ -45,5 +45,5 @@ So nutzt du **Sync VTX** in Mobile Link:
 {{< cards cols="2" >}}
   {{< card link="../mobile-link-guide" title="Mobile Link verwenden" icon="cursor-click" subtitle="Melde dich per Handy an und gehe jeden Trainings- und Rennbildschirm durch." >}}
   {{< card link="../pilot-link-settings" title="Optionen & Pilot Link" icon="adjustments" subtitle="Schalte Mobile Link ein und zeige den QR-Code über die Konfigurationsseite Pilot Link." >}}
-  {{< card link="../authentication-and-pairing" title="Authentifizierung & Piloten-Kopplung" icon="lock-closed" subtitle="So funktionieren Anmeldung, Wechseln, Abmelden und Entkoppeln." >}}
+  {{< card link="../authentication-and-pairing" title="Pilotenidentität & Kopplung" icon="lock-closed" subtitle="So funktionieren die Kopplung per Bindephrase, Wechseln und Entkoppeln." >}}
 {{< /cards >}}

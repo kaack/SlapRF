@@ -9,7 +9,14 @@ At most practice sessions and club races, pilots fly a pack, pull off their gogg
 
 You can try the radio and phone apps directly in your browser at [slaprf.link](https://slaprf.link) alongside [slaprf.app](https://slaprf.app) in another tab, or open extra [slaprf.link](https://slaprf.link) tabs to simulate several pilots at once.
 
-{{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="SlapRF Link Radio Control Setup" >}}
+{{< tabs >}}
+  {{< tab name="Radio Link (EdgeTX Radio)" >}}
+  {{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="SlapRF Link Radio Control Setup" >}}
+  {{< /tab >}}
+  {{< tab name="Mobile Link (Phone or Tablet)" >}}
+  {{< themed-image light="/images/slaprf-setup-mobile-link.jpg" dark="/images/slaprf-setup-mobile-link-dark.jpg" alt="SlapRF Mobile Link Phone and Tablet Setup" >}}
+  {{< /tab >}}
+{{< /tabs >}}
 
 ## Three Ways to Connect
 
@@ -19,7 +26,7 @@ SlapRF Link works across three kinds of pilot gear:
 - **Mobile Link**: Opens the same pilot screens in any phone browser on track Wi-Fi, ideal for guests, pilots without a supported radio, or anyone who wants a larger screen in the pits.
 - **Goggles Link**: Sends countdown cues, lap times, and finish results straight to HDZero Goggles OSD through a connected SlapRF Hub.
 
-A pilot can use all three at the same time. SlapRF recognizes each device by the same ExpressLRS binding phrase, so they all sign in to the same pilot profile. See [Authentication & Pilot Pairing](../authentication-and-pairing/).
+A pilot can use all three at the same time. SlapRF recognizes each device by the same ExpressLRS binding phrase, so they all sign in to the same pilot profile. See [Pilot Identity & Pairing](../authentication-and-pairing/).
 
 ## How Everything Fits Together
 
@@ -84,7 +91,7 @@ Running a race usually traps one person behind a laptop table all day. With the 
   {{< card link="../pilot-link-settings" title="Settings & Pilot Link" icon="adjustments" subtitle="Turn on Goggles Link, Radio Link, and Mobile Link, then manage connected pilots." >}}
   {{< card link="../supported-radios" title="Supported Radios" icon="device-mobile" subtitle="Check which color touch and monochrome EdgeTX radios work with SlapRF Link." >}}
   {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's ExpressLRS TX & Backpack chips and load the Lua app from your browser." >}}
-  {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Connect to local Wi-Fi and link your radio to your pilot profile." >}}
+  {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Connect your EdgeTX radio or phone to track Wi-Fi and link your pilot profile." >}}
   {{< card link="../running-events-as-director" title="Running Events as a Director" icon="flag" subtitle="Assign directors, open sessions from the flight line, and flip between Director and Pilot views." >}}
   {{< card link="../mobile-link-guide" title="Using Mobile Link" icon="cursor-click" subtitle="Sign in from a phone and learn every Practice and Race screen." >}}
 {{< /cards >}}

@@ -25,7 +25,7 @@ The remaining options in **Settings -> SlapRF Link** apply across every enabled 
 
 - **Server IP address**: Displays the local network address of the SlapRF app. Share this address with pilots if automatic discovery is blocked on your track Wi-Fi.
 - **VTX channel push**: Controls what happens to transmit power when SlapRF pushes heat channels to pilot radios and goggles. Choose **Set 25 mW** to enforce race power, or **Keep pilot VTX power** to change only the channel.
-- **Allow pilot self-claim**: Lets unpaired radios and phones link themselves to a pilot profile during sign-in. When **Authentication** is turned on in Settings, self-claim turns off automatically.
+- **Allow pilot self-claim**: Lets unpaired radios and phones link themselves to a pilot profile during sign-in. When [Authentication](/docs/journeys/authentication/) is turned on in Settings, self-claim turns off automatically.
 
 ## Set Each Pilot's Binding Phrase
 

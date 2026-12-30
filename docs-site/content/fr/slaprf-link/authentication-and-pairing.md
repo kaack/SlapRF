@@ -1,54 +1,57 @@
 ---
-title: Authentification et appairage des pilotes
-linkTitle: Authentification et appairage
-description: Comprenez la connexion par phrase d'appairage ExpressLRS, l'appairage, le changement de pilote, la déconnexion et la dissociation.
+title: Identité et appairage des pilotes
 weight: 3
 ---
 
-**Radio Link**, **Mobile Link** et **Goggles Link** utilisent tous votre **phrase d'appairage ExpressLRS** pour vous reconnaître et associer votre équipement à votre profil pilote. Le fonctionnement de la connexion, de l'appairage et de la déconnexion dépend de l'activation ou non de l'option **Authentification** dans l'application principale SlapRF.
+SlapRF identifie chaque pilote sur **Goggles Link**, **Radio Link** et **Mobile Link** à l'aide d'une seule **phrase d'appairage ExpressLRS**.
 
-## Une seule phrase d'appairage sur tout votre équipement
+## Comment SlapRF identifie les pilotes
 
-SlapRF enregistre une seule phrase d'appairage ExpressLRS par pilote et l'utilise pour vos lunettes, votre radio et votre téléphone :
+Chaque pilote ExpressLRS choisit déjà une phrase d'appairage pour sa liaison radio. SlapRF utilise cette même phrase pour associer l'équipement du pilote à son profil sur le serveur de chronométrage :
 
-- Gardez la même phrase d'appairage ExpressLRS sur votre radio et vos lunettes, et saisissez cette même phrase lors de la connexion sur **Mobile Link**.
-- Comme votre radio et votre téléphone utilisent la même phrase d'appairage, les deux appareils peuvent rester connectés à votre profil pilote en même temps.
+- Une seule phrase d'appairage ExpressLRS relie les lunettes HDZero, la radio EdgeTX et le navigateur du téléphone ou de la tablette au même profil pilote.
+- Comme la radio et le téléphone partagent cette phrase d'appairage, un pilote peut garder **Radio Link** et **Mobile Link** connectés à son profil en même temps.
+- Les pilotes doivent configurer la même phrase d'appairage sur leur radio et sur leurs lunettes afin que les annonces OSD de **Goggles Link** et les envois de canal **Sync VTX** parviennent à leur équipement.
 
 > [!TIP]
-> Lorsque **Authentification** est désactivée, les pilotes qui ne volent pas en ExpressLRS peuvent saisir n'importe quelle phrase personnelle de 6 caractères ou plus dans **Mobile Link** pour s'inscrire et suivre leurs tours sur leur téléphone. **Goggles Link** et **Sync VTX** nécessitent une véritable phrase d'appairage ExpressLRS.
+> Lors des sessions ouvertes, les pilotes qui ne volent pas en ExpressLRS peuvent saisir n'importe quelle phrase personnelle de 6 caractères ou plus dans **Mobile Link** pour s'inscrire et suivre leurs tours sur leur téléphone. **Goggles Link** et **Sync VTX** nécessitent une véritable phrase d'appairage ExpressLRS.
 
-## Mode ouvert ou mode authentifié
+## Appairage en mode ouvert (par défaut)
 
-- **Mode ouvert (Authentification désactivée, par défaut)** : idéal pour les soirées d'entraînement et les courses de club conviviales où les pilotes s'inscrivent eux-mêmes. Les pilotes saisissent leur phrase d'appairage (ou utilisent celle déjà enregistrée sur leur radio), puis choisissent leur pseudo dans la liste ou créent un nouveau profil. Si vous souhaitez empêcher les nouveaux appareils de s'associer eux-mêmes à un profil, désactivez **Autoriser l'auto-association des pilotes** dans **Réglages -> SlapRF Link**.
-- **Mode authentifié (Authentification activée)** : idéal pour les courses encadrées où le directeur de course gère la liste des pilotes. Dans **Réglages**, un identifiant et un mot de passe administrateur protègent l'application principale SlapRF, tandis que les pilotes se connectent sur leur radio ou leur téléphone à l'aide de la **phrase d'appairage ExpressLRS** enregistrée sur leur profil pilote par le directeur de course.
+Par défaut, SlapRF fonctionne en **mode ouvert** pour les soirées d'entraînement en libre-service et les courses de club conviviales. Les pilotes appairent eux-mêmes leur radio ou leur téléphone lors de leur première connexion :
 
-### Se connecter lorsque l'authentification est activée
+1. Ouvrez **SlapRF Link** sur votre radio EdgeTX ou ouvrez **Mobile Link** dans le navigateur de votre téléphone.
+2. Chargez votre phrase d'appairage depuis la radio, ou saisissez votre phrase d'appairage sur votre téléphone et touchez **Continuer**.
+3. Si SlapRF possède déjà un profil associé à votre phrase d'appairage, touchez **Continuer en tant que `<Pseudo>`**.
+4. S'il s'agit de votre première visite, sélectionnez **Existant** pour choisir votre pseudo dans la liste, ou **Créer un profil** pour ajouter un nouveau profil pilote, puis confirmez avec **Continuer en tant que `<Pseudo>`**.
 
-1. Ouvrez **Mobile Link** sur votre téléphone ou **SlapRF Link** sur votre radio.
-2. Saisissez votre phrase d'appairage ExpressLRS (sur une radio, elle se charge automatiquement depuis la radio) et touchez **Connexion**.
-3. Si le directeur de course a déjà enregistré votre phrase d'appairage sur votre profil pilote, touchez **Continuer en tant que `<Pseudo>`** pour rejoindre l'événement actif.
-4. Si votre phrase d'appairage n'est encore enregistrée sur aucun profil, l'écran affiche **Profil pilote pas encore dans SlapRF**. Demandez au directeur de course d'ouvrir **Pilotes** dans l'application principale SlapRF, de cliquer sur **SlapRF Link** sur votre ligne, de saisir votre phrase d'appairage et de cliquer sur **Enregistrer**.
-5. Votre téléphone ou votre radio en attente détecte aussitôt la correspondance et vous permet d'accéder à l'événement.
+### Gérer votre profil appairé
 
-## Associer, changer, se déconnecter et dissocier
+Une fois appairé en mode ouvert, vous pouvez gérer quel pilote est actif sur votre radio ou votre téléphone :
 
-- **Associer** (mode ouvert uniquement) : lie votre phrase d'appairage au profil pilote choisi afin que SlapRF vous reconnaisse automatiquement la prochaine fois.
-- **Pas moi** (sur l'écran `Continuer en tant que <Pseudo>`) : permet à une autre personne d'utiliser l'appareil. En mode ouvert, cela permet de choisir un autre profil pilote ; lorsque l'authentification est activée, cela ramène à l'écran de connexion.
-- **Changer** (dans **Profil** lorsque l'authentification est désactivée) : vous retire de l'entraînement ou de la course active tout en conservant votre phrase d'appairage liée à votre profil pilote pour la prochaine fois.
-- **Déconnexion** (dans **Profil** lorsque l'authentification est activée) : vous retire de l'entraînement ou de la course active et efface votre phrase enregistrée du navigateur du téléphone, tout en conservant votre phrase d'appairage sur votre profil pilote SlapRF afin que vous puissiez vous reconnecter plus tard.
-- **Dissocier** (dans **Profil** lorsque l'authentification est désactivée) : vous retire de la session, libère votre canal vidéo d'entraînement et supprime votre phrase d'appairage de ce profil pilote dans SlapRF. Utilisez cette option si vous avez choisi le mauvais pseudo ou prêté votre radio à un autre pilote.
-
-### Pourquoi Dissocier est masqué lorsque l'authentification est activée
-
-Lorsque **Authentification** est activée, la phrase d'appairage enregistrée sur votre profil pilote dans SlapRF sert de mot de passe pilote, et les pilotes ne peuvent pas s'associer à nouveau eux-mêmes. La retirer de votre profil vous bloquerait l'accès jusqu'à ce que le directeur de course saisisse à nouveau votre phrase d'appairage dans **Pilotes**. C'est pourquoi SlapRF masque **Dissocier** lorsque l'authentification est activée et affiche **Déconnexion** à la place.
+- **Pas moi** (sur l'écran de confirmation `Continuer en tant que <Pseudo>`) : permet de sélectionner ou d'appairer un autre profil pilote sur cet appareil.
+- **Changer** (dans l'onglet **Profil**) : vous retire de l'entraînement ou de la course active tout en conservant votre phrase d'appairage associée à votre profil pilote pour la prochaine fois.
+- **Dissocier** (dans l'onglet **Profil**) : vous retire de la session, libère votre canal vidéo d'entraînement et supprime votre phrase d'appairage de ce profil pilote dans SlapRF. Utilisez **Dissocier** si vous avez choisi le mauvais pseudo ou prêté votre radio à un autre pilote.
 
 > [!IMPORTANT]
-> Si vous avez déjà des manches dans une course active, toucher **Changer**, **Déconnexion** ou **Dissocier** demande d'abord une confirmation. Quitter une course en cours déclare forfait pour vos manches restantes et vous marque **Non terminé (`DNC`)**.
+> Si vous avez déjà des manches dans une course active, toucher **Changer** ou **Dissocier** demande d'abord une confirmation. Quitter une course en cours déclare forfait pour vos manches restantes et vous marque **Non terminé (`DNC`)**.
 
 ## Rejoindre un événement actif
 
-Les pilotes sur **Mobile Link** et **Radio Link** ne rejoignent un événement que lorsqu'une session d'entraînement ou une course est en cours :
+Une fois votre profil pilote confirmé, vous rejoignez la session en cours sur la piste :
 
-- Si toutes les sessions du serveur sont en pause, non démarrées ou terminées, l'écran patiente sur **Aucune épreuve active**.
-- Dès que le directeur de course démarre ou reprend une session, l'écran passe à **Rejoindre l'entraînement** ou **Rejoindre la course**.
-- Les pilotes disposant du [rôle de directeur](../running-events-as-director/) sur une radio EdgeTX continuent de voir les sessions en pause et en brouillon dans **Select Event** afin de pouvoir les démarrer depuis la ligne de vol.
+- Lorsqu'une session d'entraînement ou une course est en cours, touchez **Rejoindre l'entraînement** ou **Rejoindre la course**.
+- Lorsque toutes les sessions sur le serveur sont en pause ou non démarrées, l'écran patiente sur **Aucune épreuve active** et se met à jour automatiquement dès que le directeur de course démarre une session.
+- Les pilotes disposant du [rôle de directeur](../running-events-as-director/) sur une radio EdgeTX peuvent également ouvrir les sessions en pause ou en brouillon depuis **Select Event** pour les démarrer depuis la ligne de vol.
+
+## Mode ouvert ou mode authentifié
+
+SlapRF propose deux modes d'accès selon l'organisation de l'événement :
+
+- **Mode ouvert (par défaut)** : les pilotes appairent eux-mêmes leurs appareils, choisissent ou créent leur pseudo et s'inscrivent en autonomie. Les organisateurs peuvent aussi désactiver **Autoriser l'auto-association des pilotes** dans **Réglages -> SlapRF Link** s'ils préfèrent attribuer les profils à la table de chronométrage sans activer de compte administrateur complet.
+- **Mode authentifié** : conçu pour les courses encadrées et les réseaux Wi-Fi publics. Un identifiant et un mot de passe administrateur protègent l'application principale SlapRF, l'appairage en libre-service se désactive automatiquement et les pilotes se connectent à l'aide de la phrase d'appairage ExpressLRS enregistrée sur leur profil pilote par le directeur de course.
+
+Pour les événements encadrés, consultez :
+
+- **Pour les directeurs de course et organisateurs** : [Activer l'authentification](/docs/fr/journeys/authentication/)
+- **Pour les pilotes** : [Se connecter avec l'authentification](../pilot-authentication/)

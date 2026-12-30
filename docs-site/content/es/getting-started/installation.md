@@ -152,7 +152,7 @@ Por defecto, el binario de escritorio escucha en `127.0.0.1:8090` para uso local
   {{< /tab >}}
 {{< /tabs >}}
 
-SlapRF escucha en `0.0.0.0:8090` e imprime su URL de red local (por ejemplo `http://192.168.1.42:8090`). Abre **Ajustes -> Autenticación** en la interfaz para configurar un usuario y contraseña de autenticación básica HTTP e impedir que los espectadores modifiquen los ajustes de la carrera. Si pierdes el acceso, inicia el binario una vez con `-no-auth` para borrar las credenciales guardadas.
+SlapRF escucha en `0.0.0.0:8090` e imprime su URL de red local (por ejemplo `http://192.168.1.42:8090`). Abre **Ajustes -> Autenticación** en la interfaz para configurar un usuario y contraseña de autenticación básica HTTP e impedir que los espectadores modifiquen los ajustes de la carrera (consulta [Activar la autenticación](/docs/es/journeys/authentication/)). Si pierdes el acceso, inicia el binario una vez con `-no-auth` para borrar las credenciales guardadas.
 
 ## Opciones de línea de comandos (CLI)
 

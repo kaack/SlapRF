@@ -5,7 +5,7 @@ sidebar:
   open: true
 ---
 
-Schritt-für-Schritt-Anleitungen für die neun häufigsten Arbeitsabläufe von Piloten und Rennleitern in SlapRF.
+Schritt-für-Schritt-Anleitungen für die häufigsten Arbeitsabläufe von Piloten und Rennleitern in SlapRF.
 
 {{< cards cols="2" >}}
   {{< card link="practice" title="Einzel- & Clubtraining" icon="play" subtitle="Piloten anlegen, Timer verbinden und mit KI-Erkennung oder kalibrierten DSP-Schwellen fliegen." >}}
@@ -17,4 +17,5 @@ Schritt-für-Schritt-Anleitungen für die neun häufigsten Arbeitsabläufe von P
   {{< card link="ai-and-mcp" title="KI-Assistent & MCP-Server" icon="terminal" subtitle="Rennen, Training, Timer und Ansichten per Sprache oder aus Antigravity, Claude und Codex steuern." >}}
   {{< card link="osd-lap-timing" title="Rundenzeiten im OSD" icon="eye" subtitle="Live-Rundenzeiten und Start-Countdowns über ExpressLRS Backpack im Brillen-OSD einblenden." >}}
   {{< card link="vtx-control" title="VTX-Steuerung im Rennen" icon="wifi" subtitle="Vor jedem Lauf sicherstellen, dass alle Piloten auf dem richtigen Videokanal und der richtigen VTX-Leistung senden." >}}
+  {{< card link="authentication" title="Authentifizierung aktivieren" icon="lock-closed" subtitle="Rennleiter-Ansichten mit einem Admin-Login schützen und die Pilotenanmeldung auf zugewiesene Bindephrasen beschränken." >}}
 {{< /cards >}}

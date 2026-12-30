@@ -1,6 +1,6 @@
 ---
 title: SlapRF Link Sim
-weight: 13
+weight: 14
 ---
 
 **SlapRF Link Sim** runs the SlapRF Link Lua app and Mobile Link right in your browser. Use it to try the pilot and director workflows before you flash a radio, train race directors, or test a live race with several pilots at once.

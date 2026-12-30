@@ -17,4 +17,5 @@ Guides étape par étape pour les usages les plus courants des pilotes et direct
   {{< card link="ai-and-mcp" title="Assistant IA et serveur MCP" icon="terminal" subtitle="Contrôlez les courses, l'entraînement, les timers et les écrans à la voix ou depuis Antigravity, Claude et Codex." >}}
   {{< card link="osd-lap-timing" title="Chronométrage des tours sur OSD" icon="eye" subtitle="Affichez les temps au tour et le compte à rebours de départ dans l'OSD de vos lunettes via ExpressLRS Backpack." >}}
   {{< card link="vtx-control" title="Contrôle VTX en course" icon="wifi" subtitle="Assurez-vous que chaque pilote est sur le bon canal vidéo et la bonne puissance VTX avant le départ d'une manche." >}}
+  {{< card link="authentication" title="Activer l'authentification" icon="lock-closed" subtitle="Protégez les écrans directeur de course par un compte administrateur et limitez la connexion des pilotes aux phrases d'appairage attribuées." >}}
 {{< /cards >}}

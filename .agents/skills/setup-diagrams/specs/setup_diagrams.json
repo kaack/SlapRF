@@ -23,6 +23,10 @@
     "slaprf_link": {
       "light": "scene_slaprf_link_light.webp",
       "dark": "scene_slaprf_link_dark.webp"
+    },
+    "slaprf_mobile_link": {
+      "light": "scene_slaprf_mobile_link_light.webp",
+      "dark": "scene_slaprf_mobile_link_dark.webp"
     }
   },
   "diagrams": [
@@ -553,6 +557,65 @@
           "fromSide": "right",
           "to": [0.654, 0.685],
           "bend": 36
+        }
+      ]
+    },
+    {
+      "outputSlug": "slaprf-setup-mobile-link",
+      "scene": "slaprf_mobile_link",
+      "width": 1200,
+      "height": 896,
+      "banner": "SLAPRF LINK: PHONE & TABLET CHECK-IN",
+      "callouts": [
+        {
+          "id": "app",
+          "x": 0.160,
+          "y": 0.525,
+          "title": "SLAPRF APP",
+          "subtitle": "(Unattended at Bench)"
+        },
+        {
+          "id": "router",
+          "x": 0.455,
+          "y": 0.205,
+          "title": "WI-FI ROUTER",
+          "subtitle": "(Local Wi-Fi)"
+        },
+        {
+          "id": "phone",
+          "x": 0.435,
+          "y": 0.892,
+          "title": "MOBILE LINK",
+          "subtitle": "(Phone or Tablet)"
+        }
+      ],
+      "wifiArcs": [],
+      "arrows": [
+        {
+          "fromCallout": "app",
+          "fromSide": "top",
+          "fromOffset": -6,
+          "to": [0.155, 0.270],
+          "bend": -18
+        },
+        {
+          "fromCallout": "router",
+          "fromSide": "left",
+          "to": [0.292, 0.142],
+          "bend": -14
+        },
+        {
+          "from": [0.268, 0.198],
+          "to": [0.525, 0.578],
+          "bend": 52,
+          "twoWay": true,
+          "midWidth": 20.0
+        },
+        {
+          "fromCallout": "phone",
+          "fromSide": "right",
+          "to": [0.620, 0.655],
+          "bend": 34
         }
       ]
     }

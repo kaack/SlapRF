@@ -1,6 +1,6 @@
 ---
 title: Supported Radios
-weight: 4
+weight: 5
 ---
 
 SlapRF Link runs on EdgeTX radios with built-in ExpressLRS and an ELRS Backpack chip. It includes a touch interface for newer radios with large color screens, and a compact jog-wheel interface for monochrome radios with a large enough screen, such as the RadioMaster Boxer.

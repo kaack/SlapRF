@@ -5,7 +5,7 @@ sidebar:
   open: true
 ---
 
-Step-by-step guides for the eight most common ways pilots and race directors use SlapRF.
+Step-by-step guides for the most common ways pilots and race directors use SlapRF.
 
 {{< cards cols="2" >}}
   {{< card link="practice" title="Solo & Club Practice" icon="play" subtitle="Set up pilots, connect your timer, and fly with AI detection or calibrated DSP thresholds." >}}
@@ -17,4 +17,5 @@ Step-by-step guides for the eight most common ways pilots and race directors use
   {{< card link="ai-and-mcp" title="AI Assistant & MCP Server" icon="terminal" subtitle="Control races, practice, timers, and UI screens by voice or from Antigravity, Claude, and Codex." >}}
   {{< card link="osd-lap-timing" title="OSD Lap Timing" icon="eye" subtitle="Show live lap times and race countdowns in your goggles OSD over ExpressLRS Backpack." >}}
   {{< card link="vtx-control" title="Race VTX Control" icon="wifi" subtitle="Make sure every pilot is on the right video channel and VTX power before starting a heat." >}}
+  {{< card link="authentication" title="Enabling Authentication" icon="lock-closed" subtitle="Protect Race Director screens with an admin login and lock pilot sign-in to assigned binding phrases." >}}
 {{< /cards >}}

@@ -1,6 +1,6 @@
 ---
 title: Resumen de Mobile Link
-weight: 11
+weight: 12
 ---
 
 **Mobile Link** permite que cualquier piloto con Android o iOS se registre, elija un canal de video, se una a mangas y escuche sus tiempos de vuelta directo desde el navegador de su teléfono. No requiere instalar nada.
@@ -45,5 +45,5 @@ Para usar **Sync VTX** desde Mobile Link:
 {{< cards cols="2" >}}
   {{< card link="../mobile-link-guide" title="Cómo usar Mobile Link" icon="cursor-click" subtitle="Inicia sesión desde tu teléfono y recorre cada pantalla de Práctica y Carrera." >}}
   {{< card link="../pilot-link-settings" title="Ajustes y Pilot Link" icon="adjustments" subtitle="Activa Mobile Link y muestra el código QR desde la página de configuración Pilot Link." >}}
-  {{< card link="../authentication-and-pairing" title="Autenticación y vinculación de pilotos" icon="lock-closed" subtitle="Cómo funcionan el inicio de sesión, Cambiar, Cerrar sesión y Desvincular." >}}
+  {{< card link="../authentication-and-pairing" title="Identidad y vinculación de pilotos" icon="lock-closed" subtitle="Cómo funcionan la vinculación por frase, Cambiar y Desvincular." >}}
 {{< /cards >}}
