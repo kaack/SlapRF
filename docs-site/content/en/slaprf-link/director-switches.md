@@ -1,6 +1,6 @@
 ---
 title: Director Radio Switches
-weight: 8
+weight: 10
 ---
 
 Map physical switches or EdgeTX logical switches on your radio to start, cancel, finish, or emergency-stop a race heat with your hands on the sticks.

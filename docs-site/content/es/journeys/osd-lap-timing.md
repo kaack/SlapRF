@@ -32,7 +32,7 @@ Los avisos aparecen centrados en la fila superior de la pantalla de las gafas pa
 | Fin de manga | `1ST  3L  36.31` | `8.0 s` |
 | Bandera roja o parada | `*** STOP ***` | `5.0 s` |
 
-Puedes cambiar la fila vertical, activar o desactivar avisos individuales o apagar ELRS Backpack en **Ajustes -> SlapRF Link / ELRS Backpack**.
+Puedes cambiar la fila vertical, activar o desactivar avisos individuales o apagar Goggles Link en **Ajustes -> SlapRF Link**.
 
 ## Configurar tus gafas
 
@@ -60,22 +60,22 @@ Para copiar por aire la frase de vinculación de tu emisora ExpressLRS a las gaf
 2. En tu emisora, abre el script **ExpressLRS Lua** y selecciona **Bind**.
 3. Espera unos segundos hasta que el **Bind UID** de las gafas se actualice y coincida con tu emisora.
 
-Para configurar una frase de vinculación independiente en las gafas sin emisora:
+Para configurar la frase de vinculación en las gafas sin emisora:
 
 1. Selecciona **WiFi** dentro del menú **ELRS** de las gafas.
 2. Conéctate a la red Wi-Fi `ExpressLRS Backpack` con la contraseña `expresslrs` y abre `http://10.0.0.1`.
-3. Introduce tu frase de vinculación, haz clic en **Save** y reinicia las gafas.
+3. Introduce la misma frase de vinculación que usas en tu emisora, haz clic en **Save** y reinicia las gafas.
 
 ## Configurar pilotos en SlapRF
 
-Puedes introducir la frase de vinculación ExpressLRS de cada piloto o su Bind UID en formato decimal o hexadecimal. SlapRF convierte al instante las frases de vinculación en su Bind UID y nunca guarda ni exporta frases en texto plano.
+Puedes introducir la frase de vinculación ExpressLRS de cada piloto o su Bind UID en formato decimal o hexadecimal. SlapRF convierte al instante las frases de vinculación en su Bind UID y nunca guarda ni exporta frases en texto plano. Cada piloto tiene una frase de vinculación que SlapRF usa para las gafas, la emisora y el teléfono, así que las gafas deben usar la misma frase que la emisora del piloto.
 
-1. Conecta tu timer SlapRF y verifica que **Activar ELRS Backpack** esté encendido en **Ajustes -> ELRS Backpack**.
-2. En la pestaña **Pilotos** o en la lista de pilotos de una práctica o carrera, haz clic en el icono ELRS de la fila del piloto. En móvil, toca el piloto en **Pilotos** y selecciona **ELRS Backpack**.
-3. Introduce la frase de vinculación o el Bind UID de **Gafas** del piloto. Los campos permanecen ocultos por defecto; haz clic en el icono del ojo para ver lo que escribiste.
-4. Enciende las gafas y haz clic en **Probar** junto a **Gafas** en el diálogo de SlapRF para mostrar un aviso de vuelta de prueba en el OSD.
+1. Conecta tu timer SlapRF y activa la opción **Activar enlace de gafas** en **Ajustes -> SlapRF Link**.
+2. En la pestaña **Pilotos** o en la **Lista de pilotos** de una práctica o carrera, haz clic en el icono **SlapRF Link** de la fila del piloto. En móvil, toca el piloto en **Pilotos** y selecciona **SlapRF Link**.
+3. Introduce la frase de vinculación ExpressLRS o el Bind UID del piloto. El campo permanece oculto por defecto; haz clic en el icono del ojo para ver lo que escribiste.
+4. Enciende las gafas, abre la pestaña **Gafas** y haz clic en **Probar aviso OSD** para mostrar un aviso de vuelta de prueba en el OSD.
 5. Ajusta la fila del OSD o los avisos individuales del piloto si lo necesitas y haz clic en **Guardar**.
 
 ## Notas de conexión del Hub
 
-Los modos de Hub por USB, Bluetooth, PoE y punto de acceso Wi-Fi funcionan automáticamente con ExpressLRS Backpack. Si tu Hub se conecta a un router Wi-Fi externo de pista, configura ese router de `2.4 GHz` en el **Canal `1`**. Si el router usa otro canal, **Ajustes -> ELRS Backpack** muestra una advertencia.
+Los modos de Hub por USB, Bluetooth, PoE y punto de acceso Wi-Fi funcionan automáticamente con ExpressLRS Backpack. Si tu Hub se conecta a un router Wi-Fi externo de pista, configura ese router de `2.4 GHz` en el **Canal `1`**. Si el router usa otro canal, **Ajustes -> SlapRF Link** muestra una advertencia.

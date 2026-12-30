@@ -1,6 +1,6 @@
 ---
 title: Dirigir eventos como director
-weight: 7
+weight: 9
 ---
 
 Los directores de carrera y de práctica pueden dirigir toda una sesión desde la línea de vuelo y, al mismo tiempo, volar sus propias tandas y mangas con la misma radio.
@@ -10,7 +10,7 @@ Los directores de carrera y de práctica pueden dirigir toda una sesión desde l
 En la app SlapRF, el rol de **Director** se asigna por carrera o sesión de práctica. Puedes habilitar un único director o varios codirectores en el mismo evento.
 
 1. Abre **Pilotos**, **Práctica -> Pilotos** o **Carreras -> Pilotos** en la app SlapRF.
-2. Haz clic en el icono de **ExpressLRS Link** en la fila del piloto.
+2. Haz clic en el icono de **SlapRF Link** en la fila del piloto.
 3. Selecciona la pestaña **Roles**.
 4. Activa **Director** en cada carrera o sesión de práctica que ese piloto vaya a dirigir y haz clic en **Guardar**.
 
@@ -62,3 +62,7 @@ Las radios monocromáticas ofrecen el mismo selector entre **`DIR`** y **`PILOT`
 | **`Review`** | Desbloquear mangas o abrir vueltas recientes de práctica en el **Editor de cruces RSSI** para añadir, mover o ignorar pases de portal. |
 | **`Standings`** | Ver la clasificación de carrera en vivo o las tablas de vuelta rápida en práctica. |
 | **`Signals`** | Supervisar en vivo las barras RSSI de `5.8 GHz` y las trazas por canal de los pilotos activos. |
+
+## Alertar a los pilotos desde la app SlapRF
+
+Desde el equipo de cronometraje, abre **Pilot Link** para hacer vibrar o enviar un mensaje a un solo piloto, o para difundir un mensaje a todas las radios y teléfonos en línea. Consulta [Ajustes y Pilot Link](../pilot-link-settings/#página-pilot-link).

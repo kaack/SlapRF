@@ -49,27 +49,27 @@ Your radio's TX Backpack automatically inherits its Bind UID from the main Expre
 
 ## Configure Pilots in SlapRF
 
-You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports.
+You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports. Each pilot has one binding phrase that SlapRF uses for both radio and goggles.
 
-1. Connect your SlapRF timer and verify **Enable ELRS Backpack** is turned **On** in **Settings -> ELRS Backpack**.
-2. In the **Pilots** tab or in a practice or race **Pilot Roster**, click the ELRS icon on a pilot row. On mobile in the **Pilots** tab, tap the pilot and select **ELRS Backpack**.
-3. Click into **Radio TX** and enter the pilot's radio binding phrase or Bind UID.
-4. Click **Test** beside **Radio TX** in the SlapRF dialog to send a test channel to the radio.
+1. Connect your SlapRF timer and turn on **Enable Radio Link** in **Settings -> SlapRF Link**.
+2. In the **Pilots** tab or in a practice or race **Pilot Roster**, click the **SlapRF Link** icon on a pilot row. On mobile in the **Pilots** tab, tap the pilot and select **SlapRF Link**.
+3. Enter the pilot's ExpressLRS binding phrase or Bind UID.
+4. Open the **Radio** tab and click **Test VTX push** to send a test channel to the radio.
 5. Have the pilot open **ExpressLRS Lua -> VTX Administrator** on their radio to confirm the channel change took effect.
 6. Set per-pilot **VTX push power** if needed, then click **Save**.
 
 ## Push VTX Channels Before a Heat
 
-By default, SlapRF requests `25 mW` output power alongside the assigned race channel. You can change that default in **Settings -> ELRS Backpack -> Default VTX channel push power** or override it per pilot.
+By default, SlapRF requests `25 mW` output power alongside the assigned race channel. You can change that default in **Settings -> SlapRF Link -> VTX channel push** or override it per pilot.
 
 1. Open **Races -> Race** and select an upcoming staged heat.
 2. Click **Push Channels** beside **Start Heat**.
-3. Review the pilots and their assigned channels. If a pilot is missing a UID, type their Radio TX binding phrase or Bind UID directly into the row.
-4. Click **Push All**. If a pilot also has a Goggles Backpack configured, SlapRF switches their goggles receiver channel at the same time.
+3. Review the pilots and their assigned channels. If a pilot is missing a UID, type their binding phrase or Bind UID directly into the row.
+4. Click **Push All**. If a pilot also has Goggles Link set up, SlapRF switches their goggles receiver channel at the same time.
 
 > [!IMPORTANT]
 > **Active-Heat Safety Lock**: SlapRF disables **Push Channels** while any race heat is in countdown or running so airborne pilots never lose video.
 
 ## Hub Connection Notes
 
-USB, Bluetooth, PoE, and Wi-Fi Hotspot Hub modes work automatically with ExpressLRS Backpack. If your Hub joins an external field Wi-Fi router, set that `2.4 GHz` router to **Channel `1`**. If the router uses another channel, **Settings -> ELRS Backpack** displays a warning.
+USB, Bluetooth, PoE, and Wi-Fi Hotspot Hub modes work automatically with ExpressLRS Backpack. If your Hub joins an external field Wi-Fi router, set that `2.4 GHz` router to **Channel `1`**. If the router uses another channel, **Settings -> SlapRF Link** displays a warning.

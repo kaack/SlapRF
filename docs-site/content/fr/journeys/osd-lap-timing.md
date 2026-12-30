@@ -30,7 +30,7 @@ Les messages s'affichent centrés sur la ligne supérieure de l'écran des lunet
 | Arrivée de la manche | `1ST  3L  36.31` | `8.0 s` |
 | Drapeau rouge ou arrêt | `*** STOP ***` | `5.0 s` |
 
-Vous pouvez modifier la ligne verticale, activer ou désactiver chaque message individuellement ou couper ELRS Backpack dans **Réglages -> ELRS Backpack**.
+Vous pouvez modifier la ligne verticale, activer ou désactiver chaque message individuellement ou couper Goggles Link dans **Réglages -> SlapRF Link**.
 
 ## Configurer vos lunettes
 
@@ -58,22 +58,22 @@ Pour copier sans fil la phrase d'appairage de votre radio ExpressLRS vers les lu
 2. Sur votre radio, ouvrez le **script Lua ExpressLRS** et sélectionnez **Bind**.
 3. Patientez quelques secondes jusqu'à ce que le **Bind UID** des lunettes se mette à jour pour correspondre à votre radio.
 
-Pour définir une phrase d'appairage distincte sur les lunettes sans radio :
+Pour définir la phrase d'appairage sur les lunettes sans radio :
 
 1. Sélectionnez **WiFi** dans le menu **ELRS** des lunettes.
 2. Connectez-vous au réseau Wi-Fi `ExpressLRS Backpack` avec le mot de passe `expresslrs` et ouvrez `http://10.0.0.1`.
-3. Saisissez votre phrase d'appairage, cliquez sur **Save** et redémarrez les lunettes.
+3. Saisissez la même phrase d'appairage que sur votre radio, cliquez sur **Save** et redémarrez les lunettes.
 
 ## Configurer les pilotes dans SlapRF
 
-Vous pouvez saisir la phrase d'appairage ExpressLRS d'un pilote ou son Bind UID en décimal ou en hexadécimal. SlapRF convertit immédiatement la phrase d'appairage en Bind UID et n'enregistre jamais la phrase en clair sur le disque ni dans les exports.
+Vous pouvez saisir la phrase d'appairage ExpressLRS d'un pilote ou son Bind UID en décimal ou en hexadécimal. SlapRF convertit immédiatement la phrase d'appairage en Bind UID et n'enregistre jamais la phrase en clair sur le disque ni dans les exports. Chaque pilote a une seule phrase d'appairage que SlapRF utilise pour les lunettes, la radio et le téléphone. Les lunettes doivent donc utiliser la même phrase que la radio du pilote.
 
-1. Connectez votre timer SlapRF et vérifiez que **Activer ELRS Backpack** est sur **Activé** dans **Réglages -> ELRS Backpack**.
-2. Dans l'onglet **Pilotes** ou dans la liste des pilotes d'un entraînement ou d'une course, cliquez sur l'icône ELRS sur la ligne du pilote. Sur mobile dans l'onglet **Pilotes**, appuyez sur le pilote et sélectionnez **ELRS Backpack**.
-3. Saisissez la phrase d'appairage ou le Bind UID dans **Lunettes**. Les champs sont masqués par défaut ; cliquez sur l'icône d'œil pour vérifier votre saisie.
-4. Allumez les lunettes et cliquez sur **Tester** à côté de **Lunettes** dans la fenêtre SlapRF pour afficher une bannière de test dans l'OSD.
+1. Connectez votre timer SlapRF et activez **Activer la liaison lunettes** dans **Réglages -> SlapRF Link**.
+2. Dans l'onglet **Pilotes** ou dans la liste des pilotes d'un entraînement ou d'une course, cliquez sur l'icône **SlapRF Link** sur la ligne du pilote. Sur mobile dans l'onglet **Pilotes**, appuyez sur le pilote et sélectionnez **SlapRF Link**.
+3. Saisissez la phrase d'appairage ExpressLRS ou le Bind UID du pilote. Le champ est masqué par défaut ; cliquez sur l'icône d'œil pour vérifier votre saisie.
+4. Allumez les lunettes, ouvrez l'onglet **Lunettes** et cliquez sur **Tester la bannière OSD** pour afficher une bannière de test dans l'OSD.
 5. Ajustez si besoin la ligne d'OSD ou les annonces propres au pilote, puis cliquez sur **Enregistrer**.
 
 ## Notes sur la connexion du Hub
 
-Les modes Hub USB, Bluetooth, PoE et point d'accès Wi-Fi fonctionnent automatiquement avec ExpressLRS Backpack. Si votre Hub rejoint un routeur Wi-Fi externe sur le terrain, réglez ce routeur `2.4 GHz` sur le **canal `1`**. Si le routeur utilise un autre canal, **Réglages -> ELRS Backpack** affiche un avertissement.
+Les modes Hub USB, Bluetooth, PoE et point d'accès Wi-Fi fonctionnent automatiquement avec ExpressLRS Backpack. Si votre Hub rejoint un routeur Wi-Fi externe sur le terrain, réglez ce routeur `2.4 GHz` sur le **canal `1`**. Si le routeur utilise un autre canal, **Réglages -> SlapRF Link** affiche un avertissement.

@@ -2,10 +2,13 @@
 title: Configuration initiale
 linkTitle: Configuration initiale
 description: Connectez votre radio au Wi-Fi local et associez votre phrase d'appairage ExpressLRS à votre profil pilote.
-weight: 4
+weight: 6
 ---
 
 Une fois le firmware radio flashé et l'app Lua copiée sur votre carte SD, ouvrez l'app Lua **SlapRF Link** sur votre radio pour rejoindre le Wi-Fi local et associer votre profil pilote.
+
+> [!NOTE]
+> Vous utilisez un téléphone plutôt qu'une radio ? Consultez [Utiliser Mobile Link](../mobile-link-guide/).
 
 ## Étape 1 : Se connecter au Wi-Fi local
 

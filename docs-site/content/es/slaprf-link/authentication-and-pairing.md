@@ -1,6 +1,6 @@
 ---
 title: Autenticación y vinculación de pilotos
-weight: 10
+weight: 3
 ---
 
 **Radio Link** (en radios EdgeTX) y **Mobile Link** (en el navegador del teléfono) usan tu **frase de vinculación ExpressLRS** para identificarte y asociar tu dispositivo con tu perfil de piloto. El funcionamiento del acceso, la vinculación y el cierre de sesión depende de si la opción **Autenticación** está desactivada o activada en la aplicación principal de SlapRF.
@@ -10,15 +10,18 @@ weight: 10
 1. El firmware de tu radio o el navegador de tu teléfono convierte localmente tu frase de vinculación ExpressLRS en un UID ExpressLRS de 6 bytes (`XX:XX:XX:XX:XX:XX`).
 2. SlapRF compara ese UID de 6 bytes con el UID ExpressLRS guardado en tu perfil de piloto. La frase original nunca se envía como encabezado de sondeo.
 3. Como tanto tu radio como tu teléfono generan el mismo UID de 6 bytes a partir de tu frase de vinculación, puedes mantener ambos dispositivos conectados a tu perfil de piloto al mismo tiempo.
+4. SlapRF guarda una frase de vinculación por piloto y la usa para las gafas, la radio y el teléfono. Mantén la misma frase en todo tu equipo ExpressLRS.
+
+La pestaña **Perfil** muestra tu UID de dos formas: en hexadecimal con dos puntos, marcado como **(Hex)**, y en números separados por comas, marcado como **(Dec.)**. Usa cualquiera de las dos para compararlo con el UID del script Lua de ExpressLRS o del Configurator.
 
 > [!TIP]
-> En modo abierto (cuando la **Autenticación** está desactivada), los pilotos que no vuelan con ExpressLRS pueden ingresar cualquier frase personal de 6 o más caracteres en **Mobile Link** para generar un UID fijo de 6 bytes en su teléfono.
+> En modo abierto (cuando la **Autenticación** está desactivada), los pilotos que no vuelan con ExpressLRS pueden ingresar cualquier frase personal de 6 o más caracteres en **Mobile Link** para generar un UID fijo de 6 bytes en su teléfono. Esa frase solo sirve para el registro y el seguimiento de vueltas. Goggles Link y el envío de canales VTX necesitan tu frase de vinculación ExpressLRS real.
 
 ## Modo abierto frente a modo autenticado
 
 | Ajuste en SlapRF | Cómo acceden los pilotos | Vinculación autónoma | Ideal para |
 | :--- | :--- | :--- | :--- |
-| **Autenticación desactivada** (predeterminado) | Ingresa cualquier frase de vinculación o sincronízala desde la radio, y luego elige o crea un indicativo. | Activada por defecto (**Autovinculación de pilotos** se puede desactivar por separado en **Ajustes -> SlapRF Link**). | Noches de práctica abierta y carreras de club donde cada piloto se registra por su cuenta. |
+| **Autenticación desactivada** (predeterminado) | Ingresa cualquier frase de vinculación o sincronízala desde la radio, y luego elige o crea un indicativo. | Activada por defecto (**Permitir autovinculación de pilotos** se puede desactivar por separado en **Ajustes -> SlapRF Link**). | Noches de práctica abierta y carreras de club donde cada piloto se registra por su cuenta. |
 | **Autenticación activada** | Inicia sesión con la frase de vinculación ExpressLRS guardada en tu perfil de piloto por el administrador. | Se desactiva automáticamente. Los pilotos no pueden reclamar perfiles libres ni crear perfiles nuevos. | Carreras oficiales y eventos gestionados donde el administrador controla la lista de pilotos y sus credenciales. |
 
 ### Cómo iniciar sesión cuando la autenticación está activada

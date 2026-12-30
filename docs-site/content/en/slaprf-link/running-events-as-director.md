@@ -1,6 +1,6 @@
 ---
 title: Running Events as a Director
-weight: 7
+weight: 9
 ---
 
 Race and practice directors can run an entire session from the flight line while still flying their own packs and heats on the same radio.
@@ -10,7 +10,7 @@ Race and practice directors can run an entire session from the flight line while
 In the SlapRF app, you assign the **Director** role per race or practice session. You can enable one director or several co-directors on the same event.
 
 1. Open **Pilots**, **Practice -> Pilots**, or **Races -> Pilots** in the SlapRF app.
-2. Click the **ExpressLRS Link** icon on the pilot row.
+2. Click the **SlapRF Link** icon on the pilot row.
 3. Select the **Roles** tab.
 4. Set **Director** to **On** for each race or practice session that pilot will run, then click **Save**.
 
@@ -62,3 +62,7 @@ Monochrome radios provide the same **`DIR`** and **`PILOT`** switch in both menu
 | **Review** | Unlock heats or open recent practice laps in the **RSSI Crossing Editor** to add, move, or ignore gate passes. |
 | **Standings** | View live race rankings or fastest-lap practice leaderboards. |
 | **Signals** | Monitor live `5.8 GHz` RSSI bars and per-channel traces across active pilots. |
+
+## Alert Pilots from the SlapRF App
+
+From the timing computer, open **Pilot Link** to buzz or message a single pilot, or broadcast a message to every online radio and phone. See [Settings & Pilot Link](../pilot-link-settings/#pilot-link-page).

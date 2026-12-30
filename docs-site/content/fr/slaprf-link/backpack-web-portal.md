@@ -2,7 +2,7 @@
 title: Portail web du Backpack
 linkTitle: Portail web du Backpack
 description: Gérez les réseaux Wi-Fi enregistrés, les réglages du serveur SlapRF et les mises à jour sans fil du firmware depuis le portail intégré.
-weight: 6
+weight: 8
 aliases:
   - /fr/slaprf-link/web-portal-and-security/
 ---

@@ -2,7 +2,7 @@
 title: "Events als Rennleiter steuern"
 linkTitle: "Events als Rennleiter steuern"
 description: "Weise Piloten die Rennleiter-Rolle zu, öffne Trainings und Rennen an der Startlinie und wechsle zwischen Rennleiter- und Pilotenansicht."
-weight: 7
+weight: 9
 ---
 
 Renn- und Trainingsleiter können eine komplette Session von der Startlinie aus führen und gleichzeitig ihre eigenen Akkus und Läufe mit derselben Fernsteuerung fliegen.
@@ -12,7 +12,7 @@ Renn- und Trainingsleiter können eine komplette Session von der Startlinie aus 
 In der SlapRF App vergibst du die Rolle **Director** (Rennleiter) pro Rennen oder Trainingssession. Du kannst für ein Event einen einzelnen Rennleiter oder mehrere Co-Rennleiter freischalten.
 
 1. Öffne **Piloten**, **Training -> Piloten** oder **Rennen -> Piloten** in der SlapRF App.
-2. Klicke in der Zeile des Piloten auf das **ExpressLRS Link**-Symbol.
+2. Klicke in der Zeile des Piloten auf das **SlapRF Link**-Symbol.
 3. Wähle den Tab **Rollen**.
 4. Schalte **Director** für jedes Rennen und jede Trainingssession ein, die dieser Pilot leiten soll, und klicke auf **Speichern**.
 
@@ -64,3 +64,7 @@ Monochrom-Fernsteuerungen bieten denselben Wechsel zwischen **`DIR`** und **`PIL
 | **`Review`** | Läufe entsperren oder letzte Trainingsrunden im **RSSI-Durchflug-Editor** öffnen, um Gate-Durchflüge hinzuzufügen, zu verschieben oder zu streichen. |
 | **`Standings`** | Live-Rangliste des Rennens oder Bestzeiten-Rangliste im Training ansehen. |
 | **`Signals`** | Live-`5.8 GHz`-RSSI-Balken und Kanalverläufe aller aktiven Piloten überwachen. |
+
+## Piloten aus der SlapRF App benachrichtigen
+
+Öffne am Timing-Rechner **Pilot Link**, um einen einzelnen Piloten anzupingen (**Vibrieren**) oder ihm eine Nachricht zu senden, oder sende per **Rundruf** eine Nachricht an alle verbundenen Fernsteuerungen und Handys. Siehe [Optionen & Pilot Link](../pilot-link-settings/#pilot-link-seite).

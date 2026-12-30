@@ -1,41 +1,54 @@
 ---
-title: Mobile Link (Phone Companion)
-weight: 9
+title: Mobile Link Overview
+weight: 11
 ---
 
-**Mobile Link** gives any pilot on Android or iOS the same self-service **SlapRF Link** check-in, video channel selection, heat queueing, and spoken lap feedback directly in their phone browser.
+**Mobile Link** gives any pilot on Android or iOS the same check-in, video channel selection, heat queueing, and spoken lap times as the SlapRF Link Lua app, directly in their phone browser. There is nothing to install.
 
-You can try Mobile Link online at [slaprf.fly](https://slaprf.fly) alongside [slaprf.app](https://slaprf.app) and [slaprf.link](https://slaprf.link) in separate browser tabs.
+You can try Mobile Link in your browser at [slaprf.link](https://slaprf.link) (choose a phone as the device) or at the [slaprf.fly](https://slaprf.fly) demo. At the track, pilots open it from the SlapRF timer by scanning a QR code.
 
 ## When to Use Mobile Link
 
-- A pilot flies a smaller radio or non-ExpressLRS system and still wants self-service check-in, ZippyQ queueing, and pocket lap callouts.
-- A guest pilot arrives at a practice night or club race and wants to join immediately by scanning a QR code with their phone camera.
-- A pilot already uses **Radio Link** on their EdgeTX radio and also keeps their phone open in the pits to review full lap history and leaderboard standings. Both devices can stay signed in to the same pilot slot at the same time.
+- A pilot flies a radio without built-in ExpressLRS or a radio that SlapRF Link does not support yet.
+- A guest pilot arrives at a practice night or club race and wants to join right away by scanning a QR code.
+- A pilot already uses **Radio Link** on their EdgeTX radio and also keeps their phone open in the pits for a bigger view of lap history and standings. Both devices stay signed in to the same pilot profile at the same time.
 
-## Joining at the Track
+## Same Screens as the Radio
 
-1. On the timing laptop, tablet, or phone, turn on **Mobile Link** in **Settings -> SlapRF Link**.
-2. Open **Pilot Link** in the sidebar and click **Mobile Link QR**.
-3. Connect the pilot's phone to the same track Wi-Fi network or hotspot as the SlapRF timer.
-4. Scan the QR code with the phone's camera app to open `http://<timer-ip>:8090/fly/`.
-5. Enter your **ExpressLRS binding phrase** (or any personal passphrase of 6 or more characters if you do not fly ExpressLRS) and tap **Continue**. Your browser hashes the phrase locally into a 6-byte UID and never sends the raw phrase as your identity header.
-6. Claim your callsign from the roster, or tap **Add pilot** to create and claim a new slot.
+Mobile Link follows the Lua app screen for screen, so pilots can switch between radio and phone without learning a new layout:
+
+| Mode | Screens |
+| :--- | :--- |
+| **Practice** | **My Practice**, **Channels**, **Laps**, **Profile**, **Settings** |
+| **Race** | **My Race**, **Queue** (Open Qualifier only), **Schedule**, **Standings**, **Profile**, **Settings** |
+
+The sign-in steps also match the radio: enter your binding phrase, confirm your pilot profile, then join the active event.
 
 ## What Pilots Can Do
 
-| Mode | Capabilities in Mobile Link |
+| Feature | Details |
 | :--- | :--- |
-| **Practice** | Pick or share a `5.8 GHz` VTX channel, toggle flying or pit state, view live **Last lap**, **Best**, **3-Consec**, and **Average** stats, and scratch or delete your own laps in **History**. |
-| **Race** | See your assigned heat, channel, and countdown clock, mark yourself **Ready**, self-slot into open **ZippyQ** seats in **Queue**, and track live qualification **Standings**. |
-| **Pocket Audio** | Hear low-latency crossing beeps, spoken lap times, personal best alerts, and `On deck` / `Up now` / `Emergency stop` announcements through earbuds or your phone speaker. |
+| **Practice** | Pick or share a `5.8 GHz` VTX channel, push it to your quad with **Sync VTX**, see your last lap with a pace sparkline, and track **Personal best**, **Best 3-consec**, and **Avg lap**. |
+| **Lap editing** | Tap a lap to scratch or restore it. A scratched lap shows a delete button. |
+| **Race** | See your assigned heat, channel, and countdown, tap **Ready up**, join open **Queue** seats in Open Qualifier stages, and follow live **Standings**. |
+| **Audio** | Hear gate beeps, spoken lap times, and `On deck`, `Up now`, and `Emergency stop` calls through earbuds or the phone speaker. Choose a built-in neural voice or any voice on your phone. |
+| **Director alerts** | Get **Buzz** alerts as a vibration sound and **Message** popups from the Race Director. |
+| **Screen** | The screen stays on while Mobile Link is open. Portrait and landscape both work. |
 
-## Pilot-Only Network Isolation
+## How Sync VTX Works from a Phone
 
-When **Mobile Link** is turned on, SlapRF automatically opens a pilot-sandboxed listener on the local network:
+Your phone does not transmit to your quad. When you tap **Sync VTX**, SlapRF sends the channel from the SlapRF Hub to the ExpressLRS backpack in your radio, and your radio sets the VTX on your quad.
 
-- Visitors on track Wi-Fi can access only `/fly/` and the binary pilot radio endpoint (`/v1/radio/*`).
-- Removing `/fly/` from the URL redirects straight back to `/fly/`.
-- Full Race Director pages and `/v1/*` management APIs stay restricted to the timing computer itself unless full LAN sharing is explicitly enabled.
+To use **Sync VTX** from Mobile Link:
 
-For details on how ExpressLRS binding-phrase login, pilot pairing, **Switch**, **Sign out**, and **Unpair** behave when **Authentication** is off or on, see [Authentication & Pilot Pairing](../authentication-and-pairing/).
+- The SlapRF Hub must be connected to the SlapRF app.
+- Your pilot profile must have your real ExpressLRS binding phrase.
+- Your radio must be on and in range of the Hub.
+
+## Next Steps
+
+{{< cards cols="2" >}}
+  {{< card link="../mobile-link-guide" title="Using Mobile Link" icon="cursor-click" subtitle="Sign in from a phone and learn every Practice and Race screen." >}}
+  {{< card link="../pilot-link-settings" title="Settings & Pilot Link" icon="adjustments" subtitle="Turn on Mobile Link and show the QR code to pilots." >}}
+  {{< card link="../authentication-and-pairing" title="Authentication & Pilot Pairing" icon="lock-closed" subtitle="How sign-in, Switch, Sign out, and Unpair work." >}}
+{{< /cards >}}

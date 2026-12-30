@@ -30,7 +30,7 @@ Alle Einblendungen erscheinen zentriert in der obersten Zeile des Brillenbildsch
 | Zieleinlauf im Lauf | `1ST  3L  36.31` | `8.0 s` |
 | Rote Flagge oder Abbruch | `*** STOP ***` | `5.0 s` |
 
-Unter **Einstellungen -> ELRS Backpack** kannst du die vertikale Zeile ändern, einzelne Einblendungen umschalten oder ELRS Backpack deaktivieren.
+Unter **Optionen -> SlapRF Link** kannst du die vertikale Zeile ändern, einzelne Einblendungen umschalten oder Goggles Link deaktivieren.
 
 ## FPV-Brille einrichten
 
@@ -58,22 +58,22 @@ So überträgst du die Bindephrase deiner ExpressLRS-Fernsteuerung drahtlos auf 
 2. Öffne auf deiner Fernsteuerung das **ExpressLRS-Lua-Skript** und wähle **Bind**.
 3. Warte einige Sekunden, bis die **Bind UID** der Brille mit deiner Fernsteuerung übereinstimmt.
 
-So richtest du ohne Fernsteuerung eine eigene Bindephrase auf der Brille ein:
+So richtest du ohne Fernsteuerung die Bindephrase auf der Brille ein:
 
 1. Wähle im **ELRS**-Menü der Brille **WiFi**.
 2. Verbinde dich mit dem WLAN `ExpressLRS Backpack` (Passwort `expresslrs`) und öffne `http://10.0.0.1`.
-3. Gib deine Bindephrase ein, klicke auf **Save** und starte die Brille neu.
+3. Gib dieselbe Bindephrase ein, die du auf deiner Fernsteuerung nutzt, klicke auf **Save** und starte die Brille neu.
 
 ## Piloten in SlapRF einrichten
 
-Du kannst entweder die ExpressLRS-Bindephrase eines Piloten oder seine Bind UID (dezimal oder hexadezimal) eingeben. SlapRF wandelt Bindephrasen sofort in eine Bind UID um und speichert niemals Klartextphrasen auf der Festplatte oder in Exportdateien.
+Du kannst entweder die ExpressLRS-Bindephrase eines Piloten oder seine Bind UID (dezimal oder hexadezimal) eingeben. SlapRF wandelt Bindephrasen sofort in eine Bind UID um und speichert niemals Klartextphrasen auf der Festplatte oder in Exportdateien. Jeder Pilot hat eine einzige Bindephrase, die SlapRF für Brille, Fernsteuerung und Handy verwendet. Die Brille muss daher dieselbe Phrase nutzen wie die Fernsteuerung des Piloten.
 
-1. Verbinde deinen SlapRF-Timer und prüfe unter **Einstellungen -> ELRS Backpack**, dass **ELRS Backpack aktivieren** eingeschaltet ist.
-2. Klicke im Tab **Piloten** oder in der **Pilotenliste** eines Trainings bzw. Rennens auf das ELRS-Symbol in der Pilotenzeile. Tippe auf Mobilgeräten im Tab **Piloten** auf den Piloten und wähle **ELRS Backpack**.
-3. Gib die **Brillen**-Bindephrase oder Bind UID des Piloten ein. Die Felder sind standardmäßig maskiert; klicke auf das Augensymbol, um deine Eingabe einzublenden.
-4. Schalte die FPV-Brille ein und klicke im SlapRF-Dialog neben **Brille** auf **Test**, um ein Testbanner im OSD anzuzeigen.
+1. Verbinde deinen SlapRF-Timer und schalte unter **Optionen -> SlapRF Link** die Option **Brillen-Link aktivieren** ein.
+2. Klicke im Tab **Piloten** oder in der **Pilotenliste** eines Trainings bzw. Rennens auf das **SlapRF Link**-Symbol in der Pilotenzeile. Tippe auf Mobilgeräten im Tab **Piloten** auf den Piloten und wähle **SlapRF Link**.
+3. Gib die ExpressLRS-Bindephrase oder Bind UID des Piloten ein. Das Feld ist standardmäßig maskiert; klicke auf das Augensymbol, um deine Eingabe einzublenden.
+4. Schalte die FPV-Brille ein, öffne den Tab **Videobrille** und klicke auf **OSD-Einblendung testen**, um ein Testbanner im OSD anzuzeigen.
 5. Passe bei Bedarf die OSD-Zeile oder einzelne Einblendungen pro Pilot an und klicke auf **Speichern**.
 
 ## Hinweise zur Hub-Verbindung
 
-Die Hub-Modi USB, Bluetooth, PoE und WLAN-Hotspot funktionieren automatisch mit ExpressLRS Backpack. Verbindet sich dein Hub mit einem externen WLAN-Router am Flugfeld, stelle diesen `2.4 GHz`-Router fest auf **Kanal `1`**. Nutzt der Router einen anderen Kanal, zeigt **Einstellungen -> ELRS Backpack** eine Warnung an.
+Die Hub-Modi USB, Bluetooth, PoE und WLAN-Hotspot funktionieren automatisch mit ExpressLRS Backpack. Verbindet sich dein Hub mit einem externen WLAN-Router am Flugfeld, stelle diesen `2.4 GHz`-Router fest auf **Kanal `1`**. Nutzt der Router einen anderen Kanal, zeigt **Optionen -> SlapRF Link** eine Warnung an.

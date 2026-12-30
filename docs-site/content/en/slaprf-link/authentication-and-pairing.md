@@ -1,6 +1,6 @@
 ---
 title: Authentication & Pilot Pairing
-weight: 10
+weight: 3
 ---
 
 **Radio Link** (on EdgeTX radios) and **Mobile Link** (in phone browsers) use your **ExpressLRS binding phrase** to identify you and match your device to your pilot profile. How sign-in, pairing, and sign-out behave depends on whether **Authentication** is turned off or on in the main SlapRF app.
@@ -10,15 +10,18 @@ weight: 10
 1. Your radio firmware or phone browser hashes your ExpressLRS binding phrase locally into a 6-byte ExpressLRS UID (`XX:XX:XX:XX:XX:XX`).
 2. SlapRF matches that 6-byte UID against the ExpressLRS UID stored on your pilot profile. The raw binding phrase is never sent as your polling header.
 3. Because both your radio and your phone derive the same 6-byte UID from your binding phrase, you can keep both devices signed into your pilot profile at the same time.
+4. SlapRF stores one binding phrase per pilot and uses it for goggles, radio, and phone. Keep the same phrase on all of your ExpressLRS gear.
+
+The **Profile** tab shows your UID two ways: colon hex marked **(Hex)**, and comma-separated numbers marked **(Dec.)**. Use either one to compare with the UID in the ExpressLRS Lua script or Configurator.
 
 > [!TIP]
-> In open mode (when **Authentication** is off), pilots who do not fly ExpressLRS can enter any personal passphrase of 6 or more characters in **Mobile Link** to derive a consistent 6-byte UID on their phone.
+> In open mode (when **Authentication** is off), pilots who do not fly ExpressLRS can enter any personal passphrase of 6 or more characters in **Mobile Link** to derive a consistent 6-byte UID on their phone. That passphrase works for check-in and lap tracking only. Goggles Link and VTX channel pushes need your real ExpressLRS binding phrase.
 
 ## Open Mode vs. Authenticated Mode
 
 | Setting in SlapRF | How pilots sign in | Self-service pairing | Best for |
 | :--- | :--- | :--- | :--- |
-| **Authentication Off** (default) | Enter any binding phrase or sync from the radio, then pick or create a callsign. | Enabled by default (**Pilot self-claim** can be turned off separately in **Settings -> SlapRF Link**). | Open practice nights and casual club races where pilots check themselves in. |
+| **Authentication Off** (default) | Enter any binding phrase or sync from the radio, then pick or create a callsign. | Enabled by default (**Allow pilot self-claim** can be turned off separately in **Settings -> SlapRF Link**). | Open practice nights and casual club races where pilots check themselves in. |
 | **Authentication On** | Sign in with the ExpressLRS binding phrase saved on your pilot profile by the admin. | Turned off automatically. Pilots cannot claim unpaired profiles or create new profiles. | Sanctioned races and managed events where the admin controls the roster and credentials. |
 
 ### Signing In When Authentication Is Enabled

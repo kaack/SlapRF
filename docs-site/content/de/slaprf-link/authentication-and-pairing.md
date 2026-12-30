@@ -2,7 +2,7 @@
 title: "Authentifizierung & Piloten-Kopplung"
 linkTitle: "Authentifizierung & Kopplung"
 description: "Verstehe die Anmeldung per ExpressLRS-Bindephrase, Kopplung, Pilotenwechsel, Abmeldung und Entkoppeln."
-weight: 10
+weight: 3
 ---
 
 **Radio Link** (auf EdgeTX-Fernsteuerungen) und **Mobile Link** (im Handy-Browser) verwenden deine **ExpressLRS-Bindephrase**, um dich zu identifizieren und dein Gerät deinem Pilotenprofil zuzuordnen. Wie sich Anmeldung, Kopplung und Abmeldung verhalten, hängt davon ab, ob **Authentifizierung** in der SlapRF-Hauptanwendung deaktiviert oder aktiviert ist.
@@ -12,15 +12,18 @@ weight: 10
 1. Die Firmware deiner Fernsteuerung oder dein Handy-Browser berechnet lokal aus deiner ExpressLRS-Bindephrase eine 6-Byte-ExpressLRS-UID (`XX:XX:XX:XX:XX:XX`).
 2. SlapRF gleicht diese 6-Byte-UID mit der ExpressLRS-UID in deinem Pilotenprofil ab. Die Bindephrase selbst wird beim Abfragen nicht als Klartext-Header übertragen.
 3. Da sowohl deine Fernsteuerung als auch dein Handy aus deiner Bindephrase dieselbe 6-Byte-UID ableiten, können beide Geräte gleichzeitig mit deinem Pilotenprofil angemeldet bleiben.
+4. SlapRF speichert eine Bindephrase pro Pilot und verwendet sie für Brille, Fernsteuerung und Handy. Nutze auf deiner gesamten ExpressLRS-Ausrüstung dieselbe Phrase.
+
+Der Tab **Profil** zeigt deine UID auf zwei Arten: als Hex-Wert mit Doppelpunkten, markiert mit **(Hex)**, und als kommagetrennte Zahlen, markiert mit **(Dez.)**. Vergleiche eine der beiden mit der UID im ExpressLRS-Lua-Skript oder im Configurator.
 
 > [!TIP]
-> Im offenen Modus (wenn **Authentifizierung** deaktiviert ist) können Piloten ohne ExpressLRS in **Mobile Link** eine beliebige persönliche Phrase mit mindestens 6 Zeichen eingeben, um auf ihrem Handy eine feste 6-Byte-UID zu erzeugen.
+> Im offenen Modus (wenn **Authentifizierung** deaktiviert ist) können Piloten ohne ExpressLRS in **Mobile Link** eine beliebige persönliche Phrase mit mindestens 6 Zeichen eingeben, um auf ihrem Handy eine feste 6-Byte-UID zu erzeugen. Diese Phrase funktioniert nur für Check-in und Rundenerfassung. Goggles Link und das Senden von VTX-Kanälen brauchen deine echte ExpressLRS-Bindephrase.
 
 ## Offener Modus vs. Authentifizierter Modus
 
 | Einstellung in SlapRF | Wie sich Piloten anmelden | Eigenständige Kopplung | Ideal für |
 | :--- | :--- | :--- | :--- |
-| **Authentifizierung Aus** (Standard) | Beliebige Bindephrase eingeben oder von der Fernsteuerung synchronisieren, dann Callsign wählen oder neu anlegen. | Standardmäßig aktiv (**Piloten-Selbstzuordnung** kann unter **Einstellungen -> SlapRF Link** separat deaktiviert werden). | Offene Trainingsabende und lockere Clubrennen, bei denen sich Piloten selbst einchecken. |
+| **Authentifizierung Aus** (Standard) | Beliebige Bindephrase eingeben oder von der Fernsteuerung synchronisieren, dann Callsign wählen oder neu anlegen. | Standardmäßig aktiv (**Selbstzuordnung für Piloten erlauben** kann unter **Einstellungen -> SlapRF Link** separat deaktiviert werden). | Offene Trainingsabende und lockere Clubrennen, bei denen sich Piloten selbst einchecken. |
 | **Authentifizierung Ein** | Anmeldung mit der ExpressLRS-Bindephrase, die der Administrator in deinem Pilotenprofil hinterlegt hat. | Automatisch deaktiviert. Piloten können weder freie Profile beanspruchen noch neue Profile anlegen. | Offizielle Rennen und organisierte Events, bei denen der Administrator Teilnehmerliste und Zugangsdaten verwaltet. |
 
 ### Anmelden bei aktivierter Authentifizierung

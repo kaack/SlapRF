@@ -2,25 +2,28 @@
 title: Authentification et appairage des pilotes
 linkTitle: Authentification et appairage
 description: Comprenez la connexion par phrase d'appairage ExpressLRS, l'appairage, le changement de pilote, la déconnexion et le désappairage.
-weight: 10
+weight: 3
 ---
 
-**Lien radio** (sur les radios EdgeTX) et **Mobile Link** (dans le navigateur du téléphone) utilisent votre **phrase d'appairage ExpressLRS** pour vous identifier et associer votre appareil à votre profil pilote. Le fonctionnement de la connexion, de l'appairage et de la déconnexion dépend de l'activation ou non de l'option **Authentification** dans l'application principale SlapRF.
+**Radio Link** (sur les radios EdgeTX) et **Mobile Link** (dans le navigateur du téléphone) utilisent votre **phrase d'appairage ExpressLRS** pour vous identifier et associer votre appareil à votre profil pilote. Le fonctionnement de la connexion, de l'appairage et de la déconnexion dépend de l'activation ou non de l'option **Authentification** dans l'application principale SlapRF.
 
 ## Comment fonctionne l'identité ExpressLRS
 
 1. Le firmware de votre radio ou le navigateur de votre téléphone convertit localement votre phrase d'appairage ExpressLRS en un UID ExpressLRS de 6 octets (`XX:XX:XX:XX:XX:XX`).
 2. SlapRF compare cet UID de 6 octets à l'UID ExpressLRS enregistré sur votre profil pilote. La phrase brute n'est jamais envoyée dans les en-têtes de requête.
 3. Comme votre radio et votre téléphone dérivent le même UID de 6 octets à partir de votre phrase d'appairage, les deux appareils peuvent rester connectés à votre profil pilote en même temps.
+4. SlapRF enregistre une seule phrase d'appairage par pilote et l'utilise pour les lunettes, la radio et le téléphone. Gardez la même phrase sur tout votre matériel ExpressLRS.
+
+L'onglet **Profil** affiche votre UID de deux façons : en hexadécimal séparé par des deux-points, marqué **(Hex)**, et en nombres séparés par des virgules, marqué **(Déc.)**. Utilisez l'un ou l'autre pour comparer avec l'UID affiché dans le script Lua ExpressLRS ou dans ExpressLRS Configurator.
 
 > [!TIP]
-> En mode ouvert (lorsque **Authentification** est désactivée), les pilotes qui ne volent pas en ExpressLRS peuvent saisir n'importe quelle phrase personnelle de 6 caractères ou plus dans **Mobile Link** pour générer un UID fixe de 6 octets sur leur téléphone.
+> En mode ouvert (lorsque **Authentification** est désactivée), les pilotes qui ne volent pas en ExpressLRS peuvent saisir n'importe quelle phrase personnelle de 6 caractères ou plus dans **Mobile Link** pour générer un UID fixe de 6 octets sur leur téléphone. Cette phrase sert uniquement à l'inscription et au suivi des tours. Goggles Link et l'envoi des canaux VTX exigent votre vraie phrase d'appairage ExpressLRS.
 
 ## Mode ouvert ou mode authentifié
 
 | Réglage dans SlapRF | Comment les pilotes se connectent | Appairage autonome | Idéal pour |
 | :--- | :--- | :--- | :--- |
-| **Authentification désactivée** (par défaut) | Saisissez une phrase d'appairage ou synchronisez depuis la radio, puis choisissez ou créez un pseudo. | Activé par défaut (**Auto-association des pilotes** peut être désactivée séparément dans **Réglages -> SlapRF Link**). | Soirées d'entraînement ouvertes et courses de club où les pilotes s'inscrivent eux-mêmes. |
+| **Authentification désactivée** (par défaut) | Saisissez une phrase d'appairage ou synchronisez depuis la radio, puis choisissez ou créez un pseudo. | Activé par défaut (**Autoriser l'auto-association des pilotes** peut être désactivé séparément dans **Réglages -> SlapRF Link**). | Soirées d'entraînement ouvertes et courses de club où les pilotes s'inscrivent eux-mêmes. |
 | **Authentification activée** | Connectez-vous avec la phrase d'appairage ExpressLRS enregistrée sur votre profil pilote par l'administrateur. | Désactivé automatiquement. Les pilotes ne peuvent ni réclamer un profil libre ni créer de nouveau profil. | Courses officielles et événements encadrés où l'administrateur gère la liste des pilotes et leurs identifiants. |
 
 ### Se connecter lorsque l'authentification est activée
@@ -57,7 +60,7 @@ Lorsque **Authentification** est activée, la phrase d'appairage ExpressLRS enre
 
 ## Rejoindre un événement actif
 
-Les pilotes sur **Mobile Link** et **Lien radio** ne peuvent rejoindre un événement que lorsqu'une session d'entraînement ou une course est activement en cours sur le serveur :
+Les pilotes sur **Mobile Link** et **Radio Link** ne peuvent rejoindre un événement que lorsqu'une session d'entraînement ou une course est activement en cours sur le serveur :
 
 - Si toutes les sessions du serveur sont en pause, non démarrées ou terminées, l'étape 3 affiche **Aucun événement actif** et attend que le directeur en lance ou en reprenne un.
 - Dès que le directeur démarre ou reprend une session, l'écran passe automatiquement à **Rejoindre l'entraînement** ou **Rejoindre la course**.

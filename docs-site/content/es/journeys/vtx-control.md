@@ -49,27 +49,27 @@ El TX Backpack de la emisora hereda automáticamente el Bind UID del módulo pri
 
 ## Configurar pilotos en SlapRF
 
-Puedes introducir la frase de vinculación ExpressLRS de un piloto o su Bind UID en formato decimal o hexadecimal. SlapRF convierte al instante las frases de vinculación en su Bind UID y nunca guarda ni exporta frases en texto plano.
+Puedes introducir la frase de vinculación ExpressLRS de un piloto o su Bind UID en formato decimal o hexadecimal. SlapRF convierte al instante las frases de vinculación en su Bind UID y nunca guarda ni exporta frases en texto plano. Cada piloto tiene una frase de vinculación que SlapRF usa tanto para la emisora como para las gafas.
 
-1. Conecta tu timer SlapRF y verifica que **Activar ELRS Backpack** esté encendido en **Ajustes -> ELRS Backpack**.
-2. En la pestaña **Pilotos** o en la lista de pilotos de una práctica o carrera, haz clic en el icono ELRS en la fila del piloto. En móvil, toca el piloto en **Pilotos** y selecciona **ELRS Backpack**.
-3. Haz clic en **Radio TX** e introduce la frase de vinculación o el Bind UID de la emisora del piloto.
-4. Haz clic en **Probar** junto a **Radio TX** en el diálogo de SlapRF para enviar un canal de prueba a la emisora.
+1. Conecta tu timer SlapRF y activa la opción **Activar Enlace de radio** en **Ajustes -> SlapRF Link**.
+2. En la pestaña **Pilotos** o en la **Lista de pilotos** de una práctica o carrera, haz clic en el icono **SlapRF Link** de la fila del piloto. En móvil, toca el piloto en **Pilotos** y selecciona **SlapRF Link**.
+3. Introduce la frase de vinculación ExpressLRS o el Bind UID del piloto.
+4. Abre la pestaña **Radio** y haz clic en **Probar envío VTX** para enviar un canal de prueba a la emisora.
 5. Pide al piloto que abra **ExpressLRS Lua -> VTX Administrator** en su emisora para confirmar que el cambio de canal se aplicó.
-6. Define la **potencia VTX** específica del piloto si es necesario y haz clic en **Guardar**.
+6. Define la **Potencia al enviar VTX** específica del piloto si es necesario y haz clic en **Guardar**.
 
 ## Enviar canales VTX antes de una manga
 
-Por defecto, SlapRF solicita `25 mW` de potencia de salida junto con el canal asignado para la carrera. Puedes cambiar ese valor predeterminado en **Ajustes -> ELRS Backpack -> Potencia predeterminada de envío de canal VTX** o personalizarlo por piloto.
+Por defecto, SlapRF solicita `25 mW` de potencia de salida junto con el canal asignado para la carrera. Puedes cambiar ese valor predeterminado en **Ajustes -> SlapRF Link -> Envío de canal VTX** o personalizarlo por piloto.
 
 1. Abre **Carrera -> Carrera** y selecciona la próxima manga en espera.
 2. Haz clic en **Enviar canales** junto a **Iniciar manga**.
-3. Revisa los pilotos y sus canales asignados. Si a un piloto le falta su UID, escribe su frase de vinculación de Radio TX o su Bind UID directamente en la fila.
-4. Haz clic en **Enviar a todos**. Si un piloto también tiene configurado un Backpack de gafas, SlapRF cambia el canal receptor de sus gafas al mismo tiempo.
+3. Revisa los pilotos y sus canales asignados. Si a un piloto le falta su UID, escribe su frase de vinculación o su Bind UID directamente en la fila.
+4. Haz clic en **Enviar todo**. Si un piloto también tiene configurado Goggles Link, SlapRF cambia el canal receptor de sus gafas al mismo tiempo.
 
 > [!IMPORTANT]
 > **Bloqueo de seguridad en manga activa**: SlapRF desactiva **Enviar canales** mientras cualquier manga está en cuenta atrás o en curso para que los pilotos en vuelo nunca pierdan video.
 
 ## Notas de conexión del Hub
 
-Los modos de Hub por USB, Bluetooth, PoE y punto de acceso Wi-Fi funcionan automáticamente con ExpressLRS Backpack. Si tu Hub se conecta a un router Wi-Fi externo de pista, configura ese router de `2.4 GHz` en el **Canal `1`**. Si el router usa otro canal, **Ajustes -> ELRS Backpack** muestra una advertencia.
+Los modos de Hub por USB, Bluetooth, PoE y punto de acceso Wi-Fi funcionan automáticamente con ExpressLRS Backpack. Si tu Hub se conecta a un router Wi-Fi externo de pista, configura ese router de `2.4 GHz` en el **Canal `1`**. Si el router usa otro canal, **Ajustes -> SlapRF Link** muestra una advertencia.

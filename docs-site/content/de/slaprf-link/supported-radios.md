@@ -2,7 +2,7 @@
 title: "Unterstützte Fernsteuerungen"
 linkTitle: "Unterstützte Fernsteuerungen"
 description: "Prüfe, welche EdgeTX-Fernsteuerungen mit Farb-Touchscreen oder Monochrom-Display und integriertem ExpressLRS mit SlapRF Link kompatibel sind."
-weight: 2
+weight: 4
 ---
 
 SlapRF Link läuft auf EdgeTX-Fernsteuerungen mit integriertem ExpressLRS und ELRS-Backpack-Chip. Es bietet eine Touch-Oberfläche für neuere Fernsteuerungen mit großem Farbdisplay sowie eine kompakte Scrollrad-Oberfläche für Monochrom-Fernsteuerungen mit ausreichend großem Display wie die RadioMaster Boxer.

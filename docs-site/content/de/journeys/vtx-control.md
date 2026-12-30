@@ -49,27 +49,27 @@ Das TX-Backpack der Fernsteuerung übernimmt seine Bind UID automatisch vom Expr
 
 ## Piloten in SlapRF einrichten
 
-Du kannst entweder die ExpressLRS-Bindephrase eines Piloten oder seine Bind UID (dezimal oder hexadezimal) eingeben. SlapRF wandelt Bindephrasen sofort in eine Bind UID um und speichert niemals Klartextphrasen auf der Festplatte oder in Exportdateien.
+Du kannst entweder die ExpressLRS-Bindephrase eines Piloten oder seine Bind UID (dezimal oder hexadezimal) eingeben. SlapRF wandelt Bindephrasen sofort in eine Bind UID um und speichert niemals Klartextphrasen auf der Festplatte oder in Exportdateien. Jeder Pilot hat eine einzige Bindephrase, die SlapRF für Fernsteuerung und Brille verwendet.
 
-1. Verbinde deinen SlapRF-Timer und prüfe unter **Einstellungen -> ELRS Backpack**, dass **ELRS Backpack aktivieren** eingeschaltet ist.
-2. Klicke im Tab **Piloten** oder in der **Pilotenliste** eines Trainings bzw. Rennens auf das ELRS-Symbol in der Pilotenzeile. Tippe auf Mobilgeräten im Tab **Piloten** auf den Piloten und wähle **ELRS Backpack**.
-3. Klicke in das Feld **Radio TX** und gib die Bindephrase oder Bind UID der Fernsteuerung ein.
-4. Klicke im SlapRF-Dialog neben **Radio TX** auf **Test**, um einen Testkanal an die Fernsteuerung zu senden.
+1. Verbinde deinen SlapRF-Timer und schalte unter **Optionen -> SlapRF Link** die Option **Radio Link aktivieren** ein.
+2. Klicke im Tab **Piloten** oder in der **Pilotenliste** eines Trainings bzw. Rennens auf das **SlapRF Link**-Symbol in der Pilotenzeile. Tippe auf Mobilgeräten im Tab **Piloten** auf den Piloten und wähle **SlapRF Link**.
+3. Gib die ExpressLRS-Bindephrase oder Bind UID des Piloten ein.
+4. Öffne den Tab **Funk** und klicke auf **VTX-Push testen**, um einen Testkanal an die Fernsteuerung zu senden.
 5. Bitte den Piloten, auf seiner Fernsteuerung **ExpressLRS Lua -> VTX Administrator** zu öffnen und den Kanalwechsel zu bestätigen.
 6. Lege bei Bedarf eine eigene **VTX-Sendeleistung** pro Pilot fest und klicke auf **Speichern**.
 
 ## VTX-Kanäle vor einem Lauf senden
 
-Standardmäßig fordert SlapRF zusammen mit dem zugewiesenen Rennkanal eine Sendeleistung von `25 mW` an. Du kannst diesen Standardwert unter **Einstellungen -> ELRS Backpack -> Standard-VTX-Leistung beim Kanalsenden** anpassen oder pro Pilot überschreiben.
+Standardmäßig fordert SlapRF zusammen mit dem zugewiesenen Rennkanal eine Sendeleistung von `25 mW` an. Du kannst diesen Standardwert unter **Optionen -> SlapRF Link -> VTX-Kanal-Push** anpassen oder pro Pilot überschreiben.
 
 1. Öffne **Rennen -> Rennen** und wähle einen anstehenden vorbereiteten Lauf.
 2. Klicke neben **Lauf starten** auf **Kanäle senden**.
-3. Prüfe die Piloten und ihre zugewiesenen Kanäle. Fehlt bei einem Piloten noch eine UID, trage seine Radio-TX-Bindephrase oder Bind UID direkt in der Zeile ein.
-4. Klicke auf **Alle senden**. Ist bei einem Piloten zusätzlich ein Brillen-Backpack hinterlegt, schaltet SlapRF gleichzeitig auch den Empfängerkanal der FPV-Brille um.
+3. Prüfe die Piloten und ihre zugewiesenen Kanäle. Fehlt bei einem Piloten noch eine UID, trage seine Bindephrase oder Bind UID direkt in der Zeile ein.
+4. Klicke auf **Alle senden**. Ist bei einem Piloten zusätzlich Goggles Link eingerichtet, schaltet SlapRF gleichzeitig auch den Empfängerkanal der FPV-Brille um.
 
 > [!IMPORTANT]
 > **Sicherheitssperre bei aktivem Lauf**: SlapRF sperrt **Kanäle senden**, sobald sich ein Rennlauf im Countdown befindet oder aktiv läuft, damit fliegende Piloten niemals ihr Videobild verlieren.
 
 ## Hinweise zur Hub-Verbindung
 
-Die Hub-Modi USB, Bluetooth, PoE und WLAN-Hotspot funktionieren automatisch mit ExpressLRS Backpack. Verbindet sich dein Hub mit einem externen WLAN-Router am Flugfeld, stelle diesen `2.4 GHz`-Router fest auf **Kanal `1`**. Nutzt der Router einen anderen Kanal, zeigt **Einstellungen -> ELRS Backpack** eine Warnung an.
+Die Hub-Modi USB, Bluetooth, PoE und WLAN-Hotspot funktionieren automatisch mit ExpressLRS Backpack. Verbindet sich dein Hub mit einem externen WLAN-Router am Flugfeld, stelle diesen `2.4 GHz`-Router fest auf **Kanal `1`**. Nutzt der Router einen anderen Kanal, zeigt **Optionen -> SlapRF Link** eine Warnung an.

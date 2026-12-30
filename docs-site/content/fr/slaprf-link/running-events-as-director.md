@@ -2,7 +2,7 @@
 title: Gérer un événement comme directeur
 linkTitle: Gérer un événement comme directeur
 description: Attribuez le rôle de directeur, ouvrez des sessions depuis la ligne de vol et basculez entre la vue directeur et la vue pilote.
-weight: 7
+weight: 9
 ---
 
 Les directeurs de course et d'entraînement peuvent gérer toute une session depuis la ligne de vol tout en volant leurs propres packs et manches avec la même radio.
@@ -12,7 +12,7 @@ Les directeurs de course et d'entraînement peuvent gérer toute une session dep
 Dans l'app SlapRF, le rôle de **Directeur** s'attribue par course ou par session d'entraînement. Vous pouvez désigner un seul directeur ou plusieurs codirecteurs sur un même événement.
 
 1. Ouvrez **Pilotes**, **Entraînement -> Pilotes** ou **Courses -> Pilotes** dans l'app SlapRF.
-2. Cliquez sur l'icône **ExpressLRS Link** sur la ligne du pilote.
+2. Cliquez sur l'icône **SlapRF Link** sur la ligne du pilote.
 3. Sélectionnez l'onglet **Rôles**.
 4. Activez **Directeur** pour chaque course ou session d'entraînement que ce pilote dirigera, puis cliquez sur **Enregistrer**.
 
@@ -64,3 +64,7 @@ Les radios monochromes proposent le même sélecteur **`DIR`** et **`PILOT`** da
 | **`Review`** | Déverrouiller des manches ou ouvrir des tours d'entraînement récents dans l'**Éditeur de passages RSSI** pour ajouter, déplacer ou ignorer des passages de porte. |
 | **`Standings`** | Consulter le classement de course en direct ou les meilleurs tours d'entraînement. |
 | **`Signals`** | Surveiller en direct les barres RSSI `5.8 GHz` et les courbes par canal des pilotes actifs. |
+
+## Alerter les pilotes depuis l'app SlapRF
+
+Depuis l'ordinateur de chronométrage, ouvrez **Lien pilote** pour envoyer une alerte **Vibrer** ou un message à un seul pilote, ou pour diffuser un message à toutes les radios et tous les téléphones en ligne. Consultez [Réglages et Lien pilote](../pilot-link-settings/#page-lien-pilote).

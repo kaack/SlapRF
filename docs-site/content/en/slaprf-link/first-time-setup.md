@@ -1,9 +1,12 @@
 ---
 title: First-Time Setup
-weight: 4
+weight: 6
 ---
 
 Once you flash your radio firmware and load the Lua app onto your SD card, open the **SlapRF Link** Lua app on your radio to connect to local Wi-Fi and link your pilot profile.
+
+> [!NOTE]
+> Using a phone instead of a radio? See [Using Mobile Link](../mobile-link-guide/).
 
 ## Step 1: Connect to Local Wi-Fi
 

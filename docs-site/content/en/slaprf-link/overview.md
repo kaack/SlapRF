@@ -5,11 +5,21 @@ weight: 1
 
 At most practice sessions and club races, pilots fly a pack, pull off their goggles, and walk over to a laptop on the timing table just to check their lap times, find out which heat is up next, or press Start on the next round.
 
-**SlapRF Link** puts SlapRF right on the screen of the EdgeTX radio already in your hands. Your radio connects over Wi-Fi to the SlapRF app at the bench so pilots can check in, queue up, and read their laps from their chair, and race directors can run the entire event from the flight line.
+**SlapRF Link** puts SlapRF right on the screen of the EdgeTX radio already in your hands, or on the phone in your pocket. Your radio or phone connects over Wi-Fi to the SlapRF app at the bench so pilots can check in, queue up, and read their laps from their chair, and race directors can run the entire event from the flight line.
 
-You can try the Lua app directly in your browser at [slaprf.link](https://slaprf.link) alongside [slaprf.app](https://slaprf.app) in another tab, or open extra [slaprf.link](https://slaprf.link) tabs to simulate several pilots at once.
+You can try the radio and phone apps directly in your browser at [slaprf.link](https://slaprf.link) alongside [slaprf.app](https://slaprf.app) in another tab, or open extra [slaprf.link](https://slaprf.link) tabs to simulate several pilots at once.
 
 {{< themed-image light="/images/slaprf-setup-link.jpg" dark="/images/slaprf-setup-link-dark.jpg" alt="SlapRF Link Radio Control Setup" >}}
+
+## Three Ways to Connect
+
+| Link | Device | Best for |
+| :--- | :--- | :--- |
+| **Radio Link** | EdgeTX radio with built-in ExpressLRS | Pilots who want laps, heat status, and VTX sync on the radio in their hands, and directors who run the event from the flight line. |
+| **Mobile Link** | Any phone browser on track Wi-Fi | Pilots without a supported radio, guests, and pilots who want a bigger screen in the pits. |
+| **Goggles Link** | HDZero Goggles with ExpressLRS Backpack | Countdown cues and lap times in the OSD while you fly. |
+
+A pilot can use all three at the same time. Each one identifies the pilot with the same ExpressLRS binding phrase, so they all sign in to the same pilot profile. See [Authentication & Pilot Pairing](../authentication-and-pairing/).
 
 ## How Everything Fits Together
 
@@ -19,6 +29,7 @@ Supported ExpressLRS radios have two built-in chips: the **ExpressLRS TX** chip 
 flowchart LR
     subgraph FlightLine["Flight Line"]
         Radio["<b>Your EdgeTX Radio</b><br/>Pilot Login &amp; Race Control"]
+        Phone["<b>Your Phone</b><br/>Mobile Link"]
     end
 
     subgraph Bench["Timing Table"]
@@ -30,6 +41,7 @@ flowchart LR
     end
 
     Radio <-->|"Local Wi-Fi"| App
+    Phone <-->|"Local Wi-Fi"| App
     App <-->|"BLE, Wi-Fi, USB, or PoE"| Gates
 ```
 
@@ -45,6 +57,8 @@ Every pilot brings their radio to the track. The Lua app turns that radio into a
 - **Heat schedule and flight-line queue**: Check your next heat and assigned video channel. Mark yourself **Ready** so the race director knows they can queue you up, or put yourself straight in line during a ZippyQ-style open qualifier right from your radio.
 - **One-tap video channel sync**: Push your assigned race video channel straight from the Lua app to your quad.
 
+Pilots without a supported radio get the same screens in a phone browser with [Mobile Link](../pilot-companion/).
+
 ## For Race Directors: Run the Track from the Start Line
 
 Running a race usually traps one person behind a laptop table all day. With the Lua app, the race director can leave the laptop on the bench, stand out at the flight line, fly their own heats, and run the schedule directly from their radio:
@@ -59,17 +73,18 @@ Running a race usually traps one person behind a laptop table all day. With the 
 
 | Requirement | Details |
 | :--- | :--- |
-| Radio | A [supported EdgeTX radio](../supported-radios/) with built-in ExpressLRS, including newer radios with large color screens and monochrome radios with a large enough screen such as the RadioMaster Boxer. |
+| Radio | A [supported EdgeTX radio](../supported-radios/) with built-in ExpressLRS, including newer radios with large color screens and monochrome radios with a large enough screen such as the RadioMaster Boxer. Not needed for Mobile Link. |
+| Phone | Any Android or iOS phone with a current browser, for Mobile Link. |
 | Local Wi-Fi | Any `2.4 GHz` Wi-Fi network shared with the device running the SlapRF app, such as a phone hotspot, laptop hotspot, home Wi-Fi, or event Wi-Fi. |
-| First-Time Install | About 3 minutes in your web browser using the [Radio Flasher](../flashing-and-installation/) and a USB-C data cable. |
+| First-Time Install | About 3 minutes in your web browser using the [Radio Flasher](../flashing-and-installation/) and a USB-C data cable. Mobile Link needs no install. |
 
 ## Next Steps
 
 {{< cards cols="2" >}}
+  {{< card link="../pilot-link-settings" title="Settings & Pilot Link" icon="adjustments" subtitle="Turn on each link and monitor connected pilots." >}}
   {{< card link="../supported-radios" title="Supported Radios" icon="device-mobile" subtitle="Check which color touch and monochrome EdgeTX radios work with SlapRF Link." >}}
   {{< card link="../flashing-and-installation" title="Flashing & Installation" icon="lightning-bolt" subtitle="Flash your radio's ExpressLRS TX & Backpack chips and load the Lua app from your browser." >}}
   {{< card link="../first-time-setup" title="First-Time Setup" icon="wifi" subtitle="Connect to local Wi-Fi and link your radio to your pilot profile." >}}
-  {{< card link="../controls-and-navigation" title="Controls & Navigation" icon="cursor-click" subtitle="Learn how the neon focus border, jog wheel, and ENTER / RTN list navigation work." >}}
-  {{< card link="../backpack-web-portal" title="Backpack Web Portal" icon="globe-alt" subtitle="Manage saved Wi-Fi networks, wireless updates, and radio settings." >}}
   {{< card link="../running-events-as-director" title="Running Events as a Director" icon="flag" subtitle="Assign directors, open sessions from the flight line, and flip between Director and Pilot views." >}}
+  {{< card link="../mobile-link-guide" title="Using Mobile Link" icon="cursor-click" subtitle="Sign in from a phone and learn every Practice and Race screen." >}}
 {{< /cards >}}

@@ -2,7 +2,7 @@
 title: Commandes et navigation
 linkTitle: Commandes et navigation
 description: Utilisez la molette de défilement, le cadre de sélection néon et la navigation de listes à deux niveaux avec ENTER et RTN.
-weight: 5
+weight: 7
 ---
 
 Vous pouvez piloter tous les écrans de l'app Lua **SlapRF Link** d'une seule main avec la **molette** de votre radio et le bouton `RTN`. Sur les radios à écran tactile couleur, vous pouvez aussi toucher directement n'importe quel bouton ou ligne.

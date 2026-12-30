@@ -32,7 +32,7 @@ Callouts appear centered along the top row of the goggles screen so the center o
 | Heat finish | `1ST  3L  36.31` | `8.0 s` |
 | Red flag or stop | `*** STOP ***` | `5.0 s` |
 
-You can change the vertical row, toggle individual callouts, or turn ELRS Backpack off in **Settings -> ELRS Backpack**.
+You can change the vertical row, toggle individual callouts, or turn Goggles Link off in **Settings -> SlapRF Link**.
 
 ## Set Up Your Goggles
 
@@ -60,22 +60,22 @@ To copy your ExpressLRS radio's binding phrase to the goggles over the air:
 2. On your radio, open the **ExpressLRS Lua script** and select **Bind**.
 3. Wait a few seconds until the goggles **Bind UID** updates to match your radio.
 
-To set a separate binding phrase on the goggles without a radio:
+To set the binding phrase on the goggles without a radio:
 
 1. Select **WiFi** inside the goggles **ELRS** menu.
 2. Join the `ExpressLRS Backpack` Wi-Fi network using password `expresslrs` and open `http://10.0.0.1`.
-3. Enter your binding phrase, click **Save**, and reboot the goggles.
+3. Enter the same binding phrase you use on your radio, click **Save**, and reboot the goggles.
 
 ## Configure Pilots in SlapRF
 
-You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports.
+You can enter a pilot's ExpressLRS binding phrase or their Bind UID in decimal or hex. SlapRF converts binding phrases to a Bind UID immediately and never saves plaintext phrases to disk or exports. Each pilot has one binding phrase that SlapRF uses for goggles, radio, and phone, so the goggles must use the same phrase as the pilot's radio.
 
-1. Connect your SlapRF timer and verify **Enable ELRS Backpack** is turned **On** in **Settings -> ELRS Backpack**.
-2. In the **Pilots** tab or in a practice or race **Pilot Roster**, click the ELRS icon on a pilot row. On mobile in the **Pilots** tab, tap the pilot and select **ELRS Backpack**.
-3. Enter the pilot's **Goggles** binding phrase or Bind UID. Fields stay masked by default; click the eye icon to reveal what you typed.
-4. Power on the goggles and click **Test** beside **Goggles** in the SlapRF dialog to display a test lap banner in the OSD.
+1. Connect your SlapRF timer and turn on **Enable Goggles Link** in **Settings -> SlapRF Link**.
+2. In the **Pilots** tab or in a practice or race **Pilot Roster**, click the **SlapRF Link** icon on a pilot row. On mobile in the **Pilots** tab, tap the pilot and select **SlapRF Link**.
+3. Enter the pilot's ExpressLRS binding phrase or Bind UID. The field stays masked by default; click the eye icon to reveal what you typed.
+4. Power on the goggles, open the **Goggles** tab, and click **Test OSD banner** to display a test lap banner in the OSD.
 5. Adjust any per-pilot OSD row or callout toggles if needed, then click **Save**.
 
 ## Hub Connection Notes
 
-USB, Bluetooth, PoE, and Wi-Fi Hotspot Hub modes work automatically with ExpressLRS Backpack. If your Hub joins an external field Wi-Fi router, set that `2.4 GHz` router to **Channel `1`**. If the router uses another channel, **Settings -> ELRS Backpack** displays a warning.
+USB, Bluetooth, PoE, and Wi-Fi Hotspot Hub modes work automatically with ExpressLRS Backpack. If your Hub joins an external field Wi-Fi router, set that `2.4 GHz` router to **Channel `1`**. If the router uses another channel, **Settings -> SlapRF Link** displays a warning.

@@ -1,9 +1,12 @@
 ---
 title: Configuración inicial
-weight: 4
+weight: 6
 ---
 
 Después de flashear el firmware de tu radio y copiar la app Lua en la tarjeta SD, abre la app Lua **SlapRF Link** en tu radio para conectarte al Wi-Fi local y vincular tu perfil de piloto.
+
+> [!NOTE]
+> ¿Usas un teléfono en lugar de una radio? Consulta [Usar Mobile Link](../mobile-link-guide/).
 
 ## Paso 1: Conectarse al Wi-Fi local
 

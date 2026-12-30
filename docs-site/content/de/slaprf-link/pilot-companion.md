@@ -1,43 +1,56 @@
 ---
-title: "Mobile Link (Handy-App für Piloten)"
-linkTitle: "Mobile Link (Handy-App)"
-description: "Eigenständiger Piloten-Check-in, VTX-Kanalwahl, ZippyQ-Warteliste und gesprochene Rundenzeiten direkt im Handy-Browser."
-weight: 9
+title: "Mobile Link Übersicht"
+linkTitle: "Mobile Link Übersicht"
+description: "Check-in, VTX-Kanalwahl, Lauf-Warteliste und gesprochene Rundenzeiten wie in der SlapRF Link Lua-App, direkt im Handy-Browser."
+weight: 11
 ---
 
-**Mobile Link** bietet jedem Piloten auf Android oder iOS denselben eigenständigen **SlapRF Link**-Check-in, die Videokanalwahl, die Lauf-Warteliste und gesprochene Rundenzeiten direkt im Browser auf dem Smartphone.
+**Mobile Link** bietet jedem Piloten auf Android oder iOS denselben Check-in, dieselbe Videokanalwahl, dieselbe Lauf-Warteliste und dieselben gesprochenen Rundenzeiten wie die SlapRF Link Lua-App, direkt im Browser auf dem Handy. Du musst nichts installieren.
 
-Du kannst Mobile Link online unter [slaprf.fly](https://slaprf.fly) zusammen mit [slaprf.app](https://slaprf.app) und [slaprf.link](https://slaprf.link) in weiteren Browser-Tabs testen.
+Du kannst Mobile Link im Browser unter [slaprf.link](https://slaprf.link) testen (wähle ein Handy als Gerät) oder in der Demo unter [slaprf.fly](https://slaprf.fly). An der Strecke öffnen Piloten Mobile Link über den SlapRF-Timer, indem sie einen QR-Code scannen.
 
 ## Wann Mobile Link sinnvoll ist
 
-- Ein Pilot fliegt eine kompakte Fernsteuerung oder ein System ohne ExpressLRS und möchte sich trotzdem selbst anmelden, in die ZippyQ-Warteliste einreihen und Rundenzeiten per Ohrhörer hören.
-- Ein Gastpilot kommt zum Training oder Clubrennen und möchte sofort teilnehmen, indem er einen QR-Code mit der Handykamera scannt.
-- Ein Pilot nutzt bereits **Radio Link** auf seiner EdgeTX-Fernsteuerung und lässt zusätzlich sein Handy in den Pits offen, um den Rundenverlauf und die Rangliste zu prüfen. Beide Geräte können gleichzeitig mit demselben Pilotenplatz verbunden sein.
+- Ein Pilot fliegt eine Fernsteuerung ohne integriertes ExpressLRS oder eine Fernsteuerung, die SlapRF Link noch nicht unterstützt.
+- Ein Gastpilot kommt zum Training oder Clubrennen und möchte sofort teilnehmen, indem er einen QR-Code scannt.
+- Ein Pilot nutzt bereits **Radio Link** auf seiner EdgeTX-Fernsteuerung und lässt zusätzlich sein Handy in den Pits offen, um Rundenverlauf und Rangliste größer zu sehen. Beide Geräte bleiben gleichzeitig beim selben Pilotenprofil angemeldet.
 
-## Verbindung an der Strecke
+## Dieselben Bildschirme wie auf der Fernsteuerung
 
-1. Aktiviere auf dem Timing-Laptop, Tablet oder Smartphone unter **Einstellungen -> SlapRF Link** die Option **Mobile Link**.
-2. Öffne in der Seitenleiste **Pilot Link** und klicke auf **Mobile Link QR**.
-3. Verbinde das Smartphone des Piloten mit demselben Strecken-WLAN oder Hotspot wie den SlapRF-Timer.
-4. Scanne den QR-Code mit der Kamera-App des Handys, um `http://<timer-ip>:8090/fly/` zu öffnen.
-5. Gib deine **ExpressLRS-Bindephrase** ein (oder ein eigenes Kennwort mit mindestens 6 Zeichen, falls du kein ExpressLRS nutzt) und tippe auf **Weiter**. Dein Browser berechnet lokal die 6-Byte-UID und sendet die Phrase nicht als Identitäts-Header.
-6. Wähle dein Callsign aus der Pilotenliste oder tippe auf **Pilot hinzufügen**, um einen neuen Platz anzulegen.
+Mobile Link folgt der Lua-App Bildschirm für Bildschirm. So wechseln Piloten zwischen Fernsteuerung und Handy, ohne ein neues Layout zu lernen:
+
+| Modus | Bildschirme |
+| :--- | :--- |
+| **Training** | **Training** (`My Practice`), **Kanäle**, **Runden**, **Profil**, **Optionen** |
+| **Rennen** | **Rennen** (`My Race`), **Warteliste** (nur offene Qualifikation), **Zeitplan**, **Rangliste**, **Profil**, **Optionen** |
+
+Auch die Anmeldeschritte entsprechen der Fernsteuerung: Bindephrase eingeben, Pilotenprofil bestätigen und dann dem aktiven Event beitreten.
 
 ## Funktionen für Piloten
 
-| Modus | Möglichkeiten in Mobile Link |
+| Funktion | Details |
 | :--- | :--- |
-| **Training** | Einen `5.8 GHz`-VTX-Kanal wählen oder teilen, Flug- oder Pit-Status umschalten, **Letzte Runde**, **Bestzeit**, **3-Serie** und **Schnitt** prüfen sowie eigene Runden im **Verlauf** streichen oder löschen. |
-| **Rennen** | Zugewiesenen Lauf, Kanal und Countdown sehen, sich **Bereit** melden, freie **ZippyQ**-Plätze in der **Warteliste** belegen und die Live-**Rangliste** verfolgen. |
-| **Taschen-Audio** | Verzögerungsarme Durchflugtöne, gesprochene Rundenzeiten, Bestzeit-Hinweise sowie Aufrufe für `Bereithalten`, `Jetzt dran` und `Not-Stopp` über Kopfhörer oder Handylautsprecher hören. |
+| **Training** | Einen `5.8 GHz`-VTX-Kanal wählen oder teilen, ihn mit **Sync VTX** an deinen Quad senden, deine letzte Runde mit Tempo-Sparkline sehen und **Persönliche Bestzeit**, **Beste 3-Folge** und **Schnitt** verfolgen. |
+| **Runden bearbeiten** | Tippe auf eine Runde, um sie zu streichen oder wiederherzustellen. Eine gestrichene Runde zeigt eine Löschtaste. |
+| **Rennen** | Zugewiesenen Lauf, Kanal und Countdown sehen, auf **Bereit melden** tippen, freie Plätze in der **Warteliste** bei Phasen einer offenen Qualifikation belegen und die Live-**Rangliste** verfolgen. |
+| **Audio** | Gate-Töne, gesprochene Rundenzeiten sowie Aufrufe für `Bereithalten`, `Jetzt dran` und `Not-Stopp` über Kopfhörer oder Handylautsprecher hören. Wähle eine integrierte neuronale Stimme oder eine beliebige Stimme deines Handys. |
+| **Hinweise der Rennleitung** | **Vibrieren**-Hinweise als Vibrationston und **Nachricht**-Popups vom Rennleiter erhalten. |
+| **Bildschirm** | Der Bildschirm bleibt an, solange Mobile Link geöffnet ist. Hoch- und Querformat funktionieren beide. |
 
-## Netzwerk-Isolierung nur für Piloten
+## So funktioniert Sync VTX vom Handy
 
-Sobald **Mobile Link** eingeschaltet ist, öffnet SlapRF im lokalen Netzwerk automatisch einen abgeschirmten Piloten-Zugang:
+Dein Handy sendet nicht an deinen Quad. Wenn du auf **Sync VTX** tippst, sendet SlapRF den Kanal vom SlapRF Hub an das ExpressLRS-Backpack in deiner Fernsteuerung, und deine Fernsteuerung stellt den VTX an deinem Quad ein.
 
-- Geräte im Strecken-WLAN erreichen ausschließlich `/fly/` sowie den binären Piloten-Endpunkt (`/v1/radio/*`).
-- Wird `/fly/` aus der Adresse entfernt, leitet der Server sofort zurück auf `/fly/`.
-- Alle Rennleiter-Seiten und `/v1/*`-Verwaltungs-APIs bleiben auf den Timing-Rechner beschränkt, solange die vollständige LAN-Freigabe nicht ausdrücklich aktiviert wird.
+So nutzt du **Sync VTX** in Mobile Link:
 
-Details dazu, wie die Anmeldung per ExpressLRS-Bindephrase, die Kopplung sowie **Wechseln**, **Abmelden** und **Entkoppeln** bei aktivierter oder deaktivierter **Authentifizierung** funktionieren, findest du unter [Authentifizierung & Piloten-Kopplung](../authentication-and-pairing/).
+- Der SlapRF Hub muss mit der SlapRF App verbunden sein.
+- Dein Pilotenprofil muss deine echte ExpressLRS-Bindephrase enthalten.
+- Deine Fernsteuerung muss eingeschaltet und in Reichweite des Hubs sein.
+
+## Nächste Schritte
+
+{{< cards cols="2" >}}
+  {{< card link="../mobile-link-guide" title="Mobile Link verwenden" icon="cursor-click" subtitle="Melde dich per Handy an und lerne alle Trainings- und Rennbildschirme kennen." >}}
+  {{< card link="../pilot-link-settings" title="Optionen & Pilot Link" icon="adjustments" subtitle="Schalte Mobile Link ein und zeige Piloten den QR-Code." >}}
+  {{< card link="../authentication-and-pairing" title="Authentifizierung & Piloten-Kopplung" icon="lock-closed" subtitle="So funktionieren Anmeldung, Wechseln, Abmelden und Entkoppeln." >}}
+{{< /cards >}}

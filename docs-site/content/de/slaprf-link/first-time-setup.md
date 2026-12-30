@@ -2,10 +2,13 @@
 title: "Ersteinrichtung"
 linkTitle: "Ersteinrichtung"
 description: "Verbinde deine EdgeTX-Fernsteuerung mit dem lokalen 2.4-GHz-WLAN und verknüpfe deine ExpressLRS-Bindephrase mit deinem Pilotenprofil."
-weight: 4
+weight: 6
 ---
 
 Sobald du die Firmware auf deine Fernsteuerung geflasht und die Lua-App auf die SD-Karte geladen hast, öffne die Lua-App **SlapRF Link** auf deiner Fernsteuerung, um dich mit dem lokalen WLAN zu verbinden und dein Pilotenprofil zu verknüpfen.
+
+> [!NOTE]
+> Du nutzt ein Handy statt einer Fernsteuerung? Siehe [Mobile Link verwenden](../mobile-link-guide/).
 
 ## Schritt 1: Mit lokalem WLAN verbinden
 

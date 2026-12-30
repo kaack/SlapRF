@@ -1,41 +1,54 @@
 ---
-title: Mobile Link (App móvil para pilotos)
-weight: 9
+title: "Mobile Link: descripción general"
+weight: 11
 ---
 
-**Mobile Link** ofrece a cualquier piloto en Android o iOS el mismo registro autónomo de **SlapRF Link**, selección de canal de video, cola de mangas y tiempos de vuelta hablados directamente en el navegador de su teléfono.
+**Mobile Link** ofrece a cualquier piloto en Android o iOS el mismo registro, selección de canal de video, cola de mangas y tiempos de vuelta hablados que la app Lua SlapRF Link, directamente en el navegador de su teléfono. No hay nada que instalar.
 
-Puedes probar Mobile Link en línea en [slaprf.fly](https://slaprf.fly) junto con [slaprf.app](https://slaprf.app) y [slaprf.link](https://slaprf.link) en pestañas separadas del navegador.
+Puedes probar Mobile Link en tu navegador en [slaprf.link](https://slaprf.link) (elige un teléfono como dispositivo) o en la demo de [slaprf.fly](https://slaprf.fly). En la pista, los pilotos lo abren desde el timer SlapRF al escanear un código QR.
 
 ## Cuándo usar Mobile Link
 
-- Un piloto vuela con una radio compacta o un sistema sin ExpressLRS y quiere registrarse por su cuenta, entrar en la cola ZippyQ y escuchar sus vueltas con el teléfono en el bolsillo.
-- Un piloto invitado llega a una práctica o carrera de club y quiere unirse al instante escaneando un código QR con la cámara de su teléfono.
-- Un piloto ya usa **Radio Link** en su radio EdgeTX y también deja su teléfono abierto en boxes para revisar su historial de vueltas y la clasificación. Ambos dispositivos pueden permanecer conectados al mismo puesto de piloto a la vez.
+- Un piloto vuela con una radio sin ExpressLRS integrado o con una radio que SlapRF Link aún no admite.
+- Un piloto invitado llega a una práctica o carrera de club y quiere unirse de inmediato al escanear un código QR.
+- Un piloto ya usa **Radio Link** en su radio EdgeTX y también deja su teléfono abierto en boxes para ver en grande su historial de vueltas y la clasificación. Ambos dispositivos permanecen conectados al mismo perfil de piloto a la vez.
 
-## Cómo conectarse en la pista
+## Las mismas pantallas que en la radio
 
-1. En la laptop, tablet o teléfono de cronometraje, activa **Mobile Link** en **Ajustes -> SlapRF Link**.
-2. Abre **Pilot Link** en la barra lateral y pulsa **QR Mobile Link**.
-3. Conecta el teléfono del piloto a la misma red Wi-Fi de pista o punto de acceso que usa el timer SlapRF.
-4. Escanea el código QR con la cámara del teléfono para abrir `http://<timer-ip>:8090/fly/`.
-5. Escribe tu **frase de vinculación ExpressLRS** (o cualquier clave personal de 6 o más caracteres si no usas ExpressLRS) y toca **Continuar**. Tu navegador calcula localmente el UID de 6 bytes sin enviar la frase como cabecera de identidad.
-6. Reclama tu indicativo en la lista o toca **Añadir piloto** para crear y reclamar un puesto nuevo.
+Mobile Link sigue la app Lua pantalla por pantalla, así que los pilotos pueden pasar de la radio al teléfono sin aprender una disposición nueva:
+
+| Modo | Pantallas |
+| :--- | :--- |
+| **Práctica** | **Práctica**, **Canales**, **Vueltas**, **Perfil**, **Ajustes** |
+| **Carrera** | **Carrera**, **Cola** (solo en clasificatoria abierta), **Planificación**, **Clasificación**, **Perfil**, **Ajustes** |
+
+Los pasos de inicio de sesión también coinciden con la radio: introduce tu frase de vinculación, confirma tu perfil de piloto y únete al evento activo.
 
 ## Qué pueden hacer los pilotos
 
-| Modo | Funciones en Mobile Link |
+| Función | Detalles |
 | :--- | :--- |
-| **Práctica** | Elegir o compartir un canal VTX de `5.8 GHz`, marcar estado en vuelo o en boxes, ver **Última vuelta**, **Mejor**, **3 consec.** y **Promedio**, y anular o eliminar tus propias vueltas en **Historial**. |
-| **Carrera** | Ver tu manga asignada, canal y reloj de cuenta regresiva, marcarte **Listo**, elegir puestos libres de **ZippyQ** en **Cola** y seguir la **Clasificación** en vivo. |
-| **Audio de bolsillo** | Escuchar tonos de cruce de baja latencia, tiempos de vuelta hablados, avisos de récord personal y alertas de `En espera`, `Tu turno` y `Parada de emergencia` por auriculares o altavoz. |
+| **Práctica** | Elegir o compartir un canal VTX de `5.8 GHz`, enviarlo a tu dron con **Sincronizar VTX**, ver tu última vuelta con un minigráfico de ritmo y seguir **Mejor marca personal**, **Mejor 3-consec** y **Media**. |
+| **Edición de vueltas** | Toca una vuelta para anularla o restaurarla. Una vuelta anulada muestra un botón de eliminar. |
+| **Carrera** | Ver tu manga asignada, tu canal y la cuenta atrás, tocar **Marcar listo**, ocupar puestos libres de **Cola** en etapas de clasificatoria abierta y seguir la **Clasificación** en vivo. |
+| **Audio** | Escuchar tonos de portal, tiempos de vuelta hablados y avisos de `En espera`, `Tu turno` y `Parada de emergencia` por auriculares o por el altavoz del teléfono. Elige una voz neuronal integrada o cualquier voz de tu teléfono. |
+| **Alertas del director** | Recibir alertas **Vibrar** como sonido de vibración y ventanas emergentes de **Mensaje** del director de carrera. |
+| **Pantalla** | La pantalla permanece encendida mientras Mobile Link está abierto. Funciona en vertical y en horizontal. |
 
-## Aislamiento de red solo para pilotos
+## Cómo funciona Sincronizar VTX desde un teléfono
 
-Cuando **Mobile Link** está activado, SlapRF abre automáticamente un puerto aislado para pilotos en la red local:
+Tu teléfono no transmite a tu dron. Cuando tocas **Sincronizar VTX**, SlapRF envía el canal desde el Hub SlapRF al backpack ExpressLRS de tu radio, y tu radio configura el VTX de tu dron.
 
-- Los teléfonos en el Wi-Fi de pista solo pueden acceder a `/fly/` y al endpoint binario de pilotos (`/v1/radio/*`).
-- Si alguien borra `/fly/` de la dirección URL, el servidor redirige de inmediato de vuelta a `/fly/`.
-- Las pantallas del director de carrera y las rutas administrativas `/v1/*` permanecen restringidas al equipo de cronometraje salvo que se active explícitamente el servidor LAN completo.
+Para usar **Sincronizar VTX** desde Mobile Link:
 
-Para consultar cómo funcionan el acceso con frase ExpressLRS, la vinculación, **Cambiar**, **Cerrar sesión** y **Desvincular** cuando la **Autenticación** está activada o desactivada, consulta [Autenticación y vinculación de pilotos](../authentication-and-pairing/).
+- El Hub SlapRF debe estar conectado a la app SlapRF.
+- Tu perfil de piloto debe tener tu frase de vinculación ExpressLRS real.
+- Tu radio debe estar encendida y dentro del alcance del Hub.
+
+## Siguientes pasos
+
+{{< cards cols="2" >}}
+  {{< card link="../mobile-link-guide" title="Usar Mobile Link" icon="cursor-click" subtitle="Inicia sesión desde un teléfono y conoce cada pantalla de práctica y carrera." >}}
+  {{< card link="../pilot-link-settings" title="Ajustes y Pilot Link" icon="adjustments" subtitle="Activa Mobile Link y muestra el código QR a los pilotos." >}}
+  {{< card link="../authentication-and-pairing" title="Autenticación y vinculación de pilotos" icon="lock-closed" subtitle="Cómo funcionan el inicio de sesión, Cambiar, Cerrar sesión y Desvincular." >}}
+{{< /cards >}}
