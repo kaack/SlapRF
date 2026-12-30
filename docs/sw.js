@@ -28,7 +28,7 @@
 const PRECACHE = [
   {
     "url": "dist/app.js",
-    "rev": "8d5ce3c4536f5708"
+    "rev": "7f9883f91aa9ba1a"
   },
   {
     "url": "firmware/slaprf-edgetx-lua.json",
@@ -60,11 +60,11 @@ const PRECACHE = [
   },
   {
     "url": "firmware/slaprf-elrs-tx-targets.json",
-    "rev": "35eadf87d71ac720"
+    "rev": "155c816f5d3a9251"
   },
   {
     "url": "firmware/slaprf-p4-poe-bridge.bin",
-    "rev": "bda27fd52542f35a"
+    "rev": "0c364a3970db446e"
   },
   {
     "url": "firmware/slaprf-radio-link-backpack-c3.bin",
@@ -76,95 +76,95 @@ const PRECACHE = [
   },
   {
     "url": "firmware/slaprf-s3-eth-poe-bridge.bin",
-    "rev": "a0ea36f917a098c9"
+    "rev": "6a3f93cecb2d9a89"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-ble.bin",
-    "rev": "ccdb7dd7fb96289d"
+    "rev": "8f7855b3a37306c0"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-usb.bin",
-    "rev": "e163e3f27db0bd6d"
+    "rev": "2522ccaf190d9387"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-mini-kit-wifi.bin",
-    "rev": "14468962e96bc777"
+    "rev": "e6af16019e20c5fb"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-ble.bin",
-    "rev": "7cceddc292807bb6"
+    "rev": "9f05409ac28620e8"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-usb.bin",
-    "rev": "b9ac01d89e605a1c"
+    "rev": "0c6c0b86edc8d6f6"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-pico-wifi.bin",
-    "rev": "2891b2633694b0dc"
+    "rev": "15b0e95ea1bd5d99"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-ble.bin",
-    "rev": "a1c28c699946b904"
+    "rev": "381df4e6bb111925"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-usb.bin",
-    "rev": "34146dfbe3c7c40e"
+    "rev": "1ba5a69a8f83adb5"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-wifi6-kit-wifi.bin",
-    "rev": "ce204e62ac3b3e1c"
+    "rev": "ae265ee492604785"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-ble.bin",
-    "rev": "885544cb4221112a"
+    "rev": "6670bb70856ae771"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-usb.bin",
-    "rev": "9678e6447457d7cb"
+    "rev": "6f1425143ead8d46"
   },
   {
     "url": "firmware/slaprf-waveshare-c5-zero-wifi.bin",
-    "rev": "9634fe68310db3f9"
+    "rev": "e754f534fdd26cac"
   },
   {
     "url": "firmware/slaprf-waveshare-p4-nano-wifi6-db-ble.bin",
-    "rev": "81d857082afd543d"
+    "rev": "d2c85dadae188e6f"
   },
   {
     "url": "firmware/slaprf-waveshare-p4-nano-wifi6-db-usb.bin",
-    "rev": "2e12bf5f09acb97d"
+    "rev": "f7d740b147b1d879"
   },
   {
     "url": "firmware/slaprf-waveshare-p4-nano-wifi6-db-wifi.bin",
-    "rev": "38c83c453389a6ca"
+    "rev": "d52a09c558652298"
   },
   {
     "url": "firmware/slaprf-xiao-c5-ble.bin",
-    "rev": "8196c39db69c0654"
+    "rev": "377cf6738d40ec60"
   },
   {
     "url": "firmware/slaprf-xiao-c5-wifi.bin",
-    "rev": "9f68781e849dc05a"
+    "rev": "7a09b393c716d94a"
   },
   {
     "url": "firmware/slaprf-xiao-c5.bin",
-    "rev": "c8643ddcc3063c01"
+    "rev": "7f4b9d5acc89524a"
   },
   {
     "url": "i18n/de.json",
-    "rev": "8e1f3f72da58911a"
+    "rev": "d809efcc0e2622c1"
   },
   {
     "url": "i18n/en.json",
-    "rev": "1b35645bfc71762f"
+    "rev": "5eba735f04ecd4e2"
   },
   {
     "url": "i18n/es.json",
-    "rev": "9682b48a9b7fd241"
+    "rev": "11f1a122734106fe"
   },
   {
     "url": "i18n/fr.json",
-    "rev": "abfa4b3a48707dac"
+    "rev": "581d01b15f878d00"
   },
   {
     "url": "icons/icon.svg",
@@ -192,7 +192,7 @@ const PRECACHE = [
   },
   {
     "url": "styles/components.css",
-    "rev": "1b59fb21a7481d52"
+    "rev": "4262e9c6cadb8637"
   },
   {
     "url": "styles/fly.css",
@@ -216,14 +216,14 @@ const PRECACHE = [
   },
   {
     "url": "wasm/slaprf.wasm",
-    "rev": "d766d60199b195ac"
+    "rev": "0351d6e025d91e51"
   },
   {
     "url": "wasm/wasm_exec.js",
     "rev": "0c949f4996f9a896"
   }
 ];
-const VERSION = "14e6bd15b662df7a";
+const VERSION = "3ed973af0a8f5cdb";
 
 const CACHE_PREFIX = "slaprf-precache-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
