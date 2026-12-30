@@ -873,7 +873,6 @@ export class SimVirtualKeyboard {
             data-vk-btn="1"
             data-vk-act="dismiss"
             data-testid="fly-vk-dismiss"
-            title="${esc(tx("Hide keyboard"))}"
             aria-label="${esc(tx("Hide keyboard"))}"
           >${renderVkIcon("hide")}</button>
           <span class="fly-vk-gboard-nav-spacer" aria-hidden="true"></span>

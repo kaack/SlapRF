@@ -139,7 +139,7 @@ class FakeFlyClient extends FlyBffClient {
         mySlot: this.uidBound ? 1 : 0,
         myBand: this.band,
         myCh: this.ch,
-        myCallsign: this.uidBound ? "OneEye" : "",
+        myCallsign: this.uidBound ? this.myCallsign : "",
         myColorHex: "",
         startRow: 0,
         totalEvents: 1,
@@ -200,7 +200,7 @@ class FakeFlyClient extends FlyBffClient {
           packNum: 1,
           totalLaps: 12,
           sessionName: "Open Practice",
-          myCallsign: "OneEyeFPV",
+          myCallsign: this.myCallsign === "OneEye" ? "OneEyeFPV" : this.myCallsign,
         };
       }
       if ((offset & 0xf0) === 0x80) {
@@ -608,6 +608,11 @@ class FakeFlyClient extends FlyBffClient {
     this.sentCommands.push({ page, offset, uidHex, cmd, arg0, arg1, extraAscii });
     if (cmd === RADIO_CMD_PILOT_CLAIM_SLOT) {
       this.uidBound = true;
+    } else if (cmd === 0x4a) {
+      this.uidBound = true;
+      if (extraAscii.trim()) {
+        this.myCallsign = extraAscii.trim();
+      }
     } else if (cmd === RADIO_CMD_PILOT_PRAC_CLAIM_CH) {
       this.band = (arg0 >> 4) & 0x07;
       this.ch = arg0 & 0x0f;
@@ -658,15 +663,14 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(localStorage.getItem("slaprf.fly.phrase.v1")).toBe("oneeyefpv");
       expect(localStorage.getItem("slaprf.fly.uid.v1")?.length).toBe(12);
 
-      // Step 2b: Unpaired UID lands on "No pilot profile linked yet" (`Create profile` | `Find existing`)
-      expect(root.querySelector("[data-testid='fly-unpaired-card']")).toBeTruthy();
+      // Step 2b: Unpaired UID lands directly on the unified Option A Search-or-Create screen (zero extra interstitial page!)
+      expect(root.querySelector("[data-testid='fly-unpaired-card']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-claim-roster-card']")).toBeTruthy();
       expect(root.querySelector("[data-testid='fly-bottom-ribbon']")).toBeNull();
-      root.querySelector<HTMLButtonElement>("[data-testid='fly-open-pick-btn']")!.click();
-      await flushMicrotasks();
-      await flushMicrotasks();
+      expect(root.querySelectorAll("[title]").length).toBe(0);
 
-      // Find existing pilot subpage -> tap full pilot row (no separate Pair button) -> stages slot 1 locally
-      // and returns to Step 2a confirmation (`Sign in as OneEye` | `Not me`) without mutating server pairing yet!
+      // Tap existing pilot row -> stages slot 1 locally and opens Step 2a confirmation (`Sign in as OneEye` | `Not me`)
+      // without mutating server pairing yet!
       expect(root.textContent).toContain("OneEyeFPV");
       expect(root.querySelector("[data-testid='fly-claim-btn-1']")).toBeNull();
       root.querySelector<HTMLButtonElement>("[data-testid='fly-claim-row-1']")!.click();
@@ -1814,7 +1818,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     }
   });
 
-  it("renders Create Profile screen with only Callsign input and 'Create profile' button (zero Band/Channel fields)", async () => {
+  it("supports Option A unified search-or-create: creating a new callsign jumps straight to Join practice, while matching an existing callsign requires confirmation, and emits zero HTML title tooltips", async () => {
     const root = getTestRoot();
     localStorage.setItem("slaprf.fly.uid.v1", "112233445566");
     const client = new FakeFlyClient();
@@ -1825,34 +1829,65 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await app.start();
       await flushMicrotasks();
 
-      const openCreateBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-open-create-btn']")!;
-      expect(openCreateBtn).toBeTruthy();
-      openCreateBtn.click();
-      await flushMicrotasks();
+      const rosterCard = root.querySelector<HTMLElement>("[data-testid='fly-claim-roster-card']")!;
+      expect(rosterCard).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-unpaired-card']")).toBeNull();
+      expect(rosterCard.querySelector("#fly-create-band")).toBeNull();
+      expect(rosterCard.querySelector("#fly-create-ch")).toBeNull();
+      expect(root.querySelectorAll("[title]").length).toBe(0);
 
-      const createCard = root.querySelector<HTMLElement>("[data-testid='fly-create-pilot-card']")!;
-      expect(createCard).toBeTruthy();
-      expect(createCard.querySelector("#fly-create-callsign")).toBeTruthy();
-      expect(createCard.querySelector("#fly-create-band")).toBeNull();
-      expect(createCard.querySelector("#fly-create-ch")).toBeNull();
+      const inp = rosterCard.querySelector<HTMLInputElement>("#fly-claim-search")!;
+      expect(inp).toBeTruthy();
+      expect(rosterCard.querySelector("[data-testid='fly-create-submit']")).toBeNull();
 
-      const submitBtn = createCard.querySelector<HTMLButtonElement>("[data-testid='fly-create-submit']")!;
-      expect(submitBtn.textContent?.trim()).toBe("Create profile");
-
-      const inp = createCard.querySelector<HTMLInputElement>("#fly-create-callsign")!;
+      // 1. Typing an exact existing callsign ("FAERRY") filters the list and hides the Create button
+      //    so duplicates aren't offered, and pressing Enter routes to "Sign in as FAERRY" confirmation!
+      inp.focus();
       inp.value = "FAERRY";
       inp.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(rosterCard.querySelector("[data-testid='fly-create-submit']")).toBeNull();
+      expect(rosterCard.querySelectorAll("[data-fly-stage-slot]").length).toBe(1);
+
+      inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await flushMicrotasks();
+      expect(root.querySelector("[data-testid='fly-profile-confirm-card']")).toBeTruthy();
+      expect(root.querySelector("[data-testid='fly-continue-as-btn']")?.textContent).toContain(
+        "Sign in as FAERRY"
+      );
+
+      // Tapping "Not me" returns cleanly to the unified search-or-create card
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-not-me-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      const rosterCardAgain = root.querySelector<HTMLElement>("[data-testid='fly-claim-roster-card']")!;
+      expect(rosterCardAgain).toBeTruthy();
+
+      // 2. Typing a brand-new callsign ("NOVA") surfaces `Create new profile "NOVA"` in place without replacing the input,
+      //    sends PILOT_CREATE_AND_CLAIM (`arg0=0, arg1=0x10`), and jumps straight to `Join practice` (`fly-join-event-card`)!
+      const inpAgain = rosterCardAgain.querySelector<HTMLInputElement>("#fly-claim-search")!;
+      inpAgain.focus();
+      inpAgain.value = "NOVA";
+      inpAgain.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(document.activeElement).toBe(inpAgain);
+
+      const submitBtn = rosterCardAgain.querySelector<HTMLButtonElement>(
+        "[data-testid='fly-create-submit']"
+      )!;
+      expect(submitBtn).toBeTruthy();
+      expect(submitBtn.textContent).toContain('Create new profile "NOVA"');
       submitBtn.click();
       await flushMicrotasks();
       await flushMicrotasks();
+      await flushMicrotasks();
 
-      const createCmd = client.sentCommands.find(
-        (c) => c.cmd === 0x4a
-      );
+      const createCmd = client.sentCommands.find((c) => c.cmd === 0x4a);
       expect(createCmd).toBeTruthy();
       expect(createCmd?.arg0).toBe(0);
       expect(createCmd?.arg1).toBe(0x10);
-      expect(createCmd?.extraAscii).toBe("FAERRY");
+      expect(createCmd?.extraAscii).toBe("NOVA");
+      expect(root.querySelector("[data-testid='fly-join-event-card']")).toBeTruthy();
+      expect(root.textContent).toContain("Signed in as NOVA");
+      expect(root.querySelectorAll("[title]").length).toBe(0);
     } finally {
       app.destroy();
     }
@@ -1954,11 +1989,14 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       await flushMicrotasks();
       assertAllBigButtonsHaveIcons(root, "Profile confirm (Continue as + Not me)");
 
-      // Unpaired profile confirm (`Create profile` + `Find existing`)
+      // Unpaired unified search-or-create (`Create new profile "<callsign>"` when typing)
       client.uidBound = false;
       await app.pollNow(true);
       await flushMicrotasks();
-      assertAllBigButtonsHaveIcons(root, "Unpaired profile confirm (Create profile + Find existing)");
+      const claimInp = root.querySelector<HTMLInputElement>("#fly-claim-search")!;
+      claimInp.value = "NOVA";
+      claimInp.dispatchEvent(new Event("input", { bubbles: true }));
+      assertAllBigButtonsHaveIcons(root, "Unpaired unified search-or-create (Create new profile)");
 
       // Pair back and enter My Practice (`Sync VTX` + `Release`) and Profile (`Switch` + `Unpair`)
       client.uidBound = true;

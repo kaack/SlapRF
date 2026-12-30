@@ -739,7 +739,7 @@ export class FlyApp {
 
   private applyRouteEntry(entry: FlyRouteEntry, triggerPoll = true): void {
     this.closeMoreDrawer(true);
-    if (entry.screen === "uid_entry") {
+    if (entry.screen === "uid_entry" || entry.screen === "pick_pilot") {
       this.stagedClaimPilot = null;
     }
     this.screen = entry.screen;
@@ -1639,7 +1639,7 @@ export class FlyApp {
         return;
       }
 
-      if (this.screen === "pick_pilot") {
+      if (this.screen === "pick_pilot" || this.isShowingUnifiedProfileChooser()) {
         await this.pollClaimRoster();
         this.render();
         return;
@@ -2255,10 +2255,68 @@ export class FlyApp {
     this.pushRoute("profile_confirm", "", true);
   }
 
-  private submitCreatePilot(): void {
-    const name = this.createCallsign.trim();
+  private isShowingUnifiedProfileChooser(): boolean {
+    if (this.screen === "pick_pilot") return true;
+    if (this.screen !== "profile_confirm" || !this.unifiedStatus) return false;
+    if (this.isSelfClaimLocked()) return false;
+    const serverCallsign =
+      this.unifiedStatus.myCallsign ||
+      this.pracMyLaps?.fullCallsign ||
+      this.raceMain?.myCallsign ||
+      "";
+    return !this.stagedClaimPilot && !(this.uidBound && Boolean(serverCallsign));
+  }
+
+  private getFilteredClaimRows(): ClaimPilotRow[] {
+    const q = this.claimSearchQuery.trim().toLowerCase();
+    if (!q) return this.claimRows;
+    return this.claimRows.filter((r) =>
+      (r.callsign || `Pilot ${r.slotIndex}`).toLowerCase().includes(q)
+    );
+  }
+
+  private findExactClaimPilot(rawName: string): ClaimPilotRow | null {
+    const q = rawName.trim().toLowerCase();
+    if (!q) return null;
+    return (
+      this.claimRows.find(
+        (r) => (r.callsign || `Pilot ${r.slotIndex}`).trim().toLowerCase() === q
+      ) ?? null
+    );
+  }
+
+  private stageExistingClaimPilot(slot: number, callsign: string): void {
+    if (slot <= 0) return;
+    this.stagedClaimPilot = { slotIndex: slot, callsign };
+    if (this.screen === "profile_confirm") {
+      const cur = this.navStack[this.navStack.length - 1];
+      if (cur && cur.screen === "profile_confirm") {
+        cur.screen = "pick_pilot";
+        this.runOrQueueHistoryOp(() => {
+          window.history.replaceState(this.makeBrowserState(cur), "");
+        });
+      }
+      this.pushRoute("profile_confirm", "", false);
+      return;
+    }
+    this.goBackToScreen("profile_confirm", false);
+  }
+
+  private submitCreatePilot(overrideName?: string): void {
+    const name = (
+      overrideName !== undefined
+        ? overrideName
+        : this.claimSearchQuery.trim() || this.createCallsign
+    ).trim();
     if (!name) {
       showToast(tx("Enter a pilot callsign first."), "warn");
+      return;
+    }
+    const exactExisting = this.findExactClaimPilot(name);
+    if (exactExisting) {
+      // Safety rule: picking/matching an existing directory profile always confirms on "Sign in as <Callsign>" first!
+      const cs = (exactExisting.callsign || "").trim() || `Pilot ${exactExisting.slotIndex}`;
+      this.stageExistingClaimPilot(exactExisting.slotIndex, cs);
       return;
     }
     void (async () => {
@@ -2272,8 +2330,18 @@ export class FlyApp {
       );
       if (ok) {
         this.createCallsign = "";
-        // Matches EdgeTX Lua `boot_color.lua:521`: return to Step 2 confirmation (`Sign in as ... | Not me`)!
-        this.goBackToScreen("profile_confirm", true);
+        this.claimSearchQuery = "";
+        this.stagedClaimPilot = null;
+        this.uidBound = true;
+        if (this.unifiedStatus) {
+          this.unifiedStatus = {
+            ...this.unifiedStatus,
+            uidBound: true,
+            myCallsign: name,
+          };
+        }
+        // User just typed their own new callsign — jump straight to Step 3 ("Join practice / race")!
+        this.pushRoute("event_confirm", "", true);
       }
     })();
   }
@@ -2558,7 +2626,11 @@ export class FlyApp {
           return;
         }
         this.claimSearchQuery = "";
-        this.pushRoute("pick_pilot", "", true);
+        if (this.navStack.some((it) => it.screen === "pick_pilot")) {
+          this.goBackToScreen("pick_pilot", true);
+        } else {
+          this.pushRoute("pick_pilot", "", true);
+        }
         return;
       }
 
@@ -2579,7 +2651,10 @@ export class FlyApp {
         return;
       }
 
-      if (target.closest("[data-testid='fly-create-submit']")) {
+      if (
+        target.closest("[data-testid='fly-create-submit']") ||
+        target.closest("[data-fly-inline-create]")
+      ) {
         this.submitCreatePilot();
         return;
       }
@@ -2658,22 +2733,33 @@ export class FlyApp {
         const slot = Number(stageBtn.dataset.flyStageSlot) || 0;
         const callsign = (stageBtn.dataset.flyStageCallsign || "").trim() || `Pilot ${slot}`;
         if (slot > 0) {
-          this.stagedClaimPilot = { slotIndex: slot, callsign };
-          this.goBackToScreen("profile_confirm", false);
+          this.stageExistingClaimPilot(slot, callsign);
         }
         return;
       }
 
       if (target.closest("[data-fly-claim-clear-search]")) {
         this.claimSearchQuery = "";
-        void this.runCommand(
-          RADIO_PAGE_PILOT_CLAIM_UID,
-          0x80,
-          RADIO_CMD_PILOT_CLAIM_FILTER,
-          0,
-          0,
-          ""
+        const searchInp = this.root.querySelector<HTMLInputElement>("#fly-claim-search");
+        if (searchInp) {
+          searchInp.value = "";
+        }
+        const clearBtn = this.root.querySelector<HTMLButtonElement>(
+          "[data-fly-claim-clear-search]"
         );
+        if (clearBtn) clearBtn.hidden = true;
+        this.syncClaimRosterSlotsInPlace();
+        searchInp?.focus();
+        if (this.claimTotal > this.claimRows.length) {
+          void this.runCommand(
+            RADIO_PAGE_PILOT_CLAIM_UID,
+            0x80,
+            RADIO_CMD_PILOT_CLAIM_FILTER,
+            0,
+            0,
+            ""
+          );
+        }
         return;
       }
 
@@ -3002,6 +3088,7 @@ export class FlyApp {
             "[data-fly-claim-clear-search]"
           );
           if (clearBtn) clearBtn.hidden = !this.claimSearchQuery;
+          this.syncClaimRosterSlotsInPlace();
         }
       },
       { signal }
@@ -3031,19 +3118,14 @@ export class FlyApp {
         }
         if (target instanceof HTMLInputElement && target.id === "fly-claim-search") {
           e.preventDefault();
-          void this.runCommand(
-            RADIO_PAGE_PILOT_CLAIM_UID,
-            0x80,
-            RADIO_CMD_PILOT_CLAIM_FILTER,
-            0,
-            0,
-            this.claimSearchQuery.trim()
-          );
+          if (this.claimSearchQuery.trim()) {
+            this.submitCreatePilot(this.claimSearchQuery);
+          }
           return;
         }
         if (target instanceof HTMLInputElement && target.id === "fly-create-callsign") {
           e.preventDefault();
-          this.submitCreatePilot();
+          this.submitCreatePilot(this.createCallsign);
         }
       },
       { signal }
@@ -3406,7 +3488,6 @@ export class FlyApp {
         class="btn btn-sm btn-icon fly-back-btn"
         data-fly-nav-back
         data-testid="fly-back-btn"
-        title="${esc(tx("Go back"))}"
         aria-label="${esc(tx("Go back"))}"
       >${icons.chevronLeft(18)}</button>
     `;
@@ -3419,7 +3500,6 @@ export class FlyApp {
             data-fly-sim-arm
             data-testid="fly-sim-arm-btn"
             aria-pressed="${this.simArmed}"
-            title="${esc(armLabel)}"
             aria-label="${esc(armLabel)}"
           >${icons.slaprf(18)}</button>`
         : `<span class="brand-mark fly-brand-mark">${icons.slaprf(18)}</span>`;
@@ -3434,7 +3514,6 @@ export class FlyApp {
           class="btn btn-sm btn-icon ${audioOn ? "btn-armed" : "btn-ghost"}"
           data-fly-toggle-audio
           data-testid="fly-audio-toggle"
-          title="${esc(audioLbl)}"
           aria-label="${esc(audioLbl)}"
         >${audioOn ? icons.speaker(18) : icons.speakerOff(18)}</button>
       `;
@@ -3479,30 +3558,33 @@ export class FlyApp {
             <span>${esc(authOn ? tx("Sign in") : tx("ELRS UID"))}</span>
           </span>
         `;
+      } else if (this.isShowingUnifiedProfileChooser()) {
+        titleHtml = `<span class="fly-topbar-title">${esc(tx("Choose pilot profile"))}</span>`;
+        rightHtml = `<span class="pill mono" data-testid="fly-status-pill">${
+          this.getFilteredClaimRows().length
+        }</span>`;
       } else if (this.screen === "profile_confirm") {
         const authOn = this.isAuthEnabled();
+        const hasMatch = Boolean(this.stagedClaimPilot) || this.uidBound;
         const hdr = !this.unifiedStatus
           ? tx("Connecting")
-          : this.uidBound
+          : hasMatch
             ? authOn
               ? tx("Confirm pilot profile")
               : tx("Choose pilot profile")
             : tx("Sign in to SlapRF");
         const pillTxt = !this.unifiedStatus
           ? tx("Connecting")
-          : this.uidBound
+          : hasMatch
             ? tx("ELRS match")
             : tx("Sign in");
         titleHtml = `<span class="fly-topbar-title">${esc(hdr)}</span>`;
         rightHtml = `
-          <span class="pill ${this.uidBound ? "fly-status-good" : ""}" data-testid="fly-status-pill">
+          <span class="pill ${hasMatch ? "fly-status-good" : ""}" data-testid="fly-status-pill">
             <span class="dot ${linkLive ? "is-live" : ""}" style="--c:${linkLive ? "var(--good)" : "var(--text-3)"}"></span>
             <span>${esc(pillTxt)}</span>
           </span>
         `;
-      } else if (this.screen === "pick_pilot") {
-        titleHtml = `<span class="fly-topbar-title">${esc(tx("Find existing pilot"))}</span>`;
-        rightHtml = `<span class="pill mono" data-testid="fly-status-pill">${this.claimTotal}</span>`;
       } else if (this.screen === "create_pilot") {
         titleHtml = `<span class="fly-topbar-title">${esc(tx("Create pilot profile"))}</span>`;
         rightHtml = `<span class="pill" data-testid="fly-status-pill">${esc(tx("New pilot"))}</span>`;
@@ -3547,7 +3629,7 @@ export class FlyApp {
           class="pill fly-identity-pill ${st.cls}"
           data-fly-open-channels
           data-testid="fly-ch-pill-btn"
-          title="${esc(tx("Channels"))}"
+          aria-label="${esc(tx("Channels"))}"
         >
           <span class="dot ${st.dotLive && linkLive ? "is-live" : ""}" style="--c:${st.dotColor}"></span>
           <span>${esc(st.text)}</span>
@@ -3844,7 +3926,6 @@ export class FlyApp {
             data-fly-toggle-more
             data-testid="fly-tab-more"
             aria-expanded="false"
-            title="${esc(tx("More"))}"
             aria-label="${esc(tx("More"))}"
           >${icons.moreVertical(20)}</button>
         </nav>
@@ -3867,7 +3948,6 @@ export class FlyApp {
                 data-fly-more-handle="1"
                 data-fly-more-close="1"
                 aria-label="${esc(tx("Close"))}"
-                title="${esc(tx("Close"))}"
               >
                 <span class="pilot-dir-mobile-drawer-grip"></span>
               </button>
@@ -3899,7 +3979,6 @@ export class FlyApp {
                   class="sidebar-theme-btn ${appTheme === "dark" ? "is-active" : ""}"
                   data-fly-set-theme="dark"
                   data-testid="fly-more-theme-dark"
-                  title="${esc(tx("Dark theme"))}"
                   aria-label="${esc(tx("Dark theme"))}"
                   aria-pressed="${appTheme === "dark"}"
                 >${icons.moon(15)}<span>${esc(tx("Dark"))}</span></button>
@@ -3908,7 +3987,6 @@ export class FlyApp {
                   class="sidebar-theme-btn ${appTheme === "light" ? "is-active" : ""}"
                   data-fly-set-theme="light"
                   data-testid="fly-more-theme-light"
-                  title="${esc(tx("Light theme"))}"
                   aria-label="${esc(tx("Light theme"))}"
                   aria-pressed="${appTheme === "light"}"
                 >${icons.sun(15)}<span>${esc(tx("Light"))}</span></button>
@@ -4558,7 +4636,6 @@ export class FlyApp {
                     type="button"
                     class="ai-key-inline-btn ai-key-clear-btn"
                     data-fly-phrase-clear
-                    title="${esc(tx("Clear binding phrase"))}"
                     aria-label="${esc(tx("Clear binding phrase"))}"
                     ${hasPhrase ? "" : "hidden"}
                   >${icons.close(16)}</button>
@@ -4567,9 +4644,6 @@ export class FlyApp {
                     class="ai-key-inline-btn"
                     data-fly-phrase-eye
                     data-testid="fly-phrase-eye"
-                    title="${esc(
-                      this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase")
-                    )}"
                     aria-label="${esc(
                       this.phraseRevealed ? tx("Hide binding phrase") : tx("Show binding phrase")
                     )}"
@@ -4717,51 +4791,41 @@ export class FlyApp {
       `;
     }
 
+    return this.renderPickPilotScreen();
+  }
+
+  private renderClaimCreateSlotHtml(): string {
+    const trimmed = this.claimSearchQuery.trim();
+    if (!trimmed || this.findExactClaimPilot(trimmed)) {
+      return "";
+    }
     return `
-      <div class="fly-panel-pair">
-        <section
-          class="card fly-card fly-hero-stripe-card"
-          style="--stripe:var(--accent)"
-          data-testid="fly-unpaired-card"
+      <div class="fly-claim-create-bar">
+        <button
+          type="button"
+          class="btn btn-armed fly-lua-btn fly-claim-create-btn"
+          data-fly-inline-create
+          data-testid="fly-create-submit"
         >
-          <div class="fly-card-body">
-            <div class="fly-hero-kicker-row">
-              <span class="fly-hero-kicker">${esc(tx("First time on this server"))}</span>
-            </div>
-            <div class="fly-onboard-heading">${esc(tx("No pilot profile linked yet"))}</div>
-            <p class="fly-muted-copy">${esc(
-              tx(
-                "Create a new pilot profile or pick your existing callsign to pair automatically."
-              )
-            )}</p>
-          </div>
-        </section>
-        <div class="fly-lua-action-bar">
-          <button
-            type="button"
-            class="btn btn-armed fly-lua-btn"
-            data-fly-open-create-pilot
-            data-testid="fly-open-create-btn"
-          >
-            ${icons.plus(15)}
-            <span>${esc(tx("Create profile"))}</span>
-          </button>
-          <button
-            type="button"
-            class="btn fly-lua-btn"
-            data-fly-open-pick-pilot
-            data-testid="fly-open-pick-btn"
-          >
-            ${icons.steps(15)}
-            <span>${esc(tx("Find existing"))}</span>
-          </button>
-        </div>
+          ${icons.plus(15)}
+          <span>${esc(tx('Create new profile "{callsign}"', { callsign: trimmed }))}</span>
+        </button>
       </div>
     `;
   }
 
-  private renderPickPilotScreen(): string {
-    // Mirrors EdgeTX Lua `boot_color.lua:1308-1333` (`Find existing pilot` subpage — full-row tap)
+  private renderClaimSubheadHtml(rows: ClaimPilotRow[]): string {
+    const label =
+      rows.length > 0
+        ? tx("Existing profiles on server (tap to claim)")
+        : tx("No matching existing profile");
+    return `
+      <span>${esc(label)}</span>
+      <span class="mono">${rows.length}</span>
+    `;
+  }
+
+  private renderClaimRosterRowsHtml(rows: ClaimPilotRow[]): string {
     const renderClaimRow = (r: ClaimPilotRow): string => {
       const chTag = formatBandCh(r.band, r.ch);
       const cs = r.callsign || `Pilot ${r.slotIndex}`;
@@ -4782,11 +4846,9 @@ export class FlyApp {
               ${chTag ? `<span class="badge mono">${esc(chTag)}</span>` : ""}
               ${
                 r.hasElrsUid
-                  ? `<span class="fly-row-ico" title="${esc(
+                  ? `<span class="fly-row-ico" aria-label="${esc(
                       tx("Paired to an ExpressLRS UID")
-                    )}" aria-label="${esc(tx("Paired to an ExpressLRS UID"))}">${icons.lock(
-                      13
-                    )}</span>`
+                    )}">${icons.lock(13)}</span>`
                   : ""
               }
             </span>
@@ -4796,18 +4858,56 @@ export class FlyApp {
       `;
     };
 
-    const rosterRowsHtml =
-      this.claimRows.length === 0
-        ? `<div class="empty">${esc(
-            this.claimSearchQuery
-              ? tx('No match for "{query}". Tap Add pilot.', { query: this.claimSearchQuery })
-              : tx("No unpaired pilots yet. Tap Add pilot to create your profile.")
-          )}</div>`
-        : `<div class="fly-list">${this.claimRows.map(renderClaimRow).join("")}</div>`;
+    const trimmed = this.claimSearchQuery.trim();
+    if (rows.length === 0) {
+      return `<div class="empty">${esc(
+        trimmed
+          ? tx('Tap Create new profile "{callsign}" above to continue.', { callsign: trimmed })
+          : tx("Type your callsign above to create your pilot profile.")
+      )}</div>`;
+    }
+    return `<div class="fly-list">${rows.map(renderClaimRow).join("")}</div>`;
+  }
+
+  private syncClaimRosterSlotsInPlace(): void {
+    const card = this.root.querySelector<HTMLElement>("[data-testid='fly-claim-roster-card']");
+    if (!card) return;
+    const filteredRows = this.getFilteredClaimRows();
+    const wrap = card.querySelector<HTMLElement>(".flasher-pass-wrap");
+    if (wrap) {
+      wrap.classList.toggle("has-clear", Boolean(this.claimSearchQuery));
+    }
+    const createSlot = card.querySelector<HTMLElement>("[data-fly-claim-create-slot]");
+    if (createSlot) {
+      createSlot.innerHTML = this.renderClaimCreateSlotHtml();
+    }
+    const subhead = card.querySelector<HTMLElement>("[data-fly-claim-subhead]");
+    if (subhead) {
+      subhead.innerHTML = this.renderClaimSubheadHtml(filteredRows);
+    }
+    const scrollBody = card.querySelector<HTMLElement>('[data-fly-scroll="claim-roster"]');
+    if (scrollBody) {
+      scrollBody.innerHTML = this.renderClaimRosterRowsHtml(filteredRows);
+    }
+    const pill = this.root.querySelector<HTMLElement>("[data-testid='fly-status-pill']");
+    if (pill && this.isShowingUnifiedProfileChooser()) {
+      pill.textContent = String(filteredRows.length);
+    }
+  }
+
+  private renderPickPilotScreen(): string {
+    // Unified Option A Search-or-Create screen:
+    // - Typing filters existing profiles live and surfaces `+ Create new profile "<callsign>"` when no exact match exists
+    // - Creating a new callsign advances straight to `Join practice / race`
+    // - Tapping an existing row stages that pilot and confirms on `Sign in as <Callsign>` | `Not me`
+    const filteredRows = this.getFilteredClaimRows();
 
     return `
       <section class="card card-flush fly-card fly-bounded-card" data-testid="fly-claim-roster-card">
-        <div class="fly-filter-bar">
+        <div class="fly-filter-bar fly-claim-unified-head">
+          <label class="fly-claim-input-label" for="fly-claim-search">${esc(
+            tx("Enter new callsign or pick existing")
+          )}</label>
           <div class="flasher-pass-wrap ai-key-pass-wrap ${
             this.claimSearchQuery ? "has-clear" : ""
           }">
@@ -4815,10 +4915,12 @@ export class FlyApp {
               id="fly-claim-search"
               type="text"
               class="input"
+              maxlength="16"
               autocomplete="off"
               autocorrect="off"
               spellcheck="false"
-              placeholder="${esc(tx("Search by callsign"))}"
+              data-testid="fly-claim-search"
+              placeholder="${esc(tx("Search or type your callsign..."))}"
               value="${esc(this.claimSearchQuery)}"
             />
             <div class="ai-key-inline-actions">
@@ -4826,24 +4928,18 @@ export class FlyApp {
                 type="button"
                 class="ai-key-inline-btn ai-key-clear-btn"
                 data-fly-claim-clear-search
-                title="${esc(tx("Clear search"))}"
                 aria-label="${esc(tx("Clear search"))}"
                 ${this.claimSearchQuery ? "" : "hidden"}
               >${icons.close(15)}</button>
             </div>
           </div>
-          <button
-            type="button"
-            class="btn btn-armed"
-            data-fly-toggle-create
-            data-testid="fly-toggle-create"
-          >
-            ${icons.plus(14)}
-            <span>${esc(tx("Add pilot"))}</span>
-          </button>
         </div>
+        <div class="fly-claim-create-slot" data-fly-claim-create-slot>${this.renderClaimCreateSlotHtml()}</div>
+        <div class="fly-claim-subhead" data-fly-claim-subhead>${this.renderClaimSubheadHtml(
+          filteredRows
+        )}</div>
         <div class="fly-scroll-body" data-fly-scroll="claim-roster">
-          ${rosterRowsHtml}
+          ${this.renderClaimRosterRowsHtml(filteredRows)}
         </div>
       </section>
     `;
@@ -5135,7 +5231,7 @@ export class FlyApp {
     return `<div
       class="fly-prac-spark"
       style="color:${esc(sparkColor)}"
-      title="${esc(tx("Recent lap pace"))}"
+      aria-label="${esc(tx("Recent lap pace"))}"
       data-testid="fly-prac-sparkline"
     >${renderSparkline(chronologicalSec, 88, 28)}</div>`;
   }
@@ -5270,7 +5366,7 @@ export class FlyApp {
           ? `role="button"
             tabindex="0"
             aria-pressed="${lap.invalidated ? "true" : "false"}"
-            title="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
+            aria-label="${esc(lap.invalidated ? tx("Restore lap") : tx("Scratch lap"))}"
             data-fly-scratch-lap="${lap.lapIdLo16}"`
           : "";
 
@@ -5301,7 +5397,6 @@ export class FlyApp {
                     data-fly-delete-lap="${lap.lapIdLo16}"
                     data-lap-num="${lap.lapNumber}"
                     data-testid="${esc(delTestIdPrefix)}-${lap.lapNumber}"
-                    title="${esc(tx("Delete lap"))}"
                     aria-label="${esc(tx("Delete lap"))}"
                   >${icons.trash(17)}</button>`
                 : ""
@@ -6533,7 +6628,6 @@ export class FlyApp {
                   type="button"
                   class="about-paypal-btn"
                   data-fly-donate-paypal="1"
-                  title="${esc(tx("Donate via PayPal"))}"
                   aria-label="${esc(tx("Donate via PayPal"))}"
                 >${renderFlyPayPalIconSvg()}</button>
               </div>

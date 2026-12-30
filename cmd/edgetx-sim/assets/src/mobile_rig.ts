@@ -251,7 +251,7 @@ export function renderMobileStudioRigHtml(opts: {
               width="${width}"
               height="${height}"
               style="width:${width}px;height:${height}px"
-              title="${esc(`${spec.title} · Mobile Link (${slotId})`)}"
+              aria-label="${esc(`${spec.title} · Mobile Link (${slotId})`)}"
               allow="autoplay; clipboard-read; clipboard-write"
             ></iframe>
             ${!isTablet ? cameraCutoutHtml : ""}

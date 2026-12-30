@@ -5148,6 +5148,13 @@ export const EN_MESSAGES = {
   "fly.vk_hide_keyboard": "Hide keyboard",
   "fly.uid_hex_tag": "(Hex)",
   "fly.uid_dec_tag": "(Dec.)",
+  "fly.fly_claim_input_label": "Enter new callsign or pick existing",
+  "fly.fly_claim_input_placeholder": "Search or type your callsign...",
+  "fly.fly_claim_create_named": "Create new profile \"{callsign}\"",
+  "fly.fly_claim_existing_subhead": "Existing profiles on server (tap to claim)",
+  "fly.fly_claim_no_match_subhead": "No matching existing profile",
+  "fly.fly_claim_tap_create_above": "Tap Create new profile \"{callsign}\" above to continue.",
+  "fly.fly_claim_type_to_create": "Type your callsign above to create your pilot profile.",
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

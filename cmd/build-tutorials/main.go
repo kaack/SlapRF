@@ -610,8 +610,7 @@ def clean_for_speech(t: str, char_key: str = "") -> str:
     t = re.sub(r"\b(\d+(?:\.\d+)?)\s*Hz\b", r"\1 hertz", t)
     t = re.sub(r"-(\d+)\s*dBm\b", r"minus \1 d B m", t)
     if char_key == "custom":
-        t = re.sub(r"\bExpressLRS\b", "E-L-R-S", t)
-        t = re.sub(r"\bELRS\b", "E-L-R-S", t)
+        t = re.sub(r"\bExpressLRS\b", "ELRS", t)
     else:
         t = re.sub(r"\bExpressLRS\b", "[IY2 EH0 L AA0 R EH1 S]", t)
         t = re.sub(r"\bELRS\b", "[IY2 EH0 L AA0 R EH1 S]", t)
@@ -846,8 +845,8 @@ func prepareNarrationForOmniVoice(text string, charKeyOpt ...string) string {
 		seg = omniWordRssiRE.ReplaceAllString(seg, "R-S-S-I")
 		seg = omniWordEdgeTxRE.ReplaceAllString(seg, "[EH1 JH T IY2 EH2 K S]")
 		if charKey == "custom" {
-			seg = omniWordExpressLrsRE.ReplaceAllString(seg, "E-L-R-S")
-			seg = omniWordElrsRE.ReplaceAllString(seg, "E-L-R-S")
+			seg = omniWordExpressLrsRE.ReplaceAllString(seg, "ELRS")
+			seg = omniWordElrsRE.ReplaceAllString(seg, "ELRS")
 		} else {
 			seg = omniWordExpressLrsRE.ReplaceAllString(seg, "[IY2 EH0 L AA0 R EH1 S]")
 			seg = omniWordElrsRE.ReplaceAllString(seg, "[IY2 EH0 L AA0 R EH1 S]")

@@ -20,9 +20,13 @@ Pilots move directly between an EdgeTX radio (`SlapRF.lua`) and their phone brow
 
 1. **Onboarding & Session Resume State Machine (`FlyApp.ts`)**:
    - **Step 1 (`uid_entry`)**: Enter ExpressLRS binding phrase or 6-byte UID.
-   - **Step 2 (`profile_confirm`)**: Always confirm identity (`Continue as <Callsign>` | `Not me`).
-     - Sub-flows (`Find existing pilot`, `Create pilot profile`) **must return to `profile_confirm`**, never jump straight into the main app.
+   - **Step 2 (`profile_confirm` / unified `pick_pilot`)**:
+     - When paired or staged: confirm identity (`Sign in as <Callsign>` | `Not me`).
+     - When unpaired (and self-claim is allowed) or after tapping `Not me`: show the **single unified Search-or-Create screen** (`fly-claim-roster-card`) with a callsign input that filters existing directory profiles live and surfaces `+ Create new profile "<callsign>"` whenever no exact match exists.
+     - **Safety vs. Friction Rule**: Creating a brand-new callsign that the pilot typed themselves advances **straight to `event_confirm` (`Join practice` / `Join race`)** without bouncing back to `Sign in as <Callsign>`. Picking (or typing an exact match of) an **existing** profile from the directory list **must always route through `profile_confirm` (`Sign in as <Callsign>` | `Not me`)** before claiming its UID.
      - Even when Authentication is enabled, keep `Not me` on `profile_confirm` (returning to `uid_entry`) so a pilot can switch accounts. If no profile matches the entered phrase while self-claim is locked / Authentication is on, tell the pilot their profile does not exist in SlapRF yet and ask the admin to add it.
+   - **No Desktop HTML `title="..."` Tooltips on Mobile Surfaces**:
+     - Never render HTML `title="..."` attributes inside Mobile Link (`/fly/`) or on simulated mobile/tablet `<iframe class="mobile-rig-iframe">` wrappers (use `aria-label="..."` for accessibility instead), because real phones have no hover `title` tooltips and hovering a simulated phone in `SlapRF Link Sim` or PiP demos would otherwise pop up native browser tooltip boxes.
    - **Step 3 (`event_confirm`)**: Pure event confirmation (`Join practice` / `Join race`) with **no `Not me` button**.
      - Pilots can only join an event that is **actively running**. If all events are paused, unstarted, or completed, show `No active event` and wait there until the Director starts one.
    - **Fast Re-Entry (`resume`)**: When reopening with a saved UID and `lastTarget`, show the 3-row status check (`SlapRF server`, `Pilot profile`, `Active event`) with `Resume` | `Full setup`.

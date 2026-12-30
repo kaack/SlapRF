@@ -157,18 +157,9 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("submit binding phrase: %v", err)
 	}
 
-	// Step 2b: "No pilot profile linked yet" -> tap "Find existing" -> pair Pilot 1 -> returns to "Continue as ..." | "Not me"
-	findExistingBtn := phonePage.Locator(`[data-testid="fly-open-pick-btn"]`).First()
-	h.WaitUntil("No pilot profile linked yet card visible", 6*time.Second, func() (bool, error) {
-		vis, err := findExistingBtn.IsVisible()
-		return vis && err == nil, nil
-	})
-	if err := findExistingBtn.Click(); err != nil {
-		t.Fatalf("click Find existing: %v", err)
-	}
-
+	// Step 2b: Unpaired UID lands directly on unified Option A search-or-create roster -> tap Pilot 1 -> confirms on "Sign in as ..." | "Not me"
 	claimRow := phonePage.Locator(`[data-testid="fly-claim-row-1"]`).First()
-	h.WaitUntil("pilot roster row visible", 6*time.Second, func() (bool, error) {
+	h.WaitUntil("pilot roster row visible on unified profile chooser", 6*time.Second, func() (bool, error) {
 		vis, err := claimRow.IsVisible()
 		return vis && err == nil, nil
 	})
@@ -336,18 +327,33 @@ func TestComponent_FlyCompanionSandboxedLANAndCoexistence(t *testing.T) {
 		t.Fatalf("open Settings from More drawer: %v", err)
 	}
 	h.MustBeVisible(phonePage.Locator(`[data-testid="fly-settings-card"]`).First(), "Fly Settings card")
-	voiceOptionsCount, err := phonePage.Evaluate(`() => {
+	voiceCounts, err := phonePage.Evaluate(`() => {
 		const sel = document.getElementById("fly-voice-select");
-		if (!(sel instanceof HTMLSelectElement)) return 0;
-		return Array.from(sel.options).filter((o) => o.value.startsWith("phonon:")).length;
+		if (!(sel instanceof HTMLSelectElement)) return { piper: 0, phonon: -1 };
+		const opts = Array.from(sel.options);
+		return {
+			piper: opts.filter((o) => o.value.startsWith("piper:")).length,
+			phonon: opts.filter((o) => o.value.startsWith("phonon:")).length,
+		};
 	}`)
 	if err != nil {
-		t.Fatalf("inspect #fly-voice-select Phonon options: %v", err)
+		t.Fatalf("inspect #fly-voice-select studio options: %v", err)
 	}
-	if cnt, _ := voiceOptionsCount.(int); cnt != 8 {
-		if cntF, ok := voiceOptionsCount.(float64); !ok || int(cntF) != 8 {
-			t.Fatalf("expected 8 Phonon announcer voices in #fly-voice-select, got %v", voiceOptionsCount)
+	vcMap, _ := voiceCounts.(map[string]any)
+	asInt := func(v any) int {
+		switch n := v.(type) {
+		case int:
+			return n
+		case int64:
+			return int(n)
+		case float64:
+			return int(n)
+		default:
+			return -1
 		}
+	}
+	if asInt(vcMap["piper"]) != 2 || asInt(vcMap["phonon"]) != 0 {
+		t.Fatalf("expected 2 studio Piper voices (Orus + Fola) and 0 Phonon voices in #fly-voice-select, got %v", voiceCounts)
 	}
 	if _, err := phonePage.Screenshot(playwright.PageScreenshotOptions{
 		Path: playwright.String(fmt.Sprintf("%s/fly-mobile-settings-light.png", h.TestDir)),
@@ -506,15 +512,12 @@ func TestComponent_LinkSimRadiosPhonesAndTablets(t *testing.T) {
 		if err != nil || plat != "android" {
 			return false, nil
 		}
-		cardVis, _ := flyFrame.Locator(`[data-testid="fly-unpaired-card"], [data-testid="fly-profile-confirm-card"], [data-testid="fly-signin-card"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
+		cardVis, _ := flyFrame.Locator(`[data-testid="fly-claim-roster-card"], [data-testid="fly-profile-confirm-card"], [data-testid="fly-signin-card"], [data-testid="fly-prac-main-card"]`).First().IsVisible()
 		demoBarVis, _ := flyFrame.Locator(`[data-testid="fly-demo-bar"]`).IsVisible()
 		return cardVis && !demoBarVis, nil
 	})
 	// Pair Pilot 1 and join Practice right inside the simulated Google Pixel 9 touchscreen!
-	if unpVis, _ := flyFrame.Locator(`[data-testid="fly-open-pick-btn"]`).IsVisible(); unpVis {
-		if err := flyFrame.Locator(`[data-testid="fly-open-pick-btn"]`).Click(); err != nil {
-			t.Fatalf("click Find existing inside Pixel 9: %v", err)
-		}
+	if rosterVis, _ := flyFrame.Locator(`[data-testid="fly-claim-roster-card"]`).IsVisible(); rosterVis {
 		claim1 := flyFrame.Locator(`[data-testid="fly-claim-row-1"]`).First()
 		h.WaitUntil("claim row 1 visible in Pixel 9", 6*time.Second, func() (bool, error) {
 			v, _ := claim1.IsVisible()
@@ -1043,8 +1046,8 @@ func TestComponent_MobilePipOverlayAndOrientation(t *testing.T) {
 		t.Fatalf("click fly-signin-submit: %v", err)
 	}
 
-	h.WaitUntil("Unpaired Create profile button appears after enabling Mobile Link and submitting phrase", 6*time.Second, func() (bool, error) {
-		vis, _ := flyFrame.Locator(`[data-testid="fly-open-create-btn"]`).IsVisible()
+	h.WaitUntil("Unified profile search-or-create card appears after enabling Mobile Link and submitting phrase", 6*time.Second, func() (bool, error) {
+		vis, _ := flyFrame.Locator(`[data-testid="fly-claim-roster-card"]`).IsVisible()
 		return vis, nil
 	})
 
