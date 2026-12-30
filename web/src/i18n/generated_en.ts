@@ -5142,6 +5142,8 @@ export const EN_MESSAGES = {
   "fly.vk_shift": "Shift",
   "fly.vk_backspace": "Backspace",
   "fly.vk_hide_keyboard": "Hide keyboard",
+  "fly.uid_hex_tag": "(Hex)",
+  "fly.uid_dec_tag": "(Dec.)",
 } as const;
 
 export type TranslationKey = keyof typeof EN_MESSAGES;

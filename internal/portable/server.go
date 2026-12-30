@@ -1345,8 +1345,12 @@ func (s *Server) Handler() http.Handler {
 				return
 			}
 		}
-		w.Header().Set("Cache-Control", "no-cache")
 		cleanPath := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if strings.HasPrefix(cleanPath, "vendor/") || strings.HasPrefix(cleanPath, "models/") {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		if cleanPath == "" {
 			cleanPath = "index.html"
 		}
@@ -1504,7 +1508,11 @@ func (s *Server) RadioLinkLANHandler() http.Handler {
 			return
 		}
 
-		w.Header().Set("Cache-Control", "no-cache")
+		if strings.HasPrefix(cleanPath, "vendor/") || strings.HasPrefix(cleanPath, "models/") {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		if cleanPath == "fly" {
 			cleanPath = "fly/index.html"
 		}
@@ -1564,8 +1572,12 @@ func NewStaticBrowserHandler(siteFS fs.FS) http.Handler {
 				return
 			}
 		}
-		w.Header().Set("Cache-Control", "no-cache")
 		cleanPath := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if strings.HasPrefix(cleanPath, "vendor/") || strings.HasPrefix(cleanPath, "models/") {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		if cleanPath == "" {
 			cleanPath = "index.html"
 		}

@@ -179,6 +179,13 @@ export function isAndroidVibrationPlatform(
   return /Android/i.test(ua);
 }
 
+export interface FlySystemVoiceOption {
+  key: string;
+  name: string;
+  lang: string;
+  voice: SpeechSynthesisVoice;
+}
+
 export class FlyPocketAudio {
   public readonly phonon = new PhononNeuralTts("Sterling");
   private mode: FlyLapAudioMode;
@@ -188,6 +195,10 @@ export class FlyPocketAudio {
     | ((pattern: number | number[], mode: "vibrate" | "sound") => void)
     | null = null;
   private systemVoices: SpeechSynthesisVoice[] = [];
+  private readonly liveUtterances = new Set<SpeechSynthesisUtterance>();
+  private speechSeq = 0;
+  private speechDelayTimer: number | null = null;
+  private rattleNoiseBuffer: AudioBuffer | null = null;
   private ctx: AudioContext | null = null;
   private gestureUnlocked = false;
   private trackedUid = "";
@@ -264,6 +275,7 @@ export class FlyPocketAudio {
     } catch {
       // ignore
     }
+    this.cancelSystemSpeech();
     if (isPhononAnnouncerVoiceURI(next)) {
       this.phonon.setVoice(next);
       void this.phonon.preload(false, next).catch(() => undefined);
@@ -311,7 +323,7 @@ export class FlyPocketAudio {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         const live = window.speechSynthesis.getVoices();
-        if (live && live.length > 0 && live.length !== this.systemVoices.length) {
+        if (live && live.length > 0) {
           this.systemVoices = live.slice();
         }
       } catch {
@@ -343,6 +355,70 @@ export class FlyPocketAudio {
       if (aPlat !== bPlat) return aPlat - bPlat;
       return (a.name || "").localeCompare(b.name || "");
     });
+  }
+
+  public getSystemVoiceOptions(): FlySystemVoiceOption[] {
+    const voices = this.getSystemVoices();
+    const uriCounts = new Map<string, number>();
+    for (const v of voices) {
+      const u = (v.voiceURI || "").trim();
+      if (u) {
+        uriCounts.set(u, (uriCounts.get(u) || 0) + 1);
+      }
+    }
+    const seenKeys = new Set<string>();
+    return voices.map((v, idx) => {
+      const rawUri = (v.voiceURI || "").trim();
+      const normLang = (v.lang || "").trim().replace(/_/g, "-");
+      let key =
+        rawUri && (uriCounts.get(rawUri) || 0) === 1
+          ? rawUri
+          : `sys:${(v.name || "").trim()}|${normLang}`;
+      if (!key || seenKeys.has(key)) {
+        key = `sys:${(v.name || "").trim()}|${normLang}|${idx}`;
+      }
+      seenKeys.add(key);
+      return {
+        key,
+        name: v.name || rawUri || `Voice ${idx + 1}`,
+        lang: normLang || v.lang || "",
+        voice: v,
+      };
+    });
+  }
+
+  private resolveSystemVoice(targetKey: string): SpeechSynthesisVoice | undefined {
+    if (!targetKey || targetKey === "system" || isPhononAnnouncerVoiceURI(targetKey)) {
+      return undefined;
+    }
+    const opts = this.getSystemVoiceOptions();
+    const byKey = opts.find((o) => o.key === targetKey);
+    if (byKey) return byKey.voice;
+    const byUriOrName = opts.find(
+      (o) =>
+        o.voice.voiceURI === targetKey ||
+        o.voice.name === targetKey ||
+        o.voice.name.toLowerCase() === targetKey.toLowerCase()
+    );
+    return byUriOrName?.voice;
+  }
+
+  private cancelSystemSpeech(): void {
+    this.speechSeq++;
+    if (this.speechDelayTimer !== null && typeof window !== "undefined") {
+      window.clearTimeout(this.speechDelayTimer);
+      this.speechDelayTimer = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+      } catch {
+        // ignore
+      }
+    }
+    this.liveUtterances.clear();
   }
 
   public previewVoice(_sampleCallsign = "OneEye"): void {
@@ -404,25 +480,30 @@ export class FlyPocketAudio {
       }
       if (next === "beep") {
         this.phonon.stopPlayback();
-        if (typeof window !== "undefined" && "speechSynthesis" in window) {
-          try {
-            window.speechSynthesis.cancel();
-          } catch {
-            // ignore
-          }
-        }
+        this.cancelSystemSpeech();
       }
     } else {
       this.phonon.stopPlayback();
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
-        }
-      }
+      this.cancelSystemSpeech();
     }
     this.notify();
+  }
+
+  /**
+   * Updates Lap audio mode from a user Settings interaction, speaking `"Announcer on"` when
+   * transitioning from `off` or `beep` to `voice`, and `"Announcer off"` when transitioning
+   * from `voice` to `off` or `beep`.
+   */
+  public setModeFromGesture(next: FlyLapAudioMode): void {
+    this.gestureUnlocked = true;
+    this.warmAudio();
+    const prev = this.mode;
+    this.setMode(next);
+    if (prev !== "voice" && next === "voice") {
+      this.speak(tx("Announcer on"), true, true);
+    } else if (prev === "voice" && next !== "voice") {
+      this.speak(tx("Announcer off"), true, true);
+    }
   }
 
   public setEnabled(next: boolean): void {
@@ -550,11 +631,36 @@ export class FlyPocketAudio {
     }
   }
 
+  private ensureRattleNoiseBuffer(ctx: AudioContext): AudioBuffer | null {
+    if (typeof ctx.createBuffer !== "function") return null;
+    if (this.rattleNoiseBuffer && this.rattleNoiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.rattleNoiseBuffer;
+    }
+    try {
+      const sr = ctx.sampleRate || 44100;
+      const frames = Math.max(2048, Math.floor(sr * 0.6));
+      const buf = ctx.createBuffer(1, frames, sr);
+      const data = buf.getChannelData(0);
+      // Deterministic PRNG so contact rattle texture sounds organic and consistent
+      let seed = 0x51a94f2d;
+      for (let i = 0; i < frames; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        data[i] = (seed / 0xffffffff) * 2 - 1;
+      }
+      this.rattleNoiseBuffer = buf;
+      return buf;
+    } catch {
+      return null;
+    }
+  }
+
   /**
-   * Synthesizes the low-frequency mechanical purr of a smartphone vibrating (`148 Hz` LRA motor
-   * fundamental + `296 Hz` low-passed chassis harmonic + `34 Hz` amplitude flutter) across the
-   * exact `[onMs, offMs, onMs, ...]` vibration pattern for iOS / macOS / non-Android devices
-   * where `navigator.vibrate` is unsupported.
+   * Synthesizes a realistic physical smartphone haptic motor buzzing sound across `[onMs, offMs, ...]`
+   * bursts consistently across Android, iOS, and desktop:
+   * - `156 Hz` LRA/ERM motor fundamental with realistic spin-up (`124 -> 156 Hz`) and braking (`156 -> 114 Hz`)
+   * - `312 Hz` + `468 Hz` phone chassis & glass harmonics
+   * - `960 Hz` band-passed mechanical surface rattle modulated at motor rate (simulating phone body buzz)
+   * - `31 Hz` subtle motor beat flutter through a resonant body lowpass (`1080 Hz`)
    */
   public playPhoneVibrationSound(
     pattern: number | number[],
@@ -565,6 +671,7 @@ export class FlyPocketAudio {
     if (!ctx) return false;
     const seq = Array.isArray(pattern) ? pattern : [pattern];
     try {
+      const rattleBuf = this.ensureRattleNoiseBuffer(ctx);
       let cursorSec = ctx.currentTime + 0.005;
       let scheduled = false;
       for (let i = 0; i < seq.length; i++) {
@@ -580,50 +687,95 @@ export class FlyPocketAudio {
         scheduled = true;
         const start = cursorSec;
         const end = start + durSec;
-        const attackEnd = Math.min(end, start + 0.014);
-        const sustainEnd = Math.max(attackEnd, end - 0.02);
+        const spinUpEnd = Math.min(end, start + 0.022);
+        const brakeStart = Math.max(spinUpEnd, end - 0.024);
 
-        const lp = ctx.createBiquadFilter();
-        lp.type = "lowpass";
-        lp.frequency.setValueAtTime(520, start);
-        lp.Q.setValueAtTime(1.2, start);
+        const bodyLp = ctx.createBiquadFilter();
+        bodyLp.type = "lowpass";
+        bodyLp.frequency.setValueAtTime(1080, start);
+        bodyLp.Q.setValueAtTime(1.35, start);
 
         const flutterGain = ctx.createGain();
-        flutterGain.gain.setValueAtTime(0.76, start);
+        flutterGain.gain.setValueAtTime(0.84, start);
 
         const lfo = ctx.createOscillator();
         const lfoDepth = ctx.createGain();
         lfo.type = "sine";
-        lfo.frequency.setValueAtTime(34, start);
-        lfoDepth.gain.setValueAtTime(0.18, start);
+        lfo.frequency.setValueAtTime(31, start);
+        lfoDepth.gain.setValueAtTime(0.14, start);
         lfo.connect(lfoDepth).connect(flutterGain.gain);
 
         const env = ctx.createGain();
         env.gain.setValueAtTime(KEEP_WAKE_GAIN, start);
-        env.gain.linearRampToValueAtTime(0.46, attackEnd);
-        env.gain.setValueAtTime(0.46, sustainEnd);
-        env.gain.exponentialRampToValueAtTime(KEEP_WAKE_GAIN, end + 0.012);
+        env.gain.linearRampToValueAtTime(0.56, Math.min(end, start + 0.015));
+        env.gain.setValueAtTime(0.56, brakeStart);
+        env.gain.exponentialRampToValueAtTime(KEEP_WAKE_GAIN, end + 0.018);
 
+        // 1) LRA/ERM motor fundamental (`156 Hz`) with realistic spin-up & braking pitch curve
         const osc1 = ctx.createOscillator();
         osc1.type = "sine";
-        osc1.frequency.setValueAtTime(148, start);
+        osc1.frequency.setValueAtTime(124, start);
+        osc1.frequency.exponentialRampToValueAtTime(156, spinUpEnd);
+        osc1.frequency.setValueAtTime(156, brakeStart);
+        osc1.frequency.exponentialRampToValueAtTime(114, end + 0.016);
 
+        // 2) 2nd chassis harmonic (`312 Hz` triangle)
         const osc2 = ctx.createOscillator();
         const osc2Mix = ctx.createGain();
         osc2.type = "triangle";
-        osc2.frequency.setValueAtTime(296, start);
-        osc2Mix.gain.setValueAtTime(0.32, start);
+        osc2.frequency.setValueAtTime(248, start);
+        osc2.frequency.exponentialRampToValueAtTime(312, spinUpEnd);
+        osc2.frequency.setValueAtTime(312, brakeStart);
+        osc2.frequency.exponentialRampToValueAtTime(228, end + 0.016);
+        osc2Mix.gain.setValueAtTime(0.36, start);
 
-        osc1.connect(lp);
-        osc2.connect(osc2Mix).connect(lp);
-        lp.connect(flutterGain).connect(env).connect(ctx.destination);
+        // 3) 3rd phone-housing buzz harmonic (`468 Hz` sawtooth)
+        const osc3 = ctx.createOscillator();
+        const osc3Mix = ctx.createGain();
+        osc3.type = "sawtooth";
+        osc3.frequency.setValueAtTime(372, start);
+        osc3.frequency.exponentialRampToValueAtTime(468, spinUpEnd);
+        osc3.frequency.setValueAtTime(468, brakeStart);
+        osc3.frequency.exponentialRampToValueAtTime(342, end + 0.016);
+        osc3Mix.gain.setValueAtTime(0.14, start);
+
+        osc1.connect(bodyLp);
+        osc2.connect(osc2Mix).connect(bodyLp);
+        osc3.connect(osc3Mix).connect(bodyLp);
+
+        // 4) Mechanical casing/tabletop micro-rattle texture modulated at motor frequency
+        if (rattleBuf && typeof ctx.createBufferSource === "function") {
+          const noiseSrc = ctx.createBufferSource();
+          noiseSrc.buffer = rattleBuf;
+          noiseSrc.loop = true;
+
+          const rattleBp = ctx.createBiquadFilter();
+          rattleBp.type = "bandpass";
+          rattleBp.frequency.setValueAtTime(960, start);
+          rattleBp.Q.setValueAtTime(2.1, start);
+
+          const rattleGate = ctx.createGain();
+          rattleGate.gain.setValueAtTime(0.085, start);
+
+          const rattleModDepth = ctx.createGain();
+          rattleModDepth.gain.setValueAtTime(0.075, start);
+          osc1.connect(rattleModDepth).connect(rattleGate.gain);
+
+          noiseSrc.connect(rattleBp).connect(rattleGate).connect(bodyLp);
+          noiseSrc.start(start);
+          noiseSrc.stop(end + 0.022);
+        }
+
+        bodyLp.connect(flutterGain).connect(env).connect(ctx.destination);
 
         osc1.start(start);
         osc2.start(start);
+        osc3.start(start);
         lfo.start(start);
-        osc1.stop(end + 0.02);
-        osc2.stop(end + 0.02);
-        lfo.stop(end + 0.02);
+        osc1.stop(end + 0.022);
+        osc2.stop(end + 0.022);
+        osc3.stop(end + 0.022);
+        lfo.stop(end + 0.022);
 
         cursorSec = end;
       }
@@ -634,95 +786,84 @@ export class FlyPocketAudio {
   }
 
   /**
-   * Vibrates the physical motor on Android (`navigator.vibrate`), or plays a realistic
-   * phone-vibrating haptic sound on iOS / macOS / non-Android platforms.
+   * Plays the realistic synthesized phone-vibrating buzz sound consistently across Android,
+   * iOS, and desktop rather than invoking OS `navigator.vibrate`.
    */
   public triggerBuzzFeedback(
     pattern: number | number[],
     ignoreMute = false
   ): "vibrate" | "sound" | "none" {
-    if (!ignoreMute && this.mode === "off") return "none";
-    const simPlat = resolveSimMobilePlatform();
-    if (simPlat === "android") {
-      try {
-        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-          navigator.vibrate(pattern);
-        }
-      } catch {
-        // ignore
-      }
-      this.onBuzzCallback?.(pattern, "vibrate");
-      return "vibrate";
-    }
-    if (
-      simPlat !== "ios" &&
-      isAndroidVibrationPlatform() &&
-      typeof navigator !== "undefined" &&
-      typeof navigator.vibrate === "function"
-    ) {
-      try {
-        if (navigator.vibrate(pattern)) {
-          this.onBuzzCallback?.(pattern, "vibrate");
-          return "vibrate";
-        }
-      } catch {
-        // Fall through to synthesized vibration sound
-      }
-    }
+    if (this.externalMuted || (!ignoreMute && this.mode === "off")) return "none";
     this.onBuzzCallback?.(pattern, "sound");
     return this.playPhoneVibrationSound(pattern, ignoreMute) ? "sound" : "none";
   }
 
   private vibrate(pattern: number | number[]): void {
-    if (this.mode === "off") return;
-    const simPlat = resolveSimMobilePlatform();
-    if (simPlat === "android") {
-      try {
-        if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-          navigator.vibrate(pattern);
-        }
-      } catch {
-        // ignore
-      }
-      this.onBuzzCallback?.(pattern, "vibrate");
-      return;
-    }
-    if (
-      simPlat !== "ios" &&
-      isAndroidVibrationPlatform() &&
-      typeof navigator !== "undefined" &&
-      typeof navigator.vibrate === "function"
-    ) {
-      try {
-        navigator.vibrate(pattern);
-        this.onBuzzCallback?.(pattern, "vibrate");
-      } catch {
-        // ignore
-      }
-    }
+    if (this.externalMuted || this.mode === "off") return;
+    this.onBuzzCallback?.(pattern, "sound");
+    this.playPhoneVibrationSound(pattern, false);
   }
 
   private speakWithSystemVoice(text: string, interrupt = false): void {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const cleaned = text.trim();
+    if (!cleaned) return;
     try {
-      if (interrupt) {
+      const seq = ++this.speechSeq;
+      if (this.speechDelayTimer !== null) {
+        window.clearTimeout(this.speechDelayTimer);
+        this.speechDelayTimer = null;
+      }
+      let needCancelDelay = false;
+      if (
+        interrupt &&
+        (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+      ) {
         window.speechSynthesis.cancel();
+        this.liveUtterances.clear();
+        needCancelDelay = true;
       }
-      const u = new SpeechSynthesisUtterance(text.trim());
-      if (this.voiceURI && this.voiceURI !== "system" && !isPhononAnnouncerVoiceURI(this.voiceURI)) {
-        const voices = this.getSystemVoices();
-        const match = voices.find((v) => v.voiceURI === this.voiceURI || v.name === this.voiceURI);
-        if (match) {
-          u.voice = match;
-          u.lang = match.lang || LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
-        } else {
-          u.lang = LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+
+      const dispatchUtterance = () => {
+        if (seq !== this.speechSeq || this.externalMuted) return;
+        try {
+          const u = new SpeechSynthesisUtterance(cleaned);
+          this.liveUtterances.add(u);
+          const match = this.resolveSystemVoice(this.voiceURI);
+          if (match) {
+            try {
+              u.voice = match;
+            } catch {
+              // Ignore synthetic mock voice objects in headless tests
+            }
+            const normLang = (match.lang || "").trim().replace(/_/g, "-");
+            u.lang = normLang || LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+          } else {
+            u.lang = LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+          }
+          u.rate = 1.08;
+          const cleanup = () => {
+            this.liveUtterances.delete(u);
+          };
+          u.onend = cleanup;
+          u.onerror = cleanup;
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+          window.speechSynthesis.speak(u);
+        } catch {
+          // Ignore speech synthesis failures
         }
+      };
+
+      if (needCancelDelay) {
+        this.speechDelayTimer = window.setTimeout(() => {
+          this.speechDelayTimer = null;
+          dispatchUtterance();
+        }, 75);
       } else {
-        u.lang = LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
+        dispatchUtterance();
       }
-      u.rate = 1.08;
-      window.speechSynthesis.speak(u);
     } catch {
       // Ignore speech synthesis failures
     }
@@ -733,12 +874,8 @@ export class FlyPocketAudio {
     if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
       const ctx = this.warmAudio();
       if (ctx) {
-        if (interrupt && typeof window !== "undefined" && "speechSynthesis" in window) {
-          try {
-            window.speechSynthesis.cancel();
-          } catch {
-            // ignore
-          }
+        if (interrupt) {
+          this.cancelSystemSpeech();
         }
         void this.phonon
           .speakOnContext(text.trim(), this.voiceURI, 1.0, 1.0, ctx)
@@ -755,10 +892,9 @@ export class FlyPocketAudio {
       return "en-US";
     }
     if (this.voiceURI && this.voiceURI !== "system") {
-      const voices = this.getSystemVoices();
-      const match = voices.find((v) => v.voiceURI === this.voiceURI || v.name === this.voiceURI);
+      const match = this.resolveSystemVoice(this.voiceURI);
       if (match?.lang) {
-        return match.lang;
+        return match.lang.replace(/_/g, "-");
       }
     }
     return LOCALE_SPEECH_LANG[getActiveLocale()] || "en-US";
@@ -970,14 +1106,8 @@ export class FlyPocketAudio {
       notice.noticeKind === 1 || notice.urgent
         ? [260, 90, 260, 90, 260]
         : [180, 80, 180];
-    // Always deliver physical vibration on Android or phone-vibration audio elsewhere,
-    // even if the pilot set Lap audio to Off!
+    // Deliver realistic synthesized phone buzzing vibration sound consistently across Android and iOS
+    // (no spoken TTS during notifications).
     this.triggerBuzzFeedback(pattern, true);
-    if (notice.noticeKind === 2) {
-      const spoken = notice.message || notice.title;
-      if (spoken) {
-        this.speak(spoken, true);
-      }
-    }
   }
 }

@@ -1791,8 +1791,14 @@ function M.drawProfile(ctx)
   end
   lcd.drawText(22, 95, "RADIO EXPRESSLRS UID (6-BYTE)", C.MUTED + SMLSIZE)
   lcd.drawText(22, 114, uidStr ~= "" and uidStr or (paired and "Loading from SlapRF..." or "Not paired"), (uidStr ~= "" and C.ACCENT or C.TEXT2) + BOLD)
+  if uidStr ~= "" then
+    local uidW = M.measureTextW(uidStr, BOLD, false)
+    lcd.drawText(22 + uidW + 8, 117, "(Hex)", C.MUTED + SMLSIZE)
+  end
   if decCsv ~= "" then
+    local decW = M.measureTextW(decCsv, SMLSIZE, true)
     lcd.drawText(22, 140, decCsv, C.TEXT2 + SMLSIZE)
+    lcd.drawText(22 + decW + 7, 140, "(Dec.)", C.MUTED + SMLSIZE)
   end
 
   if ctx.getFocus() == 0 then ctx.setFocus(#btns + 1) end

@@ -557,5 +557,7 @@ test("Color Lua drawProfile renders decimal comma-separated UID below colon-hex 
     })
   end)
   assertContains(drawn, "44:F3:81:E2:9B:0D", "colon-hex UID rendered")
+  assertContains(drawn, "(Hex)", "(Hex) label rendered next to colon-hex UID")
   assertContains(drawn, "68,243,129,226,155,13", "decimal CSV UID rendered below colon-hex UID")
+  assertContains(drawn, "(Dec.)", "(Dec.) label rendered next to decimal CSV UID")
 end)

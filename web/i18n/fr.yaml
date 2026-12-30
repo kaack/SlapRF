@@ -5173,3 +5173,5 @@ fly:
   vk_shift: "Majuscule"
   vk_backspace: "Retour arrière"
   vk_hide_keyboard: "Masquer le clavier"
+  uid_hex_tag: "(Hex)"
+  uid_dec_tag: "(Déc.)"

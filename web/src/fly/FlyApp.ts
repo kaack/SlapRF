@@ -447,6 +447,7 @@ export class FlyApp {
   private lastTopBarHtml = "";
   private lastBodyKey = "";
   private lastBodyHtml = "";
+  private lastOverlayHtml = "";
   private lastRibbonKey = "";
   private lastRibbonAutoScrollKey = "";
   private ribbonDrag: {
@@ -555,12 +556,14 @@ export class FlyApp {
     this.unsubTheme = subscribeAppTheme(() => {
       this.lastTopBarHtml = "";
       this.lastBodyHtml = "";
+      this.lastOverlayHtml = "";
       this.syncMoreDrawerState();
       this.render();
     });
     this.unsubLocale = subscribeLocale(() => {
       this.lastTopBarHtml = "";
       this.lastBodyHtml = "";
+      this.lastOverlayHtml = "";
       this.lastRibbonKey = "";
       this.lastRibbonAutoScrollKey = "";
       this.render();
@@ -3103,7 +3106,7 @@ export class FlyApp {
           const raw = target.value;
           const mode: FlyLapAudioMode =
             raw === "off" ? "off" : raw === "beep" ? "beep" : "voice";
-          this.audio.setMode(mode);
+          this.audio.setModeFromGesture(mode);
           return;
         }
         if (target instanceof HTMLSelectElement && target.id === "fly-voice-select") {
@@ -3219,8 +3222,8 @@ export class FlyApp {
         <div class="fly-demo-slot" data-fly-demo-bar></div>
         <main class="fly-main" data-fly-body></main>
         <div class="fly-dock-slot" data-fly-dock></div>
-        <div data-fly-overlays></div>
       </div>
+      <div data-fly-overlays></div>
       <div class="fly-sim-vk" data-fly-sim-vk data-testid="fly-sim-vk" hidden></div>
     `;
     if (this.simSlot) {
@@ -4183,7 +4186,14 @@ export class FlyApp {
 
     const overlayEl = this.root.querySelector<HTMLElement>("[data-fly-overlays]");
     if (overlayEl) {
-      overlayEl.innerHTML = this.renderAdminNoticeModal();
+      const nextOverlayHtml = this.renderAdminNoticeModal();
+      if (nextOverlayHtml !== this.lastOverlayHtml) {
+        this.lastOverlayHtml = nextOverlayHtml;
+        overlayEl.innerHTML = nextOverlayHtml;
+        if (nextOverlayHtml) {
+          scanCustomSelects(overlayEl);
+        }
+      }
     }
     this.simKeyboard?.notifyDomUpdated();
     this.postSimStateIfChanged();
@@ -6228,12 +6238,22 @@ export class FlyApp {
                 <span class="mono fly-profile-uid-val" data-testid="fly-profile-uid">${esc(
                   uidDisplay
                 )}</span>
+                ${
+                  serverUid
+                    ? `<span class="fly-profile-uid-fmt" data-testid="fly-profile-uid-hex-tag">${esc(
+                        tx("(Hex)")
+                      )}</span>`
+                    : ""
+                }
               </div>
               ${
                 uidDecDisplay
                   ? `<div class="fly-profile-uid-row">
                       <span class="mono fly-profile-uid-dec" data-testid="fly-profile-uid-dec">${esc(
                         uidDecDisplay
+                      )}</span>
+                      <span class="fly-profile-uid-fmt" data-testid="fly-profile-uid-dec-tag">${esc(
+                        tx("(Dec.)")
                       )}</span>
                     </div>`
                   : ""
@@ -6274,7 +6294,7 @@ export class FlyApp {
     const audioMode = this.audio.getMode();
     const activeVoiceURI = this.audio.getVoiceURI();
     const phononVoices = this.audio.getPhononVoices();
-    const systemVoices = this.audio.getSystemVoices();
+    const systemVoiceOpts = this.audio.getSystemVoiceOptions();
 
     const phononOptsHtml = phononVoices
       .map(
@@ -6290,12 +6310,14 @@ export class FlyApp {
       )}</option>`,
     ]
       .concat(
-        systemVoices.map(
-          (v) =>
-            `<option value="${esc(v.voiceURI)}" data-sub="${esc(v.lang)}" ${
-              v.voiceURI === activeVoiceURI ? "selected" : ""
-            }>${esc(v.name)}</option>`
-        )
+        systemVoiceOpts.map((opt) => {
+          const isSel =
+            opt.key === activeVoiceURI ||
+            (opt.voice.voiceURI && opt.voice.voiceURI === activeVoiceURI);
+          return `<option value="${esc(opt.key)}" data-sub="${esc(opt.lang)}" ${
+            isSel ? "selected" : ""
+          }>${esc(opt.name)}</option>`;
+        })
       )
       .join("");
 
@@ -6584,30 +6606,36 @@ export class FlyApp {
   private renderAdminNoticeModal(): string {
     const notice = this.activeNotice;
     if (!notice) return "";
+    const heading = notice.title || tx("Race Director notice");
     return `
-      <div class="slaprf-modal-backdrop is-entered" role="dialog" aria-modal="true" data-testid="fly-admin-notice-modal">
-        <div class="slaprf-modal card fly-sheet-card">
-          <div class="rc-panel-header fly-panel-head">
-            <div class="fly-panel-title">
-              ${icons.marshal(14)}
-              <strong>${esc(notice.title || tx("Race Director notice"))}</strong>
+      <div
+        class="slaprf-modal-backdrop fly-notice-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label="${esc(heading)}"
+        data-testid="fly-admin-notice-modal"
+      >
+        <div class="slaprf-modal card fly-notice-modal" role="document">
+          <div class="slaprf-modal-head fly-notice-modal-head">
+            <div class="slaprf-modal-title-row">
+              <h3>${esc(heading)}</h3>
             </div>
           </div>
-          <div class="fly-card-body">
-            <p class="fly-muted-copy">${esc(
+          <div class="slaprf-modal-body fly-notice-modal-body">
+            <p class="fly-notice-modal-msg">${esc(
               notice.message || tx("Report to the Race Director.")
             )}</p>
-            <div class="fly-actions-end">
-              <button
-                type="button"
-                class="btn btn-armed"
-                data-fly-ack-notice
-                data-testid="fly-ack-notice-btn"
-              >
-                ${icons.check(14)}
-                <span>${esc(tx("Acknowledge"))}</span>
-              </button>
-            </div>
+          </div>
+          <div class="slaprf-modal-foot fly-notice-modal-foot">
+            <button
+              type="button"
+              class="btn btn-armed"
+              data-fly-ack-notice
+              data-testid="fly-ack-notice-btn"
+            >
+              ${icons.check(14)}
+              <span>${esc(tx("Acknowledge"))}</span>
+            </button>
           </div>
         </div>
       </div>

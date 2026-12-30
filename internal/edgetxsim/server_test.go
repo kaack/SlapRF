@@ -103,6 +103,11 @@ func TestNewHandlerServesScriptsBundleAndProxiesBFF(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "slaprf-fly-sim-state") {
 		t.Fatalf("expected standalone Link Sim /fly/fly.js to bundle Mobile Link JS, got status=%d len=%d", rec.Code, rec.Body.Len())
 	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/models/phonon-4.5m/config.json", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "voice_name") {
+		t.Fatalf("expected standalone Link Sim /models/phonon-4.5m/config.json to serve Phonon voice model config, got status=%d", rec.Code)
+	}
 
 	// 4. NormalizeTargetURL accepts bare IPs ("192.168.1.26"), host:port, and full URLs,
 	// and X-EdgeTX-Target works even when given without an http:// scheme.

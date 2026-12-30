@@ -5181,3 +5181,5 @@ fly:
   vk_shift: "Mayúsculas"
   vk_backspace: "Retroceso"
   vk_hide_keyboard: "Ocultar teclado"
+  uid_hex_tag: "(Hex)"
+  uid_dec_tag: "(Dec.)"

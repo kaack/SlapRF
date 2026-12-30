@@ -1032,6 +1032,12 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-profile-uid']")?.textContent).toBe(
         "44:F3:81:E2:9B:0D"
       );
+      expect(root.querySelector("[data-testid='fly-profile-uid-hex-tag']")?.textContent).toBe(
+        "(Hex)"
+      );
+      expect(root.querySelector("[data-testid='fly-profile-uid-dec-tag']")?.textContent).toBe(
+        "(Dec.)"
+      );
       expect(root.querySelector("[data-testid='fly-toggle-profile-uid']")).toBeNull();
       const switchBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-checkout-btn']")!;
       expect(switchBtn.textContent?.trim()).toBe("Switch");
@@ -1913,6 +1919,12 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(root.querySelector("[data-testid='fly-profile-uid']")?.textContent).toBe(
         "44:F3:81:E2:9B:0D"
       );
+      expect(root.querySelector("[data-testid='fly-profile-uid-hex-tag']")?.textContent).toBe(
+        "(Hex)"
+      );
+      expect(root.querySelector("[data-testid='fly-profile-uid-dec-tag']")?.textContent).toBe(
+        "(Dec.)"
+      );
       expect(root.querySelector("[data-testid='fly-profile-uid-dec']")?.textContent).toBe(
         "68,243,129,226,155,13"
       );
@@ -2095,6 +2107,156 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         oppSchedCell.querySelector<HTMLElement>(".fly-pilot-bar")?.getAttribute("style")
       ).toContain("--bar-c:#f59e0b");
     } finally {
+      app.destroy();
+    }
+  });
+
+  it("keeps notification modal backdrop stable across live background updates without title-bar icon or TTS, plays phone vibration sound on all platforms, and speaks Announcer on/off on Settings transitions", async () => {
+    const phononCalls: Array<{ text: string; voice: string }> = [];
+    setPhononStreamSynthesizerForTest(async (text, opts) => {
+      phononCalls.push({ text, voice: opts.voice ?? "" });
+      const pcm = new Float32Array(240);
+      return {
+        sampleRate: 24000,
+        cancel: () => undefined,
+        async *[Symbol.asyncIterator]() {
+          yield pcm;
+        },
+      };
+    });
+
+    const root = getTestRoot();
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
+    localStorage.setItem("slaprf.fly.last_target.v1", "pp");
+    localStorage.setItem("slaprf.fly.voice.v1", "phonon:Sterling");
+    localStorage.setItem("slaprf.fly.audio.v1", "voice");
+
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = true;
+    const app = new FlyApp(root, { client });
+    const pocketAudio = (app as unknown as { audio: FlyPocketAudio }).audio;
+    const spokenCalls: Array<{ text: string; voiceUri: string }> = [];
+    const origSpeakOnContext = pocketAudio.phonon.speakOnContext.bind(pocketAudio.phonon);
+    pocketAudio.phonon.speakOnContext = async (
+      text: string,
+      voiceUri: string,
+      rate: number,
+      volume: number,
+      ctx: AudioContext,
+      queuedAt?: number,
+      maxAgeMs?: number
+    ) => {
+      spokenCalls.push({ text, voiceUri });
+      return origSpeakOnContext(text, voiceUri, rate, volume, ctx, queuedAt, maxAgeMs);
+    };
+    let buzzEvents: Array<{ mode: "vibrate" | "sound" }> = [];
+    pocketAudio.setOnBuzz((_pattern, mode) => {
+      buzzEvents.push({ mode });
+    });
+
+    try {
+      await app.start();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      // 1) Open Settings and verify Lap audio mode transitions:
+      //    Voice -> Beep ("Announcer off"), Beep -> Off (no TTS), Off -> Voice ("Announcer on"), Voice -> Off ("Announcer off"), Off -> Beep -> Voice ("Announcer on")
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
+      await flushMicrotasks();
+      const pickAudioMode = async (val: string) => {
+        const sel = root.querySelector<HTMLSelectElement>("#fly-audio-mode-select")!;
+        sel.value = val;
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        await flushMicrotasks();
+        await flushMicrotasks();
+      };
+      spokenCalls.length = 0;
+
+      await pickAudioMode("beep");
+      expect(spokenCalls.map((c) => c.text)).toEqual(["Announcer off"]);
+
+      await pickAudioMode("off");
+      expect(spokenCalls.map((c) => c.text)).toEqual(["Announcer off"]);
+
+      await pickAudioMode("voice");
+      expect(spokenCalls.map((c) => c.text)).toEqual(["Announcer off", "Announcer on"]);
+
+      await pickAudioMode("off");
+      expect(spokenCalls.map((c) => c.text)).toEqual([
+        "Announcer off",
+        "Announcer on",
+        "Announcer off",
+      ]);
+
+      await pickAudioMode("beep");
+      await pickAudioMode("voice");
+      expect(spokenCalls.map((c) => c.text)).toEqual([
+        "Announcer off",
+        "Announcer on",
+        "Announcer off",
+        "Announcer on",
+      ]);
+
+      // 2) Switching voices across multiple Phonon voices speaks with each newly chosen voice (never stuck on first voice)
+      phononCalls.length = 0;
+      for (const pick of ["phonon:Russell", "phonon:Marlowe", "phonon:Toby", "phonon:Freya"]) {
+        const voiceSel = root.querySelector<HTMLSelectElement>("#fly-voice-select")!;
+        voiceSel.value = pick;
+        voiceSel.dispatchEvent(new Event("change", { bubbles: true }));
+        await flushMicrotasks();
+        await flushMicrotasks();
+      }
+      expect(phononCalls.map((c) => c.voice)).toEqual(["Russell", "Marlowe", "Toby", "Freya"]);
+
+      // 3) Priority Notification Modal:
+      //    - No SVG icon in `.fly-notice-modal-head`
+      //    - Does NOT speak TTS (`spokenCalls` unchanged)
+      //    - Plays realistic synthesized phone vibration sound (`mode: "sound"`) even on simulated Android
+      //    - Modal DOM node stays identical (`===`) across live background telemetry updates so backdrop blur never flashes
+      document.documentElement.dataset.simPlatform = "android";
+      spokenCalls.length = 0;
+      phononCalls.length = 0;
+      buzzEvents = [];
+      client.pendingNotice = true;
+      client.pendingNoticeKind = 2;
+      client.pendingNoticeSeq = 42;
+      client.pendingNoticeTitle = "Pit Lane Notice";
+      client.pendingNoticeMessage = "Please check your VTX power output.";
+      await app.pollNow(true);
+      await flushMicrotasks();
+
+      const modalEl = root.querySelector<HTMLElement>("[data-testid='fly-admin-notice-modal']")!;
+      expect(modalEl).toBeTruthy();
+      expect(modalEl.parentElement?.hasAttribute("data-fly-overlays")).toBe(true);
+      expect(modalEl.closest(".fly-shell")).toBeNull();
+      const headEl = modalEl.querySelector<HTMLElement>(".fly-notice-modal-head")!;
+      expect(headEl.querySelector("svg")).toBeNull();
+      expect(headEl.textContent?.trim()).toBe("Pit Lane Notice");
+      expect(spokenCalls.length).toBe(0);
+      expect(phononCalls.length).toBe(0);
+      expect(buzzEvents.map((b) => b.mode)).toEqual(["sound"]);
+
+      // Clear pendingNotice and simulate live telemetry changing in the background behind the open modal
+      client.pendingNotice = false;
+      client.pracHistLaps = [
+        { lapIdLo16: 0x2001, lapNumber: 6, invalidated: false, isPb: true, lapCs: 1298 },
+        ...client.pracHistLaps,
+      ];
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-practice']")!.click();
+      await flushMicrotasks();
+      await app.pollNow(true);
+      await flushMicrotasks();
+      const modalAfterBgUpdate = root.querySelector<HTMLElement>(
+        "[data-testid='fly-admin-notice-modal']"
+      )!;
+      expect(modalAfterBgUpdate).toBe(modalEl);
+    } finally {
+      delete document.documentElement.dataset.simPlatform;
+      setPhononStreamSynthesizerForTest(undefined);
       app.destroy();
     }
   });

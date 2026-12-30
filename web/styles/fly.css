@@ -32,6 +32,7 @@ html.fly-lock-viewport #fly-app {
 }
 
 .fly-shell {
+  isolation: isolate;
   width: 100%;
   max-width: 520px;
   height: 100dvh;
@@ -1569,9 +1570,16 @@ html[data-theme="light"] .fly-matrix-row:not(.is-done-row) .fly-matrix-cell.is-m
 
 .fly-profile-uid-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.fly-profile-uid-fmt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
 }
 
 .fly-profile-uid-val {
@@ -1812,6 +1820,51 @@ html[data-theme="light"] .fly-pill-paused {
 .fly-sheet-card {
   width: min(460px, calc(100vw - 24px));
   padding: 0;
+}
+
+/* Stabilize modal blur layer on mobile WebKit/Blink while live telemetry updates in `.fly-shell` */
+.slaprf-modal-backdrop.is-entered {
+  animation: none;
+}
+
+.fly-notice-backdrop {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.fly-notice-modal {
+  width: min(400px, calc(100vw - 28px));
+  max-width: 400px;
+  padding: 16px 18px;
+  gap: 12px;
+}
+
+.fly-notice-modal-head {
+  padding-bottom: 10px;
+}
+
+.fly-notice-modal-body {
+  min-width: 0;
+}
+
+.fly-notice-modal-msg {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fly-notice-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
 }
 
 /* ==========================================================================

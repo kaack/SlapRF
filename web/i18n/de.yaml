@@ -5173,3 +5173,5 @@ fly:
   vk_shift: "Umschalttaste"
   vk_backspace: "Rücktaste"
   vk_hide_keyboard: "Tastatur ausblenden"
+  uid_hex_tag: "(Hex)"
+  uid_dec_tag: "(Dez.)"

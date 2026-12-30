@@ -320,12 +320,40 @@ function isLoopbackHost(): boolean {
 }
 
 const MAX_PHONON_PCM_CACHE = 128;
+const inMemoryModelBlobUrls = new Map<string, Promise<string>>();
+
+async function resolveCachedModelBlobUrl(url: string): Promise<string> {
+  if (
+    typeof window === "undefined" ||
+    typeof fetch !== "function" ||
+    typeof URL === "undefined" ||
+    typeof URL.createObjectURL !== "function"
+  ) {
+    return url;
+  }
+  const hit = inMemoryModelBlobUrls.get(url);
+  if (hit) return hit;
+  const p = (async () => {
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`failed to fetch ${url}: HTTP ${resp.status}`);
+    }
+    const blob = await resp.blob();
+    return URL.createObjectURL(blob);
+  })().catch((err) => {
+    inMemoryModelBlobUrls.delete(url);
+    throw err;
+  });
+  inMemoryModelBlobUrls.set(url, p);
+  return p;
+}
 
 export class PhononNeuralTts {
   private instance: RawPhononInstance | null = null;
   private loadedKey = "";
   private loadPromise: Promise<RawPhononInstance> | null = null;
   private loadingKey = "";
+  private loadGeneration = 0;
 
   private state: PhononLoadState = "idle";
   private progressPct = 100;
@@ -381,15 +409,19 @@ export class PhononNeuralTts {
 
   public setVoice(voiceOrUri: string): void {
     const opt = this.resolveVoiceOption(voiceOrUri);
-    if (this.voiceId === opt.id) return;
+    const keyChanged =
+      (this.loadedKey !== "" && this.loadedKey !== opt.condition) ||
+      (this.loadingKey !== "" && this.loadingKey !== opt.condition);
+    if (this.voiceId === opt.id && !keyChanged) return;
     this.voiceId = opt.id;
-    if (this.loadedKey && this.loadedKey !== opt.condition) {
+    if (keyChanged) {
       this.resetWorkerInstance();
     }
     this.emit();
   }
 
   private resetWorkerInstance(): void {
+    this.loadGeneration++;
     if (this.instance) {
       try {
         this.instance.dispose();
@@ -436,7 +468,10 @@ export class PhononNeuralTts {
     const wantKey = chosenVoice.condition;
 
     if (this.instance && this.loadedKey === wantKey) return this.instance;
-    if (this.instance && this.loadedKey !== wantKey) {
+    if (
+      (this.instance && this.loadedKey !== wantKey) ||
+      (this.loadPromise && this.loadingKey !== wantKey)
+    ) {
       this.resetWorkerInstance();
     }
     if (this.loadPromise && this.loadingKey === wantKey) return this.loadPromise;
@@ -450,14 +485,15 @@ export class PhononNeuralTts {
     this.progressPct = 10;
     this.emit();
 
+    const gen = ++this.loadGeneration;
     const p = this.loadInternal(chosenVoice);
     this.loadPromise = p;
     this.loadingKey = wantKey;
     try {
       const inst = await p;
-      if (this.loadingKey !== wantKey) {
+      if (gen !== this.loadGeneration || this.loadingKey !== wantKey) {
         inst.dispose();
-        return await this.ensureLoaded(voiceOrUri);
+        return await this.ensureLoaded(this.voiceId);
       }
       this.instance = inst;
       this.loadedKey = wantKey;
@@ -467,7 +503,7 @@ export class PhononNeuralTts {
       this.emit();
       return inst;
     } catch (err) {
-      if (this.loadingKey === wantKey) {
+      if (gen === this.loadGeneration && this.loadingKey === wantKey) {
         this.loadPromise = null;
         this.loadingKey = "";
         this.state = "error";
@@ -482,9 +518,18 @@ export class PhononNeuralTts {
     const indexUrl = resolveEmbeddedUrl("./vendor/phonon-tts/index.js");
     const workerUrl = resolveEmbeddedUrl("./vendor/phonon-tts/worker.js");
     const simdWasmUrl = resolveEmbeddedUrl("./vendor/phonon-tts/wasm/phonon_tts_simd_bg.wasm");
-    const modelWeightsUrl = resolveEmbeddedUrl("./models/phonon-4.5m/model.q8.gguf");
-    const modelTokenizerUrl = resolveEmbeddedUrl("./models/phonon-4.5m/tokenizer.json");
-    const modelConfigUrl = resolveEmbeddedUrl("./models/phonon-4.5m/config.json");
+    const rawWeightsUrl = resolveEmbeddedUrl("./models/phonon-4.5m/model.q8.gguf");
+    const rawTokenizerUrl = resolveEmbeddedUrl("./models/phonon-4.5m/tokenizer.json");
+    const rawConfigUrl = resolveEmbeddedUrl("./models/phonon-4.5m/config.json");
+
+    const useRamBlobCache = typeof caches === "undefined" || isLoopbackHost();
+    const [modelWeightsUrl, modelTokenizerUrl, modelConfigUrl] = useRamBlobCache
+      ? await Promise.all([
+          resolveCachedModelBlobUrl(rawWeightsUrl),
+          resolveCachedModelBlobUrl(rawTokenizerUrl),
+          resolveCachedModelBlobUrl(rawConfigUrl),
+        ])
+      : [rawWeightsUrl, rawTokenizerUrl, rawConfigUrl];
 
     const mod = await runtimeImport<RawPhononModule>(indexUrl);
     if (!mod?.PhononTTS?.load) {

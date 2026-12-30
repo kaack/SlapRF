@@ -195,7 +195,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 				})
 			}
 		}
-		for _, sub := range []string{"icons", "sounds"} {
+		for _, sub := range []string{"icons", "sounds", "models"} {
 			subDir := filepath.Join(webDir, sub)
 			if info, statErr := os.Stat(subDir); statErr == nil && info.IsDir() {
 				prefix := "/" + sub + "/"
