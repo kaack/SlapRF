@@ -2260,4 +2260,59 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       app.destroy();
     }
   });
+
+  it("renders a pilot-color recent-laps sparkline next to Last lap on My Practice and hides it when fewer than 2 valid laps remain", async () => {
+    const root = getTestRoot();
+    localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
+    localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
+    localStorage.setItem("slaprf.fly.last_target.v1", "pp");
+
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = true;
+    // Newest-first: Lap 6 = 12.80s (fastest), Lap 5 = 13.45s, Lap 4 = 14.10s (slowest)
+    client.pracHistLaps = [
+      { lapIdLo16: 0x3003, lapNumber: 6, invalidated: false, isPb: true, lapCs: 1280 },
+      { lapIdLo16: 0x3002, lapNumber: 5, invalidated: false, isPb: false, lapCs: 1345 },
+      { lapIdLo16: 0x3001, lapNumber: 4, invalidated: false, isPb: false, lapCs: 1410 },
+    ];
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      const lastLapEl = root.querySelector<HTMLElement>("[data-testid='fly-prac-last-lap']")!;
+      const sparkWrap = root.querySelector<HTMLElement>("[data-testid='fly-prac-sparkline']")!;
+      expect(lastLapEl).toBeTruthy();
+      expect(sparkWrap).toBeTruthy();
+      expect(lastLapEl.parentElement).toBe(sparkWrap.parentElement);
+      expect(sparkWrap.parentElement?.classList.contains("fly-hero-time-row")).toBe(true);
+
+      // Colored with the pilot's own color (#ef4444 for slot 1 in dark theme)
+      expect(sparkWrap.getAttribute("style")).toContain("color:#ef4444");
+      const pathEl = sparkWrap.querySelector<SVGPathElement>("svg.spark path")!;
+      const dotEl = sparkWrap.querySelector<SVGCircleElement>("svg.spark circle")!;
+      expect(pathEl).toBeTruthy();
+      expect(dotEl).toBeTruthy();
+      // Chronological left-to-right (14.10s -> 13.45s -> 12.80s): improving pace rises, so rightmost dot sits near top (y=3.0)
+      expect(Number(dotEl.getAttribute("cx"))).toBeGreaterThan(80);
+      expect(Number(dotEl.getAttribute("cy"))).toBeLessThan(6);
+
+      // Scratching 2 of the 3 laps leaves only 1 valid lap -> sparkline hides cleanly
+      root.querySelector<HTMLElement>("[data-testid='fly-recent-lap-5']")!.click();
+      root.querySelector<HTMLElement>("[data-testid='fly-recent-lap-4']")!.click();
+      expect(root.querySelector("[data-testid='fly-prac-sparkline']")).toBeNull();
+
+      // Unscratching Lap 5 restores >= 2 valid laps -> sparkline reappears immediately
+      root.querySelector<HTMLElement>("[data-testid='fly-recent-lap-5']")!.click();
+      expect(root.querySelector("[data-testid='fly-prac-sparkline']")).toBeTruthy();
+    } finally {
+      app.destroy();
+    }
+  });
 });

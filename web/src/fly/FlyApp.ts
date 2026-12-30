@@ -7,7 +7,14 @@ import {
 import { esc } from "../core/format";
 import { icons } from "../core/icons";
 import { scanSettingsIntroCollapse } from "../core/settings_intro";
-import { AppTheme, getAppTheme, setAppTheme, subscribeAppTheme } from "../core/theme";
+import { renderSparkline } from "../core/sparkline";
+import {
+  adaptColorForTheme,
+  AppTheme,
+  getAppTheme,
+  setAppTheme,
+  subscribeAppTheme,
+} from "../core/theme";
 import { installWakeLock, setWakeLockEnabled } from "../core/wake_lock";
 import { LocalePreference, setLocale, subscribeLocale, tx } from "../i18n";
 import {
@@ -1893,7 +1900,7 @@ export class FlyApp {
       this.pracRecentRows = hf.laps;
       if (this.pracHistRows.length === 0 && hf.totalLaps <= hf.laps.length) {
         this.pracHistTotal = hf.totalLaps;
-        this.pracHistRows = [...hf.laps];
+        this.pracHistRows = hf.laps.map((l) => ({ ...l }));
       }
     }
     if (this.pracRecentRows.length > 0) {
@@ -2189,11 +2196,20 @@ export class FlyApp {
 
   private toggleOwnLapScratch(lo16: number): void {
     let changed = false;
-    for (const list of [this.pracHistRows, this.pracRecentRows]) {
-      const row = list.find((r) => r.lapIdLo16 === lo16);
-      if (row) {
-        row.invalidated = !row.invalidated;
-        changed = true;
+    const targetState = (() => {
+      const first =
+        this.pracRecentRows.find((r) => r.lapIdLo16 === lo16) ??
+        this.pracHistRows.find((r) => r.lapIdLo16 === lo16);
+      return first ? !first.invalidated : null;
+    })();
+    if (targetState !== null) {
+      for (const list of [this.pracHistRows, this.pracRecentRows]) {
+        for (const row of list) {
+          if (row && row.lapIdLo16 === lo16 && row.invalidated !== targetState) {
+            row.invalidated = targetState;
+            changed = true;
+          }
+        }
       }
     }
     this.pracHistSyncedKey = "";
@@ -5088,6 +5104,8 @@ export class FlyApp {
       `
         : "";
 
+    const sparkHtml = this.buildPracticeSparklineHtml();
+
     return `
       <div class="fly-split-view fly-prac-split" data-testid="fly-prac-split">
         <div class="fly-split-primary">
@@ -5099,9 +5117,12 @@ export class FlyApp {
             <div class="fly-card-body fly-prac-hero-grid">
               <div class="fly-prac-hero-left">
                 <div class="fly-hero-label">${esc(lastLapHeader)}</div>
-                <div class="fly-hero-time mono" data-testid="fly-prac-last-lap">${esc(
-                  formatLuaCs(pm?.lastLapCs ?? 0)
-                )}</div>
+                <div class="fly-hero-time-row">
+                  <div class="fly-hero-time mono" data-testid="fly-prac-last-lap">${esc(
+                    formatLuaCs(pm?.lastLapCs ?? 0)
+                  )}</div>
+                  ${sparkHtml}
+                </div>
               </div>
               <div class="fly-prac-hero-right">
                 <div class="fly-vtx-readout mono">
@@ -5139,6 +5160,36 @@ export class FlyApp {
         </div>
       </div>
     `;
+  }
+
+  private buildPracticeSparklineHtml(): string {
+    const pm = this.pracMyLaps;
+    const sourceRows: Array<{ lapCs: number; invalidated: boolean }> =
+      this.pracHistRows.length > this.pracRecentRows.length
+        ? this.pracHistRows
+        : this.pracRecentRows.length > 0
+          ? this.pracRecentRows
+          : (pm?.recentValidLaps ?? []).map((l) => ({
+              lapCs: l.lapCs,
+              invalidated: false,
+            }));
+    // `sourceRows` is ordered newest-first (`index 0` = last lap); collect up to 10 valid laps
+    // and reverse into chronological left-to-right order so the rightmost dot marks the last lap.
+    const validNewestFirstSec: number[] = [];
+    for (const row of sourceRows) {
+      if (!row || row.invalidated || !(row.lapCs > 0) || row.lapCs >= 65530) continue;
+      validNewestFirstSec.push(row.lapCs / 100);
+      if (validNewestFirstSec.length >= 10) break;
+    }
+    if (validNewestFirstSec.length < 2) return "";
+    const chronologicalSec = validNewestFirstSec.reverse();
+    const sparkColor = adaptColorForTheme(this.resolveMyPilotColor());
+    return `<div
+      class="fly-prac-spark"
+      style="color:${esc(sparkColor)}"
+      title="${esc(tx("Recent lap pace"))}"
+      data-testid="fly-prac-sparkline"
+    >${renderSparkline(chronologicalSec, 88, 28)}</div>`;
   }
 
   private renderPracticeRecentLapsCard(chTag: string): string {
