@@ -1282,7 +1282,14 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       expect(afterEnableBtn.classList.contains("btn-armed")).toBe(true);
       expect(afterEnableBtn.textContent?.trim()).toBe("");
 
-      // 3. Open Settings -> select a built-in Phonon voice (`phonon:Marlowe`) from the clean 2-column dropdown (auto-previews without extra button!)
+      // 3. Open Settings -> verify Phonon voices are hidden in UI while Studio voices (`Orus` & `Fola`) are exposed and auto-preview
+      const appAudio = (app as unknown as { audio: FlyPocketAudio }).audio;
+      const piperSpoken: Array<{ text: string; uri: string }> = [];
+      appAudio.piper.isVoiceLoaded = () => true;
+      appAudio.piper.speak = async (text: string, uri: string) => {
+        piperSpoken.push({ text, uri });
+      };
+
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-settings']")!.click();
       await flushMicrotasks();
 
@@ -1292,30 +1299,30 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       const voiceSel = root.querySelector<HTMLSelectElement>("#fly-voice-select")!;
       expect(voiceSel).toBeTruthy();
       const optionValues = Array.from(voiceSel.options).map((o) => o.value);
-      expect(optionValues).toContain("phonon:Sterling");
-      expect(optionValues).toContain("phonon:Marlowe");
-      expect(optionValues).toContain("phonon:Freya");
+      expect(optionValues).toContain("piper:en_US-slaprf_orus-medium");
+      expect(optionValues).toContain("piper:en_US-slaprf_fola-medium");
+      expect(optionValues.some((v) => v.startsWith("phonon:"))).toBe(false);
       expect(optionValues).toContain("system");
 
-      voiceSel.value = "phonon:Marlowe";
+      voiceSel.value = "piper:en_US-slaprf_fola-medium";
       voiceSel.dispatchEvent(new Event("change", { bubbles: true }));
       await flushMicrotasks();
       await flushMicrotasks();
-      expect(localStorage.getItem("slaprf.fly.voice.v1")).toBe("phonon:Marlowe");
-      expect(phononCalls.length).toBeGreaterThanOrEqual(1);
-      expect(phononCalls[0].voice).toBe("Marlowe");
-      expect(phononCalls[0].text).toBe("fourteen");
+      expect(localStorage.getItem("slaprf.fly.voice.v1")).toBe("piper:en_US-slaprf_fola-medium");
+      expect(piperSpoken.length).toBeGreaterThanOrEqual(1);
+      expect(piperSpoken[0].uri).toBe("piper:en_US-slaprf_fola-medium");
+      expect(piperSpoken[0].text).toBe("fourteen, twenty eight");
 
-      // Tapping the announcer toggle while a Phonon voice is selected voices "Announcer off" / "Announcer on" aloud!
+      // Tapping the announcer toggle while a Studio voice is selected voices "Announcer off" / "Announcer on" aloud!
       root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-practice']")!.click();
       await flushMicrotasks();
-      phononCalls = [];
+      piperSpoken.length = 0;
       root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!.click();
       await flushMicrotasks();
-      expect(phononCalls.map((c) => c.text)).toEqual(["Announcer off"]);
+      expect(piperSpoken.map((c) => c.text)).toEqual(["Announcer off"]);
       root.querySelector<HTMLButtonElement>("[data-testid='fly-audio-toggle']")!.click();
       await flushMicrotasks();
-      expect(phononCalls.map((c) => c.text)).toEqual(["Announcer off", "Announcer on"]);
+      expect(piperSpoken.map((c) => c.text)).toEqual(["Announcer off", "Announcer on"]);
 
       // 3b. Open the right-edge vertical 3-dots (`⋮`) More drawer -> verify zero dedicated "More" tab in the track,
       //     switch Theme, verify Language pill, open About page, and verify the last navigation slot morphs to About!
@@ -2147,7 +2154,7 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     localStorage.setItem("slaprf.fly.uid.v1", "44F381E29B0D");
     localStorage.setItem("slaprf.fly.phrase.v1", "oneeyefpv");
     localStorage.setItem("slaprf.fly.last_target.v1", "pp");
-    localStorage.setItem("slaprf.fly.voice.v1", "phonon:Sterling");
+    localStorage.setItem("slaprf.fly.voice.v1", "piper:en_US-slaprf_orus-medium");
     localStorage.setItem("slaprf.fly.audio.v1", "voice");
 
     const client = new FakeFlyClient();
@@ -2156,18 +2163,9 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
     const app = new FlyApp(root, { client });
     const pocketAudio = (app as unknown as { audio: FlyPocketAudio }).audio;
     const spokenCalls: Array<{ text: string; voiceUri: string }> = [];
-    const origSpeakOnContext = pocketAudio.phonon.speakOnContext.bind(pocketAudio.phonon);
-    pocketAudio.phonon.speakOnContext = async (
-      text: string,
-      voiceUri: string,
-      rate: number,
-      volume: number,
-      ctx: AudioContext,
-      queuedAt?: number,
-      maxAgeMs?: number
-    ) => {
+    pocketAudio.piper.isVoiceLoaded = () => true;
+    pocketAudio.piper.speak = async (text: string, voiceUri: string) => {
       spokenCalls.push({ text, voiceUri });
-      return origSpeakOnContext(text, voiceUri, rate, volume, ctx, queuedAt, maxAgeMs);
     };
     let buzzEvents: Array<{ mode: "vibrate" | "sound" }> = [];
     pocketAudio.setOnBuzz((_pattern, mode) => {
@@ -2219,17 +2217,30 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
         "Announcer on",
       ]);
 
-      // 2) Switching voices across multiple Phonon voices speaks with each newly chosen voice (never stuck on first voice)
-      phononCalls.length = 0;
-      for (const pick of ["phonon:Russell", "phonon:Marlowe", "phonon:Toby", "phonon:Freya"]) {
+      // 2) Switching voices across Studio voices in Settings speaks with each newly chosen voice, and hidden Phonon engine stays intact programmatically
+      spokenCalls.length = 0;
+      for (const pick of ["piper:en_US-slaprf_fola-medium", "piper:en_US-slaprf_orus-medium"]) {
         const voiceSel = root.querySelector<HTMLSelectElement>("#fly-voice-select")!;
         voiceSel.value = pick;
         voiceSel.dispatchEvent(new Event("change", { bubbles: true }));
         await flushMicrotasks();
         await flushMicrotasks();
+      }
+      expect(spokenCalls.map((c) => c.voiceUri)).toEqual([
+        "piper:en_US-slaprf_fola-medium",
+        "piper:en_US-slaprf_orus-medium",
+      ]);
+
+      phononCalls.length = 0;
+      for (const pick of ["phonon:Russell", "phonon:Marlowe"]) {
+        pocketAudio.setVoiceURI(pick);
+        pocketAudio.previewVoice("OneEye");
+        await flushMicrotasks();
+        await flushMicrotasks();
         await flushMicrotasks();
       }
-      expect(phononCalls.map((c) => c.voice)).toEqual(["Russell", "Marlowe", "Toby", "Freya"]);
+      expect(phononCalls.map((c) => c.voice)).toEqual(["Russell", "Marlowe"]);
+      pocketAudio.setVoiceURI("piper:en_US-slaprf_orus-medium");
       await new Promise((r) => setTimeout(r, 35));
 
       // 3) Priority Notification Modal:

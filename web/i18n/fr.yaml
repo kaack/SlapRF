@@ -5121,7 +5121,7 @@ fly:
   arm_sim_quad: "Armer le drone simulé"
   disarm_sim_quad: "Désarmer le drone simulé"
   announcer_voice: "Voix de l'annonceur"
-  voice_sub_default: "Voix neuronale Phonon ou de l'appareil"
+  voice_sub_default: "Voix neuronale Studio ou de l'appareil"
   voice_sub_loading: "Chargement de la voix Phonon ({pct}%)…"
   phonon_voices_group: "Voix Phonon"
   device_voices_group: "Voix de l'appareil"

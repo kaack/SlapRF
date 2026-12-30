@@ -5129,7 +5129,7 @@ fly:
   arm_sim_quad: "Armar dron simulado"
   disarm_sim_quad: "Desarmar dron simulado"
   announcer_voice: "Voz del locutor"
-  voice_sub_default: "Voz neuronal Phonon o del dispositivo"
+  voice_sub_default: "Voz neuronal Studio o del dispositivo"
   voice_sub_loading: "Cargando voz Phonon ({pct}%)…"
   phonon_voices_group: "Voces Phonon"
   device_voices_group: "Voces del dispositivo"

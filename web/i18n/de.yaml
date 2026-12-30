@@ -5121,7 +5121,7 @@ fly:
   arm_sim_quad: "Sim-Quad armen"
   disarm_sim_quad: "Sim-Quad disarmen"
   announcer_voice: "Ansagestimme"
-  voice_sub_default: "Phonon-Neuralstimme oder Gerätestimme"
+  voice_sub_default: "Studio-Neuralstimme oder Gerätestimme"
   voice_sub_loading: "Phonon-Stimme lädt ({pct}%)…"
   phonon_voices_group: "Phonon-Stimmen"
   device_voices_group: "Gerätestimmen"

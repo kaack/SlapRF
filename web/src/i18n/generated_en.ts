@@ -5090,7 +5090,7 @@ export const EN_MESSAGES = {
   "fly.arm_sim_quad": "Arm simulated quad",
   "fly.disarm_sim_quad": "Disarm simulated quad",
   "fly.announcer_voice": "Announcer voice",
-  "fly.voice_sub_default": "Phonon neural or device voice",
+  "fly.voice_sub_default": "Studio neural or device voice",
   "fly.voice_sub_loading": "Loading Phonon voice ({pct}%)…",
   "fly.phonon_voices_group": "Phonon voices",
   "fly.device_voices_group": "Device voices",

@@ -8,6 +8,14 @@ import {
   PhononVoiceOption,
 } from "../services/phonon_tts";
 import {
+  FOLA_PIPER_VOICE_URI,
+  isPiperVoiceURI,
+  ORUS_PIPER_VOICE_URI,
+  PIPER_VOICES,
+  PiperNeuralTts,
+  PiperVoiceDescriptor,
+} from "../services/piper_tts";
+import {
   PracPilotMyLapsFrame,
   RADIO_ALERT_ESTOP,
   RADIO_ALERT_ON_DECK,
@@ -188,8 +196,11 @@ export interface FlySystemVoiceOption {
 
 export class FlyPocketAudio {
   public readonly phonon = new PhononNeuralTts("Sterling");
+  public readonly piper: PiperNeuralTts;
   private mode: FlyLapAudioMode;
   private voiceURI: string;
+  private voiceExplicit = false;
+  private orusPreloadTimer = 0;
   private externalMuted = false;
   private onBuzzCallback:
     | ((pattern: number | number[], mode: "vibrate" | "sound") => void)
@@ -214,6 +225,7 @@ export class FlyPocketAudio {
   private readonly listeners = new Set<(mode: FlyLapAudioMode) => void>();
 
   constructor(defaultEnabled = true) {
+    this.piper = new PiperNeuralTts(() => this.notify());
     this.mode = this.readStoredMode(defaultEnabled ? "voice" : "off");
     this.voiceURI = this.readStoredVoiceURI();
     if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
@@ -223,18 +235,48 @@ export class FlyPocketAudio {
     this.initSystemVoices();
     installWakeLock();
     this.bindGestureUnlock();
+    this.scheduleBackgroundOrusPreload();
+  }
+
+  private isUnitTestHost(): boolean {
+    return typeof document !== "undefined" && document.getElementById("test-root") !== null;
+  }
+
+  private scheduleBackgroundOrusPreload(): void {
+    if (typeof window === "undefined" || this.isUnitTestHost()) return;
+    window.clearTimeout(this.orusPreloadTimer);
+    this.orusPreloadTimer = 0;
+    const target = isPiperVoiceURI(this.voiceURI) ? this.voiceURI : ORUS_PIPER_VOICE_URI;
+    if (this.voiceExplicit && !isPiperVoiceURI(this.voiceURI)) return;
+    this.orusPreloadTimer = window.setTimeout(() => {
+      this.orusPreloadTimer = 0;
+      void this.piper
+        .preloadVoice(target)
+        .then(() => this.piper.warmNumberBank(target, 1.0, true))
+        .catch(() => undefined);
+    }, 120);
   }
 
   private readStoredVoiceURI(): string {
     try {
       if (typeof localStorage !== "undefined") {
         const raw = (localStorage.getItem(FLY_VOICE_STORAGE_KEY) || "").trim();
-        if (raw) return raw;
+        if (raw) {
+          // Phonon is hidden from the Mobile Link UI for now; migrate stale persisted `phonon:*`
+          // preferences to Orus Studio while keeping runtime `setVoiceURI("phonon:...")` intact.
+          if (isPhononAnnouncerVoiceURI(raw)) {
+            this.voiceExplicit = false;
+            return ORUS_PIPER_VOICE_URI;
+          }
+          this.voiceExplicit = true;
+          return raw;
+        }
       }
     } catch {
       // ignore
     }
-    return "system";
+    this.voiceExplicit = false;
+    return ORUS_PIPER_VOICE_URI;
   }
 
   private initSystemVoices(): void {
@@ -267,8 +309,9 @@ export class FlyPocketAudio {
   }
 
   public setVoiceURI(nextRaw: string): void {
-    const next = (nextRaw || "system").trim() || "system";
+    const next = (nextRaw || ORUS_PIPER_VOICE_URI).trim() || ORUS_PIPER_VOICE_URI;
     this.voiceURI = next;
+    this.voiceExplicit = true;
     try {
       if (typeof localStorage !== "undefined") {
         localStorage.setItem(FLY_VOICE_STORAGE_KEY, next);
@@ -277,13 +320,44 @@ export class FlyPocketAudio {
       // ignore
     }
     this.cancelSystemSpeech();
-    if (isPhononAnnouncerVoiceURI(next)) {
+    if (isPiperVoiceURI(next)) {
+      this.phonon.stopPlayback();
+      if (!this.isUnitTestHost()) {
+        void this.piper
+          .preloadVoice(next)
+          .then(() => this.piper.warmNumberBank(next, 1.0, true))
+          .catch(() => undefined);
+      }
+    } else if (isPhononAnnouncerVoiceURI(next)) {
+      this.piper.stop();
       this.phonon.setVoice(next);
       void this.phonon.preload(false, next).catch(() => undefined);
     } else {
+      this.piper.stop();
       this.phonon.stopPlayback();
     }
     this.notify();
+  }
+
+  public getPiperVoices(): readonly PiperVoiceDescriptor[] {
+    return PIPER_VOICES.length > 0
+      ? PIPER_VOICES
+      : [
+          {
+            uri: ORUS_PIPER_VOICE_URI,
+            voiceId: "en_US-slaprf_orus-medium",
+            name: "Orus Studio (Offline)",
+            lang: "en-US",
+            modelPath: "",
+          },
+          {
+            uri: FOLA_PIPER_VOICE_URI,
+            voiceId: "en_US-slaprf_fola-medium",
+            name: "Fola Studio (Offline)",
+            lang: "en-US",
+            modelPath: "",
+          },
+        ];
   }
 
   public getPhononVoices(): readonly PhononVoiceOption[] {
@@ -299,6 +373,7 @@ export class FlyPocketAudio {
     if (this.externalMuted === next) return;
     this.externalMuted = next;
     if (next) {
+      this.piper.stop();
       this.phonon.stopPlayback();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         try {
@@ -389,7 +464,12 @@ export class FlyPocketAudio {
   }
 
   private resolveSystemVoice(targetKey: string): SpeechSynthesisVoice | undefined {
-    if (!targetKey || targetKey === "system" || isPhononAnnouncerVoiceURI(targetKey)) {
+    if (
+      !targetKey ||
+      targetKey === "system" ||
+      isPiperVoiceURI(targetKey) ||
+      isPhononAnnouncerVoiceURI(targetKey)
+    ) {
       return undefined;
     }
     const opts = this.getSystemVoiceOptions();
@@ -476,14 +556,23 @@ export class FlyPocketAudio {
     }
     if (next !== "off") {
       this.warmAudio();
-      if (next === "voice" && isPhononAnnouncerVoiceURI(this.voiceURI)) {
-        void this.phonon.preload(false, this.voiceURI).catch(() => undefined);
+      if (next === "voice") {
+        if (isPiperVoiceURI(this.voiceURI) && !this.isUnitTestHost()) {
+          void this.piper
+            .preloadVoice(this.voiceURI)
+            .then(() => this.piper.warmNumberBank(this.voiceURI, 1.0, true))
+            .catch(() => undefined);
+        } else if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
+          void this.phonon.preload(false, this.voiceURI).catch(() => undefined);
+        }
       }
       if (next === "beep") {
+        this.piper.stop();
         this.phonon.stopPlayback();
         this.cancelSystemSpeech();
       }
     } else {
+      this.piper.stop();
       this.phonon.stopPlayback();
       this.cancelSystemSpeech();
     }
@@ -569,8 +658,15 @@ export class FlyPocketAudio {
       this.gestureUnlocked = true;
       if (this.mode !== "off") {
         this.warmAudio();
-        if (this.mode === "voice" && isPhononAnnouncerVoiceURI(this.voiceURI)) {
-          void this.phonon.preload(false, this.voiceURI).catch(() => undefined);
+        if (this.mode === "voice") {
+          if (isPiperVoiceURI(this.voiceURI) && !this.isUnitTestHost()) {
+            void this.piper
+              .preloadVoice(this.voiceURI)
+              .then(() => this.piper.warmNumberBank(this.voiceURI, 1.0, true))
+              .catch(() => undefined);
+          } else if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
+            void this.phonon.preload(false, this.voiceURI).catch(() => undefined);
+          }
         }
       }
       window.removeEventListener("pointerdown", unlock, true);
@@ -880,11 +976,37 @@ export class FlyPocketAudio {
       return Promise.resolve();
     }
     const myPhononSeq = ++this.phononSpeakSeq;
-    const effectiveVoiceURI = isPhononAnnouncerVoiceURI(this.voiceURI)
-      ? this.voiceURI
-      : this.getSystemVoices().length === 0
-        ? ANNOUNCER_PHONON_VOICES[0].uri
-        : this.voiceURI;
+    const effectiveVoiceURI =
+      isPiperVoiceURI(this.voiceURI) || isPhononAnnouncerVoiceURI(this.voiceURI)
+        ? this.voiceURI
+        : this.getSystemVoices().length === 0
+          ? ORUS_PIPER_VOICE_URI
+          : this.voiceURI;
+    if (isPiperVoiceURI(effectiveVoiceURI)) {
+      const ctx = this.warmAudio();
+      const piperReady =
+        this.piper.isVoiceLoaded(effectiveVoiceURI) ||
+        this.piper.isVoiceCached(effectiveVoiceURI);
+      const canInvokePiper =
+        piperReady ||
+        (!this.isUnitTestHost() && (this.voiceExplicit || this.getSystemVoices().length === 0));
+      if (ctx && canInvokePiper) {
+        if (interrupt) {
+          this.cancelSystemSpeech();
+          this.phonon.stopPlayback();
+          this.piper.stop();
+        }
+        return this.piper
+          .speak(text.trim(), effectiveVoiceURI, 1.0, 1.0, ctx)
+          .catch(() => this.speakWithSystemVoice(text, interrupt));
+      }
+      if (!this.isUnitTestHost() && !piperReady) {
+        void this.piper
+          .preloadVoice(effectiveVoiceURI)
+          .then(() => this.piper.warmNumberBank(effectiveVoiceURI, 1.0, true))
+          .catch(() => undefined);
+      }
+    }
     if (isPhononAnnouncerVoiceURI(effectiveVoiceURI)) {
       const ctx = this.warmAudio();
       if (ctx) {
@@ -916,6 +1038,7 @@ export class FlyPocketAudio {
           .catch(() => this.speakWithSystemVoice(text, interrupt));
       }
     }
+    this.piper.stop();
     this.phonon.stopPlayback();
     this.speakWithSystemVoice(text, interrupt);
     return Promise.resolve();
@@ -945,7 +1068,7 @@ export class FlyPocketAudio {
   }
 
   private activeVoiceLang(): string {
-    if (isPhononAnnouncerVoiceURI(this.voiceURI)) {
+    if (isPiperVoiceURI(this.voiceURI) || isPhononAnnouncerVoiceURI(this.voiceURI)) {
       return "en-US";
     }
     if (this.voiceURI && this.voiceURI !== "system") {

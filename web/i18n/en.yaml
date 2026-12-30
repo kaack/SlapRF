@@ -5129,7 +5129,7 @@ fly:
   arm_sim_quad: "Arm simulated quad"
   disarm_sim_quad: "Disarm simulated quad"
   announcer_voice: "Announcer voice"
-  voice_sub_default: "Phonon neural or device voice"
+  voice_sub_default: "Studio neural or device voice"
   voice_sub_loading: "Loading Phonon voice ({pct}%)…"
   phonon_voices_group: "Phonon voices"
   device_voices_group: "Device voices"

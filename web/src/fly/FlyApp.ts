@@ -6312,16 +6312,17 @@ export class FlyApp {
   private renderSettingsTab(): string {
     const audioMode = this.audio.getMode();
     const activeVoiceURI = this.audio.getVoiceURI();
-    const phononVoices = this.audio.getPhononVoices();
+    const piperVoices = this.audio.getPiperVoices();
     const systemVoiceOpts = this.audio.getSystemVoiceOptions();
 
-    const phononOptsHtml = phononVoices
-      .map(
-        (v) =>
-          `<option value="${esc(v.uri)}" ${v.uri === activeVoiceURI ? "selected" : ""}>${esc(
-            v.name
-          )}</option>`
-      )
+    const studioOptsHtml = piperVoices
+      .map((v) => {
+        const cached = this.audio.piper.isVoiceCached(v.uri);
+        const suffix = cached ? " · ✓ Cached" : "";
+        return `<option value="${esc(v.uri)}" ${v.uri === activeVoiceURI ? "selected" : ""}>${esc(
+          v.name
+        )}${suffix}</option>`;
+      })
       .join("");
     const sysOptsHtml = [
       `<option value="system" ${activeVoiceURI === "system" ? "selected" : ""}>${esc(
@@ -6378,7 +6379,7 @@ export class FlyApp {
                 tx("Announcer voice")
               )}</label>
               <div class="fly-settings-sub">${esc(
-                tx("Phonon neural or device voice")
+                tx("Studio neural or device voice")
               )}</div>
             </div>
             <div class="fly-settings-control">
@@ -6388,7 +6389,7 @@ export class FlyApp {
                 data-testid="fly-voice-select"
                 aria-label="${esc(tx("Announcer voice"))}"
               >
-                <optgroup label="${esc(tx("Phonon voices"))}">${phononOptsHtml}</optgroup>
+                <optgroup label="${esc(tx("Studio Voices (Offline)"))}">${studioOptsHtml}</optgroup>
                 <optgroup label="${esc(tx("Device voices"))}">${sysOptsHtml}</optgroup>
               </select>
             </div>
