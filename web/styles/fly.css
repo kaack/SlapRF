@@ -691,8 +691,16 @@ html[data-theme="light"] .fly-status-paused {
 .fly-lua-btn {
   flex: 1;
   min-height: 46px;
+  gap: 8px;
   justify-content: center;
   font-weight: 600;
+}
+
+.fly-lua-btn svg,
+.fly-lua-btn-sec svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
 }
 
 .fly-shell .btn:active:not(:disabled) {
@@ -729,6 +737,7 @@ html[data-theme="light"] .fly-status-paused {
 
 .fly-lua-btn-sec {
   min-height: 46px;
+  gap: 8px;
   padding-inline: 16px;
   justify-content: center;
   font-weight: 600;
@@ -2503,6 +2512,12 @@ html[data-theme="light"] .fly-dock-edge.is-right {
   .fly-lua-btn-sec,
   .fly-queued-pill-box {
     min-height: 36px;
+  }
+
+  .fly-lua-btn svg,
+  .fly-lua-btn-sec svg {
+    width: 17px;
+    height: 17px;
   }
 
   [data-testid="fly-prac-channels-card"] > .fly-panel-head {
