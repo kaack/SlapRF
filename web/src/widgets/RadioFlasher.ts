@@ -111,6 +111,7 @@ export class RadioFlasher extends Component {
       samePhaseFailures: 0,
       lastPhase: null,
       mainTxReady: false,
+      preservedUidBytes: null,
       lastFailedAtMs: 0,
     };
   }
@@ -599,6 +600,13 @@ export class RadioFlasher extends Component {
     let selectedRawPort: WebSerialPort | null = null;
     let retriedWithoutUsbReplug = false;
     let mainTxCompletedThisRun = false;
+    const priorMem =
+      this.attemptMemory.radioId === this.radioId ? this.attemptMemory : this.emptyAttemptMemory(this.radioId);
+    const skipMainTxStage = Boolean(priorMem.mainTxReady) && !this.forceFlashMainTx && !this.saveMainTxBackup;
+    let capturedPreservedUid: number[] | null =
+      Array.isArray(priorMem.preservedUidBytes) && priorMem.preservedUidBytes.length === 6
+        ? [...priorMem.preservedUidBytes]
+        : null;
     const prevDiag = this.lastDiagnostics?.radioId === this.radioId ? this.lastDiagnostics : null;
     const runDiag: RadioFlashDiagnostics = {
       target: "backpack",
@@ -606,7 +614,7 @@ export class RadioFlasher extends Component {
       saveMainTxBackup: this.saveMainTxBackup,
       forceFlashMainTx: this.forceFlashMainTx,
       fallbackElrsMajor: this.fallbackElrsMajor,
-      // Carry forward previously detected Main TX metadata if a retry later fails before reaching Stage 1 readFlash
+      // Carry forward previously detected Main TX metadata if a retry skips Stage 1 or fails before readFlash
       detectedMainChip: prevDiag?.detectedMainChip ?? null,
       activeAppAddrHex: prevDiag?.activeAppAddrHex ?? null,
       spiffsAddrHex: prevDiag?.spiffsAddrHex ?? null,
@@ -627,6 +635,8 @@ export class RadioFlasher extends Component {
           fallbackElrsMajor: this.fallbackElrsMajor,
           forceFlashMainTx: this.forceFlashMainTx,
           downloadMainTxBackup: this.saveMainTxBackup,
+          skipMainTxStage,
+          preservedUidBytes: capturedPreservedUid,
           diagnostics: runDiag,
           onPortSelected: (rawPort) => {
             selectedRawPort = rawPort;
@@ -637,8 +647,11 @@ export class RadioFlasher extends Component {
             runDiag.retriedWithoutUsbReplug = retriedWithoutUsbReplug;
             runDiag.usbDisconnectedSinceFailure = this.usbDisconnectedSinceFailure;
           },
-          onMainTxReady: () => {
+          onMainTxReady: (_action, uidBytes) => {
             mainTxCompletedThisRun = true;
+            if (Array.isArray(uidBytes) && uidBytes.length === 6) {
+              capturedPreservedUid = [...uidBytes];
+            }
           },
           onBackupReady: (filename, bytes) => {
             triggerBrowserDownload(bytes, filename);
@@ -664,7 +677,6 @@ export class RadioFlasher extends Component {
         this.progress = null;
       } else {
         this.markActiveStepsPausedOnFailure();
-        const priorMem = this.attemptMemory;
         const mainTxReady = mainTxCompletedThisRun || (!this.forceFlashMainTx && priorMem.mainTxReady);
         const { phase, rawMessage } = classifyRadioFlashError(err, { mainTxReady });
         this.attemptMemory = {
@@ -673,6 +685,7 @@ export class RadioFlasher extends Component {
           samePhaseFailures: priorMem.lastPhase === phase ? priorMem.samePhaseFailures + 1 : 1,
           lastPhase: phase,
           mainTxReady,
+          preservedUidBytes: capturedPreservedUid,
           lastFailedAtMs: Date.now(),
         };
         this.lastDiagnostics = runDiag;
@@ -708,7 +721,13 @@ export class RadioFlasher extends Component {
     try {
       const base = await fetchRadioBackpackBin(this.radioId);
       const otaApp = extractBackpackOtaAppImage(base, spec.chip);
-      const image = appendBackpackConfigTail(otaApp, {});
+      const preservedUid =
+        this.attemptMemory.radioId === this.radioId &&
+        Array.isArray(this.attemptMemory.preservedUidBytes) &&
+        this.attemptMemory.preservedUidBytes.length === 6
+          ? this.attemptMemory.preservedUidBytes
+          : undefined;
+      const image = appendBackpackConfigTail(otaApp, { uidBytes: preservedUid });
       const dlName = spec.chip === "esp32c3" ? "slaprf-radio-link-backpack-c3-ota.bin" : spec.imageName;
       triggerBrowserDownload(image, dlName);
       this.progress = { stage: "done", percent: 100, detail: `Downloaded ${dlName}.` };

@@ -232,6 +232,9 @@ for radio_id, (vendor, group, key) in mapping.items():
     hardware = json.load(open(layout_path, "r", encoding="utf-8"))
     if "overlay" in cfg and isinstance(cfg["overlay"], dict):
         hardware.update(cfg["overlay"])
+    # Pin TX Backpack bootloader passthrough to rock-solid 115200 baud across all radios
+    # (runtime SlapRF Link / ELRS communication still uses debug_backpack_baud = 460800).
+    hardware["passthrough_baud"] = 115200
     entry = {
         "firmware": fw_name,
         "slug": slug_by_fw[fw_name],

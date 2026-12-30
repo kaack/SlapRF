@@ -17,6 +17,7 @@ import {
   classifyRadioFlashError,
   clearRadioFlashAttemptMemory,
   computeWeightedStepOverallPercent,
+  createStage2RxCapture,
   enterEdgeTxBackpackPassthrough,
   enterEdgeTxMainTxBootloader,
   extractBackpackOtaAppImage,
@@ -24,6 +25,8 @@ import {
   filterEdgeTXLuaBundleForScreen,
   filterSupportedBackpackRadios,
   findEsp32UnifiedFirmwareEnd,
+  flashRadioOneShotWithEsptool,
+  formatStage2RxSample,
   formatUsbPortVidPid,
   getRadioFlashStepDefs,
   getSupportedBackpackRadio,
@@ -520,6 +523,35 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
           { marker: "SLAPRF_CRSF_0XCE_V1", releases: { "3": "3.6.4", "4": "4.1.1" } }
         )
       ).toBe(false);
+      // Automatic upgrade when existing V1 Main TX flash still has legacy 460800 passthrough_baud instead of 115200
+      expect(
+        shouldSkipMainTxFlash(
+          {
+            hasBridgeMarker: true,
+            bridgeMarker: "SLAPRF_CRSF_0XCE_V1",
+            bridgeRevision: 1,
+            major: "3",
+            version: "3.6.4",
+          },
+          { forceFlashMainTx: false },
+          { marker: "SLAPRF_CRSF_0XCE_V1", releases: { "3": "3.6.4", "4": "4.1.0" } },
+          { installedPassthroughBaud: 460800, expectedPassthroughBaud: 115200 }
+        )
+      ).toBe(false);
+      expect(
+        shouldSkipMainTxFlash(
+          {
+            hasBridgeMarker: true,
+            bridgeMarker: "SLAPRF_CRSF_0XCE_V1",
+            bridgeRevision: 1,
+            major: "3",
+            version: "3.6.4",
+          },
+          { forceFlashMainTx: false },
+          { marker: "SLAPRF_CRSF_0XCE_V1", releases: { "3": "3.6.4", "4": "4.1.0" } },
+          { installedPassthroughBaud: 115200, expectedPassthroughBaud: 115200 }
+        )
+      ).toBe(true);
       widget.destroy();
     } finally {
       host.remove();
@@ -566,7 +598,7 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
     const okMock = createMockPort([
       "> set: pulses 0\r\n> set: rfmod 0 power off\r\n> set: rfmod 0 power on\r\n> set: bootcmd set\r\n> set: bootcmd reset\r\n> ",
     ]);
-    const okRes = await enterEdgeTxBackpackPassthrough(okMock.port, 460800, async () => {});
+    const okRes = await enterEdgeTxBackpackPassthrough(okMock.port, undefined, async () => {});
     expect(okRes.cliResponded).toBe(true);
     expect(okMock.isClosed()).toBe(true);
     expect(okMock.signals[0]).toEqual({ dataTerminalReady: true, requestToSend: false });
@@ -579,11 +611,11 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
       "set rfmod 0 power on\n",
       "set rfmod 0 bootpin 1\n",
       "set rfmod 0 bootpin 0\n",
-      "serialpassthrough rfmod 0 460800\n",
+      "serialpassthrough rfmod 0 115200\n",
     ]);
 
     const silentMock = createMockPort([]);
-    const silentRes = await enterEdgeTxBackpackPassthrough(silentMock.port, 460800, async () => {}, true);
+    const silentRes = await enterEdgeTxBackpackPassthrough(silentMock.port, 115200, async () => {}, true);
     expect(silentRes.cliResponded).toBe(false);
     // When stopIfSilent=true (EdgeTX 2.8–2.10 still in passthrough), must halt after initial "\n" probe without blasting CLI ASCII into ESP32 UART
     expect(silentMock.writes).toEqual(["\n"]);
@@ -679,7 +711,8 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
       [0x60008098, 0xc007ed14],
     ]);
 
-    // triggerInPassthroughBackpackBootloader sends a single SBLP frame at 400000 baud (never poisoning ESP8285 autobaud), then switches to 460800
+    // Default triggerInPassthroughBackpackBootloader stays at 115200 baud continuously (zero baud changes):
+    // waits >=1.2s, sends 64x 0x55 autobaud preamble, waits 310ms, sends SBLP, and drains on the same 115200 port.
     const sblpBauds: number[] = [];
     const sblpChunks: Uint8Array[] = [];
     await triggerInPassthroughBackpackBootloader(
@@ -698,9 +731,11 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
       },
       async () => {}
     );
-    expect(sblpBauds).toEqual([400000, 460800]);
-    expect(sblpChunks.length).toBe(1);
-    expect(Array.from(sblpChunks[0])).toEqual(Array.from(SLAPRF_SBLP_CRSF_FRAME));
+    expect(sblpBauds).toEqual([115200]);
+    expect(sblpChunks.length).toBe(2);
+    expect(sblpChunks[0].length).toBe(64);
+    expect(sblpChunks[0][0]).toBe(0x55);
+    expect(Array.from(sblpChunks[1])).toEqual(Array.from(SLAPRF_SBLP_CRSF_FRAME));
     expect(SLAPRF_SBLP_CRSF_FRAME[9]).toBe(0xad);
 
     // Regression (TX16S MkII EdgeTX 2.8–2.10): ESP32 115200-baud ROM boot banner forwarded through
@@ -735,15 +770,18 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
         },
       }),
     };
-    const stage2Probe = await enterEdgeTxBackpackPassthrough(romBannerPort, 460800, async () => {}, true);
+    const stage2Probe = await enterEdgeTxBackpackPassthrough(romBannerPort, 115200, async () => {}, true);
     expect(stage2Probe.cliResponded).toBe(false);
     expect(romBannerWrites).toEqual(["\n"]);
 
-    // force115200Autobaud trains ESP32 UART_AUTOBAUD_REG(0) with >=64 bytes of 0x55 (>300 edges),
-    // waits >=250ms for CRSFHandset::UARTwdt(), sends SBLP, and switches to 460800.
+    // 115200 autobaud waits >=1100ms (4+ CRSFHandset::UARTwdt() ticks), trains ESP32 UART_AUTOBAUD_REG(0)
+    // with >=64 bytes of 0x55 (>300 edges), waits 310ms, sends SBLP, drains on the same 115200 port,
+    // and captures sanitized Stage 2 RX sample bytes for diagnostics.
     const autoBauds: number[] = [];
     const autoChunks: Uint8Array[] = [];
     const autoWaits: number[] = [];
+    const rxCap = createStage2RxCapture();
+    let rxDelivered = false;
     await triggerInPassthroughBackpackBootloader(
       {
         async open(opts) {
@@ -751,7 +789,14 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
         },
         async close() {},
         async setSignals() {},
-        readable: null,
+        readable: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (!rxDelivered) {
+              rxDelivered = true;
+              controller.enqueue(new Uint8Array([0x00, 0x72, 0x6c, 0x00]));
+            }
+          },
+        }),
         writable: new WritableStream<Uint8Array>({
           write(chunk) {
             autoChunks.push(new Uint8Array(chunk));
@@ -761,14 +806,17 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
       async (ms) => {
         autoWaits.push(ms);
       },
-      true
+      true,
+      rxCap
     );
-    expect(autoBauds).toEqual([115200, 460800]);
+    expect(autoBauds).toEqual([115200]);
     expect(autoChunks.length).toBe(2);
     expect(autoChunks[0].length).toBe(64);
     expect(autoChunks[0][0]).toBe(0x55);
     expect(Array.from(autoChunks[1])).toEqual(Array.from(SLAPRF_SBLP_CRSF_FRAME));
+    expect(autoWaits[0]).toBeGreaterThanOrEqual(1000);
     expect(autoWaits.some((ms) => ms >= 300)).toBe(true);
+    expect(formatStage2RxSample(rxCap)).toBe('4 B [00 72 6c 00] ".rl."');
   });
 
   it("auto-detects ELRS 3.x vs 4.x, bridge marker, active OTA slot, and wrong-radio hardware mismatches", () => {
@@ -1375,6 +1423,168 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
       widget.destroy();
     } finally {
       host.remove();
+    }
+  });
+
+  it("skips Stage 1 115200 passthrough on retry when Main TX is already ready (EdgeTX 2.10 Jumper T15 #10 regression) while preserving UID", async () => {
+    const hadOwnSerial = Object.prototype.hasOwnProperty.call(navigator, "serial");
+    const ownSerialDesc = Object.getOwnPropertyDescriptor(navigator, "serial");
+    const origFetch = window.fetch;
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    const openedBauds: number[] = [];
+    const cliCommands: string[] = [];
+    let openCount = 0;
+    let currentReadable: ReadableStream<Uint8Array> | null = null;
+    let currentWritable: WritableStream<Uint8Array> | null = null;
+
+    const mockPort = {
+      getInfo: () => ({ usbVendorId: 0x0483, usbProductId: 0x5740 }),
+      async open(opts: { baudRate: number }) {
+        openCount++;
+        openedBauds.push(opts.baudRate);
+        const isFirstOpen = openCount === 1;
+        let sent = false;
+        currentReadable = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (isFirstOpen && !sent) {
+              sent = true;
+              controller.enqueue(
+                enc.encode(
+                  "> set: pulses 0\r\n> set: rfmod 0 power off\r\n> set: rfmod 0 power on\r\n> set: bootcmd set\r\n> set: bootcmd reset\r\n> "
+                )
+              );
+            } else {
+              controller.close();
+            }
+          },
+        });
+        currentWritable = new WritableStream<Uint8Array>({
+          write(chunk) {
+            // Only record ASCII EdgeTX CLI lines before SLIP 0xC0 sync packets start
+            if (chunk.length > 0 && chunk[0] !== 0xc0) {
+              cliCommands.push(dec.decode(chunk));
+            }
+          },
+        });
+      },
+      async close() {
+        currentReadable = null;
+        currentWritable = null;
+      },
+      async setSignals() {},
+      get readable() {
+        return currentReadable;
+      },
+      get writable() {
+        return currentWritable;
+      },
+    };
+
+    Object.defineProperty(navigator, "serial", {
+      configurable: true,
+      value: {
+        async requestPort() {
+          return mockPort;
+        },
+      },
+    });
+    window.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("slaprf-elrs-tx-targets.json")) {
+        return new Response(
+          JSON.stringify({
+            schemaVersion: 1,
+            marker: "SLAPRF_CRSF_0XCE_V1",
+            releases: { "3": "3.6.4", "4": "4.1.0" },
+            radios: {
+              jumper_t15: {
+                firmware: "Unified_ESP32_2400_TX",
+                slug: "esp32-2400",
+                platform: "esp32",
+                productName: "Jumper AION T-15 2.4GHz TX",
+                luaName: "T-15 2G4 TX",
+                minVersion: "3.3.0",
+                layout: { serial_rx: 3, serial_tx: 1, passthrough_baud: 115200, use_backpack: true },
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      const fakeBp = new Uint8Array(4096);
+      fakeBp[0] = 0xe9;
+      return new Response(fakeBp, { status: 200 });
+    }) as typeof window.fetch;
+
+    const origSetTimeout = window.setTimeout;
+    // Fast-forward timers during test so ESPLoader sync retries complete immediately
+    window.setTimeout = ((fn: TimerHandler) => {
+      if (typeof fn === "function") {
+        Promise.resolve().then(() => (fn as () => void)());
+      }
+      return 1;
+    }) as typeof window.setTimeout;
+
+    try {
+      const diag: Record<string, unknown> = {};
+      let readyCallbackUid: readonly number[] | null | undefined;
+      let syncErr = "";
+      try {
+        await flashRadioOneShotWithEsptool(
+          {
+            radioId: "jumper_t15",
+            skipMainTxStage: true,
+            preservedUidBytes: [0x44, 0xf3, 0x81, 0xe2, 0x9b, 0x0d],
+            diagnostics: diag,
+            onMainTxReady: (_action, uid) => {
+              readyCallbackUid = uid;
+            },
+          },
+          () => {}
+        );
+      } catch (e) {
+        syncErr = e instanceof Error ? e.message : String(e);
+      }
+
+      // Stage 1 (Main TX ROM bootloader) was completely skipped: EdgeTX CLI received ONLY the direct
+      // Stage 2 bootpin passthrough sequence (`power off -> power on -> bootpin 1 -> bootpin 0`) at 115200 baud!
+      expect(openedBauds.every((b) => b === 115200)).toBe(true);
+      expect(cliCommands).toEqual([
+        "\n",
+        "set pulses 0\n",
+        "set rfmod 0 power off\n",
+        "set rfmod 0 power on\n",
+        "set rfmod 0 bootpin 1\n",
+        "set rfmod 0 bootpin 0\n",
+        "serialpassthrough rfmod 0 115200\n",
+      ]);
+      expect(diag.stage1SkippedBecauseReady).toBe(true);
+      expect(diag.stage2TransitionMethod).toBe("edgetx_cli_direct");
+      expect(diag.stage2CliRespondedAfterBreak).toBe(true);
+      expect(readyCallbackUid).toEqual([0x44, 0xf3, 0x81, 0xe2, 0x9b, 0x0d]);
+      expect(syncErr).toContain("TX Backpack bootloader did not sync cleanly at 115200 baud");
+
+      const bugUrl = buildRadioFlashBugReportUrl({
+        radio: getSupportedBackpackRadio("jumper_t15"),
+        diagnostics: { ...(diag as Record<string, never>), stage2RxSample: '4 B [00 72 6c 00] ".rl."' },
+        memory: { consecutiveFailures: 2, samePhaseFailures: 2, mainTxReady: true },
+        phase: "backpack_sync",
+        rawError: syncErr,
+      });
+      const bugBody = new URL(bugUrl).searchParams.get("body") ?? "";
+      expect(bugBody).toContain("stage1_skipped_main_ready: yes");
+      expect(bugBody).toContain("transition_method: edgetx_cli_direct");
+      expect(bugBody).toContain("rx_sample:");
+    } finally {
+      window.setTimeout = origSetTimeout;
+      window.fetch = origFetch;
+      if (hadOwnSerial && ownSerialDesc) {
+        Object.defineProperty(navigator, "serial", ownSerialDesc);
+      } else {
+        delete (navigator as unknown as { serial?: unknown }).serial;
+      }
     }
   });
 });

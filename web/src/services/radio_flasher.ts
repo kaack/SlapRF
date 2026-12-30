@@ -3,7 +3,7 @@
  *   1. TX Backpack (`ESP8285` or `ESP32-C3`): selects the right firmware image based on the chosen
  *      EdgeTX radio model, optionally appends the 512-byte ExpressLRS UnifiedConfiguration JSON tail
  *      (UID derived from binding phrase), and flashes over EdgeTX USB Serial (VCP) passthrough
- *      (`serialpassthrough rfmod 0 460800`) using vendored `esptool-js`.
+ *      (`serialpassthrough rfmod 0 115200`) using vendored `esptool-js`.
  *   2. EdgeTX Lua App (`SlapRF.lua` + `SlapRF/*.lua`): fetches `slaprf-edgetx-lua.json`, writes
  *      directly to the radio SD card via the File System Access API (`showDirectoryPicker`) while
  *      removing stale `.luac` and macOS `._*` files, or builds a zero-dependency `.zip` download.
@@ -19,6 +19,8 @@ export const RADIO_BACKPACK_ESP32C3_IMAGE_NAME = "slaprf-radio-link-backpack-c3.
 export const ELRS_TX_TARGETS_NAME = "slaprf-elrs-tx-targets.json";
 export const ELRS_BRIDGE_MARKER_ASCII = "SLAPRF_CRSF_0XCE_V1";
 export const EDGETX_LUA_BUNDLE_NAME = "slaprf-edgetx-lua.json";
+export const SAFE_PASSTHROUGH_BAUD = 115200;
+export const DEFAULT_ELRS_BACKPACK_BAUD = 460800;
 
 export type RadioBackpackChip = "esp8285" | "esp32c3";
 export type ElrsTxSlug = "esp32-2400" | "esp32-lr1121" | "esp32s3-2400";
@@ -300,12 +302,22 @@ export interface RadioFlashDiagnostics {
   hadBridgeMarkerBefore?: boolean | null;
   detectedBridgeMarker?: string | null;
   detectedBridgeRevision?: number | null;
+  installedPassthroughBaud?: number | null;
+  targetPassthroughBaud?: number | null;
   preservedOptionsSource?: PreservedElrsOptions["source"] | null;
   hasExplicitUid?: boolean | null;
   mainTxAction?: "not_reached" | "skipped" | "flashing" | "flashed";
   flashedElrsRelease?: string | null;
+  stage1SkippedBecauseReady?: boolean;
   stage2CliRespondedAfterBreak?: boolean | null;
-  stage2TransitionMethod?: "not_reached" | "edgetx_cli_bootpin" | "crsf_sblp_400k" | "crsf_sblp_115200_fallback";
+  stage2TransitionMethod?:
+    | "not_reached"
+    | "edgetx_cli_direct"
+    | "edgetx_cli_bootpin"
+    | "crsf_sblp_115200"
+    | "crsf_sblp_400k"
+    | "crsf_sblp_115200_fallback";
+  stage2RxSample?: string | null;
   detectedBackpackChip?: string | null;
   lastProgressPercent?: number | null;
   lastProgressDetail?: string | null;
@@ -332,10 +344,20 @@ export interface BackpackFlashConfig {
   fallbackElrsMajor?: ElrsMajorTrack;
   forceFlashMainTx?: boolean;
   downloadMainTxBackup?: boolean;
+  /**
+   * When true (set automatically on retry after Stage 1 succeeded on an earlier attempt and neither
+   * `forceFlashMainTx` nor `downloadMainTxBackup` is requested), skips Stage 1 (`115200` ROM bootloader
+   * passthrough) completely so EdgeTX 2.8–2.10 radios start Stage 2 from a clean EdgeTX CLI prompt
+   * (`set rfmod 0 power off/on -> bootpin 1/0 -> serialpassthrough rfmod 0 460800`) instead of getting
+   * re-trapped inside `while (usbPlugged())` passthrough.
+   */
+  skipMainTxStage?: boolean;
+  /** Preserved 6-byte ExpressLRS UID captured during Stage 1 on a prior attempt when `skipMainTxStage` is used. */
+  preservedUidBytes?: readonly number[] | null;
   diagnostics?: RadioFlashDiagnostics;
   onBackupReady?: (filename: string, bytes: Uint8Array) => void;
   onPortSelected?: (rawPort: WebSerialPort) => void;
-  onMainTxReady?: (action: "skipped" | "flashed") => void;
+  onMainTxReady?: (action: "skipped" | "flashed", preservedUidBytes?: readonly number[] | null) => void;
 }
 
 export interface ElrsTxRadioTarget {
@@ -874,9 +896,18 @@ export function inspectInstalledElrsSignature(appHeadBytes: Uint8Array): Install
 export function shouldSkipMainTxFlash(
   sig: Pick<InstalledElrsSignature, "hasBridgeMarker" | "bridgeMarker" | "bridgeRevision" | "major" | "version">,
   cfg?: Pick<BackpackFlashConfig, "forceFlashMainTx">,
-  catalog?: { marker?: string | null; releases?: Partial<Record<"3" | "4", string>> | null }
+  catalog?: { marker?: string | null; releases?: Partial<Record<"3" | "4", string>> | null },
+  layoutOpts?: { installedPassthroughBaud?: number | null; expectedPassthroughBaud?: number | null }
 ): boolean {
   if (!sig.hasBridgeMarker || cfg?.forceFlashMainTx) {
+    return false;
+  }
+  if (
+    layoutOpts &&
+    typeof layoutOpts.expectedPassthroughBaud === "number" &&
+    layoutOpts.expectedPassthroughBaud > 0 &&
+    layoutOpts.installedPassthroughBaud !== layoutOpts.expectedPassthroughBaud
+  ) {
     return false;
   }
   const expectedMarker = (catalog?.marker || ELRS_BRIDGE_MARKER_ASCII).trim().toUpperCase();
@@ -966,6 +997,31 @@ function parseNullTerminatedJson(slice: Uint8Array): Record<string, unknown> | n
   } catch {
     return null;
   }
+}
+
+/**
+ * Inspects the installed `UnifiedConfiguration` hardware `layout` JSON slot (`fwEnd + 656`, 2048 B)
+ * to determine which baud rate `devBackpack.cpp` `startPassthrough()` is currently configured to use:
+ * `PASSTHROUGH_BAUD` (`layout.passthrough_baud`) if set, else `BACKPACK_LOGGING_BAUD`
+ * (`layout.debug_backpack_baud`, defaulting to `460800`).
+ */
+export function extractInstalledPassthroughBaud(unifiedTailBytes: Uint8Array | null | undefined): number | null {
+  if (!unifiedTailBytes || unifiedTailBytes.length < 656 + 4) {
+    return null;
+  }
+  const layoutDoc = parseNullTerminatedJson(
+    unifiedTailBytes.subarray(656, Math.min(unifiedTailBytes.length, 656 + 2048))
+  );
+  if (!layoutDoc) {
+    return null;
+  }
+  if (typeof layoutDoc.passthrough_baud === "number" && layoutDoc.passthrough_baud > 0) {
+    return layoutDoc.passthrough_baud;
+  }
+  if (typeof layoutDoc.debug_backpack_baud === "number" && layoutDoc.debug_backpack_baud > 0) {
+    return layoutDoc.debug_backpack_baud;
+  }
+  return DEFAULT_ELRS_BACKPACK_BAUD;
 }
 
 function scanSpiffsOptionsJson(
@@ -1177,10 +1233,14 @@ export function buildUnifiedElrsTxWriteFlashOptions(
   const bootStart = target.platform.startsWith("esp32-") ? 0x0000 : 0x1000;
   const bootloader = trimTrailingFF16(mergedBundleBin.subarray(bootStart, 0x8000));
   const partitions = trimTrailingFF16(mergedBundleBin.subarray(0x8000, 0x9000));
-  const bootApp0 = trimTrailingFF16(mergedBundleBin.subarray(0xe000, 0x10000));
+  // Never trim `0xe000..0x10000` (`otadata` sectors 0 & 1): writing the full 8 KB range guarantees both
+  // 4 KB `otadata` sectors (`0xe000` and `0xf000`) are erased so radios previously booted from `ota_1`
+  // via Wi-Fi OTA always switch cleanly to the newly flashed `ota_0` (`0x10000`) slot.
+  const bootApp0 = mergedBundleBin.subarray(0xe000, 0x10000);
+  const hasBootApp0 = bootApp0.some((b) => b !== 0xff);
   const configuredApp = buildUnifiedElrsTxAppImage(mergedBundleBin.subarray(0x10000), target, definesObj);
 
-  if (bootloader.length === 0 || partitions.length === 0 || bootApp0.length === 0) {
+  if (bootloader.length === 0 || partitions.length === 0 || !hasBootApp0) {
     throw new Error("Unified ExpressLRS TX bundle is missing bootloader, partitions, or boot_app0 segments.");
   }
 
@@ -1311,34 +1371,59 @@ async function runEdgeTxCliSequence(
   let cliTranscript = "";
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let readDone: Promise<void> = Promise.resolve();
+  let stopReading = false;
   try {
-    // Assert DTR so STM32 USB CDC VCP enables the EdgeTX CLI TX path, and pulse USB Break
-    // to cleanly exit any active/stale serialpassthrough session back to the EdgeTX `> ` CLI prompt.
+    // Assert DTR so STM32 USB CDC VCP enables the EdgeTX CLI TX path, and pulse USB Break BEFORE
+    // locking `port.readable` so Chromium WebSerial never aborts the reader with a `BreakError`.
     if (typeof port.setSignals === "function") {
       await port.setSignals({ dataTerminalReady: true, requestToSend: false }).catch(() => {});
       await port.setSignals({ break: true }).catch(() => {});
-      await wait(50);
+      await wait(80);
       await port.setSignals({ break: false }).catch(() => {});
-      await wait(120);
+      await wait(stopIfSilentAfterFirstStep ? 600 : 250);
     }
 
     if (port.readable) {
       const dec = new TextDecoder();
-      reader = port.readable.getReader();
       readDone = (async () => {
-        try {
-          while (reader) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            if (value && value.length > 0) {
-              cliTranscript += dec.decode(value, { stream: true });
-              if (cliTranscript.length > 2048) {
-                cliTranscript = cliTranscript.slice(-2048);
+        while (!stopReading && port.readable) {
+          try {
+            reader = port.readable.getReader();
+          } catch {
+            break;
+          }
+          try {
+            while (!stopReading && reader) {
+              const { value, done } = await reader.read();
+              if (done) {
+                stopReading = true;
+                break;
+              }
+              if (value && value.length > 0) {
+                cliTranscript += dec.decode(value, { stream: true });
+                if (cliTranscript.length > 2048) {
+                  cliTranscript = cliTranscript.slice(-2048);
+                }
               }
             }
+          } catch (err) {
+            const name = err instanceof Error ? err.name : "";
+            const recoverable =
+              name === "BreakError" ||
+              name === "FramingError" ||
+              name === "ParityError" ||
+              name === "BufferOverrunError";
+            if (!recoverable) {
+              break;
+            }
+          } finally {
+            try {
+              reader?.releaseLock();
+            } catch {
+              // Ignore if already released.
+            }
+            reader = null;
           }
-        } catch {
-          // Expected when reader.cancel() stops the CLI capture loop.
         }
       })();
     }
@@ -1351,21 +1436,45 @@ async function runEdgeTxCliSequence(
       const enc = new TextEncoder();
       for (let i = 0; i < steps.length; i++) {
         const step = steps[i];
+        const prevTranscriptLen = cliTranscript.length;
         await writer.write(enc.encode(step.cmd));
+        if (stopIfSilentAfterFirstStep && i === 0) {
+          // Give EdgeTX 2.11+ up to 2.5s after the 600ms post-Break settle (>3.1s total budget) to echo `> `,
+          // advancing immediately as soon as `> ` arrives; on EdgeTX 2.8–2.10 (locked in passthrough), this
+          // 3.1s window also gives the freshly reset Main ExpressLRS TX plenty of time to finish booting.
+          const probeBudgetMs = Math.max(step.waitMs, 2500);
+          let elapsed = 0;
+          while (elapsed < probeBudgetMs && !hasEdgeTxCliResponse(cliTranscript)) {
+            const sliceMs = Math.min(50, probeBudgetMs - elapsed);
+            await wait(sliceMs);
+            elapsed += sliceMs;
+          }
+          if (!hasEdgeTxCliResponse(cliTranscript)) {
+            // EdgeTX 2.8–2.10 stays inside `while (usbPlugged())` passthrough after USB Break
+            // (and may forward booting ESP32 ROM banner bytes / framing noise rather than `> `).
+            // Stop immediately so we do not blast ASCII CLI text into the booting ESP32 UART.
+            break;
+          }
+          continue;
+        }
+        // For `set ...` commands when CLI is active, wait up to 1.5s for EdgeTX `cliTask` to echo
+        // `set:` / `>` before starting the hardware settle timer (`step.waitMs`).
+        if (step.cmd.startsWith("set ") && hasEdgeTxCliResponse(cliTranscript)) {
+          let ackWait = 0;
+          while (ackWait < 1500 && !hasEdgeTxCliResponse(cliTranscript.slice(prevTranscriptLen))) {
+            await wait(40);
+            ackWait += 40;
+          }
+        }
         if (step.waitMs > 0) {
           await wait(step.waitMs);
-        }
-        if (stopIfSilentAfterFirstStep && i === 0 && !hasEdgeTxCliResponse(cliTranscript)) {
-          // EdgeTX 2.8–2.10 stays inside `while (cdcConnected)` passthrough after USB Break
-          // (and may forward booting ESP32 ROM banner bytes / framing noise rather than `> `).
-          // Stop immediately so we do not blast ASCII CLI text into the booting ESP32 UART.
-          break;
         }
       }
     } finally {
       writer.releaseLock();
     }
   } finally {
+    stopReading = true;
     if (reader) {
       await reader.cancel().catch(() => {});
       try {
@@ -1373,8 +1482,8 @@ async function runEdgeTxCliSequence(
       } catch {
         // Ignore if already released.
       }
-      await readDone.catch(() => {});
     }
+    await readDone.catch(() => {});
     await port.close().catch(() => {});
   }
   await wait(150);
@@ -1411,13 +1520,13 @@ export async function enterEdgeTxMainTxBootloader(
     port,
     baudRate,
     [
-      { cmd: "\n", waitMs: 120 },
-      { cmd: "set pulses 0\n", waitMs: 150 },
-      { cmd: "set rfmod 0 power off\n", waitMs: 500 },
-      { cmd: "set rfmod 0 bootpin 1\n", waitMs: 150 },
-      { cmd: "set rfmod 0 power on\n", waitMs: 250 },
-      { cmd: "set rfmod 0 bootpin 0\n", waitMs: 150 },
-      { cmd: `serialpassthrough rfmod 0 ${baudRate}\n`, waitMs: 250 },
+      { cmd: "\n", waitMs: 250 },
+      { cmd: "set pulses 0\n", waitMs: 300 },
+      { cmd: "set rfmod 0 power off\n", waitMs: 1000 },
+      { cmd: "set rfmod 0 bootpin 1\n", waitMs: 250 },
+      { cmd: "set rfmod 0 power on\n", waitMs: 600 },
+      { cmd: "set rfmod 0 bootpin 0\n", waitMs: 250 },
+      { cmd: `serialpassthrough rfmod 0 ${baudRate}\n`, waitMs: 450 },
     ],
     wait
   );
@@ -1432,7 +1541,7 @@ export async function enterEdgeTxMainTxBootloader(
  */
 export async function enterEdgeTxBackpackPassthrough(
   port: WebSerialPort,
-  baudRate = 460800,
+  baudRate = SAFE_PASSTHROUGH_BAUD,
   wait: (ms: number) => Promise<void> = sleep,
   stopIfSilent = false
 ): Promise<EdgeTxPassthroughResult> {
@@ -1440,13 +1549,13 @@ export async function enterEdgeTxBackpackPassthrough(
     port,
     baudRate,
     [
-      { cmd: "\n", waitMs: 140 },
-      { cmd: "set pulses 0\n", waitMs: 150 },
-      { cmd: "set rfmod 0 power off\n", waitMs: 500 },
-      { cmd: "set rfmod 0 power on\n", waitMs: 3000 },
-      { cmd: "set rfmod 0 bootpin 1\n", waitMs: 250 },
-      { cmd: "set rfmod 0 bootpin 0\n", waitMs: 250 },
-      { cmd: `serialpassthrough rfmod 0 ${baudRate}\n`, waitMs: 300 },
+      { cmd: "\n", waitMs: 300 },
+      { cmd: "set pulses 0\n", waitMs: 300 },
+      { cmd: "set rfmod 0 power off\n", waitMs: 1000 },
+      { cmd: "set rfmod 0 power on\n", waitMs: 4000 },
+      { cmd: "set rfmod 0 bootpin 1\n", waitMs: 400 },
+      { cmd: "set rfmod 0 bootpin 0\n", waitMs: 300 },
+      { cmd: `serialpassthrough rfmod 0 ${baudRate}\n`, waitMs: 650 },
     ],
     wait,
     stopIfSilent
@@ -1480,7 +1589,54 @@ export async function rebootEsp32FromStub(
   }
 }
 
-async function drainPortWhileWaiting(port: WebSerialPort, durationMs: number, wait: (ms: number) => Promise<void>): Promise<void> {
+const MAX_STAGE2_RX_CAPTURE_BYTES = 256;
+
+export interface Stage2RxCapture {
+  totalBytes: number;
+  head: Uint8Array;
+}
+
+export function createStage2RxCapture(): Stage2RxCapture {
+  return { totalBytes: 0, head: new Uint8Array(0) };
+}
+
+function appendStage2RxCapture(capture: Stage2RxCapture | undefined, chunk: Uint8Array): void {
+  if (!capture || chunk.length === 0) return;
+  capture.totalBytes += chunk.length;
+  if (capture.head.length >= MAX_STAGE2_RX_CAPTURE_BYTES) return;
+  const take = Math.min(chunk.length, MAX_STAGE2_RX_CAPTURE_BYTES - capture.head.length);
+  const next = new Uint8Array(capture.head.length + take);
+  next.set(capture.head, 0);
+  next.set(chunk.subarray(0, take), capture.head.length);
+  capture.head = next;
+}
+
+/**
+ * Formats a compact, non-sensitive hex + printable ASCII preview of bytes received during Stage 2
+ * passthrough drain (ESP32/ESP8285 ROM boot banners, `0x00` UART transitions, or silence).
+ */
+export function formatStage2RxSample(capture: Stage2RxCapture | null | undefined, maxPreviewBytes = 32): string {
+  if (!capture || capture.totalBytes <= 0 || capture.head.length === 0) {
+    return "0 B";
+  }
+  const slice = capture.head.subarray(0, Math.min(maxPreviewBytes, capture.head.length));
+  const hexParts: string[] = [];
+  let ascii = "";
+  for (let i = 0; i < slice.length; i++) {
+    const b = slice[i];
+    hexParts.push(b.toString(16).padStart(2, "0"));
+    ascii += b >= 0x20 && b <= 0x7e && b !== 0x22 && b !== 0x5c ? String.fromCharCode(b) : ".";
+  }
+  const ellipsis = capture.totalBytes > slice.length ? "…" : "";
+  return `${capture.totalBytes} B [${hexParts.join(" ")}${ellipsis}] "${ascii}${ellipsis}"`;
+}
+
+async function drainPortWhileWaiting(
+  port: WebSerialPort,
+  durationMs: number,
+  wait: (ms: number) => Promise<void>,
+  rxCapture?: Stage2RxCapture
+): Promise<void> {
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let pumpDone: Promise<void> = Promise.resolve();
   if (port.readable) {
@@ -1488,8 +1644,11 @@ async function drainPortWhileWaiting(port: WebSerialPort, durationMs: number, wa
     pumpDone = (async () => {
       try {
         while (reader) {
-          const { done } = await reader.read();
+          const { value, done } = await reader.read();
           if (done) break;
+          if (value && value.length > 0) {
+            appendStage2RxCapture(rxCapture, value);
+          }
         }
       } catch {
         // Expected on reader.cancel()
@@ -1513,49 +1672,78 @@ async function drainPortWhileWaiting(port: WebSerialPort, durationMs: number, wa
 
 /**
  * On EdgeTX 2.8–2.10 radios where `serialpassthrough` stays active until USB unplug (`while (usbPlugged())`),
- * sends the CRC-verified CRSF `0x2D` `"SBLP"` trigger at `400000` baud (ExpressLRS `CRSFHandset::Begin`
- * startup baud) to our newly booted CRSF-bridged Main ExpressLRS TX, instructing `devBackpack.cpp`
- * to toggle `GPIO_PIN_BACKPACK_BOOT` + `GPIO_PIN_BACKPACK_EN` and enter `460800` TX Backpack passthrough,
- * then switches EdgeTX passthrough to `460800` and drains any `0x00` UART line-transition / `74880`-baud
- * ESP8285 ROM boot banner bytes before `esptool-js` starts SLIP framing.
+ * trains `CRSFHandset::UARTwdt()` autobaud at `115200` baud and sends the CRC-verified CRSF `0x2D` `"SBLP"`
+ * trigger to our newly booted CRSF-bridged Main ExpressLRS TX, instructing `devBackpack.cpp` to toggle
+ * `GPIO_PIN_BACKPACK_BOOT` + `GPIO_PIN_BACKPACK_EN` and enter `passthroughBaud` (`115200`) TX Backpack
+ * passthrough with zero mid-passthrough UART baud-rate transitions, draining any `74880`-baud ESP8285 ROM
+ * boot banner bytes before `esptool-js` starts SLIP framing.
  */
 export async function triggerInPassthroughBackpackBootloader(
   port: WebSerialPort,
   wait: (ms: number) => Promise<void> = sleep,
-  force115200Autobaud = false
+  force115200Autobaud = true,
+  rxCapture?: Stage2RxCapture,
+  passthroughBaud = SAFE_PASSTHROUGH_BAUD
 ): Promise<void> {
-  // Give the hardware-reset Main ExpressLRS TX ~2.1s to finish setup() and open CRSFHandset at 400k baud
-  // (or 600ms on a 115200 autobaud retry so CRSFHandset::autobaud() returns cleanly to INIT uninverted).
-  await wait(force115200Autobaud ? 600 : 2100);
+  if (passthroughBaud === 115200) {
+    // Keep EdgeTX `USART1`, Main ESP32 `CRSFHandset`/`startPassthrough()`, and ESP8285/ESP32-C3 ROM
+    // bootloader at 115200 baud continuously from start to finish (zero mid-passthrough baud changes!).
+    // Wait >=1.25s (5 x 250ms `CRSFHandset::UARTwdt()` ticks) so the freshly booted (or retried) Main TX
+    // is cleanly in `INIT` state before sending the 64-byte `0x55` hardware autobaud preamble.
+    await wait(1250);
+    await port.open({ baudRate: 115200, bufferSize: 16384 });
+    try {
+      if (typeof port.setSignals === "function") {
+        await port.setSignals({ dataTerminalReady: true, requestToSend: false }).catch(() => {});
+      }
+      await wait(120);
+      const writer = port.writable?.getWriter();
+      if (writer) {
+        try {
+          // 64 bytes of 0x55 (>300 signal edges) trains ESP32 `UART_AUTOBAUD_REG(0)`.
+          // CRITICAL (`CRSFHandset.cpp`): `UARTwdt()` ticks every 250ms — Tick 1 (0..250ms) sets `state = MEASURED`
+          // (`115200` uninverted), while Tick 2 (+250ms later = 500ms) flips `UARTinverted = !UARTinverted`!
+          // Waiting 310ms lands squarely after Tick 1 and well before Tick 2.
+          const preamble = new Uint8Array(64).fill(0x55);
+          await writer.write(preamble);
+          await wait(310);
+          await writer.write(SLAPRF_SBLP_CRSF_FRAME);
+        } finally {
+          writer.releaseLock();
+        }
+      }
+      // Stay on the exact same open 115200 session while `startPassthrough()` completes its 252ms
+      // `BACKPACK_EN` reset + `uplink` flush and drain the 74880-baud ESP8285 ROM boot banner.
+      await drainPortWhileWaiting(port, 850, wait, rxCapture);
+    } finally {
+      await port.close().catch(() => {});
+    }
+    return;
+  }
+
+  // Legacy / custom non-115200 passthroughBaud path:
+  await wait(force115200Autobaud ? 1250 : 2200);
   const trySendAtBaud = async (baudRate: number, withAutobaudPreamble: boolean) => {
     await port.open({ baudRate, bufferSize: 16384 });
     try {
       if (typeof port.setSignals === "function") {
         await port.setSignals({ dataTerminalReady: true, requestToSend: false }).catch(() => {});
       }
-      // Give EdgeTX's foreground `while (cdcConnected)` loop 60ms to apply `drv->setBaudrate(ctx, baudRate)`
-      // before the USB bulk-OUT ISR (`spInternalModuleTx`) transmits the first byte of SBLP onto rfmod 0.
-      await wait(60);
+      await wait(120);
       const writer = port.writable?.getWriter();
       if (writer) {
         try {
           if (withAutobaudPreamble) {
-            // 64 bytes of 0x55 (>300 signal edges) trains ESP32 `UART_AUTOBAUD_REG(0)`, and 320ms wait
-            // ensures `CRSFHandset::UARTwdt()` (250ms period) calls `Port.updateBaudRate(115200)`.
             const preamble = new Uint8Array(64).fill(0x55);
             await writer.write(preamble);
-            await wait(320);
+            await wait(310);
           }
-          // Send a single 10-byte SBLP frame with zero trailing bytes: Frame 1 triggers startPassthrough()
-          // within ~2 ms (opening UART0 @ 460800 before the 250 ms ESP8285 EN reset), so any second frame
-          // sent later at 400000/115200 baud would sit in UART0 RX and mis-train ESP8285 ROM autobaud.
           await writer.write(SLAPRF_SBLP_CRSF_FRAME);
         } finally {
           writer.releaseLock();
         }
       }
-      // Drain incoming 0x00 UART reconfig glitches & 74880-baud ESP8285 boot banner while startPassthrough() runs
-      await drainPortWhileWaiting(port, 500, wait);
+      await wait(45);
     } finally {
       await port.close().catch(() => {});
     }
@@ -1567,15 +1755,13 @@ export async function triggerInPassthroughBackpackBootloader(
     try {
       await trySendAtBaud(400000, false);
     } catch {
-      // Fallback if a host USB serial driver rejects non-standard 400000 baud: autobaud CRSFHandset to 115200
       await trySendAtBaud(115200, true);
     }
   }
 
-  // Switch EdgeTX passthrough to 460800 baud and flush any remaining 0x00 framing noise before SLIP sync
-  await port.open({ baudRate: 460800, bufferSize: 16384 });
+  await port.open({ baudRate: passthroughBaud, bufferSize: 16384 });
   try {
-    await drainPortWhileWaiting(port, 250, wait);
+    await drainPortWhileWaiting(port, 750, wait, rxCapture);
   } finally {
     await port.close().catch(() => {});
   }
@@ -2055,10 +2241,15 @@ export async function flashRadioOneShotWithEsptool(
   if (!elrsTarget) {
     throw new Error(`No ExpressLRS Unified TX layout registered for ${radioSpec.name}.`);
   }
+  const passthroughBaud =
+    typeof elrsTarget.layout?.passthrough_baud === "number" && (elrsTarget.layout.passthrough_baud as number) > 0
+      ? (elrsTarget.layout.passthrough_baud as number)
+      : SAFE_PASSTHROUGH_BAUD;
   if (diag) {
     diag.expectedElrsSlug = elrsTarget.slug;
     diag.expectedElrsPlatform = elrsTarget.platform;
     diag.expectedElrsProduct = elrsTarget.productName;
+    diag.targetPassthroughBaud = passthroughBaud;
     diag.mainTxAction = diag.mainTxAction ?? "not_reached";
     diag.stage2TransitionMethod = diag.stage2TransitionMethod ?? "not_reached";
   }
@@ -2088,29 +2279,66 @@ export async function flashRadioOneShotWithEsptool(
         writeLine() {},
       },
     });
+    // Match official ExpressLRS web-flasher (`method === 'etx'`): cap RAM-stub upload and flash write
+    // SLIP blocks at 2 KB (`0x0800`) instead of `esptool-js` defaults (`6 KB` / `16 KB`) so USB bulk-OUT
+    // bursts never overflow EdgeTX's STM32 VCP -> internal module UART passthrough ring buffer.
+    const passthroughLoader = loader as unknown as { ESP_RAM_BLOCK: number; FLASH_WRITE_SIZE: number };
+    passthroughLoader.ESP_RAM_BLOCK = 0x0800;
+    passthroughLoader.FLASH_WRITE_SIZE = 0x0800;
     return { transport, loader };
   };
 
-  // ---- Stage 1: Inspect Main ExpressLRS TX @ 115200 ROM Baud & Preserve Existing Binding Phrase / Settings ----
-  emitStep(
-    "inspect",
-    24,
-    "connecting",
-    `Entering ${radioSpec.name} Main ExpressLRS TX bootloader (115200 baud)…`,
-    { creepMax: 52 }
+  const skipStage1 = Boolean(
+    cfg.skipMainTxStage && !cfg.forceFlashMainTx && !(cfg.downloadMainTxBackup && cfg.onBackupReady)
   );
-  const mainPassthrough = await enterEdgeTxMainTxBootloader(port, 115200);
-  if (diag) {
-    diag.stage1CliResponded = mainPassthrough.cliResponded;
-    diag.stage1CliSummary = summarizeCliTranscript(mainPassthrough.cliTranscript) || null;
-  }
 
   let mainTxAction: "skipped" | "flashed" = "skipped";
   let detectedElrsVersion: string | null = null;
   let flashedElrsVersion: string | null = null;
   let preserved: PreservedElrsOptions;
 
-  {
+  if (skipStage1) {
+    // Main ExpressLRS TX was already verified/updated on the previous attempt: do NOT enter Stage 1
+    // `serialpassthrough rfmod 0 115200` (which traps EdgeTX 2.8–2.10 inside `while (usbPlugged())`),
+    // so Stage 2 can drive EdgeTX's native CLI `bootpin` passthrough straight at 460800 baud.
+    const cachedUid = isValidUidArray(cfg.preservedUidBytes) ? [...cfg.preservedUidBytes] : null;
+    preserved = extractPreservedElrsOptions({
+      efuseMacBytes: cachedUid,
+      overrideBindingPhrase: cfg.bindingPhrase,
+    });
+    if (cachedUid && !cfg.bindingPhrase) {
+      preserved.effectiveUidBytes = cachedUid;
+      preserved.uidHex = formatUidHex12(cachedUid);
+    }
+    if (diag) {
+      diag.stage1SkippedBecauseReady = true;
+      diag.mainTxAction = "skipped";
+    }
+    emitStep("inspect", 100, "connecting", "Main ExpressLRS TX verified on previous attempt.");
+    emitStep(
+      "main_tx",
+      100,
+      "connecting",
+      "Main ExpressLRS TX already updated, jumping directly to TX Backpack…",
+      { badge: "Up to date" }
+    );
+    cfg.onMainTxReady?.("skipped", preserved.effectiveUidBytes);
+  } else {
+    // ---- Stage 1: Inspect Main ExpressLRS TX @ 115200 ROM Baud & Preserve Existing Binding Phrase / Settings ----
+    emitStep(
+      "inspect",
+      24,
+      "connecting",
+      `Entering ${radioSpec.name} Main ExpressLRS TX bootloader (115200 baud)…`,
+      { creepMax: 52 }
+    );
+    const mainPassthrough = await enterEdgeTxMainTxBootloader(port, 115200);
+    if (diag) {
+      diag.stage1SkippedBecauseReady = false;
+      diag.stage1CliResponded = mainPassthrough.cliResponded;
+      diag.stage1CliSummary = summarizeCliTranscript(mainPassthrough.cliTranscript) || null;
+    }
+
     // Sync and perform all `readFlash` inspections at 115200 baud so EdgeTX 2.10 USB CDC passthrough
     // never overflows its STM32 UART RX buffer on 4 KB ESP32->Host bursts; upgrade to 460800 for writeFlash.
     const { transport: mainTransport, loader: mainLoader } = createSilentLoader(115200, 115200);
@@ -2207,6 +2435,10 @@ export async function flashRadioOneShotWithEsptool(
       if (fwEnd !== null && fwEnd + 2704 <= partLayout.activeAppSize) {
         unifiedTailBytes = await mainLoader.readFlash(partLayout.activeAppAddr + fwEnd, 2704);
       }
+      const installedPassthroughBaud = extractInstalledPassthroughBaud(unifiedTailBytes);
+      if (diag) {
+        diag.installedPassthroughBaud = installedPassthroughBaud;
+      }
 
       // Read first 64 KB of SPIFFS / LittleFS partition to capture any Web-UI `/options.json` binding phrase override
       emitStep("inspect", 95, "reading", "Checking SPIFFS Web-UI settings & eFuse MAC…", { creepMax: 99 });
@@ -2244,9 +2476,6 @@ export async function flashRadioOneShotWithEsptool(
         `Detected ${sig.version ? `ExpressLRS ${sig.version}` : "ExpressLRS"} on ${mainChipName}.`
       );
 
-      let currentMainBaud = 115200;
-      let fastBaudRejected = false;
-
       if (cfg.downloadMainTxBackup && cfg.onBackupReady) {
         const backupLen =
           fwEnd !== null ? Math.min(partLayout.activeAppSize, fwEnd + 4096) : Math.min(partLayout.activeAppSize, 0x1a0000);
@@ -2258,34 +2487,36 @@ export async function flashRadioOneShotWithEsptool(
           `Backing up current ExpressLRS TX firmware (0 / ${kbBk} KB)…`,
           { creepMax: 5 }
         );
+        // Stay at 115200 baud end-to-end so EdgeTX passthrough never executes a mid-session UART baud switch.
         const backupRes = await readFlashFastWithFallback(
           mainLoader as unknown as StubFlashReadLoaderLike,
           partLayout.activeAppAddr,
           backupLen,
           {
-            initialBaud: currentMainBaud,
-            fastBaud: 460800,
-            fallbackBaud: 115200,
-            onProgress: (readSoFar, total, baud) => {
+            initialBaud: SAFE_PASSTHROUGH_BAUD,
+            fastBaud: SAFE_PASSTHROUGH_BAUD,
+            fallbackBaud: SAFE_PASSTHROUGH_BAUD,
+            onProgress: (readSoFar, total) => {
               const frac = total > 0 ? Math.min(1, readSoFar / total) : 0;
-              const speedTag =
-                baud === 230400 ? " · 230k fallback" : baud < 230400 ? " · safe 115k fallback" : "";
               emitStep(
                 "backup",
                 2 + frac * 98,
                 "reading",
-                `Backing up current ExpressLRS TX firmware (${Math.round(readSoFar / 1024)} / ${kbBk} KB${speedTag})…`
+                `Backing up current ExpressLRS TX firmware (${Math.round(readSoFar / 1024)} / ${kbBk} KB)…`
               );
             },
           }
         );
-        currentMainBaud = backupRes.activeBaud;
-        fastBaudRejected = backupRes.baudSwitchRejected;
         const verSlug = sig.version ? `-${sig.version}` : "";
         cfg.onBackupReady(`${cfg.radioId}-elrs-tx${verSlug}-backup.bin`, backupRes.bytes);
       }
 
-      if (shouldSkipMainTxFlash(sig, cfg, targetsCatalog)) {
+      if (
+        shouldSkipMainTxFlash(sig, cfg, targetsCatalog, {
+          installedPassthroughBaud,
+          expectedPassthroughBaud: passthroughBaud,
+        })
+      ) {
         mainTxAction = "skipped";
         if (diag) {
           diag.mainTxAction = "skipped";
@@ -2311,13 +2542,16 @@ export async function flashRadioOneShotWithEsptool(
         }
 
         const detectedLabel = sig.version ? `ExpressLRS ${sig.version}` : `ExpressLRS ${chosenMajor}.x`;
+        const isPassthroughBaudUpgrade =
+          sig.hasBridgeMarker && !cfg.forceFlashMainTx && installedPassthroughBaud !== passthroughBaud;
         const isSubversionUpgrade =
           sig.hasBridgeMarker &&
           !cfg.forceFlashMainTx &&
-          ((sig.bridgeRevision !== null &&
-            sig.bridgeRevision !== undefined &&
-            expectedRev !== null &&
-            sig.bridgeRevision < expectedRev) ||
+          (isPassthroughBaudUpgrade ||
+            (sig.bridgeRevision !== null &&
+              sig.bridgeRevision !== undefined &&
+              expectedRev !== null &&
+              sig.bridgeRevision < expectedRev) ||
             (Boolean(sig.version) && sig.version !== targetRelease));
         const bridgeUpgradeNote =
           isSubversionUpgrade && sig.bridgeRevision && expectedRev && sig.bridgeRevision < expectedRev
@@ -2368,18 +2602,7 @@ export async function flashRadioOneShotWithEsptool(
           `Preparing Main ExpressLRS TX flash sectors for ${targetRelease} (preserving NVS & binding phrase)…`,
           { creepMax: 26 }
         );
-        // Upgrade stub + EdgeTX passthrough UART to 460800 baud for fast Host->ESP32 compressed writeFlash
-        // (unless we're already at 460800 from fast backup, or 460800 sync was rejected on this host).
-        if (currentMainBaud !== 460800 && !fastBaudRejected) {
-          const upgraded = await trySwitchStubBaud(
-            mainLoader as unknown as StubFlashReadLoaderLike,
-            460800,
-            currentMainBaud
-          );
-          if (upgraded) {
-            currentMainBaud = 460800;
-          }
-        }
+        // Keep the RAM stub and EdgeTX passthrough locked at 115200 baud for reliable flow-controlled writes.
         await mainLoader.writeFlash(txFlashOpts);
         if (diag) {
           diag.mainTxAction = "flashed";
@@ -2396,32 +2619,67 @@ export async function flashRadioOneShotWithEsptool(
         },
         expectsS3
       );
-      cfg.onMainTxReady?.(mainTxAction);
+      cfg.onMainTxReady?.(mainTxAction, preserved.effectiveUidBytes);
     } finally {
       await mainTransport.disconnect().catch(() => {});
       await port.close().catch(() => {});
     }
+
+    // Keep the progress bar moving smoothly while USB CDC & the rebooting Main TX settle between stages
+    emitStep(
+      "backpack",
+      2,
+      "connecting",
+      `Settling ${radioSpec.name} internal RF module for TX Backpack passthrough…`,
+      { creepMax: 10 }
+    );
+    await sleep(1000);
   }
 
-  await sleep(150);
-
-  // ---- Stage 2: Transition to TX Backpack Bootloader (EdgeTX 2.11+ CLI or EdgeTX 2.8–2.10 SBLP) ----
+  // ---- Stage 2: Transition to TX Backpack Bootloader (EdgeTX CLI direct/break or EdgeTX 2.8–2.10 SBLP) ----
   emitStep(
     "backpack",
-    5,
+    10,
     "connecting",
-    `Booting Main ExpressLRS TX & entering ${radioSpec.chipLabel} TX Backpack bootloader…`,
-    { creepMax: 22 }
+    `Booting Main ExpressLRS TX & entering ${radioSpec.chipLabel} TX Backpack bootloader (${passthroughBaud} baud)…`,
+    { creepMax: 23 }
   );
-  const bpPassthrough = await enterEdgeTxBackpackPassthrough(port, 460800, sleep, true);
+  const stage2RxCapture = createStage2RxCapture();
+  const bpPassthrough = await enterEdgeTxBackpackPassthrough(port, passthroughBaud, sleep, true);
   if (diag) {
     diag.stage2CliRespondedAfterBreak = bpPassthrough.cliResponded;
-    diag.stage2TransitionMethod = bpPassthrough.cliResponded ? "edgetx_cli_bootpin" : "crsf_sblp_400k";
+    diag.stage2TransitionMethod = bpPassthrough.cliResponded
+      ? skipStage1
+        ? "edgetx_cli_direct"
+        : "edgetx_cli_bootpin"
+      : passthroughBaud === 115200
+        ? "crsf_sblp_115200"
+        : "crsf_sblp_400k";
+    if (skipStage1) {
+      diag.stage1CliResponded = bpPassthrough.cliResponded;
+      diag.stage1CliSummary = summarizeCliTranscript(bpPassthrough.cliTranscript) || diag.stage1CliSummary || null;
+    }
   }
   if (!bpPassthrough.cliResponded) {
     // EdgeTX 2.8–2.10 remained inside `serialpassthrough` after USB Break — trigger TX Backpack
     // bootloader directly through our newly booted CRSF-bridged Main ExpressLRS TX via `"SBLP"`.
-    await triggerInPassthroughBackpackBootloader(port);
+    emitStep(
+      "backpack",
+      16,
+      "connecting",
+      `Triggering ${radioSpec.chipLabel} TX Backpack bootloader via Main ExpressLRS TX (${passthroughBaud} baud)…`,
+      { creepMax: 23 }
+    );
+    await triggerInPassthroughBackpackBootloader(
+      port,
+      sleep,
+      passthroughBaud === 115200,
+      stage2RxCapture,
+      passthroughBaud
+    );
+    if (diag) {
+      diag.stage2RxSample = formatStage2RxSample(stage2RxCapture);
+    }
   }
 
   const backpackImage = appendBackpackConfigTail(baseBackpackBin, {
@@ -2429,13 +2687,13 @@ export async function flashRadioOneShotWithEsptool(
     uidBytes: preserved.effectiveUidBytes ?? undefined,
   });
 
-  let { transport: bpTransport, loader: bpLoader } = createSilentLoader(460800, 460800);
+  let { transport: bpTransport, loader: bpLoader } = createSilentLoader(passthroughBaud, passthroughBaud);
   try {
     emitStep(
       "backpack",
       24,
       "connecting",
-      `Syncing with ${radioSpec.chipLabel} TX Backpack bootloader…`,
+      `Syncing with ${radioSpec.chipLabel} TX Backpack bootloader (${passthroughBaud} baud)…`,
       { creepMax: 38 }
     );
     let bpChipName: string;
@@ -2451,16 +2709,19 @@ export async function flashRadioOneShotWithEsptool(
       if (!isTransientNoise) {
         throw firstSyncErr;
       }
-      // Drain any late 0x00 UART transition byte at 460800 and retry once with a clean SLIP buffer
+      // Drain any late 0x00 UART transition byte at passthroughBaud and retry once with a clean SLIP buffer
       await bpTransport.disconnect().catch(() => {});
       await port.close().catch(() => {});
-      await port.open({ baudRate: 460800, bufferSize: 16384 });
+      await port.open({ baudRate: passthroughBaud, bufferSize: 16384 });
       try {
-        await drainPortWhileWaiting(port, 250, sleep);
+        await drainPortWhileWaiting(port, 500, sleep, stage2RxCapture);
       } finally {
         await port.close().catch(() => {});
       }
-      ({ transport: bpTransport, loader: bpLoader } = createSilentLoader(460800, 460800));
+      if (diag && stage2RxCapture.totalBytes > 0) {
+        diag.stage2RxSample = formatStage2RxSample(stage2RxCapture);
+      }
+      ({ transport: bpTransport, loader: bpLoader } = createSilentLoader(passthroughBaud, passthroughBaud));
       try {
         bpChipName = await bpLoader.main("no_reset");
       } catch (secondSyncErr) {
@@ -2473,13 +2734,13 @@ export async function flashRadioOneShotWithEsptool(
         if (!canRetryVia115200Sblp) {
           if (secondMsg.toLowerCase().includes("failed to connect") || secondMsg.toLowerCase().includes("invalid head of packet")) {
             throw new Error(
-              `EdgeTX passthrough started, but the ${radioSpec.chipLabel} TX Backpack bootloader did not sync cleanly at 460800 baud (${secondMsg}). Unplug USB, reboot the radio, and click Flash again (Main TX is already updated!), or use 'Download .bin' over Wi-Fi (http://10.0.0.1).`
+              `EdgeTX passthrough started, but the ${radioSpec.chipLabel} TX Backpack bootloader did not sync cleanly at ${passthroughBaud} baud (${secondMsg}). Unplug USB, reboot the radio, and click Flash again (Main TX is already updated!), or use 'Download .bin' over Wi-Fi (http://10.0.0.1).`
             );
           }
           throw secondSyncErr;
         }
-        // Host USB CDC driver may have ignored non-standard 400000 baud without throwing:
-        // train CRSFHandset autobaud to standard 115200 baud, re-send SBLP, and sync @ 460800.
+        // Main TX may still have been finishing first-boot SPIFFS setup when the first SBLP frame arrived:
+        // wait >=1.25s for CRSFHandset::UARTwdt() to return cleanly to INIT, re-train 115200 autobaud + SBLP, and sync.
         await bpTransport.disconnect().catch(() => {});
         await port.close().catch(() => {});
         if (diag) {
@@ -2492,15 +2753,28 @@ export async function flashRadioOneShotWithEsptool(
           `Retrying ${radioSpec.chipLabel} TX Backpack bootloader entry via 115200 CRSF autobaud…`,
           { creepMax: 40 }
         );
-        await triggerInPassthroughBackpackBootloader(port, sleep, true);
-        ({ transport: bpTransport, loader: bpLoader } = createSilentLoader(460800, 460800));
+        await triggerInPassthroughBackpackBootloader(port, sleep, true, stage2RxCapture, passthroughBaud);
+        if (diag) {
+          diag.stage2RxSample = formatStage2RxSample(stage2RxCapture);
+        }
+        ({ transport: bpTransport, loader: bpLoader } = createSilentLoader(passthroughBaud, passthroughBaud));
         try {
           bpChipName = await bpLoader.main("no_reset");
         } catch (syncErr) {
           const baseMsg = syncErr instanceof Error ? syncErr.message : String(syncErr);
+          if (
+            skipStage1 &&
+            !bpPassthrough.cliResponded &&
+            diag?.usbDisconnectedSinceFailure === true &&
+            stage2RxCapture.totalBytes === 0
+          ) {
+            throw new Error(
+              `EdgeTX CLI did not respond on this USB serial port. Make sure the cable is plugged into the radio's USB-C data port, USB mode is 'USB Serial (VCP)' (not Storage/Joystick), and SYS → Hardware → USB-VCP is set to CLI. Unplug & replug USB before retrying.`
+            );
+          }
           if (baseMsg.toLowerCase().includes("failed to connect") || baseMsg.toLowerCase().includes("invalid head of packet")) {
             throw new Error(
-              `EdgeTX passthrough started, but the ${radioSpec.chipLabel} TX Backpack bootloader did not sync cleanly at 460800 baud (${baseMsg}). Unplug USB, reboot the radio, and click Flash again (Main TX is already updated!), or use 'Download .bin' over Wi-Fi (http://10.0.0.1).`
+              `EdgeTX passthrough started, but the ${radioSpec.chipLabel} TX Backpack bootloader did not sync cleanly at ${passthroughBaud} baud (${baseMsg}). Unplug USB, reboot the radio, and click Flash again (Main TX is already updated!), or use 'Download .bin' over Wi-Fi (http://10.0.0.1).`
             );
           }
           throw syncErr;
@@ -2596,6 +2870,8 @@ export interface RadioFlashAttemptMemory {
   samePhaseFailures: number;
   lastPhase: RadioFlashFailurePhase | null;
   mainTxReady: boolean;
+  /** In-memory-only 6-byte ExpressLRS UID preserved from Stage 1 (never persisted to sessionStorage). */
+  preservedUidBytes?: number[] | null;
   lastFailedAtMs: number;
 }
 
@@ -3147,12 +3423,15 @@ export function buildRadioFlashBugReportUrl(opts: {
     `  elrs_version: ${val(d.detectedElrsVersion)} (major=${val(d.detectedElrsMajor)})`,
     `  elrs_target_marker: ${val(d.detectedElrsTarget)}`,
     `  had_slaprf_bridge_marker: ${val(d.hadBridgeMarkerBefore)}`,
+    `  passthrough_baud: installed=${val(d.installedPassthroughBaud)} -> target=${val(d.targetPassthroughBaud)}`,
     `  partitions: active_app=${val(d.activeAppAddrHex)}, spiffs=${val(d.spiffsAddrHex)}, fw_end=${val(d.firmwareEndHex)}`,
     `  preserved_options_source: ${val(d.preservedOptionsSource)} (has_custom_uid=${val(d.hasExplicitUid)})`,
     `  main_tx_action: ${val(d.mainTxAction)} (flashed_release=${val(d.flashedElrsRelease)})`,
     `stage2_backpack:`,
+    `  stage1_skipped_main_ready: ${val(d.stage1SkippedBecauseReady, "no")}`,
     `  cli_responded_after_usb_break: ${val(d.stage2CliRespondedAfterBreak)}`,
     `  transition_method: ${val(d.stage2TransitionMethod)}`,
+    `  rx_sample: ${JSON.stringify(val(d.stage2RxSample))}`,
     `  detected_backpack_chip: ${val(d.detectedBackpackChip)}`,
     `last_progress: ${val(d.lastProgressPercent, "0")}% (${JSON.stringify(val(d.lastProgressDetail))})`,
     `host:`,
