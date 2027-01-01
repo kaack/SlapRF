@@ -25,12 +25,18 @@ local function doneWifi()
   else nextPg = { page = "mb_boot", opts = { skipSplash = true, step = 2 } } end
 end
 
-local function openMore()
+local function openMore(sel)
   local su, rp, sv = w[1], w[2], w[7]
   local ro = { startup = su, retPage = rp, savedView = sv }
-  modal = { sel = 1, items = {
+  modal = { sel = (type(sel) == "number" and sel) or 1, items = {
     { lbl = "HIDDEN SSID", fn = function() nextPg = { page = "mb_kb", opts = { mode = "wifi_ssid", wifiRet = rp, retPage = "mb_wifi", retOpts = ro } } end },
-    { lbl = "SERVER IP", fn = function() nextPg = { page = "mb_kb", opts = { mode = "server_ip", init = S.bpSrvIp, retPage = "mb_wifi", retOpts = ro } } end },
+    { lbl = "SERVER IP", fn = function()
+      local man = (S.bpSrvIp or "") ~= ""
+      modal = { sel = 1, back = function() openMore(2) end, items = {
+        { lbl = "AUTO DISCOVER", on = not man, fn = function() S.bpSrvIp = ""; sendBp(0x08, 1, 0, "Auto LAN", "") end },
+        { lbl = "MANUAL IP", on = man, fn = function() nextPg = { page = "mb_kb", opts = { mode = "server_ip", init = S.bpSrvIp or "", retPage = "mb_wifi", retOpts = ro } } end },
+      } }
+    end },
     { lbl = "WEB PORTAL", fn = function() nextPg = { page = "mb_ap", opts = { retPage = "mb_wifi", retOpts = ro } } end },
   } }
 end
@@ -104,13 +110,19 @@ local function drawModalAndErr(LW, mc)
   if modal then
     if modal.title then M.drawModal(modal)
     else
-      local mx, my, mw, mh = 14, 15, LW - 30, 35
+      local n = #modal.items
+      local mh = 5 + n * 10
+      local mx, my, mw = 14, math.floor((64 - mh) / 2), LW - 30
       lcd.drawFilledRectangle(mx, my, mw, mh, ERASE or 0); lcd.drawRectangle(mx, my, mw, mh, SOLID)
       lcd.drawFilledRectangle(mx + mw, my + 2, 2, mh, FRC); lcd.drawFilledRectangle(mx + 2, my + mh, mw, 2, FRC)
-      for i = 1, #modal.items do
-        local ry, sel = my + 3 + (i - 1) * 10, (i == modal.sel)
+      for i = 1, n do
+        local it, ry, sel = modal.items[i], my + 3 + (i - 1) * 10, (i == modal.sel)
         if sel then lcd.drawFilledRectangle(mx + 2, ry, mw - 4, 9, FRC) end
-        lcd.drawText(mx + 6, ry + 1, modal.items[i].lbl, SMLSIZE + (sel and INVERS or 0))
+        lcd.drawText(mx + 6, ry + 1, it.lbl, SMLSIZE + (sel and INVERS or 0))
+        if it.on then
+          local x, y, lf = mx + mw - 10, ry + 4, sel and (ERASE or 0) or FRC
+          lcd.drawLine(x, y, x + 1, y + 1, SOLID, lf); lcd.drawLine(x + 2, y, x + 4, y - 2, SOLID, lf)
+        end
       end
     end
   end
@@ -193,7 +205,14 @@ end
 
 local function handleEvent(evk)
   if S.err then if evk == EVT_VIRTUAL_EXIT or evk == EVT_VIRTUAL_ENTER then S.err = nil; focusIdx = 1 end; return false end
-  if modal then modal = M.keyModal(modal, evk); return false end
+  if modal then
+    local prev = modal
+    local res = M.keyModal(modal, evk)
+    if modal == prev then
+      if evk == EVT_VIRTUAL_EXIT and prev.back then prev.back() else modal = res end
+    end
+    return false
+  end
   if evk == EVT_VIRTUAL_EXIT then
     if listAct then listRef = true; listAct = false; return false end
     if w[7] then w[7] = false; w[5] = 0; w[15] = {}; focusIdx = 1; return false end

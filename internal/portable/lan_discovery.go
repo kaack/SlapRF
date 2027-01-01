@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -63,6 +64,15 @@ func StartLANDiscoveryBeacon(ctx context.Context, boundAddr string, logger *log.
 
 	beaconCtx, cancel := context.WithCancel(ctx)
 	var cleanups []func()
+	discMode := strings.ToLower(strings.TrimSpace(os.Getenv("SLAPRF_DISCOVERY_MODE")))
+	enableUDP := discMode != "go-mdns-only"
+	enableUDPInbound := discMode != "push-only" && enableUDP
+	enableMDNS := discMode != "push-only"
+	forcePureGoMDNS := discMode == "go-mdns-only" || discMode == "force-go-mdns"
+	if discMode != "" && logger != nil {
+		logger.Printf("[Discovery] Diagnostic override SLAPRF_DISCOVERY_MODE=%q (udp=%v inbound=%v mdns=%v forceGoMDNS=%v)",
+			discMode, enableUDP, enableUDPInbound, enableMDNS, forcePureGoMDNS)
+	}
 
 	// Throttled logger helper so discovery probes are visible in logs without spamming.
 	var logMu sync.Mutex
@@ -84,77 +94,87 @@ func StartLANDiscoveryBeacon(ctx context.Context, boundAddr string, logger *log.
 	}
 
 	// 1. Lightweight UDP broadcast responder on 0.0.0.0:5489 ("SLAPRF?" -> "SLAPRF <port>\n")
-	if udpConn, udpErr := net.ListenPacket("udp4", fmt.Sprintf("0.0.0.0:%d", DefaultRadioDiscoveryUDPPort)); udpErr == nil {
-		cleanups = append(cleanups, func() { _ = udpConn.Close() })
-		if logger != nil {
-			logger.Printf("[Discovery] UDP :%d responder listening -> port %d", DefaultRadioDiscoveryUDPPort, port)
+	if enableUDP {
+		if udpConn, udpErr := net.ListenPacket("udp4", fmt.Sprintf("0.0.0.0:%d", DefaultRadioDiscoveryUDPPort)); udpErr == nil {
+			cleanups = append(cleanups, func() { _ = udpConn.Close() })
+			if logger != nil {
+				logger.Printf("[Discovery] UDP :%d responder listening -> port %d (inbound=%v)", DefaultRadioDiscoveryUDPPort, port, enableUDPInbound)
+			}
+			reply := []byte(fmt.Sprintf("SLAPRF %d\n", port))
+			// Outbound subnet-directed UDP beacon ("SLAPRF <port>\n" -> <subnetBcast>:5489 every 2s).
+			// Windows Defender Firewall allows outbound UDP by default even on Public networks where
+			// inbound broadcast probes ("SLAPRF?") are silently dropped.
+			go func() {
+				sendBeacon := func() {
+					if !allowProbe() {
+						return
+					}
+					for _, bcast := range listLANBroadcastAddrs(DefaultRadioDiscoveryUDPPort) {
+						_, _ = udpConn.WriteTo(reply, bcast)
+					}
+				}
+				sendBeacon()
+				ticker := time.NewTicker(2 * time.Second)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-beaconCtx.Done():
+						return
+					case <-ticker.C:
+						sendBeacon()
+					}
+				}
+			}()
+			go func() {
+				buf := make([]byte, 128)
+				for {
+					n, peer, rErr := udpConn.ReadFrom(buf)
+					if rErr != nil {
+						return
+					}
+					msg := strings.TrimSpace(string(buf[:n]))
+					if !strings.HasPrefix(msg, "SLAPRF?") {
+						continue
+					}
+					if !enableUDPInbound {
+						logThrottled("udp-push-only-"+peerKey(peer), 5*time.Second,
+							"[Discovery] [push-only] Ignored inbound UDP :%d probe from %s (testing outbound beacon)",
+							DefaultRadioDiscoveryUDPPort, peer.String())
+						continue
+					}
+					if !allowProbe() {
+						logThrottled("udp-disabled", 30*time.Second,
+							"[Discovery] Ignored UDP :%d probe from %s (EdgeTX Radio Link is disabled; enable Radio Link in SlapRF)",
+							DefaultRadioDiscoveryUDPPort, peer.String())
+						continue
+					}
+					if _, wErr := udpConn.WriteTo(reply, peer); wErr == nil {
+						logThrottled("udp-ok-"+peerKey(peer), 30*time.Second,
+							"[Discovery] Answered UDP :%d probe from %s -> SLAPRF %d",
+							DefaultRadioDiscoveryUDPPort, peer.String(), port)
+					}
+				}
+			}()
+		} else if logger != nil {
+			logger.Printf("[Discovery] UDP :%d responder unavailable: %v", DefaultRadioDiscoveryUDPPort, udpErr)
 		}
-		reply := []byte(fmt.Sprintf("SLAPRF %d\n", port))
-		// Outbound subnet-directed UDP beacon ("SLAPRF <port>\n" -> <subnetBcast>:5489 every 2s).
-		// Windows Defender Firewall allows outbound UDP by default even on Public networks where
-		// inbound broadcast probes ("SLAPRF?") are silently dropped.
-		go func() {
-			sendBeacon := func() {
-				if !allowProbe() {
-					return
-				}
-				for _, bcast := range listLANBroadcastAddrs(DefaultRadioDiscoveryUDPPort) {
-					_, _ = udpConn.WriteTo(reply, bcast)
-				}
-			}
-			sendBeacon()
-			ticker := time.NewTicker(2 * time.Second)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-beaconCtx.Done():
-					return
-				case <-ticker.C:
-					sendBeacon()
-				}
-			}
-		}()
-		go func() {
-			buf := make([]byte, 128)
-			for {
-				n, peer, rErr := udpConn.ReadFrom(buf)
-				if rErr != nil {
-					return
-				}
-				msg := strings.TrimSpace(string(buf[:n]))
-				if !strings.HasPrefix(msg, "SLAPRF?") {
-					continue
-				}
-				if !allowProbe() {
-					logThrottled("udp-disabled", 30*time.Second,
-						"[Discovery] Ignored UDP :%d probe from %s (EdgeTX Radio Link is disabled; enable Radio Link in SlapRF)",
-						DefaultRadioDiscoveryUDPPort, peer.String())
-					continue
-				}
-				if _, wErr := udpConn.WriteTo(reply, peer); wErr == nil {
-					logThrottled("udp-ok-"+peerKey(peer), 30*time.Second,
-						"[Discovery] Answered UDP :%d probe from %s -> SLAPRF %d",
-						DefaultRadioDiscoveryUDPPort, peer.String(), port)
-				}
-			}
-		}()
-	} else if logger != nil {
-		logger.Printf("[Discovery] UDP :%d responder unavailable: %v", DefaultRadioDiscoveryUDPPort, udpErr)
 	}
 
 	// 2. Native OS mDNS service registration (`_slaprf._tcp.local.`) on macOS / Linux (Avahi)
 	var mdnsCmd *exec.Cmd
 	var nativeTool string
-	switch runtime.GOOS {
-	case "darwin":
-		if bin, lookErr := exec.LookPath("dns-sd"); lookErr == nil {
-			mdnsCmd = exec.CommandContext(beaconCtx, bin, "-R", "SlapRF", "_slaprf._tcp", "local", strconv.Itoa(port))
-			nativeTool = "dns-sd"
-		}
-	case "linux":
-		if bin, lookErr := exec.LookPath("avahi-publish-service"); lookErr == nil {
-			mdnsCmd = exec.CommandContext(beaconCtx, bin, "SlapRF", "_slaprf._tcp", strconv.Itoa(port))
-			nativeTool = "avahi-publish-service"
+	if enableMDNS && !forcePureGoMDNS {
+		switch runtime.GOOS {
+		case "darwin":
+			if bin, lookErr := exec.LookPath("dns-sd"); lookErr == nil {
+				mdnsCmd = exec.CommandContext(beaconCtx, bin, "-R", "SlapRF", "_slaprf._tcp", "local", strconv.Itoa(port))
+				nativeTool = "dns-sd"
+			}
+		case "linux":
+			if bin, lookErr := exec.LookPath("avahi-publish-service"); lookErr == nil {
+				mdnsCmd = exec.CommandContext(beaconCtx, bin, "SlapRF", "_slaprf._tcp", strconv.Itoa(port))
+				nativeTool = "avahi-publish-service"
+			}
 		}
 	}
 	nativeStarted := false
@@ -174,7 +194,7 @@ func StartLANDiscoveryBeacon(ctx context.Context, boundAddr string, logger *log.
 	}
 
 	// 3. Pure-Go mDNS responder fallback (always active on Windows, Android, iOS, and Linux without Avahi)
-	if !nativeStarted {
+	if enableMDNS && !nativeStarted {
 		if stopGoMDNS := startPureGoMDNSResponder(beaconCtx, port, allowProbe, logger, logThrottled); stopGoMDNS != nil {
 			cleanups = append(cleanups, stopGoMDNS)
 		}

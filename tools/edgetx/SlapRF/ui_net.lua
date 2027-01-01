@@ -1104,6 +1104,7 @@ function M.drawWifiManager(ctx, now)
     closeQrOverlay(ctx)
   end
   if ctx.getKb().mode then
+    wm.srvIpOpen = false
     M.drawKeyboard(ctx, now)
     return
   end
@@ -1118,6 +1119,7 @@ function M.drawWifiManager(ctx, now)
     ctx.addNavBtn(8, 5, 34, 26, "", -1, C.SURF, C.TEXT2, C.BORDER, function()
       wm.open = false
       wm.moreOpen = false
+      wm.srvIpOpen = false
       wm.portalOpen = false
       wm.autoClose = false
       wm.joinPhase = 0
@@ -1148,6 +1150,7 @@ function M.drawWifiManager(ctx, now)
         wm.open = false
         wm.startup = false
         wm.moreOpen = false
+        wm.srvIpOpen = false
         wm.portalOpen = false
         wm.autoClose = false
         wm.joinPhase = 0
@@ -1373,6 +1376,7 @@ function M.drawWifiManager(ctx, now)
   end, "WIFI_TOGGLE_SAVED", true, 7)
   ctx.addBtn(324, btnY, 148, btnH, "MORE", C.SURF2, C.TEXT, C.BORD_HI, function()
     wm.moreOpen = true
+    wm.srvIpOpen = false
     wm.moreFocus = 1
     ctx.setFocus(1)
     ctx.triggerPoll()
@@ -1401,7 +1405,10 @@ function M.drawWifiManager(ctx, now)
     end, "WIFI_MANUAL", true, 7, C.SURF)
     ctx.addBtn(96, 110, 288, 44, "SlapRF Server IP", C.SURF2, C.TEXT, C.BORD_HI, function()
       wm.moreOpen = false
-      ctx.openKb("server_ip", bit32.btest(st.bpFlags or 0, 0x20) and (st.bpServerIp or "") or "")
+      wm.srvIpOpen = true
+      wm.srvIpFocus = 1
+      ctx.setFocus(1)
+      ctx.triggerPoll()
     end, "WIFI_SERVER_IP", true, 7, C.SURF)
     ctx.addBtn(96, 160, 288, 44, "Backpack Web Portal", C.SURF2, C.TEXT, C.BORD_HI, function()
       wm.moreOpen = false
@@ -1427,6 +1434,55 @@ function M.drawWifiManager(ctx, now)
         x = z[1], y = z[2], w = z[3], h = z[4],
         label = "CLOSE", target = "WIFI_MORE_BACKDROP",
         bypass = true, touchOnly = true, action = dismissMore,
+      }
+    end
+  elseif wm.srvIpOpen then
+    for i = #buttons, 1, -1 do buttons[i] = nil end
+    lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C.BG, 4)
+    local mx, my, mw, mh = 84, 74, 312, 118
+    ctx.drawBox(mx, my, mw, mh, C.SURF, C.BORD_HI, 8, C.BG)
+    local fNow = ctx.getFocus()
+    local sf = (fNow >= 1 and fNow <= 2) and fNow or (wm.srvIpFocus or 1)
+    if sf < 1 or sf > 2 then sf = 1 end
+    wm.srvIpFocus = sf
+    ctx.setFocus(sf)
+    local manHost = bit32.btest(st.bpFlags or 0, 0x20)
+    local function pickAuto()
+      wm.srvIpOpen = false
+      ctx.openKb("server_ip", "")
+      ctx.submitKb()
+    end
+    local function pickManual()
+      wm.srvIpOpen = false
+      ctx.openKb("server_ip", manHost and (st.bpServerIp or "") or "")
+    end
+    if not manHost then
+      ctx.addIconBtn(96, 86, 288, 44, "Auto Discover", "check", C.GOOD, C.GOOD_BG, C.TEXT, C.GOOD_BORD, pickAuto, "WIFI_SRV_AUTO", true, 7, C.SURF)
+    else
+      ctx.addBtn(96, 86, 288, 44, "Auto Discover", C.SURF2, C.TEXT, C.BORD_HI, pickAuto, "WIFI_SRV_AUTO", true, 7, C.SURF)
+    end
+    if manHost then
+      ctx.addIconBtn(96, 136, 288, 44, "Manual IP", "check", C.GOOD, C.GOOD_BG, C.TEXT, C.GOOD_BORD, pickManual, "WIFI_SRV_MANUAL", true, 7, C.SURF)
+    else
+      ctx.addBtn(96, 136, 288, 44, "Manual IP", C.SURF2, C.TEXT, C.BORD_HI, pickManual, "WIFI_SRV_MANUAL", true, 7, C.SURF)
+    end
+    local function dismissSrvIp()
+      wm.srvIpOpen = false
+      ctx.setFocus(0)
+      ctx.triggerPoll()
+    end
+    local bdZones = {
+      { 0, 0, LCD_W, my },
+      { 0, my + mh, LCD_W, LCD_H - (my + mh) },
+      { 0, my, mx, mh },
+      { mx + mw, my, LCD_W - (mx + mw), mh },
+    }
+    for i = 1, 4 do
+      local z = bdZones[i]
+      buttons[#buttons + 1] = {
+        x = z[1], y = z[2], w = z[3], h = z[4],
+        label = "CLOSE", target = "WIFI_SRVIP_BACKDROP",
+        bypass = true, touchOnly = true, action = dismissSrvIp,
       }
     end
   end
@@ -1476,6 +1532,23 @@ function M.handleWifiEvent(ctx, event, touch)
   if not wm or not wm.open or ctx.getKb().mode or (wm.joinPhase or 0) > 0 then return false end
   local netSt = ctx.getNet and ctx.getNet() or nil
   if netSt and netSt.bpWifiState == 2 then return false end
+  if wm.srvIpOpen then
+    if event == EVT_VIRTUAL_EXIT then
+      wm.srvIpOpen = false
+      wm.moreOpen = true
+      wm.moreFocus = 2
+      ctx.setFocus(2)
+      ctx.triggerPoll()
+      return true
+    elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
+      local nxt = M.cycleWheel(ctx.getButtons(), ctx.getFocus(), event, false)
+      wm.srvIpFocus = nxt
+      ctx.setFocus(nxt)
+      ctx.triggerPoll()
+      return true
+    end
+    return false
+  end
   if wm.moreOpen then
     if event == EVT_VIRTUAL_EXIT then
       wm.moreOpen = false
@@ -1560,6 +1633,7 @@ function M.drawDiscovery(ctx, now)
     if ctx.wifiMgr.qrOpen then closeQrOverlay(ctx) end
   end
   if ctx.getKb().mode then
+    wm.srvIpOpen = false
     M.drawKeyboard(ctx, now)
     return
   end
@@ -1722,6 +1796,7 @@ function M.drawApMode(ctx, now)
   if wm then
     wm.portalOpen = false
     wm.moreOpen = false
+    wm.srvIpOpen = false
     wm._qrWarm = nil
     if wm.qrOpen and wm.qrState ~= 2 then
       closeQrOverlay(ctx)
@@ -1765,6 +1840,7 @@ function M.drawApMode(ctx, now)
       wm._inApMode = false
       wm.portalOpen = false
       wm.moreOpen = false
+      wm.srvIpOpen = false
     end
     ctx.sendBpCmd(ctx.CMD_BP_STOP_AP or 0x0D, 0, 0, "Turning off backpack hotspot...")
   end, "AP_STOP", true, 8)

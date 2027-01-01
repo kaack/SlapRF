@@ -567,7 +567,8 @@ test("Color and Monochrome SET IP only pre-fills manual host (flag 0x20), clears
     return pkt
   end
 
-  -- 1) Color: auto-discovered IP (flag 0x20 clear) must NOT pre-fill server_ip keyboard
+  -- 1) Color: MORE -> SlapRF Server IP opens 2-option submenu (Auto Discover / Manual IP);
+  --    auto-discovered IP (flag 0x20 clear) must NOT pre-fill Manual IP keyboard
   local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
   boot.init({ splashAlreadyShown = true })
   rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(0, { 192, 168, 10, 115 }, "racetimer", 0x80, 0, { 192, 168, 10, 5 })
@@ -581,14 +582,31 @@ test("Color and Monochrome SET IP only pre-fills manual host (flag 0x20), clears
   local srvBtn = findHitbox(boot, "WIFI_SERVER_IP")
   assertTrue(srvBtn ~= nil, "Color WIFI_SERVER_IP present")
   nowTick = nowTick + 5
-  local autoKbDrawn = captureDrawText(function()
+  local srvMenuDrawn = captureDrawText(function()
     boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+  end)
+  assertContains(srvMenuDrawn, "Auto Discover", "Color Server IP submenu shows Auto Discover")
+  assertContains(srvMenuDrawn, "Manual IP", "Color Server IP submenu shows Manual IP")
+
+  -- RTN from Server IP submenu returns to MORE
+  nowTick = nowTick + 5
+  local backToMore = captureDrawText(function() boot.run(EVT_VIRTUAL_EXIT, nil) end)
+  assertContains(backToMore, "SlapRF Server IP", "RTN from Server IP submenu returns to MORE")
+  srvBtn = findHitbox(boot, "WIFI_SERVER_IP")
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+
+  local manBtn = findHitbox(boot, "WIFI_SRV_MANUAL")
+  assertTrue(manBtn ~= nil, "Color WIFI_SRV_MANUAL present")
+  nowTick = nowTick + 5
+  local autoKbDrawn = captureDrawText(function()
+    boot.run(EVT_TOUCH_TAP, { x = manBtn.x + 20, y = manBtn.y + 12 })
   end)
   assertNotContains(autoKbDrawn, "192.168.10.5", "Auto-discovered IP (no 0x20 flag) must not pre-fill Color SERVER IP keyboard")
   nowTick = nowTick + 5
   boot.run(EVT_VIRTUAL_EXIT, nil)
 
-  -- 2) Color: manual IP (flag 0x20 set) DOES pre-fill, and clearing via Auto LAN stays cleared even against a stale pre-ACK 0x10 frame
+  -- 2) Color: manual IP (flag 0x20 set) DOES pre-fill Manual IP, and 1-click Auto Discover clears without opening keyboard
   rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(0, { 192, 168, 10, 115 }, "racetimer", 0xA0, 0, { 192, 168, 10, 5 })
   nowTick = nowTick + 25
   boot.run(0, nil)
@@ -597,18 +615,30 @@ test("Color and Monochrome SET IP only pre-fills manual host (flag 0x20), clears
   boot.run(EVT_TOUCH_TAP, { x = moreBtn.x + 20, y = moreBtn.y + 12 })
   srvBtn = findHitbox(boot, "WIFI_SERVER_IP")
   nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+  manBtn = findHitbox(boot, "WIFI_SRV_MANUAL")
+  nowTick = nowTick + 5
   local manKbDrawn = captureDrawText(function()
-    boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+    boot.run(EVT_TOUCH_TAP, { x = manBtn.x + 20, y = manBtn.y + 12 })
   end)
   assertContains(manKbDrawn, "192.168.10.5", "Manual IP (0x20 flag set) pre-fills Color SERVER IP keyboard")
-
-  txLog = {}
-  local autoLanBtn = findHitbox(boot, "KB_AUTO_LAN")
-  assertTrue(autoLanBtn ~= nil, "Color KB_AUTO_LAN button present")
   nowTick = nowTick + 5
-  boot.run(EVT_TOUCH_TAP, { x = autoLanBtn.x + 20, y = autoLanBtn.y + 10 })
+  boot.run(EVT_VIRTUAL_EXIT, nil)
+
+  -- 1-click Auto Discover inside MORE -> SlapRF Server IP
+  txLog = {}
+  moreBtn = findHitbox(boot, "WIFI_MORE")
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = moreBtn.x + 20, y = moreBtn.y + 12 })
+  srvBtn = findHitbox(boot, "WIFI_SERVER_IP")
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+  local autoSrvBtn = findHitbox(boot, "WIFI_SRV_AUTO")
+  assertTrue(autoSrvBtn ~= nil, "Color WIFI_SRV_AUTO button present")
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = autoSrvBtn.x + 20, y = autoSrvBtn.y + 12 })
   local clrCmd = findTxCmd(0x08)
-  assertTrue(clrCmd ~= nil and clrCmd[7] == 1, "Auto LAN sends CMD_BP_SET_SERVER_IP (0x08, arg0=1)")
+  assertTrue(clrCmd ~= nil and clrCmd[7] == 1, "Auto Discover sends CMD_BP_SET_SERVER_IP (0x08, arg0=1)")
 
   -- Inject stale pre-ACK 0x10 packet still carrying 0xA0 + 192.168.10.5 (ackSeq=0 != clrCmd[5])
   rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(0, { 192, 168, 10, 115 }, "racetimer", 0xA0, 0, { 192, 168, 10, 5 })
@@ -619,12 +649,15 @@ test("Color and Monochrome SET IP only pre-fills manual host (flag 0x20), clears
   boot.run(EVT_TOUCH_TAP, { x = moreBtn.x + 20, y = moreBtn.y + 12 })
   srvBtn = findHitbox(boot, "WIFI_SERVER_IP")
   nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+  manBtn = findHitbox(boot, "WIFI_SRV_MANUAL")
+  nowTick = nowTick + 5
   local afterClrDrawn = captureDrawText(function()
-    boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+    boot.run(EVT_TOUCH_TAP, { x = manBtn.x + 20, y = manBtn.y + 12 })
   end)
   assertNotContains(afterClrDrawn, "192.168.10.5", "Cleared manual IP must not reappear before backpack ACK")
 
-  -- 3) Monochrome 128x64: SET IP clear retries on busy CRSF slot, waits for backpack ACK, and does not resurrect deleted IP
+  -- 3) Monochrome 128x64: MORE -> SERVER IP shows AUTO DISCOVER / MANUAL IP submenu, and mb_kb SET IP clear retries on busy CRSF slot
   withMono128(function()
     txLog = {}
     rxQueue = {}
@@ -632,10 +665,36 @@ test("Color and Monochrome SET IP only pre-fills manual host (flag 0x20), clears
     app.init({ skipSplash = true, splashDone = true })
     settleMono(app, 5) -- mb_wifi (startup)
 
-    -- Feed connected Wi-Fi list + manual IP 0x10 frame, then select the already-connected row 1 to enter mb_boot DISCOVERING
+    -- Feed connected Wi-Fi list + manual IP 0x10 frame
     rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(1, { 192, 168, 10, 115 }, "racetimer", 0xA0, 0, { 192, 168, 10, 5 })
     rxQueue[#rxQueue + 1] = makeBpWifiListFrame(1, { "racetimer" }, 1)
     settleMono(app, 4)
+
+    -- Open MORE -> SERVER IP -> verify AUTO DISCOVER & MANUAL IP options + RTN back to MORE + 1-click AUTO DISCOVER
+    for _ = 1, 3 do nowTick = nowTick + 5; app.run(EVT_VIRTUAL_NEXT) end -- focus MORE
+    nowTick = nowTick + 5; app.run(EVT_VIRTUAL_ENTER) -- open MORE
+    nowTick = nowTick + 5; app.run(EVT_VIRTUAL_NEXT)  -- focus SERVER IP
+    nowTick = nowTick + 5
+    local monoSrvMenu = captureDrawText(function() app.run(EVT_VIRTUAL_ENTER) end)
+    assertContains(monoSrvMenu, "AUTO DISCOVER", "Monochrome SERVER IP submenu shows AUTO DISCOVER")
+    assertContains(monoSrvMenu, "MANUAL IP", "Monochrome SERVER IP submenu shows MANUAL IP")
+
+    -- RTN from SERVER IP submenu returns to MORE
+    nowTick = nowTick + 5
+    local monoBackMore = captureDrawText(function() app.run(EVT_VIRTUAL_EXIT) end)
+    assertContains(monoBackMore, "SERVER IP", "Monochrome RTN from SERVER IP submenu returns to MORE")
+    nowTick = nowTick + 5; app.run(EVT_VIRTUAL_ENTER) -- re-enter SERVER IP submenu
+    txLog = {}
+    nowTick = nowTick + 5; app.run(EVT_VIRTUAL_ENTER) -- select AUTO DISCOVER
+    local monoAutoCmd = findTxCmd(0x08)
+    assertTrue(monoAutoCmd ~= nil and monoAutoCmd[7] == 1, "Monochrome 1-click AUTO DISCOVER sends 0x08, arg0=1")
+    rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(1, { 192, 168, 10, 115 }, "racetimer", 0x80, monoAutoCmd[5], { 0, 0, 0, 0 })
+    settleMono(app, 2)
+
+    -- Re-inject manual IP 0x10 frame, then select the already-connected row 1 (focus back to list container) to enter mb_boot DISCOVERING
+    rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(1, { 192, 168, 10, 115 }, "racetimer", 0xA0, 0, { 192, 168, 10, 5 })
+    settleMono(app, 2)
+    for _ = 1, 3 do nowTick = nowTick + 5; app.run(EVT_VIRTUAL_PREV) end -- focus list container (idx 1)
     app.run(EVT_VIRTUAL_ENTER) -- enter list container
     app.run(EVT_VIRTUAL_ENTER) -- pick connected row 1 -> doneWifi() -> mb_boot (S.hasConn == false -> DISCOVERING)
     local discDrawn = settleMono(app, 5)
