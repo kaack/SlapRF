@@ -90,6 +90,30 @@ func StartLANDiscoveryBeacon(ctx context.Context, boundAddr string, logger *log.
 			logger.Printf("[Discovery] UDP :%d responder listening -> port %d", DefaultRadioDiscoveryUDPPort, port)
 		}
 		reply := []byte(fmt.Sprintf("SLAPRF %d\n", port))
+		// Outbound subnet-directed UDP beacon ("SLAPRF <port>\n" -> <subnetBcast>:5489 every 2s).
+		// Windows Defender Firewall allows outbound UDP by default even on Public networks where
+		// inbound broadcast probes ("SLAPRF?") are silently dropped.
+		go func() {
+			sendBeacon := func() {
+				if !allowProbe() {
+					return
+				}
+				for _, bcast := range listLANBroadcastAddrs(DefaultRadioDiscoveryUDPPort) {
+					_, _ = udpConn.WriteTo(reply, bcast)
+				}
+			}
+			sendBeacon()
+			ticker := time.NewTicker(2 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-beaconCtx.Done():
+					return
+				case <-ticker.C:
+					sendBeacon()
+				}
+			}
+		}()
 		go func() {
 			buf := make([]byte, 128)
 			for {
@@ -172,6 +196,51 @@ func peerKey(addr net.Addr) string {
 		return h
 	}
 	return addr.String()
+}
+
+func listLANBroadcastAddrs(port int) []*net.UDPAddr {
+	var out []*net.UDPAddr
+	seen := make(map[string]struct{})
+	ifaces, err := net.Interfaces()
+	if err == nil {
+		for i := range ifaces {
+			iface := ifaces[i]
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || iface.Flags&net.FlagBroadcast == 0 {
+				continue
+			}
+			if isVirtualBridgeInterface(iface.Name) {
+				continue
+			}
+			addrs, aErr := iface.Addrs()
+			if aErr != nil {
+				continue
+			}
+			for _, a := range addrs {
+				ipn, ok := a.(*net.IPNet)
+				if !ok || ipn.IP == nil || ipn.IP.IsLoopback() || ipn.IP.IsLinkLocalUnicast() {
+					continue
+				}
+				v4 := ipn.IP.To4()
+				mask := net.IP(ipn.Mask).To4()
+				if v4 == nil || len(mask) != 4 {
+					continue
+				}
+				bcast := net.IPv4(
+					v4[0]|^mask[0],
+					v4[1]|^mask[1],
+					v4[2]|^mask[2],
+					v4[3]|^mask[3],
+				)
+				key := bcast.String()
+				if _, dup := seen[key]; dup {
+					continue
+				}
+				seen[key] = struct{}{}
+				out = append(out, &net.UDPAddr{IP: bcast, Port: port})
+			}
+		}
+	}
+	return out
 }
 
 type mdnsIfaceTarget struct {

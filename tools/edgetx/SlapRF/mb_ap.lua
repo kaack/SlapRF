@@ -30,7 +30,7 @@ end
 local function sendBp(cmd, lbl)
   local t = getTime()
   local q = S.nextSeq; S.nextSeq = q % 250 + 1
-  S.bpTx = { seq = q, cmd = cmd, a0 = 0, a1 = 0, left = 4, nextT = t + (M.push(q, cmd, 0, 0) and 35 or 3) }
+  S.bpTx = { q, cmd, 0, 0, "", 4, t + (M.push(q, cmd, 0, 0) and 35 or 3) }
   if lbl then M.toast(lbl, 120) end
   if playTone then playTone(1200, 35, 0) end
 end
@@ -56,10 +56,10 @@ local function poll(t)
   end
   if wasAp and S.bpWs ~= 2 then wasAp, S.toast = false, nil; leave(); return end
   if not wasAp and S.bpWs == 2 then wasAp, S.toast = true, nil end
-  if S.bpTx and t >= S.bpTx.nextT then
+  if S.bpTx and t >= S.bpTx[7] then
     local r = S.bpTx
-    if r.left > 0 then
-      if M.push(r.seq, r.cmd, r.a0, r.a1) then r.left, r.nextT = r.left - 1, t + 45 else r.nextT = t + 3 end
+    if r[6] > 0 then
+      if M.push(r[1], r[2], r[3], r[4]) then r[6], r[7] = r[6] - 1, t + 45 else r[7] = t + 3 end
       return
     else S.bpTx = nil end
   end

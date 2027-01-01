@@ -1699,6 +1699,7 @@ static bool handleLocalBackpackCommand(uint8_t seq, uint8_t cmd, uint8_t arg0, u
       gCfg.slaprfHost[0] = 0;
       gCfg.slaprfPort = DEFAULT_SLAPRF_PORT;
       gServerPort = DEFAULT_SLAPRF_PORT;
+      gServerIP = IPAddress(0, 0, 0, 0);
     }
     else
     {
@@ -2017,15 +2018,55 @@ static bool verifyServerCandidate(const IPAddress &candidate, uint16_t port)
   return false;
 }
 
+static WiFiUDP gDiscUdp;
+static bool gDiscUdpOpen = false;
+
+static void stopDiscoveryUdp()
+{
+  if (gDiscUdpOpen)
+  {
+    gDiscUdp.stop();
+    gDiscUdpOpen = false;
+  }
+}
+
+static bool pollDiscoveryUdpPacket(uint16_t defaultPort)
+{
+  if (!gDiscUdpOpen) return false;
+  int pktLen = gDiscUdp.parsePacket();
+  while (pktLen > 0)
+  {
+    char rbuf[48] = {0};
+    int n = gDiscUdp.read(rbuf, sizeof(rbuf) - 1);
+    if (n >= 6 && strncmp(rbuf, "SLAPRF", 6) == 0 && rbuf[6] != '?')
+    {
+      uint16_t discPort = defaultPort;
+      if (n > 7)
+      {
+        unsigned long pv = strtoul(&rbuf[7], nullptr, 10);
+        if (pv > 0 && pv <= 65535) discPort = (uint16_t)pv;
+      }
+      IPAddress rip = gDiscUdp.remoteIP();
+      if (rip[0] != 0 && (verifyServerCandidate(rip, discPort) || gServerAuthRequired))
+      {
+        stopDiscoveryUdp();
+        return true;
+      }
+    }
+    pktLen = gDiscUdp.parsePacket();
+  }
+  return false;
+}
+
 static void probeForSlapRFServer(uint32_t now)
 {
-  if ((now - gLastProbeMs) < 1500) return;
-  gLastProbeMs = now;
-
   uint16_t port = gCfg.slaprfPort ? gCfg.slaprfPort : DEFAULT_SLAPRF_PORT;
 
   if (gCfg.slaprfHost[0] != 0)
   {
+    stopDiscoveryUdp();
+    if ((now - gLastProbeMs) < 1500) return;
+    gLastProbeMs = now;
     IPAddress candidate;
     if (WiFi.hostByName(gCfg.slaprfHost, candidate))
     {
@@ -2034,75 +2075,68 @@ static void probeForSlapRFServer(uint32_t now)
     return;
   }
 
-  if (gServerIP[0] != 0 && (verifyServerCandidate(gServerIP, port) || gServerAuthRequired))
+  // Listen passively on UDP :5489 so server-pushed LAN beacons ("SLAPRF <port>\n") are caught
+  // immediately even when Windows Firewall blocks inbound "SLAPRF?" broadcast probes.
+  if (!gDiscUdpOpen)
+  {
+    gDiscUdpOpen = (gDiscUdp.begin(5489) != 0) || (gDiscUdp.begin(0) != 0);
+  }
+  if (pollDiscoveryUdpPacket(port))
   {
     return;
   }
 
-  // Fast subnet UDP broadcast + gateway probe ("SLAPRF?" on port 5489) works on Wi-Fi routers and phone hotspots blocking mDNS multicast
+  if ((now - gLastProbeMs) < 1500) return;
+  gLastProbeMs = now;
+
+  if (gServerIP[0] != 0 && (verifyServerCandidate(gServerIP, port) || gServerAuthRequired))
   {
-    WiFiUDP udp;
-    if (udp.begin(0))
+    stopDiscoveryUdp();
+    return;
+  }
+
+  // Fast subnet UDP broadcast + gateway probe ("SLAPRF?" on port 5489) works on Wi-Fi routers and phone hotspots blocking mDNS multicast
+  if (gDiscUdpOpen)
+  {
+    IPAddress bcast(255, 255, 255, 255);
+    gDiscUdp.beginPacket(bcast, 5489);
+    gDiscUdp.write((const uint8_t *)"SLAPRF?", 7);
+    gDiscUdp.endPacket();
+
+    IPAddress lip = WiFi.localIP();
+    IPAddress mask = WiFi.subnetMask();
+    if (lip[0] != 0 && mask[0] != 0)
     {
-      IPAddress bcast(255, 255, 255, 255);
-      udp.beginPacket(bcast, 5489);
-      udp.write((const uint8_t *)"SLAPRF?", 7);
-      udp.endPacket();
-
-      IPAddress lip = WiFi.localIP();
-      IPAddress mask = WiFi.subnetMask();
-      if (lip[0] != 0 && mask[0] != 0)
+      IPAddress subBcast(
+        (uint8_t)(lip[0] | (uint8_t)(~mask[0])),
+        (uint8_t)(lip[1] | (uint8_t)(~mask[1])),
+        (uint8_t)(lip[2] | (uint8_t)(~mask[2])),
+        (uint8_t)(lip[3] | (uint8_t)(~mask[3]))
+      );
+      if (subBcast != bcast)
       {
-        IPAddress subBcast(
-          (uint8_t)(lip[0] | (uint8_t)(~mask[0])),
-          (uint8_t)(lip[1] | (uint8_t)(~mask[1])),
-          (uint8_t)(lip[2] | (uint8_t)(~mask[2])),
-          (uint8_t)(lip[3] | (uint8_t)(~mask[3]))
-        );
-        if (subBcast != bcast)
-        {
-          udp.beginPacket(subBcast, 5489);
-          udp.write((const uint8_t *)"SLAPRF?", 7);
-          udp.endPacket();
-        }
+        gDiscUdp.beginPacket(subBcast, 5489);
+        gDiscUdp.write((const uint8_t *)"SLAPRF?", 7);
+        gDiscUdp.endPacket();
       }
+    }
 
-      IPAddress gw = WiFi.gatewayIP();
-      if (gw[0] != 0)
-      {
-        udp.beginPacket(gw, 5489);
-        udp.write((const uint8_t *)"SLAPRF?", 7);
-        udp.endPacket();
-      }
+    IPAddress gw = WiFi.gatewayIP();
+    if (gw[0] != 0)
+    {
+      gDiscUdp.beginPacket(gw, 5489);
+      gDiscUdp.write((const uint8_t *)"SLAPRF?", 7);
+      gDiscUdp.endPacket();
+    }
 
-      uint32_t t0 = millis();
-      while ((millis() - t0) < 90)
+    uint32_t t0 = millis();
+    while ((millis() - t0) < 220)
+    {
+      if (pollDiscoveryUdpPacket(port))
       {
-        int pktLen = udp.parsePacket();
-        if (pktLen > 0)
-        {
-          char rbuf[48] = {0};
-          int n = udp.read(rbuf, sizeof(rbuf) - 1);
-          if (n > 0 && strncmp(rbuf, "SLAPRF", 6) == 0)
-          {
-            uint16_t discPort = port;
-            if (n > 7)
-            {
-              unsigned long pv = strtoul(&rbuf[7], nullptr, 10);
-              if (pv > 0 && pv <= 65535) discPort = (uint16_t)pv;
-            }
-            IPAddress rip = udp.remoteIP();
-            udp.stop();
-            if (rip[0] != 0 && (verifyServerCandidate(rip, discPort) || gServerAuthRequired))
-            {
-              return;
-            }
-            break;
-          }
-        }
-        delay(5);
+        return;
       }
-      udp.stop();
+      delay(5);
     }
   }
 
@@ -2115,6 +2149,7 @@ static void probeForSlapRFServer(uint32_t now)
       uint16_t mport = MDNS.port(i);
       if (mip[0] != 0 && (verifyServerCandidate(mip, mport ? mport : port) || gServerAuthRequired))
       {
+        stopDiscoveryUdp();
         return;
       }
     }
@@ -2125,6 +2160,7 @@ static void probeForSlapRFServer(uint32_t now)
     IPAddress gw = WiFi.gatewayIP();
     if (gw[0] != 0 && (verifyServerCandidate(gw, port) || gServerAuthRequired))
     {
+      stopDiscoveryUdp();
       return;
     }
   }
@@ -2305,11 +2341,21 @@ static void setupWebRoutes()
     }
     if (gWeb.hasArg("host"))
     {
-      strlcpy(gCfg.slaprfHost, gWeb.arg("host").c_str(), sizeof(gCfg.slaprfHost));
-      IPAddress parsed;
-      if (gCfg.slaprfHost[0] != 0 && parsed.fromString(gCfg.slaprfHost))
+      String h = gWeb.arg("host");
+      h.trim();
+      if (h.length() == 0 || h.equalsIgnoreCase("auto"))
       {
-        gServerIP = parsed;
+        gCfg.slaprfHost[0] = 0;
+        gServerIP = IPAddress(0, 0, 0, 0);
+      }
+      else
+      {
+        strlcpy(gCfg.slaprfHost, h.c_str(), sizeof(gCfg.slaprfHost));
+        IPAddress parsed;
+        if (parsed.fromString(gCfg.slaprfHost))
+        {
+          gServerIP = parsed;
+        }
       }
       srvChanged = true;
     }
@@ -2846,6 +2892,7 @@ void loop()
 
   if (!wifiConnected || (gApActive && !gManualConnectPending))
   {
+    stopDiscoveryUdp();
     return;
   }
 
@@ -2861,6 +2908,7 @@ void loop()
   // so ESP8285 single-radio PHY never aborts wifi_station_scan() mid-sweep!
   if (gScanInProgress || gScanRetryAtMs != 0)
   {
+    stopDiscoveryUdp();
     return;
   }
 

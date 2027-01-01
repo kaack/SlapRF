@@ -1401,7 +1401,7 @@ function M.drawWifiManager(ctx, now)
     end, "WIFI_MANUAL", true, 7, C.SURF)
     ctx.addBtn(96, 110, 288, 44, "SlapRF Server IP", C.SURF2, C.TEXT, C.BORD_HI, function()
       wm.moreOpen = false
-      ctx.openKb("server_ip", st.bpServerIp or "")
+      ctx.openKb("server_ip", bit32.btest(st.bpFlags or 0, 0x20) and (st.bpServerIp or "") or "")
     end, "WIFI_SERVER_IP", true, 7, C.SURF)
     ctx.addBtn(96, 160, 288, 44, "Backpack Web Portal", C.SURF2, C.TEXT, C.BORD_HI, function()
       wm.moreOpen = false
@@ -1647,7 +1647,7 @@ function M.drawDiscovery(ctx, now)
       ctx.openWifi(true)
     end, "DISCOVER_WIFI", true, 7)
     ctx.addBtn(168, 202, 144, 38, manHost and "IP: MANUAL" or "SERVER IP", C.SURF2, C.TEXT, manHost and C.ACC_BORD or C.BORD_HI, function()
-      ctx.openKb("server_ip", st.bpServerIp)
+      ctx.openKb("server_ip", manHost and (st.bpServerIp or "") or "")
     end, "DISCOVER_IP", true, 7)
     if authReq then
       ctx.addIconBtn(318, 202, 146, 38, "SERVER LOGIN", "check", C.WARN, C.SURF3, C.TEXT, C.BORD_SEC, function()

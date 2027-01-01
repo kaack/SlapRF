@@ -10,13 +10,14 @@ local R2_A, R2_U, R2_N = "asdfghjkl",  "ASDFGHJKL",  "@#$_&-+()"
 local R3_A, R3_U, R3_N = "zxcvbnm",    "ZXCVBNM",    "*\"':;!?/"
 
 local kb = { mode = "", text = "", cur = 1, sym = false, upper = false }
-local cfg, fI, nextPg = {}, 1, nil
+local cfg, fI, nextPg, pendPg, pendT = {}, 1, nil, nil, 0
 
 local function sendBp(cmd, a0, a1, lbl, ext)
   local now = getTime(); local seq = S.nextSeq; S.nextSeq = (S.nextSeq % 250) + 1
-  M.push(seq, cmd, a0, a1, ext)
-  S.bpTx = { seq = seq, cmd = cmd, a0 = a0 or 0, a1 = a1 or 0, ext = ext, left = 4, nextT = now + 35 }
+  local ok = M.push(seq, cmd, a0, a1, ext)
+  S.bpTx = { seq, cmd, a0 or 0, a1 or 0, ext or "", 4, ok and (now + 35) or (now + 3) }
   if lbl and lbl ~= "" then M.toast(lbl, 120) end
+  return ok
 end
 
 local function submit()
@@ -48,8 +49,11 @@ local function submit()
     sendBp(0x0C, 0, 0, "ELRS UID saved", tr)
     nextPg = { page = "mb_claim" }
   elseif m == "server_ip" then
-    sendBp(0x08, tr == "" and 1 or 0, 0, tr == "" and "Auto LAN" or "IP set", tr)
-    nextPg = { page = cfg.retPage or "mb_boot", opts = cfg.retOpts }
+    local auto = (tr == "" or string.lower(tr) == "auto")
+    local dst = { page = cfg.retPage or "mb_boot", opts = cfg.retOpts }
+    S.bpSrvIp = auto and "" or (string.match(tr, "^([^:]+)") or tr)
+    local ok = sendBp(0x08, auto and 1 or 0, 0, auto and "Auto LAN" or "IP set", auto and "" or tr)
+    if ok and (S.lastBp == 0 or (getTime() - S.lastBp) > 400) then nextPg = dst else pendPg, pendT = dst, getTime() + 90 end
   elseif m == "prac_roster" then
     M.send(0x2E, cfg.actOnly and 1 or 0, 0, tr ~= "" and ("Flt:" .. M.clip(tr, 8)) or "Cleared Filter", tr, false, true)
     nextPg = { page = cfg.retPage or "mpd_pil", opts = { tab = 3, filter = tr } }
@@ -200,7 +204,7 @@ local function init(opts)
   kb.sym = (kb.mode == "server_ip")
   kb.upper = (kb.mode == "callsign")
   kb.waitP = (cfg.awaitPass == true)
-  fI, nextPg = 1, nil
+  fI, nextPg, pendPg, pendT = 1, nil, nil, 0
   if kb.waitP then sendBp(0x09, cfg.selIdx or 0, 1, nil, cfg.selSsid) end
 end
 
@@ -213,7 +217,7 @@ local function run(event)
       if cmd == 0x2D and d and d[1] == 0xEA and d[2] == 0xCE and d[3] == 0x53 then
         local pg = d[4]
         if pg == 0x0E and #d >= 6 then
-          if S.bpTx and S.bpTx.seq == (d[5] or 0) then S.bpTx = nil end
+          if S.bpTx and S.bpTx[1] == (d[5] or 0) then S.bpTx = nil end
           if kb.waitP then
             kb.waitP = false
             local plen, pw = mn(48, mn(d[6] or 0, #d - 6)), ""
@@ -230,13 +234,17 @@ local function run(event)
       end
     end
   end
-  if S.bpTx and now >= S.bpTx.nextT then
+  if S.bpTx and now >= S.bpTx[7] then
     local r = S.bpTx
-    if r.left > 0 then
-      if M.push(r.seq, r.cmd, r.a0, r.a1, r.ext) then r.left, r.nextT = r.left - 1, now + 45 else r.nextT = now + 3 end
+    if r[6] > 0 then
+      if M.push(r[1], r[2], r[3], r[4], r[5]) then
+        r[6], r[7] = r[6] - 1, now + 35
+        if pendPg and (S.lastBp == 0 or (now - S.lastBp) > 400) then nextPg, pendPg = pendPg, nil end
+      else r[7] = now + 3 end
     else S.bpTx = nil end
   end
-  if event ~= 0 then handleEvent(event) end
+  if pendPg and (not S.bpTx or now >= pendT) then nextPg, pendPg = pendPg, nil end
+  if event ~= 0 and not pendPg then handleEvent(event) elseif event == EVT_VIRTUAL_EXIT and pendPg then nextPg, pendPg = pendPg, nil end
   if nextPg then local r = nextPg; nextPg = nil; return r end
   drawUI(now)
   return 0

@@ -73,14 +73,15 @@ function M.stepTx(t)
 end
 function M.commonPkt(g, d, f)
   if g == 0x10 and #d >= 10 then
+    local x = S.bpTx
     S.lastBp, S.bpWs, S.bpIp = gT(), d[5], sf("%d.%d.%d.%d", d[7], d[8], d[9], d[10])
     if #d >= 16 then
       S.elrsSynced = bt(d[11], 0x80) or ((S.elrsSyncedLocal or S.uidBound) and S.elrsSynced)
-      if S.bpTx and S.bpTx.seq == d[12] then S.bpTx = nil end
+      if x and x[1] == d[12] then x, S.bpTx = nil end
       S.bpSsid = M.ascii(d, 15, mn(18, #d - 14))
+      if d[36] and not x then S.bpSrvIp = bt(d[11], 32) and d[33] > 0 and sf("%d.%d.%d.%d", d[33], d[34], d[35], d[36]) or "" end
+      if d[49] == 165 then S.bpId = sf("%02x%02x", d[47], d[48]) end
     end
-    if #d >= 38 then S.bpSrvIp = d[33] > 0 and sf("%d.%d.%d.%d", d[33], d[34], d[35], d[36]) or "" end
-    if #d >= 49 and d[49] == 165 then S.bpId = sf("%02x%02x", d[47], d[48]) end
   elseif g == 0x1E and #d >= 24 then
     M.mark(); M.ack(d[9]); if d[5] == 0 or d[5] ~= U[13] then U[13] = d[5]; M.showErr(M.ascii(d, 10, 12, "ERROR"), M.ascii(d, 22, 35, "Rejected")) end
   elseif g == 0x20 and #d >= 20 then
@@ -232,7 +233,7 @@ return {
   init = function(o)
     o = o or {}
     local p, sd, pg = o.page or "mb_boot", o.splashDone, o.page
-    S = { app = o.app or "boot", mySlot = 0, myName = "", elrsUid = "", elrsSynced = true, lastSrv = 0, lastBp = 0, bpWs = 0, bpIp = "0.0.0.0", bpSsid = "", bpId = "", nextSeq = 1 }
+    S = { app = o.app or "boot", mySlot = 0, myName = "", elrsSynced = true, lastSrv = 0, lastBp = 0, bpWs = 0, bpIp = "0.0.0.0", bpSsid = "", bpId = "", nextSeq = 1 }
     M.S = S
     if pg then
       S.mList, S.hasConn, S.lastSrv, S.mySlot, S.canDirect = p ~= "m_car", true, gT(), o.mySlot or 0, o.canDirect

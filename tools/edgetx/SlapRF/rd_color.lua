@@ -1511,17 +1511,23 @@ local function parseBpLinkPage(d, now)
     focusIdx = 0; modal = nil; errModal = nil; uiDirty = true
   end
   bpIp = string.format("%d.%d.%d.%d", d[7] or 0, d[8] or 0, d[9] or 0, d[10] or 0)
+  local pendIpSet = false
   if #d >= 16 then
-    bpFlags = d[11] or 0
-    if bit32.btest(bpFlags, 0x40) then wifiMgr.atomicJoin = true end
     handleBpAck(d[12] or 0)
+    pendIpSet = (bpTxRetry ~= nil and bpTxRetry.cmd == K.CMD_BP_SET_SERVER_IP)
+    local nextFlags = d[11] or 0
+    if pendIpSet then
+      nextFlags = bit32.bor(bit32.band(nextFlags, 0xDF), bit32.band(bpFlags, 0x20))
+    end
+    bpFlags = nextFlags
+    if bit32.btest(bpFlags, 0x40) then wifiMgr.atomicJoin = true end
     local s = readAscii(d, 15, math.min(18, #d - 14))
     bpSsid = (s ~= "---") and s or ""
     if bpWifiState == 1 and bit32.btest(bpFlags, 0x01) then
       wifiMgr.serverKnown = true
     end
   end
-  if #d >= 38 then
+  if #d >= 38 and not pendIpSet then
     local sip = string.format("%d.%d.%d.%d", d[33] or 0, d[34] or 0, d[35] or 0, d[36] or 0)
     bpServerIp = (sip ~= "0.0.0.0") and sip or ""
     local sp = (d[37] or 0) + (d[38] or 0) * 256
@@ -1655,8 +1661,12 @@ local function submitKeyboardInput()
     kbMode = nil
     focusIdx = IS_COLOR and 0 or 1
     if trimmed == "" or string.lower(trimmed) == "auto" then
+      bpServerIp = ""
+      bpFlags = bit32.band(bpFlags, 0xDF)
       sendBpCmd(K.CMD_BP_SET_SERVER_IP, 1, 0, "Auto LAN discovery enabled", "")
     else
+      bpServerIp = string.match(trimmed, "^([^:]+)") or trimmed
+      bpFlags = bit32.bor(bpFlags, 0x20)
       sendBpCmd(K.CMD_BP_SET_SERVER_IP, 0, 0, "Target -> " .. clipStr(trimmed, 18), trimmed)
     end
   elseif kbMode == "server_auth" then
@@ -3353,7 +3363,7 @@ local function renderColorOverlayModal(now)
     end, true, "MODAL_WIFI", true, 6, C_SURF)
     addBtn(mx + 130, my + 114, 108, 36, authReq and "LOGIN" or "SERVER IP", C_SURF2, C_TEXT, C_BORD_HI, function()
       hasEverConnected = false
-      openKeyboard(authReq and "server_auth" or "server_ip", authReq and "" or bpServerIp)
+      openKeyboard(authReq and "server_auth" or "server_ip", (authReq or not bit32.btest(bpFlags, 0x20)) and "" or bpServerIp)
     end, true, "MODAL_IP_AUTH", true, 6, C_SURF)
     local retrying = now < (wifiMgr.retryUntilTick or 0)
     local rPhase = math.floor(now / 25) % 4

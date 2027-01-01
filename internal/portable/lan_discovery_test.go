@@ -181,3 +181,16 @@ func TestPureGoMDNSResponderLive(t *testing.T) {
 		t.Fatalf("expected mDNS response flags 0x8400, got 0x%04x", binary.BigEndian.Uint16(buf[2:4]))
 	}
 }
+
+func TestListLANBroadcastAddrs(t *testing.T) {
+	bcasts := listLANBroadcastAddrs(DefaultRadioDiscoveryUDPPort)
+	for _, addr := range bcasts {
+		if addr.Port != DefaultRadioDiscoveryUDPPort {
+			t.Fatalf("expected port %d, got %d", DefaultRadioDiscoveryUDPPort, addr.Port)
+		}
+		if addr.IP == nil || addr.IP.To4() == nil || addr.IP.IsLoopback() {
+			t.Fatalf("expected non-loopback IPv4 broadcast address, got %v", addr.IP)
+		}
+	}
+}
+

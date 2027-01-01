@@ -64,7 +64,7 @@ local function poll(now)
         if cl.syncPh > 0 then cl.syncPh = 0; M.toast("ELRS UID Synced!", 140) end
         local seq = S.nextSeq; S.nextSeq = (S.nextSeq % 250) + 1
         M.push(seq, 0x0C, 1, 0, hx)
-        S.bpTx = { seq = seq, cmd = 0x0C, a0 = 1, a1 = 0, ext = hx, left = 4, nextT = now + 35 }
+        S.bpTx = { seq, 0x0C, 1, 0, hx, 4, now + 35 }
       elseif (cmd == 0x29 or cmd == 0x2B) and cl.syncPh == 1 then onElrs(cmd, d)
       elseif cmd == 0x2D and d and #d >= 4 and d[3] == 0x53 then
         local pg = d[4]
@@ -80,9 +80,9 @@ local function poll(now)
     cl.elrs4Cnt = (cl.elrs4Cnt or 0) + 1; cl.elrs4Next = now + 50
     if crossfireTelemetryPush then crossfireTelemetryPush(0x7A, { 0xEE, 0xEA, 0x30, 0x01, 0x2D, 0x00, 0x2C }) end
   end
-  if S.bpTx and now >= S.bpTx.nextT then
-    if S.bpTx.left > 0 then M.push(S.bpTx.seq, S.bpTx.cmd, S.bpTx.a0, S.bpTx.a1, S.bpTx.ext); S.bpTx.left = S.bpTx.left - 1; S.bpTx.nextT = now + 35
-    else S.bpTx = nil end
+  local b = S.bpTx
+  if b and now >= b[7] then
+    if b[6] > 0 then M.push(b[1], b[2], b[3], b[4], b[5]); b[6], b[7] = b[6] - 1, now + 35 else S.bpTx = nil end
   end
   if cl.syncPh == 1 then
     if now >= cl.nextScanT then

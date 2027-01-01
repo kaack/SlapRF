@@ -16,7 +16,7 @@ local function sendBp(cmd, a0, a1, lbl, ext)
   local now = getTime()
   local seq = S.nextSeq; S.nextSeq = (S.nextSeq % 250) + 1
   local ok = M.push(seq, cmd, a0, a1, ext)
-  S.bpTx = { seq = seq, cmd = cmd, a0 = a0 or 0, a1 = a1 or 0, ext = ext, left = 4, nextT = ok and (now + 35) or (now + 3) }
+  S.bpTx = { seq, cmd, a0 or 0, a1 or 0, ext or "", 4, ok and (now + 35) or (now + 3) }
   if lbl and lbl ~= "" then M.toast(lbl, 120) end
   if playTone then playTone(1200, 35, 0) end
 end
@@ -39,7 +39,7 @@ local function parseWifi(d)
   if #d < 54 then return end
   local now = getTime(); S.lastBp = now; S.bpWs = d[5] or 0
   local fl = d[6] or 0; w[8] = bit32.btest(fl, 0x02); w[7] = bit32.btest(fl, 0x04)
-  if S.bpTx and S.bpTx.seq == (d[7] or 0) then S.bpTx = nil end
+  if S.bpTx and S.bpTx[1] == (d[7] or 0) then S.bpTx = nil end
   local respOff, newTot = d[8] or 0, d[9] or 0
   if not (w[8] and (not w[7]) and newTot == 0 and w[6] > 0) then
     if newTot ~= w[6] then w[6] = newTot; if w[5] > math.max(0, newTot - 4) then w[5] = math.max(0, newTot - 4) end end
@@ -65,7 +65,7 @@ local function poll(now)
         local pg = d[4]
         if pg == 0x0F then parseWifi(d)
         elseif pg == 0x0E and #d >= 6 then
-          if S.bpTx and S.bpTx.seq == (d[5] or 0) then S.bpTx = nil end
+          if S.bpTx and S.bpTx[1] == (d[5] or 0) then S.bpTx = nil end
         else
           M.commonPkt(pg, d)
           if pg == 0x10 and w[9] == 1 then
@@ -80,10 +80,10 @@ local function poll(now)
     nextPg = { page = "mb_ap", opts = { retPage = "mb_wifi", retOpts = { startup = w[1], retPage = w[2], savedView = w[7] } } }
     return
   end
-  if S.bpTx and now >= S.bpTx.nextT then
+  if S.bpTx and now >= S.bpTx[7] then
     local r = S.bpTx
-    if r.left > 0 then
-      if M.push(r.seq, r.cmd, r.a0, r.a1, r.ext) then r.left = r.left - 1; r.nextT = now + 45 else r.nextT = now + 3 end
+    if r[6] > 0 then
+      if M.push(r[1], r[2], r[3], r[4], r[5]) then r[6] = r[6] - 1; r[7] = now + 45 else r[7] = now + 3 end
       return
     else S.bpTx = nil end
   end

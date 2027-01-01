@@ -552,3 +552,150 @@ test("Monochrome 128x64 auto-routes to mb_ap HOTSPOT ON from mb_boot and in-sess
     assertContains(returned, "START", "Returns cleanly back to interrupted mrd_run session page")
   end)
 end)
+
+test("Color and Monochrome SET IP only pre-fills manual host (flag 0x20), clears without resurrecting stale IP, and retries busy CRSF slot", function()
+  local function makeBpLinkWithSrv(ws, ipBytes, ssid, flags, ackSeq, srvBytes)
+    local pkt = makeBpLinkFrame(ws, ipBytes, ssid, 0x97, 0x27, flags, ackSeq)
+    if srvBytes then
+      pkt.data[33] = srvBytes[1] or 0
+      pkt.data[34] = srvBytes[2] or 0
+      pkt.data[35] = srvBytes[3] or 0
+      pkt.data[36] = srvBytes[4] or 0
+      pkt.data[37] = 0x9A -- 8090 & 0xFF
+      pkt.data[38] = 0x1F -- 8090 >> 8
+    end
+    return pkt
+  end
+
+  -- 1) Color: auto-discovered IP (flag 0x20 clear) must NOT pre-fill server_ip keyboard
+  local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  boot.init({ splashAlreadyShown = true })
+  rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(0, { 192, 168, 10, 115 }, "racetimer", 0x80, 0, { 192, 168, 10, 5 })
+  nowTick = nowTick + 25
+  boot.run(0, nil)
+
+  local moreBtn = findHitbox(boot, "WIFI_MORE")
+  assertTrue(moreBtn ~= nil, "Color WIFI_MORE present")
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = moreBtn.x + 20, y = moreBtn.y + 12 })
+  local srvBtn = findHitbox(boot, "WIFI_SERVER_IP")
+  assertTrue(srvBtn ~= nil, "Color WIFI_SERVER_IP present")
+  nowTick = nowTick + 5
+  local autoKbDrawn = captureDrawText(function()
+    boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+  end)
+  assertNotContains(autoKbDrawn, "192.168.10.5", "Auto-discovered IP (no 0x20 flag) must not pre-fill Color SERVER IP keyboard")
+  nowTick = nowTick + 5
+  boot.run(EVT_VIRTUAL_EXIT, nil)
+
+  -- 2) Color: manual IP (flag 0x20 set) DOES pre-fill, and clearing via Auto LAN stays cleared even against a stale pre-ACK 0x10 frame
+  rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(0, { 192, 168, 10, 115 }, "racetimer", 0xA0, 0, { 192, 168, 10, 5 })
+  nowTick = nowTick + 25
+  boot.run(0, nil)
+  moreBtn = findHitbox(boot, "WIFI_MORE")
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = moreBtn.x + 20, y = moreBtn.y + 12 })
+  srvBtn = findHitbox(boot, "WIFI_SERVER_IP")
+  nowTick = nowTick + 5
+  local manKbDrawn = captureDrawText(function()
+    boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+  end)
+  assertContains(manKbDrawn, "192.168.10.5", "Manual IP (0x20 flag set) pre-fills Color SERVER IP keyboard")
+
+  txLog = {}
+  local autoLanBtn = findHitbox(boot, "KB_AUTO_LAN")
+  assertTrue(autoLanBtn ~= nil, "Color KB_AUTO_LAN button present")
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = autoLanBtn.x + 20, y = autoLanBtn.y + 10 })
+  local clrCmd = findTxCmd(0x08)
+  assertTrue(clrCmd ~= nil and clrCmd[7] == 1, "Auto LAN sends CMD_BP_SET_SERVER_IP (0x08, arg0=1)")
+
+  -- Inject stale pre-ACK 0x10 packet still carrying 0xA0 + 192.168.10.5 (ackSeq=0 != clrCmd[5])
+  rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(0, { 192, 168, 10, 115 }, "racetimer", 0xA0, 0, { 192, 168, 10, 5 })
+  nowTick = nowTick + 25
+  boot.run(0, nil)
+  moreBtn = findHitbox(boot, "WIFI_MORE")
+  nowTick = nowTick + 5
+  boot.run(EVT_TOUCH_TAP, { x = moreBtn.x + 20, y = moreBtn.y + 12 })
+  srvBtn = findHitbox(boot, "WIFI_SERVER_IP")
+  nowTick = nowTick + 5
+  local afterClrDrawn = captureDrawText(function()
+    boot.run(EVT_TOUCH_TAP, { x = srvBtn.x + 20, y = srvBtn.y + 12 })
+  end)
+  assertNotContains(afterClrDrawn, "192.168.10.5", "Cleared manual IP must not reappear before backpack ACK")
+
+  -- 3) Monochrome 128x64: SET IP clear retries on busy CRSF slot, waits for backpack ACK, and does not resurrect deleted IP
+  withMono128(function()
+    txLog = {}
+    rxQueue = {}
+    local app = assert(loadScript("/SCRIPTS/TOOLS/SlapRF.lua", "btx"))()
+    app.init({ skipSplash = true, splashDone = true })
+    settleMono(app, 5) -- mb_wifi (startup)
+
+    -- Feed connected Wi-Fi list + manual IP 0x10 frame, then select the already-connected row 1 to enter mb_boot DISCOVERING
+    rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(1, { 192, 168, 10, 115 }, "racetimer", 0xA0, 0, { 192, 168, 10, 5 })
+    rxQueue[#rxQueue + 1] = makeBpWifiListFrame(1, { "racetimer" }, 1)
+    settleMono(app, 4)
+    app.run(EVT_VIRTUAL_ENTER) -- enter list container
+    app.run(EVT_VIRTUAL_ENTER) -- pick connected row 1 -> doneWifi() -> mb_boot (S.hasConn == false -> DISCOVERING)
+    local discDrawn = settleMono(app, 5)
+    assertContains(discDrawn, "SET IP", "Monochrome DISCOVERING shows SET IP softkey")
+
+    -- Focus SET IP (button 2) and press ENTER -> opens mb_kb pre-filled with 192.168.10.5
+    app.run(EVT_VIRTUAL_NEXT)
+    app.run(EVT_VIRTUAL_ENTER)
+    settleMono(app, 4)
+
+    -- Move focus to Backspace (key 28) and delete all 12 chars of "192.168.10.5"
+    for _ = 1, 27 do app.run(EVT_VIRTUAL_NEXT) end
+    for _ = 1, 14 do app.run(EVT_VIRTUAL_ENTER) end
+
+    -- Simulate CRSF TX slot busy on the very first 0x08 push!
+    local origPush = crossfireTelemetryPush
+    local blockedOnce = false
+    txLog = {}
+    crossfireTelemetryPush = function(cmd, data)
+      if cmd == 0x2D and data and data[6] == 0x08 and not blockedOnce then
+        blockedOnce = true
+        return false
+      end
+      return origPush(cmd, data)
+    end
+
+    -- Long-press ENTER jumps focus to ENTER key (34), then ENTER submits empty IP (Auto LAN)
+    app.run(EVT_VIRTUAL_ENTER_LONG)
+    nowTick = nowTick + 160
+    app.run(EVT_VIRTUAL_ENTER)
+    assertTrue(blockedOnce, "Simulated busy CRSF TX slot rejected initial 0x08 push")
+    assertEq(findTxCmd(0x08), nil, "Initial 0x08 push was rejected as expected")
+
+    -- Inject a stale pre-ACK 0x10 frame while retry is pending, then advance ticks so mb_kb retries 0x08
+    rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(1, { 192, 168, 10, 115 }, "racetimer", 0xA0, 0, { 192, 168, 10, 5 })
+    settleMono(app, 3)
+    crossfireTelemetryPush = origPush
+
+    local retried = findTxCmd(0x08)
+    assertTrue(retried ~= nil and retried[7] == 1, "mb_kb retried CMD_BP_SET_SERVER_IP (0x08, arg0=1) after busy CRSF tick")
+
+    -- Backpack ACKs with cleared 0x20 flag and zeroed server IP -> mb_kb returns to mb_boot DISCOVERING
+    rxQueue[#rxQueue + 1] = makeBpLinkWithSrv(1, { 192, 168, 10, 115 }, "racetimer", 0x80, retried[5], { 0, 0, 0, 0 })
+    local backDisc = settleMono(app, 5)
+    assertContains(backDisc, "Searching SlapRF...", "Returned cleanly to DISCOVERING after backpack ACK")
+    assertContains(backDisc, "SET IP", "SET IP softkey visible on DISCOVERING after return")
+
+    -- Reopen SET IP and confirm the top input bar is completely empty (no '1'/'9'/'2' drawn at y=4)
+    app.run(EVT_VIRTUAL_NEXT)
+    app.run(EVT_VIRTUAL_ENTER)
+    settleMono(app, 3)
+    local topBarChars = {}
+    local origDrawText = lcd.drawText
+    lcd.drawText = function(x, y, txt, flags)
+      if y == 4 and txt ~= "ENTER" then topBarChars[#topBarChars + 1] = txt end
+      return origDrawText(x, y, txt, flags)
+    end
+    nowTick = nowTick + 6
+    app.run(0)
+    lcd.drawText = origDrawText
+    assertEq(#topBarChars, 0, "Reopened Monochrome SET IP input bar must stay empty after deleting IP")
+  end)
+end)
