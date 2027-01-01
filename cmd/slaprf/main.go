@@ -235,7 +235,9 @@ func main() {
 	var (
 		lnMu            sync.Mutex
 		curLn           = ln
-		extraLanLn      net.Listener
+		curSrv          *http.Server
+		extraLanLns     []net.Listener
+		extraLanSrvs    []*http.Server
 		curRadioLAN     bool
 		shuttingDown    bool
 		activeHTTP      []*http.Server
@@ -243,7 +245,19 @@ func main() {
 		fatalServeErr   = make(chan error, 1)
 	)
 
-	spawnHTTPServerLocked := func(l net.Listener, h http.Handler) {
+	isActiveListenerLocked := func(lis net.Listener) bool {
+		if lis == curLn {
+			return true
+		}
+		for _, el := range extraLanLns {
+			if lis == el {
+				return true
+			}
+		}
+		return false
+	}
+
+	spawnHTTPServerLocked := func(l net.Listener, h http.Handler) *http.Server {
 		srv := &http.Server{
 			Handler:           h,
 			ReadHeaderTimeout: 10 * time.Second,
@@ -255,7 +269,7 @@ func main() {
 				return
 			}
 			lnMu.Lock()
-			closing := shuttingDown || (lis != curLn && lis != extraLanLn)
+			closing := shuttingDown || !isActiveListenerLocked(lis)
 			lnMu.Unlock()
 			if !closing {
 				select {
@@ -264,9 +278,50 @@ func main() {
 				}
 			}
 		}(srv, l)
+		return srv
 	}
 
-	spawnHTTPServerLocked(curLn, dispatchHandler)
+	closeExtraLANLocked := func() {
+		for _, s := range extraLanSrvs {
+			if s != nil {
+				_ = s.Close()
+			}
+		}
+		extraLanSrvs = nil
+		for _, l := range extraLanLns {
+			if l != nil {
+				_ = l.Close()
+			}
+		}
+		extraLanLns = nil
+	}
+
+	// If Radio Link or Mobile Link is already enabled in slaprf.db at startup, promote the
+	// loopback listener to 0.0.0.0:<port> BEFORE serving any browser connections so Windows
+	// never hits WSAEADDRINUSE trying to rebind over an active keep-alive/WebSocket socket.
+	if !pureBrowser && !allowFullRemote && boundPortStr != "" && pSrv.IsRadioLinkEnabled() {
+		oldLn := curLn
+		curLn = nil
+		if oldLn != nil {
+			_ = oldLn.Close()
+		}
+		wildcardAddr := "0.0.0.0:" + boundPortStr
+		if wLn, wErr := listenWithRetry("tcp4", wildcardAddr, 5, 25*time.Millisecond); wErr == nil {
+			curLn = wLn
+			curRadioLAN = true
+			pSrv.SetLANPort(boundPort)
+			stopRadioBeacon = portable.StartLANDiscoveryBeacon(ctx, wildcardAddr, logger, pSrv.IsHandsetRadioLinkEnabled)
+			pSrv.AppLog().Infof("[PilotLink] Bound sandboxed LAN listener on %s at startup (/fly/ + /v1/radio/*)", wildcardAddr)
+		} else {
+			if reLn, reErr := listenWithRetry("tcp", boundAddr, 5, 25*time.Millisecond); reErr == nil {
+				curLn = reLn
+			}
+		}
+	}
+
+	if curLn != nil {
+		curSrv = spawnHTTPServerLocked(curLn, dispatchHandler)
+	}
 
 	if !pureBrowser && !allowFullRemote && boundPortStr != "" {
 		reconcileRadio = func(wantLAN bool) {
@@ -276,34 +331,55 @@ func main() {
 				return
 			}
 			if wantLAN {
+				oldSrv := curSrv
 				oldLn := curLn
+				curSrv = nil
 				curLn = nil
+				if oldSrv != nil {
+					_ = oldSrv.Close()
+				}
 				if oldLn != nil {
 					_ = oldLn.Close()
 				}
 				wildcardAddr := "0.0.0.0:" + boundPortStr
-				if wLn, wErr := net.Listen("tcp4", wildcardAddr); wErr == nil {
+				if wLn, wErr := listenWithRetry("tcp4", wildcardAddr, 6, 30*time.Millisecond); wErr == nil {
 					curLn = wLn
 					curRadioLAN = true
 					pSrv.SetLANPort(boundPort)
-					spawnHTTPServerLocked(wLn, dispatchHandler)
+					curSrv = spawnHTTPServerLocked(wLn, dispatchHandler)
 					stopRadioBeacon = portable.StartLANDiscoveryBeacon(ctx, wildcardAddr, logger, pSrv.IsHandsetRadioLinkEnabled)
 					pSrv.AppLog().Infof("[PilotLink] Bound sandboxed LAN listener on %s (/fly/ + /v1/radio/*)", wildcardAddr)
 					return
 				}
-				// Re-restore loopback listener immediately and bind a secondary LAN port for Radio Link / Fly.
-				if reLn, reErr := net.Listen("tcp", boundAddr); reErr == nil {
+				// Re-restore loopback listener immediately.
+				if reLn, reErr := listenWithRetry("tcp", boundAddr, 5, 25*time.Millisecond); reErr == nil {
 					curLn = reLn
-					spawnHTTPServerLocked(reLn, dispatchHandler)
+					curSrv = spawnHTTPServerLocked(reLn, dispatchHandler)
+				}
+				// Windows fallback: bind each local non-loopback IPv4 interface directly on the
+				// SAME port (`<lanIP>:8090`) alongside `127.0.0.1:8090` so radios with manual
+				// `SET IP` (port 8090) and `/fly/` keep working on `:8090` instead of moving to `:8091`.
+				if ifLns := bindPerInterfaceLANListeners(portable.LanIPs(), boundPortStr, net.Listen); len(ifLns) > 0 {
+					extraLanLns = ifLns
+					curRadioLAN = true
+					pSrv.SetLANPort(boundPort)
+					boundAddrs := make([]string, 0, len(ifLns))
+					for _, l := range ifLns {
+						boundAddrs = append(boundAddrs, l.Addr().String())
+						extraLanSrvs = append(extraLanSrvs, spawnHTTPServerLocked(l, lanOnlyHandler))
+					}
+					stopRadioBeacon = portable.StartLANDiscoveryBeacon(ctx, wildcardAddr, logger, pSrv.IsHandsetRadioLinkEnabled)
+					pSrv.AppLog().Infof("[PilotLink] Bound sandboxed per-interface LAN listener(s) on %s (/fly/ + /v1/radio/*)", strings.Join(boundAddrs, ", "))
+					return
 				}
 				for _, cand := range []string{"0.0.0.0:8091", "0.0.0.0:0"} {
 					if sLn, sErr := net.Listen("tcp4", cand); sErr == nil {
-						extraLanLn = sLn
+						extraLanLns = []net.Listener{sLn}
 						curRadioLAN = true
 						_, sPortStr, _ := net.SplitHostPort(sLn.Addr().String())
 						sPort, _ := strconv.Atoi(sPortStr)
 						pSrv.SetLANPort(sPort)
-						spawnHTTPServerLocked(sLn, lanOnlyHandler)
+						extraLanSrvs = []*http.Server{spawnHTTPServerLocked(sLn, lanOnlyHandler)}
 						stopRadioBeacon = portable.StartLANDiscoveryBeacon(ctx, "0.0.0.0:"+sPortStr, logger, pSrv.IsHandsetRadioLinkEnabled)
 						pSrv.AppLog().Infof("[PilotLink] Bound sandboxed secondary LAN listener on 0.0.0.0:%s (/fly/ + /v1/radio/*)", sPortStr)
 						return
@@ -316,28 +392,31 @@ func main() {
 					stopRadioBeacon = nil
 				}
 				pSrv.SetLANPort(0)
-				if extraLanLn != nil {
-					oldExtra := extraLanLn
-					extraLanLn = nil
-					_ = oldExtra.Close()
+				if len(extraLanLns) > 0 {
+					closeExtraLANLocked()
 					curRadioLAN = false
-					pSrv.AppLog().Infof("[RadioLink] Closed secondary LAN listener")
+					pSrv.AppLog().Infof("[RadioLink] Closed secondary LAN listener(s)")
 					return
 				}
+				oldSrv := curSrv
 				oldLn := curLn
+				curSrv = nil
 				curLn = nil
+				if oldSrv != nil {
+					_ = oldSrv.Close()
+				}
 				if oldLn != nil {
 					_ = oldLn.Close()
 				}
-				if reLn, reErr := net.Listen("tcp", boundAddr); reErr == nil {
+				if reLn, reErr := listenWithRetry("tcp", boundAddr, 6, 30*time.Millisecond); reErr == nil {
 					curLn = reLn
 					curRadioLAN = false
-					spawnHTTPServerLocked(reLn, dispatchHandler)
+					curSrv = spawnHTTPServerLocked(reLn, dispatchHandler)
 					pSrv.AppLog().Infof("[RadioLink] Closed LAN listener; restored loopback-only %s", boundAddr)
 				}
 			}
 		}
-		if pSrv.IsRadioLinkEnabled() {
+		if pSrv.IsRadioLinkEnabled() && !curRadioLAN {
 			reconcileRadio(true)
 		}
 	}
@@ -353,9 +432,7 @@ func main() {
 		if curLn != nil {
 			_ = curLn.Close()
 		}
-		if extraLanLn != nil {
-			_ = extraLanLn.Close()
-		}
+		closeExtraLANLocked()
 		lnMu.Unlock()
 
 		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -392,6 +469,50 @@ func main() {
 			logger.Fatalf("HTTP server stopped: %v", sErr)
 		}
 	}
+}
+
+func listenWithRetry(network, addr string, attempts int, delay time.Duration) (net.Listener, error) {
+	if attempts < 1 {
+		attempts = 1
+	}
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		if i > 0 && delay > 0 {
+			time.Sleep(delay)
+		}
+		ln, err := net.Listen(network, addr)
+		if err == nil {
+			return ln, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+func bindPerInterfaceLANListeners(
+	ips []string,
+	portStr string,
+	listenFn func(network, addr string) (net.Listener, error),
+) []net.Listener {
+	if portStr == "" || listenFn == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(ips))
+	var out []net.Listener
+	for _, raw := range ips {
+		ip := strings.TrimSpace(raw)
+		if ip == "" || ip == "127.0.0.1" || ip == "0.0.0.0" {
+			continue
+		}
+		if _, dup := seen[ip]; dup {
+			continue
+		}
+		seen[ip] = struct{}{}
+		if l, err := listenFn("tcp4", net.JoinHostPort(ip, portStr)); err == nil {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func browserURLForAddr(bound string) string {
