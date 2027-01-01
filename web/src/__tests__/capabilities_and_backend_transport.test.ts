@@ -689,4 +689,66 @@ describe("services/backend_transport & BackendConnectModal — Wire Telemetry & 
       host.close();
     }
   });
+
+  it("hides LAN Race Control access card in default 127.0.0.1 mode and shows it only when lanRaceControl (-lan) is enabled", async () => {
+    window.localStorage.removeItem(BACKEND_URL_STORAGE_KEY);
+    clearBackendConnectionLost();
+    setDatasourceUiMode("server");
+    let lanEnabled = false;
+    const fetchSpy = spyOn(window, "fetch" as keyof Window & string).mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/capabilities")) {
+        return new Response(
+          JSON.stringify({
+            portable: true,
+            version: "v0.6.2",
+            hostname: "LAPTOP-Robert",
+            storageBackend: "bbolt",
+            nativeEngine: true,
+            nativeUsb: true,
+            lanIPs: ["192.168.10.5"],
+            lanPort: 8090,
+            lanRaceControl: lanEnabled,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/v1/storage/status")) {
+        return new Response(JSON.stringify({ backend: "bbolt", dbPath: "slaprf.db" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/v1/auth/config")) {
+        return new Response(JSON.stringify({ enabled: false, username: "admin", hasPassword: false }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+
+    const store = makeStore();
+    const { api } = makeMockApiClient(store);
+    const root = mountHtml(`<div id="ds-lan-test"></div>`);
+    const card = new DataSourceCard(root.querySelector("#ds-lan-test")!, store, api);
+    try {
+      await probeCapabilities();
+      await flushMicrotasks();
+      expect(root.querySelector("[data-remote-displays-card]")).toBeNull();
+      expect(root.textContent ?? "").not.toContain("192.168.10.5:8090");
+
+      lanEnabled = true;
+      await probeCapabilities();
+      await flushMicrotasks();
+      const lanCard = root.querySelector<HTMLElement>("[data-remote-displays-card]");
+      expect(Boolean(lanCard)).toBe(true);
+      expect(lanCard?.textContent ?? "").toContain("LAN Race Control access");
+      expect(lanCard?.textContent ?? "").toContain("http://192.168.10.5:8090");
+    } finally {
+      card.destroy();
+      fetchSpy.restore();
+      await probeCapabilities();
+    }
+  });
 });

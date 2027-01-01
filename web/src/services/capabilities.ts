@@ -78,6 +78,8 @@ export interface RuntimeCapabilities {
   gatecamSupported?: boolean;
   lanIPs: string[];
   lanPort?: number;
+  /** True when the server was launched with `-lan` so full Race Control is accessible over LAN IPs. */
+  lanRaceControl?: boolean;
   laprfEmulator: boolean;
   laprfClient: boolean;
   rotorhazardDiscover: boolean;
@@ -432,6 +434,7 @@ function buildBackendCaps(
     gatecamSupported: Boolean(data.gatecamSupported ?? data.nativeUsb ?? true),
     lanIPs: Array.isArray(data.lanIPs) ? data.lanIPs.filter((x): x is string => typeof x === "string") : [],
     lanPort: typeof data.lanPort === "number" && data.lanPort > 0 ? data.lanPort : undefined,
+    lanRaceControl: Boolean(data.lanRaceControl),
     laprfEmulator: Boolean(data.laprfEmulator ?? true),
     laprfClient: Boolean(data.laprfClient ?? true),
     rotorhazardDiscover: Boolean(data.rotorhazardDiscover ?? true),

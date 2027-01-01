@@ -65,6 +65,7 @@ type CapabilitiesResponse struct {
 	GateCamSupported    bool     `json:"gatecamSupported"`
 	LanIPs              []string `json:"lanIPs"`
 	LanPort             int      `json:"lanPort,omitempty"`
+	LanRaceControl      bool     `json:"lanRaceControl,omitempty"`
 	LaprfEmulator       bool     `json:"laprfEmulator"`
 	LaprfClient         bool     `json:"laprfClient"`
 	RotorHazardDiscover bool     `json:"rotorhazardDiscover"`
@@ -1622,6 +1623,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		GateCamSupported:    runtime.GOOS == "linux" || runtime.GOOS == "darwin" || runtime.GOOS == "windows" || runtime.GOOS == "android",
 		LanIPs:              LanIPs(),
 		LanPort:             s.LANPort(),
+		LanRaceControl:      s.cfg.AllowLANOrigins,
 		LaprfEmulator:       true,
 		LaprfClient:         true,
 		RotorHazardDiscover: true,

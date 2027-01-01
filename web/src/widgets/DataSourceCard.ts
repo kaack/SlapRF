@@ -447,7 +447,7 @@ export class DataSourceCard extends Component {
 
     const androidApp = isAndroidHostApp();
     const androidLan = androidApp ? getAndroidLanStatus() : null;
-    const sig = `${sim ? "1" : "0"}|${sim ? simSpeed : 0}|${caps.portable ? 1 : 0}|${caps.nativeUsb ? 1 : 0}|${caps.remoteBackend ? 1 : 0}|${caps.backendBaseUrl}|${caps.hostname}|${caps.version}|${caps.localDetectedUrl ?? ""}|${caps.lanIPs.join(",")}|${effectiveMode}|${this.connecting ? 1 : 0}|${this.discoveringLocal ? 1 : 0}|${this.localDiscoverySearched ? 1 : 0}|${this.connectError}|${this.mixedContentDirectUrl}|${this.noticeReason}|${recents.join(",")}|${androidLan ? `${androidLan.enabled ? 1 : 0}:${androidLan.port}:${androidLan.urls.join(",")}:${androidLan.error ?? ""}` : ""}`;
+    const sig = `${sim ? "1" : "0"}|${sim ? simSpeed : 0}|${caps.portable ? 1 : 0}|${caps.nativeUsb ? 1 : 0}|${caps.remoteBackend ? 1 : 0}|${caps.backendBaseUrl}|${caps.hostname}|${caps.version}|${caps.localDetectedUrl ?? ""}|${caps.lanIPs.join(",")}|${caps.lanPort ?? ""}|${caps.lanRaceControl ? 1 : 0}|${effectiveMode}|${this.connecting ? 1 : 0}|${this.discoveringLocal ? 1 : 0}|${this.localDiscoverySearched ? 1 : 0}|${this.connectError}|${this.mixedContentDirectUrl}|${this.noticeReason}|${recents.join(",")}|${androidLan ? `${androidLan.enabled ? 1 : 0}:${androidLan.port}:${androidLan.urls.join(",")}:${androidLan.error ?? ""}` : ""}`;
     if (sig === this.lastSig) return;
     this.lastSig = sig;
 
@@ -520,12 +520,12 @@ export class DataSourceCard extends Component {
                 ${esc(caps.backendBaseUrl || window.location.origin)} · ${esc(versionLabel)} · bbolt (slaprf.db)
               </div>
               ${
-                !androidApp && caps.lanIPs.length > 0
-                  ? `<div class="option-sub" style="margin-top:4px">LAN multi-display URLs: ${caps.lanIPs
-                      .map((ip) => `<span class="mono">http://${esc(ip)}:8090</span>`)
+                !androidApp && caps.lanRaceControl && caps.lanIPs.length > 0
+                  ? `<div class="option-sub" style="margin-top:4px">LAN Race Control URLs: ${caps.lanIPs
+                      .map((ip) => `<span class="mono">http://${esc(ip)}:${caps.lanPort || Number(window.location.port) || 8090}</span>`)
                       .join(", ")}</div>`
                   : androidApp && androidLan?.enabled && androidLan.urls.length > 0
-                    ? `<div class="option-sub" style="margin-top:4px">LAN multi-display URLs: ${androidLan.urls
+                    ? `<div class="option-sub" style="margin-top:4px">LAN Race Control URLs: ${androidLan.urls
                         .map((u) => `<span class="mono">${esc(u)}</span>`)
                         .join(", ")}</div>`
                     : ""
@@ -648,8 +648,11 @@ export class DataSourceCard extends Component {
         </div>`;
     }
 
+    const lanPort = caps.lanPort || (typeof window !== "undefined" ? Number(window.location.port) : 0) || 8090;
     const lanUrls: string[] = !androidApp
-      ? caps.lanIPs.map((ip) => `http://${ip}:8090`)
+      ? caps.lanRaceControl
+        ? caps.lanIPs.map((ip) => `http://${ip}:${lanPort}`)
+        : []
       : androidLan?.enabled
         ? androidLan.urls
         : [];
@@ -659,15 +662,15 @@ export class DataSourceCard extends Component {
       <div class="card mobile-collapsible-card${this.remoteDisplaysMobileExpanded ? " is-mobile-expanded" : ""}" data-remote-displays-card>
         <div class="mobile-card-head" data-action="toggle-remote-displays-mobile">
           <div>
-            <div class="option-title">Remote displays</div>
-            <div class="option-sub">Open this address on another phone, tablet, or TV on the same Wi-Fi network to view live laps and standings.</div>
+            <div class="option-title">LAN Race Control access</div>
+            <div class="option-sub">Open this address on another device on the same network for full Race Control admin access.</div>
           </div>
           <button
             type="button"
             class="mobile-card-chevron"
             data-action="toggle-remote-displays-mobile"
             aria-expanded="${this.remoteDisplaysMobileExpanded ? "true" : "false"}"
-            aria-label="Toggle Remote displays URLs"
+            aria-label="Toggle LAN Race Control URLs"
           >${icons.chevronDown(16)}</button>
         </div>
         <div class="mobile-card-body">
