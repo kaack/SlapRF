@@ -304,6 +304,17 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
         if (method === "GET" && path === "/v1/radio-link") {
           return store.radioLink;
         }
+        if (method === "POST" && path.endsWith(":unpair")) {
+          const filtered = store.radioLink.sessions.filter((s) => !path.includes(s.uid.replace(/:/g, "")));
+          return {
+            queued: 1,
+            radioLink: {
+              ...store.radioLink,
+              sessions: filtered,
+              onlineCount: filtered.filter((s) => s.online).length,
+            },
+          };
+        }
         return { queued: 1, radioLink: store.radioLink };
       },
     };
@@ -451,6 +462,14 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
         'table.rl-fleet-table button[data-rl-unpair="112233445566"]'
       )!;
       expect(armedUnpairBtn.disabled).toBe(true);
+      store.applyConfig(
+        store.pilots.map((p) =>
+          p.slotIndex === 1 ? { ...p, elrsGogglesUid: "002F6E73011E", elrsRadioUid: "002F6E73011E" } : p
+        ),
+        store.nodes,
+        store.detectedTimers
+      );
+      await settle();
       const unpairBtn = root.querySelector<HTMLButtonElement>(
         'table.rl-fleet-table button[data-rl-unpair="002F6E73011E"]'
       )!;
@@ -461,6 +480,8 @@ describe("Unified SlapRF Link settings, VTX push gating, conditional nav, RadioL
         true
       );
       expect(store.pilot(1)?.elrsRadioUid).toBe("");
+      expect(store.pilot(1)?.elrsGogglesUid).toBe("");
+      expect(root.querySelector('tr[data-rl-row="002F6E73011E"]')).toBe(null);
     } finally {
       view.destroy();
     }

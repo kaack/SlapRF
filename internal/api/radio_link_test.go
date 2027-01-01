@@ -118,6 +118,7 @@ func TestRadioLinkConfigRolesAndArmedNoticeSafety(t *testing.T) {
 			"channel":        p.Channel,
 			"enterThreshold": p.EnterThreshold,
 			"exitThreshold":  p.ExitThreshold,
+			"elrsGogglesUid": uidHex,
 			"elrsRadioUid":   uidHex,
 		})
 		if res.Code != http.StatusOK {
@@ -253,8 +254,9 @@ func TestRadioLinkConfigRolesAndArmedNoticeSafety(t *testing.T) {
 		t.Fatalf("expected normal Page 0x17 after 0x52 buzz ack, got 0x%02X", afterBuzzPkt[1])
 	}
 
-	// 6. Remote :unpair refuses while armed (409 Conflict), clears Pilot 1's ELRSRadioUID once disarmed,
-	//    and delivers Page 0x20 kind=3 kicking the handset back to Step 2 sign-in.
+	// 6. Remote :unpair refuses while armed (409 Conflict), clears BOTH ELRSRadioUID and ELRSGogglesUID once disarmed,
+	//    omits the unpaired device from the fleet snapshot table immediately, and still delivers Page 0x20 kind=3
+	//    kicking the handset/phone back to Step 2 sign-in.
 	_ = radioPostPollBinary(t, h, "122233445501", 0x17, 0x20)
 	armedUnpairRec := reqJSON(t, h, http.MethodPost, "/v1/radio-link/sessions/slot:1:unpair", map[string]any{})
 	if armedUnpairRec.Code != http.StatusConflict {
@@ -265,9 +267,21 @@ func TestRadioLinkConfigRolesAndArmedNoticeSafety(t *testing.T) {
 	if unpairRec.Code != http.StatusOK {
 		t.Fatalf("POST :unpair = %d: %s", unpairRec.Code, unpairRec.Body.String())
 	}
+	var unpairReply struct {
+		RadioLink domain.RadioLinkSnapshot `json:"radioLink"`
+	}
+	if err := json.Unmarshal(unpairRec.Body.Bytes(), &unpairReply); err != nil {
+		t.Fatalf("decode :unpair reply: %v", err)
+	}
+	for _, sess := range unpairReply.RadioLink.Sessions {
+		if sess.PilotSlotIndex == 1 || strings.ReplaceAll(sess.UID, ":", "") == "122233445501" {
+			t.Fatalf("expected unpaired Pilot 1 removed from fleet snapshot sessions, still found %+v", sess)
+		}
+	}
 	stAfterUnpair := decodeState(t, reqJSON(t, h, http.MethodGet, "/v1/state", nil))
-	if stAfterUnpair.Pilots[0].ELRSRadioUID != "" {
-		t.Fatalf("expected Pilot 1 ELRSRadioUID to be cleared by :unpair, got %q", stAfterUnpair.Pilots[0].ELRSRadioUID)
+	if stAfterUnpair.Pilots[0].ELRSRadioUID != "" || stAfterUnpair.Pilots[0].ELRSGogglesUID != "" {
+		t.Fatalf("expected Pilot 1 ELRSRadioUID and ELRSGogglesUID cleared by :unpair, got radio=%q goggles=%q",
+			stAfterUnpair.Pilots[0].ELRSRadioUID, stAfterUnpair.Pilots[0].ELRSGogglesUID)
 	}
 	unpairPkt := radioPostPollBinary(t, h, "122233445501", 0x17, 0x00)
 	if unpairPkt[1] != 0x20 || unpairPkt[3] != uint8(domain.RadioNoticeLogout) {
@@ -904,6 +918,7 @@ func TestRadioBFFUnifiedEventsRequiresLiveUnpausedEventForPilots(t *testing.T) {
 			"channel":        p.Channel,
 			"enterThreshold": p.EnterThreshold,
 			"exitThreshold":  p.ExitThreshold,
+			"elrsGogglesUid": uidHex,
 			"elrsRadioUid":   uidHex,
 		})
 		if res.Code != http.StatusOK {

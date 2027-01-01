@@ -1592,6 +1592,11 @@ export class FlyApp {
       this.audio.onAdminNotice(frame);
 
       if (frame.noticeKind === 3) {
+        this.uidBound = false;
+        this.stagedClaimPilot = null;
+        if (this.unifiedStatus) {
+          this.unifiedStatus = { ...this.unifiedStatus, uidBound: false, mySlot: 0, myName: "" };
+        }
         this.writeStoredLastTarget("");
         this.goBackToScreen("profile_confirm", false);
         showToast(frame.message || tx("Signed out by Race Director."), "info", {
@@ -2274,7 +2279,7 @@ export class FlyApp {
     const resolvedUid = resolveValidPilotUid(this.phraseInput);
     if (!resolvedUid) {
       showToast(
-        tx("Enter at least 6 characters for a binding phrase or a 6-byte UID."),
+        tx("Enter at least 6 characters for an ELRS binding phrase or UID."),
         "warn",
         { title: tx("Check binding phrase") }
       );
@@ -3583,14 +3588,11 @@ export class FlyApp {
           </span>
         `;
       } else if (this.screen === "uid_entry") {
-        const authOn = this.isAuthEnabled();
-        titleHtml = `<span class="fly-topbar-title">${esc(
-          authOn ? tx("Pilot sign in") : tx("Set ExpressLRS UID")
-        )}</span>`;
+        titleHtml = `<span class="fly-topbar-title">${esc(tx("Pilot sign in"))}</span>`;
         rightHtml = `
           <span class="pill" data-testid="fly-status-pill">
             <span class="dot ${linkLive ? "is-live" : ""}" style="--c:${linkLive ? "var(--good)" : "var(--text-3)"}"></span>
-            <span>${esc(authOn ? tx("Sign in") : tx("ELRS UID"))}</span>
+            <span>${esc(tx("Sign in"))}</span>
           </span>
         `;
       } else if (this.isShowingUnifiedProfileChooser()) {
@@ -4628,7 +4630,7 @@ export class FlyApp {
               )}</span>
             </div>
             <div class="fly-onboard-heading">${esc(
-              authOn ? tx("Sign in with ExpressLRS") : tx("Set your ExpressLRS UID")
+              authOn ? tx("Sign in with ExpressLRS") : tx("Sign in to SlapRF")
             )}</div>
             <p class="fly-muted-copy">${esc(
               authOn
@@ -4639,11 +4641,11 @@ export class FlyApp {
             )}</p>
           </div>
           <div class="fly-stack-sm fly-uid-form-col" role="group" aria-label="${esc(
-            authOn ? tx("Pilot sign in") : tx("Set ExpressLRS UID")
+            tx("Pilot sign in")
           )}">
             <div class="field">
               <label for="fly-phrase-input">${esc(
-                tx("ExpressLRS binding phrase or 6-byte UID")
+                tx("ELRS binding phrase or UID")
               )}</label>
               <div
                 class="flasher-pass-wrap ai-key-pass-wrap ${
@@ -4667,7 +4669,7 @@ export class FlyApp {
                   data-1p-ignore="true"
                   data-bwignore="true"
                   data-form-type="other"
-                  placeholder="${esc(tx("6+ chars or 6-byte UID"))}"
+                  placeholder="${esc(tx("6+ chars or UID"))}"
                   value="${esc(this.phraseInput)}"
                 />
                 <div class="ai-key-inline-actions">

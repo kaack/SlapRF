@@ -206,17 +206,33 @@ export async function unpairRadioHandset(
   const clearLocalPilotRadioUid = () => {
     let changed = false;
     const nextPilots = store.pilots.map((p) => {
-      const pUid = (p.elrsRadioUid ?? "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
-      if ((targetSlot > 0 && p.slotIndex === targetSlot) || (cleanTarget.length === 12 && pUid === cleanTarget)) {
-        if (p.elrsRadioUid) {
+      const rUid = (p.elrsRadioUid ?? "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+      const gUid = (p.elrsGogglesUid ?? "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+      const matchesUid = cleanTarget.length === 12 && (rUid === cleanTarget || gUid === cleanTarget);
+      if ((targetSlot > 0 && p.slotIndex === targetSlot) || matchesUid) {
+        if (p.elrsRadioUid || p.elrsGogglesUid) {
           changed = true;
-          return { ...p, elrsRadioUid: "" };
+          return { ...p, elrsRadioUid: "", elrsGogglesUid: "" };
         }
       }
       return p;
     });
     if (changed) {
       store.applyConfig(nextPilots, store.nodes, store.detectedTimers);
+    }
+    const nextSessions = store.radioLink.sessions.filter((s) => {
+      const sUid = (s.uid ?? "").replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+      if (targetSlot > 0 && s.pilotSlotIndex === targetSlot) return false;
+      if (cleanTarget.length === 12 && sUid === cleanTarget) return false;
+      return true;
+    });
+    if (nextSessions.length !== store.radioLink.sessions.length) {
+      store.setRadioLink({
+        ...store.radioLink,
+        sessions: nextSessions,
+        onlineCount: nextSessions.filter((s) => s.online).length,
+        armedCount: nextSessions.filter((s) => s.online && s.armed).length,
+      });
     }
   };
 

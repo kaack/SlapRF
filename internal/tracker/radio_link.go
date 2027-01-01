@@ -993,11 +993,16 @@ func (e *Engine) UnpairRadioHandset(target, title, message string) (int, []strin
 	}
 	for _, p := range e.pilots {
 		pu := normalizeRadioLinkUID(p.ELRSRadioUID)
-		if slotSet[p.SlotIndex] || (pu != "" && uidSet[pu]) {
+		gu := normalizeRadioLinkUID(p.ELRSGogglesUID)
+		if slotSet[p.SlotIndex] || (pu != "" && uidSet[pu]) || (gu != "" && uidSet[gu]) {
 			slotSet[p.SlotIndex] = true
 			if pu != "" && !uidSet[pu] {
 				uidSet[pu] = true
 				targetUIDs = append(targetUIDs, pu)
+			}
+			if gu != "" && !uidSet[gu] {
+				uidSet[gu] = true
+				targetUIDs = append(targetUIDs, gu)
 			}
 		}
 	}
@@ -1044,9 +1049,10 @@ func (e *Engine) UnpairRadioHandset(target, title, message string) (int, []strin
 
 	var pilotsToClear []domain.PilotSlot
 	for _, p := range e.pilots {
-		if slotSet[p.SlotIndex] && strings.TrimSpace(p.ELRSRadioUID) != "" {
+		if slotSet[p.SlotIndex] && (strings.TrimSpace(p.ELRSRadioUID) != "" || strings.TrimSpace(p.ELRSGogglesUID) != "") {
 			cp := p
 			cp.ELRSRadioUID = ""
+			cp.ELRSGogglesUID = ""
 			pilotsToClear = append(pilotsToClear, cp)
 		}
 	}
@@ -1224,6 +1230,8 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 		pilotBySlot[p.SlotIndex] = p
 		if u := normalizeRadioLinkUID(p.ELRSRadioUID); len(u) == 12 {
 			pilotByUID[u] = p
+		} else if u := normalizeRadioLinkUID(p.ELRSGogglesUID); len(u) == 12 {
+			pilotByUID[u] = p
 		}
 	}
 
@@ -1260,6 +1268,11 @@ func (e *Engine) buildRadioLinkSnapshotLocked(now time.Time) domain.RadioLinkSna
 				hasPilot = true
 				slot = mp.SlotIndex
 			}
+		}
+		if !hasPilot && slot == 0 && ent.signedOutAdmin {
+			// Keep ent in e.radioHandsets so pending Page 0x20 logout notice is delivered on next poll,
+			// while omitting the unpaired device from the Director's fleet table until it signs in again.
+			continue
 		}
 		cs := p.Callsign
 		if cs == "" {
