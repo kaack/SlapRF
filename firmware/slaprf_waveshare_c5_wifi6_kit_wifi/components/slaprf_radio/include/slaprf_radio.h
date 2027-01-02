@@ -286,6 +286,9 @@ void slaprf_diag_set_net_console(slaprf_net_tx_fn tx_fn, slaprf_net_attached_fn 
 
 /** Execute one or more '\n'-separated console commands on behalf of the network transport, capturing replies via `capture_fn`. */
 void slaprf_diag_exec_net_commands(const char *cmds, slaprf_net_tx_fn capture_fn);
+
+/** True while a USB-C (or bridge UART) console host is actively attached. */
+bool slaprf_diag_usb_attached(void);
 #ifdef __cplusplus
 }
 #endif

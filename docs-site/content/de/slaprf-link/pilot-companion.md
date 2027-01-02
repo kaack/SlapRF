@@ -6,7 +6,7 @@ audience: [pilots, race_directors, practice_directors]
 
 Mit **Mobile Link** kann jeder Pilot auf Android oder iOS direkt im Handy-Browser einchecken, einen Videokanal wählen, Läufen beitreten und gesprochene Rundenzeiten hören. Es muss nichts installiert werden.
 
-An der Strecke verbinden sich Piloten mit dem Strecken-WLAN und scannen den QR-Code des Rennleiters, um Mobile Link zu öffnen. Du kannst es auch sofort im Browser unter [slaprf.link](https://slaprf.link) ausprobieren, indem du ein Smartphone wählst, oder in der Demo unter [slaprf.fly](https://slaprf.fly).
+An der Strecke verbinden sich Piloten mit dem Strecken-WLAN und scannen den QR-Code des Rennleiters, um Mobile Link zu öffnen. Du kannst es auch sofort im Browser unter [slaprf.link](https://slaprf.link) ausprobieren, indem du ein Smartphone wählst.
 
 ## Wann du Mobile Link nutzen solltest
 

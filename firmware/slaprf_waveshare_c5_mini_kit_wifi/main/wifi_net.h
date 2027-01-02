@@ -46,8 +46,20 @@ void wifi_net_tap(const void *frame, uint32_t len);
 /** Close the current superframe, build its datagram, and wake the net task (send before deadline). */
 void wifi_net_end_superframe(uint16_t sf_seq, int64_t tx_deadline_us);
 
+/** Solo Wi-Fi Gap 0 (no Spokes, no UDP lease): flush newly packed WebSocket telemetry and service mDNS/TCP. */
+void wifi_net_service_gap0(int64_t tx_deadline_us);
+
 /** True once after a bench subscriber joins or queries STATUS? (triggers cached HELLO replay). */
 bool wifi_net_take_hello_request(void);
+
+/** True while a UDP :5480 subscriber lease is active. */
+bool wifi_net_has_udp_sub(void);
+
+/** True while a browser WebSocket (:80) client is connected. */
+bool wifi_net_has_ws_client(void);
+
+/** True while a browser TCP socket is completing its HTTP -> WebSocket upgrade. */
+bool wifi_net_ws_handshaking(void);
 
 /** STATUS? extra JSON (",\"transport\":\"wifi\",\"wifi\":{...}"). */
 int wifi_net_status_json(char *out, size_t cap);

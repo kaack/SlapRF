@@ -6,7 +6,7 @@ audience: [pilots, race_directors, practice_directors]
 
 **Mobile Link** lets any pilot on Android or iOS check in, pick a video channel, join heats, and hear spoken lap times straight from their phone browser. There is nothing to install.
 
-At the track, pilots connect to track Wi-Fi and scan the Race Director's QR code to open Mobile Link. You can also try it right now in your browser at [slaprf.link](https://slaprf.link) by choosing a phone device, or at the [slaprf.fly](https://slaprf.fly) demo.
+At the track, pilots connect to track Wi-Fi and scan the Race Director's QR code to open Mobile Link. You can also try it right now in your browser at [slaprf.link](https://slaprf.link) by choosing a phone device.
 
 ## When to Use Mobile Link
 

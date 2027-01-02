@@ -158,7 +158,7 @@ _Static_assert(sizeof(hub_hello_frame_t) == 36, "hub_hello_frame_t must be 36 by
 __attribute__((used, section(".rodata.slaprf_cfg")))
 static const volatile slaprf_flash_config_t g_flash_cfg = {
     .magic          = {'S', 'L', 'A', 'P', 'R', 'F', '0', '2'},
-    .version        = {0, 1, 8},
+    .version        = {0, 1, 9},
     .role           = ROLE_HUB_TIMER,
     .wifi_mode      = 0,
     .fingerprint    = 1,
@@ -195,7 +195,7 @@ static void sweep_once_budget(uint32_t target_budget_us) {
 
     const int64_t t0 = slaprf_now_us();
     const uint32_t budget_us =
-        (g_flash_cfg.role == ROLE_HUB_TIMER && slaprf_ap_station_count() == 0)
+        (g_flash_cfg.role == ROLE_HUB_TIMER && !slaprf_diag_usb_attached() && slaprf_ap_station_count() == 0)
             ? 2800U // Fast 1-pass sweep (~2.3 ms) while unassociated so AP discovery/Auth/Assoc succeeds immediately
             : target_budget_us;
     const bool scanning = slaprf_diag_scan_live_step(budget_us);
@@ -383,11 +383,21 @@ static void hub_run(void) {
     for (;;) {
         const bool has_spokes = hub_has_active_spokes(slaprf_now_us());
         const bool is_sta = slaprf_wifi_is_sta_mode();
+        const bool has_udp = wifi_net_has_udp_sub();
+        const bool has_ws = wifi_net_has_ws_client();
+        const bool ws_handshaking = wifi_net_ws_handshaking();
         for (int k = 0; k < TX_EVERY_SWEEPS; k++) {
-            const uint32_t s1_ded_us = is_sta ? SWEEP_BUDGET_STA_S1_US : SWEEP_BUDGET_DED_S1_US;
-            const uint32_t budget_us = has_spokes
-                                           ? SWEEP_BUDGET_US
-                                           : ((k == 0) ? SWEEP_BUDGET_DED_S0_US : s1_ded_us);
+            uint32_t budget_us;
+            if (has_spokes) {
+                budget_us = SWEEP_BUDGET_US;
+            } else if ((!has_udp && !has_ws) || (ws_handshaking && !has_udp)) {
+                budget_us = 3200U;
+            } else if (has_ws && !has_udp) {
+                budget_us = (k == 0) ? 7200U : 6800U;
+            } else {
+                const uint32_t s1_ded_us = is_sta ? SWEEP_BUDGET_STA_S1_US : SWEEP_BUDGET_DED_S1_US;
+                budget_us = (k == 0) ? SWEEP_BUDGET_DED_S0_US : s1_ded_us;
+            }
             const int64_t t_sweep = t_sf + (int64_t)k * SWEEP_INTERVAL_US;
             const int64_t t_gap = t_sweep + (int64_t)budget_us;
             slaprf_sleep_until_us(t_sweep);
@@ -399,6 +409,12 @@ static void hub_run(void) {
                 // Gap 0: beacon, then Spoke slots (7.3..9.7 ms when active) or 2.0 ms JOIN/Wi-Fi RX/ELRS OSD window.
                 slaprf_broadcast_hub_sync_beacon(beacon_seq++);
                 slaprf_forward_to_laptop(pkt, pack_window(pkt, HUB_SLOT));
+                if (!has_spokes && !has_udp) {
+                    const int64_t gap0_win_us = (SWEEP_INTERVAL_US > budget_us + 450U)
+                                                    ? (int64_t)(SWEEP_INTERVAL_US - budget_us - 450U)
+                                                    : 1800;
+                    wifi_net_service_gap0(t_gap + gap0_win_us);
+                }
                 if (!has_spokes && slaprf_elrs_osd_has_pending()) {
                     const int64_t t_osd0 = t_gap + 450;
                     hub_listen_until(t_osd0);
@@ -411,7 +427,9 @@ static void hub_run(void) {
                     hub_repeat_hellos();
                     next_hello = slaprf_now_us() + HELLO_REPEAT_US;
                 }
-                const int64_t ded_win_us = is_sta ? WIFI_TX_WINDOW_STA_US : WIFI_TX_WINDOW_DED_US;
+                const int64_t ded_win_us = (SWEEP_INTERVAL_US > budget_us + 400U)
+                                               ? (int64_t)(SWEEP_INTERVAL_US - budget_us - 400U)
+                                               : (is_sta ? WIFI_TX_WINDOW_STA_US : WIFI_TX_WINDOW_DED_US);
                 const int64_t tx_win_us = has_spokes ? WIFI_TX_WINDOW_US : ded_win_us;
                 wifi_net_end_superframe(sf_seq++, t_gap + tx_win_us);
                 uint32_t id_fp;
@@ -613,10 +631,11 @@ static void spoke_run(void) {
 /** STATUS? extras: Wi-Fi link counters plus the 5.8 GHz sweep profile. */
 static int hub_status_extra(char *out, size_t cap) {
     int n = wifi_net_status_json(out, cap);
-    if (n > 0 && (size_t)n < cap) {
+    if (n > 0 && (size_t)n + 480 < cap) { // Skip the sweep profile rather than truncate mid-JSON
         n += slaprf_rf58_profile_json(out + n, cap - (size_t)n);
     }
-    return n;
+    if (n < 0) return 0;
+    return ((size_t)n >= cap) ? (int)cap - 1 : n; // Never report more bytes than were written
 }
 
 void app_main(void) {

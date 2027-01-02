@@ -104,6 +104,10 @@ static slaprf_net_tx_fn s_net_capture_tx;
 static inline bool any_host_attached(void) {
     return s_usb_attached || (s_uart_attached != 0) || (s_net_attached != NULL && s_net_attached());
 }
+
+bool slaprf_diag_usb_attached(void) {
+    return s_usb_attached || (s_uart_attached != 0);
+}
 static uint8_t s_usb_hellos[7][36];
 static volatile bool s_rf_enabled = true;
 static volatile bool s_reboot_pending;

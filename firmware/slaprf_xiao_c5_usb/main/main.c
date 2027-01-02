@@ -176,7 +176,7 @@ _Static_assert(sizeof(hub_hello_frame_t) == 36, "hub_hello_frame_t must match 36
 __attribute__((used, section(".rodata.slaprf_cfg")))
 static const volatile slaprf_flash_config_t g_flash_cfg = {
     .magic          = {'S', 'L', 'A', 'P', 'R', 'F', '0', '2'},
-    .version        = {0, 1, 8},
+    .version        = {0, 1, 9},
     .role           = ROLE_HUB_TIMER,
     .wifi_mode      = 0,
     .fingerprint    = 1,

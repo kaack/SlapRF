@@ -14,21 +14,22 @@
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 #include "slaprf_radio.h"
+#include "ws_link.h"
 
 static const char *TAG = "wifi_net";
 
-#define REPLAY_DEPTH      4
+#define REPLAY_DEPTH      3
 #define SF_TELEM_BYTES    512   // Hub + 6 Spokes 6-sample window frames (7 x 64 B = 448 B) per superframe
 #define SF_FRESH_BYTES    320   // HELLO records (7 x 38 B = 266 B), sent once, never replayed
 #define DGRAM_MAX         1460  // Stay below one 1472 B UDP MTU: never IP-fragmented
 #define HEADER_LEN        16
-#define CMD_REPLY_MAX     3584  // Fits BOOTLOG? (~2.4 KB) or STATUS? + SLAPRF? (~1.4 KB)
-#define ASYNC_BUF_MAX     2560  // SCAN LIVE / LOG 1 async console lines
-#define CMD_FRAG_MAX      1152  // HEADER_LEN + CMD_FRAG_MAX <= DGRAM_MAX
-#define RX_DGRAM_MAX      512
+#define CMD_REPLY_MAX     2304  // Fits BOOTLOG? (~2.2 KB) or STATUS? + SLAPRF? (~1.6 KB)
+#define ASYNC_BUF_MAX     768   // SCAN LIVE / LOG 1 async console lines
+#define CMD_FRAG_MAX      640   // Compact UDP chunks for reliable delivery on low-RSSI STA links
+#define RX_DGRAM_MAX      384
 #define LEASE_US          5000000LL
 #define NET_TASK_PRIO     19    // Above lwIP tcpip_thread (18) so incoming RX never delays Gap 1 UDP TX past deadline
-#define NET_TASK_STACK    4096
+#define NET_TASK_STACK    4096  // WebSocket + UDP Gap 1 task (all large buffers live on heap)
 #define FRAME_MAGIC_HELLO 0x5A
 
 typedef struct {
@@ -47,9 +48,8 @@ static uint8_t (*s_ring)[SF_TELEM_BYTES]; // [REPLAY_DEPTH]
 static uint16_t s_ring_len[REPLAY_DEPTH];
 static uint8_t s_ring_filled;
 static uint32_t s_dgram_seq;
-static uint8_t (*s_dgram)[DGRAM_MAX];     // [2]
-static uint16_t s_dgram_len[2];
-static uint8_t s_dgram_w;
+static uint8_t *s_dgram;                  // [DGRAM_MAX]
+static uint16_t s_dgram_len;
 
 // ---- Net task & console buffers (heap) ----
 static uint8_t *s_cmd_reply;              // [CMD_REPLY_MAX]
@@ -124,10 +124,31 @@ static void put_u32(uint8_t *p, uint32_t v) {
 }
 
 static bool wifi_net_has_sub(void) {
+    return s_sub_count > 0 || ws_link_active();
+}
+
+bool wifi_net_has_udp_sub(void) {
     return s_sub_count > 0;
 }
 
+bool wifi_net_has_ws_client(void) {
+    return ws_link_active();
+}
+
+bool wifi_net_ws_handshaking(void) {
+    return ws_link_handshaking();
+}
+
+static bool udp_sub_active_fresh(void) {
+    if (!s_sub.used) return false;
+    if (esp_timer_get_time() - s_sub.last_us > LEASE_US) return false;
+    return true;
+}
+
 static void wifi_net_async_tx(const void *data, size_t len) {
+    if (data != NULL && len > 0 && ws_link_active()) {
+        ws_link_push(data, len); // Browser WebSocket gets the same async console stream
+    }
     if (data == NULL || len == 0 || s_async_buf == NULL || s_async_lock == NULL || s_sub_count <= 0) {
         return;
     }
@@ -162,18 +183,38 @@ static void capture_cmd_bytes(const void *data, size_t len) {
     }
 }
 
+void wifi_net_service_gap0(int64_t tx_deadline_us) {
+    if (s_cur_telem == NULL || s_sub_count > 0) return;
+    if (ws_link_active()) {
+        if (s_cur_telem_len > 0) {
+            ws_link_push(s_cur_telem, s_cur_telem_len);
+            s_cur_telem_len = 0;
+        }
+        if (s_cur_fresh_len > 0) {
+            ws_link_push(s_cur_fresh, s_cur_fresh_len);
+            s_cur_fresh_len = 0;
+        }
+    }
+    s_tx_deadline_us = tx_deadline_us;
+    if (s_task) {
+        xTaskNotify(s_task, 99U, eSetValueWithOverwrite);
+    }
+}
+
 void wifi_net_end_superframe(uint16_t sf_seq, int64_t tx_deadline_us) {
     if (s_cur_telem == NULL) return;
     static uint8_t head = REPLAY_DEPTH - 1;
-    head = (uint8_t)((head + 1) % REPLAY_DEPTH);
-    memcpy(s_ring[head], s_cur_telem, s_cur_telem_len);
-    s_ring_len[head] = s_cur_telem_len;
-    if (s_ring_filled < REPLAY_DEPTH) s_ring_filled++;
+    if (s_cur_telem_len > 0) {
+        head = (uint8_t)((head + 1) % REPLAY_DEPTH);
+        memcpy(s_ring[head], s_cur_telem, s_cur_telem_len);
+        s_ring_len[head] = s_cur_telem_len;
+        if (s_ring_filled < REPLAY_DEPTH) s_ring_filled++;
+    }
 
     const bool have_subs = s_sub_count > 0;
     int idx = -1;
     if (have_subs) {
-        uint8_t *d = s_dgram[s_dgram_w];
+        uint8_t *d = s_dgram;
         uint16_t n = HEADER_LEN;
         uint8_t replay = 0;
         for (int age = s_ring_filled - 1; age >= 0; age--) {
@@ -194,9 +235,14 @@ void wifi_net_end_superframe(uint16_t sf_seq, int64_t tx_deadline_us) {
         d[13] = (uint8_t)(sf_seq >> 8);
         d[14] = s_cur_fresh_len > 0 ? 1 : 0;
         d[15] = replay;
-        s_dgram_len[s_dgram_w] = n;
-        idx = s_dgram_w;
-        s_dgram_w ^= 1;
+        s_dgram_len = n;
+        idx = 0;
+    }
+    if (ws_link_active()) {
+        // TCP is reliable, so the browser gets each superframe once (no replay ring), in the same
+        // 0x1E-framed record format as the USB-C byte stream.
+        if (s_cur_telem_len > 0) ws_link_push(s_cur_telem, s_cur_telem_len);
+        if (s_cur_fresh_len > 0) ws_link_push(s_cur_fresh, s_cur_fresh_len);
     }
     s_cur_telem_len = 0;
     s_cur_fresh_len = 0;
@@ -230,16 +276,26 @@ static void reply_text(const struct sockaddr_in *to, const char *msg) {
     sendto(s_sock, msg, strlen(msg), MSG_DONTWAIT, (const struct sockaddr *)to, sizeof(*to));
 }
 
+static void reply_busy_peer(const struct sockaddr_in *to, const char *peer) {
+    char msg[88];
+    snprintf(msg, sizeof(msg), "@{\"t\":\"err\",\"code\":\"BUSY\",\"peer\":\"%s\"}\n", peer ? peer : "");
+    reply_text(to, msg);
+}
+
 static void reply_busy(const struct sockaddr_in *to) {
     char peer_ip[16] = {0};
     inet_ntoa_r(s_sub.addr.sin_addr, peer_ip, sizeof(peer_ip));
-    char msg[80];
-    snprintf(msg, sizeof(msg), "@{\"t\":\"err\",\"code\":\"BUSY\",\"peer\":\"%s\"}\n", peer_ip);
-    reply_text(to, msg);
+    reply_busy_peer(to, peer_ip);
 }
 
 static bool claim_or_refresh_sub(const struct sockaddr_in *from, int64_t now, bool *newly_claimed) {
     expire_stale_sub(now);
+    if (ws_link_active()) {
+        char ws_peer[24] = {0};
+        ws_link_peer(ws_peer, sizeof(ws_peer));
+        reply_busy_peer(from, ws_peer[0] ? ws_peer : "ws");
+        return false;
+    }
     if (s_sub.used && s_sub.addr.sin_addr.s_addr != from->sin_addr.s_addr) {
         reply_busy(from);
         return false;
@@ -315,6 +371,14 @@ static void format_wifi_ip(char *out, size_t cap) {
     }
 }
 
+static uint32_t current_wifi_ip_nbo(void) {
+    char ip[16] = {0};
+    format_wifi_ip(ip, sizeof(ip));
+    if (ip[0] == '\0' || strcmp(ip, "0.0.0.0") == 0) return 0;
+    const uint32_t a = inet_addr(ip);
+    return a == INADDR_NONE ? 0 : a;
+}
+
 static uint8_t current_wifi_channel(void) {
     const uint8_t ch = slaprf_wifi_current_channel();
     return ch ? ch : s_channel;
@@ -328,10 +392,14 @@ static void handle_rx(char *msg, int len, const struct sockaddr_in *from) {
     if (strncmp(msg, "DISCOVER?", 9) == 0 || strncmp(msg, "SLAPRF_DISCOVER?", 16) == 0) {
         expire_stale_sub(now);
         char sub_peer[24] = {0};
+        int active_subs = s_sub_count;
         if (s_sub.used) {
             char ip[16] = {0};
             inet_ntoa_r(s_sub.addr.sin_addr, ip, sizeof(ip));
             snprintf(sub_peer, sizeof(sub_peer), "%s:%u", ip, (unsigned)ntohs(s_sub.addr.sin_port));
+        } else if (ws_link_active()) {
+            ws_link_peer(sub_peer, sizeof(sub_peer));
+            active_subs = 1;
         }
         char my_ip[16] = {0};
         format_wifi_ip(my_ip, sizeof(my_ip));
@@ -339,13 +407,13 @@ static void handle_rx(char *msg, int len, const struct sockaddr_in *from) {
         snprintf(buf, sizeof(buf),
                  "{\"proto\":\"slaprf_wifi_udp\",\"ver\":1,\"transport\":\"wifi\",\"wifiMode\":\"%s\",\"board\":\"xiao_c5\","
                  "\"fp\":\"%08lX\",\"label\":\"%s\",\"fw\":\"v%u.%u.%u\","
-                 "\"ip\":\"%s\",\"port\":%d,\"ssid\":\"%s\",\"channel\":%u,"
+                 "\"ip\":\"%s\",\"port\":%d,\"wsPort\":%d,\"ssid\":\"%s\",\"channel\":%u,"
                  "\"stations\":%d,\"subs\":%d,\"maxClients\":1,\"tcpPeer\":\"%s\"}\n",
                  slaprf_wifi_is_sta_mode() ? "sta" : "ap",
                  (unsigned long)s_fp, s_label,
                  (unsigned)s_fw_ver[0], (unsigned)s_fw_ver[1], (unsigned)s_fw_ver[2],
-                 my_ip, WIFI_NET_PORT, s_ssid, (unsigned)current_wifi_channel(),
-                 slaprf_ap_station_count(), s_sub_count, sub_peer);
+                 my_ip, WIFI_NET_PORT, WS_LINK_PORT, s_ssid, (unsigned)current_wifi_channel(),
+                 slaprf_ap_station_count(), active_subs, sub_peer);
         reply_text(from, buf);
         return;
     }
@@ -392,6 +460,22 @@ static void handle_rx(char *msg, int len, const struct sockaddr_in *from) {
     exec_and_queue_cmd(0, msg);
 }
 
+static void ws_exec_cmds(const char *cmds) {
+    s_stat_cmds++;
+    slaprf_diag_exec_net_commands(cmds, ws_link_push);
+    if (strstr(cmds, "STATUS?") != NULL) {
+        s_hello_req = true;
+    }
+}
+
+static void ws_on_open(void) {
+    s_hello_req = true; // Replay cached HELLO records so the browser learns the timer slot at once
+    if (s_async_lock && xSemaphoreTake(s_async_lock, pdMS_TO_TICKS(2)) == pdTRUE) {
+        s_async_len = 0;
+        xSemaphoreGive(s_async_lock);
+    }
+}
+
 static void net_task(void *arg) {
     (void)arg;
     for (;;) {
@@ -401,12 +485,12 @@ static void net_task(void *arg) {
         const int idx = (int)note - 1;
 
         // 1. Telemetry datagram to the active bench subscriber (highest priority).
-        if (idx >= 0 && idx < 2 && s_sub.used) {
+        if (idx == 0 && s_sub.used) {
             if (esp_timer_get_time() > s_tx_deadline_us) {
                 s_stat_late_skip++;
             } else {
-                put_u32(s_dgram[idx] + 4, s_dgram_seq + 1U);
-                const int r = sendto(s_sock, s_dgram[idx], s_dgram_len[idx], MSG_DONTWAIT,
+                put_u32(s_dgram + 4, s_dgram_seq + 1U);
+                const int r = sendto(s_sock, s_dgram, s_dgram_len, MSG_DONTWAIT,
                                      (const struct sockaddr *)&s_sub.addr, sizeof(s_sub.addr));
                 if (r < 0) {
                     s_stat_send_err++;
@@ -464,7 +548,10 @@ static void net_task(void *arg) {
             }
         }
 
-        // 5. Expire silent subscriber lease.
+        // 5. Browser WebSocket (accept, commands, stream flush) in what is left of the window.
+        ws_link_service(s_tx_deadline_us);
+
+        // 6. Expire silent subscriber lease.
         expire_stale_sub(esp_timer_get_time());
 
         const uint32_t took = (uint32_t)(esp_timer_get_time() - t0);
@@ -496,7 +583,7 @@ void wifi_net_start(const char *ssid, uint8_t channel, uint8_t subnet_octet, uin
     s_cur_telem = malloc(SF_TELEM_BYTES);
     s_cur_fresh = malloc(SF_FRESH_BYTES);
     s_ring = malloc(sizeof(*s_ring) * REPLAY_DEPTH);
-    s_dgram = malloc(sizeof(*s_dgram) * 2);
+    s_dgram = malloc(DGRAM_MAX);
     s_cmd_reply = malloc(CMD_REPLY_MAX);
     s_async_buf = malloc(ASYNC_BUF_MAX);
     s_srwc_pkt = malloc(HEADER_LEN + CMD_FRAG_MAX);
@@ -536,6 +623,9 @@ void wifi_net_start(const char *ssid, uint8_t channel, uint8_t subnet_octet, uin
     // DSCP CS5 / WMM Video (AC_VI) so crowded Wi-Fi APs prioritize SlapRF UDP over best-effort traffic.
     const int tos = 0xA0;
     setsockopt(s_sock, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
+    if (!ws_link_start(ws_exec_cmds, ws_on_open, current_wifi_ip_nbo, udp_sub_active_fresh, fp)) {
+        ESP_LOGE(TAG, "WebSocket link unavailable; UDP bench link only");
+    }
     slaprf_diag_set_net_console(wifi_net_async_tx, wifi_net_has_sub);
     xTaskCreate(net_task, "wifi_net", NET_TASK_STACK, NULL, NET_TASK_PRIO, &s_task);
 }
@@ -543,7 +633,7 @@ void wifi_net_start(const char *ssid, uint8_t channel, uint8_t subnet_octet, uin
 int wifi_net_status_json(char *out, size_t cap) {
     char my_ip[16] = {0};
     format_wifi_ip(my_ip, sizeof(my_ip));
-    return snprintf(out, cap,
+    int n = snprintf(out, cap,
                     ",\"transport\":\"wifi\",\"wifi\":{\"mode\":\"%s\",\"ssid\":\"%s\",\"ip\":\"%s\",\"ch\":%u,"
                     "\"stations\":%d,\"staRssi\":%d,\"subs\":%d,\"dgrams\":%lu,\"dgramSeq\":%lu,"
                     "\"srwcDgrams\":%lu,\"cmds\":%lu,\"sendErr\":%lu,\"lateSkip\":%lu,\"sfOverflow\":%lu,"
@@ -555,4 +645,8 @@ int wifi_net_status_json(char *out, size_t cap) {
                     (unsigned long)s_stat_cmds, (unsigned long)s_stat_send_err,
                     (unsigned long)s_stat_late_skip, (unsigned long)s_stat_sf_overflow,
                     (unsigned long)s_stat_rx, (unsigned long)s_stat_tx_us_max);
+    if (n > 0 && (size_t)n < cap) {
+        n += ws_link_status_json(out + n, cap - (size_t)n);
+    }
+    return n;
 }

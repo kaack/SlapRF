@@ -6,7 +6,7 @@ audience: [pilots, race_directors, practice_directors]
 
 **Mobile Link** permite que cualquier piloto con Android o iOS se registre, elija un canal de video, se una a mangas y escuche sus tiempos de vuelta directo desde el navegador de su teléfono. No requiere instalar nada.
 
-En la pista, los pilotos se conectan al Wi-Fi del evento y escanean el código QR del director de carrera para abrir Mobile Link. También puedes probarlo ahora mismo en tu navegador en [slaprf.link](https://slaprf.link) eligiendo un teléfono, o en la demo [slaprf.fly](https://slaprf.fly).
+En la pista, los pilotos se conectan al Wi-Fi del evento y escanean el código QR del director de carrera para abrir Mobile Link. También puedes probarlo ahora mismo en tu navegador en [slaprf.link](https://slaprf.link) eligiendo un teléfono.
 
 ## Cuándo usar Mobile Link
 
