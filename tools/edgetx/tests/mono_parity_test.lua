@@ -1904,7 +1904,7 @@ test("Monochrome Resume Cancel/Retry/Checkmark, Saved Wi-Fi password recall, Pil
     local prepTxt = captureDrawText(function() pcApp.run(0) end)
     lcd.drawRectangle = oRcP
     assertContains(prepTxt, "SLAPRF", "first boot precompiler renders the actual SLAPRF Splash screen")
-    assertContains(prepTxt, "LINK v0.1.1", "first boot precompiler renders LINK v0.1.1 on the Splash screen")
+    assertContains(prepTxt, "LINK v0.1.2", "first boot precompiler renders LINK v0.1.2 on the Splash screen")
     assertTrue(sawSplashBar, "first boot Splash screen renders sleek progress bar at y=48, h=6 while precompiling")
     assertEq(#loadCalls, 0, "zero modules loaded into RAM before first precompile tick (only tiny SlapRF.lua bootstrap is resident)")
     pcApp.run(0)
@@ -2569,5 +2569,66 @@ test("Monochrome Peek Coverflow Carousel (m_car.lua) & Settings Menu Style (CAR 
     mbAuth.run(EVT_VIRTUAL_ENTER)
     local kbTxt = settle(mbAuth, 5)
     assertContains(kbTxt, "SPC", "auth-mode NOT ME opens binding phrase keyboard instead of roster picker")
+
+    -- 6) Monochrome Practice Pilot Channels (mp_tabs tab 2): LEAVE TRACK softkey and active R3 YOU / SHAR cell send 0x48 (arg0=1) and release immediately
+    local mpLeave = bootMono("mp_tabs", { tab = 2, mySlot = 3, myName = "Rob" })
+    local function pushPracR3(onTrackFlag, cellSt)
+      local p = { 0xEA, 0xCE, 0x53, 0x15, onTrackFlag and 0x1A or 0x10, 3, 0x13, 0, 1, 1 }
+      local nm = "Rob    "
+      for i = 1, 7 do p[10 + i] = string.byte(nm, i) end
+      for i = 18, 56 do p[i] = 0 end
+      p[25 + (3 - 1) * 4] = cellSt or 1 -- R3 cell status (1=YOU, 3=SHAR)
+      local who = "ONE"
+      for i = 1, 3 do p[25 + (3 - 1) * 4 + i] = string.byte(who, i) end
+      rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = p }
+    end
+    pushPracR3(true, 1)
+    nowTick = nowTick + 50
+    local r3Txt = captureDrawText(function() mpLeave.run(0) end)
+    assertContains(r3Txt, "USING R3", "mp_tabs header shows USING R3 when onTrack on R3")
+    assertContains(r3Txt, "R3 YOU", "mp_tabs grid shows R3 YOU")
+    assertContains(r3Txt, "LEAVE TRACK", "mp_tabs softkey shows LEAVE TRACK when onTrack")
+
+    -- 6a) Pressing ENTER on R3 YOU cell sends 0x48 (PILOT_PRAC_TOGGLE_PIT) with arg0=1 (never 0x47 with ch=0) and clears R3 YOU -> R3 FREE
+    mpLeave.run(EVT_VIRTUAL_NEXT); mpLeave.run(EVT_VIRTUAL_NEXT) -- focus R3 (cell 3)
+    txLog = {}
+    local afterCellRel = captureDrawText(function() mpLeave.run(EVT_VIRTUAL_ENTER) end)
+    local saw48Cell, saw47Zero = false, false
+    for _, t in ipairs(txLog) do
+      if t.cmd == 0x2D and t.data then
+        if t.data[6] == 0x48 and t.data[7] == 1 then saw48Cell = true end
+        if t.data[6] == 0x47 and t.data[7] == 0 then saw47Zero = true end
+      end
+    end
+    assertTrue(saw48Cell, "pressing ENTER on R3 YOU must send opcode 0x48 with arg0=1 (explicit pit release)")
+    assertFalse(saw47Zero, "pressing ENTER on R3 YOU must never send silent no-op 0x47 arg0=0")
+    assertContains(afterCellRel, "R3 FREE", "optimistic release immediately flips R3 YOU -> R3 FREE")
+    assertContains(afterCellRel, "NOT ON TRACK", "optimistic release immediately flips softkey to NOT ON TRACK")
+
+    -- 6b) Pressing ENTER on LEAVE TRACK softkey (even on shared R3 SHAR) sends 0x48 with arg0=1 and flips R3 SHAR -> R3 ONE
+    local mpLeaveBtn = bootMono("mp_tabs", { tab = 2, mySlot = 3, myName = "Rob" })
+    pushPracR3(true, 3)
+    nowTick = nowTick + 50
+    mpLeaveBtn.run(0)
+    -- Scroll focus down through R1..R8 to the LEAVE TRACK softkey
+    for _ = 1, 8 do mpLeaveBtn.run(EVT_VIRTUAL_NEXT) end
+    txLog = {}
+    local afterSoftLeave = captureDrawText(function() mpLeaveBtn.run(EVT_VIRTUAL_ENTER) end)
+    local saw48Leave = false
+    for _, t in ipairs(txLog) do
+      if t.cmd == 0x2D and t.data and t.data[6] == 0x48 and t.data[7] == 1 then saw48Leave = true end
+      if t.cmd == 0x2D and t.data and t.data[6] == 0x47 and t.data[7] == 0 then saw47Zero = true end
+    end
+    assertTrue(saw48Leave, "LEAVE TRACK softkey must send opcode 0x48 with arg0=1")
+    assertFalse(saw47Zero, "LEAVE TRACK softkey must never send silent no-op 0x47 arg0=0")
+    assertContains(afterSoftLeave, "R3 ONE", "releasing shared R3 SHAR leaves co-pilot R3 ONE visible")
+    assertContains(afterSoftLeave, "NOT ON TRACK", "LEAVE TRACK immediately flips softkey to NOT ON TRACK")
+
+    -- 6c) Stale directory channel byte d[7]=0x13 when onTrack=false (not in session) must display '--', never 'USING R3'
+    pushPracR3(false, 0)
+    nowTick = nowTick + 150 -- let 130-tick "Left Track" toast expire so right-side header renders
+    local offTrkTxt = captureDrawText(function() mpLeaveBtn.run(0) end)
+    assertNotContains(offTrkTxt, "USING R3", "off-track pilot with stale directory d[7] must never render USING R3")
+    assertContains(offTrkTxt, "--", "off-track pilot header renders --")
   end)
 end)

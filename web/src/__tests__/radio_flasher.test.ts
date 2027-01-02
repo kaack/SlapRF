@@ -238,7 +238,7 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
 
   it("builds a valid STORE ZIP archive with EOCD signature and non-zero DOS timestamps", () => {
     const bundle: EdgeTXLuaBundle = {
-      version: "0.1.1",
+      version: "0.1.2",
       files: [
         { path: "SCRIPTS/TOOLS/SlapRF.lua", content: "return {}" },
         { path: "SCRIPTS/TOOLS/SlapRF/ui_net.lua", content: "return 1" },

@@ -1337,7 +1337,7 @@ test("Unified SlapRF.lua never replays the boot splash screen when switching men
     for _ = 1, 10 do nowTick = nowTick + 2; app3.run(0, nil) end
   end)
   loadScript = origLoad
-  assertNotContains(switchTexts, "LINK v0.1.1", "switching between views must never replay the LINK v0.1.1 boot splash screen")
+  assertNotContains(switchTexts, "LINK v0.1.2", "switching between views must never replay the LINK v0.1.2 boot splash screen")
 end)
 
 test("Color SlapRF.lua precompiles all 10 .luac modules one-per-tick on first boot and paces splash smoothly on warm/sim boots", function()

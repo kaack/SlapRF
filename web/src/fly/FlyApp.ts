@@ -2833,7 +2833,7 @@ export class FlyApp {
             RADIO_PAGE_PRAC_PILOT_MAIN,
             4,
             RADIO_CMD_PILOT_PRAC_TOGGLE_PIT,
-            0,
+            1,
             0
           );
         } else if (chAction === "share" && packed > 0) {
@@ -2870,7 +2870,7 @@ export class FlyApp {
       }
 
       if (target.closest("[data-fly-toggle-pit]")) {
-        void this.runCommand(RADIO_PAGE_PRAC_PILOT_MAIN, 4, RADIO_CMD_PILOT_PRAC_TOGGLE_PIT, 0, 0);
+        void this.runCommand(RADIO_PAGE_PRAC_PILOT_MAIN, 4, RADIO_CMD_PILOT_PRAC_TOGGLE_PIT, 1, 0);
         return;
       }
 
@@ -3355,7 +3355,7 @@ export class FlyApp {
 
   private practiceStatusPill(): { text: string; cls: string; dotLive: boolean; dotColor: string } {
     const pm = this.pracMyLaps;
-    const chTag = pm ? formatBandCh(pm.myBand, pm.myCh) : "";
+    const chTag = pm?.onTrack ? formatBandCh(pm.myBand, pm.myCh) : "";
     if (pm?.isAirborne && pm.coPilotArmed) {
       return {
         text: tx("Disarm {channel}", { channel: chTag || "VTX" }),
@@ -5092,8 +5092,8 @@ export class FlyApp {
     // 2. 3-column stat row (`Personal best`, `Best 3-consec`, `Avg lap`)
     // 3. 2 side-by-side primary buttons (`Sync VTX (R4)` + `Release R4`, or `Sync VTX` disabled + `Pick channel`)
     const pm = this.pracMyLaps;
-    const chTag = pm ? formatBandCh(pm.myBand, pm.myCh) : "";
-    const mhz = pm ? bandChFrequencyMhz(pm.myBand, pm.myCh) : 0;
+    const chTag = pm?.onTrack ? formatBandCh(pm.myBand, pm.myCh) : "";
+    const mhz = pm?.onTrack ? bandChFrequencyMhz(pm.myBand, pm.myCh) : 0;
     const collisionNow = Boolean(pm?.isAirborne && pm?.coPilotArmed);
 
     let stripeColor = "var(--border-strong)";
@@ -6337,16 +6337,19 @@ export class FlyApp {
       this.raceMain?.myCallsign ||
       this.unifiedStatus?.myCallsign ||
       tx("Pilot");
-    const band =
-      this.profileFrame?.myBand ??
-      (this.opMode === "practice" ? this.pracMyLaps?.myBand : this.raceMain?.myBand) ??
-      this.unifiedStatus?.myBand ??
-      0;
-    const ch =
-      this.profileFrame?.myCh ??
-      (this.opMode === "practice" ? this.pracMyLaps?.myCh : this.raceMain?.myCh) ??
-      this.unifiedStatus?.myCh ??
-      0;
+    const pracOffTrack = this.opMode === "practice" && this.pracMyLaps?.onTrack === false;
+    const band = pracOffTrack
+      ? 0
+      : (this.profileFrame?.myBand ??
+        (this.opMode === "practice" ? this.pracMyLaps?.myBand : this.raceMain?.myBand) ??
+        this.unifiedStatus?.myBand ??
+        0);
+    const ch = pracOffTrack
+      ? 0
+      : (this.profileFrame?.myCh ??
+        (this.opMode === "practice" ? this.pracMyLaps?.myCh : this.raceMain?.myCh) ??
+        this.unifiedStatus?.myCh ??
+        0);
     const chTag = formatBandCh(band, ch) || "--";
 
     const authOn = this.isAuthEnabled();

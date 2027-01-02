@@ -561,3 +561,36 @@ test("Color Lua drawProfile renders decimal comma-separated UID below colon-hex 
   assertContains(drawn, "68,243,129,226,155,13", "decimal CSV UID rendered below colon-hex UID")
   assertContains(drawn, "(Dec.)", "(Dec.) label rendered next to decimal CSV UID")
 end)
+
+test("Color Practice Pilot RELEASE sends explicit idempotent 0x48 arg0=1 and ignores stale directory channel when off-track", function()
+  local pp = newPracticePilot()
+  nowTick = nowTick + 5
+  pp.run(EVT_VIRTUAL_ENTER, nil) -- open My Practice
+
+  -- Off-track frame (fl=0x10: onTrack=false) carrying stale directory channel byte 0x13 (R3) must stay in pits
+  local stale = { 0xEA, 0xCE, 0x53, 0x15, 0x10, 1, 0x13, 0, 1, 1 }
+  for i = 11, 56 do stale[i] = 0 end
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = stale }
+  nowTick = nowTick + 20
+  local offDrawn = captureDrawText(function() pp.run(0, nil) end)
+  assertContains(offDrawn, "IN PITS (MUTED)", "off-track frame renders IN PITS (MUTED)")
+  assertContains(offDrawn, "PICK CHANNEL", "off-track frame renders PICK CHANNEL button instead of RELEASE R3")
+  assertNotContains(offDrawn, "RELEASE R3", "stale directory channel byte must never show RELEASE R3 when onTrack=false")
+
+  -- On-track frame on R3 (fl=0x1A: onTrack+inSess+hasElrs, d[7]=0x13, cell 3 st=1 YOU) -> RELEASE R3 sends 0x48 arg0=1
+  local active = { 0xEA, 0xCE, 0x53, 0x15, 0x1A, 1, 0x13, 0, 2, 1 }
+  for i = 11, 56 do active[i] = 0 end
+  active[25 + 2 * 4] = 1
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = active }
+  nowTick = nowTick + 20
+  local onDrawn = captureDrawText(function() pp.run(0, nil) end)
+  assertContains(onDrawn, "RELEASE R3", "active R3 frame renders RELEASE R3 button")
+
+  txLog = {}
+  pp.run(EVT_TOUCH_TAP, { x = 350, y = 210 }) -- tap RELEASE R3
+  local saw48Explicit = false
+  for _, t in ipairs(txLog) do
+    if t.cmd == 0x2D and t.data and t.data[6] == 0x48 and t.data[7] == 1 then saw48Explicit = true end
+  end
+  assertTrue(saw48Explicit, "tapping RELEASE R3 on Color My Practice sends 0x48 with arg0=1")
+end)

@@ -1,5 +1,5 @@
 -- SlapRF Color LCD Boot & Preload Controller (480x272, 8MB SDRAM)
-local LINK_VERSION = "LINK v0.1.1"
+local LINK_VERSION = "LINK v0.1.2"
 local LAST_STATE_PATH = "/LOGS/slaprf_last.txt"
 local SPLASH_MIN_TICKS = 160
 local longEntTick = -999

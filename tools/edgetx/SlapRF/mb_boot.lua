@@ -146,7 +146,7 @@ end
 local function ui(t)
   V[16] = 0; lcd.clear()
   local w, SM, FR, bA = LCD_W, SMLSIZE, FORCE or 0, V[18]; local cx, hw, mc = mf(w / 2), mf((w - 2) / 2), mf((w - 24) / 5)
-  if not V[2] then lcd.drawText(cx, 16, "SLAPRF", MIDSIZE + CENTER); lcd.drawText(cx, 34, "LINK v0.1.1", SM + CENTER); return end
+  if not V[2] then lcd.drawText(cx, 16, "SLAPRF", MIDSIZE + CENTER); lcd.drawText(cx, 34, "LINK v0.1.2", SM + CENTER); return end
   local ov, sf, l1, a1, l2, a2 = (S.err ~= nil), V[5]; if ov then V[5] = 0 end
   local ld = M.hdr(t, true)
   if V[13] then l1, a1, l2, a2 = reUI(t, w)

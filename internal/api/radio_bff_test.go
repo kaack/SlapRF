@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -1660,6 +1661,95 @@ func TestRadioMobileLinkArmCommandIgnoredWhenBackendNotSim(t *testing.T) {
 		t.Fatalf("expected Mobile Link 0x4C arm command to arm simulated pilot when backend simulator is running")
 	}
 }
+
+func TestRadioBFFPracticeLeaveTrackAndChannelRelease(t *testing.T) {
+	eng := tracker.NewEngine()
+	sim := ingest.NewTrackSimulator(eng)
+	lapSrv := laprf.NewServer(eng)
+	srv := NewServer(eng, sim, lapSrv)
+	mux := srv.Handler()
+	_ = eng.SetOperatingMode(domain.ModePractice)
+
+	const pilotUID = "CC3344556677"
+	send := func(url string, body []byte) []byte {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+		req.Header.Set("X-SlapRF-UID", pilotUID)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST %s failed: status=%d body=%s", url, rec.Code, rec.Body.String())
+		}
+		return rec.Body.Bytes()
+	}
+	poll := func(page, off uint8) []byte {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/v1/radio/frame?p=0x%02x&o=%d", page, off), nil)
+		req.Header.Set("X-SlapRF-UID", pilotUID)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET page=0x%02x off=0x%02x failed: %d", page, off, rec.Code)
+		}
+		return rec.Body.Bytes()
+	}
+
+	// Remove Slot 3 from the active Practice Session so Slot 3 is unjoined (!inSess) while retaining its global Pilot Directory channel.
+	delReq := httptest.NewRequest(http.MethodDelete, "/v1/practice/sessions/current/pilots/3", nil)
+	delRec := httptest.NewRecorder()
+	mux.ServeHTTP(delRec, delReq)
+	if delRec.Code >= 300 {
+		t.Fatalf("remove slot 3 from practice session failed: %d %s", delRec.Code, delRec.Body.String())
+	}
+
+	// Pair to Slot 3 without yet claiming a practice channel.
+	_ = send("/v1/radio:frame", []byte{'S', 0x12, 1, 0x40, 3, 2})
+	pkt0 := poll(radioPagePracPilotMain, 0)
+	if (pkt0[2]&0x02) != 0 || (pkt0[4]&0x0F) != 0 {
+		t.Fatalf("expected unjoined practice pilot to report onTrack=false and ch=0 (never leaking directory R3), got flags=0x%02x chByte=0x%02x", pkt0[2], pkt0[4])
+	}
+	prof0 := poll(radioPagePracPilotMain, 2)
+	if prof0[3] != 0xFE || (prof0[6]&0x0F) != 0 {
+		t.Fatalf("expected unjoined practice pilot 0xFE profile to report ch=0, got marker=0x%02x chByte=0x%02x", prof0[3], prof0[6])
+	}
+
+	// 1. Claim unoccupied R7 (0x47, arg0=0x17) -> onTrack=true, pkt[4]=0x17, R7 cell (pkt[22+6*4]) = 1 (YOU), 0xFE profile = 0x17.
+	pktClaim := send("/v1/radio:frame?p=0x15", []byte{'S', 0x12, 2, 0x47, 0x17, 0})
+	if (pktClaim[2]&0x02) == 0 || (pktClaim[4]&0x7F) != 0x17 || (pktClaim[22+6*4]&0x07) != 1 {
+		t.Fatalf("expected pilot active on R7, got flags=0x%02x ch=0x%02x cellR7=0x%02x", pktClaim[2], pktClaim[4], pktClaim[22+6*4])
+	}
+	profActive := poll(radioPagePracPilotMain, 2)
+	if (profActive[6] & 0x7F) != 0x17 {
+		t.Fatalf("expected 0xFE profile to report active R7 (0x17), got 0x%02x", profActive[6])
+	}
+
+	// 2. Explicit LEAVE TRACK / Release (0x48, arg0=1) -> releases to Pits (ch=0, onTrack=false, R7 cell=0 FREE, 0xFE profile ch=0).
+	pktRel := send("/v1/radio:frame?p=0x15", []byte{'S', 0x12, 3, 0x48, 1, 0})
+	if (pktRel[2]&0x02) != 0 || (pktRel[4]&0x0F) != 0 || (pktRel[22+6*4]&0x07) != 0 {
+		t.Fatalf("expected 0x48 arg0=1 to release R7 to pits, got flags=0x%02x ch=0x%02x cellR7=0x%02x", pktRel[2], pktRel[4], pktRel[22+6*4])
+	}
+	profRel := poll(radioPagePracPilotMain, 2)
+	if (profRel[6] & 0x0F) != 0 {
+		t.Fatalf("expected 0xFE profile to report ch=0 after releasing R7, got 0x%02x", profRel[6])
+	}
+
+	// 3. Duplicate explicit release (0x48, arg0=1) MUST stay in pits (idempotent — never toggle back onto R7!).
+	pktRel2 := send("/v1/radio:frame?p=0x15", []byte{'S', 0x12, 4, 0x48, 1, 0})
+	if (pktRel2[2]&0x02) != 0 || (pktRel2[4]&0x0F) != 0 {
+		t.Fatalf("expected duplicate 0x48 arg0=1 to stay off-track (ch=0), got flags=0x%02x ch=0x%02x", pktRel2[2], pktRel2[4])
+	}
+
+	// 4. Share occupied R3 (cell=3 SHAR), then send legacy LINK v0.1.0-v0.1.1 Monochrome `0x47, 0, 0` -> releases to pits leaving co-pilot (cell=2)!
+	pktShare := send("/v1/radio:frame?p=0x15", []byte{'S', 0x12, 5, 0x47, 0x13, 0})
+	if (pktShare[2]&0x02) == 0 || (pktShare[4]&0x7F) != 0x13 || (pktShare[22+2*4]&0x07) != 3 {
+		t.Fatalf("expected pilot sharing R3 (cell=3), got flags=0x%02x ch=0x%02x cellR3=0x%02x", pktShare[2], pktShare[4], pktShare[22+2*4])
+	}
+	pktLegacyRel := send("/v1/radio:frame?p=0x15", []byte{'S', 0x12, 6, 0x47, 0, 0})
+	if (pktLegacyRel[2]&0x02) != 0 || (pktLegacyRel[4]&0x0F) != 0 || (pktLegacyRel[22+2*4]&0x07) != 2 {
+		t.Fatalf("expected legacy 0x47 arg0=0 to release shared R3 to pits leaving co-pilot (cell=2), got flags=0x%02x ch=0x%02x cellR3=0x%02x", pktLegacyRel[2], pktLegacyRel[4], pktLegacyRel[22+2*4])
+	}
+}
+
 
 
 

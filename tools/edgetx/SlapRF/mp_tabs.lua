@@ -32,7 +32,7 @@ local function poll(pp, now)
             M.ack(d[7]); for ch = 1, 8 do pp.rbSlots[ch][3] = M.ascii(d, 9 + (ch - 1) * 6, 6) end
           else
             pp.onTrack, pp.hasElrs = bt(fl, 2), bt(fl, 16)
-            pp.ch, pp.simFly = M.decCh(d[7], "PIT"); M.ack(d[9])
+            pp.ch, pp.simFly = M.decCh(band(d[7], pp.onTrack and 255 or 128), "PIT"); M.ack(d[9])
             if d[25] ~= 0xFD then
               for ch = 1, 8 do
                 local b, sl = 25 + (ch - 1) * 4, pp.rbSlots[ch]
@@ -192,20 +192,20 @@ return {
     local pp, now = S.pp, getTime(); pp.myLaps = pp.myLaps or {}
     poll(pp, now)
     local off = M.offline(now)
-    local act = (evk ~= 0) and onKey(pp, off, evk) or nil
+    local act, rel = (evk ~= 0) and onKey(pp, off, evk) or nil, nil
     if type(act) == "number" then
       if act <= 8 then
         local sl = pp.rbSlots[act]
         if sl then
-          if sl[1] == 1 or sl[1] == 3 then M.send(0x47, 0, 0, "Released " .. pp.ch)
+          if sl[1] == 1 or sl[1] == 3 then rel = "Released " .. pp.ch
           elseif sl[1] == 2 then shCf, fI = { act, sl[3] ~= "" and sl[3] or sl[2] }, 1
-          else M.send(0x47, act, 0, "Claimed R" .. act) end
+          else M.send(0x47, 0x10 + act, 0, "Claimed R" .. act); lP = 0 end
         end
       else
         local l = pp.myLaps[act - 10]
         if l then M.send(0x49, l[1], l[2], (l[4] and "Restored L" or "Scratched L") .. l[3]); lP = 0 end
       end
-    elseif act == "leave" then if pp.onTrack then M.send(0x47, 0, 0, "Left Track") end
+    elseif act == "leave" then if pp.onTrack or pp.ch ~= "PIT" then rel = "Left Track" end
     elseif act == "out" then M.send(0x41, 2, 2, "Signed Out"); nP = "BACK_TO_PROFILE"
     elseif act == "aud" then audEd = pp.audio or 2
     elseif act == "menu" then mEd = S.mList and 1 or 0
@@ -213,7 +213,11 @@ return {
     elseif act == "retry" then S.offTry = not S.offTry; if S.offTry then lP = 0 end
     elseif act == "cancel" then S.err, shCf, dlCf, fI = nil, nil, nil, 1
     elseif act == "del_yes" and dlCf then local d = dlCf; dlCf, fI = nil, 1; M.send(0x4F, d[1], d[2], "Deleted L" .. d[3]); lP = 0
-    elseif act == "sh_yes" and shCf then local c = shCf[1]; shCf, fI = nil, 1; M.send(0x47, 0x10 + c, 0, "Sharing R" .. c) end
+    elseif act == "sh_yes" and shCf then local c = shCf[1]; shCf, fI = nil, 1; M.send(0x47, 0x10 + c, 0, "Sharing R" .. c); lP = 0 end
+    if rel and M.send(0x48, 1, 0, rel) then
+      for i = 1, 8 do local s = pp.rbSlots[i]; if s[1] == 1 or s[1] == 3 then s[1] = s[1] - 1 end end
+      pp.onTrack, pp.ch, lP = false, "PIT", 0
+    end
     if nP then local r = nP; nP = nil; return r end
     bCnt = 0; lcd.clear()
     local LW, ov = LCD_W, off or S.err ~= nil or shCf ~= nil or dlCf ~= nil

@@ -2747,6 +2747,26 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 		ch := arg0 & 0x0F
 		if mySlot <= 0 {
 			cmdErr.set(http.StatusBadRequest, "UNBOUND UID", "Claim your pilot callsign first")
+		} else if ch == 0 {
+			// Explicit channel=0 release (e.g. legacy LINK v0.1.0-v0.1.1 Monochrome `0x47, 0, 0`):
+			// idempotently release the pilot's active Practice session channel to Pits.
+			pm := eng.PracticeSnapshot()
+			if sess := radioBFFDisplayPractice(&pm); sess != nil {
+				for _, p := range sess.Pilots {
+					if p.SlotIndex == mySlot && p.Channel > 0 {
+						s.radioMu.Lock()
+						s.ensureRadioMapsLocked()
+						s.radioPitSavedCh[mySlot] = (uint8(p.Band) << 4) | (p.Channel & 0x0F)
+						s.radioMu.Unlock()
+						dispatch(http.MethodPatch, radioPracticePilotPath(sess, mySlot), map[string]any{
+							"band":               int(p.Band),
+							"channel":            0,
+							"allowSharedChannel": true,
+						})
+						break
+					}
+				}
+			}
 		} else if ch >= 1 && ch <= 8 {
 			eng.SetPilotRadioHeartbeat(mySlot, eng.IsPilotRadioArmed(mySlot))
 			pm := eng.PracticeSnapshot()
@@ -2797,28 +2817,32 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 			}
 		}
 
-	case 0x48: // PILOT_PRAC_TOGGLE_PIT
+	case 0x48: // PILOT_PRAC_TOGGLE_PIT (arg0: 0=legacy toggle, 1=explicit release to pit, 2=explicit restore)
 		mySlot := s.resolvePilotSlotByUID(uid)
 		if mySlot > 0 {
 			pm := eng.PracticeSnapshot()
 			sess := radioBFFDisplayPractice(&pm)
-			s.ensurePilotInPractice(dispatch, sess, mySlot)
-			pm = eng.PracticeSnapshot()
-			sess = radioBFFDisplayPractice(&pm)
+			if arg0 != 1 {
+				s.ensurePilotInPractice(dispatch, sess, mySlot)
+				pm = eng.PracticeSnapshot()
+				sess = radioBFFDisplayPractice(&pm)
+			}
 			if sess != nil {
 				for _, p := range sess.Pilots {
 					if p.SlotIndex == mySlot {
 						if p.Channel > 0 {
-							s.radioMu.Lock()
-							s.ensureRadioMapsLocked()
-							s.radioPitSavedCh[mySlot] = (uint8(p.Band) << 4) | (p.Channel & 0x0F)
-							s.radioMu.Unlock()
-							dispatch(http.MethodPatch, radioPracticePilotPath(sess, mySlot), map[string]any{
-								"band":               int(p.Band),
-								"channel":            0,
-								"allowSharedChannel": true,
-							})
-						} else {
+							if arg0 != 2 {
+								s.radioMu.Lock()
+								s.ensureRadioMapsLocked()
+								s.radioPitSavedCh[mySlot] = (uint8(p.Band) << 4) | (p.Channel & 0x0F)
+								s.radioMu.Unlock()
+								dispatch(http.MethodPatch, radioPracticePilotPath(sess, mySlot), map[string]any{
+									"band":               int(p.Band),
+									"channel":            0,
+									"allowSharedChannel": true,
+								})
+							}
+						} else if arg0 != 1 {
 							restoreBand, restoreCh := s.pickFreeOrSavedPracticeChannel(sess, mySlot)
 							dispatch(http.MethodPatch, radioPracticePilotPath(sess, mySlot), map[string]any{
 								"band":               int(restoreBand),
@@ -5937,7 +5961,22 @@ func (s *Server) encodePagePilotProfile(page uint8, mySlot int, ackSeq uint8) [R
 	pkt[2] = baseFlags
 	for _, dp := range radioEnginePilots(eng) {
 		if dp.SlotIndex == mySlot {
-			pkt[6] = ((uint8(dp.Band) & 0x07) << 4) | (dp.Channel & 0x0F)
+			profBand := dp.Band
+			profCh := dp.Channel
+			if page == radioPagePracPilotMain {
+				profCh = 0
+				pm := eng.PracticeSnapshot()
+				if sess := radioBFFDisplayPractice(&pm); sess != nil {
+					for _, sp := range sess.Pilots {
+						if sp.SlotIndex == mySlot {
+							profBand = sp.Band
+							profCh = sp.Channel
+							break
+						}
+					}
+				}
+			}
+			pkt[6] = ((uint8(profBand) & 0x07) << 4) | (profCh & 0x0F)
 			radioPutFixedASCII(pkt[7:23], dp.Callsign)
 			flags := baseFlags
 			if b, ok := parseELRSUIDBytes(dp.ELRSGogglesUID); ok {
@@ -6342,8 +6381,9 @@ func (s *Server) encodePagePracPilotMainWithSnap(mySlot int, viewBand domain.Ban
 	for _, dp := range radioEnginePilots(eng) {
 		if dp.SlotIndex == mySlot {
 			myCallsign = dp.Callsign
-			myBand = dp.Band
-			myCh = dp.Channel
+			if dp.Band != 0 {
+				myBand = dp.Band
+			}
 			hasElrs = strings.TrimSpace(dp.ELRSGogglesUID) != ""
 			break
 		}

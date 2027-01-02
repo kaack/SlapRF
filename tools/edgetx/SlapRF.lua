@@ -40,7 +40,7 @@ T = {
       if not q then i = mf(((gT and gT() or 0) - U[9]) / 10) + 1; if e ~= 0 then i = 10 end end
       if i > n then U[6], U[2] = nil, 1; pcall(gc); return 0 end
       if not q or not U[8] then
-        lcd.clear(); lcd.drawText(mf(w / 2), 16, "SLAPRF", MIDSIZE + CENTER); lcd.drawText(mf(w / 2), 34, "LINK v0.1.1", SMLSIZE + CENTER)
+        lcd.clear(); lcd.drawText(mf(w / 2), 16, "SLAPRF", MIDSIZE + CENTER); lcd.drawText(mf(w / 2), 34, "LINK v0.1.2", SMLSIZE + CENTER)
         lcd.drawRectangle(20, 48, w - 40, 6, SOLID); lcd.drawFilledRectangle(22, 50, mf((w - 44) * i / n), 2, FORCE or 0)
         U[8] = 1; return 0
       end

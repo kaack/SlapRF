@@ -87,7 +87,7 @@ local function parseMain(pp, d)
   local fl = d[5] or 0
   pp.sessRun, pp.onTrack, pp.isNewPb = bt(fl, 1), bt(fl, 2), bt(fl, 4)
   pp.hasElrs, pp.chShared, pp.otherArm = bt(fl, 16), bt(fl, 32), bt(fl, 128)
-  S.mySlot = sub; pp.ch, pp.simFly = M.decCh(d[7] or 0, "PIT")
+  S.mySlot = sub; pp.ch, pp.simFly = M.decCh(band(d[7], pp.onTrack and 255 or 128), "PIT")
   local vSeq = d[8] or 0
   if pp.lastVtx >= 0 and vSeq ~= pp.lastVtx and pp.ch ~= "PIT" then M.toast("VTX synced " .. pp.ch, 170) end
   pp.lastVtx = vSeq; M.ack(d[9] or 0)

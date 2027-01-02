@@ -852,9 +852,9 @@ local function parseMainPage(d)
   me.slot = d[6] or 0
   local rawBc = d[7] or 0
   me.simFlying = bit32.btest(rawBc, 0x80)
-  me.ch = decodeCh(rawBc)
+  me.ch = me.onTrack and decodeCh(rawBc) or "PIT"
   local bIdx = bit32.band(bit32.rshift(rawBc, 4), 0x07)
-  local cIdx = bit32.band(rawBc, 0x0F)
+  local cIdx = me.onTrack and bit32.band(rawBc, 0x0F) or 0
   me.freq = (FREQ_TABLE[bIdx] and FREQ_TABLE[bIdx][cIdx]) or 0
   local vSeq = d[8] or 0
   if lastVtxSeq >= 0 and vSeq ~= lastVtxSeq and me.ch ~= "PIT" then
@@ -2637,8 +2637,9 @@ local function drawColorUI(now)
         end
       end, "SYNC VTX", true)
       addIconBtn(244, 183, 228, 56, "RELEASE " .. me.ch, "pause", C_ACCENT, C_ACT_SEC, C_TEXT, C_BORD_SEC, function()
+        local oldCh = me.ch
         optimisticSetChannel(0, 0, false)
-        sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. me.ch)
+        sendCmd(CMD_PILOT_TOGGLE_PIT, 1, 0, "Released " .. oldCh)
       end, "TOGGLE_PIT", true)
     else
       addIconBtn(8, 183, 228, 56, "SYNC VTX", "pulse", C_DIS_TEXT, C_DIS_BG, C_DIS_TEXT, C_DIS_BORD, nil, "SYNC VTX", true)
@@ -2673,7 +2674,7 @@ local function drawColorUI(now)
         drawChannelCard(cx, cy, pickCh, sl, function()
           if pickSl.st == 1 or pickSl.st == 3 then
             optimisticSetChannel(0, 0, false)
-            sendCmd(CMD_PILOT_TOGGLE_PIT, 0, 0, "Released " .. pickLabel)
+            sendCmd(CMD_PILOT_TOGGLE_PIT, 1, 0, "Released " .. pickLabel)
           elseif pickSl.st == 2 or pickSl.st == 4 then
             local nm = slotDisplayWho(pickSl)
             me.shareConfirm = { band = pickBand, ch = pickCh, who = nm ~= "" and nm or "another pilot", inWizard = false }

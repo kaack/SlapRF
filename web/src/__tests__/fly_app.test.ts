@@ -21,6 +21,7 @@ import {
   RADIO_CMD_PILOT_PRAC_CLAIM_CH,
   RADIO_CMD_PILOT_PRAC_DELETE_OWN_LAP,
   RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP,
+  RADIO_CMD_PILOT_PRAC_TOGGLE_PIT,
   RADIO_CMD_PILOT_SIGN_OUT,
   RADIO_CMD_PILOT_TOGGLE_READY,
   RADIO_CMD_PILOT_ZIPPYQ_JOIN_CELL,
@@ -342,7 +343,7 @@ class FakeFlyClient extends FlyBffClient {
         recentValidLaps: [{ lapNumber: 5, lapCs: 1390 }],
         crossingCounter: 5,
         sessionLive: true,
-        onTrack: false,
+        onTrack: this.ch > 0,
         isNewPb: true,
         joinedSession: true,
         hasElrs: true,
@@ -629,6 +630,14 @@ class FakeFlyClient extends FlyBffClient {
     } else if (cmd === RADIO_CMD_PILOT_PRAC_CLAIM_CH) {
       this.band = (arg0 >> 4) & 0x07;
       this.ch = arg0 & 0x0f;
+    } else if (cmd === RADIO_CMD_PILOT_PRAC_TOGGLE_PIT) {
+      if (arg0 === 1) {
+        this.ch = 0;
+      } else if (this.ch > 0) {
+        this.ch = 0;
+      } else {
+        this.ch = 1;
+      }
     } else if (cmd === RADIO_CMD_PILOT_HIST_SEEK) {
       this.pracHistSeekBase = (arg0 & 0xff) | ((arg1 & 0x07) << 8);
     } else if (cmd === RADIO_CMD_PILOT_PRAC_SCRATCH_OWN_LAP) {
@@ -2698,6 +2707,74 @@ describe("FlyApp Pilot Companion (Lua-matched ribbon & pages)", () => {
       app.destroy();
       sessionStorage.clear();
       window.history.replaceState(null, "", origUrl);
+    }
+  });
+
+  it("sends explicit idempotent release (0x48 arg0=1) from My Practice and Channels and clears Profile channel pill", async () => {
+    const root = getTestRoot();
+    const client = new FakeFlyClient();
+    client.opMode = "practice";
+    client.uidBound = true;
+    client.band = 1;
+    client.ch = 3;
+    localStorage.setItem("slaprf.fly.uid.v1", "112233445566");
+    localStorage.setItem("slaprf.fly.last_target.v1", "pp");
+
+    const app = new FlyApp(root, { client });
+    try {
+      await app.start();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-resume-btn']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      const releaseBtn = root.querySelector<HTMLButtonElement>("[data-testid='fly-toggle-pit']");
+      expect(releaseBtn).toBeTruthy();
+      expect(releaseBtn?.textContent).toContain("Release R3");
+
+      releaseBtn!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      expect(
+        client.sentCommands.some(
+          (c) => c.cmd === RADIO_CMD_PILOT_PRAC_TOGGLE_PIT && c.arg0 === 1
+        )
+      ).toBe(true);
+      expect(root.querySelector("[data-testid='fly-toggle-pit']")).toBeNull();
+      expect(root.querySelector("[data-testid='fly-pick-vtx-btn']")).toBeTruthy();
+
+      // Also test releasing directly from the Channels grid card (`data-ch-action="release"`)
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-channels']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-pick-ch-R3']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(client.ch).toBe(3);
+
+      client.sentCommands.length = 0;
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-pick-ch-R3']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      expect(
+        client.sentCommands.some(
+          (c) => c.cmd === RADIO_CMD_PILOT_PRAC_TOGGLE_PIT && c.arg0 === 1
+        )
+      ).toBe(true);
+      expect(client.ch).toBe(0);
+
+      // Profile tab must display '--' rather than a stale directory channel when off-track in Practice
+      root.querySelector<HTMLButtonElement>("[data-testid='fly-tab-profile']")!.click();
+      await flushMicrotasks();
+      await flushMicrotasks();
+      const profCard = root.querySelector<HTMLElement>("[data-testid='fly-profile-card']");
+      expect(profCard?.textContent).toContain("--");
+      expect(profCard?.textContent).not.toContain("R3");
+    } finally {
+      app.destroy();
     }
   });
 });
