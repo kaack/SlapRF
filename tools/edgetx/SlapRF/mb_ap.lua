@@ -56,9 +56,9 @@ local function poll(t)
   end
   if wasAp and S.bpWs ~= 2 then wasAp, S.toast = false, nil; leave(); return end
   if not wasAp and S.bpWs == 2 then wasAp, S.toast = true, nil end
-  if S.bpTx and t >= S.bpTx[7] then
+  if S.bpTx and (not S.bpTx[7] or t >= S.bpTx[7]) then
     local r = S.bpTx
-    if r[6] > 0 then
+    if r[6] and r[6] > 0 then
       if M.push(r[1], r[2], r[3], r[4]) then r[6], r[7] = r[6] - 1, t + 45 else r[7] = t + 3 end
       return
     else S.bpTx = nil end

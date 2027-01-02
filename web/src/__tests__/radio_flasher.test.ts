@@ -236,17 +236,19 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
     expect(freshRes.targetPath).toBe("EDGETX/SCRIPTS/TOOLS");
   });
 
-  it("builds a valid STORE ZIP archive with EOCD signature", () => {
+  it("builds a valid STORE ZIP archive with EOCD signature and non-zero DOS timestamps", () => {
     const bundle: EdgeTXLuaBundle = {
-      version: "1.10",
+      version: "0.1.1",
       files: [
         { path: "SCRIPTS/TOOLS/SlapRF.lua", content: "return {}" },
         { path: "SCRIPTS/TOOLS/SlapRF/ui_net.lua", content: "return 1" },
       ],
     };
-    const zip = buildEdgeTXLuaZip(bundle);
+    const zip = buildEdgeTXLuaZip(bundle, new Date(2027, 0, 1, 15, 30, 0));
     const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
     expect(view.getUint32(0, true)).toBe(0x04034b50);
+    expect(view.getUint16(10, true)).not.toBe(0);
+    expect(view.getUint16(12, true)).not.toBe(0);
     expect(view.getUint32(zip.length - 22, true)).toBe(0x06054b50);
     expect(view.getUint16(zip.length - 12, true)).toBe(2);
   });

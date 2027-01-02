@@ -641,6 +641,7 @@ end
 local function openWifiManager(triggerScan)
   wifiMgr.open = true
   wifiMgr.moreOpen = false
+  wifiMgr.srvIpOpen = false
   wifiMgr.portalOpen = false
   wifiMgr.qrOpen = false
   wifiMgr.qrMat = nil
@@ -1968,7 +1969,7 @@ local function getNetCtx()
       srvLabel = "3. SlapRF Practice Server", discoverTitle = "CONNECTING TO SLAPRF PRACTICE SERVER", discoverSub = "Auto-discovers via mDNS & UDP :5489, or set manual Server IP", discoverFooter = "Director Setup Wizard opens automatically on connect  |  RTN exits",
       getButtons = function() return buttons end,
       getFocus = function() return focusIdx end,
-      setFocus = function(v) focusIdx = v end,
+      setFocus = function(v) focusIdx = tonumber(v) or 0 end,
       getKb = function() return { mode=kbMode, text=kbText, layer=kbLayer } end,
       setKbText = function(v) kbText = v end,
       setKbLayer = function(v) kbLayer = v end,
@@ -5103,7 +5104,7 @@ local function handleEvents(event, touch)
       return false
     end
   end
-  if ruleEdit then
+  if ruleEdit and not kbMode and not wifiMgr.open and not wizMode then
     if event == EVT_VIRTUAL_EXIT then
       ruleEdit = nil
       uiDirty = true
@@ -5229,7 +5230,7 @@ local function handleEvents(event, touch)
     if kbMode then kbMode = nil; focusIdx = IS_COLOR and 0 or 1; return false end
     if wifiMgr.open then
       if wifiMgr.startup then return true end
-      wifiMgr.open = false; wifiMgr.autoClose = false; wifiMgr.listActive = false; focusIdx = IS_COLOR and 0 or 1; lastPollTick = 0; return false
+      wifiMgr.open = false; wifiMgr.moreOpen = false; wifiMgr.srvIpOpen = false; wifiMgr.autoClose = false; wifiMgr.listActive = false; focusIdx = IS_COLOR and 0 or 1; lastPollTick = 0; return false
     end
     if tab == 2 and chanEditPilot == nil and rosterEditSlot ~= nil then
       rosterEditSlot = nil

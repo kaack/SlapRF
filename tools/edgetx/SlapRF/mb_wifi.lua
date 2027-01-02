@@ -86,9 +86,9 @@ local function poll(now)
     nextPg = { page = "mb_ap", opts = { retPage = "mb_wifi", retOpts = { startup = w[1], retPage = w[2], savedView = w[7] } } }
     return
   end
-  if S.bpTx and now >= S.bpTx[7] then
+  if S.bpTx and (not S.bpTx[7] or now >= S.bpTx[7]) then
     local r = S.bpTx
-    if r[6] > 0 then
+    if r[6] and r[6] > 0 then
       if M.push(r[1], r[2], r[3], r[4], r[5]) then r[6] = r[6] - 1; r[7] = now + 45 else r[7] = now + 3 end
       return
     else S.bpTx = nil end

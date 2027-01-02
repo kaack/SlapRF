@@ -1904,7 +1904,7 @@ test("Monochrome Resume Cancel/Retry/Checkmark, Saved Wi-Fi password recall, Pil
     local prepTxt = captureDrawText(function() pcApp.run(0) end)
     lcd.drawRectangle = oRcP
     assertContains(prepTxt, "SLAPRF", "first boot precompiler renders the actual SLAPRF Splash screen")
-    assertContains(prepTxt, "LINK v0.1.0", "first boot precompiler renders LINK v0.1.0 on the Splash screen")
+    assertContains(prepTxt, "LINK v0.1.1", "first boot precompiler renders LINK v0.1.1 on the Splash screen")
     assertTrue(sawSplashBar, "first boot Splash screen renders sleek progress bar at y=48, h=6 while precompiling")
     assertEq(#loadCalls, 0, "zero modules loaded into RAM before first precompile tick (only tiny SlapRF.lua bootstrap is resident)")
     pcApp.run(0)

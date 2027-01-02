@@ -757,4 +757,68 @@ test("Color and Monochrome SET IP only pre-fills manual host (flag 0x20), clears
     lcd.drawText = origDrawText
     assertEq(#topBarChars, 0, "Reopened Monochrome SET IP input bar must stay empty after deleting IP")
   end)
+
+  -- 4) Regression: Auto Discover / MORE / Server IP never throws 'attempt to compare number with nil'
+  --    when focusIdx/toastUntil/total/lastBpTick are nil, when driven purely via jog wheel ENTER,
+  --    or when a stale pre-0.1.1 Monochrome S.bpTx table ({ seq = ..., nextT = ... }) is present.
+  do
+    local nilFocus = nil
+    local btns = {}
+    local wm = {
+      open = true, moreOpen = true, srvIpOpen = false,
+      rows = { { present = false, ssid = "" }, { present = false, ssid = "" } },
+    }
+    local kb = { mode = nil, text = "", layer = 1 }
+    local sentAuto = 0
+    local mockCtx = {
+      prim = prim,
+      wifiMgr = wm,
+      C = {
+        BG = 0, SURF = 1, SURF2 = 2, SURF3 = 3, BORDER = 4, BORD_HI = 5, BORD_SEC = 6,
+        TEXT = 7, TEXT2 = 8, MUTED = 9, ACCENT = 10, ACC_BG = 11, ACC_BORD = 12,
+        GOOD = 13, GOOD_BG = 14, GOOD_BORD = 15, WARN = 16, WARN_BG = 17, BAD = 18, BAD_BG = 19, BAD_BORD = 20,
+      },
+      appTitle = "SlapRF", srvLabel = "3. Server", discoverTitle = "DISC", discoverSub = "SUB", discoverFooter = "FOOT",
+      drawBox = function() end, drawPill = function() end, drawDotsPill = function() end,
+      clipStr = function(s) return tostring(s or "") end,
+      addBtn = function(x, y, w, h, lbl, bg, fg, bd, fn, hk)
+        btns[#btns + 1] = { x = x, y = y, w = w, h = h, label = lbl, target = hk, action = fn }
+      end,
+      addIconBtn = function(x, y, w, h, lbl, ik, ic, bg, fg, bd, fn, hk)
+        btns[#btns + 1] = { x = x, y = y, w = w, h = h, label = lbl, target = hk, action = fn }
+      end,
+      addNavBtn = function(x, y, w, h, lbl, cd, bg, fg, bd, fn, hk)
+        btns[#btns + 1] = { x = x, y = y, w = w, h = h, label = lbl, target = hk, action = fn }
+      end,
+      getButtons = function() return btns end,
+      getFocus = function() return nilFocus end,
+      setFocus = function(v) nilFocus = v end,
+      getKb = function() return kb end,
+      setKbText = function(v) kb.text = v end,
+      setKbLayer = function(v) kb.layer = v end,
+      closeKb = function() kb.mode = nil; nilFocus = 0 end,
+      openKb = function(m, init) kb.mode = m; kb.text = init or ""; nilFocus = nil end,
+      submitKb = function() if kb.mode == "server_ip" and kb.text == "" then sentAuto = sentAuto + 1 end; kb.mode = nil; nilFocus = nil end,
+      openWifi = function() wm.open = true end,
+      selectWifiRow = function() end,
+      sendBpCmd = function() end,
+      triggerPoll = function() end,
+      getNet = function() return { bpWifiState = 1, bpIp = "192.168.1.30", bpSsid = "Field", bpServerIp = "" } end,
+      getKbMeta = function() return { maxLen = 36, isSrvIp = true, title = "IP", pill = "IP", placeholder = "", submit = "OK", footer = "" } end,
+    }
+    -- Nil focus + nil toastUntil/total/lastBpTick must render MORE -> Server IP -> Auto Discover & Discovery without error
+    netUi.drawWifiManager(mockCtx, 100)
+    assertTrue(netUi.handleWifiEvent(mockCtx, EVT_VIRTUAL_NEXT, nil), "wheel NEXT in MORE handled")
+    assertTrue(netUi.handleWifiEvent(mockCtx, EVT_VIRTUAL_ENTER, nil), "wheel ENTER on SlapRF Server IP handled directly")
+    assertTrue(wm.srvIpOpen == true, "Server IP submenu opened via wheel ENTER")
+    nilFocus = nil -- simulate host focus becoming nil before redraw/confirm
+    btns = {}
+    netUi.drawWifiManager(mockCtx, 105)
+    nilFocus = nil
+    assertTrue(netUi.handleWifiEvent(mockCtx, EVT_VIRTUAL_ENTER, nil), "wheel ENTER on Auto Discover handled directly with nil focus")
+    assertEq(sentAuto, 1, "Auto Discover submitted clean reset via wheel ENTER")
+    assertFalse(wm.srvIpOpen, "Server IP submenu closed after Auto Discover")
+    kb.mode = "server_ip"
+    netUi.drawDiscovery(mockCtx, 110) -- regression for undeclared global wm in drawDiscovery keyboard branch
+  end
 end)

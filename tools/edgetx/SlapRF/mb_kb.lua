@@ -234,9 +234,9 @@ local function run(event)
       end
     end
   end
-  if S.bpTx and now >= S.bpTx[7] then
+  if S.bpTx and (not S.bpTx[7] or now >= S.bpTx[7]) then
     local r = S.bpTx
-    if r[6] > 0 then
+    if r[6] and r[6] > 0 then
       if M.push(r[1], r[2], r[3], r[4], r[5]) then
         r[6], r[7] = r[6] - 1, now + 35
         if pendPg and (S.lastBp == 0 or (now - S.lastBp) > 400) then nextPg, pendPg = pendPg, nil end

@@ -523,31 +523,21 @@ export function extractBackpackOtaAppImage(fullBin: Uint8Array, chip: RadioBackp
   return fullBin;
 }
 
-let cachedLuaBundlePromise: Promise<EdgeTXLuaBundle> | null = null;
-
 export function clearEdgeTXLuaBundleCache(): void {
-  cachedLuaBundlePromise = null;
+  // Retained for test compatibility; fetchEdgeTXLuaBundle always fetches fresh (`cache: "no-store"`).
 }
 
 export async function fetchEdgeTXLuaBundle(): Promise<EdgeTXLuaBundle> {
-  if (!cachedLuaBundlePromise) {
-    const url = radioAssetUrl(EDGETX_LUA_BUNDLE_NAME);
-    cachedLuaBundlePromise = (async () => {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) {
-        throw new Error(`Could not download ${EDGETX_LUA_BUNDLE_NAME} (HTTP ${res.status}).`);
-      }
-      const data = (await res.json()) as EdgeTXLuaBundle;
-      if (!data || !Array.isArray(data.files) || data.files.length === 0) {
-        throw new Error("EdgeTX Lua bundle is empty.");
-      }
-      return data;
-    })().catch((err) => {
-      cachedLuaBundlePromise = null;
-      throw err;
-    });
+  const url = radioAssetUrl(EDGETX_LUA_BUNDLE_NAME);
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(`Could not download ${EDGETX_LUA_BUNDLE_NAME} (HTTP ${res.status}).`);
   }
-  return cachedLuaBundlePromise;
+  const data = (await res.json()) as EdgeTXLuaBundle;
+  if (!data || !Array.isArray(data.files) || data.files.length === 0) {
+    throw new Error("EdgeTX Lua bundle is empty.");
+  }
+  return data;
 }
 
 export async function fetchElrsTxTargetsCatalog(): Promise<ElrsTxTargetsCatalog> {
@@ -3775,9 +3765,23 @@ export async function installEdgeTXLuaToDirectory(
   );
 
   let staleRemoved = 0;
+  const failedLuacSources = new Set<string>();
   await runWithConcurrency(removals, SD_IO_CONCURRENCY, async ({ dir, name }) => {
-    await dir.removeEntry(name, { recursive: true }).catch(() => {});
-    staleRemoved++;
+    try {
+      await dir.removeEntry(name, { recursive: true });
+      staleRemoved++;
+    } catch {
+      const lower = name.toLowerCase();
+      if (lower.endsWith(".luac")) {
+        for (const [dk, dh] of dirMap.entries()) {
+          if (dh === dir) {
+            const luaLower = `${lower.slice(0, -5)}.lua`;
+            failedLuacSources.add(`${dk}:${luaLower}`);
+            break;
+          }
+        }
+      }
+    }
   });
   emitLuaStep("clean_luac", 100, "erasing", "Cleared cached .luac bytecode files.");
 
@@ -3801,8 +3805,9 @@ export async function installEdgeTXLuaToDirectory(
       fh = await dir.getFileHandle(item.fileName, { create: true });
     }
 
+    const forceTouchForStaleLuac = failedLuacSources.has(`${item.dirKey}:${item.lowerName}`);
     let unchanged = false;
-    if (existingEntry !== undefined && typeof fh.getFile === "function") {
+    if (!forceTouchForStaleLuac && existingEntry !== undefined && typeof fh.getFile === "function") {
       try {
         const curFile = await fh.getFile();
         if (curFile.size === item.bytes.byteLength) {
@@ -3864,8 +3869,11 @@ function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
+export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle, now: Date = new Date()): Uint8Array {
   const enc = new TextEncoder();
+  const yr = Math.max(1980, Math.min(2107, now.getFullYear()));
+  const dosDate = (((yr - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0x0f) << 5) | (now.getDate() & 0x1f);
+  const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((now.getSeconds() >> 1) & 0x1f);
   const entries = bundle.files.map((f) => {
     const nameBytes = enc.encode(f.path);
     const dataBytes = f.encoding === "base64" ? decodeBase64Bytes(f.content) : enc.encode(f.content);
@@ -3889,8 +3897,8 @@ export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
     view.setUint16(pos + 4, 20, true);
     view.setUint16(pos + 6, 0, true);
     view.setUint16(pos + 8, 0, true);
-    view.setUint16(pos + 10, 0, true);
-    view.setUint16(pos + 12, 0, true);
+    view.setUint16(pos + 10, dosTime, true);
+    view.setUint16(pos + 12, dosDate, true);
     view.setUint32(pos + 14, e.crc, true);
     view.setUint32(pos + 18, e.dataBytes.length, true);
     view.setUint32(pos + 22, e.dataBytes.length, true);
@@ -3908,8 +3916,8 @@ export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
     view.setUint16(pos + 6, 20, true);
     view.setUint16(pos + 8, 0, true);
     view.setUint16(pos + 10, 0, true);
-    view.setUint16(pos + 12, 0, true);
-    view.setUint16(pos + 14, 0, true);
+    view.setUint16(pos + 12, dosTime, true);
+    view.setUint16(pos + 14, dosDate, true);
     view.setUint32(pos + 16, e.crc, true);
     view.setUint32(pos + 20, e.dataBytes.length, true);
     view.setUint32(pos + 24, e.dataBytes.length, true);
@@ -3918,7 +3926,7 @@ export function buildEdgeTXLuaZip(bundle: EdgeTXLuaBundle): Uint8Array {
     view.setUint16(pos + 32, 0, true);
     view.setUint16(pos + 34, 0, true);
     view.setUint16(pos + 36, 0, true);
-    view.setUint32(pos + 38, true);
+    view.setUint32(pos + 38, 0, true);
     view.setUint32(pos + 42, e.offset, true);
     out.set(e.nameBytes, pos + 46);
     pos += 46 + e.nameBytes.length;

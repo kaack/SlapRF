@@ -360,6 +360,7 @@ local function openWifiManager(isStartup)
   wifiMgr.open = true
   wifiMgr.startup = (isStartup == true)
   wifiMgr.moreOpen = false
+  wifiMgr.srvIpOpen = false
   wifiMgr.portalOpen = false
   wifiMgr.qrOpen = false
   wifiMgr.qrMat = nil
@@ -930,13 +931,13 @@ local function getNetCtx()
       drawBox = drawBox, drawPill = drawPill, drawDotsPill = drawDotsPill, clipStr = clipStr,
       addBtn = addBtn, addIconBtn = addIconBtn, addNavBtn = addNavBtn, addPillBtn = addPillBtn,
       CMD_BP_WIFI_SCAN = CMD_BP_WIFI_SCAN, CMD_BP_WIFI_FORGET = CMD_BP_WIFI_FORGET, CMD_BP_STOP_AP = CMD_BP_STOP_AP, CMD_BP_START_AP = CMD_BP_START_AP,
-      appTitle = "SlapRF Link", splashBadge = "LINK v0.1.0", splashPillW = 118,
+      appTitle = "SlapRF Link", splashBadge = "LINK v0.1.1", splashPillW = 118,
       srvLabel = "3. SlapRF Server", discoverTitle = "DISCOVERING SLAPRF SERVER",
       discoverSub = "Automatic LAN discovery via mDNS (_slaprf._tcp) & UDP :5489",
       discoverFooter = "Opens automatically as soon as SlapRF responds  |  RTN exits",
       getButtons = function() return buttons end,
       getFocus = function() return focusIdx end,
-      setFocus = function(v) focusIdx = v end,
+      setFocus = function(v) focusIdx = tonumber(v) or 0 end,
       getKb = function() return { mode=kbMode, text=kbText, layer=kbLayer } end,
       setKbText = function(v) kbText = v end,
       setKbLayer = function(v) kbLayer = v end,
@@ -1732,7 +1733,7 @@ local function handleEvents(event, touch)
     if kbMode then kbMode = nil; focusIdx = 0; return false end
     if wifiMgr.open then
       if wifiMgr.startup then return true end
-      wifiMgr.open = false; wifiMgr.listActive = false; focusIdx = 0; lastPollTick = 0; return false
+      wifiMgr.open = false; wifiMgr.moreOpen = false; wifiMgr.srvIpOpen = false; wifiMgr.listActive = false; focusIdx = 0; lastPollTick = 0; return false
     end
     if listActive then listRefocus = listActive; listActive = nil; uiDirty = true; return false end
     if isDiscoveringInitial() then return true end

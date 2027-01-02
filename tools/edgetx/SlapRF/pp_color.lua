@@ -390,6 +390,7 @@ end
 local function openWifiManager(triggerScan)
   wifiMgr.open = true
   wifiMgr.moreOpen = false
+  wifiMgr.srvIpOpen = false
   wifiMgr.portalOpen = false
   wifiMgr.qrOpen = false
   wifiMgr.qrMat = nil
@@ -1860,7 +1861,7 @@ local function getNetCtx()
       srvLabel = "3. SlapRF Practice Server", discoverTitle = "DISCOVERING SLAPRF SERVER", discoverSub = "Automatic LAN discovery via mDNS (_slaprf._tcp) & UDP :5489", discoverFooter = "Wizard opens automatically as soon as SlapRF responds  |  RTN exits",
       getButtons = function() return buttons end,
       getFocus = function() return focusIdx end,
-      setFocus = function(v) focusIdx = v end,
+      setFocus = function(v) focusIdx = tonumber(v) or 0 end,
       getKb = function() return { mode=kbMode, text=kbText, layer=kbLayer } end,
       setKbText = function(v) kbText = v end,
       setKbLayer = function(v) kbLayer = v end,
@@ -2438,7 +2439,7 @@ local function drawColorUI(now)
       title = "Settings",
       buttons = buttons,
       getFocus = function() return focusIdx end,
-      setFocus = function(v) focusIdx = v end,
+      setFocus = function(v) focusIdx = tonumber(v) or 0 end,
       drawBox = drawBox,
       drawPill = drawPill,
       onBack = goBack,
@@ -2930,7 +2931,7 @@ local function drawColorUI(now)
       end
       me.histDrawnRows = drawnRows
       -- Clamp focusIdx inside visible rows when a Break reduces drawnRows from 5 -> 4
-      if inLaps and me.histRowLastBtn > 0 and focusIdx > me.histRowLastBtn then
+      if inLaps and (me.histRowLastBtn or 0) > 0 and (focusIdx or 0) > me.histRowLastBtn then
         focusIdx = me.histRowLastBtn
       end
       if hasBar then
@@ -3197,7 +3198,7 @@ local function handleEvents(event, touch)
     return false
   end
 
-  if tab == 5 and _P.isPilotSettingsEditing() then
+  if tab == 5 and _P.isPilotSettingsEditing() and not kbMode and not wifiMgr.open then
     local handled, fastPainted = _P.handlePilotSettingsEvent(event, function(v, toastTxt) setToast(toastTxt or ("Lap Audio -> " .. _P.lapAudioLabel(v)), 120); uiDirty = true end, function() uiDirty = true end)
     if handled then
       if not fastPainted then uiDirty = true end
@@ -3210,6 +3211,8 @@ local function handleEvents(event, touch)
     if wifiMgr.open then
       if wifiMgr.startup then return true end
       wifiMgr.open = false
+      wifiMgr.moreOpen = false
+      wifiMgr.srvIpOpen = false
       wifiMgr.autoClose = false
       wifiMgr.listActive = false
       focusIdx = IS_COLOR and 0 or 1

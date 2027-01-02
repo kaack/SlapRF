@@ -484,6 +484,7 @@ end
 local function openWifiManager(triggerScan)
   wifiMgr.open = true
   wifiMgr.moreOpen = false
+  wifiMgr.srvIpOpen = false
   wifiMgr.portalOpen = false
   wifiMgr.qrOpen = false
   wifiMgr.qrMat = nil
@@ -1651,7 +1652,7 @@ local function getNetCtx()
       srvLabel = "3. SlapRF Race Server", discoverTitle = "DISCOVERING SLAPRF SERVER", discoverSub = "Automatic LAN discovery via mDNS (_slaprf._tcp) & UDP :5489", discoverFooter = "Pilot screen opens automatically as soon as SlapRF responds  |  RTN exits",
       getButtons = function() return buttons end,
       getFocus = function() return focusIdx end,
-      setFocus = function(v) focusIdx = v end,
+      setFocus = function(v) focusIdx = tonumber(v) or 0 end,
       getKb = function() return { mode=kbMode, text=kbText, layer=kbLayer } end,
       setKbText = function(v) kbText = v end,
       setKbLayer = function(v) kbLayer = v end,
@@ -2176,7 +2177,7 @@ local function drawColorUI(now)
       title = "Settings",
       buttons = buttons,
       getFocus = function() return focusIdx end,
-      setFocus = function(v) focusIdx = v end,
+      setFocus = function(v) focusIdx = tonumber(v) or 0 end,
       drawBox = drawBox,
       drawPill = drawPill,
       onBack = goBack,
@@ -2716,11 +2717,11 @@ local function drawColorUI(now)
       end
       if inQueueRow then
         if listEnterFocus then listEnterFocus = false end
-        if me.qCellFirstBtn == 0 then
+        if (me.qCellFirstBtn or 0) == 0 then
           listActive = "queue"
           q.editRow = nil
           focusIdx = 0
-        elseif focusIdx < me.qCellFirstBtn or focusIdx > me.qCellLastBtn then
+        elseif (focusIdx or 0) < me.qCellFirstBtn or (focusIdx or 0) > (me.qCellLastBtn or me.qCellFirstBtn) then
           focusIdx = me.qCellFirstBtn
         end
       elseif inQueue then
@@ -2986,7 +2987,7 @@ local function handleEvents(event, touch)
     return false
   end
 
-  if tab == 6 and _P.isPilotSettingsEditing() then
+  if tab == 6 and _P.isPilotSettingsEditing() and not kbMode and not wifiMgr.open then
     local handled, fastPainted = _P.handlePilotSettingsEvent(event, function(v, toastTxt) setToast(toastTxt or ("Lap Audio -> " .. _P.lapAudioLabel(v)), 120); uiDirty = true end, function() uiDirty = true end)
     if handled then
       if not fastPainted then uiDirty = true end
@@ -2998,7 +2999,7 @@ local function handleEvents(event, touch)
     if kbMode then kbMode = nil; focusIdx = IS_COLOR and 0 or 1; return false end
     if wifiMgr.open then
       if wifiMgr.startup then return true end
-      wifiMgr.open = false; wifiMgr.autoClose = false; wifiMgr.listActive = false; focusIdx = IS_COLOR and 0 or 1; lastPollTick = 0; return false
+      wifiMgr.open = false; wifiMgr.moreOpen = false; wifiMgr.srvIpOpen = false; wifiMgr.autoClose = false; wifiMgr.listActive = false; focusIdx = IS_COLOR and 0 or 1; lastPollTick = 0; return false
     end
     if listActive == "queue_row" then
       local aq = activeQ()

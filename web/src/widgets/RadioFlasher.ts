@@ -823,7 +823,7 @@ export class RadioFlasher extends Component {
       const zipBytes = buildEdgeTXLuaZip(bundle);
       triggerBrowserDownload(zipBytes, zipName, "application/zip");
       this.progress = { stage: "done", percent: 100, detail: `Downloaded ${zipName}.` };
-      this.lastSuccessMsg = `Downloaded ${zipName} (${bundle.files.length} files). Extract it to the root of your radio SD card and delete any old SlapRF*.luac files.`;
+      this.lastSuccessMsg = `Downloaded ${zipName} (${bundle.files.length} files). Extract it to the root of your radio SD card and delete any old .luac files under SCRIPTS/TOOLS/SlapRF*.`;
     } catch (err) {
       this.errorMsg = err instanceof Error ? err.message : String(err);
     } finally {

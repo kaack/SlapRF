@@ -1085,10 +1085,10 @@ function M.drawWebPortal(ctx, now)
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
   lcd.drawFilledRectangle(0, 248, LCD_W, 1, C.BORDER)
-  local foot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg
+  local foot = (st.toastMsg ~= "" and now < (st.toastUntil or 0)) and st.toastMsg
     or (wifiConn and "Open address in a browser, or tap START HOTSPOT  |  RTN goes back"
       or "Tap START HOTSPOT to enable SlapRF Link Wi-Fi AP  |  RTN goes back")
-  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
+  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, ((now < (st.toastUntil or 0)) and C.ACCENT or C.MUTED) + SMLSIZE)
 
   if wm.qrOpen then
     drawQrOverlay(ctx)
@@ -1185,14 +1185,14 @@ function M.drawWifiManager(ctx, now)
   local rowStep = 66
 
   local buttons = ctx.getButtons()
-  local focusIdx = ctx.getFocus()
+  local focusIdx = tonumber(ctx.getFocus()) or 0
   local hasRows = wm.rows[1] and wm.rows[1].present and wm.rows[1].ssid ~= ""
   local isFreshScan = wm.scanning and (not wm.savedView) and (not hasRows)
   if not hasRows then
     wm.listActive = false
     wm.enterListFocus = false
   end
-  local hasBar = (not isFreshScan) and (wm.total > 2)
+  local hasBar = (not isFreshScan) and ((wm.total or 0) > 2)
   local listW = hasBar and 452 or (LCD_W - 16)
   wm.rowFirstBtn = 0
   wm.rowLastBtn = 0
@@ -1264,7 +1264,7 @@ function M.drawWifiManager(ctx, now)
       local barCol = isRowFocused and C.ACCENT or defBarCol
       lcd.drawFilledRectangle(14, cy + barPadY, 3, barH, barCol)
       lcd.drawText(24, cy + 10, ctx.clipStr(r.ssid, hasForget and 16 or 20), C.TEXT + BOLD)
-      local sigTxt = r.rssi > 0 and ("-" .. tostring(r.rssi) .. " dBm") or "Out of range"
+      local sigTxt = (r.rssi or 0) > 0 and ("-" .. tostring(r.rssi) .. " dBm") or "Out of range"
       local secTxt = r.secured and (r.saved and "Saved WPA2" or "Protected WPA2") or "Open Network"
       lcd.drawText(24, cy + 34, sigTxt .. "  |  " .. secTxt, C.MUTED + SMLSIZE)
 
@@ -1342,7 +1342,7 @@ function M.drawWifiManager(ctx, now)
     end
   end
 
-  if hasRows and not wm.listActive and wm.listBoxBtn > 0 and focusIdx == wm.listBoxBtn then
+  if hasRows and not wm.listActive and (wm.listBoxBtn or 0) > 0 and focusIdx == wm.listBoxBtn then
     local frameH = (((wm.total or 0) == 1) and rowH or (rowStep + rowH)) + 4
     lcd.drawRectangle(6, listY - 2, listW + 4, frameH, C.ACCENT)
     lcd.drawRectangle(7, listY - 1, listW + 2, frameH - 2, C.ACCENT)
@@ -1384,18 +1384,21 @@ function M.drawWifiManager(ctx, now)
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
   lcd.drawFilledRectangle(0, 248, LCD_W, 1, C.BORDER)
-  local foot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg
-    or (wm.total > 0 and string.format("Showing %d-%d of %d  |  %s", wm.offset + 1, math.min(wm.total, wm.offset + 2), wm.total, wm.listActive and "ENTER select  |  RTN exit list" or "ENTER list to scroll")
+  local toastOn = (st.toastMsg ~= "" and now < (st.toastUntil or 0))
+  local wTot = wm.total or 0
+  local wOff = wm.offset or 0
+  local foot = toastOn and st.toastMsg
+    or (wTot > 0 and string.format("Showing %d-%d of %d  |  %s", wOff + 1, math.min(wTot, wOff + 2), wTot, wm.listActive and "ENTER select  |  RTN exit list" or "ENTER list to scroll")
       or "Select a 2.4 GHz Wi-Fi network or tap MORE")
-  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
+  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, (toastOn and C.ACCENT or C.MUTED) + SMLSIZE)
 
   if wm.moreOpen then
     for i = #buttons, 1, -1 do buttons[i] = nil end
     lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C.BG, 4)
     local mx, my, mw, mh = 84, 48, 312, 168
     ctx.drawBox(mx, my, mw, mh, C.SURF, C.BORD_HI, 8, C.BG)
-    local fNow = ctx.getFocus()
-    local mf = (fNow >= 1 and fNow <= 3) and fNow or (wm.moreFocus or 1)
+    local fNow = tonumber(ctx.getFocus()) or 0
+    local mf = (fNow >= 1 and fNow <= 3) and fNow or (tonumber(wm.moreFocus) or 1)
     if mf < 1 or mf > 3 then mf = 1 end
     wm.moreFocus = mf
     ctx.setFocus(mf)
@@ -1441,16 +1444,19 @@ function M.drawWifiManager(ctx, now)
     lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C.BG, 4)
     local mx, my, mw, mh = 84, 74, 312, 118
     ctx.drawBox(mx, my, mw, mh, C.SURF, C.BORD_HI, 8, C.BG)
-    local fNow = ctx.getFocus()
-    local sf = (fNow >= 1 and fNow <= 2) and fNow or (wm.srvIpFocus or 1)
+    local fNow = tonumber(ctx.getFocus()) or 0
+    local sf = (fNow >= 1 and fNow <= 2) and fNow or (tonumber(wm.srvIpFocus) or 1)
     if sf < 1 or sf > 2 then sf = 1 end
     wm.srvIpFocus = sf
     ctx.setFocus(sf)
     local manHost = bit32.btest(st.bpFlags or 0, 0x20)
     local function pickAuto()
       wm.srvIpOpen = false
+      wm.moreOpen = false
+      ctx.setFocus(0)
       ctx.openKb("server_ip", "")
       ctx.submitKb()
+      ctx.triggerPoll()
     end
     local function pickManual()
       wm.srvIpOpen = false
@@ -1489,6 +1495,7 @@ function M.drawWifiManager(ctx, now)
 end
 
 function M.cycleWheel(buttons, focusIdx, event, listOnly)
+  focusIdx = tonumber(focusIdx) or 0
   if #buttons == 0 then return focusIdx end
   local eligible = {}
   for i = 1, #buttons do
@@ -1546,6 +1553,13 @@ function M.handleWifiEvent(ctx, event, touch)
       ctx.setFocus(nxt)
       ctx.triggerPoll()
       return true
+    elseif event == EVT_VIRTUAL_ENTER then
+      local btns = ctx.getButtons()
+      local f = tonumber(ctx.getFocus()) or 1
+      local b = btns[(f >= 1 and f <= 2) and f or 1]
+      if b and b.action then b.action() end
+      ctx.triggerPoll()
+      return true
     end
     return false
   end
@@ -1559,6 +1573,13 @@ function M.handleWifiEvent(ctx, event, touch)
       local nxt = M.cycleWheel(ctx.getButtons(), ctx.getFocus(), event, false)
       wm.moreFocus = nxt
       ctx.setFocus(nxt)
+      ctx.triggerPoll()
+      return true
+    elseif event == EVT_VIRTUAL_ENTER then
+      local btns = ctx.getButtons()
+      local f = tonumber(ctx.getFocus()) or 1
+      local b = btns[(f >= 1 and f <= 3) and f or 1]
+      if b and b.action then b.action() end
       ctx.triggerPoll()
       return true
     end
@@ -1599,7 +1620,7 @@ function M.handleWifiEvent(ctx, event, touch)
   end
   if not wm.listActive then return false end
   local buttons = ctx.getButtons()
-  local focusIdx = ctx.getFocus()
+  local focusIdx = tonumber(ctx.getFocus()) or 0
   local curB = buttons[focusIdx]
   if event == EVT_VIRTUAL_NEXT and #buttons > 0 then
     if curB and (curB.isWifiRow or curB.isWifiAux) and focusIdx == wm.rowLastBtn then
@@ -1633,12 +1654,12 @@ function M.drawDiscovery(ctx, now)
     if ctx.wifiMgr.qrOpen then closeQrOverlay(ctx) end
   end
   if ctx.getKb().mode then
-    wm.srvIpOpen = false
+    if ctx.wifiMgr then ctx.wifiMgr.srvIpOpen = false end
     M.drawKeyboard(ctx, now)
     return
   end
-  local authReq = bit32.btest(st.bpFlags, 0x10)
-  local manHost = bit32.btest(st.bpFlags, 0x20)
+  local authReq = bit32.btest(st.bpFlags or 0, 0x10)
+  local manHost = bit32.btest(st.bpFlags or 0, 0x20)
   local ready = ctx.isDiscoveryReady and ctx.isDiscoveryReady() or false
   local dotCol = ready and C.GOOD or C.WARN
   if lcd.drawFilledCircle then
@@ -1648,7 +1669,7 @@ function M.drawDiscovery(ctx, now)
   end
   lcd.drawText(26, P.vcenter(0, 36, P.FH_STD), ctx.appTitle, C.TEXT + BOLD)
   local phase = math.floor(now / 30) % 4
-  local bpOk = ready or ((st.lastBpTick > 0) and ((now - st.lastBpTick) < 500))
+  local bpOk = ready or (((st.lastBpTick or 0) > 0) and ((now - (st.lastBpTick or 0)) < 500))
   local wifiOk = ready or (bpOk and (st.bpWifiState == 1) and (st.bpIp ~= "0.0.0.0"))
   if ready then
     ctx.drawPill(332, 6, 140, 24, "SERVER FOUND", C.GOOD, C.GOOD_BG, C.GOOD_BORD, C.SURF)
@@ -1741,8 +1762,8 @@ function M.drawDiscovery(ctx, now)
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
   lcd.drawFilledRectangle(0, 248, LCD_W, 1, C.BORDER)
-  local dFoot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg or (ready and "SlapRF server ready  |  Press ENTER or tap CONTINUE" or ctx.discoverFooter)
-  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), dFoot, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
+  local dFoot = (st.toastMsg ~= "" and now < (st.toastUntil or 0)) and st.toastMsg or (ready and "SlapRF server ready  |  Press ENTER or tap CONTINUE" or ctx.discoverFooter)
+  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), dFoot, ((now < (st.toastUntil or 0)) and C.ACCENT or C.MUTED) + SMLSIZE)
 end
 
 function M.handleApEvent(ctx, event, touch)
@@ -1830,7 +1851,7 @@ function M.drawApMode(ctx, now)
   lcd.drawText(36, 152, "Config Portal:", C.MUTED + SMLSIZE)
   lcd.drawText(148, 152, "http://" .. apIp, C.TEXT2 + SMLSIZE)
 
-  local f = ctx.getFocus()
+  local f = tonumber(ctx.getFocus())
   if not (wm and wm.qrOpen) and (not f or f < 1 or f > 2) then
     ctx.setFocus(1)
   end
@@ -1851,8 +1872,8 @@ function M.drawApMode(ctx, now)
 
   lcd.drawFilledRectangle(0, 248, LCD_W, 24, C.SURF)
   lcd.drawFilledRectangle(0, 248, LCD_W, 1, C.BORDER)
-  local foot = (st.toastMsg ~= "" and now < st.toastUntil) and st.toastMsg or "Press ENTER or tap TURN OFF HOTSPOT  |  RTN exits"
-  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, ((now < st.toastUntil) and C.ACCENT or C.MUTED) + SMLSIZE)
+  local foot = (st.toastMsg ~= "" and now < (st.toastUntil or 0)) and st.toastMsg or "Press ENTER or tap TURN OFF HOTSPOT  |  RTN exits"
+  lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, ((now < (st.toastUntil or 0)) and C.ACCENT or C.MUTED) + SMLSIZE)
 
   if wm and wm.qrOpen then
     drawQrOverlay(ctx)

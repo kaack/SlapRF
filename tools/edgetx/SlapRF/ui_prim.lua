@@ -208,7 +208,7 @@ end
 -- controls expose a self-contained `.repaint(focused)` closure, repaint just those two controls
 -- (~4 LVGL ops / <3 ms) instead of re-rasterizing the entire 480x272 screen (~180 ms).
 function M.tryFastFocus(buttons, prevFocus, newFocus)
-  if prevFocus == newFocus or not buttons or newFocus <= 0 then return false end
+  if prevFocus == newFocus or not buttons or not newFocus or newFocus <= 0 then return false end
   local bNew = buttons[newFocus]
   if not bNew or not bNew.repaint then return false end
   local bOld = (prevFocus and prevFocus > 0) and buttons[prevFocus] or nil
@@ -2410,7 +2410,7 @@ function M.drawMainMenu(ctx)
   local LCD_W = ctx.LCD_W or 480
   local stTbl = ctx.state or ctx
   local firstIdx = #btns + 1
-  local curFoc = ctx.getFocus()
+  local curFoc = tonumber(ctx.getFocus()) or 0
   if curFoc == 0 and not stTbl.menuTouchPanned then
     curFoc = firstIdx
     ctx.setFocus(curFoc)

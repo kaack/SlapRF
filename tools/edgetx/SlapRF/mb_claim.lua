@@ -81,8 +81,8 @@ local function poll(now)
     if crossfireTelemetryPush then crossfireTelemetryPush(0x7A, { 0xEE, 0xEA, 0x30, 0x01, 0x2D, 0x00, 0x2C }) end
   end
   local b = S.bpTx
-  if b and now >= b[7] then
-    if b[6] > 0 then M.push(b[1], b[2], b[3], b[4], b[5]); b[6], b[7] = b[6] - 1, now + 35 else S.bpTx = nil end
+  if b and (not b[7] or now >= b[7]) then
+    if b[6] and b[6] > 0 then M.push(b[1], b[2], b[3], b[4], b[5]); b[6], b[7] = b[6] - 1, now + 35 else S.bpTx = nil end
   end
   if cl.syncPh == 1 then
     if now >= cl.nextScanT then
