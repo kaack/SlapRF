@@ -1,6 +1,6 @@
 ---
 title: Identité et appairage des pilotes
-weight: 3
+weight: 4
 audience: [pilots, race_directors, practice_directors]
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Director Radio Switches
-weight: 11
+weight: 12
 audience: [race_directors]
 ---
 

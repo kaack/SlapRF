@@ -2,7 +2,7 @@
 title: Commandes et navigation
 linkTitle: Commandes et navigation
 description: Utilisez la molette de défilement, le cadre de sélection néon et la navigation de listes à deux niveaux avec ENTER et RTN.
-weight: 8
+weight: 9
 audience: [pilots, race_directors, practice_directors]
 ---
 

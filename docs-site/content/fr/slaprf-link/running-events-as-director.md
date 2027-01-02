@@ -1,6 +1,6 @@
 ---
 title: Diriger des événements en tant que directeur
-weight: 10
+weight: 11
 audience: [race_directors, practice_directors]
 ---
 

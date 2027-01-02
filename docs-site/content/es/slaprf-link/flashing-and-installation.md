@@ -1,6 +1,6 @@
 ---
 title: Flasheo e instalación
-weight: 6
+weight: 7
 audience: [pilots, race_directors, practice_directors]
 ---
 

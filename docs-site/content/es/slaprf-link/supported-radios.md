@@ -1,6 +1,6 @@
 ---
 title: Radios compatibles
-weight: 5
+weight: 6
 audience: [pilots, race_directors, practice_directors]
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Signing In with Authentication
-weight: 4
+weight: 5
 audience: [pilots]
 ---
 

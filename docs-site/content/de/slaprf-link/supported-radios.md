@@ -2,7 +2,7 @@
 title: "Unterstützte Fernsteuerungen"
 linkTitle: "Unterstützte Fernsteuerungen"
 description: "Prüfe, welche EdgeTX-Fernsteuerungen mit Farb-Touchscreen oder Monochrom-Display und integriertem ExpressLRS mit SlapRF Link kompatibel sind."
-weight: 5
+weight: 6
 audience: [pilots, race_directors, practice_directors]
 ---
 

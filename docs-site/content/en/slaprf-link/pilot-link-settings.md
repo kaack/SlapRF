@@ -60,4 +60,4 @@ Once your links are turned on, get pilots onto the same local Wi-Fi network or h
 - **EdgeTX radios**: Pilots connect their radio to your `2.4 GHz` track Wi-Fi and open the **SlapRF Link** Lua app. Their radios discover SlapRF automatically. If your router blocks automatic discovery, share the **Server IP address** shown in **Settings -> SlapRF Link**.
 - **Phones and tablets**: Open the **Pilot Link** config page and click **Mobile Link QR** at the bottom left. Pilots on track Wi-Fi scan that QR code with their phone camera to open Mobile Link in their browser and sign right in.
 
-For the pilot-side walkthrough on both radios and phones, share [First-Time Setup](../first-time-setup/).
+For how track Wi-Fi isolation, non-ELRS phone sign-in, and `-lan` remote displays work, see [Track Wi-Fi & Network Access](../track-wifi-and-access/). For the pilot-side walkthrough on both radios and phones, share [First-Time Setup](../first-time-setup/).

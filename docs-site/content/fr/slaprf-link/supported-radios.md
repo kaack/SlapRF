@@ -2,7 +2,7 @@
 title: Radios compatibles
 linkTitle: Radios compatibles
 description: Vérifiez quelles radios EdgeTX tactiles couleur et monochromes fonctionnent avec SlapRF Link.
-weight: 5
+weight: 6
 audience: [pilots, race_directors, practice_directors]
 ---
 

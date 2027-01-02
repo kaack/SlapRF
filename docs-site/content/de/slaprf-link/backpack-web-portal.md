@@ -2,7 +2,7 @@
 title: "Backpack-Webportal"
 linkTitle: "Backpack-Webportal"
 description: "Verwalte gespeicherte WLAN-Netzwerke, SlapRF-Servereinstellungen und kabellose Firmware-Updates über das integrierte Backpack-Webportal."
-weight: 9
+weight: 10
 aliases:
   - /de/slaprf-link/web-portal-and-security/
 audience: [pilots, race_directors, practice_directors]

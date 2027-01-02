@@ -60,4 +60,4 @@ Una vez que actives los enlaces, conecta a los pilotos a la misma red Wi-Fi loca
 - **Radios EdgeTX**: Los pilotos conectan su radio al Wi-Fi de `2.4 GHz` de la pista y abren la app Lua **SlapRF Link**. Sus radios descubren SlapRF automáticamente. Si tu router bloquea el descubrimiento automático, comparte la **Dirección IP del servidor** que aparece en **Ajustes -> SlapRF Link**.
 - **Teléfonos y tabletas**: Abre la página de configuración **Pilot Link** y haz clic en **Mobile Link QR** abajo a la izquierda. Los pilotos en el Wi-Fi de la pista escanean ese código QR con la cámara de su teléfono para abrir Mobile Link en el navegador e iniciar sesión al instante.
 
-Para los pasos del lado del piloto tanto en radio como en teléfono, consulta [Configuración inicial](../first-time-setup/).
+Para saber cómo funcionan el aislamiento en el Wi-Fi de la pista, el acceso móvil sin ELRS y las pantallas remotas con `-lan`, consulta [Wi-Fi de Pista y Acceso en Red](../track-wifi-and-access/). Para los pasos del lado del piloto tanto en radio como en teléfono, consulta [Configuración inicial](../first-time-setup/).

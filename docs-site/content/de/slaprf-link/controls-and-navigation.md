@@ -2,7 +2,7 @@
 title: "Steuerung & Navigation"
 linkTitle: "Steuerung & Navigation"
 description: "Bediene die SlapRF-Link-Lua-App einhändig per Scrollrad, RTN-Taste oder Farb-Touchscreen mit zweistufiger Listennavigation."
-weight: 8
+weight: 9
 audience: [pilots, race_directors, practice_directors]
 ---
 

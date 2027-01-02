@@ -1,6 +1,6 @@
 ---
 title: Resumen de Mobile Link
-weight: 12
+weight: 13
 audience: [pilots, race_directors, practice_directors]
 ---
 

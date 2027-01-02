@@ -2,7 +2,7 @@
 title: "Rennleiter-Schalter"
 linkTitle: "Rennleiter-Schalter"
 description: "Belege physische Schalter oder logische EdgeTX-Schalter an deiner Fernsteuerung, um Läufe mit den Händen an den Sticks zu starten oder per Not-Stopp abzubrechen."
-weight: 11
+weight: 12
 audience: [race_directors]
 ---
 

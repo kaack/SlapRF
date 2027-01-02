@@ -60,4 +60,4 @@ Sobald deine Links eingeschaltet sind, verbindest du die Piloten mit demselben l
 - **EdgeTX-Fernsteuerungen**: Piloten verbinden ihre Fernsteuerung mit dem `2.4 GHz` Strecken-WLAN und öffnen die **SlapRF Link** Lua-App. Die Fernsteuerungen finden SlapRF automatisch. Blockiert dein Router die automatische Erkennung, gib die **Server-IP-Adresse** aus **Optionen -> SlapRF Link** weiter.
 - **Handys und Tablets**: Öffne die Konfigurationsseite **Pilot Link** und klicke unten links auf **Mobile Link QR**. Piloten im Strecken-WLAN scannen diesen QR-Code mit ihrer Handykamera, öffnen Mobile Link direkt im Browser und melden sich sofort an.
 
-Die Schritte für Piloten auf Fernsteuerung und Handy findest du unter [Ersteinrichtung](../first-time-setup/).
+Wie die Piloten-Sandbox im Strecken-WLAN, die Handy-Anmeldung ohne ELRS und externe Anzeigen mit `-lan` funktionieren, erfährst du unter [Strecken-WLAN & Netzwerkzugriff](../track-wifi-and-access/). Die Schritte für Piloten auf Fernsteuerung und Handy findest du unter [Ersteinrichtung](../first-time-setup/).

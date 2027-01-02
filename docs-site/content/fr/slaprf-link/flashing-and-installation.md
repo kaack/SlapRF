@@ -2,7 +2,7 @@
 title: Flash et installation
 linkTitle: Flash et installation
 description: Flashez les puces intégrées ExpressLRS TX et ELRS Backpack de votre radio et installez l'app Lua depuis votre navigateur.
-weight: 6
+weight: 7
 audience: [pilots, race_directors, practice_directors]
 ---
 

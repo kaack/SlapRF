@@ -1,6 +1,6 @@
 ---
 title: Dirigir eventos como director
-weight: 10
+weight: 11
 audience: [race_directors, practice_directors]
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Controles y navegación
-weight: 8
+weight: 9
 audience: [pilots, race_directors, practice_directors]
 ---
 

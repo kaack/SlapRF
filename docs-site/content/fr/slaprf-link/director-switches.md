@@ -2,7 +2,7 @@
 title: Interrupteurs radio du directeur
 linkTitle: Interrupteurs radio du directeur
 description: Associez des interrupteurs physiques ou logiques EdgeTX pour lancer des manches et déclencher un arrêt d'urgence lunettes sur les yeux.
-weight: 11
+weight: 12
 audience: [race_directors]
 ---
 

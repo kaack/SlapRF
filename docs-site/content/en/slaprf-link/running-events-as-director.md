@@ -1,6 +1,6 @@
 ---
 title: Running Events as a Director
-weight: 10
+weight: 11
 audience: [race_directors, practice_directors]
 ---
 

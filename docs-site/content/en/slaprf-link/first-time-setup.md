@@ -1,6 +1,6 @@
 ---
 title: First-Time Setup
-weight: 7
+weight: 8
 audience: [pilots]
 ---
 

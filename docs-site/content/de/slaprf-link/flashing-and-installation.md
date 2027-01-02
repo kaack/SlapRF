@@ -2,7 +2,7 @@
 title: "Flashen & Installation"
 linkTitle: "Flashen & Installation"
 description: "Flashe die integrierten ExpressLRS-TX- und ELRS-Backpack-Chips deiner Fernsteuerung per USB und lade die EdgeTX-Lua-App auf die SD-Karte."
-weight: 6
+weight: 7
 audience: [pilots, race_directors, practice_directors]
 ---
 

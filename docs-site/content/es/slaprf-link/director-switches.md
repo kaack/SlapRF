@@ -1,6 +1,6 @@
 ---
 title: Interruptores de radio del director
-weight: 11
+weight: 12
 audience: [race_directors]
 ---
 
