@@ -201,7 +201,7 @@ export class VirtualEdgeTXHandsetVM {
     this.startPerfMs = this.nowMs();
     this.eventQueue = [];
     this.crsfRxQueue = [];
-    this.requestedPageId = 0x11;
+    this.requestedPageId = 0x1c;
     this.requestedPageOffset = 0;
     this.cachedServerFrame = null;
     this.lastHttpOkMs = 0;
@@ -229,7 +229,7 @@ export class VirtualEdgeTXHandsetVM {
       lvglCalls: 0,
       maxLvglCalls: 0,
       crsfDrops: 0,
-      lastPageId: 0x11,
+      lastPageId: 0x10,
       lastByteLen: 0,
       lastVtxPush: "none",
       vtxPushes: [],
@@ -547,10 +547,10 @@ export class VirtualEdgeTXHandsetVM {
       this.cachedServerFrame = null;
       this.lastHttpOkMs = 0;
     } else {
-      this.bpWifiState = this.linkOffline ? 0 : 1;
-      if (!this.linkOffline && !this.bpActiveSsid) {
+      if (!this.linkOffline && !this.freshBoot && !this.bpActiveSsid) {
         this.bpActiveSsid = this.bpSavedNets[0]?.ssid || "SlapRF-Field";
       }
+      this.bpWifiState = (this.linkOffline || !this.bpActiveSsid) ? 0 : 1;
     }
     if (typeof fetch === "function" && !isLinkDemoRoute()) {
       void fetch("/backpack/sim/state", {
@@ -2141,6 +2141,8 @@ export class VirtualEdgeTXHandsetVM {
     this.bpTargetSsid = ssid;
     this.bpConnecting = true;
     this.bpWifiState = 0;
+    this.cachedServerFrame = null;
+    this.lastHttpOkMs = 0;
     this.enqueueWifiScanPacket(0);
     this.bpJoinTimer = setTimeout(() => {
       this.bpConnecting = false;
@@ -2659,7 +2661,7 @@ export class VirtualEdgeTXHandsetVM {
           pageChanged = true;
         }
       }
-      if (this.linkOffline || this.bpApActive || this.bpServerAuthRequired) {
+      if (this.linkOffline || this.bpApActive || this.bpWifiState !== 1 || this.bpServerAuthRequired) {
         this.enqueueLocalLinkPacket();
       } else if (pageChanged) {
         void this.pollBackendFrame();
@@ -2672,7 +2674,7 @@ export class VirtualEdgeTXHandsetVM {
       return true;
     }
 
-    if (!this.linkOffline && !this.bpApActive) {
+    if (!this.linkOffline && !this.bpApActive && this.bpWifiState === 1) {
       const prev = this.pendingActionPromise || Promise.resolve();
       const next = prev.catch(() => {}).then(() => this.postActionFrame(payload));
       this.pendingActionPromise = next;
@@ -2720,7 +2722,7 @@ export class VirtualEdgeTXHandsetVM {
   setCh5Armed(armed, sendBackend = true) {
     const next = Boolean(armed);
     this.ch5Armed = next;
-    if (sendBackend && !this.linkOffline && !this.bpApActive) {
+    if (sendBackend && !this.linkOffline && !this.bpApActive && this.bpWifiState === 1) {
       this.pendingArmTarget = next;
       const seq = ((this.stats.framesTx || 0) % 250) + 1;
       const pkt = new Uint8Array([0x53, 0x12, seq, 0x4c, next ? 1 : 0, 0]);
@@ -2738,7 +2740,7 @@ export class VirtualEdgeTXHandsetVM {
   }
 
   async pollBackendFrame(force = false) {
-    if ((!force && this.httpInFlight) || this.linkOffline || this.bpApActive) return;
+    if ((!force && this.httpInFlight) || this.linkOffline || this.bpApActive || this.bpWifiState !== 1) return;
     if (this.bpSimRequireAuth && !this.bpAuthB64) {
       this.bpServerAuthRequired = true;
       this.enqueueLocalLinkPacket();
@@ -2781,7 +2783,7 @@ export class VirtualEdgeTXHandsetVM {
   }
 
   async postActionFrame(payload) {
-    if (this.linkOffline || this.bpApActive) return;
+    if (this.linkOffline || this.bpApActive || this.bpWifiState !== 1) return;
     if (this.bpSimRequireAuth && !this.bpAuthB64) {
       this.bpServerAuthRequired = true;
       this.enqueueLocalLinkPacket();

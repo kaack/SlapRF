@@ -779,9 +779,11 @@ func (s *Server) handlePostRadioFrame(w http.ResponseWriter, r *http.Request) {
 	if cmd == 0x01 {
 		rawPollOff = arg1
 	}
-	if notice := s.recordRadioPollAndPopNotice(r, uid, curPage, rawPollOff, cmd == 0x01); notice != nil && cmd == 0x01 {
-		writeRadioBinaryOrHex(w, r, encodePageAdminNotice(notice, ack))
-		return
+	if cmd != 0x52 {
+		if notice := s.recordRadioPollAndPopNotice(r, uid, curPage, rawPollOff, cmd == 0x01); notice != nil && cmd == 0x01 {
+			writeRadioBinaryOrHex(w, r, encodePageAdminNotice(notice, ack))
+			return
+		}
 	}
 	pkt := s.buildRadioBinaryPageForSession(curPage, curOff, uid, clientKey, ack)
 	writeRadioBinaryOrHex(w, r, pkt)
@@ -3144,8 +3146,18 @@ func (s *Server) executeRadioDirectorCmdForSession(uid, sessionKey string, isFly
 			if eng.AckCompanionNotice(uid, arg0) {
 				didMutate = true
 			}
-		} else if eng.AckRadioNotice(uid, remoteIP, arg0) {
+		} else if acked, wasLogout := eng.AckRadioNotice(uid, remoteIP, arg0); acked {
 			didMutate = true
+			if wasLogout {
+				curPage = radioPageDirSessions
+				curOff = 0
+				s.radioMu.Lock()
+				s.ensureRadioMapsLocked()
+				s.radioPageByID[sessionKey] = radioPageDirSessions
+				s.radioOffsetByID[sessionKey] = 0
+				s.radioPilotAppByID[sessionKey] = radioPageDirSessions
+				s.radioMu.Unlock()
+			}
 		}
 	}
 

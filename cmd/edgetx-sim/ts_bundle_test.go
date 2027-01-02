@@ -106,6 +106,10 @@ func TestSimTypeScriptBundleDiskAndEmbed(t *testing.T) {
 		t.Fatalf("assets/src/sim.ts must support all Link locales in etx-select-locale and sync pilot options in place without tearing down sibling dropdowns")
 	}
 
+	if !strings.Contains(string(vmSrc), "this.requestedPageId = 0x1c;") || !strings.Contains(string(vmSrc), "this.bpWifiState !== 1") {
+		t.Fatalf("assets/src/vm.ts must default requestedPageId to onboarding 0x1c and block HTTP BFF polling while bpWifiState !== 1")
+	}
+
 	customSelectSrc, err := fs.ReadFile(subFS, "src/custom_select.ts")
 	if err != nil {
 		t.Fatalf("read assets/src/custom_select.ts: %v", err)

@@ -911,12 +911,22 @@ local function drainCRSF()
       elseif pg == PAGE_ERROR then parseErrorPage(d)
       elseif pg == _P.PAGE_ADMIN_NOTICE then
         _chg = true
-        _P.handleAdminNotice(d, {
-          readAscii = readAscii, onAck = handleAck,
-          sendAck = function(cmd, a0) sendCmd(cmd, a0, 0, "") end,
-          onToast = setToast, onModal = showErrorModal,
-          onLogout = function(m) step = 1; pickingPilot = false; focusIdx = 0; setToast(m, 220); uiDirty = true end,
-        })
+        local nSeq = d[5] or 0
+        local nKind = d[6] or 0
+        if (d[8] or 0) ~= 0 then handleAck(d[8]) end
+        if nKind == 3 or not splashDone or wifiMgr.open then
+          if nSeq ~= 0 then pushCRSF(0, _P.CMD_ACK_NOTICE, nSeq, 0) end
+          if nKind == 3 then
+            step = 2; st.pickingPilot = false; focusIdx = 0; uiDirty = true
+          end
+        else
+          _P.handleAdminNotice(d, {
+            readAscii = readAscii, onAck = handleAck,
+            sendAck = function(cmd, a0) pushCRSF(0, cmd, a0, 0) end,
+            onToast = setToast, onModal = showErrorModal,
+            onLogout = function(m) step = 2; st.pickingPilot = false; focusIdx = 0; setToast(m, 220); uiDirty = true end,
+          })
+        end
       end
       if not _chg then uiDirty = _preDirty end
     end

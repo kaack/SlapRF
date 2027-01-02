@@ -91,3 +91,42 @@ test("Page 0x20 remote logout acknowledges notice and returns BACK_TO_PROFILE to
   assertTrue(sawAck, "expected CMD_ACK_NOTICE (0x52) for remote logout")
   assertEq(res, "BACK_TO_PROFILE", "expected rp.run to return BACK_TO_PROFILE on remote logout")
 end)
+
+test("boot_color Wi-Fi picker and onboarding silently ACK Page 0x20 logout without vibrating or beeping", function()
+  local haptics, tones = 0, 0
+  local origHaptic, origTone = playHaptic, playTone
+  playHaptic = function() haptics = haptics + 1 end
+  playTone = function() tones = tones + 1 end
+
+  local boot = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+  boot.init({ splashAlreadyShown = true })
+  -- Simulate disconnected backpack Wi-Fi (state=0) so boot_color opens the Wi-Fi selection screen.
+  local bpLink = {}
+  for i = 1, 49 do bpLink[i] = 0 end
+  bpLink[1], bpLink[2], bpLink[3], bpLink[4] = 0xEA, 0xCE, 0x53, 0x10
+  bpLink[11] = 0x84
+  rxQueue[#rxQueue + 1] = { cmd = 0x2D, data = bpLink }
+  nowTick = nowTick + 25
+  local wifiDrawn = captureDrawText(function() boot.run(0, nil) end)
+  assertContains(wifiDrawn, "SCAN", "expected Wi-Fi picker screen on disconnected boot")
+
+  txLog = {}
+  haptics, tones = 0, 0
+  rxQueue[#rxQueue + 1] = buildAdminNoticeCrsf(31, 3, 0, "SIGNED OUT", "Signed in on another radio")
+  rxQueue[#rxQueue + 1] = buildAdminNoticeCrsf(32, 1, 0, "BUZZ", "Hold during Wi-Fi setup")
+  nowTick = nowTick + 25
+  boot.run(0, nil)
+
+  playHaptic, playTone = origHaptic, origTone
+  assertEq(haptics, 0, "expected zero haptics on Wi-Fi selection screen")
+  assertEq(tones, 0, "expected zero beeps on Wi-Fi selection screen")
+
+  local ack31, ack32 = false, false
+  for _, entry in ipairs(txLog) do
+    if entry.cmd == 0x2D and entry.data and entry.data[6] == 0x52 then
+      if entry.data[7] == 31 then ack31 = true end
+      if entry.data[7] == 32 then ack32 = true end
+    end
+  end
+  assertTrue(ack31 and ack32, "expected stateless 0x52 ACKs for notices received on Wi-Fi screen")
+end)

@@ -350,10 +350,24 @@ func TestRadioLinkConfigRolesAndArmedNoticeSafety(t *testing.T) {
 	if kickedPkt[1] != 0x20 || kickedPkt[3] != uint8(domain.RadioNoticeLogout) {
 		t.Fatalf("expected displaced physical radio to receive Page 0x20 kind=3 kick-out, got page=0x%02X kind=%d", kickedPkt[1], kickedPkt[3])
 	}
-	_ = cmdFromIP("122233445502", "192.168.1.28:54120", 22, 0x52, kickedPkt[2], 0)
+	ackReply := cmdFromIP("122233445502", "192.168.1.28:54120", 22, 0x52, kickedPkt[2], 0)
+	if ackReply[1] != 0x1C {
+		t.Fatalf("expected CMD_ACK_NOTICE (0x52) for logout to reply with onboarding Page 0x1C, got page=0x%02X", ackReply[1])
+	}
 
-	// Displaced physical radio sitting on Step 2 Sign In (0x1C) must NOT steal active IP back from 127.0.0.1.
-	_ = pollFromIP("122233445502", "192.168.1.28:54120", 0x1C)
+	// Regression: even if a trailing active-event poll (e.g. GET /v1/radio/frame?p=0x11 or 0x17)
+	// arrives from the displaced IP after ACKing logout, it must NOT re-queue an endless loop of
+	// Page 0x20 logout notices (which caused constant haptic vibration + beeping every 450ms).
+	trailingActive := pollFromIP("122233445502", "192.168.1.28:54120", 0x11)
+	if trailingActive[1] == 0x20 {
+		t.Fatalf("expected trailing poll after logout ACK not to re-queue Page 0x20 in a loop, got seq=%d", trailingActive[2])
+	}
+
+	// Displaced physical radio sitting on Step 2 Sign In (0x1C) must NOT receive Page 0x20 or steal active IP back from 127.0.0.1.
+	onbPkt := pollFromIP("122233445502", "192.168.1.28:54120", 0x1C)
+	if onbPkt[1] == 0x20 {
+		t.Fatalf("expected onboarding 0x1C poll from displaced IP not to receive Page 0x20 logout notice")
+	}
 	if got := getP2IP(); got != "127.0.0.1" {
 		t.Fatalf("expected displaced 0x1C poll not to overwrite 127.0.0.1, got %q", got)
 	}
