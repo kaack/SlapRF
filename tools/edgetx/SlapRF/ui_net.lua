@@ -1115,6 +1115,11 @@ function M.drawWifiManager(ctx, now)
   wm._qrWarm = nil
 
   local phase = math.floor(now / 28) % 4
+  local popupOpen = (wm.moreOpen == true) or (wm.srvIpOpen == true)
+  local savedPopupFocus = tonumber(ctx.getFocus()) or 0
+  if popupOpen then
+    ctx.setFocus(-1)
+  end
   if not wm.startup then
     ctx.addNavBtn(8, 5, 34, 26, "", -1, C.SURF, C.TEXT2, C.BORDER, function()
       wm.open = false
@@ -1185,7 +1190,7 @@ function M.drawWifiManager(ctx, now)
   local rowStep = 66
 
   local buttons = ctx.getButtons()
-  local focusIdx = tonumber(ctx.getFocus()) or 0
+  local focusIdx = popupOpen and -1 or (tonumber(ctx.getFocus()) or 0)
   local hasRows = wm.rows[1] and wm.rows[1].present and wm.rows[1].ssid ~= ""
   local isFreshScan = wm.scanning and (not wm.savedView) and (not hasRows)
   if not hasRows then
@@ -1215,12 +1220,12 @@ function M.drawWifiManager(ctx, now)
         lcd.drawRectangle(7, listY - 1, listW + 2, frameH - 2, c)
       end,
     }
-    if focusIdx == 0 or wm.refocusList then
+    if (not popupOpen) and (focusIdx == 0 or wm.refocusList) then
       wm.refocusList = false
       ctx.setFocus(boxIdx)
       focusIdx = boxIdx
     end
-  elseif wm.refocusList then
+  elseif not popupOpen and wm.refocusList then
     wm.refocusList = false
   end
 
@@ -1252,12 +1257,12 @@ function M.drawWifiManager(ctx, now)
           lcd.drawFilledRectangle(14, cy + barPadY, 3, barH, foc and C.ACCENT or defBarCol)
         end,
       }
-      if wm.enterListFocus and wm.listActive and s == 1 then
+      if (not popupOpen) and wm.enterListFocus and wm.listActive and s == 1 then
         wm.enterListFocus = false
         ctx.setFocus(idx)
         focusIdx = idx
       end
-      local isRowFocused = wm.listActive and (focusIdx == idx)
+      local isRowFocused = (not popupOpen) and wm.listActive and (focusIdx == idx)
       local rowBg = C.SURF
       local bCol = isRowFocused and C.ACCENT or C.BORDER
       ctx.drawBox(8, cy, cardW, rowH, rowBg, bCol, 8)
@@ -1342,7 +1347,7 @@ function M.drawWifiManager(ctx, now)
     end
   end
 
-  if hasRows and not wm.listActive and (wm.listBoxBtn or 0) > 0 and focusIdx == wm.listBoxBtn then
+  if (not popupOpen) and hasRows and not wm.listActive and (wm.listBoxBtn or 0) > 0 and focusIdx == wm.listBoxBtn then
     local frameH = (((wm.total or 0) == 1) and rowH or (rowStep + rowH)) + 4
     lcd.drawRectangle(6, listY - 2, listW + 4, frameH, C.ACCENT)
     lcd.drawRectangle(7, listY - 1, listW + 2, frameH - 2, C.ACCENT)
@@ -1374,7 +1379,9 @@ function M.drawWifiManager(ctx, now)
     ctx.setFocus(0)
     ctx.sendBpCmd(ctx.CMD_BP_WIFI_SCAN, wm.savedView and 1 or 0, 0, nil)
   end, "WIFI_TOGGLE_SAVED", true, 7)
+  local moreBtnIdx = #buttons + 1
   ctx.addBtn(324, btnY, 148, btnH, "MORE", C.SURF2, C.TEXT, C.BORD_HI, function()
+    wm.bgFocus = moreBtnIdx
     wm.moreOpen = true
     wm.srvIpOpen = false
     wm.moreFocus = 1
@@ -1392,6 +1399,9 @@ function M.drawWifiManager(ctx, now)
       or "Select a 2.4 GHz Wi-Fi network or tap MORE")
   lcd.drawText(12, P.vcenter(248, 24, P.FH_SML), foot, (toastOn and C.ACCENT or C.MUTED) + SMLSIZE)
 
+  if popupOpen then
+    ctx.setFocus(savedPopupFocus)
+  end
   if wm.moreOpen then
     for i = #buttons, 1, -1 do buttons[i] = nil end
     lcd.drawFilledRectangle(0, 0, LCD_W, LCD_H, C.BG, 4)
@@ -1422,7 +1432,7 @@ function M.drawWifiManager(ctx, now)
     end, "WIFI_PORTAL", true, 7, C.SURF)
     local function dismissMore()
       wm.moreOpen = false
-      ctx.setFocus(0)
+      ctx.setFocus(wm.bgFocus or 0)
       ctx.triggerPoll()
     end
     local bdZones = {
@@ -1474,7 +1484,7 @@ function M.drawWifiManager(ctx, now)
     end
     local function dismissSrvIp()
       wm.srvIpOpen = false
-      ctx.setFocus(0)
+      ctx.setFocus(wm.bgFocus or 0)
       ctx.triggerPoll()
     end
     local bdZones = {
@@ -1551,13 +1561,14 @@ function M.handleWifiEvent(ctx, event, touch)
       local nxt = M.cycleWheel(ctx.getButtons(), ctx.getFocus(), event, false)
       wm.srvIpFocus = nxt
       ctx.setFocus(nxt)
-      ctx.triggerPoll()
       return true
     elseif event == EVT_VIRTUAL_ENTER then
       local btns = ctx.getButtons()
       local f = tonumber(ctx.getFocus()) or 1
       local b = btns[(f >= 1 and f <= 2) and f or 1]
-      if b and b.action then b.action() end
+      if b and b.action then
+        if ctx.prim and ctx.prim.fire then ctx.prim.fire(b) else b.action() end
+      end
       ctx.triggerPoll()
       return true
     end
@@ -1566,20 +1577,21 @@ function M.handleWifiEvent(ctx, event, touch)
   if wm.moreOpen then
     if event == EVT_VIRTUAL_EXIT then
       wm.moreOpen = false
-      ctx.setFocus(0)
+      ctx.setFocus(wm.bgFocus or 0)
       ctx.triggerPoll()
       return true
     elseif event == EVT_VIRTUAL_NEXT or event == EVT_VIRTUAL_PREV then
       local nxt = M.cycleWheel(ctx.getButtons(), ctx.getFocus(), event, false)
       wm.moreFocus = nxt
       ctx.setFocus(nxt)
-      ctx.triggerPoll()
       return true
     elseif event == EVT_VIRTUAL_ENTER then
       local btns = ctx.getButtons()
       local f = tonumber(ctx.getFocus()) or 1
       local b = btns[(f >= 1 and f <= 3) and f or 1]
-      if b and b.action then b.action() end
+      if b and b.action then
+        if ctx.prim and ctx.prim.fire then ctx.prim.fire(b) else b.action() end
+      end
       ctx.triggerPoll()
       return true
     end

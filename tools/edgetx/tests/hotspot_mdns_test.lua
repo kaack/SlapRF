@@ -822,3 +822,77 @@ test("Color and Monochrome SET IP only pre-fills manual host (flag 0x20), clears
     netUi.drawDiscovery(mockCtx, 110) -- regression for undeclared global wm in drawDiscovery keyboard branch
   end
 end)
+
+test("Color Wi-Fi MORE and Server IP popups suppress background focus ring bleed and use fast focus repaint", function()
+  local bootPop = assert(loadScript("/SCRIPTS/TOOLS/SlapRF/boot_color.lua"))(prim, netUi)
+    bootPop.init({ splashAlreadyShown = true })
+    rxQueue[#rxQueue + 1] = makeBpLinkFrame(0, { 0, 0, 0, 0 }, "", 0x97, 0x27, 0x80, 0)
+    rxQueue[#rxQueue + 1] = makeBpWifiListFrame(0, { "SlapRF-Field", "WhoopNight" }, 0, 0, 0, 2)
+    nowTick = nowTick + 25
+    bootPop.run(0, nil)
+
+    local accentCol = lcd.RGB(212, 255, 58)
+    local mBtn = findHitbox(bootPop, "WIFI_MORE")
+    assertTrue(mBtn ~= nil, "WIFI_MORE hitbox present")
+
+    -- Track any accent-colored rectangles or borders drawn outside the popup box (x=84..396, y=48..216)
+    local function countBgAccentDraws(fn)
+      local bgAccents = 0
+      local origRect = lcd.drawRectangle
+      local origFill = lcd.drawFilledRectangle
+      local function checkBg(x, y, w, h, col)
+        if col == accentCol and (y < 48 or y + h > 218 or x < 80 or x + w > 400) then
+          bgAccents = bgAccents + 1
+        end
+      end
+      lcd.drawRectangle = function(x, y, w, h, col, ...)
+        checkBg(x, y, w, h, col)
+        return origRect(x, y, w, h, col, ...)
+      end
+      lcd.drawFilledRectangle = function(x, y, w, h, col, ...)
+        checkBg(x, y, w, h, col)
+        return origFill(x, y, w, h, col, ...)
+      end
+      local ok, err = pcall(fn)
+      lcd.drawRectangle = origRect
+      lcd.drawFilledRectangle = origFill
+      if not ok then error(err) end
+      return bgAccents
+    end
+
+    nowTick = nowTick + 5
+    local openAcc = countBgAccentDraws(function()
+      bootPop.run(EVT_TOUCH_TAP, { x = mBtn.x + 20, y = mBtn.y + 12 })
+    end)
+    assertEq(openAcc, 0, "opening MORE must draw zero accent focus borders on background Wi-Fi controls")
+
+    -- Roll jog wheel across all 3 MORE items (plus forced full redraw via incoming telemetry frame)
+    for stepIdx = 1, 3 do
+      nowTick = nowTick + 5
+      local stepAcc = countBgAccentDraws(function()
+        bootPop.run(EVT_VIRTUAL_NEXT, nil)
+        rxQueue[#rxQueue + 1] = makeBpWifiListFrame(0, { "SlapRF-Field", "WhoopNight" }, 0, stepIdx, 0, 2)
+        bootPop.run(0, nil)
+      end)
+      assertEq(stepAcc, 0, "scrolling MORE item " .. tostring(stepIdx) .. " must not highlight background Wi-Fi controls")
+    end
+
+    -- Focus item 2 ("SlapRF Server IP") and open Auto Discover / Manual IP submenu via ENTER
+    nowTick = nowTick + 5
+    bootPop.run(EVT_VIRTUAL_NEXT, nil) -- focus 1 -> 2
+    nowTick = nowTick + 5
+    local srvOpenAcc = countBgAccentDraws(function()
+      bootPop.run(EVT_VIRTUAL_ENTER, nil)
+    end)
+    assertEq(srvOpenAcc, 0, "opening Server IP submenu must draw zero accent focus borders on background Wi-Fi controls")
+
+    for stepIdx = 1, 2 do
+      nowTick = nowTick + 5
+      local srvStepAcc = countBgAccentDraws(function()
+        bootPop.run(EVT_VIRTUAL_NEXT, nil)
+        rxQueue[#rxQueue + 1] = makeBpWifiListFrame(0, { "SlapRF-Field", "WhoopNight" }, 0, 10 + stepIdx, 0, 2)
+        bootPop.run(0, nil)
+      end)
+    assertEq(srvStepAcc, 0, "scrolling Server IP item " .. tostring(stepIdx) .. " must not highlight background Wi-Fi controls")
+  end
+end)
