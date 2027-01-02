@@ -7,6 +7,13 @@ Import("env")  # noqa: F821 (injected by PlatformIO SCons)
 
 project_dir = env.subst("$PROJECT_DIR")
 repo_root = os.path.abspath(os.path.join(project_dir, "..", ".."))
+home_dir = os.path.expanduser("~")
+env.Append(
+    CCFLAGS=[
+        f"-ffile-prefix-map={repo_root}=/src",
+        f"-ffile-prefix-map={home_dir}=/pio",
+    ]
+)
 subprocess.check_call(
     [
         "go",

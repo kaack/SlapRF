@@ -71,7 +71,7 @@ func newSimBackpack() *SimBackpack {
 		serverPort:     8090,
 		connected:      true,
 		mode:           "practice",
-		traces:         []string{"#1 @2s SIM_BOOT SlapRF-Link v0.1.0", "#2 @3s WIFI_OK SlapRF-Field"},
+		traces:         []string{"#1 @2s SIM_BOOT SlapRF-Link v0.1.1", "#2 @3s WIFI_OK SlapRF-Field"},
 	}
 }
 
@@ -128,7 +128,7 @@ func (b *SimBackpack) statusMapLocked(authed bool) map[string]any {
 		ssid = ""
 	}
 	out := map[string]any{
-		"version":        "SlapRF-Link v0.1.0 (Sim)",
+		"version":        "SlapRF-Link v0.1.1 (Sim)",
 		"uidSynced":      b.uidSynced,
 		"bindSeq":        b.bindSeq,
 		"syncPending":    false,

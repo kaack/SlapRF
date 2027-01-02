@@ -31,8 +31,8 @@ RF_PRE_INIT()
 }
 #endif
 
-static constexpr const char *SLAPRF_BP_VERSION     = "SlapRF-Link v0.1.0";
-static constexpr const char *SLAPRF_BP_MSP_VERSION = "SRF v0.1.0";
+static constexpr const char *SLAPRF_BP_VERSION     = "SlapRF-Link v0.1.1";
+static constexpr const char *SLAPRF_BP_MSP_VERSION = "SRF v0.1.1";
 // Embed ExpressLRS TX Backpack OTA target marker so stock ELRS TX Backpacks accept wireless OTA upgrades cleanly
 #if defined(PLATFORM_ESP32)
 extern "C" const unsigned char __attribute__((used, aligned(4))) ELRS_OTA_TARGET_MARKER[] PROGMEM = "\xBE\xEF\xCA\xFE" "ESP32C3_TX_BACKPACK";
