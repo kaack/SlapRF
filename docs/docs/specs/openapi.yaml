@@ -10526,6 +10526,13 @@ components:
           items:
             type: string
             example: "192.168.1.50"
+        lanPort:
+          type: integer
+          example: 8090
+        lanRaceControl:
+          type: boolean
+          description: True when full Race Control UI and admin APIs are exposed on LAN interfaces (-lan); false when locked to 127.0.0.1 loopback.
+          example: false
 
     AuthConfigResponse:
       type: object
