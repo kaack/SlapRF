@@ -188,7 +188,7 @@ func TestTypeScriptUnitSuite(t *testing.T) {
 		}
 
 		userDataDir := t.TempDir()
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 
 		args := []string{
 			"--headless",

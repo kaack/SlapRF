@@ -1459,19 +1459,35 @@ export async function withEmulatedRadioEnvironment<T>(
   }) as typeof window.fetch;
 
   // Fast-forward sleep/delays >= 25 ms while advancing the radio's virtual clock deterministically,
-  // leaving real macrotask timeouts intact so stream microtasks always settle before timeouts fire!
+  // and step Date.now() on esptool-js's 1 ms `read()` timeout polls after giving stream microtasks
+  // several macrotask turns so simulated timeouts finish in milliseconds instead of 20+ seconds.
+  const origDateNow = Date.now.bind(Date);
+  let dateOffsetMs = 0;
+  let shortPollStreak = 0;
+  Date.now = () => origDateNow() + dateOffsetMs;
   window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
     const ms = typeof timeout === "number" ? timeout : 0;
     if (typeof handler === "function" && ms >= 25) {
+      shortPollStreak = 0;
+      dateOffsetMs += ms;
       radio.advanceClock(ms);
-      return origSetTimeout(() => (handler as (...a: unknown[]) => void)(...args), 2);
+      return origSetTimeout(() => (handler as (...a: unknown[]) => void)(...args), 0);
     }
+    if (typeof handler === "function" && ms > 0 && ms <= 5) {
+      shortPollStreak++;
+      if (shortPollStreak > 3) {
+        dateOffsetMs += 25;
+      }
+      return origSetTimeout(() => (handler as (...a: unknown[]) => void)(...args), 0);
+    }
+    shortPollStreak = 0;
     return origSetTimeout(handler, ms, ...args);
   }) as typeof window.setTimeout;
 
   try {
     return await run({ baseBackpackBins, bridgeBundles });
   } finally {
+    Date.now = origDateNow;
     window.setTimeout = origSetTimeout;
     window.fetch = origFetch;
     if (hadOwnSerial && ownSerialDesc) {

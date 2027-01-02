@@ -1521,8 +1521,12 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
     }) as typeof window.fetch;
 
     const origSetTimeout = window.setTimeout;
-    // Fast-forward timers during test so ESPLoader sync retries complete immediately
-    window.setTimeout = ((fn: TimerHandler) => {
+    const origDateNow = Date.now.bind(Date);
+    let dateOffsetMs = 0;
+    Date.now = () => origDateNow() + dateOffsetMs;
+    // Fast-forward timers & Date.now() during test so ESPLoader sync retries complete immediately
+    window.setTimeout = ((fn: TimerHandler, timeout?: number) => {
+      dateOffsetMs += Math.max(25, typeof timeout === "number" ? timeout : 0);
       if (typeof fn === "function") {
         Promise.resolve().then(() => (fn as () => void)());
       }
@@ -1580,6 +1584,7 @@ describe("services/radio_flasher — SlapRF Link TX Backpack & EdgeTX Lua Flashe
       expect(bugBody).toContain("transition_method: edgetx_cli_direct");
       expect(bugBody).toContain("rx_sample:");
     } finally {
+      Date.now = origDateNow;
       window.setTimeout = origSetTimeout;
       window.fetch = origFetch;
       if (hadOwnSerial && ownSerialDesc) {
