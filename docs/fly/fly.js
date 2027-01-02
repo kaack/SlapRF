@@ -1,4 +1,4 @@
-(()=>{var define_SLAPRF_ABOUT_INFO_default={frontendVersion:"v0.6.2",releaseTag:"v0.6.2",commitHash:"9f839cde3118e2ed3717f05c17e609377e29bac8",branchName:"main",licenseSummary:`This work is dual-licensed under "GNU General Public License, version 3"
+(()=>{var define_SLAPRF_ABOUT_INFO_default={frontendVersion:"v0.6.2",releaseTag:"v0.6.2",commitHash:"21e0f57aef2cd067b2e9f061822324be7b9aa933",branchName:"main",licenseSummary:`This work is dual-licensed under "GNU General Public License, version 3"
 and "Fair Source License, version 0.9"  (or any later version).
 
 You can choose between one of them if you use this work.`,licenseFairSource:`Fair Source License, version 0.9
